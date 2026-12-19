@@ -63,14 +63,14 @@ struct KalAddrField44: View {
     }
 
     private var field: some View {
-        TextField("Sted eller adresse", text: $f.loc)
-            .font(KalFont.ui(16, .medium)).foregroundStyle(t.ink)
-            .focused($focused)
-            .autocorrectionDisabled(true)
-            .textContentType(.fullStreetAddress)
-            .frame(height: 40)
-            .overlay(alignment: .bottom) { Rectangle().fill(t.line2).frame(height: 1) }
-            .onChange(of: f.loc) { (_: String, v: String) in typed(v) }
+        KalEventField(icon: "mappin.and.ellipse") {
+            TextField("Sted eller adresse", text: $f.loc)
+                .focused($focused)
+                .autocorrectionDisabled(true)
+                .textContentType(.fullStreetAddress)
+                .frame(minHeight: 44)
+                .onChange(of: f.loc) { (_: String, v: String) in typed(v) }
+        }
     }
 
     private func typed(_ v: String) {
@@ -173,7 +173,7 @@ struct KalPeople44: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            KalLabel(text: "DELTAKERE")
+            Label("Deltakere", systemImage: "person").font(.headline).foregroundStyle(t.ink)
             if !m.users.isEmpty { userPills }
             KalEmailRow44(email: $email) { add() }
             ForEach(ext) { (a: KalAtt44) in
@@ -261,7 +261,7 @@ struct KalEmailRow44: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            TextField("E-post til andre, f.eks. ola@firma.no", text: $email)
+            TextField("E-postadresse", text: $email)
                 .keyboardType(.emailAddress)
                 .textContentType(.emailAddress)
                 .textInputAutocapitalization(.never)

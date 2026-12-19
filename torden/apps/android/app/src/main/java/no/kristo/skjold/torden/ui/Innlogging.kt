@@ -1,12 +1,7 @@
 package no.kristo.skjold.torden.ui
 
-import android.annotation.SuppressLint
 import android.content.Intent
-import android.graphics.Bitmap
 import android.net.Uri
-import android.webkit.CookieManager
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -80,13 +75,15 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import no.kristo.skjold.torden.data.Api
 import no.kristo.skjold.torden.data.Konto
 import no.kristo.skjold.torden.data.OppsettKode
+import no.kristo.skjold.torden.data.SkjoldInnlogging
 import no.kristo.skjold.torden.data.Protokoll
 import no.kristo.skjold.torden.data.Tilstand
 import no.kristo.skjold.torden.data.Torden
@@ -143,7 +140,7 @@ fun InnloggingSkjerm() {
     var passord by remember { mutableStateOf("") }
     var feil by remember { mutableStateOf(Torden.melding) }
     var jobber by remember { mutableStateOf(false) }
-    var visSkjold by remember { mutableStateOf(false) }
+    var skjoldJobb by remember { mutableStateOf<Job?>(null) }
     var medPassord by remember { mutableStateOf(false) }
     var kode by remember { mutableStateOf<OppsettKode?>(null) }
     var kobler by remember { mutableStateOf(false) }
@@ -156,12 +153,24 @@ fun InnloggingSkjerm() {
 
     DisposableEffect(steg) { onDispose { sjekk?.cancel() } }
 
-    if (visSkjold) {
-        SkjoldInnlogging { okt ->
-            visSkjold = false
-            if (okt != null) Torden.skjoldFullfort(okt)
+    fun startSkjold(finn: Boolean) {
+        if (skjoldJobb != null || jobber) return
+        feil = null
+        skjoldJobb = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                if (finn) {
+                    val funnet = SkjoldInnlogging.finnServer(kontekst)
+                    Torden.koble(funnet, Protokoll.HTTPS, "")?.let { throw TordenFeil(it) }
+                    if (Torden.tilstand == Tilstand.KLAR) return@launch
+                }
+                SkjoldInnlogging.loggInn(kontekst)
+            } catch (_: CancellationException) {
+                // Innlogging er valgfri.
+            } catch (e: TordenFeil) {
+                feil = e.melding
+            } finally { skjoldJobb = null }
         }
-        return
+        skjoldJobb?.start()
     }
 
     val tittel = when {
@@ -169,14 +178,14 @@ fun InnloggingSkjerm() {
         steg == Tilstand.OPPSETT && !skjoldModus && kanSkjoldOppsett -> "Lag administratoren"
         steg == Tilstand.OPPSETT -> "Sett opp Skjold Torden"
         steg == Tilstand.INNLOGGING -> "Logg inn"
-        else -> "Koble til Torden"
+        else -> "Logg inn med Skjold"
     }
     val undertekst = when {
         steg == Tilstand.OPPSETT && kobler -> "Godkjenn serveren med Skjold-kontoen din. Du blir administrator her."
         steg == Tilstand.OPPSETT && skjoldModus -> "Serveren er ny. Koble den til Skjold-kontoen din. Ingen nøkkel å lime inn."
         steg == Tilstand.OPPSETT -> "Lag administratoren først. Andre brukere legger du til etterpå."
         steg == Tilstand.INNLOGGING -> "Været for stedene dine, fra din egen server."
-        else -> "Skriv inn adressen til Torden-serveren din, for eksempel torden.eksempel.no eller 192.168.1.20:8282."
+        else -> "Finn Torden-serveren med Skjold-kontoen din, eller koble til med en egen serveradresse."
     }
     val kanFortsette = when (steg) {
         Tilstand.OPPSETT -> brukernavn.isNotEmpty() && passord.length >= 8
@@ -185,7 +194,7 @@ fun InnloggingSkjerm() {
     }
 
     fun fortsett() {
-        if (!kanFortsette || jobber) return
+        if (!kanFortsette || jobber || skjoldJobb != null) return
         jobber = true; feil = null
         scope.launch {
             try {
@@ -224,7 +233,7 @@ fun InnloggingSkjerm() {
                                 if (!ny.klar) continue
                                 Torden.oppdaterOppstart()
                                 kobler = false
-                                visSkjold = true
+                                startSkjold(false)
                             }
                             "expired" -> avbrytMed("Koden gikk ut før den ble godkjent. Prøv igjen.")
                             "denied" -> avbrytMed("Koblingen ble avvist i Skjold Cloud.")
@@ -243,10 +252,13 @@ fun InnloggingSkjerm() {
     }
 
     fun skjoldTrykk() {
-        if (steg == Tilstand.OPPSETT && o?.skjold != true && o?.skjoldOppsett == true) startKobling() else visSkjold = true
+        if (skjoldJobb != null || jobber) return
+        if (steg == Tilstand.OPPSETT && o?.skjold != true && o?.skjoldOppsett == true) startKobling() else startSkjold(steg == Tilstand.SERVER)
     }
 
-    BackHandler(enabled = steg != Tilstand.SERVER) { Torden.byttServer() }
+    BackHandler(enabled = skjoldJobb != null || steg != Tilstand.SERVER) {
+        if (skjoldJobb != null) skjoldJobb?.cancel() else Torden.byttServer()
+    }
 
     Box(Modifier.fillMaxSize()) {
         InnloggingBakgrunn(varm = steg == Tilstand.INNLOGGING)
@@ -257,7 +269,7 @@ fun InnloggingSkjerm() {
         ) {
             Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (steg != Tilstand.SERVER) {
-                    GlassKnapp(44.dp, "Tilbake til serveradressen", { Torden.byttServer() }) {
+                    GlassKnapp(44.dp, "Tilbake til serveradressen", { if (skjoldJobb != null) skjoldJobb?.cancel() else Torden.byttServer() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White)
                     }
                 }
@@ -282,7 +294,7 @@ fun InnloggingSkjerm() {
             Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 when {
                     skjoldModus -> if (kobler) KodePanel(kode, kontekst) { stoppKobling(); scope.launch { Torden.avbrytSkjoldOppsett() } } else {
-                        SkjoldKnapp("Sett opp med Skjold") { skjoldTrykk() }
+                        SkjoldKnapp("Sett opp med Skjold", laster = skjoldJobb != null) { skjoldTrykk() }
                         Text("eller", style = sora(13.sp, farge = T.svak))
                         KantKnapp("Lag konto med passord") { medPassord = true; feil = null }
                         Text("Med Skjold blir du administrator med Skjold-kontoen din, og «Logg inn med Skjold» settes opp av seg selv.",
@@ -295,13 +307,15 @@ fun InnloggingSkjerm() {
                     }
                     steg == Tilstand.INNLOGGING -> {
                         if (o?.skjold == true) {
-                            SkjoldKnapp("Logg inn med Skjold") { skjoldTrykk() }
+                            SkjoldKnapp("Logg inn med Skjold", laster = skjoldJobb != null) { skjoldTrykk() }
                             Text("eller med brukernavn og passord", style = sora(13.sp, farge = T.svak))
                         }
                         Felt(Icons.Filled.Person, "Brukernavn", brukernavn, { brukernavn = it }, feil != null) { fortsett() }
                         Felt(Icons.Filled.Lock, "Passord", passord, { passord = it }, feil != null, hemmelig = true) { fortsett() }
                     }
                     else -> {
+                        SkjoldKnapp("Logg inn med Skjold", laster = skjoldJobb != null) { skjoldTrykk() }
+                        Text("eller med serveradresse", style = sora(13.sp, farge = T.svak))
                         Felt(Icons.Filled.Home, "Serveradresse", adresse, { adresse = it }, feil != null, tastatur = KeyboardType.Uri) { fortsett() }
                         Row(Modifier.fillMaxWidth().trykk { avansert = !avansert }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.Settings, null, tint = T.dempet, modifier = Modifier.size(16.dp))
@@ -319,6 +333,7 @@ fun InnloggingSkjerm() {
                         }
                     }
                 }
+                if (skjoldJobb != null) KantKnapp("Avbryt innlogging") { skjoldJobb?.cancel() }
                 feil?.let { f ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Filled.Info, null, tint = T.rod, modifier = Modifier.size(18.dp))
@@ -348,7 +363,7 @@ fun InnloggingSkjerm() {
             // Innloggingen er et valg: uten den henter appen været selv, og stedene lagres på enheten.
             Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(
-                    Modifier.fillMaxWidth().heightIn(min = 50.dp).glass(CircleShape).trykk { stoppKobling(); Torden.brukUtenInnlogging() },
+                    Modifier.fillMaxWidth().heightIn(min = 50.dp).glass(CircleShape).trykk { skjoldJobb?.cancel(); stoppKobling(); Torden.brukUtenInnlogging() },
                     contentAlignment = Alignment.Center,
                 ) { Text("Bruk uten innlogging", style = sora(15.sp, FontWeight.SemiBold)) }
                 Text("Uten innlogging henter Torden været rett fra MET Norway, og stedene lagres bare på denne enheten. Logg inn for å synke stedene og bruke Glimt.",
@@ -384,11 +399,11 @@ private fun KodePanel(kode: OppsettKode?, kontekst: android.content.Context, avb
 }
 
 @Composable
-fun SkjoldKnapp(tekst: String, handling: () -> Unit) {
-    Box(Modifier.fillMaxWidth().heightIn(min = 54.dp).background(gullFlate, CircleShape).trykk(handling), contentAlignment = Alignment.Center) {
+fun SkjoldKnapp(tekst: String, laster: Boolean = false, handling: () -> Unit) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).background(gullFlate, CircleShape).trykk { if (!laster) handling() }, contentAlignment = Alignment.Center) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SkjoldMerke(15.dp, T.paGull)
-            Text(tekst, style = sora(17.sp, FontWeight.SemiBold, T.paGull))
+            if (laster) CircularProgressIndicator(Modifier.size(16.dp), color = T.paGull, strokeWidth = 2.dp) else SkjoldMerke(16.dp, T.paGull)
+            Text(tekst, style = sora(16.sp, FontWeight.SemiBold, T.paGull))
         }
     }
 }
@@ -443,58 +458,3 @@ private fun Felt(
     }
 }
 
-/**
- * «Logg inn med Skjold». Torden-serveren gjør selve OpenID Connect-flyten mot Skjold Cloud (/api/auth/skjold/start →
- * callback) og setter «torden_okt» på slutten. Appen åpner flyten i en nettvisning med tomme informasjonskapsler, og
- * plukker økten derfra når den dukker opp. Etterpå sender appen økten selv på hvert kall.
- */
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-fun SkjoldInnlogging(ferdig: (String?) -> Unit) {
-    var laster by remember { mutableStateOf(true) }
-    var levert by remember { mutableStateOf(false) }
-    BackHandler { ferdig(null) }
-    LaunchedEffect(Unit) { CookieManager.getInstance().removeAllCookies(null) }
-    Column(Modifier.fillMaxSize().background(T.bunn).statusBarsPadding().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Avbryt", style = sora(16.sp, farge = T.gullLys), modifier = Modifier.trykk { ferdig(null) })
-            Spacer(Modifier.weight(1f))
-            SkjoldMerke(14.dp)
-            Spacer(Modifier.width(8.dp))
-            Text("Logg inn med Skjold", style = sora(16.sp, FontWeight.SemiBold))
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.width(50.dp), contentAlignment = Alignment.CenterEnd) {
-                if (laster) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-            }
-        }
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { c ->
-                WebView(c).apply {
-                    setBackgroundColor(android.graphics.Color.rgb(11, 11, 12))
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    CookieManager.getInstance().setAcceptCookie(true)
-                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                    webViewClient = object : WebViewClient() {
-                        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) { laster = true; sjekk() }
-                        override fun onPageFinished(view: WebView?, url: String?) { laster = false; sjekk() }
-
-                        /** Ser etter økten i informasjonskapslene for Torden-serveren. */
-                        fun sjekk() {
-                            if (levert) return
-                            val kaker = CookieManager.getInstance().getCookie(Konto.adresse) ?: return
-                            val okt = kaker.split(';').map { it.trim() }.firstOrNull { it.startsWith(Konto.OKT_NAVN + "=") }?.substringAfter('=')
-                            if (!okt.isNullOrEmpty()) {
-                                levert = true
-                                CookieManager.getInstance().removeAllCookies(null)
-                                ferdig(okt)
-                            }
-                        }
-                    }
-                    loadUrl(Api.url("/api/auth/skjold/start", mapOf("til" to "/")))
-                }
-            },
-        )
-    }
-}

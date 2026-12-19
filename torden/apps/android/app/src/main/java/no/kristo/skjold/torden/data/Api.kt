@@ -135,7 +135,7 @@ object Api {
                 c.requestMethod = metode
                 c.connectTimeout = 15000
                 c.readTimeout = tidsfrist
-                c.instanceFollowRedirects = true
+                c.instanceFollowRedirects = !adresse.endsWith("/api/auth/skjold/app-token")
                 c.useCaches = false
                 c.setRequestProperty("Accept", "application/json")
                 Konto.okt?.let { c.setRequestProperty("Cookie", "${Konto.OKT_NAVN}=$it") }

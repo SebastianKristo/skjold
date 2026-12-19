@@ -30,8 +30,8 @@ test('Q26: detaljarket viser lærer, fag, merknad, gjentakelse og typen (Prøve/
   const d = code('Kalender/Sources/KalSheets.swift');
   assert.match(d, /KalInfoRow\(label: "Lærer", value: te\)/);
   assert.match(d, /KalInfoRow\(label: "Fag", value: subjectText\)/);
-  assert.match(d, /KalInfoRow\(label: "Merknad", value: noteText\)/);
-  assert.match(d, /KalInfoRow\(label: "Gjentas", value: KalSchool\.repeatName\(e\.repeatRule\)\)/);
+  assert.match(d, /detailRow\("text\.alignleft", "Merknad", noteText\)/);
+  assert.match(d, /detailRow\("repeat", "Gjentas", KalSchool\.repeatName\(e\.repeatRule\)\)/);
   assert.match(d, /Text\(calLabel\(c\)\)/);
   assert.match(code('SharedKal/Core/KalSchoolCore.swift'), /case "prove": return "Prøve"\n\s+case "innl": return "Innlevering"/);
   assert.match(d, /KalDetailExtras\(e: e\)/);
@@ -85,7 +85,7 @@ test('Q26: Ny hendelse har Gjenta, Merknad og «✦ Beskriv med Glimt» (POST /a
   // Notatet (f.eks. en innlimt melding) vinner over «Lagt til av Glimt».
   assert.match(st, /if !ev\.note\.isEmpty \{ body\["note"\] = ev\.note \} else if !ev\.src\.isEmpty/);
   const x = code('Kalender/Sources/KalNewExtras.swift');
-  assert.match(x, /KalLabel\(text: "GJENTA"\)/);
+  assert.match(x, /Picker\("Gjenta", selection: \$f\.repeatRule\)/);
   assert.match(x, /TextField\("Merknad", text: \$f\.note/);
   assert.match(x, /KalNet\.send\("POST", "\/api\/kalender\/describe", json: \["text": text, "today": KalD\.todayKey\(\)\]/);
   const sh = code('Kalender/Sources/KalSheets.swift');
@@ -188,4 +188,13 @@ test('Q26: Oversikt har kortene A–E fra den gamle kalendersiden, som kan flytt
   assert.match(code('Kalender/Sources/KalPad.swift'), /s\.overviewOpen = true/);
   assert.match(code('Kalender/Sources/KalLinks.swift'), /case "oversikt", "prover":\n\s+s\.overviewOpen = true/);
   assert.match(code('Kalender/Sources/KalApp.swift'), /if s\.overviewOpen \{\n\s+KalOverviewView\(\)/);
+});
+
+test('Hendelser har samme høyde og faste knapper over feltene i Ny og Rediger', () => {
+  const sh = code('Kalender/Sources/KalSheets.swift');
+  assert.match(sh, /KalSheetFrame\(maxFraction: 1\) \{\s+header\s+ScrollView/);
+  assert.match(sh, /KalSheetFrame\(maxFraction: 1, behindKeyboard: true\) \{\s+KalNewTop44\([^\n]+\)\s+ScrollView/);
+  assert.match(sh, /accessibilityLabel\(editing \? "Lagre" : "Legg til"\)\s+\.disabled\(!ok\)/);
+  assert.match(sh, /Picker\("Varsel", selection: \$rem\)/);
+  assert.match(sh, /if let back \{ s\.detId = back \}/);
 });

@@ -66,6 +66,7 @@ export const ZoomImage = memo(function ZoomImage({ asset, width, height, onZoom,
 
   const apply = (s: number, x: number, y: number, animate = false) => {
     const c = clamp(s, x, y);
+    const varZoomet = st.current.scale > 1.01;
     st.current.scale = s; st.current.tx = c.x; st.current.ty = c.y;
     if (animate) {
       Animated.parallel([
@@ -75,7 +76,7 @@ export const ZoomImage = memo(function ZoomImage({ asset, width, height, onZoom,
       ]).start();
     } else { scale.setValue(s); tx.setValue(c.x); ty.setValue(c.y); }
     const z = s > 1.01;
-    setZoomed((old) => { if (old !== z) onZoom?.(z); return z; });
+    if (z !== varZoomet) { setZoomed(z); onZoom?.(z); }
   };
 
   const toggleZoom = (px?: number, py?: number) => {

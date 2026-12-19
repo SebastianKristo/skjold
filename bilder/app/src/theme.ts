@@ -17,6 +17,8 @@ export const colors = {
   goldSoft: 'rgba(240,196,106,0.14)',
   // Aksentfargen til Skjold Bilder (valgt fane, hovedknapper, «Bilder» i ordmerket).
   accent: '#e0705a',
+  accentLight: '#ffb4a5',
+  tabLabel: '#bbb9b6',
   accentDeep: '#c95c47',
   accentSoft: 'rgba(224,112,90,0.15)',
   // Vifta i merket: hele Skjold-familien.

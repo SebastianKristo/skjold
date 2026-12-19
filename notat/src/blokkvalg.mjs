@@ -51,6 +51,17 @@ export function delområder(a, b) {
   return Array.from({ length: til - fra + 1 }, (_, i) => fra + i);
 }
 
+// innerText avhenger av visningen. Hvis teksten fortsatt finnes i feltet,
+// les den direkte og behold linjeskift fra både Enter og Shift+Enter.
+export function feltTekst(el) {
+  const synlig = el.innerText;
+  if (synlig.trim() || !el.textContent.trim()) return synlig;
+  if (!el.childElementCount) return el.textContent;
+  const r = el.ownerDocument.createRange();
+  r.selectNodeContents(el);
+  return renTekst(r);
+}
+
 function renTekst(r) {
   const kopi = r.cloneContents();
   kopi.querySelectorAll('br').forEach(br => br.replaceWith('\n'));

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  adresseTekst, bufferNokkel, debounce, erLokalUrl, FJERN_MAKS_BYTE, hindring, kandidater, opplastingsAdresse, skalTilbyBackup, statusTekst,
+  adresseTekst, bufferNokkel, debounce, erLokalUrl, FJERN_MAKS_BYTE, hindring, kandidater, nettvakt, opplastingsAdresse, skalTilbyBackup, statusTekst,
   tilServerAdresse, velgLokal, ventPaLokal, type Vilkar,
 } from '../src/backup/nett.ts';
 
@@ -55,7 +55,7 @@ test('vilkårene: Wi-Fi, lokalt nett og lading', () => {
   assert.equal(hindring(v({ nett: 'none', wifiOnly: false })), 'Venter på nett');
   assert.equal(hindring(v({ nett: 'ethernet' })), null);
   // Ukjent nett (kunne ikke lese det): prøv likevel.
-  assert.equal(hindring(v({ nett: 'unknown' })), null);
+  assert.equal(hindring(v({ nett: 'unknown' })), 'Venter på Wi-Fi');
   assert.equal(hindring(v({ localOnly: true })), 'Venter på lokalt nett');
   assert.equal(hindring(v({ localOnly: true, lokal: LOKAL })), null);
   // Wi-Fi først: på mobildata er det Wi-Fi som mangler.
@@ -124,4 +124,20 @@ test('bildeadresser: reserve via serveren og felles buffernøkkel', () => {
   assert.equal(bufferNokkel(server + sti, lokal, server), server + sti);
   assert.equal(bufferNokkel(server + sti, null, server), server + sti);
   assert.equal(bufferNokkel('https://annen.eksempel.no' + sti, null, server), undefined);
+});
+
+test('nettbytte avbryter aktiv fil og en gammel runde forblir avbrutt når Wi-Fi kommer tilbake', () => {
+  let stoppet = 0;
+  const vakt = nettvakt(() => { stoppet++; });
+  const avbrutt = vakt.start();
+  assert.equal(avbrutt(), false);
+  vakt.bytt();
+  assert.equal(avbrutt(), true);
+  assert.equal(stoppet, 1);
+  assert.equal(hindring(v({ nett: 'cellular' })), 'Venter på Wi-Fi');
+  vakt.bytt();
+  assert.equal(avbrutt(), true);
+  assert.equal(vakt.start()(), false);
+  assert.equal(hindring(v({ nett: 'wifi' })), null);
+  assert.equal(hindring(v({ nett: 'unknown', wifiOnly: false })), null);
 });

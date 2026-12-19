@@ -76,8 +76,9 @@ export default function Viewer() {
   const fokus = useIsFocused();
   const wide = useIsWide();
   const bred = win.width >= BRED_VISNING;
-  const [list, setList] = useState<Asset[]>(() => getViewerList());
-  const [index, setIndex] = useState(() => Math.max(0, getViewerList().findIndex((a) => a.id === id)));
+  const [start] = useState(() => getViewerList().findIndex((a) => a.id === id));
+  const [list, setList] = useState<Asset[]>(() => start < 0 ? [] : getViewerList());
+  const [index, setIndex] = useState(Math.max(0, start));
   const [zoomed, setZoomed] = useState(false);
   const [chrome, setChrome] = useState(true);
   const [info, setInfo] = useState(() => (bred ? infoValgNa() : wide && Platform.OS === 'web'));
@@ -109,10 +110,19 @@ export default function Viewer() {
     return () => { av(); clearTimeout(t); };
   }, [navigation]);
 
+  const direkte = useRef<AssetDetail | null>(null);
   // Åpnet direkte (lenke eller ny fane): bare dette bildet.
   useEffect(() => {
-    if (list.some((a) => a.id === id)) return;
-    api.asset(id).then((d) => { setList([d]); setIndex(0); setDetail(d); }).catch(() => undefined);
+    if (list[index]?.id === id || list.some((a) => a.id === id)) return;
+    let aktiv = true;
+    api.asset(id).then((d) => {
+      if (!aktiv) return;
+      direkte.current = d;
+      setList([d]);
+      setIndex(0);
+      setDetail(d);
+    }).catch(() => undefined);
+    return () => { aktiv = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
@@ -137,6 +147,9 @@ export default function Viewer() {
   // Detaljene (exif, ansikter, ting, album) til bildet som vises.
   useEffect(() => {
     if (!current || skrubber) return;
+    const hentet = direkte.current;
+    direkte.current = null;
+    if (hentet?.id === current.id) { setLoading(false); return; }
     let alive = true;
     setLoading(true);
     api.asset(current.id)
@@ -150,13 +163,13 @@ export default function Viewer() {
   const [stabel, setStabel] = useState<Stack | null>(null);
   const stabelId = current?.stackId ?? (detail && detail.id === current?.id ? detail.stack?.id : null) ?? null;
   useEffect(() => {
-    if (!stabelId) { setStabel(null); return; }
+    if (!stabelId || skrubber) { setStabel(null); return; }
     let alive = true;
     api.stack(stabelId)
       .then((s) => alive && setStabel(s.assets.length >= 2 ? s : null))
       .catch(() => alive && setStabel(null));
     return () => { alive = false; };
-  }, [stabelId, api.version]);
+  }, [stabelId, api.version, skrubber]);
   const visStabel = Boolean(stabel && current && stabel.assets.some((a) => a.id === current.id));
   const velgIStabel = useCallback((a: Asset) => setList((l) => byttIStabel(l, index, a)), [index]);
 
@@ -424,10 +437,10 @@ export default function Viewer() {
   }, []);
 
   const renderPage = useCallback(({ item, index: i }: { item: Asset; index: number }) => {
-    if (item.type === 'video') return <VideoPage asset={item} width={size.w} height={size.h} active={i === index && !skrubber} />;
+    if (item.type === 'video') return <VideoPage asset={item} width={size.w} height={size.h} active={i === index && !skrubber} lav={skrubber} />;
     const fit = fitSize(item, size.w, size.h);
     const active = i === index;
-    const liveHere = active && item.live && liveReady;
+    const liveHere = active && !skrubber && item.live && liveReady;
     return (
       <ZoomImage
         asset={item}
@@ -685,7 +698,7 @@ export default function Viewer() {
 
   const data = useMemo(() => list, [list]);
   // Fast identitet: en ny liste hver gang ville tegnet alle sidene på nytt (også når et sveip starter).
-  const extraData = useMemo(() => [size.w, size.h, index, faces, live, liveReady, zoomK], [size.w, size.h, index, faces, live, liveReady, zoomK]);
+  const extraData = useMemo(() => [size.w, size.h, index, faces, live, liveReady, zoomK, skrubber], [size.w, size.h, index, faces, live, liveReady, zoomK, skrubber]);
 
   // Verktøyraden på brede skjermer på web og Android (iPad har kapsler i glass i stedet).
   const verktoy: Verktoy[] = [

@@ -3,7 +3,7 @@ import SwiftUI
 /* ---------------- Skjold Torden: roten for værsiden ----------------
    Stedslista ligger under. Siden for et sted legges over hele skjermen og vokser ut fra kortet i lista
    (navigationTransition(.zoom)). Appen åpner rett på det valgte stedet, uten animasjon.
-   På en bred skjerm (Mac, og iPad på tvers) står lista i et sidepanel til venstre og stedet ved siden av. */
+   På en bred skjerm kan stedslista skjules, slik at været bruker hele vinduet. */
 
 struct TVRot: View {
     @Environment(Store.self) private var store
@@ -17,14 +17,16 @@ struct TVRot: View {
     @AppStorage(TVEnhet.tempNokkel) private var tempEnhet: String = "c"
     @AppStorage(TVEnhet.vindNokkel) private var vindEnhet: String = "ms"
     @Environment(\.horizontalSizeClass) private var storrelse
+    @Environment(\.accessibilityReduceMotion) private var reduserBevegelse
+    @AppStorage("torden.sidepanel.skjult") private var sidepanelSkjult: Bool = false
 
     /// Bredden der sidepanelet tas i bruk. Under det får siden for stedet for liten plass ved siden av lista.
-    private let bredGrense: CGFloat = 900
+    private let bredGrense: CGFloat = 740
 
     var body: some View {
         GeometryReader { g in
             if storrelse == .regular && g.size.width >= bredGrense {
-                bredVisning
+                bredVisning(g.size.width)
             } else {
                 smalVisning
             }
@@ -62,28 +64,51 @@ struct TVRot: View {
         }
     }
 
-    /// Mac og iPad på tvers: lista til venstre, stedet til høyre. Et trykk i lista bytter stedet.
-    private var bredVisning: some View {
+    /// Stedslista og været ligger ved siden av hverandre. Det valgte stedet og rullingen beholdes når lista skjules.
+    private func bredVisning(_ bredde: CGFloat) -> some View {
         HStack(spacing: 0) {
-            TVStedsliste(zoom: zoom, apne: { id in
-                withAnimation(.easeInOut(duration: 0.25)) { valgt = id }
-                visSted = true
-            }, valgt: valgt, smal: true)
-            .frame(width: 340)
-            Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1).ignoresSafeArea()
+            if !sidepanelSkjult {
+                HStack(spacing: 0) {
+                    TVStedsliste(zoom: zoom, apne: { id in
+                        withAnimation(reduserBevegelse ? nil : .easeInOut(duration: 0.25)) { valgt = id }
+                        visSted = true
+                    }, valgt: valgt, smal: true, lukkSidepanel: byttSidepanel)
+                    .frame(width: Swift.min(340, Swift.max(280, bredde * 0.33)))
+                    Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1).ignoresSafeArea()
+                }
+                .transition(.move(edge: .leading).combined(with: .opacity))
+            }
             TVSider(valgt: $valgt, tilListe: {}, bred: true)
                 .frame(maxWidth: .infinity)
+                .overlay(alignment: .topLeading) {
+                    if sidepanelSkjult {
+                        TVGlassKnapp(ikon: "sidebar.leading", navn: "Vis stedslisten", storrelse: 46, handling: byttSidepanel)
+                            .padding(.leading, 16).padding(.top, 12)
+                    }
+                }
         }
         .id(tempEnhet + vindEnhet)
         .background(Color(hex: "#1a1f27").ignoresSafeArea())
     }
 
+    private func byttSidepanel() {
+        #if targetEnvironment(macCatalyst)
+        let bevegelse = Animation.easeInOut(duration: 0.25)
+        #else
+        // La lista og værkortene lande mykt sammen. Åpningen får litt mer tid.
+        let bevegelse = Animation.timingCurve(0.34, 0, 0.26, 1, duration: sidepanelSkjult ? 0.48 : 0.43)
+        #endif
+        withAnimation(reduserBevegelse ? nil : bevegelse) {
+            sidepanelSkjult.toggle()
+        }
+    }
+
     /// iPhone (og smale vinduer): lista under, stedet over hele skjermen.
     private var smalVisning: some View {
-        TVStedsliste(zoom: zoom) { id in
+        TVStedsliste(zoom: zoom, apne: { id in
             valgt = id
             visSted = true
-        }
+        })
         // Himlene i kortene står stille mens siden for et sted ligger over lista.
         .environment(\.tordenAnimasjonPause, visSted)
         .id(tempEnhet + vindEnhet)

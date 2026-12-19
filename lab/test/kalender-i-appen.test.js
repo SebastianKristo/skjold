@@ -268,7 +268,7 @@ test('innebygd: ingen BGTask, varsel-delegat/-kategorier, kalender://-lenker, kr
   assert.match(rawpp('SharedKal/Core/KalSecurityCore.swift', false), /"kal51-approve-"/);
   // Innstillinger: Widgets og oppdateringsinfo (TestFlight/IPA) bare i den frittstående appen.
   const set = read('Kalender/Sources/KalSettings.swift');
-  assert.match(set, /if !KalEmbed84\.on \{\n\s+KalLabel\(text: "WIDGETS"\)/);
+  assert.match(set, /if !KalEmbed84\.on \{\s+NavigationLink \{\s+page\("Widgeter"\) \{ KalWSettings70\(\)/);
   assert.match(set, /if !KalEmbed84\.on \{ KalUpdateInfo43\(\) \}/);
 });
 
@@ -395,7 +395,10 @@ test('fullskjerm uten «‹ Homelab»-linje; «Skjoldlab» øverst i menyen og k
   assert.match(drawer, /Text\("Skjoldlab"\)/);
   assert.match(drawer, /\.accessibilityLabel\("Tilbake til Skjoldlab"\)/);
   // Kant-sveipet åpner ikke menyen når det skal gå tilbake til Homelab.
-  assert.match(read('Kalender/Sources/KalApp.swift'), /abs\(dx\) > abs\(dy\) && KalEmbed84\.shared\.tilbake == nil \{/);
+  assert.match(read('Kalender/Sources/KalApp.swift'), /edgeMenu: KalEmbed84\.shared\.tilbake == nil,/);
+  const pager = read('Kalender/Sources/KalPager.swift');
+  assert.match(pager, /let horizontal: Bool = abs\(dx\) > abs\(dy\) \* ratio/);
+  assert.match(pager, /if horizontal && edgeMenu && startX < edgeWidth && dx > 0 \{ return \.edge \}/);
   // Bare innebygd: Kal84Bar og «‹ Homelab» finnes ikke i Kalender-appens kode; tilbake settes bare av Homelab.
   assert.ok(KAL_DIRS.flatMap(swiftFiles).every((f) => !/Kal84Bar|‹ Homelab|\.tilbake = /.test(read(f))));
   // Over andre fullskjermer: presenteres fra øverste kontroller, venter til en som lukkes er borte.

@@ -9,7 +9,7 @@ import { useColumns, type Rutenettvalg } from '../grid';
 import { grupperBilder, gruppeNokkel, periodeEtikett, radplan, velgUtvalgte, type Utforming } from '../utforming';
 import { Glass } from './Glass';
 import { select, setViewerList, settHeroKilde, useAlleValgt, useErValgt, useVelgModus, type HeroRect } from '../store';
-import { ankerFor, anslattHoyde, posisjonFor, type Anker } from '../rulling';
+import { ankerFor, anslattHoyde, forsteRad, manedsvindu, posisjonFor, type Anker } from '../rulling';
 import type { TreffRad } from '../draVelg';
 import { useDraVelg } from './DraVelg';
 import { colors, oppsett, space, WIDE } from '../theme';
@@ -75,6 +75,33 @@ const DAY_H = 40;
 /** Mellomrom mellom to dager på samme linje. */
 const SEG_GAP = 14;
 
+// Ved lukking trenger vi bare rutene på skjermen. Dra for å velge bruker hele listen.
+function treffRader(f: { rows: Row[]; offsets: number[]; marg: number; width: number; cell: number }, fra: number, til: number) {
+  const rader: TreffRad[] = [];
+  for (let i = forsteRad(f.offsets, fra); i < f.rows.length && f.offsets[i] <= til; i++) {
+    const r = f.rows[i];
+    if (r.kind === 'line') {
+      let x = f.marg;
+      const deler = r.segments.map((g) => { const d = { x, ids: g.ids }; x += g.assets.length * f.cell + SEG_GAP; return d; });
+      rader.push({ y: f.offsets[i], h: r.h, topp: r.header ? DAY_H : 0, deler });
+    } else if (r.kind === 'assets') {
+      rader.push({ y: f.offsets[i], h: r.h, topp: 0, deler: [{ x: f.marg, ids: r.assets.map((a) => a.id) }] });
+    } else if (r.kind === 'blokk') {
+      // Den store ruta er to ruter bred: id-en står to ganger, så treffet regnes riktig. To rader (øvre og nedre).
+      const topp = r.label ? DAY_H : 0;
+      const smal = Math.max(1, Math.round(f.width / f.cell) - 2);
+      const stor = [r.stor.id, r.stor.id];
+      const m = f.marg;
+      const halv = (sma: Asset[]) => (r.side === 'v'
+        ? [{ x: m, ids: stor }, ...(sma.length ? [{ x: m + 2 * f.cell, ids: sma.map((a) => a.id) }] : [])]
+        : [...(sma.length ? [{ x: m, ids: sma.map((a) => a.id) }] : []), { x: m + smal * f.cell, ids: stor }]);
+      rader.push({ y: f.offsets[i], h: topp + f.cell, topp, deler: halv(r.sma.slice(0, smal)) });
+      rader.push({ y: f.offsets[i] + topp + f.cell, h: f.cell, topp: 0, deler: halv(r.sma.slice(smal)) });
+    }
+  }
+  return rader;
+}
+
 /**
  * Legg dagene på linjer. En dag som får plass ved siden av forrige, legges der. En dag med flere bilder
  * enn det er kolonner, får hele linjer, og resten av den kan ikke deles med neste dag.
@@ -118,9 +145,9 @@ export function bucketsFrom(assets: Asset[]): GridBucket[] {
   return [...map.entries()].map(([key, list]) => ({ key, count: list.length, assets: list }));
 }
 
-export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay = true, showMonths = true, scroller = true, emptyView, onOpen, valg }: {
+export function PhotoGrid({ buckets, lastVindu, top, topHeight = 0, groupByDay = true, showMonths = true, scroller = true, emptyView, onOpen, valg }: {
   buckets: GridBucket[];
-  loadBucket?: (key: string) => void;
+  lastVindu?: (ider: string[]) => void;
   top?: ReactNode;
   topHeight?: number;
   groupByDay?: boolean;
@@ -154,7 +181,7 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
   const rulleY = useSharedValue(0);
   const pos = useRef<Posisjon | null>(null);
   if (!pos.current) pos.current = lagPosisjon();
-  const requested = useRef(new Set<string>());
+  const harTopp = Boolean(top);
 
   // Valgene fra menyen gjelder bare på iPad. Uten datoer: én gruppe per måned og ingen overskrifter.
   const nv = nettbrett && valg ? valg : null;
@@ -164,7 +191,7 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
 
   const { rows, offsets, total, marks } = useMemo(() => {
     const rows: Row[] = [];
-    if (top) rows.push({ kind: 'top', key: 'top', h: topHeight });
+    if (harTopp) rows.push({ kind: 'top', key: 'top', h: topHeight });
     const marks: ScrollMark[] = [];
     const periode = (a: Asset | undefined, b: string) => (a ? periodeEtikett(gruppeNokkel(a.takenAt, utforming), utforming) : periodeEtikett(b, 'maned'));
     let y = topHeight;
@@ -233,33 +260,18 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
     let acc = 0;
     for (const r of rows) { offsets.push(acc); acc += r.h; }
     return { rows, offsets, total: y, marks };
-  }, [buckets, cols, cell, width, top, topHeight, groupByDay, showMonths, bottom, utforming, visDatoer, utvalgte]);
+  }, [buckets, cols, cell, width, harTopp, topHeight, groupByDay, showMonths, bottom, utforming, visDatoer, utvalgte]);
 
   const allLoaded = useMemo(() => buckets.flatMap((b) => b.assets ?? []), [buckets]);
 
   // Last månedene som synes (pluss litt over og under).
   const loadVisible = useCallback((y: number) => {
-    if (!loadBucket) return;
-    const from = y - height, to = y + height * 2;
-    for (let i = 0; i < rows.length; i++) {
-      const r = rows[i];
-      if (r.kind !== 'placeholder') continue;
-      const top0 = offsets[i], bot0 = top0 + r.h;
-      if (bot0 >= from && top0 <= to && !requested.current.has(r.bucket)) {
-        requested.current.add(r.bucket);
-        loadBucket(r.bucket);
-      }
-    }
-  }, [rows, offsets, height, loadBucket]);
+    lastVindu?.(manedsvindu(marks, y, height));
+  }, [marks, height, lastVindu]);
 
   // Når radene endres: last det som synes der du står nå. Mens du ruller: se onScroll.
   const sistLastet = useRef(0);
   useEffect(() => { sistLastet.current = pos.current!.get(); loadVisible(sistLastet.current); }, [loadVisible]);
-  // Når en måned ble hentet på nytt (f.eks. etter sletting), kan den be om å lastes igjen.
-  useEffect(() => {
-    for (const b of buckets) if (b.assets) requested.current.delete(b.key);
-  }, [buckets]);
-
   // Faste håndterere (de leser de siste verdiene fra en ref). Ellers fikk alle rutene nye props, og ble tegnet
   // på nytt, hver gang en måned ble lastet.
   const fersk = useRef({ allLoaded, onOpen, varDra: (): boolean => false, hero: (_id: string): HeroRect | null => null });
@@ -280,32 +292,13 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
 
   // Radene med bilder og rekkefølgen, for treffene når du drar for å velge. Lages først når et drag trenger dem.
   const draLayout = useRef<{ rows: Row[]; data: { rader: TreffRad[]; rekkefolge: string[]; indeks: Map<string, number> } } | null>(null);
-  const fraLayout = useRef({ rows, offsets, cell, allLoaded, width, marg });
-  fraLayout.current = { rows, offsets, cell, allLoaded, width, marg };
+  useEffect(() => { if (draLayout.current?.rows !== rows) draLayout.current = null; }, [rows]);
+  const fraLayout = useRef({ rows, offsets, cell, allLoaded, width, marg, height });
+  fraLayout.current = { rows, offsets, cell, allLoaded, width, marg, height };
   const layout = useCallback(() => {
     const f = fraLayout.current;
     if (draLayout.current?.rows !== f.rows) {
-      const rader: TreffRad[] = [];
-      f.rows.forEach((r, i) => {
-        if (r.kind === 'line') {
-          let x = f.marg;
-          const deler = r.segments.map((g) => { const d = { x, ids: g.ids }; x += g.assets.length * f.cell + SEG_GAP; return d; });
-          rader.push({ y: f.offsets[i], h: r.h, topp: r.header ? DAY_H : 0, deler });
-        } else if (r.kind === 'assets') {
-          rader.push({ y: f.offsets[i], h: r.h, topp: 0, deler: [{ x: f.marg, ids: r.assets.map((a) => a.id) }] });
-        } else if (r.kind === 'blokk') {
-          // Den store ruta er to ruter bred: id-en står to ganger, så treffet regnes riktig. To rader (øvre og nedre).
-          const topp = r.label ? DAY_H : 0;
-          const smal = Math.max(1, Math.round(f.width / f.cell) - 2);
-          const stor = [r.stor.id, r.stor.id];
-          const m = f.marg;
-          const halv = (sma: Asset[]) => (r.side === 'v'
-            ? [{ x: m, ids: stor }, ...(sma.length ? [{ x: m + 2 * f.cell, ids: sma.map((a) => a.id) }] : [])]
-            : [...(sma.length ? [{ x: m, ids: sma.map((a) => a.id) }] : []), { x: m + smal * f.cell, ids: stor }]);
-          rader.push({ y: f.offsets[i], h: topp + f.cell, topp, deler: halv(r.sma.slice(0, smal)) });
-          rader.push({ y: f.offsets[i] + topp + f.cell, h: f.cell, topp: 0, deler: halv(r.sma.slice(smal)) });
-        }
-      });
+      const rader = treffRader(f, 0, Infinity);
       const rekkefolge = f.allLoaded.map((a) => a.id);
       draLayout.current = { rows: f.rows, data: { rader, rekkefolge, indeks: new Map(rekkefolge.map((id, i) => [id, i])) } };
     }
@@ -330,8 +323,9 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
     flate.current?.measureInWindow((x, y) => { flatePos.current = { x: x ?? 0, y: y ?? 0 }; });
   }, []);
   fersk.current.hero = (id: string) => {
-    const { rader } = layout();
     const f = fraLayout.current;
+    const start = pos.current!.get();
+    const rader = treffRader(f, start, start + f.height);
     const rute = f.cell;
     for (const r of rader) {
       for (const d of r.deler) {
@@ -341,9 +335,9 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
         const stor = d.ids[k + 1] === id;
         const side = stor ? rute * 2 : rute;
         const x = flatePos.current.x + d.x + k * rute + 1;
-        const y = flatePos.current.y + r.y + r.topp - pos.current!.get() + 1;
+        const y = flatePos.current.y + r.y + r.topp - start + 1;
         // Ruta må synes, ellers glir bildet bare ut.
-        if (y + side < flatePos.current.y || y > flatePos.current.y + height) return null;
+        if (y + side < flatePos.current.y || y > flatePos.current.y + f.height) return null;
         return { x, y, w: side - 2, h: side - 2 };
       }
     }

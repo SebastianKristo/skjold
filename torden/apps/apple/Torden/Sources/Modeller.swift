@@ -37,6 +37,7 @@ struct BrukerSvar: Codable { var bruker: Bruker? }
 struct Oppstart: Codable {
     var oppsett: Bool?
     var skjold: Bool?
+    var skjoldApp: Bool?
     /// Ny server uten kobling til Skjold Cloud: «Sett opp med Skjold» kobler den til med kode (/api/oppsett/skjold).
     var skjoldOppsett: Bool?
     var versjon: String?

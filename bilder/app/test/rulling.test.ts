@@ -1,7 +1,7 @@
 // Tester for rullingen i tidslinjen (anker, anslag og én oppdatering per frame). Kjøres med npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ankerFor, anslattHoyde, lagFrameKo, merkeVed, posisjonFor } from '../src/rulling.ts';
+import { ankerFor, anslattHoyde, forsteRad, lagFrameKo, manedsvindu, merkeVed, posisjonFor } from '../src/rulling.ts';
 
 const merker = [{ key: '2026-11', y: 100 }, { key: '2026-10', y: 600 }, { key: '2026-09', y: 1600 }];
 
@@ -52,4 +52,39 @@ test('rulling: mange bevegelser blir én per frame, og den siste vinner', () => 
   assert.deepEqual(kjort, [3, 4], 'ingen dobbel kjøring');
   ko.legg(5); ko.avbryt(); frames.shift()!();
   assert.deepEqual(kjort, [3, 4]);
+});
+
+test('synlig vindu treffer samme rader som full gjennomgang ved hopp, mellomrom og grenser', () => {
+  const offsets = [0, 0, 40, 100, 100, 5000, 5350, 5400];
+  const hoyder = offsets.map((start, i) => (offsets[i + 1] ?? 5520) - start);
+  for (const fra of [-100, 0, 0.1, 39.9, 40, 100, 105, 4999.9, 5350, 5500, 6000]) {
+    const til = fra + 350;
+    const treff = offsets.map((_, i) => i).filter((i) => offsets[i] + hoyder[i] >= fra && offsets[i] <= til);
+    const funnet = [];
+    for (let i = forsteRad(offsets, fra); i < offsets.length && offsets[i] <= til; i++) {
+      if (offsets[i] + hoyder[i] >= fra) funnet.push(i);
+    }
+    assert.deepEqual(funnet, treff);
+  }
+  assert.equal(forsteRad([], 10), 0);
+});
+
+test('250 000 bilder i fire kolonner krever få oppslag selv ved slutten av listen', () => {
+  let lest = 0;
+  const rader = new Proxy(Array.from({ length: 62500 }, (_, i) => i * 100), {
+    get(obj, key) { if (key !== 'length') lest++; return Reflect.get(obj, key); },
+  });
+  const start = 62000 * 100 + 50;
+  let antall = 0;
+  for (let i = forsteRad(rader, start); i < rader.length && rader[i] <= start + 2400; i++) antall++;
+  assert.equal(antall, 25);
+  assert.ok(lest < 50);
+});
+
+test('månedene på skjermen prioriteres før nabomånedene ved et langt hopp', () => {
+  const liste = Array.from({ length: 2500 }, (_, i) => ({ key: String(i), y: i * 1000 }));
+  assert.deepEqual(manedsvindu(liste, 2020600, 800), ['2020', '2021', '2019', '2022']);
+  assert.deepEqual(manedsvindu(liste, 0, 800), ['0', '1']);
+  assert.deepEqual(manedsvindu(liste, 2499900, 800), ['2499']);
+  assert.deepEqual(manedsvindu([], 0, 800), []);
 });

@@ -160,3 +160,9 @@ Imaget har ffmpeg, exiftool, libheif og sharp. Helsesjekk: `GET /api/health`. Po
 
 `npm test` kjører alle testene med PGlite (Postgres i WebAssembly), falske tjenester for ML, Immich og Skjold, og
 ekte sharp, exiftool og ffmpeg. Mot en ekte Postgres: `TEST_DATABASE_URL=postgres://… npm test` (tabellene tømmes).
+
+## Kontroller sikkerhetskopien
+
+«Bekreftet» på telefonen betyr at serveren kunne lese filen og bekrefte innholdet.
+En uavhengig kopi krever både en databasekopi og alle originalmappene.
+Bruk [veiledningen for nattkopi og gjenoppretting](../docs/sikkerhetskopi.md).

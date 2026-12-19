@@ -119,7 +119,10 @@ final class KalStore {
     var nTv: Bool = (UserDefaults.standard.object(forKey: "kal.nTv") as? Bool) ?? false {
         didSet { UserDefaults.standard.set(nTv, forKey: "kal.nTv") }
     }
-    var settingsOpen: Bool = false
+    var settingsOpen: Bool = false {
+        didSet { if !settingsOpen { settingsAccountOpen = false } }
+    }
+    var settingsAccountOpen = false
     /// Q26: Oversikt (Nå-kort, Prøver og frister, Kalendere, Kalender, Widgets – KalOverview.swift).
     var overviewOpen: Bool = false
     /// Q34 (E-B12): «Slå sammen kalenderne: 6 → 4?» fra serveren (migration.proposed), og om ja-et er sendt (KalMerge.swift).

@@ -59,3 +59,22 @@ export class Sha1 {
 export function sha1Hex(data: Uint8Array): string {
   return new Sha1().update(data).hex();
 }
+
+type Lesemodus = typeof import('expo-file-system').FileMode.ReadOnly;
+type Leser = Pick<import('expo-file-system').FileHandle, 'readBytes' | 'close'>;
+
+// Android kan gi lesetilgang til originalen uten skrivetilgang. Standardmodusen krever begge.
+export async function sha1FraFil(fil: { open(modus: Lesemodus): Leser }, modus: { ReadOnly: Lesemodus }) {
+  const handle = fil.open(modus.ReadOnly);
+  const h = new Sha1();
+  try {
+    for (;;) {
+      const chunk = await handle.readBytes(1024 * 1024);
+      if (!chunk.length) break;
+      h.update(chunk);
+    }
+  } finally {
+    handle.close();
+  }
+  return h.hex();
+}

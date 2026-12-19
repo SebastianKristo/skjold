@@ -133,7 +133,7 @@ export default function Photos() {
     <View style={{ flex: 1 }}>
       <PhotoGrid
         buckets={t.buckets}
-        loadBucket={t.loadBucket}
+        lastVindu={t.lastVindu}
         top={top}
         topHeight={topH}
         valg={ipad ? valg : undefined}

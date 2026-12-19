@@ -82,7 +82,10 @@ enum KalLinks {
             s.overviewOpen = true
         // Prompt 51: varselet «Ny enhet vil logge inn» → Innstillinger (SIKKERHET).
         case "innstillinger", "sikkerhet":
-            if s.loggedIn { s.settingsOpen = true }
+            if s.loggedIn {
+                s.settingsAccountOpen = host == "sikkerhet"
+                s.settingsOpen = true
+            }
         case "glimt", "spor":
             s.glimtOpen = true
             if let text = q("q") { KalGlimtModel.shared.send(text) }

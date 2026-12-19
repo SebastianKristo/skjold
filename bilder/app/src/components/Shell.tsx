@@ -1,6 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Pressable } from './Trykk';
+import Animated, { LinearTransition, ReduceMotion } from 'react-native-reanimated';
+import { androidFaner, faneAvstand, faneHoyde } from '../android-faner';
+import { VARIGHET } from '../bevegelse';
 import { Stack, router, usePathname } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -36,7 +39,7 @@ import { T } from './ui';
 //   Liquid Glass, krymper den når du ruller ned, og legger Søk (role="search") som egen rund knapp.
 // - iPad: oppsettet fra Filer-appen i iPadOS 26 (WideShell): sidepanel i glass med Album og Festede, og et toppfelt i
 //   flytende glass med frem/tilbake, tittel, faner (når panelet er skjult), Velg, Legg til og søk.
-// - Android og web: vår egen glasskapsel nederst på smale skjermer, og sidemeny på brede (der finnes ikke Liquid Glass).
+// - Android har flytende faner, web har glasskapsel. Begge har sidemeny på brede skjermer.
 // Hver fane har sin egen Stack (mappene (bilder), (sok), (album) og (bibliotek)), så sidene du åpner blir i fanen.
 
 type Nav = { href: string; label: string; icon: IconName; match: (p: string) => boolean };
@@ -117,7 +120,8 @@ function LagringKort() {
 }
 
 /** Høyden på fanekapselen, og luften under den. */
-const BAR_H = 62;
+const BAR_H = Platform.OS === 'android' ? faneHoyde : 62;
+const flyttFane = LinearTransition.duration(VARIGHET.middels).reduceMotion(ReduceMotion.System);
 
 /** Fanene på iOS. Ikonene er SF Symbols (fylte, som Apple anbefaler); egne ikoner brukes på Android og web. */
 export function NativeShell() {
@@ -191,21 +195,54 @@ export function Shell({ children }: { children: ReactNode }) {
   return <PhoneShell>{children}</PhoneShell>;
 }
 
-/**
- * Telefon (Android og web): en flytende glasskapsel nederst med Bilder, Album og Bibliotek, og en egen rund søkeknapp ved siden av
- * (som Bilder-appen i iOS 26). Kapselen skjules mens du velger bilder.
- */
+function AndroidFaner({ main, search, path, bottom }: { main: Nav[]; search: Nav; path: string; bottom: number }) {
+  const { width, fontScale } = useWindowDimensions();
+  const { left, right } = useSafeAreaInsets();
+  const valgt = main.findIndex((t) => t.match(path));
+  const { kompakt, bredder, venstre } = androidFaner(width - left - right, fontScale, valgt);
+  const sok = search.match(path);
+  return (
+    <View style={[s.dock, { bottom, left: left + 12, right: right + 12, gap: faneAvstand }]} pointerEvents="box-none" accessibilityRole="tablist">
+      <View style={[s.flyter, s.faner]}>
+        {valgt >= 0 && (
+          <Animated.View pointerEvents="none" layout={flyttFane} style={[s.markor, { left: 8 + venstre, width: bredder[valgt] }]} />
+        )}
+        {main.map((t, i) => {
+          const on = valgt === i;
+          const farge = on ? colors.accentLight : colors.tabLabel;
+          return (
+            <Animated.View key={t.href} layout={flyttFane} style={{ width: bredder[i] }}>
+              <Pressable onPress={() => router.navigate(t.href as never)} style={s.androidFane}
+                accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t.label}>
+                {(on || kompakt) && <Icon name={t.icon} size={kompakt ? 22 : 20} color={farge} strokeWidth={2.1} />}
+                {!kompakt && <T numberOfLines={1} size={13} weight="semibold" color={farge}>{t.label}</T>}
+              </Pressable>
+            </Animated.View>
+          );
+        })}
+      </View>
+      <Pressable onPress={() => sok ? focusSearchField() : router.navigate(search.href as never)}
+        style={[s.flyter, s.androidSok]} accessibilityRole="tab" accessibilityState={{ selected: sok }} accessibilityLabel="Søk">
+        {sok && <View pointerEvents="none" style={[s.markor, { width: 40 }]} />}
+        <Icon name="search" size={24} color={sok ? colors.accentLight : colors.text} strokeWidth={2.2} />
+      </Pressable>
+    </View>
+  );
+}
+
 function PhoneShell({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const path = usePathname();
   const sel = useSelection();
-  const bottom = Math.max(insets.bottom - 6, 12);
+  const bottom = Platform.OS === 'android' ? Math.max(insets.bottom, 12) : Math.max(insets.bottom - 6, 12);
   const [main, search] = [TABS.filter((t) => t.href !== '/utforsk'), TABS.find((t) => t.href === '/utforsk')!];
   const searchOn = search.match(path);
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <BottomInset.Provider value={BAR_H + bottom + 14}>{children}</BottomInset.Provider>
-      {sel.active ? null : (
+      {sel.active ? null : Platform.OS === 'android' ? (
+        <AndroidFaner main={main} search={search} path={path} bottom={bottom} />
+      ) : (
         <View style={[s.dock, { bottom }]} pointerEvents="box-none" accessibilityRole="tablist">
           <Glass style={s.capsule} interactive>
             {main.map((t) => {
@@ -509,6 +546,11 @@ function WideShell({ children }: { children: ReactNode }) {
 }
 
 const s = StyleSheet.create({
+  flyter: { height: faneHoyde, borderRadius: faneHoyde / 2, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 10px rgba(0,0,0,0.32)' },
+  faner: { flexDirection: 'row', paddingHorizontal: 8 },
+  markor: { position: 'absolute', top: 8, height: 40, borderRadius: 20, backgroundColor: colors.accentSoft },
+  androidFane: { height: 48, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center' },
+  androidSok: { width: faneHoyde },
   dock: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   capsule: { flexDirection: 'row', alignItems: 'center', height: BAR_H, padding: 5, gap: 2 },
   tab: { width: 86, height: BAR_H - 10, borderRadius: (BAR_H - 10) / 2, alignItems: 'center', justifyContent: 'center', gap: 2 },
