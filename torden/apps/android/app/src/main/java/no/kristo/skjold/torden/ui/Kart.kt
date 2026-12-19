@@ -321,8 +321,8 @@ private fun DrawScope.tegnPunkt(v: KartTime, o: Offset, avstand: Float, lag: Kar
 }
 
 /**
- * Kartet i fullskjerm (TVKart): lukkeknapp og fargeforklaringen øverst til venstre, lag og posisjon i en glasskapsel til
- * høyre, og tidslinja av glass nederst med avspilling, 1t/12t og glidebryter.
+ * Kartet i fullskjerm (TVKart): lukkeknapp og fargeforklaringen øverst til venstre, lag og posisjon i en tonal kapsel til
+ * høyre, og den tonale tidslinja nederst med avspilling, 1t/12t og glidebryter.
  */
 @Composable
 fun Kart(navn: String, lat: Double, lon: Double, lukk: () -> Unit) {
@@ -367,7 +367,7 @@ fun Kart(navn: String, lat: Double, lon: Double, lukk: () -> Unit) {
                 }
             }
             Spacer(Modifier.weight(1f))
-            Column(Modifier.glass(CircleShape).background(Color.Black.copy(alpha = 0.25f), CircleShape), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.tonalFlate(CircleShape).background(Color.Black.copy(alpha = 0.25f), CircleShape), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box {
                     Box(Modifier.size(50.dp).trykk { lagMeny = true }, contentAlignment = Alignment.Center) { GlyfIkon(lag.ikon, 20.dp) }
                     androidx.compose.material3.DropdownMenu(lagMeny, { lagMeny = false }, containerColor = Color(0xFF2A2A2E), shape = RoundedCornerShape(14.dp)) {
@@ -397,7 +397,7 @@ fun Kart(navn: String, lat: Double, lon: Double, lukk: () -> Unit) {
         // Tidslinja.
         Column(
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 12.dp).widthIn(max = 560.dp).fillMaxWidth()
-                .glass(RoundedCornerShape(28.dp)).background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(28.dp)).padding(16.dp),
+                .tonalFlate(RoundedCornerShape(28.dp)).background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(28.dp)).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

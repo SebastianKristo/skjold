@@ -60,6 +60,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -97,10 +98,10 @@ object FeltLager {
     private val plasser = androidx.compose.runtime.mutableStateMapOf<String, String>()
 
     val standard = listOf(
-        FeltOppsett("kart", true), FeltOppsett("vind", true), FeltOppsett("maane", true),
-        FeltOppsett("sol", false), FeltOppsett("uv", false), FeltOppsett("foles", false), FeltOppsett("snitt", false),
-        FeltOppsett("nedbor", false), FeltOppsett("sikt", false), FeltOppsett("fukt", false), FeltOppsett("trykk", false),
-        FeltOppsett("luft", true), FeltOppsett("bad", false),
+        FeltOppsett("vind", false), FeltOppsett("sol", false), FeltOppsett("uv", false), FeltOppsett("luft", false),
+        FeltOppsett("sikt", false), FeltOppsett("fukt", false), FeltOppsett("trykk", false), FeltOppsett("nedbor", false),
+        FeltOppsett("foles", false), FeltOppsett("maane", false), FeltOppsett("snitt", false), FeltOppsett("bad", false),
+        FeltOppsett("kart", true),
         // MET og ECMWF sto under feltene før det ble et felt.
         FeltOppsett("sammenlign", true),
         // Står øverst på siden til de flyttes ned hit (se ToppKort). Vises bare her når de er flyttet.
@@ -125,7 +126,7 @@ object FeltLager {
     /** Nedbørskartet og kortene fra toppen trenger hele bredden. */
     fun kanEndreStorrelse(nokkel: String) = nokkel !in listOf("kart", "farevarsel", "naanedbor")
 
-    /** Det lagrede oppsettet. Nye felt legges til nederst (kartet øverst), ukjente tas bort. */
+    /** Det lagrede oppsettet. Nye felt legges til nederst, ukjente tas bort. */
     fun les(tekst: String = lagret): List<FeltOppsett> {
         val ut = mutableListOf<FeltOppsett>()
         try {
@@ -139,7 +140,7 @@ object FeltLager {
         } catch (_: Exception) {
             return standard
         }
-        standard.forEachIndexed { i, f -> if (ut.none { it.nokkel == f.nokkel }) { if (i == 0) ut.add(0, f) else ut += f } }
+        standard.forEach { f -> if (ut.none { it.nokkel == f.nokkel }) ut += f }
         return ut.map { if (!kanEndreStorrelse(it.nokkel)) it.copy(bred = true) else it }
     }
 
@@ -303,19 +304,24 @@ fun Felter(w: Vaer, redigerer: Boolean, settRedigerer: (Boolean) -> Unit, apne: 
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         AnimatedVisibility(redigerer, enter = fadeIn(), exit = fadeOut()) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Dra feltene for å flytte dem. 1×1 og 1×2 endrer størrelsen, − skjuler feltet.",
-                    style = sora(13.sp, FontWeight.Medium, Color.White.copy(alpha = 0.75f)), modifier = Modifier.weight(1f))
-                Box(Modifier.height(36.dp).glass(CircleShape).trykk { FeltLager.tilbakestill() }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-                    Text("Tilbakestill", style = sora(14.sp, FontWeight.SemiBold))
-                }
-                Box(Modifier.height(36.dp).background(gullFlate, CircleShape).trykk { drar = null; settRedigerer(false) }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                    Text("Ferdig", style = sora(14.sp, FontWeight.SemiBold, T.paGull))
+                    style = sora(13.sp, FontWeight.Medium, Color.White.copy(alpha = 0.85f)))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.height(36.dp).tonalFlate(CircleShape).trykk { FeltLager.tilbakestill() }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                        Text("Tilbakestill", style = sora(14.sp, FontWeight.SemiBold))
+                    }
+                    Box(Modifier.height(36.dp).background(gullFlate, CircleShape).trykk { drar = null; settRedigerer(false) }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                        Text("Ferdig", style = sora(14.sp, FontWeight.SemiBold, T.paGull))
+                    }
                 }
             }
         }
-        for (rad in FeltLager.rader(synlige)) {
-            val bredRad = rad.first().bred
+        // Behold lagret størrelse, men gi stor systemtekst en hel rad ved behov.
+        val enKolonne = LocalDensity.current.fontScale >= 1.5f
+        val rader = if (enKolonne) synlige.map { listOf(it) } else FeltLager.rader(synlige)
+        for (rad in rader) {
+            val bredRad = enKolonne || rad.first().bred
             Row(
                 (if (bredRad) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().height(IntrinsicSize.Min)).zIndex(if (rad.any { it.nokkel == drar }) 1f else 0f),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -344,18 +350,18 @@ fun Felter(w: Vaer, redigerer: Boolean, settRedigerer: (Boolean) -> Unit, apne: 
                         FeltInnhold(f, w, apne)
                         // Knappene i hjørnene mens du redigerer.
                         if (redigerer) {
-                            Box(Modifier.align(Alignment.TopStart).offset((-8).dp, (-14).dp).size(28.dp).glass(CircleShape)
+                            Box(Modifier.align(Alignment.TopStart).offset((-8).dp, (-14).dp).size(28.dp).tonalFlate(CircleShape)
                                 .background(Color.Black.copy(alpha = 0.35f), CircleShape).trykk { endre(f.nokkel) { it.copy(skjult = true) } },
                                 contentAlignment = Alignment.Center) { GlyfIkon(Glyf.MINUS, 13.dp) }
                             if (FeltLager.kanEndreStorrelse(f.nokkel)) {
-                                Box(Modifier.align(Alignment.TopEnd).offset(8.dp, (-14).dp).height(28.dp).glass(CircleShape)
+                                Box(Modifier.align(Alignment.TopEnd).offset(8.dp, (-14).dp).height(28.dp).tonalFlate(CircleShape)
                                     .background(Color.Black.copy(alpha = 0.35f), CircleShape).trykk { endre(f.nokkel) { it.copy(bred = !it.bred) } }
                                     .padding(horizontal = 11.dp), contentAlignment = Alignment.Center) {
                                     Text(if (f.bred) "1×2" else "1×1", style = sora(13.sp, FontWeight.SemiBold))
                                 }
                             }
                             if (f.nokkel in ToppKort.nokler) {
-                                Row(Modifier.align(Alignment.TopEnd).offset(6.dp, (-14).dp).height(30.dp).glass(CircleShape)
+                                Row(Modifier.align(Alignment.TopEnd).offset(6.dp, (-14).dp).height(30.dp).tonalFlate(CircleShape)
                                     .background(Color.Black.copy(alpha = 0.35f), CircleShape).trykk { ToppKort.tilToppen(f.nokkel) }
                                     .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     GlyfIkon(Glyf.TIL_TOPPEN, 13.dp)
@@ -414,10 +420,22 @@ private fun FeltInnhold(f: FeltOppsett, w: Vaer, apne: (String) -> Unit) {
     }
 }
 
-/** Et felt: tittel øverst og innhold under, minst 168 høyt (TVFelt). */
+/** Tonale målefelt med egne former og farger, uten å endre lagrede feltvalg. */
 @Composable
 fun Felt(ikon: Glyf, tittel: String, modifier: Modifier = Modifier, innhold: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().fillMaxHeight().heightIn(min = 168.dp).kort().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val (tone, form) = when (ikon) {
+        Glyf.VIND -> T.vindTone to RoundedCornerShape(topStart = 36.dp, topEnd = 22.dp, bottomEnd = 36.dp, bottomStart = 22.dp)
+        Glyf.UV -> T.uvTone to RoundedCornerShape(topStart = 22.dp, topEnd = 36.dp, bottomEnd = 22.dp, bottomStart = 36.dp)
+        Glyf.OYE -> T.vindTone to RoundedCornerShape(38.dp)
+        Glyf.TRYKK -> T.skyTone to RoundedCornerShape(38.dp)
+        Glyf.SOL_OPP, Glyf.SOL_NED -> T.solTone to RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp, bottomEnd = 22.dp, bottomStart = 22.dp)
+        Glyf.DRAAPE -> (if (tittel == "Fuktighet") T.fuktTone else T.skyTone) to RoundedCornerShape(26.dp)
+        Glyf.MAANE -> T.skyTone to RoundedCornerShape(32.dp)
+        Glyf.LUFT -> T.fuktTone to RoundedCornerShape(24.dp)
+        else -> T.kort to RoundedCornerShape(26.dp)
+    }
+    Column(modifier.fillMaxWidth().fillMaxHeight().heightIn(min = 180.dp).kort(tone = tone, form = form).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
         KortTittel(ikon, tittel)
         innhold()
     }
@@ -575,7 +593,7 @@ private fun SolFelt(w: Vaer) {
     val ned = w.nedgang
     val visNed = opp?.let { !nu.isBefore(it) } ?: true
     Felt(if (visNed) Glyf.SOL_NED else Glyf.SOL_OPP, if (visNed) "Solnedgang" else "Soloppgang") {
-        Text(F.klokke(if (visNed) ned else opp), style = sora(34.sp, FontWeight.Medium))
+        Text(F.klokke(if (visNed) ned else opp), style = sora(28.sp, FontWeight.SemiBold, T.gullLys))
         SolBue(opp, ned, Modifier.fillMaxWidth().height(52.dp))
         FeltTekst((if (visNed) "Soloppgang: " else "Solnedgang: ") + F.klokke(if (visNed) opp else ned))
     }
@@ -592,7 +610,17 @@ fun SolBue(opp: java.time.ZonedDateTime?, ned: java.time.ZonedDateTime?, modifie
             val y = hz - (sin(2 * PI * (i / 60.0 - 0.25)) * hz * 0.9).toFloat()
             if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
         }
-        drawPath(p, Color.White.copy(alpha = 0.45f), style = Stroke(2.dp.toPx()))
+        val dagslys = Path().apply {
+            moveTo(size.width * 0.25f, hz)
+            for (i in 15..45) {
+                val x = size.width * i / 60
+                val y = hz - (sin(2 * PI * (i / 60.0 - 0.25)) * hz * 0.9).toFloat()
+                lineTo(x, y)
+            }
+            close()
+        }
+        if (opp != null && ned != null) drawPath(dagslys, T.gullLys.copy(alpha = 0.24f))
+        drawPath(p, T.gullLys.copy(alpha = 0.75f), style = Stroke(2.dp.toPx()))
         drawLine(Color.White.copy(alpha = 0.4f), Offset(0f, hz), Offset(size.width, hz), 1.dp.toPx())
         if (opp != null && ned != null) {
             val nu = naa()
@@ -609,8 +637,8 @@ fun SolBue(opp: java.time.ZonedDateTime?, ned: java.time.ZonedDateTime?, modifie
 @Composable
 private fun UvFelt(w: Vaer) = Felt(Glyf.UV, "UV-indeks") {
     Column {
-        StorVerdi("${w.uv.roundToInt()}")
-        Text(F.uvNiva(w.uv), style = sora(22.sp, FontWeight.SemiBold))
+        StorVerdi("${w.uv.roundToInt()}", farge = Color(0xFFE2C9FF))
+        Text(F.uvNiva(w.uv), style = sora(18.sp, FontWeight.SemiBold))
     }
     Canvas(Modifier.fillMaxWidth().height(9.dp)) {
         val h = 5.dp.toPx(); val y = (size.height - h) / 2
@@ -669,7 +697,7 @@ private fun NedborFelt(w: Vaer) = Felt(Glyf.DRAAPE, "Nedbør") {
 @Composable
 private fun SiktFelt(w: Vaer) = Felt(Glyf.OYE, "Sikt") {
     val km = w.visibility?.let { if (it > 200) it / 1000 else it }
-    StorVerdi(km?.let { F.sikt(it) } ?: "–")
+    StorVerdi(km?.let { F.sikt(it) } ?: "–", farge = Color(0xFFB2E7DF))
     Spacer(Modifier.weight(1f))
     FeltTekst(km?.let { F.siktTekst(it) } ?: "Sikten er ikke kjent.")
 }
@@ -677,7 +705,13 @@ private fun SiktFelt(w: Vaer) = Felt(Glyf.OYE, "Sikt") {
 @Composable
 private fun FuktFelt(w: Vaer) = Felt(Glyf.DRAAPE, "Fuktighet") {
     val f = w.humidity
-    StorVerdi(f?.let { F.prosent(it) } ?: "–")
+    StorVerdi(f?.let { F.prosent(it) } ?: "–", farge = Color(0xFFB4E7BD))
+    if (f != null) Canvas(Modifier.fillMaxWidth().height(16.dp)) {
+        val h = size.height
+        drawRoundRect(Color.White.copy(alpha = 0.12f), size = size, cornerRadius = CornerRadius(h / 2))
+        val andel = (f / 100).toFloat().coerceIn(0f, 1f)
+        if (andel > 0) drawRoundRect(T.gronn, size = Size(size.width * andel, h), cornerRadius = CornerRadius(h / 2))
+    }
     Spacer(Modifier.weight(1f))
     val dugg = w.dew ?: f?.let { F.duggpunkt(w.temp, it) }
     FeltTekst(dugg?.let { "Duggpunktet er ${F.grad(it)} nå." } ?: "")
@@ -693,6 +727,8 @@ private fun TrykkFelt(w: Vaer) = Felt(Glyf.TRYKK, "Lufttrykk") {
                 style = Stroke(6.dp.toPx(), cap = StrokeCap.Round))
             if (p != null) {
                 val k = ((p - 960) / 90).coerceIn(0.0, 1.0)
+                drawArc(T.kald, 135f, (270 * k).toFloat(), false, Offset(center.x - r, center.y - r), Size(r * 2, r * 2),
+                    style = Stroke(6.dp.toPx(), cap = StrokeCap.Round))
                 val v = (135 + 270 * k) * PI / 180
                 drawCircle(Color.White, 5.dp.toPx(), Offset(center.x + (cos(v) * r).toFloat(), center.y + (sin(v) * r).toFloat()))
             }
