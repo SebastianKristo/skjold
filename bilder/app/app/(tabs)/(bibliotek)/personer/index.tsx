@@ -20,7 +20,7 @@ export default function People() {
   const marg = useMarg();
   // Bredden innenfor margen (samme som overskriften). iPad: sidepanelet sier selv hvor mye plass det tar.
   // Web og Android: den faste sidemenyen (300) og kortet rundt innholdet.
-  const avail = Math.min((ipadOppsettMulig ? width - plass : sidebar ? width - 310 : width) - 2 * marg, 1100);
+  const avail = Math.min((plass || ipadOppsettMulig ? width - plass : sidebar ? width - 310 : width) - 2 * marg, 1100);
   const size = avail < 400 ? 84 : 104;
   const cols = Math.max(3, Math.floor(avail / (size + 22)));
   // Ansiktet er `size` bredt i en rute som er 8 bredere. Raden trekkes 4 ut på hver side, så det første og siste

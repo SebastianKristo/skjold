@@ -12,3 +12,8 @@ export function androidFaner(bredde: number, skrift: number, valgt: number) {
   });
   return { kompakt, bredder, venstre: bredder.slice(0, Math.max(valgt, 0)).reduce((a, b) => a + b, 0) };
 }
+
+// Bruk vinduet, så delt skjerm og ytterdisplay får de samme fanene som en telefon.
+export function androidSidebredde(bredde: number, hoyde: number): number {
+  return bredde >= 600 && hoyde >= 480 ? 88 : 0;
+}

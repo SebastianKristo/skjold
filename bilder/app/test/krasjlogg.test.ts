@@ -39,3 +39,11 @@ test('lesKrasj godtar bare en hel oppføring', () => {
   assert.equal(lesKrasj('tekst'), null);
   assert.equal(lesKrasj({ ...k, melding: 3 }), null);
 });
+
+test('TestFlight beholder funksjonsnavn og posisjon uten å gjenta melding og byggesti', () => {
+  const e = new Error('Rullefeil');
+  e.stack = 'Error: Rullefeil\n  at set (/Users/runner/Build/Produkter/main.jsbundle:18114:97)';
+  const k = lagKrasj(e, 'global', '0.2.10', 'ios', NA);
+  assert.equal(k.stakk, 'at set (main.jsbundle:18114:97)');
+  assert.equal(krasjTekst(k).split('Rullefeil').length, 2);
+});

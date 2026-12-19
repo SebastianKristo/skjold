@@ -27,6 +27,18 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'fortsett-backup',
+    versjon: '0.2.10',
+    tittel: 'Fortsett der du slapp',
+    tekst: 'Backup husker hver fil som serveren har bekreftet. Dra i pilene langs høyre kant av tidslinjen for å hoppe til en måned.',
+    illustrasjon: 'bevegelse',
+    plattformer: ['ios', 'ipad', 'android'],
+    tekstFor: {
+      android: 'Backup husker hver bekreftet fil. Når du åpner en Fold, flytter fanene seg til venstre og gir plass til flere snarveier.',
+      ipad: 'Backup husker hver fil som serveren har bekreftet. Se fremdriften i Bibliotek og Innstillinger.',
+    },
+  },
+  {
     id: 'raskere-blading',
     versjon: '0.2.9',
     tittel: 'Raskere blading i store biblioteker',

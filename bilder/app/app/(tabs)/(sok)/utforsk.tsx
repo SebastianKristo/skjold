@@ -5,7 +5,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { api } from '../../../src/api';
 import { Icon, type IconName } from '../../../src/components/Icon';
 import { SearchIllustration } from '../../../src/components/Illustration';
-import { ipadOppsettMulig, useBottomInset, useSidebarLayout } from '../../../src/components/layout';
+import { ipadOppsettMulig, useBottomInset, useSidebarLayout, useSidepanelPlass } from '../../../src/components/layout';
 import { bucketsFrom, PhotoGrid, type GridBucket } from '../../../src/components/PhotoGrid';
 import { FilterArk, FilterBrikker } from '../../../src/components/FilterBrikker';
 import { Feilgrense } from '../../../src/components/Feilgrense';
@@ -56,14 +56,16 @@ export default function Search() {
   const ex = useQuery(() => api.explore(), []);
   const recent = useQuery(() => api.recentSummary(), []);
   const searches = useRecentSearches();
+  const [alleSok, visAlleSok] = useState(false);
   const { width } = useWindowDimensions();
   const sidebar = useSidebarLayout();
   const bottom = useBottomInset();
-  const wide = width >= WIDE;
+  const plass = useSidepanelPlass();
+  const wide = width - (ipadOppsettMulig ? 0 : plass) >= WIDE;
   // iPad: søket er i fullskjerm (skallet skjuler sidepanelet), med lukk-knapp ved feltet.
   // Web og Android: sidemenyen står ved siden av søket, som før.
   const ipad = ipadOppsettMulig && wide;
-  const contentW = ipad ? Math.min(width, 1100) - 32 : Math.min(sidebar ? width - 318 : width, 1100) - 32;
+  const contentW = ipad ? Math.min(width, 1100) - 32 : Math.min(plass ? width - plass : sidebar ? width - 318 : width, 1100) - 32;
   const lukk = () => (router.canGoBack() ? router.back() : router.navigate('/' as never));
 
   const dq = useDebounced(q.trim(), 350);
@@ -98,7 +100,10 @@ export default function Search() {
   const clearAll = Object.fromEntries(Object.keys(params).map((k) => [k, undefined]));
   const set = (patch: Partial<SearchFilters>) => router.setParams({ ...clearAll, ...paramsFromFilters({ ...filters, ...patch }) } as never);
   const runRecent = (r: RecentSearch) => { setQ(r.params.q ?? ''); router.setParams({ ...clearAll, ...r.params } as never); input.current?.blur(); };
-  const open = () => openSearch(filters);
+  const open = () => openSearch({ ...filters, q: q.trim() || undefined });
+  const apneFiltre = () => { input.current?.blur(); setFilterArk(true); };
+  const ekstra = Boolean(filters.favorite || filters.archived || filters.tag || urlParams.st);
+  const valgt = erAktiv(fv) || Object.keys(urlParams).some((k) => k !== 'q');
   const people = (filters.person ?? '').split(',').filter(Boolean);
   const dateLabel = filters.from || filters.to ? dateRangeLabel(filters.from, filters.to) : null;
   const hint = HINTS[new Date().getDate() % HINTS.length];
@@ -115,7 +120,7 @@ export default function Search() {
             onFocus={() => setFocused(true)}
             // Litt senere, så et trykk på et nylig søk rekker å komme fram før lista byttes ut.
             onBlur={() => setTimeout(() => setFocused(false), 180)}
-            placeholder={filters.searchType === 'filename' ? 'Søk i filnavn' : filters.searchType === 'description' ? 'Søk i beskrivelser' : filters.searchType === 'path' ? 'Søk i stier og mapper' : hint}
+            placeholder={filters.searchType === 'filename' ? 'Søk i filnavn' : filters.searchType === 'description' ? 'Søk i beskrivelser' : filters.searchType === 'path' ? 'Søk i stier og mapper' : wide ? hint : 'Søk i bilder og videoer'}
             placeholderTextColor={colors.faint}
             keyboardAppearance="dark"
             returnKeyType="search"
@@ -125,8 +130,8 @@ export default function Search() {
             accessibilityLabel="Søk i bildene dine"
           />
           {q ? <Pressable onPress={() => { setQ(''); set({ q: undefined }); }} hitSlop={8} accessibilityLabel="Tøm søket"><Icon name="close" size={17} color={colors.dim} /></Pressable> : null}
-          <Pressable onPress={open} hitSlop={8} style={s.filterBtn} accessibilityRole="button" accessibilityLabel="Flere filtre">
-            <Icon name="sliders" size={17} color={colors.text} />
+          <Pressable onPress={wide ? open : apneFiltre} hitSlop={8} style={s.filterBtn} accessibilityRole="button" accessibilityLabel="Flere filtre">
+            <Icon name="sliders" size={17} color={valgt ? colors.gold : colors.text} />
           </Pressable>
         </View>
         {ipad ? (
@@ -137,21 +142,39 @@ export default function Search() {
           </Pressable>
         ) : null}
       </View>
-      {/* Filter og sortering, rett under feltet (lå før over tidslinjen på Hjem). */}
-      <Feilgrense navn="Filterbrikker" stille><FilterBrikker marg={16} onApne={() => setFilterArk(true)} /></Feilgrense>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }} keyboardShouldPersistTaps="handled">
-        <Chip icon="people" label={people.length ? people.map(personName).join(' og ') : 'Personer'} active={people.length > 0} onPress={open} onClear={() => set({ person: undefined })} />
-        <Chip icon="pin" label={filters.place ?? 'Sted'} active={Boolean(filters.place)} onPress={open} onClear={() => set({ place: undefined })} />
-        <Chip icon="camera" label={filters.camera ?? 'Kamera'} active={Boolean(filters.camera)} onPress={open} onClear={() => set({ camera: undefined })} />
-        <Chip icon="calendar" label={dateLabel ?? 'Dato'} active={Boolean(dateLabel)} onPress={open} onClear={() => set({ from: undefined, to: undefined })} />
-        <Chip icon="image" label={filters.type === 'video' ? 'Videoer' : filters.type === 'image' ? 'Bilder' : filters.type === 'live' ? 'Levende bilder' : 'Medier'} active={Boolean(filters.type)} onPress={open} onClear={() => set({ type: '' })} />
-      </ScrollView>
+      {/* På telefoner vises bare aktive valg. Alle filtrene ligger i arket. */}
+      {wide ? <Feilgrense navn="Filterbrikker" stille><FilterBrikker marg={16} onApne={() => setFilterArk(true)} /></Feilgrense> : null}
+      {wide || valgt ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingTop: wide ? 0 : 10 }} keyboardShouldPersistTaps="handled">
+          {!wide && erAktiv(fv) ? <Chip icon="sliders" label={beskrivelse(fv)} active onPress={apneFiltre} onClear={nullstillFilter} /> : null}
+          {wide || people.length ? <Chip icon="people" label={people.length ? people.map(personName).join(' og ') : 'Personer'} active={people.length > 0} onPress={open} onClear={() => set({ person: undefined })} /> : null}
+          {wide || filters.place ? <Chip icon="pin" label={filters.place ?? 'Sted'} active={Boolean(filters.place)} onPress={open} onClear={() => set({ place: undefined })} /> : null}
+          {wide || filters.camera ? <Chip icon="camera" label={filters.camera ?? 'Kamera'} active={Boolean(filters.camera)} onPress={open} onClear={() => set({ camera: undefined })} /> : null}
+          {wide || dateLabel ? <Chip icon="calendar" label={dateLabel ?? 'Dato'} active={Boolean(dateLabel)} onPress={open} onClear={() => set({ from: undefined, to: undefined })} /> : null}
+          {wide || filters.type ? <Chip icon="image" label={filters.type === 'video' ? 'Videoer' : filters.type === 'image' ? 'Bilder' : filters.type === 'live' ? 'Levende bilder' : 'Medier'} active={Boolean(filters.type)} onPress={open} onClear={() => set({ type: '' })} /> : null}
+          {!wide && ekstra ? <Chip label="Avansert søk" active onPress={open} onClear={() => set({ favorite: false, archived: false, tag: undefined, searchType: 'smart' })} /> : null}
+        </ScrollView>
+      ) : null}
     </View>
   );
 
-  const faces = ex.data?.people.slice(0, wide ? 12 : 6) ?? [];
+  const plasser = contentW >= 350 ? 5 : 4;
+  const ansikt = Math.min(56, Math.floor(contentW / plasser) - 12);
+  const faces = ex.data?.people.slice(0, wide ? 12 : plasser) ?? [];
   const facesRow = faces.length ? (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[{ gap: 12, alignItems: 'center' }, ipad && { flexGrow: 1, justifyContent: 'center' }]} keyboardShouldPersistTaps="handled">
+    !wide ? (
+      <Section title="Personer" action="Vis alle" onAction={() => router.navigate('/personer' as never)} style={{ marginTop: 12 }}>
+        <View style={{ flexDirection: 'row', justifyContent: faces.length === plasser ? 'space-between' : 'flex-start', gap: 6 }}>
+          {faces.map((p) => (
+            <Pressable key={p.id} onPress={() => { input.current?.blur(); router.setParams({ ...clearAll, person: p.id } as never); }}
+              style={[s.face, { width: Math.floor((contentW - 6 * (plasser - 1)) / plasser) }]} accessibilityRole="button" accessibilityLabel={p.name || 'Uten navn'}>
+              <FaceAvatar personId={p.id} size={ansikt} />
+              <T size={12} numberOfLines={1} color={colors.text} style={{ maxWidth: '100%' }}>{p.name?.trim().split(/\s+/)[0] || 'Uten navn'}</T>
+            </Pressable>
+          ))}
+        </View>
+      </Section>
+    ) : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[{ gap: 12, alignItems: 'center' }, ipad && { flexGrow: 1, justifyContent: 'center' }]} keyboardShouldPersistTaps="handled">
       {faces.map((p) => (
         <Pressable key={p.id} onPress={() => { input.current?.blur(); router.setParams({ ...clearAll, person: p.id } as never); }} style={s.face} accessibilityRole="button" accessibilityLabel={`Søk etter ${p.name || 'person uten navn'}`}>
           <FaceAvatar personId={p.id} size={52} />
@@ -167,7 +190,7 @@ export default function Search() {
 
   const recentList = searches.length ? (
     <View>
-      {searches.slice(0, 6).map((r, i) => (
+      {searches.slice(0, wide ? 6 : alleSok ? searches.length : 3).map((r, i) => (
         <Pressable key={`${r.label}-${i}`} onPress={() => runRecent(r)} style={(st) => [s.recentRow, st.pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={`Søk igjen: ${r.label}`}>
           {r.kind === 'person' && r.params.person && !r.params.person.includes(',') ? (
             <FaceAvatar personId={r.params.person} size={26} />
@@ -175,9 +198,16 @@ export default function Search() {
             <View style={s.recentIcon}><Icon name={ipad ? 'clock' : RECENT_ICON[r.kind]} size={17} color={colors.dim} /></View>
           )}
           <T size={15} numberOfLines={1} style={{ flex: 1 }} weight={ipad ? 'medium' : 'regular'}>{r.label}</T>
-          {ipad ? null : <Icon name="chevronRight" size={16} color={colors.faint} />}
+          {!wide || ipad ? null : <Icon name="chevronRight" size={16} color={colors.faint} />}
         </Pressable>
       ))}
+      {!wide && searches.length > 3 ? (
+        <Pressable onPress={() => visAlleSok(!alleSok)} accessibilityRole="button" accessibilityState={{ expanded: alleSok }}
+          style={{ minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+          <T size={13} weight="medium" color={colors.dim}>{alleSok ? 'Vis færre' : 'Vis alle søk'}</T>
+          <Icon name={alleSok ? 'chevronUp' : 'chevronDown'} size={15} color={colors.dim} />
+        </Pressable>
+      ) : null}
     </View>
   ) : null;
 
@@ -261,11 +291,21 @@ export default function Search() {
           </View>
         ) : (
           <View style={{ paddingHorizontal: 16 }}>
-            {facesRow && !ipad ? <View style={{ marginTop: 10 }}>{facesRow}</View> : null}
+            {!wide ? facesRow : !ipad ? <View style={{ marginTop: 10 }}>{facesRow}</View> : null}
             {recentList && !ipad ? (
               <Section title="Nylige søk" action="Tøm" onAction={forgetSearches}>{recentList}</Section>
             ) : null}
-            <View style={[s.card, { marginTop: 22 }]}>
+            {!wide ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 16 }}>
+                {shortcuts.map((x, i) => (
+                  <Pressable key={x.href} onPress={() => router.navigate(x.href as never)} accessibilityRole="link"
+                    style={({ pressed }) => [s.quick, { width: (contentW - 8) / 2, opacity: pressed ? 0.65 : 1 }]}>
+                    <Icon name={x.icon} size={18} color={[colors.mint, colors.blue, colors.violet, colors.sand][i]} />
+                    <T size={13} weight="medium" style={{ flexShrink: 1 }}>{x.label}</T>
+                  </Pressable>
+                ))}
+              </View>
+            ) : <View style={[s.card, { marginTop: 22 }]}>
               {shortcuts.map((x, i) => (
                 <Pressable key={x.href} onPress={() => router.navigate(x.href as never)} style={(st) => [s.shortcut, i < shortcuts.length - 1 && s.shortcutLine, st.pressed && { backgroundColor: colors.card2 }]} accessibilityRole="link">
                   <Icon name={x.icon} size={20} color={colors.text} />
@@ -273,7 +313,7 @@ export default function Search() {
                   <Icon name="chevronRight" size={16} color={colors.faint} />
                 </Pressable>
               ))}
-            </View>
+            </View>}
             <Section title="Nylige">
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 {recentTiles.map((x) => <RecentTile key={x.kind} label={x.label} assets={recent.data?.[x.kind] ?? []} width={Math.min(tileW, 220)} onPress={() => router.navigate(x.href as never)} />)}
@@ -366,7 +406,7 @@ export default function Search() {
         </View>
       ) : browse}
       </Feilgrense>
-      <Feilgrense navn="Filterarket" stille><FilterArk apen={filterArk} onLukk={() => setFilterArk(false)} /></Feilgrense>
+      <Feilgrense navn="Filterarket" stille><FilterArk onDetaljer={wide ? undefined : open} apen={filterArk} onLukk={() => setFilterArk(false)} /></Feilgrense>
     </View>
   );
 }
@@ -399,6 +439,7 @@ const s = StyleSheet.create({
   recentRow: { flexDirection: 'row', alignItems: 'center', gap: 14, height: 48 },
   recentIcon: { width: 26, height: 26, alignItems: 'center', justifyContent: 'center' },
   card: { backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' },
+  quick: { minHeight: 52, borderRadius: 16, backgroundColor: colors.card2, paddingHorizontal: 12, flexDirection: 'row', gap: 8, alignItems: 'center' },
   shortcut: { flexDirection: 'row', alignItems: 'center', gap: 14, height: 54, paddingHorizontal: 16 },
   shortcutLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   mosaic: { flexDirection: 'row', flexWrap: 'wrap', gap: 2, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.card2 },

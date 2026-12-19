@@ -41,7 +41,7 @@ export default function Albums() {
 
   // iPad: sidepanelet sier selv hvor mye plass det tar. Web og Android: den faste sidemenyen.
   const marg = useMarg();
-  const avail = Math.min((ipadOppsettMulig ? width - plass : sidebar ? width - 318 : width) - 2 * marg, 1100);
+  const avail = Math.min((plass || ipadOppsettMulig ? width - plass : sidebar ? width - 318 : width) - 2 * marg, 1100);
   const cols = grid ? Math.max(2, Math.floor(avail / 180)) : Math.max(1, Math.floor(avail / 440));
   const tileW = (avail - (cols - 1) * 14) / cols;
   const list = filterAlbums(q.data ?? [], { q: text, filter, sort });

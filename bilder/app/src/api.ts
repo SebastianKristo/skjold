@@ -582,10 +582,10 @@ class Api {
 
   async explore(): Promise<Explore> { return N.explore(await this.req('/api/explore')); }
   /** `filter`: brikkene under søkefeltet («screenshot», «raw» …; bibliotekFilterLogikk.ts). Serveren gjør utvalget. */
-  async search(f: SearchFilters, opts: { filter?: string } = {}): Promise<Asset[]> {
+  async search(f: SearchFilters, opts: { filter?: string; limit?: number } = {}): Promise<Asset[]> {
     return N.assets(await this.req('/api/search', { query: {
       filter: opts.filter, q: f.q, search_type: f.q && f.searchType && f.searchType !== 'smart' ? f.searchType : undefined, person: f.person, place: f.place,
-      from: f.from, to: f.to, type: f.type, tag: f.tag, camera: f.camera, favorite: f.favorite || undefined, archived: f.archived || undefined, limit: 500,
+      from: f.from, to: f.to, type: f.type, tag: f.tag, camera: f.camera, favorite: f.favorite || undefined, archived: f.archived || undefined, limit: opts.limit ?? 500,
     } }));
   }
   async markers(opts: { from?: string; to?: string } = {}): Promise<Marker[]> { return N.markers(await this.req('/api/map/markers', { query: opts })); }

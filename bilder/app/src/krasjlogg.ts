@@ -27,7 +27,7 @@ function skriv(k: Krasj | null) {
     const f = fil();
     if (!k) { if (f.exists) f.delete(); return; }
     if (!f.exists) f.create();
-    f.write(JSON.stringify(k));
+    f.writeSync(JSON.stringify(k));
   } catch { /* loggen må aldri selv gi en feil */ }
 }
 
