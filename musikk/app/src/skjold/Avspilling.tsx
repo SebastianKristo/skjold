@@ -8,8 +8,8 @@ export type Transport = 'previous' | 'playpause' | 'next';
 
 const tid = (sek: number) => formatDuration(sek * 1000) || '0:00';
 
-export function Avspilling({ spiller, posisjon = 0, varighet = 0, lyst = false, direkte, spol, send }: {
-  spiller: boolean; posisjon?: number; varighet?: number; direkte?: boolean; lyst?: boolean;
+export function Avspilling({ spiller, posisjon = 0, varighet = 0, lyst = false, direkte, tidUnder, spol, send }: {
+  spiller: boolean; posisjon?: number; varighet?: number; direkte?: boolean; tidUnder?: boolean; lyst?: boolean;
   spol?: (sek: number) => void; send: (handling: Transport) => void;
 }) {
   const blekk = lyst ? colors.bgDeep : colors.text;
@@ -18,9 +18,9 @@ export function Avspilling({ spiller, posisjon = 0, varighet = 0, lyst = false, 
   const tidNa = Math.max(0, Math.min(drag.verdi ?? posisjon, varighet));
   const hopp = (sek: number) => spol?.(Math.min(varighet, Math.max(0, sek)));
   return <>
-    {varighet > 0 ? <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-      <T size={12} color={tekst}>{tid(tidNa)}</T>
-      <View accessible {...drag.handlers} style={{ flex: 1, justifyContent: 'center', minHeight: 44 }}
+    {varighet > 0 ? <View style={tidUnder ? {} : s.tidslinje}>
+      {!tidUnder && <T size={12} color={tekst}>{tid(tidNa)}</T>}
+      <View accessible {...drag.handlers} style={{ flex: tidUnder ? undefined : 1, justifyContent: 'center', minHeight: 44 }}
       accessibilityRole={spol ? 'adjustable' : 'progressbar'} accessibilityLabel="Avspillingsposisjon"
       accessibilityValue={{ min: 0, max: varighet, now: tidNa, text: tid(tidNa) + ' av ' + tid(varighet) }}
       accessibilityActions={spol ? [{ name: 'increment' }, { name: 'decrement' }] : []}
@@ -28,11 +28,14 @@ export function Avspilling({ spiller, posisjon = 0, varighet = 0, lyst = false, 
     >
         <View pointerEvents="none" style={[s.spor, { backgroundColor: blekk + '30' }]}>
           <View style={{ width: `${100 * tidNa / varighet}%`, height: 4, backgroundColor: tekst }}>
-            {!!spol && <View style={[s.knott, { borderColor: blekk, backgroundColor: lyst ? '#FFF4D8' : colors.bg }]} />}
+            {!!spol && !tidUnder && <View style={[s.knott, { borderColor: blekk, backgroundColor: lyst ? '#FFF4D8' : colors.bg }]} />}
           </View>
         </View>
       </View>
-      <T size={12} color={tekst}>{tid(varighet)}</T>
+      {tidUnder ? <View pointerEvents="none" style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: -12 }}>
+        <T size={12} color={tekst}>{tid(tidNa)}</T>
+        <T size={12} color={tekst}>−{tid(varighet - tidNa)}</T>
+      </View> : <T size={12} color={tekst}>{tid(varighet)}</T>}
     </View> : direkte ? <T size={12} color={tekst}>Direkte · Radio</T> : null}
     <View style={s.rad}>
       <IconButton icon="prev" color={blekk} label="Forrige" size={26} onPress={() => send('previous')} />
@@ -44,6 +47,7 @@ export function Avspilling({ spiller, posisjon = 0, varighet = 0, lyst = false, 
 }
 
 const s = StyleSheet.create({
+  tidslinje: { flexDirection: 'row', gap: 10, alignItems: 'center' },
   spor: { height: 4, borderRadius: 2 },
   knott: { position: 'absolute', right: -5, top: -3, width: 10, height: 10, borderWidth: 3, borderRadius: 5 },
   rad: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 24 },

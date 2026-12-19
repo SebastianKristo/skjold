@@ -92,7 +92,13 @@ struct TVRot: View {
     }
 
     private func byttSidepanel() {
-        withAnimation(reduserBevegelse ? nil : .easeInOut(duration: 0.25)) {
+        #if targetEnvironment(macCatalyst)
+        let bevegelse = Animation.easeInOut(duration: 0.25)
+        #else
+        // La lista og værkortene lande mykt sammen. Åpningen får litt mer tid.
+        let bevegelse = Animation.timingCurve(0.34, 0, 0.26, 1, duration: sidepanelSkjult ? 0.48 : 0.43)
+        #endif
+        withAnimation(reduserBevegelse ? nil : bevegelse) {
             sidepanelSkjult.toggle()
         }
     }

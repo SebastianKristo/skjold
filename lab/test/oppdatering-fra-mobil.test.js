@@ -126,6 +126,23 @@ test('status: steg og prosent følger updaterens tilstand', async () => {
   assert.ok(Array.isArray((await A('/api/system/update')).body.status.steps));
 });
 
+test('samme Docker-image gir normal status, og en nyere versjon på GitHub er fortsatt synlig', async () => {
+  heartbeat();
+  const id = 'samme-image';
+  writeFileSync(join(UPD, 'request.json'), JSON.stringify({ id, at: Date.now() }));
+  status({ id, action: 'update', state: 'failed', code: 'up_to_date', error: 'Samme image' });
+  const s = (await TW('/api/system/update/status')).body;
+  assert.equal(s.state, 'idle');
+  assert.equal(s.running, false);
+  assert.equal(s.error, null);
+  const o = (await TW('/api/system/update')).body;
+  assert.equal(o.status.phase, 'idle');
+  assert.equal(o.updateAvailable, true);
+  assert.equal(o.canStart, true);
+  status({ id, action: 'update', state: 'failed', code: 'network', error: 'Nettfeil' });
+  assert.equal((await TW('/api/system/update/status')).body.state, 'failed');
+});
+
 test('rollback: action i request.json, aldri sha/repo; 409 uten tidligere versjon', async () => {
   heartbeat();
   status({ id: 'ferdig', state: 'done' });
