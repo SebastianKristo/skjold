@@ -148,15 +148,15 @@ struct TVSide: View, Equatable {
     @ViewBuilder
     private func innhold(_ w: WeatherFull, _ leser: ScrollViewProxy) -> some View {
         toppKort(w)
-        timeKort(w)
         if bred {
-            // Dagsvarselet og feltene deler samme rutenett. Da kan små kort fylle plassen ved siden av større kort.
-            felter(w) { dagsliste(w, leser) }
+            // Timer, dager, kart og målefelter deler samme rutenett i brede vinduer.
+            felter(w, timekort: { timeKort(w) }, prognose: { dagsliste(w, leser) })
             ski
         } else {
+            timeKort(w)
             dagsliste(w, leser)
             ski
-            felter(w) { EmptyView() }
+            felter(w, timekort: { EmptyView() }, prognose: { EmptyView() })
         }
         uke(w)
         bunntekst(w)
@@ -209,7 +209,8 @@ struct TVSide: View, Equatable {
         }
     }
 
-    private func felter<Prognose: View>(_ w: WeatherFull, @ViewBuilder prognose: () -> Prognose) -> some View {
+    private func felter<Timekort: View, Prognose: View>(_ w: WeatherFull,
+            @ViewBuilder timekort: () -> Timekort, @ViewBuilder prognose: () -> Prognose) -> some View {
         // Nedbørskartet er et felt i oppsettet (kan flyttes og skjules).
         TVFelter(w: w, apne: { k in
             Haptics.shared.tap()
@@ -232,7 +233,7 @@ struct TVSide: View, Equatable {
                 // Farevarselkortet blant feltene sender «farevarsel:<id>».
                 if k.hasPrefix("farevarsel:") { apne(.farevarsel(String(k.dropFirst("farevarsel:".count)))) }
             }
-        }, dashbord: bred, prognose: prognose())
+        }, dashbord: bred, timekort: timekort(), prognose: prognose())
     }
 
     /// Glimt · ukas vær følger innloggingen: uten Torden-server (appen på egen hånd) vises bare været.

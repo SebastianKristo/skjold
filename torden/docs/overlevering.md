@@ -53,6 +53,13 @@ Den sier hvor ting står, hva som er gjort i 0.10.0, hva som gjenstår, og regle
   - Koden står i `TVRot.swift` (`bredVisning`), `TVSider.swift` (`bred`, `bredSide`), `TVSide.swift` (`bred`, `innhold`)
     og `TVStedsliste.swift` (`valgt`, `smal`).
 
+## Apple 0.10.12
+
+- Etter tilbakemelding fra iPad er sidepanelets fjær på iPad endret fra 0,72 til 0,36 sekunder. Mac beholder 0,35 sekunder.
+- Dashbordet har seks kolonner fra 960 pt innholdsbredde og fire fra 720 pt. Ved tilgjengelighetsstørrelser brukes to kolonner. Mellomrommet er 10 pt, og grunnmodulen er mer kompakt. Høye kort kan fortsatt spenne over flere rader.
+- Timekortet inngår i samme rutenett: fire kolonner av seks på bred skjerm, ellers hele bredden. Dagsvarsel og kart begynner under timekortet. Mindre felt kan fylle plass ved siden av. Vind og måne er små i det brede standardoppsettet; lagrede brukeroppsett endres ikke.
+- Kontroll på faktisk iPad gjenstår: sidepanel begge veier, rotasjon, alle tre timekortmoduser, utvidet dagsvarsel, redigering, store tekster og kart. På iPhone beholdes den tidligere rekkefølgen.
+
 ## Apple 0.10.11
 
 - Opptak fra en ekte iPad viser at sidepanelet hopper mellom åpent og lukket nærmest uten overgang. Den animerte `TVSidepanelLayout` er erstattet av stabile visninger i en `ZStack`: en fast bredde på listen med animert forskyvning, og værvisning med eksplisitt ramme.
