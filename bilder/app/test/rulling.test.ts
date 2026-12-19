@@ -1,7 +1,7 @@
 // Tester for rullingen i tidslinjen (anker, anslag og én oppdatering per frame). Kjøres med npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ankerFor, anslattHoyde, forsteRad, lagFrameKo, lagPosisjon, manedsvindu, merkeVed, posisjonFor } from '../src/rulling.ts';
+import { draAndel, grepForskyvning, ankerFor, anslattHoyde, forsteRad, lagFrameKo, lagPosisjon, manedsvindu, merkeVed, posisjonFor } from '../src/rulling.ts';
 
 const merker = [{ key: '2026-11', y: 100 }, { key: '2026-10', y: 600 }, { key: '2026-09', y: 1600 }];
 
@@ -104,4 +104,27 @@ test('en strøm av rullehendelser gir én tegning, også ved nye hendelser fra e
   av();
   rammer.shift()!();
   assert.deepEqual(vist, [500]);
+});
+
+test('iPhone holder grepet ved begge kantene og når innholdshøyden endres', () => {
+  for (const del of [0, 0.25, 0.5, 1]) {
+    for (const kant of [-23, 0, 23]) {
+      const finger = del * 600 + 24 + kant;
+      const grep = grepForskyvning(finger, del, 600, 48);
+      assert.equal(draAndel(finger, grep, 600, 48), del);
+      for (const rullelengde of [2000, 80000, 64000]) {
+        const y = draAndel(finger + 12, grep, 600, 48) * rullelengde;
+        assert.ok(Math.abs(y / rullelengde - Math.min(1, del + 0.02)) < 1e-8);
+      }
+    }
+  }
+});
+
+test('iPhone kan hoppe, dra jevnt i begge retninger og stoppe ved endene', () => {
+  assert.equal(grepForskyvning(324, 0, 600, 48), 0);
+  assert.equal(draAndel(324, 0, 600, 48), 0.5);
+  for (let i = -10; i <= 610; i++) {
+    assert.equal(draAndel(i + 24, 0, 600, 48), Math.min(1, Math.max(0, i / 600)));
+  }
+  assert.equal(draAndel(24, 0, 0, 48), 0);
 });

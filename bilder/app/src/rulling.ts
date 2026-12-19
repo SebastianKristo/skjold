@@ -125,3 +125,15 @@ export function lagPosisjon(planlegg?: (fn: () => void) => unknown) {
     },
   };
 }
+
+// Lokal fingerposisjon i det faste feltet. Samme beregning på UI-tråden og i testene.
+export function grepForskyvning(finger: number, andel: number, bane: number, knapp: number) {
+  'worklet';
+  const avstand = finger - (andel * bane + knapp / 2);
+  return Math.abs(avstand) <= knapp / 2 + 10 ? avstand : 0;
+}
+
+export function draAndel(finger: number, grep: number, bane: number, knapp: number) {
+  'worklet';
+  return Math.min(1, Math.max(0, (finger - grep - knapp / 2) / Math.max(1, bane)));
+}

@@ -1,10 +1,12 @@
 import { useFarger } from '../Palett';
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Animated, PanResponder, Platform, StyleSheet, View } from 'react-native';
 import { Haptics } from '../haptikk';
 import { aarsEtiketter, lagTikker, merkeVedRull, rullFraSpor, skrubberPiller, sporFraRull } from '../aarsfelt';
 import { bucketShort } from '../format';
-import { lagFrameKo } from '../rulling';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Reanimated, { runOnJS, scrollTo, useAnimatedStyle, useDerivedValue, useSharedValue, type AnimatedRef, type SharedValue } from 'react-native-reanimated';
+import { draAndel, grepForskyvning, lagFrameKo } from '../rulling';
 import { colors, oppsett, space } from '../theme';
 import { Glass, hasLiquidGlass } from './Glass';
 import { Icon } from './Icon';
@@ -82,13 +84,13 @@ const YEAR_PILL_GAP = 32;
 /** Bredden på årsfeltet på web og Android-nettbrett. Rutenettet holder av plass til det. */
 export const RAIL_W = 56;
 
-export function FastScroller({ marks, scrollY, contentHeight, viewportHeight, topInset, bottomInset, onSeek, rail = false }: {
-  marks: ScrollMark[]; scrollY: number; contentHeight: number; viewportHeight: number; topInset: number; bottomInset: number; onSeek: (y: number, key?: string) => void; rail?: boolean;
+export function FastScroller({ marks, scrollY, contentHeight, viewportHeight, topInset, bottomInset, onSeek, ios, rail = false }: {
+  marks: ScrollMark[]; scrollY: number; contentHeight: number; viewportHeight: number; topInset: number; bottomInset: number; onSeek: (y: number, key?: string) => void; rail?: boolean; ios?: IosSpor;
 }) {
   // iPad: årsskrubberen over rutenettet. Web og Android: årsfeltet ved siden av rutenettet.
   if (rail && ipadOppsettMulig) return <Aarsskrubber marks={marks} scrollY={scrollY} contentHeight={contentHeight} viewportHeight={viewportHeight} topInset={topInset} bottomInset={bottomInset} onSeek={onSeek} />;
   if (rail) return <YearRail marks={marks} scrollY={scrollY} contentHeight={contentHeight} viewportHeight={viewportHeight} bottomInset={bottomInset} onSeek={onSeek} />;
-  return <TouchScroller marks={marks} scrollY={scrollY} contentHeight={contentHeight} viewportHeight={viewportHeight} topInset={topInset} bottomInset={bottomInset} onSeek={onSeek} />;
+  return <TouchScroller ios={ios} marks={marks} scrollY={scrollY} contentHeight={contentHeight} viewportHeight={viewportHeight} topInset={topInset} bottomInset={bottomInset} onSeek={onSeek} />;
 }
 
 /**
@@ -296,8 +298,78 @@ function YearRail({ marks, scrollY, contentHeight, viewportHeight, bottomInset, 
   );
 }
 
-function TouchScroller({ marks, scrollY, contentHeight, viewportHeight, topInset, bottomInset, onSeek }: {
-  marks: ScrollMark[]; scrollY: number; contentHeight: number; viewportHeight: number; topInset: number; bottomInset: number; onSeek: (y: number) => void;
+interface IosSpor {
+  // Samme animerte FlatList-ref som i DraVelg, uavhengig av radtypen.
+  liste: AnimatedRef<any>;
+  rulleY: SharedValue<number>;
+  andel: SharedValue<number>;
+  flytt: (andel: number, slutt: boolean) => void;
+}
+
+/** Fingeren og listen følger samme klokke. Ikke mål skjermen eller vent på React under et drag. */
+function IosGrep({ spor, bane, maks, label, start, stopp }: {
+  spor: IosSpor; bane: number; maks: number; label: string; start: () => void; stopp: () => void;
+}) {
+  const { liste, rulleY, andel, flytt } = spor;
+  const grep = useSharedValue(0);
+  const sist = useSharedValue(0);
+  // Nye bilder kan endre rullelengden midt i draget. Behold samme gest og grep.
+  const lengde = useDerivedValue(() => maks);
+  const gest = useMemo(() => Gesture.Pan().minDistance(0).maxPointers(1)
+    .onBegin(e => {
+      'worklet';
+      const del = Math.min(1, Math.max(0, rulleY.value / lengde.value));
+      grep.value = grepForskyvning(e.y, del, bane, THUMB);
+      andel.value = draAndel(e.y, grep.value, bane, THUMB);
+      sist.value = Date.now();
+      scrollTo(liste, 0, andel.value * lengde.value, false);
+      runOnJS(start)();
+      runOnJS(flytt)(andel.value, false);
+    })
+    .onUpdate(e => {
+      'worklet';
+      const del = draAndel(e.y, grep.value, bane, THUMB);
+      if (del === andel.value) return;
+      andel.value = del;
+      scrollTo(liste, 0, del * lengde.value, false);
+      const naa = Date.now();
+      if (naa - sist.value >= 64) {
+        sist.value = naa;
+        runOnJS(flytt)(del, false);
+      }
+    })
+    .onFinalize(() => {
+      'worklet';
+      const del = andel.value;
+      if (del < 0) return;
+      rulleY.value = del * lengde.value;
+      andel.value = -1;
+      runOnJS(flytt)(del, true);
+      runOnJS(stopp)();
+    }), [liste, rulleY, andel, flytt, grep, sist, bane, lengde, start, stopp]);
+  return (
+    <GestureDetector gesture={gest}>
+      <View collapsable={false} style={s.strip} accessibilityRole="adjustable" accessibilityLabel={`Rullefelt, ${label}`} />
+    </GestureDetector>
+  );
+}
+
+// Behold glasset montert mens boblen glir forbi årstallet.
+function IosAar({ year, pos, uiY }: { year: string; pos: number; uiY: SharedValue<number> }) {
+  const synlighet = useAnimatedStyle(() => ({
+    opacity: Math.abs(pos - uiY.value - THUMB / 2) < 29 ? 0 : 1,
+  }));
+  return (
+    <Reanimated.View pointerEvents="none" style={[s.year, { top: pos - 11.5 }, synlighet]}>
+      <Glass style={s.yearGlass} klipp={false} strong>
+        <T size={12} weight="semibold" numberOfLines={1}>{year}</T>
+      </Glass>
+    </Reanimated.View>
+  );
+}
+
+function TouchScroller({ ios, marks, scrollY, contentHeight, viewportHeight, topInset, bottomInset, onSeek }: {
+  ios?: IosSpor; marks: ScrollMark[]; scrollY: number; contentHeight: number; viewportHeight: number; topInset: number; bottomInset: number; onSeek: (y: number) => void;
 }) {
   const top = Math.max(8, topInset * 0.5);
   const trackH = Math.max(60, viewportHeight - top - bottomInset - 12);
@@ -312,12 +384,13 @@ function TouchScroller({ marks, scrollY, contentHeight, viewportHeight, topInset
   const y = drag ?? scrollY;
   const thumbY = (Math.min(maxScroll, Math.max(0, y)) / maxScroll) * (trackH - THUMB);
 
-  const synlig = active || drag !== null;
+  const [iosDrag, settIosDrag] = useState(false);
+  const synlig = active || drag !== null || iosDrag;
   useEffect(() => {
     setActive(true);
     hideTimer.current = setTimeout(() => setActive(false), 1600);
     return () => clearTimeout(hideTimer.current);
-  }, [scrollY]);
+  }, [scrollY, iosDrag]);
   useEffect(() => {
     if (hasLiquidGlass) return;
     const anim = Animated.timing(fade, { toValue: synlig ? 1 : Platform.OS === 'web' ? 0.55 : 0, duration: 180, useNativeDriver: Platform.OS !== 'web' });
@@ -328,7 +401,22 @@ function TouchScroller({ marks, scrollY, contentHeight, viewportHeight, topInset
   const current = merkeVedRull(marks, y);
   const kort = current ? bucketShort(current.key) : '';
   const label = kort.charAt(0).toUpperCase() + kort.slice(1).replace('.', '');
-  const tikker = useAarsTikk(current?.year, drag !== null);
+  const tikker = useAarsTikk(current?.year, drag !== null || iosDrag);
+  const start = useCallback(() => {
+    settIosDrag(true);
+    if (tikker.tikk(Date.now())) tikk();
+  }, [tikker]);
+  const stopp = useCallback(() => settIosDrag(false), []);
+  const andel = ios?.andel;
+  const offset = ios?.rulleY;
+  const bane = trackH - THUMB;
+  const uiY = useDerivedValue(() => {
+    if (!andel || !offset) return 0;
+    const del = andel.value >= 0 ? andel.value : Math.min(1, Math.max(0, offset.value / maxScroll));
+    return del * bane;
+  });
+  const bevegelse = useAnimatedStyle(() => ({ transform: [{ translateY: uiY.value }] }));
+  const boble = useAnimatedStyle(() => ({ transform: [{ translateY: uiY.value }] }));
 
   // Årene langs feltet, jevnt fordelt uten å kollidere (det første og det siste året står alltid der).
   const allYears = useMemo(
@@ -337,7 +425,7 @@ function TouchScroller({ marks, scrollY, contentHeight, viewportHeight, topInset
   );
   // Mens du drar står måneden i en boble ved håndtaket: år som ville ligget under boblen, skjules.
   const bubbleMid = thumbY + THUMB / 2;
-  const years = allYears.filter((yr) => Math.abs(yr.pos - bubbleMid) >= 29);
+  const years = ios ? allYears : allYears.filter((yr) => Math.abs(yr.pos - bubbleMid) >= 29);
 
   // Hvor på håndtaket du tok tak. Håndtaket følger fingeren derfra, i stedet for at midten hopper til fingeren.
   // Før hoppet rutenettet med en gang du rørte håndtaket (opptil en halv håndtakshøyde, som kan være flere måneder).
@@ -372,7 +460,9 @@ function TouchScroller({ marks, scrollY, contentHeight, viewportHeight, topInset
 
   return (
     <Animated.View pointerEvents="box-none" style={[s.wrap, { top, height: trackH }, !hasLiquidGlass && { opacity: fade }]}>
-      {synlig ? years.map((yr) => (
+      {synlig ? years.map((yr) => ios ? (
+        <IosAar key={yr.year} year={yr.year} pos={yr.pos} uiY={uiY} />
+      ) : (
         <View key={yr.year} pointerEvents="none" style={[s.year, { top: yr.pos - 11.5 }]}>
           <Glass style={s.yearGlass} klipp={false} strong>
             <T size={12} weight="semibold" numberOfLines={1}>{yr.year}</T>
@@ -380,20 +470,21 @@ function TouchScroller({ marks, scrollY, contentHeight, viewportHeight, topInset
         </View>
       )) : null}
       {synlig && label ? (
-        <View pointerEvents="none" style={[s.bubble, { top: bubbleMid - 16 }]}>
+        <Reanimated.View pointerEvents="none" style={[s.bubble, { top: ios ? THUMB / 2 - 16 : bubbleMid - 16 }, boble]}>
           <Glass style={s.bubbleGlass} klipp={false} strong>
             <T size={14} weight="semibold" numberOfLines={1}>{label}</T>
           </Glass>
-        </View>
+        </Reanimated.View>
       ) : null}
-      <View ref={strip} onLayout={mal} style={s.strip} {...pan.panHandlers} accessibilityRole="adjustable" accessibilityLabel={`Rullefelt, ${label}`}>
-        {synlig || !hasLiquidGlass ? <View pointerEvents="none" style={[s.thumb, { top: thumbY }]}>
+      <View ref={strip} onLayout={ios ? undefined : mal} style={s.strip} pointerEvents={ios ? 'none' : 'auto'} {...(ios ? {} : pan.panHandlers)} accessibilityRole={ios ? undefined : 'adjustable'} accessibilityLabel={ios ? undefined : `Rullefelt, ${label}`}>
+        {synlig || !hasLiquidGlass ? <Reanimated.View pointerEvents="none" style={[s.thumb, { top: ios ? 0 : thumbY }, bevegelse]}>
           <Glass style={s.thumbGlass} klipp={false} synlig={synlig} strong>
             <Icon name="chevronUp" size={14} color={colors.text} strokeWidth={3.5} />
             <View style={{ marginTop: -4 }}><Icon name="chevronDown" size={14} color={colors.text} strokeWidth={3.5} /></View>
           </Glass>
-        </View> : null}
+        </Reanimated.View> : null}
       </View>
+      {ios ? <IosGrep spor={ios} bane={bane} maks={maxScroll} label={label} start={start} stopp={stopp} /> : null}
     </Animated.View>
   );
 }
