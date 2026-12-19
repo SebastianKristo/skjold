@@ -15,7 +15,7 @@ function falskNett(spillere: unknown[], skjold: Record<string, unknown> = {}) {
     if (u.pathname === '/jsonrpc.js' && u.host === '192.168.1.20:9000') {
       const cmd = params[1] as string[];
       if (cmd[0] === 'players') return svar({ result: { players_loop: spillere } });
-      if (cmd[0] === 'status') return svar({ result: { mode: 'play', time: 5, duration: 200, playlist_cur_index: '0', 'mixer volume': 30, playlist_tracks: 0 } });
+      if (cmd[0] === 'status') return svar({ result: { mode: 'play', time: 5, duration: 200, playlist_cur_index: '0', 'mixer volume': 30, playlist_tracks: 0, playlist_loop: [{ title: 'Nordlys', artist: 'Eira' }] } });
       return svar({ result: {} });
     }
     if (u.pathname === '/api/status' && skjold[u.host]) return svar(skjold[u.host]);
@@ -71,7 +71,7 @@ test('styrer Lyrion på dette nettet direkte: spill, volum, status og koble fra'
   assert.deepEqual(cmds[1], ['playlist', 'play', 'https://musikk.eksempel.no/api/stream/x?t=lyd', 'Sang']);
   await l.control(id, 'volume', 55);
   assert.deepEqual((kall.at(-1)!.params as [string, string[]])[1], ['mixer', 'volume', '55']);
-  assert.deepEqual(await l.status(id), { playing: true, positionSec: 5, durationSec: 200, index: 0, volume: 30 });
+  assert.deepEqual(await l.status(id), { playing: true, positionSec: 5, durationSec: 200, index: 0, volume: 30, title: 'Nordlys', artist: 'Eira' });
   await l.control(id, 'release');
   assert.deepEqual((kall.at(-1)!.params as [string, string[]])[1], ['playlist', 'clear']);
 });

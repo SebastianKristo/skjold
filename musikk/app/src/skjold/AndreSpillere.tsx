@@ -11,6 +11,7 @@ import { Icon } from '../components/Icon';
 import { remoteOut } from '../cast/remote';
 import type { Output, OutputStatus } from '../types';
 import { Produktbilde, romfarge } from './Produktbilde';
+import { Squeezebox } from './Squeezebox';
 import { Avspilling } from './Avspilling';
 import { VolumLinje } from './ui';
 import { Pressable } from '../components/Trykk';
@@ -58,6 +59,9 @@ export function AndreSpillere({ oppdatert }: { oppdatert?: EnhetRad[] }) {
       const aktiv = valgt === o.id;
       const av = !aktiv && (!o.connected || o.tilgjengelig === false || !api.loggedIn);
       const status = aktiv ? kobler ? 'Kobler til …' : 'Valgt' : !api.loggedIn ? 'Logg inn for å spille' : av ? 'Frakoblet' : o.playing ? 'Spiller' : 'Velg';
+      const velg = () => aktiv ? void player.cancelOutput() : void player.setOutput(o);
+      if (o.kind === 'squeezebox') return <Squeezebox key={o.id} o={o} aktiv={aktiv} synlig={synlig}
+        sperret={av || !!kobler} beskjed={kobler ? 'Kobler til …' : status} velg={velg} tilkoblingsfeil={feil} />;
       const vis = aapen === o.id;
       return <View key={o.id} style={{ padding: 14, gap: 8, borderRadius: 22, backgroundColor: romfarge(o.kind === 'skjold' ? o.product : undefined),
         borderWidth: 1, borderColor: aktiv || o.playing ? colors.teal + '55' : colors.line }}>
@@ -78,7 +82,7 @@ export function AndreSpillere({ oppdatert }: { oppdatert?: EnhetRad[] }) {
         <Pressable accessibilityRole="button" disabled={av || !!kobler}
         accessibilityState={{ selected: aktiv, disabled: av || !!kobler }}
         accessibilityLabel={(aktiv ? 'Koble fra ' : 'Spill på ') + o.name + ', ' + status}
-        onPress={() => aktiv ? void player.cancelOutput() : void player.setOutput(o)}
+        onPress={velg}
           style={{ alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: 20, backgroundColor: colors.surface2 }}>
           <T size={14} weight="semibold" color={av ? colors.textDim : colors.gold}>
             {kobler && aktiv ? status : aktiv ? 'Koble fra' : av ? status : o.playing ? 'Spiller · Velg som utgang' : 'Velg som utgang'}

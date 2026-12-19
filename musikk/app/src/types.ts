@@ -111,6 +111,8 @@ export interface DlnaInnstillinger {
 }
 
 export interface OutputStatus {
+  title?: string;
+  artist?: string;
   playing: boolean;
   positionSec: number;
   durationSec: number;

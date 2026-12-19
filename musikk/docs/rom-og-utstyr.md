@@ -102,3 +102,7 @@ spoles fra enhetssiden.
 Hvis du har gitt Musikk tilgang til enhetsoppsett ved Skjold-innlogging, kobler veiviseren en ny enhet til hjemmet ditt. Har du flere hjem, velger du ett. Enheter som er satt opp eller tilkoblet fra før, beholder oppsettet sitt.
 
 Uten tilgang kan du hente en kode under **Koble enhet** på kontosiden eller velge **Fortsett lokalt**. Dette gjelder også eldre servere og innlogginger uten samtykke. Ved innlogging kan du velge **Bare logg inn** for å bruke Musikk uten å gi tilgang til oppsett.
+
+### Squeezebox
+
+Under **Andre høyttalere → Lyrion** kan du pause, spille og dra i volumlinjen på kortet. Trykk på romnavnet eller bildet for å åpne spilleren. Der kan du dempe lyden, bytte spor og spole i spor med kjent varighet. **Velg som utgang** flytter Musikk-køen til spilleren. Å åpne siden endrer ikke køen. Dette gjelder også spillere funnet med en lokal Lyrion-adresse.

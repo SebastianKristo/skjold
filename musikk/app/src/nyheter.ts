@@ -22,6 +22,13 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'squeezebox-rom',
+    versjon: '0.3.12',
+    tittel: 'Egen spiller for Squeezebox',
+    tekst: 'Styr volum og avspilling rett fra romkortet. Trykk på navnet eller bildet for å se hva som spiller og styre musikken uten å bytte kø.',
+    illustrasjon: 'merke',
+  },
+  {
     id: 'sky-oppsett',
     versjon: '0.3.11',
     tittel: 'Enklere oppsett med Skjold-konto',

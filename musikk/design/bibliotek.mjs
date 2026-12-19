@@ -1,5 +1,5 @@
 export const utganger = [
-  { id: 'lms:demo', name: 'Lesekrok', kind: 'squeezebox', connected: false, playing: false },
+  { id: 'lms:demo', name: 'Lesekrok', model: 'fab4', kind: 'squeezebox', connected: false, playing: false },
   { id: 'dlna:demo', name: 'Vinterhage', kind: 'dlna', connected: false, playing: false },
 ];
 // Eksempeldata for en isolert iOS-simulator. Ingen forespørsler til musikkserveren.
