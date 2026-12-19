@@ -1,5 +1,5 @@
 import { useFlervalg } from './Flervalg.jsx';
-import { kanVelges } from './flervalg.mjs';
+import { kanVelges, kanVelgesPåMobil } from './flervalg.mjs';
 import { Skole } from './Skole.jsx';
 import { ikoner, kapittel, startblokker } from './skole.mjs';
 import React, { useEffect, useRef, useState } from 'react';
@@ -871,7 +871,7 @@ function Arbeidsflate({ økt, bytt }) {
   useEffect(() => setBackHandler(() => {
     if (document.querySelector('[data-pop]')) { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return true; }
     const close = [[slash !== null, () => { setSlash(null); setSlashQ(''); }], [linkQ, () => setLinkQ(null)], [blockMenu, () => { setBlockMenu(null); setBmSub(null); setBmQ(''); }],
-      [mathEd, () => setMathEd(null)], [palette, () => setPalette(false)], [handlinger, () => setHandlinger(false)], [nbMeny, () => setNbMeny(false)], [picker, () => setPicker(null)], [ctxMenu, () => setCtxMenu(null)], [langMeny, () => setLangMeny(null)], [deadLink, () => setDeadLink(null)],
+      [mathEd, () => setMathEd(null)], [palette, () => setPalette(false)], [handlinger, () => setHandlinger(false)], [nbMeny, () => setNbMeny(false)], [picker, () => setPicker(null)], [ctxMenu, () => setCtxMenu(null)], [langMeny, () => setLangMeny(null)], [flere.valg, flere.tilbake], [deadLink, () => setDeadLink(null)],
       [syncedPick !== null, () => setSyncedPick(null)], [cover, () => setCover(false)], [modal, () => setModal(null)], [menu, () => setMenu(false)], [ai, () => setAi(false)],
       [settings, () => setSettings(false)], [peek, () => setPeek(null)], [comments, () => setComments(false)]].find(([open]) => open);
     if (close) { close[1](); return true; }
@@ -918,15 +918,16 @@ function Arbeidsflate({ økt, bytt }) {
         // WebKit kan ha markert hele dokumentet før menyen åpnes.
         window.getSelection()?.removeAllRanges();
         haptikk.middels();
-        setLangMeny({ id, at: el.getBoundingClientRect() });
+        const at = el.getBoundingClientRect();
+        if (brett) setCtxMenu({ id, x:at.left, y:at.bottom });
+        else setLangMeny({ id, at });
       }, 450); },
     onPointerMove: e => { const l = langt.current; if (Math.abs(e.clientX - l.x) > 8 || Math.abs(e.clientY - l.y) > 8) clearTimeout(l.t); },
     onPointerUp: () => clearTimeout(langt.current.t), onPointerCancel: () => clearTimeout(langt.current.t),
-    onContextMenu: e => e.preventDefault()
   });
   const LangMeny = () => { const lm = langVist; if (!lm) return null; const id = lm.id, p = pages[id]; if (!p) return null;
     const lukk = () => setLangMeny(null), kids = children(id), at = lm.at;
-    const W = Math.min(290, window.innerWidth - 28), H = visibleHeight(), under = at.bottom + 440 < H || at.top < 440;
+    const W = Math.min(290, window.innerWidth - 28), H = visibleHeight(), under = H - at.bottom >= at.top;
     const pos = { left: Math.max(14, Math.min(at.left + 22, window.innerWidth - W - 14)), ...(under ? { top: at.bottom + 4, maxHeight: H - at.bottom - 20 } : { bottom: window.innerHeight - at.top + 4, maxHeight: at.top - 20 }) };
     const rad = (l, ic, f, { rod, pil, holde } = {}) => <div key={l} role="menuitem" className="press gm-rad" onClick={() => { f(); if (!holde) lukk(); }}
       style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 48, padding: '0 14px', borderRadius: 20, fontSize: 17, color: rod ? 'var(--red-fg)' : 'var(--text)' }}>
@@ -941,6 +942,7 @@ function Arbeidsflate({ økt, bytt }) {
           {kids.length ? kids.map(k => rad(pages[k].title || 'Uten tittel', <PageIcon icon={pages[k].icon} size={18} />, () => open(k)))
             : <div style={{ padding: '12px 14px', fontSize: 15, color: 'var(--muted)' }}>Ingen undersider ennå</div>}
         </> : <>
+          {kanVelgesPåMobil(p) && rad('Velg flere', <SkrivIkon.liste size={20} />, () => flere.start(id))}
           {rad('Vis undersider', <Icon.doc size={20} />, () => setLangMeny(m => ({ ...m, sub: true })), { pil: true, holde: true })}
           {sep('a')}
           {rad('Legg til side', <Icon.plus size={20} />, () => newPage(id))}
@@ -953,15 +955,43 @@ function Arbeidsflate({ økt, bytt }) {
           {rad('Spør KI', <Icon.sparkle size={20} />, () => { open(id); setAi(true); })}
         </>}
       </div></>; };
+  const mobilTrykk = id => {
+    if (flere.valg) {
+      const mulig = kanVelgesPåMobil(pages[id]);
+      return {
+        'aria-pressed': mulig ? flere.valg.has(id) : undefined,
+        'aria-disabled': !mulig,
+        onContextMenu: e => e.preventDefault(),
+        onClick: () => { if (mulig) flere.veksle(id); },
+      };
+    }
+    return {
+      ...langtTrykk(id),
+      onContextMenu: e => {
+        e.preventDefault();
+        if (brett && !langt.current.av) {
+          clearTimeout(langt.current.t);
+          langt.current.av = true;
+          setCtxMenu({id, x:e.clientX, y:e.clientY});
+        }
+      },
+      onClick: () => {
+        if (langt.current.av) { langt.current.av = false; return; }
+        open(id);
+      },
+    };
+  };
   const row = id => { const p = pages[id]; if (!p || p.trashed) return null;
-    return <div key={id} className="press mobil-siderad" {...langtTrykk(id)} onClick={() => { if (langt.current.av) { langt.current.av = false; return; } open(id); }} style={{ display: 'flex', alignItems: 'center', gap: 15, height: 50, padding: '0 22px', cursor: 'pointer' }}>
+    return <div key={id} className="press mobil-siderad" role="button" {...mobilTrykk(id)} style={{ display: 'flex', alignItems: 'center', gap: 15, height: 50, padding: '0 22px', cursor: 'pointer' }}>
       <span style={{ width: 28, flex: 'none', display: 'grid', placeItems: 'center', color: 'var(--muted2)' }}><PageIcon icon={p.icon} size={23} /></span>
       <span style={{ fontSize: 17.5, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.title || 'Uten tittel'}</span>
     </div>; };
 
-  // Sidetre for iPad/Mac: undersider, dra og slipp, kontekstmeny og ikonvelger
+  const mobilValg = brett ? (!prefs.sbHidden && 'brett-' + brettFane)
+    : !wide && screen === 'home' && 'telefon';
   const flere = useFlervalg({ data, setData, åpne:open, setExp, aktiv:isPg ? pageId : null,
-    hjem:() => setScreen('home'), varsel:showToast, synlig:wide && !nettbrett && !prefs.sbHidden });
+    hjem:() => setScreen('home'), varsel:showToast, mobil:mobilValg, synlig:wide && !nettbrett && !prefs.sbHidden });
+  // Sidetre for iPad/Mac: undersider, dra og slipp, kontekstmeny og ikonvelger
   const treeRow = (id, depth = 0) => { const p = pages[id]; if (!p || p.trashed) return null;
     const kids = children(id), open_ = !!exp[id], act = isPg && id === pageId, over = drag.over === id && drag.id !== id;
     return <div key={id}>
@@ -1019,8 +1049,8 @@ function Arbeidsflate({ økt, bytt }) {
   const unread = (data.inbox || []).filter(n => !n.read).length;
   const quick = [['skole', 'Skole', Icon.book], ['graph', 'Sidekart', Icon.graph], ...(trashCount ? [['trash', 'Papirkurv', () => <span style={{ fontSize: 20 }}>🗑️</span>]] : [])];
   const Home = () => <div>
-    {mobilkort && prefs.sbRecent && <NyligeKort mobil siste={data.recent.filter(id => alive(id) && !pages[id].arkivert)}
-      pages={pages} åpne={open} PageIcon={PageIcon} visNylige={!closed.Nylige}
+    {mobilkort && prefs.sbRecent && <NyligeKort mobil trykk={mobilTrykk} siste={data.recent.filter(id => alive(id) && !pages[id].arkivert)}
+      pages={pages} PageIcon={PageIcon} visNylige={!closed.Nylige}
       veksle={() => setClosed(c => ({ ...c, Nylige: !c.Nylige }))}/>}
     <div style={{ paddingTop: 10 }}>{quick.map(([k, l, Ic]) => <div key={k} className="press" onClick={() => k === 'skole' ? tilSkole() : setScreen(k)} style={{ display: 'flex', alignItems: 'center', gap: 15, height: 50, padding: '0 22px', cursor: 'pointer' }}>
       <span style={{ width: 28, display: 'grid', placeItems: 'center', color: 'var(--muted2)' }}><Ic /></span><span style={{ fontSize: 17.5, fontWeight: 500 }}>{l}</span>
@@ -1573,6 +1603,7 @@ function Arbeidsflate({ økt, bytt }) {
   // Kontekstmeny for en side (sidetre og ···-menyen)
   const pageActions = id => { const p = pages[id]; if (!p) return [];
     return [
+      ...(brett && mobilValg && kanVelgesPåMobil(p) ? [['Velg flere', () => flere.start(id)]] : []),
       ...(wide ? [['Åpne i ny fane', () => open(id, 'tab')], ['Åpne i nytt vindu', () => openWindow(id)], ['Åpne i sidekikk', () => setPeek(id)]] : []),
       [p.fav ? 'Fjern fra favoritter' : 'Legg til i favoritter', () => updPage(id, x => ({ ...x, fav: !x.fav }))],
       ...(id === pageId && isPg ? [['Del og publiser', () => setModal({ type: 'share' })], ['Sidehistorikk', () => setModal({ type: 'history' })], ['Sideanalyse', () => setModal({ type: 'analytics' })], ['Kommentarer', () => setComments(true)]] : []),
@@ -2075,9 +2106,9 @@ function Arbeidsflate({ økt, bytt }) {
         </div></div>; })();
     return <div ref={nettbrett ? mobilRef : undefined} className={brett ? 'nettbrett br-rot' : isMac ? 'mac-vindu' : nettbrett ? 'nettbrett' : undefined} style={{ position: 'fixed', inset: 0, display: 'flex', background: 'var(--sb-bg)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}>
       {lagringsvarsel}
-      {brett && <BrettPanel tilSkole={tilSkole} nylige={data.recent} fane={brettFane} velg={velgFane} skjult={sbHidden} skjul={() => visPanel(false)}
-        pages={pages} aktiv={isPg ? pageId : null} åpne={open} ny={nbNy} profil={() => setNbMeny(true)}
-        epost={sync.auth.email} inbox={data.inbox || []} PageIcon={PageIcon} meny={setCtxMenu}
+      {brett && <BrettPanel trykk={mobilTrykk} valgLinje={flere.linje} tilSkole={tilSkole} nylige={data.recent} fane={brettFane} velg={velgFane} skjult={sbHidden} skjul={() => visPanel(false)}
+        pages={pages} aktiv={isPg ? pageId : null} ny={nbNy} profil={() => setNbMeny(true)}
+        epost={sync.auth.email} inbox={data.inbox || []} PageIcon={PageIcon}
         kommentar={(id, cid) => {
           setData(d => ({ ...d, inbox: (d.inbox || []).map(n => n.id === id && erKommentar(n) && (!n.comment || n.comment === cid) ? { ...n, read: true } : n) }));
           // På innerskjermen står kommentaren allerede i venstre panel.
@@ -2211,7 +2242,7 @@ function Arbeidsflate({ økt, bytt }) {
         </div>
         <div style={{ display: 'flex', gap: 8, marginTop: 18 }}><button style={smallBtn} onClick={() => { setHjelp(false); setAi(true); }}>Spør KI</button><button style={smallBtn} onClick={() => { setHjelp(false); setPalette(true); }}>Søk i sidene</button></div>
       </Modal>}
-      {CtxMenu}{Picker}{Modals}{BlockMenu()}
+      {brett && flere.vindu}{CtxMenu}{Picker}{Modals}{BlockMenu()}
       {palette && <Palette pages={pages} recent={data.recent} crumb={crumbText} PageIcon={PageIcon} onOpen={(id, tab) => open(id, tab ? 'tab' : undefined)} onAsk={ask} onNew={t => { const id = createPage(t); openSoon(id); }} onClose={() => setPalette(false)} />}
       {brett && nyheter.length > 0 && !settings && <Nyheter nyheter={nyheter} onFerdig={nyheterFerdig} />}
       {settingsVist && Settings}
@@ -2395,7 +2426,8 @@ function Arbeidsflate({ økt, bytt }) {
     {nySkriv && screen === 'page' && !edit.typing && !locked && <div data-glass="mote" role="button" aria-label="Møtenotater" onClick={startMote}
       style={{ position: 'absolute', right: 20, bottom: 'calc(max(14px, calc(env(safe-area-inset-bottom) - 2px)) + 62px)', height: 44, borderRadius: 22, ...glass, display: 'flex', alignItems: 'center', gap: 8, padding: '0 16px 0 13px', cursor: 'pointer', zIndex: 4, fontSize: 16, fontWeight: 500 }}>
       <SkrivIkon.mote /><span>Møte</span></div>}
-    {screen !== 'search' && !edit.typing && <>
+    {flere.valg && <>{flere.linje}{flere.vindu}</>}
+    {!flere.valg && screen !== 'search' && !edit.typing && <>
       <div data-glass-bunn style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 150, background: 'linear-gradient(transparent,var(--bg))', pointerEvents: 'none' }} />
       {/* Nederst: ☰ (sidelista) på en side, ellers søk · «Spør Glimt» · ny side. Skjules mens du skriver (tastaturet). */}
       <div style={{ position: 'absolute', left: 20, right: 20, bottom: 'max(14px, calc(env(safe-area-inset-bottom) - 2px))', display: 'flex', gap: 10 }}>
