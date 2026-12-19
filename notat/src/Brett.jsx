@@ -3,7 +3,8 @@ import { Icon, GlimtLogo, SkrivIkon } from './icons.jsx';
 import { MyAvatar } from './Avatar.jsx';
 import { kommentarerPa, erKommentar } from './kommentarer.mjs';
 import { Brettstatus } from '@skjold/notat-brett';
-import { deling, androidOppsett, sidetre } from './brett.mjs';
+import { haptikk } from './haptikk.js';
+import { deling, draSkille, STANDARD_ANDEL, androidOppsett, sidetre } from './brett.mjs';
 import './brett.css';
 
 export function useBrett(android, valg) {
@@ -57,35 +58,48 @@ function Skille({ andel, lagre }) {
   const vis = verdi => ref.current.parentElement.style.setProperty('--liste', verdi + 'px');
   React.useLayoutEffect(() => { if (!drag.current) vis(px); }, [px, bredde]);
   const flytt = x => deling(bredde, x / bredde).px;
-  return <button ref={ref} className="br-skille" role="separator" aria-label="Bredde på notatlisten" aria-orientation="vertical"
+  const dra = (s, x) => {
+    const neste = draSkille(bredde, px + (x - s.start) / s.skala, s.hakk);
+    if (neste.hakk && !s.hakk) haptikk.valg();
+    s.hakk = neste.hakk;
+    ref.current.toggleAttribute('data-hakk', neste.hakk);
+    vis(neste.px);
+    return neste.andel;
+  };
+  return <button ref={ref} data-ingen-trykk="" className="br-skille" role="separator" aria-label="Bredde på notatlisten" aria-orientation="vertical"
     aria-valuemin={min} aria-valuemax={maks} aria-valuenow={px}
     onPointerDown={e => {
-      if (drag.current || !e.isPrimary || e.button !== 0) return;
+      if (!bredde || drag.current || !e.isPrimary || e.button !== 0) return;
       e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId);
-      drag.current = { id: e.pointerId, start: e.clientX, verdi: px, skala: e.currentTarget.getBoundingClientRect().width / e.currentTarget.offsetWidth };
+      drag.current = { id: e.pointerId, start: e.clientX, hakk: px === deling(bredde).px, skala: e.currentTarget.getBoundingClientRect().width / e.currentTarget.offsetWidth };
     }}
     onPointerMove={e => {
       const s = drag.current;
       if (s?.id !== e.pointerId) return;
-      s.verdi = flytt(px + (e.clientX - s.start) / s.skala);
-      vis(s.verdi);
+      if (!s.flyttet && Math.abs(e.clientX - s.start) <= 4) return;
+      s.flyttet = true;
+      dra(s, e.clientX);
     }}
     onPointerUp={e => {
       const s = drag.current;
       if (s?.id !== e.pointerId) return;
       drag.current = null;
-      if (Math.abs(e.clientX - s.start) > 4) { sist.current = 0; lagre(s.verdi / bredde); }
+      if (s.flyttet || Math.abs(e.clientX - s.start) > 4) {
+        sist.current = 0;
+        lagre(dra(s, e.clientX));
+        e.currentTarget.removeAttribute('data-hakk');
+      }
       else {
         const nå = Date.now(), dobbel = nå - sist.current < 350;
         sist.current = dobbel ? 0 : nå;
         vis(dobbel ? deling(bredde).px : px);
-        if (dobbel) lagre(0.4);
+        if (dobbel) lagre(STANDARD_ANDEL);
       }
     }}
-    onLostPointerCapture={e => { if (drag.current?.id === e.pointerId) { drag.current = null; vis(px); } }}
+    onLostPointerCapture={e => { if (drag.current?.id === e.pointerId) { drag.current = null; e.currentTarget.removeAttribute('data-hakk'); vis(px); } }}
     onKeyDown={e => {
-      const x = { ArrowLeft: px - 16, ArrowRight: px + 16, Home: min, End: maks, Enter: bredde * 0.4 }[e.key];
-      if (x != null) { e.preventDefault(); lagre(flytt(x) / bredde); }
+      const x = { ArrowLeft: px - 16, ArrowRight: px + 16, Home: min, End: maks, Enter: bredde * STANDARD_ANDEL }[e.key];
+      if (x != null) { e.preventDefault(); lagre(e.key === 'Enter' ? STANDARD_ANDEL : flytt(x) / bredde); }
     }} />;
 }
 

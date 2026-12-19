@@ -11,10 +11,20 @@ export function androidOppsett({ bredde, høyde, vindu, signal, valg }) {
   return kort <= 960 && kort / lang >= 0.77 ? 'brett' : 'nettbrett';
 }
 
-export function deling(bredde, andel = 0.4) {
+export const STANDARD_ANDEL = 0.4;
+
+export function deling(bredde, andel = STANDARD_ANDEL) {
   const min = Math.min(196, Math.max(150, bredde - 260));
   const maks = Math.max(min, bredde - 260);
   return { min, maks, px: Math.round(Math.max(min, Math.min(maks, bredde * andel))) };
+}
+
+// En litt større avstand for å slippe hindrer gjentatte dunk når fingeren skjelver.
+export function draSkille(bredde, x, iHakk) {
+  const standard = deling(bredde).px;
+  const hakk = Math.abs(x - standard) <= (iHakk ? 16 : 10);
+  const px = hakk ? standard : deling(bredde, x / bredde).px;
+  return { px, hakk, andel: hakk ? STANDARD_ANDEL : px / bredde };
 }
 
 // En rad i en database er også en side. Indekser begge slags forbindelser

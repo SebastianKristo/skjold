@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deling, androidOppsett, sidetre } from '../src/brett.mjs';
+import { deling, draSkille, androidOppsett, sidetre } from '../src/brett.mjs';
 
 const vis = (bredde, høyde, signal, vindu = bredde, valg = 'auto') =>
   androidOppsett({ bredde, høyde, signal, vindu, valg });
@@ -37,6 +37,19 @@ test('deling er 40/60, kan flyttes og gir begge paneler plass ved endret bredde'
     assert.ok(deling(tilgjengelig,0).px >= 150);
     assert.ok(tilgjengelig - deling(tilgjengelig,1).px >= 260);
   }
+});
+
+test('skillet treffer standarden fra begge sider og holder til fingeren dras videre', () => {
+  for (const retning of [-1, 1]) {
+    const dra = (avstand, hakk) => draSkille(707, 283 + retning * avstand, hakk);
+    assert.equal(dra(11, false).hakk, false);
+    assert.deepEqual(dra(10, false), { px: 283, hakk: true, andel: 0.4 });
+    assert.equal(dra(16, true).px, 283);
+    assert.equal(dra(17, true).px, 283 + retning * 17);
+    assert.equal(dra(17, true).hakk, false);
+  }
+  assert.equal(draSkille(700, 5000, false).px, 440);
+  assert.equal(draSkille(700, -20, false).px, 196);
 });
 
 test('databaser viser radene i radrekkefølge og en rad kan ha undersider', () => {

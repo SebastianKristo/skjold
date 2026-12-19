@@ -45,6 +45,7 @@
 .br-nav button:active,.br-topp button:active,.br-liste button:active,.br-verktøy button:active { background:var(--s6); }
 .br-skille { margin:56px -10px 0; width:36px; height:102px; flex:none; align-self:center; touch-action:none; user-select:none; cursor:col-resize; position:relative; z-index:3; background:transparent; padding:0; border:0; }
 .br-skille::before { content:''; display:block; margin:auto; width:5px; height:52px; border-radius:5px; background:var(--faint); }
+.br-skille[data-hakk]::before { transform:scale(1.4,1.15); }
 .br-skille:active::before,.br-skille:focus-visible::before { background:var(--accent); }
 .br-rot .page-body { padding-inline:24px !important; }
 .br-rot .page-head { padding-top:26px !important; }
