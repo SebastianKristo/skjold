@@ -17,7 +17,7 @@ import Palette from './Palette.jsx';
 import { usePeople, useMe } from './Avatar.jsx';
 import { lagDeltKø } from './deltKø.mjs';
 import DraNed from './DraNed.jsx';
-import { flyttMellomFelt, kobleBlokkvalg } from './blokkvalg.mjs';
+import { feltTekst, flyttMellomFelt, kobleBlokkvalg } from './blokkvalg.mjs';
 import { useSync } from './sync.js';
 import SettingsView from './SettingsView.jsx';
 import EmojiPicker from './EmojiPicker.jsx';
@@ -129,7 +129,7 @@ function Editable({ text, onChange, style, placeholder, phFokus, onKeyDown, auto
     const el = ref.current; if (!el) return;
     if (rich && !focused.current) { const h = richHtml(stored, linkify, stil); if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; } vist.current = raw; return; }
     if (el.dataset.h) { delete el.dataset.h; el.innerText = raw; vist.current = raw; return; }
-    const dom = el.innerText, valg = feltHandling({ fokus: focused.current, dom, tekst: raw, vist: vist.current });
+    const dom = feltTekst(el), valg = feltHandling({ fokus: focused.current, dom, tekst: raw, vist: vist.current });
     if (valg === 'send') { lagreRest(); return; }
     if (valg === 'skriv') {
       sendt.current = null;
@@ -143,7 +143,7 @@ function Editable({ text, onChange, style, placeholder, phFokus, onKeyDown, auto
   // Teksten i feltet som ikke er lagret ennå (iOS kan fullføre et ord eller en autokorrektur når feltet mister fokus,
   // uten en input-hendelse først). Lagres før feltet tegnes på nytt, så det aldri skrives over med en eldre tekst.
   const lagreRest = () => { const el = ref.current; if (readOnly || !el || el.dataset.h) return;
-    const dom = lesRest(el.innerText, vist.current, raw);
+    const dom = lesRest(feltTekst(el), vist.current, raw);
     if (dom === null) return;
     const t = unview ? unview(dom, stored) : dom;
     if (t !== stored && t !== sendt.current) { sendt.current = t; vist.current = view ? view(t) : t; onChange(t); } };
@@ -163,18 +163,18 @@ function Editable({ text, onChange, style, placeholder, phFokus, onKeyDown, auto
     onFocus={() => { focused.current = true; const el = ref.current; if (el?.dataset.h) { delete el.dataset.h; el.innerText = raw; vist.current = raw; caretEnd(el); } }}
     onBlur={() => { lagreRest(); focused.current = false; repaint(x => x + 1); }}
     onCompositionEnd={lagreRest}
-    onInput={e => { const el = e.currentTarget; sendt.current = unview ? unview(el.innerText, stored) : el.innerText; vist.current = view ? view(sendt.current) : sendt.current; onChange(sendt.current);
+    onInput={e => { const el = e.currentTarget, dom = feltTekst(el); sendt.current = unview ? unview(dom, stored) : dom; vist.current = view ? view(sendt.current) : sendt.current; onChange(sendt.current);
       if (onTyped) { const s = window.getSelection(); if (s.rangeCount) { const r = s.getRangeAt(0).cloneRange(); r.selectNodeContents(el); r.setEnd(s.focusNode, s.focusOffset); onTyped(r.toString(), el); } } }}
     onKeyDown={onKeyDown} />;
 }
 // Hvor i råteksten markeringen står (start/slutt), for ⌘⇧E
-// Markørens plass i el.innerText (linjeskift som <br> teller som «\n», slik innerText gjør).
+// Markørens plass i feltTekst(el) (linjeskift som <br> teller som «\n», slik innerText gjør).
 const caretAt = el => { const s = window.getSelection(); if (!s.rangeCount || !el.contains(s.anchorNode)) return null;
   const r = s.getRangeAt(0), pre = document.createRange(); pre.selectNodeContents(el); pre.setEnd(r.startContainer, r.startOffset);
   const d = document.createElement('div'); d.appendChild(pre.cloneContents());
   d.querySelectorAll('br').forEach(br => br.replaceWith('\n')); d.querySelectorAll('div,p').forEach((x, k) => { if (k || x.previousSibling) x.before('\n'); });
   const a = d.textContent.length; return [a, a + r.toString().length]; };
-// Setter markeringen fra start til slutt i el.innerText (et linjeskift <br> teller som ett tegn, som i caretAt)
+// Setter markeringen fra start til slutt i feltTekst(el) (et linjeskift <br> teller som ett tegn, som i caretAt)
 const punktI = (el, pos) => { let n = pos; const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
   for (let x = w.nextNode(); x; x = w.nextNode()) {
     if (x.nodeType === 3) { if (n <= x.length) return [x, n]; n -= x.length; }
@@ -184,7 +184,7 @@ const settMarkering = (el, start, slutt = start) => { try { const r = document.c
   const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); } catch { caretEnd(el); } };
 const caretStart = id =>setTimeout(() => { const el = document.querySelector(`[data-bid="${id}"] .editable`); if (!el) return;
   el.focus(); const r = document.createRange(); r.setStart(el, 0); r.collapse(true); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); }, 40);
-const selOffsets = el => { const s = window.getSelection(); if (!s.rangeCount || !el.contains(s.anchorNode)) { const n = el.innerText.length; return [n, n]; }
+const selOffsets = el => { const s = window.getSelection(); if (!s.rangeCount || !el.contains(s.anchorNode)) { const n = feltTekst(el).length; return [n, n]; }
   const r = s.getRangeAt(0), pre = document.createRange(); pre.selectNodeContents(el); pre.setEnd(r.startContainer, r.startOffset);
   const a = pre.toString().length; return [a, a + r.toString().length]; };
 
@@ -550,6 +550,8 @@ function Arbeidsflate({ økt, bytt }) {
   const nyheterFerdig = () => { merkSett(nyheter.map(n => n.id)); setNyheter([]); };
   // Små menyer fra skrivesiden på iPhone: { type: 'stil' | 'liste' | 'settinn', at, ... }
   const [skrivPop, setSkrivPop] = useState(null);
+  const ferdig = () => { setSlash(null); setSkrivPop(null); document.activeElement?.blur?.(); };
+  const lukkVedTrykk = useRef(false);
   // «Sett inn» under en blokk med tekst: ny tom blokk først, så blir den gjort om når den finnes (applyType trenger den)
   const [ventType, setVentType] = useState(null);   // { id, t }
   useEffect(() => { if (!ventType) return; const i = (page?.blocks || []).findIndex(b => b.id === ventType.id);
@@ -1006,7 +1008,7 @@ function Arbeidsflate({ økt, bytt }) {
     const b = page.blocks[i]; if (!b) return;
     const m = before.match(/\[\[([^\]\n]*)$/);
     if (m) setLinkQ(l => ({ i, q: m[1], sel: l?.i === i ? Math.min(l.sel, 8) : 0 })); else if (linkQ?.i === i) setLinkQ(null);
-    if (b.type === 'p' && MD[before] && el.innerText === before) { updBlock(i, { type: MD[before], text: '' }); el.innerText = ''; if (MD[before] === 'divider') insertBlock(i + 1, { id: uid(), type: 'p', text: '' }); if (MD[before] === 'math') setTimeout(() => { const m = document.querySelector(`[data-bid="${b.id}"] .m-block`); m && setMathEd({ i, block: true, display: true, tex: '', at: m.getBoundingClientRect() }); }, 40); }
+    if (b.type === 'p' && MD[before] && feltTekst(el) === before) { updBlock(i, { type: MD[before], text: '' }); el.innerText = ''; if (MD[before] === 'divider') insertBlock(i + 1, { id: uid(), type: 'p', text: '' }); if (MD[before] === 'math') setTimeout(() => { const m = document.querySelector(`[data-bid="${b.id}"] .m-block`); m && setMathEd({ i, block: true, display: true, tex: '', at: m.getBoundingClientRect() }); }, 40); }
   };
   const LinkMenu = i => { const list = linkCands(linkQ.q);
     return <div className="link-menu" contentEditable={false} onMouseDown={e => e.preventDefault()} style={{ position: 'absolute', left: 0, top: '100%', zIndex: 16, width: 320, ...menuSt, padding: 6, ...(wide ? {} : { ...docked(300), overflow: 'auto', overscrollBehavior: 'contain' }) }}>
@@ -1033,7 +1035,7 @@ function Arbeidsflate({ økt, bytt }) {
       if (e.key === 'Escape') { setLinkQ(null); return; }
     }
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === 'e' || e.key === 'E') && b.type !== 'math' && b.type !== 'code') { e.preventDefault();
-      const el = e.currentTarget, [a, z] = selOffsets(el), t = el.innerText; if (t !== view(b.text || '')) updBlock(i, { text: unview(t, b.text) });
+      const el = e.currentTarget, [a, z] = selOffsets(el), t = feltTekst(el); if (t !== view(b.text || '')) updBlock(i, { text: unview(t, b.text) });
       const sel = window.getSelection(), rr = sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
       setMathEd({ i, start: a, end: z, display: false, tex: t.slice(a, z), at: rr && rr.width + rr.height ? rr : el.getBoundingClientRect(), fresh: true, edit: t }); return; }
     if ((e.metaKey || e.ctrlKey) && e.key === '/') { e.preventDefault(); const h = e.currentTarget.closest('.blk')?.querySelector('.blk-handle'); setBlockMenu({ i, at: (h || e.currentTarget).getBoundingClientRect() }); return; }
@@ -1042,7 +1044,7 @@ function Arbeidsflate({ økt, bytt }) {
       const cont = ['li', 'todo', 'ol'].includes(b.type) && b.text ? b.type : 'p';
       if (['li', 'todo', 'ol'].includes(b.type) && !b.text) { updBlock(i, { type: 'p' }); return; }
       // Enter deler linjen der markøren står (som i Notion): teksten etter markøren flyttes til en ny blokk rett under.
-      const el = e.currentTarget, t = el.innerText, pos = caretAt(el);
+      const el = e.currentTarget, t = feltTekst(el), pos = caretAt(el);
       if (pos && pos[1] < t.length) {
         const [a, z] = pos, foer = t.slice(0, a).replace(/\n$/, ''), etter = t.slice(z).replace(/^\n/, ''), id = uid();
         updBlock(i, { text: unview(foer, b.text) });
@@ -1051,11 +1053,11 @@ function Arbeidsflate({ økt, bytt }) {
         caretStart(id); return;
       }
       insertBlock(i + 1, { id: uid(), type: cont, text: '', done: false });
-    } else if (e.key === 'Backspace' && !e.currentTarget.innerText) {
+    } else if (e.key === 'Backspace' && !feltTekst(e.currentTarget)) {
       e.preventDefault();
       if (b.type !== 'p') updBlock(i, { type: 'p' });
       else if (page.blocks.length > 1) { removeBlock(i); const pb = page.blocks[i - 1]; if (pb) { if (!pb.id) updBlock(i - 1, { id: uid() }); setFocus(pb.id || null); } }
-    } else if (e.key === '/' && !e.currentTarget.innerText) {
+    } else if (e.key === '/' && !feltTekst(e.currentTarget)) {
       setSlashQ(''); setSlashSel(0); setSlash(i);   // «/» skrives på linjen, filteret leses fra teksten
     } else if (e.key === 'Escape') setSlash(null);
   };
@@ -1279,7 +1281,10 @@ function Arbeidsflate({ økt, bytt }) {
         <span onClick={() => setCover(true)} style={chip}>Endre forsidebilde</span><span onClick={() => updPage(pageId, p => ({ ...p, cover: undefined }))} style={chip}>Fjern</span></div>}
       {cover && <CoverPicker onClose={() => setCover(false)} onPick={c => { updPage(pageId, p => ({ ...p, cover: c })); setCover(false); }} onRemove={() => { updPage(pageId, p => ({ ...p, cover: undefined })); setCover(false); }} />}
     </div>}
-    <div ref={skriveflate} onKeyDown={flyttMellomFelt} className="page-body" style={{ padding: wide ? '0 0 30px' : '0 24px 30px', maxWidth: full ? 'none' : 760, margin: '0 auto', paddingLeft: wide ? 'clamp(64px, 8vw, 96px)' : nySkriv ? 26 : 24, paddingRight: wide ? 'clamp(64px, 8vw, 96px)' : nySkriv ? 26 : 24, fontFamily: pageFont, zoom: page.small ? .9 : undefined }}>
+    <div ref={skriveflate} onPointerDownCapture={() => {
+      // WebKit kan treffe sideflaten først og det tomme feltet ved klikk, etter at fokus er borte.
+      lukkVedTrykk.current = platform() === 'ios' && !!document.activeElement?.closest('.page-body .editable');
+    }} onKeyDown={flyttMellomFelt} className="page-body" style={{ padding: wide ? '0 0 30px' : '0 24px 30px', maxWidth: full ? 'none' : 760, margin: '0 auto', paddingLeft: wide ? 'clamp(64px, 8vw, 96px)' : nySkriv ? 26 : 24, paddingRight: wide ? 'clamp(64px, 8vw, 96px)' : nySkriv ? 26 : 24, fontFamily: pageFont, zoom: page.small ? .9 : undefined }}>
     <div className="page-head" style={{ position: 'relative', paddingTop: page.cover ? 0 : wide ? 72 : 22 }}>
       {page.icon !== 'doc' || locked ? <div onClick={() => !locked && setPicker({ id: pageId, inline: true })} title="Endre ikon" style={{ marginTop: page.cover ? -40 : 0, marginBottom: 8, cursor: locked ? 'default' : 'pointer', display: 'inline-block', position: 'relative', zIndex: 2 }}><PageIcon icon={page.icon} size={72} /></div> : null}
       {/* Telefon: ikon, omslag og kommentar ligger under ⋯ (ingen verktøylinje på siden); kommentarene vises når de finnes */}
@@ -1312,7 +1317,13 @@ function Arbeidsflate({ økt, bytt }) {
       </div>)}
     {!locked && <div onDragOver={e => { if (dragB.from == null) return; e.preventDefault(); if (dragB.over !== 'end') setDragB(d => ({ ...d, over: 'end' })); }}
       onDrop={e => { if (dragB.from == null) return; e.preventDefault(); dropBlock(dragB.from, { end: true }); setDragB({}); }}
-      onClick={() => { const last = page.blocks[page.blocks.length - 1]; if (last && last.type === 'p' && !last.text && last.cg == null) setFocus(last.id + '-x') || setTimeout(() => setFocus(last.id), 0); else insertBlock(page.blocks.length, { id: uid(), type: 'p', text: '' }, true); }}
+      onClick={() => {
+        if (lukkVedTrykk.current) {
+          lukkVedTrykk.current = false;
+          ferdig();
+          return;
+        }
+        const last = page.blocks[page.blocks.length - 1]; if (last && last.type === 'p' && !last.text && last.cg == null) setFocus(last.id + '-x') || setTimeout(() => setFocus(last.id), 0); else insertBlock(page.blocks.length, { id: uid(), type: 'p', text: '' }, true); }}
       style={{ minHeight: isEmpty ? 120 : 60, cursor: 'text', boxShadow: dragB.over === 'end' ? 'inset 0 2px 0 var(--accent)' : undefined }} />}
     {deadLink && <Pop at={deadLink.at} onClose={() => setDeadLink(null)} width={240}>{(() => { const dp = data.pages[deadLink.id], row = (l, f, c) => <div className="press" onClick={() => { f(); setDeadLink(null); }} style={{ padding: '7px 8px', borderRadius: 6, cursor: 'pointer', fontSize: 14, color: c }}>{l}</div>;
       return <><div style={{ fontSize: 12.5, color: 'var(--muted)', padding: '4px 8px 6px' }}>{dp ? `«${dp.title || 'Uten tittel'}» ligger i papirkurven` : 'Siden finnes ikke lenger'}</div>
@@ -2142,18 +2153,17 @@ function Arbeidsflate({ økt, bytt }) {
   const settInnType = t => { setSkrivPop(null);
     if (editIx >= 0 && page.blocks[editIx].type === 'p' && !page.blocks[editIx].text) return applyType(editIx, t);
     const id = uid(); insertBlock(editIx >= 0 ? editIx + 1 : page.blocks.length, { id, type: 'p', text: '' }); setVentType({ id, t }); };
-  const ferdig = () => { setSlash(null); setSkrivPop(null); document.activeElement?.blur?.(); };
   const blokkMeny = (at, sub = null) => { if (editIx < 0) return showToast('Trykk i en tekstblokk først'); setSlash(null); setSkrivPop(null); setBmSub(sub); setBlockMenu({ i: editIx, at }); };
   const visKommentarer = () => { setSkrivPop(null); setComments(true); };
   const visSettInn = () => setSkrivPop(m => m?.type === 'settinn' ? null : { type: 'settinn', at: rekt('settinn') });
   // Tekststil: markeringen huskes når menyen åpnes, så den kan brukes selv om iOS flytter markøren
   const visStil = at => { const el = document.activeElement;
     if (!el?.isContentEditable || el.dataset.h) return showToast('Trykk i teksten først');
-    const off = caretAt(el) || [el.innerText.length, el.innerText.length];
-    setSkrivPop({ type: 'stil', at, bid: edit.blk, off, aktive: stilerVed(el.innerText, off[0]) }); };
+    const off = caretAt(el) || [feltTekst(el).length, feltTekst(el).length];
+    setSkrivPop({ type: 'stil', at, bid: edit.blk, off, aktive: stilerVed(feltTekst(el), off[0]) }); };
   const brukStil = stil => { const m = skrivPop; const el = m && document.querySelector(`[data-bid="${m.bid}"] .editable`);
     if (!el || el.dataset.h) return;
-    const r = veksleStil(el.innerText, m.off[0], m.off[1], stil);
+    const r = veksleStil(feltTekst(el), m.off[0], m.off[1], stil);
     if (document.activeElement !== el) el.focus();
     el.innerText = r.tekst; el.dispatchEvent(new Event('input', { bubbles: true }));
     settMarkering(el, r.start, r.slutt);
