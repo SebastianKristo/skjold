@@ -53,6 +53,13 @@ Den sier hvor ting står, hva som er gjort i 0.10.0, hva som gjenstår, og regle
   - Koden står i `TVRot.swift` (`bredVisning`), `TVSider.swift` (`bred`, `bredSide`), `TVSide.swift` (`bred`, `innhold`)
     og `TVStedsliste.swift` (`valgt`, `smal`).
 
+## Apple 0.10.11
+
+- Opptak fra en ekte iPad viser at sidepanelet hopper mellom åpent og lukket nærmest uten overgang. Den animerte `TVSidepanelLayout` er erstattet av stabile visninger i en `ZStack`: en fast bredde på listen med animert forskyvning, og værvisning med eksplisitt ramme.
+- Lokal `@State` driver overgangen; den eksisterende UserDefaults-nøkkelen brukes fortsatt til å huske valget. Værtegningen hviler under overgangen, og «Reduser bevegelse» slår av overgangen.
+- Rutenettet gjenbruker mål fra måling til plassering ved samme bredde, uten å gjenbruke mål på tvers av plasseringspass.
+- Visuell kontroll på iPad gjenstår: åpne og lukke fra toppen og lenger nede, snu retningen underveis, folde ut en dag, rotere, bruke store tekster og slå på «Reduser bevegelse». Kontroller også at det valgte stedet og rullingen består.
+
 ## Android og Apple 0.10.10
 
 - Material 3-kortene bruker Tordens egne tonale ikonbrikker, asymmetriske former og målegrafikk. Værhimmelen står urørt. Målefeltene får én kolonne under 306 dp eller fra 1,4 i systemets tekstskalering. Stedsvalg, søk, innstillingsark og detaljark deler uttrykket.

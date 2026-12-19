@@ -1,5 +1,10 @@
 # Skjold Torden – nytt
 
+## 0.10.11 (19.12.2026) · Sidepanelet på iPad
+
+- **iPad og Mac.** Sidepanelet får en ny overgang der SwiftUI animerer stedslistas posisjon og værvisningens ramme, i stedet for at en egen layout måler kortene under hvert steg.
+- **Ytelse.** Rutenettet gjenbruker kortmål innen samme layoutpass. Valgt sted, søk og lagrede feltvalg beholdes. «Reduser bevegelse» respekteres.
+
 ## 0.10.10 (19.12.2026) · Værkort og sidepanel
 
 - **Android.** Målefeltene, timevarselet, stedslista og detaljarkene har egne Material 3-former og tydelige målefarger, med Tordens værbakgrunner.
