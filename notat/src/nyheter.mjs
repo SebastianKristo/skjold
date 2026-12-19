@@ -3,6 +3,13 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'skole-semester',
+    versjon: '1.2.17',
+    tittel: 'Skole',
+    tekst: 'Åpne Skole fra Hjem. Samle fag, forelesningsnotater, oppgaver og løsninger per semester. Se frister på tvers av fag og arkiver semesteret når du er ferdig.',
+    illustrasjon: 'skriveside',
+  },
+  {
     id: 'mobil-nylige-kort',
     versjon: '1.2.16',
     tittel: 'Nylige sider på mobilen',

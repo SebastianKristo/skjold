@@ -1,0 +1,47 @@
+.sk { container-type:inline-size; font: 15px/1.45 var(--font); margin:16px 0; color:var(--text); overflow-wrap:anywhere; }
+.sk * { box-sizing:border-box }
+.sk h3 { margin:0; font-size:17px; letter-spacing:-.4px }
+.sk > h3 { margin:24px 0 10px }
+.sk button,.sk select,.sk input,.sk-last { background:var(--s3); color:inherit; border:1px solid transparent; font:inherit; font-size:14px; padding:9px 13px; border-radius:12px; min-height:42px; min-width:0; max-width:100%; cursor:pointer }
+.sk button:hover,.sk-last:hover { border-color:var(--s7) }
+.sk button:active { background:var(--press) }
+.sk input { width:100%; cursor:text; font-size:16px; background:var(--s1); border-color:var(--line2) }
+.sk .sk-ny,.sk button[aria-pressed=true] { background:var(--accent-bg); color:var(--accent-fg); font-weight:600 }
+.sk .sk-ny { background:var(--text); color:var(--bg); border-radius:24px; padding-inline:17px }
+.sk-linje,.sk-valg,.sk-filter { display:flex; align-items:center; gap:7px; flex-wrap:wrap }
+.sk-linje { margin:12px 0; justify-content:space-between }
+.sk-valg,.sk-filter { gap:3px; border-radius:15px; background:var(--s1); padding:3px }
+.sk-filter { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; margin-bottom:10px }
+.sk-valg button,.sk-filter button { background:transparent; color:var(--muted2); flex:none; padding-inline:10px }
+.sk p,.sk small,.sk form label { color:var(--muted2); font-size:14px }
+.sk small { display:block; font-size:13px }
+.sk-kort,.sk-filer,.sk-par { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); margin:14px 0 }
+.sk-par { margin:0 }
+.sk-kort button,.sk-tabell button,.sk-filer > div,.sk form,.sk-info { background:var(--s1); border:1px solid var(--line2); border-radius:18px; display:flex; flex-direction:column; gap:6px; padding:18px; text-align:left; align-items:flex-start }
+.sk-kort button { min-height:174px; background:linear-gradient(130deg,color-mix(in srgb,var(--fag) 12%,var(--s1)),var(--s1) 78%) }
+.sk-kort b,.sk-tabell b { display:flex; align-items:center; gap:8px; letter-spacing:.6px; font-size:12px }
+.sk-kort b::before,.sk-tabell b::before { content:''; width:10px; height:10px; border-radius:50%; background:var(--fag) }
+.sk-kort strong { font-size:20px; letter-spacing:-.45px; line-height:1.2; margin-top:7px }
+.sk-kort small:last-child { padding-top:10px; border-top:1px solid var(--line2); margin-top:auto; width:100% }
+.sk-tabell button,.sk .sk-rad { display:grid; width:100%; align-items:center; gap:10px; text-align:left; background:transparent; border-radius:0; border-bottom:1px solid var(--line2); padding:12px 4px; grid-template-columns:auto 1fr auto }
+.sk-tabell button { grid-template-columns:1fr 2fr 1fr 1fr; border-width:0 0 1px }
+.sk form { align-items:stretch; gap:10px }
+.sk form input { margin-top:4px; color:var(--text) }
+.sk a,.sk-last { color:var(--accent-fg) }
+.sk-last { display:grid; place-items:center; position:relative; margin-top:auto; background:var(--accent-bg) }
+.sk-last input { position:absolute; inset:0; height:100%; opacity:0; cursor:pointer }
+.sk-last:focus-within { outline:2px solid var(--accent) }
+.sk-filer > div { min-width:0; gap:12px }
+@container (max-width:480px) {
+  .sk-tabell button { grid-template-columns:1fr 1.5fr }
+  .sk-kort button { min-height:135px; padding:15px }
+  .sk-kort strong { font-size:18px; margin:0 }
+  .sk-kort small:last-child { padding-top:6px }
+}
+.sk-snarvei { display:flex; flex-wrap:wrap; gap:8px; margin:14px 0 }
+.sk-snarvei button { background:var(--accent-bg); color:var(--accent-fg) }
+.sk-periode { justify-content:flex-start }
+.sk-periode button { background:none; color:var(--muted2); font-size:13px }
+.sk .sk-periode select { font-weight:600 }
+.sk-tabell { margin-top:10px }
+.sk > .sk-linje:has(h3) { margin-top:22px }
