@@ -1,5 +1,10 @@
 # Skjold Torden – nytt
 
+## 0.10.12 (19.12.2026) · Mer vær på iPad
+
+- **Raskere sidepanel.** Åpning og lukking går raskere, med samme myke overgang og støtte for «Reduser bevegelse».
+- **Kompakt dashbord.** Flere målefelter får plass på brede skjermer. Timekort, dagsvarsel og kart deler rutenettet. Dine lagrede feltvalg beholdes.
+
 ## 0.10.11 (19.12.2026) · Sidepanelet på iPad
 
 - **iPad og Mac.** Sidepanelet får en ny overgang der SwiftUI animerer stedslistas posisjon og værvisningens ramme, i stedet for at en egen layout måler kortene under hvert steg.

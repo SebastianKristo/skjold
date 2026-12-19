@@ -139,7 +139,7 @@ struct TVRot: View {
         #if targetEnvironment(macCatalyst)
         return .smooth(duration: 0.35, extraBounce: 0)
         #else
-        return .smooth(duration: 0.72, extraBounce: 0)
+        return .smooth(duration: 0.36, extraBounce: 0)
         #endif
     }
 

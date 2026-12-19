@@ -121,11 +121,13 @@ enum TVFeltLager {
 
 /// Feltene på værsiden. Hold inne på et felt for å redigere: dra feltene dit du vil ha dem, og bytt mellom 1×1 (halv
 /// bredde) og 1×2 (hele bredden) med knappen på hvert felt. Oppsettet huskes på enheten.
-struct TVFelter<Prognose: View>: View {
+struct TVFelter<Timekort: View, Prognose: View>: View {
     let w: WeatherFull
     let apne: (String) -> Void
     let dashbord: Bool
+    let timekort: Timekort
     let prognose: Prognose
+    @Environment(\.dynamicTypeSize) private var tekststorrelse
     @AppStorage(TVFeltLager.nokkel) private var lagret: String = ""
     @AppStorage(TVToppKort.plassNokkel("farevarsel")) private var plassFare: String = "topp"
     @AppStorage(TVToppKort.plassNokkel("naanedbor")) private var plassNaa: String = "topp"
@@ -135,8 +137,18 @@ struct TVFelter<Prognose: View>: View {
 
     private let fjaer: Animation = .spring(response: 0.35, dampingFraction: 0.86)
 
+    /// Vind og måne får mindre kort som utgangspunkt i dashbordet. Et tilpasset oppsett
+    /// leses som før, uten å endre brukerens rekkefølge, størrelser eller skjulte felt.
+    private var standardOppsett: [TVFeltOppsett] {
+        TVFeltLager.standard.map { f in
+            var felt = f
+            if dashbord && ["vind", "maane"].contains(f.nokkel) { felt.storrelse = .liten }
+            return felt
+        }
+    }
+
     var body: some View {
-        let oppsett: [TVFeltOppsett] = TVFeltLager.les(lagret)
+        let oppsett: [TVFeltOppsett] = lagret.isEmpty ? standardOppsett : TVFeltLager.les(lagret)
         // Luftkvaliteten finnes bare der MET har data (Norge). Uten data vises ikke feltet.
         let harLuft: Bool = TVLuft.data(w) != nil
         let synlige: [TVFeltOppsett] = oppsett.filter { f in
@@ -155,12 +167,17 @@ struct TVFelter<Prognose: View>: View {
         VStack(spacing: 12) {
             if redigerer { verktoy }
             if dashbord {
-                TVDashbordRutenett {
+                TVDashbordRutenett(storTekst: tekststorrelse.isAccessibilitySize) {
+                    timekort
+                        .layoutValue(key: TVDashbordType.self, value: .timer)
+                        .layoutValue(key: TVDashbordNormalrad.self, value: true)
                     prognose
+                        .layoutValue(key: TVDashbordType.self, value: .dager)
                         .layoutValue(key: TVDashbordSpenn.self, value: 2)
                         .layoutValue(key: TVDashbordRader.self, value: 2)
                     ForEach(synlige, id: \.nokkel) { f in
                         felt(f, oppsett)
+                            .layoutValue(key: TVDashbordType.self, value: f.nokkel == "kart" ? .kart : .felt)
                             .layoutValue(key: TVDashbordSpenn.self, value: f.storrelse == .bred ? 2 : 1)
                             .layoutValue(key: TVDashbordRader.self, value: f.nokkel == "kart" ? 2 : 1)
                             .layoutValue(key: TVDashbordNormalrad.self,
@@ -406,7 +423,7 @@ struct TVFelter<Prognose: View>: View {
     }
 
     private func lagre(_ oppsett: [TVFeltOppsett]) {
-        lagret = oppsett == TVFeltLager.standard ? "" : TVFeltLager.skriv(oppsett)
+        lagret = oppsett == standardOppsett ? "" : TVFeltLager.skriv(oppsett)
     }
 
     /// Flytter feltet `fra` til plassen der `til` står.
@@ -488,13 +505,14 @@ struct TVFelt<Innhold: View>: View {
     let ikon: String
     let tittel: String
     @ViewBuilder let innhold: () -> Innhold
+    @Environment(\.tordenRutenett) private var rutenett
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: rutenett ? 6 : 8) {
             TVKortTittel(ikon: ikon, tekst: tittel)
             innhold()
         }
-        .padding(16)
+        .padding(rutenett ? 12 : 16)
         .frame(maxWidth: .infinity, minHeight: 168, maxHeight: .infinity, alignment: .topLeading)
         .tvKort()
         .contentShape(Rectangle())
@@ -701,6 +719,7 @@ struct TVMaaneFelt: View {
 
 struct TVSolFelt: View {
     let w: WeatherFull
+    @Environment(\.tordenRutenett) private var rutenett
 
     var body: some View {
         let naa: Date = Date()
@@ -711,7 +730,7 @@ struct TVSolFelt: View {
             Text(TVTid.klokke(visNed ? ned : opp)).font(.system(size: 34, weight: .medium))
             TVSolBue(lat: w.lat ?? 59.91, lon: w.lon ?? 10.75, dag: TVTid.kalender.startOfDay(for: naa), naa: naa, liten: true)
                 .frame(height: 52)
-                .padding(.horizontal, -16)
+                .padding(.horizontal, rutenett ? -12 : -16)
             TVFeltTekst(tekst: (visNed ? "Soloppgang: " : "Solnedgang: ") + TVTid.klokke(visNed ? opp : ned))
         }
     }
@@ -975,7 +994,7 @@ struct TVRadarKort: View {
         VStack(alignment: .leading, spacing: 10) {
             TVKortTittel(ikon: "umbrella.fill", tekst: "Nedbørskart")
             TordenVaerkart(lat: w.lat ?? 59.91, lon: w.lon ?? 10.75, lag: "rain", liten: true)
-                .frame(minHeight: 300, maxHeight: rutenett ? .infinity : 300)
+                .frame(minHeight: rutenett ? 260 : 300, maxHeight: rutenett ? .infinity : 300)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .allowsHitTesting(false)
         }
@@ -983,6 +1002,12 @@ struct TVRadarKort: View {
         .tvKort()
         .contentShape(Rectangle())
     }
+}
+
+/// Timekortet kan dele øverste rad med målefelter, uten at dagsvarsel eller kart tar plassen.
+private enum TVDashbordKorttype: Equatable, Sendable { case felt, timer, dager, kart }
+private struct TVDashbordType: LayoutValueKey {
+    static let defaultValue: TVDashbordKorttype = .felt
 }
 
 /// Antall kolonner et kort trenger i den brede værvisningen. Størrelsesvalgene i det lagrede oppsettet er uendret.
@@ -1004,7 +1029,8 @@ private struct TVDashbordNormalrad: LayoutValueKey {
 /// Første ledige rektangel i rutenettet brukes i lagret rekkefølge. Senere kort kan fylle hull,
 /// men ingen kort kan overlappe. Dagslista vokser i hele rader når en dag foldes ut.
 private struct TVDashbordRutenett: Layout {
-    private let avstand: CGFloat = 12
+    let storTekst: Bool
+    private let avstand: CGFloat = 10
 
     // Mål hvert kort én gang for måling og plassering ved samme bredde. Behold ikke
     // gamle mål mellom plasseringspass: dagsvarsel, tekststørrelse og data kan endres.
@@ -1041,10 +1067,14 @@ private struct TVDashbordRutenett: Layout {
     }
 
     private func rammer(bredde: CGFloat, subviews: Subviews) -> [CGRect] {
-        let kolonner = bredde >= 1180 ? 6 : bredde >= 820 ? 4 : 2
+        // Bredden her er etter sidemargene. En vanlig iPad i liggende format skal
+        // få seks moduler uten sidepanel, og fire når det er plass ved siden av lista.
+        let kolonner = bredde >= 960 && !storTekst ? 6 : bredde >= 720 && !storTekst ? 4 : 2
         let celle = Swift.max(0, (bredde - CGFloat(kolonner - 1) * avstand) / CGFloat(kolonner))
         let maal = subviews.map { s in
-            let spenn = Swift.min(kolonner, Swift.max(1, s[TVDashbordSpenn.self]))
+            let onsketSpenn = s[TVDashbordType.self] == .timer
+                ? (kolonner == 6 ? 4 : kolonner) : s[TVDashbordSpenn.self]
+            let spenn = Swift.min(kolonner, Swift.max(1, onsketSpenn))
             let w = CGFloat(spenn) * celle + CGFloat(spenn - 1) * avstand
             let h = s.sizeThatFits(ProposedViewSize(width: w, height: nil)).height
             return (spenn: spenn, bredde: w, hoyde: h.isFinite ? Swift.max(0, h) : 0)
@@ -1052,17 +1082,22 @@ private struct TVDashbordRutenett: Layout {
 
         // Små felter skal normalt være én rad, også når teksten trenger et par ekstra linjer.
         // Avgrens grunnmodulen så et uvanlig høyt kort i stedet kan ta flere rader.
-        var radHoyde = Swift.max(194, Swift.min(264, celle))
-        for (s, m) in zip(subviews, maal) where s[TVDashbordNormalrad.self] && m.hoyde <= 264 {
+        let maksModul: CGFloat = kolonner >= 4 ? 216 : 264
+        var radHoyde = Swift.max(178, Swift.min(maksModul, celle))
+        for (s, m) in zip(subviews, maal) where s[TVDashbordNormalrad.self] && m.hoyde <= maksModul {
             radHoyde = Swift.max(radHoyde, m.hoyde)
         }
         radHoyde = ceil(radHoyde)
         let radSteg = radHoyde + avstand
         var opptatt: [[Bool]] = []
         var ut: [CGRect] = []
+        var timerSlutt = 0
         for (s, m) in zip(subviews, maal) {
             let rader = Swift.max(s[TVDashbordRader.self], Int(ceil((m.hoyde + avstand) / radSteg)))
-            var rad = 0
+            let type = s[TVDashbordType.self]
+            // Store varselkort og kart begynner under timekortet. Målefelter kan
+            // fylle de ledige modulene i første rad og resten av dashbordet.
+            var rad = (type == .dager || type == .kart) ? timerSlutt : 0
             var kolonne: Int? = nil
             while kolonne == nil {
                 while opptatt.count < rad + rader {
@@ -1077,6 +1112,7 @@ private struct TVDashbordRutenett: Layout {
                 if kolonne == nil { rad += 1 }
             }
             guard let x = kolonne else { continue }
+            if type == .timer { timerSlutt = rad + rader }
             for y in rad..<(rad + rader) {
                 for i in x..<(x + m.spenn) { opptatt[y][i] = true }
             }

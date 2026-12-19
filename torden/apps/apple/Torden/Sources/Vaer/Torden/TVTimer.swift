@@ -52,6 +52,7 @@ enum TVTimeRad {
 /// Kortet med timesraden.
 struct TVTimeKort: View {
     let w: WeatherFull
+    @Environment(\.tordenRutenett) private var rutenett
     /// Forhold / Nedbør / Vind (samme nøkkel som dagslista). Lest her, så siden ikke tegnes på nytt når du bytter.
     @AppStorage("vaer_mode") private var modus: String = TVModus.forhold
     /// Åpner detaljarket for valget som vises.
@@ -60,6 +61,8 @@ struct TVTimeKort: View {
     private let celle: CGFloat = 58
     /// Høyden på timesraden: tidspunkt (28) + vindcellen (30 + 15 + 18 + 44), som er den høyeste.
     static let radHoyde: CGFloat = 136
+    private var grafHoyde: CGFloat { rutenett ? 36 : 40 }
+    private var grafPlass: CGFloat { rutenett ? 36 : 44 }
 
     var body: some View {
         let punkter: [TVTimePunkt] = TVTimeRad.punkter(w)
@@ -68,7 +71,7 @@ struct TVTimeKort: View {
         let sumMm: Double = neste.reduce(0) { $0 + $1.precip }
         let sumSno: Double = neste.reduce(0) { $0 + ($1.erSno ? $1.precip : 0) }
         let sno: Bool = sumMm > 0 ? TVF.erMestSno(mm: sumMm, sno: sumSno) : (w.code >= 71 && w.code <= 86)
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: rutenett ? 8 : 10) {
             HStack(alignment: .top) {
                 Button { apne(modus) } label: {
                     VStack(alignment: .leading, spacing: 2) {
@@ -83,7 +86,7 @@ struct TVTimeKort: View {
                 Spacer(minLength: 8)
                 TVGlassVelger(valg: $modus, valgene: TVModus.valgene(sno: sno))
             }
-            .padding(.horizontal, 16).padding(.top, 14)
+            .padding(.horizontal, 16).padding(.top, rutenett ? 12 : 14)
             ScrollView(.horizontal) {
                 HStack(spacing: 0) {
                     ForEach(Array(punkter.enumerated()), id: \.element.id) { par in
@@ -92,10 +95,10 @@ struct TVTimeKort: View {
                     }
                 }
                 // Samme høyde i alle tre visningene, så kortet ikke hopper når du bytter (vind er høyest)
-                .frame(height: TVTimeKort.radHoyde, alignment: .top)
+                .frame(height: rutenett ? 128 : TVTimeKort.radHoyde, alignment: .top)
                 .overlay(alignment: .bottom) {
                     if modus == TVModus.vind {
-                        TVVindLinje(punkter: punkter, celle: celle).frame(height: 40).allowsHitTesting(false)
+                        TVVindLinje(punkter: punkter, celle: celle).frame(height: grafHoyde).allowsHitTesting(false)
                     }
                 }
                 .padding(.horizontal, 8)
@@ -103,6 +106,7 @@ struct TVTimeKort: View {
             .scrollIndicators(.hidden)
             .padding(.bottom, 4)
         }
+        .frame(maxWidth: .infinity, maxHeight: rutenett ? .infinity : nil, alignment: .topLeading)
         // Trykk hvor som helst på kortet (ikke velgeren) åpner detaljarket for visningen: Forhold, Nedbør eller Vind.
         .contentShape(Rectangle())
         .onTapGesture { apne(modus) }
@@ -192,7 +196,7 @@ struct TVTimeKort: View {
             } else {
                 Color.clear.frame(height: 18)
             }
-            Color.clear.frame(height: 44)
+            Color.clear.frame(height: grafPlass)
         }
     }
 
@@ -204,7 +208,7 @@ struct TVTimeKort: View {
             Text(" ").font(.system(size: 12))
             Text(sol == "sunrise" ? "Sol opp" : "Sol ned")
                 .font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7).padding(.top, 6)
-            if modus == TVModus.vind { Color.clear.frame(height: 44) }
+            if modus == TVModus.vind { Color.clear.frame(height: grafPlass) }
             if modus == TVModus.nedbor { Color.clear.frame(height: 6) }
         }
     }
@@ -293,7 +297,7 @@ struct TVDagsliste: View {
                 Button { brett(par.element.date) } label: {
                     rad(par.element, i: par.offset)
                         .padding(.horizontal, 16)
-                        .frame(minHeight: 56, maxHeight: rutenett ? .infinity : nil)
+                        .frame(minHeight: rutenett ? 52 : 56, maxHeight: rutenett ? .infinity : nil)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
