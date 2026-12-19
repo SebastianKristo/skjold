@@ -4,7 +4,7 @@ import { C, EVENTS, INBOX, BLOCK_TYPES, BLOCK_COLORS, seedPages, seedRows, seedR
 import { Icon, LineIcon, Wordmark, Mark, SkrivIkon, GlimtLogo } from './icons.jsx';
 import KiOppsett from './KiOppsett.jsx';
 import { kiNavn, kiGrupper, kiMangler } from './kiModeller.mjs';
-import { useBrett, BrettPanel, BrettTopp, BrettVerktøy, ArkivIkon } from './Brett.jsx';
+import { useBrett, BrettPanel, NyligeKort, BrettTopp, BrettVerktøy, ArkivIkon } from './Brett.jsx';
 import { usePrefs } from './prefs.js';
 import { configureApi, api, fileUrl, uploadFile, pickFile, refreshFileKey, fileKeyState } from './api.js';
 import { printPages, pageToMd, download as saveFile } from './io.js';
@@ -980,13 +980,17 @@ function Arbeidsflate({ økt, bytt }) {
     <div>{sectionHead('Delt')}{!closed.Delt && (sharedIds.length ? sharedIds.map(id => treeRow(id))
       : <div className="press" onClick={() => isPg ? setModal({ type: 'share' }) : (setSettingsTab('personer'), setSettings(true))} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 30, padding: '0 10px', margin: '0 6px', borderRadius: 6, cursor: 'pointer', fontSize: 14, color: 'var(--muted)' }}><span style={{ width: 22, display: 'grid', placeItems: 'center' }}><Icon.plus size={14} /></span>Begynn å samarbeide</div>)}</div>
   </>;
-  const sections = [['Nylige', data.recent.filter(alive)], ['Privat', sortIds(data.priv.filter(id => alive(id) && !pages[id]?.parent))], ...(sharedIds.length ? [['Delt med meg', sharedIds]] : [])].map(([name, ids]) =>
+  const mobilkort = !wide && ['ios', 'android'].includes(platform());
+  const sections = [...(mobilkort ? [] : [['Nylige', data.recent.filter(alive)]]), ['Privat', sortIds(data.priv.filter(id => alive(id) && !pages[id]?.parent))], ...(sharedIds.length ? [['Delt med meg', sharedIds]] : [])].map(([name, ids]) =>
     <div key={name}>{sectionHead(name, name === 'Privat' && <span onClick={() => newPage()} style={{ color: 'var(--muted)', fontSize: 18, cursor: 'pointer' }}>+</span>)}
       {!closed[name] && ids.filter(id => pages[id]).map(row)}</div>);
 
   const unread = (data.inbox || []).filter(n => !n.read).length;
   const quick = [['graph', 'Sidekart', Icon.graph], ...(trashCount ? [['trash', 'Papirkurv', () => <span style={{ fontSize: 20 }}>🗑️</span>]] : [])];
   const Home = () => <div>
+    {mobilkort && prefs.sbRecent && <NyligeKort mobil siste={data.recent.filter(id => alive(id) && !pages[id].arkivert)}
+      pages={pages} åpne={open} PageIcon={PageIcon} visNylige={!closed.Nylige}
+      veksle={() => setClosed(c => ({ ...c, Nylige: !c.Nylige }))}/>}
     <div style={{ paddingTop: 10 }}>{quick.map(([k, l, Ic]) => <div key={k} className="press" onClick={() => setScreen(k)} style={{ display: 'flex', alignItems: 'center', gap: 15, height: 50, padding: '0 22px', cursor: 'pointer' }}>
       <span style={{ width: 28, display: 'grid', placeItems: 'center', color: 'var(--muted2)' }}><Ic /></span><span style={{ fontSize: 17.5, fontWeight: 500 }}>{l}</span>
       {k === 'inbox' && unread > 0 && <span style={{ marginLeft: 'auto', fontSize: 13, color: 'var(--muted)' }}>{unread} uleste</span>}</div>)}</div>
