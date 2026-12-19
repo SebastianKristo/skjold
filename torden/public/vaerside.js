@@ -47,13 +47,14 @@ export function visVærside(ctx) {
   document.body.classList.add('værside');
   const sted = C.S.sted, nøkkel = sted.lat + ',' + sted.lon;
   if (!D || D._n !== nøkkel) { D = null; CMP = null; CMPfeil = ''; LUFT = null; NC = null; VS.ark = null; VS.mål = null; VS.sml = false; VS.fare = null; VS.luft = false; }
+  oppdaterSteder();
   tegn();
   C.hent('vaerside', '/api/vaerside').then((v) => {
     if (C.S.fane !== 'nå' || C.S.sted.lat + ',' + C.S.sted.lon !== nøkkel) return;
     D = { ...v, _n: nøkkel };
     C.settHimmel({ nå: v.nå, sol: { opp: v.iDag.opp, ned: v.iDag.ned, tilstand: v.iDag.soltilstand } });
     tegn();
-  }).catch((e) => { if (C.S.fane === 'nå') { D = { feil: e.message, _n: nøkkel }; tegn(); } });
+  }).catch((e) => { if (C.S.fane === 'nå' && C.S.sted.lat + ',' + C.S.sted.lon === nøkkel) { D = { feil: e.message, _n: nøkkel }; tegn(); } });
   C.hent('forhold', '/api/forhold').then((f) => {
     if (C.S.sted.lat + ',' + C.S.sted.lon !== nøkkel || !f.luft?.nå) return;
     LUFT = f.luft; if (C.S.fane === 'nå') tegn();
@@ -70,15 +71,82 @@ export function settNowcast(n) { NC = n || null; tegnVærside(); }
 export function tegnVærside() { if (C && C.S.fane === 'nå') tegn(); }
 /** Når en annen fane vises: rydd bort knappene, arkene og kartet. */
 export function forlatVærside() {
-  document.body.classList.remove('værside');
+  document.body.classList.remove('værside', 'vs-rullet');
+  document.querySelector('.vs-panel')?.remove();
+  liteKart?.fjern();
+  liteKart = null;
   document.getElementById('vs-lag')?.remove();
   if (kartObj) { kartObj.fjern(); kartObj = null; }
 }
+
+// Stedslisten har egen rulling og blir stående mens hovedvarselet oppdateres.
+const bred = matchMedia('(min-width: 760px)');
+let oversikt = new Map(), nesteHenting = 0, listeId = '', liteKart = null;
+export function oppdaterSteder() {
+  if (!C || C.S.fane !== 'nå' || !bred.matches) return;
+  const id = C.S.mine.map(s => s.id).join(';');
+  if (id !== listeId || Date.now() >= nesteHenting) {
+    listeId = id;
+    nesteHenting = Date.now() + 600000;
+    if (id) C.api('GET', '/api/steder/mine/oversikt').then(({ steder }) => {
+      if (id !== listeId) return;
+      oversikt = new Map(steder.map(x => [x.sted.id, x]));
+      tegnPanel();
+    }).catch(() => { nesteHenting = 0; });
+  }
+  tegnPanel();
+}
+
+function tegnPanel() {
+  if (!bred.matches || C.S.fane !== 'nå') return;
+  let panel = document.querySelector('.vs-panel');
+  if (!panel) {
+    panel = document.createElement('aside');
+    panel.className = 'vs-panel';
+    panel.setAttribute('aria-label', 'Mine steder');
+    panel.innerHTML = `<div class="vs-søk"><button data-v="steder">${tIco('M17 17l4 4M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0', false, 18)}Søk etter sted</button>
+      <button data-v="steder" aria-label="Legg til sted">+</button></div><div class="vs-stedsliste"></div>`;
+    document.body.append(panel);
+  }
+  const { sted, mine } = C.S;
+  const rad = (s, meg) => {
+    const valgt = meg ? !!sted.minPosisjon : !sted.minPosisjon && s.id === sted.id;
+    const v = valgt && D && !D.feil && D._n === sted.lat + ',' + sted.lon ? D : oversikt.get(s.id);
+    const n = v?.nå, d = v?.iDag || v?.dager?.[0];
+    const kode = n?.symbol || '';
+    const stil = meg ? 'her' : kode.includes('night') ? 'natt' : /rain|sleet|thunder/.test(kode) ? 'regn' : /clear|fair/.test(kode) ? 'sol' : 'sky';
+    return `<button class="vs-sted ${stil}" data-v="${meg ? 'minpos' : 'sted'}" data-id="${esc(s.id)}" aria-pressed="${valgt}">
+      <span><b>${esc(s.navn)}</b><small>${esc(meg ? VS.posFeil || (VS.posSøker ? 'Finner posisjonen …' : valgt ? 'Min posisjon' : 'Finn stedet mitt') : s.beskrivelse?.replace(/^By, /, ''))}</small></span>
+      <strong>${n ? deg(n.temp) : ''}</strong><span>${esc(n?.tekst)}</span><span>${d ? 'H:' + deg(d.tmaks) + '  L:' + deg(d.tmin) : ''}</span></button>`;
+  };
+  const liste = panel.lastElementChild;
+  const rull = liste.scrollTop;
+  const innhold = rad(sted.minPosisjon ? sted : { navn: 'Min posisjon' }, true) + mine.map(s => rad(s, false)).join('');
+  if (liste.innhold === innhold) return;
+  liste.innhold = innhold;
+  liste.innerHTML = innhold;
+  liste.scrollTop = rull;
+}
+
+bred.addEventListener('change', () => {
+  if (C?.S.fane !== 'nå') return;
+  oppdaterSteder();
+  tegn();
+});
+
+function kompaktTopp() {
+  if (!bred.matches || C?.S.fane !== 'nå') return;
+  const topp = document.querySelector('.vs-topp');
+  document.body.classList.toggle('vs-rullet', !!topp && topp.getBoundingClientRect().bottom < 145);
+}
+window.addEventListener('scroll', kompaktTopp, { passive: true });
 
 function tegn() {
   const mål = document.getElementById('innhold');
   if (!mål || !C) return;
   const rull = document.querySelector('.vs-ark .vs-rull')?.scrollTop ?? 0;
+  const kart = mål.querySelector('.vs-kartkort');
+  const timer = mål.querySelector('.vs-ts')?.scrollLeft || 0;
   mål.replaceChildren();
   const side = document.createElement('div');
   side.className = 'vs';
@@ -86,8 +154,20 @@ function tegn() {
     : !D ? '<div class="laster"><div class="spinner" role="status" aria-label="Laster"></div></div>' : side1();
   mål.append(side);
   if (D && !D.feil) {
+    side.querySelector('.vs-ts').scrollLeft = timer;
+    if (bred.matches) {
+      if (kart && liteKart && liteKart.sted === D._n) side.querySelector('.vs-kartkort').replaceWith(kart);
+      else {
+        liteKart?.fjern();
+        liteKart = lagVærkart(side.querySelector('.vs-kartboks'));
+        liteKart.sted = D._n;
+      }
+    }
     mål.append(C.kreditt(['openmeteo']));
   }
+  if (!bred.matches || !D || D.feil) { liteKart?.fjern(); liteKart = null; }
+  tegnPanel();
+  kompaktTopp();
   // Knappene nederst, arkene og kartet ligger over alt annet.
   document.getElementById('vs-lag')?.remove();
   const lag = document.createElement('div');
@@ -102,13 +182,15 @@ function tegn() {
 
 // ── hovedsiden ──────────────────────────────────────────────────────────────
 function side1() {
-  const v = D, n = v.nå, tz = v.tz, iDag = v.iDag, dager = v.dager.slice(0, 7);
+  const v = D, n = v.nå, tz = v.tz, iDag = v.iDag;
   const stedNavn = C.S.sted.navn;
-  const merke = C.S.sted.minPosisjon ? 'MIN POSISJON' : 'VALGT STED';
+  const område = bred.matches && C.S.sted.beskrivelse?.replace(/^By, /, '');
+  const merke = C.S.sted.minPosisjon ? 'MIN POSISJON' : esc(område || 'VALGT STED');
   const kilde = `MET Norway · ${klokke(v.oppdatert || v.hentet, tz, { hour: '2-digit', minute: '2-digit' })}`;
   const topp = `<div class="vs-topp">${C.S.sted.minPosisjon && stedNavn === 'Min posisjon' ? '' : `<span class="vs-pos">${merke}</span>`}<span class="vs-by">${esc(stedNavn)}</span><span class="vs-temp">${deg(n.temp)}</span><span class="vs-desc">${esc(n.tekst || '')}</span>
     <span class="vs-hl">H:${deg(iDag.tmaks)}  L:${deg(iDag.tmin)}</span><span class="vs-kilde">${esc(kilde)}</span></div>`;
-  return `<div class="vs-kol">${topp}${fareKort()}${nowcastKort()}${forholdKort()}${dagKort()}</div>
+  const kort = bred.matches ? `<div class="vs-kompakt" aria-hidden="true"><b>${esc(stedNavn)}</b><span>${deg(n.temp)} · ${esc(n.tekst)}</span></div>` : '';
+  return `${kort}<div class="vs-kol">${topp}${fareKort()}${nowcastKort()}${forholdKort()}${dagKort()}${bred.matches ? kartKort() : ''}</div>
     <div class="vs-kol">${smlKort()}${vindKort()}${måneKort()}<div class="vs-rute">${solFlis()}${uvFlis()}${følesFlis()}${igårFlis()}${nedbørFlis()}${siktFlis()}${fuktFlis()}${trykkFlis()}${luftFlis()}</div>${ukeKort()}</div>`;
 }
 
@@ -509,22 +591,33 @@ function stederArk() {
 
 // ── kartet: vårt eget, med lag for nedbør, temperatur, vind og skyer ──────────────────────────────
 const LAG = [['nedbør', 'Nedbør'], ['temp', 'Temperatur'], ['vind', 'Vind'], ['sky', 'Skyer']];
-function kartVisning() {
+function kartValg() {
   const k = C.S.oppstart.kart;
+  return `<div class="vs-mlag"><div>${LAG.map(([id, n]) => `<button data-v="lag" data-k="${id}" aria-pressed="${VS.kartLag === id}">${n}</button>`).join('')}</div></div>
+    <div class="vs-mkreditt"><a href="${esc(k.kreditering.lenke)}" target="_blank" rel="noopener">${esc(k.kreditering.tekst)}</a> · Værlag: Open-Meteo (CC BY 4.0)</div>`;
+}
+function kartKort() {
+  return `<section class="vs-kort vs-kartkort" aria-label="Værkart">
+    <div class="vs-kartboks" inert></div>
+    <button class="vs-utvid" data-v="kart">⤢ Fullskjerm</button>${kartValg()}</section>`;
+}
+function kartVisning() {
   return `<div class="vs-kart" role="dialog" aria-modal="true" aria-label="Værkart"><div class="vs-kartboks" id="vs-kartboks"></div>
     <div class="vs-mtopp"><span class="vs-sp" aria-hidden="true"></span><b>${esc(C.S.sted.navn)}</b><button type="button" class="vs-x mørk" data-v="kartlukk" aria-label="Lukk">${KRYSS}</button></div>
-    <div class="vs-mlag"><div>${LAG.map(([id, n]) => `<button data-v="lag" data-k="${id}" aria-pressed="${VS.kartLag === id}">${n}</button>`).join('')}</div></div>
-    <div class="vs-mkreditt"><a href="${esc(k.kreditering.lenke)}" target="_blank" rel="noopener">${esc(k.kreditering.tekst)}</a> · Værlag: Open-Meteo (CC BY 4.0)</div></div>`;
+    ${kartValg()}</div>`;
 }
 function monterKart() {
   const boks = document.getElementById('vs-kartboks');
   if (!boks) return;
   if (kartObj && kartObj.boks === boks) return;
   if (kartObj) kartObj.fjern();
-  const S = C.S;
-  kartObj = lagKart(boks, { lat: S.sted.lat, lon: S.sted.lon, z: 7, fliser: S.oppstart.kart.fliser, merke: { lat: S.sted.lat, lon: S.sted.lon }, lag: VS.kartLag,
-    hentPunkter: async (u) => (await C.api('GET', `/api/kart?nord=${u.nord.toFixed(3)}&sor=${u.sør.toFixed(3)}&ost=${u.øst.toFixed(3)}&vest=${u.vest.toFixed(3)}`)).punkter });
+  kartObj = lagVærkart(boks);
   kartObj.boks = boks;
+}
+function lagVærkart(boks) {
+  const S = C.S;
+  return lagKart(boks, { lat: S.sted.lat, lon: S.sted.lon, z: 7, fliser: S.oppstart.kart.fliser, merke: { lat: S.sted.lat, lon: S.sted.lon }, lag: VS.kartLag,
+    hentPunkter: async (u) => (await C.api('GET', `/api/kart?nord=${u.nord.toFixed(3)}&sor=${u.sør.toFixed(3)}&ost=${u.øst.toFixed(3)}&vest=${u.vest.toFixed(3)}`)).punkter });
 }
 
 // ── hendelser ───────────────────────────────────────────────────────────────
@@ -582,7 +675,7 @@ document.addEventListener('click', async (e) => {
     VS.steder = false; return C.velgSted({ ...r, minPosisjon: false });
   } else if (k === 'kart') VS.kart = true;
   else if (k === 'kartlukk') VS.kart = false;
-  else if (k === 'lag') { VS.kartLag = x.dataset.k; lagre('torden_kartlag', VS.kartLag); document.querySelectorAll('.vs-mlag button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === VS.kartLag))); kartObj?.settLag(VS.kartLag); return; }
+  else if (k === 'lag') { VS.kartLag = x.dataset.k; lagre('torden_kartlag', VS.kartLag); document.querySelectorAll('.vs-mlag button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === VS.kartLag))); kartObj?.settLag(VS.kartLag); liteKart?.settLag(VS.kartLag); return; }
   else return;
   e.preventDefault();
   tegn();

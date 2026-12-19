@@ -5,7 +5,7 @@ import { symbol, dagKode } from './symboler.js';
 import { værGraf, vindGraf, linjer, nowcastGraf, vindpil, klokke } from './graf.js';
 import { lagKart, SKALA } from './kart.js';
 import { lagAppvelgerKnapp } from './skjold-appvelger.js';
-import { visVærside, forlatVærside, settNowcast } from './vaerside.js';
+import { oppdaterSteder, visVærside, forlatVærside, settNowcast } from './vaerside.js';
 import { startHimmel, settHimmel, forhåndsvisHimmel, forhåndsvisning, VÆRTYPER, harTid } from './himmel.js';
 
 // ── hjelpere ─────────────────────────────────────────────────────────────────
@@ -260,6 +260,7 @@ function tegnTopp() {
   $('#sted-knapp').replaceChildren(ik('posisjon'), h('span', { class: 'navn' }, S.sted.navn), ik('pilNed'));
   const b = S.bruker;
   $('#profil').replaceChildren(b.bilde ? h('img', { class: 'avatar' + (b.via === 'skjold' ? ' ring' : ''), src: b.bilde, alt: '' }) : h('span', { class: 'avatar' + (b.via === 'skjold' ? ' ring' : '') }, initialer(b.navn)));
+  if (S.fane === 'nå') oppdaterSteder();
   document.title = S.sted.navn + ' · Skjold Torden';
 }
 function visFane(fane, rull = true) {
