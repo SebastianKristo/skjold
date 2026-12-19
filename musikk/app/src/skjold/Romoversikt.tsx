@@ -1,5 +1,6 @@
 import { Produktbilde, romfarge } from './Produktbilde';
-import { useState } from 'react';
+import { direkteVolum } from './direkteVolum';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { Icon } from '../components/Icon';
@@ -27,6 +28,62 @@ type Props = {
 const spiller = (r: EnhetRad) => r.status?.lyrionSpiller || '';
 const apneSide = (r: EnhetRad) => router.push(('/skjold-enhet?vert=' + encodeURIComponent(r.vert)) as never);
 
+async function kontroller(k: Kort, enkelt?: EnhetRad) {
+  const rom = k.medlemmer.length > 1 ? volumRom(k.liste, k.medlemmer) : k.rom;
+  const mal = enkelt ? rom.filter(r => r.vert === enkelt.vert) : rom;
+  if (!mal.length) throw Error('Sjekk hvilke rom som er på og har lyd.');
+  const ferske = await Promise.all(mal.map(r => enhet.status(r.vert)));
+  if (ferske.some((st, i) => !st.pa || st.demp || st.id !== mal[i].status?.id ||
+      st.lyrionServer !== k.server || st.lyrionSpiller !== spiller(mal[i]))) {
+    throw Error('Et rom har endret status. Kontroller volumet.');
+  }
+  if (k.server && spiller(mal[0])) {
+    const gruppe = (await synkGrupper(k.server)).find(g => g.medlemmer.includes(spiller(mal[0])));
+    if (gruppe ? !sammeRom(gruppe.medlemmer, k.medlemmer) : k.medlemmer.length > 1)
+      throw Error('Sonen er endret. Kontroller rommene.');
+  }
+  return mal;
+}
+
+function Romvolum({ kort, rom, deaktivert, oppdater }: {
+  kort: Kort; rom: EnhetRad; deaktivert: boolean; oppdater: () => void;
+}) {
+  const [venter, settVenter] = useState<number>();
+  const siste = useRef({ kort, rom, oppdater });
+  siste.current = { kort, rom, oppdater };
+  const vert = rom.vert;
+  const volum = useMemo(() => direkteVolum(
+    v => enhet.send(vert, '/api/volume', { volume: v }, 2000),
+    feil => {
+      if (feil) {
+        settVenter(undefined);
+        warn();
+        toast(feil instanceof Error ? feil.message : 'Kunne ikke bekrefte volumet.');
+      } else success();
+      siste.current.oppdater();
+    }, 80, () => kontroller(siste.current.kort, siste.current.rom),
+  ), [vert]);
+  useEffect(() => () => volum.stopp(), [volum]);
+  useEffect(() => {
+    if (venter === undefined) return;
+    if (rom.status?.volum === venter) { settVenter(undefined); return; }
+    const tidsfrist = setTimeout(() => settVenter(undefined), 4000);
+    return () => clearTimeout(tidsfrist);
+  }, [venter, rom.status?.volum]);
+
+  return <VolumLinje rom={rom.navn} verdi={venter ?? rom.status!.volum} deaktivert={deaktivert}
+    onEndre={v => volum.endre(v)}
+    onAvbryt={() => { volum.stopp(); settVenter(undefined); oppdater(); }}
+    onSlipp={v => { settVenter(v); volum.endre(v, true); }} />;
+}
+
+function romlinje(k: Kort, r: EnhetRad, deaktivert: boolean, oppdater: () => void) {
+  if (!r.status?.pa) return null;
+  const sperret = deaktivert || r.status.demp;
+  const key = JSON.stringify([r.vert, r.status.id, spiller(r), k.server, [...k.medlemmer].sort(), sperret]);
+  return <Romvolum key={key} kort={k} rom={r} deaktivert={sperret} oppdater={oppdater} />;
+}
+
 export function Romoversikt({ valgtVert, onVelg: apne = apneSide, rader, festet, fest, oppdater }: Props) {
   const synk = useQuery(async () => {
     const servere = new Set(rader.filter(spiller).map(r => r.status!.lyrionServer).filter(Boolean));
@@ -51,22 +108,10 @@ export function Romoversikt({ valgtVert, onVelg: apne = apneSide, rader, festet,
     finally { settOpptatt(false); oppdater(); synk.reload(); }
   };
 
-  const juster = (k: Kort, verdi: number, enkelt?: EnhetRad, relativ = false) => kjor(async () => {
-    const rom = k.medlemmer.length > 1 ? volumRom(k.liste, k.medlemmer) : k.rom;
-    const mal = enkelt ? rom.filter(r => r.vert === enkelt.vert) : rom;
-    if (!mal.length) throw Error('Sjekk hvilke rom som er på og har lyd.');
-    const ferske = await Promise.all(mal.map(r => enhet.status(r.vert)));
-    if (ferske.some((st, i) => !st.pa || st.demp || st.id !== mal[i].status?.id ||
-        st.lyrionServer !== k.server || st.lyrionSpiller !== spiller(mal[i]))) {
-      throw Error('Et rom har endret status. Kontroller volumet.');
-    }
-    if (k.server && spiller(mal[0])) {
-      const gruppe = (await synkGrupper(k.server)).find(g => g.medlemmer.includes(spiller(mal[0])));
-      if (gruppe ? !sammeRom(gruppe.medlemmer, k.medlemmer) : k.medlemmer.length > 1)
-        throw Error('Sonen er endret. Kontroller rommene.');
-    }
+  const juster = (k: Kort, verdi: number, enkelt?: EnhetRad) => kjor(async () => {
+    const mal = await kontroller(k, enkelt);
     const svar = await Promise.allSettled(mal.map(r => enhet.send(r.vert, '/api/volume',
-      enkelt && !relativ ? { volume: verdi } : { delta: verdi })));
+      { delta: verdi })));
     const feil = mal.filter((_, i) => svar[i].status === 'rejected');
     if (feil.length) throw Error('Mangler bekreftelse fra ' + feil.map(r => r.navn).join(', '));
     success();
@@ -99,9 +144,7 @@ export function Romoversikt({ valgtVert, onVelg: apne = apneSide, rader, festet,
       const pin = (x: EnhetRad) => x.id && festet ? <IconButton icon="pin" size={20}
         color={festet.includes(x.id) ? colors.gold : colors.textDim}
         label={(festet.includes(x.id) ? 'Løsne ' : 'Fest ') + x.navn} onPress={() => fest(x.id!)} /> : null;
-      const linje = (x: EnhetRad) => x.status?.pa && <VolumLinje rom={x.navn}
-        verdi={x.status.volum} deaktivert={opptatt || x.status.demp || !volum}
-        onSlipp={v => void juster(k, v, x)} />;
+      const linje = (x: EnhetRad) => romlinje(k, x, opptatt || !volum, oppdater);
       return <View key={key} style={[s.kort, { backgroundColor: romfarge(r.produkt) }, aktiv && s.aktiv,
         !!valgtVert && rom.some(x => x.vert === valgtVert) && s.valgt]}>
         <View style={s.rad}>
@@ -170,7 +213,7 @@ export function Romoversikt({ valgtVert, onVelg: apne = apneSide, rader, festet,
               </Pressable>
               {volum && [-2, 2].map(delta => <Pressable key={delta} style={s.steg} accessibilityRole="button"
                 disabled={opptatt} accessibilityLabel={(delta < 0 ? 'Senk' : 'Øk') + ' volum i ' + x.navn}
-                onPress={() => void juster(k, delta, x, true)}>
+                onPress={() => void juster(k, delta, x)}>
                 <T weight="semibold">{delta < 0 ? '−2' : '+2'}</T>
               </Pressable>)}
               {pin(x)}
@@ -187,8 +230,7 @@ export function Romoversikt({ valgtVert, onVelg: apne = apneSide, rader, festet,
         const k = kort.find(x => x.rom.some(y => y.vert === r.vert));
         if (!k || !r.status?.pa) return null;
         const kanJustere = k.medlemmer.length < 2 || volumRom(k.liste, k.medlemmer).length > 0;
-        return <VolumLinje rom={r.navn} verdi={r.status.volum}
-          deaktivert={opptatt || r.status.demp || !kanJustere} onSlipp={v => void juster(k, v, r)} />;
+        return romlinje(k, r, opptatt || !kanJustere, oppdater);
       }} lukk={() => velg(undefined)} oppdater={() => { synk.reload(); oppdater(); }} />}
   </View>;
 }

@@ -1,8 +1,9 @@
+import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
 import { TrackListScreen } from '../../../src/components/TrackListScreen';
 import { OfflineStorage, ProgressRing } from '../../../src/components/OfflineButton';
-import { Cover, T } from '../../../src/components/ui';
+import { Chip, Cover, T } from '../../../src/components/ui';
 import { go } from '../../../src/nav';
 import { colors } from '../../../src/theme';
 import { formatBytes, useOffline } from '../../../src/offline';
@@ -10,12 +11,18 @@ import { formatBytes, useOffline } from '../../../src/offline';
 /** Alt som ligger på telefonen: album og spillelister øverst, så alle nedlastede sanger. Virker uten nett. */
 export default function Downloads() {
   const off = useOffline();
-  const tracks = off.tracks();
+  const [bareSmart, filtrer] = useState(false);
+  const smart = off.smartSpor();
+  const tracks = bareSmart && smart.length ? smart : off.tracks();
   const cols = off.collections();
   const u = off.usage();
   const extra = (
     <View style={{ gap: 12, paddingBottom: 8 }}>
       <OfflineStorage />
+      {smart.length > 0 && <View style={{ flexDirection: 'row', gap: 8, marginHorizontal: 16 }}>
+        <Chip label="Alle" active={!bareSmart} onPress={() => filtrer(false)} />
+        <Chip label={'Smart utvalg · ' + smart.length} active={bareSmart} onPress={() => filtrer(true)} />
+      </View>}
       {u.failed ? (
         <Pressable onPress={() => off.retryFailed()} style={{ marginHorizontal: 16, alignSelf: 'flex-start', paddingHorizontal: 14, height: 32, borderRadius: 16, backgroundColor: colors.surface3, justifyContent: 'center' }} accessibilityRole="button">
           <T size={13} weight="bold">Prøv igjen</T>

@@ -237,6 +237,10 @@ export function trackMenu(t: Track, opts: { beforeNavigate?: () => void } = {}) 
   }
   if (OFFLINE_SUPPORTED) {
     const st = offline.trackStatus(t.id);
+    if (offline.automatisk(t.id)) actions.push({
+      text: 'Behold på telefonen', icon: 'pin', detail: 'Behold sangen når det smarte utvalget endres',
+      onPress: () => { offline.saveTracks([t]); toast('Lagret på telefonen'); },
+    });
     actions.push(
       st === 'done'
         ? { text: 'Fjern nedlasting', icon: 'trash', onPress: () => offline.removeTrack(t.id) }

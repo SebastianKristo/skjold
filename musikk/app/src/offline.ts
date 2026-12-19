@@ -5,7 +5,9 @@
  * Filnavn (ikke hele stier) lagres, siden iOS kan flytte appens mappe ved oppdateringer.
  * En sang slettes først når ingen nedlastet samling bruker den lenger, og den ikke er lastet ned alene.
  */
-import { Platform } from 'react-native';
+import * as Network from 'expo-network';
+import { beholdUtvalg, lesHistorikk, smartUtvalg, type Periode } from './smartUtvalg';
+import { AppState, Platform } from 'react-native';
 import { useSyncExternalStore } from 'react';
 import { api } from './api';
 import type { Album, Lyrics, Playlist, Track } from './types';
@@ -23,11 +25,13 @@ export interface OfflineTrack {
   track: Track;
   file?: string; // filnavn i offline/tracks når ferdig
   bytes?: number;
+  wifiEier?: string;
   single?: boolean; // lastet ned for seg selv (ikke bare som del av en samling)
   addedAt: string;
 }
 
 export interface OfflineCollection {
+  eier?: string;
   kind: CollectionKind;
   id: string;
   name: string;
@@ -38,6 +42,7 @@ export interface OfflineCollection {
 }
 
 interface Manifest {
+  smart?: { periode: Periode; antall: number; eier: string; valg: string[]; ids: string[]; skjult: string[] };
   tracks: Record<string, OfflineTrack>;
   collections: Record<string, OfflineCollection>;
   covers: Record<string, string>; // coverId → filnavn
@@ -114,7 +119,111 @@ export function loadOffline() {
   }
   emit();
   // Fullfør det som ble avbrutt sist appen var åpen.
-  for (const [id, t] of Object.entries(manifest.tracks)) if (!t.file) enqueue(id);
+  for (const [id, t] of Object.entries(manifest.tracks)) if (!t.file && !t.wifiEier) enqueue(id);
+}
+
+// Automatiske jobber er adskilt fra eksplisitte nedlastinger, også etter omstart.
+let wifi = false;
+let synker = false;
+let siste = 0;
+let runde = 0;
+let melding = 'Venter på Wi-Fi';
+const aktive = new Map<string, AbortController>();
+const plassNok = () => fs && fs.Paths.availableDiskSpace >= 512 * 1024 * 1024;
+const eier = () => api.loggedIn && api.user ? hash(api.externalUrl || api.localUrl || api.serverUrl) + ':' + api.user.id : '';
+const kanHente = () => wifi && Boolean(eier()) && AppState.currentState === 'active';
+
+function stoppAutomatisk() {
+  runde++;
+  synker = false;
+  wifi = false;
+  siste = 0;
+  for (const controller of aktive.values()) controller.abort();
+  melding = 'Venter på Wi-Fi';
+  emit();
+}
+
+function ryddUtvalg() {
+  const smart = manifest.smart;
+  if (!smart) return;
+  const ids = beholdUtvalg(smart.valg, smart.ids, id => Boolean(manifest.tracks[id]?.file));
+  if (ids.length === smart.ids.length) return;
+  smart.ids = ids;
+  collectGarbage();
+}
+
+async function oppdater(force = false) {
+  if (!fs || synker || !kanHente() || (!force && Date.now() - siste < 30 * 60_000)) return;
+  const bruker = eier();
+  const lister = Object.values(manifest.collections).filter(c => c.kind === 'playlist' && (!c.eier || c.eier === bruker));
+  const smart = manifest.smart?.eier === bruker ? manifest.smart : undefined;
+  if (!lister.length && !smart) { melding = 'Klar på Wi-Fi'; emit(); return; }
+  const nr = ++runde;
+  const aktiv = () => nr === runde && kanHente() && eier() === bruker;
+  synker = true;
+  melding = 'Oppdaterer på Wi-Fi …';
+  emit();
+  let feil = false;
+  try {
+    for (const liste of lister) {
+      if (!aktiv()) return;
+      try {
+        const p = await api.playlist(liste.id);
+        if (!aktiv()) return;
+        if (manifest.collections[key('playlist', liste.id)] !== liste || p.id !== liste.id || !Array.isArray(p.tracks)) continue;
+        if (p.trackCount && p.tracks.length < p.trackCount) { feil = true; continue; }
+        if (liste.eier && liste.name === p.name && liste.trackIds.length === p.tracks.length &&
+          p.tracks.every((t, i) => liste.trackIds[i] === t.id && manifest.tracks[t.id]?.file)) continue;
+        offline.saveCollection('playlist', p, p.tracks, true);
+      } catch { feil = true; }
+    }
+    if (smart && aktiv()) {
+      const historikk = await lesHistorikk(api.history, smart.periode, aktiv);
+      if (!aktiv() || smart !== manifest.smart) return;
+      const festet = new Set(Object.keys(manifest.tracks).filter(id => manifest.tracks[id].single));
+      for (const c of Object.values(manifest.collections)) c.trackIds.forEach(id => festet.add(id));
+      smart.skjult.forEach(id => festet.add(id));
+      const spor = smartUtvalg(historikk, smart.periode, smart.antall, festet);
+      smart.valg = spor.map(t => t.id);
+      smart.ids = beholdUtvalg(smart.valg, smart.ids, id => Boolean(manifest.tracks[id]?.file));
+      addTracks(spor, false, true);
+      collectGarbage();
+      save();
+    }
+    if (aktiv()) {
+      siste = Date.now();
+      melding = !plassNok() ? 'Lite plass · frigjør minst 512 MB' : feil ? 'Kunne ikke hente alle listene' :
+        smart && !smart.valg.length ? 'Ingen nye spor fra lyttehistorikken' : 'Sist sjekket ' + new Date().toLocaleTimeString('nb-NO', {hour:'2-digit', minute:'2-digit'});
+    }
+  } catch {
+    if (aktiv()) melding = 'Kunne ikke hente historikken. Prøver igjen senere.';
+  } finally {
+    if (nr === runde) { synker = false; emit(); }
+  }
+}
+
+export function startSmartSync() {
+  if (!fs) return;
+  loadOffline();
+  let sjekk = 0;
+  const nett = (state: Network.NetworkState) => {
+    sjekk++;
+    if (state.type !== Network.NetworkStateType.WIFI || !state.isConnected) return stoppAutomatisk();
+    wifi = true;
+    void oppdater();
+  };
+  const sjekkNett = () => {
+    const id = ++sjekk;
+    void Network.getNetworkStateAsync().then(s => { if (id === sjekk) nett(s); }, () => { if (id === sjekk) stoppAutomatisk(); });
+  };
+  const abonnement = Network.addNetworkStateListener(nett);
+  const app = AppState.addEventListener('change', status => {
+    if (status === 'active') sjekkNett();
+    else { sjekk++; stoppAutomatisk(); }
+  });
+  const timer = setInterval(sjekkNett, 30 * 60_000);
+  sjekkNett();
+  return () => { sjekk++; abonnement.remove(); app.remove(); clearInterval(timer); stoppAutomatisk(); };
 }
 
 // ---------- kø ----------
@@ -123,7 +232,8 @@ let running = 0;
 const PARALLEL = 2;
 
 function enqueue(trackId: string) {
-  if (progress.has(trackId)) return;
+  const t = manifest.tracks[trackId];
+  if (!t || progress.has(trackId) || (t.wifiEier && (!kanHente() || t.wifiEier !== eier() || !plassNok()))) return;
   failed.delete(trackId);
   progress.set(trackId, 0);
   queue.push(trackId);
@@ -133,6 +243,11 @@ function enqueue(trackId: string) {
 function pump() {
   while (running < PARALLEL && queue.length) {
     const id = queue.shift()!;
+    const t = manifest.tracks[id];
+    if (!t || (t.wifiEier && (!kanHente() || t.wifiEier !== eier()))) {
+      progress.delete(id);
+      continue;
+    }
     running++;
     downloadOne(id).finally(() => {
       running--;
@@ -147,8 +262,13 @@ function pump() {
 async function downloadOne(trackId: string) {
   const entry = manifest.tracks[trackId];
   if (!entry || entry.file || !fs) return;
-  const { tracks } = dirs();
+  const auto = entry.wifiEier;
+  if (auto && (!kanHente() || eier() !== auto)) return;
+  if (auto && !plassNok()) { melding = 'Lite plass · behold 512 MB ledig'; return; }
+  const controller = new AbortController();
+  if (auto) aktive.set(trackId, controller);
   try {
+    const { tracks } = dirs();
     // Podkast-episoder lastes rett fra utgiveren.
     const q = manifest.quality ?? 0;
     // Adressen i manifestet har ingen (eller en gammel) nøkkel, og kan peke på den andre adressen (lokal/ekstern).
@@ -159,6 +279,7 @@ async function downloadOne(trackId: string) {
     if (tmp.exists) tmp.delete();
     tmp.create({ intermediates: true });
     const task = fs.File.createDownloadTask(url, tmp, {
+      signal: controller.signal,
       onProgress: ({ bytesWritten, totalBytes }) => {
         const total = totalBytes > 0 ? totalBytes : estimate;
         if (total > 0) {
@@ -169,7 +290,8 @@ async function downloadOne(trackId: string) {
     });
     const got = await task.downloadAsync();
     if (!got) throw new Error('avbrutt');
-    const file = new fs.File(tracks, got.name);
+    if (controller.signal.aborted || !manifest.tracks[trackId]) { tmp.delete(); return; }
+    const file = new fs.File(tracks, hash(trackId) + '-' + got.name.slice(-160));
     if (file.exists) file.delete();
     got.move(file);
     try { tmp.delete(); } catch { /* tom mappe */ }
@@ -179,12 +301,18 @@ async function downloadOne(trackId: string) {
       return;
     }
     manifest.tracks[trackId] = { ...manifest.tracks[trackId], file: file.name, bytes: file.size ?? undefined };
-    await downloadCover(entry.track.coverId);
+    ryddUtvalg();
+    save();
+    if (auto && !kanHente()) return;
+    await downloadCover(entry.track.coverId, controller.signal);
+    if (controller.signal.aborted || !manifest.tracks[trackId]) return;
     const lyr = entry.track.podcast ? undefined : await api.lyrics(entry.track).then((r) => r.lyrics, () => undefined);
     if (lyr !== undefined) manifest.lyrics = { ...manifest.lyrics, [trackId]: lyr };
     save();
   } catch {
-    failed.add(trackId);
+    if (!controller.signal.aborted && manifest.tracks[trackId]) failed.add(trackId);
+  } finally {
+    aktive.delete(trackId);
   }
 }
 
@@ -197,14 +325,14 @@ function throttledEmit() {
   }, 250);
 }
 
-async function downloadCover(coverId?: string | null) {
+async function downloadCover(coverId?: string | null, signal?: AbortSignal) {
   if (!coverId || manifest.covers[coverId] || !fs) return;
   const url = api.coverUrl(coverId, 600);
   if (!url) return;
   try {
     const name = `c-${hash(coverId)}.img`;
     const dest = new fs.File(dirs().covers, name);
-    await fs.File.downloadFileAsync(url, dest, { idempotent: true });
+    await fs.File.downloadFileAsync(url, dest, { idempotent: true, signal });
     manifest.covers[coverId] = name;
   } catch {
     // omslaget er ikke viktig nok til å stoppe noe
@@ -218,20 +346,23 @@ function hash(s: string) {
   return h.toString(36) + s.length.toString(36);
 }
 
-function addTracks(list: Track[], single: boolean) {
+function addTracks(list: Track[], single: boolean, auto = false) {
   const now = new Date().toISOString();
   for (const t of list) {
     const cur = manifest.tracks[t.id];
     manifest.tracks[t.id] = cur
       ? { ...cur, track: { ...cur.track, ...t }, single: cur.single || single }
       : { track: t, single, addedAt: now };
-    if (!manifest.tracks[t.id].file) enqueue(t.id);
+    const entry = manifest.tracks[t.id];
+    if (!auto) delete entry.wifiEier;
+    else if (!cur) entry.wifiEier = eier();
+    if (!entry.file) enqueue(t.id);
   }
 }
 
 /** Fjern sanger som ingen lenger trenger, og filene deres. */
 function collectGarbage() {
-  const used = new Set<string>();
+  const used = new Set<string>(manifest.smart?.ids);
   for (const c of Object.values(manifest.collections)) c.trackIds.forEach((id) => used.add(id));
   const { tracks, covers } = dirs();
   for (const [id, t] of Object.entries(manifest.tracks)) {
@@ -239,6 +370,8 @@ function collectGarbage() {
     if (t.file) {
       try { new fs!.File(tracks, t.file).delete(); } catch { /* finnes ikke */ }
     }
+    aktive.get(id)?.abort();
+    failed.delete(id);
     delete manifest.tracks[id];
     if (manifest.lyrics) delete manifest.lyrics[id];
   }
@@ -254,28 +387,55 @@ function collectGarbage() {
 
 // ---------- offentlig API ----------
 export const offline = {
+  automatisk(id: string) {
+    return manifest.smart?.eier === eier() && manifest.smart.ids.includes(id) && !manifest.tracks[id]?.single;
+  },
+  smartSpor() {
+    const ids = manifest.smart?.eier === eier() ? manifest.smart.ids : [];
+    return ids.filter(id => manifest.tracks[id]?.file).map(id => manifest.tracks[id].track);
+  },
+  smartStatus() {
+    const aktiv = manifest.smart?.eier === eier() ? manifest.smart : undefined;
+    return { periode: aktiv?.periode, antall: aktiv?.antall ?? 30, synker, melding,
+      klare: aktiv?.ids.filter(id => manifest.tracks[id]?.file).length ?? 0 };
+  },
+  settSmart(periode?: Periode, antall = 30) {
+    if (!fs || !eier()) return;
+    loadOffline();
+    const ids = manifest.smart?.eier === eier() ? manifest.smart.ids : [];
+    const skjult = manifest.smart?.eier === eier() ? manifest.smart.skjult : [];
+    manifest.smart = periode ? { periode, antall, eier: eier(), ids, valg: ids, skjult } : undefined;
+    collectGarbage();
+    save();
+    runde++;
+    synker = false;
+    void oppdater(true);
+  },
+  synkNa() { void oppdater(true); },
   /** Last ned et album eller en spilleliste. Kalles igjen for å synke nye sanger i en spilleliste. */
-  saveCollection(kind: CollectionKind, info: Album | Playlist, tracks: Track[]) {
+  saveCollection(kind: CollectionKind, info: Album | Playlist, tracks: Track[], auto = false) {
     if (!fs) return;
     loadOffline();
     const name = 'title' in info ? info.title : info.name;
     const subtitle = 'artist' in info ? info.artist : `${tracks.length} sanger`;
     const prev = manifest.collections[key(kind, info.id)];
     manifest.collections[key(kind, info.id)] = {
-      kind, id: info.id, name, subtitle, coverId: info.coverId ?? tracks[0]?.coverId,
+      kind, id: info.id, eier: eier(), name, subtitle, coverId: info.coverId ?? tracks[0]?.coverId,
       trackIds: tracks.map((t) => t.id), addedAt: prev?.addedAt ?? new Date().toISOString(),
     };
-    addTracks(tracks, false);
+    addTracks(tracks, false, auto);
     if (prev) collectGarbage(); // sanger som er fjernet fra spillelisten
-    void downloadCover(info.coverId);
+    if (!auto) void downloadCover(info.coverId);
     save();
   },
 
   /** Hold en nedlastet spilleliste i takt med serveren (kalles når siden åpnes på nett). */
   syncCollection(kind: CollectionKind, info: Album | Playlist, tracks: Track[]) {
-    if (!fs || !manifest.collections[key(kind, info.id)]) return;
+    if (!fs || !manifest.collections[key(kind, info.id)] || (info.trackCount && tracks.length < info.trackCount)) return;
+    const e = manifest.collections[key(kind, info.id)].eier;
+    if (kind === 'playlist' && (!kanHente() || (e && e !== eier()))) return;
     const cur = manifest.collections[key(kind, info.id)].trackIds.join('|');
-    if (cur !== tracks.map((t) => t.id).join('|')) offline.saveCollection(kind, info, tracks);
+    if (cur !== tracks.map((t) => t.id).join('|')) offline.saveCollection(kind, info, tracks, kind === 'playlist');
   },
 
   removeCollection(kind: CollectionKind, id: string) {
@@ -289,11 +449,23 @@ export const offline = {
     if (!fs) return;
     loadOffline();
     addTracks(list, true);
+    const smart = manifest.smart;
+    if (smart && smart.eier === eier()) {
+      const valgt = new Set(list.map(t => t.id));
+      smart.ids = smart.ids.filter(id => !valgt.has(id));
+      smart.valg = smart.valg.filter(id => !valgt.has(id));
+    }
     save();
   },
 
   removeTrack(id: string) {
     if (!fs || !manifest.tracks[id]) return;
+    const smart = manifest.smart;
+    if (smart && smart.eier === eier() && smart.ids.includes(id)) {
+      smart.ids = smart.ids.filter(t => t !== id);
+      smart.valg = smart.valg.filter(t => t !== id);
+      smart.skjult.push(id);
+    }
     manifest.tracks[id] = { ...manifest.tracks[id], single: false };
     collectGarbage();
     save();
@@ -303,6 +475,9 @@ export const offline = {
     if (!fs) return;
     // Sangene som ventet i køen, må også ut av fremdriften. Ellers står de som «lastes ned» for alltid
     // og kan ikke lastes ned igjen før appen startes på nytt (enqueue hopper over det som er i fremdriften).
+    runde++;
+    synker = false;
+    for (const c of aktive.values()) c.abort();
     for (const id of queue) progress.delete(id);
     queue.length = 0;
     failed.clear();

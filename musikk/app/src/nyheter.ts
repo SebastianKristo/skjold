@@ -22,6 +22,11 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'smart-319', versjon: '0.3.19', illustrasjon: 'ko', plattformer: ['ios', 'android'],
+    tittel: 'Smarte nedlastinger',
+    tekst: 'Nedlastede spillelister oppdateres på Wi-Fi. Under Nedlastet kan du også velge et automatisk utvalg fra de siste 7 eller 30 dagene.',
+  },
+  {
     id: 'spillerbilder-318', versjon: '0.3.18', illustrasjon: 'ikoner',
     tittel: 'Kjenn igjen høyttalerne dine',
     tekst: 'Argon, Yamaha R-N602 og SYMFONISK-bordlampen har fått egne bilder under Andre høyttalere.',
