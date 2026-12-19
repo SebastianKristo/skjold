@@ -1,3 +1,4 @@
+import { WebInnstillinger, Duplikatvalg } from '../../../src/components/WebInnstillinger';
 import { DEFAULT_LOGO } from '../../../src/logos';
 import { WATCH } from '../../../src/watch';
 import { go } from '../../../src/nav';
@@ -940,11 +941,14 @@ export default function Settings() {
         <SourceForm key={editing} existing={sources.data.sources.find((x) => x.id === editing)} onDone={() => { setEditing(null); reloadAll(); }} onCancel={() => setEditing(null)} />
       ) : null}
       {adding ? <SourceForm onDone={() => { setAdding(false); reloadAll(); }} onCancel={() => setAdding(false)} /> : null}
+      {desk ? <Duplikatvalg verdi={settings.data?.duplicatePreference}
+        lagre={duplicatePreference => api.saveSettings({ duplicatePreference }).then(settings.reload)} /> : <>
       <T size={12} weight="semibold" color={colors.textDim} style={s.group}>VED DUPLIKATER</T>
       <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16 }}>
         <Chip label="Beste kvalitet" active={settings.data?.duplicatePreference === 'quality'} onPress={() => api.saveSettings({ duplicatePreference: 'quality' }).then(settings.reload)} />
         <Chip label="Kildeprioritet" active={settings.data?.duplicatePreference === 'priority'} onPress={() => api.saveSettings({ duplicatePreference: 'priority' }).then(settings.reload)} />
       </View>
+      </>}
   </>) });
   add(admin && { id: 'cloud', label: 'Skjold Cloud', icon: 'globe', tint: '#7A8CFF', content: <CloudCard /> });
   add(admin && { id: 'reserve', label: 'Reserve-servere', icon: 'globe', tint: '#2F9E6B', content: <ClusterCard /> });
@@ -1001,70 +1005,16 @@ export default function Settings() {
       {admin ? <GitHubTokenCard /> : null}
   </>) });
 
-  // Web og Mac (bredt vindu): stor tittel og grupperte kort med kategorier til venstre, valgt side til høyre.
   if (desk) {
-    const q = find.trim().toLowerCase();
-    const listed = panes.filter((p) => !q || p.label.toLowerCase().includes(q));
-    const cur = panes.find((p) => p.id === pane) ?? panes[0];
-    const order = [['server', 'cloud', 'reserve', 'kilder', 'enheter'], ['spillelister', 'tekster', 'youtube', 'smart', 'podme', 'boker'], ['offline', 'appen']];
-    const grouped = order.map((g) => listed.filter((p) => g.includes(p.id)));
-    const rest = listed.filter((p) => p.id !== 'konto' && !order.flat().includes(p.id));
-    if (rest.length) grouped[grouped.length - 1]!.push(...rest);
-    const sub: Record<string, string | undefined> = {
-      kilder: sources.data ? `${sources.data.sources.filter((x) => x.enabled).length} kilder på` : undefined,
-      server: settings.data?.version ? `Versjon ${settings.data.version}` : undefined,
-      cloud: 'Skjold-adresse og innlogging',
-      reserve: 'Hjem og hyttene',
-      enheter: 'Skjold-enheter og Lyrion',
-      spillelister: 'Synk mellom kildene',
-      tekster: 'Hent og lagre sangtekster',
-      youtube: 'Søk, strøm og last ned',
-      smart: 'Laster ned det du liker',
-      podme: 'Podkaster fra Podme',
-      boker: 'Lydbøker, e-bøker og Audiobookshelf',
-      offline: 'Lagret på enheten',
-      appen: 'Ikon, radio, Recap, Hva er nytt og utlogging',
-    };
-    const row = (p: (typeof panes)[number], first: boolean) => {
-      const on = cur.id === p.id;
-      return (
-        <Pressable key={p.id} onPress={() => setPane(p.id)} style={(st) => [s.deskRow, !first && !on && s.deskRowLine, on ? s.deskRowSel : (st as { hovered?: boolean }).hovered ? s.deskItemOn : null]} accessibilityRole="button" accessibilityState={{ selected: on }}>
-          <View style={[s.deskTile, { backgroundColor: p.tint }]}><Icon name={p.icon} size={18} color="#fff" /></View>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <T weight="bold" size={16} color={on ? '#fff' : colors.text} numberOfLines={1}>{p.label}</T>
-            {sub[p.id] ? <T size={13} color={on ? 'rgba(255,255,255,0.8)' : colors.textDim} numberOfLines={1}>{sub[p.id]}</T> : null}
-          </View>
-        </Pressable>
-      );
-    };
-    return (
-      <View style={s.desk}>
-        <ScrollView style={s.deskSide} contentContainerStyle={{ paddingBottom: 32, gap: 16 }}>
-          <T weight="extrabold" size={40} style={{ letterSpacing: -1.2, paddingHorizontal: 4, marginBottom: 4 }}>Innstillinger</T>
-          <View style={s.deskFind}>
-            <Icon name="search" size={16} color={colors.textDim} />
-            <TextInput keyboardAppearance="dark" value={find} onChangeText={setFind} placeholder="Søk i innstillinger" placeholderTextColor={colors.textFaint} style={s.deskFindInput} accessibilityLabel="Søk i innstillinger" />
-          </View>
-          <Pressable onPress={() => setPane('konto')} style={(st) => [s.deskCard, s.deskUser, pane === 'konto' ? s.deskRowSel : (st as { hovered?: boolean }).hovered ? s.deskItemOn : null]} accessibilityRole="button">
-            <Avatar user={user} size={48} />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <T weight="bold" size={16} color={pane === 'konto' ? '#fff' : colors.text} numberOfLines={1}>{user?.displayName || user?.username || 'Konto'}</T>
-              <T size={13} color={pane === 'konto' ? 'rgba(255,255,255,0.8)' : colors.textDim} numberOfLines={1}>{user?.role === 'admin' ? 'Administrator' : 'Bruker'} · konto og sikkerhet</T>
-            </View>
-          </Pressable>
-          {grouped.filter((g) => g.length).map((g, gi) => (
-            <View key={gi} style={s.deskCard}>{g.map((p, i) => row(p, i === 0))}</View>
-          ))}
-        </ScrollView>
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: 30, paddingBottom: 60, maxWidth: 1080, width: '100%' }}>
-          <T weight="extrabold" size={40} style={{ letterSpacing: -1.2, paddingHorizontal: 20, marginBottom: 20 }}>{cur.label}</T>
-          <View style={s.deskBody}>{cur.content}</View>
-        </ScrollView>
-      </View>
-    );
+    return <WebInnstillinger sider={panes} aktiv={paneParam ?? pane} velg={id => {
+      setPane(id);
+      if (paneParam) router.setParams({ pane: id });
+    }} profil={<Avatar user={user} size={36} />} navn={user?.displayName || user?.username || 'Konto'}
+      rolle={user?.role === 'admin' ? 'Administrator' : 'Bruker'}
+      antall={sources.data?.sources.filter(x => x.enabled).length}
+      kilder={sources.data?.sources.map(x => x.name + ' ' + x.kind).join(' ') ?? ''} />;
   }
 
-  // Telefon (som Innstillinger på iPhone): en oversikt med grupperte rader; hver rad åpner sin egen side.
   const open = panes.find((p) => p.id === paneParam);
   if (open) {
     return (
@@ -1705,21 +1655,6 @@ const s = StyleSheet.create({
   iosIcon: { width: 30, height: 30, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   iosRowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 14, paddingRight: 14, alignSelf: 'stretch' },
   iosLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.14)' },
-  desk: { flex: 1, flexDirection: 'row', backgroundColor: colors.bg, gap: 28, paddingHorizontal: 28 },
-  deskSide: { width: 380, flexGrow: 0, paddingTop: 30 },
-  deskCard: { backgroundColor: colors.surface, borderRadius: 26, padding: 8 },
-  deskRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 18 },
-  deskRowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.08)' },
-  deskRowSel: { backgroundColor: colors.accent },
-  deskTile: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  deskBody: { gap: 4 },
-  deskFind: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, borderRadius: 22, backgroundColor: colors.surface, paddingHorizontal: 16 },
-  deskFindInput: { flex: 1, height: '100%', color: colors.text, fontFamily: fonts.regular, fontSize: 13, outlineStyle: 'none' } as never,
-  deskUser: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 },
-  deskItem: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 34, paddingHorizontal: 8, borderRadius: 8, marginBottom: 1 },
-  deskItemOn: { backgroundColor: 'rgba(255,255,255,0.06)' },
-  deskItemSel: { backgroundColor: colors.accent + '33' },
-  deskIcon: { width: 24, height: 24, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   group: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 8, letterSpacing: 0.8 },
   clusterRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
   clusterDot: { width: 10, height: 10, borderRadius: 5 },

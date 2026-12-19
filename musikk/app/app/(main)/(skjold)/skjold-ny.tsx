@@ -1,3 +1,4 @@
+import { Sokepuls } from '../../../src/skjold/Sokepuls';
 import { Hoyttaler } from '../../../src/skjold/Hoyttaler';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, TextInput, View } from 'react-native';
@@ -280,13 +281,15 @@ function Finn({ koble, vei, settVei, modell, velgModell, romnavn, settRomnavn }:
     void proev(q.vert, false);
   };
 
-  const funn = [
+  const [filter, settFilter] = useState('');
+  const alle = [
     ...(kandidater ?? []).map(k => ({ id: k.vert, produkt: k.status.produkt, navn: k.status.navn,
       ny: !k.sattOpp, velg: () => void proev(k.vert, false) })),
     ...radioer.map(o => ({ id: o.id, produkt: 'rost', navn: o.name, ny: false,
       velg: () => router.dismissTo('/skjold' as never) })),
   ];
-  const leter = !kandidater || (lyrion.loading && !funn.length);
+  const leter = !kandidater || (lyrion.loading && !alle.length);
+  const funn = alle.filter(k => (k.navn + ' ' + produktNavn(k.produkt)).toLowerCase().includes(filter.trim().toLowerCase()));
   const nye = funn.filter(k => k.ny).length;
   return (
     <>
@@ -311,11 +314,24 @@ function Finn({ koble, vei, settVei, modell, velgModell, romnavn, settRomnavn }:
         </>}
       </View>}
       {vei === 'nett' && <View style={s.finn}>
-        <T size={20} weight="extrabold">{leter ? 'Leter etter enheter …' : nye === 1 ? 'Fant en ny enhet' :
-          nye > 1 ? `Fant ${nye} nye enheter` : funn.length ? 'På dette nettet' : 'Ingen enheter funnet'}</T>
-        <T size={15} color={colors.textDim}>{funn.length ? 'Kontroller at bildet viser riktig modell.' :
-          'Koble til strømmen og sjekk at dere er på samme nett.'}</T>
-        {leter ? <ActivityIndicator color={colors.gold} /> : funn.map((k, i) => i === 0 ?
+        <View style={s.sok}>
+          <Icon name="search" color={colors.textDim} size={19} />
+          <TextInput value={filter} onChangeText={settFilter} accessibilityLabel="Søk etter rom eller modell"
+            placeholder="Søk etter rom eller modell" placeholderTextColor={colors.textFaint} autoCorrect={false}
+            style={{ flex: 1, minHeight: 46, color: colors.text, fontSize: 15, fontFamily: fonts.regular }} />
+          {filter ? <Pressable onPress={() => settFilter('')} accessibilityRole="button" accessibilityLabel="Tøm søk" hitSlop={10}>
+            <Icon name="close" size={18} />
+          </Pressable> : null}
+        </View>
+        {leter ? <View style={{ alignItems: 'center', gap: 34, paddingVertical: 64 }}>
+          <Sokepuls />
+          <T accessibilityLiveRegion="polite" color={colors.textDim}>Ser etter enheter …</T>
+        </View> : <>
+          <T accessibilityLiveRegion="polite" size={20} weight="bold">{nye === 1 ? 'Fant en ny enhet' :
+            nye > 1 ? `Fant ${nye} nye enheter` : funn.length ? 'På dette nettet' : alle.length ? 'Ingen treff' : 'Ingen enheter funnet'}</T>
+          <T size={14} color={colors.textDim}>{funn.length ? 'Kontroller at bildet viser riktig modell.' :
+            alle.length ? 'Prøv et annet rom eller modellnavn.' : 'Koble til strømmen og sjekk at dere er på samme nett.'}</T>
+        {funn.map((k, i) => i === 0 ?
           <View key={k.id} style={s.stortKort}>
             <Produktbilde produkt={k.produkt} bredde={290} hoyde={216} />
             <T weight="extrabold" size={21}>{produktNavn(k.produkt)}</T>
@@ -335,6 +351,7 @@ function Finn({ koble, vei, settVei, modell, velgModell, romnavn, settRomnavn }:
           onPress={() => { setFeil(''); lyrion.reload(); void let_(); }}>
           <T color={colors.gold}>Søk på nytt</T>
         </Pressable>
+        </>}
       </View>}
       {vei === 'ny' && <Seksjon tittel="Koble til oppsett-nettet">
         <T size={14} style={{ lineHeight: 21 }}>
@@ -502,6 +519,7 @@ function NavnSteg({ vert, start, onLagret }: { vert: string; start: string; onLa
 const s = StyleSheet.create({
   faner: { flexDirection: 'row', margin: 18, gap: 8 },
   fane: { minHeight: 46, flex: 1, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  sok: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, gap: 10, borderRadius: 14, backgroundColor: colors.surface2, marginBottom: 8 },
   finn: { marginHorizontal: 18, marginTop: 12, gap: 12 },
   stortKort: { backgroundColor: colors.surface2, borderRadius: 26, padding: 18, gap: 12, alignItems: 'center', borderWidth: 1, borderColor: colors.line },
   modellkort: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface2, padding: 12, paddingLeft: 16, borderRadius: 22, borderWidth: 1, borderColor: colors.line },

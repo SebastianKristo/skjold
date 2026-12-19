@@ -22,6 +22,22 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'lyd-soner',
+    versjon: '0.3.8',
+    tittel: 'Velg rom og finjuster lyden',
+    tekst: 'Se hva som spiller mens du velger rom. Du kan justere volumet for hvert rom i sonevelgeren og dra i de fem båndene i equalizeren.',
+    illustrasjon: 'ikoner',
+    plattformer: ['ios', 'android'],
+  },
+  {
+    id: 'web-innstillinger',
+    versjon: '0.3.8',
+    tittel: 'Finn innstillingene raskere',
+    tekst: 'På brede skjermer kan du søke etter funksjoner og mediekilder i sidemenyen. Under Mediekilder kan du velge hva som skjer når flere kilder har samme låt.',
+    illustrasjon: 'ikoner',
+    plattformer: ['web'],
+  },
+  {
     id: 'rom-kontroller',
     versjon: '0.3.7',
     tittel: 'Skann og styr høyttalerne',

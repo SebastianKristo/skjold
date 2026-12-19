@@ -96,7 +96,11 @@ export function useContentWidth() {
 export function Shell({ children }: { children: ReactNode }) {
   const wide = useIsWide();
   const insets = useSafeAreaInsets();
-  const [sidebar, setSidebar] = useState(true);
+  // På web tar innstillingsmenyen plassen til biblioteket uten å endre lagret valg.
+  const path = usePathname();
+  const innstillinger = Platform.OS === 'web' && path === '/settings';
+  const [visBibliotek, setSidebar] = useState(true);
+  const sidebar = visBibliotek && !innstillinger;
   const [mainW, setMainW] = useState<number | null>(null);
   useEffect(() => {
     getItem(SIDEBAR_KEY).then((v) => v === 'hidden' && setSidebar(false));
@@ -122,7 +126,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <View style={{ flex: 1, flexDirection: 'row', gap: 8, padding: 8, paddingTop: 0, paddingBottom: 0 }}>
           {sidebar ? <Sidebar onHide={toggleSidebar} /> : null}
           <View style={s.main} onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w !== mainW) setMainW(w); }}>
-            {!sidebar ? (
+            {!sidebar && !innstillinger ? (
               <View style={s.showSidebar}>
                 <IconButton icon="sidebar" label="Vis sidemeny" onPress={toggleSidebar} style={{ backgroundColor: colors.surface2 }} />
               </View>
@@ -287,6 +291,8 @@ function TopSearchBar() {
   const [q, setQ] = useState('');
   const [focus, setFocus] = useState(false);
   const sidebarOpen = useSidebarOpen();
+  const { width } = useWindowDimensions();
+  const kompakt = Platform.OS === 'web' && path === '/settings' && width < 1280;
   useEffect(() => {
     currentIcon().then(setIcon);
   }, []);
@@ -304,9 +310,9 @@ function TopSearchBar() {
   return (
     <View style={s.top}>
       {/* Med sidemenyen åpen starter fanene og søket på linje med innholdskortet (SIDEBAR_SPACE fra venstre). */}
-      <Pressable onPress={() => router.navigate('/' as never)} style={[s.topBrand, sidebarOpen && { width: SIDEBAR_SPACE - 16 - 12 }]} accessibilityRole="link" accessibilityLabel={APP_NAME}>
+      <Pressable onPress={() => router.navigate('/' as never)} style={[s.topBrand, sidebarOpen && { width: SIDEBAR_SPACE - 16 - 12 }, kompakt && { width: width < 1020 ? 28 : 114 }]} accessibilityRole="link" accessibilityLabel={APP_NAME}>
         <SkjoldMark size={24} />
-        <T size={21} weight="bold" style={{ letterSpacing: -0.5 }}>{BRAND_WORD}</T>
+        {(!kompakt || width >= 1020) && <T size={21} weight="bold" style={{ letterSpacing: -0.5 }}>{BRAND_WORD}</T>}
       </Pressable>
       <View style={[s.topCenter, sidebarOpen && { justifyContent: 'flex-start' }]}>
         {/* Fanene som en mørk kapsel med den valgte uthevet. */}
@@ -315,7 +321,7 @@ function TopSearchBar() {
           {NAV_TABS.filter((t) => !(sidebarOpen && t.href === '/library')).map((t) => {
             const on = t.match(path);
             return (
-              <Pressable key={t.href} onPress={() => router.navigate(t.href as never)} style={(st) => [s.topNavItem, on ? s.topNavOn : (st as { hovered?: boolean }).hovered ? s.topNavHover : null]} accessibilityRole="link" accessibilityState={{ selected: on }}>
+              <Pressable key={t.href} onPress={() => router.navigate(t.href as never)} style={(st) => [s.topNavItem, kompakt && { paddingHorizontal: 9 }, on ? s.topNavOn : (st as { hovered?: boolean }).hovered ? s.topNavHover : null]} accessibilityRole="link" accessibilityState={{ selected: on }}>
                 <T weight={on ? 'bold' : 'semibold'} size={15} color={on ? colors.bgDeep : colors.text}>{t.label}</T>
               </Pressable>
             );
@@ -329,9 +335,9 @@ function TopSearchBar() {
             onSubmitEditing={e => rememberQuery(e.nativeEvent.text)}
             onFocus={() => { setFocus(true); if (!path.startsWith('/search')) router.navigate('/search' as never); else void syncRecent(); }}
             onBlur={() => setFocus(false)}
-            placeholder="Hva vil du høre på?"
+            placeholder={kompakt ? "Søk" : "Hva vil du høre på?"}
             placeholderTextColor={colors.textFaint}
-            style={s.topInput}
+            style={[s.topInput, kompakt && { minWidth: 0 }]}
             accessibilityLabel="Søk"
           />
           {q ? (
@@ -343,7 +349,7 @@ function TopSearchBar() {
           </Pressable>
         </View>
       </View>
-      <View style={s.topRight}><TopActions /></View>
+      <View style={[s.topRight, kompakt && { width: 184 }]}><TopActions /></View>
     </View>
   );
 }

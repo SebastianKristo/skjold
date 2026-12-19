@@ -3,7 +3,7 @@ import type { GestureResponderEvent, LayoutChangeEvent } from 'react-native';
 
 // Barna i linjen har pointerEvents="none", så locationX måles fra selve sporet.
 // Lås først når retningen er tydelig. Et avbrutt drag skal ikke sende en kommando.
-export function useLinjedrag(maks: number, slipp?: (verdi: number) => void, endre?: (verdi: number) => void) {
+export function useLinjedrag(maks: number, slipp?: (verdi: number) => void, endre?: (verdi: number) => void, startDrag?: (verdi: number) => void) {
   const bredde = useRef(0);
   const start = useRef({ x: 0, y: 0, venstre: 0 });
   const retning = useRef<'vent' | 'rull' | 'dra'>('vent');
@@ -23,6 +23,7 @@ export function useLinjedrag(maks: number, slipp?: (verdi: number) => void, endr
       const { pageX, pageY, locationX } = e.nativeEvent;
       start.current = { x: pageX, y: pageY, venstre: pageX - locationX };
       retning.current = 'vent';
+      startDrag?.(les(e));
     },
     onResponderMove: (e: GestureResponderEvent) => {
       const v = les(e);
