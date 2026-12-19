@@ -83,6 +83,13 @@
 
 ## ✨ Funksjoner
 
+### Innstillinger på web
+
+På brede skjermer tar innstillingsmenyen plassen til biblioteket mens du er på siden.
+Søk etter en kategori, en funksjon eller navnet på en mediekilde. Trykk Enter når
+du har ett treff. Under **Mediekilder** kan administratorer velge **Beste kvalitet**
+eller **Kildeprioritet** når en låt finnes flere steder. Valget lagres med én gang.
+
 <table>
   <tr>
     <td width="50%" valign="top">
