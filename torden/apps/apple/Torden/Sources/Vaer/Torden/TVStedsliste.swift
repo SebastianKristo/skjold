@@ -105,7 +105,7 @@ struct TVStedsliste: View {
             .environment(torden)
         }
         .sheet(isPresented: $visMer) {
-            WxPlacesSheet22().presentationDetents([.large]).tordenArkBakgrunn(Color(hex: "#17191e"))
+            TordenInnstillingerArk().presentationDetents([.large])
                 .environment(store).environment(torden)
         }
         .fullScreenCover(isPresented: $visForrige) {
@@ -224,7 +224,7 @@ struct TVStedsliste: View {
             }
             Section {
                 Button { visForrige = true } label: { Label("Forrige værside", systemImage: "rectangle.stack") }
-                Button { visMer = true } label: { Label("Torden-menyen", systemImage: "line.3.horizontal") }
+                Button { visMer = true } label: { Label("Torden-innstillinger", systemImage: "gearshape") }
             }
         } label: {
             Image(systemName: "ellipsis")

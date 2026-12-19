@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /* ---------------- Skjold Torden: Torden-delen av ☰-menyen ---------------- */
 // Værsiden er den samme som i Skjoldlab. ☰ (Steder) nederst til høyre er der Skjoldlab har stedene; her står også det
@@ -94,6 +95,244 @@ struct TordenMenySeksjon: View {
         }
         .buttonStyle(.plain)
         .menyRad()
+    }
+}
+
+/// Tordens egen innstillingsside. Steder velges i hovedlista; alle de øvrige
+/// handlingene fra den gamle, kopierte Steder-menyen er tilgjengelige her.
+struct TordenInnstillingerArk: View {
+    @Environment(Store.self) private var lab
+    @Environment(TordenStore.self) private var torden
+    @Environment(\.dismiss) private var lukk
+    @Environment(\.dynamicTypeSize) private var tekststorrelse
+    @State private var rute: Rute?
+    @State private var visApper = false
+    @State private var visUtlogging = false
+    @State private var visServerbytte = false
+
+    private enum Rute: Identifiable {
+        case profil, enheter, stedsark, historikk, side(TordenSide)
+
+        var id: String {
+            switch self {
+            case .profil: return "profil"
+            case .enheter: return "enheter"
+            case .stedsark: return "stedsark"
+            case .historikk: return "historikk"
+            case .side(let s): return s.id
+            }
+        }
+    }
+
+    private var kolonner: [GridItem] {
+        tekststorrelse.isAccessibilitySize
+            ? [GridItem(.flexible())]
+            : [GridItem(.adaptive(minimum: 146), spacing: 10)]
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            hode
+                .padding(.horizontal, 20)
+                .padding(.top, 16).padding(.bottom, 14)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    profilkort
+                    seksjon("Visning") {
+                        rad("Enheter", ikon: "chart.bar", farge: T.regn) { rute = .enheter }
+                        skille
+                        rad("Varsler", ikon: "bell.badge", farge: T.kald) {
+                            lab.openLink(UIApplication.openNotificationSettingsURLString)
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 10) {
+                        seksjonstittel("Værverktøy")
+                        LazyVGrid(columns: kolonner, spacing: 10) {
+                            ForEach([TordenSide.tiDager, .tjueEn, .forhold, .detaljer, .sammenlign, .kart]) { s in
+                                vaerkort(s)
+                            }
+                        }
+                    }
+                    seksjon("Stedsinformasjon") {
+                        rad("Nylige steder og oversikt", ikon: "star", farge: T.kald) { rute = .historikk }
+                        skille
+                        rad("Stedsark", ikon: "info.circle", farge: T.regn) { rute = .stedsark }
+                    }
+                    seksjon("Konto") {
+                        if torden.erLokal {
+                            rad("Logg inn med Skjold", ikon: "person.crop.circle.badge.checkmark", farge: T.gullLys) {
+                                lukk()
+                                torden.tilInnlogging()
+                            }
+                        } else {
+                            rad("Bytt server", ikon: "server.rack", farge: T.kald) { visServerbytte = true }
+                            skille
+                            rad("Logg ut", ikon: "rectangle.portrait.and.arrow.right", farge: T.rod) { visUtlogging = true }
+                        }
+                    }
+                    Text("Værdata fra MET Norway (CC BY 4.0) og Open-Meteo. Stedssøk via Kartverket og Open-Meteo. Kart fra Apple Kart.")
+                        .font(S.sora(12)).foregroundStyle(T.dempet)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, 20).padding(.bottom, 28)
+                .frame(maxWidth: 680)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .background { T.vaerPanelBakgrunn.ignoresSafeArea() }
+        .foregroundStyle(T.tekst)
+        .preferredColorScheme(.dark)
+        .tordenArkBakgrunn(T.vaerPanelBunn)
+        .sheet(item: $rute) { ny in
+            ruteVisning(ny).environment(torden).environment(lab)
+        }
+        .confirmationDialog("Logg ut av Torden?", isPresented: $visUtlogging, titleVisibility: .visible) {
+            Button("Logg ut", role: .destructive) {
+                lukk()
+                Task { await torden.loggUt() }
+            }
+        } message: {
+            Text("Du kan fortsatt bruke været uten innlogging.")
+        }
+        .confirmationDialog("Bytt Torden-server?", isPresented: $visServerbytte, titleVisibility: .visible) {
+            Button("Bytt server") {
+                lukk()
+                Task { await torden.byttServer() }
+            }
+        } message: {
+            Text("Du logges ut av den nåværende serveren.")
+        }
+    }
+
+    private var hode: some View {
+        HStack(spacing: 12) {
+            Text("Innstillinger")
+                .font(S.sora(28, .semibold, .largeTitle))
+                .accessibilityAddTraits(.isHeader)
+                .lineLimit(1).minimumScaleFactor(0.65)
+            Spacer(minLength: 4)
+            if !torden.erLokal {
+                TVGlassKnapp(ikon: "square.grid.3x3.fill", navn: "Skjold-tjenestene", storrelse: 44) {
+                    visApper = true
+                }
+                .popover(isPresented: $visApper, attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
+                    AppvelgerView()
+                        .environment(torden)
+                        .task { await torden.hentApps() }
+                        .frame(idealWidth: 390, idealHeight: 540)
+                }
+            }
+            TVLukkKnapp { lukk() }
+        }
+        .frame(maxWidth: 680)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var profilkort: some View {
+        Button {
+            Haptics.shared.tap()
+            rute = .profil
+        } label: {
+            HStack(spacing: 14) {
+                Avatar(bruker: torden.bruker, storrelse: 54)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(torden.erLokal ? "Lokal bruk" : (torden.bruker?.visningsnavn ?? "Profil"))
+                        .font(S.sora(18, .semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(torden.erLokal ? "Været uten konto" : "Profil og innstillinger")
+                        .font(S.sora(13)).foregroundStyle(T.dempet)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(T.dempet)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(T.vaerPanelTopp, in: RoundedRectangle(cornerRadius: 22))
+            .overlay {
+                RoundedRectangle(cornerRadius: 22).strokeBorder(T.gull.opacity(0.25), lineWidth: 1)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 22))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func seksjonstittel(_ tekst: String) -> some View {
+        Text(tekst).font(S.sora(15, .semibold)).foregroundStyle(T.dempet)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func seksjon<Innhold: View>(_ tittel: String, @ViewBuilder innhold: () -> Innhold) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            seksjonstittel(tittel)
+            VStack(spacing: 0, content: innhold)
+                .background(T.vaerPanelTopp.opacity(0.8), in: RoundedRectangle(cornerRadius: 22))
+        }
+    }
+
+    private var skille: some View {
+        Rectangle().fill(T.linje).frame(height: 1).padding(.leading, 60).padding(.trailing, 16)
+    }
+
+    private func rad(_ navn: String, ikon: String, farge: Color, handling: @escaping () -> Void) -> some View {
+        Button {
+            Haptics.shared.tap()
+            handling()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: ikon)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(farge)
+                    .frame(width: 32, height: 32)
+                    .background(farge.opacity(0.13), in: RoundedRectangle(cornerRadius: 10))
+                    .accessibilityHidden(true)
+                Text(navn).font(S.sora(15, .medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(T.svak)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 11)
+            .frame(minHeight: 52)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func vaerkort(_ s: TordenSide) -> some View {
+        Button {
+            Haptics.shared.tap()
+            rute = .side(s)
+        } label: {
+            VStack(alignment: .leading, spacing: 11) {
+                Image(systemName: s.symbol)
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(T.regn)
+                    .accessibilityHidden(true)
+                Text(s.tittel).font(S.sora(15, .semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, minHeight: 87, alignment: .topLeading)
+            .background(T.vaerPanelTopp.opacity(0.8), in: RoundedRectangle(cornerRadius: 19))
+            .contentShape(RoundedRectangle(cornerRadius: 19))
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func ruteVisning(_ rute: Rute) -> some View {
+        switch rute {
+        case .profil: ProfilView()
+        case .enheter: TVEnheterArk()
+        case .stedsark: StedsarkView().task { await lab.synkTilTorden() }
+        case .historikk: TordenStederArk()
+        case .side(let s): TordenSideArk(side: s)
+        }
     }
 }
 

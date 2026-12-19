@@ -58,7 +58,8 @@ Den sier hvor ting står, hva som er gjort i 0.10.0, hva som gjenstår, og regle
 - Opptak fra iPad 19.12.2026 viser to sidepanelknapper som toner uavhengig og en svart systemflate ved redigering av stedslista. TVRot har nå én fast sidepanelknapp med animert forskyvning; TVStedsliste reserverer plassen og lukker søkefokus når panelet skjules. Kartknappen ligger utenfor det stedsavhengige innholdet i TVSider.
 - Sidepaneltransaksjonen bruker 0,28 sekunder easeInOut på iPad, uten en ekstra animasjonsmodifikator. Mac beholder fjæren på 0,35 sekunder. Avbryt i søk står fast ved kanten med 0,16 sekunder toning; Reduser bevegelse respekteres.
 - Redigering i bred visning bruker en innebygd liste med de samme flytte- og slettehandlingene. Liste og enheter bruker eksisterende blågrå panelpalett fra Tema.swift, ikke et ekstra svart navigasjonslag.
-- Visuell kontroll på ekte iPad gjenstår: raske gjentatte trykk, søk/tastatur, sidepanel åpent/lukket, kartknapp ved stedsbytte, redigering med flytting/sletting, enheter og Reduser bevegelse.
+- Torden-innstillinger åpner nå `TordenInnstillingerArk` i `Vaer/Tilpasning/TordenMeny.swift` fra den egne stedslista. Det er ikke en ekstra stedsvelger: profil, enheter, varsler, alle seks værverktøy, nylige steder/oversikt, stedsark og konto er gruppert. Skjold-tjenestene bruker eksisterende appvelger fra høyre kant av overskriften. Den gamle værsidens kopierte `WxPlacesSheet22` og `TordenMenySeksjon` er uendret.
+- Visuell kontroll på ekte iPad gjenstår: raske gjentatte trykk, søk/tastatur, sidepanel åpent/lukket, kartknapp ved stedsbytte, redigering med flytting/sletting, enheter og Reduser bevegelse. På iPhone/iPad/Mac må også innstillingene prøves med både lokal bruk og Skjold-konto, alle undermenyer og appvelgeren.
 
 ## Apple 0.10.12
 
