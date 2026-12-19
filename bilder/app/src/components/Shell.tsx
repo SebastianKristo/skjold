@@ -491,7 +491,7 @@ function Sidepanel({ path, onSkjul }: { path: string; onSkjul: () => void }) {
     else if (svar === 'innstillinger') router.navigate('/innstillinger' as never);
   };
   return (
-    <FilerPanel rediger={rediger} onRediger={() => setRediger(!rediger)} onMer={() => void meny()} onSkjul={onSkjul} topp={<Wordmark size={14.5} markScale={1.5} />} bunn={api.user ? <LagringKort /> : null}>
+    <FilerPanel onMer={() => void meny()} onSkjul={onSkjul} topp={<Wordmark size={17} markScale={1.5} />} bunn={api.user ? <LagringKort /> : null}>
       {PANEL_TOPP.map(rad)}
 
       <PanelSeksjon tittel="Festede" lukket={lukket('festede')} onVeksle={veksle('festede')}>
@@ -503,13 +503,13 @@ function Sidepanel({ path, onSkjul }: { path: string; onSkjul: () => void }) {
               hoyre={<Icon name={f.icon} size={17} color={colors.dim} />} />
           ) : rad(f);
         })}
-        {!rediger && !festede.length ? <PanelHint>Trykk Rediger for å feste snarveier.</PanelHint> : null}
+        {!rediger && !festede.length ? <PanelHint>Velg «Rediger Festede» under de tre prikkene for å feste snarveier.</PanelHint> : null}
       </PanelSeksjon>
 
       <PanelSeksjon tittel="Albumer" lukket={lukket('album')} onVeksle={veksle('album')}>
         {egne.slice(0, 8).map(albumRad)}
         {rad({ href: '/album', label: egne.length ? 'Alle album' : 'Album', icon: 'album', match: (p) => p === '/album' })}
-        <PanelRad ikon="plus" tekst="Nytt album" rolle="button" farge={colors.gold} onPress={() => void createAlbum()} />
+        <PanelRad ikon="plus" tekst="Nytt album" rolle="button" onPress={() => void createAlbum()} />
       </PanelSeksjon>
 
       <PanelSeksjon tittel="Delte albumer" lukket={lukket('delt')} onVeksle={veksle('delt')}>
@@ -620,7 +620,7 @@ const s = StyleSheet.create({
   searchInner: { flex: 1, margin: 5, borderRadius: BAR_H / 2, alignItems: 'center', justifyContent: 'center' },
   ikonKolonne: { width: sp.ikon, alignItems: 'center', justifyContent: 'center' },
   hake: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: colors.dim, alignItems: 'center', justifyContent: 'center' },
-  hakePaa: { backgroundColor: colors.gold, borderColor: colors.gold },
+  hakePaa: { backgroundColor: colors.accent, borderColor: colors.accent },
   albumIkon: { width: FILER.ikon, height: FILER.ikon, borderRadius: 5, overflow: 'hidden', backgroundColor: colors.card3, alignItems: 'center', justifyContent: 'center' },
   // Kortet står like langt inn som radene, så teksten følger ikonkolonnen over.
   lagring: { gap: space.xs, paddingVertical: space.md, paddingHorizontal: sp.innrykk - 1, borderRadius: 16, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },

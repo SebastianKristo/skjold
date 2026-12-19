@@ -53,7 +53,6 @@ function rgba(hex: string, a: number): string {
 }
 
 /** Fyllet bak den valgte raden i sidepanelet: lysere enn glasset (mørkere i lyst tema). */
-const valgtFyll = () => 'rgba(255,255,255,0.095)';
 const holdFyll = () => rgba(colors.text, 0.06);
 
 const midt: ViewStyle = { alignItems: 'center', justifyContent: 'center' };
@@ -330,26 +329,25 @@ function PanelKnappIkon({ aapent }: { aapent: boolean }) {
   );
 }
 
-function PanelSymbol({ navn, farge = '#16aeff' }: { navn: IconName; farge?: string }) {
+function PanelSymbol({ navn, farge = colors.accent }: { navn: IconName; farge?: string }) {
   const symbol = symboler[navn];
   return Platform.OS === 'ios' && symbol
     ? <SymbolView name={symbol} size={21} weight="medium" tintColor={farge} />
     : <Icon name={navn} size={23} color={farge} strokeWidth={2} />;
 }
 
-export function FilerPanel({ children, onMer, onSkjul, topp, bunn, rediger, onRediger }: {
+export function FilerPanel({ children, onMer, onSkjul, topp, bunn }: {
   children: ReactNode; onMer: () => void; onSkjul: () => void; topp?: ReactNode; bunn?: ReactNode;
-  rediger: boolean; onRediger: () => void;
 }) {
   const { top, bottom } = useSafeAreaInsets();
   const k = FILER.panelKnapp;
   return (
     <View style={{ width: FILER.panel, flex: 1, backgroundColor: '#1b1f23', paddingTop: top + 8, paddingBottom: Math.max(8, bottom) }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 10, paddingBottom: 18 }}>
-        <GlassTrykk onPress={onRediger} radius={22} style={{ height: k, borderRadius: k / 2 }} tint="#383d42" innhold={[midt, { height: k, minWidth: 96, paddingHorizontal: 16 }, !hasLiquidGlass && { backgroundColor: '#383d42' }]}
-          accessibilityRole="button" accessibilityLabel={rediger ? 'Ferdig med Festede' : 'Rediger Festede'}>
-          <T size={17} weight="semibold" color="#fff" style={knappTekst}>{rediger ? 'Ferdig' : 'Rediger'}</T>
-        </GlassTrykk>
+        <View style={{ flex: 1, paddingLeft: 10 }}>{topp}</View>
+        <Pressable onPress={onMer} style={[{ width: k, height: k }, midt]} accessibilityRole="button" accessibilityLabel="Flere valg">
+          <Icon name="more" size={22} color={colors.text} />
+        </Pressable>
         <GlassTrykk onPress={onSkjul} radius={22} style={{ width: k, height: k, borderRadius: k / 2 }} tint="#383d42" innhold={[midt, { width: k, height: k }, !hasLiquidGlass && { backgroundColor: '#383d42' }]}
           accessibilityRole="button" accessibilityLabel="Skjul sidepanelet">
           <PanelKnappIkon aapent />
@@ -358,22 +356,14 @@ export function FilerPanel({ children, onMer, onSkjul, topp, bunn, rediger, onRe
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 12 }} showsVerticalScrollIndicator={false}>
         {children}
       </ScrollView>
-      <View style={{ paddingHorizontal: 10, marginTop: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: holdFyll() }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 10 }}>
-          {topp}
-          <Pressable onPress={onMer} style={[{ width: k, height: k }, midt]} accessibilityRole="button" accessibilityLabel="Flere valg">
-            <Icon name="more" size={22} color={colors.text} />
-          </Pressable>
-        </View>
-        {bunn}
-      </View>
+      {bunn ? <View style={{ paddingHorizontal: 10, marginTop: 6 }}>{bunn}</View> : null}
     </View>
   );
 }
 
 /** En rad i sidepanelet: ikon i aksentfarge (eller `venstre`) og tekst. Den valgte raden er en kapsel med lysere fyll. */
-export function PanelRad({ ikon, venstre, tekst, valgt = false, onPress, hoyre, rolle = 'link', farge }: {
-  ikon?: IconName; venstre?: ReactNode; tekst: string; valgt?: boolean; onPress: () => void; hoyre?: ReactNode; rolle?: 'link' | 'button'; farge?: string;
+export function PanelRad({ ikon, venstre, tekst, valgt = false, onPress, hoyre, rolle = 'link' }: {
+  ikon?: IconName; venstre?: ReactNode; tekst: string; valgt?: boolean; onPress: () => void; hoyre?: ReactNode; rolle?: 'link' | 'button';
 }) {
   return (
     <Pressable
@@ -383,14 +373,14 @@ export function PanelRad({ ikon, venstre, tekst, valgt = false, onPress, hoyre, 
       accessibilityLabel={tekst}
       style={(st) => [
         { flexDirection: 'row', alignItems: 'center', gap: FILER.ikonTekst, height: FILER.rad, paddingHorizontal: FILER.innrykk, borderRadius: FILER.rad / 2 },
-        valgt && { backgroundColor: valgtFyll() },
+        valgt && { backgroundColor: colors.accentSoft },
         !valgt && ((st as { hovered?: boolean }).hovered || st.pressed) && { backgroundColor: holdFyll() },
       ]}
     >
       <View style={[{ width: FILER.ikon }, midt]}>
         {venstre ?? (ikon ? <PanelSymbol navn={ikon} /> : null)}
       </View>
-      <T size={17} weight={valgt ? 'semibold' : 'medium'} color={farge ?? colors.text} numberOfLines={1} style={{ flex: 1, fontFamily: systemFont, fontWeight: valgt ? '600' : '500' }}>{tekst}</T>
+      <T size={17} weight={valgt ? 'semibold' : 'medium'} color={valgt ? colors.accentLight : colors.accent} numberOfLines={1} style={{ flex: 1, fontFamily: systemFont, fontWeight: valgt ? '600' : '500' }}>{tekst}</T>
       {hoyre}
     </Pressable>
   );
