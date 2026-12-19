@@ -123,3 +123,35 @@ direkte. `GestureHandlerRootView` ligger rundt hele appen i `app/_layout.tsx`. I
   [react-native-image-viewing](https://unpkg.com/react-native-image-viewing@0.2.2/README.md)
 - Software Mansion: [Gesture Handler](https://docs.swmansion.com/react-native-gesture-handler/),
   [Reanimated](https://docs.swmansion.com/react-native-reanimated/)
+
+## Store biblioteker i 0.2.9
+
+Tidslinjen finner synlige måneder med binærsøk og henter også én skjerm på hver side.
+Hver tidslinje sender maksimalt tre månedskall samtidig. Ved raske hopp forsvinner ventende
+kall utenfor vinduet, mens oppdateringer av tidligere lastede måneder går i bakgrunnen.
+Når du lukker et bilde, søker appen bare gjennom rutene på skjermen. Først når du drar for
+å velge, trenger den en indeks over alle innlastede bilder.
+
+Kjør `npm test` fra `bilder/app`. I `test/rulling.test.ts` gir 250 000 syntetiske bilder
+i fire kolonner 62 500 rader. Et vindu på 2 400 punkter nær slutten av listen treffer 25
+rader med under 50 oppslag. `test/manedsko.test.ts` kontrollerer prioritering, samtidighet,
+avbrudd og nytt forsøk etter nettfeil.
+
+### Lokale målinger med testdata
+
+Median i millisekunder fra tre kjøringer per versjon med Chromium, 420 × 880, mot
+`scripts/falsk-server.mjs` på samme maskin. Bygg web med `npm run build:web`.
+Bruk en ny nettleserkontekst og samme testkonto for hver kjøring.
+
+| Fra handling til observasjon | 0.2.8 | 0.2.9 |
+| --- | ---: | ---: |
+| Fra innlogging til «Ett år siden» vises på tidslinjen | 823 | 816 |
+| Fra start av simulert sveip mot venstre til neste detaljkall | 787 | 765 |
+| Fra rullehjul til zoomfaktor 1,15 i nettleseren | 37 | 37 |
+| Fra direktelenke til videoens første tilgjengelige bilde (readyState ≥ 2) | 907 | 732 |
+
+Åpne første bilde i rutenettet før sveip og zoom. Åpne deretter første video via
+direktelenke i samme fane. Detaljkall for videoen gikk fra to til ett i alle tre kjøringene.
+Små tidsforskjeller kan skyldes variasjon mellom kjøringer. Nettlesertesten bruker det
+vanlige testbiblioteket. Den store radtesten måler bare oppslag. Minnebruk, bildefrekvens
+og avspilling på fysiske mobiler må kontrolleres separat.
