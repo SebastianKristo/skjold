@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { distribute } from './group.mjs'
-const bundle = 'no.kristo.skjold.huske.mobil'
+const bundle = 'no.kristo.skjold.huske'
 function fake({ internal = true, valid = true, members = true } = {}) {
   let writes = 0
   const api = async (url, options) => {
@@ -13,7 +13,7 @@ function fake({ internal = true, valid = true, members = true } = {}) {
         ],
       }
     if (url.startsWith('/v1/apps/app/betaGroups?'))
-      return { data: [{ id: 'group', attributes: { name: 'Huske Mobil', isInternalGroup: internal } }] }
+      return { data: [{ id: 'group', attributes: { name: 'Kaniner', isInternalGroup: internal } }] }
     if (url.includes('/betaTesters?')) return { data: members ? [{}] : [] }
     if (url.includes('/builds?')) return { data: writes ? [{ id: 'new' }] : [] }
     assert.equal(url, '/v1/betaGroups/group/relationships/builds')
@@ -21,7 +21,7 @@ function fake({ internal = true, valid = true, members = true } = {}) {
     assert.equal(JSON.parse(options.body).data[0].id, 'new')
     writes++
   }
-  return { run: () => distribute(api, bundle, '23', 'Huske Mobil'), count: () => writes }
+  return { run: () => distribute(api, bundle, '23', 'Kaniner'), count: () => writes }
 }
 test('Tildeler bare én gang og kontrollerer gruppen etterpå', async () => {
   const f = fake()
@@ -35,4 +35,8 @@ test('Ingen deling ved avvist bygg, ekstern eller tom gruppe', async () => {
     await assert.rejects(f.run)
     assert.equal(f.count(), 0)
   }
+})
+
+test('Avviser den separate Mobil-appen før kontakt med Apple', async () => {
+  await assert.rejects(distribute(assert.fail, bundle + '.mobil', '23', 'Kaniner'), /Feil app/)
 })
