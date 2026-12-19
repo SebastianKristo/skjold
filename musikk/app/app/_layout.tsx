@@ -92,7 +92,11 @@ export default function RootLayout() {
         {/* Web: klikk utenfor spilleren (topplinja) går gjennom til siden under. */}
         <Stack.Screen name="player" options={{ presentation: 'transparentModal', animation: NATIVE_TABS ? 'none' : 'slide_from_bottom', contentStyle: { backgroundColor: 'transparent', pointerEvents: 'box-none' } }} />
         <Stack.Screen name="add-to-playlist" options={DIALOG} />
-        <Stack.Screen name="pick-playlist" options={DIALOG} />
+        <Stack.Screen name="pick-playlist" options={Platform.OS === 'ios' && !Platform.isPad ? {
+          presentation: 'formSheet', sheetAllowedDetents: [0.72, 1], sheetGrabberVisible: true,
+          sheetCornerRadius: 32, sheetExpandsWhenScrolledToEdge: true,
+          contentStyle: { backgroundColor: '#1e1e1f' },
+        } : DIALOG} />
         <Stack.Screen name="recognize" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
         <Stack.Screen name="cast" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
         <Stack.Screen name="skjold-login" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />

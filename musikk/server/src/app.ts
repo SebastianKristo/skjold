@@ -2958,7 +2958,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
 
   /** Spillerne fra de andre Lyrion-serverne, merket med serveren de hører til. */
   const fraAndreLyrion = async (hoved: Lyrion | null, spillereHoved: LyrionPlayer[]): Promise<{ outputs: Output[]; servere: { id: string; navn: string; url: string; funnet: string }[] }> => {
-    const andre = hoved ? await andreLyrion(hoved).catch(() => []) : [];
+    const andre = hoved ? await andreLyrion(hoved).catch(() => [])
+      : søkt.lyrion.length ? await alleLyrion() : [];
     if (!andre.length) return { outputs: [], servere: [] };
     const per = await Promise.all(andre.map(async (l) => {
       try { return { l, sp: await new Lyrion(l.url, oFetch).players() }; } catch { return { l, sp: [] as LyrionPlayer[] }; }
@@ -2980,7 +2981,18 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const fraSky = (spillere: LyrionPlayer[] = []) => sky.utganger(spillere).catch(() => []);
     const fraDlna = () => dlna.utganger().catch(() => [] as Output[]);
     const lms = await lyrionNå();
-    if (!lms) return { configured: false, outputs: [...await fraSky(), ...await fraDlna()], ...(deps.lyrionFinn === false ? {} : { error: IKKE_FUNNET }) };
+    // Hent annonserte spillere også uten en hovedserver. Bruk samme mellomlager som DLNA.
+    const utenHoved = async (feil?: string) => {
+      if (deps.spillerSok && Date.now() - søkt.at > 60_000) await søkSpillere(false);
+      const [andre, skyListe, dl] = await Promise.all([fraAndreLyrion(lms, []), fraSky(), fraDlna()]);
+      return {
+        configured: !!lms || !!andre.outputs.length,
+        ...(andre.servere.length ? { servere: andre.servere } : {}),
+        outputs: [...andre.outputs, ...skyListe, ...dl],
+        ...(feil && !andre.outputs.length ? { error: feil } : {}),
+      };
+    };
+    if (!lms) return utenHoved(deps.lyrionFinn === false ? undefined : IKKE_FUNNET);
     // Funnet automatisk: si hvor, så appen kan vise det.
     const auto = !lmsUrl() && lyrionAuto?.funnet ? { lyrion: { url: lyrionAuto.funnet.url, auto: true, via: lyrionAuto.funnet.via } } : {};
     try {
@@ -2999,7 +3011,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     } catch (err) {
       // Den automatisk funne svarer ikke lenger: let på nytt neste gang.
       if (!lmsUrl()) lyrionAuto = null;
-      return { configured: true, ...auto, outputs: [...await fraSky(), ...await fraDlna()], error: `Fikk ikke kontakt med Lyrion: ${(err as Error).message}` };
+      return utenHoved(`Fikk ikke kontakt med Lyrion: ${(err as Error).message}`);
     }
   });
 

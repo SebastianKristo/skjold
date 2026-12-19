@@ -1,7 +1,7 @@
 // Kjør: node --experimental-strip-types --test test/*.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LokalLyrion, delOpp, isLan, lanId, parseLanId, spillerAv, utgangerPaNettet } from '../src/cast/lanLogikk.ts';
+import { medHuskedeRom, LokalLyrion, delOpp, isLan, lanId, parseLanId, spillerAv, utgangerPaNettet } from '../src/cast/lanLogikk.ts';
 import type { Output } from '../src/types.ts';
 
 // Utganger på nettet appen er på: falsk nett (fetch) med en Skjold-enhet og en Lyrion.
@@ -132,4 +132,14 @@ test('Direkte oppslag skiller tilgangsfeil fra tom spillerliste', async () => {
   const avvist = async () => ({ ok: false, status: 401, json: async () => ({}) });
   await assert.rejects(utgangerPaNettet(avvist, [], [], 5000, url), /innlogging/);
   assert.deepEqual(await utgangerPaNettet(falskNett([]).fetchImpl, [], [], 5000, url), []);
+});
+
+test('husket Skjold-rom finner Lyrion uten Bonjour og slås sammen med nye treff', async () => {
+  const rom = [{ vert: '192.168.1.12:8765', navn: 'Stue' }];
+  const tjenester = medHuskedeRom([], rom);
+  assert.deepEqual(medHuskedeRom(tjenester, rom), tjenester);
+  const { fetchImpl } = falskNett([{ playerid: 'abc', name: 'Radio', connected: 1 }], {
+    '192.168.1.12:8765': { lyrion_server: '192.168.1.20:9000', lyrion_player: 'annet' },
+  });
+  assert.deepEqual((await utgangerPaNettet(fetchImpl, tjenester, [])).map(o => o.name), ['Radio']);
 });

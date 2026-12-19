@@ -167,3 +167,16 @@ test('spilleren bytter selv når neste sang ligger klar (SetNextAVTransportURI)'
   await d.status(id);
   assert.equal((await d.status(id)).index, 1);
 });
+
+test('UPnP-radio med AVTransport 2 vises én gang og erstatter frakoblet serveroppføring', async () => {
+  const xml = BESKRIVELSE.replace('AVTransport:1', 'AVTransport:2').replace('Eksempel AS', 'Argon Audio');
+  const liste = await dlnaUtganger(async url => ({
+    ok: true, status: 200, text: async () => url === LOC ? xml : xml.replace('ABC-123', 'abc-123'),
+  }), [LOC, LOC, LOC + '?v=2']);
+  assert.equal(liste.length, 1);
+  assert.match(liste[0].model!, /Argon Audio/);
+  const server = { ...liste[0], id: 'dlna:abc-123', udn: undefined, connected: false };
+  assert.deepEqual(delOpp([server], liste), { lokale: liste, hjemme: [] });
+  server.connected = true;
+  assert.deepEqual(delOpp([server], liste), { lokale: [], hjemme: [server] });
+});

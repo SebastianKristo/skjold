@@ -1,17 +1,19 @@
-import { useEffect } from 'react';
+import { padPanel } from '../../src/brettLayout';
+import { PadSidebar, OpenPadSidebar } from '../../src/components/PadSidebar';
+import { useEffect, useState } from 'react';
 import { api } from '../../src/api';
 import { useAuth } from '../../src/hooks';
 import { lokalEnhetsside } from '../../src/skjold/lokal';
 import { LAN_SOK } from '../../modules/klang-lan';
 import { Slot, Stack, useSegments } from 'expo-router';
-import { Shell } from '../../src/components/Shell';
+import { MainWidth, Shell } from '../../src/components/Shell';
 import { IS_MAC } from '../../modules/klang-airplay';
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
 import { setCurrentTab } from '../../src/nav';
 import { usePlayer, usePlayerValue } from '../../src/player';
 import { AccessoryPlayer } from '../../src/components/AccessoryPlayer';
 import { PadMiniPlayer } from '../../src/components/PadMiniPlayer';
-import { Platform, View } from 'react-native';
+import { Platform, View, useWindowDimensions } from 'react-native';
 import { colors } from '../../src/theme';
 
 /**
@@ -21,7 +23,7 @@ import { colors } from '../../src/theme';
  *  (Ikke .tabBarMinimizeBehavior: i krympet modus tegnes minispilleren som et stillbilde som ikke
  *   oppdateres og ikke tar imot trykk.)
  *  - .tabViewBottomAccessory { … }          → minispilleren over fanelinjen
- *  - .tabViewStyle(.sidebarAdaptable)       → sidemeny på iPad
+ *  - På iPad får sidemenyen en egen kolonne som gjør hovedområdet smalere.
  */
 export default function MainLayoutIOS() {
   useAuth();
@@ -46,39 +48,50 @@ function NativeTabsLayout() {
 
   // iPad: egen kapsel midt nederst (Apple Music); iPhone: systemets minispiller over fanelinjen.
   const pad = Platform.OS === 'ios' && Platform.isPad;
+  const { width } = useWindowDimensions();
+  const [sidebar, setSidebar] = useState(false);
+  const available = padPanel(width, pad && !enhet);
+  const panel = sidebar ? available : 0;
   return (
-    <View style={{ flex: 1 }}>
-    <NativeTabs hidden={enhet} sidebarAdaptable tintColor={colors.accent}>
-      <NativeTabs.Trigger name="(home)">
-        <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} />
-        <NativeTabs.Trigger.Label>Hjem</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-      {/* «Nytt» åpnes fra Hjem (brikken øverst), så Skjold får fanen og iPhone holder seg til fem faner. */}
-      <NativeTabs.Trigger name="(library)">
-        <NativeTabs.Trigger.Icon sf={{ default: 'square.stack', selected: 'square.stack.fill' }} />
-        <NativeTabs.Trigger.Label>Bibliotek</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="(podcasts)">
-        <NativeTabs.Trigger.Icon sf={{ default: 'mic', selected: 'mic.fill' }} />
-        <NativeTabs.Trigger.Label>Podkaster</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-      {/* Skjold-enhetene (app/(main)/(skjold)/). */}
-      <NativeTabs.Trigger name="(skjold)">
-        <NativeTabs.Trigger.Icon sf={{ default: 'hifispeaker', selected: 'hifispeaker.fill' }} />
-        <NativeTabs.Trigger.Label>Skjold</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="(search)" role="search">
-        {/* iPad: bare forstørrelsesglasset i fanelinja (som Musikk-appen), ikke ordet «Søk». */}
-        <NativeTabs.Trigger.Icon sf="magnifyingglass" />
-        <NativeTabs.Trigger.Label hidden={pad}>Søk</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-      {hasTrack && !pad ? (
-        <NativeTabs.BottomAccessory>
-          <AccessoryPlayer />
-        </NativeTabs.BottomAccessory>
-      ) : null}
-    </NativeTabs>
-    {hasTrack && pad ? <PadMiniPlayer /> : null}
+    <View style={{ flex: 1, flexDirection: 'row' }}>
+      {panel > 0 ? <PadSidebar width={panel} close={() => setSidebar(false)} /> : null}
+      <OpenPadSidebar.Provider value={available > 0 && !panel ? () => setSidebar(true) : null}>
+        <MainWidth.Provider value={width - panel}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <NativeTabs hidden={enhet || panel > 0} sidebarAdaptable={false} tintColor={colors.accent}>
+              <NativeTabs.Trigger name="(home)">
+                <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} />
+                <NativeTabs.Trigger.Label>Hjem</NativeTabs.Trigger.Label>
+              </NativeTabs.Trigger>
+              {/* «Nytt» åpnes fra Hjem (brikken øverst), så Skjold får fanen og iPhone holder seg til fem faner. */}
+              <NativeTabs.Trigger name="(library)">
+                <NativeTabs.Trigger.Icon sf={{ default: 'square.stack', selected: 'square.stack.fill' }} />
+                <NativeTabs.Trigger.Label>Bibliotek</NativeTabs.Trigger.Label>
+              </NativeTabs.Trigger>
+              <NativeTabs.Trigger name="(podcasts)">
+                <NativeTabs.Trigger.Icon sf={{ default: 'mic', selected: 'mic.fill' }} />
+                <NativeTabs.Trigger.Label>Media</NativeTabs.Trigger.Label>
+              </NativeTabs.Trigger>
+              {/* Skjold-enhetene (app/(main)/(skjold)/). */}
+              <NativeTabs.Trigger name="(skjold)">
+                <NativeTabs.Trigger.Icon sf={{ default: 'hifispeaker', selected: 'hifispeaker.fill' }} />
+                <NativeTabs.Trigger.Label>Skjold</NativeTabs.Trigger.Label>
+              </NativeTabs.Trigger>
+              <NativeTabs.Trigger name="(search)" role="search">
+                {/* iPad: bare forstørrelsesglasset i fanelinja (som Musikk-appen), ikke ordet «Søk». */}
+                <NativeTabs.Trigger.Icon sf="magnifyingglass" />
+                <NativeTabs.Trigger.Label hidden={pad}>Søk</NativeTabs.Trigger.Label>
+              </NativeTabs.Trigger>
+              {hasTrack && !pad ? (
+                <NativeTabs.BottomAccessory>
+                  <AccessoryPlayer />
+                </NativeTabs.BottomAccessory>
+              ) : null}
+            </NativeTabs>
+            {hasTrack && pad ? <PadMiniPlayer /> : null}
+          </View>
+        </MainWidth.Provider>
+      </OpenPadSidebar.Provider>
     </View>
   );
 }

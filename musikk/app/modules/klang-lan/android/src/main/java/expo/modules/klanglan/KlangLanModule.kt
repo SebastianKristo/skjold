@@ -135,16 +135,23 @@ private fun udpLyrion(ms: Int): List<Map<String, Any>> {
       s.broadcast = true
       s.soTimeout = 250
       val msg = "eIPAD\u0000NAME\u0000JSON\u0000".toByteArray(Charsets.ISO_8859_1)
-      s.send(DatagramPacket(msg, msg.size, InetAddress.getByName("255.255.255.255"), 3483))
+      val sok = DatagramPacket(msg, msg.size, InetAddress.getByName("255.255.255.255"), 3483)
+      s.send(sok)
+      var gjentatt = false
       val buf = ByteArray(1024)
       val stopp = System.currentTimeMillis() + ms
       while (System.currentTimeMillis() < stopp) {
+        if (!gjentatt && stopp - System.currentTimeMillis() <= ms - 500) {
+          s.send(sok)
+          gjentatt = true
+        }
         val p = DatagramPacket(buf, buf.size)
         try {
           s.receive(p)
         } catch (e: SocketTimeoutException) {
           continue
         }
+        if (!p.address.isSiteLocalAddress && !p.address.isLinkLocalAddress) continue
         val data = p.data.copyOf(p.length)
         if (data.isEmpty() || data[0] != 'E'.code.toByte()) continue
         var i = 1
@@ -159,6 +166,7 @@ private fun udpLyrion(ms: Int): List<Map<String, Any>> {
           if (tag == "JSON") v.toIntOrNull()?.let { port = it }
           if (tag == "NAME") navn = v
         }
+        if (port !in 1..65535) continue
         val host = p.address?.hostAddress ?: continue
         ut["$host:$port"] = mapOf("host" to host, "port" to port, "name" to navn)
       }

@@ -25,17 +25,29 @@ internal fun finnSpillere(ms: Int): List<String> {
   try {
     DatagramSocket().use { s ->
       val gruppe = "239.255.255.250"
-      val melding = ("M-SEARCH * HTTP/1.1\r\nHOST: $gruppe:1900\r\nMAN: \"ssdp:discover\"\r\n" +
-        "MX: 1\r\nST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n").toByteArray(Charsets.US_ASCII)
-      s.send(DatagramPacket(melding, melding.size, InetAddress.getByName(gruppe), 1900))
+      val adresse = InetAddress.getByName(gruppe)
+      fun send() {
+        for (type in listOf("device:MediaRenderer:1", "service:AVTransport:1", "device:MediaRenderer:2", "service:AVTransport:2")) {
+          val melding = ("M-SEARCH * HTTP/1.1\r\nHOST: $gruppe:1900\r\nMAN: \"ssdp:discover\"\r\n" +
+            "MX: 1\r\nST: urn:schemas-upnp-org:$type\r\nUSER-AGENT: Skjold/1.0 UPnP/1.1 SkjoldMusikk/1.0\r\n\r\n").toByteArray(Charsets.US_ASCII)
+          s.send(DatagramPacket(melding, melding.size, adresse, 1900))
+        }
+      }
+      send()
+      var gjentatt = false
       val start = System.nanoTime()
       val buf = ByteArray(8192)
       while (funnet.size < 48) {
         val igjen = ms - ((System.nanoTime() - start) / 1_000_000).toInt()
         if (igjen <= 0) break
-        s.soTimeout = igjen
+        val tilNy = 550 - (ms - igjen)
+        if (!gjentatt && tilNy <= 0) {
+          send()
+          gjentatt = true
+        }
+        s.soTimeout = if (gjentatt) igjen else minOf(igjen, tilNy)
         val pakke = DatagramPacket(buf, buf.size)
-        try { s.receive(pakke) } catch (_: SocketTimeoutException) { break }
+        try { s.receive(pakke) } catch (_: SocketTimeoutException) { continue }
         if (!pakke.address.isSiteLocalAddress && !pakke.address.isLinkLocalAddress) continue
         val avsender = pakke.address.hostAddress ?: continue
         beskrivelse(String(buf, 0, pakke.length, Charsets.ISO_8859_1), avsender)?.let { funnet.add(it) }

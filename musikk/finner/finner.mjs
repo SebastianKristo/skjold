@@ -97,7 +97,7 @@ function ssdpSok(ms, grensesnitt) {
         if (grensesnitt) so.setMulticastInterface(grensesnitt);
         so.setMulticastTTL(2);
         const send = () => {
-          for (const st of [RENDERER, 'urn:schemas-upnp-org:service:AVTransport:1']) {
+          for (const st of [RENDERER, 'urn:schemas-upnp-org:service:AVTransport:1', 'urn:schemas-upnp-org:device:MediaRenderer:2', 'urn:schemas-upnp-org:service:AVTransport:2']) {
             const m = Buffer.from(['M-SEARCH * HTTP/1.1', `HOST: ${SSDP_ADR}:${SSDP_PORT}`, 'MAN: "ssdp:discover"', 'MX: 2', `ST: ${st}`, 'USER-AGENT: Skjold/1.0 UPnP/1.1 SkjoldFinner/1.0', '', ''].join('\r\n'), 'latin1');
             so.send(m, SSDP_PORT, SSDP_ADR, () => undefined);
           }
@@ -112,19 +112,22 @@ function ssdpSok(ms, grensesnitt) {
 /** Lyrions oppdagelse: kringkast på UDP 3483 og samle svarene. */
 function lyrionSok(ms) {
   return new Promise((resolve) => {
-    const funn = [];
+    const funn = new Map();
+    let gjenta;
     const so = createSocket({ type: 'udp4', reuseAddr: true });
-    const slutt = () => { try { so.close(); } catch { /* lukket */ } resolve(funn); };
+    const slutt = () => { clearTimeout(gjenta); try { so.close(); } catch { /* lukket */ } resolve([...funn.values()]); };
     const t = setTimeout(slutt, ms);
     so.on('error', () => { clearTimeout(t); slutt(); });
     so.on('message', (msg, r) => {
       const s = lesLyrion(msg);
-      if (s && privatIp(r.address)) funn.push({ url: `http://${r.address}:${s.port}`, name: s.name });
+      if (s && privatIp(r.address)) funn.set(r.address + ":" + s.port, { url: `http://${r.address}:${s.port}`, name: s.name });
     });
     so.bind(() => {
       try {
         so.setBroadcast(true);
-        so.send(Buffer.from('eIPAD\0NAME\0JSON\0', 'latin1'), 3483, '255.255.255.255', () => undefined);
+        const send = () => so.send(Buffer.from('eIPAD\0NAME\0JSON\0', 'latin1'), 3483, '255.255.255.255', () => undefined);
+        send();
+        if (ms >= 1000) gjenta = setTimeout(() => { try { send(); } catch { slutt(); } }, 500);
       } catch { clearTimeout(t); slutt(); }
     });
   });

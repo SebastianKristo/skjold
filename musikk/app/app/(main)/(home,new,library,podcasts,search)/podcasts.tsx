@@ -62,7 +62,7 @@ export default function Podcasts() {
 
   return (
     <Screen
-      title="Podkaster"
+      title="Media"
       onRefresh={() => { mine.reload(); top.reload(); world.reload(); }}
       refreshing={mine.loading && Boolean(d)}
       items={[{ label: 'Søk etter podkaster', icon: 'search', sf: 'magnifyingglass', onPress: () => { setSearching((v) => !v || Boolean(q)); } }]}

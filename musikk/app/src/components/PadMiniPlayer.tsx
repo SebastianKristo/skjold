@@ -1,6 +1,7 @@
+import { useMainWidth } from './Shell';
 import { Marquee } from './Marquee';
 import { select, success, tap, thud } from '../haptics';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,7 +28,7 @@ export function PadMiniPlayer() {
   const st = usePlayer();
   const t = st.queue[st.index];
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const width = useMainWidth();
   // Trykk på tom plass i kapselen (mellom knappene og ved kantene) åpner spilleren, som et trykk på sangen.
   const tomrom = useTomromTrykk(() => router.push('/player'), 'Åpne spilleren');
   if (!t) return null;

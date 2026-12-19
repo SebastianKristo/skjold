@@ -27,7 +27,7 @@ export default function Library() {
   const off = useOffline();
   const dl = OFFLINE_SUPPORTED ? off.usage() : null;
   // Mobil: bare spillelistene som standard; album og artister via filtrene (som i Spotify).
-  const wideLib = useIsWide();
+  const wideLib = useIsWide() || (Platform.OS === 'ios' && Platform.isPad);
   const [filter, setFilter] = useState<Filter>(wideLib ? null : 'playlist');
   const [sort, setSort] = useState<Sort>('nylige');
   const [grid, setGrid] = useState(false);

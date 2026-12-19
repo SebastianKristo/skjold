@@ -63,6 +63,13 @@ describe('Lyrions UDP-oppdagelse', () => {
     expect(sock.lukket).toBe(true);
   });
 
+  it('gjentar UDP-søket og samler duplikater fra samme Lyrion', async () => {
+    const sock = new FalskUdp([{ msg: tlv([['JSON', '9099']]), address: '192.168.1.20' }]);
+    const svar = await udpFinnLyrion(1000, () => sock);
+    expect(sock.sendt).toHaveLength(2);
+    expect(svar).toMatchObject([{ host: '192.168.1.20', port: 9099 }]);
+  });
+
   it('gir tom liste når kringkasting ikke går (f.eks. Docker med bridge)', async () => {
     const sock = new FalskUdp([]);
     sock.send = () => { throw new Error('EACCES'); };

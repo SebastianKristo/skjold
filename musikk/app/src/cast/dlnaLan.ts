@@ -104,11 +104,15 @@ export function lesBeskrivelse(xml: string, location: string): DlnaRenderer | nu
 /** Hent og les beskrivelsen. */
 export async function hentBeskrivelse(f: FetchLike, location: string, ms = 4000): Promise<DlnaRenderer> {
   if (!/^http:\/\//i.test(location)) throw new Error('Adressen må begynne med http://');
-  const res = await f(location, { headers: { 'user-agent': UA }, signal: tid(ms) });
-  if (!res.ok) throw new Error(`Spilleren svarte ${res.status}`);
-  const r = lesBeskrivelse(await res.text(), location);
-  if (!r) throw new Error('Ikke en DLNA-spiller');
-  return r;
+  const kontroll = new AbortController();
+  const timer = setTimeout(() => kontroll.abort(), ms);
+  try {
+    const res = await f(location, { headers: { 'user-agent': UA }, signal: kontroll.signal });
+    if (!res.ok) throw new Error(`Spilleren svarte ${res.status}`);
+    const r = lesBeskrivelse(await res.text(), location);
+    if (!r) throw new Error('Ikke en DLNA-spiller');
+    return r;
+  } finally { clearTimeout(timer); }
 }
 
 /** Feil fra spilleren (UPnPError). */
@@ -225,9 +229,9 @@ export async function dlnaUtganger(f: FetchLike, locations: string[], kjente?: M
   const funnet = await Promise.all([...new Set(locations)].map((l) => hentBeskrivelse(f, l, ms).catch(() => null)));
   const ut = new Map<string, Output>();
   for (const r of funnet) {
-    if (!r || ut.has(r.udn)) continue;
+    if (!r || ut.has(r.udn.toLowerCase())) continue;
     kjente?.set(r.location, r);
-    ut.set(r.udn, {
+    ut.set(r.udn.toLowerCase(), {
       id: dlnaLanId(r.location),
       name: r.navn,
       kind: 'dlna',

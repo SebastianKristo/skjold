@@ -1,6 +1,6 @@
 {
   "name": "skjold-klang",
-  "version": "0.3.15",
+  "version": "0.3.16",
   "main": "index.ts",
   "dependencies": {
     "@expo-google-fonts/ibm-plex-mono": "^0.4.2",
@@ -40,6 +40,7 @@
     "react-dom": "19.3.0",
     "react-native": "0.88.1",
     "react-native-android-widget": "^0.26.0",
+    "react-native-gesture-handler": "3.5.0",
     "react-native-google-cast": "^4.9.1",
     "react-native-reanimated": "4.8.0",
     "react-native-safe-area-context": "~5.11.1",

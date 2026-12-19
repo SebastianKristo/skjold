@@ -10,7 +10,7 @@ import { Kildevalg } from '../../../src/skjold/Kildevalg';
 import { Rommaaling } from '../../../src/skjold/Rommaaling';
 import { Utstyrsvalg } from '../../../src/skjold/Utstyrsvalg';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { Image, Platform, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Glass } from '../../../src/components/Glass';
@@ -121,10 +121,10 @@ export default function SkjoldEnhet() {
     <Screen hideHeader scrollEnabled={!justererEq} rulleflate={SpillerRull} onRefresh={() => void hent()}>
       <View style={[s.innhold, { minHeight: Math.max(0, hoyde - top) }]}>
         <View style={s.rad}>
-          <Glass interactive radius={22} style={s.sirkel}>
+          <Enhetsknapp>
             <IconButton icon="back" label="Tilbake"
               onPress={() => router.canGoBack() ? router.back() : router.replace('/skjold')} />
-          </Glass>
+          </Enhetsknapp>
           <View style={{ flex: 1, alignItems: 'center' }}>
             <T size={18} weight="bold" numberOfLines={2}>{st.navn}</T>
             <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
@@ -132,10 +132,10 @@ export default function SkjoldEnhet() {
               <T size={12} color={colors.textDim}>{produktNavn(st.produkt)}{!st.pa ? ' · Standby' : st.demp ? ' · Dempet' : ''}</T>
             </View>
           </View>
-          <Glass interactive radius={22} style={s.sirkel}>
+          <Enhetsknapp power>
             <IconButton icon="power" label={st.pa ? 'Slå av' : 'Slå på'} color={st.pa ? colors.gold : colors.textDim}
               onPress={() => void send('/api/power', { on: !st.pa })} />
-          </Glass>
+          </Enhetsknapp>
         </View>
         {lyd.aktivProfil && <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ gap: 9, paddingHorizontal: 16, paddingVertical: 12 }}>
@@ -496,6 +496,12 @@ function WifiSeksjon({ vert }: { vert: string }) {
       )}
     </Seksjon>
   );
+}
+
+function Enhetsknapp({ power, children }: { power?: boolean; children: React.ReactNode }) {
+  if (Platform.OS !== 'android') return <Glass interactive radius={22} style={s.sirkel}>{children}</Glass>;
+  return <View style={[s.sirkel, { width: 50, alignItems: 'center', justifyContent: 'center',
+    borderRadius: power ? 15 : 22, backgroundColor: power ? '#594131' : '#2e2c30' }]}>{children}</View>;
 }
 
 const s = StyleSheet.create({

@@ -3,6 +3,14 @@
 Skjold Musikk kan spille på DLNA/UPnP-spillere (TV-er, forsterkere, høyttalere) og på Lyrion-spillerne fra **alle**
 Lyrion-serverne på hjemmenettet. Alt vises i utgangsvelgeren (Skjold Cast) med hvor det ble funnet.
 
+## På telefonen og i nettleseren
+
+Åpne Skjold eller utgangsvelgeren. Android spør etter Lyrion på UDP 3483 og etter MediaRenderer og AVTransport i versjon 1 og 2 på SSDP. Bare radioer som tilbyr styring med AVTransport kan brukes som DLNA-spillere. Et treff i Home Assistant kan også komme fra en annen protokoll.
+
+Telefonen bruker også Bonjour og spør lagrede Skjold-rom om Lyrion. En lokal adresse lagt inn under **Finner du ikke spilleren?** huskes på enheten til du fjerner den under **Lokal Lyrion-adresse**. Spillerne hentes på nytt. iOS bruker Bonjour og Skjold-rom for lokal oppdagelse, og får DLNA fra Musikk-serveren.
+
+Nettleseren oppdaterer listen fra Musikk-serveren. For å vise spillere på samme nett som nettleseren må serveren eller en tilkoblet Skjold-finner ha tilgang til det nettet.
+
 ## Hvordan DLNA virker
 
 | Del | Hva | Kode |

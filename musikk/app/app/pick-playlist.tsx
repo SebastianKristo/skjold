@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Pressable } from '../src/components/Trykk';
 import { Redirect, router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,6 +21,7 @@ export default function PickPlaylist() {
 }
 
 function Picker({ dialog }: { dialog: boolean }) {
+  const phone = Platform.OS === 'ios' && !Platform.isPad;
   const p = pendingPick();
   const insets = useSafeAreaInsets();
   const lists = useQuery(() => api.playlists(), []);
@@ -31,26 +32,26 @@ function Picker({ dialog }: { dialog: boolean }) {
     .filter((x) => !q.trim() || x.name.toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => Number(b.id === p.current) - Number(a.id === p.current) || a.name.localeCompare(b.name, 'nb'));
   return (
-    <View style={[s.root, dialog && { flex: 0, flexShrink: 1, minHeight: 0, maxHeight: 640, backgroundColor: 'transparent' }]}>
-      <View style={s.bar}>
+    <View style={[s.root, phone && { backgroundColor: '#1e1e1f', paddingTop: 10 }, dialog && { flex: 0, flexShrink: 1, minHeight: 0, maxHeight: 640, backgroundColor: 'transparent' }]}>
+      <View style={[s.bar, phone && { flexDirection: 'row-reverse', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.surface3, marginBottom: 8 }]}>
         <Glass interactive radius={22} tint="rgba(40,40,40,0.5)" style={s.round}>
           <Pressable onPress={() => router.back()} style={s.roundHit} hitSlop={6} accessibilityRole="button" accessibilityLabel="Lukk">
             <Icon name="close" size={18} color={colors.text} strokeWidth={2.6} />
           </Pressable>
         </Glass>
-        <View style={{ flex: 1, alignItems: 'center' }}>
+        <View style={{ flex: 1, alignItems: phone ? 'flex-start' : 'center' }}>
           <T weight="bold" size={16} numberOfLines={1}>{p.title}</T>
           {p.subtitle ? <T size={12} color={colors.textDim} numberOfLines={1}>{p.subtitle}</T> : null}
         </View>
-        <View style={{ width: 44 }} />
+        {!phone && <View style={{ width: 44 }} />}
       </View>
       {/* I dialogen på web: ScrollView vokser ellers ikke med innholdet og blir 0 px høy (som i add-to-playlist). */}
-      <ScrollView style={dialog ? { flexGrow: 0, flexShrink: 1 } : undefined} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: dialog ? 16 : insets.bottom + 30 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+      <ScrollView style={dialog ? { flexGrow: 0, flexShrink: 1 } : undefined} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: dialog ? 16 : insets.bottom + 30 }} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         <View style={{ paddingTop: 6, paddingBottom: 14 }}>
           <SearchField value={q} onChangeText={setQ} placeholder="Finn spilleliste" height={44} />
         </View>
         {lists.loading ? <ActivityIndicator color={colors.text} style={{ padding: 24 }} /> : (
-          <Glass radius={24} tint="rgba(40,40,40,0.45)" style={s.card}>
+          <ListSurface flat={phone}>
             {rows.map((x, i) => {
               const on = x.id === p.current;
               return (
@@ -74,11 +75,15 @@ function Picker({ dialog }: { dialog: boolean }) {
               );
             })}
             {!rows.length ? <T color={colors.textDim} style={{ padding: 18 }}>Fant ingen spillelister.</T> : null}
-          </Glass>
+          </ListSurface>
         )}
       </ScrollView>
     </View>
   );
+}
+
+function ListSurface({ flat, children }: { flat: boolean; children: React.ReactNode }) {
+  return flat ? <View>{children}</View> : <Glass radius={24} tint="rgba(40,40,40,0.45)" style={s.card}>{children}</Glass>;
 }
 
 const s = StyleSheet.create({

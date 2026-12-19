@@ -22,6 +22,13 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'media-spiller-0316',
+    versjon: '0.3.16',
+    tittel: 'Podkaster og radio i Media',
+    tekst: 'Du finner podkaster og radio i fanen Media. Trykk hvor som helst på omslaget for å spille av eller pause. Ikonet vises alltid i midten.',
+    illustrasjon: 'bevegelse',
+  },
+  {
     id: 'rommaaling-mobil',
     versjon: '0.3.15',
     tittel: 'Mål lyden der du sitter',

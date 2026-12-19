@@ -132,6 +132,9 @@ describe('SSDP', () => {
     };
     const r = await ssdpSok({ ms: 150, lagSocket: () => sock });
     expect(r.map((x) => x.location)).toEqual(['http://192.168.1.40:49152/description.xml']);
+    for (const type of ['device:MediaRenderer:1', 'service:AVTransport:1', 'device:MediaRenderer:2', 'service:AVTransport:2']) {
+      expect(sendt.some(s => s.msg.includes('ST: urn:schemas-upnp-org:' + type + '\r\n'))).toBe(true);
+    }
     expect(sendt[0]).toMatchObject({ port: 1900, adr: '239.255.255.250' });
     expect(sendt[0]!.msg).toMatch(/^M-SEARCH \* HTTP\/1\.1\r\nHOST: 239\.255\.255\.250:1900\r\nMAN: "ssdp:discover"/);
   });

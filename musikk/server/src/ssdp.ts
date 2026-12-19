@@ -105,7 +105,7 @@ export function ssdpSok(valg: SokValg = {}): Promise<SsdpTreff[]> {
           if (valg.grensesnitt) so.setMulticastInterface?.(valg.grensesnitt);
           so.setMulticastTTL?.(2);
           const send = () => {
-            for (const st of [RENDERER_ST, 'urn:schemas-upnp-org:service:AVTransport:1']) so.send(mSearch(st), SSDP_PORT, SSDP_ADR, () => undefined);
+            for (const st of [RENDERER_ST, 'urn:schemas-upnp-org:service:AVTransport:1', 'urn:schemas-upnp-org:device:MediaRenderer:2', 'urn:schemas-upnp-org:service:AVTransport:2']) so.send(mSearch(st), SSDP_PORT, SSDP_ADR, () => undefined);
           };
           send();
           setTimeout(() => { if (!ferdig) send(); }, Math.min(600, ms / 3)).unref?.();

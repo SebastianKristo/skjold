@@ -99,7 +99,7 @@ export function KanalRad({ k, onPress, onMenu, aktiv }: { k: RadioKanal; onPress
   );
 }
 
-/** Radio i Podkaster-fanen: favoritt 1–4, søk, sjangre, norske kanaler og egne kanaler. */
+/** Radio i Media-fanen: favoritt 1–4, søk, sjangre, norske kanaler og egne kanaler. */
 export function RadioView() {
   const [q, setQ] = useState('');
   const dq = useDebounced(q.trim(), 300);

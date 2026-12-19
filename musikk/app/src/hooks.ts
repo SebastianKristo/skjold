@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Platform, useWindowDimensions } from 'react-native';
+import { useWindowDimensions } from 'react-native';
 import { api } from './api';
 import { WIDE_BREAKPOINT } from './theme';
 
@@ -49,13 +49,10 @@ export function useAuth() {
   );
 }
 
-// Android følger Material 3: sidemenyen fra «expanded» (840 dp), f.eks. brettbare på tvers og nettbrett.
-// Mellom 600 og 840 dp (medium) har Android en navigasjonsskinne til venstre (AndroidRailShell i Shell.tsx).
-const WIDE_AT = Platform.OS === 'android' ? 840 : WIDE_BREAKPOINT;
-
+// Bruk den smale sidemenyen på Android helt opp til den brede spillervisningen.
 export function useIsWide() {
   const { width } = useWindowDimensions();
-  return width >= WIDE_AT;
+  return width >= WIDE_BREAKPOINT;
 }
 
 export function useDebounced<T>(value: T, ms: number): T {
