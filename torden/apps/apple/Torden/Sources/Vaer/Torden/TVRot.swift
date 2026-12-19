@@ -19,6 +19,8 @@ struct TVRot: View {
     @Environment(\.horizontalSizeClass) private var storrelse
     @Environment(\.accessibilityReduceMotion) private var reduserBevegelse
     @AppStorage("torden.sidepanel.skjult") private var sidepanelSkjult: Bool = false
+    @State private var sidepanelBevegerSeg = false
+    @State private var sidepanelGenerasjon = 0
 
     /// Bredden der sidepanelet tas i bruk. Under det får siden for stedet for liten plass ved siden av lista.
     private let bredGrense: CGFloat = 740
@@ -66,25 +68,32 @@ struct TVRot: View {
 
     /// Stedslista og været ligger ved siden av hverandre. Det valgte stedet og rullingen beholdes når lista skjules.
     private func bredVisning(_ bredde: CGFloat) -> some View {
-        HStack(spacing: 0) {
-            if !sidepanelSkjult {
-                HStack(spacing: 0) {
-                    TVStedsliste(zoom: zoom, apne: { id in
-                        withAnimation(reduserBevegelse ? nil : .easeInOut(duration: 0.25)) { valgt = id }
-                        visSted = true
-                    }, valgt: valgt, smal: true, lukkSidepanel: byttSidepanel)
-                    .frame(width: Swift.min(340, Swift.max(280, bredde * 0.33)))
-                    Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1).ignoresSafeArea()
-                }
-                .transition(.move(edge: .leading).combined(with: .opacity))
+        let panelbredde = Swift.min(340, Swift.max(280, bredde * 0.33)) + 1
+        return TVSidepanelLayout(panelbredde: panelbredde, apning: sidepanelSkjult ? 0 : 1) {
+            // Begge visningene beholdes. Panelet har alltid samme indre bredde; bare plasseringen og den
+            // synlige bredden endres. Da slipper lista å krympe, forsvinne eller bli bygd opp igjen midt i bevegelsen.
+            HStack(spacing: 0) {
+                TVStedsliste(zoom: zoom, apne: { id in
+                    withAnimation(reduserBevegelse ? nil : .easeInOut(duration: 0.25)) { valgt = id }
+                    visSted = true
+                }, valgt: valgt, smal: true, lukkSidepanel: byttSidepanel)
+                .frame(width: panelbredde - 1)
+                Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1).ignoresSafeArea()
             }
-            TVSider(valgt: $valgt, tilListe: {}, bred: true)
+            .environment(\.tordenAnimasjonPause, sidepanelSkjult || sidepanelBevegerSeg)
+            .opacity(sidepanelSkjult && !sidepanelBevegerSeg ? 0 : 1)
+            .allowsHitTesting(!sidepanelSkjult)
+            .accessibilityHidden(sidepanelSkjult)
+            .zIndex(1)
+
+            TVSider(valgt: $valgt, tilListe: {}, bred: true, sidepanelBevegerSeg: sidepanelBevegerSeg)
                 .frame(maxWidth: .infinity)
                 .overlay(alignment: .topLeading) {
-                    if sidepanelSkjult {
-                        TVGlassKnapp(ikon: "sidebar.leading", navn: "Vis stedslisten", storrelse: 46, handling: byttSidepanel)
-                            .padding(.leading, 16).padding(.top, 12)
-                    }
+                    TVGlassKnapp(ikon: "sidebar.leading", navn: "Vis stedslisten", storrelse: 46, handling: byttSidepanel)
+                        .padding(.leading, 16).padding(.top, 12)
+                        .opacity(sidepanelSkjult ? 1 : 0)
+                        .allowsHitTesting(sidepanelSkjult)
+                        .accessibilityHidden(!sidepanelSkjult)
                 }
         }
         .id(tempEnhet + vindEnhet)
@@ -92,14 +101,29 @@ struct TVRot: View {
     }
 
     private func byttSidepanel() {
+        sidepanelGenerasjon += 1
+        let generasjon = sidepanelGenerasjon
+        guard !reduserBevegelse else {
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) {
+                sidepanelSkjult.toggle()
+                sidepanelBevegerSeg = false
+            }
+            return
+        }
+        // Samme native SwiftUI-fjær styrer både sidepanelets posisjon og værinnholdets bredde.
+        // Bakgrunnen og symbolene får hvile til layouten er ferdig. Nytt trykk kan snu fjæra underveis.
+        sidepanelBevegerSeg = true
         #if targetEnvironment(macCatalyst)
-        let bevegelse = Animation.easeInOut(duration: 0.25)
+        let bevegelse = Animation.smooth(duration: 0.35, extraBounce: 0)
         #else
-        // La lista og værkortene lande mykt sammen. Åpningen får litt mer tid.
-        let bevegelse = Animation.timingCurve(0.34, 0, 0.26, 1, duration: sidepanelSkjult ? 0.48 : 0.43)
+        let bevegelse = Animation.smooth(duration: sidepanelSkjult ? 0.72 : 0.66, extraBounce: 0)
         #endif
-        withAnimation(reduserBevegelse ? nil : bevegelse) {
+        withAnimation(bevegelse, completionCriteria: .removed) {
             sidepanelSkjult.toggle()
+        } completion: {
+            if generasjon == sidepanelGenerasjon { sidepanelBevegerSeg = false }
         }
     }
 
@@ -132,5 +156,32 @@ struct TVRot: View {
                     dekkLista = false
                 }
         }
+    }
+}
+
+
+/// Ett animert mål styrer plasseringen av begge delene. Værvisningen får den faktiske tilgjengelige
+/// bredden i hvert steg, i stedet for at en fjernet visning endrer HStack-oppsettet med én gang.
+private struct TVSidepanelLayout: Layout {
+    let panelbredde: CGFloat
+    var apning: CGFloat
+
+    var animatableData: CGFloat {
+        get { apning }
+        set { apning = newValue }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 2 else { return }
+        let bredde = Swift.min(panelbredde, bounds.width)
+        let synlig = bredde * Swift.min(1, Swift.max(0, apning))
+        subviews[0].place(at: CGPoint(x: bounds.minX + synlig - bredde, y: bounds.minY),
+                          anchor: .topLeading, proposal: ProposedViewSize(width: bredde, height: bounds.height))
+        subviews[1].place(at: CGPoint(x: bounds.minX + synlig, y: bounds.minY),
+                          anchor: .topLeading, proposal: ProposedViewSize(width: Swift.max(0, bounds.width - synlig), height: bounds.height))
     }
 }

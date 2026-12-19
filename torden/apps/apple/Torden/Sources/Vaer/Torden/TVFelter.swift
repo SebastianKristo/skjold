@@ -156,12 +156,19 @@ struct TVFelter<Prognose: View>: View {
             if redigerer { verktoy }
             if dashbord {
                 TVDashbordRutenett {
-                    prognose.layoutValue(key: TVDashbordSpenn.self, value: 2)
+                    prognose
+                        .layoutValue(key: TVDashbordSpenn.self, value: 2)
+                        .layoutValue(key: TVDashbordRader.self, value: 2)
                     ForEach(synlige, id: \.nokkel) { f in
                         felt(f, oppsett)
                             .layoutValue(key: TVDashbordSpenn.self, value: f.storrelse == .bred ? 2 : 1)
+                            .layoutValue(key: TVDashbordRader.self, value: f.nokkel == "kart" ? 2 : 1)
+                            .layoutValue(key: TVDashbordNormalrad.self,
+                                         value: !["kart", "farevarsel", "naanedbor"].contains(f.nokkel)
+                                         && !(f.nokkel == "sammenlign" && f.storrelse == .bred))
                     }
                 }
+                .environment(\.tordenRutenett, true)
             } else {
                 ForEach(TVFeltLager.rader(synlige)) { rad in
                     HStack(alignment: .top, spacing: 12) {
@@ -255,7 +262,9 @@ struct TVFelter<Prognose: View>: View {
         case "luft": TVLuftFelt(w: w)
         case "bad": TVBadFelt(w: w)
         case "sammenlign":
-            if bred {
+            if bred && dashbord {
+                TVSammenlignDashbordFelt(w: w) { apne("sammenlign") }
+            } else if bred {
                 WxCompareCard22(w: w) { apne("sammenlign") }
             } else {
                 TVSammenlignFelt(w: w)
@@ -960,12 +969,13 @@ struct TVTrykkMaaler: View {
 
 struct TVRadarKort: View {
     let w: WeatherFull
+    @Environment(\.tordenRutenett) private var rutenett
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             TVKortTittel(ikon: "umbrella.fill", tekst: "Nedbørskart")
             TordenVaerkart(lat: w.lat ?? 59.91, lon: w.lon ?? 10.75, lag: "rain", liten: true)
-                .frame(height: 300)
+                .frame(minHeight: 300, maxHeight: rutenett ? .infinity : 300)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .allowsHitTesting(false)
         }
@@ -980,8 +990,19 @@ private struct TVDashbordSpenn: LayoutValueKey {
     static let defaultValue: Int = 1
 }
 
-/// Rutenettet bruker to eller fire kolonner. Hvert kort legges der det er lavest plass til hele bredden,
-/// slik at kort med ulik høyde ikke etterlater en halv tom side. Dagslista kan fremdeles folde ut en dag.
+/// Minste antall rader. Lange tekster og utfoldede dagsvarsler kan kreve mer plass.
+private struct TVDashbordRader: LayoutValueKey {
+    static let defaultValue: Int = 1
+}
+
+/// Vanlige målekort bestemmer en felles grunnmodul. Store kart og variable varsler får egne radspenn.
+private struct TVDashbordNormalrad: LayoutValueKey {
+    static let defaultValue: Bool = false
+}
+
+/// Ett modulrutenett med 2, 4 eller 6 kolonner. Alle kanter ligger på samme celle- og radlinjer.
+/// Første ledige rektangel i rutenettet brukes i lagret rekkefølge. Senere kort kan fylle hull,
+/// men ingen kort kan overlappe. Dagslista vokser i hele rader når en dag foldes ut.
 private struct TVDashbordRutenett: Layout {
     private let avstand: CGFloat = 12
 
@@ -1005,26 +1026,49 @@ private struct TVDashbordRutenett: Layout {
     }
 
     private func rammer(bredde: CGFloat, subviews: Subviews) -> [CGRect] {
-        let kolonner = bredde >= 820 ? 4 : 2
+        let kolonner = bredde >= 1180 ? 6 : bredde >= 820 ? 4 : 2
         let celle = Swift.max(0, (bredde - CGFloat(kolonner - 1) * avstand) / CGFloat(kolonner))
-        var hoyder = Array(repeating: CGFloat.zero, count: kolonner)
-        return subviews.map { s in
+        let maal = subviews.map { s in
             let spenn = Swift.min(kolonner, Swift.max(1, s[TVDashbordSpenn.self]))
-            var kolonne = 0
-            var y = CGFloat.infinity
-            for start in 0...(kolonner - spenn) {
-                let kandidat = hoyder[start..<(start + spenn)].max() ?? 0
-                if kandidat < y {
-                    kolonne = start
-                    y = kandidat
-                }
-            }
             let w = CGFloat(spenn) * celle + CGFloat(spenn - 1) * avstand
             let h = s.sizeThatFits(ProposedViewSize(width: w, height: nil)).height
-            let r = CGRect(x: CGFloat(kolonne) * (celle + avstand), y: y, width: w, height: h)
-            for i in kolonne..<(kolonne + spenn) { hoyder[i] = r.maxY + avstand }
-            return r
+            return (spenn: spenn, bredde: w, hoyde: h.isFinite ? Swift.max(0, h) : 0)
         }
+
+        // Små felter skal normalt være én rad, også når teksten trenger et par ekstra linjer.
+        // Avgrens grunnmodulen så et uvanlig høyt kort i stedet kan ta flere rader.
+        var radHoyde = Swift.max(194, Swift.min(264, celle))
+        for (s, m) in zip(subviews, maal) where s[TVDashbordNormalrad.self] && m.hoyde <= 264 {
+            radHoyde = Swift.max(radHoyde, m.hoyde)
+        }
+        radHoyde = ceil(radHoyde)
+        let radSteg = radHoyde + avstand
+        var opptatt: [[Bool]] = []
+        var ut: [CGRect] = []
+        for (s, m) in zip(subviews, maal) {
+            let rader = Swift.max(s[TVDashbordRader.self], Int(ceil((m.hoyde + avstand) / radSteg)))
+            var rad = 0
+            var kolonne: Int? = nil
+            while kolonne == nil {
+                while opptatt.count < rad + rader {
+                    opptatt.append(Array(repeating: false, count: kolonner))
+                }
+                for start in 0...(kolonner - m.spenn) {
+                    let ledig = (rad..<(rad + rader)).allSatisfy { y in
+                        (start..<(start + m.spenn)).allSatisfy { x in !opptatt[y][x] }
+                    }
+                    if ledig { kolonne = start; break }
+                }
+                if kolonne == nil { rad += 1 }
+            }
+            guard let x = kolonne else { continue }
+            for y in rad..<(rad + rader) {
+                for i in x..<(x + m.spenn) { opptatt[y][i] = true }
+            }
+            ut.append(CGRect(x: CGFloat(x) * (celle + avstand), y: CGFloat(rad) * radSteg,
+                             width: m.bredde, height: CGFloat(rader) * radSteg - avstand))
+        }
+        return ut
     }
 }
 
@@ -1364,6 +1408,51 @@ struct TVToppKortTom: View {
 
 /* ---------- MET og ECMWF som lite felt (1×1) ----------
    Som 1×2-kortet, men bare i dag: enigheten, høyeste temperatur fra hver modell og avviket. Trykk for hele siden. */
+
+/// Den brede sammenligningen bruker den samme kortflaten som resten av iPad-rutenettet.
+private struct TVSammenlignDashbordFelt: View {
+    let w: WeatherFull
+    let apne: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                HStack(spacing: -8) {
+                    WxLogo30(asset: "MetMerke", size: 30)
+                    WxLogo30(asset: "EcmwfMerke", size: 30)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("MET og ECMWF").font(.dyn51(size: 16, weight: .bold))
+                    HStack(spacing: 6) {
+                        Circle().fill(w.compare?.color ?? Color(hex: "#9aa3ae")).frame(width: 8, height: 8)
+                        Text(w.compare?.title ?? (w.compareState == 2 ? "ECMWF svarte ikke" : "Henter …"))
+                            .font(.dyn51(size: 12.5)).opacity(0.85)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            if let c = w.compare, !c.days.isEmpty {
+                WxCompareTable22(c: c, rows: 4, line: Color.white.opacity(0.18), header: 0.8)
+            } else if w.compareState == 0 {
+                Text("Henter ECMWF …").font(.dyn51(size: 13)).opacity(0.75)
+            }
+            Spacer(minLength: 0)
+            Rectangle().fill(Color.white.opacity(0.18)).frame(height: 1)
+            Button(action: apne) {
+                HStack {
+                    Text("Time for time og hele uka").font(.dyn51(size: 14, weight: .semibold))
+                    Spacer()
+                    Image(systemName: "chevron.right").accessibilityHidden(true)
+                }
+                .frame(minHeight: 40)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(16)
+        .tvKort()
+    }
+}
 
 struct TVSammenlignFelt: View {
     let w: WeatherFull

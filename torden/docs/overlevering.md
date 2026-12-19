@@ -53,6 +53,13 @@ Den sier hvor ting står, hva som er gjort i 0.10.0, hva som gjenstår, og regle
   - Koden står i `TVRot.swift` (`bredVisning`), `TVSider.swift` (`bred`, `bredSide`), `TVSide.swift` (`bred`, `innhold`)
     og `TVStedsliste.swift` (`valgt`, `smal`).
 
+## Android og Apple 0.10.10
+
+- Material 3-kortene bruker Tordens egne tonale ikonbrikker, asymmetriske former og målegrafikk. Værhimmelen står urørt. Målefeltene får én kolonne under 306 dp eller fra 1,4 i systemets tekstskalering. Stedsvalg, søk, innstillingsark og detaljark deler uttrykket.
+- `TVSidepanelLayout` flytter den monterte stedslista og endrer bredden på værvisningen i samme native SwiftUI-fjær. Reduser bevegelse slår av overgangen. Tegning av værhimmel og symboler settes på pause mens panelet flyttes.
+- `TVDashbordRutenett` har 2, 4 og 6 kolonner fra henholdsvis smal bredde, 820 og 1180 pt. Kort spenner over hele moduler som måles mot naturlig innhold; kartet har minst to rader. Vanlige felt deler radmål, og varsel, utfoldet dagsliste og større innhold kan få flere rader. Kortflatene fyller hele cellen. Lagrede størrelser, rekkefølge og skjulte felt beholdes.
+- Visuell kontroll gjenstår på en ekte iPad (åpent og lukket sidepanel, rotasjon, utfoldet dag og store tekster), Mac og Android Fold i begge stillinger. Sjekk at ingen kort overlapper eller får avkuttet tekst.
+
 ## Android 0.10.9
 
 - Android bruker Skjolds farger og Sora, med Material 3 Expressive og en ekte `HorizontalFloatingToolbar` i `Rot.kt`. Bakgrunnen `Himmel.kt` er uendret. Material 3 er eksplisitt festet til 1.5.0-alpha06, fordi 1.4 ikke eksponerer verktøylinja og nyere Compose krever et annet Android-byggmiljø.

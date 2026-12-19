@@ -257,15 +257,17 @@ fun Dagsliste(w: Vaer, modus: String, apneAlle: (Int) -> Unit, rull: (Float, Flo
         if (lukker) { start?.let { rull(y, it) }; start = null } else rull(y, null)
     }
 
-    Column(Modifier.fillMaxWidth().kort().padding(bottom = 4.dp)) {
+    Column(Modifier.fillMaxWidth().kort(radius = 32.dp).padding(horizontal = 6.dp, vertical = 6.dp)) {
         Box(Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp)) { KortTittel(Glyf.KALENDER, "Varsel for ${dager.size} dager") }
         dager.forEachIndexed { i, d ->
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 56.dp).trykk { brett(d.date) }.padding(horizontal = 16.dp)
+                Modifier.fillMaxWidth().heightIn(min = 58.dp).clip(RoundedCornerShape(20.dp))
+                    .background(if (apen == d.date || i == 0) T.skyTone else Color.Transparent)
+                    .trykk { brett(d.date) }.padding(horizontal = 10.dp)
                     .onGloballyPositioned { plass[d.date] = it.positionInRoot().y },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(F.kortDag(d.date, w.iDag), style = sora(19.sp, FontWeight.SemiBold), modifier = Modifier.width(62.dp), maxLines = 1)
+                Text(F.kortDag(d.date, w.iDag), style = sora(16.sp, FontWeight.SemiBold, if (i == 0) T.gullLys else Color.White), modifier = Modifier.width(48.dp), maxLines = 1)
                 when (modus) {
                     Modus.NEDBOR -> NedborRad(w, d)
                     Modus.VIND -> VindRad(w, d)
@@ -286,7 +288,7 @@ fun Dagsliste(w: Vaer, modus: String, apneAlle: (Int) -> Unit, rull: (Float, Flo
                     }
                 }
             }
-            Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
+            Spacer(Modifier.height(4.dp))
         }
         // Åpner arket med dagene etter de sju her, til og med dag 21.
         Row(
@@ -491,7 +493,7 @@ fun TjueEnDagerArk(w: Vaer, lukk: () -> Unit) {
             }
             for ((nr, dager) in uker) {
                 Text("Uke $nr", style = sora(16.sp, FontWeight.Medium, Color.White.copy(alpha = 0.7f)), modifier = Modifier.padding(start = 4.dp, top = 8.dp))
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0.02f, 0.04f, 0.1f).copy(alpha = 0.75f))) {
+                Column(Modifier.fillMaxWidth().kort(radius = 28.dp, tone = T.kort)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
                         val st = sora(14.sp, FontWeight.Medium, Color.White.copy(alpha = 0.65f))
                         Spacer(Modifier.width(56.dp))

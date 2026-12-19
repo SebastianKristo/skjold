@@ -60,6 +60,11 @@ object T {
     val solTone = Color(0xFF392F22)
     val fuktTone = Color(0xFF20352D)
     val uvTone = Color(0xFF352A42)
+    val vindLys = Color(0xFF9EE4D9)
+    val uvLys = Color(0xFFE0C6FF)
+    val fuktLys = Color(0xFFC0E5B5)
+    val kortMork = Color(0xFF14171C)
+    val fareTone = Color(0xFF442B28)
     val dempet = Color.White.copy(alpha = 0.68f)
     val svak = Color.White.copy(alpha = 0.45f)
     val linje = Color.White.copy(alpha = 0.12f)
@@ -110,7 +115,7 @@ fun Modifier.tonalFlate(form: Shape = CircleShape, tonet: Color? = null): Modifi
 /** Seksjon i et ark: en rolig fylt flate. */
 fun Modifier.seksjon(radius: Dp = 20.dp): Modifier {
     val f = RoundedCornerShape(radius)
-    return this.clip(f).background(Color.White.copy(alpha = 0.07f), f)
+    return this.clip(f).background(T.kort, f)
 }
 
 /** Androids krusning gir respons ved berøring og tastatur. */

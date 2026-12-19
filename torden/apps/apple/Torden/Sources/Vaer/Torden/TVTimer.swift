@@ -258,6 +258,7 @@ final class TVDagPlass {
 
 struct TVDagsliste: View {
     let w: WeatherFull
+    @Environment(\.tordenRutenett) private var rutenett
     /// Forhold / Nedbør / Vind. Lest her (ikke sendt fra siden), så bare timekortet og dagslista tegnes på nytt når
     /// du bytter, ikke hele siden.
     @AppStorage("vaer_mode") private var modus: String = TVModus.forhold
@@ -292,7 +293,7 @@ struct TVDagsliste: View {
                 Button { brett(par.element.date) } label: {
                     rad(par.element, i: par.offset)
                         .padding(.horizontal, 16)
-                        .frame(minHeight: 56)
+                        .frame(minHeight: 56, maxHeight: rutenett ? .infinity : nil)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

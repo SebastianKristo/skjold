@@ -105,14 +105,34 @@ fun Modifier.kort(radius: Dp = 28.dp, tone: Color = T.kort, form: Shape = Rounde
     this.clip(form).background(tone, form)
 
 /** Flaten i detaljarkene (mørk grå, som en gruppert liste). */
-fun Modifier.arkFlate(radius: Dp = 22.dp): Modifier = this.background(Color.White.copy(alpha = 0.07f), RoundedCornerShape(radius))
+fun Modifier.arkFlate(radius: Dp = 26.dp): Modifier = this.clip(RoundedCornerShape(radius)).background(T.kort)
 
-/** Overskriften i et kort: ikon og tydelig, lesbar tekst. */
+/** Samme målefarge i kort, ark og menyer. Fargen er støtte; etiketter bærer betydningen. */
+fun feltAksent(ikon: Glyf): Color = when (ikon) {
+    Glyf.VIND, Glyf.OYE -> T.vindLys
+    Glyf.UV, Glyf.MAANE -> T.uvLys
+    Glyf.DRAAPE, Glyf.PARAPLY, Glyf.BOLGER -> T.regnBla
+    Glyf.LUFT -> T.fuktLys
+    Glyf.SOL_OPP, Glyf.SOL_NED, Glyf.SOL, Glyf.TERMOMETER -> T.gullLys
+    Glyf.TRYKK -> T.kald
+    Glyf.VARSEL -> T.rod
+    else -> T.gullLys
+}
+
+/** Skjolds egen tonale ikonbrikke. Brukes både i dataflater og innstillinger. */
 @Composable
-fun KortTittel(ikon: Glyf, tekst: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        GlyfIkon(ikon, 16.dp, T.dempet)
-        Text(tekst, style = sora(14.sp, FontWeight.SemiBold, Color.White.copy(alpha = 0.9f)))
+fun FeltIkon(ikon: Glyf, aksent: Color = feltAksent(ikon), storrelse: Dp = 30.dp) {
+    Box(Modifier.size(storrelse).background(aksent.copy(alpha = 0.15f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+        GlyfIkon(ikon, 16.dp, aksent)
+    }
+}
+
+/** Overskriften i et kort: ikon i en tonal brikke og lesbar tekst. */
+@Composable
+fun KortTittel(ikon: Glyf, tekst: String, aksent: Color = feltAksent(ikon)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FeltIkon(ikon, aksent, 28.dp)
+        Text(tekst, style = sora(14.sp, FontWeight.SemiBold, Color.White.copy(alpha = 0.94f)))
     }
 }
 
@@ -179,12 +199,11 @@ fun TekstBoks(tekst: String) {
 /** Overskriften i et ark: lukkeknapp til venstre og tittel (med ikon) i midten. */
 @Composable
 fun ArkTopp(tittel: String, ikon: Glyf? = null, ikonFarge: Color = Color.White, lukk: () -> Unit) {
-    Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 16.dp).padding(top = 14.dp, bottom = 10.dp)) {
-        Box(Modifier.align(Alignment.CenterStart)) { LukkKnapp(lukk) }
-        Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ikon?.let { GlyfIkon(it, 18.dp, ikonFarge) }
-            Text(tittel, style = sora(19.sp, FontWeight.SemiBold))
-        }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        LukkKnapp(lukk)
+        ikon?.let { FeltIkon(it, if (ikonFarge == Color.White) feltAksent(it) else ikonFarge, 36.dp) }
+        Text(tittel, style = sora(22.sp, FontWeight.SemiBold), modifier = Modifier.weight(1f))
     }
 }
 
@@ -202,7 +221,7 @@ fun Tomrom(b: Dp, h: Dp = 1.dp) = Spacer(Modifier.size(b, h))
 fun Modifier.valgtRamme(pa: Boolean, radius: Dp = 22.dp): Modifier =
     if (!pa) this else this.drawWithContent {
         drawContent()
-        drawRoundRect(Color.White.copy(alpha = 0.85f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius.toPx()),
+        drawRoundRect(T.gullLys, cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius.toPx()),
             style = Stroke(2.dp.toPx()))
     }
 
