@@ -24,6 +24,7 @@ lukker menyen. Selve grupperingen skjer først når du trykker **Spill sammen**.
 Trykk på romnavnet eller bildet for å åpne spilleren. På telefonen skjules
 fanelinjen og minispilleren til du går tilbake. Forvalgene øverst endrer lyden
 på aktiv inngang. Bla ned til **Equalizer** for å justere en annen inngang.
+På enhetssiden endres volumet mens du drar. Når du slipper, sendes siste verdi.
 På mobilen fjærer korte drag fra toppen tilbake. Dra litt lenger eller trykk
 **Kilder og brytere** for å gå videre. Velg inngang og lydprofil i equalizeren.
 Dra i et frekvensbånd eller bruk pluss og minus for å justere ett trinn.

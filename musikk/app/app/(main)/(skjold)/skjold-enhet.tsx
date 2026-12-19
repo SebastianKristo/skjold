@@ -1,3 +1,4 @@
+import { direkteVolum } from '../../../src/skjold/direkteVolum';
 import { Lydvalg, kildeIkon } from '../../../src/skjold/Lydvalg';
 import { EqBand } from '../../../src/skjold/EqBand';
 import { SpillerRull } from '../../../src/skjold/SpillerRull';
@@ -7,7 +8,7 @@ import { Pressable } from '../../../src/components/Trykk';
 import { Oppsettmeny, Innstillinger } from '../../../src/skjold/Oppsett';
 import { Kildevalg } from '../../../src/skjold/Kildevalg';
 import { Utstyrsvalg } from '../../../src/skjold/Utstyrsvalg';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -42,18 +43,31 @@ export default function SkjoldEnhet() {
   const [st, setSt] = useState<Awaited<ReturnType<typeof enhet.detaljer>> | null>(null);
   const [feil, setFeil] = useState('');
   // Volum mens du drar: ikke la statusen hoppe tilbake før enheten har tatt det.
-  const holdVolum = useRef(0);
+  const volumVersjon = useRef(0);
+  const volumVenter = useRef(false);
 
   const hent = useCallback(async () => {
     if (!vert) return;
     try {
+      const versjon = volumVersjon.current;
       const s = await enhet.detaljer(vert);
-      setSt((gml) => (Date.now() < holdVolum.current && gml ? { ...s, volum: gml.volum } : s));
+      setSt((gml) => ((volumVenter.current || versjon !== volumVersjon.current) && gml ? { ...s, volum: gml.volum } : s));
       setFeil('');
     } catch (e) {
       setFeil((e as Error).message);
     }
   }, [vert]);
+
+  const volum = useMemo(() => direkteVolum(
+    v => enhet.send(vert, '/api/volume', { volume: v }, 2000),
+    feil => {
+      volumVenter.current = false;
+      volumVersjon.current++;
+      if (feil) { warn(); toast('Kunne ikke bekrefte volumet.'); }
+      void hent();
+    },
+  ), [hent, vert]);
+  useEffect(() => () => { volum.stopp(); volumVenter.current = false; }, [volum]);
 
   useFocusEffect(useCallback(() => {
     void hent();
@@ -94,9 +108,9 @@ export default function SkjoldEnhet() {
   const blekk = lyst ? colors.bgDeep : colors.text;
   const sekundar = lyst ? '#42372C' : colors.textDim;
   const settVolum = (v: number) => {
-    holdVolum.current = Date.now() + 1500;
+    volumVenter.current = true;
     setSt((s) => (s ? { ...s, volum: v } : s));
-    void send('/api/volume', { volume: v });
+    volum.endre(v, true);
   };
 
   return (
@@ -135,7 +149,9 @@ export default function SkjoldEnhet() {
           <Produktbilde produkt={st.produkt} bredde={340} hoyde={Math.min(184, Math.max(100, hoyde - top - bottom - 590))} />
         </View>
         <View style={[s.panel, { paddingBottom: Math.max(8, bottom) }]}>
-          <VolumLinje verdi={st.volum} onSlipp={settVolum} deaktivert={!st.pa}
+          <VolumLinje verdi={st.volum} onEndre={v => volum.endre(v)}
+            onAvbryt={() => { volum.stopp(); volumVenter.current = false; void hent(); }}
+            onSlipp={settVolum} deaktivert={!st.pa}
             demping={{ aktiv: st.demp, bytt: () => void send('/api/mute', { mute: !st.demp }) }} />
           <View style={{ flexDirection: 'row', gap: 12 }}>
             <Lydvalg tittel="Velg kilde" info={st.navn} aktiv={st.kilde} valg={st.kilder.map(k => ({

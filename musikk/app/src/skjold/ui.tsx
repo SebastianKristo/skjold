@@ -47,9 +47,9 @@ export function produktIkon(produkt?: string): IconName {
  * Volum som en linje du drar i (0–100). Verdien sendes underveis (`onEndre`) og når du slipper (`onSlipp`).
  * Tilgjengelighet: øk/reduser med 5.
  */
-export function VolumLinje({ rom, verdi, onEndre, onSlipp, deaktivert, demping }: {
+export function VolumLinje({ rom, verdi, onEndre, onAvbryt, onSlipp, deaktivert, demping }: {
   demping?: { aktiv: boolean; bytt: () => void };
-  rom?: string; verdi: number; onEndre?: (v: number) => void; onSlipp: (v: number) => void; deaktivert?: boolean }) {
+  rom?: string; verdi: number; onAvbryt?: () => void; onEndre?: (v: number) => void; onSlipp: (v: number) => void; deaktivert?: boolean }) {
   const sist = useRef({ v: 0, tid: 0 });
   const drag = useLinjedrag(100, deaktivert ? undefined : onSlipp, v => {
     const tid = Date.now();
@@ -58,7 +58,7 @@ export function VolumLinje({ rom, verdi, onEndre, onSlipp, deaktivert, demping }
       select();
     }
     onEndre?.(v);
-  }, v => { sist.current = { v, tid: 0 }; });
+  }, v => { sist.current = { v, tid: 0 }; }, onAvbryt);
   const v = drag.verdi ?? verdi;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, opacity: deaktivert ? 0.5 : 1 }}>

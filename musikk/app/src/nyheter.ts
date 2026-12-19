@@ -22,6 +22,14 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'volum-direkte',
+    versjon: '0.3.10',
+    tittel: 'Hør volumet mens du drar',
+    tekst: 'På enhetssiden følger lyden fingeren din. Dra litt lenger for å åpne innstillingene under spilleren, eller trykk på Kilder og brytere.',
+    illustrasjon: 'bevegelse',
+    plattformer: ['ios', 'android'],
+  },
+  {
     id: 'lokal-lyrion',
     versjon: '0.3.9',
     tittel: 'Finn Squeezebox på et annet nett',
