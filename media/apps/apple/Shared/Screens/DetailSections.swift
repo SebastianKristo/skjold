@@ -40,10 +40,8 @@ struct EpisodeRow: View {
     /// tittelen 13,5 pt hvit, datoen 11,5 pt halvfet og omtalen 11,5 pt (én linje), begge grå. «✓ E1» i en mørk
     /// boks oppe til høyre i bildet.
     private var padBody: some View {
-        Button {
-            model.play(item.id)
-        } label: {
-            HStack(alignment: .center, spacing: 12.5) {
+        HStack(alignment: .center, spacing: 12.5) {
+            Button { model.play(item.id) } label: {
                 ArtworkView(url: model.api.imageURL(item.thumbUrl ?? item.backdropUrl, width: ImageWidth.smallThumb),
                             aspectRatio: 16.0 / 9.0, cornerRadius: 5, placeholderSymbol: "play.rectangle")
                     .frame(width: 125, height: 70)
@@ -61,6 +59,11 @@ struct EpisodeRow: View {
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                     .padding(.leading, 6)
+            }
+            .skjoldCardPress()
+            .accessibilityLabel("Spill av \(Format.episodeTitle(item))")
+
+            NavigationLink(value: Route.item(item.id)) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Format.episodeTitle(item))
                         .font(.system(size: 13.5, weight: .regular))
@@ -82,11 +85,12 @@ struct EpisodeRow: View {
                     }
                 }
                 .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, minHeight: 70, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .contentShape(Rectangle())
+            .skjoldCardPress()
+            .accessibilityHint("Vis informasjon om episoden")
         }
-        .skjoldCardPress()
         .itemContextMenu(item)
     }
 

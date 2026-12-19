@@ -397,7 +397,7 @@ fun EpisodeCodeBox(item: BaseItem, pad: Boolean, radius: Dp, modifier: Modifier 
 /**
  * Episoderaden. Telefon: bildet 119 × 67 (hjørner 6), teksten 11 til høyre: tittelen 15, datoen 13 halvfet og omtalen
  * 13 (to linjer), grått. Nettbrett: bildet 125 × 70 (hjørner 5, 6 inn), tittelen 13,5, dato og omtale 11,5 (én linje).
- * Trykk spiller av; hold inne for flere valg (gå til episoden, sett/usett, last ned).
+ * Bildet spiller av. Teksten åpner episoden. Hold inne for flere valg.
  */
 @Composable
 fun PlexEpisodeRow(
@@ -418,10 +418,10 @@ fun PlexEpisodeRow(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(8.dp))
                 .combinedClickable(
-                    onClickLabel = "Spill av",
+                    onClickLabel = "Vis informasjon om episoden",
                     onLongClickLabel = "Flere valg",
                     onLongClick = { menu = true },
-                    onClick = { onPlay(false) },
+                    onClick = onOpen,
                 ),
             verticalAlignment = if (pad) Alignment.CenterVertically else Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(if (pad) 12.5.dp else 11.dp),
@@ -430,7 +430,13 @@ fun PlexEpisodeRow(
                 Modifier
                     .padding(start = if (pad) 6.dp else 0.dp)
                     .size(if (pad) 125.dp else 119.dp, if (pad) 70.dp else 67.dp)
-                    .clip(RoundedCornerShape(radius)),
+                    .clip(RoundedCornerShape(radius))
+                    .combinedClickable(
+                        onClickLabel = "Spill av",
+                        onLongClickLabel = "Flere valg",
+                        onLongClick = { menu = true },
+                        onClick = { onPlay(false) },
+                    ),
             ) {
                 SkjoldImage(Img.rememberThumb(item, 400), null, Modifier.fillMaxSize())
                 EpisodeCodeBox(item, pad, radius, Modifier.align(Alignment.TopEnd))

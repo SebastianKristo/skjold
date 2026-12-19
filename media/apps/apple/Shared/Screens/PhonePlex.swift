@@ -332,14 +332,14 @@ struct PhoneExtrasRow: View {
 
 /// Episoderaden på iPhone (Plex, målt i episodelisten): bildet 119 × 67 (hjørner 6) med «✓ E1» i en mørk boks oppe til
 /// høyre, teksten 11 til høyre: tittelen 15 pt hvit, datoen 13 pt halvfet og omtalen 13 pt (to linjer), begge grå.
-/// Trykk spiller av.
+/// Bildet starter avspilling. Teksten åpner episodesiden.
 struct PhoneEpisodeRow: View {
     @Environment(AppModel.self) private var model
     let item: ItemSummary
 
     var body: some View {
-        Button { model.play(item.id) } label: {
-            HStack(alignment: .top, spacing: 11) {
+        HStack(alignment: .top, spacing: 11) {
+            Button { model.play(item.id) } label: {
                 ArtworkView(url: model.api.imageURL(item.thumbUrl ?? item.backdropUrl, width: ImageWidth.smallThumb),
                             aspectRatio: 16.0 / 9.0, cornerRadius: PhonePlex.posterRadius, placeholderSymbol: "play.rectangle")
                     .frame(width: 119, height: 67)
@@ -352,6 +352,11 @@ struct PhoneEpisodeRow: View {
                         }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: PhonePlex.posterRadius, style: .continuous))
+            }
+            .skjoldCardPress()
+            .accessibilityLabel("Spill av \(Format.episodeTitle(item))")
+
+            NavigationLink(value: Route.item(item.id)) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(Format.episodeTitle(item))
                         .font(.system(size: 15, weight: .regular))
@@ -375,13 +380,13 @@ struct PhoneEpisodeRow: View {
                     }
                 }
                 .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 67, alignment: .topLeading)
+                .contentShape(Rectangle())
             }
-            .contentShape(Rectangle())
+            .skjoldCardPress()
+            .accessibilityHint("Vis informasjon om episoden")
         }
-        .skjoldCardPress()
         .itemContextMenu(item)
-        .accessibilityLabel([episodeCode, item.episodeName].compactMap { $0 }.joined(separator: ", "))
     }
 
     private var episodeCode: String? { item.episodeNumber.map { "E\($0)" } }
