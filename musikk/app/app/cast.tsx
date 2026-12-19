@@ -282,7 +282,7 @@ export default function Cast() {
             {Platform.OS === 'ios' && LAN_SOK && !leter && !lokale.length && !outputs.some(o => o.connected) ? (
               <T size={13} color="rgba(255,255,255,0.75)">På samme Wi-Fi? Gi Musikk tilgang til Lokalt nettverk i Innstillinger og velg «Søk på nytt».</T>
             ) : null}
-            {list.data && !list.data.configured && !lokale.length ? (
+            {list.data && !leter && !list.data.configured && !outputs.length && !lokale.length ? (
               admin ? (
                 <Pressable onPress={() => { router.back(); go('/settings?pane=enheter'); }} style={({ pressed }) => [s.row, s.rowIdle, pressed && { transform: [{ scale: 0.98 }] }]} accessibilityRole="button">
                   <View style={s.rowInner}>

@@ -135,6 +135,27 @@ function falskHjemmenett() {
 }
 
 describe('Søk etter spillere, hele veien', () => {
+  it('viser og styrer spillere fra Skjold-finner uten hovedserver eller manuelt søk', async () => {
+    const lan = falskHjemmenett();
+    const { app } = await buildApp({
+      config: { port: 4747, host: '127.0.0.1', dataDir: ':memory:', password: 'klang', ytmusicSearch: false },
+      db: new Db(':memory:'),
+      outputsFetch: lan.f,
+      lyrionFinn: false,
+      spillerSok: { finnerUrl: 'http://192.168.1.5:4849', nettsok: false, vedStart: false },
+      lyd: { svarer: async () => true, vaktMs: 60_000 },
+      cloud: { localUrls: [], schedule: () => () => undefined },
+    });
+    rydd.push(() => app.close());
+    const tok = (await app.inject({ method: 'POST', url: '/api/auth/login', payload: { password: 'klang' } })).json().token as string;
+    const headers = { authorization: `Bearer ${tok}` };
+    const ut = (await app.inject({ url: '/api/outputs', headers })).json();
+    expect(ut.outputs).toContainEqual(expect.objectContaining({ name: 'Kjeller', id: 'lms:bb:bb:bb:00:00:02' }));
+    const svar = await app.inject({ method: 'POST', url: '/api/outputs/lms:bb:bb:bb:00:00:02/control', headers, payload: { action: 'pause' } });
+    expect(svar.statusCode).toBe(200);
+    expect(lan.kall.find(k => k.cmd?.[0] === 'pause')?.url).toBe('http://192.168.1.21:9000');
+  });
+
   it('Lyrion-serverne fra Skjold-finner legges til av seg selv (samme server bare én gang), og DLNA-spilleren vises med hvor den ble funnet', async () => {
     const lan = falskHjemmenett();
     const { app } = await buildApp({

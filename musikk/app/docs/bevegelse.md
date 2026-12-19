@@ -32,9 +32,11 @@ Farten fra fingeren tas med i fjærene (`fart(vy)`), og `gummi()` gir motstand i
   web/Mac) spiller av eller pauser. En glass-ripple brer seg ut fra der du trykket: en ring av hvitt glass
   (fyll 10 % hvitt, kant 55 % hvitt, 2 pt) og en gyllen kjerne (Skjold-gull `#FFC247` på 16 %, kant 35 %) som henger
   litt etter. Bølgen tar 620 ms (kjernen 80 %) med kurven `bezier(.25,.55,.3,1)`, og når alltid hjørnet lengst unna.
-  I midten av bølgen toner en glassbrikke (64 pt, mørkt glass 38 %, lys kant) med spill- eller pauseikonet inn
+  Midt på omslaget, uansett hvor du trykker, toner en glassbrikke (64 pt, mørkt glass 38 %, lys kant) med spill- eller pauseikonet inn
   (`DUR.toning`), står 260 ms og toner ut (`DUR.middels`). Ikonet viser det som skjer: pause når musikken stoppes.
-  Tastatur og skjermleser gir bølge fra midten. Dra ned for å lukke virker som før, fordi et dra aldri blir et trykk.
+  Tastatur og skjermleser gir bølge fra midten. I stående Android-visning gjenkjenner Gesture Handler
+  et sveip ned fra toppen før rullefeltet tar over. Spilleren følger fingeren. Et kort drag fjærer tilbake.
+  Når du har rullet ned til sangtekst eller kø, ruller du først opp igjen. Neste sveip ned lukker spilleren.
   Kinomodus (telefon på tvers) beholder trykk = «bare omslaget».
 - **Køen** (`src/components/Ko.tsx`): dra i håndtaket for å sortere (middels dunk ved start, valg-dunk for hver
   ny plass, naboene glir unna med fjær), sveip mot venstre for å fjerne (advarsels-dunk, raden glir ut og naboene

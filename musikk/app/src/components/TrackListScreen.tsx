@@ -10,7 +10,7 @@ import { NATIVE_TABS } from '../nav';
 import { useBottomInset, useMainWidth } from './Shell';
 import { Platform } from 'react-native';
 const HOVER_SELECT = Platform.OS === 'web';
-import { ScrollView, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ScrollView, Share, StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api';
@@ -117,17 +117,16 @@ export function TrackListScreen({
       onPress: () => { select(); setSortKey(x.key); void setItem(sortStore, x.key === 'custom' ? null : x.key); },
     })),
   });
-  const { width } = useWindowDimensions();
+  const mainW = useMainWidth();
   const insets = useSafeAreaInsets();
   const currentId = useCurrentId();
   const isPlaying = usePlayerValue((s) => s.playing);
   const shuffleOn = usePlayerValue((s) => s.shuffle);
   const total = tracks?.reduce((sum, t) => sum + (t.durationMs ?? 0), 0);
   // iPad og brede vinduer (Apple Music): omslaget til venstre, tittel og knapper til høyre.
-  const wide = width >= 700;
+  const wide = mainW >= 700;
   // Bredden på hovedområdet (uten sidemenyen): omslaget vokser med den, 220–380 px.
-  const mainW = useMainWidth();
-  const coverSize = wide ? Math.round(Math.max(220, Math.min(mainW * 0.24, 380))) : Math.min(width * 0.62, 280);
+  const coverSize = wide ? Math.round(Math.max(220, Math.min(mainW * 0.24, 380))) : Math.min(mainW * 0.62, 280);
   // Brede skjermer: en kolonne til i sanglista (albumet i spillelister, artisten på albumsider).
   const column = wide && mainW >= 980 ? (numbered ? 'artist' as const : 'album' as const) : undefined;
   const titleSize = wide ? Math.round(Math.max(30, Math.min(coverSize * 0.14, 48))) : 30;

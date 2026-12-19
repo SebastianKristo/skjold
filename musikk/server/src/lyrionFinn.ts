@@ -91,7 +91,14 @@ export function udpFinnLyrion(ms = 1500, createSocket: () => UdpSocket = () => d
       so.bind(() => {
         try {
           so.setBroadcast(true);
-          so.send(Buffer.from('eIPAD\0NAME\0JSON\0', 'latin1'), LYRION_UDP_PORT, '255.255.255.255', (err) => { if (err) slutt(); });
+          const send = () => {
+            if (ferdig) return;
+            try {
+              so.send(Buffer.from('eIPAD\0NAME\0JSON\0', 'latin1'), LYRION_UDP_PORT, '255.255.255.255', (err) => { if (err) slutt(); });
+            } catch { slutt(); }
+          };
+          send();
+          if (ms >= 1000) setTimeout(send, 500).unref?.();
         } catch {
           slutt();
         }

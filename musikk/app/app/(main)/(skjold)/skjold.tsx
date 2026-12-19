@@ -1,18 +1,18 @@
+import { OpenPadSidebar } from '../../../src/components/PadSidebar';
 import { AndreSpillere } from '../../../src/skjold/AndreSpillere';
 import { getItem, setItem } from '../../../src/storage';
 import { festetRom, veksleFeste } from '../../../src/skjold/romvalg';
 import { Romoversikt } from '../../../src/skjold/Romoversikt';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useContext, useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { Glass } from '../../../src/components/Glass';
 import { Screen } from '../../../src/components/Screen';
-import { Icon } from '../../../src/components/Icon';
 import { Button, Empty, IconButton, Loading, T } from '../../../src/components/ui';
 import { api } from '../../../src/api';
 import { useQuery } from '../../../src/hooks';
 import { toast } from '../../../src/toast';
-import { colors, radius } from '../../../src/theme';
+import { colors } from '../../../src/theme';
 import { LAN_SOK, enhetsliste, useHuskedeEndret, type EnhetRad } from '../../../src/skjold/enheter';
 
 // Skjold-fanen: Skjold-enhetene på nettet (og de appen husker), med status, og rommene som spiller sammen.
@@ -21,6 +21,7 @@ import { LAN_SOK, enhetsliste, useHuskedeEndret, type EnhetRad } from '../../../
 const FESTET = 'skjold.festedeRom';
 
 export default function SkjoldFane() {
+  const openSidebar = useContext(OpenPadSidebar);
   const [festet, settFestet] = useState<string[] | null>(null);
   const [lagrer, settLagrer] = useState(false);
   useEffect(() => {
@@ -55,17 +56,6 @@ export default function SkjoldFane() {
   if (!LAN_SOK) {
     return (
       <Screen title="Skjold">
-        <View style={s.forklaring}>
-          <Icon name="speaker" size={28} color={colors.gold} />
-          <T size={18} weight="semibold">Skjold-enhetene styres fra appen</T>
-          <T size={14} color={colors.textDim} style={{ lineHeight: 21 }}>
-            En nettleser kan ikke lete etter enheter på hjemmenettet, og den får ikke snakke med dem direkte. Bruk Skjold Musikk på
-            iPhone, iPad, Android eller Mac for å se og styre Skjold-enhetene dine.
-          </T>
-          <T size={14} color={colors.textDim} style={{ lineHeight: 21 }}>
-            Hver enhet har også sin egen nettside. Bruk enhetens adresse med port 8765 på hjemmenettet.
-          </T>
-        </View>
         <AndreSpillere />
       </Screen>
     );
@@ -78,6 +68,7 @@ export default function SkjoldFane() {
       refreshing={trakk}
     >
       <View style={s.topp}>
+        {openSidebar ? <IconButton icon="sidebar" label="Vis sidemeny" onPress={openSidebar} /> : null}
         <T weight="extrabold" size={30} style={{ flex: 1, letterSpacing: -0.9 }}>Skjold</T>
         <Glass interactive radius={22} style={{ width: 44, height: 44 }}>
           <IconButton icon="plus" size={30} label="Legg til Skjold-enhet" onPress={leggTil} />
@@ -105,5 +96,4 @@ export default function SkjoldFane() {
 
 const s = StyleSheet.create({
   topp: { width: '92%', maxWidth: 720, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', marginTop: 6, marginBottom: 12 },
-  forklaring: { margin: 16, padding: 18, gap: 12, borderRadius: radius.lg, backgroundColor: colors.surface2 },
 });

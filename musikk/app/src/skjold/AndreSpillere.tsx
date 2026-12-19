@@ -1,7 +1,7 @@
 import { LyrionPaNettet, useLyrionPaNettet } from '../cast/LyrionPaNettet';
 import { useFocusEffect } from 'expo-router';
 import { useState, useCallback, useEffect } from 'react';
-import { View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { api } from '../api';
 import { finnPaNettet, LAN_SOK } from '../cast/lan';
 import type { EnhetRad } from './enheter';
@@ -30,6 +30,15 @@ export function AndreSpillere({ oppdatert }: { oppdatert?: EnhetRad[] }) {
   }, []));
   const server = useQuery(() => api.outputs(), [oppdatert], synlig && api.loggedIn);
   const lokal = useQuery(finnPaNettet, [oppdatert], synlig && LAN_SOK);
+  // På web finnes ingen lokal romliste som utløser oppdatering.
+  useEffect(() => {
+    if (!synlig) return;
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') { server.reload(); lokal.reload(); }
+    });
+    const timer = !LAN_SOK ? setInterval(server.reload, 10000) : undefined;
+    return () => { sub.remove(); clearInterval(timer); };
+  }, [synlig, server.reload, lokal.reload]);
   const direkte = useLyrionPaNettet(synlig && LAN_SOK, lokal.data);
   const valgt = usePlayerValue(s => s.output?.id);
   const kobler = usePlayerValue(s => s.connecting);
@@ -44,7 +53,6 @@ export function AndreSpillere({ oppdatert }: { oppdatert?: EnhetRad[] }) {
   if (!andre.length && !api.loggedIn && !LAN_SOK) return null;
   return <View style={{ margin: 16, gap: 10 }}>
     <T weight="bold" size={20}>Andre høyttalere</T>
-    {LAN_SOK && <LyrionPaNettet sok={direkte} />}
     {!andre.length && !direkte.url && <T color={colors.textDim} size={14}>{server.loading || lokal.loading ? 'Ser etter Lyrion og UPnP/DLNA …' :
       server.error ? 'Kunne ikke hente høyttalere fra serveren.' : 'Fant ingen Lyrion- eller UPnP/DLNA-spillere.'}</T>}
     {!!andre.length && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -91,6 +99,8 @@ export function AndreSpillere({ oppdatert }: { oppdatert?: EnhetRad[] }) {
       </View>;
     })}
     {feil && <T size={13}>{feil}</T>}
+    {LAN_SOK && (!!direkte.url || (!!lokal.data && !andre.some(o => o.connected && o.kind === 'squeezebox'))) &&
+      <LyrionPaNettet sok={direkte} />}
   </View>;
 }
 

@@ -6,7 +6,7 @@ import { DUR, KURVE, NATIVE, useReduceMotion } from '../motion';
 
 // Glass-ripple på store omslag: trykk = spill av / pause.
 // En myk ring av hvitt glass (med en svak gyllen kjerne) brer seg ut fra der fingeren traff,
-// og et lite spill- eller pauseikon i en glassbrikke toner inn og ut midt i bølgen.
+// og et lite spill- eller pauseikon i en glassbrikke toner inn og ut midt på omslaget.
 // Med «Reduser bevegelse» vokser ingenting: omslaget får bare en kort, rolig toning og ikonet.
 // Se docs/bevegelse.md.
 
@@ -84,10 +84,6 @@ export function GlassRipple({ size, rounded, playing, onToggle, children, style 
   const y = trykk?.y ?? size / 2;
   const radius = Math.hypot(Math.max(x, size - x), Math.max(y, size - y)) + 8;
   const d = radius * 2;
-  // Ikonet står i bølgens midte, men holdes helt inne på omslaget.
-  const ix = Math.min(Math.max(x, BRIKKE / 2 + 10), size - BRIKKE / 2 - 10);
-  const iy = Math.min(Math.max(y, BRIKKE / 2 + 10), size - BRIKKE / 2 - 10);
-
   // Interpolasjonene lages én gang. Nye noder ved hver tegning ville koblet fra verdiene og stoppet bølgen.
   const a = useMemo(() => ({
     ringSkala: bolge.interpolate({ inputRange: [0, 1], outputRange: [0.06, 1] }),
@@ -112,7 +108,7 @@ export function GlassRipple({ size, rounded, playing, onToggle, children, style 
     >
       {children}
       {trykk ? (
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: rounded, overflow: 'hidden' }]}>
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.omslag, { borderRadius: rounded }]}>
           {rolig ? (
             // Rolig: hele omslaget får et svakt glasslag som toner inn og ut, uten bevegelse.
             <Animated.View style={[StyleSheet.absoluteFill, s.roligLag, { opacity: a.roligLys }]} />
@@ -128,7 +124,7 @@ export function GlassRipple({ size, rounded, playing, onToggle, children, style 
               />
             </>
           )}
-          <Animated.View style={[s.brikke, { left: ix - BRIKKE / 2, top: iy - BRIKKE / 2, opacity: a.ikonLys, transform: [{ scale: a.ikonSkala }] }]}>
+          <Animated.View style={[s.brikke, { opacity: a.ikonLys, transform: [{ scale: a.ikonSkala }] }]}>
             <View style={s.brikkeGlans} />
             <Icon name={trykk.vis} size={26} color="#fff" />
           </Animated.View>
@@ -153,8 +149,8 @@ const s = StyleSheet.create({
     borderColor: 'rgba(255,194,71,0.35)',
   },
   roligLag: { backgroundColor: 'rgba(255,255,255,0.08)' },
+  omslag: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   brikke: {
-    position: 'absolute',
     width: BRIKKE,
     height: BRIKKE,
     borderRadius: BRIKKE / 2,

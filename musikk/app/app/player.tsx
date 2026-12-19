@@ -61,6 +61,36 @@ function barRect(width: number, height: number, bottom: number) {
 
 const SPRING = { damping: 32, stiffness: 300, mass: 1, overshootClamping: true, restDisplacementThreshold: 0.5, restSpeedThreshold: 0.5, useNativeDriver: true } as const;
 
+// Android kan overta rullingen før PanResponder rekker å se et raskt sveip.
+// Gjenkjenn derfor nedtrekket direkte i Android, kun i stående spiller.
+function SpillerSveip({ aktiv, children }: { aktiv: boolean; children: ReactNode }) {
+  const { GestureHandlerRootView, GestureDetector, Gesture } =
+    require('react-native-gesture-handler') as typeof import('react-native-gesture-handler');
+  const { drag, close } = useSheet();
+  const { height } = useWindowDimensions();
+  const ned = useMemo(() => Gesture.Pan()
+    .enabled(aktiv)
+    .maxPointers(1)
+    .activeOffsetY(12)
+    .failOffsetY(-8)
+    .failOffsetX([-12, 12])
+    .runOnJS(true)
+    .onUpdate(e => drag.setValue(Math.max(0, e.translationY)))
+    .onEnd((e, fullfort) => {
+      // Gesture Handler måler fart per sekund, slippSpiller bruker millisekunder.
+      const vy = e.velocityY / 1000;
+      if (fullfort && slippSpiller(e.translationY, vy, height)) close({ vy });
+      else fjaer(drag, 0, fullfort ? fart(vy) : 0).start();
+    }), [aktiv, drag, close, height, Gesture]);
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <GestureDetector gesture={ned}>
+        <View collapsable={false} style={{ flex: 1 }}>{children}</View>
+      </GestureDetector>
+    </GestureHandlerRootView>
+  );
+}
+
 function Sheet({ children }: { children: ReactNode }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -173,6 +203,7 @@ function PlayerBody() {
   // Dra ned for å lukke: siden følger fingeren når du står øverst, og lukkes om du drar langt eller fort nok.
   const { drag, close } = useSheet();
   const atTop = useRef(true);
+  const [vedToppen, setVedToppen] = useState(true);
   // Kø/Tekst virker som av/på: trykker du igjen på det du åpnet, rulles du tilbake til spilleren.
   const [opened, setOpened] = useState<'queue' | 'lyrics' | null>(null);
   // Mens vi ruller selv (etter et trykk) skal ikke rulle-hendelsene overstyre valget.
@@ -252,15 +283,11 @@ function PlayerBody() {
   const share = () => shareItem(t.podcast ? { kind: 'episode', title: t.title, artist: t.artist, image: t.coverId } : { kind: 'track', title: t.title, artist: t.artist, coverId: t.coverId });
   const upNext = st.queue.slice(st.index + 1, st.index + 21);
 
-  return (
-    <Animated.View {...pan.panHandlers} style={s.root}>
-      {/* Bakgrunn: omslaget, kraftig uskarpt, med mørk toning nedover (Spotify-farger uten å regne ut farger). */}
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: placeholderColor(t.albumId ?? t.id) }]} />
-      {cover ? <Image source={{ uri: cover }} style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.6 }] }]} blurRadius={Platform.OS === 'android' ? 25 : 90} contentFit="cover" transition={400} /> : null}
-      <LinearGradient colors={[colors.bg + '40', colors.bg + '8C', colors.bg + 'EB']} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
-
+  const android = Platform.OS === 'android';
+  const innhold = (
       <ScrollView ref={scroll} scrollEnabled={!scrollLaas && !drar} overScrollMode="never" showsVerticalScrollIndicator={false} scrollEventThrottle={16} onScroll={(e) => {
         const y = e.nativeEvent.contentOffset.y;
+        if (android && atTop.current !== (y <= 2)) setVedToppen(y <= 2);
         atTop.current = y <= 2;
         if (Date.now() < auto.current) return;
         // Ruller du selv, følger knappene med: tekst eller kø lyser når du er der.
@@ -272,12 +299,12 @@ function PlayerBody() {
         <View style={{ minHeight: height, paddingTop: insets.top + 6, paddingBottom: insets.bottom + 12, paddingHorizontal: 24 }}>
           <View>
             <GlassGroup spacing={10} style={s.top}>
-              <RoundButton icon="chevronDown" label="Lukk spilleren" onPress={() => close()} />
+              <RoundButton portrait icon="chevronDown" label="Lukk spilleren" onPress={() => close()} />
               <Pressable onPress={openAlbum} style={{ flex: 1, alignItems: 'center', paddingHorizontal: 8 }} accessibilityRole="link">
                 <T size={11} weight="semibold" color="rgba(255,255,255,0.7)" style={{ letterSpacing: 0.6 }}>SPILLER FRA</T>
                 <T size={14} weight="bold" numberOfLines={1}>{t.album ?? 'Biblioteket'}</T>
               </Pressable>
-              <RoundButton icon="more" label="Flere valg" onPress={() => trackMenu(t, { beforeNavigate: () => router.back() })} />
+              <RoundButton portrait icon="more" label="Flere valg" onPress={() => trackMenu(t, { beforeNavigate: () => router.back() })} />
             </GlassGroup>
           </View>
 
@@ -310,7 +337,7 @@ function PlayerBody() {
               </View>
 
               {/* Handlinger i rad (YT Music) */}
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -24, marginTop: 18 - 20, marginBottom: -20 }} contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 20, gap: 10 }}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -24, marginTop: 18 - 20, marginBottom: -20 }} contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 20, gap: android ? 6 : 10 }}>
                 {t.book ? (
                   <>
                     <Pill icon="list" label="Kapitler" onPress={chapterMenu} />
@@ -368,6 +395,15 @@ function PlayerBody() {
           </View>
         </View>
       </ScrollView>
+  );
+  return (
+    <Animated.View {...(android ? {} : pan.panHandlers)} style={s.root}>
+      {/* Bakgrunn: omslaget, kraftig uskarpt, med mørk toning nedover (Spotify-farger uten å regne ut farger). */}
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: placeholderColor(t.albumId ?? t.id) }]} />
+      {cover ? <Image source={{ uri: cover }} style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.6 }] }]} blurRadius={Platform.OS === 'android' ? 25 : 90} contentFit="cover" transition={400} /> : null}
+      <LinearGradient colors={[colors.bg + '40', colors.bg + '8C', colors.bg + 'EB']} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
+
+      {android ? <SpillerSveip aktiv={vedToppen && !scrollLaas}>{innhold}</SpillerSveip> : innhold}
       <MenuHost />
     </Animated.View>
   );
@@ -879,7 +915,18 @@ function BigLyrics() {
   );
 }
 
-function RoundButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+function RoundButton({ icon, label, onPress, portrait }: { icon: IconName; label: string; onPress: () => void; portrait?: boolean }) {
+  if (portrait && Platform.OS === 'android') {
+    const more = icon === 'more';
+    return (
+      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
+        style={[s.androidButton, { borderRadius: more ? 15 : 22 }]}>
+        <View style={more ? { transform: [{ rotate: '90deg' }] } : undefined}>
+          <Icon name={icon} color="#fff" size={22} strokeWidth={2.4} />
+        </View>
+      </Pressable>
+    );
+  }
   return (
     <Glass interactive radius={22} style={{ width: 44, height: 44 }}>
       <Pressable onPress={onPress} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} accessibilityRole="button" accessibilityLabel={label}>
@@ -903,6 +950,16 @@ function AdPills() {
 }
 
 function Pill({ icon, label, onPress, tint }: { icon: IconName; label: string; onPress: () => void; tint?: string }) {
+  if (Platform.OS === 'android') {
+    return (
+      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={{ justifyContent: 'center', height: 44 }}>
+        <View style={[s.pill, s.androidPill]}>
+          <Icon name={icon} size={20} color={tint ?? colors.text} strokeWidth={2.3} />
+          <T weight="semibold" size={14}>{label}</T>
+        </View>
+      </Pressable>
+    );
+  }
   return (
     <Glass interactive radius={22}>
       <Pressable onPress={onPress} style={s.pill} accessibilityRole="button" accessibilityLabel={label}>
@@ -1029,6 +1086,8 @@ const s = StyleSheet.create({
   cover: { shadowColor: '#000', shadowOpacity: 0.55, shadowRadius: 34, shadowOffset: { width: 0, height: 20 } },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 6 },
   saved: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.ok, alignItems: 'center', justifyContent: 'center' },
+  androidButton: { width: 50, height: 44, backgroundColor: '#2e2c30', alignItems: 'center', justifyContent: 'center' },
+  androidPill: { height: 36, paddingHorizontal: 12, gap: 6, backgroundColor: 'rgba(255,255,255,0.10)', borderRadius: 18 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingHorizontal: 16 },
   track: { height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.25)', overflow: 'hidden' },
   fill: { height: 4, backgroundColor: colors.text },

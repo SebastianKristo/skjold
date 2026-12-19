@@ -1,3 +1,4 @@
+import { quickGrid } from '../../../src/brettLayout';
 import { useLibraryVersion } from '../../../src/libraryVersion';
 import { useContentWidth } from '../../../src/components/Shell';
 import { go, goTab } from '../../../src/nav';
@@ -6,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { getItem, setItem } from '../../../src/storage';
 import { showMenu } from '../../../src/components/Menu';
 import { setWidgetRecent } from '../../../src/widgets';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -234,9 +235,7 @@ type QuickExtra = { kind: 'playlist' | 'album'; id: string; title: string; cover
 
 function QuickPages({ tracks, extras, width, onSwap }: { tracks: Track[]; extras: QuickExtra[]; width: number; onSwap?: (id: string) => void }) {
   const [page, setPage] = useState(0);
-  // Store skjermer (web, iPad, Mac): to rader med mindre fliser, flere sider ved siden av hverandre.
-  const big = useIsWide();
-  const rowsPer = big ? 2 : 3;
+  const { rowsPer, gap, tile, pageWidth } = quickGrid(width, Platform.OS === 'android', useIsWide());
   const per = rowsPer * 3;
   const pages: (Track | QuickExtra)[][] = [];
   // Hver side (3 × 3 som i YouTube Music): åtte sanger og én spilleliste eller ett album (annenhver).
@@ -252,10 +251,6 @@ function QuickPages({ tracks, extras, width, onSwap }: { tracks: Track[]; extras
     i += n;
   }
   for (const p of mixed) pages.push(p);
-  const gap = 6;
-  // Hele piksler: ellers runder Android av oppover, og den tredje flisen havner på neste linje.
-  const tile = Math.floor(Math.min(big ? 150 : 200, (width - 32 - gap * 2) / 3));
-  const pageWidth = tile * 3 + gap * 2;
   return (
     <View style={{ paddingTop: 16 }}>
       <ScrollView

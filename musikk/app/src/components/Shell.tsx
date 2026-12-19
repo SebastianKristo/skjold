@@ -1,3 +1,4 @@
+import { androidLayout } from '../brettLayout';
 import { useLibraryVersion } from '../libraryVersion';
 import { DEFAULT_LOGO } from '../logos';
 import { useDictation } from './SearchField';
@@ -37,7 +38,7 @@ const ALL_NAV: NavItem[] = [
   { href: '/new', label: 'Nytt', icon: 'grid', match: (p) => p.startsWith('/new') || p.startsWith('/genre') },
   { href: '/search', label: 'Søk', icon: 'search', match: (p) => p.startsWith('/search') || p.startsWith('/yubal') },
   { href: '/library', label: 'Bibliotek', icon: 'library', match: (p) => ['/library', '/album', '/artist', '/playlist', '/favorites'].some((x) => p.startsWith(x)) },
-  { href: '/podcasts', label: 'Podkaster', icon: 'mic', match: (p) => p.startsWith('/podcast') },
+  { href: '/podcasts', label: 'Media', icon: 'mic', match: (p) => p.startsWith('/podcast') },
   { href: '/books', label: 'Bøker', icon: 'book', match: (p) => p.startsWith('/book') || p.startsWith('/ebook') },
   // Skjold-enhetene: liste, enhetssiden og «Legg til Skjold-enhet» (app/(main)/(skjold)/).
   { href: '/skjold', label: 'Skjold', icon: 'speaker', match: (p) => p.startsWith('/skjold') },
@@ -70,7 +71,7 @@ export const useSidebarOpen = () => useSyncExternalStore((cb) => { sidebarSubs.a
 export const SIDEBAR_SPACE = 320 + 8 + 8;
 
 /** Bredden på innholdskortet (hovedområdet ved siden av sidemenyen). Utenfor det brede skallet: vindusbredden. */
-const MainWidth = createContext<number | null>(null);
+export const MainWidth = createContext<number | null>(null);
 export function useMainWidth() {
   const { width } = useWindowDimensions();
   return useContext(MainWidth) ?? width;
@@ -168,64 +169,45 @@ const M3 = { bar: colors.surface, container: colors.surface2, indicator: 'rgba(2
 const NAV_H = 76;
 const M3_MINI = 64;
 
-const RAIL_W = 96;
-
 // Bøker åpnes fra Bibliotek på Android, også når telefonen brettes ut.
 const androidFaner = [...TABS, SEARCH].filter(n => n.href !== '/books').map(n =>
   n.href === '/library' ? { ...n, match: (p: string) => n.match(p) || p.startsWith('/book') || p.startsWith('/ebook') } : n);
 
 function AndroidShell({ children }: { children: ReactNode }) {
   const { width } = useWindowDimensions();
-  if (width >= 600) return <AndroidRailShell>{children}</AndroidRailShell>;
-  return <AndroidBarShell>{children}</AndroidBarShell>;
-}
-
-/**
- * Medium bredde (600–839 dp: brettbar telefon brettet ut, telefon på tvers, lite nettbrett): navigasjonsskinne til
- * venstre i stedet for linjen nederst, som Material 3 anbefaler. Minispilleren ligger nederst i innholdet.
- */
-function AndroidRailShell({ children }: { children: ReactNode }) {
+  // Behold samme navigasjonsstabel når telefonen brettes ut og inn.
+  const enhet = usePathname() === '/skjold-enhet';
   const insets = useSafeAreaInsets();
   const hasTrack = usePlayerValue((s) => s.queue.length > 0);
-  const inset = insets.bottom + (hasTrack ? M3_MINI + 12 : 0) + 8;
+  const { rail, railWidth, contentWidth } = androidLayout(width, insets.left, insets.right, enhet);
+  const inset = enhet ? insets.bottom : insets.bottom + (rail ? 0 : NAV_H) + (hasTrack ? M3_MINI + 12 : 0) + 8;
   return (
     <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg }}>
-      <M3NavRail />
+      {rail && <M3NavRail width={railWidth} />}
       <View style={{ flex: 1 }}>
         {/* Skinnen tar venstre kant, så sidene skal ikke legge på mer der. */}
-        <SafeAreaInsetsContext.Provider value={{ ...insets, left: 0 }}>
-          <BottomInset.Provider value={inset}>{children}</BottomInset.Provider>
-          <View pointerEvents="box-none" style={[s.m3Bottom, { paddingBottom: insets.bottom }]}>
+        <SafeAreaInsetsContext.Provider value={rail ? { ...insets, left: 0 } : insets}>
+          <MainWidth.Provider value={contentWidth}>
+            <BottomInset.Provider value={inset}>{children}</BottomInset.Provider>
+          </MainWidth.Provider>
+          {!enhet && <View pointerEvents="box-none" style={[s.m3Bottom, rail && { paddingBottom: insets.bottom }]}>
             <M3MiniPlayer />
-          </View>
+            {!rail && <M3NavBar />}
+          </View>}
         </SafeAreaInsetsContext.Provider>
       </View>
     </View>
   );
 }
 
-function M3NavRail() {
+function M3NavRail({ width }: { width: number }) {
   const path = usePathname();
   const insets = useSafeAreaInsets();
   return (
-    <View style={[s.m3Rail, { width: RAIL_W + insets.left, paddingLeft: insets.left, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]} accessibilityRole="tablist">
-      {androidFaner.map((n) => <M3Tab key={n.href} n={n} active={n.match(path)} rail />)}
-    </View>
-  );
-}
-
-function AndroidBarShell({ children }: { children: ReactNode }) {
-  const insets = useSafeAreaInsets();
-  const hasTrack = usePlayerValue((s) => s.queue.length > 0);
-  const enhet = usePathname() === '/skjold-enhet';
-  const inset = enhet ? insets.bottom : NAV_H + insets.bottom + (hasTrack ? M3_MINI + 12 : 0) + 8;
-  return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <BottomInset.Provider value={inset}>{children}</BottomInset.Provider>
-      {!enhet && <View pointerEvents="box-none" style={s.m3Bottom}>
-        <M3MiniPlayer />
-        <M3NavBar />
-      </View>}
+    <View style={[s.m3Rail, { width: width + insets.left, paddingLeft: insets.left, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]} accessibilityRole="tablist">
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ alignItems: 'center', gap: 12 }}>
+        {androidFaner.map((n) => <M3Tab key={n.href} n={n} active={n.match(path)} rail />)}
+      </ScrollView>
     </View>
   );
 }
@@ -362,7 +344,7 @@ const NAV_TABS: { label: string; href: string; match: (p: string) => boolean }[]
   { label: 'Hjem', href: '/', match: (p) => p === '/' },
   { label: 'Nytt', href: '/new', match: (p) => p.startsWith('/new') },
   { label: 'Bibliotek', href: '/library', match: (p) => p.startsWith('/library') || p.startsWith('/browse') },
-  { label: 'Podkaster', href: '/podcasts', match: (p) => p.startsWith('/podcast') },
+  { label: 'Media', href: '/podcasts', match: (p) => p.startsWith('/podcast') },
   { label: 'Bøker', href: '/books', match: (p) => p.startsWith('/book') || p.startsWith('/ebook') },
   { label: 'Skjold', href: '/skjold', match: (p) => p.startsWith('/skjold') },
 ];

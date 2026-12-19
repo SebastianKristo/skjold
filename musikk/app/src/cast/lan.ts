@@ -1,7 +1,8 @@
+import { huskede } from '../skjold/enheter';
 import { api } from '../api';
 import type { Output, Track } from '../types';
 import { browse, lanFetch, ssdp, udpLyrion, LAN_SOK } from '../../modules/klang-lan';
-import { LokalLyrion, LYRION_MDNS, SKJOLD_MDNS, utgangerPaNettet } from './lanLogikk';
+import { LokalLyrion, medHuskedeRom, LYRION_MDNS, SKJOLD_MDNS, utgangerPaNettet } from './lanLogikk';
 import { LokalDlna, dlnaUtganger, isLanDlna, tilDlnaElement } from './dlnaLan';
 
 // «På dette nettet»: Skjold-enhetene, Lyrion-spillerne og DLNA-spillerne der telefonen eller Mac-en er (også borte
@@ -18,9 +19,9 @@ let leter: Promise<Output[]> | null = null;
 export function finnPaNettet(): Promise<Output[]> {
   if (!LAN_SOK) return Promise.resolve([]);
   leter ??= (async () => {
-    const [tjenester, udp, steder] = await Promise.all([browse([SKJOLD_MDNS, LYRION_MDNS], 2500), udpLyrion(1500), ssdp(2500)]);
+    const [tjenester, udp, steder, rom] = await Promise.all([browse([SKJOLD_MDNS, LYRION_MDNS], 2500), udpLyrion(1500), ssdp(2500), huskede().catch(() => [])]);
     const [lyrion, dlnaListe] = await Promise.all([
-      utgangerPaNettet(lanFetch, tjenester, udp),
+      utgangerPaNettet(lanFetch, medHuskedeRom(tjenester, rom), udp).catch(() => [] as Output[]),
       steder.length ? dlnaUtganger(lanFetch, steder, dlna.beskrivelser).catch(() => [] as Output[]) : Promise.resolve([] as Output[]),
     ]);
     return [...lyrion, ...dlnaListe];

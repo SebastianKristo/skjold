@@ -15,6 +15,21 @@ export type UdpLyrion = { host: string; port: number; name?: string };
 type Spiller = { playerid: string; name?: string; model?: string; modelname?: string; isplaying?: number; connected?: number; ip?: string };
 type SkjoldStatus = { name?: string; product?: string; lyrion_player?: string; lyrion_server?: string; rom?: string };
 
+// Bruk også rom som allerede er lagt til, når Bonjour mangler.
+// Bare svar fra enheten og Lyrion gir spillere i listen.
+export function medHuskedeRom(tjenester: Tjeneste[], rom: { vert: string; navn: string }[]): Tjeneste[] {
+  const ut = [...tjenester];
+  const sett = new Set(ut.filter(t => t.type.startsWith(SKJOLD_MDNS)).map(t => vert(t.host) + ':' + t.port));
+  for (const r of rom) {
+    if (sett.has(r.vert)) continue;
+    const m = /^(\[[a-f0-9:.%]+\]|[a-z0-9.-]+):(\d{1,5})$/i.exec(r.vert);
+    if (!m || +m[2] < 1 || +m[2] > 65535) continue;
+    sett.add(r.vert);
+    ut.push({ type: SKJOLD_MDNS, host: m[1], port: +m[2], name: r.navn });
+  }
+  return ut;
+}
+
 /** id for en utgang på dette nettet: «lan:<lyrion>#<spiller>». */
 export const lanId = (lyrion: string, player: string) => `lan:${lyrion}#${player}`;
 export const isLan = (id: string) => id.startsWith('lan:');
@@ -138,13 +153,16 @@ export const spillerAv = (id: string) => (isLan(id) ? parseLanId(id)?.player : i
  * under «Hjemme» (serveren styrer dem, med radio og alt), og «På dette nettet» viser bare det serveren ikke ser.
  */
 export function delOpp(hjemme: Output[], lokale: Output[]): { lokale: Output[]; hjemme: Output[] } {
-  const tilgjengelige = new Set(lokale.filter(o => o.connected).map(o => spillerAv(o.id)).filter(Boolean));
-  const server = hjemme.filter(o => (o.connected && o.tilgjengelig !== false) || !tilgjengelige.has(spillerAv(o.id)));
-  const kjent = new Set(server.map((o) => spillerAv(o.id)).filter(Boolean));
-  // DLNA: serveren har dlna:<udn>, appen landlna:<adresse> med udn.
-  const kjentDlna = new Set(hjemme.filter((o) => o.id.startsWith('dlna:')).map((o) => o.id.slice(5).toLowerCase()));
+  const identitet = (o: Output) => {
+    if (o.kind !== 'dlna') return spillerAv(o.id);
+    const udn = o.udn || (o.id.startsWith('dlna:') ? o.id.slice(5) : '');
+    return udn ? 'dlna:' + udn.replace(/^uuid:/i, '').toLowerCase() : undefined;
+  };
+  const tilgjengelige = new Set(lokale.filter(o => o.connected).map(identitet).filter(Boolean));
+  const server = hjemme.filter(o => (o.connected && o.tilgjengelig !== false) || !tilgjengelige.has(identitet(o)));
+  const kjent = new Set(server.map(identitet).filter(Boolean));
   return {
-    lokale: lokale.filter((o) => (o.kind === 'dlna' ? !(o.udn && kjentDlna.has(o.udn.toLowerCase())) : !kjent.has(spillerAv(o.id)))),
+    lokale: lokale.filter(o => !kjent.has(identitet(o))),
     hjemme: server,
   };
 }
