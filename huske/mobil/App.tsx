@@ -1,6 +1,7 @@
 import { NativeTabs } from 'expo-router/native-tabs'
 import { usePathname } from 'expo-router'
 import { feedback } from './feedback'
+import { request as hentApper } from './calendar'
 import { Profile } from './Profile'
 import { LinearGradient } from 'expo-linear-gradient'
 import { Image } from 'react-native'
@@ -9,6 +10,7 @@ import { Bear } from './Art'
 import { markHabit, streak, type Habit } from './plan'
 import React, { useEffect, useState } from 'react'
 import {
+  Linking,
   AppState,
   Alert,
   KeyboardAvoidingView,
@@ -1155,6 +1157,15 @@ function Planner() {
                     <T>Oppgaver og lister synkroniseres automatisk med Huske.</T>
                     <T c={dim} size={13}>{cloud.status}</T>
                     {!calendar.connection && !!calendar.status && <T c={gold} size={13}>{calendar.status}</T>}
+                    {chip('Oppdater Huske-serveren', async () => {
+                      if (!account.connection) return
+                      try {
+                        const svar = await hentApper(account.connection, '/api/apps')
+                        const lab = svar.apps.find((a: { id: string }) => a.id === 'lab')?.url
+                        if (!lab?.startsWith('https://')) throw new Error()
+                        await Linking.openURL(new URL('/oppdater/huske', lab).href)
+                      } catch { Alert.alert('Kunne ikke åpne Skjoldlab', 'Sjekk tilkoblingen i Skjold Cloud.') }
+                    })}
                     {chip('Synkroniser nå', cloud.retry)}
                     {chip(
                       calendar.connection ? 'Administrer Skjold Kalender' : calendar.finding || calendar.busy ? 'Kobler til Kalender …' : 'Koble til Skjold Kalender',

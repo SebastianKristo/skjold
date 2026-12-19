@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.27] – 19.12.2026 · Oppdater serveren fra den enkelte Skjold-appen
+- Administratorer kan bekrefte serveroppdateringen fra appen og følge omstarten i Skjoldlab. Krever tilkoblet Skjold Oppdaterer.
+
 ## [5.10.26] – 19.12.2026 · Oppdatering fra appen
 - Skjoldlab viser ikke lenger «Oppdateringen feilet» når Unraid henter samme versjon som allerede kjører. Du kan fortsatt se om en nyere utgave er på vei.
 

@@ -71,6 +71,31 @@ const status = (s) => writeFileSync(join(UPD, 'status.json'), JSON.stringify(s))
 
 /* ---------------- 1. Oppdatering fra mobil ---------------- */
 
+test('serverknapp krever administratorøkt, gyldig app, JSON og valgt passord', async () => {
+  const sti = '/api/system/update/tjeneste/';
+  assert.equal((await K(sti + 'drive')).status, 403);
+  assert.equal((await TW(sti + 'drive')).status, 403);
+  assert.equal((await A(sti + 'notat-db')).status, 404);
+  assert.equal((await A(sti + 'drive', 'POST')).status, 415);
+  assert.equal((await A(sti + 'drive', 'POST', {})).status, 403);
+  assert.equal((await A(sti + 'drive', 'POST', { password: 'testpassord1' })).status, 503);
+  assert.equal((await A('/oppdater/drive')).status, 200);
+  const { createServer } = await import('node:http');
+  const kall = [];
+  const server = createServer((req, res) => {
+    kall.push([req.method, req.url]);
+    res.writeHead(req.method === 'POST' ? 202 : 200);
+    res.end('{}');
+  });
+  const socket = join(UPD, 'skjold', 'oppdater.sock');
+  await new Promise((ok, feil) => server.once('error', feil).listen(socket, ok));
+  try {
+    assert.equal((await A(sti + 'drive')).status, 200);
+    assert.equal((await A(sti + 'drive', 'POST', { password: 'testpassord1', image: 'annet' })).status, 202);
+    assert.deepEqual(kall, [['GET', '/drive'], ['POST', '/drive']]);
+  } finally { server.close(); }
+});
+
 test('GET /api/system/version: kort svar med notes fra nyere versjoner, bare admin', async () => {
   const r = await TR('/api/system/version');
   assert.equal(r.status, 200, r.text);

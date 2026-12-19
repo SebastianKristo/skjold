@@ -1,3 +1,5 @@
+import { oppdateringsside } from '../../../src/core/oppdatering';
+import { Alert, Linking } from 'react-native';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import { api } from '../../../src/api';
@@ -80,6 +82,9 @@ export default function Me() {
           {!wide ? <Row icon="tag" title="Etiketter" onPress={() => router.push('/etiketter')} /> : null}
           <Row icon="trash" title="Papirkurv" onPress={() => router.push('/papirkurv')} />
           <Row icon="lock" title="Godkjenn innlogging" subtitle={godkjennTekst} onPress={() => router.push('/godkjenn')} />
+          <Row icon="settings" title="Oppdater Drive-serveren" subtitle="Bekreft i Skjoldlab" onPress={() => {
+            void oppdateringsside(api.client, 'drive').then(url => Linking.openURL(url)).catch(() => Alert.alert('Kunne ikke åpne Skjoldlab', 'Sjekk tilkoblingen i Skjold Cloud.'));
+          }} />
           <Row icon="settings" title="Innstillinger" subtitle="Tema, WebDAV, Mac og Windows, logg ut" onPress={() => router.push('/innstillinger')} last />
         </Card>
         <Kicker style={{ textAlign: 'center', marginTop: 24 }} color={colors.faint}>SKJOLD LAB</Kicker>

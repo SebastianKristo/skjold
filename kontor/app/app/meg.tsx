@@ -1,3 +1,5 @@
+import { oppdateringsside } from '../../../drive/app/src/core/oppdatering';
+import { Alert } from 'react-native';
 import { Linking, View } from 'react-native';
 import { router } from 'expo-router';
 import { visAlleNyheter } from '../src/components/NyheterArk';
@@ -20,6 +22,11 @@ export default function Meg() {
           <T size={12.5} mono color={colors.dim} numberOfLines={1}>{api.serverUrl.replace(/^https?:\/\//, '')}</T>
         </View>
       </View>
+      <Kort>
+        <FilRad navn="Oppdater Kontor-serveren" under="Bekreft i Skjoldlab" onPress={() => {
+          void oppdateringsside(api.client, 'kontor').then(url => Linking.openURL(url)).catch(() => Alert.alert('Kunne ikke åpne Skjoldlab', 'Sjekk tilkoblingen i Skjold Cloud.'));
+        }} sist />
+      </Kort>
       <Seksjon tittel="Filer">
         <Kort>
           <FilRad navn="Åpne en fil fra telefonen" under="Legg den i Drive, eller rediger og lagre den tilbake på telefonen" onPress={() => void velgFraTelefonen()} sist />

@@ -266,3 +266,34 @@ it('image-referanser med «..» avvises (ingen annen sti i Docker-API-et)', asyn
   }
   assert.equal(delRef('ghcr.io/sebastiankristo/skjold/musikk:latest').tag, 'latest');
 });
+
+it('tillater eldre Skriv kun med riktig navn og pakke', async () => {
+  const ref = 'ghcr.io/sebastiankristo/kobling-server:latest';
+  fd.leggTilImage(ref);
+  const id = fd.leggTilContainer('skjold-skriv', ref);
+  await oppd.godkjenn(id);
+  await assert.rejects(oppd.godkjenn(fd.leggTilContainer('annen', ref)), { status: 403 });
+});
+
+it('beholder andre containere ved navnekollisjon', async () => {
+  const id = fd.leggTilContainer('skjold-musikk-forrige', 'postgres:16');
+  await (await oppd.start(ids.musikk)).ferdig;
+  assert.equal(fd.medNavn('skjold-musikk-forrige').Id, id);
+  assert.equal(fd.medNavn('skjold-musikk').Id, ids.musikk);
+  assert.equal(oppd.jobber.get('skjold-musikk').tilstand, 'feilet');
+});
+
+import { labServer } from '../src/lab.js';
+it('Lab kan bare bytte kjørende tjenester med riktig navn og pakke', async () => {
+  const lab = labServer(oppd);
+  await new Promise(ok => lab.listen(0, '127.0.0.1', ok));
+  const post = app => fetch('http://127.0.0.1:' + lab.address().port + '/' + app, { method: 'POST' });
+  try {
+    fd.leggTilContainer('skjold-media', DRIVE);
+    for (const app of ['notat-db', 'oppdaterer', 'lab', 'docker-proxy']) assert.equal((await post(app)).status, 404);
+    assert.equal((await post('media')).status, 409);
+    assert.equal((await post('musikk')).status, 202);
+    await oppd.sisteJobb;
+    assert.equal(oppd.jobber.get('skjold-musikk').tilstand, 'ferdig');
+  } finally { lab.close(); }
+});
