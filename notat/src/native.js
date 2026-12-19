@@ -26,6 +26,7 @@ export const setBackHandler = f => { backHandler = f; };
 let started = false;
 export async function initNative() {
   if (started) return; started = true;
+  if (platform() === 'web') document.documentElement.dataset.web = '';
   externalLinks();
   // Mac: skjoldnotat://… kommer fra systemet via electron/main.cjs (open-url), for eksempel svaret fra Skjold Cloud
   desktop()?.onAppUrl?.(tilbake);

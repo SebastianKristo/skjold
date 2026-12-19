@@ -1850,13 +1850,14 @@ function Arbeidsflate({ økt, bytt }) {
       setSlashQ(''); setSlashSel(0); setSlash(type === 'p' ? i : null);
     };
     const sbW = Math.min(420, Math.max(220, prefs.sbWidth || 300));
+    const web = platform() === 'web';
     const isMac = /Mac/.test(navigator.platform) && /Electron/.test(navigator.userAgent);
     const macTaster = /Mac|iPad|iPhone/.test(navigator.platform);
     const nav = (k, label, ic, f, extra) => <div className={'press sb-rad' + (screen === k ? ' på' : '')} onClick={f || (() => { setScreen(k); setMenu(false); })}><span className="ik">{ic}</span><span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>{extra}</div>;
     const SKJERM = { home: ['Hjem', <Icon.home size={14} />], cal: ['Kalender', <Icon.cal size={14} />], inbox: ['Innboks', <Icon.inbox size={14} />], search: ['Søk', <Icon.search size={14} />], trash: ['Papirkurv', <Icon.trash size={14} />], graph: ['Sidekart', <Icon.graph size={14} />] };
     const erSide = t => (t.screen === 'page' || t.screen === 'db') && pages[t.pageId];
     const tabLabel = t => erSide(t) ? (pages[t.pageId].title || 'Uten tittel') : (SKJERM[t.screen] || SKJERM.home)[0];
-    const tabIcon = t => erSide(t) ? <PageIcon icon={pages[t.pageId].icon} size={14} /> : <span style={{ display: 'flex', color: 'var(--muted2)' }}>{(SKJERM[t.screen] || SKJERM.home)[1]}</span>;
+    const tabIcon = t => erSide(t) ? <PageIcon icon={pages[t.pageId].icon} size={web ? 18 : 14} /> : <span style={{ display: 'flex', color: 'var(--muted2)' }}>{(SKJERM[t.screen] || SKJERM.home)[1]}</span>;
     // Profilbildet øverst til høyre (som i de andre Skjold-tjenestene): rund avatar med Skjold-ringen. Trykk åpner
     // brukermenyen (samme som nederst i sidestolpen) under knappen; på nettbrett profilmenyen. Drar ikke vinduet.
     const toppProfil = str => {
@@ -2065,7 +2066,7 @@ function Arbeidsflate({ økt, bytt }) {
       {!sbHidden && nettbrett && nbAside}
       {!sbHidden && !nettbrett && <aside className="sidebar" style={{ width: sbW, flex: 'none', position: 'relative', boxShadow: 'inset -1px 0 0 var(--line)', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         {/* Øverst: trafikklysene (Mac), skjul sidestolpen, og innboks og ny side til høyre */}
-        <div className="drag" style={{ height: 44, flex: 'none', display: 'flex', alignItems: 'center', gap: 2, paddingTop: 'env(safe-area-inset-top)', paddingRight: 8, paddingLeft: isMac ? 'var(--trafikklys)' : 10 }}>
+        <div className={web ? 'drag web-topp' : 'drag'} style={{ height: web ? 56 : 44, flex: 'none', display: 'flex', alignItems: 'center', gap: 2, paddingTop: 'env(safe-area-inset-top)', paddingRight: 8, paddingLeft: isMac ? 'var(--trafikklys)' : 10 }}>
           {iconBtn('Skjul sidestolpen (⌘\\)', <Icon.panel size={18} />, () => setPref('sbHidden', true))}
           <span style={{ flex: 1 }} />
           {iconBtn('Innboks', <Icon.inbox size={18} />, () => setScreen('inbox'), unread > 0 && prikk)}
@@ -2112,19 +2113,19 @@ function Arbeidsflate({ økt, bytt }) {
           handlinger={isPg && (() => setHandlinger(true))}/>}
         {nettbrett && nbTopp}
         {/* Fanelinjen: tilbake og frem, fanene og ny fane. Appvelgeren og profilbildet til høyre. */}
-        {!nettbrett && <div className="drag" style={{ height: 44, flex: 'none', display: 'flex', alignItems: 'center', gap: 2, paddingTop: 'env(safe-area-inset-top)', paddingRight: 8, paddingLeft: sbHidden && isMac ? 'var(--trafikklys)' : 8, boxShadow: 'inset 0 -1px 0 var(--line)' }}>
+        {!nettbrett && <div className={web ? 'drag web-topp' : 'drag'} style={{ height: web ? 56 : 44, flex: 'none', display: 'flex', alignItems: 'center', gap: 2, paddingTop: 'env(safe-area-inset-top)', paddingRight: 8, paddingLeft: sbHidden && isMac ? 'var(--trafikklys)' : 8, boxShadow: 'inset 0 -1px 0 var(--line)' }}>
           {sbHidden && iconBtn('Vis sidestolpen (⌘\\)', <Icon.panel size={18} />, () => setPref('sbHidden', false))}
           {iconBtn('Tilbake (⌘[)', <Icon.chevronLeft size={15} />, goBack, null, !cur.back.length)}
           {iconBtn('Frem (⌘])', <Icon.chevron size={15} />, goFwd, null, !cur.fwd.length)}
           <div style={{ flex: '1 1 auto', minWidth: 0, display: 'flex', alignItems: 'center', gap: 2, overflow: 'hidden', marginLeft: 4 }}>
             {tabs.map(t => <div key={t.id} role="tab" aria-selected={t.id === cur.id} className={'nodrag fane' + (t.id === cur.id ? ' på' : '')} onClick={() => setActiveTab(t.id)} onAuxClick={e => e.button === 1 && closeTab(t.id)} title={tabLabel(t)}>
-              <span style={{ display: 'grid', placeItems: 'center', width: 16, flex: 'none' }}>{tabIcon(t)}</span>
+              <span style={{ display: 'grid', placeItems: 'center', width: web ? 20 : 16, flex: 'none' }}>{tabIcon(t)}</span>
               <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{tabLabel(t)}</span>
               <span className="lukk" title="Lukk fane (⌘W)" onClick={e => { e.stopPropagation(); closeTab(t.id); }}><Icon.close size={11} /></span></div>)}
             {iconBtn('Ny fane (⌘T)', <Icon.plus size={16} />, () => newTab())}
           </div>
           <Appvelger />
-          {toppProfil(26)}
+          {toppProfil(web ? 34 : 26)}
         </div>}
         {/* Toppfeltet for siden: brødsmuler og tilgang til venstre, del, lenke, favoritt og flere valg til høyre */}
         {!nettbrett && <div style={{ height: 44, flex: 'none', display: 'flex', alignItems: 'center', gap: 6, padding: '0 10px 0 14px' }}>
