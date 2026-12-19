@@ -63,11 +63,15 @@ class HuskeApi(val okt: Okt) {
         kall(metode, sti, body).let { if (it.isBlank()) JSONObject() else JSONObject(it) }
 
     suspend fun oppdateringsside(): Uri {
-        val apper = obj("GET", "/api/apps").optJSONArray("apps").objekter()
-        val lab = apper.firstOrNull { it.optString("id") == "lab" }
-            ?: throw HttpFeil("Fant ikke Skjoldlab i Skjold Cloud.")
-        val her = lab.optBoolean("her")
-        val base = Uri.parse(if (her) okt.server else lab.optString("url"))
+        // Lab krever nettleserøkt på /api/apps. Den separate Huske-serveren godtar appens token.
+        val helse = obj("GET", "/api/health?boot=1")
+        val her = helse.has("ready") && helse.has("steps")
+        val adresse = if (her) okt.server else {
+            val apper = obj("GET", "/api/apps").optJSONArray("apps").objekter()
+            apper.firstOrNull { it.optString("id") == "lab" }?.str("url")
+                ?: throw HttpFeil("Fant ikke Skjoldlab i Skjold Cloud.")
+        }
+        val base = Uri.parse(adresse)
         if (base.scheme != "https" || base.host.isNullOrBlank() || base.userInfo != null) {
             throw HttpFeil("Skjoldlab trenger en HTTPS-adresse i Skjold Cloud.")
         }
