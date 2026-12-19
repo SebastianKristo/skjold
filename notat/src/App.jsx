@@ -1,5 +1,5 @@
 import { Skole } from './Skole.jsx';
-import { ikoner } from './skole.mjs';
+import { ikoner, kapittel, startblokker } from './skole.mjs';
 import React, { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { C, EVENTS, INBOX, BLOCK_TYPES, BLOCK_COLORS, seedPages, seedRows, seedRecent, seedPrivate, seedAutomations, seedSchool, toIso } from './data.js';
@@ -623,7 +623,7 @@ function Arbeidsflate({ økt, bytt }) {
   const nySkoleside = (parent, title, skole) => {
     const id = 'p' + uid();
     const p = { parent, title, skole, icon: ikoner[skole.type], props: [], t: Date.now(),
-      blocks: [{ id: uid(), type: 'p', text: '' }] };
+      created: Date.now(), blocks: startblokker(skole.type, uid) };
     setData(d => ({ ...d, pages: { ...d.pages, [id]: p }, priv: parent ? d.priv : [id, ...d.priv],
       recent: [id, ...d.recent].slice(0, 12) }));
     if (parent) setExp(x => ({ ...x, [parent]:true }));
@@ -1150,7 +1150,7 @@ function Arbeidsflate({ økt, bytt }) {
 
   const Block = ({ b, i }) => {
     const key = pageId + i, open_ = !!tog[key], fg = fgOf(b.color);
-    const ed = (style, ph, phFokus) => <Editable readOnly={locked} text={b.text} placeholder={ph} phFokus={phFokus} autoFocus={focus && focus === b.id} stil style={{ ...style, ...(fg ? { color: fg } : {}), ...(b.align ? { textAlign: b.align } : {}) }}
+    const ed = (style, ph, phFokus) => <Editable readOnly={locked} text={b.text} placeholder={b.hint || ph} phFokus={b.hint ? false : phFokus} autoFocus={focus && focus === b.id} stil style={{ ...style, ...(fg ? { color: fg } : {}), ...(b.align ? { textAlign: b.align } : {}) }}
       onChange={t => { updBlock(i, { text: t }); if (slash === i) { if (t.startsWith('/') && !t.includes('\n')) { setSlashQ(t.slice(1)); setSlashSel(0); } else { setSlash(null); setSlashQ(''); } }
         else if (t === '/' && !b.text) { setSlashQ(''); setSlashSel(0); setSlash(i); } }} onKeyDown={onBlockKey(i, b)} linkify={linkify} onLink={(l, at) => onLink(l, at, i)} onTyped={onTyped(i)} onMath={m => setMathEd({ i, ...m })} view={view} unview={unview} />;
     const bg = b.type !== 'callout' && b.color?.startsWith('bg-') ? { background: C[b.color.slice(3)]?.bg, borderRadius: 5, padding: '0 6px', margin: '1px -6px' } : {};
@@ -1313,6 +1313,12 @@ function Arbeidsflate({ økt, bytt }) {
   const starters = [['Maler', <Icon.library size={15} />, () => setModal({ type: 'templates' })], ['Database', <Icon.db size={15} />, () => toDb('table')], ['Tavle', <span>▥</span>, () => toDb('board')],
     ['Skjema', <span>✎</span>, () => toDb('form')], ['KI-møtenotater', <Icon.mic size={15} />, () => setModal({ type: 'meeting' })], ['Spør KI', <span>✦</span>, () => setAi(true)], ['Importer', <Icon.download size={15} />, () => { setSettingsTab('import'); setSettings(true); }]];
   const PageView = () => { const bl = backlinks(pages, pageId, idx);
+    const andreBarn = children(pageId).filter(k => !(page.skole && pages[k].skole));
+    const nyttKapittel = () => {
+      const nye = kapittel(uid, 1 + page.blocks.filter(b => b.type === 'h2').length);
+      updPage(pageId, p => ({...p, blocks:[...p.blocks, ...nye]}));
+      setFocus(nye[0].id);
+    };
     return <div>
     {page.cover && <div style={{ position: 'relative', height: wide ? 220 : 160, background: coverCss(page.cover), backgroundSize: 'cover', backgroundPosition: 'center' }}>
       {!locked && <div className="cover-actions" style={{ position: 'absolute', right: 16, bottom: 12, display: 'flex', gap: 6 }}>
@@ -1322,9 +1328,9 @@ function Arbeidsflate({ økt, bytt }) {
     <div ref={skriveflate} onPointerDownCapture={() => {
       // WebKit kan treffe sideflaten først og det tomme feltet ved klikk, etter at fokus er borte.
       lukkVedTrykk.current = platform() === 'ios' && !!document.activeElement?.closest('.page-body .editable');
-    }} onKeyDown={flyttMellomFelt} className="page-body" style={{ padding: wide ? '0 0 30px' : '0 24px 30px', maxWidth: full ? 'none' : 760, margin: '0 auto', paddingLeft: wide ? 'clamp(64px, 8vw, 96px)' : nySkriv ? 26 : 24, paddingRight: wide ? 'clamp(64px, 8vw, 96px)' : nySkriv ? 26 : 24, fontFamily: pageFont, zoom: page.small ? .9 : undefined }}>
+    }} onKeyDown={flyttMellomFelt} data-skole={page.skole?.type} className="page-body" style={{ padding: wide ? '0 0 30px' : '0 24px 30px', maxWidth: full ? 'none' : page.skole?.type === 'skole' ? 1040 : page.skole ? 840 : 760, margin: '0 auto', paddingLeft: wide ? 'clamp(64px, 8vw, 96px)' : nySkriv ? 26 : 24, paddingRight: wide ? 'clamp(64px, 8vw, 96px)' : nySkriv ? 26 : 24, fontFamily: pageFont, zoom: page.small ? .9 : undefined }}>
     <div className="page-head" style={{ position: 'relative', paddingTop: page.cover ? 0 : page.skole ? 16 : wide ? 72 : 22 }}>
-      {page.icon !== 'doc' || locked ? <div onClick={() => !locked && setPicker({ id: pageId, inline: true })} title="Endre ikon" style={{ marginTop: page.cover ? -40 : 0, marginBottom: 8, cursor: locked ? 'default' : 'pointer', display: 'inline-block', position: 'relative', zIndex: 2 }}><PageIcon icon={page.icon} size={72} /></div> : null}
+      {page.icon !== 'doc' || locked ? <div onClick={() => !locked && setPicker({ id: pageId, inline: true })} title="Endre ikon" style={{ marginTop: page.cover ? -40 : 0, marginBottom: 8, cursor: locked ? 'default' : 'pointer', display: 'inline-block', position: 'relative', zIndex: 2 }}><PageIcon icon={page.icon} size={page.skole ? 52 : 72} /></div> : null}
       {/* Telefon: ikon, omslag og kommentar ligger under ⋯ (ingen verktøylinje på siden); kommentarene vises når de finnes */}
       {!wide && !locked && (n => n > 0 && <span className="press" onClick={() => setComments(true)} style={{ ...ghost, display: 'inline-flex', alignItems: 'center', gap: 6, margin: '0 0 6px -8px', fontFamily: 'var(--font)' }}><Icon.chat size={16} />{n} {n === 1 ? 'kommentar' : 'kommentarer'}</span>)(kommentarerPa(page).filter(c => !c.resolved).length)}
       {!locked && wide && !brett && <div className="head-actions" style={{ display: 'flex', gap: 2, marginBottom: 4, minHeight: 28, flexWrap: 'wrap', fontFamily: 'var(--font)' }}>
@@ -1373,9 +1379,10 @@ function Arbeidsflate({ økt, bytt }) {
       <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 8 }}>Kom i gang med</div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{starters.map(([l, ic, f]) => <span key={l} className="press" onClick={f} style={{ display: 'inline-flex', gap: 7, alignItems: 'center', height: 32, padding: '0 12px', borderRadius: 9, fontSize: 13.5, cursor: 'pointer', background: 'var(--s2)', boxShadow: 'inset 0 0 0 1px var(--line2)', color: 'var(--text3)' }}>{ic}{l}</span>)}</div>
     </div>}
-    {children(pageId).length > 0 && <div style={{ marginTop: 18, borderTop: '1px solid var(--line2)', paddingTop: 12, fontFamily: 'var(--font)' }}>
+    {page.skole?.type === 'forelesning' && !locked && <button className="sk-kapittel" onClick={nyttKapittel}>＋ Nytt kapittel</button>}
+    {andreBarn.length > 0 && <div style={{ marginTop: 18, borderTop: '1px solid var(--line2)', paddingTop: 12, fontFamily: 'var(--font)' }}>
       <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)', marginBottom: 4 }}>Undersider</div>
-      {children(pageId).map(id => <div key={id} className="press" onClick={() => open(id)} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '7px 4px', borderRadius: 6, cursor: 'pointer', fontSize: 15.5 }}>
+      {andreBarn.map(id => <div key={id} className="press" onClick={() => open(id)} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '7px 4px', borderRadius: 6, cursor: 'pointer', fontSize: 15.5 }}>
         <span style={{ width: 24, display: 'grid', placeItems: 'center', color: 'var(--muted2)' }}><PageIcon icon={pages[id].icon} size={18} /></span><span style={{ textDecoration: 'underline', textDecorationColor: 'var(--s7)', textUnderlineOffset: 3 }}>{pages[id].title || 'Uten tittel'}</span></div>)}
     </div>}
     {brett && !locked && !page.shared && <button className="br-under" onClick={() => newPage(pageId)}><Icon.plus size={18}/>Ny underside</button>}
