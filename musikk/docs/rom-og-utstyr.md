@@ -106,3 +106,7 @@ Uten tilgang kan du hente en kode under **Koble enhet** på kontosiden eller vel
 ### Squeezebox
 
 Under **Andre høyttalere → Lyrion** kan du pause, spille og dra i volumlinjen på kortet. Trykk på romnavnet eller bildet for å åpne spilleren. Der kan du dempe lyden, bytte spor og spole i spor med kjent varighet. **Velg som utgang** flytter Musikk-køen til spilleren. Å åpne siden endrer ikke køen. Dette gjelder også spillere funnet med en lokal Lyrion-adresse.
+
+### Justere equalizeren
+
+Dra på et bånd for å justere nivået. Siden står stille under draget. Slipp for å lagre, eller dra mellom båndene for å rulle videre. Pluss og minus justerer ett dB om gangen.

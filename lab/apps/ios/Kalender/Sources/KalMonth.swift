@@ -10,14 +10,37 @@ struct KalMonthView: View {
     @Environment(\.kalPageAnchor) private var pageAnchor: String?
     @MainActor private var s: KalStore { KalStore.shared }
 
+    @AppStorage("kal.monthAgenda") private var agenda = true
+    @Environment(\.kalPad42) private var pad
+    @Environment(\.kalFull43) private var hasPane
+
     var body: some View {
+        GeometryReader { geo in
+            if agenda && !hasPane && (!pad || KalWide43.shared.mode == "tlf") && geo.size.height >= 416 {
+                let key = pageAnchor ?? s.anchor
+                let rows = KalWeek35.rows(KalD.firstOfMonth(KalD.date(key)))
+                VStack(spacing: 0) {
+                    monthGrid
+                        .environment(\.kalCompactMonth, true)
+                        .environment(\.kalFull43, true)
+                        .frame(height: min(geo.size.height * 0.67, CGFloat(rows) * 47 + 24))
+                    KalSelectedDay(key: key)
+                }
+            } else {
+                let rows = KalWeek35.rows(KalD.firstOfMonth(KalD.date(pageAnchor ?? s.anchor)))
+                monthGrid.environment(\.kalTallMonth, pad && geo.size.height >= CGFloat(rows) * 202 + 28)
+            }
+        }
+    }
+
+    private var monthGrid: some View {
         let A: Date = KalD.date(pageAnchor ?? s.anchor)
         let first: Date = KalD.firstOfMonth(A)
         // Prompt 35: «Uken starter» (mandag/søndag).
         let start: Date = KalWeek35.start(first)
         let weeks: Int = KalWeek35.rows(first)
         let month: Int = KalD.month(first)
-        VStack(spacing: 0) {
+        return VStack(spacing: 0) {
             letters
             ForEach(0..<weeks, id: \.self) { (w: Int) in
                 KalMonthWeek(start: KalD.add(start, w * 7), month: month, showWeek: s.showWeeks, row: w, rows: weeks)
@@ -56,7 +79,7 @@ struct KalMonthWeek: View {
         HStack(alignment: .top, spacing: 0) {
             if showWeek {
                 // Prompt 35: ukenummeret i IBM Plex Mono 800, full tekstfarge, 12,5 pt, uten bakgrunn, kolonne 26 pt.
-                Text(String(KalWeek35.weekNo(start))).font(KalFont.monoHeavy(12.5)).foregroundStyle(t.ink)
+                Text(String(KalWeek35.weekNo(start))).font(KalFont.mono(11)).foregroundStyle(t.mut)
                     .frame(width: 26).padding(.top, 6)
                     .accessibilityLabel("Uke " + String(KalWeek35.weekNo(start)))
             }
@@ -74,6 +97,7 @@ struct KalMonthDay: View {
     /// Prompt 43: «Full skjerm» på iPad – trykk på en dag oppdaterer dagspanelet til høyre (ingen navigering).
     @Environment(\.kalFull43) private var full43
     @MainActor private var s: KalStore { KalStore.shared }
+    @Environment(\.kalCompactMonth) private var compact
     let day: Date
     let month: Int
     let sunday: Bool
@@ -90,7 +114,9 @@ struct KalMonthDay: View {
         let list: [KalEvent] = KalAb42.collapse(s.on(k))
         let label: String = KalD.fd(day) + ", " + String(list.count) + " hendelser"
         // Prompt 44: ikke en Button lenger (sveip ga også et trykk på dagen). Trykk → uke, hold inne → ny hendelse den dagen.
-        return cell(list)
+        return Group {
+            if compact { compactDay(list) } else { cell(list) }
+        }
             .onTapGesture { tap() }
             .onLongPressGesture(minimumDuration: 0.45, maximumDistance: 10) { hold() }
             .clipped()
@@ -121,6 +147,28 @@ struct KalMonthDay: View {
         } else {
             s.zoomTo("uke", day: k, origin: origin, inward: true)
         }
+    }
+
+    private func compactDay(_ list: [KalEvent]) -> some View {
+        let selected = key == s.anchor
+        let color = today ? t.red : t.ink
+        return VStack(spacing: 3) {
+            Text(String(KalD.dayOfMonth(day)))
+                .font(.subheadline.weight(selected || today ? .bold : .medium))
+                .foregroundStyle(selected ? t.bg : (today || sunday ? t.sunday : t.ink))
+                .frame(width: 28, height: 28)
+                .background(selected ? color : Color.clear, in: Circle())
+                .overlay(Circle().stroke(today && !selected ? t.acc : Color.clear))
+            HStack(spacing: 2) {
+                ForEach(list.prefix(3)) { event in
+                    Circle().fill(t.calColor(KalFag37.tint(s.cal(event.cal), event))).frame(width: 5, height: 5)
+                }
+            }.frame(height: 5)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .opacity(inMonth ? 1 : 0.4)
+        .contentShape(Rectangle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func cell(_ list: [KalEvent]) -> some View {
@@ -172,24 +220,32 @@ struct KalMonthChip: View {
     @Environment(\.kal) private var t
     let e: KalEvent
 
+    @Environment(\.kalTallMonth) private var tall
+
     var body: some View {
         let c: KalCal? = KalFag37.tint(KalStore.shared.cal(e.cal), e)
-        HStack(spacing: 3) {
-            // Prompt 42: trekk fra Abonnementer – logo (12 pt) + navn.
-            if KalAb42.isSub(e) && (e.ab42?.sum ?? 0) == 0 {
-                KalAbLogo42(e: e, size: 12)
-                Text(KalAb42.short(e)).font(KalFont.ui(9.5, .bold)).lineLimit(1)
-            } else {
-                KalBdText41.title(e, calName: c?.name ?? "").font(KalFont.ui(9.5, .bold)).lineLimit(1)
+        VStack(alignment: .leading, spacing: 2) {
+            if tall && !e.allDay {
+                Text(KalD.hm(e.startMin)).font(KalFont.mono(10))
+            }
+            HStack(spacing: 3) {
+                // Prompt 42: trekk fra Abonnementer – logo (12 pt) + navn.
+                if KalAb42.isSub(e) && (e.ab42?.sum ?? 0) == 0 {
+                    KalAbLogo42(e: e, size: 12)
+                    Text(KalAb42.short(e)).font(KalFont.ui(tall ? 11.5 : 9.5, .bold)).lineLimit(tall ? 2 : 1)
+                } else {
+                    KalBdText41.title(e, calName: c?.name ?? "").font(KalFont.ui(tall ? 11.5 : 9.5, .bold)).lineLimit(tall ? 2 : 1)
+                }
             }
         }
             .foregroundStyle(t.calText(c))
-            .padding(.horizontal, 4).padding(.vertical, 1)
+            .padding(.horizontal, 4).padding(.vertical, tall ? 4 : 1)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 4).fill(t.calTint(c, e.kind == "frist" ? 0.38 : 0.13)))
             // Prompt 44: trykk på en hendelse i måneden åpner detaljarket (ikke uke).
             .contentShape(Rectangle())
             .onTapGesture { open() }
+            .accessibilityLabel(e.title)
     }
 
     private func open() {
@@ -209,7 +265,7 @@ struct KalYearView: View {
     var body: some View {
         let y: Int = KalD.year(KalD.date(pageAnchor ?? s.anchor))
         ScrollView {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 16) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 146), spacing: 12, alignment: .top)], spacing: 12) {
                 ForEach(1...12, id: \.self) { (m: Int) in
                     KalMiniMonth(year: y, month: m,
                                  origin: UnitPoint(x: (CGFloat((m - 1) % 3) + 0.5) / 3, y: (CGFloat((m - 1) / 3) + 0.5) / 4))
@@ -244,6 +300,9 @@ struct KalMiniMonth: View {
                     }
                 }
             }
+            .padding(10)
+            .frame(maxWidth: .infinity, minHeight: 152, alignment: .topLeading)
+            .background(t.card, in: RoundedRectangle(cornerRadius: 16))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -270,5 +329,68 @@ struct KalMiniDay: View {
                 .frame(height: 15)
                 .background(Capsule().fill(today ? t.red : Color.clear))
         }
+    }
+}
+
+private struct KalTallMonthKey: EnvironmentKey { static let defaultValue = false }
+
+private struct KalCompactMonthKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var kalTallMonth: Bool {
+        get { self[KalTallMonthKey.self] }
+        set { self[KalTallMonthKey.self] = newValue }
+    }
+
+    var kalCompactMonth: Bool {
+        get { self[KalCompactMonthKey.self] }
+        set { self[KalCompactMonthKey.self] = newValue }
+    }
+}
+
+struct KalSelectedDay: View {
+    @Environment(\.kal) private var t
+    @MainActor private var s: KalStore { KalStore.shared }
+    let key: String
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Button { s.go(view: "dag", day: key) } label: {
+                    HStack(spacing: 5) {
+                        Text(KalD.cap(KalD.fd(KalD.date(key)))).font(.headline)
+                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(t.mut)
+                    }
+                }.buttonStyle(.plain).foregroundStyle(t.ink)
+                Spacer(minLength: 0)
+                if let wx = s.weather(key) {
+                    Image(systemName: KalWx.symbol(wx.kind)).foregroundStyle(KalWx.color(wx.kind, mut: t.mut))
+                    Text(String(wx.hi) + "°").font(.subheadline).foregroundStyle(t.mut)
+                }
+                Button { s.go(view: "uke", day: key) } label: {
+                    Image(systemName: "calendar.day.timeline.left").frame(width: 44, height: 44)
+                }.accessibilityLabel("Vis uken").foregroundStyle(t.acc)
+            }.padding(.leading, 16).padding(.trailing, 4)
+            Divider()
+            ScrollView {
+                if s.on(key).isEmpty {
+                    Button { s.newOn44(day: key) } label: {
+                        HStack(spacing: 16) {
+                            KalBear(size: 66)
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("Ingen planer").font(.headline).foregroundStyle(t.ink)
+                                Text("Legg til en hendelse").font(.subheadline).foregroundStyle(t.acc)
+                            }
+                        }.frame(maxWidth: .infinity).padding(.vertical, 16)
+                    }.buttonStyle(.plain)
+                } else {
+                    KalAgendaRows(key: key).padding(.horizontal, 14)
+                }
+            }.id(key)
+        }
+        .background(t.card, in: RoundedRectangle(cornerRadius: 22))
+        .padding(.horizontal, 10).padding(.top, 6)
     }
 }

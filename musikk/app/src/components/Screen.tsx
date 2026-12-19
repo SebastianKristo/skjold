@@ -78,7 +78,7 @@ function useTopGuard() {
 
 /** Felles side: stor tittel, valgfri tilbakeknapp og handlinger, rullbart innhold. */
 export function Screen({
-  title, back, actions, items, search, brand, bleed, children, onRefresh, refreshing = false, scroll = true, hideHeader = false, headerField, pinned, rulleflate: Rulleflate = ScrollView,
+  title, back, actions, items, search, brand, bleed, children, onRefresh, refreshing = false, scroll = true, scrollEnabled = true, hideHeader = false, headerField, pinned, rulleflate: Rulleflate = ScrollView,
 }: {
   title?: string;
   /** Hjem: logo til venstre og varsler/Recap/profil til høyre (som YT Music). */
@@ -93,6 +93,7 @@ export function Screen({
   onRefresh?: () => void;
   refreshing?: boolean;
   scroll?: boolean;
+  scrollEnabled?: boolean;
   /** Skjul navigasjonslinjen helt (Søk mens du skriver: feltet ligger rett under statuslinjen). */
   hideHeader?: boolean;
   rulleflate?: React.ComponentType<React.ComponentPropsWithRef<typeof ScrollView>>;
@@ -120,7 +121,7 @@ export function Screen({
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         {NATIVE_TABS ? <Stack.Screen options={{ headerShown: false }} /> : null}
-        <ScrollView onScroll={noteScroll} scrollEventThrottle={50} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
+        <ScrollView scrollEnabled={scrollEnabled} onScroll={noteScroll} scrollEventThrottle={50} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
           style={{ flex: 1 }}
           contentInsetAdjustmentBehavior="never"
           contentContainerStyle={{ paddingBottom: (NATIVE_TABS ? insets.bottom + 110 : 24) + bottomInset }}
@@ -171,7 +172,7 @@ export function Screen({
       <>
         <Stack.Screen options={options} />
         <SideSafe>
-          <ScrollView {...guard} scrollEventThrottle={50} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
+          <ScrollView scrollEnabled={scrollEnabled} {...guard} scrollEventThrottle={50} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
             style={{ flex: 1, backgroundColor: colors.bg }}
             contentInsetAdjustmentBehavior="automatic"
             contentContainerStyle={{ paddingTop: 4, paddingBottom: 24 }}
@@ -193,7 +194,7 @@ export function Screen({
         <SideSafe>
           <View style={{ flex: 1, backgroundColor: colors.bg }}>
             {pinned ? <View style={{ paddingTop: insets.top + 6, paddingBottom: 6, backgroundColor: colors.bg, zIndex: 2 }}>{pinned}</View> : <View style={{ height: insets.top }} />}
-            <Rulleflate {...guard} scrollEventThrottle={50} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
+            <Rulleflate scrollEnabled={scrollEnabled} {...guard} scrollEventThrottle={50} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
               style={{ flex: 1 }}
               contentInsetAdjustmentBehavior="never"
               contentContainerStyle={{ paddingBottom: insets.bottom + (PAD ? 110 : 120) }}
@@ -241,7 +242,7 @@ export function Screen({
         <Stack.Screen options={options} />
         <SideSafe bleed={bleed && scroll}>
         {scroll ? (
-          <ScrollView {...guard} scrollEventThrottle={50} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: colors.bg }} contentInsetAdjustmentBehavior={bleed ? 'never' : 'automatic'} contentContainerStyle={{ paddingBottom: bleed ? insets.bottom + 110 : PAD ? 110 : 24, ...(bleed ? { paddingLeft: insets.left, paddingRight: insets.right } : null) }} refreshControl={refresh}>
+          <ScrollView scrollEnabled={scrollEnabled} {...guard} scrollEventThrottle={50} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: colors.bg }} contentInsetAdjustmentBehavior={bleed ? 'never' : 'automatic'} contentContainerStyle={{ paddingBottom: bleed ? insets.bottom + 110 : PAD ? 110 : 24, ...(bleed ? { paddingLeft: insets.left, paddingRight: insets.right } : null) }} refreshControl={refresh}>
             {brand && title ? <T weight="extrabold" size={28} style={s.brandTitle}>{title}</T> : null}
             {children}
           </ScrollView>
@@ -293,7 +294,7 @@ export function Screen({
     );
   }
   return (
-    <Rulleflate onScroll={noteScroll} scrollEventThrottle={50} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
+    <Rulleflate scrollEnabled={scrollEnabled} onScroll={noteScroll} scrollEventThrottle={50} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
       style={{ flex: 1, backgroundColor: colors.bg }}
       contentContainerStyle={{ paddingBottom: 24 + bottomInset + kbAndroid }}
       scrollIndicatorInsets={{ bottom: bottomInset }}
