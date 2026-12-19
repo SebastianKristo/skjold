@@ -17,3 +17,16 @@ export function quickGrid(width: number, android: boolean, wide: boolean) {
   const tile = Math.max(1, Math.floor(Math.min(compact ? 150 : android ? 280 : 200, (width - 32 - gap * 2) / 3)));
   return { rowsPer, gap, tile, pageWidth: tile * 3 + gap * 2 };
 }
+
+// De delte rutene finnes i flere stabler. Velg fanens egen rot eksplisitt.
+export function androidFaneSti(sti: string) {
+  switch (sti) {
+    case '/': return '/(home)';
+    case '/library': return '/(library)/library';
+    case '/podcasts': return '/(podcasts)/podcasts';
+    case '/skjold': return '/(skjold)/skjold';
+    case '/search': return '/(search)/search';
+    case '/new': return '/(new)/new';
+    default: return sti;
+  }
+}

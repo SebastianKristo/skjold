@@ -22,6 +22,14 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'android-faner-0317',
+    versjon: '0.3.17',
+    tittel: 'Raskere fanebytte',
+    tekst: 'På Android beholder fanene innholdet og rulleposisjonen når du bytter mellom dem.',
+    illustrasjon: 'bevegelse',
+    plattformer: ['android'],
+  },
+  {
     id: 'media-spiller-0316',
     versjon: '0.3.16',
     tittel: 'Podkaster og radio i Media',
