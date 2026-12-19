@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { setStatusBar } from './native.js';
+import { platform, setStatusBar } from './native.js';
 
 // Innstillinger som gjelder denne enheten (ikke synkes): tema, kontrast, skriftstørrelse m.m.
 const KEY = 'marg:prefs';
@@ -20,7 +20,7 @@ export function usePrefs() {
     const mq = window.matchMedia('(prefers-color-scheme: light)');
     const paint = () => {
       const light = prefs.theme === 'light' || (prefs.theme === 'system' && mq.matches);
-      document.querySelector('meta[name=theme-color]')?.setAttribute('content', light ? '#ffffff' : '#0b0b0c');
+      document.querySelector('meta[name=theme-color]')?.setAttribute('content', light ? '#ffffff' : platform() === 'android' ? '#191919' : '#0b0b0c');
       setStatusBar(light);
     };
     paint();
