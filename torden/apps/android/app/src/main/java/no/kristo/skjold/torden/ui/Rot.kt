@@ -28,11 +28,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,11 +50,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -55,8 +68,8 @@ import no.kristo.skjold.torden.data.Tilstand
 import no.kristo.skjold.torden.data.Torden
 
 /* ---------------- Skjold Torden: skallet ----------------
-   Innloggingen, eller værsiden: én side per sted (Min posisjon først) som du blar mellom, med himmelen bak. Linja nederst
-   har kartknapp til venstre, sidepunkter i midten og listeknapp til høyre (TVSider.swift). Stedslista legges over, og
+   Innloggingen, eller værsiden: én side per sted (Min posisjon først) som du blar mellom, med himmelen bak. En flytende Material 3-verktøylinje
+   gir tilgang til kart, stedsvalg og liste. Stedslista legges over, og
    detaljarkene, månen, sola, dagsvarselet, kartet og MET mot ECMWF åpnes herfra. */
 
 /** Arkene som kan åpnes fra en side. */
@@ -92,7 +105,8 @@ fun Rot() {
 fun VaerRot() {
     val kontekst = LocalContext.current
     SisteHimmel.start(kontekst)
-    var visListe by remember { mutableStateOf(false) }
+    var visListe by rememberSaveable { mutableStateOf(false) }
+    var skjulSidepanel by rememberSaveable { mutableStateOf(false) }
     var ark by remember { mutableStateOf<Ark?>(null) }
     var kart by remember { mutableStateOf(false) }
     val sider = Torden.sider
@@ -123,10 +137,12 @@ fun VaerRot() {
     val dekket = ark != null || kart || visListe
 
     BoxWithConstraints(Modifier.fillMaxSize().background(T.bunn)) {
-        // Bred skjerm (nettbrett på tvers): lista fast til venstre og værsiden til høyre.
-        val bred = maxWidth >= 900.dp
+        // Foldbar telefon: bruk hele den åpne skjermen til værkort. En fast stedsliste får plass på store nettbrett.
+        val kanSidepanel = maxWidth >= 1200.dp
+        val sidepanel = kanSidepanel && !skjulSidepanel
+        val bred = maxWidth - (if (sidepanel) 341.dp else 0.dp) >= 600.dp && LocalDensity.current.fontScale < 1.5f
         Row(Modifier.fillMaxSize()) {
-            if (bred) {
+            if (sidepanel) {
                 Box(Modifier.width(340.dp).fillMaxHeight().background(Color(0xFF1A1F27))) {
                     Stedsliste(lukk = {}, apne = { id -> Torden.velg(id) }, smal = true, valgt = gjeldende?.id)
                 }
@@ -147,24 +163,18 @@ fun VaerRot() {
                         if (s != null) Side(s, apne = { ark = it }, apneKart = { kart = true }, bred = bred, stille = dekket || i != pager.currentPage)
                     }
                 }
-                if (bred) {
-                    // Kartknappen øverst til høyre (lista står allerede til venstre).
-                    Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 8.dp, end = 16.dp)) {
-                        GlassKnapp(44.dp, "Kart", { kart = true }) { GlyfIkon(Glyf.KART, 20.dp) }
-                    }
-                } else {
-                    Bunnlinje(
-                        sider = sider, valgt = pager.currentPage,
-                        velg = { i -> scope.launch { pager.animateScrollToPage(i) } },
-                        kart = { kart = true }, liste = { visListe = true },
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                    )
-                }
+                Bunnlinje(
+                    sider = sider, valgt = pager.currentPage,
+                    velg = { i -> scope.launch { pager.animateScrollToPage(i) } },
+                    kart = { kart = true },
+                    liste = { if (kanSidepanel) skjulSidepanel = !skjulSidepanel else visListe = true },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
             }
         }
         Toast(Modifier.align(Alignment.TopCenter))
 
-        AnimatedVisibility(visListe && !bred, enter = fadeIn(tween(220)) + scaleIn(initialScale = 1.04f), exit = fadeOut(tween(200)) + scaleOut(targetScale = 1.04f)) {
+        AnimatedVisibility(visListe, enter = fadeIn(tween(220)) + scaleIn(initialScale = 1.04f), exit = fadeOut(tween(200)) + scaleOut(targetScale = 1.04f)) {
             Stedsliste(lukk = { visListe = false }, apne = { id -> Torden.velg(id); visListe = false })
         }
         AnimatedVisibility(kart, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
@@ -201,31 +211,41 @@ fun VaerRot() {
     BackHandler(enabled = FeltRedigering.pa && ark == null && !kart) { FeltRedigering.pa = false }
 }
 
-/** Linja nederst: kart, sidepunktene og lista. */
+/** Material 3 Expressive sin flytende verktøylinje. Stedsvelgeren har plass til alle lagrede steder. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Bunnlinje(sider: List<Sted>, valgt: Int, velg: (Int) -> Unit, kart: () -> Unit, liste: () -> Unit, modifier: Modifier) {
-    Row(
-        modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 18.dp).padding(bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    var meny by remember { mutableStateOf(false) }
+    val sted = sider.getOrNull(valgt)
+    HorizontalFloatingToolbar(
+        expanded = true,
+        modifier = modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
     ) {
-        GlassKnapp(50.dp, "Kart", kart) { GlyfIkon(Glyf.KART, 22.dp) }
-        Spacer(Modifier.weight(1f))
-        if (sider.size > 1) {
-            Row(
-                Modifier.height(50.dp).glass(CircleShape).padding(horizontal = 18.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp),
-            ) {
-                sider.take(12).forEachIndexed { i, s ->
-                    val a = if (i == valgt) 1f else 0.4f
-                    Box(Modifier.size(14.dp, 30.dp).trykk { velg(i) }, contentAlignment = Alignment.Center) {
-                        if (s.id == Sted.GPS) GlyfIkon(Glyf.POSISJON, 11.dp, Color.White.copy(alpha = a))
-                        else Box(Modifier.size(8.dp).background(Color.White.copy(alpha = a), CircleShape))
-                    }
+        IconButton(onClick = kart, modifier = Modifier.semantics { contentDescription = "Kart" }) {
+            GlyfIkon(Glyf.KART, 23.dp)
+        }
+        Box {
+            TextButton(onClick = { meny = true }, enabled = sider.isNotEmpty(),
+                modifier = Modifier.widthIn(max = 166.dp).semantics { contentDescription = "Velg aktivt sted: ${sted?.navn ?: "Ingen steder"}" }) {
+                if (sted?.id == Sted.GPS) GlyfIkon(Glyf.POSISJON, 16.dp, T.gullLys)
+                Text(sted?.navn ?: "Steder", style = sora(14.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).padding(horizontal = 6.dp))
+                GlyfIkon(Glyf.NED, 12.dp, T.dempet)
+            }
+            DropdownMenu(expanded = meny, onDismissRequest = { meny = false }, containerColor = T.ark) {
+                sider.forEachIndexed { i, s ->
+                    DropdownMenuItem(
+                        text = { Text(s.navn, style = sora(15.sp)) },
+                        trailingIcon = if (i == valgt) ({ Text("✓", style = sora(17.sp, FontWeight.SemiBold, T.gullLys)) }) else null,
+                        onClick = { meny = false; velg(i) },
+                    )
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
-        GlassKnapp(50.dp, "Steder", liste) { GlyfIkon(Glyf.LISTE, 20.dp) }
+        IconButton(onClick = liste, modifier = Modifier.semantics { contentDescription = "Stedsliste" }) {
+            GlyfIkon(Glyf.LISTE, 23.dp)
+        }
     }
 }
 
@@ -235,7 +255,7 @@ fun Toast(modifier: Modifier = Modifier) {
     val t = Torden.toast
     AnimatedVisibility(t != null, modifier = modifier.statusBarsPadding().padding(top = 8.dp), enter = fadeIn() + slideInVertically { -it }, exit = fadeOut()) {
         Text(t ?: "", style = sora(15.sp, FontWeight.SemiBold),
-            modifier = Modifier.glass(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(50))
+            modifier = Modifier.tonalFlate(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(50))
                 .padding(horizontal = 18.dp, vertical = 10.dp))
     }
 }

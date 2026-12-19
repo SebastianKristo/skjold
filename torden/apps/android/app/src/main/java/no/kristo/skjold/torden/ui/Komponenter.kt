@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -42,6 +44,9 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
@@ -57,15 +62,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /* ---------------- Skjold Torden: felles byggeklosser for værsiden ----------------
-   Som TVKomponenter.swift i iOS-appen. Kortene er innhold (myk, mørk flate over himmelen, uten uskarphet: himmelen bak
-   er animert, og en uskarp flate måtte regnes ut på nytt for hvert kort i hver frame). Knappene, velgerne og linja
-   nederst er glass. Når det regner, har kortene dråper som har landet på dem, og nye dråper som lander mens du ser. */
-
-/** Hvor mye det regner på siden (0 = ikke). Kortene får dråper. */
-val LocalKortRegn = compositionLocalOf { 0f }
-
-/** Tiden (sekunder) for dråpene som lander på kortene, eller null når de står stille. */
-val LocalKortTid = compositionLocalOf<State<Float>?> { null }
+   Android bruker egne, tonale Material 3-flater. Himmelen er fortsatt animert med Tordens egen værmotor. */
 
 /** Himmelen og partiklene står stille (under et ark, i kartet, mens lista ligger over). */
 val LocalAnimasjonPause = compositionLocalOf { false }
@@ -102,152 +99,50 @@ fun animasjonsKlokke(aktiv: Boolean): State<Float> {
     return tid
 }
 
-/** Gir kortene på en side regnet og klokka for dråpene. */
+/** Fylte værkort. Den levende himmelen ligger bak kortene; dataflaten er rolig og ugjennomsiktig. */
 @Composable
-fun KortRegn(regn: Float, stille: Boolean, innhold: @Composable () -> Unit) {
-    val tid = animasjonsKlokke(regn > 0.01f && !stille)
-    CompositionLocalProvider(LocalKortRegn provides regn, LocalKortTid provides if (regn > 0.01f) tid else null) { innhold() }
-}
-
-/** Kortet på værsiden: avrundet, gjennomskinnelig flate over himmelen (og dråper når det regner). */
-@Composable
-fun Modifier.kort(radius: Dp = 22.dp): Modifier {
-    val regn = LocalKortRegn.current
-    val tid = LocalKortTid.current
-    val f = RoundedCornerShape(radius)
-    val tetthet = LocalDensity.current.density
-    return this
-        .clip(f)
-        .background(Color(0.11f, 0.14f, 0.2f).copy(alpha = 0.42f), f)
-        .then(
-            if (regn > 0.01f) Modifier.drawWithContent {
-                drawContent()
-                KortDraaper.tegnFaste(this, regn, tetthet)
-                tid?.let { t -> KortDraaper.tegnLevende(this, regn, t.value.toDouble(), tetthet) }
-            } else Modifier,
-        )
-}
+fun Modifier.kort(radius: Dp = 28.dp, tone: Color = T.kort, form: Shape = RoundedCornerShape(radius)): Modifier =
+    this.clip(form).background(tone, form)
 
 /** Flaten i detaljarkene (mørk grå, som en gruppert liste). */
 fun Modifier.arkFlate(radius: Dp = 22.dp): Modifier = this.background(Color.White.copy(alpha = 0.07f), RoundedCornerShape(radius))
 
-/** Regndråper på kortene. Samme regnestykke som TVKortDraaper og TVKortDrypp i iOS-appen. */
-object KortDraaper {
-    /** Dråper som har landet: flest langs toppen, færre lenger ned. Samme plass hver gang for samme størrelse. */
-    fun tegnFaste(d: DrawScope, regn: Float, tetthet: Float) = with(d) {
-        val b = size.width / tetthet
-        val h = size.height / tetthet
-        var tall: Long = (-0x61c8864680b583ebL) + Math.round(b.toDouble()) * 31 + Math.round(h.toDouble())
-        fun neste(): Double {
-            // Enkel, fast tallrekke (xorshift), så dråpene ligger likt hver gang.
-            tall = tall xor (tall shl 13)
-            tall = tall xor (tall ushr 7)
-            tall = tall xor (tall shl 17)
-            return java.lang.Long.remainderUnsigned(tall, 10_000).toDouble() / 10_000
-        }
-        val antall = ((b * h / 900) * (0.25 + 0.75 * regn)).toInt()
-        for (i in 0 until min(antall, 160)) {
-            val x = neste() * b
-            val r = neste()
-            val y = r * r * h
-            val dd = 1.6 + neste() * 2.6 * (1 - r * 0.5)
-            val lys = ((0.06 + neste() * 0.09) * (1 - r * 0.6)).toFloat()
-            val hoy = dd * (1 + neste() * 0.35)
-            drawOval(Color.White.copy(alpha = lys), Offset((x * tetthet).toFloat(), (y * tetthet).toFloat()),
-                Size((dd * tetthet).toFloat(), (hoy * tetthet).toFloat()))
-            if (dd > 2.6) {
-                drawOval(Color.White.copy(alpha = min(1f, lys * 1.8f)), Offset(((x + dd * 0.2) * tetthet).toFloat(), ((y + dd * 0.15) * tetthet).toFloat()),
-                    Size((dd * 0.35 * tetthet).toFloat(), (dd * 0.35 * tetthet).toFloat()))
-            }
-        }
-    }
-
-    /** Fast «tilfeldig» tall 0–1 for plass og runde. */
-    private fun tilfeldig(a: Int, b: Int, c: Int): Double {
-        var h = (a.toLong() * 73_856_093L) xor (b.toLong() * 19_349_663L) xor (c.toLong() * 83_492_791L)
-        h = h xor (h ushr 33)
-        h *= -0xae502812aa7333L
-        h = h xor (h ushr 33)
-        return java.lang.Long.remainderUnsigned(h, 10_000).toDouble() / 10_000
-    }
-
-    /** Dråper som lander mens du ser: treffet med en liten ring, blir liggende en stund og tørker bort. */
-    fun tegnLevende(d: DrawScope, regn: Float, t: Double, tetthet: Float) = with(d) {
-        val b = size.width / tetthet
-        val h = size.height / tetthet
-        val plasser = 3 + Math.round(5 * regn)
-        for (i in 0 until plasser) {
-            val periode = 3.5 + tilfeldig(i, 1, 7) * 4.5
-            val forskyvning = tilfeldig(i, 2, 7) * periode
-            val tidIRunden = t + forskyvning
-            val runde = (tidIRunden / periode).toInt()
-            val alder = tidIRunden - runde * periode
-            val liv = periode * 0.8
-            if (alder > liv) continue
-            val x = tilfeldig(i, runde, 3) * b
-            val r = tilfeldig(i, runde, 4)
-            val y = r * r * h * 0.85 + 2
-            val dd0 = 2.4 + tilfeldig(i, runde, 5) * 2.8
-            val inn = min(1.0, alder / 0.24)
-            val ut = if (alder > liv - 1.2) max(0.0, (liv - alder) / 1.2) else 1.0
-            val styrke = (0.14 * inn * ut).toFloat()
-            val dd = dd0 * (0.4 + 0.6 * inn)
-            val x0 = x - dd / 2
-            val y0 = y - dd / 2
-            drawOval(Color.White.copy(alpha = styrke), Offset((x0 * tetthet).toFloat(), (y0 * tetthet).toFloat()),
-                Size((dd * tetthet).toFloat(), (dd * 1.12 * tetthet).toFloat()))
-            if (dd > 2.6) {
-                drawOval(Color.White.copy(alpha = min(1f, styrke * 1.7f)), Offset(((x0 + dd * 0.2) * tetthet).toFloat(), ((y0 + dd * 0.15) * tetthet).toFloat()),
-                    Size((dd * 0.34 * tetthet).toFloat(), (dd * 0.34 * tetthet).toFloat()))
-            }
-            if (alder < 0.4) {
-                val p = alder / 0.4
-                val rr = dd0 * (0.6 + 1.7 * p)
-                drawOval(Color.White.copy(alpha = (0.14 * inn * (1 - p)).toFloat()), Offset(((x - rr) * tetthet).toFloat(), ((y - rr * 0.8) * tetthet).toFloat()),
-                    Size((rr * 2 * tetthet).toFloat(), (rr * 1.6 * tetthet).toFloat()), style = Stroke(tetthet))
-            }
-        }
-    }
-}
-
-/** Overskriften i et kort: ikon og tekst i store bokstaver, dempet. */
+/** Overskriften i et kort: ikon og tydelig, lesbar tekst. */
 @Composable
 fun KortTittel(ikon: Glyf, tekst: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        GlyfIkon(ikon, 13.dp, Color.White.copy(alpha = 0.6f))
-        Text(tekst.uppercase(), style = sora(13.sp, FontWeight.SemiBold, Color.White.copy(alpha = 0.6f)).copy(letterSpacing = 0.4.sp))
+        GlyfIkon(ikon, 16.dp, T.dempet)
+        Text(tekst, style = sora(14.sp, FontWeight.SemiBold, Color.White.copy(alpha = 0.9f)))
     }
 }
 
-/**
- * Velgeren med ikoner (Forhold / Nedbør / Vind). Det valgte er en myk, lys pille som glir mellom valgene, og en tynn
- * strek står mellom to valg som ikke er valgt (TVGlassVelger).
- */
+/** Material-valg med tydelig valgt tilstand og tilgjengelige etiketter. */
 @Composable
-fun GlassVelger(valg: String, valgene: List<Pair<String, Glyf>>, bredde: Dp = 52.dp, endre: (String) -> Unit) {
-    val i = valgene.indexOfFirst { it.first == valg }.coerceAtLeast(0)
-    val x by animateFloatAsState(i.toFloat(), spring(dampingRatio = 0.9f, stiffness = 900f), label = "pille")
-    Box(Modifier.background(Color.Black.copy(alpha = 0.12f), CircleShape).padding(4.dp)) {
-        // Pillen under ikonene.
-        Box(Modifier.offset(x = (bredde + 1.dp) * x).size(bredde, 34.dp).background(Color.White.copy(alpha = 0.2f), CircleShape))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            valgene.forEachIndexed { n, (id, g) ->
-                if (n > 0) {
-                    val strek = valgene[n - 1].first != valg && id != valg
-                    Box(Modifier.size(1.dp, 18.dp).background(Color.White.copy(alpha = if (strek) 0.22f else 0f)))
-                }
-                Box(Modifier.size(bredde, 34.dp).clip(CircleShape).trykk { if (id != valg) endre(id) }, contentAlignment = Alignment.Center) {
-                    GlyfIkon(g, 17.dp)
-                }
+fun TonalVelger(valg: String, valgene: List<Pair<String, Glyf>>, bredde: Dp = 48.dp, endre: (String) -> Unit) {
+    Row(Modifier.background(T.kontroll, RoundedCornerShape(24.dp)).padding(2.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        valgene.forEach { (id, g) ->
+            val etikett = when (id) {
+                "temp" -> "Forhold"; "rain" -> "Nedbør"; "wind" -> "Vind"
+                else -> id
+            }
+            IconToggleButton(
+                checked = id == valg, onCheckedChange = { if (id != valg) endre(id) },
+                modifier = Modifier.size(bredde, 48.dp).semantics { contentDescription = etikett },
+                colors = IconButtonDefaults.iconToggleButtonColors(
+                    containerColor = Color.Transparent, contentColor = Color.White,
+                    checkedContainerColor = T.gullLys, checkedContentColor = T.paGull),
+            ) {
+                GlyfIkon(g, 18.dp, if (id == valg) T.paGull else Color.White)
             }
         }
     }
 }
 
-/** Lukkeknappen av glass øverst til venstre i arkene. */
+/** Tonal lukkeknapp øverst til venstre i arkene. */
 @Composable
 fun LukkKnapp(handling: () -> Unit) {
-    GlassKnapp(44.dp, "Lukk", handling) { GlyfIkon(Glyf.KRYSS, 15.dp) }
+    TonalKnapp(44.dp, "Lukk", handling) { GlyfIkon(Glyf.KRYSS, 15.dp) }
 }
 
 /** Rad i en tabell (navn til venstre, verdi til høyre) med skillelinje. */

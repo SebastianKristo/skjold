@@ -412,7 +412,7 @@ private fun DagVarselArk(w: Vaer, start: Int) {
             Text("H:${F.grad(d.hi)}  L:${F.grad(d.lo)} · ${F.mm(w.dagsNedbor(d.date))} · ${F.prosent(d.precipProb)}", style = sora(14.sp, farge = T.dempet))
         }
     }
-    Row(Modifier.height(38.dp).glass(CircleShape).padding(3.dp)) {
+    Row(Modifier.height(38.dp).tonalFlate(CircleShape).padding(3.dp)) {
         listOf(false to "Perioder", true to "Time for time").forEach { (v, navn) ->
             Box(
                 Modifier.height(32.dp).background(if (v == timevis) Color.White.copy(alpha = 0.28f) else Color.Transparent, CircleShape)

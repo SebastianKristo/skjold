@@ -269,7 +269,7 @@ fun InnloggingSkjerm() {
         ) {
             Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (steg != Tilstand.SERVER) {
-                    GlassKnapp(44.dp, "Tilbake til serveradressen", { if (skjoldJobb != null) skjoldJobb?.cancel() else Torden.byttServer() }) {
+                    TonalKnapp(44.dp, "Tilbake til serveradressen", { if (skjoldJobb != null) skjoldJobb?.cancel() else Torden.byttServer() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White)
                     }
                 }
@@ -284,7 +284,7 @@ fun InnloggingSkjerm() {
             Text(undertekst, style = sora(16.sp, farge = T.dempet))
             if (steg != Tilstand.SERVER) {
                 Row(
-                    Modifier.glass(CircleShape).height(34.dp).padding(horizontal = 14.dp),
+                    Modifier.tonalFlate(CircleShape).height(34.dp).padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Box(Modifier.size(8.dp).background(T.gronn, CircleShape))
@@ -363,7 +363,7 @@ fun InnloggingSkjerm() {
             // Innloggingen er et valg: uten den henter appen været selv, og stedene lagres på enheten.
             Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(
-                    Modifier.fillMaxWidth().heightIn(min = 50.dp).glass(CircleShape).trykk { skjoldJobb?.cancel(); stoppKobling(); Torden.brukUtenInnlogging() },
+                    Modifier.fillMaxWidth().heightIn(min = 50.dp).tonalFlate(CircleShape).trykk { skjoldJobb?.cancel(); stoppKobling(); Torden.brukUtenInnlogging() },
                     contentAlignment = Alignment.Center,
                 ) { Text("Bruk uten innlogging", style = sora(15.sp, FontWeight.SemiBold)) }
                 Text("Uten innlogging henter Torden været rett fra MET Norway, og stedene lagres bare på denne enheten. Logg inn for å synke stedene og bruke Glimt.",
@@ -377,7 +377,7 @@ fun InnloggingSkjerm() {
 @Composable
 private fun KodePanel(kode: OppsettKode?, kontekst: android.content.Context, avbryt: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.fillMaxWidth().heightIn(min = 92.dp).glass(RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 92.dp).tonalFlate(RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
             when {
                 kode?.tilstand == "koblet" -> Text("Koblet", style = sora(24.sp, FontWeight.SemiBold, T.gronn))
                 !kode?.kode.isNullOrEmpty() -> Text(kode!!.kode!!, style = mono(34.sp, T.gullLys).copy(letterSpacing = 4.sp))
@@ -418,7 +418,7 @@ fun KantKnapp(tekst: String, handling: () -> Unit) {
 
 @Composable
 fun Segmenter(valg: List<String>, valgt: Int, endre: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().height(40.dp).glass(RoundedCornerShape(12.dp)).padding(3.dp)) {
+    Row(Modifier.fillMaxWidth().height(40.dp).tonalFlate(RoundedCornerShape(12.dp)).padding(3.dp)) {
         valg.forEachIndexed { i, t ->
             Box(
                 Modifier.weight(1f).fillMaxSize().background(if (i == valgt) Color.White.copy(alpha = 0.22f) else Color.Transparent, RoundedCornerShape(9.dp))
