@@ -10,7 +10,7 @@ const key = 'huske-kalender-sync'
 Manager.defineTask(key, async () => {
   try {
     if (AppState.currentState !== 'active') {
-      const c = await restore()
+      const c = await restore('lab')
       if (c) {
         const d = await runSync(c)
         if (d) await sync({ ...d, tasks: visible(d, scope(c)) })

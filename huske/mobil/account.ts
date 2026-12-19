@@ -1,17 +1,17 @@
-import { callback, discovery, destination } from './cloud'
+import { callback, discovery, destination, DiscoveryError, type Service } from './cloud'
 import * as Secure from 'expo-secure-store'
 import * as Crypto from 'expo-crypto'
 import { openAuthSessionAsync } from 'expo-web-browser'
 import { request, server, type Connection } from './calendar'
-const key = 'huske.kalender'
-export async function restore(): Promise<Connection | null> {
-  const saved = await Secure.getItemAsync(key)
+const key = (service: Service) => (service === 'huske' ? 'huske.konto' : 'huske.kalender')
+export async function restore(service: Service): Promise<Connection | null> {
+  const saved = await Secure.getItemAsync(key(service))
   if (!saved) return null
   const c = JSON.parse(saved)
   return { origin: server(c.origin), token: c.token, account: c.account }
 }
-export async function disconnect(c: Connection) {
-  await Secure.deleteItemAsync(key)
+export async function disconnect(c: Connection, service: Service) {
+  await Secure.deleteItemAsync(key(service))
   try {
     await request(c, '/finans/api/auth/logout', {})
     return true
@@ -19,15 +19,33 @@ export async function disconnect(c: Connection) {
     return false
   }
 }
-async function findServer() {
+async function findServer(service: Service) {
   const state = Crypto.randomUUID()
-  const result = await openAuthSessionAsync(discovery(state), callback)
+  const result = await openAuthSessionAsync(discovery(state, service), callback)
   if (result.type !== 'success') throw Error('Avbrutt')
-  return destination(result.url, state)
+  return destination(result.url, state, service)
 }
-export async function connect(input?: string): Promise<Connection> {
-  const origin = input === undefined ? await findServer() : server(input),
-    redirect = 'huske://auth',
+export async function connect(service: Service, input?: string): Promise<Connection> {
+  let origin: string
+  if (input === undefined) origin = await findServer(service)
+  else {
+    try {
+      origin = server(input)
+    } catch {
+      throw new DiscoveryError('Skriv en gyldig HTTPS-adresse uten sti.')
+    }
+  }
+  if (service === 'huske') {
+    const info = await request({ origin, token: '' }, '/api/discovery').catch(() => {
+      throw new DiscoveryError(
+        'Fikk ikke kontakt med Huske-serveren. Sjekk adressen og nettforbindelsen.'
+      )
+    })
+    if (info?.app !== 'huske') throw new DiscoveryError('Adressen tilhører ikke en Huske-server.')
+    if (!info.skjoldInnlogging)
+      throw new DiscoveryError('Koble Huske-serveren til Skjold Cloud i serverens innstillinger først.')
+  }
+  const redirect = 'huske://auth',
     client = 'huske'
   const state = Crypto.randomUUID(),
     code_verifier = Crypto.randomUUID() + Crypto.randomUUID()
@@ -50,16 +68,27 @@ export async function connect(input?: string): Promise<Connection> {
   if (
     returned.protocol !== 'huske:' ||
     returned.host !== 'auth' ||
-    returned.searchParams.get('state') !== state ||
-    !code
+    !['', '/'].includes(returned.pathname) ||
+    returned.username ||
+    returned.password ||
+    returned.hash ||
+    returned.searchParams.getAll('state').length !== 1 ||
+    returned.searchParams.get('state') !== state
   )
     throw Error('Avbrutt')
+  if (returned.searchParams.get('error') === 'access_denied') throw Error('Avbrutt')
+  if (returned.searchParams.has('error') || returned.searchParams.getAll('code').length !== 1 || !code)
+    throw new DiscoveryError(
+      'Serveren kunne ikke godkjenne innloggingen. Kontroller tilgangen i Skjold Cloud.'
+    )
   const response = await request({ origin, token: '' }, '/api/auth/token', {
     client,
     redirect,
     code,
     code_verifier,
-    device: 'Huske mobil',
+    device: 'Huske',
+  }).catch(() => {
+    throw new DiscoveryError('Serveren kunne ikke fullføre innloggingen. Prøv å logge inn på nytt.')
   })
   if (!response || typeof response.token !== 'string' || !response.token) throw Error('Mangler tilgang')
   const c = {
@@ -67,8 +96,10 @@ export async function connect(input?: string): Promise<Connection> {
     token: response.token,
     account: response.user?.id == null ? undefined : String(response.user.id),
   }
-  await Secure.setItemAsync(key, JSON.stringify(c), {
+  await Secure.setItemAsync(key(service), JSON.stringify(c), {
     keychainAccessible: Secure.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+  }).catch(() => {
+    throw new DiscoveryError('Kunne ikke lagre innloggingen. Lås opp telefonen og prøv igjen.')
   })
   return c
 }

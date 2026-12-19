@@ -25,7 +25,8 @@ import {
   type ViewStyle,
 } from 'react-native'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useCalendar } from './useCalendar'
+import { SkjoldKontoMerke, SkjoldLoginKnapp } from './SkjoldLoginKnapp'
+import { useAccount, useCalendar } from './useCalendar'
 import { randomUUID } from 'expo-crypto'
 import { useSync } from './useSync'
 import { attach, visible, removeTask } from './reconcile'
@@ -234,16 +235,19 @@ function Planner() {
   const [notice, notify] = useState('')
   const [refresh, wake] = useState(0)
   const calendar = useCalendar(day, refresh)
+  const huske = useAccount('huske')
+  const [calendarSetup, setCalendarSetup] = useState(false)
+  const account = calendarSetup ? calendar : huske
   const [accountOpen, showAccount] = useState(false)
   const [advanced, more] = useState(false)
   const [started, begin] = useState(false)
   const [setupError, setupIssue] = useState('')
   useEffect(() => {
-    if (!web && !calendar.busy && stored && !started) {
+    if (!web && !huske.busy && stored && !started) {
       begin(true)
-      if (!stored.setupDone && !calendar.connection) showAccount(true)
+      if (!stored.setupDone && !huske.connection) showAccount(true)
     }
-  }, [calendar.busy, stored, started, calendar.connection])
+  }, [huske.busy, stored, started, huske.connection])
   const bridge = useSync(
     calendar.connection,
     stored,
@@ -457,21 +461,24 @@ function Planner() {
     setupIssue('')
     addressChange('')
   }
-  function openProfile() {
+  function openProfile(forCalendar = false) {
+    setCalendarSetup(forCalendar)
+    addressChange('')
+    setupIssue('')
     more(false)
     showAccount(true)
   }
   const avatar = !web && (
     <Btn
       label={
-        calendar.connection
-          ? 'Skjold Cloud, ' + (calendar.identity?.name ?? 'konto')
+        huske.connection
+          ? 'Skjold Cloud, ' + (huske.identity?.name ?? 'konto')
           : 'Logg inn med Skjold Cloud'
       }
-      go={openProfile}
+      go={() => openProfile()}
       style={{ ...center, width: 48, height: 48 }}
     >
-      <Profile identity={calendar.identity} connection={calendar.connection} />
+      <Profile identity={huske.identity} connection={huske.connection} />
     </Btn>
   )
   const exists = tasks.some((t) => t.id === draft?.id)
@@ -761,7 +768,7 @@ function Planner() {
               <Btn
                 material
                 label="Skjold Kalender"
-                go={() => (calendar.origin ? showSettings(!settings) : openProfile())}
+                go={() => (calendar.origin ? showSettings(!settings) : openProfile(true))}
                 style={{
                   ...spread,
                   minHeight: 50,
@@ -1057,7 +1064,7 @@ function Planner() {
         visible={accountOpen}
         animationType={reduced ? 'none' : 'slide'}
         onRequestClose={() => {
-          if (!calendar.busy) finishSetup()
+          if (!account.busy) finishSetup()
         }}
         presentationStyle="fullScreen"
       >
@@ -1066,7 +1073,7 @@ function Planner() {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
           <LinearGradient
-            colors={['#39345E', '#704723', bg]}
+            colors={['#61431C', '#31251B', bg]}
             start={{ x: 0, y: 0 }}
             end={{ x: 0.9, y: 0.72 }}
             style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 360 }}
@@ -1090,61 +1097,76 @@ function Planner() {
           >
             <View style={spread}>
               <View style={row}>
-                <Icon name="mark" color={gold} />
+                <SkjoldKontoMerke hoyde={20} />
                 <T b>Skjold Cloud</T>
               </View>
-              {!calendar.busy &&
-                (data.setupDone || calendar.connection) &&
+              {!account.busy &&
+                (data.setupDone || account.connection || calendarSetup) &&
                 action('Lukk konto', finishSetup, 'close')}
             </View>
             <View style={{ ...center, flex: 1, minHeight: 132 }}>
-              {calendar.connection ? (
-                <Profile size={108} identity={calendar.identity} connection={calendar.connection} />
+              {account.connection ? (
+                <Profile size={108} identity={account.identity} connection={account.connection} />
               ) : (
-                <Bear />
+                <Image
+                  accessible={false}
+                  source={require('./assets/icon.png')}
+                  style={{ width: 96, height: 96, borderRadius: 22, borderCurve: 'continuous' }}
+                />
               )}
             </View>
-            {calendar.connection ? (
+            {account.connection ? (
               <>
                 <T b size={30}>
-                  {calendar.identity?.name ?? 'Skjold-konto'}
+                  {account.identity?.name ?? 'Skjold-konto'}
                 </T>
-                <View style={{ backgroundColor: panel, borderRadius: 20, padding: 18, gap: 12 }}>
-                  <View style={row}>
-                    <Icon name="calendar" color={gold} />
-                    <T b>Skjold Kalender</T>
+                {!calendarSetup ? (
+                  <View style={{ gap: 14 }}>
+                    <T c={dim}>{account.connection.origin}</T>
+                    <T>Du er logget inn i Huske. Oppgavene lagres på denne enheten.</T>
+                    {chip(
+                      calendar.connection ? 'Administrer Skjold Kalender' : 'Koble til Skjold Kalender',
+                      () => openProfile(true)
+                    )}
                   </View>
-                  <T size={13} c={dim}>
-                    {calendar.origin}
-                  </T>
-                  <T c={calendar.loadError ? gold : ink}>
-                    {calendar.loadError || 'Kalenderen er koblet til.'}
-                  </T>
-                  {bridge.owner && (
-                    <View style={spread}>
-                      <View style={{ flex: 1 }}>
-                        <T>Automatisk toveissynk</T>
-                      </View>
-                      <Switch
-                        accessibilityLabel="Automatisk toveissynk"
-                        trackColor={{ true: '#D9A441' }}
-                        value={bridge.enabled}
-                        onValueChange={toggleSync}
-                      />
+                ) : (
+                  <View style={{ backgroundColor: panel, borderRadius: 20, padding: 18, gap: 12 }}>
+                    <View style={row}>
+                      <Icon name="calendar" color={gold} />
+                      <T b>Skjold Kalender</T>
                     </View>
-                  )}
-                  {bridge.enabled && !!bridge.status && (
-                    <T size={13} c={gold}>
-                      {bridge.status}
+                    <T size={13} c={dim}>
+                      {calendar.origin}
                     </T>
-                  )}
-                </View>
-                {!calendar.busy && (
+                    <T c={calendar.loadError ? gold : ink}>
+                      {calendar.loadError || 'Kalenderen er koblet til.'}
+                    </T>
+                    {bridge.owner && (
+                      <View style={spread}>
+                        <View style={{ flex: 1 }}>
+                          <T>Automatisk toveissynk</T>
+                        </View>
+                        <Switch
+                          accessibilityLabel="Automatisk toveissynk"
+                          trackColor={{ true: '#D9A441' }}
+                          value={bridge.enabled}
+                          onValueChange={toggleSync}
+                        />
+                      </View>
+                    )}
+                    {bridge.enabled && !!bridge.status && (
+                      <T size={13} c={gold}>
+                        {bridge.status}
+                      </T>
+                    )}
+                  </View>
+                )}
+                {!account.busy && (
                   <>
                     {chip('Til Huske', finishSetup, true)}
-                    {chip('Logg ut', () => {
+                    {chip(calendarSetup ? 'Koble fra Kalender' : 'Logg ut av Huske', () => {
                       showSettings(false)
-                      void calendar.logout()
+                      void account.logout()
                     })}
                   </>
                 )}
@@ -1152,70 +1174,63 @@ function Planner() {
             ) : (
               <>
                 <T b size={34}>
-                  Velkommen til Huske
+                  {calendarSetup ? 'Koble til Kalender' : 'Velkommen til Huske'}
                 </T>
                 <T c={dim}>
-                  Logg inn med Skjold Cloud for å hente avtalene dine fra Skjold Kalender. Påminnelser
-                  blir på enheten til du velger å dele dem.
+                  {calendarSetup
+                    ? 'Hent avtaler fra Skjold Kalender via Skjoldlab. Dette er valgfritt.'
+                    : 'Logg inn med Skjold for å finne Huske-serveren din. Du kan også bruke appen lokalt.'}
                 </T>
-                {!calendar.busy && (
+                {!account.busy && advanced && (
+                  <View
+                    style={{
+                      ...row,
+                      backgroundColor: field.backgroundColor,
+                      borderRadius: field.borderRadius,
+                      paddingLeft: 14,
+                    }}
+                  >
+                    <Icon name="home" color={dim} />
+                    <TextInput
+                      autoCorrect={false}
+                      autoCapitalize="none"
+                      keyboardType="url"
+                      style={{ ...field, flex: 1 }}
+                      accessibilityLabel={calendarSetup ? 'Skjoldlab-adresse' : 'Huske-server'}
+                      placeholderTextColor={dim}
+                      placeholder={
+                        calendarSetup ? 'https://lab.eksempel.no' : 'https://huske.eksempel.no'
+                      }
+                      value={address}
+                      onChangeText={addressChange}
+                    />
+                  </View>
+                )}
+                <SkjoldLoginKnapp
+                  laster={account.busy}
+                  onPress={() => {
+                    feedback('action')
+                    void account.login(advanced ? address : undefined)
+                  }}
+                />
+                {!account.busy && (
                   <>
-                    {advanced && (
-                      <View
-                        style={{
-                          ...row,
-                          backgroundColor: field.backgroundColor,
-                          borderRadius: field.borderRadius,
-                          paddingLeft: 14,
-                        }}
-                      >
-                        <Icon name="home" color={dim} />
-                        <TextInput
-                          autoCorrect={false}
-                          autoCapitalize="none"
-                          keyboardType="url"
-                          style={{ ...field, flex: 1 }}
-                          accessibilityLabel="Skjoldlab-adresse"
-                          placeholderTextColor={dim}
-                          placeholder="https://lab.eksempel.no"
-                          value={address}
-                          onChangeText={addressChange}
-                        />
-                      </View>
-                    )}
                     <Btn
-                      label="Logg inn med Skjold"
-                      go={() => void calendar.login(advanced ? address : undefined)}
-                      style={{
-                        ...center,
-                        flexDirection: 'row',
-                        gap: 10,
-                        backgroundColor: '#FFFFFF',
-                        borderRadius: 32,
-                        minHeight: 56,
-                      }}
-                    >
-                      <Icon name="mark" color={bg} />
-                      <T b c={bg}>
-                        Logg inn med Skjold
-                      </T>
-                    </Btn>
-                    <Btn
-                      label="Avanserte valg"
+                      label={advanced ? 'Finn server automatisk' : 'Avanserte valg'}
                       go={() => more(!advanced)}
                       style={{ ...center, minHeight: 44 }}
                     >
                       <T c={gold}>{advanced ? 'Finn server automatisk' : 'Avanserte valg'}</T>
                     </Btn>
-                    {chip('Bruk Huske lokalt', finishSetup)}
+                    {chip(calendarSetup ? 'Tilbake til Huske' : 'Bruk Huske lokalt', finishSetup)}
                   </>
                 )}
               </>
             )}
-            {calendar.busy && <T>Kobler til …</T>}
-            {!!(setupError || calendar.status) && (
+            {account.busy && <T>Kobler til …</T>}
+            {!!(setupError || account.status) && (
               <View accessibilityRole="alert">
-                <T c={colors[2]}>{setupError || calendar.status}</T>
+                <T c={colors[2]}>{setupError || account.status}</T>
               </View>
             )}
           </ScrollView>
