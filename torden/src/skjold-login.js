@@ -151,9 +151,10 @@ function lagSkjoldLogin({ store, cloud, startØkt, erTunnel, log = () => {}, fet
         // passkey=1: «Logg inn med Skjold» ber om den universelle Skjold-passkeyen (login_hint=passkey). OIDC-klienten
         // kommer alltid fra koblingen til Skjold Cloud, så hintet går bare dit.
         const passkey = url.searchParams.get('passkey') === '1';
+        const metode = url.searchParams.get('metode');
         const q = new URLSearchParams({ response_type: 'code', client_id: oidc.client_id, redirect_uri, scope: 'openid profile email', state,
           code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256',
-          ...(passkey ? { login_hint: 'passkey' } : {}), ...(stille ? { prompt: 'none' } : {}) });
+          ...(['qr', 'passord', 'reset', 'meny'].includes(metode) ? { login_hint: metode } : passkey ? { login_hint: 'passkey' } : {}), ...(stille ? { prompt: 'none' } : {}) });
         const sikker = redirect_uri.startsWith('https://') ? '; Secure' : '';
         res.writeHead(302, { Location: d.authorization_endpoint + '?' + q, 'Cache-Control': 'no-store',
           ...(bind ? { 'Set-Cookie': `${FLYT}=${bind}; Path=/api/auth/skjold; Max-Age=900; HttpOnly; SameSite=Lax${sikker}` } : {}) });

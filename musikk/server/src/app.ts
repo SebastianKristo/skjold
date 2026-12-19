@@ -678,7 +678,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
 
   app.get('/api/auth/skjold/start', async (req, reply) => {
     sweepSkjold();
-    const q = req.query as { return?: string; app?: string; app_challenge?: string; link?: string; passkey?: string; prompt?: string };
+    const q = req.query as { return?: string; app?: string; app_challenge?: string; link?: string; passkey?: string; metode?: string; prompt?: string };
     const appUrl = appReturn(q.app);
     const appChallenge = appUrl && typeof q.app_challenge === 'string' && /^[A-Za-z0-9_-]{43}$/.test(q.app_challenge) ? q.app_challenge : undefined;
     const returnTo = appUrl ?? safeReturn(q.return);
@@ -700,7 +700,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       // passkey=1: «Logg inn med passkey» (universell Skjold-passkey). Ikke ved «Koble til Skjold-konto».
       // prompt=none: stille innlogging (fra «Mine tjenester» i Skjold Cloud). Ikke for appen eller kobling.
       const stille = q.prompt === 'none' && !appUrl && linkUid === undefined;
-      const a = await cloud.authorizeUrl(redirectUri, q.passkey === '1' && linkUid === undefined, stille ? 'none' : undefined);
+      const a = await cloud.authorizeUrl(redirectUri, q.passkey === '1' && linkUid === undefined, stille ? 'none' : undefined, linkUid === undefined && !stille ? q.metode : undefined);
       skjoldFlows.set(a.state, { nonce: a.nonce, verifier: a.verifier, redirectUri, returnTo, at: Date.now(), appChallenge, linkUid, stille });
       return reply.redirect(a.url);
     } catch (e) {
@@ -757,7 +757,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   // Appen, rett til Skjold Cloud: lag adressen. app_challenge = base64url(sha256(app_verifier)), som i /start.
   app.post('/api/auth/public/skjold/begin', async (req) => {
     sweepSkjold();
-    const b = (req.body ?? {}) as { app_challenge?: string; passkey?: boolean; link?: string };
+    const b = (req.body ?? {}) as { app_challenge?: string; passkey?: boolean; metode?: string; link?: string };
     const problem = cloud.oidcProblem();
     if (problem) throw new HttpError(400, problem);
     if (!cloud.appRedirectReady()) throw new HttpError(409, 'Serveren er ikke klar for innlogging fra appen ennå. Prøv igjen om litt.');
@@ -771,7 +771,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     }
     if (skjoldFlows.size > 500) throw new HttpError(429, 'For mange innloggingsforsøk. Prøv igjen om litt.');
     try {
-      const a = await cloud.authorizeUrl(APP_REDIRECT, b.passkey === true && linkUid === undefined);
+      const a = await cloud.authorizeUrl(APP_REDIRECT, b.passkey === true && linkUid === undefined, undefined, linkUid === undefined ? b.metode : undefined);
       skjoldFlows.set(a.state, { nonce: a.nonce, verifier: a.verifier, redirectUri: APP_REDIRECT, returnTo: APP_REDIRECT, at: Date.now(), appChallenge: b.app_challenge, linkUid });
       return { url: a.url, redirect: APP_REDIRECT };
     } catch (e) {

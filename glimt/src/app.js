@@ -17,7 +17,7 @@ const MAKS_JSON = 1 << 20;            // 1 MB for vanlige kall
 const MAKS_OPPLASTING = 28 << 20;     // ~20 MB fil som base64
 const MAKS_TEKST = 150000;            // tegn per tekstvedlegg (resten kuttes, og modellen får beskjed)
 const PUBLIC = path.join(__dirname, '..', 'public');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+const MIME = { '.jpg': 'image/jpeg', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.ico': 'image/x-icon' };
 const TEKSTTYPER = /^(text\/|application\/(json|xml|x-yaml|yaml|javascript|x-sh|x-python|sql|toml|x-tex|csv))/;
 const TEKSTENDELSER = /\.(txt|md|markdown|csv|tsv|json|jsonl|xml|html?|css|js|mjs|cjs|ts|tsx|jsx|py|rb|go|rs|java|kt|kts|swift|c|h|cc|cpp|hpp|cs|php|sh|bash|zsh|ps1|sql|yaml|yml|toml|ini|cfg|conf|env\.example|log|tex|bib|r|lua|pl|dart|scala|vue|svelte|dockerfile|gradle|properties|srt|vtt)$/i;

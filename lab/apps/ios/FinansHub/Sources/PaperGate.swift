@@ -9,10 +9,13 @@ import HealthKit
 private struct GateHeader: View {
     let kicker: String
     let title: String
+    var innlogging = false
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             gradient
-            if let img = Store.cachedBg("oslo") {
+            if innlogging {
+                Color.clear.overlay { Image("FjordInnlogging").resizable().scaledToFill() }.clipped()
+            } else if let img = Store.cachedBg("oslo") {
                 Color.clear.overlay { Image(uiImage: img).resizable().scaledToFill() }.clipped()
             }
             LinearGradient(stops: [.init(color: .black.opacity(0.25), location: 0), .init(color: .clear, location: 0.35), .init(color: .black.opacity(0.45), location: 1)],
@@ -63,7 +66,7 @@ struct PaperLoginView: View {
         ScrollView {
             VStack(spacing: 0) {
                 GateHeader(kicker: store.pending != nil ? "\(AppMeta.shared.name) · \(host)" : "\(AppMeta.shared.name) · \(host.isEmpty ? "logg inn" : host)",
-                           title: Sec51Model.shared.wait != nil ? "Ny\nenhet" : store.pending != nil ? "Totrinns-\nbekreftelse" : store.addingAccount ? "Legg til\nkonto" : "Hei,\nvelkommen hjem")
+                           title: Sec51Model.shared.wait != nil ? "Ny\nenhet" : store.pending != nil ? "Totrinns-\nbekreftelse" : store.addingAccount ? "Legg til\nkonto" : "Hei,\nvelkommen hjem", innlogging: true)
                 VStack(alignment: .leading, spacing: 18) {
                     // Prompt 51 (SEC51): «Venter på godkjenning» når innloggingen fra en ny enhet må godkjennes (DeviceApproval.swift).
                     if Sec51Model.shared.wait != nil { Sec51WaitView() } else if let pd = store.pending { twoFactor(pd, p) } else { form(p) }

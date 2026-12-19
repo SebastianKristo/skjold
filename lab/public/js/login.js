@@ -87,7 +87,7 @@ function render(focus = true) {
   $('g-title').textContent = onb ? (S === 0 ? 'Hei' + (name ? ',\n' + name : '') : S === 1 ? 'Trygg\ninnlogging' : S === 2 ? 'Gjør det\ntil ditt' : 'Velkommen\nhjem')
     : st.mode === '2fa' ? 'Ett steg\ntil' : `${greet()},\nvelkommen hjem`;
   // Prompt 89: «Oslo» er en animert scene (stille bilde ved redusert bevegelse); de andre bakgrunnene er bilder som før.
-  $('g-hero').style.backgroundImage = scene89($('g-hero'), st.bg === 'oslo') ? 'none' : bgCss(st.bg, true);
+  $('g-hero').style.backgroundImage = st.skjold ? "url('/assets/fjord.jpg')" : scene89($('g-hero'), st.bg === 'oslo') ? 'none' : bgCss(st.bg, true);
 
   if (show.s1) $('g-langs').querySelectorAll('[data-lang]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.lang === lang())));
   if (show.s3) $('g-bgs').innerHTML = BGO.map(([k, n, s]) => `<button type="button" class="gate-bg" data-bg="${k}" aria-pressed="${st.bg === k}"><i style="background-image:${bgCss(k)}"></i><b>${n}</b><span>${s}</span></button>`).join('');
@@ -265,6 +265,10 @@ form.hidden = true;
 const formT = setTimeout(() => { if (form.hidden && !$('g-qr').innerHTML) showForm(true); }, 2500);
 $('g-toqr').addEventListener('click', () => showQr());
 // «Logg inn med Skjold»: serveren sender videre til Skjold Cloud og tilbake (next beholdes, bare stier på denne serveren).
+document.querySelectorAll('[data-metode]').forEach((knapp) => knapp.addEventListener('click', () => {
+  const q = new URLSearchParams({ metode: knapp.dataset.metode, next: new URLSearchParams(location.search).get('next') || '/' });
+  location.href = '/api/auth/skjold/start?' + q;
+}));
 $('g-skjold').addEventListener('click', () => {
   const b = $('g-skjold');
   b.disabled = true; b.setAttribute('aria-busy', 'true');

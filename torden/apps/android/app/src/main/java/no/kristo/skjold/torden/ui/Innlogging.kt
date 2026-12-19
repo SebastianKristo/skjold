@@ -153,17 +153,17 @@ fun InnloggingSkjerm() {
 
     DisposableEffect(steg) { onDispose { sjekk?.cancel() } }
 
-    fun startSkjold(finn: Boolean) {
+    fun startSkjold(finn: Boolean, metode: String = "valg") {
         if (skjoldJobb != null || jobber) return
         feil = null
         skjoldJobb = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 if (finn) {
-                    val funnet = SkjoldInnlogging.finnServer(kontekst)
+                    val funnet = SkjoldInnlogging.finnServer(kontekst, metode)
                     Torden.koble(funnet, Protokoll.HTTPS, "")?.let { throw TordenFeil(it) }
                     if (Torden.tilstand == Tilstand.KLAR) return@launch
                 }
-                SkjoldInnlogging.loggInn(kontekst)
+                SkjoldInnlogging.loggInn(kontekst, if (finn) "" else metode)
             } catch (_: CancellationException) {
                 // Innlogging er valgfri.
             } catch (e: TordenFeil) {
@@ -262,6 +262,13 @@ fun InnloggingSkjerm() {
 
     Box(Modifier.fillMaxSize()) {
         InnloggingBakgrunn(varm = steg == Tilstand.INNLOGGING)
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(no.kristo.skjold.torden.R.drawable.fjord),
+            contentDescription = null,
+            modifier = Modifier.matchParentSize(),
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            alpha = 0.45f,
+        )
         Column(
             Modifier.align(Alignment.TopCenter).widthIn(max = 480.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()
                 .verticalScroll(rememberScrollState()).padding(horizontal = 26.dp).padding(bottom = 30.dp),
@@ -308,6 +315,7 @@ fun InnloggingSkjerm() {
                     steg == Tilstand.INNLOGGING -> {
                         if (o?.skjold == true) {
                             SkjoldKnapp("Logg inn med Skjold", laster = skjoldJobb != null) { skjoldTrykk() }
+                        FjordValg { startSkjold(steg == Tilstand.SERVER, it) }
                             Text("eller med brukernavn og passord", style = sora(13.sp, farge = T.svak))
                         }
                         Felt(Icons.Filled.Person, "Brukernavn", brukernavn, { brukernavn = it }, feil != null) { fortsett() }
@@ -315,6 +323,7 @@ fun InnloggingSkjerm() {
                     }
                     else -> {
                         SkjoldKnapp("Logg inn med Skjold", laster = skjoldJobb != null) { skjoldTrykk() }
+                        FjordValg { startSkjold(steg == Tilstand.SERVER, it) }
                         Text("eller med serveradresse", style = sora(13.sp, farge = T.svak))
                         Felt(Icons.Filled.Home, "Serveradresse", adresse, { adresse = it }, feil != null, tastatur = KeyboardType.Uri) { fortsett() }
                         Row(Modifier.fillMaxWidth().trykk { avansert = !avansert }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -458,3 +467,22 @@ private fun Felt(
     }
 }
 
+
+
+@androidx.compose.runtime.Composable
+private fun FjordValg(velg: (String) -> Unit) {
+    val apen = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.foundation.layout.Box {
+        androidx.compose.material3.TextButton(onClick = { apen.value = true }) {
+            androidx.compose.material3.Text("Flere valg for Skjold-konto")
+        }
+        androidx.compose.material3.DropdownMenu(expanded = apen.value, onDismissRequest = { apen.value = false }) {
+            listOf("passkey" to "Passkey", "qr" to "QR-kode", "passord" to "Passord", "reset" to "Glemt Skjold-passordet?").forEach { (id, navn) ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { androidx.compose.material3.Text(navn) },
+                    onClick = { apen.value = false; velg(id) },
+                )
+            }
+        }
+    }
+}

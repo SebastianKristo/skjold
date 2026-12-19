@@ -61,10 +61,10 @@ final class SkjoldInnlogging: NSObject, ASWebAuthenticationPresentationContextPr
         return q
     }
 
-    func finnServer() async throws -> String {
+    func finnServer(metode: String = "valg") async throws -> String {
         let state = try Self.tilfeldig()
         var c = URLComponents(string: "https://hjem.skjold-lab.com/finn-tjeneste")!
-        c.queryItems = [URLQueryItem(name: "tjeneste", value: "torden"),
+        c.queryItems = [URLQueryItem(name: "login_hint", value: metode), URLQueryItem(name: "tjeneste", value: "torden"),
                         URLQueryItem(name: "redirect_uri", value: Self.skjema + "://finn"),
                         URLQueryItem(name: "state", value: state)]
         let q = try svar(await nettleser(c.url!), vert: "finn", state: state)
@@ -82,7 +82,7 @@ final class SkjoldInnlogging: NSObject, ASWebAuthenticationPresentationContextPr
         return TordenAPI.rydd(adresse)
     }
 
-    func loggInn(_ store: TordenStore) async throws {
+    func loggInn(_ store: TordenStore, metode: String = "") async throws {
         guard store.oppstart?.skjoldApp == true else {
             throw TordenFeil(melding: "Oppdater Torden-serveren for å bruke felles Skjold-innlogging. Du kan fortsatt bruke passord eller Torden uten server.")
         }
@@ -90,7 +90,7 @@ final class SkjoldInnlogging: NSObject, ASWebAuthenticationPresentationContextPr
         let challenge = Self.base64url(Data(SHA256.hash(data: Data(verifier.utf8))))
         let start = try TordenAPI.url("/api/auth/skjold/start", [
             "client": "torden", "redirect": Self.skjema + "://auth", "state": state,
-            "cc": challenge, "cc_method": "S256"
+            "cc": challenge, "cc_method": "S256", "metode": metode
         ])
         let adresse = Konto.adresse
         let q = try svar(await nettleser(start), vert: "auth", state: state)

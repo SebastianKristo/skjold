@@ -189,9 +189,9 @@ export function authRoutes(f: FastifyInstance, app: App) {
   });
 
   f.get('/api/auth/skjold/login', async (req, reply) => {
-    const q = req.query as { return_to?: string; passkey?: string };
+    const q = req.query as { return_to?: string; passkey?: string; metode?: string };
     const returnTo = safeReturn(q.return_to);
-    const url = await startLogin(ctx, `${baseUrl(req, ctx.config.publicUrl)}/api/auth/skjold/callback`, returnTo, undefined, q.passkey === '1');
+    const url = await startLogin(ctx, `${baseUrl(req, ctx.config.publicUrl)}/api/auth/skjold/callback`, returnTo, undefined, q.passkey === '1', false, q.metode);
     return reply.redirect(url, 302);
   });
 

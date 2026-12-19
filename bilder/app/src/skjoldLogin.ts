@@ -45,7 +45,7 @@ export async function pkcePair() {
 }
 
 /** Innloggingen hos Skjold i systemets nettleserark (iOS og Android). Gir koden og code_verifier. */
-async function authorizeInApp(base: string, passkey = false): Promise<{ code: string; verifier: string; redirectUri: string } | null> {
+async function authorizeInApp(base: string, passkey = false, metode = ''): Promise<{ code: string; verifier: string; redirectUri: string } | null> {
   const cfg = await api.skjoldConfig(base);
   if (!cfg.enabled || !cfg.clientId || !cfg.authorizationEndpoint) throw new Error('«Logg inn med Skjold» er ikke slått på på serveren. Koble serveren til Skjold Cloud først.');
   const { verifier, challenge } = await pkcePair();
@@ -56,7 +56,7 @@ async function authorizeInApp(base: string, passkey = false): Promise<{ code: st
     response_type: 'code', client_id: cfg.clientId, redirect_uri: returnTo, scope: cfg.scope || 'openid profile email',
     state, code_challenge: challenge, code_challenge_method: 'S256',
     // bare til Skjold Cloud (serveren sier passkey: true), andre utstedere ville lest det som et brukernavn
-    ...(passkey && cfg.passkey ? { login_hint: 'passkey' } : {}),
+    ...(cfg.passkey && (passkey || metode) ? { login_hint: passkey ? 'passkey' : metode } : {}),
   };
   const qs = Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
   const url = `${cfg.authorizationEndpoint}${cfg.authorizationEndpoint.includes('?') ? '&' : '?'}${qs}`;
@@ -71,14 +71,14 @@ async function authorizeInApp(base: string, passkey = false): Promise<{ code: st
 }
 
 /** «Logg inn med Skjold», eller med `passkey` «Logg inn med passkey» (den universelle Skjold-passkeyen, ett trykk). */
-export async function loginWithSkjold(serverUrl: string, passkey = false): Promise<'ok' | 'cancelled'> {
+export async function loginWithSkjold(serverUrl: string, passkey = false, metode = ''): Promise<'ok' | 'cancelled'> {
   const base = normalizeUrl(serverUrl);
   if (Platform.OS === 'web') {
     // Serveren godtar bare en sti her (ikke en hel adresse), så web-appen må komme fra samme server.
-    window.location.href = `${base}/api/auth/skjold/login?${passkey ? 'passkey=1&' : ''}return_to=${encodeURIComponent('/')}`;
+    window.location.href = `${base}/api/auth/skjold/login?${passkey ? 'passkey=1&' : metode ? 'metode=' + encodeURIComponent(metode) + '&' : ''}return_to=${encodeURIComponent('/')}`;
     return 'ok';
   }
-  const r = await authorizeInApp(base, passkey);
+  const r = await authorizeInApp(base, passkey, metode);
   if (!r) return 'cancelled';
   await api.skjoldExchange(base, r.code, r.verifier, r.redirectUri);
   return 'ok';
@@ -100,9 +100,9 @@ export async function linkSkjoldAccount(): Promise<'ok' | 'cancelled'> {
  * «Logg inn med Skjold» uten adresse: Skjold Cloud finner serveren som er koblet til kontoen (src/finnTjeneste.ts).
  * Ikke preferEphemeralSession: økten hos Cloud skal deles med neste steg (loginWithSkjold), så det går av seg selv.
  */
-export async function finnMedSkjold(tjeneste: Tjeneste): Promise<FinnSvar> {
+export async function finnMedSkjold(tjeneste: Tjeneste, metode = 'valg'): Promise<FinnSvar> {
   const state = base64url(Crypto.getRandomBytes(16));
-  const res = await WebBrowser.openAuthSessionAsync(finnTjenesteUrl({ tjeneste, redirectUri: FINN_REDIRECT_URI, state }), FINN_REDIRECT_URI);
+  const res = await WebBrowser.openAuthSessionAsync(finnTjenesteUrl({ tjeneste, redirectUri: FINN_REDIRECT_URI, state, metode }), FINN_REDIRECT_URI);
   if (res.type !== 'success') return { type: 'avbrutt' };
   return tolkFinnSvar(res.url, state);
 }

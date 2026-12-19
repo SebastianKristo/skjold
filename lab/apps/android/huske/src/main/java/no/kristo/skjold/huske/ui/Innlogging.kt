@@ -111,6 +111,13 @@ fun Innlogging(ytreFeil: String? = null, onInne: (Okt) -> Unit) {
     }
 
     Box(Modifier.fillMaxSize().background(f.bg)) {
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(no.kristo.skjold.huske.R.drawable.fjord),
+            contentDescription = null,
+            modifier = Modifier.matchParentSize(),
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            alpha = 0.22f,
+        )
         Box(Modifier.fillMaxWidth().height(380.dp).background(Brush.radialGradient(listOf(HuskeTokens.Felles.ringIndigo.copy(alpha = glod * 0.5f), Color.Transparent), radius = 700f, center = androidx.compose.ui.geometry.Offset(80f, 0f))))
         Box(Modifier.fillMaxWidth().height(380.dp).background(Brush.radialGradient(listOf(f.gold.copy(alpha = glod * 0.55f), Color.Transparent), radius = 800f, center = androidx.compose.ui.geometry.Offset(1100f, 0f))))
         Column(
@@ -149,6 +156,9 @@ fun Innlogging(ytreFeil: String? = null, onInne: (Okt) -> Unit) {
                     },
                     contentAlignment = Alignment.Center,
                 ) { Text(if (ikkeSattOpp) "Sett opp med Skjold" else "Logg inn med Skjold", style = H.knapp.copy(fontSize = 15.sp), color = f.ink) }
+                if (skjoldMulig && !ikkeSattOpp) FjordValg { metode ->
+                    runCatching { apne(SkjoldInn.start(ctx, server).buildUpon().appendQueryParameter("metode", metode).build()) }.onFailure { feil = it.message }
+                }
                 if (ikkeSattOpp) Text("Serveren er ikke satt opp ennå. «Sett opp med Skjold» åpner oppsettet i nettleseren: skriv koden fra hjem.skjold-lab.com/koble, og kom tilbake hit.", style = H.liten, color = f.muted)
                 Text("Glemt passordet? Spør administratoren av serveren.", style = H.liten, color = f.muted)
             }
@@ -170,6 +180,25 @@ private fun Felt(verdi: String, endre: (String) -> Unit, hint: String, ikon: Str
             BasicTextField(verdi, endre, singleLine = true, textStyle = H.brod.copy(color = f.ink), cursorBrush = SolidColor(f.gold),
                 keyboardOptions = KeyboardOptions(keyboardType = type, autoCorrectEnabled = false),
                 visualTransformation = if (skjult) PasswordVisualTransformation() else VisualTransformation.None, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+
+@androidx.compose.runtime.Composable
+private fun FjordValg(velg: (String) -> Unit) {
+    val apen = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.foundation.layout.Box {
+        androidx.compose.material3.TextButton(onClick = { apen.value = true }) {
+            androidx.compose.material3.Text("Flere valg for Skjold-konto")
+        }
+        androidx.compose.material3.DropdownMenu(expanded = apen.value, onDismissRequest = { apen.value = false }) {
+            listOf("passkey" to "Passkey", "qr" to "QR-kode", "passord" to "Passord", "reset" to "Glemt Skjold-passordet?").forEach { (id, navn) ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { androidx.compose.material3.Text(navn) },
+                    onClick = { apen.value = false; velg(id) },
+                )
+            }
         }
     }
 }

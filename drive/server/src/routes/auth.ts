@@ -249,7 +249,8 @@ export function authRoutes(f: FastifyInstance, app: App) {
     } catch {
       /* ugyldig adresse: uten binding */
     }
-    const url = await startLogin(ctx, redirectUri, returnTo, linkUserId, passkey, stille, bind);
+    const metode = (req.query as { metode?: string }).metode;
+    const url = await startLogin(ctx, redirectUri, returnTo, linkUserId, passkey, stille, bind, metode);
     if (bind) {
       reply.header('set-cookie', `${FLYT}=${bind}; Path=/api/auth/skjold; Max-Age=900; HttpOnly; SameSite=Lax${redirectUri.startsWith('https://') ? '; Secure' : ''}`);
     }

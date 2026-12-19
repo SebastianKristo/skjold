@@ -346,6 +346,11 @@ class SkjoldRepository(private val graph: SkjoldGraph) {
      */
     fun webSignInUrl(method: String, universalPasskey: Boolean = false): String? {
         val base = session.current.serverUrl?.toHttpUrlOrNull() ?: return null
+        if (method in listOf("qr", "passord", "reset")) {
+            return base.newBuilder().addPathSegments("api/auth/skjold/start")
+                .addQueryParameter("redirect", "skjold://auth")
+                .addQueryParameter("metode", method).build().toString()
+        }
         if (method == "passkey" && universalPasskey) {
             return base.newBuilder()
                 .addPathSegments("api/auth/skjold/start")

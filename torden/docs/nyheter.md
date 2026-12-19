@@ -1,5 +1,9 @@
 # Skjold Torden – nytt
 
+## 0.10.14 (19.12.2026) · Felles innlogging
+
+- Velg passkey, QR-kode eller passord når du logger inn med Skjold. Har du glemt passordet, kan du få en kode på e-post.
+
 ## 0.10.13 (19.12.2026) · Knapper og menyer på iPad
 
 - **Sidepanel og kart.** Knappene blir på samme kontrollflate og følger vinduet uten å byttes ut under overgangen.

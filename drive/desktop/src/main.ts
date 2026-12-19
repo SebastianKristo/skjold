@@ -129,16 +129,22 @@ function visInnlogging(v: Visning) {
   const kode = el('input', { type: 'text', placeholder: '123456 eller en reservekode', autocomplete: 'one-time-code', inputmode: 'numeric', spellcheck: 'false', maxlength: '12' });
   const kodeFelt = el('label', {}, el('span', {}, 'Kode fra autentiseringsappen'), kode);
   kodeFelt.hidden = true;
-  const skjoldKnapp = knapp('Logg inn med Skjold', async () => {
+  const loggInnSkjold = async (metode = '') => {
     feil.textContent = '';
     try {
-      await invoke('logg_inn_skjold', { server: server.value });
+      await invoke('logg_inn_skjold', { server: server.value, metode });
       feil.textContent = '';
       info.textContent = 'Fullfør innloggingen i nettleseren. Du kommer tilbake hit av deg selv.';
     } catch (e) {
       feil.textContent = feiltekst(e);
     }
-  }, 'skjold-knapp');
+  };
+  const skjoldKnapp = knapp('Logg inn med Skjold', () => loggInnSkjold(), 'skjold-knapp');
+  const valg = el('div', { class: 'fjord-valg' },
+    knapp('Passkey', () => loggInnSkjold('passkey')),
+    knapp('QR-kode', () => loggInnSkjold('qr')),
+    knapp('Passord', () => loggInnSkjold('passord')),
+    knapp('Glemt Skjold-passordet?', () => loggInnSkjold('reset')));
   skjoldKnapp.innerHTML = `${SKJOLD_MERKE}<span>Logg inn med Skjold</span>`;
   const info = el('p', { class: 'dempet' });
 
@@ -147,7 +153,7 @@ function visInnlogging(v: Visning) {
     try {
       const r = await invoke<{ server: string; skjold: boolean }>('sjekk_server', { server: server.value });
       server.value = r.server;
-      skjoldKnapp.hidden = !r.skjold;
+      skjoldKnapp.hidden = valg.hidden = !r.skjold;
       feil.textContent = '';
     } catch (e) {
       feil.textContent = `Fant ingen Skjold Drive-server der. ${feiltekst(e)}`;
@@ -158,7 +164,7 @@ function visInnlogging(v: Visning) {
   const skjema = el('form', { class: 'skjema' });
   skjema.append(
     el('label', {}, el('span', {}, 'Serveradresse'), server),
-    skjoldKnapp,
+    skjoldKnapp, valg,
     el('div', { class: 'skjold-eller' }, 'eller med brukernavn og passord'),
     el('label', {}, el('span', {}, 'Brukernavn'), bruker),
     el('label', {}, el('span', {}, 'Passord'), passord),

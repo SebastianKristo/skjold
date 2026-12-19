@@ -133,3 +133,15 @@ test("tjenesteadresser: alle tjenestene til eieren, med offentlig adresse når d
   assert.equal(d.find((x) => x.navn === "Drive hjemme").adresse, "https://drive.eksempel.no");
   assert.equal((await mf.dispatchFetch(B + "/api/hjem/konto/tjenesteadresser")).status, 401);
 });
+
+test("appens metode åpner riktig skjerm og passordbytte forbruker hintet også med aktiv SSO", async () => {
+  const q = { tjeneste: "bilder", redirect_uri: "skjoldbilder://finn", state: "retur" };
+  for (const login_hint of ["qr", "reset", "passord", "meny", "ukjent"]) {
+    const side = await (await finn({ ...q, login_hint })).text();
+    assert.ok(side.includes('data-start="' + (login_hint === "ukjent" ? "start" : login_hint) + '"'));
+  }
+  const side = await (await finn({ ...q, login_hint: "reset" }, OLA)).text();
+  assert.match(side, /data-start="reset"/);
+  assert.match(side, /state=retur/);
+  assert.doesNotMatch(side, /login_hint=reset/);
+});

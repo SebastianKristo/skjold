@@ -87,7 +87,7 @@ export const pkceChallenge = (verifier: string) => createHash('sha256').update(v
 export const kanPasskey = (cfg: Pick<OidcClientConfig, 'cloud'>, d: { scopes_supported?: string[] } | null | undefined) =>
   Boolean(cfg.cloud || d?.scopes_supported?.includes(GODKJENN_SCOPE));
 
-export async function startLogin(ctx: Ctx, redirectUri: string, returnTo?: string, linkUserId?: string, passkey = false, stille = false): Promise<string> {
+export async function startLogin(ctx: Ctx, redirectUri: string, returnTo?: string, linkUserId?: string, passkey = false, stille = false, metode?: string): Promise<string> {
   const cfg = await oidcConfig(ctx);
   if (!cfg) throw new OidcError('Innlogging med Skjold er ikke satt opp');
   const d = await discover(ctx, cfg.issuer);
@@ -108,6 +108,7 @@ export async function startLogin(ctx: Ctx, redirectUri: string, returnTo?: strin
     nonce,
     code_challenge: pkceChallenge(verifier),
     code_challenge_method: 'S256',
+    ...(metode && ['qr','passord','reset'].includes(metode) && kanPasskey(cfg, d) ? { login_hint: metode } : {}),
     ...(passkey && kanPasskey(cfg, d) ? { login_hint: 'passkey' } : {}),
     // Stille innlogging fra «Mine tjenester» i Skjold Cloud: ingen side, bare en kode eller en feil.
     ...(stille ? { prompt: 'none' } : {}),

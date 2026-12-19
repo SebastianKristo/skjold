@@ -178,3 +178,10 @@ body{font-family:var(--g-sans);color:var(--g-ink);-webkit-font-smoothing:antiali
 .sk-side-kort h1{font:500 28px/1.15 var(--g-serif)}
 .sk-side-kort p{color:var(--g-ink2);line-height:1.55}
 .sk-side-kort a{color:var(--g-ink);font-weight:700}
+
+
+/* Fjord – samme inngang til Skjold Cloud, lokale alternativer beholdes. */
+.fjord-valg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;margin:8px 0}
+.fjord-valg>a,.fjord-valg>button{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;background:rgba(127,149,152,.13);border:1px solid rgba(127,149,152,.35);font:500 13px/1.3 Sora,system-ui;color:inherit;border-radius:14px;cursor:pointer;padding:4px;text-decoration:none}
+.fjord-valg>:last-child{grid-column:1/-1;background:transparent;border:0;text-decoration:underline;text-underline-offset:3px}
+.fjord-valg>:hover{background:rgba(127,149,152,.24)}

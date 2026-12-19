@@ -469,6 +469,12 @@ final class AppModel {
     /// Koblet til Skjold Cloud: passkey går rett til `/api/auth/skjold/start?passkey=1`, så Cloud starter Face ID /
     /// Touch ID med en gang (universell Skjold-passkey, `login_hint=passkey`). Ellers serverens egne passkeys.
     func webSignInURL(_ method: WebSignInMethod) -> URL? {
+        if [.qr, .passord, .reset].contains(method) {
+            return api.url("/api/auth/skjold/start", query: [
+                URLQueryItem(name: "redirect", value: "skjold://auth"),
+                URLQueryItem(name: "metode", value: method.rawValue),
+            ])
+        }
         if method == .passkey, serverInfo?.usesUniversalPasskey == true {
             return api.url("/api/auth/skjold/start", query: [
                 URLQueryItem(name: "redirect", value: "skjold://auth"),

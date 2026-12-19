@@ -13,8 +13,8 @@ export const SKJOLD_CLOUD = 'https://hjem.skjold-lab.com';
 export const finnRedirect = skjema => `${skjema}://finn`;
 
 /** Adressen appen åpner i innloggingsvinduet. */
-export function finnTjenesteUrl({ tjeneste = 'notat', redirectUri, state, cloud = SKJOLD_CLOUD }) {
-  const q = { tjeneste, redirect_uri: redirectUri, state };
+export function finnTjenesteUrl({ tjeneste = 'notat', redirectUri, state, metode, cloud = SKJOLD_CLOUD }) {
+  const q = { tjeneste, redirect_uri: redirectUri, state, ...(metode ? { login_hint: metode } : {}) };
   return `${cloud.replace(/\/+$/, '')}/finn-tjeneste?${Object.entries(q).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')}`;
 }
 

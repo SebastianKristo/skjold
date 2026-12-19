@@ -124,13 +124,13 @@ export function LoginPage({ appRedirect, appDeviceName, initialError, onBack }: 
   };
 
   /** «Logg inn med Skjold»; med `passkey` ber serveren Skjold Cloud om passkeyen med en gang (login_hint=passkey). */
-  const signInWithSkjold = async (passkey = false) => {
+  const signInWithSkjold = async (passkey = false, metode = '') => {
     setBusy('skjold');
     setError(null);
     try {
       const here = `${location.pathname}${location.search}`;
       const next = here.startsWith('/auth/') ? '/' : here;
-      const { url } = await pwless.skjoldStart(appRedirect ?? `/auth/callback?next=${encodeURIComponent(next)}`, passkey);
+      const { url } = await pwless.skjoldStart(appRedirect ?? `/auth/callback?next=${encodeURIComponent(next)}`, passkey, metode);
       window.location.href = url;
     } catch (err) {
       setError(errorMessage(err));
@@ -212,7 +212,8 @@ export function LoginPage({ appRedirect, appDeviceName, initialError, onBack }: 
     return (
       <OnboardingScaffold warm top={top}>
         <OnboardingTitle title="Logg inn" subtitle={subtitle} />
-        <SkjoldLoginButton laster={busy === 'skjold'} deaktivert={!!busy && busy !== 'skjold'} onClick={() => void signInWithSkjold(true)} />
+        <SkjoldLoginButton laster={busy === 'skjold'} deaktivert={!!busy && busy !== 'skjold'} onClick={() => void signInWithSkjold()} />
+        <div className="fjord-valg"><button type="button" onClick={() => void signInWithSkjold(true, 'passkey')}>Passkey</button><button type="button" onClick={() => void signInWithSkjold(false, 'qr')}>QR-kode</button><button type="button" onClick={() => void signInWithSkjold(false, 'passord')}>Passord</button><button type="button" onClick={() => void signInWithSkjold(false, 'reset')}>Glemt Skjold-passordet?</button></div>
         <SkjoldOrDivider />
         <form className="onb-stack" onSubmit={submitPassword} noValidate style={{ gap: 18 }}>
           {fields}

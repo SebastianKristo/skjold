@@ -83,8 +83,7 @@ object Shortcuts {
             val c = URL(base + path).openConnection() as HttpURLConnection
             c.requestMethod = method; c.connectTimeout = 4000; c.readTimeout = 8000
             // Fjerntilgang via Skjold-hjem: samme innloggings-informasjonskapsel som appen (Hjem.cookieInterceptor)
-            val t = Hjem.token
-            if (t != null && c.url.host == Hjem.host) c.setRequestProperty("Cookie", "${Hjem.COOKIE}=$t")
+            Hjem.skyInformasjon(c.url.toString())?.let { c.setRequestProperty("Cookie", it) }
             if (method == "POST") {
                 c.doOutput = true; c.setRequestProperty("Content-Type", "application/json")
                 c.outputStream.use { it.write((body ?: JSONObject()).toString().toByteArray()) }

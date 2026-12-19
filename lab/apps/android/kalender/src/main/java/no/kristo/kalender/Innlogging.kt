@@ -484,7 +484,7 @@ class K41State(private val vm: KalVm) {
      * til en bruker i Skjoldlab, og fra internett kreves tofaktor i nettleseren. Serveren sender til kalender://auth?code=…&state=…
      * som «Logg inn med Skjoldlab-appen», og handleRedirect bytter koden (PKCE).
      */
-    fun viaSkjold() {
+    fun viaSkjold(metode: String = "") {
         Hap.tick(); err = ""; webOffer = false; step = 0; phase = "wait"; skjoldFlyt = true
         val id = ++waitId
         waitJob?.cancel()
@@ -493,7 +493,7 @@ class K41State(private val vm: KalVm) {
             val base = Kal41.firstReachable(c.take(3)) ?: c.firstOrNull() ?: Kal41.DEFAULT_BASE
             if (id != waitId) return@viewModelScope41
             val p = Kal41.begin(ctx, base)
-            if (openTab(Kal41.skjoldLink(p, base))) step = 1 else { fail("Fant ingen nettleser. Logg inn med brukernavn og passord.", false); return@viewModelScope41 }
+            if (openTab(Kal41.skjoldLink(p, base).buildUpon().appendQueryParameter("metode", metode).build())) step = 1 else { fail("Fant ingen nettleser. Logg inn med brukernavn og passord.", false); return@viewModelScope41 }
             delay(300_000)
             if (phase == "wait" && id == waitId && step < 2) fail("Fikk ikke svar fra innloggingen med Skjold. Prøv igjen.", false)
         }

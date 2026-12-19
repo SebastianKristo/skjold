@@ -316,3 +316,26 @@ test("sikkerhetsvarsler uten Skjold Post: varselet i kontoen kommer, og endringe
   const v = (await api(mfAv, "GET", "/api/hjem/konto/varsler", u)).data;
   assert.ok(v.varsler.some((x) => x.tittel === "Passordet på Skjold-kontoen er endret"));
 });
+
+test("Cloud: e-postkode, engangsbillett, nytt passord og innlogging", async () => {
+  const epost = "bytt@test.no", gammelt = "Langt gammelt 123", passord = "Langt nytt 123";
+  const kall = (sti, data = {}) => mf.dispatchFetch(B + "/api/inn/" + sti, {
+    method: "POST", headers: { origin: B, "content-type": "application/json" }, body: JSON.stringify({ epost, ...data }),
+  });
+  assert.equal((await api(mf, "POST", "/api/hjem/konto/passord", epost, { passord: gammelt })).status, 200);
+  assert.equal((await kall("reset/send", { epost: "ukjent@test.no" })).status, 200);
+  assert.equal((await kall("reset/send")).status, 200);
+  for (let i = 0; i < 100 && !til(epost).some(m => /^\d{6}$/m.test(tekstdel(m.data))); i++) await vent(30);
+  const kode = til(epost).map(m => tekstdel(m.data)).join("\n").match(/^\d{6}$/m)?.[0];
+  assert.ok(kode);
+  assert.equal(til("ukjent@test.no").length, 0);
+  assert.equal((await kall("reset/kode", { kode: kode === "111111" ? "222222" : "111111" })).status, 400);
+  const { billett } = await (await kall("reset/kode", { kode })).json();
+  assert.ok(billett);
+  assert.equal((await kall("reset/kode", { kode })).status, 400);
+  assert.equal((await kall("reset/lagre", { billett, passord: "kort" })).status, 400);
+  const svar = await Promise.all([1, 2].map(() => kall("reset/lagre", { billett, passord })));
+  assert.deepEqual(svar.map(r => r.status).sort(), [200, 400]);
+  assert.equal((await kall("passord", { bruker: epost, passord: gammelt })).status, 401);
+  assert.equal((await kall("passord", { bruker: epost, passord })).status, 200);
+});

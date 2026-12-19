@@ -191,7 +191,7 @@ function allowedOrigins(req: FastifyRequest) {
 }
 
 /** Build the authorize URL; stores state/nonce/PKCE verifier server-side. */
-export async function startSkjoldId(req: FastifyRequest, opts: { redirect?: unknown; linkUserId?: string | null; passkey?: boolean; stille?: boolean }) {
+export async function startSkjoldId(req: FastifyRequest, opts: { redirect?: unknown; linkUserId?: string | null; passkey?: boolean; metode?: string; stille?: boolean }) {
   const fallback = opts.linkUserId ? '/settings?tab=account' : '/';
   const target = opts.redirect === undefined || opts.redirect === '' ? fallback : validateRedirect(opts.redirect, allowedOrigins(req));
   if (!target) throw new HttpError(400, 'Ugyldig redirect – bare skjold:// og samme opprinnelse er tillatt');
@@ -220,6 +220,7 @@ export async function startSkjoldId(req: FastifyRequest, opts: { redirect?: unkn
       nonce,
       code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
       code_challenge_method: 'S256',
+      ...(opts.metode && ['qr','passord','reset'].includes(opts.metode) && kanPasskey(skjoldIdFromCloud(), config.serverMetadata()) ? { login_hint: opts.metode } : {}),
       ...(opts.passkey && kanPasskey(skjoldIdFromCloud(), config.serverMetadata()) ? { login_hint: 'passkey' } : {}),
       // Stille innlogging fra «Mine tjenester» i Skjold Cloud: ingen side, bare en kode eller en feil.
       ...(opts.stille ? { prompt: 'none' } : {}),

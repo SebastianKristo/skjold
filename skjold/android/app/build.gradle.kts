@@ -57,6 +57,9 @@ android {
 }
 
 dependencies {
+    implementation("androidx.webkit:webkit:1.13.0")
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")

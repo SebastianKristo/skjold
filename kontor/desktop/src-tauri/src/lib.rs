@@ -290,7 +290,7 @@ fn logg_inn(app: AppHandle, server: String, bruker: String, passord: String) -> 
 /// «Logg inn med Skjold»: åpner nettleseren. Svaret kommer tilbake til programmets egen adresse
 /// (`skjolddokument-desktop://auth`, `skjoldregneark-desktop://auth` … eller `skjoldkontor-desktop://auth`).
 #[tauri::command(async)]
-fn logg_inn_skjold(app: AppHandle, server: String) -> Result<(), String> {
+fn logg_inn_skjold(app: AppHandle, server: String, metode: Option<String>) -> Result<(), String> {
     let p = program(&app);
     let d = sjekk_drive(&app, &server)?;
     let cfg = d.hent("/api/auth/skjold/config")?;
@@ -304,6 +304,10 @@ fn logg_inn_skjold(app: AppHandle, server: String) -> Result<(), String> {
     }
     let pkce = Pkce::ny();
     let adresse = drive::innloggingsadresse(&s("authorization_endpoint"), &s("client_id"), &s("scope"), &p.redirect_uri(), &pkce);
+    let adresse = match metode.as_deref() {
+        Some(m @ ("passkey" | "qr" | "passord" | "reset" | "meny")) => format!("{adresse}&login_hint={m}"),
+        _ => adresse,
+    };
     *app.state::<Tilstand>().pkce.lock().unwrap() = Some((pkce, d.base.clone()));
     app.opener().open_url(adresse, None::<&str>).map_err(|e| e.to_string())
 }
