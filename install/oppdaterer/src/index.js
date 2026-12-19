@@ -21,3 +21,6 @@ server.listen(port, '0.0.0.0', () => {
   console.log(`Skjold Oppdaterer lytter på port ${port}${nokkel ? ' (nøkkel er satt)' : ''}`);
 });
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => server.close(() => process.exit(0)));
+
+import { lyttTilLab } from './lab.js';
+if (process.env.SKJOLD_LAB_SOCKET === '1') lyttTilLab(oppdaterer);

@@ -676,6 +676,11 @@ private struct MacAppSwitcherPanel: View {
                     .font(.web(WebUI.fsSmall))
                     .foregroundStyle(WebUI.text2)
             }
+            if let lab = apps.first(where: { $0.id == "lab" })?.url,
+               let base = URL(string: lab), base.scheme == "https",
+               let side = URL(string: "/oppdater/media", relativeTo: base)?.absoluteURL {
+                Link("Oppdater Media-serveren i Skjoldlab", destination: side)
+            }
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(84), spacing: 8), count: 3), spacing: 12) {
                 ForEach(apps, id: \.id) { app in
                     Button {

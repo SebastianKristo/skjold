@@ -39,7 +39,7 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import kotlinx.coroutines.launch
 import no.kristo.skjold.torden.ui.T
 import no.kristo.skjold.torden.ui.TordenTema
-import no.kristo.skjold.torden.ui.glass
+import no.kristo.skjold.torden.ui.tonalFlate
 import no.kristo.skjold.torden.ui.sora
 import no.kristo.skjold.torden.ui.trykk
 
@@ -115,7 +115,7 @@ class WidgetOppsett : ComponentActivity() {
 @androidx.compose.runtime.Composable
 private fun Valg(tekst: String, valgt: Boolean, velg: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp)).trykk(velg).padding(horizontal = 18.dp, vertical = 15.dp),
+        Modifier.fillMaxWidth().tonalFlate(RoundedCornerShape(18.dp)).trykk(velg).padding(horizontal = 18.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(tekst, style = sora(17.sp, FontWeight.SemiBold), modifier = Modifier.weight(1f))

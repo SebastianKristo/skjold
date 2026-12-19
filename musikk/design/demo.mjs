@@ -40,6 +40,7 @@ function folg(kilde, rom) {
   for (const felt of ['playing','artist','title','input']) rom[felt] = kilde[felt];
 }
 const svar = value => ({ ok:true, status:200, json:async () => JSON.parse(JSON.stringify(value)) });
+const radio = { mode: 'play', time: 60, duration: 243, 'mixer volume': 32, playlist_loop: [{ title: 'Nordlys', artist: 'Eira' }] };
 export async function lanFetch(url, init = {}) {
   const { hostname, pathname:p } = new URL(url);
   const b = JSON.parse(init.body || '{}');
@@ -47,6 +48,13 @@ export async function lanFetch(url, init = {}) {
     const [spiller, [cmd, mål]] = b.params;
     if (cmd === 'players' && hostname === 'lyrion.local') {
       return svar({result:{players_loop:[{playerid:'radio-demo',name:'Hytteradio',model:'baby',connected:1}]}});
+    }
+    if (hostname === 'lyrion.local' && spiller === 'radio-demo') {
+      if (cmd === 'mixer' && mål === 'volume') radio['mixer volume'] = Number(b.params[1][2]);
+      if (cmd === 'pause') radio.mode = Number(mål) ? 'pause' : 'play';
+      if (cmd === 'time') radio.time = Number(mål);
+      if (cmd === 'playlist') radio.time = 0;
+      return svar({result:radio});
     }
     if (cmd === 'sync') {
       if (mål === '-') forlat(spiller);

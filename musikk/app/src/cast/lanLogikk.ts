@@ -236,6 +236,8 @@ export class LokalLyrion {
     const cur = r.playlist_loop?.[0] ?? {};
     return {
       playing: r.mode === 'play',
+      ...(typeof cur.title === 'string' && { title: cur.title }),
+      ...(typeof cur.artist === 'string' && { artist: cur.artist }),
       positionSec: Number(r.time ?? 0),
       durationSec: Number(r.duration ?? cur.duration ?? 0),
       index: Number(r.playlist_cur_index ?? 0),

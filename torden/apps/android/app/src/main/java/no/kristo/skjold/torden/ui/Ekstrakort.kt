@@ -408,8 +408,8 @@ fun ColumnScope.LuftInnhold(w: Vaer) {
     val l = LuftNiva.data(w)
     val aqi = l?.aqi ?: 1.0
     Column {
-        Text(LuftNiva.tall(aqi), style = sora(34.sp, FontWeight.Medium))
-        Text(LuftNiva.niva(aqi), style = sora(22.sp, FontWeight.SemiBold))
+        Text(LuftNiva.tall(aqi), style = sora(29.sp, FontWeight.SemiBold))
+        Text(LuftNiva.niva(aqi), style = sora(18.sp, FontWeight.SemiBold))
     }
     LuftStolpe(aqi, Modifier.padding(vertical = 6.dp))
     l?.let { FeltTekst(LuftNiva.utsikt(it)) }
@@ -645,7 +645,7 @@ fun BadArk(w: Vaer, lukk: () -> Unit) {
             }
             fjern?.let { s ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.weight(1f).height(46.dp).glass(CircleShape).trykk { fjern = null }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.weight(1f).height(46.dp).tonalFlate(CircleShape).trykk { fjern = null }, contentAlignment = Alignment.Center) {
                         Text("Avbryt", style = sora(16.sp, FontWeight.SemiBold))
                     }
                     Box(Modifier.weight(1f).height(46.dp).background(T.rod, CircleShape).trykk { Ekstra.fjernBad(s); fjern = null }, contentAlignment = Alignment.Center) {
@@ -723,10 +723,10 @@ private data class Quad(val a: String, val b: Color, val c: Double?, val d: Doub
 
 /** Stor verdi i et felt. */
 @Composable
-fun StorVerdi(tekst: String, enhet: String? = null) {
+fun StorVerdi(tekst: String, enhet: String? = null, farge: Color = Color.White) {
     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(tekst, style = sora(34.sp, FontWeight.Medium), maxLines = 1)
-        enhet?.let { Text(it, style = sora(22.sp, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(bottom = 4.dp)) }
+        Text(tekst, style = sora(29.sp, FontWeight.SemiBold, farge), maxLines = 2, modifier = Modifier.weight(1f, fill = false))
+        enhet?.let { Text(it, style = sora(18.sp, FontWeight.Medium, farge), maxLines = 1, modifier = Modifier.padding(bottom = 3.dp)) }
     }
 }
 

@@ -164,7 +164,14 @@ struct KalOverviewView: View {
                     withAnimation(.easeOut(duration: 0.2)) { m.editing.toggle() }
                 }
             }
-            Text("Oversikt").font(KalFont.serif(34)).foregroundStyle(t.ink)
+            HStack(spacing: 12) {
+                KalBear(size: 58)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Oversikt").font(KalFont.serif(32)).foregroundStyle(t.ink)
+                    Text(KalD.cap(KalD.fd(KalD.today()))).font(.subheadline).foregroundStyle(t.mut)
+                }
+                Spacer()
+            }
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)

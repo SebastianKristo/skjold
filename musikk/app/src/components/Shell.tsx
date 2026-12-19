@@ -170,6 +170,10 @@ const M3_MINI = 64;
 
 const RAIL_W = 96;
 
+// Bøker åpnes fra Bibliotek på Android, også når telefonen brettes ut.
+const androidFaner = [...TABS, SEARCH].filter(n => n.href !== '/books').map(n =>
+  n.href === '/library' ? { ...n, match: (p: string) => n.match(p) || p.startsWith('/book') || p.startsWith('/ebook') } : n);
+
 function AndroidShell({ children }: { children: ReactNode }) {
   const { width } = useWindowDimensions();
   if (width >= 600) return <AndroidRailShell>{children}</AndroidRailShell>;
@@ -205,7 +209,7 @@ function M3NavRail() {
   const insets = useSafeAreaInsets();
   return (
     <View style={[s.m3Rail, { width: RAIL_W + insets.left, paddingLeft: insets.left, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]} accessibilityRole="tablist">
-      {[...TABS, SEARCH].map((n) => <M3Tab key={n.href} n={n} active={n.match(path)} rail />)}
+      {androidFaner.map((n) => <M3Tab key={n.href} n={n} active={n.match(path)} rail />)}
     </View>
   );
 }
@@ -231,7 +235,7 @@ function M3NavBar() {
   const insets = useSafeAreaInsets();
   return (
     <View style={[s.m3Bar, { paddingBottom: insets.bottom, height: NAV_H + insets.bottom }]} accessibilityRole="tablist">
-      {[...TABS, SEARCH].map((n) => <M3Tab key={n.href} n={n} active={n.match(path)} />)}
+      {androidFaner.map((n) => <M3Tab key={n.href} n={n} active={n.match(path)} />)}
     </View>
   );
 }

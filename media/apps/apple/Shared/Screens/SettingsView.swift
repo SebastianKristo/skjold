@@ -7,6 +7,11 @@ struct SettingsView: View {
     #if os(iOS)
     @AppStorage("downloadsAllowCellular") private var downloadsAllowCellular = false
     #endif
+    private struct Tjenester: Decodable {
+        struct App: Decodable { let id: String; let url: String? }
+        let apps: [App]
+    }
+    @State private var manglerLab = false
     @State private var confirmLogout = false
     @State private var confirmDeleteDownloads = false
     @State private var showPasswordSheet = false
@@ -305,6 +310,17 @@ struct SettingsView: View {
                 }
             }
             if model.isAdmin, let url = model.serverURL {
+                Button("Oppdater Media-serveren") {
+                    Task {
+                        guard let svar: Tjenester = try? await model.api.get("/api/apps"),
+                              let lab = svar.apps.first(where: { $0.id == "lab" })?.url,
+                              let base = URL(string: lab), base.scheme == "https",
+                              let side = URL(string: "/oppdater/media", relativeTo: base)?.absoluteURL
+                        else { manglerLab = true; return }
+                        openURL(side)
+                    }
+                }
+                if manglerLab { Text("Sjekk tilkoblingen til Skjoldlab i Skjold Cloud.") }
                 Button("Åpne administrasjon i nettleseren") { openURL(url) }
             }
             #endif

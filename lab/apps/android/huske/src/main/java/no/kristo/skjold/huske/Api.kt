@@ -62,6 +62,24 @@ class HuskeApi(val okt: Okt) {
     private suspend fun obj(metode: String, sti: String, body: JSONObject? = null): JSONObject =
         kall(metode, sti, body).let { if (it.isBlank()) JSONObject() else JSONObject(it) }
 
+    suspend fun oppdateringsside(): Uri {
+        // Lab krever nettleserøkt på /api/apps. Den separate Huske-serveren godtar appens token.
+        val helse = obj("GET", "/api/health?boot=1")
+        val her = helse.has("ready") && helse.has("steps")
+        val adresse = if (her) okt.server else {
+            val apper = obj("GET", "/api/apps").optJSONArray("apps").objekter()
+            apper.firstOrNull { it.optString("id") == "lab" }?.str("url")
+                ?: throw HttpFeil("Fant ikke Skjoldlab i Skjold Cloud.")
+        }
+        val base = Uri.parse(adresse)
+        if (base.scheme != "https" || base.host.isNullOrBlank() || base.userInfo != null) {
+            throw HttpFeil("Skjoldlab trenger en HTTPS-adresse i Skjold Cloud.")
+        }
+        // Når Huske er en del av Lab, oppdateres den sammen med Lab.
+        return base.buildUpon().clearQuery().path(if (her) "/" else "/oppdater/huske")
+            .fragment(if (her) "/innstillinger/system/upd" else null).build()
+    }
+
     suspend fun oversiktRaa(): String = kall("GET", "/api/huske")
     suspend fun parse(text: String, list: String?): JSONObject = obj("POST", "/api/huske/parse", JSONObject().put("text", text).putOpt("list", list))
     suspend fun add(text: String, list: String?, view: String?, lastId: Long?): JSONObject =

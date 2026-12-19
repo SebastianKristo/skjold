@@ -196,6 +196,8 @@ class SkjoldRepository(private val graph: SkjoldGraph) {
         throw lastError
     }
 
+    suspend fun skjoldApps() = api.skjoldApps()
+
     suspend fun systemInfo(): SystemInfo = api.systemInfo().also { session.setInfo(it) }
 
     /** Wi-Fi vs. mobile data (or remote access) default quality. */

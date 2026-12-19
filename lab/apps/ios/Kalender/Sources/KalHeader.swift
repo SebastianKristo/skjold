@@ -1,8 +1,7 @@
 import SwiftUI
 
 /* ---------------- Prompt 33: Kalender – toppfeltet og visningsvelgeren ---------------- */
-// Liten rød linje (år / uke / ukedag) og stor tittel. Trykk på tittelen zoomer ut. ☰ åpner Kalendere.
-// Høyre: ‹ › (forrige/neste), I dag (bare når man ikke ser i dag) og søk. Pille: År · Mnd · Uke · 3 d · Dag · Liste.
+// Visningsmeny og raske handlinger øverst. Trykk på periodetittelen for å zoome ut.
 
 struct KalHead {
     let kicker: String
@@ -52,62 +51,90 @@ struct KalHeader: View {
     @MainActor private var s: KalStore { KalStore.shared }
 
     var body: some View {
-        let h: KalHead = KalHeadText.make(s)
-        VStack(spacing: 10) {
-            HStack(alignment: .bottom, spacing: 8) {
-                menuButton
+        let h = KalHeadText.make(s)
+        VStack(spacing: 4) {
+            HStack(spacing: 4) {
+                KalRoundIcon(name: "sidebar.left", label: "Meny") { s.drawerOpen = true }
+                KalViewMenu()
+                Spacer(minLength: 0)
+                Button("I dag") {
+                    s.goToday()
+                    Task { await s.load() }
+                }
+                .font(.subheadline.bold()).foregroundStyle(t.acc).frame(minHeight: 44)
+                .padding(.horizontal, 6)
+                KalRoundIcon(name: "magnifyingglass", label: "Søk") { KalPad42Keys.openSearch() }
+                KalRoundIcon(name: "gearshape", label: "Innstillinger") { s.settingsOpen = true }
+            }
+            HStack(spacing: 0) {
                 Button(action: { s.zoomOut() }) {
-                    // Prompt 35: tittelen gir plass (min-width 0 + ellipsis), ikke knappene.
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 8) {
-                            Text(h.kicker).font(KalFont.mono(10.5)).tracking(1.3).foregroundStyle(t.acc).lineLimit(1)
-                            // Prompt 44: «Oppdaterer …» mens den synker – den lagrede kalenderen vises imens.
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 6) {
+                            Text(h.kicker).font(KalFont.mono(11)).tracking(1).foregroundStyle(t.acc)
                             if s.syncing44 { KalSyncing44() }
                         }
-                        Text(h.title).font(KalFont.serif(32)).foregroundStyle(t.ink).lineLimit(1).minimumScaleFactor(0.7).truncationMode(.tail)
+                        Text(h.title).font(KalFont.serif(34)).foregroundStyle(t.ink)
+                            .lineLimit(1).minimumScaleFactor(0.65)
                     }
-                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel(h.title + ", zoom ut")
+                if h.nav {
+                    KalRoundIcon(name: "chevron.left", label: "Forrige") { s.step(-1) }
+                    KalRoundIcon(name: "chevron.right", label: "Neste") { s.step(1) }
                 }
-                .buttonStyle(.plain)
-                .layoutPriority(0)
-                .accessibilityLabel(h.title + ", zoom ut")
-                // Prompt 35: rekkefølge I dag · ‹ · › · søk. Knappegruppen har fast bredde (flex: none).
-                HStack(spacing: 5) {
-                    if !h.inToday { KalTodayPill35 { s.goToday() } }
-                    if h.nav {
-                        KalRoundIcon(name: "chevron.left", label: "Forrige") { s.step(-1) }
-                        KalRoundIcon(name: "chevron.right", label: "Neste") { s.step(1) }
-                    }
-                    KalRoundIcon(name: "magnifyingglass", label: "Søk") {
-                        s.query = ""
-                        s.searchCal = nil
-                        withAnimation(.easeOut(duration: 0.2)) { s.searchOpen = true }
-                    }
-                }
-                .fixedSize()
-                .layoutPriority(2)
-                .padding(.bottom, 1)
-            }
-            KalViewPicker()
+            }.padding(.leading, 7)
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 2)
-        .padding(.bottom, 8)
+        .padding(.horizontal, 12).padding(.bottom, 8)
+    }
+}
+
+struct KalViewMenu: View {
+    @Environment(\.kal) private var t
+    @MainActor private var s: KalStore { KalStore.shared }
+    @AppStorage("kal.monthAgenda") private var agenda = true
+
+    private func name(_ item: KalViewOpt) -> String {
+        switch item.id {
+        case "mnd": return "Måned"
+        case "3d": return "3 dager"
+        case "liste": return "Agenda"
+        default: return item.name
+        }
     }
 
-    private var menuButton: some View {
-        Button(action: {
-            KalHaptic.tap()
-            withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.3)) { s.drawerOpen = true }
-        }) {
-            Image(systemName: "line.3.horizontal").font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(t.ink)
-                .frame(width: 34, height: 44)
+    var body: some View {
+        Menu {
+            Picker("Visning", selection: Binding(get: { s.view }, set: { s.go(view: $0) })) {
+                ForEach(KalViewPicker.views) { item in
+                    Text(name(item)).tag(item.id)
+                }
+            }
+            if s.view == "mnd" {
+                Toggle("Dagsliste under måneden", isOn: $agenda)
+            }
+            Button { s.overviewOpen = true } label: { Label("Oversikt", systemImage: "square.grid.2x2") }
+        } label: {
+            HStack(spacing: 6) {
+                Text(KalViewPicker.views.first(where: { $0.id == s.view }).map(name) ?? "Måned")
+                    .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.8)
+                Image(systemName: "chevron.down").font(.caption.bold())
+            }.foregroundStyle(t.ink).padding(.horizontal, 12).frame(height: 34)
+                .background(t.chip, in: Capsule()).frame(minHeight: 44)
         }
-        .buttonStyle(.plain)
-        .padding(.leading, -4)
-        .accessibilityLabel("Kalendere")
+    }
+}
+
+struct KalBear: View {
+    let size: CGFloat
+    private static let artwork = Bundle.main.path(forResource: "KalenderBamse", ofType: "png")
+        .flatMap { UIImage(contentsOfFile: $0) }
+
+    var body: some View {
+        if let artwork = Self.artwork {
+            Image(uiImage: artwork).renderingMode(.original).resizable().scaledToFit()
+                .frame(width: size, height: size).accessibilityHidden(true)
+        }
     }
 }
 
@@ -124,7 +151,7 @@ struct KalRoundIcon: View {
                 .foregroundStyle(t.ink)
                 .frame(width: 34, height: 34)
                 .background(Circle().fill(t.chip))
-                .frame(width: 38, height: 44)
+                .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -147,7 +174,7 @@ struct KalViewPicker: View {
     var body: some View {
         HStack(spacing: 2) {
             ForEach(KalViewPicker.views) { (v: KalViewOpt) in
-                Button(action: { s.go(view: v.id) }) {
+                Button(action: { s.drawerOpen = false; s.go(view: v.id) }) {
                     Text(v.name).font(KalFont.ui(12.5, .bold))
                         .foregroundStyle(s.view == v.id ? t.ink : t.mut)
                         .frame(maxWidth: .infinity)

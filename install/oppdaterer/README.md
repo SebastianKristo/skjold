@@ -82,3 +82,11 @@ når den er tilbake. Skjold Musikk (`musikk/server/src/oppdaterer.ts` og siden *
 - **Docker Compose:** etikettene til Compose blir med, så `docker compose` kjenner igjen containeren. Kjører du
   `docker compose up` etterpå, kan Compose lage den på nytt én gang til; det er ufarlig.
 - Feilsøking: loggen til `skjold-oppdaterer` i Docker-fanen viser hvert steg.
+
+### Bekreftelse fra den enkelte app i Skjoldlab
+
+Knappen i appmenyen bruker HTTPS-adressen til Lab fra Skjold Cloud. Administratoren logger inn i Lab, kontrollerer tjenesten og bekrefter. En lenke eller en GET starter aldri en oppdatering. Musikk kan fortsatt spørre direkte fra sin egen container.
+
+På Unraid åpner du først /oppdater/drive i Lab som administrator. Dette oppretter data/update/skjold med tilgang for Lab-gruppen. Monter bare denne undermappen som /lab i Skjold Oppdaterer, sett SKJOLD_LAB_SOCKET=1 og sett primærgruppen til samme PGID som i Lab med `--user 0:PGID` (for eksempel `--user 0:100` når PGID er 100). En tilleggsgruppe alene kan gi feil gruppe på socketen. Bruk en lokal disk med støtte for Unix-socket og gruppe som arves fra mappen. Ikke del den med andre tjenester. Bare oppdatereren skal ha tilgang til Docker-proxyen. Tilgangen slås av ved å ta bort miljøvariabelen og monteringen.
+
+Lab kan be om siste utgave på samme pakkekanal for de navngitte tjenestene i src/lab.js. Notat API og Bilder ML bekreftes separat. Databaser, Lab og oppdatererne er utelatt. Gamle pakker byttes aldri automatisk til ny kanal. Ta sikkerhetskopi før større versjonshopp. Tilbakerulling av en container tilbakestiller ikke databasemigreringer.

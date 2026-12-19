@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -20,6 +22,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -41,8 +45,7 @@ import kotlin.math.roundToInt
 
 /* ---------------- Skjold Torden: farger, skrift og flater ----------------
    Skjold-merkevaren: Sora og IBM Plex Mono, Skjold-gull (#D9A441 / #F0C46A) som aksent og #0B0B0C som bunn. Appen er
-   alltid mørk. Himmelen bak skifter med været. Knapper og linjer over innholdet er «glass» (lys, gjennomsiktig flate med
-   en svak kant), kortene med data er en rolig, mørk flate over himmelen. Som Tema.swift i iOS-appen. */
+   alltid mørk. Himmelen bak skifter med været. Android bruker fylte, tonale Material 3-flater og Skjolds egne farger over den levende himmelen. */
 
 object T {
     val bunn = Color(0xFF0B0B0C)
@@ -50,6 +53,13 @@ object T {
     val gullLys = Color(0xFFF0C46A)
     val paGull = Color(0xFF16130C)
     val ark = Color(0xFF1C1C1F)
+    val kort = Color(0xFF171D25)
+    val kontroll = Color(0xFF303A45)
+    val skyTone = Color(0xFF243144)
+    val vindTone = Color(0xFF183837)
+    val solTone = Color(0xFF392F22)
+    val fuktTone = Color(0xFF20352D)
+    val uvTone = Color(0xFF352A42)
     val dempet = Color.White.copy(alpha = 0.68f)
     val svak = Color.White.copy(alpha = 0.45f)
     val linje = Color.White.copy(alpha = 0.12f)
@@ -76,7 +86,10 @@ fun TordenTema(innhold: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = T.gull, onPrimary = T.paGull, secondary = T.gullLys, background = T.bunn, surface = T.ark,
-            onSurface = Color.White, onBackground = Color.White, surfaceVariant = Color(0xFF26262A), error = T.rod,
+            onSurface = Color.White, onBackground = Color.White, surfaceVariant = T.kontroll, error = T.rod,
+            primaryContainer = T.gullLys, onPrimaryContainer = T.paGull,
+            secondaryContainer = T.kontroll, onSecondaryContainer = Color.White,
+            surfaceContainerHigh = T.kontroll, surfaceContainerHighest = T.skyTone,
         ),
         typography = MaterialTheme.typography.let { t ->
             t.copy(
@@ -90,11 +103,9 @@ fun TordenTema(innhold: @Composable () -> Unit) {
     )
 }
 
-/** Glass: lys, gjennomsiktig flate med en svak kant (knapper, piller og linjer over himmelen). */
-fun Modifier.glass(form: Shape = CircleShape, tonet: Color? = null): Modifier =
-    this.clip(form)
-        .background(tonet?.copy(alpha = 0.35f) ?: Color.White.copy(alpha = 0.16f), form)
-        .border(0.8.dp, Color.White.copy(alpha = 0.22f), form)
+/** Fylte tonale flater over værbakgrunnen, uten emulert glass eller kanter. */
+fun Modifier.tonalFlate(form: Shape = CircleShape, tonet: Color? = null): Modifier =
+    this.clip(form).background(tonet ?: T.kontroll, form)
 
 /** Seksjon i et ark: en rolig fylt flate. */
 fun Modifier.seksjon(radius: Dp = 20.dp): Modifier {
@@ -102,11 +113,10 @@ fun Modifier.seksjon(radius: Dp = 20.dp): Modifier {
     return this.clip(f).background(Color.White.copy(alpha = 0.07f), f)
 }
 
-/** Trykk uten krusning (som knappene på iOS). */
+/** Androids krusning gir respons ved berøring og tastatur. */
 @Composable
 fun Modifier.trykk(handling: () -> Unit): Modifier {
-    val k = remember { MutableInteractionSource() }
-    return this.clickable(interactionSource = k, indication = null, onClick = handling)
+    return this.clickable(onClick = handling)
 }
 
 /** Hold inne (0,45 s, som på iOS). */
@@ -114,12 +124,13 @@ fun Modifier.trykk(handling: () -> Unit): Modifier {
 fun Modifier.trykkLenge(handling: () -> Unit): Modifier =
     this.pointerInput(handling) { detectTapGestures(onLongPress = { handling() }) }
 
-/** Rund glassknapp med et ikon. */
+/** Tonal Material-knapp med et ikon og minst 48 dp trefflate. */
 @Composable
-fun GlassKnapp(storrelse: Dp = 46.dp, beskrivelse: String, handling: () -> Unit, ikon: @Composable () -> Unit) {
-    Box(
-        Modifier.size(storrelse).glass(CircleShape).clickable(onClickLabel = beskrivelse, onClick = handling),
-        contentAlignment = Alignment.Center,
+fun TonalKnapp(storrelse: Dp = 46.dp, beskrivelse: String, handling: () -> Unit, ikon: @Composable () -> Unit) {
+    FilledTonalIconButton(
+        onClick = handling,
+        modifier = Modifier.size(maxOf(48.dp, storrelse)).semantics { contentDescription = beskrivelse },
+        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = T.kontroll, contentColor = Color.White),
     ) { ikon() }
 }
 

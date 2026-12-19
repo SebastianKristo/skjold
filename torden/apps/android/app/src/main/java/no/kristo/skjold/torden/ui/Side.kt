@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -111,66 +113,62 @@ fun Side(sted: Sted, apne: (Ark) -> Unit, apneKart: () -> Unit, bred: Boolean = 
 
     // Bare hvor kompakt toppen er (0–1) leses av masken og den kompakte overskriften.
     val kompakt by remember { derivedStateOf { (((rull.value / tetthet) - 150f) / 40f).coerceIn(0f, 1f) } }
-    val regn = remember(w) { kortRegn(w) }
-
-    KortRegn(regn, stille) {
-        SymbolKlokke(stille) {
-            Box(Modifier.fillMaxSize()) {
-                PullToRefreshBox(
-                    isRefreshing = oppdaterer,
-                    onRefresh = { scope.launch { oppdaterer = true; Torden.hentNaa(sted); oppdaterer = false } },
-                    modifier = Modifier.fillMaxSize().statusBarsPadding(),
-                ) {
-                    Box(
-                        Modifier.fillMaxSize().onGloballyPositioned { visningTopp = it.boundsInRoot().top }
-                            // Kortene forsvinner under den kompakte overskriften (TVRulleMaske): 78 tett, så 18 med overgang.
-                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                            .drawWithContent {
-                                drawContent()
-                                val k = kompakt
-                                if (k > 0f) {
-                                    val a = 78.dp.toPx(); val b = 18.dp.toPx()
-                                    val synlig = 1 - k
-                                    drawRect(Color.Black.copy(alpha = synlig), size = Size(size.width, a), blendMode = BlendMode.DstIn)
-                                    drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = synlig), Color.Black), startY = a, endY = a + b),
-                                        topLeft = Offset(0f, a), size = Size(size.width, b), blendMode = BlendMode.DstIn)
-                                }
-                            },
-                    ) {
-                        Column(
-                            Modifier.fillMaxSize().verticalScroll(rull).padding(horizontal = 16.dp).padding(bottom = 120.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Hode(sted, w) { rull.value / tetthet }
-                            when {
-                                w != null -> Column(
-                                    Modifier.fillMaxWidth().widthIn(max = if (bred) 1180.dp else 700.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    if (f != null) Text("Viser tidligere vær fra " +
-                                        android.text.format.DateFormat.format("dd.MM. HH:mm", w.hentet), style = sora(15.sp, FontWeight.SemiBold))
-                                    Innhold(w, bred, apne, apneKart) { radTopp, maal ->
-                                        // Uten mål: rett under den kompakte overskriften. Med: tilbake der dagen sto.
-                                        val m = maal?.let { it - visningTopp } ?: (104 * tetthet)
-                                        val ny = (rull.value + (radTopp - visningTopp) - m).toInt().coerceIn(0, rull.maxValue + 4000)
-                                        scope.launch { rull.animateScrollTo(ny) }
-                                    }
-                                }
-                                f != null -> Feil(f) { Torden.hent(sted, tving = true) }
-                                else -> CircularProgressIndicator(Modifier.padding(top = 60.dp), color = Color.White)
+    SymbolKlokke(stille) {
+        Box(Modifier.fillMaxSize()) {
+            PullToRefreshBox(
+                isRefreshing = oppdaterer,
+                onRefresh = { scope.launch { oppdaterer = true; Torden.hentNaa(sted); oppdaterer = false } },
+                modifier = Modifier.fillMaxSize().statusBarsPadding(),
+            ) {
+                Box(
+                    Modifier.fillMaxSize().onGloballyPositioned { visningTopp = it.boundsInRoot().top }
+                        // Kortene forsvinner under den kompakte overskriften (TVRulleMaske): 78 tett, så 18 med overgang.
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            val k = kompakt
+                            if (k > 0f) {
+                                val a = 78.dp.toPx(); val b = 18.dp.toPx()
+                                val synlig = 1 - k
+                                drawRect(Color.Black.copy(alpha = synlig), size = Size(size.width, a), blendMode = BlendMode.DstIn)
+                                drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = synlig), Color.Black), startY = a, endY = a + b),
+                                    topLeft = Offset(0f, a), size = Size(size.width, b), blendMode = BlendMode.DstIn)
                             }
+                        },
+                ) {
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rull).padding(horizontal = 16.dp).padding(bottom = 120.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (w == null) Hode(sted, null) { rull.value / tetthet }
+                        when {
+                            w != null -> Column(
+                                Modifier.widthIn(max = if (bred) 1320.dp else 700.dp).fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                if (f != null) Text("Viser tidligere vær fra " +
+                                    android.text.format.DateFormat.format("dd.MM. HH:mm", w.hentet), style = sora(15.sp, FontWeight.SemiBold))
+                                Innhold(w, bred, apne, apneKart, hode = { Hode(sted, w) { rull.value / tetthet } }) { radTopp, maal ->
+                                    // Uten mål: rett under den kompakte overskriften. Med: tilbake der dagen sto.
+                                    val m = maal?.let { it - visningTopp } ?: (104 * tetthet)
+                                    val ny = (rull.value + (radTopp - visningTopp) - m).toInt().coerceIn(0, rull.maxValue + 4000)
+                                    scope.launch { rull.animateScrollTo(ny) }
+                                }
+                            }
+                            f != null -> Feil(f) { Torden.hent(sted, tving = true) }
+                            else -> CircularProgressIndicator(Modifier.padding(top = 60.dp), color = Color.White)
                         }
                     }
-                    // Den kompakte overskriften tones inn når den store er rullet bort.
-                    if (kompakt > 0f) {
-                        Column(
-                            Modifier.fillMaxWidth().graphicsLayer { alpha = kompakt }.padding(top = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(if (sted.id == Sted.GPS) sted.navn else w?.stedNavn ?: sted.navn, style = sora(30.sp), maxLines = 1)
-                            Text(w?.let { F.grad(it.temp) + " | " + F.beskrivelse(it.code) } ?: "", style = sora(20.sp, FontWeight.SemiBold), maxLines = 1)
-                        }
+                }
+                // Den kompakte overskriften tones inn når den store er rullet bort.
+                if (kompakt > 0f) {
+                    Column(
+                        Modifier.fillMaxWidth().graphicsLayer { alpha = kompakt }.padding(top = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(if (sted.id == Sted.GPS) sted.navn else w?.stedNavn ?: sted.navn, style = sora(30.sp), maxLines = 1)
+                        Text(w?.let { F.grad(it.temp) + " | " + F.beskrivelse(it.code) } ?: "", style = sora(20.sp, FontWeight.SemiBold), maxLines = 1)
                     }
                 }
             }
@@ -178,48 +176,47 @@ fun Side(sted: Sted, apne: (Ark) -> Unit, apneKart: () -> Unit, bred: Boolean = 
     }
 }
 
-/** Regn (og sludd) på kortene, like sterkt som på himmelen. */
-private fun kortRegn(w: Vaer?): Float {
-    if (w == null) return 0f
-    val v = SkyValg.fra(w)
-    return if (v.nedfall == Nedfall.REGN || v.nedfall == Nedfall.SLUDD) v.styrke.coerceIn(0.2, 1.0).toFloat() else 0f
-}
-
 @Composable
 private fun Hode(sted: Sted, w: Vaer?, rullet: () -> Float) {
     Column(
-        Modifier.fillMaxWidth().padding(top = 36.dp).height(300.dp).semantics(mergeDescendants = true) { heading() },
+        Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 16.dp).heightIn(min = 240.dp).semantics(mergeDescendants = true) { heading() },
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
         fun Modifier.fade(over: Float, krymp: Boolean = false) = this.graphicsLayer {
             val k = max(0f, 1 - rullet() / over)
             alpha = k
-            if (krymp) { scaleX = 0.85f + 0.15f * k; scaleY = scaleX }
+            if (krymp) { scaleX = 0.92f + 0.08f * k; scaleY = scaleX }
         }
         if (sted.id == Sted.GPS && sted.navn != "Min posisjon") {
             Row(Modifier.fade(60f), verticalAlignment = Alignment.CenterVertically) {
                 GlyfIkon(Glyf.POSISJON, 12.dp)
                 Spacer(Modifier.width(4.dp))
-                Text("MIN POSISJON", style = sora(13.sp, FontWeight.SemiBold).copy(letterSpacing = 0.6.sp))
+                Text("Min posisjon", style = sora(13.sp, FontWeight.SemiBold))
             }
         }
-        Text(if (sted.id == Sted.GPS) sted.navn else w?.stedNavn ?: sted.navn, style = sora(36.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(
-            w?.let { F.grad(it.temp) } ?: "–",
-            style = sora(104.sp).copy(lineHeight = 112.sp, fontWeight = FontWeight.Light),
-            modifier = Modifier.padding(start = 26.dp).fade(110f, krymp = true),
-        )
-        Text(w?.let { F.beskrivelse(it.code) } ?: " ", style = sora(22.sp, FontWeight.SemiBold), modifier = Modifier.fade(110f))
-        Text(w?.let { "H:${F.gradValgfri(it.hi)}  L:${F.gradValgfri(it.lo)}" } ?: " ", style = sora(20.sp, FontWeight.SemiBold), modifier = Modifier.fade(110f))
-        // «Føles som» (vindavkjøling og fuktighet), litt dempet under H og L.
-        Text(w?.let { "Føles som ${F.grad(it.feels)}" } ?: " ", style = sora(17.sp, FontWeight.SemiBold, Color.White.copy(alpha = 0.8f)),
-            modifier = Modifier.padding(top = 2.dp).fade(90f))
+        Text(if (sted.id == Sted.GPS) sted.navn else w?.stedNavn ?: sted.navn, style = sora(24.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BoxWithConstraints(Modifier.fillMaxWidth().fade(110f, krymp = true)) {
+            val kompakt = maxWidth < 290.dp
+            Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(w?.let { F.grad(it.temp) } ?: "–",
+                    style = sora(if (kompakt) 65.sp else 86.sp, FontWeight.SemiBold).copy(lineHeight = if (kompakt) 76.sp else 98.sp),
+                    maxLines = 1)
+                if (w != null) AnimertSymbol(w.code, w.isDay, if (kompakt) 42.dp else 56.dp)
+            }
+        }
+        Text(w?.let { F.beskrivelse(it.code) } ?: " ", style = sora(20.sp, FontWeight.SemiBold), modifier = Modifier.fade(110f))
+        Text(w?.let { "Føles som ${F.grad(it.feels)}" } ?: " ",
+            style = sora(16.sp, farge = Color.White.copy(alpha = 0.88f)), modifier = Modifier.fade(110f))
+        Text(w?.let { "Høy ${F.gradValgfri(it.hi)}  ·  Lav ${F.gradValgfri(it.lo)}" } ?: " ",
+            style = sora(14.sp, FontWeight.SemiBold), modifier = Modifier.fade(90f))
     }
 }
 
 @Composable
-private fun Innhold(w: Vaer, bred: Boolean, apne: (Ark) -> Unit, apneKart: () -> Unit, rull: (Float, Float?) -> Unit) {
+private fun Innhold(w: Vaer, bred: Boolean, apne: (Ark) -> Unit, apneKart: () -> Unit, hode: @Composable () -> Unit, rull: (Float, Float?) -> Unit) {
     val modus = Modus.valgt
+    if (!bred) hode()
     // Farevarsler fra MET øverst, og nedbør den neste timen. Begge kan holdes inne for å flyttes ned eller skjules.
     // Tomme kort tegnes ikke (ellers ville de gitt luft mellom kortene).
     if (w.lat != null && w.lon != null) {
@@ -263,9 +260,9 @@ private fun Innhold(w: Vaer, bred: Boolean, apne: (Ark) -> Unit, apneKart: () ->
         }
     }
     if (bred) {
-        // To kolonner: timene og dagene til venstre, feltene til høyre.
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { timer(); dager(); ski() }
+        // Åpen foldbar skjerm: nåværet og prognosene til venstre, målefeltene ved siden av.
+        Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { hode(); timer(); dager(); ski() }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { felter() }
         }
     } else {
@@ -301,7 +298,7 @@ private fun Feil(tekst: String, igjen: () -> Unit) {
     Column(Modifier.padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Fikk ikke hentet været", style = sora(17.sp, FontWeight.SemiBold))
         Text(tekst, style = sora(14.sp, farge = Color.White.copy(alpha = 0.8f)), textAlign = TextAlign.Center)
-        Box(Modifier.height(40.dp).glass(CircleShape).trykk(igjen).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.height(40.dp).tonalFlate(CircleShape).trykk(igjen).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
             Text("Prøv igjen", style = sora(15.sp, FontWeight.SemiBold))
         }
     }
@@ -340,20 +337,28 @@ private fun TimeKort(w: Vaer, modus: String, apne: (String) -> Unit) {
     val sno = if (sumMm > 0) erMestSno(sumMm, sumSno) else w.code in 71..86
     val celle = 58.dp
     Column(Modifier.fillMaxWidth().kort().trykk { apne(modus) }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 14.dp), verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(when (modus) { Modus.NEDBOR -> "Nedbør"; Modus.VIND -> "Vind"; else -> "Forhold" }, style = sora(19.sp, FontWeight.SemiBold))
-                Text(
-                    when (modus) {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(top = 14.dp)) {
+            val overskrift = @Composable {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(when (modus) { Modus.NEDBOR -> "Nedbør"; Modus.VIND -> "Vind"; else -> "Timevarsel" }, style = sora(18.sp, FontWeight.SemiBold))
+                    Text(when (modus) {
                         Modus.NEDBOR -> "Mengde · Sjanse for " + (if (sno) "snø" else "nedbør")
                         Modus.VIND -> "Fart (${F.vindEnhet}) · Vindkast"
                         else -> "Temperatur (${F.tempEnhet})"
-                    },
-                    style = sora(14.sp, FontWeight.SemiBold, Color.White.copy(alpha = 0.7f)), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+                    }, style = sora(12.sp, farge = T.dempet), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             }
-            Spacer(Modifier.width(8.dp))
-            GlassVelger(modus, listOf(Modus.FORHOLD to Glyf.SKY, Modus.NEDBOR to Glyf.DRAAPE, Modus.VIND to Glyf.VIND)) { Modus.valgt = it }
+            val velger = @Composable {
+                TonalVelger(modus, listOf(Modus.FORHOLD to Glyf.SKY, Modus.NEDBOR to Glyf.DRAAPE, Modus.VIND to Glyf.VIND)) { Modus.valgt = it }
+            }
+            if (maxWidth < 315.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { overskrift(); velger() }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) { overskrift() }
+                    velger()
+                }
+            }
         }
         Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp).padding(bottom = 4.dp)) {
             Crossfade(modus, animationSpec = tween(140), label = "modus") { m ->
@@ -362,7 +367,9 @@ private fun TimeKort(w: Vaer, modus: String, apne: (String) -> Unit) {
                         p.forEachIndexed { i, pt ->
                             Column(Modifier.width(celle).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.height(28.dp), contentAlignment = Alignment.Center) {
-                                    Text(if (i == 0) "Nå" else F.tekst(pt.tid, if (pt.sol == null) "HH" else "HH:mm"), style = sora(16.sp, FontWeight.SemiBold), maxLines = 1)
+                                    Text(if (i == 0) "Nå" else F.tekst(pt.tid, if (pt.sol == null) "HH" else "HH:mm"),
+                                        style = sora(14.sp, FontWeight.SemiBold, if (i == 0) T.paGull else Color.White), maxLines = 1,
+                                        modifier = if (i == 0) Modifier.background(T.gullLys, RoundedCornerShape(10.dp)).padding(horizontal = 9.dp, vertical = 3.dp) else Modifier)
                                 }
                                 val h = pt.time
                                 when {

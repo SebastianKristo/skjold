@@ -7,6 +7,7 @@ import { Avspilling } from '../../../src/skjold/Avspilling';
 import { Pressable } from '../../../src/components/Trykk';
 import { Oppsettmeny, Innstillinger } from '../../../src/skjold/Oppsett';
 import { Kildevalg } from '../../../src/skjold/Kildevalg';
+import { Rommaaling } from '../../../src/skjold/Rommaaling';
 import { Utstyrsvalg } from '../../../src/skjold/Utstyrsvalg';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
@@ -91,6 +92,8 @@ export default function SkjoldEnhet() {
     }
   };
 
+  const [romVersjon, oppdaterRom] = useState(0);
+  const [justererEq, settJustererEq] = useState(false);
   const lyd = useLyd(vert, st?.kilde ? EQ_FOR_KILDE[st.kilde] : undefined);
   const { top, bottom } = useSafeAreaInsets();
   const [hoyde, settHoyde] = useState(0);
@@ -115,7 +118,7 @@ export default function SkjoldEnhet() {
 
   return (
     <View style={{ flex: 1 }} onLayout={e => settHoyde(e.nativeEvent.layout.height)}>
-    <Screen hideHeader rulleflate={SpillerRull} onRefresh={() => void hent()}>
+    <Screen hideHeader scrollEnabled={!justererEq} rulleflate={SpillerRull} onRefresh={() => void hent()}>
       <View style={[s.innhold, { minHeight: Math.max(0, hoyde - top) }]}>
         <View style={s.rad}>
           <Glass interactive radius={22} style={s.sirkel}>
@@ -238,7 +241,7 @@ export default function SkjoldEnhet() {
       </Seksjon>
 
       </>}
-      <Lyd vert={vert} lyd={lyd} />
+      <Lyd vert={vert} lyd={lyd} justerer={settJustererEq} />
       <Oppsettmeny key={vert} rader={[
         { navn: 'Lyd og kilder', ikon: 'waves', info: 'Volum, Bluetooth og tale', innhold: <>
           <Innstillinger tittel="Volum" felt={st.panel.lyd} send={send} />
@@ -253,10 +256,11 @@ export default function SkjoldEnhet() {
             {st.produkt.toLowerCase() === 'touch' && <TouchLys vert={vert} />}
           </>,
         }] : []),
-        { navn: 'Rom og høyttalere', ikon: 'speaker', info: 'Surround, romkorreksjon og programtillegg', innhold: <>
-          <Hoyttalerprofil vert={vert} />
-          <Romkorreksjon vert={vert} />
-          <Utstyrsvalg vert={vert} />
+        { navn: 'Rom og høyttalere', ikon: 'speaker', info: 'Måling, testlyd, surround og programtillegg', innhold: <>
+          <Rommaaling key={vert} vert={vert} lagret={() => oppdaterRom(v => v + 1)} />
+          <Hoyttalerprofil key={'h'+romVersjon} vert={vert} />
+          <Romkorreksjon key={'r'+romVersjon} vert={vert} />
+          <Utstyrsvalg versjon={romVersjon} vert={vert} />
         </> },
         { navn: 'Radio', ikon: 'radio', info: 'Kanaler og favoritter', innhold: <Radiofavoritter vert={vert} /> },
         { navn: 'Enhet og nettverk', ikon: 'settings', info: 'Navn, Wi-Fi, oppdatering og nytt oppsett', innhold: <>
@@ -328,7 +332,7 @@ function useLyd(vert: string, aktiv?: string) {
   return { aktivProfil, profil, kilde, setKilde, endre, feil, proev: () => last(n => n + 1) };
 }
 
-function Lyd({ vert, lyd }: { vert: string; lyd: ReturnType<typeof useLyd> }) {
+function Lyd({ vert, lyd, justerer }: { justerer: (aktiv: boolean) => void; vert: string; lyd: ReturnType<typeof useLyd> }) {
   const { profil, kilde, setKilde, endre } = lyd;
   return (
     <Seksjon tittel="Equalizer" hoyre={<T size={12} color={colors.textDim}>±12 dB</T>}>
@@ -341,7 +345,7 @@ function Lyd({ vert, lyd }: { vert: string; lyd: ReturnType<typeof useLyd> }) {
       {lyd.feil ? <ErrorView message={lyd.feil} onRetry={lyd.proev} /> : !profil ? <Loading /> : (
         <>
           <View style={{ flexDirection: 'row', paddingVertical: 12 }}>
-            {EQ_BAND.map((b, i) => <EqBand key={kilde + b.hz} {...b} verdi={profil.eq[i] ?? 0}
+            {EQ_BAND.map((b, i) => <EqBand justerer={justerer} key={kilde + b.hz} {...b} verdi={profil.eq[i] ?? 0}
               sett={db => endre(settBand(profil, i, db))} />)}
           </View>
           <Linje tittel="Loudness" under="Mer bass og diskant på lavt volum">
@@ -363,7 +367,7 @@ function Lyd({ vert, lyd }: { vert: string; lyd: ReturnType<typeof useLyd> }) {
 
 type Plugin = { id: string; enabled?: boolean; cfg?: { filters?: unknown[] } };
 
-/** Romkorreksjon (pluginen «roomeq»): vis og slå av/på. Selve målingen gjøres i Skjold-appen eller på enheten foreløpig. */
+/** Romkorreksjon (pluginen «roomeq»): vis og slå av/på. */
 function Romkorreksjon({ vert }: { vert: string }) {
   const [rq, setRq] = useState<Plugin | null | undefined>(undefined);
   const last = () => void enhet.hent(vert, '/api/plugins')
@@ -374,7 +378,7 @@ function Romkorreksjon({ vert }: { vert: string }) {
   const filtre = rq.cfg?.filters?.length ?? 0;
   return (
     <Seksjon tittel="Romkorreksjon">
-      <Linje tittel="Romkorreksjon" under={filtre ? `${filtre} filtre målt for rommet` : 'Ikke målt ennå. Mål rommet med mikrofonen i Skjold-appen.'}>
+      <Linje tittel="Romkorreksjon" under={filtre ? `${filtre} filtre målt for rommet` : 'Ikke målt ennå. Velg Rom under Måling og testlyd.'}>
         <Switch
           value={Boolean(rq.enabled)}
           disabled={!filtre && !rq.enabled}
@@ -406,7 +410,7 @@ function Hoyttalerprofil({ vert }: { vert: string }) {
       const j = (await enhet.hent(vert, `/api/speakers/search?q=${encodeURIComponent(sok.trim())}`, 10_000)) as { results?: Treff[]; offline?: boolean };
       const r = j?.results ?? [];
       setTreff(r);
-      setMelding(!r.length ? 'Ingen treff. Mål høyttalerne i Skjold-appen og del profilen.' : j?.offline ? 'Uten nett: viser bare profiler brukt før.' : '');
+      setMelding(!r.length ? 'Ingen treff. Lag en egen profil under Måling og testlyd.' : j?.offline ? 'Uten nett: viser bare profiler brukt før.' : '');
     } catch (e) {
       setMelding((e as Error).message);
     }

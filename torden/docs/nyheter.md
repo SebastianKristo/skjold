@@ -1,5 +1,20 @@
 # Skjold Torden – nytt
 
+## 0.10.9 (19.12.2026) · Android får sitt eget design
+
+- **Material 3 Expressive.** En flytende verktøylinje med kart og stedvalg erstatter de gamle glassknappene. Himmelen er den samme.
+- **Tonale værkort.** Vind, sol, UV, sikt, lufttrykk og fuktighet får tydelige former og farger, med rolige dataflater. Lagrede kortvalg beholdes.
+- **Foldbare skjermer.** På en bred, åpnet skjerm står nåværet og varselet ved siden av målefeltene. Stedslista åpnes ved behov.
+- **Steder og søk.** Kompakte stedskort og en tydelig søkeknapp gjør det lettere å bla og legge til steder.
+
+## 0.10.8 (19.12.2026) · Oppdater serveren
+
+- **Oppdater fra Torden.** Velg serveroppdatering i appen og bekreft i Skjoldlab som administrator.
+
+## 0.10.7 (19.12.2026) · Roligere sidepanel på iPad
+
+- **Mykere bevegelse.** Stedslista glir roligere inn og ut og bremser mykt mot slutten.
+
 ## 0.10.6 (19.12.2026) · Mer plass på iPad
 
 - **Skjul stedslista.** Knappen øverst lar været bruke hele skjermen. Valget huskes på enheten.

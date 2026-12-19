@@ -74,10 +74,11 @@ extension KalStore {
         savePrefs(["defaultCalendar": id])
     }
 
-    /// Dagen «+» starter på: i dag i Måned/År/Liste, ellers i dag hvis den vises, ellers første synlige dag.
+    /// Dagen «+» starter på: valgt dato i Måned, i dag i År/Liste, ellers i dag hvis den vises, ellers første synlige dag.
     func newDay46() -> String {
         let tk: String = KalD.todayKey()
-        if view == "mnd" || view == "ar" || view == "liste" { return tk }
+        if view == "mnd" { return KalD.valid(anchor) ? anchor : tk }
+        if view == "ar" || view == "liste" { return tk }
         let a: Date = KalD.date(KalD.valid(anchor) ? anchor : tk)
         let first: Date = view == "uke" ? KalWeek35.start(a) : a
         let n: Int = view == "uke" ? 7 : (view == "3d" ? 3 : 1)

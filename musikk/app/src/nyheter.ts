@@ -22,6 +22,36 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'rommaaling-mobil',
+    versjon: '0.3.15',
+    tittel: 'Mål lyden der du sitter',
+    tekst: 'Under Rom og høyttalere kan du spille testlyder, måle med mobilen og tilpasse stereo og romkorreksjon.',
+    illustrasjon: 'merke',
+    plattformer: ['ios', 'android'],
+  },
+  {
+    id: 'android-fem-faner',
+    versjon: '0.3.14',
+    tittel: 'Bøker ligger i Bibliotek',
+    tekst: 'Du finner lydbøkene og e-bøkene dine under Bibliotek. Det gir mer plass til de fem fanene i menyen.',
+    illustrasjon: 'merke',
+    plattformer: ['android'],
+  },
+  {
+    id: 'eq-drag',
+    versjon: '0.3.13',
+    tittel: 'Juster equalizeren uten at siden flytter seg',
+    tekst: 'Dra opp eller ned på et frekvensbånd for å endre lyden. Dra mellom båndene for å rulle videre.',
+    illustrasjon: 'bevegelse',
+  },
+  {
+    id: 'squeezebox-rom',
+    versjon: '0.3.12',
+    tittel: 'Egen spiller for Squeezebox',
+    tekst: 'Styr volum og avspilling rett fra romkortet. Trykk på navnet eller bildet for å se hva som spiller og styre musikken uten å bytte kø.',
+    illustrasjon: 'merke',
+  },
+  {
     id: 'sky-oppsett',
     versjon: '0.3.11',
     tittel: 'Enklere oppsett med Skjold-konto',
