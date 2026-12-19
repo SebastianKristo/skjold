@@ -71,12 +71,13 @@ struct KalPad42Main<Stage: View>: View {
     var body: some View {
         GeometryReader { (geo: GeometryProxy) in
             let landscape: Bool = geo.size.width > geo.size.height
-            let canInline: Bool = landscape && geo.size.width >= 900
-            let inline: Bool = canInline && m.sideOpen
-            // Prompt 43: dagspanelet bare i Måned (Uke/3 dager/Dag tar midten + høyre sammen) og når det er plass.
-            let dayPane: Bool = full43 && s.view == "mnd" && geo.size.width >= 900
-            let sideW: CGFloat = full43 ? Swift.max(250, geo.size.width * 0.22) : 272
-            let paneW: CGFloat = geo.size.width * 0.28
+            // Prioriter arbeidsflaten når vinduet deles med en annen app.
+            let sideW = min(300, max(252, geo.size.width * 0.22))
+            let paneW = min(380, max(276, geo.size.width * 0.27))
+            let dayPane = full43 && s.view == "mnd" && geo.size.width >= 780
+            let available = geo.size.width - (dayPane ? paneW + 1 : 0)
+            let canInline = available >= sideW + 472
+            let inline = canInline && m.sideOpen
             HStack(spacing: 0) {
                 if inline {
                     KalPad42Sidebar(overlay: false)
@@ -154,11 +155,28 @@ struct KalPad42Sidebar: View {
                             }
                         }
                     }
-                    KalPad42Mini()
+                    if !overlay {
+                        HStack(spacing: 12) {
+                            KalBear(size: 50)
+                            VStack(alignment: .leading) {
+                                Text("Kalender").font(KalFont.serif(26)).foregroundStyle(t.ink)
+                                Text(s.userName.isEmpty ? "Skjold" : s.userName)
+                                    .font(.subheadline).foregroundStyle(t.mut).lineLimit(1)
+                            }
+                        }
+                    }
+                    if let back = KalEmbed84.shared.tilbake {
+                        Button { KalPad42Model.shared.overlayOpen = false; back() } label: {
+                            Label("Tilbake til Skjoldlab", systemImage: "chevron.left").font(.subheadline.bold())
+                        }
+                    }
+                    KalPad42Mini().padding(10).background(t.bg, in: RoundedRectangle(cornerRadius: 18))
+                    VStack(spacing: 0) {
+                        overviewRow
+                        settingsRow
+                    }
                     calendars
                     dayCard
-                    overviewRow
-                    settingsRow
                     Text("Hurtigtaster: ← → bla · T i dag · D dag · 3 tre dager · W uke · M måned · Y år · L liste · ⌘N ny · ⌘F søk · ⌘K Glimt")
                         .font(KalFont.ui(11)).foregroundStyle(t.mut2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -171,7 +189,7 @@ struct KalPad42Sidebar: View {
             // Glimt-feltet nederst i sidepanelet (bare når panelet ligger fast; over innholdet har innholdet sitt eget felt).
             if !overlay { KalComposer() }
         }
-        .background(overlay ? t.card : t.bg)
+        .background(t.card)
         .animation(.easeOut(duration: 0.2), value: picking)
     }
 

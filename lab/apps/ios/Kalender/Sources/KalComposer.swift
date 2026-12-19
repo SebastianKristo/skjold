@@ -1,6 +1,6 @@
 import SwiftUI
 
-/* ---------------- Prompt 33: Kalender – feltet nederst («Spør Glimt eller skriv en hendelse …») og rød + ---------------- */
+/* ---------------- Prompt 33: Kalender – feltet nederst («Spør Glimt eller skriv en avtale») og rød + ---------------- */
 // Spørsmål gir kortet «SPØR GLIMT · «…» Enter ›». Ellers forhåndsvisning «GLIMT FORSTÅR» mens man skriver.
 // Enter / pil legger til → toast «Glimt la til …» med Angre, tastaturet lukkes. Forslag når feltet er tomt og har fokus.
 
@@ -96,7 +96,7 @@ struct KalComposer: View {
             .buttonStyle(.plain)
             .frame(width: 30, height: 44)
             .accessibilityLabel("Åpne Glimt")
-            TextField("Spør Glimt eller skriv en hendelse …", text: Binding(get: { m.text }, set: { (v: String) in m.text = v }))
+            TextField("Spør Glimt eller skriv en avtale", text: Binding(get: { m.text }, set: { (v: String) in m.text = v }))
                 .font(KalFont.ui(16, .medium))
                 .foregroundStyle(t.ink)
                 // Prompt 47: ingen autofyll-forslag (telefonnummer o.l.) i skrivefeltet.
@@ -129,7 +129,7 @@ struct KalComposer: View {
                 .foregroundStyle(Color.white)
                 .frame(width: 50, height: 50)
                 .background(Circle().fill(KalTheme.brandRed))
-                .shadow(color: Color(kalHex: "#b23a2a", opacity: 0.35), radius: 3, y: 2)
+                .shadow(color: t.red.opacity(0.35), radius: 3, y: 2)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Ny hendelse")

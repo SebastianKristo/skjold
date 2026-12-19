@@ -87,7 +87,7 @@ struct KalGridHead: View {
     var body: some View {
         HStack(alignment: .bottom, spacing: 0) {
             // Prompt 35: «U43» i mono 800, 12 pt, full tekstfarge.
-            Text("U" + String(KalWeek35.weekNo(KalWeek35.start(days.first ?? Date())))).font(KalFont.monoHeavy(12)).foregroundStyle(t.ink)
+            Text(s.showWeeks ? "U" + String(KalWeek35.weekNo(KalWeek35.start(days.first ?? Date()))) : "").font(KalFont.monoHeavy(12)).foregroundStyle(t.ink)
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .frame(width: 40).padding(.bottom, 4)
             ForEach(0..<days.count, id: \.self) { (i: Int) in
@@ -119,9 +119,9 @@ struct KalGridHeadCell: View {
             VStack(spacing: 2) {
                 Text(KalD.weekdaysShort[KalD.wd(day)].uppercased()).font(KalFont.mono(9.5)).tracking(0.6)
                     .foregroundStyle(today ? t.red : (sunday ? t.sunday : t.mut))
-                Text(String(KalD.dayOfMonth(day))).font(KalFont.ui(15, .bold))
+                Text(String(KalD.dayOfMonth(day))).font(KalFont.ui(17, .bold))
                     .foregroundStyle(today ? Color.white : t.ink)
-                    .frame(width: 28, height: 28)
+                    .frame(width: 32, height: 32)
                     .background(Circle().fill(today ? t.red : Color.clear))
                 if let wx {
                     HStack(spacing: 2) {
@@ -341,20 +341,26 @@ struct KalGridBlock: View {
         let laneW: CGFloat = width / CGFloat(l.lanes)
         let x: CGFloat = laneW * CGFloat(l.lane) + 2
         let y: CGFloat = CGFloat(e.startMin) / 60 * hourH + 1
-        let showTime: Bool = h >= 36 && !small
-        let fs: CGFloat = small ? 9.5 : (width > 200 ? 13 : 11)
+        let showTime = h >= 40 && laneW >= 94
+        let fs: CGFloat = laneW >= 180 ? 15 : (laneW >= 90 ? 12 : 10)
         Button(action: { if !KalSwipe44.recent { KalStore.shared.openDetail(e) } }) {
             VStack(alignment: .leading, spacing: 1) {
-                KalBdText41.title(e, calName: c?.name ?? "").font(KalFont.ui(fs, .bold)).foregroundStyle(t.calText(c)).lineLimit(nil)
+                KalBdText41.title(e, calName: c?.name ?? "").font(KalFont.ui(fs, .bold)).foregroundStyle(t.calText(c)).lineLimit(showTime ? 1 : nil)
                 if showTime {
                     Text(KalD.hm(e.startMin) + "–" + KalD.hm(e.endMin)).font(KalFont.mono(9.5)).foregroundStyle(t.calText(c).opacity(0.85))
                 }
+                if laneW > 130 && h >= 64 && !e.loc.isEmpty {
+                    Label(e.loc, systemImage: "mappin").font(.caption).foregroundStyle(t.calText(c)).lineLimit(1)
+                }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 5).padding(.vertical, 3)
+            .padding(.horizontal, laneW > 90 ? 9 : 4).padding(.vertical, h >= 44 ? 5 : 2)
             .frame(width: Swift.max(10, laneW - 4), height: h, alignment: .topLeading)
             .background(RoundedRectangle(cornerRadius: 7).fill(t.calTint(c, 0.15)))
             .background(RoundedRectangle(cornerRadius: 8).fill(t.bg).padding(-1.5))
+            .overlay(alignment: .leading) {
+                if laneW >= 64 { Capsule().fill(t.calColor(c)).frame(width: 3).padding(.vertical, 4) }
+            }
             .clipShape(RoundedRectangle(cornerRadius: 7))
         }
         .buttonStyle(.plain)
