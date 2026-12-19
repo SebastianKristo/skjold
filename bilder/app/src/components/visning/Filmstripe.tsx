@@ -1,3 +1,4 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { memo, useCallback, useEffect, useRef } from 'react';
 import { FlatList, Platform, StyleSheet, View } from 'react-native';
 import Animated, { runOnJS, scrollTo, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, type AnimatedRef, type SharedValue } from 'react-native-reanimated';
@@ -21,6 +22,7 @@ export const W = 30;
 export const H = 40;
 export const GAP = 2;
 export const STEG = W + GAP;
+export const IPAD_STEG = 23;
 /** Hvor mye bredere miniatyren i midten er. */
 export const EKSTRA = 14;
 
@@ -44,28 +46,28 @@ export interface StripeSynk {
   montert: SharedValue<boolean>;
 }
 
-const Rute = memo(function Rute({ a, i, x, onVelg }: { a: Asset; i: number; x: SharedValue<number>; onVelg: (i: number) => void }) {
+const Rute = memo(function Rute({ a, i, x, steg, onVelg }: { a: Asset; steg: number; i: number; x: SharedValue<number>; onVelg: (i: number) => void }) {
   const ramme = useAnimatedStyle(() => {
-    const s = x.value / STEG;
+    const s = x.value / steg;
     const t = Math.max(0, 1 - Math.abs(i - s));
-    return { width: aktivBredde(t, W, EKSTRA), left: -(EKSTRA * t) / 2, transform: [{ translateX: stripeSkift(i, s, EKSTRA) }] };
+    return { width: aktivBredde(t, steg - GAP, EKSTRA), left: -(EKSTRA * t) / 2, transform: [{ translateX: stripeSkift(i, s, EKSTRA) }] };
   });
   const kant = useAnimatedStyle(() => {
-    const t = Math.max(0, 1 - Math.abs(i - x.value / STEG));
+    const t = Math.max(0, 1 - Math.abs(i - x.value / steg));
     return { opacity: Math.max(0, Math.min(1, (t - 0.5) * 4)) };
   });
   const demp = useAnimatedStyle(() => {
-    const t = Math.max(0, 1 - Math.abs(i - x.value / STEG));
+    const t = Math.max(0, 1 - Math.abs(i - x.value / steg));
     return { opacity: 1 - t };
   });
   return (
-    <View style={s.plass}>
-      <Animated.View style={[s.rute, ramme]}>
+    <View style={[s.plass, { width: steg }]}>
+      <Animated.View style={[s.rute, steg === IPAD_STEG && { top: 5, height: 30, borderRadius: 3 }, ramme]}>
         <Pressable onPress={() => onVelg(i)} accessibilityRole="button" accessibilityLabel="Vis bildet" style={StyleSheet.absoluteFill}>
           <AssetImage id={a.id} thumbhash={a.thumbhash} style={{ width: '100%', height: '100%' }} />
         </Pressable>
         <Animated.View pointerEvents="none" style={[s.demp, demp]} />
-        <Animated.View pointerEvents="none" style={[s.kant, kant]} />
+        <Animated.View pointerEvents="none" style={[s.kant, steg === IPAD_STEG && { borderWidth: 0.75 }, kant]} />
       </Animated.View>
     </View>
   );
@@ -76,8 +78,8 @@ function tikk() {
   Haptics.selectionAsync().catch(() => undefined);
 }
 
-export const Filmstripe = memo(function Filmstripe({ list, index, bredde, onVelg, synk, onSkrubb, onSkrubbSlutt }: {
-  list: Asset[]; index: number; bredde: number; onVelg: (i: number) => void;
+export const Filmstripe = memo(function Filmstripe({ list, index, bredde, steg = STEG, onVelg, synk, onSkrubb, onSkrubbSlutt }: {
+  list: Asset[]; steg?: number; index: number; bredde: number; onVelg: (i: number) => void;
   synk: StripeSynk;
   /** Midten står på et nytt bilde mens du drar i stripen (bladingen er alt flyttet). */
   onSkrubb: (i: number) => void;
@@ -100,9 +102,9 @@ export const Filmstripe = memo(function Filmstripe({ list, index, bredde, onVelg
   useEffect(() => {
     if (!list.length || kilde.value !== KILDE_INGEN) return;
     sist.value = index;
-    if (naermeste(x.value, STEG, list.length) === index) return;
-    stripe.current?.scrollToOffset({ offset: index * STEG, animated: true });
-  }, [index, list.length, bredde, kilde, sist, stripe, x]);
+    if (naermeste(x.value, steg, list.length) === index) return;
+    stripe.current?.scrollToOffset({ offset: index * steg, animated: true });
+  }, [index, list.length, bredde, steg, kilde, sist, stripe, x]);
 
   const slutt = useCallback(() => {
     clearTimeout(sluttTimer.current);
@@ -125,7 +127,7 @@ export const Filmstripe = memo(function Filmstripe({ list, index, bredde, onVelg
     onScroll: (e) => {
       x.value = e.contentOffset.x;
       if (kilde.value !== KILDE_STRIPE) return;
-      const i = naermeste(e.contentOffset.x, STEG, antall.value);
+      const i = naermeste(e.contentOffset.x, steg, antall.value);
       if (i === sist.value) return;
       sist.value = i;
       if (side.value > 0) scrollTo(blading, i * side.value, 0, false);
@@ -134,14 +136,14 @@ export const Filmstripe = memo(function Filmstripe({ list, index, bredde, onVelg
     onEndDrag: () => { if (kilde.value === KILDE_STRIPE) runOnJS(kanskjeSlutt)(); },
     onMomentumBegin: () => { if (kilde.value === KILDE_STRIPE) runOnJS(ikkeSlutt)(); },
     onMomentumEnd: () => { if (kilde.value === KILDE_STRIPE) runOnJS(slutt)(); },
-  }, [skrubb, slutt, kanskjeSlutt, ikkeSlutt]);
+  }, [steg, skrubb, slutt, kanskjeSlutt, ikkeSlutt]);
 
   const render = useCallback(({ item, index: i }: { item: Asset; index: number }) => (
-    <Rute a={item} i={i} x={x} onVelg={onVelg} />
-  ), [onVelg, x]);
+    <Rute a={item} i={i} x={x} steg={steg} onVelg={onVelg} />
+  ), [onVelg, x, steg]);
 
   if (list.length < 2) return null;
-  const kant = Math.max(0, bredde / 2 - W / 2);
+  const kant = Math.max(0, bredde / 2 - (steg - GAP) / 2);
   return (
     <View style={{ height: H + 6, justifyContent: 'center' }}>
       <Animated.FlatList
@@ -153,25 +155,27 @@ export const Filmstripe = memo(function Filmstripe({ list, index, bredde, onVelg
         onScroll={onScroll}
         scrollEventThrottle={16}
         showsHorizontalScrollIndicator={false}
-        getItemLayout={(_, i) => ({ length: STEG, offset: STEG * i, index: i })}
+        getItemLayout={(_, i) => ({ length: steg, offset: steg * i, index: i })}
         // Siste rute har også en marg: trekk den fra til høyre, så alle kan stå i midten.
         contentContainerStyle={{ paddingLeft: kant, paddingRight: kant - GAP, alignItems: 'center' }}
-        snapToInterval={STEG}
+        snapToInterval={steg}
         decelerationRate="normal"
-        initialNumToRender={Math.ceil(bredde / STEG) + 4}
+        initialNumToRender={Math.ceil(bredde / steg) + 4}
         initialScrollIndex={Math.min(index, list.length - 1)}
         windowSize={5}
         maxToRenderPerBatch={20}
-        style={{ height: H + 6, flexGrow: 0, overflow: 'visible' }}
+        style={{ height: H + 6, flexGrow: 0, overflow: Platform.OS === 'web' ? 'scroll' : 'visible' }}
       />
-      {/* Fast midtmarkør: en tynn strek under miniatyren i midten. */}
-      <View pointerEvents="none" style={[s.merke, { left: bredde / 2 - 1 }]} />
+      {steg === IPAD_STEG ? (
+        <LinearGradient pointerEvents="none" colors={['#000', 'transparent', 'transparent', '#000']}
+          locations={[0, 0.08, 0.92, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+      ) : <View pointerEvents="none" style={[s.merke, { left: bredde / 2 - 1 }]} />}
     </View>
   );
 });
 
 const s = StyleSheet.create({
-  plass: { width: STEG, height: H, paddingRight: GAP, overflow: 'visible' },
+  plass: { height: H, paddingRight: GAP, overflow: 'visible' },
   rute: { position: 'absolute', top: 0, height: H, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.card },
   demp: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.18)' },
   kant: { ...StyleSheet.absoluteFill, borderRadius: 4, borderWidth: 1.5, borderColor: '#fff' },
