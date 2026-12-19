@@ -24,9 +24,12 @@ const spillere = rom.map(([product, name, title, artist, volume], i) => ({
     ({ src:'skjold', id, name, enabled: id === 'roomeq', cfg:{ filters:[{}], mode:'stereo', surround:60 } })),
   placement: { layout:'2.0', speakers:[], speakers_eff:[] },
 }));
-export const browse = async () => spillere.map(d => ({
-  name: d.name, host: d.id + '.example.org', port: 8765, type: '_kipultamp._tcp', txt: { id:d.id, product:d.product },
-}));
+export const browse = async (_type, ms) => {
+  if (ms === 3000) await new Promise(resolve => setTimeout(resolve, 1300));
+  return spillere.map(d => ({
+    name: d.name, host: d.id + '.example.org', port: 8765, type: '_kipultamp._tcp', txt: { id:d.id, product:d.product },
+  }));
+};
 const hjem = new Set();
 const versjoner = new Map();
 let grupper = [['s1','touch']];

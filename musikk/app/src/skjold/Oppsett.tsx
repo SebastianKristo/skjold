@@ -9,6 +9,9 @@ import { Linje, Seksjon } from './ui';
 import type { Felt } from './skjerm';
 
 const gull = colors.gold;
+const farger: Record<string, string> = {
+  waves: colors.gold, moon: '#A8A2FF', speaker: colors.teal, radio: colors.accent, settings: '#8AB8FF',
+};
 
 type Rad = { navn: string; info: string; ikon: IconName; innhold: ReactNode };
 export function Oppsettmeny({ rader }: { rader: Rad[] }) {
@@ -19,18 +22,19 @@ export function Oppsettmeny({ rader }: { rader: Rad[] }) {
     <T size={22} weight="bold" style={{ marginHorizontal: 20, marginBottom: 12 }}>Lyd og oppsett</T>
     {rader.map(({ navn, info, ikon, innhold }) => {
       const vis = apen === navn;
-      return <View key={navn} style={{ marginBottom: vis ? 20 : 6 }}>
-        <View style={{ marginHorizontal: 16, borderRadius: 18, backgroundColor: colors.surface }}>
+      const farge = farger[ikon] ?? gull;
+      return <View key={navn} style={{ marginBottom: vis ? 18 : 8 }}>
+        <View style={{ marginHorizontal: 16, borderRadius: 22, backgroundColor: colors.surface }}>
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: vis }} onPress={() => {
             settApen(vis ? '' : navn);
             if (!besokt.includes(navn)) settBesokt(old => [...old, navn]);
-          }} style={[s.rad, s.valg, vis && { backgroundColor: '#D9A44118', borderColor: '#D9A44180' }]}>
-            <View style={[s.ikon, vis && { backgroundColor: gull }]}><Icon name={ikon} color={vis ? colors.bgDeep : gull} /></View>
+          }} style={[s.rad, s.valg, vis && { backgroundColor: farge + '12', borderColor: farge + '66' }]}>
+            <View style={[s.ikon, { backgroundColor: vis ? farge : farge + '20' }]}><Icon name={ikon} color={vis ? colors.bgDeep : farge} /></View>
             <View style={{ flex: 1, gap: 3 }}>
-              <T size={16} weight="semibold">{navn}</T>
+              <T size={15} weight="semibold">{navn}</T>
               <T size={12} color={colors.textDim}>{info}</T>
             </View>
-            <Icon name={vis ? 'chevronUp' : 'chevronDown'} size={18} color={vis ? gull : colors.textDim} />
+            <Icon name={vis ? 'chevronUp' : 'chevronDown'} size={18} color={vis ? farge : colors.textDim} />
           </Pressable>
         </View>
         {besokt.includes(navn) && <View style={{ display: vis ? 'flex' : 'none' }}>{innhold}</View>}
@@ -47,16 +51,20 @@ export function Innstillinger({ tittel, felt, send }: { tittel: string; felt: Fe
     try { await send('/api/settings', { [id]: verdi }); }
     finally { settVenter(false); }
   };
-  return <Seksjon tittel={tittel}>{felt.map(({ id, navn, verdi, valg, verdier, hint }) => {
-    if (typeof verdi === 'boolean') return <Linje key={id} tittel={navn}>
+  return <Seksjon tittel={tittel}>{felt.map(({ id, navn, verdi, valg, verdier, hint }, i) => {
+    const skille = i > 0 && s.skille;
+    if (typeof verdi === 'boolean') return <View key={id} style={skille}><Linje tittel={navn} under={hint}>
       <Switch accessibilityLabel={navn} disabled={venter} trackColor={{ true: '#D9A441' }} value={verdi} onValueChange={on => void lagre(id, on)} />
-    </Linje>;
+    </Linje></View>;
     const label = valg[verdier.indexOf(verdi)] ?? 'Fra enheten';
-    return <Pressable key={id} disabled={venter} accessibilityRole="button" accessibilityLabel={navn + ', ' + label} style={[s.rad, { minHeight: 44 }]}
+    return <Pressable key={id} disabled={venter} accessibilityRole="button" accessibilityLabel={navn + ', ' + label} style={[s.rad, skille, { minHeight: 44 }]}
       onPress={() => showMenu({ title: navn, subtitle: hint, actions: valg.map((text, i) => ({
         text, active: verdi === verdier[i], onPress: () => { if (verdi !== verdier[i]) void lagre(id, verdier[i]); },
       })) })}>
-      <T size={15} style={{ flex: 1 }}>{navn}</T>
+      <View style={{ flex: 1, gap: 3 }}>
+        <T size={14} weight="medium">{navn}</T>
+        {!!hint && <T size={12} color={colors.textDim}>{hint}</T>}
+      </View>
       <T size={14} color={gull} style={{ maxWidth: '48%', textAlign: 'right' }}>{label}</T>
       <Icon name="chevronRight" size={16} color={colors.textDim} />
     </Pressable>;
@@ -64,7 +72,8 @@ export function Innstillinger({ tittel, felt, send }: { tittel: string; felt: Fe
 }
 
 const s = StyleSheet.create({
+  skille: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingTop: 12 },
   rad: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  valg: { padding: 14, borderRadius: 18, borderWidth: 1, borderColor: '#FFFFFF0F' },
-  ikon: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#D9A44115' },
+  valg: { padding: 15, borderRadius: 22, borderWidth: 1, borderColor: 'transparent' },
+  ikon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: '#D9A44115' },
 });

@@ -78,7 +78,7 @@ function useTopGuard() {
 
 /** Felles side: stor tittel, valgfri tilbakeknapp og handlinger, rullbart innhold. */
 export function Screen({
-  title, back, actions, items, search, brand, bleed, children, onRefresh, refreshing = false, scroll = true, hideHeader = false, headerField, pinned,
+  title, back, actions, items, search, brand, bleed, children, onRefresh, refreshing = false, scroll = true, hideHeader = false, headerField, pinned, rulleflate: Rulleflate = ScrollView,
 }: {
   title?: string;
   /** Hjem: logo til venstre og varsler/Recap/profil til høyre (som YT Music). */
@@ -95,6 +95,7 @@ export function Screen({
   scroll?: boolean;
   /** Skjul navigasjonslinjen helt (Søk mens du skriver: feltet ligger rett under statuslinjen). */
   hideHeader?: boolean;
+  rulleflate?: React.ComponentType<React.ComponentPropsWithRef<typeof ScrollView>>;
   /** iOS: et felt (søkefeltet) i navigasjonslinjen i stedet for tittelen. */
   headerField?: ReactElement;
   /** iOS: ligger fast øverst (under statuslinjen) over det som rulles, f.eks. søkefeltet mens du skriver. */
@@ -192,7 +193,7 @@ export function Screen({
         <SideSafe>
           <View style={{ flex: 1, backgroundColor: colors.bg }}>
             {pinned ? <View style={{ paddingTop: insets.top + 6, paddingBottom: 6, backgroundColor: colors.bg, zIndex: 2 }}>{pinned}</View> : <View style={{ height: insets.top }} />}
-            <ScrollView {...guard} scrollEventThrottle={50} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
+            <Rulleflate {...guard} scrollEventThrottle={50} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
               style={{ flex: 1 }}
               contentInsetAdjustmentBehavior="never"
               contentContainerStyle={{ paddingBottom: insets.bottom + (PAD ? 110 : 120) }}
@@ -200,7 +201,7 @@ export function Screen({
               refreshControl={refresh}
             >
               {children}
-            </ScrollView>
+            </Rulleflate>
           </View>
         </SideSafe>
       </>
@@ -292,7 +293,7 @@ export function Screen({
     );
   }
   return (
-    <ScrollView onScroll={noteScroll} scrollEventThrottle={50} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
+    <Rulleflate onScroll={noteScroll} scrollEventThrottle={50} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
       style={{ flex: 1, backgroundColor: colors.bg }}
       contentContainerStyle={{ paddingBottom: 24 + bottomInset + kbAndroid }}
       scrollIndicatorInsets={{ bottom: bottomInset }}
@@ -300,7 +301,7 @@ export function Screen({
     >
       {header}
       <View style={fill}>{children}</View>
-    </ScrollView>
+    </Rulleflate>
   );
 }
 

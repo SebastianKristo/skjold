@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react';
+import { select, tap } from '../haptics';
+import { volumtikk } from './drag';
+import { useRef, type ReactNode } from 'react';
 import { useLinjedrag } from './useLinjedrag';
 import { StyleSheet, View } from 'react-native';
 import { Icon, type IconName } from '../components/Icon';
@@ -16,12 +18,12 @@ export function Seksjon({ tittel, children, hoyre }: { tittel: string; children:
   return (
     <View style={s.seksjon}>
       <View style={s.seksjonTopp}>
-        <Merkelapp>{tittel}</Merkelapp>
+        <T size={17} weight="bold" style={{ flexShrink: 1 }}>{tittel}</T>
         {hoyre}
       </View>
-      <View style={s.kort}>
-        <View style={{ padding: 14, gap: 12 }}>{children}</View>
-      </View>
+      {children ? <View style={s.kort}>
+        <View style={{ padding: 16, gap: 14 }}>{children}</View>
+      </View> : null}
     </View>
   );
 }
@@ -48,13 +50,21 @@ export function produktIkon(produkt?: string): IconName {
 export function VolumLinje({ rom, verdi, onEndre, onSlipp, deaktivert, demping }: {
   demping?: { aktiv: boolean; bytt: () => void };
   rom?: string; verdi: number; onEndre?: (v: number) => void; onSlipp: (v: number) => void; deaktivert?: boolean }) {
-  const drag = useLinjedrag(100, deaktivert ? undefined : onSlipp, onEndre);
+  const sist = useRef({ v: 0, tid: 0 });
+  const drag = useLinjedrag(100, deaktivert ? undefined : onSlipp, v => {
+    const tid = Date.now();
+    if (volumtikk(sist.current.v, v, tid - sist.current.tid)) {
+      sist.current = { v, tid };
+      select();
+    }
+    onEndre?.(v);
+  }, v => { sist.current = { v, tid: 0 }; });
   const v = drag.verdi ?? verdi;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, opacity: deaktivert ? 0.5 : 1 }}>
       {demping ? <Pressable style={s.sirkel} accessibilityRole="button"
         accessibilityLabel={demping.aktiv ? 'Slå på lyden' : 'Demp lyden'}
-        disabled={deaktivert} onPress={demping.bytt}>
+        disabled={deaktivert} onPress={() => { tap(); demping.bytt(); }}>
         <Icon name={demping.aktiv || v === 0 ? 'mute' : 'volume'} size={20} color={colors.text} />
       </Pressable> : <Icon name={v === 0 ? 'mute' : 'volume'} size={18} color={colors.textDim} />}
       <View
@@ -82,9 +92,9 @@ export function VolumLinje({ rom, verdi, onEndre, onSlipp, deaktivert, demping }
 /** Rad med tekst til venstre og noe til høyre (bryter, knapp, verdi). */
 export function Linje({ tittel, under, children }: { tittel: string; under?: string; children?: ReactNode }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }}>
       <View style={{ flex: 1, gap: 2 }}>
-        <T size={15}>{tittel}</T>
+        <T size={14} weight="medium">{tittel}</T>
         {under ? <T size={12} color={colors.textDim}>{under}</T> : null}
       </View>
       {children}
@@ -101,7 +111,7 @@ export const skjoldStil = StyleSheet.create({
 const s = StyleSheet.create({
   seksjon: { marginHorizontal: 16, marginTop: 20, gap: 8 },
   seksjonTopp: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 },
-  kort: { backgroundColor: colors.surface, borderRadius: radius.lg, overflow: 'hidden' },
+  kort: { backgroundColor: colors.surface, borderRadius: 22, overflow: 'hidden' },
   prikk: { width: 8, height: 8, borderRadius: 4 },
   sirkel: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface3 },
   romlinje: { flex: 1, height: 44, justifyContent: 'center' },

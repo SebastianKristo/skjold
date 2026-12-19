@@ -1,3 +1,6 @@
+import { Lydvalg, kildeIkon } from '../../../src/skjold/Lydvalg';
+import { EqBand } from '../../../src/skjold/EqBand';
+import { SpillerRull } from '../../../src/skjold/SpillerRull';
 import { Produktbilde } from '../../../src/skjold/Produktbilde';
 import { Avspilling } from '../../../src/skjold/Avspilling';
 import { Pressable } from '../../../src/components/Trykk';
@@ -19,7 +22,7 @@ import { produktNavn } from '../../../src/cast/lanLogikk';
 import { colors, fonts, radius } from '../../../src/theme';
 import { enhet, glemEnhet, huskEnhet, huskede } from '../../../src/skjold/enheter';
 import {
-  EQ_BAND, EQ_FORVALG, EQ_KILDER, EQ_MAKS, ROM_FORSLAG, eqKropp, eqProfil, forvalgNavn, kildeNavn, normVert, rensNavn,
+  EQ_BAND, EQ_FORVALG, EQ_KILDER, ROM_FORSLAG, eqKropp, eqProfil, kildeNavn, normVert, rensNavn,
   settBand, velgForvalg, type EqProfil,
 } from '../../../src/skjold/logikk';
 import { Linje, Seksjon, StatusPrikk, VolumLinje, produktIkon, skjoldStil } from '../../../src/skjold/ui';
@@ -98,7 +101,7 @@ export default function SkjoldEnhet() {
 
   return (
     <View style={{ flex: 1 }} onLayout={e => settHoyde(e.nativeEvent.layout.height)}>
-    <Screen hideHeader onRefresh={() => void hent()}>
+    <Screen hideHeader rulleflate={SpillerRull} onRefresh={() => void hent()}>
       <View style={[s.innhold, { minHeight: Math.max(0, hoyde - top) }]}>
         <View style={s.rad}>
           <Glass interactive radius={22} style={s.sirkel}>
@@ -135,19 +138,18 @@ export default function SkjoldEnhet() {
           <VolumLinje verdi={st.volum} onSlipp={settVolum} deaktivert={!st.pa}
             demping={{ aktiv: st.demp, bytt: () => void send('/api/mute', { mute: !st.demp }) }} />
           <View style={{ flexDirection: 'row', gap: 12 }}>
-            <Pressable style={s.valg} accessibilityRole="button" disabled={!st.kilder.length}
-              onPress={() => showMenu({ title: 'Velg kilde', actions: st.kilder.map(k => ({
-                text: kildeNavn(k), onPress: () => void send('/api/input', { input: k }),
-              })) })}>
+            <Lydvalg tittel="Velg kilde" info={st.navn} aktiv={st.kilde} valg={st.kilder.map(k => ({
+              id: k, navn: kildeNavn(k), ikon: kildeIkon(k), velg: () => void send('/api/input', { input: k }),
+            }))}>
               <View style={s.mellom}>
-                <View style={s.ikon}><Icon name={st.kilde === 'airplay' ? 'airplay' : st.kilde === 'radio' ? 'radio' : 'devices'} color={colors.bg} /></View>
+                <View style={s.ikon}><Icon name={kildeIkon(st.kilde)} color={colors.bg} /></View>
                 <Icon name="chevronDown" size={18} />
               </View>
               <View style={s.valgtekst}>
                 <T weight="semibold" size={14} numberOfLines={2} style={{ flexShrink: 1 }}>{kildeNavn(st.kilde)}</T>
                 <T size={12} color={colors.textDim}>Kilde</T>
               </View>
-            </Pressable>
+            </Lydvalg>
             <View style={s.valg}>
               <View style={s.mellom}>
                 <View style={s.ikon}><Icon name={st.natt !== undefined ? 'moon' : 'mute'} color={colors.bg} /></View>
@@ -313,38 +315,18 @@ function useLyd(vert: string, aktiv?: string) {
 function Lyd({ vert, lyd }: { vert: string; lyd: ReturnType<typeof useLyd> }) {
   const { profil, kilde, setKilde, endre } = lyd;
   return (
-    <Seksjon tittel="Equalizer" hoyre={<T size={12} color={colors.textDim}>{profil ? forvalgNavn(profil.preset) : ''}</T>}>
+    <Seksjon tittel="Equalizer" hoyre={<T size={12} color={colors.textDim}>±12 dB</T>}>
       <View style={skjoldStil.rad}>
-        {EQ_KILDER.map(([k, navn]) => <Chip key={k} label={navn} active={kilde === k} onPress={() => setKilde(k)} />)}
+        <Lydvalg tittel="Inngang" info="Velg hvilken inngang du vil justere." aktiv={kilde}
+          valg={EQ_KILDER.map(([k, navn]) => ({ id: k, navn, ikon: kildeIkon(k), velg: () => setKilde(k) }))} />
+        {profil && <Lydvalg tittel="Lydprofil" aktiv={String(profil.preset)}
+          valg={EQ_FORVALG.map(([navn], i) => ({ id: String(i), navn, velg: () => endre(velgForvalg(profil, i)) }))} />}
       </View>
       {lyd.feil ? <ErrorView message={lyd.feil} onRetry={lyd.proev} /> : !profil ? <Loading /> : (
         <>
-          <View style={skjoldStil.rad}>
-            {EQ_FORVALG.map(([navn], i) => <Chip key={navn} label={navn} active={profil.preset === i} onPress={() => endre(velgForvalg(profil, i))} />)}
-          </View>
-          <View style={{ flexDirection: 'row', paddingVertical: 10 }}>
-            {EQ_BAND.map((b, i) => {
-              const v = profil.eq[i] ?? 0;
-              const sett = (db: number) => endre(settBand(profil, i, db));
-              return <View key={b.hz} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
-                <T size={12} color={v ? colors.gold : colors.textDim} style={{ fontFamily: fonts.mono }}>{v > 0 ? '+' : ''}{v} dB</T>
-                <IconButton icon="chevronUp" size={18} label={'Mer ' + b.navn} onPress={() => sett(v + 1)} />
-                <Pressable trykk={false} style={s.band} accessibilityRole="adjustable" accessibilityLabel={b.navn + ', ' + b.hz}
-                  accessibilityValue={{ min: -EQ_MAKS, max: EQ_MAKS, now: v, text: v + ' dB' }}
-                  accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-                  onAccessibilityAction={e => sett(v + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
-                  onPress={e => sett(Math.round((1 - e.nativeEvent.locationY / 64) * EQ_MAKS))}>
-                  <View pointerEvents="none" style={s.bandLinje}>
-                    <View style={[s.bandFyll, { height: (1 + v / EQ_MAKS) * 64 }]} />
-                    <View style={s.bandMidt} />
-                    <View style={[s.knott, { bottom: (1 + v / EQ_MAKS) * 64 - 7 }]} />
-                  </View>
-                </Pressable>
-                <IconButton icon="chevronDown" size={18} label={'Mindre ' + b.navn} onPress={() => sett(v - 1)} />
-                <T size={11} weight="semibold">{b.hz}</T>
-                <T size={10} color={colors.textDim} style={{ textAlign: 'center' }}>{b.navn}</T>
-              </View>;
-            })}
+          <View style={{ flexDirection: 'row', paddingVertical: 12 }}>
+            {EQ_BAND.map((b, i) => <EqBand key={kilde + b.hz} {...b} verdi={profil.eq[i] ?? 0}
+              sett={db => endre(settBand(profil, i, db))} />)}
           </View>
           <Linje tittel="Loudness" under="Mer bass og diskant på lavt volum">
             <Switch value={profil.loud} onValueChange={(loud) => endre({ ...profil, loud })} trackColor={{ true: colors.gold }} />
@@ -510,9 +492,4 @@ const s = StyleSheet.create({
   utvid: { minHeight: 44, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 },
   topp: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   bilde: { width: 48, height: 48, borderRadius: radius.lg, backgroundColor: colors.surface3, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  band: { height: 128, width: '100%', alignItems: 'center' },
-  bandLinje: { width: 9, height: 128, borderRadius: 5, backgroundColor: colors.surface3 },
-  bandMidt: { position: 'absolute', top: 64, left: -6, width: 21, height: 1, backgroundColor: colors.textDim },
-  bandFyll: { position: 'absolute', bottom: 0, width: 9, borderRadius: 5, backgroundColor: colors.gold },
-  knott: { position: 'absolute', left: -5, width: 19, height: 14, borderRadius: 7, backgroundColor: colors.text },
 });

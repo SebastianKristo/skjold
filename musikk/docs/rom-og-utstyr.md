@@ -14,11 +14,19 @@ velger du **Endre** på den første og merker alle rommene i den andre.
 Appen viser hvilke rom som flyttes før du bekrefter. Velg **Endre** og
 **Del opp sonen** for å spille i rommene hver for seg.
 
+Øverst i sonevelgeren ser du hva som spiller i det første valgte rommet.
+Du kan starte eller pause musikken der. **Velg alle rom** merker alle kjente
+rom på samme server. Volum og avspilling endres med en gang, også om du
+lukker menyen. Selve grupperingen skjer først når du trykker **Spill sammen**.
+
 ## Høyttalermeny
 
 Trykk på romnavnet eller bildet for å åpne spilleren. På telefonen skjules
 fanelinjen og minispilleren til du går tilbake. Forvalgene øverst endrer lyden
 på aktiv inngang. Bla ned til **Equalizer** for å justere en annen inngang.
+På mobilen fjærer korte drag fra toppen tilbake. Dra litt lenger eller trykk
+**Kilder og brytere** for å gå videre. Velg inngang og lydprofil i equalizeren.
+Dra i et frekvensbånd eller bruk pluss og minus for å justere ett trinn.
 Trykk på høyttalerikonet til venstre for volumlinjen for å dempe lyden eller slå den på igjen.
 **Kilder og brytere** nederst i spilleren viser blant annet demping og enhetsadresse. Avspillingslinjen
 vises når enheten oppgir varighet. Direktesendinger uten varighet har ingen spoling.

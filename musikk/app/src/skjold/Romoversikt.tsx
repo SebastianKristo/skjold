@@ -70,6 +70,10 @@ export function Romoversikt({ rader, festet, fest, oppdater }: Props) {
     success();
   });
 
+  const spill = (r: EnhetRad) => void kjor(async () => {
+    await enhet.send(r.vert, '/api/transport', { action: 'playpause' });
+  });
+
   return <View style={s.liste}>
     <View style={s.rad}>
       <T size={20} weight="bold" style={s.fleks}>Rom og soner</T>
@@ -123,7 +127,7 @@ export function Romoversikt({ rader, festet, fest, oppdater }: Props) {
               {st?.pa && <IconButton style={[s.spill, aktiv && { backgroundColor: colors.text }]}
                 size={19} color={aktiv ? colors.bgDeep : colors.text}
                 icon={aktiv ? 'pause' : 'play'} label={(aktiv ? 'Pause i ' : 'Spill i ') + r.navn}
-                onPress={() => void kjor(async () => { await enhet.send(r.vert, '/api/transport', { action: 'playpause' }); })} />}
+                onPress={() => spill(r)} />}
               <Pressable style={[s.fleks, { minHeight: 44, justifyContent: 'center', gap: 2 }]}
                 onPress={() => apne(r)} accessibilityRole="button">
                 <T weight="semibold" size={14} numberOfLines={st?.pa ? 1 : 2}>
@@ -175,11 +179,20 @@ export function Romoversikt({ rader, festet, fest, oppdater }: Props) {
           <T size={13} color={colors.textDim}>{!unik ? 'Flere enheter har samme spiller-ID.' : 'Fikk ikke kontakt med Lyrion.'}</T> : null}
       </View>;
     })}
-    {valg && <Sonevalg {...valg} lukk={() => velg(undefined)} oppdater={() => { synk.reload(); oppdater(); }} />}
+    {valg && <Sonevalg {...valg} opptatt={opptatt} spill={spill} rader={rader}
+      volum={r => {
+        const k = kort.find(x => x.rom.some(y => y.vert === r.vert));
+        if (!k || !r.status?.pa) return null;
+        const kanJustere = k.medlemmer.length < 2 || volumRom(k.liste, k.medlemmer).length > 0;
+        return <VolumLinje rom={r.navn} verdi={r.status.volum}
+          deaktivert={opptatt || r.status.demp || !kanJustere} onSlipp={v => void juster(k, v, r)} />;
+      }} lukk={() => velg(undefined)} oppdater={() => { synk.reload(); oppdater(); }} />}
   </View>;
 }
 
-function Sonevalg({ kort, grupper, lukk, oppdater }: {
+function Sonevalg({ kort, grupper, lukk, oppdater, rader, spill, volum, opptatt }: {
+  rader: EnhetRad[]; spill: (r: EnhetRad) => void; opptatt: boolean;
+  volum: (r: EnhetRad) => React.ReactNode;
   kort: Kort; grupper: Gruppe[]; lukk: () => void; oppdater: () => void;
 }) {
   const { liste, server, medlemmer } = kort;
@@ -212,43 +225,72 @@ function Sonevalg({ kort, grupper, lukk, oppdater }: {
       settFeil('Lyrion bekreftet ikke hele endringen. Lukk og sjekk rommene.');
     } finally { lagre(false); oppdater(); }
   };
+  // Behold medlemslisten fra åpning, men følg avspilling og volum på samme enhet.
+  const finn = (id: string) => rader.find(r => r.status?.lyrionServer === server && spiller(r) === id
+    && liste.some(x => spiller(x) === id && x.vert === r.vert && x.status?.id === r.status?.id));
+  const leder = finn(valgt[0]);
+  const st = leder?.status;
+  const last = lagrer || opptatt || !!feil;
+  const deaktivert = last || valgt.length < 2 || sammeRom(valgt, medlemmer);
   return <Modal transparent animationType="slide" onRequestClose={() => { if (!lagrer) lukk(); }}>
     <View style={s.bakgrunn}>
       <Pressable style={StyleSheet.absoluteFill} onPress={lukk} disabled={lagrer} accessible={false} />
       <View style={s.ark}>
+        <View style={s.grep} />
         <View style={s.rad}>
-          <T size={24} weight="bold" style={s.fleks}>Spill sammen</T>
-          <Button variant="ghost" title="Lukk" onPress={lukk} disabled={lagrer} />
+          {st?.omslag ? <Image source={{ uri: st.omslag }} style={s.cover} /> :
+            <View style={s.cover}><Icon name="speaker" size={23} /></View>}
+          <View style={s.fleks}>
+            <T weight="bold" numberOfLines={1}>{st ? st.tittel || spillerNa(st) : valgt.length ? navn(valgt[0]) : 'Velg et rom'}</T>
+            <T size={13} color={colors.textDim} numberOfLines={1}>{leder ? [leder.navn, st?.artist].filter(Boolean).join(' · ') : 'Første rom styrer musikken'}</T>
+          </View>
+          {leder && st?.pa && <IconButton icon={st.spiller ? 'pause' : 'play'} label={(st.spiller ? 'Pause i ' : 'Spill i ') + leder.navn}
+            onPress={() => { if (!lagrer && !opptatt) spill(leder); }} />}
+          <IconButton icon="close" label="Lukk" onPress={() => { if (!lagrer) lukk(); }} />
         </View>
-        <ScrollView contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">
-          <T color={colors.textDim} size={14}>Første valgte rom bestemmer musikken. Velg rom på samme Lyrion-server.</T>
+        <ScrollView style={s.fleks} keyboardShouldPersistTaps="handled">
+          <View style={[s.rad, s.skille]}>
+            <T size={22} weight="bold" style={s.fleks}>Spill sammen</T>
+            {liste.length > 1 && <Pressable style={s.alle} accessibilityRole="button" disabled={last}
+              onPress={() => sett([...new Set([...valgt, ...liste.map(spiller)])])}>
+              <T weight="semibold" size={13}>Velg alle rom</T>
+            </Pressable>}
+          </View>
+          <T color={colors.textDim} size={13} style={{ marginVertical: 8 }}>Første valgte rom styrer musikken.</T>
           {[...new Set([...medlemmer, ...liste.map(spiller)])].map(id => {
-            const r = liste.find(x => spiller(x) === id);
+            const r = finn(id);
             const nr = valgt.indexOf(id);
             const annen = andre.find(g => g.medlemmer.includes(id));
-            return <Pressable key={id} accessibilityRole="checkbox" accessibilityState={{ checked: nr >= 0 }}
-              disabled={lagrer || !!feil} style={[s.rad, s.valg, nr >= 0 && s.valgt]}
-              onPress={() => sett(v => v.includes(id) ? v.filter(x => x !== id) : [...v, id])}>
-              <Produktbilde produkt={r?.produkt} bredde={52} hoyde={40} />
+            return <View key={id} style={[s.rad, s.valg]}>
+              <View style={[s.mini, { backgroundColor: romfarge(r?.produkt) }]}>
+                <Produktbilde produkt={r?.produkt} bredde={62} hoyde={54} />
+              </View>
               <View style={s.fleks}>
-                <T weight="semibold">{navn(id)}</T>
-                <T size={12} color={colors.textDim}>{nr === 0 ? 'Styrer musikken' : annen ? 'I sone med ' + annen.medlemmer.filter(x => x !== id).map(navn).join(', ') : r ? spillerNa(r.status!) : 'Annen Lyrion-spiller'}</T>
+                <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: nr >= 0 }}
+                  disabled={last} style={[s.rad, s.trykk]}
+                  onPress={() => sett(v => v.includes(id) ? v.filter(x => x !== id) : [...v, id])}>
+                  <View style={s.fleks}>
+                    <T weight="semibold">{navn(id)}</T>
+                    <T size={12} color={nr === 0 ? colors.teal : colors.textDim}>{nr === 0 ? 'Styrer musikken' : annen ? 'I sone med ' + annen.medlemmer.filter(x => x !== id).map(navn).join(', ') : r ? spillerNa(r.status!) : 'Annen Lyrion-spiller'}</T>
+                  </View>
+                  <View style={[s.ring, nr >= 0 && { backgroundColor: colors.text }]}>
+                    {nr >= 0 && <Icon name="check" size={16} color={colors.bgDeep} />}
+                  </View>
+                </Pressable>
+                {nr >= 0 && r && <View pointerEvents={lagrer || feil ? 'none' : 'auto'}>{volum(r)}</View>}
               </View>
-              <View style={[s.ring, nr >= 0 && { backgroundColor: colors.gold }]}>
-                {nr >= 0 && <Icon name="check" size={16} color={colors.bgDeep} />}
-              </View>
-            </Pressable>;
+            </View>;
           })}
-          {liste.length > 2 && <Button variant="secondary" title="Velg alle rom" disabled={lagrer || !!feil}
-            onPress={() => sett([...new Set([...valgt, ...liste.map(spiller)])])} />}
-          {flyttes.length > 0 && <T color={colors.gold} size={14}>Flyttes fra en annen sone · {flyttes.map(navn).join(', ')}</T>}
-          {feil ? <T accessibilityRole="alert" color={colors.danger}>{feil}</T> : null}
-          <Button title={valgt.length < 2 ? 'Velg minst to rom' : 'Spill sammen · ' + valgt.length + ' rom'}
-            loading={lagrer} disabled={lagrer || !!feil || valgt.length < 2 || sammeRom(valgt, medlemmer)}
-            onPress={() => void bruk(false)} />
-          {medlemmer.length > 1 && <Button title="Del opp sonen" variant="ghost" disabled={lagrer || !!feil}
+          {medlemmer.length > 1 && <Button title="Del opp sonen" variant="ghost" disabled={last}
             onPress={() => void bruk(true)} />}
         </ScrollView>
+        {flyttes.length > 0 && <T color={colors.gold} size={14}>Flyttes fra en annen sone · {flyttes.map(navn).join(', ')}</T>}
+        {feil ? <T accessibilityRole="alert" color={colors.danger}>{feil}</T> : null}
+        <Pressable accessibilityRole="button" disabled={deaktivert}
+          accessibilityState={{ disabled: deaktivert, busy: lagrer }}
+          style={[s.bruk, deaktivert && { opacity: 0.5 }]} onPress={() => void bruk(false)}>
+          <T weight="bold" color={colors.bgDeep}>{lagrer ? 'Oppdaterer …' : valgt.length < 2 ? 'Velg minst to rom' : 'Spill sammen · ' + valgt.length + ' rom'}</T>
+        </Pressable>
       </View>
     </View>
   </Modal>;
@@ -268,8 +310,12 @@ const s = StyleSheet.create({
   steg: { width: 52, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: colors.text + '15' },
   skille: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.text + '38', paddingTop: 10, marginTop: 8 },
   bakgrunn: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', backgroundColor: colors.bgDeep + '99' },
-  ark: { backgroundColor: colors.surface, borderTopLeftRadius: 30, borderTopRightRadius: 30, padding: 20, paddingBottom: 40, gap: 12, width: '100%', maxWidth: 600, maxHeight: '90%' },
-  valg: { padding: 15, backgroundColor: colors.surface2, borderRadius: 17, borderWidth: 1, borderColor: colors.line },
-  valgt: { backgroundColor: colors.gold + '12', borderColor: colors.gold + '66' },
+  ark: { backgroundColor: colors.surface, borderTopLeftRadius: 30, borderTopRightRadius: 30, padding: 20, paddingBottom: 40, gap: 12, width: '100%', maxWidth: 600, height: '88%', paddingTop: 9 },
+  bruk: { backgroundColor: colors.text, borderRadius: 28, padding: 16, alignItems: 'center' },
+  grep: { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', backgroundColor: colors.textFaint },
+  alle: { backgroundColor: colors.surface3, borderRadius: 22, paddingHorizontal: 15, minHeight: 44, justifyContent: 'center' },
+  cover: { width: 46, height: 46, borderRadius: 11, backgroundColor: colors.surface3, alignItems: 'center', justifyContent: 'center' },
+  mini: { width: 68, height: 68, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  valg: { paddingVertical: 10, gap: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   ring: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: colors.textFaint },
 });

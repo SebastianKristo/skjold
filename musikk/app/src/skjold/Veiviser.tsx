@@ -31,10 +31,10 @@ export function Veiviser({ steg, overskrift, tilbake, lukk, children }: {
       <View style={s.nav}>
         <Glass interactive radius={22}>
           <Pressable style={s.pil} accessibilityRole="button" accessibilityLabel="Tilbake" onPress={tilbake}>
-            <Icon name="back" size={23} />
+            <Icon name={overskrift === 'Legg til enhet' ? 'chevronDown' : 'back'} size={23} />
           </Pressable>
         </Glass>
-        {overskrift ? <T weight="extrabold" size={23} style={{ flex: 1, marginLeft: 14 }}>{overskrift}</T> : <>
+        {overskrift ? <T weight="bold" size={19} style={{ flex: 1, marginRight: 44, textAlign: 'center' }}>{overskrift}</T> : <>
           <View accessibilityRole="progressbar" accessibilityLabel="Oppsett" accessibilityValue={{ min: 1, now: nr, max: OPPSETT_STEG.length }} style={s.prikker}>
             {OPPSETT_STEG.map((id, i) => <View key={id} style={{ height: 5, width: id === steg ? 21 : 5, borderRadius: 3, backgroundColor: i < nr ? colors.gold : colors.line }} />)}
           </View>
