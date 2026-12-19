@@ -1,6 +1,9 @@
 export const kanVelges = p => !!p && !p.trashed && !p.shared && !p.rowOf;
 
-export function marker(valgt, id, liste, fra, til, leggTil) {
+// Mobilmenyen tillater ikke å slette databaser direkte.
+export const kanVelgesPåMobil = p => kanVelges(p) && !p.db;
+
+export function marker(valgt, id, liste = [], fra = -1, til = -1, leggTil = false) {
   if (fra >= 0 && til >= 0) {
     const utsnitt = liste.slice(Math.min(fra,til), Math.max(fra,til)+1);
     return new Set([...(leggTil ? valgt : []), ...utsnitt]);

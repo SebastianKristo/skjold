@@ -630,3 +630,19 @@ a.wikilink.dead { color: var(--faint); text-decoration: line-through; text-decor
 .fv-dialog footer { justify-content:flex-end; padding:14px 0 0 }
 .fv-dialog ul,.fv-mål { overflow:auto; max-height:40vh; margin-top:10px }
 .fv-mål button { display:block; width:100%; background:none; text-align:left; padding:11px }
+
+/* Flervalg i mobillisten og på Fold */
+.fv-linje.fv-mobil { flex:none; border-top:1px solid var(--line2); padding:10px 12px max(10px,env(safe-area-inset-bottom)); gap:6px; background:var(--bg) }
+.fv-linje.fv-mobil button,.fv-telefon button { min-height:44px; border-radius:16px; font-size:15px }
+.fv-linje.fv-mobil button:first-child { background:transparent; color:var(--accent-fg); padding-inline:5px }
+.fv-telefon { box-sizing:border-box; max-height:85dvh; padding:18px }
+.fv-telefon input { font-size:16px }
+.fv-telefon .fv-mål button { overflow-wrap:anywhere }
+.br-panel .fv-mobil { display:grid; grid-template-columns:1fr 1fr; padding:8px; border-radius:0 0 24px 24px }
+.br-panel .fv-mobil strong { text-align:center; width:100% }
+:is(.mobil-siderad,.br-side,.br-kort)[aria-pressed]::before { content:''; flex:none; display:grid; place-items:center; box-sizing:border-box; width:22px; height:22px; border:1.5px solid var(--muted2); border-radius:50%; font:700 15px/1 system-ui; background:var(--bg) }
+.br-kort[aria-pressed]::before { position:absolute; top:8px; right:8px; z-index:1 }
+:is(.mobil-siderad,.br-side,.br-kort)[aria-pressed=true]::before { content:'✓'; color:var(--on-accent); background:var(--accent); border-color:var(--accent) }
+.mobil-siderad[aria-pressed=true],.br-rad:has(.br-side[aria-pressed=true]) { background:var(--accent-bg) }
+.br-kortrekke .br-kort[aria-pressed=true] { border-color:var(--accent) }
+:is(.mobil-siderad,.br-side,.br-kort)[aria-disabled=true] { opacity:.5 }
