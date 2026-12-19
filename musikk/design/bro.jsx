@@ -31,10 +31,10 @@ export const useFocusEffect=fn=>React.useEffect(fn,[fn]);
 export const side=()=>sider.at(-1);
 export const useLocalSearchParams=()=>Object.fromEntries(new URLSearchParams(side().split('?')[1]||''));
 function vis(){window.dispatchEvent(new Event('side'))}
-export function Screen({title,back,children,items,hideHeader}){
+export function Screen({title,back,children,items,hideHeader,scrollEnabled=true}){
   return <>{!hideHeader && <header>{back?<button aria-label="Tilbake" onClick={router.back}>‹</button>:<b/>}<strong>{title}</strong>
   {items?.length?<button aria-label="Legg til" onClick={items[0].onPress}>＋</button>:<b/>}</header>}
-  <div id="innhold"><View>{children}</View></div></>;
+  <div id="innhold" style={scrollEnabled?undefined:{overflowY:"hidden"}}><View>{children}</View></div></>;
 }
 let timer;
 export function toast(msg){
