@@ -27,6 +27,14 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'android-faner',
+    versjon: '0.2.8',
+    tittel: 'Ny fanelinje på Android',
+    tekst: 'Den valgte fanen får et ikon og en farget bakgrunn. Søk har sin egen runde knapp. Trykk på den igjen for å skrive i søkefeltet.',
+    illustrasjon: 'merke',
+    plattformer: ['android'],
+  },
+  {
     id: 'android-backup-lesing',
     versjon: '0.2.7',
     tittel: 'Backup på Android',
