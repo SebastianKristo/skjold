@@ -426,9 +426,6 @@ struct MacSidebar: View {
                 }
                 link("Kalender", "calendar", active: router.current == .calendar,
                      status: data.todayCount > 0 ? .today(data.todayCount) : nil) { router.go(.calendar) }
-                if showsArrSearch {
-                    link("Søk og last ned", "icloud.and.arrow.down", active: router.current == .request) { router.go(.request) }
-                }
                 moreButton
                 if moreOpen || onMore {
                     VStack(spacing: 2) {
@@ -476,10 +473,6 @@ struct MacSidebar: View {
         model.downloads.entries.filter { $0.state == .downloading || $0.state == .preparing }.count
     }
 
-    /// «Søk og last ned» (docs/ARR.md): når Sonarr/Radarr er satt opp; administratorer ser den også før det.
-    private var showsArrSearch: Bool {
-        model.user?.isKid != true && (model.arrEnabled || model.isAdmin)
-    }
 
     private var genresRoute: MacRoute {
         let first = data.libraries(of: .movies).first.map(MacLibraryRef.init)

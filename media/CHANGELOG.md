@@ -5,6 +5,7 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 19.12.2026
+- Søk finner også titler utenfor biblioteket. Velg film, sesong eller episode, søk automatisk eller velg utgivelse selv og følg nedlastingen med peers og filer på mobil, nettbrett, Mac og web.
 - På mobil og nettbrett åpner teksten ved siden av episodebildet en egen side med episodeinfo. Trykk på bildet for å spille av.
 - iPad viser fanene igjen når du går tilbake fra en detaljside, person eller sjanger, også med minispilleren åpen.
 - Oppdater Media-serveren fra Skjold-menyen eller serverinnstillingene og bekreft i Skjoldlab.

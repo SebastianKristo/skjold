@@ -1,0 +1,18 @@
+.cat-card {display:grid;gap:6px;text-align:left;width:var(--poster-width,155px)}
+.cat-card strong {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cat-card small,.cat-actions small {opacity:.78;display:block}
+.cat-body {background:linear-gradient(145deg,#160d0a,#552817,#181518);border-radius:22px;overflow:hidden;padding:0 5% 5%;color:white;line-height:1.55}
+.cat-body .cat-art {width:112%;margin:0 -6% -12%;aspect-ratio:2;mask-image:linear-gradient(black 40%,transparent)}
+.cat-body h2 {position:relative;font-size:clamp(28px,5vw,52px);margin:0}
+.cat-line {display:flex;align-items:center;justify-content:space-between;gap:12px;background:#0003;padding:14px;border-radius:16px;margin:12px 0}
+.cat-line button {padding:10px 18px;border-radius:40px;background:white;color:black;font-weight:700;flex:none}
+.cat-line summary {cursor:pointer}
+.cat-rail {display:flex;overflow:auto;gap:12px;padding:4px}
+.cat-rail button {width:112px;flex:none;border-radius:12px;overflow:hidden;padding-bottom:6px;background:#0004}
+.cat-rail [aria-pressed=true] {outline:3px solid #efae23}
+.cat-rail .img,.cat-card .img {width:100%;aspect-ratio:2/3;border-radius:10px}
+.cat-actions {display:grid;gap:12px;overflow-wrap:anywhere;line-height:1.65}
+.cat-actions button {width:100%;text-align:left;padding:14px;border-radius:16px;background:#ffffff10}
+.cat-actions button:hover,.cat-rail button:hover {background:#ffffff24}
+.cat-actions button:disabled {opacity:.5}
+.cat-actions progress {display:block;width:100%;accent-color:#efae23;margin:8px 0}

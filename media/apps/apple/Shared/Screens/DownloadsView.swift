@@ -230,6 +230,9 @@ private struct ServerQueueView: View {
     var body: some View {
         List {
             Section {
+                #if !os(tvOS)
+                TorrentButton()
+                #endif
                 if loaded && queue.isEmpty {
                     Label(errorMessage ?? "Ingenting lastes ned på serveren akkurat nå.", systemImage: "tray")
                         .foregroundStyle(.secondary)

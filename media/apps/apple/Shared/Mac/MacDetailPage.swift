@@ -702,6 +702,9 @@ private struct MacDetailView: View {
 
     @ViewBuilder
     private var sections: some View {
+        if isShow, model.canRequestDownloads, let id = detail.externalIds?.tvdb {
+            SeriesCatalogButton(tvdbId: id)
+        }
         if isShow, let seasons = detail.seasons, !seasons.isEmpty {
             MacShelf(title: "Sesonger", items: seasons, cardWidth: size.width) { season in
                 MacPosterCard(item: season).frame(width: size.width)

@@ -124,6 +124,7 @@ struct APIClient: Sendable {
     func makeRequest(_ method: String, _ path: String, query: [URLQueryItem] = [], body: (any Encodable)? = nil) throws -> URLRequest {
         guard let url = url(path, query: query) else { throw APIError.invalidURL }
         var request = URLRequest(url: url)
+        if path == "/api/arr/releases" { request.timeoutInterval = 90 }
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }

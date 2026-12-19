@@ -3924,13 +3924,14 @@ function webCalendar(d) {
 function webRequest(d) {
   const rs = [[S, 'Laster ned', 'dl', '2024 · NRK1 · 2 sesonger'], [S2, 'Mangler', 'miss', '2022 · TV 2 · 1 sesong'], [S3, 'Mangler', 'miss', '2023 · TV 2 · 1 sesong'], [M[0], 'Forespurt', 'req', '2026 · 2 sesonger'], [M[3], 'Ikke lagt til', 'lib', '2027 · 1 sesong']];
   const sheet = st.reqSheet ? `<div class="dim" data-act="reqClose"></div><div class="sheet2"><div class="hd"><div class="p">${art(S, 'poster', .5)}</div><div><small class="muted">Serie</small><h3 style="margin:4px 0;font-family:Sora">Vinterhavn</h3><small class="muted">2024 · NRK1 · 2 sesonger · <span class="dot miss"></span>1 mangler</small></div></div>
-      <div style="display:flex;gap:6px;padding:12px 16px"><span class="pill">Alle sesonger</span><span class="pill">Kun nye</span><span class="pill hi" style="margin-left:auto">Last ned valgte</span></div>
+      <div style="display:flex;gap:6px;padding:12px 16px"><span class="pill">Automatisk søk</span><span class="pill">Interaktivt søk</span><span class="pill hi" style="margin-left:auto">Last ned sesongen</span></div>
+      <div class="ep"><b>Nedlastinger · qBittorrent</b><small>62 % · 8 MB/s · 12 peers</small></div>
       <div class="ep"><b>Sesong 1</b><small class="muted">2 av 3 i biblioteket · følges</small></div>
       <div class="ep">S1 · E1 Isen legger seg<span class="bt" style="background:none"><span class="dot lib"></span>I biblioteket</span></div>
       <div class="ep">S1 · E2 Fyrlykta<span class="bt" style="background:none"><span class="dot lib"></span>I biblioteket</span></div>
       <div class="ep">S1 · E3 Storm<span class="bt" data-act="noop">${ic('down')} Last ned</span></div>
       <div class="ep"><b>Sesong 2</b><small class="muted">1 av 3 i biblioteket</small></div></div>` : '';
-  const body = `<div class="wreq"><h1>Søk og last ned</h1><div class="sbar">${ic('search')} <span>vinter</span></div><div class="tg"><span>${ic('film')} Filmer</span><span class="on">${ic('tv')} Serier</span></div>
+  const body = `<div class="wreq"><h1>Søk</h1><h3>I katalogen</h3><div class="sbar">${ic('search')} <span>vinter</span></div><div class="tg"><span>${ic('film')} Filmer</span><span class="on">${ic('tv')} Serier</span></div>
     <div class="gr">${rs.map(([it, l, dc, sub], i) => `<button class="rc" ${i === 0 ? 'data-act="reqOpen"' : ''}><div class="a">${art(it, 'poster', .8)}<span class="st"><span class="dot ${dc}"></span>${l}</span></div><b>${it.t}</b><small>${sub}</small></button>`).join('')}</div></div>`;
   return wrap(d, gut(d, body, 'padding-top:14px')) + (sheet ? `<div class="wreq">${sheet}</div>` : '');
 }

@@ -322,7 +322,7 @@ struct NotInLibrarySection: View {
             if !movies.isEmpty || !shows.isEmpty {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 10) {
-                        Text("Ikke i biblioteket")
+                        Text("I katalogen")
                             .font(.title2.weight(.bold))
                         if isLoading { ProgressView().smallControlSize() }
                     }
@@ -340,10 +340,15 @@ struct NotInLibrarySection: View {
         }
         .task(id: query) { await search() }
         .sheet(item: $target) { target in
+            #if os(tvOS)
             ArrRequestSheet(target: target) { status in
                 statusOverride[target.id] = status
             }
             .environment(model)
+            #else
+            CatalogSheet(hit: CatalogHit(target))
+            .environment(model)
+            #endif
         }
     }
 
@@ -371,22 +376,20 @@ struct NotInLibrarySection: View {
         .scrollClipDisabled()
         .focusSection()
         #else
-        VStack(spacing: 0) {
-            ForEach(movies) { movie in
-                row(title: movie.title, line: [movie.year.map(String.init), "Film"].compactMap { $0 }.joined(separator: " · "),
-                    poster: movie.posterUrl, status: status(movie.id, movie.status), busy: busy.contains(movie.id),
-                    open: { target = .movie(movie) },
-                    request: { Task { await requestMovie(movie) } })
-            }
-            ForEach(shows) { show in
-                let count = show.seasonCount.map { $0 == 1 ? "1 sesong" : "\($0) sesonger" }
-                row(title: show.title, line: [show.year.map(String.init), show.network, count].compactMap { $0 }.joined(separator: " · "),
-                    poster: show.posterUrl, status: status(show.id, show.status), busy: false,
-                    open: { target = .show(show) },
-                    request: { target = .show(show) })
-            }
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(alignment: .top, spacing: 14) {
+                ForEach(shows.map { ArrRequestTarget.show($0) } + movies.map { ArrRequestTarget.movie($0) }) { item in
+                    let hit = CatalogHit(item)
+                    Button { target = item } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            ArtworkView(url: model.api.imageURL(hit.poster, width: 360), aspectRatio: 2.0 / 3)
+                            Text(hit.title).font(.headline).lineLimit(1)
+                            Text(hit.label).font(.caption).foregroundStyle(.secondary)
+                        }.frame(width: 132, alignment: .leading)
+                    }.buttonStyle(.plain)
+                }
+            }.padding(.horizontal, layout.gutter)
         }
-        .padding(.horizontal, layout.gutter)
         #endif
     }
 
@@ -445,7 +448,7 @@ struct NotInLibrarySection: View {
 
     private func search() async {
         let text = query.trimmingCharacters(in: .whitespaces)
-        guard model.arrEnabled, text.count >= 2 else {
+        guard model.arrEnabled, model.user?.isKid != true, text.count >= 2 else {
             movies = []
             shows = []
             onResults?(false)
@@ -458,8 +461,8 @@ struct NotInLibrarySection: View {
         do {
             let results = try await model.api.arrSearch(text)
             guard !Task.isCancelled else { return }
-            movies = model.serverInfo?.arr?.radarr == false ? [] : results.movies.filter { $0.status != .available && $0.libraryItemId == nil }
-            shows = model.serverInfo?.arr?.sonarr == false ? [] : results.shows.filter { $0.status != .available }
+            movies = model.serverInfo?.arr?.radarr == false ? [] : results.movies
+            shows = model.serverInfo?.arr?.sonarr == false ? [] : results.shows
             errorMessage = nil
             onResults?(!movies.isEmpty || !shows.isEmpty)
         } catch is CancellationError {

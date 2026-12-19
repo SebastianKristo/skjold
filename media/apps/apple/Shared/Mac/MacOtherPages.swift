@@ -21,6 +21,7 @@ struct MacDownloadsPage: View {
                     .padding(.bottom, 16)
                 Group {
                     if showsServer && place == "server" {
+                        TorrentButton()
                         MacServerQueue()
                     } else {
                         device

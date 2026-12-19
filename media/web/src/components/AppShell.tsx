@@ -731,9 +731,6 @@ function Sidebar() {
   const { libraries, activeDownloads } = useShellData();
   const { user, system } = useAuth();
   const loc = useLocation();
-  // Sonarr/Radarr (docs/ARR.md): «Søk og last ned» only when set up – admins also see it (with a setup hint) before that
-  const arrOn = !!(system?.arr?.sonarr || system?.arr?.radarr);
-  const showArrSearch = !user?.isKid && (arrOn || !!user?.isAdmin);
   const tab = new URLSearchParams(loc.search).get('tab');
   const moreRoutes = ['/search', '/favorites', '/discover', '/se-sammen'];
   const side = useSidebarLibraries(libraries);
@@ -790,7 +787,6 @@ function Sidebar() {
           active={loc.pathname === '/calendar'}
           status={today > 0 ? <span className="sidebar__count" aria-label={`${today} i dag`}>{today} I DAG</span> : undefined}
         />
-        {showArrSearch && <SideLink to="/request" icon="downloadCloud" label="Søk og last ned" active={loc.pathname === '/request'} />}
         <button
           className={`sidebar__link sidebar__more ${moreOpen ? 'is-open' : ''}`}
           aria-expanded={moreOpen}

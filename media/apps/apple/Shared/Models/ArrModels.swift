@@ -205,6 +205,11 @@ enum ArrDate {
 
 struct ArrMovie: Decodable, Hashable, Sendable, Identifiable {
     var tmdbId: Int
+    var fanartUrl: String?
+    var genres: [String]
+    var rating: Double?
+    var runtime: Int?
+    var episodeFileCount: Int?
     var title: String
     var year: Int?
     var overview: String?
@@ -217,12 +222,18 @@ struct ArrMovie: Decodable, Hashable, Sendable, Identifiable {
     var id: String { "movie:\(tmdbId)" }
 
     enum CodingKeys: String, CodingKey {
+        case fanartUrl, genres, rating, runtime, episodeFileCount
         case tmdbId, title, year, overview, posterUrl, status, libraryItemId, radarrId, requestId
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         tmdbId = try c.decode(Int.self, forKey: .tmdbId)
+        fanartUrl = c.optional(.fanartUrl)
+        genres = c.value(.genres, [])
+        rating = c.optional(.rating)
+        runtime = c.optional(.runtime)
+        episodeFileCount = c.optional(.episodeFileCount)
         title = c.value(.title, "")
         year = c.optional(.year)
         overview = c.optional(.overview)
@@ -237,6 +248,11 @@ struct ArrMovie: Decodable, Hashable, Sendable, Identifiable {
 struct ArrShow: Decodable, Hashable, Sendable, Identifiable {
     var tvdbId: Int
     var tmdbId: Int?
+    var fanartUrl: String?
+    var genres: [String]
+    var rating: Double?
+    var runtime: Int?
+    var episodeFileCount: Int?
     var title: String
     var year: Int?
     var network: String?
@@ -251,6 +267,7 @@ struct ArrShow: Decodable, Hashable, Sendable, Identifiable {
     var id: String { "show:\(tvdbId)" }
 
     enum CodingKeys: String, CodingKey {
+        case fanartUrl, genres, rating, runtime, episodeFileCount
         case tvdbId, tmdbId, title, year, network, overview, posterUrl, seasonCount, status, libraryItemId, sonarrId, requestId
     }
 
@@ -258,6 +275,11 @@ struct ArrShow: Decodable, Hashable, Sendable, Identifiable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         tvdbId = try c.decode(Int.self, forKey: .tvdbId)
         tmdbId = c.optional(.tmdbId)
+        fanartUrl = c.optional(.fanartUrl)
+        genres = c.value(.genres, [])
+        rating = c.optional(.rating)
+        runtime = c.optional(.runtime)
+        episodeFileCount = c.optional(.episodeFileCount)
         title = c.value(.title, "")
         year = c.optional(.year)
         network = c.optional(.network)

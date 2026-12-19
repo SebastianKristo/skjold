@@ -7,6 +7,15 @@ import { libraryIndex } from './library.js';
 import { fetchQueue, type QueueEntry } from './queue.js';
 import { pendingRequestFor, requestedIds } from './requests.js';
 
+function metadata(item: ArrMovie | ArrSeries) {
+  const scores = item.ratings as Record<string, any> | undefined;
+  const score = scores?.value ?? scores?.imdb?.value ?? scores?.tmdb?.value;
+  return {
+    rating: typeof score === 'number' && score > 0 && score <= 10 ? score : null,
+    genres: Array.isArray(item.genres) ? item.genres.filter(g => typeof g === 'string') : [],
+  };
+}
+
 export type SearchStatus = 'available' | 'requested' | 'downloading' | 'missing' | 'notRequested';
 
 async function queueSafe(): Promise<QueueEntry[]> {
@@ -46,6 +55,7 @@ export async function searchArr(userId: string, q: string, type: 'movie' | 'show
       tmdbId: l.tmdbId,
       imdbId: l.imdbId ?? null,
       title: l.title,
+      ...metadata(l),
       year: l.year ?? null,
       overview: l.overview ?? null,
       runtime: l.runtime ? l.runtime * 60 : null,
@@ -67,9 +77,10 @@ export async function searchArr(userId: string, q: string, type: 'movie' | 'show
     const pending = pendingRequestFor('show', l.tvdbId);
     const stats = own?.statistics;
     let status: SearchStatus = 'notRequested';
-    const complete = !!stats?.episodeCount && (stats.episodeFileCount ?? 0) >= stats.episodeCount;
+    const total = stats?.totalEpisodeCount || stats?.episodeCount;
+    const complete = total ? (stats?.episodeFileCount ?? 0) >= total : (stats?.percentOfEpisodes ?? 0) >= 100;
     if (queuedShows.has(l.tvdbId)) status = 'downloading';
-    else if (complete || (stats?.percentOfEpisodes ?? 0) >= 100 || (libraryItemId && !own)) status = 'available';
+    else if (complete || (libraryItemId && !own)) status = 'available';
     else if (pending) status = 'requested';
     else if (own) status = 'missing';
     return {
@@ -77,8 +88,10 @@ export async function searchArr(userId: string, q: string, type: 'movie' | 'show
       tmdbId: l.tmdbId || null,
       imdbId: l.imdbId ?? null,
       title: l.title,
+      ...metadata(l),
       year: l.year ?? null,
       overview: l.overview ?? null,
+      runtime: l.runtime ? Number(l.runtime) * 60 : null,
       network: l.network ?? null,
       officialRating: l.certification || own?.certification || null,
       seasonCount: (l.seasons ?? []).filter((s: { seasonNumber: number }) => s.seasonNumber > 0).length || l.statistics?.seasonCount || null,
@@ -90,7 +103,7 @@ export async function searchArr(userId: string, q: string, type: 'movie' | 'show
       sonarrId: own?.id ?? null,
       requestId: pending?.id ?? null,
       episodeFileCount: stats?.episodeFileCount ?? null,
-      episodeCount: stats?.episodeCount ?? null,
+      episodeCount: total ?? null,
     };
   });
   return { movies, shows, errors };
@@ -99,7 +112,7 @@ export async function searchArr(userId: string, q: string, type: 'movie' | 'show
 export type EpisodeStatus = 'available' | 'downloading' | 'queued' | 'missing' | 'upcoming' | 'unmonitored';
 
 /** `:id` = tvdb id, or `tmdb:<id>` */
-export async function showDetail(userId: string, idParam: string) {
+export async function showDetail(userId: string, idParam: string, season?: number) {
   if (!arrConfigured('sonarr')) throw notFound('Sonarr er ikke satt opp');
   let tvdbId = Number(idParam);
   if (!Number.isInteger(tvdbId) || tvdbId <= 0) {
@@ -127,7 +140,7 @@ export async function showDetail(userId: string, idParam: string) {
   let episodesSource: 'sonarr' | 'tmdb' | 'none' = 'none';
   if (added) {
     episodesSource = 'sonarr';
-    for (const e of await seriesEpisodes(series.id).catch(() => [] as any[])) {
+    for (const e of await seriesEpisodes(series.id, season != null && season >= 0)) {
       const libId = libEps.get(`${e.seasonNumber}:${e.episodeNumber}`) ?? null;
       const q = queueByEp.get(e.id);
       const air = e.airDateUtc ?? (e.airDate ? `${e.airDate}T00:00:00Z` : null);
@@ -142,13 +155,13 @@ export async function showDetail(userId: string, idParam: string) {
         libraryItemId: libId, inLibrary: !!libId, episodeId: e.id, monitored: !!e.monitored, hasFile: !!e.hasFile, progress: q ? q.progress : null,
       });
     }
-  } else if (series.tmdbId && getSettings().tmdbApiKey) {
+  } else if (series.tmdbId && getSettings().tmdbApiKey && season !== -1) {
     // Not in Sonarr yet: episode list from TMDB (Skjold's metadata key) so single episodes can still be picked
     try {
       const { tvDetails, seasonDetails } = await import('../metadata/tmdb.js');
       const lang = getSettings().metadataLanguage || 'nb-NO';
       const tv = await tvDetails(series.tmdbId, lang);
-      const nums: number[] = (tv.seasons ?? []).map((s: any) => s.season_number).filter((n: number) => n > 0).slice(0, 40);
+      const nums: number[] = (tv.seasons ?? []).map((s: any) => s.season_number).filter((n: number) => season === undefined ? n > 0 : n === season).slice(0, 40);
       for (const n of nums) {
         const sd = await seasonDetails(series.tmdbId, n, lang).catch(() => null);
         for (const e of sd?.episodes ?? []) {
@@ -180,7 +193,7 @@ export async function showDetail(userId: string, idParam: string) {
         episodeCount: eps.length || meta?.statistics?.totalEpisodeCount || meta?.statistics?.episodeCount || 0,
         availableCount: eps.filter((e) => e.status === 'available').length,
         missingCount: eps.filter((e) => e.status === 'missing' || e.status === 'unmonitored').length,
-        episodes: eps,
+        episodes: eps.map(e => ({ ...e, seasonNumber: e.season, episodeNumber: e.episode })),
       };
     });
   const pending = pendingRequestFor('show', series.tvdbId);
@@ -188,6 +201,12 @@ export async function showDetail(userId: string, idParam: string) {
     tvdbId: series.tvdbId,
     tmdbId: series.tmdbId || null,
     title: series.title,
+    ...metadata(series),
+    runtime: series.runtime ? Number(series.runtime) * 60 : null,
+    status: episodes.some(e => e.status === 'available') && episodes.every(e => e.status === 'available' || e.status === 'upcoming') ? 'available' : 'missing',
+    episodeFileCount: Math.max(libEps.size, episodes.filter(e => e.status === 'available').length),
+    episodeCount: episodes.length,
+    seasonCount: seasons.length,
     year: series.year ?? null,
     overview: series.overview ?? null,
     network: series.network ?? null,

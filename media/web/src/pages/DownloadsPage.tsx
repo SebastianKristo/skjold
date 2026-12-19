@@ -1,3 +1,4 @@
+import { TorrentButton } from '../components/arr/Catalog';
 import { useMemo } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { useSearchParams } from 'react-router-dom';
@@ -37,7 +38,7 @@ export function DownloadsPage() {
         tab={tab}
         onTab={(t) => setParams(t === 'server' ? { tab: 'server' } : {}, { replace: true })}
       />
-      {tab === 'server' ? <ServerQueue /> : <DeviceDownloads />}
+      {tab === 'server' ? <><TorrentButton /><ServerQueue /></> : <DeviceDownloads />}
     </div>
   );
 }

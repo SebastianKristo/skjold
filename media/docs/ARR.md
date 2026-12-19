@@ -4,6 +4,27 @@ Mål (eieren, 29.11.2026): kalenderen viser kommende utgivelser fra Sonarr og Ra
 filmer/serier, laste ned hele serier, sesonger eller enkeltepisoder, og se nedlastingskøen – som nedlastingsmenyen
 i Homelab OS. Skjold snakker med Sonarr/Radarr på serversiden; klientene ser bare Skjolds API.
 
+## Katalog i vanlig søk og qBittorrent
+
+Oppdater serveren sammen med appen. Bruk eksisterende Sonarr- og Radarr-oppsett,
+eller sett `SKJOLD_SONARR_URL`, `SKJOLD_SONARR_API_KEY`, `SKJOLD_RADARR_URL` og
+`SKJOLD_RADARR_API_KEY` på serveren. Velg kvalitetsprofil, rotmappe og indeksere i nedlasterne.
+Legg inn qBittorrent som nedlastingsklient i både Sonarr og Radarr med egne kategorier.
+Det er disse tjenestene som velger klient, søker og importerer filene.
+
+Aktiver WebUI med innlogging og sett `SKJOLD_QBITTORRENT_URL` (basisadresse uten
+`/api/v2`), `SKJOLD_QBITTORRENT_USERNAME` og `SKJOLD_QBITTORRENT_PASSWORD` i serverens
+private miljø. Bruk en adresse som er tilgjengelig fra containeren. Opprett containeren på nytt
+etter endringer i miljøvariablene. Unngå å eksponere WebUI offentlig.
+
+Alle voksenprofiler kan se alle torrenter, filnavn, peer-klienter og land under
+**Nedlastinger → På serveren**. Bare administratorer kan pause og fortsette.
+Når forespørsler er aktivert kan voksne sende en godkjent utgivelse fra interaktivt søk
+direkte til Sonarr eller Radarr. Automatisk søk følger `requestsAutoApprove`.
+Barneprofiler får ingen tilgang. Interaktivt søk og eksplisitt innhenting av episoder
+kan legge til tittelen uten å starte nedlasting. Med TMDb-nøkkel kan sesonger hentes
+før serien legges til. Et manuelt valg gjelder i fem minutter for den innloggede profilen.
+
 ## 1. Oppsett (Innstillinger › Server › Tillegg › Sonarr og Radarr)
 `settings`: `sonarrUrl`, `sonarrApiKey` (aldri returnert, bare `sonarrHasKey`), `sonarrQualityProfileId`,
 `sonarrRootFolder`, `sonarrLanguageProfileId?`, tilsvarende `radarr*` (+ `radarrMinimumAvailability`

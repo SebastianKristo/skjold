@@ -437,6 +437,11 @@ private fun LazyListScope.padSections(ui: DetailUi) {
             }
         }
     }
+    if (d.type == ItemType.SHOW && state.missingTvdbId != null) {
+        item("catalog") {
+            state.missingTvdbId?.let { no.skjold.app.screens.arr.SeriesCatalogButton(it, d.title, d.posterUrl, d.backdropUrl, d.overview) }
+        }
+    }
     if (d.type == ItemType.SHOW && state.missing.isNotEmpty()) {
         item("missing") {
             MissingEpisodesSection(

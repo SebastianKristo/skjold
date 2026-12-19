@@ -115,6 +115,7 @@ fun DownloadsScreen(navigator: Navigator) {
             }
         }
         if (showsServer && place == 1) {
+            no.skjold.app.screens.arr.TransferButton()
             ServerDownloads(navigator)
         } else {
             DeviceDownloads(navigator)
