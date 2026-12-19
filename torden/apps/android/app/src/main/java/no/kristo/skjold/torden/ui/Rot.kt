@@ -33,6 +33,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -227,11 +228,14 @@ private fun Bunnlinje(sider: List<Sted>, valgt: Int, velg: (Int) -> Unit, kart: 
         }
         Box {
             TextButton(onClick = { meny = true }, enabled = sider.isNotEmpty(),
+                shape = RoundedCornerShape(24.dp),
+                colors = ButtonDefaults.textButtonColors(containerColor = T.gullLys, contentColor = T.paGull),
                 modifier = Modifier.widthIn(max = 166.dp).semantics { contentDescription = "Velg aktivt sted: ${sted?.navn ?: "Ingen steder"}" }) {
-                if (sted?.id == Sted.GPS) GlyfIkon(Glyf.POSISJON, 16.dp, T.gullLys)
-                Text(sted?.navn ?: "Steder", style = sora(14.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                val farge = if (sider.isEmpty()) T.dempet else T.paGull
+                if (sted?.id == Sted.GPS) GlyfIkon(Glyf.POSISJON, 16.dp, farge)
+                Text(sted?.navn ?: "Steder", style = sora(14.sp, FontWeight.SemiBold, farge), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false).padding(horizontal = 6.dp))
-                GlyfIkon(Glyf.NED, 12.dp, T.dempet)
+                GlyfIkon(Glyf.NED, 12.dp, farge)
             }
             DropdownMenu(expanded = meny, onDismissRequest = { meny = false }, containerColor = T.ark, shape = RoundedCornerShape(26.dp)) {
                 sider.forEachIndexed { i, s ->

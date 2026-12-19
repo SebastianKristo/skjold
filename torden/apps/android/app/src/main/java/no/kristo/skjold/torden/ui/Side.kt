@@ -387,8 +387,15 @@ private fun TimeKort(w: Vaer, modus: String, apne: (String) -> Unit) {
                                     m == Modus.VIND -> VindCelle(h)
                                     else -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Box(Modifier.height(30.dp * fontSkala), contentAlignment = Alignment.Center) {
-                                            Text(F.grad(h.temp), style = sora(16.sp, FontWeight.SemiBold, if (i == 0) T.paGull else Color.White),
-                                                modifier = if (i == 0) Modifier.background(T.gullLys, RoundedCornerShape(12.dp)).padding(horizontal = 8.dp, vertical = 4.dp) else Modifier)
+                                            // Bare den nåværende temperaturen markeres, over symbolet.
+                                            if (i == 0) {
+                                                Box(Modifier.widthIn(min = 40.dp * fontSkala).fillMaxHeight()
+                                                    .background(T.kald, RoundedCornerShape(topStart = 12.dp, topEnd = 18.dp,
+                                                        bottomEnd = 12.dp, bottomStart = 18.dp)).padding(horizontal = 4.dp),
+                                                    contentAlignment = Alignment.Center) {
+                                                    Text(F.grad(h.temp), style = sora(16.sp, FontWeight.SemiBold, T.paGull), maxLines = 1)
+                                                }
+                                            } else Text(F.grad(h.temp), style = sora(16.sp, FontWeight.SemiBold), maxLines = 1)
                                         }
                                         Box(Modifier.height(34.dp), contentAlignment = Alignment.Center) { AnimertSymbol(h.code, h.isDay, 28.dp) }
                                         Text(if (h.precipProb > 0) F.prosent(h.precipProb) else " ", style = sora(11.sp, FontWeight.SemiBold, T.regnBla))
