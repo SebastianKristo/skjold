@@ -101,10 +101,12 @@ export default function SkjoldFane() {
   );
   if (!rom) return <Screen hideHeader onRefresh={oppdater} refreshing={trakk}>{liste}</Screen>;
   return <Romkolonner vert={rom.vert}>
-    <ScrollView style={{ flex: 0.46 }} contentInsetAdjustmentBehavior="never"
-      refreshControl={<RefreshControl refreshing={trakk} onRefresh={oppdater} />}>
-      {liste}
-    </ScrollView>
+    <View style={{ flex: 46, minWidth: 0 }}>
+      <ScrollView contentInsetAdjustmentBehavior="never"
+        refreshControl={<RefreshControl refreshing={trakk} onRefresh={oppdater} />}>
+        {liste}
+      </ScrollView>
+    </View>
   </Romkolonner>;
 }
 
@@ -128,7 +130,7 @@ function Romkolonner({ vert, children }: { vert: string; children: React.ReactNo
           </Glass> }],
       }} />
       {children}
-      <View style={{ flex: 0.54, borderRadius: 30, overflow: 'hidden', backgroundColor: colors.surface,
+      <View style={{ flex: 54, minWidth: 0, borderRadius: 30, overflow: 'hidden', backgroundColor: colors.surface,
         borderWidth: 1, borderColor: colors.line, paddingTop: 12 }}>
         <EnhetPanel key={vert} vert={vert} panel />
       </View>

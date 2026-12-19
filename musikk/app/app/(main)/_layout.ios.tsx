@@ -51,6 +51,7 @@ function NativeTabsLayout() {
   // iPad: egen kapsel midt nederst (Apple Music); iPhone: systemets minispiller over fanelinjen.
   const pad = Platform.OS === 'ios' && Platform.isPad;
   const { width } = useWindowDimensions();
+  const [mounted, mount] = useState(false);
   const [sidebar, setSidebar] = useState(false);
   const available = padPanel(width, pad && !enhet);
   const panel = sidebar ? available : 0;
@@ -99,19 +100,22 @@ function NativeTabsLayout() {
 
   // UIKit beholder samme sekundærkolonne også mens menyen er skjult.
   const sidebarWidth = available || 290;
+  // Monter først når verten er i vinduet. Ellers kan UIKit miste første kolonneoppdatering.
   return (
-    <Split.Host preferredSplitBehavior="tile" primaryBackgroundStyle="sidebar"
-      preferredDisplayMode={panel ? 'oneBesideSecondary' : 'secondaryOnly'}
-      topColumnForCollapsing="secondary" displayModeButtonVisibility="never"
-      presentsWithGesture={false} colorScheme="dark"
-      columnMetrics={{ minimumPrimaryColumnWidth: sidebarWidth, maximumPrimaryColumnWidth: sidebarWidth,
-        preferredPrimaryColumnWidthOrFraction: sidebarWidth }}>
-      <Split.Column>
-        <SafeAreaProvider>
-          {panel > 0 ? <PadSidebar close={() => setSidebar(false)} /> : null}
-        </SafeAreaProvider>
-      </Split.Column>
-      <Split.Column><SafeAreaProvider>{content}</SafeAreaProvider></Split.Column>
-    </Split.Host>
+    <View collapsable={false} style={{ flex: 1, backgroundColor: colors.bg }} onLayout={() => mount(true)}>
+      {mounted && <Split.Host preferredSplitBehavior="tile" primaryBackgroundStyle="sidebar"
+        preferredDisplayMode={panel ? 'oneBesideSecondary' : 'secondaryOnly'}
+        topColumnForCollapsing="secondary" displayModeButtonVisibility="never"
+        presentsWithGesture={false} colorScheme="dark"
+        columnMetrics={{ minimumPrimaryColumnWidth: sidebarWidth, maximumPrimaryColumnWidth: sidebarWidth,
+          preferredPrimaryColumnWidthOrFraction: sidebarWidth }}>
+        <Split.Column>
+          <SafeAreaProvider>
+            {panel > 0 ? <PadSidebar close={() => setSidebar(false)} /> : null}
+          </SafeAreaProvider>
+        </Split.Column>
+        <Split.Column><SafeAreaProvider>{content}</SafeAreaProvider></Split.Column>
+      </Split.Host>}
+    </View>
   );
 }
