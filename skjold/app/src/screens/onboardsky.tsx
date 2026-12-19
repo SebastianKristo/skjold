@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, ApiError, isNative } from '../lib/api';
 import { mode, setSetting, status } from '../lib/store';
-import { hjem, loadSteder, loginUrl, type Sted } from '../lib/hjem';
+import { hjem, loadSteder, loginUrl, sameOrigin, type Sted } from '../lib/hjem';
 import { KONTO_HOPPET, leggIHjem, NextBtn, ob, Shell } from './onboard';
 
 const A = '#d9a441';
@@ -37,15 +37,49 @@ const Feil = ({ t }: { t: string }) => (
 type Konto = { epost: string; navn?: string; bilde?: string };
 
 /** Åpne innloggingen: popup på web, nettleseren i appen. Gir false hvis nettleseren blokkerte vinduet. */
-function åpneInnlogging(): boolean {
-  const u = loginUrl();
+function åpneInnlogging(u: string): boolean {
   const w = isNative ? window.open(u, '_blank') : window.open(u, 'skjold-inn', 'popup=yes,width=520,height=760');
   return !!w || isNative;
 }
 
+/** Lokal webside og kontovindu kan ha adskilte innlogginger. */
+function KobleMedKode({ lukk }: { lukk: () => void }) {
+  const [kode, settKode] = useState(''), [feil, settFeil] = useState('');
+  const [venter, settVenter] = useState(false), [hjemNavn, settHjem] = useState('');
+  const enhet = status.value?.name || 'enheten';
+  async function koble() {
+    if (venter || kode.length !== 6) return;
+    settVenter(true); settFeil('');
+    try {
+      const før = await api.sky();
+      if (før.koblet) { settFeil('Enheten er allerede koblet til ' + (før.stedNavn || 'Skjold Cloud') + '.'); return; }
+      const svar = await api.skyKobl(kode);
+      if (!svar.koblet) throw new Error('Enheten bekreftet ikke koblingen. Prøv igjen.');
+      settKode(''); settHjem(svar.stedNavn || 'Skjold Cloud');
+    } catch (e) {
+      settFeil(e instanceof ApiError && e.status === 404 ? 'Koden er ukjent eller utløpt. Lag en ny kode.' : msg(e));
+    } finally { settVenter(false); }
+  }
+  if (hjemNavn) return <>
+    <p role="status">{enhet} er koblet til {hjemNavn}.</p>
+    <NextBtn ok label="Ferdig" onClick={lukk} />
+  </>;
+  return <form style="display:grid;gap:12px" onSubmit={e => { e.preventDefault(); void koble(); }}>
+    <p>Velg hjem i kontovinduet og trykk «Lag koblingskode». Skriv koden her for å koble til {enhet}.</p>
+    <input class="ob-field" style="min-width:0;width:100%;letter-spacing:.16em" aria-label="Koblingskode"
+      placeholder="6 tegn" autoComplete="off" disabled={venter} value={kode}
+      onInput={e => settKode(e.currentTarget.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))} />
+    {feil && <Feil t={feil} />}
+    <button class="hj-kapsel" type="submit" disabled={venter || kode.length !== 6}>{venter ? 'Kobler til …' : 'Koble til'}</button>
+  </form>;
+}
+
 /** Steg 1: Logg inn på Skjold Cloud. Viser om du er inne (/api/hjem/meg), ellers knapp og venting til du er inne. */
 export function SkyInn({ back }: { back: () => void }) {
-  const [st, setSt] = useState<'sjekker' | 'ute' | 'venter' | 'tofa' | 'inne'>('sjekker');
+  const ark = leggIHjem.value;
+  const lokal = !!ark && !sameOrigin.value && !isNative;
+  const url = loginUrl() + (lokal ? '&side=koble-enhet' : '');
+  const [st, setSt] = useState<'sjekker' | 'ute' | 'venter' | 'tofa' | 'inne' | 'kode'>('sjekker');
   const [konto, setKonto] = useState<Konto | null>(null), [blokkert, setBlokkert] = useState(false);
   const levende = useRef(true);
   useEffect(() => () => { levende.current = false; }, []);
@@ -69,17 +103,22 @@ export function SkyInn({ back }: { back: () => void }) {
     window.addEventListener('focus', f); document.addEventListener('visibilitychange', f);
     return () => { clearInterval(t); window.removeEventListener('focus', f); document.removeEventListener('visibilitychange', f); };
   }, [st]);
-  const loggInn = () => { setBlokkert(!åpneInnlogging()); setSt((s) => (s === 'tofa' ? 'tofa' : 'venter')); };
+  const loggInn = () => { setBlokkert(!åpneInnlogging(url)); setSt(lokal ? 'kode' : st === 'tofa' ? 'tofa' : 'venter'); };
   const videre = () => {
-    const ark = leggIHjem.value;
     if (ark) { leggIHjem.value = { ...ark, steg: 'hjem' }; return; }   // arket på Hjem: rett til «Velg hjem»
     ob.step.value = ob.etterInn.value; ob.etterInn.value = 1;
   };
   const hopp = () => { if (leggIHjem.value) { leggIHjem.value.lukk(); return; } ob.inn.value = 'hoppet'; videre(); };
   const navn = konto?.navn || konto?.epost || '';
+  if (st === 'kode' && ark) return (
+    <Shell step={1} back={back} title="Legg til i Skjold Cloud" text="Logg inn på Skjold-kontoen din i det nye vinduet.">
+      {blokkert && <p role="alert">Nettleseren blokkerte vinduet. Bruk lenken under.</p>}
+      <a class="ob-link" href={url} target="_blank" rel="noreferrer">Åpne kontovinduet igjen ↗</a>
+      <KobleMedKode lukk={ark.lukk} />
+    </Shell>);
   const fordel = (t: string) => <span style="display:flex;gap:10px;align-items:center;font-size:13px;color:#c9c9c4"><span style="width:18px;height:18px;flex-shrink:0;border-radius:9px;background:#1c170d;border:1px solid #5a4420;color:#f0c46a;font-size:10px;display:flex;align-items:center;justify-content:center">✓</span>{t}</span>;
   return (
-    <Shell step={1} back={back} title="Logg inn på Skjold Cloud" text="Da legges enheten rett i hjemmet ditt, og du når den også borte fra hjemmet.">
+    <Shell step={1} back={back} title="Logg inn på Skjold Cloud" text={lokal && st !== 'inne' ? 'Velg hjem og lag en koblingskode i kontovinduet. Skriv deretter koden her.' : 'Da legges enheten rett i hjemmet ditt, og du når den også borte fra hjemmet.'}>
       <div style="display:flex;flex-direction:column;gap:14px;padding:18px;border-radius:16px;border:1px solid #3a2e17;background:radial-gradient(120% 90% at 100% 0%,rgba(217,164,65,.16),transparent 60%),#141415;flex-shrink:0" data-testid="sky-inn">
         <CloudMerke />
         {st === 'inne' && konto ? (

@@ -3,6 +3,7 @@
 // totrinnsbekreftelsen er et ekstra steg med kodeapp (TOTP) og reservekoder. API: /api/hjem/konto (skjold/sky).
 import { Fragment, render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { Enhetskode } from './enhetskode';
 import { qrMatrix } from '../lib/qr';
 import './konto.css';
 import { kall, S, melding, nyBekreftelse, visMelding } from './felles';
@@ -277,6 +278,7 @@ function App() {
     <GodkjennVarsel /><Melding t={msg} /></>);
   if (vh?.aktiv && !k) return <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:20px"><Logo k={1.3} /><div style="max-width:560px;width:100%"><VedlikeholdBanner v={vh} /></div></div>;
   if (!meg || !k) return <div style="min-height:100vh;display:flex;align-items:center;justify-content:center"><Logo k={1.3} /></div>;
+  if (side === 'koble-enhet' && !meg.som) return <Enhetskode steder={steder} epost={k.epost} />;
   // Skjold Cloud: egen side med fliser (konto, hjem, apper, tjenester, administrasjon)
   // Ett dashbord, både på roten (/) og på /konto/?side=cloud: tjenester, servere (deling, tilgang for Skjold Backup,
   // Stack per bolig, ny adresse), Skjold-hjem med familie og «Uten hjem».
@@ -424,6 +426,8 @@ function App() {
         </nav>
         <main style="display:flex;flex-direction:column;gap:18px;min-width:0">
           {meg.som && <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px;border-radius:14px;background:linear-gradient(90deg,#3a2a0c,#1c170d);border:1px solid #5a4420;font-size:13.5px"><b>Skjold Lab-støtte: du ser kontoen til {meg.epost}</b><span style={S.liten}>Sikkerhetsinnstillingene kan ikke endres herfra.</span><button onClick={() => void fetch('/api/valhalla/som', { method: 'DELETE', credentials: 'include' }).then(() => { location.href = '/konto/?side=admin'; })} class="k-knapp gull" style="margin-left:auto">Avslutt</button></div>}
+          {side === 'hjem' && qs.get('fra') === 'app' && !meg.som &&
+            <a class="k-knapp gull" href="/konto?side=koble-enhet">Legg til enhet med kode</a>}
           {vh?.aktiv && <VedlikeholdBanner v={vh} />}{!vh?.aktiv && <KunngjoringBanner k={meg.kunngjoring} />}{innhold}</main>
       </div>
       <GodkjennVarsel />
