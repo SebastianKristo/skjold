@@ -142,3 +142,68 @@ test('uten Skjold Cloud i installasjonen er «Sett opp med Skjold» av', async (
     assert.equal((await fetch(base + '/api/oppsett/skjold', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 503);
   } finally { await new Promise(r => { server.close(r); app.stopp() }) }
 });
+
+test('Appinnlogging gjenbruker Sky-økten og bytter én kode med PKCE', async () => {
+  const { createHash, randomBytes } = require('node:crypto');
+  const s = await startMedSky();
+  try {
+    const { k } = s;
+    await k('POST', '/api/oppsett/skjold', {});
+    s.sky.godkjent = true;
+    await s.cloud.pollCode();
+    assert.equal((await k('GET', '/api/oppstart')).data.skjoldApp, true);
+    const verifier = randomBytes(32).toString('base64url');
+    const state = randomBytes(32).toString('base64url');
+    const cc = createHash('sha256').update(verifier).digest('base64url');
+    const q = new URLSearchParams({ client: 'torden', redirect: 'skjoldtorden://auth', state, cc, cc_method: 'S256', platform: 'android' });
+    const fremmed = new URLSearchParams(q); fremmed.set('redirect', 'ond://auth');
+    assert.equal((await k('GET', '/api/auth/skjold/start?' + fremmed)).status, 400);
+    const feilPKCE = new URLSearchParams(q); feilPKCE.set('cc_method', 'plain');
+    assert.equal((await k('GET', '/api/auth/skjold/start?' + feilPKCE)).status, 400);
+
+    const start = await k('GET', '/api/auth/skjold/start?' + q);
+    const til = new URL(start.hoder.get('location'));
+    assert.equal(til.searchParams.get('prompt'), 'none');
+    assert.notEqual(til.searchParams.get('state'), state, 'Cloud- og app-state er forskjellige');
+    const flyt = start.hoder.get('set-cookie').split(';')[0];
+    const fallback = await k('GET', '/api/auth/skjold/callback?error=login_required&state=' + til.searchParams.get('state'), undefined, { cookie: flyt });
+    assert.equal(fallback.status, 302);
+    const neste = new URL(fallback.hoder.get('location'), s.base);
+    assert.equal(neste.searchParams.get('state'), state);
+    assert.equal(neste.searchParams.get('cc'), cc);
+    assert.equal(neste.searchParams.get('platform'), 'android');
+    const interaktiv = await k('GET', neste.pathname + neste.search);
+    const auth = new URL(interaktiv.hoder.get('location'));
+    assert.equal(auth.searchParams.get('prompt'), null, 'ikke gjenta stille innlogging');
+    const binding = interaktiv.hoder.get('set-cookie').split(';')[0];
+    const cb = await k('GET', '/api/auth/skjold/callback?code=abc&state=' + auth.searchParams.get('state'), undefined, { cookie: binding });
+    assert.equal(cb.status, 200);
+    assert.equal(cb.hoder.get('set-cookie'), null, 'ingen Torden-økt i nettleseren');
+    const lenke = /href="(skjoldtorden:\/\/auth\?[^"]+)"/.exec(cb.tekst)[1].replaceAll('&amp;', '&');
+    const retur = new URL(lenke);
+    assert.equal(retur.searchParams.get('state'), state);
+    const code = retur.searchParams.get('code');
+    assert.ok(code);
+    const sti = '/api/auth/skjold/app-token';
+    assert.equal((await k('POST', sti, { code, code_verifier: verifier }, { origin: 'https://ond.eksempel.no' })).status, 403);
+    assert.equal((await k('POST', sti, { code, code_verifier: randomBytes(32).toString('base64url') })).status, 400);
+    const riktig = await k('POST', sti, { code, code_verifier: verifier });
+    assert.equal(riktig.status, 200);
+    assert.equal(riktig.data.ok, true);
+    const okt = riktig.hoder.get('set-cookie').split(';')[0];
+    assert.equal((await k('GET', '/api/meg', undefined, { cookie: okt })).data.bruker.rolle, 'admin');
+    assert.equal((await k('POST', sti, { code, code_verifier: verifier })).status, 400, 'koden kan ikke brukes på nytt');
+    // Apple får en direkte systemretur når den eksisterende Cloud-økten virker.
+    q.delete('platform');
+    const appleStart = await k('GET', '/api/auth/skjold/start?' + q);
+    const appleAuth = new URL(appleStart.hoder.get('location'));
+    const appleCookie = appleStart.hoder.get('set-cookie').split(';')[0];
+    const appleCb = await k('GET', '/api/auth/skjold/callback?code=abc&state=' + appleAuth.searchParams.get('state'), undefined, { cookie: appleCookie });
+    assert.equal(appleCb.status, 302);
+    const appleRetur = new URL(appleCb.hoder.get('location'));
+    assert.equal(appleRetur.protocol, 'skjoldtorden:');
+    assert.equal(appleRetur.searchParams.get('state'), state);
+    assert.ok(appleRetur.searchParams.get('code'));
+
+  } finally { await s.stopp() }
+});

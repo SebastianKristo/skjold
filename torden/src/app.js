@@ -219,8 +219,15 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
     if (p === '/api/oppstart' && m === 'GET') {
       const oppsett = store.brukere.antall() === 0;
       // skjoldOppsett: serveren er ny og ikke koblet, så «Sett opp med Skjold» kan koble den til med kode (/api/oppsett/skjold).
-      return send(res, 200, { oppsett, skjold: !!(skjoldLogin && skjoldLogin.klar()), skjoldOppsett: oppsettMedSkjoldÅpent(req), versjon, bruker: offentligBruker(hvem(req)),
+      return send(res, 200, { oppsett, skjold: !!(skjoldLogin && skjoldLogin.klar()), skjoldOppsett: oppsettMedSkjoldÅpent(req), skjoldApp: !!(skjoldLogin && skjoldLogin.klar()), versjon, bruker: offentligBruker(hvem(req)),
         kart: { fliser: kartFliser(), kreditering: KREDITERING.osm }, falsk, kreditering: KREDITERING });
+    }
+    if (p === '/api/auth/skjold/app-token' && m === 'POST') {
+      begrens(req, 'skjold-app-token', 30, 500);
+      const f = skjoldLogin?.byttAppKode(await lesJson(req, 4096));
+      if (!f) return send(res, 400, { feil: 'Innloggingen gikk ut eller svaret passet ikke. Prøv igjen.' });
+      startØkt(res, f.brukerId, 'skjold', erHttps(req), f.sid);
+      return send(res, 200, { ok: true });
     }
     if (p === '/api/oppsett' && m === 'POST') {
       const k = await lesJson(req);

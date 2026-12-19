@@ -119,7 +119,7 @@ function visInnlogging(o) {
     try { await api('POST', '/api/logg-inn', { brukernavn: navn.inp.value, passord: pw.inp.value }); location.reload(); }
     catch (x) { skjemaFeil(skjema, x.message); knapp.disabled = false; pw.inp.select(); }
   } },
-  o.skjold ? skjoldKnapp('/api/auth/skjold/start?passkey=1&til=' + encodeURIComponent(location.pathname)) : null,
+  o.skjold ? skjoldKnapp('/api/auth/skjold/start?prompt=none&til=' + encodeURIComponent(location.pathname)) : null,
   o.skjold ? h('div', { class: 'skjold-eller' }, 'eller med brukernavn og passord') : null,
   navn.el, pw.el, knapp, h('p', { class: 'liten', style: 'color:#9a978f' }, 'Glemt passordet? Spør administratoren av serveren.'));
   innSide('Logg inn', 'Været for stedene dine, fra din egen server.', skjema, true);
@@ -131,7 +131,7 @@ function visOppsett(o) {
   stoppKodeSjekk();
   if (!o.skjold && !o.skjoldOppsett) return visOppsettPassord(o, false);
   const skjema = h('div', { class: 'inn-skjema' },
-    o.skjold ? skjoldKnapp('/api/auth/skjold/start?til=%2F', 'Sett opp med Skjold')
+    o.skjold ? skjoldKnapp('/api/auth/skjold/start?prompt=none&til=%2F', 'Sett opp med Skjold')
       : h('button', { class: 'skjold-knapp', type: 'button', html: SKJOLD_MERKE, onclick: () => visOppsettKode(o) }, h('span', {}, 'Sett opp med Skjold')),
     h('div', { class: 'skjold-eller' }, 'eller'),
     h('button', { class: 'knapp-kant', type: 'button', onclick: () => visOppsettPassord(o, true) }, 'Lag konto med passord'),
@@ -173,7 +173,7 @@ async function visOppsettKode(o) {
         stoppKodeSjekk();
         hjelp.textContent = 'Serveren er koblet til Skjold Cloud.';
         status.replaceChildren(h('span', { class: 'spinner liten-spinner' }), h('span', {}, 'Sender deg videre til «Logg inn med Skjold» …'));
-        setTimeout(() => { location.href = '/api/auth/skjold/start?til=%2F'; }, 700);
+        setTimeout(() => { location.href = '/api/auth/skjold/start?prompt=none&til=%2F'; }, 700);
         return true;
       }
       status.replaceChildren(h('span', { class: 'spinner liten-spinner' }), h('span', {}, 'Koblet. Venter på at innloggingen blir klar …'));

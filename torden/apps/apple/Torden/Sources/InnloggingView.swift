@@ -50,7 +50,7 @@ struct InnloggingView: View {
     @State private var passord = ""
     @State private var feil: String?
     @State private var jobber = false
-    @State private var visSkjold = false
+    @State private var skjoldJobber = false
     @State private var medPassord = false
     @State private var kode: OppsettKode?
     @State private var kobler = false
@@ -77,6 +77,7 @@ struct InnloggingView: View {
                             GlassRund(symbol: "chevron.left", storrelse: 44, etikett: "Tilbake til serveradressen") {
                                 Task { await store.byttServer() }
                             }
+                            .disabled(skjoldJobber)
                         }
                         SkjoldMerke(hoyde: 20)
                         VStack(alignment: .leading, spacing: 0) {
@@ -113,12 +114,6 @@ struct InnloggingView: View {
             .scrollDismissesKeyboard(.interactively)
         }
         .preferredColorScheme(.dark)
-        .sheet(isPresented: $visSkjold) {
-            SkjoldInnloggingView { okt in
-                visSkjold = false
-                if let okt { Task { await store.skjoldFullfort(okt: okt) } }
-            }
-        }
         .onAppear { if let m = store.melding { feil = m } }
         .onDisappear { sjekkJobb?.cancel() }
         .onChange(of: steg) { _, _ in stoppKobling() }
@@ -135,6 +130,7 @@ struct InnloggingView: View {
             }
             .glassKnapp()
             .controlSize(.large)
+            .disabled(skjoldJobber)
             Text("Uten innlogging henter Torden været rett fra MET Norway, og stedene lagres bare på denne enheten. Logg inn for å synke stedene og bruke Glimt.")
                 .font(S.sora(12)).foregroundStyle(T.dempet)
                 .fixedSize(horizontal: false, vertical: true)
@@ -148,7 +144,7 @@ struct InnloggingView: View {
         case .oppsett where !skjoldModus && kanSkjoldOppsett: return "Lag administratoren"
         case .oppsett: return "Sett opp Skjold Torden"
         case .innlogging: return "Logg inn"
-        default: return "Koble til Torden"
+        default: return "Logg inn med Skjold"
         }
     }
 
@@ -158,7 +154,7 @@ struct InnloggingView: View {
         case .oppsett where skjoldModus: return "Serveren er ny. Koble den til Skjold-kontoen din. Ingen nøkkel å lime inn."
         case .oppsett: return "Lag administratoren først. Andre brukere legger du til etterpå."
         case .innlogging: return "Været for stedene dine, fra din egen server."
-        default: return "Skriv inn adressen til Torden-serveren din, for eksempel torden.eksempel.no eller 192.168.1.20:8282."
+        default: return "Finn Torden-serveren med Skjold-kontoen din, eller koble til med en egen serveradresse."
         }
     }
 
@@ -199,6 +195,8 @@ struct InnloggingView: View {
                 felt("person", "Brukernavn", $brukernavn, .brukernavn)
                 felt("lock", "Passord", $passord, .passord, hemmelig: true)
             default:
+                skjoldKnapp
+                Text("eller med serveradresse").font(S.sora(13)).foregroundStyle(T.svak)
                 felt("server.rack", "Serveradresse", $adresse, .adresse)
                 DisclosureGroup(isExpanded: $avansert) {
                     VStack(alignment: .leading, spacing: 10) {
@@ -239,7 +237,7 @@ struct InnloggingView: View {
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .disabled(jobber || !kanFortsette)
+                .disabled(jobber || skjoldJobber || !kanFortsette)
                 .opacity(kanFortsette ? 1 : 0.55)
                 .keyboardShortcut(.defaultAction)
             }
@@ -261,16 +259,17 @@ struct InnloggingView: View {
     private var skjoldKnapp: some View {
         Button { skjoldTrykk() } label: {
             HStack(spacing: 10) {
-                SkjoldMerke(hoyde: 15, farge: T.paGull)
+                if skjoldJobber { ProgressView().tint(T.paGull) } else { SkjoldMerke(hoyde: 16, farge: T.paGull) }
                 Text(steg == .oppsett ? "Sett opp med Skjold" : "Logg inn med Skjold")
             }
-            .font(S.sora(17, .semibold))
+            .font(S.sora(16, .semibold))
             .foregroundStyle(T.paGull)
-            .frame(maxWidth: .infinity, minHeight: 54)
+            .frame(maxWidth: .infinity, minHeight: 52)
             .background(LinearGradient(colors: [T.gullLys, T.gull], startPoint: .top, endPoint: .bottom), in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .disabled(skjoldJobber || jobber)
     }
 
     /// Koden og veien videre mens serveren kobles til Skjold Cloud.
@@ -337,10 +336,34 @@ struct InnloggingView: View {
 
     /// «Sett opp med Skjold» / «Logg inn med Skjold». En ny server uten kobling kobles til med kode først.
     private func skjoldTrykk() {
+        guard !skjoldJobber, !jobber else { return }
         if steg == .oppsett, store.oppstart?.skjold != true, store.oppstart?.skjoldOppsett == true {
             startKobling()
         } else {
-            visSkjold = true
+            startSkjoldInnlogging(finn: steg == .server)
+        }
+    }
+
+    private func startSkjoldInnlogging(finn: Bool) {
+        guard !skjoldJobber else { return }
+        skjoldJobber = true
+        feil = nil
+        fokus = nil
+        Task {
+            defer { skjoldJobber = false }
+            let innlogging = SkjoldInnlogging()
+            do {
+                if finn {
+                    let funnet = try await innlogging.finnServer()
+                    if let m = await store.koble(funnet, protokoll: .https, port: "") { throw TordenFeil(melding: m) }
+                    if store.tilstand == .klar { return }
+                }
+                try await innlogging.loggInn(store)
+            } catch is CancellationError {
+                // Innlogging er valgfri; brukeren er tilbake der hen var.
+            } catch {
+                feil = (error as? TordenFeil)?.melding ?? "Innloggingen med Skjold feilet. Prøv igjen."
+            }
         }
     }
 
@@ -382,7 +405,7 @@ struct InnloggingView: View {
                 guard k.klar == true else { continue }
                 await store.oppdaterOppstart()
                 kobler = false
-                visSkjold = true
+                startSkjoldInnlogging(finn: false)
                 return
             case "expired": avbrytMed("Koden gikk ut før den ble godkjent. Prøv igjen.")
             case "denied": avbrytMed("Koblingen ble avvist i Skjold Cloud.")
@@ -446,7 +469,7 @@ struct InnloggingView: View {
     }
 
     private func fortsett() {
-        guard kanFortsette, !jobber else { return }
+        guard kanFortsette, !jobber, !skjoldJobber else { return }
         jobber = true
         feil = nil
         Task {
