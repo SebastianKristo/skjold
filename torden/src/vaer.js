@@ -106,7 +106,7 @@ function lagVær({ kilder, nå = Date.now, log = () => {} }) {
     const dager = V.dager(varsel, { tz, nå: t }).slice(0, 3);
     const n = V.nå(varsel, { nå: t });
     const dato0 = lokal(t, tz).dato;
-    return { nå: n && { temp: n.temp, symbol: n.symbol }, dager: dager.map((d, i) => ({ dato: d.dato, symbol: d.symbol, tmaks: d.tmaks, tmin: d.tmin, iDag: d.dato === dato0 || (i === 0 && d.dato === plussDager(dato0, 0)) })) };
+    return { nå: n && { temp: n.temp, symbol: n.symbol, tekst: n.tekst }, dager: dager.map((d, i) => ({ dato: d.dato, symbol: d.symbol, tmaks: d.tmaks, tmin: d.tmin, iDag: d.dato === dato0 || (i === 0 && d.dato === plussDager(dato0, 0)) })) };
   }
 
   /** Temperaturen nå i et rutenett innenfor kartutsnittet. */

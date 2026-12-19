@@ -139,6 +139,7 @@ test('mine steder, nylige og søk', async () => {
     const o = (await k('GET', '/api/steder/mine/oversikt')).data.steder;
     assert.equal(o.length, 2);
     assert.equal(o[0].dager.length, 3);
+    assert.ok(o[0].nå.tekst);
     assert.equal((await k('DELETE', '/api/steder/mine/' + paris.id, {})).status, 200);
     assert.equal((await k('DELETE', '/api/steder/mine/' + paris.id, {})).status, 404);
     await k('POST', '/api/steder/nylige', utland[0]);

@@ -3,6 +3,7 @@
 //   node test/skjermbilder.mjs http://localhost:8282 ./bilder
 // Lager administratoren «demo» hvis serveren er ny, legger til noen steder og tar bilder av alle visningene
 // på telefon og PC, i mørkt og lyst tema.
+import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -53,7 +54,26 @@ for (const [enhet, valg] of Object.entries(ENHETER)) {
       console.log(`${navn}-${enhet}-${tema}.png`);
     };
     const vent = () => side.waitForSelector('.innhold > :not(.laster)', { timeout: 15000 });
-    await side.goto(BASE + '/'); await vent(); await ta('na');
+    await side.goto(BASE + '/'); await side.waitForSelector('.vs-timer'); await ta('na');
+    if (enhet === 'pc') {
+      for (const [navn, width, height] of [['pc', 1440, 900], ['nettbrett', 820, 1180]]) {
+        await side.setViewportSize({ width, height });
+        await side.locator('.vs-dager').evaluate(el => el.scrollIntoView());
+        await side.waitForSelector('.vs-kompakt');
+        assert.equal(await side.locator('.vs-panel').isVisible(), true);
+        assert.equal(await side.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        await ta('uke-' + navn);
+        await side.click('.vs-kartkort [data-k="vind"]');
+        await side.click('.vs-utvid');
+        await side.waitForSelector('.vs-kart [data-k="vind"][aria-pressed="true"]');
+        await side.keyboard.press('Escape');
+        await side.click('.vs-sted:has-text("Bergen")');
+        await side.waitForSelector('.vs-by:has-text("Bergen")');
+        await side.click('.vs-sted:has-text("Oslo")');
+        await side.waitForSelector('.vs-by:has-text("Oslo")');
+      }
+      await side.setViewportSize(valg.viewport);
+    }
     await side.goto(BASE + '/varsel'); await vent(); await ta('varsel-tabell');
     await side.click('.detaljer-knapp'); await ta('varsel-timer');
     await side.click('.segment button:nth-child(2)'); await side.waitForSelector('.graf-rull svg'); await ta('varsel-graf');
