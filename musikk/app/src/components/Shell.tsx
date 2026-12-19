@@ -3,9 +3,9 @@ import { useLibraryVersion } from '../libraryVersion';
 import { DEFAULT_LOGO } from '../logos';
 import { useDictation } from './SearchField';
 import { toast } from '../toast';
-import { select, success, tap, thud } from '../haptics';
-import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
-import { Animated, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { success, tap, thud } from '../haptics';
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
+import { Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { Pressable } from './Trykk';
 import { LinearGradient } from 'expo-linear-gradient';
 import { PlayerBar } from './PlayerBar';
@@ -26,7 +26,7 @@ import { Glass } from './Glass';
 import { AppMark as SkjoldMark } from './AppMark';
 import { IS_MAC } from '../../modules/klang-airplay';
 import { APP_NAME, BRAND_WORD } from '../brand';
-import { FJAER, NATIVE, reduceMotion } from '../motion';
+import { FlytendeFaner } from './FlytendeFaner';
 import { useTomromTrykk } from '../tomrom';
 
 // Skallet rundt alle hovedsidene: sidemeny på brede skjermer (iPad, Mac, web), fanelinje på mobil,
@@ -163,10 +163,7 @@ function PhoneShell({ children }: { children: ReactNode }) {
 }
 
 // ---------- Android: Material 3 Expressive ----------
-// Navigasjonslinje i full bredde nederst (ingen glass), med en pille bak ikonet til fanen du står på,
-// og en miniavspiller som et avrundet kort rett over.
-const M3 = { bar: colors.surface, container: colors.surface2, indicator: 'rgba(255,107,90,0.26)', onSurface: colors.text, variant: colors.textDim };
-const NAV_H = 76;
+const M3 = { container: colors.surface2, variant: colors.textDim };
 const M3_MINI = 64;
 
 // Bøker åpnes fra Bibliotek på Android, også når telefonen brettes ut.
@@ -179,68 +176,26 @@ function AndroidShell({ children }: { children: ReactNode }) {
   const enhet = usePathname() === '/skjold-enhet';
   const insets = useSafeAreaInsets();
   const hasTrack = usePlayerValue((s) => s.queue.length > 0);
-  const { rail, railWidth, contentWidth } = androidLayout(width, insets.left, insets.right, enhet);
-  const innerInsets = useMemo(() => rail && insets.left ? { ...insets, left: 0 } : insets, [insets, rail]);
-  const inset = enhet ? insets.bottom : insets.bottom + (rail ? 0 : NAV_H) + (hasTrack ? M3_MINI + 12 : 0) + 8;
+  const { contentWidth, navHeight } = androidLayout(width, insets.left, insets.right, enhet);
+  const inset = insets.bottom + (enhet ? 0 : navHeight + (hasTrack ? M3_MINI + 10 : 0) + 8);
   return (
-    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg }}>
-      {rail && <M3NavRail width={railWidth} />}
-      <View style={{ flex: 1 }}>
-        {/* Skinnen tar venstre kant, så sidene skal ikke legge på mer der. */}
-        <SafeAreaInsetsContext.Provider value={innerInsets}>
-          <MainWidth.Provider value={contentWidth}>
-            <BottomInset.Provider value={inset}>{children}</BottomInset.Provider>
-          </MainWidth.Provider>
-          {!enhet && <View pointerEvents="box-none" style={[s.m3Bottom, rail && { paddingBottom: insets.bottom }]}>
-            <M3MiniPlayer />
-            {!rail && <M3NavBar />}
-          </View>}
-        </SafeAreaInsetsContext.Provider>
-      </View>
-    </View>
-  );
-}
-
-function M3NavRail({ width }: { width: number }) {
-  const path = usePathname();
-  const insets = useSafeAreaInsets();
-  return (
-    <View style={[s.m3Rail, { width: width + insets.left, paddingLeft: insets.left, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]} accessibilityRole="tablist">
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ alignItems: 'center', gap: 12 }}>
-        {androidFaner.map((n) => <M3Tab key={n.href} n={n} active={n.match(path)} rail />)}
-      </ScrollView>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <MainWidth.Provider value={contentWidth}>
+        <BottomInset.Provider value={inset}>{children}</BottomInset.Provider>
+      </MainWidth.Provider>
+      {!enhet && <View pointerEvents="box-none" style={[s.m3Bottom, { left: insets.left, right: insets.right, bottom: insets.bottom + 8 }]}>
+        <M3MiniPlayer />
+        <M3NavBar />
+      </View>}
     </View>
   );
 }
 
 function M3NavBar() {
   const path = usePathname();
-  const insets = useSafeAreaInsets();
-  return (
-    <View style={[s.m3Bar, { paddingBottom: insets.bottom, height: NAV_H + insets.bottom }]} accessibilityRole="tablist">
-      {androidFaner.map((n) => <M3Tab key={n.href} n={n} active={n.match(path)} />)}
-    </View>
-  );
-}
-
-function M3Tab({ n, active, rail }: { n: (typeof TABS)[number]; active: boolean; rail?: boolean }) {
-  // Pillen vokser ut fra midten når fanen blir valgt (som i Material 3 Expressive).
-  const grow = useState(() => new Animated.Value(active ? 1 : 0))[0];
-  useEffect(() => {
-    // Fjær uten sprett (før: tydelig overskyting). «Reduser bevegelse»: bare toning.
-    if (reduceMotion()) Animated.timing(grow, { toValue: active ? 1 : 0, duration: 120, useNativeDriver: NATIVE }).start();
-    else Animated.spring(grow, { ...FJAER.ark, toValue: active ? 1 : 0, useNativeDriver: NATIVE }).start();
-  }, [active, grow]);
-  return (
-    // Fanebytte: valg-dunk (lett), ikke det vanlige trykkdunket.
-    <Pressable onPress={() => { if (!active) select(); router.navigate(androidFaneSti(n.href) as never); }} style={rail ? s.m3RailTab : s.m3Tab} android_ripple={{ color: 'rgba(255,255,255,0.08)', borderless: true, radius: 36 }} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={n.label}>
-      <View style={s.m3IconWrap}>
-        <Animated.View style={[StyleSheet.absoluteFill, s.m3Indicator, { opacity: grow, transform: [{ scaleX: grow.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }]} />
-        <Icon name={n.icon} size={24} color={active ? colors.accent : M3.variant} strokeWidth={active ? 2.5 : 2} />
-      </View>
-      <T size={12} weight={active ? 'bold' : 'medium'} color={active ? M3.onSurface : M3.variant}>{n.label}</T>
-    </Pressable>
-  );
+  const aktiv = androidFaner.findIndex(n => n.match(path));
+  return <FlytendeFaner faner={androidFaner} aktiv={aktiv < 0 && (path === '/new' || path.startsWith('/genre')) ? 0 : aktiv}
+    velg={i => router.navigate(androidFaneSti(androidFaner[i].href) as never)} />;
 }
 
 function M3MiniPlayer() {
@@ -601,12 +556,6 @@ const s = StyleSheet.create({
   floating: { position: 'absolute', left: 16, right: 16, gap: 12 },
   tabRow: { flexDirection: 'row', gap: 10 },
   m3Bottom: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  m3Bar: { flexDirection: 'row', backgroundColor: M3.bar, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.06)' },
-  m3Tab: { flex: 1, alignItems: 'center', gap: 4 },
-  m3Rail: { backgroundColor: M3.bar, alignItems: 'center', gap: 12, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: 'rgba(255,255,255,0.06)' },
-  m3RailTab: { alignItems: 'center', gap: 4, paddingVertical: 4 },
-  m3IconWrap: { width: 60, height: 32, alignItems: 'center', justifyContent: 'center' },
-  m3Indicator: { borderRadius: 16, backgroundColor: M3.indicator },
   m3Mini: { height: M3_MINI, marginHorizontal: 10, marginBottom: 10, borderRadius: 18, backgroundColor: M3.container, flexDirection: 'row', alignItems: 'center', paddingLeft: 8, paddingRight: 4, overflow: 'hidden', elevation: 6 },
   m3MiniTrack: { position: 'absolute', left: 14, right: 14, bottom: 0, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.12)', overflow: 'hidden' },
   tabbar: { flex: 1, height: TAB_H, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 5 },

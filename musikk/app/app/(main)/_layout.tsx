@@ -20,7 +20,7 @@ export default function MainLayout() {
   return Platform.OS === 'android' ? <AndroidFaner /> : <MusikkLayout />;
 }
 
-// Shell tegner både sideskinnen og bunnlinjen. Samme navigator blir stående
+// Shell tegner den flytende bunnlinjen. Samme navigator blir stående
 // når Fold åpnes. Bare undersidene inne i hver fane bruker stabelovergang.
 function AndroidFaner() {
   const gruppe = (useSegments() as string[])[1];
