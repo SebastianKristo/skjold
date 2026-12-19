@@ -233,10 +233,11 @@ private fun Bunnlinje(sider: List<Sted>, valgt: Int, velg: (Int) -> Unit, kart: 
                     modifier = Modifier.weight(1f, fill = false).padding(horizontal = 6.dp))
                 GlyfIkon(Glyf.NED, 12.dp, T.dempet)
             }
-            DropdownMenu(expanded = meny, onDismissRequest = { meny = false }, containerColor = T.ark) {
+            DropdownMenu(expanded = meny, onDismissRequest = { meny = false }, containerColor = T.ark, shape = RoundedCornerShape(26.dp)) {
                 sider.forEachIndexed { i, s ->
                     DropdownMenuItem(
-                        text = { Text(s.navn, style = sora(15.sp)) },
+                        text = { Text(s.navn, style = sora(15.sp, FontWeight.SemiBold, if (i == valgt) T.gullLys else Color.White)) },
+                        leadingIcon = { FeltIkon(if (s.id == Sted.GPS) Glyf.POSISJON else Glyf.SKY, if (i == valgt) T.gullLys else T.kald) },
                         trailingIcon = if (i == valgt) ({ Text("✓", style = sora(17.sp, FontWeight.SemiBold, T.gullLys)) }) else null,
                         onClick = { meny = false; velg(i) },
                     )

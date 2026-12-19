@@ -1,5 +1,12 @@
 # Skjold Torden – nytt
 
+## 0.10.10 (19.12.2026) · Værkort og sidepanel
+
+- **Android.** Målefeltene, timevarselet, stedslista og detaljarkene har egne Material 3-former og tydelige målefarger, med Tordens værbakgrunner.
+- **Android-innstillinger.** En samlet meny med grupper for steder, enheter og Skjold-konto. Smale foldbare skjermer og stor tekst får mer plass.
+- **iPad.** Sidepanelet flyttes med en roligere, dempet fjær. Værvisningen og innholdet flyttes sammen, også ved nye trykk underveis.
+- **Bred værvisning.** Kart, dagsvarsel og målefelter følger et modulrutenett med felles radmål og jevne mellomrom. Lagrede feltvalg beholdes.
+
 ## 0.10.9 (19.12.2026) · Android får sitt eget design
 
 - **Material 3 Expressive.** En flytende verktøylinje med kart og stedvalg erstatter de gamle glassknappene. Himmelen er den samme.

@@ -13,6 +13,8 @@ struct TVSider: View {
     /// Bred skjerm (Mac og iPad på tvers): stedslista står i et sidepanel, så her vises bare det valgte stedet, uten
     /// sveip mellom sidene og uten linja nederst.
     var bred: Bool = false
+    /// Sidepanelet flyttes: sett værtegningen på pause mens bredden endres.
+    var sidepanelBevegerSeg: Bool = false
     @State private var ark: TVArk?
     @State private var kart: Bool = false
     @State private var sammenlign: Bool = false
@@ -31,7 +33,7 @@ struct TVSider: View {
         let himmelW: WeatherFull? = data.vaer(for: himmelSted.isEmpty ? valgt : himmelSted, store)
         // Himmelen står stille bare mens kartet eller sammenligningen dekker hele skjermen. Under et ark fortsetter den
         // (den synes i kanten øverst og bak arket når det dras ned).
-        let dekket: Bool = kart || sammenlign
+        let dekket: Bool = kart || sammenlign || sidepanelBevegerSeg
         ZStack(alignment: .bottom) {
             TVHimmel(w: himmelW, rulling: rulling)
                 .id(himmelNokkel(himmelW))
@@ -143,7 +145,7 @@ struct TVSider: View {
         if let s = steder.first(where: { $0.id == valgt }) ?? steder.first {
             TVSide(sted: s, apne: { a in ark = a }, apneKart: { kart = true }, apneSammenligning: { sammenlign = true }, bred: true)
                 .equatable()
-                .environment(\.tordenAnimasjonPause, kart || sammenlign)
+                .environment(\.tordenAnimasjonPause, kart || sammenlign || sidepanelBevegerSeg)
                 .environment(rulling)
                 .id(s.id)
                 .transition(.opacity)

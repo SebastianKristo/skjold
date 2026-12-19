@@ -335,12 +335,14 @@ private fun TimeKort(w: Vaer, modus: String, apne: (String) -> Unit) {
     val sumMm = neste.sumOf { it.precip }
     val sumSno = neste.filter { it.erSno }.sumOf { it.precip }
     val sno = if (sumMm > 0) erMestSno(sumMm, sumSno) else w.code in 71..86
-    val celle = 58.dp
-    Column(Modifier.fillMaxWidth().kort().trykk { apne(modus) }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val fontSkala = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val celle = 64.dp * fontSkala.coerceAtMost(1.7f)
+    Column(Modifier.fillMaxWidth().kort(radius = 32.dp).trykk { apne(modus) }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(top = 14.dp)) {
             val overskrift = @Composable {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(when (modus) { Modus.NEDBOR -> "Nedbør"; Modus.VIND -> "Vind"; else -> "Timevarsel" }, style = sora(18.sp, FontWeight.SemiBold))
+                    KortTittel(when (modus) { Modus.NEDBOR -> Glyf.DRAAPE; Modus.VIND -> Glyf.VIND; else -> Glyf.KLOKKE },
+                        when (modus) { Modus.NEDBOR -> "Nedbør"; Modus.VIND -> "Vind"; else -> "Timevarsel" })
                     Text(when (modus) {
                         Modus.NEDBOR -> "Mengde · Sjanse for " + (if (sno) "snø" else "nedbør")
                         Modus.VIND -> "Fart (${F.vindEnhet}) · Vindkast"
@@ -363,10 +365,12 @@ private fun TimeKort(w: Vaer, modus: String, apne: (String) -> Unit) {
         Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp).padding(bottom = 4.dp)) {
             Crossfade(modus, animationSpec = tween(140), label = "modus") { m ->
                 Box {
-                    Row(Modifier.height(136.dp)) {
+                    Row(Modifier.height(136.dp * fontSkala)) {
                         p.forEachIndexed { i, pt ->
-                            Column(Modifier.width(celle).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.height(28.dp), contentAlignment = Alignment.Center) {
+                            Column(Modifier.width(celle).fillMaxHeight().padding(horizontal = 2.dp)
+                                .clip(RoundedCornerShape(24.dp)).background(if (i == 0) T.skyTone else Color.Transparent)
+                                .padding(top = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.height(28.dp * fontSkala), contentAlignment = Alignment.Center) {
                                     Text(if (i == 0) "Nå" else F.tekst(pt.tid, if (pt.sol == null) "HH" else "HH:mm"),
                                         style = sora(14.sp, FontWeight.SemiBold, if (i == 0) T.paGull else Color.White), maxLines = 1,
                                         modifier = if (i == 0) Modifier.background(T.gullLys, RoundedCornerShape(10.dp)).padding(horizontal = 9.dp, vertical = 3.dp) else Modifier)
@@ -384,7 +388,7 @@ private fun TimeKort(w: Vaer, modus: String, apne: (String) -> Unit) {
                                     else -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Box(Modifier.height(34.dp), contentAlignment = Alignment.Center) { AnimertSymbol(h.code, h.isDay, 30.dp) }
                                         Text(if (h.precipProb >= 20) F.prosent(h.precipProb) else " ", style = sora(12.sp, FontWeight.SemiBold, T.regnBla))
-                                        Text(F.grad(h.temp), style = sora(19.sp, FontWeight.SemiBold), modifier = Modifier.padding(top = 4.dp))
+                                        Text(F.grad(h.temp), style = sora(19.sp, FontWeight.SemiBold, if (i == 0) T.gullLys else Color.White), modifier = Modifier.padding(top = 4.dp))
                                     }
                                 }
                             }

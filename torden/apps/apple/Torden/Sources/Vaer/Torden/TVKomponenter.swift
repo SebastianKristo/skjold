@@ -6,8 +6,15 @@ import SwiftUI
 
 private struct TordenAnimasjonPauseNokkel: EnvironmentKey { static let defaultValue: Bool = false }
 private struct TordenKortRegnNokkel: EnvironmentKey { static let defaultValue: Double = 0 }
+private struct TordenRutenettNokkel: EnvironmentKey { static let defaultValue: Bool = false }
 
 extension EnvironmentValues {
+    /// Kortflaten fyller hele cellen i det brede dashbordet, ikke bare den naturlige innholdshøyden.
+    var tordenRutenett: Bool {
+        get { self[TordenRutenettNokkel.self] }
+        set { self[TordenRutenettNokkel.self] = newValue }
+    }
+
     /// Himmelen og partiklene står stille (ett fast bilde) når de ikke synes: under et ark eller en fullskjerm, og i
     /// stedslista mens du ruller eller mens siden for et sted ligger over den. Da får rullingen hele maskinen.
     var tordenAnimasjonPause: Bool {
@@ -25,21 +32,31 @@ extension EnvironmentValues {
 extension View {
     /// Kortet på værsiden: avrundet, gjennomskinnelig flate over himmelen.
     func tvKort(_ radius: CGFloat = 22) -> some View {
-        self
+        modifier(TVKortFlate(radius: radius))
+    }
+
+    /// Flaten i detaljarkene (mørk grå, som en gruppert liste).
+    func tvArkFlate(_ radius: CGFloat = 22) -> some View {
+        self.background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+    }
+}
+
+/// I rutenettet må også selve bakgrunnen få den foreslåtte høyden, ellers blir kantene ulike.
+private struct TVKortFlate: ViewModifier {
+    let radius: CGFloat
+    @Environment(\.tordenRutenett) private var rutenett
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: rutenett ? .infinity : nil, maxHeight: rutenett ? .infinity : nil, alignment: .topLeading)
             .background {
-                // Fast, gjennomskinnelig farge i stedet for et blur-materiale: himmelen bak er animert, og et materiale
-                // måtte blitt regnet ut på nytt for hvert kort i hver frame. Det gjorde rullingen hakkete.
+                // Fast, gjennomskinnelig farge: ingen kostbar ny blur for hvert animert bilde av himmelen.
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .fill(Color(red: 0.11, green: 0.14, blue: 0.2).opacity(0.42))
             }
             .overlay { TVKortDraaper() }
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .environment(\.colorScheme, .dark)
-    }
-
-    /// Flaten i detaljarkene (mørk grå, som en gruppert liste).
-    func tvArkFlate(_ radius: CGFloat = 22) -> some View {
-        self.background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 }
 

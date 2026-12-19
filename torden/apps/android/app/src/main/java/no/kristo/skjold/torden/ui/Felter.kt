@@ -16,6 +16,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -208,7 +209,7 @@ fun ToppPlass(nokkel: String, innhold: @Composable () -> Unit) {
         detectTapGestures(onLongPress = { haptikk.performHapticFeedback(HapticFeedbackType.LongPress); meny = true })
     }) {
         innhold()
-        androidx.compose.material3.DropdownMenu(meny, { meny = false }, containerColor = Color(0xFF2A2A2E), shape = RoundedCornerShape(14.dp)) {
+        androidx.compose.material3.DropdownMenu(meny, { meny = false }, containerColor = T.ark, shape = RoundedCornerShape(26.dp)) {
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text("Flytt ned til feltene", style = sora(16.sp)) },
                 leadingIcon = { GlyfIkon(Glyf.NED, 15.dp) },
@@ -236,6 +237,15 @@ fun ToppKortTom(ikon: Glyf, tittel: String, tekst: String) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Felter(w: Vaer, redigerer: Boolean, settRedigerer: (Boolean) -> Unit, apne: (String) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val enKolonne = maxWidth < 306.dp || LocalDensity.current.fontScale >= 1.4f
+        FeltRutenett(w, redigerer, settRedigerer, apne, enKolonne)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FeltRutenett(w: Vaer, redigerer: Boolean, settRedigerer: (Boolean) -> Unit, apne: (String) -> Unit, enKolonne: Boolean) {
     FeltLager.start(LocalContext.current)
     val haptikk = LocalHapticFeedback.current
     val oppsett = FeltLager.les(FeltLager.lagret)
@@ -318,7 +328,6 @@ fun Felter(w: Vaer, redigerer: Boolean, settRedigerer: (Boolean) -> Unit, apne: 
             }
         }
         // Behold lagret størrelse, men gi stor systemtekst en hel rad ved behov.
-        val enKolonne = LocalDensity.current.fontScale >= 1.5f
         val rader = if (enKolonne) synlige.map { listOf(it) } else FeltLager.rader(synlige)
         for (rad in rader) {
             val bredRad = enKolonne || rad.first().bred
@@ -397,8 +406,8 @@ private fun FeltInnhold(f: FeltOppsett, w: Vaer, apne: (String) -> Unit) {
     when (f.nokkel) {
         "kart" -> RadarKort(w)
         "vind" -> if (f.bred) VindStor(w) else Felt(Glyf.VIND, "Vind") {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Kompass(w.wind, w.windDir, Modifier.size(104.dp)) }
-            FeltTekst("Kast ${F.vind(w.gust)} ${F.vindEnhet}" + (w.windDir?.let { ", fra " + F.retningOrd(it) } ?: ""))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Kompass(w.wind, w.windDir, Modifier.size(112.dp)) }
+            FeltTekst("Kast ${F.vind(w.gust)} ${F.vindEnhet}" + (w.windDir?.let { " · fra " + F.retningOrd(it) } ?: ""))
         }
         "maane" -> MaaneFelt(w, f.bred)
         "sol" -> SolFelt(w)
@@ -424,19 +433,19 @@ private fun FeltInnhold(f: FeltOppsett, w: Vaer, apne: (String) -> Unit) {
 @Composable
 fun Felt(ikon: Glyf, tittel: String, modifier: Modifier = Modifier, innhold: @Composable ColumnScope.() -> Unit) {
     val (tone, form) = when (ikon) {
-        Glyf.VIND -> T.vindTone to RoundedCornerShape(topStart = 36.dp, topEnd = 22.dp, bottomEnd = 36.dp, bottomStart = 22.dp)
-        Glyf.UV -> T.uvTone to RoundedCornerShape(topStart = 22.dp, topEnd = 36.dp, bottomEnd = 22.dp, bottomStart = 36.dp)
-        Glyf.OYE -> T.vindTone to RoundedCornerShape(38.dp)
-        Glyf.TRYKK -> T.skyTone to RoundedCornerShape(38.dp)
-        Glyf.SOL_OPP, Glyf.SOL_NED -> T.solTone to RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp, bottomEnd = 22.dp, bottomStart = 22.dp)
-        Glyf.DRAAPE -> (if (tittel == "Fuktighet") T.fuktTone else T.skyTone) to RoundedCornerShape(26.dp)
-        Glyf.MAANE -> T.skyTone to RoundedCornerShape(32.dp)
-        Glyf.LUFT -> T.fuktTone to RoundedCornerShape(24.dp)
-        else -> T.kort to RoundedCornerShape(26.dp)
+        Glyf.VIND -> T.kortMork to RoundedCornerShape(topStart = 44.dp, topEnd = 20.dp, bottomEnd = 44.dp, bottomStart = 20.dp)
+        Glyf.UV -> T.uvTone to RoundedCornerShape(topStart = 20.dp, topEnd = 44.dp, bottomEnd = 20.dp, bottomStart = 44.dp)
+        Glyf.OYE -> T.kortMork to RoundedCornerShape(48.dp)
+        Glyf.TRYKK -> T.kortMork to RoundedCornerShape(topStart = 44.dp, topEnd = 44.dp, bottomEnd = 24.dp, bottomStart = 24.dp)
+        Glyf.SOL_OPP, Glyf.SOL_NED -> T.solTone to RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp, bottomEnd = 20.dp, bottomStart = 20.dp)
+        Glyf.DRAAPE -> (if (tittel == "Fuktighet") T.fuktTone else T.skyTone) to RoundedCornerShape(28.dp)
+        Glyf.MAANE -> T.skyTone to RoundedCornerShape(36.dp)
+        Glyf.LUFT -> T.fuktTone to RoundedCornerShape(28.dp)
+        else -> T.kort to RoundedCornerShape(28.dp)
     }
-    Column(modifier.fillMaxWidth().fillMaxHeight().heightIn(min = 180.dp).kort(tone = tone, form = form).padding(14.dp),
+    Column(modifier.fillMaxWidth().fillMaxHeight().heightIn(min = 196.dp).kort(tone = tone, form = form).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        KortTittel(ikon, tittel)
+        KortTittel(ikon, tittel, if (tittel == "Fuktighet") T.fuktLys else feltAksent(ikon))
         innhold()
     }
 }
@@ -487,11 +496,13 @@ fun Kompass(fart: Double, retning: Double?, modifier: Modifier) {
         Canvas(Modifier.matchParentSize()) {
             val r = size.minDimension / 2
             val c = center
-            for (i in 0 until 180) {
-                val v = i * 2.0 * PI / 180
-                val lang = i % 15 == 0
-                val a = r - (if (lang) 9.dp.toPx() else 6.dp.toPx())
-                drawLine(Color.White.copy(alpha = if (lang) 0.6f else 0.25f),
+            drawCircle(T.vindTone, r * 0.70f, c)
+            drawCircle(T.vindLys.copy(alpha = 0.20f), r - 2.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+            for (i in 0 until 24) {
+                val v = i * 2.0 * PI / 24
+                val lang = i % 6 == 0
+                val a = r - (if (lang) 10.dp.toPx() else 5.dp.toPx())
+                drawLine(T.vindLys.copy(alpha = if (lang) 0.9f else 0.4f),
                     Offset(c.x + (sin(v) * a).toFloat(), c.y - (cos(v) * a).toFloat()),
                     Offset(c.x + (sin(v) * r).toFloat(), c.y - (cos(v) * r).toFloat()), if (lang) 1.4.dp.toPx() else 0.8.dp.toPx())
             }
@@ -516,8 +527,8 @@ fun Kompass(fart: Double, retning: Double?, modifier: Modifier) {
             Text(t, style = sora(12.sp, FontWeight.SemiBold, Color.White.copy(alpha = 0.75f)),
                 modifier = Modifier.offset((sin(i * PI / 2) * 45 * skala).dp, (-cos(i * PI / 2) * 45 * skala).dp))
         }
-        Column(Modifier.background(Color.Black.copy(alpha = 0.35f), CircleShape).padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(F.vind(fart), style = sora(22.sp, FontWeight.SemiBold).copy(lineHeight = 24.sp))
+        Column(Modifier.background(T.vindTone, CircleShape).padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(F.vind(fart), style = sora(29.sp, FontWeight.SemiBold, T.vindLys).copy(lineHeight = 31.sp))
             Text(F.vindEnhet, style = sora(12.sp, FontWeight.SemiBold).copy(lineHeight = 13.sp))
         }
     }
@@ -593,9 +604,17 @@ private fun SolFelt(w: Vaer) {
     val ned = w.nedgang
     val visNed = opp?.let { !nu.isBefore(it) } ?: true
     Felt(if (visNed) Glyf.SOL_NED else Glyf.SOL_OPP, if (visNed) "Solnedgang" else "Soloppgang") {
-        Text(F.klokke(if (visNed) ned else opp), style = sora(28.sp, FontWeight.SemiBold, T.gullLys))
-        SolBue(opp, ned, Modifier.fillMaxWidth().height(52.dp))
-        FeltTekst((if (visNed) "Soloppgang: " else "Solnedgang: ") + F.klokke(if (visNed) opp else ned))
+        SolBue(opp, ned, Modifier.fillMaxWidth().height(60.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                GlyfIkon(Glyf.SOL_OPP, 15.dp, T.gullLys)
+                Text(F.klokke(opp), style = sora(19.sp, FontWeight.SemiBold, if (!visNed) T.gullLys else Color.White))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                GlyfIkon(Glyf.SOL_NED, 15.dp, T.gullLys)
+                Text(F.klokke(ned), style = sora(19.sp, FontWeight.SemiBold, if (visNed) T.gullLys else Color.White))
+            }
+        }
     }
 }
 
@@ -619,7 +638,7 @@ fun SolBue(opp: java.time.ZonedDateTime?, ned: java.time.ZonedDateTime?, modifie
             }
             close()
         }
-        if (opp != null && ned != null) drawPath(dagslys, T.gullLys.copy(alpha = 0.24f))
+        if (opp != null && ned != null) drawPath(dagslys, T.gullLys.copy(alpha = 0.55f))
         drawPath(p, T.gullLys.copy(alpha = 0.75f), style = Stroke(2.dp.toPx()))
         drawLine(Color.White.copy(alpha = 0.4f), Offset(0f, hz), Offset(size.width, hz), 1.dp.toPx())
         if (opp != null && ned != null) {
@@ -636,17 +655,22 @@ fun SolBue(opp: java.time.ZonedDateTime?, ned: java.time.ZonedDateTime?, modifie
 
 @Composable
 private fun UvFelt(w: Vaer) = Felt(Glyf.UV, "UV-indeks") {
-    Column {
-        StorVerdi("${w.uv.roundToInt()}", farge = Color(0xFFE2C9FF))
-        Text(F.uvNiva(w.uv), style = sora(18.sp, FontWeight.SemiBold))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("${w.uv.roundToInt()}", style = sora(34.sp, FontWeight.SemiBold, T.uvLys))
+        Text(F.uvNiva(w.uv), style = sora(15.sp, FontWeight.SemiBold), modifier = Modifier.weight(1f))
     }
-    Canvas(Modifier.fillMaxWidth().height(9.dp)) {
-        val h = 5.dp.toPx(); val y = (size.height - h) / 2
-        drawRoundRect(Brush.horizontalGradient(listOf(Color(0xFF4FC58A), Color(0xFFF5D84B), Color(0xFFF5934B), Color(0xFFEF5A4B), Color(0xFFA77BF3))),
-            Offset(0f, y), Size(size.width, h), CornerRadius(h / 2))
-        val x = (w.uv / 11).toFloat().coerceIn(0f, 1f) * size.width
-        drawCircle(Color.White, size.height / 2, Offset(x.coerceIn(size.height / 2, size.width - size.height / 2), size.height / 2))
-        drawCircle(Color.Black.copy(alpha = 0.4f), size.height / 2, Offset(x.coerceIn(size.height / 2, size.width - size.height / 2), size.height / 2), style = Stroke(1.5.dp.toPx()))
+    val farger = listOf(T.gronn, T.gullLys, T.varm, T.rod, T.lilla)
+    val aktiv = when { w.uv < 3 -> 0; w.uv < 6 -> 1; w.uv < 8 -> 2; w.uv < 11 -> 3; else -> 4 }
+    Canvas(Modifier.fillMaxWidth().height(26.dp)) {
+        val gap = 4.dp.toPx()
+        val del = ((size.width - 4 * gap) / 5).coerceAtLeast(0f)
+        farger.forEachIndexed { i, farge ->
+            val h = if (i == aktiv) size.height else size.height * 0.52f
+            val x = i * (del + gap)
+            drawRoundRect(farge.copy(alpha = if (i == aktiv) 1f else 0.45f),
+                Offset(x, (size.height - h) / 2), Size(del, h), CornerRadius(minOf(del, h) / 2))
+            if (i == aktiv) drawCircle(T.kortMork, 3.dp.toPx(), Offset(x + del / 2, size.height / 2))
+        }
     }
     val maks = w.dager.firstOrNull()?.uvMax ?: 0.0
     FeltTekst(if (maks < 3) "Lav resten av dagen." else "Høyest ${maks.roundToInt()} i dag. Bruk solkrem.")
@@ -654,9 +678,14 @@ private fun UvFelt(w: Vaer) = Felt(Glyf.UV, "UV-indeks") {
 
 @Composable
 private fun FolesFelt(w: Vaer) = Felt(Glyf.TERMOMETER, "Føles som") {
-    StorVerdi(F.grad(w.feels))
-    Spacer(Modifier.weight(1f))
     val d = w.feels - w.temp
+    StorVerdi(F.grad(w.feels), farge = if (d < 0) T.kald else T.gullLys)
+    Row(Modifier.fillMaxWidth().background(T.kontroll, RoundedCornerShape(18.dp)).padding(8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text("Faktisk", style = sora(12.sp, farge = T.dempet))
+        Text(F.grad(w.temp), style = sora(16.sp, FontWeight.SemiBold))
+    }
+    Spacer(Modifier.weight(1f))
     FeltTekst(when {
         abs(d) < 1.5 -> "Omtrent som den faktiske temperaturen."
         d < 0 && w.wind > 3 -> "Vinden gjør at det føles kaldere."
@@ -685,7 +714,19 @@ private fun NedborFelt(w: Vaer) = Felt(Glyf.DRAAPE, "Nedbør") {
     val (regn, sno) = w.sisteDogn
     val (nRegn, nSno) = w.nesteDogn
     StorVerdi(if (sno > regn) F.cm(sno) else F.mm(regn))
-    Text("Siste 24 t", style = sora(17.sp, FontWeight.SemiBold))
+    Text("Siste 24 t", style = sora(14.sp, FontWeight.SemiBold, T.dempet))
+    Canvas(Modifier.fillMaxWidth().height(28.dp)) {
+        val maxMm = maxOf(regn + sno, nRegn + nSno, 0.1)
+        val rader = listOf(regn + sno, nRegn + nSno)
+        rader.forEachIndexed { i, mm ->
+            val h = 9.dp.toPx()
+            val y = i * (h + 5.dp.toPx())
+            drawRoundRect(T.regnBla.copy(alpha = 0.14f), Offset(0f, y), Size(size.width, h), CornerRadius(h / 2))
+            if (mm > 0) drawRoundRect(if (i == 0) T.regnBla else T.kald,
+                Offset(0f, y), Size((mm / maxMm).toFloat() * size.width, h), CornerRadius(h / 2))
+        }
+    }
+    Text("Siste / neste døgn", style = sora(11.sp, farge = T.dempet))
     Spacer(Modifier.weight(1f))
     FeltTekst(when {
         nRegn + nSno < 0.1 -> "Ingen nedbør ventet de neste 24 timene."
@@ -697,7 +738,19 @@ private fun NedborFelt(w: Vaer) = Felt(Glyf.DRAAPE, "Nedbør") {
 @Composable
 private fun SiktFelt(w: Vaer) = Felt(Glyf.OYE, "Sikt") {
     val km = w.visibility?.let { if (it > 200) it / 1000 else it }
-    StorVerdi(km?.let { F.sikt(it) } ?: "–", farge = Color(0xFFB2E7DF))
+    Box(Modifier.fillMaxWidth().heightIn(min = 92.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.matchParentSize()) {
+            val r = size.minDimension / 2
+            drawCircle(T.vindTone, r, center)
+            drawCircle(T.vindLys.copy(alpha = 0.35f), r * 0.84f, center, style = Stroke(2.dp.toPx()))
+            if (km != null) {
+                val andel = (km / 20.0).toFloat().coerceIn(0f, 1f)
+                drawArc(T.vindLys, -90f, andel * 360f, false, Offset(center.x - r * 0.84f, center.y - r * 0.84f),
+                    Size(r * 1.68f, r * 1.68f), style = Stroke(5.dp.toPx(), cap = StrokeCap.Round))
+            }
+        }
+        Text(km?.let { F.sikt(it) } ?: "–", style = sora(23.sp, FontWeight.SemiBold, T.vindLys), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
     Spacer(Modifier.weight(1f))
     FeltTekst(km?.let { F.siktTekst(it) } ?: "Sikten er ikke kjent.")
 }
@@ -705,12 +758,24 @@ private fun SiktFelt(w: Vaer) = Felt(Glyf.OYE, "Sikt") {
 @Composable
 private fun FuktFelt(w: Vaer) = Felt(Glyf.DRAAPE, "Fuktighet") {
     val f = w.humidity
-    StorVerdi(f?.let { F.prosent(it) } ?: "–", farge = Color(0xFFB4E7BD))
-    if (f != null) Canvas(Modifier.fillMaxWidth().height(16.dp)) {
-        val h = size.height
-        drawRoundRect(Color.White.copy(alpha = 0.12f), size = size, cornerRadius = CornerRadius(h / 2))
-        val andel = (f / 100).toFloat().coerceIn(0f, 1f)
-        if (andel > 0) drawRoundRect(T.gronn, size = Size(size.width * andel, h), cornerRadius = CornerRadius(h / 2))
+    Box(Modifier.fillMaxWidth().heightIn(min = 90.dp).clip(RoundedCornerShape(24.dp)).background(T.kortMork),
+        contentAlignment = Alignment.Center) {
+        if (f != null) Canvas(Modifier.matchParentSize()) {
+            val andel = (f / 100).toFloat().coerceIn(0f, 1f)
+            if (andel > 0) {
+                val y = size.height * (1 - andel)
+                val b = minOf(6.dp.toPx(), y, size.height - y)
+                val flate = Path().apply {
+                    moveTo(0f, y)
+                    quadraticTo(size.width * 0.25f, y - b, size.width * 0.5f, y)
+                    quadraticTo(size.width * 0.75f, y + b, size.width, y)
+                    lineTo(size.width, size.height); lineTo(0f, size.height); close()
+                }
+                drawPath(flate, T.fuktLys.copy(alpha = 0.30f))
+            }
+        }
+        Text(f?.let { F.prosent(it) } ?: "–", style = sora(32.sp, FontWeight.SemiBold, T.fuktLys),
+            modifier = Modifier.padding(vertical = 18.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
     Spacer(Modifier.weight(1f))
     val dugg = w.dew ?: f?.let { F.duggpunkt(w.temp, it) }
@@ -721,9 +786,9 @@ private fun FuktFelt(w: Vaer) = Felt(Glyf.DRAAPE, "Fuktighet") {
 private fun TrykkFelt(w: Vaer) = Felt(Glyf.TRYKK, "Lufttrykk") {
     Box(Modifier.fillMaxWidth().height(110.dp), contentAlignment = Alignment.Center) {
         val p = w.pressure
-        Canvas(Modifier.size(104.dp)) {
-            val r = size.minDimension / 2 - 4.dp.toPx()
-            drawArc(Color.White.copy(alpha = 0.25f), 135f, 270f, false, Offset(center.x - r, center.y - r), Size(r * 2, r * 2),
+        Canvas(Modifier.size(112.dp)) {
+            val r = size.minDimension / 2 - 7.dp.toPx()
+            drawArc(T.kald.copy(alpha = 0.18f), 135f, 270f, false, Offset(center.x - r, center.y - r), Size(r * 2, r * 2),
                 style = Stroke(6.dp.toPx(), cap = StrokeCap.Round))
             if (p != null) {
                 val k = ((p - 960) / 90).coerceIn(0.0, 1.0)
@@ -734,11 +799,13 @@ private fun TrykkFelt(w: Vaer) = Felt(Glyf.TRYKK, "Lufttrykk") {
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(when (w.pressureTrend) { "rising" -> "↑"; "falling" -> "↓"; else -> "=" }, style = sora(14.sp, FontWeight.SemiBold))
-            Text(p?.roundToInt()?.toString() ?: "–", style = sora(22.sp, FontWeight.SemiBold))
+            Text(when (w.pressureTrend) { "rising" -> "↑"; "falling" -> "↓"; else -> if (p == null) "–" else "=" }, style = sora(14.sp, FontWeight.SemiBold))
+            Text(p?.roundToInt()?.toString() ?: "–", style = sora(26.sp, FontWeight.SemiBold, T.kald))
             Text("hPa", style = sora(12.sp, farge = T.dempet))
         }
     }
+    Text(when (w.pressureTrend) { "rising" -> "Stigende"; "falling" -> "Synkende"; else -> if (w.pressure == null) "Ukjent" else "Stabilt" },
+        style = sora(13.sp, farge = T.dempet))
 }
 
 /** MET mot ECMWF som 1×2-felt: enigheten og makstemperaturen for sju dager. */

@@ -233,7 +233,7 @@ fun FarevarselKort(w: Vaer, apne: (String) -> Unit) {
     val liste = Ekstra.aktive(w.lat, w.lon)
     val forste = liste.firstOrNull() ?: return
     Column(
-        Modifier.fillMaxWidth().kort().trykk { apne(forste.id) }.padding(horizontal = 16.dp, vertical = 14.dp)
+        Modifier.fillMaxWidth().kort(tone = T.fareTone).trykk { apne(forste.id) }.padding(horizontal = 16.dp, vertical = 14.dp)
             .semantics(mergeDescendants = true) {},
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -392,25 +392,32 @@ object LuftNiva {
 /** Stripa fra grønn til lilla med en prikk for verdien. */
 @Composable
 fun LuftStolpe(aqi: Double, modifier: Modifier = Modifier) {
-    Canvas(modifier.fillMaxWidth().height(9.dp)) {
-        val h = 5.dp.toPx()
+    Canvas(modifier.fillMaxWidth().height(18.dp)) {
+        val h = 9.dp.toPx()
         val y = (size.height - h) / 2
-        drawRoundRect(Brush.horizontalGradient(LuftNiva.farger), Offset(0f, y), Size(size.width, h), CornerRadius(h / 2))
-        val d = 9.dp.toPx()
-        val x = (size.width * LuftNiva.andel(aqi) - d / 2).coerceIn(0f, size.width - d) + d / 2
+        val gap = 3.dp.toPx()
+        val del = ((size.width - 4 * gap) / 5).coerceAtLeast(0f)
+        LuftNiva.farger.forEachIndexed { i, farge ->
+            drawRoundRect(farge, Offset(i * (del + gap), y), Size(del, h), CornerRadius(minOf(del, h) / 2))
+        }
+        val d = minOf(15.dp.toPx(), size.width)
+        val x = (size.width * LuftNiva.andel(aqi)).coerceIn(d / 2, size.width - d / 2)
         drawCircle(Color.White, d / 2, Offset(x, size.height / 2))
-        drawCircle(Color.Black.copy(alpha = 0.4f), d / 2, Offset(x, size.height / 2), style = Stroke(1.5.dp.toPx()))
+        drawCircle(T.kortMork, d / 2, Offset(x, size.height / 2), style = Stroke(2.dp.toPx()))
     }
 }
 
 @Composable
 fun ColumnScope.LuftInnhold(w: Vaer) {
     val l = LuftNiva.data(w)
-    val aqi = l?.aqi ?: 1.0
-    Column {
-        Text(LuftNiva.tall(aqi), style = sora(29.sp, FontWeight.SemiBold))
-        Text(LuftNiva.niva(aqi), style = sora(18.sp, FontWeight.SemiBold))
+    val aqi = l?.aqi
+    if (aqi == null) {
+        StorVerdi("–", farge = T.fuktLys)
+        FeltTekst("Ingen luftmåling tilgjengelig.")
+        return
     }
+    Text(LuftNiva.tall(aqi), style = sora(34.sp, FontWeight.SemiBold, LuftNiva.farge(aqi)))
+    Text(LuftNiva.niva(aqi), style = sora(16.sp, FontWeight.SemiBold))
     LuftStolpe(aqi, Modifier.padding(vertical = 6.dp))
     l?.let { FeltTekst(LuftNiva.utsikt(it)) }
 }
@@ -418,8 +425,13 @@ fun ColumnScope.LuftInnhold(w: Vaer) {
 @Composable
 fun LuftArk(w: Vaer, lukk: () -> Unit) {
     val l = LuftNiva.data(w)
-    val aqi = l?.aqi ?: 1.0
+    val aqi = l?.aqi
     HeltArk("Luftkvalitet", Glyf.LUFT, lukk) {
+        if (aqi == null) {
+            TekstBoks("Ingen luftmåling tilgjengelig for stedet.")
+            Text("Data fra MET Norway (CC BY 4.0).", style = sora(13.sp, farge = T.dempet))
+            return@HeltArk
+        }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(LuftNiva.tall(aqi), style = sora(46.sp, FontWeight.Medium))
@@ -725,7 +737,7 @@ private data class Quad(val a: String, val b: Color, val c: Double?, val d: Doub
 @Composable
 fun StorVerdi(tekst: String, enhet: String? = null, farge: Color = Color.White) {
     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(tekst, style = sora(29.sp, FontWeight.SemiBold, farge), maxLines = 2, modifier = Modifier.weight(1f, fill = false))
+        Text(tekst, style = sora(32.sp, FontWeight.SemiBold, farge), maxLines = 2, modifier = Modifier.weight(1f, fill = false))
         enhet?.let { Text(it, style = sora(18.sp, FontWeight.Medium, farge), maxLines = 1, modifier = Modifier.padding(bottom = 3.dp)) }
     }
 }

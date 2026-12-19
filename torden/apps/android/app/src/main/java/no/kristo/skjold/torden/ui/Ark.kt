@@ -102,8 +102,8 @@ fun ArkVisning(a: Ark, w: Vaer, lukk: () -> Unit) {
 @Composable
 private fun ArkTittel(ikon: Glyf, tittel: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        GlyfIkon(ikon, 20.dp)
-        Text(tittel, style = sora(22.sp, FontWeight.SemiBold))
+        FeltIkon(ikon, feltAksent(ikon), 38.dp)
+        Text(tittel, style = sora(24.sp, FontWeight.SemiBold))
     }
 }
 
@@ -113,14 +113,11 @@ private fun DagVelger(w: Vaer, valgt: Int, velg: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         w.dager.forEachIndexed { i, d ->
             val dato = lesDato(d.date)
-            Column(Modifier.width(44.dp).trykk { velg(i) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(F.ukedag(d.date).take(1), style = sora(12.sp, FontWeight.SemiBold, T.dempet))
-                Box(
-                    Modifier.size(36.dp).background(if (i == valgt) Color.White else Color.Transparent, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("${dato?.dayOfMonth ?: ""}", style = sora(17.sp, FontWeight.SemiBold, if (i == valgt) Color.Black else Color.White))
-                }
+            Column(Modifier.width(52.dp).kort(radius = 22.dp, tone = if (i == valgt) T.gullLys else T.kort)
+                .trykk { velg(i) }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(F.ukedag(d.date), style = sora(11.sp, FontWeight.SemiBold, if (i == valgt) T.paGull else T.dempet))
+                Text("${dato?.dayOfMonth ?: ""}", style = sora(20.sp, FontWeight.SemiBold, if (i == valgt) T.paGull else Color.White))
             }
         }
     }
@@ -181,13 +178,15 @@ private fun DetaljArk(w: Vaer, a: Ark.Detalj) {
             Maal.TRYKK -> (h.pressure?.let { "${it.roundToInt()} hPa" } ?: "–") to ""
         }
     } ?: (stor to under)
-    Box {
-        Column {
-            Text(visStor, style = sora(36.sp, FontWeight.SemiBold))
-            Text(visUnder, style = sora(15.sp, FontWeight.SemiBold, T.dempet))
+    val aksent = feltAksent(maal.ikon)
+    Column(Modifier.fillMaxWidth().kort(tone = T.kortMork).padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FeltIkon(maal.ikon, aksent)
+            Text(peker?.let { F.klokke(it.tid) } ?: if (iDag) "Nå / i dag" else F.kortDag(d?.date ?: "", w.iDag),
+                style = sora(13.sp, FontWeight.SemiBold, aksent))
         }
-        // Klokkeslettet for timen du peker på ligger over verdien uten å ta plass, så ingenting flytter seg.
-        peker?.let { Text(F.klokke(it.tid), style = sora(17.sp, FontWeight.SemiBold, Color.White.copy(alpha = 0.6f)), modifier = Modifier.offset(y = (-24).dp)) }
+        Text(visStor, style = sora(38.sp, FontWeight.SemiBold, aksent))
+        Text(visUnder, style = sora(15.sp, FontWeight.Medium, T.dempet))
     }
 
     // Grafen for dagen.
@@ -210,8 +209,10 @@ private fun DetaljArk(w: Vaer, a: Ark.Detalj) {
         Maal.SIKT -> { v -> "${v.roundToInt()} km" }
         else -> { v -> "${v.roundToInt()}" }
     }
-    Graf(timer, serier, iDag, vis, nullBunn = maal in setOf(Maal.UV, Maal.VIND, Maal.NEDBOR, Maal.FUKT, Maal.SIKT),
-        ikoner = maal == Maal.FORHOLD, modifier = Modifier.fillMaxWidth().height(220.dp), pek = pek) { pek = it }
+    Column(Modifier.fillMaxWidth().kort().padding(12.dp)) {
+        Graf(timer, serier, iDag, vis, nullBunn = maal in setOf(Maal.UV, Maal.VIND, Maal.NEDBOR, Maal.FUKT, Maal.SIKT),
+            ikoner = maal == Maal.FORHOLD, modifier = Modifier.fillMaxWidth().height(220.dp), pek = pek) { pek = it }
+    }
     if (maal == Maal.NEDBOR) {
         Row(Modifier.fillMaxWidth()) {
             timer.filterIndexed { i, _ -> i % 3 == 0 }.forEach { h ->
@@ -232,12 +233,12 @@ private fun DetaljArk(w: Vaer, a: Ark.Detalj) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Maal.entries.forEach { m ->
             Row(
-                Modifier.height(36.dp).background(if (m == maal) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.1f), CircleShape)
+                Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(22.dp)).background(if (m == maal) T.gullLys else T.kort)
                     .trykk { maal = m }.padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                GlyfIkon(m.ikon, 14.dp, if (m == maal) Color.Black else Color.White)
-                Text(m.navn, style = sora(14.sp, FontWeight.SemiBold, if (m == maal) Color.Black else Color.White))
+                GlyfIkon(m.ikon, 14.dp, if (m == maal) T.paGull else Color.White)
+                Text(m.navn, style = sora(14.sp, FontWeight.SemiBold, if (m == maal) T.paGull else Color.White))
             }
         }
     }
@@ -480,7 +481,7 @@ private fun VarselRad(tittel: String, kode: Int, dagLys: Boolean, temp: String, 
 @Composable
 private fun MaaneArk(w: Vaer) {
     ArkTittel(Glyf.MAANE, "Månen")
-    Row(Modifier.fillMaxWidth().seksjon().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().kort(tone = T.skyTone).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(w.maaneNavn.ifEmpty { "Månefase" }, style = sora(20.sp, FontWeight.SemiBold))
             Linje("Belyst", F.prosent(w.maaneBelyst))
@@ -508,7 +509,7 @@ private fun MaaneArk(w: Vaer) {
 @Composable
 private fun SolArk(w: Vaer) {
     ArkTittel(Glyf.SOL, "Sola")
-    Column(Modifier.fillMaxWidth().seksjon().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().kort(tone = T.solTone).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SolBue(w.oppgang, w.nedgang, Modifier.fillMaxWidth().height(90.dp))
         Linje("Soloppgang", F.klokke(w.oppgang))
         Linje("Solnedgang", F.klokke(w.nedgang))

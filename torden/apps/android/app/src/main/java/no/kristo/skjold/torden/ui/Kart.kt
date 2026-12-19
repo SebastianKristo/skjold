@@ -370,11 +370,11 @@ fun Kart(navn: String, lat: Double, lon: Double, lukk: () -> Unit) {
             Column(Modifier.tonalFlate(CircleShape).background(Color.Black.copy(alpha = 0.25f), CircleShape), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box {
                     Box(Modifier.size(50.dp).trykk { lagMeny = true }, contentAlignment = Alignment.Center) { GlyfIkon(lag.ikon, 20.dp) }
-                    androidx.compose.material3.DropdownMenu(lagMeny, { lagMeny = false }, containerColor = Color(0xFF2A2A2E), shape = RoundedCornerShape(14.dp)) {
+                    androidx.compose.material3.DropdownMenu(lagMeny, { lagMeny = false }, containerColor = T.ark, shape = RoundedCornerShape(26.dp)) {
                         KartLag.entries.forEach { l ->
                             androidx.compose.material3.DropdownMenuItem(
                                 text = { Text(l.navn, style = sora(16.sp)) },
-                                leadingIcon = { GlyfIkon(l.ikon, 16.dp) },
+                                leadingIcon = { FeltIkon(l.ikon) },
                                 trailingIcon = if (l == lag) ({ GlyfIkon(Glyf.HAKE, 14.dp, T.gullLys) }) else null,
                                 onClick = { lag = l; lagMeny = false },
                             )
