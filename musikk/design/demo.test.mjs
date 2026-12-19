@@ -51,3 +51,14 @@ test('prøveoppdateringen viser fremdrift og ny versjon bare på valgt spiller',
   assert.equal(klar.current, klar.latest);
   assert.equal((await les('s1','update')).available, true);
 });
+
+test('hytteradioen gjengir Lyrion pause, fortsett, spoling og volum',async()=>{
+  const send=async (...cmd)=>(await (await lanFetch('http://lyrion.local:9000/jsonrpc.js',
+    {body:JSON.stringify({params:['radio-demo',cmd]})})).json()).result;
+  assert.equal((await send('pause',1)).mode,'pause');
+  assert.equal((await send('pause',0)).mode,'play');
+  assert.equal((await send('time',19)).time,19);
+  assert.equal((await send('mixer','volume',0))['mixer volume'],0);
+  await send('mixer','volume',32);
+  await send('time',60);
+});

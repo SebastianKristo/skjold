@@ -1,6 +1,12 @@
 import { utganger } from './bibliotek.mjs';
-export const player = {};
-export const usePlayerValue = velg => velg({ output: null, connecting: false, connectError: null });
+let utgang = null;
+const lyttere = new Set();
+const velgUtgang = o => { utgang = o; for (const fn of lyttere) fn(); };
+export const player = { setOutput: velgUtgang, cancelOutput: () => velgUtgang(null) };
+export const usePlayerValue = velg => {
+  const output = React.useSyncExternalStore(fn => { lyttere.add(fn); return () => lyttere.delete(fn); }, () => utgang);
+  return velg({ output, queue: [], index: 0, connecting: false, connectError: null });
+};
 // Nettleserversjonen erstatter bare plattformtjenestene og navigasjonen.
 import React from 'react';
 import { View,Image,StyleSheet } from 'react-native';
