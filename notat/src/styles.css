@@ -313,9 +313,43 @@ a.wikilink.dead { color: var(--faint); text-decoration: line-through; text-decor
 @media (min-resolution: 2dppx) { .glass-meny .gm-sep { height: .5px; } }
 /* ⋯-menyen på telefon: større runding, vokser ut fra ⋯-knappen (høyre halvdel av kapselen over menyen), og siden
    bak dempes litt. Bytte av undermeny toner innholdet over. */
-.glass-meny.telefon-meny { border-radius: 36px; padding: 10px; transform-origin: calc(100% - 27px) -35px; }
+.glass-meny.telefon-meny {
+  position: absolute; z-index: 12; right: 16px; top: calc(env(safe-area-inset-top) + 60px);
+  width: min(330px, 100% - 32px); box-sizing: border-box;
+  max-height: calc(100% - 76px - env(safe-area-inset-top)); overflow: auto;
+  border-radius: 36px; padding: 10px; transform-origin: calc(100% - 27px) -35px; }
 .telefon-meny .gm-rad { border-radius: 26px !important; }
 .telefon-meny .gm-sep { margin: 6px 16px; }
+.tm-snarveier { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 4px; }
+.tm-snarveier button {
+  appearance: none; border: 0; padding: 4px; font: inherit; font-size: 14px; font-weight: 500;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px;
+  min-height: 82px; border-radius: 26px; background: var(--gm-pill); color: var(--text); overflow-wrap: anywhere;
+}
+.tm-snarveier span { display: flex; color: var(--gm-ikon); }
+.tm-snarveier [aria-checked=true] span { color: var(--accent); }
+.tm-redigert { font-size: 13px; color: var(--faint); padding: 6px 14px 8px; line-height: 1.45; overflow-wrap: anywhere; }
+
+/* På iPhone erstatter panelet Del og Mer. La det vokse fra trykkpunktet. */
+:root[data-app="ios"] .telefon-meny {
+  --gm-ikon: var(--text);
+  --gm-sep: color-mix(in srgb, var(--text) 15%, transparent);
+  top: env(safe-area-inset-top); right: max(16px, env(safe-area-inset-right));
+  width: min(258px, 100% - 32px);
+  max-height: calc(100% - env(safe-area-inset-top) - max(16px, env(safe-area-inset-bottom)) - var(--tastatur, 0px));
+  border-radius: 32px; padding: 8px 14px 12px; transform-origin: calc(100% - 27px) 25px;
+  background: color-mix(in srgb, var(--s5) 82%, transparent);
+}
+:root[data-app="ios"][data-contrast="high"] .telefon-meny { background: var(--menu); --gm-sep: var(--s7); }
+:root[data-app="ios"] .telefon-meny[data-under] { width: min(312px, 100% - 32px); }
+:root[data-app="ios"] .telefon-meny .gm-rad { font-weight: 500; box-sizing: border-box; }
+:root[data-app="ios"] .telefon-meny .gm-sep { margin: 9px 10px; }
+:root[data-app="ios"] .tm-snarveier { gap: 0; margin: 0 -6px; }
+:root[data-app="ios"] .tm-snarveier button {
+  min-height: 60px; font-size: 12px; font-weight: 600; gap: 4px; border-radius: 22px;
+}
+:root[data-app="ios"] .tm-snarveier button:not(:active) { background: transparent; }
+:root[data-app="ios"] .tm-redigert { color: var(--text3); padding: 7px 12px 4px; font-size: 14px; font-weight: 500; }
 .tm-demp { background: var(--gm-demp); }
 .tm-bytt { animation: tm-bytt var(--middels) var(--inn) backwards; }
 @keyframes tm-bytt { from { opacity: 0; transform: translateY(4px); } }
