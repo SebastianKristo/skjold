@@ -130,17 +130,25 @@ export function NyligeKort({ siste, pages, aktiv, åpne, PageIcon, visNylige, ve
   </section>;
 }
 
-export function BrettPanel({ nylige, fane, velg, skjult, skjul, pages, aktiv, åpne, ny, profil, epost, inbox, kommentar, PageIcon, meny, eksp, settEksp, prefs, lagre, ekstra }) {
+export function BrettPanel({ tilSkole, nylige, fane, velg, skjult, skjul, pages, aktiv, åpne, ny, profil, epost, inbox, kommentar, PageIcon, meny, eksp, settEksp, prefs, lagre, ekstra }) {
   const [visNylige, settVisNylige] = useState(true);
   const [søk, settSøk] = useState('');
   const [navn] = valg[fane];
   const velgFane = id => { settSøk(''); velg(id); };
   const varsler = inbox.filter(n => !n.read);
+  const viserSkole = !!pages[aktiv]?.skole && fane === 'sider';
   const navigasjon = <nav className="br-nav" aria-label="Notatmeny">
     <button className="br-ny" aria-label="Ny side" onClick={ny}><Icon.plus size={24}/></button>
-    {Object.entries(valg).map(([id,[label,I]]) => <button key={id} aria-label={label} title={label} aria-pressed={!skjult && fane === id} onClick={() => velgFane(id)}>
+    {Object.entries(valg).map(([id,[label,I]]) => <React.Fragment key={id}><button aria-label={label} title={label} aria-pressed={!skjult && !viserSkole && fane === id} onClick={() => velgFane(id)}>
       <I size={22}/>{(id === 'kommentarer' ? varsler.some(erKommentar) : id === 'innboks' && varsler.length > 0) && <i/>}
-    </button>)}
+    </button>
+    {id === 'sider' && <button aria-label="Skole" title="Skole" aria-pressed={viserSkole}
+      onClick={() => { velgFane('sider'); tilSkole(); }}>
+      <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
+        <path d="M2 9l10-5 10 5-10 5zM6 11v5q6 5 12 0v-5M22 9v7"/>
+      </svg>
+    </button>}
+    </React.Fragment>)}
     <button className="br-meg" aria-label="Profil og konto" onClick={profil}><MyAvatar email={epost} size={44} bg="var(--bg)"/></button>
   </nav>;
   if (skjult) return navigasjon;

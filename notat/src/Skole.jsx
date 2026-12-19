@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { fileUrl, uploadFile, openExternal } from './api.js';
-import { typer, semester, oversikt } from './skole.mjs';
+import { typer, semester, oversikt, velgSemester } from './skole.mjs';
 import './skole.css';
 
 const farger = ['#e5af69','#68b9ac','#a899ed','#e88b79','#76afe1'];
@@ -45,8 +45,9 @@ export function Skole({ id, pages, åpne, ny, oppdater, varsel }) {
   const endre = patch => oppdater(id,p => ({...p, skole:{...p.skole,...patch}}));
   const { fag: alle, iFag, frister } = oversikt(pages,id);
   const arkiverte = s.arkiv || [];
-  const perioder = [...new Set([...alle.map(k => pages[k].skole.semester), semester()])].filter(t => arkiverte.includes(t) === arkiv);
-  const periode = perioder.includes(valgt) ? valgt : perioder.includes(semester()) ? semester() : perioder[0];
+  const medFag = new Set(alle.map(k => pages[k].skole.semester));
+  const perioder = [...new Set([...medFag, semester()])].filter(t => arkiverte.includes(t) === arkiv);
+  const periode = velgSemester(perioder, valgt, medFag);
   const emner = alle.filter(k => pages[k].skole.semester === periode);
   const poster = hjem ? emner.flatMap(iFag) : iFag(id);
   const tidsplan = frister(hjem ? emner : [id]);

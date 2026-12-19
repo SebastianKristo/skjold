@@ -1308,6 +1308,7 @@ function Arbeidsflate({ økt, bytt }) {
   const full = page.fullWidth ?? prefs.fullWidth;
   const pageFont = { serif: '"Iowan Old Style", "Palatino Linotype", Georgia, serif', mono: 'var(--mono)' }[page.font];
   const isEmpty = !page.db && !page.rowOf && !locked && (page.blocks || []).every(b => b.type === 'p' && !b.text) && (page.blocks || []).length <= 1;
+  const visStartvalg = isEmpty && !page.skole && !page.title?.trim() && !children(pageId).length;
   const toDb = type => { newDatabase(null, type, pageId); go({ screen: 'db', pageId }); };
   const starters = [['Maler', <Icon.library size={15} />, () => setModal({ type: 'templates' })], ['Database', <Icon.db size={15} />, () => toDb('table')], ['Tavle', <span>▥</span>, () => toDb('board')],
     ['Skjema', <span>✎</span>, () => toDb('form')], ['KI-møtenotater', <Icon.mic size={15} />, () => setModal({ type: 'meeting' })], ['Spør KI', <span>✦</span>, () => setAi(true)], ['Importer', <Icon.download size={15} />, () => { setSettingsTab('import'); setSettings(true); }]];
@@ -1362,13 +1363,13 @@ function Arbeidsflate({ økt, bytt }) {
           return;
         }
         const last = page.blocks[page.blocks.length - 1]; if (last && last.type === 'p' && !last.text && last.cg == null) setFocus(last.id + '-x') || setTimeout(() => setFocus(last.id), 0); else insertBlock(page.blocks.length, { id: uid(), type: 'p', text: '' }, true); }}
-      style={{ minHeight: isEmpty ? 120 : 60, cursor: 'text', boxShadow: dragB.over === 'end' ? 'inset 0 2px 0 var(--accent)' : undefined }} />}
+      style={{ minHeight: visStartvalg ? 120 : 60, cursor: 'text', boxShadow: dragB.over === 'end' ? 'inset 0 2px 0 var(--accent)' : undefined }} />}
     {deadLink && <Pop at={deadLink.at} onClose={() => setDeadLink(null)} width={240}>{(() => { const dp = data.pages[deadLink.id], row = (l, f, c) => <div className="press" onClick={() => { f(); setDeadLink(null); }} style={{ padding: '7px 8px', borderRadius: 6, cursor: 'pointer', fontSize: 14, color: c }}>{l}</div>;
       return <><div style={{ fontSize: 12.5, color: 'var(--muted)', padding: '4px 8px 6px' }}>{dp ? `«${dp.title || 'Uten tittel'}» ligger i papirkurven` : 'Siden finnes ikke lenger'}</div>
         {dp?.trashed && row('Gjenopprett siden', () => restorePage(deadLink.id))}
         {row('Fjern lenken', () => { const b = page.blocks[deadLink.i]; if (b) updBlock(deadLink.i, { [deadLink.field]: unlinkPage(b[deadLink.field], deadLink.id, pages) }); }, 'var(--red-fg, #ec8c8c)')}</>; })()}</Pop>}
     {mathEd && <MathEdit key={mathEd.i + ':' + mathEd.start} tex={mathEd.tex} display={mathEd.display} at={mathEd.at} onSave={saveMath} onClose={() => { const b = page.blocks[mathEd.i]; setMathEd(null); if (b && !mathEd.block) focusBlockEnd(b.id); }} />}
-    {isEmpty && <div style={{ marginTop: 20, fontFamily: 'var(--font)' }}>
+    {visStartvalg && <div style={{ marginTop: 20, fontFamily: 'var(--font)' }}>
       <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 8 }}>Kom i gang med</div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{starters.map(([l, ic, f]) => <span key={l} className="press" onClick={f} style={{ display: 'inline-flex', gap: 7, alignItems: 'center', height: 32, padding: '0 12px', borderRadius: 9, fontSize: 13.5, cursor: 'pointer', background: 'var(--s2)', boxShadow: 'inset 0 0 0 1px var(--line2)', color: 'var(--text3)' }}>{ic}{l}</span>)}</div>
     </div>}
@@ -2053,7 +2054,7 @@ function Arbeidsflate({ økt, bytt }) {
         </div></div>; })();
     return <div ref={nettbrett ? mobilRef : undefined} className={brett ? 'nettbrett br-rot' : isMac ? 'mac-vindu' : nettbrett ? 'nettbrett' : undefined} style={{ position: 'fixed', inset: 0, display: 'flex', background: 'var(--sb-bg)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}>
       {lagringsvarsel}
-      {brett && <BrettPanel nylige={data.recent} fane={brettFane} velg={velgFane} skjult={sbHidden} skjul={() => visPanel(false)}
+      {brett && <BrettPanel tilSkole={tilSkole} nylige={data.recent} fane={brettFane} velg={velgFane} skjult={sbHidden} skjul={() => visPanel(false)}
         pages={pages} aktiv={isPg ? pageId : null} åpne={open} ny={nbNy} profil={() => setNbMeny(true)}
         epost={sync.auth.email} inbox={data.inbox || []} PageIcon={PageIcon} meny={setCtxMenu}
         kommentar={(id, cid) => {
