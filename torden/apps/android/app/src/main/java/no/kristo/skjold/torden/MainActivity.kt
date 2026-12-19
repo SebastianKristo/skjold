@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import no.kristo.skjold.torden.data.SkjoldInnlogging
 import no.kristo.skjold.torden.data.Tilstand
 import no.kristo.skjold.torden.data.Torden
 import no.kristo.skjold.torden.ui.Rot
@@ -37,6 +38,7 @@ class MainActivity : ComponentActivity() {
     /** Fra widgetene: torden://sted/<id> åpner stedet (som i iOS-appen). */
     private fun aapneLenke(i: Intent?) {
         val u = i?.data ?: return
+        if (SkjoldInnlogging.motta(u)) return
         if (u.scheme != "torden" || u.host != "sted") return
         val id = u.pathSegments.firstOrNull() ?: return
         Torden.velg(id)

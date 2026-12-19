@@ -57,3 +57,20 @@ export async function sjekkStoppetOpplasting(ctx: Ctx, varsle: Varsle, lenke?: s
   }
   return n;
 }
+
+/** Ingen filnavn, stier eller opplysninger om brukere sendes til Cloud. */
+export async function sjekkKopier(ctx: Ctx, varsle: Varsle, sist: number | null, naa = Date.now()) {
+  const [rad] = await ctx.sql.query<{ antall: number }>(
+    'SELECT count(*)::int AS antall FROM assets WHERE is_offline AND NOT is_trashed',
+  );
+  if (rad.antall) await varsle({
+    til: 'konto', nivå: 'advarsel', nokkel: 'originaler-utilgjengelige', pauseMs: 86400_000,
+    tittel: 'Skjold Bilder finner ikke alle originalene',
+    tekst: `Antall utilgjengelige filer er ${rad.antall}. Sjekk monterte mapper og søk etter filene igjen i Administrasjon.`,
+  });
+  if (sist !== null && (!Number.isFinite(sist) || sist > naa || naa - sist > 36 * 3600_000)) await varsle({
+    til: 'konto', nivå: 'advarsel', nokkel: 'databasekopi-gammel', pauseMs: 86400_000,
+    tittel: 'Skjold Bilder mangler en fersk databasekopi',
+    tekst: 'Ingen bekreftet databasekopi de siste 36 timene. Sjekk ledig plass og loggen for databasekopiering.',
+  });
+}

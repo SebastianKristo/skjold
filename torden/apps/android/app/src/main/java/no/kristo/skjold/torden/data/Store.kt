@@ -154,18 +154,13 @@ object Torden {
         try { oppstart = Oppstart.fra(Api.hentObjekt("/api/oppstart")) } catch (_: TordenFeil) { }
     }
 
-    /** Etter «Logg inn med Skjold»: økten er funnet i nettvisningen. */
-    fun skjoldFullfort(okt: String) {
-        Konto.okt = okt
-        scope.launch {
-            try {
-                Api.hentObjekt("/api/meg")
-                innlogget()
-                tilstand = Tilstand.KLAR
-            } catch (e: TordenFeil) {
-                melding = e.melding
-            }
-        }
+    /** Engangskoden byttes mot en Torden-økt, som API-et tar vare på. */
+    suspend fun skjoldFullfort(code: String, verifier: String) {
+        val s = Api.send("POST", "/api/auth/skjold/app-token", JSONObject().put("code", code).put("code_verifier", verifier)) as? JSONObject
+        if (s?.optBoolean("ok") != true || Konto.okt == null) throw TordenFeil("Fikk ingen økt fra Torden-serveren.")
+        Api.hentObjekt("/api/meg")
+        innlogget()
+        tilstand = Tilstand.KLAR
     }
 
     private suspend fun innlogget() {

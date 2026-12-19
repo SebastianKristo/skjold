@@ -84,3 +84,18 @@ button:active:not(:disabled):not(.flat).qflis { transform: scale(.94); opacity: 
 .oppd-ver { font-size: 76px; line-height: 1; font-weight: 700; letter-spacing: -.03em; background: linear-gradient(180deg, #fbe3a8, #e2a948); -webkit-background-clip: text; background-clip: text; color: transparent; margin-bottom: 14px; font-variant-numeric: tabular-nums; }
 .oppd-sjekk { position: absolute; top: 16px; right: 16px; overflow: hidden; height: 38px; padding: 0 16px; border-radius: 19px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.04); color: #f2f2ee; font-size: 13px; font-weight: 600; z-index: 1; }
 .oppd-na { position: relative; overflow: hidden; height: 54px; padding: 0 34px; border-radius: 27px; border: none; background: #e0a845; color: #0b0b0c; font-size: 16px; font-weight: 700; flex-shrink: 0; box-shadow: 0 10px 30px rgba(224,168,69,.25); }
+
+.bibliotek-sok {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  height: 46px;
+  padding: 0 16px;
+  border: 1px solid #39393b;
+  border-radius: 23px;
+  background: #19191b;
+  color: #c9c9c4;
+  font-size: 15px;
+}
+.bibliotek-sok.kort { margin-left: auto; height: 44px; font-size: 13px; }

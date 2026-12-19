@@ -1,3 +1,4 @@
+import { Enhetskobling } from '../src/components/Enhetskobling';
 import { useEffect } from 'react';
 import { syncWatch } from '../src/watch';
 import { Platform, View } from 'react-native';
@@ -102,6 +103,7 @@ export default function RootLayout() {
         <Stack.Screen name="reader" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
       </Stack>
       </View>
+      {Platform.OS === 'web' && <Enhetskobling innlogget={api.loggedIn} />}
       <MenuHost />
       <ToastHost />
       {/* «Nytt i Skjold Musikk» etter en oppdatering. Aldri under innlogging eller oppsett. */}

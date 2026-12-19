@@ -139,6 +139,7 @@ async function prov(url: string): Promise<string | null> {
   }
 }
 
+let nettversjon = 0;
 let pagaar: Promise<string | null> | null = null;
 
 /**
@@ -147,8 +148,9 @@ let pagaar: Promise<string | null> | null = null;
  */
 export function sjekkLokal(tving = false): Promise<string | null> {
   if (Platform.OS === 'web') return Promise.resolve(null);
-  if (pagaar) return pagaar;
+  if (pagaar) return tving ? pagaar.then(() => sjekkLokal()) : pagaar;
   if (!tving && state.sjekket && Date.now() - state.sjekket < 60_000) return Promise.resolve(state.useLocal ? state.aktiv : null);
+  const versjon = nettversjon;
   pagaar = (async () => {
     await ensureLoaded();
     if (!api.ready) await api.load();
@@ -164,6 +166,7 @@ export function sjekkLokal(tving = false): Promise<string | null> {
         const svar = await Promise.all(kand.map(prov));
         aktiv = velgLokal(kand, svar, info?.serverId ?? null, api.serverUrl);
       }
+      if (versjon !== nettversjon) return null;
       update({ aktiv, kandidater: kand, nett, sjekket: Date.now() });
       api.setLocalBase(state.useLocal ? aktiv : null);
       return state.useLocal ? aktiv : null;
@@ -194,7 +197,7 @@ export async function naavaerendeNett(): Promise<NettType> {
 
 let lytter = false;
 /** Sjekk på nytt når nettet endres og når appen kommer i forgrunnen. `etter` kalles når adressen kan ha endret seg. */
-export function startLokal(etter?: () => void) {
+export function startLokal(etter?: () => void, vedBytte?: () => void) {
   if (Platform.OS === 'web' || lytter) return;
   lytter = true;
   const sjekk = () => { void sjekkLokal(true).then(() => etter?.()).catch(() => undefined); };
@@ -205,8 +208,16 @@ export function startLokal(etter?: () => void) {
     Network.addNetworkStateListener((e) => {
       const n = `${e.type}:${e.isConnected}`;
       if (n === forrige) return;
+      const nett = nettType(e.type, e.isConnected);
+      const byttet = forrige !== '' || nett !== state.nett;
       forrige = n;
-      update({ nett: nettType(e.type, e.isConnected) });
+      if (byttet) {
+        nettversjon++;
+        vedBytte?.();
+        api.setLocalBase(null);
+        update({ aktiv: null, sjekket: null });
+      }
+      update({ nett });
       sjekk();
     });
   } catch { /* ikke tilgjengelig */ }

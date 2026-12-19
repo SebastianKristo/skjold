@@ -151,3 +151,20 @@ def test_airplay_kan_ikke_hoppe_til_fullt_volum(monkeypatch):
     asyncio.run(d.h_volume(R({"volume": 25, "source": "airplay"})))
     asyncio.run(d.h_volume(R({"volume": 90})))   # volumhjulet/appen: ingen sperre
     assert satt == [20 + d.AP_MAKS_HOPP, 25, 90]
+
+
+@pytest.mark.parametrize("volum,tilsvarer", [(0, 0), (1, 0.5), (40, 20), (100, 50)])
+def test_s1_hoeyttalerskala(d, monkeypatch, volum, tilsvarer):
+    d, _, _ = d
+    monkeypatch.setattr(d, "PRODUCT", "s1")
+    monkeypatch.setitem(d.state, "settings", {"spkMax": 50, "hpOwn": False})
+    monkeypatch.setitem(d.state, "volume", volum)
+    monkeypatch.setitem(d.state, "input", "radio")
+    monkeypatch.setitem(d.state, "headphones", False)
+    assert d.eff_volume() == volum
+    assert d.dsp_volume_db() == d.vol_db(tilsvarer)
+    monkeypatch.setitem(d.state, "headphones", True)
+    assert d.dsp_volume_db() == d.vol_db(volum)
+    monkeypatch.setitem(d.state, "headphones", False)
+    monkeypatch.setattr(d, "PRODUCT", "touch")
+    assert d.dsp_volume_db() == d.vol_db(volum)

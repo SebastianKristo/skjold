@@ -1,6 +1,6 @@
 // Lokalt nett og vilkår for backup (ren logikk, uten React Native, så den kan testes).
 
-/** `unknown` = kunne ikke lese nettet (prøv likevel); `other` = VPN, Bluetooth o.l. (ikke Wi-Fi). */
+/** `unknown` = kunne ikke lese nettet; `other` = VPN, Bluetooth o.l. (ikke Wi-Fi). */
 export type NettType = 'wifi' | 'ethernet' | 'cellular' | 'other' | 'none' | 'unknown';
 
 /** Over dette går opplastingen ikke gjennom Skjold Cloud (Cloudflare tar høyst 100 MB per forespørsel). */
@@ -96,7 +96,7 @@ export interface Vilkar {
 /** Hvorfor backupen må vente, eller null hvis den kan kjøre. */
 export function hindring(v: Vilkar): string | null {
   if (v.nett === 'none') return 'Venter på nett';
-  if (v.wifiOnly && v.nett !== 'wifi' && v.nett !== 'ethernet' && v.nett !== 'unknown') return 'Venter på Wi-Fi';
+  if (v.wifiOnly && v.nett !== 'wifi' && v.nett !== 'ethernet') return 'Venter på Wi-Fi';
   if (v.localOnly && !v.lokal) return 'Venter på lokalt nett';
   if (v.chargingOnly && v.lader === false) return 'Venter på lading';
   return null;
@@ -155,4 +155,19 @@ export function debounce<A extends unknown[]>(fn: (...a: A) => void, ms: number)
   };
   f.cancel = () => { if (t) clearTimeout(t); t = null; };
   return f;
+}
+
+/** En runde tilhører nettet den startet på, også ved Wi-Fi → mobil → Wi-Fi. */
+export function nettvakt(stopp: () => void) {
+  let versjon = 0;
+  return {
+    start() {
+      const min = versjon;
+      return () => versjon !== min;
+    },
+    bytt() {
+      versjon++;
+      stopp();
+    },
+  };
 }

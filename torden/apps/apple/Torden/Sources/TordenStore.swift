@@ -168,15 +168,13 @@ final class TordenStore {
         if let o: Oppstart = try? await TordenAPI.hent("/api/oppstart") { oppstart = o }
     }
 
-    /// Etter «Logg inn med Skjold»: økten er lagt i Nøkkelringen, så nå hentes brukeren.
-    func skjoldFullfort(okt: String) async {
-        Konto.okt = okt
-        do {
-            let s: BrukerSvar = try await TordenAPI.hent("/api/meg")
-            if let b = s.bruker { await innlogget(b) }
-        } catch {
-            melding = (error as? TordenFeil)?.melding
-        }
+    /// Engangskoden byttes mot en Torden-økt, som API-et lagrer i Nøkkelringen.
+    func skjoldFullfort(code: String, verifier: String) async throws {
+        let svar = try await TordenAPI.send("POST", "/api/auth/skjold/app-token", ["code": code, "code_verifier": verifier])
+        guard svar.ok == true, Konto.okt != nil else { throw TordenFeil(melding: "Fikk ingen økt fra Torden-serveren.") }
+        let s: BrukerSvar = try await TordenAPI.hent("/api/meg")
+        guard let b = s.bruker else { throw TordenFeil(melding: "Innloggingen feilet.") }
+        await innlogget(b)
     }
 
     private func innlogget(_ b: Bruker) async {

@@ -40,3 +40,14 @@ export function førTrykk(e) {
     felt.dispatchEvent(new Event('notat-lagre'));
   }
 }
+
+// Android kan flytte markøren over rullefeltet når tastaturet åpnes.
+// Bruk den synlige delen av selve arket, også når WebView krymper.
+export function rullTilMarkør(markør, ark, topp, grense) {
+  const øverst = Math.max(ark.top, topp) + 10;
+  const nederst = Math.min(ark.bottom - 12, grense);
+  if (nederst <= øverst) return 0;
+  if (markør.top < øverst) return markør.top - øverst;
+  if (markør.bottom > nederst) return markør.bottom - nederst;
+  return 0;
+}
