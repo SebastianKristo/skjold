@@ -15,7 +15,7 @@
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.1.0",
     "@fontsource/sora": "^5.1.0",
-    "@tauri-apps/api": "^2.1.0",
+    "@tauri-apps/api": "2.12.5",
     "@tauri-apps/plugin-dialog": "^2.0.1"
   },
   "devDependencies": {

@@ -1,10 +1,9 @@
 name: Skjold Drive for Mac og Windows
 # Bygger synkprogrammet i drive/desktop: .dmg (universal: Apple Silicon + Intel) på macOS og .msi/.exe på Windows.
-# Filene lastes opp som artefakter (ingen release ennå). Ligger i workflows-venter til overgangen (trinn 2).
+# Filene lastes opp som artefakter (ingen release ennå).
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
+  pull_request:
     paths: ['drive/desktop/**', '.github/workflows/drive-desktop.yml']
 permissions:
   contents: read
