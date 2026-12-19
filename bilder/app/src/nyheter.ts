@@ -27,6 +27,13 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'raskere-blading',
+    versjon: '0.2.9',
+    tittel: 'Raskere blading i store biblioteker',
+    tekst: 'Når du hopper i tidslinjen, hentes månedene du ser først. Dra langs filmstripen for å bla uten å starte videoene du passerer.',
+    illustrasjon: 'bevegelse',
+  },
+  {
     id: 'android-faner',
     versjon: '0.2.8',
     tittel: 'Ny fanelinje på Android',

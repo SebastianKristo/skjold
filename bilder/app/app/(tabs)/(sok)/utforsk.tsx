@@ -350,7 +350,7 @@ export default function Search() {
           {tl.loading ? <Loading /> : tl.error && !tl.buckets.length ? <ErrorView message={tl.error} /> : (
             <PhotoGrid
               buckets={tl.buckets}
-              loadBucket={tl.loadBucket}
+              lastVindu={tl.lastVindu}
               // Sortert på størrelse eller navn: ingen måneder og dager. «Sist lagt til»: måneden bildene kom inn.
               groupByDay={perDag(fv.sortering)}
               showMonths={folgerDato(fv.sortering)}

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { manedskø } from './manedsko';
 import { api } from './api';
 import { useStabler } from './stabler';
 import { useBibliotekFilter } from './bibliotekFilter';
@@ -22,57 +23,71 @@ export function useTimeline(opts: { alleBilder?: boolean; filtrert?: boolean; ak
   const stacks = valgt && !opts.alleBilder;
   const fv = useBibliotekFilter();
   const { filter, sort } = opts.filtrert ? sporring(fv) : {};
-  const utvalg = `${filter ?? ''}|${sort ?? ''}`;
-  const forrige = useRef(utvalg);
-  /** Utvalget nå: svar som kommer etter at du har byttet filter, kastes. */
-  const gjeldende = useRef(utvalg);
-  gjeldende.current = utvalg;
-  const [buckets, setBuckets] = useState<Bucket[] | null>(null);
+  const konto = useSyncExternalStore((f) => api.subscribe(f), () => JSON.stringify([api.serverUrl, api.user?.id]));
+  const utvalg = JSON.stringify([konto, filter, sort, stacks]);
+  const [liste, setListe] = useState<{ utvalg: string; buckets: Bucket[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<Record<string, Asset[]>>({});
-  const loaded = useRef(new Set<string>());
+  const vindu = useRef<string[]>([]);
+  const lastet = useRef(new Set<string>());
+  const forrige = useRef(utvalg);
+  const kø = useRef<ReturnType<typeof manedskø<Asset[]>> | null>(null);
 
   useEffect(() => {
     let alive = true;
-    // Nytt filter eller ny sortering: start på nytt (andre måneder eller sider, og andre bilder i dem).
     if (forrige.current !== utvalg) {
       forrige.current = utvalg;
-      loaded.current = new Set();
+      lastet.current.clear();
+      vindu.current = [];
       setData({});
-      setBuckets(null);
+      setListe(null);
       setError(null);
     }
-    if (!aktiv) return () => { alive = false; };
-    // Ny visning (stabler av eller på): månedene som var lastet, hentes på nytt under.
+    if (!aktiv) return;
+    const server = api.serverUrl, bruker = api.user?.id;
+    const gyldig = () => alive && server === api.serverUrl && bruker === api.user?.id && version === api.version;
+    const henter = manedskø<Asset[]>(
+      async (key) => gyldig() ? api.bucket(key, { stacks, filter, sort }) : [],
+      (key, assets) => {
+        if (!gyldig()) return;
+        lastet.current.add(key);
+        setData((d) => ({ ...d, [key]: assets }));
+      },
+    );
     api.buckets({ stacks, filter, sort })
       .then((b) => {
-        if (!alive) return;
+        if (!gyldig()) return;
         const med = b.filter((x) => x.count > 0);
-        // Nyeste først (standard): sorter selv, som før. Ellers står de i rekkefølgen serveren gir.
-        setBuckets(sort ? med : med.sort((a, c) => (a.bucket < c.bucket ? 1 : -1)));
+        if (!sort) med.sort((a, c) => c.bucket.localeCompare(a.bucket));
+        setListe({ utvalg, buckets: med });
         setError(null);
-        // Hent månedene som allerede var lastet på nytt.
-        for (const k of loaded.current) {
-          api.bucket(k, { stacks, filter, sort }).then((assets) => { if (alive && gjeldende.current === utvalg) setData((d) => ({ ...d, [k]: assets })); }).catch(() => undefined);
-        }
+        const finnes = new Set(med.map((b) => b.bucket));
+        kø.current = henter;
+        henter.visVindu(vindu.current.filter((id) => finnes.has(id)));
+        henter.oppdater([...lastet.current].filter((id) => finnes.has(id)));
       })
-      .catch((e: Error) => alive && setError(e.message));
-    return () => { alive = false; };
+      .catch((e: Error) => {
+        if (!gyldig()) return;
+        // Eksisterende måneder skal fortsatt kunne lastes hvis oppdateringen feiler.
+        kø.current = henter;
+        henter.visVindu(vindu.current);
+        setError(e.message);
+      });
+    return () => { alive = false; henter.stopp(); kø.current = null; };
   }, [version, stacks, filter, sort, utvalg, aktiv]);
 
-  const loadBucket = useCallback((key: string) => {
-    loaded.current.add(key);
-    const u = utvalg;
-    api.bucket(key, { stacks, filter, sort })
-      .then((assets) => { if (gjeldende.current === u) setData((d) => ({ ...d, [key]: assets })); })
-      .catch(() => { loaded.current.delete(key); });
-  }, [stacks, filter, sort, utvalg]);
-
-  const grid: GridBucket[] = (buckets ?? []).map((b) => ({ key: b.bucket, count: b.count, assets: data[b.bucket] }));
+  const lastVindu = useCallback((ider: string[]) => {
+    vindu.current = ider;
+    kø.current?.visVindu(ider);
+  }, []);
+  const buckets = liste?.utvalg === utvalg ? liste.buckets : null;
+  const grid = useMemo<GridBucket[]>(() => (buckets ?? []).map((b) => ({
+    key: b.bucket, count: b.count, assets: data[b.bucket],
+  })), [buckets, data]);
   const lookup = useCallback((id: string) => {
-    for (const k in data) { const a = data[k].find((x) => x.id === id); if (a) return a; }
+    for (const b of grid) { const a = b.assets?.find((x) => x.id === id); if (a) return a; }
     return undefined;
-  }, [data]);
+  }, [grid]);
 
-  return { buckets: grid, loading: buckets === null && !error, error, loadBucket, lookup };
+  return { buckets: grid, loading: buckets === null && !error, error, lastVindu, lookup };
 }
