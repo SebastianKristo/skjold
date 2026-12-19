@@ -22,6 +22,14 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'android-fem-faner',
+    versjon: '0.3.14',
+    tittel: 'Bøker ligger i Bibliotek',
+    tekst: 'Du finner lydbøkene og e-bøkene dine under Bibliotek. Det gir mer plass til de fem fanene i menyen.',
+    illustrasjon: 'merke',
+    plattformer: ['android'],
+  },
+  {
     id: 'eq-drag',
     versjon: '0.3.13',
     tittel: 'Juster equalizeren uten at siden flytter seg',
