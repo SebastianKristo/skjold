@@ -3,6 +3,14 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'ios-lukk-tastatur',
+    versjon: '1.2.9',
+    tittel: 'Legg bort tastaturet',
+    tekst: 'Trykk på det tomme feltet under teksten for å lukke tastaturet uten å legge til en ny linje.',
+    illustrasjon: 'skriveside',
+    plattformer: ['ios'],
+  },
+  {
     id: 'ios-glass-innstillinger',
     versjon: '1.2.8',
     tittel: 'Liquid Glass i innstillingene',
