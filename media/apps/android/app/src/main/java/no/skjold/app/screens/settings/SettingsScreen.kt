@@ -75,6 +75,9 @@ import no.skjold.app.nav.Navigator
 import no.skjold.app.ui.theme.SoraFamily
 import no.skjold.app.ui.theme.Skj
 import no.skjold.core.Skjold
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import no.skjold.core.api.userMessage
 import no.skjold.core.model.Device
 import no.skjold.core.model.Qualities
@@ -322,6 +325,19 @@ fun SettingsScreen(navigator: Navigator) {
                         FormLinkRow("Forespørsler", { navigator.requests() })
                     }
                     if (session.isAdmin) {
+                        FormButtonRow("Oppdater Media-serveren", {
+                            scope.launch {
+                                try {
+                                    val apps = graph.repo.skjoldApps().getValue("apps").jsonArray
+                                    val lab = apps.first { it.jsonObject["id"]?.jsonPrimitive?.content == "lab" }
+                                        .jsonObject.getValue("url").jsonPrimitive.content
+                                    require(lab.startsWith("https://"))
+                                    open(Uri.parse(lab).buildUpon().path("/oppdater/media").clearQuery().fragment(null).build().toString())
+                                } catch (_: Exception) {
+                                    snackbar.showSnackbar("Kunne ikke åpne Skjoldlab. Sjekk tilkoblingen i Skjold Cloud.")
+                                }
+                            }
+                        })
                         session.serverUrl?.let { url -> FormButtonRow("Åpne administrasjon i nettleseren", { open(url) }) }
                     }
                     FormButtonRow("Bytt server", {

@@ -198,3 +198,24 @@ test('Hendelser har samme høyde og faste knapper over feltene i Ny og Rediger',
   assert.match(sh, /Picker\("Varsel", selection: \$rem\)/);
   assert.match(sh, /if let back \{ s\.detId = back \}/);
 });
+
+test('Måned viser planen for valgt dag og bruker samme dato for nye hendelser', () => {
+  const month = code('Kalender/Sources/KalMonth.swift');
+  assert.match(month, /let key = pageAnchor \?\? s\.anchor/);
+  assert.match(month, /KalSelectedDay\(key: key\)/);
+  assert.match(month, /KalAgendaRows\(key: key\)/);
+  assert.match(month, /s\.go\(view: "uke", day: key\)/);
+  assert.match(month, /s\.newOn44\(day: key\)/);
+  assert.match(code('Kalender/Sources/KalNewEvent.swift'), /if view == "mnd" \{ return KalD\.valid\(anchor\) \? anchor : tk \}/);
+  for (const file of ['KalHeader', 'KalMonth', 'KalSettings']) {
+    assert.match(code('Kalender/Sources/' + file + '.swift'), /@AppStorage\("kal\.monthAgenda"\)/);
+  }
+});
+
+test('iPad gir måneden plass før sidepanelet og lar brukeren velge dagsliste eller tidslinje', () => {
+  const pad = code('Kalender/Sources/KalPad.swift');
+  assert.match(pad, /let available = geo\.size\.width - \(dayPane \? paneW \+ 1 : 0\)/);
+  assert.match(pad, /let canInline = available >= sideW \+ 472/);
+  const wide = code('Kalender/Sources/KalWideLayout.swift');
+  assert.match(wide, /if showList \{\s+KalAgendaRows\(key: key\)\s+\} else \{[\s\S]*?timeline/);
+});

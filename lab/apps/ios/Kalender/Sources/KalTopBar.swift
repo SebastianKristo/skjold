@@ -1,15 +1,7 @@
 import SwiftUI
 
-/* ---------------- Prompt 44: iPad – toppfeltet krymper aldri tittelen, og nytt «I dag»-ikon ---------------- */
-// Spesifikasjon: claude-code-kalender-ipad-topp-innlogging-hastighet.md (punkt 1) og claude-code-kalender-idag-ikon.md.
-// Fasit: Kalender.dc.html (toppfeltet, knappen «I dag»).
-// Årsak: tittelen delte plass med periodeknappene, «I dag», visningsvelgeren (6 valg), søk, Glimt og «+ Ny hendelse» og hadde
-// minimumScaleFactor/flex-shrink – med sidepanelet åpent (~520 pt mindre) ble den «UKE… 19…». Nå krymper tittelen aldri
-// (fixedSize, høyest prioritet), og plassen hentes fra knappene etter faktisk bredde i innholdsfeltet:
-//   ≥ 1500 som før · < 1500 Glimt bare orb, «+ Ny» · < 1280 visningsvelgeren blir meny («Uke ▾») ·
-//   < 1060 «+» rund (44) og «I dag» som kalender-ikon med dagens tall · < 900 tittelen på egen rad over verktøylinjen.
+// iPad har periodetittel og handlinger øverst, med visningsvalg på egen rad.
 
-/// Tittelen i to linjer: «UKE 43» (mono, rød) over «19.–25. oktober» (Newsreader 28). Aldri avkortet.
 struct KalTitle44: Equatable {
     let kicker: String
     let title: String
@@ -18,7 +10,7 @@ struct KalTitle44: Equatable {
         let A: Date = KalD.date(s.anchor)
         switch s.view {
         case "mnd":
-            return KalTitle44(kicker: KalD.months[KalD.month(A) - 1].uppercased(), title: String(KalD.year(A)))
+            return KalTitle44(kicker: String(KalD.year(A)), title: KalD.cap(KalD.months[KalD.month(A) - 1]))
         case "uke":
             let m0: Date = KalWeek35.start(A)
             return KalTitle44(kicker: "UKE " + String(KalWeek35.weekNo(m0)), title: range(m0, KalD.add(m0, 6)))
@@ -51,7 +43,6 @@ struct KalTier44: Equatable {
     var segmented: Bool { w >= 1280 }
     var wideNew: Bool { w >= 1060 }
     var todayPill: Bool { w >= 1060 }
-    var titleRow: Bool { w < 900 }
 }
 
 struct KalTop44: View {
@@ -62,12 +53,37 @@ struct KalTop44: View {
 
     var body: some View {
         let tier: KalTier44 = KalTier44(w: width)
-        let h: KalTitle44 = KalTitle44.make(s)
-        VStack(alignment: .leading, spacing: 4) {
-            if tier.titleRow {
-                KalTitleView44(h: h).padding(.leading, 56)
+        let h = KalTitle44.make(s)
+        VStack(spacing: 6) {
+            HStack(spacing: 6) {
+                Button { KalPad42Model.shared.toggleSide(inline: inline) } label: {
+                    Image(systemName: "sidebar.left").font(.title3).foregroundStyle(t.ink)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel("Sidepanel")
+                KalTitleView44(h: h)
+                Spacer(minLength: 0)
+                KalTopActions44(tier: tier)
             }
-            KalTopBar44(tier: tier, h: h, inline: inline)
+            HStack(spacing: 4) {
+                KalTopNav44(tier: tier, nav: s.view != "liste")
+                Spacer(minLength: 0)
+                if width >= 580 {
+                    KalViewPicker().frame(maxWidth: 400)
+                } else {
+                    KalTopViews44(tier: tier)
+                }
+                Menu {
+                    Picker("Oppsett", selection: Binding(get: { KalWide43.shared.mode }, set: { KalWide43.shared.choose($0) })) {
+                        ForEach(["tlf", "delt", "full"], id: \.self) { key in
+                            Text(KalWide43.names[key] ?? key).tag(key)
+                        }
+                    }
+                    Button("Innstillinger") { s.settingsOpen = true }
+                } label: {
+                    Image(systemName: "rectangle.split.3x1").foregroundStyle(t.ink)
+                        .frame(width: 44, height: 44)
+                }.accessibilityLabel("Oppsett på iPad")
+            }
         }
         .padding(.horizontal, 12)
         .padding(.top, 4)
@@ -87,14 +103,12 @@ struct KalTitleView44: View {
                     Text(h.kicker).font(KalFont.mono(10.5)).tracking(1.3).foregroundStyle(t.acc).lineLimit(1)
                     if s.syncing44 { KalSyncing44() }
                 }
-                Text(h.title).font(KalFont.serif(28)).foregroundStyle(t.ink).lineLimit(1)
+                Text(h.title).font(KalFont.serif(30)).foregroundStyle(t.ink).lineLimit(1).minimumScaleFactor(0.65)
             }
-            .fixedSize()
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .fixedSize()
-        .layoutPriority(3)
+        .layoutPriority(0)
         .accessibilityLabel(h.kicker + " " + h.title + ", zoom ut")
     }
 }
@@ -106,36 +120,6 @@ struct KalSyncing44: View {
     var body: some View {
         Text("Oppdaterer …").font(KalFont.ui(10.5, .semibold)).foregroundStyle(t.mut).lineLimit(1).fixedSize()
             .transition(.opacity)
-    }
-}
-
-struct KalTopBar44: View {
-    @Environment(\.kal) private var t
-    @MainActor private var s: KalStore { KalStore.shared }
-    let tier: KalTier44
-    let h: KalTitle44
-    let inline: Bool
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 8) {
-            sideButton
-            if !tier.titleRow { KalTitleView44(h: h) }
-            KalTopNav44(tier: tier, nav: s.view != "liste")
-            Spacer(minLength: 6)
-            KalTopViews44(tier: tier)
-            KalTopActions44(tier: tier)
-        }
-    }
-
-    private var sideButton: some View {
-        Button(action: { KalPad42Model.shared.toggleSide(inline: inline) }) {
-            Image(systemName: "sidebar.left").font(.system(size: 18, weight: .semibold)).foregroundStyle(t.ink)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .hoverEffect(.highlight)
-        .accessibilityLabel("Sidepanel")
     }
 }
 

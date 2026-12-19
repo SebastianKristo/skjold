@@ -245,6 +245,7 @@ function AppPicker({ onClose }: { onClose: () => void }) {
     (mål && !mål.disabled ? mål : rot.current?.querySelector<HTMLButtonElement>('[data-fokus="blyant"]'))?.focus();
     setFokus(null);
   }, [fokus, valgte, redigerer]);
+  const lab = apps.find(a => a.id === 'lab')?.url;
   const { favoritter, resten } = delFavoritter(apps, valgte);
   const ider = favoritter.map((a) => a.id);
   const endre = (liste: string[] | null, tekst: string, f: string | null) => {
@@ -340,6 +341,7 @@ function AppPicker({ onClose }: { onClose: () => void }) {
           </div>
         </section>
       )}
+      {lab?.startsWith('https://') && <p class="appvelger-fot"><a href={new URL('/oppdater/drive', lab).href} target="_blank" rel="noopener noreferrer">Oppdater Drive-serveren i Skjoldlab</a></p>}
       {!cloudUrl && (
         <p class="appvelger-fot dempet">
           Koble Drive til Skjold Cloud for å åpne de andre tjenestene herfra.

@@ -62,15 +62,41 @@ Spillerne håndhever egne volumgrenser. Gruppevolum krever at alle medlemmene
 er kjente Skjold-enheter som er slått på og ikke dempet. Ved en delvis feil
 kan noen rom allerede ha endret volum. Kontroller nivåene før du prøver igjen.
 
+## Måling og testlyd
+
+På iPhone og Android velger du **Skjold → enhet → Kilder og brytere →
+Rom og høyttalere**. Sett musikken på pause og start med lavt volum.
+Test venstre og høyre hver for seg eller lytt til rosa støy i stereo.
+
+- **Rom** spiller en testlyd. Hold mobilen i ørehøyde og gjenta rundt
+  sitteplassen. Se gjennom filtrene og velg **Lagre og bruk**. Du kan også
+  importere en JSON-fil med 1–8 filtre, for eksempel `[{"f":80,"q":4,"g":-3}]`.
+- **Lytteplass** måler nivå og forsinkelse per kanal. Lagre høyttaleroppsettet
+  først. Godkjenning endrer også tilkoblede høyttalere i oppsettet.
+- **Høyttaler** måler én høyttaler om gangen fra omtrent en meter, med
+  valgfri nærfeltmåling av bassen. Velg mikrofonprofil først. Opplasting av
+  en kalibreringsfil (.txt, .cal eller .frd med frekvens og dB) erstatter
+  kalibreringen på enheten straks. Filter- og kalibreringsfiler kan være opptil 256 kB.
+
+Mobilen trenger mikrofontilgang og sender opptaket over lokalnettet til
+enheten for analyse. Du kan avbryte opptaket. Testlyden kan spille ferdig.
+Måleresultatene brukes først ved lagring. Egen profil deles ikke med Cloud.
+Bytter du måletype, forkastes det usendte filterforslaget i appen.
+
 ## Surround og programtillegg
 
 - Velg romlig lyd for å bruke stereo eller virtuell surround på to høyttalere.
+  Juster styrke, avstand, lytteplass og bredde foran ved surround.
+- Under **Installerte tillegg** kan du redigere vanlige felt eller hente en
+  JSON-fil som `{"id":"mitt-tillegg","settings":{"nivaa":2}}`. Kontroller
+  feltene merket «Endret» før du lagrer. Passord og aktivering importeres ikke.
+  Du kan også hente bare romfiltrene fra en Skjold-sikkerhetskopi under **Rom**.
 - Under høyttalerplassering velger du 2.0, 3.0 eller 5.1. Velg enhet og
   fysisk utgang for hver plass. Samme utgang kan ikke stå på to plasser.
   Lagre oppsettet før måling. Subwoofer konfigureres separat i webappen.
 - Minst tre forskjellige enheter med mikrofon kan måle hverandre. Målingen
   spiller hørbare testtoner og bruker enhetenes mikrofoner. Se gjennom
-  resultatet i enhetens webapp før du tar innstillingene i bruk.
+  resultatet i appen før du tar innstillingene i bruk.
 - Plassering beskriver hvor høyttalerne står. En synkronisert stereogruppe
   blir ikke en dekoder for separate 5.1-kanaler ved å velge 5.1 her.
 - Skjold-tillegg kan slås av og på der enheten støtter det. Noen krever
@@ -106,3 +132,7 @@ Uten tilgang kan du hente en kode under **Koble enhet** på kontosiden eller vel
 ### Squeezebox
 
 Under **Andre høyttalere → Lyrion** kan du pause, spille og dra i volumlinjen på kortet. Trykk på romnavnet eller bildet for å åpne spilleren. Der kan du dempe lyden, bytte spor og spole i spor med kjent varighet. **Velg som utgang** flytter Musikk-køen til spilleren. Å åpne siden endrer ikke køen. Dette gjelder også spillere funnet med en lokal Lyrion-adresse.
+
+### Justere equalizeren
+
+Dra på et bånd for å justere nivået. Siden står stille under draget. Slipp for å lagre, eller dra mellom båndene for å rulle videre. Pluss og minus justerer ett dB om gangen.

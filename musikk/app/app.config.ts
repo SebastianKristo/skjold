@@ -48,7 +48,7 @@ const config: ExpoConfig = {
   name: 'Skjold Musikk',
   slug: 'skjold-klang',
   scheme: 'skjoldklang',
-  version: '0.3.12',
+  version: '0.3.15',
   orientation: 'default',
   icon: './assets/icon.png',
   userInterfaceStyle: 'dark',
@@ -107,9 +107,9 @@ const config: ExpoConfig = {
     'expo-secure-store',
     ['expo-camera', { cameraPermission: 'Skjold Musikk bruker kameraet til å skanne QR-koden på Skjold-enheten.', recordAudioAndroid: false, barcodeScannerEnabled: true }],
     ['expo-image-picker', { photosPermission: 'Klang bruker et bilde du velger som profilbilde.', cameraPermission: 'Skjold Musikk bruker kameraet til å skanne QR-koden på Skjold-enheten.', microphonePermission: false }],
-    ['expo-audio', { microphonePermission: 'Skjold Musikk bruker mikrofonen når du søker med stemmen.', recordAudioAndroid: true, enableBackgroundPlayback: true }],
+    ['expo-audio', { microphonePermission: 'Skjold Musikk bruker mikrofonen når du søker med stemmen eller måler rom og høyttalere.', recordAudioAndroid: true, enableBackgroundPlayback: true }],
     // Søk med stemmen (mikrofonen i søkefeltet): systemets egen talegjenkjenning.
-    ['expo-speech-recognition', { microphonePermission: 'Skjold Musikk bruker mikrofonen når du søker med stemmen.', speechRecognitionPermission: 'Skjold Musikk gjør om det du sier til søketekst.', androidSpeechServicePackages: ['com.google.android.googlequicksearchbox', 'com.google.android.tts'] }],
+    ['expo-speech-recognition', { microphonePermission: 'Skjold Musikk bruker mikrofonen når du søker med stemmen eller måler rom og høyttalere.', speechRecognitionPermission: 'Skjold Musikk gjør om det du sier til søketekst.', androidSpeechServicePackages: ['com.google.android.googlequicksearchbox', 'com.google.android.tts'] }],
     ['expo-splash-screen', { image: './assets/splash-icon.png', imageWidth: 160, backgroundColor: BG, resizeMode: 'contain' }],
     // Tillat http til serveren på hjemmenettet også på Android.
     ['expo-build-properties', { android: { usesCleartextTraffic: true } }],

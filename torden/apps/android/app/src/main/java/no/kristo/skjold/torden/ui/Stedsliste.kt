@@ -62,6 +62,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import no.kristo.skjold.torden.data.Api
 import kotlinx.coroutines.delay
 import no.kristo.skjold.torden.data.Sted
 import no.kristo.skjold.torden.data.Torden
@@ -74,6 +77,7 @@ import no.kristo.skjold.torden.data.TordenFeil
 
 @Composable
 fun Stedsliste(lukk: () -> Unit, apne: (String) -> Unit, smal: Boolean = false, valgt: String? = null) {
+    val omfang = rememberCoroutineScope()
     val kontekst = LocalContext.current
     val fokus = LocalFocusManager.current
     var sok by remember { mutableStateOf("") }
@@ -149,6 +153,21 @@ fun Stedsliste(lukk: () -> Unit, apne: (String) -> Unit, smal: Boolean = false, 
                             if (Torden.erLokal) {
                                 MenyValg("Logg inn") { meny = false; Torden.tilInnlogging() }
                             } else {
+                                MenyValg("Oppdater Torden-serveren") {
+                                    meny = false
+                                    omfang.launch {
+                                        try {
+                                            val apps = Api.hentObjekt("/api/apps").getJSONArray("apps")
+                                            val lab = (0 until apps.length()).map { apps.getJSONObject(it) }
+                                                .first { it.optString("id") == "lab" }.getString("url")
+                                            require(lab.startsWith("https://"))
+                                            val side = android.net.Uri.parse(lab).buildUpon().path("/oppdater/torden").clearQuery().fragment(null).build()
+                                            kontekst.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, side))
+                                        } catch (_: Exception) {
+                                            android.widget.Toast.makeText(kontekst, "Kunne ikke åpne Skjoldlab", android.widget.Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                }
                                 MenyValg("Bytt server") { meny = false; Torden.byttServer() }
                                 MenyValg("Logg ut", farge = T.rod) { meny = false; Torden.loggUt() }
                             }

@@ -523,7 +523,12 @@ struct KalLogin41View: View {
         ScrollView {
             VStack(spacing: 18) {
                 Spacer(minLength: 40)
-                KalAppIconView(size: 84)
+                HStack {
+                    KalAppIconView(size: 40)
+                    Text("Skjold Kalender").font(.headline).foregroundStyle(t.ink)
+                    Spacer()
+                }.frame(maxWidth: 380)
+                KalBear(size: m.phase == "start" ? 132 : 72)
                 VStack(spacing: 6) {
                     Text(title).font(KalFont.serif(30)).foregroundStyle(t.ink).multilineTextAlignment(.center)
                     if !subtitle.isEmpty {

@@ -14,7 +14,7 @@ test('vis bare støttet maskinvare og respekter av-status', () => {
 test('vis kun Skjold-tillegg og behold ikke hele konfigurasjonen', () => {
   const plugins = [{ id:'xtc', src:'skjold', enabled:true, name:'Lyd', cfg:{ mode:'surround', surround:35, ekstra:123 } },
     { id:'test', src:'lyrion', enabled:true, name:'Annet' }, { id:'../', src:'skjold', enabled:true, name:'Ukjent' }];
-  assert.deepEqual(tillegg({ plugins }), [{ id:'xtc', navn:'Lyd', pa:true, modus:'surround', styrke:35 }]);
+  assert.deepEqual(tillegg({ plugins }), [{ id:'xtc', navn:'Lyd', pa:true, modus:'surround', stereo:{}, styrke:35 }]);
 });
 test('behold eksisterende utganger og avvis dobbeltbruk', () => {
   const par = kanaler('2.0', []);
