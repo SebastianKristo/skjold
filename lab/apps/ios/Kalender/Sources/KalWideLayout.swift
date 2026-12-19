@@ -114,7 +114,7 @@ struct KalLayoutStep43: View {
                             .frame(minHeight: 44)
                     }
                     .buttonStyle(.plain)
-                    Text("Kan endres i Innstillinger → Generelt → Oppsett på iPad og Fold").font(KalFont.ui(12.5)).foregroundStyle(t.mut2)
+                    Text("Kan endres i Innstillinger → Visning og utseende → Oppsett på iPad og Fold").font(KalFont.ui(12.5)).foregroundStyle(t.mut2)
                         .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: 360)
@@ -389,7 +389,7 @@ struct KalDayBlock43: View {
     }
 }
 
-/* ---------- Innstillinger → Generelt → Oppsett på iPad og Fold + Programvareoppdatering (iOS) ---------- */
+/* ---------- Innstillinger → Visning og utseende → Oppsett på iPad og Fold + Programvareoppdatering (iOS) ---------- */
 
 struct KalWideSettings43: View {
     @MainActor private var w: KalWide43 { KalWide43.shared }
