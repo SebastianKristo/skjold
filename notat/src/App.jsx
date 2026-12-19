@@ -4,6 +4,7 @@ import { C, EVENTS, INBOX, BLOCK_TYPES, BLOCK_COLORS, seedPages, seedRows, seedR
 import { Icon, LineIcon, Wordmark, Mark, SkrivIkon, GlimtLogo } from './icons.jsx';
 import KiOppsett from './KiOppsett.jsx';
 import { kiNavn, kiGrupper, kiMangler } from './kiModeller.mjs';
+import { useBrett, BrettPanel, BrettTopp, BrettVerktøy, ArkivIkon } from './Brett.jsx';
 import { usePrefs } from './prefs.js';
 import { configureApi, api, fileUrl, uploadFile, pickFile, refreshFileKey, fileKeyState } from './api.js';
 import { printPages, pageToMd, download as saveFile } from './io.js';
@@ -246,9 +247,14 @@ function Arbeidsflate({ økt, bytt }) {
   const FANER = nøkkel('marg:faner'), SAMTALER = nøkkel('marg:samtaler');
   const [lagringsfeil, settLagringsfeil] = useState(false);
   const [lagerVarsel, varsle] = useState(false);
-  const wide = useWide();
+  const bredtVindu = useWide();
   const [nbOppsett] = useState(erNettbrett);
-  const nettbrett = wide && nbOppsett;
+  const [prefs, setPref] = usePrefs();
+  const androidVisning = useBrett(platform() === 'android', prefs.brett);
+  const brett = androidVisning === 'brett';
+  const wide = androidVisning ? androidVisning !== 'telefon' : bredtVindu;
+  const nettbrett = brett || (wide && nbOppsett);
+  const [brettFane, settBrettFane] = useState('sider');
   const [data, setData] = useState(() => ({
     ...withIds(økt.data ? migrate(økt.data) : fresh()), server: økt.server
   }));
@@ -264,8 +270,10 @@ function Arbeidsflate({ økt, bytt }) {
     // Telefonen gjenbruker rullefeltet fra Hjem. Start et nytt ark øverst.
     if (platform() === 'android' && screen === 'page' && mobilRull.current) mobilRull.current.scrollTop = 0;
   }, [screen, pageId]);
-  const go = loc => setTabs(ts => ts.map(t => t.id !== cur.id || (t.screen === loc.screen && t.pageId === (loc.pageId ?? t.pageId)) ? t
+  const go = loc => {
+    setTabs(ts => ts.map(t => t.id !== cur.id || (t.screen === loc.screen && t.pageId === (loc.pageId ?? t.pageId)) ? t
     : { ...t, pageId: t.pageId, ...loc, back: [...t.back, { screen: t.screen, pageId: t.pageId }].slice(-50), fwd: [] }));
+  };
   const setScreen = s => go({ screen: s });
   const goBack = () => setTabs(ts => ts.map(t => t.id !== cur.id || !t.back.length ? t : { ...t, ...t.back[t.back.length - 1], back: t.back.slice(0, -1), fwd: [{ screen: t.screen, pageId: t.pageId }, ...t.fwd] }));
   const goFwd = () => setTabs(ts => ts.map(t => t.id !== cur.id || !t.fwd.length ? t : { ...t, ...t.fwd[0], fwd: t.fwd.slice(1), back: [...t.back, { screen: t.screen, pageId: t.pageId }] }));
@@ -278,7 +286,6 @@ function Arbeidsflate({ økt, bytt }) {
   const [nbMeny, setNbMeny] = useState(false);          // nettbrett: profilmenyen (glass) øverst i sidestolpen
   const [handlinger, setHandlinger] = useState(false);  // nettbrett: arket «Handlinger» fra ··· i toppfeltet
   const [nbInnMeny, setNbInnMeny] = useState(false);    // nettbrett: ··· over innboksen i sidestolpen
-  const [prefs, setPref] = usePrefs();
   const [modal, setModal] = useState(null);     // { type: 'share' | 'history' | 'analytics' | 'meeting' | 'automations' | 'templates' }
   const [cover, setCover] = useState(false);
   const [comments, setComments] = useState(false);
@@ -466,7 +473,7 @@ function Arbeidsflate({ økt, bytt }) {
   // Mobil og iPad: linjen du skriver på skal ikke havne bak tastaturet (også snarveislinja på iPad), verktøylinjen
   // eller /-menyen. Appvisningen krymper ikke for tastaturet (src/tastatur.js), så her rulles bare innholdet.
   useEffect(() => {
-    if ((wide && !vp.kb) || !edit.typing) return;
+    if ((wide && !brett && !vp.kb) || !edit.typing) return;
     const keep = () => requestAnimationFrame(() => {
       const el = document.activeElement; if (!el?.isContentEditable) return;
       const sel = window.getSelection(); let r = sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
@@ -483,7 +490,7 @@ function Arbeidsflate({ økt, bytt }) {
     keep();
     document.addEventListener('input', keep);
     return () => document.removeEventListener('input', keep);
-  }, [wide, edit.typing, edit.blk, vp.kb, vp.h, slash]);
+  }, [wide, brett, edit.typing, edit.blk, vp.kb, vp.h, slash]);
   useEffect(() => { // favicon følger valgt appikon
     const svg = iconRef.current?.innerHTML; if (!svg) return;
     let l = document.querySelector('link[rel=icon]'); if (!l) { l = document.createElement('link'); l.rel = 'icon'; document.head.appendChild(l); }
@@ -570,6 +577,7 @@ function Arbeidsflate({ økt, bytt }) {
 
   const open = (id, how) => {
     if (!alive(id)) return;
+    if (brett) setExp(x => ({ ...x, ...Object.fromEntries(crumbs(id).map(k => [k,true])) }));
     const loc = { screen: pages[id].db ? 'db' : 'page', pageId: id };
     if (how === 'tab') newTab(loc); else go(loc);
     setMenu(false); setAi(false); setSlash(null); setPeek(null); setComments(false);
@@ -1115,7 +1123,7 @@ function Arbeidsflate({ økt, bytt }) {
     window.addEventListener('pointermove', mv, { passive: false }); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
   };
   // Menyer som skal ligge over tastaturet på mobil (/-menyen, lenkemenyen): festet nederst, over verktøylinjen
-  const toolbarOn = !wide && isPg && !!edit.blk && !locked && !blockMenu && !mathEd;
+  const toolbarOn = !brett && !wide && isPg && !!edit.blk && !locked && !blockMenu && !mathEd;
   const docked = (h = 360) => ({ position: 'fixed', top: 'auto', left: 8, right: 8, width: 'auto', zIndex: 40, maxHeight: Math.max(160, Math.min(h, vp.h * .5)),
     bottom: vp.kb > 0 ? vp.kb + (toolbarOn ? (nySkriv ? 62 : 56) : 8) : `calc(${toolbarOn ? (nySkriv ? 62 : 56) : 8}px + env(safe-area-inset-bottom))` });
 
@@ -1190,7 +1198,7 @@ function Arbeidsflate({ økt, bytt }) {
           <span style={{ fontWeight: 500, textDecoration: 'underline', textDecorationColor: 'var(--s7)', textUnderlineOffset: 3, color: t?.trashed || !t ? 'var(--faint)' : 'var(--text)' }}>{t ? t.title || 'Uten tittel' : 'Slettet side'}</span></div>); }
       case 'dbview': { const dbp = pages[b.db], sc = dbp?.schema || { views: [] };
         return wrap(<div contentEditable={false} style={{ margin: '6px 0' }}>
-          <Database inline dbId={b.db} pages={pages} people={people} wide={wide} ops={dbOps}
+          <Database inline dbId={b.db} pages={pages} people={people} wide={wide && !brett} ops={dbOps}
             views={b.views || sc.views} viewId={b.viewId} setViewId={v => updBlock(i, { viewId: v })}
             setViews={f => b.views ? updPage(pageId, p => ({ ...p, blocks: p.blocks.map(x => x.id === b.id ? { ...x, views: f(x.views) } : x) })) : setSchema(b.db, s => ({ ...s, views: f(s.views) }))}
             title={dbp && <span style={{ display: 'flex', gap: 8, alignItems: 'center' }} onClick={e => e.stopPropagation()}><span onClick={() => open(b.db)} style={{ cursor: 'pointer' }}><PageIcon icon={dbp.icon} size={19} /></span>
@@ -1297,7 +1305,7 @@ function Arbeidsflate({ økt, bytt }) {
       {page.icon !== 'doc' || locked ? <div onClick={() => !locked && setPicker({ id: pageId, inline: true })} title="Endre ikon" style={{ marginTop: page.cover ? -40 : 0, marginBottom: 8, cursor: locked ? 'default' : 'pointer', display: 'inline-block', position: 'relative', zIndex: 2 }}><PageIcon icon={page.icon} size={72} /></div> : null}
       {/* Telefon: ikon, omslag og kommentar ligger under ⋯ (ingen verktøylinje på siden); kommentarene vises når de finnes */}
       {!wide && !locked && (n => n > 0 && <span className="press" onClick={() => setComments(true)} style={{ ...ghost, display: 'inline-flex', alignItems: 'center', gap: 6, margin: '0 0 6px -8px', fontFamily: 'var(--font)' }}><Icon.chat size={16} />{n} {n === 1 ? 'kommentar' : 'kommentarer'}</span>)(kommentarerPa(page).filter(c => !c.resolved).length)}
-      {!locked && wide && <div className="head-actions" style={{ display: 'flex', gap: 2, marginBottom: 4, minHeight: 28, flexWrap: 'wrap', fontFamily: 'var(--font)' }}>
+      {!locked && wide && !brett && <div className="head-actions" style={{ display: 'flex', gap: 2, marginBottom: 4, minHeight: 28, flexWrap: 'wrap', fontFamily: 'var(--font)' }}>
         {page.icon === 'doc' && <span className="press" onClick={() => setPicker({ id: pageId, inline: true })} style={ghost}>☺ Legg til ikon</span>}
         {!page.cover && <span className="press" onClick={() => updPage(pageId, p => ({ ...p, cover: 'linear-gradient(135deg,#3a2a10,#d9a441)' }))} style={ghost}>🖼 Legg til forsidebilde</span>}
         <span className="press" onClick={() => setComments(true)} style={ghost}>💬 {(n => n ? `${n} ${n === 1 ? 'kommentar' : 'kommentarer'}` : 'Legg til en kommentar')(kommentarerPa(page).filter(c => !c.resolved).length)}</span>
@@ -1312,7 +1320,7 @@ function Arbeidsflate({ økt, bytt }) {
     </div>
     <Editable tittel readOnly={locked} text={page.title} placeholder={page.rowOf ? 'Uten tittel' : 'Ny side'} autoFocus={focus === 'title'} style={{ fontSize: wide ? 'clamp(30px, 3.2vw, 40px)' : 34, fontWeight: nySkriv ? 800 : 700, lineHeight: 1.18, letterSpacing: wide ? undefined : '-.02em', marginBottom: 12 }}
       onChange={t => updPage(pageId, p => ({ ...p, title: t }))} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); const b = page.blocks[0]; if (b) { const id = b.id || uid(); updBlock(0, { id }); setFocus(id); } else insertBlock(0, { id: uid(), type: 'p', text: '' }); } }} />
-    {page.rowOf && pages[page.rowOf] && <div style={{ fontFamily: 'var(--font)' }}><RowProps rowId={pageId} row={page} pages={pages} people={people} ops={dbOps} locked={locked} />
+    {page.rowOf && pages[page.rowOf] && <div className={brett ? "br-egenskaper" : undefined} style={{ fontFamily: 'var(--font)' }}><RowProps rowId={pageId} row={page} pages={pages} people={people} ops={dbOps} locked={locked} />
       {kommentarerPa(page).length ? null : <div style={{ height: 1, background: 'var(--line2)', margin: '10px 0 14px' }} />}</div>}
     {(page.props || []).map((p, i) => <div key={i} style={{ display: 'flex', alignItems: 'center', height: 34 }}><span style={{ width: 110, color: 'var(--muted)', fontSize: 15 }}>{p.k}</span>{pill(p.v, p.c)}</div>)}
     {(page.props || []).length > 0 && <div style={{ height: 1, background: 'var(--line2)', margin: '14px 0 10px' }} />}
@@ -1347,6 +1355,7 @@ function Arbeidsflate({ økt, bytt }) {
       {children(pageId).map(id => <div key={id} className="press" onClick={() => open(id)} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '7px 4px', borderRadius: 6, cursor: 'pointer', fontSize: 15.5 }}>
         <span style={{ width: 24, display: 'grid', placeItems: 'center', color: 'var(--muted2)' }}><PageIcon icon={pages[id].icon} size={18} /></span><span style={{ textDecoration: 'underline', textDecorationColor: 'var(--s7)', textUnderlineOffset: 3 }}>{pages[id].title || 'Uten tittel'}</span></div>)}
     </div>}
+    {brett && !locked && !page.shared && <button className="br-under" onClick={() => newPage(pageId)}><Icon.plus size={18}/>Ny underside</button>}
     {(bl.linked.length > 0 || bl.mentions.length > 0) && <div style={{ marginTop: 22, borderTop: '1px solid var(--line2)', paddingTop: 12, fontFamily: 'var(--font)' }}>
       {bl.linked.length > 0 && <><div style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)', marginBottom: 4 }}>Lenket fra · {bl.linked.length}</div>
         {bl.linked.map(id => { const p = pages[id], line = linkingBlock(p, pageId, idx);
@@ -1360,13 +1369,13 @@ function Arbeidsflate({ økt, bytt }) {
   </div>; };
 
   const DbView = () => { const sc = page.schema || { views: [] };
-    return <div style={{ padding: wide ? '0 56px 40px' : '0 20px 30px' }}>
+    return <div style={{ padding: brett ? '0 14px 40px' : wide ? '0 56px 40px' : '0 20px 30px' }}>
       <div className="page-head" style={{ position: 'relative', paddingTop: wide ? 56 : 26 }}>
         <div onClick={() => !locked && setPicker({ id: pageId, inline: true })} style={{ display: 'inline-block', cursor: 'pointer', color: 'var(--muted2)', marginBottom: 6 }}><PageIcon icon={page.icon} size={48} /></div>
         {picker?.inline && picker.id === pageId && <EmojiPicker custom={data.customEmoji || []} style={{ left: 0, top: 110 }} onClose={() => setPicker(null)} onPick={e => { updPage(pageId, p => ({ ...p, icon: e })); setPicker(null); }} onRemove={() => { updPage(pageId, p => ({ ...p, icon: 'db' })); setPicker(null); }} />}
       </div>
       <Editable readOnly={locked} text={page.title} placeholder="Ny database" autoFocus={focus === 'title'} style={{ fontSize: wide ? 34 : 28, fontWeight: 700, lineHeight: 1.2, marginBottom: 14 }} onChange={t => updPage(pageId, p => ({ ...p, title: t }))} onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), e.currentTarget.blur())} />
-      {page.schema ? <Database dbId={pageId} pages={pages} people={people} wide={wide} ops={dbOps} views={sc.views} viewId={page.activeView} setViewId={v => updPage(pageId, p => ({ ...p, activeView: v }))}
+      {page.schema ? <Database dbId={pageId} pages={pages} people={people} wide={wide && !brett} ops={dbOps} views={sc.views} viewId={page.activeView} setViewId={v => updPage(pageId, p => ({ ...p, activeView: v }))}
         setViews={f => setSchema(pageId, s => ({ ...s, views: f(s.views) }))} />
         : <div style={{ color: 'var(--muted)' }}>Denne databasen er delt med deg, men radene ligger hos eieren.</div>}
     </div>; };
@@ -1809,6 +1818,15 @@ function Arbeidsflate({ økt, bytt }) {
 
   if (wide) {
     const sbHidden = !!prefs.sbHidden;
+    const visPanel = vis => setPref('sbHidden', !vis);
+    const velgFane = f => { settBrettFane(f); visPanel(true); setNbInnMeny(false); };
+    const brIx = edit.blk ? (page.blocks || []).findIndex(b => b.id === edit.blk) : -1;
+    const nyBlokk = type => {
+      const i = brIx < 0 ? (page.blocks || []).length : brIx + 1;
+      const id = uid();
+      insertBlock(i, { id, type, text: '' }, true);
+      setSlashQ(''); setSlashSel(0); setSlash(type === 'p' ? i : null);
+    };
     const sbW = Math.min(420, Math.max(220, prefs.sbWidth || 300));
     const isMac = /Mac/.test(navigator.platform) && /Electron/.test(navigator.userAgent);
     const macTaster = /Mac|iPad|iPhone/.test(navigator.platform);
@@ -1860,10 +1878,10 @@ function Arbeidsflate({ økt, bytt }) {
     // ---------- nettbrett (iPad og Android-nettbrett) ----------
     // Sidestolpen har fire faner (Hjem, Chat, Kalender, Innboks) som runde knapper øverst, og en glassrad nederst.
     const NB_FANER = [['hjem', 'Hjem', Icon.home], ['chat', 'Chat', Icon.chat], ['kal', 'Kalender', Icon.cal], ['innboks', 'Innboks', Icon.inbox]];
-    const nbFane = NB_FANER.some(f => f[0] === prefs.sbFane) ? prefs.sbFane : 'hjem';
+    const nbFane = brett ? brettFane : NB_FANER.some(f => f[0] === prefs.sbFane) ? prefs.sbFane : 'hjem';
     const nbRad = (key, ic, tekst, f, extra) => <div key={key} className="press nb-rad" role="button" onClick={f}><span className="ik">{ic}</span><span className="tx">{tekst}</span>{extra}</div>;
     const nbTom = t => <div style={{ padding: '10px 22px', fontSize: 14.5, color: 'var(--muted)', lineHeight: 1.5 }}>{t}</div>;
-    const nbHjem = nettbrett && <>
+    const nbHjem = nettbrett && !brett && <>
       <div>{sectionHead('Nylige')}{!closed.Nylige && (data.recent.filter(alive).length ? data.recent.filter(alive).slice(0, 8).map(id => treeRow(id)) : nbTom('Sidene du åpner, dukker opp her.'))}</div>
       <div>{sectionHead('Favoritter')}{!closed.Favoritter && (favs.length ? favs.map(id => treeRow(id)) : nbTom('Trykk på stjernen øverst på en side for å legge den her.'))}</div>
       <div>{sectionHead('Delt', <span className="press sb-pluss nb-mer" title="Del en side" onClick={() => isPg ? setModal({ type: 'share' }) : (setSettingsTab('personer'), setSettings(true))}>···</span>)}
@@ -1925,7 +1943,7 @@ function Arbeidsflate({ økt, bytt }) {
       nbSpor: { gruppe: 'nbBunn', deler: [{ bilde: true, symbol: 'sparkles', tekst: 'Spør KI', dempet: true, venstre: true, f: nbSpor }] },
       nbNy: { gruppe: 'nbBunn', deler: [{ symbol: 'square.and.pencil', etikett: 'Ny side', f: nbNy }] },
     } : {};
-    const nbAside = nettbrett && <aside className="sidebar nb-sidestolpe" style={{ width: sbW, flex: 'none', position: 'relative', boxShadow: 'inset -1px 0 0 var(--line)', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+    const nbAside = nettbrett && !brett && <aside className="sidebar nb-sidestolpe" style={{ width: sbW, flex: 'none', position: 'relative', boxShadow: 'inset -1px 0 0 var(--line)', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       <div className="nb-faner" role="tablist" aria-label="Sidestolpen">
         <button type="button" className={'press nb-rund nb-profil' + (nbMeny === true ? ' på' : '')} aria-label="Profil og arbeidsområde" aria-haspopup="menu" onClick={() => setNbMeny(m => m === true ? false : true)}><MyAvatar email={sync.auth.email} size={34} bg="var(--s4)" /></button>
         {NB_FANER.map(([k, l, Ic]) => <button key={k} type="button" role="tab" aria-selected={nbFane === k} aria-label={l} title={l} className={'press nb-rund' + (nbFane === k ? ' på' : '')} onClick={() => { setPref('sbFane', k); setNbInnMeny(false); }}>
@@ -1941,6 +1959,9 @@ function Arbeidsflate({ økt, bytt }) {
     </aside>;
     // Profilmenyen (glass): arbeidsområde, innstillinger, frakoblede sider, medlemmer, papirkurv og hjelp
     const nbProfil = [
+      ...(brett ? [['Hjem', <Icon.home size={20} />, () => setScreen('home')],
+        ['Sidekart', <Icon.graph size={20}/>, () => setScreen('graph')],
+        ['Søk i alle sider', <Icon.search size={20}/>, nbSok]] : []),
       ['Bytt arbeidsområde', <Icon.swap size={20} />, () => { setSettingsTab('generelt'); setSettings(true); }], null,
       ['Innstillinger', <Icon.gear size={20} />, () => setSettings(true)],
       ['Offline-sider', <Icon.offline size={20} />, () => setModal({ type: 'offline' })],
@@ -1955,7 +1976,7 @@ function Arbeidsflate({ økt, bytt }) {
         {nbProfil.map((v, i) => v ? <div key={v[0]} role="menuitem" className="press gm-rad nb-mrad" onClick={() => { setNbMeny(false); v[2](); }}><span className="ik">{v[1]}</span>{v[0]}</div> : <div key={'s' + i} className="gm-sep" />)}
       </div></>;
     // Toppfeltet: skjul sidestolpen, tilbake og frem, sideikon og tittel (eller brødsmuler). Del, stjerne og ··· til høyre.
-    const nbTopp = nettbrett && <div className="nb-topp">
+    const nbTopp = nettbrett && !brett && <div className="nb-topp">
       {iconBtn(sbHidden ? 'Vis sidestolpen' : 'Skjul sidestolpen', <Icon.panel size={22} />, () => setPref('sbHidden', !sbHidden))}
       {iconBtn('Tilbake', <Icon.arrowLeft size={21} />, goBack, null, !cur.back.length)}
       {iconBtn('Frem', <Icon.arrowRight size={21} />, goFwd, null, !cur.fwd.length)}
@@ -1980,12 +2001,16 @@ function Arbeidsflate({ økt, bytt }) {
       const grupper = [
         [['Legg til i favoritter', <Icon.star size={21} on={p.fav} />, () => updPage(id, x => ({ ...x, fav: !x.fav })), null, p.fav ? 'Fjern fra favoritter' : null],
           ['Del', <Icon.share2 size={21} />, () => setModal({ type: 'share' })],
+          ...(brett && !delt && !p.rowOf ? [[p.arkivert ? 'Ta ut av arkiv' : 'Arkiver side', <ArkivIkon/>, () => {
+            updPage(id, x => ({ ...x, arkivert: !x.arkivert })); velgFane(p.arkivert ? 'sider' : 'arkiv');
+          }]] : []),
           ['Kopier lenke', <Icon.link size={21} />, () => copyLink(id)],
           ['Kopier sideinnhold', <Icon.clipboard size={21} />, () => { navigator.clipboard?.writeText((p.title || '') + '\n\n' + pageText(p)); showToast('Innholdet er kopiert'); }],
           ...(delt ? [] : [['Dupliser', <Icon.dup size={21} />, () => duplicate(id)], ['Flytt til', <Icon.move size={21} />, () => setModal({ type: 'move', id })]]),
           ...(p.db || p.shared ? [] : [['Flytt til papirkurven', <Icon.trash size={21} />, () => deletePage(id), null, null, true]])],
         [['Tilgjengelig mens du er frakoblet', <Icon.offline size={21} />, () => { updPage(id, x => ({ ...x, offline: !x.offline })); showToast(p.offline ? 'Ikke lenger merket for frakoblet bruk' : 'Siden holdes klar på enheten'); }, bryter(!!p.offline)]],
         [[p.cover ? 'Endre forsidebilde' : 'Legg til forsidebilde', <Icon.image size={21} />, () => p.cover ? setCover(true) : updPage(id, x => ({ ...x, cover: 'linear-gradient(135deg,#3a2a10,#d9a441)' }))],
+          ...(brett ? [['Endre ikon', <Icon.smil size={21}/>, () => setPicker({ id, inline: true })]] : []),
           ['Legg til en kommentar', <Icon.commentPlus size={21} />, () => { setCommentQuote(''); setComments(true); }],
           [prefs.nbSmuler ? 'Skjul brødsmulenavigering' : 'Vis brødsmulenavigering', <Icon.crumbs size={21} />, () => setPref('nbSmuler', !prefs.nbSmuler)],
           ['Full bredde', <Icon.width size={21} />, () => updPage(id, x => ({ ...x, fullWidth: !(x.fullWidth ?? prefs.fullWidth) })), bryter(!!full)],
@@ -2002,8 +2027,18 @@ function Arbeidsflate({ økt, bytt }) {
           {grupper.map((g, gi) => <div key={gi} className="nb-gruppe">{g.map(([l, ic, f, slutt, alt, rod]) => <div key={l} role={slutt ? 'switch' : 'button'} className={'press nb-handling' + (rod ? ' rod' : '')} onClick={() => { f(); if (!slutt) lukk(); }}>
             <span className="ik">{ic}</span><span style={{ flex: 1 }}>{alt || l}</span>{slutt}</div>)}</div>)}
         </div></div>; })();
-    return <div ref={nettbrett ? mobilRef : undefined} className={isMac ? 'mac-vindu' : nettbrett ? 'nettbrett' : undefined} style={{ position: 'fixed', inset: 0, display: 'flex', background: 'var(--sb-bg)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}>
+    return <div ref={nettbrett ? mobilRef : undefined} className={brett ? 'nettbrett br-rot' : isMac ? 'mac-vindu' : nettbrett ? 'nettbrett' : undefined} style={{ position: 'fixed', inset: 0, display: 'flex', background: 'var(--sb-bg)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}>
       {lagringsvarsel}
+      {brett && <BrettPanel fane={brettFane} velg={velgFane} skjult={sbHidden} skjul={() => visPanel(false)}
+        pages={pages} aktiv={isPg ? pageId : null} åpne={open} ny={nbNy} profil={() => setNbMeny(true)}
+        epost={sync.auth.email} inbox={data.inbox || []} PageIcon={PageIcon} meny={setCtxMenu}
+        kommentar={(id, cid) => {
+          setData(d => ({ ...d, inbox: (d.inbox || []).map(n => n.id === id && erKommentar(n) && (!n.comment || n.comment === cid) ? { ...n, read: true } : n) }));
+          // På innerskjermen står kommentaren allerede i venstre panel.
+          open(id);
+        }}
+        eksp={exp} settEksp={setExp} prefs={prefs} lagre={x => setPref('brettAndel', x)}
+        ekstra={{ chat: nbChat, kal: nbKalender, innboks: nbInnboks }[brettFane]} />}
       {!sbHidden && nettbrett && nbAside}
       {!sbHidden && !nettbrett && <aside className="sidebar" style={{ width: sbW, flex: 'none', position: 'relative', boxShadow: 'inset -1px 0 0 var(--line)', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         {/* Øverst: trafikklysene (Mac), skjul sidestolpen, og innboks og ny side til høyre */}
@@ -2046,6 +2081,11 @@ function Arbeidsflate({ økt, bytt }) {
         <div className="sb-kant" onPointerDown={dragKant} onDoubleClick={() => setPref('sbWidth', 300)} title="Dra for å endre bredden" />
       </aside>}
       <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', position: 'relative', background: 'var(--bg)' }}>
+        {brett && <BrettTopp skjult={sbHidden} vis={() => visPanel(true)}
+          tilbake={cur.back.length > 0 && goBack} frem={cur.fwd.length > 0 && goFwd}
+          sti={isPg && prefs.nbSmuler ? crumbText(pageId) || tabLabel(cur) : tabLabel(cur)}
+          glimt={() => setAi(true)} favoritt={page.fav} stjerne={() => updPage(pageId, x => ({ ...x, fav: !x.fav }))}
+          handlinger={isPg && (() => setHandlinger(true))}/>}
         {nettbrett && nbTopp}
         {/* Fanelinjen: tilbake og frem, fanene og ny fane. Appvelgeren og profilbildet til høyre. */}
         {!nettbrett && <div className="drag" style={{ height: 44, flex: 'none', display: 'flex', alignItems: 'center', gap: 2, paddingTop: 'env(safe-area-inset-top)', paddingRight: 8, paddingLeft: sbHidden && isMac ? 'var(--trafikklys)' : 8, boxShadow: 'inset 0 -1px 0 var(--line)' }}>
@@ -2078,7 +2118,17 @@ function Arbeidsflate({ økt, bytt }) {
             {iconBtn('Flere valg', <span style={{ letterSpacing: 1.5, fontSize: 15, fontWeight: 700 }}>···</span>, () => setMenu(!menu))}
           </div>}
         </div>}
-        <div className="innhold-rull" style={{ flex: '1 1 0', overflow: screen === 'graph' ? 'hidden' : 'auto', paddingBottom: screen === 'graph' ? 0 : 60, position: 'relative' }} onClick={() => slash !== null && setSlash(null)}>{oppdateringsfelt}{content}</div>
+        <div className="innhold-rull" style={{ flex: '1 1 0', overflow: screen === 'graph' ? 'hidden' : 'auto', paddingBottom: screen === 'graph' ? 0 : 60, position: 'relative' }} onClick={() => slash !== null && setSlash(null)}>{oppdateringsfelt}{brett && screen === 'home' ? <div className="br-start">
+          <GlimtLogo size={52} round lys/><h2>Skjold Notes</h2>
+          <button onClick={nbNy}><Icon.plus size={20}/>Ny side</button>
+          <button onClick={nbSpor}>Spør Glimt</button>
+          <button onClick={() => setScreen('graph')}>Sidekart</button><Appvelger/>
+        </div> : content}</div>
+        {brett && screen === 'page' && !locked && !blockMenu && !mathEd &&
+          <BrettVerktøy leggTil={() => nyBlokk('p')} type={e => {
+            if (brIx < 0) return nyBlokk('p');
+            setSlash(null); setBmSub('type'); setBlockMenu({ i: brIx, at: e.currentTarget.getBoundingClientRect() });
+          }} oppgave={() => nyBlokk('todo')} angre={kanAngre && angre} ferdig={ferdig}/>}
         {tocHeads.length >= 2 && <nav className="toc" aria-label="Innhold på siden">
           <div className="toc-streker" aria-hidden>{tocHeads.map(b => <i key={b.id} className={'t-' + b.type + (b.id === tocAkt ? ' på' : '')} />)}</div>
           <div className="toc-liste">{tocHeads.map(b => <a key={b.id} className={'t-' + b.type + (b.id === tocAkt ? ' på' : '')} onClick={() => document.querySelector(`.innhold-rull [data-bid="${b.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{linkText(b.text, pages).replace(/\$/g, '')}</a>)}</div>
@@ -2086,7 +2136,7 @@ function Arbeidsflate({ økt, bytt }) {
         {menuVist && page && PageMenu()}
         {nbHand}
         {peek && pages[peek] && <SidePeek page={pages[peek]} pages={pages} onOpen={() => open(peek)} onClose={() => setPeek(null)} />}
-        {!ai && <div className="ki-knapp" role="button" aria-label="Spør KI" onClick={() => setAi(true)} title="Hjelp og KI"><GlimtLogo size={46} round /></div>}
+        {!brett && !ai && <div className="ki-knapp" role="button" aria-label="Spør KI" onClick={() => setAi(true)} title="Hjelp og KI"><GlimtLogo size={46} round /></div>}
         {aiVist && AiSheet}
         {toastVist && <div key={toastVist} className={'anim-toast' + (toastUt ? ' lukker' : '')} style={toastSt(30)}>{toastVist}</div>}
       </main>
@@ -2112,6 +2162,7 @@ function Arbeidsflate({ økt, bytt }) {
       </Modal>}
       {CtxMenu}{Picker}{Modals}{BlockMenu()}
       {palette && <Palette pages={pages} recent={data.recent} crumb={crumbText} PageIcon={PageIcon} onOpen={(id, tab) => open(id, tab ? 'tab' : undefined)} onAsk={ask} onNew={t => { const id = createPage(t); openSoon(id); }} onClose={() => setPalette(false)} />}
+      {brett && nyheter.length > 0 && !settings && <Nyheter nyheter={nyheter} onFerdig={nyheterFerdig} />}
       {settingsVist && Settings}
       <div ref={iconRef} style={{ display: 'none' }}><AppIcon variant={appIcon} size={64} /></div>
     </div>;

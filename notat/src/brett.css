@@ -1,0 +1,78 @@
+/* Utbrettet Android. Håndtaket bruker en egen kolonne mellom panelene. */
+.br-rot {
+  --liste: 36%;
+  --flate: var(--s1);
+  --knapp: var(--s5);
+  background: var(--bg) !important;
+  padding: calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 8px) !important;
+}
+.br-rot > main { container-type:inline-size; }
+.br-rot .br-topp .br-glimt { flex-shrink:0; }
+.br-nav, .br-panel { display:flex; flex:none; flex-direction:column; min-height:0; }
+.br-panel { width:var(--liste); }
+.br-nav { width:54px; margin-right:10px; align-items:center; gap:9px; overflow:auto; scrollbar-width:none; }
+.br-nav button,.br-topp button,.br-verktøy button,.br-liste button,.br-start > button,.br-rot .br-under {
+  display:flex; align-items:center; justify-content:center; flex:none; position:relative;
+  border:0; color:var(--text); font:inherit; min-width:44px; min-height:44px; padding:0;
+  background:transparent; border-radius:24px; cursor:pointer;
+}
+.br-nav button { color:var(--muted2); }
+.br-nav button[aria-pressed=true],.br-rad.valgt { background:var(--accent-bg); color:var(--accent-fg); }
+.br-nav button[aria-pressed=true] { width:54px; }
+.br-nav .br-ny { background:var(--text); color:var(--bg); margin-bottom:10px; }
+.br-nav .br-meg { margin-top:auto; }
+.br-nav button i { position:absolute; right:6px; top:6px; border-radius:50%; width:9px; height:9px; background:var(--accent); }
+.br-topp { display:flex; align-items:center; flex:none; gap:7px; height:44px; margin-bottom:12px; }
+.br-topp button,.br-topp label,.br-start > button { background:var(--knapp); }
+.br-topp label,.br-topp b,.br-sti { flex:1; min-width:0; }
+.br-topp label { display:flex; align-items:center; gap:8px; height:44px; padding:0 12px; border-radius:24px; color:var(--text3); }
+.br-topp input { flex:1; min-width:0; width:100%; color:var(--text); padding:0; border:0; background:transparent; font:inherit; font-size:16px; }
+.br-topp input::placeholder { color:var(--text3); }
+.br-sti { font-size:14px; color:var(--text3); padding-left:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.br-topp .br-glimt { gap:8px; padding:0 14px 0 7px; font-size:14px; font-weight:550; white-space:nowrap; }
+.br-liste,.br-rot > main > .innhold-rull { flex:1; min-height:0; overflow:auto; border:1px solid var(--line2); border-radius:28px; background:var(--flate); overscroll-behavior:contain; scrollbar-width:none; }
+.br-liste { padding:18px 7px 30px; }
+.br-liste h2,.br-liste h3 { margin:2px 12px 14px; font-size:21px; letter-spacing:-.6px; }
+.br-liste h3,.br-tom { margin:14px 12px; font-size:14px; color:var(--muted2); }
+.br-rad { display:flex; align-items:center; min-height:46px; border-radius:15px; margin-bottom:2px; }
+.br-rad .br-pil,.br-blad { min-width:30px; width:30px; flex:none; color:var(--muted2); }
+.br-pil[aria-expanded=false] svg { transform:rotate(-90deg); }
+.br-rad .br-side,.br-liste .br-kom { justify-content:flex-start; text-align:left; min-width:0; gap:7px; padding:6px 8px 6px 0; flex:1; font-size:14px; font-weight:550; color:inherit; }
+.br-side svg,.br-topp svg { flex:none; }
+.br-side > .br-navn { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.br-liste .br-kom { display:block; width:100%; border-radius:15px; padding:12px; overflow-wrap:anywhere; }
+.br-kom span { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; color:var(--text3); font-weight:400; margin-top:5px; }
+.br-nav button:active,.br-topp button:active,.br-liste button:active,.br-verktøy button:active { background:var(--s6); }
+.br-skille { margin:56px -10px 0; width:36px; height:102px; flex:none; align-self:center; touch-action:none; user-select:none; cursor:col-resize; position:relative; z-index:3; background:transparent; padding:0; border:0; }
+.br-skille::before { content:''; display:block; margin:auto; width:5px; height:52px; border-radius:5px; background:var(--faint); }
+.br-skille:active::before,.br-skille:focus-visible::before { background:var(--accent); }
+.br-rot .page-body { padding-inline:24px !important; }
+.br-rot .page-head { padding-top:26px !important; }
+.br-rot .editable[data-tittel] { font-size:30px !important; overflow-wrap:anywhere; }
+.br-rot .blk-gutter { left:auto; right:-21px; }
+.br-rot .blk-gutter .blk-btn:first-child { display:none; }
+.br-rot .blk-gutter .blk-handle { width:22px; }
+.br-rot .br-under { color:var(--accent-fg); gap:8px; font-size:14px; }
+.br-rot > main > .innhold-rull { padding-bottom:96px !important; scroll-padding-bottom:92px; }
+.br-start { display:flex; flex-direction:column; align-items:center; gap:12px; padding:18% 0; }
+.br-start > button { gap:8px; width:170px; }
+.br-verktøy { display:flex; position:absolute; bottom:14px; left:50%; transform:translateX(-50%); gap:2px; background:var(--s4); border:1px solid var(--s6); border-radius:32px; padding:4px; box-shadow:0 4px 18px #0002; }
+.br-verktøy button:disabled { opacity:.4; }
+.br-verktøy button.br-ferdig { color:var(--on-accent); background:var(--accent); }
+.br-rot .nb-profilmeny { top:auto; bottom:calc(env(safe-area-inset-bottom) + 62px); max-height:calc(100% - 85px); overflow:auto; transform-origin:bottom left; }
+@container (max-width:380px) {
+  .br-topp .br-frem,.br-topp .br-sti { display:none; }
+  .br-topp .br-glimt { margin-right:auto; }
+}
+@container (max-width:335px) {
+  .br-topp .br-glimt > span:not(:first-child) { display:none; }
+  .br-topp .br-glimt { padding:0; }
+  .br-topp { gap:5px; }
+  .br-rot .page-body { padding-inline:19px !important; }
+}
+.br-egenskaper > div > div > span:last-child { overflow-x:auto; }
+@container (max-width:420px) {
+  .br-egenskaper > div > div { flex-wrap:wrap; gap:0 !important; }
+  .br-egenskaper > div > div > span:first-child { width:100% !important; }
+  .br-egenskaper > div > div > span:last-child { flex-basis:100% !important; padding-top:0 !important; }
+}

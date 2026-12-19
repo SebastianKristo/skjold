@@ -1,7 +1,7 @@
 {
   "name": "marg",
   "productName": "Skjold Notat",
-  "version": "1.2.12",
+  "version": "1.2.14",
   "description": "Skjold Notat – privat skrive- og notatapp (Skjold Lab)",
   "author": "Sebastian Kristo",
   "private": true,
@@ -29,6 +29,7 @@
     "@capacitor/status-bar": "^7.0.6",
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@fontsource/sora": "^5.3.0",
+    "@skjold/notat-brett": "file:native/brett",
     "@skjold/notat-glass": "file:native/glass",
     "@skjold/notat-utskrift": "file:native/utskrift",
     "katex": "^0.16.11",
