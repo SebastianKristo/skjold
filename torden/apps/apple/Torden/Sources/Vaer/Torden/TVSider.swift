@@ -100,6 +100,13 @@ struct TVSider: View {
             }
         }
         .preferredColorScheme(.dark)
+        // Kartknappen tilhører vinduet, ikke værkortet som bytter identitet ved stedsbytte.
+        .overlay(alignment: .topTrailing) {
+            if bred {
+                TVGlassKnapp(ikon: "map", navn: "Kart", storrelse: 44) { kart = true }
+                    .padding(.top, 12).padding(.trailing, 16)
+            }
+        }
         .overlay(alignment: .top) { TVToastLag() }
         .onAppear {
             rett(steder)
@@ -139,7 +146,7 @@ struct TVSider: View {
         }
     }
 
-    /// Det valgte stedet alene, med kartknappen øverst til høyre.
+    /// Det valgte stedet alene. Kartknappen ligger i den felles kontrollflaten over siden.
     @ViewBuilder
     private func bredSide(_ steder: [WxPlace]) -> some View {
         if let s = steder.first(where: { $0.id == valgt }) ?? steder.first {
@@ -149,10 +156,7 @@ struct TVSider: View {
                 .environment(rulling)
                 .id(s.id)
                 .transition(.opacity)
-                .overlay(alignment: .topTrailing) {
-                    TVGlassKnapp(ikon: "map", navn: "Kart", storrelse: 44) { kart = true }
-                        .padding(.top, 12).padding(.trailing, 16)
-                }
+
         }
     }
 

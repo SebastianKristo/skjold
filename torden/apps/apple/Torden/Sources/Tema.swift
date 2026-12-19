@@ -30,6 +30,13 @@ enum T {
     static let svak = Color.white.opacity(0.45)
     static let linje = Color.white.opacity(0.12)
 
+    // Den eksisterende blågrå flaten i Tordens stedsmeny, også brukt ved redigering.
+    static let vaerPanelTopp = Color(hex: 0x232A35)
+    static let vaerPanelBunn = Color(hex: 0x1A1F27)
+    static var vaerPanelBakgrunn: LinearGradient {
+        LinearGradient(colors: [vaerPanelTopp, vaerPanelBunn], startPoint: .top, endPoint: .bottom)
+    }
+
     /// Kulde (blå) og varme (oransje) på temperaturene.
     static let kald = Color(hex: 0x8DB8FF)
     static let varm = Color(hex: 0xF5A26B)
