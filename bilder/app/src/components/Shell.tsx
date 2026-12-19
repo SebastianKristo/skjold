@@ -46,7 +46,7 @@ import { T } from './ui';
 
 type Nav = { href: string; label: string; icon: IconName; match: (p: string) => boolean };
 
-const LIB_PATHS = ['/bibliotek', '/enhet', '/favoritter', '/arkiv', '/papirkurv', '/delt', '/videoer', '/levende', '/skjermbilder', '/personer', '/backup', '/innstillinger', '/godkjenn', '/admin', '/kart', '/mapper', '/minner', '/skjermsparere', '/autodeling', '/fotobok'];
+const LIB_PATHS = ['/bibliotek', '/enhet', '/selfier', '/panorama', '/dokumenter', '/favoritter', '/arkiv', '/papirkurv', '/delt', '/videoer', '/levende', '/skjermbilder', '/personer', '/backup', '/innstillinger', '/godkjenn', '/admin', '/kart', '/mapper', '/minner', '/skjermsparere', '/autodeling', '/fotobok'];
 
 export const TABS: Nav[] = [
   { href: '/', label: 'Bilder', icon: 'photos', match: (p) => p === '/' || p.startsWith('/minne/') },
@@ -398,8 +398,13 @@ function SidemenyShell({ children }: { children: ReactNode }) {
 /** Snarveiene som kan festes i sidepanelet (bare sider som finnes og har data). */
 const FESTBARE: (Nav & { id: string })[] = [
   { id: 'favoritter', href: '/favoritter', label: 'Favoritter', icon: 'heart', match: (p) => p.startsWith('/favoritter') },
-  { id: 'lagt-til', href: '/nylig/lagt-til', label: 'Nylig lagt til', icon: 'upload', match: (p) => p.startsWith('/nylig/lagt-til') },
+  { id: 'lagt-til', href: '/nylig/lagt-til', label: 'Nylig lagret', icon: 'upload', match: (p) => p.startsWith('/nylig/lagt-til') },
   { id: 'kart', href: '/kart', label: 'Kart', icon: 'map', match: (p) => p.startsWith('/kart') },
+  { id: 'videoer', href: '/videoer', label: 'Videoer', icon: 'video', match: p => p === '/videoer' },
+  { id: 'skjermbilder', href: '/skjermbilder', label: 'Skjermbilder', icon: 'screenshot', match: p => p === '/skjermbilder' },
+  { id: 'selfie', href: '/selfier', label: 'Selfier', icon: 'selfie', match: p => p === '/selfier' },
+  { id: 'panorama', href: '/panorama', label: 'Panoramabilder', icon: 'panorama', match: p => p === '/panorama' },
+  { id: 'dokumenter', href: '/dokumenter', label: 'Dokumenter', icon: 'file', match: p => p === '/dokumenter' },
   { id: 'personer', href: '/personer', label: 'Personer', icon: 'people', match: (p) => p.startsWith('/personer') },
   { id: 'minner', href: '/minner', label: 'Minner', icon: 'sparkle', match: (p) => p.startsWith('/minner') || p.startsWith('/minne/') },
   { id: 'redigert', href: '/nylig/redigert', label: 'Nylig redigert', icon: 'sliders', match: (p) => p.startsWith('/nylig/redigert') },
@@ -459,7 +464,7 @@ function Sidepanel({ path, onSkjul }: { path: string; onSkjul: () => void }) {
     return <PanelRad key={a.id} tekst={a.name} valgt={path === href} onPress={() => router.navigate(href as never)} venstre={<AlbumIkon a={a} />} />;
   };
   const mer: Nav[] = [
-    ...FESTBARE.filter(f => ['favoritter', 'lagt-til'].includes(f.id) && !v.festede.includes(f.id)),
+    ...FESTBARE.filter(f => ['favoritter', 'lagt-til', 'minner', 'redigert'].includes(f.id)),
     ...(Platform.OS === 'web' ? [] : [{ href: '/enhet', label: 'På denne enheten', icon: 'phone' as IconName, match: (p: string) => p === '/enhet' }]),
     { href: '/personer', label: 'Personer', icon: 'people', match: (p) => p.startsWith('/personer') },
     { href: '/kart', label: 'Steder', icon: 'map', match: (p) => p.startsWith('/kart') },
@@ -486,16 +491,10 @@ function Sidepanel({ path, onSkjul }: { path: string; onSkjul: () => void }) {
     else if (svar === 'innstillinger') router.navigate('/innstillinger' as never);
   };
   return (
-    <FilerPanel onMer={() => void meny()} onSkjul={onSkjul} topp={<Wordmark size={14.5} markScale={1.5} />} bunn={api.user ? <LagringKort /> : null}>
+    <FilerPanel rediger={rediger} onRediger={() => setRediger(!rediger)} onMer={() => void meny()} onSkjul={onSkjul} topp={<Wordmark size={14.5} markScale={1.5} />} bunn={api.user ? <LagringKort /> : null}>
       {PANEL_TOPP.map(rad)}
 
-      <PanelSeksjon tittel="Festede" lukket={lukket('festede')} onVeksle={veksle('festede')}
-        redigering={
-          <Pressable accessibilityRole="button" accessibilityLabel={rediger ? 'Ferdig med Festede' : 'Rediger Festede'}
-            onPress={() => setRediger(!rediger)} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 }}>
-            <T size={14} weight="semibold" color={colors.accentLight}>{rediger ? 'Ferdig' : 'Rediger'}</T>
-          </Pressable>
-        }>
+      <PanelSeksjon tittel="Festede" lukket={lukket('festede')} onVeksle={veksle('festede')}>
         {festede.map((f) => {
           const paa = v.festede.includes(f.id);
           return rediger ? (
@@ -507,25 +506,24 @@ function Sidepanel({ path, onSkjul }: { path: string; onSkjul: () => void }) {
         {!rediger && !festede.length ? <PanelHint>Trykk Rediger for å feste snarveier.</PanelHint> : null}
       </PanelSeksjon>
 
-      <PanelSeksjon tittel="Album" lukket={lukket('album')} onVeksle={veksle('album')}>
+      <PanelSeksjon tittel="Albumer" lukket={lukket('album')} onVeksle={veksle('album')}>
         {egne.slice(0, 8).map(albumRad)}
         {rad({ href: '/album', label: egne.length ? 'Alle album' : 'Album', icon: 'album', match: (p) => p === '/album' })}
         <PanelRad ikon="plus" tekst="Nytt album" rolle="button" farge={colors.gold} onPress={() => void createAlbum()} />
       </PanelSeksjon>
 
-      <PanelSeksjon tittel="Delte album" lukket={lukket('delt')} onVeksle={veksle('delt')}>
+      <PanelSeksjon tittel="Delte albumer" lukket={lukket('delt')} onVeksle={veksle('delt')}>
         {delte.slice(0, 8).map(albumRad)}
         {rad({ href: '/delt', label: 'Delte lenker', icon: 'link', match: (p) => p.startsWith('/delt') })}
       </PanelSeksjon>
 
       <PanelSeksjon tittel="Medietyper" lukket={lukket('medier')} onVeksle={veksle('medier')}>
-        {rad({ href: '/videoer', label: 'Videoer', icon: 'video', match: (p) => p.startsWith('/videoer') })}
+        {FESTBARE.filter(f => ['videoer', 'skjermbilder', 'selfie', 'panorama', 'dokumenter'].includes(f.id)).map(rad)}
         {rad({ href: '/levende', label: 'Levende bilder', icon: 'live', match: (p) => p.startsWith('/levende') })}
-        {rad({ href: '/skjermbilder', label: 'Skjermbilder', icon: 'screenshot', match: (p) => p.startsWith('/skjermbilder') })}
       </PanelSeksjon>
 
       <PanelSeksjon tittel="Mer" lukket={lukket('mer')} onVeksle={veksle('mer')}>
-        {mer.filter(n => !festede.some(f => f.href === n.href)).map(rad)}
+        {mer.filter(n => !v.festede.some(id => FESTBARE.find(f => f.id === id)?.href === n.href)).map(rad)}
       </PanelSeksjon>
     </FilerPanel>
   );
@@ -560,7 +558,7 @@ function WideShell({ children }: { children: ReactNode }) {
   return (
     <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg, paddingLeft: insets.left, paddingRight: insets.right }}>
       {fast ? (
-        <PanelSpor vis={visPanel} topp={insets.top + FILER.panelOver} bunn={Math.max(insets.bottom, FILER.kant)}>
+        <PanelSpor vis={visPanel} topp={0} bunn={0}>
           <Sidepanel path={path} onSkjul={() => vekslePanel(false, () => sidepanel.vis(false))} />
         </PanelSpor>
       ) : null}
@@ -586,7 +584,7 @@ function WideShell({ children }: { children: ReactNode }) {
         <View style={{ flex: 1 }}>
           <ToppfeltAktiv.Provider value={!fullskjerm}>
             <SidebarLayout.Provider value>
-              <SidepanelPlass.Provider value={visPanel ? SIDEPANEL_BREDDE + FILER.kant + insets.left : insets.left + insets.right}>
+              <SidepanelPlass.Provider value={visPanel ? SIDEPANEL_BREDDE + insets.left + insets.right : insets.left + insets.right}>
                 <BottomInset.Provider value={Math.max(insets.bottom, 8)}>{children}</BottomInset.Provider>
               </SidepanelPlass.Provider>
             </SidebarLayout.Provider>
@@ -594,7 +592,7 @@ function WideShell({ children }: { children: ReactNode }) {
         </View>
       </View>
       {!fast ? (
-        <PanelOver vis={over} onLukk={() => settPanelSti(null)} venstre={insets.left} topp={insets.top + FILER.panelOver} bunn={Math.max(insets.bottom, FILER.kant)} slor="rgba(0,0,0,0.45)">
+        <PanelOver vis={over} onLukk={() => settPanelSti(null)} venstre={insets.left} topp={0} bunn={0} slor="rgba(0,0,0,0.45)">
           <Sidepanel path={path} onSkjul={() => settPanelSti(null)} />
         </PanelOver>
       ) : null}
