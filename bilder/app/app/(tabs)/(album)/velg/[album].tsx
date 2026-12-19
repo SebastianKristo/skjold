@@ -38,7 +38,7 @@ export default function PickForAlbum() {
   return (
     <View style={{ flex: 1 }}>
       <Header back kicker="Legg til i" title={a.data?.name ?? 'Album'} large={false} />
-      {t.loading ? <Loading /> : <PhotoGrid buckets={t.buckets} loadBucket={t.loadBucket} />}
+      {t.loading ? <Loading /> : <PhotoGrid buckets={t.buckets} lastVindu={t.lastVindu} />}
       <View style={[s.bar, { bottom: bottom + 12 }]}>
         <Button title={sel.ids.size ? `Legg til ${plural(sel.ids.size, 'bilde', 'bilder')}` : 'Trykk på bildene du vil ha med'} disabled={!sel.ids.size} onPress={add} icon="plus" />
       </View>

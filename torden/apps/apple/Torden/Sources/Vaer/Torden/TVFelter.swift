@@ -121,9 +121,11 @@ enum TVFeltLager {
 
 /// Feltene på værsiden. Hold inne på et felt for å redigere: dra feltene dit du vil ha dem, og bytt mellom 1×1 (halv
 /// bredde) og 1×2 (hele bredden) med knappen på hvert felt. Oppsettet huskes på enheten.
-struct TVFelter: View {
+struct TVFelter<Prognose: View>: View {
     let w: WeatherFull
     let apne: (String) -> Void
+    let dashbord: Bool
+    let prognose: Prognose
     @AppStorage(TVFeltLager.nokkel) private var lagret: String = ""
     @AppStorage(TVToppKort.plassNokkel("farevarsel")) private var plassFare: String = "topp"
     @AppStorage(TVToppKort.plassNokkel("naanedbor")) private var plassNaa: String = "topp"
@@ -152,17 +154,27 @@ struct TVFelter: View {
         }
         VStack(spacing: 12) {
             if redigerer { verktoy }
-            ForEach(TVFeltLager.rader(synlige)) { rad in
-                HStack(alignment: .top, spacing: 12) {
-                    ForEach(rad.felt, id: \.nokkel) { f in
+            if dashbord {
+                TVDashbordRutenett {
+                    prognose.layoutValue(key: TVDashbordSpenn.self, value: 2)
+                    ForEach(synlige, id: \.nokkel) { f in
                         felt(f, oppsett)
-                    }
-                    if rad.felt.count == 1 && !rad.bred {
-                        Color.clear.frame(maxWidth: .infinity)
+                            .layoutValue(key: TVDashbordSpenn.self, value: f.storrelse == .bred ? 2 : 1)
                     }
                 }
-                // Feltene i en rad blir like høye.
-                .fixedSize(horizontal: false, vertical: true)
+            } else {
+                ForEach(TVFeltLager.rader(synlige)) { rad in
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(rad.felt, id: \.nokkel) { f in
+                            felt(f, oppsett)
+                        }
+                        if rad.felt.count == 1 && !rad.bred {
+                            Color.clear.frame(maxWidth: .infinity)
+                        }
+                    }
+                    // Feltene i en rad blir like høye.
+                    .fixedSize(horizontal: false, vertical: true)
+                }
             }
             if redigerer && !skjulte.isEmpty {
                 skjulteFelt(skjulte, oppsett)
@@ -960,6 +972,59 @@ struct TVRadarKort: View {
         .padding(16)
         .tvKort()
         .contentShape(Rectangle())
+    }
+}
+
+/// Antall kolonner et kort trenger i den brede værvisningen. Størrelsesvalgene i det lagrede oppsettet er uendret.
+private struct TVDashbordSpenn: LayoutValueKey {
+    static let defaultValue: Int = 1
+}
+
+/// Rutenettet bruker to eller fire kolonner. Hvert kort legges der det er lavest plass til hele bredden,
+/// slik at kort med ulik høyde ikke etterlater en halv tom side. Dagslista kan fremdeles folde ut en dag.
+private struct TVDashbordRutenett: Layout {
+    private let avstand: CGFloat = 12
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let bredde = endeligBredde(proposal.width)
+        let rammer = rammer(bredde: bredde, subviews: subviews)
+        return CGSize(width: bredde, height: rammer.map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let plasser = rammer(bredde: endeligBredde(bounds.width), subviews: subviews)
+        for (s, r) in zip(subviews, plasser) {
+            s.place(at: CGPoint(x: bounds.minX + r.minX, y: bounds.minY + r.minY),
+                    anchor: .topLeading, proposal: ProposedViewSize(width: r.width, height: r.height))
+        }
+    }
+
+    private func endeligBredde(_ forslag: CGFloat?) -> CGFloat {
+        guard let forslag, forslag.isFinite else { return 800 }
+        return Swift.max(0, forslag)
+    }
+
+    private func rammer(bredde: CGFloat, subviews: Subviews) -> [CGRect] {
+        let kolonner = bredde >= 820 ? 4 : 2
+        let celle = Swift.max(0, (bredde - CGFloat(kolonner - 1) * avstand) / CGFloat(kolonner))
+        var hoyder = Array(repeating: CGFloat.zero, count: kolonner)
+        return subviews.map { s in
+            let spenn = Swift.min(kolonner, Swift.max(1, s[TVDashbordSpenn.self]))
+            var kolonne = 0
+            var y = CGFloat.infinity
+            for start in 0...(kolonner - spenn) {
+                let kandidat = hoyder[start..<(start + spenn)].max() ?? 0
+                if kandidat < y {
+                    kolonne = start
+                    y = kandidat
+                }
+            }
+            let w = CGFloat(spenn) * celle + CGFloat(spenn - 1) * avstand
+            let h = s.sizeThatFits(ProposedViewSize(width: w, height: nil)).height
+            let r = CGRect(x: CGFloat(kolonne) * (celle + avstand), y: y, width: w, height: h)
+            for i in kolonne..<(kolonne + spenn) { hoyder[i] = r.maxY + avstand }
+            return r
+        }
     }
 }
 

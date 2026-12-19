@@ -79,3 +79,27 @@ export function lagFrameKo<T>(fn: (v: T) => void, planlegg: (cb: () => void) => 
     avbryt() { har = false; },
   };
 }
+
+/** Første rad som berører vinduet. En rad kan være en hel måned med ukjent høyde. */
+export function forsteRad(offsets: readonly number[], fra: number) {
+  let lo = 0, hi = offsets.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (offsets[mid] < fra) lo = mid + 1;
+    else hi = mid;
+  }
+  // Ta med raden som slutter akkurat på grensen, også ved flere like startposisjoner.
+  return Math.max(0, lo - 1);
+}
+
+/** Hent først månedene på skjermen, deretter én skjerm i hver retning. */
+export function manedsvindu(merker: readonly Merke[], y: number, hoyde: number): string[] {
+  const synlige: string[] = [], naboer: string[] = [];
+  const start = Math.max(0, merkeVed(merker, y - hoyde));
+  for (let i = start; i < merker.length && merker[i].y <= y + 2 * hoyde; i++) {
+    const slutt = merker[i + 1]?.y ?? Infinity;
+    const vises = merker[i].y <= y + hoyde && slutt > y;
+    (vises ? synlige : naboer).push(merker[i].key);
+  }
+  return synlige.concat(naboer);
+}

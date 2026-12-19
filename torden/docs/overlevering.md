@@ -46,9 +46,9 @@ Den sier hvor ting står, hva som er gjort i 0.10.0, hva som gjenstår, og regle
   - Himmelen byttes først når sveipet har stoppet.
   - Symbolene står stille mens du sveiper og på sider som ikke synes.
   - Widget-dataene lagres 2 s etter sveipet, i bakgrunnen.
-- **Bred visning (Mac og iPad):** når vinduet er minst 900 pt bredt og størrelsesklassen er `regular`:
-  - Stedslista står som et sidepanel (340 pt), med det valgte stedet markert. Stedet vises ved siden av.
-  - Kortene står i to kolonner: timer og dager til venstre, feltene til høyre.
+- **Bred visning (Mac og iPad):** når vinduet er minst 740 pt bredt og størrelsesklassen er `regular`:
+  - Stedslista står i et sidepanel (280–340 pt) med søk øverst. Knappen øverst skjuler eller viser panelet, og valget lagres lokalt.
+  - Timekortet bruker bredden. Dagslista og feltene deler et rutenett med to eller fire kolonner etter tilgjengelig plass. På smale vinduer og iPhone er det tidligere oppsettet beholdt.
   - Kartknappen står øverst til høyre.
   - Koden står i `TVRot.swift` (`bredVisning`), `TVSider.swift` (`bred`, `bredSide`), `TVSide.swift` (`bred`, `innhold`)
     og `TVStedsliste.swift` (`valgt`, `smal`).

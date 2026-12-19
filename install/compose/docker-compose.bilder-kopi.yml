@@ -1,0 +1,7 @@
+# Valgfritt tillegg til docker-compose.bilder.yml. Sjekk plass og tilgang først.
+# Hele kildemappene kopieres. Kopimålet må ligge utenfor alle kildene.
+services:
+  skjold-nattkopi:
+    volumes:
+      - ${IMMICH_DIR:-./tom-immich}:/bibliotek/immich:ro
+      - ${BIBLIOTEK_DIR:-./tom-bibliotek}:/bibliotek/eksternt:ro

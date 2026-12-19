@@ -12,6 +12,12 @@ Arket «Nytt i Skjold Notat» viser nyhetene i `src/nyheter.mjs` etter en oppdat
 
 ## Nyhetene
 
+- `ios-mindre-toppknapper` (1.2.12) gir iPhone en 44 punkter høy knapperad. Del og ⋯ har hver 48 punkter i bredden.
+
+- `android-skrivefelt` (1.2.11) åpner siden øverst på telefon, viser begge skrivefeltene på tomme sider og holder markøren innenfor det synlige arket.
+
+- `ios-kompakt-sidemeny` (1.2.10) åpner ⋯-menyen i øvre høyre hjørne på iPhone. Undermenyene har ekstra plass til søk og lange valg.
+
 - `ios-glass-innstillinger` (1.2.8) bruker systemets Liquid Glass for Tilbake og Ferdig når innstillingsarket er på plass. Eldre systemer beholder de vanlige knappene.
 
 - `ios-behold-tekst` (1.2.7) leser feltet før et trykk utenfor på iOS. En tom avlesning ved fokusskifte eller synk sletter ikke innhold. Vanlige skrive- og slettehendelser lagres som før.

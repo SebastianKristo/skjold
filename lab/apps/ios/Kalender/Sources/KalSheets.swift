@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /* ---------------- Prompt 33: Kalender – hendelsesarket og «Ny hendelse» ---------------- */
-// Ark nederfra over hele skjermen (også statuslinjen), bakteppe dim. Hendelse: tittel (Newsreader 28), kalender, Når, Sted, Vær,
+// Ark nederfra over hele skjermen (også statuslinjen), bakteppe dim. Hendelse: tittel og tidspunkt, kalender, Når, Sted, Vær,
 // «Lagt til av Glimt «…»», Varsel-chips (Ingen · 10 min · 30 min · 1 t · 1 dag), Slett hendelse, Ferdig.
 // Ny hendelse: Avbryt · «Ny hendelse» · Legg til (grå til tittel er fylt ut). Endrer man starttid, flyttes slutt med samme varighet.
 
@@ -51,7 +51,7 @@ struct KalSheetFrame<Content: View>: View {
                 }
                 .padding(.horizontal, 18)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(maxHeight: maxHeight(geo.size.height), alignment: .top)
+                .frame(maxHeight: geo.size.height * maxFraction, alignment: .top)
                 .background(t.card)
                 .clipShape(UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28))
                 .shadow(color: Color.black.opacity(0.15), radius: 20, y: -10)
@@ -61,11 +61,20 @@ struct KalSheetFrame<Content: View>: View {
             }
         }
     }
+}
 
-    /// Med tastatur: 100 % − 40 pt (nesten fullhøyde). Ellers 90 %.
-    private func maxHeight(_ h: CGFloat) -> CGFloat {
-        if behindKeyboard && KalKb37.shared.height > 40 { return Swift.max(200, h - 40) }
-        return h * maxFraction
+private struct KalEventIcon: View {
+    @Environment(\.kal) private var t
+    let symbol: String
+
+    var body: some View {
+        let icon = Image(systemName: symbol).font(.title3).foregroundStyle(t.ink)
+            .frame(width: 44, height: 44).contentShape(Circle())
+        if #available(iOS 26, *) {
+            icon.glassEffect(.regular.interactive(), in: Circle())
+        } else {
+            icon.background(.thinMaterial, in: Circle())
+        }
     }
 }
 
@@ -75,27 +84,44 @@ struct KalDetailSheet: View {
     let e: KalEvent
 
     var body: some View {
-        KalSheetFrame {
-            ViewThatFits(in: .vertical) {
-                detailBody
-                ScrollView { detailBody }.scrollIndicators(.hidden)
+        KalSheetFrame(maxFraction: 1) {
+            header
+            ScrollView {
+                detailBody.padding(.top, 12).padding(.bottom, 12)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    private var header: some View {
+        HStack {
+            Button(action: close) { KalEventIcon(symbol: "xmark") }
+                .accessibilityLabel("Lukk hendelsen")
+            Spacer()
+            Text("Hendelse").font(.headline).foregroundStyle(t.ink)
+            Spacer()
+            if s.canEdit44(e) {
+                Button { s.edit44(e) } label: { KalEventIcon(symbol: "pencil") }
+                    .accessibilityLabel("Rediger hendelsen")
+            } else {
+                Color.clear.frame(width: 44, height: 44)
             }
         }
+        .buttonStyle(.plain)
+        .contentShape(Rectangle())
+        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { v in
+            if v.translation.height > 64 && v.translation.height > abs(v.translation.width) { close() }
+        })
     }
 
     private var detailBody: some View {
         let c: KalCal? = KalFag37.tint(s.cal(e.cal), e)
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                HStack(spacing: 6) {
+        return VStack(alignment: .leading, spacing: 16) {
+            if !calLabel(c).isEmpty {
+                HStack(spacing: 7) {
                     Circle().fill(t.calColor(c)).frame(width: 10, height: 10)
-                    // Q26: «Skole · Prøve» / «Skole · Innlevering» (typen fra skolens iCal, som i Homelabs gamle kalender).
-                    Text(calLabel(c)).font(KalFont.ui(13, .bold)).foregroundStyle(t.calText(c))
+                    Text(calLabel(c)).font(.subheadline.weight(.semibold)).foregroundStyle(t.calText(c))
                 }
-                Spacer()
-                // Prompt 44: Rediger ved siden av Ferdig (ikke for helligdager, trekk, Media og bursdager fra kontakter).
-                if s.canEdit44(e) { KalPill(title: "Rediger", filled: false) { s.edit44(e) } }
-                KalPill(title: "Ferdig") { close() }
             }
             // Prompt 42: trekk fra Abonnementer – egne felt, ikke redigerbare her (Endres i Finans → Abonnementer).
             if KalAb42.isSub(e) {
@@ -112,12 +138,13 @@ struct KalDetailSheet: View {
             if KalBd41.isBirthday(e, calName: c?.name ?? "") {
                 KalBdCard41(e: e, color: t.calColor(c))
             } else {
-                Text(e.title).font(KalFont.serif(28)).foregroundStyle(t.ink).fixedSize(horizontal: false, vertical: true)
+                Text(e.title).font(.title3.bold()).accessibilityAddTraits(.isHeader).foregroundStyle(t.ink).fixedSize(horizontal: false, vertical: true)
             }
             rows
             // Prompt 44: Media-utgivelse – status fra Media og «Åpne i Media».
             if let m = e.media44 { KalMediaInfo44(e: e, m: m) }
             if let att = e.att44, !att.isEmpty { KalAttList44(att: att) }
+            if !noteText.isEmpty { detailRow("text.alignleft", "Merknad", noteText) }
             KalFagPick37(e: e)
             if !e.allDay { reminders }
             // Q26: rommet i MazeMap, «Kopier til Personlig» og «Lær Glimt hva dette er…» (KalDetailExtras.swift).
@@ -157,19 +184,56 @@ struct KalDetailSheet: View {
         return su == e.title ? "" : su
     }
 
-    private var whenText: String {
-        let d: Date = KalD.date(e.day)
-        let base: String = KalD.cap(KalD.fd(d))
-        if e.allDay { return base + (e.days > 1 ? " · " + String(e.days) + " dager" : " · hele dagen") }
-        return base + " · " + KalD.hm(e.startMin) + "–" + KalD.hm(e.endMin)
+    private var timeRow: some View {
+        let duration = e.endMin - e.startMin
+        return HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "clock").foregroundStyle(t.mut).frame(width: 26).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 5) {
+                if e.allDay {
+                    Text(e.days > 1 ? "Hele dagen · \(e.days) dager" : "Hele dagen")
+                } else {
+                    let times = Text(KalD.hm(e.startMin) + " → " + KalD.hm(e.endMin)).monospacedDigit()
+                    if e.s != nil, e.e != nil, duration > 0, e.days == 1 {
+                        let hours = duration / 60
+                        let minutes = duration % 60
+                        let parts = [hours > 0 ? "\(hours) t" : "", minutes > 0 ? "\(minutes) min" : ""]
+                        let length = Text(parts.filter { !$0.isEmpty }.joined(separator: " ")).foregroundStyle(t.mut)
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 10) { times; length }
+                            VStack(alignment: .leading) { times; length }
+                        }
+                    } else {
+                        times
+                    }
+                }
+                Text(KalD.cap(KalD.fd(KalD.date(e.day))))
+            }
+        }
+        .font(.body.weight(.medium)).foregroundStyle(t.ink)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 14)
+        .overlay(alignment: .bottom) { Rectangle().fill(t.line2).frame(height: 1) }
+    }
+
+    private func detailRow(_ icon: String, _ label: String, _ value: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon).foregroundStyle(t.mut).frame(width: 26).accessibilityHidden(true)
+            Text(value).foregroundStyle(t.ink).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.body)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 12)
+        .overlay(alignment: .bottom) { Rectangle().fill(t.line2).frame(height: 1) }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(label + ", " + value)
     }
 
     private var rows: some View {
         let wx: KalWxDay? = s.weather(e.day)
         return VStack(spacing: 0) {
-            KalInfoRow(label: "Når", value: whenText)
+            timeRow
             if !e.loc.isEmpty {
-                KalInfoRow(label: "Sted", value: e.loc)
+                detailRow("mappin.and.ellipse", "Sted", e.loc)
                 // Prompt 37: kart med pin, full adresse, «Åpne i Kart» og «Veibeskrivelse ›».
                 KalDetailMap37(e: e)
             }
@@ -180,11 +244,8 @@ struct KalDetailSheet: View {
             if !subjectText.isEmpty {
                 KalInfoRow(label: "Fag", value: subjectText)
             }
-            if !noteText.isEmpty {
-                KalInfoRow(label: "Merknad", value: noteText)
-            }
             if !KalSchool.repeatName(e.repeatRule).isEmpty {
-                KalInfoRow(label: "Gjentas", value: KalSchool.repeatName(e.repeatRule))
+                detailRow("repeat", "Gjentas", KalSchool.repeatName(e.repeatRule))
             }
             if let wx {
                 wxRow(wx)
@@ -283,12 +344,12 @@ struct KalNewSheet: View {
     }
 
     var body: some View {
-        KalSheetFrame(behindKeyboard: true) {
+        KalSheetFrame(maxFraction: 1, behindKeyboard: true) {
+            KalNewTop44(editing: editing, ok: ok, cancel: cancel, save: save)
             ScrollView {
                 // Prompt 46: arket melder fra til vakten når innholdet er lagt ut (ellers lukkes bakteppet med en feilmelding).
-                fields.padding(.bottom, kbPad).modifier(KalNewSeen46())
+                fields.padding(.top, 12).padding(.bottom, kbPad).modifier(KalNewSeen46())
             }
-            .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
         }
         .onAppear { appear() }
@@ -303,8 +364,8 @@ struct KalNewSheet: View {
     }
 
     private var fields: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            KalNewTop44(editing: editing, ok: ok, cancel: { cancel() }, save: { save() })
+        VStack(alignment: .leading, spacing: 16) {
+            titleField
             // Q26: «✦ Beskriv med Glimt» fyller ut feltene (POST /api/kalender/describe), og feilmeldingen fra en rask time.
             // Gruppert, så skjemaet holder seg under ti barn (typesjekkeren i Xcode 16).
             Group {
@@ -313,21 +374,26 @@ struct KalNewSheet: View {
                 }
                 if !editing { KalDescribeBox(f: $f) }
             }
-            titleField
-            KalAddrField44(f: $f)
-            KalNewWhen44(f: $f)
-            KalNewCals44(cal: $f.cal)
-            if !f.allDay { KalNewRem44(rem: $f.rem) }
+            VStack(spacing: 0) {
+                KalNewWhen44(f: $f)
+                KalAddrField44(f: $f)
+                KalNewCals44(cal: $f.cal)
+                if !f.allDay { KalNewRem44(rem: $f.rem) }
+            }
             // Q26: Gjenta og Merknad (KalNewExtras.swift).
             KalNewMore(f: $f)
             KalPeople44(att: $f.att)
-            if !editing { tip }
+            if !editing {
+                Text("Du kan også skrive «frisør 14.30 fredag» i Glimt-feltet øverst og trykke på «Fyll ut».")
+                    .font(.footnote).foregroundStyle(t.mut)
+            }
+
         }
     }
 
     private var titleField: some View {
         TextField("Tittel", text: $f.title)
-            .font(KalFont.serif(24)).foregroundStyle(t.ink)
+            .font(.title3.bold()).foregroundStyle(t.ink)
             // Prompt 47: vanlig tastatur uten autofyll (iOS foreslo «mobil +47 …» i tittelfeltet).
             .textContentType(nil)
             .keyboardType(.default)
@@ -335,13 +401,8 @@ struct KalNewSheet: View {
             .submitLabel(.done)
             .focused($titleFocus)
             .accessibilityIdentifier("kal.new.title")
-            .frame(height: 50)
+            .frame(minHeight: 50)
             .overlay(alignment: .bottom) { Rectangle().fill(t.line2).frame(height: 1) }
-    }
-
-    private var tip: some View {
-        Text("Tips: skriv heller i feltet nederst, f.eks. «frisør 14.30 25.10», så fyller Glimt ut alt.")
-            .font(KalFont.ui(12.5)).foregroundStyle(t.mut).fixedSize(horizontal: false, vertical: true)
     }
 
     private func appear() {
@@ -391,13 +452,36 @@ struct KalNewTop44: View {
 
     var body: some View {
         HStack {
-            KalPill(title: "Avbryt", filled: false) { cancel() }
+            Button(action: cancel) { KalEventIcon(symbol: "xmark") }
+                .accessibilityLabel("Avbryt")
             Spacer()
-            Text(editing ? "Rediger" : "Ny hendelse").font(KalFont.serif(22)).foregroundStyle(t.ink)
+            Text(editing ? "Rediger hendelse" : "Ny hendelse")
+                .font(.headline).foregroundStyle(t.ink).multilineTextAlignment(.center)
                 .accessibilityIdentifier("kal.new.heading")
             Spacer()
-            KalPill(title: editing ? "Lagre" : "Legg til", enabled: ok) { save() }
+            Button(action: save) { KalEventIcon(symbol: "checkmark") }
+                .accessibilityLabel(editing ? "Lagre" : "Legg til")
+                .disabled(!ok)
+                .opacity(ok ? 1 : 0.65)
         }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Felles innrykk og radhøyde for valgene i hendelsesarket.
+struct KalEventField<Content: View>: View {
+    @Environment(\.kal) private var t
+    let icon: String
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).foregroundStyle(t.mut).frame(width: 26).accessibilityHidden(true)
+            content()
+        }
+        .font(.body).foregroundStyle(t.ink)
+        .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+        .overlay(alignment: .bottom) { Rectangle().fill(t.line2).frame(height: 1) }
     }
 }
 
@@ -407,54 +491,36 @@ struct KalNewWhen44: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            allDayRow
-            dateRow
-            if !f.allDay { timeRow }
-        }
-        .tint(t.red)
-        .overlay(alignment: .bottom) { Rectangle().fill(t.line2).frame(height: 1) }
-    }
-
-    private var allDayRow: some View {
-        Button(action: {
-            KalHaptic.tap()
-            f.allDay.toggle()
-        }) {
-            HStack {
-                Text("Hele dagen").font(KalFont.ui(14.5, .bold)).foregroundStyle(t.ink)
-                Spacer()
-                KalToggle(on: f.allDay)
+            KalEventField(icon: "sun.max") {
+                Toggle("Hele dagen", isOn: $f.allDay)
+                    .onChange(of: f.allDay) { _, _ in KalHaptic.tap() }
             }
-            .padding(.vertical, 10)
-            .contentShape(Rectangle())
+            KalEventField(icon: "calendar") {
+                DatePicker("Dato", selection: $f.day, displayedComponents: .date)
+            }
+            if !f.allDay {
+                KalEventField(icon: "clock") {
+                    ViewThatFits(in: .horizontal) {
+                        HStack {
+                            Text("Fra – til")
+                            Spacer()
+                            times
+                        }
+                        times
+                    }
+                }
+            }
         }
-        .buttonStyle(.plain)
+        .environment(\.locale, Locale(identifier: "nb_NO"))
+        .tint(t.acc)
     }
 
-    private var dateRow: some View {
-        HStack {
-            Text("Dato").font(KalFont.ui(14.5, .bold)).foregroundStyle(t.ink)
-            Spacer()
-            DatePicker("Dato", selection: $f.day, displayedComponents: .date)
-                .labelsHidden()
-                .environment(\.locale, Locale(identifier: "nb_NO"))
+    private var times: some View {
+        HStack(spacing: 8) {
+            DatePicker("Fra", selection: $f.start, displayedComponents: .hourAndMinute).labelsHidden()
+            Image(systemName: "arrow.right").foregroundStyle(t.mut).accessibilityHidden(true)
+            DatePicker("Til", selection: $f.end, displayedComponents: .hourAndMinute).labelsHidden()
         }
-        .padding(.vertical, 6)
-    }
-
-    private var timeRow: some View {
-        HStack {
-            Text("Fra – til").font(KalFont.ui(14.5, .bold)).foregroundStyle(t.ink)
-            Spacer()
-            DatePicker("Fra", selection: $f.start, displayedComponents: .hourAndMinute)
-                .labelsHidden()
-                .environment(\.locale, Locale(identifier: "nb_NO"))
-            Text("–").foregroundStyle(t.mut2)
-            DatePicker("Til", selection: $f.end, displayedComponents: .hourAndMinute)
-                .labelsHidden()
-                .environment(\.locale, Locale(identifier: "nb_NO"))
-        }
-        .padding(.vertical, 6)
     }
 }
 
@@ -466,14 +532,25 @@ struct KalNewCals44: View {
     private var list: [KalCal] { s.cals.filter { (c: KalCal) -> Bool in c.writable } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            KalLabel(text: "KALENDER")
+        KalEventField(icon: "calendar.badge.plus") {
+            Text("Kalender")
+            Spacer()
             KalNewCalsHint46()
-            KalFlow(spacing: 6) {
-                ForEach(list) { (c: KalCal) in
-                    KalChip(title: c.name, on: cal == c.id, dot: t.calColor(c)) { cal = c.id }
+            Menu {
+                ForEach(list) { c in
+                    Button { cal = c.id } label: {
+                        Label(c.name, systemImage: c.id == cal ? "checkmark" : "circle.fill")
+                    }
                 }
-            }
+            } label: {
+                HStack(spacing: 6) {
+                    if let selected = s.cal(cal) {
+                        Circle().fill(t.calColor(selected)).frame(width: 12, height: 12)
+                        Text(selected.name)
+                    } else { Text("Velg") }
+                    Image(systemName: "chevron.up.chevron.down").font(.caption)
+                }.foregroundStyle(t.acc).frame(minHeight: 44)
+            }.disabled(list.isEmpty)
         }
     }
 }
@@ -482,13 +559,14 @@ struct KalNewRem44: View {
     @Binding var rem: Int?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            KalLabel(text: "VARSEL")
-            KalFlow(spacing: 6) {
-                ForEach(0..<KalD.remOptions.count, id: \.self) { (i: Int) in
-                    KalChip(title: KalD.remOptions[i].1, on: rem == KalD.remOptions[i].0) { rem = KalD.remOptions[i].0 }
+        KalEventField(icon: "bell") {
+            Text("Varsel")
+            Spacer()
+            Picker("Varsel", selection: $rem) {
+                ForEach(KalD.remOptions, id: \.1) { item in
+                    Text(item.1).tag(item.0)
                 }
-            }
+            }.labelsHidden().pickerStyle(.menu)
         }
     }
 }
@@ -546,7 +624,8 @@ struct KalAttList44: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            KalLabel(text: "DELTAKERE")
+            Label(att.count == 1 ? "1 deltaker" : "\(att.count) deltakere", systemImage: "person")
+                .font(.headline).foregroundStyle(t.ink).padding(.bottom, 6)
             ForEach(att) { (a: KalAtt44) in
                 KalAttRow44(a: a)
             }
@@ -565,13 +644,21 @@ struct KalAttRow44: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Text(String(label.prefix(1)).uppercased()).font(KalFont.ui(11, .heavy)).foregroundStyle(t.ink)
-                .frame(width: 26, height: 26)
+            Text(String(label.prefix(1)).uppercased()).font(.subheadline.bold()).foregroundStyle(t.ink)
+                .frame(width: 34, height: 34)
                 .background(Circle().fill(t.line))
-            Text(label).font(KalFont.ui(13.5)).foregroundStyle(t.ink).lineLimit(1)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).font(.body.weight(.medium)).foregroundStyle(t.ink)
+                if let email = a.email, !email.isEmpty, email != label {
+                    Text(email).font(.subheadline).foregroundStyle(t.mut)
+                }
+            }
             Spacer(minLength: 4)
-            Text(a.statusLabel).font(KalFont.ui(12, .bold)).foregroundStyle(t.mut)
+            Text(a.statusLabel).font(.subheadline.weight(.semibold)).foregroundStyle(t.mut)
+                .layoutPriority(1)
         }
-        .frame(minHeight: 34)
+        .frame(minHeight: 48)
+        .accessibilityElement(children: .combine)
     }
 }

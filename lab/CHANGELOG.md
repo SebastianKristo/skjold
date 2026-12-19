@@ -2,6 +2,18 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.26] – 19.12.2026 · Oppdatering fra appen
+- Skjoldlab viser ikke lenger «Oppdateringen feilet» når Unraid henter samme versjon som allerede kjører. Du kan fortsatt se om en nyere utgave er på vei.
+
+## [5.10.25] – 19.12.2026 · Hendelser og innstillinger i Kalender
+- «Ny hendelse» og «Rediger hendelse» bruker samme store ark. Kryss og hake er alltid tilgjengelige mens du blar.
+- **Kalender (iPhone og iPad)** viser hendelser i et større ark med tydeligere klokkeslett, varighet og deltakere. Du kan bla i innholdet mens knappene for å lukke og redigere blir stående øverst.
+- **Kalender (iPhone og iPad)** samler standardkalender, varighet og varsel på forsiden av Innstillinger. Trykk på profilen for server, enheter og utlogging. Du får spørsmål før du logges ut.
+- «Om Kalender» viser installert versjon og nyheter. Sist oppdatert viser dato og tid når de er kjent.
+
+## [5.10.24] – 19.12.2026 · Innlogging med Skjold
+- Rettet en feil som kunne stoppe «Logg inn med Skjold» på Android og i nettleseren selv om du brukte riktig adresse. Du kan også koble kontoen via Skjold-adressen når serveren har et eget domene.
+
 ## [5.10.23] – 18.12.2026 · Lokal Strata for Glimt
 - Du kan bruke Strata til tekst i Glimt og Kalender. Velg Strata i chatten eller bruk Auto for ren tekst. Uten Strata fortsetter dagens oppsett.
 

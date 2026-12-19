@@ -312,6 +312,21 @@ describe('søk og bibliotek', () => {
     expect(counts).toMatchObject({ artists: 3 });
   });
 
+  it('Skjold-enhet krever både innlogging, riktig kode og separat engangsnøkkel', async () => {
+    const url = '/api/auth/public/enhet';
+    const { id, key, kode } = (await app.inject({ method: 'POST', url, payload: {} })).json();
+    const poll = (k: string) => app.inject({ method: 'POST', url, payload: { id, key: k } });
+    const godkjenn = (k: string, headers = {}) => app.inject({ method: 'POST', url: '/api/auth/enhet/godkjenn', headers, payload: { id, kode: k } });
+    expect((await godkjenn(kode)).statusCode).toBe(401);
+    expect((await godkjenn('feil', auth())).statusCode).toBe(400);
+    expect((await poll(key)).json()).toEqual({ status: 'pending' });
+    expect((await godkjenn(kode, auth())).json()).toEqual({ ok: true });
+    expect((await godkjenn(kode, auth())).statusCode).toBe(410);
+    expect((await poll(kode)).statusCode).toBe(410);
+    expect((await poll(key)).json()).toMatchObject({ status: 'approved', token: expect.any(String) });
+    expect((await poll(key)).statusCode).toBe(410);
+  });
+
   it('QR-innlogging: nettleseren får en kode, mobilappen godkjenner, nettleseren blir logget inn', async () => {
     const qr = (await app.inject({ method: 'POST', url: '/api/auth/public/qr', headers: { origin: 'https://musikk.example.com' } })).json();
     expect(qr.svg).toContain('<svg');
