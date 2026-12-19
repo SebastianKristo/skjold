@@ -53,6 +53,12 @@ Den sier hvor ting står, hva som er gjort i 0.10.0, hva som gjenstår, og regle
   - Koden står i `TVRot.swift` (`bredVisning`), `TVSider.swift` (`bred`, `bredSide`), `TVSide.swift` (`bred`, `innhold`)
     og `TVStedsliste.swift` (`valgt`, `smal`).
 
+## Apple 0.10.15
+
+- Et bredt MET/ECMWF-felt kan fylle en sammenhengende ledig stripe på minst tre kolonner i dashbordet. Layouten måler den faktiske høyden på kortet før plassering og bruker vanlig plassering med flere rader hvis innholdet ikke får plass. Lagrede feltvalg, det lille kortet og iPhone-layouten er uendret.
+- Den horisontale sammenligningen viser de samme fire dagene, begge varslene, nedbør og temperaturavvik. Smalere vinduer og tilgjengelighetsstørrelser beholder tabellen. Begge visninger åpner den eksisterende detaljsiden.
+- Visuell kontroll på iPad og Mac gjenstår: åpne og lukk sidepanelet, roter, endre feltstørrelse og rekkefølge, skjul nabofelt, prøv stor tekst og sammenligning uten data. Kontroller at ingen kort overlapper og at hele teksten er synlig.
+
 ## Apple 0.10.13
 
 - Opptak fra iPad 19.12.2026 viser to sidepanelknapper som toner uavhengig og en svart systemflate ved redigering av stedslista. TVRot har nå én fast sidepanelknapp med animert forskyvning; TVStedsliste reserverer plassen og lukker søkefokus når panelet skjules. Kartknappen ligger utenfor det stedsavhengige innholdet i TVSider.

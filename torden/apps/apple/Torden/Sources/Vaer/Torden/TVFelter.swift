@@ -177,7 +177,7 @@ struct TVFelter<Timekort: View, Prognose: View>: View {
                         .layoutValue(key: TVDashbordRader.self, value: 2)
                     ForEach(synlige, id: \.nokkel) { f in
                         felt(f, oppsett)
-                            .layoutValue(key: TVDashbordType.self, value: f.nokkel == "kart" ? .kart : .felt)
+                            .layoutValue(key: TVDashbordType.self, value: dashbordType(f))
                             .layoutValue(key: TVDashbordSpenn.self, value: f.storrelse == .bred ? 2 : 1)
                             .layoutValue(key: TVDashbordRader.self, value: f.nokkel == "kart" ? 2 : 1)
                             .layoutValue(key: TVDashbordNormalrad.self,
@@ -207,6 +207,12 @@ struct TVFelter<Timekort: View, Prognose: View>: View {
         .task(id: w.lat.map { TVEkstra.nokkel($0, w.lon ?? 0) }) {
             if let lat = w.lat, let lon = w.lon { await TVEkstra.delt.hentLuft(lat, lon) }
         }
+    }
+
+    private func dashbordType(_ f: TVFeltOppsett) -> TVDashbordKorttype {
+        if f.nokkel == "kart" { return .kart }
+        if f.nokkel == "sammenlign" && f.storrelse == .bred { return .sammenlign }
+        return .felt
     }
 
     /// Feltene som er skjult, mens du redigerer: trykk for å vise dem igjen (nederst).
@@ -1005,7 +1011,7 @@ struct TVRadarKort: View {
 }
 
 /// Timekortet kan dele øverste rad med målefelter, uten at dagsvarsel eller kart tar plassen.
-private enum TVDashbordKorttype: Equatable, Sendable { case felt, timer, dager, kart }
+private enum TVDashbordKorttype: Equatable, Sendable { case felt, timer, dager, kart, sammenlign }
 private struct TVDashbordType: LayoutValueKey {
     static let defaultValue: TVDashbordKorttype = .felt
 }
@@ -1093,8 +1099,26 @@ private struct TVDashbordRutenett: Layout {
         var ut: [CGRect] = []
         var timerSlutt = 0
         for (s, m) in zip(subviews, maal) {
-            let rader = Swift.max(s[TVDashbordRader.self], Int(ceil((m.hoyde + avstand) / radSteg)))
             let type = s[TVDashbordType.self]
+            // Den brede sammenligningen kan bruke flere kolonner i én rad i stedet
+            // for å lage et høyt kort med tomme moduler ved siden av. Bare den
+            // brede størrelsen tilpasses; brukerens lagrede oppsett endres ikke.
+            if type == .sammenlign && kolonner >= 4,
+               let plass = bredSammenligning(s, opptatt: opptatt, kolonner: kolonner,
+                                             celle: celle, radHoyde: radHoyde) {
+                if plass.rad == opptatt.count {
+                    opptatt.append(Array(repeating: false, count: kolonner))
+                }
+                for x in plass.kolonne..<(plass.kolonne + plass.spenn) {
+                    opptatt[plass.rad][x] = true
+                }
+                ut.append(CGRect(x: CGFloat(plass.kolonne) * (celle + avstand),
+                                 y: CGFloat(plass.rad) * radSteg,
+                                 width: CGFloat(plass.spenn) * (celle + avstand) - avstand,
+                                 height: radHoyde))
+                continue
+            }
+            let rader = Swift.max(s[TVDashbordRader.self], Int(ceil((m.hoyde + avstand) / radSteg)))
             // Store varselkort og kart begynner under timekortet. Målefelter kan
             // fylle de ledige modulene i første rad og resten av dashbordet.
             var rad = (type == .dager || type == .kart) ? timerSlutt : 0
@@ -1120,6 +1144,39 @@ private struct TVDashbordRutenett: Layout {
                              width: m.bredde, height: CGFloat(rader) * radSteg - avstand))
         }
         return ut
+    }
+
+    /// Finn en sammenhengende ledig stripe på minst tre moduler. Mål bare én gang
+    /// per bredde i dette layoutpasset. Hvis teksten ikke får plass i én rad, bruker
+    /// vi det vanlige rutenettet med flere rader, uten å klippe innholdet.
+    private func bredSammenligning(_ kort: LayoutSubview, opptatt: [[Bool]],
+                                   kolonner: Int, celle: CGFloat, radHoyde: CGFloat)
+        -> (rad: Int, kolonne: Int, spenn: Int)? {
+        var passer: [Int: Bool] = [:]
+        for rad in 0...opptatt.count {
+            let celler = rad < opptatt.count ? opptatt[rad] : Array(repeating: false, count: kolonner)
+            var start = 0
+            while start < kolonner {
+                if celler[start] { start += 1; continue }
+                var slutt = start
+                while slutt < kolonner && !celler[slutt] { slutt += 1 }
+                let spenn = slutt - start
+                if spenn >= 3 {
+                    let bredde = CGFloat(spenn) * (celle + avstand) - avstand
+                    let kanBrukes: Bool
+                    if let kjent = passer[spenn] {
+                        kanBrukes = kjent
+                    } else {
+                        let h = kort.sizeThatFits(ProposedViewSize(width: bredde, height: nil)).height
+                        kanBrukes = h.isFinite && h <= radHoyde
+                        passer[spenn] = kanBrukes
+                    }
+                    if kanBrukes { return (rad, start, spenn) }
+                }
+                start = slutt
+            }
+        }
+        return nil
     }
 }
 
@@ -1460,26 +1517,134 @@ struct TVToppKortTom: View {
 /* ---------- MET og ECMWF som lite felt (1×1) ----------
    Som 1×2-kortet, men bare i dag: enigheten, høyeste temperatur fra hver modell og avviket. Trykk for hele siden. */
 
-/// Den brede sammenligningen bruker den samme kortflaten som resten av iPad-rutenettet.
+/// Sammenligningen skifter fra tabell til en lav, horisontal oversikt når
+/// rutenettet har plass. Hver dag beholder begge modellene, nedbør og avvik.
 private struct TVSammenlignDashbordFelt: View {
     let w: WeatherFull
     let apne: () -> Void
+    @Environment(\.dynamicTypeSize) private var tekststorrelse
+    @ScaledMetric(relativeTo: .body) private var minsteBredde: CGFloat = 420
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                HStack(spacing: -8) {
-                    WxLogo30(asset: "MetMerke", size: 30)
-                    WxLogo30(asset: "EcmwfMerke", size: 30)
+        Group {
+            if tekststorrelse.isAccessibilitySize {
+                vertikal
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    horisontal.frame(minWidth: minsteBredde)
+                    vertikal
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("MET og ECMWF").font(.dyn51(size: 16, weight: .bold))
+            }
+        }
+        .tvKort()
+    }
+
+    private var overskrift: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: -8) {
+                WxLogo30(asset: "MetMerke", size: 28)
+                WxLogo30(asset: "EcmwfMerke", size: 28)
+            }
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("MET og ECMWF").font(.dyn51(size: 16, weight: .bold))
+                HStack(spacing: 6) {
+                    Circle().fill(w.compare?.color ?? Color.white.opacity(0.55)).frame(width: 8, height: 8)
+                        .accessibilityHidden(true)
+                    Text(w.compare?.title ?? (w.compareState == 2 ? "ECMWF svarte ikke" : "Henter …"))
+                        .font(.dyn51(size: 12.5)).opacity(0.85)
+                }
+            }
+        }
+    }
+
+    private var horisontal: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                overskrift
+                Spacer(minLength: 4)
+                Button(action: apne) {
                     HStack(spacing: 6) {
-                        Circle().fill(w.compare?.color ?? Color(hex: "#9aa3ae")).frame(width: 8, height: 8)
-                        Text(w.compare?.title ?? (w.compareState == 2 ? "ECMWF svarte ikke" : "Henter …"))
-                            .font(.dyn51(size: 12.5)).opacity(0.85)
+                        Text("Hele uka").font(.dyn51(size: 13, weight: .semibold))
+                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
+                            .accessibilityHidden(true)
                     }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Time for time og hele uka")
+            }
+            if let c = w.compare, !c.days.isEmpty {
+                dager(Array(c.days.prefix(4)))
+            } else if w.compareState == 0 {
+                Text("Henter ECMWF …").font(.dyn51(size: 13)).opacity(0.75)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    private func dager(_ dager: [WxCompare22.Day]) -> some View {
+        Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
+            GridRow {
+                Color.clear.frame(height: 1).gridCellUnsizedAxes(.horizontal)
+                ForEach(dager, id: \.id) { dag in
+                    Text(TVTid.kortDag(dag.date, iDag: w.iDag))
+                        .font(.dyn51(size: 12, weight: .bold))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            Divider().overlay(Color.white.opacity(0.1)).gridCellUnsizedAxes(.horizontal)
+            GridRow {
+                Text("MET").foregroundStyle(WxCmp39.yrC)
+                    .font(.dyn51(size: 11, weight: .heavy))
+                ForEach(dager, id: \.id) { dag in modell(dag.yr) }
+            }
+            GridRow {
+                Text("ECMWF").foregroundStyle(WxCmp39.stC)
+                    .font(.dyn51(size: 11, weight: .heavy))
+                ForEach(dager, id: \.id) { dag in modell(dag.pent) }
+            }
+            GridRow {
+                Text("Avvik").font(.dyn51(size: 11, weight: .semibold)).opacity(0.7)
+                ForEach(dager, id: \.id) { dag in avvik(dag) }
+            }
+        }
+    }
+
+    private func modell(_ s: WxCompare22.Side) -> some View {
+        let ikon = WxFmt22.icon(s.code ?? 3, night: false)
+        return HStack(spacing: 5) {
+            if s.code != nil {
+                Glyph22Icon(name: ikon, size: 18, color: WxFmt22.iconColor(ikon), stroke: 1.8)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(WxFmt22.degOpt(s.max) + " / " + WxFmt22.degOpt(s.min))
+                    .font(.dyn51(size: 13, weight: .bold))
+                Text(s.precip.map { WxFmt22.f1($0) + " mm" } ?? "–")
+                    .font(.dyn51(size: 11)).foregroundStyle(WxCmp39.yrT)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func avvik(_ dag: WxCompare22.Day) -> some View {
+        let forskjell: Double? = dag.yr.max.flatMap { y in dag.pent.max.map { y - $0 } } ?? dag.diff
+        let tall = forskjell.map { Int($0.rounded()) }
+        let tekst = tall.map { ($0 > 0 ? "+" : "") + "\($0)°" } ?? "–"
+        let farge: Color = tall.map { abs($0) >= 4 ? .red : abs($0) >= 2 ? .orange : .white } ?? .white
+        return Text(tekst).font(.dyn51(size: 11, weight: .semibold))
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background(farge.opacity(0.15), in: Capsule())
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var vertikal: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                overskrift
                 Spacer(minLength: 0)
             }
             if let c = w.compare, !c.days.isEmpty {
@@ -1495,13 +1660,12 @@ private struct TVSammenlignDashbordFelt: View {
                     Spacer()
                     Image(systemName: "chevron.right").accessibilityHidden(true)
                 }
-                .frame(minHeight: 40)
+                .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
         .padding(16)
-        .tvKort()
     }
 }
 
