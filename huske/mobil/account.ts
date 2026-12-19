@@ -24,19 +24,20 @@ export async function disconnect(c: Connection, service: Service) {
     return false
   }
 }
-async function findServer(service: Service) {
+async function findServer(service: Service, metode: string) {
   const state = Crypto.randomUUID()
-  const result = await openAuthSessionAsync(discovery(state, service), callback)
+  const result = await openAuthSessionAsync(discovery(state, service, metode), callback)
   if (result.type !== 'success') throw Error('Avbrutt')
   return destination(result.url, state, service)
 }
 export async function connect(
   service: Service,
   input?: string,
-  huskeOwner?: string
+  huskeOwner?: string,
+  metode = 'valg'
 ): Promise<Connection> {
   let origin: string
-  if (input === undefined) origin = await findServer(service)
+  if (input === undefined) origin = await findServer(service, metode)
   else {
     try {
       origin = server(input)
@@ -66,7 +67,7 @@ export async function connect(
     .replace(/=/g, '')
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
-  const query = new URLSearchParams({ client, redirect, state, cc, cc_method: 'S256' })
+  const query = new URLSearchParams({ client, redirect, state, cc, cc_method: 'S256', metode: input ? metode : 'valg' })
   const result = await openAuthSessionAsync(
     origin + '/api/auth/skjold/start?' + query.toString(),
     redirect

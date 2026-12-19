@@ -71,7 +71,8 @@ export function Login({ needsAdmin, skjold, lokalPasskey, glemt, onDone }: {
           <>
             {/* Koblet til Skjold Cloud: én hovedknapp. Den ber om den universelle passkeyen (login_hint=passkey), */}
             {/* så er du alt logget inn hos Skjold Cloud kommer du rett inn. Ellers spør Skjold Cloud om passkeyen. */}
-            <SkjoldLoginKnapp href={`/api/auth/skjold/login?passkey=1&return_to=${returnTo}`} />
+            <SkjoldLoginKnapp href={`/api/auth/skjold/login?return_to=${returnTo}`} />
+            <div class="fjord-valg"><a href={`/api/auth/skjold/login?return_to=${returnTo}&passkey=1`}>Passkey</a><a href={`/api/auth/skjold/login?return_to=${returnTo}&metode=qr`}>QR-kode</a><a href={`/api/auth/skjold/login?return_to=${returnTo}&metode=passord`}>Passord</a><a href={`/api/auth/skjold/login?return_to=${returnTo}&metode=reset`}>Glemt Skjold-passordet?</a></div>
             <SkjoldEller />
           </>
         )}

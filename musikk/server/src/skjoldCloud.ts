@@ -985,7 +985,7 @@ export class SkjoldCloud {
    * Lag adressen brukeren sendes til. PKCE og nonce lages her og må tas vare på til tilbakekallet.
    * Med `passkey` får adressen login_hint=passkey: Skjold Cloud starter Face ID / Touch ID med en gang.
    */
-  async authorizeUrl(redirectUri: string, passkey = false, prompt?: 'none') {
+  async authorizeUrl(redirectUri: string, passkey = false, prompt?: 'none', metode?: string) {
     const { oidc, doc } = await this.oidcConfig();
     const state = randomBytes(18).toString('base64url');
     const nonce = randomBytes(18).toString('base64url');
@@ -995,6 +995,7 @@ export class SkjoldCloud {
     u.search = new URLSearchParams({
       response_type: 'code', client_id: oidc.client_id, redirect_uri: redirectUri, scope: 'openid profile email skjold.oppsett',
       state, nonce, code_challenge: challenge, code_challenge_method: 'S256',
+      ...(metode && ['qr', 'passord', 'reset'].includes(metode) && this.passkeyEnabled() ? { login_hint: metode } : {}),
       ...(passkey && this.passkeyEnabled() ? { login_hint: 'passkey' } : {}),
       // Stille innlogging (fra «Mine tjenester» i Skjold Cloud): ingen side, bare en kode eller en feil.
       ...(prompt ? { prompt } : {}),

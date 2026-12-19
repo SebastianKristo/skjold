@@ -125,7 +125,8 @@ function createLogin({ dataDir, cloud, fetchImpl = fetch, log = () => {}, member
       // passkey=1: be om den universelle Skjold-passkeyen (login_hint=passkey). OIDC-klienten kommer alltid fra koblingen
       // til Skjold Cloud, så hintet går bare dit.
       const passkey = url.searchParams.get('passkey') === '1';
-      const q = new URLSearchParams({ response_type: 'code', client_id: oidc.client_id, redirect_uri: ru, scope: 'openid profile email', state, code_challenge: challenge, code_challenge_method: 'S256', ...(passkey ? { login_hint: 'passkey' } : {}), ...(tp.stille ? { prompt: 'none' } : {}) });
+        const metode = url.searchParams.get('metode');
+      const q = new URLSearchParams({ response_type: 'code', client_id: oidc.client_id, redirect_uri: ru, scope: 'openid profile email', state, code_challenge: challenge, code_challenge_method: 'S256', ...(['qr', 'passord', 'reset', 'meny'].includes(metode) ? { login_hint: metode } : passkey ? { login_hint: 'passkey' } : {}), ...(tp.stille ? { prompt: 'none' } : {}) });
       const tmp = b64u(JSON.stringify({ state, verifier, back, ru, stille: tp.stille }));
       res.writeHead(302, { Location: oidc.issuer.replace(/\/+$/, '') + '/oauth/authorize?' + q, 'Set-Cookie': `${COOKIE}_flyt=${tmp}.${sign(tmp)}; Path=/api/auth/skjold; Max-Age=600; HttpOnly${sikker(req)}; SameSite=Lax`, 'Cache-Control': 'no-store' });
       return res.end(), true;

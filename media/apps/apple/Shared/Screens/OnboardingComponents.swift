@@ -143,7 +143,14 @@ struct OnboardingScaffold<Top: View, Bottom: View>: View {
 
     var body: some View {
         ZStack {
+            #if os(tvOS)
             OnboardingBackground(warm: warm)
+            #else
+            Color.black.overlay {
+                Image("FjordInnlogging").resizable().scaledToFill()
+                    .overlay(LinearGradient(colors: [.black.opacity(0.25), .black.opacity(0.9)], startPoint: .top, endPoint: .bottom))
+            }.ignoresSafeArea().allowsHitTesting(false)
+            #endif
             GeometryReader { geo in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {

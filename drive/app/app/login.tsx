@@ -1,3 +1,4 @@
+import { FjordValg } from '../src/components/Fjord';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -24,7 +25,7 @@ const erLokal = (u: string) => /^(https?:\/\/)?(localhost|127\.|10\.|192\.168\.|
  */
 export default function Login() {
   const web = Platform.OS === 'web';
-  const params = useLocalSearchParams<{ skjold?: string }>();
+  const params = useLocalSearchParams<{ skjold?: string; metode?: string }>();
   const wantSkjold = params.skjold === '1';
   const autoTried = useRef(false);
   const [url, setUrl] = useState(api.serverUrl || api.defaultUrl());
@@ -65,7 +66,7 @@ export default function Login() {
       // Fra «Logg inn med Skjold» på velkomstskjermen: gå rett videre til Skjold når serveren har det.
       if (wantSkjold && info.skjold.login && !st.needsAdmin && !autoTried.current) {
         autoTried.current = true;
-        if (!web) void run(() => loginWithSkjold(base));
+        if (!web) void run(() => loginWithSkjold(base, params.metode === 'passkey', params.metode));
       }
     } catch (e) {
       setError((e as Error).message);
@@ -80,7 +81,7 @@ export default function Login() {
   const find = async () => {
     setError('');
     try {
-      const svar = await finnMedSkjold('drive');
+      const svar = await finnMedSkjold('drive', params.metode);
       if (svar.type === 'server') {
         setExternal(svar.server);
         await api.setAddresses(local, svar.server);
@@ -208,7 +209,10 @@ export default function Login() {
         </View>
         {skjold ? (
           <>
+            <>
             <RKnapp aksent={AKSENT} variant="skjold" tittel="Logg inn med Skjold" onPress={() => void run(() => loginWithSkjold(url))} opptatt={busy} hint="Med Skjold-passkeyen din, eller rett inn hvis du alt er logget inn hos Skjold" />
+            <FjordValg velg={m => void run(() => loginWithSkjold(url, m === 'passkey', m))} opptatt={busy} />
+            </>
             <REller />
           </>
         ) : null}

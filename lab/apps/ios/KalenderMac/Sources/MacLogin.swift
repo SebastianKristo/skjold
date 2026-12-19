@@ -111,7 +111,7 @@ final class MacLogin41Model {
     /// «Logg inn med Skjold»: serverens /api/auth/skjold/start åpnes i nettleseren. Skjold-kontoen må være koblet til en
     /// bruker i Skjoldlab, og fra internett kreves tofaktor i nettleseren. Serveren sender til kalender://auth?code=…&state=…
     /// som «Logg inn med Skjoldlab-appen», og handleRedirect bytter koden (PKCE).
-    func viaSkjold() {
+    func viaSkjold(_ metode: String = "") {
         error = ""
         step = 0
         phase = "wait"
@@ -123,7 +123,7 @@ final class MacLogin41Model {
             let base: String = await KalAuth41.firstReachable(Array(list.prefix(3))) ?? (list.first ?? KalAuth41.defaultBase)
             if self.waitId != id { return }
             let p: KalPending41 = KalAuth41.begin(base: base)
-            if let u = URL(string: KalAuth41.trim(base) + "/api/auth/skjold/start?" + KalAuth41.query(p)), NSWorkspace.shared.open(u) {
+            if let u = URL(string: KalAuth41.trim(base) + "/api/auth/skjold/start?" + KalAuth41.query(p) + "&metode=" + metode), NSWorkspace.shared.open(u) {
                 self.step = 1
             } else {
                 self.fail("Fant ikke serveren. Logg inn med brukernavn og passord.", server: true)
@@ -334,7 +334,7 @@ struct MacLogin41View: View {
         }
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(t.bg)
+        .background { Image("FjordInnlogging").resizable().scaledToFill().overlay(t.bg.opacity(0.82)).ignoresSafeArea().allowsHitTesting(false) }
         // Prompt 89: tannhjulet øverst til høyre åpner arket «Server» (samme lagring som Innstillinger → Kontoer → Server).
         .overlay(alignment: .topTrailing) {
             if m.phase == "start" || m.phase == "pw" || m.phase == "err" {
@@ -436,6 +436,15 @@ struct MacLogin41View: View {
             // «Logg inn med Skjold» bare når serveren sier at det er mulig (Skjold-kontoen må være koblet i Skjoldlab).
             if m.skjold {
                 SkjoldKontoKnapp(action: { m.viaSkjold() })
+                Menu {
+                    Button("Passkey") { m.viaSkjold("passkey") }
+                    Button("QR-kode") { m.viaSkjold("qr") }
+                    Button("Passord") { m.viaSkjold("passord") }
+                    Button("Glemt Skjold-passordet?") { m.viaSkjold("reset") }
+                } label: {
+                    Label("Flere måter å logge inn med Skjold", systemImage: "ellipsis.circle")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
             }
             big("Logg inn med Skjoldlab-appen", filled: false) { m.viaApp() }
             big("Logg inn med QR-kode", filled: false) { m.phase = "qr" }

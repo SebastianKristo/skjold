@@ -54,7 +54,7 @@ export function setSkyUrl(u: string): void { const v = u.trim().replace(/\/+$/, 
 export function skyBase(): string { return sameOrigin.value ? '' : skyUrl(); }
 const enc = encodeURIComponent;
 export function relayBase(sted: string, id: string): string { return `${skyBase()}/api/hjem/steder/${enc(sted)}/enheter/${enc(id)}`; }
-export function loginUrl(): string { return skyUrl() + '/konto?fra=app'; }
+export function loginUrl(): string { return skyUrl() + '/inn?neste=%2Fkonto%2F%3Ffra%3Dapp'; }
 export function stedNavn(): string {
   if (stedId.value && stedId.value === utenHjem.value?.id) return utenHjem.value.enheter.find((e) => e.id === aktivEnhet.value)?.navn ?? 'Uten hjem';
   return steder.value.find((s) => s.id === stedId.value)?.navn ?? (stedId.value ? 'Sted' : 'Dette nettverket');

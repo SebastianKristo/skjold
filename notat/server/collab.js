@@ -108,7 +108,7 @@ export function createCollab({ db, send, readJson, audit, isAdmin, ssoRole = asy
       Object.assign(e, { binder: sha(binder), verifier: tilfeldig(), nonce: rid() });
       const u = new URL(d.authorization_endpoint);
       Object.entries({ response_type: 'code', client_id: p.client_id, redirect_uri: e.redirect, scope: 'openid email profile', state, nonce: e.nonce,
-        code_challenge: sha(e.verifier), code_challenge_method: 'S256', ...(e.prompt ? { prompt: e.prompt } : {}) }).forEach(([k, v]) => u.searchParams.set(k, v));
+        code_challenge: sha(e.verifier), code_challenge_method: 'S256', ...(e.prompt ? { prompt: e.prompt } : {}), ...(e.metode ? { login_hint: e.metode } : {}) }).forEach(([k, v]) => u.searchParams.set(k, v));
       res.writeHead(302, { Location: u.toString(), 'Cache-Control': 'no-store', 'Set-Cookie': kake(kakeNavn(state), binder, e.redirect.startsWith('https:')) }); res.end();
     } catch { html(res, 502, 'Fikk ikke kontakt med innloggingstjenesten.'); }
   };
@@ -143,6 +143,7 @@ export function createCollab({ db, send, readJson, audit, isAdmin, ssoRole = asy
     // initiate-flyten, der serveren selv lager tilstanden. Fra adressen godtas bare «login».
     const prompt = ekstra?.prompt || (q.get('prompt') === 'login' ? 'login' : '');
     const redirect = p.base(req) + p.callback, mål = opphav(redirect), her = requestBase(req);
+    if (name === 'skjold' && ['passkey', 'qr', 'passord', 'reset'].includes(q.get('metode'))) e.metode = q.get('metode');
     Object.assign(e, { startet: true, redirect, ...(prompt ? { prompt } : {}), ...(ekstra?.initiate ? { initiate: ekstra.initiate } : {}) });
     // Hvor koden skal leveres: mobilappen (app=1), Mac-appen (retur=127.0.0.1) eller web-appen (opphavet start ble åpnet fra).
     if (!e.publish && !e.initiate) {

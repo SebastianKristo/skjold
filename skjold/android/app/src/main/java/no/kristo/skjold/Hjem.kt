@@ -1,6 +1,8 @@
 package no.kristo.skjold
 
 import android.annotation.SuppressLint
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -53,8 +55,7 @@ import java.net.URLEncoder
 // Skjold-hjem (docs/SKJOLD_HJEM.md): steder i skyen (Cloudflare Worker bak Cloudflare Access), stedsvelger,
 // relé via skyen når en enhet ikke svarer på LAN, og innlogging.
 //
-// Innlogging: skyen åpnes i en WebView (HjemLoginView). Når Access har satt CF_Authorization for sky-domenet,
-// leses den med CookieManager og legges på alle OkHttp-kall til sky-verten (Hjem.cookieInterceptor) – også SSE.
+// Innlogging med Skjold Cloud i en WebView. Access er fortsatt et alternativ.
 // Begrensning: Google-innlogging tillates ikke i WebView; bruk engangskode (e-post) eller en annen IdP i Access.
 // En Custom Tab deler ikke informasjonskapsler med appen og ville krevd et callback-endepunkt i Workeren.
 
@@ -88,7 +89,7 @@ object Hjem {
     }
     val host: String get() = base.toHttpUrlOrNull()?.host ?: ""
     val token: String? get() = Store.string(TOKEN_KEY)?.takeIf { it.isNotEmpty() }
-    val loggedIn: Boolean get() = token != null
+    val loggedIn: Boolean get() = skyInformasjon(base) != null
     fun saveToken(t: String?) = Store.setString(TOKEN_KEY, t)
 
     fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
@@ -97,22 +98,28 @@ object Hjem {
     fun isRelay(h: String) = h.contains("/api/hjem/steder/")
     fun accessBlocked(host: String, path: String) = host.endsWith("cloudflareaccess.com") || path.startsWith("/cdn-cgi/access")
 
-    /** Legger CF_Authorization på kall til sky-verten (OkHttp har ingen felles informasjonskapsel-lager her). */
-    val cookieInterceptor = Interceptor { chain ->
-        val r = chain.request()
-        val t = token
-        if (t != null && r.url.host == host) chain.proceed(r.newBuilder().header("Cookie", "$COOKIE=$t").build()) else chain.proceed(r)
+    // WebView eier økten. Ingen nye øktverdier kopieres til appens innstillinger.
+    private val navn = setOf(COOKIE, "__Host-skjold_id", "skjold_okt")
+    fun skyInformasjon(url: String): String? {
+        val mal = url.toHttpUrlOrNull() ?: return null
+        val sky = base.toHttpUrlOrNull() ?: return null
+        if (!mal.isHttps || mal.host != sky.host || mal.port != sky.port || !sky.isHttps) return null
+        val verdi = CookieManager.getInstance().getCookie(url).orEmpty().split(";")
+            .map { it.trim() }.filter { it.substringBefore("=") in navn }.joinToString("; ")
+        return verdi.ifEmpty { if (base == STANDARD) token?.let { "$COOKIE=$it" } else null }
     }
 
-    /** CF_Authorization for sky-verten fra WebView-ens CookieManager, eller null. */
-    fun cookieFromWebView(): String? {
-        val all = CookieManager.getInstance().getCookie(base) ?: return null
-        return all.split(";").map { it.trim() }.firstOrNull { it.startsWith("$COOKIE=") }?.substringAfter("=")?.takeIf { it.isNotEmpty() }
+    val cookieInterceptor = Interceptor { chain ->
+        val r = chain.request()
+        val verdi = skyInformasjon(r.url.toString())
+        chain.proceed(if (verdi == null) r else r.newBuilder().header("Cookie", verdi).build())
     }
 
     fun logout() {
         saveToken(null)
-        CookieManager.getInstance().setCookie(base, "$COOKIE=; Max-Age=0")
+        val lager = CookieManager.getInstance()
+        for (felt in navn) lager.setCookie(base, "$felt=; Path=/; Max-Age=0; Secure; HttpOnly")
+        lager.flush()
     }
 
     suspend fun call(method: String, path: String, body: Map<String, Any?>? = null): HjemSvar {
@@ -261,8 +268,8 @@ suspend fun AppModel.velgEnhet(e: HjemEnhet) {
     sys.rooms.firstOrNull { it.host == activeHost }?.let { r -> sys = sys.copy(active = r.id); setDev = r.id }
 }
 
-fun AppModel.hjemLoggedIn(token: String) {
-    Hjem.saveToken(token)
+fun AppModel.hjemLoggedIn() {
+    Hjem.saveToken(null)
     hjemLogin = false
     viewModelScope.launch { startHjem() }
 }
@@ -562,10 +569,22 @@ fun SkyDeviceView(m: AppModel) {
     }
 }
 
-/** Innlogging i Cloudflare Access i en WebView; CF_Authorization hentes fra CookieManager når den finnes. */
+/** Skjold Cloud avgjør når også eventuell totrinnsbekreftelse er fullført. */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun HjemLoginView(m: AppModel) {
+    LaunchedEffect(Hjem.base) {
+        while (m.hjemLogin) {
+            delay(1500)
+            if (!Hjem.loggedIn) continue
+            val svar = Hjem.call("GET", "/api/hjem/meg") as? HjemSvar.Ok ?: continue
+            if (jsonObject(svar.data)?.optBoolean("tofaOk") == true && m.hjemLogin) {
+                CookieManager.getInstance().flush()
+                m.hjemLoggedIn()
+                break
+            }
+        }
+    }
     Column(Modifier.fillMaxSize().background(C.bg).windowInsetsPadding(WindowInsets.statusBars)) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             T("Logg inn på Skjold-hjem", sora(15f, W.Semibold), Modifier.weight(1f))
@@ -578,18 +597,11 @@ fun HjemLoginView(m: AppModel) {
                 WebView(ctx).apply {
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
-                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                    var done = false
-                    webViewClient = object : WebViewClient() {
-                        override fun onPageFinished(view: WebView?, url: String?) {
-                            if (done) return
-                            val t = Hjem.cookieFromWebView() ?: return
-                            done = true
-                            CookieManager.getInstance().flush()
-                            m.hjemLoggedIn(t)
-                        }
+                    if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
+                        WebSettingsCompat.setWebAuthenticationSupport(settings, WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_APP)
                     }
-                    loadUrl(Hjem.base + "/api/hjem/steder")
+                    webViewClient = WebViewClient()
+                    loadUrl(Hjem.base + "/inn?neste=%2Fkonto%2F")
                 }
             },
         )

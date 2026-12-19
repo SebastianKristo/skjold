@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useProfiles } from '../components/ProfilePicker';
 import { alleNyheter, merkSett, usette, type Nyhet } from './nyheter';
-import { Nyheter } from './Nyheter';
+import { Nyheter } from './Nyhetsark';
 
 const HENDELSE = 'skjold:hva-er-nytt';
 

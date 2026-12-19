@@ -152,6 +152,7 @@ skjoldInnloggingApi.get('/start', async (c) => {
   const d = await endepunkter(o.issuer);
   const qs = new URLSearchParams({ response_type: 'code', client_id: o.clientId, redirect_uri: redirect, scope: 'openid profile email', state, nonce,
     code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' });
+  if (['passkey','qr','passord','reset'].includes(q.metode)) qs.set('login_hint', q.metode);
   return c.redirect(`${d.authorization_endpoint}?${qs}`, 302);
 });
 

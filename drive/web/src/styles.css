@@ -333,3 +333,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--aksent); }
 .gjest-ikon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: color-mix(in srgb, var(--gull) 14%, transparent); color: var(--gull); }
 .gjest-linje { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 16px 0 4px; padding: 8px 12px; border: 1px solid var(--linje); border-radius: 999px; font-size: 13px; color: var(--dempet); align-self: flex-start; }
 .gjest-linje b { color: var(--tekst); }
+
+
+/* Fjord – samme inngang til Skjold Cloud, lokale alternativer beholdes. */
+.fjord-valg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;margin:8px 0}
+.fjord-valg>a,.fjord-valg>button{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;background:rgba(127,149,152,.13);border:1px solid rgba(127,149,152,.35);font:500 13px/1.3 Sora,system-ui;color:inherit;border-radius:14px;cursor:pointer;padding:4px;text-decoration:none}
+.fjord-valg>:last-child{grid-column:1/-1;background:transparent;border:0;text-decoration:underline;text-underline-offset:3px}
+.fjord-valg>:hover{background:rgba(127,149,152,.24)}
+.innlogging{background:linear-gradient(105deg,#02131650,#021316d9 62%),url('/fjord.jpg') center 37%/cover!important;overflow-y:auto}

@@ -1,3 +1,4 @@
+import { FjordValg } from '../src/components/Fjord';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -28,7 +29,8 @@ export default function Welcome() {
           </View>
           <View style={{ gap: 12, marginTop: 4 }}>
             <RKnapp aksent={AKSENT} tittel="Kom i gang" onPress={() => router.push('/login')} />
-            <RKnapp aksent={AKSENT} variant="skjold-sekundaer" tittel="Logg inn med Skjold" onPress={() => router.push({ pathname: '/login', params: { skjold: '1' } })} />
+            <RKnapp aksent={AKSENT} variant="skjold" tittel="Logg inn med Skjold" onPress={() => router.push({ pathname: '/login', params: { skjold: '1' } })} />
+              <FjordValg velg={metode => router.push({ pathname: '/login', params: { skjold: '1', metode } })} />
           </View>
           <RT size={12} color={R.svak} style={{ textAlign: 'center' }}>Skjold Drive · selvhostet · MIT-lisens</RT>
         </View>

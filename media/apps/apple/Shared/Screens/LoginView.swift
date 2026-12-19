@@ -177,8 +177,13 @@ struct LoginView: View {
                         }
                         if showSkjold {
                             // Den felles knappen med Skjold-kontomerket, sekundær her fordi «Logg inn» er hovedknappen
-                            SkjoldLoginButton(variant: .secondary, isLoading: webMethodInProgress == .skjold) {
+                            SkjoldLoginButton(variant: .primary, isLoading: webMethodInProgress == .skjold) {
                                 browserSignIn(.skjold)
+                            }
+                            Menu("Flere valg for Skjold-konto") {
+                                Button("QR-kode") { browserSignIn(.qr) }
+                                Button("Passord") { browserSignIn(.passord) }
+                                Button("Glemt Skjold-passordet?") { browserSignIn(.reset) }
                             }
                         }
                         #endif

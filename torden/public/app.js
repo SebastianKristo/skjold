@@ -119,10 +119,12 @@ function visInnlogging(o) {
     try { await api('POST', '/api/logg-inn', { brukernavn: navn.inp.value, passord: pw.inp.value }); location.reload(); }
     catch (x) { skjemaFeil(skjema, x.message); knapp.disabled = false; pw.inp.select(); }
   } },
-  o.skjold ? skjoldKnapp('/api/auth/skjold/start?prompt=none&til=' + encodeURIComponent(location.pathname)) : null,
+  o.skjold ? skjoldKnapp('/api/auth/skjold/start?til=' + encodeURIComponent(location.pathname)) : null,
+  o.skjold ? h('div', { class: 'fjord-valg' },
+    ...[['passkey', 'Passkey'], ['qr', 'QR-kode'], ['passord', 'Passord'], ['reset', 'Glemt Skjold-passordet?']].map(([metode, navn]) => h('a', { href: '/api/auth/skjold/start?' + new URLSearchParams({ til: location.pathname, ...(metode === 'passkey' ? { passkey: '1' } : { metode }) }) }, navn))) : null,
   o.skjold ? h('div', { class: 'skjold-eller' }, 'eller med brukernavn og passord') : null,
   navn.el, pw.el, knapp, h('p', { class: 'liten', style: 'color:#9a978f' }, 'Glemt passordet? Spør administratoren av serveren.'));
-  innSide('Logg inn', 'Været for stedene dine, fra din egen server.', skjema, true);
+  innSide('Velkommen til Skjold Torden', 'Været for stedene dine, fra din egen server.', skjema, true);
   if (!o.skjold) navn.inp.focus();
 }
 // Førstegangsoppsettet. Med Skjold Cloud i installasjonen er «Sett opp med Skjold» øverst: er serveren allerede koblet

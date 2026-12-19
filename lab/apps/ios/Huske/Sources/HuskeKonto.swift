@@ -130,10 +130,10 @@ enum HuskeKonto {
         base64url(Data(SHA256.hash(data: Data(verifier.utf8))))
     }
 
-    static func skjoldAdresse(adresse: String, state: String, verifier: String) -> URL? {
+    static func skjoldAdresse(adresse: String, state: String, verifier: String, metode: String = "") -> URL? {
         var c = URLComponents(string: HuskeAPI.rydd(adresse) + "/api/auth/skjold/start")
         c?.queryItems = [
-            URLQueryItem(name: "client", value: klient), URLQueryItem(name: "redirect", value: retur),
+            URLQueryItem(name: "metode", value: metode), URLQueryItem(name: "client", value: klient), URLQueryItem(name: "redirect", value: retur),
             URLQueryItem(name: "state", value: state), URLQueryItem(name: "cc", value: utfordring(verifier)),
             URLQueryItem(name: "cc_method", value: "S256"),
         ]

@@ -56,9 +56,9 @@ export function useAccount(service: Service, refresh = 0) {
     status,
     busy,
     message,
-    login: (address?: string, owner?: string) =>
+    login: (address?: string, metode?: string, owner?: string) =>
       run(async () => {
-        setConnection(await connect(service, address, owner))
+        setConnection(await connect(service, address, owner, metode))
       }, 'Innloggingen ble ikke fullført. Prøv igjen eller velg Avanserte valg.'),
     logout: () =>
       run(async () => {
@@ -101,7 +101,7 @@ export function useCalendar(
         const info = await request({ origin: address, token: '' }, '/api/discovery', undefined, signal)
         if (signal.aborted || info?.app !== 'homelab' || !info.skjoldInnlogging) return
         attempted.current = c
-        await account.login(address, owner)
+        await account.login(address, undefined, owner)
       } catch {
         if (!signal.aborted) message('Kunne ikke finne Kalender nå. Prøver igjen når du åpner appen.')
       } finally {
@@ -145,7 +145,7 @@ export function useCalendar(
     ...account,
     connection,
     finding,
-    login: (address?: string) => account.login(address, owner),
+    login: (address?: string, metode?: string) => account.login(address, metode, owner),
     origin: connection?.origin,
     items,
     loadError,

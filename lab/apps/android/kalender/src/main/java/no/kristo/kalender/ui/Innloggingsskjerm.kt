@@ -108,6 +108,13 @@ fun LoginScreen41(vm: KalVm) {
     var srv89 by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var tick89 by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
     Box(Modifier.fillMaxSize()) {
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(no.kristo.kalender.R.drawable.fjord),
+            contentDescription = null,
+            modifier = Modifier.matchParentSize(),
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            alpha = 0.19f,
+        )
     Column(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically),
@@ -178,6 +185,7 @@ private fun Start41(vm: KalVm) {
     }
     // «Logg inn med Skjold» bare når serveren sier at det er mulig (Skjold-kontoen må være koblet i Skjoldlab).
     if (s.skjold) SkjoldKontoKnapp(onClick = { s.viaSkjold() })
+    if (s.skjold) FjordValg { s.viaSkjold(it) }
     Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(k.card).border(1.dp, k.line, RoundedCornerShape(26.dp)).tap("Logg inn med Skjoldlab-appen") { s.viaApp() },
         contentAlignment = Alignment.Center) { Tx("Logg inn med Skjoldlab-appen", man(KType.callout, FontWeight.Bold, k.ink)) }
     QrButton46(vm)
@@ -419,4 +427,23 @@ private fun confirm46(ctx: android.content.Context, done: (Boolean) -> Unit) {
         override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) { done(false) }
     }
     runCatching { b.build().authenticate(android.os.CancellationSignal(), exec, cb) }.onFailure { done(false) }
+}
+
+
+@androidx.compose.runtime.Composable
+private fun FjordValg(velg: (String) -> Unit) {
+    val apen = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.foundation.layout.Box {
+        androidx.compose.material3.TextButton(onClick = { apen.value = true }) {
+            androidx.compose.material3.Text("Flere valg for Skjold-konto")
+        }
+        androidx.compose.material3.DropdownMenu(expanded = apen.value, onDismissRequest = { apen.value = false }) {
+            listOf("passkey" to "Passkey", "qr" to "QR-kode", "passord" to "Passord", "reset" to "Glemt Skjold-passordet?").forEach { (id, navn) ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { androidx.compose.material3.Text(navn) },
+                    onClick = { apen.value = false; velg(id) },
+                )
+            }
+        }
+    }
 }

@@ -65,9 +65,9 @@ export function AppInnlogging({ mode, error, onDone }: Props) {
   };
 
   // Uten adresse: Skjold Cloud sender appen tilbake med serveren på kontoen (eller lar brukeren velge).
-  const finnMedSkjold = () => kjør('skjold', async () => {
+  const finnMedSkjold = (metode = 'valg') => kjør('skjold', async () => {
     const state = nyState();
-    const svar = await åpneOgVent(finnTjenesteUrl({ tjeneste: 'skriv', redirectUri: finnRedirect(APP_SKJEMA), state }), 'finn', state);
+    const svar = await åpneOgVent(finnTjenesteUrl({ tjeneste: 'skriv', redirectUri: finnRedirect(APP_SKJEMA), state, metode }), 'finn', state);
     const r = tolkFinnSvar(svar, state);
     if (r.type === 'avbrutt') throw Object.assign(new Error('Avbrutt'), { avbrutt: true });
     if (r.type === 'ingen') { setSkjerm('egen'); throw new Error(ingenMelding('Skjold Skriv-server')); }
@@ -104,7 +104,13 @@ export function AppInnlogging({ mode, error, onDone }: Props) {
     <OnboardingScaffold key="start" big back={serverBase() ? <BackButton onClick={() => { setFeil(''); setSkjerm('login'); }} label="Avbryt" /> : null}>
       <OnboardingTitle title="Velkommen til Skjold Skriv" subtitle="Logg inn med Skjold-kontoen din. Appen finner serveren din selv." chip={null} />
       <div className="onb-stack">
-        <SkjoldButton loading={opptatt === 'skjold'} onClick={finnMedSkjold} />
+        <SkjoldButton loading={opptatt === 'skjold'} onClick={() => finnMedSkjold()} />
+        <div className="fjord-valg">
+          <button type="button" onClick={() => finnMedSkjold('passkey')}>Passkey</button>
+          <button type="button" onClick={() => finnMedSkjold('qr')}>QR-kode</button>
+          <button type="button" onClick={() => finnMedSkjold('passord')}>Passord</button>
+          <button type="button" onClick={() => finnMedSkjold('reset')}>Glemt Skjold-passordet?</button>
+        </div>
         <ErrorRow message={feil} />
         <OrDivider />
         <SecondaryButton icon={<OnbIcon name="server" />} onClick={() => { setFeil(''); setSkjerm('egen'); }}>Bruk egen serveradresse</SecondaryButton>

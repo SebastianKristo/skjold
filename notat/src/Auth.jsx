@@ -24,9 +24,9 @@ export const SkjoldRing = ({ size = 18 }) => <span style={{ width: size, height:
 
 // Innlogging i et eget vindu (Skjold eller egen SSO). Appen venter på engangskoden og bytter den mot tokenet.
 // iPhone og iPad: Apples innloggingsvindu, som lukker seg selv. Se loggInnINettleser i native.js.
-export async function ssoLogin(base, start, sync) {
+export async function ssoLogin(base, start, sync, metode = '') {
   const { state, verifier, challenge } = nyInnlogging();
-  const j = await loggInnINettleser(base, { start: `${start}?state=${state}&challenge=${challenge}`, state, verifier });
+  const j = await loggInnINettleser(base, { start: `${start}?state=${state}&challenge=${challenge}&metode=${metode}`, state, verifier });
   await sync.useToken(j.token, j.email, base);
 }
 
@@ -126,9 +126,9 @@ export default function AuthGate({ data, setData, sync, toast }) {
 
   // «Logg inn med Skjold» uten adresse: Skjold Cloud sender appen tilbake med serveren på kontoen (eller lar brukeren
   // velge når det er flere). Så logger appen inn på den serveren med Skjold. Har kontoen ingen, åpnes adressefeltene.
-  const finnMedSkjold = () => run('skjold', async () => {
+  const finnMedSkjold = (metode = 'valg') => run('skjold', async () => {
     const { state } = nyInnlogging();
-    const svar = await finnViaSkjold(finnTjenesteUrl({ tjeneste: 'notat', redirectUri: finnRedirect(APP_SCHEME), state }), state);
+    const svar = await finnViaSkjold(finnTjenesteUrl({ tjeneste: 'notat', redirectUri: finnRedirect(APP_SCHEME), state, metode }), state);
     const r = tolkFinnSvar(svar, state);
     if (r.type === 'avbrutt') throw Object.assign(new Error('Avbrutt'), { avbrutt: true });
     if (r.type === 'ingen') { setEgen(true); throw new Error(ingenMelding); }
@@ -146,7 +146,13 @@ export default function AuthGate({ data, setData, sync, toast }) {
   if (askServer && !egen) return <OnboardingScaffold key="start" back={base ? <BackButton onClick={() => setAskServer(false)} label="Avbryt" /> : null}>
     <OnboardingTitle title="Velkommen til Skjold Notat" subtitle="Logg inn med Skjold-kontoen din. Appen finner serveren din selv." />
     <div className="onb-stack">
-      <SkjoldButton loading={busy === 'skjold'} onClick={finnMedSkjold} />
+      <SkjoldButton loading={busy === 'skjold'} onClick={() => finnMedSkjold()} />
+        <div className="fjord-valg">
+          <button type="button" onClick={() => finnMedSkjold('passkey')}>Passkey</button>
+          <button type="button" onClick={() => finnMedSkjold('qr')}>QR-kode</button>
+          <button type="button" onClick={() => finnMedSkjold('passord')}>Passord</button>
+          <button type="button" onClick={() => finnMedSkjold('reset')}>Glemt Skjold-passordet?</button>
+        </div>
       <ErrorRow message={err} />
       <OrDivider />
       <SecondaryButton icon={<OnbIcon name="server" />} onClick={() => { setErr(''); setEgen(true); }}>Bruk egen serveradresse</SecondaryButton>
@@ -209,7 +215,7 @@ export default function AuthGate({ data, setData, sync, toast }) {
   </OnboardingScaffold>;
 
   const tilbake = native ? <BackButton onClick={tilServer} label="Bytt server" /> : null;
-  const skjoldKnapp = <SkjoldButton loading={busy === 'skjold'} onClick={() => run('skjold', () => ssoLogin(base, '/api/auth/skjold/start', sync))} />;
+  const skjoldKnapp = <><SkjoldButton loading={busy === 'skjold'} onClick={() => run('skjold', () => ssoLogin(base, '/api/auth/skjold/start', sync))} /><div className="fjord-valg"><button type="button" onClick={() => run('skjold', () => ssoLogin(base, '/api/auth/skjold/start', sync, 'passkey'))}>Passkey</button><button type="button" onClick={() => run('skjold', () => ssoLogin(base, '/api/auth/skjold/start', sync, 'qr'))}>QR-kode</button><button type="button" onClick={() => run('skjold', () => ssoLogin(base, '/api/auth/skjold/start', sync, 'passord'))}>Passord</button><button type="button" onClick={() => run('skjold', () => ssoLogin(base, '/api/auth/skjold/start', sync, 'reset'))}>Glemt Skjold-passordet?</button></div></>;
 
   // Førstegangsoppsett: serveren har ingen administrator ennå.
   if (info.needsAdmin) return <OnboardingScaffold key="oppsett" back={tilbake}>

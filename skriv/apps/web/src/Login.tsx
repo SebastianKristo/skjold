@@ -48,12 +48,12 @@ export function Login({ mode: start, error: startErr, onDone, platform }: Props)
     api('GET', '/api/auth/skjold/status', undefined, { timeout: 4000 }).then(r => setSkjold(!!r.enabled), () => setSkjold(false));
   }, [mode]);
   // Adressen brukeren kom til (f.eks. /?doc=… fra Skjold Drive) tas med gjennom innloggingen.
-  const skjoldLogin = () => {
+  const skjoldLogin = (metode = "") => {
     setBusy(true);
     const back = location.pathname + location.search + location.hash;
     // passkey=1: alltid den universelle Skjold-passkeyen. Er du alt logget inn hos Skjold Cloud, kommer du rett inn;
     // ellers spør Skjold Cloud om passkeyen (og viser passord og e-postkode der).
-    location.href = serverBase() + '/api/auth/skjold/start?passkey=1' + (back !== '/' ? '&return_to=' + encodeURIComponent(back) : '');
+    location.href = serverBase() + '/api/auth/skjold/start?' + (metode === 'passkey' ? 'passkey=1' : 'metode=' + metode) + (back !== '/' ? '&return_to=' + encodeURIComponent(back) : '');
   };
 
   const submit = async (e?: React.FormEvent) => {
@@ -90,7 +90,7 @@ export function Login({ mode: start, error: startErr, onDone, platform }: Props)
   const btn = busy ? 'Vent …' : mode === 'setup' ? 'Opprett og logg inn' : mode === 'server' ? 'Koble til' : 'Logg inn';
 
   return (
-    <div style={{ ...(THEME[dark ? 'dark' : 'light'] as React.CSSProperties), height: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--app)', fontFamily: "'Sora',sans-serif", color: 'var(--ink)' }}>
+    <div className="fjord-inn" style={{ ...(THEME[dark ? 'dark' : 'light'] as React.CSSProperties), height: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--app)', fontFamily: "'Sora',sans-serif", color: 'var(--ink)' }}>
       <div data-tauri-drag-region="true" style={{ height: 56, flex: 'none', display: 'flex', alignItems: 'center', gap: 10, padding: '0 18px' }}>
         {platform === 'mac' && <div style={{ width: 64 }} />}
         <SkrivIkon size={26} />
@@ -104,7 +104,8 @@ export function Login({ mode: start, error: startErr, onDone, platform }: Props)
           </div>
           {showSkjold && (
             <>
-              <SkjoldLoginKnapp onClick={skjoldLogin} deaktivert={busy} autoFocus />
+              <SkjoldLoginKnapp onClick={() => skjoldLogin()} deaktivert={busy} autoFocus />
+              <div className="fjord-valg"><button type="button" onClick={() => skjoldLogin('passkey')}>Passkey</button><button type="button" onClick={() => skjoldLogin('qr')}>QR-kode</button><button type="button" onClick={() => skjoldLogin('passord')}>Passord</button><button type="button" onClick={() => skjoldLogin('reset')}>Glemt Skjold-passordet?</button></div>
               <SkjoldEller tekst="eller med e-post og passord" />
             </>
           )}

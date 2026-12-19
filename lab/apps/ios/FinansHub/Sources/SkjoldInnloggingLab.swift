@@ -34,7 +34,7 @@ final class SkjoldLabInnlogging {
         }
     }
 
-    func start(_ store: Store) {
+    func start(_ store: Store, metode: String = "") {
         guard !busy else { return }
         Haptics.shared.tap()
         busy = true
@@ -46,7 +46,7 @@ final class SkjoldLabInnlogging {
             self.verifier = KalAuth41.random(32)
             let q: String = "client=" + Self.client + "&redirect=" + KalAuth41.enc(Self.redirect) + "&state=" + KalAuth41.enc(self.state)
                 + "&cc=" + KalAuth41.enc(KalAuth41.challenge(self.verifier)) + "&cc_method=S256"
-            guard let u = URL(string: self.base + "/api/auth/skjold/start?" + q) else {
+            guard let u = URL(string: self.base + "/api/auth/skjold/start?" + q + "&metode=" + metode) else {
                 self.busy = false
                 self.error = "Fant ikke serveren."
                 return
@@ -114,6 +114,15 @@ struct SkjoldLabInnloggingKnapp: View {
             if m.mulig {
                 VStack(alignment: .leading, spacing: 12) {
                     SkjoldKontoKnapp(isLoading: m.busy) { m.start(store) }
+                    Menu {
+                        Button("Passkey") { m.start(store, metode: "passkey") }
+                        Button("QR-kode") { m.start(store, metode: "qr") }
+                        Button("Passord") { m.start(store, metode: "passord") }
+                        Button("Glemt Skjold-passordet?") { m.start(store, metode: "reset") }
+                    } label: {
+                        Label("Flere måter å logge inn med Skjold", systemImage: "ellipsis.circle")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }.disabled(m.busy)
                     if !m.error.isEmpty {
                         Label(m.error, systemImage: "info.circle")
                             .font(PF.ui(13)).foregroundStyle(DSFyll(.danger))
