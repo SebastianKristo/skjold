@@ -14,6 +14,12 @@
   --gold-mark:#d9a441; --gold-text:#f0c46a; --logo-bg:#1f1f22; --logo-fg:#f2f2ee; --selection:rgba(240,196,106,.30);
   color-scheme: dark;
 }
+/* Lav spesifisitet slik at lyst tema og høy kontrast fortsatt har forrang. */
+:root:where([data-web]) {
+  --bg:#191919; --s0:#1c1c1c; --s1:#202020; --s2:#262626; --s3:#2c2c2c;
+  --s4:#333333; --s5:#3a3a3a; --s6:#434343; --s7:#505050; --press:#2a2a2a;
+  --line:#2f2f2f; --line2:#333333; --menu:rgba(44,44,44,.98); --glass:rgba(44,44,44,.88);
+}
 /* Mobil-toppen: avatar, Hjem-kapselen og knappene ved siden av */
 :root { --m-avatar:var(--s5); --m-pill:var(--s3); --m-pill-on:var(--s5); }
 :root[data-theme="light"] {
@@ -402,6 +408,13 @@ a.wikilink.dead { color: var(--faint); text-decoration: line-through; text-decor
 .topp-knapp.av { opacity: .35; cursor: default; }
 /* Profilbildet øverst til høyre, ved siden av appvelgeren (som i de andre Skjold-tjenestene) */
 .topp-profil { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin-left: 2px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+/* Web: samme høyde på sidestolpen og fanelinjen, uavhengig av valgt tema. */
+.web-topp .topp-knapp, .web-topp .topp-profil, .web-topp .sav-knapp.notat-appvelger { width:40px; height:40px; }
+.web-topp .topp-knapp > svg, .web-topp .notat-appvelger svg { width:22px; height:22px; }
+.web-topp .fane { height:40px; font-size:15px; gap:9px; border-radius:11px; }
+.web-topp .fane .lukk { width:24px; height:24px; }
+.web-topp .fane .lukk svg { width:14px; height:14px; }
+.web-topp .fane > span:first-child svg { width:18px; height:18px; }
 .topp-profil:hover, .topp-profil.på { background: var(--s3); }
 .topp-profil:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .nb-topp .topp-profil { width: 42px; height: 42px; }

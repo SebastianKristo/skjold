@@ -3,6 +3,14 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'web-graatoner',
+    versjon: '1.2.18',
+    tittel: 'Større faner på nett',
+    tekst: 'Fanelinjen har fått større knapper og mer plass. I mørkt tema er skriveflaten og sidemenyen nå i nøytrale gråtoner.',
+    illustrasjon: 'skriveside',
+    plattformer: ['web'],
+  },
+  {
     id: 'skole-semester',
     versjon: '1.2.17',
     tittel: 'Skole',
