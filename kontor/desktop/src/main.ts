@@ -90,6 +90,10 @@ function logginn(t: Tilstand) {
       <p class="dempet">${P.navn} lagrer alt i Skjold Drive. Skriv adressen til Drive, og logg inn med Skjold-kontoen eller brukernavn og passord.</p>
       <label class="felt"><span>Adressen til Skjold Drive</span><input name="server" placeholder="drive.eksempel.no eller 192.168.1.20:8484" autocomplete="url" value="${t.server.replace(/"/g, '&quot;')}"></label>
       <button type="button" class="skjold-knapp" data-skjold>${SKJOLD_MERKE}<span>Logg inn med Skjold</span></button>
+      <div class="fjord-valg">
+        <button type="button" data-skjold="passkey">Passkey</button><button type="button" data-skjold="qr">QR-kode</button>
+        <button type="button" data-skjold="passord">Passord</button><button type="button" data-skjold="reset">Glemt Skjold-passordet?</button>
+      </div>
       <div class="skjold-eller">eller med brukernavn og passord</div>
       <label class="felt"><span>Brukernavn eller e-post</span><input name="bruker" autocomplete="username"></label>
       <label class="felt"><span>Passord</span><input name="passord" type="password" autocomplete="current-password"></label>
@@ -105,10 +109,10 @@ function logginn(t: Tilstand) {
     vis('');
     invoke('logg_inn', { server: v('server'), bruker: v('bruker'), passord: v('passord') }).then(start).catch(vis);
   });
-  f.querySelector('[data-skjold]')!.addEventListener('click', () => {
+  f.querySelectorAll<HTMLButtonElement>('[data-skjold]').forEach(knapp => knapp.addEventListener('click', () => {
     vis('');
-    invoke('logg_inn_skjold', { server: v('server') }).then(() => vis('Fullfør innloggingen i nettleseren. Programmet går videre av seg selv.')).catch(vis);
-  });
+    invoke('logg_inn_skjold', { server: v('server'), metode: knapp.dataset.skjold }).then(() => vis('Fullfør innloggingen i nettleseren. Programmet går videre av seg selv.')).catch(vis);
+  }));
 }
 
 async function start() {

@@ -1,3 +1,4 @@
+import { FjordValg } from '../src/components/Fjord';
 import { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { api, normalizeUrl, trengerKode } from '../src/api';
@@ -92,11 +93,11 @@ export default function Login() {
 
   // «Logg inn med Skjold» uten adresse: spør Skjold Cloud hvilken Skjold Bilder kontoen har. Adressen fra Cloud er
   // den eksterne (ute); den lokale kan du fortsatt skrive inn.
-  const finn = async () => {
+  const finn = async (metode?: string) => {
     setError('');
     setFinner(true);
     try {
-      const svar = await finnMedSkjold('bilder');
+      const svar = await finnMedSkjold('bilder', metode);
       if (svar.type === 'server') {
         setExternal(svar.server);
         await check(svar.server, true);
@@ -141,10 +142,10 @@ export default function Login() {
     } finally { setBusy(false); }
   };
 
-  const withSkjold = async (medPasskey = false) => {
+  const withSkjold = async (medPasskey = false, metode = '') => {
     setError('');
     setBusy(true);
-    try { await loginWithSkjold(url, medPasskey); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+    try { await loginWithSkjold(url, medPasskey, metode); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
 
   const setup = async () => {
@@ -173,6 +174,7 @@ export default function Login() {
       <View style={{ gap: 12 }}>
         <RTittel tittel="Finn serveren din" undertittel="Hjemme bruker appen den lokale adressen, ute den eksterne. Den bytter selv." />
         <RKnapp aksent={AKSENT} variant="skjold" tittel="Logg inn med Skjold" onPress={() => void finn()} opptatt={finner} deaktivert={busy} hint="Skjold finner serveren din. Er den ikke koblet til Skjold, skriv adressen under." />
+        <FjordValg velg={m => void finn(m)} opptatt={busy || finner} />
         <REller tekst="eller skriv adressen" />
         <RSok soker={soker} funnet={funnet} valgt={normalizeUrl(local)} onVelg={(u) => { setLocal(u); setError(''); }} aksent={AKSENT} />
         <REtikett>Lokal adresse (hjemme)</REtikett>
@@ -219,7 +221,10 @@ export default function Login() {
               <>
                 {/* Én hovedknapp: den ber alltid om den universelle Skjold-passkeyen (login_hint=passkey). Er du alt logget */}
                 {/* inn hos Skjold Cloud, kommer du rett inn; ellers spør Skjold Cloud om passkeyen (og viser de andre valgene). */}
-                <RKnapp aksent={AKSENT} variant="skjold" tittel="Logg inn med Skjold" onPress={() => void withSkjold(true)} opptatt={busy} hint="Med Skjold-passkeyen din, eller rett inn hvis du alt er logget inn hos Skjold" />
+            <>
+                <RKnapp aksent={AKSENT} variant="skjold" tittel="Logg inn med Skjold" onPress={() => void withSkjold()} opptatt={busy} hint="Med Skjold-passkeyen din, eller rett inn hvis du alt er logget inn hos Skjold" />
+            <FjordValg velg={m => void withSkjold(m === 'passkey', m)} opptatt={busy} />
+            </>
                 <REller tekst="eller med e-post og passord" />
               </>
             ) : null}

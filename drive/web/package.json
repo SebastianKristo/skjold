@@ -1,7 +1,7 @@
 {
   "name": "skjold-drive-web",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Skjold Drive – web-appen (Preact + Vite)",
   "type": "module",
   "license": "MIT",

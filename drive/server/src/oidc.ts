@@ -86,7 +86,7 @@ export const pkceChallenge = (verifier: string) => createHash('sha256').update(v
  * Lager innloggingsadressen og husker state, code_verifier og nonce til callbacken.
  * Med `linkUserId` kobler callbacken Skjold-kontoen til den brukeren («Koble til Skjold-konto»).
  */
-export async function startLogin(ctx: Ctx, redirectUri: string, returnTo?: string, linkUserId?: string, passkey = false, stille = false, bind?: string): Promise<string> {
+export async function startLogin(ctx: Ctx, redirectUri: string, returnTo?: string, linkUserId?: string, passkey = false, stille = false, bind?: string, metode?: string): Promise<string> {
   const cfg = await oidcConfig(ctx);
   if (!cfg) throw new OidcError('Innlogging med Skjold er ikke satt opp');
   const d = await discover(ctx, cfg.issuer);
@@ -107,6 +107,7 @@ export async function startLogin(ctx: Ctx, redirectUri: string, returnTo?: strin
     code_challenge: pkceChallenge(verifier),
     code_challenge_method: 'S256',
     ...(passkey && kanPasskey(cfg, d) ? { login_hint: 'passkey' } : {}),
+    ...(!linkUserId && !stille && metode && ['qr', 'passord', 'reset'].includes(metode) && kanPasskey(cfg, d) ? { login_hint: metode } : {}),
     // Stille innlogging fra «Mine tjenester» i Skjold Cloud: ingen side, bare en kode eller en feil.
     ...(stille ? { prompt: 'none' } : {}),
   }).toString();

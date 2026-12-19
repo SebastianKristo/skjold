@@ -1,3 +1,5 @@
+import { FjordValg } from '../src/components/Fjord';
+import { FjordBakgrunn } from '../src/components/Fjord';
 import { Demo } from '../src/demo/Demo';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { router } from 'expo-router';
@@ -214,13 +216,13 @@ export default function Login() {
     setBusy(true);
     api.skjoldLogin(window.location.origin, one!).catch((e: Error) => { setStep('login'); setError(e.message); }).finally(() => setBusy(false));
   }, []);
-  const skjoldLogin = async (passkey = false) => {
+  const skjoldLogin = async (passkey = false, metode = '') => {
     if (!server) return;
-    if (Platform.OS === 'web') { window.location.href = api.skjoldLoginUrl(server.url, '/login', passkey); return; }
+    if (Platform.OS === 'web') { window.location.href = api.skjoldLoginUrl(server.url, '/login', passkey, metode); return; }
     setError('');
     setBusy(true);
     try {
-      await api.skjoldLoginApp(server.url, { passkey });
+      await api.skjoldLoginApp(server.url, { passkey, metode });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -231,11 +233,11 @@ export default function Login() {
   // «Logg inn med Skjold» uten adresse: spør Skjold Cloud hvilken Skjold Musikk kontoen har. Adressen fra Cloud er den
   // eksterne (ute). Økten hos Cloud finnes da allerede, så Skjold-innloggingen etterpå går av seg selv.
   const [finner, setFinner] = useState(false);
-  const finnSkjold = async () => {
+  const finnSkjold = async (metode?: string) => {
     setError('');
     setFinner(true);
     try {
-      const svar = await finnMedSkjold();
+      const svar = await finnMedSkjold(metode);
       if (svar.type === 'avbrutt') return;
       if (svar.type !== 'server') {
         go('server');
@@ -325,7 +327,10 @@ export default function Login() {
       </View>
       <PrimaryButton title="Kom i gang" onPress={afterWelcome} />
       {Platform.OS !== 'web' ? (
-        <SkjoldLoginKnapp variant="sekundaer" onPress={() => void finnSkjold()} laster={finner} hint="Skjold finner serveren din, så du slipper å skrive adressen" />
+        <>
+        <SkjoldLoginKnapp  onPress={() => void finnSkjold()} laster={finner} hint="Skjold finner serveren din, så du slipper å skrive adressen" />
+        <FjordValg velg={m => void finnSkjold(m)} opptatt={finner} />
+        </>
       ) : null}
     </View>
   );
@@ -390,7 +395,10 @@ export default function Login() {
         <>
           {/* Én hovedknapp: den ber alltid om den universelle Skjold-passkeyen (login_hint=passkey). Er du alt logget */}
           {/* inn hos Skjold Cloud, kommer du rett inn; ellers spør Skjold Cloud om passkeyen (og viser de andre valgene). */}
-          <SkjoldLoginKnapp onPress={() => void skjoldLogin(true)} deaktivert={busy} hint="Med Skjold-passkeyen din, eller rett inn hvis du alt er logget inn hos Skjold" />
+            <>
+          <SkjoldLoginKnapp onPress={() => void skjoldLogin()} deaktivert={busy} hint="Med Skjold-passkeyen din, eller rett inn hvis du alt er logget inn hos Skjold" />
+            <FjordValg velg={m => void skjoldLogin(m === 'passkey', m)} opptatt={busy} />
+            </>
           <SkjoldEller gap={14} farge={colors.textFaint} />
         </>
       ) : null}
@@ -519,7 +527,7 @@ export default function Login() {
   return (
     <View style={s.root}>
       {/* Myk Klang-glød i bakgrunnen */}
-      <LinearGradient colors={['rgba(155,92,246,0.35)', 'rgba(255,107,90,0.12)', 'transparent']} start={{ x: 0.1, y: 0 }} end={{ x: 0.6, y: 0.7 }} style={StyleSheet.absoluteFill} />
+      <FjordBakgrunn />
       <View style={{ flex: 1 }}>
         <ScrollView
           ref={scrollRef}

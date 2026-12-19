@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.30] – 19.12.2026 · Felles innlogging
+- Velg passkey, QR-kode eller passord når du logger inn med Skjold. Har du glemt passordet, kan du få en kode på e-post.
+
 ## [5.10.29] – 19.12.2026 · Huske på Android
 - Velg «Oppdater serveren» under Innstillinger i Huske og bekreft i Skjoldlab. Oppdatering av selve appen har fortsatt sin egen knapp.
 

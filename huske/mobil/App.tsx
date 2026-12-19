@@ -27,6 +27,7 @@ import {
   type ViewStyle,
 } from 'react-native'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
+import { FjordValg, FjordBakgrunn } from './Fjord'
 import { SkjoldKontoMerke, SkjoldLoginKnapp } from './SkjoldLoginKnapp'
 import { useAccount, useCalendar } from './useCalendar'
 import { randomUUID } from 'expo-crypto'
@@ -1103,12 +1104,12 @@ function Planner() {
           style={{ flex: 1, backgroundColor: bg }}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <LinearGradient
+          {!account.connection ? <FjordBakgrunn /> : <LinearGradient
             colors={['#61431C', '#31251B', bg]}
             start={{ x: 0, y: 0 }}
             end={{ x: 0.9, y: 0.72 }}
             style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 360 }}
-          />
+          />}
           <LinearGradient
             colors={['transparent', bg]}
             style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 360 }}
@@ -1258,6 +1259,10 @@ function Planner() {
                     void account.login(advanced ? address : undefined)
                   }}
                 />
+                <FjordValg opptatt={account.busy} velg={metode => {
+                  if (calendarSetup && data.calendarDisabled && !commit({...data, calendarDisabled: false})) return
+                  void account.login(advanced ? address : undefined, metode)
+                }} />
                 {!account.busy && (
                   <>
                     <Btn

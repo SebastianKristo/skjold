@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { lagMiniflare, api, B } from "./hjelp.mjs";
 
 let mf;
-before(() => { mf = lagMiniflare({ bindings: { OWNER_EMAILS: "sjef@skjold.no" } }); });
+before(() => { mf = lagMiniflare({ cf: false, bindings: { OWNER_EMAILS: "sjef@skjold.no" } }); });
 after(async () => { await mf.dispose(); });
 const send = (sti, { metode = "POST", kropp, bruker, cookie, headers = {} } = {}) => mf.dispatchFetch(B + sti, { method: metode, redirect: "manual",
   headers: { ...(bruker ? { "x-skjold-user": bruker } : {}), ...(cookie ? { cookie } : {}), ...(kropp && typeof kropp !== "string" ? { "content-type": "application/json" } : {}), ...headers },

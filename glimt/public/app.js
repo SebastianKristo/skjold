@@ -145,11 +145,13 @@ function visInnlogging(o = {}) {
     try { await api('POST', '/api/logg-inn', { brukernavn: navn.inp.value, passord: pw.inp.value }); location.reload(); }
     catch (x) { skjemaFeil(skjema, x.message); knapp.disabled = false; pw.inp.select(); }
   } },
-  o.skjold ? skjoldKnapp('/api/auth/skjold/start?passkey=1&til=' + encodeURIComponent(location.pathname)) : null,
+  o.skjold ? skjoldKnapp('/api/auth/skjold/start?til=' + encodeURIComponent(location.pathname)) : null,
+  o.skjold ? h('div', { class: 'fjord-valg' },
+    ...[['passkey', 'Passkey'], ['qr', 'QR-kode'], ['passord', 'Passord'], ['reset', 'Glemt Skjold-passordet?']].map(([metode, navn]) => h('a', { href: '/api/auth/skjold/start?' + new URLSearchParams({ til: location.pathname, ...(metode === 'passkey' ? { passkey: '1' } : { metode }) }) }, navn))) : null,
   o.skjold ? h('div', { class: 'skjold-eller' }, 'eller med brukernavn og passord') : null,
   navn.el, pw.el, knapp,
   h('p', { class: 'liten dempet' }, 'Glemt passordet? Spør administratoren av serveren.'));
-  innSide('Logg inn', 'Chat med dine egne modeller, på din egen server.', skjema, true);
+  innSide('Velkommen til Skjold Glimt', 'Chat med dine egne modeller, på din egen server.', skjema, true);
   if (!o.skjold) navn.inp.focus();
 }
 

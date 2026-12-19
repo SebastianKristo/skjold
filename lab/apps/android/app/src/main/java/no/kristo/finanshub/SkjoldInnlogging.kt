@@ -104,13 +104,13 @@ fun AppViewModel.sjekkSkjoldLogin(server: String) {
 }
 
 /** «Logg inn med Skjold»: åpner serverens OIDC-start i Custom Tab. Svaret kommer til homelab://skjold-login (MainActivity → deepLink). */
-fun AppViewModel.startSkjoldLogin(server: String) {
+fun AppViewModel.startSkjoldLogin(server: String, metode: String = "") {
     val srv = Api.normalizeServer(server)
     if (srv.isBlank()) { message = "Skriv inn serveradressen"; return }
     val ctx: Application = getApplication()
     Haptics.tap()
     SkjoldLogin.feil = null
-    if (!SkjoldLogin.apne(ctx, SkjoldLogin.begynn(ctx, srv))) SkjoldLogin.feil = "Fant ingen nettleser. Logg inn med brukernavn og passord."
+    if (!SkjoldLogin.apne(ctx, SkjoldLogin.begynn(ctx, srv).buildUpon().appendQueryParameter("metode", metode).build())) SkjoldLogin.feil = "Fant ingen nettleser. Logg inn med brukernavn og passord."
 }
 
 /** homelab://skjold-login?code=…&state=… eller ?error=…&error_description=…. true = lenken var svaret. */

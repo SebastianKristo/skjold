@@ -21,9 +21,9 @@ export type FinnSvar =
 export const finnRedirect = (skjema: string) => `${skjema}://finn`;
 
 /** Adressen appen åpner i nettleserarket. */
-export function finnTjenesteUrl(o: { tjeneste: Tjeneste; redirectUri: string; state: string; cloud?: string }): string {
+export function finnTjenesteUrl(o: { tjeneste: Tjeneste; redirectUri: string; state: string; cloud?: string; metode?: string }): string {
   const cloud = (o.cloud ?? SKJOLD_CLOUD).replace(/\/+$/, '');
-  const q = { tjeneste: o.tjeneste, redirect_uri: o.redirectUri, state: o.state };
+  const q = { tjeneste: o.tjeneste, redirect_uri: o.redirectUri, state: o.state, ...(o.metode ? { login_hint: o.metode } : {}) };
   return `${cloud}/finn-tjeneste?${Object.entries(q).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')}`;
 }
 

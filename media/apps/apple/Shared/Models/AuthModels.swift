@@ -162,7 +162,7 @@ struct DeviceLoginInfo: Decodable, Hashable, Sendable {
 
 /// Browser-based sign-in methods (ASWebAuthenticationSession → /auth/app).
 enum WebSignInMethod: String, Sendable {
-    case passkey, skjold
+    case passkey, skjold, qr, passord, reset
 }
 
 /// A request to approve another device («Koble til en enhet»), optionally with a code already known

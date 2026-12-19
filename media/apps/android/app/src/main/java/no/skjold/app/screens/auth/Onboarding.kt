@@ -355,6 +355,13 @@ fun OnboardingScaffold(
     SkjoldTheme("dark") {
         Box(Modifier.fillMaxSize()) {
             OnboardingBackground(warm)
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(no.skjold.app.R.drawable.fjord),
+            contentDescription = null,
+            modifier = Modifier.matchParentSize(),
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            alpha = 0.40f,
+        )
             BoxWithConstraints(
                 Modifier
                     .fillMaxSize()

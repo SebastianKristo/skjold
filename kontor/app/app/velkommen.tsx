@@ -1,6 +1,7 @@
+import { FjordValg } from '../src/components/Fjord';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
-import { LinearGradient } from 'expo-linear-gradient';
+import { FjordBakgrunn } from '../src/components/Fjord';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FilIkon, Ikon, Knapp, KontorMerke, Ordmerke, T } from '../src/ui';
 import { colors } from '../src/theme';
@@ -27,7 +28,7 @@ export default function Velkommen() {
   const bred = width >= 820;
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <LinearGradient colors={['rgba(240,196,106,0.26)', 'rgba(122,140,255,0.08)', colors.bg]} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 1 }} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: height * 0.7 }} />
+      <FjordBakgrunn />
       <ScrollView contentContainerStyle={{ flexGrow: 1, paddingTop: inn.top + 16, paddingBottom: inn.bottom + 24, paddingHorizontal: 24 }}>
         <Ordmerke size={18} />
         {/* flexGrow (ikke flex: 1): på små skjermer blir innholdet høyere enn skjermen og ruller, i stedet for å klemmes inn under knappene. */}
@@ -49,6 +50,7 @@ export default function Velkommen() {
             </View>
             <View style={{ gap: 12, marginTop: 28 }}>
               <SkjoldLoginKnapp onPress={() => router.push({ pathname: '/login', params: { skjold: '1' } })} />
+              <FjordValg velg={metode => router.push({ pathname: '/login', params: { skjold: '1', metode } })} />
               <Knapp variant="flate" tittel="Bruk serveradresse" ikon={<Ikon navn="server" size={19} />} onPress={() => router.push('/login')} />
             </View>
             <T size={12} color={colors.faint} style={{ marginTop: 22, textAlign: bred ? 'left' : 'center' }}>{VARIANT.navn} · bygger på Collabora Online og LibreOffice · MIT-lisens</T>

@@ -2,8 +2,8 @@ import { server } from './calendar.ts'
 
 export type Service = 'huske' | 'lab'
 export const callback = 'skjoldhuskemobil://finn'
-export function discovery(state: string, service: Service) {
-  const query = new URLSearchParams({ tjeneste: service, redirect_uri: callback, state })
+export function discovery(state: string, service: Service, metode?: string) {
+  const query = new URLSearchParams({ tjeneste: service, redirect_uri: callback, state, ...(metode ? { login_hint: metode } : {}) })
   return 'https://hjem.skjold-lab.com/finn-tjeneste?' + query.toString()
 }
 export class DiscoveryError extends Error {}

@@ -237,7 +237,7 @@ fn logg_inn(app: AppHandle, server: String, bruker: String, passord: String, kod
 
 /// «Logg inn med Skjold»: åpner nettleseren. Svaret kommer tilbake til `skjolddrive-desktop://auth`.
 #[tauri::command(async)]
-fn logg_inn_skjold(app: AppHandle, server: String) -> Result<(), String> {
+fn logg_inn_skjold(app: AppHandle, server: String, metode: Option<String>) -> Result<(), String> {
     let server = normaliser_adresse(&server);
     let api = Api::ny(&server, "");
     let cfg = api.skjold_oppsett().map_err(|e| e.to_string())?;
@@ -250,6 +250,10 @@ fn logg_inn_skjold(app: AppHandle, server: String) -> Result<(), String> {
     }
     let p = Pkce::ny();
     let adresse = pkce::innloggingsadresse(&cfg.authorization_endpoint, &cfg.client_id, &cfg.scope, &p);
+    let adresse = match metode.as_deref() {
+        Some(m @ ("passkey" | "qr" | "passord" | "reset" | "meny")) => format!("{adresse}&login_hint={m}"),
+        _ => adresse,
+    };
     *app.state::<Tilstander>().pkce.lock().unwrap() = Some((p, server));
     app.opener().open_url(adresse, None::<&str>).map_err(|e| e.to_string())
 }

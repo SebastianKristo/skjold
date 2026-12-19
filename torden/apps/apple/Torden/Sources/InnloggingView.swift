@@ -69,7 +69,10 @@ struct InnloggingView: View {
 
     var body: some View {
         ZStack {
-            InnloggingBakgrunn(varm: steg == .innlogging)
+            Color.black.overlay {
+                Image("FjordInnlogging").resizable().scaledToFill()
+                    .overlay(LinearGradient(colors: [.black.opacity(0.25), .black.opacity(0.9)], startPoint: .top, endPoint: .bottom))
+            }.ignoresSafeArea().allowsHitTesting(false)
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack(spacing: 10) {
@@ -256,7 +259,7 @@ struct InnloggingView: View {
         .padding(.top, 8)
     }
 
-    private var skjoldKnapp: some View {
+    @ViewBuilder private var skjoldKnapp: some View {
         Button { skjoldTrykk() } label: {
             HStack(spacing: 10) {
                 if skjoldJobber { ProgressView().tint(T.paGull) } else { SkjoldMerke(hoyde: 16, farge: T.paGull) }
@@ -270,6 +273,18 @@ struct InnloggingView: View {
         }
         .buttonStyle(.plain)
         .disabled(skjoldJobber || jobber)
+        if steg != .oppsett {
+            Menu {
+                    Button("Passkey") { startSkjoldInnlogging(finn: steg == .server, metode: "passkey") }
+                    Button("QR-kode") { startSkjoldInnlogging(finn: steg == .server, metode: "qr") }
+                    Button("Passord") { startSkjoldInnlogging(finn: steg == .server, metode: "passord") }
+                    Button("Glemt Skjold-passordet?") { startSkjoldInnlogging(finn: steg == .server, metode: "reset") }
+                } label: {
+                    Label("Flere måter å logge inn med Skjold", systemImage: "ellipsis.circle")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+            .disabled(skjoldJobber || jobber)
+        }
     }
 
     /// Koden og veien videre mens serveren kobles til Skjold Cloud.
@@ -344,7 +359,7 @@ struct InnloggingView: View {
         }
     }
 
-    private func startSkjoldInnlogging(finn: Bool) {
+    private func startSkjoldInnlogging(finn: Bool, metode: String = "valg") {
         guard !skjoldJobber else { return }
         skjoldJobber = true
         feil = nil
@@ -354,11 +369,11 @@ struct InnloggingView: View {
             let innlogging = SkjoldInnlogging()
             do {
                 if finn {
-                    let funnet = try await innlogging.finnServer()
+                    let funnet = try await innlogging.finnServer(metode: metode)
                     if let m = await store.koble(funnet, protokoll: .https, port: "") { throw TordenFeil(melding: m) }
                     if store.tilstand == .klar { return }
                 }
-                try await innlogging.loggInn(store)
+                try await innlogging.loggInn(store, metode: finn ? "" : metode)
             } catch is CancellationError {
                 // Innlogging er valgfri; brukeren er tilbake der hen var.
             } catch {

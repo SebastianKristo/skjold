@@ -104,9 +104,9 @@ export const FINN_REDIRECT_URI = finnRedirect('skjoldklang');
  * «Logg inn med Skjold» uten adresse: Skjold Cloud finner Skjold Musikk-serveren som er koblet til kontoen
  * (src/finnTjeneste.ts). Ikke preferEphemeralSession: økten hos Cloud skal deles med neste steg (skjoldLoginApp).
  */
-export async function finnMedSkjold(): Promise<FinnSvar> {
+export async function finnMedSkjold(metode = 'valg'): Promise<FinnSvar> {
   const state = Array.from(Crypto.getRandomBytes(16), (b) => b.toString(16).padStart(2, '0')).join('');
-  const r = await WebBrowser.openAuthSessionAsync(finnTjenesteUrl({ tjeneste: 'musikk', redirectUri: FINN_REDIRECT_URI, state }), FINN_REDIRECT_URI);
+  const r = await WebBrowser.openAuthSessionAsync(finnTjenesteUrl({ tjeneste: 'musikk', redirectUri: FINN_REDIRECT_URI, state, metode }), FINN_REDIRECT_URI);
   if (r.type !== 'success') return { type: 'avbrutt' };
   return tolkFinnSvar(r.url, state);
 }
@@ -416,8 +416,8 @@ class Api {
    * Adressen nettleseren sendes til for «Logg inn med Skjold». Serveren sender tilbake til `returnTo` med en engangskode.
    * Med `passkey` ber serveren Skjold Cloud om den universelle passkeyen (login_hint=passkey).
    */
-  skjoldLoginUrl = (serverUrl: string, returnTo = '/login', passkey = false) =>
-    `${normalizeUrl(serverUrl)}/api/auth/skjold/start?return=${encodeURIComponent(returnTo)}${passkey ? '&passkey=1' : ''}`;
+  skjoldLoginUrl = (serverUrl: string, returnTo = '/login', passkey = false, metode = '') =>
+    `${normalizeUrl(serverUrl)}/api/auth/skjold/start?return=${encodeURIComponent(returnTo)}${passkey ? '&passkey=1' : metode ? '&metode=' + encodeURIComponent(metode) : ''}`;
   /** Bytt engangskoden fra «Logg inn med Skjold» i en innlogging. */
   async skjoldLogin(serverUrl: string, code: string) {
     const r = await this.pub<{ token: string; user: User }>(serverUrl, '/api/auth/public/skjold/exchange', { code, device: Platform.OS });
@@ -444,7 +444,7 @@ class Api {
    * `link` kobler Skjold-kontoen til brukeren som er logget inn. `passkey`: «Logg inn med passkey» med den universelle
    * Skjold-passkeyen (login_hint=passkey hos Skjold Cloud). Gir false når brukeren avbrøt.
    */
-  async skjoldLoginApp(serverUrl: string, opts: { link?: boolean; passkey?: boolean } = {}): Promise<boolean> {
+  async skjoldLoginApp(serverUrl: string, opts: { link?: boolean; passkey?: boolean; metode?: string } = {}): Promise<boolean> {
     const url = normalizeUrl(serverUrl);
     const verifier = Array.from(Crypto.getRandomBytes(32), (b) => b.toString(16).padStart(2, '0')).join('');
     const challenge = (await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, verifier, { encoding: Crypto.CryptoEncoding.BASE64 }))
@@ -460,7 +460,7 @@ class Api {
     if (info?.app) {
       // Rett til Skjold Cloud (https). Serveren nås over API-et, som virker fint på hjemmenettet.
       const b = await this.pub<{ url: string }>(url, '/api/auth/public/skjold/begin', {
-        app_challenge: challenge, ...(ticket ? { link: ticket } : opts.passkey ? { passkey: true } : {}),
+        app_challenge: challenge, ...(ticket ? { link: ticket } : opts.passkey ? { passkey: true } : { metode: opts.metode }),
       });
       authUrl = b.url;
       pendingSkjold = { serverUrl: url, verifier, direct: true };

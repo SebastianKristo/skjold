@@ -1,3 +1,4 @@
+import { FjordBakgrunn } from '../components/Fjord';
 // Oppsett og innlogging i «radar-stilen», felles for Skjold-appene (Skjold Drive, Skjold Bilder; Skjold Musikk har
 // samme uttrykk i musikk/app/app/login.tsx). Skjold-merket i pulserende sirkler øverst, stor tittel, felt med ikon
 // foran, serverbrikke med adresse, versjon og «Bytt», og «Logg inn med Skjold» som førstevalg.
@@ -207,8 +208,7 @@ export function RadarSkjerm({ aksent, children, tilbake, hoyre, radar = true, st
 
   return (
     <View style={s.rot}>
-      <LinearGradient colors={['rgba(155,92,246,0.34)', 'rgba(155,92,246,0.10)', 'transparent']} start={{ x: 0.1, y: 0 }} end={{ x: 0.6, y: 0.75 }} style={StyleSheet.absoluteFill} pointerEvents="none" />
-      <LinearGradient colors={[`${aksent}26`, 'transparent']} start={{ x: 1, y: 0 }} end={{ x: 0.4, y: 0.5 }} style={StyleSheet.absoluteFill} pointerEvents="none" />
+      <FjordBakgrunn />
       <KeyboardAvoidingView behavior={Platform.OS === 'web' ? undefined : 'padding'} style={{ flex: 1 }}>
         <ScrollView
           ref={rull}

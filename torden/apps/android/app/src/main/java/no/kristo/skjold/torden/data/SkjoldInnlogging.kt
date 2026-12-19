@@ -49,10 +49,10 @@ object SkjoldInnlogging {
             }
         } ?: throw TordenFeil("Innloggingen gikk ut. Prøv igjen.")
 
-    suspend fun finnServer(kontekst: Context): String {
+    suspend fun finnServer(kontekst: Context, metode: String = "valg"): String {
         val state = tilfeldig()
         val start = Uri.parse("https://hjem.skjold-lab.com/finn-tjeneste").buildUpon()
-            .appendQueryParameter("tjeneste", "torden")
+            .appendQueryParameter("tjeneste", "torden").appendQueryParameter("login_hint", metode)
             .appendQueryParameter("redirect_uri", "$SKJEMA://finn")
             .appendQueryParameter("state", state).build()
         val svar = nettleser(kontekst, start, "finn", state)
@@ -70,7 +70,7 @@ object SkjoldInnlogging {
         return Api.rydd(adresse)
     }
 
-    suspend fun loggInn(kontekst: Context) {
+    suspend fun loggInn(kontekst: Context, metode: String = "") {
         if (Torden.oppstart?.skjoldApp != true) throw TordenFeil("Oppdater Torden-serveren for å bruke felles Skjold-innlogging. Du kan fortsatt bruke passord eller Torden uten server.")
         val state = tilfeldig()
         val verifier = tilfeldig()
@@ -78,7 +78,7 @@ object SkjoldInnlogging {
         val adresse = Konto.adresse
         val start = Uri.parse(Api.url("/api/auth/skjold/start", mapOf(
             "client" to "torden", "redirect" to "$SKJEMA://auth", "state" to state,
-            "cc" to challenge, "cc_method" to "S256", "platform" to "android"
+            "cc" to challenge, "cc_method" to "S256", "platform" to "android", "metode" to metode
         )))
         val svar = nettleser(kontekst, start, "auth", state)
         if (Konto.adresse != adresse) throw CancellationException()

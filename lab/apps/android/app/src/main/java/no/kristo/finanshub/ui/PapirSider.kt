@@ -666,6 +666,13 @@ internal fun PaperLogin(vm: AppViewModel) {
     } }
     val pend = vm.pending
     Box(Modifier.fillMaxSize().background(p.bg)) {
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(no.kristo.finanshub.R.drawable.fjord),
+            contentDescription = null,
+            modifier = Modifier.matchParentSize(),
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            alpha = 0.18f,
+        )
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) {
             GateHero(if (pend != null) "Skjoldlab · ${pend.server.substringAfter("://")}" else "Skjoldlab", if (pend != null) "Totrinns-\nbekreftelse" else "${greetingFor()},\nvelkommen hjem")
             Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(26.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -677,6 +684,7 @@ internal fun PaperLogin(vm: AppViewModel) {
                     LaunchedEffect(server) { vm.sjekkSkjoldLogin(server) }
                     if (SkjoldLogin.mulig) {
                         SkjoldKontoKnapp(onClick = { vm.startSkjoldLogin(server) }, loading = SkjoldLogin.busy)
+                        FjordValg { vm.startSkjoldLogin(server, it) }
                         SkjoldLogin.feil?.let { f ->
                             Text("ⓘ $f", color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         }
@@ -812,6 +820,25 @@ internal fun PaperOnboarding(vm: AppViewModel) {
                     if (step > 0) PButton("Tilbake", Modifier.weight(1f), kind = "line", height = 52.dp) { step-- }
                     PButton(if (step < 2) "Neste" else "Ferdig", Modifier.weight(1f), height = 52.dp) { if (step < 2) step++ else { Haptics.success(); finishAccess() } }
                 }
+            }
+        }
+    }
+}
+
+
+@androidx.compose.runtime.Composable
+private fun FjordValg(velg: (String) -> Unit) {
+    val apen = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.foundation.layout.Box {
+        androidx.compose.material3.TextButton(onClick = { apen.value = true }) {
+            androidx.compose.material3.Text("Flere valg for Skjold-konto")
+        }
+        androidx.compose.material3.DropdownMenu(expanded = apen.value, onDismissRequest = { apen.value = false }) {
+            listOf("passkey" to "Passkey", "qr" to "QR-kode", "passord" to "Passord", "reset" to "Glemt Skjold-passordet?").forEach { (id, navn) ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { androidx.compose.material3.Text(navn) },
+                    onClick = { apen.value = false; velg(id) },
+                )
             }
         }
     }

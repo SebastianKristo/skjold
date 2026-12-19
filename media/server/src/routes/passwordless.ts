@@ -123,7 +123,7 @@ export default async function passwordlessRoutes(app: FastifyInstance) {
   });
 
   // ───────────── Logg inn med Skjold (OIDC)
-  app.get<{ Querystring: { redirect?: string; link?: string; format?: string; passkey?: string; iss?: string; target_link_uri?: string } }>('/api/auth/skjold/start', async (req, reply) => {
+  app.get<{ Querystring: { redirect?: string; link?: string; format?: string; passkey?: string; metode?: string; iss?: string; target_link_uri?: string } }>('/api/auth/skjold/start', async (req, reply) => {
     rateLimit(`skjold-start:${req.ip}`, 30, 10 * 60_000);
     const link = req.query.link === '1' || req.query.link === 'true';
     if (link && !req.user) throw new HttpError(401, 'Ikke innlogget');
@@ -137,7 +137,7 @@ export default async function passwordlessRoutes(app: FastifyInstance) {
       const url = await startSkjoldId(req, { redirect: `/auth/callback?next=${encodeURIComponent(next)}`, linkUserId: null, stille: true });
       return reply.redirect(url);
     }
-    const url = await startSkjoldId(req, { redirect: req.query.redirect, linkUserId: link ? req.user.id : null, passkey });
+    const url = await startSkjoldId(req, { redirect: req.query.redirect, linkUserId: link ? req.user.id : null, passkey, metode: link ? undefined : req.query.metode });
     if (req.query.format === 'json') return { url };
     return reply.redirect(url);
   });

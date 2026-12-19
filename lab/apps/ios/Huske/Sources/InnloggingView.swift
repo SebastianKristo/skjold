@@ -26,7 +26,7 @@ struct InnloggingView: View {
 
     var body: some View {
         ZStack {
-            HuskeBakgrunn()
+            HuskeBakgrunn().overlay { Image("FjordInnlogging").resizable().scaledToFill().opacity(0.23).ignoresSafeArea().allowsHitTesting(false) }
             ScrollView {
                 VStack(alignment: .leading, spacing: DS.Space.lg) {
                     HStack(spacing: DS.Space.sm) {
@@ -75,7 +75,16 @@ struct InnloggingView: View {
                 SkjoldKontoSkille(color: HuskeFarge.f(.textTertiary, s))
             }
             if oppdaget.skjoldInnlogging {
-                SkjoldKontoKnapp(isLoading: jobber && !verifier.isEmpty, action: viaSkjold)
+                SkjoldKontoKnapp(isLoading: jobber && !verifier.isEmpty, action: { viaSkjold() })
+                Menu {
+                    Button("Passkey") { viaSkjold("passkey") }
+                    Button("QR-kode") { viaSkjold("qr") }
+                    Button("Passord") { viaSkjold("passord") }
+                    Button("Glemt Skjold-passordet?") { viaSkjold("reset") }
+                } label: {
+                    Label("Flere måter å logge inn med Skjold", systemImage: "ellipsis.circle")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }.disabled(jobber)
                 SkjoldKontoSkille(color: HuskeFarge.f(.textTertiary, s))
             }
             felt(ikon: "person", tittel: "Brukernavn", tekst: $brukernavn, felt: .brukernavn)
@@ -173,11 +182,11 @@ struct InnloggingView: View {
         }
     }
 
-    private func viaSkjold() {
+    private func viaSkjold(_ metode: String = "") {
         let a = HuskeAPI.rydd(adresse)
         let v = HuskeKonto.tilfeldig(32)
         let st = HuskeKonto.tilfeldig(18)
-        guard let url = HuskeKonto.skjoldAdresse(adresse: a, state: st, verifier: v) else {
+        guard let url = HuskeKonto.skjoldAdresse(adresse: a, state: st, verifier: v, metode: metode) else {
             feil = "Ugyldig serveradresse."
             return
         }

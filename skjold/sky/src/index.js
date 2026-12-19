@@ -1,3 +1,5 @@
+import { qrPath } from "./qr.js";
+import { fjordSide } from "./fjord.js";
 // Skjold-hjem – sky-relé for Skjold-enheter (Cloudflare Worker + Durable Objects).
 // Kontrakt: docs/SKJOLD_HJEM.md. Ingen byggesteg: ren JavaScript (ES-moduler).
 //
@@ -113,7 +115,7 @@ export function offentligHttps(u, egenVert = "") {
 // Sidene Workeren lager selv (innlogging, samtykke, /koble …) får en streng CSP med nonce: bare våre egne <script>.
 // Web-appen (statiske filer, også _headers i skjold/app/public) har innebygde skript og trenger 'unsafe-inline'.
 const HSTS = "max-age=31536000; includeSubDomains";
-const CSP_SIDE = (nonce) => `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'`;
+const CSP_SIDE = (nonce) => `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'`;
 const CSP_APP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https: wss:; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
 const RELE_HODER = { "content-security-policy": "sandbox; default-src 'none'; frame-ancestors 'none'", "x-content-type-options": "nosniff", "x-frame-options": "DENY" };
 const PERM_SIDE ="camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), publickey-credentials-get=(self), publickey-credentials-create=(self)";
@@ -467,9 +469,13 @@ const hoved = {
 
     // --- innlogging med universell passkey, uten e-postkode (/inn og /api/inn/ slipper forbi Access) ---
     if (p === "/inn" || p === "/inn/") {
+      if (url.searchParams.has("qr")) return qrSide(req, env, url, ctx);
       const neste = tryggNeste(url.searchParams.get("neste"));
-      if (await bruker(req, env)) return new Response(null, { status: 302, headers: { location: neste, "cache-control": "no-store" } });
-      return html(innSide({ tittel: "Logg inn på Skjold", tekst: "Med passkeyen din, eller med en engangskode på e-post.", neste, auto: url.searchParams.get("passkey") === "1", epostLenke: "/epost-inn?neste=" + encodeURIComponent(neste) }));
+      if (url.searchParams.get("reset") !== "1" && await bruker(req, env)) return new Response(null, { status: 302, headers: { location: neste, "cache-control": "no-store" } });
+      return html(innSide({ tittel: "Logg inn på Skjold", start: url.searchParams.get("reset") === "1" ? "reset" : "start", tekst: "Én konto for alle Skjold-tjenestene.", neste, auto: url.searchParams.get("passkey") === "1", epostLenke: "/epost-inn?neste=" + encodeURIComponent(neste) }));
+    }
+    if (["/api/inn/fjord.jpg", "/api/inn/sora-latin-400-normal.woff2", "/api/inn/sora-latin-600-normal.woff2"].includes(p) && req.method === "GET") {
+      return env.ASSETS.fetch(new URL("/fjord/" + p.split("/").pop(), url));
     }
     if (p.startsWith("/api/inn/")) return innApi(req, env, url, ctx);
     // «Logg inn med Skjold» uten serveradresse: appen får adressen til serveren kontoen har (slipper forbi Access som /oauth/authorize)
@@ -799,7 +805,8 @@ async function innApi(req, env, url, ctx) {
   // Bare fra Cloud sine egne sider (hindrer at et annet nettsted logger deg inn på sin egen konto)
   if (req.headers.get("origin") !== url.origin) return feil(403, "feil opphav");
   const ip = await sha256hex("skjold-ip:" + (req.headers.get("cf-connecting-ip") || "lokal"));
-  const rl = await (await intern(reg, "/cloud/tell", { nokkel: "pi|" + ip, maks: INN_MAKS_PER_TIME })).json();
+  const status = p === "/api/inn/qr/status";
+  const rl = await (await intern(reg, "/cloud/tell", { nokkel: (status ? "qr-status|" : "pi|") + ip, maks: status ? 1200 : INN_MAKS_PER_TIME })).json();
   if (!rl.ok) return feil(429, "for mange forsøk – prøv igjen om en time");
   if (p === "/api/inn/passkey/start") {
     const utf = b64url(crypto.getRandomValues(new Uint8Array(32)));
@@ -809,6 +816,8 @@ async function innApi(req, env, url, ctx) {
     return json({ challenge: utf, rpId: rp, eldre: rp !== vert ? vert : null, timeout: 60000, userVerification: "required", allowCredentials: [] });
   }
   if (p === "/api/inn/invitasjon") return brukInvitasjon(req, env, ctx);
+  if (p.startsWith("/api/inn/qr/")) return qrApi(req, env, url, ctx);
+  if (p.startsWith("/api/inn/reset/")) return nyttPassord(req, env, url, ctx);
   if (p === "/api/inn/passord") return innPassord(req, env, ctx);
   if (p !== "/api/inn/passkey") return feil(404, "finnes ikke");
   const laast = await vernSjekk(env, req);
@@ -872,6 +881,139 @@ async function brukInvitasjon(req, env, ctx) {
  * + Set-Cookie (skjold_okt og __Host-skjold_id). Med totrinn er økten ikke bekreftet: siden man sendes til, ber om
  * passkey, kode eller godkjenning først. Feil svar er like for ukjent bruker og feil passord.
  */
+// En QR-adresse viser bare til forespørselen. Den inneholder verken koden,
+// innloggingsbeviset eller en returadresse. Konto-objektet har eget navnerom.
+const qrObjekt = (env, id) => kontoStub(env, "qr:" + id);
+const qrId = (id) => typeof id === "string" && /^[A-Za-z0-9_-]{32}$/.test(id);
+const qrUtlopt = () => feil(410, "Koden er utløpt eller avvist. Hent en ny QR-kode.");
+
+async function qrSide(req, env, url, ctx) {
+  const id = url.searchParams.get("qr");
+  if (!qrId(id)) return feilside("Ugyldig QR-kode.");
+  const fakta = await (await intern(qrObjekt(env, id), "/qr/info", {})).json();
+  if (!fakta.navn) return feilside("QR-koden er utløpt. Hent en ny kode på den andre enheten.");
+  const epost = await bruker(req, env);
+  const neste = encodeURIComponent("/inn?qr=" + id);
+  if (!epost) return html(side("Skjold", `<h1>Logg inn på telefonen</h1><p>Logg inn før du godkjenner en annen enhet.</p><a class="b" href="/inn?neste=${neste}">Logg inn med Skjold</a>`));
+  const rolle = await kontoRolle(env, epost);
+  if (rolle.sperret) return feilside("Kontoen er sperret.", 403);
+  const okt = await hentOkt(req, env, epost, rolle, ctx);
+  const h = okt.cookie ? { "set-cookie": okt.cookie } : {};
+  if (!okt.bekreftet) return html(side("Skjold", `<a class="b" href="/konto/?neste=${neste}">Bekreft med totrinn</a>`), 200, h);
+  return html(side("Godkjenn innlogging", `<h1>Godkjenn innlogging?</h1>
+<p>Du logger inn som <b>${esc(epost)}</b> på ${esc(fakta.navn)} ${esc(fakta.sted)}.</p>
+<p>Godkjenn bare hvis du selv startet innloggingen. Skriv inn de seks sifrene du ser på din andre enhet.</p>
+<form><input aria-label="Kode fra enheten" style="padding:14px;font-size:20px;border-radius:12px;width:100%;box-sizing:border-box" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off">
+<button class="g">Godkjenn innlogging</button><button type="button" id="nei">Avvis</button></form><p role="status" id="melding"></p>
+<script>
+const form=document.querySelector("form"), melding=document.getElementById("melding");
+async function svar(avvis){
+ form.hidden=true;
+ try{
+  const r=await fetch("/api/inn/qr/svar",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:"${id}",kode:form.querySelector("input").value,avvis})});
+  const j=await r.json();
+  if(!r.ok)throw Error(j.feil);
+  melding.textContent=avvis?"Avvist. Du kan lukke siden.":"Godkjent. Fortsett på den andre enheten.";
+ }catch(e){melding.textContent=e.message;form.hidden=false}
+}
+form.onsubmit=e=>{e.preventDefault();svar(false)};
+document.getElementById("nei").onclick=()=>svar(true);
+</script>`), 200, h);
+}
+
+async function qrApi(req, env, url, ctx) {
+  const sti = url.pathname.slice("/api/inn".length);
+  const b = await lesJson(req);
+  if (sti === "/qr/start") {
+    const id = b64url(crypto.getRandomValues(new Uint8Array(24)));
+    const hemmelig = b64url(crypto.getRandomValues(new Uint8Array(32)));
+    const kode = String(tilfeldigTall(0, 999999)).padStart(6, "0");
+    const bilde = qrPath(url.origin + "/inn?qr=" + id);
+    await intern(qrObjekt(env, id), "/qr/start", {
+      ...enhetsnavn(req), bevis: await sha256hex(hemmelig), tall: await oktSign(env, "qr|" + id + "|" + kode),
+    });
+    return json({ id, hemmelig, kode, bilde });
+  }
+  if (!qrId(b.id)) return qrUtlopt();
+  const obj = qrObjekt(env, b.id);
+  if (sti === "/qr/svar") {
+    const epost = await bruker(req, env);
+    if (!epost) return feil(401, "Logg inn på telefonen først.");
+    const rolle = await kontoRolle(env, epost);
+    if (rolle.sperret) return feil(403, "Kontoen er sperret.");
+    const okt = await hentOkt(req, env, epost, rolle, ctx);
+    if (okt.ny || !okt.bekreftet) return feil(403, "Bekreft innloggingen på telefonen først.");
+    if (!b.avvis && (typeof b.kode !== "string" || !/^\d{6}$/.test(b.kode))) return feil(400, "Skriv inn seks sifre.");
+    return intern(obj, sti, { epost, sid: okt.sid, avvis: !!b.avvis, tall: await oktSign(env, "qr|" + b.id + "|" + b.kode) });
+  }
+  if (!["/qr/status", "/qr/fullfor"].includes(sti) || typeof b.hemmelig !== "string" || b.hemmelig.length !== 43) return qrUtlopt();
+  const r = await intern(obj, sti, { bevis: await sha256hex(b.hemmelig) });
+  if (!r.ok) return qrUtlopt();
+  const { epost, sid } = await r.json();
+  if (!epost) return json({ venter: true });
+  if (sti === "/qr/status") return json({ konto: post.maskert(epost) });
+  const annen = await bruker(req, env);
+  if (annen && annen !== epost) return feil(409, "Logg ut av den andre kontoen først.");
+  const rolle = await kontoRolle(env, epost);
+  const mobil = await (await intern(kontoStub(env, epost), "/okt/sjekk", { sid })).json();
+  if (rolle.sperret || !mobil.finnes || !mobil.bekreftet) return qrUtlopt();
+  // Den nye enheten følger de vanlige kravene til totrinn, som ved passord.
+  const okt = await hentOkt(req, env, epost, rolle, ctx);
+  const svar = json({ ok: true, tofa: !okt.bekreftet });
+  svar.headers.append("set-cookie", okt.cookie || await oktCookie(env, epost, okt.sid));
+  svar.headers.append("set-cookie", await idCookie(env, epost, okt.sid));
+  await logg(env, "qr_inn", epost, kilde(req));
+  return svar;
+}
+
+/** Gjenoppretting av et eksisterende Cloud-passord. Gir aldri en innlogget økt. */
+async function nyttPassord(req, env, url, ctx) {
+  const b = await lesJson(req);
+  const epost = String(b.epost || "").trim().toLowerCase();
+  if (!gyldigEpost(epost) || !post.gyldigAdresse(epost)) return feil(400, "Skriv inn en gyldig e-postadresse.");
+  const k = kontoStub(env, epost), reg = registerStub(env);
+  const signer = (kode) => oktSign(env, JSON.stringify(["nytt-passord", epost, kode]));
+  const avvist = () => feil(400, "Koden er feil eller utløpt. Be om en ny kode.");
+  if (url.pathname === "/api/inn/reset/send") {
+    if (!post.postOppsett(env).aktiv) return feil(503, "E-post er ikke konfigurert. Bruk en annen innloggingsmetode.");
+    // Samme svar for ukjent adresse, sperret konto og konto uten passord.
+    ctx.waitUntil((async () => {
+      const kvote = await (await intern(reg, "/cloud/tell", { nokkel: "reset|" + await sha256hex(epost), maks: 5 })).json();
+      if (!kvote.ok || (await kontoRolle(env, epost)).sperret) return;
+      const kode = String(tilfeldigTall(0, 999999)).padStart(6, "0");
+      const lagret = await intern(k, "/konto/reset/send", { signatur: await signer(kode) });
+      if (!(await lagret.json()).ok) return;
+      const svar = await post.send(env, connect, { til: epost, ...post.MALER.nytt_passord({ kode }), mal: "nytt_passord" });
+      await logg(env, "passord_kode", epost, { tekst: svar.sendt ? "Sendt" : "Kunne ikke sende" });
+    })());
+    return json({ ok: true });
+  }
+  if (url.pathname === "/api/inn/reset/kode") {
+    if (typeof b.kode !== "string" || !/^\d{6}$/.test(b.kode)) return avvist();
+    const billett = b64url(crypto.getRandomValues(new Uint8Array(32)));
+    const svar = await intern(k, "/konto/reset/kode", { signatur: await signer(b.kode), bevis: await sha256hex(billett) });
+    return (await svar.json()).ok ? json({ billett }) : avvist();
+  }
+  if (url.pathname !== "/api/inn/reset/lagre") return feil(404, "Ukjent handling");
+  if (typeof b.billett !== "string" || !/^[\w-]{43}$/.test(b.billett)) return avvist();
+  const bevis = await sha256hex(b.billett);
+  if (!(await (await intern(k, "/konto/reset/sjekk", { bevis })).json()).ok || (await kontoRolle(env, epost)).sperret) return avvist();
+  const { navn } = await (await intern(reg, "/bn-for", { epost })).json();
+  const grunn = passordFeil(b.passord, navn, epost);
+  if (grunn) return feil(400, grunn);
+  if (await passordLekket(env, b.passord)) return feil(400, "Passordet finnes i en kjent datalekkasje. Velg et annet.");
+  const resultat = await (await intern(k, "/konto/reset/lagre", { bevis, passord: b.passord })).json();
+  if (!resultat.ok) return avvist();
+  for (const sid of resultat.okter) OKT_CACHE.delete(epost + "|" + sid);
+  const iss = utsteder(env, url);
+  ctx.waitUntil(Promise.all([
+    oidcUtlogging(env, iss, epost, "alle"),
+    logg(env, "passord_endret", epost, { tekst: "Tilbakestilt med e-postkode" }),
+    sikkerhetsVarsel(env, iss, epost, { req, tittel: "Passordet på Skjold-kontoen er tilbakestilt" }),
+  ]));
+  return json({ ok: true });
+}
+
 async function innPassord(req, env, ctx) {
   const laast = await vernSjekk(env, req);
   if (laast) return laast;
@@ -924,41 +1066,31 @@ const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.feil||'Det gik
  *   Custom Tabs på Android stoppe overgangen fordi den ikke kommer fra et trykk. Da vises «Fortsett» (en vanlig lenke),
  *   og et trykk på den slipper gjennom.
  */
-function innSide({ tittel, tekst, neste, auto, epostLenke, merke = "SKJOLD CLOUD" }) {
+function innValg(q) {
+  const hint = q.get("login_hint");
+  return ["passord", "qr", "reset", "meny"].includes(hint) ? hint : "start";
+}
+
+function innSide({ tittel, tekst, neste, auto, epostLenke, merke = "SKJOLD CLOUD", tjeneste = "Skjold Cloud", start = "start" }) {
   const js = `const N=${JSON.stringify(neste).replace(/</g, "\\u003c")},A=${auto ? 1 : 0};
 const u=(b)=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
 const f=(s)=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((s.length+3)%4)),(c)=>c.charCodeAt(0));
-const $=(i)=>document.getElementById(i),k=$('pk'),m=$('f'),el=$('el'),bn=$('bn'),pd=$('pd'),pa=$('pa');let ac=null,eldre=null;
+const $=(i)=>document.getElementById(i),k=$('pk'),m=$('f'),el=$('el'),bn=$('bn'),pa=$('pa');let ac=null,eldre=null;
 function videre(){location.replace(N);setTimeout(()=>{if(document.visibilityState!=='visible')return;m.textContent='Du er logget inn. Kom du ikke videre? Trykk på «Fortsett».';$('vi').style.display='';},2500);}
 const p=(s,b)=>fetch(s,{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify(b)}).then(async(r)=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.feil||'Innloggingen virket ikke');return j;});
-async function hent(betinget,rp){if(ac)ac.abort();const a=ac=new AbortController();const o=await p('/api/inn/passkey/start',{});eldre=o.eldre;
-const c=await navigator.credentials.get({publicKey:{challenge:f(o.challenge),rpId:rp||o.rpId,timeout:o.timeout,userVerification:'required',allowCredentials:[]},signal:a.signal,...(betinget?{mediation:'conditional'}:{})});
+async function hent(betinget,rp,hybrid){if(ac)ac.abort();const a=ac=new AbortController();const o=await p('/api/inn/passkey/start',{});eldre=o.eldre;
+if(a.signal.aborted)return;const c=await navigator.credentials.get({publicKey:{challenge:f(o.challenge),rpId:rp||o.rpId,timeout:o.timeout,userVerification:'required',allowCredentials:[],...(hybrid?{hints:["hybrid"]}:{})},signal:a.signal,...(betinget?{mediation:'conditional'}:{})});
 if(!c)throw new Error('Avbrutt');k.disabled=true;m.textContent='Logger inn …';const r=c.response;
 await p('/api/inn/passkey',{id:c.id,clientDataJSON:u(r.clientDataJSON),authenticatorData:u(r.authenticatorData),signature:u(r.signature),userHandle:r.userHandle?u(r.userHandle):''});
 videre();}
 function feil(e,rp){if(e.name==='AbortError')return;k.disabled=false;
 m.textContent=e.name==='NotAllowedError'?'Fant ingen passkey, eller valget ble avbrutt. Trykk på knappen for å prøve igjen.':e.name==='SecurityError'?'Passkeyen hører til et annet domene.':e.message;
 if(e.name==='NotAllowedError'&&eldre&&!rp){el.textContent='Prøv en eldre passkey (laget for '+eldre+')';el.style.display='';}betinget();}
-async function inn(rp){k.disabled=true;m.textContent='';el.style.display='none';try{await hent(false,rp);}catch(e){feil(e,rp);}}
+async function inn(rp,hybrid){if(!window.PublicKeyCredential){m.textContent="Nettleseren støtter ikke passkeys.";return;}k.disabled=true;m.textContent='';el.style.display='none';try{await hent(false,rp,hybrid);}catch(e){feil(e,rp);}}
 async function betinget(){try{if(!window.PublicKeyCredential||!PublicKeyCredential.isConditionalMediationAvailable||!(await PublicKeyCredential.isConditionalMediationAvailable()))return;await hent(true);}catch(e){if(e.name!=='AbortError'&&e.name!=='NotAllowedError'){m.textContent=e.message;k.disabled=false;}}}
-k.onclick=()=>inn();el.onclick=()=>inn(eldre);
-if(!window.PublicKeyCredential){k.disabled=true;m.textContent='Nettleseren støtter ikke passkeys. Logg inn med passord eller e-postkode.';}else if(A)inn();else betinget();
-const pf=$('pf'),pv=$('pv');const visPassord=()=>{pd.style.display='flex';pa.style.display='none';k.className='';(bn.value?$('pw'):bn).focus();};pa.onclick=visPassord;
-pf.onsubmit=async(e)=>{e.preventDefault();if(pd.style.display==='none'){visPassord();return;}const s=pd.querySelector('button');s.disabled=true;pv.textContent='';try{
-const r=await fetch('/api/inn/passord',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({bruker:bn.value,passord:$('pw').value})});
-const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.feil||'Innloggingen virket ikke');videre();}catch(x){pv.textContent=x.message;s.disabled=false;}};`;
-  const felt = "height:46px;border-radius:12px;border:1px solid #2e2e30;background:#101011;color:#f2f2ee;padding:0 14px;font:15px Sora,system-ui";
-  return side(tittel, `<span class="m">${esc(merke)}</span><h1>${esc(tittel)}</h1><p>${tekst}</p>
-<form id="pf" style="display:flex;flex-direction:column;gap:10px" novalidate>
-<input id="bn" name="username" autocomplete="username webauthn" autocapitalize="none" spellcheck="false" placeholder="E-post eller brukernavn" aria-label="E-post eller brukernavn" style="${felt}">
-<div id="pd" style="display:none;flex-direction:column;gap:10px"><input id="pw" name="password" type="password" autocomplete="current-password" placeholder="Passord" aria-label="Passord" style="${felt}">
-<button class="g" type="submit">Logg inn</button><small id="pv" style="color:#ff9a8a"></small></div>
-<button class="g" id="pk" type="button">Logg inn med passkey</button>
-<button id="el" type="button" style="display:none"></button>
-<button id="pa" type="button">Logg inn med passord</button></form>${epostLenke ? `<a class="b" href="${esc(epostLenke)}">Logg inn med e-postkode</a>` : ""}
-<a class="b" id="vi" href="${esc(neste)}" style="display:none">Fortsett</a>
-<small id="f" style="color:#ff9a8a" role="status"></small><small>Passkeyen dukker opp i feltet over, eller trykk på knappen. Den låses opp med Face ID, Touch ID, fingeren eller PIN, og den samme passkeyen virker i alle Skjold-tjenestene.</small>
-<script>${js}</script>`);
+`;
+  return fjordSide({ tittel: esc(tittel), merke, tekst, tjeneste: esc(tjeneste), neste: esc(neste),
+    epostLenke: esc(epostLenke), js, start });
 }
 
 /** Bekreftelse av en ny økt: kode (TOTP/reserve), passkey/sikkerhetsnøkkel, eller godkjenning fra en innlogget enhet. */
@@ -2336,9 +2468,40 @@ export async function passordLekket(env, passord) {
 }
 
 export class Konto extends DurableObject {
+  // Bare midlertidige qr:-objekter setter alarm. Andre kontodata berøres aldri.
+  async alarm() { await this.ctx.storage.delete("qr"); }
+  async qr(sti, b) {
+    const st = this.ctx.storage;
+    const r = await st.get("qr");
+    if (sti === "/qr/start" && !r) {
+      const ut = Date.now() + 120000;
+      await st.put("qr", { ...b, ut, feil: 0 });
+      await st.setAlarm(ut);
+      return json({ ok: true });
+    }
+    if (!r || r.ut <= Date.now()) return qrUtlopt();
+    if (sti === "/qr/info" && !r.epost) return json({ navn: r.navn, sted: r.sted });
+    if (sti === "/qr/svar" && !r.epost) {
+      if (b.avvis) { await st.delete("qr"); return json({ ok: true }); }
+      if (!likTid(b.tall, r.tall)) {
+        if (++r.feil >= 3) await st.delete("qr");
+        else await st.put("qr", r);
+        return feil(400, "Koden stemmer ikke. Kontroller den andre skjermen.");
+      }
+      await st.put("qr", { ...r, epost: b.epost, sid: b.sid });
+      return json({ ok: true });
+    }
+    if (!b.bevis || !likTid(r.bevis, b.bevis)) return qrUtlopt();
+    if (sti === "/qr/status") return json({ epost: r.epost });
+    if (sti !== "/qr/fullfor" || !r.epost) return qrUtlopt();
+    await st.delete("qr");
+    return json({ epost: r.epost, sid: r.sid });
+  }
+
   async fetch(req) {
     const sti = new URL(req.url).pathname;
     const b = await lesJson(req);
+    if (sti.startsWith("/i/qr/")) return this.qr(sti.slice(2), b);
     if (sti.startsWith("/i/sync/")) return this.sync(sti.slice(7), b);
     if (sti.startsWith("/i/konto/")) return this.konto(sti.slice(8), b);
     if (sti.startsWith("/i/okt/")) return this.okt(sti.slice(6), b);
@@ -2436,11 +2599,51 @@ Konto.prototype.konto = async function (sti, b) {
     return json({ aktiv: true, tofaAktiv: true, reservekoder: koder });
   }
   // --- passord (valgfritt): PBKDF2-SHA256 med eget salt. Låses i 15 min etter 10 feil.
+  if (sti.startsWith("/reset/")) {
+    // All tidkrevende passordbehandling skjer før den atomiske kontrollen.
+    const nytt = sti === "/reset/lagre" ? await passordHash(b.passord) : null;
+    const svar = await st.transaction(async (tx) => {
+      const tid = Math.floor(Date.now() / 1000);
+      const r = await tx.get("reset");
+      const nei = { ok: false };
+      if (!await tx.get("passord")) return nei;
+      if (sti === "/reset/send") {
+        if (r && tid - r.sendt < 45) return nei;
+        await tx.put("reset", { sendt: tid, ut: tid + 600, signatur: b.signatur, forsok: 0 });
+        return { ok: true };
+      }
+      if (!r || r.ut <= tid) return nei;
+      if (sti === "/reset/kode" && r.signatur) {
+        if (!likTid(r.signatur, b.signatur)) {
+          if (++r.forsok >= 5) await tx.delete("reset");
+          else await tx.put("reset", r);
+          return nei;
+        }
+        await tx.put("reset", { sendt: r.sendt, ut: tid + 300, bevis: b.bevis });
+        return { ok: true };
+      }
+      if (!r.bevis || !b.bevis || !likTid(r.bevis, b.bevis)) return nei;
+      if (sti === "/reset/sjekk") return { ok: true };
+      if (!nytt) return nei;
+      const okter = Object.keys((await tx.get("okter")) || {});
+      await tx.put("passord", { ...nytt, endret: tid });
+      await tx.delete(["reset", "pfeil", "okter"]);
+      return { ok: true, okter };
+    });
+    return json(svar);
+  }
   if (sti === "/passord/info") { const p = await st.get("passord"); return json({ harPassord: !!p, endret: p?.endret || null }); }
   if (sti === "/passord/sett") {
     const gml = await st.get("passord");
     if (gml && !b.utenGammelt && !(await passordLik(String(b.gammelt || ""), gml))) return feil(401, "det nåværende passordet er feil");
-    await st.put("passord", { ...(await passordHash(String(b.passord || ""))), endret: naa });
+    const oppdatert = await passordHash(String(b.passord || ""));
+    const endret = await st.transaction(async (tx) => {
+      if ((await tx.get("passord"))?.salt !== gml?.salt) return false;
+      await tx.put("passord", { ...oppdatert, endret: naa });
+      await tx.delete("reset");
+      return true;
+    });
+    if (!endret) return feil(409, "Passordet ble endret. Prøv igjen.");
     return json({ ok: true });
   }
   if (sti === "/passord/sjekk") {
@@ -2450,7 +2653,7 @@ Konto.prototype.konto = async function (sti, b) {
     await st.put("pfeil", { n: (naa - fl.t < 900 ? fl.n : 0) + 1, t: naa });
     return json({ ok: false });
   }
-  if (sti === "/passord/fjern") { await st.delete("passord"); return json({ ok: true }); }
+  if (sti === "/passord/fjern") { await st.delete(["passord", "reset"]); return json({ ok: true }); }
   if (sti === "/2fa/tilbakestill") {   // Valhalla: mistet telefon, nøkler og reservekoder
     t.aktiv = false; delete t.hemmelighet; t.backup = []; await lagreT(); await st.delete("passkeys");
     return json({ aktiv: false, tofaAktiv: false });
@@ -4159,15 +4362,17 @@ async function oidcAuthorize(req, env, url, iss, ctx) {
   if (!k.redirects.includes(redirect)) return feilside("Adressen appen vil sende deg tilbake til (redirect_uri), er ikke registrert for «" + k.navn + "».");
   // Universell passkey: appen ber om den med login_hint=passkey (eller prompt=passkey). Da starter passkeyen med en gang.
   const passkeyHint = q.get("login_hint") === "passkey" || String(q.get("prompt") || "").split(" ").includes("passkey");
-  const herfra = "/oauth/authorize?" + new URLSearchParams([...q.entries()].filter(([n]) => !["svar", "csrf"].includes(n))).toString();
+  // Et eksplisitt passordbytte skal også åpnes ved aktiv SSO. Bruk hintet bare én gang.
+  const reset = q.get("login_hint") === "reset";
+  const herfra = "/oauth/authorize?" + new URLSearchParams([...q.entries()].filter(([n]) => !(reset && n === "login_hint") && !["svar", "csrf"].includes(n))).toString();
   const epost = await bruker(req, env);
   // Stille innlogging (prompt=none, OIDC Core 3.1.2.1): aldri en side. Uten økt i Cloud svarer vi login_required, så
   // tjenesten viser sin vanlige «Logg inn med Skjold»-knapp. Med økt går det rett gjennom (én innlogging for alt).
   const stille = String(q.get("prompt") || "").split(" ").includes("none");
-  if (!epost) {
+  if (!epost || (reset && req.method === "GET" && !stille)) {
     if (stille) return tilbake(redirect, { error: "login_required", state: q.get("state") || "", iss });
     if (req.method === "POST") return feilside("Logg inn på Skjold først, og prøv igjen.", 401);
-    return html(innSide({ tittel: "Logg inn med Skjold", merke: "LOGG INN MED SKJOLD", neste: herfra, auto: passkeyHint, epostLenke: "/epost-inn?neste=" + encodeURIComponent(herfra),
+    return html(innSide({ tittel: "Logg inn med Skjold", merke: "LOGG INN MED SKJOLD", tjeneste: k.navn, start: innValg(q), neste: herfra, auto: passkeyHint, epostLenke: "/epost-inn?neste=" + encodeURIComponent(herfra),
       tekst: `Du fortsetter til «${esc(k.navn)}» etterpå.` }), 401);
   }
   const rolle = await kontoRolle(env, epost);
@@ -4183,7 +4388,7 @@ async function oidcAuthorize(req, env, url, iss, ctx) {
   if (!okt.bekreftet) {
     if (stille) return medOkt(tilbake(redirect, { error: "interaction_required", state, iss }));
     // Universell passkey her og nå, eller de andre måtene (kode, godkjenning fra en annen enhet) på kontosiden
-    return medOkt(html(innSide({ tittel: "Bekreft at det er deg", merke: "LOGG INN MED SKJOLD", neste: herfra, auto: passkeyHint, epostLenke: "",
+    return medOkt(html(innSide({ tittel: "Bekreft at det er deg", merke: "LOGG INN MED SKJOLD", tjeneste: k.navn, neste: herfra, auto: passkeyHint, epostLenke: "",
       tekst: `Kontoen din har totrinnsbekreftelse. Bekreft innloggingen først, så fortsetter du til «${esc(k.navn)}». <a style="color:#f0c46a" href="/konto/?neste=${esc(encodeURIComponent(herfra))}">Andre måter</a>` })));
   }
   // skjold.godkjenn («Er det deg?» og koble servere) er nesten like mye som kontoen selv. Bare apper kontoen registrerte,
@@ -4635,11 +4840,13 @@ async function finnTjeneste(req, env, url, ctx) {
   const kind = tjenesteKind(q.get("tjeneste"));
   if (!kind) return feilside("Appen ba om en tjeneste Skjold Cloud ikke kjenner.");
   const produkt = SERVERTYPER[kind].navn;
-  const herfra = "/finn-tjeneste?" + new URLSearchParams([...q.entries()].filter(([n]) => n !== "valg")).toString();
+  // Et eksplisitt passordbytte skal også åpnes ved aktiv SSO. Bruk hintet bare én gang.
+  const reset = q.get("login_hint") === "reset";
+  const herfra = "/finn-tjeneste?" + new URLSearchParams([...q.entries()].filter(([n]) => !(reset && n === "login_hint") && n !== "valg")).toString();
   const epost = await bruker(req, env);
   const auto = !q.get("login_hint") || q.get("login_hint") === "passkey";
-  if (!epost) {
-    return html(innSide({ tittel: "Logg inn med Skjold", merke: "FINN SERVEREN", neste: herfra, auto, epostLenke: "/epost-inn?neste=" + encodeURIComponent(herfra),
+  if (!epost || (reset && req.method === "GET")) {
+    return html(innSide({ tittel: "Logg inn med Skjold", merke: "FINN SERVEREN", tjeneste: produkt, start: innValg(q), neste: herfra, auto, epostLenke: "/epost-inn?neste=" + encodeURIComponent(herfra),
       tekst: `Logg inn, så finner Skjold Cloud ${esc(produkt)}-serveren din.` }), 401);
   }
   const rolle = await kontoRolle(env, epost);
@@ -4647,7 +4854,7 @@ async function finnTjeneste(req, env, url, ctx) {
   const okt = await hentOkt(req, env, epost, rolle, ctx);
   const medOkt = (r) => { if (okt.cookie) r.headers.append("set-cookie", okt.cookie); return r; };
   if (!okt.bekreftet) {
-    return medOkt(html(innSide({ tittel: "Bekreft at det er deg", merke: "FINN SERVEREN", neste: herfra, auto, epostLenke: "",
+    return medOkt(html(innSide({ tittel: "Bekreft at det er deg", merke: "FINN SERVEREN", tjeneste: produkt, neste: herfra, auto, epostLenke: "",
       tekst: `Kontoen din har totrinnsbekreftelse. Bekreft først, så finner Skjold Cloud ${esc(produkt)}-serveren din. <a style="color:#f0c46a" href="/konto/?neste=${esc(encodeURIComponent(herfra))}">Andre måter</a>` })));
   }
   const alle = (await tjenesteAdresser(env, epost)).filter((x) => x.kind === kind);
@@ -7371,7 +7578,8 @@ function aasa(v) {
   };
 }
 /** assetlinks.json: [] uten fingeravtrykk. */
-const assetlinks = (v) => (v.androidSha256.length ? v.androidPakker.map((pakke) => ({ relation: ["delegate_permission/common.handle_all_urls"],
+const assetlinks = (v) => (v.androidSha256.length ? v.androidPakker.map((pakke) => ({ relation: ["delegate_permission/common.handle_all_urls",
+    ...(pakke === "no.kristo.skjold.app" ? ["delegate_permission/common.get_login_creds"] : [])],
   target: { namespace: "android_app", package_name: pakke, sha256_cert_fingerprints: v.androidSha256 } })) : []);
 /** Det en koblet server får (GET /api/cloud/servers/<id>/app-lenker). Serverens egne env-verdier vinner der. */
 const appLenkerTilServer = (v) => ({ apple_team_id: v.teamId || "", ios_apps: v.iosApper, ios_webcredentials: v.iosPassord,

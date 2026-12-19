@@ -303,9 +303,10 @@ fun LoginScreen(navigator: Navigator) {
                                 SkjoldLoginButton(
                                     stringResource(R.string.login_with_skjold),
                                     onClick = { openBrowser("skjold") },
-                                    variant = SkjoldButtonVariant.Secondary,
+                                    variant = SkjoldButtonVariant.Primary,
                                     loading = exchanging && webMethod != "passkey",
                                 )
+                                FjordValg { openBrowser(it) }
                             }
                             OnboardingErrorSlot(altError)
                         }
@@ -451,5 +452,24 @@ private fun StatusRow(text: String) {
         LoadingIndicator(color = Color.White, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(10.dp))
         Text(text, color = OnboardingPalette.secondary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+
+@androidx.compose.runtime.Composable
+private fun FjordValg(velg: (String) -> Unit) {
+    val apen = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.foundation.layout.Box {
+        androidx.compose.material3.TextButton(onClick = { apen.value = true }) {
+            androidx.compose.material3.Text("Flere valg for Skjold-konto")
+        }
+        androidx.compose.material3.DropdownMenu(expanded = apen.value, onDismissRequest = { apen.value = false }) {
+            listOf("passkey" to "Passkey", "qr" to "QR-kode", "passord" to "Passord", "reset" to "Glemt Skjold-passordet?").forEach { (id, navn) ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { androidx.compose.material3.Text(navn) },
+                    onClick = { apen.value = false; velg(id) },
+                )
+            }
+        }
     }
 }

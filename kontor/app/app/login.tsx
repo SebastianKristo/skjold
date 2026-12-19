@@ -1,3 +1,4 @@
+import { FjordValg } from '../src/components/Fjord';
 import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Pressable } from '../src/components/Trykk';
@@ -22,7 +23,7 @@ type Steg = 'finner' | 'sjekker' | 'server' | 'logg-inn';
 export default function Login() {
   const inn = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const params = useLocalSearchParams<{ skjold?: string; server?: string }>();
+  const params = useLocalSearchParams<{ skjold?: string; metode?: string; server?: string }>();
   const vilSkjold = params.skjold === '1';
   const prøvd = useRef(false);
   // `server`: fra en lenke fra Skjold Drive (app/fil.tsx), så du logger inn på serveren filen ligger på.
@@ -54,7 +55,7 @@ export default function Login() {
       setSteg('logg-inn');
       if (vilSkjold && info.skjold.login && !prøvd.current && Platform.OS !== 'web') {
         prøvd.current = true;
-        void kjør(() => loginWithSkjold(base));
+        void kjør(() => loginWithSkjold(base, params.metode === 'passkey', params.metode));
       }
     } catch (e) {
       setFeil((e as Error).message);
@@ -68,7 +69,7 @@ export default function Login() {
   const finn = async () => {
     setFeil('');
     try {
-      const svar = await finnMedSkjold('drive');
+      const svar = await finnMedSkjold('drive', params.metode);
       if (svar.type === 'server') {
         setUrl(svar.server);
         setSteg('sjekker');
@@ -118,7 +119,10 @@ export default function Login() {
         </Pressable>
         {skjold ? (
           <>
+            <>
             <SkjoldLoginKnapp laster={opptatt && vilSkjold} deaktivert={opptatt} onPress={() => void kjør(() => loginWithSkjold(url))} />
+            <FjordValg velg={m => void kjør(() => loginWithSkjold(url, m === 'passkey', m))} opptatt={opptatt} />
+            </>
             <SkjoldEller gap={14} strek={colors.line} farge={colors.faint} />
           </>
         ) : null}

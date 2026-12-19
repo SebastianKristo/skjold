@@ -204,7 +204,7 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
     if (iApp && !(b64.test(req.query?.state || '') && b64.test(req.query?.utfordring || ''))) return reply.code(400).send({ error: 'Mangler state eller utfordring.' });
     const returnTo = iApp ? appMerke(req.query.state, req.query.utfordring) : mode === 'login' ? safeReturn(req.query?.return_to) : '';
     try {
-      return reply.redirect(await skjoldAuth.start({ origin: authOrigin(req), mode, userId: req.user?.id || '', returnTo, passkey: req.query?.passkey === '1' }));
+      return reply.redirect(await skjoldAuth.start({ origin: authOrigin(req), mode, userId: req.user?.id || '', returnTo, metode: req.query?.metode, passkey: req.query?.passkey === '1' }));
     } catch (e) {
       if (!(e instanceof skjoldAuth.SkjoldError)) app.log.error(e);
       return skjoldFail(reply, e instanceof skjoldAuth.SkjoldError ? e.message : 'Kunne ikke starte innloggingen med Skjold.');

@@ -528,6 +528,14 @@ export const MALER = {
     return { emne: `${fra} har invitert deg til Skjold`, ...r };
   },
   /** {kode, minutter?} */
+  nytt_passord({ kode }) {
+    return { emne: "Koden for nytt passord på Skjold", ...ramme({
+      merkelapp: "Skjold-konto", tittel: "Velg nytt passord", forhånd: "Koden gjelder i 10 minutter.",
+      avsnitt: ["Skriv inn denne koden i Skjold for å velge et nytt passord."], kode,
+      notis: "Koden gjelder i 10 minutter. Ikke del den med noen.",
+      bunn: ["Hvis du ikke ba om nytt passord, kan du se bort fra denne e-posten.", BUNN_KONTO],
+    }) };
+  },
   kode(d) {
     const r = ramme({ merkelapp: "Skjold-konto", tittel: "Kode for innlogging", forhånd: `Koden din er ${d.kode}`,
       avsnitt: ["Skriv inn denne koden for å logge inn på Skjold-kontoen din."], kode: d.kode,

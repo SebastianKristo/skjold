@@ -54,10 +54,12 @@ function visInnlogging(o) {
     try { await api('POST', '/api/logg-inn', { brukernavn: navn.inp.value, passord: pw.inp.value }); location.href = neste; }
     catch (x) { skjemaFeil(skjema, x.message); knapp.disabled = false; pw.inp.select(); }
   } },
-  o.skjold ? skjoldKnapp('/api/auth/skjold/start?passkey=1&til=' + encodeURIComponent(neste)) : null,
+  o.skjold ? skjoldKnapp('/api/auth/skjold/start?til=' + encodeURIComponent(neste)) : null,
+  o.skjold ? h('div', { class: 'fjord-valg' },
+    ...[['passkey', 'Passkey'], ['qr', 'QR-kode'], ['passord', 'Passord'], ['reset', 'Glemt Skjold-passordet?']].map(([metode, navn]) => h('a', { href: '/api/auth/skjold/start?' + new URLSearchParams({ til: neste, ...(metode === 'passkey' ? { passkey: '1' } : { metode }) }) }, navn))) : null,
   o.skjold ? h('div', { class: 'skjold-eller' }, 'eller med brukernavn og passord') : null,
   navn.el, pw.el, knapp, h('p', { class: 'liten' }, 'Glemt passordet? Spør administratoren av serveren.'));
-  side('Logg inn', 'Påminnelser og huskelister for deg og familien.', skjema, true);
+  side('Velkommen til Skjold Huske', 'Påminnelser og huskelister for deg og familien.', skjema, true);
   if (!o.skjold) navn.inp.focus();
 }
 
