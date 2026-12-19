@@ -1,6 +1,6 @@
 {
   "platforms": ["apple"],
   "apple": {
-    "modules": ["KlangAirplayModule"]
+    "modules": ["KlangAirplayModule", "KlangPadColumnModule"]
   }
 }

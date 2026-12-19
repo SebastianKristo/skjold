@@ -48,7 +48,7 @@ const config: ExpoConfig = {
   name: 'Skjold Musikk',
   slug: 'skjold-klang',
   scheme: 'skjoldklang',
-  version: '0.3.22',
+  version: '0.3.23',
   orientation: 'default',
   icon: './assets/icon.png',
   userInterfaceStyle: 'dark',
