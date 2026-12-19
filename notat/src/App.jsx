@@ -912,7 +912,14 @@ function Arbeidsflate({ økt, bytt }) {
   // Langt trykk på en side i lista (mobil): glassmenyen under (LangMeny). Flytter fingeren seg, er det rulling.
   const langtTrykk = id => ({
     onPointerDown: e => { const l = langt.current, el = e.currentTarget; clearTimeout(l.t); l.av = false; l.x = e.clientX; l.y = e.clientY;
-      l.t = setTimeout(() => { l.av = true; haptikk.middels(); setLangMeny({ id, at: el.getBoundingClientRect() }); }, 450); },
+      l.t = setTimeout(() => {
+        if (!el.isConnected) return;
+        l.av = true;
+        // WebKit kan ha markert hele dokumentet før menyen åpnes.
+        window.getSelection()?.removeAllRanges();
+        haptikk.middels();
+        setLangMeny({ id, at: el.getBoundingClientRect() });
+      }, 450); },
     onPointerMove: e => { const l = langt.current; if (Math.abs(e.clientX - l.x) > 8 || Math.abs(e.clientY - l.y) > 8) clearTimeout(l.t); },
     onPointerUp: () => clearTimeout(langt.current.t), onPointerCancel: () => clearTimeout(langt.current.t),
     onContextMenu: e => e.preventDefault()
@@ -947,7 +954,7 @@ function Arbeidsflate({ økt, bytt }) {
         </>}
       </div></>; };
   const row = id => { const p = pages[id]; if (!p || p.trashed) return null;
-    return <div key={id} className="press" {...langtTrykk(id)} onClick={() => { if (langt.current.av) { langt.current.av = false; return; } open(id); }} style={{ display: 'flex', alignItems: 'center', gap: 15, height: 50, padding: '0 22px', cursor: 'pointer' }}>
+    return <div key={id} className="press mobil-siderad" {...langtTrykk(id)} onClick={() => { if (langt.current.av) { langt.current.av = false; return; } open(id); }} style={{ display: 'flex', alignItems: 'center', gap: 15, height: 50, padding: '0 22px', cursor: 'pointer' }}>
       <span style={{ width: 28, flex: 'none', display: 'grid', placeItems: 'center', color: 'var(--muted2)' }}><PageIcon icon={p.icon} size={23} /></span>
       <span style={{ fontSize: 17.5, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.title || 'Uten tittel'}</span>
     </div>; };

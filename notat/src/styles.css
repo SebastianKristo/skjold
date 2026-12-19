@@ -121,6 +121,18 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 :root[data-app="mac"] .editable { letter-spacing: 0; }
 /* Appene: langt trykk på knapper og menyer skal ikke gi tekstmarkering eller forhåndsvisning av lenker */
 :root[data-app] button, :root[data-app] .press, :root[data-app] .blk-gutter, :root[data-app] .edit-bar { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+/* På iPhone kan langtrykk på en ikke-markerbar rad velge hele dokumentet.
+   Begrens sperren til visninger med mobillisten. Behold tekstvalg i skrivefelt. */
+:root:has(.mobil-siderad), .mobil-siderad, .mobil-siderad *, :root:has(.mobil-siderad) .glass-meny {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+:root:has(.mobil-siderad) :is(input, textarea, [contenteditable="true"]) {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
 body { color: var(--text); font-family: var(--font); caret-color: var(--accent); -webkit-font-smoothing: antialiased; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
 * { scrollbar-width: none; }
 *::-webkit-scrollbar { display: none; }
