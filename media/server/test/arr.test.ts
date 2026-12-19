@@ -412,18 +412,25 @@ test('Voksenprofil kan se torrent, filer og peers uten adresser eller innlogging
   const hash = 'a'.repeat(40);
   const server = createServer((r, res) => {
     if (r.url?.endsWith('/auth/login')) {
-      res.setHeader('Set-Cookie', 'SID=testsession; HttpOnly');
+      res.setHeader('Set-Cookie', 'QBT_SID_8080=testsession; HttpOnly');
       return res.end('Ok.');
     }
-    if (r.headers.cookie !== 'SID=testsession') { res.statusCode = 403; return res.end(); }
+    if (r.headers.cookie !== 'QBT_SID_8080=testsession') { res.statusCode = 403; return res.end(); }
     if (r.url?.endsWith('/info')) return res.end(JSON.stringify([{ hash, name: 'Film', tracker: 'privat' }]));
     if (r.url?.includes('torrentPeers')) return res.end(JSON.stringify({ peers: { privat: { client: 'Klient', ip: 'privat' } } }));
     res.end('[{"name":"Film.mkv"}]');
   });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-  const old = process.env.SKJOLD_QBITTORRENT_URL;
-  process.env.SKJOLD_QBITTORRENT_URL = 'http://127.0.0.1:' + (server.address() as any).port;
   try {
+    const url = 'http://127.0.0.1:' + (server.address() as any).port;
+    const saved = await req('PATCH', '/api/settings', {
+      qbittorrentUrl: url, qbittorrentUsername: 'test', qbittorrentPassword: 'bare-testverdi',
+    });
+    assert.equal(saved.status, 200);
+    assert.ok(!saved.raw.includes('bare-testverdi'));
+    const settings = await req('GET', '/api/settings');
+    assert.equal(settings.body.qbittorrentHasPassword, true);
+    assert.ok(!settings.raw.includes('bare-testverdi'));
     const path = '/api/arr/torrents';
     assert.equal((await req('GET', path, undefined, null)).status, 401);
     const list = await req('GET', path, undefined, userToken);
@@ -434,7 +441,7 @@ test('Voksenprofil kan se torrent, filer og peers uten adresser eller innlogging
     assert.equal((await req('GET', path + '/all')).status, 400);
   } finally {
     server.close();
-    if (old === undefined) delete process.env.SKJOLD_QBITTORRENT_URL;
-    else process.env.SKJOLD_QBITTORRENT_URL = old;
+    const cleared = await req('PATCH', '/api/settings', { qbittorrentUrl: '', qbittorrentUsername: '' });
+    assert.equal(cleared.body.qbittorrentHasPassword, false);
   }
 });

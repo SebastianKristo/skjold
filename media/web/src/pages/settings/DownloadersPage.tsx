@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { arrApi, type ArrKind, type ArrTestResult, type ArrWebhookStatus } from '../../api/arr';
 import type { AdminSettings } from '../../api/admin';
+import { TorrentButton } from '../../components/arr/Catalog';
 import { useAuth } from '../../auth/AuthContext';
 import { useToast } from '../../components/Toast';
 import { errorMessage } from '../../utils/hooks';
@@ -28,7 +29,19 @@ export function DownloadersPage() {
           <>
             <ArrCard kind="sonarr" form={form} set={f.set} configured={!!system?.arr?.sonarr} />
             <ArrCard kind="radarr" form={form} set={f.set} configured={!!system?.arr?.radarr} />
-            <Section title="Forespørsler" description="Brukerne ber om innhold fra «Søk og last ned». Ventende forespørsler finner du under Status.">
+            <Section title="qBittorrent" description="Alle voksenprofiler kan se filer og peers. Lagre innstillingene og åpne Nedlastinger for å kontrollere tilkoblingen.">
+              <Row label="WebUI-adresse" help="Bruk en adresse som Media-serveren når. Skriv passordet på nytt hvis du bytter adresse.">
+                <TextField wide mono label="qBittorrent-adresse" placeholder="http://nas.local:8080" value={form.qbittorrentUrl ?? ''} onChange={v => f.set('qbittorrentUrl', v)} />
+              </Row>
+              <Row label="Brukernavn">
+                <TextField label="qBittorrent-brukernavn" value={form.qbittorrentUsername ?? ''} onChange={v => f.set('qbittorrentUsername', v)} />
+              </Row>
+              <Row label="Passord" help={form.qbittorrentHasPassword ? 'Et passord er lagret.' : 'Bruk passordet til WebUI.'}>
+                <TextField secret saved={!!form.qbittorrentHasPassword} label="qBittorrent-passord" value={form.qbittorrentPassword ?? ''} onChange={v => f.set('qbittorrentPassword', v)} />
+              </Row>
+              <TorrentButton />
+            </Section>
+            <Section title="Forespørsler" description="Voksne kan velge godkjente utgivelser direkte ved interaktivt søk. Automatisk søk følger valget nedenfor.">
               <Row label="Brukere kan be om innhold" help="Av: bare administratorer kan laste ned.">
                 <Toggle checked={form.requestsEnabled} onChange={(v) => f.set('requestsEnabled', v)} label="Brukere kan be om innhold" />
               </Row>

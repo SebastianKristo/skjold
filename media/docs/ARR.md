@@ -12,7 +12,7 @@ eller sett `SKJOLD_SONARR_URL`, `SKJOLD_SONARR_API_KEY`, `SKJOLD_RADARR_URL` og
 Legg inn qBittorrent som nedlastingsklient i både Sonarr og Radarr med egne kategorier.
 Det er disse tjenestene som velger klient, søker og importerer filene.
 
-Aktiver WebUI med innlogging og sett `SKJOLD_QBITTORRENT_URL` (basisadresse uten
+Aktiver WebUI med innlogging. Fyll inn adresse, brukernavn og passord i **Innstillinger → Server → Sonarr og Radarr → qBittorrent**. Alternativt kan du sette `SKJOLD_QBITTORRENT_URL` (basisadresse uten
 `/api/v2`), `SKJOLD_QBITTORRENT_USERNAME` og `SKJOLD_QBITTORRENT_PASSWORD` i serverens
 private miljø. Bruk en adresse som er tilgjengelig fra containeren. Opprett containeren på nytt
 etter endringer i miljøvariablene. Unngå å eksponere WebUI offentlig.

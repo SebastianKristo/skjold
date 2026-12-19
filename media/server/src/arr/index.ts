@@ -34,6 +34,20 @@ const str = (k: string, v: unknown) => {
 };
 
 const RULES: Record<string, (v: unknown) => unknown> = {
+  qbittorrentUrl: (v) => {
+    const base = url('qBittorrent-adresse', v);
+    if (!base) return '';
+    const parsed = URL.canParse(base) ? new URL(base) : null;
+    if (!parsed || parsed.username || parsed.password || parsed.search || parsed.hash) {
+      throw badRequest('Bruk WebUI-adressen uten innlogging eller spørring');
+    }
+    return base;
+  },
+  qbittorrentUsername: (v) => str('Brukernavn', v),
+  qbittorrentPassword: (v) => {
+    if (typeof v !== 'string') throw badRequest('Ugyldig passord');
+    return v;
+  },
   sonarrUrl: (v) => url('Sonarr-adresse', v),
   radarrUrl: (v) => url('Radarr-adresse', v),
   sonarrApiKey: (v) => str('Sonarr API-nøkkel', v),
@@ -61,6 +75,11 @@ export function validateArrPatch(patch: Record<string, unknown>) {
   const out = { ...patch };
   for (const [k, v] of Object.entries(patch)) if (v !== undefined && RULES[k]) out[k] = RULES[k]!(v);
   // never accept the "has key" flags as settings
+  delete out.qbittorrentHasPassword;
+  if (out.qbittorrentUrl !== undefined && out.qbittorrentUrl !== getSettings().qbittorrentUrl &&
+      (!out.qbittorrentPassword || /^•+$/.test(String(out.qbittorrentPassword)))) {
+    out.qbittorrentPassword = '';
+  }
   delete out.sonarrHasKey;
   delete out.radarrHasKey;
   return out;

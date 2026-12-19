@@ -1,18 +1,31 @@
 import { badRequest, HttpError } from '../util/misc.js';
+import { getSettings, onSettingsChange } from '../settings.js';
 
+let retryAfter = 0;
+onSettingsChange(keys => {
+  if (keys.some(k => k.startsWith('qbittorrent'))) {
+    session = undefined;
+    retryAfter = 0;
+  }
+});
 let session: Promise<string> | undefined;
 const failure = () => new HttpError(502, 'Fikk ikke kontakt med qBittorrent. Sjekk WebUI og innlogging.');
 async function call(path: string, form?: Record<string, string>, retry = true): Promise<Response> {
-  const base = process.env.SKJOLD_QBITTORRENT_URL?.replace(/\/+$/, '');
-  if (!base) throw new HttpError(409, 'qBittorrent er ikke satt opp på serveren');
+  const settings = getSettings();
+  const base = settings.qbittorrentUrl?.replace(/\/+$/, '');
+  if (!base || !settings.qbittorrentUsername || !settings.qbittorrentPassword) throw new HttpError(409, 'qBittorrent er ikke satt opp på serveren');
   const headers: Record<string, string> = { Referer: base + '/' };
   if (path !== 'auth/login') {
+    if (Date.now() < retryAfter) throw failure();
     session ??= call('auth/login', {
-      username: process.env.SKJOLD_QBITTORRENT_USERNAME ?? '',
-      password: process.env.SKJOLD_QBITTORRENT_PASSWORD ?? '',
+      username: settings.qbittorrentUsername,
+      password: settings.qbittorrentPassword,
     }).then(r => {
       const cookie = r.headers.get('set-cookie')?.split(';')[0];
-      if (!r.ok || !cookie?.startsWith('SID=')) throw failure();
+      if (!r.ok || !cookie || !/^(?:QBT_)?SID(?:_[0-9]+)?=.+/i.test(cookie)) {
+        retryAfter = Date.now() + 300_000;
+        throw failure();
+      }
       return cookie;
     }).catch(e => { session = undefined; throw e; });
     headers.Cookie = await session;
