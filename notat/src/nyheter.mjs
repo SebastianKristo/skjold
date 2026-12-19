@@ -3,6 +3,14 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'flervalg-sidestolpe',
+    versjon: '1.2.21',
+    tittel: 'Velg flere sider',
+    tekst: 'Trykk på Velg i sidestolpen for å flytte eller slette flere sider. Bruk Shift for et område og Cmd eller Ctrl for enkeltsider.',
+    illustrasjon: 'skriveside',
+    plattformer: ['web','mac'],
+  },
+  {
     id: 'skole-forelesning',
     versjon: '1.2.20',
     tittel: 'Ny mal for forelesningsnotater',

@@ -1,3 +1,5 @@
+import { useFlervalg } from './Flervalg.jsx';
+import { kanVelges } from './flervalg.mjs';
 import { Skole } from './Skole.jsx';
 import { ikoner, kapittel, startblokker } from './skole.mjs';
 import React, { useEffect, useRef, useState } from 'react';
@@ -951,19 +953,24 @@ function Arbeidsflate({ økt, bytt }) {
     </div>; };
 
   // Sidetre for iPad/Mac: undersider, dra og slipp, kontekstmeny og ikonvelger
+  const flere = useFlervalg({ data, setData, åpne:open, setExp, aktiv:isPg ? pageId : null,
+    hjem:() => setScreen('home'), varsel:showToast, synlig:wide && !nettbrett && !prefs.sbHidden });
   const treeRow = (id, depth = 0) => { const p = pages[id]; if (!p || p.trashed) return null;
     const kids = children(id), open_ = !!exp[id], act = isPg && id === pageId, over = drag.over === id && drag.id !== id;
     return <div key={id}>
-      <div className="press tree-row" draggable={renaming !== id}
+      <div className="press tree-row" draggable={!flere.valg && renaming !== id}
+        data-valgrad={kanVelges(data.pages[id]) ? id : undefined}
+        data-valgt={flere.valg && kanVelges(data.pages[id]) ? flere.valg.has(id) : undefined}
         onDragStart={e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', id); setDrag({ id, over: null }); }}
         onDragEnd={() => setDrag({ id: null, over: null })}
         onDragOver={e => { e.preventDefault(); if (drag.over !== id) setDrag(d => ({ ...d, over: id })); }}
         onDrop={e => { e.preventDefault(); e.stopPropagation(); const src = e.dataTransfer.getData('text/plain'); setDrag({ id: null, over: null }); if (src && src !== id) setParent(src, id); }}
-        onClick={e => renaming !== id && open(id, e.metaKey || e.ctrlKey ? 'tab' : undefined)} onAuxClick={e => e.button === 1 && open(id, 'tab')}
+        onClick={e => renaming !== id && flere.klikk(e,id)} onAuxClick={e => e.button === 1 && open(id, 'tab')}
         onContextMenu={e => { e.preventDefault(); setCtxMenu({ id, x: e.clientX, y: e.clientY }); }}
         style={{ display: 'flex', alignItems: 'center', gap: nettbrett ? 8 : 4, height: nettbrett ? 44 : 30, paddingLeft: 6 + depth * 14, paddingRight: 6, margin: nettbrett ? '0 10px' : '0 6px', borderRadius: nettbrett ? 10 : 6, cursor: 'pointer', background: over ? 'var(--accent-bg)' : act ? 'var(--s3)' : 'transparent', boxShadow: over ? 'inset 0 0 0 1px var(--accent)' : 'none' }}>
         <span onClick={e => { e.stopPropagation(); setExp(x => ({ ...x, [id]: !open_ })); }} style={{ width: 16, flex: 'none', color: 'var(--faint)', fontSize: 10, textAlign: 'center', visibility: kids.length ? 'visible' : 'hidden', transform: open_ ? 'rotate(90deg)' : 'none' }} className="pil-snu">▶</span>
-        <span onClick={e => { e.stopPropagation(); setPicker({ id, x: e.clientX, y: e.clientY + 12 }); }} title="Endre ikon" style={{ width: nettbrett ? 26 : 22, flex: 'none', display: 'grid', placeItems: 'center', color: 'var(--muted2)' }}><PageIcon icon={p.icon} size={nettbrett ? 19 : 15} /></span>
+        {flere.valg && kanVelges(data.pages[id]) && <span className="fv-boks">{flere.valg.has(id) ? '✓' : ''}</span>}
+        <span onClick={e => { if (flere.valg || e.shiftKey || e.ctrlKey || e.metaKey) return; e.stopPropagation(); setPicker({ id, x: e.clientX, y: e.clientY + 12 }); }} title="Endre ikon"  style={{ width: nettbrett ? 26 : 22, flex: 'none', display: 'grid', placeItems: 'center', color: 'var(--muted2)' }}><PageIcon icon={p.icon} size={nettbrett ? 19 : 15} /></span>
         {renaming === id
           ? <input autoFocus defaultValue={p.title} onClick={e => e.stopPropagation()} onBlur={e => { updPage(id, x => ({ ...x, title: e.target.value })); setRenaming(null); }}
               onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setRenaming(null); }}
@@ -2077,6 +2084,7 @@ function Arbeidsflate({ økt, bytt }) {
         <div className={web ? 'drag web-topp' : 'drag'} style={{ height: web ? 56 : 44, flex: 'none', display: 'flex', alignItems: 'center', gap: 2, paddingTop: 'env(safe-area-inset-top)', paddingRight: 8, paddingLeft: isMac ? 'var(--trafikklys)' : 10 }}>
           {iconBtn('Skjul sidestolpen (⌘\\)', <Icon.panel size={18} />, () => setPref('sbHidden', true))}
           <span style={{ flex: 1 }} />
+          {flere.knapp}
           {iconBtn('Innboks', <Icon.inbox size={18} />, () => setScreen('inbox'), unread > 0 && prikk)}
           {iconBtn('Ny side (⌘N)', <Icon.edit size={18} />, () => newPage())}
         </div>
@@ -2087,6 +2095,8 @@ function Arbeidsflate({ økt, bytt }) {
           {iconBtn('Chat med KI', <Icon.chat size={17} />, () => setAi(true))}
           {prefs.sbCal && iconBtn('Kalender', <Icon.cal size={17} />, () => setScreen('cal'))}
         </div>
+        {flere.linje}
+        {flere.vindu}
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto', paddingBottom: 8 }}>
           {nav('ny', 'Ny side', <Icon.edit size={16} />, () => newPage())}
           {nav('ai', 'Ny chat', <Icon.chatPlus size={16} />, () => { nyChat(); setAi(true); })}
