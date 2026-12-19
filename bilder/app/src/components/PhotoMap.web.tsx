@@ -10,7 +10,7 @@ import { createMap, L } from './leaflet.web';
 export interface PhotoMapProps {
   markers: Marker[];
   onSelect: (c: Cluster) => void;
-  showUser?: boolean;
+  maal?: ReturnType<typeof import('../minPosisjon').kartutsnitt>;
 }
 
 export function PhotoMap({ markers, onSelect }: PhotoMapProps) {

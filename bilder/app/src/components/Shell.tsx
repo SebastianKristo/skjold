@@ -46,7 +46,7 @@ import { T } from './ui';
 
 type Nav = { href: string; label: string; icon: IconName; match: (p: string) => boolean };
 
-const LIB_PATHS = ['/bibliotek', '/favoritter', '/arkiv', '/papirkurv', '/delt', '/videoer', '/levende', '/skjermbilder', '/personer', '/backup', '/innstillinger', '/godkjenn', '/admin', '/kart', '/mapper', '/minner', '/skjermsparere', '/autodeling', '/fotobok'];
+const LIB_PATHS = ['/bibliotek', '/enhet', '/favoritter', '/arkiv', '/papirkurv', '/delt', '/videoer', '/levende', '/skjermbilder', '/personer', '/backup', '/innstillinger', '/godkjenn', '/admin', '/kart', '/mapper', '/minner', '/skjermsparere', '/autodeling', '/fotobok'];
 
 export const TABS: Nav[] = [
   { href: '/', label: 'Bilder', icon: 'photos', match: (p) => p === '/' || p.startsWith('/minne/') },

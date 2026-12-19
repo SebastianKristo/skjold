@@ -119,7 +119,7 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="login" />
           {/* Gjennomsiktig, så rutenettet synes under når du drar bildet ned for å lukke (visningen tegner sin egen svarte bakgrunn). */}
-          <Stack.Screen name="bilde/[id]" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
+          <Stack.Screen name="bilde/[id]" options={{ presentation: 'transparentModal', animation: Platform.OS === 'ios' ? 'none' : 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
         </Stack>
         {/* Lagene over appen har hver sin feilgrense: en feil i ett av dem skjuler bare det laget, og appen virker. */}
         <Feilgrense navn="Godkjenn" stille><GodkjennHost /></Feilgrense>

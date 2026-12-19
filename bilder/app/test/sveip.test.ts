@@ -1,7 +1,7 @@
 // Tester for sveipet i visningen og årsfeltet (ren logikk). Kjøres med npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { draRekt, mellom, skalApneInfo, skalLukke, sveipBakgrunn, sveipFremdrift, sveipRetning, sveipSkala, utglidningMs } from '../src/sveip.ts';
+import { APNE_MS, returMs, draRekt, mellom, skalApneInfo, skalLukke, sveipBakgrunn, sveipFremdrift, sveipRetning, sveipSkala, utglidningMs } from '../src/sveip.ts';
 import { aarsEtiketter, lagTikker } from '../src/aarsfelt.ts';
 
 test('sveip: retning bare når det er tydelig loddrett', () => {
@@ -109,4 +109,12 @@ test('tikk: når året endres, høyst hvert 40. ms', () => {
   assert.equal(t.endret('2017', 151), true);
   t.nullstill(null);
   assert.equal(t.endret('2016', 500), false, 'nytt drag: første år er ikke en endring');
+});
+
+test('kort kast ned lukker raskt, et lite rykk blir i visningen', () => {
+  assert.equal(skalLukke(20, 0.7, 870), true);
+  assert.equal(skalLukke(15, 2, 870), false);
+  assert.equal(returMs(1), 180);
+  assert.equal(returMs(6), 155);
+  assert.ok(returMs(0) < APNE_MS);
 });

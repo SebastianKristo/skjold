@@ -34,7 +34,7 @@ export function useServerImage(uri: string) {
 }
 
 /** Bilde fra serveren med thumbhash som plassholder mens det lastes. */
-export function AssetImage({ id, kind = 'thumb', thumbhash, style, fit = 'cover' }: { id: string; kind?: 'thumb' | 'preview'; thumbhash?: string | null; style?: StyleProp<ViewStyle>; fit?: 'cover' | 'contain' }) {
+export function AssetImage({ id, direkte, kind = 'thumb', thumbhash, style, fit = 'cover' }: { id: string; direkte?: boolean; kind?: 'thumb' | 'preview'; thumbhash?: string | null; style?: StyleProp<ViewStyle>; fit?: 'cover' | 'contain' }) {
   const img = useServerImage(api.fileUrl(id, kind));
   // Forhåndsvisningen viser miniatyren mens den lastes (den ligger alt i bufferen fra rutenettet eller filmstripen),
   // så bildet bytter med en gang når du blar eller skrubber. Ellers thumbhash.
@@ -47,7 +47,7 @@ export function AssetImage({ id, kind = 'thumb', thumbhash, style, fit = 'cover'
       placeholder={miniatyr ?? (thumbhash ? { thumbhash } : undefined)}
       placeholderContentFit={fit}
       contentFit={fit}
-      transition={kind === 'thumb' ? 120 : 200}
+      transition={direkte ? 0 : kind === 'thumb' ? 70 : 200}
       recyclingKey={`${id}-${kind}`}
       cachePolicy="memory-disk"
       style={[{ width: '100%', height: '100%' }, style as object]}
