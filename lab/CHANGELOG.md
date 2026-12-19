@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.29] – 19.12.2026 · Huske på Android
+- Velg «Oppdater serveren» under Innstillinger i Huske og bekreft i Skjoldlab. Oppdatering av selve appen har fortsatt sin egen knapp.
+
 ## [5.10.28] – 19.12.2026 · Oppdater serveren fra den enkelte Skjold-appen
 - Administratorer kan bekrefte serveroppdateringen fra appen og følge omstarten i Skjoldlab. Krever tilkoblet Skjold Oppdaterer.
 

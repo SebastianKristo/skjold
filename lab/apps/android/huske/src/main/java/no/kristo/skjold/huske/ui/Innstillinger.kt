@@ -182,6 +182,27 @@ fun Innstillinger(vm: HuskeVm, onLukk: () -> Unit) {
                 GoogleKort(vm)
 
                 // Oppdateringer
+                vm.okt?.let { okt ->
+                    val scope = rememberCoroutineScope()
+                    var henter by remember { mutableStateOf(false) }
+                    var melding by remember { mutableStateOf("Bekreft som administrator i Skjoldlab.") }
+                    Overskrift("Server")
+                    Kort {
+                        Linje("Skjold Huske", melding, null)
+                        Kapsel(if (henter) "Henter …" else "Oppdater serveren") {
+                            if (!henter) scope.launch {
+                                henter = true
+                                try {
+                                    val side = HuskeApi(okt).oppdateringsside()
+                                    ctx.startActivity(Intent(Intent.ACTION_VIEW, side))
+                                    melding = "Bekreft som administrator i Skjoldlab."
+                                } catch (_: Exception) {
+                                    melding = "Kunne ikke åpne Skjoldlab. Sjekk tilkoblingen i Skjold Cloud."
+                                } finally { henter = false }
+                            }
+                        }
+                    }
+                }
                 Overskrift("Appen")
                 Kort { OppdateringKort() }
                 Spacer(Modifier.height(40.dp))
