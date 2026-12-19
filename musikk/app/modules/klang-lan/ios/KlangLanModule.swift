@@ -14,6 +14,12 @@ public class KlangLanModule: Module {
       LanSok(types: types, ms: ms) { promise.resolve($0) }.start()
     }
 
+    AsyncFunction("ssdp") { (ms: Int, promise: Promise) in
+      DispatchQueue.global(qos: .utility).async {
+        promise.resolve(Ssdp.spillere(ms: ms))
+      }
+    }
+
     /// Ikke på iOS (krever multicast-tillegget fra Apple): alltid tom liste.
     AsyncFunction("udpLyrion") { (_: Int) -> [[String: Any]] in
       return []
