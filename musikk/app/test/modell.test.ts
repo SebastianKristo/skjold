@@ -43,3 +43,9 @@ test('SYMFONISK-bordlampen gjenkjennes på modell og spillernavn', () => {
   assert.equal(spillerModell('dlna', undefined, 'Sonos - SYMFONISK Table lamp Media Renderer - RINCON_123'), 'symfoniskLampe');
   assert.equal(spillerModell('dlna', 'Sonos SYMFONISK Bookshelf'), 'hoyttaler');
 });
+
+test('Argon gjenkjennes på produsent eller navn', () => {
+  assert.equal(spillerModell('dlna', 'Argon Audio iNet', 'Kjøkken'), 'argon');
+  assert.equal(spillerModell('dlna', undefined, 'ARGON-stue'), 'argon');
+  assert.equal(spillerModell('dlna', undefined, 'Argonaut'), 'hoyttaler');
+});

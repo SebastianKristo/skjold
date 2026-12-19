@@ -24,7 +24,7 @@ export const NYHETER: Nyhet[] = [
   {
     id: 'spillerbilder-318', versjon: '0.3.18', illustrasjon: 'ikoner',
     tittel: 'Kjenn igjen høyttalerne dine',
-    tekst: 'Yamaha R-N602 og SYMFONISK-bordlampen har fått egne bilder under Andre høyttalere.',
+    tekst: 'Argon, Yamaha R-N602 og SYMFONISK-bordlampen har fått egne bilder under Andre høyttalere.',
   },
   {
     id: 'ipad-rom-317', versjon: '0.3.17', plattformer: ['ios'], illustrasjon: 'merke',

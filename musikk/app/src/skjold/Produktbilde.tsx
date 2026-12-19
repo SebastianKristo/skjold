@@ -10,6 +10,7 @@ export const romfarge = (produkt?: string) => {
 };
 
 const bilder = {
+  argon: require('../../assets/spillere/argon.png'),
   symfoniskLampe: require('../../assets/spillere/symfonisk-lampe.png'),
   rn602: require('../../assets/spillere/yamaha-rn602.png'),
   s1: require('../../assets/spillere/s1.png'),
@@ -27,7 +28,7 @@ export function Produktbilde({ produkt, type, navn, bredde, hoyde }: {
   produkt?: string; type?: string; navn?: string; bredde: number; hoyde: number;
 }) {
   const modell = type ? spillerModell(type, produkt, navn) : skjoldModell(produkt);
-  if (modell === 'symfoniskLampe' || modell === 'rn602') {
+  if (modell === 'argon' || modell === 'symfoniskLampe' || modell === 'rn602') {
     const forhold = modell === 'rn602' ? 640 / 238 : 1;
     return <Image accessible={false} resizeMode="contain" source={bilder[modell]}
       style={{ width: Math.min(bredde, hoyde * forhold), aspectRatio: forhold, maxWidth: '100%',
