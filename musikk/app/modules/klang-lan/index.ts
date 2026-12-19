@@ -48,7 +48,7 @@ export async function udpLyrion(ms = 1500): Promise<LanLyrion[]> {
   try { return (await native.udpLyrion(ms)) ?? []; } catch { return []; }
 }
 
-/** SSDP: adressene til beskrivelsene til DLNA-spillerne (MediaRenderer). Android og Mac. */
+/** SSDP: adressene til beskrivelsene til DLNA-spillerne (MediaRenderer). iOS, Android og Mac. */
 export async function ssdp(ms = 2500): Promise<string[]> {
   if (mac) return (await macSok(mac, ms)).ssdp ?? [];
   if (native?.ssdp) {

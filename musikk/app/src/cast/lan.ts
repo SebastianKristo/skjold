@@ -6,8 +6,8 @@ import { LokalLyrion, medHuskedeRom, LYRION_MDNS, SKJOLD_MDNS, utgangerPaNettet 
 import { LokalDlna, dlnaUtganger, isLanDlna, tilDlnaElement } from './dlnaLan';
 
 // «På dette nettet»: Skjold-enhetene, Lyrion-spillerne og DLNA-spillerne der telefonen eller Mac-en er (også borte
-// fra hjemmet), som Cast og Spotify Connect. Appen finner dem selv (klang-lan: Bonjour/mDNS, Lyrions UDP-oppdagelse
-// og SSDP på Android og Mac) og styrer dem direkte. Lyden hentes fra Musikk-serveren med lydtoken, på adressen appen selv
+// fra hjemmet), som Cast og Spotify Connect. Appen finner dem selv (klang-lan: Bonjour/mDNS, SSDP og på Android og Mac også
+// Lyrions UDP-oppdagelse) og styrer dem direkte. Lyden hentes fra Musikk-serveren med lydtoken, på adressen appen selv
 // bruker til serveren. I Mac-appen går kallene til enhetene via programmet (lanFetch), ellers rett fra appen.
 export { LAN_SOK };
 

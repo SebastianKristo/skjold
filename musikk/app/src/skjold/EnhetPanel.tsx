@@ -1,6 +1,6 @@
 import { direkteVolum } from './direkteVolum';
 import { Lydvalg, kildeIkon } from './Lydvalg';
-import { EqBand } from './EqBand';
+import { Bryter, Equalizer, Innganger } from './Lydkontroller';
 import { SpillerRull } from './SpillerRull';
 import { Produktbilde } from './Produktbilde';
 import { Avspilling } from './Avspilling';
@@ -24,8 +24,8 @@ import { produktNavn } from '../cast/lanLogikk';
 import { colors, fonts, radius } from '../theme';
 import { enhet, glemEnhet, huskEnhet, huskede } from './enheter';
 import {
-  EQ_BAND, EQ_FORVALG, EQ_KILDER, ROM_FORSLAG, eqKropp, eqProfil, kildeNavn, rensNavn,
-  settBand, velgForvalg, type EqProfil,
+  EQ_FORVALG, ROM_FORSLAG, eqKropp, eqProfil, kildeNavn, rensNavn,
+  velgForvalg, type EqProfil,
 } from './logikk';
 import { Linje, Seksjon, StatusPrikk, VolumLinje, produktIkon, skjoldStil } from './ui';
 import { WifiValg } from './WifiValg';
@@ -213,33 +213,32 @@ export function EnhetPanel({ vert, panel = false }: { vert: string; panel?: bool
         </View>
       </View>
       {utvidet && <>
-      <T size={12} color={colors.textDim} style={{ marginHorizontal: 20, fontFamily: fonts.mono }}>{vert}</T>
-      <Seksjon tittel="Kilde">
-        <Linje tittel="Påslått" under={st.pa ? 'Enheten spiller når noe sendes til den' : 'Standby'}>
-          <Switch value={st.pa} onValueChange={(on) => void send('/api/power', { on })} trackColor={{ true: colors.gold }} />
-        </Linje>
-        <Linje tittel="Demp lyden">
-          <Switch accessibilityLabel="Demp lyden" value={st.demp} onValueChange={mute => void send('/api/mute', { mute })} />
-        </Linje>
-        {st.rele !== undefined && <Linje tittel="Høyttalerrelé" under="Slå av høyttalerne uten å slå av enheten">
-          <Switch accessibilityLabel="Høyttalerrelé" value={st.rele} onValueChange={on => void send('/api/speaker_relay', { on })} />
-        </Linje>}
-        {st.natt !== undefined && <Linje tittel="Nattmodus">
-          <Switch accessibilityLabel="Nattmodus" value={st.natt} onValueChange={on => void send('/api/night', { on })} />
-        </Linje>}
+      <Innganger kilder={st.kilder} kilde={st.kilde} velg={input => void send('/api/input', { input })} />
+      <Seksjon tittel="Brytere">
+        <View>
+          <Bryter ikon="power" tittel="Påslått" under={st.pa ? 'Spiller når enheten mottar lyd' : 'Standby'}
+            verdi={st.pa} sett={on => void send('/api/power', { on })} />
+          <Bryter skille ikon="mute" tittel="Demp lyden" verdi={st.demp} sett={mute => void send('/api/mute', { mute })} />
+          {st.rele !== undefined && <Bryter skille ikon="speaker" tittel="Høyttalerrelé" under="Slå av høyttalerne uten å slå av enheten"
+            verdi={st.rele} sett={on => void send('/api/speaker_relay', { on })} />}
+          {st.natt !== undefined && <Bryter skille ikon="moon" tittel="Nattmodus"
+            verdi={st.natt} sett={on => void send('/api/night', { on })} />}
+        </View>
         {st.usb !== undefined && <Linje tittel="USB-bryter">
           <View style={skjoldStil.rad}>{st.navnUsb.map((navn, i) => <Chip key={i} label={navn} active={st.usb === i+1}
             onPress={() => void send('/api/usbsw', { pc: i+1 })} />)}</View>
         </Linje>}
-        {st.kilder.length ? (
-          <View style={skjoldStil.rad}>
-            {st.kilder.map((k) => <Chip key={k} label={kildeNavn(k)} active={st.kilde === k} onPress={() => void send('/api/input', { input: k })} />)}
-          </View>
-        ) : null}
+        <T selectable size={11} color={colors.textFaint} style={{ fontFamily: fonts.mono }}>{vert}</T>
       </Seksjon>
-
       </>}
-      <Lyd vert={vert} lyd={lyd} justerer={settJustererEq} />
+      <Equalizer lyd={lyd} justerer={settJustererEq} test={async () => {
+        // 440 Hz i venstre, så høyre (POST /api/test).
+        try {
+          await enhet.send(vert, '/api/test', { channel: 'L' }, 12_000);
+          await new Promise((r) => setTimeout(r, 300));
+          await enhet.send(vert, '/api/test', { channel: 'R' }, 12_000);
+        } catch (e) { toast((e as Error).message); }
+      }} />
       <Oppsettmeny key={vert} rader={[
         { navn: 'Lyd og kilder', ikon: 'waves', info: 'Volum, Bluetooth og tale', innhold: <>
           <Innstillinger tittel="Volum" felt={st.panel.lyd} send={send} />
@@ -340,39 +339,6 @@ function useLyd(vert: string, aktiv?: string) {
     }, 400));
   };
   return { aktivProfil, profil, kilde, setKilde, endre, feil, proev: () => last(n => n + 1) };
-}
-
-function Lyd({ vert, lyd, justerer }: { justerer: (aktiv: boolean) => void; vert: string; lyd: ReturnType<typeof useLyd> }) {
-  const { profil, kilde, setKilde, endre } = lyd;
-  return (
-    <Seksjon tittel="Equalizer" hoyre={<T size={12} color={colors.textDim}>±12 dB</T>}>
-      <View style={skjoldStil.rad}>
-        <Lydvalg tittel="Inngang" info="Velg hvilken inngang du vil justere." aktiv={kilde}
-          valg={EQ_KILDER.map(([k, navn]) => ({ id: k, navn, ikon: kildeIkon(k), velg: () => setKilde(k) }))} />
-        {profil && <Lydvalg tittel="Lydprofil" aktiv={String(profil.preset)}
-          valg={EQ_FORVALG.map(([navn], i) => ({ id: String(i), navn, velg: () => endre(velgForvalg(profil, i)) }))} />}
-      </View>
-      {lyd.feil ? <ErrorView message={lyd.feil} onRetry={lyd.proev} /> : !profil ? <Loading /> : (
-        <>
-          <View style={{ flexDirection: 'row', paddingVertical: 12 }}>
-            {EQ_BAND.map((b, i) => <EqBand justerer={justerer} key={kilde + b.hz} {...b} verdi={profil.eq[i] ?? 0}
-              sett={db => endre(settBand(profil, i, db))} />)}
-          </View>
-          <Linje tittel="Loudness" under="Mer bass og diskant på lavt volum">
-            <Switch value={profil.loud} onValueChange={(loud) => endre({ ...profil, loud })} trackColor={{ true: colors.gold }} />
-          </Linje>
-        </>
-      )}
-      <Button title="Test høyttalerne" variant="secondary" icon="speaker" onPress={async () => {
-        // 440 Hz i venstre, så høyre (POST /api/test).
-        try {
-          await enhet.send(vert, '/api/test', { channel: 'L' }, 12_000);
-          await new Promise((r) => setTimeout(r, 300));
-          await enhet.send(vert, '/api/test', { channel: 'R' }, 12_000);
-        } catch (e) { toast((e as Error).message); }
-      }} />
-    </Seksjon>
-  );
 }
 
 type Plugin = { id: string; enabled?: boolean; cfg?: { filters?: unknown[] } };

@@ -20,21 +20,26 @@ export function Oppsettmeny({ rader }: { rader: Rad[] }) {
   const [besokt, settBesokt] = useState<string[]>([]);
   return <View style={{ marginTop: 24 }}>
     <T size={22} weight="bold" style={{ marginHorizontal: 20, marginBottom: 12 }}>Lyd og oppsett</T>
-    {rader.map(({ navn, info, ikon, innhold }) => {
+    {rader.map(({ navn, info, ikon, innhold }, i) => {
       const vis = apen === navn;
       const farge = farger[ikon] ?? gull;
-      return <View key={navn} style={{ marginBottom: vis ? 18 : 8 }}>
-        <View style={{ marginHorizontal: 16, borderRadius: 22, backgroundColor: colors.surface }}>
+      return <View key={navn} style={{ marginBottom: vis ? 16 : 2 }}>
+        <View style={{ marginHorizontal: 16 }}>
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: vis }} onPress={() => {
             settApen(vis ? '' : navn);
             if (!besokt.includes(navn)) settBesokt(old => [...old, navn]);
-          }} style={[s.rad, s.valg, vis && { backgroundColor: farge + '12', borderColor: farge + '66' }]}>
+          }} style={[s.rad, s.valg,
+            (vis || !i || rader[i-1]?.navn === apen) && s.topp,
+            (vis || i === rader.length-1 || rader[i+1]?.navn === apen) && s.bunn,
+            vis && { backgroundColor: farge + '1F' }]}>
             <View style={[s.ikon, { backgroundColor: vis ? farge : farge + '20' }]}><Icon name={ikon} color={vis ? colors.bgDeep : farge} /></View>
             <View style={{ flex: 1, gap: 3 }}>
               <T size={15} weight="semibold">{navn}</T>
               <T size={12} color={colors.textDim}>{info}</T>
             </View>
-            <Icon name={vis ? 'chevronUp' : 'chevronDown'} size={18} color={vis ? farge : colors.textDim} />
+            <View style={[s.pil, vis && { backgroundColor: farge + '20' }]}>
+              <Icon name={vis ? 'chevronUp' : 'chevronDown'} size={16} color={vis ? farge : colors.textDim} />
+            </View>
           </Pressable>
         </View>
         {besokt.includes(navn) && <View style={{ display: vis ? 'flex' : 'none' }}>{innhold}</View>}
@@ -54,7 +59,7 @@ export function Innstillinger({ tittel, felt, send }: { tittel: string; felt: Fe
   return <Seksjon tittel={tittel}>{felt.map(({ id, navn, verdi, valg, verdier, hint }, i) => {
     const skille = i > 0 && s.skille;
     if (typeof verdi === 'boolean') return <View key={id} style={skille}><Linje tittel={navn} under={hint}>
-      <Switch accessibilityLabel={navn} disabled={venter} trackColor={{ true: '#D9A441' }} value={verdi} onValueChange={on => void lagre(id, on)} />
+      <Switch accessibilityLabel={navn} disabled={venter} trackColor={{ true: gull }} value={verdi} onValueChange={on => void lagre(id, on)} />
     </Linje></View>;
     const label = valg[verdier.indexOf(verdi)] ?? 'Fra enheten';
     return <Pressable key={id} disabled={venter} accessibilityRole="button" accessibilityLabel={navn + ', ' + label} style={[s.rad, skille, { minHeight: 44 }]}
@@ -65,7 +70,7 @@ export function Innstillinger({ tittel, felt, send }: { tittel: string; felt: Fe
         <T size={14} weight="medium">{navn}</T>
         {!!hint && <T size={12} color={colors.textDim}>{hint}</T>}
       </View>
-      <T size={14} color={gull} style={{ maxWidth: '48%', textAlign: 'right' }}>{label}</T>
+      <T size={13} weight="medium" color={gull} style={{ backgroundColor: gull + '14', borderRadius: 12, overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 5, maxWidth: '48%', textAlign: 'right' }}>{label}</T>
       <Icon name="chevronRight" size={16} color={colors.textDim} />
     </Pressable>;
   })}</Seksjon>;
@@ -74,6 +79,9 @@ export function Innstillinger({ tittel, felt, send }: { tittel: string; felt: Fe
 const s = StyleSheet.create({
   skille: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingTop: 12 },
   rad: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  valg: { padding: 15, borderRadius: 22, borderWidth: 1, borderColor: 'transparent' },
-  ikon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: '#D9A44115' },
+  valg: { paddingVertical: 13, paddingHorizontal: 14, gap: 12, borderRadius: 5, backgroundColor: colors.surface },
+  topp: { borderTopLeftRadius: 22, borderTopRightRadius: 22 },
+  bunn: { borderBottomLeftRadius: 22, borderBottomRightRadius: 22 },
+  pil: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center' },
+  ikon: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
 });

@@ -24,10 +24,12 @@ export function Lydvalg({ tittel, aktiv, valg, children, info }: {
     <Pressable style={children ? s.flis : s.valg} disabled={!valg.length} accessibilityRole="button"
       accessibilityLabel={tittel + ', ' + navn} accessibilityState={{ expanded: apen }} onPress={() => vis(true)}>
       {children ?? <>
-        <T size={12} color={colors.textDim}>{tittel}</T>
+        <View style={s.rad}>
+          <T size={11} weight="medium" color={colors.textDim} style={{ flex: 1 }}>{tittel}</T>
+          <Icon name="chevronDown" size={15} color={colors.gold} />
+        </View>
         <View style={s.rad}>
           <T size={14} weight="semibold" style={{ flex: 1 }}>{navn}</T>
-          <Icon name="chevronDown" size={16} color={colors.gold} />
         </View>
       </>}
     </Pressable>

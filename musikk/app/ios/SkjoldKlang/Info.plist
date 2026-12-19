@@ -84,7 +84,7 @@
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>Skjold Musikk gjør om det du sier til søketekst.</string>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Skjold Musikk finner Skjold-enheter, Lyrion, Chromecast og musikkserveren på nettet du er på.</string>
+    <string>Skjold Musikk finner Skjold-enheter, Lyrion, UPnP-radioer, Chromecast og musikkserveren på nettet du er på.</string>
     <key>NSUserActivityTypes</key>
     <array>
       <string>$(PRODUCT_BUNDLE_IDENTIFIER).expo.index_route</string>

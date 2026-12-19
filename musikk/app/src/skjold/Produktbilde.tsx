@@ -10,6 +10,9 @@ export const romfarge = (produkt?: string) => {
 };
 
 const bilder = {
+  argon: require('../../assets/spillere/argon.png'),
+  symfoniskLampe: require('../../assets/spillere/symfonisk-lampe.png'),
+  rn602: require('../../assets/spillere/yamaha-rn602.png'),
   s1: require('../../assets/spillere/s1.png'),
   touch: require('../../assets/spillere/touch.png'),
   rost: require('../../assets/spillere/rost.png'),
@@ -21,10 +24,16 @@ const bilder = {
   hoyttaler: require('../../assets/spillere/hoyttaler.png'),
 } satisfies Record<string, ImageSourcePropType>;
 
-export function Produktbilde({ produkt, type, bredde, hoyde }: {
-  produkt?: string; type?: string; bredde: number; hoyde: number;
+export function Produktbilde({ produkt, type, navn, bredde, hoyde }: {
+  produkt?: string; type?: string; navn?: string; bredde: number; hoyde: number;
 }) {
-  const modell = type ? spillerModell(type, produkt) : skjoldModell(produkt);
+  const modell = type ? spillerModell(type, produkt, navn) : skjoldModell(produkt);
+  if (modell === 'argon' || modell === 'symfoniskLampe' || modell === 'rn602') {
+    const forhold = modell === 'rn602' ? 640 / 238 : 1;
+    return <Image accessible={false} resizeMode="contain" source={bilder[modell]}
+      style={{ width: Math.min(bredde, hoyde * forhold), aspectRatio: forhold, maxWidth: '100%',
+        borderRadius: 10, alignSelf: 'center', flexShrink: 1 }} />;
+  }
   if (modell === 'generisk') {
     const side = Math.min(bredde, hoyde * 0.88);
     return <View style={{ height: hoyde, alignItems: 'center', justifyContent: 'center' }}>

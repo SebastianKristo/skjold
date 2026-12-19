@@ -1,3 +1,4 @@
+import { colors } from '../theme';
 import { useState } from 'react';
 import { Switch, View } from 'react-native';
 import { Chip, T } from '../components/ui';
@@ -14,7 +15,7 @@ export function Kildevalg({ valg: v, send }: Props) {
   const [apen, settApen] = useState(false);
   const bryter = (tittel: string, verdi: boolean | undefined, sti: string, under?: string) =>
     verdi !== undefined && <Linje tittel={tittel} under={under}>
-      <Switch accessibilityLabel={tittel} value={verdi} onValueChange={on => void send(sti, { on })} />
+      <Switch trackColor={{ true: colors.gold }} accessibilityLabel={tittel} value={verdi} onValueChange={on => void send(sti, { on })} />
     </Linje>;
   if (!v.nivaer.length && [v.automatisk, v.miks, v.paring, v.tale, v.demp, v.utgang].every(x => x === undefined)) return null;
   return <Seksjon tittel="Kilder og tale" hoyre={<Chip label={apen ? 'Skjul' : 'Vis valg'} onPress={() => settApen(!apen)} />}>
@@ -22,7 +23,7 @@ export function Kildevalg({ valg: v, send }: Props) {
       {v.paring !== undefined && <Linje tittel="Bluetooth-paring" under={v.paring
         ? (v.sekunder ? 'Synlig i ca. ' + v.sekunder + ' sekunder til' : 'Synlig for nye enheter')
         : (v.tilkoblet ? 'Tilkoblet ' + v.tilkoblet : 'Gjør spilleren synlig for nye enheter')}>
-        <Switch accessibilityLabel="Bluetooth-paring" value={v.paring}
+        <Switch trackColor={{ true: colors.gold }} accessibilityLabel="Bluetooth-paring" value={v.paring}
           onValueChange={pairing => void send('/api/bt', { pairing })} />
       </Linje>}
       {bryter('Automatisk kildevalg', v.automatisk, '/api/auto_input', 'Bytt kilde når ny avspilling starter')}

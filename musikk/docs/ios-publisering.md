@@ -74,9 +74,18 @@ rm .env.production                                   # tilbake til full versjon 
 
 Før innsending:
 
-- **App Review Information → Sign-in required:** Apple må kunne logge inn. Sett opp en demoserver
-  som er tilgjengelig fra internett, med musikk dere har rett til å vise (f.eks. Creative Commons),
-  og oppgi adresse og passord i merknadene til gjennomgangen.
+- **Beta App Review Information** – prøv «Prøv demo» fra velkomstskjermen uten konto på et rent bygg.
+  Lokale spor, podkast og innstillinger finnes i pakken. Demoen simulerer Skjold S1 og lagrer ingen endringer etter avslutning.
+  Ekte serversynkronisering, nedlasting og nettverksutstyr krever separat testtilgang. Hvis disse funksjonene skal testes,
+  oppgi en offentlig tilgjengelig demoserver med klarert innhold og en egen testkonto i Apples innloggingsfelt.
+  Forslag til merknad på engelsk for bygg med demo:
+
+  > Tap “Prøv demo” (Try demo) at the top left of the welcome screen. No account is needed for this mode.
+  > Tap a track to play it. Use Bibliotek for favorites and playlists, Media for a podcast and listening stats,
+  > Søk for search, and Skjold for simulated speaker controls and a local stereo test.
+  > Tap “Avslutt demo” to reset the demo. Live server connections, server downloads and physical network devices
+  > are outside the local demo.
+
 - **App Privacy:** Appen sender ingen data til deg som utvikler. Den snakker bare med brukerens egen
   server, så «Data Not Collected» er riktig.
 - **Eksportkontroll** er allerede besvart i appen (`ITSAppUsesNonExemptEncryption = false`).
