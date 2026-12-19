@@ -20,6 +20,12 @@ export function sveipRetning(dx: number, dy: number, terskel = RETNING_TERSKEL):
   return dy > 0 ? 'ned' : 'opp';
 }
 
+// Pan kan nullstille translationY ved aktivering. Bruk da bevegelsen fra første berøring.
+export function starterNed(dy: number, y: number, startY: number, fart: number) {
+  'worklet';
+  return (dy || y - startY || fart) > 0;
+}
+
 /** Hvor langt du har dratt, fra 0 til 1 (halve høyden = helt). */
 export function sveipFremdrift(dy: number, hoyde: number): number {
   'worklet';
@@ -101,3 +107,24 @@ export function returMs(fart: number) {
 
 /** Hjørnene på bildet når det lander i ruta. */
 export const HERO_RADIUS = 8;
+
+export const IPAD_RADIUS = 18;
+
+/** Samme plass til verktøylinje og filmstripe før første måling og i selve visningen. */
+export function ipadRamme(toppY: number, bunn: number, smal: boolean, filmstripe: boolean) {
+  return { marginTop: toppY + 62 + (smal ? 52 : 0), marginBottom: Math.max(20, bunn) + (filmstripe ? 61 : 18) };
+}
+
+/** Hvor stort bildet blir når det skal passe inn i flaten (contain). */
+export function fitSize(a: { width?: number | null; height?: number | null }, w: number, h: number) {
+  const aw = a.width ?? 0, ah = a.height ?? 0;
+  if (!aw || !ah) return { w, h };
+  const r = Math.min(w / aw, h / ah);
+  return { w: aw * r, h: ah * r };
+}
+
+/** Bildet er sentrert i den ledige flaten, som kan begynne under verktøylinjen. */
+export function bildeRekt(a: Parameters<typeof fitSize>[0], flate: Rekt): Rekt {
+  const { w, h } = fitSize(a, flate.w, flate.h);
+  return { x: flate.x + (flate.w - w) / 2, y: flate.y + (flate.h - h) / 2, w, h };
+}

@@ -1,5 +1,5 @@
 import { useFarger } from '../Palett';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Pressable } from './Trykk';
 import Animated, { LinearTransition, ReduceMotion } from 'react-native-reanimated';
@@ -541,7 +541,11 @@ const PANEL_FAST = 1024;
  */
 function WideShell({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
-  const path = usePathname();
+  // Bildeviseren er gjennomsiktig. Behold toppfelt og panel bak den slik at rutene står stille.
+  const sti = usePathname();
+  const bakgrunn = useRef(sti);
+  const path = sti.startsWith('/bilde/') ? bakgrunn.current : sti;
+  useEffect(() => { bakgrunn.current = path; }, [path]);
   const v = useSidepanel();
   const { width } = useWindowDimensions();
   const [panelSti, settPanelSti] = useState<string | null>(null);
