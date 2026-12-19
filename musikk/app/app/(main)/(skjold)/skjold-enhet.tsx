@@ -91,6 +91,7 @@ export default function SkjoldEnhet() {
     }
   };
 
+  const [justererEq, settJustererEq] = useState(false);
   const lyd = useLyd(vert, st?.kilde ? EQ_FOR_KILDE[st.kilde] : undefined);
   const { top, bottom } = useSafeAreaInsets();
   const [hoyde, settHoyde] = useState(0);
@@ -115,7 +116,7 @@ export default function SkjoldEnhet() {
 
   return (
     <View style={{ flex: 1 }} onLayout={e => settHoyde(e.nativeEvent.layout.height)}>
-    <Screen hideHeader rulleflate={SpillerRull} onRefresh={() => void hent()}>
+    <Screen hideHeader scrollEnabled={!justererEq} rulleflate={SpillerRull} onRefresh={() => void hent()}>
       <View style={[s.innhold, { minHeight: Math.max(0, hoyde - top) }]}>
         <View style={s.rad}>
           <Glass interactive radius={22} style={s.sirkel}>
@@ -238,7 +239,7 @@ export default function SkjoldEnhet() {
       </Seksjon>
 
       </>}
-      <Lyd vert={vert} lyd={lyd} />
+      <Lyd vert={vert} lyd={lyd} justerer={settJustererEq} />
       <Oppsettmeny key={vert} rader={[
         { navn: 'Lyd og kilder', ikon: 'waves', info: 'Volum, Bluetooth og tale', innhold: <>
           <Innstillinger tittel="Volum" felt={st.panel.lyd} send={send} />
@@ -328,7 +329,7 @@ function useLyd(vert: string, aktiv?: string) {
   return { aktivProfil, profil, kilde, setKilde, endre, feil, proev: () => last(n => n + 1) };
 }
 
-function Lyd({ vert, lyd }: { vert: string; lyd: ReturnType<typeof useLyd> }) {
+function Lyd({ vert, lyd, justerer }: { justerer: (aktiv: boolean) => void; vert: string; lyd: ReturnType<typeof useLyd> }) {
   const { profil, kilde, setKilde, endre } = lyd;
   return (
     <Seksjon tittel="Equalizer" hoyre={<T size={12} color={colors.textDim}>±12 dB</T>}>
@@ -341,7 +342,7 @@ function Lyd({ vert, lyd }: { vert: string; lyd: ReturnType<typeof useLyd> }) {
       {lyd.feil ? <ErrorView message={lyd.feil} onRetry={lyd.proev} /> : !profil ? <Loading /> : (
         <>
           <View style={{ flexDirection: 'row', paddingVertical: 12 }}>
-            {EQ_BAND.map((b, i) => <EqBand key={kilde + b.hz} {...b} verdi={profil.eq[i] ?? 0}
+            {EQ_BAND.map((b, i) => <EqBand justerer={justerer} key={kilde + b.hz} {...b} verdi={profil.eq[i] ?? 0}
               sett={db => endre(settBand(profil, i, db))} />)}
           </View>
           <Linje tittel="Loudness" under="Mer bass og diskant på lavt volum">

@@ -22,6 +22,13 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'eq-drag',
+    versjon: '0.3.13',
+    tittel: 'Juster equalizeren uten at siden flytter seg',
+    tekst: 'Dra opp eller ned på et frekvensbånd for å endre lyden. Dra mellom båndene for å rulle videre.',
+    illustrasjon: 'bevegelse',
+  },
+  {
     id: 'squeezebox-rom',
     versjon: '0.3.12',
     tittel: 'Egen spiller for Squeezebox',
