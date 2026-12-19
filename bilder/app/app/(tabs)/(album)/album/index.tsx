@@ -1,3 +1,4 @@
+import { useFarger } from '../../../../src/Palett';
 import { useEffect, useState } from 'react';
 import { FlatList, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { Pressable } from '../../../../src/components/Trykk';
@@ -22,6 +23,7 @@ const KEY = 'bilder.album-visning';
  * (stort omslag, navn, «233 elementer · Eier») og rutenett.
  */
 export default function Albums() {
+  const colors = useFarger();
   const q = useQuery(() => api.albums(), []);
   const { width } = useWindowDimensions();
   const sidebar = useSidebarLayout();
@@ -58,7 +60,7 @@ export default function Albums() {
         {ALBUM_FILTERS.map((f) => {
           const on = f.value === filter;
           return (
-            <Pressable key={f.value} onPress={() => setFilter(f.value)} style={[s.segItem, on && s.segOn]} accessibilityRole="tab" accessibilityState={{ selected: on }}>
+            <Pressable key={f.value} onPress={() => setFilter(f.value)} style={[s.segItem, on && { backgroundColor: colors.accent }]} accessibilityRole="tab" accessibilityState={{ selected: on }}>
               <T size={13.5} weight={on ? 'semibold' : 'medium'} color={on ? colors.bgDeep : colors.text}>{f.label}</T>
             </Pressable>
           );
@@ -146,7 +148,6 @@ const s = StyleSheet.create({
   input: { flex: 1, height: '100%', color: colors.text, fontFamily: fonts.regular, fontSize: 15, outlineStyle: 'none' } as never,
   segment: { flexDirection: 'row', alignSelf: 'flex-start', padding: 3, gap: 2, borderRadius: 20, backgroundColor: colors.card2, borderWidth: 1, borderColor: colors.line },
   segItem: { height: 32, paddingHorizontal: 14, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  segOn: { backgroundColor: colors.accent },
   tools: { flexDirection: 'row', alignItems: 'center', marginTop: -2 },
   sortBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34 },
   menu: {

@@ -1,3 +1,4 @@
+import { useFarger } from '../../../src/Palett';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Image, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
@@ -27,6 +28,7 @@ const go = (p: string) => () => router.navigate(p as never);
  * (kart), På denne enheten og Minner, og til slutt Mapper, Videoer, backup og innstillingene.
  */
 export default function Library() {
+  const colors = useFarger();
   useApiVersion();
   const gk = useGodkjenn();
   const { width } = useWindowDimensions();
@@ -230,6 +232,7 @@ function PlaceMap({ lat: place, size }: { lat: { city: string; cover?: string | 
 
 /** «På denne enheten»: de nyeste bildene på telefonen (bare når appen allerede har tilgang). På web: last opp. */
 function DeviceTiles({ size }: { size: number }) {
+  const colors = useFarger();
   const [uris, setUris] = useState<string[] | null>(null);
   useEffect(() => {
     if (Platform.OS === 'web') return;
@@ -248,7 +251,7 @@ function DeviceTiles({ size }: { size: number }) {
   if (Platform.OS === 'web' || !uris?.length) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-        <View style={s.deviceIcon}><Icon name={Platform.OS === 'web' ? 'upload' : 'phone'} size={26} color={colors.accent} /></View>
+        <View style={[s.deviceIcon, { backgroundColor: colors.accentSoft }]}><Icon name={Platform.OS === 'web' ? 'upload' : 'phone'} size={26} color={colors.accent} /></View>
         <T size={12} color={colors.dim} style={{ textAlign: 'center', maxWidth: size - 30 }}>{Platform.OS === 'web' ? 'Fra datamaskinen' : 'Velg album for backup'}</T>
       </View>
     );

@@ -1,7 +1,7 @@
 // Tester for filtrene og sorteringen i Søk (ren logikk). Kjøres med npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { antallTekst, beskrivelse, erAktiv, FILTRE, folgerDato, GAMMEL_NOKKEL, LAGRET_NOKKEL, normaliser, perDag, sorterTreff, SORTERINGER, sporring, STANDARD, startValg, treffPerManed, visFiltrert } from '../src/bibliotekFilterLogikk.ts';
+import { filterForskyvning, antallTekst, beskrivelse, erAktiv, FILTRE, folgerDato, GAMMEL_NOKKEL, LAGRET_NOKKEL, normaliser, perDag, sorterTreff, SORTERINGER, sporring, STANDARD, startValg, treffPerManed, visFiltrert } from '../src/bibliotekFilterLogikk.ts';
 
 test('alle filtrene og sorteringene eieren ba om finnes, i fast rekkefølge', () => {
   assert.deepEqual(FILTRE.map((f) => f.navn), ['Alle', 'Bilder', 'Videoer', 'Skjermbilder', 'Levende bilder', 'Selfier', 'Favoritter', 'RAW', 'Panorama', 'Uten sted']);
@@ -76,4 +76,12 @@ test('sorterTreff tåler rare verdier fra serveren (størrelse som tekst, navn s
   assert.deepEqual(ids(sorterTreff(liste, 'size')), ['c', 'a', 'b']);
   assert.deepEqual(ids(sorterTreff(liste, 'name')), ['c', 'b', 'a']);
   assert.deepEqual(ids(sorterTreff(liste, 'oldest')), ['c', 'a', 'b']);
+});
+
+test('Fold viser hele Nyeste ved start og flytter raden bare for filtre utenfor vinduet', () => {
+  assert.equal(filterForskyvning('all', 206, 660, 16), 0);
+  assert.equal(filterForskyvning('all', 360, 320, 16), 0);
+  assert.equal(filterForskyvning('video', 410, 660, 16), 0);
+  assert.equal(filterForskyvning('live', 700, 660, 16), 56);
+  assert.equal(filterForskyvning('live', 700, 800, 16), 0);
 });

@@ -1,10 +1,11 @@
+import { useFarger } from '../Palett';
 import { useEffect, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Modal, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Pressable } from './Trykk';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api';
 import { useIsWide, useQuery } from '../hooks';
-import { ipadOppsettMulig } from './layout';
+import { androidOppsett, ipadOppsettMulig } from './layout';
 import { closeSearch, hasSearch, runSearch, SEARCH_TYPES, useSearchPanel } from '../search';
 import { colors, fonts } from '../theme';
 import type { SearchFilters } from '../types';
@@ -27,10 +28,18 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export function SearchOverlay() {
   const panel = useSearchPanel();
   if (!panel.open) return null;
-  return <SearchPanel initial={panel.initial} />;
+  const innhold = <SearchPanel initial={panel.initial} />;
+  // Eget Android-vindu over toppfeltet. Systemet tilpasser høyden når tastaturet åpnes.
+  if (!androidOppsett) return innhold;
+  return (
+    <Modal visible animationType="fade" onRequestClose={closeSearch} statusBarTranslucent navigationBarTranslucent>
+      <SafeAreaProvider style={{ backgroundColor: colors.card }}>{innhold}</SafeAreaProvider>
+    </Modal>
+  );
 }
 
 function SearchPanel({ initial }: { initial: SearchFilters }) {
+  const colors = useFarger();
   const wide = useIsWide();
   const insets = useSafeAreaInsets();
   const [f, setF] = useState<SearchFilters>({ searchType: 'smart', ...initial });
@@ -55,8 +64,11 @@ function SearchPanel({ initial }: { initial: SearchFilters }) {
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <Pressable style={[StyleSheet.absoluteFill, s.dim]} onPress={closeSearch} accessibilityLabel="Lukk søket" />
-      <View style={[s.panel, wide ? [s.panelWide, ipadOppsettMulig && { top: insets.top + 12 }] : [s.panelPhone, { paddingTop: insets.top + 10 }]]} accessibilityViewIsModal>
-        <View style={s.field}>
+      <View style={[s.panel, androidOppsett ? {
+        top: insets.top, bottom: insets.bottom, left: insets.left, right: insets.right, borderWidth: 0,
+        paddingVertical: 10,
+      } : wide ? [s.panelWide, ipadOppsettMulig && { top: insets.top + 12 }] : [s.panelPhone, { paddingTop: insets.top + 10 }]]} accessibilityViewIsModal>
+        <View style={[s.field, { borderColor: colors.accentDeep }]}>
           <Icon name="search" size={19} color={colors.accent} />
           <TextInput
             autoFocus
@@ -92,7 +104,7 @@ function SearchPanel({ initial }: { initial: SearchFilters }) {
                     <Pressable key={p.id} onPress={() => togglePerson(p.id)} style={{ width: 64, alignItems: 'center', gap: 4 }} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={p.name || 'Uten navn'}>
                       <View style={{ opacity: on || !people.length ? 1 : 0.55 }}>
                         <FaceAvatar personId={p.id} size={56} background={colors.card} />
-                        {on ? <View style={s.check}><Icon name="check" size={12} color={colors.bgDeep} strokeWidth={2.8} /></View> : null}
+                        {on ? <View style={[s.check, { backgroundColor: colors.accent }]}><Icon name="check" size={12} color={colors.bgDeep} strokeWidth={2.8} /></View> : null}
                       </View>
                       <T size={11} numberOfLines={1} color={on ? colors.accent : colors.dim}>{p.name || 'Uten navn'}</T>
                     </Pressable>

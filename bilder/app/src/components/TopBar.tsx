@@ -1,3 +1,4 @@
+import { useFarger } from '../Palett';
 import { useRef, useState, type ComponentRef } from 'react';
 import { Modal, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Pressable } from './Trykk';
@@ -10,6 +11,7 @@ import { colors, fonts, oppsett, space } from '../theme';
 import { AppvelgerKnapp, type AppvelgerSvar } from './Appvelger';
 import { GlassTrykk } from './Glass';
 import { Icon } from './Icon';
+import { Wordmark } from './Brand';
 import { MeAvatar } from './SkjoldRing';
 import { T } from './ui';
 
@@ -21,22 +23,24 @@ export const TOPBAR_H = 60;
 export const hentApper = () => api.req<AppvelgerSvar>('/api/apps');
 export const SKRIFT = { regular: fonts.regular, medium: fonts.medium, semibold: fonts.semibold };
 
-export function TopBar() {
+export function TopBar({ sidemeny = false }: { sidemeny?: boolean }) {
   const [bell, setBell] = useState(false);
   return (
-    <View style={s.bar}>
-      <Pressable
-        onPress={() => openSearch()}
-        style={(st) => [s.search, (st as { hovered?: boolean }).hovered && { borderColor: colors.lineStrong }]}
-        accessibilityRole="search"
-        accessibilityLabel="Søk i bildene dine"
-      >
-        <Icon name="search" size={18} color={colors.dim} />
-        <T size={14} color={colors.faint} style={{ flex: 1 }} numberOfLines={1}>Søk i bildene dine</T>
-        <Icon name="sliders" size={18} color={colors.dim} />
-      </Pressable>
+    <View style={[s.bar, sidemeny && { height: 64, paddingLeft: 24, paddingRight: 20, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.faint }]}>
+      {sidemeny ? <Wordmark size={20} /> : (
+        <Pressable
+          onPress={() => openSearch()}
+          style={(st) => [s.search, (st as { hovered?: boolean }).hovered && { borderColor: colors.lineStrong }]}
+          accessibilityRole="search"
+          accessibilityLabel="Søk i bildene dine"
+        >
+          <Icon name="search" size={18} color={colors.dim} />
+          <T size={14} color={colors.faint} style={{ flex: 1 }} numberOfLines={1}>Søk i bildene dine</T>
+          <Icon name="sliders" size={18} color={colors.dim} />
+        </Pressable>
+      )}
       <View style={{ flex: 1 }} />
-      {Platform.OS === 'web' ? (
+      {!sidemeny && Platform.OS === 'web' ? (
         <Pressable onPress={() => void velgOgLastOpp()} style={(st) => [s.upload, (st as { hovered?: boolean }).hovered && { backgroundColor: colors.card3 }]} accessibilityRole="button">
           <Icon name="upload" size={18} color={colors.accent} />
           <T size={13.5} weight="medium">Last opp</T>
@@ -55,6 +59,7 @@ type Note = { icon: 'activity' | 'star' | 'info'; text: string; href?: string; w
 
 /** Enkle varsler: minner i dag, og for administratorer jobbkøen (feilede og ventende jobber). */
 export function Notifications({ open, setOpen, glass = false }: { open: boolean; setOpen: (v: boolean) => void; glass?: boolean }) {
+  const colors = useFarger();
   const mem = useQuery(() => api.memories(), []);
   const jobs = useQuery(() => api.jobs(), [], api.isAdmin);
   const notes: Note[] = [];
@@ -82,7 +87,7 @@ export function Notifications({ open, setOpen, glass = false }: { open: boolean;
   const ikon = (
     <>
       <Icon name="bell" size={glass ? 21 : 20} color={open ? colors.accent : colors.text} />
-      {notes.length ? <View style={[s.dot, glass && s.dotGlass, dot && { backgroundColor: colors.danger }]} /> : null}
+      {notes.length ? <View style={[s.dot, glass && s.dotGlass, { backgroundColor: dot ? colors.danger : colors.accent }]} /> : null}
     </>
   );
   return (

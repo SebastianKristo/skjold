@@ -1,3 +1,4 @@
+import { useFarger } from '../../../src/Palett';
 import { useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
@@ -168,6 +169,7 @@ function RoundButton({ icon, label, onPress }: { icon: IconName; label: string; 
  * Arket lukker seg helt før handlingen kjøres, så dialogen for nytt album kan vises.
  */
 function PlussArk({ apen, onLukk }: { apen: boolean; onLukk: () => void }) {
+  const colors = useFarger();
   const kjor: Record<PlussId, () => void> = {
     album: () => void createAlbum(),
     backup: () => router.navigate('/backup' as never),
@@ -181,7 +183,7 @@ function PlussArk({ apen, onLukk }: { apen: boolean; onLukk: () => void }) {
           {g.valg.map((v) => (
             <Pressable key={v.id} onPress={() => lukk(kjor[v.id])} accessibilityRole="menuitem" accessibilityLabel={v.tittel} accessibilityHint={v.undertekst}
               style={(st) => [s.rad, (st.pressed || (st as { hovered?: boolean }).hovered) && s.radTrykket]}>
-              <View style={s.radIkon}><Icon name={v.icon} size={20} color={colors.accent} /></View>
+              <View style={[s.radIkon, { backgroundColor: colors.accentSoft }]}><Icon name={v.icon} size={20} color={colors.accent} /></View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <T size={15.5} weight="medium" numberOfLines={1}>{v.tittel}</T>
                 <T size={12.5} color={colors.dim} numberOfLines={1}>{v.undertekst}</T>
@@ -196,6 +198,7 @@ function PlussArk({ apen, onLukk }: { apen: boolean; onLukk: () => void }) {
 
 /** Pillen øverst: «Laster opp bilder …», «Synk satt på pause», «Alt er tatt vare på» eller «Backup er av». */
 export function BackupPill() {
+  const colors = useFarger();
   const b = useBackupStatus();
   let icon: IconName | 'spin' = 'backup';
   let text: string;

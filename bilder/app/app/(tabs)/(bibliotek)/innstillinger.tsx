@@ -1,3 +1,4 @@
+import { harSystemfarger, usePalett } from '../../../src/Palett';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Linking, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
@@ -37,6 +38,7 @@ type Lagring = { used_bytes: number; quota_bytes: number | null; disk_total_byte
  * økter, og Om. På Apple med Liquid Glass (iOS 26), ellers kort. På brede skjermer i to kolonner.
  */
 export default function Settings() {
+  const palett = usePalett();
   useApiVersion();
   const bottom = useBottomInset();
   const sidebar = useSidebarLayout();
@@ -167,6 +169,10 @@ export default function Settings() {
 
   const visning = (
     <Gruppe key="visning" tittel="Visning" fot="Knip i tidslinjen for å endre størrelsen. Stabler endrer aldri originalene.">
+      {harSystemfarger && (
+        <Row icon="eye" title="Bruk systemfarger" subtitle="Følg fargepaletten på Android"
+          right={<Toggle tint={palett.farger.accentDeep} label="Bruk systemfarger" value={palett.aktiv} onChange={palett.velg} />} />
+      )}
       <Row icon="eye" title="Tema" right={<Verdi>Mørkt</Verdi>} />
       <View style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 10, borderBottomWidth: 1, borderBottomColor: colors.line }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>

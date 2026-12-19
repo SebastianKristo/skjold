@@ -1,3 +1,4 @@
+import { useFarger } from '../Palett';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { FlatList, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
@@ -548,12 +549,13 @@ const ValgRute = memo(function ValgRute({ asset, size, stor, onPress }: { asset:
 
 /** Haken ved datoen: velg eller fjern hele dagen. Følger selv med på valget. */
 const DagHake = memo(function DagHake({ ids, label }: { ids: string[]; label: string }) {
+  const colors = useFarger();
   const all = useAlleValgt(ids);
   const velgModus = useVelgModus();
   return (
     <Pressable onPress={() => select.setMany(ids, !all)} hitSlop={10} style={s.dayCheck} accessibilityRole="checkbox" accessibilityState={{ checked: all }} accessibilityLabel={`Velg hele dagen: ${label}`}>
       {all ? (
-        <View style={s.dayCheckOn}><Icon name="check" size={12} color={colors.bgDeep} strokeWidth={2.8} /></View>
+        <View style={[s.dayCheckOn, { backgroundColor: colors.gold }]}><Icon name="check" size={12} color={colors.bgDeep} strokeWidth={2.8} /></View>
       ) : (
         <Icon name="select" size={19} color={velgModus ? colors.text : colors.dim} strokeWidth={1.6} />
       )}

@@ -1,3 +1,4 @@
+import { useFarger } from '../../../src/Palett';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
@@ -39,6 +40,7 @@ const RECENT_ICON: Record<RecentSearchKind, IconName> = { text: 'search', screen
  * filteret (som brikkene på Hjem gjorde før). /utforsk?filtre=1 («⋯»-menyen på Hjem) åpner arket med alle valgene.
  */
 export default function Search() {
+  const colors = useFarger();
   const params = useLocalSearchParams<Record<string, string>>();
   const fromUrl = useMemo(() => filtersFromParams(params), [JSON.stringify(params)]); // eslint-disable-line react-hooks/exhaustive-deps
   const [q, setQ] = useState(fromUrl.q ?? '');

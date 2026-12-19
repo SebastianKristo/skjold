@@ -142,3 +142,9 @@ export function beskrivelse(v: BibliotekValg): string {
   const t = deler.join(', ');
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
+
+/** Hold sorteringen synlig så lenge den valgte brikken får plass fra starten av raden. */
+export function filterForskyvning(filter: Filter, slutt: number, bredde: number, marg: number) {
+  if (filter === 'all' || bredde <= 0) return 0;
+  return Math.max(0, slutt + marg - bredde);
+}
