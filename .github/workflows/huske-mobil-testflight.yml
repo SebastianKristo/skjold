@@ -1,4 +1,4 @@
-name: Huske Mobil – TestFlight
+name: Huske – TestFlight
 on:
   push:
     branches: [main]
@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  BUNDLE_ID: no.kristo.skjold.huske.mobil
+  BUNDLE_ID: no.kristo.skjold.huske
 
 jobs:
   ios:
@@ -42,20 +42,22 @@ jobs:
       - name: Kontroller app-ID hos Apple
         working-directory: .
         env:
-          NAVN: Skjold Huske Mobil
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
-        id: app
-        run: node scripts/testflight/forbered-app.mjs
-      - name: Stopp hvis navnet peker på en annen app
-        run: test "$BUNDLE_ID" = no.kristo.skjold.huske.mobil
+        run: |
+          node --input-type=module <<'JS'
+          import { finnApp, lagAsc } from './scripts/testflight/asc.mjs'
+          const bundle = process.env.BUNDLE_ID
+          if (bundle !== 'no.kristo.skjold.huske' || !(await finnApp(lagAsc(), bundle)))
+            throw Error('Fant ikke eksisterende Huske i App Store Connect')
+          JS
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
       - run: node --test testflight/group.test.mjs
-      - name: Lag ikon og angi byggnummer
+      - name: Angi versjon og byggnummer
         id: config
         run: |
           export BUILD=$(date +%s)
@@ -143,6 +145,5 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
-          GROUP: ${{ vars.HUSKE_MOBIL_TESTGRUPPE }}
           BUILD: ${{ needs.ios.outputs.build }}
         run: node huske/mobil/testflight/group.mjs

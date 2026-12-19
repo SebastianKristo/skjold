@@ -1,7 +1,8 @@
 # Huske for mobil
 
 Selvstendig Expo-app med dagsplan, kalender, vaner, lister, søk og lokale engangsvarsler.
-Den har en egen app-ID og kan installeres ved siden av de eksisterende appene.
+På iOS oppdaterer den eksisterende Huske. Den bruker egen lagring og importerer ikke gamle oppgaver.
+Lab-widgetene følger ikke med. Android beholder sin egen app-ID.
 Lokale påminnelser fungerer uten konto. Mobilappene har valgfri tilkobling til Skjold Kalender.
 
 Bruk Node 22.24 eller nyere og npm. Kjør kommandoene i denne mappen.

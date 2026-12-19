@@ -2,10 +2,10 @@ import { finnApp, lagAsc, ventPaaBygg } from '../../../scripts/testflight/asc.mj
 import { pathToFileURL } from 'node:url'
 
 export async function distribute(asc, bundle, number, name) {
-  if (bundle !== 'no.kristo.skjold.huske.mobil' || !/^[1-9]\d+$/.test(number))
+  if (bundle !== 'no.kristo.skjold.huske' || !/^[1-9]\d+$/.test(number))
     throw Error('Feil app eller byggnummer')
   const app = await finnApp(asc, bundle)
-  if (!app) throw Error('Fant ikke Huske Mobil i App Store Connect')
+  if (!app) throw Error('Fant ikke Huske i App Store Connect')
   const build = await ventPaaBygg(
     asc,
     app.id,
@@ -38,5 +38,5 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href)
     lagAsc(),
     process.env.BUNDLE_ID,
     process.env.BUILD,
-    process.env.GROUP || 'Huske Mobil'
+    'Kaniner'
   )
