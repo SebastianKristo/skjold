@@ -11,7 +11,7 @@
 .br-nav, .br-panel { display:flex; flex:none; flex-direction:column; min-height:0; }
 .br-panel { width:var(--liste); }
 .br-nav { width:54px; margin-right:10px; align-items:center; gap:9px; overflow:auto; scrollbar-width:none; }
-.br-nav button,.br-topp button,.br-verktøy button,.br-liste button,.br-start > button,.br-rot .br-under {
+.br-nav button,.br-topp button,.br-verktøy button,.br-liste button,.br-nylige button,.br-start > button,.br-rot .br-under {
   display:flex; align-items:center; justify-content:center; flex:none; position:relative;
   border:0; color:var(--text); font:inherit; min-width:44px; min-height:44px; padding:0;
   background:transparent; border-radius:24px; cursor:pointer;
@@ -34,7 +34,12 @@
 .br-liste { padding:18px 7px 30px; }
 .br-liste h2,.br-liste h3 { margin:2px 12px 14px; font-size:21px; letter-spacing:-.6px; }
 .br-liste h3,.br-tom { margin:14px 12px; font-size:14px; color:var(--muted2); }
-.br-nylige { margin-top:-10px; }
+.br-liste .br-nylige { margin-top:-10px; }
+.br-nylige { --knapp:var(--s5); }
+.br-nylige.mobil { margin:6px 7px 0; }
+.br-nylige.mobil .br-kortrekke { padding-inline:18px; scroll-padding-inline:18px; gap:14px; }
+.br-nylige.mobil .br-kort { width:clamp(112px,32vw,148px); }
+.br-nylige.mobil .br-tittel { font-size:14px; }
 .br-nylige .br-overskrift { gap:5px; padding:0 12px; font-size:14px; font-weight:650; color:var(--muted2); }
 .br-overskrift[aria-expanded=false] svg { transform:rotate(-90deg); }
 .br-kortrekke { display:flex; gap:10px; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x proximity; scroll-padding-inline:10px; scrollbar-width:none; padding:3px 10px 6px; margin-inline:-7px; }

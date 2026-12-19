@@ -3,6 +3,14 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'mobil-nylige-kort',
+    versjon: '1.2.16',
+    tittel: 'Nylige sider på mobilen',
+    tekst: 'Sveip sidelengs mellom nylige sider øverst på Hjem. Trykk på et kort for å åpne siden, eller på Nylige for å skjule raden.',
+    illustrasjon: 'skriveside',
+    plattformer: ['ios', 'android'],
+  },
+  {
     id: 'android-graa',
     versjon: '1.2.16',
     tittel: 'Ny bakgrunn i mørkt tema',
