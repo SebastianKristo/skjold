@@ -124,6 +124,11 @@ body { color: var(--text); font-family: var(--font); caret-color: var(--accent);
 :root[data-app] .press:active:not(.trykkes) { background: transparent !important; }
 :root[data-app] .press.trykkes { background: var(--press) !important; }
 .editable:empty::before { content: attr(data-ph); color: var(--faint); pointer-events: none; }
+/* Android kan legge et tomt linjeskift i feltet. Da treffer ikke :empty. */
+:root[data-app="android"] .page-body .editable[data-tomt]:not(.ph-fokus)::before {
+  content: attr(data-ph); color: var(--muted2); pointer-events: none;
+}
+:root[data-app="android"] .page-body .editable[data-tittel] { min-height: 1.18em; }
 /* Vanlige tekstlinjer viser hjelpeteksten bare på linjen du skriver i (ikke på alle tomme linjer). */
 .editable.ph-fokus:empty:not(:focus)::before { content: none; }
 /* /-menyen: svakt hint etter «/» til du begynner å filtrere */
