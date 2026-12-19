@@ -1,0 +1,156 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Icon, GlimtLogo, SkrivIkon } from './icons.jsx';
+import { MyAvatar } from './Avatar.jsx';
+import { kommentarerPa, erKommentar } from './kommentarer.mjs';
+import { deling, innerskjerm, sidetre } from './brett.mjs';
+import './brett.css';
+
+export function useBrett(android, prefs, setPref) {
+  const erÅpen = () => innerskjerm(window.screen.width, window.screen.height);
+  const [åpen, settÅpen] = useState(erÅpen);
+  useEffect(() => {
+    if (!android) return;
+    const mål = () => settÅpen(erÅpen());
+    window.addEventListener('resize', mål);
+    return () => window.removeEventListener('resize', mål);
+  }, [android]);
+  // Husk oppsettet på ytterskjermen etter at telefonen har vært brettet ut.
+  useEffect(() => {
+    if (android && åpen && !prefs.brettSett) setPref('brettSett', true);
+  }, [android, åpen, prefs.brettSett]);
+  return android && (prefs.brett === 'på' || (prefs.brett !== 'av' && (åpen || prefs.brettSett)));
+}
+
+function Skille({ andel, lagre }) {
+  const ref = useRef(null), drag = useRef(null), sist = useRef(0);
+  const [bredde, sett] = useState(0);
+  useEffect(() => {
+    const rot = ref.current.parentElement;
+    const mål = () => {
+      const stil = getComputedStyle(rot);
+      sett(rot.clientWidth - parseFloat(stil.paddingLeft) - parseFloat(stil.paddingRight) - 64 - 16);
+    };
+    const obs = new ResizeObserver(mål);
+    obs.observe(rot); mål();
+    return () => obs.disconnect();
+  }, []);
+  const { min, maks, px } = deling(bredde, andel);
+  const vis = verdi => ref.current.parentElement.style.setProperty('--liste', verdi + 'px');
+  React.useLayoutEffect(() => { if (!drag.current) vis(px); }, [px, bredde]);
+  const flytt = x => deling(bredde, x / bredde).px;
+  return <button ref={ref} className="br-skille" role="separator" aria-label="Bredde på notatlisten" aria-orientation="vertical"
+    aria-valuemin={min} aria-valuemax={maks} aria-valuenow={px}
+    onPointerDown={e => {
+      if (drag.current || !e.isPrimary || e.button !== 0) return;
+      e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId);
+      drag.current = { id: e.pointerId, start: e.clientX, verdi: px, skala: e.currentTarget.getBoundingClientRect().width / e.currentTarget.offsetWidth };
+    }}
+    onPointerMove={e => {
+      const s = drag.current;
+      if (s?.id !== e.pointerId) return;
+      s.verdi = flytt(px + (e.clientX - s.start) / s.skala);
+      vis(s.verdi);
+    }}
+    onPointerUp={e => {
+      const s = drag.current;
+      if (s?.id !== e.pointerId) return;
+      drag.current = null;
+      if (Math.abs(e.clientX - s.start) > 4) { sist.current = 0; lagre(s.verdi / bredde); }
+      else {
+        const nå = Date.now(), dobbel = nå - sist.current < 350;
+        sist.current = dobbel ? 0 : nå;
+        vis(dobbel ? deling(bredde).px : px);
+        if (dobbel) lagre(0.4);
+      }
+    }}
+    onLostPointerCapture={e => { if (drag.current?.id === e.pointerId) { drag.current = null; vis(px); } }}
+    onKeyDown={e => {
+      const x = { ArrowLeft: px - 16, ArrowRight: px + 16, Home: min, End: maks, Enter: bredde * 0.4 }[e.key];
+      if (x != null) { e.preventDefault(); lagre(flytt(x) / bredde); }
+    }} />;
+}
+
+export function ArkivIkon() {
+  return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M3 4h18v5H3zM5 9l1 11h12l1-11M9 13h6"/></svg>;
+}
+const Mappe = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M3 6q0-2 2-2h5l2 3h7q2 0 2 2v9q0 2-2 2H5q-2 0-2-2zM3 10h18"/></svg>;
+const valg = { sider: ['Notater', Icon.book], fav: ['Favoritter', Icon.star], mapper: ['Mapper', Mappe], arkiv: ['Arkiv', ArkivIkon], kommentarer: ['Kommentarer', Icon.chat], chat: ['Glimt', Icon.sparkle], kal: ['Kalender', Icon.cal], innboks: ['Innboks', Icon.inbox] };
+
+export function BrettPanel({ fane, velg, skjult, skjul, pages, aktiv, åpne, ny, profil, epost, inbox, kommentar, PageIcon, meny, eksp, settEksp, prefs, lagre, ekstra }) {
+  const [søk, settSøk] = useState('');
+  const [navn] = valg[fane];
+  const velgFane = id => { settSøk(''); velg(id); };
+  const varsler = inbox.filter(n => !n.read);
+  const navigasjon = <nav className="br-nav" aria-label="Notatmeny">
+    <button className="br-ny" aria-label="Ny side" onClick={ny}><Icon.plus size={24}/></button>
+    {Object.entries(valg).map(([id,[label,I]]) => <button key={id} aria-label={label} title={label} aria-pressed={!skjult && fane === id} onClick={() => velgFane(id)}>
+      <I size={22}/>{(id === 'kommentarer' ? varsler.some(erKommentar) : id === 'innboks' && varsler.length > 0) && <i/>}
+    </button>)}
+    <button className="br-meg" aria-label="Profil og konto" onClick={profil}><MyAvatar email={epost} size={44} bg="var(--bg)"/></button>
+  </nav>;
+  if (skjult) return navigasjon;
+  const visListe = () => {
+    if (ekstra) return ekstra;
+    const { barn, arkiv, aktive } = sidetre(pages, prefs.sort);
+    const q = søk.toLowerCase().trim();
+    const tittel = id => pages[id].title || 'Uten tittel';
+    const treff = id => !q || tittel(id).toLowerCase().includes(q) || pages[id].blocks?.some(b => b.text?.toLowerCase().includes(q));
+    const tom = <p className="br-tom">{q ? 'Ingen treff' : fane === 'arkiv' ? 'Ingen arkiverte sider' : 'Ingen ' + navn.toLowerCase() + ' ennå'}</p>;
+    if (fane === 'kommentarer') {
+      const liste = [...aktive].flatMap(id => kommentarerPa(pages[id]).filter(c => !c.resolved &&
+        (!q || treff(id) || (c.author + ' ' + c.text).toLowerCase().includes(q))).map(c => ({ id, c }))).sort((a,b) => b.c.at - a.c.at);
+      return liste.length ? liste.map(({id,c},i) => <button className="br-kom" key={id + ':' + (c.id || i)} onClick={() => kommentar(id,c.id)}>
+        <b>{tittel(id)}</b><span>{String(c.author || 'Kommentar')} · {String(c.text || '')}</span></button>) : tom;
+    }
+    const gren = (id, nivå = 0) => {
+      const p = pages[id], under = barn.get(id), ut = !!eksp[id];
+      return <React.Fragment key={id}>
+        <div className={'br-rad' + (aktiv === id ? ' valgt' : '')} style={{ paddingLeft: Math.min(nivå, 4) * 11 }}>
+          {under?.length ? <button className="br-pil" aria-label={'Undersider for ' + tittel(id)} aria-expanded={ut} onClick={() => settEksp(x => ({ ...x, [id]: !x[id] }))}><Icon.chevronDown size={16}/></button> : <span className="br-blad"/>}
+          <button className="br-side" onClick={() => åpne(id)} onContextMenu={e => { e.preventDefault(); meny({ id, x:e.clientX, y:e.clientY }); }}>
+            <PageIcon icon={p.icon} size={18}/><span className="br-navn">{tittel(id)}</span>{p.db && <Icon.db size={15}/>}</button>
+        </div>
+        {ut && !q && under?.map(k => gren(k,nivå+1))}
+      </React.Fragment>;
+    };
+    const vis = ids => ids.length ? ids.map(id => gren(id)) : tom;
+    const røtter = barn.get(null) || [];
+    if (fane === 'arkiv') return vis(arkiv.filter(treff));
+    if (fane === 'fav') return vis([...aktive].filter(id => pages[id].fav && treff(id)));
+    if (fane === 'mapper') return vis((q ? [...aktive] : røtter).filter(id => (pages[id].db || barn.has(id)) && treff(id)));
+    if (q) return vis([...aktive].filter(treff));
+    const delte = røtter.filter(id => pages[id].shared);
+    const egne = røtter.filter(id => !pages[id].shared);
+    const favoritter = [...aktive].filter(id => pages[id].fav);
+    return <>{egne.length || !delte.length ? vis(egne) : null}
+      {favoritter.length > 0 && <div><h3>Favoritter</h3>{vis(favoritter)}</div>}
+      {delte.length > 0 && <><h3>Delt med meg</h3>{vis(delte)}</>}</>;
+  };
+  return <>{navigasjon}<aside className="br-panel" aria-label={navn}>
+    <div className="br-topp">{ekstra ? <b>{navn}</b> : <label><Icon.search size={18}/><input aria-label="Søk i panelet" placeholder="Søk" type="search" value={søk} onChange={e => settSøk(e.target.value)}/></label>}
+      {skjul && <button onClick={skjul} aria-label="Skjul notatlisten"><Icon.panel size={22}/></button>}</div>
+    <div key={fane} className="br-liste">{!ekstra && <h2>{navn}</h2>}{visListe()}</div>
+  </aside><Skille andel={prefs.brettAndel} lagre={lagre}/></>;
+}
+
+export function BrettTopp({ skjult, vis, tilbake, frem, sti, glimt, favoritt, stjerne, handlinger }) {
+  return <div className="br-topp">
+    {skjult && <button aria-label="Vis notatlisten" onClick={vis}><Icon.panel size={22}/></button>}
+    {tilbake && <button aria-label="Tilbake" onClick={tilbake}><Icon.arrowLeft size={21}/></button>}
+    {frem && <button className="br-frem" aria-label="Frem" onClick={frem}><Icon.arrowRight size={21}/></button>}
+    <div className="br-sti">{sti}</div>
+    <button className="br-glimt" onClick={glimt} aria-label="Spør Glimt"><GlimtLogo size={30} round lys/><span>Spør Glimt</span></button>
+    {handlinger && <><button onClick={stjerne} aria-label={favoritt ? 'Fjern fra favoritter' : 'Legg til i favoritter'}><Icon.star on={favoritt} size={21}/></button>
+      <button onClick={handlinger} aria-label="Handlinger">•••</button></>}
+  </div>;
+}
+
+export function BrettVerktøy({ leggTil, type, oppgave, angre, ferdig }) {
+  return <div className="br-verktøy edit-bar" onPointerDown={e => e.preventDefault()} onMouseDown={e => e.preventDefault()}>
+    <button aria-label="Legg til blokk" onClick={leggTil}><Icon.plus size={21}/></button>
+    <button aria-label="Blokktype" onClick={type}>Aa</button>
+    <button aria-label="Gjøremål" onClick={oppgave}><SkrivIkon.liste size={22}/></button>
+    <button aria-label="Angre" disabled={!angre} onClick={angre}><SkrivIkon.angre size={21}/></button>
+    <button className="br-ferdig" aria-label="Ferdig" onClick={ferdig}><SkrivIkon.hake/></button>
+  </div>;
+}

@@ -3,6 +3,14 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'android-brett',
+    versjon: '1.2.13',
+    tittel: 'Notater på brettbar telefon',
+    tekst: 'Bla i sider, databaser og kommentarer mens du skriver. Dra håndtaket for å endre bredden, eller dobbelttrykk for å tilbakestille. Du finner valget under Utseende.',
+    illustrasjon: 'skriveside',
+    plattformer: ['android'],
+  },
+  {
     id: 'ios-mindre-toppknapper',
     versjon: '1.2.12',
     tittel: 'Mindre knapper på iPhone',
