@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { View, useWindowDimensions } from 'react-native';
+import { Modal, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { api } from '../../../src/api';
+import { Pressable } from '../../../src/components/Trykk';
 import { Icon } from '../../../src/components/Icon';
 import { Screen } from '../../../src/components/Screen';
 import { Cover, ErrorView, IconButton, Loading, T } from '../../../src/components/ui';
@@ -20,13 +21,50 @@ export default function Merker() {
   const { width, fontScale } = useWindowDimensions();
   const str = width < 375 || fontScale > 1.25 ? 64 : 90;
 
-  return <Screen title="Lyttermerker" back onRefresh={q.reload}>
-    <View style={{ width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: 16, gap: 14 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        {år > 2000 || måned > 1 ? <IconButton icon="back" label="Forrige måned" onPress={() => velg(n => n + 1)} /> : <View style={{ width: 44 }} />}
-        <T weight="semibold" size={18}>{periode}</T>
-        {offset ? <IconButton icon="chevronRight" label="Neste måned" onPress={() => velg(n => Math.max(0, n - 1))} /> : <View style={{ width: 44 }} />}
+  const [velger, vis] = useState<number | null>(null);
+  const aaret = velger ?? år;
+  const velgMaaned = (n: number) => { velg(n); vis(null); };
+  const knapp = <Pressable style={s.knapp} accessibilityRole="button" accessibilityLabel={'Velg måned, ' + periode}
+    accessibilityState={{ expanded: velger !== null }} onPress={() => vis(år)}>
+    <T weight="semibold" size={14} numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1 }}>
+      {dato.toLocaleDateString('nb-NO', { month: 'short', year: 'numeric' })}
+    </T>
+    <Icon name="chevronDown" size={16} color={colors.gold} />
+  </Pressable>;
+
+  return <Screen title="Lyttermerker" back actions={knapp} onRefresh={q.reload}>
+    <Modal transparent animationType="fade" visible={velger !== null} onRequestClose={() => vis(null)}>
+      <View style={s.bak}>
+        <Pressable style={StyleSheet.absoluteFill} accessible={false} onPress={() => vis(null)} />
+        <View style={s.ark} accessibilityViewIsModal onAccessibilityEscape={() => vis(null)}>
+          <View style={s.rad}>
+            <IconButton icon="back" label="Forrige år" onPress={aaret > 2000 ? () => vis(aaret - 1) : undefined}
+              color={aaret > 2000 ? colors.text : colors.line} />
+            <T size={20} weight="bold" accessibilityRole="header">{aaret}</T>
+            <IconButton icon="chevronRight" label="Neste år" onPress={aaret < now.getFullYear() ? () => vis(aaret + 1) : undefined}
+              color={aaret < now.getFullYear() ? colors.text : colors.line} />
+          </View>
+          <ScrollView contentContainerStyle={s.rutenett}>
+            {Array.from({ length: 12 }, (_, i) => {
+              const n = (now.getFullYear() - aaret) * 12 + now.getMonth() - i;
+              const valgt = n === offset;
+              const navn = new Date(aaret, i, 1).toLocaleDateString('nb-NO', { month: 'long' });
+              return <Pressable key={i} accessibilityRole="button" accessibilityLabel={navn + ' ' + aaret}
+                accessibilityState={{ selected: valgt, disabled: n < 0 }} disabled={n < 0}
+                style={[s.maaned, valgt && { backgroundColor: colors.gold }]} onPress={() => velgMaaned(n)}>
+                <T size={13} weight="semibold" color={valgt ? colors.bg : n < 0 ? colors.textFaint : colors.text}
+                  style={{ textTransform: 'capitalize' }} numberOfLines={1} adjustsFontSizeToFit>{navn}</T>
+              </Pressable>;
+            })}
+          </ScrollView>
+          <View style={s.rad}>
+            <Pressable accessibilityRole="button" style={s.valg} onPress={() => velgMaaned(0)}><T weight="bold" color={colors.gold}>Denne måneden</T></Pressable>
+            <Pressable accessibilityRole="button" style={s.valg} onPress={() => vis(null)}><T weight="medium">Lukk</T></Pressable>
+          </View>
+        </View>
       </View>
+    </Modal>
+    <View style={{ width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: 16, gap: 14 }}>
       {q.loading ? <Loading /> : q.error ? <ErrorView message={q.error} onRetry={q.reload} /> :
         kort.length ? kort.map(m => <LinearGradient key={m.navn} colors={[m.farge, '#171618']} start={{x:0,y:0}} end={{x:1,y:1}}
           style={{ flexDirection: 'row', alignItems: 'center', padding: 20, borderRadius: 26, gap: 14 }}>
@@ -52,3 +90,13 @@ export default function Merker() {
     </View>
   </Screen>;
 }
+
+const s = StyleSheet.create({
+  knapp: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, maxWidth: 148, paddingHorizontal: 14, borderRadius: 22, backgroundColor: colors.surface2 },
+  bak: { flex: 1, backgroundColor: '#0009', justifyContent: 'center', alignItems: 'center', padding: 16 },
+  ark: { backgroundColor: colors.surface, borderRadius: 26, padding: 14, gap: 12, width: '100%', maxWidth: 420, maxHeight: '90%' },
+  rad: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  rutenett: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  maaned: { flexBasis: '30%', flexGrow: 1, height: 48, borderRadius: 16, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  valg: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
+});

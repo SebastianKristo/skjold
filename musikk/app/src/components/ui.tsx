@@ -61,10 +61,10 @@ export function Button({ title, onPress, variant = 'primary', icon, disabled, lo
   const bg = variant === 'primary' ? colors.accent : variant === 'secondary' ? colors.surface3 : 'transparent';
   const fg = variant === 'primary' ? colors.bgDeep : colors.text;
   if (LIQUID_GLASS && variant !== 'ghost') {
-    // iOS 26: .buttonStyle(.glassProminent) for hovedknapper, .buttonStyle(.glass) for de andre.
+    // Glasset bestemmer høyden. Trefflaten følger glasset også for kompakte knapper.
     return (
-      <Glass interactive radius={24} tint={variant === 'primary' ? colors.accent : undefined} style={[{ opacity: disabled ? 0.5 : 1 }, style]}>
-        <Pressable onPress={onPress} disabled={disabled || loading} accessibilityRole="button" accessibilityLabel={title} style={[styles.button, { backgroundColor: 'transparent' }]}>
+      <Glass interactive radius={24} tint={variant === 'primary' ? colors.accent : undefined} style={[{ height: styles.button.height, opacity: disabled ? 0.5 : 1 }, style]}>
+        <Pressable onPress={onPress} disabled={disabled || loading} accessibilityRole="button" accessibilityLabel={title} style={[styles.button, { height: '100%', backgroundColor: 'transparent' }]}>
           {loading ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} size={18} color={fg} /> : null}
           <T weight="bold" size={14} color={fg} numberOfLines={1} style={{ flexShrink: 1 }}>{title}</T>
         </Pressable>
