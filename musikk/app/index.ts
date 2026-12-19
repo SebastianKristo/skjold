@@ -8,4 +8,5 @@ if (Platform.OS === 'android') {
   registerWidgetTaskHandler(require('./src/androidWidget').widgetTaskHandler);
 }
 
+import './src/bakgrunn';
 import 'expo-router/entry';

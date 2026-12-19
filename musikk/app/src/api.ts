@@ -164,7 +164,12 @@ class Api {
     return '';
   }
 
-  async load() {
+  private lasting?: Promise<void>;
+  load() {
+    return this.lasting ??= this.lesInnlogging().finally(() => { this.lasting = undefined; });
+  }
+
+  private async lesInnlogging() {
     const saved = await getItem(KEY_URL);
     this.hasSavedServer = Boolean(saved);
     this.serverUrl = saved ?? this.defaultUrl();
@@ -193,6 +198,16 @@ class Api {
     }
   }
   private watching = false;
+
+  // Bare Musikk-økten trenger tilgang etter første opplåsing for planlagte nedlastinger.
+  async bakgrunnstilgang(aktiv: boolean) {
+    if (Platform.OS !== 'ios' || !this.loggedIn) return;
+    const store = await import('expo-secure-store');
+    const keychainAccessible = aktiv ? store.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY : store.WHEN_UNLOCKED;
+    const verdier = [[KEY_URL, this.serverUrl], [KEY_LOCAL, this.localUrl], [KEY_EXTERNAL, this.externalUrl],
+      [KEY_TOKEN, this.token], [KEY_USER, this.user ? JSON.stringify(this.user) : '']];
+    await Promise.all(verdier.filter(([, v]) => v).map(([k, v]) => store.setItemAsync(k, v, { keychainAccessible })));
+  }
 
   /** Svarer en Skjold Musikk-server på adressen? Rask sjekk (brukes til å velge lokal/ekstern og til søk). */
   async probe(url: string, timeoutMs = 1200): Promise<{ url: string; version?: string } | null> {

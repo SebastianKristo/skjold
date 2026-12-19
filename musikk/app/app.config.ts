@@ -48,7 +48,7 @@ const config: ExpoConfig = {
   name: 'Skjold Musikk',
   slug: 'skjold-klang',
   scheme: 'skjoldklang',
-  version: '0.3.19',
+  version: '0.3.20',
   orientation: 'default',
   icon: './assets/icon.png',
   userInterfaceStyle: 'dark',
@@ -95,6 +95,7 @@ const config: ExpoConfig = {
   },
   plugins: [
     'expo-router',
+    'expo-background-task',
     // Android- og Samsung-widgetene (Hjem-skjermen): «Spilles nå» og «Hør på nytt».
     ['react-native-android-widget', {
       widgets: [

@@ -22,6 +22,11 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'bakgrunn-320', versjon: '0.3.20', illustrasjon: 'ko', plattformer: ['ios', 'android'],
+    tittel: 'Ny musikk i bakgrunnen',
+    tekst: 'På Wi-Fi kan nedlastede spillelister og det smarte utvalget oppdateres mens appen er lukket. Enheten bestemmer når.',
+  },
+  {
     id: 'smart-319', versjon: '0.3.19', illustrasjon: 'ko', plattformer: ['ios', 'android'],
     tittel: 'Smarte nedlastinger',
     tekst: 'Nedlastede spillelister oppdateres på Wi-Fi. Under Nedlastet kan du også velge et automatisk utvalg fra de siste 7 eller 30 dagene.',
