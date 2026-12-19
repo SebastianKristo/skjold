@@ -1,3 +1,4 @@
+import { feltTekst } from '../src/blokkvalg.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { feltHandling, lesRest, førTrykk } from '../src/feltSynk.mjs';
@@ -51,4 +52,17 @@ test('trykk utenfor leser av det aktive feltet før det mister fokus', () => {
   tekst = '';
   førTrykk({ target: mål });
   assert.equal(lagret, 'To linjer\nmed siste ord');
+});
+
+test('ny side beholder tittel og tekst selv om innerText leses som tom', () => {
+  for (const tekst of ['Heu sann', 'Hei sann', 'Linje én\nLinje to']) {
+    const felt = { innerText: '', textContent: tekst, childElementCount: 0 };
+    assert.equal(feltTekst(felt), tekst);
+    assert.equal(lesRest(feltTekst(felt), '', ''), tekst);
+  }
+});
+
+test('bruk synlige linjeskift og respekter at hele teksten er slettet', () => {
+  assert.equal(feltTekst({ innerText: 'A\nB', textContent: 'AB' }), 'A\nB');
+  assert.equal(feltTekst({ innerText: '', textContent: '' }), '');
 });
