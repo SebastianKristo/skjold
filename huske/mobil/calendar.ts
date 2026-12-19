@@ -1,6 +1,6 @@
 import { dateKey, pad, when, type Task } from './plan.ts'
 
-export type Connection = { origin: string; token: string; account?: string }
+export type Connection = { origin: string; token: string; account?: string; huskeOwner?: string }
 export type Appointment = { id: string; title: string; start: string; end: string; allDay: boolean }
 
 export function server(input: string) {
@@ -66,7 +66,13 @@ export function eventBody(t: Task) {
     reminder: 'none',
   }
 }
-export async function request(c: Connection, path: string, payload?: object, signal?: AbortSignal) {
+export async function request(
+  c: Connection,
+  path: string,
+  payload?: object,
+  signal?: AbortSignal,
+  method?: 'PATCH' | 'DELETE'
+) {
   const controller = new AbortController()
   const cancel = () => controller.abort()
   const timer = setTimeout(cancel, 15000)
@@ -76,7 +82,7 @@ export async function request(c: Connection, path: string, payload?: object, sig
       signal: controller.signal,
       credentials: 'omit',
       redirect: 'error',
-      method: payload ? 'POST' : 'GET',
+      method: method ?? (payload ? 'POST' : 'GET'),
       headers: {
         Accept: 'application/json',
         ...(c.token ? { Authorization: 'Bearer ' + c.token } : {}),

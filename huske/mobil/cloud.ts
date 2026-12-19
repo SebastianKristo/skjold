@@ -41,9 +41,44 @@ export function profile(data: unknown, account?: string) {
   const name = [u.name, u.displayName, u.username].find((x) => typeof x === 'string' && x.trim())
   return {
     name: typeof name === 'string' ? name.trim().slice(0, 90) : 'Skjold-konto',
-    avatar:
-      typeof u.avatarUrl === 'string' && /^\/api\/me\/avatar\?v=[a-f0-9]{1,32}$/.test(u.avatarUrl)
-        ? u.avatarUrl
-        : undefined,
+    avatar: avatarUrl(u.avatarUrl),
+  }
+}
+
+function avatarUrl(value: unknown) {
+  if (typeof value !== 'string') return
+  if (/^\/api\/me\/avatar\?v=[a-f0-9]{1,32}$/.test(value)) return value
+  if (
+    /^https:\/\/hjem\.skjold-lab\.com\/oauth\/bilde\/[a-zA-Z0-9_%~-]+(?:\?v=[a-f0-9]{1,64})?$/.test(
+      value
+    )
+  )
+    return value
+}
+
+export function avatarSource(
+  avatar: string | undefined,
+  connection: { origin: string; token: string } | null
+) {
+  const uri = avatarUrl(avatar)
+  if (!uri || !connection) return
+  if (uri.startsWith('https://')) return { uri }
+  return { uri: connection.origin + uri, headers: { Authorization: 'Bearer ' + connection.token } }
+}
+
+// Kalender kan ha egen nettadresse med /kalender/. Innloggingen er registrert på Lab.
+export function calendarOrigin(data: unknown) {
+  if (!data || typeof data !== 'object' || !('apps' in data) || !Array.isArray(data.apps)) return
+  const apps = data.apps
+  const calendar = apps.find((a) => a?.id === 'kalender' && a.kind === 'skjold-kalender')
+  if (!calendar?.url) return
+  const lab = apps.find((a) => a?.id === 'lab' && a.kind === 'skjold-lab')
+  for (const address of [lab?.url, calendar.url]) {
+    if (typeof address !== 'string' || !address.startsWith('https://')) continue
+    try {
+      return server(address.replace(/\/kalender\/?$/, ''))
+    } catch {
+      continue
+    }
   }
 }

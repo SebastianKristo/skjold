@@ -1,4 +1,4 @@
-export type List = { id: string; name: string; color: string; icon: string }
+export type List = { shared?: boolean; id: string; name: string; color: string; icon: string }
 export type Row = { id: string; key: string; title: string; at: number; done: boolean; rev: string }
 export type Link = {
   owner: string
@@ -24,6 +24,9 @@ export type Task = {
 }
 export type Habit = { id: string; title: string; start: string; dates: string[] }
 export type Data = {
+  mirror?: import('./huskeSync').Mirror
+  parked?: Data[]
+  calendarDisabled?: boolean
   setupDone?: boolean
   habits?: Habit[]
   lists: List[]

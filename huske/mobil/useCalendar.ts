@@ -1,15 +1,18 @@
-import { profile, DiscoveryError, type Service } from './cloud'
+import { calendarOrigin, profile, DiscoveryError, type Service } from './cloud'
 import { useEffect, useRef, useState } from 'react'
 import { restore, connect, disconnect } from './account'
 import { eventBody, getEvents, onDay, request, type Appointment, type Connection } from './calendar'
+import { scope } from './reconcile'
 import { monthGrid, shift, type Task } from './plan'
 
-export function useAccount(service: Service) {
+export function useAccount(service: Service, refresh = 0) {
   const [connection, setConnection] = useState<Connection | null>(null)
   const [identity, identify] = useState<ReturnType<typeof profile>>(null)
   useEffect(() => {
-    identify(null)
-    if (!connection?.account) return
+    if (!connection?.account) {
+      identify(null)
+      return
+    }
     const controller = new AbortController()
     request(connection, '/api/me', undefined, controller.signal)
       .then((result) => {
@@ -17,7 +20,7 @@ export function useAccount(service: Service) {
       })
       .catch(() => {})
     return () => controller.abort()
-  }, [connection])
+  }, [connection, refresh])
   const [status, message] = useState('')
   const [busy, working] = useState(true)
   const pending = useRef(false)
@@ -53,9 +56,9 @@ export function useAccount(service: Service) {
     status,
     busy,
     message,
-    login: (address?: string) =>
+    login: (address?: string, owner?: string) =>
       run(async () => {
-        setConnection(await connect(service, address))
+        setConnection(await connect(service, address, owner))
       }, 'Innloggingen ble ikke fullført. Prøv igjen eller velg Avanserte valg.'),
     logout: () =>
       run(async () => {
@@ -67,9 +70,51 @@ export function useAccount(service: Service) {
   }
 }
 
-export function useCalendar(day: string, refresh: number) {
+export function useCalendar(
+  day: string,
+  refresh: number,
+  huske: Connection | null,
+  ready: boolean,
+  disabled: boolean
+) {
   const account = useAccount('lab')
-  const { connection, message } = account
+  const owner = scope(huske)
+  const { message } = account
+  const mismatch = !!account.connection?.huskeOwner && account.connection.huskeOwner !== owner
+  const connection = mismatch ? null : account.connection
+  const attempted = useRef<Connection | null>(null)
+  const [finding, findingNow] = useState(false)
+  useEffect(() => {
+    if (!ready || account.busy) return
+    if (mismatch) {
+      void account.logout()
+      return
+    }
+    if (!huske || !owner || disabled || connection || attempted.current === huske) return
+    const controller = new AbortController()
+    const signal = controller.signal
+    findingNow(true)
+    async function discover(c: Connection) {
+      try {
+        const address = calendarOrigin(await request(c, '/api/apps', undefined, signal))
+        if (signal.aborted || !address) return
+        const info = await request({ origin: address, token: '' }, '/api/discovery', undefined, signal)
+        if (signal.aborted || info?.app !== 'homelab' || !info.skjoldInnlogging) return
+        attempted.current = c
+        await account.login(address, owner)
+      } catch {
+        if (!signal.aborted) message('Kunne ikke finne Kalender nå. Prøver igjen når du åpner appen.')
+      } finally {
+        if (!signal.aborted) findingNow(false)
+      }
+    }
+    void discover(huske)
+    return () => {
+      controller.abort()
+      findingNow(false)
+    }
+  }, [ready, account.busy, mismatch, huske, owner, connection, disabled, refresh])
+
   const [items, setItems] = useState<Appointment[]>([])
   const [loadError, issue] = useState('')
   const [version, reload] = useState(0)
@@ -98,6 +143,9 @@ export function useCalendar(day: string, refresh: number) {
   }, [connection, from, to, version, refresh])
   return {
     ...account,
+    connection,
+    finding,
+    login: (address?: string) => account.login(address, owner),
     origin: connection?.origin,
     items,
     loadError,

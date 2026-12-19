@@ -2,7 +2,7 @@ import React from 'react'
 import { Image, View, Text } from 'react-native'
 import Svg, { Circle, Path } from 'react-native-svg'
 import type { Connection } from './calendar'
-import type { profile } from './cloud'
+import { avatarSource, type profile } from './cloud'
 
 const ring = ['#F0C46A', '#E0705A', '#B04A9A', '#7A8CFF', '#5FB3A1']
 export function Profile({
@@ -21,7 +21,13 @@ export function Profile({
     .join('')
     .toUpperCase()
   const [failed, fail] = React.useState('')
-  const uri = identity?.avatar && connection ? connection.origin + identity.avatar : ''
+  const source = avatarSource(identity?.avatar, connection)
+  const uri = source?.uri
+  React.useEffect(() => {
+    if (!failed) return
+    const timer = setTimeout(() => fail(''), 60000)
+    return () => clearTimeout(timer)
+  }, [failed])
   const diameter = size * 0.79
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
@@ -55,12 +61,17 @@ export function Profile({
           {initials}
         </Text>
       )}
-      {!!uri && connection && failed !== uri && (
+      {source && uri && failed !== uri && (
         <Image
           key={uri}
-          source={{ uri, headers: { Authorization: 'Bearer ' + connection.token }, cache: 'reload' }}
+          source={source}
           onError={() => fail(uri)}
-          style={{ position: 'absolute', width: diameter, height: diameter, borderRadius: diameter / 2 }}
+          style={{
+            position: 'absolute',
+            width: diameter,
+            height: diameter,
+            borderRadius: diameter / 2,
+          }}
         />
       )}
     </View>
