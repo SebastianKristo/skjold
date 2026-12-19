@@ -975,6 +975,7 @@ input.range.bi::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%
 
 /* Arket «Legg i et hjem» på Hjem: samme skjermer som i oppsettet, inni et kort i stedet for hele vinduet */
 @keyframes arkInn { from { opacity: 0; } to { opacity: 1; } }
-.ark-hjem .dshell { height: 100%; width: 100%; padding-top: 6px; padding-bottom: 0; animation: arkOpp .22s cubic-bezier(.2,.8,.2,1); }
+.ark-hjem { background: #0b0b0c; }
+.ark-hjem .dshell { height: 100%; width: 100%; max-width: none; border: 0; padding-top: 6px; padding-bottom: 0; animation: arkOpp .22s cubic-bezier(.2,.8,.2,1); }
 @keyframes arkOpp { from { transform: translateY(14px); opacity: .6; } to { transform: none; opacity: 1; } }
 @media (max-width: 560px) { .ark-hjem { height: 100% !important; border-radius: 20px !important; } }

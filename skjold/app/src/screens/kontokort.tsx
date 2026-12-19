@@ -13,7 +13,7 @@ import { api } from '../lib/api';
 import { deviceName } from '../lib/store';
 
 export function KontoKort() {
-  if (hjemState.value === 'ok') sjekkSky();
+  if (hjemState.value === 'ok' || hjemState.value === 'login') sjekkSky();
   const [skjult, setSkjult] = useState(() => { try { return !!localStorage.getItem(KONTO_HOPPET); } catch { return false; } });
   if (vedlikehold.value?.aktiv) return <VedlikeholdBanner v={vedlikehold.value} />;
   if (tofaMangler.value) return (
@@ -23,7 +23,7 @@ export function KontoKort() {
       <span style="color:#f0c46a;font-size:20px">›</span>
     </a>);
   const inne = hjemState.value === 'ok';
-  if (skjult || (!inne && hjemState.value !== 'login') || (inne && koblet.value !== false)) return null;
+  if (skjult || (!inne && hjemState.value !== 'login') || (inne ? koblet.value !== false : koblet.value === true)) return null;
   const hopp = () => { try { localStorage.setItem(KONTO_HOPPET, String(Date.now())); } catch { /* privat modus */ } setSkjult(true); };
   const enhet = deviceName.value || 'enheten';
   const knapp = 'height:40px;padding:0 16px;border-radius:20px;font-size:13.5px;font-weight:600;display:flex;align-items:center;white-space:nowrap;flex-shrink:0;cursor:pointer;text-decoration:none';
