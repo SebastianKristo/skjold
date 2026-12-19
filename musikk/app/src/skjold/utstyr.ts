@@ -11,7 +11,14 @@ export function utstyr(data: unknown) {
   };
 }
 
-export type Tillegg = { id: string; navn: string; pa: boolean; modus?: string; styrke?: number };
+export const felt = [
+  ['strength', 'Styrke', 0, 100, '%'],
+  ['width', 'Bredde foran', 0, 100, '%'],
+  ['span_cm', 'Mellom høyttalerne', 20, 300, 'cm'],
+  ['dist_cm', 'Til lytteplassen', 30, 400, 'cm'],
+  ['offset_cm', 'Sideveis (+ mot venstre)', -100, 100, 'cm'],
+] as const;
+export type Tillegg = { id: string; navn: string; pa: boolean; modus?: string; styrke?: number; stereo?: Record<string, number> };
 export function tillegg(data: unknown): Tillegg[] {
   const liste = (data as { plugins?: unknown })?.plugins;
   if (!Array.isArray(liste)) throw new Error('Enheten mangler en liste over programtillegg.');
@@ -19,6 +26,7 @@ export function tillegg(data: unknown): Tillegg[] {
     && typeof p.name === 'string' && typeof p.enabled === 'boolean').map(p => ({
     id: p.id, navn: p.name, pa: p.enabled,
     ...(p.id === 'xtc' ? { modus: p.cfg?.mode === 'surround' ? 'surround' : 'stereo',
+      stereo: Object.fromEntries(felt.flatMap(([k]) => Number.isFinite(p.cfg?.[k]) ? [[k, p.cfg[k]]] : [])),
       styrke: typeof p.cfg?.surround === 'number' ? p.cfg.surround : 60 } : {}),
   }));
 }

@@ -80,7 +80,7 @@
     <key>NSBluetoothAlwaysUsageDescription</key>
     <string>Skjold Musikk finner Chromecast- og Cast-enheter i nærheten.</string>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Skjold Musikk bruker mikrofonen når du søker med stemmen.</string>
+    <string>Skjold Musikk bruker mikrofonen når du søker med stemmen eller måler rom og høyttalere.</string>
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>Skjold Musikk gjør om det du sier til søketekst.</string>
     <key>NSLocalNetworkUsageDescription</key>
