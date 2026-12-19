@@ -18,7 +18,7 @@ import { liveLoops, liveReducer } from '../../src/livePlayback';
 import { IconButton, T } from '../../src/components/ui';
 import { GlassGruppe, GlassTrykk, hasLiquidGlass } from '../../src/components/Glass';
 import { datoKapsel } from '../../src/components/visning/datoKapsel';
-import { Filmstripe, KILDE_BILDE, KILDE_INGEN, KILDE_STRIPE, STEG, type StripeSynk } from '../../src/components/visning/Filmstripe';
+import { Filmstripe, KILDE_BILDE, KILDE_INGEN, KILDE_STRIPE, IPAD_STEG, STEG, type StripeSynk } from '../../src/components/visning/Filmstripe';
 import { GlassKapsel, GlassKnapp, KapselKnapp, KNAPP } from '../../src/components/visning/Kontroller';
 import { LivePille } from '../../src/components/visning/LivePille';
 import { MerMeny, type MenyValg } from '../../src/components/visning/MerMeny';
@@ -77,13 +77,15 @@ export default function Viewer() {
   const insets = useSafeAreaInsets();
   const fokus = useIsFocused();
   const wide = useIsWide();
-  const bred = win.width >= BRED_VISNING;
+  const ipad = ipadOppsettMulig && wide && (Platform.OS !== 'ios' || Platform.isPad);
+  const bred = ipad || win.width >= BRED_VISNING;
+  const steg = ipad ? IPAD_STEG : STEG;
   const [start] = useState(() => getViewerList().findIndex((a) => a.id === id));
   const [list, setList] = useState<Asset[]>(() => start < 0 ? [] : getViewerList());
   const [index, setIndex] = useState(Math.max(0, start));
   const [zoomed, setZoomed] = useState(false);
   const [chrome, setChrome] = useState(true);
-  const [info, setInfo] = useState(() => (bred ? infoValgNa() : wide && Platform.OS === 'web'));
+  const [info, setInfo] = useState(() => !ipad && (bred ? infoValgNa() : wide && Platform.OS === 'web'));
   // Start med riktig bredde når infopanelet står ved siden av bildet, så bladingen ikke viser nabobildet før onLayout.
   const [size, setSize] = useState(() => ({ w: win.width - (wide && info ? (bred ? INFO_BREDDE : 360) : 0), h: win.height }));
   const [zoomK, setZoomK] = useState<ZoomKommando>({ n: 0, steg: 'veksle' });
@@ -177,20 +179,20 @@ export default function Viewer() {
 
   const close = useCallback(() => (router.canGoBack() ? router.back() : router.replace('/')), []);
 
-  // Brede skjermer: husk om infopanelet var åpent (på iPad leses valget etter oppstart).
+  // Brede skjermer: husk om infopanelet var åpent (iPad åpner alltid med hele bildet).
   const bredRef = useRef(bred);
   bredRef.current = bred;
   useEffect(() => {
-    if (!bred || Platform.OS === 'web') return;
+    if (ipad || !bred || Platform.OS === 'web') return;
     void getJson<boolean>(INFO_NOKKEL, true).then((v) => setInfo(Boolean(v)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const veksleInfo = useCallback(() => {
     setInfo((v) => {
-      if (bredRef.current) void setJson(INFO_NOKKEL, !v);
+      if (bredRef.current && !ipad) void setJson(INFO_NOKKEL, !v);
       return !v;
     });
-  }, []);
+  }, [ipad]);
   const zoom = useCallback((steg: ZoomKommando['steg']) => setZoomK((k) => ({ n: k.n + 1, steg })), []);
 
   // Lukk etter at bildet har fløyet eller glidd ut: uten skjermens egen toning (den ville kommet etter, og gjort det tregt).
@@ -261,7 +263,7 @@ export default function Viewer() {
   }, []);
 
   // Brede skjermer på web: filmstripen kommer fram når musa er nederst over bildet.
-  const infoBredde = bred && info ? INFO_BREDDE : 0;
+  const infoBredde = bred && info ? (ipad ? Math.min(INFO_BREDDE, win.width - 404) : INFO_BREDDE) : 0;
   useEffect(() => {
     if (Platform.OS !== 'web' || !bred) { setStripe(false); return; }
     const onMove = (e: MouseEvent) => {
@@ -442,6 +444,13 @@ export default function Viewer() {
     setChrome((c) => !c);
   }, []);
 
+  // Behold samme bildeflate under zoom. En høydeendring nullstiller ellers utsnittet.
+  const [rammeVedZoom, setRammeVedZoom] = useState(false);
+  const onZoom = useCallback((aktiv: boolean) => {
+    if (aktiv) setRammeVedZoom(chrome);
+    setZoomed(aktiv);
+  }, [chrome]);
+
   const renderPage = useCallback(({ item, index: i }: { item: Asset; index: number }) => {
     if (item.type === 'video') return <VideoPage asset={item} width={size.w} height={size.h} active={i === index && !skrubber} lav={skrubber} />;
     const fit = fitSize(item, size.w, size.h);
@@ -450,9 +459,10 @@ export default function Viewer() {
     return (
       <ZoomImage
         asset={item}
+        avrund={ipad && chrome}
         width={size.w}
         height={size.h}
-        onZoom={setZoomed}
+        onZoom={ipad ? onZoom : setZoomed}
         onTap={onTap}
         zoom={zoomK}
         aktiv={active}
@@ -475,7 +485,7 @@ export default function Viewer() {
         ) : null}
       />
     );
-  }, [size.w, size.h, index, faces, live, liveReady, holdStart, holdEnd, liveEnded, onTap, zoomK, skrubber]);
+  }, [ipad, chrome, onZoom, size.w, size.h, index, faces, live, liveReady, holdStart, holdEnd, liveEnded, onTap, zoomK, skrubber]);
 
   const phoneInfo = info && !wide;
 
@@ -666,7 +676,7 @@ export default function Viewer() {
   const stripeRef = useAnimatedRef<FlatList<Asset>>();
   const sideSv = useSharedValue(size.w);
   const kilde = useSharedValue(KILDE_INGEN);
-  const stripeX = useSharedValue(index * STEG);
+  const stripeX = useSharedValue(index * steg);
   const stripeMontert = useSharedValue(false);
   useEffect(() => { sideSv.value = size.w; }, [size.w, sideSv]);
   const synk = useMemo<StripeSynk>(() => ({ stripe: stripeRef, blading: pager, side: sideSv, kilde, x: stripeX, montert: stripeMontert }), [stripeRef, pager, sideSv, kilde, stripeX, stripeMontert]);
@@ -686,7 +696,7 @@ export default function Viewer() {
     onScroll: (e) => {
       // Stripen følger bladingen i samme bildeframe (ikke når det er stripen som styrer).
       if (kilde.value !== KILDE_STRIPE && stripeMontert.value && sideSv.value > 0) {
-        scrollTo(stripeRef, (e.contentOffset.x / sideSv.value) * STEG, 0, false);
+        scrollTo(stripeRef, (e.contentOffset.x / sideSv.value) * steg, 0, false);
       }
       if (web) runOnJS(webRull)(e.contentOffset.x);
     },
@@ -694,12 +704,15 @@ export default function Viewer() {
       if (kilde.value === KILDE_BILDE) kilde.value = KILDE_INGEN;
       runOnJS(sideFerdig)(e.contentOffset.x);
     },
-  }, [web, webRull, sideFerdig]);
+  }, [steg, web, webRull, sideFerdig]);
   const onSkrubb = useCallback((i: number) => { setSkrubber(true); setIndex(i); }, []);
   const onSkrubbSlutt = useCallback(() => setSkrubber(false), []);
   const pageHeightStyle = phoneInfo ? { height: Math.round(win.height * 0.42) } : { flex: 1 };
-  const kapsel = current ? datoKapsel(current.takenAt) : { dag: '', tid: '' };
-  const toppY = (wide ? 8 : insets.top) + 6;
+  const kapsel = current ? datoKapsel(current.takenAt, undefined, ipad) : { dag: '', tid: '' };
+  const toppY = ipad ? Math.max(insets.top, 24) + 8 : (wide ? 8 : insets.top) + 6;
+  const smal = ipad && win.width - infoBredde < 660;
+  const bunn = Math.max(20, insets.bottom);
+  const ramme = ipad && (zoomed ? rammeVedZoom : chrome) ? { marginTop: toppY + 62 + (smal ? 52 : 0), marginBottom: bunn + (list.length > 1 ? 61 : 18) } : null;
   const erBilde = current?.type === 'image';
   const personer = personerIBildet(detail?.id === current?.id ? detail : null);
   const radValg: MenyValg[] = [
@@ -746,9 +759,9 @@ export default function Viewer() {
 
   const datoKnapp = (
     <GlassTrykk onPress={bred ? veksleInfo : () => setInfo((v) => !v)} accessibilityRole="button" accessibilityLabel={`${kapsel.dag} ${kapsel.tid}. ${info && ipadOppsettMulig ? 'Skjul' : 'Vis'} info`}
-      radius={KNAPP / 2} style={{ height: KNAPP }} innhold={st.kapsel}>
-      <T weight="semibold" size={14} color="#fff" numberOfLines={1}>{kapsel.dag}</T>
-      <T size={11.5} mono color="rgba(242,242,238,0.72)" numberOfLines={1}>{kapsel.tid}</T>
+      radius={ipad ? 22 : KNAPP / 2} style={{ height: ipad ? 44 : KNAPP }} innhold={ipad ? st.ipadDato : st.kapsel}>
+      <T weight="semibold" size={ipad ? 15 : 14} style={ipad && st.ipadDag} color="#fff" numberOfLines={1}>{kapsel.dag}</T>
+      <T size={11.5} mono={!ipad} style={ipad && st.ipadTid} color={ipad ? "#fff" : "rgba(242,242,238,0.72)"} numberOfLines={1}>{kapsel.tid}</T>
     </GlassTrykk>
   );
   const livePille = isLive ? <LivePille auto={auto} spiller={live.playing !== null} onAuto={toggleLive} onHoldStart={holdStart} onHoldSlutt={holdEnd} /> : null;
@@ -767,7 +780,7 @@ export default function Viewer() {
       <StatusBar style="light" hidden={!chrome && !info} />
       <View style={wide ? { flex: 1 } : pageHeightStyle}>
         <GestureDetector gesture={lukkGest} touchAction="pan-x">
-        <View ref={flateRef} style={{ flex: 1 }} collapsable={false}>
+        <View ref={flateRef} style={[{ flex: 1 }, ramme]} collapsable={false}>
         <Animated.View style={[{ flex: 1 }, sideStil]} onLayout={onLayout}>
           {list.length ? (
             <BladeDetektor gest={web ? null : bladeGest}>
@@ -796,7 +809,7 @@ export default function Viewer() {
         </View>
         </GestureDetector>
 
-        {chrome && bred && !ipadOppsettMulig ? (
+        {chrome && bred && !ipad ? (
           <Animated.View key={`topp-${glassNokkel}`} style={[st.top, st.toppBred, { paddingTop: toppY }, chromeStil]} pointerEvents="box-none">
             <View style={st.toppVenstre} pointerEvents="box-none">
               <GlassKnapp icon="back" label="Lukk (Esc)" onPress={close} />
@@ -805,24 +818,23 @@ export default function Viewer() {
             <Verktoyrad verktoy={verktoy} />
           </Animated.View>
         ) : chrome && bred ? (
-          <Animated.View key={`topp-${glassNokkel}`} style={[st.top, st.toppBred, { paddingTop: toppY }, chromeStil]} pointerEvents="box-none">
-            <View style={[StyleSheet.absoluteFill, st.toppMidtBred, { paddingTop: toppY }]} pointerEvents="box-none">
+          <Animated.View key={`topp-${glassNokkel}`} style={[st.top, st.toppBred, { paddingTop: toppY, paddingHorizontal: 10 }, chromeStil]} pointerEvents="box-none">
+            <View style={[StyleSheet.absoluteFill, st.toppMidtBred, { paddingTop: toppY + (smal ? 52 : 0) }]} pointerEvents="box-none">
               {datoOgLive}
             </View>
             {/* Tilbake og kapselen står inntil hverandre: én glassgruppe, som i systemets verktøylinjer. */}
             <GlassGruppe style={st.toppVenstre}>
-              <GlassKnapp icon="back" label="Lukk (Esc)" onPress={close} />
-              <GlassKapsel>
-                <KapselKnapp icon="share" label="Del" onPress={() => { if (current) void A.shareAssets([current.id]); }} />
-                <KapselKnapp icon="heart" label={isFav ? 'Fjern fra favoritter (F)' : 'Favoritt (F)'} onPress={() => void toggleFav()} color={isFav ? colors.accent : '#fff'} fill={isFav ? colors.accent : undefined} />
+              <GlassKnapp icon="back" symbol="chevron.left" size={22} style={{ width: 44, height: 44 }} label="Lukk (Esc)" onPress={close} />
+              <GlassKapsel hoyde={44}>
+                <KapselKnapp hoyde={44} symbol="square.and.arrow.up" icon="share" label="Del" onPress={() => { if (current) void A.shareAssets([current.id]); }} />
+                <KapselKnapp hoyde={44} symbol={isFav ? 'heart.fill' : 'heart'} icon="heart" label={isFav ? 'Fjern fra favoritter (F)' : 'Favoritt (F)'} onPress={() => void toggleFav()} color={isFav ? colors.accent : '#fff'} fill={isFav ? colors.accent : undefined} />
               </GlassKapsel>
             </GlassGruppe>
-            <GlassKapsel>
-              <KapselKnapp icon="sliders" label={erBilde ? 'Rediger (E)' : 'Videoer kan ikke redigeres ennå'} onPress={apneRedigering} color={erBilde ? '#fff' : 'rgba(242,242,238,0.4)'} />
-              {Platform.OS === 'web' && erBilde ? <KapselKnapp icon={zoomed ? 'zoomOut' : 'zoomIn'} label={zoomed ? 'Zoom ut (−)' : 'Zoom inn (+)'} onPress={() => zoom('veksle')} /> : null}
-              <KapselKnapp icon="info" label={info ? 'Skjul info (I)' : 'Vis info (I)'} onPress={veksleInfo} aktiv={info} />
-              <KapselKnapp icon="trash" label="Slett (Delete)" onPress={() => void remove()} />
-              <KapselKnapp icon="more" label="Mer" onPress={() => setMeny(true)} />
+            <GlassKapsel hoyde={44}>
+              <KapselKnapp hoyde={44} symbol="slider.horizontal.3" icon="sliders" label={erBilde ? 'Rediger (E)' : 'Videoer kan ikke redigeres ennå'} onPress={apneRedigering} color={erBilde ? '#fff' : 'rgba(242,242,238,0.4)'} />
+              <KapselKnapp hoyde={44} symbol="info.circle" icon="info" label={info ? 'Skjul info (I)' : 'Vis info (I)'} onPress={veksleInfo} aktiv={info} />
+              <KapselKnapp hoyde={44} symbol="trash" icon="trash" label="Slett (Delete)" onPress={() => void remove()} />
+              <KapselKnapp hoyde={44} symbol="ellipsis" icon="more" label="Mer" onPress={() => setMeny(true)} />
             </GlassKapsel>
           </Animated.View>
         ) : chrome ? (
@@ -837,16 +849,16 @@ export default function Viewer() {
 
         {/* Stabelraden: under datokapselen (og LIVE-pillen), midt på. */}
         {chrome && !lysbilder && visStabel && stabel ? (
-          <Animated.View style={[st.stabel, { top: toppY + (bred && !ipadOppsettMulig ? 54 : KNAPP + 10) + (isLive && !(bred && !ipadOppsettMulig) ? 44 : 0) }, chromeStil]} pointerEvents="box-none">
+          <Animated.View style={[st.stabel, { top: toppY + (smal ? 52 : 0) + (bred && !ipadOppsettMulig ? 54 : KNAPP + 10) + (isLive && !(bred && !ipadOppsettMulig) ? 44 : 0) }, chromeStil]} pointerEvents="box-none">
             <StabelRad bilder={stabel.assets} aktivId={current?.id} forsideId={stabel.coverAssetId} maksBredde={Math.min(560, size.w - 28)} onVelg={velgIStabel} />
           </Animated.View>
         ) : null}
 
         {/* Filmstripen. iPad: alltid med kontrollene. Web og Android: når musa er nederst. */}
-        {bred && (ipadOppsettMulig ? (stripe || chrome) && !lysbilder : stripe) && list.length > 1 ? (
-          <View style={st.stripeBred} pointerEvents="box-none">
-            <Filmstripe list={list} index={index} bredde={size.w} onVelg={velg} synk={synk} onSkrubb={onSkrubb} onSkrubbSlutt={onSkrubbSlutt} />
-          </View>
+        {bred && (ipad ? chrome && !lysbilder : stripe) && list.length > 1 ? (
+          <Animated.View style={ipad ? [st.ipadStripe, { bottom: bunn + 6 }, chromeStil] : st.stripeBred} pointerEvents="box-none">
+            <Filmstripe steg={steg} list={list} index={index} bredde={size.w} onVelg={velg} synk={synk} onSkrubb={onSkrubb} onSkrubbSlutt={onSkrubbSlutt} />
+          </Animated.View>
         ) : null}
 
         {chrome && !phoneInfo && !bred ? (
@@ -864,12 +876,12 @@ export default function Viewer() {
           </Animated.View>
         ) : null}
 
-        {bred && chrome && list.length > 1 ? (
+        {bred && !ipad && chrome && list.length > 1 ? (
           <>
             {index > 0 ? <GlassKnapp icon="chevronLeft" label="Forrige (←)" size={24} onPress={() => go(-1)} style={[st.navBred, { left: 16 }]} /> : null}
             {index < list.length - 1 ? <GlassKnapp icon="chevronRight" label="Neste (→)" size={24} onPress={() => go(1)} style={[st.navBred, { right: 16 }]} /> : null}
           </>
-        ) : Platform.OS === 'web' && wide && chrome && list.length > 1 ? (
+        ) : !ipad && Platform.OS === 'web' && wide && chrome && list.length > 1 ? (
           <>
             {index > 0 ? <IconButton icon="back" label="Forrige" onPress={() => go(-1)} color="#fff" style={[st.nav, { left: 12 }]} /> : null}
             {index < list.length - 1 ? <IconButton icon="forward" label="Neste" onPress={() => go(1)} color="#fff" style={[st.nav, { right: 12 }]} /> : null}
@@ -878,7 +890,7 @@ export default function Viewer() {
       </View>
 
       {info ? (
-        <Animated.View style={bred ? [st.side, st.sideBred, bgStil] : wide ? [st.side, bgStil] : [st.sheet, { paddingBottom: insets.bottom }]}>
+        <Animated.View style={bred ? [st.side, { width: infoBredde }, ipad && { paddingTop: insets.top, paddingBottom: insets.bottom }, bgStil] : wide ? [st.side, bgStil] : [st.sheet, { paddingBottom: insets.bottom }]}>
           <InfoPanel
             detail={detail && detail.id === current?.id ? detail : null}
             loading={loading}
@@ -927,18 +939,21 @@ function BladeDetektor({ gest, children }: { gest: ReturnType<typeof Gesture.Nat
 const st = StyleSheet.create({
   hero: { position: 'absolute', overflow: 'hidden', backgroundColor: colors.card },
   top: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 14 },
+  ipadDato: { height: 44, minWidth: 148, paddingHorizontal: 15, alignItems: 'center', justifyContent: 'center' },
+  ipadDag: { fontFamily: 'System', fontWeight: '700', lineHeight: 18 },
+  ipadTid: { fontFamily: 'System', fontWeight: '600', lineHeight: 14, fontVariant: ['tabular-nums'] },
+  ipadStripe: { position: 'absolute', left: 0, right: 0 },
   toppMidt: { flex: 1, alignItems: 'center', paddingHorizontal: 8 },
   stabel: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   kapsel: { height: KNAPP, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center', minWidth: 120 },
   bunn: { position: 'absolute', left: 0, right: 0, bottom: 0, gap: 12 },
   bunnRad: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14 },
   toppBred: { justifyContent: 'space-between', paddingHorizontal: 16 },
-  toppVenstre: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  toppVenstre: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   toppMidtBred: { alignItems: 'center' },
   datoGruppe: { alignItems: 'center', gap: 8 },
   navBred: { position: 'absolute', top: '50%', marginTop: -23 },
   stripeBred: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 14, paddingBottom: 16, backgroundColor: 'rgba(0,0,0,0.45)' },
-  sideBred: { width: INFO_BREDDE },
   nav: { position: 'absolute', top: '50%', marginTop: -21, backgroundColor: 'rgba(20,20,21,0.7)' },
   side: { width: 360, borderLeftWidth: 1, borderLeftColor: colors.line },
   sheet: { flex: 1, borderTopLeftRadius: 18, borderTopRightRadius: 18, overflow: 'hidden', borderTopWidth: 1, borderColor: colors.line, backgroundColor: colors.card },

@@ -159,3 +159,9 @@ test('exif: målt størrelse snus til samme form som forhåndsvisningen', () => 
   assert.deepEqual(rettStorrelse({ w: 3024, h: 4032 }, { w: 1080, h: 1440 }), { w: 3024, h: 4032 });
   assert.deepEqual(rettStorrelse({ w: 1000, h: 1000 }, { w: 1080, h: 1440 }), { w: 1000, h: 1000 });
 });
+
+test('iPad viser hele måneden og tar med årstallet for eldre bilder', () => {
+  const na = new Date(2026, 11, 19);
+  assert.deepEqual(datoKapsel(new Date(2026, 11, 12, 23, 18).toISOString(), na, true), { dag: '12. desember', tid: '23:18' });
+  assert.equal(datoKapsel(new Date(2025, 8, 7).toISOString(), na, true).dag, '7. september 2025');
+});

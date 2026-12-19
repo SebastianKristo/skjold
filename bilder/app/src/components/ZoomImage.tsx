@@ -33,8 +33,8 @@ export function fitSize(a: Asset, w: number, h: number) {
 /** En zoom fra en knapp eller en tast. `n` øker for hver ny kommando; bare bildet som vises (`aktiv`), lytter. */
 export type ZoomKommando = { n: number; steg: 'veksle' | 'inn' | 'ut' };
 
-export const ZoomImage = memo(function ZoomImage({ asset, width, height, onZoom, onTap, overlay, onHoldStart, onHoldEnd, zoom, aktiv, lav }: {
-  asset: Asset; width: number; height: number; onZoom?: (zoomed: boolean) => void; onTap?: () => void; overlay?: ReactNode;
+export const ZoomImage = memo(function ZoomImage({ asset, width, height, avrund, onZoom, onTap, overlay, onHoldStart, onHoldEnd, zoom, aktiv, lav }: {
+  asset: Asset; width: number; height: number; avrund?: boolean; onZoom?: (zoomed: boolean) => void; onTap?: () => void; overlay?: ReactNode;
   onHoldStart?: () => void; onHoldEnd?: () => void; zoom?: ZoomKommando; aktiv?: boolean; lav?: boolean;
 }) {
   const scale = useRef(new Animated.Value(1)).current;
@@ -204,7 +204,7 @@ export const ZoomImage = memo(function ZoomImage({ asset, width, height, onZoom,
 
   return (
     <View ref={ref} style={{ width, height, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }} {...pan.panHandlers}>
-      <Animated.View style={{ width: fit.w, height: fit.h, transform: [{ translateX: tx }, { translateY: ty }, { scale }] }}>
+      <Animated.View style={{ width: fit.w, height: fit.h, ...(avrund && !zoomed && fit.w < width - 2 ? { overflow: 'hidden', borderRadius: 18 } : {}), transform: [{ translateX: tx }, { translateY: ty }, { scale }] }}>
         <AssetImage id={asset.id} kind={lav ? 'thumb' : 'preview'} thumbhash={asset.thumbhash} fit="contain" />
         {!zoomed ? overlay : null}
       </Animated.View>

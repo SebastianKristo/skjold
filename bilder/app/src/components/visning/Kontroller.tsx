@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { SymbolView, type SFSymbol } from 'expo-symbols';
+import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Pressable } from '../Trykk';
 import { colors } from '../../theme';
 import { Glass, GlassTrykk, hasLiquidGlass } from '../Glass';
@@ -20,13 +21,15 @@ const KAPSEL_KANT = 6;
 export const kapselBredde = (n: number) => n * KAPSEL_KNAPP_B + 2 * KAPSEL_KANT;
 
 /** Rund glassknapp med ett ikon. */
-export function GlassKnapp({ icon, label, onPress, color = '#fff', fill, size = 21, style, disabled }: {
-  icon: IconName; label: string; onPress?: () => void; color?: string; fill?: string; size?: number; style?: StyleProp<ViewStyle>; disabled?: boolean;
+export function GlassKnapp({ icon, label, onPress, color = '#fff', fill, size = 21, symbol, style, disabled }: {
+  icon: IconName; label: string; onPress?: () => void; color?: string; fill?: string; size?: number; symbol?: SFSymbol; style?: StyleProp<ViewStyle>; disabled?: boolean;
 }) {
   return (
     <GlassTrykk onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} hitSlop={6}
       radius={RUND} style={[s.rund, style]} innhold={s.midt}>
-      <Icon name={icon} size={size} color={color} fill={fill} />
+      {symbol && Platform.OS === 'ios'
+        ? <SymbolView name={symbol} size={size} weight="bold" tintColor={color} />
+        : <Icon name={icon} size={size} color={color} fill={fill} />}
     </GlassTrykk>
   );
 }
@@ -44,11 +47,13 @@ export function GlassKapsel({ children, style, hoyde = KNAPP }: { children: Reac
 }
 
 /** Ikonknapp inne i en kapsel. På iOS 26 svarer kapselglasset på trykket; reserven dempes litt. */
-export function KapselKnapp({ icon, label, onPress, color = '#fff', fill, aktiv, hoyde = KNAPP }: { icon: IconName; label: string; onPress?: () => void; color?: string; fill?: string; aktiv?: boolean; hoyde?: number }) {
+export function KapselKnapp({ icon, label, onPress, color = '#fff', fill, aktiv, symbol, hoyde = KNAPP }: { icon: IconName; label: string; onPress?: () => void; color?: string; fill?: string; aktiv?: boolean; symbol?: SFSymbol; hoyde?: number }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: aktiv }} hitSlop={4}
-      trykk={!hasLiquidGlass} style={(st) => [s.kapselKnapp, { height: hoyde }, st.pressed && !hasLiquidGlass && { opacity: 0.6 }]}>
-      <Icon name={icon} size={21} color={aktiv ? colors.accent : color} fill={fill} />
+      trykk={!hasLiquidGlass} style={(st) => [s.kapselKnapp, { height: hoyde }, symbol && { width: 50 }, st.pressed && !hasLiquidGlass && { opacity: 0.6 }]}>
+      {symbol && Platform.OS === 'ios'
+        ? <SymbolView name={symbol} size={22} weight="semibold" tintColor={aktiv ? colors.accent : color} />
+        : <Icon name={icon} size={21} color={aktiv ? colors.accent : color} fill={fill} />}
     </Pressable>
   );
 }
