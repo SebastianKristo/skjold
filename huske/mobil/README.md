@@ -80,6 +80,6 @@ Test også redusert gjennomsiktighet på iOS.
 
 ## Appikon og haptikk
 
-Expo bruker assets/icon.png på iOS og som vanlig ikon. Android bruker også assets/adaptive.png på hvit bakgrunn.
+Expo bruker assets/icon.png på iOS og som vanlig ikon. Android bruker også assets/adaptive.png på varm, lys bakgrunn med ekstra marg til ikonmasken.
 Test at det nye ikonet vises etter en oppgradering. Kontroller fanevalg, datovalg, knapper og avkrysning
 på fysiske telefoner med og uten systemhaptikk. Nettversjonen bruker ikke vibrasjon.
