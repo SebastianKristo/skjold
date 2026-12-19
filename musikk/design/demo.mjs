@@ -45,6 +45,9 @@ export async function lanFetch(url, init = {}) {
   const b = JSON.parse(init.body || '{}');
   if (p === '/jsonrpc.js') {
     const [spiller, [cmd, mål]] = b.params;
+    if (cmd === 'players' && hostname === 'lyrion.local') {
+      return svar({result:{players_loop:[{playerid:'radio-demo',name:'Hytteradio',model:'baby',connected:1}]}});
+    }
     if (cmd === 'sync') {
       if (mål === '-') forlat(spiller);
       else {

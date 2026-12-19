@@ -22,6 +22,14 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'lokal-lyrion',
+    versjon: '0.3.9',
+    tittel: 'Finn Squeezebox på et annet nett',
+    tekst: 'Hvis radioen mangler under Andre høyttalere, kan du lime inn den lokale nettadressen til Lyrion. Innstillingene hjemme forblir uendret.',
+    illustrasjon: 'adresse',
+    plattformer: ['ios', 'android'],
+  },
+  {
     id: 'lyd-soner',
     versjon: '0.3.8',
     tittel: 'Velg rom og finjuster lyden',
