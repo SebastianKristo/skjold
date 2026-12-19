@@ -30,3 +30,17 @@ test('åpner semester med fag på en ny enhet, men respekterer manuelt valg', ()
   assert.equal(velgSemester(liste, '', new Set(liste), nå), nå);
   assert.equal(velgSemester([], '', new Set(liste), nå), undefined);
 });
+
+import { kapittel, startblokker } from '../src/skole.mjs';
+import { segments } from '../src/columns.js';
+
+test('forelesning har redigerbare kapitler med egne kolonner og unike blokker', () => {
+  let i = 0;
+  const uid = () => String(++i);
+  const ark = [...startblokker('forelesning',uid), ...kapittel(uid,2)];
+  const grupper = segments(ark).filter(s => s.kind === 'cols');
+  assert.equal(grupper.length,2);
+  assert.deepEqual(grupper[0].widths,[.35,.65]);
+  assert.equal(new Set(ark.map(b => b.id)).size,ark.length);
+  assert.equal(startblokker('notat',uid)[0].text,'');
+});

@@ -24,3 +24,23 @@ export function velgSemester(perioder, valgt, medFag, nå = semester()) {
   const aktive = perioder.filter(t => medFag.has(t));
   return aktive.includes(nå) ? nå : aktive[0] || perioder[0];
 }
+
+// Vanlige Notes-blokker slik at kapitlene kan flyttes, redigeres og eksporteres.
+export function kapittel(uid, nummer) {
+  const cg = uid();
+  return [
+    { type:'h2', text:'Kapittel ' + nummer },
+    { type:'h3', text:'Begreper', cg, ci:0, cw:.35 },
+    { type:'p', hint:'Begrep og betydning', cg, ci:0 },
+    { type:'callout', icon:'❓', hint:'Spørsmål', cg, ci:0 },
+    { type:'h3', text:'Notater', cg, ci:1, cw:.65 },
+    { type:'p', hint:'Skriv notater her …', cg, ci:1 },
+    { type:'h3', text:'Oppsummering' },
+    { type:'callout', icon:'📌', hint:'Hva vil du huske?' }
+  ].map(b => ({ id:uid(), text:'', ...b }));
+}
+
+export function startblokker(type, uid) {
+  if (type !== 'forelesning') return [{ id:uid(), type:'p', text:'' }];
+  return [{ id:uid(), type:'callout', text:'', icon:'💡', hint:'Hovedpoenget i forelesningen' }, ...kapittel(uid,1)];
+}

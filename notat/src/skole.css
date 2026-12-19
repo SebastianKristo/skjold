@@ -45,3 +45,30 @@
 .sk .sk-periode select { font-weight:600 }
 .sk-tabell { margin-top:10px }
 .sk > .sk-linje:has(h3) { margin-top:22px }
+.sk dialog { padding:0; width:min(460px,92vw); max-height:84dvh; border:0; border-radius:20px; color:var(--text); background:var(--s1); box-shadow:0 16px 70px #0004 }
+.sk dialog::backdrop { background:#0007 }
+.sk dialog strong { font-size:21px; margin-bottom:6px }
+.sk dialog form { padding:clamp(16px,4vw,28px); gap:14px }
+.sk dialog input { background:var(--bg); margin-top:5px }
+.sk dialog .sk-linje { margin:6px 0 0 }
+.sk-meta { display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:center; gap:12px 24px; font-size:14px; padding:16px 0; border-block:1px solid var(--line2) }
+.sk-meta dt,.sk summary { color:var(--muted2) }
+.sk-meta dd { margin:0 }
+.sk-meta b,.sk-kort em,.sk-tabell em { padding:3px 7px; background:var(--accent-bg); color:var(--accent-fg); font:inherit; font-size:12px; border-radius:6px; letter-spacing:0 }
+.sk summary { cursor:pointer; padding:6px 0 }
+.sk h3 small { display:inline; margin-left:12px; font-weight:400 }
+.sk-kapittel { border-radius:10px; padding:10px 15px; background:none; border:1px solid var(--line2); color:var(--muted2); font:inherit; cursor:pointer }
+.sk-kapittel:hover { background:var(--s2) }
+.page-body[data-skole] { container-type:inline-size }
+.page-body[data-skole] .page-head { display:flex; align-items:center; gap:14px; flex-wrap:wrap }
+.page-body[data-skole] .cols { margin-block:12px 24px }
+.page-body[data-skole] .col-gap > span { width:1px; background:var(--line2) }
+.sk-kort b,.sk-tabell b { flex-wrap:wrap }
+@container (max-width:560px) {
+  .page-body[data-skole] > .cols { flex-direction:column; align-items:stretch }
+  .page-body[data-skole] > .cols > .col { flex:none !important }
+  .page-body[data-skole] > .cols > .col-gap { display:none }
+}
+.sk-handlinger > :first-child { margin-right:auto }
+.sk-handlinger > button:not(.sk-ny):not([aria-pressed=true]) { background:transparent; color:var(--text3); padding-inline:7px }
+.sk-handlinger > button:not(.sk-ny):hover { background:var(--s2) }

@@ -3,6 +3,13 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'skole-forelesning',
+    versjon: '1.2.20',
+    tittel: 'Ny mal for forelesningsnotater',
+    tekst: 'Samle hovedpoeng, begreper, spørsmål og notater i kapitler med hver sin oppsummering. På smale skjermer står feltene under hverandre.',
+    illustrasjon: 'skriveside',
+  },
+  {
     id: 'startvalg-tom-side',
     versjon: '1.2.19',
     tittel: 'Mer plass til notatet',
