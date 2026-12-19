@@ -1,5 +1,12 @@
 # Skjold Torden – nytt
 
+## 0.10.13 (19.12.2026) · Knapper og menyer på iPad
+
+- **Sidepanel og kart.** Knappene blir på samme kontrollflate og følger vinduet uten å byttes ut under overgangen.
+- **Raskere søkeknapper.** Avbryt-knappen holder plassen ved kanten og tones raskere inn og ut.
+- **Stedsmenyen.** Rediger liste og Enheter bruker den blågrå værflaten i stedet for svarte flater.
+- **Innstillinger.** Den doble stedsvelgeren er borte. Profil, værverktøy og innstillinger er samlet på én ny side med kompakte kort og Skjold-tjenestene øverst til høyre.
+
 ## 0.10.12 (19.12.2026) · Mer vær på iPad
 
 - **Raskere sidepanel.** Åpning og lukking går raskere, med samme myke overgang og støtte for «Reduser bevegelse».

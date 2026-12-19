@@ -80,13 +80,6 @@ struct TVRot: View {
             // Ikke mål hele dashbordet på nytt manuelt for hvert steg i en animert Layout.
             TVSider(valgt: $valgt, tilListe: {}, bred: true, sidepanelBevegerSeg: sidepanelBevegerSeg)
                 .frame(width: vaerbredde)
-                .overlay(alignment: .topLeading) {
-                    TVGlassKnapp(ikon: "sidebar.leading", navn: "Vis stedslisten", storrelse: 46, handling: byttSidepanel)
-                        .padding(.leading, 16).padding(.top, 12)
-                        .opacity(sidepanelSkjult ? 1 : 0)
-                        .allowsHitTesting(sidepanelSkjult)
-                        .accessibilityHidden(!sidepanelSkjult)
-                }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
 
             // Panelet beholder fast bredde og samme forekomst. Bare posisjonen animeres;
@@ -95,7 +88,7 @@ struct TVRot: View {
                 TVStedsliste(zoom: zoom, apne: { id in
                     withAnimation(reduserBevegelse ? nil : .easeInOut(duration: 0.25)) { valgt = id }
                     visSted = true
-                }, valgt: valgt, smal: true, lukkSidepanel: byttSidepanel)
+                }, valgt: valgt, smal: true, sidepanelSynlig: !sidepanelSkjult)
                 .frame(width: panelbredde - 1)
                 Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1).ignoresSafeArea()
             }
@@ -105,12 +98,19 @@ struct TVRot: View {
             .allowsHitTesting(!sidepanelSkjult)
             .accessibilityHidden(sidepanelSkjult)
             .zIndex(1)
+
+            // Én knapp i samme koordinatsystem som panelet. Den flyttes med panelet,
+            // i stedet for at to glassknapper toner inn og ut på forskjellige steder.
+            TVGlassKnapp(ikon: "sidebar.leading",
+                         navn: sidepanelSkjult ? "Vis stedslisten" : "Skjul stedslisten",
+                         storrelse: 46, handling: byttSidepanel)
+                .padding(.top, 8)
+                .offset(x: sidepanelSkjult ? 16 : panelbredde - 1 - 16 - 46)
+                .accessibilityIdentifier("torden.sidepanel")
+                .zIndex(2)
         }
-        // Bind animasjonen til visningstilstanden også her, slik at ramme og offset får samme
-        // animasjon selv om et annet varsel fra lagring eller værdata kommer i samme oppdatering.
-        .animation(reduserBevegelse ? nil : sidepanelAnimasjon, value: sidepanelSkjult)
         .id(tempEnhet + vindEnhet)
-        .background(Color(hex: "#1a1f27").ignoresSafeArea())
+        .background(T.vaerPanelBunn.ignoresSafeArea())
     }
 
     private func byttSidepanel() {
@@ -125,10 +125,10 @@ struct TVRot: View {
             }
             return
         }
-        // Den samme SwiftUI-fjæren styrer panelets forskyvning og værvisningens ramme.
-        // Bakgrunnen og symbolene får hvile til layouten er ferdig. Nytt trykk kan snu fjæra underveis.
+        // Én transaksjon styrer knappen, panelet og værvisningens ramme.
+        // Bakgrunnen og symbolene får hvile mens layouten endres. Nytt trykk kan snu bevegelsen.
         sidepanelBevegerSeg = true
-        withAnimation(sidepanelAnimasjon, completionCriteria: .removed) {
+        withAnimation(sidepanelAnimasjon, completionCriteria: .logicallyComplete) {
             sidepanelSkjult.toggle()
         } completion: {
             if generasjon == sidepanelGenerasjon { sidepanelBevegerSeg = false }
@@ -139,7 +139,7 @@ struct TVRot: View {
         #if targetEnvironment(macCatalyst)
         return .smooth(duration: 0.35, extraBounce: 0)
         #else
-        return .smooth(duration: 0.36, extraBounce: 0)
+        return .easeInOut(duration: 0.28)
         #endif
     }
 

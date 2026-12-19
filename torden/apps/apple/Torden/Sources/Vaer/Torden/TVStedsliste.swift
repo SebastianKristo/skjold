@@ -16,7 +16,9 @@ struct TVStedsliste: View {
     var valgt: String? = nil
     /// Lista står i et smalt sidepanel (Mac og iPad på tvers): litt mindre tekst.
     var smal: Bool = false
-    var lukkSidepanel: (() -> Void)? = nil
+    /// Bare oppgitt i bred visning. Selve sidepanelknappen ligger i TVRot.
+    var sidepanelSynlig: Bool? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduserBevegelse
     @State private var sok: String = ""
     @State private var treff: [WxPlace] = []
     @State private var sokFeil: Bool = false
@@ -41,8 +43,7 @@ struct TVStedsliste: View {
         let data: TVData = TVData.shared
         let steder: [WxPlace] = data.steder(store)
         ZStack(alignment: .bottom) {
-            LinearGradient(colors: [Color(hex: "#232a35"), Color(hex: "#1a1f27")], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
+            T.vaerPanelBakgrunn.ignoresSafeArea()
             VStack(spacing: 0) {
                 if smal {
                     listeHode.padding(.horizontal, 16).padding(.top, 8)
@@ -51,7 +52,7 @@ struct TVStedsliste: View {
                     }
                 }
                 if redigerer {
-                    redigering
+                    redigering.transition(.opacity)
                 } else {
                     ZStack(alignment: .bottom) {
                         ScrollView {
@@ -83,11 +84,15 @@ struct TVStedsliste: View {
                             sokefelt.padding(.horizontal, 16).padding(.bottom, 8)
                         }
                     }
+                    .transition(.opacity)
                 }
             }
         }
         .foregroundStyle(Color.white)
         .preferredColorScheme(.dark)
+        .onChange(of: sidepanelSynlig) { _, synlig in
+            if synlig == false { sokFokus = false }
+        }
         .task(id: sok) { await sokEtter(sok) }
         .sheet(isPresented: $visEnheter) { TVEnheterArk() }
         .sheet(item: $forhand) { p in
@@ -100,7 +105,7 @@ struct TVStedsliste: View {
             .environment(torden)
         }
         .sheet(isPresented: $visMer) {
-            WxPlacesSheet22().presentationDetents([.large]).tordenArkBakgrunn(Color(hex: "#17191e"))
+            TordenInnstillingerArk().presentationDetents([.large])
                 .environment(store).environment(torden)
         }
         .fullScreenCover(isPresented: $visForrige) {
@@ -119,14 +124,12 @@ struct TVStedsliste: View {
                 .lineLimit(1).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
             if !redigerer { meny }
-            if let lukkSidepanel {
-                TVGlassKnapp(ikon: "sidebar.leading", navn: "Skjul stedslisten", storrelse: 46) {
-                    sokFokus = false
-                    lukkSidepanel()
-                }
+            if sidepanelSynlig != nil {
+                // Behold plassen i panelet mens den ene knappen i TVRot beveger seg.
+                Color.clear.frame(width: 46, height: 46)
+                    .allowsHitTesting(false).accessibilityHidden(true)
             }
         }
-        .tordenGlassGruppe(avstand: 10)
     }
 
     /* ---------- Kortene ---------- */
@@ -205,7 +208,7 @@ struct TVStedsliste: View {
 
     private var meny: some View {
         Menu {
-            Button { Haptics.shared.tap(); redigerer = true } label: { Label("Rediger liste", systemImage: "pencil") }
+            Button { byttRedigering(true) } label: { Label("Rediger liste", systemImage: "pencil") }
             Button {
                 store.openLink(UIApplication.openNotificationSettingsURLString)
             } label: { Label("Varsler", systemImage: "bell.badge") }
@@ -221,7 +224,7 @@ struct TVStedsliste: View {
             }
             Section {
                 Button { visForrige = true } label: { Label("Forrige værside", systemImage: "rectangle.stack") }
-                Button { visMer = true } label: { Label("Torden-menyen", systemImage: "line.3.horizontal") }
+                Button { visMer = true } label: { Label("Torden-innstillinger", systemImage: "gearshape") }
             }
         } label: {
             Image(systemName: "ellipsis")
@@ -239,69 +242,111 @@ struct TVStedsliste: View {
 
     /* ---------- Rediger liste ---------- */
 
+    @ViewBuilder
     private var redigering: some View {
-        NavigationStack {
-            List {
-                ForEach(store.weatherPlaces) { s in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(s.name).font(.system(size: 17, weight: .semibold))
-                        if !s.region.isEmpty { Text(s.region).font(.system(size: 13)).foregroundStyle(Color.white.opacity(0.6)) }
+        if smal {
+            // Behold panelets egen flate. Et NavigationStack her lager en ny, svart
+            // systemflate over værbakgrunnen og flytter kontrollene under overgangen.
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 8) {
+                    Text("Rediger liste").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 4)
+                    Button { byttRedigering(false) } label: {
+                        Text("Ferdig").font(.callout.weight(.semibold))
+                            .padding(.horizontal, 14).frame(minHeight: 44)
+                            .tordenGlass(Capsule(), interaktiv: true) { v in
+                                v.background(.ultraThinMaterial, in: Capsule())
+                            }
                     }
-                    .padding(.vertical, 4)
+                    .buttonStyle(.plain)
                 }
-                .onMove { fra, til in store.moveWeatherPlaces(from: fra, to: til) }
-                .onDelete { rader in
-                    for i in rader {
-                        if i < store.weatherPlaces.count { store.removeWeatherPlace(store.weatherPlaces[i]) }
+                .padding(.horizontal, 16).padding(.top, 10)
+                redigerListe
+            }
+        } else {
+            NavigationStack {
+                redigerListe
+                    .navigationTitle("Rediger liste")
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Ferdig") { byttRedigering(false) }
+                        }
                     }
+            }
+        }
+    }
+
+    private var redigerListe: some View {
+        List {
+            ForEach(store.weatherPlaces) { s in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(s.name).font(.system(size: 17, weight: .semibold))
+                    if !s.region.isEmpty { Text(s.region).font(.system(size: 13)).foregroundStyle(T.dempet) }
+                }
+                .padding(.vertical, 4)
+                .listRowBackground(T.vaerPanelTopp.opacity(0.8))
+            }
+            .onMove { fra, til in store.moveWeatherPlaces(from: fra, to: til) }
+            .onDelete { rader in
+                for i in rader {
+                    if i < store.weatherPlaces.count { store.removeWeatherPlace(store.weatherPlaces[i]) }
                 }
             }
-            .environment(\.editMode, .constant(.active))
-            .scrollContentBackground(.hidden)
-            .navigationTitle("Rediger liste")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Ferdig") { Haptics.shared.tap(); redigerer = false }
-                }
-            }
+        }
+        .listStyle(.insetGrouped)
+        .environment(\.editMode, .constant(.active))
+        .scrollContentBackground(.hidden)
+        .background {
+            if !smal { T.vaerPanelBakgrunn.ignoresSafeArea() }
+        }
+    }
+
+    private func byttRedigering(_ verdi: Bool) {
+        Haptics.shared.tap()
+        sokFokus = false
+        withAnimation(reduserBevegelse ? nil : .easeOut(duration: 0.16)) {
+            redigerer = verdi
         }
     }
 
     /* ---------- Søk ---------- */
 
     private var sokefelt: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.white.opacity(0.7))
-                TextField("", text: $sok, prompt: Text("Søk etter et sted").foregroundStyle(Color.white.opacity(0.55)))
-                    .focused($sokFokus)
-                    .submitLabel(.search)
-                    .autocorrectionDisabled()
-                    .font(.system(size: 17))
-                if !sok.isEmpty {
-                    Button { sok = "" } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(Color.white.opacity(0.6))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Tøm søket")
+        let visAvbryt = sokFokus || !sok.isEmpty
+        return HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .semibold)).foregroundStyle(T.dempet)
+            TextField("", text: $sok, prompt: Text("Søk etter et sted").foregroundStyle(Color.white.opacity(0.55)))
+                .focused($sokFokus)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                .font(.system(size: 17))
+            if !sok.isEmpty {
+                Button { sok = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Color.white.opacity(0.6))
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Tøm søket")
             }
-            .padding(.horizontal, 16)
-            .frame(height: 50)
-            .tordenGlass(Capsule(), interaktiv: true) { v in
-                v.background(.ultraThinMaterial, in: Capsule())
-                    .overlay(Capsule().stroke(Color.white.opacity(0.16), lineWidth: 1))
-            }
-            if sokFokus || !sok.isEmpty {
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 50)
+        .tordenGlass(Capsule(), interaktiv: true) { v in
+            v.background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.16), lineWidth: 1))
+        }
+        .padding(.trailing, visAvbryt ? 60 : 0)
+        // Avbryt står fast ved kanten. Ingen glassmorfing eller skalering som
+        // henger igjen mens tastaturet og søkefeltet endrer størrelse.
+        .overlay(alignment: .trailing) {
+            if visAvbryt {
                 TVGlassKnapp(ikon: "xmark", navn: "Avbryt søket", storrelse: 50) {
                     sok = ""
                     sokFokus = false
                 }
-                .transition(.scale.combined(with: .opacity))
+                .transition(.opacity)
             }
         }
-        .tordenGlassGruppe(avstand: 10)
-        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: sokFokus)
+        .animation(reduserBevegelse ? nil : .easeOut(duration: 0.16), value: visAvbryt)
     }
 
     @ViewBuilder
@@ -424,6 +469,7 @@ struct TVEnheterArk: View {
                     .pickerStyle(.inline)
                     .labelsHidden()
                 }
+                .listRowBackground(T.vaerPanelTopp.opacity(0.8))
                 Section("Vind") {
                     Picker("Vind", selection: $vind) {
                         Text("Meter per sekund (m/s)").tag("ms")
@@ -432,6 +478,7 @@ struct TVEnheterArk: View {
                     .pickerStyle(.inline)
                     .labelsHidden()
                 }
+                .listRowBackground(T.vaerPanelTopp.opacity(0.8))
                 Section {
                     LabeledContent("Nedbør", value: "mm (snø i cm)")
                     LabeledContent("Trykk", value: "hPa")
@@ -439,7 +486,10 @@ struct TVEnheterArk: View {
                 } footer: {
                     Text("Enhetene gjelder den nye værsiden.")
                 }
+                .listRowBackground(T.vaerPanelTopp.opacity(0.8))
             }
+            .scrollContentBackground(.hidden)
+            .background { T.vaerPanelBakgrunn.ignoresSafeArea() }
             .navigationTitle("Enheter")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -450,6 +500,7 @@ struct TVEnheterArk: View {
         }
         .preferredColorScheme(.dark)
         .presentationDetents([.medium, .large])
+        .tordenArkBakgrunn(T.vaerPanelBunn)
     }
 }
 
