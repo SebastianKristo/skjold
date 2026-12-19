@@ -1,3 +1,4 @@
+import { useFarger } from '../Palett';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Pressable } from './Trykk';
@@ -26,7 +27,8 @@ import { useFremTilbake, useToppvalg, ToppfeltAktiv, type ToppIkon } from '../to
 import { SearchOverlay } from './SearchPanel';
 import { OpplastingStatus, velgOgLastOpp } from '../backup/webOpplasting';
 import { TopBar } from './TopBar';
-import { BottomInset, ipadOppsettMulig, NativeTabsAktiv, nativeTabsMulig, SidebarLayout, SidepanelPlass, useNativeTabs } from './layout';
+import Svg, { Rect } from 'react-native-svg';
+import { androidOppsett as android, BottomInset, ipadOppsettMulig, NativeTabsAktiv, nativeTabsMulig, SidebarLayout, SidepanelPlass, useNativeTabs } from './layout';
 
 export { NativeTabsAktiv, nativeTabsMulig };
 
@@ -197,6 +199,7 @@ export function Shell({ children }: { children: ReactNode }) {
 }
 
 function AndroidFaner({ main, search, path, bottom }: { main: Nav[]; search: Nav; path: string; bottom: number }) {
+  const colors = useFarger();
   const { width, fontScale } = useWindowDimensions();
   const { left, right } = useSafeAreaInsets();
   const valgt = main.findIndex((t) => t.match(path));
@@ -206,7 +209,7 @@ function AndroidFaner({ main, search, path, bottom }: { main: Nav[]; search: Nav
     <View style={[s.dock, { bottom, left: left + 12, right: right + 12, gap: faneAvstand }]} pointerEvents="box-none" accessibilityRole="tablist">
       <View style={[s.flyter, s.faner]}>
         {valgt >= 0 && (
-          <Animated.View pointerEvents="none" layout={flyttFane} style={[s.markor, { left: 8 + venstre, width: bredder[valgt] }]} />
+          <Animated.View pointerEvents="none" layout={flyttFane} style={[s.markor, { backgroundColor: colors.accentSoft, left: 8 + venstre, width: bredder[valgt] }]} />
         )}
         {main.map((t, i) => {
           const on = valgt === i;
@@ -224,14 +227,13 @@ function AndroidFaner({ main, search, path, bottom }: { main: Nav[]; search: Nav
       </View>
       <Pressable onPress={() => sok ? focusSearchField() : router.navigate(search.href as never)}
         style={[s.flyter, s.androidSok]} accessibilityRole="tab" accessibilityState={{ selected: sok }} accessibilityLabel="Søk">
-        {sok && <View pointerEvents="none" style={[s.markor, { width: 40 }]} />}
+        {sok && <View pointerEvents="none" style={[s.markor, { backgroundColor: colors.accentSoft, width: 40 }]} />}
         <Icon name="search" size={24} color={sok ? colors.accentLight : colors.text} strokeWidth={2.2} />
       </Pressable>
     </View>
   );
 }
 
-const android = Platform.OS === 'android' || process.env.EXPO_PUBLIC_FOLD_OPPSETT === '1';
 const snarveier: Nav[] = [
   TABS[1]!,
   ...SIDE_LIB.filter(t => t.href === '/favoritter'),
@@ -240,6 +242,7 @@ const snarveier: Nav[] = [
 ];
 
 function AndroidSidemeny({ main, path, bredde }: { main: Nav[]; path: string; bredde: number }) {
+  const colors = useFarger();
   // Bibliotek matcher også undersidene. Marker bare den mest spesifikke snarveien.
   const valgt = snarveier.find(t => t.match(path)) ?? main.find(t => t.match(path));
   return (
@@ -247,14 +250,21 @@ function AndroidSidemeny({ main, path, bredde }: { main: Nav[]; path: string; br
       contentContainerStyle={{ paddingVertical: 12, gap: 6, alignItems: 'center' }} accessibilityRole="tablist">
       {[...main, ...snarveier].map(t => {
         const aktiv = valgt === t;
-        const farge = aktiv ? colors.text : colors.tabLabel;
+        const farge = aktiv ? colors.accentLight : colors.tabLabel;
         return (
           <View key={t.href} style={{ width: bredde, alignItems: 'center' }}>
             {t.href === '/utforsk' && <View style={{ width: 28, height: 1, backgroundColor: colors.faint, marginVertical: 10 }} />}
             <Pressable accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: aktiv }}
               onPress={() => aktiv && path === '/utforsk' ? focusSearchField() : router.navigate(t.href as never)}
               style={{ width: '100%', alignItems: 'center', paddingVertical: 6, gap: 4 }}>
-              <View style={{ width: 60, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: aktiv ? colors.railSelected : 'transparent' }}>
+              <View style={{ width: 60, height: 32, alignItems: 'center', justifyContent: 'center' }}>
+                {aktiv && (
+                  <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+                    <Svg width={60} height={32} accessible={false}>
+                      <Rect width={60} height={32} rx={16} ry={16} fill={colors.accentSoft} />
+                    </Svg>
+                  </View>
+                )}
                 <Icon name={t.icon} size={22} strokeWidth={aktiv ? 2.3 : 1.9} color={farge} />
               </View>
               <T size={12} weight={aktiv ? 'semibold' : 'medium'} color={farge} style={{ textAlign: 'center' }}>{t.label}</T>
@@ -277,13 +287,13 @@ function PhoneShell({ children }: { children: ReactNode }) {
   const [main, search] = [TABS.filter((t) => t.href !== '/utforsk'), TABS.find((t) => t.href === '/utforsk')!];
   const searchOn = search.match(path);
   return (
-    <View style={[{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg }, skinne ? {
+    <View style={[{ flex: 1, backgroundColor: colors.bg }, skinne ? {
       paddingLeft: insets.left, paddingRight: insets.right, paddingTop: insets.top, backgroundColor: colors.card2,
     } : null]}>
-      {skinne && !sel.active ? <AndroidSidemeny main={main} path={path} bredde={skinne} /> : null}
-      <View style={{ flex: 1, marginLeft: sel.active ? skinne : 0 }}>
-        {skinne && !sel.active ? <TopBar /> : null}
-        <View style={[{ flex: 1 }, skinne ? { borderTopLeftRadius: 24, overflow: 'hidden' } : null]}>
+      {skinne && !sel.active ? <TopBar sidemeny /> : null}
+      <View style={{ flex: 1, flexDirection: 'row' }}>
+        {skinne && !sel.active ? <AndroidSidemeny main={main} path={path} bredde={skinne} /> : null}
+        <View style={[{ flex: 1, marginLeft: sel.active ? skinne : 0 }, skinne ? { borderTopLeftRadius: 24, overflow: 'hidden' } : null]}>
           <SidebarLayout.Provider value={!!skinne}>
             <SidepanelPlass.Provider value={plass}>
               <BottomInset.Provider value={skinne ? insets.bottom : BAR_H + bottom + 14}>{children}</BottomInset.Provider>

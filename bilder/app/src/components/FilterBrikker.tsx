@@ -1,8 +1,9 @@
+import { useFarger } from '../Palett';
 import { useEffect, useRef, type ComponentRef } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Pressable } from './Trykk';
 import { nullstillFilter, settFilter, settSortering, useBibliotekFilter } from '../bibliotekFilter';
-import { beskrivelse, erAktiv, FILTRE, SORTERINGER, sorteringValg } from '../bibliotekFilterLogikk';
+import { filterForskyvning, beskrivelse, erAktiv, FILTRE, SORTERINGER, sorteringValg } from '../bibliotekFilterLogikk';
 import { colors, fonts, space } from '../theme';
 import { Ark } from './Ark';
 import { Icon, type IconName } from './Icon';
@@ -16,10 +17,11 @@ import { T } from './ui';
 /** Høyden på raden med brikker (med luft over og under). */
 export const FILTER_H = 52;
 
-function Brikke({ tekst, ikon, paa, onPress, pil, etikett, onPlass }: { tekst: string; ikon?: IconName; paa: boolean; onPress: () => void; pil?: boolean; etikett?: string; onPlass?: (x: number) => void }) {
+function Brikke({ tekst, ikon, paa, onPress, pil, etikett, onPlass }: { tekst: string; ikon?: IconName; paa: boolean; onPress: () => void; pil?: boolean; etikett?: string; onPlass?: (slutt: number) => void }) {
+  const colors = useFarger();
   return (
-    <Pressable onPress={onPress} onLayout={onPlass ? (e) => onPlass(e.nativeEvent.layout.x) : undefined} accessibilityRole={pil ? 'button' : 'radio'} accessibilityState={pil ? undefined : { checked: paa }} accessibilityLabel={etikett ?? tekst}
-      style={(st) => [s.brikke, paa && s.brikkePaa, !paa && (st.pressed || (st as { hovered?: boolean }).hovered) && s.brikkeHover]}>
+    <Pressable onPress={onPress} onLayout={onPlass ? (e) => onPlass(e.nativeEvent.layout.x + e.nativeEvent.layout.width) : undefined} accessibilityRole={pil ? 'button' : 'radio'} accessibilityState={pil ? undefined : { checked: paa }} accessibilityLabel={etikett ?? tekst}
+      style={(st) => [s.brikke, paa && { backgroundColor: colors.gold, borderColor: colors.gold }, !paa && (st.pressed || (st as { hovered?: boolean }).hovered) && s.brikkeHover]}>
       {ikon ? <Icon name={ikon} size={15} color={paa ? colors.bg : colors.dim} strokeWidth={2} /> : null}
       <T size={13} weight={paa ? 'semibold' : 'medium'} color={paa ? colors.bg : colors.text} numberOfLines={1}>{tekst}</T>
       {pil ? <Icon name="chevronDown" size={14} color={paa ? colors.bg : colors.dim} strokeWidth={2} /> : null}
@@ -28,16 +30,22 @@ function Brikke({ tekst, ikon, paa, onPress, pil, etikett, onPlass }: { tekst: s
 }
 
 export function FilterBrikker({ marg, onApne }: { marg: number; onApne: () => void }) {
+  const colors = useFarger();
   const v = useBibliotekFilter();
   const sort = sorteringValg(v.sortering);
   // Den valgte brikken skal synes, også når raden tegnes på nytt (etter at filteret er byttet) eller appen åpnes.
   const rulle = useRef<ComponentRef<typeof ScrollView>>(null);
   const plass = useRef<Partial<Record<string, number>>>({});
-  const rullTil = (x: number | undefined) => { if (x !== undefined) rulle.current?.scrollTo({ x: Math.max(0, x - marg - 64), animated: false }); };
-  useEffect(() => { rullTil(plass.current[v.filter]); }, [v.filter]);
+  const bredde = useRef(0);
+  const rullTilValg = () => {
+    const slutt = plass.current[v.filter];
+    if (slutt === undefined || !bredde.current) return;
+    rulle.current?.scrollTo({ x: filterForskyvning(v.filter, slutt, bredde.current, marg), animated: false });
+  };
+  useEffect(rullTilValg, [v.filter, marg]);
   return (
     <View style={s.rad}>
-      <ScrollView ref={rulle} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[s.innhold, { paddingHorizontal: marg }]}
+      <ScrollView ref={rulle} onLayout={e => { bredde.current = e.nativeEvent.layout.width; rullTilValg(); }} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[s.innhold, { paddingHorizontal: marg }]}
         accessibilityRole="radiogroup" accessibilityLabel={`Filtrer og sorter. Valgt: ${beskrivelse(v)}`}>
         <Brikke tekst={sort.kort} ikon="sort" paa={v.sortering !== 'newest'} pil onPress={onApne} etikett={`Sortering: ${sort.navn}. Endre`} />
         {erAktiv(v) ? (
@@ -50,7 +58,7 @@ export function FilterBrikker({ marg, onApne }: { marg: number; onApne: () => vo
         <View style={s.skille} />
         {FILTRE.map((f) => (
           <Brikke key={f.id} tekst={f.navn} ikon={f.id === 'all' ? undefined : f.ikon} paa={v.filter === f.id} onPress={() => settFilter(f.id)}
-            onPlass={(x) => { plass.current[f.id] = x; if (f.id === v.filter) rullTil(x); }} />
+            onPlass={(slutt) => { plass.current[f.id] = slutt; if (f.id === v.filter) rullTilValg(); }} />
         ))}
       </ScrollView>
     </View>
@@ -58,6 +66,7 @@ export function FilterBrikker({ marg, onApne }: { marg: number; onApne: () => vo
 }
 
 function Valg({ tekst, ikon, paa, onPress }: { tekst: string; ikon: IconName; paa: boolean; onPress: () => void }) {
+  const colors = useFarger();
   return (
     <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ checked: paa }}
       style={(st) => [s.valg, (st.pressed || (st as { hovered?: boolean }).hovered) && { backgroundColor: 'rgba(255,255,255,0.08)' }]}>
@@ -70,6 +79,7 @@ function Valg({ tekst, ikon, paa, onPress }: { tekst: string; ikon: IconName; pa
 
 /** Arket med sortering og filtre (fra sorteringsbrikken i Søk, og «Filtrer og sorter i Søk» i «⋯»-menyen). Valget gjelder med en gang. */
 export function FilterArk({ apen, onLukk, onDetaljer }: { apen: boolean; onLukk: () => void; onDetaljer?: () => void }) {
+  const colors = useFarger();
   const v = useBibliotekFilter();
   const { height } = useWindowDimensions();
   return (
@@ -120,7 +130,6 @@ const s = StyleSheet.create({
     height: 34, paddingHorizontal: 12, borderRadius: 17, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.card,
     flexDirection: 'row', alignItems: 'center', gap: 6,
   },
-  brikkePaa: { backgroundColor: colors.gold, borderColor: colors.gold },
   brikkeHover: { backgroundColor: colors.card3 },
   nullstill: {
     height: 34, paddingHorizontal: 12, borderRadius: 17, borderWidth: 1, borderColor: 'rgba(240,196,106,0.45)',

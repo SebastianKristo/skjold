@@ -30,7 +30,6 @@ export const colors = {
   violet: '#bfb2f1',
   sand: '#e8c587',
   silver: '#b5bfcc',
-  railSelected: '#404962',
   indigo: '#252a3d',
   teal: '#18312f',
   slate: '#1e232d',
@@ -95,4 +94,4 @@ export const sidepanelMal = {
  * Fra denne bredden får appen sidemeny i stedet for fanelinje (iPad, nettbrett og web).
  * Android: 600 dp (Material 3 «medium»), så brettbare telefoner som er brettet ut (ca. 670–700 dp) får sidemenyen.
  */
-export const WIDE = Platform.OS === 'android' ? 600 : 700;
+export const WIDE = Platform.OS === 'android' || process.env.EXPO_PUBLIC_FOLD_OPPSETT === '1' ? 600 : 700;

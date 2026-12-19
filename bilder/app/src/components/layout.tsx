@@ -6,9 +6,10 @@ import { oppsett } from '../theme';
 /**
  * iPad-oppsettet (sidepanel med Festede og Albumer, flytende kapsel, «Bibliotek»-tittel, rutenett med samme marg som tittelen, med
  * datopille og årsskrubber, «⋯»-meny, Samlinger, søk i fullskjerm og visningen i glass) gjelder bare iOS.
- * Web og Android beholder det gamle oppsettet (sidemeny, toppstripe og årsfelt) på brede skjermer.
+ * Brede Android-vinduer har en smal sidemeny under logoen. Vis den på web med EXPO_PUBLIC_FOLD_OPPSETT=1.
  * For skjermbilder kan web bygges med iPad-oppsettet: `EXPO_PUBLIC_IPAD_OPPSETT=1 npm run build:web`.
  */
+export const androidOppsett = Platform.OS === 'android' || process.env.EXPO_PUBLIC_FOLD_OPPSETT === '1';
 export const ipadOppsettMulig = Platform.OS === 'ios' || process.env.EXPO_PUBLIC_IPAD_OPPSETT === '1';
 
 /** Sant på iPad (iOS med bred skjerm). Kaller alltid `useIsWide`, så hooks kommer i samme rekkefølge overalt. */

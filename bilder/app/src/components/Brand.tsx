@@ -1,3 +1,4 @@
+import { useFarger } from '../Palett';
 import { Text, View } from 'react-native';
 import Svg, { G, Rect } from 'react-native-svg';
 import { colors, fonts } from '../theme';
@@ -32,6 +33,7 @@ export function SkjoldMark({ size = 16, color = colors.text, accent = colors.gol
 
 /** Ordmerket «Skjold Bilder» med «Bilder» i aksentfargen. */
 export function Wordmark({ size = 18, mark = true, markScale = 1.25 }: { size?: number; mark?: boolean; /** Vifta i forhold til teksten. */ markScale?: number }) {
+  const colors = useFarger();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: size * 0.5 }} accessible accessibilityRole="header" accessibilityLabel="Skjold Bilder">
       {mark ? <BilderMark size={size * markScale} /> : null}

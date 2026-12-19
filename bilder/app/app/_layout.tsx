@@ -1,3 +1,4 @@
+import { PalettVert } from '../src/Palett';
 import { useEffect } from 'react';
 import { Platform, ScrollView, View } from 'react-native';
 import { DarkTheme, Stack, ThemeProvider, router, useSegments } from 'expo-router';
@@ -111,6 +112,7 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
     <SafeAreaProvider>
+      <PalettVert>
       <ThemeProvider value={NAV_THEME}>
         <StatusBar style="light" />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade' }}>
@@ -128,6 +130,7 @@ export default function RootLayout() {
         {/* «Hva er nytt» én gang etter en oppdatering, aldri på innloggings- og oppsettsidene (se nyheter.ts). */}
         <Feilgrense navn="Hva er nytt" stille><NyheterVert klar={api.ready} innlogget={api.loggedIn} tillatt={!PUBLIC.has(first)} /></Feilgrense>
       </ThemeProvider>
+      </PalettVert>
     </SafeAreaProvider>
     </GestureHandlerRootView>
   );

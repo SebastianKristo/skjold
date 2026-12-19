@@ -1,3 +1,4 @@
+import { useFarger } from '../Palett';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Switch, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import { Pressable } from './Trykk';
@@ -30,6 +31,7 @@ const GLASS_KNAPP = 44;
 export function IconButton({ icon, onPress, label, size = 22, color = colors.text, style, active, fill, disabled }: {
   icon: IconName; onPress?: () => void; label: string; size?: number; color?: string; style?: StyleProp<ViewStyle>; active?: boolean; fill?: string; disabled?: boolean;
 }) {
+  const colors = useFarger();
   const glass = useContext(GlassLinje) && hasLiquidGlass;
   if (glass) {
     return (
@@ -56,6 +58,7 @@ export function IconButton({ icon, onPress, label, size = 22, color = colors.tex
 export function Button({ title, onPress, variant = 'primary', icon, disabled, loading, style, small }: {
   title: string; onPress?: () => void; variant?: 'primary' | 'secondary' | 'ghost' | 'danger'; icon?: IconName; disabled?: boolean; loading?: boolean; style?: StyleProp<ViewStyle>; small?: boolean;
 }) {
+  const colors = useFarger();
   const off = disabled && variant === 'primary';
   const bg = off ? colors.card3 : variant === 'primary' ? colors.accent : variant === 'secondary' ? colors.card3 : variant === 'danger' ? 'rgba(231,115,95,0.14)' : 'transparent';
   const fg = off ? colors.dim : variant === 'primary' ? colors.bgDeep : variant === 'danger' ? colors.danger : colors.text;
@@ -79,8 +82,9 @@ export function Button({ title, onPress, variant = 'primary', icon, disabled, lo
 }
 
 export function Chip({ label, active, onPress, icon, onClear }: { label: string; active?: boolean; onPress?: () => void; icon?: IconName; onClear?: () => void }) {
+  const colors = useFarger();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: active }} style={(st) => [s.chip, active && s.chipOn, (st as { hovered?: boolean }).hovered && !active && { borderColor: colors.lineStrong }]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: active }} style={(st) => [s.chip, active && [s.chipOn, { backgroundColor: colors.accentSoft, borderColor: colors.accentDeep }], (st as { hovered?: boolean }).hovered && !active && { borderColor: colors.lineStrong }]}>
       {icon ? <Icon name={icon} size={15} color={active ? colors.accent : colors.dim} /> : null}
       <T size={13} weight="medium" color={active ? colors.accent : colors.text} numberOfLines={1}>{label}</T>
       {active && onClear ? (
@@ -91,6 +95,7 @@ export function Chip({ label, active, onPress, icon, onClear }: { label: string;
 }
 
 export function Loading({ label }: { label?: string }) {
+  const colors = useFarger();
   return (
     <View style={s.center}>
       <ActivityIndicator color={colors.accent} />
@@ -124,11 +129,12 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
 }
 
 export function Field({ label, icon, style, ...rest }: TextInputProps & { label?: string; icon?: IconName }) {
+  const colors = useFarger();
   const [focus, setFocus] = useState(false);
   return (
     <View style={{ gap: 6 }}>
       {label ? <Kicker>{label}</Kicker> : null}
-      <View style={[s.field, focus && s.fieldOn, style as ViewStyle]}>
+      <View style={[s.field, focus && [s.fieldOn, { borderColor: colors.accentDeep }], style as ViewStyle]}>
         {icon ? <Icon name={icon} size={18} color={focus ? colors.accent : colors.dim} /> : null}
         <TextInput
           keyboardAppearance="dark"
@@ -144,9 +150,10 @@ export function Field({ label, icon, style, ...rest }: TextInputProps & { label?
 }
 
 export function Row({ icon, left, title, subtitle, right, onPress, danger, last }: { icon?: IconName; left?: ReactNode; title: string; subtitle?: string; right?: ReactNode; onPress?: () => void; danger?: boolean; last?: boolean }) {
+  const colors = useFarger();
   return (
     <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined} style={(st) => [s.row, !last && s.rowLine, (st as { hovered?: boolean }).hovered && onPress && { backgroundColor: colors.card2 }, st.pressed && onPress && { backgroundColor: colors.card3 }]}>
-      {left ?? (icon ? <View style={s.rowIcon}><Icon name={icon} size={19} color={danger ? colors.danger : colors.accent} /></View> : null)}
+      {left ?? (icon ? <View style={[s.rowIcon, { backgroundColor: colors.accentSoft }]}><Icon name={icon} size={19} color={danger ? colors.danger : colors.accent} /></View> : null)}
       <View style={{ flex: 1, minWidth: 0 }}>
         <T size={15} weight="medium" color={danger ? colors.danger : colors.text} numberOfLines={1}>{title}</T>
         {subtitle ? <T size={12.5} color={colors.dim} numberOfLines={2} style={{ marginTop: 2 }}>{subtitle}</T> : null}
@@ -156,13 +163,14 @@ export function Row({ icon, left, title, subtitle, right, onPress, danger, last 
   );
 }
 
-export function Toggle({ value, onChange, label, tint = colors.accentDeep }: { tint?: string; value: boolean; onChange: (v: boolean) => void; label: string }) {
+export function Toggle({ value, onChange, label, tint }: { tint?: string; value: boolean; onChange: (v: boolean) => void; label: string }) {
+  const palett = useFarger();
   return (
     <Switch
       value={value}
       onValueChange={onChange}
       accessibilityLabel={label}
-      trackColor={{ false: colors.card3, true: tint }}
+      trackColor={{ false: colors.card3, true: tint ?? palett.accentDeep }}
       thumbColor={value ? colors.text : colors.dim}
       {...({ activeThumbColor: colors.text } as object)}
     />
@@ -227,9 +235,10 @@ export function Section({ title, action, onAction, children, style }: { title: s
 }
 
 export function Progress({ value, style }: { value: number; style?: StyleProp<ViewStyle> }) {
+  const colors = useFarger();
   return (
     <View style={[s.track, style]}>
-      <View style={[s.fill, { width: `${Math.max(0, Math.min(1, value)) * 100}%` }]} />
+      <View style={[s.fill, { backgroundColor: colors.accent, width: `${Math.max(0, Math.min(1, value)) * 100}%` }]} />
     </View>
   );
 }

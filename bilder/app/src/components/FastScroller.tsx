@@ -1,3 +1,4 @@
+import { useFarger } from '../Palett';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Animated, PanResponder, Platform, StyleSheet, View } from 'react-native';
 import { Haptics } from '../haptikk';
@@ -208,6 +209,7 @@ function Aarsskrubber({ marks, scrollY, contentHeight, viewportHeight, topInset,
 function YearRail({ marks, scrollY, contentHeight, viewportHeight, bottomInset, onSeek }: {
   marks: ScrollMark[]; scrollY: number; contentHeight: number; viewportHeight: number; bottomInset: number; onSeek: (y: number, key?: string) => void;
 }) {
+  const colors = useFarger();
   const top = 10;
   const trackH = Math.max(60, viewportHeight - top - bottomInset - 10);
   const maxScroll = Math.max(1, contentHeight - viewportHeight);
@@ -282,7 +284,7 @@ function YearRail({ marks, scrollY, contentHeight, viewportHeight, bottomInset, 
             <T size={10.5} mono color={current?.year === yr.year ? colors.text : colors.dim}>{yr.year}</T>
           </View>
         ))}
-        <View pointerEvents="none" style={[s.railNow, { top: Math.min(trackH - 2, at) }]} />
+        <View pointerEvents="none" style={[s.railNow, { backgroundColor: colors.accent, top: Math.min(trackH - 2, at) }]} />
         {hover !== null && drag === null ? <View pointerEvents="none" style={[s.railHover, { top: Math.min(trackH - 1, posOf(hover)) }]} /> : null}
       </View>
       {(drag !== null ? current : hoverMark) ? (
