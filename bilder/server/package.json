@@ -1,6 +1,6 @@
 {
   "name": "skjold-bilder-server",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Skjold Bilder – serveren for bilder og video (tidslinje, album, personer, søk, deling, Immich-import)",
   "main": "dist/index.js",
   "type": "module",
