@@ -1,3 +1,5 @@
+import { useId } from 'react';
+import Svg, { ClipPath, Defs, Image as SvgImage, Path } from 'react-native-svg';
 import { Image, View, type ImageSourcePropType } from 'react-native';
 import { Icon } from '../components/Icon';
 import { colors } from '../theme';
@@ -24,15 +26,43 @@ const bilder = {
   hoyttaler: require('../../assets/spillere/hoyttaler.png'),
 } satisfies Record<string, ImageSourcePropType>;
 
+// Utsnitt i originalbildenes koordinater. Behold hvite detaljer på selve enheten.
+const utsnitt = {
+  rn602: {
+    w: 640, h: 238, ramme: '0 0 640 238',
+    kant: 'M2 57 L187 5 192 2 634 50 635 198 581 201 581 219 516 218 515 201 402 204 401 212 354 214 347 206 255 208 254 232 222 236 171 234 169 209 108 205 106 219 81 224 40 220 39 202 3 199 Z',
+  },
+  symfoniskLampe: {
+    w: 2000, h: 2000, ramme: '280 0 1050 2000',
+    kant: 'M572 108 L572 74 C572 33 986 33 989 74 L989 111 Q1147 125 1160 157 C1302 211 1280 324 1293 815 Q1312 1037 1109 1109 Q1175 1192 1175 1270 L1173 1730 Q1176 1940 819 1940 Q465 1935 468 1723 L458 1270 Q460 1180 520 1109 Q317 1041 317 862 C309 670 320 367 341 289 Q354 201 445 158 Q450 127 572 108 Z',
+  },
+  argon: {
+    w: 1080, h: 1080, ramme: '130 252 810 585',
+    kant: 'M146 398 Q149 350 193 332 L298 275 Q311 267 330 268 L861 327 Q919 333 923 394 L928 717 Q928 775 872 783 L335 823 Q304 825 277 815 L184 779 Q148 765 146 722 Z',
+  },
+};
+
+function Spillerikon({ modell, bredde, hoyde }: {
+  modell: keyof typeof utsnitt; bredde: number; hoyde: number;
+}) {
+  const id = 'spiller' + useId().replace(/[^a-zA-Z0-9]/g, '');
+  const { w, h, ramme, kant } = utsnitt[modell];
+  const maks = modell === 'rn602' ? Math.min(bredde, hoyde * w / h) : Math.min(bredde, hoyde);
+  return <View accessible={false} style={{ width: maks, maxWidth: '100%', flexShrink: 1,
+    aspectRatio: modell === 'rn602' ? w / h : 1, alignSelf: 'center' }}>
+    <Svg width="100%" height="100%" viewBox={ramme}>
+      <Defs><ClipPath id={id}><Path d={kant} /></ClipPath></Defs>
+      <SvgImage href={bilder[modell]} width={w} height={h} clipPath={'url(#' + id + ')'} />
+    </Svg>
+  </View>;
+}
+
 export function Produktbilde({ produkt, type, navn, bredde, hoyde }: {
   produkt?: string; type?: string; navn?: string; bredde: number; hoyde: number;
 }) {
   const modell = type ? spillerModell(type, produkt, navn) : skjoldModell(produkt);
   if (modell === 'argon' || modell === 'symfoniskLampe' || modell === 'rn602') {
-    const forhold = modell === 'rn602' ? 640 / 238 : 1;
-    return <Image accessible={false} resizeMode="contain" source={bilder[modell]}
-      style={{ width: Math.min(bredde, hoyde * forhold), aspectRatio: forhold, maxWidth: '100%',
-        borderRadius: 10, alignSelf: 'center', flexShrink: 1 }} />;
+    return <Spillerikon modell={modell} bredde={bredde} hoyde={hoyde} />;
   }
   if (modell === 'generisk') {
     const side = Math.min(bredde, hoyde * 0.88);
