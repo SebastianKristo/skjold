@@ -5,7 +5,7 @@ import { Haptics } from '../haptikk';
 import { aarsEtiketter, lagTikker, merkeVedRull, rullFraSpor, skrubberPiller, sporFraRull } from '../aarsfelt';
 import { bucketShort } from '../format';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Reanimated, { runOnJS, scrollTo, useAnimatedStyle, useDerivedValue, useSharedValue, type AnimatedRef, type SharedValue } from 'react-native-reanimated';
+import Reanimated, { runOnJS, useAnimatedStyle, useDerivedValue, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { draAndel, grepForskyvning, lagFrameKo } from '../rulling';
 import { colors, oppsett, space } from '../theme';
 import { Glass, hasLiquidGlass } from './Glass';
@@ -299,18 +299,16 @@ function YearRail({ marks, scrollY, contentHeight, viewportHeight, bottomInset, 
 }
 
 interface IosSpor {
-  // Samme animerte FlatList-ref som i DraVelg, uavhengig av radtypen.
-  liste: AnimatedRef<any>;
   rulleY: SharedValue<number>;
   andel: SharedValue<number>;
   flytt: (andel: number, slutt: boolean) => void;
 }
 
-/** Fingeren og listen følger samme klokke. Ikke mål skjermen eller vent på React under et drag. */
+/** Grepet følger fingeren på UI-tråden. Ikke mål skjermen eller vent på React under et drag. */
 function IosGrep({ spor, bane, maks, label, start, stopp }: {
   spor: IosSpor; bane: number; maks: number; label: string; start: () => void; stopp: () => void;
 }) {
-  const { liste, rulleY, andel, flytt } = spor;
+  const { rulleY, andel, flytt } = spor;
   const grep = useSharedValue(0);
   const sist = useSharedValue(0);
   // Nye bilder kan endre rullelengden midt i draget. Behold samme gest og grep.
@@ -322,7 +320,6 @@ function IosGrep({ spor, bane, maks, label, start, stopp }: {
       grep.value = grepForskyvning(e.y, del, bane, THUMB);
       andel.value = draAndel(e.y, grep.value, bane, THUMB);
       sist.value = Date.now();
-      scrollTo(liste, 0, andel.value * lengde.value, false);
       runOnJS(start)();
       runOnJS(flytt)(andel.value, false);
     })
@@ -331,9 +328,8 @@ function IosGrep({ spor, bane, maks, label, start, stopp }: {
       const del = draAndel(e.y, grep.value, bane, THUMB);
       if (del === andel.value) return;
       andel.value = del;
-      scrollTo(liste, 0, del * lengde.value, false);
       const naa = Date.now();
-      if (naa - sist.value >= 64) {
+      if (naa - sist.value >= 32) {
         sist.value = naa;
         runOnJS(flytt)(del, false);
       }
@@ -346,7 +342,7 @@ function IosGrep({ spor, bane, maks, label, start, stopp }: {
       andel.value = -1;
       runOnJS(flytt)(del, true);
       runOnJS(stopp)();
-    }), [liste, rulleY, andel, flytt, grep, sist, bane, lengde, start, stopp]);
+    }), [rulleY, andel, flytt, grep, sist, bane, lengde, start, stopp]);
   return (
     <GestureDetector gesture={gest}>
       <View collapsable={false} style={s.strip} accessibilityRole="adjustable" accessibilityLabel={`Rullefelt, ${label}`} />

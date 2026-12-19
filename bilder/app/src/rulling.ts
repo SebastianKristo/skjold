@@ -137,3 +137,12 @@ export function draAndel(finger: number, grep: number, bane: number, knapp: numb
   'worklet';
   return Math.min(1, Math.max(0, (finger - grep - knapp / 2) / Math.max(1, bane)));
 }
+
+/** Bare rader som faktisk overlapper visningen, også etter et hopp bakover. */
+export function synligeRader(offsets: readonly number[], y: number, hoyde: number) {
+  const synlige: number[] = [];
+  for (let i = forsteRad(offsets, y); i < offsets.length && offsets[i] < y + hoyde; i++) {
+    if (i + 1 === offsets.length || offsets[i + 1] > y) synlige.push(i);
+  }
+  return synlige;
+}

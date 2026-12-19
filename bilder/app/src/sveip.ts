@@ -49,7 +49,7 @@ export function skalLukke(dy: number, vy: number, hoyde: number): boolean {
   'worklet';
   if (vy < -0.3) return false;
   if (dy > Math.max(100, hoyde * 0.15)) return true;
-  return vy > 0.75 && dy > 24;
+  return vy > 0.6 && dy > 18;
 }
 
 /** Skal infopanelet åpnes når du slipper et sveip oppover? */
@@ -89,10 +89,15 @@ export function mellom(a: Rekt, b: Rekt, t: number): Rekt {
 
 /**
  * Fjærene (reanimated withSpring). Tilbake: rask og nesten uten etterslag (dempingsforhold ≈ 0,93).
- * Hero (flyr til ruta): litt mykere (≈ 0,87), ferdig på rundt 300 ms.
+
  */
 export const FJAER_TILBAKE = { stiffness: 420, damping: 38, mass: 1 };
-export const FJAER_HERO = { stiffness: 300, damping: 30, mass: 1 };
+// En fast slutt gjør at navigasjonen ikke må vente på siste rest av en fjær.
+export const APNE_MS = 230;
+export function returMs(fart: number) {
+  'worklet';
+  return Math.round(Math.max(155, 205 - 25 * Math.max(0, fart)));
+}
 
 /** Hjørnene på bildet når det lander i ruta. */
 export const HERO_RADIUS = 8;

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
 import MapView, { Marker as MapMarker, type Region } from 'react-native-maps';
@@ -16,7 +16,7 @@ import { T } from './ui';
 export interface PhotoMapProps {
   markers: Marker[];
   onSelect: (c: Cluster) => void;
-  showUser?: boolean;
+  maal?: ReturnType<typeof import('../minPosisjon').kartutsnitt>;
 }
 
 export function PhotoMap(props: PhotoMapProps) {
@@ -48,8 +48,12 @@ function StederUtenKart({ markers, onSelect }: PhotoMapProps) {
   );
 }
 
-function GoogleOrAppleMap({ markers, onSelect, showUser }: PhotoMapProps) {
+function GoogleOrAppleMap({ markers, onSelect, maal }: PhotoMapProps) {
   const ref = useRef<MapView>(null);
+  const [klar, settKlar] = useState(false);
+  useEffect(() => {
+    if (klar && maal) ref.current?.animateToRegion(maal, 450);
+  }, [klar, maal]);
   const [width, setWidth] = useState(390);
   const initial = useMemo<Region>(() => {
     const b = bounds(markers);
@@ -73,7 +77,8 @@ function GoogleOrAppleMap({ markers, onSelect, showUser }: PhotoMapProps) {
         initialRegion={initial}
         onRegionChangeComplete={setRegion}
         userInterfaceStyle="dark"
-        showsUserLocation={showUser}
+        onMapReady={() => settKlar(true)}
+        showsMyLocationButton={false}
         showsCompass={false}
         toolbarEnabled={false}
         rotateEnabled={false}
@@ -97,12 +102,18 @@ function GoogleOrAppleMap({ markers, onSelect, showUser }: PhotoMapProps) {
             </View>
           </MapMarker>
         ))}
+        {maal ? (
+          <MapMarker coordinate={maal} anchor={{ x: 0.5, y: 0.5 }} zIndex={1000} title="Min posisjon">
+            <View style={s.prikk} />
+          </MapMarker>
+        ) : null}
       </MapView>
     </View>
   );
 }
 
 const s = StyleSheet.create({
+  prikk: { width: 21, height: 21, borderRadius: 11, borderWidth: 3, borderColor: "#fff", backgroundColor: "#2979fa" },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 8, borderRadius: 12, backgroundColor: colors.card },
   rowImg: { width: 48, height: 48, borderRadius: 10, backgroundColor: colors.card2 },
   pin: { width: 52, height: 52, padding: 6 },

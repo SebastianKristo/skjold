@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, StyleSheet, View } from 'react-native';
+import { Animated, ScrollView, useWindowDimensions, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../Trykk';
 import { colors } from '../../theme';
 import { Glass, hasLiquidGlass } from '../Glass';
@@ -20,11 +21,10 @@ export function MerMeny({ topp, hoyre = 12, rad, valg, onVelg, onLukk }: {
   // Menyen vokser fra knappen (øverst til høyre) og toner inn, uten å sprette. På iOS 26 toner glasset selv, og bare
   // innholdet får opasitet (en forelder med opasitet eller skala gjør Liquid Glass flatt).
   const inn = useRef(new Animated.Value(0)).current;
-  const [glass, setGlass] = useState(false);
+  const { width, height } = useWindowDimensions();
+  const { bottom, left } = useSafeAreaInsets();
   useEffect(() => {
-    const f = requestAnimationFrame(() => setGlass(true));
     Animated.timing(inn, { toValue: 1, duration: VARIGHET.middels, easing: KURVE_INN, useNativeDriver: NATIVE }).start();
-    return () => cancelAnimationFrame(f);
   }, [inn]);
   const velg = (v: MenyValg) => {
     if (v.under) { setUnder(v); return; }
@@ -35,11 +35,12 @@ export function MerMeny({ topp, hoyre = 12, rad, valg, onVelg, onLukk }: {
   const skala = reduserBevegelse() ? 1 : inn.interpolate({ inputRange: [0, 1], outputRange: [SKALA_FRA, 1] });
   const ytre = hasLiquidGlass ? null : { opacity: inn, transform: [{ scale: skala }] };
   return (
-    <View style={StyleSheet.absoluteFill}>
+    <View accessibilityViewIsModal style={StyleSheet.absoluteFill}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onLukk} accessibilityLabel="Lukk menyen" />
-      <Animated.View style={[s.plass, { top: topp, right: hoyre }, ytre]}>
-        <Glass radius={26} strong style={s.flate} synlig={hasLiquidGlass ? glass : undefined}>
+      <Animated.View style={[s.plass, { top: topp, right: hoyre, width: Math.min(286, width - hoyre - left - 12) }, ytre]}>
+        <Glass radius={26} strong style={s.flate}>
           <Animated.View style={{ opacity: hasLiquidGlass ? inn : 1 }}>
+          <ScrollView key={under?.id ?? "hoved"} style={{ maxHeight: Math.max(60, height - topp - bottom - 24) }}>
           {under ? (
             <Pressable onPress={() => setUnder(null)} accessibilityRole="button" accessibilityLabel="Tilbake" style={(st) => [s.linje, s.tilbake, st.pressed && s.trykket]}>
               <Icon name="chevronLeft" size={18} color="#fff" strokeWidth={2.2} />
@@ -66,6 +67,7 @@ export function MerMeny({ topp, hoyre = 12, rad, valg, onVelg, onLukk }: {
               {v.under ? <Icon name="chevronRight" size={16} color="rgba(242,242,238,0.6)" strokeWidth={2.2} /> : <Icon name={v.icon} size={19} color={v.fare ? colors.danger : '#fff'} />}
             </Pressable>
           ))}
+          </ScrollView>
           </Animated.View>
         </Glass>
       </Animated.View>
@@ -74,7 +76,7 @@ export function MerMeny({ topp, hoyre = 12, rad, valg, onVelg, onLukk }: {
 }
 
 const s = StyleSheet.create({
-  plass: { position: 'absolute', width: 286, transformOrigin: 'top right' } as never,
+  plass: { position: 'absolute', backgroundColor: 'rgba(20,20,22,0.82)', borderRadius: 26, overflow: 'hidden', transformOrigin: 'top right' } as never,
   flate: { paddingVertical: 6 },
   rad: { flexDirection: 'row', gap: 6, paddingHorizontal: 8, paddingTop: 4, paddingBottom: 6 },
   flis: { flex: 1, height: 66, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center', gap: 6 },

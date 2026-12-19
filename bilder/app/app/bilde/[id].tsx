@@ -6,6 +6,8 @@ import { Pressable } from '../../src/components/Trykk';
 import { router, useIsFocused, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { reduserBevegelse } from '../../src/bevegelse';
+import { favorittKo } from '../../src/favoritt';
 import * as A from '../../src/actions';
 import { api } from '../../src/api';
 import { useIsWide } from '../../src/hooks';
@@ -37,7 +39,7 @@ import { DelFremdrift } from '../../src/components/DelFremdrift';
 import { DelArkVert } from '../../src/components/DelArk';
 import { getJson, setJson } from '../../src/storage';
 import { getViewerList, heroFor } from '../../src/store';
-import { draRekt, FJAER_HERO, FJAER_TILBAKE, HERO_RADIUS, mellom, RETNING_TERSKEL, skalApneInfo, skalLukke, sveipBakgrunn, sveipSkala, utglidningMs, type Rekt } from '../../src/sveip';
+import { draRekt, APNE_MS, returMs, FJAER_TILBAKE, HERO_RADIUS, mellom, RETNING_TERSKEL, skalApneInfo, skalLukke, sveipBakgrunn, sveipSkala, utglidningMs, type Rekt } from '../../src/sveip';
 import { AssetImage } from '../../src/components/Thumb';
 import { colors } from '../../src/theme';
 import type { Asset, AssetDetail, Stack } from '../../src/types';
@@ -222,7 +224,13 @@ export default function Viewer() {
     return () => clearTimeout(t);
   }, [lysbilder, index, list.length, go]);
 
-  const isFav = Boolean(detail?.id === current?.id ? detail?.isFavorite : current?.isFavorite);
+  const [hjerter, settHjerter] = useState<Record<string, boolean>>({});
+  const [trykkHjerte] = useState(() => favorittKo(
+    (id, verdi) => api.updateAssets([id], { is_favorite: verdi }),
+    (id, verdi) => settHjerter(f => ({ ...f, [id]: verdi })),
+    () => toast('Kunne ikke lagre favoritt. Prøv igjen.'),
+  ));
+  const isFav = hjerter[current?.id] ?? Boolean(detail?.id === current?.id ? detail?.isFavorite : current?.isFavorite);
 
   // Tastatur på web og iPad: ← → blar, Esc lukker, i info, e rediger, f favoritt, Delete sletter (spør først),
   // + og − zoomer. Ikke mens du skriver, i redigeringen eller med en dialog åpen.
@@ -272,10 +280,8 @@ export default function Viewer() {
     else toast('Videoer kan ikke redigeres ennå.');
   };
 
-  const toggleFav = async () => {
-    if (!current) return;
-    await A.toggleFavorite([current.id], isFav);
-    setList((l) => l.map((a) => (a.id === current.id ? { ...a, isFavorite: !isFav } : a)));
+  const toggleFav = () => {
+    if (current) void trykkHjerte(current.id, isFav);
   };
 
   const remove = async () => {
@@ -483,16 +489,30 @@ export default function Viewer() {
   const erVideo = useSharedValue(false);
   const infoTelefon = useSharedValue(phoneInfo);
   /** Bildet i ro (i vinduet), ruta det skal fly til, og hvor det var da du slapp. */
-  const heroFra = useSharedValue<Rekt>({ x: 0, y: 0, w: 0, h: 0 });
-  const heroTil = useSharedValue<Rekt>({ x: 0, y: 0, w: 0, h: 0 });
-  const heroStart = useSharedValue<Rekt>({ x: 0, y: 0, w: 0, h: 0 });
+  const [aapning] = useState(() => {
+    if (Platform.OS !== 'ios' || wide || !current || reduserBevegelse()) return null;
+    const rute = heroFor(current.id);
+    if (!rute) return null;
+    const { w, h } = fitSize(current, size.w, size.h);
+    return { rute, id: current.id, bilde: { x: (size.w - w) / 2, y: (size.h - h) / 2, w, h } };
+  });
+  const heroFra = useSharedValue<Rekt>(aapning?.bilde ?? { x: 0, y: 0, w: 0, h: 0 });
+  const heroTil = useSharedValue<Rekt>(aapning?.rute ?? { x: 0, y: 0, w: 0, h: 0 });
+  const heroStart = useSharedValue<Rekt>(aapning?.bilde ?? { x: 0, y: 0, w: 0, h: 0 });
   /** Hvor visningen selv står i vinduet (hero-bildet tegnes i visningen). */
   const rot = useSharedValue({ x: 0, y: 0 });
-  const hero = useSharedValue(0);
-  const heroPaa = useSharedValue(false);
+  const hero = useSharedValue(aapning ? 1 : 0);
+  const heroPaa = useSharedValue(Boolean(aapning));
   /** 0 → 1 når visningen lukkes: bakgrunn og knapper tones helt ut. */
-  const ut = useSharedValue(0);
-  const [heroId, setHeroId] = useState<string | null>(null);
+  const ut = useSharedValue(aapning ? 1 : 0);
+  const [heroId, setHeroId] = useState<string | null>(aapning?.id ?? null);
+  useEffect(() => {
+    if (!aapning) return;
+    ut.value = withTiming(0, { duration: 155, easing: Easing.out(Easing.quad) });
+    hero.value = withTiming(0, { duration: APNE_MS, easing: Easing.out(Easing.cubic) }, ferdig => {
+      if (ferdig) heroPaa.value = false;
+    });
+  }, [aapning, hero, heroPaa, ut]);
   const rotRef = useRef<ComponentRef<typeof View>>(null);
   const flateRef = useRef<ComponentRef<typeof View>>(null);
   useEffect(() => {
@@ -503,6 +523,14 @@ export default function Viewer() {
 
   const sveipCtx = useRef({ asset: current, w: size.w, h: size.h, index });
   sveipCtx.current = { asset: current, w: size.w, h: size.h, index };
+  // Gjør målet klart før raske kast. Mål igjen ved drag for å fange opp endret layout.
+  useEffect(() => {
+    if (!current || wide || Platform.OS !== 'ios') return;
+    const { w, h } = fitSize(current, size.w, size.h);
+    heroFra.value = { x: (size.w - w) / 2, y: (size.h - h) / 2, w, h };
+    heroTil.value = heroFor(current.id) ?? { x: 0, y: 0, w: 0, h: 0 };
+    setHeroId(current.id);
+  }, [current, size.w, size.h, wide, heroFra, heroTil]);
   /** Draget ned har startet: finn hvor bildet står og hvor ruta i rutenettet er (hero). */
   const forbered = useCallback(() => {
     setDismissing(true);
@@ -519,12 +547,12 @@ export default function Viewer() {
   /** Bildet fjæret tilbake. */
   const tilbake = useCallback(() => {
     setDismissing(false);
-    setHeroId(null);
+    if (Platform.OS !== 'ios' || wide) setHeroId(null);
     // Bladingen kan ha flyttet seg litt før sveipet ble bestemt: legg siden tilbake på plass.
     pager.current?.scrollToIndex({ index: sveipCtx.current.index, animated: true });
     // Glasset ble tonet ut under draget: lag knappene på nytt, så de får ekte glass igjen.
     if (hasLiquidGlass) setGlassNokkel((n) => n + 1);
-  }, [pager]);
+  }, [pager, wide]);
   const apneInfo = useCallback(() => setInfo(true), []);
   const lukkInfo = useCallback(() => setInfo(false), []);
 
@@ -543,6 +571,10 @@ export default function Viewer() {
     .onStart((e) => {
       'worklet';
       if (lukker.value) return;
+      // Et nytt sveip kan avbryte åpningen uten å vente på animasjonen.
+      hero.value = 0;
+      ut.value = 0;
+      heroPaa.value = false;
       if (infoTelefon.value) { modus.value = e.translationY > 0 ? 3 : 0; return; }
       modus.value = e.translationY > 0 ? 1 : 2;
       if (modus.value === 1) runOnJS(forbered)();
@@ -582,8 +614,9 @@ export default function Viewer() {
           // Hero: fly fra der bildet er nå til ruta i rutenettet.
           heroStart.value = draRekt(heroFra.value, dragX.value, dragY.value, sveipSkala(dragY.value, h));
           heroPaa.value = true;
-          ut.value = withTiming(1, { duration: 200 });
-          hero.value = withSpring(1, { ...FJAER_HERO, overshootClamping: true }, (ferdig) => {
+          const ms = returMs(vy);
+          ut.value = withTiming(1, { duration: ms - 25 });
+          hero.value = withTiming(1, { duration: ms, easing: Easing.out(Easing.cubic) }, (ferdig) => {
             if (ferdig) runOnJS(lukkUtenOvergang)();
           });
         } else {
@@ -863,7 +896,7 @@ export default function Viewer() {
       {/* Hero: bildet som flyr tilbake til ruta si når du har dratt det ned og sluppet. */}
       {heroId ? (
         <Animated.View pointerEvents="none" style={[st.hero, heroStil]}>
-          <AssetImage id={heroId} kind="preview" fit="cover" />
+          <AssetImage id={heroId} kind="preview" fit="cover" direkte />
         </Animated.View>
       ) : null}
       {meny ? <MerMeny topp={toppY + (bred ? 52 : KNAPP) + 8} hoyre={12 + infoBredde} rad={radValg} valg={menyValg} onVelg={(v) => void merValg(v)} onLukk={() => setMeny(false)} /> : null}

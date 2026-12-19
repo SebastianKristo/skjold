@@ -1,8 +1,9 @@
+import { Image } from 'expo-image';
 import { useFarger } from '../../../src/Palett';
-import { useEffect, useState, type ReactNode } from 'react';
-import { Image, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { api } from '../../../src/api';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BackupKort } from '../../../src/components/BackupKort';
@@ -102,7 +103,7 @@ export default function Library() {
               ) : <Placeholder icon="map" />}
             </BigCard>
 
-            <BigCard title={Platform.OS === 'web' ? 'Last opp' : 'På denne enheten'} size={big} onPress={go('/backup')}>
+            <BigCard title={Platform.OS === 'web' ? 'Last opp' : 'På denne enheten'} size={big} onPress={go(Platform.OS === 'web' ? '/backup' : '/enhet')}>
               <DeviceTiles size={big} />
             </BigCard>
 
@@ -234,7 +235,7 @@ function PlaceMap({ lat: place, size }: { lat: { city: string; cover?: string | 
 function DeviceTiles({ size }: { size: number }) {
   const colors = useFarger();
   const [uris, setUris] = useState<string[] | null>(null);
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (Platform.OS === 'web') return;
     let alive = true;
     (async () => {
@@ -247,18 +248,18 @@ function DeviceTiles({ size }: { size: number }) {
       } catch { if (alive) setUris([]); }
     })();
     return () => { alive = false; };
-  }, []);
+  }, []));
   if (Platform.OS === 'web' || !uris?.length) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
         <View style={[s.deviceIcon, { backgroundColor: colors.accentSoft }]}><Icon name={Platform.OS === 'web' ? 'upload' : 'phone'} size={26} color={colors.accent} /></View>
-        <T size={12} color={colors.dim} style={{ textAlign: 'center', maxWidth: size - 30 }}>{Platform.OS === 'web' ? 'Fra datamaskinen' : 'Velg album for backup'}</T>
+        <T size={12} color={colors.dim} style={{ textAlign: 'center', maxWidth: size - 30 }}>{Platform.OS === 'web' ? 'Fra datamaskinen' : 'Se bilder og videoer'}</T>
       </View>
     );
   }
   return (
     <View style={s.mosaic}>
-      {uris.map((u) => <View key={u} style={s.mosaicCell}><Image source={{ uri: u }} style={{ width: '100%', height: '100%' }} /></View>)}
+      {uris.map((u) => <View key={u} style={s.mosaicCell}><Image cachePolicy="none" source={{ uri: u }} style={{ width: '100%', height: '100%' }} /></View>)}
     </View>
   );
 }

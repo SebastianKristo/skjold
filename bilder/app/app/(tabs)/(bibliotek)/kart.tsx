@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { FlatList, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { router } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
+import { ActivityIndicator, Linking, FlatList, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../../src/api';
 import type { Cluster } from '../../../src/cluster';
@@ -10,7 +10,12 @@ import { Thumb } from '../../../src/components/Thumb';
 import { ErrorView, IconButton, Loading, T } from '../../../src/components/ui';
 import { plural } from '../../../src/format';
 import { useIsWide, useQuery } from '../../../src/hooks';
-import { setViewerList } from '../../../src/store';
+import * as Location from 'expo-location';
+import { finnMeg, type kartutsnitt } from '../../../src/minPosisjon';
+import { kartTilgjengelig } from '../../../src/kart';
+import { confirm } from '../../../src/components/Dialog';
+import { useFarger } from '../../../src/Palett';
+import { toast, setViewerList } from '../../../src/store';
 import { colors, space } from '../../../src/theme';
 import type { Asset } from '../../../src/types';
 
@@ -18,7 +23,40 @@ import type { Asset } from '../../../src/types';
 export default function MapScreen() {
   const q = useQuery(() => api.markers(), []);
   const [sel, setSel] = useState<Cluster | null>(null);
-  const [me, setMe] = useState(false);
+  const colors = useFarger();
+  const [maal, settMaal] = useState<ReturnType<typeof kartutsnitt>>(null);
+  const [leter, settLeter] = useState(false);
+  const forsok = useRef(0);
+  useFocusEffect(useCallback(() => () => {
+    forsok.current++;
+    settMaal(null);
+    settLeter(false);
+  }, []));
+
+  const sentrer = async () => {
+    if (leter) return;
+    const nr = ++forsok.current;
+    settLeter(true);
+    const resultat = await finnMeg({
+      tjenester: Location.hasServicesEnabledAsync,
+      tilgang: Location.requestForegroundPermissionsAsync,
+      hent: () => Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+    });
+    if (nr !== forsok.current) return;
+    settLeter(false);
+    if (resultat === 'nektet') {
+      if (await confirm('Gi tilgang til posisjonen', 'Tillat stedstilgang mens du bruker Skjold Bilder, og trykk på sikteknappen igjen.', { ok: 'Åpne innstillinger' })) {
+        await Linking.openSettings().catch(() => toast('Kunne ikke åpne innstillingene'));
+      }
+    } else if (resultat === 'av') {
+      toast('Slå på stedstjenester på enheten og prøv igjen');
+    } else if (!resultat) {
+      toast('Fant ikke posisjonen din. Prøv igjen.');
+    } else {
+      setSel(null);
+      settMaal(resultat);
+    }
+  };
   const insets = useSafeAreaInsets();
   const sidebar = useSidebarLayout();
   const wide = useIsWide();
@@ -40,7 +78,7 @@ export default function MapScreen() {
     <View style={{ flex: 1, flexDirection: wide ? 'row' : 'column' }}>
       <View style={{ flex: 1 }}>
         {q.loading && !q.data ? <Loading label="Henter kartet …" /> : q.error ? <ErrorView message={q.error} onRetry={q.reload} /> : (
-          <PhotoMap markers={q.data ?? []} onSelect={setSel} showUser={me} />
+          <PhotoMap markers={q.data ?? []} onSelect={setSel} maal={maal} />
         )}
         {/* Tittelen står med samme marg som tittelen på de andre sidene (oppsett.marg på iPad). */}
         <View pointerEvents="box-none" style={[s.top, { top: Math.max(space.md, (sidebar ? space.sm : insets.top) + space.sm), left: marg, right: marg }]}>
@@ -48,8 +86,9 @@ export default function MapScreen() {
             <T weight="semibold" size={16}>Kart</T>
             {q.data ? <T size={12} mono color={colors.dim}>{plural(q.data.length, 'bilde', 'bilder')} med sted</T> : null}
           </View>
-          {Platform.OS !== 'web' ? (
-            <IconButton icon="locate" label={me ? 'Skjul posisjonen min' : 'Vis posisjonen min'} onPress={() => setMe((v) => !v)} color={me ? colors.accent : colors.text} style={s.round} />
+          {Platform.OS !== 'web' && kartTilgjengelig && q.data && !q.error ? (
+            leter ? <View style={[s.round, { width: 44, height: 44, justifyContent: 'center' }]}><ActivityIndicator color={colors.accent} accessibilityLabel="Finner posisjonen din" /></View>
+              : <IconButton icon="locate" label="Gå til min posisjon" onPress={sentrer} color={maal ? colors.accent : colors.text} style={s.round} />
           ) : null}
         </View>
       </View>

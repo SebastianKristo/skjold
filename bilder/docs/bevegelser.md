@@ -38,8 +38,9 @@ ruta si.
 | Bladingen tar over etter | 12 punkter til siden (`failOffsetX`) | Bladingen venter på at dra-ned gir seg (`requireExternalGestureToFail`), så de ikke slåss. |
 | Krymping | 1 → 0,70, nådd ved halve høyden | Tydelig, men bildet er fortsatt stort nok til å kjennes igjen. |
 | Bakgrunn | Helt borte ved 45 % av høyden | Rutenettet synes under før du slipper. |
-| Lukker når | Dratt over 15 % av høyden (minst 100 pt), eller fart over 0,75 pt/ms (750 pt/s) etter minst 24 pt | Et lite kast lukker, som i Apple Bilder. Drar du tilbake opp (fart under −0,3 pt/ms), lukkes det ikke. |
-| Hero | Fjær med stivhet 300, demping 30 (dempingsforhold ≈ 0,87), uten etterslag, ≈ 300 ms | Bildet flyr fra der det er til ruta, og hjørnene rundes til 8 pt. |
+| Lukker når | Dratt over 15 % av høyden (minst 100 pt), eller fart over 0,6 pt/ms (600 pt/s) etter mer enn 18 pt | Et lite kast lukker, som i Apple Bilder. Drar du tilbake opp (fart under −0,3 pt/ms), lukkes det ikke. |
+| Åpne på iPhone | 230 ms med rask start og myk brems | Bildet vokser fra den synlige ruta. Et sveip kan avbryte åpningen. |
+| Hero | 155–205 ms avhengig av farten ved slipp | Bildet flyr fra der det er til ruta, og hjørnene rundes til 8 pt. |
 | Uten rute (ruta synes ikke) | Glir ut nedover på 140–220 ms | Følger farten fra fingeren. |
 | Fjærer tilbake | Stivhet 420, demping 38 (≈ 0,93), med farten fra fingeren | Raskt og uten å rykke. |
 | Dra opp | Litt motstand (25 %), infopanelet åpnes når du slipper | Som før. |

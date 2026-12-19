@@ -10,7 +10,7 @@ import { useColumns, type Rutenettvalg } from '../grid';
 import { grupperBilder, gruppeNokkel, periodeEtikett, radplan, velgUtvalgte, type Utforming } from '../utforming';
 import { Glass } from './Glass';
 import { select, setViewerList, settHeroKilde, useAlleValgt, useErValgt, useVelgModus, type HeroRect } from '../store';
-import { ankerFor, anslattHoyde, forsteRad, lagPosisjon, manedsvindu, posisjonFor, type Anker } from '../rulling';
+import { synligeRader, ankerFor, anslattHoyde, forsteRad, lagPosisjon, manedsvindu, posisjonFor, type Anker } from '../rulling';
 import type { TreffRad } from '../draVelg';
 import { useDraVelg } from './DraVelg';
 import { colors, oppsett, space, WIDE } from '../theme';
@@ -30,7 +30,7 @@ import { T } from './ui';
 // kan hoppe rett til et år eller en måned.
 // Jevn rulling via årsfeltet (som i Apple Bilder):
 // - Rulleposisjonen ligger utenfor React-tilstanden til rutenettet. Før tegnet hele rutenettet seg på nytt for
-//   hver rullehendelse, også mens du dro i årsfeltet. Nå er det bare årsfeltet som tegnes på nytt.
+//   hver rullehendelse, også mens du dro i årsfeltet. Nå oppdateres bare årsfeltet og synlige forhåndsvisninger.
 // - Det du ser, står fast når en måned over deg lastes og får en annen høyde enn anslaget (anker).
 // - Radene er ugjennomsiktige, og bak listen ligger et rutenett av grå ruter mens du hopper. Rader som ikke er
 //   tegnet ennå, ser da ut som ruter som lastes, ikke som en svart skjerm.
@@ -206,7 +206,11 @@ export function PhotoGrid({ buckets, lastVindu, top, topHeight = 0, groupByDay =
       if (!b.assets) {
         // Anslag: rader med bilder pluss noen dagsoverskrifter.
         const h = anslattHoyde(b.count, cols, cell, DAY_H, perDag, width < WIDE);
-        rows.push({ kind: 'placeholder', key: `p${b.key}`, bucket: b.key, h, periode: mndPeriode });
+        // En lang måned må ha synlige ruter også midt i måneden.
+        const steg = Math.max(1, height);
+        for (let start = 0; start < h; start += steg) {
+          rows.push({ kind: 'placeholder', key: `p${b.key}-${start}`, bucket: b.key, h: Math.min(steg, h - start), periode: mndPeriode });
+        }
         y += h;
         continue;
       }
@@ -263,7 +267,7 @@ export function PhotoGrid({ buckets, lastVindu, top, topHeight = 0, groupByDay =
     let acc = 0;
     for (const r of rows) { offsets.push(acc); acc += r.h; }
     return { rows, offsets, total: y, marks };
-  }, [buckets, cols, cell, width, harTopp, topHeight, groupByDay, showMonths, bottom, utforming, visDatoer, utvalgte]);
+  }, [buckets, cols, cell, width, height, harTopp, topHeight, groupByDay, showMonths, bottom, utforming, visDatoer, utvalgte]);
 
   const allLoaded = useMemo(() => buckets.flatMap((b) => b.assets ?? []), [buckets]);
 
@@ -487,7 +491,7 @@ export function PhotoGrid({ buckets, lastVindu, top, topHeight = 0, groupByDay =
     laas.current = { y, til: Date.now() + 250 };
     setHopper(true);
     clearTimeout(hoppSlutt.current);
-    hoppSlutt.current = setTimeout(() => setHopper(false), 900);
+    hoppSlutt.current = setTimeout(() => setHopper(false), Platform.OS === 'ios' ? 350 : 900);
     list.current?.scrollToOffset({ offset: y, animated: false });
     pos.current!.set(y);
     dra.synk(y);
@@ -496,13 +500,16 @@ export function PhotoGrid({ buckets, lastVindu, top, topHeight = 0, groupByDay =
     loadVisible(y);
   }, [marks, total, loadVisible]);
 
-  // Under draget ruller selve listen på UI-tråden. JS trenger bare et utvalg posisjoner
-  // for månedstekst og bilder. Ved slipp forankres målet i de nyeste månedshøydene.
+  // La den ferdigtegnede listen ligge mens vi viser målradene. Flytt listen én gang ved slipp.
   const sporRef = useRef({ seek, total, height, loadVisible });
   sporRef.current = { seek, total, height, loadVisible };
   const sporFlyttet = useCallback((andel: number, slutt: boolean) => {
     const f = sporRef.current;
     const y = andel * Math.max(0, f.total - f.height);
+    if (!slutt && !drarSpor.current) {
+      clearTimeout(hoppSlutt.current);
+      setHopper(true);
+    }
     drarSpor.current = !slutt;
     if (slutt) {
       f.seek(y);
@@ -518,13 +525,14 @@ export function PhotoGrid({ buckets, lastVindu, top, topHeight = 0, groupByDay =
   // Ved rotasjon kan feltet forsvinne før iOS sender siste berøringshendelse.
   useLayoutEffect(() => {
     if (Platform.OS === 'ios' && (!visSpor || rail)) {
+      if (drarSpor.current) setHopper(false);
       drarSpor.current = false;
       sporAndel.value = -1;
     }
   }, [visSpor, rail, sporAndel]);
   const iosSpor = useMemo(() => Platform.OS === 'ios' && !rail
-    ? { liste: list, rulleY, andel: sporAndel, flytt: sporFlyttet } : undefined,
-  [rail, list, rulleY, sporAndel, sporFlyttet]);
+    ? { rulleY, andel: sporAndel, flytt: sporFlyttet } : undefined,
+  [rail, rulleY, sporAndel, sporFlyttet]);
 
   if (!buckets.length && emptyView) {
     return <View style={{ flex: 1 }}>{top ? <View style={{ height: topHeight }}>{top}</View> : null}{emptyView}</View>;
@@ -550,8 +558,9 @@ export function PhotoGrid({ buckets, lastVindu, top, topHeight = 0, groupByDay =
             initialNumToRender={Math.ceil(height / Math.max(cell, 40)) + 4}
             // Etter et hopp tegnes først det som synes, så resten i små porsjoner (raskere første bilde).
             windowSize={11}
-            maxToRenderPerBatch={6}
-            updateCellsBatchingPeriod={30}
+            maxToRenderPerBatch={iosSpor ? 12 : 6}
+            updateCellsBatchingPeriod={iosSpor ? 16 : 30}
+            onScrollBeginDrag={() => setHopper(false)}
             removeClippedSubviews={Platform.OS === 'android'}
             // Mens du drar for å velge, ruller listen bare av seg selv (nær kanten).
             scrollEnabled={!dra.laast}
@@ -559,6 +568,9 @@ export function PhotoGrid({ buckets, lastVindu, top, topHeight = 0, groupByDay =
         </View>
         </GestureDetector>
       </PinchGrid>
+      {hopper && iosSpor ? (
+        <SporBilder pos={pos.current} rows={rows} offsets={offsets} height={height} tegn={renderItem} />
+      ) : null}
       {visSpor ? (
         <Rullefelt
           pos={pos.current}
@@ -626,6 +638,29 @@ function DatoPille({ pos, rows, offsets, fra }: { pos: Posisjon; rows: Row[]; of
 }
 
 /** Årsfeltet, som er det eneste som tegnes på nytt når du ruller. */
+// En egen abonnent holder resten av tidslinjen i ro. Bruk samme bilder, utsnitt og cache som listen.
+function SporBilder({ pos, rows, offsets, height, tegn }: {
+  pos: Posisjon; rows: Row[]; offsets: number[]; height: number; tegn: (p: { item: Row }) => ReactNode;
+}) {
+  const y = useRulleY(pos);
+  const synlige = synligeRader(offsets, y, height);
+  if (synlige.some(i => rows[i].kind === 'top')) return null;
+  const bilder = synlige.some(i => ['line', 'assets', 'blokk'].includes(rows[i].kind));
+  return (
+    <View pointerEvents="none" accessibilityElementsHidden style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
+      {bilder ? synlige.map(i => (
+        <View key={rows[i].key} style={{ position: 'absolute', top: offsets[i] - y, left: 0, right: 0 }}>
+          {tegn({ item: rows[i] })}
+        </View>
+      )) : (
+        <View style={{ alignSelf: 'center', marginTop: 16, padding: 10, borderRadius: 20, backgroundColor: colors.card }}>
+          <T size={13}>Henter bilder …</T>
+        </View>
+      )}
+    </View>
+  );
+}
+
 function Rullefelt({ pos, ...p }: Omit<Parameters<typeof FastScroller>[0], 'scrollY'> & { pos: Posisjon }) {
   const scrollY = useRulleY(pos);
   return <FastScroller {...p} scrollY={scrollY} />;

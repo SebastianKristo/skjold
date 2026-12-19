@@ -15,9 +15,9 @@ const IKON_BG = '#ffffff';
 // Uten nøkkel bruker iOS Apple Maps. Android viser da ingen kart (Google Maps krasjer appen uten nøkkel), se src/kart.ts.
 const MAPS_ANDROID = process.env.GOOGLE_MAPS_ANDROID_API_KEY;
 
-const PHOTOS = 'Skjold Bilder leser bildene og videoene dine for å ta backup av dem til din egen server.';
+const PHOTOS = 'Skjold Bilder viser bilder og videoer på denne enheten. Velger du backup, lastes de valgte albumene opp til din egen server.';
 const PHOTOS_ADD = 'Skjold Bilder lagrer bilder og videoer du laster ned fra serveren i bildebiblioteket ditt.';
-const LOCATION = 'Skjold Bilder viser hvor du er på kartet over bildene dine. Posisjonen sendes ikke noe sted.';
+const LOCATION = 'Skjold Bilder viser hvor du er på kartet over bildene dine. Posisjonen lagres ikke i bildebiblioteket.';
 
 // Navnet under ikonet (iPhone, iPad og Android). App Store-navnet og teksten inne i appen er fortsatt det fulle navnet.
 const KORT_NAVN = 'Bilder';
@@ -55,7 +55,7 @@ const config: ExpoConfig = {
   name: 'Skjold Bilder',
   slug: 'skjold-bilder',
   scheme: 'skjoldbilder',
-  version: '0.2.12',
+  version: '0.2.13',
   orientation: 'default',
   icon: './assets/icon.png',
   userInterfaceStyle: 'dark',
@@ -114,6 +114,10 @@ const config: ExpoConfig = {
   },
   plugins: [
     'expo-router',
+    ['expo-location', {
+      locationWhenInUsePermission: LOCATION, locationAlwaysAndWhenInUsePermission: false,
+      locationAlwaysPermission: false, locationFullAccuracyPermission: false, motionUsagePermission: false,
+    }],
     'expo-secure-store',
     'expo-web-browser',
     'expo-sharing',

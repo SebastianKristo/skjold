@@ -1,7 +1,7 @@
 // Tester for rullingen i tidslinjen (anker, anslag og én oppdatering per frame). Kjøres med npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { draAndel, grepForskyvning, ankerFor, anslattHoyde, forsteRad, lagFrameKo, lagPosisjon, manedsvindu, merkeVed, posisjonFor } from '../src/rulling.ts';
+import { synligeRader, draAndel, grepForskyvning, ankerFor, anslattHoyde, forsteRad, lagFrameKo, lagPosisjon, manedsvindu, merkeVed, posisjonFor } from '../src/rulling.ts';
 
 const merker = [{ key: '2026-11', y: 100 }, { key: '2026-10', y: 600 }, { key: '2026-09', y: 1600 }];
 
@@ -127,4 +127,12 @@ test('iPhone kan hoppe, dra jevnt i begge retninger og stoppe ved endene', () =>
     assert.equal(draAndel(i + 24, 0, 600, 48), Math.min(1, Math.max(0, i / 600)));
   }
   assert.equal(draAndel(24, 0, 0, 48), 0);
+});
+
+test('hurtigrulling mellom en lang ulastet måned og bilder på radgrensen', () => {
+  const start = [0, 40, 120, 200, 32000, 32100];
+  assert.deepEqual(synligeRader(start, 17000, 800), [3]);
+  assert.deepEqual(synligeRader(start, 31970, 120), [3, 4]);
+  assert.deepEqual(synligeRader(start, 40, 160), [1, 2]);
+  assert.deepEqual(synligeRader([], 0, 800), []);
 });
