@@ -926,17 +926,20 @@ extension View {
 }
 
 private struct PadTopRow: ViewModifier {
+    @Environment(\.navigationDepth) private var navigationDepth
     @Binding var sheet: PhoneSheet?
 
     func body(content: Content) -> some View {
+        // Fanelinjen følger stakken også når fullskjermspilleren dekker den under navigering.
+        let page = content.toolbar(navigationDepth == 0 ? .visible : .hidden, for: .tabBar)
         if #available(iOS 18, *) {
             // Fanelinjen øverst gir selv innholdet plass under seg, så raden ligger over innholdet på dens høyde
-            content
+            page
                 .toolbar(.hidden, for: .navigationBar)
                 .overlay { PadTopRowBar(sheet: $sheet) }
         } else {
             // iPadOS 17: fanelinjen står nederst, så innholdet får plass under raden selv
-            content
+            page
                 .toolbar(.hidden, for: .navigationBar)
                 .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: PadTopRowBar.height + 8) }
                 .overlay { PadTopRowBar(sheet: $sheet) }

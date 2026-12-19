@@ -5,6 +5,7 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 19.12.2026
+- iPad viser fanene igjen når du går tilbake fra en detaljside, person eller sjanger, også med minispilleren åpen.
 - Oppdater Media-serveren fra Skjold-menyen eller serverinnstillingene og bekreft i Skjoldlab.
 
 ## 18.12.2026
