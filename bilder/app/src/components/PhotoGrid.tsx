@@ -180,6 +180,8 @@ export function PhotoGrid({ buckets, lastVindu, top, topHeight = 0, groupByDay =
   const list = useAnimatedRef<FlatList<Row>>();
   /** Rulleposisjonen på UI-tråden (dra for å velge leser den uten å gå via JS). */
   const rulleY = useSharedValue(0);
+  const sporAndel = useSharedValue(-1);
+  const drarSpor = useRef(false);
   const pos = useRef<Posisjon | null>(null);
   if (!pos.current) pos.current = lagPosisjon();
   const harTopp = Boolean(top);
@@ -437,11 +439,12 @@ export function PhotoGrid({ buckets, lastVindu, top, topHeight = 0, groupByDay =
   const forrige = useRef({ marks, total });
 
   const paaRull = (y: number) => {
-    pos.current!.set(y);
+    if (drarSpor.current) return;
     // En gammel hendelse fra før vi flyttet listen, skal ikke flytte ankeret.
     const l = laas.current;
     if (l && Date.now() < l.til && Math.abs(y - l.y) > 1) return;
     laas.current = null;
+    pos.current!.set(y);
     anker.current = ankerFor(marks, total, y);
     if (Math.abs(y - sistLastet.current) > height / 4) { sistLastet.current = y; loadVisible(y); }
   };
@@ -452,6 +455,7 @@ export function PhotoGrid({ buckets, lastVindu, top, topHeight = 0, groupByDay =
   const tilJs = useCallback((y: number) => paaRullRef.current(y), []);
   const onScroll = useAnimatedScrollHandler({
     onScroll: (e) => {
+      if (sporAndel.value >= 0) return;
       rulleY.value = e.contentOffset.y;
       runOnJS(tilJs)(e.contentOffset.y);
     },
@@ -460,13 +464,14 @@ export function PhotoGrid({ buckets, lastVindu, top, topHeight = 0, groupByDay =
   useLayoutEffect(() => {
     const f = forrige.current;
     forrige.current = { marks, total };
-    if (f.marks === marks && f.total === total) return;
+    if (drarSpor.current || (f.marks === marks && f.total === total)) return;
     const a = anker.current;
     if (!a) return;
     const y = posisjonFor(marks, total, height, a);
     if (y === null || Math.abs(y - pos.current!.get()) <= 1) return;
     laas.current = { y, til: Date.now() + 250 };
     list.current?.scrollToOffset({ offset: y, animated: false });
+    pos.current!.set(y);
     dra.synk(y);
   }, [marks, total, height]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -484,11 +489,42 @@ export function PhotoGrid({ buckets, lastVindu, top, topHeight = 0, groupByDay =
     clearTimeout(hoppSlutt.current);
     hoppSlutt.current = setTimeout(() => setHopper(false), 900);
     list.current?.scrollToOffset({ offset: y, animated: false });
+    pos.current!.set(y);
     dra.synk(y);
     // Last månedene der du havner med en gang, ikke først når rullehendelsen kommer.
     sistLastet.current = y;
     loadVisible(y);
   }, [marks, total, loadVisible]);
+
+  // Under draget ruller selve listen på UI-tråden. JS trenger bare et utvalg posisjoner
+  // for månedstekst og bilder. Ved slipp forankres målet i de nyeste månedshøydene.
+  const sporRef = useRef({ seek, total, height, loadVisible });
+  sporRef.current = { seek, total, height, loadVisible };
+  const sporFlyttet = useCallback((andel: number, slutt: boolean) => {
+    const f = sporRef.current;
+    const y = andel * Math.max(0, f.total - f.height);
+    drarSpor.current = !slutt;
+    if (slutt) {
+      f.seek(y);
+      return;
+    }
+    pos.current!.set(y);
+    if (Math.abs(y - sistLastet.current) > f.height / 4) {
+      sistLastet.current = y;
+      f.loadVisible(y);
+    }
+  }, []);
+  const visSpor = scroller && buckets.length > 1 && (rail || total > height * 1.5);
+  // Ved rotasjon kan feltet forsvinne før iOS sender siste berøringshendelse.
+  useLayoutEffect(() => {
+    if (Platform.OS === 'ios' && (!visSpor || rail)) {
+      drarSpor.current = false;
+      sporAndel.value = -1;
+    }
+  }, [visSpor, rail, sporAndel]);
+  const iosSpor = useMemo(() => Platform.OS === 'ios' && !rail
+    ? { liste: list, rulleY, andel: sporAndel, flytt: sporFlyttet } : undefined,
+  [rail, list, rulleY, sporAndel, sporFlyttet]);
 
   if (!buckets.length && emptyView) {
     return <View style={{ flex: 1 }}>{top ? <View style={{ height: topHeight }}>{top}</View> : null}{emptyView}</View>;
@@ -523,7 +559,7 @@ export function PhotoGrid({ buckets, lastVindu, top, topHeight = 0, groupByDay =
         </View>
         </GestureDetector>
       </PinchGrid>
-      {scroller && buckets.length > 1 && (rail || total > height * 1.5) ? (
+      {visSpor ? (
         <Rullefelt
           pos={pos.current}
           rail={rail}
@@ -532,6 +568,7 @@ export function PhotoGrid({ buckets, lastVindu, top, topHeight = 0, groupByDay =
           viewportHeight={height}
           topInset={topHeight}
           bottomInset={bottom}
+          ios={iosSpor}
           onSeek={seek}
         />
       ) : null}
