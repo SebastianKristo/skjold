@@ -88,13 +88,18 @@ function save() {
   emit();
   if (!fs) return;
   if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    try {
-      dirs().manifest.write(JSON.stringify(utenNokler(manifest)));
-    } catch {
-      // full disk o.l.: prøver igjen ved neste endring
-    }
-  }, 300);
+  saveTimer = setTimeout(skrivManifest, 300);
+}
+
+function skrivManifest() {
+  if (!saveTimer) return;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  try {
+    dirs().manifest.write(JSON.stringify(utenNokler(manifest)));
+  } catch {
+    // full disk o.l.: prøver igjen ved neste endring
+  }
 }
 
 /**
@@ -109,7 +114,7 @@ function utenNokler(m: Manifest): Manifest {
 
 /** Les manifestet fra disk. Kalles ved oppstart; trygg å kalle flere ganger. */
 export function loadOffline() {
-  if (loaded || !fs) return;
+  if (!fs || loaded) return;
   loaded = true;
   try {
     const f = dirs().manifest;
@@ -118,7 +123,10 @@ export function loadOffline() {
     manifest = empty();
   }
   emit();
-  // Fullfør det som ble avbrutt sist appen var åpen.
+}
+
+function gjenopptaManuelle() {
+  // Bakgrunnsjobben skal aldri starte manuelle nedlastinger.
   for (const [id, t] of Object.entries(manifest.tracks)) if (!t.file && !t.wifiEier) enqueue(id);
 }
 
@@ -131,7 +139,62 @@ let melding = 'Venter på Wi-Fi';
 const aktive = new Map<string, AbortController>();
 const plassNok = () => fs && fs.Paths.availableDiskSpace >= 512 * 1024 * 1024;
 const eier = () => api.loggedIn && api.user ? hash(api.externalUrl || api.localUrl || api.serverUrl) + ':' + api.user.id : '';
-const kanHente = () => wifi && Boolean(eier()) && AppState.currentState === 'active';
+let bakgrunn = false;
+const iForgrunn = () => AppState.currentState === 'active';
+const kanHente = () => wifi && Boolean(eier()) && (iForgrunn() || bakgrunn);
+const paWifi = (s: Network.NetworkState) => s.type === Network.NetworkStateType.WIFI && s.isConnected;
+
+export function trengerBakgrunn() {
+  const bruker = eier();
+  return Boolean(bruker && (manifest.smart?.eier === bruker ||
+    Object.values(manifest.collections).some(c => c.kind === 'playlist' && (!c.eier || c.eier === bruker))));
+}
+
+// Vent på både metadata og filer. Ved avbrudd lagres ferdige spor før systemet fryser appen.
+export async function bakgrunnssynk(signal: AbortSignal) {
+  if (!fs || bakgrunn || iForgrunn() || signal.aborted || !paWifi(await Network.getNetworkStateAsync())) return;
+  if (signal.aborted) return;
+  if (!api.ready) await api.load();
+  if (!eier() || bakgrunn || iForgrunn() || signal.aborted) return;
+  loadOffline();
+  if (!trengerBakgrunn()) return;
+  const bruker = eier();
+  bakgrunn = true;
+  let ferdig!: () => void;
+  const avsluttet = new Promise<void>(resolve => { ferdig = resolve; });
+  const stopp = () => {
+    if (!bakgrunn) return;
+    bakgrunn = false;
+    if (!iForgrunn()) stoppAutomatisk();
+    skrivManifest();
+    ferdig();
+  };
+  const nett = Network.addNetworkStateListener(s => { if (!paWifi(s)) stopp(); });
+  const app = AppState.addEventListener('change', status => { if (status === 'active') stopp(); });
+  signal.addEventListener('abort', stopp);
+  let fjern: (() => void) | undefined;
+  try {
+    await Promise.race([api.pickAddress(), avsluttet]);
+    if (!bakgrunn) return;
+    const state = await Network.getNetworkStateAsync();
+    if (!bakgrunn || bruker !== eier() || !paWifi(state)) return;
+    wifi = true;
+    await Promise.race([oppdater(true), avsluttet]);
+    if (!bakgrunn) return;
+    const sjekk = () => {
+      if (!synker && !aktive.size && !queue.some(id => manifest.tracks[id]?.wifiEier)) ferdig();
+    };
+    fjern = subscribeOffline(sjekk);
+    sjekk();
+    await avsluttet;
+  } finally {
+    fjern?.();
+    signal.removeEventListener('abort', stopp);
+    nett.remove();
+    app.remove();
+    stopp();
+  }
+}
 
 function stoppAutomatisk() {
   runde++;
@@ -205,10 +268,12 @@ async function oppdater(force = false) {
 export function startSmartSync() {
   if (!fs) return;
   loadOffline();
+  if (iForgrunn()) gjenopptaManuelle();
   let sjekk = 0;
   const nett = (state: Network.NetworkState) => {
     sjekk++;
-    if (state.type !== Network.NetworkStateType.WIFI || !state.isConnected) return stoppAutomatisk();
+    if (!paWifi(state)) return stoppAutomatisk();
+    if (!iForgrunn()) return;
     wifi = true;
     void oppdater();
   };
@@ -218,8 +283,8 @@ export function startSmartSync() {
   };
   const abonnement = Network.addNetworkStateListener(nett);
   const app = AppState.addEventListener('change', status => {
-    if (status === 'active') sjekkNett();
-    else { sjekk++; stoppAutomatisk(); }
+    if (status === 'active') { gjenopptaManuelle(); sjekkNett(); }
+    else if (!bakgrunn) { sjekk++; stoppAutomatisk(); }
   });
   const timer = setInterval(sjekkNett, 30 * 60_000);
   sjekkNett();
@@ -263,11 +328,17 @@ async function downloadOne(trackId: string) {
   const entry = manifest.tracks[trackId];
   if (!entry || entry.file || !fs) return;
   const auto = entry.wifiEier;
+  if (bakgrunn && !auto) return;
   if (auto && (!kanHente() || eier() !== auto)) return;
   if (auto && !plassNok()) { melding = 'Lite plass · behold 512 MB ledig'; return; }
   const controller = new AbortController();
   if (auto) aktive.set(trackId, controller);
   try {
+    if (auto && bakgrunn) {
+      const nett = await Network.getNetworkStateAsync();
+      if (!paWifi(nett)) { stoppAutomatisk(); return; }
+      if (controller.signal.aborted || !kanHente() || eier() !== auto) return;
+    }
     const { tracks } = dirs();
     // Podkast-episoder lastes rett fra utgiveren.
     const q = manifest.quality ?? 0;
@@ -303,7 +374,7 @@ async function downloadOne(trackId: string) {
     manifest.tracks[trackId] = { ...manifest.tracks[trackId], file: file.name, bytes: file.size ?? undefined };
     ryddUtvalg();
     save();
-    if (auto && !kanHente()) return;
+    if (auto && (!kanHente() || auto !== eier())) return;
     await downloadCover(entry.track.coverId, controller.signal);
     if (controller.signal.aborted || !manifest.tracks[trackId]) return;
     const lyr = entry.track.podcast ? undefined : await api.lyrics(entry.track).then((r) => r.lyrics, () => undefined);
@@ -355,7 +426,7 @@ function addTracks(list: Track[], single: boolean, auto = false) {
       : { track: t, single, addedAt: now };
     const entry = manifest.tracks[t.id];
     if (!auto) delete entry.wifiEier;
-    else if (!cur) entry.wifiEier = eier();
+    else if (!cur || (bakgrunn && !entry.file && !entry.single && !entry.wifiEier)) entry.wifiEier = eier();
     if (!entry.file) enqueue(t.id);
   }
 }

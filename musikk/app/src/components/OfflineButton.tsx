@@ -106,7 +106,7 @@ export function OfflineStorage() {
           <Switch accessibilityLabel="Smarte nedlastinger" trackColor={{ true: colors.teal }}
             value={Boolean(smart.periode)} onValueChange={on => off.settSmart(on ? 7 : undefined)} />
         </View>
-        <T size={13} color={colors.textDim}>Nedlastede spillelister oppdateres automatisk når appen er åpen på Wi-Fi.</T>
+        <T size={13} color={colors.textDim}>Nedlastede spillelister og smarte nedlastinger oppdateres på Wi-Fi, også i bakgrunnen når enheten tillater det.</T>
         <T size={13} color={colors.textDim}>Slå på for å lagre ekstra sanger du spiller ofte og nylig. Bare det smarte utvalget byttes ut.</T>
         {smart.periode && <>
           <View style={st.rad}>
