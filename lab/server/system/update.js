@@ -223,6 +223,12 @@ export function readStatus() {
     updatedAt: num(s.updatedAt), progressAt: num(s.progressAt), stuckSince: num(s.stuckSince), lastLine: str(s.lastLine, 200),
     code: /^[a-z_]{1,20}$/.test(String(s.code ?? '')) ? s.code : null, fromVersion: /^\d+\.\d+\.\d+$/.test(String(s.fromVersion ?? '')) ? s.fromVersion : null,
     attempt: num(s.attempt), resources: s.resources && typeof s.resources === 'object' ? { diskFreeMb: num(s.resources.diskFreeMb), ramFreeMb: num(s.resources.ramFreeMb) } : null };
+  // Unraid-oppdatereren melder likt image som «failed» selv om hentingen gikk bra.
+  // Behold jobb-ID-en så samme forespørsel ikke havner i kø igjen. Versjonssjekken
+  // avgjør fortsatt om en nyere utgave på GitHub venter på å bli bygget.
+  if (out.action === 'update' && out.state === 'failed' && out.code === 'up_to_date') {
+    return { ...out, state: 'idle', step: null, error: null };
+  }
   // Prompt 46: jobben ble avbrutt fra appen mens updateren ikke svarte → vises som avbrutt, ikke som en evig prosent.
   const ab = kv.get(OWNER, 'update_abandoned', null);
   if (ab?.id && ab.id === out.id && RUNNING.has(out.state)) {

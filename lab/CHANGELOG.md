@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.26] – 19.12.2026 · Oppdatering fra appen
+- Skjoldlab viser ikke lenger «Oppdateringen feilet» når Unraid henter samme versjon som allerede kjører. Du kan fortsatt se om en nyere utgave er på vei.
+
 ## [5.10.25] – 19.12.2026 · Hendelser og innstillinger i Kalender
 - «Ny hendelse» og «Rediger hendelse» bruker samme store ark. Kryss og hake er alltid tilgjengelige mens du blar.
 - **Kalender (iPhone og iPad)** viser hendelser i et større ark med tydeligere klokkeslett, varighet og deltakere. Du kan bla i innholdet mens knappene for å lukke og redigere blir stående øverst.
