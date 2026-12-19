@@ -40,3 +40,9 @@ export function panelRom<T extends { vert: string; status?: { pa: boolean; spill
     ?? rom.find(r => r.status?.pa && r.status.tittel)
     ?? rom.find(r => r.status?.pa) ?? rom.find(r => r.status) ?? rom[0];
 }
+
+// Høyden mellom toppknappene og sikkerhetsområdet under spilleren.
+export function podkastOmslag(maks: number, plass: number, kontroller: number) {
+  // Behold minst et lite omslag. Spilleren kan rulle ved svært stor tekst.
+  return Math.min(maks, Math.max(96, Math.floor(plass - kontroller - 24)));
+}

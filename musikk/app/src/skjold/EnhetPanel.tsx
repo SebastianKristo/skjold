@@ -289,9 +289,9 @@ export function EnhetPanel({ vert, panel = false }: { vert: string; panel?: bool
   return (
     <View style={{ flex: 1 }} onLayout={e => settHoyde(e.nativeEvent.layout.height)}>
       {panel ? (
-        <ScrollView scrollEnabled={!justererEq} contentInsetAdjustmentBehavior="never">
+        <SpillerRull scrollEnabled={!justererEq} contentInsetAdjustmentBehavior="never">
           {innhold}
-        </ScrollView>
+        </SpillerRull>
       ) : (
         <Screen hideHeader scrollEnabled={!justererEq} rulleflate={SpillerRull} onRefresh={() => void hent()}>
           {innhold}

@@ -10,3 +10,9 @@ export function motstand(y: number) {
 export function volumtikk(forrige: number, neste: number, tidSiden: number) {
   return Math.abs(neste - forrige) >= 3 && tidSiden >= 55;
 }
+
+// Bare når spilleren er på vei tilbake fra innstillingene. La oppdateringsdrag passere.
+export function fangTopp(pos: number, forrige: number) {
+  'worklet';
+  return pos > 0 && pos <= TERSKEL && pos < forrige;
+}

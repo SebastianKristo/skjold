@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { panelRom, androidFaneSti, androidLayout, padPanel, quickGrid } from '../src/brettLayout.ts';
+import { podkastOmslag, panelRom, androidFaneSti, androidLayout, padPanel, quickGrid } from '../src/brettLayout.ts';
 
 test('Fold har tre rader med tre omslag på begge skjermer', () => {
   for (const width of [320, 411, 599, 600, 750, 832, 899]) {
@@ -47,4 +47,13 @@ test('iPad viser aktivt rom ved siden av listen og beholder valgt rom ved oppdat
   assert.equal(panelRom(768, true, [a], ''), undefined);
   assert.equal(panelRom(1210, false, [a], ''), undefined);
   assert.equal(panelRom(1210, true, [], ''), undefined);
+});
+
+test('podkastspilleren gir plass til introknappen og bunnraden på iPhone', () => {
+  const plass = 874 - 62 - 6 - 44 - 34 - 12;
+  const vanlig = podkastOmslag(354, plass, 335);
+  const intro = podkastOmslag(354, plass, 371);
+  assert.ok(intro < vanlig);
+  assert.ok(intro + 24 + 371 <= plass);
+  assert.equal(podkastOmslag(354, 860, 371), 354);
 });
