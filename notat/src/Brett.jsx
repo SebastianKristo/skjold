@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Icon, GlimtLogo, SkrivIkon } from './icons.jsx';
 import { MyAvatar } from './Avatar.jsx';
 import { kommentarerPa, erKommentar } from './kommentarer.mjs';
+import { coverCss } from './PageExtras.jsx';
 import { Brettstatus } from '@skjold/notat-brett';
 import { haptikk } from './haptikk.js';
 import { deling, draSkille, STANDARD_ANDEL, androidOppsett, sidetre } from './brett.mjs';
@@ -109,7 +110,8 @@ export function ArkivIkon() {
 const Mappe = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M3 6q0-2 2-2h5l2 3h7q2 0 2 2v9q0 2-2 2H5q-2 0-2-2zM3 10h18"/></svg>;
 const valg = { sider: ['Notater', Icon.book], fav: ['Favoritter', Icon.star], mapper: ['Mapper', Mappe], arkiv: ['Arkiv', ArkivIkon], kommentarer: ['Kommentarer', Icon.chat], chat: ['Glimt', Icon.sparkle], kal: ['Kalender', Icon.cal], innboks: ['Innboks', Icon.inbox] };
 
-export function BrettPanel({ fane, velg, skjult, skjul, pages, aktiv, åpne, ny, profil, epost, inbox, kommentar, PageIcon, meny, eksp, settEksp, prefs, lagre, ekstra }) {
+export function BrettPanel({ nylige, fane, velg, skjult, skjul, pages, aktiv, åpne, ny, profil, epost, inbox, kommentar, PageIcon, meny, eksp, settEksp, prefs, lagre, ekstra }) {
+  const [visNylige, settVisNylige] = useState(true);
   const [søk, settSøk] = useState('');
   const [navn] = valg[fane];
   const velgFane = id => { settSøk(''); velg(id); };
@@ -155,14 +157,33 @@ export function BrettPanel({ fane, velg, skjult, skjul, pages, aktiv, åpne, ny,
     const delte = røtter.filter(id => pages[id].shared);
     const egne = røtter.filter(id => !pages[id].shared);
     const favoritter = [...aktive].filter(id => pages[id].fav);
-    return <>{egne.length || !delte.length ? vis(egne) : null}
+    const siste = prefs.sbRecent ? nylige.filter(id => aktive.has(id)) : [];
+    return <>
+      {siste.length > 0 && <section className="br-nylige">
+        <button className="br-overskrift" aria-expanded={visNylige} onClick={() => settVisNylige(v => !v)}>
+          Nylige <Icon.chevronDown size={15}/>
+        </button>
+        {visNylige && <div className="br-kortrekke">
+          {siste.map(id => {
+            const p = pages[id];
+            return <button key={id} className="br-kort" aria-current={aktiv === id ? 'page' : undefined}
+              onClick={() => åpne(id)} title={tittel(id)}>
+              <span className="br-omslag" style={p.cover ? { background: coverCss(p.cover), backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}/>
+              <span className="br-ikon"><PageIcon icon={p.icon} size={20}/></span>
+              <span className="br-tittel">{tittel(id)}</span>
+            </button>;
+          })}
+        </div>}
+      </section>}
+      {egne.length > 0 && <h3>Privat</h3>}
+      {egne.length || !delte.length ? vis(egne) : null}
       {favoritter.length > 0 && <div><h3>Favoritter</h3>{vis(favoritter)}</div>}
       {delte.length > 0 && <><h3>Delt med meg</h3>{vis(delte)}</>}</>;
   };
   return <>{navigasjon}<aside className="br-panel" aria-label={navn}>
     <div className="br-topp">{ekstra ? <b>{navn}</b> : <label><Icon.search size={18}/><input aria-label="Søk i panelet" placeholder="Søk" type="search" value={søk} onChange={e => settSøk(e.target.value)}/></label>}
       {skjul && <button onClick={skjul} aria-label="Skjul notatlisten"><Icon.panel size={22}/></button>}</div>
-    <div key={fane} className="br-liste">{!ekstra && <h2>{navn}</h2>}{visListe()}</div>
+    <div key={fane} className="br-liste">{!ekstra && (fane !== 'sider' || søk.trim()) && <h2>{navn}</h2>}{visListe()}</div>
   </aside><Skille andel={prefs.brettAndel} lagre={lagre}/></>;
 }
 

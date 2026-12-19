@@ -5,8 +5,8 @@ export const NYHETER = [
   {
     id: 'android-bretthakk',
     versjon: '1.2.15',
-    tittel: 'Finn tilbake til standardbredden',
-    tekst: 'På brettbare telefoner kjenner du et lite hakk når notatlisten tar 40 % av plassen. Dra videre for å justere fritt, eller dobbelttrykk på håndtaket for å gå tilbake til 40 %.',
+    tittel: 'Nylige sider og justerbar bredde',
+    tekst: 'Sveip mellom nylige sider øverst i notatlisten på brettbare telefoner. Når du drar håndtaket, kjenner du et lite hakk når notatlisten tar 40 % av plassen. Dra videre for å justere fritt, eller dobbelttrykk på håndtaket for å gå tilbake til 40 %.',
     illustrasjon: 'skriveside',
     plattformer: ['android'],
   },
