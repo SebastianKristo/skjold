@@ -1,3 +1,4 @@
+import { useLyrionPaNettet } from '../src/cast/LyrionPaNettet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, AppState, PanResponder, Animated, Easing, Platform, ScrollView, StyleSheet, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
@@ -167,7 +168,8 @@ export default function Cast() {
 
   const sorter = (l: Output[]) => l.slice().sort((a, b) => Number(b.kind === 'skjold') - Number(a.kind === 'skjold') || a.name.localeCompare(b.name, 'nb'));
   // «På dette nettet» (appen fant dem selv) og «Hjemme» (serverens liste). Hjemme er det de samme, og da står de bare én gang.
-  const delt = delOpp(list.data?.outputs ?? [], lan.data ?? []);
+  const direkte = useLyrionPaNettet(LAN_SOK, lan.data);
+  const delt = delOpp(list.data?.outputs ?? [], direkte.liste);
   const outputs = sorter(delt.hjemme);
   // Flere Lyrion-servere: spillerne gruppert per server. DLNA-spillerne for seg.
   const servere = list.data?.servere ?? [];

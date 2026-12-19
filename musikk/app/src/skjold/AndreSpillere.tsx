@@ -1,3 +1,4 @@
+import { LyrionPaNettet, useLyrionPaNettet } from '../cast/LyrionPaNettet';
 import { useFocusEffect } from 'expo-router';
 import { useState, useCallback, useEffect } from 'react';
 import { View } from 'react-native';
@@ -28,20 +29,22 @@ export function AndreSpillere({ oppdatert }: { oppdatert?: EnhetRad[] }) {
   }, []));
   const server = useQuery(() => api.outputs(), [oppdatert], synlig && api.loggedIn);
   const lokal = useQuery(finnPaNettet, [oppdatert], synlig && LAN_SOK);
+  const direkte = useLyrionPaNettet(synlig && LAN_SOK, lokal.data);
   const valgt = usePlayerValue(s => s.output?.id);
   const kobler = usePlayerValue(s => s.connecting);
   const feil = usePlayerValue(s => s.connectError);
-  const delt = delOpp(api.loggedIn ? server.data?.outputs ?? [] : [], lokal.data ?? []);
+  const delt = delOpp(api.loggedIn ? server.data?.outputs ?? [] : [], direkte.liste);
   const andre = [...delt.lokale, ...delt.hjemme].filter(o => {
     if (o.kind === 'squeezebox' || o.kind === 'dlna') return true;
     const id = spillerAv(o.id);
     return o.kind === 'skjold' && skjoldModell(o.product) === 'rost' && !!id &&
       !oppdatert?.some(r => r.status?.lyrionSpiller?.toLowerCase() === id);
   });
-  if (!andre.length && !api.loggedIn) return null;
+  if (!andre.length && !api.loggedIn && !LAN_SOK) return null;
   return <View style={{ margin: 16, gap: 10 }}>
     <T weight="bold" size={20}>Andre høyttalere</T>
-    {!andre.length && <T color={colors.textDim} size={14}>{server.loading || lokal.loading ? 'Ser etter Lyrion og UPnP/DLNA …' :
+    {LAN_SOK && <LyrionPaNettet sok={direkte} />}
+    {!andre.length && !direkte.url && <T color={colors.textDim} size={14}>{server.loading || lokal.loading ? 'Ser etter Lyrion og UPnP/DLNA …' :
       server.error ? 'Kunne ikke hente høyttalere fra serveren.' : 'Fant ingen Lyrion- eller UPnP/DLNA-spillere.'}</T>}
     {!!andre.length && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
       {['Alle', 'Lyrion', 'UPnP / DLNA'].map(n => <Pressable key={n} accessibilityRole="button"

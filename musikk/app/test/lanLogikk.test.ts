@@ -114,3 +114,22 @@ test('frakoblet kopi på serveren skjuler ikke lokal spiller', () => {
     assert.deepEqual(delOpp([{ ...lokal, id: 'lms:AB', ...rad }], [lokal]), { lokale: [lokal], hjemme: [] });
   }
 });
+
+test('Squeezebox Radio uten Bonjour via lokal adresse og med Skjold i navnet', async () => {
+  const { fetchImpl, kall } = falskNett([{ playerid: 'radio', model: 'baby', name: 'Skjold stue', connected: 1 }]);
+  const adresse = 'http://192.168.1.20:9000';
+  const direkte = await utgangerPaNettet(fetchImpl, [], [], 5000, adresse);
+  assert.equal(kall.length, 1);
+  assert.equal(kall[0].url, adresse + '/jsonrpc.js');
+  assert.equal(direkte[0].kind, 'squeezebox');
+  assert.equal(direkte[0].model, 'Squeezebox Radio');
+  const auto = await utgangerPaNettet(fetchImpl, [], [{ host: '192.168.1.20', port: 9000 }]);
+  assert.deepEqual(delOpp(auto, direkte), { hjemme: auto, lokale: [] });
+});
+
+test('Direkte oppslag skiller tilgangsfeil fra tom spillerliste', async () => {
+  const url = 'http://192.168.1.20:9000';
+  const avvist = async () => ({ ok: false, status: 401, json: async () => ({}) });
+  await assert.rejects(utgangerPaNettet(avvist, [], [], 5000, url), /innlogging/);
+  assert.deepEqual(await utgangerPaNettet(falskNett([]).fetchImpl, [], [], 5000, url), []);
+});

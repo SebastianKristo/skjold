@@ -59,8 +59,9 @@ const SKJOLD_NAVN: Record<string, string> = { generisk: 'Skjold Generisk', gener
  * Bygg lista «På dette nettet» av det appen fant: Skjold-enhetene (spør /api/status for navn og hvilken Lyrion de
  * bruker), Lyrion fra mDNS og UDP, og spillerne hver Lyrion har. Bare det appen fant, ingen skanning av nettet.
  */
-export async function utgangerPaNettet(fetchImpl: FetchLike, tjenester: Tjeneste[], udp: UdpLyrion[], ms = 2500): Promise<Output[]> {
+export async function utgangerPaNettet(fetchImpl: FetchLike, tjenester: Tjeneste[], udp: UdpLyrion[], ms = 2500, direkteAdresse?: string): Promise<Output[]> {
   const lyrioner = new Set<string>();
+  if (direkteAdresse) lyrioner.add(direkteAdresse);
   for (const t of tjenester) if (t.type.startsWith(LYRION_MDNS)) lyrioner.add(`http://${vert(t.host)}:${t.port}`);
   for (const u of udp) lyrioner.add(`http://${vert(u.host)}:${u.port}`);
 
@@ -89,7 +90,11 @@ export async function utgangerPaNettet(fetchImpl: FetchLike, tjenester: Tjeneste
     try {
       const r = await lyrionRpc<{ players_loop?: Spiller[] }>(fetchImpl, lyrion, '', ['players', 0, 100], ms);
       return { lyrion, spillere: Array.isArray(r.players_loop) ? r.players_loop : [] };
-    } catch {
+    } catch (e) {
+      if (lyrion === direkteAdresse) {
+        if (e instanceof Error && /^Lyrion svarte (401|403)$/.test(e.message)) throw Error('Lyrion krever innlogging eller nekter tilgang.');
+        throw Error('Fikk ikke kontakt med Lyrion. Sjekk adressen, Wi-Fi og tilgang til lokalt nettverk.');
+      }
       return { lyrion, spillere: [] as Spiller[] };
     }
   }
@@ -106,13 +111,15 @@ export async function utgangerPaNettet(fetchImpl: FetchLike, tjenester: Tjeneste
       if (!p.playerid || ut.get(pid)?.connected || (ut.has(pid) && Number(p.connected) === 0)) continue;
       const ip = /^(\d{1,3}(?:\.\d{1,3}){3})/.exec(String(p.ip ?? ''))?.[1];
       const sk = skjold.find((s) => s.player === pid) ?? (ip ? skjold.find((s) => !s.player && s.host === ip) : undefined);
-      const navnSkjold = /skjold|røst|rost/i.test(p.name ?? '');
+      const radio = /^(baby|radio|(logitech )?squeezebox radio)$/i.test(p.model || '') ||
+        /^(logitech )?squeezebox radio$/i.test(p.modelname || '');
+      const navnSkjold = !radio && /skjold|røst|rost/i.test(p.name ?? '');
       ut.set(pid, {
         id: lanId(lyrion, p.playerid),
         name: sk?.name ?? p.name ?? 'Spiller',
         kind: sk || navnSkjold ? 'skjold' : 'squeezebox',
         product: sk?.product ?? (/røst|rost/i.test(p.name ?? '') ? 'rost' : undefined),
-        model: p.modelname ?? p.model,
+        model: radio ? 'Squeezebox Radio' : p.modelname ?? p.model,
         connected: Number(p.connected) !== 0,
         playing: p.isplaying === 1,
         ...(sk?.room ? { room: sk.room } : {}),

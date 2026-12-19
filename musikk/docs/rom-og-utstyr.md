@@ -31,6 +31,19 @@ Trykk på høyttalerikonet til venstre for volumlinjen for å dempe lyden eller 
 **Kilder og brytere** nederst i spilleren viser blant annet demping og enhetsadresse. Avspillingslinjen
 vises når enheten oppgir varighet. Direktesendinger uten varighet har ingen spoling.
 
+### Hvis Squeezebox mangler på et annet nett
+
+På iPhone finner appen en frittstående Lyrion-server via Bonjour. Hvis du ser
+radioen i Lyrion i Safari, men den mangler i Musikk, kopierer du nettadressen
+fra Safari. Velg **Skjold → Andre høyttalere → Legg til lokal Lyrion-server**.
+Lim inn adressen og trykk **Finn spillere**. Et vertsnavn uten port eller
+protokoll bruker port 9000. En full nettadresse beholder nettleserens port.
+
+Appen bruker adressen i romlisten og utgangsvelgeren til du velger **Fjern lokal
+adresse** eller avslutter appen. Den endrer ingen serverinnstillinger hjemme.
+Lyrion må være tilgjengelig lokalt uten innlogging. Kontroller at Musikk har
+tilgang til lokalt nettverk. I en vanlig nettleser brukes bare serverens liste.
+
 Under **Andre høyttalere** kan du filtrere på Lyrion eller UPnP / DLNA. Åpne
 kortet for å se spilleren. Velg **Velg som utgang** for å flytte avspillingen.
 Avspilling fra Musikk krever innlogging. Squeezebox Touch, Radio og Boom har
