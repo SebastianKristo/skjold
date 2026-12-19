@@ -2,8 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Icon, GlimtLogo, SkrivIkon } from './icons.jsx';
 import { MyAvatar } from './Avatar.jsx';
 import { kommentarerPa, erKommentar } from './kommentarer.mjs';
+import { coverCss } from './PageExtras.jsx';
 import { Brettstatus } from '@skjold/notat-brett';
-import { deling, androidOppsett, sidetre } from './brett.mjs';
+import { haptikk } from './haptikk.js';
+import { deling, draSkille, STANDARD_ANDEL, androidOppsett, sidetre } from './brett.mjs';
 import './brett.css';
 
 export function useBrett(android, valg) {
@@ -57,35 +59,48 @@ function Skille({ andel, lagre }) {
   const vis = verdi => ref.current.parentElement.style.setProperty('--liste', verdi + 'px');
   React.useLayoutEffect(() => { if (!drag.current) vis(px); }, [px, bredde]);
   const flytt = x => deling(bredde, x / bredde).px;
-  return <button ref={ref} className="br-skille" role="separator" aria-label="Bredde på notatlisten" aria-orientation="vertical"
+  const dra = (s, x) => {
+    const neste = draSkille(bredde, px + (x - s.start) / s.skala, s.hakk);
+    if (neste.hakk && !s.hakk) haptikk.valg();
+    s.hakk = neste.hakk;
+    ref.current.toggleAttribute('data-hakk', neste.hakk);
+    vis(neste.px);
+    return neste.andel;
+  };
+  return <button ref={ref} data-ingen-trykk="" className="br-skille" role="separator" aria-label="Bredde på notatlisten" aria-orientation="vertical"
     aria-valuemin={min} aria-valuemax={maks} aria-valuenow={px}
     onPointerDown={e => {
-      if (drag.current || !e.isPrimary || e.button !== 0) return;
+      if (!bredde || drag.current || !e.isPrimary || e.button !== 0) return;
       e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId);
-      drag.current = { id: e.pointerId, start: e.clientX, verdi: px, skala: e.currentTarget.getBoundingClientRect().width / e.currentTarget.offsetWidth };
+      drag.current = { id: e.pointerId, start: e.clientX, hakk: px === deling(bredde).px, skala: e.currentTarget.getBoundingClientRect().width / e.currentTarget.offsetWidth };
     }}
     onPointerMove={e => {
       const s = drag.current;
       if (s?.id !== e.pointerId) return;
-      s.verdi = flytt(px + (e.clientX - s.start) / s.skala);
-      vis(s.verdi);
+      if (!s.flyttet && Math.abs(e.clientX - s.start) <= 4) return;
+      s.flyttet = true;
+      dra(s, e.clientX);
     }}
     onPointerUp={e => {
       const s = drag.current;
       if (s?.id !== e.pointerId) return;
       drag.current = null;
-      if (Math.abs(e.clientX - s.start) > 4) { sist.current = 0; lagre(s.verdi / bredde); }
+      if (s.flyttet || Math.abs(e.clientX - s.start) > 4) {
+        sist.current = 0;
+        lagre(dra(s, e.clientX));
+        e.currentTarget.removeAttribute('data-hakk');
+      }
       else {
         const nå = Date.now(), dobbel = nå - sist.current < 350;
         sist.current = dobbel ? 0 : nå;
         vis(dobbel ? deling(bredde).px : px);
-        if (dobbel) lagre(0.4);
+        if (dobbel) lagre(STANDARD_ANDEL);
       }
     }}
-    onLostPointerCapture={e => { if (drag.current?.id === e.pointerId) { drag.current = null; vis(px); } }}
+    onLostPointerCapture={e => { if (drag.current?.id === e.pointerId) { drag.current = null; e.currentTarget.removeAttribute('data-hakk'); vis(px); } }}
     onKeyDown={e => {
-      const x = { ArrowLeft: px - 16, ArrowRight: px + 16, Home: min, End: maks, Enter: bredde * 0.4 }[e.key];
-      if (x != null) { e.preventDefault(); lagre(flytt(x) / bredde); }
+      const x = { ArrowLeft: px - 16, ArrowRight: px + 16, Home: min, End: maks, Enter: bredde * STANDARD_ANDEL }[e.key];
+      if (x != null) { e.preventDefault(); lagre(e.key === 'Enter' ? STANDARD_ANDEL : flytt(x) / bredde); }
     }} />;
 }
 
@@ -95,7 +110,8 @@ export function ArkivIkon() {
 const Mappe = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M3 6q0-2 2-2h5l2 3h7q2 0 2 2v9q0 2-2 2H5q-2 0-2-2zM3 10h18"/></svg>;
 const valg = { sider: ['Notater', Icon.book], fav: ['Favoritter', Icon.star], mapper: ['Mapper', Mappe], arkiv: ['Arkiv', ArkivIkon], kommentarer: ['Kommentarer', Icon.chat], chat: ['Glimt', Icon.sparkle], kal: ['Kalender', Icon.cal], innboks: ['Innboks', Icon.inbox] };
 
-export function BrettPanel({ fane, velg, skjult, skjul, pages, aktiv, åpne, ny, profil, epost, inbox, kommentar, PageIcon, meny, eksp, settEksp, prefs, lagre, ekstra }) {
+export function BrettPanel({ nylige, fane, velg, skjult, skjul, pages, aktiv, åpne, ny, profil, epost, inbox, kommentar, PageIcon, meny, eksp, settEksp, prefs, lagre, ekstra }) {
+  const [visNylige, settVisNylige] = useState(true);
   const [søk, settSøk] = useState('');
   const [navn] = valg[fane];
   const velgFane = id => { settSøk(''); velg(id); };
@@ -141,14 +157,33 @@ export function BrettPanel({ fane, velg, skjult, skjul, pages, aktiv, åpne, ny,
     const delte = røtter.filter(id => pages[id].shared);
     const egne = røtter.filter(id => !pages[id].shared);
     const favoritter = [...aktive].filter(id => pages[id].fav);
-    return <>{egne.length || !delte.length ? vis(egne) : null}
+    const siste = prefs.sbRecent ? nylige.filter(id => aktive.has(id)) : [];
+    return <>
+      {siste.length > 0 && <section className="br-nylige">
+        <button className="br-overskrift" aria-expanded={visNylige} onClick={() => settVisNylige(v => !v)}>
+          Nylige <Icon.chevronDown size={15}/>
+        </button>
+        {visNylige && <div className="br-kortrekke">
+          {siste.map(id => {
+            const p = pages[id];
+            return <button key={id} className="br-kort" aria-current={aktiv === id ? 'page' : undefined}
+              onClick={() => åpne(id)} title={tittel(id)}>
+              <span className="br-omslag" style={p.cover ? { background: coverCss(p.cover), backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}/>
+              <span className="br-ikon"><PageIcon icon={p.icon} size={20}/></span>
+              <span className="br-tittel">{tittel(id)}</span>
+            </button>;
+          })}
+        </div>}
+      </section>}
+      {egne.length > 0 && <h3>Privat</h3>}
+      {egne.length || !delte.length ? vis(egne) : null}
       {favoritter.length > 0 && <div><h3>Favoritter</h3>{vis(favoritter)}</div>}
       {delte.length > 0 && <><h3>Delt med meg</h3>{vis(delte)}</>}</>;
   };
   return <>{navigasjon}<aside className="br-panel" aria-label={navn}>
     <div className="br-topp">{ekstra ? <b>{navn}</b> : <label><Icon.search size={18}/><input aria-label="Søk i panelet" placeholder="Søk" type="search" value={søk} onChange={e => settSøk(e.target.value)}/></label>}
       {skjul && <button onClick={skjul} aria-label="Skjul notatlisten"><Icon.panel size={22}/></button>}</div>
-    <div key={fane} className="br-liste">{!ekstra && <h2>{navn}</h2>}{visListe()}</div>
+    <div key={fane} className="br-liste">{!ekstra && (fane !== 'sider' || søk.trim()) && <h2>{navn}</h2>}{visListe()}</div>
   </aside><Skille andel={prefs.brettAndel} lagre={lagre}/></>;
 }
 

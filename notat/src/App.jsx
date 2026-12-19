@@ -2029,7 +2029,7 @@ function Arbeidsflate({ økt, bytt }) {
         </div></div>; })();
     return <div ref={nettbrett ? mobilRef : undefined} className={brett ? 'nettbrett br-rot' : isMac ? 'mac-vindu' : nettbrett ? 'nettbrett' : undefined} style={{ position: 'fixed', inset: 0, display: 'flex', background: 'var(--sb-bg)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}>
       {lagringsvarsel}
-      {brett && <BrettPanel fane={brettFane} velg={velgFane} skjult={sbHidden} skjul={() => visPanel(false)}
+      {brett && <BrettPanel nylige={data.recent} fane={brettFane} velg={velgFane} skjult={sbHidden} skjul={() => visPanel(false)}
         pages={pages} aktiv={isPg ? pageId : null} åpne={open} ny={nbNy} profil={() => setNbMeny(true)}
         epost={sync.auth.email} inbox={data.inbox || []} PageIcon={PageIcon} meny={setCtxMenu}
         kommentar={(id, cid) => {
