@@ -1,7 +1,7 @@
 // Tester for sveipet i visningen og årsfeltet (ren logikk). Kjøres med npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { APNE_MS, returMs, draRekt, mellom, skalApneInfo, skalLukke, sveipBakgrunn, sveipFremdrift, sveipRetning, sveipSkala, utglidningMs } from '../src/sveip.ts';
+import { starterNed, bildeRekt, ipadRamme, APNE_MS, returMs, draRekt, mellom, skalApneInfo, skalLukke, sveipBakgrunn, sveipFremdrift, sveipRetning, sveipSkala, utglidningMs } from '../src/sveip.ts';
 import { aarsEtiketter, lagTikker } from '../src/aarsfelt.ts';
 
 test('sveip: retning bare når det er tydelig loddrett', () => {
@@ -117,4 +117,36 @@ test('kort kast ned lukker raskt, et lite rykk blir i visningen', () => {
   assert.equal(returMs(1), 180);
   assert.equal(returMs(6), 155);
   assert.ok(returMs(0) < APNE_MS);
+});
+
+test('iPad: åpningen lander mellom knappene og filmstripen i begge retninger', () => {
+  const { marginTop, marginBottom } = ipadRamme(32, 20, false, true);
+  const a = { width: 2420, height: 1668 };
+  const liggende = bildeRekt(a, { x: 0, y: marginTop, w: 1210, h: 834 - marginTop - marginBottom });
+  assert.equal(liggende.y, 94);
+  assert.equal(liggende.h, 659);
+  assert.equal(liggende.x + liggende.w / 2, 605);
+  const staende = bildeRekt(a, { x: 0, y: marginTop, w: 834, h: 1210 - marginTop - marginBottom });
+  assert.ok(Math.abs(staende.w - 834) < 0.001);
+  assert.equal(staende.y + staende.h / 2, 611.5);
+});
+
+test('iPad: retur fra smal visning starter der bildet slippes og ender i ruta ved siden av sidepanelet', () => {
+  const { marginTop, marginBottom } = ipadRamme(32, 20, true, false);
+  assert.equal(marginTop, 146);
+  assert.equal(marginBottom, 38);
+  const bilde = bildeRekt({ width: 800, height: 600 }, { x: 0, y: marginTop, w: 454, h: 1210 - marginTop - marginBottom });
+  const slipp = draRekt(bilde, 5, 160, 0.9);
+  assert.equal(slipp.x + slipp.w / 2, 232);
+  assert.equal(slipp.y + slipp.h / 2, 819);
+  const rute = { x: 302, y: 145, w: 150, h: 150 };
+  assert.deepEqual(mellom(slipp, rute, 0), slipp);
+  assert.deepEqual(mellom(slipp, rute, 1), rute);
+});
+
+test('sveip: nullstilt bevegelse ved aktivering beholder retningen', () => {
+  assert.equal(starterNed(0, 352, 340, 0), true);
+  assert.equal(starterNed(0, 328, 340, 0), false);
+  assert.equal(starterNed(0, 340, 340, 900), true);
+  assert.equal(starterNed(-12, 340, 340, 900), false);
 });

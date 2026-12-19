@@ -6,7 +6,7 @@ import { Pressable } from '../../src/components/Trykk';
 import { router, useIsFocused, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { reduserBevegelse } from '../../src/bevegelse';
+import { useReduserBevegelse } from '../../src/bevegelse';
 import { favorittKo } from '../../src/favoritt';
 import * as A from '../../src/actions';
 import { api } from '../../src/api';
@@ -31,7 +31,7 @@ import { EksportVert, lagreRedigert } from '../../src/components/redigering/lagr
 import { NY_REDIGERING } from '../../src/redigering/justering';
 import { toast } from '../../src/store';
 import { KONTROLL_BUNN, KONTROLL_TOPP, VideoPage } from '../../src/components/VideoPage';
-import { fitSize, ZoomImage, type ZoomKommando } from '../../src/components/ZoomImage';
+import { ZoomImage, type ZoomKommando } from '../../src/components/ZoomImage';
 import { BRED_VISNING, INFO_BREDDE, INFO_NOKKEL, infoValgNa, Verktoyrad, type Verktoy } from '../../src/components/visning/Verktoyrad';
 import { ipadOppsettMulig } from '../../src/components/layout';
 import { confirm, dialogApen, DialogHost, ToastHost } from '../../src/components/Dialog';
@@ -39,7 +39,7 @@ import { DelFremdrift } from '../../src/components/DelFremdrift';
 import { DelArkVert } from '../../src/components/DelArk';
 import { getJson, setJson } from '../../src/storage';
 import { getViewerList, heroFor } from '../../src/store';
-import { draRekt, APNE_MS, returMs, FJAER_TILBAKE, HERO_RADIUS, mellom, RETNING_TERSKEL, skalApneInfo, skalLukke, sveipBakgrunn, sveipSkala, utglidningMs, type Rekt } from '../../src/sveip';
+import { starterNed, bildeRekt, fitSize, ipadRamme, IPAD_RADIUS, draRekt, APNE_MS, returMs, FJAER_TILBAKE, HERO_RADIUS, mellom, RETNING_TERSKEL, skalApneInfo, skalLukke, sveipBakgrunn, sveipSkala, utglidningMs, type Rekt } from '../../src/sveip';
 import { AssetImage } from '../../src/components/Thumb';
 import { colors } from '../../src/theme';
 import type { Asset, AssetDetail, Stack } from '../../src/types';
@@ -86,8 +86,15 @@ export default function Viewer() {
   const [zoomed, setZoomed] = useState(false);
   const [chrome, setChrome] = useState(true);
   const [info, setInfo] = useState(() => !ipad && (bred ? infoValgNa() : wide && Platform.OS === 'web'));
+  const [rammeVedZoom, setRammeVedZoom] = useState(false);
+  const infoBredde = bred && info ? (ipad ? Math.min(INFO_BREDDE, win.width - 404) : INFO_BREDDE) : 0;
+  const toppY = ipad ? Math.max(insets.top, 24) + 8 : (wide ? 8 : insets.top) + 6;
+  const smal = ipad && win.width - infoBredde < 660;
+  const bunn = Math.max(20, insets.bottom);
+  const ramme = ipad && (zoomed ? rammeVedZoom : chrome) ? ipadRamme(toppY, bunn, smal, list.length > 1) : null;
+  const topp = ramme?.marginTop ?? 0;
   // Start med riktig bredde når infopanelet står ved siden av bildet, så bladingen ikke viser nabobildet før onLayout.
-  const [size, setSize] = useState(() => ({ w: win.width - (wide && info ? (bred ? INFO_BREDDE : 360) : 0), h: win.height }));
+  const [size, setSize] = useState(() => ({ w: win.width - (wide && info ? (bred ? INFO_BREDDE : 360) : 0), h: win.height - topp - (ramme?.marginBottom ?? 0) }));
   const [zoomK, setZoomK] = useState<ZoomKommando>({ n: 0, steg: 'veksle' });
   const [stripe, setStripe] = useState(false);
   const [showFaces, setShowFaces] = useState(true);
@@ -263,7 +270,6 @@ export default function Viewer() {
   }, []);
 
   // Brede skjermer på web: filmstripen kommer fram når musa er nederst over bildet.
-  const infoBredde = bred && info ? (ipad ? Math.min(INFO_BREDDE, win.width - 404) : INFO_BREDDE) : 0;
   useEffect(() => {
     if (Platform.OS !== 'web' || !bred) { setStripe(false); return; }
     const onMove = (e: MouseEvent) => {
@@ -445,7 +451,6 @@ export default function Viewer() {
   }, []);
 
   // Behold samme bildeflate under zoom. En høydeendring nullstiller ellers utsnittet.
-  const [rammeVedZoom, setRammeVedZoom] = useState(false);
   const onZoom = useCallback((aktiv: boolean) => {
     if (aktiv) setRammeVedZoom(chrome);
     setZoomed(aktiv);
@@ -494,17 +499,20 @@ export default function Viewer() {
   const dragY = useSharedValue(0);
   /** 0: ingen, 1: ned (lukk), 2: opp (info), 3: ned med infopanelet åpent på telefon (lukker panelet). */
   const modus = useSharedValue(0);
+  const startY = useSharedValue(0);
   const lukker = useSharedValue(false);
   const hoydeSv = useSharedValue(size.h);
   const erVideo = useSharedValue(false);
   const infoTelefon = useSharedValue(phoneInfo);
   /** Bildet i ro (i vinduet), ruta det skal fly til, og hvor det var da du slapp. */
+  const iosOvergang = ipad || (Platform.OS === 'ios' && !wide);
+  const redusert = useReduserBevegelse();
   const [aapning] = useState(() => {
-    if (Platform.OS !== 'ios' || wide || !current || reduserBevegelse()) return null;
+    if (!iosOvergang || !current || redusert) return null;
     const rute = heroFor(current.id);
     if (!rute) return null;
-    const { w, h } = fitSize(current, size.w, size.h);
-    return { rute, id: current.id, bilde: { x: (size.w - w) / 2, y: (size.h - h) / 2, w, h } };
+    const bilde = bildeRekt(current, { x: 0, y: topp, ...size });
+    return { rute, id: current.id, bilde };
   });
   const heroFra = useSharedValue<Rekt>(aapning?.bilde ?? { x: 0, y: 0, w: 0, h: 0 });
   const heroTil = useSharedValue<Rekt>(aapning?.rute ?? { x: 0, y: 0, w: 0, h: 0 });
@@ -535,34 +543,32 @@ export default function Viewer() {
   sveipCtx.current = { asset: current, w: size.w, h: size.h, index };
   // Gjør målet klart før raske kast. Mål igjen ved drag for å fange opp endret layout.
   useEffect(() => {
-    if (!current || wide || Platform.OS !== 'ios') return;
-    const { w, h } = fitSize(current, size.w, size.h);
-    heroFra.value = { x: (size.w - w) / 2, y: (size.h - h) / 2, w, h };
+    if (!current || !iosOvergang || redusert) return;
+    heroFra.value = bildeRekt(current, { x: 0, y: topp, ...size });
     heroTil.value = heroFor(current.id) ?? { x: 0, y: 0, w: 0, h: 0 };
     setHeroId(current.id);
-  }, [current, size.w, size.h, wide, heroFra, heroTil]);
+  }, [current, size, topp, iosOvergang, redusert, heroFra, heroTil]);
   /** Draget ned har startet: finn hvor bildet står og hvor ruta i rutenettet er (hero). */
   const forbered = useCallback(() => {
     setDismissing(true);
     const c = sveipCtx.current;
-    if (!c.asset) return;
+    if (!c.asset || redusert) return;
     setHeroId(c.asset.id);
-    const fit = fitSize(c.asset, c.w, c.h);
     heroTil.value = heroFor(c.asset.id) ?? { x: 0, y: 0, w: 0, h: 0 };
     rotRef.current?.measureInWindow((x, y) => { rot.value = { x: x ?? 0, y: y ?? 0 }; });
     flateRef.current?.measureInWindow((x, y) => {
-      heroFra.value = { x: (x ?? 0) + (c.w - fit.w) / 2, y: (y ?? 0) + (c.h - fit.h) / 2, w: fit.w, h: fit.h };
+      heroFra.value = bildeRekt(c.asset, { x: x ?? 0, y: y ?? 0, w: c.w, h: c.h });
     });
-  }, [heroFra, heroTil, rot]);
+  }, [heroFra, heroTil, rot, redusert]);
   /** Bildet fjæret tilbake. */
   const tilbake = useCallback(() => {
     setDismissing(false);
-    if (Platform.OS !== 'ios' || wide) setHeroId(null);
+    if (!iosOvergang) setHeroId(null);
     // Bladingen kan ha flyttet seg litt før sveipet ble bestemt: legg siden tilbake på plass.
     pager.current?.scrollToIndex({ index: sveipCtx.current.index, animated: true });
     // Glasset ble tonet ut under draget: lag knappene på nytt, så de får ekte glass igjen.
     if (hasLiquidGlass) setGlassNokkel((n) => n + 1);
-  }, [pager, wide]);
+  }, [pager, iosOvergang]);
   const apneInfo = useCallback(() => setInfo(true), []);
   const lukkInfo = useCallback(() => setInfo(false), []);
 
@@ -576,6 +582,7 @@ export default function Viewer() {
       'worklet';
       // Video: spolelinja og knappene øverst og nederst får være i fred.
       const t = e.allTouches[0];
+      if (t) startY.value = t.absoluteY;
       if (erVideo.value && t && (t.y < KONTROLL_TOPP || t.y > hoydeSv.value - KONTROLL_BUNN)) m.fail();
     })
     .onStart((e) => {
@@ -585,8 +592,9 @@ export default function Viewer() {
       hero.value = 0;
       ut.value = 0;
       heroPaa.value = false;
-      if (infoTelefon.value) { modus.value = e.translationY > 0 ? 3 : 0; return; }
-      modus.value = e.translationY > 0 ? 1 : 2;
+      const ned = starterNed(e.translationY, e.absoluteY, startY.value, e.velocityY);
+      if (infoTelefon.value) { modus.value = ned ? 3 : 0; return; }
+      modus.value = ned ? 1 : 2;
       if (modus.value === 1) runOnJS(forbered)();
     })
     .onUpdate((e) => {
@@ -620,7 +628,7 @@ export default function Viewer() {
       if (skalLukke(dy, vy, h)) {
         lukker.value = true;
         const til = heroTil.value;
-        if (til.w > 0 && heroFra.value.w > 0) {
+        if (!redusert && til.w > 0 && heroFra.value.w > 0) {
           // Hero: fly fra der bildet er nå til ruta i rutenettet.
           heroStart.value = draRekt(heroFra.value, dragX.value, dragY.value, sveipSkala(dragY.value, h));
           heroPaa.value = true;
@@ -653,7 +661,7 @@ export default function Viewer() {
         dragY.value = withSpring(0, FJAER_TILBAKE, (ferdig) => { if (ferdig) runOnJS(tilbake)(); });
       }
       modus.value = 0;
-    }), [zoomed, rediger, list.length, erVideo, hoydeSv, lukker, infoTelefon, modus, dragX, dragY, heroTil, heroFra, heroStart, heroPaa, hero, ut, forbered, apneInfo, lukkInfo, lukkUtenOvergang, tilbake]);
+    }), [redusert, zoomed, rediger, list.length, erVideo, hoydeSv, lukker, infoTelefon, modus, startY, dragX, dragY, heroTil, heroFra, heroStart, heroPaa, hero, ut, forbered, apneInfo, lukkInfo, lukkUtenOvergang, tilbake]);
   // Bladingen venter til dra-ned har gitt seg (fingeren gikk til siden), så de to ikke slåss om berøringen.
   const bladeGest = useMemo(() => Gesture.Native().requireExternalGestureToFail(lukkGest), [lukkGest]);
 
@@ -666,10 +674,11 @@ export default function Viewer() {
   });
   const bgStil = useAnimatedStyle(() => ({ opacity: sveipBakgrunn(dragY.value, hoydeSv.value) * (1 - ut.value) }));
   const chromeStil = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - Math.max(0, dragY.value) / 60) * (1 - ut.value) }));
+  const bildeRadius = ipad && chrome && current && fitSize(current, size.w, size.h).w < size.w - 2 ? IPAD_RADIUS : 0;
   const heroStil = useAnimatedStyle(() => {
     if (!heroPaa.value) return { opacity: 0, left: 0, top: 0, width: 0, height: 0, borderRadius: 0 };
     const r = mellom(heroStart.value, heroTil.value, hero.value);
-    return { opacity: 1, left: r.x - rot.value.x, top: r.y - rot.value.y, width: r.w, height: r.h, borderRadius: HERO_RADIUS * hero.value };
+    return { opacity: 1, left: r.x - rot.value.x, top: r.y - rot.value.y, width: r.w, height: r.h, borderRadius: bildeRadius + (HERO_RADIUS - bildeRadius) * hero.value };
   });
 
   // ---------- Bladingen og filmstripen, synkront på UI-tråden ----------
@@ -709,10 +718,6 @@ export default function Viewer() {
   const onSkrubbSlutt = useCallback(() => setSkrubber(false), []);
   const pageHeightStyle = phoneInfo ? { height: Math.round(win.height * 0.42) } : { flex: 1 };
   const kapsel = current ? datoKapsel(current.takenAt, undefined, ipad) : { dag: '', tid: '' };
-  const toppY = ipad ? Math.max(insets.top, 24) + 8 : (wide ? 8 : insets.top) + 6;
-  const smal = ipad && win.width - infoBredde < 660;
-  const bunn = Math.max(20, insets.bottom);
-  const ramme = ipad && (zoomed ? rammeVedZoom : chrome) ? { marginTop: toppY + 62 + (smal ? 52 : 0), marginBottom: bunn + (list.length > 1 ? 61 : 18) } : null;
   const erBilde = current?.type === 'image';
   const personer = personerIBildet(detail?.id === current?.id ? detail : null);
   const radValg: MenyValg[] = [

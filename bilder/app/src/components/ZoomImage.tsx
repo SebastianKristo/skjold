@@ -1,3 +1,4 @@
+import { fitSize, IPAD_RADIUS } from '../sveip';
 import { memo, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Animated, PanResponder, Platform, View, type GestureResponderEvent } from 'react-native';
 import type { Asset } from '../types';
@@ -20,14 +21,6 @@ function touchInfo(e: GestureResponderEvent) {
     return { n: 2, d: Math.hypot(t[0].pageX - t[1].pageX, t[0].pageY - t[1].pageY), x: (t[0].pageX + t[1].pageX) / 2, y: (t[0].pageY + t[1].pageY) / 2 };
   }
   return { n: t.length, d: 0, x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
-}
-
-/** Hvor stort bildet blir når det skal passe inn i flaten (contain). */
-export function fitSize(a: Asset, w: number, h: number) {
-  const aw = a.width ?? 0, ah = a.height ?? 0;
-  if (!aw || !ah) return { w, h };
-  const r = Math.min(w / aw, h / ah);
-  return { w: aw * r, h: ah * r };
 }
 
 /** En zoom fra en knapp eller en tast. `n` øker for hver ny kommando; bare bildet som vises (`aktiv`), lytter. */
@@ -204,7 +197,7 @@ export const ZoomImage = memo(function ZoomImage({ asset, width, height, avrund,
 
   return (
     <View ref={ref} style={{ width, height, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }} {...pan.panHandlers}>
-      <Animated.View style={{ width: fit.w, height: fit.h, ...(avrund && !zoomed && fit.w < width - 2 ? { overflow: 'hidden', borderRadius: 18 } : {}), transform: [{ translateX: tx }, { translateY: ty }, { scale }] }}>
+      <Animated.View style={{ width: fit.w, height: fit.h, ...(avrund && !zoomed && fit.w < width - 2 ? { overflow: 'hidden', borderRadius: IPAD_RADIUS } : {}), transform: [{ translateX: tx }, { translateY: ty }, { scale }] }}>
         <AssetImage id={asset.id} kind={lav ? 'thumb' : 'preview'} thumbhash={asset.thumbhash} fit="contain" />
         {!zoomed ? overlay : null}
       </Animated.View>
