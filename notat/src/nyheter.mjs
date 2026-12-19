@@ -3,6 +3,14 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'android-skrivefelt',
+    versjon: '1.2.11',
+    tittel: 'Start øverst på siden',
+    tekst: 'På Android vises både tittelen og første skrivelinje på en ny side. Arket følger markøren når tastaturet åpnes.',
+    illustrasjon: 'skriveside',
+    plattformer: ['android'],
+  },
+  {
     id: 'ios-kompakt-sidemeny',
     versjon: '1.2.10',
     tittel: 'Mer plass til notatet',

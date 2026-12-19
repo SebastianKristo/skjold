@@ -34,7 +34,7 @@ import { initNative, setBackHandler, useViewport, useEditingFocus, coarse, visib
 import { useGlass } from './glass.js';
 import { useUtgang, draNed, kantSveip, gummi, reduser, KURVE } from './bevegelse.js';
 import Feilgrense, { Vis } from './Feilgrense.jsx';
-import { feltHandling, lesRest, førTrykk } from './feltSynk.mjs';
+import { feltHandling, lesRest, førTrykk, rullTilMarkør } from './feltSynk.mjs';
 import { kommentarerPa, erKommentar } from './kommentarer.mjs';
 import { harStil, veksleStil, stilerVed } from './tekststil.mjs';
 import { nyttSteg, feltEtterSteg } from './angre.mjs';
@@ -154,7 +154,7 @@ function Editable({ text, onChange, style, placeholder, phFokus, onKeyDown, auto
     el.addEventListener('notat-lagre', lagre);
     return () => el.removeEventListener('notat-lagre', lagre);
   }, []);
-  return <div ref={ref} className={phFokus ? 'editable ph-fokus' : 'editable'} contentEditable={!readOnly} suppressContentEditableWarning data-ph={placeholder} data-tittel={tittel ? '' : undefined}
+  return <div ref={ref} className={phFokus ? 'editable ph-fokus' : 'editable'} contentEditable={!readOnly} suppressContentEditableWarning data-ph={placeholder} data-tomt={raw === '' ? '' : undefined} data-tittel={tittel ? '' : undefined}
     style={{ outline: 'none', minWidth: 0, flex: 1, ...style }}
     onMouseDown={e => {
       const a = e.target.closest?.('a.wikilink'); if (a && (!focused.current || e.metaKey || e.ctrlKey)) { e.preventDefault(); onLink?.(a.dataset.link, a.getBoundingClientRect()); return; }
@@ -259,6 +259,11 @@ function Arbeidsflate({ økt, bytt }) {
   useEffect(() => { if (wide && FANER) try { localStorage.setItem(FANER, JSON.stringify({ tabs, active: activeTab })); } catch { /* full */ } }, [tabs, activeTab, wide]);
   const cur = tabs.find(t => t.id === activeTab) || tabs[0];
   const screen = cur.screen, pageId = cur.pageId || 'velkommen';
+  const mobilRull = useRef(null);
+  React.useLayoutEffect(() => {
+    // Telefonen gjenbruker rullefeltet fra Hjem. Start et nytt ark øverst.
+    if (platform() === 'android' && screen === 'page' && mobilRull.current) mobilRull.current.scrollTop = 0;
+  }, [screen, pageId]);
   const go = loc => setTabs(ts => ts.map(t => t.id !== cur.id || (t.screen === loc.screen && t.pageId === (loc.pageId ?? t.pageId)) ? t
     : { ...t, pageId: t.pageId, ...loc, back: [...t.back, { screen: t.screen, pageId: t.pageId }].slice(-50), fwd: [] }));
   const setScreen = s => go({ screen: s });
@@ -470,7 +475,10 @@ function Arbeidsflate({ økt, bytt }) {
       const bar = document.querySelector('.edit-bar')?.getBoundingClientRect().top;
       const limit = Math.min(visibleHeight(), menuTop ?? Infinity, bar ?? Infinity) - 12;
       const sc = scrollParent(el);
-      if (sc && r.bottom > limit) sc.scrollBy({ top: r.bottom - limit, behavior: 'smooth' });
+      if (sc && platform() === 'android' && el.closest('.page-body')) {
+        const dy = rullTilMarkør(r, sc.getBoundingClientRect(), window.visualViewport?.offsetTop || 0, limit);
+        if (dy) sc.scrollBy({ top: dy, behavior: 'instant' });
+      } else if (sc && r.bottom > limit) sc.scrollBy({ top: r.bottom - limit, behavior: 'smooth' });
     });
     keep();
     document.addEventListener('input', keep);
@@ -1188,7 +1196,7 @@ function Arbeidsflate({ økt, bytt }) {
             title={dbp && <span style={{ display: 'flex', gap: 8, alignItems: 'center' }} onClick={e => e.stopPropagation()}><span onClick={() => open(b.db)} style={{ cursor: 'pointer' }}><PageIcon icon={dbp.icon} size={19} /></span>
               {b.views ? <span onClick={() => open(b.db)}>{dbp.title || 'Uten tittel'}</span> : <input value={dbp.title} readOnly={locked} onChange={e => updPage(b.db, p => ({ ...p, title: e.target.value }))} placeholder="Uten tittel" style={{ border: 0, background: 'transparent', color: 'var(--text)', font: 'inherit', fontSize: 19, fontWeight: 700, outline: 'none', width: Math.max(8, (dbp.title || 'Uten tittel').length + 1) + 'ch' }} />}</span>} />
         </div>); }
-      default: return wrap(ed({ fontSize: 17, lineHeight: 1.55, color: 'var(--text2)', padding: '3px 0' }, wide ? 'Skriv, eller trykk «/» for kommandoer' : 'Skriv noe …', true));
+      default: return wrap(ed({ fontSize: 17, lineHeight: 1.55, color: 'var(--text2)', padding: '3px 0' }, wide ? 'Skriv, eller trykk «/» for kommandoer' : 'Skriv noe …', !(platform() === 'android' && isEmpty)));
     }
   };
 
@@ -2266,7 +2274,7 @@ function Arbeidsflate({ økt, bytt }) {
     </div>}
     {isPg && <div style={{ height: 58, flex: 'none' }} />}
     {/* iPhone: sveip fra venstre kant går tilbake fra en side (Android har systemets tilbakesveip) */}
-    <div onTouchStart={isPg && !edit.typing && platform() === 'ios' ? kantSveip(back) : undefined} style={{ flex: '1 1 0', minHeight: 0, overflow: 'auto', paddingBottom: edit.typing ? '60vh' : 140, overscrollBehavior: 'contain' }} onClick={() => slash !== null && setSlash(null)}>{oppdateringsfelt}<div key={isPg ? pageId : screen} className="anim-side">{content}</div></div>
+    <div ref={mobilRull} onTouchStart={isPg && !edit.typing && platform() === 'ios' ? kantSveip(back) : undefined} style={{ flex: '1 1 0', minHeight: 0, overflow: 'auto', paddingBottom: edit.typing ? '60vh' : 140, overscrollBehavior: 'contain' }} onClick={() => slash !== null && setSlash(null)}>{oppdateringsfelt}<div key={isPg ? pageId : screen} className="anim-side">{content}</div></div>
     {/* Toppfeltet er det samme når du leser og skriver (samme glassnøkler, så glasset på iOS 26 står stille) */}
     {isPg && <>
       <div data-glass="tilbake" role="button" aria-label="Tilbake" onClick={back} style={{ position: 'absolute', left: 16, top: 'env(safe-area-inset-top)', width: 50, height: 50, borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer', zIndex: 5 }}><Icon.back /></div>
