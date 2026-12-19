@@ -82,10 +82,10 @@ export function AndreSpillere({ oppdatert }: { oppdatert?: EnhetRad[] }) {
               {o.kind === 'dlna' ? 'UPnP / DLNA' : 'Lyrion'} · {o.lan ? 'Dette nettet' : o.server?.navn || 'Server'}
             </T>
           </View>
-          {!vis && <Produktbilde type={o.kind === 'skjold' ? undefined : o.kind} produkt={o.kind === 'skjold' ? o.product : o.model} bredde={104} hoyde={76} />}
+          {!vis && <Produktbilde navn={o.name} type={o.kind === 'skjold' ? undefined : o.kind} produkt={o.kind === 'skjold' ? o.product : o.model} bredde={104} hoyde={76} />}
           <Icon name={vis ? 'chevronUp' : 'chevronDown'} size={18} />
         </Pressable>
-        {vis && <Produktbilde type={o.kind === 'skjold' ? undefined : o.kind} produkt={o.kind === 'skjold' ? o.product : o.model} bredde={270} hoyde={156} />}
+        {vis && <Produktbilde navn={o.name} type={o.kind === 'skjold' ? undefined : o.kind} produkt={o.kind === 'skjold' ? o.product : o.model} bredde={270} hoyde={156} />}
         {!av && !kobler && synlig && (vis || aktiv) && <Spillerstyring o={o} aktiv={aktiv} />}
         <Pressable accessibilityRole="button" disabled={av || !!kobler}
         accessibilityState={{ selected: aktiv, disabled: av || !!kobler }}

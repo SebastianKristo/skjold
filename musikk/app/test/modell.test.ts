@@ -29,3 +29,17 @@ test('Avspillingslinjen viser tid, men tilbyr bare spoling for kilder med støtt
   assert.equal(status('radio', 243).kanSpole, true);
   assert.equal(status('airplay', 243, 'plex').kanSpole, true);
 });
+
+test('RN-navn og Yamaha R-N602 får bildet av forsterkeren', () => {
+  for (const navn of ['Rn602-stue', ' RN-kjøkken', 'rn803', 'R-N602']) {
+    assert.equal(spillerModell('dlna', undefined, navn), 'rn602');
+  }
+  assert.equal(spillerModell('dlna', 'Yamaha Corporation R-N602', 'Stue'), 'rn602');
+  assert.equal(spillerModell('dlna', 'Sonos', 'Stue RN'), 'hoyttaler');
+});
+
+test('SYMFONISK-bordlampen gjenkjennes på modell og spillernavn', () => {
+  assert.equal(spillerModell('dlna', 'Sonos, Inc. SYMFONISK Table lamp'), 'symfoniskLampe');
+  assert.equal(spillerModell('dlna', undefined, 'Sonos - SYMFONISK Table lamp Media Renderer - RINCON_123'), 'symfoniskLampe');
+  assert.equal(spillerModell('dlna', 'Sonos SYMFONISK Bookshelf'), 'hoyttaler');
+});

@@ -34,7 +34,7 @@ export function Squeezebox({ o, aktiv, synlig, sperret, beskjed, velg, tilkoblin
   const tid = usePlayerValue(s => spor && aapen ? s.positionSec : status?.positionSec);
   const lengde = usePlayerValue(s => spor ? s.durationSec : status?.durationSec);
   const styrt = !!spor;
-  const modell = spillerModell(o.kind, o.model);
+  const modell = spillerModell(o.kind, o.model, o.name);
   const produkt = modell === 'sbRadio' || modell === 'sbTouch' || modell === 'sbBoom' ? navn[modell] : o.model || 'Squeezebox';
   const tittel = spor?.title || status?.title;
   const artist = spor?.artist || status?.artist;
@@ -107,7 +107,7 @@ export function Squeezebox({ o, aktiv, synlig, sperret, beskjed, velg, tilkoblin
           <T size={13} color={colors.textDim}>{produkt}</T>
           <T size={12} color={spiller || aktiv ? colors.teal : colors.textDim} style={{ fontFamily: fonts.mono }}>Lyrion · {tekst}</T>
         </View>
-        <Produktbilde type={o.kind} produkt={o.model} bredde={Math.min(width * 0.25, 115)} hoyde={80} />
+        <Produktbilde navn={o.name} type={o.kind} produkt={o.model} bredde={Math.min(width * 0.25, 115)} hoyde={80} />
       </Pressable>
       {klar && <IconButton icon={spiller ? 'pause' : 'play'} label={(spiller ? 'Pause i ' : 'Spill i ') + o.name}
         color={colors.bg} style={s.spill} size={22} onPress={() => send('playpause')} />}
@@ -122,7 +122,7 @@ export function Squeezebox({ o, aktiv, synlig, sperret, beskjed, velg, tilkoblin
             </Glass>
             <T size={23} weight="bold" style={{ flex: 1 }}>{o.name}</T>
           </View>
-          <Produktbilde type={o.kind} produkt={o.model} bredde={Math.min(width * 0.72, 400)} hoyde={Math.min(height * 0.28, 310)} />
+          <Produktbilde navn={o.name} type={o.kind} produkt={o.model} bredde={Math.min(width * 0.72, 400)} hoyde={Math.min(height * 0.28, 310)} />
           <View style={{ alignItems: 'center', gap: 6 }}>
             <T size={21} weight="bold">{produkt}</T>
             <T size={14} color={colors.textDim}>Lyrion · {spiller && klar && !feil ? 'Spiller nå' : tekst}</T>
