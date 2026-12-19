@@ -3,6 +3,21 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'startvalg-tom-side',
+    versjon: '1.2.19',
+    tittel: 'Mer plass til notatet',
+    tekst: '«Kom i gang med» skjules når du skriver en tittel eller tekst. Skole åpner et semester med fag når du ikke har valgt et selv.',
+    illustrasjon: 'skriveside',
+  },
+  {
+    id: 'fold-skole',
+    versjon: '1.2.19',
+    tittel: 'Skole i sidemenyen',
+    tekst: 'På utbrettet telefon kan du åpne Skole direkte med studentluen under Notater.',
+    illustrasjon: 'skriveside',
+    plattformer: ['android'],
+  },
+  {
     id: 'web-graatoner',
     versjon: '1.2.18',
     tittel: 'Større faner på nett',

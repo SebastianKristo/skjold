@@ -17,3 +17,10 @@ export function oversikt(pages, rot) {
     .sort((a,b) => pages[a].skole.frist.localeCompare(pages[b].skole.frist));
   return { fag, iFag, frister };
 }
+
+// Et nytt semester uten fag skal ikke skjule fag som allerede er lagt inn.
+export function velgSemester(perioder, valgt, medFag, nå = semester()) {
+  if (perioder.includes(valgt)) return valgt;
+  const aktive = perioder.filter(t => medFag.has(t));
+  return aktive.includes(nå) ? nå : aktive[0] || perioder[0];
+}

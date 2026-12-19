@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { oversikt, semester } from '../src/skole.mjs';
+import { oversikt, semester, velgSemester } from '../src/skole.mjs';
 
 test('semester følger lokalt halvår', () => {
   assert.equal(semester(new Date(2027,5,30)), 'Vår 2027');
@@ -21,4 +21,12 @@ test('frister per fag eller semester sorteres og utelater ferdige og slettede si
   assert.deepEqual(iFag('a'),['oppgave','ferdig']);
   assert.deepEqual(frister(['a']),['oppgave']);
   assert.deepEqual(frister(ids),['prøve','oppgave']);
+});
+
+test('åpner semester med fag på en ny enhet, men respekterer manuelt valg', () => {
+  const nå = 'Høst 2026', vår = 'Vår 2027', liste = [nå, vår];
+  assert.equal(velgSemester(liste, '', new Set([vår]), nå), vår);
+  assert.equal(velgSemester(liste, nå, new Set([vår]), nå), nå);
+  assert.equal(velgSemester(liste, '', new Set(liste), nå), nå);
+  assert.equal(velgSemester([], '', new Set(liste), nå), undefined);
 });
