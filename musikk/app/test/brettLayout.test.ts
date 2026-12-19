@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { androidFaneSti, androidLayout, padPanel, quickGrid } from '../src/brettLayout.ts';
+import { panelRom, androidFaneSti, androidLayout, padPanel, quickGrid } from '../src/brettLayout.ts';
 
 test('Fold har tre rader med tre omslag på begge skjermer', () => {
   for (const width of [320, 411, 599, 600, 750, 832, 899]) {
@@ -36,4 +36,15 @@ test('Fold bruker samme fanegruppe ved gjentatte bytter og lar undersider være 
     '/(podcasts)/podcasts', '/(skjold)/skjold', '/(home)', '/(search)/search',
   ]);
   assert.equal(androidFaneSti('/album/123'), '/album/123');
+});
+
+test('iPad viser aktivt rom ved siden av listen og beholder valgt rom ved oppdatering', () => {
+  const a = { vert: 'a', status: { pa: true, spiller: false } };
+  const b = { vert: 'b', status: { pa: true, spiller: true } };
+  assert.equal(panelRom(1210, true, [a,b], ''), b);
+  assert.equal(panelRom(1210 - padPanel(1210, true), true, [b,a], 'a'), a);
+  assert.equal(panelRom(920, true, [b], 'a'), b);
+  assert.equal(panelRom(768, true, [a], ''), undefined);
+  assert.equal(panelRom(1210, false, [a], ''), undefined);
+  assert.equal(panelRom(1210, true, [], ''), undefined);
 });

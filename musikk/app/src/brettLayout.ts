@@ -30,3 +30,13 @@ export function androidFaneSti(sti: string) {
     default: return sti;
   }
 }
+
+export function panelRom<T extends { vert: string; status?: { pa: boolean; spiller: boolean; tittel?: string } }>(
+  bredde: number, ipad: boolean, rom: T[], valgt: string,
+): T | undefined {
+  if (!ipad || bredde < 820) return;
+  return rom.find(r => r.vert === valgt)
+    ?? rom.find(r => r.status?.pa && r.status.spiller)
+    ?? rom.find(r => r.status?.pa && r.status.tittel)
+    ?? rom.find(r => r.status?.pa) ?? rom.find(r => r.status) ?? rom[0];
+}

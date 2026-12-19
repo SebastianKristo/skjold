@@ -22,6 +22,11 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'ipad-rom-317', versjon: '0.3.17', plattformer: ['ios'], illustrasjon: 'merke',
+    tittel: 'Rom og kontroller side om side på iPad',
+    tekst: 'Velg et rom til venstre og styr lyden til høyre i brede vinduer. Sidemenyen bruker nå iPadens eget sidepanel.',
+  },
+  {
     id: 'android-faner-0317',
     versjon: '0.3.17',
     tittel: 'Raskere fanebytte',
