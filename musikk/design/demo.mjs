@@ -94,6 +94,7 @@ export async function lanFetch(url, init = {}) {
     return svar({items:d.radio.map((title,i) => ({n:i+1,title}))});
   }
   if (p === '/api/preset') { d.input='radio'; d.title=d.radio[b.n-1]; d.artist=''; d.playing=true; }
+  if (p === '/api/seek' && d.input === 'radio' && d.duration) d.position = Math.max(0, Math.min(d.duration, b.pos));
   if (p === '/api/volume') d.volume=Math.max(0,Math.min(100-d.settings.vmax*10,b.volume ?? d.volume+b.delta));
   if (p === '/api/level') d.levels[b.source]=b.level;
   if (p === '/api/transport') {

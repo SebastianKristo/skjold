@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {
   EQ_FORVALG, OPPSETT_STEG, eqKropp, eqProfil, erOppsettNett, erSattOpp, forlatGruppe, glem, husk, nesteSteg, normVert,
   oppdateringTekst, rensNavn, settBand, slaSammen, spillerNa, synkKommandoer, tolkHusket, tolkOppdatering, tolkQr,
-  tolkStatus, tolkSynkGrupper, tolkWifi, velgForvalg, wifiFeil,
+  skannetEnhet, tolkStatus, tolkSynkGrupper, tolkWifi, velgForvalg, wifiFeil,
 } from '../src/skjold/logikk.ts';
 
 test('adresser blir vert:port', () => {
@@ -163,4 +163,13 @@ test('valgfritt skysteg skiller medlemskap fra nettstatus og avviser manglende s
   assert.equal(gyldigKode('ABC123'), true);
   assert.equal(gyldigKode('AB12'), false);
   assert.equal(gyldigKode('ABC1234'), false);
+});
+
+test('Skanneren godtar enhetsadresse og oppsettnett, men avviser innlogging og andre nett', () => {
+  assert.deepEqual(skannetEnhet('http://spiller.example.org:8765/api/status'), { type: 'adresse', vert: 'spiller.example.org:8765' });
+  assert.deepEqual(skannetEnhet('192.0.2.20'), { type: 'adresse', vert: '192.0.2.20:8765' });
+  assert.equal(skannetEnhet('WIFI:T:WPA;S:Skjold-oppsett-AB12;;')?.type, 'wifi');
+  for (const data of ['WIFI:T:WPA;S:Hjem;;', 'https://example.org/login?code=demo', 'skjold://konto', 'example.org:99999', 'tekst', '']) {
+    assert.equal(skannetEnhet(data), null);
+  }
 });

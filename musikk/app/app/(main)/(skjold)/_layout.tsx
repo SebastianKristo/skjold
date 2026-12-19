@@ -11,6 +11,9 @@ export default function SkjoldStack() {
       screenOptions={
         NATIVE_TABS
           ? {
+              // iOS 26 bruker ellers horisontale drag over hele skjermen til å gå tilbake.
+              // Behold tilbakebevegelsen langs kanten, også ved lokalt oppsett.
+              fullScreenGestureEnabled: false,
               // Systemets navigasjonslinje: store titler, glassknapper og kant-effekt når innhold ruller under.
               headerShown: true,
               headerTransparent: true,

@@ -36,3 +36,5 @@ export function toast(msg){
 }
 export function showMenu(menu){window.dispatchEvent(new CustomEvent('meny',{detail:menu}))}
 export const SafeAreaView=View;
+
+export const useSafeAreaInsets = () => ({ top: 0, bottom: 20, left: 0, right: 0 });

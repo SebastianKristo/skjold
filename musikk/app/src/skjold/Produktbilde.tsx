@@ -1,14 +1,19 @@
-import { Image, type ImageSourcePropType } from 'react-native';
+import { Image, View, type ImageSourcePropType } from 'react-native';
 import { Icon } from '../components/Icon';
 import { colors } from '../theme';
 import { skjoldModell, spillerModell } from './modell';
+
+const romfarger = { s1: '#303033', touch: '#25333E', rost: '#35302A', node: '#303230', generisk: '#2A2A30' };
+export const romfarge = (produkt?: string) => {
+  const modell = skjoldModell(produkt);
+  return modell ? romfarger[modell] : colors.surface;
+};
 
 const bilder = {
   s1: require('../../assets/spillere/s1.png'),
   touch: require('../../assets/spillere/touch.png'),
   rost: require('../../assets/spillere/rost.png'),
   node: require('../../assets/spillere/node.png'),
-  generisk: require('../../assets/spillere/generisk.png'),
   sbTouch: require('../../assets/spillere/sb-touch.png'),
   sbRadio: require('../../assets/spillere/sb-radio.png'),
   sbBoom: require('../../assets/spillere/sb-boom.png'),
@@ -20,7 +25,18 @@ export function Produktbilde({ produkt, type, bredde, hoyde }: {
   produkt?: string; type?: string; bredde: number; hoyde: number;
 }) {
   const modell = type ? spillerModell(type, produkt) : skjoldModell(produkt);
-  if (!modell && /^(?:skjold )?(core|hub)$/i.test(produkt ?? '')) {
+  if (modell === 'generisk') {
+    const side = Math.min(bredde, hoyde * 0.88);
+    return <View style={{ height: hoyde, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ width: side, height: side, borderRadius: side * 0.27, borderWidth: 1, borderColor: colors.line,
+        backgroundColor: colors.bg, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: side * 0.065 }}>
+        {[0.2, 0.41, 0.65, 0.48, 0.23].map((andel, i) => <View key={i} style={{
+          height: side * andel, width: side * 0.075, borderRadius: side * 0.04, backgroundColor: i === 2 ? colors.gold : colors.text,
+        }} />)}
+      </View>
+    </View>;
+  }
+  if (!modell && /^(?:skjold )?hub$/i.test(produkt ?? '')) {
     return <Icon name="server" color={colors.gold} size={Math.min(72, hoyde)} />;
   }
   return <Image accessible={false} resizeMode="contain" source={bilder[modell ?? 'hoyttaler']}

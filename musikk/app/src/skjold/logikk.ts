@@ -387,3 +387,16 @@ export function kabelStatus(data: unknown) {
   if (s.active === true && s.ethernet) return 'venter';
   return 'ukjent';
 }
+
+// Et kameratreff må være en enhetsadresse eller et oppsettnett, aldri en konto- eller påloggingslenke.
+export function skannetEnhet(data: string): Qr | null {
+  const tekst = data.trim();
+  if (tekst.length > 1024 || /[\u0000-\u001f]/.test(tekst)) return null;
+  const qr = tolkQr(tekst);
+  if (!qr) return null;
+  if (qr.type === 'wifi') return erOppsettNett(qr.ssid) ? qr : null;
+  const adresse = tekst.replace(/^https?:\/\//i, '').replace(/(?:\/api\/status)?\/?$/, '');
+  if (/[/?#@]/.test(adresse) || !/[.:]/.test(adresse)) return null;
+  const port = Number(qr.vert.slice(qr.vert.lastIndexOf(':') + 1));
+  return port > 0 && port <= 65535 ? qr : null;
+}

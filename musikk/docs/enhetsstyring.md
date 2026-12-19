@@ -25,7 +25,7 @@ Velg enheten under Skjold. Under avspilleren finner du lyd, skjerm og strøm,
 rom og høyttalere, radio og nettverk. Valgene følger modell og fastvare.
 Under «Enhet og nettverk» kan du kjøre oppsett på nytt uten å nullstille enheten.
 Ved første oppsett velger du mellom enheter på nettet, oppsett uten Wi-Fi og
-adresse eller innlimt QR-tekst.
+adresse, innlimt QR-tekst eller «Skann QR» i mobilappen.
 
 Touch har egne valg for rolle, utgang, startside, standby, nattmodus,
 ringeklokke og trykkelyd. På S1 kan du blant annet stille lys i knappene,
@@ -43,7 +43,7 @@ arbeidsflyten finnes. «Åpen» betyr at tilsvarende funksjon må kartlegges ell
 | Lokal styring uten konto | Finnes | Start uten nett mot internett og uten lagret server. Gå tilbake og logg inn. |
 | Oppdagelse, adresse og huskede enheter | Finnes | Prøv S1, Touch, Node og Core, også etter adressebytte. |
 | Ny enhet, navn, rom og Wi-Fi | Finnes | Kontroller at enheten finnes igjen etter nettbytte. |
-| QR-kode for ny enhet | Delvis | Innliming finnes. Kontroller kameraskanning separat fra QR-innlogging. |
+| QR-kode for ny enhet | Implementert | Skann QR på iOS og Android eller lim inn teksten. Test med fysisk enhet gjenstår. |
 | Automatisk valg av oppsett-nett og BLE | Mangler | Prøv førstegangsoppsett og avbrutt oppsett på begge mobilplattformene. |
 | Kilde, volum, demping, strøm og transport | Finnes | Sammenlign fysisk knapp, app og skjerm under avspilling. |
 | Lyrion, rom og grupper | Finnes | Prøv to servere, flytt spiller, oppløs gruppe og sjekk kø. |
@@ -118,8 +118,14 @@ Trykk på plussknappen i Skjold. **Automatisk** viser enheter på nettet.
 **Nytt nett** hjelper deg til oppsett-nettet. **Manuelt** viser S1, Touch,
 Røst, Node og Generisk. Du kan fortsatt skrive inn adressen eller lime inn
 QR-tekst uten å velge modell. Enhetens eget modellsvar avgjør bildet etter
-tilkobling. Raspberry Pi illustrerer programvarevarianten Generisk.
+tilkobling. Core og Generisk vises med Skjolds lydmerke.
+Et romnavn skrevet inn under manuelt oppsett følger med til romvalget.
+For en enhet som allerede er satt opp, må du bekrefte før navnet endres.
 
 Røst bruker Lyrion. Velg **Manuelt → Skjold Røst** for veiledning til
 radioens egen oppsettside. Når Lyrion oppdager Røst, finner du den under
 **Andre høyttalere**. Røst bruker ikke oppdateringsmenyen for S1 og Touch.
+
+**Skann QR** leser en enhetsadresse eller Wi-Fi-koden til et Skjold-oppsettnett.
+Gi kameratilgang og kontroller adressen eller navnet før du trykker **Fortsett**.
+Appen åpner ingen lenke automatisk. Du kan også bruke **Manuelt** uten kamera.

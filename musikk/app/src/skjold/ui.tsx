@@ -1,6 +1,8 @@
-import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { StyleSheet, View, type GestureResponderEvent } from 'react-native';
+import type { ReactNode } from 'react';
+import { useLinjedrag } from './useLinjedrag';
+import { StyleSheet, View } from 'react-native';
 import { Icon, type IconName } from '../components/Icon';
+import { Pressable } from '../components/Trykk';
 import { T } from '../components/ui';
 import { colors, fonts, radius } from '../theme';
 
@@ -43,35 +45,21 @@ export function produktIkon(produkt?: string): IconName {
  * Volum som en linje du drar i (0–100). Verdien sendes underveis (`onEndre`) og når du slipper (`onSlipp`).
  * Tilgjengelighet: øk/reduser med 5.
  */
-export function VolumLinje({ rom, verdi, onEndre, onSlipp, deaktivert }: { rom?: string; verdi: number; onEndre?: (v: number) => void; onSlipp: (v: number) => void; deaktivert?: boolean }) {
-  const ref = useRef<ComponentRef<typeof View>>(null);
-  const venstre = useRef(0);
-  const [bredde, setBredde] = useState(1);
-  const [drar, setDrar] = useState<number | null>(null);
-  const start = useRef({ x: 0, y: 0 });
-  const v = drar ?? verdi;
-  const ved = (e: GestureResponderEvent) => Math.round(Math.max(0, Math.min(1, (e.nativeEvent.pageX - venstre.current) / Math.max(1, bredde))) * 100);
+export function VolumLinje({ rom, verdi, onEndre, onSlipp, deaktivert, demping }: {
+  demping?: { aktiv: boolean; bytt: () => void };
+  rom?: string; verdi: number; onEndre?: (v: number) => void; onSlipp: (v: number) => void; deaktivert?: boolean }) {
+  const drag = useLinjedrag(100, deaktivert ? undefined : onSlipp, onEndre);
+  const v = drag.verdi ?? verdi;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, opacity: deaktivert ? 0.5 : 1 }}>
-      <Icon name={v === 0 ? 'mute' : 'volume'} size={18} color={colors.textDim} />
+      {demping ? <Pressable style={s.sirkel} accessibilityRole="button"
+        accessibilityLabel={demping.aktiv ? 'Slå på lyden' : 'Demp lyden'}
+        disabled={deaktivert} onPress={demping.bytt}>
+        <Icon name={demping.aktiv || v === 0 ? 'mute' : 'volume'} size={20} color={colors.text} />
+      </Pressable> : <Icon name={v === 0 ? 'mute' : 'volume'} size={18} color={colors.textDim} />}
       <View
-        ref={ref}
         style={s.romlinje}
-        onLayout={(e) => { setBredde(e.nativeEvent.layout.width); ref.current?.measure((_x, _y, _w, _h, px) => { venstre.current = px; }); }}
-        onStartShouldSetResponder={e => {
-          start.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
-          return !deaktivert && !rom;
-        }}
-        onMoveShouldSetResponder={e => {
-          const dx = Math.abs(e.nativeEvent.pageX - start.current.x);
-          const dy = Math.abs(e.nativeEvent.pageY - start.current.y);
-          return !deaktivert && (!rom || (dx > 5 && dx > dy));
-        }}
-        onResponderTerminate={() => setDrar(null)}
-        onResponderTerminationRequest={() => false}
-        onResponderGrant={(e) => ref.current?.measure((_x, _y, _w, _h, px) => { venstre.current = px; const x = ved(e); setDrar(x); onEndre?.(x); })}
-        onResponderMove={(e) => { const x = ved(e); setDrar(x); onEndre?.(x); }}
-        onResponderRelease={(e) => { const x = ved(e); setDrar(null); onSlipp(x); }}
+        {...drag.handlers}
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel={rom ? "Volum i " + rom : "Volum"}
@@ -84,7 +72,9 @@ export function VolumLinje({ rom, verdi, onEndre, onSlipp, deaktivert }: { rom?:
           <View style={[s.fyll, { width: `${v}%` }]} />
         </View>
       </View>
-      <T size={12} style={{ fontFamily: fonts.mono, color: rom ? colors.textDim : colors.gold, width: rom ? 30 : 42, textAlign: 'right' }}>{v}{!rom && '%'}</T>
+      {demping ? <View style={s.sirkel}>
+        <T size={14} color={colors.gold} numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: fonts.mono }}>{v}%</T>
+      </View> : <T size={12} style={{ fontFamily: fonts.mono, color: rom ? colors.textDim : colors.gold, width: rom ? 30 : 42, textAlign: 'right' }}>{v}{!rom && '%'}</T>}
     </View>
   );
 }
@@ -113,6 +103,7 @@ const s = StyleSheet.create({
   seksjonTopp: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 },
   kort: { backgroundColor: colors.surface, borderRadius: radius.lg, overflow: 'hidden' },
   prikk: { width: 8, height: 8, borderRadius: 4 },
+  sirkel: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface3 },
   romlinje: { flex: 1, height: 44, justifyContent: 'center' },
   spor: { height: 6, borderRadius: 3, backgroundColor: colors.text + '38', overflow: 'hidden' },
   fyll: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: colors.textDim },

@@ -5,7 +5,7 @@ export type Modell = typeof modeller[number];
 export function skjoldModell(produkt?: string): Modell | undefined {
   const kode = produkt?.trim().toLowerCase().replace(/^skjold\s+/, '');
   if (kode === 'røst') return 'rost';
-  if (kode === 'generic') return 'generisk';
+  if (kode === 'core' || kode === 'generic') return 'generisk';
   return modeller.find(m => m === kode);
 }
 

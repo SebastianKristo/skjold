@@ -9,7 +9,7 @@ import { delOpp, spillerAv } from '../cast/lanLogikk';
 import { Icon } from '../components/Icon';
 import { remoteOut } from '../cast/remote';
 import type { Output, OutputStatus } from '../types';
-import { Produktbilde } from './Produktbilde';
+import { Produktbilde, romfarge } from './Produktbilde';
 import { Avspilling } from './Avspilling';
 import { VolumLinje } from './ui';
 import { Pressable } from '../components/Trykk';
@@ -56,7 +56,7 @@ export function AndreSpillere({ oppdatert }: { oppdatert?: EnhetRad[] }) {
       const av = !aktiv && (!o.connected || o.tilgjengelig === false || !api.loggedIn);
       const status = aktiv ? kobler ? 'Kobler til …' : 'Valgt' : !api.loggedIn ? 'Logg inn for å spille' : av ? 'Frakoblet' : o.playing ? 'Spiller' : 'Velg';
       const vis = aapen === o.id;
-      return <View key={o.id} style={{ padding: 14, gap: 8, borderRadius: 22, backgroundColor: colors.surface,
+      return <View key={o.id} style={{ padding: 14, gap: 8, borderRadius: 22, backgroundColor: romfarge(o.kind === 'skjold' ? o.product : undefined),
         borderWidth: 1, borderColor: aktiv || o.playing ? colors.teal + '55' : colors.line }}>
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: vis }} onPress={() => aapne(vis ? '' : o.id)}
           style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

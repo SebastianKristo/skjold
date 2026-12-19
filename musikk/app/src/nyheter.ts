@@ -22,6 +22,13 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'rom-kontroller',
+    versjon: '0.3.7',
+    tittel: 'Skann og styr høyttalerne',
+    tekst: 'Skann enhetens QR-kode i mobilappen. Romkortene har fått farger og spillknappen står ved låten. Dra i volumlinjen eller spol i låter som støtter det.',
+    illustrasjon: 'ikoner',
+  },
+  {
     id: 'rom-modeller',
     versjon: '0.3.6',
     tittel: 'Kjenn igjen høyttalerne dine',
