@@ -16,3 +16,9 @@ test('Volum gir tikk i begge retninger uten å vibrere ved små eller raske beve
   assert.equal(volumtikk(10, 13, 55), true);
   assert.equal(volumtikk(10, 7, 55), true);
 });
+
+test('Spilleren flytter seg stadig mindre fram mot kneppet', () => {
+  const synlig = (y: number) => y - motstand(y);
+  assert.ok(synlig(TERSKEL) < TERSKEL * 0.2);
+  assert.ok(synlig(TERSKEL) - synlig(TERSKEL / 2) < synlig(TERSKEL / 2));
+});
