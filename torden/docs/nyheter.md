@@ -1,5 +1,9 @@
 # Skjold Torden – nytt
 
+## 0.10.7 (19.12.2026) · Roligere sidepanel på iPad
+
+- **Mykere bevegelse.** Stedslista glir roligere inn og ut og bremser mykt mot slutten.
+
 ## 0.10.6 (19.12.2026) · Mer plass på iPad
 
 - **Skjul stedslista.** Knappen øverst lar været bruke hele skjermen. Valget huskes på enheten.
