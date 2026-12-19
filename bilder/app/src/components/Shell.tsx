@@ -412,22 +412,10 @@ const FESTBARE: (Nav & { id: string })[] = [
 ];
 kjenteFestede(FESTBARE.map((f) => f.id));
 
-/** Øverst i sidepanelet, uten overskrift (som Nylige og Delt i Filer-appen). */
+/** De samme to hovedvalgene i det åpne panelet og i fanefeltet. */
 const PANEL_TOPP: Nav[] = [
-  { href: '/', label: 'Bibliotek', icon: 'photos', match: (p) => p === '/' || p.startsWith('/minne/') },
-  { href: '/favoritter', label: 'Favoritter', icon: 'heart', match: (p) => p.startsWith('/favoritter') },
-  { href: '/nylig/lagt-til', label: 'Nylig lagt til', icon: 'upload', match: (p) => p.startsWith('/nylig/lagt-til') },
-  { href: '/samlinger', label: 'Samlinger', icon: 'album', match: (p) => p.startsWith('/samlinger') },
-];
-
-/** Snarveiene som står øverst uansett, vises ikke en gang til under Festede. */
-const ALLTID_OPPE = ['favoritter', 'lagt-til'];
-
-/** Fanene i midten av toppfeltet når sidepanelet er skjult. Søk er den runde knappen til høyre, som i Filer. */
-const FANER: Nav[] = [
-  { href: '/', label: 'Bibliotek', icon: 'photos', match: (p) => p === '/' || p.startsWith('/minne/') },
-  { href: '/album', label: 'Album', icon: 'album', match: (p) => p.startsWith('/album') },
-  { href: '/samlinger', label: 'Samlinger', icon: 'people', match: (p) => p.startsWith('/samlinger') || p.startsWith('/personer') },
+  { href: '/', label: 'Bibliotek', icon: 'photos', match: p => p === '/' },
+  { href: '/samlinger', label: 'Samlinger', icon: 'album', match: p => p.startsWith('/samlinger') },
 ];
 
 function AlbumIkon({ a }: { a: Album }) {
@@ -448,8 +436,8 @@ async function leggTil() {
 }
 
 /**
- * Sidepanelet på iPad, bygd som Filer-appen i iPadOS 26 (FilerOppsett.tsx): Bibliotek, Favoritter, Nylig lagt til og
- * Samlinger øverst, så seksjonene Album, Delte album, Festede, Medietyper og Mer (Personer, Steder, Arkivert,
+ * Sidepanelet på iPad, bygd som Filer-appen i iPadOS 26 (FilerOppsett.tsx): Bibliotek og
+ * Samlinger øverst, så seksjonene Festede, Album, Delte album, Medietyper og Mer (Personer, Steder, Arkivert,
  * Papirkurv, Backup, Administrasjon og Innstillinger), som kan legges sammen. Lagringen står nederst.
  * «⋯» har Rediger festede, Nytt album, Backup, Velg bilder, Søk og Innstillinger.
  */
@@ -460,16 +448,19 @@ function Sidepanel({ path, onSkjul }: { path: string; onSkjul: () => void }) {
   const album = useQuery(() => api.albums(), [ver], api.loggedIn);
   const egne = (album.data ?? []).filter((a) => !a.role || a.role === 'owner');
   const delte = (album.data ?? []).filter((a) => a.role && a.role !== 'owner');
-  const festbare = FESTBARE.filter((f) => !ALLTID_OPPE.includes(f.id));
+  const fastPanel = useWindowDimensions().width >= PANEL_FAST;
+  const festbare = FESTBARE;
   const festede = rediger ? festbare : (v.festede.map((id) => festbare.find((f) => f.id === id)).filter(Boolean) as typeof FESTBARE);
   const lukket = (id: string) => v.lukket.includes(id) && !(id === 'festede' && rediger);
   const veksle = (id: string) => () => sidepanel.veksleSeksjon(id);
-  const rad = (n: Nav) => <PanelRad key={`${n.href}|${n.label}`} ikon={n.icon} tekst={n.label} valgt={n.match(path)} onPress={() => gaaTil(n.href)} />;
+  const rad = (n: Nav) => <PanelRad key={`${n.href}|${n.label}`} ikon={n.icon} tekst={n.label} valgt={n.match(path)} onPress={() => { if (path === n.href && !fastPanel) onSkjul(); else gaaTil(n.href); }} />;
   const albumRad = (a: Album) => {
     const href = `/album/${encodeURIComponent(a.id)}`;
     return <PanelRad key={a.id} tekst={a.name} valgt={path === href} onPress={() => router.navigate(href as never)} venstre={<AlbumIkon a={a} />} />;
   };
   const mer: Nav[] = [
+    ...FESTBARE.filter(f => ['favoritter', 'lagt-til'].includes(f.id) && !v.festede.includes(f.id)),
+    ...(Platform.OS === 'web' ? [] : [{ href: '/enhet', label: 'På denne enheten', icon: 'phone' as IconName, match: (p: string) => p === '/enhet' }]),
     { href: '/personer', label: 'Personer', icon: 'people', match: (p) => p.startsWith('/personer') },
     { href: '/kart', label: 'Steder', icon: 'map', match: (p) => p.startsWith('/kart') },
     { href: '/arkiv', label: 'Arkivert', icon: 'archive', match: (p) => p.startsWith('/arkiv') },
@@ -498,6 +489,24 @@ function Sidepanel({ path, onSkjul }: { path: string; onSkjul: () => void }) {
     <FilerPanel onMer={() => void meny()} onSkjul={onSkjul} topp={<Wordmark size={14.5} markScale={1.5} />} bunn={api.user ? <LagringKort /> : null}>
       {PANEL_TOPP.map(rad)}
 
+      <PanelSeksjon tittel="Festede" lukket={lukket('festede')} onVeksle={veksle('festede')}
+        redigering={
+          <Pressable accessibilityRole="button" accessibilityLabel={rediger ? 'Ferdig med Festede' : 'Rediger Festede'}
+            onPress={() => setRediger(!rediger)} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 }}>
+            <T size={14} weight="semibold" color={colors.accentLight}>{rediger ? 'Ferdig' : 'Rediger'}</T>
+          </Pressable>
+        }>
+        {festede.map((f) => {
+          const paa = v.festede.includes(f.id);
+          return rediger ? (
+            <PanelRad key={f.id} tekst={f.label} rolle="button" onPress={() => sidepanel.veksleFestet(f.id)}
+              venstre={<View style={[s.hake, paa && s.hakePaa]}>{paa ? <Icon name="check" size={12} color={colors.bgDeep} strokeWidth={2.8} /> : null}</View>}
+              hoyre={<Icon name={f.icon} size={17} color={colors.dim} />} />
+          ) : rad(f);
+        })}
+        {!rediger && !festede.length ? <PanelHint>Trykk Rediger for å feste snarveier.</PanelHint> : null}
+      </PanelSeksjon>
+
       <PanelSeksjon tittel="Album" lukket={lukket('album')} onVeksle={veksle('album')}>
         {egne.slice(0, 8).map(albumRad)}
         {rad({ href: '/album', label: egne.length ? 'Alle album' : 'Album', icon: 'album', match: (p) => p === '/album' })}
@@ -509,19 +518,6 @@ function Sidepanel({ path, onSkjul }: { path: string; onSkjul: () => void }) {
         {rad({ href: '/delt', label: 'Delte lenker', icon: 'link', match: (p) => p.startsWith('/delt') })}
       </PanelSeksjon>
 
-      <PanelSeksjon tittel="Festede" lukket={lukket('festede')} onVeksle={veksle('festede')}>
-        {rediger ? <PanelRad ikon="check" tekst="Ferdig" rolle="button" farge={colors.gold} onPress={() => setRediger(false)} /> : null}
-        {festede.map((f) => {
-          const paa = v.festede.includes(f.id);
-          return rediger ? (
-            <PanelRad key={f.id} tekst={f.label} rolle="button" onPress={() => sidepanel.veksleFestet(f.id)}
-              venstre={<View style={[s.hake, paa && s.hakePaa]}>{paa ? <Icon name="check" size={12} color={colors.bgDeep} strokeWidth={2.8} /> : null}</View>}
-              hoyre={<Icon name={f.icon} size={17} color={colors.dim} />} />
-          ) : rad(f);
-        })}
-        {!rediger && !festede.length ? <PanelHint>Trykk ⋯ og Rediger Festede for å feste snarveier.</PanelHint> : null}
-      </PanelSeksjon>
-
       <PanelSeksjon tittel="Medietyper" lukket={lukket('medier')} onVeksle={veksle('medier')}>
         {rad({ href: '/videoer', label: 'Videoer', icon: 'video', match: (p) => p.startsWith('/videoer') })}
         {rad({ href: '/levende', label: 'Levende bilder', icon: 'live', match: (p) => p.startsWith('/levende') })}
@@ -529,7 +525,7 @@ function Sidepanel({ path, onSkjul }: { path: string; onSkjul: () => void }) {
       </PanelSeksjon>
 
       <PanelSeksjon tittel="Mer" lukket={lukket('mer')} onVeksle={veksle('mer')}>
-        {mer.map(rad)}
+        {mer.filter(n => !festede.some(f => f.href === n.href)).map(rad)}
       </PanelSeksjon>
     </FilerPanel>
   );
@@ -540,7 +536,7 @@ const PANEL_FAST = 1024;
 
 /**
  * iPad, som Filer-appen i iPadOS 26: sidepanelet i glass til venstre (kan skjules) og toppfeltet i flytende glass:
- * frem/tilbake og tittelen, fanekapselen (Bibliotek, Album, Samlinger) i midten når panelet er skjult, og Velg,
+ * frem/tilbake og tittelen, fanekapselen (Bibliotek og Samlinger) i midten når panelet er skjult, og Velg,
  * ikonkapselen (Legg til, og sidens egne valg) og søk til høyre. Sidene sier selv hva som står der (useToppfelt).
  * Søk er i fullskjerm (uten panel og toppfelt). På iPad stående (smalere enn PANEL_FAST) er panelet skjult;
  * knappen i fanekapselen legger det over innholdet.
@@ -550,16 +546,17 @@ function WideShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const v = useSidepanel();
   const { width } = useWindowDimensions();
-  const [over, setOver] = useState(false);
+  const [panelSti, settPanelSti] = useState<string | null>(null);
+  const over = panelSti === path;
   const topp = useToppvalg();
   const ft = useFremTilbake();
   useApiVersion();
-  useEffect(() => { setOver(false); }, [path]);
   const fast = width >= PANEL_FAST;
+  useEffect(() => { settPanelSti(null); }, [path, fast]);
   const fullskjerm = TABS[1].match(path);
   const visPanel = fast && !v.skjult && !fullskjerm;
   const pluss: ToppIkon = { icon: 'plus', label: 'Legg til: nytt album, backup eller velg bilder', onPress: () => void leggTil() };
-  const faner: Fane[] | null = visPanel ? null : FANER.map((f) => ({ id: f.href, label: f.label, icon: f.icon, on: f.match(path), onPress: () => router.navigate(f.href as never) }));
+  const faner: Fane[] | null = visPanel ? null : PANEL_TOPP.map((f) => ({ id: f.href, label: f.label, icon: f.icon, on: f.match(path) || (f.href === '/samlinger' && path.startsWith('/album')), onPress: () => router.navigate(f.href as never) }));
   return (
     <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg, paddingLeft: insets.left, paddingRight: insets.right }}>
       {fast ? (
@@ -567,17 +564,18 @@ function WideShell({ children }: { children: ReactNode }) {
           <Sidepanel path={path} onSkjul={() => vekslePanel(false, () => sidepanel.vis(false))} />
         </PanelSpor>
       ) : null}
-      <View style={{ flex: 1, paddingTop: insets.top }}>
+      <View accessibilityElementsHidden={over} style={{ flex: 1, paddingTop: insets.top }}>
         {fullskjerm ? null : (
           <Toppfelt
+            bibliotek={path === '/'}
             tittel={topp.tittel}
             undertittel={topp.undertittel}
-            kanTilbake={ft.kanTilbake}
-            kanFrem={ft.kanFrem}
+            kanTilbake={path !== '/' && ft.kanTilbake}
+            kanFrem={path !== '/' && ft.kanFrem}
             onTilbake={ft.tilbake}
             onFrem={ft.frem}
             faner={faner}
-            onPanel={() => (fast ? vekslePanel(true, () => sidepanel.vis(true)) : setOver(true))}
+            onPanel={() => (fast ? vekslePanel(true, () => sidepanel.vis(true)) : settPanelSti(path))}
             velg={topp.velg}
             ikoner={[pluss, ...(topp.ikoner ?? [])]}
             ekstra={topp.ekstra}
@@ -596,8 +594,8 @@ function WideShell({ children }: { children: ReactNode }) {
         </View>
       </View>
       {!fast ? (
-        <PanelOver vis={over} onLukk={() => setOver(false)} venstre={insets.left} topp={insets.top + FILER.panelOver} bunn={Math.max(insets.bottom, FILER.kant)} slor="rgba(0,0,0,0.45)">
-          <Sidepanel path={path} onSkjul={() => setOver(false)} />
+        <PanelOver vis={over} onLukk={() => settPanelSti(null)} venstre={insets.left} topp={insets.top + FILER.panelOver} bunn={Math.max(insets.bottom, FILER.kant)} slor="rgba(0,0,0,0.45)">
+          <Sidepanel path={path} onSkjul={() => settPanelSti(null)} />
         </PanelOver>
       ) : null}
       <SearchOverlay />

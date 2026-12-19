@@ -32,3 +32,9 @@ export function lesSidepanel(v: unknown, kjente: readonly string[]): Sidepanelva
     festede: festede ?? STANDARD_FESTEDE.filter((id) => kjente.includes(id)),
   };
 }
+
+/** Reserver plass til begge fanene og verktøyene også i delt visning. */
+export function ipadTopp(bredde: number, panel: boolean) {
+  const toRader = !panel && bredde < 950;
+  return { toRader, hoyde: toRader ? 132 : 80 };
+}

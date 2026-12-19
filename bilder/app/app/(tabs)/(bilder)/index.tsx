@@ -1,6 +1,7 @@
 import { useFarger } from '../../../src/Palett';
 import { useState } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
+import { ipadTopp } from '../../../src/sidepanelLogikk';
+import { useWindowDimensions, ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -64,7 +65,8 @@ export default function Photos() {
   useApiVersion();
   // iPad: «Bibliotek», antallet, Velg, «⋯», varsler og profilbildet står i toppfeltet til skallet.
   const toppfelt = useToppfeltAktiv();
-  const topPad = toppfelt ? 0 : sidebar ? space.sm : insets.top;
+  const { width } = useWindowDimensions();
+  const topPad = toppfelt ? ipadTopp(width, false).hoyde : sidebar ? space.sm : insets.top;
   // På web står ikke backup-pillen der, og da trengs nesten ingen rad.
   const headH = toppfelt ? (Platform.OS === 'web' ? space.sm : HEAD_TOPPFELT) : ipad ? HEAD_BRED : HEAD_H;
   const topH = topPad + headH + memoriesHeight(wide);
@@ -74,7 +76,7 @@ export default function Photos() {
     tittel: 'Bibliotek',
     undertittel: t.buckets.length ? antallLinje : undefined,
     velg: { aktiv: sel.active, onPress: () => (sel.active ? select.clear() : select.start()) },
-    ikoner: [{ icon: 'more', label: 'Valg for rutenettet', onPress: () => setMeny(true), aktiv: meny }],
+    ikoner: [{ icon: 'rutenettValg', label: 'Valg for rutenettet', onPress: () => setMeny(true), aktiv: meny }],
     fri: (
       <View style={s.buttons}>
         <Notifications glass open={bell} setOpen={(v) => { setBell(v); setPlus(false); }} />
@@ -149,7 +151,7 @@ export default function Photos() {
           </GlassKapsel>
         </View>
       ) : null}
-      {meny ? <RutenettMeny topp={toppfelt ? space.xs : topPad + (headH + KNAPP_H) / 2 + space.sm} hoyre={oppsett.marg} onLukk={() => setMeny(false)} onFiltre={() => { setMeny(false); router.navigate({ pathname: '/utforsk', params: { filtre: '1' } } as never); }} /> : null}
+      {meny ? <RutenettMeny topp={toppfelt ? topPad + space.xs : topPad + (headH + KNAPP_H) / 2 + space.sm} hoyre={oppsett.marg} onLukk={() => setMeny(false)} onFiltre={() => { setMeny(false); router.navigate({ pathname: '/utforsk', params: { filtre: '1' } } as never); }} /> : null}
       <SelectionBar actions={defaultActions(t.lookup)} />
       {ark}
     </View>

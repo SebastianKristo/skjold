@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, PanResponder, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { ipadTopp } from '../sidepanelLogikk';
+import { Animated, useWindowDimensions, PanResponder, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
 import { animerOppsett, FJAER, KURVE_INN, KURVE_UT, NATIVE, OPPSETT_INN, OPPSETT_UT, reduserBevegelse, SKALA_FRA, VARIGHET } from '../bevegelse';
 import { colors } from '../theme';
 import { Glass, GlassTrykk, hasLiquidGlass } from './Glass';
@@ -7,12 +9,7 @@ import { Icon, type IconName } from './Icon';
 import { Pressable } from './Trykk';
 import { T } from './ui';
 
-// iPad-oppsettet med Liquid Glass, bygd som Filer-appen i iPadOS 26, men med Skjold-farger, -ikoner og -navn:
-// - Toppfeltet: flytende glass uten flate bak. Frem/tilbake og en fet tittel til venstre, fanekapselen i midten
-//   (bare når sidepanelet er skjult), og «Velg», ikonkapselen og en rund søkeknapp til høyre. Alt er 44 pt høyt.
-// - Sidepanelet: et flytende glasspanel (265 pt) som går helt ned, med «⋯» og sidepanelknappen i en kapsel
-//   øverst til høyre, rader på 36 pt og seksjoner som kan legges sammen.
-// Samme fil i Skjold Drive og Skjold Bilder, så de to appene ser like ut. Aksentfargen er Skjold-gull.
+// Bibliotek og Samlinger veksler mellom et flytende fanefelt og sidepanelet.
 // Bevegelsen (verdiene i bevegelse.ts): sidepanelet glir inn og ut (PanelSpor, PanelOver), fanekapselen toner inn
 // og ut når panelet skjules og vises, og seksjonene folder seg. Liquid Glass tåler ikke at en forelder har
 // opasitet under 1 (da tegnes glasset flatt), så på iOS 26 toner glasset selv, og bare innholdet inni får opasitet.
@@ -20,23 +17,23 @@ import { T } from './ui';
 /** Målene (punkter). */
 export const FILER = {
   /** Bredden på sidepanelet. */
-  panel: 265,
+  panel: 280,
   /** Luften rundt sidepanelet, og fra panelkanten inn til radene. */
   kant: 8,
   /** Høyden på knappene i toppfeltet. */
   knapp: 44,
   /** Høyden på kapselen øverst i sidepanelet. */
-  panelKnapp: 40,
+  panelKnapp: 44,
   /** Høyden på en rad i sidepanelet. */
-  rad: 36,
+  rad: 46,
   /** Fra radkanten inn til ikonet. */
-  innrykk: 10,
+  innrykk: 14,
   /** Bredden på ikonkolonnen, så teksten starter på samme linje i alle rader. */
   ikon: 22,
   /** Luften mellom ikonet og teksten. */
-  ikonTekst: 10,
+  ikonTekst: 12,
   /** Sidemargen i toppfeltet. */
-  marg: 16,
+  marg: 20,
   /** Luften over toppfeltet. Kapselen i sidepanelet står på samme midtlinje. */
   toppOver: 10,
   /** Luften under toppfeltet, ned til innholdet. */
@@ -67,6 +64,7 @@ const midt: ViewStyle = { alignItems: 'center', justifyContent: 'center' };
 export type Fane = { id: string; label: string; icon: IconName; on: boolean; onPress: () => void };
 
 export interface ToppfeltProps {
+  bibliotek?: boolean;
   tittel?: string;
   undertittel?: string;
   kanTilbake: boolean;
@@ -85,56 +83,61 @@ export interface ToppfeltProps {
   sokAktiv?: boolean;
 }
 
-/**
- * Toppfeltet. Venstre og høyre side er like brede (flex 1), så fanekapselen står midt i innholdet.
- * Blir det trangt, kortes tittelen av.
- */
+/** Tittelen og handlingene blir stående mens bildene ruller under toppfeltet. */
 export function Toppfelt(p: ToppfeltProps) {
   const k = FILER.knapp;
+  const { width } = useWindowDimensions();
+  const { toRader, hoyde } = ipadTopp(width, !p.faner);
+  const midtstilt = !toRader && width >= 1080;
+  const faner = <FaneKapsel faner={p.faner} onPanel={p.onPanel} />;
   return (
-    <View style={{ height: k, marginTop: FILER.toppOver, marginBottom: FILER.toppUnder, paddingHorizontal: FILER.marg, flexDirection: 'row', alignItems: 'center', zIndex: 20 }}>
-      <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Glass radius={k / 2} interactive style={{ height: k, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 2 }}>
-          <Pressable onPress={p.onTilbake} disabled={!p.kanTilbake} trykk={!hasLiquidGlass} style={[{ width: 42, height: k }, midt]} accessibilityRole="button" accessibilityLabel="Tilbake" accessibilityState={{ disabled: !p.kanTilbake }}>
-            <Icon name="chevronLeft" size={22} color={p.kanTilbake ? colors.text : colors.faint} strokeWidth={2.1} />
-          </Pressable>
-          <Pressable onPress={p.onFrem} disabled={!p.kanFrem} trykk={!hasLiquidGlass} style={[{ width: 42, height: k }, midt]} accessibilityRole="button" accessibilityLabel="Frem" accessibilityState={{ disabled: !p.kanFrem }}>
-            <Icon name="chevronRight" size={22} color={p.kanFrem ? colors.text : colors.faint} strokeWidth={2.1} />
-          </Pressable>
-        </Glass>
-        {p.tittel ? (
-          <View style={{ flexShrink: 1, minWidth: 0 }}>
-            {p.undertittel ? <T size={11.5} weight="medium" color={colors.dim} numberOfLines={1}>{p.undertittel}</T> : null}
-            <T weight="bold" size={p.undertittel ? 18 : 21} numberOfLines={1} style={{ letterSpacing: -0.4 }} accessibilityRole="header">{p.tittel}</T>
-          </View>
-        ) : null}
-      </View>
-
-      <FaneKapsel faner={p.faner} onPanel={p.onPanel} />
-
-      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
-        {p.velg ? (
-          <GlassTrykk onPress={p.velg.onPress} radius={k / 2} style={{ height: k }} innhold={[{ height: k, paddingHorizontal: 18 }, midt]} accessibilityRole="button" accessibilityLabel={p.velg.aktiv ? 'Ferdig med å velge' : 'Velg'}>
-            <T size={15} weight="semibold" color={p.velg.aktiv ? colors.gold : colors.text}>{p.velg.aktiv ? 'Ferdig' : 'Velg'}</T>
-          </GlassTrykk>
-        ) : null}
-        {p.ikoner && p.ikoner.length ? (
-          <Glass radius={k / 2} interactive style={{ height: k, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 2 }}>
-            {p.ikoner.map((x) => (
-              <Pressable key={x.label} onPress={x.onPress} trykk={!hasLiquidGlass} style={[{ width: 42, height: k }, midt]} accessibilityRole="button" accessibilityLabel={x.label} accessibilityState={{ selected: Boolean(x.aktiv) }}>
-                <Icon name={x.icon} size={21} color={x.aktiv ? colors.gold : colors.text} />
+    <View pointerEvents="box-none" style={{ height: hoyde, zIndex: 20, marginBottom: p.bibliotek ? -hoyde : 0 }}>
+      {p.bibliotek && <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.94)', 'rgba(0,0,0,0.66)', 'transparent']} locations={[0,0.68,1]} style={[StyleSheet.absoluteFill, { bottom: -16 }]} />}
+      <View pointerEvents="box-none" style={{ height: 72, paddingHorizontal: FILER.marg, flexDirection: 'row', alignItems: 'center' }}>
+        <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          {p.kanTilbake || p.kanFrem ? (
+            <Glass radius={k / 2} interactive style={{ height: k, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 2 }}>
+              <Pressable onPress={p.onTilbake} disabled={!p.kanTilbake} trykk={!hasLiquidGlass} style={[{ width: 44, height: k }, midt]} accessibilityRole="button" accessibilityLabel="Tilbake" accessibilityState={{ disabled: !p.kanTilbake }}>
+                <Icon name="chevronLeft" size={22} color={p.kanTilbake ? colors.text : colors.faint} strokeWidth={2.1} />
               </Pressable>
-            ))}
-          </Glass>
-        ) : null}
-        {p.ekstra ? (
-          <Glass radius={k / 2} interactive style={{ height: k, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 1 }}>{p.ekstra}</Glass>
-        ) : null}
-        {p.fri}
-        <GlassTrykk onPress={p.onSok} radius={k / 2} style={{ width: k, height: k }} innhold={[{ width: k, height: k }, midt]} accessibilityRole="button" accessibilityLabel="Søk" accessibilityState={{ selected: Boolean(p.sokAktiv) }}>
-          <Icon name="search" size={21} color={p.sokAktiv ? colors.gold : colors.text} strokeWidth={p.sokAktiv ? 2.2 : 1.9} />
-        </GlassTrykk>
+              <Pressable onPress={p.onFrem} disabled={!p.kanFrem} trykk={!hasLiquidGlass} style={[{ width: 44, height: k }, midt]} accessibilityRole="button" accessibilityLabel="Frem" accessibilityState={{ disabled: !p.kanFrem }}>
+                <Icon name="chevronRight" size={22} color={p.kanFrem ? colors.text : colors.faint} strokeWidth={2.1} />
+              </Pressable>
+            </Glass>
+          ) : null}
+          {p.tittel ? (
+            <View style={{ flexShrink: 1, minWidth: 0 }}>
+              <T weight="extrabold" size={p.bibliotek ? 32 : 25} numberOfLines={1} adjustsFontSizeToFit style={{ letterSpacing: -0.8 }} accessibilityRole="header">{p.tittel}</T>
+              {p.undertittel ? <T size={14} weight="semibold" numberOfLines={1}>{p.undertittel}</T> : null}
+            </View>
+          ) : null}
+        </View>
+        {!toRader && faner}
+        <View style={{ flexGrow: midtstilt ? 1 : 0, flexBasis: midtstilt ? 0 : 'auto', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 10 }}>
+          {p.ikoner && p.ikoner.length ? (
+            <Glass radius={k / 2} interactive style={{ height: k, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 2 }}>
+              {p.ikoner.map((x) => (
+                <Pressable key={x.label} onPress={x.onPress} trykk={!hasLiquidGlass} style={[{ width: 44, height: k }, midt]} accessibilityRole="button" accessibilityLabel={x.label} accessibilityState={{ selected: Boolean(x.aktiv) }}>
+                  <Icon name={x.icon} size={21} color={x.aktiv ? colors.gold : colors.text} />
+                </Pressable>
+              ))}
+            </Glass>
+          ) : null}
+          {p.velg ? (
+            <GlassTrykk onPress={p.velg.onPress} radius={k / 2} style={{ height: k }} innhold={[{ height: k, paddingHorizontal: 18 }, midt]} accessibilityRole="button" accessibilityLabel={p.velg.aktiv ? 'Ferdig med å velge' : 'Marker'}>
+              <T size={16} weight="semibold" color={p.velg.aktiv ? colors.gold : colors.text}>{p.velg.aktiv ? 'Ferdig' : 'Marker'}</T>
+            </GlassTrykk>
+          ) : null}
+          {p.ekstra ? (
+            <Glass radius={k / 2} interactive style={{ height: k, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 1 }}>{p.ekstra}</Glass>
+          ) : null}
+          <GlassTrykk onPress={p.onSok} radius={k / 2} style={{ width: k, height: k }} innhold={[{ width: k, height: k }, midt]} accessibilityRole="button" accessibilityLabel="Søk" accessibilityState={{ selected: Boolean(p.sokAktiv) }}>
+            <Icon name="search" size={21} color={p.sokAktiv ? colors.gold : colors.text} strokeWidth={p.sokAktiv ? 2.2 : 1.9} />
+          </GlassTrykk>
+          {p.fri}
+        </View>
       </View>
+      {toRader && <View style={{ alignSelf: 'center' }}>{faner}</View>}
     </View>
   );
 }
@@ -175,15 +178,15 @@ function FaneKapsel({ faner, onPanel }: { faner: Fane[] | null; onPanel: () => v
   const aktiv = Boolean(faner);
   const skala = reduserBevegelse() ? 1 : t.v.interpolate({ inputRange: [0, 1], outputRange: [SKALA_FRA, 1] });
   const innhold = (
-    <Glass radius={k / 2} interactive synlig={hasLiquidGlass ? t.glass : undefined} style={{ height: k, flexDirection: 'row', alignItems: 'center', padding: 4, gap: 2 }}>
+    <Glass radius={k / 2} interactive synlig={hasLiquidGlass ? t.glass : undefined} style={{ height: k, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, gap: 2 }}>
       <Animated.View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, opacity: hasLiquidGlass ? t.v : 1 }}>
-        <Pressable onPress={onPanel} disabled={!aktiv} trykk={!hasLiquidGlass} style={[{ width: 40, height: k - 8 }, midt]} accessibilityRole="button" accessibilityLabel="Vis sidepanelet">
+        <Pressable onPress={onPanel} disabled={!aktiv} trykk={!hasLiquidGlass} style={[{ width: 44, height: k }, midt]} accessibilityRole="button" accessibilityLabel="Vis sidepanelet">
           <Icon name="sidebar" size={20} color={colors.text} />
         </Pressable>
         {liste.map((f) => (
-          <Pressable key={f.id} onPress={f.onPress} disabled={!aktiv} trykk={!hasLiquidGlass} accessibilityRole="tab" accessibilityState={{ selected: f.on }} accessibilityLabel={f.label}
+          <Pressable key={f.id} hitSlop={{ top: 4, bottom: 4 }} onPress={f.onPress} disabled={!aktiv} trykk={!hasLiquidGlass} accessibilityRole="tab" accessibilityState={{ selected: f.on }} accessibilityLabel={f.label}
             style={[{ height: k - 8, paddingHorizontal: 16, borderRadius: (k - 8) / 2 }, midt, f.on && { backgroundColor: rgba(colors.bgDeep, 0.62) }]}>
-            <T size={14.5} weight={f.on ? 'semibold' : 'medium'} color={f.on ? colors.gold : colors.text} numberOfLines={1}>{f.label}</T>
+            <T size={16} weight={f.on ? 'semibold' : 'medium'} color={f.on ? colors.accentLight : colors.text} numberOfLines={1}>{f.label}</T>
           </Pressable>
         ))}
       </Animated.View>
@@ -261,14 +264,13 @@ export function PanelOver({ vis, onLukk, venstre, topp, bunn, slor, children }: 
   const bredde = FILER.panel + venstre + 40;
   const inn = useRef(new Animated.Value(0)).current;
   const dra = useRef(new Animated.Value(0)).current;
-  const [sist, setSist] = useState(false);
-  const [med, setMed] = useState(false);
-  if (sist !== vis) { setSist(vis); if (vis) setMed(true); }
+  const [med, setMed] = useState(vis);
   const lukkRef = useRef(onLukk);
   lukkRef.current = onLukk;
   useEffect(() => {
     const kort = reduserBevegelse();
     if (vis) {
+      setMed(true);
       dra.setValue(0);
       Animated.timing(inn, { toValue: 1, duration: kort ? VARIGHET.toning : VARIGHET.lang, easing: KURVE_INN, useNativeDriver: NATIVE }).start();
       return;
@@ -286,13 +288,13 @@ export function PanelOver({ vis, onLukk, venstre, topp, bunn, slor, children }: 
     },
     onPanResponderTerminate: () => Animated.spring(dra, { toValue: 0, ...FJAER, useNativeDriver: NATIVE }).start(),
   })).current;
-  if (!med) return null;
+  if (!vis && !med) return null;
   const kort = reduserBevegelse();
   const x = Animated.add(inn.interpolate({ inputRange: [0, 1], outputRange: [kort ? 0 : -bredde, 0] }), dra);
   // Bakgrunnen lysner mens du drar panelet ut.
   const slorOpasitet = Animated.multiply(inn, dra.interpolate({ inputRange: [-FILER.panel, 0], outputRange: [0, 1], extrapolate: 'clamp' }));
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents={vis ? 'auto' : 'none'}>
+    <View accessibilityViewIsModal style={[StyleSheet.absoluteFill, { zIndex: 50 }]} pointerEvents={vis ? 'auto' : 'none'}>
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: slor, opacity: slorOpasitet }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onLukk} trykk={false} haptikk={false} accessibilityLabel="Lukk sidepanelet" />
       </Animated.View>
@@ -316,15 +318,15 @@ export function FilerPanel({ children, onMer, onSkjul, topp, bunn }: { children:
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingTop: FILER.toppOver + (FILER.knapp - k) / 2 - FILER.panelOver, paddingBottom: 10 }}>
         <View style={{ flex: 1, minWidth: 0, paddingLeft: FILER.innrykk - 2 }}>{topp}</View>
         <Glass radius={k / 2} interactive style={{ height: k, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 2 }}>
-          <Pressable onPress={onMer} trykk={!hasLiquidGlass} style={[{ width: 40, height: k }, midt]} accessibilityRole="button" accessibilityLabel="Flere valg">
+          <Pressable onPress={onMer} trykk={!hasLiquidGlass} style={[{ width: 44, height: k }, midt]} accessibilityRole="button" accessibilityLabel="Flere valg">
             <Icon name="more" size={20} color={colors.text} />
           </Pressable>
-          <Pressable onPress={onSkjul} trykk={!hasLiquidGlass} style={[{ width: 40, height: k }, midt]} accessibilityRole="button" accessibilityLabel="Skjul sidepanelet">
+          <Pressable onPress={onSkjul} trykk={!hasLiquidGlass} style={[{ width: 44, height: k }, midt]} accessibilityRole="button" accessibilityLabel="Skjul sidepanelet">
             <Icon name="sidebar" size={20} color={colors.text} />
           </Pressable>
         </Glass>
       </View>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 12 }} showsVerticalScrollIndicator={false}>
+      <ScrollView style={{ flex: 1, marginBottom: 8 }} contentContainerStyle={{ paddingBottom: 12 }} showsVerticalScrollIndicator={false}>
         {children}
       </ScrollView>
       {bunn}
@@ -349,9 +351,9 @@ export function PanelRad({ ikon, venstre, tekst, valgt = false, onPress, hoyre, 
       ]}
     >
       <View style={[{ width: FILER.ikon }, midt]}>
-        {venstre ?? (ikon ? <Icon name={ikon} size={19} color={colors.gold} strokeWidth={valgt ? 2.1 : 1.9} /> : null)}
+        {venstre ?? (ikon ? <Icon name={ikon} size={21} color={colors.accent} strokeWidth={valgt ? 2.1 : 1.9} /> : null)}
       </View>
-      <T size={15} weight={valgt ? 'semibold' : 'medium'} color={farge ?? colors.text} numberOfLines={1} style={{ flex: 1 }}>{tekst}</T>
+      <T size={16} weight={valgt ? 'semibold' : 'medium'} color={farge ?? colors.text} numberOfLines={1} style={{ flex: 1 }}>{tekst}</T>
       {hoyre}
     </Pressable>
   );
@@ -361,7 +363,7 @@ export function PanelRad({ ikon, venstre, tekst, valgt = false, onPress, hoyre, 
  * En seksjon som kan legges sammen: dempet overskrift og en ⌄ til høyre (peker mot høyre når den er lagt sammen).
  * Pilen dreier, radene toner inn og ut, og radene under glir på plass (LayoutAnimation).
  */
-export function PanelSeksjon({ tittel, lukket, onVeksle, children }: { tittel: string; lukket: boolean; onVeksle: () => void; children: ReactNode }) {
+export function PanelSeksjon({ tittel, lukket, onVeksle, children, redigering }: { redigering?: ReactNode; tittel: string; lukket: boolean; onVeksle: () => void; children: ReactNode }) {
   const dreid = useRef(new Animated.Value(lukket ? 1 : 0)).current;
   useEffect(() => {
     Animated.timing(dreid, { toValue: lukket ? 1 : 0, duration: VARIGHET.middels, easing: KURVE_INN, useNativeDriver: NATIVE }).start();
@@ -369,13 +371,16 @@ export function PanelSeksjon({ tittel, lukket, onVeksle, children }: { tittel: s
   const veksle = () => { animerOppsett('fold'); onVeksle(); };
   return (
     <View style={{ marginTop: 14 }}>
-      <Pressable onPress={veksle} style={{ flexDirection: 'row', alignItems: 'center', height: 30, paddingHorizontal: FILER.innrykk }}
-        accessibilityRole="button" accessibilityState={{ expanded: !lukket }} accessibilityLabel={`${tittel}, ${lukket ? 'vis' : 'skjul'}`}>
-        <T size={13.5} weight="semibold" color={colors.dim} style={{ flex: 1 }}>{tittel}</T>
-        <Animated.View style={{ transform: [{ rotate: dreid.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-90deg'] }) }] }}>
-          <Icon name="chevronDown" size={15} color={colors.dim} strokeWidth={2.2} />
-        </Animated.View>
-      </Pressable>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <Pressable onPress={veksle} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', height: 44, paddingHorizontal: FILER.innrykk }}
+          accessibilityRole="button" accessibilityState={{ expanded: !lukket }} accessibilityLabel={`${tittel}, ${lukket ? 'vis' : 'skjul'}`}>
+          <T size={16} weight="semibold" color={colors.dim} style={{ flex: 1 }}>{tittel}</T>
+          <Animated.View style={{ transform: [{ rotate: dreid.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-90deg'] }) }] }}>
+            <Icon name="chevronDown" size={15} color={colors.dim} strokeWidth={2.2} />
+          </Animated.View>
+        </Pressable>
+        {redigering}
+      </View>
       {lukket ? null : children}
     </View>
   );
