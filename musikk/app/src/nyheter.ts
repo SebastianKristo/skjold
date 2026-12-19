@@ -22,6 +22,13 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'sky-oppsett',
+    versjon: '0.3.11',
+    tittel: 'Enklere oppsett med Skjold-konto',
+    tekst: 'Når du har gitt Musikk tilgang, kobles nye enheter til kontoen din under oppsett. Har du flere hjem, velger du hvor enheten skal stå.',
+    illustrasjon: 'merke',
+  },
+  {
     id: 'volum-direkte',
     versjon: '0.3.10',
     tittel: 'Hør volumet mens du drar',

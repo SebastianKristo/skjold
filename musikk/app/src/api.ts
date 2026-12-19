@@ -921,6 +921,8 @@ class Api {
   setPredict = (patch: { enabled?: boolean; perDay?: number; albums?: boolean }) => this.req<{ enabled: boolean; perDay: number; albums: boolean }>('/api/predict', { method: 'PUT', body: patch });
   /** Reserve-servere: hvem leder, hvor ferske kopiene er, og Hytte-speilingen. */
   cluster = () => this.req<ClusterInfo>('/api/cluster');
+  enhetsoppsett = (sted?: string) => this.req<{ hjem?: { id: string; navn: string }[]; kode?: string }>(
+    '/api/me/skjold/enhetsoppsett', { method: 'POST', body: { sted } });
   /** Skjold Cloud (admin): status, legg inn nøkkelen, koble fra. */
   cloud = () => this.req<CloudStatus>('/api/cloud');
   setCloudKey = (key: string) => this.req<CloudStatus>('/api/cloud', { method: 'PUT', body: { key } });

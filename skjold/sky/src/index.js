@@ -2855,6 +2855,10 @@ export class Sted extends DurableObject {
       return this.medlemEndring(b, null);
     }
     if (sti === "/kobl") return this.kobl(b);
+    if (sti === "/oppsett-kode") {
+      if (!this.data?.medlemmer.includes(b.bruker)) return feil(403, "ingen tilgang");
+      return this.nyKode();
+    }
     if (sti === "/kode") { if (!this.data) return feil(404, "ukjent sted"); return this.nyKode(); }
     if (sti === "/familie") { if (!this.data) return feil(404, "ukjent sted"); return this.familieEndring(b); }
     if (sti === "/flytt") { if (!this.data) return feil(404, "ukjent sted"); return this.flytt(b); }
@@ -3977,7 +3981,8 @@ const OIDC_MAKS_KLIENTER = 20;
 // «Godkjenn innlogging» i appene (Skjold Drive, Bilder, Media, Musikk …): appserveren får et refresh_token (roteres ved
 // hver bruk) og korte access_tokens som kan svare på «Er det deg?» og koble til servere med kode – uten Access.
 const OIDC_GODKJENN = "skjold.godkjenn";
-const OIDC_SCOPES = ["openid", "profile", "email", OIDC_GODKJENN];
+const OIDC_OPPSETT = "skjold.oppsett";
+const OIDC_SCOPES = ["openid", "profile", "email", OIDC_GODKJENN, OIDC_OPPSETT];
 const OIDC_AT_KORT_SEK = 300;            // access_token med skjold.godkjenn: 5 minutter
 const OIDC_RT_SEK = 90 * 86400;          // refresh_token: går ut etter 90 dager uten bruk
 const OIDC_RT_NAADE_SEK = 60;            // forrige refresh_token godtas i 60 s (svaret kan ha blitt borte på veien)
@@ -4186,10 +4191,19 @@ async function oidcAuthorize(req, env, url, iss, ctx) {
   // som vanlig, men uten scopet (ingen refresh_token, /oauth/app svarer insufficient_scope).
   const tillit = await oidcKlientTillit(env, reg, k, epost);
   if (tillit === "fremmed" && scopes.includes(OIDC_GODKJENN)) scopes = scopes.filter((s) => s !== OIDC_GODKJENN);
+  // Enhetsoppsett gis bare med eget samtykke til medlemmets Musikk-server.
+  if (scopes.includes(OIDC_OPPSETT)) {
+    const srv = k.server && (await (await intern(reg, "/cloud/server-hent", { id: k.server })).json()).server;
+    if (!srv || srv.client_id !== klientId || !SKY_ENHET_KINDS.includes(srv.kind) ||
+        !medlemmer(srv).some(x => x.epost === epost) || (await familieMedlem(env, epost)).barn) {
+      scopes = scopes.filter(x => x !== OIDC_OPPSETT);
+    }
+  }
   const nonce = q.get("nonce") || "", csrf = await oktSign(env, "oidc|" + epost + "|" + klientId + "|" + okt.sid);
   const prompt = String(q.get("prompt") || "");
   // Samtykket må dekke alle scopes appen ber om (f.eks. skjold.godkjenn kommer i tillegg til et eldre samtykke).
   const samtykke = await (await intern(reg, "/oidc/samtykke", { epost, klient: klientId })).json();
+  if (stille && !samtykke.scopes?.includes(OIDC_OPPSETT)) scopes = scopes.filter(s => s !== OIDC_OPPSETT);
   let dekket = samtykke.ja && scopes.every((s) => (samtykke.scopes || []).includes(s));
   // Én innlogging for alt: en tjeneste (koblet server) du eier eller er medlem av, har du allerede gitt tilgang i Skjold
   // Cloud. Da trengs ikke samtykkesiden for navn, bilde og e-post. skjold.godkjenn krever fortsatt samtykke.
@@ -4208,7 +4222,9 @@ async function oidcAuthorize(req, env, url, iss, ctx) {
   if (req.method === "POST") {
     const opphav = skjemaOpphav(req);
     if ((opphav ? opphav !== url.origin : /^(cross-site|same-site)$/i.test(req.headers.get("sec-fetch-site") || "")) || !likTid(q.get("csrf") || "", csrf)) return feilside("Skjemaet var utløpt. Gå tilbake til appen og prøv igjen.", 403);
-    if (q.get("svar") !== "ja") { await logg(env, "oidc_avvist", epost, { tekst: k.navn }); return tilbake(redirect, { error: "access_denied", state }); }
+    const kunInnlogging = q.get("svar") === "uten-oppsett" && scopes.includes(OIDC_OPPSETT);
+    if (kunInnlogging) scopes = scopes.filter(x => x !== OIDC_OPPSETT);
+    if (!kunInnlogging && q.get("svar") !== "ja") { await logg(env, "oidc_avvist", epost, { tekst: k.navn }); return tilbake(redirect, { error: "access_denied", state }); }
     await intern(reg, "/oidc/samtykke-sett", { epost, klient: klientId, ja: true, scopes: [...new Set([...(samtykke.ja ? samtykke.scopes || [] : []), ...scopes])] });
   } else {
     if (!dekket || prompt.split(" ").includes("consent")) {
@@ -4218,8 +4234,8 @@ async function oidcAuthorize(req, env, url, iss, ctx) {
       return medOkt(html(side("Logg inn med Skjold", `<span class="m">LOGG INN MED SKJOLD</span><h1>«${esc(k.navn)}» vil logge deg inn</h1>
 <p>Som <b style="color:#f2f2ee">${esc(info.navn || epost)}</b> (${esc(epost)}). Appen får:</p><ul>${scopes.includes("profile") ? "<li>navnet og profilbildet ditt</li>" : ""}${scopes.includes("email") ? "<li>e-postadressen din</li>" : ""}<li>en fast id for kontoen din</li>${scopes.includes(OIDC_GODKJENN) ? "<li>å godkjenne innlogginger på dine andre enheter («Er det deg?») og koble til servere med kode</li>" : ""}</ul>
 ${tillit === "fremmed" ? `<div class="feil" role="note">ⓘ <span>Appen er laget av en annen Skjold-bruker, ikke av Skjold Lab. Fortsett bare hvis du kjenner ${esc(vert)}.</span></div>` : ""}
-<small>Du sendes tilbake til ${esc(vert)}. Appen får ikke tilgang til hjemmene eller enhetene dine.</small>
-<form method="post" action="/oauth/authorize" class="r">${skjult}<input type="hidden" name="csrf" value="${esc(csrf)}"><button name="svar" value="nei">Avbryt</button><button class="g" name="svar" value="ja">Fortsett</button></form>`)));
+<small>Du sendes tilbake til ${esc(vert)}. ${scopes.includes(OIDC_OPPSETT) ? "Musikk kan vise navnene på hjemmene dine og koble nye Skjold-enheter til kontoen din under oppsett." : "Appen får ikke tilgang til hjemmene eller enhetene dine."}</small>
+<form method="post" action="/oauth/authorize" class="r">${skjult}<input type="hidden" name="csrf" value="${esc(csrf)}"><button name="svar" value="nei">Avbryt</button>${scopes.includes(OIDC_OPPSETT) ? '<button name="svar" value="uten-oppsett">Bare logg inn</button>' : ''}<button class="g" name="svar" value="ja">Fortsett</button></form>`)));
     }
   }
   const kode = tilfeldig(43, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789");
@@ -4266,6 +4282,9 @@ async function oidcToken(req, env, iss) {
   if ((await kontoRolle(env, d.epost)).sperret) return oidcFeil("invalid_grant", "kontoen er sperret");
   const sub = await oidcSub(env, d.epost);
   await intern(reg, "/oidc/sub-sett", { sub, epost: d.epost });
+  if (d.scopes.includes(OIDC_OPPSETT) && d.sid && d.rpsid) {
+    await intern(reg, "/oidc/oppsett", { epost: d.epost, okt: d.sid, klient: id, sid: d.rpsid });
+  }
   const claims = await oidcClaims(env, d.epost, sub, iss, d.scopes, k);
   const id_token = await jwtLag(env, { iss, aud: id, iat: naa, exp: naa + OIDC_TOKEN_SEK, auth_time: d.auth_time, ...(d.nonce ? { nonce: d.nonce } : {}), ...(d.rpsid ? { sid: d.rpsid } : {}), ...claims });
   // skjold.godkjenn: en ny «familie» av refresh_tokens for denne innloggingen (fid), knyttet til Skjold-økten den kom fra
@@ -4757,6 +4776,17 @@ async function oidcRegister(st, sti, b) {
     await st.put(k, l.slice(-30));
     return json({ ok: true });
   }
+  if (sti === "/oidc/oppsett") {
+    const n = "ol:" + b.epost + "|" + b.okt;
+    const liste = await st.get(n) || [];
+    const rad = liste.find(x => x.klient === b.klient && x.sid === b.sid);
+    const sam = await st.get(sk);
+    if (!rad || !sam?.scopes?.includes(OIDC_OPPSETT)) return json({ ok: false });
+    if (b.sjekk) return json({ ok: rad.oppsett === true });
+    rad.oppsett = true;
+    await st.put(n, liste);
+    return json({ ok: true });
+  }
   if (sti === "/oidc/innlogginger-ut") {   // {epost, okter: [sid]} eller {epost, alle: true} → oppføringene med appenes utloggingsadresser, og glemmer dem
     const nokler = b.alle ? [...(await st.list({ prefix: "ol:" + String(b.epost || "") + "|" })).keys()] : (b.okter || []).map((x) => "ol:" + b.epost + "|" + x);
     const ut = [];
@@ -5070,6 +5100,8 @@ async function cloudApi(req, env, url) {
   const nabo = /^\/api\/cloud\/servers\/(srv_[a-z0-9]+)\/(naboer|tjenestetoken|boliger)$/.exec(p);
   if (nabo) return naboApi(req, env, iss, nabo[1], nabo[2], url);
   // Skjold-enhetene på kontoen for Skjold Musikk (utganger uten oppsett): egen blokk etter auto-koblingen.
+  const oppsett = /^\/api\/cloud\/servers\/(srv_[a-z0-9]+)\/enhetsoppsett$/.exec(p);
+  if (oppsett) return serverEnheter(req, env, iss, oppsett[1], null, null, null, true);
   const se = /^\/api\/cloud\/servers\/(srv_[a-z0-9]+)\/enheter(?:\/(st_[a-z2-7]+)\/([\w.%-]{1,200})(\/api\/[\w/.-]{1,100}))?$/.exec(p);
   if (se) return serverEnheter(req, env, iss, se[1], se[2], se[3], se[4]);
   const ks = /^\/api\/cloud\/servers\/(srv_[a-z0-9]+)\/kommando\/(kmd_[a-z0-9]+)$/.exec(p);
@@ -7133,7 +7165,52 @@ const SKY_LMS_KOMMANDOER = new Set(["status", "playlist", "pause", "play", "stop
 const SKY_ENHET_KINDS = ["skjold-musikk"];
 const SKY_ENHET_MAKS_HJEM = 20;
 
-async function serverEnheter(req, env, iss, id, stedId, enhetId, sti) {
+// Serveren er autentisert, men eieren er ikke nødvendigvis den som setter opp enheten.
+// Match den innloggede brukeren mot en aktiv Cloud-økt med uttrykkelig samtykke.
+async function musikkOppsett(req, env, reg, fra, svar) {
+  const nei = () => svar({ error: "access_denied" }, 403);
+  if (req.method !== "POST" || !fra.client_id) return nei();
+  const b = await lesJson(req);
+  if (!/^[a-zA-Z0-9]{1,32}$/.test(b?.sub || "") || !/^[a-zA-Z0-9_-]{22}$/.test(b?.ss || "")) return nei();
+  const { epost } = await (await intern(reg, "/oidc/sub-hent", { sub: b.sub })).json();
+  if (!epost || !medlemmer(fra).some(x => x.epost === epost) || (await familieMedlem(env, epost)).barn) return nei();
+  const rolle = await kontoRolle(env, epost);
+  if (rolle.sperret) return nei();
+  const konto = kontoStub(env, epost);
+  const okter = await (await intern(konto, "/okt/liste", {})).json();
+  let tillatt = false;
+  for (const o of okter) {
+    if (rolle.tofa && !o.bekreftet || Date.now() / 1000 - o.sist > OKT_UBRUKT_DAGER * 86400) continue;
+    const sid = await rpSid(env, o.sid, fra.client_id);
+    const ss = b64url(await sha256(new TextEncoder().encode(sid))).slice(0, 22);
+    if (!likTid(ss, b.ss)) continue;
+    tillatt = (await (await intern(reg, "/oidc/oppsett", { sjekk: true, epost, okt: o.sid, klient: fra.client_id, sid })).json()).ok;
+    break;
+  }
+  if (!tillatt) return nei();
+  const { steder } = await (await intern(konto, "/liste")).json();
+  const hjem = [];
+  for (const { id } of steder) {
+    const r = await intern(stedStub(env, id), "/oversikt", { bruker: epost });
+    if (r.ok) {
+      const h = await r.json();
+      if (!h.egen) hjem.push({ id, navn: h.navn });
+    } else if (r.status !== 403 && r.status !== 404) return nei();
+  }
+  if (!hjem.length) hjem.push({ id: "uten-hjem", navn: "Uten hjem" });
+  if (b.sted === undefined) return svar({ hjem });
+  if (!hjem.some(h => h.id === b.sted)) return nei();
+  const grense = await (await intern(reg, "/cloud/tell", { nokkel: "oppsett|" + epost, maks: 30 })).json();
+  if (!grense.ok) return svar({ error: "rate_limited" }, 429);
+  const id = b.sted === "uten-hjem" ? await egetSted(env, epost) : b.sted;
+  const r = await intern(stedStub(env, id), "/oppsett-kode", { bruker: epost });
+  if (r.status !== 201) return nei();
+  const { kode } = await r.json();
+  await logg(env, "koblingskode", epost, { sted: id, tekst: "Skjold Musikk" });
+  return svar({ kode });
+}
+
+async function serverEnheter(req, env, iss, id, stedId, enhetId, sti, oppsett = false) {
   const reg = registerStub(env);
   const svar = (data, status = 200) => json(data, status, { "cache-control": "no-store" });
   const basic = /^Basic\s+(.+)$/i.exec(req.headers.get("authorization") || "");
@@ -7145,6 +7222,7 @@ async function serverEnheter(req, env, iss, id, stedId, enhetId, sti) {
   }
   if (!SKY_ENHET_KINDS.includes(fra.kind)) return svar({ error: "invalid_request", error_description: "bare for Skjold Musikk" }, 403);
   if ((await kontoRolle(env, fra.eier)).sperret) return svar({ error: "access_denied", error_description: "kontoen er sperret" }, 403);
+  if (oppsett) return musikkOppsett(req, env, reg, fra, svar);
   const eier = fra.eier;
   const base = iss + "/api/cloud/servers/" + fra.id + "/enheter/";
 
