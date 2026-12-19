@@ -2248,6 +2248,9 @@ function Arbeidsflate({ økt, bytt }) {
   // Fra skrivesiden: husk blokken med markøren (for «Blokken med markøren» i menyen) og legg bort tastaturet
   const sideMeny = () => { if (iSkriv && !menu) { setMenyBlokk(edit.blk); ferdig(); } else if (!menu) setMenyBlokk(null); setMenu(m => !m); };
   const hjemTittel = { cal: 'Kalender', inbox: 'Innboks', trash: 'Papirkurv' }[screen] || 'Hjem';
+  // På iPhone måler SkjoldGlass disse flatene for både lesing og skriving.
+  const toppHøyde = platform() === 'ios' ? 44 : 50;
+  const valgBredde = platform() === 'ios' ? 96 : 108;
   const dekkTopp = kompaktMeny && menuVist && !!page;
   glassSpec.current = settingsVist ? valgGlass : {
     tilbake: { gruppe: 'side', deler: [{ symbol: 'chevron.left', etikett: 'Tilbake', f: back }] },
@@ -2272,20 +2275,20 @@ function Arbeidsflate({ økt, bytt }) {
         <div key={l} role="button" aria-label={l} onClick={f} style={{ position: 'relative', width: 54, height: 44, flex: 'none', borderRadius: 22, background: on ? 'var(--m-pill-on)' : 'var(--m-pill)', color: 'var(--text2)', display: 'grid', placeItems: 'center', cursor: 'pointer' }}>
           <Ic size={22} />{prikk && <span style={{ position: 'absolute', top: 8, right: 13, width: 8, height: 8, borderRadius: '50%', background: '#eb5757' }} />}</div>)}
     </div>}
-    {isPg && <div style={{ height: 58, flex: 'none' }} />}
+    {isPg && <div style={{ height: toppHøyde + 8, flex: 'none' }} />}
     {/* iPhone: sveip fra venstre kant går tilbake fra en side (Android har systemets tilbakesveip) */}
     <div ref={mobilRull} onTouchStart={isPg && !edit.typing && platform() === 'ios' ? kantSveip(back) : undefined} style={{ flex: '1 1 0', minHeight: 0, overflow: 'auto', paddingBottom: edit.typing ? '60vh' : 140, overscrollBehavior: 'contain' }} onClick={() => slash !== null && setSlash(null)}>{oppdateringsfelt}<div key={isPg ? pageId : screen} className="anim-side">{content}</div></div>
     {/* Toppfeltet er det samme når du leser og skriver (samme glassnøkler, så glasset på iOS 26 står stille) */}
     {isPg && <>
-      <div data-glass="tilbake" role="button" aria-label="Tilbake" onClick={back} style={{ position: 'absolute', left: 16, top: 'env(safe-area-inset-top)', width: 50, height: 50, borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer', zIndex: 5 }}><Icon.back /></div>
-      <div data-glass="sidevalg" style={{ visibility: dekkTopp ? 'hidden' : undefined, position: 'absolute', right: 16, top: 'env(safe-area-inset-top)', width: 108, height: 50, boxSizing: 'border-box', borderRadius: 25, ...glass, display: 'flex', alignItems: 'stretch', zIndex: 5 }}>
+      <div data-glass="tilbake" role="button" aria-label="Tilbake" onClick={back} style={{ position: 'absolute', left: 16, top: 'env(safe-area-inset-top)', width: toppHøyde, height: toppHøyde, borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer', zIndex: 5 }}><Icon.back /></div>
+      <div data-glass="sidevalg" style={{ visibility: dekkTopp ? 'hidden' : undefined, position: 'absolute', right: 16, top: 'env(safe-area-inset-top)', width: valgBredde, height: toppHøyde, boxSizing: 'border-box', borderRadius: 25, ...glass, display: 'flex', alignItems: 'stretch', zIndex: 5 }}>
         <span role="button" aria-label="Del" {...(iSkriv ? behold : {})} onClick={delSide} style={{ flex: 1, cursor: 'pointer', display: 'grid', placeItems: 'center' }}><Icon.share /></span>
         <span role="button" aria-label="Valg for siden" aria-expanded={!!menu} {...(iSkriv ? behold : {})} onClick={sideMeny} style={{ flex: 1, cursor: 'pointer', display: 'grid', placeItems: 'center' }}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.9" /><circle cx="12" cy="12" r="1.9" /><circle cx="18.5" cy="12" r="1.9" /></svg></span></div>
     </>}
     {/* Angre: rund glassknapp for seg, rett til venstre for kapselen, mens du skriver */}
     {iSkriv && !dekkTopp && <div data-glass="angre" role="button" aria-label="Angre" aria-disabled={!kanAngre} {...behold} onClick={() => { if (kanAngre) angre(); }}
-      style={{ position: 'absolute', right: 132, top: 'env(safe-area-inset-top)', width: 50, height: 50, borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: kanAngre ? 'pointer' : 'default', zIndex: 5, color: kanAngre ? 'var(--text)' : 'var(--muted2)' }}><SkrivIkon.angre size={23} /></div>}
+      style={{ position: 'absolute', right: 16 + valgBredde + 8, top: 'env(safe-area-inset-top)', width: toppHøyde, height: toppHøyde, borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: kanAngre ? 'pointer' : 'default', zIndex: 5, color: kanAngre ? 'var(--text)' : 'var(--muted2)' }}><SkrivIkon.angre size={20} /></div>}
     {menuVist && page && PageMenu()}
     {nySkriv && screen === 'page' && !edit.typing && !locked && <div data-glass="mote" role="button" aria-label="Møtenotater" onClick={startMote}
       style={{ position: 'absolute', right: 20, bottom: 'calc(max(14px, calc(env(safe-area-inset-bottom) - 2px)) + 62px)', height: 44, borderRadius: 22, ...glass, display: 'flex', alignItems: 'center', gap: 8, padding: '0 16px 0 13px', cursor: 'pointer', zIndex: 4, fontSize: 16, fontWeight: 500 }}>

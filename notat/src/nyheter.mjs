@@ -3,6 +3,14 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'ios-mindre-toppknapper',
+    versjon: '1.2.12',
+    tittel: 'Mindre knapper på iPhone',
+    tekst: 'Tilbake, Angre, Del og ⋯ tar litt mindre plass øverst på siden.',
+    illustrasjon: 'skriveside',
+    plattformer: ['ios'],
+  },
+  {
     id: 'android-skrivefelt',
     versjon: '1.2.11',
     tittel: 'Start øverst på siden',
