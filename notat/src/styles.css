@@ -596,3 +596,25 @@ a.wikilink.dead { color: var(--faint); text-decoration: line-through; text-decor
   .ios-oppdater { transition: none; }
   .ios-oppdater[data-venter="true"] svg { animation: none; }
 }
+
+/* Flervalg i sidestolpen */
+.fv-start,.fv-linje button,.fv-dialog button,.fv-dialog input { color:var(--text); background:var(--s3); font:inherit; font-size:14px; padding:7px 10px; border:0; border-radius:9px; cursor:pointer }
+.fv-start { background:transparent; color:var(--text3) }
+.fv-start:hover,.fv-dialog button:hover,.fv-linje button:hover { background:var(--s5) }
+.fv-linje,.fv-dialog footer { display:flex; flex-wrap:wrap; align-items:center; gap:5px; padding:6px 12px 10px; font-size:14px }
+.fv-linje strong { margin-right:auto }
+.fv-linje button:last-child,.fv-dialog footer button:nth-child(2) { color:var(--red-fg); background:var(--red-bg) }
+.fv-linje button:disabled { opacity:.5; cursor:default }
+.sidebar .tree-row { user-select:none }
+.sidebar .tree-row[data-valgt=true] { background:var(--accent-bg) !important; color:var(--accent-fg) }
+.sidebar .tree-row[data-valgt] .hover-show { display:none }
+.fv-boks { width:16px; height:16px; flex:none; border-radius:5px; border:1px solid var(--muted); display:grid; place-content:center; font-size:12px }
+[data-valgt=true] .fv-boks { background:var(--accent); color:var(--on-accent); border-color:transparent }
+.fv-dialog { width:min(440px,90vw); border-radius:18px; border:1px solid var(--line2); color:var(--text); background:var(--s1); padding:22px; overflow-wrap:anywhere }
+.fv-dialog::backdrop { background:#0008 }
+.fv-dialog h3 { margin:0 }
+.fv-dialog p,.fv-dialog small { color:var(--muted2) }
+.fv-dialog input { width:100%; cursor:text; padding:12px }
+.fv-dialog footer { justify-content:flex-end; padding:14px 0 0 }
+.fv-dialog ul,.fv-mål { overflow:auto; max-height:40vh; margin-top:10px }
+.fv-mål button { display:block; width:100%; background:none; text-align:left; padding:11px }
