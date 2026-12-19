@@ -40,6 +40,7 @@ import { config } from '../config.js';
 import { sealSecret, openSecret } from '../settings.js';
 import { jobsAllowed } from '../jobs/index.js';
 import { alleAdresser, KALENDER_STI, settTunnelKalenderVerter } from './adresser.js';
+import { originOf46 } from '../auth/server-address.js';
 import { settTunnel, tunnelStatus, stoppAlle } from './tunnel.js';
 
 export const STANDARD_CLOUD_URL = 'https://hjem.skjold-lab.com';
@@ -163,13 +164,22 @@ export function gyldigRedirect(u) {
 }
 /** Stien Skjold Cloud sender brukeren tilbake til etter «Logg inn med Skjold» (server/auth/skjold-innlogging.js). */
 export const INNLOGGING_CALLBACK = '/api/auth/skjold/callback';
-const tilbake = (a, sti) => [...new Set([a?.remote, ...(a?.local ?? [])].filter(Boolean).map((u) => `${trim(u)}${sti}`).filter(gyldigRedirect))].slice(0, 10);
+const tilbake = (a, sti) => [...new Set([a?.remote, a?.tunnel, ...(a?.local ?? [])].filter(Boolean).map((u) => `${trim(u)}${sti}`).filter(gyldigRedirect))].slice(0, 10);
 /** Tilbake-adressene for Skjold-kontoen: én per adresse Skjoldlab har (offentlig og lokale), bare de Skjold Cloud godtar. */
 export const kontoRedirects = (a) => tilbake(a, KONTO_CALLBACK);
 /** Tilbake-adressene for «Logg inn med Skjold»: samme adresser som kontoRedirects, med INNLOGGING_CALLBACK. */
 export const innloggingRedirects = (a) => tilbake(a, INNLOGGING_CALLBACK);
 /** Alle tilbake-adressene Skjoldlab melder (Skjold Cloud tar høyst 32). */
 export const alleRedirects = (a) => [...kontoRedirects(a), ...innloggingRedirects(a)];
+
+// Cloudflare kan sende HTTP videre med opprinnelig Host uten X-Forwarded-Host.
+// Prøv HTTPS på samme vert, men velg bare en fullstendig adresse fra registreringen.
+export function velgReturadresse(c, lov, sti) {
+  const u = new URL(c.req.url);
+  const host = (c.req.header('host') || u.host).toLowerCase();
+  const kandidater = [`${u.protocol}//${host}`, `https://${host.replace(/:443$/, '')}`, originOf46(c, { preferPublic: false })];
+  return kandidater.map((base) => base + sti).find((r) => lov.includes(r));
+}
 
 /** Det Skjoldlab melder om seg selv. Skjoldlab (ikke Kalender) sender redirect_uris for koblingen av Skjold-kontoen og for «Logg inn med Skjold». */
 async function info(hvem, adresser) {
@@ -178,7 +188,7 @@ async function info(hvem, adresser) {
   const st = les(), tun = adressePa(st) ? st.servere[hvem]?.tunnel?.url : '';
   const a = !a0.remote && tun ? { ...a0, remote: hvem === 'kalender' ? trim(tun).replace(/\/kalender$/, '') + KALENDER_STI : trim(tun) } : a0;
   const t = TJENESTER[hvem];
-  const redirects = hvem === 'lab' ? alleRedirects(a) : [];
+  const redirects = hvem === 'lab' ? alleRedirects({ ...a, tunnel: tun }) : [];
   return { kind: t.kind, name: t.navn, version: egenVersjon(), port: config.port, upstream: '127.0.0.1', urls: { remote: a.remote, local: a.local }, ...(redirects.length ? { redirect_uris: redirects } : {}) };
 }
 
@@ -596,8 +606,8 @@ export function oidcKlient() {
   return hemmelighet ? { issuer: o.issuer || cloudUrl(s), clientId: o.clientId, hemmelighet } : null;
 }
 /** Tilbake-adressene som er registrert nå (de samme som meldes til Skjold Cloud). */
-export async function registrerteKontoRedirects() { return kontoRedirects((await alleAdresser()).lab); }
-/** Tilbake-adressene for «Logg inn med Skjold» slik de meldes nå (med Skjold-adressen når den er den offentlige). */
+export async function registrerteKontoRedirects() { return (await info('lab')).redirect_uris?.filter((u) => u.endsWith(KONTO_CALLBACK)) ?? []; }
+/** Tilbake-adressene for «Logg inn med Skjold» slik de meldes nå (også når Skjold-adressen kommer i tillegg til PUBLIC_URL). */
 export async function registrerteInnloggingRedirects() {
   const r = (await info('lab')).redirect_uris ?? [];
   return r.filter((u) => u.endsWith(INNLOGGING_CALLBACK));
