@@ -5,7 +5,7 @@ import { Sha1, sha1Hex } from '../sha1';
 import { getJson, setJson } from '../storage';
 import { naavaerendeNett, sjekkLokal, lokal, startLokal } from '../lokal';
 import { isLivePhoto, needsBackup } from './live';
-import { debounce, hindring, opplastingsAdresse, ventPaLokal, type NettType } from './nett';
+import { debounce, hindring, nettvakt, opplastingsAdresse, ventPaLokal, type NettType } from './nett';
 import { merkFunnet, restRader, tom, utenUtelatt, type RestRad } from './fremdrift';
 
 // Backup fra telefonen til Skjold Bilder-serveren.
@@ -311,6 +311,10 @@ let aktiv: { cancelAsync: () => Promise<void> } | null = null;
 /** Ingen fremgang på så lenge: opplastingen regnes som hengt og avbrytes. */
 const HENG_MS = 2 * 60_000;
 
+const vaktNett = nettvakt(() => {
+  void aktiv?.cancelAsync().catch(() => undefined);
+});
+
 export function cancelBackup() {
   cancelled = true;
   // Avbryt filen som lastes opp nå, ellers venter «Stopp» til den er ferdig (eller for alltid, hvis den henger).
@@ -334,6 +338,7 @@ export function runBackup(opts: { deadline?: number; background?: boolean; manua
     return running;
   }
   again = false;
+  cancelled = false;
   const min = ++runde;
   const denne = doRun({ ...opts, runde: min });
   running = denne.finally(() => {
@@ -357,8 +362,11 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
   if (full && !manual && Date.now() < full.until) { update({ state: 'error', message: full.message, current: null }); return 0; }
   if (!api.loggedIn) { update({ state: 'waiting', message: 'Logg inn for å ta backup' }); return 0; }
   if (!s.allPhotos && !s.albumIds.length) { update({ state: 'waiting', message: 'Velg hvilke album som skal med' }); return 0; }
+  if (background) lyttTilNett();
+  const nettByttet = vaktNett.start();
   const { why, lokal: lokalUrl } = await conditions(s);
   if (runde !== min) return 0;
+  if (nettByttet()) { update({ state: 'waiting', message: 'Sjekker nytt nett …' }); return 0; }
   if (why) { update({ state: 'waiting', message: why }); return 0; }
   const base = opplastingsAdresse(api.serverUrl, lokalUrl, lokal.status.useLocal);
   const viaLokal = base !== api.serverUrl || lokalUrl === api.serverUrl;
@@ -372,7 +380,7 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
   if (runde !== min) return 0;
   if (!perm.granted) { update({ state: 'error', message: 'Skjold Bilder har ikke tilgang til bildene. Gi tilgang i Innstillinger.' }); return 0; }
 
-  cancelled = false;
+  if (runde !== min || cancelled) return 0;
   update({ state: 'checking', message: 'Ser etter nye bilder …', uploadedThisRun: 0, deferred: 0, current: null });
   const { done, sums, liveDone } = await hentLager();
   const dev = await deviceId();
@@ -388,7 +396,7 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
     if (runde !== min) return 0;
     const todo = all.filter((a) => needsBackup(a, done, liveDone));
     update({ total: all.length, backedUp: all.length - todo.length, remaining: todo.length });
-    const out = () => (deadline !== undefined && Date.now() > deadline) || cancelled || runde !== min;
+    const out = () => (deadline !== undefined && Date.now() > deadline) || cancelled || nettByttet() || runde !== min;
 
     rest = { todo: new Map(todo.map((a) => [a.id, a])), feil: {}, utsatt: new Set(), icloud: new Set(), naa: null };
     restEndret();
@@ -491,7 +499,7 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
           if (aktiv === task) aktiv = null;
         }
         if (hengt) throw new Error(`Opplastingen av ${name} stoppet opp. Prøver igjen neste gang.`);
-        if (cancelled || runde !== min) throw new Avbrutt();
+        if (nettByttet() || cancelled || runde !== min) throw new Avbrutt();
         if (res?.status === 507) throw new FullError(fullMelding(res.body));
         if (res?.status === 413) throw new Error(`${name} er for stor for Skjold Cloud. Den lastes opp når du er hjemme.`);
         if (!res || res.status < 200 || res.status >= 300) throw new Error(`Opplastingen av ${name} feilet (${res?.status ?? 'ingen svar'}).`);
@@ -502,7 +510,7 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
           return false;
         }
         if (!(await api.kontrollerBackup([sum])).verified.has(sum)) throw new Error('Serveren kunne ikke bekrefte originalen.');
-        if (cancelled || runde !== min) throw new Avbrutt();
+        if (nettByttet() || cancelled || runde !== min) throw new Avbrutt();
         verified.add(sum);
         return !svar.duplicate;
       };
@@ -524,14 +532,14 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
           }
           if (!verified.has(f.sum)) ny = await send(f.uri, f.a.filename, f.a.id, f.sum);
           if (f.live && !verified.has(f.live.sum)) ny = await send(f.live.uri, f.live.name, `${f.a.id}#live`, f.live.sum) || ny;
-          if (runde !== min || cancelled) throw new Avbrutt();
+          if (nettByttet() || runde !== min || cancelled) throw new Avbrutt();
           if (!merkFunnet(f.a, f.sum, f.live?.sum, verified, done, liveDone, isLivePhoto)) {
             rest.feil[f.a.id] = 'Videodelen av det levende bildet mangler. Prøver igjen senere.';
             continue;
           }
           if (ny) uploaded += 1;
         } catch (e) {
-          if (!(e instanceof Avbrutt)) { rest.feil[f.a.id] = (e as Error).message; restEndret(); }
+          if (runde === min && !nettByttet() && !cancelled && !(e instanceof Avbrutt)) { rest.feil[f.a.id] = (e as Error).message; restEndret(); }
           throw e;
         } finally {
           for (const uri of [f.uri, f.live?.uri]) {
@@ -551,6 +559,7 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
       }
     }
     if (runde !== min) return uploaded;
+    if (nettByttet()) throw new Avbrutt();
     const finished = status.remaining === 0;
     const onlyBig = !finished && deferred > 0 && deferred >= status.remaining;
     const feil = Object.keys(rest.feil).length;
@@ -560,7 +569,11 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
     if (uploaded > 0) api.changed();
   } catch (e) {
     if (runde !== min) return uploaded; // en ny runde har tatt over; den viser status
-    if (e instanceof Avbrutt) {
+    if (nettByttet() && !cancelled && !(e instanceof FullError)) {
+      update({ state: 'waiting', message: 'Sjekker nytt nett …', current: null });
+      return uploaded;
+    }
+    if (cancelled || e instanceof Avbrutt) {
       update({ state: 'idle', message: 'Stoppet', current: null, lastRun: Date.now() });
       return uploaded;
     }
@@ -602,6 +615,20 @@ function byttKonto() {
 api.subscribe(byttKonto);
 byttKonto();
 
+// Bakgrunnsoppgaven kan starte uten at appen først har vært åpen.
+const etterNettbytte = debounce(() => {
+  if (status.enabled && AppState.currentState === 'active' && !cancelled) void runBackup();
+}, 4000);
+
+function lyttTilNett() {
+  startLokal(() => {
+    if (status.enabled && (status.state === 'waiting' || status.remaining > 0)) etterNettbytte();
+  }, () => {
+    vaktNett.bytt();
+    if (status.enabled && running && !cancelled) etterNettbytte();
+  });
+}
+
 let listening = false;
 /**
  * Mens appen er åpen: ta backup ved start, hver gang appen kommer tilbake i forgrunnen, når nettet endres
@@ -615,7 +642,7 @@ export async function startForegroundBackup() {
     listening = true;
     const soon = debounce(() => { if (status.enabled && AppState.currentState === 'active') void runBackup(); }, 4000);
     AppState.addEventListener('change', (st) => { if (st === 'active' && status.enabled) void runBackup(); });
-    startLokal(() => { if (status.enabled && (status.state === 'waiting' || status.remaining > 0)) soon(); });
+    lyttTilNett();
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const ML = require('expo-media-library/legacy') as typeof import('expo-media-library/legacy');

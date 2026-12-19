@@ -27,6 +27,14 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'backup-nettbytte',
+    versjon: '0.2.6',
+    tittel: 'Backup følger nettvalgene dine',
+    tekst: 'Når telefonen bytter nett, stopper appen opplastingen og sjekker forbindelsen på nytt. Den kontrollerer hva serveren fikk før den fortsetter.',
+    illustrasjon: 'merke',
+    plattformer: ['ios', 'ipad', 'android'],
+  },
+  {
     id: 'bekreftet-backup',
     versjon: '0.2.5',
     tittel: 'Backup kontrollerer originalene',
