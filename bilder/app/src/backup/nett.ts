@@ -130,7 +130,7 @@ export interface StatusInn {
 export function statusTekst(b: StatusInn): string {
   if (!b.enabled || b.state === 'off') return 'Backup er av';
   if (b.state === 'running') return b.total ? `Tar vare på ${Math.min(b.backedUp + 1, b.total)} av ${b.total}` : 'Laster opp …';
-  if (b.state === 'checking') return 'Ser etter nye bilder …';
+  if (b.state === 'checking') return b.backedUp && b.remaining ? `Sjekker biblioteket · ${b.backedUp} av ${b.total} bekreftet` : 'Ser etter nye bilder …';
   if (b.state === 'waiting') return b.message ?? 'Venter';
   if (b.state === 'error') return 'Noe gikk galt';
   if (b.remaining > 0) {

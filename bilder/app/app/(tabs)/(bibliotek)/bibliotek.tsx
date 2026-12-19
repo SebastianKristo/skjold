@@ -3,7 +3,8 @@ import { Image, Platform, ScrollView, StyleSheet, View, useWindowDimensions } fr
 import { Pressable } from '../../../src/components/Trykk';
 import { router } from 'expo-router';
 import { api } from '../../../src/api';
-import { useBackupStatus } from '../../../src/backup/engine';
+import { LinearGradient } from 'expo-linear-gradient';
+import { BackupKort } from '../../../src/components/BackupKort';
 import { AppvelgerKnapp } from '../../../src/components/Appvelger';
 import { Icon, type IconName } from '../../../src/components/Icon';
 import { SKRIFT, hentApper } from '../../../src/components/TopBar';
@@ -12,7 +13,7 @@ import { memoryTitle, useMemories } from '../../../src/components/Memories';
 import { MiniMap } from '../../../src/components/MiniMap';
 import { FaceAvatar, MeAvatar } from '../../../src/components/SkjoldRing';
 import { AssetImage } from '../../../src/components/Thumb';
-import { Card, Header, Kicker, Row, T } from '../../../src/components/ui';
+import { Header, Section, T } from '../../../src/components/ui';
 import { count } from '../../../src/format';
 import { useApiVersion, useQuery } from '../../../src/hooks';
 import { kartTilgjengelig } from '../../../src/kart';
@@ -27,7 +28,6 @@ const go = (p: string) => () => router.navigate(p as never);
  */
 export default function Library() {
   useApiVersion();
-  const b = useBackupStatus();
   const gk = useGodkjenn();
   const { width } = useWindowDimensions();
   const sidebar = useSidebarLayout();
@@ -36,13 +36,11 @@ export default function Library() {
   const ex = useQuery(() => api.explore(), []);
   const mem = useMemories();
   // iPad: sidepanelet sier selv hvor mye plass det tar. Web og Android: den faste sidemenyen.
-  const avail = Math.min((ipadOppsettMulig ? width - plass : sidebar ? width - 318 : width) - 32, 1100);
+  const avail = Math.min((plass || ipadOppsettMulig ? width - plass : sidebar ? width - 318 : width) - 32, 1100);
   const bigCols = avail >= 700 ? 4 : 2;
   const smallCols = avail >= 700 ? 4 : 2;
   const big = (avail - (bigCols - 1) * 14) / bigCols;
   const small = (avail - (smallCols - 1) * 10) / smallCols;
-  const backupSub = Platform.OS === 'web' ? 'Last opp bilder fra datamaskinen' : !b.enabled ? 'Av' : b.remaining ? `${b.remaining} igjen` : 'Alt er tatt vare på';
-
   const pills: { icon: IconName; label: string; href: string }[] = [
     { icon: 'heart', label: 'Favoritter', href: '/favoritter' },
     { icon: 'archive', label: 'Arkivert', href: '/arkiv' },
@@ -52,6 +50,7 @@ export default function Library() {
   const people = ex.data?.people.slice(0, 4) ?? [];
   const place = ex.data?.places[0];
   const memories = mem.data ?? [];
+  const bokforside = memories[1]?.assets[0]?.id ?? place?.cover;
 
   return (
     <View style={{ flex: 1 }}>
@@ -101,7 +100,7 @@ export default function Library() {
               ) : <Placeholder icon="map" />}
             </BigCard>
 
-            <BigCard title={Platform.OS === 'web' ? 'Last opp' : 'På denne enheten'} subtitle={Platform.OS === 'web' ? undefined : backupSub} size={big} onPress={go('/backup')}>
+            <BigCard title={Platform.OS === 'web' ? 'Last opp' : 'På denne enheten'} size={big} onPress={go('/backup')}>
               <DeviceTiles size={big} />
             </BigCard>
 
@@ -118,29 +117,85 @@ export default function Library() {
             </BigCard>
           </View>
 
-          <Card style={{ marginTop: 22 }}>
-            <Row icon="lock" title="Låste mapper og mapper" subtitle="Bilder bak passord eller PIN-kode, og bildene etter mappen de ligger i på serveren" onPress={go('/mapper')} />
-            <Row icon="video" title="Videoer" onPress={go('/videoer')} />
-            <Row icon="live" title="Levende bilder" subtitle="Bilder med bevegelse fra iPhone, Pixel og Samsung" onPress={go('/levende')} />
-            <Row icon="screenshot" title="Skjermbilder" subtitle="Bilder av skjermen fra telefonen og datamaskinen" onPress={go('/skjermbilder')} />
-            <Row icon="map" title="Kart" subtitle="Hvor bildene er tatt" onPress={go('/kart')} last />
-          </Card>
-          <Kicker style={{ marginTop: 26, marginBottom: 10, marginLeft: 4 }}>Minner og deling</Kicker>
-          <Card>
-            <Row icon="slideshow" title="Skjermsparer" subtitle="«På denne dagen» på Skjold-enhetene og TV-en" onPress={go('/skjermsparere')} />
-            <Row icon="people" title="Automatisk deling" subtitle="Del alle bilder av noen med familien, av seg selv" onPress={go('/autodeling')} />
-            <Row icon="file" title="Fotobok" subtitle="PDF av et album eller et tidsrom" onPress={go('/fotobok')} last />
-          </Card>
-          <Kicker style={{ marginTop: 26, marginBottom: 10, marginLeft: 4 }}>Mer</Kicker>
-          <Card>
-            <Row icon="backup" title={Platform.OS === 'web' ? 'Last opp' : 'Backup'} subtitle={backupSub} onPress={go('/backup')} />
-            {api.isAdmin ? <Row icon="server" title="Administrasjon" subtitle="Jobber, biblioteker, brukere, Immich-import og Skjold Cloud" onPress={go('/admin')} /> : null}
-            <Row icon="lock" title="Godkjenn innlogging" subtitle={gk?.ventende.length ? `${gk.ventende.length} venter på svar` : 'Ingen venter nå · skriv inn kode'} onPress={go('/godkjenn')} />
-            <Row icon="settings" title="Innstillinger" subtitle={api.user?.email} onPress={go('/innstillinger')} last />
-          </Card>
+          <Section title="Medietyper">
+            <View style={s.rad}>
+              <Medie type="video" tittel="Videoer" ikon="video" href="/videoer" farge={colors.indigo} />
+              <Medie type="live" tittel="Levende bilder" ikon="live" href="/levende" farge={colors.teal} />
+              <Medie type="screenshot" tittel="Skjermbilder" ikon="screenshot" href="/skjermbilder" farge={colors.plum} />
+            </View>
+          </Section>
+          <View style={[s.rad, { marginTop: 12 }]}>
+            <Snarvei ikon="folder" tittel="Mapper og låste bilder" href="/mapper" farge={colors.sand} />
+            <Snarvei ikon="map" tittel="Kart" href="/kart" farge={colors.mint} />
+          </View>
+          <Section title="Minner og deling">
+            <View style={s.rad}>
+              <Prosjekt tittel="Skjermsparer" href="/skjermsparere" farge={colors.slate} ikon="slideshow">
+                {memories[0]?.assets[0] ? <View style={s.tv}><AssetImage id={memories[0].assets[0].id} /></View> : null}
+              </Prosjekt>
+              <Prosjekt tittel="Automatisk deling" href="/autodeling" farge={colors.plum} ikon="people">
+                {people.length ? <View style={s.portrett}>{people.slice(0, 2).map((p) => <View key={p.id} style={s.ansikt}><FaceAvatar personId={p.id} size={36} /></View>)}</View> : null}
+              </Prosjekt>
+              <Prosjekt tittel="Fotobok" href="/fotobok" farge={colors.bronze} ikon="file">
+                {bokforside ? <View style={s.bok}><AssetImage id={bokforside} /></View> : null}
+              </Prosjekt>
+            </View>
+          </Section>
+          <View style={{ marginTop: 24, marginBottom: 8 }}><BackupKort /></View>
+          {api.isAdmin ? <Lenke ikon="server" tittel="Administrasjon" href="/admin" /> : null}
+          <Lenke ikon="lock" tittel="Godkjenn innlogging" href="/godkjenn" info={gk?.ventende.length ? `${gk.ventende.length} venter` : undefined} />
+          <Lenke ikon="settings" tittel="Innstillinger" href="/innstillinger" />
         </View>
       </ScrollView>
     </View>
+  );
+}
+
+type Lenkevalg = { ikon: IconName; tittel: string; href: string };
+
+function Medie({ type, tittel, ikon, href, farge }: Lenkevalg & { type: 'video' | 'live' | 'screenshot'; farge: string }) {
+  const bilde = useQuery(() => api.search({ type }, { limit: 1 }), [type]).data?.[0];
+  return (
+    <Pressable onPress={go(href)} accessibilityRole="link" accessibilityLabel={tittel} style={({ pressed }) => [s.tredel, { opacity: pressed ? 0.7 : 1 }]}>
+      <View style={[s.omslag, { backgroundColor: farge }]}>
+        {bilde ? <AssetImage id={bilde.id} thumbhash={bilde.thumbhash} /> : null}
+        <LinearGradient style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end', padding: 10 }]} colors={['transparent', colors.overlay]}>
+          <Icon name={ikon} size={21} color={colors.text} />
+        </LinearGradient>
+      </View>
+      <T size={13} weight="medium">{tittel}</T>
+    </Pressable>
+  );
+}
+
+function Prosjekt({ tittel, ikon, href, farge, children }: Lenkevalg & { farge: string; children: ReactNode }) {
+  return (
+    <Pressable onPress={go(href)} accessibilityRole="link" accessibilityLabel={tittel} style={({ pressed }) => [s.tredel, { opacity: pressed ? 0.7 : 1 }]}>
+      <LinearGradient colors={[farge, colors.card2]} style={s.prosjekt}>
+        {children || <Icon name={ikon} size={30} color={colors.text} />}
+      </LinearGradient>
+      <T weight="medium" size={13}>{tittel}</T>
+    </Pressable>
+  );
+}
+
+function Snarvei({ tittel, ikon, href, farge }: Lenkevalg & { farge: string }) {
+  return (
+    <Pressable onPress={go(href)} accessibilityRole="link" style={({ pressed }) => [s.snarvei, { opacity: pressed ? 0.7 : 1 }]}>
+      <Icon name={ikon} size={20} color={farge} />
+      <T size={13} weight="medium" style={{ flex: 1 }}>{tittel}</T>
+    </Pressable>
+  );
+}
+
+function Lenke({ tittel, ikon, href, info }: Lenkevalg & { info?: string }) {
+  return (
+    <Pressable onPress={go(href)} accessibilityRole="link" style={({ pressed }) => [s.lenke, { opacity: pressed ? 0.7 : 1 }]}>
+      <Icon name={ikon} size={19} color={colors.silver} />
+      <T size={14} weight="medium" style={{ flex: 1 }}>{tittel}</T>
+      {info ? <T size={12} color={colors.gold}>{info}</T> : null}
+      <Icon name="chevronRight" size={16} color={colors.faint} />
+    </Pressable>
   );
 }
 
@@ -149,7 +204,7 @@ function BigCard({ title, subtitle, size, onPress, children, flush }: { title: s
     <Pressable onPress={onPress} style={(st) => [{ width: size, gap: 8 }, st.pressed && { opacity: 0.75 }]} accessibilityRole="link" accessibilityLabel={title}>
       <View style={[s.big, { width: size, height: size }, !flush && { padding: 8 }]}>{children}</View>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, paddingHorizontal: 4 }}>
-        <T size={15.5} weight="semibold" numberOfLines={1} style={{ flexShrink: 1 }}>{title}</T>
+        <T size={15.5} weight="semibold" numberOfLines={2} style={{ flexShrink: 1 }}>{title}</T>
         {subtitle ? <T size={12} mono color={colors.faint} numberOfLines={1}>{subtitle}</T> : null}
       </View>
     </Pressable>
@@ -206,6 +261,16 @@ function DeviceTiles({ size }: { size: number }) {
 }
 
 const s = StyleSheet.create({
+  rad: { flexDirection: 'row', gap: 10 },
+  tredel: { flex: 1, minWidth: 0, gap: 8 },
+  omslag: { width: '100%', aspectRatio: 1.12, maxHeight: 180, borderRadius: 17, overflow: 'hidden' },
+  prosjekt: { height: 90, alignItems: 'center', justifyContent: 'center', borderRadius: 17 },
+  tv: { width: 68, height: 44, padding: 3, paddingBottom: 5, backgroundColor: colors.silver, borderRadius: 6, overflow: 'hidden' },
+  portrett: { flexDirection: 'row', paddingLeft: 9 },
+  ansikt: { marginLeft: -9, borderWidth: 2, borderColor: colors.plum, borderRadius: 21 },
+  bok: { width: 42, height: 54, padding: 3, paddingLeft: 6, borderRadius: 3, backgroundColor: colors.sand, borderLeftWidth: 3, borderColor: colors.goldDeep, transform: [{ rotate: '9deg' }] },
+  snarvei: { flex: 1, flexDirection: 'row', gap: 10, padding: 13, minHeight: 58, alignItems: 'center', borderRadius: 16, backgroundColor: colors.card2 },
+  lenke: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 54, paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
   big: { borderRadius: 22, overflow: 'hidden', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },

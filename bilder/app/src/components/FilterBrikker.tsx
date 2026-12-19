@@ -69,7 +69,7 @@ function Valg({ tekst, ikon, paa, onPress }: { tekst: string; ikon: IconName; pa
 }
 
 /** Arket med sortering og filtre (fra sorteringsbrikken i Søk, og «Filtrer og sorter i Søk» i «⋯»-menyen). Valget gjelder med en gang. */
-export function FilterArk({ apen, onLukk }: { apen: boolean; onLukk: () => void }) {
+export function FilterArk({ apen, onLukk, onDetaljer }: { apen: boolean; onLukk: () => void; onDetaljer?: () => void }) {
   const v = useBibliotekFilter();
   const { height } = useWindowDimensions();
   return (
@@ -77,6 +77,17 @@ export function FilterArk({ apen, onLukk }: { apen: boolean; onLukk: () => void 
       {(lukk) => (
         <View style={{ paddingHorizontal: 8, paddingBottom: 8 }}>
           <ScrollView style={{ maxHeight: Math.max(280, height * 0.72 - 80) }} showsVerticalScrollIndicator={false}>
+          {onDetaljer ? (
+            <Pressable onPress={() => lukk(onDetaljer)} style={s.valg} accessibilityRole="button">
+              <Icon name="search" size={19} color={colors.gold} />
+              <View style={{ flex: 1 }}>
+                <T weight="semibold" size={15}>Avansert søk</T>
+                <T size={12.5} color={colors.dim}>Personer, sted, kamera og dato</T>
+              </View>
+              <Icon name="chevronRight" size={17} color={colors.dim} />
+            </Pressable>
+          ) : null}
+          {onDetaljer ? <View style={s.arkSkille} /> : null}
           <T mono size={11.5} color={colors.dim} style={s.tittel} accessibilityRole="header">SORTER</T>
           <View accessibilityRole="radiogroup">
             {SORTERINGER.map((x) => <Valg key={x.id} tekst={x.navn} ikon={x.ikon} paa={v.sortering === x.id} onPress={() => settSortering(x.id)} />)}

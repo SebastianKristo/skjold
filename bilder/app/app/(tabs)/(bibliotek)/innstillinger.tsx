@@ -5,14 +5,16 @@ import Constants from 'expo-constants';
 import { api } from '../../../src/api';
 import { byteTekst, diskTekst, lagringTekst } from '../../../src/adminLogikk';
 import { listFolders } from '../../../src/avlukket';
-import { useBackupStatus } from '../../../src/backup/engine';
-import { statusTekst } from '../../../src/backup/nett';
+import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Path } from 'react-native-svg';
+import { BackupKort } from '../../../src/components/BackupKort';
+import { Icon, type IconName } from '../../../src/components/Icon';
+import { Pressable } from '../../../src/components/Trykk';
 import { confirm, prompt } from '../../../src/components/Dialog';
-import { Gruppe, Maaler, Pille, Verdi } from '../../../src/components/admin/deler';
+import { Maaler, Verdi } from '../../../src/components/admin/deler';
 import { ipadOppsettMulig, useBottomInset, useSidebarLayout, useSidepanelPlass } from '../../../src/components/layout';
 import { MeAvatar } from '../../../src/components/SkjoldRing';
-import { Button, Header, Row, T, Toggle } from '../../../src/components/ui';
-import { ago } from '../../../src/format';
+import { Header, Row as Grunnrad, T, Toggle } from '../../../src/components/ui';
 import { MAX_LEVEL, setGridLevel, useGridLevel } from '../../../src/grid';
 import { useApiVersion, useQuery } from '../../../src/hooks';
 import { setLiveAuto, useLiveAuto } from '../../../src/live';
@@ -41,11 +43,10 @@ export default function Settings() {
   const plass = useSidepanelPlass();
   const { width } = useWindowDimensions();
   // iPad: sidepanelet sier selv hvor mye plass det tar. Web og Android: den faste sidemenyen.
-  const to = (ipadOppsettMulig ? width - plass : sidebar ? width - 300 : width) >= 940;
+  const to = (plass || ipadOppsettMulig ? width - plass : sidebar ? width - 300 : width) >= 940;
   const level = useGridLevel();
   const liveAuto = useLiveAuto();
   const stabler = useStabler();
-  const backup = useBackupStatus();
   const sok = useRecentSearches();
   const health = useQuery(() => api.health(api.serverUrl), []);
   const skjoldCfg = useQuery(() => api.skjoldConfig(api.serverUrl), []);
@@ -114,7 +115,7 @@ export default function Settings() {
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const Clip = require('expo-clipboard') as typeof import('expo-clipboard');
-      await Clip.setStringAsync(tekst);
+      if (!(await Clip.setStringAsync(tekst))) throw new Error();
       glemFeil();
       setFeil(null);
       toast('Feilen er kopiert. Send den til oss.');
@@ -125,31 +126,29 @@ export default function Settings() {
 
   // ---------- gruppene ----------
   const profil = (
-    <Gruppe key="profil">
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, padding: 16 }}>
-        <MeAvatar size={64} background={colors.card} />
-        <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-          <T size={19} weight="semibold" numberOfLines={1}>{u?.name || u?.email || 'Ukjent'}</T>
-          <T size={13} color={colors.dim} numberOfLines={1}>{u?.email}</T>
-          <View style={{ flexDirection: 'row', gap: 6, marginTop: 2 }}>
-            {u?.role === 'admin' ? <Pille tekst="ADMIN" tone="aktiv" mono /> : null}
-            {u?.skjold ? <Pille tekst="SKJOLD" tone="gull" prikk mono /> : null}
-          </View>
+    <Pressable key="profil" onPress={endreNavn} accessibilityRole="button" accessibilityLabel={`Endre navn, ${u?.name ?? u?.email ?? ''}`} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1, marginBottom: 14 })}>
+      <LinearGradient colors={[colors.indigo, colors.slate, colors.teal]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+        style={{ borderRadius: 24, padding: 18, alignItems: 'center', gap: 6 }}>
+        <MeAvatar size={78} background={colors.slate} />
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 4 }}>
+          <T size={19} weight="semibold" style={{ textAlign: 'center', flexShrink: 1 }}>{u?.name || u?.email || 'Ukjent'}</T>
+          <Icon name="edit" size={16} color={colors.blue} />
         </View>
-      </View>
-    </Gruppe>
+        {u?.name ? <T size={13} color={colors.silver} style={{ textAlign: 'center' }}>{u.email}</T> : null}
+        {u?.role === 'admin' || u?.skjold ? <T size={12} weight="medium" color={colors.mint}>{[u?.role === 'admin' && 'Administrator', u?.skjold && 'Skjold-konto'].filter(Boolean).join('  ·  ')}</T> : null}
+      </LinearGradient>
+    </Pressable>
   );
 
   const konto = (
-    <Gruppe key="konto" tittel="Konto">
-      <Row icon="person" title="Navn" right={<Verdi>{u?.name || '–'}</Verdi>} onPress={endreNavn} />
+    <Gruppe key="konto" tittel="Konto og sikkerhet">
       <Row icon="link" title="Skjold-konto"
-        subtitle={u?.skjold ? 'Samme navn og profilbilde som i de andre Skjold-tjenestene' : skjoldCfg.data?.enabled ? 'Logg inn med Skjold neste gang' : 'Serveren er ikke koblet til Skjold Cloud'}
+        subtitle={u?.skjold ? undefined : skjoldCfg.data?.enabled ? 'Logg inn med Skjold neste gang' : 'Serveren er ikke koblet til Skjold Cloud'}
         right={u?.skjold ? <Verdi tone="ok">Koblet</Verdi> : skjoldCfg.data?.enabled ? undefined : <Verdi>Ikke tilgjengelig</Verdi>}
         onPress={!u?.skjold && skjoldCfg.data?.enabled ? linkSkjold : undefined} />
       {skjoldCfg.data?.passkey ? (
         <Row icon="lock" title="Passkey"
-          subtitle={u?.skjold ? 'Skjold-passkeyen din. Den styres i Skjold Cloud.' : 'Koble Skjold-kontoen for å logge inn med passkey'}
+          subtitle={u?.skjold ? 'Styres i Skjold Cloud' : 'Koble Skjold-kontoen for å logge inn med passkey'}
           right={<Verdi tone={u?.skjold ? 'ok' : undefined}>{u?.skjold ? 'Klar' : 'Av'}</Verdi>}
           onPress={u?.skjold && skjoldCfg.data?.issuer ? () => void Linking.openURL(skjoldCfg.data!.issuer!) : undefined} />
       ) : null}
@@ -157,39 +156,38 @@ export default function Settings() {
         subtitle={meg.data?.has_password === false ? 'Du logger inn med Skjold. Et passord er valgfritt.' : undefined} onPress={byttPassord}
         last={!meg.data?.has_password} />
       {meg.data?.has_password ? (
-        <Row icon="qr" title="Tofaktor" subtitle="Kode fra en autentiseringsapp når du logger inn med passord"
+        <Row icon="qr" title="Tofaktor" subtitle="Kode fra autentiseringsapp"
           right={<Verdi tone={meg.data.two_factor ? 'ok' : undefined}>{meg.data.two_factor ? 'På' : 'Av'}</Verdi>}
           onPress={() => router.navigate('/tofaktor' as never)} last />
       ) : null}
     </Gruppe>
   );
 
-  const backupGruppe = (
-    <Gruppe key="backup" tittel="Backup" fot={web ? undefined : backup.lastRun ? `Sist kjørt ${ago(backup.lastRun)}.` : undefined}>
-      <Row icon="backup" title={web ? 'Last opp' : 'Backup'} subtitle={web ? 'Last opp bilder og videoer fra datamaskinen' : statusTekst(backup)}
-        right={web ? undefined : <Verdi tone={backup.enabled && backup.state !== 'error' ? 'ok' : backup.state === 'error' ? 'feil' : undefined}>{backup.enabled ? 'På' : 'Av'}</Verdi>}
-        onPress={() => router.navigate('/backup' as never)} last />
-    </Gruppe>
-  );
+  const backupGruppe = <View key="backup" style={{ marginBottom: 22 }}><BackupKort /></View>;
 
   const visning = (
-    <Gruppe key="visning" tittel="Visning" fot="Du kan også knipe med to fingre i tidslinjen (eller Ctrl + rullehjul). Like bilder slås bare sammen i visningen: ingen bilder endres eller slettes.">
-      <Row icon="eye" title="Tema" subtitle="Alltid mørkt, så bildene står best fram" right={<Verdi>Mørkt</Verdi>} />
+    <Gruppe key="visning" tittel="Visning" fot="Knip i tidslinjen for å endre størrelsen. Stabler endrer aldri originalene.">
+      <Row icon="eye" title="Tema" right={<Verdi>Mørkt</Verdi>} />
       <View style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 10, borderBottomWidth: 1, borderBottomColor: colors.line }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <T size={15} weight="medium" style={{ flex: 1 }}>Rutenett i tidslinjen</T>
           <Verdi>{NIVAER[level]}</Verdi>
         </View>
-        <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+        <View style={{ flexDirection: 'row', backgroundColor: colors.bg, padding: 3, borderRadius: 15 }} accessibilityRole="radiogroup">
           {Array.from({ length: MAX_LEVEL + 1 }, (_, i) => (
-            <Button key={i} title={NIVAER[i]} small variant={i === level ? 'primary' : 'secondary'} onPress={() => setGridLevel(i)} style={{ height: 32, paddingHorizontal: 12 }} />
+            <Pressable key={i} onPress={() => setGridLevel(i)} accessibilityRole="radio" accessibilityLabel={NIVAER[i]} accessibilityState={{ checked: level === i }}
+              style={{ flex: 1, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: i === level ? colors.blue : 'transparent' }}>
+              <Svg width={23} height={23} viewBox="0 0 28 28">
+                <Path d={ruter[i]} fill={i === level ? colors.indigo : colors.silver} />
+              </Svg>
+            </Pressable>
           ))}
         </View>
       </View>
-      <Row icon="stack" title="Slå sammen like bilder" subtitle="Serieopptak og bilder tatt mange ganger etter hverandre vises som én stabel"
-        right={<Toggle label="Slå sammen like bilder" value={stabler} onChange={setStabler} />} />
-      <Row icon="live" title="Spill av levende bilder" subtitle="Bevegelsen spilles kort når du åpner bildet"
-        right={<Toggle label="Spill av levende bilder automatisk" value={liveAuto} onChange={setLiveAuto} />} last />
+      <Row icon="stack" title="Slå sammen like bilder" subtitle="Vis serieopptak som én stabel"
+        right={<Toggle tint={colors.mintDeep} label="Slå sammen like bilder" value={stabler} onChange={setStabler} />} />
+      <Row icon="live" title="Spill av levende bilder" subtitle="Når du åpner bildet"
+        right={<Toggle tint={colors.mintDeep} label="Spill av levende bilder automatisk" value={liveAuto} onChange={setLiveAuto} />} last />
     </Gruppe>
   );
 
@@ -259,10 +257,36 @@ export default function Settings() {
               <View style={{ flex: 1 }}>{hoyre}</View>
             </View>
           ) : (
-            [profil, konto, backupGruppe, visning, personvern, varselGruppe, lagringGruppe, enheter, om]
+            [profil, backupGruppe, konto, visning, personvern, varselGruppe, lagringGruppe, enheter, om]
           )}
         </View>
       </ScrollView>
     </View>
   );
+}
+
+// Miniatyrer av de seks størrelsene i tidslinjen.
+const ruter = NIVAER.map((_, i) => {
+  const n = i + 2, steg = 28 / n, side = steg - 1.4;
+  return Array.from({ length: n * n }, (_, j) => `M${(j % n) * steg + 0.7} ${Math.floor(j / n) * steg + 0.7}h${side}v${side}h-${side}Z`).join('');
+});
+
+function Gruppe({ tittel, fot, children }: { tittel: string; fot?: string; children: ReactNode }) {
+  return (
+    <View style={{ marginBottom: 24 }}>
+      <T size={17} weight="semibold" accessibilityRole="header" style={{ marginLeft: 4, marginBottom: 10 }}>{tittel}</T>
+      <View style={{ backgroundColor: colors.card, borderRadius: 22, overflow: 'hidden' }}>{children}</View>
+      {fot ? <T size={12.5} color={colors.dim} style={{ marginTop: 8, marginHorizontal: 10, lineHeight: 18 }}>{fot}</T> : null}
+    </View>
+  );
+}
+
+const toner: Partial<Record<IconName, string>> = {
+  link: colors.mint, lock: colors.blue, qr: colors.blue, stack: colors.violet, live: colors.sand, bell: colors.sand,
+  eye: colors.violet, eyeOff: colors.mint, search: colors.mint, sparkle: colors.sand, server: colors.mint,
+};
+
+function Row({ icon, ...props }: Parameters<typeof Grunnrad>[0]) {
+  const farge = props.danger ? colors.danger : (icon && toner[icon]) || colors.silver;
+  return <Grunnrad {...props} left={icon ? <Icon name={icon} size={21} color={farge} /> : undefined} />;
 }

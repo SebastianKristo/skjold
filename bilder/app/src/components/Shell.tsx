@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Pressable } from './Trykk';
 import Animated, { LinearTransition, ReduceMotion } from 'react-native-reanimated';
-import { androidFaner, faneAvstand, faneHoyde } from '../android-faner';
+import { androidSidebredde, androidFaner, faneAvstand, faneHoyde } from '../android-faner';
 import { VARIGHET } from '../bevegelse';
 import { Stack, router, usePathname } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
@@ -191,6 +191,7 @@ function TabInsets({ children }: { children: ReactNode }) {
 /** iPad, Android og web. Brede skjermer: sidepanelet på iPad, sidemenyen med toppstripe på web og Android. */
 export function Shell({ children }: { children: ReactNode }) {
   const wide = useIsWide();
+  if (android) return <PhoneShell>{children}</PhoneShell>;
   if (wide) return ipadOppsettMulig ? <WideShell>{children}</WideShell> : <SidemenyShell>{children}</SidemenyShell>;
   return <PhoneShell>{children}</PhoneShell>;
 }
@@ -230,17 +231,67 @@ function AndroidFaner({ main, search, path, bottom }: { main: Nav[]; search: Nav
   );
 }
 
+const android = Platform.OS === 'android' || process.env.EXPO_PUBLIC_FOLD_OPPSETT === '1';
+const snarveier: Nav[] = [
+  TABS[1]!,
+  ...SIDE_LIB.filter(t => t.href === '/favoritter'),
+  { href: '/backup', label: 'Backup', icon: 'backup', match: p => p === '/backup' },
+  ...SIDE_LIB.filter(t => t.href === '/arkiv' || t.href === '/papirkurv'),
+];
+
+function AndroidSidemeny({ main, path, bredde }: { main: Nav[]; path: string; bredde: number }) {
+  // Bibliotek matcher også undersidene. Marker bare den mest spesifikke snarveien.
+  const valgt = snarveier.find(t => t.match(path)) ?? main.find(t => t.match(path));
+  return (
+    <ScrollView style={{ width: bredde, flexGrow: 0 }} showsVerticalScrollIndicator={false}
+      contentContainerStyle={{ paddingVertical: 12, gap: 6, alignItems: 'center' }} accessibilityRole="tablist">
+      {[...main, ...snarveier].map(t => {
+        const aktiv = valgt === t;
+        const farge = aktiv ? colors.text : colors.tabLabel;
+        return (
+          <View key={t.href} style={{ width: bredde, alignItems: 'center' }}>
+            {t.href === '/utforsk' && <View style={{ width: 28, height: 1, backgroundColor: colors.faint, marginVertical: 10 }} />}
+            <Pressable accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: aktiv }}
+              onPress={() => aktiv && path === '/utforsk' ? focusSearchField() : router.navigate(t.href as never)}
+              style={{ width: '100%', alignItems: 'center', paddingVertical: 6, gap: 4 }}>
+              <View style={{ width: 60, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: aktiv ? colors.railSelected : 'transparent' }}>
+                <Icon name={t.icon} size={22} strokeWidth={aktiv ? 2.3 : 1.9} color={farge} />
+              </View>
+              <T size={12} weight={aktiv ? 'semibold' : 'medium'} color={farge} style={{ textAlign: 'center' }}>{t.label}</T>
+            </Pressable>
+          </View>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
 function PhoneShell({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const path = usePathname();
   const sel = useSelection();
+  const { width, height } = useWindowDimensions();
+  const skinne = android ? androidSidebredde(width - insets.left - insets.right, height) : 0;
+  const plass = skinne ? skinne + insets.left + insets.right : 0;
   const bottom = Platform.OS === 'android' ? Math.max(insets.bottom, 12) : Math.max(insets.bottom - 6, 12);
   const [main, search] = [TABS.filter((t) => t.href !== '/utforsk'), TABS.find((t) => t.href === '/utforsk')!];
   const searchOn = search.match(path);
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <BottomInset.Provider value={BAR_H + bottom + 14}>{children}</BottomInset.Provider>
-      {sel.active ? null : Platform.OS === 'android' ? (
+    <View style={[{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg }, skinne ? {
+      paddingLeft: insets.left, paddingRight: insets.right, paddingTop: insets.top, backgroundColor: colors.card2,
+    } : null]}>
+      {skinne && !sel.active ? <AndroidSidemeny main={main} path={path} bredde={skinne} /> : null}
+      <View style={{ flex: 1, marginLeft: sel.active ? skinne : 0 }}>
+        {skinne && !sel.active ? <TopBar /> : null}
+        <View style={[{ flex: 1 }, skinne ? { borderTopLeftRadius: 24, overflow: 'hidden' } : null]}>
+          <SidebarLayout.Provider value={!!skinne}>
+            <SidepanelPlass.Provider value={plass}>
+              <BottomInset.Provider value={skinne ? insets.bottom : BAR_H + bottom + 14}>{children}</BottomInset.Provider>
+            </SidepanelPlass.Provider>
+          </SidebarLayout.Provider>
+        </View>
+      </View>
+      {sel.active || skinne ? null : android ? (
         <AndroidFaner main={main} search={search} path={path} bottom={bottom} />
       ) : (
         <View style={[s.dock, { bottom }]} pointerEvents="box-none" accessibilityRole="tablist">

@@ -21,6 +21,7 @@ const P = {
   back: 'm15 5-7 7 7 7',
   forward: 'm9 5 7 7-7 7',
   chevronRight: 'm9.5 6 6 6-6 6',
+  chevronUp: 'm6 14.5 6-6 6 6',
   chevronDown: 'm6 9.5 6 6 6-6',
   chevronLeft: 'm14.5 6-6 6 6 6',
   bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0',

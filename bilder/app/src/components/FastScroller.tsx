@@ -4,7 +4,8 @@ import { Haptics } from '../haptikk';
 import { aarsEtiketter, lagTikker, merkeVedRull, rullFraSpor, skrubberPiller, sporFraRull } from '../aarsfelt';
 import { bucketShort } from '../format';
 import { lagFrameKo } from '../rulling';
-import { colors, fonts, oppsett, space } from '../theme';
+import { colors, oppsett, space } from '../theme';
+import { Glass, hasLiquidGlass } from './Glass';
 import { Icon } from './Icon';
 import { ipadOppsettMulig } from './layout';
 import { T } from './ui';
@@ -69,8 +70,8 @@ function useDra(h: { start: (pageY: number) => void; flytt: (pageY: number) => v
   return pan.current;
 }
 
-const THUMB = 44;
-/** Minste avstand mellom årene langs feltet på telefon (etiketten er 18 høy). */
+const THUMB = 48;
+/** Minste avstand mellom årene langs feltet på telefon (etiketten er 23 høy). */
 const YEAR_GAP = 30;
 const STRIP = 46;
 /** Årsskrubberen på nettbrett: bredden den tar imot berøring på (i ro og mens pillene synes), og luft mellom årene. */
@@ -309,22 +310,22 @@ function TouchScroller({ marks, scrollY, contentHeight, viewportHeight, topInset
   const y = drag ?? scrollY;
   const thumbY = (Math.min(maxScroll, Math.max(0, y)) / maxScroll) * (trackH - THUMB);
 
-  // Vis feltet når du ruller, skjul det litt etter.
+  const synlig = active || drag !== null;
   useEffect(() => {
     setActive(true);
-    if (hideTimer.current) clearTimeout(hideTimer.current);
     hideTimer.current = setTimeout(() => setActive(false), 1600);
+    return () => clearTimeout(hideTimer.current);
   }, [scrollY]);
   useEffect(() => {
-    Animated.timing(fade, { toValue: active || drag !== null ? 1 : Platform.OS === 'web' ? 0.55 : 0, duration: 180, useNativeDriver: true }).start();
-  }, [active, drag, fade]);
+    if (hasLiquidGlass) return;
+    const anim = Animated.timing(fade, { toValue: synlig ? 1 : Platform.OS === 'web' ? 0.55 : 0, duration: 180, useNativeDriver: Platform.OS !== 'web' });
+    anim.start();
+    return () => anim.stop();
+  }, [synlig, fade]);
 
-  const current = useMemo(() => {
-    let m = marks[0];
-    for (const x of marks) { if (x.y <= y + 1) m = x; else break; }
-    return m;
-  }, [marks, y]);
-
+  const current = merkeVedRull(marks, y);
+  const kort = current ? bucketShort(current.key) : '';
+  const label = kort.charAt(0).toUpperCase() + kort.slice(1).replace('.', '');
   const tikker = useAarsTikk(current?.year, drag !== null);
 
   // Årene langs feltet, jevnt fordelt uten å kollidere (det første og det siste året står alltid der).
@@ -334,7 +335,7 @@ function TouchScroller({ marks, scrollY, contentHeight, viewportHeight, topInset
   );
   // Mens du drar står måneden i en boble ved håndtaket: år som ville ligget under boblen, skjules.
   const bubbleMid = thumbY + THUMB / 2;
-  const years = drag !== null ? allYears.filter((yr) => Math.abs(yr.pos - bubbleMid) > 28) : allYears;
+  const years = allYears.filter((yr) => Math.abs(yr.pos - bubbleMid) >= 29);
 
   // Hvor på håndtaket du tok tak. Håndtaket følger fingeren derfra, i stedet for at midten hopper til fingeren.
   // Før hoppet rutenettet med en gang du rørte håndtaket (opptil en halv håndtakshøyde, som kan være flere måneder).
@@ -368,25 +369,28 @@ function TouchScroller({ marks, scrollY, contentHeight, viewportHeight, topInset
   });
 
   return (
-    <Animated.View pointerEvents="box-none" style={[s.wrap, { top, height: trackH, opacity: fade }]}>
-      {drag !== null || active ? years.map((yr) => {
-        // Uten å dra: året du er i får en tydelig pille. Mens du drar har boblen med måneden den rollen.
-        const on = drag === null && current?.year === yr.year;
-        return (
-          <View key={yr.year} pointerEvents="none" style={[s.year, on && s.yearOn, { top: Math.max(0, Math.min(trackH - 18, yr.pos - 9)) }]}>
-            <T size={10.5} mono weight={on ? 'semibold' : undefined} color={on ? colors.text : 'rgba(242,242,238,0.72)'} style={on ? undefined : s.yearShadow}>{yr.year}</T>
-          </View>
-        );
-      }) : null}
-      {drag !== null && current ? (
-        <View pointerEvents="none" style={[s.bubble, { top: thumbY + THUMB / 2 - 17 }]}>
-          <T size={13} weight="semibold" style={{ fontFamily: fonts.semibold }}>{current.label}</T>
+    <Animated.View pointerEvents="box-none" style={[s.wrap, { top, height: trackH }, !hasLiquidGlass && { opacity: fade }]}>
+      {synlig ? years.map((yr) => (
+        <View key={yr.year} pointerEvents="none" style={[s.year, { top: yr.pos - 11.5 }]}>
+          <Glass style={s.yearGlass} klipp={false} strong>
+            <T size={12} weight="semibold" numberOfLines={1}>{yr.year}</T>
+          </Glass>
+        </View>
+      )) : null}
+      {synlig && label ? (
+        <View pointerEvents="none" style={[s.bubble, { top: bubbleMid - 16 }]}>
+          <Glass style={s.bubbleGlass} klipp={false} strong>
+            <T size={14} weight="semibold" numberOfLines={1}>{label}</T>
+          </Glass>
         </View>
       ) : null}
-      <View ref={strip} onLayout={mal} style={s.strip} {...pan.panHandlers} accessibilityRole="adjustable" accessibilityLabel={`Rullefelt, ${current?.label ?? ''}`}>
-        <View style={[s.thumb, { top: thumbY }, drag !== null && s.thumbOn]}>
-          <View style={s.grip} /><View style={s.grip} />
-        </View>
+      <View ref={strip} onLayout={mal} style={s.strip} {...pan.panHandlers} accessibilityRole="adjustable" accessibilityLabel={`Rullefelt, ${label}`}>
+        {synlig || !hasLiquidGlass ? <View pointerEvents="none" style={[s.thumb, { top: thumbY }]}>
+          <Glass style={s.thumbGlass} klipp={false} synlig={synlig} strong>
+            <Icon name="chevronUp" size={14} color={colors.text} strokeWidth={3.5} />
+            <View style={{ marginTop: -4 }}><Icon name="chevronDown" size={14} color={colors.text} strokeWidth={3.5} /></View>
+          </Glass>
+        </View> : null}
       </View>
     </Animated.View>
   );
@@ -417,15 +421,11 @@ const s = StyleSheet.create({
   handtakPaa: { backgroundColor: colors.goldDeep, borderColor: colors.gold },
   wrap: { position: 'absolute', right: 0, width: 150 },
   strip: { position: 'absolute', right: 0, top: 0, bottom: 0, width: STRIP },
-  thumb: {
-    position: 'absolute', right: 4, width: 30, height: THUMB, borderRadius: 15, backgroundColor: colors.card3,
-    borderWidth: 1, borderColor: colors.lineStrong, alignItems: 'center', justifyContent: 'center', gap: 4,
-    shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4,
-  },
-  thumbOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  grip: { width: 12, height: 2, borderRadius: 1, backgroundColor: colors.text, opacity: 0.8 },
-  year: { position: 'absolute', right: 40, paddingHorizontal: 7, height: 18, borderRadius: 9, justifyContent: 'center' },
-  yearOn: { backgroundColor: colors.card3, borderWidth: 1, borderColor: colors.lineStrong },
-  yearShadow: { textShadowColor: 'rgba(0,0,0,0.85)', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
-  bubble: { position: 'absolute', right: 44, height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: colors.card3, borderWidth: 1, borderColor: colors.lineStrong, justifyContent: 'center' },
+  // Den runde glasskanten fortsetter utenfor skjermen. Hele trefflaten er innenfor.
+  thumb: { position: 'absolute', right: -17, width: THUMB, height: THUMB },
+  thumbGlass: { width: THUMB, height: THUMB, paddingRight: 7, alignItems: 'center', justifyContent: 'center' },
+  year: { position: 'absolute', right: 72 },
+  yearGlass: { paddingHorizontal: 10, height: 23, justifyContent: 'center' },
+  bubble: { position: 'absolute', right: 52 },
+  bubbleGlass: { height: 32, minWidth: 94, paddingHorizontal: 15, alignItems: 'center', justifyContent: 'center' },
 });

@@ -11,7 +11,7 @@ export default function MemoriesScreen() {
   const plass = useSidepanelPlass();
   const bottom = useBottomInset();
   // iPad: sidepanelet sier selv hvor mye plass det tar. Web og Android: den faste sidemenyen.
-  const avail = Math.min((ipadOppsettMulig ? width - plass : sidebar ? width - 318 : width) - 32, 1100);
+  const avail = Math.min((plass || ipadOppsettMulig ? width - plass : sidebar ? width - 318 : width) - 32, 1100);
   const cols = Math.max(2, Math.floor(avail / 230));
   const w = (avail - (cols - 1) * 12) / cols;
   return (

@@ -103,3 +103,25 @@ export function manedsvindu(merker: readonly Merke[], y: number, hoyde: number):
   }
   return synlige.concat(naboer);
 }
+
+// Hold den nøyaktige posisjonen for ankeret. Vis bare den siste verdien per skjermbilde.
+// Native kan sende mange rullehendelser samtidig etter at JS-tråden har vært opptatt.
+export function lagPosisjon(planlegg?: (fn: () => void) => unknown) {
+  let y = 0;
+  const lyttere = new Set<(v: number) => void>();
+  const ko = lagFrameKo<number>((v) => {
+    for (const lytt of [...lyttere]) lytt(v);
+  }, planlegg);
+  return {
+    get: () => y,
+    set(v: number) {
+      if (!Number.isFinite(v) || v === y) return;
+      y = v;
+      ko.legg(v);
+    },
+    sub(lytt: (v: number) => void) {
+      lyttere.add(lytt);
+      return () => { lyttere.delete(lytt); };
+    },
+  };
+}

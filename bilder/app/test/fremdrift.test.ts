@@ -1,8 +1,9 @@
 // Bare kontrollerte originaler skal telle i fremdriften.
+import { needsBackup } from '../src/backup/live.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  albumTekst, albumTilstand, aldriSett, lesKontroll, deler, merkFunnet, restRader, serverSporsmal, tom, trykkAlbum, utenUtelatt, type AlbumValg,
+  albumTekst, albumTilstand, aldriSett, lesKontroll, kvittering, lesKvitteringer, deler, merkFunnet, restRader, serverSporsmal, tom, trykkAlbum, utenUtelatt, type AlbumValg,
 } from '../src/backup/fremdrift.ts';
 
 const bilde = (id: string, mtime = 100, live = false) => ({ id, filename: `IMG_${id}.HEIC`, creationTime: 1_700_000_000_123.4, modificationTime: mtime, mediaType: 'photo', mediaSubtypes: live ? ['livePhoto'] : [] });
@@ -130,4 +131,27 @@ test('150 000 oppføringer, avbrudd og gjenopptakelse med 15 000 ufullstendige l
   }
   assert.equal(Object.keys(lagret).length, 150_000);
   assert.equal(Object.keys(live).length, 30_000);
+});
+
+test('avbrudd etter 103 av 257 filer fortsetter på 104 selv med ufullstendig siste linje', () => {
+  const alle = Array.from({ length: 257 }, (_, i) => bilde(String(i + 1), i + 0.125, i % 2 === 0));
+  const tekst = alle.slice(0, 103).map((a, i) => kvittering(a, erLive(a), 257, i + 1)).join('') + '\n["104",';
+  const done = {}, live = {};
+  assert.deepEqual(lesKvitteringer(tekst, done, live), { total: 257, backedUp: 103 });
+  assert.deepEqual(alle.filter((a) => needsBackup(a, done, live)), alle.slice(103));
+  assert.equal(needsBackup(bilde('1', 42, true), done, live), true);
+  assert.equal(needsBackup(bilde('2', 1.125, true), done, live), true);
+  const ny = tekst + kvittering(alle[103], false, 257, 104);
+  lesKvitteringer(ny, done, live);
+  lesKvitteringer(ny, done, live);
+  assert.deepEqual(alle.filter((a) => needsBackup(a, done, live)), alle.slice(104));
+});
+
+test('en mislykket kontroll eller en ufullstendig Live Photo kan ikke gi kvittering', () => {
+  const a = bilde('A', 22, true);
+  const done = {}, live = {};
+  const ok = merkFunnet(a, 'foto', 'video', new Set(['foto']), done, live, erLive);
+  assert.equal(ok, false);
+  assert.equal(lesKvitteringer('\n["A",22,true,3,4]\nnull\n["A",22]', done, live), undefined);
+  assert.equal(needsBackup(a, done, live), true);
 });

@@ -156,13 +156,13 @@ export function Row({ icon, left, title, subtitle, right, onPress, danger, last 
   );
 }
 
-export function Toggle({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => void; label: string }) {
+export function Toggle({ value, onChange, label, tint = colors.accentDeep }: { tint?: string; value: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
     <Switch
       value={value}
       onValueChange={onChange}
       accessibilityLabel={label}
-      trackColor={{ false: colors.card3, true: colors.accentDeep }}
+      trackColor={{ false: colors.card3, true: tint }}
       thumbColor={value ? colors.text : colors.dim}
       {...({ activeThumbColor: colors.text } as object)}
     />

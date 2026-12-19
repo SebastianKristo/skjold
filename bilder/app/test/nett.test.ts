@@ -90,7 +90,8 @@ test('statustekstene', () => {
   assert.equal(statusTekst({ ...b, remaining: 2, deferred: 2 }), 'Venter på lokalt nett');
   assert.equal(statusTekst({ ...b, remaining: 5, deferred: 2 }), '5 venter');
   assert.equal(statusTekst({ ...b, enabled: false, state: 'off' }), 'Backup er av');
-  assert.equal(statusTekst({ ...b, state: 'checking' }), 'Ser etter nye bilder …');
+  assert.equal(statusTekst({ ...b, state: 'checking', backedUp: 0 }), 'Ser etter nye bilder …');
+  assert.equal(statusTekst({ ...b, state: 'checking', remaining: 118 }), 'Sjekker biblioteket · 2 av 120 bekreftet');
 });
 
 test('«Ta vare på bildene automatisk?» vises bare én gang, og bare på telefon', () => {

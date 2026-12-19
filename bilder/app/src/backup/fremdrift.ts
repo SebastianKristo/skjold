@@ -114,3 +114,28 @@ export function lesKontroll(svar: unknown) {
   }
   throw new Error('Serveren ga ikke et gyldig svar på kontrollen av sikkerhetskopiene.');
 }
+
+// Én liten kvittering per bekreftet original. Ny linje først gjør at selv et avbrutt
+// siste skriv ikke ødelegger neste oppføring. Samme kvittering kan leses flere ganger.
+export function kvittering(a: LokaltBilde, live: boolean, total: number, backedUp: number) {
+  return '\n' + JSON.stringify([a.id, a.modificationTime, live, total, backedUp]);
+}
+
+export function lesKvitteringer(tekst: string, done: Record<string, number>, liveDone: Record<string, number>) {
+  let fremdrift: { total: number; backedUp: number } | undefined;
+  for (const linje of tekst.split('\n')) {
+    if (!linje) continue;
+    try {
+      const rad: unknown = JSON.parse(linje);
+      if (!Array.isArray(rad) || rad.length !== 5) continue;
+      const [id, tid, live, total, backedUp] = rad;
+      if (!Number.isSafeInteger(total) || !Number.isSafeInteger(backedUp) || backedUp < 1 || backedUp > total) continue;
+      if (typeof id !== 'string' || !id || !Number.isFinite(tid) || typeof live !== 'boolean') continue;
+      fremdrift = { total, backedUp };
+      done[id] = tid;
+      if (live) liveDone[id] = tid;
+      else delete liveDone[id];
+    } catch { /* En avbrutt linje må sjekkes på nytt. */ }
+  }
+  return fremdrift;
+}

@@ -2,11 +2,11 @@ import { useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 import { api } from '../api';
 import { sha1FraFil, sha1Hex } from '../sha1';
-import { getJson, setJson } from '../storage';
+import { fileFor, getJson, setJson } from '../storage';
 import { naavaerendeNett, sjekkLokal, lokal, startLokal } from '../lokal';
 import { isLivePhoto, needsBackup } from './live';
 import { debounce, hindring, nettvakt, opplastingsAdresse, ventPaLokal, type NettType } from './nett';
-import { merkFunnet, restRader, tom, utenUtelatt, type RestRad } from './fremdrift';
+import { kvittering, lesKvitteringer, merkFunnet, restRader, tom, utenUtelatt, type RestRad } from './fremdrift';
 
 // Backup fra telefonen til Skjold Bilder-serveren.
 //
@@ -70,6 +70,7 @@ function backupPrefiks(server: string, bruker: string) {
 }
 
 const KEY_SETTINGS = 'bilder.backup.settings';
+const KEY_LOGG = 'bilder.backup.kvitteringer';
 const KEY_DONE = 'bilder.backup.done';
 const KEY_SUMS = 'bilder.backup.sums';
 const KEY_META = 'bilder.backup.meta';
@@ -97,14 +98,25 @@ let status: BackupStatus = { ...DEFAULTS, state: 'off', message: null, total: 0,
 const ls = new Set<() => void>();
 /** Sist noe skjedde i backupen (brukes til å se om en runde har hengt seg). */
 let sistLiv = Date.now();
+let varsel: ReturnType<typeof setTimeout> | undefined;
 function update(patch: Partial<BackupStatus>) {
   sistLiv = Date.now();
   status = { ...status, ...patch };
-  ls.forEach((l) => l());
+  // Mange filer kan bekreftes i samme svar. La React få siste status etter at svaret er behandlet.
+  if (varsel !== undefined) return;
+  varsel = setTimeout(() => {
+    varsel = undefined;
+    for (const l of [...ls]) l();
+  }, 0);
+}
+
+function abonner(l: () => void) {
+  ls.add(l);
+  return () => { ls.delete(l); };
 }
 
 export function useBackupStatus() {
-  return useSyncExternalStore((l) => { ls.add(l); return () => { ls.delete(l); }; }, () => status);
+  return useSyncExternalStore(abonner, () => status);
 }
 
 // Gamle statusfiler mangler konto og kan inneholde antatte treff. Kontroller dem på nytt.
@@ -131,6 +143,14 @@ function ensureLoaded() {
       }
       const meta = await getJson<{ lastRun: number | null; lastBackground: number | null; total: number; backedUp: number }>(her + KEY_META, { lastRun: null, lastBackground: null, total: 0, backedUp: 0 });
       if (her !== prefiks) return;
+      // Etter tvungen lukking er den siste kvitteringen nyere enn den lagrede telleren.
+      try {
+        if (Platform.OS !== 'web' && fileFor(her + KEY_LOGG).size) {
+          const l = await hentLager();
+          if (l.fremdrift) Object.assign(meta, l.fremdrift);
+        }
+      } catch { /* doRun viser lesefeilen og åpner for et nytt forsøk. */ }
+      if (her !== prefiks) return;
       update({ ...DEFAULTS, ...s, ...meta, remaining: Math.max(0, meta.total - meta.backedUp), state: s.enabled ? 'idle' : 'off' });
     })();
   }
@@ -143,27 +163,50 @@ function ensureLoaded() {
  * runder. Før hadde hver runde sin egen kopi: en gammel runde som våknet etter at appen hadde ligget i bakgrunnen,
  * skrev sin utdaterte kopi over den nye, og fremdriften gikk tapt.
  */
-let lager: Promise<{ done: Record<string, number>; sums: Record<string, string>; liveDone: Record<string, number> }> | null = null;
+type Lager = {
+  fremdrift: ReturnType<typeof lesKvitteringer>;
+  logg: ReturnType<typeof fileFor>;
+  done: Record<string, number>;
+  sums: Record<string, string>;
+  liveDone: Record<string, number>;
+};
+let lager: Promise<Lager> | null = null;
 function hentLager() {
   if (!lager) {
     const her = prefiks;
-    lager = (async () => ({
-      done: await getJson<Record<string, number>>(her + KEY_DONE, {}),
-      sums: await getJson<Record<string, string>>(her + KEY_SUMS, {}),
-      liveDone: await getJson<Record<string, number>>(her + KEY_LIVE, {}),
-    }))();
+    lager = (async () => {
+      const done = await getJson<Record<string, number>>(her + KEY_DONE, {});
+      const sums = await getJson<Record<string, string>>(her + KEY_SUMS, {});
+      const liveDone = await getJson<Record<string, number>>(her + KEY_LIVE, {});
+      const logg = fileFor(her + KEY_LOGG);
+      const fremdrift = logg.exists ? lesKvitteringer(await logg.text(), done, liveDone) : undefined;
+      return { done, sums, liveDone, logg, fremdrift };
+    })();
   }
   return lager;
 }
+
+// Bytt ut den gamle filen først når hele den nye er skrevet. Behold kvitteringene
+// til begge listene er på plass. En gammel runde kan aldri tømme en nyere logg.
 async function lagreLager() {
-  const her = prefiks;
-  const l = await hentLager();
-  if (!her || her !== prefiks) return;
-  const meta = { lastRun: status.lastRun, lastBackground: status.lastBackground, total: status.total, backedUp: status.backedUp };
-  await setJson(her + KEY_DONE, l.done);
-  await setJson(her + KEY_SUMS, l.sums);
-  await setJson(her + KEY_LIVE, l.liveDone);
-  await setJson(her + KEY_META, meta);
+  const her = prefiks, min = runde;
+  const gyldig = () => her && her === prefiks && min === runde;
+  if (!gyldig()) return;
+  try {
+    const l = await hentLager();
+    if (!gyldig()) return;
+    const meta = { lastRun: status.lastRun, lastBackground: status.lastBackground, total: status.total, backedUp: status.backedUp };
+    for (const [key, verdi] of [[KEY_DONE, l.done], [KEY_LIVE, l.liveDone], [KEY_SUMS, l.sums], [KEY_META, meta]] as const) {
+      const tmp = fileFor(her + key + '.ny');
+      if (!tmp.exists) tmp.create();
+      await tmp.write(JSON.stringify(verdi));
+      if (!gyldig()) return;
+      tmp.moveSync(fileFor(her + key), { overwrite: true });
+    }
+    if (l.logg.exists) l.logg.writeSync('');
+  } catch {
+    if (gyldig()) update({ state: 'error', current: null, message: 'Kunne ikke lagre fremdriften. Sjekk ledig plass på telefonen.' });
+  }
 }
 
 /** For «Se detaljer»: det som gjenstår, og hvorfor. */
@@ -333,7 +376,7 @@ export function runBackup(opts: { deadline?: number; background?: boolean; manua
   running = denne.finally(() => {
     if (runde !== min) return;
     running = null;
-    if (again && !opts.background && !cancelled) { again = false; void runBackup(); }
+    if (again && !cancelled && AppState.currentState === 'active') { again = false; void runBackup(); }
   });
   return running;
 }
@@ -371,7 +414,18 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
 
   if (runde !== min || cancelled) return 0;
   update({ state: 'checking', message: 'Ser etter nye bilder …', uploadedThisRun: 0, deferred: 0, current: null });
-  const { done, sums, liveDone } = await hentLager();
+  let l: Lager;
+  try {
+    l = await hentLager();
+  } catch {
+    if (runde === min) {
+      lager = null;
+      update({ state: 'error', message: 'Kunne ikke lese lagret fremdrift. Prøv igjen.' });
+    }
+    return 0;
+  }
+  const { done, sums, liveDone, logg } = l;
+  if (runde !== min) return 0;
   const dev = await deviceId();
   let uploaded = 0;
   let deferred = 0;
@@ -389,7 +443,7 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
 
     rest = { todo: new Map(todo.map((a) => [a.id, a])), feil: {}, utsatt: new Set(), icloud: new Set(), naa: null };
     restEndret();
-    let sistLagret = Date.now();
+
     const ferdig = (id: string) => {
       rest.todo.delete(id);
       delete rest.feil[id];
@@ -400,13 +454,49 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
     };
 
     // På iOS kopieres hver fil til mellomlageret før opplasting, så færre om gangen (store videoer tar plass).
-    const BATCH = Platform.OS === 'ios' ? 5 : 25;
+    const BATCH = background ? 1 : Platform.OS === 'ios' ? 5 : 25;
+    const bekreft = (a: MLAsset, sum: string, video: string | undefined, verified: Set<string>) => {
+      if (!merkFunnet(a, sum, video, verified, done, liveDone, isLivePhoto)) return false;
+      try {
+        if (!logg.exists) logg.create();
+        logg.writeSync(kvittering(a, isLivePhoto(a), all.length, status.backedUp + 1), { append: true });
+      } catch {
+        throw new Error('Kan ikke lagre fremdriften. Sjekk ledig plass på telefonen.');
+      }
+      return true;
+    };
+    const tell = (a: MLAsset) => {
+      ferdig(a.id);
+      update({ backedUp: status.backedUp + 1, remaining: Math.max(0, status.remaining - 1), uploadedThisRun: uploaded, current: null });
+    };
     for (let i = 0; i < todo.length && !out(); i += BATCH) {
       const batch = todo.slice(i, i + BATCH);
+      // Ved avbrudd etter sending kan serveren ha originalen selv om kvitteringen mangler.
+      // Kontroller kjente summer før vi henter noe fra iCloud eller lager en ny kopi.
+      const kjente = batch.flatMap((a) => {
+        const key = `${a.id}:${a.modificationTime}`;
+        const sum = sums[key], video = isLivePhoto(a) ? sums[key + ':live'] : undefined;
+        return sum && (!isLivePhoto(a) || video) ? [{ a, sum, video }] : [];
+      });
+      const hoppOver = new Set<string>();
+      if (kjente.length) {
+        const svar = await api.kontrollerBackup(kjente.flatMap((x) => x.video ? [x.sum, x.video] : [x.sum]));
+        if (out()) break;
+        for (const { a, sum, video } of kjente) {
+          if (bekreft(a, sum, video, svar.verified)) {
+            tell(a);
+          } else if (svar.mangler && !svar.mangler.has(sum) && (!video || !svar.mangler.has(video))) {
+            eldreServer = true;
+            rest.feil[a.id] = 'Venter på oppdatert Bilder-server for kontroll av originalen.';
+          } else continue;
+          hoppOver.add(a.id);
+        }
+      }
       // 2. Sjekksummer
       const withFiles: { a: MLAsset; uri: string; sum: string; live?: { uri: string; sum: string; name: string } }[] = [];
       for (const a of batch) {
         if (out()) break;
+        if (hoppOver.has(a.id)) continue;
         rest.naa = a.id;
         update({ current: { name: a.filename, progress: 0, steg: 'Sjekker' } });
         // Ligger originalen i iCloud, tar det tid å hente den. Vis det, så det ikke ser ut som backupen står fast.
@@ -419,9 +509,13 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
         let info: Awaited<ReturnType<typeof ML.getAssetInfoAsync>>;
         try {
           info = await ML.getAssetInfoAsync(a.id, { shouldDownloadFromNetwork: true });
+        } catch {
+          if (out()) break;
+          rest.feil[a.id] = 'Kunne ikke hente originalen. Prøver igjen senere.';
+          continue;
         } finally {
           clearTimeout(treg);
-          if (rest.icloud.delete(a.id)) restEndret();
+          if (runde === min && rest.icloud.delete(a.id)) restEndret();
         }
         if (out()) break;
         const original = info.localUri ?? info.uri;
@@ -459,6 +553,7 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
         if (out()) throw new Avbrutt();
         update({ current: { name, progress: 0 } });
         let sist = Date.now(); // siste fremgang (for vakthunden nedenfor)
+        let vist = 0;
         const task = FS.createUploadTask(`${base}/api/assets`, uri, {
           httpMethod: 'POST',
           uploadType: FS.FileSystemUploadType.MULTIPART,
@@ -470,7 +565,10 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
           // bakgrunnen går via expo-background-task, som laster opp i korte økter uansett.
           sessionType: FS.FileSystemSessionType.FOREGROUND,
         }, (p) => {
+          if (runde !== min || aktiv !== task || cancelled || nettByttet()) return;
           sist = Date.now();
+          if (sist - vist < 100 && p.totalBytesSent < p.totalBytesExpectedToSend) return;
+          vist = sist;
           update({ current: { name, progress: p.totalBytesExpectedToSend ? p.totalBytesSent / p.totalBytesExpectedToSend : 0 } });
         });
         // Vakthund: kommer det ingen fremgang (eller intet svar etter siste byte) på HENG_MS, avbrytes filen.
@@ -522,7 +620,7 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
           if (!verified.has(f.sum)) ny = await send(f.uri, f.a.filename, f.a.id, f.sum);
           if (f.live && !verified.has(f.live.sum)) ny = await send(f.live.uri, f.live.name, `${f.a.id}#live`, f.live.sum) || ny;
           if (nettByttet() || runde !== min || cancelled) throw new Avbrutt();
-          if (!merkFunnet(f.a, f.sum, f.live?.sum, verified, done, liveDone, isLivePhoto)) {
+          if (!bekreft(f.a, f.sum, f.live?.sum, verified)) {
             rest.feil[f.a.id] = 'Videodelen av det levende bildet mangler. Prøver igjen senere.';
             continue;
           }
@@ -536,16 +634,10 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
           }
         }
         if (runde !== min) return uploaded;
-        ferdig(f.a.id);
-        update({ backedUp: status.backedUp + 1, remaining: Math.max(0, status.remaining - 1), uploadedThisRun: uploaded, current: null });
+        tell(f.a);
       }
       if (runde !== min) return uploaded;
       rest.naa = null;
-      // Store biblioteker skal ikke skrives til disk for hvert femte bilde.
-      if (Date.now() - sistLagret > 10_000) {
-        await lagreLager();
-        sistLagret = Date.now();
-      }
     }
     if (runde !== min) return uploaded;
     if (nettByttet()) throw new Avbrutt();
@@ -676,7 +768,11 @@ export async function enableBackup(): Promise<boolean> {
 
 /** Glem hva som er sjekket (neste runde sjekker alt mot serveren igjen). Sjekksummene beregnes på nytt. */
 export async function resetBackup() {
+  const her = prefiks;
+  if (running) { cancelBackup(); await running; }
+  if (!her || her !== prefiks || running) return;
   const l = await hentLager();
+  if (her !== prefiks || running) return;
   tom(l.sums);
   tom(l.done);
   tom(l.liveDone);

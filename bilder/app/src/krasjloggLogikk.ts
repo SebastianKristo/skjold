@@ -27,7 +27,10 @@ function kort(s: string, maks: number) {
 export function lagKrasj(feil: unknown, hvor: string, versjon: string, plattform: string, na = new Date()): Krasj {
   const e = feil instanceof Error ? feil : null;
   const melding = e ? e.message : typeof feil === 'string' ? feil : (() => { try { return JSON.stringify(feil) ?? String(feil); } catch { return String(feil); } })();
-  const stakk = e?.stack ? e.stack.split('\n').slice(0, MAKS_LINJER).map((l) => l.trim()).join('\n') : '';
+  // TestFlight skriver hele byggestien på hver linje. Behold filnavn, linje og kolonne.
+  const stakk = (e?.stack ?? '').split('\n').map((l) => l.trim())
+    .filter((l, i) => i !== 0 || l !== `${e?.name}: ${melding}`)
+    .slice(0, MAKS_LINJER).map((l) => l.replace(/\/Users\/[^\n()]*\/main\.jsbundle:/g, 'main.jsbundle:')).join('\n');
   return {
     tid: na.toISOString(),
     versjon,

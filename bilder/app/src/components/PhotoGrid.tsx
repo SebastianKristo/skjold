@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { FlatList, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedRef, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
@@ -9,7 +9,7 @@ import { useColumns, type Rutenettvalg } from '../grid';
 import { grupperBilder, gruppeNokkel, periodeEtikett, radplan, velgUtvalgte, type Utforming } from '../utforming';
 import { Glass } from './Glass';
 import { select, setViewerList, settHeroKilde, useAlleValgt, useErValgt, useVelgModus, type HeroRect } from '../store';
-import { ankerFor, anslattHoyde, forsteRad, manedsvindu, posisjonFor, type Anker } from '../rulling';
+import { ankerFor, anslattHoyde, forsteRad, lagPosisjon, manedsvindu, posisjonFor, type Anker } from '../rulling';
 import type { TreffRad } from '../draVelg';
 import { useDraVelg } from './DraVelg';
 import { colors, oppsett, space, WIDE } from '../theme';
@@ -58,17 +58,17 @@ type Row =
 /** En dag (eller en del av en dag) på en linje. `label` er tom når dagen fortsetter fra linja over. */
 type Segment = { key: string; label: string; ids: string[]; assets: Asset[]; /** Hele dagen (haken ved datoen), når dagen går over flere linjer. */ alle?: string[] };
 
-/** Rulleposisjonen, med lyttere (årsfeltet abonnerer, rutenettet gjør det ikke). */
-function lagPosisjon() {
-  let y = 0;
-  const ls = new Set<() => void>();
-  return {
-    get: () => y,
-    set(v: number) { if (v === y) return; y = v; ls.forEach((l) => l()); },
-    sub(l: () => void) { ls.add(l); return () => { ls.delete(l); }; },
-  };
-}
 type Posisjon = ReturnType<typeof lagPosisjon>;
+
+function useRulleY(pos: Posisjon) {
+  const [y, settY] = useState(pos.get);
+  useEffect(() => {
+    const av = pos.sub(settY);
+    settY(pos.get());
+    return av;
+  }, [pos]);
+  return y;
+}
 
 const MONTH_H = 62;
 const DAY_H = 40;
@@ -567,7 +567,7 @@ const DagHake = memo(function DagHake({ ids, label }: { ids: string[]; label: st
  * og helt øverst på sider uten topp.
  */
 function DatoPille({ pos, rows, offsets, fra }: { pos: Posisjon; rows: Row[]; offsets: number[]; fra: number }) {
-  const y = useSyncExternalStore(pos.sub, pos.get, pos.get);
+  const y = useRulleY(pos);
   // Helt øverst står månedsoverskriften synlig under, så pillen trengs først når du ruller.
   if (y < fra - 8 || y <= 0) return null;
   // Raden litt under toppen (pillen dekker den øverste kanten).
@@ -588,7 +588,7 @@ function DatoPille({ pos, rows, offsets, fra }: { pos: Posisjon; rows: Row[]; of
 
 /** Årsfeltet, som er det eneste som tegnes på nytt når du ruller. */
 function Rullefelt({ pos, ...p }: Omit<Parameters<typeof FastScroller>[0], 'scrollY'> & { pos: Posisjon }) {
-  const scrollY = useSyncExternalStore(pos.sub, pos.get, pos.get);
+  const scrollY = useRulleY(pos);
   return <FastScroller {...p} scrollY={scrollY} />;
 }
 

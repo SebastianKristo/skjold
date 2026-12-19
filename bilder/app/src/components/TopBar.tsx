@@ -36,10 +36,12 @@ export function TopBar() {
         <Icon name="sliders" size={18} color={colors.dim} />
       </Pressable>
       <View style={{ flex: 1 }} />
-      <Pressable onPress={() => (Platform.OS === 'web' ? velgOgLastOpp() : router.navigate('/backup' as never))} style={(st) => [s.upload, (st as { hovered?: boolean }).hovered && { backgroundColor: colors.card3 }]} accessibilityRole="button">
-        <Icon name="upload" size={18} color={colors.accent} />
-        <T size={13.5} weight="medium">{Platform.OS === 'web' ? 'Last opp' : 'Backup'}</T>
-      </Pressable>
+      {Platform.OS === 'web' ? (
+        <Pressable onPress={() => void velgOgLastOpp()} style={(st) => [s.upload, (st as { hovered?: boolean }).hovered && { backgroundColor: colors.card3 }]} accessibilityRole="button">
+          <Icon name="upload" size={18} color={colors.accent} />
+          <T size={13.5} weight="medium">Last opp</T>
+        </Pressable>
+      ) : null}
       <Notifications open={bell} setOpen={setBell} />
       <AppvelgerKnapp hent={hentApper} skrift={SKRIFT} størrelse={oppsett.stripeKnapp} />
       <Pressable onPress={() => router.navigate('/innstillinger' as never)} accessibilityRole="button" accessibilityLabel="Innstillinger og konto" style={{ marginLeft: space.xs }}>

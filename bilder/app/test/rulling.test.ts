@@ -1,7 +1,7 @@
 // Tester for rullingen i tidslinjen (anker, anslag og én oppdatering per frame). Kjøres med npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ankerFor, anslattHoyde, forsteRad, lagFrameKo, manedsvindu, merkeVed, posisjonFor } from '../src/rulling.ts';
+import { ankerFor, anslattHoyde, forsteRad, lagFrameKo, lagPosisjon, manedsvindu, merkeVed, posisjonFor } from '../src/rulling.ts';
 
 const merker = [{ key: '2026-11', y: 100 }, { key: '2026-10', y: 600 }, { key: '2026-09', y: 1600 }];
 
@@ -87,4 +87,21 @@ test('månedene på skjermen prioriteres før nabomånedene ved et langt hopp', 
   assert.deepEqual(manedsvindu(liste, 0, 800), ['0', '1']);
   assert.deepEqual(manedsvindu(liste, 2499900, 800), ['2499']);
   assert.deepEqual(manedsvindu([], 0, 800), []);
+});
+
+test('en strøm av rullehendelser gir én tegning, også ved nye hendelser fra en lytter', () => {
+  const rammer: (() => void)[] = [], vist: number[] = [];
+  const pos = lagPosisjon((fn) => rammer.push(fn));
+  const av = pos.sub((y) => { vist.push(y); pos.set(y + 1); });
+  for (let i = 1; i <= 500; i++) pos.set(i);
+  pos.set(NaN);
+  assert.equal(pos.get(), 500);
+  assert.deepEqual(vist, []);
+  assert.equal(rammer.length, 1);
+  rammer.shift()!();
+  assert.deepEqual(vist, [500]);
+  assert.equal(pos.get(), 501);
+  av();
+  rammer.shift()!();
+  assert.deepEqual(vist, [500]);
 });

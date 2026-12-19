@@ -38,7 +38,7 @@ export async function setSecret(key: string, value: string | null): Promise<void
 // Større, ikke-hemmelige verdier (innstillinger, backup-status): en JSON-fil i appens dokumentmappe.
 type Json = unknown;
 
-function fileFor(key: string) {
+export function fileFor(key: string) {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { File, Paths } = require('expo-file-system') as typeof import('expo-file-system');
   return new File(Paths.document, `${key.replace(/[^a-z0-9_.-]/gi, '_')}.json`);
@@ -66,6 +66,6 @@ export async function setJson(key: string, value: Json): Promise<void> {
     }
     const f = fileFor(key);
     if (!f.exists) f.create();
-    f.write(JSON.stringify(value));
+    await f.write(JSON.stringify(value));
   } catch { /* ikke så farlig */ }
 }

@@ -120,7 +120,11 @@ export function DialogHost({ lokal = false }: { lokal?: boolean } = {}) {
           </ScrollView>
         ) : (<>
         <T weight="semibold" size={18}>{req.title}</T>
-        {req.text ? <T size={14} color={colors.dim} style={{ marginTop: 6, lineHeight: 20 }}>{req.text}</T> : null}
+        {req.text ? (
+          <ScrollView style={{ flexShrink: 1, marginTop: 6 }} keyboardShouldPersistTaps="handled">
+            <T selectable size={14} color={colors.dim} style={{ lineHeight: 20 }}>{req.text}</T>
+          </ScrollView>
+        ) : null}
         {req.kind === 'prompt' ? (
           <TextInput
             value={value}
@@ -195,7 +199,7 @@ export function ToastHost({ lokal = false }: { lokal?: boolean } = {}) {
 const st = StyleSheet.create({
   lag: { zIndex: 1000, elevation: 1000 },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 20 },
-  box: { width: '100%', maxWidth: 420, backgroundColor: colors.card, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, padding: 20 },
+  box: { maxHeight: '90%', width: '100%', maxWidth: 420, backgroundColor: colors.card, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, padding: 20 },
   input: { marginTop: 14, height: 48, borderRadius: radius.md, borderWidth: 1, borderColor: colors.accentDeep, backgroundColor: colors.bg, color: colors.text, paddingHorizontal: 14, fontFamily: fonts.regular, fontSize: 15, outlineStyle: 'none' } as never,
   buttons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 18 },
   choice: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 10, borderRadius: radius.md },
