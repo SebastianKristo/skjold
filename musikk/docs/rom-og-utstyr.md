@@ -6,6 +6,14 @@ USB-bryteren velger hvilken PC som bruker USB-utstyret. Det er et separat valg.
 På S1 styrer høyttalerreléet høyttalerne uavhengig av resten av enheten.
 Nattmodus følger oppsettet på enheten.
 
+## Rom og soner
+
+Velg **Sone** på rommet som skal styre musikken. Merk de andre rommene på
+samme Lyrion-server og trykk **Spill sammen**. For å slå sammen to soner
+velger du **Endre** på den første og merker alle rommene i den andre.
+Appen viser hvilke rom som flyttes før du bekrefter. Velg **Endre** og
+**Del opp sonen** for å spille i rommene hver for seg.
+
 ## Høyttalermeny
 
 Trykk på romnavnet eller bildet for å åpne spilleren. På telefonen skjules

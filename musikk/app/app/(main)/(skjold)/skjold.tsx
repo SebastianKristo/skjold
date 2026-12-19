@@ -5,9 +5,10 @@ import { Romoversikt } from '../../../src/skjold/Romoversikt';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
+import { Glass } from '../../../src/components/Glass';
 import { Screen } from '../../../src/components/Screen';
 import { Icon } from '../../../src/components/Icon';
-import { Button, Empty, Loading, T } from '../../../src/components/ui';
+import { Button, Empty, IconButton, Loading, T } from '../../../src/components/ui';
 import { api } from '../../../src/api';
 import { useQuery } from '../../../src/hooks';
 import { toast } from '../../../src/toast';
@@ -72,11 +73,16 @@ export default function SkjoldFane() {
 
   return (
     <Screen
-      title="Skjold"
+      hideHeader
       onRefresh={() => { setTrakk(true); q.reload(); }}
       refreshing={trakk}
-      items={[{ label: 'Legg til Skjold-enhet', icon: 'plus', sf: 'plus', onPress: leggTil }]}
     >
+      <View style={s.topp}>
+        <T weight="extrabold" size={30} style={{ flex: 1, letterSpacing: -0.9 }}>Skjold</T>
+        <Glass interactive radius={22} style={{ width: 44, height: 44 }}>
+          <IconButton icon="plus" size={30} label="Legg til Skjold-enhet" onPress={leggTil} />
+        </Glass>
+      </View>
       {!api.loggedIn ? (
         <View style={{ marginHorizontal: 20, marginVertical: 12, gap: 10 }}>
           <T size={14} color={colors.textDim}>Lokal styring på dette nettet. Logg inn for å åpne musikkbiblioteket.</T>
@@ -98,5 +104,6 @@ export default function SkjoldFane() {
 }
 
 const s = StyleSheet.create({
+  topp: { width: '92%', maxWidth: 720, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', marginTop: 6, marginBottom: 12 },
   forklaring: { margin: 16, padding: 18, gap: 12, borderRadius: radius.lg, backgroundColor: colors.surface2 },
 });
