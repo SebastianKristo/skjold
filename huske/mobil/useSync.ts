@@ -22,16 +22,16 @@ export function useSync(
   const [revision, retry] = useState(0)
   useEffect(() => {
     if (!ready) return
-    registerSync(enabled)
+    registerSync(enabled || !!stored?.mirror)
       .then(() => problem(''))
       .catch(() => problem('Bakgrunnssynk er utilgjengelig.'))
-  }, [enabled, ready])
+  }, [enabled, ready, stored?.mirror?.owner])
   useEffect(() => {
     if (!enabled || !c) {
       message('')
       return
     }
-    if (paused) return
+    if (paused || !ready) return
     const controller = new AbortController()
     let running = false
     async function tick() {
@@ -70,7 +70,7 @@ export function useSync(
       clearInterval(timer)
       controller.abort()
     }
-  }, [c, enabled, stored, refresh, revision, paused, set])
+  }, [c, enabled, stored, refresh, revision, paused, ready, set])
   const blocked =
     owner && stored ? stored.tasks.some((t) => t.link?.owner === owner && t.link.blocked) : false
   const conflicts =

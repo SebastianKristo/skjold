@@ -1,7 +1,7 @@
 # Huske for mobil
 
 Selvstendig Expo-app med dagsplan, kalender, vaner, lister, søk og lokale engangsvarsler.
-På iOS oppdaterer den eksisterende Huske. Den bruker egen lagring og importerer ikke gamle oppgaver.
+På iOS oppdaterer den eksisterende Huske. Oppgaver på Huske-serveren hentes ved innlogging.
 Lab-widgetene følger ikke med. Android beholder sin egen app-ID.
 Lokale påminnelser fungerer uten konto. Mobilappene har valgfri tilkobling til Skjold Kalender.
 
@@ -25,19 +25,27 @@ Test i bakgrunnen og etter omstart. Kontroller også skjermleser, stor skrift og
 Varslene skjuler oppgaveteksten. Appen planlegger de neste 60 varslene ved åpning og endringer.
 Telefonens strømsparing kan forsinke levering. Datoer og tider følger lokal tid.
 Lagringen er en lokal JSON-fil med forrige versjon i appens dokumentmappe.
-Ingen synkronisering med Huske-serveren, gjentakelser eller deling i denne første utgaven.
+## Synk med Huske
+
+Etter innlogging hentes lister, delte oppgaver, fullførte og arkiverte oppgaver fra Huske.
+Egne oppgaver og lister på telefonen følger med. Urørte eksempler og rene kalenderavtaler sendes ikke.
+Bare private lister slås sammen etter navn. Ved uenighet om samme felt beholdes en merket kopi i Mine.
+Telefonvarsler og vaner forblir på enheten. Oppgaver uten dato finnes i Lister og Søk.
+Endringer forsøkes sendt ved lagring, ved åpning og hvert 30. sekund i forgrunnen når redigering er lukket.
+Bakgrunnssynk avhenger av operativsystemet. Profilen viser status og lar deg starte synk manuelt.
+Kjør node --test integration/huske.mjs for å teste to telefoner mot en lokal server med minnedatabase.
 
 ## Logg inn med Skjold
 
 Ved første start og fra profilringen finner Skjold Cloud Huske-serveren med tjeneste=huske.
 Appen sjekker /api/discovery før innlogging med PKCE og retur til huske://auth.
-Avanserte valg tar en HTTPS-adresse. Profilen hentes fra /api/me. Oppgavene er fortsatt lokale.
+Avanserte valg tar en HTTPS-adresse. Profilen hentes fra /api/me.
 Bruk et eget appbygg. Nettforhåndsvisning og Expo Go støtter ikke denne innloggingen.
 
 ## Skjold Kalender
 
-Koble til Kalender fra fanen Kalender eller profilen. Bare denne tilkoblingen bruker tjeneste=lab.
-Huske og Kalender har hver sin økt i SecureStore. Logg ut av hver tjeneste separat.
+Etter innlogging finner appen Kalender gjennom /api/apps og starter Skjold-innlogging for Kalender automatisk. iOS kan be om bekreftelse. Manuelt frakoblet Kalender forblir frakoblet.
+Huske og Kalender har hver sin økt i SecureStore. Automatisk tilkoblet Kalender kobles fra ved utlogging fra Huske.
 Avtaler hentes etter tilkobling. Toveissynk krever eget samtykke.
 
 ### Automatisk toveissynk
@@ -49,7 +57,7 @@ Eksempler og andre lokale oppgaver overføres aldri samlet.
 
 Huske viser private, lokale enkeltavtaler med klokkeslett som oppgaver. Nye avtaler fra Huske varer i 30 minutter.
 Tid, tittel og sletting går begge veier. Ferdigstatus følger med til andre Huske-enheter via Kalender.
-Notater, lister, merking og telefonvarsler forblir på enheten. Slå på varsler for importerte avtaler ved behov.
+Notater, lister, merking og telefonvarsler sendes ikke til Kalender. Slå på varsler for importerte avtaler ved behov.
 Heldagsavtaler, familie, gjentakelser, invitasjoner og eksterne kilder som Google vises separat via den vanlige kalenderoversikten.
 Den manuelle kopieringen til Privat kan bruke Google når automatisk synk er slått av.
 

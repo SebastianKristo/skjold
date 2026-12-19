@@ -28,6 +28,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { SkjoldKontoMerke, SkjoldLoginKnapp } from './SkjoldLoginKnapp'
 import { useAccount, useCalendar } from './useCalendar'
 import { randomUUID } from 'expo-crypto'
+import { useHuskeSync } from './useHuskeSync'
 import { useSync } from './useSync'
 import { attach, visible, removeTask } from './reconcile'
 import { onDay } from './calendar'
@@ -62,6 +63,7 @@ const months =
   'januar februar mars april mai juni juli august september oktober november desember'.split(' ')
 const days = 'Mandag Tirsdag Onsdag Torsdag Fredag Lørdag Søndag'.split(' ')
 const stamp = (key: string) => {
+  if (!key) return 'Uten dato'
   const d = asDate(key)
   return d.getDate() + '. ' + months[d.getMonth()]
 }
@@ -234,8 +236,8 @@ function Planner() {
   const [error, warn] = useState('')
   const [notice, notify] = useState('')
   const [refresh, wake] = useState(0)
-  const calendar = useCalendar(day, refresh)
-  const huske = useAccount('huske')
+  const huske = useAccount('huske', refresh)
+  const calendar = useCalendar(day, refresh, huske.connection, !huske.busy && !!stored, !!stored?.calendarDisabled)
   const [calendarSetup, setCalendarSetup] = useState(false)
   const account = calendarSetup ? calendar : huske
   const [accountOpen, showAccount] = useState(false)
@@ -248,13 +250,23 @@ function Planner() {
       if (!stored.setupDone && !huske.connection) showAccount(true)
     }
   }, [huske.busy, stored, started, huske.connection])
+  const cloud = useHuskeSync(huske.connection, huske.busy, stored, set, refresh, !!draft || adding || !!confirm)
+  useEffect(() => {
+    if (cloud.switching) {
+      select('')
+      search('')
+      edit(null)
+      add(false)
+      ask('')
+    }
+  }, [cloud.switching])
   const bridge = useSync(
     calendar.connection,
     stored,
     set,
     refresh,
     !!draft || adding || !!confirm,
-    !calendar.busy
+    !calendar.busy && !huske.busy && !cloud.switching
   )
   const latestSync = React.useRef('')
   useEffect(() => {
@@ -331,12 +343,12 @@ function Planner() {
     }
   }, [today, day])
   useEffect(() => {
-    if (!stored || calendar.busy) return
+    if (!stored || calendar.busy || huske.busy || cloud.switching) return
     queue = queue
       .then(() => sync({ ...stored, tasks: visible(stored, bridge.owner) }))
       .then(() => notify(''))
       .catch((e) => notify('Varsling: ' + e.message))
-  }, [stored, refresh, bridge.owner, calendar.busy])
+  }, [stored, refresh, bridge.owner, calendar.busy, huske.busy, cloud.switching])
   if (!stored)
     return (
       <View style={{ padding: 40, paddingTop: 100 }}>
@@ -344,6 +356,12 @@ function Planner() {
         {chip('Prøv igjen', () => set(readPlan()))}
       </View>
     )
+  if (cloud.switching || (!started && huske.busy && stored.mirror)) return (
+    <View style={{ padding: 40, paddingTop: 100 }}>
+      <T>{cloud.problem || 'Åpner Huske …'}</T>
+      {!!cloud.problem && chip('Prøv igjen', cloud.retry)}
+    </View>
+  )
   const data: Data = stored
   const { lists } = data
   const tasks = visible(data, bridge.owner)
@@ -356,7 +374,7 @@ function Planner() {
     }
     Alert.alert(
       'Slå på toveissynk?',
-      'Nye påminnelser og private enkeltavtaler med klokkeslett i Skjoldlab kobles automatisk. Endringer og sletting gjelder begge steder. Notater og lister blir på telefonen. Eksisterende lokale påminnelser velger du selv.',
+      'Nye påminnelser og private enkeltavtaler med klokkeslett i Skjoldlab kobles automatisk. Endringer og sletting gjelder begge steder. Notater og lister deles ikke med Kalender. Eksisterende lokale påminnelser velger du selv.',
       [
         { text: 'Avbryt', style: 'cancel' },
         { text: 'Slå på', onPress: () => commit({ ...data, syncing: bridge.owner }) },
@@ -373,7 +391,10 @@ function Planner() {
   function commit(next: Data) {
     try {
       const latest = read()
-      if (latest && JSON.stringify(latest) !== JSON.stringify(data)) {
+      if (latest?.mirror && latest.mirror.owner === data.mirror?.owner &&
+        JSON.stringify({...latest, mirror:undefined}) === JSON.stringify({...data, mirror:undefined})) {
+        next = {...next, mirror: latest.mirror}
+      } else if (latest && JSON.stringify(latest) !== JSON.stringify(data)) {
         set(latest)
         close()
         warn('Planen ble oppdatert. Sjekk endringen og prøv igjen.')
@@ -414,7 +435,10 @@ function Planner() {
     open(bridge.enabled && bridge.owner ? attach(task, bridge.owner, randomUUID()) : task)
   }
   async function submit(t: Task) {
-    if (!valid(t)) return warn('Fyll ut tittel, gyldig dato og klokkeslett.')
+    if (t.title.trim().length > 200 || t.note.trim().length > 2000)
+      return warn('Bruk maks 200 tegn i tittelen og 2000 tegn i notatet.')
+    if (!valid(t) && (t.link || t.alert || !valid({ ...t, day: t.day || today, time: t.time || '12:00' })))
+      return warn('Kontroller tittel, dato og tid. Varsler og kalender krever både dato og tid.')
     if (t.link && !t.link.conflict && (t.title.trim().length > 200 || /[\r\n]/.test(t.title)))
       return warn('Kalender støtter én linje med inntil 200 tegn.')
     if (t.alert && !t.done) {
@@ -427,7 +451,7 @@ function Planner() {
         return warn('Kunne ikke slå på varsler. Sjekk innstillingene.')
       }
     }
-    if (update({ ...t, title: t.title.trim() }) && (path === '/' || path === '/kalender')) pick(t.day)
+    if (update({ ...t, title: t.title.trim() }) && t.day && (path === '/' || path === '/kalender')) pick(t.day)
   }
   const count = (d: string) => tasks.filter((t) => t.day === d && !t.done).length
   const done = tasks.filter((t) => t.day === day && t.done).length
@@ -451,6 +475,9 @@ function Planner() {
     ...lists.map((l) => ({ ...l, match: (t: Task) => t.list === l.id })),
   ]
 
+  function disconnectCalendar() {
+    if (commit({ ...data, calendarDisabled: true })) void calendar.logout()
+  }
   function finishSetup() {
     if (!data.setupDone && !commit({ ...data, setupDone: true })) {
       setupIssue('Kunne ikke lagre valget. Prøv igjen.')
@@ -462,6 +489,7 @@ function Planner() {
     addressChange('')
   }
   function openProfile(forCalendar = false) {
+    wake(v => v + 1)
     setCalendarSetup(forCalendar)
     addressChange('')
     setupIssue('')
@@ -585,7 +613,7 @@ function Planner() {
         <View key={t.id} style={{ ...row, alignItems: 'stretch', gap: 0 }}>
           <View style={{ width: 55, paddingTop: 19 }}>
             <T mono c={t.done ? dim : ink} size={13}>
-              {t.time}
+              {t.time || '–'}
             </T>
           </View>
           <View style={{ width: 15, marginRight: 8, alignItems: 'center' }}>
@@ -784,7 +812,7 @@ function Planner() {
                   </T>
                 </View>
                 <T c={gold} size={13}>
-                  {calendar.origin ? (settings ? 'Lukk' : 'Tilkoblet') : 'Koble til'}
+                  {calendar.origin ? (settings ? 'Lukk' : 'Tilkoblet') : calendar.finding || calendar.busy ? 'Kobler til …' : 'Koble til'}
                 </T>
               </Btn>
               {settings && calendar.origin && (
@@ -827,7 +855,7 @@ function Planner() {
                           calendar.retry()
                           bridge.retry()
                         })}
-                        {chip('Koble fra', calendar.logout)}
+                        {chip('Koble fra', disconnectCalendar)}
                       </View>
                     )}
                   </>
@@ -962,6 +990,7 @@ function Planner() {
                   <Icon name={l.icon} color={l.color} />
                   <View style={{ flex: 1 }}>
                     <T b>{l.name}</T>
+                    {l.shared && <T c={dim} size={12}>Delt liste</T>}
                   </View>
                   <T mono c={dim}>
                     {tasks.filter((t) => !t.done && t.list === l.id).length}
@@ -971,7 +1000,7 @@ function Planner() {
               ))}
               {tasks.some((t) => t.example) && chip('Fjern eksempeloppgaver', () => ask('demo'))}
               <T size={12} c={dim}>
-                Påminnelsene lagres lokalt på denne enheten.
+                {cloud.status}
               </T>
             </View>
           ) : (
@@ -1123,9 +1152,12 @@ function Planner() {
                 {!calendarSetup ? (
                   <View style={{ gap: 14 }}>
                     <T c={dim}>{account.connection.origin}</T>
-                    <T>Du er logget inn i Huske. Oppgavene lagres på denne enheten.</T>
+                    <T>Oppgaver og lister synkroniseres automatisk med Huske.</T>
+                    <T c={dim} size={13}>{cloud.status}</T>
+                    {!calendar.connection && !!calendar.status && <T c={gold} size={13}>{calendar.status}</T>}
+                    {chip('Synkroniser nå', cloud.retry)}
                     {chip(
-                      calendar.connection ? 'Administrer Skjold Kalender' : 'Koble til Skjold Kalender',
+                      calendar.connection ? 'Administrer Skjold Kalender' : calendar.finding || calendar.busy ? 'Kobler til Kalender …' : 'Koble til Skjold Kalender',
                       () => openProfile(true)
                     )}
                   </View>
@@ -1166,7 +1198,8 @@ function Planner() {
                     {chip('Til Huske', finishSetup, true)}
                     {chip(calendarSetup ? 'Koble fra Kalender' : 'Logg ut av Huske', () => {
                       showSettings(false)
-                      void account.logout()
+                      if (calendarSetup) disconnectCalendar()
+                      else void huske.logout()
                     })}
                   </>
                 )}
@@ -1179,7 +1212,7 @@ function Planner() {
                 <T c={dim}>
                   {calendarSetup
                     ? 'Hent avtaler fra Skjold Kalender via Skjoldlab. Dette er valgfritt.'
-                    : 'Logg inn med Skjold for å finne Huske-serveren din. Du kan også bruke appen lokalt.'}
+                    : 'Logg inn for å synkronisere oppgavene og listene dine på alle enhetene dine.'}
                 </T>
                 {!account.busy && advanced && (
                   <View
@@ -1210,6 +1243,7 @@ function Planner() {
                   laster={account.busy}
                   onPress={() => {
                     feedback('action')
+                    if (calendarSetup && data.calendarDisabled && !commit({...data, calendarDisabled: false})) return
                     void account.login(advanced ? address : undefined)
                   }}
                 />
@@ -1291,6 +1325,7 @@ function Planner() {
                       : 'Slette «' +
                         draft?.title +
                         '»?' +
+                        (data.mirror && draft && !draft.example && !draft.id.startsWith('kal-') ? ' Oppgaven slettes også fra Huske på andre enheter.' : '') +
                         (draft?.link && !draft.link.conflict
                           ? ' Avtalen slettes også i Skjold Kalender ved neste synk.'
                           : '')}
@@ -1335,10 +1370,10 @@ function Planner() {
                     'Opprett liste',
                     () => {
                       if (
-                        !name.trim() ||
+                        !name.trim() || name.trim().length > 40 ||
                         lists.some((l) => l.name.toLowerCase() === name.trim().toLowerCase())
                       )
-                        return warn('Velg et nytt listenavn.')
+                        return warn('Velg et unikt listenavn på maks 40 tegn.')
                       commit({
                         ...data,
                         lists: [
@@ -1408,7 +1443,7 @@ function Planner() {
                     <T b>Liste</T>
                     <View style={{ ...row, flexWrap: 'wrap' }}>
                       {lists.map((l) =>
-                        chip(l.name, () => edit({ ...draft, list: l.id }), draft.list === l.id, l.color)
+                        chip(l.shared ? l.name + ' · Delt' : l.name, () => edit({ ...draft, list: l.id }), draft.list === l.id, l.color)
                       )}
                     </View>
                     <View style={spread}>

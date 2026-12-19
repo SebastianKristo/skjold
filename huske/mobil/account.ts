@@ -8,7 +8,12 @@ export async function restore(service: Service): Promise<Connection | null> {
   const saved = await Secure.getItemAsync(key(service))
   if (!saved) return null
   const c = JSON.parse(saved)
-  return { origin: server(c.origin), token: c.token, account: c.account }
+  return {
+    origin: server(c.origin),
+    token: c.token,
+    account: c.account,
+    ...(c.huskeOwner && { huskeOwner: c.huskeOwner }),
+  }
 }
 export async function disconnect(c: Connection, service: Service) {
   await Secure.deleteItemAsync(key(service))
@@ -25,7 +30,11 @@ async function findServer(service: Service) {
   if (result.type !== 'success') throw Error('Avbrutt')
   return destination(result.url, state, service)
 }
-export async function connect(service: Service, input?: string): Promise<Connection> {
+export async function connect(
+  service: Service,
+  input?: string,
+  huskeOwner?: string
+): Promise<Connection> {
   let origin: string
   if (input === undefined) origin = await findServer(service)
   else {
@@ -90,8 +99,11 @@ export async function connect(service: Service, input?: string): Promise<Connect
   }).catch(() => {
     throw new DiscoveryError('Serveren kunne ikke fullføre innloggingen. Prøv å logge inn på nytt.')
   })
+  if (service === 'huske' && !response?.user?.id)
+    throw new DiscoveryError('Huske mangler konto-ID. Logg inn på nytt.')
   if (!response || typeof response.token !== 'string' || !response.token) throw Error('Mangler tilgang')
   const c = {
+    ...(huskeOwner && { huskeOwner }),
     origin,
     token: response.token,
     account: response.user?.id == null ? undefined : String(response.user.id),
