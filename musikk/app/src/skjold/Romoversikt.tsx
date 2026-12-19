@@ -1,4 +1,4 @@
-import { Produktbilde } from './Produktbilde';
+import { Produktbilde, romfarge } from './Produktbilde';
 import { useState } from 'react';
 import { Image, Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
@@ -90,13 +90,13 @@ export function Romoversikt({ rader, festet, fest, oppdater }: Props) {
       const kanVelge = !!spiller(r) && grupper && (gruppe || liste.length > 1) && unik;
       const volum = !gruppe || volumRom(liste, medlemmer).length > 0;
       const veksle = () => utvid(l => vis ? l.filter(id => id !== key) : [...l, key]);
-      const pin = (x: EnhetRad) => x.id && festet ? <IconButton icon="pin" size={17}
+      const pin = (x: EnhetRad) => x.id && festet ? <IconButton icon="pin" size={20}
         color={festet.includes(x.id) ? colors.gold : colors.textDim}
         label={(festet.includes(x.id) ? 'Løsne ' : 'Fest ') + x.navn} onPress={() => fest(x.id!)} /> : null;
       const linje = (x: EnhetRad) => x.status?.pa && <VolumLinje rom={x.navn}
         verdi={x.status.volum} deaktivert={opptatt || x.status.demp || !volum}
         onSlipp={v => void juster(k, v, x)} />;
-      return <View key={key} style={[s.kort, aktiv && s.aktiv]}>
+      return <View key={key} style={[s.kort, { backgroundColor: romfarge(r.produkt) }, aktiv && s.aktiv]}>
         <View style={s.rad}>
           <Pressable accessibilityRole="button" style={[s.rad, s.fleks, s.trykk]} onPress={gruppe ? veksle : () => apne(r)}
             accessibilityLabel={gruppe ? 'Vis rom i ' + navn : 'Åpne ' + r.navn}>
@@ -111,21 +111,34 @@ export function Romoversikt({ rader, festet, fest, oppdater }: Props) {
             </Pressable>
           </View> : null}
         </View>
-        <View style={[s.rad, { marginVertical: 5 }]}>
-          <Pressable style={[s.rad, s.fleks]} onPress={() => apne(r)} accessibilityRole="button" accessibilityLabel={'Åpne ' + r.navn}>
-            {st?.omslag ? <Image source={{ uri: st.omslag }} style={[s.bilde, !gruppe && { width: 30, height: 30, borderRadius: 6 }]} /> : null}
-            <View style={s.fleks}>
-              {!gruppe && <T size={12} color={colors.textDim}>{produktNavn(r.produkt)}</T>}
-              <T weight="semibold" size={15} numberOfLines={1}>{st?.pa && st.tittel || (st ? spillerNa(st) : r.funnet ? 'Svarer ikke' : 'Ikke på dette nettet')}</T>
-              <T color={colors.textDim} size={13} numberOfLines={1}>{[st?.pa && st.artist, st?.pa && st.tittel && kildeNavn(st.kilde), st?.demp && 'Dempet'].filter(Boolean).join(' · ')}</T>
+        <View style={s.rad}>
+          <View style={[s.fleks, { gap: 8 }]}>
+            <View style={s.rad}>
+              {!!st?.omslag && <Image source={{ uri: st.omslag }} style={s.bilde} />}
+              <T size={13} color={colors.textDim} numberOfLines={1} style={s.fleks}>
+                {gruppe ? rom.map(x => produktNavn(x.produkt)).join(' + ') : produktNavn(r.produkt)}
+              </T>
             </View>
-            <View style={{ width: st?.omslag ? '35%' : '43%', maxWidth: 180 }}>
-              <Produktbilde produkt={r.produkt} bredde={180} hoyde={80} />
+            <View style={s.rad}>
+              {st?.pa && <IconButton style={[s.spill, aktiv && { backgroundColor: colors.text }]}
+                size={19} color={aktiv ? colors.bgDeep : colors.text}
+                icon={aktiv ? 'pause' : 'play'} label={(aktiv ? 'Pause i ' : 'Spill i ') + r.navn}
+                onPress={() => void kjor(async () => { await enhet.send(r.vert, '/api/transport', { action: 'playpause' }); })} />}
+              <Pressable style={[s.fleks, { minHeight: 44, justifyContent: 'center', gap: 2 }]}
+                onPress={() => apne(r)} accessibilityRole="button">
+                <T weight="semibold" size={14} numberOfLines={st?.pa ? 1 : 2}>
+                  {st?.pa && st.tittel || (st ? spillerNa(st) : r.funnet ? 'Svarer ikke' : 'Ikke på dette nettet')}
+                </T>
+                {st?.pa && (st.tittel || st.demp || st.artist) ? <T color={aktiv ? colors.teal : colors.textDim} size={12} numberOfLines={1}>
+                  {[st.demp && 'Dempet', st.tittel && kildeNavn(st.kilde), st.artist].filter(Boolean).join(' · ')}
+                </T> : null}
+              </Pressable>
             </View>
+          </View>
+          <Pressable style={{ width: '40%', maxWidth: 180 }} onPress={() => apne(r)}
+            accessibilityRole="button" accessibilityLabel={'Åpne ' + r.navn}>
+            <Produktbilde produkt={r.produkt} bredde={180} hoyde={86} />
           </Pressable>
-          {st?.pa && <IconButton style={[s.spill, aktiv && { backgroundColor: colors.text }]} color={aktiv ? colors.bgDeep : colors.text}
-            icon={aktiv ? 'pause' : 'play'} label={(aktiv ? 'Pause i ' : 'Spill i ') + r.navn}
-            onPress={() => void kjor(async () => { await enhet.send(r.vert, '/api/transport', { action: 'playpause' }); })} />}
         </View>
         {!gruppe ? linje(r) : <>
           <View style={s.rad}>
@@ -250,8 +263,8 @@ const s = StyleSheet.create({
   kort: { backgroundColor: colors.surface, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 16, paddingVertical: 6 },
   aktiv: { borderColor: colors.teal + '55' },
   sone: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 12, minHeight: 44 },
-  bilde: { width: 48, height: 48, backgroundColor: colors.bgDeep + '70', borderRadius: 12, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  spill: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.text + '15' },
+  bilde: { width: 20, height: 20, backgroundColor: colors.bgDeep + '70', borderRadius: 5, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  spill: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.text + '15' },
   steg: { width: 52, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: colors.text + '15' },
   skille: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.text + '38', paddingTop: 10, marginTop: 8 },
   bakgrunn: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', backgroundColor: colors.bgDeep + '99' },

@@ -6,7 +6,8 @@ test('Skjold-modeller og visningsnavn velger samme bilde uten å gjette på anne
   for (const m of modeller) assert.equal(skjoldModell('Skjold ' + m.toUpperCase()), m);
   assert.equal(skjoldModell('Røst'), 'rost');
   assert.equal(skjoldModell('generic'), 'generisk');
-  for (const m of ['Core', 'Hub', '', 'Squeezebox Touch', undefined]) assert.equal(skjoldModell(m), undefined);
+  for (const m of ['Core', 'Skjold Core', 'Skjold Generisk']) assert.equal(skjoldModell(m), 'generisk');
+  for (const m of ['Hub', '', 'Squeezebox Touch', undefined]) assert.equal(skjoldModell(m), undefined);
 });
 test('Lyrion bruker modellnavn og modellkode, ikke bare spillerens protokoll', () => {
   for (const m of ['Logitech Squeezebox Touch', 'fab4']) assert.equal(spillerModell('squeezebox', m), 'sbTouch');

@@ -6,12 +6,21 @@ USB-bryteren velger hvilken PC som bruker USB-utstyret. Det er et separat valg.
 På S1 styrer høyttalerreléet høyttalerne uavhengig av resten av enheten.
 Nattmodus følger oppsettet på enheten.
 
+## Rom og soner
+
+Velg **Sone** på rommet som skal styre musikken. Merk de andre rommene på
+samme Lyrion-server og trykk **Spill sammen**. For å slå sammen to soner
+velger du **Endre** på den første og merker alle rommene i den andre.
+Appen viser hvilke rom som flyttes før du bekrefter. Velg **Endre** og
+**Del opp sonen** for å spille i rommene hver for seg.
+
 ## Høyttalermeny
 
 Trykk på romnavnet eller bildet for å åpne spilleren. På telefonen skjules
 fanelinjen og minispilleren til du går tilbake. Forvalgene øverst endrer lyden
 på aktiv inngang. Bla ned til **Equalizer** for å justere en annen inngang.
-**Kilder og brytere** viser blant annet demping og enhetsadresse. Avspillingslinjen
+Trykk på høyttalerikonet til venstre for volumlinjen for å dempe lyden eller slå den på igjen.
+**Kilder og brytere** nederst i spilleren viser blant annet demping og enhetsadresse. Avspillingslinjen
 vises når enheten oppgir varighet. Direktesendinger uten varighet har ingen spoling.
 
 Under **Andre høyttalere** kan du filtrere på Lyrion eller UPnP / DLNA. Åpne
@@ -60,3 +69,8 @@ du velge automatisk demping og styre hodetelefonutgangen hvis den har bryter.
 Slå på Bluetooth-paring for å gjøre spilleren synlig for nye lydkilder i
 en kort periode. Resttiden kommer fra spilleren. Avbryt med samme bryter. Førstegangsoppsett
 av Wi-Fi er et eget steg. Valgene avhenger av modell og fastvare.
+
+På iPhone sveiper du fra venstre skjermkant for å gå tilbake fra høyttaleren.
+Dra i volumlinjen eller i tidslinjen for en spillbar Lyrion- eller Plex-låt.
+Appen sender verdien når du slipper. AirPlay og direktesendt radio kan ikke
+spoles fra enhetssiden.

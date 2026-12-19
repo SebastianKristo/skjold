@@ -7,6 +7,8 @@ import { Utstyrsvalg } from '../../../src/skjold/Utstyrsvalg';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Glass } from '../../../src/components/Glass';
 import { Screen } from '../../../src/components/Screen';
 import { Icon } from '../../../src/components/Icon';
 import { showMenu } from '../../../src/components/Menu';
@@ -18,7 +20,7 @@ import { colors, fonts, radius } from '../../../src/theme';
 import { enhet, glemEnhet, huskEnhet, huskede } from '../../../src/skjold/enheter';
 import {
   EQ_BAND, EQ_FORVALG, EQ_KILDER, EQ_MAKS, ROM_FORSLAG, eqKropp, eqProfil, forvalgNavn, kildeNavn, normVert, rensNavn,
-  settBand, spillerNa, velgForvalg, type EqProfil,
+  settBand, velgForvalg, type EqProfil,
 } from '../../../src/skjold/logikk';
 import { Linje, Seksjon, StatusPrikk, VolumLinje, produktIkon, skjoldStil } from '../../../src/skjold/ui';
 import { WifiValg } from '../../../src/skjold/WifiValg';
@@ -73,6 +75,8 @@ export default function SkjoldEnhet() {
   };
 
   const lyd = useLyd(vert, st?.kilde ? EQ_FOR_KILDE[st.kilde] : undefined);
+  const { top, bottom } = useSafeAreaInsets();
+  const [hoyde, settHoyde] = useState(0);
   const [utvidet, visMer] = useState(false);
   if (!vert) return <Screen title="Skjold" back><ErrorView message="Ugyldig adresse." /></Screen>;
   if (!st) {
@@ -83,6 +87,9 @@ export default function SkjoldEnhet() {
     );
   }
 
+  const lyst = st.pa && !!(st.spiller || st.tittel);
+  const blekk = lyst ? colors.bgDeep : colors.text;
+  const sekundar = lyst ? '#42372C' : colors.textDim;
   const settVolum = (v: number) => {
     holdVolum.current = Date.now() + 1500;
     setSt((s) => (s ? { ...s, volum: v } : s));
@@ -90,11 +97,14 @@ export default function SkjoldEnhet() {
   };
 
   return (
+    <View style={{ flex: 1 }} onLayout={e => settHoyde(e.nativeEvent.layout.height)}>
     <Screen hideHeader onRefresh={() => void hent()}>
-      <View style={s.innhold}>
+      <View style={[s.innhold, { minHeight: Math.max(0, hoyde - top) }]}>
         <View style={s.rad}>
-          <IconButton icon="back" label="Tilbake" style={s.sirkel}
-            onPress={() => router.canGoBack() ? router.back() : router.replace('/skjold')} />
+          <Glass interactive radius={22} style={s.sirkel}>
+            <IconButton icon="back" label="Tilbake"
+              onPress={() => router.canGoBack() ? router.back() : router.replace('/skjold')} />
+          </Glass>
           <View style={{ flex: 1, alignItems: 'center' }}>
             <T size={18} weight="bold" numberOfLines={2}>{st.navn}</T>
             <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
@@ -102,57 +112,78 @@ export default function SkjoldEnhet() {
               <T size={12} color={colors.textDim}>{produktNavn(st.produkt)}{!st.pa ? ' · Standby' : st.demp ? ' · Dempet' : ''}</T>
             </View>
           </View>
-          <IconButton icon="power" label={st.pa ? 'Slå av' : 'Slå på'} color={st.pa ? colors.gold : colors.textDim}
-            style={s.sirkel} onPress={() => void send('/api/power', { on: !st.pa })} />
+          <Glass interactive radius={22} style={s.sirkel}>
+            <IconButton icon="power" label={st.pa ? 'Slå av' : 'Slå på'} color={st.pa ? colors.gold : colors.textDim}
+              onPress={() => void send('/api/power', { on: !st.pa })} />
+          </Glass>
         </View>
-        {lyd.aktivProfil && <ScrollView horizontal showsHorizontalScrollIndicator={false}
+        {lyd.aktivProfil && <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ gap: 9, paddingHorizontal: 16, paddingVertical: 12 }}>
           {EQ_FORVALG.map(([navn], i) => {
             const valgt = lyd.aktivProfil?.preset === i;
             return <Pressable key={navn} accessibilityRole="button" accessibilityState={{ selected: valgt }}
-              style={[s.profil, valgt && { backgroundColor: colors.text }]}
+              style={[s.profil, valgt && { backgroundColor: '#FFF4D8', borderColor: '#FFF4D8' }]}
               onPress={() => lyd.aktivProfil && lyd.endre(velgForvalg(lyd.aktivProfil, i), EQ_FOR_KILDE[st.kilde])}>
               <T weight="semibold" size={13} color={valgt ? colors.bg : colors.text}>{navn}</T>
             </Pressable>;
           })}
         </ScrollView>}
-        <View style={{ padding: 14 }}>
-          <Produktbilde produkt={st.produkt} bredde={340} hoyde={184} />
+        <View style={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8 }}>
+          <Produktbilde produkt={st.produkt} bredde={340} hoyde={Math.min(184, Math.max(100, hoyde - top - bottom - 590))} />
         </View>
-        <View style={s.panel}>
-          <VolumLinje verdi={st.volum} onSlipp={settVolum} deaktivert={!st.pa} />
+        <View style={[s.panel, { paddingBottom: Math.max(8, bottom) }]}>
+          <VolumLinje verdi={st.volum} onSlipp={settVolum} deaktivert={!st.pa}
+            demping={{ aktiv: st.demp, bytt: () => void send('/api/mute', { mute: !st.demp }) }} />
           <View style={{ flexDirection: 'row', gap: 12 }}>
             <Pressable style={s.valg} accessibilityRole="button" disabled={!st.kilder.length}
               onPress={() => showMenu({ title: 'Velg kilde', actions: st.kilder.map(k => ({
                 text: kildeNavn(k), onPress: () => void send('/api/input', { input: k }),
               })) })}>
-              <View style={s.mellom}><Icon name="radio" color={colors.gold} /><Icon name="chevronDown" size={18} /></View>
-              <T weight="semibold">{kildeNavn(st.kilde) || 'Kilde'}</T>
+              <View style={s.mellom}>
+                <View style={s.ikon}><Icon name={st.kilde === 'airplay' ? 'airplay' : st.kilde === 'radio' ? 'radio' : 'devices'} color={colors.bg} /></View>
+                <Icon name="chevronDown" size={18} />
+              </View>
+              <View style={s.valgtekst}>
+                <T weight="semibold" size={14} numberOfLines={2} style={{ flexShrink: 1 }}>{kildeNavn(st.kilde)}</T>
+                <T size={12} color={colors.textDim}>Kilde</T>
+              </View>
             </Pressable>
             <View style={s.valg}>
               <View style={s.mellom}>
-                <Icon name={st.natt !== undefined ? 'moon' : 'mute'} color={colors.gold} />
+                <View style={s.ikon}><Icon name={st.natt !== undefined ? 'moon' : 'mute'} color={colors.bg} /></View>
                 {st.natt !== undefined ?
                   <Switch accessibilityLabel="Nattmodus" value={st.natt} onValueChange={on => void send('/api/night', { on })} /> :
                   <Switch accessibilityLabel="Demp lyden" value={st.demp} onValueChange={mute => void send('/api/mute', { mute })} />}
               </View>
-              <T weight="semibold">{st.natt !== undefined ? 'Nattmodus' : 'Demp lyden'}</T>
+              <View style={s.valgtekst}>
+                <T weight="semibold" size={14} style={{ flexShrink: 1 }}>{st.natt !== undefined ? 'Nattmodus' : 'Demp lyden'}</T>
+                <T size={12} color={colors.textDim}>{(st.natt ?? st.demp) ? 'På' : 'Av'}</T>
+              </View>
             </View>
           </View>
-          <View style={s.spiller}>
+          <View style={[s.spiller, lyst && { backgroundColor: '#F6D590' }]}>
+            {lyst && !!st.omslag && <Image accessible={false} pointerEvents="none" source={{ uri: st.omslag }}
+              blurRadius={40} style={[StyleSheet.absoluteFill, { opacity: 0.26 }]} />}
             <View style={s.topp}>
               <View style={s.bilde}>
                 {st.omslag ? <Image source={{ uri: st.omslag }} style={StyleSheet.absoluteFill} /> : <Icon name={produktIkon(st.produkt)} size={40} color={colors.gold} />}
               </View>
               <View style={{ flex: 1, gap: 4 }}>
-                <T size={18} weight="semibold" numberOfLines={2}>{st.tittel || (st.pa ? kildeNavn(st.kilde) : 'Standby')}</T>
-                <T size={14} color={colors.textDim} numberOfLines={1}>{st.artist || spillerNa(st)}</T>
+                <T size={17} color={blekk} weight="bold" numberOfLines={2}>{st.pa ? st.tittel || kildeNavn(st.kilde) : 'Standby'}</T>
+                <T size={14} color={sekundar} numberOfLines={1}>{!st.pa ? produktNavn(st.produkt) : st.artist || (st.tittel ? kildeNavn(st.kilde) : st.spiller ? 'Spiller' : 'Stille')}</T>
               </View>
+              <IconButton icon="more" label="Flere avspillingsvalg" color={blekk} onPress={() => showMenu({
+                title: st.navn,
+                actions: [
+                  { text: st.demp ? 'Slå på lyden' : 'Demp lyden', onPress: () => void send('/api/mute', { mute: !st.demp }) },
+                  ...(st.natt !== undefined ? [{ text: st.natt ? 'Slå av nattmodus' : 'Slå på nattmodus', onPress: () => void send('/api/night', { on: !st.natt }) }] : []),
+                ],
+              })} />
             </View>
-            {st.starterPaNytt ? <T size={13} color={colors.gold} style={{ marginHorizontal: 20 }}>Enheten starter på nytt …</T> : null}
+            {st.starterPaNytt ? <T size={13} color={lyst ? blekk : colors.gold} style={{ marginHorizontal: 20 }}>Enheten starter på nytt …</T> : null}
             {feil ? <T size={13} style={[skjoldStil.feil, { marginHorizontal: 20 }]}>{feil}</T> : null}
 
-            <Avspilling spiller={st.spiller} posisjon={st.posisjon} varighet={st.varighet} direkte={st.pa && st.kilde === 'radio'}
+            <Avspilling lyst={lyst} spiller={st.spiller} posisjon={st.posisjon} varighet={st.varighet} direkte={st.pa && st.spiller && st.kilde === 'radio'}
               spol={st.kanSpole ? pos => void send('/api/seek', { pos }) : undefined}
               send={action => { tap(); void send('/api/transport', { action }); }} />
           </View>
@@ -234,6 +265,7 @@ export default function SkjoldEnhet() {
       ]} />
       <View style={{ height: 32 }} />
     </Screen>
+    </View>
   );
 }
 
@@ -467,15 +499,17 @@ function WifiSeksjon({ vert }: { vert: string }) {
 const s = StyleSheet.create({
   innhold: { width: '100%', maxWidth: 680, alignSelf: 'center' },
   rad: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 4 },
-  sirkel: { backgroundColor: colors.surface2, borderRadius: 24 },
-  profil: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 18, borderRadius: 24, backgroundColor: colors.surface2 },
-  panel: { paddingHorizontal: 16, paddingTop: 8, borderRadius: 30, gap: 12, backgroundColor: colors.surface },
+  sirkel: { width: 44, height: 44 },
+  profil: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 18, borderRadius: 24, borderWidth: 1, borderColor: colors.textFaint },
+  panel: { paddingHorizontal: 16, paddingTop: 8, borderTopLeftRadius: 30, borderTopRightRadius: 30, gap: 12, backgroundColor: colors.surface },
   mellom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 34 },
-  valg: { flex: 1, backgroundColor: colors.surface2, padding: 14, borderRadius: 20, gap: 12 },
-  spiller: { backgroundColor: colors.surface2, padding: 16, borderRadius: 22, gap: 8 },
+  ikon: { backgroundColor: colors.text, width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  valgtekst: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: colors.text + '24', paddingTop: 10, gap: 4 },
+  valg: { flex: 1, backgroundColor: colors.surface3, padding: 13, borderRadius: 22, gap: 12 },
+  spiller: { backgroundColor: colors.surface2, padding: 14, borderRadius: 26, gap: 8, overflow: 'hidden' },
   utvid: { minHeight: 44, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 },
   topp: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-  bilde: { width: 60, height: 60, borderRadius: radius.lg, backgroundColor: colors.surface3, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  bilde: { width: 48, height: 48, borderRadius: radius.lg, backgroundColor: colors.surface3, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   band: { height: 128, width: '100%', alignItems: 'center' },
   bandLinje: { width: 9, height: 128, borderRadius: 5, backgroundColor: colors.surface3 },
   bandMidt: { position: 'absolute', top: 64, left: -6, width: 21, height: 1, backgroundColor: colors.textDim },

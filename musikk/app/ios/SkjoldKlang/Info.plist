@@ -76,7 +76,7 @@
     <key>NSPhotoLibraryAddUsageDescription</key>
     <string>Skjold Musikk kan lagre bilder (f.eks. Recap) i biblioteket ditt.</string>
     <key>NSCameraUsageDescription</key>
-    <string>Skjold Musikk kan bruke kameraet til å ta et profilbilde.</string>
+    <string>Skjold Musikk bruker kameraet til å skanne QR-koden på Skjold-enheten og ta profilbilder.</string>
     <key>NSBluetoothAlwaysUsageDescription</key>
     <string>Skjold Musikk finner Chromecast- og Cast-enheter i nærheten.</string>
     <key>NSMicrophoneUsageDescription</key>

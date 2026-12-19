@@ -1,0 +1,57 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Linking, StyleSheet, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import { Button, T } from '../components/ui';
+import { colors } from '../theme';
+import { skannetEnhet, type Qr } from './logikk';
+
+export function QrSkanner({ funnet }: { funnet: (qr: Qr) => void }) {
+  const [tilgang, beOm, sjekk] = useCameraPermissions();
+  const [synlig, settSynlig] = useState(false);
+  const [aktiv, settAktiv] = useState(AppState.currentState === 'active');
+  const [feil, settFeil] = useState('');
+  const lest = useRef(false);
+
+  useFocusEffect(useCallback(() => {
+    settSynlig(true);
+    return () => settSynlig(false);
+  }, []));
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', status => {
+      settAktiv(status === 'active');
+      if (status === 'active') void sjekk();
+    });
+    return () => sub.remove();
+  }, [sjekk]);
+
+  if (!tilgang?.granted) return <>
+    <T color={colors.textDim}>Kameraet brukes bare til å lese QR-koden på Skjold-enheten. Du kan også lime inn koden under Manuelt.</T>
+    <Button title={tilgang?.canAskAgain === false ? 'Åpne innstillinger' : 'Gi kameratilgang'}
+      onPress={async () => {
+        try {
+          if (tilgang?.canAskAgain === false) await Linking.openSettings();
+          else await beOm();
+        } catch { settFeil('Kunne ikke åpne kameraet. Sjekk kameratilgangen i innstillingene.'); }
+      }} />
+    {!!feil && <T color={colors.danger}>{feil}</T>}
+  </>;
+  if (feil) return <>
+    <T>{feil}</T>
+    <Button title="Skann på nytt" onPress={() => { lest.current = false; settFeil(''); }} />
+  </>;
+  return <>
+    <T color={colors.textDim}>Hold kameraet mot QR-koden på enheten. Du får se adressen eller nettverksnavnet før du fortsetter.</T>
+    <View style={{ width: '100%', maxWidth: 420, alignSelf: 'center', aspectRatio: 1, overflow: 'hidden', borderRadius: 24 }}>
+      {synlig && aktiv && <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+        onMountError={() => settFeil('Kunne ikke starte kameraet. Prøv igjen eller velg Manuelt.')}
+        onBarcodeScanned={({ data }) => {
+          if (lest.current) return;
+          lest.current = true;
+          const qr = skannetEnhet(data);
+          if (qr) funnet(qr);
+          else settFeil('Koden inneholder ikke en enhetsadresse eller et Skjold-oppsettnett.');
+        }} />}
+    </View>
+  </>;
+}

@@ -61,7 +61,7 @@ const STROKE: Record<string, string> = {
   expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   list: 'M4 6h16M4 12h16M4 18h16',
-  pin: 'M15 4l5 5-3 1-4 4 1 4-2 2-4-4-4 4M8 12l4 4M9 9l4-4',
+  pin: 'M14 3l7 7-2 2-1.5-.5L13 16v3l-1 1-8-8 1-1h3l4.5-4.5L12 5zM8 16l-5 5',
   share: 'M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7',
   lyrics: 'M5 8h4v4c0 2.5-1.5 4-4 4.5M14 8h4v4c0 2.5-1.5 4-4 4.5',
   plusCircle: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM12 8v8M8 12h8',
