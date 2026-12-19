@@ -1,5 +1,9 @@
 # Skjold Torden – nytt
 
+## 0.10.8 (19.12.2026) · Oppdater serveren
+
+- **Oppdater fra Torden.** Velg serveroppdatering i appen og bekreft i Skjoldlab som administrator.
+
 ## 0.10.7 (19.12.2026) · Roligere sidepanel på iPad
 
 - **Mykere bevegelse.** Stedslista glir roligere inn og ut og bremser mykt mot slutten.

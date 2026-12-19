@@ -373,6 +373,12 @@ function panel(svar, valg, lukk, t) {
     del.append(nett);
     p.append(del);
   }
+  const her = apps.find(a => a.her);
+  const lab = apps.find(a => a.id === 'lab')?.url;
+  if (!t.redigerer && /^https:\/\//i.test(lab || '') && ['backup','glimt','huske','media','notat','skriv','stack','torden'].includes(her?.id)) {
+    const href = new URL('/oppdater/' + her.id, lab).href;
+    p.append(el('a', { class: 'sav-fot', href, target: '_blank', rel: 'noopener noreferrer' }, 'Oppdater ' + navn(her) + '-serveren i Skjoldlab'));
+  }
   if (svar && !svar.cloud_url) p.append(el('p', { class: 'sav-fot' }, valg.fot || 'Koble serveren til Skjold Cloud for å åpne de andre tjenestene herfra.'));
   p.append(el('p', { class: 'sav-skjult', role: 'status', 'aria-live': 'polite' }, t.melding || ''));
   return p;

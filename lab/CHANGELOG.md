@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.28] – 19.12.2026 · Oppdater serveren fra den enkelte Skjold-appen
+- Administratorer kan bekrefte serveroppdateringen fra appen og følge omstarten i Skjoldlab. Krever tilkoblet Skjold Oppdaterer.
+
 ## [5.10.27] – 19.12.2026 · Kalender med dagsplan og nytt oppsett på iPad
 - **iPhone og iPad** har en ny meny og søk i Innstillinger. Kalendere er gruppert etter kilde. Du finner standardkalender, varighet og varsel under Nye hendelser.
 - **Måned på iPhone** viser planen for valgt dato. Trykk på datoen over listen for å åpne dagen. Du kan slå av dagslisten i visningsmenyen.
