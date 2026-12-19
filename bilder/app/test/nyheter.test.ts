@@ -17,19 +17,21 @@ test('listen er gyldig: unike id-er og minst to nyheter per plattform', () => {
     const n = forEnhet(p).length;
     assert.ok(n >= 2, `${p.join('+')}: ${n}`);
   }
-  assert.equal(NYHETER[0]!.id, 'backup-nettbytte');
-  assert.equal(NYHETER[0]!.versjon, '0.2.6');
-  assert.equal(NYHETER[1]!.id, 'bekreftet-backup');
-  assert.equal(NYHETER[1]!.versjon, '0.2.5');
+  assert.equal(NYHETER[0]!.id, 'android-backup-lesing');
+  assert.equal(NYHETER[0]!.versjon, '0.2.7');
+  assert.equal(NYHETER[1]!.id, 'backup-nettbytte');
+  assert.equal(NYHETER[1]!.versjon, '0.2.6');
+  assert.equal(NYHETER[2]!.id, 'bekreftet-backup');
+  assert.equal(NYHETER[2]!.versjon, '0.2.5');
   // Deretter favorittene i appvelgeren, delte lenker, filteret i Søk, «Del med en person», så filter og
   // sortering, låste mapper og delingen av selve filene.
-  assert.equal(NYHETER[2]!.id, 'appvelger-favoritter');
-  assert.equal(NYHETER[2]!.versjon, '0.2.3');
-  assert.equal(NYHETER[3]!.id, 'delt-lenke-side');
-  assert.equal(NYHETER[4]!.id, 'filter-i-sok');
-  assert.equal(NYHETER[4]!.tittel, 'Filter og sortering ligger nå i Søk');
-  assert.equal(NYHETER[5]!.id, 'del-med-person');
-  assert.equal(NYHETER[6]!.id, 'filter-og-sortering');
+  assert.equal(NYHETER[3]!.id, 'appvelger-favoritter');
+  assert.equal(NYHETER[3]!.versjon, '0.2.3');
+  assert.equal(NYHETER[4]!.id, 'delt-lenke-side');
+  assert.equal(NYHETER[5]!.id, 'filter-i-sok');
+  assert.equal(NYHETER[5]!.tittel, 'Filter og sortering ligger nå i Søk');
+  assert.equal(NYHETER[6]!.id, 'del-med-person');
+  assert.equal(NYHETER[7]!.id, 'filter-og-sortering');
   assert.ok(ids.indexOf('laast-mappe') < ids.indexOf('del-bildefilene'));
 });
 

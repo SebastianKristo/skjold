@@ -27,6 +27,14 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'android-backup-lesing',
+    versjon: '0.2.7',
+    tittel: 'Backup på Android',
+    tekst: 'Appen kan nå kontrollere bilder og videoer som den bare har lov til å lese. Hvis backupen stoppet, kan du trykke på «Ta backup nå».',
+    illustrasjon: 'merke',
+    plattformer: ['android'],
+  },
+  {
     id: 'backup-nettbytte',
     versjon: '0.2.6',
     tittel: 'Backup følger nettvalgene dine',

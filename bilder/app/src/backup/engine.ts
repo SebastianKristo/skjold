@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 import { api } from '../api';
-import { Sha1, sha1Hex } from '../sha1';
+import { sha1FraFil, sha1Hex } from '../sha1';
 import { getJson, setJson } from '../storage';
 import { naavaerendeNett, sjekkLokal, lokal, startLokal } from '../lokal';
 import { isLivePhoto, needsBackup } from './live';
@@ -252,19 +252,8 @@ async function kopiTilCache(FS: typeof import('expo-file-system/legacy'), uri: s
 
 async function sha1File(uri: string): Promise<string> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { File } = require('expo-file-system') as typeof import('expo-file-system');
-  const handle = new File(uri).open();
-  const h = new Sha1();
-  try {
-    for (;;) {
-      const chunk = await handle.readBytes(1024 * 1024);
-      if (!chunk.length) break;
-      h.update(chunk);
-    }
-  } finally {
-    handle.close();
-  }
-  return h.hex();
+  const { File, FileMode } = require('expo-file-system') as typeof import('expo-file-system');
+  return sha1FraFil(new File(uri), FileMode);
 }
 
 type MLAsset = { id: string; filename: string; mediaType: string; mediaSubtypes?: string[]; creationTime: number; modificationTime: number };
