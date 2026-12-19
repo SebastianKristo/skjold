@@ -108,7 +108,8 @@ export default function Login() {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const wide = width >= 900;
-  const known = api.hasSavedServer && Boolean(api.serverUrl);
+  const fraEnhet = Platform.OS === 'web' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('enhet');
+  const known = (fraEnhet || api.hasSavedServer) && Boolean(api.serverUrl);
   const [step, setStep] = useState<Step>(known ? 'login' : 'welcome');
   const [url, setUrl] = useState(api.serverUrl || api.defaultUrl());
   // To adresser: lokal (hjemme, funnet automatisk) og ekstern (ute, bak Cloudflare).

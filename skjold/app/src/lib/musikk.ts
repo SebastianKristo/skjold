@@ -29,8 +29,13 @@ export const muStatus = signal<MusikkStatus | null>(null);
 export const muKoblet = (): boolean => !!muStatus.value?.koblet;
 let hentet = 0;
 export async function hentMusikkStatus(tving = false): Promise<MusikkStatus | null> {
-  if (!tving && muStatus.value && Date.now() - hentet < 60_000) return muStatus.value;
-  try { muStatus.value = await (tving ? api.musikkSett({ hei: true }) : api.musikk()); hentet = Date.now(); } catch { /* beholder forrige */ }
+  if (!tving && muStatus.value?.koblet && Date.now() - hentet < 60_000) return muStatus.value;
+  try {
+    const m = tving ? await api.musikkSett({ hei: true }) : await api.musikk();
+    muStatus.value = m;
+    if (!tving && !m.koblet && m.i_hjem) muStatus.value = await api.musikkSett({ hei: true });
+    hentet = Date.now();
+  } catch { /* beholder forrige */ }
   return muStatus.value;
 }
 /** «Koble til Skjold Musikk»: adresse og innlogging. Gir 'tofaktor' når Musikk vil ha koden fra appen. */

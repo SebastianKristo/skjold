@@ -8357,6 +8357,8 @@ class Sky:
         self._skriv(cfg)
         self.cfg, self.sist_feil, self.aktiv = cfg, "", None
         self._vekk()
+        if self is sky and musikk_link:
+            musikk_link.sky_endret()
         return self.status()
 
     def koble_fra(self):
@@ -8366,6 +8368,8 @@ class Sky:
             pass
         self.cfg, self.aktiv, self.hoved = {}, None, None
         self._vekk()
+        if self is sky and musikk_link:
+            musikk_link.sky_endret()
         return self.status()
 
     # --- WebSocket-løkka ---
@@ -8796,6 +8800,9 @@ async def h_musikk_logginn(r):
         return web.json_response({"error": "forventer et objekt"}, status=400)
     loop = asyncio.get_running_loop()
     try:
+        if b.get("nett"):
+            data = await loop.run_in_executor(None, lambda: musikk_link.nettlogin(str(b.get("url") or ""), str(b.get("id") or "")))
+            return web.json_response(data, headers={"Cache-Control": "no-store"})
         ut = await loop.run_in_executor(None, lambda: musikk_link.logg_inn(str(b.get("url") or ""), str(b.get("bruker") or ""),
                                                                            str(b.get("passord") or ""), str(b.get("kode") or "")))
     except _musikkmod.MusikkFeil as e:
