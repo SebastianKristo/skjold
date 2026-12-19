@@ -1001,6 +1001,16 @@ def eff_volume():
     return state["volume"]
 
 
+def dsp_volume_db():
+    """Behold 0–100 på hjul, i apper og i Lyrion. Skaler bare utgangen til S1-høyttalerne."""
+    v = eff_volume()
+    if PRODUCT == "s1" and not state.get("headphones"):
+        maks = (state.get("settings") or {}).get("spkMax", 100)
+        if type(maks) is int and 1 <= maks <= 100:
+            v = v * maks / 100
+    return (vol_db(v) if state["input"] != "aux" or BOARD in ("main", "kit") else 0.0) + spk_trim_db()
+
+
 def dsp_config():
     eq, loud_ok = eq_profile()
     lvl = state["loudness_level"] if state["loudness"] and loud_ok else 0
@@ -1167,7 +1177,7 @@ class Dsp:
                         self._last_cfg = None
                         print("CamillaDSP avviste oppsettet:", str(svar)[:300], flush=True)
                     self._sent = (None, None)
-                db = (vol_db(eff_volume()) if (state["input"] != "aux" or BOARD in ("main", "kit")) else 0.0) + spk_trim_db()
+                db = dsp_volume_db()
                 mute = bool(state["mute"]) or not state["power"] or _rele_demp[0]
                 if full or self._sent[0] != db:
                     self._send(ws, {"SetVolume": db})
@@ -1545,7 +1555,7 @@ def wake_decision(power, playing, source, quiet_seen, wake_on, since_off):
 
 
 # ---------- innstillinger (app/web, samme nøkler som skjold_settings.js) ----------
-SETTINGS_DEF = {"out": 3, "bass": 0, "treb": 0, "bal": 0, "vstart": 0, "vmax": 0, "perIn": True, "hpOwn": True, "hpDev": 0, "spkTrim": 0, "lvlAux": 0, "lvlUsb": 0,
+SETTINGS_DEF = {"out": 3, "bass": 0, "treb": 0, "bal": 0, "vstart": 0, "vmax": 0, "perIn": True, "hpOwn": True, "hpDev": 0, "spkTrim": 0, "spkMax": 100, "lvlAux": 0, "lvlUsb": 0,
                 "name": 0, "nameCustom": "", "updChannel": 0, "updAuto": True, "setupDone": False, "nAux1": "AUX 1", "nAux2": "AUX 2", "nUsb1": "PC 1", "nUsb2": "PC 2", "hold": 2,
                 "voice": True, "lang": 0, "vv": 1, "dim": 1, "off": 1, "clock": True, "clockStyle": 0, "saver": 0, "bright": 0, "led": 0, "ledLevel": 100, "ledMode": "press", "auto": 1, "wake": True,
                 # Musikktjenester – lagres her så appen (iOS/Android) og web-UI-et deler innloggingene
@@ -1571,7 +1581,7 @@ SETTINGS_DEF = {"out": 3, "bass": 0, "treb": 0, "bal": 0, "vstart": 0, "vmax": 0
                 "eq": {k: {"preset": p, "eq": e, "loud": k != "hp"} for k, p, e in (("air", 0, [0, 0, 0, 0, 0]), ("bt", 1, [5, 2, 0, 0, 1]), ("radio", 2, [-2, -1, 2, 3, 1]),
                                                                                      ("aux", 0, [0, 0, 0, 0, 0]), ("usb", 0, [0, 0, 0, 0, 0]), ("hp", 3, [2, 1, 0, -2, -3]))}}
 VMAX = [100, 90, 80, 70]; VSTART = [None, 20, 30, 40]; LANG_PROFILE = {0: "no", 1: "en"}
-SETTINGS_APPLIED = {"out", "tOut", "eq", "bass", "treb", "bal", "dblPower", "nightLight", "hpOwn", "hpDev", "spkTrim", "led", "ledLevel", "ledMode", "name", "nameCustom", "voice", "lang", "vmax", "vstart", "nUsb1", "nUsb2", "wake", "bright", "dim", "off", "clock", "clockStyle"}   # bright/dim/off/clock*: Skjold OS   # resten lagres og vises, men styrer ingenting ennå
+SETTINGS_APPLIED = {"out", "tOut", "eq", "bass", "treb", "bal", "dblPower", "nightLight", "hpOwn", "hpDev", "spkTrim", "spkMax", "led", "ledLevel", "ledMode", "name", "nameCustom", "voice", "lang", "vmax", "vstart", "nUsb1", "nUsb2", "wake", "bright", "dim", "off", "clock", "clockStyle"}   # bright/dim/off/clock*: Skjold OS   # resten lagres og vises, men styrer ingenting ennå
 
 
 def settings():
@@ -1599,7 +1609,7 @@ def apply_settings(changed_keys=()):
     if "voice" in changed_keys: state["voice"] = bool(s_["voice"])
     if "lang" in changed_keys and LANG_PROFILE.get(int(s_["lang"]) if str(s_["lang"]).isdigit() else -1):
         state["voice_profile"] = LANG_PROFILE[int(s_["lang"])]
-    if "spkTrim" in changed_keys:
+    if {"spkTrim", "spkMax"}.intersection(changed_keys):
         apply_volume()
     vmax = VMAX[int(s_["vmax"])] if str(s_["vmax"]).isdigit() and int(s_["vmax"]) < len(VMAX) else 100
     if state["volume"] > vmax:
@@ -1738,6 +1748,7 @@ def update_settings(patch):
     patch = _norm_led_patch(patch, cur)
     for k, v in patch.items():
         if k not in SETTINGS_DEF: continue
+        if k == "spkMax" and (type(v) is not int or not 1 <= v <= 100): continue
         if k == "eq":
             if not isinstance(v, dict): continue
             eq = cur.setdefault("eq", {})
