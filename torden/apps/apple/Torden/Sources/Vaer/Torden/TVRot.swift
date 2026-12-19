@@ -18,7 +18,9 @@ struct TVRot: View {
     @AppStorage(TVEnhet.vindNokkel) private var vindEnhet: String = "ms"
     @Environment(\.horizontalSizeClass) private var storrelse
     @Environment(\.accessibilityReduceMotion) private var reduserBevegelse
-    @AppStorage("torden.sidepanel.skjult") private var sidepanelSkjult: Bool = false
+    // Visningstilstanden må endres synkront i animasjonstransaksjonen. UserDefaults brukes
+    // til å huske valget, ikke til å drive animasjonen via en senere AppStorage-oppdatering.
+    @State private var sidepanelSkjult = UserDefaults.standard.bool(forKey: "torden.sidepanel.skjult")
     @State private var sidepanelBevegerSeg = false
     @State private var sidepanelGenerasjon = 0
 
@@ -46,6 +48,9 @@ struct TVRot: View {
             // Sikkerhetsnett: dekket forsvinner uansett etter tre sekunder.
             Task { try? await Task.sleep(for: .seconds(3)); dekkLista = false }
         }
+        .onChange(of: sidepanelSkjult) { _, skjult in
+            UserDefaults.standard.set(skjult, forKey: "torden.sidepanel.skjult")
+        }
         .onChange(of: Vaer46.shared.name) { _, _ in
             TVData.shared.oppdaterPosisjonsnavn(store)
         }
@@ -69,9 +74,23 @@ struct TVRot: View {
     /// Stedslista og været ligger ved siden av hverandre. Det valgte stedet og rullingen beholdes når lista skjules.
     private func bredVisning(_ bredde: CGFloat) -> some View {
         let panelbredde = Swift.min(340, Swift.max(280, bredde * 0.33)) + 1
-        return TVSidepanelLayout(panelbredde: panelbredde, apning: sidepanelSkjult ? 0 : 1) {
-            // Begge visningene beholdes. Panelet har alltid samme indre bredde; bare plasseringen og den
-            // synlige bredden endres. Da slipper lista å krympe, forsvinne eller bli bygd opp igjen midt i bevegelsen.
+        let vaerbredde = Swift.max(0, bredde - (sidepanelSkjult ? 0 : panelbredde))
+        return ZStack(alignment: .topLeading) {
+            // Gi SwiftUI de to endelige rammene, slik at den kan interpolere geometrien selv.
+            // Ikke mål hele dashbordet på nytt manuelt for hvert steg i en animert Layout.
+            TVSider(valgt: $valgt, tilListe: {}, bred: true, sidepanelBevegerSeg: sidepanelBevegerSeg)
+                .frame(width: vaerbredde)
+                .overlay(alignment: .topLeading) {
+                    TVGlassKnapp(ikon: "sidebar.leading", navn: "Vis stedslisten", storrelse: 46, handling: byttSidepanel)
+                        .padding(.leading, 16).padding(.top, 12)
+                        .opacity(sidepanelSkjult ? 1 : 0)
+                        .allowsHitTesting(sidepanelSkjult)
+                        .accessibilityHidden(!sidepanelSkjult)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+
+            // Panelet beholder fast bredde og samme forekomst. Bare posisjonen animeres;
+            // søkefeltet, stedskortene og rulleposisjonen skal ikke komprimeres eller fjernes.
             HStack(spacing: 0) {
                 TVStedsliste(zoom: zoom, apne: { id in
                     withAnimation(reduserBevegelse ? nil : .easeInOut(duration: 0.25)) { valgt = id }
@@ -80,22 +99,16 @@ struct TVRot: View {
                 .frame(width: panelbredde - 1)
                 Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1).ignoresSafeArea()
             }
+            .frame(width: panelbredde)
             .environment(\.tordenAnimasjonPause, sidepanelSkjult || sidepanelBevegerSeg)
-            .opacity(sidepanelSkjult && !sidepanelBevegerSeg ? 0 : 1)
+            .offset(x: sidepanelSkjult ? -panelbredde : 0)
             .allowsHitTesting(!sidepanelSkjult)
             .accessibilityHidden(sidepanelSkjult)
             .zIndex(1)
-
-            TVSider(valgt: $valgt, tilListe: {}, bred: true, sidepanelBevegerSeg: sidepanelBevegerSeg)
-                .frame(maxWidth: .infinity)
-                .overlay(alignment: .topLeading) {
-                    TVGlassKnapp(ikon: "sidebar.leading", navn: "Vis stedslisten", storrelse: 46, handling: byttSidepanel)
-                        .padding(.leading, 16).padding(.top, 12)
-                        .opacity(sidepanelSkjult ? 1 : 0)
-                        .allowsHitTesting(sidepanelSkjult)
-                        .accessibilityHidden(!sidepanelSkjult)
-                }
         }
+        // Bind animasjonen til visningstilstanden også her, slik at ramme og offset får samme
+        // animasjon selv om et annet varsel fra lagring eller værdata kommer i samme oppdatering.
+        .animation(reduserBevegelse ? nil : sidepanelAnimasjon, value: sidepanelSkjult)
         .id(tempEnhet + vindEnhet)
         .background(Color(hex: "#1a1f27").ignoresSafeArea())
     }
@@ -112,19 +125,22 @@ struct TVRot: View {
             }
             return
         }
-        // Samme native SwiftUI-fjær styrer både sidepanelets posisjon og værinnholdets bredde.
+        // Den samme SwiftUI-fjæren styrer panelets forskyvning og værvisningens ramme.
         // Bakgrunnen og symbolene får hvile til layouten er ferdig. Nytt trykk kan snu fjæra underveis.
         sidepanelBevegerSeg = true
-        #if targetEnvironment(macCatalyst)
-        let bevegelse = Animation.smooth(duration: 0.35, extraBounce: 0)
-        #else
-        let bevegelse = Animation.smooth(duration: sidepanelSkjult ? 0.72 : 0.66, extraBounce: 0)
-        #endif
-        withAnimation(bevegelse, completionCriteria: .removed) {
+        withAnimation(sidepanelAnimasjon, completionCriteria: .removed) {
             sidepanelSkjult.toggle()
         } completion: {
             if generasjon == sidepanelGenerasjon { sidepanelBevegerSeg = false }
         }
+    }
+
+    private var sidepanelAnimasjon: Animation {
+        #if targetEnvironment(macCatalyst)
+        return .smooth(duration: 0.35, extraBounce: 0)
+        #else
+        return .smooth(duration: 0.72, extraBounce: 0)
+        #endif
     }
 
     /// iPhone (og smale vinduer): lista under, stedet over hele skjermen.
@@ -156,32 +172,5 @@ struct TVRot: View {
                     dekkLista = false
                 }
         }
-    }
-}
-
-
-/// Ett animert mål styrer plasseringen av begge delene. Værvisningen får den faktiske tilgjengelige
-/// bredden i hvert steg, i stedet for at en fjernet visning endrer HStack-oppsettet med én gang.
-private struct TVSidepanelLayout: Layout {
-    let panelbredde: CGFloat
-    var apning: CGFloat
-
-    var animatableData: CGFloat {
-        get { apning }
-        set { apning = newValue }
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        proposal.replacingUnspecifiedDimensions()
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard subviews.count == 2 else { return }
-        let bredde = Swift.min(panelbredde, bounds.width)
-        let synlig = bredde * Swift.min(1, Swift.max(0, apning))
-        subviews[0].place(at: CGPoint(x: bounds.minX + synlig - bredde, y: bounds.minY),
-                          anchor: .topLeading, proposal: ProposedViewSize(width: bredde, height: bounds.height))
-        subviews[1].place(at: CGPoint(x: bounds.minX + synlig, y: bounds.minY),
-                          anchor: .topLeading, proposal: ProposedViewSize(width: Swift.max(0, bounds.width - synlig), height: bounds.height))
     }
 }

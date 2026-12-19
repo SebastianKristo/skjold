@@ -1006,14 +1006,29 @@ private struct TVDashbordNormalrad: LayoutValueKey {
 private struct TVDashbordRutenett: Layout {
     private let avstand: CGFloat = 12
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    // Mål hvert kort én gang for måling og plassering ved samme bredde. Behold ikke
+    // gamle mål mellom plasseringspass: dagsvarsel, tekststørrelse og data kan endres.
+    struct Cache {
+        var bredde: CGFloat? = nil
+        var rammer: [CGRect] = []
+    }
+
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+
+    func updateCache(_ cache: inout Cache, subviews: Subviews) { cache = Cache() }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
         let bredde = endeligBredde(proposal.width)
         let rammer = rammer(bredde: bredde, subviews: subviews)
+        cache = Cache(bredde: bredde, rammer: rammer)
         return CGSize(width: bredde, height: rammer.map(\.maxY).max() ?? 0)
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let plasser = rammer(bredde: endeligBredde(bounds.width), subviews: subviews)
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        let bredde = endeligBredde(bounds.width)
+        let plasser = cache.bredde == bredde && cache.rammer.count == subviews.count
+            ? cache.rammer : rammer(bredde: bredde, subviews: subviews)
+        cache = Cache()
         for (s, r) in zip(subviews, plasser) {
             s.place(at: CGPoint(x: bounds.minX + r.minX, y: bounds.minY + r.minY),
                     anchor: .topLeading, proposal: ProposedViewSize(width: r.width, height: r.height))
