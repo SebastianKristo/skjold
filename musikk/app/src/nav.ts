@@ -1,3 +1,4 @@
+import { androidFaneSti } from './brettLayout';
 import { Platform } from 'react-native';
 import { IS_MAC } from '../modules/klang-airplay';
 import { router } from 'expo-router';
@@ -22,11 +23,12 @@ export function setCurrentTab(g: string | undefined) {
 
 /** Åpne en side i fanen du står i. */
 export function go(path: string) {
-  router.push((NATIVE_TABS ? `/(${group})${path}` : path) as never);
+  router.push((NATIVE_TABS || Platform.OS === 'android' ? `/(${group})${path}` : path) as never);
 }
 
 /** Bytt fane. */
 export function goTab(tab: TabName) {
   const root = TAB_ROOT[tab];
+  if (Platform.OS === 'android') return router.navigate(androidFaneSti(root) as never);
   router.navigate((NATIVE_TABS ? `/(${tab})${root === '/' ? '' : root}` : root) as never);
 }

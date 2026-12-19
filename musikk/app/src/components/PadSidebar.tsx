@@ -12,6 +12,7 @@ import { Icon } from './Icon';
 import { Pressable } from './Trykk';
 import { Cover, IconButton, T } from './ui';
 
+export const PadSidebarVisible = createContext(false);
 export const OpenPadSidebar = createContext<(() => void) | null>(null);
 
 const tabs = [
@@ -22,14 +23,14 @@ const tabs = [
   ['search', 'Søk', 'search'],
 ] as const;
 
-export function PadSidebar({ width, close }: { width: number; close: () => void }) {
+export function PadSidebar({ close }: { close: () => void }) {
   const insets = useSafeAreaInsets();
   const version = useLibraryVersion();
   const lists = useQuery(() => api.playlists(), [version]);
   const segments = useSegments() as string[];
   const library = (path: string) => router.navigate(('/(library)/' + path) as never);
   return (
-    <View style={[s.panel, { width, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8 }]}>
+    <View style={[s.panel, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8 }]}>
       <View style={s.row}>
         <AppMark size={28} />
         <T size={20} weight="bold" style={{ flex: 1 }}>Musikk</T>
@@ -66,8 +67,8 @@ export function PadSidebar({ width, close }: { width: number; close: () => void 
 }
 
 const s = StyleSheet.create({
-  panel: { paddingHorizontal: 12, backgroundColor: '#222225' },
+  panel: { flex: 1, paddingHorizontal: 12 },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, minHeight: 48, gap: 12, borderRadius: 16 },
-  selected: { backgroundColor: '#37373a' },
+  selected: { backgroundColor: 'rgba(255,255,255,0.11)' },
   star: { width: 32, height: 32, borderRadius: 8, backgroundColor: '#8255d7', alignItems: 'center', justifyContent: 'center' },
 });

@@ -1,3 +1,4 @@
+import { podkastOmslag } from '../src/brettLayout';
 import { lukkSpiller, slippSpiller, sveipNed } from '../src/lukkSpiller';
 import { SIDEBAR_SPACE, useSidebarOpen } from '../src/components/Shell';
 import { ArtistAlbum } from '../src/components/ArtistAlbum';
@@ -197,7 +198,12 @@ function PlayerBody() {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [lyricsY, setLyricsY] = useState(0);
   const wide = width >= 900;
-  const coverSize = Math.min(width - 48, height * 0.44, 560);
+  const [kontrollHoyde, settKontrollHoyde] = useState(0);
+  const podkast = Platform.OS === 'ios' && !wide && height > width && !!t?.podcast;
+  const maksOmslag = Math.min(width - 48, height * 0.44, 560);
+  // Toppknapper (44) og innvendig luft (6 + 12). Mål på nytt når hopp-raden endres.
+  const plass = height - insets.top - insets.bottom - 44 - 6 - 12;
+  const coverSize = podkast ? podkastOmslag(maksOmslag, plass, kontrollHoyde) : maksOmslag;
 
   // Dra nedover på toppen eller omslaget for å lukke (som i Spotify og YT Music).
   // Dra ned for å lukke: siden følger fingeren når du står øverst, og lukkes om du drar langt eller fort nok.
@@ -309,11 +315,12 @@ function PlayerBody() {
           </View>
 
           <View style={[{ flex: 1, justifyContent: 'center' }, wide && { flexDirection: 'row', alignItems: 'center', gap: 56 }]}>
-            <View style={{ alignItems: 'center', paddingVertical: 18 }}>
+            <View style={{ alignItems: 'center', paddingVertical: podkast ? 12 : 18 }}>
               <PusteOmslag t={t} size={coverSize} playing={st.playing} />
             </View>
 
-            <View style={wide ? { flex: 1, maxWidth: 560 } : undefined}>
+            <View style={wide ? { flex: 1, maxWidth: 560 } : undefined}
+              onLayout={podkast ? e => settKontrollHoyde(Math.ceil(e.nativeEvent.layout.height)) : undefined}>
               {/* Tittel (YT: pil til albumet) og favoritt (Spotify: hake) */}
               <View style={s.titleRow}>
                 <View style={{ flex: 1, minWidth: 0 }}>

@@ -3,7 +3,7 @@ import { ScrollView, type ScrollViewProps } from 'react-native';
 import Animated, { cancelAnimation, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedStyle, useReducedMotion, useScrollOffset, useSharedValue, withSpring } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { thud } from '../haptics';
-import { motstand, TERSKEL } from './drag';
+import { fangTopp, motstand, TERSKEL } from './drag';
 
 // Behold ScrollView, oppdateringsdraget og Screen sine hendelser. Bare innholdet
 // under fingeren bremses. Ingen egen pan-gest som kan stjele volum eller spoling.
@@ -15,8 +15,25 @@ export const SpillerRull = forwardRef<ComponentRef<typeof ScrollView>, ScrollVie
   const bremser = useSharedValue(false);
   const forskyvning = useSharedValue(0);
   const retur = useSharedValue(-1);
+  const drar = useSharedValue(false);
+  const oppover = useSharedValue(false);
+  const start = useSharedValue(0);
+  const tilTopp = (pos: number) => {
+    'worklet';
+    retur.value = pos;
+    retur.value = withSpring(0, { duration: 320, dampingRatio: 0.84, overshootClamping: true });
+  };
 
-  useAnimatedReaction(() => y.value, pos => {
+  useAnimatedReaction(() => y.value, (pos, sist) => {
+    if (sist != null && pos !== sist && retur.value < 0 && !fri) {
+      if (pos <= 0) oppover.value = false;
+      else if (drar.value) oppover.value = pos < sist;
+      else if (oppover.value && fangTopp(pos, sist)) {
+        // Et langt sveip kan nå toppen først etter at fingeren er sluppet.
+        oppover.value = false;
+        tilTopp(pos);
+      }
+    }
     if (!bremser.value) return;
     forskyvning.value = motstand(pos);
     if (pos >= TERSKEL) {
@@ -33,6 +50,9 @@ export const SpillerRull = forwardRef<ComponentRef<typeof ScrollView>, ScrollVie
   return <ScrollView {...props} ref={rull} scrollEventThrottle={16}
     onScrollBeginDrag={e => {
       props.onScrollBeginDrag?.(e);
+      drar.value = true;
+      oppover.value = false;
+      start.value = e.nativeEvent.contentOffset.y;
       const paVeiTilbake = retur.value > 0;
       cancelAnimation(retur);
       retur.value = -1;
@@ -40,15 +60,20 @@ export const SpillerRull = forwardRef<ComponentRef<typeof ScrollView>, ScrollVie
     }}
     onScrollEndDrag={e => {
       props.onScrollEndDrag?.(e);
-      if (!bremser.value) return;
-      bremser.value = false;
+      drar.value = false;
       const pos = e.nativeEvent.contentOffset.y;
-      if (pos >= TERSKEL) thud();
-      if (pos > 0 && pos < TERSKEL) {
-        retur.value = pos;
-        retur.value = withSpring(0, { duration: 320, dampingRatio: 0.74, overshootClamping: true });
+      if (!bremser.value) {
+        if (!fri && oppover.value && fangTopp(pos, start.value)) tilTopp(pos);
+        return;
       }
+      bremser.value = false;
+      if (pos >= TERSKEL) thud();
+      if (pos > 0 && pos < TERSKEL) tilTopp(pos);
       forskyvning.value = withSpring(0, { duration: 320, dampingRatio: 0.74, overshootClamping: true });
+    }}
+    onMomentumScrollEnd={e => {
+      oppover.value = false;
+      props.onMomentumScrollEnd?.(e);
     }}>
     <Animated.View style={stil}>{props.children}</Animated.View>
   </ScrollView>;

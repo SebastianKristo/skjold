@@ -1,11 +1,18 @@
+import { useMainWidth } from '../../../src/components/Shell';
+import { TopActions } from '../../../src/components/TopBar';
+import { usePlayerValue } from '../../../src/player';
+import { NATIVE_TABS } from '../../../src/nav';
+import { panelRom } from '../../../src/brettLayout';
+import { EnhetPanel } from '../../../src/skjold/EnhetPanel';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OpenPadSidebar } from '../../../src/components/PadSidebar';
 import { AndreSpillere } from '../../../src/skjold/AndreSpillere';
 import { getItem, setItem } from '../../../src/storage';
 import { festetRom, veksleFeste } from '../../../src/skjold/romvalg';
 import { Romoversikt } from '../../../src/skjold/Romoversikt';
 import { useContext, useCallback, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { Platform, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Stack, router, useFocusEffect } from 'expo-router';
 import { Glass } from '../../../src/components/Glass';
 import { Screen } from '../../../src/components/Screen';
 import { Button, Empty, IconButton, Loading, T } from '../../../src/components/ui';
@@ -53,6 +60,9 @@ export default function SkjoldFane() {
 
   const rang = (r: EnhetRad) => r.id && festet?.includes(r.id) ? festet.indexOf(r.id) : Infinity;
   const rader = useMemo(() => [...(q.data ?? [])].sort((a, b) => rang(a) - rang(b)), [q.data, festet]);
+  const [valgt, velg] = useState('');
+  const rom = panelRom(useMainWidth(), NATIVE_TABS && Platform.OS === 'ios' && Platform.isPad && api.loggedIn, rader, valgt);
+  useEffect(() => { if (rom) velg(rom.vert); }, [rom?.vert]);
   if (!LAN_SOK) {
     return (
       <Screen title="Skjold">
@@ -61,14 +71,11 @@ export default function SkjoldFane() {
     );
   }
 
-  return (
-    <Screen
-      hideHeader
-      onRefresh={() => { setTrakk(true); q.reload(); }}
-      refreshing={trakk}
-    >
+  const oppdater = () => { setTrakk(true); q.reload(); };
+  const liste = (
+    <>
       <View style={s.topp}>
-        {openSidebar ? <IconButton icon="sidebar" label="Vis sidemeny" onPress={openSidebar} /> : null}
+        {!rom && openSidebar ? <IconButton icon="sidebar" label="Vis sidemeny" onPress={openSidebar} /> : null}
         <T weight="extrabold" size={30} style={{ flex: 1, letterSpacing: -0.9 }}>Skjold</T>
         <Glass interactive radius={22} style={{ width: 44, height: 44 }}>
           <IconButton icon="plus" size={30} label="Legg til Skjold-enhet" onPress={leggTil} />
@@ -88,9 +95,46 @@ export default function SkjoldFane() {
           </T>
         </Empty>
       ) : null}
-      {rader.length > 0 && <Romoversikt rader={rader} festet={festet} fest={fest} oppdater={q.reload} />}
+      {rader.length > 0 && <Romoversikt valgtVert={rom?.vert} onVelg={rom ? r => velg(r.vert) : undefined} rader={rader} festet={festet} fest={fest} oppdater={q.reload} />}
       <AndreSpillere oppdatert={q.data} />
-    </Screen>
+    </>
+  );
+  if (!rom) return <Screen hideHeader onRefresh={oppdater} refreshing={trakk}>{liste}</Screen>;
+  return <Romkolonner vert={rom.vert}>
+    <View style={{ flex: 46, minWidth: 0 }}>
+      <ScrollView contentInsetAdjustmentBehavior="never"
+        refreshControl={<RefreshControl refreshing={trakk} onRefresh={oppdater} />}>
+        {liste}
+      </ScrollView>
+    </View>
+  </Romkolonner>;
+}
+
+function Romkolonner({ vert, children }: { vert: string; children: React.ReactNode }) {
+  const openSidebar = useContext(OpenPadSidebar);
+  const { bottom } = useSafeAreaInsets();
+  const mini = usePlayerValue(s => s.queue.length > 0);
+  return (
+    <View style={{ flex: 1, flexDirection: 'row', paddingTop: 10, paddingRight: 20, paddingBottom: bottom + (mini ? 82 : 10) }}>
+      <Stack.Screen options={{
+        headerShown: true, headerTransparent: false, headerLargeTitle: false, title: '',
+        headerStyle: { backgroundColor: colors.bg },
+        unstable_headerLeftItems: () => [
+          ...(openSidebar ? [{ type: 'button' as const, label: 'Vis sidemeny',
+            icon: { type: 'sfSymbol' as const, name: 'sidebar.left' as const }, onPress: openSidebar }] : []),
+          { type: 'custom', element: <T size={22} weight="bold">Skjold</T>, hidesSharedBackground: true },
+        ],
+        unstable_headerRightItems: () => [{ type: 'custom', hidesSharedBackground: true,
+          element: <Glass interactive radius={22} tint="rgba(28,28,28,0.55)" style={{ height: 44, paddingHorizontal: 12, justifyContent: 'center' }}>
+            <TopActions />
+          </Glass> }],
+      }} />
+      {children}
+      <View style={{ flex: 54, minWidth: 0, borderRadius: 30, overflow: 'hidden', backgroundColor: colors.surface,
+        borderWidth: 1, borderColor: colors.line, paddingTop: 12 }}>
+        <EnhetPanel key={vert} vert={vert} panel />
+      </View>
+    </View>
   );
 }
 

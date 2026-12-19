@@ -17,15 +17,17 @@ import { VolumLinje } from './ui';
 
 type Kort = ReturnType<typeof romkort<EnhetRad>>[number];
 type Props = {
+  valgtVert?: string;
+  onVelg?: (rom: EnhetRad) => void;
   rader: EnhetRad[];
   festet: string[] | null;
   fest: (id: string) => void;
   oppdater: () => void;
 };
 const spiller = (r: EnhetRad) => r.status?.lyrionSpiller || '';
-const apne = (r: EnhetRad) => router.push(('/skjold-enhet?vert=' + encodeURIComponent(r.vert)) as never);
+const apneSide = (r: EnhetRad) => router.push(('/skjold-enhet?vert=' + encodeURIComponent(r.vert)) as never);
 
-export function Romoversikt({ rader, festet, fest, oppdater }: Props) {
+export function Romoversikt({ valgtVert, onVelg: apne = apneSide, rader, festet, fest, oppdater }: Props) {
   const synk = useQuery(async () => {
     const servere = new Set(rader.filter(spiller).map(r => r.status!.lyrionServer).filter(Boolean));
     const kart = new Map<string, Gruppe[]>();
@@ -100,7 +102,8 @@ export function Romoversikt({ rader, festet, fest, oppdater }: Props) {
       const linje = (x: EnhetRad) => x.status?.pa && <VolumLinje rom={x.navn}
         verdi={x.status.volum} deaktivert={opptatt || x.status.demp || !volum}
         onSlipp={v => void juster(k, v, x)} />;
-      return <View key={key} style={[s.kort, { backgroundColor: romfarge(r.produkt) }, aktiv && s.aktiv]}>
+      return <View key={key} style={[s.kort, { backgroundColor: romfarge(r.produkt) }, aktiv && s.aktiv,
+        !!valgtVert && rom.some(x => x.vert === valgtVert) && s.valgt]}>
         <View style={s.rad}>
           <Pressable accessibilityRole="button" style={[s.rad, s.fleks, s.trykk]} onPress={gruppe ? veksle : () => apne(r)}
             accessibilityLabel={gruppe ? 'Vis rom i ' + navn : 'Åpne ' + r.navn}>
@@ -116,7 +119,7 @@ export function Romoversikt({ rader, festet, fest, oppdater }: Props) {
           </View> : null}
         </View>
         <View style={s.rad}>
-          <View style={[s.fleks, { gap: 8 }]}>
+          <View style={[s.fleks, { gap: valgtVert ? 2 : 8 }]}>
             <View style={s.rad}>
               {!!st?.omslag && <Image source={{ uri: st.omslag }} style={s.bilde} />}
               <T size={13} color={colors.textDim} numberOfLines={1} style={s.fleks}>
@@ -141,7 +144,7 @@ export function Romoversikt({ rader, festet, fest, oppdater }: Props) {
           </View>
           <Pressable style={{ width: '40%', maxWidth: 180 }} onPress={() => apne(r)}
             accessibilityRole="button" accessibilityLabel={'Åpne ' + r.navn}>
-            <Produktbilde produkt={r.produkt} bredde={180} hoyde={86} />
+            <Produktbilde produkt={r.produkt} bredde={180} hoyde={valgtVert ? 64 : 86} />
           </Pressable>
         </View>
         {!gruppe ? linje(r) : <>
@@ -303,6 +306,7 @@ const s = StyleSheet.create({
   trykk: { minHeight: 44 },
   mono: { fontFamily: fonts.mono },
   kort: { backgroundColor: colors.surface, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 16, paddingVertical: 6 },
+  valgt: { borderColor: colors.teal, backgroundColor: '#1E3333', borderWidth: 2, paddingHorizontal: 15, paddingVertical: 5 },
   aktiv: { borderColor: colors.teal + '55' },
   sone: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 12, minHeight: 44 },
   bilde: { width: 20, height: 20, backgroundColor: colors.bgDeep + '70', borderRadius: 5, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },

@@ -1,5 +1,7 @@
 import { padPanel } from '../../src/brettLayout';
-import { PadSidebar, OpenPadSidebar } from '../../src/components/PadSidebar';
+import { Split } from 'react-native-screens/experimental';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { PadSidebarVisible, PadSidebar, OpenPadSidebar } from '../../src/components/PadSidebar';
 import { useEffect, useState } from 'react';
 import { api } from '../../src/api';
 import { useAuth } from '../../src/hooks';
@@ -49,12 +51,12 @@ function NativeTabsLayout() {
   // iPad: egen kapsel midt nederst (Apple Music); iPhone: systemets minispiller over fanelinjen.
   const pad = Platform.OS === 'ios' && Platform.isPad;
   const { width } = useWindowDimensions();
+  const [mounted, mount] = useState(false);
   const [sidebar, setSidebar] = useState(false);
   const available = padPanel(width, pad && !enhet);
   const panel = sidebar ? available : 0;
-  return (
-    <View style={{ flex: 1, flexDirection: 'row' }}>
-      {panel > 0 ? <PadSidebar width={panel} close={() => setSidebar(false)} /> : null}
+  const content = (
+    <PadSidebarVisible.Provider value={panel > 0}>
       <OpenPadSidebar.Provider value={available > 0 && !panel ? () => setSidebar(true) : null}>
         <MainWidth.Provider value={width - panel}>
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -92,6 +94,28 @@ function NativeTabsLayout() {
           </View>
         </MainWidth.Provider>
       </OpenPadSidebar.Provider>
+    </PadSidebarVisible.Provider>
+  );
+  if (!pad) return content;
+
+  // UIKit beholder samme sekundærkolonne også mens menyen er skjult.
+  const sidebarWidth = available || 290;
+  // Monter først når verten er i vinduet. Ellers kan UIKit miste første kolonneoppdatering.
+  return (
+    <View collapsable={false} style={{ flex: 1, backgroundColor: colors.bg }} onLayout={() => mount(true)}>
+      {mounted && <Split.Host preferredSplitBehavior="tile" primaryBackgroundStyle="sidebar"
+        preferredDisplayMode={panel ? 'oneBesideSecondary' : 'secondaryOnly'}
+        topColumnForCollapsing="secondary" displayModeButtonVisibility="never"
+        presentsWithGesture={false} colorScheme="dark"
+        columnMetrics={{ minimumPrimaryColumnWidth: sidebarWidth, maximumPrimaryColumnWidth: sidebarWidth,
+          preferredPrimaryColumnWidthOrFraction: sidebarWidth }}>
+        <Split.Column>
+          <SafeAreaProvider>
+            {panel > 0 ? <PadSidebar close={() => setSidebar(false)} /> : null}
+          </SafeAreaProvider>
+        </Split.Column>
+        <Split.Column><SafeAreaProvider>{content}</SafeAreaProvider></Split.Column>
+      </Split.Host>}
     </View>
   );
 }

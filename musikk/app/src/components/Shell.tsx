@@ -1,10 +1,10 @@
-import { androidLayout } from '../brettLayout';
+import { androidFaneSti, androidLayout } from '../brettLayout';
 import { useLibraryVersion } from '../libraryVersion';
 import { DEFAULT_LOGO } from '../logos';
 import { useDictation } from './SearchField';
 import { toast } from '../toast';
 import { select, success, tap, thud } from '../haptics';
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
 import { Animated, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { Pressable } from './Trykk';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -180,13 +180,14 @@ function AndroidShell({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const hasTrack = usePlayerValue((s) => s.queue.length > 0);
   const { rail, railWidth, contentWidth } = androidLayout(width, insets.left, insets.right, enhet);
+  const innerInsets = useMemo(() => rail && insets.left ? { ...insets, left: 0 } : insets, [insets, rail]);
   const inset = enhet ? insets.bottom : insets.bottom + (rail ? 0 : NAV_H) + (hasTrack ? M3_MINI + 12 : 0) + 8;
   return (
     <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg }}>
       {rail && <M3NavRail width={railWidth} />}
       <View style={{ flex: 1 }}>
         {/* Skinnen tar venstre kant, så sidene skal ikke legge på mer der. */}
-        <SafeAreaInsetsContext.Provider value={rail ? { ...insets, left: 0 } : insets}>
+        <SafeAreaInsetsContext.Provider value={innerInsets}>
           <MainWidth.Provider value={contentWidth}>
             <BottomInset.Provider value={inset}>{children}</BottomInset.Provider>
           </MainWidth.Provider>
@@ -232,7 +233,7 @@ function M3Tab({ n, active, rail }: { n: (typeof TABS)[number]; active: boolean;
   }, [active, grow]);
   return (
     // Fanebytte: valg-dunk (lett), ikke det vanlige trykkdunket.
-    <Pressable onPress={() => { if (!active) select(); router.navigate(n.href as never); }} style={rail ? s.m3RailTab : s.m3Tab} android_ripple={{ color: 'rgba(255,255,255,0.08)', borderless: true, radius: 36 }} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={n.label}>
+    <Pressable onPress={() => { if (!active) select(); router.navigate(androidFaneSti(n.href) as never); }} style={rail ? s.m3RailTab : s.m3Tab} android_ripple={{ color: 'rgba(255,255,255,0.08)', borderless: true, radius: 36 }} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={n.label}>
       <View style={s.m3IconWrap}>
         <Animated.View style={[StyleSheet.absoluteFill, s.m3Indicator, { opacity: grow, transform: [{ scaleX: grow.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }]} />
         <Icon name={n.icon} size={24} color={active ? colors.accent : M3.variant} strokeWidth={active ? 2.5 : 2} />
@@ -307,7 +308,7 @@ function TopSearchBar() {
           {NAV_TABS.filter((t) => !(sidebarOpen && t.href === '/library')).map((t) => {
             const on = t.match(path);
             return (
-              <Pressable key={t.href} onPress={() => router.navigate(t.href as never)} style={(st) => [s.topNavItem, kompakt && { paddingHorizontal: 9 }, on ? s.topNavOn : (st as { hovered?: boolean }).hovered ? s.topNavHover : null]} accessibilityRole="link" accessibilityState={{ selected: on }}>
+              <Pressable key={t.href} onPress={() => router.navigate((Platform.OS === 'android' ? androidFaneSti(t.href) : t.href) as never)} style={(st) => [s.topNavItem, kompakt && { paddingHorizontal: 9 }, on ? s.topNavOn : (st as { hovered?: boolean }).hovered ? s.topNavHover : null]} accessibilityRole="link" accessibilityState={{ selected: on }}>
                 <T weight={on ? 'bold' : 'semibold'} size={15} color={on ? colors.bgDeep : colors.text}>{t.label}</T>
               </Pressable>
             );

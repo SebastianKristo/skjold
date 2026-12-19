@@ -1,3 +1,7 @@
+import { useEffect } from 'react';
+import { Platform } from 'react-native';
+import { Tabs } from 'expo-router/js-tabs';
+import { setCurrentTab } from '../../src/nav';
 import { api } from '../../src/api';
 import { useAuth } from '../../src/hooks';
 import { lokalEnhetsside } from '../../src/skjold/lokal';
@@ -13,7 +17,27 @@ export default function MainLayout() {
   const sti = useSegments();
   // Ikke start bibliotek, spiller eller serveravhengige faner i lokal modus.
   if (!api.loggedIn) return lokalEnhetsside(sti, LAN_SOK) ? <Slot /> : null;
-  return <MusikkLayout />;
+  return Platform.OS === 'android' ? <AndroidFaner /> : <MusikkLayout />;
+}
+
+// Shell tegner både sideskinnen og bunnlinjen. Samme navigator blir stående
+// når Fold åpnes. Bare undersidene inne i hver fane bruker stabelovergang.
+function AndroidFaner() {
+  const gruppe = (useSegments() as string[])[1];
+  useEffect(() => setCurrentTab(gruppe), [gruppe]);
+  return (
+    <Shell>
+      <Tabs backBehavior="history" tabBar={() => null}
+        screenOptions={{ headerShown: false, animation: 'none', lazy: true, sceneStyle: { backgroundColor: colors.bg } }}>
+        <Tabs.Screen name="(home)" />
+        <Tabs.Screen name="(library)" />
+        <Tabs.Screen name="(podcasts)" />
+        <Tabs.Screen name="(skjold)" />
+        <Tabs.Screen name="(search)" />
+        <Tabs.Screen name="(new)" />
+      </Tabs>
+    </Shell>
+  );
 }
 
 function MusikkLayout() {
