@@ -12,12 +12,39 @@ struct KalSettings35View: View {
     @MainActor private var s: KalStore { KalStore.shared }
 
     @State private var confirmLogout = false
+    @State private var query = ""
+    @AppStorage("kal.monthAgenda") private var agenda = true
+
+    private enum Topic: String, CaseIterable {
+        case account = "Konto og sikkerhet profil server enheter logg ut QR passord"
+        case connections = "Kontoer og synk Google Outlook iCloud Home Assistant"
+        case calendars = "Kalendere farger legg til abonnement"
+        case display = "Visning og utseende tema lys mørk ukenummer vær iPad uke måned tidslinje dagsliste åpne i"
+        case defaults = "Nye hendelser standardkalender varighet standardvarsel"
+        case alerts = "Varsler påminnelser reisetid bursdager studiefrister testvarsel"
+        case widgets = "Widgeter widgets hjemskjerm"
+        case subjects = "Fagfarger skole studie"
+        case glimt = "Glimt stemme brief"
+        case about = "Om Kalender versjon nyheter oppdatering personvern"
+    }
+
+    private var results: Set<Topic> {
+        let terms = query.split(whereSeparator: { $0.isWhitespace })
+        return Set(Topic.allCases.filter { topic in
+            if topic == .widgets && KalEmbed84.on { return false }
+            return terms.allSatisfy { topic.rawValue.localizedStandardContains(String($0)) }
+        })
+    }
 
     var body: some View {
         KalSrv47Host {
             NavigationStack {
                 page("Innstillinger") {
-                    Section {
+                    let found = results
+                    if found.isEmpty {
+                        ContentUnavailableView.search(text: query).listRowBackground(Color.clear)
+                    }
+                    if found.contains(.account) {
                         Button { s.settingsAccountOpen = true } label: {
                             HStack {
                                 profile
@@ -26,64 +53,71 @@ struct KalSettings35View: View {
                                     .accessibilityHidden(true)
                             }.contentShape(Rectangle())
                         }.buttonStyle(.plain)
-                        action("Kontoer og synk", "arrow.triangle.2.circlepath", s.openAccounts)
+                            .listRowBackground(t.card)
                     }
-                    .listRowBackground(t.card)
-
                     Section("Kalender") {
-                        action("Kalendere", "calendar", s.openCals39, detail: calendarCount)
-                        KalDefCal46Row()
-                        NavigationLink {
-                            page("Visning og utseende") { display }
-                        } label: {
-                            LabeledContent {
-                                Text(themeName)
-                            } label: { Label("Visning og utseende", systemImage: "paintpalette") }
-                        }
-                    }
-                    .listRowBackground(t.card)
-
-                    Section("Nye hendelser") {
-                        choice("Varighet", "clock", String(s.defDur),
-                               [("30","30 min"), ("60","1 t"), ("90","1,5 t"), ("120","2 t")]) { value in
-                            guard let minutes = Int(value) else { return }
-                            s.defDur = minutes
-                            s.savePrefs(["defaultDuration": minutes])
-                        }
-                        choice("Standardvarsel", "bell", String(s.defRemRaw),
-                               KalD.remOptions.map { (String($0.0 ?? -1), $0.1) }) { value in
-                            guard let minutes = Int(value) else { return }
-                            s.defRemRaw = minutes
-                            s.savePrefs(["defaultReminder": KalCalAPI35.remToServer(minutes)])
-                        }
-                    }
-                    .listRowBackground(t.card)
-
-                    Section {
-                        NavigationLink {
-                            page("Varsler") {
-                                Section {
-                                    KalTestRow41()
-                                    notifications
-                                }.listRowBackground(t.card)
-                            }
-                        } label: { Label("Varsler", systemImage: "bell.badge") }
-                        if !KalEmbed84.on {
+                        if found.contains(.display) {
                             NavigationLink {
-                                page("Widgeter") { KalWSettings70().listRowBackground(t.card) }
-                            } label: { Label("Widgeter", systemImage: "rectangle.grid.2x2") }
+                                page("Visning og utseende") { display }
+                            } label: {
+                                LabeledContent {
+                                    Text(themeName)
+                                } label: { Label("Visning og utseende", systemImage: "paintpalette") }
+                            }
                         }
-                        NavigationLink {
-                            page("Fagfarger") { KalFagSettings37().listRowBackground(t.card) }
-                        } label: { Label("Fagfarger", systemImage: "graduationcap") }
-                        action("Glimt", "sparkles", s.openGlimtSettings)
-                    }
-                    .listRowBackground(t.card)
-
+                        if found.contains(.defaults) {
+                            NavigationLink {
+                                page("Nye hendelser") {
+                                    Section("Standardvalg") {
+                                        KalDefCal46Row()
+                                        defaultChoices
+                                    }.listRowBackground(t.card)
+                                }
+                            } label: {
+                                LabeledContent {
+                                    Text(String(s.defDur) + " min")
+                                } label: { Label("Nye hendelser", systemImage: "calendar.badge.plus") }
+                            }
+                        }
+                        if found.contains(.alerts) {
+                            NavigationLink {
+                                page("Varsler") {
+                                    Section {
+                                        KalTestRow41()
+                                        notifications
+                                    }.listRowBackground(t.card)
+                                }
+                            } label: { Label("Varsler", systemImage: "bell.badge") }
+                        }
+                    }.listRowBackground(t.card)
+                    Section("Kalendere og kontoer") {
+                        if found.contains(.calendars) {
+                            action("Kalendere", "calendar", s.openCals39, detail: calendarCount)
+                        }
+                        if found.contains(.connections) {
+                            action("Kontoer og synk", "arrow.triangle.2.circlepath", s.openAccounts)
+                        }
+                        if found.contains(.subjects) {
+                            NavigationLink {
+                                page("Fagfarger") { KalFagSettings37().listRowBackground(t.card) }
+                            } label: { Label("Fagfarger", systemImage: "graduationcap") }
+                        }
+                    }.listRowBackground(t.card)
                     Section {
-                        NavigationLink { about } label: { Label("Om Kalender", systemImage: "info.circle") }
+                        if found.contains(.glimt) { action("Glimt", "sparkles", s.openGlimtSettings) }
+                        if found.contains(.widgets) {
+                            if !KalEmbed84.on {
+                                NavigationLink {
+                                    page("Widgeter") { KalWSettings70().listRowBackground(t.card) }
+                                } label: { Label("Widgeter", systemImage: "rectangle.grid.2x2") }
+                            }
+                        }
+                        if found.contains(.about) {
+                            NavigationLink { about } label: { Label("Om Kalender", systemImage: "info.circle") }
+                        }
                     }.listRowBackground(t.card)
                 }
+                .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Søk i innstillinger")
                 .navigationDestination(isPresented: Binding(get: { s.settingsAccountOpen }, set: { s.settingsAccountOpen = $0 })) {
                     account
                 }
@@ -98,6 +132,21 @@ struct KalSettings35View: View {
                 .task { if !s.settingsAccountOpen { await KalSec51Model.shared.loadPending() } }
             }
             .tint(t.acc)
+        }
+    }
+
+    @ViewBuilder private var defaultChoices: some View {
+        choice("Varighet", "clock", String(s.defDur),
+               [("30","30 min"), ("60","1 t"), ("90","1,5 t"), ("120","2 t")]) { value in
+            guard let minutes = Int(value) else { return }
+            s.defDur = minutes
+            s.savePrefs(["defaultDuration": minutes])
+        }
+        choice("Standardvarsel", "bell", String(s.defRemRaw),
+               KalD.remOptions.map { (String($0.0 ?? -1), $0.1) }) { value in
+            guard let minutes = Int(value) else { return }
+            s.defRemRaw = minutes
+            s.savePrefs(["defaultReminder": KalCalAPI35.remToServer(minutes)])
         }
     }
 
@@ -186,6 +235,7 @@ struct KalSettings35View: View {
                     s.tlStart = $0
                     s.savePrefs(["timelineStart": $0])
                 }
+                Toggle(isOn: $agenda) { Label("Dagsliste under måneden", systemImage: "list.bullet.below.rectangle") }
                 Toggle(isOn: Binding(get: { s.showWeeks }, set: {
                     s.showWeeks = $0
                     s.savePrefs(["weekNumbers": $0])
@@ -227,6 +277,7 @@ struct KalSettings35View: View {
     private var about: some View {
         page("Om Kalender") {
             Section {
+                KalBear(size: 86).frame(maxWidth: .infinity)
                 Text(KalUpdateInfo43.versionText).font(.headline)
                 Text("Kalenderdata lagres på hjemmeserveren din. Appen beholder en lokal kopi for bruk uten nett.")
                     .font(.subheadline).foregroundStyle(t.mut)

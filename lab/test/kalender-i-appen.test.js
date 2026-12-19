@@ -335,8 +335,10 @@ test('UserDefaults-nøkler: Kalender bruker kal*-nøkler; felles nøkler med Hom
   assert.deepEqual(shared, ['kal41.auto', 'kal41.external', 'kal41.local', 'kal41.now']);
   assert.deepEqual([...a].filter((k) => !/^kal/.test(k)), [], 'alle Kalender-nøkler starter med kal');
   assert.ok(!b.has('kal84_embed') || /AppStorage\("kal84_embed"\)/.test(read('FinansHub/Sources/KalenderInApp.swift')));
-  // Bildekatalogen: Kalender-koden bruker ingen navngitte bilder/farger (bare AppIcon/AccentColor i KalAssets).
+  // Bamsen ligger i felles kildemappe og skal pakkes i begge appene.
   const kal = KAL_DIRS.flatMap(swiftFiles).map((f) => read(f)).join('\n');
+  assert.match(kal, /Bundle\.main\.path\(forResource: "KalenderBamse", ofType: "png"\)/);
+  assert.ok(existsSync(join(IOS, 'Kalender/Sources/KalenderBamse.png')));
   assert.doesNotMatch(kal, /Image\("|Color\("|UIImage\(named/);
 });
 
@@ -390,7 +392,7 @@ test('fullskjerm uten «‹ Homelab»-linje; «Skjoldlab» øverst i menyen og k
   assert.match(read('FinansHub/Sources/AppWidgets.swift'), /if page == "kalender" \|\| page == "calendar" \{ Kal84Host\.shared\.direkte\(\) \}/);
   assert.match(read('FinansHub/Sources/BackgroundNotifications.swift'), /Kal84Host\.shared\.direkte\(\)\n\s+store\.paperGo\("kalender"\)/);
   const drawer = read('Kalender/Sources/KalDrawer.swift');
-  assert.match(drawer, /if let tilbake = KalEmbed84\.shared\.tilbake \{ homelabRow\(tilbake\) \}\n\s+HStack \{\n\s+Text\("Kalendere"\)/);
+  assert.match(drawer, /if let tilbake = KalEmbed84\.shared\.tilbake \{ homelabRow\(tilbake\) \}\s+HStack\(spacing: 12\) \{\s+KalBear\(size: 54\)/);
   assert.match(drawer, /Image\(systemName: "house"\)/);
   assert.match(drawer, /Text\("Skjoldlab"\)/);
   assert.match(drawer, /\.accessibilityLabel\("Tilbake til Skjoldlab"\)/);

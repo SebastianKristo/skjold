@@ -10,6 +10,23 @@ struct KalCals39View: View {
     @Environment(\.kal) private var t
     @MainActor private var s: KalStore { KalStore.shared }
 
+    private func groupName(_ c: KalCal) -> String {
+        switch c.source {
+        case "google": return "Google Kalender"
+        case "ha": return "Home Assistant"
+        case "ical": return "Abonnementer"
+        case "caldav": return "CalDAV"
+        default: return "Skjold"
+        }
+    }
+
+    private var groups: [String] {
+        s.cals39.reduce(into: [String]()) { result, c in
+            let name = groupName(c)
+            if !result.contains(name) { result.append(name) }
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -25,14 +42,19 @@ struct KalCals39View: View {
                 // Q34: forslaget om å slå sammen kalenderne (ja/nei) står også her.
                 KalMergeBanner(floating: false)
                 migrationBanner
-                VStack(spacing: 0) {
-                    ForEach(s.cals39) { (c: KalCal) in
-                        KalCalRow39(c: c, first: c.id == s.cals39.first?.id)
+                ForEach(groups, id: \.self) { source in
+                    let entries = s.cals39.filter { groupName($0) == source }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(source).font(.subheadline.bold()).foregroundStyle(t.mut).padding(.leading, 8)
+                        VStack(spacing: 0) {
+                            ForEach(entries) { c in
+                                KalCalRow39(c: c, first: c.id == entries.first?.id)
+                            }
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 2)
+                        .background(t.card, in: RoundedRectangle(cornerRadius: 20))
                     }
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 2)
-                .background(RoundedRectangle(cornerRadius: 22).fill(t.card))
                 Button(action: { s.openAdd39() }) {
                     Text("+ Legg til kalender").font(KalFont.ui(15, .bold)).foregroundStyle(t.ink)
                         .frame(maxWidth: .infinity).frame(height: 50)
