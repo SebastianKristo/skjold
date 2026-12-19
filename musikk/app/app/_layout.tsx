@@ -11,7 +11,7 @@ import * as SystemUI from 'expo-system-ui';
 import { LAN_SOK } from '../modules/klang-lan';
 import { lokalEnhetsside } from '../src/skjold/lokal';
 import { api } from '../src/api';
-import { loadOffline } from '../src/offline';
+import { loadOffline, startSmartSync } from '../src/offline';
 import { setupMonthlyRecap } from '../src/monthlyRecap';
 import { setupChromecast } from '../src/cast/setup';
 import { promptAndroidUpdate } from '../src/androidUpdate';
@@ -51,6 +51,9 @@ export default function RootLayout() {
   useAuth();
   const segments = useSegments();
   const lokal = lokalEnhetsside(segments, LAN_SOK);
+  useEffect(() => {
+    if (api.ready && api.loggedIn) return startSmartSync();
+  }, [api.ready, api.loggedIn, api.user?.id]);
   const onLogin = segments[0] === 'login';
 
   useEffect(() => {

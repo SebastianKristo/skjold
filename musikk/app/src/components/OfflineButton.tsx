@@ -1,10 +1,10 @@
-import { Alert, Platform, StyleSheet, View } from 'react-native';
+import { Alert, Platform, StyleSheet, Switch, View } from 'react-native';
 import { Pressable } from './Trykk';
 import Svg, { Circle } from 'react-native-svg';
 import { Icon } from './Icon';
 import { colors } from '../theme';
 import { OFFLINE_SUPPORTED, QUALITIES, formatBytes, useOffline, type CollectionKind } from '../offline';
-import { T } from './ui';
+import { Chip, T } from './ui';
 import type { Album, Playlist, Track } from '../types';
 
 function confirm(title: string, message: string, ok: string, onOk: () => void) {
@@ -84,6 +84,7 @@ export function OfflineStorage() {
   const off = useOffline();
   if (!OFFLINE_SUPPORTED) return null;
   const u = off.usage();
+  const smart = off.smartStatus();
   const q = off.quality();
   const total = u.bytes + u.free;
   const share = total > 0 ? Math.max(u.bytes ? 0.01 : 0, u.bytes / total) : 0;
@@ -98,6 +99,33 @@ export function OfflineStorage() {
       </View>
       <T size={12} color={colors.textFaint}>{formatBytes(u.free)} ledig på telefonen</T>
 
+      <View style={st.smart}>
+        <View style={st.rad}>
+          <Icon name="sparkle" color={colors.teal} size={20} />
+          <T weight="bold" size={16} style={{ flex: 1 }}>Smarte nedlastinger</T>
+          <Switch accessibilityLabel="Smarte nedlastinger" trackColor={{ true: colors.teal }}
+            value={Boolean(smart.periode)} onValueChange={on => off.settSmart(on ? 7 : undefined)} />
+        </View>
+        <T size={13} color={colors.textDim}>Nedlastede spillelister oppdateres automatisk når appen er åpen på Wi-Fi.</T>
+        <T size={13} color={colors.textDim}>Slå på for å lagre ekstra sanger du spiller ofte og nylig. Bare det smarte utvalget byttes ut.</T>
+        {smart.periode && <>
+          <View style={st.rad}>
+            {([7, 30] as const).map(d => <Chip key={d} label={d === 7 ? 'Siste uke' : 'Siste 30 dager'}
+              active={smart.periode === d} onPress={() => off.settSmart(d, smart.antall)} />)}
+          </View>
+          <T weight="semibold" size={13}>Maks antall sanger · {smart.klare} lagret</T>
+          <View style={st.rad}>
+            {[15, 30, 60, 100].map(n => <Chip key={n} label={String(n)} active={smart.antall === n}
+              onPress={() => off.settSmart(smart.periode, n)} />)}
+          </View>
+        </>}
+        <View style={st.rad}>
+          <T size={12} color={colors.textDim} style={{ flex: 1 }}>{smart.melding}</T>
+          <Pressable disabled={smart.synker} accessibilityRole="button" onPress={off.synkNa} style={{ paddingVertical: 13 }}>
+            <T size={13} weight="semibold" color={colors.teal}>Oppdater nå</T>
+          </Pressable>
+        </View>
+      </View>
       <T size={12} weight="semibold" color={colors.textDim} style={{ marginTop: 14, letterSpacing: 0.8 }}>KVALITET PÅ NYE NEDLASTINGER</T>
       <View style={{ gap: 8, marginTop: 8 }}>
         {QUALITIES.map((o) => {
@@ -122,6 +150,8 @@ export function OfflineStorage() {
 }
 
 const st = StyleSheet.create({
+  smart: { marginTop: 10, paddingTop: 14, gap: 10, borderTopColor: colors.line, borderTopWidth: StyleSheet.hairlineWidth },
+  rad: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   box: { marginHorizontal: 16, padding: 16, borderRadius: 18, backgroundColor: colors.surface, gap: 6 },
   bar: { height: 8, borderRadius: 4, backgroundColor: colors.surface3, overflow: 'hidden', marginTop: 4 },
   barFill: { height: '100%', borderRadius: 4, backgroundColor: colors.teal },
