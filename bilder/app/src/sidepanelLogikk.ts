@@ -11,9 +11,9 @@ export interface Sidepanelvalg {
 }
 
 /** Snarveiene som står under «Festede» første gang. */
-export const STANDARD_FESTEDE = ['favoritter', 'lagt-til', 'kart', 'personer', 'minner', 'redigert'];
+export const STANDARD_FESTEDE = ['favoritter', 'lagt-til', 'kart', 'videoer', 'skjermbilder', 'selfie', 'panorama', 'dokumenter', 'redigert'];
 
-export const STANDARD_SIDEPANEL: Sidepanelvalg = { skjult: false, lukket: ['delt'], festede: STANDARD_FESTEDE };
+export const STANDARD_SIDEPANEL: Sidepanelvalg = { skjult: false, lukket: ['album', 'delt', 'medier', 'mer'], festede: STANDARD_FESTEDE };
 
 /** Slå en verdi av eller på i en liste (ny liste, samme rekkefølge; nye legges sist). */
 export function veksle(liste: readonly string[], id: string): string[] {
@@ -31,4 +31,10 @@ export function lesSidepanel(v: unknown, kjente: readonly string[]): Sidepanelva
     lukket: liste(o.lukket) ?? STANDARD_SIDEPANEL.lukket,
     festede: festede ?? STANDARD_FESTEDE.filter((id) => kjente.includes(id)),
   };
+}
+
+/** Reserver plass til begge fanene og verktøyene også i delt visning. */
+export function ipadTopp(bredde: number, panel: boolean) {
+  const toRader = !panel && bredde < 950;
+  return { toRader, hoyde: toRader ? 132 : 80 };
 }
