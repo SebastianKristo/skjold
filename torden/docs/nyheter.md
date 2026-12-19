@@ -1,5 +1,9 @@
 # Skjold Torden – nytt
 
+## 0.10.15 (19.12.2026) · Bedre plass i rutenettet
+
+- **MET og ECMWF på iPad og Mac.** Sammenligningen blir bred og lav når det er plass. De neste fire dagene står ved siden av hverandre med temperatur, nedbør og avvik, slik at kortet kan fylle den ledige raden. Hele uka åpnes som før.
+
 ## 0.10.14 (19.12.2026) · Felles innlogging
 
 - Velg passkey, QR-kode eller passord når du logger inn med Skjold. Har du glemt passordet, kan du få en kode på e-post.
