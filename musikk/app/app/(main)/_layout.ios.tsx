@@ -1,4 +1,5 @@
 import { padPanel } from '../../src/brettLayout';
+import { requireNativeView } from 'expo';
 import { Split } from 'react-native-screens/experimental';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PadSidebarVisible, PadSidebar, OpenPadSidebar } from '../../src/components/PadSidebar';
@@ -15,8 +16,14 @@ import { setCurrentTab } from '../../src/nav';
 import { usePlayer, usePlayerValue } from '../../src/player';
 import { AccessoryPlayer } from '../../src/components/AccessoryPlayer';
 import { PadMiniPlayer } from '../../src/components/PadMiniPlayer';
-import { Platform, View, useWindowDimensions } from 'react-native';
+import { Platform, View, useWindowDimensions, type ViewProps } from 'react-native';
 import { colors } from '../../src/theme';
+
+const PadColumn = Platform.OS === 'ios' && Platform.isPad && !IS_MAC ? requireNativeView<ViewProps>('KlangPadColumn') : null;
+
+function PadColumnInsets() {
+  return PadColumn ? <PadColumn pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, width: 1, height: 1 }} /> : null;
+}
 
 /**
  * iPhone og iPad: Apples egen fanelinje (UITabBarController) med Liquid Glass, satt opp slik Apple
@@ -110,11 +117,15 @@ function NativeTabsLayout() {
         columnMetrics={{ minimumPrimaryColumnWidth: sidebarWidth, maximumPrimaryColumnWidth: sidebarWidth,
           preferredPrimaryColumnWidthOrFraction: sidebarWidth }}>
         <Split.Column>
+          <PadColumnInsets />
           <SafeAreaProvider>
             {panel > 0 ? <PadSidebar close={() => setSidebar(false)} /> : null}
           </SafeAreaProvider>
         </Split.Column>
-        <Split.Column><SafeAreaProvider>{content}</SafeAreaProvider></Split.Column>
+        <Split.Column>
+          <PadColumnInsets />
+          <SafeAreaProvider>{content}</SafeAreaProvider>
+        </Split.Column>
       </Split.Host>}
     </View>
   );
