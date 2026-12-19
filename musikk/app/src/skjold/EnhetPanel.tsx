@@ -15,11 +15,11 @@ import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Glass } from '../components/Glass';
 import { Screen } from '../components/Screen';
-import { Icon } from '../components/Icon';
+import { Icon, type IconName } from '../components/Icon';
 import { showMenu } from '../components/Menu';
 import { Button, Chip, ErrorView, IconButton, Loading, T } from '../components/ui';
 import { toast } from '../toast';
-import { success, tap, warn } from '../haptics';
+import { select, success, tap, warn } from '../haptics';
 import { produktNavn } from '../cast/lanLogikk';
 import { colors, fonts, radius } from '../theme';
 import { enhet, glemEnhet, huskEnhet, huskede } from './enheter';
@@ -213,31 +213,37 @@ export function EnhetPanel({ vert, panel = false }: { vert: string; panel?: bool
         </View>
       </View>
       {utvidet && <>
-      <T size={12} color={colors.textDim} style={{ marginHorizontal: 20, fontFamily: fonts.mono }}>{vert}</T>
-      <Seksjon tittel="Kilde">
-        <Linje tittel="Påslått" under={st.pa ? 'Enheten spiller når noe sendes til den' : 'Standby'}>
-          <Switch value={st.pa} onValueChange={(on) => void send('/api/power', { on })} trackColor={{ true: colors.gold }} />
-        </Linje>
-        <Linje tittel="Demp lyden">
-          <Switch accessibilityLabel="Demp lyden" value={st.demp} onValueChange={mute => void send('/api/mute', { mute })} />
-        </Linje>
-        {st.rele !== undefined && <Linje tittel="Høyttalerrelé" under="Slå av høyttalerne uten å slå av enheten">
-          <Switch accessibilityLabel="Høyttalerrelé" value={st.rele} onValueChange={on => void send('/api/speaker_relay', { on })} />
-        </Linje>}
-        {st.natt !== undefined && <Linje tittel="Nattmodus">
-          <Switch accessibilityLabel="Nattmodus" value={st.natt} onValueChange={on => void send('/api/night', { on })} />
-        </Linje>}
+      {!!st.kilder.length && <Seksjon tittel="Kilde">
+        <View style={skjoldStil.rad}>
+          {st.kilder.map(k => {
+            const valgt = st.kilde === k;
+            const farge = valgt ? colors.bgDeep : colors.text;
+            return <Pressable key={k} accessibilityRole="button" accessibilityState={{ selected: valgt }}
+              style={[s.inngang, valgt && s.valgtInngang]}
+              onPress={() => { select(); void send('/api/input', { input: k }); }}>
+              <Icon name={kildeIkon(k)} size={19} color={farge} />
+              <T size={13} weight="semibold" color={farge} style={{ flex: 1 }}>{kildeNavn(k)}</T>
+              {valgt && <Icon name="check" size={16} color={farge} />}
+            </Pressable>;
+          })}
+        </View>
+      </Seksjon>}
+      <Seksjon tittel="Brytere">
+        <View>
+          <Bryter ikon="power" tittel="Påslått" under={st.pa ? 'Spiller når enheten mottar lyd' : 'Standby'}
+            verdi={st.pa} sett={on => void send('/api/power', { on })} />
+          <Bryter skille ikon="mute" tittel="Demp lyden" verdi={st.demp} sett={mute => void send('/api/mute', { mute })} />
+          {st.rele !== undefined && <Bryter skille ikon="speaker" tittel="Høyttalerrelé" under="Slå av høyttalerne uten å slå av enheten"
+            verdi={st.rele} sett={on => void send('/api/speaker_relay', { on })} />}
+          {st.natt !== undefined && <Bryter skille ikon="moon" tittel="Nattmodus"
+            verdi={st.natt} sett={on => void send('/api/night', { on })} />}
+        </View>
         {st.usb !== undefined && <Linje tittel="USB-bryter">
           <View style={skjoldStil.rad}>{st.navnUsb.map((navn, i) => <Chip key={i} label={navn} active={st.usb === i+1}
             onPress={() => void send('/api/usbsw', { pc: i+1 })} />)}</View>
         </Linje>}
-        {st.kilder.length ? (
-          <View style={skjoldStil.rad}>
-            {st.kilder.map((k) => <Chip key={k} label={kildeNavn(k)} active={st.kilde === k} onPress={() => void send('/api/input', { input: k })} />)}
-          </View>
-        ) : null}
+        <T selectable size={11} color={colors.textFaint} style={{ fontFamily: fonts.mono }}>{vert}</T>
       </Seksjon>
-
       </>}
       <Lyd vert={vert} lyd={lyd} justerer={settJustererEq} />
       <Oppsettmeny key={vert} rader={[
@@ -342,10 +348,25 @@ function useLyd(vert: string, aktiv?: string) {
   return { aktivProfil, profil, kilde, setKilde, endre, feil, proev: () => last(n => n + 1) };
 }
 
+function Bryter({ ikon, tittel, under, verdi, sett, skille }: {
+  ikon: IconName; tittel: string; under?: string; verdi: boolean; sett: (on: boolean) => void; skille?: boolean;
+}) {
+  return <View style={s.bryter}>
+    <View style={[s.symbol, verdi && { backgroundColor: colors.gold + '1C' }]}>
+      <Icon name={ikon} size={18} color={verdi ? colors.gold : colors.textDim} />
+    </View>
+    <View style={[s.bryterFelt, skille && s.strek]}>
+      <Linje tittel={tittel} under={under}>
+        <Switch accessibilityLabel={tittel} accessibilityHint={under} value={verdi} onValueChange={sett} trackColor={{ true: colors.gold }} />
+      </Linje>
+    </View>
+  </View>;
+}
+
 function Lyd({ vert, lyd, justerer }: { justerer: (aktiv: boolean) => void; vert: string; lyd: ReturnType<typeof useLyd> }) {
   const { profil, kilde, setKilde, endre } = lyd;
   return (
-    <Seksjon tittel="Equalizer" hoyre={<T size={12} color={colors.textDim}>±12 dB</T>}>
+    <Seksjon tittel="Equalizer" hoyre={<T size={12} weight="medium" color={colors.gold} style={s.omrade}>±12 dB</T>}>
       <View style={skjoldStil.rad}>
         <Lydvalg tittel="Inngang" info="Velg hvilken inngang du vil justere." aktiv={kilde}
           valg={EQ_KILDER.map(([k, navn]) => ({ id: k, navn, ikon: kildeIkon(k), velg: () => setKilde(k) }))} />
@@ -354,13 +375,14 @@ function Lyd({ vert, lyd, justerer }: { justerer: (aktiv: boolean) => void; vert
       </View>
       {lyd.feil ? <ErrorView message={lyd.feil} onRetry={lyd.proev} /> : !profil ? <Loading /> : (
         <>
-          <View style={{ flexDirection: 'row', paddingVertical: 12 }}>
+          <View style={{ flexDirection: 'row', paddingTop: 4, marginHorizontal: -6 }}>
             {EQ_BAND.map((b, i) => <EqBand justerer={justerer} key={kilde + b.hz} {...b} verdi={profil.eq[i] ?? 0}
               sett={db => endre(settBand(profil, i, db))} />)}
           </View>
-          <Linje tittel="Loudness" under="Mer bass og diskant på lavt volum">
-            <Switch value={profil.loud} onValueChange={(loud) => endre({ ...profil, loud })} trackColor={{ true: colors.gold }} />
-          </Linje>
+          <View style={s.strek}>
+            <Bryter ikon="waves" tittel="Loudness" under="Mer bass og diskant på lavt volum"
+              verdi={profil.loud} sett={loud => endre({ ...profil, loud })} />
+          </View>
         </>
       )}
       <Button title="Test høyttalerne" variant="secondary" icon="speaker" onPress={async () => {
@@ -515,6 +537,14 @@ function Enhetsknapp({ power, children }: { power?: boolean; children: React.Rea
 }
 
 const s = StyleSheet.create({
+  inngang: { flexGrow: 1, flexBasis: '46%', minWidth: 118, minHeight: 48, paddingHorizontal: 12, paddingVertical: 8,
+    flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface2, borderRadius: radius.lg },
+  valgtInngang: { backgroundColor: '#FFF0CC' },
+  bryter: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  bryterFelt: { flex: 1, paddingVertical: 6 },
+  symbol: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.surface2 },
+  strek: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
+  omrade: { paddingHorizontal: 10, paddingVertical: 4, backgroundColor: colors.gold + '14', borderRadius: radius.pill, overflow: 'hidden' },
   innhold: { width: '100%', maxWidth: 680, alignSelf: 'center' },
   rad: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 4 },
   sirkel: { width: 44, height: 44 },
