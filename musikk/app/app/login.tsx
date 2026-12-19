@@ -1,3 +1,4 @@
+import { Demo } from '../src/demo/Demo';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { router } from 'expo-router';
 import { LAN_SOK } from '../modules/klang-lan';
@@ -105,6 +106,7 @@ function PrimaryButton({ title, onPress, busy, disabled }: { title: string; onPr
 const PASSKEYS = Platform.OS === 'web' && typeof window !== 'undefined' && 'PublicKeyCredential' in window && (window.location?.protocol === 'https:' || window.location?.hostname === 'localhost');
 
 export default function Login() {
+  const [demo, visDemo] = useState(false);
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const wide = width >= 900;
@@ -506,6 +508,12 @@ export default function Login() {
   }, []);
   const typing = kbOpen && !wide;
 
+  if (demo) return <Demo avslutt={() => visDemo(false)} />;
+  const demoknapp = <Pressable accessibilityRole="button" disabled={busy || finner}
+    onPress={() => { Keyboard.dismiss(); visDemo(true); }} style={step === 'welcome' ? [s.back, s.demo, { top: insets.top + 8 }] : s.lokal}>
+    <Icon name="play" size={16} color={colors.accent} />
+    <T weight="semibold" size={14}>Prøv demo</T>
+  </Pressable>;
   const panel = step === 'welcome' ? welcome : step === 'server' ? serverStep : step === 'code' ? codeStep : loginStep;
 
   return (
@@ -519,6 +527,7 @@ export default function Login() {
           keyboardShouldPersistTaps="handled"
           bounces={false}
         >
+          {step === 'welcome' && demoknapp}
           {step !== 'welcome' && (!known || step === 'code') ? (
             <Pressable onPress={() => go(step === 'code' ? 'login' : step === 'login' && !api.defaultUrl() ? 'server' : 'welcome')} style={[s.back, { top: insets.top + 8 }]} accessibilityRole="button" accessibilityLabel="Tilbake">
               <Icon name="back" size={20} />
@@ -536,6 +545,7 @@ export default function Login() {
           )}
           <Animated.View style={[{ width: panelW }, { opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }]}>
             {panel}
+            {step !== 'welcome' && step !== 'code' && demoknapp}
             {LAN_SOK && step !== 'code' ? (
               <Pressable accessibilityRole="button" disabled={busy || finner}
                 onPress={() => router.push('/skjold' as never)} style={s.lokal}>
@@ -573,6 +583,7 @@ const s = StyleSheet.create({
   primary: { height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
   serverChip: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', marginTop: 10, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.07)', maxWidth: '100%' },
   okDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.ok },
+  demo: { width: 'auto', paddingHorizontal: 15, flexDirection: 'row', gap: 7 },
   gear: { position: 'absolute', right: 16, width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center', zIndex: 2 },
   scanBox: { gap: 8, padding: 12, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.05)' },
   found: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 42, paddingHorizontal: 12, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.06)' },

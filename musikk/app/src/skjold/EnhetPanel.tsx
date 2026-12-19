@@ -1,6 +1,6 @@
 import { direkteVolum } from './direkteVolum';
 import { Lydvalg, kildeIkon } from './Lydvalg';
-import { EqBand } from './EqBand';
+import { Bryter, Equalizer, Innganger } from './Lydkontroller';
 import { SpillerRull } from './SpillerRull';
 import { Produktbilde } from './Produktbilde';
 import { Avspilling } from './Avspilling';
@@ -15,17 +15,17 @@ import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Glass } from '../components/Glass';
 import { Screen } from '../components/Screen';
-import { Icon, type IconName } from '../components/Icon';
+import { Icon } from '../components/Icon';
 import { showMenu } from '../components/Menu';
 import { Button, Chip, ErrorView, IconButton, Loading, T } from '../components/ui';
 import { toast } from '../toast';
-import { select, success, tap, warn } from '../haptics';
+import { success, tap, warn } from '../haptics';
 import { produktNavn } from '../cast/lanLogikk';
 import { colors, fonts, radius } from '../theme';
 import { enhet, glemEnhet, huskEnhet, huskede } from './enheter';
 import {
-  EQ_BAND, EQ_FORVALG, EQ_KILDER, ROM_FORSLAG, eqKropp, eqProfil, kildeNavn, rensNavn,
-  settBand, velgForvalg, type EqProfil,
+  EQ_FORVALG, ROM_FORSLAG, eqKropp, eqProfil, kildeNavn, rensNavn,
+  velgForvalg, type EqProfil,
 } from './logikk';
 import { Linje, Seksjon, StatusPrikk, VolumLinje, produktIkon, skjoldStil } from './ui';
 import { WifiValg } from './WifiValg';
@@ -213,21 +213,7 @@ export function EnhetPanel({ vert, panel = false }: { vert: string; panel?: bool
         </View>
       </View>
       {utvidet && <>
-      {!!st.kilder.length && <Seksjon tittel="Kilde">
-        <View style={skjoldStil.rad}>
-          {st.kilder.map(k => {
-            const valgt = st.kilde === k;
-            const farge = valgt ? colors.bgDeep : colors.text;
-            return <Pressable key={k} accessibilityRole="button" accessibilityState={{ selected: valgt }}
-              style={[s.inngang, valgt && s.valgtInngang]}
-              onPress={() => { select(); void send('/api/input', { input: k }); }}>
-              <Icon name={kildeIkon(k)} size={19} color={farge} />
-              <T size={13} weight="semibold" color={farge} style={{ flex: 1 }}>{kildeNavn(k)}</T>
-              {valgt && <Icon name="check" size={16} color={farge} />}
-            </Pressable>;
-          })}
-        </View>
-      </Seksjon>}
+      <Innganger kilder={st.kilder} kilde={st.kilde} velg={input => void send('/api/input', { input })} />
       <Seksjon tittel="Brytere">
         <View>
           <Bryter ikon="power" tittel="Påslått" under={st.pa ? 'Spiller når enheten mottar lyd' : 'Standby'}
@@ -245,7 +231,14 @@ export function EnhetPanel({ vert, panel = false }: { vert: string; panel?: bool
         <T selectable size={11} color={colors.textFaint} style={{ fontFamily: fonts.mono }}>{vert}</T>
       </Seksjon>
       </>}
-      <Lyd vert={vert} lyd={lyd} justerer={settJustererEq} />
+      <Equalizer lyd={lyd} justerer={settJustererEq} test={async () => {
+        // 440 Hz i venstre, så høyre (POST /api/test).
+        try {
+          await enhet.send(vert, '/api/test', { channel: 'L' }, 12_000);
+          await new Promise((r) => setTimeout(r, 300));
+          await enhet.send(vert, '/api/test', { channel: 'R' }, 12_000);
+        } catch (e) { toast((e as Error).message); }
+      }} />
       <Oppsettmeny key={vert} rader={[
         { navn: 'Lyd og kilder', ikon: 'waves', info: 'Volum, Bluetooth og tale', innhold: <>
           <Innstillinger tittel="Volum" felt={st.panel.lyd} send={send} />
@@ -346,55 +339,6 @@ function useLyd(vert: string, aktiv?: string) {
     }, 400));
   };
   return { aktivProfil, profil, kilde, setKilde, endre, feil, proev: () => last(n => n + 1) };
-}
-
-function Bryter({ ikon, tittel, under, verdi, sett, skille }: {
-  ikon: IconName; tittel: string; under?: string; verdi: boolean; sett: (on: boolean) => void; skille?: boolean;
-}) {
-  return <View style={s.bryter}>
-    <View style={[s.symbol, verdi && { backgroundColor: colors.gold + '1C' }]}>
-      <Icon name={ikon} size={18} color={verdi ? colors.gold : colors.textDim} />
-    </View>
-    <View style={[s.bryterFelt, skille && s.strek]}>
-      <Linje tittel={tittel} under={under}>
-        <Switch accessibilityLabel={tittel} accessibilityHint={under} value={verdi} onValueChange={sett} trackColor={{ true: colors.gold }} />
-      </Linje>
-    </View>
-  </View>;
-}
-
-function Lyd({ vert, lyd, justerer }: { justerer: (aktiv: boolean) => void; vert: string; lyd: ReturnType<typeof useLyd> }) {
-  const { profil, kilde, setKilde, endre } = lyd;
-  return (
-    <Seksjon tittel="Equalizer" hoyre={<T size={12} weight="medium" color={colors.gold} style={s.omrade}>±12 dB</T>}>
-      <View style={skjoldStil.rad}>
-        <Lydvalg tittel="Inngang" info="Velg hvilken inngang du vil justere." aktiv={kilde}
-          valg={EQ_KILDER.map(([k, navn]) => ({ id: k, navn, ikon: kildeIkon(k), velg: () => setKilde(k) }))} />
-        {profil && <Lydvalg tittel="Lydprofil" aktiv={String(profil.preset)}
-          valg={EQ_FORVALG.map(([navn], i) => ({ id: String(i), navn, velg: () => endre(velgForvalg(profil, i)) }))} />}
-      </View>
-      {lyd.feil ? <ErrorView message={lyd.feil} onRetry={lyd.proev} /> : !profil ? <Loading /> : (
-        <>
-          <View style={{ flexDirection: 'row', paddingTop: 4, marginHorizontal: -6 }}>
-            {EQ_BAND.map((b, i) => <EqBand justerer={justerer} key={kilde + b.hz} {...b} verdi={profil.eq[i] ?? 0}
-              sett={db => endre(settBand(profil, i, db))} />)}
-          </View>
-          <View style={s.strek}>
-            <Bryter ikon="waves" tittel="Loudness" under="Mer bass og diskant på lavt volum"
-              verdi={profil.loud} sett={loud => endre({ ...profil, loud })} />
-          </View>
-        </>
-      )}
-      <Button title="Test høyttalerne" variant="secondary" icon="speaker" onPress={async () => {
-        // 440 Hz i venstre, så høyre (POST /api/test).
-        try {
-          await enhet.send(vert, '/api/test', { channel: 'L' }, 12_000);
-          await new Promise((r) => setTimeout(r, 300));
-          await enhet.send(vert, '/api/test', { channel: 'R' }, 12_000);
-        } catch (e) { toast((e as Error).message); }
-      }} />
-    </Seksjon>
-  );
 }
 
 type Plugin = { id: string; enabled?: boolean; cfg?: { filters?: unknown[] } };
@@ -537,14 +481,6 @@ function Enhetsknapp({ power, children }: { power?: boolean; children: React.Rea
 }
 
 const s = StyleSheet.create({
-  inngang: { flexGrow: 1, flexBasis: '46%', minWidth: 118, minHeight: 48, paddingHorizontal: 12, paddingVertical: 8,
-    flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface2, borderRadius: radius.lg },
-  valgtInngang: { backgroundColor: '#FFF0CC' },
-  bryter: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  bryterFelt: { flex: 1, paddingVertical: 6 },
-  symbol: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.surface2 },
-  strek: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
-  omrade: { paddingHorizontal: 10, paddingVertical: 4, backgroundColor: colors.gold + '14', borderRadius: radius.pill, overflow: 'hidden' },
   innhold: { width: '100%', maxWidth: 680, alignSelf: 'center' },
   rad: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 4 },
   sirkel: { width: 44, height: 44 },
