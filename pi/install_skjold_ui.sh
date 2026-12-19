@@ -10,12 +10,15 @@ USR="${1:-${SUDO_USER:-}}"
 # «root» her ga User=root og blank skjerm. Bruk da brukeren fra den eksisterende tjenesten, eieren av kildetreet,
 # eller brukeren med UID 1000.
 if [ -z "$USR" ] || [ "$USR" = root ]; then
-  USR="$(sed -n 's/^User=//p' /etc/systemd/system/skjold-ui.service 2>/dev/null | head -1)"
+  USR="$(sed -n 's/^User=//p' /etc/systemd/system/skjold-ui.service 2>/dev/null | head -1 || true)"
   [ -z "$USR" ] || [ "$USR" = root ] && USR="$(stat -c %U "$(dirname "$0")/.." 2>/dev/null)"
-  [ -z "$USR" ] || [ "$USR" = root ] && USR="$(getent passwd 1000 | cut -d: -f1)"
+  [ -z "$USR" ] || [ "$USR" = root ] && USR="$(getent passwd 1000 | cut -d: -f1 || true)"
   [ -z "$USR" ] || [ "$USR" = root ] && USR=pi
 fi
 UIDN="$(id -u "$USR")"
+if [ "$UIDN" = 0 ]; then echo "Skjold-skjermen trenger en vanlig bruker" >&2; exit 1; fi
+bash "$SRC/pi/tools/skjermtilgang.sh" "$USR"
+if [ "${2:-}" = --sjekk-tilgang ]; then exit 0; fi
 LAYOUT="${SKJOLD_UI_LAYOUT:-$(sed -n 's/^SKJOLD_UI_LAYOUT=//p' /etc/ki-amp.env 2>/dev/null | tail -1)}"; LAYOUT="${LAYOUT:-s1}"
 if [ -f /etc/ki-amp.env ]; then   # husk oppsettet, så update.sh og tjenesten (EnvironmentFile) bruker det
   sed -i '/^SKJOLD_UI_LAYOUT=/d' /etc/ki-amp.env && echo "SKJOLD_UI_LAYOUT=$LAYOUT" >> /etc/ki-amp.env

@@ -3,6 +3,12 @@
 #   cd ~/skjold && git pull && bash pi/update.sh
 set -euo pipefail
 SRC="$(cd "$(dirname "$0")" && pwd)"
+# Kontroller skjermbrukeren før vi flytter kildepekeren eller starter tjenester på nytt.
+SKJERM=0
+if [ "${KI_AMP_DISPLAY:-}" = bar958 ] || [ "${KI_AMP_BOARD:-}" = s1f ] || [ "${SKJOLD_UI_LAYOUT:-}" = radio ] || grep -qsE "^(KI_AMP_DISPLAY=bar958|KI_AMP_BOARD=s1f|SKJOLD_UI_LAYOUT=radio)" /etc/ki-amp.env || [ -f /etc/systemd/system/skjold-ui.service ]; then
+  SKJERM=1
+  sudo bash "$SRC/install_skjold_ui.sh" "${SUDO_USER:-${USER:-root}}" --sjekk-tilgang
+fi
 sudo mkdir -p /usr/local/share/ki-amp && (cd "$SRC/.." && pwd) | sudo tee /usr/local/share/ki-amp/src >/dev/null   # kildetreet, for oppdatering fra appen
 
 # Raspberry Pi eller vanlig PC/Proxmox-LXC (pi/install_x86.sh): Pi-steg (I²C, USB-gadget, Blåtann) hoppes over på x86
@@ -131,8 +137,8 @@ echo "Ferdig."
 
 # skjold-ui: S1 rev F (960 × 320, designets tegnekode) og Skjold Radio (800 × 480, SKJOLD_UI_LAYOUT=radio) – cage + Chromium (pi/skjold_ui)
 # (også når skjold-ui allerede er installert for hånd, så tjenestefila følger med oppdateringene)
-if [ "${KI_AMP_DISPLAY:-}" = bar958 ] || [ "${KI_AMP_BOARD:-}" = s1f ] || [ "${SKJOLD_UI_LAYOUT:-}" = radio ] || grep -qsE "^(KI_AMP_DISPLAY=bar958|KI_AMP_BOARD=s1f|SKJOLD_UI_LAYOUT=radio)" /etc/ki-amp.env || [ -f /etc/systemd/system/skjold-ui.service ]; then
-  sudo bash "$(cd "$(dirname "$0")" && pwd)/install_skjold_ui.sh" "${SUDO_USER:-$USER}" || echo "ADVARSEL: skjold-ui ble ikke installert" >&2
+if [ "$SKJERM" = 1 ]; then
+  sudo bash "$(cd "$(dirname "$0")" && pwd)/install_skjold_ui.sh" "${SUDO_USER:-${USER:-root}}" || echo "ADVARSEL: skjold-ui ble ikke installert" >&2
 fi
 
 # Oppstartsskjerm med Skjold-logoen (Touch og enheter med skjold-ui-skjerm): ingen Linux-tekst ved oppstart og oppdatering
