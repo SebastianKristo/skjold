@@ -3,6 +3,14 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'mobil-langtrykk-sideliste',
+    versjon: '1.2.22',
+    tittel: 'Langtrykk i sidelisten',
+    tekst: 'Hold fingeren på en side for å åpne menyen uten å markere skjermen. Du kan fortsatt kopiere tekst i notatene dine.',
+    illustrasjon: 'skriveside',
+    plattformer: ['ios','android'],
+  },
+  {
     id: 'flervalg-sidestolpe',
     versjon: '1.2.21',
     tittel: 'Velg flere sider',
