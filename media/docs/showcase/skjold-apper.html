@@ -3573,7 +3573,13 @@ function padDetail(d) {
   const fields = `${changed && prevHue !== null && prevHue !== hue ? `<div class="pdfield" style="${fieldCSS(padPalette(prevHue))}"></div>` : ''}<div class="pdfield ${changed ? 'in' : ''}" style="${fieldCSS(padPalette(hue))}"></div>`;
   st.pdPrevHue = hue;
   const n = season ? 5 : 6, playW = 662 - 72 * n;
-  const head = season
+  const episode = st.screen === 'episode' && season && st.selectedEpisode != null ? it.eps[st.selectedEpisode] : null;
+  const head = episode
+    ? `<div class="pdhead2"><div class="pdblock"><div class="pdlogo"><span class="ilogo">${it.t}</span></div><h2>${epT(episode)}</h2></div>
+      <div class="pdmeta2">S${season} • E${episode.n} · ${12 + episode.n}. jan. 2022 · ${episode.min} min</div>
+      <div class="pdact2"><button class="pdplay" data-play="s1" data-episode-index="${st.selectedEpisode}" style="width:${playW}px">${ic('play')}<span class="tx">Spill av</span></button></div>
+      <p class="pdov2">${episode.ov}</p></div>`
+    : season
     ? `<div class="pdhead2"><div class="pdblock"><div class="pdlogo"><span class="ilogo">${it.t}</span></div><button class="pdsw" data-act="pdSeasonNext">Sesong ${season}${ic('back')}</button></div>
       <div class="pdact2"><button class="pdplay" data-play="s1" style="width:${playW}px">${ic('play')}<span class="tx">Spill av</span></button>
         <div style="display:flex">${lab('bookmark', 'Legg til i favoritter')}${lab('check', season === 1 ? 'Merk som usett' : 'Merk som sett')}${lab('down', 'Last ned sesongen', 'data-nav="downloads"')}${lab('film', 'Se trailer')}${more}</div></div></div>`
@@ -3585,16 +3591,16 @@ function padDetail(d) {
       <p class="pdov2">${it.ov}</p>
       <div class="pdcrew2">Skapt av Kari Strand</div></div>`;
   const seasons = padRow('2 sesonger', [1, 2].map((k) => padCard({ ...it, h: it.h + k * 40 }, { title: 'Sesong ' + k, sub: k === 1 ? '5 episoder' : '6 episoder', played: k === 1, ep: true, attr: `data-act="pdSeason-${k}"` })).join(''));
-  const eps = `<section class="pdeps"><h3>5 episoder</h3><div>${it.eps.map((e) => `<button class="pdep" data-play="s1"><div class="th"><div>${art({ ...it, h: it.h + e.n * 23 }, 'thumb', .6)}</div><span class="code">${e.p === 1 ? ic('check') : ''}E${e.n}</span>${e.p > 0 && e.p < 1 ? `<div class="pdbar"><i style="width:${e.p * 100}%"></i></div>` : ''}</div><div style="min-width:0"><b>${epT(e)}</b><small class="d">${12 + e.n}. jan. 2022</small><small>${e.ov}</small></div></button>`).join('')}</div></section>`;
+  const eps = `<section class="pdeps"><h3>5 episoder</h3><div>${it.eps.map((e, i) => `<div class="pdep"><button class="th" data-play="s1" data-episode-index="${i}" aria-label="Spill av episode ${e.n}"><div>${art({ ...it, h: it.h + e.n * 23 }, 'thumb', .6)}</div><span class="code">${e.p === 1 ? ic('check') : ''}E${e.n}</span>${e.p > 0 && e.p < 1 ? `<div class="pdbar"><i style="width:${e.p * 100}%"></i></div>` : ''}</button><button data-act="pdEpisode-${i}" style="min-width:0;flex:1;text-align:left;min-height:70px"><b>${epT(e)}</b><small class="d">${12 + e.n}. jan. 2022</small><small>${e.ov}</small></button></div>`).join('')}</div></section>`;
   const cast = `<section class="ph-sec pdcastsec"><button class="pdh" data-act="noop"><span class="pdh-t">Rolleliste og stab${ic('back', 'class="i cv" style="transform:scaleX(-1)"')}</span></button><div class="ph-row pdcast">${creditsMap(([role, name], i) => `<button class="pdp" data-act="pdPerson"><div class="a" style="background:hsl(${30 + i * 50},35%,30%)">${name.split(' ').map((x) => x[0]).join('')}</div><b>${name}</b><small>${role}</small></button>`).join('')}</div></section>`;
   const similar = padRow('Mer som dette', [S2, M[1], S3, M[6], M[4], M[0]].map((x) => padCard(x)).join(''));
   const title = `${it.t}`;
   return `<div class="pdwrap">${fields}
     <div class="pdd idp" onscroll="this.parentNode.classList.toggle('scrolled', this.scrollTop > 268)">
       <div class="pdart"><div>${art({ ...it, h: hue }, 'thumb')}</div></div>
-      ${head}<div class="pdsecs2">${season ? eps : seasons}${cast}${season ? '' : similar}</div></div>
+      ${head}<div class="pdsecs2">${episode ? '' : season ? eps : seasons}${cast}${season ? '' : similar}</div></div>
     <div class="pdedge"></div><div class="pdtitle">${title}</div>
-    <button class="pdtop" data-act="${season ? 'pdSeason-0' : 'pdBack'}" style="left:10px;top:32px;width:44px;height:44px" aria-label="Tilbake">${ic('back')}</button><button class="pdtop" data-act="noop" style="right:10px;top:32px;width:44px;height:44px" aria-label="Cast">${ic('cast')}</button>${menu}</div>`;
+    <button class="pdtop" data-act="${episode ? 'pdEpisodes' : season ? 'pdSeason-0' : 'pdBack'}" style="left:10px;top:32px;width:44px;height:44px" aria-label="Tilbake">${ic('back')}</button><button class="pdtop" data-act="noop" style="right:10px;top:32px;width:44px;height:44px" aria-label="Cast">${ic('cast')}</button>${menu}</div>`;
 }
 /* Personsiden på iPad som Plex (målt på eierens skjermbilder 1.12.2026): portrett, navn, yrke, lenker og «Del», biografi
    og «Født»; så «Filmer og serier i mediebiblioteker», «Mediebiblioteker», «Kjent for» (også titler som ikke finnes på
@@ -4800,7 +4806,7 @@ function nudgeAndroidTv(delta) {
   return true;
 }
 var phTabMini = false;
-function go(screen) {
+function go(screen, episodeIndex = 2) {
   phTabMini = false;
   if (screen === 'connect') st.demo = false;
   // Noe brukeren starter selv fra appen: «Neste episode»-telleren begynner på null.
@@ -4811,7 +4817,7 @@ function go(screen) {
   if (screen !== 'login') st.tvPw = false;
   clearTimeout(launchTimer);
   if (screen === 'launch') launchTimer = setTimeout(() => { if (st.screen === 'launch') go('home'); }, 2000);
-  if (screen === 'player' && (st.mini || st.pip)) { st.mini = false; st.pip = false; } else if (screen === 'player') { st.t = 4; st.playing = true; st.countdown = 10; st.qCur = 2; st.queue = false; }
+  if (screen === 'player' && (st.mini || st.pip)) { st.mini = false; st.pip = false; } else if (screen === 'player') { st.t = 4; st.playing = true; st.countdown = 10; st.qCur = episodeIndex; st.queue = false; }
   if (screen === 'player' && DEVICES[st.dev].tv) focusIdx = 1;
   render();
   if (DEVICES[st.dev].tv && ['home', 'detail', 'movies', 'shows', 'search'].includes(screen)) {
@@ -4950,7 +4956,7 @@ scaler.addEventListener('click', (e) => {
   if (ds.nav && isPh(DEVICES[st.dev])) { if (PH_NAV.some(([k]) => k === ds.nav)) st.phTab = ds.nav; st.pmenu = false; return go(ds.nav); }
   if (ds.nav) { const map = { foryou: 'home', genres: 'movies', favorites: 'movies' }; if (ds.nav === 'genres') st.wtab = 'cat'; if (ds.nav === 'favorites') st.wtab = 'lib'; return go(map[ds.nav] || ds.nav); }
   if (ds.open) { st.item = ds.open; return go(byId(ds.open).eps ? 'detail' : 'detail'); }
-  if (ds.play) return go('player');
+  if (ds.play) return go('player', ds.episodeIndex === undefined ? 2 : +ds.episodeIndex);
   if (ds.pick !== undefined) { st.pick = +ds.pick; return render(); }
   if (ds.proto) { st.proto = ds.proto; return render(); }
   if (ds.appikon) { st.appIcon = +ds.appikon; st._keepScroll = true; return render(); }
@@ -4972,6 +4978,8 @@ scaler.addEventListener('click', (e) => {
   if (ds.act && ds.act.startsWith('pstab-')) { st.pstab = ds.act.slice(6); return render(); }
   if (ds.act && ds.act.startsWith('plt-')) { st.plt = ds.act.slice(4); return render(); }
   if (ds.act && ds.act.startsWith('psq-')) { st.psq = ds.act.slice(4); return render(); }
+  if (ds.act?.startsWith('pdEpisode-')) { st.selectedEpisode = +ds.act.split('-')[1]; return go('episode'); }
+  if (ds.act === 'pdEpisodes') { st.selectedEpisode = null; return go('detail'); }
   if (ds.act && ds.act.startsWith('pdSeason-')) { st.pdSeason = +ds.act.slice(9); return render(); }
   if (ds.act && ds.act.startsWith('ppTab-')) { st.ppTab = ds.act.slice(6); return render(); }
   if (ds.act && ds.act.startsWith('wz-')) { const v = ds.act.slice(3); if (v === 'next') { st.wz = Math.min((st.wz || 1) + 1, 7); st.wzMax = Math.max(st.wzMax || 1, st.wz); } else if (v[0] === 'm' && ['mgpu', 'mcpu', 'moff'].includes(v)) st.wzMode = v.slice(1); else if (v[0] === 'q') st.wzQ = v.slice(1); else if (v[0] === 'h') st.wzHw = v.slice(1); else if (v[0] === 'l') st.wzLang = v.slice(1); else if (v === 'back') st.wz = Math.max((st.wz || 1) - 1, 1); else if (v === 'done') { st.wz = 1; st.wzMax = 1; return go('home'); } else if (v.startsWith('t')) { const k = v.slice(1); st.wzOff = st.wzOff || {}; st.wzOff[k] = !st.wzOff[k]; } else st.wz = Math.max(1, +v); return render(); }
