@@ -17,7 +17,6 @@ const paths: Record<string, string> = {
   bag: 'M5 8h14l2 13H3Z M9 10V6a3 3 0 0 1 6 0v4',
   heart: 'M12 21C9 18 2 14 2 8a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 6-7 10-10 13Z',
   bell: 'M4 17h16l-2-4V9a6 6 0 0 0-12 0v4Z M10 20q2 3 4 0',
-  mark: 'M4 3h7v10a7 7 0 0 1-7 7z M14 3h6v7a6 6 0 0 1-6-6z M14 13a7 7 0 0 1 7 7h-7z',
 }
 export function Icon({
   name,
@@ -32,9 +31,9 @@ export function Icon({
     <Svg width={size} height={size} viewBox="0 0 24 24">
       <Path
         d={paths[name]}
-        fill={name === 'mark' ? color : 'none'}
+        fill="none"
         stroke={color}
-        strokeWidth={name === 'mark' ? 0 : 1.8}
+        strokeWidth={1.8}
         strokeLinecap="round"
         strokeLinejoin="round"
       />

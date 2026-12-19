@@ -27,19 +27,18 @@ Telefonens strømsparing kan forsinke levering. Datoer og tider følger lokal ti
 Lagringen er en lokal JSON-fil med forrige versjon i appens dokumentmappe.
 Ingen synkronisering med Huske-serveren, gjentakelser eller deling i denne første utgaven.
 
+## Logg inn med Skjold
+
+Ved første start og fra profilringen finner Skjold Cloud Huske-serveren med tjeneste=huske.
+Appen sjekker /api/discovery før innlogging med PKCE og retur til huske://auth.
+Avanserte valg tar en HTTPS-adresse. Profilen hentes fra /api/me. Oppgavene er fortsatt lokale.
+Bruk et eget appbygg. Nettforhåndsvisning og Expo Go støtter ikke denne innloggingen.
+
 ## Skjold Kalender
 
-Velg «Logg inn med Skjold» ved første start eller fra profilringen øverst til høyre.
-Cloud finner Skjoldlab via /finn-tjeneste med tjeneste=lab og retur til skjoldhuskemobil://finn.
-Ved flere servere velges riktig server hos Cloud. Skjoldlab står for Kalender-API-et og den registrerte OIDC-returen.
-Avtaler hentes automatisk etter innlogging. Toveissynk krever eget samtykke. Under Avanserte valg kan
-du oppgi egen HTTPS-adresse. «Bruk Huske lokalt» lagrer valget på telefonen uten å opprette en konto.
-Navn og bilde kommer fra den tilknyttede Skjoldlab-brukeren via /api/me og /api/me/avatar.
-Uten bilde vises initialer eller et profilsymbol.
-Bruk et eget appbygg. Nettforhåndsvisning og Expo Go støtter ikke denne innloggingen.
-Klienten følger Skjoldlabs eksisterende Huske-kontrakt med PKCE og retur til `huske://auth`.
-Hvis begge Huske-appene er installert, kan telefonen åpne den gamle ved retur fra innlogging.
-App-tokenet lagres i SecureStore. Koble fra for å fjerne det og forsøke å avslutte serverøkten.
+Koble til Kalender fra fanen Kalender eller profilen. Bare denne tilkoblingen bruker tjeneste=lab.
+Huske og Kalender har hver sin økt i SecureStore. Logg ut av hver tjeneste separat.
+Avtaler hentes etter tilkobling. Toveissynk krever eget samtykke.
 
 ### Automatisk toveissynk
 
