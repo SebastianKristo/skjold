@@ -1,13 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deling, innerskjerm, sidetre } from '../src/brett.mjs';
+import { deling, androidOppsett, sidetre } from '../src/brett.mjs';
 
-test('innvendig skjerm i begge retninger, vanlig telefon og avlangt nettbrett', () => {
-  for (const [w,h] of [[787,874],[690,829],[884,794]]) {
-    assert.ok(innerskjerm(w,h));
-    assert.ok(innerskjerm(h,w));
-  }
-  for (const [w,h] of [[360,800],[820,390],[800,1280],[1024,1440]]) assert.ok(!innerskjerm(w,h));
+const vis = (bredde, høyde, signal, vindu = bredde, valg = 'auto') =>
+  androidOppsett({ bredde, høyde, signal, vindu, valg });
+
+test('veksler fra telefon til innerskjerm og tilbake uten å huske forrige visning', () => {
+  const ute = { hengsel:true, kortside:360 }, inne = { hengsel:true, kortside:787, brett:true };
+  assert.equal(vis(360,820,ute),'telefon');
+  assert.equal(vis(787,874,inne),'brett');
+  assert.equal(vis(874,787,inne),'brett');
+  assert.equal(vis(820,360,inne),'telefon');
+  assert.equal(vis(360,820,ute,360,'på'),'telefon');
+  assert.equal(vis(787,874,inne,450),'telefon');
+});
+
+test('native signal har forrang på avlange skjermer og kan overstyres', () => {
+  assert.equal(vis(720,1000,{brett:true}),'brett');
+  assert.equal(vis(720,1000,{hengsel:true,kortside:720}),'brett');
+  assert.equal(vis(720,1000,{hengsel:true,kortside:380}),'telefon');
+  assert.equal(vis(720,1000,{brett:true},720,'av'),'nettbrett');
+  assert.equal(vis(720,1000,null,720,'på'),'brett');
+});
+
+test('reserve uten sensor bruker skjermens form og bredde', () => {
+  assert.equal(vis(787,874),'brett');
+  assert.equal(vis(690,829),'brett');
+  assert.equal(vis(800,1280),'nettbrett');
+  assert.equal(vis(820,390),'telefon');
 });
 
 test('deling er 40/60, kan flyttes og gir begge paneler plass ved endret bredde', () => {

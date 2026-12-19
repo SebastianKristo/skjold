@@ -1,0 +1,11 @@
+{
+  "name": "@skjold/notat-brett",
+  "version": "1.0.0",
+  "description": "Brettestatus for Skjold Notat på Android",
+  "private": true,
+  "license": "MIT",
+  "main": "index.js",
+  "files": ["index.js", "android/"],
+  "peerDependencies": { "@capacitor/core": ">=7.0.0" },
+  "capacitor": { "android": { "src": "android" } }
+}

@@ -2,23 +2,42 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Icon, GlimtLogo, SkrivIkon } from './icons.jsx';
 import { MyAvatar } from './Avatar.jsx';
 import { kommentarerPa, erKommentar } from './kommentarer.mjs';
-import { deling, innerskjerm, sidetre } from './brett.mjs';
+import { Brettstatus } from '@skjold/notat-brett';
+import { deling, androidOppsett, sidetre } from './brett.mjs';
 import './brett.css';
 
-export function useBrett(android, prefs, setPref) {
-  const erÅpen = () => innerskjerm(window.screen.width, window.screen.height);
-  const [åpen, settÅpen] = useState(erÅpen);
+export function useBrett(android, valg) {
+  const [signal, settSignal] = useState(null);
+  const mål = () => ({ bredde: window.screen.width, høyde: window.screen.height, vindu: window.innerWidth });
+  const [skjerm, settSkjerm] = useState(mål);
   useEffect(() => {
     if (!android) return;
-    const mål = () => settÅpen(erÅpen());
-    window.addEventListener('resize', mål);
-    return () => window.removeEventListener('resize', mål);
+    let avsluttet = false, lytter;
+    const oppdater = () => {
+      // Les av pågående tekst før Android flytter visningen mellom skjermene.
+      document.activeElement?.dispatchEvent(new Event('notat-lagre'));
+      settSkjerm(mål());
+    };
+    const motta = data => {
+      if (avsluttet) return;
+      settSignal(data);
+      oppdater();
+    };
+    window.addEventListener('resize', oppdater);
+    window.screen.orientation?.addEventListener('change', oppdater);
+    Brettstatus.addListener('endret', motta).then(h => {
+      if (avsluttet) return h.remove();
+      lytter = h;
+      return Brettstatus.les().then(motta);
+    }).catch(() => { /* Eldre Android-bygg har bare skjermmål. */ });
+    return () => {
+      avsluttet = true;
+      lytter?.remove();
+      window.removeEventListener('resize', oppdater);
+      window.screen.orientation?.removeEventListener('change', oppdater);
+    };
   }, [android]);
-  // Husk oppsettet på ytterskjermen etter at telefonen har vært brettet ut.
-  useEffect(() => {
-    if (android && åpen && !prefs.brettSett) setPref('brettSett', true);
-  }, [android, åpen, prefs.brettSett]);
-  return android && (prefs.brett === 'på' || (prefs.brett !== 'av' && (åpen || prefs.brettSett)));
+  return android ? androidOppsett({ ...skjerm, signal, valg }) : null;
 }
 
 function Skille({ andel, lagre }) {

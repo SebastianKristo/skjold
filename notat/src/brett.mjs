@@ -1,7 +1,14 @@
-// Skjermmål endres når telefonen brettes. Tastaturet endrer bare vinduet.
-export function innerskjerm(w, h) {
-  const kort = Math.min(w, h), lang = Math.max(w, h);
-  return kort >= 600 && kort <= 960 && kort / lang >= 0.77;
+// Skjermens kortside er stabil når tastaturet åpnes. Bruk fysisk brett
+// eller hengselsensor når det er tilgjengelig. Skjermformen er reserve
+// for telefoner som ikke rapporterer noen av delene.
+export function androidOppsett({ bredde, høyde, vindu, signal, valg }) {
+  const kort = Math.min(bredde, høyde), lang = Math.max(bredde, høyde);
+  const telefon = kort < 600 || vindu < 600;
+  if (telefon) return 'telefon';
+  if (valg === 'av') return 'nettbrett';
+  if (valg === 'på' || signal?.brett) return 'brett';
+  if (signal?.hengsel) return signal.kortside >= 600 ? 'brett' : 'telefon';
+  return kort <= 960 && kort / lang >= 0.77 ? 'brett' : 'nettbrett';
 }
 
 export function deling(bredde, andel = 0.4) {

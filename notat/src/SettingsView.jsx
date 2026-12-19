@@ -147,7 +147,7 @@ export default function SettingsView({ wide, data, setData, sync, appIcon, setAp
           <span style={{ borderRadius: 14, padding: 3, boxShadow: `0 0 0 2px ${appIcon === k ? 'var(--text)' : 'transparent'}` }}><AppIcon variant={k} size={48} /></span>
           <span style={{ fontSize: 12, color: appIcon === k ? 'var(--text)' : 'var(--muted)' }}>{name}</span></div>)}</div>
       </Row>
-      {platform() === 'android' && <Row label="Brettbar telefon" desc="Notatliste og side ved siden av hverandre fra 600 dp."><Select value={prefs.brett || 'auto'} onChange={x => setPref('brett', x)} options={[['auto', 'Automatisk'], ['på', 'På'], ['av', 'Av']]} /></Row>}
+      {platform() === 'android' && <Row label="Brettbar telefon" desc="Vis listen og notatet sammen på innerskjermen. Ytterskjermen har vanlig telefonvisning."><Select value={prefs.brett || 'auto'} onChange={x => setPref('brett', x)} options={[['auto', 'Automatisk'], ['på', 'På'], ['av', 'Av']]} /></Row>}
       <Row label="Tema" desc="Gjelder denne enheten"><Select value={prefs.theme} onChange={x => setPref('theme', x)} options={[['system', 'Bruk systeminnstilling'], ['light', 'Lys'], ['dark', 'Mørk']]} /></Row>
       <Row label="Høy kontrast" desc="Øk kontrasten for bedre synlighet" badge="Beta"><Select value={prefs.contrast} onChange={x => setPref('contrast', x)} options={[['system', 'Bruk systeminnstilling'], ['on', 'På'], ['off', 'Av']]} /></Row>
       <Row label="Skriftstørrelse" desc="Gjelder alle sider"><Select value={prefs.font} onChange={x => setPref('font', x)} options={[['standard', 'Standard'], ['small', 'Liten'], ['large', 'Stor']]} /></Row>

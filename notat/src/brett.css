@@ -60,8 +60,6 @@
 .br-verktøy button:disabled { opacity:.4; }
 .br-verktøy button.br-ferdig { color:var(--on-accent); background:var(--accent); }
 .br-rot .nb-profilmeny { top:auto; bottom:calc(env(safe-area-inset-bottom) + 62px); max-height:calc(100% - 85px); overflow:auto; transform-origin:bottom left; }
-.br-enkel .br-skille,.br-enkel:not(.br-skjult) > main,.br-enkel.br-skjult .br-nav { display:none !important; }
-.br-enkel .br-panel { flex:1; min-width:0; }
 @container (max-width:380px) {
   .br-topp .br-frem,.br-topp .br-sti { display:none; }
   .br-topp .br-glimt { margin-right:auto; }

@@ -247,13 +247,14 @@ function Arbeidsflate({ økt, bytt }) {
   const FANER = nøkkel('marg:faner'), SAMTALER = nøkkel('marg:samtaler');
   const [lagringsfeil, settLagringsfeil] = useState(false);
   const [lagerVarsel, varsle] = useState(false);
-  const wide = useWide();
+  const bredtVindu = useWide();
   const [nbOppsett] = useState(erNettbrett);
   const [prefs, setPref] = usePrefs();
-  const brett = useBrett(platform() === 'android', prefs, setPref);
+  const androidVisning = useBrett(platform() === 'android', prefs.brett);
+  const brett = androidVisning === 'brett';
+  const wide = androidVisning ? androidVisning !== 'telefon' : bredtVindu;
   const nettbrett = brett || (wide && nbOppsett);
   const [brettFane, settBrettFane] = useState('sider');
-  const [visListe, settVisListe] = useState(false);
   const [data, setData] = useState(() => ({
     ...withIds(økt.data ? migrate(økt.data) : fresh()), server: økt.server
   }));
@@ -270,7 +271,6 @@ function Arbeidsflate({ økt, bytt }) {
     if (platform() === 'android' && screen === 'page' && mobilRull.current) mobilRull.current.scrollTop = 0;
   }, [screen, pageId]);
   const go = loc => {
-    if (brett) settVisListe(false);
     setTabs(ts => ts.map(t => t.id !== cur.id || (t.screen === loc.screen && t.pageId === (loc.pageId ?? t.pageId)) ? t
     : { ...t, pageId: t.pageId, ...loc, back: [...t.back, { screen: t.screen, pageId: t.pageId }].slice(-50), fwd: [] }));
   };
@@ -857,7 +857,6 @@ function Arbeidsflate({ økt, bytt }) {
       [settings, () => setSettings(false)], [peek, () => setPeek(null)], [comments, () => setComments(false)]].find(([open]) => open);
     if (close) { close[1](); return true; }
     if (!sync.auth.token) return false;
-    if (brett && !wide && visListe && screen !== 'home') { settVisListe(false); return true; }
     if (cur.back.length) { goBack(); return true; }
     if (screen !== 'home') { setScreen('home'); return true; }
     return false;
@@ -1817,9 +1816,9 @@ function Arbeidsflate({ økt, bytt }) {
     {toastVist && <div key={toastVist} className={'anim-toast' + (toastUt ? ' lukker' : '')} style={{ ...toastSt(30), position: 'fixed', zIndex: 60 }}>{toastVist}</div>}
   </>;
 
-  if (wide || brett) {
-    const sbHidden = brett && !wide ? screen !== 'home' && !visListe : !!prefs.sbHidden;
-    const visPanel = vis => wide ? setPref('sbHidden', !vis) : settVisListe(vis);
+  if (wide) {
+    const sbHidden = !!prefs.sbHidden;
+    const visPanel = vis => setPref('sbHidden', !vis);
     const velgFane = f => { settBrettFane(f); visPanel(true); setNbInnMeny(false); };
     const brIx = edit.blk ? (page.blocks || []).findIndex(b => b.id === edit.blk) : -1;
     const nyBlokk = type => {
@@ -2028,16 +2027,15 @@ function Arbeidsflate({ økt, bytt }) {
           {grupper.map((g, gi) => <div key={gi} className="nb-gruppe">{g.map(([l, ic, f, slutt, alt, rod]) => <div key={l} role={slutt ? 'switch' : 'button'} className={'press nb-handling' + (rod ? ' rod' : '')} onClick={() => { f(); if (!slutt) lukk(); }}>
             <span className="ik">{ic}</span><span style={{ flex: 1 }}>{alt || l}</span>{slutt}</div>)}</div>)}
         </div></div>; })();
-    return <div ref={nettbrett ? mobilRef : undefined} className={brett ? 'nettbrett br-rot' + (sbHidden ? ' br-skjult' : '') + (!wide ? ' br-enkel' : '') : isMac ? 'mac-vindu' : nettbrett ? 'nettbrett' : undefined} style={{ position: 'fixed', inset: 0, display: 'flex', background: 'var(--sb-bg)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}>
+    return <div ref={nettbrett ? mobilRef : undefined} className={brett ? 'nettbrett br-rot' : isMac ? 'mac-vindu' : nettbrett ? 'nettbrett' : undefined} style={{ position: 'fixed', inset: 0, display: 'flex', background: 'var(--sb-bg)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}>
       {lagringsvarsel}
-      {brett && <BrettPanel fane={brettFane} velg={velgFane} skjult={sbHidden} skjul={(wide || screen !== 'home') && (() => visPanel(false))}
+      {brett && <BrettPanel fane={brettFane} velg={velgFane} skjult={sbHidden} skjul={() => visPanel(false)}
         pages={pages} aktiv={isPg ? pageId : null} åpne={open} ny={nbNy} profil={() => setNbMeny(true)}
         epost={sync.auth.email} inbox={data.inbox || []} PageIcon={PageIcon} meny={setCtxMenu}
         kommentar={(id, cid) => {
           setData(d => ({ ...d, inbox: (d.inbox || []).map(n => n.id === id && erKommentar(n) && (!n.comment || n.comment === cid) ? { ...n, read: true } : n) }));
           // På innerskjermen står kommentaren allerede i venstre panel.
-          if (wide) open(id);
-          else apneVarsel({ id, comment: cid, kind: 'kommentar' });
+          open(id);
         }}
         eksp={exp} settEksp={setExp} prefs={prefs} lagre={x => setPref('brettAndel', x)}
         ekstra={{ chat: nbChat, kal: nbKalender, innboks: nbInnboks }[brettFane]} />}

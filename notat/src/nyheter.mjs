@@ -4,9 +4,9 @@
 export const NYHETER = [
   {
     id: 'android-brett',
-    versjon: '1.2.13',
+    versjon: '1.2.14',
     tittel: 'Notater på brettbar telefon',
-    tekst: 'Bla i sider, databaser og kommentarer mens du skriver. Dra håndtaket for å endre bredden, eller dobbelttrykk for å tilbakestille. Du finner valget under Utseende.',
+    tekst: 'Brett ut for å se listen og notatet samtidig. Dra håndtaket for å justere bredden. Når du lukker telefonen, fortsetter du på samme side i vanlig telefonvisning.',
     illustrasjon: 'skriveside',
     plattformer: ['android'],
   },
