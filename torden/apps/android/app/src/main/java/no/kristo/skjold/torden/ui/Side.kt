@@ -179,7 +179,7 @@ fun Side(sted: Sted, apne: (Ark) -> Unit, apneKart: () -> Unit, bred: Boolean = 
 @Composable
 private fun Hode(sted: Sted, w: Vaer?, rullet: () -> Float) {
     Column(
-        Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 16.dp).heightIn(min = 240.dp).semantics(mergeDescendants = true) { heading() },
+        Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 16.dp).heightIn(min = 258.dp).semantics(mergeDescendants = true) { heading() },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
@@ -196,16 +196,16 @@ private fun Hode(sted: Sted, w: Vaer?, rullet: () -> Float) {
             }
         }
         Text(if (sted.id == Sted.GPS) sted.navn else w?.stedNavn ?: sted.navn, style = sora(24.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(w?.let { F.beskrivelse(it.code) } ?: " ", style = sora(20.sp, FontWeight.Normal), modifier = Modifier.fade(110f))
         BoxWithConstraints(Modifier.fillMaxWidth().fade(110f, krymp = true)) {
-            val kompakt = maxWidth < 290.dp
+            val kompakt = maxWidth < 330.dp || LocalDensity.current.fontScale > 1.2f
             Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(w?.let { F.grad(it.temp) } ?: "–",
-                    style = sora(if (kompakt) 65.sp else 86.sp, FontWeight.SemiBold).copy(lineHeight = if (kompakt) 76.sp else 98.sp),
+                    style = sora(if (kompakt) 76.sp else 112.sp, FontWeight.SemiBold).copy(lineHeight = if (kompakt) 88.sp else 124.sp),
                     maxLines = 1)
-                if (w != null) AnimertSymbol(w.code, w.isDay, if (kompakt) 42.dp else 56.dp)
+                if (w != null) AnimertSymbol(w.code, w.isDay, if (kompakt) 46.dp else 74.dp)
             }
         }
-        Text(w?.let { F.beskrivelse(it.code) } ?: " ", style = sora(20.sp, FontWeight.SemiBold), modifier = Modifier.fade(110f))
         Text(w?.let { "Føles som ${F.grad(it.feels)}" } ?: " ",
             style = sora(16.sp, farge = Color.White.copy(alpha = 0.88f)), modifier = Modifier.fade(110f))
         Text(w?.let { "Høy ${F.gradValgfri(it.hi)}  ·  Lav ${F.gradValgfri(it.lo)}" } ?: " ",
@@ -262,11 +262,11 @@ private fun Innhold(w: Vaer, bred: Boolean, apne: (Ark) -> Unit, apneKart: () ->
     if (bred) {
         // Åpen foldbar skjerm: nåværet og prognosene til venstre, målefeltene ved siden av.
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { hode(); timer(); dager(); ski() }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { felter() }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { hode(); VaerSammendrag(w); timer(); dager(); ski() }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { felter(); PollenKort(w) }
         }
     } else {
-        timer(); dager(); ski(); felter()
+        VaerSammendrag(w); timer(); dager(); ski(); felter(); PollenKort(w)
     }
     Bunntekst(w)
 }
@@ -336,7 +336,7 @@ private fun TimeKort(w: Vaer, modus: String, apne: (String) -> Unit) {
     val sumSno = neste.filter { it.erSno }.sumOf { it.precip }
     val sno = if (sumMm > 0) erMestSno(sumMm, sumSno) else w.code in 71..86
     val fontSkala = LocalDensity.current.fontScale.coerceAtLeast(1f)
-    val celle = 64.dp * fontSkala.coerceAtMost(1.7f)
+    val celle = 53.dp * fontSkala.coerceAtMost(1.7f)
     Column(Modifier.fillMaxWidth().kort(radius = 32.dp).trykk { apne(modus) }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(top = 14.dp)) {
             val overskrift = @Composable {
@@ -365,12 +365,12 @@ private fun TimeKort(w: Vaer, modus: String, apne: (String) -> Unit) {
         Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp).padding(bottom = 4.dp)) {
             Crossfade(modus, animationSpec = tween(140), label = "modus") { m ->
                 Box {
-                    Row(Modifier.height(136.dp * fontSkala)) {
+                    Row(Modifier.height((if (m == Modus.FORHOLD) 114.dp else 136.dp) * fontSkala)) {
                         p.forEachIndexed { i, pt ->
                             Column(Modifier.width(celle).fillMaxHeight().padding(horizontal = 2.dp)
-                                .clip(RoundedCornerShape(24.dp)).background(if (i == 0) T.skyTone else Color.Transparent)
+                                .clip(RoundedCornerShape(18.dp)).background(if (i == 0 && m != Modus.FORHOLD) T.skyTone else Color.Transparent)
                                 .padding(top = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.height(28.dp * fontSkala), contentAlignment = Alignment.Center) {
+                                if (m != Modus.FORHOLD || pt.sol != null) Box(Modifier.height(28.dp * fontSkala), contentAlignment = Alignment.Center) {
                                     Text(if (i == 0) "Nå" else F.tekst(pt.tid, if (pt.sol == null) "HH" else "HH:mm"),
                                         style = sora(14.sp, FontWeight.SemiBold, if (i == 0) T.paGull else Color.White), maxLines = 1,
                                         modifier = if (i == 0) Modifier.background(T.gullLys, RoundedCornerShape(10.dp)).padding(horizontal = 9.dp, vertical = 3.dp) else Modifier)
@@ -386,9 +386,13 @@ private fun TimeKort(w: Vaer, modus: String, apne: (String) -> Unit) {
                                     m == Modus.NEDBOR -> NedborCelle(h)
                                     m == Modus.VIND -> VindCelle(h)
                                     else -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Box(Modifier.height(34.dp), contentAlignment = Alignment.Center) { AnimertSymbol(h.code, h.isDay, 30.dp) }
-                                        Text(if (h.precipProb >= 20) F.prosent(h.precipProb) else " ", style = sora(12.sp, FontWeight.SemiBold, T.regnBla))
-                                        Text(F.grad(h.temp), style = sora(19.sp, FontWeight.SemiBold, if (i == 0) T.gullLys else Color.White), modifier = Modifier.padding(top = 4.dp))
+                                        Box(Modifier.height(30.dp * fontSkala), contentAlignment = Alignment.Center) {
+                                            Text(F.grad(h.temp), style = sora(16.sp, FontWeight.SemiBold, if (i == 0) T.paGull else Color.White),
+                                                modifier = if (i == 0) Modifier.background(T.gullLys, RoundedCornerShape(12.dp)).padding(horizontal = 8.dp, vertical = 4.dp) else Modifier)
+                                        }
+                                        Box(Modifier.height(34.dp), contentAlignment = Alignment.Center) { AnimertSymbol(h.code, h.isDay, 28.dp) }
+                                        Text(if (h.precipProb > 0) F.prosent(h.precipProb) else " ", style = sora(11.sp, FontWeight.SemiBold, T.regnBla))
+                                        Text(if (i == 0) "Nå" else F.tekst(pt.tid, "HH"), style = sora(12.sp, farge = T.dempet))
                                     }
                                 }
                             }

@@ -90,3 +90,11 @@ Kp-varsel fra NOAA SWPC. Kart og søk i utlandet: © OpenStreetMap-bidragsytere 
 Torden henter ikke noe fra yr.no eller storm.no.
 
 Vår egen kode (MIT). Symbolene og designet er våre egne.
+
+## Valgfritt KI-sammendrag på Android
+
+Torden kan bruke en Ollama-instans på eget nett. Legg miljøvariablene `TORDEN_OLLAMA_URL` (f.eks. `http://192.168.1.20:11434`) og `TORDEN_OLLAMA_MODELL` (navnet på en installert modell fra `ollama list`) inn i Torden-containeren i Unraid. Adressen skal være tilgjengelig **fra Torden-serveren** og ikke fra internett. Ollama må lytte på det interne nettverket; begrens porten i brannmuren til Torden-serveren, og ikke åpne den mot internett. Start containeren på nytt.
+
+Kun værverdier sendes til modellen. Stedsnavn, koordinater, kontoinformasjon og økt sendes ikke. Ollama er frivillig; når den ikke er aktiv, eller den ikke svarer, vises et lokalt sammendrag. KI-generert tekst merkes, og erstatter aldri farevarsler eller de vanlige prognosene.
+
+Pollenprognosen bruker [Open-Meteo / CAMS](https://open-meteo.com/en/docs/air-quality-api) og viser tilgjengelige konsentrasjoner i pollenkorn/m³. Sesong- og toppnivå følger [EEA/CAMS' SILAM-grenser](https://climate-adapt.eea.europa.eu/en/observatory/publications-data/analysis-data/cams-ground-level-pollen-forecast). Prognosene er tilgjengelige for Europa; manglende data vises som ukjent, ikke som null.

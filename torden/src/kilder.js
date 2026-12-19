@@ -55,6 +55,20 @@ function lagKilder({ henter, env = process.env, log = () => {} }) {
 
   // ── Open-Meteo ─────────────────────────────────────────────────────────────
   const omP = (lat, lon) => `latitude=${rund4(lat)}&longitude=${rund4(lon)}`;
+  /** CAMS-prognose fra Open-Meteo. Null betyr manglende dekning, ikke null pollen. */
+  async function pollen(lat, lon) {
+    const arter = ['grass', 'alder', 'birch', 'olive', 'mugwort', 'ragweed'];
+    const felt = arter.map(a => a + '_pollen').join(',');
+    const svar = await henter.json(`https://air-quality-api.open-meteo.com/v1/air-quality?${omP(lat, lon)}&domains=cams_europe&current=${felt}&timeformat=unixtime`,
+      { kilde: 'Open-Meteo CAMS', standardMs: 60 * 60e3 });
+    const c = svar.data?.current;
+    const pollen = Object.fromEntries(arter.map(a => {
+      const v = c?.[a + '_pollen'];
+      return [a, typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null];
+    }));
+    return { pollen: Object.values(pollen).some(v => v !== null) ? pollen : null,
+      tid: typeof c?.time === 'number' ? c.time * 1000 : null, gammel: !!svar.gammel, kreditering: ['openmeteo'] };
+  }
   async function modeller(lat, lon) {
     const url = `${OM}/forecast?${omP(lat, lon)}&hourly=temperature_2m,precipitation,wind_speed_10m,wind_gusts_10m,wind_direction_10m` +
       `&models=${MODELLER.map(m => m.modell).join(',')}&wind_speed_unit=ms&timeformat=unixtime&forecast_days=4&past_hours=1`;
@@ -147,7 +161,7 @@ function lagKilder({ henter, env = process.env, log = () => {} }) {
     },
   };
 
-  return { varsel, nowcast, sol, farevarsler, luft, langtid, modeller, fyll, ecmwf, ensemble, tidssone, kartpunkter, observasjoner, kp, storm,
+  return { varsel, nowcast, sol, farevarsler, luft, pollen, langtid, modeller, fyll, ecmwf, ensemble, tidssone, kartpunkter, observasjoner, kp, storm,
     frostAktiv: () => !!frostId(), MODELLER, KREDITERING };
 }
 

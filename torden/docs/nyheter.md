@@ -1,5 +1,11 @@
 # Skjold Torden – nytt
 
+## 0.10.16 (20.12.2026) · Android-værsiden
+
+- **Android.** Ny stedsvelger med Skjold-profil og en egen søkeknapp i hjørnet; ryddige innstillinger. Mer kompakte målefelt, stor temperatur, timekort og opptil ti dagskort.
+- **Sammendrag.** Valgfri, selvhostet Ollama via Torden-serveren. Lokalt sammendrag når KI er av eller utilgjengelig.
+- **Pollen.** Gress, trær og urter fra CAMS via Open-Meteo; ukjent ved manglende dekning.
+
 ## 0.10.14 (19.12.2026) · Felles innlogging
 
 - Velg passkey, QR-kode eller passord når du logger inn med Skjold. Har du glemt passordet, kan du få en kode på e-post.

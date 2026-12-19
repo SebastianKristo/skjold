@@ -9,6 +9,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -243,7 +248,7 @@ fun DagRadVisning(r: DagRad, modifier: Modifier = Modifier) {
  */
 @Composable
 fun Dagsliste(w: Vaer, modus: String, apneAlle: (Int) -> Unit, rull: (Float, Float?) -> Unit) {
-    val dager = w.dager.take(7)
+    val dager = w.dager.take(10)
     var apen by remember(w.stedId) { mutableStateOf<String?>(null) }
     val plass = remember { HashMap<String, Float>() }
     var start by remember { mutableStateOf<Float?>(null) }
@@ -259,7 +264,26 @@ fun Dagsliste(w: Vaer, modus: String, apneAlle: (Int) -> Unit, rull: (Float, Flo
 
     Column(Modifier.fillMaxWidth().kort(radius = 32.dp).padding(horizontal = 6.dp, vertical = 6.dp)) {
         Box(Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp)) { KortTittel(Glyf.KALENDER, "Varsel for ${dager.size} dager") }
-        dager.forEachIndexed { i, d ->
+        if (modus == Modus.FORHOLD && LocalDensity.current.fontScale < 1.4f) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                dager.forEachIndexed { i, d ->
+                    val valgt = d.date == apen
+                    Column(Modifier.width(72.dp).clip(RoundedCornerShape(28.dp))
+                        .background(if (valgt) T.skyTone else T.kortMork).semantics { selected = valgt }
+                        .trykk { apen = if (valgt) null else d.date }.padding(horizontal = 5.dp, vertical = 14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(F.grad(d.hi), style = sora(16.sp, FontWeight.SemiBold))
+                        Text(F.grad(d.lo), style = sora(14.sp, farge = T.dempet))
+                        Spacer(Modifier.height(9.dp))
+                        AnimertSymbol(d.code, true, 36.dp)
+                        Text(F.prosent(d.precipProb), style = sora(12.sp, FontWeight.SemiBold, T.regnBla))
+                        Text(F.kortDag(d.date, w.iDag), style = sora(13.sp, FontWeight.SemiBold, if (i == 0) T.gullLys else Color.White), maxLines = 1)
+                    }
+                }
+            }
+            dager.firstOrNull { it.date == apen }?.let { d -> DagTabell(w, d) }
+        } else dager.forEachIndexed { i, d ->
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 58.dp).clip(RoundedCornerShape(20.dp))
                     .background(if (apen == d.date || i == 0) T.skyTone else Color.Transparent)
@@ -292,7 +316,7 @@ fun Dagsliste(w: Vaer, modus: String, apneAlle: (Int) -> Unit, rull: (Float, Flo
         }
         // Åpner arket med dagene etter de sju her, til og med dag 21.
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).trykk { apneAlle(7) },
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).trykk { apneAlle(dager.size) },
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Vis flere dager", style = sora(16.sp, FontWeight.SemiBold, Color.White.copy(alpha = 0.75f)))
