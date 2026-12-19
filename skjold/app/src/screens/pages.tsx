@@ -280,6 +280,7 @@ function ToneCard({ src, loud }: { src: EqSource; loud: boolean }) {
 export function EqPage() {
   const act0 = eqActiveSource.value;
   const [src, setSrc] = useState<EqSource>(act0);
+  useEffect(() => { setSrc(act0); }, [act0]);
   const prof = settings.value.eq[src];
   const name = (k: EqSource) => EQ.sources.find((x) => x[0] === k)?.[1] ?? '';
   const setBand = (i: number, v: number, fin: boolean) => { if (!fin) return; const eq = [...prof.eq]; eq[i] = v; setEqProfile(src, { eq, preset: -1 }); };

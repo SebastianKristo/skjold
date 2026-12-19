@@ -857,7 +857,7 @@ struct KalServer41Sheet: View {
 /* ---------------- Prompt 89 (IOS89): Kalender – tannhjul for serveradresse på innloggingen ----------------
  Tannhjulet (gearshape, 44×44) øverst til høyre på innloggingen åpner arket «Server»: Ekstern adresse (URL-tastatur,
  forhåndsutfylt https://os.smarthjemeksperten.no), Lokal adresse (fra serveren, ingen fast standard), «Test tilkobling» (GET /api/health,
- «Tilkoblet» grønn / feilmelding rød), «Tilbakestill til standard», Lagre / Avbryt. Samme lagring som Innstillinger → Server
+ «Tilkoblet» grønn / feilmelding rød), «Tilbakestill til standard», Lagre / Avbryt. Samme lagring som Innstillinger → Konto og sikkerhet → Server
  (KalSrv89.save → KalSrv47). Under innloggingsknappene: «Server: os.smarthjemeksperten.no» i liten grå tekst. */
 
 struct KalLogin89Gear: View {
@@ -922,7 +922,7 @@ struct KalLogin89Sheet: View {
                     }
                     .buttonStyle(.plain)
                 }
-                Text("Adressene til Skjoldlab-serveren. De samme verdiene finnes i Innstillinger → Server etter innlogging.")
+                Text("Adressene til Skjoldlab-serveren. De samme verdiene finnes i Innstillinger → Konto og sikkerhet → Server etter innlogging.")
                     .font(KalFont.ui(13)).foregroundStyle(t.mut).fixedSize(horizontal: false, vertical: true)
                 field("Ekstern adresse", KalSrv47.standardExternal, $external, extText, extOk)
                 field("Lokal adresse", KalSrv47.localPlaceholder, $local, locText, locOk)

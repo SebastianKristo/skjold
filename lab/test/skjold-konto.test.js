@@ -80,6 +80,8 @@ test('start: krever økt, sender til Skjold Cloud med PKCE og en registrert tilb
   assert.ok(til.searchParams.get('state'));
   assert.ok(!til.search.includes(KLIENT_HEMMELIGHET));
   // Lokal adresse: tilbake til den lokale adressen (der økten er).
+  const tunnel = await R('/start', { origin: 'http://lab.eksempel.no' });
+  assert.equal(new URL(tunnel.headers.get('location')).searchParams.get('redirect_uri'), 'https://lab.eksempel.no/api/me/skjold-konto/callback');
   const lokal = new URL((await R('/start', { origin: 'http://192.168.1.20:3000' })).headers.get('location'));
   assert.equal(lokal.searchParams.get('redirect_uri'), 'http://192.168.1.20:3000/api/me/skjold-konto/callback');
   // En ukjent vert sendes ikke videre (Host kan ikke styre hvor koden går).

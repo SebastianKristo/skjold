@@ -13,7 +13,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.10"
-    MARKETING_VERSION: "0.10.4"
+    MARKETING_VERSION: "0.10.6"
     CURRENT_PROJECT_VERSION: "2"
     DEVELOPMENT_TEAM: ""
 targets:
@@ -96,7 +96,7 @@ targets:
           - IBMPlexMono-SemiBold.ttf
         CFBundleURLTypes:
           - CFBundleURLName: no.kristo.skjold.torden
-            CFBundleURLSchemes: [torden]
+            CFBundleURLSchemes: [torden, skjoldtorden]
 
   # Widgetene: leser været appen har lagret i App Group-en (Delt/TordenWidgetData.swift). Ingen nett i widgeten.
   TordenWidget:

@@ -65,7 +65,21 @@ enum Protokoll: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+private final class UtenViderekobling: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
 enum TordenAPI {
+    private static let appInnlogging: URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.httpCookieStorage = nil
+        c.httpShouldSetCookies = false
+        c.timeoutIntervalForRequest = 25
+        return URLSession(configuration: c, delegate: UtenViderekobling(), delegateQueue: nil)
+    }()
     static let okt: URLSession = {
         let c = URLSessionConfiguration.default
         c.httpCookieStorage = nil
@@ -132,7 +146,7 @@ enum TordenAPI {
         if let o = Konto.okt { r.setValue("\(Konto.oktNavn)=\(o)", forHTTPHeaderField: "Cookie") }
         r.setValue("application/json", forHTTPHeaderField: "Accept")
         let d: Data, svar: URLResponse
-        do { (d, svar) = try await okt.data(for: r) } catch {
+        do { (d, svar) = try await (r.url?.path == "/api/auth/skjold/app-token" ? appInnlogging : okt).data(for: r) } catch {
             if (error as? URLError)?.code == .cancelled { throw CancellationError() }
             throw TordenFeil(melding: "Får ikke kontakt med Torden-serveren. Sjekk nettet og adressen.")
         }

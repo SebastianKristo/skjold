@@ -247,7 +247,8 @@ final class GlassVisning: UIVisualEffectView {
             }
         }
         rad.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        for d in k.deler { rad.addArrangedSubview(knapp(d)) }
+        let symbolstørrelse: CGFloat = (k.gruppe == "side" || k.gruppe == "skriv") ? 17 : 19
+        for d in k.deler { rad.addArrangedSubview(knapp(d, symbolstørrelse: symbolstørrelse)) }
         if tonInn {
             // Glasset materialiserer seg når effekten settes i en animasjon (iOS 26); innholdet tones inn samtidig
             effect = nil
@@ -263,7 +264,7 @@ final class GlassVisning: UIVisualEffectView {
         }
     }
 
-    private func knapp(_ d: GlassDel) -> UIButton {
+    private func knapp(_ d: GlassDel, symbolstørrelse: CGFloat) -> UIButton {
         var c = UIButton.Configuration.plain()
         c.baseForegroundColor = d.dempet ? .secondaryLabel : (d.farge.flatMap(Self.farge) ?? .label)
         c.imagePadding = 10
@@ -272,7 +273,7 @@ final class GlassVisning: UIVisualEffectView {
             c.image = bilde.withRenderingMode(.alwaysOriginal)
         } else if let s = d.symbol {
             c.image = UIImage(systemName: s)
-            c.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 19, weight: .medium)
+            c.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: symbolstørrelse, weight: .medium)
         }
         if let t = d.tekst, !t.isEmpty {
             let skrift = UIFont.systemFont(ofSize: 17, weight: d.fet ? .semibold : .regular)

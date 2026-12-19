@@ -36,6 +36,17 @@ Torden skraper ikke yr.no eller storm.no. StormGeo har ikke noe åpent API.
 
 ## Innlogging
 
+Apple og Android bruker systemets nettleser (delt Skjold Cloud-økt). Ved valg av «Logg inn med Skjold» uten serveradresse
+åpnes Cloud sin `/finn-tjeneste?tjeneste=torden&redirect_uri=skjoldtorden://finn&state=…`. Bare HTTPS-adresser godtas.
+`GET /api/oppstart` gir `skjoldApp: true` når den nye innloggingen er tilgjengelig.
+Klienten starter `GET /api/auth/skjold/start?client=torden&redirect=skjoldtorden://auth&state=…&cc=…&cc_method=S256`.
+Serveren prøver `prompt=none` først og fortsetter interaktivt ved behov. Etter kontroll av Cloud-medlemskapet returneres
+en engangskode (60 sekunder) til appen. Klienten kontrollerer state og bytter koden med
+`POST /api/auth/skjold/app-token` (JSON `{code,code_verifier}`, PKCE S256). Svaret er `{ok:true}` og den vanlige
+`torden_okt`-informasjonskapselen. Koden kan bare brukes én gang og godtar bare det faste app-skjemaet. Den vanlige
+webflyten og felles utlogging er beholdt. Eldre servere må oppdateres før den nye app-innloggingen kan brukes.
+
+
 Som i Skjold Glimt: første konto blir administrator (`POST /api/oppsett`), passord med scrypt og en økt-cookie
 (`HttpOnly`, `SameSite=Lax`). Med Skjold Cloud: «Logg inn med Skjold» (`/api/auth/skjold/…`). Skriv-kall må ha
 `Content-Type: application/json` og, når `Origin` er satt, samme vert.

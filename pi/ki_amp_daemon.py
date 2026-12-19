@@ -874,13 +874,21 @@ EQ_SRC = {"airplay": "air", "bt": "bt", "radio": "radio", "aux": "aux", "aux2": 
 EQ_BANDS = [("Lowshelf", 60, 0.7), ("Peaking", 250, 1.0), ("Peaking", 1000, 1.0), ("Peaking", 4000, 1.0), ("Highshelf", 12000, 0.7)]
 
 
+def _eq_verdi(x, grense):
+    try:
+        v = float(x)
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+    return max(-grense, min(grense, v)) if math.isfinite(v) else 0.0
+
+
 def eq_profile():
     """EQ-profilen for det som høres nå: hodetelefoner har egen, ellers per kilde (andre strømmetjenester følger AirPlay)."""
     prof = (settings().get("eq") or {})
     k = "hp" if state.get("headphones") else EQ_SRC.get(state["input"], "air")
     p = prof.get(k) or {}
     eq = p.get("eq") if isinstance(p.get("eq"), list) and len(p.get("eq")) == 5 else [0] * 5
-    return [max(-12.0, min(12.0, float(x or 0))) for x in eq], p.get("loud", True) is not False
+    return [_eq_verdi(x, 12.0) for x in eq], p.get("loud", True) is not False
 
 
 def usb_audio_cards(path="/proc/asound/cards"):
@@ -993,15 +1001,43 @@ def eff_volume():
     return state["volume"]
 
 
+def dsp_volume_db():
+    """Behold 0–100 på hjul, i apper og i Lyrion. Skaler bare utgangen til S1-høyttalerne."""
+    v = eff_volume()
+    if PRODUCT == "s1" and not state.get("headphones"):
+        maks = (state.get("settings") or {}).get("spkMax", 100)
+        if type(maks) is int and 1 <= maks <= 100:
+            v = v * maks / 100
+    return (vol_db(v) if state["input"] != "aux" or BOARD in ("main", "kit") else 0.0) + spk_trim_db()
+
+
 def dsp_config():
     eq, loud_ok = eq_profile()
     lvl = state["loudness_level"] if state["loudness"] and loud_ok else 0
-    # Hodetrom: trekk ned like mye som største løft (inkl. loudness ved lavt volum), så EQ aldri klipper
-    pre = -max([0.0] + eq)
+    # Tone gjelder alle kilder, i tillegg til de fem båndene i den valgte profilen.
+    innst = settings()
+    bass, diskant = (_eq_verdi(innst[k], 6.0) for k in ("bass", "treb"))
+    balanse = _eq_verdi(innst["bal"], 5.0)
+    # Sett av rom for løft i både kildeprofilen og tonekontrollene.
+    pre = -max([0.0] + eq) - max(0.0, bass, diskant)
     eqf = "".join(f"""
   eq{i}:
     type: Biquad
     parameters: {{type: {t}, freq: {f}, {'q' if t == 'Peaking' else 'slope'}: {q if t == 'Peaking' else 6}, gain: {g:.1f}}}""" for i, ((t, f, q), g) in enumerate(zip(EQ_BANDS, eq)) if g)
+    tone = []
+    for navn, typ, frekvens, db in (("bass", "Lowshelf", 150, bass), ("diskant", "Highshelf", 5000, diskant)):
+        if db:
+            tone.append(navn)
+            eqf += f"""
+  {navn}:
+    type: Biquad
+    parameters: {{type: {typ}, freq: {frekvens}, slope: 6, gain: {db:.1f}}}"""
+    # Positiv balanse flytter lyden mot høyre. Demp bare motsatt kanal.
+    if balanse:
+        eqf += f"""
+  balanse:
+    type: Gain
+    parameters: {{gain: {-abs(balanse) * 3:.1f}}}"""
     rq = roomeq_filters()
     spf = speaker_filters(bool(rq))
     pre -= max([0.0] + [g for _f, _q, g in rq]) + max([0.0] + [g for _f, _q, g in spf])
@@ -1013,7 +1049,7 @@ def dsp_config():
   sp{i}:
     type: Biquad
     parameters: {{type: Peaking, freq: {f}, q: {q}, gain: {g:.1f}}}""" for i, (f, q, g) in enumerate(spf))
-    names = ", ".join(["pre"] + [f"eq{i}" for i, g in enumerate(eq) if g] + [f"sp{i}" for i in range(len(spf))]
+    names = ", ".join(["pre"] + [f"eq{i}" for i, g in enumerate(eq) if g] + tone + [f"sp{i}" for i in range(len(spf))]
                       + [f"rq{i}" for i in range(len(rq))] + ["loud"])
     try:   # romlig stereo / synk-forsinkelse / trådløs sub (pi/skjold_sync/dspblocks.py)
         from skjold_sync import dspblocks
@@ -1051,10 +1087,10 @@ filters:
 {xm}pipeline:
 {mono_step}  - type: Filter
     channel: 0
-    names: [{names}]
+    names: [{names}{", balanse" if balanse > 0 else ""}]
   - type: Filter
     channel: 1
-    names: [{names}]
+    names: [{names}{", balanse" if balanse < 0 else ""}]
 {xs}"""
 
 
@@ -1087,9 +1123,10 @@ class Dsp:
             m = bool((self._send(ws, "GetMute").get("GetMute") or {}).get("value"))
             if abs(v - float(self._sent[0])) > 0.5 or m != bool(self._sent[1]):
                 print(f"CamillaDSP: volum {v:.1f} dB / demping {m} stemte ikke – sender på nytt", flush=True)
+                self._last_cfg = None
                 self._full = True; self._ev.set()
         except Exception:
-            self._drop(); self._full = True; self._ev.set()
+            self._drop(); self._last_cfg = None; self._full = True; self._ev.set()
 
     def _conn(self, websocket):
         if self._ws is None:
@@ -1132,8 +1169,15 @@ class Dsp:
             try:
                 ws = self._conn(websocket)
                 if cfg is not None and cfg != self._last_cfg:
-                    self._send(ws, {"SetConfig": cfg}); self._last_cfg = cfg; self._sent = (None, None)
-                db = (vol_db(eff_volume()) if (state["input"] != "aux" or BOARD in ("main", "kit")) else 0.0) + spk_trim_db()
+                    svar = self._send(ws, {"SetConfig": cfg})
+                    if (svar.get("SetConfig") or {}).get("result") == "Ok":
+                        self._last_cfg = cfg
+                    else:
+                        # Et avvist oppsett skal ikke hindre volum og demping.
+                        self._last_cfg = None
+                        print("CamillaDSP avviste oppsettet:", str(svar)[:300], flush=True)
+                    self._sent = (None, None)
+                db = dsp_volume_db()
                 mute = bool(state["mute"]) or not state["power"] or _rele_demp[0]
                 if full or self._sent[0] != db:
                     self._send(ws, {"SetVolume": db})
@@ -1511,7 +1555,7 @@ def wake_decision(power, playing, source, quiet_seen, wake_on, since_off):
 
 
 # ---------- innstillinger (app/web, samme nøkler som skjold_settings.js) ----------
-SETTINGS_DEF = {"out": 3, "bass": 0, "treb": 0, "bal": 0, "vstart": 0, "vmax": 0, "perIn": True, "hpOwn": True, "hpDev": 0, "spkTrim": 0, "lvlAux": 0, "lvlUsb": 0,
+SETTINGS_DEF = {"out": 3, "bass": 0, "treb": 0, "bal": 0, "vstart": 0, "vmax": 0, "perIn": True, "hpOwn": True, "hpDev": 0, "spkTrim": 0, "spkMax": 100, "lvlAux": 0, "lvlUsb": 0,
                 "name": 0, "nameCustom": "", "updChannel": 0, "updAuto": True, "setupDone": False, "nAux1": "AUX 1", "nAux2": "AUX 2", "nUsb1": "PC 1", "nUsb2": "PC 2", "hold": 2,
                 "voice": True, "lang": 0, "vv": 1, "dim": 1, "off": 1, "clock": True, "clockStyle": 0, "saver": 0, "bright": 0, "led": 0, "ledLevel": 100, "ledMode": "press", "auto": 1, "wake": True,
                 # Musikktjenester – lagres her så appen (iOS/Android) og web-UI-et deler innloggingene
@@ -1537,7 +1581,7 @@ SETTINGS_DEF = {"out": 3, "bass": 0, "treb": 0, "bal": 0, "vstart": 0, "vmax": 0
                 "eq": {k: {"preset": p, "eq": e, "loud": k != "hp"} for k, p, e in (("air", 0, [0, 0, 0, 0, 0]), ("bt", 1, [5, 2, 0, 0, 1]), ("radio", 2, [-2, -1, 2, 3, 1]),
                                                                                      ("aux", 0, [0, 0, 0, 0, 0]), ("usb", 0, [0, 0, 0, 0, 0]), ("hp", 3, [2, 1, 0, -2, -3]))}}
 VMAX = [100, 90, 80, 70]; VSTART = [None, 20, 30, 40]; LANG_PROFILE = {0: "no", 1: "en"}
-SETTINGS_APPLIED = {"out", "tOut", "eq", "dblPower", "nightLight", "hpOwn", "hpDev", "spkTrim", "led", "ledLevel", "ledMode", "name", "nameCustom", "voice", "lang", "vmax", "vstart", "nUsb1", "nUsb2", "wake", "bright", "dim", "off", "clock", "clockStyle"}   # bright/dim/off/clock*: Skjold OS   # resten lagres og vises, men styrer ingenting ennå
+SETTINGS_APPLIED = {"out", "tOut", "eq", "bass", "treb", "bal", "dblPower", "nightLight", "hpOwn", "hpDev", "spkTrim", "spkMax", "led", "ledLevel", "ledMode", "name", "nameCustom", "voice", "lang", "vmax", "vstart", "nUsb1", "nUsb2", "wake", "bright", "dim", "off", "clock", "clockStyle"}   # bright/dim/off/clock*: Skjold OS   # resten lagres og vises, men styrer ingenting ennå
 
 
 def settings():
@@ -1560,12 +1604,12 @@ def apply_settings(changed_keys=()):
     env_names = _usbsw_n + ["PC 1", "PC 2"][len(_usbsw_n):]   # KI_AMP_USBSW_NAMES er standard til brukeren setter navn i appen
     USBSW_NAMES = [str(s_["nUsb1"] if s_["nUsb1"] != SETTINGS_DEF["nUsb1"] else env_names[0])[:16],
                    str(s_["nUsb2"] if s_["nUsb2"] != SETTINGS_DEF["nUsb2"] else env_names[1])[:16]]
-    if "eq" in changed_keys or "out" in changed_keys or "tOut" in changed_keys or ("hpDev" in changed_keys and S1F and state.get("headphones")):
+    if {"eq", "bass", "treb", "bal", "out", "tOut"}.intersection(changed_keys) or ("hpDev" in changed_keys and S1F and state.get("headphones")):
         dsp.update()   # out: ny lydutgang (Node/Core) · hpDev: hodetelefonene flyttet til den andre UCA202-en
     if "voice" in changed_keys: state["voice"] = bool(s_["voice"])
     if "lang" in changed_keys and LANG_PROFILE.get(int(s_["lang"]) if str(s_["lang"]).isdigit() else -1):
         state["voice_profile"] = LANG_PROFILE[int(s_["lang"])]
-    if "spkTrim" in changed_keys:
+    if {"spkTrim", "spkMax"}.intersection(changed_keys):
         apply_volume()
     vmax = VMAX[int(s_["vmax"])] if str(s_["vmax"]).isdigit() and int(s_["vmax"]) < len(VMAX) else 100
     if state["volume"] > vmax:
@@ -1704,6 +1748,7 @@ def update_settings(patch):
     patch = _norm_led_patch(patch, cur)
     for k, v in patch.items():
         if k not in SETTINGS_DEF: continue
+        if k == "spkMax" and (type(v) is not int or not 1 <= v <= 100): continue
         if k == "eq":
             if not isinstance(v, dict): continue
             eq = cur.setdefault("eq", {})
@@ -8323,6 +8368,8 @@ class Sky:
         self._skriv(cfg)
         self.cfg, self.sist_feil, self.aktiv = cfg, "", None
         self._vekk()
+        if self is sky and musikk_link:
+            musikk_link.sky_endret()
         return self.status()
 
     def koble_fra(self):
@@ -8332,6 +8379,8 @@ class Sky:
             pass
         self.cfg, self.aktiv, self.hoved = {}, None, None
         self._vekk()
+        if self is sky and musikk_link:
+            musikk_link.sky_endret()
         return self.status()
 
     # --- WebSocket-løkka ---
@@ -8762,6 +8811,9 @@ async def h_musikk_logginn(r):
         return web.json_response({"error": "forventer et objekt"}, status=400)
     loop = asyncio.get_running_loop()
     try:
+        if b.get("nett"):
+            data = await loop.run_in_executor(None, lambda: musikk_link.nettlogin(str(b.get("url") or ""), str(b.get("id") or "")))
+            return web.json_response(data, headers={"Cache-Control": "no-store"})
         ut = await loop.run_in_executor(None, lambda: musikk_link.logg_inn(str(b.get("url") or ""), str(b.get("bruker") or ""),
                                                                            str(b.get("passord") or ""), str(b.get("kode") or "")))
     except _musikkmod.MusikkFeil as e:

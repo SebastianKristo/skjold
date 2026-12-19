@@ -13,7 +13,7 @@ struct TVSide: View, Equatable {
     let apne: (TVArk) -> Void
     let apneKart: () -> Void
     let apneSammenligning: () -> Void
-    /// Bred skjerm (Mac og iPad på tvers): kortene står i to kolonner.
+    /// Bred skjerm (Mac og iPad): værkortene fordeles etter plassen.
     var bred: Bool = false
     /// Rulleposisjonen og hvor kompakt toppen er. Bare overskriften, masken og den kompakte overskriften leser den,
     /// så selve siden tegnes ikke på nytt mens du ruller.
@@ -50,7 +50,7 @@ struct TVSide: View, Equatable {
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 120)
-                    .frame(maxWidth: bred ? 1180 : 700)
+                    .frame(maxWidth: bred ? 1440 : 700)
                     .frame(maxWidth: .infinity)
                 }
             }
@@ -148,28 +148,17 @@ struct TVSide: View, Equatable {
     @ViewBuilder
     private func innhold(_ w: WeatherFull, _ leser: ScrollViewProxy) -> some View {
         toppKort(w)
+        timeKort(w)
         if bred {
-            // To kolonner: timene og dagene til venstre, feltene til høyre.
-            HStack(alignment: .top, spacing: 12) {
-                VStack(spacing: 12) {
-                    timeKort(w)
-                    dagsliste(w, leser)
-                    ski
-                }
-                .frame(maxWidth: .infinity)
-                VStack(spacing: 12) {
-                    felter(w)
-                    uke(w)
-                }
-                .frame(maxWidth: .infinity)
-            }
+            // Dagsvarselet og feltene deler samme rutenett. Da kan små kort fylle plassen ved siden av større kort.
+            felter(w) { dagsliste(w, leser) }
+            ski
         } else {
-            timeKort(w)
             dagsliste(w, leser)
             ski
-            felter(w)
-            uke(w)
+            felter(w) { EmptyView() }
         }
+        uke(w)
         bunntekst(w)
     }
 
@@ -220,9 +209,9 @@ struct TVSide: View, Equatable {
         }
     }
 
-    private func felter(_ w: WeatherFull) -> some View {
+    private func felter<Prognose: View>(_ w: WeatherFull, @ViewBuilder prognose: () -> Prognose) -> some View {
         // Nedbørskartet er et felt i oppsettet (kan flyttes og skjules).
-        TVFelter(w: w) { k in
+        TVFelter(w: w, apne: { k in
             Haptics.shared.tap()
             switch k {
             case "kart": apneKart()
@@ -243,7 +232,7 @@ struct TVSide: View, Equatable {
                 // Farevarselkortet blant feltene sender «farevarsel:<id>».
                 if k.hasPrefix("farevarsel:") { apne(.farevarsel(String(k.dropFirst("farevarsel:".count)))) }
             }
-        }
+        }, dashbord: bred, prognose: prognose())
     }
 
     /// Glimt · ukas vær følger innloggingen: uten Torden-server (appen på egen hånd) vises bare været.

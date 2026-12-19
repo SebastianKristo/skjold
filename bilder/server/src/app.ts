@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import Fastify, { type FastifyInstance } from 'fastify';
 import multipart from '@fastify/multipart';
@@ -11,7 +12,7 @@ import { JobQueue } from './jobs.js';
 import { lagAppvelger } from './appvelger.js';
 import { Cloud, type CloudOptions } from './cloud.js';
 import type { Varsel } from './cloudStatus.js';
-import { jobbFeilet, sjekkStoppetOpplasting } from './varsler.js';
+import { jobbFeilet, sjekkKopier, sjekkStoppetOpplasting } from './varsler.js';
 import { ImmichImporter } from './immich.js';
 import { hashPassword, userForToken } from './auth.js';
 import { HttpError, requireUser, tokenFrom } from './http.js';
@@ -269,7 +270,13 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     if (config.startWorker) void planleggDeling(ctx).catch((e) => log.warn(`Automatisk deling: ${String(e)}`));
   }, 10 * 60_000);
   delingTimer.unref?.();
+  async function sjekkBackup() {
+    // Bare den innebygde databasen med nattkopi har en statusfil.
+    const sist = await readFile('/run/skjold-bilder/dbkopi-tid', 'utf8').then((t) => Number(t) * 1000, () => null);
+    await sjekkKopier(ctx, varsle, sist);
+  }
   const opplastingTimer = setInterval(() => {
+    if (config.startWorker) void sjekkBackup().catch(() => log.warn('Kontroll av sikkerhetskopier feilet.'));
     if (config.startWorker) void sjekkStoppetOpplasting(ctx, varsle, cloud.lenke('/')).catch((e) => log.warn(`Sjekk av opplasting: ${String(e)}`));
   }, 6 * 3600_000);
   opplastingTimer.unref?.();
