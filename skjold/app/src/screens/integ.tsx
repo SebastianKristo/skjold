@@ -1,5 +1,5 @@
 import { openSetup } from './setupwiz';
-import { kobleTilMusikk, muOppsettOnsket, muStatus } from '../lib/musikk';
+import { MUSIKK_LOGO, hentMusikkStatus, kobleTilMusikk, muOppsettOnsket, muStatus } from '../lib/musikk';
 import { SubwaveMark } from '../components/brandmarks';
 import { pickImage } from '../lib/pickimage';
 import { loadSw, swStations } from '../lib/subwave';
@@ -7,7 +7,7 @@ import { SRC_ICON } from '../lib/srcicons';
 // Integrasjoner og Plugins (S1 Web v3: sidene «int» og «plug»).
 import { signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
-import { api, type HomeKitInfo, type MaStatus, type MusikkStatus, type YubalJobb, type YubalStatus } from '../lib/api';
+import { api, apiPost, type HomeKitInfo, type MaStatus, type MusikkStatus, type YubalJobb, type YubalStatus } from '../lib/api';
 import { qrMatrix } from '../lib/qr';
 import { matter, matterLoad, matterRows, matterStatus } from './platform';
 import { go, setSetting, settings, showToast, everyVisible, status } from '../lib/store';
@@ -74,8 +74,8 @@ function ints(s: Settings): Int[] {
     { id: 'spotify', name: 'Spotify Connect', mono: 'S', tile: '#6fcf7f', status: s.spEn ? 'Installert · på' : 'Installert · av', ok: s.spEn, desc: 'Spill fra Spotify-appen rett til forsterkeren. Krever Spotify Premium.' },
     { id: 'ytmusic', name: 'YouTube Music', mono: 'YT', tile: '#e86a6a', status: ytm ? (s.ytmEn ? 'Innlogget · på' : 'Innlogget · av') : 'Ikke innlogget', ok: ytm && s.ytmEn, desc: 'Spillelister, mikser og album fra kontoen din, innebygd i Skjold. Krever Premium.' },
     { id: 'ma', name: 'Music Assistant', mono: 'MA', tile: '#18bcf2', status: s.maUrl ? (maSt.value?.ok ? 'Tilkoblet' + (maSt.value.player ? ' · ' + maSt.value.player : '') : maSt.value ? 'Feil' : 'Sjekker …') : 'Ikke satt opp', ok: !!s.maUrl && !!maSt.value?.ok, desc: 'TIDAL, Qobuz, Deezer, Spotify, YouTube Music, Plex, Jellyfin og podkaster i ett bibliotek, med søk i Skjold.' },
-    { id: 'musikk', name: 'Skjold Musikk', mono: 'SM', tile: '#d9a441', status: musikkTekst(), ok: !!muSt.value?.koblet, desc: 'Biblioteket og podkastene dine. Skjold finner Musikk selv via Skjold Cloud, og deler Podme-innloggingen derfra.' },
-    { id: 'podme', name: 'Podme', mono: 'P', tile: '#e8506a', status: (s.podmeEmail && s.podmePass) || muSt.value?.podme ? (pmSt.value?.ok ? 'Innlogget' + (pmSt.value.via === 'musikk' ? ' via Skjold Musikk' : '') + (pmSt.value.shows ? ' · ' + pmSt.value.shows + ' podkaster' : '') : pmSt.value ? 'Feil' : 'Sjekker …') : 'Ikke innlogget', ok: !!pmSt.value?.ok, desc: 'Podkastene du følger i Podme, også premium-episoder fra abonnementet ditt. Vises under Podkaster.' },
+    { id: 'musikk', name: 'Skjold Musikk', mono: 'SM', tile: '#d9a441', status: musikkTekst(), ok: !!muStatus.value?.koblet, desc: 'Biblioteket og podkastene dine. Skjold finner Musikk selv via Skjold Cloud, og deler Podme-innloggingen derfra.' },
+    { id: 'podme', name: 'Podme', mono: 'P', tile: '#e8506a', status: (s.podmeEmail && s.podmePass) || muStatus.value?.podme ? (pmSt.value?.ok ? 'Innlogget' + (pmSt.value.via === 'musikk' ? ' via Skjold Musikk' : '') + (pmSt.value.shows ? ' · ' + pmSt.value.shows + ' podkaster' : '') : pmSt.value ? 'Feil' : 'Sjekker …') : 'Ikke innlogget', ok: !!pmSt.value?.ok, desc: 'Podkastene du følger i Podme, også premium-episoder fra abonnementet ditt. Vises under Podkaster.' },
     { id: 'navidrome', name: 'Navidrome', mono: 'N', tile: '#7fa8e8', status: nd ? (s.ndEn ? 'Tilkoblet · på' : 'Tilkoblet · av') : 'Ikke tilkoblet', ok: nd && s.ndEn, desc: 'Ditt eget musikkbibliotek på hjemmenettet, i FLAC. Bruker Subsonic-API.' },
     { id: 'yubal', name: 'yubal', mono: 'yb', tile: '#e8b04a', status: s.yubalUrl ? (ybSt.value?.ok ? (s.yubalAuto ? 'Tilkoblet · laster ned automatisk' : 'Tilkoblet') : ybSt.value ? 'Svarer ikke' : 'Sjekker …') : 'Ikke satt opp', ok: !!s.yubalUrl && !!ybSt.value?.ok, desc: 'Last ned musikk du ikke har, rett inn i Navidrome-biblioteket. Finner Skjold ikke låten i Navidrome når du søker, henter yubal den.' },
     { id: 'subwave', name: 'SUB/WAVE', mono: 'SW', tile: '#1a1a1b', status: swStations.value.length ? swStations.value.length + (swStations.value.length === 1 ? ' stasjon' : ' stasjoner') : 'Ikke satt opp', ok: swStations.value.length > 0, desc: 'Din egen AI-DJ-radio: selvhostede stasjoner der en AI-DJ velger låtene. Vises i Bibliotek og Kilder.' },
@@ -90,7 +90,7 @@ function ints(s: Settings): Int[] {
 
 /** Antall aktive integrasjoner (badge i sidemenyen): Lyrion hvis tilkoblet + de som er slått på. */
 export function intCount(s: Settings): number {
-  return [!!status.value?.lyrion, !!s.yubalUrl && !!ybSt.value?.ok, s.spEn, !!s.ytmCookie && s.ytmEn, !!s.ndUrl && s.ndEn, s.upnpEn, !!hk.value?.enabled, !!matter.value?.enabled].filter(Boolean).length;
+  return [!!muStatus.value?.koblet, !!status.value?.lyrion, !!s.yubalUrl && !!ybSt.value?.ok, s.spEn, !!s.ytmCookie && s.ytmEn, !!s.ndUrl && s.ndEn, s.upnpEn, !!hk.value?.enabled, !!matter.value?.enabled].filter(Boolean).length;
 }
 
 type Row = { n: string; hint?: string; el: preact.ComponentChildren };
@@ -117,9 +117,9 @@ function detail(id: string, s: Settings): { links: [string, string][]; rows: Row
         { n: 'Status', hint: maSt.value?.error || (maSt.value?.ok && !maSt.value.player ? 'Fant ikke denne Skjold-en som spiller i MA. Legg til Squeezelite-, AirPlay- eller DLNA-provideren i Music Assistant.' : ''), el: <span style="display:flex;gap:6px;align-items:center">{txt(maSt.value?.ok ? 'MA ' + (maSt.value.version || '') : s.maUrl ? 'Ikke tilkoblet' : '–')}{btn('Test', checkMa)}</span> },
         { n: 'Bibliotek', el: btn('Åpne', () => go('ma')) },
         { n: 'Vis i menyen', hint: 'Skjul Music Assistant fra sidemenyen og kildene uten å logge ut', el: <Toggle on={!skjult('ma')} onChange={(b) => settVises('ma', b)} /> }] };
-    case 'musikk': return { links: muSt.value?.url ? [['Åpne Skjold Musikk', muSt.value.url]] : [], rows: musikkRows() };
+    case 'musikk': return { links: muStatus.value?.url ? [['Åpne Skjold Musikk', muStatus.value.url]] : [], rows: musikkRows() };
     case 'podme': return { links: [['Åpne Podme', 'https://podme.com/']],
-      rows: [...(muSt.value?.podme ? [{ n: 'Fra Skjold Musikk', hint: 'Podme er logget inn i Skjold Musikk, så Skjold bruker den innloggingen. E-post og passord under trengs bare som reserve.', el: txt('Hentet automatisk') }] : []),
+      rows: [...(muStatus.value?.podme ? [{ n: 'Fra Skjold Musikk', hint: 'Podme er logget inn i Skjold Musikk, så Skjold bruker den innloggingen. E-post og passord under trengs bare som reserve.', el: txt('Hentet automatisk') }] : []),
         { n: 'E-post', hint: 'Schibsted-kontoen du bruker i Podme-appen', el: <input value={s.podmeEmail} placeholder="navn@epost.no" onChange={(e) => { setSetting('podmeEmail', (e.currentTarget as HTMLInputElement).value.trim()); setTimeout(checkPodme, 500); }} style={`height:36px;width:220px;max-width:100%;padding:0 10px;border-radius:8px;border:1px solid #2e2e30;background:#1b1b1c;font-family:${MONO};font-size:12px;outline:none;color:#f2f2ee`} /> },
         { n: 'Passord', hint: 'Lagres på Skjold og deles med de andre Skjold-enhetene og appene', el: <input type="password" value={s.podmePass} placeholder="passord" onChange={(e) => { setSetting('podmePass', (e.currentTarget as HTMLInputElement).value); setTimeout(checkPodme, 500); }} style={`height:36px;width:220px;max-width:100%;padding:0 10px;border-radius:8px;border:1px solid #2e2e30;background:#1b1b1c;font-family:${MONO};font-size:12px;outline:none;color:#f2f2ee`} /> },
         { n: 'Status', hint: pmSt.value?.error || (pmSt.value?.ok ? 'Podkastene du følger i Podme vises under Podkaster → Mine podkaster' : ''), el: <span style="display:flex;gap:6px;align-items:center">{txt(pmSt.value?.ok ? (pmSt.value.user || 'Innlogget') : s.podmeEmail ? 'Ikke innlogget' : '–')}{btn('Test', checkPodme)}</span> }] };
@@ -165,19 +165,25 @@ const intSel = signal('lyrion');
 const maSt = signal<MaStatus | null>(null);
 const pmSt = signal<{ configured: boolean; ok?: boolean; user?: string; shows?: number; error?: string; via?: 'musikk' | 'egen' } | null>(null);
 // ---------- Skjold Musikk (delt oppsett: ingen adresse eller token å skrive inn når enheten er i Skjold Cloud) ----------
-const muSt = signal<MusikkStatus | null>(null);
-function checkMusikk(hei = false): Promise<void> {
-  return (hei ? api.musikkSett({ hei: true }) : api.musikk()).then((r) => { muSt.value = r; if (r.podme) checkPodme(); }).catch(() => { muSt.value = null; });
+const musikkLeter = signal(false);
+async function checkMusikk(hei = false): Promise<void> {
+  musikkLeter.value = true;
+  try {
+    const m = await hentMusikkStatus(hei);
+    if (m?.podme) checkPodme();
+  } finally { musikkLeter.value = false; }
 }
 function musikkTekst(): string {
-  const m = muSt.value;
-  if (!m) return 'Sjekker …';
+  const m = muStatus.value;
+  if (musikkLeter.value) return 'Sjekker …';
+  if (!m) return 'Ingen kontakt';
   if (m.available === false) return 'Krever oppdatering';
   if (!m.koblet) return m.i_hjem || m.manuell ? 'Finner ikke serveren' : 'Ikke funnet';
-  return m.kilde === 'skjold-cloud' ? 'Hentet automatisk fra Skjold Cloud' : m.fra === 'deling' ? 'Hentet fra en annen Skjold' : m.fra === 'enhet' ? 'Innlogget på enheten' : 'Fra Skjold-appen';
+  return m.kilde === 'skjold-cloud' ? 'Tilkoblet via Cloud' : m.fra === 'deling' ? 'Hentet fra en annen Skjold' : m.fra === 'enhet' ? 'Innlogget på enheten' : 'Fra Skjold-appen';
 }
 function musikkRows(): Row[] {
-  const m = muSt.value;
+  const m = muStatus.value;
+  if (musikkLeter.value && !m?.koblet) return [{ n: 'Leter etter Skjold Musikk …', el: null }];
   if (!m) return [{ n: 'Skjold Musikk', hint: 'Får ikke kontakt med Skjold.', el: btn('Prøv igjen', () => void checkMusikk()) }];
   if (m.available === false) return [{ n: 'Skjold Musikk', hint: m.error || 'Kjør pi/update.sh på Skjold.', el: txt('Krever oppdatering') }];
   const rows: Row[] = [{ n: 'Status', hint: m.feil || (m.koblet ? '' : m.i_hjem ? 'Skjold Cloud fant ingen Skjold Musikk på kontoen din. Koble Musikk til Skjold Cloud (Innstillinger → Skjold Cloud i Musikk).' : 'Legg Skjold til i et hjem i Skjold Cloud, eller logg inn på Skjold Musikk i Skjold-appen. Da settes det opp her av seg selv.'), el: <span style="display:flex;gap:6px;align-items:center">{txt(musikkTekst())}{btn('Let nå', () => void checkMusikk(true))}</span> }];
@@ -187,32 +193,78 @@ function musikkRows(): Row[] {
     rows.push({ n: 'Podme', hint: m.podme ? 'Skjold bruker Podme-innloggingen i Musikk. Du trenger ikke logge inn her.' : 'Logg inn på Podme i Skjold Musikk, så bruker Skjold den innloggingen.', el: txt(m.podme ? 'Fra Skjold Musikk' : 'Ikke i Musikk') });
     if (m.lyrion) rows.push({ n: 'Lyrion i Musikk', hint: 'Musikk spiller på Skjold-enhetene gjennom denne Lyrion-serveren. Fylles inn av Skjold når den mangler.', el: txt(m.lyrion) });
   }
-  if (!m.koblet) rows.push({ n: 'Koble til Skjold Musikk', hint: 'Adressen til serveren (for eksempel 192.168.1.20 eller musikk.eksempel.no) og innloggingen din. Passordet lagres ikke på enheten.', el: <MusikkLogginn /> });
-  if (m.manuell) rows.push({ n: m.fra === 'enhet' ? 'Innlogging på enheten' : 'Innlogging fra appen', hint: 'Glem den, så bruker Skjold Skjold Cloud i stedet (hvis enheten er i et hjem).', el: btn('Glem', () => void api.musikkSett({ glem: true }).then((r) => (muSt.value = r)).catch(() => undefined)) });
+  if (!m.koblet) rows.push({ n: 'Koble til Skjold Musikk', hint: 'Bruk Skjold-kontoen eller passkey på Musikk-serveren. Bekreft med koden du får her.', el: <MusikkLogginn /> });
+  if (m.manuell) rows.push({ n: m.kilde === 'skjold-cloud' ? 'Lagret innlogging' : m.fra === 'enhet' ? 'Innlogging på enheten' : 'Innlogging fra appen', hint: m.kilde === 'skjold-cloud' ? 'Cloud er i bruk. Du kan glemme den gamle innloggingen.' : 'Glem innloggingen for å bruke Cloud i stedet.', el: btn('Glem', () => void api.musikkSett({ glem: true }).then((r) => (muStatus.value = r)).catch(() => undefined)) });
   return rows;
 }
 /** «Koble til Skjold Musikk» med adresse og innlogging (POST /api/musikk/logginn). */
 function MusikkLogginn() {
-  const [url, setUrl] = useState(muSt.value?.url ?? ''), [bruker, setBruker] = useState(''), [pass, setPass] = useState(''), [kode, setKode] = useState('');
+  const [url, setUrl] = useState(muStatus.value?.url ?? ''), [bruker, setBruker] = useState(''), [pass, setPass] = useState(''), [kode, setKode] = useState('');
   const [tofaktor, setTofaktor] = useState(false), [busy, setBusy] = useState(false), [feil, setFeil] = useState('');
+  const [manuell, visManuell] = useState(false);
+  const [forsok, start] = useState<{ id: string; kode: string; login: string } | null>(null);
+  const nett = <T,>(data: object) => apiPost<T>('/api/musikk/logginn', { nett: true, ...data }, 20000);
+  const loggInn = async () => {
+    if (busy) return;
+    if (!url.trim()) { setFeil('Skriv inn adressen til Musikk-serveren.'); return; }
+    const vindu = window.open('about:blank', '_blank', 'popup,width=520,height=760');
+    if (vindu) vindu.opener = null;
+    setBusy(true); setFeil('');
+    try {
+      const r = await nett<NonNullable<typeof forsok>>({ url });
+      if (!r.login || !/^https?:/.test(r.login)) throw new Error('Oppdater Skjold-enheten først.');
+      start(r);
+      if (vindu) vindu.location.replace(r.login);
+    } catch (e) { vindu?.close(); setFeil(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  };
+  useEffect(() => {
+    if (!forsok) return;
+    let stopp = false, tid: number;
+    const vent = async () => {
+      try {
+        const r = await nett<MusikkStatus & { venter?: boolean }>({ id: forsok.id });
+        if (stopp) return;
+        if (r.venter) { tid = window.setTimeout(vent, 2000); return; }
+        start(null); muStatus.value = r;
+        if (r.koblet) showToast('Koblet til Skjold Musikk');
+        else setFeil(r.feil || 'Fikk ikke kontakt med Musikk.');
+      } catch (e) { if (!stopp) { start(null); setFeil(e instanceof Error ? e.message : String(e)); } }
+    };
+    tid = window.setTimeout(vent, 2000);
+    return () => { stopp = true; clearTimeout(tid); };
+  }, [forsok]);
   const send = async () => {
+    if (!manuell) return loggInn();
+    if (busy) return;
     setBusy(true); setFeil('');
     try {
       const r = await kobleTilMusikk(url, bruker, pass, kode);
       if (r === 'tofaktor') { setTofaktor(true); setFeil('Skriv inn koden fra appen din'); }
-      else { muSt.value = muStatus.value; showToast('Koblet til Skjold Musikk'); }
+      else { showToast('Koblet til Skjold Musikk'); }
     } catch (e) { setFeil(e instanceof Error ? e.message : String(e)); }
     setBusy(false);
   };
   const felt = (v: string, set: (v: string) => void, ph: string, type = 'text') => <input value={v} type={type} placeholder={ph} aria-label={ph} autoComplete="off" onInput={(e) => set((e.currentTarget as HTMLInputElement).value)} onKeyDown={(e) => { if (e.key === 'Enter') void send(); }} style="height:36px;width:200px;max-width:100%;padding:0 10px;border-radius:8px;border:1px solid #2e2e30;background:#1b1b1c;font-size:13px;outline:none;color:#f2f2ee" />;
   return (
-    <span style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
-      <span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">{felt(url, setUrl, 'Adresse')}{felt(bruker, setBruker, 'Brukernavn')}{felt(pass, setPass, 'Passord', 'password')}{tofaktor && felt(kode, setKode, 'Kode')}{btn(busy ? 'Kobler til …' : 'Koble til', () => void send())}</span>
+    <span class="int-login">
+      {forsok ? <>
+        <strong style="font-size:24px;letter-spacing:4px">{forsok.kode}</strong>
+        <a href={forsok.login} target="_blank" rel="noopener noreferrer" style="color:#f0c46a">Åpne Musikk-innloggingen igjen</a>
+        {btn('Avbryt', () => start(null))}
+      </> : <>
+        {felt(url, setUrl, 'Adresse til Skjold Musikk')}
+        {manuell && <>{felt(bruker, setBruker, 'Brukernavn')}{felt(pass, setPass, 'Passord', 'password')}{tofaktor && felt(kode, setKode, 'Kode')}</>}
+        {btn(busy ? 'Kobler til …' : manuell ? 'Koble til' : 'Logg inn med Skjold eller passkey', () => void send())}
+        <button disabled={busy} style="color:#c9c9c4;background:none;border:0;padding:8px" onClick={() => { visManuell(!manuell); setFeil(''); setPass(''); setKode(''); setTofaktor(false); }}>
+          {manuell ? 'Bruk Skjold eller passkey' : 'Bruk passord i stedet'}
+        </button>
+      </>}
       {feil && <span style="font-size:12.5px;color:#ff8a7a">{feil}</span>}
     </span>
   );
 }
-function checkPodme() { const s = settings.value; if ((!s.podmeEmail || !s.podmePass) && !muSt.value?.podme) { pmSt.value = null; return; } pmSt.value = null; api.podme().then((r) => (pmSt.value = r)).catch((e) => (pmSt.value = { configured: true, ok: false, error: e instanceof Error ? e.message : String(e) })); }
+function checkPodme() { const s = settings.value; if ((!s.podmeEmail || !s.podmePass) && !muStatus.value?.podme) { pmSt.value = null; return; } pmSt.value = null; api.podme().then((r) => (pmSt.value = r)).catch((e) => (pmSt.value = { configured: true, ok: false, error: e instanceof Error ? e.message : String(e) })); }
 const ybSt = signal<YubalStatus | null>(null), ybJobber = signal<YubalJobb[]>([]);
 function checkYubal() { if (!settings.value.yubalUrl) { ybSt.value = null; return; } api.yubalStatus().then((r) => (ybSt.value = r)).catch((e) => (ybSt.value = { konfigurert: true, ok: false, feil: e instanceof Error ? e.message : String(e), auto: true, album: false })); }
 function hentYbJobber() { api.yubalJobber().then((r) => (ybJobber.value = r.jobber)).catch(() => undefined); }
@@ -257,7 +309,7 @@ export function IntegrationsPage() {
           </div>
         </section>
       </div>
-      <section class="int-det">
+      <section class={cur.id === 'musikk' ? 'int-det int-musikk' : 'int-det'}>
         <div class="int-dh">
           <IntLogo id={cur.id} mono={cur.mono} tile={cur.tile} />
           <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><span style="font-size:17px;font-weight:600">{cur.name}</span><span class={'int-st' + (cur.ok ? ' ok' : '')}><i />{cur.status}</span></div>
@@ -267,7 +319,7 @@ export function IntegrationsPage() {
           {d.links.map(([l, h]) => <a key={l} href={h} target="_blank" rel="noreferrer" style="display:flex;align-items:center;height:32px;padding:0 12px;border-radius:8px;border:1px solid #3a2e17;background:#1c170d;font-size:12px;white-space:nowrap;color:#f2f2ee;text-decoration:none">{l} ↗</a>)}
         </div>}
         {d.rows.map((r) => (
-          <div key={r.n} style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;padding:14px 20px;border-top:1px solid #242426">
+          <div key={r.n} class="int-rad" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;padding:14px 20px;border-top:1px solid #242426">
             <div style="display:flex;flex-direction:column;gap:3px;min-width:0"><span style="font-size:14px">{r.n}</span>{r.hint && <span style="font-size:12px;color:#8b8b86;text-wrap:pretty">{r.hint}</span>}</div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center;min-width:0">{r.el}</div>
           </div>
@@ -278,7 +330,7 @@ export function IntegrationsPage() {
 }
 
 const GRUPPER: [string, string[], string?][] = [
-  ['Musikk', ['lyrion', 'spotify', 'ytmusic', 'navidrome', 'yubal', 'ma', 'subwave', 'upnp'], 'oppsett'],
+  ['Musikk', ['musikk', 'lyrion', 'spotify', 'ytmusic', 'navidrome', 'yubal', 'ma', 'subwave', 'upnp'], 'oppsett'],
   ['Smarthjem og styring', ['homekit', 'matter', 'ha', 'homey', 'api']],
 ];
 const INT_CSS = `
@@ -299,6 +351,11 @@ const INT_CSS = `
 .int-ic{width:44px;height:44px;border-radius:11px;background:#1f1f21;color:#d9a441;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
 .int-det{position:sticky;top:16px;background:#141415;border:1px solid #242426;border-radius:16px;display:flex;flex-direction:column;overflow:hidden}
 .int-dh{display:flex;align-items:center;gap:14px;padding:18px 20px 10px}
+.int-musikk .int-rad{grid-template-columns:minmax(0,1fr)!important;gap:10px!important;overflow-wrap:anywhere}
+.int-musikk .int-rad>div:last-child{justify-content:flex-start!important}
+.int-musikk .int-login{display:flex;flex-direction:column;gap:8px;align-items:stretch;width:100%}
+.int-musikk .int-login input{width:100%!important;box-sizing:border-box}
+.int-musikk .int-login button:first-of-type{background:#d9a441!important;color:#0b0b0c!important;font-weight:600;height:42px!important;white-space:normal!important}
 .int-desc{margin:0;padding:0 20px 14px;font-size:13px;line-height:1.5;color:#a9a9a3;text-wrap:pretty}
 @media (max-width:1100px){.int-wrap{grid-template-columns:minmax(0,1fr)}.int-det{position:static}}
 `;
@@ -369,6 +426,7 @@ async function fjernSw(i: number): Promise<void> {
 
 function IntLogo({ id, mono, tile }: { id: string; mono: string; tile: string }) {
   const box = 'width:44px;height:44px;border-radius:11px;overflow:hidden;display:flex;align-items:center;justify-content:center;flex-shrink:0';
+  if (id === 'musikk') return <img src={MUSIKK_LOGO} alt="" style={box} />;
   const src = INT_SRC[id] ? SRC_ICON[INT_SRC[id]] : undefined;
   if (src) return (
     <span style={`${box};background:${src.bg};color:${src.fg}`}>

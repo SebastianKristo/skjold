@@ -102,6 +102,11 @@ class Musikk:
         self._bibtoken = ""                              # innlogging til biblioteket fra Cloud-tokenet (bare i minnet)
         self.lock = threading.RLock()
         self._lagret = self._les()
+        self._vekk = threading.Event()
+        self._hei_lock = threading.Lock()
+        self._venter = None
+        self._hjem = dict(self.sky() or {})
+        self._bibserver = ""
         self._sky: dict = {"t": 0.0, "servere": []}     # svaret fra Skjold Cloud (med tokens), mellomlagret til de går ut
         self._adresse: dict = {}                         # server_id → (tid, adressen som svarte)
         self._podme: dict = {}                           # lånt Podme-nøkkel (bare i minnet)
@@ -138,7 +143,7 @@ class Musikk:
             d = {"url": normaliser((data or {}).get("url")), "token": str((data or {}).get("token") or ""), "fra": "deling"}
             self._lagret = d if d["url"] and d["token"] else {"url": "", "token": "", "fra": ""}
             self._skriv(self._lagret)
-            self.siste, self._bibtoken = {}, ""
+            self.siste, self._bibtoken, self._podme, self._venter = {}, "", {}, None
 
     def sett(self, url: str, token: str, fra: str = "app"):
         """POST /api/musikk {url, token}: fra Skjold-appen eller web-UI-et. Tom adresse glemmer innloggingen."""
@@ -148,15 +153,31 @@ class Musikk:
         if url and not url.lower().startswith(("http://", "https://")):
             raise MusikkFeil("Ugyldig adresse", 400)
         with self.lock:
+            self._venter = None
             self._lagret = {"url": url, "token": token, "fra": fra} if url else {"url": "", "token": "", "fra": ""}
             self._skriv(self._lagret)
             self.siste, self._podme, self._bibtoken = {}, {}, ""
         self.endret()
 
     # ---------- Skjold Cloud ----------
+    def sky_endret(self):
+        """Vekk bakgrunnstråden straks ved innmelding, flytting eller frakobling."""
+        self._vekk.set()
+
+    def _sjekk_hjem(self):
+        sky = self.sky() or {}
+        with self.lock:
+            if self._hjem != sky:
+                self._hjem = dict(sky)
+                self._sky = {"t": 0.0, "servere": []}
+                self._adresse.clear()
+                self._venter = None
+                self._podme, self._bibtoken, self.siste, self.sist_feil = {}, "", {}, ""
+        return sky
+
     def _sky_servere(self, tving=False) -> list:
         """Musikk-serverne fra Skjold Cloud, med gyldige tokens. Tom liste uten hjem eller når Cloud ikke svarer."""
-        sky = self.sky() or {}
+        sky = self._sjekk_hjem()
         if not all(sky.get(k) for k in ("url", "id", "noekkel")):
             return []
         with self.lock:
@@ -189,11 +210,12 @@ class Musikk:
         return None
 
     # ---------- kobling ----------
-    def kobling(self, tving=False) -> dict | None:
+    def kobling(self, tving=False, bare_sky=False) -> dict | None:
         """{url, auth, kilde, navn, offentlig} for kallene, eller None. Innloggingen du har gitt enheten vinner."""
+        self._sjekk_hjem()
         with self.lock:
             lagret = dict(self._lagret)
-        if lagret["url"] and lagret["token"]:
+        if not bare_sky and self.siste.get("kilde") != "skjold-cloud" and lagret["url"] and lagret["token"]:
             return {"url": lagret["url"], "auth": "Bearer " + lagret["token"], "kilde": "innlogging", "navn": "", "offentlig": lagret["url"],
                     "fra": lagret.get("fra") or "app"}
         for s in self._sky_servere(tving):
@@ -203,10 +225,10 @@ class Musikk:
                         "offentlig": normaliser((s.get("urls") or {}).get("remote")) or url, "fra": "skjold-cloud"}
         return None
 
-    def kall(self, metode, sti, body=None):
+    def kall(self, metode, sti, body=None, bare_sky=False):
         """Kall Musikk. 401 med token fra Cloud: hent et nytt og prøv én gang til."""
         for forsok in range(2):
-            k = self.kobling(tving=forsok > 0)
+            k = self.kobling(tving=forsok > 0, bare_sky=bare_sky)
             if not k:
                 raise MusikkFeil("Fant ikke Skjold Musikk", 404)
             st, j = self.http(metode, k["url"] + sti, {"Authorization": k["auth"]}, body)
@@ -224,8 +246,24 @@ class Musikk:
     # ---------- bruk ----------
     def hei(self) -> dict:
         """Meld enheten til Musikk (Lyrion og enheten fylles inn der når de mangler). Gir statusen."""
+        with self._hei_lock:
+            return self._hei()
+
+    def _hei(self):
+        hjem = self._sjekk_hjem()
+        data = {n: v for n, v in (self.info() or {}).items() if n in ("navn", "base", "lyrion")}
+        manuell = self._lagret["url"] and self.siste.get("kilde") != "skjold-cloud"
         try:
-            j, k = self.kall("POST", "/api/skjold/enhet", {k_: v for k_, v in (self.info() or {}).items() if k_ in ("navn", "base", "lyrion")})
+            try:
+                j, k = self.kall("POST", "/api/skjold/enhet", data)
+            except MusikkFeil:
+                if not manuell or not hjem:
+                    raise
+                # En gammel adresse skal ikke sperre for automatisk oppsett. Behold innloggingen på disk.
+                j, k = self.kall("POST", "/api/skjold/enhet", data, bare_sky=True)
+                self._podme, self._bibtoken = {}, ""
+            if hjem != (self.sky() or {}):
+                return self.status()
         except MusikkFeil as e:
             self.sist_feil = str(e)
             self.siste = {}
@@ -244,6 +282,7 @@ class Musikk:
 
     def podme_tilgang(self) -> dict | None:
         """Lånt Podme-tilgangsnøkkel {access_token, expiration_time}, eller None. Mellomlagret til den går ut."""
+        self._sjekk_hjem()
         with self.lock:
             p = self._podme
             if p and p.get("expiration_time", 0) - 60 > self.clock():
@@ -276,6 +315,37 @@ class Musikk:
         return {"url": normaliser(j.get("url")) or k["offentlig"], "lan": k["url"], "token": str(j["token"]), "kilde": "skjold-cloud", "navn": k.get("navn") or ""}
 
     # ---------- musikktjenesten på skjermen (biblioteket, omslag, lyd) ----------
+    def nettlogin(self, url="", id_=""):
+        """Musikk-nettsiden godkjenner. Bare denne enheten får hente innloggingen."""
+        hjem = self._sjekk_hjem()
+        if not id_:
+            url = normaliser(url)
+            if not re.fullmatch(r"https?://[a-zA-Z0-9.-]+(:[0-9]{1,5})?", url):
+                raise MusikkFeil("Skriv inn serveradressen til Skjold Musikk", 400)
+            st, j = self.http("POST", url + "/api/auth/public/enhet", {}, {})
+            if st != 200 or not isinstance(j, dict) or not j.get("key") or not re.fullmatch(
+                    r"[a-zA-Z0-9_-]{24}", str(j.get("id"))) or not re.fullmatch(r"[0-9]{6}", str(j.get("kode"))):
+                raise MusikkFeil("Kunne ikke starte innloggingen. Sjekk adressen og at Musikk er oppdatert.")
+            with self.lock:
+                self._venter = (j["id"], url, j["key"], self.clock() + 300, hjem)
+            return {"id": j["id"], "kode": j["kode"], "login": url + "/login?enhet=" + j["id"]}
+        with self.lock:
+            v = self._venter
+        if not v or v[0] != id_ or self.clock() >= v[3] or v[4] != hjem:
+            raise MusikkFeil("Start innloggingen på nytt.", 410)
+        st, j = self.http("POST", v[1] + "/api/auth/public/enhet", {}, {"id": id_, "key": v[2]})
+        if not isinstance(j, dict):
+            raise MusikkFeil("Ugyldig svar fra Musikk.")
+        if st == 200 and j.get("status") == "pending":
+            return {"venter": True}
+        if st != 200 or j.get("status") != "approved" or not j.get("token"):
+            raise MusikkFeil("Start innloggingen på nytt.", 410)
+        with self.lock:
+            if self._venter is not v or v[4] != (self.sky() or {}) or self.clock() >= v[3]:
+                raise MusikkFeil("Start innloggingen på nytt.", 410)
+            self.sett(v[1], j["token"], "enhet")
+        return self.hei()
+
     def logg_inn(self, url: str, bruker: str, passord: str, kode: str = "") -> dict:
         """«Koble til Skjold Musikk» på enheten: adresse og innlogging. Gir {tofaktor: True} når koden trengs."""
         url = normaliser(url)
@@ -310,15 +380,15 @@ class Musikk:
         if k["kilde"] == "innlogging":
             return k["url"], k["auth"]
         with self.lock:
-            t = "" if tving else self._bibtoken
+            t = "" if tving or self._bibserver != k["url"] else self._bibtoken
         if not t:
             navn = str((self.info() or {}).get("navn") or "")[:30]
-            j, _ = self.kall("POST", "/api/skjold/enhet/innlogging", {"navn": ("Skjold Touch " + navn).strip()})
+            j, k = self.kall("POST", "/api/skjold/enhet/innlogging", {"navn": ("Skjold Touch " + navn).strip()})
             t = str(j.get("token") or "")
             if not t:
                 raise MusikkFeil("Skjold Musikk ga ingen innlogging")
             with self.lock:
-                self._bibtoken = t
+                self._bibtoken, self._bibserver = t, k["url"]
         return k["url"], "Bearer " + t
 
     def bib(self, metode: str, sti: str, body=None):
@@ -404,18 +474,22 @@ class Musikk:
         """GET /api/musikk: uten tokens."""
         with self.lock:
             lagret = dict(self._lagret)
-        sky = self.sky() or {}
+        sky = self._sjekk_hjem()
         return {"koblet": bool(self.siste), "kilde": self.siste.get("kilde") or ("innlogging" if lagret["url"] else ("skjold-cloud" if sky.get("id") else "")),
                 "fra": self.siste.get("fra") or lagret.get("fra") or "", "url": self.siste.get("url") or lagret["url"], "navn": self.siste.get("navn", ""),
                 "bruker": self.siste.get("bruker", ""), "versjon": self.siste.get("versjon", ""), "podme": self.har_podme(),
                 "lyrion": self.siste.get("lyrion", ""), "manuell": bool(lagret["url"]), "i_hjem": bool(sky.get("id")), "feil": self.sist_feil}
 
-    def lokke(self, forste=60):
+    def lokke(self, forste=0):
         """Bakgrunnstråd: «hei» til Musikk hvert 10. minutt (oppdager Musikk, holder Podme-statusen fersk)."""
-        time.sleep(forste)
+        pause = forste
         while True:
+            self._vekk.wait(pause)
+            self._vekk.clear()
+            pause = 60
             try:
-                self.hei()
+                self._sjekk_hjem()
+                if self.hei()["koblet"]:
+                    pause = HEI_INTERVALL_S
             except Exception as e:
                 print("Skjold Musikk:", type(e).__name__, flush=True)
-            time.sleep(HEI_INTERVALL_S)

@@ -51,7 +51,7 @@ import { Db, gyldigAar } from './db.js';
 import { Innloggingssperre, LoginLimiter, hashPassword, safeEqual, sperretMelding, utenTokens, normaliserAdresse, hashRecovery, newRecoveryCodes, newTotpSecret, passwordProblem, readToken, signToken, signLydToken, LYD_STIER, tokenGrunn, totpUri, validUsername, verifyPassword, verifyTotp } from './auth.js';
 import QRCode from 'qrcode';
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse, type AuthenticationResponseJSON, type RegistrationResponseJSON } from '@simplewebauthn/server';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import type { Role, UserRow } from './db.js';
 import { Library, normalize } from './library.js';
 import { lagAppvelger } from './appvelger.js';
@@ -430,6 +430,40 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     sperre.lyktes(req.ip, login);
     nyEnhet(user, body.device, req.ip);
     return { token: signToken(secret, user.id, user.token_version, body.device), user: publicUser(user, false), version: VERSION };
+  });
+
+  // Enheten beholder nøkkelen. Nettleseren åpner vanlig Musikk-innlogging med bare forespørselens ID.
+  const enhetsgrense = new LoginLimiter();
+  const enheter = new Map<string, { key: string; kode: string; ut: number; feil: number; token?: string }>();
+  app.post('/api/auth/public/enhet', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    for (const [id, x] of enheter) if (x.ut <= Date.now()) enheter.delete(id);
+    const b = (req.body ?? {}) as { id?: string; key?: string };
+    if (b.id !== undefined) {
+      const x = enheter.get(b.id);
+      if (!x || !safeEqual(x.key, b.key ?? '')) throw new HttpError(410, 'Start innloggingen på nytt.');
+      if (!x.token) return { status: 'pending' };
+      enheter.delete(b.id);
+      return { status: 'approved', token: x.token };
+    }
+    if (enheter.size >= 200 || !enhetsgrense.allow(req.ip)) throw new HttpError(429, 'Prøv igjen om litt.');
+    const id = randomBytes(18).toString('base64url'), key = randomBytes(32).toString('base64url');
+    const kode = String(randomInt(100000, 1000000));
+    enheter.set(id, { key, kode, ut: Date.now() + 300_000, feil: 0 });
+    return { id, key, kode };
+  });
+  app.post('/api/auth/enhet/godkjenn', async (req) => {
+    const b = (req.body ?? {}) as { id?: string; kode?: string };
+    const id = b.id ?? '', x = enheter.get(id);
+    if (!x || x.token || x.ut <= Date.now()) throw new HttpError(410, 'Start innloggingen på nytt fra enheten.');
+    if (typeof b.kode !== 'string' || !safeEqual(x.kode, b.kode)) {
+      if (++x.feil >= 5) enheter.delete(id);
+      throw new HttpError(400, 'Feil kode. Se koden på enheten.');
+    }
+    const u = me(req);
+    nyEnhet(u, 'Skjold-enhet', req.ip);
+    x.token = signToken(secret, u.id, u.token_version, 'Skjold-enhet', Date.now(), req.skjoldSession, req.skjoldSid);
+    return { ok: true };
   });
 
   // ---------- innlogging med QR-kode (nettleseren viser koden, mobilappen godkjenner) ----------
