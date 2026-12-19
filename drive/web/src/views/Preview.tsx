@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState, useMemo } from 'preact/hooks';
 import { api, type Entry } from '../api';
 import { bytes, full, kind } from '../format';
 import { Icon } from '../components/icons';
@@ -6,7 +6,7 @@ import { toast } from '../components/ui';
 
 /**
  * Visningen i fullskjerm, med samme oppsett som i Skjold Bilder: svart bakgrunn, tilbake øverst til venstre og én
- * verktøyrad øverst til høyre (Del, Last ned, Zoom, Info, Stjerne, Slett). Piler på kantene, filmstripen kommer fram
+ * verktøyrad øverst til høyre (Del, Rediger, Zoom, Info, Stjerne, Slett, Mer). Piler på kantene, filmstripen kommer fram
  * nederst når musa er der, og infopanelet står fast til høyre (valget huskes).
  * Taster: ← → blar, Esc lukker, I info, F stjerne, Delete sletter (spør først), + og − zoomer, 0 tilbake.
  * Bilde, video, lyd, PDF og tekst. `urls` kan byttes ut (delte lenker bruker /api/public/...).
@@ -53,7 +53,19 @@ export function Preview({ entry, list: start, onClose, onShare, urls }: {
   const [list, setList] = useState(start.length ? start : [entry]);
   const [cur, setCur] = useState(entry);
   const [text, setText] = useState<string | null>(null);
-  const [info, setInfo] = useState(lesInfoValg);
+  const [smal, settSmal] = useState(() => window.innerWidth < 900);
+  const [info, setInfo] = useState(() => !smal && lesInfoValg());
+  const [meny, visMeny] = useState(false);
+  const [rediger, visRedigering] = useState(false);
+  const [vinkel, roter] = useState(0);
+  const [speil, speilvend] = useState(false);
+  const stripeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const bredde = window.matchMedia('(max-width: 899px)');
+    const bytt = () => { settSmal(bredde.matches); setInfo(!bredde.matches && lesInfoValg()); };
+    bredde.addEventListener('change', bytt);
+    return () => bredde.removeEventListener('change', bytt);
+  }, []);
   const [meta, setMeta] = useState<{ id: string; b: Bildeinfo } | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -63,7 +75,15 @@ export function Preview({ entry, list: start, onClose, onShare, urls }: {
   const k = kind(cur);
   const i = list.findIndex((e) => e.id === cur.id);
   const erBilde = k === 'image';
-  const kanEndre = !offentlig && !cur.owner;
+  const medium = erBilde || k === 'video';
+  const telefon = medium && smal;
+  const kanEndre = !offentlig && !cur.owner && !cur.id.startsWith('disk:') && (!cur.role || cur.role === 'owner');
+  const kanDele = onShare && kanEndre && !cur.encrypted && !cur.locked;
+  const juster = () => {
+    visMeny(false);
+    if (telefon) setInfo(false);
+    visRedigering(!rediger);
+  };
   const dra = useRef<{ x: number; y: number; px: number; py: number; flyttet: boolean } | null>(null);
 
   const go = (d: number) => {
@@ -71,7 +91,7 @@ export function Preview({ entry, list: start, onClose, onShare, urls }: {
     if (n) setCur(n);
   };
   const veksleInfo = () => setInfo((v) => {
-    try { localStorage.setItem(INFO_NOKKEL, String(!v)); } catch { /* privat vindu */ }
+    try { if (!smal) localStorage.setItem(INFO_NOKKEL, String(!v)); } catch { /* privat vindu */ }
     return !v;
   });
   const zoomTil = (z: number) => { setZoom(z); if (z === 1) setPan({ x: 0, y: 0 }); };
@@ -84,7 +104,7 @@ export function Preview({ entry, list: start, onClose, onShare, urls }: {
     if (!kanEndre) return;
     try {
       const ny = await api.star(cur.id, !cur.starred);
-      setCur((c) => ({ ...c, starred: ny.starred }));
+      setCur((c) => c.id === ny.id ? { ...c, starred: ny.starred } : c);
       setList((l) => l.map((e) => (e.id === ny.id ? { ...e, starred: ny.starred } : e)));
     } catch (e) { toast((e as Error).message, { error: true }); }
   };
@@ -106,11 +126,16 @@ export function Preview({ entry, list: start, onClose, onShare, urls }: {
   useEffect(() => {
     zoomTil(1);
     setText(null);
+    visMeny(false);
+    visRedigering(false);
+    roter(0);
+    speilvend(false);
+    setOver(null);
     if (k === 'text') {
       if (cur.size > 2 * 1024 * 1024) setText('Filen er for stor til å vises her. Last den ned for å se den.');
       else fetch(u.inline(cur), { credentials: 'same-origin' }).then((r) => r.text()).then(setText).catch(() => setText('Kunne ikke lese filen.'));
     }
-    if (erBilde && !offentlig && meta?.id !== cur.id) {
+    if (erBilde && !offentlig && !cur.encrypted && !cur.id.startsWith('disk:') && meta?.id !== cur.id) {
       const id = cur.id;
       api.get<Bildeinfo>(`/api/files/bildeinfo?id=${encodeURIComponent(id)}`).then((b) => setMeta({ id, b })).catch(() => undefined);
     }
@@ -123,9 +148,15 @@ export function Preview({ entry, list: start, onClose, onShare, urls }: {
     if (mal && (mal.tagName === 'INPUT' || mal.tagName === 'TEXTAREA' || mal.isContentEditable)) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const t = e.key;
+    if (meny || rediger) {
+      if (t === 'Escape') { visMeny(false); visRedigering(false); e.preventDefault(); }
+      return;
+    }
+    if (mal?.tagName === 'VIDEO' && t !== 'Escape') return;
     if (t === 'ArrowRight') go(1);
     else if (t === 'ArrowLeft') go(-1);
     else if (t === 'Escape') { if (zoom > 1) zoomTil(1); else onClose(); }
+    else if ((t === 'e' || t === 'E') && erBilde) juster();
     else if (t === 'i' || t === 'I') veksleInfo();
     else if ((t === 'f' || t === 'F') && kanEndre) void stjerne();
     else if ((t === 'Delete' || t === 'Backspace') && kanEndre) void slett();
@@ -165,7 +196,12 @@ export function Preview({ entry, list: start, onClose, onShare, urls }: {
   const oppPaBilde = (e: PointerEvent) => {
     const d = dra.current;
     dra.current = null;
-    if (!d || d.flyttet) return;
+    if (!d) return;
+    if (d.flyttet) {
+      const dx = e.clientX - d.x;
+      if (e.pointerType === 'touch' && zoom === 1 && Math.abs(dx) > Math.max(50, Math.abs(e.clientY - d.y) * 1.5)) go(dx < 0 ? 1 : -1);
+      return;
+    }
     if (zoom > 1) return zoomTil(1);
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     // Zoom inn mot punktet du klikket på.
@@ -185,24 +221,36 @@ export function Preview({ entry, list: start, onClose, onShare, urls }: {
   const tatt = b?.taken ? new Date(b.taken) : null;
   const naar = tatt && !Number.isNaN(tatt.getTime()) ? tatt : new Date(cur.mtime);
   const mappe = cur.path.replace(/\/[^/]*$/, '') || '/';
-  const media = list.filter((e) => ['image', 'video'].includes(kind(e)));
+  const media = useMemo(() => list.filter((e) => ['image', 'video'].includes(kind(e))), [list]);
+  const visStripe = (telefon ? !info : stripe) && !rediger && media.length > 1;
+  useEffect(() => {
+    if (visStripe) stripeRef.current?.querySelector('.valgt')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [cur.id, visStripe]);
 
   const verktoy: { id: string; icon: string; label: string; tast?: string; onClick: () => void; aktiv?: boolean; fylt?: boolean; dempet?: boolean; href?: string }[] = [
-    ...(onShare && kanEndre ? [{ id: 'del', icon: 'share', label: 'Del', onClick: () => onShare(cur) }] : []),
-    { id: 'last', icon: 'download', label: 'Last ned', onClick: () => undefined, href: u.download(cur) },
+    ...(onShare && kanDele ? [{ id: 'del', icon: 'share', label: 'Del', onClick: () => onShare(cur) }] : []),
+    ...(erBilde ? [{ id: 'rediger', icon: 'sliders', label: 'Rediger visning', tast: 'E', onClick: juster, aktiv: rediger }] : []),
+    ...(!medium ? [{ id: 'last', icon: 'download', label: 'Last ned', onClick: () => undefined, href: u.download(cur) }] : []),
     { id: 'zoom', icon: zoom > 1 ? 'zoomOut' : 'zoomIn', label: !erBilde ? 'Zoom (bare bilder)' : zoom > 1 ? 'Zoom ut' : 'Zoom inn', tast: '+ −', onClick: () => (zoom > 1 ? zoomTil(1) : zoomSteg(1)), dempet: !erBilde },
     { id: 'info', icon: 'info', label: info ? 'Skjul info' : 'Vis info', tast: 'I', onClick: veksleInfo, aktiv: info },
     ...(kanEndre ? [
       { id: 'stjerne', icon: 'star', label: cur.starred ? 'Fjern stjernen' : 'Stjernemerk', tast: 'F', onClick: () => void stjerne(), fylt: cur.starred },
       { id: 'slett', icon: 'trash', label: 'Flytt til papirkurven', tast: 'Del', onClick: () => void slett() },
     ] : []),
+    ...(medium ? [{ id: 'mer', icon: 'more', label: 'Mer', onClick: () => { visRedigering(false); visMeny(!meny); }, aktiv: meny }] : []),
   ];
   const vist = verktoy.find((v) => v.id === over);
 
+  const knapp = (id: string) => {
+    const v = verktoy.find((x) => x.id === id);
+    return v && <button class={`vkn${v.aktiv ? ' aktiv' : ''}`} aria-pressed={v.aktiv} aria-label={v.label} onClick={v.onClick}>
+      <Icon name={v.icon} size={22} fill={v.fylt} color={v.fylt ? '#f0c46a' : undefined} />
+    </button>;
+  };
   return (
-    <div class={`visning${info ? ' med-info' : ''}`} role="dialog" aria-label={cur.name}>
+    <div class={`visning${telefon ? ' telefon' : ''}${visStripe ? ' med-stripe' : ''}${rediger ? ' redigerer' : ''}${info ? ' med-info' : ''}`} role="dialog" aria-label={cur.name}>
       <div class="visning-scene" ref={scene} onMouseMove={flyttMus} onMouseLeave={() => setStripe(false)} onWheel={hjul}
-        onClick={(e) => e.target === e.currentTarget && zoom === 1 && onClose()}>
+        onClick={(e) => e.target === e.currentTarget && !rediger && zoom === 1 && onClose()}>
         {erBilde && (
           <img
             key={cur.id}
@@ -210,7 +258,9 @@ export function Preview({ entry, list: start, onClose, onShare, urls }: {
             src={cur.mime === 'image/heic' || cur.mime === 'image/tiff' ? u.thumb(cur) : u.inline(cur)}
             alt={cur.name}
             draggable={false}
-            style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
+            style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom}) scaleX(${speil ? -1 : 1}) rotate(${vinkel}deg)`,
+              ...(vinkel % 180 ? { maxWidth: '100cqh', maxHeight: '100cqw' } : {}) }}
+            onPointerCancel={() => { dra.current = null; }}
             onPointerDown={nedPaBilde}
             onPointerMove={flyttBilde}
             onPointerUp={oppPaBilde}
@@ -229,14 +279,20 @@ export function Preview({ entry, list: start, onClose, onShare, urls }: {
         <div class="visning-topp">
           <div class="visning-venstre">
             <button class="glass rund" onClick={onClose} aria-label="Lukk (Esc)" title="Lukk (Esc)"><Icon name="back" size={22} /></button>
-            {!info && (
+            {!info && !telefon && (
               <div class="visning-tittel">
                 <strong>{cur.name}</strong>
                 <small>{bytes(cur.size)} · {full(cur.mtime)}</small>
               </div>
             )}
           </div>
-          <div class="verktoyrad">
+          {telefon ? <>
+            <button class="glass vis-dato" onClick={veksleInfo} aria-label={'Info om ' + cur.name}>
+              {naar.toLocaleDateString('nb-NO', { day: 'numeric', month: 'long', year: 'numeric' })}
+              <small>{klokke.format(naar)}</small>
+            </button>
+            <div class="glass rund">{knapp('mer')}</div>
+          </> : <div class="verktoyrad">
             <div class="glass kapsel">
               {verktoy.map((v) => {
                 const innhold = <Icon name={v.icon} size={20} fill={v.fylt} color={v.fylt ? '#f0c46a' : undefined} />;
@@ -248,7 +304,7 @@ export function Preview({ entry, list: start, onClose, onShare, urls }: {
                 };
                 return v.href
                   ? <a key={v.id} {...felles} href={v.href} download>{innhold}</a>
-                  : <button key={v.id} {...felles} aria-pressed={v.aktiv} onClick={v.onClick}>{innhold}</button>;
+                  : <button key={v.id} {...felles} aria-pressed={v.aktiv} disabled={v.dempet} onClick={v.onClick}>{innhold}</button>;
               })}
             </div>
             {vist && (
@@ -256,14 +312,39 @@ export function Preview({ entry, list: start, onClose, onShare, urls }: {
                 <span>{vist.label}</span>{vist.tast && <kbd>{vist.tast}</kbd>}
               </div>
             )}
-          </div>
+          </div>}
         </div>
+
+        {meny && <>
+          <button class="vis-bak" aria-label="Lukk meny" onClick={() => visMeny(false)} />
+          <div class="glass vis-meny">
+            <strong>{cur.name}</strong>
+            <a href={u.download(cur)} download onClick={() => visMeny(false)}><Icon name="download" size={19} />Last ned original</a>
+            {erBilde && <button onClick={juster}><Icon name="sliders" size={19} />Rediger visning</button>}
+            {erBilde && <button onClick={() => { visMeny(false); zoomTil(zoom > 1 ? 1 : 2); }}><Icon name={zoom > 1 ? 'zoomOut' : 'zoomIn'} size={19} />{zoom > 1 ? 'Zoom ut' : 'Zoom inn'}</button>}
+            <button onClick={() => { visMeny(false); veksleInfo(); }}><Icon name="info" size={19} />{info ? 'Skjul info' : 'Vis info'}</button>
+          </div>
+        </>}
+        {rediger && <div class="vis-rediger">
+          <small>Bare visningen endres</small>
+          <div class="glass">
+            <button onClick={() => roter((vinkel + 90) % 360)}>Roter</button>
+            <button onClick={() => speilvend(!speil)} aria-pressed={speil}>Speilvend</button>
+            <button onClick={() => { roter(0); speilvend(false); zoomTil(1); }}>Nullstill</button>
+            <button onClick={() => visRedigering(false)} aria-label="Lukk redigering"><Icon name="close" size={18} /></button>
+          </div>
+        </div>}
+        {telefon && !info && !rediger && <div class="vis-bunn">
+          {kanDele ? <div class="glass rund">{knapp('del')}</div> : <a class="glass rund" href={u.download(cur)} download aria-label="Last ned original"><Icon name="download" size={22} /></a>}
+          <div class="glass">{knapp('stjerne')}{knapp('info')}{knapp('rediger')}</div>
+          {kanEndre ? <div class="glass rund">{knapp('slett')}</div> : <span style={{ width: 46 }} />}
+        </div>}
 
         {i > 0 && <button class="glass rund visning-pil venstre" onClick={() => go(-1)} aria-label="Forrige (←)" title="Forrige (←)"><Icon name="back" size={24} /></button>}
         {i >= 0 && i < list.length - 1 && <button class="glass rund visning-pil hoyre" onClick={() => go(1)} aria-label="Neste (→)" title="Neste (→)"><Icon name="chevron" size={24} /></button>}
 
-        {stripe && media.length > 1 && (
-          <div class="filmstripe" onClick={(e) => e.stopPropagation()}>
+        {visStripe && (
+          <div ref={stripeRef} class="filmstripe" onClick={(e) => e.stopPropagation()}>
             {media.map((e) => (
               <button key={e.id} class={e.id === cur.id ? 'valgt' : ''} onClick={() => setCur(e)} aria-label={e.name} title={e.name}>
                 {e.has_thumb ? <img src={urls ? urls.thumb(e) : api.thumb(e, 256)} alt="" loading="lazy" /> : <Icon name={kind(e) === 'video' ? 'video' : 'image'} size={20} />}
@@ -333,7 +414,7 @@ export function Preview({ entry, list: start, onClose, onShare, urls }: {
               </div>
             </li>
           </ul>
-          {onShare && kanEndre && (
+          {onShare && kanDele && (
             <button class="knapp" onClick={() => onShare(cur)}><Icon name="share" size={18} /> Del</button>
           )}
         </aside>
