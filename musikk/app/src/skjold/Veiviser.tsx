@@ -8,6 +8,8 @@ import { T } from '../components/ui';
 import { colors } from '../theme';
 import { DUR, KURVE, useReduceMotion } from '../motion';
 import { SKJOLD_CLOUD } from '../finnTjeneste';
+import { api } from '../api';
+import { kobleNy, type Hjem } from './skyOppsett';
 import { enhet } from './enheter';
 import { gyldigKode, kabelStatus, OPPSETT_STEG, skyStatus, stegNummer, type OppsettSteg } from './logikk';
 import { Motiv } from './Motiv';
@@ -141,7 +143,7 @@ export function Kabel({ vert, oppsett, vent, neste }: { vert: string; oppsett: b
   </>;
 }
 
-export function Skyvalg({ vert, id, videre }: { vert: string; id: string; videre: () => void }) {
+export function Skyvalg({ vert, id, ny, videre }: { ny: boolean; vert: string; id: string; videre: () => void }) {
   const [info, vis] = useState<ReturnType<typeof skyStatus>>();
   const [demo, settDemo] = useState(false);
   const [kode, skriv] = useState('');
@@ -154,7 +156,35 @@ export function Skyvalg({ vert, id, videre }: { vert: string; id: string; videre
     vis(status);
     return status;
   };
-  useEffect(() => { void les().catch(() => vis(null)); }, [vert]);
+  const [hjem, settHjem] = useState<Hjem[]>([]);
+  const [automatisk, start] = useState(true);
+  const [valgt, velg] = useState<string>();
+  const konto = useRef({ token: api.token, server: api.serverUrl }).current;
+  useEffect(() => {
+    let lever = true;
+    const aktiv = () => lever && ny && api.loggedIn && api.user?.skjold_session === true &&
+      konto.token === api.token && konto.server === api.serverUrl;
+    async function finn() {
+      if (automatisk && aktiv()) {
+        settKobler(true);
+        try {
+          const resultat = await kobleNy(id, {
+            aktiv, status: () => enhet.status(vert), hent: sti => enhet.hent(vert, sti),
+            cloud: sted => api.enhetsoppsett(sted),
+            send: data => enhet.send(vert, '/api/sky', data, 22000),
+          }, valgt);
+          if (!lever) return;
+          if (resultat.hjem && aktiv()) settHjem(resultat.hjem);
+          else if (skyStatus(resultat.svar)?.koblet) { vis(skyStatus(resultat.svar)); return; }
+        } catch {
+          if (lever) settFeil('Automatisk tilkobling er ikke tilgjengelig. Bruk kode eller fortsett lokalt.');
+        } finally { if (lever) settKobler(false); }
+      }
+      if (lever) await les().catch(() => vis(null));
+    }
+    void finn();
+    return () => { lever = false; };
+  }, [vert, id, ny, automatisk, valgt, konto]);
   const koble = async () => {
     if (!gyldigKode(kode) || kobler) return;
     settKobler(true);
@@ -177,25 +207,30 @@ export function Skyvalg({ vert, id, videre }: { vert: string; id: string; videre
   const kanKoble = info && !info.koblet && !!id;
   return <>
     <View style={{ padding: 20, gap: 16 }}>
-      {info === undefined ? <ActivityIndicator color={colors.gold} /> :
+      {kobler && !kode ? <><ActivityIndicator color={colors.gold} /><T style={s.sentrert}>Sjekker Skjold-kontoen …</T></> :
+        info === undefined ? <ActivityIndicator color={colors.gold} /> :
         info?.koblet ? <>
           <T weight="semibold" style={s.sentrert}>Koblet til {info.sted || 'Skjold-hjem'}</T>
           <T color={colors.textDim} style={s.sentrert}>{info.tilkoblet ? 'Enheten har kontakt med skyen.' : 'Enheten er lagt til. Venter på kontakt med skyen.'}</T>
-        </> : !kanKoble ? <T color={colors.textDim} style={s.sentrert}>Kan ikke bekrefte skystøtte på enheten. Fortsett lokalt og sjekk programvaren senere.</T> : <>
+        </> : !kanKoble ? <T color={colors.textDim} style={s.sentrert}>Kan ikke bekrefte skystøtte på enheten. Fortsett lokalt og sjekk programvaren senere.</T> : hjem.length ? <>
+          <T weight="semibold" style={s.sentrert}>Velg hjem for enheten</T>
+          {hjem.map(h => <Neste key={h.id} title={h.navn} variant="secondary" onPress={() => { settHjem([]); velg(h.id); }} />)}
+          <Neste title="Bruk kode" variant="ghost" onPress={() => { settHjem([]); start(false); }} />
+        </> : <>
           <T style={s.sentrert} size={15} weight="semibold">Skriv inn koblingskoden</T>
           <Kodefelt kode={kode} skriv={skriv} aktiv={!kobler} />
           {demo ? <T style={s.sentrert} size={14} color={colors.textDim}>Prøvekode i simulatoren  ·  DEMO01</T> : <>
-            <T color={colors.textDim} style={s.sentrert} size={14}>Velg «Legg til enhet» under Innstillinger → Steder i Skjold-hjem. Koden varer i ti minutter.</T>
+            <T color={colors.textDim} style={s.sentrert} size={14}>Åpne Skjold-hjem og hent en koblingskode. Koden varer i ti minutter.</T>
             <Pressable accessibilityRole="link" disabled={kobler} style={s.lenke}
-              onPress={() => void Linking.openURL(SKJOLD_CLOUD + '/lyd/').catch(() => settFeil('Kunne ikke åpne Skjold-hjem.'))}>
+              onPress={() => void Linking.openURL(SKJOLD_CLOUD + '/konto?side=koble-enhet').catch(() => settFeil('Kunne ikke åpne Skjold-hjem.'))}>
               <T color={colors.gold} weight="semibold">Åpne Skjold-hjem</T><Icon name="chevronRight" size={16} color={colors.gold} />
             </Pressable>
           </>}
         </>}
-      {feil ? <T accessibilityRole="alert" color={colors.danger}>{feil}</T> : null}
+      {feil && !info?.koblet ? <T accessibilityRole="alert" color={colors.danger}>{feil}</T> : null}
     </View>
     <Bunn>
-      {kanKoble && <Neste title="Koble til" disabled={!gyldigKode(kode)} loading={kobler} onPress={koble} />}
+      {kanKoble && !hjem.length && (!kobler || !!kode) && <Neste title="Koble til" disabled={!gyldigKode(kode)} loading={kobler} onPress={koble} />}
       <Neste title={info?.koblet ? 'Fortsett' : 'Fortsett lokalt'} variant={kanKoble ? 'ghost' : undefined} disabled={kobler} onPress={videre} />
     </Bunn>
   </>;

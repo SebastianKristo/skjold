@@ -548,6 +548,19 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   const appvelger = lagAppvelger({ her: 'musikk', kobling: () => cloud.kobling(), fetch: deps.cloud?.fetch });
   app.get('/api/apps', async () => appvelger.liste());
 
+  app.post('/api/me/skjold/enhetsoppsett', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const sub = me(req).skjold_sub;
+    if (!req.skjoldSession || !req.skjoldSid || !sub) throw new HttpError(403, 'Krever Skjold-innlogging');
+    const sted = (req.body as { sted?: string })?.sted;
+    if (sted !== undefined && (typeof sted !== 'string' || !/^(st_[a-z2-7]+|uten-hjem)$/.test(sted))) {
+      throw new HttpError(400, 'Ugyldig hjem');
+    }
+    const svar = await cloud.enhetsoppsett(sub, req.skjoldSid, sted).catch(() => null);
+    if (!svar) throw new HttpError(403, 'Bruk koblingskode eller fortsett lokalt');
+    return svar;
+  });
+
   // ---------- Skjold Cloud (admin) ----------
   app.get('/api/cloud', async (req) => {
     requireAdmin(req);

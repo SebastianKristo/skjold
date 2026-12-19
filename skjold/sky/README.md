@@ -1144,3 +1144,9 @@ curl -s $U localhost:8787/api/hjem/steder/st_…/enheter/<id>/api/status
 - Gratisplanen: 100 000 forespørsler/dag og begrenset Durable Object-tid; WebSocket Hibernation og automatisk
   `ping`→`pong`-svar gjør at stedet sover mellom forespørslene. Hver 30. s vekkes stedet av en alarm (sjekker at
   enhetene lever, > 45 s uten livstegn ⇒ frakoblet) så lenge noen enhet er tilkoblet.
+
+### Enhetsoppsett i Skjold Musikk
+
+Det valgfrie OIDC-tilgangsområdet `skjold.oppsett` krever eget samtykke. En innlogget bruker ber Musikk om hjem eller en kortvarig koblingskode via `POST /api/me/skjold/enhetsoppsett`. Musikk henter identitet og økt fra innloggingen og bruker serverautentisering mot `POST /api/cloud/servers/<id>/enhetsoppsett`. Cloud kontrollerer medlemskap, aktiv økt, samtykke og valgt hjem ved hvert kall. Barneprofiler får ikke denne tilgangen.
+
+Uten `sted` returneres tilgjengelige hjem. Med `sted` returneres en vanlig koblingskode som appen sender til enhetens lokale `/api/sky` med `auto: true`. Ved manglende samtykke, eldre versjoner eller avslag kan brukeren fortsette lokalt eller skrive inn kode selv.

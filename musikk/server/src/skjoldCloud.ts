@@ -656,6 +656,21 @@ export class SkjoldCloud {
     return `Basic ${Buffer.from(`${p.server_id}:${p.server_secret}`).toString('base64')}`;
   }
 
+  async enhetsoppsett(sub: string, ss: string, sted?: string) {
+    const p = this.pairing();
+    if (!p) return null;
+    const res = await this.fetch(`${p.cloudUrl || this.cloudUrl}/api/cloud/servers/${encodeURIComponent(p.server_id)}/enhetsoppsett`, {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(6000),
+      headers: { Authorization: this.basic(p), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sub, ss, sted }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json() as { hjem?: { id: string; navn: string }[]; kode?: string };
+    if (sted) return typeof data.kode === 'string' && /^[A-Z0-9]{6}$/.test(data.kode) ? { kode: data.kode } : null;
+    if (!Array.isArray(data.hjem) || !data.hjem.every(h => typeof h.id === 'string' && typeof h.navn === 'string')) return null;
+    return { hjem: data.hjem.map(({ id, navn }) => ({ id, navn })) };
+  }
+
   /**
    * Hjerteslaget: PUT /api/cloud/servers/<id> med navn, versjon, adresser, helse, oppdatering og OIDC-adressene.
    * Svaret kan ha kommandoer («oppdater», «rull-tilbake»); de startes her og kjøres høyst én gang hver.
@@ -978,7 +993,7 @@ export class SkjoldCloud {
     const challenge = createHash('sha256').update(verifier).digest('base64url');
     const u = new URL(doc.authorization_endpoint);
     u.search = new URLSearchParams({
-      response_type: 'code', client_id: oidc.client_id, redirect_uri: redirectUri, scope: 'openid profile email',
+      response_type: 'code', client_id: oidc.client_id, redirect_uri: redirectUri, scope: 'openid profile email skjold.oppsett',
       state, nonce, code_challenge: challenge, code_challenge_method: 'S256',
       ...(passkey && this.passkeyEnabled() ? { login_hint: 'passkey' } : {}),
       // Stille innlogging (fra «Mine tjenester» i Skjold Cloud): ingen side, bare en kode eller en feil.

@@ -26,7 +26,7 @@ interface FakeCloud {
   puts: { auth?: string; body: Record<string, unknown> }[];
   members: { sub: string; email?: string; name?: string; picture?: string; role?: string }[];
   /** Det id-tokenet sier om kontoen (navn, e-post, bilde), per sub. */
-  profiles: Record<string, { email?: string; name?: string; picture?: string }>;
+  profiles: Record<string, { sid?: string; email?: string; name?: string; picture?: string }>;
   nonce: string;
   tokenCalls: { auth?: string; body: Record<string, string> }[];
   /** Svar på pair/auto uten OIDC-klient (slik Skjold Cloud gjør når serveren ikke melder inn redirect-URI-er). */
@@ -66,6 +66,12 @@ async function fakeCloud(): Promise<FakeCloud> {
     const id = (req.params as { id: string }).id;
     if (req.headers.authorization !== `Basic ${Buffer.from(`${id}:${SECRET}`).toString('base64')}`) return reply.status(401).send({});
     return { members: f.members };
+  });
+  app.post('/api/cloud/servers/srv_1/enhetsoppsett', async (req, reply) => {
+    const { sub, ss, sted } = req.body as Record<string, string>;
+    if (req.headers.authorization !== 'Basic ' + Buffer.from('srv_1:' + SECRET).toString('base64') ||
+        sub !== 'eier-1' || ss !== createHash('sha256').update('egen-okt').digest('base64url').slice(0, 22)) return reply.code(403).send();
+    return sted === 'st_abc' ? { kode: 'ABC123' } : { hjem: [{ id: 'st_abc', navn: 'Hjem' }] };
   });
   app.get('/oidc/.well-known/openid-configuration', async () => ({
     issuer: `${f.url}/oidc`, authorization_endpoint: `${f.url}/oidc/authorize`, token_endpoint: `${f.url}/oidc/token`,
@@ -662,6 +668,24 @@ describe('Universell Skjold-bruker', () => {
     expect(back.searchParams.get('skjold')).toBeNull();
     expect(back.searchParams.get('skjold_error')).toMatch(/ikke tilgang/);
     expect(s.db.getUserBySub('fremmed-1')).toBeUndefined();
+    await s.close();
+  });
+
+  it('enhetsoppsett bruker bare innlogget Skjold-identitet og økt', async () => {
+    cloud.profiles['eier-1'] = { sid: 'egen-okt' };
+    const s = await server();
+    await s.cloud.start();
+    const post = (token: string, sted?: string) => s.app.inject({
+      method: 'POST', url: '/api/me/skjold/enhetsoppsett', headers: { authorization: `Bearer ${token}` },
+      payload: { sted, sub: 'annen', ss: 'annen' },
+    });
+    expect((await post('')).statusCode).toBe(401);
+    expect((await post((await passwordLogin(s, 'admin', 'klang')).token)).statusCode).toBe(403);
+    const { token } = await skjoldLogin(s, 'kode-eier');
+    expect((await post(token)).json()).toEqual({ hjem: [{ id: 'st_abc', navn: 'Hjem' }] });
+    const svar = await post(token, 'st_abc');
+    expect(svar.headers['cache-control']).toBe('no-store');
+    expect(svar.json()).toEqual({ kode: 'ABC123' });
     await s.close();
   });
 

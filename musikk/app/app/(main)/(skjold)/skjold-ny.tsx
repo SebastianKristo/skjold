@@ -187,7 +187,7 @@ export default function LeggTilSkjold() {
 
       {steg === 'sky' && <>
         <Tittel tittel="Skjold Cloud" tekst="Del enheten med familien og styr musikken når du er borte." />
-        <Skyvalg vert={vert} id={status?.id ?? ''} videre={neste} />
+        <Skyvalg ny={!omvalg} vert={vert} id={status?.id ?? ''} videre={neste} />
       </>}
       {steg === 'test' ? (
         <>

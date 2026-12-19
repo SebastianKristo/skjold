@@ -94,5 +94,11 @@ av Wi-Fi er et eget steg. Valgene avhenger av modell og fastvare.
 
 På iPhone sveiper du fra venstre skjermkant for å gå tilbake fra høyttaleren.
 Dra i volumlinjen eller i tidslinjen for en spillbar Lyrion- eller Plex-låt.
-Appen sender verdien når du slipper. AirPlay og direktesendt radio kan ikke
+Volumet endres mens du drar. Spoling skjer når du slipper. AirPlay og direktesendt radio kan ikke
 spoles fra enhetssiden.
+
+### Skjold-konto under førstegangsoppsett
+
+Hvis du har gitt Musikk tilgang til enhetsoppsett ved Skjold-innlogging, kobler veiviseren en ny enhet til hjemmet ditt. Har du flere hjem, velger du ett. Enheter som er satt opp eller tilkoblet fra før, beholder oppsettet sitt.
+
+Uten tilgang kan du hente en kode under **Koble enhet** på kontosiden eller velge **Fortsett lokalt**. Dette gjelder også eldre servere og innlogginger uten samtykke. Ved innlogging kan du velge **Bare logg inn** for å bruke Musikk uten å gi tilgang til oppsett.
