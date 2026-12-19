@@ -53,6 +53,14 @@ Den sier hvor ting står, hva som er gjort i 0.10.0, hva som gjenstår, og regle
   - Koden står i `TVRot.swift` (`bredVisning`), `TVSider.swift` (`bred`, `bredSide`), `TVSide.swift` (`bred`, `innhold`)
     og `TVStedsliste.swift` (`valgt`, `smal`).
 
+## Android 0.10.9
+
+- Android bruker Skjolds farger og Sora, med Material 3 Expressive og en ekte `HorizontalFloatingToolbar` i `Rot.kt`. Bakgrunnen `Himmel.kt` er uendret. Material 3 er eksplisitt festet til 1.5.0-alpha06, fordi 1.4 ikke eksponerer verktøylinja og nyere Compose krever et annet Android-byggmiljø.
+- `Side.kt` velger to spalter fra 600 dp tilgjengelig bredde: nåvær, timer og dager til venstre, målefelter til høyre. Fast stedsliste krever minst 1200 dp i hele vinduet og kan skjules.
+- `Felter.kt` har tonale kort og gir stor systemtekst en hel rad. Lagrede oppsett overskrives ikke. Standardrekkefølgen endres bare når ingen egendefinert rekkefølge er lagret.
+- `Stedsliste.kt` har kompakte rader med en liten værhimmel og en Material-søkeknapp. Søk, flytting, varsler, lokale steder og kontooppførsel er beholdt.
+- Android-kompilering og APK verifiseres i «Torden – Android». Oppsettet må også ses på en vanlig telefon og en åpen og lukket foldbar enhet før det regnes som visuelt verifisert.
+
 ## Testet og ikke testet
 
 - `npm test`: 68 av 68 tester består.
