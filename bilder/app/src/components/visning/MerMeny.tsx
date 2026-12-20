@@ -1,3 +1,5 @@
+import { SymbolView, type SFSymbol } from 'expo-symbols';
+import { Platform } from 'react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, ScrollView, useWindowDimensions, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +14,18 @@ import { T } from '../ui';
 // (Kopier, Dupliser, Skjul), så en liste. Valg med › åpner en undermeny i samme glassflate.
 
 export type MenyValg = { id: string; tittel: string; icon: IconName; under?: MenyValg[]; fare?: boolean; undertekst?: string };
+
+const symboler: Record<string,SFSymbol> = {
+  kopier:'doc.on.doc.fill',dupliser:'plus.square.on.square',skjul:'eye.slash.fill',
+  lysbilder:'play.rectangle','legg-til':'photo.on.rectangle',endre:'info.circle',album:'rectangle.stack',
+  mappe:'lock',dato:'calendar',sted:'mappin', 'del-lenke':'link','last-ned':'arrow.down.circle',
+};
+function MenyIkon({v,size}:{v:MenyValg;size:number}) {
+  const symbol = v.icon === 'eye' ? 'eye.fill' : symboler[v.id];
+  const farge = v.fare ? colors.danger : '#fff';
+  return Platform.OS==='ios' && symbol ? <SymbolView name={symbol} size={size} weight="semibold" tintColor={farge} /> :
+    <Icon name={v.icon} size={size} color={farge} />;
+}
 
 export function MerMeny({ topp, hoyre = 12, rad, valg, onVelg, onLukk }: {
   /** `hoyre`: avstand fra høyre kant (på brede skjermer står menyen til venstre for infopanelet). */
@@ -37,8 +51,8 @@ export function MerMeny({ topp, hoyre = 12, rad, valg, onVelg, onLukk }: {
   return (
     <View accessibilityViewIsModal style={StyleSheet.absoluteFill}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onLukk} accessibilityLabel="Lukk menyen" />
-      <Animated.View style={[s.plass, { top: topp, right: hoyre, width: Math.min(286, width - hoyre - left - 12) }, ytre]}>
-        <Glass radius={26} strong style={s.flate}>
+      <Animated.View style={[s.plass, { top: topp, right: hoyre, width: Math.min(Platform.OS === 'ios' ? 250 : 286, width - hoyre - left - 12) }, ytre]}>
+        <Glass radius={34} klipp={!hasLiquidGlass} synlig style={s.flate}>
           <Animated.View style={{ opacity: hasLiquidGlass ? inn : 1 }}>
           <ScrollView key={under?.id ?? "hoved"} style={{ maxHeight: Math.max(60, height - topp - bottom - 24) }}>
           {under ? (
@@ -50,8 +64,8 @@ export function MerMeny({ topp, hoyre = 12, rad, valg, onVelg, onLukk }: {
             <View style={s.rad}>
               {rad.map((v) => (
                 <Pressable key={v.id} onPress={() => velg(v)} accessibilityRole="button" accessibilityLabel={v.tittel} style={(st) => [s.flis, st.pressed && s.trykket]}>
-                  <Icon name={v.icon} size={21} color="#fff" />
-                  <T size={12} weight="medium" color="#fff" numberOfLines={1}>{v.tittel}</T>
+                  <MenyIkon v={v} size={21} />
+                  <T size={12} weight="semibold" color="#fff" numberOfLines={1}>{v.tittel}</T>
                 </Pressable>
               ))}
             </View>
@@ -59,12 +73,13 @@ export function MerMeny({ topp, hoyre = 12, rad, valg, onVelg, onLukk }: {
           <View style={s.skille} />
           {liste.map((v, i) => (
             <Pressable key={v.id} onPress={() => velg(v)} accessibilityRole="menuitem" accessibilityLabel={v.tittel}
-              style={(st) => [s.linje, i < liste.length - 1 && s.linjeKant, st.pressed && s.trykket, (st as { hovered?: boolean }).hovered && s.trykket]}>
+              style={(st) => [s.linje, !under && (i===0 || i===2) && s.linjeKant, st.pressed && s.trykket, (st as { hovered?: boolean }).hovered && s.trykket]}>
+              <MenyIkon v={v} size={20} />
               <View style={{ flex: 1, minWidth: 0 }}>
-                <T size={15} color={v.fare ? colors.danger : '#fff'} numberOfLines={1}>{v.tittel}</T>
+                <T size={16} weight="medium" adjustsFontSizeToFit minimumFontScale={0.8} color={v.fare ? colors.danger : '#fff'} numberOfLines={1}>{v.tittel}</T>
                 {v.undertekst ? <T size={12} color="rgba(242,242,238,0.6)" numberOfLines={1}>{v.undertekst}</T> : null}
               </View>
-              {v.under ? <Icon name="chevronRight" size={16} color="rgba(242,242,238,0.6)" strokeWidth={2.2} /> : <Icon name={v.icon} size={19} color={v.fare ? colors.danger : '#fff'} />}
+              {v.under ? <Icon name="chevronRight" size={16} color="rgba(242,242,238,0.6)" strokeWidth={2.2} /> : null}
             </Pressable>
           ))}
           </ScrollView>
@@ -76,13 +91,13 @@ export function MerMeny({ topp, hoyre = 12, rad, valg, onVelg, onLukk }: {
 }
 
 const s = StyleSheet.create({
-  plass: { position: 'absolute', backgroundColor: 'rgba(20,20,22,0.82)', borderRadius: 26, overflow: 'hidden', transformOrigin: 'top right' } as never,
-  flate: { paddingVertical: 6 },
+  plass: { position: 'absolute', transformOrigin: 'top right' } as never,
+  flate: { paddingVertical: 8 },
   rad: { flexDirection: 'row', gap: 6, paddingHorizontal: 8, paddingTop: 4, paddingBottom: 6 },
-  flis: { flex: 1, height: 66, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  skille: { height: 6 },
-  linje: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 46, paddingHorizontal: 18, paddingVertical: 8 },
-  linjeKant: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.12)' },
+  flis: { flex: 1, height: 60, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 6 },
+  skille: { height:StyleSheet.hairlineWidth, backgroundColor:'rgba(255,255,255,0.18)',marginHorizontal:22 },
+  linje: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingHorizontal: 24, paddingVertical: 8 },
+  linjeKant: { minHeight:58, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.12)' },
   tilbake: { gap: 8 },
   trykket: { backgroundColor: 'rgba(255,255,255,0.08)' },
 });

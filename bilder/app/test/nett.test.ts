@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  adresseTekst, bufferNokkel, debounce, erLokalUrl, FJERN_MAKS_BYTE, hindring, kandidater, nettvakt, opplastingsAdresse, skalTilbyBackup, statusTekst,
+  ventetekst, adresseTekst, bufferNokkel, debounce, erLokalUrl, FJERN_MAKS_BYTE, hindring, kandidater, nettvakt, opplastingsAdresse, skalTilbyBackup, statusTekst,
   tilServerAdresse, velgLokal, ventPaLokal, type Vilkar,
 } from '../src/backup/nett.ts';
 
@@ -141,4 +141,11 @@ test('nettbytte avbryter aktiv fil og en gammel runde forblir avbrutt når Wi-Fi
   assert.equal(vakt.start()(), false);
   assert.equal(hindring(v({ nett: 'wifi' })), null);
   assert.equal(hindring(v({ nett: 'unknown', wifiOnly: false })), null);
+});
+
+test('Wi-Fi-venting forklarer hvilken tilkobling som er aktiv', () => {
+  assert.match(ventetekst('Venter på Wi-Fi', 'cellular'), /Mobilnett/);
+  assert.match(ventetekst('Venter på Wi-Fi', 'unknown'), /Kan ikke bekrefte/);
+  assert.doesNotMatch(ventetekst('Venter på Wi-Fi', 'wifi'), /Venter/);
+  assert.equal(ventetekst('Venter på lading', 'wifi'), 'Venter på lading');
 });

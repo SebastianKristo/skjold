@@ -706,7 +706,7 @@ function lyttTilNett() {
     if (status.enabled && (status.state === 'waiting' || status.remaining > 0)) etterNettbytte();
   }, () => {
     vaktNett.bytt();
-    if (status.enabled && running && !cancelled) etterNettbytte();
+    if (status.enabled && (running || status.state === 'waiting') && !cancelled) etterNettbytte();
   });
 }
 
@@ -724,6 +724,13 @@ export async function startForegroundBackup() {
     const soon = debounce(() => { if (status.enabled && AppState.currentState === 'active') void runBackup(); }, 4000);
     AppState.addEventListener('change', (st) => { if (st === 'active' && status.enabled) void runBackup(); });
     lyttTilNett();
+    // iOS kan gå fra mobilnett til Wi-Fi uten et nytt varsel fra VPN-tunnelen.
+    setInterval(() => {
+      if (status.enabled && !running && !cancelled && AppState.currentState === 'active' &&
+        status.state === 'waiting' && ['Venter på Wi-Fi','Venter på nett','Sjekker nytt nett …'].includes(status.message ?? '')) {
+        void runBackup();
+      }
+    }, 30000);
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const ML = require('expo-media-library/legacy') as typeof import('expo-media-library/legacy');

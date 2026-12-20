@@ -114,7 +114,7 @@ const config: ExpoConfig = {
     backgroundColor: BG,
   },
   plugins: [
-    '../../sdk/android-login/withPasskey.js',
+    ...(process.env.BILDER_WEB_BUILD === '1' ? [] : ['../../sdk/android-login/withPasskey.js']),
     'expo-router',
     ['expo-location', {
       locationWhenInUsePermission: LOCATION, locationAlwaysAndWhenInUsePermission: false,

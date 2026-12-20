@@ -171,3 +171,11 @@ export function nettvakt(stopp: () => void) {
     },
   };
 }
+
+export function ventetekst(melding: string, nett: NettType) {
+  if (melding !== 'Venter på Wi-Fi') return melding;
+  if (nett === 'cellular') return 'Mobilnett er aktivt. Venter på Wi-Fi.';
+  if (nett === 'wifi' || nett === 'ethernet') return 'Nett tilkoblet. Sjekker backup …';
+  if (nett === 'none') return 'Venter på nett';
+  return 'Kan ikke bekrefte Wi-Fi. Sjekker igjen …';
+}
