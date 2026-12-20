@@ -151,7 +151,7 @@ internal fun PhoneDetail(ui: DetailUi) {
             )
         }
     }
-    val connection = remember(listState) {
+    val connection = remember(listState, dismissPx) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 // Drar du opp igjen mens siden er dratt ned, går kortet tilbake før listen ruller.
@@ -206,6 +206,7 @@ internal fun PhoneDetail(ui: DetailUi) {
                 .statusBarsPadding()
                 .graphicsLayer {
                     val s = 1f - min(pullDp, 240f) / 2400f
+                    translationY = pull
                     scaleX = s
                     scaleY = s
                     transformOrigin = TransformOrigin(0.5f, 1f)
@@ -264,19 +265,6 @@ internal fun PhoneDetail(ui: DetailUi) {
                 }
             }
 
-            // ⌄ øverst mens siden dras ned; fylt sirkel når slipp lukker den
-            val progress = min(1f, pull / dismissPx)
-            Icon(
-                if (armed) Icons.Rounded.ExpandCircleDown else Icons.Rounded.KeyboardArrowDown,
-                null,
-                tint = Color.White,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 22.dp)
-                    .size(26.dp)
-                    .alpha(progress)
-                    .scale(0.8f + 0.2f * progress),
-            )
         }
     }
 }

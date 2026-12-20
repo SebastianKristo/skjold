@@ -54,6 +54,7 @@ fun PhoneHeader(
     navigator: Navigator,
     modifier: Modifier = Modifier,
     actions: Boolean = true,
+    showFavorites: Boolean = true,
     leading: @Composable RowScope.() -> Unit,
 ) {
     Row(
@@ -64,9 +65,9 @@ fun PhoneHeader(
             .heightIn(min = 38.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        leading()
-        Spacer(Modifier.weight(1f).width(8.dp))
-        if (actions) HeaderActions(navigator)
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, content = leading)
+        Spacer(Modifier.width(8.dp))
+        if (actions) HeaderActions(navigator, showFavorites = showFavorites)
     }
 }
 

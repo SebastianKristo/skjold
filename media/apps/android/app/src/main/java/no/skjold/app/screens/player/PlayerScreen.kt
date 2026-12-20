@@ -180,6 +180,27 @@ private data class SeekFeedback(val forward: Boolean, val seconds: Int)
 @Composable
 fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navigator: Navigator, partyCode: String? = null) {
     val context = LocalContext.current
+    val regular = LocalConfiguration.current.smallestScreenWidthDp >= 600
+    // Brettbare telefoner: i bordstilling ligger bildet over hengselen og kontrollene under, og de skjules ikke.
+    val hengsel = rememberHengsel()
+    val bordstilling = hengsel.bordstilling
+    // Bordstilling (som YouTube): rull til spillekøen på nedre halvdel i stedet for å legge den over bildet.
+    val bordScroll = rememberScrollState()
+    // Liggende låses bare på vanlige telefoner. Nettbrett, Chromebook og brettbare følger vinduet (Googles råd for store
+    // skjermer), så bordstilling og delt skjerm virker.
+    val lockLandscape = !regular && !hengsel.finnes && context.findActivity()?.isInMultiWindowMode != true
+    ImmersiveLandscape(lockLandscape)
+    val portrait = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
+    var ready by remember(itemId) { mutableStateOf(!lockLandscape || !portrait) }
+    LaunchedEffect(itemId, lockLandscape, portrait) {
+        if (lockLandscape && portrait) kotlinx.coroutines.delay(850)
+        ready = true
+    }
+    if (!ready && lockLandscape && portrait) {
+        // Enkelte vindusmoduser ignorerer rotasjonsønsket. Unngå at spilleren blir stående svart.
+        Box(Modifier.fillMaxSize().background(Color.Black))
+        return
+    }
     val app = context.applicationContext as Application
     val session = remember { MiniPlayer.acquire(app) }
     val controller = session.controller
@@ -232,15 +253,6 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
     val chipRoom = partyUi?.room
     val chipState = partyUi?.state ?: PartySyncState.Waiting
 
-    val regular = LocalConfiguration.current.smallestScreenWidthDp >= 600
-    // Brettbare telefoner: i bordstilling ligger bildet over hengselen og kontrollene under, og de skjules ikke.
-    val hengsel = rememberHengsel()
-    val bordstilling = hengsel.bordstilling
-    // Bordstilling (som YouTube): rull til spillekøen på nedre halvdel i stedet for å legge den over bildet.
-    val bordScroll = rememberScrollState()
-    // Liggende låses bare på vanlige telefoner. Nettbrett, Chromebook og brettbare følger vinduet (Googles råd for store
-    // skjermer), så bordstilling og delt skjerm virker.
-    ImmersiveLandscape(lockLandscape = !regular && !hengsel.finnes)
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { controller.pause() }
 
     val reduced = rememberReducedMotion()

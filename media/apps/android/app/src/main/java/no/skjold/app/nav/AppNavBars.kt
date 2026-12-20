@@ -92,6 +92,11 @@ fun FloatingNavBar(
     bottom: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val view = androidx.compose.ui.platform.LocalView.current
+    fun tap(action: () -> Unit) {
+        view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+        action()
+    }
     val current = tabs.firstOrNull { it.route == selected } ?: tabs.firstOrNull() ?: return
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
@@ -146,7 +151,7 @@ fun FloatingNavBar(
                         AnimatedVisibility(visible = active || !collapsed, enter = fadeIn() + expandHorizontally(),
                             exit = fadeOut() + shrinkHorizontally()) {
                             PhoneTab(tab, active, isSelected, layout.first, tabPadding) {
-                                if (collapsed) onExpand() else onTab(tab)
+                                tap { if (collapsed) onExpand() else onTab(tab) }
                             }
                         }
                     } else if (tab.route == current.route) {
@@ -155,7 +160,7 @@ fun FloatingNavBar(
                             emphasized = isSelected,
                             showLabel = showLabel,
                             labelStyle = labelStyle,
-                            onClick = { if (collapsed) onExpand() else onTab(tab) },
+                            onClick = { tap { if (collapsed) onExpand() else onTab(tab) } },
                         )
                     } else {
                         AnimatedVisibility(
@@ -165,12 +170,12 @@ fun FloatingNavBar(
                             exit = fadeOut(tween(no.skjold.app.ui.Motion.EXIT)) +
                                 shrinkHorizontally(tween(no.skjold.app.ui.Motion.EXIT, easing = no.skjold.app.ui.Motion.EaseIn)),
                         ) {
-                            ToolbarTab(tab) { onTab(tab) }
+                            ToolbarTab(tab) { tap { onTab(tab) } }
                         }
                     }
                 }
             }
-            SearchFab(selected = searchSelected, onClick = onSearch, containerColor = container)
+            SearchFab(selected = searchSelected, onClick = { tap(onSearch) }, containerColor = container)
         }
     }
 }
@@ -344,7 +349,7 @@ fun TabletTabBar(
                     shadowElevation = 6.dp,
                 ) {
                     // Cast og favoritter i én kapsel, profilbildet for seg (iOS: ikonkapselen og profilbildet)
-                    HeaderActions(navigator, Modifier.padding(horizontal = 4.dp), showAvatar = false)
+                    HeaderActions(navigator, Modifier.padding(horizontal = 4.dp), showFavorites = selected != Routes.HOME || searchSelected, showAvatar = false)
                 }
                 Spacer(Modifier.width(if (narrow) 8.dp else 12.dp))
                 ProfileMenuButton(navigator)

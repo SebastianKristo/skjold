@@ -203,6 +203,7 @@ fun SettingsScreen(navigator: Navigator) {
 
                 // ---- Nedlastinger
                 FormSection("Nedlastinger") {
+                    FormButtonRow("På enheten", { navigator.downloads() })
                     FormSwitchRow("Slett etter sett", prefs.downloadsDeleteWatched, { update("downloadsDeleteWatched", it) })
                     FormValueRow("Lagringsplass brukt", formatBytes(remember(downloads) { graph.downloads.usedBytes() }))
                     val free = remember { runCatching { context.filesDir.usableSpace }.getOrDefault(0L) }
