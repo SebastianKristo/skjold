@@ -19,7 +19,15 @@ test("QR trenger en innlogget telefon, kontrollkode og den opprinnelige nettlese
   const { id, hemmelig, kode, bilde } = await start();
   assert.ok(bilde.d.startsWith("M"));
   const side = await mf.dispatchFetch(B + "/inn?qr=" + id, { headers: h });
-  assert.match(await side.text(), /Godkjenn innlogging/);
+  const visning = await side.text();
+  assert.match(visning, /Godkjenn innlogging/);
+  assert.match(visning, /class="bekreft"/);
+  assert.match(visning, /inputmode="numeric"/);
+  assert.match(visning, /id="nei">Avvis/);
+  assert.ok(!visning.includes(hemmelig));
+  const css = await mf.dispatchFetch(B + "/api/inn/bekreft.css");
+  assert.match(css.headers.get("content-type"), /text\/css/);
+  assert.match(await css.text(), /fjord\.jpg/);
   assert.equal((await kall("qr/svar", { id, kode })).status, 401);
   assert.equal((await kall("qr/svar", { id, kode }, { ...h, origin: "https://annet.test" })).status, 403);
   assert.equal((await kall("qr/fullfor", { id, hemmelig })).status, 410);
