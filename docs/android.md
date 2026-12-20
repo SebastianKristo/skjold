@@ -14,6 +14,10 @@ andre, og Torget oppdaterer seg selv.
 2. Åpne Torget. Første gang ber den deg slå på **Tillat fra denne kilden** for Skjold Torget.
 3. Trykk **Installer** ved appene du vil ha. **Oppdater alle** tar alle nye versjoner på én gang.
 
+På Android 12 og nyere kan Torget oppdatere apper det har installert uten at du må godkjenne hver enkelt.
+Android kan fortsatt be om bekreftelse, særlig hvis du installerte eller sist oppdaterte en app fra en annen kilde.
+Oppdater selve Torget først for å få denne funksjonen.
+
 Torget sjekker i bakgrunnen én gang i døgnet og varsler når det finnes nye versjoner. Er en app på telefonen signert
 med en annen nøkkel, sier Torget fra og ber deg avinstallere den én gang (se [under](#appen-ble-ikke-installert)).
 Mer i [butikk/README.md](../butikk/README.md).

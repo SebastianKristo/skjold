@@ -10,6 +10,13 @@ import {
 
 const BUTIKK = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
+test('Torget ber om begge tillatelsene for oppdatering uten ekstra trykk', () => {
+  const manifest = readFileSync(join(BUTIKK, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
+  const tillatelser = [...manifest.matchAll(/<uses-permission\s+android:name="([^"]+)"/g)].map(m => m[1]);
+  assert.ok(tillatelser.includes('android.permission.REQUEST_INSTALL_PACKAGES'));
+  assert.ok(tillatelser.includes('android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION'));
+});
+
 test('glob med *', () => {
   assert.ok(passer('app-v0.1.268', 'app-v*'));
   assert.ok(passer('skjold-android-app-v0.1.268.apk', 'skjold-android-app-v*.apk'));

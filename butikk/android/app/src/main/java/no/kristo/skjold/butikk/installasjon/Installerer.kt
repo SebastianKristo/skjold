@@ -29,9 +29,8 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Laster ned APK-ene, sjekker SHA-256 mot katalogen og gir dem til Androids pakkeinstallerer (PackageInstaller-sesjon).
  *
- * Én app om gangen (en kø), så «Oppdater alle» spør om én app av gangen. Android spør første gang om Torget får
- * installere apper («Tillat fra denne kilden»), og så «Vil du installere?». Fra Android 12 kan oppdateringer av apper
- * som Torget selv har installert, gå rett inn uten spørsmål.
+ * «Oppdater alle» kjører køen uten nye trykk når Android tillater det. InstallSvar håndterer
+ * tilfellene der Android fortsatt krever bekreftelse, for eksempel ved førstegangsinstallasjon.
  */
 class Installerer(private val ctx: Context, private val butikk: Butikk) {
     sealed interface Jobb {
