@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.41] – 21.12.2026 · Kalender på mobil og nettbrett
+- Trykk på datoknappen i årsvisningen for å åpne inneværende uke. I andre visninger går du til i dag og beholder visningen.
+
 ## [5.10.40] – 21.12.2026 · Kalender på Android og Fold
 - De ni prikkene åpner Skjold-tjenestene. Trykk på blyanten for å velge favoritter på enheten.
 - Datoknappen viser dagens dato i rødt når den er valgt. Trykk på tallet for å gå tilbake til i dag.
