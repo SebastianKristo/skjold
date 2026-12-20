@@ -153,9 +153,14 @@ export function Romoversikt({ valgtVert, onVelg: apne = apneSide, rader, festet,
       const kanVelge = !!spiller(r) && grupper && (gruppe || liste.length > 1) && unik;
       const volum = !gruppe || volumRom(liste, medlemmer).length > 0;
       const veksle = () => utvid(l => vis ? l.filter(id => id !== key) : [...l, key]);
-      const pin = (x: EnhetRad) => x.id && festet ? <IconButton icon="pin" size={20}
-        color={festet.includes(x.id) ? colors.gold : colors.textDim}
-        label={(festet.includes(x.id) ? 'Løsne ' : 'Fest ') + x.navn} onPress={() => fest(x.id!)} /> : null;
+      const pin = (x: EnhetRad) => {
+        const id = x.id;
+        if (!id || !festet) return null;
+        const valgt = festet.includes(id);
+        return <IconButton icon={valgt ? 'pinFilled' : 'pin'} size={20}
+          color={valgt ? colors.gold : colors.textDim}
+          label={(valgt ? 'Løsne ' : 'Fest ') + x.navn} onPress={() => fest(id)} />;
+      };
       const linje = (x: EnhetRad) => romlinje(send, k, x, opptatt || !volum, oppdater);
       return <View key={key} style={[s.kort, { backgroundColor: romfarge(r.produkt) }, aktiv && s.aktiv,
         !!valgtVert && rom.some(x => x.vert === valgtVert) && s.valgt]}>

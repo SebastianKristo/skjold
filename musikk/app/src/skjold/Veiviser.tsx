@@ -36,14 +36,19 @@ export function Veiviser({ steg, overskrift, tilbake, lukk, children }: {
     anim.start();
     return () => anim.stop();
   }, [steg, rolig, frem]);
+  const kryss = (
+    <Pressable style={[s.pil, Platform.OS !== 'ios' && { backgroundColor: colors.surface2 }]}
+      accessibilityRole="button" accessibilityLabel="Lukk oppsett" onPress={lukk}>
+      <Icon name="close" size={19} />
+    </Pressable>
+  );
+  const lukkKnapp = Platform.OS === 'ios' ? <Glass interactive radius={22}>{kryss}</Glass> : kryss;
   const innhold = <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
     <View style={s.side}>
       <View style={s.nav}>
         {overskrift === 'Legg til enhet' ? <>
           <SkjoldMerke />
-          <Pressable style={[s.pil, { backgroundColor: colors.surface2 }]} accessibilityRole="button" accessibilityLabel="Lukk oppsett" onPress={lukk}>
-            <Icon name="close" size={19} />
-          </Pressable>
+          {lukkKnapp}
         </> : <>
         <Glass interactive radius={22}>
           <Pressable style={s.pil} accessibilityRole="button" accessibilityLabel="Tilbake" onPress={tilbake}>
@@ -54,14 +59,12 @@ export function Veiviser({ steg, overskrift, tilbake, lukk, children }: {
           <View accessibilityRole="progressbar" accessibilityLabel="Oppsett" accessibilityValue={{ min: 1, now: nr, max: OPPSETT_STEG.length }} style={s.prikker}>
             {OPPSETT_STEG.map((id, i) => <View key={id} style={{ height: 5, width: id === steg ? 21 : 5, borderRadius: 3, backgroundColor: i < nr ? colors.gold : colors.line }} />)}
           </View>
-          <Pressable style={[s.pil, { backgroundColor: colors.surface2 }]} accessibilityRole="button" accessibilityLabel="Lukk oppsett" onPress={lukk}>
-            <Icon name="close" size={19} />
-          </Pressable>
+          {lukkKnapp}
         </>}
         </>}
       </View>
-      <ScrollView key={overskrift ?? steg} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag" contentContainerStyle={{ flexGrow: 1, paddingBottom: 8 }}>
+      <ScrollView style={{ flex: 1 }} key={overskrift ?? steg} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag" contentContainerStyle={{ flexGrow: 1, paddingBottom: Platform.OS === 'ios' ? 16 : 8 }}>
         <Animated.View style={{ flexGrow: 1, opacity: frem, transform: [{ translateY: frem.interpolate({ inputRange: [0,1], outputRange: [12,0] }) }] }}>
           {steg !== 'programvare' && steg !== 'finn' && steg !== 'wifi' && <View style={{ marginVertical: height < 750 ? 4 : 12 }}>
             <Motiv steg={steg} kompakt={height < 750} />

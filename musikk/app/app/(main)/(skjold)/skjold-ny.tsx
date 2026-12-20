@@ -361,7 +361,7 @@ function Finn({ koble, vei, settVei, modell, velgModell, romnavn, settRomnavn }:
           </Pressable> : null}
         </View>
         <BluetoothOppsett filter={filter} opptatt={opptatt} fortsett={v => koble(v, false)} sok={let_} />
-        {leter ? <View style={{ alignItems: 'center', gap: 20, paddingVertical: 22 }}>
+        {leter ? <View style={{ alignItems: 'center', gap: Platform.OS === 'ios' ? 12 : 20, paddingVertical: Platform.OS === 'ios' ? 8 : 22 }}>
           <Sokepuls />
           <T weight="bold" size={23} accessibilityLiveRegion="polite">Søker etter enheter …</T>
           <T size={14} color={colors.textDim}>La enheten stå på mens vi søker på Wi-Fi.</T>
