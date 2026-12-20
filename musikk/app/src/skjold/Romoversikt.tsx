@@ -1,3 +1,4 @@
+import { TaOverRom } from './TaOver';
 import { Produktbilde, romfarge } from './Produktbilde';
 import { direkteVolum } from './direkteVolum';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -190,6 +191,7 @@ export function Romoversikt({ valgtVert, onVelg: apne = apneSide, rader, festet,
             <Produktbilde produkt={r.produkt} bredde={180} hoyde={valgtVert ? 64 : 86} />
           </Pressable>
         </View>
+        {st && <TaOverRom st={st} vert={r.vert} navn={tittel} />}
         {!gruppe ? linje(r) : <>
           <View style={s.rad}>
             <Pressable style={[s.rad, s.fleks, s.trykk]} accessibilityRole="button" accessibilityState={{ expanded: vis }} onPress={veksle}>

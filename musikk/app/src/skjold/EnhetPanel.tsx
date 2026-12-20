@@ -1,3 +1,4 @@
+import { TaOverRom } from './TaOver';
 import { direkteVolum } from './direkteVolum';
 import { Lydvalg, kildeIkon } from './Lydvalg';
 import { Bryter, Equalizer, Innganger } from './Lydkontroller';
@@ -206,6 +207,7 @@ export function EnhetPanel({ vert, panel = false }: { vert: string; panel?: bool
               spol={st.kanSpole ? pos => void send('/api/seek', { pos }) : undefined}
               send={action => { tap(); void send('/api/transport', { action }); }} />
           </View>
+          <TaOverRom st={st} vert={vert} />
           <Pressable style={s.utvid} accessibilityRole="button" accessibilityState={{ expanded: utvidet }} onPress={() => visMer(!utvidet)}>
             <Icon name="settings" size={18} /><T weight="semibold" size={14}>{panel ? 'Lyd og oppsett' : 'Kilder og brytere'}</T>
             <Icon name={utvidet ? 'chevronUp' : 'chevronDown'} size={16} color={colors.gold} />

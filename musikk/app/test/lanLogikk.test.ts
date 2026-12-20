@@ -1,7 +1,7 @@
 // Kjør: node --experimental-strip-types --test test/*.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { medHuskedeRom, LokalLyrion, delOpp, isLan, lanId, parseLanId, spillerAv, utgangerPaNettet } from '../src/cast/lanLogikk.ts';
+import { lesSpilleko, medHuskedeRom, LokalLyrion, delOpp, isLan, lanId, parseLanId, spillerAv, utgangerPaNettet } from '../src/cast/lanLogikk.ts';
 import type { Output } from '../src/types.ts';
 
 // Utganger på nettet appen er på: falsk nett (fetch) med en Skjold-enhet og en Lyrion.
@@ -142,4 +142,44 @@ test('husket Skjold-rom finner Lyrion uten Bonjour og slås sammen med nye treff
     '192.168.1.12:8765': { lyrion_server: '192.168.1.20:9000', lyrion_player: 'annet' },
   });
   assert.deepEqual((await utgangerPaNettet(fetchImpl, tjenester, [])).map(o => o.name), ['Radio']);
+});
+
+test('Ta over leser hele køen uten å endre spilleren eller kopiere lydtoken', async () => {
+  const kommandoer: string[][] = [];
+  const ko = await lesSpilleko(async (_, init) => {
+    const [, cmd] = JSON.parse(init!.body!).params;
+    kommandoer.push(cmd);
+    const spor = [{ title: 'Natt – Ida', url: 'https://musikk.example/api/stream/a%3A1?t=privat' },
+      { title: 'Morgen', artist: 'Per', id: 2, url: 'file:///musikk/2.flac' }];
+    return { ok: true, status: 200, json: async () => ({ result: {
+      playlist_tracks: 2, playlist_timestamp: 9, playlist_cur_index: '1', time: 23, mode: 'play',
+      'mixer volume': 40, playlist_loop: [spor[Number(cmd[1])]],
+    } }) };
+  }, lanId('http://lyrion.local:9000', 'stue'));
+  assert.deepEqual(kommandoer.map(c => c.slice(0, 2)), [['status','0'],['status','1']]);
+  assert.equal(ko.index, 1);
+  assert.equal(ko.positionSec, 23);
+  assert.equal(ko.volume, 0.4);
+  assert.equal(ko.queue[0].id, 'a:1');
+  assert.equal(ko.queue[0].artist, 'Ida');
+  assert.equal(ko.queue[1].url, 'http://lyrion.local:9000/music/2/download');
+  assert.equal(ko.flyttbar, true);
+  assert.ok(!JSON.stringify(ko).includes('privat'));
+});
+
+test('En lukket kilde kan styres, men kan ikke flyttes. En tom kø avvises.', async () => {
+  const id = lanId('http://lyrion.local:9000','stue');
+  const hent = (n: number) => lesSpilleko(async () => ({ ok: true, status: 200, json: async () => ({ result: {
+    playlist_tracks: n, playlist_cur_index: 0, mode: 'play', playlist_loop: [{ title: 'Låt', url: 'spotify:track:1' }],
+  } }) }), id);
+  assert.equal((await hent(1)).flyttbar, false);
+  await assert.rejects(hent(0), /tom/);
+});
+
+test('Ikke bland spor fra to forskjellige køer under overtakelse', async () => {
+  let versjon = 0;
+  await assert.rejects(lesSpilleko(async () => ({ ok: true, status: 200, json: async () => ({ result: {
+    playlist_tracks: 2, playlist_timestamp: ++versjon, playlist_cur_index: 0, mode: 'play',
+    playlist_loop: [{ title: 'Sang' }],
+  } }) }), lanId('http://lyrion.local:9000','stue')), /endret/);
 });

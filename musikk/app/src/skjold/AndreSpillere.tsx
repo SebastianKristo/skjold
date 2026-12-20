@@ -1,3 +1,4 @@
+import { TaOver } from './TaOver';
 import { LyrionPaNettet, useLyrionPaNettet } from '../cast/LyrionPaNettet';
 import { useFocusEffect } from 'expo-router';
 import { useState, useCallback, useEffect } from 'react';
@@ -86,6 +87,7 @@ export function AndreSpillere({ oppdatert }: { oppdatert?: EnhetRad[] }) {
           <Icon name={vis ? 'chevronUp' : 'chevronDown'} size={18} />
         </Pressable>
         {vis && <Produktbilde navn={o.name} type={o.kind === 'skjold' ? undefined : o.kind} produkt={o.kind === 'skjold' ? o.product : o.model} bredde={270} hoyde={156} />}
+        {!av && !kobler && o.lan && o.kind === 'skjold' && <TaOver enhet={o} />}
         {!av && !kobler && synlig && (vis || aktiv) && <Spillerstyring o={o} aktiv={aktiv} />}
         <Pressable accessibilityRole="button" disabled={av || !!kobler}
         accessibilityState={{ selected: aktiv, disabled: av || !!kobler }}

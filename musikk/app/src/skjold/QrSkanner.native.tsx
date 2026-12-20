@@ -4,9 +4,9 @@ import { useFocusEffect } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Button, T } from '../components/ui';
 import { colors } from '../theme';
-import { skannetEnhet, type Qr } from './logikk';
+import { skannetEnhet, tolkQr, erOppsettNett, type Qr } from './logikk';
 
-export function QrSkanner({ funnet }: { funnet: (qr: Qr) => void }) {
+export function QrSkanner({ funnet, hjem }: { hjem?: boolean; funnet: (qr: Qr) => void }) {
   const [tilgang, beOm, sjekk] = useCameraPermissions();
   const [synlig, settSynlig] = useState(false);
   const [aktiv, settAktiv] = useState(AppState.currentState === 'active');
@@ -26,7 +26,7 @@ export function QrSkanner({ funnet }: { funnet: (qr: Qr) => void }) {
   }, [sjekk]);
 
   if (!tilgang?.granted) return <>
-    <T color={colors.textDim}>Kameraet brukes bare til å lese QR-koden på Skjold-enheten. Du kan også lime inn koden under Manuelt.</T>
+    <T color={colors.textDim}>Kameraet brukes til å lese QR-koden. Du kan også skrive inn opplysningene manuelt.</T>
     <Button title={tilgang?.canAskAgain === false ? 'Åpne innstillinger' : 'Gi kameratilgang'}
       onPress={async () => {
         try {
@@ -41,13 +41,19 @@ export function QrSkanner({ funnet }: { funnet: (qr: Qr) => void }) {
     <Button title="Skann på nytt" onPress={() => { lest.current = false; settFeil(''); }} />
   </>;
   return <>
-    <T color={colors.textDim}>Hold kameraet mot QR-koden på enheten. Du får se adressen eller nettverksnavnet før du fortsetter.</T>
+    <T color={colors.textDim}>{hjem ? 'Skann Wi-Fi-koden på ruteren. Kontroller nettverksnavnet før du kobler til.' : 'Hold kameraet mot QR-koden på enheten. Kontroller navnet før du fortsetter.'}</T>
     <View style={{ width: '100%', maxWidth: 420, alignSelf: 'center', aspectRatio: 1, overflow: 'hidden', borderRadius: 24 }}>
       {synlig && aktiv && <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
         onMountError={() => settFeil('Kunne ikke starte kameraet. Prøv igjen eller velg Manuelt.')}
         onBarcodeScanned={({ data }) => {
           if (lest.current) return;
           lest.current = true;
+          if (hjem) {
+            const nett = data.length <= 1024 ? tolkQr(data) : null;
+            if (nett?.type === 'wifi' && !erOppsettNett(nett.ssid)) funnet(nett);
+            else settFeil('Skann Wi-Fi-koden til hjemmenettet.');
+            return;
+          }
           const qr = skannetEnhet(data);
           if (qr) funnet(qr);
           else settFeil('Koden inneholder ikke en enhetsadresse eller et Skjold-oppsettnett.');

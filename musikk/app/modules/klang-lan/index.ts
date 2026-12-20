@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { PermissionsAndroid, Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo';
 
 import { lanFetchVia, macLanFra, type LanFetch, type MacLan } from './mac';
@@ -8,6 +8,8 @@ export type { LanFetch, LanInit, LanSvar, MacLan } from './mac';
 export type { LanLyrion, LanTjeneste } from './typer';
 
 type Native = {
+  bliMed?(ssid: string, passord: string): Promise<boolean>;
+  forlat?(): Promise<void>;
   browse(types: string[], ms: number): Promise<LanTjeneste[]>;
   ssdp?(ms: number): Promise<string[]>;
   udpLyrion(ms: number): Promise<LanLyrion[]>;
@@ -59,3 +61,19 @@ export async function ssdp(ms = 2500): Promise<string[]> {
 
 /** fetch til enhetene på nettet: via Mac-appen når den finnes, ellers vanlig fetch (iPhone, iPad, Android). */
 export const lanFetch: LanFetch = mac ? lanFetchVia(mac) : (url, init) => fetch(url, init);
+
+export async function bliMed(ssid: string, passord: string) {
+  if (!native?.bliMed || !/^Skjold-oppsett-[a-zA-Z0-9]{0,16}$/.test(ssid) || passord.length < 8 || passord.length > 63)
+    throw Error('Sjekk oppsettkoden, eller koble til manuelt.');
+  if (Platform.OS === 'android') {
+    const p = PermissionsAndroid.PERMISSIONS;
+    const krav = Number(Platform.Version) >= 33 ? [p.NEARBY_WIFI_DEVICES] : [p.ACCESS_COARSE_LOCATION, p.ACCESS_FINE_LOCATION];
+    const svar = await PermissionsAndroid.requestMultiple(krav);
+    if (krav.some(k => svar[k] !== PermissionsAndroid.RESULTS.GRANTED)) throw Error('Gi tilgang for å koble til, eller velg nettet manuelt.');
+  }
+  await native.bliMed(ssid, passord);
+}
+
+export async function forlat() {
+  await native?.forlat?.().catch(() => undefined);
+}

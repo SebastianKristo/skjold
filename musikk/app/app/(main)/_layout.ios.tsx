@@ -1,3 +1,5 @@
+import { useQuery } from '../../src/hooks';
+import { useLibraryVersion } from '../../src/libraryVersion';
 import { padPanel } from '../../src/brettLayout';
 import { requireNativeView } from 'expo';
 import { Split } from 'react-native-screens/experimental';
@@ -8,7 +10,7 @@ import { api } from '../../src/api';
 import { useAuth } from '../../src/hooks';
 import { lokalEnhetsside } from '../../src/skjold/lokal';
 import { LAN_SOK } from '../../modules/klang-lan';
-import { Slot, Stack, useSegments } from 'expo-router';
+import { router, Slot, Stack, useSegments } from 'expo-router';
 import { MainWidth, Shell } from '../../src/components/Shell';
 import { IS_MAC } from '../../modules/klang-airplay';
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
@@ -19,7 +21,20 @@ import { PadMiniPlayer } from '../../src/components/PadMiniPlayer';
 import { Platform, View, useWindowDimensions, type ViewProps } from 'react-native';
 import { colors } from '../../src/theme';
 
-const PadColumn = Platform.OS === 'ios' && Platform.isPad && !IS_MAC ? requireNativeView<ViewProps>('KlangPadColumn') : null;
+const PadColumn = Platform.OS === 'ios' && Platform.isPad && !IS_MAC ? requireNativeView<ViewProps & {
+  lister?: string[][];
+  onValg?: (e: { nativeEvent: { sti: string } }) => void;
+  onBredde?: (e: { nativeEvent: { bredde: number } }) => void;
+}>('KlangPadColumn') : null;
+
+function PadSnarveier({ endre }: { endre: (bredde: number) => void }) {
+  const versjon = useLibraryVersion();
+  const lister = useQuery(() => api.playlists(), [versjon]);
+  return PadColumn ? <PadColumn pointerEvents="none" style={{ position: 'absolute', width: 1, height: 1 }}
+    lister={(lister.data?.playlists ?? []).map(l => [l.name, '/(library)/playlist/' + encodeURIComponent(l.id)])}
+    onValg={e => router.navigate(e.nativeEvent.sti as never)}
+    onBredde={e => endre(e.nativeEvent.bredde)} /> : null;
+}
 
 function PadColumnInsets() {
   return PadColumn ? <PadColumn pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, width: 1, height: 1 }} /> : null;
@@ -60,14 +75,17 @@ function NativeTabsLayout() {
   const { width } = useWindowDimensions();
   const [mounted, mount] = useState(false);
   const [sidebar, setSidebar] = useState(false);
-  const available = padPanel(width, pad && !enhet);
+  // På nyere iPadOS håndterer UIKit både menyknappen og hele overgangen.
+  const adaptiv = pad && parseInt(String(Platform.Version), 10) >= 18;
+  const [innhold, settInnhold] = useState(0);
+  const available = padPanel(width, pad && !adaptiv && !enhet);
   const panel = sidebar ? available : 0;
   const content = (
     <PadSidebarVisible.Provider value={panel > 0}>
       <OpenPadSidebar.Provider value={available > 0 && !panel ? () => setSidebar(true) : null}>
-        <MainWidth.Provider value={width - panel}>
+        <MainWidth.Provider value={adaptiv && innhold ? Math.min(width, innhold) : width - panel}>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <NativeTabs hidden={enhet || panel > 0} sidebarAdaptable={false} tintColor={colors.accent}>
+            <NativeTabs hidden={enhet || panel > 0} sidebarAdaptable={adaptiv} tintColor={colors.accent}>
               <NativeTabs.Trigger name="(home)">
                 <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} />
                 <NativeTabs.Trigger.Label>Hjem</NativeTabs.Trigger.Label>
@@ -97,13 +115,15 @@ function NativeTabsLayout() {
                 </NativeTabs.BottomAccessory>
               ) : null}
             </NativeTabs>
-            {hasTrack && pad ? <PadMiniPlayer /> : null}
+            {adaptiv && <PadSnarveier endre={settInnhold} />}
+            {hasTrack && pad ? <View pointerEvents="box-none" style={{ position: 'absolute', right: 0, bottom: 0, top: 0,
+              width: adaptiv && innhold ? Math.min(width, innhold) : '100%' }}><PadMiniPlayer /></View> : null}
           </View>
         </MainWidth.Provider>
       </OpenPadSidebar.Provider>
     </PadSidebarVisible.Provider>
   );
-  if (!pad) return content;
+  if (!pad || adaptiv) return content;
 
   // UIKit beholder samme sekundærkolonne også mens menyen er skjult.
   const sidebarWidth = available || 290;
@@ -119,7 +139,7 @@ function NativeTabsLayout() {
         <Split.Column>
           <PadColumnInsets />
           <SafeAreaProvider>
-            {panel > 0 ? <PadSidebar close={() => setSidebar(false)} /> : null}
+            <PadSidebar close={() => setSidebar(false)} />
           </SafeAreaProvider>
         </Split.Column>
         <Split.Column>
