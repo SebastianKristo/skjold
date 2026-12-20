@@ -65,6 +65,7 @@ struct KalPad42Main<Stage: View>: View {
     @MainActor private var s: KalStore { KalStore.shared }
     @MainActor private var m: KalPad42Model { KalPad42Model.shared }
     /// Prompt 43: «Full skjerm» – sidepanel 22 %, måned i midten og dagspanelet (28 %) til høyre.
+    @AppStorage("kal.monthAgenda") private var agenda = false
     var full43: Bool = false
     @ViewBuilder let stage: () -> Stage
 
@@ -74,7 +75,7 @@ struct KalPad42Main<Stage: View>: View {
             // Prioriter arbeidsflaten når vinduet deles med en annen app.
             let sideW = min(300, max(252, geo.size.width * 0.22))
             let paneW = min(380, max(276, geo.size.width * 0.27))
-            let dayPane = full43 && s.view == "mnd" && geo.size.width >= 780
+            let dayPane = agenda && full43 && s.view == "mnd" && geo.size.width >= 780
             let available = geo.size.width - (dayPane ? paneW + 1 : 0)
             let canInline = available >= sideW + 472
             let inline = canInline && m.sideOpen
@@ -157,7 +158,6 @@ struct KalPad42Sidebar: View {
                     }
                     if !overlay {
                         HStack(spacing: 12) {
-                            KalBear(size: 50)
                             VStack(alignment: .leading) {
                                 Text("Kalender").font(KalFont.serif(26)).foregroundStyle(t.ink)
                                 Text(s.userName.isEmpty ? "Skjold" : s.userName)
@@ -171,10 +171,6 @@ struct KalPad42Sidebar: View {
                         }
                     }
                     KalPad42Mini().padding(10).background(t.bg, in: RoundedRectangle(cornerRadius: 18))
-                    VStack(spacing: 0) {
-                        overviewRow
-                        settingsRow
-                    }
                     calendars
                     dayCard
                     Text("Hurtigtaster: ← → bla · T i dag · D dag · 3 tre dager · W uke · M måned · Y år · L liste · ⌘N ny · ⌘F søk · ⌘K Glimt")
@@ -188,6 +184,7 @@ struct KalPad42Sidebar: View {
             .scrollIndicators(.hidden)
             // Glimt-feltet nederst i sidepanelet (bare når panelet ligger fast; over innholdet har innholdet sitt eget felt).
             if !overlay { KalComposer() }
+            settingsRow.padding(.horizontal, 14).padding(.bottom, 6)
         }
         .background(t.card)
         .animation(.easeOut(duration: 0.2), value: picking)
@@ -253,30 +250,6 @@ struct KalPad42Sidebar: View {
         .buttonStyle(.plain)
         .hoverEffect(.highlight)
         .accessibilityLabel("Glimt, dagen din. " + s.daySummary)
-    }
-
-    /// Q26: Oversikt (Nå-kort, Prøver og frister …, KalOverview.swift).
-    private var overviewRow: some View {
-        Button(action: {
-            KalHaptic.tap()
-            KalPad42Model.shared.overlayOpen = false
-            s.overviewOpen = true
-        }) {
-            HStack(spacing: 10) {
-                Image(systemName: "rectangle.stack").font(KalFont.ui(15, .semibold)).foregroundStyle(t.ink)
-                    .frame(width: 30, height: 30)
-                    .background(RoundedRectangle(cornerRadius: 9).fill(t.chip))
-                    .accessibilityHidden(true)
-                Text("Oversikt").font(KalFont.ui(14, .bold)).foregroundStyle(t.ink)
-                Spacer()
-                Image(systemName: "chevron.right").font(KalFont.ui(12, .semibold)).accessibilityHidden(true).foregroundStyle(t.mut)
-            }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .hoverEffect(.highlight)
-        .accessibilityLabel("Oversikt")
     }
 
     private var settingsRow: some View {

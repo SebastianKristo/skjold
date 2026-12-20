@@ -54,7 +54,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -83,15 +83,14 @@ import no.kristo.kalender.icalOk35
 @Composable
 fun Drawer(vm: KalVm, onBackToHomelab: () -> Unit) {
     val k = LocalK.current
-    val w = LocalConfiguration.current.screenWidthDp.dp
     val T = no.kristo.kalender.today()
     val counts = remember(vm.all) { vm.all.filter { !it.d.isBefore(T) && !it.d.isAfter(T.plusDays(30)) }.groupingBy { it.cal }.eachCount() }
     val ed = vm.calEd
     val cals = vm.cals
     val hidN = cals.count { it.hidMenu }
-    Box(Modifier.fillMaxHeight().width(minOf(w * .86f, 340.dp))) {
+    BoxWithConstraints(Modifier.fillMaxHeight()) {
         Column(
-            Modifier.fillMaxSize().shadow(20.dp, RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)).clip(RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)).background(k.card)
+            Modifier.width(minOf(maxWidth * .80f, 340.dp)).fillMaxHeight().shadow(20.dp).background(k.card)
                 .tap(null) {}.pointerInput(Unit) {
                     var acc = 0f
                     detectHorizontalDragGestures(onDragStart = { acc = 0f }, onDragEnd = { if (acc < -50.dp.toPx()) { Hap.dismiss(); vm.cs = false } }, onHorizontalDrag = { ch, a -> acc += a; ch.consume() })
@@ -100,49 +99,55 @@ fun Drawer(vm: KalVm, onBackToHomelab: () -> Unit) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 // Går helt til toppen (dekker statuslinjen); innholdet starter under kamerahullet.
                 Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
-                Spacer(Modifier.height(8.dp))
                 // Åpnet fra Homelab-appen: «Homelab» øverst, før alt annet. Åpnet direkte (egen app, widget, varsel): ingen rad.
                 if (vm.back) HomelabRow() { vm.cs = false; onBackToHomelab() }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Tx("Kalendere", news(KType.title2, k.ink), Modifier.weight(1f))
-                    InkPill("Ferdig", { Hap.dismiss(); vm.cs = false; vm.calEd = false; vm.pickC = null })
+                Column {
+                    Tx("Kalender", news(27.sp, k.ink))
+                    vm.session?.let { Tx(it.name.ifBlank { it.username }, man(KType.subheadline, FontWeight.Medium, k.mut)) }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Label("MINE KALENDERE", Modifier.weight(1f))
-                    Box(Modifier.heightIn(min = 44.dp).tap(if (ed) "Ferdig med å redigere" else "Rediger") { Hap.tick(); vm.calEd = !ed; vm.pickC = null }, contentAlignment = Alignment.Center) {
-                        Tx(if (ed) "Ferdig" else "Rediger", man(KType.subheadline, FontWeight.Bold, k.acc))
+                if (vm.ac == null) {
+                    ViewPicker(vm)
+                }
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(k.bg).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Label("MINE KALENDERE", Modifier.weight(1f))
+                        Box(Modifier.heightIn(min = 34.dp).tap(if (ed) "Ferdig med å redigere" else "Rediger") { Hap.tick(); vm.calEd = !ed; vm.pickC = null }, contentAlignment = Alignment.Center) {
+                            Tx(if (ed) "Ferdig" else "Rediger", man(KType.subheadline, FontWeight.Bold, k.acc))
+                        }
                     }
+                    Column(Modifier.drawBehind { drawLine(k.line2, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }) {
+                        cals.filter { ed || vm.showHid || !it.hidMenu }.forEach { c -> CalRow35(vm, c, c.count ?: counts[c.id] ?: 0) }
+                    }
+                    if (!ed && hidN > 0) Box(Modifier.heightIn(min = 36.dp).tap("Vis skjulte") { Hap.tick(); vm.showHid = !vm.showHid }, contentAlignment = Alignment.CenterStart) {
+                        Tx(if (vm.showHid) "Skjul skjulte ($hidN)" else "Vis skjulte ($hidN)", man(KType.footnote, FontWeight.Bold, k.mut))
+                    }
+                    // «+ Legg til kalender» (stiplet kant).
+                    Box(
+                        Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).drawBehind {
+                            drawRoundRect(k.line, cornerRadius = CornerRadius(22.dp.toPx()), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
+                        }.tap("Legg til kalender") { vm.ac = null; vm.k39.openAdd() }, // Prompt 39: arket 1c
+                        contentAlignment = Alignment.Center,
+                    ) { Tx("+ Legg til kalender", man(KType.subheadline, FontWeight.Bold, k.ink)) }
                 }
-                Column(Modifier.drawBehind { drawLine(k.line2, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }) {
-                    cals.filter { ed || vm.showHid || !it.hidMenu }.forEach { c -> CalRow35(vm, c, c.count ?: counts[c.id] ?: 0) }
+                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).tap("Administrer kalendere") {
+                    vm.cs = false
+                    vm.k39.open()
+                }, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Svg("M3 6h4M11 6h10M3 12h10M17 12h4M3 18h4M11 18h10M7 4h4v4H7zM13 10h4v4h-4zM7 16h4v4H7z", 17.dp, k.acc)
+                    Tx("Administrer kalendere", man(15.sp, FontWeight.Bold, k.acc))
                 }
-                if (!ed && hidN > 0) Box(Modifier.heightIn(min = 36.dp).tap("Vis skjulte") { Hap.tick(); vm.showHid = !vm.showHid }, contentAlignment = Alignment.CenterStart) {
-                    Tx(if (vm.showHid) "Skjul skjulte ($hidN)" else "Vis skjulte ($hidN)", man(KType.footnote, FontWeight.Bold, k.mut))
-                }
-                // «+ Legg til kalender» (stiplet kant).
-                Box(
-                    Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).drawBehind {
-                        drawRoundRect(k.line, cornerRadius = CornerRadius(22.dp.toPx()), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
-                    }.tap("Legg til kalender") { vm.ac = null; vm.k39.openAdd() }, // Prompt 39: arket 1c
-                    contentAlignment = Alignment.Center,
-                ) { Tx("+ Legg til kalender", man(KType.subheadline, FontWeight.Bold, k.ink)) }
                 if (vm.ac != null) AddCalPanel35(vm)
                 Spacer(Modifier.height(8.dp))
             }
-            // Innstillinger helt nederst (plassen over fylles av lista).
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 18.dp).drawBehind { drawLine(k.line2, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }
-                    .tap("Innstillinger") { vm.openSettings() }.padding(top = 14.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(k.chip), contentAlignment = Alignment.Center) { Svg(Ic.GEAR, 17.dp, k.ink, 2.1f) }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Tx("Innstillinger", man(KType.callout, FontWeight.Bold, k.ink))
-                    Tx("Visning, utseende, varsler og Glimt", man(KType.footnote, FontWeight.Medium, k.mut))
+            Box(Modifier.padding(horizontal = 18.dp)) {
+                DrawerLink("Innstillinger", "Visning, utseende, varsler og Glimt", Ic.GEAR) {
+                    vm.cs = false
+                    vm.openSettings()
                 }
-                Chevron(k.mut)
             }
-            Spacer(Modifier.height(14.dp).windowInsetsPadding(WindowInsets.navigationBars))
+            Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
         }
     }
 }
@@ -157,7 +162,7 @@ private fun CalRow35(vm: KalVm, c: KCal, n: Int) {
     val hm = c.hidMenu
     Column(Modifier.fillMaxWidth().drawBehind { drawLine(k.line2, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(40.dp).tap("Velg farge for ${c.n}") { Hap.tick(); vm.pickC = if (vm.pickC == c.id) null else c.id }, contentAlignment = Alignment.Center) {
+            Box(Modifier.width(30.dp).height(44.dp).tap("Velg farge for ${c.n}") { Hap.tick(); vm.pickC = if (vm.pickC == c.id) null else c.id }, contentAlignment = Alignment.Center) {
                 Box(Modifier.size(16.dp).clip(CircleShape).border(2.5.dp, c.col, CircleShape).background(if (on && !hm) c.col else Color.Transparent))
             }
             Row(
@@ -173,7 +178,7 @@ private fun CalRow35(vm: KalVm, c: KCal, n: Int) {
                     }
                     // Prompt 44: Media-kalenderen (Sonarr/Radarr) – «Media · N de neste 30 dagene».
                     val pre = if (c.id == "media") "Media · " else when (c.src) { "ha" -> "Home Assistant · "; "ical" -> "Abonnement · "; "google" -> "Google · "; "caldav" -> "iCloud · "; else -> "" }
-                    Tx(if (hm) "Skjult fra menyen" else "$pre$n de neste 30 dagene", man(KType.footnote, FontWeight.Medium, k.mut))
+                    Tx(if (hm) "Skjult fra menyen" else "$pre$n de neste 30 dagene", man(12.sp, FontWeight.Medium, k.mut), maxLines = 2)
                 }
                 if (!ed) Toggle(on && !hm)
             }
@@ -308,5 +313,22 @@ private fun HomelabRow(onClick: () -> Unit) {
             Tx("Skjoldlab", man(KType.callout, FontWeight.Bold, k.ink))
             Tx("Tilbake til appen", man(KType.footnote, FontWeight.Medium, k.mut))
         }
+    }
+}
+
+@Composable
+internal fun DrawerLink(title: String, subtitle: String, path: String, action: () -> Unit) {
+    val k = LocalK.current
+    Row(Modifier.fillMaxWidth().drawBehind { drawLine(k.line2, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
+        .tap(title, onClick = action).padding(top = 14.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(k.chip), contentAlignment = Alignment.Center) {
+            Svg(path, 17.dp, k.ink, 2.1f)
+        }
+        Column(Modifier.weight(1f)) {
+            Tx(title, man(15.sp, FontWeight.Bold, k.ink))
+            Tx(subtitle, man(12.sp, FontWeight.Medium, k.mut), maxLines = 2)
+        }
+        Chevron(k.mut)
     }
 }

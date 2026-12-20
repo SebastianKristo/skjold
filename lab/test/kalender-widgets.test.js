@@ -93,7 +93,7 @@ test('Android: Material You (Glance) og One UI med samme mottakere', () => {
 
 test('Android: Innstillinger → Widgets og introkortet', () => {
   const s = code(`${KT}/ui/Innstillinger.kt`);
-  assert.match(s, /Label\("WIDGETS"[^\n]*\)\s*Widgets70Section\(vm\)/);
+  assert.match(s, /group\("Widgeter", [^\n]*\) \{\s*Widgets70Section\(vm\)/);
   assert.doesNotMatch(s, /LinkRow35\("Widgets"/, 'den gamle toast-raden er borte');
   const u = code(`${KT}/ui/WidgetInnstillinger.kt`);
   assert.match(u, /"Skjul fullførte i dag"/);

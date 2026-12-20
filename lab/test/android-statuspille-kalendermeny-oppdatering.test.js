@@ -44,10 +44,10 @@ test('Kalender: raden «Skjoldlab» øverst i menyen, bare når Kalender er åpn
   const menu = code(KAL, 'ui/Sidemeny.kt');
   const d = block(menu, 'fun Drawer(');
   assert.match(d, /^fun Drawer\(vm: KalVm, onBackToHomelab: \(\) -> Unit\)/);
-  // Øverst: rett under statuslinjen, før tittelen «Kalendere» og lista.
+  // Øverst: rett under statuslinjen, før tittelen «Kalender» og lista.
   const iRow = d.indexOf('if (vm.back) HomelabRow(');
   assert.ok(iRow > 0, 'raden vises bare med vm.back (åpnet fra Homelab)');
-  assert.ok(iRow > d.indexOf('WindowInsets.statusBars') && iRow < d.indexOf('Tx("Kalendere"'), 'raden står øverst');
+  assert.ok(iRow > d.indexOf('WindowInsets.statusBars') && iRow < d.indexOf('Tx("Kalender"'), 'raden står øverst');
   // Trykk lukker menyen og går tilbake til Homelab.
   assert.match(d, /HomelabRow\(\) \{ vm\.cs = false; onBackToHomelab\(\) \}/);
   const row = block(menu, 'private fun HomelabRow(');
@@ -153,4 +153,33 @@ test('Glimt-logoen i statuspillen: roterer 1,6 s mens Glimt jobber, står stille
   // «Reduser bevegelse»: ingen rotasjon, svak puls (opasitet 0,6–1) på ringen. Stjernen står alltid stille.
   assert.match(orb, /animateFloat\(\.6f, 1f/);
   assert.match(orb, /alpha = if \(pulse\) a else 1f/);
+});
+
+test('Kalender: kompakt meny og dagsplan på begge skjermstørrelser', () => {
+  const menu = code(KAL, 'ui/Sidemeny.kt');
+  const root = code(KAL, 'ui/KalRoot.kt');
+  assert.match(menu, /maxWidth \* \.80f, 340\.dp/);
+  assert.match(menu, /ViewPicker\(vm\)/);
+  const drawer = block(menu, 'fun Drawer(');
+  assert.match(drawer, /ViewPicker\(vm\)[\s\S]*MINE KALENDERE[\s\S]*Administrer kalendere[\s\S]*DrawerLink\("Innstillinger"/);
+  assert.doesNotMatch(drawer, /DrawerLink\("Oversikt"/);
+  assert.match(code(KAL, 'KalVm.kt'), /getBoolean\("agenda", false\)/);
+  assert.doesNotMatch(drawer, /InkPill\("Ferdig"/);
+  assert.match(root, /vm\.cs = false; vm\.setView\(key\)/);
+  assert.match(root, /tap\("I dag"\) \{ vm\.goToday\(\) \}/);
+  assert.match(code(KAL, 'ui/KalViews.kt'), /!vm\.full43 && vm\.showAgenda/);
+  assert.match(code(KAL, 'ui/StorSkjerm.kt'), /split -> Row/);
+});
+
+test('Kalender deler profilfarger og lar brukeren kontrollere Glimt-utkastet før lagring', () => {
+  const android = readFileSync(join(KAL, 'ui/KalRoot.kt'), 'utf8');
+  const ios = readFileSync(join(ROOT, 'apps/ios/Kalender/Sources/KalHeader.swift'), 'utf8');
+  for (const source of [android, ios]) {
+    assert.match(source, /ringCloud.*ringBilder.*ringMedia.*ringSkriv.*ringNotat/);
+    assert.match(source, /Skjold-apper/);
+  }
+  const sheet = readFileSync(join(KAL, 'ui/KalSheets.kt'), 'utf8');
+  const fill = sheet.slice(sheet.indexOf('InkPill("Fyll ut"'), sheet.indexOf('enabled = prompt.value'));
+  assert.match(fill, /vm\.nf = f\.copy/);
+  assert.doesNotMatch(fill, /vm\.(quick|saveForm44)\(/);
 });

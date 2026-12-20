@@ -184,8 +184,8 @@ test('Q26: Oversikt har kortene A–E fra den gamle kalendersiden, som kan flytt
   assert.match(o, /KalSchool\.inText\(x\)/);
   assert.match(o, /if !when\.isEmpty \{/);
   // Innganger: sidemenyen (iPhone), sidepanelet (iPad) og kalender://oversikt.
-  assert.match(code('Kalender/Sources/KalDrawer.swift'), /s\.overviewOpen = true/);
-  assert.match(code('Kalender/Sources/KalPad.swift'), /s\.overviewOpen = true/);
+  assert.doesNotMatch(code('Kalender/Sources/KalDrawer.swift'), /overviewRow|s\.overviewOpen = true/);
+  assert.doesNotMatch(code('Kalender/Sources/KalPad.swift'), /overviewRow|s\.overviewOpen = true/);
   assert.match(code('Kalender/Sources/KalLinks.swift'), /case "oversikt", "prover":\n\s+s\.overviewOpen = true/);
   assert.match(code('Kalender/Sources/KalApp.swift'), /if s\.overviewOpen \{\n\s+KalOverviewView\(\)/);
 });
@@ -208,7 +208,7 @@ test('Måned viser planen for valgt dag og bruker samme dato for nye hendelser',
   assert.match(month, /s\.newOn44\(day: key\)/);
   assert.match(code('Kalender/Sources/KalNewEvent.swift'), /if view == "mnd" \{ return KalD\.valid\(anchor\) \? anchor : tk \}/);
   for (const file of ['KalHeader', 'KalMonth', 'KalSettings']) {
-    assert.match(code('Kalender/Sources/' + file + '.swift'), /@AppStorage\("kal\.monthAgenda"\)/);
+    assert.match(code('Kalender/Sources/' + file + '.swift'), /@AppStorage\("kal\.monthAgenda"\) private var agenda = false/);
   }
 });
 

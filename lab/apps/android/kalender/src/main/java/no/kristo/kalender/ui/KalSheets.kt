@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -86,7 +87,7 @@ import no.kristo.kalender.wkd
 
 /** Felles arkramme: card-bakgrunn, radius 28 28 0 0, skygge, håndtak og plass til gestlinjen. */
 @Composable
-private fun SheetFrame(maxFrac: Float = .9f, behindIme: Boolean = false, content: @Composable () -> Unit) {
+private fun SheetFrame(maxFrac: Float = .9f, behindIme: Boolean = false, header: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
     val k = LocalK.current
     val h = LocalConfiguration.current.screenHeightDp.dp
     // Prompt 37 (Ny hendelse): arket går helt ned bak tastaturet og krymper ikke. Innholdet får padding = tastatur + 16 dp,
@@ -97,13 +98,17 @@ private fun SheetFrame(maxFrac: Float = .9f, behindIme: Boolean = false, content
         .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(k.card).tap(null) {}
     Column(
         (if (behindIme) outer else outer.imePadding())
-            .verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 10.dp)
-            .windowInsetsPadding(if (behindIme) WindowInsets.ime.union(WindowInsets.navigationBars) else WindowInsets.navigationBars),
+            .padding(start = 18.dp, end = 18.dp, top = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Grip() }
-        content()
-        Spacer(Modifier.height(if (kbOn) 16.dp else 20.dp))
+        header?.invoke()
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+            .windowInsetsPadding(if (behindIme) WindowInsets.ime.union(WindowInsets.navigationBars) else WindowInsets.navigationBars),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            content()
+            Spacer(Modifier.height(if (kbOn) 16.dp else 20.dp))
+        }
     }
 }
 
@@ -121,59 +126,63 @@ private fun InfoRow(label: String, content: @Composable () -> Unit) {
 
 /* ---------------- Hendelsen ---------------- */
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DetailSheet(vm: KalVm) {
+    if (vm.find(vm.det) == null) return
+    SheetFrame { DetailContent(vm) }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DetailContent(vm: KalVm) {
     val k = LocalK.current
     val e = vm.find(vm.det) ?: return
     val c = vm.evCal(e)
     val wx = if (vm.swx) vm.data.wx[e.d] else null
-    SheetFrame {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Dot(c.col, 10.dp)
-            Spacer(Modifier.width(6.dp))
-            Tx(c.n, man(KType.subheadline, FontWeight.Bold, c.fg(k)), Modifier.weight(1f))
-            // Prompt 44: Rediger ved siden av Ferdig (ikke helligdager, trekk, Media og bursdager fra kontakter).
-            if (vm.canEdit44(e)) { LinePill("Rediger", { vm.edit44(e) }); Spacer(Modifier.width(8.dp)) }
-            InkPill("Ferdig", { vm.closeDet() })
-        }
-        // Prompt 42: trekk fra Abonnementer – eget innhold, ikke redigerbart (Endres i Finans → Abonnementer).
-        if (e.ab != null) { AbDetail42(vm, e); return@SheetFrame }
-        // Prompt 41: bursdager får eget kort (konfetti, avatar med festhatt, nedtelling, Gratuler · Gaveidé · Bursdager ›).
-        if (no.kristo.kalender.Kal41.isBirthday(e, c.n)) BdCard41(vm, e, c.col) else Tx(e.t, news(KType.title2, k.ink, 31.sp), maxLines = 4)
-        Column(Modifier.drawBehind { drawLine(k.line2, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }) {
-            InfoRow("Når") {
-                Tx(longDate(e.d) + if (e.all) (if (e.days > 1) " · ${e.days} dager" else " · hele dagen") else " · " + hm(e.s ?: 0) + "–" + hm(e.e ?: 0),
-                    man(KType.callout, FontWeight.Bold, k.ink).copy(textAlign = TextAlign.End), maxLines = 2)
-            }
-            e.loc?.let { InfoRow("Sted") { Tx(it, man(KType.callout, FontWeight.Bold, k.ink).copy(textAlign = TextAlign.End), maxLines = 2) } }
-            // Prompt 37: kart med pin, full adresse, «Åpne i Kart» og «Veibeskrivelse ›».
-            if (e.loc != null || e.lat != null) DetailMap37(vm, e)
-            if (wx != null) InfoRow("Vær") {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    WxIcon(wx, 16.dp)
-                    Tx(WTXT[wkd(wx.c)] + " · ${wx.hi}° / ${wx.lo}°", man(KType.callout, FontWeight.Bold, k.ink))
-                }
-            }
-            e.src?.let { InfoRow("Lagt til av Glimt") { Tx("«$it»", man(KType.callout, FontWeight.Medium, k.mut).copy(fontStyle = FontStyle.Italic, textAlign = TextAlign.End), maxLines = 3) } }
-            if (!e.editable) InfoRow("Kilde") { Tx("Skrivebeskyttet kalender", man(KType.callout, FontWeight.Medium, k.mut)) }
-        }
-        // Prompt 44: Media-utgivelse (status fra Media, «Åpne i Media») og deltakere.
-        if (e.x44?.media == true) MediaInfo44(e)
-        e.x44?.att?.let { AttList44(it) }
-        FagPick37(vm, e)
-        if (!e.all) {
-            Label("VARSEL")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                KREMS.forEach { (r, n) -> Chip(n, e.rem == r, { vm.setRem(e, r) }) }
-            }
-        }
-        if (e.editable || e.pending) Box(Modifier.height(44.dp).tap("Slett hendelse") { vm.delete(e) }, contentAlignment = Alignment.CenterStart) {
-            Tx("Slett hendelse", man(KType.callout, FontWeight.Bold, k.acc))
-        }
-        if (no.kristo.kalender.Kal41.isBirthday(e, c.n) && no.kristo.kalender.Kal41.fromGoogle(e))
-            Tx("«Slett» fjerner bare bursdagen fra Kalender-visningen. Den ligger fortsatt i Google Kontakter.", man(KType.footnote, FontWeight.Medium, k.mut), maxLines = 3)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Dot(c.col, 10.dp)
+        Spacer(Modifier.width(6.dp))
+        Tx(c.n, man(KType.subheadline, FontWeight.Bold, c.fg(k)), Modifier.weight(1f))
+        // Prompt 44: Rediger ved siden av Ferdig (ikke helligdager, trekk, Media og bursdager fra kontakter).
+        if (vm.canEdit44(e)) { LinePill("Rediger", { vm.edit44(e) }); Spacer(Modifier.width(8.dp)) }
+        InkPill("Ferdig", { vm.closeDet() })
     }
+    // Prompt 42: trekk fra Abonnementer – eget innhold, ikke redigerbart (Endres i Finans → Abonnementer).
+    if (e.ab != null) { AbDetail42(vm, e); return }
+    // Prompt 41: bursdager får eget kort (konfetti, avatar med festhatt, nedtelling, Gratuler · Gaveidé · Bursdager ›).
+    if (no.kristo.kalender.Kal41.isBirthday(e, c.n)) BdCard41(vm, e, c.col) else Tx(e.t, news(KType.title2, k.ink, 31.sp), maxLines = 4)
+    Column(Modifier.drawBehind { drawLine(k.line2, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }) {
+        InfoRow("Når") {
+            Tx(longDate(e.d) + if (e.all) (if (e.days > 1) " · ${e.days} dager" else " · hele dagen") else " · " + hm(e.s ?: 0) + "–" + hm(e.e ?: 0),
+                man(KType.callout, FontWeight.Bold, k.ink).copy(textAlign = TextAlign.End), maxLines = 2)
+        }
+        e.loc?.let { InfoRow("Sted") { Tx(it, man(KType.callout, FontWeight.Bold, k.ink).copy(textAlign = TextAlign.End), maxLines = 2) } }
+        // Prompt 37: kart med pin, full adresse, «Åpne i Kart» og «Veibeskrivelse ›».
+        if (e.loc != null || e.lat != null) DetailMap37(vm, e)
+        if (wx != null) InfoRow("Vær") {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                WxIcon(wx, 16.dp)
+                Tx(WTXT[wkd(wx.c)] + " · ${wx.hi}° / ${wx.lo}°", man(KType.callout, FontWeight.Bold, k.ink))
+            }
+        }
+        e.src?.let { InfoRow("Lagt til av Glimt") { Tx("«$it»", man(KType.callout, FontWeight.Medium, k.mut).copy(fontStyle = FontStyle.Italic, textAlign = TextAlign.End), maxLines = 3) } }
+        if (!e.editable) InfoRow("Kilde") { Tx("Skrivebeskyttet kalender", man(KType.callout, FontWeight.Medium, k.mut)) }
+    }
+    // Prompt 44: Media-utgivelse (status fra Media, «Åpne i Media») og deltakere.
+    if (e.x44?.media == true) MediaInfo44(e)
+    e.x44?.att?.let { AttList44(it) }
+    FagPick37(vm, e)
+    if (!e.all) {
+        Label("VARSEL")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            KREMS.forEach { (r, n) -> Chip(n, e.rem == r, { vm.setRem(e, r) }) }
+        }
+    }
+    if (e.editable || e.pending) Box(Modifier.height(44.dp).tap("Slett hendelse") { vm.delete(e) }, contentAlignment = Alignment.CenterStart) {
+        Tx("Slett hendelse", man(KType.callout, FontWeight.Bold, k.acc))
+    }
+    if (no.kristo.kalender.Kal41.isBirthday(e, c.n) && no.kristo.kalender.Kal41.fromGoogle(e))
+        Tx("«Slett» fjerner bare bursdagen fra Kalender-visningen. Den ligger fortsatt i Google Kontakter.", man(KType.footnote, FontWeight.Medium, k.mut), maxLines = 3)
 }
 
 /* ---------------- Ny hendelse ---------------- */
@@ -189,20 +198,38 @@ fun NewSheet(vm: KalVm) {
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(340); runCatching { fr.requestFocus() } }
     val ok = f.t.isNotBlank()
     val dens = androidx.compose.ui.platform.LocalDensity.current.density
-    SheetFrame(behindIme = true) {
+    SheetFrame(behindIme = true, header = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RoundBtn("Avbryt", Ic.CLOSE, { val back = f.editId; vm.closeNew(); if (back != null) vm.det = back }, bg = k.chip, size = 44.dp, icon = 20.dp)
+            Tx(if (f.editId != null) "Rediger hendelse" else "Ny hendelse",
+                man(KType.callout, FontWeight.Bold, k.ink).copy(textAlign = TextAlign.Center), Modifier.weight(1f), maxLines = 2)
+            if (ok) RoundBtn("Lagre", "M5 12l5 5L20 5", { vm.saveForm44() }, bg = k.chip, size = 44.dp, icon = 22.dp)
+            else Box(Modifier.size(44.dp).clip(CircleShape).background(k.chip), contentAlignment = Alignment.Center) {
+                Svg("M5 12l5 5L20 5", 22.dp, k.mut2)
+            }
+        }
+    }) {
         // Prompt 46: arket melder fra til vakten når innholdet er lagt ut (ellers lukkes bakteppet med en feilmelding).
         Column(Modifier.fillMaxWidth().onSizeChanged { no.kristo.kalender.Kal46Guard.seen(it.height, dens) }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // Prompt 44: Rediger åpner samme ark med «Rediger» og «Lagre». Avbryt går tilbake til detaljarket.
-            LinePill("Avbryt", { val back = f.editId; vm.closeNew(); if (back != null) vm.det = back })
-            Tx(if (f.editId != null) "Rediger" else "Ny hendelse", news(KType.title3, k.ink).copy(textAlign = TextAlign.Center), Modifier.weight(1f))
-            InkPill(if (f.editId != null) "Lagre" else "Legg til", { vm.saveForm44() }, enabled = ok)
-        }
         // Prompt 47: vanlig teksttastatur med stor forbokstav, ikke telefon-/kontaktforslag.
         Field(f.t, { vm.nf = vm.nf?.copy(t = it) }, "Tittel", news(KType.title3, k.ink), 50, Modifier.focusRequester(fr),
             KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences, keyboardType = KeyboardType.Text, imeAction = ImeAction.Done))
-        // Prompt 44: «Sted eller adresse» med forslag (Kartverket).
-        AddrField44(vm, f)
+        if (f.editId == null) {
+            val prompt = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+            Label("✦ BESKRIV MED GLIMT")
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(k.chip).padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    Field(prompt.value, { prompt.value = it }, "Tannlege fredag 14.30", man(KType.subheadline, FontWeight.Medium, k.ink), 48)
+                }
+                InkPill("Fyll ut", {
+                    val parsed = no.kristo.kalender.parseQuick(prompt.value.trim(), vm.drem, defDur = vm.dd)
+                    val (result, place) = no.kristo.kalender.Kal46Rask.merged(vm, parsed, prompt.value.trim())
+                    vm.nf = f.copy(t = result.t.ifBlank { f.t }, d = result.d, s = result.s ?: f.s,
+                        e = result.e ?: f.e, all = result.all, rem = result.rem, loc = f.loc.ifBlank { place.first })
+                }, enabled = prompt.value.isNotBlank(), padH = 12.dp)
+            }
+        }
         Column(Modifier.drawBehind { drawLine(k.line2, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }) {
             Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).tap("Hele dagen", Role.Switch) { Hap.tick(); vm.nf = f.copy(all = !f.all) }.padding(vertical = 10.dp, horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -218,12 +245,13 @@ fun NewSheet(vm: KalVm) {
             if (!f.all) Row(Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Tx("Fra – til", man(KType.callout, FontWeight.Bold, k.ink), Modifier.weight(1f))
                 PickBox(hm(f.s), mono = true) { TimePickerDialog(ctx, { _, h, m -> vm.nfStart(h * 60 + m) }, f.s / 60, f.s % 60, true).show() }
-                Tx("  –  ", man(KType.callout, FontWeight.Medium, k.mut2))
+                Tx("  →  ", man(KType.callout, FontWeight.Medium, k.mut2))
                 PickBox(hm(f.e), mono = true) { TimePickerDialog(ctx, { _, h, m -> vm.nf = vm.nf?.copy(e = h * 60 + m) }, f.e / 60, f.e % 60, true).show() }
             }
         }
+        AddrField44(vm, f)
         Label("KALENDER")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             vm.cals.filter { it.writable && !it.hidMenu }.forEach { c -> Chip(c.n, f.cal == c.id, { Hap.tick(); vm.nf = f.copy(cal = c.id) }, dot = c.col) }
         }
         if (!f.all) {
@@ -239,7 +267,6 @@ fun NewSheet(vm: KalVm) {
         }
         // Prompt 44: DELTAKERE (brukere i appen og e-post til andre).
         People44(vm, f)
-        if (f.editId == null) Tx("Tips: skriv heller i feltet nederst, f.eks. «frisør 14.30 25.10», så fyller Glimt ut alt.", man(KType.footnote, FontWeight.Medium, k.mut), maxLines = 3)
         }
     }
 }

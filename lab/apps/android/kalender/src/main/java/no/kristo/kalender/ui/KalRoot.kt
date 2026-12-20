@@ -1,4 +1,5 @@
 package no.kristo.kalender.ui
+import androidx.compose.ui.graphics.asImageBitmap
 
 import android.app.Activity
 import androidx.activity.compose.PredictiveBackHandler
@@ -26,8 +27,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -39,6 +43,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.drawBehind
+import no.kristo.kalender.ui.designsystem.DsSkjoldKonto
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
@@ -142,7 +149,7 @@ internal fun kalTilbakestabel(vm: KalVm): Tilbakestabel = Tilbakestabel(listOf(
     Tilbakesteg("innstillinger", { vm.setOn }) { vm.closeSettings() },
     Tilbakesteg("sidemeny-legg-til", { vm.cs && vm.ac != null }) { vm.ac = null },
     Tilbakesteg("ny-hendelse", { vm.nf != null }) { vm.closeNew() },
-    Tilbakesteg("hendelse", { vm.det != null }) { vm.closeDet() },
+    Tilbakesteg("hendelse", { vm.det != null && !vm.cs }) { vm.closeDet() },
     Tilbakesteg("glimt", { vm.glOpen }) { vm.closeGlimt() },
     Tilbakesteg("sidemeny", { vm.cs }) { vm.cs = false },
     Tilbakesteg("sok", { vm.so }) { vm.closeSearch() },
@@ -162,45 +169,65 @@ private fun KalApp(vm: KalVm, onBackToHomelab: () -> Unit) {
         stabel.tilbake()
     }
     var composerH by remember { mutableIntStateOf(0) }
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val splitDay = vm.v == "dag" && maxWidth >= 660.dp && vm.k43.wideLay != "tlf"
+        val dayEvents = if (splitDay) vm.visible.filter { covers(it, vm.a) }.sortedBy { it.s ?: -1 } else emptyList()
+        val inline = splitDay && !vm.so && !vm.glOpen && vm.det != null && dayEvents.any { it.id == vm.det }
+        // Lukk valget ved datobytte eller filtrering. Behold det som ark når Fold lukkes.
+        var previous by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+        val stale = previous != null && previous == vm.det && !inline && (splitDay || vm.v != "dag")
+        androidx.compose.runtime.SideEffect {
+            if (stale) vm.det = null
+            previous = if (inline) vm.det else null
+        }
+        val detailModal = vm.det != null && !inline && !stale
         Column(Modifier.fillMaxSize()) {
             Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
             TopBar(vm)
             // Q34 (E-B12): «Slå sammen kalenderne: 6 → 4?» med ja/nei, til brukeren har svart.
             MigForslag(vm)
-            // Visningen: sveip venstre/høyre bytter periode, sveip inn fra venstre kant (28 dp) åpner Kalendere.
-            // Prompt 35: zoom-animasjonen og pinch ligger rundt visningen (ZoomBox35); berøring lukker tastaturet.
-            ZoomBox35(vm, reduce, onTouch = { focus.clearFocus() }, modifier = Modifier.weight(1f).fillMaxWidth()) {
-            // Retningslås (Bladsveip.kt): vannrett blar og følger fingeren, loddrett ruller – aldri begge.
-            val blad = rememberBladsveip()
-            val kantPx = with(LocalDensity.current) { 28.dp.toPx() }
-            Box(
-                Modifier.fillMaxSize().bladsveip(
-                    blad, reduce,
-                    kanBla = { vm.v != "liste" },
-                    bla = { d -> vm.step(d) },
-                    // Prompt 44: trykk rett etter et sveip åpner ikke uke (KalVm.swRecent44).
-                    vedBevegelse = { vm.swAt44 = System.currentTimeMillis() },
-                    kant = { x -> x < kantPx },
-                    vedKant = { no.kristo.kalender.Hap.tick(); vm.cs = true },
-                ),
-            ) {
-                // Sidebla: forrige og neste periode ligger ved siden av og følger fingeren (ingen tom skjerm mellom sveipene).
-                // Tidslinjens rulleposisjon deles, så klokkeslettet er det samme på alle tre sidene.
-                val rull = rememberTidslinjerull()
-                val v = vm.v
-                Bladsider(blad, naboer = v != "liste", anker = { d -> v to Bladsveip.sideAnker(v, vm.a, d) }) { d ->
-                    val a = Bladsveip.sideAnker(v, vm.a, d)
-                    when (v) {
-                        "mnd" -> MonthView(vm, a)
-                        "uke", "3d", "dag" -> GridView(vm, a, rull, nabo = d != 0)
-                        "ar" -> YearView(vm, a)
-                        else -> ListView(vm)
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    DateNavigation(vm, splitDay)
+                    // Visningen: sveip venstre/høyre bytter periode, sveip inn fra venstre kant (28 dp) åpner Kalendere.
+                    // Prompt 35: zoom-animasjonen og pinch ligger rundt visningen (ZoomBox35); berøring lukker tastaturet.
+                    ZoomBox35(vm, reduce, onTouch = { focus.clearFocus() }, modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    // Retningslås (Bladsveip.kt): vannrett blar og følger fingeren, loddrett ruller – aldri begge.
+                    val blad = rememberBladsveip()
+                    val kantPx = with(LocalDensity.current) { 28.dp.toPx() }
+                    Box(
+                        Modifier.fillMaxSize().bladsveip(
+                            blad, reduce,
+                            kanBla = { vm.v != "liste" },
+                            bla = { d -> vm.step(d) },
+                            // Prompt 44: trykk rett etter et sveip åpner ikke uke (KalVm.swRecent44).
+                            vedBevegelse = { vm.swAt44 = System.currentTimeMillis() },
+                            kant = { x -> x < kantPx },
+                            vedKant = { no.kristo.kalender.Hap.tick(); vm.cs = true },
+                        ),
+                    ) {
+                        // Sidebla: forrige og neste periode ligger ved siden av og følger fingeren (ingen tom skjerm mellom sveipene).
+                        // Tidslinjens rulleposisjon deles, så klokkeslettet er det samme på alle tre sidene.
+                        val rull = rememberTidslinjerull()
+                        val v = vm.v
+                        Bladsider(blad, naboer = v != "liste", anker = { d -> v to Bladsveip.sideAnker(v, vm.a, d) }) { d ->
+                            val a = Bladsveip.sideAnker(v, vm.a, d)
+                            when (v) {
+                                "mnd" -> MonthView(vm, a)
+                                "uke", "3d", "dag" -> GridView(vm, a, rull, nabo = d != 0)
+                                "ar" -> YearView(vm, a)
+                                else -> ListView(vm)
+                            }
+                        }
+                        // Systemets tilbakegest tar ikke venstre kant midt på skjermen (Android tillater 200 dp).
+                        Box(Modifier.align(Alignment.CenterStart).width(28.dp).height(200.dp).systemGestureExclusion())
+                    }
                     }
                 }
-                // Systemets tilbakegest tar ikke venstre kant midt på skjermen (Android tillater 200 dp).
-                Box(Modifier.align(Alignment.CenterStart).width(28.dp).height(200.dp).systemGestureExclusion())
-            }
+                if (splitDay) {
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(k.line))
+                    DayEventsPane(vm, dayEvents, inline, Modifier.weight(1f).fillMaxHeight())
+                }
             }
             Composer(vm, Modifier.onGloballyPositioned { composerH = it.size.height })
         }
@@ -225,18 +252,18 @@ private fun KalApp(vm: KalVm, onBackToHomelab: () -> Unit) {
         AnimatedVisibility(vm.so, enter = fadeIn(tween(160)), exit = fadeOut(tween(140))) { SearchView(vm) }
 
         // Ark og sidemeny med bakteppe over hele skjermen (også statuslinjen).
-        Scrim(vm.glOpen || vm.det != null || vm.nf != null || vm.cs || vm.newCal) {
+        Scrim(vm.glOpen || detailModal || vm.nf != null || vm.cs || vm.newCal) {
             focus.clearFocus()
             when {
                 vm.newCal -> vm.newCal = false
                 vm.nf != null -> vm.closeNew()
-                vm.det != null -> vm.closeDet()
+                detailModal -> vm.closeDet()
                 vm.glOpen -> vm.closeGlimt()
                 else -> { no.kristo.kalender.Hap.dismiss(); vm.cs = false }
             }
         }
-        Sheet(vm.glOpen && vm.det == null && vm.nf == null, reduce) { GlimtPanel(vm) }
-        Sheet(vm.det != null && vm.nf == null, reduce) { DetailSheet(vm) }
+        Sheet(vm.glOpen && !detailModal && vm.nf == null, reduce) { GlimtPanel(vm) }
+        Sheet(detailModal && vm.nf == null, reduce) { DetailSheet(vm) }
         Sheet(vm.nf != null, reduce) { NewSheet(vm) }
         AnimatedVisibility(vm.cs, enter = if (reduce) fadeIn() else slideInHorizontally(tween(300, easing = EASE)) { -it }, exit = if (reduce) fadeOut() else slideOutHorizontally(tween(300, easing = EASE)) { -it }) {
             Drawer(vm, onBackToHomelab)
@@ -296,61 +323,89 @@ private fun header(v: String, A: LocalDate, sun: Boolean = false): Hd {
     }
 }
 
+internal fun todayBrush() = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Red, androidx.compose.ui.graphics.lerp(Red, Color.White, .17f)))
+
 @Composable
 private fun TopBar(vm: KalVm) {
     val k = LocalK.current
-    val hd = header(vm.v, vm.a, vm.sun)
-    Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Tilbake til Homelab ligger i sidemenyen (raden «Homelab» øverst), ikke som egen linje over tittelen.
-        // Prompt 44: tittelen krymper aldri. Plassen hentes fra knappene: «I dag» blir kalender-ikonet med dagens tall, og er det
-        // fortsatt for trangt (smal telefon, Fold lukket, delt skjerm), legges tittelen på egen rad over knappene. Målt på faktisk bredde.
-        val tm = androidx.compose.ui.text.rememberTextMeasurer()
-        val titleW = with(LocalDensity.current) { tm.measure(hd.t, news(KType.title2, k.ink, 33.sp)).size.width.toDp() }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val btnW = (if (vm.v != "liste") 76.dp else 0.dp) + 38.dp + 40.dp
-        val pillW = if (hd.inT) 0.dp else 84.dp
-        val iconToday = !hd.inT && titleW + btnW + pillW + 4.dp > maxWidth
-        val ownRow = titleW + btnW + (if (hd.inT) 0.dp else 44.dp) + 4.dp > maxWidth
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (ownRow) Column(Modifier.tap("Zoom ut") { vm.titleTap() }.padding(start = 44.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Tx(hd.k, mono(KType.caption, k.acc, .12f))
-            Text(hd.t, style = news(KType.title2, k.ink, 33.sp), maxLines = 1, softWrap = false)
-        }
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box(Modifier.align(Alignment.CenterVertically).padding(end = 0.dp)) { RoundBtn("Kalendere", no.kristo.kalender.ui.Ic.MENU, { no.kristo.kalender.Hap.tick(); vm.cs = true }, bg = Color.Transparent, icon = 20.dp, stroke = 2.2f) }
-            if (!ownRow) Column(Modifier.wrapContentWidth().tap("Zoom ut") { vm.titleTap() }.padding(horizontal = 2.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Tx(hd.k, mono(KType.caption, k.acc, .12f))
-                Text(hd.t, style = news(KType.title2, k.ink, 33.sp), maxLines = 1, softWrap = false)
-            }
-            Spacer(Modifier.weight(1f))
-            // Prompt 35 (FEIL: «I dag» viste «…»): knappegruppen krymper aldri.
-            // Rekkefølge: I dag · ‹ · › · søk. «I dag» er en pille (høyde 34, padding 0 13, radius 17) uten fast bredde.
-            Row(Modifier.padding(bottom = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!hd.inT && (iconToday || ownRow)) TodayBtn44 { vm.goToday() }
-                else if (!hd.inT) Box(Modifier.height(44.dp).padding(end = 4.dp).tap("I dag") { vm.goToday() }, contentAlignment = Alignment.Center) {
-                    Box(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(k.ink).padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
-                        Text("I dag", style = man(KType.footnote, FontWeight.Bold, k.bg), maxLines = 1, softWrap = false)
+    var viewsOpen by remember { androidx.compose.runtime.mutableStateOf(false) }
+    fun viewName(id: String, short: String) = when (id) {
+        "mnd" -> "Måned"
+        "3d" -> "3 dager"
+        else -> short
+    }
+    val label = viewName(vm.v, KalVm.VIEWS.firstOrNull { it.first == vm.v }?.second ?: "Liste")
+    Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            RoundBtn("Meny", Ic.MENU, { no.kristo.kalender.Hap.tick(); vm.cs = true }, icon = 19.dp)
+            Box(Modifier.weight(1f).height(48.dp), contentAlignment = Alignment.CenterStart) {
+                Row(Modifier.clip(RoundedCornerShape(18.dp)).background(k.chip)
+                    .tap("Velg visning, $label") { viewsOpen = true }.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Tx(label, man(KType.footnote, FontWeight.Bold, k.ink), Modifier.weight(1f, fill = false))
+                    Tx(if (viewsOpen) " ⌃" else " ⌄", man(KType.footnote, FontWeight.Bold, k.mut))
+                }
+                androidx.compose.material3.DropdownMenu(
+                    expanded = viewsOpen, onDismissRequest = { viewsOpen = false },
+                    shape = RoundedCornerShape(20.dp), containerColor = k.card,
+                    modifier = Modifier.width(184.dp)
+                ) {
+                    KalVm.VIEWS.forEach { (id, short) ->
+                        val selected = id == vm.v
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Tx(viewName(id, short), man(KType.callout, FontWeight.SemiBold, if (selected) k.acc else k.ink)) },
+                            trailingIcon = { if (selected) Svg("M5 12l5 5L20 5", 18.dp, k.acc) },
+                            modifier = Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(14.dp))
+                                .background(if (selected) k.acc.copy(alpha = .12f) else Color.Transparent),
+                            onClick = { viewsOpen = false; vm.setView(id) }
+                        )
                     }
                 }
-                if (vm.v != "liste") {
-                    RoundBtn("Forrige", no.kristo.kalender.ui.Ic.PREV, { vm.step(-1) })
-                    RoundBtn("Neste", no.kristo.kalender.ui.Ic.NEXT, { vm.step(1) })
+            }
+            Box(Modifier.height(48.dp).tap("I dag") { vm.goToday() }, contentAlignment = Alignment.Center) {
+                Box(Modifier.height(34.dp).clip(RoundedCornerShape(13.dp))
+                    .background(todayBrush())
+                    .padding(horizontal = 11.dp), contentAlignment = Alignment.Center) {
+                    Text("I dag", style = man(14.sp, FontWeight.Bold, Color.White), maxLines = 1, softWrap = false)
                 }
-                RoundBtn("Søk", no.kristo.kalender.ui.Ic.SEARCH, { vm.openSearch() }, icon = 16.dp, stroke = 2.3f)
+            }
+            RoundBtn("Søk", Ic.SEARCH, { vm.openSearch() }, icon = 16.dp)
+            CloudProfile(vm)
+        }
+    }
+}
+
+@Composable
+private fun DateNavigation(vm: KalVm, splitDay: Boolean) {
+    val k = LocalK.current
+    val hd = header(vm.v, vm.a, vm.sun)
+    // Pilspissenes nedre kant ligger ca. 5 dp under midten av 15 dp-ikonet.
+    val arrowBottom = with(LocalDensity.current) { 5.dp.roundToPx() }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).then(if (splitDay) Modifier.alignBy(androidx.compose.ui.layout.LastBaseline) else Modifier).tap("Zoom ut") { vm.titleTap() }.padding(start = 6.dp)) {
+            Tx(hd.k, mono(KType.caption, k.acc, .12f))
+            Text(hd.t, style = news(KType.title2, k.ink, 33.sp), maxLines = 2)
+        }
+        if (vm.v != "liste") {
+            Row(if (splitDay) Modifier.alignBy { it.measuredHeight / 2 + arrowBottom } else Modifier) {
+                RoundBtn("Forrige", Ic.PREV, { vm.step(-1) })
+                RoundBtn("Neste", Ic.NEXT, { vm.step(1) })
             }
         }
-        }
-        }
-        // Visningsvelgeren (pille): År · Mnd · Uke · 3 d · Dag · Liste.
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(k.chip).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            KalVm.VIEWS.forEach { (key, n) ->
-                val on = vm.v == key
-                Box(
-                    Modifier.weight(1f).height(36.dp).then(if (on) Modifier.shadow(1.5.dp, RoundedCornerShape(50)) else Modifier).clip(RoundedCornerShape(50))
-                        .background(if (on) k.card else Color.Transparent).tap(n, androidx.compose.ui.semantics.Role.Tab) { vm.setView(key) },
-                    contentAlignment = Alignment.Center,
-                ) { Tx(n, man(KType.footnote, FontWeight.Bold, if (on) k.ink else k.mut)) }
-            }
+    }
+}
+
+@Composable
+internal fun ViewPicker(vm: KalVm) {
+    val k = LocalK.current
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(k.chip).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        KalVm.VIEWS.forEach { (key, n) ->
+            val on = vm.v == key
+            Box(
+                Modifier.weight(1f).height(38.dp).then(if (on) Modifier.shadow(1.5.dp, RoundedCornerShape(50)) else Modifier).clip(RoundedCornerShape(50))
+                    .background(if (on) k.card else Color.Transparent).tap(n, androidx.compose.ui.semantics.Role.Tab) { vm.cs = false; vm.setView(key) },
+                contentAlignment = Alignment.Center,
+            ) { Tx(n, man(KType.footnote, FontWeight.Bold, if (on) k.ink else k.mut)) }
         }
     }
 }
@@ -462,3 +517,135 @@ fun Dot(c: Color, size: androidx.compose.ui.unit.Dp = 8.dp) = Box(Modifier.size(
 
 /** Datoen som tekst over arkene. */
 fun longDate(d: LocalDate): String = no.kristo.kalender.cap(WD[d.jsDay]) + " " + d.dayOfMonth + ". " + MN[d.monthValue - 1]
+
+@Composable
+internal fun CloudAvatar(vm: KalVm, large: Boolean) {
+    val session = vm.session ?: return
+    val k = LocalK.current
+    val name = session.name.ifBlank { session.username }
+    val initials = name.trim().split(Regex("\\s+")).let { parts ->
+        listOfNotNull(parts.first().firstOrNull(), parts.last().firstOrNull()?.takeIf { parts.size > 1 })
+            .joinToString("").uppercase()
+    }
+    val ring = with(DsSkjoldKonto) { listOf(ringCloud, ringBilder, ringMedia, ringSkriv, ringNotat) }
+    val photo = remember(session) { androidx.compose.runtime.mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(session) {
+        val data = no.kristo.kalender.Kal41.bytes(session, "/api/me/avatar?v=" + java.util.UUID.randomUUID())
+        if (data != null) photo.value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            android.graphics.BitmapFactory.decodeByteArray(data, 0, data.size)
+        }
+    }
+    Box(Modifier.size(if (large) 72.dp else 34.dp).drawBehind {
+
+        val w = 2.dp.toPx()
+
+        ring.forEachIndexed { i, color ->
+
+            drawArc(color, -123f + 72f * i, 66f, false,
+
+                androidx.compose.ui.geometry.Offset(w / 2, w / 2),
+
+                androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
+
+                style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+
+        }
+
+    }
+
+        .padding(3.dp).clip(CircleShape).background(k.chip), contentAlignment = Alignment.Center) {
+
+        val bitmap = photo.value
+
+        if (bitmap == null) Tx(initials.ifEmpty { "?" }, man(if (large) 24.sp else 11.sp, FontWeight.Bold, k.ink))
+
+        else androidx.compose.foundation.Image(bitmap.asImageBitmap(), null, Modifier.fillMaxSize(),
+
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+
+    }
+}
+
+@Composable
+private fun CloudProfile(vm: KalVm) {
+    val session = vm.session ?: return
+    val k = LocalK.current
+    val name = session.name.ifBlank { session.username }
+    val apps = remember { androidx.compose.runtime.mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 660
+    val open = remember(session) { androidx.compose.runtime.mutableStateOf(false) }
+    Box(Modifier.size(44.dp).tap("Skjold-apper") { apps.value = true; open.value = true }, contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
+            repeat(9) { i -> drawCircle(k.ink, 1.65.dp.toPx(),
+                androidx.compose.ui.geometry.Offset((3 + i % 3 * 7).dp.toPx(), (3 + i / 3 * 7).dp.toPx())) }
+        }
+    }
+    Box(Modifier.size(48.dp).tap("Skjold Cloud-profil, $name") {
+        apps.value = false
+        if (wide) vm.openSettings() else open.value = true
+    }, contentAlignment = Alignment.Center) { CloudAvatar(vm, false) }
+    if (open.value) androidx.compose.ui.window.Dialog(
+        onDismissRequest = { open.value = false },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        val expanded = remember { androidx.compose.runtime.mutableStateOf(false) }
+        Column(Modifier.padding(14.dp).widthIn(max = 420.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(32.dp)).background(k.card)
+            .verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (apps.value) Tx("Skjold-apper", man(KType.callout, FontWeight.Bold, k.ink))
+                Spacer(Modifier.weight(1f))
+                RoundBtn("Lukk", Ic.CLOSE, { open.value = false }, bg = Color.Transparent)
+            }
+            val group = Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(k.bg)
+            @Composable fun item(label: String, path: String? = null, action: () -> Unit) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tap(label) { open.value = false; action() }
+                    .padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (path != null) Svg(path, 21.dp, k.ink)
+                    else if (!apps.value) Spark(22.dp, false)
+                    Tx(label, man(KType.callout, FontWeight.SemiBold, k.ink), Modifier.weight(1f), maxLines = 2)
+                    if (apps.value) Chevron(k.mut)
+                }
+            }
+            if (apps.value) {
+                Column(group) {
+                    listOf("Bilder", "Drive", "Media", "Notat", "Skriv", "Musikk").forEach { app ->
+                        item(app) {
+                            val scheme = if (app == "Musikk") "skjoldklang" else "skjold" + app.lowercase()
+                            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("$scheme://"))
+                                .setPackage("no.kristo.skjold." + app.lowercase())
+                            runCatching { context.startActivity(intent) }.onFailure { vm.showToast("Kunne ikke åpne $app. Er appen installert?") }
+                        }
+                    }
+                }
+            } else {
+                Column(group) {
+                    Row(Modifier.fillMaxWidth().tap("Vis konto og sikkerhet") { expanded.value = !expanded.value }.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CloudAvatar(vm, true)
+                        Column(Modifier.weight(1f)) {
+                            Tx(name, man(KType.callout, FontWeight.Bold, k.ink))
+                            Tx(session.username.takeUnless { it == name || it.isBlank() } ?: "Skjold Cloud", man(KType.subheadline, FontWeight.Medium, k.mut))
+                        }
+                        Box(Modifier.width(28.dp).height(38.dp).clip(CircleShape).background(k.chip), contentAlignment = Alignment.Center) {
+                            Svg(if (expanded.value) "M6 15l6-6 6 6" else "M6 9l6 6 6-6", 18.dp, k.ink)
+                        }
+                    }
+                    if (expanded.value) item("Konto og sikkerhet", "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3") {
+                        vm.openSettings(account = true)
+                    }
+                }
+                Column(group) { item("Kontoer og synk", "M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0Z") { vm.openAccounts() } }
+                Column(group) { item("Glimt") { vm.openGlimt() } }
+                Column(group) {
+                    item("Administrer kalendere", "M3 5h18v16H3zM3 10h18M7 3v4M17 3v4") { vm.k39.open() }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(k.line))
+                    item("Innstillinger", Ic.GEAR) { vm.openSettings() }
+                }
+            }
+        }
+    }
+}

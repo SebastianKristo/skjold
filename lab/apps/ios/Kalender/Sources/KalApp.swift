@@ -509,7 +509,6 @@ struct KalRoot: View {
             KalDim { withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.3)) { s.drawerOpen = false } }
                 .zIndex(51)
             KalDrawer()
-                .ignoresSafeArea(.container, edges: .bottom)
                 .transition(drawerIn)
                 .zIndex(52)
         }
@@ -547,7 +546,8 @@ struct KalRoot: View {
         // Prompt 35: Innstillinger glir inn fra høyre over hele skjermen (0,28 s).
         if s.settingsOpen {
             KalSettings35View()
-                .modifier(KalPadSide42(pad: pad))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(t.bg.ignoresSafeArea())
                 .transition(reduce ? AnyTransition.opacity : AnyTransition.move(edge: .trailing))
                 .zIndex(60)
         }

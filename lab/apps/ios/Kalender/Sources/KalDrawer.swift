@@ -16,25 +16,21 @@ struct KalDrawer: View {
 
     var body: some View {
         GeometryReader { (geo: GeometryProxy) in
-            let w: CGFloat = Swift.min(384, geo.size.width * 0.92)
+            let w: CGFloat = Swift.min(340, geo.size.width * 0.80)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     // Prompt 57: tilbake-linja over Kalender er flyttet hit som en rad (bare når Kalender er åpnet fra Homelab).
                     if let tilbake = KalEmbed84.shared.tilbake { homelabRow(tilbake) }
                     HStack(spacing: 12) {
-                        KalBear(size: 54)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Kalender").font(KalFont.serif(27)).foregroundStyle(t.ink)
                             Text(s.userName.isEmpty ? "Skjold" : s.userName)
                                 .font(.subheadline).foregroundStyle(t.mut).lineLimit(1)
                         }
                         Spacer()
-                        KalRoundIcon(name: "xmark", label: "Lukk meny", action: close)
                     }
                     if s.addCalTab == nil {
                         KalViewPicker()
-                        overviewRow
-                        settingsRow
                     }
                     if let tab = s.addCalTab {
                         KalAddCal35(tab: tab)
@@ -58,13 +54,15 @@ struct KalDrawer: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 16)
-                .frame(minHeight: geo.size.height, alignment: .top)
             }
             .scrollIndicators(.hidden)
+            .accessibilityAction(.escape) { close() }
             .frame(width: w)
             .frame(maxHeight: .infinity)
-            .background(t.card)
-            .clipShape(UnevenRoundedRectangle(bottomTrailingRadius: 28, topTrailingRadius: 28))
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                settingsRow.padding(.horizontal, 18).padding(.bottom, 6).background(t.card)
+            }
+            .background { t.card.ignoresSafeArea(.container, edges: .vertical) }
             .shadow(color: Color.black.opacity(0.18), radius: 20, x: 12)
             .gesture(DragGesture(minimumDistance: 20).onEnded { (v: DragGesture.Value) in
                 if v.translation.width < -50 && abs(v.translation.width) > abs(v.translation.height) { close() }
@@ -145,34 +143,7 @@ struct KalDrawer: View {
         .accessibilityLabel("Legg til kalender")
     }
 
-    /// Q26: Oversikt med kortene fra Homelabs gamle kalender (Nå-kort, Prøver og frister …).
-    private var overviewRow: some View {
-        Button(action: {
-            KalHaptic.tap()
-            s.drawerOpen = false
-            s.overviewOpen = true
-        }) {
-            HStack(spacing: 12) {
-                Image(systemName: "rectangle.stack").font(KalFont.ui(16, .semibold)).foregroundStyle(t.ink)
-                    .frame(width: 34, height: 34)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(t.chip))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Oversikt").font(KalFont.ui(14.5, .bold)).foregroundStyle(t.ink)
-                    Text("Nå-kort, prøver og frister").font(KalFont.ui(12)).foregroundStyle(t.mut)
-                }
-                Spacer()
-                Image(systemName: "chevron.right").font(KalFont.ui(13, .semibold)).accessibilityHidden(true).foregroundStyle(t.mut)
-            }
-            .padding(.top, 14).padding(.bottom, 6)
-            .overlay(alignment: .top) { Rectangle().fill(t.line2).frame(height: 1) }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Oversikt")
-    }
-
-    /// Prompt 57: «Homelab» med hus-ikonet og «‹ Tilbake til appen» – samme radstil som Oversikt og Innstillinger, med en
+    /// Prompt 57: «Homelab» med hus-ikonet og «‹ Tilbake til appen» – samme radstil som Innstillinger, med en
     /// tynn strek under. Trykk lukker menyen og går tilbake til Homelab dit man var.
     private func homelabRow(_ tilbake: @escaping @MainActor () -> Void) -> some View {
         Button(action: {

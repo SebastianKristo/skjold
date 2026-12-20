@@ -13,13 +13,13 @@ struct KalSettings35View: View {
 
     @State private var confirmLogout = false
     @State private var query = ""
-    @AppStorage("kal.monthAgenda") private var agenda = true
+    @AppStorage("kal.monthAgenda") private var agenda = false
 
     private enum Topic: String, CaseIterable {
         case account = "Konto og sikkerhet profil server enheter logg ut QR passord"
         case connections = "Kontoer og synk Google Outlook iCloud Home Assistant"
         case calendars = "Kalendere farger legg til abonnement"
-        case display = "Visning og utseende tema lys mørk ukenummer vær iPad uke måned tidslinje dagsliste åpne i"
+        case display = "Visning og utseende tema lys mørk ukenummer vær iPad uke måned tidslinje dagsplan dagsliste åpne i"
         case defaults = "Nye hendelser standardkalender varighet standardvarsel"
         case alerts = "Varsler påminnelser reisetid bursdager studiefrister testvarsel"
         case widgets = "Widgeter widgets hjemskjerm"
@@ -235,7 +235,7 @@ struct KalSettings35View: View {
                     s.tlStart = $0
                     s.savePrefs(["timelineStart": $0])
                 }
-                Toggle(isOn: $agenda) { Label("Dagsliste under måneden", systemImage: "list.bullet.below.rectangle") }
+                Toggle(isOn: $agenda) { Label("Dagsplan i månedsvisningen", systemImage: "list.bullet.below.rectangle") }
                 Toggle(isOn: Binding(get: { s.showWeeks }, set: {
                     s.showWeeks = $0
                     s.savePrefs(["weekNumbers": $0])

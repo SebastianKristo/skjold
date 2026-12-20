@@ -532,26 +532,34 @@ struct KalNewCals44: View {
     private var list: [KalCal] { s.cals.filter { (c: KalCal) -> Bool in c.writable } }
 
     var body: some View {
-        KalEventField(icon: "calendar.badge.plus") {
-            Text("Kalender")
-            Spacer()
-            KalNewCalsHint46()
-            Menu {
-                ForEach(list) { c in
-                    Button { cal = c.id } label: {
-                        Label(c.name, systemImage: c.id == cal ? "checkmark" : "circle.fill")
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Kalender").font(.subheadline.bold()).foregroundStyle(t.ink)
+                KalNewCalsHint46()
+            }
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(list) { c in
+                            Button { cal = c.id } label: {
+                                HStack(spacing: 7) {
+                                    Circle().fill(t.calColor(c)).frame(width: 10, height: 10)
+                                    Text(c.name).font(.subheadline.weight(.semibold))
+                                }
+                                .foregroundStyle(cal == c.id ? t.acc : t.ink)
+                                .padding(.horizontal, 12).frame(minHeight: 38)
+                                .background(cal == c.id ? t.acc.opacity(0.14) : t.chip, in: RoundedRectangle(cornerRadius: 12))
+                                .frame(minHeight: 44)
+                            }
+                            .buttonStyle(.plain).id(c.id)
+                            .accessibilityAddTraits(cal == c.id ? .isSelected : [])
+                        }
                     }
                 }
-            } label: {
-                HStack(spacing: 6) {
-                    if let selected = s.cal(cal) {
-                        Circle().fill(t.calColor(selected)).frame(width: 12, height: 12)
-                        Text(selected.name)
-                    } else { Text("Velg") }
-                    Image(systemName: "chevron.up.chevron.down").font(.caption)
-                }.foregroundStyle(t.acc).frame(minHeight: 44)
-            }.disabled(list.isEmpty)
-        }
+                .onAppear { proxy.scrollTo(cal, anchor: .center) }
+                .onChange(of: cal) { _, value in proxy.scrollTo(value, anchor: .center) }
+            }
+        }.padding(.vertical, 8)
     }
 }
 

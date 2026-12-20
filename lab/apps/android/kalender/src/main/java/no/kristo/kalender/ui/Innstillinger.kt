@@ -106,36 +106,29 @@ fun SettingsPage35(vm: KalVm) {
             Tx("Innstillinger", news(KType.title2, k.ink), Modifier.weight(1f))
             InkPill("Ferdig", { vm.closeSettings() })
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // Prompt 39: Kalendere (1a) – fire kalendere, rediger og legg til.
-            Label("KALENDERE", Modifier.padding(top = 4.dp))
-            Column(Modifier.drawBehind { drawLine(k.line2, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }) {
-                LinkRow35("Kalendere", vm.cals.take(4).joinToString(", ") { it.n }) { vm.k39.open() }
-            }
-            // Prompt 46: standardkalenderen for «+», rask time og Glimt.
-            DefCal46(vm)
+        var query by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+        var expanded by androidx.compose.runtime.saveable.rememberSaveable(vm.settingsAccount) { mutableStateOf(if (vm.settingsAccount) "Konto og sikkerhet" else "") }
+        val scroll = rememberScrollState()
+        androidx.compose.runtime.LaunchedEffect(query) { scroll.scrollTo(0) }
+        val wide = LocalConfiguration.current.screenWidthDp >= 660
+        val account = "Konto og sikkerhet"
+        val groups = linkedMapOf<String, @Composable () -> Unit>()
+        fun group(title: String, terms: String, content: @Composable () -> Unit) {
+            if ("$title $terms".contains(query.trim(), ignoreCase = true)) groups[title] = content
+        }
+        group("Visning og utseende", "tema lys mørk system uke ukenummer åpne i tidslinje vær oppsett nettbrett Fold dagsplan måned") {
             Label("GENERELT", Modifier.padding(top = 4.dp))
             Seg35("Uken starter", "", listOf("mon" to "Mandag", "sun" to "Søndag"), if (vm.sun) "sun" else "mon") { vm.setWeekStart(it == "sun") }
             Seg35("Åpne i", "Visningen appen starter i", listOf("mnd" to "Måned", "uke" to "Uke", "3d" to "3 dager", "dag" to "Dag", "liste" to "Liste"), vm.ov) { vm.setOpenView(it) }
-            Seg35("Standard varighet", "For nye hendelser med klokkeslett", listOf("30" to "30 min", "60" to "1 t", "90" to "1,5 t", "120" to "2 t"), vm.dd.toString()) { vm.setDefDur(it.toInt()) }
             Seg35("Tidslinje starter", "Uke, 3 dager og Dag", listOf("now" to "Nå", "06" to "06", "08" to "08"), vm.tl) { vm.setTlStart(it) }
             // Prompt 43: per enhet (Fold, nettbrett ≥ 600 dp), ikke i profilen.
-            Seg35("Oppsett på iPad og Fold", "Når skjermen er bred", listOf("tlf" to "Telefon", "delt" to "Delt", "full" to "Full skjerm"), vm.k43.wideLay) { vm.k43.choose(it) }
-
+            Seg35("Oppsett på nettbrett og Fold", "Når skjermen er bred", listOf("tlf" to "Telefon", "delt" to "Delt", "full" to "Full skjerm"), vm.k43.wideLay) { vm.k43.choose(it) }
             Label("VISNING", Modifier.padding(top = 4.dp))
             Column(Modifier.drawBehind { drawLine(k.line2, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }) {
+                OptRow("Dagsplan i måned", "Vis avtaler i månedsvisningen", vm.showAgenda) { vm.toggleAgenda() }
                 OptRow("Ukenummer", "Vises i måned og uke", vm.sw) { vm.setWeekNo(!vm.sw) }
                 OptRow("Vær", "Oslo · MET / Open-Meteo, 16 dager frem", vm.swx) { vm.setWx(!vm.swx) }
             }
-
-            // Prompt 70: Widgets – kalendere som tas med, «Skjul fullførte i dag» og «Legg til widget».
-            Label("WIDGETS", Modifier.padding(top = 4.dp))
-            Widgets70Section(vm)
-
-            // Prompt 37: Kalendere → Studie → Fag (egen farge per fag; trykk gir fargevelger).
-            Label("STUDIE · FAG", Modifier.padding(top = 4.dp))
-            FagSettings37(vm)
-
             Label("UTSEENDE", Modifier.padding(top = 4.dp))
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(k.chip).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 listOf("system" to "System", "light" to "Lys", "dark" to "Mørk").forEach { (key, n) ->
@@ -146,13 +139,17 @@ fun SettingsPage35(vm: KalVm) {
                     }
                 }
             }
-
+        }
+        group("Nye hendelser", "standardkalender varighet standardvarsel påminnelse") {
+            // Prompt 46: standardkalenderen for «+», rask time og Glimt.
+            DefCal46(vm)
+            Seg35("Standard varighet", "For nye hendelser med klokkeslett", listOf("30" to "30 min", "60" to "1 t", "90" to "1,5 t", "120" to "2 t"), vm.dd.toString()) { vm.setDefDur(it.toInt()) }
             Label("STANDARDVARSEL FOR NYE HENDELSER", Modifier.padding(top = 4.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 KREMS.forEach { (r, n) -> Chip(n, vm.drem == r, { vm.setDefRem(r) }) }
             }
-
-            Label("VARSLER", Modifier.padding(top = 4.dp))
+        }
+        group("Varsler", "testvarsel bursdager studiefrister abonnementer Glimt reisetid") {
             // Prompt 41: «Send testvarsel» øverst (lang-trykk = push fra serveren).
             TestRow41(vm)
             Column(Modifier.drawBehind { drawLine(k.line2, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }) {
@@ -170,27 +167,12 @@ fun SettingsPage35(vm: KalVm) {
                 OptRow("Glimt-brief", "Morgen og kveld (velg i Glimt)", vm.nBr) { vm.setNotify("notifyBrief", !vm.nBr) }
                 OptRow("Reisetid", "Varsle når du må dra, basert på sted", vm.nTv) { vm.setNotify("travelTime", !vm.nTv) }
             }
-
-            // Prompt 51: nye enheter som venter på godkjenning (Godkjenn med fingeravtrykk/PIN · Avvis) og «Nytt i denne versjonen».
-            Label("SIKKERHET", Modifier.padding(top = 4.dp))
-            Sec51Section(vm)
-            Label("GLIMT OG KONTO", Modifier.padding(top = 4.dp))
+        }
+        group("Kalendere og kontoer", "synk Google Outlook iCloud Home Assistant") {
             Column(Modifier.drawBehind { drawLine(k.line2, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }) {
-                // Prompt 41: Server (lesbar, endres i Homelab) og Logg ut øverst.
-                LinkRow35("Server", no.kristo.kalender.Kal41.summary(vm.getApplication())) { Hap.tick(); srv47 = true }
-                LinkRow35("Logg ut", "Logg inn igjen med Skjoldlab-appen") { Hap.tick(); vm.setOn = false; vm.logout() }
-                LinkRow35("Glimt", "Figur, stemme og briefer") { vm.openGlimtSettings() }
-                // Prompt 46: godkjenn QR-koden en annen enhet viser (fingeravtrykk/PIN først).
-                ScanRow46(vm)
-                LinkRow35("Kontoer og synk", "Google, iCloud, Outlook, Home Assistant") { vm.openAccounts() }
-                // Prompt 43: oppdater Kalender fra appen (APK fra GitHub-releasen via serveren, SHA-256 og samme signatur).
-                LinkRow35("Programvareoppdatering", updSub43(vm.getApplication())) { Hap.tick(); no.kristo.kalender.Kal43Upd.pageOpen = true }
-                LinkRow35("Om Kalender", "Versjon 1.0 · personvern") { Hap.tick(); vm.showToast("Kalender 1.0 · data ligger på hjemmeserveren din") }
-                // «Hva er nytt»: hele lista, også det som er sett (HvaErNyttArk.kt).
-                LinkRow35("Hva er nytt", "Det nye i Skjold Kalender, også det du har sett") { Hap.tick(); vm.k51.visHvaErNytt() }
+                LinkRow35("Kalendere", vm.cals.take(4).joinToString(", ") { it.n }) { vm.k39.open() }
             }
-
-            Label("KONTO", Modifier.padding(top = 4.dp))
+                LinkRow35("Kontoer og synk", "Google, iCloud, Outlook, Home Assistant") { vm.openAccounts() }
             val s = vm.session
             if (s != null) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Tx(s.name.ifBlank { s.username }, man(KType.callout, FontWeight.Bold, k.ink))
@@ -201,7 +183,88 @@ fun SettingsPage35(vm: KalVm) {
                 LinePill(if (vm.syncing) "Henter …" else "Oppdater", { Hap.tick(); vm.refresh() })
             }
             Tx("Kalender 1.0 · synket med Skjoldlab " + syncAgo35(vm.data.at), man(KType.footnote, FontWeight.Medium, k.mut2).copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth().padding(top = 8.dp))
-            Spacer(Modifier.height(30.dp).windowInsetsPadding(WindowInsets.navigationBars))
+        }
+        group("Fagfarger", "studie skole") {
+            FagSettings37(vm)
+        }
+        group("Widgeter", "widgets startskjerm") {
+            Widgets70Section(vm)
+        }
+        group("Glimt", "stemme briefer figur") {
+                LinkRow35("Glimt", "Figur, stemme og briefer") { vm.openGlimtSettings() }
+        }
+        group("Konto og sikkerhet", "server logg ut enheter QR godkjenn tilgang") {
+            // Prompt 51: nye enheter som venter på godkjenning (Godkjenn med fingeravtrykk/PIN · Avvis) og «Nytt i denne versjonen».
+            Label("SIKKERHET", Modifier.padding(top = 4.dp))
+            Sec51Section(vm)
+                LinkRow35("Server", no.kristo.kalender.Kal41.summary(vm.getApplication())) { Hap.tick(); srv47 = true }
+                LinkRow35("Logg ut", "Logg inn igjen med Skjoldlab-appen") { Hap.tick(); vm.setOn = false; vm.logout() }
+                // Prompt 46: godkjenn QR-koden en annen enhet viser (fingeravtrykk/PIN først).
+                ScanRow46(vm)
+        }
+        group("Om Kalender", "programvareoppdatering versjon personvern hva er nytt") {
+                // Prompt 43: oppdater Kalender fra appen (APK fra GitHub-releasen via serveren, SHA-256 og samme signatur).
+                LinkRow35("Programvareoppdatering", updSub43(vm.getApplication())) { Hap.tick(); no.kristo.kalender.Kal43Upd.pageOpen = true }
+                LinkRow35("Om Kalender", "Versjon 1.0 · personvern") { Hap.tick(); vm.showToast("Kalender 1.0 · data ligger på hjemmeserveren din") }
+                // «Hva er nytt»: hele lista, også det som er sett (HvaErNyttArk.kt).
+                LinkRow35("Hva er nytt", "Det nye i Skjold Kalender, også det du har sett") { Hap.tick(); vm.k51.visHvaErNytt() }
+        }
+        val active = expanded.takeIf { it in groups } ?: account.takeIf { it in groups } ?: groups.keys.firstOrNull()
+        val session = vm.session
+        val name = session?.name?.ifBlank { session.username }.orEmpty()
+        Row(Modifier.weight(1f).fillMaxWidth()) {
+            Column(Modifier.weight(if (wide) .44f else 1f)) {
+                androidx.compose.material3.OutlinedTextField(
+                    value = query, onValueChange = { query = it }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(18.dp), textStyle = man(KType.callout, FontWeight.Medium, k.ink),
+                    placeholder = { Tx("Søk i innstillinger", man(KType.callout, FontWeight.Medium, k.mut)) },
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = k.acc, unfocusedBorderColor = k.line, cursorColor = k.acc,
+                        focusedContainerColor = k.card, unfocusedContainerColor = k.card
+                    )
+                )
+                Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (wide && session != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                        .background(k.card).tap("Profil") { query = ""; expanded = account }.padding(16.dp)) {
+                        Tx(name, man(KType.callout, FontWeight.Bold, k.ink))
+                        Tx(session.username, man(KType.subheadline, FontWeight.Medium, k.mut))
+                    }
+                    groups.forEach { (title, body) ->
+                        val open = if (wide) active == title else expanded == title || query.isNotBlank()
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                            .background(if (wide && open) k.acc.copy(alpha = .14f) else k.card).padding(horizontal = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).tap(title) {
+                                expanded = if (!wide && open && query.isBlank()) "" else title
+                                query = ""
+                            }, verticalAlignment = Alignment.CenterVertically) {
+                                Tx(title, man(KType.callout, FontWeight.Bold, if (wide && open) k.acc else k.ink), Modifier.weight(1f), maxLines = 2)
+                                Box(Modifier.graphicsLayer { rotationZ = if (!wide && open) 90f else 0f }) { Chevron(k.mut) }
+                            }
+                            if (open && !wide) { body(); Spacer(Modifier.height(6.dp)) }
+                        }
+                    }
+                    if (groups.isEmpty()) Tx("Ingen treff", man(KType.callout, FontWeight.Medium, k.mut))
+                    Spacer(Modifier.height(30.dp).windowInsetsPadding(WindowInsets.navigationBars))
+                }
+            }
+            if (wide && active != null) androidx.compose.runtime.key(active) {
+                Column(Modifier.weight(.56f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
+                    .windowInsetsPadding(WindowInsets.navigationBars), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Tx(active, news(KType.title3, k.ink), maxLines = 2)
+                    if (active == account && session != null) Column(Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        CloudAvatar(vm, true)
+                        Spacer(Modifier.height(8.dp))
+                        Tx(name, man(KType.callout, FontWeight.Bold, k.ink))
+                        Tx(session.username, man(KType.subheadline, FontWeight.Medium, k.mut))
+                    }
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(k.card).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) { groups.getValue(active).invoke() }
+                }
+            }
         }
     }
 }

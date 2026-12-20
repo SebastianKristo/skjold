@@ -77,12 +77,20 @@ fun Wide43(vm: KalVm, content: @Composable () -> Unit) {
         val mw = maxWidth
         val wide = mw >= 600.dp
         val lay = vm.k43.wideLay
-        val pane = wide && vm.k43.layDone && lay == "full" && vm.v == "mnd" && mw >= 840.dp
+        val split = mw >= 660.dp && mw < 1040.dp && (lay == "full" || (vm.v == "dag" && lay == "delt"))
+        val pane = vm.showAgenda && wide && vm.k43.layDone && lay == "full" && vm.v == "mnd" && mw >= 660.dp
         // Måneden bytter bare dag i dagspanelet når det vises (ingen navigering).
         LaunchedEffect(pane) { vm.full43 = pane }
         when {
             wide && !vm.k43.layDone -> LayoutStep43(vm)
             !wide -> content()
+            split -> Row(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxHeight()) { content() }
+                if (pane) {
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(k.line))
+                    DayPane43(vm, Modifier.weight(1f).fillMaxHeight())
+                }
+            }
             lay == "tlf" -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 Box(Modifier.fillMaxHeight().widthIn(max = 700.dp).fillMaxWidth()) { content() }
             }
@@ -109,7 +117,7 @@ fun Wide43(vm: KalVm, content: @Composable () -> Unit) {
 private val LAYS43 = listOf(
     Triple("tlf", "Som på telefonen", "Én visning om gangen og faner nederst. Stor tekst, enkelt."),
     Triple("delt", "Delt", "Sidepanel med minikalender, kalendere og i dag. Visningen til høyre."),
-    Triple("full", "Full skjerm", "Sidepanel, måned i midten og dagen til høyre. Alt på én skjerm."),
+    Triple("full", "Full skjerm", "Tilpass menyen til vinduet. Dagsplan kan slås på i innstillingene."),
 )
 private val LAYN43 = mapOf("tlf" to "Som på telefonen", "delt" to "Delt", "full" to "Full skjerm")
 
@@ -203,7 +211,7 @@ private fun Preview43(id: String) {
 
 /* ---------------- Sidepanelet (Delt og Full skjerm) ---------------- */
 
-private fun covers(e: KEv, d: LocalDate): Boolean = e.d == d || (e.days > 1 && !e.d.isAfter(d) && !e.d.plusDays((e.days - 1).toLong()).isBefore(d))
+internal fun covers(e: KEv, d: LocalDate): Boolean = e.d == d || (e.days > 1 && !e.d.isAfter(d) && !e.d.plusDays((e.days - 1).toLong()).isBefore(d))
 
 @Composable
 private fun Sidebar43(vm: KalVm, modifier: Modifier) {
@@ -214,45 +222,47 @@ private fun Sidebar43(vm: KalVm, modifier: Modifier) {
     val st = no.kristo.kalender.wkStart35(f, vm.sun)
     val nw = (no.kristo.kalender.daysBetween(st, f) + f.lengthOfMonth() + 6) / 7
     val todays = vm.visible.filter { covers(it, T) }.sortedBy { it.s ?: -1 }
-    Column(modifier.background(k.card).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
-        Tx(no.kristo.kalender.cap(MN[f.monthValue - 1]) + " " + f.year, news(KType.headline, k.ink), Modifier.padding(top = 8.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            for (w in 0 until nw) Row(Modifier.fillMaxWidth()) {
-                for (i in 0 until 7) {
-                    val d = st.plusDays(7L * w + i)
-                    val td = d == T
-                    val sel = d == A && !td
-                    Box(Modifier.weight(1f).height(30.dp).tap(d.toString()) { Hap.tick(); vm.a = d }, contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(24.dp).clip(CircleShape).background(if (td) Red else Color.Transparent).border(1.5.dp, if (sel) k.ink else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
-                            Tx("${d.dayOfMonth}", man(KType.caption, FontWeight.Bold, if (td) Color.White else if (d.monthValue != f.monthValue) k.mut2 else if (d.jsDay == 0) k.sun else k.ink))
+    Column(modifier.background(k.card).padding(horizontal = 16.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
+            Tx("Kalender", news(KType.title2, k.ink))
+            ViewPicker(vm)
+            Tx(no.kristo.kalender.cap(MN[f.monthValue - 1]) + " " + f.year, news(KType.headline, k.ink), Modifier.padding(top = 8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                for (w in 0 until nw) Row(Modifier.fillMaxWidth()) {
+                    for (i in 0 until 7) {
+                        val d = st.plusDays(7L * w + i)
+                        val td = d == T
+                        val sel = d == A && !td
+                        Box(Modifier.weight(1f).height(30.dp).tap(d.toString()) { Hap.tick(); vm.a = d }, contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(24.dp).clip(CircleShape).background(if (td) Red else Color.Transparent).border(1.5.dp, if (sel) k.ink else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
+                                Tx("${d.dayOfMonth}", man(KType.caption, FontWeight.Bold, if (td) Color.White else if (d.monthValue != f.monthValue) k.mut2 else if (d.jsDay == 0) k.sun else k.ink))
+                            }
                         }
                     }
                 }
             }
-        }
-        Label("MINE KALENDERE")
-        Column {
-            vm.cals.filter { !it.hidMenu }.forEach { c ->
-                val on = c.id !in vm.hid
-                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).tap(c.n, Role.Switch) { vm.toggleCal(c) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.size(14.dp).clip(CircleShape).border(2.5.dp, c.col, CircleShape).background(if (on) c.col else Color.Transparent))
-                    Tx(c.n, man(KType.callout, FontWeight.Bold, k.ink), Modifier.weight(1f))
+            Label("MINE KALENDERE")
+            Column {
+                vm.cals.filter { !it.hidMenu }.forEach { c ->
+                    val on = c.id !in vm.hid
+                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).tap(c.n, Role.Switch) { vm.toggleCal(c) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.size(14.dp).clip(CircleShape).border(2.5.dp, c.col, CircleShape).background(if (on) c.col else Color.Transparent))
+                        Tx(c.n, man(KType.callout, FontWeight.Bold, k.ink), Modifier.weight(1f))
+                    }
                 }
             }
+            Label("I DAG")
+            if (todays.isEmpty()) Tx("Ingen hendelser i dag.", man(KType.subheadline, FontWeight.Medium, k.mut))
+            todays.take(6).forEach { e -> EvRow43(vm, e) }
         }
-        Label("I DAG")
-        if (todays.isEmpty()) Tx("Ingen hendelser i dag.", man(KType.subheadline, FontWeight.Medium, k.mut))
-        todays.take(6).forEach { e -> EvRow43(vm, e) }
-        Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).tap("Innstillinger") { vm.openSettings() }, contentAlignment = Alignment.CenterStart) {
-            Tx("Innstillinger ›", man(KType.subheadline, FontWeight.Bold, k.mut))
-        }
+        DrawerLink("Innstillinger", "Visning, utseende, varsler og Glimt", Ic.GEAR) { vm.openSettings() }
         Spacer(Modifier.height(12.dp).windowInsetsPadding(WindowInsets.navigationBars))
     }
 }
 
 @Composable
-private fun EvRow43(vm: KalVm, e: KEv) {
+internal fun EvRow43(vm: KalVm, e: KEv) {
     val k = LocalK.current
     val c = vm.cal(e.cal)
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).tap(e.t) { vm.openEv(e) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -283,30 +293,48 @@ private fun DayPane43(vm: KalVm, modifier: Modifier) {
             Tx(if (d == T) "I DAG" else "UKE " + no.kristo.kalender.wkNo35(no.kristo.kalender.wkStart35(d, vm.sun), vm.sun), mono(KType.caption, k.acc, .12f))
             Tx(WD[d.jsDay] + " " + d.dayOfMonth + ". " + MN[d.monthValue - 1], news(KType.title3, k.ink))
         }
-        allDay.forEach { e ->
-            val c = vm.cal(e.cal)
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(c.col.copy(alpha = .16f)).tap(e.t) { vm.openEv(e) }.padding(horizontal = 8.dp, vertical = 5.dp)) {
-                Tx(e.t, man(KType.footnote, FontWeight.Bold, k.ink))
-            }
-        }
-        if (list.isEmpty()) Tx("Ingen hendelser", man(KType.subheadline, FontWeight.Medium, k.mut))
-        Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-            Column {
-                for (h in first until 24) Row(Modifier.fillMaxWidth().height(hourH), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Tx("%02d".format(h), mono(KType.caption, k.mut2), Modifier.width(22.dp))
-                    Box(Modifier.weight(1f).padding(top = 6.dp).height(1.dp).background(k.line2))
+        val listMode = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(k.chip).padding(3.dp)) {
+            listOf("Tidslinje", "Liste").forEachIndexed { index, name ->
+                val active = listMode.value == (index == 1)
+                Box(Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(18.dp))
+                    .background(if (active) k.card else Color.Transparent)
+                    .tap(name, Role.Tab) { listMode.value = index == 1 }, contentAlignment = Alignment.Center) {
+                    Tx(name, man(KType.footnote, FontWeight.Bold, if (active) k.ink else k.mut))
                 }
             }
-            timed.forEach { e ->
-                val s0 = e.s ?: 0
-                val dur = maxOf(15, (e.e ?: (s0 + 60)) - s0)
+        }
+        if (listMode.value) {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                if (list.isEmpty()) Tx("Ingen planer", man(KType.subheadline, FontWeight.Medium, k.mut))
+                (allDay + timed).forEach { EvRow43(vm, it) }
+            }
+        } else {
+            allDay.forEach { e ->
                 val c = vm.cal(e.cal)
-                Column(
-                    Modifier.padding(start = 30.dp).offset(y = hourH * ((s0 - first * 60) / 60f) + 6.dp).fillMaxWidth().height(maxOf(22.dp, hourH * (dur / 60f) - 2.dp))
-                        .clip(RoundedCornerShape(8.dp)).background(c.col.copy(alpha = .16f)).tap(e.t) { vm.openEv(e) }.padding(horizontal = 7.dp, vertical = 4.dp),
-                ) {
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(c.col.copy(alpha = .16f)).tap(e.t) { vm.openEv(e) }.padding(horizontal = 8.dp, vertical = 5.dp)) {
                     Tx(e.t, man(KType.footnote, FontWeight.Bold, k.ink))
-                    Tx(hm(s0) + "–" + hm(minOf(1439, s0 + dur)) + (e.loc?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""), man(KType.caption, FontWeight.Medium, k.mut))
+                }
+            }
+            if (list.isEmpty()) Tx("Ingen hendelser", man(KType.subheadline, FontWeight.Medium, k.mut))
+            Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                Column {
+                    for (h in first until 24) Row(Modifier.fillMaxWidth().height(hourH), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Tx("%02d".format(h), mono(KType.caption, k.mut2), Modifier.width(22.dp))
+                        Box(Modifier.weight(1f).padding(top = 6.dp).height(1.dp).background(k.line2))
+                    }
+                }
+                timed.forEach { e ->
+                    val s0 = e.s ?: 0
+                    val dur = maxOf(15, (e.e ?: (s0 + 60)) - s0)
+                    val c = vm.cal(e.cal)
+                    Column(
+                        Modifier.padding(start = 30.dp).offset(y = hourH * ((s0 - first * 60) / 60f) + 6.dp).fillMaxWidth().height(maxOf(22.dp, hourH * (dur / 60f) - 2.dp))
+                            .clip(RoundedCornerShape(8.dp)).background(c.col.copy(alpha = .16f)).tap(e.t) { vm.openEv(e) }.padding(horizontal = 7.dp, vertical = 4.dp),
+                    ) {
+                        Tx(e.t, man(KType.footnote, FontWeight.Bold, k.ink))
+                        Tx(hm(s0) + "–" + hm(minOf(1439, s0 + dur)) + (e.loc?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""), man(KType.caption, FontWeight.Medium, k.mut))
+                    }
                 }
             }
         }
@@ -314,5 +342,27 @@ private fun DayPane43(vm: KalVm, modifier: Modifier) {
             Tx("+ Ny hendelse", man(KType.subheadline, FontWeight.Bold, Color.White))
         }
         Spacer(Modifier.height(10.dp).windowInsetsPadding(WindowInsets.navigationBars))
+    }
+}
+
+@Composable
+internal fun DayEventsPane(vm: KalVm, events: List<KEv>, selected: Boolean, modifier: Modifier) {
+    val k = LocalK.current
+    androidx.compose.runtime.key(vm.a, vm.det) {
+        Column(modifier.padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(22.dp))
+            .background(k.card).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (selected) {
+                DetailContent(vm)
+            } else {
+                Tx("Hendelser", news(KType.title3, k.ink))
+                if (events.isEmpty()) {
+                    Tx("Ingen hendelser denne dagen", man(KType.callout, FontWeight.Medium, k.mut), maxLines = 2)
+                    LinePill("Ny hendelse", { vm.openNew(vm.a) })
+                } else {
+                    events.forEach { event -> EvRow(vm, event, cont = event.d != vm.a) }
+                }
+            }
+        }
     }
 }
