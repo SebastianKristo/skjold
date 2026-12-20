@@ -10,6 +10,9 @@ enum LibraryKind: String, Hashable, Sendable {
 }
 
 enum Route: Hashable {
+    #if os(iOS)
+    case calendarEpisode(CalendarEntry)
+    #endif
     case item(String)
     case person(String)
     case library(LibraryKind, genre: String?)
@@ -48,6 +51,10 @@ struct RouteDestination: View {
     @ViewBuilder
     private var destination: some View {
         switch route {
+        #if os(iOS)
+        case .calendarEpisode(let entry):
+            DetailView(itemId: entry.id, calendarEntry: entry).skjoldZoomDestination(entry.id)
+        #endif
         case .item(let id):
             #if os(tvOS)
             TVDetailView(itemId: id)

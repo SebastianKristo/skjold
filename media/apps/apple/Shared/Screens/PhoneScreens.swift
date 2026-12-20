@@ -1959,7 +1959,7 @@ private struct CalendarSeriesTitle: PreferenceKey {
 }
 
 /// Calendar card: poster with a time pill («21:00»), PREMIERE and a status dot / «Kommer». Library entries open the
-/// detail page; Sonarr/Radarr entries that are not in the library open the «Last ned» / «Be om» sheet.
+/// detail page. On iOS upcoming episodes also open details before any download request.
 struct CalendarEntryCard: View {
     @Environment(AppModel.self) private var model
     let entry: CalendarEntry
@@ -1993,11 +1993,25 @@ struct CalendarEntryCard: View {
                 .itemContextMenu(entry.librarySummary)
                 .accessibilityLabel(accessibilityText)
         } else {
-            Button { onRequest(entry) } label: { label }
-                .skjoldCardPress()
-                .accessibilityLabel(accessibilityText)
-                .accessibilityHint(model.canRequestDownloads ? model.requestVerb : "")
+            #if os(iOS)
+            if entry.type == .episode {
+                NavigationLink(value: Route.calendarEpisode(entry)) { label }
+                    .skjoldCardPress()
+                    .accessibilityLabel(accessibilityText)
+            } else {
+                requestButton
+            }
+            #else
+            requestButton
+            #endif
         }
+    }
+
+    private var requestButton: some View {
+        Button { onRequest(entry) } label: { label }
+            .skjoldCardPress()
+            .accessibilityLabel(accessibilityText)
+            .accessibilityHint(model.canRequestDownloads ? model.requestVerb : "")
     }
 
     @ViewBuilder private var label: some View {

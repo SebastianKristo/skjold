@@ -18,6 +18,13 @@ struct DetailView: View {
     @Environment(\.dismiss) private var dismiss
 
     let itemId: String
+    var calendarEntry: CalendarEntry? = nil
+    @State private var showCalendarRequest = false
+
+    private var previewEntry: CalendarEntry? {
+        guard let calendarEntry, detail?.id == calendarEntry.id else { return nil }
+        return calendarEntry
+    }
 
     @State private var detail: ItemDetail?
     @State private var similar: [ItemSummary] = []
@@ -185,6 +192,7 @@ struct DetailView: View {
                     showId: d.showId,
                     currentEpisodeId: d.id,
                     initialSeasonId: d.seasonId,
+                    initialSeasonNumber: d.seasonNumber,
                     onSelectEpisode: { navigate(.item($0.id)) },
                     onGoToSeason: { navigate(.item($0)) },
                     onGoToShow: { if let showId = d.showId { navigate(.item(showId)) } }
@@ -652,7 +660,7 @@ struct DetailView: View {
     /// ✕ (første side) eller ‹ og Cast i runde glassknapper; når siden er rullet: tittelen i midten og, på filmer og
     /// episoder, avspillingsknappen festet under den.
     private func phoneTopBar(_ d: ItemDetail, topInset: CGFloat) -> some View {
-        let pinsPlay = d.type == .movie || d.type == .episode
+        let pinsPlay = previewEntry == nil && (d.type == .movie || d.type == .episode)
         return ZStack(alignment: .top) {
             if phoneScrolled {
                 PhoneScrolledBand(color: tintField?.palette.topColor ?? .black,
@@ -707,6 +715,31 @@ struct DetailView: View {
         .skjoldGlass(.clear, in: Circle(), tint: PhoneDetailCircleButton.glassTint, interactive: true)
     }
 
+    private func calendarActions(_ entry: CalendarEntry) -> some View {
+        VStack(spacing: 14) {
+            HStack {
+                ArrStatusBadge(status: entry.status, progress: entry.progress)
+                if let time = entry.timeText { Text(time).monospacedDigit() }
+            }
+            if model.canRequestDownloads {
+                Button {
+                    showCalendarRequest = true
+                } label: {
+                    Label("Nedlastingsvalg", systemImage: "arrow.down.circle")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .foregroundStyle(.black)
+                        .background(.white, in: Capsule())
+                }
+                .skjoldPlainButton()
+                .sheet(isPresented: $showCalendarRequest) {
+                    ArrCalendarRequestSheet(entry: entry).environment(model)
+                }
+            }
+        }
+        .frame(maxWidth: pad ? 350 : .infinity)
+    }
+
     private func phoneHeader(_ d: ItemDetail, topInset: CGFloat) -> some View {
         VStack(alignment: .center, spacing: 0) {
             AnyView(phoneTitleBlock(d))
@@ -724,18 +757,23 @@ struct DetailView: View {
                     .padding(.top, PhoneDetailMetrics.ratingsTop)
                     .skjoldAppear(delay: 0.06)
             }
-            AnyView(phonePlayButton(d, pinned: false))
-                .opacity((d.type == .movie || d.type == .episode) && phonePinPlay ? 0 : 1)
-                .onGeometryChange(for: Bool.self) { geo in
-                    (d.type == .movie || d.type == .episode) &&
-                    geo.frame(in: .named("phoneDetail")).minY < PhoneDetailMetrics.pinnedPlayTop
-                } action: { phonePinPlay = $0 }
-                .background(alignment: .top) { phoneScrollMarker("play", offset: PhoneDetailMetrics.pinnedPlayTop) }
-                .padding(.top, PhoneDetailMetrics.playTop)
-                .skjoldAppear(delay: 0.08)
-            AnyView(phoneActionRow(d))
-                .padding(.top, PhoneDetailMetrics.circlesTop)
-                .skjoldAppear(delay: 0.1)
+            if let entry = previewEntry {
+                calendarActions(entry)
+                    .padding(.top, PhoneDetailMetrics.playTop)
+            } else {
+                AnyView(phonePlayButton(d, pinned: false))
+                    .opacity((d.type == .movie || d.type == .episode) && phonePinPlay ? 0 : 1)
+                    .onGeometryChange(for: Bool.self) { geo in
+                        (d.type == .movie || d.type == .episode) &&
+                        geo.frame(in: .named("phoneDetail")).minY < PhoneDetailMetrics.pinnedPlayTop
+                    } action: { phonePinPlay = $0 }
+                    .background(alignment: .top) { phoneScrollMarker("play", offset: PhoneDetailMetrics.pinnedPlayTop) }
+                    .padding(.top, PhoneDetailMetrics.playTop)
+                    .skjoldAppear(delay: 0.08)
+                AnyView(phoneActionRow(d))
+                    .padding(.top, PhoneDetailMetrics.circlesTop)
+                    .skjoldAppear(delay: 0.1)
+            }
             AnyView(phoneTextBlock(d))
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -768,7 +806,9 @@ struct DetailView: View {
     private func phoneTitleBlock(_ d: ItemDetail) -> some View {
         VStack(spacing: PhoneDetailMetrics.logoToTitle) {
             goToShowLink(d, AnyView(phoneTitle(d)))
-            if d.type == .season || d.type == .episode {
+            if previewEntry != nil && d.showId == nil {
+                Text(d.title).font(.headline).lineLimit(2)
+            } else if d.type == .season || d.type == .episode {
                 Button {
                     Task { await openSeasonPicker(d) }
                 } label: {
@@ -1447,7 +1487,7 @@ struct DetailView: View {
             }
         }()
         if let label, !label.isEmpty {
-            if d.type == .movie {
+            if d.type == .movie || (previewEntry != nil && d.showId == nil) {
                 Text(label)
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.75))
@@ -1612,7 +1652,10 @@ struct DetailView: View {
     /// Typen slettes (AnyView): med tre oppsett i ViewThatFits, der hvert har alle knappene, ble den generiske typen så dyp
     /// at iPad-en gikk tom for stakk da den skulle bygges (TestFlight-krasj 1.12.2026, EXC_BAD_ACCESS i Swift-demangleren).
     private func actions(_ d: ItemDetail) -> AnyView {
-        AnyView(actionsContent(d))
+        #if os(iOS)
+        if let entry = previewEntry { return AnyView(calendarActions(entry)) }
+        #endif
+        return AnyView(actionsContent(d))
     }
 
     @ViewBuilder
@@ -2321,6 +2364,18 @@ struct DetailView: View {
     // MARK: Actions
 
     private func load() async {
+        // Sonarr IDs cannot be used with the library item or playback endpoints.
+        if let entry = calendarEntry {
+            let version = model.libraryVersion
+            var show: ItemDetail?
+            if let showID = entry.showId, !showID.isEmpty {
+                show = try? await model.api.item(showID)
+            }
+            guard !Task.isCancelled else { return }
+            detail = ItemDetail(calendarEpisode: entry, show: show)
+            loaded.mark(version)
+            return
+        }
         // Siden tegnes straks fra detaljen som sist ble hentet (RecentDetails), og oppdateres når svaret kommer.
         if detail == nil, let recent = model.api.recentItem(itemId) {
             detail = recent

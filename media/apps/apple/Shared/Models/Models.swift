@@ -598,6 +598,21 @@ struct ItemDetail: Codable, Hashable, Sendable, Identifiable {
     var lockedFields: [String]
     var trailerUrl: String?
 
+    /// Keep the scheduled episode's identity and metadata. Only borrow series artwork and credits.
+    init(calendarEpisode entry: CalendarEntry, show: ItemDetail?) {
+        summary = entry.summary
+        summary.backdropUrl = summary.backdropUrl ?? show?.backdropUrl
+        summary.logoUrl = summary.logoUrl ?? show?.logoUrl
+        summary.posterUrl = summary.posterUrl ?? show?.posterUrl
+        summary.premiereDate = entry.airDateUtc ?? summary.premiereDate
+        studios = []
+        cast = show?.cast ?? []
+        crew = []
+        mediaSources = []
+        segments = []
+        lockedFields = []
+    }
+
     var id: String { summary.id }
 
     subscript<T>(dynamicMember keyPath: WritableKeyPath<ItemSummary, T>) -> T {
