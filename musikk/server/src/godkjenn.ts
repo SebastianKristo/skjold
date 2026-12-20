@@ -193,10 +193,15 @@ export class SkjoldGodkjenn {
     throw new GodkjennFeil(409, TRENGER, true);
   }
 
+  async registrerPush(okt: string, push: { type: string; token: string }) {
+    const svar = await this.kall(okt, 'POST', '/oauth/app/musikk-push', { type: push.type, token: push.token });
+    return { aktiv: svar.aktiv === true };
+  }
+
   /** Ventende innlogginger for økten. Svaret huskes i 3 sekunder (flere klienter på samme økt spør ofte). */
-  async ventende(okt: string): Promise<GodkjennSvar> {
+  async ventende(okt: string, oppdater = false): Promise<GodkjennSvar> {
     const hit = this.cache.get(okt);
-    if (hit && Date.now() - hit.t < 3_000) return hit.data;
+    if (!oppdater && hit && Date.now() - hit.t < 3_000) return hit.data;
     let data: GodkjennSvar;
     try {
       const j = await this.kall(okt, 'GET', '/oauth/app/godkjenn');

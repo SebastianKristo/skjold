@@ -739,14 +739,19 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   };
   app.post('/api/me/godkjenn', async (req, reply) => {
     reply.header('Cache-Control', 'no-store');
-    const b = (req.body ?? {}) as { nokkel?: string; rid?: string; svar?: number | 'avvis' | 'ja'; glem?: boolean; husk?: boolean };
+    const b = (req.body ?? {}) as { nokkel?: string; rid?: string; svar?: number | 'avvis' | 'ja'; glem?: boolean; husk?: boolean; oppdater?: boolean; push?: { type: string; token: string } };
     if (!req.skjoldSession || !req.skjoldSid || typeof b.nokkel !== 'string' || !/^[a-zA-Z0-9_-]{43}$/.test(b.nokkel))
       throw new HttpError(403, 'Krever Skjold-innlogging på telefonen');
     const id = nokkelId(me(req), req.skjoldSid, b.nokkel);
     if (!db.sql.prepare('SELECT 1 FROM godkjenn WHERE id=?').get(id)) throw new HttpError(403, 'Logg inn med Skjold på nytt');
     try {
       if (b.glem === true) { await godkjenn.glem(id); return { ok: true }; }
-      if (b.rid === undefined && b.svar === undefined) return await godkjenn.ventende(id);
+      if (b.push !== undefined) {
+        if (!b.push || !['ios', 'android'].includes(b.push.type) || typeof b.push.token !== 'string'
+          || b.push.token.length < 50 || b.push.token.length > 4096) throw new HttpError(400, 'Ugyldig varslingsadresse');
+        return await godkjenn.registrerPush(id, b.push);
+      }
+      if (b.rid === undefined && b.svar === undefined) return await godkjenn.ventende(id, b.oppdater === true);
       if (typeof b.rid !== 'string' || b.svar === undefined) throw new HttpError(400, 'Ugyldig svar');
       return await godkjenn.svar(id, b.rid, b.svar, b.husk === true);
     } catch (e) {

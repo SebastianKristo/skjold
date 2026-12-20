@@ -1,6 +1,8 @@
-import { gyldig, tidIgjen } from '../godkjenn';
+import Constants from 'expo-constants';
+import { varseltillatelse } from '../monthlyRecap';
+import { gyldig, tidIgjen, varselId, fraVarsel } from '../godkjenn';
 import { useEffect, useRef, useState } from 'react';
-import { AppState, Image, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from 'react-native';
+import { AppState, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
 import { BlurView } from 'expo-blur';
@@ -62,31 +64,80 @@ export function Innloggingsvarsel() {
   const lukket = useRef<string | undefined>(undefined);
   const sendt = useRef(false);
   const vist = useRef(new Set<string>());
-  const valgt = useRef<string | undefined>(undefined);
+  const [valgt, setValgt] = useState<string>();
+  const [beskjed, setBeskjed] = useState('');
+  const pushAktiv = useRef(false);
+
+  useEffect(() => {
+    if (Platform.OS === 'android' && !Constants.expoConfig?.extra?.musikkFcm) return;
+    let slutt = false, sist = 0, underveis = '';
+    async function registrer(ny?: Notifications.DevicePushToken) {
+      if (slutt || (!ny && Date.now() - sist < 3600000)) return;
+      if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync('godkjenn', {
+        name: 'Godkjenn innlogging', importance: Notifications.AndroidImportance.HIGH,
+      });
+      const p = await varseltillatelse();
+      if (slutt || (!p.granted && p.ios?.status !== Notifications.IosAuthorizationStatus.PROVISIONAL)) return;
+      const t = ny ?? await Notifications.getDevicePushTokenAsync();
+      if (slutt || typeof t.data !== 'string' || (t.type !== 'ios' && t.type !== 'android')) return;
+      if (underveis === t.data) return;
+      underveis = t.data;
+      try {
+        const r = await api.godkjenn({ push: { type: t.type, token: t.data } });
+        if (!slutt) { pushAktiv.current = r.aktiv === true; sist = Date.now(); }
+      } finally { underveis = ''; }
+    }
+    const start = () => void registrer().catch(() => undefined);
+    const token = Notifications.addPushTokenListener(t => void registrer(t).catch(() => undefined));
+    const app = AppState.addEventListener('change', state => { if (state === 'active') start(); });
+    start();
+    return () => { slutt = true; token.remove(); app.remove(); };
+  }, []);
+
+  useEffect(() => {
+    let siste = '';
+    function apne(r: Notifications.NotificationResponse | null) {
+      if (!r || r.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+      const rid = varselId(r.notification.request.content.data);
+      if (!rid || siste === rid || sendt.current) return;
+      siste = rid;
+      Notifications.clearLastNotificationResponse();
+      setApen(false); setUtfall(undefined); setForesp(undefined); setKvittering(false);
+      setBeskjed('Henter innlogging …'); setValgt(rid);
+    }
+    const trykk = Notifications.addNotificationResponseReceivedListener(apne);
+    apne(Notifications.getLastNotificationResponse());
+    return () => trykk.remove();
+  }, []);
 
   useEffect(() => {
     let slutt = false, iGang = false, stopp = false;
     const sjekk = async () => {
-      if (slutt || stopp || iGang || sendt.current || utfall) return;
+      if (slutt || stopp || iGang || sendt.current || utfall || (beskjed && !valgt)) return;
       iGang = true;
       try {
-        const r = await api.godkjenn();
+        const r = await api.godkjenn(valgt ? { oppdater: true } : {});
         if (slutt || sendt.current) return;
-        if (r.trengerNyInnlogging) { stopp = true; return; }
+        if (r.trengerNyInnlogging) { stopp = true; if (valgt) setBeskjed('Logg inn med Skjold på nytt.'); return; }
         const liste = (r.ventende ?? []).filter(f => gyldig(f) && tidIgjen(f) > 0);
         if (foresp) {
           if (!liste.some(x => x.rid === foresp.rid)) setUtfall('utlopt');
           return;
         }
-        const f = liste.find(x => x.rid === valgt.current) ?? liste.find(x => !vist.current.has(x.rid));
+        const f = valgt ? fraVarsel(liste, valgt) : liste.find(x => !vist.current.has(x.rid));
+        if (valgt) {
+          setValgt(undefined);
+          setBeskjed(f ? '' : 'Innloggingen er utløpt eller allerede besvart.');
+          if (f) setApen(true);
+        }
         if (!f) return;
-        valgt.current = undefined;
         vist.current.add(f.rid);
         setForesp(f); setSek(tidIgjen(f)); setFeil(''); setHusk(false); setKvittering(false);
         if (AppState.currentState === 'active') warning();
-        else void varsle(f.rid).catch(() => undefined);
+        else if (!pushAktiv.current) void varsle(f.rid).catch(() => undefined);
       } catch (e) {
         if (e instanceof ApiError && [401, 403, 404].includes(e.status)) stopp = true;
+        if (valgt) setBeskjed(stopp ? 'Logg inn med Skjold på nytt.' : 'Venter på kontakt med Musikk-serveren …');
       } finally { iGang = false; }
     };
     void sjekk();
@@ -96,15 +147,8 @@ export function Innloggingsvarsel() {
       setAktiv(tilstand === 'active');
       if (tilstand === 'active') void sjekk();
     });
-    const varsel = Notifications.addNotificationResponseReceivedListener(r => {
-      const rid = r.notification.request.content.data?.skjoldRid;
-      if (typeof rid !== 'string') return;
-      valgt.current = rid;
-      if (foresp?.rid === rid) setApen(true);
-      else void sjekk();
-    });
-    return () => { slutt = true; clearInterval(timer); status.remove(); varsel.remove(); };
-  }, [foresp, utfall]);
+    return () => { slutt = true; clearInterval(timer); status.remove(); };
+  }, [foresp, utfall, valgt, beskjed]);
 
   useEffect(() => {
     if (!foresp || utfall) return;
@@ -154,6 +198,12 @@ export function Innloggingsvarsel() {
     } finally { sendt.current = false; setOpptatt(false); }
   };
 
+  if (aktiv && beskjed) return <View style={[s.banner, { top: inn.top + 6 }]}>
+    <Pressable accessibilityRole="button" onPress={() => { setValgt(undefined); setBeskjed(''); }}
+      style={[s.varsel, { backgroundColor: '#192226', borderRadius: 24 }]}>
+      <Image source={ikon} style={s.appikon} /><Text style={s.tekst}>{beskjed}</Text><Icon name="close" />
+    </Pressable>
+  </View>;
   if (!aktiv || (!foresp && !kvittering)) return null;
   const tittel = utfall === 'godkjent' ? 'Innlogging godkjent' : utfall === 'utlopt' ? 'Tiden er ute'
     : utfall ? 'Innlogging avvist' : foresp?.trykk ? 'Er det deg?' : 'Hvilket tall ser du?';

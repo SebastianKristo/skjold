@@ -92,6 +92,11 @@ async function fakeCloud(): Promise<FakeCloud> {
     expect(req.headers.authorization).toBe('Bearer a');
     return { ventende: [{ rid: 'abc123', valg: [11,23,56] }] };
   });
+  app.post('/oidc/oauth/app/musikk-push', async req => {
+    expect(req.headers.authorization).toBe('Bearer a');
+    expect(req.body).toEqual({ type: 'ios', token: 'a'.repeat(64) });
+    return { aktiv: true };
+  });
   app.post('/oidc/oauth/app/godkjenn/abc123', async req => {
     expect(req.body).toEqual({ svar: 23, husk: true });
     return { status: 'godkjent' };
@@ -512,6 +517,9 @@ describe('Logg inn med Skjold: appen rett til Skjold Cloud (Android)', () => {
     const nokkel = ok.json().godkjenning;
     expect(nokkel).toHaveLength(43);
     const be = (payload: object) => s.app.inject({ method: 'POST', url: '/api/me/godkjenn', headers: { authorization: 'Bearer ' + ok.json().token }, payload });
+    const push = { type: 'ios', token: 'a'.repeat(64) };
+    expect((await be({ push })).statusCode).toBe(403);
+    expect((await be({ nokkel, push })).json()).toEqual({ aktiv: true });
     expect((await be({})).statusCode).toBe(403);
     expect((await be({ nokkel: 'x'.repeat(43) })).statusCode).toBe(403);
     expect((await be({ nokkel })).json().ventende[0].rid).toBe('abc123');
