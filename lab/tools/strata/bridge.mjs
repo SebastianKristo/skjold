@@ -110,10 +110,22 @@ async function readBody(req) {
   for await(const part of req){len+=part.length;check(len<=1024*1024,'For stor forespørsel');parts.push(part);}
   try {return JSON.parse(Buffer.concat(parts).toString());}catch{check(false);}
 }
-async function status() {
+export function publicStatus(s) {
+  const loaded = s.loaded === true && s.model === MODEL;
+  const num = v => Number.isFinite(v) && v >= 0 ? v : null;
+  return { loaded, model: MODEL, activity: { in_flight: num(s.activity?.in_flight) },
+    machine: { ram: { used_gib: num(s.machine?.ram?.used_gib), total_gib: num(s.machine?.ram?.total_gib) },
+      gpu: { used_mib: num(s.machine?.gpu?.used_mib) } },
+    last_timings: { predicted_per_second: loaded ? num(s.last_timings?.predicted_per_second) : null } };
+}
+
+async function readStatus() {
   const r=await fetch(base+'/status',{redirect:'error',signal:AbortSignal.timeout(3000)});
-  const s=await r.json();
-  return r.ok && s.loaded && s.model===MODEL;
+  if (!r.ok) throw Error('Strata svarer ikke');
+  return publicStatus(await r.json());
+}
+async function status() {
+  return (await readStatus()).loaded;
 }
 
 // Glimt og eldre tekstklienter kan ha hver sin kø på serveren.
@@ -154,6 +166,7 @@ export function bridge(host,peer,port=11435) {
       if(!peerAllowed(req.socket.remoteAddress,peer)||req.headers.host!==host+':'+port||req.headers.origin||req.headers.forwarded||req.headers['x-forwarded-for'])
         return answer(res,403,{error:'Ingen tilgang'});
       const path=req.url;
+      if(req.method==='GET' && path==='/v1/status')return answer(res,200,await readStatus());
       if(req.method==='GET' && ['/v1/models','/api/version','/api/ps','/api/tags'].includes(path)){
         const ok=await status();
         if(!ok)return answer(res,503,{error:'Strata er ikke klar'});

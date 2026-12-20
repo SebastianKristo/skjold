@@ -85,3 +85,38 @@ test('Auto og eksplisitt modell strømmer svar fra lokal Strata', async () => {
   }
   assert.deepEqual(calls, Array(2).fill('http://localhost:8080/v1/chat/completions'));
 });
+
+test('Administrator velger Strata og får avgrensede målinger, også ved brudd', async () => {
+  const { default: app } = await import('../server/index.js');
+  const { _setAiApiFetch } = await import('../server/ai/control.js');
+  const { backendConfig } = await import('../server/ai/gate.js');
+  const headers = { 'content-type': 'application/json' };
+  const login = await app.request('/api/login', { method: 'POST', headers, body: JSON.stringify({ username: 'tester', password }) });
+  headers.cookie = login.headers.get('set-cookie').split(';')[0];
+  const set = mode => app.request('/api/ai/backend', { method: 'PUT', headers, body: JSON.stringify({ mode }) });
+  const read = async () => (await app.request('/api/ai/strata/status', { headers })).json();
+  delete process.env.STRATA_URL;
+  assert.equal((await set('strata')).status, 400);
+  process.env.STRATA_URL = 'http://localhost:8080';
+  process.env.STRATA_MODEL = 'test-125b';
+  try {
+    assert.equal((await (await set('ollama')).json()).effective, 'ollama');
+    assert.equal((await (await set('strata')).json()).effective, 'strata');
+    assert.equal(backendConfig().mode, 'strata');
+    _setAiApiFetch(async (url, opts) => {
+      assert.equal(url, 'http://localhost:8080/v1/status');
+      assert.equal(opts.redirect, 'error');
+      return Response.json({ loaded: true, model: 'test-125b', secret: 'hidden', activity: { in_flight: 1 },
+        machine: { ram: { used_gib: 12.3, total_gib: 16 }, gpu: { used_mib: 5120 } }, last_timings: { predicted_per_second: 3.8 } });
+    });
+    assert.deepEqual(await read(), { state: 'busy', model: 'test-125b', ram: 12.3, total: 16, gpu: 5, speed: 3.8 });
+    _setAiApiFetch(async () => { throw Error('hidden'); });
+    assert.equal((await read()).state, 'offline');
+    assert.equal((await (await set('auto')).json()).effective, 'strata');
+  } finally {
+    _setAiApiFetch(null);
+    delete process.env.STRATA_URL;
+    delete process.env.STRATA_MODEL;
+    await set('auto');
+  }
+});

@@ -297,8 +297,8 @@ async function testWeb(q) {
   try { G.wtest = { q, r: await call('/websearch/test', { method: 'POST', json: { q } }) }; } catch (e) { G.wtest = { q, err: e.message }; }
   redraw();
 }
-const BE_SEG = [['auto', 'Automatisk'], ['openwebui', 'Open WebUI'], ['ollama', 'Ollama']];
-const beName = (k) => (k === 'openwebui' ? 'Open WebUI' : 'Ollama direkte');
+const BE_SEG = [['strata', 'Strata'], ['auto', 'Automatisk'], ['openwebui', 'Open WebUI'], ['ollama', 'Ollama']];
+const beName = (k) => (k === 'strata' ? 'Strata' : k === 'openwebui' ? 'Open WebUI' : 'Ollama direkte');
 async function testKey(p) {
   G.test[p] = { busy: true }; vibe(); redraw();
   try { const d = await call(`/keys/${p}/test`, { method: 'POST' }); G.test[p] = d.ok === false ? { err: d.error || 'Svarte ikke' } : { ok: `Svarte på ${ms2(d.ms ?? 0)}${d.model ? ` · ${d.model}` : ''}` }; }
@@ -915,7 +915,7 @@ function svcList(o) {
   const ol = pv('ollama'), bt = G.btest ?? {};
   const btD = (k, fb) => (bt[k]?.busy ? ['busy', 'Tester …'] : bt[k]?.ok ? ['ok', 'Svarer'] : bt[k]?.err ? ['bad', 'Feiler'] : fb);
   const [olD, olT] = btD('ollama', [ol.state ? pdot(ol) : 'off', ol.label ? `${ol.label}${ol.ms != null && ol.state === 'ok' ? ` · ${ms2(ol.ms)}` : ''}` : 'Sjekker …']);
-  L.push({ id: 'ollama', group: 'KJØRING', name: 'Ollama', s: [(B?.ollama?.url ?? ol.url ?? '').replace(/^https?:\/\//, ''), 'hjemmeserveren', B?.effective === 'ollama' ? 'i bruk' : ''].filter(Boolean).join(' · '), dot: olD, text: olT,
+  L.push({ id: 'ollama', group: 'KJØRING', name: B?.sharedStrata ? 'Ollama-protokoll' : 'Ollama', s: [(B?.ollama?.url ?? ol.url ?? '').replace(/^https?:\/\//, ''), B?.sharedStrata ? 'Strata-adapter for eldre funksjoner' : 'hjemmeserveren', B?.effective === 'ollama' ? 'i bruk' : ''].filter(Boolean).join(' · '), dot: olD, text: olT,
     panel: () => `<div class="ac-form">${fld('Adresse', urlInput('data-ac-be="ollamaUrl"', B?.ollama?.url ?? ol.url, 'http://192.168.1.30:11434', admin && !!B))}<div class="ac-btns">${admin && B ? btn('Lagre', 'data-ac-besave="ollamaUrl"', 'ink') : ''}${admin ? btn('Test', 'data-ac-betest="ollama"') : btn('Test', 'data-ac-test="ollama"')}</div></div>${testLine(bt.ollama ? { busy: bt.ollama.busy, ok: bt.ollama.ok, err: bt.ollama.err } : G.test.ollama)}<p class="ac-note">Test: /api/version og /api/tags. Embeddings og innlasting går alltid direkte til Ollama.</p>` });
   if (!fin && B) {
     const ow = pv('openwebui'), [owD, owT] = btD('openwebui', [B.openwebui?.configured ? (ow.state ? pdot(ow) : 'ok') : 'off', B.openwebui?.configured ? (ow.label ?? 'Satt opp') : 'Ikke satt opp']);
@@ -974,14 +974,29 @@ function svcList(o) {
   }
   return L;
 }
+const loadStrata = () => get('strata', '/strata/status');
+function strataCard(B) {
+  if (!G.admin || (!B?.strata?.configured && B?.effective !== 'strata')) return '';
+  const m = G.err.strata ? { state: 'offline' } : G.strata ?? {};
+  const label = { busy: 'Jobber', ready: 'Klar', offline: 'Frakoblet', disabled: 'Mangler URL', unloaded: 'Ikke lastet' };
+  const bad = ['disabled', 'offline', 'unloaded'].includes(m.state);
+  const fmt = n => Number.isFinite(n) ? n.toLocaleString('nb-NO', { maximumFractionDigits: 1 }) : '–';
+  const status = label[m.state] ?? 'Sjekker …';
+  return sec('STRATA', row({ ic: 'chip', t: m.model || 'Strata', s: B.effective === 'strata' ? 'Standard for tekst' : 'Lokal tekstmodell',
+    dot: bad ? 'bad' : m.state ? 'ok' : 'busy', right: btn('Oppdater', 'data-ac-strata') }) +
+    kpis([['STATUS', status, 'Strata', null, bad], ['RAM', fmt(m.ram), m.total ? 'av ' + fmt(m.total) + ' GiB på Mac' : 'GiB på Mac'],
+      ['GPU-MINNE', fmt(m.gpu), 'GiB delt med RAM'], ['TOKEN/S', fmt(m.speed), 'Siste svar']]),
+    { note: bad ? 'Sjekk STRATA_URL, forbindelsen og om modellen er lastet på Mac-en.' : '' });
+}
+
 function svcTab(o) {
   const fin = o.scope === 'finans', admin = G.admin, B = G.backend;
   if (!fin) { need('r48'); need('o58'); need('v54'); need('v57'); need('tjn'); } else need('r48');
   const L = svcList(o);
-  const be = !fin && B ? sec('BACKEND', row({ ic: 'branch', t: 'Hvor AI-kallene går', s: B.note || 'Automatisk = Open WebUI når adresse og nøkkel er satt, ellers Ollama direkte. Køen er felles.', sc: B.note ? 'warn' : '',
-    right: seg(BE_SEG, B.mode ?? 'auto', (v) => `data-ac-bemode="${v}"`, 'Backend', !admin) + vtxt(beName(B.effective)) })) : '';
+  const be = !fin && B ? sec('BACKEND', row({ ic: 'branch', t: 'Hvor AI-kallene går', s: B.effective === 'strata' ? 'Strata for chat, Glimt, søk og dagsbrief' : B.note || 'Automatisk = Open WebUI når adresse og nøkkel er satt, ellers Ollama direkte. Køen er felles.', sc: B.note ? 'warn' : '',
+    right: seg(B.strata?.configured || B.mode === 'strata' ? BE_SEG : BE_SEG.slice(1), B.mode ?? 'auto', (v) => `data-ac-bemode="${v}"`, 'Backend', !admin) + (B.mode === 'auto' ? vtxt(beName(B.effective)) : '') })) : '';
   const groups = [...new Set(L.map((x) => x.group))];
-  return `${admin ? '' : '<p class="ac-note">Bare administrator kan endre adresser og nøkler. Du ser status og kan teste.</p>'}${be}
+  return `${admin ? '' : '<p class="ac-note">Bare administrator kan endre adresser og nøkler. Du ser status og kan teste.</p>'}${be}${fin ? '' : strataCard(B)}
     ${groups.map((gname) => sec(gname, L.filter((x) => x.group === gname).map((x) => row({ ic: SVC_IC[x.id] ?? 'server', dot: x.dot, t: x.name, s: x.s, x: `svc.${x.id}`, hl: `ai-svc-${x.id}`, right: x.text ? stLine(x.dot, x.text) : '', panel: x.panel, attrs: `id="ac-svc-${x.id}"` })).join(''))).join('')}
     <p class="ac-note">Nøklene lagres kryptert på serveren og sendes aldri tilbake til nettleseren eller appen.</p>`;
 }
@@ -1185,7 +1200,7 @@ function enterTab(p) {
   if (t === 'rcpt') { need('r48'); need('g65'); }
   if (t === 'job') { loadJobs(); loadRouting(); }
   if (t === 'use') { loadUsage(); loadRouting(); }
-  if (t === 'svc') { loadStatus(); loadKeys(); need('r48'); if (p.o.scope !== 'finans') { loadTokens(); loadBackend(); need('o58'); need('v54'); need('v57'); need('tjn'); } }
+  if (t === 'svc') { loadStatus(); loadKeys(); need('r48'); if (p.o.scope !== 'finans') { loadTokens(); loadBackend(); if (G.admin) loadStrata(); need('o58'); need('v54'); need('v57'); need('tjn'); } }
   if (t === 'glimt') { need('g65'); loadPers45(); loadBackend(); }
   if (!p.o.only && t !== 'job') { loadJobs(); if (!G.status) loadStatus(); }
 }
@@ -1262,6 +1277,7 @@ function bind(el) {
     if (d.acKeysave) { const k = d.acKeysave, box = b.closest('.ac-xp') ?? el; for (const inp of box.querySelectorAll(`[data-ac-key="${k}"]`)) if (inp.value.trim() || inp.dataset.f !== 'key') await saveKey(k, inp.dataset.f, inp.value); return; }
     if (d.acKeydel) { if (!confirm('Fjerne nøkkelen?')) return; return removeKey(d.acKeydel); }
     // Prompt 44: backend og nettsøk
+    if ('acStrata' in d) return loadStrata();
     if (d.acBemode) return saveBackend({ mode: d.acBemode }, `Backend: ${BE_SEG.find((x) => x[0] === d.acBemode)?.[1] ?? d.acBemode}`);
     if (d.acBetest) return testBackend(d.acBetest);
     if (d.acBesave) { const box = b.closest('.ac-xp') ?? el, patch = {}; for (const k of d.acBesave.split(',')) { const v = box.querySelector(`[data-ac-be="${k}"]`)?.value.trim(); if (k.endsWith('Key') && !v) continue; if (v !== undefined) patch[k] = v; } if (Object.keys(patch).length) return saveBackend(patch); return; }
@@ -1332,6 +1348,7 @@ function poll() {
     if (!inst.size) return;
     if (!document.hidden) {
       const tabs = new Set([...inst].map((p) => p.tab)), busy = (G.jobs ?? []).some((j) => j.status === 'run' || j.status === 'queue');
+      if (tabs.has('svc') && G.admin && G.backend?.strata?.configured) loadStrata();
       if (tabs.has('job') || tabs.has('ov') || busy) loadJobs();
       if (tabs.has('mod') && Object.keys(G.pulls).length === 0 && Date.now() - (G.at.models ?? 0) > 30_000) loadModels();
     }

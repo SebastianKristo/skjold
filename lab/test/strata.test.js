@@ -70,3 +70,13 @@ test('Begge protokoller deler én plass. Avbrutte kall fjernes fra køen',async(
   (await enter(signal.signal))();
   await assert.rejects(enter(cancel.signal),{name:'AbortError'});
 });
+
+test('Status fra Mac utelater maskinnavn, forespørsler og øvrige felt', async () => {
+  const { publicStatus } = await import('../tools/strata/bridge.mjs');
+  const s = publicStatus({ loaded: true, model: MODEL, secret: 'hidden', machine: { gpu: { name: 'hidden', used_mib: 123 } },
+    activity: { requests: 14, in_flight: 1 }, last_timings: { predicted_per_second: 3.8 } });
+  assert.equal(JSON.stringify(s).includes('hidden'), false);
+  assert.equal(s.machine.gpu.used_mib, 123);
+  assert.equal(s.last_timings.predicted_per_second, 3.8);
+  assert.equal(publicStatus({ loaded: true, model: 'annet' }).loaded, false);
+});

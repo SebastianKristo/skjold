@@ -34,6 +34,7 @@
 // GET  /tokens · POST /tokens {name} → {id, name, token (vises én gang), tail, created} · DELETE /tokens/:id
 // POST /selftest           → SSE «result» {task, name, model, provider, ok, ms, error, fix} per rute, så «done» {ok, failed, total}.
 //                             Med Accept: application/json → {ok, failed, total, results}. Bruker ingen brukerdata.
+import { strataConfig, strataStatus } from './strata.js';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { authOrToken } from '../mobile.js';
@@ -435,20 +436,31 @@ api.post('/keys/:provider/test', async (c) => {
 // POST /websearch/test {q} → {query, hits:[{title, url, snippet, source, published?}], provider, providerName, tried:[…], ms}
 function backendOut() {
   const c = backendConfig();
-  return { ...c, thinkLeaks: Object.entries(thinkLeaks()).map(([model, v]) => ({ model, at: v?.at ? new Date(v.at).toISOString() : null })), web: webSettings(),
+  let sharedStrata = false;
+  try { sharedStrata = !!c.ollama.url && strataConfig()?.url === c.ollama.url; } catch { /* vis konfigurasjonsfeil i status */ }
+  return { ...c, sharedStrata, thinkLeaks: Object.entries(thinkLeaks()).map(([model, v]) => ({ model, at: v?.at ? new Date(v.at).toISOString() : null })), web: webSettings(),
     webProviders: WEB_PROVIDERS.map((id) => ({ id, name: WEB_NAME[id] })) };
 }
 // Serveroppsettet (adresser, kilder) er bare for admin; andre ser bare hvilken backend som brukes.
+api.get('/strata/status', adminOnly, async (c) => c.json(await strataStatus(F), 200, { 'Cache-Control': 'no-store' }));
 api.get('/backend', (c) => {
   const o = backendOut();
   if (isAdmin(c.get('user'))) return c.json(o, 200, { 'Cache-Control': 'no-store' });
-  return c.json({ mode: o.mode, effective: o.effective, openwebui: { configured: o.openwebui.configured }, ollama: { configured: !!o.ollama.url }, note: o.note, admin: false }, 200, { 'Cache-Control': 'no-store' });
+  return c.json({ mode: o.mode, effective: o.effective, strata: o.strata, openwebui: { configured: o.openwebui.configured }, ollama: { configured: !!o.ollama.url }, note: o.note, admin: false }, 200, { 'Cache-Control': 'no-store' });
 });
 api.put('/backend', adminOnly, async (c) => {
   const b = await c.req.json().catch(() => null);
   if (!b || typeof b !== 'object') return bad(c, 'Forventet {mode?, openwebuiUrl?, openwebuiKey?, ollamaUrl?, web?}');
   const ch = {};
-  if (b.mode !== undefined) { const m = String(b.mode ?? '').toLowerCase(); if (!['auto', 'openwebui', 'ollama', ''].includes(m)) return bad(c, 'Backend må være openwebui, ollama eller auto'); ch.ai_backend = m === 'auto' || !m ? null : m; }
+  if (b.mode !== undefined) {
+    const m = String(b.mode ?? '').toLowerCase();
+    if (!['auto', 'openwebui', 'ollama', 'strata', ''].includes(m)) return bad(c, 'Ukjent backend');
+    if (m === 'strata') {
+      try { if (!strataConfig()) return bad(c, 'Sett STRATA_URL på serveren først'); }
+      catch { return bad(c, 'Sjekk STRATA_URL på serveren'); }
+    }
+    ch.ai_backend = m === 'auto' || !m ? null : m;
+  }
   if (b.openwebuiUrl !== undefined) { const u = String(b.openwebuiUrl ?? '').trim().replace(/\/+$/, ''); if (u && !/^https?:\/\/[^\s]+$/.test(u)) return bad(c, 'Skriv adressen som http://192.168.1.30:8080'); ch.openwebui_url = u || null; }
   if (b.openwebuiKey !== undefined) { const k = String(b.openwebuiKey ?? '').trim(); if (k && (k.length < 8 || k.length > 400 || /\s/.test(k))) return bad(c, 'Nøkkelen ser ikke riktig ut'); ch.openwebui_key = k || null; }
   const w = b.web && typeof b.web === 'object' ? b.web : {};
