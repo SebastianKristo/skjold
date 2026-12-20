@@ -177,6 +177,17 @@ jobs:
             console.log("appId:", c.appId);
           '
           pnpm exec cap sync ios
+          # En global xcodebuild-verdi gir også Swift Package-ressurser appens ID.
+          node <<'NODE'
+          const fs = require('node:fs');
+          const file = 'ios/App/App.xcodeproj/project.pbxproj';
+          const project = fs.readFileSync(file, 'utf8');
+          const id = process.env.BUNDLE_ID;
+          const target = /PRODUCT_BUNDLE_IDENTIFIER = app\.kobling\.mobile;/g;
+          if (!/^[A-Za-z0-9.-]+$/.test(id || '') || project.match(target)?.length !== 2)
+            throw new Error('Kontroller bundle-ID for App i Debug og Release');
+          fs.writeFileSync(file, project.replace(target, 'PRODUCT_BUNDLE_IDENTIFIER = ' + id + ';'));
+          NODE
       - name: Navn og eksportsamsvar
         working-directory: skriv/apps/mobile
         run: |
@@ -203,7 +214,6 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/Skriv.xcarchive" \
             ${TEAM_ID:+DEVELOPMENT_TEAM="$TEAM_ID"} \
-            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
             CURRENT_PROJECT_VERSION="$BUILD" \
             TARGETED_DEVICE_FAMILY="1,2" \
             CODE_SIGNING_ALLOWED=NO \
@@ -213,6 +223,14 @@ jobs:
               exit 1
             }
           tail -n 20 "$RUNNER_TEMP/archive.log"
+          app="$RUNNER_TEMP/Skriv.xcarchive/Products/Applications/App.app"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = "$BUNDLE_ID"
+          find "$app" -mindepth 2 -name Info.plist -print0 | while IFS= read -r -d '' plist; do
+            if [[ "$(plutil -extract CFBundleIdentifier raw "$plist" 2>/dev/null || true)" == "$BUNDLE_ID" ]]; then
+              echo "::error::Duplikat av appens bundle-ID i $plist"
+              exit 1
+            fi
+          done
 
       - name: Last opp til TestFlight
         id: opp
