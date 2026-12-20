@@ -62,14 +62,20 @@ export default function Login() {
       setSkjold(info.skjold.login);
       const st = await api.client.setupStatus(base).catch(() => ({ needsAdmin: false }));
       setUrl(base);
-      setStep(st.needsAdmin ? 'setup' : 'login');
       // Fra «Logg inn med Skjold» på velkomstskjermen: gå rett videre til Skjold når serveren har det.
       if (wantSkjold && info.skjold.login && !st.needsAdmin && !autoTried.current) {
         autoTried.current = true;
         // Etter servervalg har Cloud allerede håndtert metode og eventuelt passordbytte.
         const metode = viaCloud ? undefined : params.metode;
-        await run(() => loginWithSkjold(base, metode === 'passkey', metode));
+        // Behold fjorden helt til økten er lagret. Vis skjemaet bare ved avbrudd eller feil.
+        setStep('checking');
+        try {
+          if (await loginWithSkjold(base, metode === 'passkey', metode) === 'ok') return;
+        } catch (e) {
+          setError((e as Error).message);
+        }
       }
+      setStep(st.needsAdmin ? 'setup' : 'login');
     } catch (e) {
       setError((e as Error).message);
       setStep('server');
@@ -154,7 +160,7 @@ export default function Login() {
   if (step === 'finding') {
     panel = <RLaster tekst="Finner serveren din hos Skjold …" />;
   } else if (step === 'checking') {
-    panel = <RLaster tekst="Kobler til serveren …" />;
+    panel = <RLaster tekst={wantSkjold ? 'Logger inn med Skjold …' : 'Kobler til serveren …'} />;
   } else if (step === 'server') {
     panel = web ? (
       <View style={{ gap: 12 }}>
