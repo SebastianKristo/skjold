@@ -15,8 +15,8 @@ export const unstable_settings = {
 export default function TabStack() {
   return (
     <Stack
-      screenOptions={
-        NATIVE_TABS
+      screenOptions={({ route }) => ({
+        ...(NATIVE_TABS
           ? {
               // Systemets navigasjonslinje: store titler, glassknapper og kant-effekt når innhold ruller under.
               headerShown: true,
@@ -32,7 +32,9 @@ export default function TabStack() {
               title: '',
             }
           : { headerShown: false, contentStyle: { backgroundColor: colors.bg } }
-      }
+        ),
+        ...((route.params as { fraSpiller?: string } | undefined)?.fraSpiller === '1' ? { animation: 'none' as const } : {}),
+      })}
     />
   );
 }

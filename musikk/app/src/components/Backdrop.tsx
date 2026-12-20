@@ -9,23 +9,25 @@ import { colors, placeholderColor } from '../theme';
  * skarpt i stedet (artistbilde øverst, som i YT Music).
  */
 export function Backdrop({ coverId, image, seed, height, sharp }: { coverId?: string; image?: string; seed: string; height: number; sharp?: boolean }) {
+  // På iOS ligger forlengelsen bak rullefeltet slik at oppdateringsindikatoren er synlig.
+  const bleed = sharp && Platform.OS === 'ios' ? 0 : BLEED;
   // Gradienten går over hele flaten; f() gjør om en plass i selve bildet til en plass i hele flaten.
-  const f = (x: number) => (BLEED + x * height) / (BLEED + height);
+  const f = (x: number) => (bleed + x * height) / (bleed + height);
   const uri = image ? api.imageUrl(image, sharp ? 900 : 300) : coverId ? api.coverUrl(coverId, sharp ? 900 : 300) : undefined;
   return (
     // Strekker seg langt over og ut på sidene: på iPad legger iOS luft rundt innholdet (fanelinja øverst,
     // sidemenyen), og der skal fargen fortsette i stedet for at en annen farge vises.
-    <View pointerEvents="none" style={[s.wrap, { height: height + BLEED }]}>
+    <View pointerEvents="none" style={[s.wrap, { top: -bleed, height: height + bleed }]}>
       {/* Utenfor selve bildet: uskarp versjon av bildet, så fargene fortsetter sømløst. */}
       <View style={[StyleSheet.absoluteFill, { backgroundColor: placeholderColor(seed), opacity: 0.85 }]} />
-      {uri ? <Image source={{ uri }} style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.5 }] }]} blurRadius={Platform.OS === 'android' ? 25 : 80} contentFit="cover" transition={300} /> : null}
+      {uri && bleed > 0 ? <Image source={{ uri }} style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.5 }] }]} blurRadius={Platform.OS === 'android' ? 25 : 80} contentFit="cover" transition={300} /> : null}
       {/* Selve bildet: én flate helt fra toppen (også bak fanelinja og tilbakeknappen på iPad), uten skjøt. */}
       {/* Over hele flaten (også de 60 px utenfor skjermen), så det ikke blir en stripe/skjøt i kantene. */}
-      <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: height + BLEED, overflow: 'hidden' }}>
+      <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: height + bleed, overflow: 'hidden' }}>
         {uri ? (
           <Image
             source={{ uri }}
-            style={[StyleSheet.absoluteFill, sharp ? { top: BLEED } : { transform: [{ scale: 1.5 }] }]}
+            style={[StyleSheet.absoluteFill, sharp ? { top: bleed } : { transform: [{ scale: 1.5 }] }]}
             blurRadius={sharp ? 0 : Platform.OS === 'android' ? 25 : 80}
             contentFit="cover"
             contentPosition="top"
@@ -42,8 +44,19 @@ export function Backdrop({ coverId, image, seed, height, sharp }: { coverId?: st
   );
 }
 
+export function ArtistForlengelse({ image, coverId, height }: { image?: string; coverId?: string; height: number }) {
+  const uri = image ? api.imageUrl(image, 900) : coverId ? api.coverUrl(coverId, 900) : undefined;
+  if (!uri) return null;
+  return (
+    <View pointerEvents="none" style={[s.wrap, { top: 0, height, backgroundColor: colors.bg }]}>
+      <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top" blurRadius={16} />
+      <LinearGradient colors={['rgba(0,0,0,0.42)', 'rgba(0,0,0,0.18)', colors.bg]} style={StyleSheet.absoluteFill} />
+    </View>
+  );
+}
+
 const BLEED = 500;
 
 const s = StyleSheet.create({
-  wrap: { position: 'absolute', left: -60, right: -60, top: -BLEED, overflow: 'hidden' },
+  wrap: { position: 'absolute', left: -60, right: -60, overflow: 'hidden' },
 });

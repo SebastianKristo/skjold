@@ -1,11 +1,12 @@
 {
   "name": "skjold-klang",
-  "version": "0.3.26",
+  "version": "0.3.27",
   "main": "index.ts",
   "dependencies": {
     "@expo-google-fonts/ibm-plex-mono": "^0.4.2",
     "@expo-google-fonts/sora": "^0.4.2",
     "@expo/metro-runtime": "~58.0.17",
+    "@react-native-picker/picker": "2.11.4",
     "@simplewebauthn/browser": "^13.3.0",
     "base64-js": "^1.5.1",
     "expo": "~58.1.0",

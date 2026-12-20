@@ -1,3 +1,5 @@
+import { artistLager } from '../../../../src/artistLager';
+import { useLibraryVersion } from '../../../../src/libraryVersion';
 import { useEffect } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import { api } from '../../../../src/api';
@@ -23,7 +25,10 @@ export default function AlbumScreen() {
   );
   const a = q.data;
   // Bildet av artisten ved navnet (Spotify-stil).
-  const artist = useQuery(() => api.artist(a!.artistId!), [a?.artistId], Boolean(a?.artistId && !a.fromPhone));
+  const versjon = useLibraryVersion();
+  const artistId = a?.artistId;
+  const artist = useQuery(() => artistLager.forBibliotek(api, versjon).hent(artistId!, () => api.artist(artistId!)),
+    [artistId, versjon], Boolean(artistId && !a?.fromPhone));
   useEffect(() => {
     if (a && !a.fromPhone) offline.syncCollection('album', a, a.tracks);
   }, [a]);
