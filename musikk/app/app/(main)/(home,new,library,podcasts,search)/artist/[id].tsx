@@ -1,7 +1,8 @@
+import { artistPublikum } from '../../../../src/artistTall';
 import { useState } from 'react';
 import { useLibraryVersion } from '../../../../src/libraryVersion';
 import { shareItem } from '../../../../src/share';
-import { ScrollView, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Platform, ScrollView, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Pressable } from '../../../../src/components/Trykk';
 import { useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
@@ -11,7 +12,7 @@ import { api } from '../../../../src/api';
 import { useQuery } from '../../../../src/hooks';
 import { player } from '../../../../src/player';
 import { Screen } from '../../../../src/components/Screen';
-import { Backdrop } from '../../../../src/components/Backdrop';
+import { ArtistForlengelse, Backdrop } from '../../../../src/components/Backdrop';
 import { AlbumCard } from '../../../../src/components/media';
 import { DiscAlbumCard, DiscSongRow } from '../../../../src/components/Download';
 import { Icon } from '../../../../src/components/Icon';
@@ -38,6 +39,8 @@ export default function ArtistScreen() {
   const [busy, setBusy] = useState(false);
   const a = q.data;
   const disc = a?.discography;
+  const publikum = artistPublikum(disc?.audience);
+  const bilde = { image: disc?.thumbnail, coverId: a?.coverId ?? a?.albums[0]?.coverId };
   // Som Apple Music: bildet tar omtrent halve skjermen på iPad/Mac (ikke hele), mer på mobil.
   const heroH = wide ? Math.round(Math.min(height * 0.58, width * 0.62, 640)) : Math.min(width * 1.05, 560) + insets.top;
 
@@ -69,8 +72,10 @@ export default function ArtistScreen() {
   };
 
   return (
-    <Screen back bleed onRefresh={q.reload} items={a ? [{ label: 'Del', icon: 'share', sf: 'square.and.arrow.up', onPress: () => shareItem({ kind: 'artist', title: a.name }) }] : undefined}>
-      {a ? <Backdrop image={disc?.thumbnail} coverId={a.coverId ?? a.albums[0]?.coverId} seed={a.id} height={heroH} sharp /> : null}
+    <Screen back bleed onRefresh={full.reload} refreshing={!!full.data && full.loading}
+      refreshBackground={a && Platform.OS === 'ios' ? <ArtistForlengelse {...bilde} height={heroH} /> : null}
+      items={a ? [{ label: 'Del', icon: 'share', sf: 'square.and.arrow.up', onPress: () => shareItem({ kind: 'artist', title: a.name }) }] : undefined}>
+      {a ? <Backdrop {...bilde} seed={a.id} height={heroH} sharp /> : null}
       <View style={{ height: heroH - (wide ? 200 : 150) }} />
       {q.loading && !a ? <Loading /> : null}
       {q.error ? <ErrorView message={q.error} onRetry={q.reload} /> : null}
@@ -79,7 +84,7 @@ export default function ArtistScreen() {
         <View style={{ alignItems: 'center', paddingHorizontal: 32 }}>
           <T weight="extrabold" size={(disc?.name ?? a.name).length > 16 ? 44 : 64} numberOfLines={2} adjustsFontSizeToFit style={{ letterSpacing: 3, textTransform: 'uppercase', textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 18 }}>{disc?.name ?? a.name}</T>
           <T size={15} weight="semibold" color="rgba(255,255,255,0.8)" style={{ marginTop: 6, textAlign: 'center' }}>
-            {[disc?.audience, disc ? `Du har ${owned} av ${total} utgivelser` : `${a.albums.length} album i biblioteket`, a.listening?.plays ? `${a.listening.plays} avspillinger av deg` : null].filter(Boolean).join(' · ')}
+            {[publikum, disc ? `Du har ${owned} av ${total} utgivelser` : `${a.albums.length} album i biblioteket`, a.listening?.plays ? `${a.listening.plays} avspillinger av deg` : null].filter(Boolean).join(' · ')}
           </T>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 26, marginTop: 20 }}>
             <Pressable onPress={() => playAll(true)} disabled={busy} style={s.roundGlass} accessibilityRole="button" accessibilityLabel="Bland">
@@ -96,7 +101,7 @@ export default function ArtistScreen() {
       ) : a ? (
         <View style={{ paddingHorizontal: 20 }}>
           <T weight="extrabold" size={44} numberOfLines={2} style={{ letterSpacing: -1.6, lineHeight: 48 }}>{disc?.name ?? a.name}</T>
-          {disc?.audience ? <T size={15} weight="semibold" color="rgba(255,255,255,0.85)" style={{ marginTop: 6 }}>{disc.audience}</T> : null}
+          {publikum ? <T size={15} weight="semibold" color="rgba(255,255,255,0.85)" style={{ marginTop: 6 }}>{publikum}</T> : null}
           <T size={14} color="rgba(255,255,255,0.65)" style={{ marginTop: 3 }}>
             {disc ? `Du har ${owned} av ${total} utgivelser` : `${a.albums.length} album i biblioteket`}
           </T>

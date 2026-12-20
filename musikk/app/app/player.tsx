@@ -21,7 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { offline } from '../src/offline';
 import { api } from '../src/api';
 import { formatDuration, useQuery } from '../src/hooks';
-import { go } from '../src/nav';
+import { fraSpiller } from '../src/nav';
 import { artistPath } from '../src/podcast';
 import { usePodcastVideo } from '../src/video/usePodcastVideo';
 import { openAddToPlaylist } from '../src/addToPlaylist';
@@ -283,9 +283,9 @@ function PlayerBody() {
   const cover = t.coverId ? api.coverUrl(t.coverId, 600) : undefined;
   const toggleStar = () => { success(); api.star(t, !t.starred).then(() => player.setStarred(t.id, !t.starred)).catch(() => undefined); };
   const artistLink = artistPath(t);
-  const openArtist = () => artistLink && (router.back(), go(artistLink));
+  const openArtist = () => artistLink && fraSpiller(artistLink);
   // For podkaster er «albumet» selve podkasten.
-  const openAlbum = () => (t.podcast || t.book ? openArtist() : t.albumId && (router.back(), go(`/album/${encodeURIComponent(t.albumId)}`)));
+  const openAlbum = () => (t.podcast || t.book ? openArtist() : t.albumId && fraSpiller(`/album/${encodeURIComponent(t.albumId)}`));
   const share = () => shareItem(t.podcast ? { kind: 'episode', title: t.title, artist: t.artist, image: t.coverId } : { kind: 'track', title: t.title, artist: t.artist, coverId: t.coverId });
   const upNext = st.queue.slice(st.index + 1, st.index + 21);
 
@@ -310,7 +310,7 @@ function PlayerBody() {
                 <T size={11} weight="semibold" color="rgba(255,255,255,0.7)" style={{ letterSpacing: 0.6 }}>SPILLER FRA</T>
                 <T size={14} weight="bold" numberOfLines={1}>{t.album ?? 'Biblioteket'}</T>
               </Pressable>
-              <RoundButton portrait icon="more" label="Flere valg" onPress={() => trackMenu(t, { beforeNavigate: () => router.back() })} />
+              <RoundButton portrait icon="more" label="Flere valg" onPress={() => trackMenu(t, { naviger: fraSpiller })} />
             </GlassGroup>
           </View>
 
@@ -501,7 +501,7 @@ function WidePlayer({ pan }: { pan: ReturnType<typeof PanResponder.create> }) {
           </GlassRipple>
           <View style={{ width: coverSize, marginTop: 22 }}>
             <Marquee weight="extrabold" size={28} style={{ letterSpacing: -0.7 }}>{t.title}</Marquee>
-            <ArtistAlbum t={t} sep=" · " size={17} color="rgba(255,255,255,0.7)" naviger={sti => { router.back(); go(sti); }} />
+            <ArtistAlbum t={t} sep=" · " size={17} color="rgba(255,255,255,0.7)" naviger={fraSpiller} />
             {t.podcast ? <View style={{ alignItems: 'flex-start', marginTop: 8 }}><AdSkipBar /></View> : null}
             {t.book ? <View style={{ alignItems: 'flex-start', marginTop: 8 }}><BookBar /></View> : null}
           </View>
@@ -723,7 +723,7 @@ function PadPlayer() {
   const toggleStar = () => { success(); api.star(t, !t.starred).then(() => player.setStarred(t.id, !t.starred)).catch(() => undefined); };
   const cover = t.coverId ? api.coverUrl(t.coverId, 600) : undefined;
   const artistLink = artistPath(t);
-  const openArtist = () => artistLink && (router.back(), go(artistLink));
+  const openArtist = () => artistLink && fraSpiller(artistLink);
   const toggle = (what: 'lyrics' | 'queue') => setSide((cur) => (cur === what ? null : what));
   const upNext = st.queue.slice(st.index + 1, st.index + 30);
   const video = usePodcastVideo(t);
@@ -772,7 +772,7 @@ function PadPlayer() {
                 <Icon name={t.starred ? 'star' : 'starOutline'} size={26} color={t.starred ? colors.gold : colors.text} />
               </Pressable>
             )}
-            <Pressable onPress={() => trackMenu(t, { beforeNavigate: () => router.back() })} hitSlop={10} accessibilityRole="button" accessibilityLabel="Flere valg">
+            <Pressable onPress={() => trackMenu(t, { naviger: fraSpiller })} hitSlop={10} accessibilityRole="button" accessibilityLabel="Flere valg">
               <Icon name="more" size={26} />
             </Pressable>
           </View>
@@ -827,7 +827,7 @@ function PadQueue({ upNext }: { upNext: Track[] }) {
   const auto = (mix.data?.tracks ?? []).filter((x) => !queued.has(x.id)).slice(0, 12);
   const from = t?.album ?? null;
   const row = (x: Track, key: string, onPress: () => void, dim = false) => (
-    <Pressable key={key} onPress={onPress} onLongPress={() => trackMenu(x)} style={({ pressed }) => [s.padRow, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }, dim && { opacity: 0.6 }]} accessibilityRole="button">
+    <Pressable key={key} onPress={onPress} onLongPress={() => trackMenu(x, { naviger: fraSpiller })} style={({ pressed }) => [s.padRow, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }, dim && { opacity: 0.6 }]} accessibilityRole="button">
       <Cover coverId={x.coverId} seed={x.albumId ?? x.id} size={52} rounded={5} />
       <View style={s.padRowText}>
         <T weight="semibold" size={18} numberOfLines={1}>{x.title}</T>

@@ -219,8 +219,8 @@ export function menuProps(t: Track) {
 }
 
 /** Handlingsmeny for en sang: fliser for det vanligste, liste for resten (Apple Music × Spotify × YT Music). */
-export function trackMenu(t: Track, opts: { beforeNavigate?: () => void } = {}) {
-  const nav = (path: string) => { opts.beforeNavigate?.(); setTimeout(() => go(path), opts.beforeNavigate ? 350 : 0); };
+export function trackMenu(t: Track, opts: { naviger?: (path: string) => void } = {}) {
+  const nav = opts.naviger ?? go;
   const podcast = Boolean(t.podcast);
   const share = () => shareItem(t.podcast ? { kind: 'episode', title: t.title, artist: t.artist, image: t.coverId } : { kind: 'track', title: t.title, artist: t.artist, coverId: t.coverId });
   const quick: MenuAction[] = [

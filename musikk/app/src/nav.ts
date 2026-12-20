@@ -21,9 +21,17 @@ export function setCurrentTab(g: string | undefined) {
   if (name && name in TAB_ROOT) group = name;
 }
 
+const faneSti = (path: string) => NATIVE_TABS || Platform.OS === 'android' ? `/(${group})${path}` : path;
+
+// Lukk spilleren og åpne målet i samme handling, uten å vise forrige side imellom.
+export function fraSpiller(path: string) {
+  const sti = faneSti(path);
+  router.dismissTo((Platform.OS === 'web' ? sti : sti + (sti.includes('?') ? '&' : '?') + 'fraSpiller=1') as never);
+}
+
 /** Åpne en side i fanen du står i. */
 export function go(path: string) {
-  router.push((NATIVE_TABS || Platform.OS === 'android' ? `/(${group})${path}` : path) as never);
+  router.push(faneSti(path) as never);
 }
 
 /** Bytt fane. */
