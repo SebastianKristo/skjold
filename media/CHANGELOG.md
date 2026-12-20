@@ -5,6 +5,7 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 20.12.2026
+- På iPhone viser Nedlastinger Sonarr og Radarr med plakater, statusfiltre og søk, og qBittorrent med overføringer.
 - På iPhone har Filmer og Serier fått menyen Anbefalt, Bla og Kategorier under tittelen, uten tilbakepil.
 - iPhone får søk med plakater, filtre og historikk, Nedlastinger i fanelinjen og fullskjermsvideo i liggende format.
 

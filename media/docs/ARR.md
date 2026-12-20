@@ -6,6 +6,8 @@ i Homelab OS. Skjold snakker med Sonarr/Radarr på serversiden; klientene ser ba
 
 ## Katalog i vanlig søk og qBittorrent
 
+På iPhone henter Nedlastinger samlingen for voksenprofiler via `GET /api/arr/collection?type=movie` (Radarr) eller `?type=show` (Sonarr). Endepunktet gjør ingen eksterne tittelsøk og returnerer ikke filstier eller nøkler.
+
 Oppdater serveren sammen med appen. Bruk eksisterende Sonarr- og Radarr-oppsett,
 eller sett `SKJOLD_SONARR_URL`, `SKJOLD_SONARR_API_KEY`, `SKJOLD_RADARR_URL` og
 `SKJOLD_RADARR_API_KEY` på serveren. Velg kvalitetsprofil, rotmappe og indeksere i nedlasterne.
