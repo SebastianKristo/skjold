@@ -19,14 +19,14 @@ import SwiftUI
 //
 // iPadOS 17: systemets vanlige fanelinje nederst som reserve.
 
-/// Fanene i fanelinjen. «Direkte-TV» står mellom Serier og For deg når serveren har kanaler (som på web, eierens ønske
+/// Fanene i fanelinjen. «Direkte-TV» står mellom Serier og Kalender når serveren har kanaler (som på web, eierens ønske
 /// 2.12.2026). Søk er en egen fane til høyre (`Tab(role: .search)`).
 enum PadTabItems {
-    static let bar: [AppTab] = [.home, .movies, .shows, .discover, .calendar]
+    static let bar: [AppTab] = [.home, .movies, .shows, .calendar]
 
     @MainActor
     static func bar(_ model: AppModel) -> [AppTab] {
-        model.liveTVEnabled ? [.home, .movies, .shows, .livetv, .discover, .calendar] : bar
+        model.liveTVEnabled ? [.home, .movies, .shows, .livetv, .calendar] : bar
     }
 }
 
@@ -81,7 +81,7 @@ struct PadTabsView: View {
         switch tab {
         case .libraries: .movies
         case .livetv: liveTV ? .livetv : .home
-        case .downloads, .settings, .party: .home
+        case .downloads, .settings, .party, .discover: .home
         default: tab
         }
     }
@@ -152,7 +152,6 @@ private struct PadTabPage: View {
         switch tab {
         case .movies: LibraryView(kind: .movies).modifier(PadTabChrome())
         case .shows: LibraryView(kind: .shows).modifier(PadTabChrome())
-        case .discover: DiscoverView()
         case .calendar: CalendarView()
         case .livetv: LiveTVScreen().modifier(PadTabChrome())
         default: PhoneHomeView()

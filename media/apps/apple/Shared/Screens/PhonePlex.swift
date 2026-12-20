@@ -25,8 +25,6 @@ enum PhonePlex {
     static let yellow = PadPlexColor.phoneYellow
     /// Overskriftene («Fortsett å se», «Rolleliste og stab»): systemskriften fet, versalhøyde 13.
     static let heading = Font.system(size: 18.5, weight: .bold)
-    /// Feltet over kortet på detaljsiden (statuslinjen), som hos Plex.
-    static let statusZone = Color(red: 25 / 255, green: 28 / 255, blue: 31 / 255)
 }
 
 #if os(iOS)

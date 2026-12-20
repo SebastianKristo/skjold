@@ -56,7 +56,6 @@ struct DetailView: View {
     /// iPhone: tittelen midt i toppen når logoen er rullet bort, og avspillingsknappen festet under den.
     @State private var phoneScrolled = false
     @State private var phonePinPlay = false
-    @State private var phonePullHintVisible = false
     @State private var phonePullArmed = false
     @State private var phonePullDone = false
     /// iPhone: «Trailere og ekstra», «Mer fra <studio>», «Mer med <skuespiller>» og brukerens egen vurdering.
@@ -256,11 +255,8 @@ struct DetailView: View {
     @ViewBuilder
     private var backgroundLayer: some View {
         #if os(iOS)
-        if pad {
+        if pad || phone {
             PadTintBackground(field: tintField)
-        } else if phone {
-            // Feltet over kortet (statuslinjen); fargen fra bildet ligger i kortet (phoneContent)
-            PhonePlex.statusZone.ignoresSafeArea()
         } else {
             pageBackground
         }
@@ -332,7 +328,10 @@ struct DetailView: View {
         if pad {
             AnyView(padContent(d))
         } else if phone {
-            AnyView(phoneContent(d))
+            GeometryReader { screen in
+                phoneContent(d, topInset: screen.safeAreaInsets.top)
+            }
+            .ignoresSafeArea(edges: .bottom)
         } else {
             AnyView(standardContent(d))
         }
@@ -546,12 +545,11 @@ struct DetailView: View {
     // MARK: iPhone (Plex-målene)
 
     /// Mål (pt, fra toppen av kortet) målt med PIL på eierens skjermbilder av Plex på en iPhone 17 Pro (1.12.2026).
-    /// Kortet starter under statuslinjen (den sikre sonen, 62 pt) med hjørner 40. Logoen (høyst 370 × 125, midtstilt) og
+    /// Knappene starter under statuslinjen. Logoen (høyst 370 × 125, midtstilt) og
     /// tittelen under den er bunnstilt 391,5 ned; metalinjen (S2 • E8, dato, lengde, aldersgrense i boks) 6 under,
     /// vurderingene 6 under den, «Se» (38 høy, full bredde) 23 under, de runde knappene (40 pt, 72 fra midte til midte)
     /// 16 under og teksten under knappene 5 under dem. Så omtalen, «Regissert av …» og tabellen.
     private enum PhoneDetailMetrics {
-        static let cardRadius: CGFloat = 40
         /// Så langt må siden dras ned fra toppen før slipp lukker den.
         static let dismissPull: CGFloat = 110
         static let titleBlockBottom: CGFloat = 391.5
@@ -582,16 +580,15 @@ struct DetailView: View {
     private var phoneIsFirst: Bool { (openedAtDepth ?? navigationDepth) <= 1 }
 
     /// iPhone: hele siden er et kort under statuslinjen. Toppen (med bildet) ruller med innholdet; fargefeltet ligger fast.
-    private func phoneContent(_ d: ItemDetail) -> some View {
+    private func phoneContent(_ d: ItemDetail, topInset: CGFloat) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    AnyView(phoneHeader(d))
+                    AnyView(phoneHeader(d, topInset: topInset))
                         // Kun terskelpasseringer skal oppdatere siden under rulling.
                         .onGeometryChange(for: ScrollZone.self) { geo in
                             let y = geo.frame(in: .named("phoneDetail")).minY
                             if y > PhoneDetailMetrics.dismissPull { return .armed }
-                            if y > 18 { return .pulling }
                             if y < -(PhoneDetailMetrics.titleBlockBottom - 50) { return .scrolled }
                             return .top
                         } action: { zone in
@@ -599,7 +596,6 @@ struct DetailView: View {
                             if past != phoneScrolled {
                                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { phoneScrolled = past }
                             }
-                            phonePullHintVisible = zone == .pulling || zone == .armed
                             phonePullArmed = zone == .armed
                             if #unavailable(iOS 18), zone == .armed { dismissFromPull() }
                         }
@@ -611,15 +607,20 @@ struct DetailView: View {
                 .skjoldLockScrollInsets()
             }
             .scrollIndicators(.hidden)
+            .scrollClipDisabled()
             .coordinateSpace(name: "phoneDetail")
             .modifier(PullToDismissRelease(armed: phonePullArmed) { dismissFromPull() })
             .task(id: d.id) { await scrollForLaunchHook(proxy) }
         }
-        .background { PadTintBackground(field: tintField) }
-        .overlay(alignment: .top) { AnyView(phoneTopBar(d)) }
-        .overlay(alignment: .top) { phonePullHint }
-        .clipShape(UnevenRoundedRectangle(topLeadingRadius: PhoneDetailMetrics.cardRadius,
-                                          topTrailingRadius: PhoneDetailMetrics.cardRadius, style: .continuous))
+        .overlay(alignment: .top) { AnyView(phoneTopBar(d, topInset: topInset)) }
+        .overlay(alignment: .top) {
+            PhoneStatusCap()
+                .frame(height: topInset + PhoneStatusCap.radius)
+                .offset(y: -topInset)
+                .opacity(topInset > 0 ? 1 : 0)
+                .accessibilityHidden(true)
+                .allowsHitTesting(false)
+        }
         .sensoryFeedback(.impact(weight: .light), trigger: phonePullArmed) { _, armed in armed }
         .ignoresSafeArea(edges: .bottom)
         .environment(\.layout, layout)
@@ -637,7 +638,7 @@ struct DetailView: View {
         proxy.scrollTo("phone-\(target)", anchor: .top)
     }
 
-    private enum ScrollZone: Equatable { case scrolled, top, pulling, armed }
+    private enum ScrollZone: Equatable { case scrolled, top, armed }
 
     private func dismissFromPull() {
         guard !phonePullDone else { return }
@@ -645,28 +646,15 @@ struct DetailView: View {
         dismiss()
     }
 
-    /// Liten pil øverst som dukker opp mens siden dras ned, og fylles når slipp vil lukke den.
-    private var phonePullHint: some View {
-        return Image(systemName: phonePullArmed ? "chevron.down.circle.fill" : "chevron.down")
-            .font(.system(size: 20, weight: .semibold))
-            .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.4), radius: 4, y: 1)
-            .opacity(phonePullHintVisible ? 1 : 0)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: phonePullHintVisible)
-            .padding(.top, 22)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-            .animation(.easeOut(duration: 0.15), value: phonePullArmed)
-    }
-
     /// ✕ (første side) eller ‹ og Cast i runde glassknapper; når siden er rullet: tittelen i midten og, på filmer og
     /// episoder, avspillingsknappen festet under den.
-    private func phoneTopBar(_ d: ItemDetail) -> some View {
+    private func phoneTopBar(_ d: ItemDetail, topInset: CGFloat) -> some View {
         let pinsPlay = d.type == .movie || d.type == .episode
         return ZStack(alignment: .top) {
             if phoneScrolled {
                 PhoneScrolledBand(color: tintField?.palette.topColor ?? .black,
-                                  height: pinsPlay && phonePinPlay ? 124 : 120)
+                                  height: topInset + (pinsPlay && phonePinPlay ? 124 : 120))
+                    .padding(.top, -topInset)
                     .transition(.opacity)
             }
             HStack(spacing: 0) {
@@ -716,7 +704,7 @@ struct DetailView: View {
         .skjoldGlass(.clear, in: Circle(), tint: PhoneDetailCircleButton.glassTint, interactive: true)
     }
 
-    private func phoneHeader(_ d: ItemDetail) -> some View {
+    private func phoneHeader(_ d: ItemDetail, topInset: CGFloat) -> some View {
         VStack(alignment: .center, spacing: 0) {
             AnyView(phoneTitleBlock(d))
                 .frame(maxWidth: .infinity)
@@ -751,8 +739,14 @@ struct DetailView: View {
         .padding(.horizontal, PhonePlex.gutter)
         .frame(maxWidth: .infinity)
         .background(alignment: .top) {
-            AnyView(phoneArtwork(d))
-                .allowsHitTesting(false)
+            // La bildet dekke statuslinjen også når rullevisningen fjærer ned.
+            GeometryReader { geo in
+                let pull = max(0, geo.frame(in: .named("phoneDetail")).minY)
+                let extra = topInset + pull
+                phoneArtwork(d, extraHeight: extra)
+                    .offset(y: -extra)
+            }
+            .allowsHitTesting(false)
         }
     }
 
@@ -812,9 +806,9 @@ struct DetailView: View {
     }
 
     /// Bildet øverst i kortet: hele bredden, 400 høyt, tonet ut nedover. Episoder viser seriens bilde dempet (Plex).
-    private func phoneArtwork(_ d: ItemDetail) -> some View {
+    private func phoneArtwork(_ d: ItemDetail, extraHeight: CGFloat) -> some View {
         PhoneDetailArtwork(url: model.api.imageURL(d.backdropUrl ?? d.thumbUrl ?? d.posterUrl, width: ImageWidth.backdrop),
-                           height: PhoneDetailMetrics.artHeight, dimmed: d.type == .episode)
+                           height: PhoneDetailMetrics.artHeight + extraHeight, dimmed: d.type == .episode)
     }
 
     /// «S2 • E8  30. nov. 2026  42m [TV-14]» / «2026  43m  Krim, Drama [TV-14]»: 14,5 pt hvitt, 9 mellom, midtstilt,
@@ -2510,6 +2504,48 @@ private struct ActionCircleBackground: ViewModifier {
 }
 
 #if os(iOS)
+/// Avrund kortet under statuslinjen i ro. Ved interaktiv zoom skal bare bildet følge fingeren.
+/// UIKit varsler også når sveipet avbrytes, før SwiftUI får onDisappear.
+private struct PhoneStatusCap: UIViewControllerRepresentable {
+    static let radius: CGFloat = 40
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {}
+
+    final class Controller: UIViewController {
+        private let cap = CAShapeLayer()
+
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            view.backgroundColor = .clear
+            cap.fillColor = UIColor(white: 0.07, alpha: 1).cgColor
+            cap.fillRule = .evenOdd
+            view.layer.addSublayer(cap)
+        }
+
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            let bounds = view.bounds
+            let radius = PhoneStatusCap.radius
+            let cutout = CGRect(x: 0, y: bounds.maxY - radius, width: bounds.width, height: radius * 2)
+            let path = UIBezierPath(rect: bounds)
+            path.append(UIBezierPath(roundedRect: cutout, cornerRadius: radius))
+            view.clipsToBounds = true
+            cap.path = path.cgPath
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            if transitionCoordinator?.isInteractive == true { view.isHidden = true }
+        }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            view.isHidden = false
+        }
+    }
+}
+
 /// Dra ned for å lukke: lukker når fingeren slippes mens siden er dratt langt nok ned (iOS 18+).
 private struct PullToDismissRelease: ViewModifier {
     let armed: Bool
