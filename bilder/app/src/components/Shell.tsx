@@ -294,7 +294,7 @@ function PhoneShell({ children }: { children: ReactNode }) {
       {skinne && !sel.active ? <TopBar sidemeny /> : null}
       <View style={{ flex: 1, flexDirection: 'row' }}>
         {skinne && !sel.active ? <AndroidSidemeny main={main} path={path} bredde={skinne} /> : null}
-        <View style={[{ flex: 1, marginLeft: sel.active ? skinne : 0 }, skinne ? { borderTopLeftRadius: 24, overflow: 'hidden' } : null]}>
+        <View style={[{ flex: 1, marginLeft: sel.active ? skinne : 0 }, skinne ? { overflow: 'hidden' } : null]}>
           <SidebarLayout.Provider value={!!skinne}>
             <SidepanelPlass.Provider value={plass}>
               <BottomInset.Provider value={skinne ? insets.bottom : BAR_H + bottom + 14}>{children}</BottomInset.Provider>
@@ -641,5 +641,5 @@ const g = StyleSheet.create({
   sideLiten: { height: sp.radLiten, borderRadius: sp.radLiten / 2 },
   sideOn: { backgroundColor: colors.accentSoft },
   group: { fontFamily: fonts.monoMedium, fontSize: 10.5, letterSpacing: 1.5, color: colors.faint, marginTop: space.lg, marginBottom: space.sm, paddingHorizontal: sp.innrykk },
-  main: { flex: 1, backgroundColor: colors.bg, borderRadius: 16, borderWidth: 1, borderColor: colors.line, overflow: 'hidden', marginRight: space.sm },
+  main: { flex: 1, backgroundColor: colors.bg, borderTopRightRadius: 16, borderBottomRightRadius: 16, borderBottomLeftRadius: 16, borderWidth: 1, borderColor: colors.line, overflow: 'hidden', marginRight: space.sm },
 });
