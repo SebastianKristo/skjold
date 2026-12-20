@@ -1,6 +1,6 @@
 {
   "name": "skjold-bilder",
-  "version": "0.2.18",
+  "version": "0.2.19",
   "main": "index.ts",
   "private": true,
   "scripts": {
