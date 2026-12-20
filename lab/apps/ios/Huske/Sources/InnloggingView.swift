@@ -28,7 +28,11 @@ struct InnloggingView: View {
         ZStack {
             HuskeBakgrunn().overlay { Image("FjordInnlogging").resizable().scaledToFill().opacity(0.23).ignoresSafeArea().allowsHitTesting(false) }
             GeometryReader { vindu in
+                #if os(iOS)
                 let delt = UIDevice.current.userInterfaceIdiom == .pad && vindu.size.width >= 800
+                #else
+                let delt = vindu.size.width >= 800
+                #endif
                 let oppsett = delt ? AnyLayout(HStackLayout(spacing: 40)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 18))
                 ScrollView {
                     oppsett {
@@ -242,15 +246,13 @@ struct InnloggingView: View {
     }
 }
 
-#if os(iOS)
 private struct FjordGlass: View {
     var body: some View {
         let form = RoundedRectangle(cornerRadius: 32, style: .continuous)
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, macOS 26.0, *) {
             Color.clear.glassEffect(.regular, in: form)
         } else {
             form.fill(.regularMaterial)
         }
     }
 }
-#endif
