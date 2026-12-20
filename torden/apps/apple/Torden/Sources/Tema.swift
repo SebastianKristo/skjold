@@ -259,7 +259,19 @@ struct Avatar: View {
             }
         }
         .frame(width: storrelse, height: storrelse)
-        .overlay { if bruker?.via == "skjold" { Circle().stroke(T.gullLys, lineWidth: 1.5).padding(-2.5) } }
+        .overlay {
+            if bruker?.via == "skjold" {
+                let farger = ["#f0c46a", "#e0705a", "#b04a9a", "#7a8cff", "#5fb3a1"]
+                ZStack {
+                    ForEach(farger.indices, id: \.self) { i in
+                        Circle().trim(from: 0, to: 65 / 360)
+                            .stroke(Color(hex: farger[i]), style: StrokeStyle(lineWidth: storrelse / 20, lineCap: .round))
+                            .rotationEffect(.degrees(Double(i) * 72 - 122.5))
+                    }
+                }
+                .padding(-storrelse / 14)
+            }
+        }
         .accessibilityHidden(true)
     }
 }

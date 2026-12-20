@@ -1,5 +1,11 @@
 # Skjold Torden – nytt
 
+## 0.10.17 (20.12.2026) · Nye innstillinger på iPhone og iPad
+
+- **Innstillinger.** Søk etter valg på iPhone, eller bruk sidemenyen på iPad. Skjold Cloud-profilen har fått en farget ring.
+- **Utseende.** Velg tema og farge for innstillingene. Prøv kompakt værvisning, slå av bakgrunnsanimasjoner eller skjul «Føles som» i toppen.
+- **Værkart.** Velg kartlag i innstillingene. Fullskjermskartet husker siste valg.
+
 ## 0.10.16 (20.12.2026) · Android-værsiden
 
 - **Android.** Ny stedsvelger med Skjold-profil og en egen søkeknapp i hjørnet; ryddige innstillinger. Mer kompakte målefelt, stor temperatur, timekort og opptil ti dagskort.

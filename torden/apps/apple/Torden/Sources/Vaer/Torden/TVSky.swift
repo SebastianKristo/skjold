@@ -1050,6 +1050,7 @@ struct TVSkyVisning: View {
     /// 15 bilder i sekundet i stedet for 30 (mens værsiden rulles), så rullingen får mer av tiden.
     var sakte: Bool = false
 
+    @AppStorage("torden.animer") private var animer = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
     /// Står stille under ark og fullskjerm i Torden.
@@ -1072,8 +1073,8 @@ struct TVSkyVisning: View {
     }
 
     var body: some View {
-        let paused: Bool = reduceMotion || phase != .active || !synlig || tordenPause || stilleEkstra
-        let rolig: Bool = reduceMotion
+        let paused: Bool = !animer || reduceMotion || phase != .active || !synlig || tordenPause || stilleEkstra
+        let rolig: Bool = !animer || reduceMotion
         let nokkel: String = valg.teksturNokkel
         let bilder: TVSkyFerdig? = ferdigNokkel == nokkel ? ferdig : TVSkyLager.hent(nokkel)
         let klar: Date = klarTid

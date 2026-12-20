@@ -19,7 +19,9 @@ struct TVSide: View, Equatable {
     /// så selve siden tegnes ikke på nytt mens du ruller.
     @State private var rullPos: TVRull = TVRull()
 
-    private let hodeHoyde: CGFloat = 300
+    @AppStorage("torden.visFoles") private var visFoles = true
+    @AppStorage("torden.kompakt") private var kompakt = false
+    private var hodeHoyde: CGFloat { 300 - (kompakt ? 22 : 0) - (visFoles ? 0 : 22) }
 
     /// Siden er den samme så lenge stedet er det samme. Handlingene (apne …) endrer bare tilstand hos forelderen og er
     /// like hver gang. Da slipper alle sidene å bygges på nytt når et ark åpnes eller lukkes, eller når en melding vises.
@@ -34,7 +36,7 @@ struct TVSide: View, Equatable {
             ScrollView {
                 // Leseren lar dagslista holde en dag på skjermen når en annen dag over den lukkes.
                 ScrollViewReader { leser in
-                    VStack(spacing: 12) {
+                    VStack(spacing: kompakt ? 6 : 12) {
                         hode(w)
                         if let w {
                             if data.feil[sted.id] != nil {
@@ -121,10 +123,12 @@ struct TVSide: View, Equatable {
             Text(w.map { "H:\(TVF.gradValgfri($0.hi))  L:\(TVF.gradValgfri($0.lo))" } ?? " ").font(.system(size: 20, weight: .semibold))
                 .wrapFade(rullPos, over: 110)
             // «Føles som» (vindavkjøling og fuktighet), litt dempet under H og L.
-            Text(w.map { "Føles som \(TVF.grad($0.feels))" } ?? " ").font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.8))
-                .padding(.top, 2)
-                .wrapFade(rullPos, over: 90)
+            if visFoles {
+                Text(w.map { "Føles som \(TVF.grad($0.feels))" } ?? " ").font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.8))
+                    .padding(.top, 2)
+                    .wrapFade(rullPos, over: 90)
+            }
         }
         // Ingen skygge her: skyggen måtte regnes ut på nytt for hver frame mens teksten toner ut og krymper.
         .frame(maxWidth: .infinity)

@@ -104,10 +104,16 @@ struct TVStedsliste: View {
             .environment(store)
             .environment(torden)
         }
+        #if targetEnvironment(macCatalyst)
         .sheet(isPresented: $visMer) {
             TordenInnstillingerArk().presentationDetents([.large])
                 .environment(store).environment(torden)
         }
+        #else
+        .fullScreenCover(isPresented: $visMer) {
+            TordenInnstillingerArk().environment(store).environment(torden)
+        }
+        #endif
         .fullScreenCover(isPresented: $visForrige) {
             PaperWeatherView()
                 .overlay(alignment: .topLeading) {

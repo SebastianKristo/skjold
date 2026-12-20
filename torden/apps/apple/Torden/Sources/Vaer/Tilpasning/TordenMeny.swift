@@ -100,6 +100,7 @@ struct TordenMenySeksjon: View {
 
 /// Tordens egen innstillingsside. Steder velges i hovedlista; alle de øvrige
 /// handlingene fra den gamle, kopierte Steder-menyen er tilgjengelige her.
+#if targetEnvironment(macCatalyst)
 struct TordenInnstillingerArk: View {
     @Environment(Store.self) private var lab
     @Environment(TordenStore.self) private var torden
@@ -335,6 +336,8 @@ struct TordenInnstillingerArk: View {
         }
     }
 }
+
+#endif
 
 private extension View {
     func menyRad() -> some View {
