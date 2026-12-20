@@ -24,6 +24,13 @@ data class Nyhet(
 object HvaErNytt {
     val NYHETER: List<Nyhet> = listOf(
         Nyhet(
+            id = "automatiske-oppdateringer",
+            versjon = "",
+            tittel = "Oppdateringer i bakgrunnen",
+            tekst = "På Android 12 og nyere oppdaterer Torget nå installerte apper på nett uten datatak. Du kan slå det av på forsiden. Krever Android et trykk, får du et varsel.",
+            illustrasjon = "torget-kort",
+        ),
+        Nyhet(
             id = "oppdater-alle-uten-ekstra-trykk",
             versjon = "",
             tittel = "Oppdater alle med ett trykk",

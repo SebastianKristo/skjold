@@ -15,6 +15,18 @@ class StatusTest {
         versjonskode = 3654281, sha256 = "cd".repeat(32), sertifikat = nokkel, storrelse = 54_990_798,
     )
 
+    @Test fun automatikkKreverNyereByggOgKjentSignatur() {
+        val gammel = Installert(1, sertifikater = setOf(nokkel))
+        assertTrue(Status.kanAutooppdatere(drive, gammel))
+        assertFalse(Status.kanAutooppdatere(drive, null))
+        assertFalse(Status.kanAutooppdatere(drive, Installert(1)))
+        assertFalse(Status.kanAutooppdatere(drive.copy(sha256 = "../x"), gammel))
+        assertFalse(Status.kanAutooppdatere(drive.copy(sertifikat = null), gammel))
+        assertFalse(Status.kanAutooppdatere(drive.copy(sertifikat = "ef".repeat(32)), gammel))
+        assertFalse(Status.kanAutooppdatere(drive, gammel.copy(versjonskode = drive.versjonskode)))
+        assertFalse(Status.kanAutooppdatere(drive, gammel.copy(versjonskode = drive.versjonskode + 1)))
+    }
+
     @Test fun installerNaarIkkeInstallert() = assertEquals(Knapp.Installer, Status.knapp(drive, null))
 
     @Test fun kommerUtenApk() = assertEquals(Knapp.Kommer, Status.knapp(drive.copy(kommer = true), null))

@@ -44,6 +44,12 @@ object Status {
     fun oppdateringer(apper: List<KatalogApp>, installert: Map<String, Installert>): List<KatalogApp> =
         apper.filter { knapp(it, installert[it.pakke]) == Knapp.Oppdater }
 
+    /** Automatikk krever en kjent signatur på både den installerte og den nye versjonen. */
+    fun kanAutooppdatere(app: KatalogApp, installert: Installert?): Boolean =
+        installert != null && knapp(app, installert) == Knapp.Oppdater &&
+            app.sha256?.matches(Regex("[a-fA-F0-9]{64}")) == true &&
+            app.sertifikat?.lowercase()?.let { it.matches(Regex("[a-f0-9]{64}")) && it in installert.sertifikater } == true
+
     /** «58,1 MB», «812 kB». */
     fun storrelse(bytes: Long): String = when {
         bytes <= 0 -> ""

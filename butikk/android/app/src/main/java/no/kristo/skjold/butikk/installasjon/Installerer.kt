@@ -17,6 +17,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import no.kristo.skjold.butikk.data.Butikk
 import no.kristo.skjold.butikk.data.Nett
@@ -53,8 +57,10 @@ class Installerer(private val ctx: Context, private val butikk: Butikk) {
     /** Det som skjer med hver app (nøkkel: pakkenavnet). Tomt = ingenting. */
     val jobber: StateFlow<Map<String, Jobb>> = _jobber
 
+    private val installasjonsLaas = Mutex()
+
     init {
-        omraade.launch { for (jobb in ko) kjor(jobb.app, jobb.bareHent) }
+        omraade.launch { for (jobb in ko) installasjonsLaas.withLock { kjor(jobb.app, jobb.bareHent) } }
     }
 
     /** Har Torget lov til å installere apper? (Innstillinger → Apper → Skjold Torget → Installer ukjente apper.) */
@@ -69,6 +75,7 @@ class Installerer(private val ctx: Context, private val butikk: Butikk) {
     }
 
     /** Legg appen i køen. Gjør ingenting hvis den alt er i gang. */
+    @Synchronized
     fun installer(app: KatalogApp, bareHent: Boolean = false) {
         if (!app.kanInstalleres || app.sha256?.matches(Regex("[a-fA-F0-9]{64}")) != true) return
         val naa = _jobber.value[app.pakke]
@@ -80,6 +87,40 @@ class Installerer(private val ctx: Context, private val butikk: Butikk) {
     /** «Oppdater alle»: Torget selv sist (den avslutter seg selv når den oppdateres). */
     fun installerAlle(apper: List<KatalogApp>) {
         apper.sortedBy { it.selv }.forEach { installer(it) }
+    }
+
+    private fun tillatt(app: KatalogApp): Boolean {
+        if (Build.VERSION.SDK_INT < 31 || !butikk.automatisk || !harTillatelse()) return false
+        val pm = ctx.packageManager
+        if (!Status.kanAutooppdatere(app, Butikk.lesInstallert(pm, app.pakke))) return false
+        if (app.pakke == ctx.packageName) return true
+        val kilde = pm.getInstallSourceInfo(app.pakke)
+        val eier = if (Build.VERSION.SDK_INT >= 34) kilde.updateOwnerPackageName else null
+        return (eier ?: kilde.installingPackageName) == ctx.packageName
+    }
+
+    /** WorkManager venter på Androids svar. Ingen aktivitet eller manuell reserveflyt i bakgrunnen. */
+    suspend fun autooppdater(app: KatalogApp) = installasjonsLaas.withLock {
+        if (!tillatt(app)) return@withLock
+        synchronized(this) {
+            if (jobber.value[app.pakke] != null) return@withLock
+            sett(app.pakke, Jobb.Laster(0f))
+        }
+        val fil = File(ctx.cacheDir, "apk/auto-${app.sha256}.apk")
+        try {
+            fil.parentFile?.mkdirs()
+            val jobb = currentCoroutineContext()
+            lastNed(app, fil) { jobb.ensureActive(); check(butikk.automatisk) }
+            kontrollerBygg(app, fil)
+            jobb.ensureActive()
+            if (!tillatt(app)) return@withLock
+            sett(app.pakke, Jobb.Installeres)
+            installerMedSesjon(app, fil, bakgrunn = true)
+        } finally {
+            fil.delete()
+            glem(app.pakke)
+            butikk.lesInstallerte()
+        }
     }
 
     fun glem(pakke: String) = _jobber.update { it - pakke }
@@ -185,7 +226,7 @@ class Installerer(private val ctx: Context, private val butikk: Butikk) {
     fun erKlar(app: KatalogApp) = _klare.value[app.pakke] == app.sha256 &&
         File(ctx.cacheDir, "apk/${app.sha256}.apk").exists()
 
-    private fun lastNed(app: KatalogApp, fil: File): File {
+    private fun lastNed(app: KatalogApp, fil: File, sjekk: () -> Unit = {}): File {
         fil.parentFile?.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 3600_000L }
             ?.forEach { it.delete() }
         val c = Nett.aapne(app.apk!!, lesetid = 60_000)
@@ -200,6 +241,7 @@ class Installerer(private val ctx: Context, private val butikk: Butikk) {
                     while (true) {
                         val n = inn.read(buf)
                         if (n < 0) break
+                        sjekk()
                         ut.write(buf, 0, n)
                         sha.update(buf, 0, n)
                         sum += n
@@ -229,7 +271,7 @@ class Installerer(private val ctx: Context, private val butikk: Butikk) {
     }
 
     /** Skriv APK-en inn i en sesjon og vent på svaret (bekreftelsen vises av [InstallSvar]). */
-    private suspend fun installerMedSesjon(app: KatalogApp, apk: File): Svar {
+    private suspend fun installerMedSesjon(app: KatalogApp, apk: File, bakgrunn: Boolean = false): Svar {
         val pi = ctx.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(app.pakke)
@@ -245,11 +287,18 @@ class Installerer(private val ctx: Context, private val butikk: Butikk) {
                     apk.inputStream().use { it.copyTo(ut, 256 * 1024) }
                     s.fsync(ut)
                 }
+                currentCoroutineContext().ensureActive()
+                if (bakgrunn) check(tillatt(app))
                 val flagg = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
                 val tilbake = PendingIntent.getBroadcast(
-                    ctx, id, Intent(ctx, InstallSvar::class.java).setAction(HANDLING).setPackage(ctx.packageName), flagg,
+                    ctx, id, Intent(ctx, InstallSvar::class.java).setAction(if (bakgrunn) BAKGRUNN else HANDLING)
+                        .setPackage(ctx.packageName), flagg,
                 )
                 s.commit(tilbake.intentSender)
+            }
+            if (bakgrunn) return withTimeoutOrNull(90_000L) { svar.await() } ?: run {
+                runCatching { pi.abandonSession(id) }
+                Svar(PackageInstaller.STATUS_FAILURE_ABORTED, null)
             }
             // Brukeren kan la bekreftelsen stå lenge. Etter 15 minutter gir vi opp å vente (sesjonen lever videre).
             return withTimeoutOrNull(15 * 60_000L) { svar.await() }
@@ -277,6 +326,7 @@ class Installerer(private val ctx: Context, private val butikk: Butikk) {
     }
 
     companion object {
+        const val BAKGRUNN = "no.kristo.skjold.butikk.BAKGRUNN"
         const val HANDLING = "no.kristo.skjold.butikk.INSTALLASJON"
         @Volatile var gjeldende: Installerer? = null
     }
