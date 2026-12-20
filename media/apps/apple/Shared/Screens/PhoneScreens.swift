@@ -2672,13 +2672,21 @@ private struct CollapsingCalendar<Header: View, Grid: View, Releases: View>: Vie
     @State private var viewport: CGFloat = 0
 
     var body: some View {
+        GeometryReader { geometry in
+            // La både rulleflaten og toppmasken gå bak fanelinjen. Bare siste rad trenger bunnmargen.
+            releaseList(bottomInset: geometry.safeAreaInsets.bottom)
+                .ignoresSafeArea(.container, edges: .bottom)
+        }
+    }
+
+    private func releaseList(bottomInset: CGFloat) -> some View {
         ScrollView {
             releases
                 .padding(.horizontal, 4)
                 // Også korte lister må kunne rulle hele datodelen bort.
-                .frame(minHeight: max(0, viewport - 40), alignment: .top)
+                .frame(minHeight: max(0, viewport - bottomInset - 40), alignment: .top)
                 .padding(.top, dateHeight + 16)
-                .padding(.bottom, 24)
+                .padding(.bottom, bottomInset + 24)
                 .onGeometryChange(for: CGFloat.self) { geo in
                     min(dateHeight, max(0, -geo.frame(in: .named("calendarList")).minY))
                 } action: { hiddenHeight = $0 }
