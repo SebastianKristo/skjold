@@ -1,9 +1,9 @@
 import { quickGrid } from '../../../src/brettLayout';
 import { useLibraryVersion } from '../../../src/libraryVersion';
-import { useContentWidth } from '../../../src/components/Shell';
+import { AndroidTopBarVisible, useContentWidth } from '../../../src/components/Shell';
 import { go, goTab } from '../../../src/nav';
 import { pickPlaylist } from '../../../src/pickPlaylist';
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { getItem, setItem } from '../../../src/storage';
 import { showMenu } from '../../../src/components/Menu';
 import { setWidgetRecent } from '../../../src/widgets';
@@ -42,6 +42,8 @@ export default function Home() {
   const now = useQuery(() => api.now().catch(() => null), []);
   const newEps = [...(pods.data?.inProgress ?? []), ...(pods.data?.latest ?? []).filter((e) => !pods.data?.inProgress.some((x) => x.guid === e.guid))].slice(0, 12);
   const contentW = useContentWidth();
+  const rail = useContext(AndroidTopBarVisible);
+  const grid = quickGrid(contentW, Platform.OS === 'android', Platform.OS === 'android' ? rail : wide);
   const year = new Date().getFullYear();
   // Recap vises i desember og januar, som Spotify Wrapped.
   const month = new Date().getMonth();
@@ -148,7 +150,7 @@ export default function Home() {
       {home.error && !d ? <ErrorView message={home.error} onRetry={home.reload} /> : null}
 
       {d && filter === 'alt' && quick.length ? (
-        <QuickPages tracks={quick} extras={quickExtras} onSwap={swapQuick} width={contentW} />
+        <QuickPages key={`${grid.columns}-${grid.rowsPer}`} tracks={quick} extras={quickExtras} onSwap={swapQuick} grid={grid} />
       ) : null}
 
       {d && filter === 'alt' ? <NowShelf data={now.data} wide={wide} size={cardSize} /> : null}
@@ -230,15 +232,15 @@ export default function Home() {
   );
 }
 
-/** Snarveier i sider à 3×2 som man sveiper mellom, med prikker under. */
+/** Snarveier i sider som man sveiper mellom, med prikker under. */
 type QuickExtra = { kind: 'playlist' | 'album'; id: string; title: string; coverId?: string | null };
 
-function QuickPages({ tracks, extras, width, onSwap }: { tracks: Track[]; extras: QuickExtra[]; width: number; onSwap?: (id: string) => void }) {
+function QuickPages({ tracks, extras, grid, onSwap }: { tracks: Track[]; extras: QuickExtra[]; grid: ReturnType<typeof quickGrid>; onSwap?: (id: string) => void }) {
   const [page, setPage] = useState(0);
-  const { rowsPer, gap, tile, pageWidth } = quickGrid(width, Platform.OS === 'android', useIsWide());
-  const per = rowsPer * 3;
+  const { columns, rowsPer, gap, tile, pageWidth } = grid;
+  const per = rowsPer * columns;
   const pages: (Track | QuickExtra)[][] = [];
-  // Hver side (3 × 3 som i YouTube Music): åtte sanger og én spilleliste eller ett album (annenhver).
+  // Veksle mellom spilleliste og album blant sangene på hver side.
   const pl = extras.filter((x) => x.kind === 'playlist');
   const al = extras.filter((x) => x.kind === 'album');
   const mixed: (Track | QuickExtra)[][] = [];
@@ -265,13 +267,12 @@ function QuickPages({ tracks, extras, width, onSwap }: { tracks: Track[]; extras
       >
         {pages.map((p, i) => (
           <View key={i} style={{ width: pageWidth, gap }}>
-            {/* Rader à tre (ikke flexWrap): da kan avrunding aldri skyve den tredje flisen ned. */}
-            {[p.slice(0, 3), p.slice(3, 6), p.slice(6, 9)].slice(0, rowsPer).filter((r) => r.length).map((row, ri) => (
-            <View key={ri} style={{ flexDirection: 'row', gap }}>
-            {row.map((t) => ('kind' in t
-              ? <CollectionTile key={`${t.kind}-${t.id}`} item={t} size={tile} onSwap={t.kind === 'playlist' ? onSwap : undefined} />
-              : <QuickTile key={t.id} track={t} size={tile} onPress={() => player.playList(tracks, Math.max(0, tracks.indexOf(t)))} />))}
-            </View>
+            {Array.from({ length: Math.ceil(p.length / columns) }, (_, ri) => (
+              <View key={ri} style={{ flexDirection: 'row', gap }}>
+                {p.slice(ri * columns, (ri + 1) * columns).map((t) => ('kind' in t
+                  ? <CollectionTile key={`${t.kind}-${t.id}`} item={t} size={tile} onSwap={t.kind === 'playlist' ? onSwap : undefined} />
+                  : <QuickTile key={t.id} track={t} size={tile} onPress={() => player.playList(tracks, Math.max(0, tracks.indexOf(t)))} />))}
+              </View>
             ))}
           </View>
         ))}

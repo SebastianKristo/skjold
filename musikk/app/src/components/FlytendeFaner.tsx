@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { androidNavHoyde, faneVisning } from '../brettLayout';
 import { select } from '../haptics';
-import { radius } from '../theme';
+import { colors, radius } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { Pressable } from './Trykk';
 import { T } from './ui';
 
 type Fane = { label: string; icon: IconName };
 export const flytendeBredde = { width: '94%', maxWidth: 540, alignSelf: 'center' } as const;
-export const fanefarger = { flate: '#111619', markert: '#2B404B', lys: '#BAD4E4', dempet: '#AFB6BE', sok: '#E1E7EE' } as const;
+export const fanefarger = { flate: '#111619', markert: '#362120', lys: colors.accent, dempet: '#AFB6BE', sok: '#E1E7EE' } as const;
 const { flate, markert, lys, dempet } = fanefarger;
 
 export function FlytendeFaner({ faner, aktiv, velg }: {

@@ -164,7 +164,7 @@ function PhoneShell({ children }: { children: ReactNode }) {
 }
 
 // ---------- Android: Material 3 Expressive ----------
-const M3 = { container: '#1B282F', variant: fanefarger.lys, accent: '#A9D3E8' };
+const M3 = { container: colors.surface2, variant: colors.textDim, accent: colors.accent };
 const M3_MINI = 64;
 export const AndroidTopBarVisible = createContext(false);
 
@@ -199,7 +199,7 @@ function AndroidShell({ children }: { children: ReactNode }) {
         )}
         <View style={{ flex: 1, flexDirection: 'row' }}>
           {rail && <M3NavRail width={railWidth} />}
-          <View style={[{ flex: 1, backgroundColor: colors.bg }, rail && { borderTopLeftRadius: 24, overflow: 'hidden' }]}>
+          <View style={[{ flex: 1, backgroundColor: colors.bg }, rail && { overflow: 'hidden' }]}>
             <SafeAreaInsetsContext.Provider value={innerInsets}>
               <MainWidth.Provider value={contentWidth}>
                 <BottomInset.Provider value={inset}>{children}</BottomInset.Provider>
