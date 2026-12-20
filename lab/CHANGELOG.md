@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.36] – 20.12.2026 · Raskere svar fra Strata
+- I rask modus velger Glimt verktøy med lokale regler. Strata kan begynne å svare med én gang. Du kan fortsatt velge nettsøk eller slå på tenkemodus.
+
 ## [5.10.35] – 20.12.2026 · Raskere kvitteringer
 - «Legg i Økonomi» gjenbruker kvitteringen fra Glimt. Flere trykk på samme vedlegg gir én post til gjennomgang. Strata bruker en kortere feltbeskrivelse og kontrollerer fortsatt hele svaret.
 
