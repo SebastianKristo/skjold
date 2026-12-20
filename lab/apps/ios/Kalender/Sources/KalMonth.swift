@@ -10,7 +10,7 @@ struct KalMonthView: View {
     @Environment(\.kalPageAnchor) private var pageAnchor: String?
     @MainActor private var s: KalStore { KalStore.shared }
 
-    @AppStorage("kal.monthAgenda") private var agenda = true
+    @AppStorage("kal.monthAgenda") private var agenda = false
     @Environment(\.kalPad42) private var pad
     @Environment(\.kalFull43) private var hasPane
 
@@ -151,14 +151,14 @@ struct KalMonthDay: View {
 
     private func compactDay(_ list: [KalEvent]) -> some View {
         let selected = key == s.anchor
-        let color = today ? t.red : t.ink
+        let tile = RoundedRectangle(cornerRadius: 8)
         return VStack(spacing: 3) {
             Text(String(KalD.dayOfMonth(day)))
                 .font(.subheadline.weight(selected || today ? .bold : .medium))
-                .foregroundStyle(selected ? t.bg : (today || sunday ? t.sunday : t.ink))
+                .foregroundStyle(today ? Color.white : (selected || sunday ? t.sunday : t.ink))
                 .frame(width: 28, height: 28)
-                .background(selected ? color : Color.clear, in: Circle())
-                .overlay(Circle().stroke(today && !selected ? t.acc : Color.clear))
+                .background { if today { tile.fill(t.red.gradient) } }
+                .overlay(tile.stroke(selected && !today ? t.acc : Color.clear, lineWidth: 1.5))
             HStack(spacing: 2) {
                 ForEach(list.prefix(3)) { event in
                     Circle().fill(t.calColor(KalFag37.tint(s.cal(event.cal), event))).frame(width: 5, height: 5)
@@ -211,8 +211,8 @@ struct KalMonthDay: View {
         return Text(String(KalD.dayOfMonth(day))).font(KalFont.ui(12, .bold))
             .foregroundStyle(fg)
             .frame(width: 22, height: 22)
-            .background(Circle().fill(fill))
-            .overlay(Circle().strokeBorder(ring, lineWidth: 1.5))
+            .background(RoundedRectangle(cornerRadius: 6).fill(fill.gradient))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(ring, lineWidth: 1.5))
     }
 }
 
@@ -378,7 +378,6 @@ struct KalSelectedDay: View {
                 if s.on(key).isEmpty {
                     Button { s.newOn44(day: key) } label: {
                         HStack(spacing: 16) {
-                            KalBear(size: 66)
                             VStack(alignment: .leading, spacing: 5) {
                                 Text("Ingen planer").font(.headline).foregroundStyle(t.ink)
                                 Text("Legg til en hendelse").font(.subheadline).foregroundStyle(t.acc)

@@ -63,6 +63,7 @@ struct KalTop44: View {
                 KalTitleView44(h: h)
                 Spacer(minLength: 0)
                 KalTopActions44(tier: tier)
+                KalCloudProfile()
             }
             HStack(spacing: 4) {
                 KalTopNav44(tier: tier, nav: s.view != "liste")
@@ -78,7 +79,6 @@ struct KalTop44: View {
                             Text(KalWide43.names[key] ?? key).tag(key)
                         }
                     }
-                    Button("Innstillinger") { s.settingsOpen = true }
                 } label: {
                     Image(systemName: "rectangle.split.3x1").foregroundStyle(t.ink)
                         .frame(width: 44, height: 44)

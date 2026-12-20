@@ -111,42 +111,72 @@ fun MonthView(vm: KalVm, anker: LocalDate = vm.a) {
     val nw = (no.kristo.kalender.daysBetween(st, f) + dim + 6) / 7
     val mx = 4 // Android: opptil fire chips per dag (iOS tre).
     val wl = if (sun) listOf("S") + WL.dropLast(1) else WL
-    Column(Modifier.fillMaxSize().padding(start = 6.dp, end = 6.dp, bottom = 4.dp)) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 5.dp)) {
-            // Prompt 35: ukenummer tydeligere – IBM Plex Mono 800, full tekstfarge, uten brikke; kolonnen 26 dp.
-            if (vm.sw) Box(Modifier.width(26.dp), contentAlignment = Alignment.Center) { Tx("U", monoX(KType.caption, k.ink)) }
-            wl.forEachIndexed { i, l -> Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Tx(l, man(KType.caption, FontWeight.Bold, if (i == (if (sun) 0 else 6)) k.sun else k.mut)) } }
-        }
-        for (w in 0 until nw) {
-            val d0 = st.plusDays(7L * w)
-            Row(Modifier.fillMaxWidth().weight(1f).drawBehind { drawLine(k.line, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }) {
-                if (vm.sw) Box(Modifier.width(26.dp).padding(top = 6.dp), contentAlignment = Alignment.TopCenter) { Tx("${no.kristo.kalender.wkNo35(d0, sun)}", monoX(KType.footnote, k.ink)) }
-                for (i in 0 until 7) {
-                    val d = d0.plusDays(i.toLong())
-                    // Prompt 42: tre eller flere trekk samme dag blir én chip «3 trekk · 627 kr».
-                    val L = no.kristo.kalender.Ab42.collapse(by[d].orEmpty())
-                    val inM = d.monthValue == A.monthValue
-                    val td = d == T
-                    val cut = if (L.size > mx) mx - 1 else mx
-                    val wx = vm.wxOf(d)
-                    Column(
-                        Modifier.weight(1f).fillMaxHeight().alpha(if (inM) 1f else .38f).background(if (td) Red.copy(alpha = .06f) else Color.Transparent)
-                            // Prompt 44: trykk → uke (ikke rett etter et sveip), hold inne → «Ny hendelse» den dagen (lett vibrasjon).
-                            .dayGesture44(vm, d, longDate(d)).padding(start = 2.dp, end = 2.dp, top = 3.dp, bottom = 2.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 1.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            // Prompt 43: valgt dag i «Full skjerm» (dagspanelet til høyre) har svart ring.
-                            Box(Modifier.size(22.dp).clip(CircleShape).background(if (td) Red else Color.Transparent)
-                                .then(if (vm.full43 && d == A && !td) Modifier.border(1.5.dp, k.ink, CircleShape) else Modifier), contentAlignment = Alignment.Center) {
-                                Tx("${d.dayOfMonth}", man(KType.footnote, FontWeight.Bold, if (td) Color.White else if (d.jsDay == 0) k.sun else k.ink))
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val agendaHeight = minOf(240.dp, maxHeight - (nw * 42 + 28).dp)
+        val agenda = !vm.full43 && vm.showAgenda && agendaHeight >= 116.dp
+        Column(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxWidth().weight(1f).padding(start = 6.dp, end = 6.dp, bottom = 4.dp)) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 5.dp)) {
+                    // Prompt 35: ukenummer tydeligere – IBM Plex Mono 800, full tekstfarge, uten brikke; kolonnen 26 dp.
+                    if (vm.sw) Box(Modifier.width(26.dp), contentAlignment = Alignment.Center) { Tx("U", monoX(KType.caption, k.ink)) }
+                    wl.forEachIndexed { i, l -> Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Tx(l, man(KType.caption, FontWeight.Bold, if (i == (if (sun) 0 else 6)) k.sun else k.mut)) } }
+                }
+                for (w in 0 until nw) {
+                    val d0 = st.plusDays(7L * w)
+                    Row(Modifier.fillMaxWidth().weight(1f).drawBehind { drawLine(k.line, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }) {
+                        if (vm.sw) Box(Modifier.width(26.dp).padding(top = 6.dp), contentAlignment = Alignment.TopCenter) { Tx("${no.kristo.kalender.wkNo35(d0, sun)}", monoX(KType.footnote, k.ink)) }
+                        for (i in 0 until 7) {
+                            val d = d0.plusDays(i.toLong())
+                            // Prompt 42: tre eller flere trekk samme dag blir én chip «3 trekk · 627 kr».
+                            val L = no.kristo.kalender.Ab42.collapse(by[d].orEmpty())
+                            val inM = d.monthValue == A.monthValue
+                            val td = d == T
+                            val cut = if (L.size > mx) mx - 1 else mx
+                            val wx = vm.wxOf(d)
+                            Column(
+                                Modifier.weight(1f).fillMaxHeight().alpha(if (inM) 1f else .38f).background(if (td) Red.copy(alpha = .06f) else Color.Transparent)
+                                    // Prompt 44: trykk → uke (ikke rett etter et sveip), hold inne → «Ny hendelse» den dagen (lett vibrasjon).
+                                    .dayGesture44(vm, d, longDate(d), agenda).padding(start = 2.dp, end = 2.dp, top = 3.dp, bottom = 2.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 1.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (agenda) Arrangement.Center else Arrangement.SpaceBetween) {
+                                    // Prompt 43: valgt dag i «Full skjerm» (dagspanelet til høyre) har svart ring.
+                                    val tile = RoundedCornerShape(7.dp)
+                                    Box(Modifier.size(if (agenda) 28.dp else 22.dp).clip(tile)
+                                        .then(if (td) Modifier.background(todayBrush()) else Modifier)
+                                        .then(if ((vm.full43 || agenda) && d == A && !td) Modifier.border(1.5.dp, k.acc, tile) else Modifier), contentAlignment = Alignment.Center) {
+                                        Tx("${d.dayOfMonth}", man(KType.footnote, FontWeight.Bold, if (td) Color.White else if (d.jsDay == 0) k.sun else k.ink))
+                                    }
+                                    if (!agenda && wx != null && inM) WxIcon(wx, 12.dp)
+                                }
+                                // Prompt 44: trykk på en hendelse i måneden åpner detaljarket (ikke uke).
+                                if (agenda) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally)) {
+                                        L.take(3).forEach { (e, _) -> Dot(vm.cal(e.cal).col, 5.dp) }
+                                    }
+                                } else L.take(cut).forEach { (e, _) -> EvChip(vm, e, 9.5f) { if (!vm.swRecent44) vm.openEv(e) } }
+                                if (!agenda && L.size > mx) Tx("+${L.size - cut}", man(KType.caption, FontWeight.Bold, k.mut), Modifier.padding(horizontal = 4.dp))
                             }
-                            if (wx != null && inM) WxIcon(wx, 12.dp)
                         }
-                        // Prompt 44: trykk på en hendelse i måneden åpner detaljarket (ikke uke).
-                        L.take(cut).forEach { (e, _) -> EvChip(vm, e, 9.5f) { if (!vm.swRecent44) vm.openEv(e) } }
-                        if (L.size > mx) Tx("+${L.size - cut}", man(KType.caption, FontWeight.Bold, k.mut), Modifier.padding(horizontal = 4.dp))
                     }
+                }
+            }
+            if (agenda) androidx.compose.runtime.key(A) {
+                Column(Modifier.fillMaxWidth().height(agendaHeight).padding(horizontal = 10.dp)
+                    .clip(RoundedCornerShape(22.dp)).background(k.card).verticalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 6.dp)) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).tap("Åpne dag") { vm.zoomTo("dag", A, "in") },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Tx(longDate(A), man(KType.callout, FontWeight.Bold, k.ink), Modifier.weight(1f))
+                        vm.wxOf(A)?.let { WxIcon(it, 18.dp) }
+                        Chevron(k.mut)
+                    }
+                    val entries = by[A].orEmpty().map { it.first }.sortedBy { it.s ?: -1 }
+                    if (entries.isEmpty()) {
+                        Tx("Ingen planer", man(KType.subheadline, FontWeight.Bold, k.mut))
+                        Tx("Legg til en hendelse", man(KType.subheadline, FontWeight.Bold, k.acc),
+                            Modifier.tap("Ny hendelse") { vm.newOn44(A) }.padding(vertical = 12.dp))
+                    } else entries.forEach { EvRow43(vm, it) }
                 }
             }
         }
@@ -274,7 +304,7 @@ fun GridView(vm: KalVm, anker: LocalDate = vm.a, rull: Tidslinjerull? = null, na
                             val hh = maxOf(20.dp, H * ((en - s) / 60f) - 2.dp)
                             Column(
                                 Modifier.offset(x = cw * (l.lane.toFloat() / l.n) + 2.dp, y = H * (s / 60f) + 1.dp).width(cw / l.n - 4.dp).height(hh)
-                                    .border(1.5.dp, k.bg, RoundedCornerShape(7.dp)).clip(RoundedCornerShape(7.dp)).background(c.col.copy(alpha = .15f))
+                                    .border(1.5.dp, if (vm.det == e.id) c.col else k.bg, RoundedCornerShape(7.dp)).clip(RoundedCornerShape(7.dp)).background(c.col.copy(alpha = .15f))
                                     .tap(e.t) { vm.openEv(e) }.padding(horizontal = 5.dp, vertical = 3.dp),
                                 verticalArrangement = Arrangement.spacedBy(1.dp),
                             ) {
@@ -486,7 +516,7 @@ fun SearchView(vm: KalVm) {
 /** Dagcellen i måned: trykk åpner uke, hold inne (lang-trykk) åpner «Ny hendelse» med dagen valgt. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun Modifier.dayGesture44(vm: KalVm, d: LocalDate, label: String): Modifier {
+private fun Modifier.dayGesture44(vm: KalVm, d: LocalDate, label: String, selectOnly: Boolean = false): Modifier {
     val hf = androidx.compose.ui.platform.LocalHapticFeedback.current
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     return this.combinedClickable(interactionSource = src, indication = null, onClickLabel = label, onLongClickLabel = "Ny hendelse",
@@ -497,7 +527,7 @@ private fun Modifier.dayGesture44(vm: KalVm, d: LocalDate, label: String): Modif
                 vm.swAt44 = System.currentTimeMillis()
             }
         },
-        onClick = { vm.openDay(d) })
+        onClick = { if (selectOnly && !vm.swRecent44) vm.a = d else vm.openDay(d) })
 }
 
 /** Tidsrutenettet: trykk på tom plass → halvtime (ned), hold inne → nærmeste 15 min. Hendelsene tar sine egne trykk først. */

@@ -130,6 +130,13 @@ class KalVm(app: Application) : AndroidViewModel(app) {
     /** Prompt 43: oppsett på Fold/nettbrett (tlf | delt | full) og om steg 2 av 2 er vist (Oppdatering.kt). */
     val k43 = K43State(app)
     /** Prompt 43: «Full skjerm» med dagspanel – trykk på en dag i måneden bytter bare dag (Wide43 setter den). */
+    private val agendaPrefs = app.getSharedPreferences("kalender_visning", 0)
+    var showAgenda by mutableStateOf(agendaPrefs.getBoolean("agenda", false))
+        private set
+    fun toggleAgenda() {
+        showAgenda = !showAgenda
+        agendaPrefs.edit().putBoolean("agenda", showAgenda).apply()
+    }
     var full43 by mutableStateOf(false)
     var colO by mutableStateOf(Kal35Prefs.colors(app))
     var hmO by mutableStateOf(Kal35Prefs.hidMenu(app))
@@ -289,7 +296,7 @@ class KalVm(app: Application) : AndroidViewModel(app) {
         if (k == v) return
         val L = VIEWS.map { it.first }
         zoomOrigin(.5f, .4f)
-        zoomTo(k, if (k == "liste") today() else null, if (L.indexOf(k) > L.indexOf(v)) "in" else "out")
+        zoomTo(k, if (k == "liste") today() else a, if (L.indexOf(k) > L.indexOf(v)) "in" else "out")
     }
 
     /** Prompt 35: zoom til en visning (fasit: zoomTo). Den nye visningen vokser fra punktet man trykket/klypte (zOx/zOy). */
@@ -302,7 +309,7 @@ class KalVm(app: Application) : AndroidViewModel(app) {
             val T = today()
             if (T.year == a.year && (from == "ar" || T.monthValue == a.monthValue)) na = T
         }
-        if (nv == "mnd" && d != null) na = d.withDayOfMonth(1)
+        if (nv == "mnd" && d != null) na = d
         v = nv
         a = na
         zDir = dir
@@ -896,7 +903,9 @@ class KalVm(app: Application) : AndroidViewModel(app) {
         if (t != th) { th = t; KalTheme.apply(ctx, t) }
     }
 
-    fun openSettings() { Hap.tick(); setOn = true }
+    var settingsAccount by mutableStateOf(false)
+        private set
+    fun openSettings(account: Boolean = false) { Hap.tick(); settingsAccount = account; setOn = true }
     fun closeSettings() { Hap.dismiss(); setOn = false }
 
     /** «Glimt» i Innstillinger: Glimt-innstillingene i Homelab (samme som Homelab → Innstillinger → Glimt). */

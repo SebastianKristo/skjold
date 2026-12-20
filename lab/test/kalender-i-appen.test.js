@@ -339,7 +339,13 @@ test('UserDefaults-nøkler: Kalender bruker kal*-nøkler; felles nøkler med Hom
   const kal = KAL_DIRS.flatMap(swiftFiles).map((f) => read(f)).join('\n');
   assert.match(kal, /Bundle\.main\.path\(forResource: "KalenderBamse", ofType: "png"\)/);
   assert.ok(existsSync(join(IOS, 'Kalender/Sources/KalenderBamse.png')));
-  assert.doesNotMatch(kal, /Image\("|Color\("|UIImage\(named/);
+  // Den delte innloggingsvisningen bruker fjordbildet fra begge ressurskatalogene.
+  for (const catalog of ['Kalender/Resources/KalAssets.xcassets', 'FinansHub/Resources/Assets.xcassets']) {
+    const dir = join(catalog, 'FjordInnlogging.imageset');
+    const files = JSON.parse(read(join(dir, 'Contents.json'))).images.filter(image => image.filename);
+    assert.ok(files.length && files.every(image => existsSync(join(IOS, dir, image.filename))));
+  }
+  assert.doesNotMatch(kal.replaceAll('Image("FjordInnlogging")', ''), /Image\("|Color\("|UIImage\(named/);
 });
 
 /* ---------- Bryter, lenker og tilbake ---------- */
@@ -392,7 +398,11 @@ test('fullskjerm uten «‹ Homelab»-linje; «Skjoldlab» øverst i menyen og k
   assert.match(read('FinansHub/Sources/AppWidgets.swift'), /if page == "kalender" \|\| page == "calendar" \{ Kal84Host\.shared\.direkte\(\) \}/);
   assert.match(read('FinansHub/Sources/BackgroundNotifications.swift'), /Kal84Host\.shared\.direkte\(\)\n\s+store\.paperGo\("kalender"\)/);
   const drawer = read('Kalender/Sources/KalDrawer.swift');
-  assert.match(drawer, /if let tilbake = KalEmbed84\.shared\.tilbake \{ homelabRow\(tilbake\) \}\s+HStack\(spacing: 12\) \{\s+KalBear\(size: 54\)/);
+  assert.match(drawer, /if let tilbake = KalEmbed84\.shared\.tilbake \{ homelabRow\(tilbake\) \}\s+HStack\(spacing: 12\) \{\s+VStack\(alignment: \.leading/);
+  assert.doesNotMatch(drawer, /KalBear\(/);
+  assert.doesNotMatch(read('Kalender/Sources/KalPad.swift'), /KalBear\(/);
+  assert.match(drawer, /geo\.size\.width \* 0\.80/);
+  assert.match(drawer, /t\.card\.ignoresSafeArea\(\.container, edges: \.vertical\)/);
   assert.match(drawer, /Image\(systemName: "house"\)/);
   assert.match(drawer, /Text\("Skjoldlab"\)/);
   assert.match(drawer, /\.accessibilityLabel\("Tilbake til Skjoldlab"\)/);

@@ -74,9 +74,9 @@ struct KalLayoutStep43: View {
     @MainActor private var w: KalWide43 { KalWide43.shared }
 
     private let opts: [(String, String, String)] = [
-        ("tlf", "Som på telefonen", "Måned og dagsliste i én kolonne."),
+        ("tlf", "Som på telefonen", "Én visning om gangen."),
         ("delt", "Delt", "Ha minikalender og snarveier ved siden av kalenderen."),
-        ("full", "Full skjerm", "Se måned og dagsplan sammen. Menyen tilpasser seg vinduet."),
+        ("full", "Full skjerm", "Tilpass menyen til vinduet. Dagsplan kan slås på i innstillingene."),
     ]
 
     var body: some View {

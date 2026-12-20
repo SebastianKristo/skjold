@@ -57,14 +57,12 @@ struct KalHeader: View {
                 KalRoundIcon(name: "sidebar.left", label: "Meny") { s.drawerOpen = true }
                 KalViewMenu()
                 Spacer(minLength: 0)
-                Button("I dag") {
+                KalTodayPill35 {
                     s.goToday()
                     Task { await s.load() }
                 }
-                .font(.subheadline.bold()).foregroundStyle(t.acc).frame(minHeight: 44)
-                .padding(.horizontal, 6)
                 KalRoundIcon(name: "magnifyingglass", label: "Søk") { KalPad42Keys.openSearch() }
-                KalRoundIcon(name: "gearshape", label: "Innstillinger") { s.settingsOpen = true }
+                KalCloudProfile()
             }
             HStack(spacing: 0) {
                 Button(action: { s.zoomOut() }) {
@@ -92,7 +90,7 @@ struct KalHeader: View {
 struct KalViewMenu: View {
     @Environment(\.kal) private var t
     @MainActor private var s: KalStore { KalStore.shared }
-    @AppStorage("kal.monthAgenda") private var agenda = true
+    @AppStorage("kal.monthAgenda") private var agenda = false
 
     private func name(_ item: KalViewOpt) -> String {
         switch item.id {
@@ -111,7 +109,7 @@ struct KalViewMenu: View {
                 }
             }
             if s.view == "mnd" {
-                Toggle("Dagsliste under måneden", isOn: $agenda)
+                Toggle("Dagsplan i månedsvisningen", isOn: $agenda)
             }
             Button { s.overviewOpen = true } label: { Label("Oversikt", systemImage: "square.grid.2x2") }
         } label: {
@@ -200,7 +198,7 @@ struct KalViewPicker: View {
     }
 }
 
-/// Prompt 35: «I dag» er en pille (ikke en ikonknapp): ingen fast bredde, nowrap, 34 høy, padding 0 13, radius 17, mørk med lys tekst.
+/// Felles knapp for iPhone og iPad med 44 punkters trykkflate.
 struct KalTodayPill35: View {
     @Environment(\.kal) private var t
     let action: () -> Void
@@ -208,18 +206,157 @@ struct KalTodayPill35: View {
     var body: some View {
         Button(action: action) {
             Text("I dag")
-                .font(KalFont.ui(12.5, .bold))
+                .font(KalFont.ui(14, .bold))
                 .lineLimit(1)
                 .fixedSize()
-                .foregroundStyle(t.bg)
-                .padding(.horizontal, 13)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 11)
                 .frame(height: 34)
-                .background(Capsule().fill(t.ink))
+                .background(RoundedRectangle(cornerRadius: 13).fill(t.red.gradient))
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .fixedSize()
         .accessibilityLabel("I dag")
+    }
+}
+
+struct KalCloudProfile: View {
+    @Environment(\.kal) private var t
+    @State private var photo: UIImage?
+    @State private var showing = false
+    @State private var apps = false
+    @State private var expanded = false
+    @State private var unavailable = false
+    @Environment(\.openURL) private var openURL
+    private let ring = [DS.SkjoldKonto.ringCloud, DS.SkjoldKonto.ringBilder, DS.SkjoldKonto.ringMedia, DS.SkjoldKonto.ringSkriv, DS.SkjoldKonto.ringNotat]
+    private var name: String { KalStore.shared.userName }
+    private var initials: String {
+        let parts = name.split(whereSeparator: { $0.isWhitespace })
+        return [parts.first, parts.count > 1 ? parts.last : nil].compactMap { $0?.first }.map(String.init).joined().uppercased()
+    }
+
+    private func avatar(_ size: CGFloat) -> some View {
+        ZStack {
+            if let photo {
+                Image(uiImage: photo).resizable().scaledToFill()
+            } else {
+                Circle().fill(t.chip)
+                if initials.isEmpty {
+                    Image(systemName: "person.fill").foregroundStyle(t.mut)
+                } else {
+                    Text(initials).font(.system(size: size * 0.39, weight: .semibold)).foregroundStyle(t.ink)
+                }
+            }
+        }
+        .frame(width: size, height: size).clipShape(Circle()).padding(3)
+        .overlay {
+            ForEach(0..<5, id: \.self) { i in
+                Circle().trim(from: CGFloat(i) / 5 + 0.008, to: CGFloat(i + 1) / 5 - 0.008)
+                    .stroke(ring[i], lineWidth: 2).padding(1).rotationEffect(.degrees(-126))
+            }
+        }
+    }
+
+    private func row(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
+        Button { showing = false; action() } label: {
+            HStack(spacing: 12) {
+                if symbol == "sparkles" { KalSpark(size: 22) }
+                else { Image(systemName: symbol).foregroundStyle(t.ink).frame(width: 24) }
+                Text(title).font(.body.weight(.medium))
+                Spacer()
+            }.padding(.horizontal, 18).frame(minHeight: 56).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
+    var body: some View {
+        Button { apps = true; showing = true } label: {
+            VStack(spacing: 4) {
+                ForEach(0..<3, id: \.self) { _ in
+                    HStack(spacing: 4) {
+                        ForEach(0..<3, id: \.self) { _ in Circle().frame(width: 3, height: 3) }
+                    }
+                }
+            }.foregroundStyle(t.ink).frame(width: 44, height: 44).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel("Skjold-apper")
+        Button { apps = false; expanded = false; showing = true } label: {
+            avatar(28).frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Skjold Cloud-profil, " + name)
+        .task(id: name) {
+            photo = nil
+            guard KalGroup.token != nil,
+                  let data = try? await KalNet.get("/api/me/avatar?v=" + UUID().uuidString, timeout: 10),
+                  !Task.isCancelled else { return }
+            photo = UIImage(data: data)
+        }
+        .fullScreenCover(isPresented: $showing) {
+            ZStack {
+                Color.black.opacity(0.4).ignoresSafeArea().onTapGesture { showing = false }
+                ScrollView {
+                    VStack(spacing: 12) {
+                        HStack {
+                            if apps { Text("Skjold-apper").font(.headline) }
+                            Spacer()
+                            Button { showing = false } label: {
+                                Image(systemName: "xmark").frame(width: 44, height: 44)
+                            }.accessibilityLabel("Lukk")
+                        }
+                        if apps {
+                            VStack(spacing: 0) {
+                                ForEach(["Bilder", "Drive", "Media", "Notat", "Skriv", "Musikk"], id: \.self) { app in
+                                    Button(app) {
+                                        let scheme = app == "Musikk" ? "skjoldklang" : "skjold" + app.lowercased()
+                                        if let url = URL(string: scheme + "://") {
+                                            openURL(url) { ok in unavailable = !ok; showing = !ok }
+                                        }
+                                    }.frame(maxWidth: .infinity, minHeight: 48)
+                                }
+                            }.background(t.card, in: RoundedRectangle(cornerRadius: 22))
+                            if unavailable { Text("Kunne ikke åpne appen. Er den installert?") }
+                        } else {
+                            VStack(spacing: 0) {
+                                Button { expanded.toggle() } label: {
+                                    HStack(spacing: 12) {
+                                        avatar(60)
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(name).font(.headline)
+                                            Text("Skjold Cloud").font(.subheadline).foregroundStyle(t.mut)
+                                        }.lineLimit(1)
+                                        Spacer(minLength: 0)
+                                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                            .font(.footnote.bold()).frame(width: 28, height: 38)
+                                            .background(t.chip, in: Capsule())
+                                    }.padding(10).contentShape(Rectangle())
+                                }.buttonStyle(.plain).accessibilityHint("Vis konto og sikkerhet")
+                                if expanded {
+                                    Divider()
+                                    row("Konto og sikkerhet", "lock.shield") {
+                                        KalStore.shared.settingsOpen = true
+                                        KalStore.shared.settingsAccountOpen = true
+                                    }
+                                }
+                            }.background(t.bg, in: RoundedRectangle(cornerRadius: 30))
+                            row("Kontoer og synk", "person.crop.circle") { KalStore.shared.openAccounts() }
+                                .background(t.bg, in: Capsule())
+                            row("Glimt", "sparkles") { KalStore.shared.glimtOpen = true }
+                                .background(t.bg, in: Capsule())
+                            VStack(spacing: 0) {
+                                row("Administrer kalendere", "calendar") { KalStore.shared.openCals39() }
+                                Divider()
+                                row("Innstillinger", "gearshape") { KalStore.shared.settingsOpen = true }
+                            }.background(t.bg, in: RoundedRectangle(cornerRadius: 28))
+                        }
+                    }.padding(.horizontal, 16).padding(.bottom, 16)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxWidth: 420, maxHeight: apps ? 440 : (expanded ? 490 : 430))
+                .background(t.card, in: RoundedRectangle(cornerRadius: 32))
+                .clipShape(RoundedRectangle(cornerRadius: 32))
+                .padding(14)
+            }.foregroundStyle(t.ink).presentationBackground(.clear)
+        }
     }
 }
