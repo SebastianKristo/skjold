@@ -131,10 +131,11 @@ test('Bilde fra Glimt og opplasting i Økonomi bruker bare lokal Strata og lagre
   const chat = await import('../server/ai/chat/routes.js');
   const date = new Date().toISOString().slice(0, 10);
   const image = Buffer.concat([Buffer.from([255,216,255,224,0,16,74,70,73,70,0]), Buffer.alloc(512,7)]);
-  const expected = { merchant: 'Matbutikken', date, currency: 'NOK', total: 42.5, items: [
-    { description: 'Melk', amount: 22.5 }, { description: 'Brød', amount: 20 }
+  const expected = { merchant: 'Matbutikken', org_number: null, time: '12:34', subtotal: null, payment_method: 'Visa', date, currency: 'NOK', total: 42.5, items: [
+    { description: 'Melk', quantity: 1, unit_price: 22.5, amount: 22.5 }, { description: 'Brød', quantity: 1, unit_price: 20, amount: 20 }
   ], discounts: [], vat: [], category_suggestion: 'Mat og dagligvarer' };
-  const seen = [];
+  const seen = [], formats = [];
+  let incomplete = false;
   const local = async (url, opts) => {
     if (url.endsWith('/api/tags')) return Response.json({ models: [] });
     assert.ok(url.startsWith(process.env.STRATA_URL + '/v1/'));
@@ -143,7 +144,8 @@ test('Bilde fra Glimt og opplasting i Økonomi bruker bare lokal Strata og lagre
     const parts = body.messages.at(-1).content;
     assert.match(parts.find(p => p.type === 'image_url').image_url.url, /^data:image\/jpeg;base64,/);
     seen.push(body.model);
-    const content = body.response_format ? JSON.stringify(expected) : 'Melk og brød';
+    if (body.response_format) formats.push(body.response_format.type);
+    const content = body.response_format ? JSON.stringify(incomplete && body.response_format.type === 'json_object' ? { ...expected, vat: undefined } : expected) : 'Melk og brød';
     return new Response('data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\n\ndata: [DONE]\n\n');
   };
   ai._setAiFetch(local);
@@ -176,6 +178,34 @@ test('Bilde fra Glimt og opplasting i Økonomi bruker bare lokal Strata og lagre
     assert.equal(row.merchant, expected.merchant);
     assert.ok(row.category_id);
     assert.deepEqual(seen, ['lokal', 'lokal']);
+    const resp = await app.request('/api/chat/send', { method: 'POST', headers: { ...headers, ...json },
+      body: JSON.stringify({ model: 'auto', messages: [{ role: 'user', content: 'Les kvitteringen med varelinjer og sum.', images: [image.toString('base64')] }] }) });
+    const done = JSON.parse((await resp.text()).split('event: done\ndata: ')[1]);
+    const send = () => app.request(done.receipt.action.url, { method: 'POST', headers });
+    const file = done.receipt.fileId;
+    const snapshot = db.prepare('SELECT receipt_scan FROM hl_chat_files WHERE id=?').get(file).receipt_scan;
+    const setSnapshot = db.prepare('UPDATE hl_chat_files SET receipt_scan=? WHERE id=?');
+    setSnapshot.run(JSON.stringify({ ...JSON.parse(snapshot), digest: 'wrong' }), file);
+    assert.equal((await send()).status, 409);
+    setSnapshot.run(snapshot, file);
+    const [a, parallel] = await Promise.all([send(), send()]);
+    assert.equal(a.status, 201);
+    const id = (await a.json()).receiptId;
+    assert.ok(id && id !== data.receipt_id);
+    assert.equal((await parallel.json()).receiptId, id);
+    for (let i = 0; i < 100 && stmt.get(id)?.status !== 'needs_review'; i++) await new Promise(resolve => setTimeout(resolve, 40));
+    assert.deepEqual(stmt.get(id), row);
+    assert.equal((await (await send()).json()).receiptId, id);
+    assert.deepEqual(seen, ['lokal', 'lokal', 'lokal']);
+    const stored = JSON.parse(db.prepare('SELECT extraction FROM fh_receipts WHERE id=?').get(id).extraction);
+    assert.equal(stored.receipt48.model_receipt.payment_method, expected.payment_method);
+    assert.ok(stored.receipt48.uncertain_fields.includes('total'));
+    assert.deepEqual(formats, ['json_object', 'json_object']);
+    incomplete = true;
+    const { runChain48 } = await import('../server/finans/receipts/chain.js');
+    const retry = await runChain48({ image, mime: 'image/jpeg', categories: ['Mat og dagligvarer'], user: 'tester' });
+    assert.equal(retry.receipt.total, expected.total);
+    assert.deepEqual(formats.slice(2), ['json_object', 'json_schema']);
   } finally {
     ai._setAiFetch(null);
     chat._setChatFetch(null);

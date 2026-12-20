@@ -16,7 +16,7 @@
 // Hvert steg som feilet kontrollen, og hvert forsøk, har `feil`: kontrollens forklaring som ferdige norske setninger
 // (validate.js), så appene og web kan vise HVA som feilet under steget i stedet for bare «feilet kontrollen».
 import { backendConfig } from '../../ai/gate.js';
-import { checkOcr48, modelFormat48 } from './schema.js';
+import { checkOcr48, modelFormat48, schemaErrors48 } from './schema.js';
 import { normalizeOcr48, ocrText48 } from './normalize.js';
 import { validateReceipt48, score48, totalCandidates48 } from './validate.js';
 import { r48Settings, macOcrKey48 } from './settings.js';
@@ -45,7 +45,7 @@ export { VISION_SYSTEM55 };
  * Visjonsmodellen via ai-run (ruten «rc», bare lokalt). → {data, model, ocrText?}
  * Prompt 72: engine = visionEngine72. lfm3vl = LFM3-VL-2B (samme system/prompt/schema), lfm25layout = layout → qwen3:8b.
  */
-async function visionParse55({ image, mime, categories, feedback, signal, engine = 'qwen25vl', cfg = {}, state = {} }) {
+async function visionParse55({ compact = false, image, mime, categories, feedback, signal, engine = 'qwen25vl', cfg = {}, state = {} }) {
   const prompt = visionPrompt55(categories, feedback);
   if (engine === 'lfm3vl') return lfm3Read72({ image, system: VISION_SYSTEM55, prompt, cfg, signal });
   if (engine === 'lfm25layout') {
@@ -55,7 +55,13 @@ async function visionParse55({ image, mime, categories, feedback, signal, engine
   }
   if (visionImpl55) return visionImpl55({ image, mime, prompt, system: VISION_SYSTEM55, schema: modelFormat48(), feedback });
   const { run: aiRun } = await import('../../ai/run.js');
-  const out = await aiRun('rc', { images: [image], system: VISION_SYSTEM55, prompt, schema: modelFormat48(), localOnly: true, temperature: 0, numCtx: 8192, numPredict: 3072, title: 'Kvittering · bilde', signal });
+  // Strata legger hele JSON-skjemaet i konteksten. Beskriv samme felter kort
+  // ved første forsøk og kontroller hele skjemaet her før vi godtar svaret.
+  const schema = modelFormat48();
+  const format = compact ? { json: true, system: VISION_SYSTEM55 + '\nSvar med kompakt JSON. subtotal er null uten egen linje for delsum. Alle felter kreves: merchant,org_number,date,time,currency,items:[{description,quantity,unit_price,amount}],discounts:[{description,amount}],subtotal,vat:[{rate,amount}],total,payment_method,category_suggestion.' }
+    : { schema, system: VISION_SYSTEM55 };
+  const out = await aiRun('rc', { images: [image], ...format, prompt, localOnly: true, temperature: 0, numCtx: 8192, numPredict: 3072, title: 'Kvittering · bilde', signal });
+  if (compact && schemaErrors48(schema, out.data).length) throw new Error('Ufullstendig JSON fra Strata');
   return { data: out.data ?? JSON.parse(String(out.text ?? '').match(/\{[\s\S]*\}/)?.[0] ?? 'null'), model: out.model };
 }
 export const DEVICE_OCR_SOURCES48 = ['ios_vision', 'android_mlkit'];
@@ -176,7 +182,7 @@ export async function runChain48({ image, mime, smallImage = null, deviceOcr = n
     for (let attempt = 1; attempt <= 2; attempt++) {
       const ta = Date.now();
       try {
-        const r = await visionParse55({ image: strata && smallImage && (image.length > 8 * 1024 * 1024 || !/^image\/(jpeg|png|webp)$/i.test(mime)) ? smallImage : image, mime, categories, feedback, signal, engine: engine72, cfg, state: state72 });
+        const r = await visionParse55({ compact: strata && attempt === 1, image: strata && smallImage && (image.length > 8 * 1024 * 1024 || !/^image\/(jpeg|png|webp)$/i.test(mime)) ? smallImage : image, mime, categories, feedback, signal, engine: engine72, cfg, state: state72 });
         const v = validateReceipt48(r.data, { ocrText: r.ocrText ?? '', categories });
         e.model = r.model ?? null;
         e.attempts.push({ attempt, ms: Date.now() - ta, confidence: v.confidence, failed_fields: v.failed_fields, ...(v.ok ? {} : { feil: v.feil }) });
