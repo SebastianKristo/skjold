@@ -5,6 +5,7 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 20.12.2026
+- På iPhone følger kalenderen fingeren mellom uke og måned. Listen viser alle utgivelser uten filter og henter flere datoer etter hvert som du blar.
 - Kalenderen på iPhone fremhever én utgivelse med stort bilde og samler resten i kompakte rader med dato og klokkeslett.
 - På iPhone følger ukene fingeren når du sveiper. Sveip ned for hele måneden og opp for uken. Datoene glir bort når du ruller i utgivelsene. Måned og snarveier blir stående. Trykk på en dato for dagens utgivelser. Oransje prikk viser episoder og blå viser filmer.
 - På iPhone står detaljkortet i ro når du drar ned for å lukke. Detaljsider og personsider gjør mindre arbeid under rulling.
