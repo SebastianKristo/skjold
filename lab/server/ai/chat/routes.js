@@ -41,7 +41,7 @@ import { finansSummary } from '../../finans/summary.js';
 import { nextTasks } from '../../gjoremal/routes.js';
 import { chatBody, isThinkingModel } from '../ollama-options.js';
 import { thinkSplit52, thinkState52, glimtSteps52, stripThink52, cleanAttTh52 } from './thinking.js'; // prompt 52 (SRV52): tankegang
-import { strataRoute } from '../strata.js';
+import { strataRoute, hasStrataVision } from '../strata.js';
 import { gateChat, GateError } from '../gate.js'; // prompt 43: alle Ollama-kall via gaten
 import { chatModels53, neutrinoChatStream53, isNeutrino53, NEUTRINO_NAME53 } from '../fermion/neutrino.js'; // prompt 53 (FERMION53): Neutrino-1 8B på Mac mini-en
 import { ensureScanFolder, scanFolderInfo, isSysFolder, upsertScanChat } from './scans.js';
@@ -152,7 +152,7 @@ export async function listModels() {
   const list = [...(await listModels0()), ...chatModels53()];
   if (!isMock() && process.env.STRATA_URL?.trim()) {
     const { list: models } = await strataRoute(F);
-    if (models.length) list.unshift({ id: 'strata:' + models[0].id, name: 'Strata · ' + models[0].id, provider: 'strata', kind: 'lokal', vision: false, installed: true });
+    if (models.length) list.unshift({ id: 'strata:' + models[0].id, name: 'Strata · ' + models[0].id, provider: 'strata', kind: 'lokal', vision: hasStrataVision(models[0].id), installed: true });
   }
   return list;
 }
@@ -725,8 +725,9 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
   let auto = null;
   if (wantModel === AUTO_ID) {
     let available = await listModels();
-    if (!imgCount && !files.length && !isMock() && backendConfig().effective === 'strata') {
+    if ((imgCount || !files.length) && !isMock() && backendConfig().effective === 'strata') {
       available = available.filter(x => x.provider === 'strata');
+      if (imgCount && available.length && !available[0].vision) return bad(c, 'Bildelesing er ikke aktivert i Strata.');
       if (!available.length) return bad(c, 'Strata svarer ikke. Sjekk at en modell er lastet.');
     } else available = available.filter(x => x.provider !== 'strata');
     auto = pickAuto41(available, { text: incoming.at(-1)?.content ?? '', images: imgCount, files, wantData, user: u });
@@ -769,9 +770,10 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
     readWith50 = { route: 'document', engine: 'ocr', ocr_engine: doc.engine, model: tm.id, from, rows: doc.ocr.rows.length,
       label: `Lest med ${doc.engine === 'mac_vision' ? 'Mac Vision' : 'Tesseract'} + ${tm.id.replace(/:latest$/, '')}${why ? ` (${why})` : ' (dokument)'}` };
   };
+  if (hasImg50 && m.provider === 'strata' && !m.vision && !wantReceipt50) return bad(c, 'Strata kan ikke lese bilder nå.');
   if (hasImg50 && !wantReceipt50) {
     let doc = null;
-    if (intent51 === 'document' || (!m.vision && intent51 !== 'photo')) {
+    if ((intent51 === 'document' && (m.provider !== 'strata' || b.imageMode === 'ocr')) || (!m.vision && intent51 !== 'photo')) {
       doc = await readDocument51(prep50.imageFiles).catch((e) => ({ ok: false, error: e.message }));
       if (doc.ok && (intent51 === 'document' || looksLikeDocument51(doc.ocr))) await toDocument51(doc);
       else doc = doc.ok ? doc : null;
@@ -938,7 +940,7 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
         let e = e0;
         // Prompt 51: modellen avviste bildet («does not support multimodal») – lagre det og bytt vei: foto → visjonsmodellen,
         // ellers OCR-rader → tekstmodellen. Brukeren ser aldri den rå feilen.
-        if (!text && !ctrl.signal.aborted && isMultimodalError51(e) && modelMsgs.some((x) => x.images?.length)) {
+        if (m.provider !== 'strata' && !text && !ctrl.signal.aborted && isMultimodalError51(e) && modelMsgs.some((x) => x.images?.length)) {
           markNoVision51(m.id, ollamaBase()); modelCache.at = 0;
           try {
             const models51 = await listModels();

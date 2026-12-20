@@ -762,7 +762,7 @@ export const RETIRED_NOTE55 = (id) => `«${id}» brukes ikke lenger automatisk (
  */
 export async function resolveTask(task, { user = me(), images = null, localOnly = false } = {}) {
   const t = TASK[taskId(task)];
-  if (backendConfig().effective === 'strata' && !images?.length && ['glimt', 'sok', 'brief', 'chat'].includes(t.id)) {
+  if (backendConfig().effective === 'strata' && (t.id === 'rc' || (!images?.length && ['glimt', 'sok', 'brief', 'chat'].includes(t.id)))) {
     return strataRoute(F);
   }
   const r = routing(user);

@@ -67,6 +67,7 @@ test('Auto og eksplisitt modell strømmer svar fra lokal Strata', async () => {
   const calls = [];
   chat._setChatFetch(async (url, opts) => {
     if (url.endsWith('/api/tags')) return Response.json({ models: [] });
+    if (url.endsWith('/v1/status')) return Response.json({ loaded: true, model: 'test-125b', vision: true });
     calls.push(url);
     assert.equal(JSON.parse(opts.body).model, process.env.STRATA_MODEL);
     return new Response('data: {"choices":[{"delta":{"content":"Testmelding"}}]}\n\ndata: [DONE]\n\n');
@@ -83,6 +84,7 @@ test('Auto og eksplisitt modell strømmer svar fra lokal Strata', async () => {
     assert.match(stream, /Testmelding/);
     assert.match(stream, /"engine":"strata"/);
   }
+  assert.equal((await chat.listModels()).find(m => m.provider === 'strata').vision, true);
   assert.deepEqual(calls, Array(2).fill('http://localhost:8080/v1/chat/completions'));
 });
 
@@ -118,5 +120,65 @@ test('Administrator velger Strata og får avgrensede målinger, også ved brudd'
     delete process.env.STRATA_URL;
     delete process.env.STRATA_MODEL;
     await set('auto');
+  }
+});
+
+test('Bilde fra Glimt og opplasting i Økonomi bruker bare lokal Strata og lagrer til kontroll', async () => {
+  process.env.STRATA_URL = 'http://localhost:8123';
+  const { default: app } = await import('../server/index.js');
+  const { db } = await import('../server/db.js');
+  const ai = await import('../server/ai/run.js');
+  const chat = await import('../server/ai/chat/routes.js');
+  const date = new Date().toISOString().slice(0, 10);
+  const image = Buffer.concat([Buffer.from([255,216,255,224,0,16,74,70,73,70,0]), Buffer.alloc(512,7)]);
+  const expected = { merchant: 'Matbutikken', date, currency: 'NOK', total: 42.5, items: [
+    { description: 'Melk', amount: 22.5 }, { description: 'Brød', amount: 20 }
+  ], discounts: [], vat: [], category_suggestion: 'Mat og dagligvarer' };
+  const seen = [];
+  const local = async (url, opts) => {
+    if (url.endsWith('/api/tags')) return Response.json({ models: [] });
+    assert.ok(url.startsWith(process.env.STRATA_URL + '/v1/'));
+    if (url.endsWith('/models')) return Response.json({ data: [{ id: 'lokal', vision: true }] });
+    const body = JSON.parse(opts.body);
+    const parts = body.messages.at(-1).content;
+    assert.match(parts.find(p => p.type === 'image_url').image_url.url, /^data:image\/jpeg;base64,/);
+    seen.push(body.model);
+    const content = body.response_format ? JSON.stringify(expected) : 'Melk og brød';
+    return new Response('data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\n\ndata: [DONE]\n\n');
+  };
+  ai._setAiFetch(local);
+  chat._setChatFetch(local);
+  try {
+    const json = { 'content-type': 'application/json' };
+    const login = await app.request('/api/login', { method: 'POST', headers: json, body: JSON.stringify({ username: 'tester', password }) });
+    const headers = { cookie: login.headers.get('set-cookie').split(';')[0] };
+    await app.request('/finans/api/transactions', { headers });
+    const r = await app.request('/api/chat/send', { method: 'POST', headers: { ...headers, ...json },
+      body: JSON.stringify({ model: 'auto', messages: [{ role: 'user', content: 'Hva ser du?', images: [image.toString('base64')] }], noTools: true, imageMode: 'model' }) });
+    assert.match(await r.text(), /Melk og brød/);
+    const form = new FormData();
+    form.append('image', new Blob([image], { type: 'image/jpeg' }), 'test.jpg');
+    const scan = await app.request('/finans/api/receipts/scan', { method: 'POST', headers, body: form });
+    const data = await scan.json();
+    assert.equal(data.engine, 'strata', JSON.stringify(data.errors));
+    assert.equal(data.receipt.items.length, 2);
+    assert.ok(data.uncertain_fields.includes('total'));
+    const stmt = db.prepare('SELECT status, category_id, merchant, total, provider FROM fh_receipts WHERE id=?');
+    let row;
+    for (let i = 0; i < 100; i++) {
+      row = stmt.get(data.receipt_id);
+      if (row.status === 'needs_review') break;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.equal(row.status, 'needs_review');
+    assert.equal(row.provider, 'strata');
+    assert.equal(row.total, 4250);
+    assert.equal(row.merchant, expected.merchant);
+    assert.ok(row.category_id);
+    assert.deepEqual(seen, ['lokal', 'lokal']);
+  } finally {
+    ai._setAiFetch(null);
+    chat._setChatFetch(null);
+    delete process.env.STRATA_URL;
   }
 });

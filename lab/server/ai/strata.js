@@ -12,8 +12,14 @@ export function strataConfig(env = process.env) {
 
 let cached;
 export async function strataModel(conf, fetcher) {
-  if (conf.model) return conf.model;
-  if (cached?.url === conf.url && cached.until > Date.now()) return cached.id;
+  if (conf.model) {
+    if (cached?.url !== conf.url || cached.id !== conf.model || cached.until <= Date.now()) {
+      const state = await strataStatus(fetcher);
+      cached = { url: conf.url, id: conf.model, pinned: true, vision: state.vision === true, until: Date.now() + 30000 };
+    }
+    return conf.model;
+  }
+  if (!cached?.pinned && cached?.url === conf.url && cached.until > Date.now()) return cached.id;
   const res = await fetcher(conf.url + '/v1/models', {
     headers: conf.key ? { Authorization: 'Bearer ' + conf.key } : {},
     redirect: 'error', signal: AbortSignal.timeout(4000)
@@ -24,13 +30,22 @@ export async function strataModel(conf, fetcher) {
   if (data.length !== 1) throw new Error('Velg én modell med STRATA_MODEL');
   const id = data[0]?.id;
   if (typeof id !== 'string' || !id.trim()) throw new Error('Strata mangler modellnavn');
-  cached = { url: conf.url, id, until: Date.now() + 30000 };
+  cached = { url: conf.url, id, vision: data[0]?.vision === true, until: Date.now() + 30000 };
   return id;
+}
+
+// Bruk bare eksplisitt bildestøtte fra den lokale adapteren.
+export function hasStrataVision(id) {
+  return cached?.vision === true && cached.id === id && cached.until > Date.now() && cached.url === strataConfig()?.url;
 }
 
 export async function strataRoute(fetcher) {
   let id;
-  try { id = await strataModel(strataConfig(), fetcher); } catch (e) {
+  try {
+    const conf = strataConfig();
+    if (!conf) throw new Error('Mangler Strata');
+    id = await strataModel(conf, fetcher);
+  } catch (e) {
     const reason = /^(Bruk en lokal Strata|Ugyldig Strata|Last en modell|Velg én modell|Strata svarte \d+$)/.test(e.message) ? e.message : 'Kunne ikke hente modell fra Strata';
     return { list: [], reason, warnings: [reason], notices: [], route: {}, ollama: { ok: false, skipped: true }, engine: 'strata' };
   }
@@ -54,7 +69,7 @@ export async function strataStatus(fetcher) {
     if (!s.loaded || !model || (conf.model && model !== conf.model)) return { state: 'unloaded', model: conf.model || model };
     const num = v => Number.isFinite(v) && v >= 0 ? v : null;
     const gpu = num(s.machine?.gpu?.used_mib);
-    return { state: s.activity?.in_flight > 0 ? 'busy' : 'ready', model,
+    return { ...(s.vision === true ? { vision: true } : {}), state: s.activity?.in_flight > 0 ? 'busy' : 'ready', model,
       ram: num(s.machine?.ram?.used_gib), total: num(s.machine?.ram?.total_gib),
       gpu: gpu == null ? null : gpu / 1024, speed: num(s.last_timings?.predicted_per_second) };
   } catch { return { state: 'offline' }; }

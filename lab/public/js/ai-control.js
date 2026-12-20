@@ -982,7 +982,7 @@ function strataCard(B) {
   const bad = ['disabled', 'offline', 'unloaded'].includes(m.state);
   const fmt = n => Number.isFinite(n) ? n.toLocaleString('nb-NO', { maximumFractionDigits: 1 }) : '–';
   const status = label[m.state] ?? 'Sjekker …';
-  return sec('STRATA', row({ ic: 'chip', t: m.model || 'Strata', s: B.effective === 'strata' ? 'Standard for tekst' : 'Lokal tekstmodell',
+  return sec('STRATA', row({ ic: 'chip', t: m.model || 'Strata', s: B.effective === 'strata' ? (m.vision ? 'Standard for tekst, bilder og kvitteringer' : 'Standard for tekst') : (m.vision ? 'Lokal modell med bildestøtte' : 'Lokal tekstmodell'),
     dot: bad ? 'bad' : m.state ? 'ok' : 'busy', right: btn('Oppdater', 'data-ac-strata') }) +
     kpis([['STATUS', status, 'Strata', null, bad], ['RAM', fmt(m.ram), m.total ? 'av ' + fmt(m.total) + ' GiB på Mac' : 'GiB på Mac'],
       ['GPU-MINNE', fmt(m.gpu), 'GiB delt med RAM'], ['TOKEN/S', fmt(m.speed), 'Siste svar']]),
