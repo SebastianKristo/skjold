@@ -25,7 +25,7 @@ import { Memories, memoriesHeight } from '../../../src/components/Memories';
 import { PhotoGrid } from '../../../src/components/PhotoGrid';
 import { defaultActions, SelectionBar } from '../../../src/components/SelectionBar';
 import { Empty, ErrorView, IconButton, Loading, T } from '../../../src/components/ui';
-import { useRutenettvalg, zoomGrid } from '../../../src/grid';
+import { useBildetoppen, useRutenettvalg, zoomGrid } from '../../../src/grid';
 import { count } from '../../../src/format';
 import { useApiVersion, useIsWide } from '../../../src/hooks';
 import { select, useSelection } from '../../../src/store';
@@ -55,6 +55,7 @@ const KAPSEL_B = kapselBredde(2);
  */
 export default function Photos() {
   const t = useTimeline();
+  const toppTrykk = useBildetoppen();
   const insets = useSafeAreaInsets(); // på iOS: fanens trygge område (TabStack)
   const sidebar = useSidebarLayout();
   const wide = useIsWide();
@@ -146,6 +147,7 @@ export default function Photos() {
   return (
     <View style={{ flex: 1 }}>
       <PhotoGrid
+        toppTrykk={toppTrykk}
         panel={harPanel ? panel : undefined}
         buckets={t.buckets}
         lastVindu={t.lastVindu}

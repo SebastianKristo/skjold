@@ -150,8 +150,9 @@ export function bucketsFrom(assets: Asset[]): GridBucket[] {
   return [...map.entries()].map(([key, list]) => ({ key, count: list.length, assets: list }));
 }
 
-export function PhotoGrid({ panel, buckets, lastVindu, top, topHeight = 0, groupByDay = true, showMonths = true, scroller = true, emptyView, onOpen, valg }: {
+export function PhotoGrid({ toppTrykk, panel, buckets, lastVindu, top, topHeight = 0, groupByDay = true, showMonths = true, scroller = true, emptyView, onOpen, valg }: {
   buckets: GridBucket[];
+  toppTrykk?: number;
   lastVindu?: (ider: string[]) => void;
   top?: ReactNode;
   panel?: ReturnType<typeof useBackupPanel>;
@@ -544,6 +545,16 @@ export function PhotoGrid({ panel, buckets, lastVindu, top, topHeight = 0, group
     sistLastet.current = y;
     loadVisible(y);
   }, [marks, total, loadVisible]);
+
+  const sistTrykk = useRef(toppTrykk);
+  useEffect(() => {
+    if (toppTrykk === sistTrykk.current) return;
+    sistTrykk.current = toppTrykk;
+    anker.current = null;
+    laas.current = null;
+    loadVisible(0);
+    list.current?.scrollToOffset({ offset: 0, animated: true });
+  }, [toppTrykk, loadVisible]);
 
   // Følg grepet med listen også under draget. Begrens dyre hopp i FlatList,
   // mens forhåndsvisningen følger alle posisjonene fra håndtaket.

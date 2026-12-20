@@ -14,6 +14,7 @@ import { T } from '../ui';
 
 export const KNAPP = 46;
 const RUND = KNAPP / 2;
+const iphone = Platform.OS === 'ios' && !Platform.isPad;
 /** Bredden på en knapp i kapselen, og luften inn til kanten på hver side. */
 const KAPSEL_KNAPP_B = 48;
 const KAPSEL_KANT = 6;
@@ -28,7 +29,7 @@ export function GlassKnapp({ icon, label, onPress, color = '#fff', fill, size = 
     <GlassTrykk onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} hitSlop={6}
       radius={RUND} style={[s.rund, style]} innhold={s.midt}>
       {symbol && Platform.OS === 'ios'
-        ? <SymbolView name={symbol} size={size} weight="bold" tintColor={color} />
+        ? <SymbolView name={symbol} size={size} weight={iphone && (symbol === 'square.and.arrow.up' || symbol === 'chevron.left') ? 'heavy' : 'bold'} tintColor={color} />
         : <Icon name={icon} size={size} color={color} fill={fill} />}
     </GlassTrykk>
   );
@@ -50,9 +51,9 @@ export function GlassKapsel({ children, style, hoyde = KNAPP }: { children: Reac
 export function KapselKnapp({ icon, label, onPress, color = '#fff', fill, aktiv, symbol, hoyde = KNAPP }: { icon: IconName; label: string; onPress?: () => void; color?: string; fill?: string; aktiv?: boolean; symbol?: SFSymbol; hoyde?: number }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: aktiv }} hitSlop={4}
-      trykk={!hasLiquidGlass} style={(st) => [s.kapselKnapp, { height: hoyde }, symbol && { width: 50 }, st.pressed && !hasLiquidGlass && { opacity: 0.6 }]}>
+      trykk={!hasLiquidGlass} style={(st) => [s.kapselKnapp, { height: hoyde }, symbol && { width: iphone ? 52 : 50 }, st.pressed && !hasLiquidGlass && { opacity: 0.6 }]}>
       {symbol && Platform.OS === 'ios'
-        ? <SymbolView name={symbol} size={22} weight="semibold" tintColor={aktiv ? colors.accent : color} />
+        ? <SymbolView name={symbol} size={iphone ? 26 : 22} weight={iphone ? (symbol === 'heart' ? 'heavy' : 'bold') : 'semibold'} tintColor={aktiv ? colors.accent : color} />
         : <Icon name={icon} size={21} color={aktiv ? colors.accent : color} fill={fill} />}
     </Pressable>
   );
@@ -89,7 +90,7 @@ export function TekstKapsel({ tekst, onPress, fremhevet, disabled, style }: { te
 
 const s = StyleSheet.create({
   rund: { width: KNAPP, height: KNAPP },
-  midt: { width: KNAPP, height: KNAPP, alignItems: 'center', justifyContent: 'center' },
+  midt: { width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' },
   kapsel: { height: KNAPP },
   rad: { flexDirection: 'row', alignItems: 'center', height: KNAPP, paddingHorizontal: KAPSEL_KANT },
   kapselKnapp: { width: KAPSEL_KNAPP_B, height: KNAPP, alignItems: 'center', justifyContent: 'center' },

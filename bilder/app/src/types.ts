@@ -79,6 +79,7 @@ export interface DetectedObject {
 }
 
 export interface Exif {
+  ev?: number | null;
   make?: string | null;
   model?: string | null;
   lens?: string | null;
@@ -93,11 +94,12 @@ export interface Exif {
 }
 
 export interface AssetDetail extends Asset {
+  mimeType?: string | null;
   description?: string | null;
   exif: Exif;
   faces: Face[];
   objects: DetectedObject[];
-  tags: { id?: string; name: string }[];
+  tags: { id?: string; name: string; source?: string }[];
   albums: { id: string; name: string }[];
   /** Videodelen av et levende bilde: om den er klar til å spilles, og hvor lang den er. */
   liveVideo?: { id: string; durationMs: number | null; ready: boolean } | null;

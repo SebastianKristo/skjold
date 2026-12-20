@@ -26,8 +26,8 @@ function touchInfo(e: GestureResponderEvent) {
 /** En zoom fra en knapp eller en tast. `n` øker for hver ny kommando; bare bildet som vises (`aktiv`), lytter. */
 export type ZoomKommando = { n: number; steg: 'veksle' | 'inn' | 'ut' };
 
-export const ZoomImage = memo(function ZoomImage({ asset, width, height, avrund, onZoom, onTap, overlay, onHoldStart, onHoldEnd, zoom, aktiv, lav }: {
-  asset: Asset; width: number; height: number; avrund?: boolean; onZoom?: (zoomed: boolean) => void; onTap?: () => void; overlay?: ReactNode;
+export const ZoomImage = memo(function ZoomImage({ asset, width, height, fyll, avrund, onZoom, onTap, overlay, onHoldStart, onHoldEnd, zoom, aktiv, lav }: {
+  asset: Asset; width: number; height: number; fyll?: boolean; avrund?: boolean; onZoom?: (zoomed: boolean) => void; onTap?: () => void; overlay?: ReactNode;
   onHoldStart?: () => void; onHoldEnd?: () => void; zoom?: ZoomKommando; aktiv?: boolean; lav?: boolean;
 }) {
   const scale = useRef(new Animated.Value(1)).current;
@@ -48,7 +48,7 @@ export const ZoomImage = memo(function ZoomImage({ asset, width, height, avrund,
     }
   };
   const [zoomed, setZoomed] = useState(false);
-  const fit = fitSize(asset, width, height);
+  const fit = fitSize(asset, width, height, fyll);
   const ref = useRef<ComponentRef<typeof View>>(null);
 
   const clamp = (s: number, x: number, y: number) => {

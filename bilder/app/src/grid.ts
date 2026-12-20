@@ -73,3 +73,18 @@ export function settRutenettvalg(patch: Partial<Rutenettvalg>) {
 export function useRutenettvalg() {
   return useSyncExternalStore((l) => { vl.add(l); return () => { vl.delete(l); }; }, () => valg);
 }
+
+// Et nytt trykk på Bilder skal også nå tidslinjen når fanen har vært inaktiv.
+let toppTrykk = 0;
+const toppLyttere = new Set<() => void>();
+function lyttTilTopp(lytter: () => void) {
+  toppLyttere.add(lytter);
+  return () => { toppLyttere.delete(lytter); };
+}
+export function tilBildetoppen() {
+  toppTrykk++;
+  toppLyttere.forEach(lytter => lytter());
+}
+export function useBildetoppen() {
+  return useSyncExternalStore(lyttTilTopp, () => toppTrykk, () => 0);
+}

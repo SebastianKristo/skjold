@@ -18,3 +18,12 @@ export function datoKapsel(iso: string, na = new Date(), lang = false): { dag: s
   const tid = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   return { dag, tid };
 }
+
+/** iPhone viser sted over dato og klokkeslett når bildet har stedsnavn. */
+export function telefonKapsel(iso: string, sted?: string | null, na = new Date()) {
+  const { dag, tid } = datoKapsel(iso, na, true);
+  const navn = sted?.trim();
+  if (!navn || !dag) return { dag: navn || dag, tid };
+  const d = new Date(iso);
+  return { dag: navn, tid: `${d.getDate()}. ${LANG_MND[d.getMonth()]} ${d.getFullYear()}  ${tid}` };
+}

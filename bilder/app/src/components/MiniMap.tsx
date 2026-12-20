@@ -5,7 +5,7 @@ import { colors } from '../theme';
 import { AapentKart } from './AapentKart';
 
 /** Lite kart i infopanelet (Apple Maps på iPhone/iPad, Google Maps på Android). */
-export function MiniMap({ lat, lon, height = 150, zoom = 11, framed = true }: { lat: number; lon: number; height?: number; zoom?: number; framed?: boolean }) {
+export function MiniMap({ lat, lon, height = 150, zoom = 11, framed = true, hidePin = false }: { lat: number; lon: number; height?: number; zoom?: number; framed?: boolean; hidePin?: boolean }) {
   // Zoomnivå som på web: 11 ≈ en by, 7 ≈ en landsdel.
   const delta = 0.05 * 2 ** (11 - zoom);
   if (!brukSystemkart) {
@@ -24,7 +24,7 @@ export function MiniMap({ lat, lon, height = 150, zoom = 11, framed = true }: { 
         zoomEnabled={false}
         initialRegion={{ latitude: lat, longitude: lon, latitudeDelta: delta, longitudeDelta: delta }}
       >
-        <Marker coordinate={{ latitude: lat, longitude: lon }} pinColor={colors.accent} />
+        {!hidePin && <Marker coordinate={{ latitude: lat, longitude: lon }} pinColor={colors.accent} />}
       </MapView>
     </View>
   );

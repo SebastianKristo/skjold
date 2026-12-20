@@ -1,7 +1,7 @@
 // Tester for sveipet i visningen og årsfeltet (ren logikk). Kjøres med npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { starterNed, bildeRekt, ipadRamme, APNE_MS, returMs, draRekt, mellom, skalApneInfo, skalLukke, sveipBakgrunn, sveipFremdrift, sveipRetning, sveipSkala, utglidningMs } from '../src/sveip.ts';
+import { bildeinfoDrag, lukkBildeinfo, fitSize, starterNed, bildeRekt, ipadRamme, APNE_MS, returMs, draRekt, mellom, skalApneInfo, skalLukke, sveipBakgrunn, sveipFremdrift, sveipRetning, sveipSkala, utglidningMs } from '../src/sveip.ts';
 import { aarsEtiketter, lagTikker } from '../src/aarsfelt.ts';
 
 test('sveip: retning bare når det er tydelig loddrett', () => {
@@ -149,4 +149,26 @@ test('sveip: nullstilt bevegelse ved aktivering beholder retningen', () => {
   assert.equal(starterNed(0, 328, 340, 0), false);
   assert.equal(starterNed(0, 340, 340, 900), true);
   assert.equal(starterNed(-12, 340, 340, 900), false);
+});
+
+test('info på iPhone fyller utsnittet uten å endre sideforholdet i vanlig visning', () => {
+  const portrett = { width: 300, height: 400 };
+  assert.deepEqual(fitSize(portrett, 390, 240, true), { w: 390, h: 520 });
+  assert.deepEqual(fitSize(portrett, 390, 240), { w: 180, h: 240 });
+});
+
+test('bildeinfo følger draget og tar hensyn til retningen ved slipp', () => {
+  assert.equal(lukkBildeinfo(32, 0, 460), false);
+  assert.equal(lukkBildeinfo(24, 700, 460), true);
+  assert.equal(lukkBildeinfo(110, 0, 460), true);
+  assert.equal(lukkBildeinfo(110, -600, 460), false);
+  assert.equal(lukkBildeinfo(-10, 1000, 460), false);
+  assert.equal(lukkBildeinfo(50, 0, 200), true);
+});
+
+test('bildeinfo bruker bare delen av draget som går forbi toppen', () => {
+  assert.equal(bildeinfoDrag(60, 0), 60);
+  assert.equal(bildeinfoDrag(60, 90), 0);
+  assert.equal(bildeinfoDrag(130, 90), 40);
+  assert.equal(bildeinfoDrag(-20, 0), 0);
 });
