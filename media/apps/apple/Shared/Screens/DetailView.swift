@@ -56,9 +56,7 @@ struct DetailView: View {
     /// iPhone: tittelen midt i toppen når logoen er rullet bort, og avspillingsknappen festet under den.
     @State private var phoneScrolled = false
     @State private var phonePinPlay = false
-    /// Dra ned for å lukke (iPhone): hvor langt siden er dratt ned forbi toppen, og om slipp nå lukker den.
-    @State private var phonePull: CGFloat = 0
-    @State private var phonePullBase: CGFloat?
+    @State private var phonePullHintVisible = false
     @State private var phonePullArmed = false
     @State private var phonePullDone = false
     /// iPhone: «Trailere og ekstra», «Mer fra <studio>», «Mer med <skuespiller>» og brukerens egen vurdering.
@@ -589,10 +587,21 @@ struct DetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     AnyView(phoneHeader(d))
-                        .background(alignment: .top) {
-                            GeometryReader { geo in
-                                Color.clear.preference(key: PhoneDetailScrollKey.self, value: geo.frame(in: .named("phoneDetail")).minY)
+                        // Kun terskelpasseringer skal oppdatere siden under rulling.
+                        .onGeometryChange(for: ScrollZone.self) { geo in
+                            let y = geo.frame(in: .named("phoneDetail")).minY
+                            if y > PhoneDetailMetrics.dismissPull { return .armed }
+                            if y > 18 { return .pulling }
+                            if y < -(PhoneDetailMetrics.titleBlockBottom - 50) { return .scrolled }
+                            return .top
+                        } action: { zone in
+                            let past = zone == .scrolled
+                            if past != phoneScrolled {
+                                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { phoneScrolled = past }
                             }
+                            phonePullHintVisible = zone == .pulling || zone == .armed
+                            phonePullArmed = zone == .armed
+                            if #unavailable(iOS 18), zone == .armed { dismissFromPull() }
                         }
                     AnyView(phoneSections(d))
                         .padding(.top, PhonePlex.section)
@@ -603,17 +612,6 @@ struct DetailView: View {
             }
             .scrollIndicators(.hidden)
             .coordinateSpace(name: "phoneDetail")
-            .onPreferenceChange(PhoneDetailScrollKey.self) { offset in
-                trackPhonePull(offset)
-                let scrolled = offset < -(PhoneDetailMetrics.titleBlockBottom - 50)
-                if scrolled != phoneScrolled {
-                    withAnimation(.easeInOut(duration: 0.2)) { phoneScrolled = scrolled }
-                }
-            }
-            .onPreferenceChange(PhonePlayButtonOffsetKey.self) { top in
-                let pin = top < PhoneDetailMetrics.pinnedPlayTop
-                if pin != phonePinPlay { phonePinPlay = pin }
-            }
             .modifier(PullToDismissRelease(armed: phonePullArmed) { dismissFromPull() })
             .task(id: d.id) { await scrollForLaunchHook(proxy) }
         }
@@ -622,7 +620,6 @@ struct DetailView: View {
         .overlay(alignment: .top) { phonePullHint }
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: PhoneDetailMetrics.cardRadius,
                                           topTrailingRadius: PhoneDetailMetrics.cardRadius, style: .continuous))
-        .scaleEffect(1 - min(phonePull, 240) / 2400, anchor: .bottom)
         .sensoryFeedback(.impact(weight: .light), trigger: phonePullArmed) { _, armed in armed }
         .ignoresSafeArea(edges: .bottom)
         .environment(\.layout, layout)
@@ -640,17 +637,7 @@ struct DetailView: View {
         proxy.scrollTo("phone-\(target)", anchor: .top)
     }
 
-    /// Dra ned for å lukke: måler hvor langt toppen er dratt forbi hvilestillingen. Slipp etter
-    /// `dismissPull` punkter lukker siden (iOS 18+ ved slipp, eldre iOS straks grensen nås).
-    private func trackPhonePull(_ offset: CGFloat) {
-        guard offset.isFinite else { return }
-        if phonePullBase == nil { phonePullBase = offset }
-        let pull = max(0, offset - (phonePullBase ?? offset))
-        if abs(pull - phonePull) > 0.5 { phonePull = pull }
-        let armed = pull > PhoneDetailMetrics.dismissPull
-        if armed != phonePullArmed { phonePullArmed = armed }
-        if #unavailable(iOS 18), armed { dismissFromPull() }
-    }
+    private enum ScrollZone: Equatable { case scrolled, top, pulling, armed }
 
     private func dismissFromPull() {
         guard !phonePullDone else { return }
@@ -660,13 +647,12 @@ struct DetailView: View {
 
     /// Liten pil øverst som dukker opp mens siden dras ned, og fylles når slipp vil lukke den.
     private var phonePullHint: some View {
-        let progress = min(1, phonePull / PhoneDetailMetrics.dismissPull)
         return Image(systemName: phonePullArmed ? "chevron.down.circle.fill" : "chevron.down")
             .font(.system(size: 20, weight: .semibold))
             .foregroundStyle(.white)
             .shadow(color: .black.opacity(0.4), radius: 4, y: 1)
-            .opacity(progress)
-            .scaleEffect(0.8 + 0.2 * progress)
+            .opacity(phonePullHintVisible ? 1 : 0)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: phonePullHintVisible)
             .padding(.top, 22)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -743,17 +729,16 @@ struct DetailView: View {
                     .skjoldAppear(delay: 0.04)
             }
             if d.type != .episode, hasPadRatings(d) {
-                AnyView(phoneRatings(d))
+                AnyView(PhoneDetailRatings(score: d.rating, criticScore: d.summary.criticRating))
                     .padding(.top, PhoneDetailMetrics.ratingsTop)
                     .skjoldAppear(delay: 0.06)
             }
             AnyView(phonePlayButton(d, pinned: false))
                 .opacity((d.type == .movie || d.type == .episode) && phonePinPlay ? 0 : 1)
-                .background {
-                    GeometryReader { geo in
-                        Color.clear.preference(key: PhonePlayButtonOffsetKey.self, value: geo.frame(in: .named("phoneDetail")).minY)
-                    }
-                }
+                .onGeometryChange(for: Bool.self) { geo in
+                    (d.type == .movie || d.type == .episode) &&
+                    geo.frame(in: .named("phoneDetail")).minY < PhoneDetailMetrics.pinnedPlayTop
+                } action: { phonePinPlay = $0 }
                 .background(alignment: .top) { phoneScrollMarker("play", offset: PhoneDetailMetrics.pinnedPlayTop) }
                 .padding(.top, PhoneDetailMetrics.playTop)
                 .skjoldAppear(delay: 0.08)
@@ -828,24 +813,8 @@ struct DetailView: View {
 
     /// Bildet øverst i kortet: hele bredden, 400 høyt, tonet ut nedover. Episoder viser seriens bilde dempet (Plex).
     private func phoneArtwork(_ d: ItemDetail) -> some View {
-        Color.clear
-            .frame(maxWidth: .infinity)
-            .frame(height: PhoneDetailMetrics.artHeight)
-            .overlay {
-                RemoteImage(url: model.api.imageURL(d.backdropUrl ?? d.thumbUrl ?? d.posterUrl, width: ImageWidth.backdrop),
-                            placeholderSymbol: nil, fadeDuration: 0.45)
-            }
-            .clipped()
-            .opacity(d.type == .episode ? 0.42 : 1)
-            .mask {
-                LinearGradient(stops: [
-                    .init(color: .black, location: 0),
-                    .init(color: .black, location: 0.4),
-                    .init(color: .black.opacity(0.45), location: 0.62),
-                    .init(color: .clear, location: 0.9),
-                ], startPoint: .top, endPoint: .bottom)
-            }
-            .accessibilityHidden(true)
+        PhoneDetailArtwork(url: model.api.imageURL(d.backdropUrl ?? d.thumbUrl ?? d.posterUrl, width: ImageWidth.backdrop),
+                           height: PhoneDetailMetrics.artHeight, dimmed: d.type == .episode)
     }
 
     /// «S2 • E8  30. nov. 2026  42m [TV-14]» / «2026  43m  Krim, Drama [TV-14]»: 14,5 pt hvitt, 9 mellom, midtstilt,
@@ -875,34 +844,6 @@ struct DetailView: View {
         .foregroundStyle(.white)
         .lineLimit(1)
         .minimumScaleFactor(0.85)
-    }
-
-    /// Vurderingene midtstilt (14 pt): egne ikoner – stjerne for publikum, rosett for kritikerne – ingen logoer fra andre.
-    @ViewBuilder
-    private func phoneRatings(_ d: ItemDetail) -> some View {
-        let rating = Format.rating(d.rating)
-        let critics = d.summary.criticRating.map { "\(Int($0.rounded())) %" }
-        HStack(spacing: 22) {
-            if let rating {
-                phoneRatingItem(rating, symbol: "star.fill").accessibilityLabel("Vurdering \(rating) av 10")
-            }
-            if let critics {
-                phoneRatingItem(critics, symbol: "rosette").accessibilityLabel("Kritikere \(critics)")
-            }
-        }
-    }
-
-    private func phoneRatingItem(_ value: String, symbol: String) -> some View {
-        HStack(spacing: 7) {
-            Image(systemName: symbol)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Theme.accent)
-            Text(value)
-                .foregroundStyle(.white)
-                .monospacedDigit()
-        }
-        .font(.system(size: 14, weight: .regular))
-        .accessibilityElement(children: .combine)
     }
 
     /// «Se» i full bredde: hvit kapsel 38 høy, ▶ og teksten 18 pt halvfet svart. Påbegynt: ring og «Fortsett • 35m igjen».
