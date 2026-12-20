@@ -55,7 +55,7 @@ const config: ExpoConfig = {
   name: 'Skjold Bilder',
   slug: 'skjold-bilder',
   scheme: 'skjoldbilder',
-  version: '0.2.23',
+  version: '0.2.26',
   orientation: 'default',
   icon: './assets/icon.png',
   userInterfaceStyle: 'dark',

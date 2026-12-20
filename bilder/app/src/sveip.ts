@@ -115,11 +115,11 @@ export function ipadRamme(toppY: number, bunn: number, smal: boolean, filmstripe
   return { marginTop: toppY + 62 + (smal ? 52 : 0), marginBottom: Math.max(20, bunn) + (filmstripe ? 61 : 18) };
 }
 
-/** Hvor stort bildet blir når det skal passe inn i flaten (contain). */
-export function fitSize(a: { width?: number | null; height?: number | null }, w: number, h: number) {
+/** Behold sideforholdet. Infoarket fyller utsnittet, vanlig visning viser hele bildet. */
+export function fitSize(a: { width?: number | null; height?: number | null }, w: number, h: number, fyll = false) {
   const aw = a.width ?? 0, ah = a.height ?? 0;
   if (!aw || !ah) return { w, h };
-  const r = Math.min(w / aw, h / ah);
+  const r = fyll ? Math.max(w / aw, h / ah) : Math.min(w / aw, h / ah);
   return { w: aw * r, h: ah * r };
 }
 
@@ -127,4 +127,16 @@ export function fitSize(a: { width?: number | null; height?: number | null }, w:
 export function bildeRekt(a: Parameters<typeof fitSize>[0], flate: Rekt): Rekt {
   const { w, h } = fitSize(a, flate.w, flate.h);
   return { x: flate.x + (flate.w - w) / 2, y: flate.y + (flate.h - h) / 2, w, h };
+}
+
+/** Avstand og slippfart i punkter og punkter per sekund. */
+export function lukkBildeinfo(drag: number, fart: number, hoyde: number) {
+  'worklet';
+  return drag > 0 && drag + Math.max(-1000, Math.min(fart, 1200)) * 0.13 >= Math.min(96, hoyde * 0.22);
+}
+
+/** Først rulles detaljene til toppen. Resten av draget flytter hele panelet. */
+export function bildeinfoDrag(dy: number, rullet: number) {
+  'worklet';
+  return Math.max(0, dy - Math.max(0, rullet));
 }

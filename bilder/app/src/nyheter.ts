@@ -27,6 +27,37 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'bilder-til-toppen',
+    versjon: '0.2.26',
+    tittel: 'Tilbake til toppen',
+    tekst: 'Trykk på Bilder i navigasjonen for å rulle tilbake til de nyeste bildene.',
+    illustrasjon: 'bevegelse',
+  },
+  {
+    id: 'sveip-bildeinfo',
+    versjon: '0.2.26',
+    tittel: 'Sveip ned i bildeinfo',
+    tekst: 'På iPhone kan du sveipe ned hvor som helst i infopanelet for å se hele bildet. Stikkord åpnes i et eget tekstfelt over tastaturet.',
+    plattformer: ['ios'],
+    illustrasjon: 'bevegelse',
+  },
+  {
+    id: 'dra-bildeinfo',
+    versjon: '0.2.25',
+    tittel: 'Dra ned for å se hele bildet',
+    tekst: 'På iPhone kan du dra i håndtaket over bildedetaljene. Bildet følger bevegelsen tilbake til fullskjerm.',
+    plattformer: ['ios'],
+    illustrasjon: 'bevegelse',
+  },
+  {
+    id: 'iphone-bildeinfo',
+    versjon: '0.2.24',
+    tittel: 'Bildeinfo på iPhone',
+    tekst: 'Trykk på info for å se kart, fil og kameradetaljer. Du kan også endre bildeteksten og stikkordene her.',
+    plattformer: ['ios'],
+    illustrasjon: 'merke',
+  },
+  {
     id: 'hurtigrulling',
     versjon: '0.2.23',
     tittel: 'Bla gjennom årene',

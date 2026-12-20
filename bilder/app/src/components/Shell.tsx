@@ -1,3 +1,4 @@
+import { tilBildetoppen } from '../grid';
 import { useFarger } from '../Palett';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -138,7 +139,7 @@ export function NativeShell() {
         // Fanelinja skjules mens du velger bilder, så handlingslinja får plassen.
         hidden={sel.active}
       >
-        <NativeTabs.Trigger name="(bilder)" disableAutomaticContentInsets>
+        <NativeTabs.Trigger name="(bilder)" disableAutomaticContentInsets listeners={{ tabPress: tilBildetoppen }}>
           <NativeTabs.Trigger.Icon sf="photo.on.rectangle.angled.fill" />
           <NativeTabs.Trigger.Label>Bilder</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
@@ -216,7 +217,7 @@ function AndroidFaner({ main, search, path, bottom }: { main: Nav[]; search: Nav
           const farge = on ? colors.accentLight : colors.tabLabel;
           return (
             <Animated.View key={t.href} layout={flyttFane} style={{ width: bredder[i] }}>
-              <Pressable onPress={() => router.navigate(t.href as never)} style={s.androidFane}
+              <Pressable onPress={() => gaaTil(t.href)} style={s.androidFane}
                 accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t.label}>
                 {(on || kompakt) && <Icon name={t.icon} size={kompakt ? 22 : 20} color={farge} strokeWidth={2.1} />}
                 {!kompakt && <T numberOfLines={1} size={13} weight="semibold" color={farge}>{t.label}</T>}
@@ -255,7 +256,7 @@ function AndroidSidemeny({ main, path, bredde }: { main: Nav[]; path: string; br
           <View key={t.href} style={{ width: bredde, alignItems: 'center' }}>
             {t.href === '/utforsk' && <View style={{ width: 28, height: 1, backgroundColor: colors.faint, marginVertical: 10 }} />}
             <Pressable accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: aktiv }}
-              onPress={() => aktiv && path === '/utforsk' ? focusSearchField() : router.navigate(t.href as never)}
+              onPress={() => aktiv && path === '/utforsk' ? focusSearchField() : gaaTil(t.href)}
               style={{ width: '100%', alignItems: 'center', paddingVertical: 6, gap: 4 }}>
               <View style={{ width: 60, height: 32, alignItems: 'center', justifyContent: 'center' }}>
                 {aktiv && (
@@ -309,7 +310,7 @@ function PhoneShell({ children }: { children: ReactNode }) {
             {main.map((t) => {
               const on = t.match(path);
               return (
-                <Pressable key={t.href} onPress={() => router.navigate(t.href as never)} trykk={!hasLiquidGlass} style={[s.tab, on && s.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t.label}>
+                <Pressable key={t.href} onPress={() => gaaTil(t.href)} trykk={!hasLiquidGlass} style={[s.tab, on && s.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t.label}>
                   <Icon name={t.icon} size={22} color={on ? colors.accent : colors.text} strokeWidth={on ? 2.1 : 1.8} />
                   <T size={10.5} weight={on ? 'semibold' : 'medium'} color={on ? colors.accent : colors.text}>{t.label}</T>
                 </Pressable>
@@ -337,6 +338,7 @@ function SideIkon({ children }: { children: ReactNode }) {
 /** En rad i sidemenyen på web og Android. */
 /** «Last opp» på web åpner filvelgeren med en gang i stedet for en egen side. */
 function gaaTil(href: string) {
+  if (href === '/') tilBildetoppen();
   if (Platform.OS === 'web' && href === '/backup') velgOgLastOpp();
   else router.navigate(href as never);
 }
@@ -558,7 +560,7 @@ function WideShell({ children }: { children: ReactNode }) {
   const fullskjerm = TABS[1].match(path);
   const visPanel = fast && !v.skjult && !fullskjerm;
   const pluss: ToppIkon = { icon: 'plus', label: 'Legg til: nytt album, backup eller velg bilder', onPress: () => void leggTil() };
-  const faner: Fane[] | null = visPanel ? null : PANEL_TOPP.map((f) => ({ id: f.href, label: f.label, icon: f.icon, on: f.match(path) || (f.href === '/samlinger' && path.startsWith('/album')), onPress: () => router.navigate(f.href as never) }));
+  const faner: Fane[] | null = visPanel ? null : PANEL_TOPP.map((f) => ({ id: f.href, label: f.label, icon: f.icon, on: f.match(path) || (f.href === '/samlinger' && path.startsWith('/album')), onPress: () => gaaTil(f.href) }));
   return (
     <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg, paddingLeft: insets.left, paddingRight: insets.right }}>
       {fast ? (

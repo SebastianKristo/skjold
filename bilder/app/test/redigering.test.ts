@@ -6,7 +6,7 @@ import {
   fargeMatrise, flyttUtsnitt, forholdTall, hjulVerdi, medStil, metningMatrise, orientert, roterVenstre, speilvend, svgTekst,
   transform, utdata, utsnittForForhold, exifRetting, raStorrelse, rettStorrelse,
 } from '../src/redigering/justering.ts';
-import { datoKapsel } from '../src/components/visning/datoKapsel.ts';
+import { datoKapsel, telefonKapsel } from '../src/components/visning/datoKapsel.ts';
 
 const naer = (a: number, b: number, msg?: string) => assert.ok(Math.abs(a - b) < 1e-3, `${msg ?? ''} ${a} ≈ ${b}`);
 
@@ -164,4 +164,11 @@ test('iPad viser hele måneden og tar med årstallet for eldre bilder', () => {
   const na = new Date(2026, 11, 19);
   assert.deepEqual(datoKapsel(new Date(2026, 11, 12, 23, 18).toISOString(), na, true), { dag: '12. desember', tid: '23:18' });
   assert.equal(datoKapsel(new Date(2025, 8, 7).toISOString(), na, true).dag, '7. september 2025');
+});
+
+test('iPhone viser sted over dato, og dato over klokkeslett uten sted', () => {
+  const iso = new Date(2024, 7, 7, 13, 32).toISOString();
+  const na = new Date(2026, 11, 20);
+  assert.deepEqual(telefonKapsel(iso, ' Oslo - Skøyen ', na), { dag: 'Oslo - Skøyen', tid: '7. august 2024  13:32' });
+  assert.deepEqual(telefonKapsel(iso, ' ', na), { dag: '7. august 2024', tid: '13:32' });
 });

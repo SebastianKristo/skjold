@@ -8,6 +8,7 @@ import { colors, fonts } from '../theme';
 import type { AssetDetail } from '../types';
 import { FaceAvatar } from './SkjoldRing';
 import { Icon, type IconName } from './Icon';
+import { TelefonInfo } from './visning/TelefonInfo';
 import { MiniMap } from './MiniMap';
 import { ipadOppsettMulig } from './layout';
 import { IconButton, Kicker, Loading, T } from './ui';
@@ -33,6 +34,8 @@ type InfoProps = {
   detail: AssetDetail | null; loading: boolean; onClose: () => void; showFaces: boolean; onToggleFaces: () => void;
   /** Oppsettet for brede skjermer: beskrivelse øverst, «Detaljer» med blyanter, kartet nederst. */
   bred?: boolean;
+  iphone?: boolean;
+  onTags?: () => void;
   onEndreDato?: () => void;
   onEndreSted?: () => void;
   onBeskrivelse?: (tekst: string | null) => Promise<void>;
@@ -44,6 +47,12 @@ export function InfoPanel(props: InfoProps) {
     return <View style={s.panel}>{loading ? <Loading /> : <T color={colors.dim} style={{ padding: 20 }}>Fant ikke informasjon om bildet.</T>}</View>;
   }
   if (props.bred) return <InfoBred {...props} detail={detail} />;
+  if (props.iphone) return (
+    <TelefonInfo key={detail.id} {...props} detail={detail}
+      beskrivelse={<Beskrivelse detail={detail} onLagre={props.onBeskrivelse} telefon />}>
+      <Grupper detail={detail} showFaces={showFaces} onToggleFaces={onToggleFaces} />
+    </TelefonInfo>
+  );
   const e = detail.exif;
   const camera = [e.make, e.model].filter(Boolean).join(' ');
   const settings = eksponering(e);
@@ -95,7 +104,7 @@ function Rad({ icon, title, sub, sub2, onEndre, endreLabel }: { icon: IconName; 
 }
 
 /** Beskrivelsen, rett i panelet. Lagres når feltet mister fokus (eller med Enter); Esc angrer. */
-function Beskrivelse({ detail, onLagre }: { detail: AssetDetail; onLagre?: (tekst: string | null) => Promise<void> }) {
+function Beskrivelse({ detail, onLagre, telefon }: { telefon?: boolean; detail: AssetDetail; onLagre?: (tekst: string | null) => Promise<void> }) {
   const lagret = detail.description ?? '';
   const [tekst, setTekst] = useState(lagret);
   const [fokus, setFokus] = useState(false);
@@ -128,10 +137,10 @@ function Beskrivelse({ detail, onLagre }: { detail: AssetDetail; onLagre?: (teks
       multiline
       maxLength={5000}
       placeholder="Legg til en beskrivelse"
-      placeholderTextColor={colors.faint}
+      placeholderTextColor={telefon ? '#99999f' : colors.faint}
       keyboardAppearance="dark"
       accessibilityLabel="Beskrivelse"
-      style={[s.beskrivelse, fokus && s.beskrivelseFokus]}
+      style={[s.beskrivelse, fokus && s.beskrivelseFokus, telefon && { fontFamily: "System", fontWeight: "600", fontSize: 16, minHeight: 48, paddingHorizontal: 16, paddingVertical: 13, backgroundColor: "#1d1d1f", borderRadius: 24, borderBottomWidth: 0, marginBottom: 0 }]}
     />
   );
 }

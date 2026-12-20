@@ -159,8 +159,10 @@ export function assetDetail(r: Raw): AssetDetail {
   const ex = pick(r, 'exif') ?? r;
   return {
     ...base,
+    mimeType: str(pick(r, 'mime_type', 'mimeType')),
     description: str(pick(r, 'description')),
     exif: {
+      ev: num(pick(ex, 'exposure_compensation', 'exposure_bias', 'ev')),
       make: str(pick(ex, 'camera_make', 'make')),
       model: str(pick(ex, 'camera_model', 'model')),
       lens: str(pick(ex, 'lens', 'lens_model')),
@@ -174,7 +176,7 @@ export function assetDetail(r: Raw): AssetDetail {
     },
     faces: list(pick(r, 'faces')).map(face).filter((f): f is Face => Boolean(f)),
     objects: list(pick(r, 'objects')).map((o: Raw) => ({ label: String(pick(o, 'label', 'label_en') ?? ''), score: num(pick(o, 'score')) ?? undefined, box: box(pick(o, 'box')) })),
-    tags: list(pick(r, 'tags')).map((t: Raw) => (typeof t === 'string' ? { name: t } : { id: str(pick(t, 'id')) ?? undefined, name: String(pick(t, 'name') ?? '') })),
+    tags: list(pick(r, 'tags')).map((t: Raw) => (typeof t === 'string' ? { name: t } : { id: str(pick(t, 'id')) ?? undefined, name: String(pick(t, 'name') ?? ''), source: str(pick(t, 'source')) ?? undefined })),
     albums: list(pick(r, 'albums')).map((a: Raw) => ({ id: String(pick(a, 'id')), name: albumNavn(String(pick(a, 'name') ?? '')) })),
     liveVideo: liveVideo(pick(r, 'live_video'), base.live ? str(pick(r, 'live_photo_video_id')) : null),
     source: str(pick(r, 'source')),
