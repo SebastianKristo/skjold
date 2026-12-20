@@ -54,6 +54,10 @@ class Butikk(private val ctx: Context) {
         get() = lager.getBoolean("spurtOmVarsler", false)
         set(v) = lager.edit().putBoolean("spurtOmVarsler", v).apply()
 
+    var automatisk: Boolean
+        get() = Build.VERSION.SDK_INT >= 31 && lager.getBoolean("automatisk", true)
+        set(v) = lager.edit().putBoolean("automatisk", v).apply()
+
     /** Hva vi sist varslet om (pakke:versjonskode), så samme oppdatering ikke varsles hver dag. */
     var sistVarslet: String
         get() = lager.getString("sistVarslet", "") ?: ""

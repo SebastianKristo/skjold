@@ -12,6 +12,12 @@ class InstallSvar : BroadcastReceiver() {
         val sesjon = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
         when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                if (intent.action == Installerer.BAKGRUNN) {
+                    // Arbeideren varsler om det som gjenstår. Åpne aldri et vindu fra bakgrunnen.
+                    runCatching { ctx.packageManager.packageInstaller.abandonSession(sesjon) }
+                    Installerer.gjeldende?.svar(sesjon, Installerer.Svar(status, null))
+                    return
+                }
                 @Suppress("DEPRECATION")
                 val bekreft = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                 else intent.getParcelableExtra(Intent.EXTRA_INTENT)

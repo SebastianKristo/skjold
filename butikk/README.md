@@ -24,7 +24,9 @@ Mappen, pakkenavnet og utgivelsen heter `butikk`; navnet brukerne ser er **Skjol
   apper Torget har installert, gå rett inn uten spørsmål.
 - Ser om en app på telefonen er signert med **en annen nøkkel** (sertifikatet står i katalogen), og ber deg avinstallere
   den én gang. Etter det går oppdateringene rett inn.
-- Sjekker i bakgrunnen én gang i døgnet (WorkManager) og varsler om nye versjoner. Samme versjon varsles bare én gang.
+- På Android 12 og nyere er **Automatisk oppdatering** på som standard. WorkManager sjekker omtrent annenhver time
+  på nett uten datatak. Torget oppdaterer installerte apper med kjent signatur og varsler om dem som gjenstår.
+  Uten automatikk sjekker Torget én gang i døgnet og varsler om nye versjoner.
 - Tilpasser seg skjermen: én kolonne på telefonen, to eller tre på nettbrett og utbrettede sammenleggbare.
 - TV-appene (Skjold Media for TV) vises bare på Android TV.
 

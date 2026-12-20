@@ -61,7 +61,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Surface
+import androidx.compose.ui.platform.LocalContext
+import no.kristo.skjold.butikk.varsel.SjekkArbeider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -194,6 +199,30 @@ fun TorgetSkjerm(butikk: Butikk, installerer: Installerer, harTillatelse: Boolea
             } else if (t.henter) {
                 // Katalogen er på vei: skjelettkort med myk puls i samme form som appkortene, i stedet for en spinner.
                 items(4, key = { "skjelett$it" }) { Skjelettkort(Modifier.animateItem(fadeInSpec = Bevegelse.inn(Bevegelse.MIDDELS), fadeOutSpec = Bevegelse.ut(Bevegelse.MIDDELS_UT))) }
+            }
+
+            if (android.os.Build.VERSION.SDK_INT >= 31) hel("automatisk") {
+                val ctx = LocalContext.current
+                var auto by remember { mutableStateOf(butikk.automatisk) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Automatisk oppdatering", style = MaterialTheme.typography.titleSmall, color = Farge.Tekst)
+                        Text(
+                            when {
+                                !auto -> "Du får varsel om nye versjoner."
+                                !harTillatelse -> "Gi Torget lov til å installere apper først."
+                                else -> "Oppdaterer i bakgrunnen på nett uten datatak."
+                            },
+                            style = MaterialTheme.typography.bodySmall, color = Farge.Dempet,
+                        )
+                    }
+                    Switch(checked = auto, onCheckedChange = {
+                        auto = it
+                        butikk.automatisk = it
+                        SjekkArbeider.planlegg(ctx)
+                    }, modifier = Modifier.semantics { contentDescription = "Automatisk oppdatering" })
+                }
             }
 
             for ((tittel, liste) in grupper) {
