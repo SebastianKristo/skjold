@@ -4,6 +4,9 @@ Merkbare endringer i Skjold Media: serveren, web, iPhone, iPad, Mac, Apple TV og
 endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje her. De store nyhetene vises også i
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
+## 20.12.2026
+- iPhone får søk med plakater, filtre og historikk, Nedlastinger i fanelinjen og fullskjermsvideo i liggende format.
+
 ## 19.12.2026
 - Søk finner også titler utenfor biblioteket. Velg film, sesong eller episode, søk automatisk eller velg utgivelse selv og følg nedlastingen med peers og filer på mobil, nettbrett, Mac og web.
 - Velg passkey, QR-kode eller passord når du logger inn med Skjold. Har du glemt passordet, kan du få en kode på e-post.

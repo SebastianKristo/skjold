@@ -39,7 +39,11 @@ final class PlayerPresenter {
         #endif
         // Bestill avspillingen med en gang – serveren og strømmen laster mens spilleren glir inn.
         controller.start()
+        #if os(iOS)
+        viewController.show(from: presenter)
+        #else
         presenter.present(viewController, animated: true)
+        #endif
     }
 
     static func topViewController() -> UIViewController? {

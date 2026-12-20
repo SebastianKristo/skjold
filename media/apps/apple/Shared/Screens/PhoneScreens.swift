@@ -5,6 +5,29 @@ import SwiftUI
 // (svart flate, store avrundede plakater med kvalitetspiller, flytende glasskapsel over fanelinjen) i Skjold-merkevaren.
 
 enum PhoneMetrics {
+    @MainActor static var isPhone: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .phone && !isFoldable
+        #else
+        false
+        #endif
+    }
+    #if os(iOS)
+    // iPhone Duo bruker telefon-ID også når den er brettet sammen. Modell-ID fra Xcodes enhetsprofil.
+    private static let isFoldable: Bool = {
+        #if targetEnvironment(simulator)
+        let model = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"]
+        #else
+        var info = utsname()
+        uname(&info)
+        let model = withUnsafeBytes(of: &info.machine) {
+            String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self)
+        }
+        #endif
+        return model == "iPhone19,4"
+    }()
+    #endif
+
     /// iPad (regular width) uses the same screens with larger artwork and margins (Plex-like iPad layout).
     /// Set by PhoneMainView before the screens are built; a size-class change rebuilds them.
     static var regular = false
@@ -640,7 +663,7 @@ struct FloatingSegmentBar<Option: Hashable, Leading: View>: View {
 // MARK: - Header + sheets
 
 enum PhoneSheet: String, Identifiable {
-    case search, downloads, settings
+    case search, downloads, settings, favorites
     var id: String { rawValue }
 }
 
@@ -777,7 +800,8 @@ struct PhoneHeaderActions: View {
 
     private func openFavorites() {
         UserDefaults.standard.set(DiscoverView.Mode.favorites.rawValue, forKey: "discover.mode")
-        model.selectedTab = .discover
+        if PhoneMetrics.isPhone { sheet = .favorites }
+        else { model.selectedTab = .discover }
     }
 
     private func favoritesButton(size: CGFloat) -> some View {
@@ -809,7 +833,9 @@ struct PhoneHeaderActions: View {
                 Button { openFavorites() } label: { Label("Favoritter", systemImage: "bookmark") }
             }
             Button { PartySession.shared.show() } label: { Label("Se sammen", systemImage: "person.2") }
-            Button { sheet = .downloads } label: { Label("Nedlastinger", systemImage: "arrow.down.circle") }
+            if !PhoneMetrics.isPhone {
+                Button { sheet = .downloads } label: { Label("Nedlastinger", systemImage: "arrow.down.circle") }
+            }
             Button { sheet = .settings } label: { Label("Innstillinger", systemImage: "gearshape") }
         } label: {
             CurrentProfileAvatar(size: compactRow ? 36 : 40)
@@ -870,6 +896,13 @@ struct PhoneSheetHost: ViewModifier {
 }
 
 private struct PhoneSheetList: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    private var historyKey: String {
+        let server = model.serverInfo?.serverId ?? model.serverURL?.host ?? "demo"
+        return ["search.recent", server, model.user?.id ?? "", model.activeProfile?.id ?? ""].joined(separator: ".")
+    }
+
     @Binding var sheet: PhoneSheet?
 
     func body(content: Content) -> some View {
@@ -877,14 +910,27 @@ private struct PhoneSheetList: ViewModifier {
             TabRoot {
                 Group {
                     switch which {
-                    case .search: SearchView()
+                    case .search:
+                        #if os(iOS)
+                        PadSearchContent(historyKey: historyKey)
+                            .navigationTitle("Søk")
+                            .navigationBarTitleDisplayMode(.inline)
+                            .toolbar {
+                                ToolbarItem(placement: .topBarLeading) { PadCloseButton { sheet = nil } }
+                            }
+                        #else
+                        SearchView()
+                        #endif
+                    case .favorites: DiscoverView(favoritesSheet: true)
                     case .downloads: DemoGate(title: "Nedlastinger", systemImage: "arrow.down.circle") { DownloadsView() }
                     case .settings: SettingsView()
                     }
                 }
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Ferdig") { sheet = nil }
+                    if which != .search {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Ferdig") { sheet = nil }
+                        }
                     }
                 }
             }
@@ -1113,7 +1159,9 @@ struct PhoneHomeView: View {
         case .search:
             // iPad: søk er en fane i systemets fanelinje; iPhone: arket fra forstørrelsesglasset
             if PhoneMetrics.regular { model.selectedTab = .search } else { sheet = .search }
-        case .downloads: sheet = .downloads
+        case .downloads:
+            if PhoneMetrics.isPhone { model.selectedTab = .downloads }
+            else { sheet = .downloads }
         case .settings: sheet = .settings
         case .seeAll(let shows):
             #if os(iOS)
@@ -1555,9 +1603,20 @@ private struct LibraryCategoriesSection: View {
     }
 }
 
+private struct DiscoverChrome: ViewModifier {
+    let inSheet: Bool
+    @Binding var sheet: PhoneSheet?
+
+    func body(content: Content) -> some View {
+        if inSheet { content.background(Theme.background.ignoresSafeArea()) }
+        else { content.phoneRoot(sheet: $sheet) }
+    }
+}
+
 // MARK: - For deg
 
 struct DiscoverView: View {
+    var favoritesSheet = false
     enum Mode: String, CaseIterable {
         case forYou, favorites, unwatched
 
@@ -1589,8 +1648,12 @@ struct DiscoverView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 30) {
-                PhoneHeader(sheet: $sheet) {
-                    PhoneTitle(title: mode == .forYou ? "Anbefalinger" : mode.title)
+                if favoritesSheet {
+                    Text(mode.title).font(.title.bold()).padding(.horizontal, PhoneMetrics.gutter)
+                } else {
+                    PhoneHeader(sheet: $sheet) {
+                        PhoneTitle(title: mode == .forYou ? "Anbefalinger" : mode.title)
+                    }
                 }
                 switch mode {
                 case .forYou: forYou
@@ -1602,9 +1665,9 @@ struct DiscoverView: View {
             }
             .padding(.bottom, 24)
         }
-        .phoneRoot(sheet: $sheet)
+        .modifier(DiscoverChrome(inSheet: favoritesSheet, sheet: $sheet))
         .safeAreaInset(edge: .bottom) {
-            FloatingSegmentBar(options: Mode.allCases, selection: $mode, title: \.title) {
+            FloatingSegmentBar(options: favoritesSheet ? [.favorites, .unwatched] : Mode.allCases, selection: $mode, title: \.title) {
                 Image(systemName: "square.3.layers.3d")
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(.white)

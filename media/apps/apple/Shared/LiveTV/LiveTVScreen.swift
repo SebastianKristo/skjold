@@ -27,6 +27,7 @@ struct LiveTVScreen: View {
     @State private var channels: [LiveChannel]?
     @State private var error: String?
     @State private var playing: LivePlayRequest?
+    @State private var restorePortrait = false
     @State private var selection: LiveProgramSelection?
 
     private var modes: [LiveTVMode] {
@@ -65,6 +66,22 @@ struct LiveTVScreen: View {
         .fullScreenCover(item: $playing) { request in
             LivePlayerView(channelId: request.channelId, channels: channels ?? [], api: model.api, quality: model.preferredQuality)
                 .environment(model)
+                .onAppear {
+                    guard PhoneMetrics.isPhone, let host = PlayerPresenter.topViewController(),
+                          let window = host.view.window, let scene = window.windowScene else { return }
+                    restorePortrait = scene.interfaceOrientation == .portrait
+                    SkjoldAppDelegate.liveWindow = window
+                    host.setNeedsUpdateOfSupportedInterfaceOrientations()
+                    scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape))
+                }
+                .onDisappear {
+                    guard let window = SkjoldAppDelegate.liveWindow else { return }
+                    SkjoldAppDelegate.liveWindow = nil
+                    window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+                    if restorePortrait {
+                        window.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait))
+                    }
+                }
         }
         .sheet(item: $selection) { chosen in
             LiveProgramSheet(selection: chosen) { channelId in
