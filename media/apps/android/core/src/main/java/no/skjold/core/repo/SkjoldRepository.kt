@@ -575,7 +575,18 @@ class SkjoldRepository(private val graph: SkjoldGraph) {
     /** @param type movie | show | all */
     suspend fun arrSearch(query: String, type: String = "all"): ArrSearchResults = api.arrSearch(query.trim(), type)
 
-    suspend fun arrShow(tvdbId: Long): ArrShowDetail = api.arrShow(tvdbId)
+    suspend fun arrShow(tvdbId: Long, season: Int? = null): ArrShowDetail = api.arrShow(tvdbId, season)
+    suspend fun prepareShow(id: Long) = api.prepare(id).ensureSuccess()
+    suspend fun releases(id: Long, season: Int?, episode: Int?) = api.releases(buildJsonObject {
+        put("kind", if (season == null) "radarr" else "sonarr")
+        put("externalId", id)
+        season?.let { put("season", it) }
+        episode?.let { put("episode", it) }
+    })
+    suspend fun grab(id: String) = api.grab(id).ensureSuccess()
+    suspend fun torrents() = api.torrents()
+    suspend fun torrent(hash: String) = api.torrent(hash)
+    suspend fun controlTorrent(hash: String, start: Boolean) = api.control(hash, if (start) "start" else "stop").ensureSuccess()
 
     suspend fun requestMovie(tmdbId: Long): ArrRequest = createRequest(
         buildJsonObject {

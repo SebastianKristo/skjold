@@ -127,7 +127,7 @@ fun SearchScreen(navigator: Navigator) {
     }
 
     val session by Skjold.graph.session.state.collectAsStateWithLifecycle()
-    val arr = session.arr
+    val arr = session.arr.takeIf { session.user?.isKid == false }
     val focus = remember { FocusRequester() }
     // Telefon: rett til tastaturet når søket åpnes fra knappen ved fanelinjen
     LaunchedEffect(Unit) { if (!tablet && query.isEmpty()) runCatching { focus.requestFocus() } }
@@ -156,12 +156,6 @@ fun SearchScreen(navigator: Navigator) {
                     color = Skj.colors.label,
                     modifier = Modifier.weight(1f),
                 )
-                // «Søk og last ned» – Sonarr/Radarr (skjult når serveren ikke har dem)
-                if (arr != null) {
-                    IconButton(onClick = { navigator.arrSearch(query.trim().takeIf { it.isNotEmpty() }) }) {
-                        Icon(Icons.Rounded.CloudDownload, stringResource(R.string.arr_search_title), tint = Skj.colors.label)
-                    }
-                }
             }
             SearchField(query, { query = it }, stringResource(R.string.search_hint), Modifier.focusRequester(focus))
         }
@@ -204,9 +198,9 @@ fun SearchScreen(navigator: Navigator) {
                     }
                 }
                 if (arr != null) {
-                    item("arr-hint") { ArrSearchHint(trimmed) { navigator.arrSearch(trimmed) } }
+                    item("catalog") { no.skjold.app.screens.arr.CatalogResults(trimmed, r.isEmpty) }
                 }
-                if (r.isEmpty) {
+                if (r.isEmpty && arr == null) {
                     item("empty") {
                         EmptyState(
                             stringResource(R.string.no_results), stringResource(R.string.no_results_for, trimmed), Icons.Rounded.SearchOff,

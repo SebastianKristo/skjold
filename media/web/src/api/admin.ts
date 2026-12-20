@@ -10,6 +10,10 @@ export type HomeSectionId = 'continueWatching' | 'nextUp' | 'recentMovies' | 're
 /** Every server setting the admin pages edit (GET/PATCH /api/settings). */
 export interface AdminSettings extends ServerSettings {
   // Sonarr / Radarr (docs/ARR.md) – the API keys are write-only: GET returns sonarrHasKey / radarrHasKey
+  qbittorrentUrl?: string;
+  qbittorrentUsername?: string;
+  qbittorrentPassword?: string;
+  qbittorrentHasPassword?: boolean;
   sonarrUrl: string;
   sonarrApiKey?: string;
   sonarrHasKey?: boolean;

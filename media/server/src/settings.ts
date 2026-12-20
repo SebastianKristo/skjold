@@ -55,6 +55,9 @@ export interface Settings extends MediaSettings {
   cloudMembersSyncAt: string;
   cloudMembersError: string;
   // Sonarr / Radarr (docs/ARR.md, arr/) – API keys are write-only: GET returns only sonarrHasKey / radarrHasKey
+  qbittorrentUrl: string;
+  qbittorrentUsername: string;
+  qbittorrentPassword: string;
   sonarrUrl: string;
   sonarrApiKey: string;
   sonarrQualityProfileId: number; // 0 = first profile
@@ -176,6 +179,9 @@ const defaults: Settings = {
   cloudMembers: [],
   cloudMembersSyncAt: '',
   cloudMembersError: '',
+  qbittorrentUrl: process.env.SKJOLD_QBITTORRENT_URL ?? '',
+  qbittorrentUsername: process.env.SKJOLD_QBITTORRENT_USERNAME ?? '',
+  qbittorrentPassword: process.env.SKJOLD_QBITTORRENT_PASSWORD ?? '',
   sonarrUrl: process.env.SKJOLD_SONARR_URL ?? '',
   sonarrApiKey: process.env.SKJOLD_SONARR_API_KEY ?? '',
   sonarrQualityProfileId: 0,
@@ -216,7 +222,7 @@ export const INTERNAL_KEYS: (keyof Settings)[] = ['cloudServerId', 'cloudServerS
 
 const SECRET_KEYS: (keyof Settings)[] = ['tmdbApiKey', 'openSubtitlesApiKey', 'openSubtitlesPassword', 'skjoldIdClientSecret',
   'jellyfinApiKey', 'jellyfinManagedApiKey', 'jellyfinAdminPassword', 'cloudServerSecret', 'cloudTunnelToken',
-  'sonarrApiKey', 'radarrApiKey', 'youtubeApiKey', 'plexToken', 'plexWebhookSecret'];
+  'qbittorrentPassword', 'sonarrApiKey', 'radarrApiKey', 'youtubeApiKey', 'plexToken', 'plexWebhookSecret'];
 type Listener = (changed: (keyof Settings)[]) => void;
 const listeners = new Set<Listener>();
 
@@ -295,6 +301,8 @@ export function maskedSettings() {
   // Sonarr / Radarr API keys: write-only like the Skjold-ID secret
   s.sonarrHasKey = !!getSettings().sonarrApiKey;
   s.radarrHasKey = !!getSettings().radarrApiKey;
+  s.qbittorrentHasPassword = !!getSettings().qbittorrentPassword;
+  delete s.qbittorrentPassword;
   delete s.sonarrApiKey;
   delete s.radarrApiKey;
   // YouTube Data API-nøkkel (Gratis filmer): også bare skrives

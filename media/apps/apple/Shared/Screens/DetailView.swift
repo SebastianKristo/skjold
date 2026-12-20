@@ -371,6 +371,7 @@ struct DetailView: View {
                 #if !os(tvOS)
                 // «Manglende episoder» from Sonarr (docs/ARR.md) for the selected season.
                 if d.type == .show, model.canRequestDownloads, let tvdbId = d.externalIds?.tvdb {
+                    SeriesCatalogButton(tvdbId: tvdbId)
                     MissingEpisodesSection(tvdbId: tvdbId,
                                            seasonNumber: seasons.first(where: { $0.id == selectedSeasonId })?.seasonNumber)
                 }

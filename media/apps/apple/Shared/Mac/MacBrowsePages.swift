@@ -185,6 +185,7 @@ struct MacSearchPage: View {
         self.query = query
     }
 
+    @State private var emptyCatalog: String?
     private var trimmed: String { query.trimmingCharacters(in: .whitespaces) }
 
     var body: some View {
@@ -197,7 +198,7 @@ struct MacSearchPage: View {
                 if trimmed.isEmpty {
                     WebEmptyState(systemImage: "magnifyingglass", title: "Finn noe å se",
                                   message: "Søk etter filmer, serier, episoder og personer i bibliotekene. Trykk ⌘K for å søke fra hvor som helst.")
-                } else if let results, results.isEmpty, !searching {
+                } else if let results, results.isEmpty, !searching, !model.arrEnabled || emptyCatalog == trimmed {
                     WebEmptyState(systemImage: "magnifyingglass", title: "Ingen treff for «\(shownQuery)»",
                                   message: "Sjekk stavemåten, eller prøv et annet ord.")
                 } else if let results {
@@ -221,6 +222,8 @@ struct MacSearchPage: View {
                 } else {
                     WebLoader()
                 }
+                if !trimmed.isEmpty && model.arrEnabled { NotInLibrarySection(query: trimmed) { emptyCatalog = $0 ? nil : trimmed } }
+
             }
             .padding(.bottom, 40)
         }

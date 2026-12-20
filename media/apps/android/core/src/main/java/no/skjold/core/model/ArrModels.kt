@@ -56,6 +56,9 @@ data class ArrMovie(
     val title: String = "",
     val year: Int? = null,
     val overview: String? = null,
+    val fanartUrl: String? = null,
+    val rating: Double? = null,
+    val genres: List<String> = emptyList(),
     val posterUrl: String? = null,
     val status: String = ArrStatus.NOT_REQUESTED,
     val libraryItemId: String? = null,
@@ -72,9 +75,14 @@ data class ArrShow(
     val title: String = "",
     val year: Int? = null,
     val overview: String? = null,
+    val fanartUrl: String? = null,
+    val rating: Double? = null,
+    val genres: List<String> = emptyList(),
     val posterUrl: String? = null,
     val network: String? = null,
     val seasonCount: Int = 0,
+    val episodeFileCount: Int? = null,
+    val runtime: Double? = null,
     val status: String = ArrStatus.NOT_REQUESTED,
     val libraryItemId: String? = null,
     val sonarrId: Long? = null,
@@ -235,3 +243,24 @@ object ArrTime {
     /** True when the string carries a clock time (not just a date). */
     fun hasTime(value: String?): Boolean = value != null && value.length > 10 && value.contains('T')
 }
+
+@Serializable
+data class ReleaseChoice(
+    val id: String, val title: String, val size: Long, val rejected: Boolean,
+    val indexer: String? = null, val quality: String? = null, val seeders: Int? = null, val leechers: Int? = null,
+)
+
+@Serializable
+data class TransferRow(
+    val hash: String, val name: String, val size: Long, val state: String, val progress: Double,
+    val down: Long, val up: Long, val seeds: Int, val peers: Int, val ratio: Double, val eta: Int? = null,
+)
+
+@Serializable
+data class TransferInfo(val peers: List<TransferPeer>, val files: List<TransferFile>)
+
+@Serializable
+data class TransferPeer(val country: String, val client: String, val progress: Double, val down: Long, val up: Long)
+
+@Serializable
+data class TransferFile(val name: String, val size: Long, val progress: Double)

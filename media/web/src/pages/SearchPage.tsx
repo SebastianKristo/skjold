@@ -1,3 +1,5 @@
+import { Catalog } from '../components/arr/Catalog';
+import { useArr } from '../components/arr/ArrBits';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api/endpoints';
@@ -62,6 +64,7 @@ export function SearchPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debounced]);
 
+  const catalog = useArr().any && debounced.length >= 2;
   const total = res ? res.movies.length + res.shows.length + res.episodes.length + res.people.length : 0;
 
   return (
@@ -93,7 +96,7 @@ export function SearchPage() {
           Søk etter titler, skuespillere eller regissører.
         </EmptyState>
       )}
-      {res && total === 0 && !loading && (
+      {!catalog && res && total === 0 && !loading && (
         <EmptyState icon="search" title={`Ingen treff for «${debounced}»`}>
           Sjekk stavemåten eller prøv et annet søkeord.
         </EmptyState>
@@ -130,6 +133,7 @@ export function SearchPage() {
           )}
         </div>
       )}
+      {catalog && <Catalog key={debounced} q={debounced} empty={!!res && !loading && total === 0} />}
     </div>
   );
 }

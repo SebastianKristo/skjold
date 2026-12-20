@@ -253,9 +253,10 @@ async function profileAndRoot(kind: ArrKind) {
 const command = (kind: ArrKind, body: Record<string, unknown>) => arr(kind, 'POST', '/api/v3/command', { body });
 
 /** Radarr: POST /api/v3/movie (addOptions.searchForMovie) – or MoviesSearch when it already exists. */
-async function addMovie(tmdbId: number) {
+export async function addMovie(tmdbId: number, automatic = true) {
   const existing = await movieByTmdb(tmdbId, true);
   if (existing) {
+    if (!automatic) return existing;
     if (!existing.monitored) await arr('radarr', 'PUT', `/api/v3/movie/${existing.id}`, { body: { ...existing, monitored: true } });
     if (!existing.hasFile) await command('radarr', { name: 'MoviesSearch', movieIds: [existing.id] });
     return existing;
@@ -271,9 +272,9 @@ async function addMovie(tmdbId: number) {
       title: m.title,
       qualityProfileId,
       rootFolderPath,
-      monitored: true,
+      monitored: automatic,
       minimumAvailability: getSettings().radarrMinimumAvailability || 'released',
-      addOptions: { searchForMovie: true },
+      addOptions: { searchForMovie: automatic },
     },
   });
   forgetCatalog('radarr');
@@ -281,10 +282,11 @@ async function addMovie(tmdbId: number) {
 }
 
 /** Sonarr: POST /api/v3/series (selected seasons monitored, addOptions.searchForMissingEpisodes) – or update + SeasonSearch. */
-async function addShow(tvdbId: number, seasons: SeasonSel | 'none') {
+export async function addShow(tvdbId: number, seasons: SeasonSel | 'none') {
   const existing = await seriesByTvdb(tvdbId, true);
   const want = (n: number) => (seasons === 'all' ? n > 0 : Array.isArray(seasons) ? seasons.includes(n) : false);
   if (existing) {
+    if (seasons === 'none') return existing;
     const full = await arr<ArrSeries>('sonarr', 'GET', `/api/v3/series/${existing.id}`);
     const next = {
       ...full,

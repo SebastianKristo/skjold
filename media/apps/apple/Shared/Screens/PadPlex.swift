@@ -343,6 +343,7 @@ private struct PadSearchContent: View {
     @State private var filter: PadSearchFilter = .all
     @State private var query = ""
     @State private var results: SearchResults?
+    @State private var catalogEmpty: String?
     @State private var searching = false
     @State private var errorMessage: String?
     @State private var popular: [ItemSummary] = []
@@ -455,9 +456,9 @@ private struct PadSearchContent: View {
                         }
                     }
                     if model.arrEnabled {
-                        NotInLibrarySection(query: trimmed) { _ in }
+                        NotInLibrarySection(query: trimmed) { catalogEmpty = $0 ? nil : trimmed }
                     }
-                    if sections.isEmpty && !searching {
+                    if sections.isEmpty && !searching && (!model.arrEnabled || catalogEmpty == trimmed) {
                         ContentUnavailableView.search(text: trimmed).padding(.top, 40)
                     }
                 case .people:

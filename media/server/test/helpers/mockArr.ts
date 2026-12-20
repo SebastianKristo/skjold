@@ -182,6 +182,10 @@ export async function startMockSonarr(port = 0, apiKey = 'sonarr-key') {
 
   m.handlers.push((c, res) => {
     const p = c.path;
+    if (p === '/api/v3/release') {
+      if (c.method === 'POST') return m.json(res, { ok: true });
+      return m.json(res, [{ title: JSON.stringify(c.query), guid: 'privat', indexerId: 3, size: 10, protocol: 'torrent' }]);
+    }
     if (p === '/api/v3/system/status') return m.json(res, { appName: 'Sonarr', version: '3.0.10.1567' });
     if (p === '/api/v3/qualityprofile') return m.json(res, [{ id: 1, name: 'HD-1080p' }, { id: 4, name: 'Ultra-HD' }]);
     if (p === '/api/v3/rootfolder') return m.json(res, [{ id: 1, path: '/tv', freeSpace: 1_200_000_000_000 }]);
@@ -255,6 +259,10 @@ export async function startMockRadarr(port = 0, apiKey = 'radarr-key') {
   };
   m.handlers.push((c, res) => {
     const p = c.path;
+    if (p === '/api/v3/release') {
+      if (c.method === 'POST') return m.json(res, { ok: true });
+      return m.json(res, [{ title: JSON.stringify(c.query), guid: 'privat', indexerId: 3, size: 10, protocol: 'torrent' }]);
+    }
     if (p === '/api/v3/system/status') return m.json(res, { appName: 'Radarr', version: '5.14.0.9383' });
     if (p === '/api/v3/qualityprofile') return m.json(res, [{ id: 6, name: 'HD - 720p/1080p' }, { id: 7, name: 'Ultra-HD' }]);
     if (p === '/api/v3/rootfolder') return m.json(res, [{ id: 1, path: '/movies', freeSpace: 900_000_000_000 }]);

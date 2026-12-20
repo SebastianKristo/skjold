@@ -99,7 +99,7 @@ fun ProfileMenuButton(navigator: Navigator, modifier: Modifier = Modifier) {
             SkjoldMenuDivider()
             SkjoldMenuItem("Kalender", icon = Icons.Outlined.CalendarMonth, onClick = { open = false; navigator.calendar() })
             if (session.arr != null) {
-                SkjoldMenuItem("Søk og last ned", icon = Icons.Outlined.CloudDownload, onClick = { open = false; navigator.arrSearch() })
+                SkjoldMenuItem("Søk og last ned", icon = Icons.Outlined.CloudDownload, onClick = { open = false; navigator.search() })
                 if (session.isAdmin) {
                     SkjoldMenuItem("Forespørsler", icon = Icons.Outlined.Inbox, onClick = { open = false; navigator.requests() })
                 }

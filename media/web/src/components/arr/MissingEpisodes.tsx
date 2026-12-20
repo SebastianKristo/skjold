@@ -1,3 +1,4 @@
+import { CatalogTitle } from './Catalog';
 // «Manglende episoder» on show detail pages (docs/ARR.md §6): episodes that have aired but aren't in the library,
 // from Sonarr (linked by tvdb id, else tmdb id), with «Last ned» per episode and for all of them.
 import { useMemo, useState } from 'react';
@@ -19,10 +20,19 @@ export function MissingEpisodes({ item }: { item: ItemDetail }) {
     () => (data?.seasons ?? []).filter((s) => s.seasonNumber > 0).flatMap((s) => s.episodes).filter((e) => e.status === 'missing' || e.status === 'unmonitored' || e.status === 'downloading' || e.status === 'queued'),
     [data],
   );
-  if (!enabled || !data || !missing.length) return null;
+  const [catalog, open] = useState(false);
+  if (!enabled || !data) return null;
+  const button = <>
+    <button className="btn btn--secondary" onClick={() => open(true)}>Alle sesonger og nedlastinger</button>
+    {catalog && <CatalogTitle h={{ ...data, status: missing.length ? 'missing' : 'available',
+      seasonCount: data.seasons.length, episodeCount: data.seasons.reduce((n, s) => n + s.episodeCount, 0),
+      episodeFileCount: data.seasons.reduce((n, s) => n + s.availableCount, 0) }} close={() => open(false)} />}
+  </>;
+  if (!missing.length) return <section className="page missing-eps">{button}</section>;
   const wanted = missing.filter((e) => e.status === 'missing' || e.status === 'unmonitored');
   return (
     <section className="page missing-eps">
+      {button}
       <div className="missing-eps__head">
         <h2 className="shelf__title">Manglende episoder</h2>
         <span className="muted">

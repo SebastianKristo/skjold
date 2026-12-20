@@ -389,3 +389,59 @@ test('queue: progress, ETA, quality; admins remove; a finished download triggers
   assert.equal(done.status, 'done');
   assert.equal(arrQueue.watcher.timer, null, 'polling stops when the queue is empty');
 });
+
+test('Interaktive valg tilhører brukeren og peker på riktig film, sesong eller episode', async () => {
+  for (const [body, query] of [
+    [{ kind: 'sonarr', externalId: 81189, season: 2, episode: 1 }, { episodeId: '1004' }],
+    [{ kind: 'sonarr', externalId: 81189, season: 2 }, { seriesId: '7', seasonNumber: '2' }],
+    [{ kind: 'radarr', externalId: 604 }, { movieId: '13' }],
+  ]) {
+    const r = await req('POST', '/api/arr/releases', body, userToken);
+    assert.equal(r.status, 200, r.raw);
+    assert.deepEqual(JSON.parse(r.body[0].title), query);
+    assert.ok(!r.raw.includes('privat'));
+    const url = '/api/arr/releases/' + r.body[0].id;
+    assert.equal((await req('POST', url, {})).status, 409);
+    assert.equal((await req('POST', url, {}, userToken)).status, 200);
+    assert.equal((await req('POST', url, {}, userToken)).status, 409);
+  }
+});
+
+test('Voksenprofil kan se torrent, filer og peers uten adresser eller innlogging', async () => {
+  const { createServer } = await import('node:http');
+  const hash = 'a'.repeat(40);
+  const server = createServer((r, res) => {
+    if (r.url?.endsWith('/auth/login')) {
+      res.setHeader('Set-Cookie', 'QBT_SID_8080=testsession; HttpOnly');
+      return res.end('Ok.');
+    }
+    if (r.headers.cookie !== 'QBT_SID_8080=testsession') { res.statusCode = 403; return res.end(); }
+    if (r.url?.endsWith('/info')) return res.end(JSON.stringify([{ hash, name: 'Film', tracker: 'privat' }]));
+    if (r.url?.includes('torrentPeers')) return res.end(JSON.stringify({ peers: { privat: { client: 'Klient', ip: 'privat' } } }));
+    res.end('[{"name":"Film.mkv"}]');
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const url = 'http://127.0.0.1:' + (server.address() as any).port;
+    const saved = await req('PATCH', '/api/settings', {
+      qbittorrentUrl: url, qbittorrentUsername: 'test', qbittorrentPassword: 'bare-testverdi',
+    });
+    assert.equal(saved.status, 200);
+    assert.ok(!saved.raw.includes('bare-testverdi'));
+    const settings = await req('GET', '/api/settings');
+    assert.equal(settings.body.qbittorrentHasPassword, true);
+    assert.ok(!settings.raw.includes('bare-testverdi'));
+    const path = '/api/arr/torrents';
+    assert.equal((await req('GET', path, undefined, null)).status, 401);
+    const list = await req('GET', path, undefined, userToken);
+    assert.deepEqual(list.body, [{ hash, name: 'Film' }]);
+    const d = await req('GET', path + '/' + hash, undefined, userToken);
+    assert.deepEqual(d.body, { peers: [{ client: 'Klient' }], files: [{ name: 'Film.mkv' }] });
+    assert.equal((await req('POST', path + '/' + hash + '/stop', {}, userToken)).status, 403);
+    assert.equal((await req('GET', path + '/all')).status, 400);
+  } finally {
+    server.close();
+    const cleared = await req('PATCH', '/api/settings', { qbittorrentUrl: '', qbittorrentUsername: '' });
+    assert.equal(cleared.body.qbittorrentHasPassword, false);
+  }
+});

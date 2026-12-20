@@ -6,6 +6,9 @@ import { badRequest, forbidden, HttpError } from '../util/misc.js';
 import { arrConfigured, arrTarget, isArrKind, normalizeArrUrl, testArr, type ArrKind } from '../arr/client.js';
 import { arrImage, remoteImage } from '../arr/images.js';
 import { fetchQueue, removeFromQueue } from '../arr/queue.js';
+import { releases, grab } from '../arr/releases.js';
+import { control, torrentDetail, torrents } from '../arr/torrents.js';
+import { addShow } from '../arr/requests.js';
 import { searchArr, showDetail } from '../arr/search.js';
 import { ensureWebhook, registerArrWebhook, webhookStatus } from '../arr/webhook.js';
 import { approveRequest, createRequest, declineRequest, deleteRequest, listRequests } from '../arr/requests.js';
@@ -56,7 +59,41 @@ export default async function arrRoutes(app: FastifyInstance) {
 
   app.get<{ Params: { id: string } }>('/api/arr/show/:id', async (req) => {
     noKids(req);
-    return showDetail(req.user.id, req.params.id);
+    const n = (req.query as { season?: string }).season;
+    if (n !== undefined && !/^(?:-1|[0-9]{1,5})$/.test(n)) throw badRequest('Ugyldig sesong');
+    return showDetail(req.user.id, req.params.id, n === undefined ? undefined : Number(n));
+  });
+
+  function canRequest(req: FastifyRequest) {
+    noKids(req);
+    if (!req.user.isAdmin && !getSettings().requestsEnabled) throw forbidden('Forespørsler er slått av');
+  }
+  app.post<{ Body: Record<string, unknown> }>('/api/arr/releases', async req => {
+    canRequest(req);
+    return releases(req.user.id, req.body ?? {});
+  });
+  app.post<{ Params: { id: string } }>('/api/arr/releases/:id', async req => {
+    canRequest(req);
+    return grab(req.user.id, req.params.id);
+  });
+  app.post<{ Params: { id: string } }>('/api/arr/show/:id/prepare', async req => {
+    canRequest(req);
+    if (!/^[1-9][0-9]{0,9}$/.test(req.params.id)) throw badRequest('Ugyldig serie');
+    await addShow(Number(req.params.id), 'none');
+    return { ok: true };
+  });
+  app.get('/api/arr/torrents', async req => {
+    noKids(req);
+    return torrents();
+  });
+  app.get<{ Params: { hash: string } }>('/api/arr/torrents/:hash', async req => {
+    noKids(req);
+    return torrentDetail(req.params.hash);
+  });
+  app.post<{ Params: { hash: string; action: string } }>('/api/arr/torrents/:hash/:action', async req => {
+    noKids(req);
+    requireAdmin(req);
+    return control(req.params.hash, req.params.action);
   });
 
   app.get<{ Querystring: { mine?: string; status?: string } }>('/api/arr/requests', async (req) => {

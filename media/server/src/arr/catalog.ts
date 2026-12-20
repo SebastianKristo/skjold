@@ -75,13 +75,13 @@ export async function resolveSeries(tvdbId: number): Promise<ArrSeries | null> {
   const own = await seriesByTvdb(tvdbId);
   if (own) return own;
   const r = await lookupSeries(`tvdb:${tvdbId}`);
-  return (r.find((x: ArrSeries) => x.tvdbId === tvdbId) as ArrSeries) ?? r[0] ?? null;
+  return (r.find((x: ArrSeries) => x.tvdbId === tvdbId) as ArrSeries) ?? null;
 }
 export async function resolveMovie(tmdbId: number): Promise<ArrMovie | null> {
   const own = await movieByTmdb(tmdbId);
   if (own) return own;
   const r = await lookupMovies(`tmdb:${tmdbId}`);
-  return (r.find((x: ArrMovie) => x.tmdbId === tmdbId) as ArrMovie) ?? r[0] ?? null;
+  return (r.find((x: ArrMovie) => x.tmdbId === tmdbId) as ArrMovie) ?? null;
 }
 
 const episodeCache = cached<any[]>(30_000);

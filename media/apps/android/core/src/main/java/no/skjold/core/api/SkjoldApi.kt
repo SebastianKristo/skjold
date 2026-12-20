@@ -299,7 +299,25 @@ interface SkjoldApi {
     suspend fun arrSearch(@Query("q") query: String, @Query("type") type: String): ArrSearchResults
 
     @GET("api/arr/show/{tvdbId}")
-    suspend fun arrShow(@Path("tvdbId") tvdbId: Long): ArrShowDetail
+    suspend fun arrShow(@Path("tvdbId") tvdbId: Long, @Query("season") season: Int? = null): ArrShowDetail
+
+    @POST("api/arr/show/{id}/prepare")
+    suspend fun prepare(@Path("id") id: Long): Response<Unit>
+
+    @POST("api/arr/releases")
+    suspend fun releases(@Body body: JsonObject): List<no.skjold.core.model.ReleaseChoice>
+
+    @POST("api/arr/releases/{id}")
+    suspend fun grab(@Path("id") id: String): Response<Unit>
+
+    @GET("api/arr/torrents")
+    suspend fun torrents(): List<no.skjold.core.model.TransferRow>
+
+    @GET("api/arr/torrents/{hash}")
+    suspend fun torrent(@Path("hash") hash: String): no.skjold.core.model.TransferInfo
+
+    @POST("api/arr/torrents/{hash}/{action}")
+    suspend fun control(@Path("hash") hash: String, @Path("action") action: String): Response<Unit>
 
     /** `{kind:'movie', tmdbId}` · `{kind:'show', tvdbId, seasons}` · `{kind:'episodes', tvdbId, episodes}`. */
     @POST("api/arr/requests")
