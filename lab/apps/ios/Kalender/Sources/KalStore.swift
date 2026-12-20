@@ -514,6 +514,10 @@ final class KalStore {
     }
 
     func goToday() {
+        if view == "ar" {
+            zoomTo("uke", day: KalD.todayKey(), origin: .center, inward: true)
+            return
+        }
         KalHaptic.tap()
         withAnimation(.easeOut(duration: 0.2)) { anchor = KalD.todayKey() }
     }

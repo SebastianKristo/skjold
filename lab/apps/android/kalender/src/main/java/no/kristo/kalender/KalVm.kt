@@ -338,7 +338,16 @@ class KalVm(app: Application) : AndroidViewModel(app) {
         ensureRange()
     }
 
-    fun goToday() { Hap.tick(); a = today() }
+    fun goToday() {
+        if (v == "ar") {
+            zoomOrigin(.5f, .4f)
+            zoomTo("uke", today(), "in")
+            return
+        }
+        Hap.tick()
+        a = today()
+        ensureRange()
+    }
 
     /** Trykk på tittelen zoomer ut: Dag → 3 dager → Uke → Mnd → År (Liste → Mnd). */
     fun titleTap() {
