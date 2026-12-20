@@ -5,6 +5,9 @@ const rows = ['KIWI TEST','10.04.2026 12:30','Brød 27,90','Melk 22,10','TOTAL N
 test('Vision godtas bare ved entydig full avstemming', () => {
   const r = simpleReceipt(rows);
   assert.equal(r.total,50);
+  assert.equal(simpleReceipt([...rows,'Velkommen igjen!']).total,50);
+  assert.equal(simpleReceipt([...rows,'Etterbetaling 19,90']),null);
+  assert.equal(simpleReceipt([...rows,'MVA mangler']),null);
   assert.equal(r.vat[0].amount,6.52);
   assert.equal(r.items.length,2);
   for (const bad of ['Melk 22,00','2 x 11,05 Melk 22,10','Rabatt 22,10','Melk ?','Melk 22,10 22,10']) {

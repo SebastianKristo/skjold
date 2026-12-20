@@ -49,7 +49,9 @@ export function suggestCategory(user, receipt, categories, receiptId, db) {
     [/^(elkjøp|power|kjell & company)\b/,/elektronikk/]
   ];
   const rule = rules.find(([pattern])=>pattern.test(shop));
-  const candidates = rule ? categories.filter(c=>rule[1].test(c)) : [];
+  const groceries = receipt.items?.filter(x=>/\b(melk|brød|grovbrød|yoghurt|eple|tomat|banan|ost|potet|smør|egg)\b/i.test(x.description)) ?? [];
+  const type = rule?.[1] ?? (groceries.length>=2 && groceries.length===receipt.items.length ? /dagligvar/ : null);
+  const candidates = type ? categories.filter(c=>type.test(c)) : [];
   return candidates.length===1 ? candidates[0] : '';
 }
 
@@ -66,9 +68,13 @@ export function simpleReceipt(rows) {
   const items = [], vat = [];
   let total = null, payment = null;
   for (const line of rows.slice(1)) {
+    // Tillat ren bunntekst etter godkjent kortbetaling. Beløp eller avgiftsinformasjon må fortsatt tolkes.
+    if (payment && /^[a-zæøå .!–-]+$/i.test(line) && !/mva|avgift|total|sum|beløp|betalt|saldo|kort|kontant/i.test(line)) continue;
+    if (!items.length && /^(?:org[. ]*(?:nr)?[.: ]*(?:NO *)?\d{3} *\d{3} *\d{3}(?: *MVA)?|(?:kvittering|kasse|butikk) *(?:nr\.?)?[ :#]+\d+)$/i.test(line)) continue;
     const m = line.match(/^(.+?)\s+(\d{1,6}[.,]\d{2})(?:\s*(?:kr|nok))?$/i);
     if (!m) {
-      if (line===dates[0][0] || line===times[0][0] || line===dates[0][0]+' '+times[0][0] || /^(?:kvittering|takk for handelen[.!]?)$/i.test(line)) continue;
+      const stamp = line.replace(/^dato[.: ]+/i,'').replace(/kl[. ]+/i,'');
+      if (stamp===dates[0][0] || stamp===times[0][0] || stamp===dates[0][0]+' '+times[0][0] || /^(?:kvittering|takk for handelen[.!]?)$/i.test(line)) continue;
       return null;
     }
     const label = m[1], amount = money(m[2]);
