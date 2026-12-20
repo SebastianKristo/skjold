@@ -10,7 +10,7 @@ import { T } from './ui';
 type Fane = { label: string; icon: IconName };
 export const flytendeBredde = { width: '94%', maxWidth: 540, alignSelf: 'center' } as const;
 export const fanefarger = { flate: '#111619', markert: '#362120', lys: colors.accent, dempet: '#AFB6BE', sok: '#E1E7EE' } as const;
-const { flate, markert, lys, dempet } = fanefarger;
+const { markert, lys, dempet } = fanefarger;
 
 export function FlytendeFaner({ faner, aktiv, velg }: {
   faner: Fane[]; aktiv: number; velg: (i: number) => void;
@@ -22,11 +22,11 @@ export function FlytendeFaner({ faner, aktiv, velg }: {
     const valgt = aktiv === i;
     const sok = icon === 'search';
     const tekst = !sok && (modus === 'tekst' || (valgt && modus === 'kompakt'));
-    const farge = valgt ? lys : sok ? fanefarger.sok : dempet;
+    const farge = sok ? (valgt ? '#39110E' : '#FFB4AA') : valgt ? lys : dempet;
     return <Pressable key={icon} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: valgt }}
       onPress={() => { if (!valgt) select(); velg(i); }}
-      style={[s.knapp, sok ? s.sok : s.fane, tekst && s.etikett, valgt && s.valgt]}>
-      {(valgt || !tekst) && <Icon name={icon} color={farge} size={sok ? 25 : 20} strokeWidth={2.4} />}
+      style={[s.knapp, sok ? s.sok : s.fane, tekst && s.etikett, valgt && (sok ? s.sokValgt : s.valgt)]}>
+      {(valgt || !tekst) && <Icon name={icon} color={farge} size={sok ? 25 : 20} strokeWidth={sok ? 2 : 2.4} />}
       {tekst && <T size={13} weight="semibold" numberOfLines={1} adjustsFontSizeToFit color={farge}
         style={{ flexShrink: 1 }}>{label}</T>}
     </Pressable>;
@@ -39,10 +39,11 @@ export function FlytendeFaner({ faner, aktiv, velg }: {
 
 const s = StyleSheet.create({
   rad: { ...flytendeBredde, height: androidNavHoyde, flexDirection: 'row', gap: 8 },
-  gruppe: { flex: 1, flexDirection: 'row', padding: 6, backgroundColor: flate, borderRadius: radius.pill, elevation: 10 },
+  gruppe: { flex: 1, flexDirection: 'row', padding: 6, backgroundColor: colors.surface2, borderRadius: radius.pill, elevation: 10 },
   knapp: { flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, overflow: 'hidden' },
   fane: { minWidth: 44, flexGrow: 1, flexShrink: 1 },
   etikett: { paddingHorizontal: 7 },
   valgt: { backgroundColor: markert },
-  sok: { width: androidNavHoyde, backgroundColor: flate, elevation: 10 },
+  sok: { width: androidNavHoyde, borderRadius: 20, backgroundColor: '#59332F', elevation: 10 },
+  sokValgt: { backgroundColor: lys },
 });

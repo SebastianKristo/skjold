@@ -1,4 +1,4 @@
-import { FJAER, NATIVE, reduceMotion } from '../motion';
+import { FJAER, NATIVE, reduceMotion, useReduceMotion } from '../motion';
 import { androidFaneSti, androidLayout } from '../brettLayout';
 import { useLibraryVersion } from '../libraryVersion';
 import { DEFAULT_LOGO } from '../logos';
@@ -6,7 +6,8 @@ import { useDictation } from './SearchField';
 import { toast } from '../toast';
 import { select, success, tap, thud } from '../haptics';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
-import { Animated, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+import { Animated, Easing, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { Pressable } from './Trykk';
 import { LinearGradient } from 'expo-linear-gradient';
 import { PlayerBar } from './PlayerBar';
@@ -260,28 +261,60 @@ function M3NavBar() {
     velg={i => router.navigate(androidFaneSti(androidFaner[i].href) as never)} />;
 }
 
+// Én periode per runde. Den faste banen dekker hele kortets maksbredde.
+const bolge = 'M0 4' + 'q4 -4 8 0t8 0'.repeat(35);
+
+function MiniFremdrift({ andel, spiller }: { andel: number; spiller: boolean }) {
+  const rolig = useReduceMotion();
+  const fase = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!spiller || rolig) return;
+    const animasjon = Animated.loop(Animated.timing(fase, {
+      toValue: -16, duration: 900, easing: Easing.linear, useNativeDriver: true, isInteraction: false,
+    }));
+    animasjon.start();
+    return () => animasjon.stop();
+  }, [fase, rolig, spiller]);
+  return (
+    <View style={s.m3MiniTrack}>
+      <View style={{ width: `${andel * 100}%`, overflow: 'hidden' }}>
+        <Animated.View style={{ width: 560, transform: [{ translateX: fase }] }}>
+          <Svg width={560} height={8}>
+            <Path d={bolge} fill="none" stroke={M3.accent} strokeWidth={3} />
+          </Svg>
+        </Animated.View>
+      </View>
+      <View style={{ flex: 1, height: 3, borderRadius: 2, backgroundColor: '#655957' }} />
+    </View>
+  );
+}
+
 function M3MiniPlayer() {
   const st = usePlayer();
   const t = st.queue[st.index];
   // Trykk på tom plass i kortet (ved kantene og mellom knappene) åpner spilleren, som et trykk på sangen.
   const tomrom = useTomromTrykk(() => router.push('/player'), 'Åpne spilleren');
   if (!t) return null;
-  const progress = st.durationSec ? Math.min(1, st.positionSec / st.durationSec) : 0;
+  const progress = st.durationSec ? Math.max(0, Math.min(1, st.positionSec / st.durationSec)) : 0;
   return (
     <View {...tomrom} style={s.m3Mini}>
       <Pressable style={s.miniMain} onPress={() => router.push('/player')} accessibilityRole="button" accessibilityLabel={`Åpne spiller: ${t.title}`}>
-        <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={48} rounded={12} />
+        <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={48} rounded={15} />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <T weight="semibold" size={15} numberOfLines={1}>{t.title}</T>
+          <T weight="bold" size={15} numberOfLines={1}>{t.title}</T>
           <T size={13} color={M3.variant} numberOfLines={1}>{t.artist}</T>
-          <View style={s.m3MiniTrack}>
-            <View style={[s.m3MiniFill, { width: `${progress * 100}%` }]} />
-          </View>
+          <MiniFremdrift andel={progress} spiller={st.playing} />
         </View>
       </Pressable>
-      <IconButton icon={st.playing ? 'pause' : 'play'} label={st.playing ? 'Pause' : 'Spill av'}
-        style={s.m3Play} color="#10191F" onPress={() => void player.toggle()} />
-      <IconButton icon="next" label="Neste" onPress={() => void player.next()} />
+      <Pressable style={[s.m3Kontroll, s.m3Play, st.playing && s.m3Pause]}
+        accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause' : 'Spill av'}
+        onPress={() => { tap(); void player.toggle(); }}>
+        <Icon name={st.playing ? 'pause' : 'play'} size={24} color="#39110E" />
+      </Pressable>
+      <Pressable style={[s.m3Kontroll, s.m3Neste]} accessibilityRole="button" accessibilityLabel="Neste"
+        onPress={() => { tap(); void player.next(); }}>
+        <Icon name="next" size={22} color="#FFB4AA" />
+      </Pressable>
     </View>
   );
 }
@@ -626,11 +659,13 @@ const s = StyleSheet.create({
   m3IconWrap: { width: 60, height: 32, alignItems: 'center', justifyContent: 'center' },
   m3Indicator: { borderRadius: 16, backgroundColor: fanefarger.markert },
   m3Bottom: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  m3Mini: { ...flytendeBredde, height: M3_MINI, marginBottom: 10, borderRadius: M3_MINI / 2, backgroundColor: M3.container,
-    flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 6, overflow: 'hidden', elevation: 6 },
-  m3Play: { marginLeft: 12, width: 44, height: 44, borderRadius: 22, backgroundColor: M3.accent },
-  m3MiniTrack: { marginTop: 6, height: 3, borderRadius: 2, backgroundColor: '#495B65', overflow: 'hidden' },
-  m3MiniFill: { height: 3, borderRadius: 2, backgroundColor: M3.accent },
+  m3Mini: { ...flytendeBredde, height: M3_MINI, marginBottom: 10, borderRadius: 24, backgroundColor: M3.container,
+    flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, overflow: 'hidden', elevation: 6 },
+  m3Kontroll: { height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 18 },
+  m3Play: { marginLeft: 8, width: 52, borderTopRightRadius: 6, borderBottomRightRadius: 6, backgroundColor: M3.accent },
+  m3Pause: { width: 48, marginLeft: 12, borderRadius: 24, borderTopRightRadius: 24, borderBottomRightRadius: 24 },
+  m3Neste: { marginLeft: 4, width: 48, borderTopLeftRadius: 6, borderBottomLeftRadius: 6, backgroundColor: '#59332F' },
+  m3MiniTrack: { marginTop: 2, height: 8, flexDirection: 'row', alignItems: 'center', gap: 3, overflow: 'hidden' },
   tabbar: { flex: 1, height: TAB_H, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 5 },
   tab: { flex: 1, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', gap: 2 },
   lens: { backgroundColor: 'rgba(255,255,255,0.16)' },
