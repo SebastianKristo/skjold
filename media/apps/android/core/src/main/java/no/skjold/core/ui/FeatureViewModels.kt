@@ -30,16 +30,20 @@ data class CalendarUiState(
     val loading: Boolean = true,
     val error: String? = null,
     val offline: Boolean = false,
-    /** All seven days of the week, empty days included (the UI decides whether to show them). */
+    /** All days of the loaded period, empty days included (the UI decides whether to show them). */
     val days: List<CalendarDaySection> = emptyList(),
 ) {
     val weekDays: List<LocalDate> get() = (0L..6L).map { weekStart.plusDays(it) }
     val isEmpty: Boolean get() = days.all { it.items.isEmpty() }
 }
 
-class CalendarViewModel(weeks: Int = 1) : ViewModel() {
+class CalendarViewModel(
+    weeks: Int = 1,
+    initialScope: String = CalendarScope.MINE,
+    initialStart: LocalDate = CalendarDates.weekStart(CalendarDates.today()),
+) : ViewModel() {
     private val length = weeks.coerceAtLeast(1) * 7L
-    private val _state = MutableStateFlow(CalendarUiState())
+    private val _state = MutableStateFlow(CalendarUiState(weekStart = initialStart, scope = initialScope))
     val state: StateFlow<CalendarUiState> = _state.asStateFlow()
     private var job: Job? = null
 
@@ -63,13 +67,20 @@ class CalendarViewModel(weeks: Int = 1) : ViewModel() {
         load()
     }
 
-    fun load(silent: Boolean = false) {
+    fun startAt(date: LocalDate) {
+        if (date == _state.value.weekStart) return
+        _state.update { it.copy(weekStart = date) }
+        load()
+    }
+
+    fun load(silent: Boolean = false, append: Boolean = false) {
+        if ((append || silent) && _state.value.loading && job?.isActive == true) return
         job?.cancel()
         val s = _state.value
         job = viewModelScope.launch {
             if (!silent) _state.update { it.copy(loading = true, error = null) }
             try {
-                val from = s.weekStart
+                val from = if (append) s.days.lastOrNull()?.date?.plusDays(1) ?: s.weekStart else s.weekStart
                 val to = from.plusDays(length - 1)
                 val response = Skjold.graph.repo.calendar(CalendarDates.iso(from), CalendarDates.iso(to), s.scope)
                 // Re-bucket by local air date: `airDateUtc` 23:30Z can be tomorrow in Norway.
@@ -88,12 +99,16 @@ class CalendarViewModel(weeks: Int = 1) : ViewModel() {
                         .sortedWith(compareBy({ if (it.hasAirTime) it.airMillis ?: Long.MAX_VALUE else Long.MAX_VALUE }, { it.showTitle ?: it.title }))
                     CalendarDaySection(date, items)
                 }
-                _state.update { it.copy(loading = false, error = null, offline = false, days = sections) }
+                _state.update { it.copy(loading = false, error = null, offline = false, days = when {
+                    append -> s.days + sections
+                    silent && s.days.firstOrNull()?.date == from -> sections + s.days.drop(sections.size)
+                    else -> sections
+                }) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 if (silent && _state.value.days.isNotEmpty()) return@launch
-                _state.update { it.copy(loading = false, error = e.userMessage(), offline = e.isNetworkError(), days = emptyList()) }
+                _state.update { it.copy(loading = false, error = e.userMessage(), offline = e.isNetworkError(), days = if (append) s.days else emptyList()) }
             }
         }
     }

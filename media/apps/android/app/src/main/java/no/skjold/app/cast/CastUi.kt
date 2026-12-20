@@ -1,6 +1,8 @@
 package no.skjold.app.cast
 
-import android.content.Context
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -82,9 +84,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.mediarouter.app.MediaRouteChooserDialog
-import androidx.mediarouter.app.MediaRouteControllerDialog
-import com.google.android.gms.cast.framework.CastContext
+import androidx.mediarouter.media.MediaRouter
+import androidx.mediarouter.media.MediaRouteSelector
+import com.google.android.gms.cast.CastMediaControlIntent
 import no.skjold.app.screens.player.PlayerScrubber
 import no.skjold.app.ui.components.SkjoldImage
 import no.skjold.app.ui.components.SkjoldYellow
@@ -96,26 +98,21 @@ import no.skjold.core.util.languageName
 import no.skjold.app.ui.trykkbar
 import kotlin.math.roundToInt
 
-/**
- * Chromecast-knappen: vårt eget Cast-ikon (hvitt, gult når det castes) som åpner systemets TV-velger, eller
- * kontrollen for TV-en når det castes. Ingenting når Cast ikke finnes på telefonen.
- *
- * Før var dette en MediaRouteButton. Den tegnet ikke ikonet sitt i Compose-temaet vårt, så knappen øverst på Hjem og
- * den runde knappen på detaljsiden ble tomme (12.12.2026).
- */
+/** Åpne avspillingskontrollen eller enhetsvelgeren fra alle Cast-knapper. */
 @Composable
 fun CastButton(modifier: Modifier = Modifier, tint: Color = Skj.colors.label) {
     val context = LocalContext.current
     val cast = remember { CastController.get(context) } ?: return
     val state by cast.state.collectAsStateWithLifecycle()
+    var picker by remember { mutableStateOf(false) }
+    if (picker) CastPicker(cast) { picker = false }
     val label = if (state.connected) "Caster til ${state.deviceName ?: "TV"}" else "Cast til TV"
     IconButton(
         onClick = {
             when {
                 // Det castes noe: åpne Skjolds egen kontroll (som på iPhone); inne i den åpner knappen TV-kontrollen
                 state.connected && state.current != null && !state.expanded -> cast.setExpanded(true)
-                state.connected -> openCastDialog(context, connected = true)
-                else -> openCastDialog(context, connected = false)
+                else -> picker = true
             }
         },
         modifier = modifier.size(44.dp),
@@ -129,19 +126,81 @@ fun CastButton(modifier: Modifier = Modifier, tint: Color = Skj.colors.label) {
     }
 }
 
-/** Systemets dialoger fra MediaRouter: velg en TV, eller volum og «Slutt å caste» for TV-en det castes til. */
-private fun openCastDialog(context: Context, connected: Boolean) {
-    // Dialogene bygger på AppCompat; det mørke MediaRouter-temaet passer til de mørke flatene våre
-    val themed = android.view.ContextThemeWrapper(context, androidx.mediarouter.R.style.Theme_MediaRouter)
-    runCatching {
-        if (connected) {
-            MediaRouteControllerDialog(themed).show()
-        } else {
-            @Suppress("DEPRECATION")
-            val selector = CastContext.getSharedInstance(context.applicationContext).mergedSelector ?: return
-            MediaRouteChooserDialog(themed).apply { routeSelector = selector }.show()
+/** Compose-dialogen bruker samme mottaker som SkjoldCastOptionsProvider. */
+@Composable
+private fun CastPicker(cast: CastController, close: () -> Unit) {
+    val context = LocalContext.current
+    val state by cast.state.collectAsStateWithLifecycle()
+    val router = remember(context) { MediaRouter.getInstance(context) }
+    val selector = remember(cast) {
+        cast.routeSelector?.takeUnless { it.isEmpty } ?: MediaRouteSelector.Builder().addControlCategory(
+            CastMediaControlIntent.categoryForCast(CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID),
+        ).build()
+    }
+    var routes by remember { mutableStateOf(emptyList<MediaRouter.RouteInfo>()) }
+    var connecting by remember { mutableStateOf<String?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    DisposableEffect(router, selector, state.connected) {
+        fun refresh() {
+            routes = router.routes.filter { it.isEnabled && it.matchesSelector(selector) }.sortedBy { it.name }
+        }
+        val callback = object : MediaRouter.Callback() {
+            override fun onRouteAdded(router: MediaRouter, route: MediaRouter.RouteInfo) = refresh()
+            override fun onRouteChanged(router: MediaRouter, route: MediaRouter.RouteInfo) = refresh()
+            override fun onRouteRemoved(router: MediaRouter, route: MediaRouter.RouteInfo) = refresh()
+        }
+        if (!state.connected) {
+            router.addCallback(selector, callback, MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY)
+            refresh()
+        }
+        onDispose { router.removeCallback(callback) }
+    }
+    androidx.compose.runtime.LaunchedEffect(connecting, state.connected) {
+        if (connecting == null) return@LaunchedEffect
+        if (state.connected) close() else {
+            kotlinx.coroutines.delay(15000)
+            connecting = null
+            failed = true
         }
     }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(state.deviceName ?: "Cast til TV") },
+        text = {
+            when {
+                state.connected -> Column {
+                    Text("Volum")
+                    Slider(value = state.volume.coerceIn(0f, 1f), onValueChange = cast::setVolume)
+                    TextButton(onClick = { cast.stopCasting(); close() }) { Text("Slutt å caste") }
+                }
+                connecting != null -> Text("Kobler til $connecting …")
+                else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                    if (failed) item { Text("Kunne ikke koble til. Prøv igjen.") }
+                    if (routes.isEmpty()) item { Text("Søker etter enheter … Sjekk at TV-en og mobilen er på samme Wi-Fi.") }
+                    items(routes, key = { it.id }) { route ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                failed = false
+                                connecting = route.name
+                                try {
+                                    route.select()
+                                } catch (e: RuntimeException) {
+                                    android.util.Log.w("SkjoldCast", "Kunne ikke velge enhet", e)
+                                    connecting = null
+                                    failed = true
+                                }
+                            }.padding(vertical = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(Icons.Rounded.Tv, contentDescription = null)
+                            Text(route.name)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = close) { Text("Lukk") } },
+    )
 }
 
 /** Minikontrollen nederst mens det castes (Material 3-flate, radius 22), eller «Fortsett på telefonen» etterpå. */

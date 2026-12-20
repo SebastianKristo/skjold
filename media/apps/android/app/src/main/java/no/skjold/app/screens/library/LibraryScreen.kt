@@ -289,6 +289,7 @@ private fun PhoneLibrary(type: String, initialGenre: String?, navigator: Navigat
     val gridState = rememberLazyGridState()
     LoadMoreEffect(gridState, vm, state.items.size)
     val title = initialGenre ?: kindTitle(type)
+    val session by Skjold.graph.session.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
     val gutter = Skj.gutter
@@ -323,16 +324,15 @@ private fun PhoneLibrary(type: String, initialGenre: String?, navigator: Navigat
                                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), tint = Skj.colors.label)
                             }
                         }
+                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(title, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold,
+                                color = Skj.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            (session.info?.name ?: session.serverName)?.takeIf { it.isNotBlank() }?.let {
+                                Text(it, fontSize = 13.sp, lineHeight = 17.sp, color = Skj.colors.secondaryLabel,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                     }
-                    Text(
-                        title,
-                        fontSize = 34.sp,
-                        lineHeight = 41.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Skj.colors.label,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                     PhoneFilterBar(state, vm, showGenres = initialGenre == null, gutter = gutter)
                 }
             }

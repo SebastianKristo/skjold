@@ -109,6 +109,7 @@ data class CastHandoff(val itemId: String, val positionSec: Double, val subtitle
 class CastController private constructor(private val castContext: CastContext) {
     private val graph = Skjold.graph
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val routeSelector get() = castContext.mergedSelector
     val player = CastPlayer(castContext, SkjoldMediaItemConverter(), 10_000, 10_000)
 
     private val _state = MutableStateFlow(CastUiState(available = true))

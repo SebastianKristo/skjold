@@ -355,11 +355,11 @@ fun SkjoldApp() {
 
     // Material 3 Expressive: den flytende linjen trekker seg sammen til den valgte fanen når siden rulles nedover,
     // og folder seg ut igjen når den rulles oppover.
-    var barCollapsed by remember { mutableStateOf(false) }
-    LaunchedEffect(route) { barCollapsed = false }
-    val collapseOnScroll = remember {
+    var barCollapsed by remember(route, tablet) { mutableStateOf(false) }
+    val collapseOnScroll = remember(route, tablet) {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
                 if (consumed.y < -6f) barCollapsed = true else if (consumed.y > 6f) barCollapsed = false
                 return Offset.Zero
             }

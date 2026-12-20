@@ -116,7 +116,7 @@ fun HomeScreen(navigator: Navigator) {
 @Composable
 private fun HomeHeader(navigator: Navigator, modifier: Modifier = Modifier) {
     if (Skj.tablet) return
-    PhoneHeader(navigator, modifier) { BrandWordmark(22.dp) }
+    PhoneHeader(navigator, modifier, showFavorites = false) { BrandWordmark(22.dp) }
 }
 
 @Composable

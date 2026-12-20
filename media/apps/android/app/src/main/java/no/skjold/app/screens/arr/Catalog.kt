@@ -29,7 +29,7 @@ import no.skjold.core.model.*
 private data class Hit(
     val id: Long, val show: Boolean, val title: String, val poster: String?, val art: String?,
     val summary: String?, val status: String, val year: Int?, val rating: Double?, val genres: List<String>,
-    val runtime: Double?, val partial: Boolean = false,
+    val runtime: Double?, val partial: Boolean = false, val libraryId: String? = null,
 ) {
     val label get() = when {
         status == "available" -> "Lastet ned"
@@ -41,7 +41,7 @@ private data class Hit(
 }
 
 @Composable
-internal fun CatalogResults(query: String, empty: Boolean) {
+internal fun CatalogResults(query: String, empty: Boolean, openLibrary: (String) -> Unit) {
     var hits by remember(query) { mutableStateOf<List<Hit>?>(null) }
     var selected by remember(query) { mutableStateOf<Hit?>(null) }
     var error by remember(query) { mutableStateOf<String?>(null) }
@@ -49,9 +49,9 @@ internal fun CatalogResults(query: String, empty: Boolean) {
         try {
             val r = Skjold.graph.repo.arrSearch(query)
             hits = r.shows.map { Hit(it.tvdbId, true, it.title, it.posterUrl, it.fanartUrl, it.overview, it.status,
-                it.year, it.rating, it.genres, it.runtime, (it.episodeFileCount ?: 0) > 0) } +
+                it.year, it.rating, it.genres, it.runtime, (it.episodeFileCount ?: 0) > 0, it.libraryItemId) } +
                 r.movies.map { Hit(it.tmdbId, false, it.title, it.posterUrl, it.fanartUrl, it.overview, it.status,
-                    it.year, it.rating, it.genres, it.runtime) }
+                    it.year, it.rating, it.genres, it.runtime, libraryId = it.libraryItemId) }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.userMessage() }
     }
     Column(Modifier.padding(horizontal = Skj.gutter), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -69,12 +69,13 @@ internal fun CatalogResults(query: String, empty: Boolean) {
             }
         }
     }
-    selected?.let { TitleSheet(it) { selected = null } }
+    selected?.let { TitleSheet(it, openLibrary) { selected = null } }
 }
 
 @Composable
-private fun TitleSheet(h: Hit, close: () -> Unit) {
+private fun TitleSheet(h: Hit, openLibrary: ((String) -> Unit)? = null, close: () -> Unit) {
     val repo = Skjold.graph.repo
+    var libraryId by remember(h) { mutableStateOf(h.libraryId) }
     var seasons by remember { mutableStateOf<List<ArrSeason>>(emptyList()) }
     var season by remember { mutableStateOf<Int?>(null) }
     var episode by remember { mutableStateOf<Int?>(null) }
@@ -89,7 +90,9 @@ private fun TitleSheet(h: Hit, close: () -> Unit) {
         message = ""
         try {
             if (prepare == 1) repo.prepareShow(h.id)
-            seasons = repo.arrShow(h.id, season ?: -1).allSeasons()
+            val detail = repo.arrShow(h.id, season ?: -1)
+            libraryId = detail.libraryItemId ?: libraryId
+            seasons = detail.allSeasons()
         } catch (e: CancellationException) { throw e } catch (e: Exception) { message = e.userMessage() }
         loading = false
     }
@@ -99,7 +102,12 @@ private fun TitleSheet(h: Hit, close: () -> Unit) {
             contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
                 SkjoldImage(Skjold.graph.urls.image(h.art ?: h.poster, 1200), h.title, Modifier.fillMaxWidth().aspectRatio(1.8f))
-                Text(h.title, style = MaterialTheme.typography.headlineLarge)
+                val id = libraryId
+                Text(h.title, style = MaterialTheme.typography.headlineLarge,
+                    modifier = if (!id.isNullOrBlank() && openLibrary != null) Modifier.clickable {
+                        close()
+                        openLibrary(id)
+                    } else Modifier)
                 Text(listOfNotNull(h.year, h.runtime?.let { (it / 60).toInt().toString() + " min" }, h.genres.joinToString(", ").ifEmpty { null }, h.rating?.let { "★ " + it }).joinToString(" · "))
             }
             item {

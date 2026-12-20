@@ -1,5 +1,6 @@
 package no.skjold.app.screens.search
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -94,6 +95,7 @@ import no.skjold.core.model.SearchResults
 fun SearchScreen(navigator: Navigator) {
     val repo = Skjold.graph.repo
     val tablet = Skj.tablet
+    var people by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf<SearchResults?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -148,13 +150,9 @@ fun SearchScreen(navigator: Navigator) {
                     }
                     Spacer(Modifier.width(4.dp))
                 }
-                Text(
-                    stringResource(R.string.tab_search),
-                    fontSize = 34.sp,
-                    lineHeight = 41.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Skj.colors.label,
-                    modifier = Modifier.weight(1f),
+                no.skjold.app.ui.components.PillPicker(
+                    options = listOf(false, true), selected = people, onSelect = { people = it },
+                    title = { if (it) "Personer" else "Media" },
                 )
             }
             SearchField(query, { query = it }, stringResource(R.string.search_hint), Modifier.focusRequester(focus))
@@ -163,10 +161,23 @@ fun SearchScreen(navigator: Navigator) {
         val r = results
         val trimmed = query.trim()
         when {
+            trimmed.isEmpty() && people -> EmptyState("Personer", "Søk etter skuespillere og regissører.", Icons.Rounded.SearchOff)
             trimmed.isEmpty() -> Suggestions(genres) { navigator.genre(ItemType.MOVIE, it.name) }
             r == null && error != null -> ErrorBox(error ?: "", onRetry = { attempt++ })
             r == null -> LoadingBox(Modifier.fillMaxWidth().height(240.dp))
-            r.isEmpty && arr == null -> EmptyState(
+            people && r.people.isNotEmpty() -> LazyColumn(contentPadding = PaddingValues(bottom = bottomChromePadding())) {
+                items(r.people.distinctBy { it.id }, key = { it.id }) { person ->
+                    Row(Modifier.fillMaxWidth().clickable { navigator.person(person.id) }.padding(horizontal = Skj.gutter, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        no.skjold.app.ui.components.SkjoldImage(
+                            Img.rememberPerson(person.profileUrl), null,
+                            Modifier.size(56.dp).clip(androidx.compose.foundation.shape.CircleShape),
+                        )
+                        Text(person.name, Modifier.padding(start = 16.dp), color = Skj.colors.label)
+                    }
+                }
+            }
+            people || (r.movies.isEmpty() && r.shows.isEmpty() && r.episodes.isEmpty() && arr == null) -> EmptyState(
                 stringResource(R.string.no_results), stringResource(R.string.no_results_for, trimmed), Icons.Rounded.SearchOff,
                 Modifier.padding(top = 40.dp),
             )
@@ -179,26 +190,8 @@ fun SearchScreen(navigator: Navigator) {
                         style = ShelfStyle.Thumb, onOpenItem = { navigator.detail(it) },
                     )
                 }
-                if (r.people.isNotEmpty()) {
-                    item("people") {
-                        Column {
-                            SectionHeader(stringResource(R.string.section_people))
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = Skj.gutter),
-                                horizontalArrangement = Arrangement.spacedBy(if (tablet) 22.dp else 12.dp),
-                            ) {
-                                items(r.people.distinctBy { it.id }, key = { it.id }) { p ->
-                                    PersonCircle(
-                                        p.name, p.knownFor, Img.rememberPerson(p.profileUrl), onClick = { navigator.person(p.id) },
-                                        size = if (tablet) 140.dp else 76.dp,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
                 if (arr != null) {
-                    item("catalog") { no.skjold.app.screens.arr.CatalogResults(trimmed, r.isEmpty) }
+                    item("catalog") { no.skjold.app.screens.arr.CatalogResults(trimmed, r.isEmpty) { navigator.detail(it) } }
                 }
                 if (r.isEmpty && arr == null) {
                     item("empty") {
