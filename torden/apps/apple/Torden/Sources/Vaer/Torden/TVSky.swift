@@ -9,7 +9,7 @@ import CoreGraphics
 
    Skyene er myke teksturer laget av støy (fbm) én gang per værtype, på en bakgrunnstråd. De lyses ovenfra, så toppene
    er lyse og bunnene mørkere. Skylagene driver med vinden i ulik fart (parallakse). Over dem: regn med vinkel fra
-   vinden, snø med dybde, sludd, tåkebanker, lyn, sol, måne (riktig fase), stjerner og stjerneskudd.
+   vinden, snø med dybde, sludd, tåkebanker, lyn, sol, stjerner og stjerneskudd.
 
    Hver frame tegner bare ferdige bilder og noen hundre streker. 30 bilder i sekundet (20 i Strømsparing), og den står
    stille under ark og fullskjerm (tordenAnimasjonPause), når appen ikke er aktiv og med «Reduser bevegelse». */
@@ -721,7 +721,7 @@ enum TVSkyPartikler {
 
 // MARK: - Tegningen
 
-/// Tegner én frame. `kort`: himmelen i et kort i stedslista (uten sol, måne og lyn, og med færre partikler).
+/// Tegner én frame. `kort`: himmelen i et kort i stedslista (uten sol og lyn, og med færre partikler).
 struct TVSkyTegner {
     let valg: TVSkyValg
     let ferdig: TVSkyFerdig?
@@ -730,7 +730,6 @@ struct TVSkyTegner {
     let t: Double
     let rolig: Bool
     let kort: Bool
-    let maaneFase: Double
 
     func tegn(_ ctx: inout GraphicsContext, _ size: CGSize) {
         let b: Double = Double(size.width)
@@ -739,15 +738,7 @@ struct TVSkyTegner {
         let lyn: Double = kort ? 0 : lynStyrke()
         bakgrunn(&ctx, b, h)
         stjerner(&ctx, b, h)
-        if !kort {
-            if valg.tid == .natt {
-                #if targetEnvironment(macCatalyst)
-                maane(&ctx, b, h)
-                #endif
-            } else {
-                sol(&ctx, b, h)
-            }
-        }
+        if !kort && valg.tid != .natt { sol(&ctx, b, h) }
         skyer(&ctx, b, h, lyn)
         if !kort, valg.torden { lynGlimt(&ctx, b, h, lyn) }
         if valg.taake { taake(&ctx, b, h) }
@@ -823,20 +814,6 @@ struct TVSkyTegner {
                 ctx.stroke(p, with: .linearGradient(g, startPoint: hale, endPoint: hode), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
             }
         }
-    }
-
-    private func maane(_ ctx: inout GraphicsContext, _ b: Double, _ h: Double) {
-        let synlig: Double = 1 - TVSkyMat.glatt(0.3, 0.95, valg.dekke) * 0.85
-        if synlig < 0.1 { return }
-        let r: Double = Swift.min(b, h) * 0.045
-        let c: CGPoint = solPlass(b, h)
-        let glod: Gradient = Gradient(colors: [Color(red: 0.79, green: 0.84, blue: 1).opacity(0.2 * synlig), Color(red: 0.79, green: 0.84, blue: 1).opacity(0)])
-        let glodRekt: CGRect = CGRect(x: c.x - r * 9, y: c.y - r * 9, width: r * 18, height: r * 18)
-        ctx.fill(Path(glodRekt), with: .radialGradient(glod, center: c, startRadius: r, endRadius: r * 9))
-        let disk: Path = Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
-        ctx.fill(disk, with: .color(Color(red: 0.16, green: 0.19, blue: 0.34).opacity(0.5 * synlig)))
-        let lys: Path = TVMaane.lysDel(fase: maaneFase, c: c, r: r)
-        ctx.fill(lys, with: .color(Color(red: 0.91, green: 0.925, blue: 0.965).opacity(0.95 * synlig)))
     }
 
     /// Sola: en myk skive med glød, ingen streker. Skjules bak skyene etter hvert.
@@ -1049,7 +1026,7 @@ struct TVSkyTegner {
 /// Tordens himmel som visning. Regner ut skyene på en bakgrunnstråd første gang en værtype vises, og toner dem inn.
 struct TVSkyVisning: View {
     let valg: TVSkyValg
-    /// Himmelen i et kort i stedslista (uten sol, måne og lyn, og med færre partikler).
+    /// Himmelen i et kort i stedslista (uten sol og lyn, og med færre partikler).
     var kort: Bool = false
     /// Står stille i tillegg til de vanlige grunnene (f.eks. mens lista rulles).
     var stilleEkstra: Bool = false
@@ -1086,14 +1063,13 @@ struct TVSkyVisning: View {
         let klar: Date = klarTid
         let v: TVSkyValg = valg
         let erKort: Bool = kort
-        let fase: Double = TVAstro.maaneFase(Date()).fase
         TimelineView(.animation(minimumInterval: interval, paused: paused)) { tl in
             Canvas { ctx, size in
                 let naa: Date = tl.date
                 // Stillbildet med «Reduser bevegelse» er alltid det samme.
                 let t: Double = rolig ? 9 : naa.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 100_000)
                 let inn: Double = (rolig || paused) ? 1 : TVSkyMat.klem(naa.timeIntervalSince(klar) / 0.8)
-                let tegner: TVSkyTegner = TVSkyTegner(valg: v, ferdig: bilder, inn: inn, t: t, rolig: rolig, kort: erKort, maaneFase: fase)
+                let tegner: TVSkyTegner = TVSkyTegner(valg: v, ferdig: bilder, inn: inn, t: t, rolig: rolig, kort: erKort)
                 tegner.tegn(&ctx, size)
             }
         }

@@ -1,5 +1,9 @@
 # Skjold Torden – nytt
 
+## 0.10.19 (20.12.2026) · Roligere nattehimmel på Mac
+
+- **Mac.** Månen er fjernet fra bakgrunnen, slik som på iPhone og iPad. Månekortet viser fortsatt månefasen.
+
 ## 0.10.18 (20.12.2026) · Roligere nattehimmel
 
 - **iPhone og iPad.** Månen som tittet fram mellom skyene i bakgrunnen er fjernet. Du kan fortsatt se månefasen i månekortet.
