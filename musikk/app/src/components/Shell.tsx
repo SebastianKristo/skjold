@@ -27,7 +27,7 @@ import { Glass } from './Glass';
 import { AppMark as SkjoldMark } from './AppMark';
 import { IS_MAC } from '../../modules/klang-airplay';
 import { APP_NAME, BRAND_WORD } from '../brand';
-import { FlytendeFaner, flytendeBredde } from './FlytendeFaner';
+import { FlytendeFaner, flytendeBredde, fanefarger } from './FlytendeFaner';
 import { useTomromTrykk } from '../tomrom';
 
 // Skallet rundt alle hovedsidene: sidemeny på brede skjermer (iPad, Mac, web), fanelinje på mobil,
@@ -164,7 +164,7 @@ function PhoneShell({ children }: { children: ReactNode }) {
 }
 
 // ---------- Android: Material 3 Expressive ----------
-const M3 = { container: '#1B282F', variant: '#BAD4E4', accent: '#A9D3E8' };
+const M3 = { container: '#1B282F', variant: fanefarger.lys, accent: '#A9D3E8' };
 const M3_MINI = 64;
 
 // Bøker åpnes fra Bibliotek på Android, også når telefonen brettes ut.
@@ -220,14 +220,15 @@ function M3RailTab({ n, active }: { n: (typeof TABS)[number]; active: boolean })
     if (reduceMotion()) Animated.timing(grow, { toValue: active ? 1 : 0, duration: 120, useNativeDriver: NATIVE }).start();
     else Animated.spring(grow, { ...FJAER.ark, toValue: active ? 1 : 0, useNativeDriver: NATIVE }).start();
   }, [active, grow]);
+  const farge = active ? fanefarger.lys : n.href === SEARCH.href ? fanefarger.sok : fanefarger.dempet;
   return (
     // Fanebytte: valg-dunk (lett), ikke det vanlige trykkdunket.
     <Pressable onPress={() => { if (!active) select(); router.navigate(androidFaneSti(n.href) as never); }} style={s.m3RailTab} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={n.label}>
       <View style={s.m3IconWrap}>
         <Animated.View style={[StyleSheet.absoluteFill, s.m3Indicator, { opacity: grow, transform: [{ scaleX: grow.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }]} />
-        <Icon name={n.icon} size={24} color={active ? colors.accent : colors.textDim} strokeWidth={active ? 2.5 : 2} />
+        <Icon name={n.icon} size={24} color={farge} strokeWidth={active ? 2.5 : 2} />
       </View>
-      <T size={12} weight={active ? 'bold' : 'medium'} color={active ? colors.text : colors.textDim}>{n.label}</T>
+      <T size={12} weight={active ? 'bold' : 'medium'} color={farge}>{n.label}</T>
     </Pressable>
   );
 }
@@ -597,10 +598,10 @@ const s = StyleSheet.create({
   showSidebar: { position: 'absolute', top: 14, left: 14, zIndex: 10 },
   floating: { position: 'absolute', left: 16, right: 16, gap: 12 },
   tabRow: { flexDirection: 'row', gap: 10 },
-  m3Rail: { backgroundColor: colors.surface, alignItems: 'center', gap: 12, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: 'rgba(255,255,255,0.06)' },
+  m3Rail: { backgroundColor: fanefarger.flate, alignItems: 'center', gap: 12, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: 'rgba(255,255,255,0.06)' },
   m3RailTab: { alignItems: 'center', gap: 4, paddingVertical: 4 },
   m3IconWrap: { width: 60, height: 32, alignItems: 'center', justifyContent: 'center' },
-  m3Indicator: { borderRadius: 16, backgroundColor: 'rgba(255,107,90,0.26)' },
+  m3Indicator: { borderRadius: 16, backgroundColor: fanefarger.markert },
   m3Bottom: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   m3Mini: { ...flytendeBredde, height: M3_MINI, marginBottom: 10, borderRadius: M3_MINI / 2, backgroundColor: M3.container,
     flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 6, overflow: 'hidden', elevation: 6 },

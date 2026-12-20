@@ -9,7 +9,8 @@ import { T } from './ui';
 
 type Fane = { label: string; icon: IconName };
 export const flytendeBredde = { width: '94%', maxWidth: 540, alignSelf: 'center' } as const;
-const flate = '#111619', markert = '#2B404B', lys = '#BAD4E4', dempet = '#AFB6BE';
+export const fanefarger = { flate: '#111619', markert: '#2B404B', lys: '#BAD4E4', dempet: '#AFB6BE', sok: '#E1E7EE' } as const;
+const { flate, markert, lys, dempet } = fanefarger;
 
 export function FlytendeFaner({ faner, aktiv, velg }: {
   faner: Fane[]; aktiv: number; velg: (i: number) => void;
@@ -21,7 +22,7 @@ export function FlytendeFaner({ faner, aktiv, velg }: {
     const valgt = aktiv === i;
     const sok = icon === 'search';
     const tekst = !sok && (modus === 'tekst' || (valgt && modus === 'kompakt'));
-    const farge = valgt ? lys : sok ? '#E1E7EE' : dempet;
+    const farge = valgt ? lys : sok ? fanefarger.sok : dempet;
     return <Pressable key={icon} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: valgt }}
       onPress={() => { if (!valgt) select(); velg(i); }}
       style={[s.knapp, sok ? s.sok : s.fane, tekst && s.etikett, valgt && s.valgt]}>
