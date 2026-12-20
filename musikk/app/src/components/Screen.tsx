@@ -7,7 +7,8 @@ import type { SFSymbol } from 'sf-symbols-typescript';
 import { useIsWide } from '../hooks';
 import { NATIVE_TABS } from '../nav';
 import { colors } from '../theme';
-import type { IconName } from './Icon';
+import { Icon, type IconName } from './Icon';
+import { Pressable } from './Trykk';
 import { Toppknapp, T, noteScroll } from './ui';
 import { AndroidTopBarVisible, useMainWidth, useBottomInset, useSideMargin, useSidebarHidden } from './Shell';
 import { Brand, TopActions } from './TopBar';
@@ -78,7 +79,7 @@ function useTopGuard() {
 
 /** Felles side: stor tittel, valgfri tilbakeknapp og handlinger, rullbart innhold. */
 export function Screen({
-  title, back, actions, items, search, brand, bleed, children, onRefresh, refreshBackground, refreshing = false, scroll = true, scrollEnabled = true, hideHeader = false, headerField, pinned, rulleflate: Rulleflate = ScrollView,
+  title, back, actions, items, groupActions, search, brand, bleed, children, onRefresh, refreshBackground, refreshing = false, scroll = true, scrollEnabled = true, hideHeader = false, headerField, pinned, rulleflate: Rulleflate = ScrollView,
 }: {
   title?: string;
   /** Hjem: logo til venstre og varsler/Recap/profil til høyre (som YT Music). */
@@ -88,6 +89,7 @@ export function Screen({
   back?: boolean;
   actions?: ReactNode;
   items?: HeaderItem[];
+  groupActions?: boolean;
   search?: HeaderSearch;
   children: ReactNode;
   onRefresh?: () => void;
@@ -252,17 +254,26 @@ export function Screen({
 
   const inline = Boolean(title && !back && !brand);
   const gutter = wide ? (sidebarHidden ? Math.max(72, margin.total) : margin.total) : 16;
+  const grouped = Platform.OS === 'android' && !!groupActions;
+  const stackActions = grouped && winW < 350;
   const buttons = (
-    <View style={{ flexDirection: 'row', gap: 4 }}>
-      {items?.map((i) => <Toppknapp key={i.label} icon={i.icon} label={i.label} onPress={i.onPress} />)}
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: grouped ? 2 : 4 }}>
+      {items?.map((i, index) => grouped && i.icon !== 'plus' ? (
+        <Pressable key={i.label} accessibilityRole="button" accessibilityLabel={i.label} onPress={i.onPress}
+          style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: '#2b292a',
+            borderRadius: 5, ...(index === 0 && { borderTopLeftRadius: 22, borderBottomLeftRadius: 22 }),
+            ...(items[index + 1]?.icon === 'plus' && { borderTopRightRadius: 22, borderBottomRightRadius: 22, marginRight: 6 }) }}>
+          <Icon name={i.icon === 'star' ? 'starOutline' : i.icon} size={21} />
+        </Pressable>
+      ) : <Toppknapp key={i.label} icon={i.icon} label={i.label} onPress={i.onPress} />)}
       {actions}
     </View>
   );
   const header = hideHeader ? <View style={{ height: insets.top + 8 }} /> : inline ? (
     // Fanerøtter: stor tittel og knappene på samme linje.
-    <View style={[s.header, { paddingTop: insets.top + (wide ? 18 : 10), paddingLeft: wide ? gutter : 16, paddingRight: wide ? margin.total - 8 : 8 }]}>
-      <View style={[s.headerRow, { minHeight: 44 }]}>
-        <T weight="extrabold" size={wide ? 34 : 30} style={{ flex: 1, letterSpacing: -0.9 }} numberOfLines={1}>{title}</T>
+    <View style={[s.header, { paddingTop: insets.top + (wide ? 18 : 10), paddingLeft: wide ? gutter : 16, paddingRight: grouped ? margin.total : wide ? margin.total - 8 : 8 }]}>
+      <View style={[s.headerRow, { minHeight: 44 }, stackActions && { flexDirection: 'column', alignItems: 'flex-start', gap: 10 }]}>
+        <T weight="extrabold" size={wide ? 34 : 30} style={{ flex: stackActions ? undefined : 1, letterSpacing: -0.9 }} adjustsFontSizeToFit={grouped} numberOfLines={1}>{title}</T>
         {buttons}
       </View>
     </View>

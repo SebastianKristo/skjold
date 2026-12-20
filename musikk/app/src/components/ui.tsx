@@ -41,6 +41,12 @@ export function Toppknapp({ icon, label, onPress, glass, overBilde, size, color 
     const knapp = <IconButton icon={icon} label={label} size={size} color={color} onPress={onPress} />;
     return glass ? <Glass interactive radius={22} style={{ width: 44, height: 44 }}>{knapp}</Glass> : knapp;
   }
+  if (icon === 'plus' && !overBilde) return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => { tap(); onPress(); }}
+      style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: colors.accent }}>
+      <Icon name="plus" size={25} color="#300e0a" />
+    </Pressable>
+  );
   const symbol = icon === 'back' ? 'tilbakePil' : icon;
   if (!overBilde) return <IconButton icon={symbol} label={label} size={size} color={color} onPress={onPress} />;
   return (

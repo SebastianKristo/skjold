@@ -1,12 +1,13 @@
 import { DEFAULT_LOGO } from '../logos';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ProfilMeny } from './ProfilMeny';
+import { Platform, StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
 import { router } from 'expo-router';
 import { api } from '../api';
 import { currentIcon } from '../appIcon';
 import { YUBAL_ENABLED } from '../features';
-import { go } from '../nav';
+import { go, NATIVE_TABS } from '../nav';
 import { useNotificationCount } from '../notifications';
 import { colors, fonts } from '../theme';
 import { AppvelgerKnapp } from './Appvelger';
@@ -37,6 +38,7 @@ const SKRIFT = { regular: fonts.regular, medium: fonts.medium, semibold: fonts.s
 export function TopActions() {
   const user = useSyncExternalStore((cb) => api.subscribe(cb), () => api.user);
   const count = useNotificationCount();
+  const [profil, visProfil] = useState(false);
   const year = new Date().getMonth() === 0 ? new Date().getFullYear() - 1 : new Date().getFullYear();
   return (
     <View style={s.actions}>
@@ -55,9 +57,10 @@ export function TopActions() {
       </Pressable>
       {/* Appvelgeren («Skjold-tjenestene»): de andre Skjold-tjenestene, ved siden av profilbildet. */}
       <AppvelgerKnapp hent={hentApper} skrift={SKRIFT} størrelse={34} />
-      <Pressable onPress={() => go('/settings')} hitSlop={6} accessibilityRole="button" accessibilityLabel="Konto og innstillinger">
+      <Pressable onPress={() => (Platform.OS === 'android' || NATIVE_TABS) && user ? visProfil(true) : go('/settings')} hitSlop={6} accessibilityRole="button" accessibilityLabel="Konto og innstillinger">
         <Avatar user={user} size={38} ring />
       </Pressable>
+      {profil && user && <ProfilMeny user={user} lukk={() => visProfil(false)} />}
     </View>
   );
 }

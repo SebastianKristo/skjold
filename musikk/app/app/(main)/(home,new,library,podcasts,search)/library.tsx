@@ -14,6 +14,8 @@ import { Cover, ErrorView, Loading, T } from '../../../src/components/ui';
 import { colors, fonts, radius } from '../../../src/theme';
 import { OFFLINE_SUPPORTED, useOffline } from '../../../src/offline';
 
+const android = Platform.OS === 'android';
+
 // Bibliotek som i Spotify og YT Music: filterbrikker, sortering, liste eller rutenett, Favoritter festet øverst.
 
 type Kind = 'playlist' | 'album' | 'artist';
@@ -91,7 +93,7 @@ export default function Library() {
 
   return (
     <Screen
-      title="Bibliotek"
+      title="Bibliotek" groupActions
       onRefresh={() => (lists.reload(), albums.reload())}
       items={[
         { label: 'Bla gjennom', icon: 'grid', sf: 'square.grid.2x2', onPress: () => go('/browse') },
@@ -113,7 +115,8 @@ export default function Library() {
           .filter((k) => wideLib ? !filter || filter === k : true)
           .map((k) => (
             <Pressable key={k} onPress={() => setFilter(filter === k ? null : k)} style={[s.chip, filter === k && s.chipOn]} accessibilityRole="button" accessibilityState={{ selected: filter === k }}>
-              <T weight="bold" size={14} color={filter === k ? colors.bgDeep : colors.text}>{{ playlist: 'Spillelister', album: 'Album', artist: 'Artister' }[k]}</T>
+              {android && filter === k && <Icon name="check" size={17} color={colors.bgDeep} />}
+              <T weight="bold" size={android ? 13 : 14} color={filter === k ? colors.bgDeep : colors.text}>{{ playlist: 'Spillelister', album: 'Album', artist: 'Artister' }[k]}</T>
             </Pressable>
           ))}
         {!filter ? (
@@ -304,16 +307,16 @@ function FavCover({ size }: { size: number }) {
 }
 
 const s = StyleSheet.create({
-  chips: { paddingHorizontal: 16, gap: 8, paddingTop: 8 },
-  chip: { height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.surface2, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', justifyContent: 'center' },
-  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  clear: { width: 36, paddingHorizontal: 0, alignItems: 'center' },
+  chips: { paddingHorizontal: 16, gap: android ? 6 : 8, paddingTop: 8 },
+  chip: android ? { minHeight: 44, paddingHorizontal: 12, borderRadius: 24, backgroundColor: '#2b292a', flexDirection: 'row', alignItems: 'center', gap: 5 } : { height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.surface2, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', justifyContent: 'center' },
+  chipOn: { ...(android && { borderRadius: 14 }), backgroundColor: colors.accent, borderColor: colors.accent },
+  clear: { width: android ? 44 : 36, justifyContent: 'center', paddingHorizontal: 0, alignItems: 'center' },
   bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 18, paddingBottom: 8 },
   sort: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 32 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 7 },
   pressed: { backgroundColor: 'rgba(255,255,255,0.04)' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, paddingTop: 8 },
   newRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 14 },
-  input: { flex: 1, height: 44, borderRadius: radius.sm, backgroundColor: colors.surface2, color: colors.text, paddingHorizontal: 12, fontFamily: fonts.regular, fontSize: 16 },
-  make: { height: 44, paddingHorizontal: 18, borderRadius: radius.sm, backgroundColor: colors.accent, justifyContent: 'center' },
+  input: { flex: 1, height: android ? 50 : 44, borderRadius: android ? 26 : radius.sm, backgroundColor: android ? '#2b292a' : colors.surface2, color: colors.text, paddingHorizontal: 12, fontFamily: fonts.regular, fontSize: 16 },
+  make: { height: android ? 50 : 44, paddingHorizontal: 18, borderRadius: android ? 17 : radius.sm, backgroundColor: colors.accent, justifyContent: 'center' },
 });
