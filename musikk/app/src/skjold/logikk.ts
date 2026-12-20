@@ -400,3 +400,9 @@ export function skannetEnhet(data: string): Qr | null {
   const port = Number(qr.vert.slice(qr.vert.lastIndexOf(':') + 1));
   return port > 0 && port <= 65535 ? qr : null;
 }
+
+// Samme fire tegn som ssid_for i pi/skjold_setupnet.py.
+export function sjekkOppsett(id: string, ssid: string) {
+  const kode = id.replace(/[^a-z0-9]/gi, '').slice(-4).toUpperCase();
+  return !!kode && ssid === 'Skjold-oppsett-' + kode;
+}

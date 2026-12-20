@@ -1,6 +1,12 @@
 package expo.modules.klanglan
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.net.wifi.WifiNetworkSpecifier
+import android.os.Build
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Handler
@@ -20,8 +26,60 @@ import kotlin.concurrent.thread
  * - Lyrions egen UDP-oppdagelse: kringkast «eIPAD\0NAME\0JSON\0» på port 3483 og les TLV-svaret (NAME og JSON-port).
  */
 class KlangLanModule : Module() {
+  private var frigjor: (() -> Unit)? = null
+
   override fun definition() = ModuleDefinition {
     Name("KlangLan")
+
+    AsyncFunction("bliMed") { ssid: String, passord: String, promise: Promise ->
+      val cm = appContext.reactContext?.getSystemService(ConnectivityManager::class.java)
+      if (cm == null || Build.VERSION.SDK_INT < 29 || !ssid.startsWith("Skjold-oppsett-")) {
+        promise.reject("NETT", "Velg oppsettnettet i Wi-Fi-innstillingene.", null)
+      } else {
+        val main = Handler(Looper.getMainLooper())
+        main.post {
+          frigjor?.invoke()
+          var aktiv = true
+          var svart = false
+          val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+              if (!aktiv || svart) return
+              if (!runCatching { cm.bindProcessToNetwork(network) }.getOrDefault(false)) {
+                frigjor?.invoke()
+                return
+              }
+              svart = true
+              promise.resolve(true)
+            }
+            override fun onLost(network: Network) { if (aktiv) frigjor?.invoke() }
+            override fun onUnavailable() { if (aktiv) frigjor?.invoke() }
+          }
+          frigjor = {
+            aktiv = false
+            frigjor = null
+            runCatching { cm.unregisterNetworkCallback(cb) }
+            if (svart) runCatching { cm.bindProcessToNetwork(null) }
+            else promise.reject("NETT", "Kunne ikke koble til oppsettnettet.", null)
+            Unit
+          }
+          try {
+            val spec = WifiNetworkSpecifier.Builder().setWpa2Passphrase(passord)
+            if (ssid == "Skjold-oppsett-") {
+              spec.setSsidPattern(android.os.PatternMatcher(ssid, android.os.PatternMatcher.PATTERN_PREFIX))
+            } else spec.setSsid(ssid)
+            val wifi = spec.build()
+            val request = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+              .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).setNetworkSpecifier(wifi).build()
+            cm.requestNetwork(request, cb, main, 45000)
+          } catch (_: Exception) { frigjor?.invoke() }
+        }
+      }
+    }
+    AsyncFunction("forlat") { promise: Promise ->
+      Handler(Looper.getMainLooper()).post { frigjor?.invoke(); promise.resolve(true) }
+      Unit
+    }
+    OnDestroy { Handler(Looper.getMainLooper()).post { frigjor?.invoke() }; Unit }
 
     AsyncFunction("browse") { types: List<String>, ms: Int, promise: Promise ->
       val ctx = appContext.reactContext

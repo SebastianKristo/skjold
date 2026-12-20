@@ -59,7 +59,7 @@ const config: ExpoConfig = {
     icon: { light: './assets/icon.png', dark: './assets/icon-dark.png', tinted: './assets/icon-tinted.png' },
     buildNumber: '1',
     supportsTablet: true,
-    entitlements: { 'com.apple.developer.networking.multicast': true },
+    entitlements: { 'com.apple.developer.networking.HotspotConfiguration': true, 'com.apple.developer.networking.multicast': true },
     requireFullScreen: false,
     appleTeamId: process.env.APPLE_TEAM_ID,
     infoPlist: {

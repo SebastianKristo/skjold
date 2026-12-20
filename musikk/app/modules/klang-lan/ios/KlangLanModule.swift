@@ -1,3 +1,4 @@
+import NetworkExtension
 import ExpoModulesCore
 import Network
 
@@ -6,8 +7,45 @@ import Network
 /// Lyrion annonserer _slimhttp._tcp når den har mDNS. Krever NSBonjourServices og NSLocalNetworkUsageDescription.
 /// Lyrions UDP-kringkasting (port 3483) krever et eget tillegg fra Apple (multicast) og brukes ikke på iOS.
 public class KlangLanModule: Module {
+  private var oppsett: String?
+
   public func definition() -> ModuleDefinition {
     Name("KlangLan")
+
+    AsyncFunction("bliMed") { (ssid: String, passord: String, promise: Promise) in
+      guard ssid.hasPrefix("Skjold-oppsett-"), ssid.utf8.count <= 32 else {
+        promise.reject("NETT", "Ugyldig oppsettnett.")
+        return
+      }
+      let config = ssid == "Skjold-oppsett-"
+        ? NEHotspotConfiguration(ssidPrefix: ssid, passphrase: passord, isWEP: false)
+        : NEHotspotConfiguration(ssid: ssid, passphrase: passord, isWEP: false)
+      config.joinOnce = true
+      self.oppsett = ssid
+      NEHotspotConfigurationManager.shared.apply(config) { feil in
+        DispatchQueue.main.async {
+          guard self.oppsett == ssid else {
+            NEHotspotConfigurationManager.shared.removeConfiguration(forSSID: ssid)
+            promise.reject("AVBRUTT", "Oppsettet ble avbrutt.")
+            return
+          }
+          if let e = feil as NSError?, !(e.domain == NEHotspotConfigurationErrorDomain &&
+            e.code == NEHotspotConfigurationError.alreadyAssociated.rawValue) {
+            self.oppsett = nil
+            promise.reject("NETT", "Kunne ikke koble til oppsettnettet.")
+          } else {
+            promise.resolve(true)
+          }
+        }
+      }
+    }.runOnQueue(.main)
+
+    AsyncFunction("forlat") {
+      if let ssid = self.oppsett {
+        NEHotspotConfigurationManager.shared.removeConfiguration(forSSID: ssid)
+        self.oppsett = nil
+      }
+    }.runOnQueue(.main)
 
     /// Søk i `ms` millisekunder. Gir [{type, name, host, port, txt}] for tjenestene som ble funnet og slått opp.
     AsyncFunction("browse") { (types: [String], ms: Int, promise: Promise) in

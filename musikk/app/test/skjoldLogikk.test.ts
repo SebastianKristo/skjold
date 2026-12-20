@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {
   EQ_FORVALG, OPPSETT_STEG, eqKropp, eqProfil, erOppsettNett, erSattOpp, forlatGruppe, glem, husk, nesteSteg, normVert,
   oppdateringTekst, rensNavn, settBand, slaSammen, spillerNa, synkKommandoer, tolkHusket, tolkOppdatering, tolkQr,
-  skannetEnhet, tolkStatus, tolkSynkGrupper, tolkWifi, velgForvalg, wifiFeil,
+  sjekkOppsett, skannetEnhet, tolkStatus, tolkSynkGrupper, tolkWifi, velgForvalg, wifiFeil,
 } from '../src/skjold/logikk.ts';
 
 test('adresser blir vert:port', () => {
@@ -172,4 +172,10 @@ test('Skanneren godtar enhetsadresse og oppsettnett, men avviser innlogging og a
   for (const data of ['WIFI:T:WPA;S:Hjem;;', 'https://example.org/login?code=demo', 'skjold://konto', 'example.org:99999', 'tekst', '']) {
     assert.equal(skannetEnhet(data), null);
   }
+});
+
+test('Oppsettnettet skal stemme med ID-en før valg av hjemmenett', () => {
+  assert.ok(sjekkOppsett('skjold-s1-a1b2', 'Skjold-oppsett-A1B2'));
+  assert.ok(!sjekkOppsett('skjold-s1-a1b2', 'Skjold-oppsett-1111'));
+  assert.ok(!sjekkOppsett('', 'Skjold-oppsett-'));
 });

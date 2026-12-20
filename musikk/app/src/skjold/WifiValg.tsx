@@ -1,5 +1,6 @@
+import { QrSkanner } from './QrSkanner';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Switch, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, Switch, TextInput, View } from 'react-native';
 import { Pressable } from '../components/Trykk';
 import { Icon } from '../components/Icon';
 import { Button, T } from '../components/ui';
@@ -21,6 +22,7 @@ export function WifiValg({ vert, onKoblet, knapp = 'Koble til' }: { vert: string
   const [ssid, setSsid] = useState('');
   const [passord, setPassord] = useState('');
   const [apent, setApent] = useState(false);
+  const [skann, settSkann] = useState(false);
   const [kobler, setKobler] = useState(false);
 
   const last = () => {
@@ -44,7 +46,7 @@ export function WifiValg({ vert, onKoblet, knapp = 'Koble til' }: { vert: string
     setKobler(true);
     setFeil('');
     try {
-      const r = (await enhet.send(vert, '/api/wifi', { ssid: navn, hidden: manuelt, ...(erApent ? {} : { psk: passord }) }, 50_000)) as { pending?: boolean } | null;
+      const r = (await enhet.send(vert, '/api/wifi', { ssid: navn, hidden: manuelt && !nett?.some(n => n.ssid === navn), ...(erApent ? {} : { psk: passord }) }, 50_000)) as { pending?: boolean } | null;
       success();
       onKoblet({ ssid: navn, venter: Boolean(r?.pending) });
     } catch (e) {
@@ -57,6 +59,17 @@ export function WifiValg({ vert, onKoblet, knapp = 'Koble til' }: { vert: string
 
   return (
     <View style={{ gap: 10 }}>
+      {Platform.OS !== 'web' && <Button title={skann ? 'Avbryt skanning' : 'Skann Wi-Fi-koden på ruteren'} variant="secondary" disabled={kobler} onPress={() => settSkann(!skann)} />}
+      {skann && <QrSkanner hjem funnet={q => {
+        if (q.type !== 'wifi') return;
+        settSkann(false);
+        setFeil('');
+        setSsid(q.ssid);
+        setPassord(q.passord);
+        setApent(!q.passord);
+        setValgt(null);
+        setManuelt(true);
+      }} />}
       {laster ? (
         <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
           <ActivityIndicator color={colors.gold} />
@@ -66,7 +79,7 @@ export function WifiValg({ vert, onKoblet, knapp = 'Koble til' }: { vert: string
       {nett?.map((n) => {
         const erValgt = !manuelt && valgt === n.ssid;
         return (
-          <Pressable key={n.ssid} onPress={() => { setValgt(n.ssid); setManuelt(false); }} accessibilityRole="radio" accessibilityState={{ selected: erValgt }}
+          <Pressable key={n.ssid} onPress={() => { setValgt(n.ssid); setManuelt(false); setPassord(''); settSkann(false); }} accessibilityRole="radio" accessibilityState={{ selected: erValgt }}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 }}>
             <Icon name={n.sikkerhet === 'open' ? 'globe' : 'lock'} size={16} color={colors.textDim} />
             <T size={15} style={{ flex: 1 }} numberOfLines={1}>{n.ssid}{n.aktiv ? '  · i bruk' : ''}</T>
@@ -95,7 +108,7 @@ export function WifiValg({ vert, onKoblet, knapp = 'Koble til' }: { vert: string
       {feil ? <T size={13} style={skjoldStil.feil}>{feil}</T> : null}
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Button title="Let på nytt" variant="secondary" icon="refresh" onPress={last} disabled={laster || kobler} style={{ flex: 1 }} />
-        <Button title={kobler ? 'Kobler til …' : knapp} onPress={() => void koble()} loading={kobler} disabled={!navn || laster} style={{ flex: 1 }} />
+        <Button title={kobler ? 'Kobler til …' : knapp} onPress={() => void koble()} loading={kobler} disabled={!navn || laster || skann} style={{ flex: 1 }} />
       </View>
     </View>
   );
