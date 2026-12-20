@@ -99,7 +99,7 @@ struct PaperLoginView: View {
         // Prompt 89: tannhjulet øverst til høyre åpner arket «Server» (LoginServerGear.swift).
         .overlay(alignment: .topTrailing) {
             if store.pending == nil && Sec51Model.shared.wait == nil {
-                Login89Gear().padding(.trailing, 12).padding(.top, 4)
+                HStack { FjordDemoMeny(hub: true); Login89Gear() }.padding(.trailing, 12).padding(.top, 4)
             }
         }
         .onAppear {

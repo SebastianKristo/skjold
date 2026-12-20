@@ -4,6 +4,7 @@
 // Stilen ligger i onboarding.css. Alltid mørk: lilla glød mot svart.
 import React, { useId, useState } from 'react';
 import './onboarding.css';
+import { DemoMeny } from './DemoMeny';
 
 // Linjeikoner (24×24) som bare brukes her
 const P = {
@@ -48,6 +49,7 @@ export function OnboardingScaffold({ back, radar = true, big, children }) {
     <div className="drag" />
     <div className="onb__bg" aria-hidden="true"><div className="onb__glow onb__glow--lilla" /><div className="onb__glow onb__glow--gull" /></div>
     {back && <div className="onb__top">{back}</div>}
+    <DemoMeny />
     <main className="onb__inner">
       {radar && <Radar big={big} />}
       <div className="onb__bottom">{children}</div>

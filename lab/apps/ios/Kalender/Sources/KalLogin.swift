@@ -564,7 +564,7 @@ struct KalLogin41View: View {
         // Prompt 89: tannhjulet øverst til høyre åpner arket «Server» (KalLogin.swift).
         .overlay(alignment: .topTrailing) {
             if m.phase == "start" || m.phase == "pw" || m.phase == "err" {
-                KalLogin89Gear().padding(.trailing, 8)
+                HStack { FjordDemoMeny(); KalLogin89Gear() }.padding(.trailing, 8)
             }
         }
         .sheet(isPresented: Binding(get: { m.gear89 }, set: { (v: Bool) in if m.gear89 != v { m.gear89 = v } })) {
