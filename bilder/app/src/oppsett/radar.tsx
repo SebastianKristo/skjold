@@ -13,9 +13,12 @@ import { FjordBakgrunn } from '../components/Fjord';
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
-  ActivityIndicator, Animated, Easing, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text,
+  ActivityIndicator, Animated, Easing, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text,
   TextInput, View, useWindowDimensions, type TextInputProps, type TextStyle,
 } from 'react-native';
+import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
+import { Pressable } from '../components/Trykk';
+import { autoTap } from '../haptikk';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect } from 'react-native-svg';
@@ -48,6 +51,8 @@ const F = {
 // ---------- ikoner (24×24, strek) ----------
 
 const P = {
+  meny: 'M5 8h14M5 16h14',
+  lukk: 'M6 6l12 12M6 18L18 6',
   person: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0',
   mail: 'M3.5 6.5h17v11h-17zM3.5 7l8.5 6.5L20.5 7',
   lock: 'M6 10.5h12a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8.5a1 1 0 0 1 1-1zM8 10.5V7.5a4 4 0 0 1 8 0v3',
@@ -143,6 +148,21 @@ export function Radar({ size, aksent }: { size: number; aksent: string }) {
 
 // ---------- skjermen ----------
 
+const glass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+
+/** UIKit håndterer selve glasset. Trykk gir haptikk også med redusert bevegelse. */
+export function Toppknapp({ ikon, etikett, onPress }: { ikon: RIkonNavn; etikett: string; onPress: () => void }) {
+  const knapp = (
+    <Pressable onPress={onPress} trykk={!glass} style={s.treff} accessibilityRole="button"
+      accessibilityLabel={etikett} hitSlop={6}>
+      <RIkon navn={ikon} size={22} color={R.tekst} strek={2} />
+    </Pressable>
+  );
+  return glass ? (
+    <GlassView isInteractive glassEffectStyle="regular" colorScheme="dark" style={s.glass}>{knapp}</GlassView>
+  ) : <View style={[s.glass, s.reserve]}>{knapp}</View>;
+}
+
 type ViewRef = ComponentRef<typeof View>;
 
 interface Rulling { vis: (felt: ViewRef | null) => void }
@@ -202,8 +222,13 @@ export function RadarSkjerm({ aksent, children, tilbake, hoyre, radar = true, st
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), []);
 
-  const radarStr = Math.min(bred ? 380 : width * (stor ? 0.74 : 0.56), height * (stor ? 0.4 : 0.3), stor ? 400 : 300);
-  const visRadar = radar && !(tastatur && !bred);
+  // La skjemaet få plass først. Tilpass illustrasjonen ved rotasjon og større tekst.
+  const [panelH, setPanelH] = useState(0);
+  const topp = insets.top + (tilbake || hoyre ? 68 : 28);
+  const bunn = insets.bottom + 22;
+  const ledig = height - topp - bunn - panelH - 10;
+  const radarStr = Math.min(bred ? width - 632 : ledig, bred ? 380 : width * (stor ? 0.74 : 0.56), height * (stor ? 0.4 : 0.3), stor ? 400 : 300);
+  const visRadar = radar && radarStr >= 100 && !(tastatur && !bred);
   const panelB = bred ? 440 : Math.min(width - 40, 460);
 
   return (
@@ -215,7 +240,7 @@ export function RadarSkjerm({ aksent, children, tilbake, hoyre, radar = true, st
           contentContainerStyle={[
             s.rull,
             bred && s.rullBred,
-            { paddingTop: insets.top + (tilbake || hoyre ? 68 : 28), paddingBottom: insets.bottom + 28 },
+            { paddingTop: topp, paddingBottom: bunn },
             tastatur && !bred && { justifyContent: 'flex-start' },
           ]}
           keyboardShouldPersistTaps="handled"
@@ -224,19 +249,19 @@ export function RadarSkjerm({ aksent, children, tilbake, hoyre, radar = true, st
         >
           {visRadar ? <View style={[s.helt, bred && { flex: 1 }]}><Radar size={radarStr} aksent={aksent} /></View> : null}
           <RullingCtx.Provider value={rulling}>
-            <View ref={innhold} style={{ width: panelB }}>{children}</View>
+            <View ref={innhold} onLayout={e => setPanelH(Math.ceil(e.nativeEvent.layout.height))} style={{ width: panelB }}>{children}</View>
           </RullingCtx.Provider>
         </ScrollView>
       </KeyboardAvoidingView>
       {tilbake ? (
-        <Pressable onPress={tilbake} style={({ pressed }) => [s.rund, { left: 16, top: insets.top + 8 }, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel="Tilbake" hitSlop={6}>
-          <RIkon navn="back" size={20} color={R.tekst} strek={2} />
-        </Pressable>
+        <View style={[s.toppknapp, { left: 16, top: insets.top + 8 }]}>
+          <Toppknapp ikon="back" etikett="Tilbake" onPress={tilbake} />
+        </View>
       ) : null}
       {hoyre ? (
-        <Pressable onPress={hoyre.onPress} style={({ pressed }) => [s.rund, { right: 16, top: insets.top + 8 }, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel={hoyre.etikett} hitSlop={6}>
-          <RIkon navn={hoyre.ikon} size={20} color={R.tekst} />
-        </Pressable>
+        <View style={[s.toppknapp, { right: 16, top: insets.top + 8 }]}>
+          <Toppknapp {...hoyre} />
+        </View>
       ) : null}
     </View>
   );
@@ -304,7 +329,7 @@ export function RKnapp({ tittel, onPress, opptatt, deaktivert, variant = 'hoved'
   tittel: string; onPress: () => void; opptatt?: boolean; deaktivert?: boolean; variant?: Variant; aksent: string; ikon?: RIkonNavn; hint?: string;
 }) {
   if (variant === 'skjold' || variant === 'skjold-sekundaer') {
-    return <SkjoldLoginKnapp tittel={tittel} onPress={onPress} laster={opptatt} deaktivert={deaktivert} hint={hint} variant={variant === 'skjold' ? 'primaer' : 'sekundaer'} />;
+    return <SkjoldLoginKnapp tittel={tittel} onPress={() => { autoTap(); onPress(); }} laster={opptatt} deaktivert={deaktivert} hint={hint} variant={variant === 'skjold' ? 'primaer' : 'sekundaer'} />;
   }
   const av = deaktivert || opptatt;
   const innhold = opptatt ? (
@@ -401,7 +426,10 @@ const s = StyleSheet.create({
   helt: { alignItems: 'center', justifyContent: 'center' },
   ring: { position: 'absolute', borderWidth: 2 },
   merkeFlis: { backgroundColor: '#15111c', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', shadowOpacity: 0.6, shadowRadius: 40, shadowOffset: { width: 0, height: 0 }, elevation: 12 },
-  rund: { position: 'absolute', width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: R.strek, alignItems: 'center', justifyContent: 'center', zIndex: 2 },
+  toppknapp: { position: 'absolute', zIndex: 2 },
+  glass: { width: 44, height: 44, borderRadius: 22 },
+  treff: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  reserve: { backgroundColor: 'rgba(255,255,255,0.10)', borderWidth: 1, borderColor: R.strek },
   felt: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 18, borderRadius: 18, backgroundColor: R.fyll, borderWidth: 1, borderColor: R.strek },
   feltFeil: { borderColor: 'rgba(255,107,94,0.7)', backgroundColor: 'rgba(255,107,94,0.07)' },
   input: { flex: 1, minHeight: 54, color: R.tekst, fontFamily: F.semibold, fontSize: 16, paddingVertical: 0 },
