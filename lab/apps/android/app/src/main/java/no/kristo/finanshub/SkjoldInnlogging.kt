@@ -1,5 +1,6 @@
 package no.kristo.finanshub
 
+import no.kristo.skjold.login.PasskeyActivity
 import android.app.Application
 import android.content.Context
 import android.content.Intent
@@ -85,6 +86,7 @@ object SkjoldLogin {
 
     /** Custom Tab når nettleseren støtter det (protokollens SESSION-ekstra, uten ekstra bibliotek), ellers vanlig nettleser. */
     fun apne(ctx: Context, u: Uri): Boolean {
+        if (PasskeyActivity.start(ctx, u, "homelab://skjold-login")) return true
         val i = Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         i.putExtras(Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })
         i.putExtra("android.support.customtabs.extra.TITLE_VISIBILITY", 1)

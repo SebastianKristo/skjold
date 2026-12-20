@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.33] – 20.12.2026 · Passkey på Android
+- Skjoldlab, Kalender og Huske kan nå bekrefte innloggingen med Androids passkey-vindu direkte i appen.
+
 ## [5.10.32] – 20.12.2026 · Strata i AI-innstillingene
 - Velg Strata under AI → Tjenester. Administrator ser modell, status, minnebruk på Mac-en og hastighet for siste svar.
 

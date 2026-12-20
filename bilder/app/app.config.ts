@@ -55,7 +55,7 @@ const config: ExpoConfig = {
   name: 'Skjold Bilder',
   slug: 'skjold-bilder',
   scheme: 'skjoldbilder',
-  version: '0.2.27',
+  version: '0.2.28',
   orientation: 'default',
   icon: './assets/icon.png',
   userInterfaceStyle: 'dark',
@@ -114,6 +114,7 @@ const config: ExpoConfig = {
     backgroundColor: BG,
   },
   plugins: [
+    '../../sdk/android-login/withPasskey.js',
     'expo-router',
     ['expo-location', {
       locationWhenInUsePermission: LOCATION, locationAlwaysAndWhenInUsePermission: false,

@@ -1,0 +1,29 @@
+// Run after cap sync from the Capacitor root. Notat generates MainActivity at build time.
+import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const dir = resolve('android/app');
+const sdk = relative(dir, fileURLToPath(new URL('.', import.meta.url)));
+const file = dir + '/build.gradle';
+const gradle = readFileSync(file,'utf8');
+if (!gradle.includes('android-login')) writeFileSync(file,gradle + `
+android.sourceSets.main.java.srcDirs("${sdk}/common", "${sdk}/cap")
+dependencies {
+    implementation "androidx.credentials:credentials:1.5.0"
+    implementation "androidx.credentials:credentials-play-services-auth:1.5.0"
+    implementation "com.squareup.okhttp3:okhttp:4.12.0"
+}
+`);
+const java = dir + '/src/main/java/';
+const main = java + readdirSync(java,{recursive:true}).find(x=>x.endsWith('MainActivity.java'));
+const src = readFileSync(main,'utf8');
+if (!src.includes('PasskeyPlugin')) {
+  const marker = 'extends BridgeActivity {';
+  if (!src.includes(marker) || src.includes('onCreate(')) throw Error('Uventet MainActivity');
+  writeFileSync(main,src.replace(marker,marker + `
+    @Override public void onCreate(android.os.Bundle state) {
+        registerPlugin(no.kristo.skjold.login.PasskeyPlugin.class);
+        super.onCreate(state);
+    }
+`));
+}

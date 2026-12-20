@@ -1,4 +1,4 @@
-import { AppState, Platform } from 'react-native';
+import { AppState, Platform, NativeModules } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
@@ -108,9 +108,9 @@ export const FINN_REDIRECT_URI = finnRedirect('skjoldklang');
  * «Logg inn med Skjold» uten adresse: Skjold Cloud finner Skjold Musikk-serveren som er koblet til kontoen
  * (src/finnTjeneste.ts). På iOS åpnes en privat økt uten deling av Safari-data.
  */
-export async function finnMedSkjold(metode = Platform.OS === 'ios' ? 'passkey' : 'valg'): Promise<FinnSvar> {
+export async function finnMedSkjold(metode = Platform.OS !== 'web' ? 'passkey' : 'valg'): Promise<FinnSvar> {
   const state = Array.from(Crypto.getRandomBytes(16), (b) => b.toString(16).padStart(2, '0')).join('');
-  const r = await WebBrowser.openAuthSessionAsync(finnTjenesteUrl({ tjeneste: 'musikk', redirectUri: FINN_REDIRECT_URI, state, metode }), FINN_REDIRECT_URI, { preferEphemeralSession: Platform.OS === 'ios' });
+  const r = await openSkjoldSession(finnTjenesteUrl({ tjeneste: 'musikk', redirectUri: FINN_REDIRECT_URI, state, metode }), FINN_REDIRECT_URI, { preferEphemeralSession: Platform.OS === 'ios' });
   if (r.type !== 'success') return { type: 'avbrutt' };
   return tolkFinnSvar(r.url, state);
 }
@@ -507,7 +507,7 @@ class Api {
       authUrl = `${start}/api/auth/skjold/start?${new URLSearchParams(q)}`;
       pendingSkjold = { serverUrl: url, verifier };
     }
-    const r = await WebBrowser.openAuthSessionAsync(authUrl, SKJOLD_APP_RETURN, { preferEphemeralSession: Platform.OS === 'ios' });
+    const r = await openSkjoldSession(authUrl, SKJOLD_APP_RETURN, { preferEphemeralSession: Platform.OS === 'ios' }, !opts.link);
     if (r.type !== 'success') {
       // Android: lenken kan ha kommet til appen (skjermen skjold-login) i stedet for hit.
       if (!pendingSkjold) return true;
@@ -1053,3 +1053,14 @@ export const api = new Api();
 
 /** Adressen Lyrion eller Skjold-enhetene får nå, hvorfor, og hva som ble prøvd og feilet. */
 export interface LydBaseAuto { url: string; kilde: string; tekst: string; sjekket: boolean; prøvd?: string[] }
+
+
+// null betyr at innloggingen krever interaksjon i nettleseren. Respekter avbrudd.
+async function openSkjoldSession(url: string, callback: string, options: WebBrowser.AuthSessionOpenOptions, native = true) {
+  if (native && Platform.OS === 'android' && NativeModules.SkjoldPasskey) {
+    const result: string | null = await NativeModules.SkjoldPasskey.login(url, callback);
+    if (result === '') return { type: 'cancel' as const };
+    if (result) return { type: 'success' as const, url: result };
+  }
+  return WebBrowser.openAuthSessionAsync(url, callback, options);
+}

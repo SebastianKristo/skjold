@@ -1,5 +1,6 @@
 package no.kristo.skjold.huske.ui
 
+import no.kristo.skjold.login.PasskeyActivity
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -86,6 +87,7 @@ fun Innlogging(ytreFeil: String? = null, onInne: (Okt) -> Unit) {
     }
     LaunchedEffect(ytreFeil) { if (ytreFeil != null) feil = ytreFeil }
     fun apne(u: android.net.Uri) {
+        if (PasskeyActivity.start(ctx, u, "huske://auth")) return
         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             .onFailure { feil = "Fant ingen nettleser å åpne." }
     }

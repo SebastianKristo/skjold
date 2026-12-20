@@ -45,6 +45,7 @@ jobs:
           sparse-checkout: |
             .github
             lab/apps/android
+            sdk/android-login
             lab/shared
             lab/server/mobile.js
             lab/CHANGELOG.md

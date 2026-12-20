@@ -1,5 +1,6 @@
 // iPhone- og iPad-appen (Capacitor): innloggingsvinduet og svarene som kommer tilbake til skjoldskriv://.
 // Skjold Cloud (finn-tjeneste) svarer til skjoldskriv://finn, serveren (Logg inn med Skjold) til skjoldskriv://innlogget.
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { isNativeApp } from '../api';
 
 export const APP_SKJEMA = 'skjoldskriv';
@@ -43,6 +44,16 @@ export const avbrutt = () => Object.assign(new Error('Innloggingen ble avbrutt.'
  */
 export async function åpneOgVent(url: string, sti: string, state: string): Promise<string> {
   await startNative();
+  if (Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('SkjoldPasskey')) {
+    const plugin = registerPlugin<{ login(options: { url: string }): Promise<{url?: string}> }>('SkjoldPasskey');
+    const result = await plugin.login({ url });
+    if (result.url === '') throw avbrutt();
+    if (result.url) {
+      if (!result.url.startsWith(APP_SKJEMA + '://' + sti + '?') || verdi(result.url, 'state') !== state)
+        throw new Error('Innloggingssvaret stemte ikke. Prøv igjen.');
+      return result.url;
+    }
+  }
   const { Browser } = await import('@capacitor/browser');
   const rydd: (() => void)[] = [];
   let ferdig = false;

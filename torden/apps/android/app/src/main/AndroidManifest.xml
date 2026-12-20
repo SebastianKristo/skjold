@@ -91,5 +91,8 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_glimt" />
         </receiver>
+        <activity android:name="no.kristo.skjold.login.PasskeyActivity"
+            android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" />
     </application>
 </manifest>

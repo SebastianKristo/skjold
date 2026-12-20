@@ -67,7 +67,7 @@ const config: ExpoConfig = {
   name: V.navn,
   slug: V.slug,
   scheme: V.skjema,
-  version: '0.1.2',
+  version: '0.1.3',
   orientation: 'default',
   icon: `${V.ikoner}/icon.png`,
   userInterfaceStyle: 'automatic',
@@ -120,6 +120,7 @@ const config: ExpoConfig = {
     backgroundColor: BG,
   },
   plugins: [
+    '../../sdk/android-login/withPasskey.js',
     'expo-router',
     'expo-secure-store',
     'expo-web-browser',

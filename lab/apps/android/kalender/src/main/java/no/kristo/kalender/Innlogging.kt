@@ -1,5 +1,6 @@
 package no.kristo.kalender
 
+import no.kristo.skjold.login.PasskeyActivity
 import no.kristo.felles.android.SikkerLagring
 import no.kristo.felles.nett.openSikker
 
@@ -501,6 +502,7 @@ class K41State(private val vm: KalVm) {
 
     /** Custom Tab når nettleseren støtter det (protokollens SESSION-ekstra, uten ekstra bibliotek), ellers vanlig nettleser. */
     private fun openTab(u: Uri): Boolean {
+        if (PasskeyActivity.start(ctx, u, "kalender://auth")) return true
         val i = Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         i.putExtras(Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })
         i.putExtra("android.support.customtabs.extra.TITLE_VISIBILITY", 1)

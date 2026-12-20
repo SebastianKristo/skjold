@@ -1,5 +1,6 @@
 package no.skjold.app.screens.auth
 
+import no.kristo.skjold.login.PasskeyActivity
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.browser.customtabs.CustomTabsIntent
@@ -221,7 +222,7 @@ fun ConnectScreen(navigator: Navigator) {
                 val state = java.util.UUID.randomUUID().toString()
                 pendingState = state
                 val url = android.net.Uri.parse(discoveryUrl(method, state).toString())
-                runCatching { CustomTabsIntent.Builder().build().launchUrl(context, url) }.onFailure {
+                runCatching { if (!PasskeyActivity.start(context, url, "skjoldmedia://finn")) CustomTabsIntent.Builder().build().launchUrl(context, url) }.onFailure {
                     pendingState = null
                     error = context.getString(R.string.browser_open_failed)
                 }

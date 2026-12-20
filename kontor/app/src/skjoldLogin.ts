@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { Platform, NativeModules } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
@@ -56,12 +56,12 @@ export async function loginWithSkjold(serverUrl: string, passkey = false, metode
     response_type: 'code', client_id: cfg.clientId, redirect_uri: APP_REDIRECT_URI, scope: cfg.scope || 'openid profile email',
     state, code_challenge: challenge, code_challenge_method: 'S256',
     // bare til Skjold Cloud (Drive sier passkey: true), andre utstedere ville lest det som et brukernavn
-    ...(cfg.passkey && (passkey || metode || Platform.OS === 'ios') ? { login_hint: passkey || !metode ? 'passkey' : metode } : {}),
+    ...(cfg.passkey && (passkey || metode || Platform.OS === 'ios' || Platform.OS === 'android') ? { login_hint: passkey || !metode ? 'passkey' : metode } : {}),
   };
   const qs = Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
   const url = `${cfg.authorizationEndpoint}${cfg.authorizationEndpoint.includes('?') ? '&' : '?'}${qs}`;
   // Alltid appens egen adresse, også i utviklingsbygg (Linking.createURL ville gitt exp://…, som Skjold ikke kjenner).
-  const res = await WebBrowser.openAuthSessionAsync(url, APP_REDIRECT_URI, browserOptions);
+  const res = await openSkjoldSession(url, APP_REDIRECT_URI, browserOptions);
   if (res.type !== 'success') return 'cancelled';
   const q = Linking.parse(res.url).queryParams ?? {};
   if (q.error) throw new Error(String(q.error_description ?? q.error));
@@ -78,10 +78,10 @@ const browserOptions = { preferEphemeralSession: Platform.OS === 'ios' };
 /** På iOS må servervalg og autorisasjon skje i samme private økt. */
 export async function finnMedSkjold(tjeneste: Tjeneste, metode = 'valg'): Promise<FinnSvar | { type: 'innlogget' }> {
   const state = base64url(Crypto.getRandomBytes(16));
-  const pair = Platform.OS === 'ios' && tjeneste === 'drive' ? await pkcePair() : null;
+  const pair = (Platform.OS === 'ios' || Platform.OS === 'android') && tjeneste === 'drive' ? await pkcePair() : null;
   const hint = pair && metode === 'valg' ? 'passkey' : metode;
   const url = finnTjenesteUrl({ tjeneste, redirectUri: FINN_REDIRECT_URI, state, metode: hint });
-  const res = await WebBrowser.openAuthSessionAsync(pair ? url + '&code_challenge=' + pair.challenge : url, FINN_REDIRECT_URI, browserOptions);
+  const res = await openSkjoldSession(pair ? url + '&code_challenge=' + pair.challenge : url, FINN_REDIRECT_URI, browserOptions);
   if (res.type !== 'success') return { type: 'avbrutt' };
   if (pair && res.url.startsWith(APP_REDIRECT_URI + '?')) {
     const q = Linking.parse(res.url).queryParams ?? {};
@@ -98,4 +98,15 @@ export async function finnMedSkjold(tjeneste: Tjeneste, metode = 'valg'): Promis
     return { type: 'innlogget' };
   }
   return tolkFinnSvar(res.url, state);
+}
+
+
+// null betyr at innloggingen krever interaksjon i nettleseren. Respekter avbrudd.
+async function openSkjoldSession(url: string, callback: string, options: WebBrowser.AuthSessionOpenOptions, native = true) {
+  if (native && Platform.OS === 'android' && NativeModules.SkjoldPasskey) {
+    const result: string | null = await NativeModules.SkjoldPasskey.login(url, callback);
+    if (result === '') return { type: 'cancel' as const };
+    if (result) return { type: 'success' as const, url: result };
+  }
+  return WebBrowser.openAuthSessionAsync(url, callback, options);
 }

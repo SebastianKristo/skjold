@@ -52,7 +52,7 @@ const config: ExpoConfig = {
   name: 'Skjold Drive',
   slug: 'skjold-drive',
   scheme: 'skjolddrive',
-  version: '0.1.5',
+  version: '0.1.6',
   orientation: 'default',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic',
@@ -102,6 +102,7 @@ const config: ExpoConfig = {
     backgroundColor: BG,
   },
   plugins: [
+    '../../sdk/android-login/withPasskey.js',
     'expo-router',
     // Face ID låser opp låste mapper (passordet ligger i nøkkelringen, bak Face ID).
     ['expo-secure-store', { faceIDPermission: 'Skjold Drive bruker Face ID til å låse opp låste mapper.' }],
