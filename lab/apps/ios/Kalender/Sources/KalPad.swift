@@ -1,14 +1,7 @@
 import SwiftUI
 import UIKit
 
-/* ---------------- Prompt 42: Kalender på iPad (én universal-app) ---------------- */
-// Fasit: Kalender iPad.dc.html. Bred layout (horizontal size class regular, ≥ 600 pt: fullskjerm, Split View 1/2 og 2/3) = Kalender.dc.html
-// variant web full (samme som Mac/web): toppfelt med tittel, ‹ ›, I dag, År · Mnd · Uke · 3 d · Dag · Liste og søk, «NESTE»-linje og
-// sidepanel (minimåned, Mine kalendere med av/på og farge, Glimt · dagen din, Glimt-feltet). Liggende: sidepanelet vises og kan skjules;
-// stående: skjult og glir inn over innholdet. Standardvisning Uke i liggende, Måned i stående. Compact (Split View 1/3, Slide Over) =
-// iPhone-layouten. Byttet skjer live; valgt dato, visning og åpne ark beholdes (de ligger i KalStore).
-// Hendelser åpnes som ark i midten (formSheet-stil), tastatursnarveiene er de samme som Mac/web (vises i ⌘-oversikten).
-
+// Bred iPad-visning deler plassen under verktøylinjen mellom kalender og valgt hendelse.
 private struct KalPad42Key: EnvironmentKey {
     static let defaultValue: Bool = false
 }
@@ -27,7 +20,7 @@ final class KalPad42Model {
     static let shared: KalPad42Model = KalPad42Model()
 
     /// Sidepanelet i liggende (huskes). Stående: overlay som må åpnes.
-    var sideOpen: Bool = (UserDefaults.standard.object(forKey: "kal.pad42.side") as? Bool) ?? true {
+    var sideOpen: Bool = (UserDefaults.standard.object(forKey: "kal.pad42.side") as? Bool) ?? false {
         didSet { UserDefaults.standard.set(sideOpen, forKey: "kal.pad42.side") }
     }
     var overlayOpen: Bool = false
@@ -67,6 +60,7 @@ struct KalPad42Main<Stage: View>: View {
     /// Prompt 43: «Full skjerm» – sidepanel 22 %, måned i midten og dagspanelet (28 %) til høyre.
     @AppStorage("kal.monthAgenda") private var agenda = false
     var full43: Bool = false
+    var detail: KalEvent? = nil
     @ViewBuilder let stage: () -> Stage
 
     var body: some View {
@@ -88,26 +82,25 @@ struct KalPad42Main<Stage: View>: View {
                 }
                 VStack(spacing: 0) {
                     // Prompt 44: tittelen krymper aldri – knappene gir plass etter bredden (KalTop44).
-                    KalTop44(inline: canInline, width: geo.size.width - (inline ? sideW + 1 : 0) - (dayPane ? paneW + 1 : 0))
+                    KalTop44(inline: canInline, width: geo.size.width - (inline ? sideW + 1 : 0) - (dayPane && detail == nil ? paneW + 1 : 0))
                         .fixedSize(horizontal: false, vertical: true)
                         .layoutPriority(2)
                     // Prompt 70: NESTE-linjen (som NÅ/NESTE-kortet på Mac/web) er fjernet; rutenettet bruker plassen.
                     Rectangle().fill(t.line).frame(height: 1)
-                    stage()
-                        .frame(minHeight: 0, maxHeight: .infinity)
-                        .layoutPriority(0)
-                        .environment(\.kalFull43, dayPane)
-                    // Uten sidepanel: Glimt-feltet og rød + nederst (som på iPhone), over hjemstreken.
-                    if !inline {
-                        KalComposer()
-                            .frame(maxWidth: 760)
-                            .frame(maxWidth: .infinity)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .layoutPriority(2)
+                    HStack(spacing: 0) {
+                        stage()
+                            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+                            .environment(\.kalFull43, dayPane)
+                        if let detail {
+                            KalDetailSheet(e: detail, embedded: true)
+                                .id(detail.id)
+                                .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+                                .transition(.move(edge: .trailing).combined(with: .opacity))
+                        }
                     }
                 }
                 .frame(minWidth: 0, maxWidth: .infinity)
-                if dayPane {
+                if dayPane && detail == nil {
                     Rectangle().fill(t.line).frame(width: 1)
                     KalDayPane43()
                         .frame(width: paneW)
@@ -147,24 +140,16 @@ struct KalPad42Sidebar: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    if overlay {
-                        HStack {
-                            Text("Kalendere").font(KalFont.serif(24)).foregroundStyle(t.ink)
-                            Spacer()
-                            KalPill(title: "Ferdig") {
-                                withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.3)) { KalPad42Model.shared.overlayOpen = false }
-                            }
+                    HStack(spacing: 0) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Kalender").font(KalFont.serif(26)).foregroundStyle(t.ink)
+                            Text(s.userName.isEmpty ? "Skjold" : s.userName)
+                                .font(.subheadline).foregroundStyle(t.mut).lineLimit(1)
                         }
+                        Spacer(minLength: 0)
+                        KalCloudProfile()
                     }
-                    if !overlay {
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading) {
-                                Text("Kalender").font(KalFont.serif(26)).foregroundStyle(t.ink)
-                                Text(s.userName.isEmpty ? "Skjold" : s.userName)
-                                    .font(.subheadline).foregroundStyle(t.mut).lineLimit(1)
-                            }
-                        }
-                    }
+                    .accessibilityAction(.escape) { KalPad42Model.shared.overlayOpen = false }
                     if let back = KalEmbed84.shared.tilbake {
                         Button { KalPad42Model.shared.overlayOpen = false; back() } label: {
                             Label("Tilbake til Skjoldlab", systemImage: "chevron.left").font(.subheadline.bold())

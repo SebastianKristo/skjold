@@ -83,14 +83,25 @@ struct KalDetailSheet: View {
     @MainActor private var s: KalStore { KalStore.shared }
     let e: KalEvent
 
+    var embedded = false
+
     var body: some View {
-        KalSheetFrame(maxFraction: 1) {
-            header
-            ScrollView {
-                detailBody.padding(.top, 12).padding(.bottom, 12)
-            }
-            .scrollBounceBehavior(.basedOnSize)
+        if embedded {
+            VStack(spacing: 0) { content }
+                .padding(18)
+                .background(t.card, in: RoundedRectangle(cornerRadius: 22))
+                .padding(12)
+        } else {
+            KalSheetFrame(maxFraction: 1) { content }
         }
+    }
+
+    @ViewBuilder private var content: some View {
+        header
+        ScrollView {
+            detailBody.padding(.vertical, 12)
+        }
+        .scrollBounceBehavior(.basedOnSize)
     }
 
     private var header: some View {

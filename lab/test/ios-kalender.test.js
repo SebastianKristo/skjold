@@ -192,7 +192,8 @@ test('Q26: Oversikt har kortene A–E fra den gamle kalendersiden, som kan flytt
 
 test('Hendelser har samme høyde og faste knapper over feltene i Ny og Rediger', () => {
   const sh = code('Kalender/Sources/KalSheets.swift');
-  assert.match(sh, /KalSheetFrame\(maxFraction: 1\) \{\s+header\s+ScrollView/);
+  assert.match(sh, /KalSheetFrame\(maxFraction: 1\) \{ content \}/);
+  assert.match(sh, /private var content: some View \{\s+header\s+ScrollView/);
   assert.match(sh, /KalSheetFrame\(maxFraction: 1, behindKeyboard: true\) \{\s+KalNewTop44\([^\n]+\)\s+ScrollView/);
   assert.match(sh, /accessibilityLabel\(editing \? "Lagre" : "Legg til"\)\s+\.disabled\(!ok\)/);
   assert.match(sh, /Picker\("Varsel", selection: \$rem\)/);
@@ -218,4 +219,16 @@ test('iPad gir måneden plass før sidepanelet og lar brukeren velge dagsliste e
   assert.match(pad, /let canInline = available >= sideW \+ 472/);
   const wide = code('Kalender/Sources/KalWideLayout.swift');
   assert.match(wide, /if showList \{\s+KalAgendaRows\(key: key\)\s+\} else \{[\s\S]*?timeline/);
+});
+
+test('iPad beholder sidepanelet når kalender og hendelse deler arbeidsflaten', () => {
+  const pad = code('Kalender/Sources/KalPad.swift');
+  const root = code('Kalender/Sources/KalApp.swift');
+  const bar = code('Kalender/Sources/KalTopBar.swift');
+  assert.match(root, /pad && g.size.width >= 780/);
+  assert.match(root, /if !splitDetail, let id = s.detId/);
+  assert.match(pad, /if let detail[\s\S]*KalDetailSheet\(e: detail, embedded: true\)/);
+  assert.match(pad, /let inline = canInline && m.sideOpen/);
+  assert.match(pad, /KalCloudProfile\(\)/);
+  assert.doesNotMatch(bar, /KalCloudProfile/);
 });
