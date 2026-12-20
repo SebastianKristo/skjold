@@ -111,10 +111,10 @@ export function Squeezebox({ o, aktiv, synlig, sperret, beskjed, velg, tilkoblin
         </View>
         <Produktbilde navn={o.name} type={o.kind} produkt={o.model} bredde={Math.min(width * 0.25, 115)} hoyde={80} />
       </Pressable>
+      {klar && spiller && isLan(o.id) && <TaOver enhet={o} tittel={tittel} artist={artist} tid={tid} coverId={spor?.coverId} />}
       {klar && <IconButton icon={spiller ? 'pause' : 'play'} label={(spiller ? 'Pause i ' : 'Spill i ') + o.name}
         color={colors.bg} style={s.spill} size={22} onPress={() => send('playpause')} />}
     </View>
-    {klar && spiller && isLan(o.id) && <TaOver enhet={o} tittel={tittel} artist={artist} tid={tid} />}
     {klar && linje(false)}
     {aapen && <Modal visible animationType="slide" onRequestClose={() => vis(false)}>
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>

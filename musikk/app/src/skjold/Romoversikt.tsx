@@ -1,3 +1,4 @@
+import { romark } from './romark';
 import { TaOverRom } from './TaOver';
 import { Produktbilde, romfarge } from './Produktbilde';
 import { direkteVolum } from './direkteVolum';
@@ -154,6 +155,7 @@ export function Romoversikt({ valgtVert, onVelg: apne = apneSide, rader, festet,
             <T size={19} weight="bold" style={{ flexShrink: 1 }}>{tittel}</T>
             <Icon name="chevronRight" size={15} color={colors.textDim} />
           </Pressable>
+          {st && <TaOverRom st={st} vert={r.vert} navn={tittel} />}
           {!gruppe && pin(r)}
           {kanVelge ? <View style={{ borderRadius: 22, backgroundColor: colors.surface3 }}>
             <Pressable style={s.sone} accessibilityRole="button" accessibilityLabel={'Velg sone for ' + tittel}
@@ -191,7 +193,6 @@ export function Romoversikt({ valgtVert, onVelg: apne = apneSide, rader, festet,
             <Produktbilde produkt={r.produkt} bredde={180} hoyde={valgtVert ? 64 : 86} />
           </Pressable>
         </View>
-        {st && <TaOverRom st={st} vert={r.vert} navn={tittel} />}
         {!gruppe ? linje(r) : <>
           <View style={s.rad}>
             <Pressable style={[s.rad, s.fleks, s.trykk]} accessibilityRole="button" accessibilityState={{ expanded: vis }} onPress={veksle}>
@@ -356,14 +357,5 @@ const s = StyleSheet.create({
   bilde: { width: 20, height: 20, backgroundColor: colors.bgDeep + '70', borderRadius: 5, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   spill: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.text + '15' },
   steg: { width: 52, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: colors.text + '15' },
-  skille: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.text + '38', paddingTop: 10, marginTop: 8 },
-  bakgrunn: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', backgroundColor: colors.bgDeep + '99' },
-  ark: { backgroundColor: colors.surface, borderTopLeftRadius: 30, borderTopRightRadius: 30, padding: 20, paddingBottom: 40, gap: 12, width: '100%', maxWidth: 600, height: '88%', paddingTop: 9 },
-  bruk: { backgroundColor: colors.text, borderRadius: 28, padding: 16, alignItems: 'center' },
-  grep: { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', backgroundColor: colors.textFaint },
-  alle: { backgroundColor: colors.surface3, borderRadius: 22, paddingHorizontal: 15, minHeight: 44, justifyContent: 'center' },
-  cover: { width: 46, height: 46, borderRadius: 11, backgroundColor: colors.surface3, alignItems: 'center', justifyContent: 'center' },
-  mini: { width: 68, height: 68, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  valg: { paddingVertical: 10, gap: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-  ring: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: colors.textFaint },
+  ...romark,
 });

@@ -74,20 +74,22 @@ export function AndreSpillere({ oppdatert }: { oppdatert?: EnhetRad[] }) {
       const vis = aapen === o.id;
       return <View key={o.id} style={{ padding: 14, gap: 8, borderRadius: 22, backgroundColor: romfarge(o.kind === 'skjold' ? o.product : undefined),
         borderWidth: 1, borderColor: aktiv || o.playing ? colors.teal + '55' : colors.line }}>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: vis }} onPress={() => aapne(vis ? '' : o.id)}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <View style={{ flex: 1, gap: 4 }}>
-            <T weight="bold" size={18}>{o.name}</T>
-            {!!(o.model || o.product) && <T size={13} color={colors.textDim}>{o.kind === 'skjold' ? 'Skjold Røst' : o.model}</T>}
-            <T size={12} color={aktiv || o.playing ? colors.teal : colors.textDim}>
-              {o.kind === 'dlna' ? 'UPnP / DLNA' : 'Lyrion'} · {o.lan ? 'Dette nettet' : o.server?.navn || 'Server'}
-            </T>
-          </View>
-          {!vis && <Produktbilde navn={o.name} type={o.kind === 'skjold' ? undefined : o.kind} produkt={o.kind === 'skjold' ? o.product : o.model} bredde={104} hoyde={76} />}
-          <Icon name={vis ? 'chevronUp' : 'chevronDown'} size={18} />
-        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: vis }} onPress={() => aapne(vis ? '' : o.id)}
+            style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <View style={{ flex: 1, gap: 4 }}>
+              <T weight="bold" size={18}>{o.name}</T>
+              {!!(o.model || o.product) && <T size={13} color={colors.textDim}>{o.kind === 'skjold' ? 'Skjold Røst' : o.model}</T>}
+              <T size={12} color={aktiv || o.playing ? colors.teal : colors.textDim}>
+                {o.kind === 'dlna' ? 'UPnP / DLNA' : 'Lyrion'} · {o.lan ? 'Dette nettet' : o.server?.navn || 'Server'}
+              </T>
+            </View>
+            {!vis && <Produktbilde navn={o.name} type={o.kind === 'skjold' ? undefined : o.kind} produkt={o.kind === 'skjold' ? o.product : o.model} bredde={104} hoyde={76} />}
+            <Icon name={vis ? 'chevronUp' : 'chevronDown'} size={18} />
+          </Pressable>
+          {!av && !kobler && o.lan && o.kind === 'skjold' && <TaOver enhet={o} />}
+        </View>
         {vis && <Produktbilde navn={o.name} type={o.kind === 'skjold' ? undefined : o.kind} produkt={o.kind === 'skjold' ? o.product : o.model} bredde={270} hoyde={156} />}
-        {!av && !kobler && o.lan && o.kind === 'skjold' && <TaOver enhet={o} />}
         {!av && !kobler && synlig && (vis || aktiv) && <Spillerstyring o={o} aktiv={aktiv} />}
         <Pressable accessibilityRole="button" disabled={av || !!kobler}
         accessibilityState={{ selected: aktiv, disabled: av || !!kobler }}

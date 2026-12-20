@@ -192,6 +192,7 @@ export function EnhetPanel({ vert, panel = false }: { vert: string; panel?: bool
                 <T size={17} color={blekk} weight="bold" numberOfLines={2}>{st.pa ? st.tittel || kildeNavn(st.kilde) : 'Standby'}</T>
                 <T size={14} color={sekundar} numberOfLines={1}>{!st.pa ? produktNavn(st.produkt) : st.artist || (st.tittel ? kildeNavn(st.kilde) : st.spiller ? 'Spiller' : 'Stille')}</T>
               </View>
+              <TaOverRom st={st} vert={vert} farge={blekk} />
               <IconButton icon="more" label="Flere avspillingsvalg" color={blekk} onPress={() => showMenu({
                 title: st.navn,
                 actions: [
@@ -207,7 +208,6 @@ export function EnhetPanel({ vert, panel = false }: { vert: string; panel?: bool
               spol={st.kanSpole ? pos => void send('/api/seek', { pos }) : undefined}
               send={action => { tap(); void send('/api/transport', { action }); }} />
           </View>
-          <TaOverRom st={st} vert={vert} />
           <Pressable style={s.utvid} accessibilityRole="button" accessibilityState={{ expanded: utvidet }} onPress={() => visMer(!utvidet)}>
             <Icon name="settings" size={18} /><T weight="semibold" size={14}>{panel ? 'Lyd og oppsett' : 'Kilder og brytere'}</T>
             <Icon name={utvidet ? 'chevronUp' : 'chevronDown'} size={16} color={colors.gold} />
