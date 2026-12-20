@@ -166,7 +166,8 @@ test('Kalender: kompakt meny og dagsplan på begge skjermstørrelser', () => {
   assert.match(code(KAL, 'KalVm.kt'), /getBoolean\("agenda", false\)/);
   assert.doesNotMatch(drawer, /InkPill\("Ferdig"/);
   assert.match(root, /vm\.cs = false; vm\.setView\(key\)/);
-  assert.match(root, /tap\("I dag"\) \{ vm\.goToday\(\) \}/);
+  assert.match(root, /TodayButton\(vm\.a\) \{ vm\.goToday\(\) \}/);
+  assert.match(root, /ServiceLauncher\(session, "Skjold-apper"\)/);
   assert.match(code(KAL, 'ui/KalViews.kt'), /!vm\.full43 && vm\.showAgenda/);
   assert.match(code(KAL, 'ui/StorSkjerm.kt'), /split -> Row/);
 });
