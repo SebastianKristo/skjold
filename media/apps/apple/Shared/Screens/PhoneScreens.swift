@@ -1765,6 +1765,8 @@ struct CalendarEntryCard: View {
     @Environment(AppModel.self) private var model
     let entry: CalendarEntry
     var width: CGFloat? = PhoneMetrics.posterWidth
+    enum Layout { case poster, featured(String), row }
+    var layout: Layout = .poster
     let onRequest: (CalendarEntry) -> Void
 
     var body: some View {
@@ -1781,7 +1783,80 @@ struct CalendarEntryCard: View {
         }
     }
 
-    private var label: some View {
+    @ViewBuilder private var label: some View {
+        switch layout {
+        case .poster: posterLabel
+        case .featured(let date): featured(date)
+        case .row: releaseRow
+        }
+    }
+
+    private func poster(_ width: CGFloat) -> some View {
+        ArtworkView(url: model.api.imageURL(entry.posterUrl ?? entry.thumbUrl, width: ImageWidth.poster),
+                    aspectRatio: 2.0 / 3, cornerRadius: width * 0.13,
+                    placeholderSymbol: entry.type == .movie ? "film" : "tv")
+            .frame(width: width, height: width * 1.5)
+            .skjoldZoomSource(entry.librarySummary.id, cornerRadius: width * 0.13)
+    }
+
+    private func featured(_ date: String) -> some View {
+        HStack(alignment: .bottom, spacing: 12) {
+            poster(84).shadow(color: .black.opacity(0.4), radius: 8, y: 4)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Text(entry.type == .movie ? "Film" : "Serie")
+                        .padding(.horizontal, 9).padding(.vertical, 5)
+                        .background(.white.opacity(0.17), in: Capsule())
+                    Text(date).foregroundStyle(.black)
+                        .padding(.horizontal, 9).padding(.vertical, 5)
+                        .background(Theme.accent, in: Capsule())
+                }.font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.8)
+                Text(title).font(.headline.bold()).lineLimit(2)
+                if let line { Text(line).font(.subheadline).foregroundStyle(.white.opacity(0.8)).lineLimit(2) }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .foregroundStyle(.white)
+        .multilineTextAlignment(.leading)
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: 192, alignment: .bottomLeading)
+        .background {
+            RemoteImage(url: model.api.imageURL(entry.backdropUrl ?? entry.thumbUrl ?? entry.posterUrl, width: ImageWidth.backdrop),
+                        placeholderSymbol: nil)
+                .overlay(LinearGradient(colors: [.black.opacity(0.25), .black.opacity(0.82)],
+                                        startPoint: .top, endPoint: .bottom))
+        }
+        .overlay(alignment: .topTrailing) {
+            HStack(spacing: 6) {
+                if let time = entry.timeText { CalendarPill(text: time, size: 12) }
+                statusView
+            }.padding(12)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .contentShape(Rectangle())
+    }
+
+    private var releaseRow: some View {
+        HStack(spacing: 10) {
+            poster(44)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.subheadline.bold()).foregroundStyle(.white).lineLimit(2)
+                if let line { Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                if entry.isPremiere { Text("Premiere").font(.caption2.bold()).foregroundStyle(Theme.accent) }
+            }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .trailing, spacing: 6) {
+                if let time = entry.timeText { Text(time).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
+                statusView
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .background(.white.opacity(0.075), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(alignment: .bottom) {
+            if entry.status == .downloading, let progress = entry.progress { ProgressBar(value: progress).padding(.horizontal, 16) }
+        }
+        .contentShape(Rectangle())
+    }
+
+    private var posterLabel: some View {
         VStack(alignment: .leading, spacing: 8) {
             ArtworkView(url: model.api.imageURL(entry.posterUrl, width: ImageWidth.poster), aspectRatio: 2.0 / 3.0,
                         cornerRadius: PhoneMetrics.posterRadius, placeholderSymbol: entry.type == .movie ? "film" : "tv")
@@ -1874,6 +1949,24 @@ struct CalendarView: View {
     @State private var scope: Scope = .all
     @State private var days: [CalendarDay] = []
     @State private var loading = true
+    @State private var loadFailed = false
+    @State private var expanded = false
+    @State private var showDay = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var monthDates: [Date] {
+        let c = Self.calendar
+        guard let first = c.dateInterval(of: .month, for: selected)?.start,
+              let range = c.range(of: .day, in: .month, for: selected) else { return [] }
+        return range.compactMap { c.date(byAdding: .day, value: $0 - 1, to: first) }
+    }
+
+    private var visibleDates: [Date] { expanded ? monthDates : weekDates }
+
+    private var periodKey: String {
+        let dates = visibleDates
+        return "\(isoDay(dates.first ?? selected))-\(isoDay(dates.last ?? selected))-\(scope.rawValue)-\(model.libraryVersion)"
+    }
     @State private var sheet: PhoneSheet?
     /// A Sonarr/Radarr entry that is not in the library: «Last ned» / «Be om».
     @State private var requestEntry: CalendarEntry?
@@ -1896,28 +1989,80 @@ struct CalendarView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 26) {
-                    weekCard(proxy)
-                    PillPicker(options: Scope.allCases, selection: $scope, title: \.title)
-                        .padding(4)
-                        .skjoldGlass(in: Capsule(), interactive: true)
-                        .padding(.horizontal, PhoneMetrics.gutter)
-                    ForEach(weekDates, id: \.self) { date in
-                        daySection(date).id(isoDay(date))
-                    }
-                    if loading {
-                        LoadingView().frame(height: 200)
-                    }
+            if PhoneMetrics.isPhone {
+                CollapsingCalendar(period: periodKey, header: calendarHeader, dates: calendarDates(proxy), releases: releases)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 26) {
+                        weekCard(proxy)
+                        releases
+                    }.padding(.bottom, 24)
                 }
-                .padding(.bottom, 24)
             }
         }
         .phoneRoot(sheet: $sheet)
-        .task(id: "\(isoDay(weekStart))-\(scope.rawValue)-\(model.libraryVersion)") { await load() }
+        .task(id: periodKey) { await load() }
+        .sheet(isPresented: $showDay) {
+            CalendarDayWindow(title: Self.longDay(selected).capitalized,
+                              items: items(on: selected), loading: loading, failed: loadFailed)
+                .environment(model)
+        }
         .sheet(item: $requestEntry) { entry in
             ArrCalendarRequestSheet(entry: entry)
                 .environment(model)
+        }
+    }
+
+    private var releases: some View {
+        LazyVStack(alignment: .leading, spacing: 22) {
+            PillPicker(options: Scope.allCases, selection: $scope, title: \.title)
+                .padding(4)
+                .skjoldGlass(in: Capsule(), interactive: true)
+                .padding(.horizontal, PhoneMetrics.gutter)
+            if loadFailed {
+                Button("Kunne ikke hente kalenderen. Prøv igjen") { Task { await load() } }
+                    .padding(.horizontal, PhoneMetrics.gutter)
+            }
+            if PhoneMetrics.isPhone {
+                phoneAgenda
+            } else {
+                ForEach(visibleDates, id: \.self) { date in
+                    daySection(date).id(isoDay(date))
+                }
+            }
+            if loading { LoadingView().frame(height: 100) }
+        }
+    }
+
+    @ViewBuilder private var phoneAgenda: some View {
+        let now = Date()
+        let groups = visibleDates.map { (date: $0, entries: items(on: $0)) }.filter { !$0.entries.isEmpty }
+        let featured = groups.lazy.compactMap { group -> (Date, CalendarEntry)? in
+            let start = Self.calendar.startOfDay(for: now)
+            guard group.date >= start else { return nil }
+            guard let next = group.entries.first(where: { ($0.airDate ?? group.date) >= now || $0.timeText == nil }) else { return nil }
+            return (group.date, next)
+        }.first ?? groups.last.flatMap { group in group.entries.first.map { (group.date, $0) } }
+        if let (date, entry) = featured {
+            let tag = Self.calendar.isDateInToday(date) ? "I dag" : Self.calendar.isDateInTomorrow(date) ? "I morgen" :
+                date.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "nb_NO")))
+            CalendarEntryCard(entry: entry, layout: .featured(tag)) { requestEntry = $0 }
+                .padding(.horizontal, 12)
+            ForEach(groups, id: \.date) { group in
+                let rows = group.entries.filter { group.date != date || $0.id != entry.id }
+                if !rows.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(Self.longDay(group.date).capitalized)
+                            .font(.subheadline.weight(.medium)).foregroundStyle(.secondary).padding(.leading, 5)
+                        ForEach(rows) { row in
+                            CalendarEntryCard(entry: row, layout: .row) { requestEntry = $0 }
+                        }
+                    }.padding(.horizontal, 12)
+                }
+            }
+        } else if !loading && !loadFailed {
+            Text(expanded ? "Ingen utgivelser denne måneden." : "Ingen utgivelser denne uken.")
+                .font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 16)
         }
     }
 
@@ -1925,33 +2070,109 @@ struct CalendarView: View {
 
     private func weekCard(_ proxy: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            // Not PhoneHeader: that adds the page gutter on top of the card's own padding (title got cut off)
-            HStack(alignment: .center, spacing: 8) {
-                Text(monthTitle)
-                    .font(.sora(21, .semibold, relativeTo: .title2))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                    .layoutPriority(1)
-                Spacer(minLength: 4)
-                if !PhoneMetrics.regular {
-                    PhoneHeaderActions(sheet: $sheet)
-                }
-            }
-            .padding(.horizontal, 8)
-            .padding(.top, PhoneMetrics.regular ? 8 : 2)
-            // Fits a 375 pt wide iPhone: 2 × 30 arrows + 7 × 36 days + spacing (was 380 pt and ran off the right edge)
-            HStack(spacing: 2) {
-                arrow("chevron.left", label: "Forrige uke") { shiftWeek(-1) }
-                ForEach(weekDates, id: \.self) { date in
-                    dayButton(date, proxy: proxy)
-                }
-                arrow("chevron.right", label: "Neste uke") { shiftWeek(1) }
-            }
+            calendarHeader
+            calendarDates(proxy)
         }
         .padding(.vertical, 16)
         .padding(.horizontal, 10)
         .skjoldGlass(cornerRadius: 30)
+        .contentShape(Rectangle())
         .padding(.horizontal, 12)
+    }
+
+    private var calendarHeader: some View {
+        HStack(alignment: .center, spacing: 8) {
+            if PhoneMetrics.isPhone {
+                Button { setExpanded(!expanded) } label: {
+                    HStack(spacing: 5) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(selected.formatted(.dateTime.month(.wide).locale(Locale(identifier: "nb_NO"))).capitalized)
+                                .font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                            Text(String(Self.calendar.component(.year, from: selected))).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption.bold())
+                    }
+                }
+                .skjoldPlainButton()
+                .accessibilityHint(expanded ? "Vis uke" : "Vis måned")
+            } else {
+                Text(monthTitle).font(.sora(21, .semibold, relativeTo: .title2))
+                    .lineLimit(1).minimumScaleFactor(0.75).layoutPriority(1)
+            }
+            Spacer(minLength: 4)
+            if !PhoneMetrics.regular {
+                PhoneHeaderActions(sheet: $sheet)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.top, PhoneMetrics.regular ? 8 : 2)
+    }
+
+    private func calendarDates(_ proxy: ScrollViewProxy) -> some View {
+        VStack(spacing: 0) {
+            if expanded {
+                monthGrid(proxy)
+            } else {
+                HStack(spacing: 2) {
+                    arrow("chevron.left", label: "Forrige uke") { shiftWeek(-1) }
+                    if PhoneMetrics.isPhone {
+                        CalendarWeekPager(start: weekStart, calendar: Self.calendar, shift: shiftWeek, expand: { setExpanded(true) }) {
+                            dayButton($0, proxy: proxy)
+                        }
+                    } else {
+                        ForEach(weekDates, id: \.self) { date in dayButton(date, proxy: proxy) }
+                    }
+                    arrow("chevron.right", label: "Neste uke") { shiftWeek(1) }
+                }
+            }
+        }
+        .contentShape(Rectangle())
+        .highPriorityGesture(DragGesture(minimumDistance: 8, coordinateSpace: .global).onEnded { value in
+            let x = value.translation.width, y = value.translation.height
+            if abs(x) > max(28, abs(y) * 1.25) {
+                shiftMonth(x < 0 ? 1 : -1)
+            } else if -y > max(20, abs(x)) {
+                setExpanded(false)
+            }
+        }, including: expanded ? .all : .subviews)
+    }
+
+    private func monthGrid(_ proxy: ScrollViewProxy) -> some View {
+        let dates = monthDates
+        let blanks = (Self.calendar.component(.weekday, from: dates.first ?? selected) + 5) % 7
+        return VStack(spacing: 8) {
+            HStack {
+                arrow("chevron.left", label: "Forrige måned") { shiftMonth(-1) }
+                Spacer()
+                Circle().fill(.orange).frame(width: 7, height: 7)
+                Text("Episoder")
+                Circle().fill(.blue).frame(width: 7, height: 7)
+                Text("Filmer")
+                Spacer()
+                arrow("chevron.right", label: "Neste måned") { shiftMonth(1) }
+            }.font(.caption)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 4) {
+                ForEach(Self.weekdaySymbols, id: \.self) { Text($0).font(.caption.bold()).foregroundStyle(.secondary) }
+                ForEach(0..<blanks, id: \.self) { _ in Color.clear.frame(height: 1) }
+                ForEach(dates, id: \.self) { date in dayButton(date, proxy: proxy) }
+            }
+        }
+    }
+
+    private func setExpanded(_ value: Bool) {
+        guard expanded != value else { return }
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) { expanded = value }
+    }
+
+    private func shiftMonth(_ delta: Int) {
+        guard let next = Self.calendar.date(byAdding: .month, value: delta, to: selected) else { return }
+        selected = next
+        weekStart = Self.monday(of: next)
+    }
+
+    private func items(on date: Date) -> [CalendarEntry] {
+        let key = isoDay(date)
+        return days.first { $0.date == key }?.items ?? []
     }
 
     private func arrow(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
@@ -1968,48 +2189,64 @@ struct CalendarView: View {
 
     private func dayButton(_ date: Date, proxy: ScrollViewProxy) -> some View {
         let isSelected = Self.calendar.isDate(date, inSameDayAs: selected)
-        let count = days.first { $0.date == isoDay(date) }?.items.count ?? 0
+        let entries = items(on: date)
+        let count = entries.count
+        let movies = entries.filter { $0.type == .movie }.count
         let weekday = Self.calendar.component(.weekday, from: date)
         return Button {
             selected = date
-            withAnimation(.spring(duration: 0.4)) { proxy.scrollTo(isoDay(date), anchor: .top) }
+            if PhoneMetrics.isPhone {
+                weekStart = Self.monday(of: date)
+                showDay = true
+            } else {
+                withAnimation(.spring(duration: 0.4)) { proxy.scrollTo(isoDay(date), anchor: .top) }
+            }
         } label: {
-            VStack(spacing: 6) {
-                Text(Self.weekdaySymbols[(weekday + 5) % 7])
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+            VStack(spacing: expanded ? 2 : 6) {
+                if !expanded {
+                    Text(Self.weekdaySymbols[(weekday + 5) % 7])
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
                 Text("\(Self.calendar.component(.day, from: date))")
                     .font(.sora(18, .semibold, relativeTo: .headline))
                     .foregroundStyle(isSelected ? Color.black : Color.white)
-                    .frame(width: 36, height: 38)
+                    .frame(maxWidth: 36, minHeight: expanded ? 35 : 38)
                     .background {
                         if isSelected { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white) }
                     }
-                Text(count > 0 ? "\(count)" : " ")
-                    .font(.plexMono(10, medium: true))
-                    .foregroundStyle(.white.opacity(0.85))
-                    .frame(minWidth: 22, minHeight: 18)
-                    .background(count > 0 ? AnyShapeStyle(Color.white.opacity(0.12)) : AnyShapeStyle(Color.clear), in: Capsule())
+                if PhoneMetrics.isPhone {
+                    HStack(spacing: 4) {
+                        if count > movies { Circle().fill(.orange).frame(width: 6, height: 6) }
+                        if movies > 0 { Circle().fill(.blue).frame(width: 6, height: 6) }
+                    }.frame(height: 7)
+                } else {
+                    Text(count > 0 ? "\(count)" : " ")
+                        .font(.plexMono(10, medium: true))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .frame(minWidth: 22, minHeight: 18)
+                        .background(count > 0 ? AnyShapeStyle(Color.white.opacity(0.12)) : AnyShapeStyle(Color.clear), in: Capsule())
+                }
             }
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
         .skjoldPlainButton()
-        .accessibilityLabel("\(Self.longDay(date)), \(count) utgivelser")
+        .accessibilityLabel("\(Self.longDay(date)), \(count - movies) episoder, \(movies) filmer")
     }
 
     // MARK: Day sections
 
     @ViewBuilder
     private func daySection(_ date: Date) -> some View {
-        let items = days.first { $0.date == isoDay(date) }?.items ?? []
+        let items = items(on: date)
         if !items.isEmpty {
             PhoneRow(Self.longDay(date).capitalized(with: Locale(identifier: "nb_NO"))) {
                 StaggeredForEach(items) { entry in
                     CalendarEntryCard(entry: entry) { requestEntry = $0 }
                 }
             }
-        } else if !loading && Self.calendar.isDate(date, inSameDayAs: selected) {
+        } else if !loading && !loadFailed && Self.calendar.isDate(date, inSameDayAs: selected) {
             VStack(alignment: .leading, spacing: 6) {
                 PhoneSectionHeader(title: Self.longDay(date).capitalized(with: Locale(identifier: "nb_NO")))
                 Text(scope == .mine ? "Ingen nye episoder fra seriene du følger denne dagen." : "Ingen utgivelser denne dagen.")
@@ -2049,14 +2286,171 @@ struct CalendarView: View {
     private func shiftWeek(_ delta: Int) {
         guard let next = Self.calendar.date(byAdding: .weekOfYear, value: delta, to: weekStart) else { return }
         weekStart = next
-        selected = next
+        selected = Self.calendar.date(byAdding: .weekOfYear, value: delta, to: selected) ?? next
     }
 
     private func load() async {
+        let key = periodKey
+        let dates = visibleDates
+        guard var first = dates.first, var last = dates.last else { return }
+        if PhoneMetrics.isPhone && !expanded {
+            // Nabouken skal ha prikker allerede mens den trekkes inn.
+            first = Self.calendar.date(byAdding: .day, value: -7, to: first) ?? first
+            last = Self.calendar.date(byAdding: .day, value: 7, to: last) ?? last
+        }
         loading = true
-        defer { loading = false }
-        let end = Self.calendar.date(byAdding: .day, value: 6, to: weekStart) ?? weekStart
-        days = (try? await model.api.calendar(from: isoDay(weekStart), to: isoDay(end), mine: scope == .mine))?.days ?? []
+        loadFailed = false
+        let result = try? await model.api.calendar(from: isoDay(first), to: isoDay(last), mine: scope == .mine)
+        guard !Task.isCancelled, key == periodKey else { return }
+        days = result?.days ?? []
+        loadFailed = result == nil
+        loading = false
+    }
+}
+
+/// Fast innholdsmarg under rulling hindrer at kortet flytter listen når det krymper.
+private struct CollapsingCalendar<Header: View, Dates: View, Releases: View>: View {
+    let period: String
+    let header: Header
+    let dates: Dates
+    let releases: Releases
+    @State private var headerHeight: CGFloat = 42
+    @State private var dateHeight: CGFloat = 96
+    @State private var hiddenHeight: CGFloat = 0
+    @State private var viewport: CGFloat = 0
+
+    var body: some View {
+        ScrollView {
+            releases
+                .padding(.vertical, 16)
+                .background(.white.opacity(0.065))
+                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(.white.opacity(0.09)))
+                .padding(.horizontal, 12)
+                // Også korte lister må kunne rulle hele datodelen bort.
+                .frame(minHeight: max(0, viewport - 40), alignment: .top)
+                .padding(.top, dateHeight + 16)
+                .padding(.bottom, 24)
+                .onGeometryChange(for: CGFloat.self) { geo in
+                    min(dateHeight, max(0, -geo.frame(in: .named("calendarList")).minY))
+                } action: { hiddenHeight = $0 }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0 }
+        .coordinateSpace(name: "calendarList")
+        .id(period)
+        .onChange(of: period) { _, _ in hiddenHeight = 0 }
+        .padding(.top, headerHeight + 32)
+        .overlay(alignment: .top) {
+            VStack(spacing: 0) {
+                header.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
+                dates
+                    .padding(.top, 16)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dateHeight = $0 }
+                    .frame(height: max(0, dateHeight - hiddenHeight), alignment: .bottom)
+                    .clipped()
+                    .contentShape(Rectangle())
+                    .allowsHitTesting(hiddenHeight < dateHeight)
+                    .accessibilityHidden(hiddenHeight >= dateHeight)
+            }
+            .padding(.vertical, 16)
+            .padding(.horizontal, 10)
+            .skjoldGlass(cornerRadius: 30)
+            .padding(.horizontal, 12)
+        }
+    }
+}
+
+/// Tre uker med stabile datoer. Bare raden oppdateres mens fingeren beveger seg.
+private struct CalendarWeekPager<Day: View>: View {
+    let start: Date
+    let calendar: Calendar
+    let shift: (Int) -> Void
+    let expand: () -> Void
+    let day: (Date) -> Day
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @GestureState private var drag: CGFloat = 0
+
+    var body: some View {
+        let weeks = (-1...1).compactMap { calendar.date(byAdding: .weekOfYear, value: $0, to: start) }
+        GeometryReader { geo in
+            let width = geo.size.width
+            ZStack {
+                ForEach(weeks, id: \.self) { monday in
+                    HStack(spacing: 2) {
+                        ForEach(0..<7, id: \.self) { index in
+                            if let date = calendar.date(byAdding: .day, value: index, to: monday) {
+                                day(date)
+                            }
+                        }
+                    }
+                    .frame(width: width)
+                    .accessibilityHidden(monday != start)
+                    .offset(x: (monday == start ? 0 : monday < start ? -width : width) + drag)
+                    .transition(.identity)
+                }
+            }
+            .frame(width: width, height: geo.size.height)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: start)
+            .animation(drag == 0 && !reduceMotion ? .snappy(duration: 0.25) : nil, value: drag)
+            .clipped()
+            .contentShape(Rectangle())
+            .highPriorityGesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
+                .updating($drag) { value, state, _ in
+                    let delta = value.translation
+                    if abs(delta.width) > abs(delta.height) { state = min(width, max(-width, delta.width)) }
+                }
+                .onEnded { value in
+                    let x = value.translation.width, y = value.translation.height
+                    if y > max(20, abs(x)) { expand() }
+                    else if abs(x) > max(12, abs(y)),
+                            abs(x) > width * 0.28 || abs(value.predictedEndTranslation.width) > width * 0.5 {
+                        shift(x < 0 ? 1 : -1)
+                    }
+                })
+        }
+        .frame(height: 80)
+    }
+}
+
+private struct CalendarDayWindow: View {
+    let title: String
+    let items: [CalendarEntry]
+    let loading: Bool
+    let failed: Bool
+    @State private var request: CalendarEntry?
+    @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        TabRoot {
+            ScrollView {
+                if loading {
+                    ProgressView().padding()
+                } else if items.isEmpty {
+                    Text(failed ? "Kunne ikke hente utgivelsene." : "Ingen utgivelser denne dagen.")
+                        .foregroundStyle(.secondary).padding()
+                } else {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 125), spacing: 14)], spacing: 20) {
+                        ForEach(items) { entry in
+                            CalendarEntryCard(entry: entry, width: nil) { request = $0 }
+                        }
+                    }.padding(16)
+                }
+            }
+            .navigationTitle(title)
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Lukk", systemImage: "xmark") { dismiss() }
+                }
+            }
+            .sheet(item: $request) { ArrCalendarRequestSheet(entry: $0).environment(model) }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
 #endif

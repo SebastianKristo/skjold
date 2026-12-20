@@ -363,24 +363,33 @@ struct PadSearchContent: View {
     private var trimmed: String { query.trimmingCharacters(in: .whitespaces) }
     private var recent: [String] { PadSearchHistory.decode(recentRaw) }
 
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                PadSearchTabs(scope: $scope)
-                    .padding(.horizontal, PhoneMetrics.gutter)
-                    .padding(.top, PadGrid.top)
-                PadSearchField(text: $query, filter: $filter, scope: scope, focused: $focused) { remember(trimmed) }
-                    .padding(.horizontal, PhoneMetrics.gutter)
-                    .padding(.top, 16)
-                if trimmed.isEmpty {
-                    AnyView(suggestions)
-                } else {
-                    AnyView(resultsView)
-                }
-            }
-            .padding(.bottom, 40)
+    private var searchControls: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PadSearchTabs(scope: $scope)
+                .padding(.horizontal, PhoneMetrics.gutter)
+                .padding(.top, phone ? 6 : PadGrid.top)
+            PadSearchField(text: $query, filter: $filter, scope: scope, focused: $focused) { remember(trimmed) }
+                .padding(.horizontal, PhoneMetrics.gutter)
+                .padding(.top, 16)
         }
-        .scrollDismissesKeyboard(.interactively)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if phone { searchControls.padding(.bottom, 16) }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if !phone { searchControls }
+                    if trimmed.isEmpty {
+                        suggestions
+                    } else {
+                        resultsView
+                    }
+                }
+                .padding(.bottom, 40)
+            }
+            .scrollDismissesKeyboard(.interactively)
+        }
         .background { PhoneCanvas() }
         .task(id: trimmed) { await search() }
         .task { await loadPopular() }
@@ -415,7 +424,7 @@ struct PadSearchContent: View {
                 }
                 .padding(.leading, inset)
                 .padding(.trailing, inset)
-                .padding(.top, 36)
+                .padding(.top, phone ? 20 : 36)
                 ScrollView(.horizontal, showsIndicators: false) {
                     GlassGroup(spacing: 8.5) {
                         HStack(spacing: 8.5) {
@@ -446,7 +455,7 @@ struct PadSearchContent: View {
                             PadPosterCard(item: item, width: nil, subtitle: subtitle(for: item))
                         }
                     }
-                    .padding(.top, history.isEmpty ? 32 : 28)
+                    .padding(.top, history.isEmpty ? 16 : 28)
                 }
                 if !genres.isEmpty {
                     Text("Utforsk sjangre").font(heading).padding(.horizontal, inset).padding(.top, 28)
