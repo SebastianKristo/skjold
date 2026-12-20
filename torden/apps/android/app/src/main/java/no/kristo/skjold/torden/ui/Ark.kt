@@ -129,7 +129,7 @@ private fun DagVelger(w: Vaer, valgt: Int, velg: (Int) -> Unit) {
 private class Serie(val verdier: List<Double?>, val farge: Color, val stolper: Boolean = false, val stiplet: Boolean = false)
 
 @Composable
-private fun DetaljArk(w: Vaer, a: Ark.Detalj) {
+internal fun DetaljArk(w: Vaer, a: Ark.Detalj) {
     var maal by remember { mutableStateOf(a.maal) }
     var dag by remember { mutableIntStateOf(a.dag.coerceIn(0, max(0, w.dager.size - 1))) }
     var foles by remember { mutableStateOf(a.foles) }

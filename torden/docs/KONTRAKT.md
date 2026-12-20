@@ -71,6 +71,8 @@ Alle ruter unntatt `/api/health`, `/api/oppstart`, `/api/oppsett`, `/api/oppsett
 | GET | `/api/steder/mine/oversikt` | Mine steder med temperatur og symbol nå |
 | PATCH/DELETE | `/api/steder/mine/<id>` | Gi nytt navn, fjern |
 | GET/POST/DELETE | `/api/steder/nylige` | Nylige steder (de 12 siste), legg til, tøm |
+| GET | `/api/pollen?lat=&lon=` | CAMS via Open-Meteo: `{ pollen: { grass, alder, birch, olive, mugwort, ragweed } eller null, tid, gammel, kreditering }`. Konsentrasjon i pollenkorn/m³. Null betyr manglende prognose. |
+| GET | `/api/ki-sammendrag?lat=&lon=&tz=` | Valgfri Ollama på egen Torden-server: `{ sammendrag, punkter, generert, kilde: "ollama" }`. Krever økt, aktiv konfigurasjon og gyldige koordinater. 503 hvis KI ikke svarer. |
 | GET | `/api/vaer?lat=&lon=&tz=` | `{ oppdatert, hoyde, tz, nå, beskrivelse, iDag, perioder, timer, dager, farevarsler, sol, kreditering }` |
 | GET | `/api/vaerside?lat=&lon=&tz=` | Værsiden (Nå): `{ tz, oppdatert, hentet, nå, iDag, iGår, nesteNedbør, timer, dager, måne, uke, farevarsler, kreditering }`. Se under |
 | GET | `/api/sammenligning/uke?lat=&lon=&tz=` | «MET mot ECMWF» for uka: `{ kilder, dager, timer, enighet, enighetTekst, snittAvvik, antallEnige, glimt, oppdatert, kreditering }`, eller `{ feil }` når ECMWF ikke svarer |

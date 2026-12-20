@@ -296,6 +296,9 @@ data class Oppstart(
     /** Svaret kom fra værlaget i appen (ingen server). */
     val lokal: Boolean = false,
     val skjoldApp: Boolean = false,
+    val brukerBilde: String? = null,
+    val viaSkjold: Boolean = false,
+    val kiSammendrag: Boolean = false,
 ) {
     companion object {
         fun fra(o: JSONObject): Oppstart {
@@ -312,6 +315,7 @@ data class Oppstart(
                 skjoldOppsett = o.sann("skjoldOppsett") ?: false, innlogget = b != null,
                 brukerNavn = b.tekst("navn") ?: b.tekst("brukernavn"),
                 kartFliser = k.tekst("fliser"), kartKreditering = kredTekst, lokal = o.sann("lokal") ?: false, skjoldApp = o.sann("skjoldApp") ?: false,
+                brukerBilde = b.tekst("bilde"), viaSkjold = b.tekst("via") == "skjold", kiSammendrag = o.sann("kiSammendrag") == true,
             )
         }
     }

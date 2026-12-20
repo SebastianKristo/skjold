@@ -6,6 +6,8 @@
 //   FROST_CLIENT_ID        klient-ID fra frost.met.no. Slår på observasjoner fra nærmeste målestasjon. Tom: skjult.
 //   STORMGEO_URL           adressen fra StormGeo (bare med avtale). Sammen med STORMGEO_NOKKEL slår den på Storm i sammenligningen.
 //   STORMGEO_NOKKEL        nøkkelen fra StormGeo (Bearer)
+//   TORDEN_OLLAMA_URL     valgfri Ollama-adresse på eget nett (uten sti).
+//   TORDEN_OLLAMA_MODELL  installert Ollama-modell. Begge må settes for KI-sammendrag.
 //   TORDEN_DATA            «falsk»: fiktive data uten nettkall (demo, tester og skjermbilder)
 //   TORDEN_KARTFLISER      egne kartfliser, f.eks. https://fliser.eksempel.no/{z}/{x}/{y}.png (standard OpenStreetMap)
 //   TORDEN_USER_AGENT      User-Agent mot kildene (standard «SkjoldTorden/<versjon> (+https://github.com/SebastianKristo/skjold)»)

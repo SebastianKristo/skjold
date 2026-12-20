@@ -6,8 +6,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -33,6 +31,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -76,6 +75,8 @@ import no.kristo.skjold.torden.data.Torden
 sealed class Ark {
     data class Detalj(val maal: Maal, val dag: Int = 0, val foles: Boolean = false) : Ark()
     data class DagVarsel(val dag: Int) : Ark()
+    data class DagOversikt(val dag: Int) : Ark()
+    data class NedborOversikt(val dag: Int = 0, val fraDag: Boolean = false) : Ark()
     data object Maane : Ark()
     data object Sol : Ark()
     data object Sammenlign : Ark()
@@ -86,7 +87,7 @@ sealed class Ark {
     data class TjueEn(val start: Int) : Ark()
 
     /** Arkene som fyller skjermen (som de egne arkene i iOS-appen). */
-    val heltArk: Boolean get() = this is Luft || this is Bad || this is Farevarsel || this is TjueEn
+    val heltArk: Boolean get() = this is Luft || this is Bad || this is Farevarsel || this is TjueEn || this is DagOversikt || this is NedborOversikt
 }
 
 @Composable
@@ -174,7 +175,7 @@ fun VaerRot() {
         }
         Toast(Modifier.align(Alignment.TopCenter))
 
-        AnimatedVisibility(visListe, enter = fadeIn(tween(220)) + scaleIn(initialScale = 1.04f), exit = fadeOut(tween(200)) + scaleOut(targetScale = 1.04f)) {
+        AnimatedVisibility(visListe, enter = fadeIn(tween(180)), exit = fadeOut(tween(150))) {
             Stedsliste(lukk = { visListe = false }, apne = { id -> Torden.velg(id); visListe = false })
         }
         AnimatedVisibility(kart, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
@@ -191,8 +192,10 @@ fun VaerRot() {
         AnimatedVisibility(helt != null && w != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
             val a = sisteHelt
             if (a != null && w != null) {
-                val lukk = { ark = null }
+                val lukk = { ark = if (a is Ark.NedborOversikt && a.fraDag) Ark.DagOversikt(a.dag) else null }
                 when (a) {
+                    is Ark.DagOversikt -> DagsprognoseArk(w, a.dag, lukk, { dag -> ark = Ark.NedborOversikt(dag, fraDag = true) }, { ark = Ark.TjueEn(9) })
+                    is Ark.NedborOversikt -> NedborsprognoseArk(w, a.dag, lukk)
                     is Ark.Luft -> LuftArk(w, lukk)
                     is Ark.Bad -> BadArk(w, lukk)
                     is Ark.Farevarsel -> FarevarselArk(w, a.id, lukk)
@@ -207,7 +210,10 @@ fun VaerRot() {
     if (w != null) ark?.takeIf { !it.heltArk }?.let { a -> ArkVisning(a, w, lukk = { ark = null }) }
 
     BackHandler(enabled = kart) { kart = false }
-    BackHandler(enabled = ark?.heltArk == true) { ark = null }
+    BackHandler(enabled = ark?.heltArk == true) {
+        val a = ark
+        ark = if (a is Ark.NedborOversikt && a.fraDag) Ark.DagOversikt(a.dag) else null
+    }
     BackHandler(enabled = FeltRedigering.pa && ark == null && !kart) { FeltRedigering.pa = false }
 }
 
@@ -227,11 +233,14 @@ private fun Bunnlinje(sider: List<Sted>, valgt: Int, velg: (Int) -> Unit, kart: 
         }
         Box {
             TextButton(onClick = { meny = true }, enabled = sider.isNotEmpty(),
+                shape = RoundedCornerShape(24.dp),
+                colors = ButtonDefaults.textButtonColors(containerColor = T.gullLys, contentColor = T.paGull),
                 modifier = Modifier.widthIn(max = 166.dp).semantics { contentDescription = "Velg aktivt sted: ${sted?.navn ?: "Ingen steder"}" }) {
-                if (sted?.id == Sted.GPS) GlyfIkon(Glyf.POSISJON, 16.dp, T.gullLys)
-                Text(sted?.navn ?: "Steder", style = sora(14.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                val farge = if (sider.isEmpty()) T.dempet else T.paGull
+                if (sted?.id == Sted.GPS) GlyfIkon(Glyf.POSISJON, 16.dp, farge)
+                Text(sted?.navn ?: "Steder", style = sora(14.sp, FontWeight.SemiBold, farge), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false).padding(horizontal = 6.dp))
-                GlyfIkon(Glyf.NED, 12.dp, T.dempet)
+                GlyfIkon(Glyf.NED, 12.dp, farge)
             }
             DropdownMenu(expanded = meny, onDismissRequest = { meny = false }, containerColor = T.ark, shape = RoundedCornerShape(26.dp)) {
                 sider.forEachIndexed { i, s ->

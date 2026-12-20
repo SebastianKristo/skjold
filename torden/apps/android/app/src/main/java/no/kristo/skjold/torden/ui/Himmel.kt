@@ -18,6 +18,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -409,7 +410,7 @@ class SkyTegner {
     private var bakgrunnNokkel = ""
     private val haler = Path(); private val fjern = Path(); private val regn = Path(); private val naer = Path()
 
-    fun tegn(c: Canvas, b: Float, h: Float, v: SkyValg, ferdig: SkyFerdig?, t: Double, rolig: Boolean, kort: Boolean) {
+    fun tegn(c: Canvas, b: Float, h: Float, v: SkyValg, ferdig: SkyFerdig?, t: Double, rolig: Boolean, kort: Boolean, inn: Double = 1.0) {
         if (b < 1 || h < 1) return
         val lyn = if (kort) 0.0 else lynStyrke(v, t, rolig)
         bakgrunn(c, b, h, v)
@@ -417,9 +418,9 @@ class SkyTegner {
         if (!kort) {
             if (v.tid == SkyTid.NATT) maane(c, b, h, v) else sol(c, b, h, v, t)
         }
-        skyer(c, b, h, v, ferdig, t, lyn)
+        skyer(c, b, h, v, ferdig, t, lyn, inn)
         if (!kort && v.torden) lynGlimt(c, b, h, t, lyn)
-        if (v.taake) taake(c, b, h, v, ferdig, t)
+        if (v.taake) taake(c, b, h, v, ferdig, t, inn)
         // Demp dagslyset bak den hvite teksten. Nedbøren tegnes foran disen.
         if (v.tid == SkyTid.DAG) {
             if (disHoyde != h) {
@@ -549,7 +550,7 @@ class SkyTegner {
     }
 
     /** La én sammenhengende tekstur drive med vinden uten skjøter mellom bilder. */
-    private fun tegnLag(c: Canvas, fl: FerdigLag, b: Float, h: Float, t: Double, retning: Double, fart: Double) {
+    private fun tegnLag(c: Canvas, fl: FerdigLag, b: Float, h: Float, t: Double, retning: Double, fart: Double, inn: Double) {
         val l = fl.lag
         val enhet = 0.75 * sqrt(b.toDouble() * h)
         val bredde = l.bredde * enhet
@@ -560,18 +561,18 @@ class SkyTegner {
         skyMatrise.postTranslate((flytt * bredde).toFloat(), y)
         fl.monster.setLocalMatrix(skyMatrise)
         p.color = -1
-        p.alpha = (klem(l.alfa) * 255).roundToInt()
+        p.alpha = (klem(l.alfa * inn) * 255).roundToInt()
         p.shader = fl.monster
         c.drawRect(0f, y, b, y + hoyde, p)
         p.shader = null
         p.alpha = 255
     }
 
-    private fun skyer(c: Canvas, b: Float, h: Float, v: SkyValg, ferdig: SkyFerdig?, t: Double, lyn: Double) {
+    private fun skyer(c: Canvas, b: Float, h: Float, v: SkyValg, ferdig: SkyFerdig?, t: Double, lyn: Double, inn: Double) {
         val lag = ferdig?.lag ?: return
         val fart = 0.9 + abs(v.vindX) * 1.5
         val retning = if (v.vindX < -0.05) -1.0 else 1.0
-        for (l in lag) tegnLag(c, l as FerdigLag, b, h, t, retning, fart)
+        for (l in lag) tegnLag(c, l as FerdigLag, b, h, t, retning, fart, inn)
         if (lyn > 0) {
             // Lynet lyser opp skyene innenfra.
             val lx = (b * (0.2 + hash(floor(t / 8).toInt() + 5) * 0.6)).toFloat()
@@ -622,13 +623,13 @@ class SkyTegner {
         strek.color = RGB(255.0, 255.0, 255.0).argb(0.95 * lyn); strek.strokeWidth = 1.5f * TETTHET; c.drawPath(sti, strek)
     }
 
-    private fun taake(c: Canvas, b: Float, h: Float, v: SkyValg, ferdig: SkyFerdig?, t: Double) {
+    private fun taake(c: Canvas, b: Float, h: Float, v: SkyValg, ferdig: SkyFerdig?, t: Double, inn: Double) {
         val f = when (v.tid) { SkyTid.NATT -> RGB(70.0, 78.0, 92.0); SkyTid.SKUMRING -> RGB(190.0, 170.0, 170.0); else -> RGB(210.0, 216.0, 224.0) }
         p.color = -1; p.shader = LinearGradient(0f, h * 0.2f, 0f, h, f.argb(0.0), f.argb(if (v.tid == SkyTid.NATT) 0.35 else 0.5), Shader.TileMode.CLAMP)
         c.drawRect(0f, h * 0.2f, b, h, p)
         p.shader = null
         val retning = if (v.vindX < 0) -1.0 else 1.0
-        for (l in ferdig?.taake ?: emptyList()) tegnLag(c, l as FerdigLag, b, h, t, retning, 1.0)
+        for (l in ferdig?.taake ?: emptyList()) tegnLag(c, l as FerdigLag, b, h, t, retning, 1.0, inn)
     }
 
     private fun nedbor(c: Canvas, b: Float, h: Float, v: SkyValg, t: Double, rolig: Boolean, kort: Boolean = false) {
@@ -636,8 +637,8 @@ class SkyTegner {
         val byge = if (v.byger && !rolig) 0.15 + 0.85 * (0.5 + 0.5 * sin(t * 2 * PI / 40)).pow(2) else 1.0
         // Skjermen på en telefon er større i piksler enn i punkter, så antallet regnes fra punktene.
         val punkter = (b / TETTHET) * (h / TETTHET)
-        val grense = if (v.nedfall == Nedfall.REGN) 300000 else 600000
-        val n = (Partikler.fall.size * v.styrke * byge * (if (kort) 0.32 else if (punkter > grense) 1.0 else 0.75)).roundToInt()
+        // Samme tetthet for regn, sludd og snø som TVSky.swift på iOS.
+        val n = (Partikler.fall.size * v.styrke * byge * (if (kort) 0.32 else if (punkter > 300000) 1.0 else 0.75)).roundToInt()
         val vx = v.vindX
         val natt = v.tid != SkyTid.DAG
         val sno = if (natt) RGB(214.0, 222.0, 240.0) else RGB(255.0, 255.0, 255.0)
@@ -720,16 +721,18 @@ fun animasjonerPa(): Boolean {
 fun Himmel(valg: SkyValg, modifier: Modifier = Modifier, pause: Boolean = false, kort: Boolean = false) {
     val c = LocalContext.current
     SkyTegner.TETTHET = c.resources.displayMetrics.density
-    val ferdig by produceState(SkyLager.hent(valg.nokkel), valg.nokkel) {
-        value = SkyLager.hent(valg.nokkel)
-        if (value == null) {
-            val f = withContext(Dispatchers.Default) { SkyBygger.bygg(valg) }
-            SkyLager.lagre(valg.nokkel, f)
-            value = f
+    val tid = remember { mutableFloatStateOf(9f) }
+    // Ny sky skal ikke først vise teksturen til forrige værtype.
+    val ferdig by key(valg.nokkel) {
+        produceState<Pair<SkyFerdig?, Float?>>(SkyLager.hent(valg.nokkel) to null) {
+            if (value.first == null) {
+                val f = withContext(Dispatchers.Default) { SkyBygger.bygg(valg) }
+                SkyLager.lagre(valg.nokkel, f)
+                value = f to tid.floatValue
+            }
         }
     }
     val tegner = remember { SkyTegner() }
-    val tid = remember { mutableFloatStateOf(9f) }
     // Kortene i lista går også (som i iOS-appen), men sjeldnere: 20 bilder i sekundet med nedbør, ellers 15.
     val animert = animasjonerPa()
     val livslop = LocalLifecycleOwner.current.lifecycle
@@ -758,6 +761,8 @@ fun Himmel(valg: SkyValg, modifier: Modifier = Modifier, pause: Boolean = false,
     }
     Canvas(modifier) {
         val t = tid.floatValue.toDouble()
-        drawIntoCanvas { tegner.tegn(it.nativeCanvas, size.width, size.height, valg, ferdig, t, !animert, kort) }
+        // Som i TVSkyVisning: nye teksturer tones inn over 0,8 sekunder, uten egen animasjonsløkke.
+        val inn = if (pause || !animert) 1.0 else ferdig.second?.let { klem((t - it) / 0.8) } ?: 1.0
+        drawIntoCanvas { tegner.tegn(it.nativeCanvas, size.width, size.height, valg, ferdig.first, t, !animert, kort, inn) }
     }
 }

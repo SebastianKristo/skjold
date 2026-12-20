@@ -64,6 +64,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -99,8 +100,8 @@ object FeltLager {
     private val plasser = androidx.compose.runtime.mutableStateMapOf<String, String>()
 
     val standard = listOf(
-        FeltOppsett("vind", false), FeltOppsett("sol", false), FeltOppsett("uv", false), FeltOppsett("luft", false),
-        FeltOppsett("sikt", false), FeltOppsett("fukt", false), FeltOppsett("trykk", false), FeltOppsett("nedbor", false),
+        FeltOppsett("nedbor", false), FeltOppsett("vind", false), FeltOppsett("sol", false), FeltOppsett("uv", false),
+        FeltOppsett("luft", false), FeltOppsett("sikt", false), FeltOppsett("fukt", false), FeltOppsett("trykk", false),
         FeltOppsett("foles", false), FeltOppsett("maane", false), FeltOppsett("snitt", false), FeltOppsett("bad", false),
         FeltOppsett("kart", true),
         // MET og ECMWF sto under feltene før det ble et felt.
@@ -239,13 +240,13 @@ fun ToppKortTom(ikon: Glyf, tittel: String, tekst: String) {
 fun Felter(w: Vaer, redigerer: Boolean, settRedigerer: (Boolean) -> Unit, apne: (String) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val enKolonne = maxWidth < 306.dp || LocalDensity.current.fontScale >= 1.4f
-        FeltRutenett(w, redigerer, settRedigerer, apne, enKolonne)
+        FeltRutenett(w, redigerer, settRedigerer, apne, enKolonne, (maxWidth - 12.dp) / 2)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FeltRutenett(w: Vaer, redigerer: Boolean, settRedigerer: (Boolean) -> Unit, apne: (String) -> Unit, enKolonne: Boolean) {
+private fun FeltRutenett(w: Vaer, redigerer: Boolean, settRedigerer: (Boolean) -> Unit, apne: (String) -> Unit, enKolonne: Boolean, ruteHoyde: Dp) {
     FeltLager.start(LocalContext.current)
     val haptikk = LocalHapticFeedback.current
     val oppsett = FeltLager.les(FeltLager.lagret)
@@ -356,7 +357,9 @@ private fun FeltRutenett(w: Vaer, redigerer: Boolean, settRedigerer: (Boolean) -
                                 )
                             },
                     ) {
-                        FeltInnhold(f, w, apne)
+                        if (!bredRad && LocalDensity.current.fontScale < 1.25f && f.nokkel in materialMaal)
+                            MaterialMaal(f.nokkel, w, ruteHoyde)
+                        else FeltInnhold(f, w, apne)
                         // Knappene i hjørnene mens du redigerer.
                         if (redigerer) {
                             Box(Modifier.align(Alignment.TopStart).offset((-8).dp, (-14).dp).size(28.dp).tonalFlate(CircleShape)

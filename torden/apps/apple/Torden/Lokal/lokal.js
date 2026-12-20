@@ -213,6 +213,7 @@
     if (p === '/api/bad' && m === 'GET') { const k = koordinater(url); return await bad.vann(k.lat, k.lon) }
     if (p === '/api/nedbor' && m === 'GET') { const k = koordinater(url); return { nedbor: await vær.nedbør(k.lat, k.lon) } }
     if (p === '/api/langtid' && m === 'GET') { const k = koordinater(url); return vær.langtid(k.lat, k.lon, await tzFra(url, k)) }
+    if (p === '/api/pollen' && m === 'GET') { const k = koordinater(url); return kilder.pollen(k.lat, k.lon) }
     if (p === '/api/forhold' && m === 'GET') { const k = koordinater(url); return vær.forhold(k.lat, k.lon, await tzFra(url, k)) }
     if (p === '/api/vaerside' && m === 'GET') { const k = koordinater(url); return vær.værside(k.lat, k.lon, await tzFra(url, k)) }
     if (p === '/api/sammenligning/uke' && m === 'GET') { const k = koordinater(url); return vær.ukeSammenligning(k.lat, k.lon, await tzFra(url, k)) }

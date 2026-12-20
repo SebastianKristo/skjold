@@ -12,6 +12,7 @@ const { lagSteder, rensSted, stedId } = require('./steder');
 const { lagBad } = require('./bad');
 const { lagVær } = require('./vaer');
 const { lagFalskFetch } = require('./falsk');
+const { lagKiSammendrag } = require('./ki-sammendrag');
 const { lagVaerappen, kjentSted } = require('./vaerappen');
 
 const ØKT = 'torden_okt';
@@ -87,6 +88,7 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
   const steder = lagSteder({ henter, nå });
   const bad = lagBad({ henter, nå, log });
   const vær = lagVær({ kilder, nå, log });
+  const ki = lagKiSammendrag({ env, nå, fetch: hent || fetch });
   const feilForsøk = new Map();
   const kartFliser = () => String(env.TORDEN_KARTFLISER || '').trim() || (falsk ? '/falsk-flis/{z}/{x}/{y}.svg' : OSM);
 
@@ -219,7 +221,7 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
     if (p === '/api/oppstart' && m === 'GET') {
       const oppsett = store.brukere.antall() === 0;
       // skjoldOppsett: serveren er ny og ikke koblet, så «Sett opp med Skjold» kan koble den til med kode (/api/oppsett/skjold).
-      return send(res, 200, { oppsett, skjold: !!(skjoldLogin && skjoldLogin.klar()), skjoldOppsett: oppsettMedSkjoldÅpent(req), skjoldApp: !!(skjoldLogin && skjoldLogin.klar()), versjon, bruker: offentligBruker(hvem(req)),
+      return send(res, 200, { oppsett, skjold: !!(skjoldLogin && skjoldLogin.klar()), skjoldOppsett: oppsettMedSkjoldÅpent(req), skjoldApp: !!(skjoldLogin && skjoldLogin.klar()), versjon, bruker: offentligBruker(hvem(req)), kiSammendrag: ki.aktiv && !falsk,
         kart: { fliser: kartFliser(), kreditering: KREDITERING.osm }, falsk, kreditering: KREDITERING });
     }
     if (p === '/api/auth/skjold/app-token' && m === 'POST') {
@@ -359,6 +361,23 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
     if (p === '/api/steder/nylige' && m === 'DELETE') { store.nylige.tøm(b.id); return send(res, 200, { ok: true }) }
 
     // været
+    if (p === '/api/ki-sammendrag' && m === 'GET') {
+      if (!ki.aktiv || falsk) throw new HttpFeil(503, 'KI-sammendrag er ikke satt opp.');
+      begrens(req, 'ki-sammendrag', 12, 60);
+      if (!url.searchParams.has('lat') || !url.searchParams.has('lon')) throw new HttpFeil(400, 'Mangler koordinater.');
+      const k = koordinater(url);
+      const tz = await tzFra(url, k);
+      const prognose = await vær.oversikt(k.lat, k.lon, tz);
+      try { return send(res, 200, await ki.lag(prognose)) }
+      catch (_) { throw new HttpFeil(503, 'KI-sammendrag er midlertidig utilgjengelig.') }
+    }
+    if (p === '/api/pollen' && m === 'GET') {
+      if (!url.searchParams.has('lat') || !url.searchParams.has('lon')) throw new HttpFeil(400, 'Mangler koordinater.');
+      const k = koordinater(url);
+      if (falsk) return send(res, 200, { pollen: null, kreditering: ['openmeteo'] });
+      try { return send(res, 200, await kilder.pollen(k.lat, k.lon)) }
+      catch (_) { throw new HttpFeil(502, 'Pollenprognosen er ikke tilgjengelig.') }
+    }
     if (p === '/api/vaer' && m === 'GET') { const k = koordinater(url); return send(res, 200, await vær.oversikt(k.lat, k.lon, await tzFra(url, k))) }
     if (p === '/api/farevarsler' && m === 'GET') { const k = koordinater(url); return send(res, 200, { ...await vær.farevarsler(k.lat, k.lon), kreditering: ['met'] }) }
     if (p === '/api/bad' && m === 'GET') { const k = koordinater(url); return send(res, 200, await bad.vann(k.lat, k.lon)) }

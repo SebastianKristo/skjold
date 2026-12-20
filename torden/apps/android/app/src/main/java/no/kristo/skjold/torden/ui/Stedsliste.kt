@@ -31,15 +31,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -67,9 +62,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
-import no.kristo.skjold.torden.data.Api
 import kotlinx.coroutines.delay
 import no.kristo.skjold.torden.data.Sted
 import no.kristo.skjold.torden.data.Torden
@@ -83,7 +75,6 @@ import no.kristo.skjold.torden.data.TordenFeil
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Stedsliste(lukk: () -> Unit, apne: (String) -> Unit, smal: Boolean = false, valgt: String? = null) {
-    val omfang = rememberCoroutineScope()
     val kontekst = LocalContext.current
     val fokus = LocalFocusManager.current
     var sok by remember { mutableStateOf("") }
@@ -93,7 +84,7 @@ fun Stedsliste(lukk: () -> Unit, apne: (String) -> Unit, smal: Boolean = false, 
     var soker by remember { mutableStateOf(false) }
     var sokFeil by remember { mutableStateOf<String?>(null) }
     var rediger by remember { mutableStateOf(false) }
-    var meny by remember { mutableStateOf(false) }
+    var side by remember { mutableStateOf("steder") }
 
     val tillatelse = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) Torden.settPosisjon(true, kontekst) else Torden.vis("Appen fikk ikke lov til å bruke posisjonen.")
@@ -117,13 +108,22 @@ fun Stedsliste(lukk: () -> Unit, apne: (String) -> Unit, smal: Boolean = false, 
         soker = false
     }
 
-    LaunchedEffect(sokApen) { if (sokApen) sokFokus.requestFocus() }
-    BackHandler(enabled = !smal || sokApen || rediger) {
+    LaunchedEffect(sokApen, side) { if (sokApen && side == "steder") sokFokus.requestFocus() }
+    BackHandler(enabled = !smal || sokApen || rediger || side != "steder") {
         when {
+            side != "steder" -> side = "steder"
             sokApen -> { sok = ""; sokApen = false; fokus.clearFocus() }
             rediger -> rediger = false
             else -> lukk()
         }
+    }
+
+    if (side != "steder") {
+        AndroidInnstillinger(side == "profil", { side = "steder" }, { side = "innstillinger" },
+            { side = "steder"; rediger = true }, {
+                if (Torden.posisjonPa) Torden.settPosisjon(false, kontekst) else slaPaPosisjon()
+            })
+        return
     }
 
     Box(Modifier.fillMaxSize().background(T.bunn)) {
@@ -135,66 +135,9 @@ fun Stedsliste(lukk: () -> Unit, apne: (String) -> Unit, smal: Boolean = false, 
                         Text("Ferdig", style = sora(15.sp, FontWeight.SemiBold))
                     }
                 } else {
-                    Box {
-                        TonalKnapp(44.dp, "Meny", { meny = true }) { Text("•••", style = sora(14.sp, FontWeight.SemiBold)) }
-                        if (meny) ModalBottomSheet(
-                            onDismissRequest = { meny = false },
-                            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                            containerColor = T.ark, contentColor = Color.White,
-                        ) {
-                            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
-                                .navigationBarsPadding().padding(bottom = 20.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Innstillinger", style = sora(24.sp, FontWeight.SemiBold), modifier = Modifier.weight(1f))
-                                    LukkKnapp { meny = false }
-                                }
-                                MenyGruppe("Steder") {
-                                    MenyValg("Rediger lista", Glyf.LISTE) { meny = false; rediger = true }
-                                    MenyValg("Min posisjon", Glyf.POSISJON, valgt = Torden.posisjonPa) {
-                                        meny = false
-                                        if (Torden.posisjonPa) Torden.settPosisjon(false, kontekst) else slaPaPosisjon()
-                                    }
-                                    MenyValg("Oppdater været", Glyf.KLOKKE) {
-                                        meny = false
-                                        Torden.sider.forEach { Torden.hent(it, tving = true) }
-                                    }
-                                }
-                                MenyGruppe("Måleenheter") {
-                                    MenyValg("Celsius", Glyf.TERMOMETER, valgt = !Torden.fahrenheit) { Torden.settFahrenheit(false) }
-                                    MenyValg("Fahrenheit", Glyf.TERMOMETER, valgt = Torden.fahrenheit) { Torden.settFahrenheit(true) }
-                                    HorizontalDivider(color = T.linje, modifier = Modifier.padding(horizontal = 12.dp))
-                                    MenyValg("m/s", Glyf.VIND, valgt = !Torden.kmt) { Torden.settKmt(false) }
-                                    MenyValg("km/t", Glyf.VIND, valgt = Torden.kmt) { Torden.settKmt(true) }
-                                }
-                                MenyGruppe("Skjold-konto") {
-                                    Text(if (Torden.erLokal) "Bruker Torden uten server" else "Tilkoblet Torden-server",
-                                        style = sora(13.sp, farge = T.dempet), modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
-                                    if (Torden.erLokal) {
-                                        MenyValg("Logg inn med Skjold", Glyf.HOYRE) { meny = false; Torden.tilInnlogging() }
-                                    } else {
-                                        MenyValg("Oppdater Torden-serveren", Glyf.KLOKKE) {
-                                            meny = false
-                                            omfang.launch {
-                                                try {
-                                                    val apps = Api.hentObjekt("/api/apps").getJSONArray("apps")
-                                                    val lab = (0 until apps.length()).map { apps.getJSONObject(it) }
-                                                        .first { it.optString("id") == "lab" }.getString("url")
-                                                    require(lab.startsWith("https://"))
-                                                    val side = android.net.Uri.parse(lab).buildUpon().path("/oppdater/torden").clearQuery().fragment(null).build()
-                                                    kontekst.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, side))
-                                                } catch (_: Exception) {
-                                                    android.widget.Toast.makeText(kontekst, "Kunne ikke åpne Skjoldlab", android.widget.Toast.LENGTH_LONG).show()
-                                                }
-                                            }
-                                        }
-                                        MenyValg("Bytt server", Glyf.TIL_TOPPEN) { meny = false; Torden.byttServer() }
-                                        MenyValg("Logg ut", Glyf.KRYSS, farge = T.rod) { meny = false; Torden.loggUt() }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    TonalKnapp(44.dp, "Innstillinger", { side = "innstillinger" }) { GlyfIkon(Glyf.PRIKKER, 20.dp) }
+                    Spacer(Modifier.width(6.dp))
+                    SkjoldProfilKnapp { side = "profil" }
                     // I den brede visningen står lista fast ved siden av værsiden, uten lukkeknapp.
                     if (!smal) {
                         Spacer(Modifier.width(8.dp))
@@ -213,7 +156,7 @@ fun Stedsliste(lukk: () -> Unit, apne: (String) -> Unit, smal: Boolean = false, 
                     }
                 } else {
                     LazyColumn(
-                        Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 18.dp, bottom = if (sokApen) 12.dp else 92.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         if (!Torden.posisjonPa && !rediger) item("posisjon") {
@@ -231,18 +174,16 @@ fun Stedsliste(lukk: () -> Unit, apne: (String) -> Unit, smal: Boolean = false, 
                             }
                         }
                         if (Torden.sider.any { it.id == Sted.GPS }) item("posisjon-tittel") {
-                            Text("Min posisjon", style = sora(13.sp, FontWeight.SemiBold, T.dempet),
-                                modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 8.dp))
+                            StedsGruppe("Min posisjon", Glyf.POSISJON)
                         }
                         items(Torden.sider.filter { it.id == Sted.GPS }, key = { it.id }) { s ->
-                            StedKort(s, rediger, smal, valgt == s.id, Modifier.widthIn(max = 640.dp).fillMaxWidth().animateItem()) { apne(s.id) }
+                            StedKort(s, rediger, smal, (valgt ?: Torden.valgt) == s.id, Modifier.widthIn(max = 640.dp).fillMaxWidth().animateItem()) { apne(s.id) }
                         }
                         if (Torden.sider.any { it.id != Sted.GPS }) item("steder-tittel") {
-                            Text("Lagrede steder", style = sora(13.sp, FontWeight.SemiBold, T.dempet),
-                                modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 8.dp, top = 6.dp))
+                            StedsGruppe("Lagrede steder", Glyf.KART)
                         }
                         items(Torden.sider.filter { it.id != Sted.GPS }, key = { it.id }) { s ->
-                            StedKort(s, rediger, smal, valgt == s.id, Modifier.widthIn(max = 640.dp).fillMaxWidth().animateItem()) { apne(s.id) }
+                            StedKort(s, rediger, smal, (valgt ?: Torden.valgt) == s.id, Modifier.widthIn(max = 640.dp).fillMaxWidth().animateItem()) { apne(s.id) }
                         }
                         if (Torden.steder.isEmpty()) item("tom") {
                             Text("Søk etter et sted for å legge det til.", style = sora(15.sp, farge = T.dempet), modifier = Modifier.padding(24.dp))
@@ -252,19 +193,14 @@ fun Stedsliste(lukk: () -> Unit, apne: (String) -> Unit, smal: Boolean = false, 
                         }
                     }
                 }
+                if (!sokApen) FloatingActionButton(
+                    onClick = { sokApen = true },
+                    shape = RoundedCornerShape(22.dp), containerColor = T.gullLys, contentColor = T.paGull,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(18.dp).size(64.dp)
+                        .semantics { contentDescription = "Søk etter nye steder" },
+                ) { GlyfIkon(Glyf.SOK, 28.dp, T.paGull) }
             }
-
-            // Material-søkeknappen gir plass til lista helt til brukeren vil søke.
-            if (!sokApen) {
-                Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                    ExtendedFloatingActionButton(
-                        onClick = { sokApen = true },
-                        text = { Text("Søk etter sted", style = sora(15.sp, FontWeight.SemiBold, T.paGull)) },
-                        icon = { GlyfIkon(Glyf.SOK, 20.dp, T.paGull) },
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    )
-                }
-            } else Row(
+            if (sokApen) Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(50.dp).tonalFlate(RoundedCornerShape(25.dp))
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -287,24 +223,11 @@ fun Stedsliste(lukk: () -> Unit, apne: (String) -> Unit, smal: Boolean = false, 
 }
 
 @Composable
-private fun MenyGruppe(tittel: String, innhold: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(tittel, style = sora(13.sp, FontWeight.SemiBold, T.gullLys), modifier = Modifier.padding(horizontal = 8.dp))
-        Column(Modifier.fillMaxWidth().kort(radius = 26.dp).padding(5.dp)) { innhold() }
-    }
-}
-
-@Composable
-private fun MenyValg(tekst: String, ikon: Glyf, valgt: Boolean? = null, farge: Color = Color.White, handling: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(20.dp))
-        .background(if (valgt == true) T.skyTone else Color.Transparent)
-        .semantics { if (valgt != null) selected = valgt }
-        .trykk(handling).padding(horizontal = 10.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        FeltIkon(ikon, if (farge == Color.White) feltAksent(ikon) else farge)
-        Text(tekst, style = sora(15.sp, FontWeight.Medium, farge), modifier = Modifier.weight(1f))
-        if (valgt == true) GlyfIkon(Glyf.HAKE, 18.dp, T.gullLys)
-        else if (valgt == null) Chevron(T.dempet)
+private fun StedsGruppe(tittel: String, ikon: Glyf) {
+    Row(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 8.dp, top = 8.dp, bottom = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+        GlyfIkon(ikon, 20.dp, T.dempet)
+        Text(tittel, style = sora(16.sp, FontWeight.SemiBold, T.dempet))
     }
 }
 
@@ -331,7 +254,7 @@ private fun Treffliste(treff: List<Sted>, soker: Boolean, feil: String?, velg: (
 private fun StedKort(s: Sted, rediger: Boolean, smal: Boolean, valgt: Boolean, modifier: Modifier, apne: () -> Unit) {
     val w = Torden.vaer[s.id]
     LaunchedEffect(s.id) { Torden.hent(s) }
-    val form = RoundedCornerShape(32.dp)
+    val form = RoundedCornerShape(25.dp)
     val varsler = no.kristo.skjold.torden.data.Ekstra.aktive(w?.lat ?: s.lat, w?.lon ?: s.lon)
     // Dra for å flytte (mens lista redigeres): bruk faktisk korthøyde, også med større tekst.
     var dra by remember { mutableStateOf(0f) }
@@ -345,14 +268,12 @@ private fun StedKort(s: Sted, rediger: Boolean, smal: Boolean, valgt: Boolean, m
             }
             Spacer(Modifier.width(10.dp))
         }
-        Row(Modifier.weight(1f).heightIn(min = 96.dp).valgtRamme(valgt, 32.dp).clip(form)
+        Row(Modifier.weight(1f).heightIn(min = 100.dp).valgtRamme(valgt, 25.dp).clip(form)
             .background(if (varsler.isNotEmpty()) T.fareTone else if (valgt) T.skyTone else T.kort, form).trykk { if (!rediger) apne() }.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!rediger) {
-                val valg = remember(w) { SkyValg.fra(w) }
-                Box(Modifier.size(if (smal) 42.dp else 50.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
-                    Himmel(valg, Modifier.fillMaxSize(), pause = true, kort = true)
-                    w?.let { AnimertSymbol(it.code, it.isDay, 27.dp) }
+                Box(Modifier.size(if (smal) 47.dp else 60.dp).background(T.kortMork, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
+                    w?.let { AnimertSymbol(it.code, it.isDay, if (smal) 29.dp else 36.dp) } ?: GlyfIkon(Glyf.SKY, 28.dp, T.svak)
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -360,6 +281,7 @@ private fun StedKort(s: Sted, rediger: Boolean, smal: Boolean, valgt: Boolean, m
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(w?.let { F.beskrivelse(it.code) } ?: "Henter været …", style = sora(13.sp, farge = T.dempet),
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (w != null) Text("H ${F.gradValgfri(w.hi)} · L ${F.gradValgfri(w.lo)}", style = sora(12.sp, farge = T.dempet))
                 if (s.id != Sted.GPS && !rediger) Text(F.klokkeNaa(), style = sora(11.sp, farge = T.dempet))
                 varsler.firstOrNull()?.let { v ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -370,7 +292,6 @@ private fun StedKort(s: Sted, rediger: Boolean, smal: Boolean, valgt: Boolean, m
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(w?.let { F.grad(it.temp) } ?: "–", style = sora(30.sp, FontWeight.SemiBold))
-                Text(w?.let { "H:${F.gradValgfri(it.hi)} L:${F.gradValgfri(it.lo)}" } ?: "", style = sora(11.sp, farge = T.dempet))
             }
         }
         if (rediger && s.id != Sted.GPS) {
