@@ -1,3 +1,4 @@
+import { Innloggingsvarsel } from '../src/components/Innloggingsvarsel';
 import { Enhetskobling } from '../src/components/Enhetskobling';
 import { useEffect } from 'react';
 import { syncWatch } from '../src/watch';
@@ -119,6 +120,7 @@ export default function RootLayout() {
       <ToastHost />
       {/* «Nytt i Skjold Musikk» etter en oppdatering. Aldri under innlogging eller oppsett. */}
       <NyheterHost av={!api.loggedIn || onLogin || ['skjold-login', 'finn', 'qr-login'].includes(segments[0] ?? '')} />
+      {Platform.OS !== 'web' && api.kanGodkjenne && <Innloggingsvarsel key={api.godkjennOkt} />}
       </ThemeProvider>
     </SafeAreaProvider>
   );

@@ -22,6 +22,11 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'godkjenn-324', versjon: '0.3.24', illustrasjon: 'merke', plattformer: ['ios', 'android'],
+    tittel: 'Godkjenn innlogging i Musikk',
+    tekst: 'Logg inn på nytt med Skjold via HTTPS på en oppdatert Musikk-server. Når du logger inn på en annen enhet, kan du åpne Musikk og velge tallet du ser der.',
+  },
+  {
     id: 'bakgrunn-320', versjon: '0.3.20', illustrasjon: 'ko', plattformer: ['ios', 'android'],
     tittel: 'Ny musikk i bakgrunnen',
     tekst: 'På Wi-Fi kan nedlastede spillelister og det smarte utvalget oppdateres mens appen er lukket. Enheten bestemmer når.',

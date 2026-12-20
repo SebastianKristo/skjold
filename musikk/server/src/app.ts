@@ -1,3 +1,4 @@
+import { SkjoldGodkjenn, GodkjennFeil, GODKJENN_SCOPE, type SkjoldTokens } from './godkjenn.js';
 import type { ClusterStatus } from './cluster/agent.js';
 import { statusside, vilHaHtml } from './statusside.js';
 import { spawn } from 'node:child_process';
@@ -629,7 +630,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   // Appen sender koden og state tilbake med POST /api/auth/public/skjold/finish, sammen med app_verifier.
   type SkjoldFlow = { nonce: string; verifier: string; redirectUri: string; returnTo: string; at: number; appChallenge?: string; linkUid?: number; stille?: boolean };
   const skjoldFlows = new Map<string, SkjoldFlow>();
-  const skjoldCodes = new Map<string, { uid: number; at: number; appChallenge?: string; ss?: string }>();
+  const skjoldCodes = new Map<string, { uid: number; at: number; appChallenge?: string; ss?: string; rett?: SkjoldTokens; sub: string }>();
   const skjoldLinks = new Map<string, { uid: number; at: number }>();
   const sweepSkjold = () => {
     for (const [k, v] of skjoldFlows) if (Date.now() - v.at > 10 * 60_000) skjoldFlows.delete(k);
@@ -678,7 +679,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
 
   app.get('/api/auth/skjold/start', async (req, reply) => {
     sweepSkjold();
-    const q = req.query as { return?: string; app?: string; app_challenge?: string; link?: string; passkey?: string; metode?: string; prompt?: string };
+    const q = req.query as { return?: string; app?: string; app_challenge?: string; godkjenn?: string; link?: string; passkey?: string; metode?: string; prompt?: string };
     const appUrl = appReturn(q.app);
     const appChallenge = appUrl && typeof q.app_challenge === 'string' && /^[A-Za-z0-9_-]{43}$/.test(q.app_challenge) ? q.app_challenge : undefined;
     const returnTo = appUrl ?? safeReturn(q.return);
@@ -700,7 +701,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       // passkey=1: «Logg inn med passkey» (universell Skjold-passkey). Ikke ved «Koble til Skjold-konto».
       // prompt=none: stille innlogging (fra «Mine tjenester» i Skjold Cloud). Ikke for appen eller kobling.
       const stille = q.prompt === 'none' && !appUrl && linkUid === undefined;
-      const a = await cloud.authorizeUrl(redirectUri, q.passkey === '1' && linkUid === undefined, stille ? 'none' : undefined, linkUid === undefined && !stille ? q.metode : undefined);
+      const a = await cloud.authorizeUrl(redirectUri, q.passkey === '1' && linkUid === undefined, stille ? 'none' : undefined, linkUid === undefined && !stille ? q.metode : undefined, q.godkjenn === "1" && !!appChallenge && !stille && linkUid === undefined);
       skjoldFlows.set(a.state, { nonce: a.nonce, verifier: a.verifier, redirectUri, returnTo, at: Date.now(), appChallenge, linkUid, stille });
       return reply.redirect(a.url);
     } catch (e) {
@@ -708,9 +709,56 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     }
   });
 
+  // En egen nøkkel per appinnlogging. Musikkens vanlige token kan også brukes i
+  // medieadresser og er aldri alene nok til å godkjenne på vegne av en konto.
+  db.sql.exec('CREATE TABLE IF NOT EXISTS godkjenn (id TEXT PRIMARY KEY, verdi TEXT NOT NULL, tid INTEGER NOT NULL)');
+  const godkjenn = new SkjoldGodkjenn({
+    secret, fetch: deps.cloud?.fetch ?? fetch,
+    klient: () => cloud.godkjennKlient(),
+    discover: issuer => cloud.godkjennDiscovery(issuer),
+    lager: {
+      hent: async id => (db.sql.prepare('SELECT verdi FROM godkjenn WHERE id=?').get(id) as { verdi: string } | undefined)?.verdi,
+      lagre: async (id, verdi) => {
+        db.sql.prepare('DELETE FROM godkjenn WHERE tid < ?').run(Date.now() - 90 * 86400_000);
+        db.sql.prepare('INSERT OR REPLACE INTO godkjenn VALUES (?,?,?)').run(id, verdi, Date.now());
+      },
+      slett: async id => { db.sql.prepare('DELETE FROM godkjenn WHERE id=?').run(id); },
+    },
+  });
+  const nokkelId = (u: UserRow, ss: string, nokkel: string) =>
+    s256(JSON.stringify([cloud.serverId(), u.id, u.skjold_sub, u.token_version, ss, nokkel]));
+  const appInnlogging = async (user: UserRow, device: string | undefined, r: { ss?: string; sub: string; rett?: SkjoldTokens }) => {
+    if (!user.skjold_sub || user.skjold_sub !== r.sub) throw new HttpError(401, 'Skjold-kontoen er endret');
+    let godkjenning: string | undefined;
+    if (r.ss && r.rett?.refresh_token && r.rett.scope?.split(' ').includes(GODKJENN_SCOPE)) {
+      godkjenning = randomBytes(32).toString('base64url');
+      await godkjenn.husk(nokkelId(user, r.ss, godkjenning), r.rett);
+    }
+    return { token: signToken(secret, user.id, user.token_version, device, Date.now(), true, r.ss),
+      user: publicUser(user, true), version: VERSION, godkjenning };
+  };
+  app.post('/api/me/godkjenn', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const b = (req.body ?? {}) as { nokkel?: string; rid?: string; svar?: number | 'avvis' | 'ja'; glem?: boolean; husk?: boolean };
+    if (!req.skjoldSession || !req.skjoldSid || typeof b.nokkel !== 'string' || !/^[a-zA-Z0-9_-]{43}$/.test(b.nokkel))
+      throw new HttpError(403, 'Krever Skjold-innlogging på telefonen');
+    const id = nokkelId(me(req), req.skjoldSid, b.nokkel);
+    if (!db.sql.prepare('SELECT 1 FROM godkjenn WHERE id=?').get(id)) throw new HttpError(403, 'Logg inn med Skjold på nytt');
+    try {
+      if (b.glem === true) { await godkjenn.glem(id); return { ok: true }; }
+      if (b.rid === undefined && b.svar === undefined) return await godkjenn.ventende(id);
+      if (typeof b.rid !== 'string' || b.svar === undefined) throw new HttpError(400, 'Ugyldig svar');
+      return await godkjenn.svar(id, b.rid, b.svar, b.husk === true);
+    } catch (e) {
+      if (e instanceof GodkjennFeil) throw new HttpError(e.status, e.message);
+      throw e;
+    }
+  });
+
   /** Bytt koden fra Skjold Cloud og finn brukeren. Gir brukeren, eller en feiltekst til brukeren. */
-  const skjoldUser = async (flow: SkjoldFlow, code: string): Promise<{ user: UserRow; ss?: string } | { error: string }> => {
-    const acc = await cloud.exchange(code, flow.redirectUri, flow.verifier, flow.nonce);
+  const skjoldUser = async (flow: SkjoldFlow, code: string): Promise<{ user: UserRow; ss?: string; rett?: SkjoldTokens; sub: string } | { error: string }> => {
+    let rett: SkjoldTokens | undefined;
+    const acc = await cloud.exchange(code, flow.redirectUri, flow.verifier, flow.nonce, t => { if (flow.appChallenge && !flow.linkUid) rett = t; });
     let user;
     if (flow.linkUid !== undefined) {
       // «Koble til Skjold-konto» for en bruker som er logget inn.
@@ -725,7 +773,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     } else {
       user = await cloud.userFor(acc);
     }
-    return user ? { user, ss: acc.sid ? sidHash(acc.sid) : undefined } : { error: NO_ACCESS };
+    return user ? { user, sub: acc.sub, rett, ss: acc.sid ? sidHash(acc.sid) : undefined } : { error: NO_ACCESS };
   };
 
   app.get('/api/auth/skjold/callback', async (req, reply) => {
@@ -746,7 +794,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       if ('error' in r) return reply.redirect(withParam(back, 'skjold_error', r.error));
       // Engangskode i adressen. Selve innloggings-tokenet hentes med POST, så det havner aldri i historikken.
       const one = randomBytes(18).toString('base64url');
-      skjoldCodes.set(one, { uid: r.user.id, at: Date.now(), appChallenge: flow.appChallenge, ss: r.ss });
+      skjoldCodes.set(one, { uid: r.user.id, at: Date.now(), appChallenge: flow.appChallenge, ss: r.ss, rett: r.rett, sub: r.sub });
       return reply.redirect(withParam(back, 'skjold', one));
     } catch (e) {
       req.log.warn(`Logg inn med Skjold feilet: ${(e as Error).message}`);
@@ -757,7 +805,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   // Appen, rett til Skjold Cloud: lag adressen. app_challenge = base64url(sha256(app_verifier)), som i /start.
   app.post('/api/auth/public/skjold/begin', async (req) => {
     sweepSkjold();
-    const b = (req.body ?? {}) as { app_challenge?: string; passkey?: boolean; metode?: string; link?: string };
+    const b = (req.body ?? {}) as { app_challenge?: string; godkjenn?: boolean; passkey?: boolean; metode?: string; link?: string };
     const problem = cloud.oidcProblem();
     if (problem) throw new HttpError(400, problem);
     if (!cloud.appRedirectReady()) throw new HttpError(409, 'Serveren er ikke klar for innlogging fra appen ennå. Prøv igjen om litt.');
@@ -771,7 +819,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     }
     if (skjoldFlows.size > 500) throw new HttpError(429, 'For mange innloggingsforsøk. Prøv igjen om litt.');
     try {
-      const a = await cloud.authorizeUrl(APP_REDIRECT, b.passkey === true && linkUid === undefined, undefined, linkUid === undefined ? b.metode : undefined);
+      const a = await cloud.authorizeUrl(APP_REDIRECT, b.passkey === true && linkUid === undefined, undefined, linkUid === undefined ? b.metode : undefined, b.godkjenn === true && linkUid === undefined);
       skjoldFlows.set(a.state, { nonce: a.nonce, verifier: a.verifier, redirectUri: APP_REDIRECT, returnTo: APP_REDIRECT, at: Date.now(), appChallenge: b.app_challenge, linkUid });
       return { url: a.url, redirect: APP_REDIRECT };
     } catch (e) {
@@ -801,7 +849,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const user = db.getUser(r.user.id)!;
     limiter.reset(req.ip);
     nyEnhet(user, b.device, req.ip);
-    return { token: signToken(secret, user.id, user.token_version, b.device, Date.now(), true, r.ss), user: publicUser(user, true), version: VERSION };
+    return appInnlogging(user, b.device, r);
   });
 
   app.post('/api/auth/public/skjold/exchange', async (req) => {
@@ -815,7 +863,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     if (c.appChallenge && (typeof b.app_verifier !== 'string' || s256(b.app_verifier) !== c.appChallenge)) throw new HttpError(401, 'Innloggingen stemmer ikke. Prøv igjen.');
     limiter.reset(req.ip);
     nyEnhet(user, b.device, req.ip);
-    return { token: signToken(secret, user.id, user.token_version, b.device, Date.now(), true, c.ss), user: publicUser(user, true), version: VERSION };
+    return appInnlogging(user, b.device, c);
   });
 
   // ---------- felles utlogging og innlogging startet fra Skjold Cloud ----------

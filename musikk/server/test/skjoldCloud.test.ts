@@ -84,7 +84,17 @@ async function fakeCloud(): Promise<FakeCloud> {
     if (!body.code_verifier) return reply.status(400).send({ error: 'invalid_grant' });
     const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
     const claims = { iss: `${f.url}/oidc`, aud: 'klient-1', sub, exp: Math.floor(Date.now() / 1000) + 300, nonce: f.nonce, email: `${sub}@eksempel.no`, name: sub === 'medlem-1' ? 'Mona Medlem' : 'Eier', ...f.profiles[sub] };
-    return { access_token: 'a', token_type: 'Bearer', id_token: `${b64({ alg: 'RS256' })}.${b64(claims)}.sig` };
+    const rett = body.redirect_uri === 'skjoldklang://skjold-login' ? { scope: 'openid skjold.godkjenn', refresh_token: 'privat-test' } : {};
+    if (rett.scope) Object.assign(claims, { sid: 'telefon' });
+    return { ...rett, access_token: 'a', token_type: 'Bearer', id_token: `${b64({ alg: 'RS256' })}.${b64(claims)}.sig` };
+  });
+  app.get('/oidc/oauth/app/godkjenn', async (req) => {
+    expect(req.headers.authorization).toBe('Bearer a');
+    return { ventende: [{ rid: 'abc123', valg: [11,23,56] }] };
+  });
+  app.post('/oidc/oauth/app/godkjenn/abc123', async req => {
+    expect(req.body).toEqual({ svar: 23, husk: true });
+    return { status: 'godkjent' };
   });
   f.url = await app.listen({ port: 0, host: '127.0.0.1' });
   return f;
@@ -491,12 +501,23 @@ describe('Logg inn med Skjold: appen rett til Skjold Cloud (Android)', () => {
     expect(cloud.tokenCalls).toHaveLength(0);
     expect((await s.app.inject({ method: 'POST', url: '/api/auth/public/skjold/finish', payload: { code: 'kode-eier', state, app_verifier: verifier } })).statusCode).toBe(401);
 
-    const again = new URL((await s.app.inject({ method: 'POST', url: '/api/auth/public/skjold/begin', payload: { app_challenge: b64url(verifier) } })).json().url as string);
+    const again = new URL((await s.app.inject({ method: 'POST', url: '/api/auth/public/skjold/begin', payload: { app_challenge: b64url(verifier), godkjenn: true } })).json().url as string);
     expect(again.searchParams.has('login_hint')).toBe(false);
     cloud.nonce = again.searchParams.get('nonce')!;
     const ok = await s.app.inject({ method: 'POST', url: '/api/auth/public/skjold/finish', payload: { code: 'kode-eier', state: again.searchParams.get('state'), app_verifier: verifier, device: 'android' } });
     expect(ok.statusCode).toBe(200);
     expect(ok.json().user).toMatchObject({ role: 'admin', skjold: true });
+    expect(again.searchParams.get('scope')).toContain('skjold.godkjenn');
+    expect(ok.body).not.toContain('privat-test');
+    const nokkel = ok.json().godkjenning;
+    expect(nokkel).toHaveLength(43);
+    const be = (payload: object) => s.app.inject({ method: 'POST', url: '/api/me/godkjenn', headers: { authorization: 'Bearer ' + ok.json().token }, payload });
+    expect((await be({})).statusCode).toBe(403);
+    expect((await be({ nokkel: 'x'.repeat(43) })).statusCode).toBe(403);
+    expect((await be({ nokkel })).json().ventende[0].rid).toBe('abc123');
+    expect((await be({ nokkel, rid: 'abc123', svar: 23, husk: true })).json().status).toBe('godkjent');
+    expect((await be({ nokkel, glem: true })).statusCode).toBe(200);
+    expect((await be({ nokkel })).statusCode).toBe(403);
     // Koden byttes med samme redirect_uri som i begin.
     expect(cloud.tokenCalls.at(-1)!.body.redirect_uri).toBe('skjoldklang://skjold-login');
 

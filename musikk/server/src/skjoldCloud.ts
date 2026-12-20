@@ -1,3 +1,4 @@
+import type { SkjoldTokens } from './godkjenn.js';
 import { spawn as nodeSpawn } from 'node:child_process';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { rmSync, writeFileSync } from 'node:fs';
@@ -981,11 +982,22 @@ export class SkjoldCloud {
     return `${(this.pairing()?.cloudUrl || this.cloudUrl).replace(/\/+$/, '')}/konto/?side=sikkerhet`;
   }
 
+  async godkjennKlient() {
+    const { oidc } = await this.oidcConfig();
+    return { issuer: oidc.issuer.replace(/\/+$/, ''), clientId: oidc.client_id, clientSecret: oidc.client_secret };
+  }
+
+  async godkjennDiscovery(issuer: string) {
+    const { oidc, doc } = await this.oidcConfig();
+    if (issuer !== oidc.issuer.replace(/\/+$/, '')) throw new Error('Skjold-koblingen er endret');
+    return doc;
+  }
+
   /**
    * Lag adressen brukeren sendes til. PKCE og nonce lages her og må tas vare på til tilbakekallet.
    * Med `passkey` får adressen login_hint=passkey: Skjold Cloud starter Face ID / Touch ID med en gang.
    */
-  async authorizeUrl(redirectUri: string, passkey = false, prompt?: 'none', metode?: string) {
+  async authorizeUrl(redirectUri: string, passkey = false, prompt?: 'none', metode?: string, mobil = false) {
     const { oidc, doc } = await this.oidcConfig();
     const state = randomBytes(18).toString('base64url');
     const nonce = randomBytes(18).toString('base64url');
@@ -993,7 +1005,7 @@ export class SkjoldCloud {
     const challenge = createHash('sha256').update(verifier).digest('base64url');
     const u = new URL(doc.authorization_endpoint);
     u.search = new URLSearchParams({
-      response_type: 'code', client_id: oidc.client_id, redirect_uri: redirectUri, scope: 'openid profile email skjold.oppsett',
+      response_type: 'code', client_id: oidc.client_id, redirect_uri: redirectUri, scope: 'openid profile email skjold.oppsett' + (mobil ? ' skjold.godkjenn' : ''),
       state, nonce, code_challenge: challenge, code_challenge_method: 'S256',
       ...(metode && ['qr', 'passord', 'reset'].includes(metode) && this.passkeyEnabled() ? { login_hint: metode } : {}),
       ...(passkey && this.passkeyEnabled() ? { login_hint: 'passkey' } : {}),
@@ -1007,7 +1019,7 @@ export class SkjoldCloud {
    * Bytt koden i en id-token og sjekk innholdet. Tokenet kommer rett fra Skjold Cloud over TLS, med klient-
    * hemmeligheten, så vi sjekker utsteder, mottaker, utløp og nonce (OIDC Core 3.1.3.7) uten egen signatursjekk.
    */
-  async exchange(code: string, redirectUri: string, verifier: string, nonce: string): Promise<CloudAccount> {
+  async exchange(code: string, redirectUri: string, verifier: string, nonce: string, husk?: (tokens: SkjoldTokens) => void): Promise<CloudAccount> {
     const { oidc, doc } = await this.oidcConfig();
     const res = await this.fetch(doc.token_endpoint, {
       method: 'POST',
@@ -1018,7 +1030,7 @@ export class SkjoldCloud {
       body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: verifier }).toString(),
       signal: AbortSignal.timeout(15_000),
     });
-    const body = (await res.json().catch(() => ({}))) as { id_token?: string; error?: string };
+    const body = (await res.json().catch(() => ({}))) as SkjoldTokens & { id_token?: string; error?: string };
     if (!res.ok || !body.id_token) throw new Error(`Skjold Cloud godtok ikke innloggingen (${body.error ?? res.status})`);
     const part = body.id_token.split('.')[1];
     let claims: Record<string, unknown>;
@@ -1034,6 +1046,7 @@ export class SkjoldCloud {
     if (typeof claims.exp !== 'number' || claims.exp * 1000 < Date.now() - 60_000) throw new Error('Innloggingen er utløpt');
     if (claims.nonce !== nonce) throw new Error('Innloggingen stemmer ikke (nonce)');
     if (typeof claims.sub !== 'string' || !claims.sub) throw new Error('Innloggingen mangler konto');
+    husk?.({ refresh_token: body.refresh_token, access_token: body.access_token, expires_in: body.expires_in, scope: body.scope });
     return {
       sub: claims.sub,
       email: typeof claims.email === 'string' ? claims.email : undefined,
