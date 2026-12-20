@@ -37,6 +37,7 @@ import { geminiFetch, hasGemini } from '../../finans/gemini-keys.js';
 import { aiTimeoutsOf, GEMINI_DEFAULT, GROQ_DEFAULT, GROQ_MODELS, GROQ_VISION_DEFAULT, groqModelOf } from '../../finans/ai.js';
 import { CATALOG } from '../../finans/ollama-models.js';
 import { audit } from '../../finans/ai-audit.js';
+import { lookupPurchase, purchaseIntent } from '../../finans/receipt-lookup.js';
 import { finansSummary } from '../../finans/summary.js';
 import { nextTasks } from '../../gjoremal/routes.js';
 import { chatBody, isThinkingModel } from '../ollama-options.js';
@@ -816,13 +817,15 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
   // Strata har én kø. I rask modus bruker vi de lokale verktøyreglene
   // slik at en egen modellrunde for ruting ikke blokkerer selve svaret.
   const useLlm = !isMock() && !hasImg50 && (m.provider !== 'strata' || s.think);
-  const route = b.noTools ? { tools: ['none'], query: '', via: 'av', ms: 0 } : await routeTools(routeTextOf(history), { user: u, forceWeb: !!b.webSearch, localOnly: m.kind !== 'sky', useLlm }).catch(() => ({ tools: ['none'], query: '', via: 'feil', ms: 0 }));
+  const purchase = !b.noTools && !b.webSearch && !files.length && !imgCount && last50?.role === 'user' && m.kind !== 'sky'
+    ? purchaseIntent(last50.content) : null;
+  const route = b.noTools || purchase ? { tools: ['none'], query: '', via: 'av', ms: 0 } : await routeTools(routeTextOf(history), { user: u, forceWeb: !!b.webSearch, localOnly: m.kind !== 'sky', useLlm }).catch(() => ({ tools: ['none'], query: '', via: 'feil', ms: 0 }));
   // Prompt 46 (GLIMT46): Nettsøk av (webSearch:false fra appene) = ingen nettkall i det hele tatt – heller ikke vårt eget søk eller
   // Open WebUIs (features.web_search:false, tool_ids:[] i hvert kall, se ai-gate owuiBody). Ville rutingen søke, sier Glimt fra.
   const webOff = b.webSearch === false;
   const wantedWeb = webOff && route.tools.includes('web');
   if (webOff) { route.tools = route.tools.filter((x) => x !== 'web'); if (!route.tools.length) route.tools = ['none']; route.query = ''; }
-  const data = wantData ? (b.noTools ? await myData(u) : pickData(await myData(u), route.tools)) : null; // noTools: uten ruting, som før
+  const data = wantData && !purchase ? (b.noTools ? await myData(u) : pickData(await myData(u), route.tools)) : null; // noTools: uten ruting, som før
   const fileTexts = files.filter((f) => f.text).map((f) => ({ name: f.name, text: f.text.slice(0, 20_000) }));
   const owuiFiles = files.map((f) => (f.kb ? { type: 'collection', id: f.kb } : f.owui_id ? { type: 'file', id: f.owui_id } : null)).filter(Boolean);
   const sys = systemPrompt(u, s, { data, fileTexts: owui() ? files.filter((f) => f.text && !f.owui_id).map((f) => ({ name: f.name, text: f.text.slice(0, 20_000) })) : fileTexts });
@@ -859,6 +862,19 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
     const autoMeta = auto ? { auto: { model: auto.model, modelName: auto.modelName, kind: auto.kind, label: auto.label, reason: auto.reason, candidates: auto.candidates } } : {};
     await sse.writeSSE({ event: 'meta', data: JSON.stringify({ chatId, model: m.id, modelName: m.name, kind: m.kind, title: chat.title, ...autoMeta, ...(readWith50 ? { readWith: readWith50 } : {}),
       ...(last50.attachments?.length ? { attachments: last50.attachments } : {}) }) });
+    if (purchase) {
+      const used = wantData ? ['Økonomi'] : [];
+      let answer = 'Slå på «Mine data» i Glimt for å søke i egne kjøp.';
+      if (wantData) {
+        try { answer = lookupPurchase(db, u, purchase); }
+        catch { answer = 'Kunne ikke slå opp kjøp i Økonomi akkurat nå.'; }
+      }
+      await onDelta(answer);
+      const ms = Date.now() - t0;
+      saveMsgs(text, { model:'Økonomi', ms, used });
+      await sse.writeSSE({ event:'done', data:JSON.stringify({ chatId, ms, used, engine:'receipt-lookup', tokensPerSec:null }) });
+      return;
+    }
     // Prompt 50: kvittering i chat – samme kvitteringskjede som Finans, svaret er en tabell + «Legg i Finans ›». Ingen språkmodell i skyen.
     if (wantReceipt50 && prep50.imageFiles.length) {
       try {

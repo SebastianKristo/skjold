@@ -2,8 +2,9 @@
 // setninger som ikke er eksplisitte minner byttes ut. Finans-søket (/finans/api/search/ask) bruker lastVisitSpecial52.
 // Her ligger også migreringen av lagrede kvitteringsvalg (Gemini/Groq er tatt ut av kvitteringslesingen), som kjøres når fila
 // lastes. Før i srv52.js; mellomvaren monteres fra mountGlimtEarly (glimt/index.js).
-import { q, kv, OWNER } from '../db.js';
-import { runAsUser } from '../settings.js';
+import { purchaseIntent, lookupPurchase } from '../finans/receipt-lookup.js';
+import { db, q, kv, OWNER } from '../db.js';
+import { runAsUser, userBool } from '../settings.js';
 import { osloTodayISO } from '../dates/quick.js'; // dato og tid fra den felles tolkeren
 import { matchMerchant, filePath as libraryFile } from '../logos/match.js';
 
@@ -164,6 +165,14 @@ export function lastVisit52(u, text, { today = osloTodayISO() } = {}) {
 }
 
 /** Mellomvare foran POST /api/glimt/agent: «sist jeg var på X» svares her (uten LLM), og minne-svar på ikke-eksplisitte setninger byttes ut. */
+function itemLookup(u, text) {
+  const intent = purchaseIntent(text);
+  if (!intent?.product) return null;
+  const reply = lookupPurchase(db,u,intent);
+  return { intent:'last_bought', module:'finance', engine:'lokal', source:'Kvitteringer', sourceLabel:'bokførte varelinjer',
+    text:reply, reply, markdown:reply, hits:reply.startsWith('Jeg fant «') ? 1 : 0, cards:[], results:[], actions:[] };
+}
+
 export async function glimtAgentMw52(c, next) {
   if (c.req.method !== 'POST') return next();
   const b = await c.req.json().catch(() => null);
@@ -171,6 +180,10 @@ export async function glimtAgentMw52(c, next) {
   const u = c.get('user');
   if (text && text.length <= 1000 && u && !b?.preview && !isExplicitMemory52(text)) {
     const t0 = Date.now();
+    if (!b.withoutMyData && b.myData !== false && !b.scope && userBool(u,'chat_my_data')) {
+      const item = itemLookup(u,text);
+      if (item) return c.json({requestId:b.requestId??null,...item,ms:Date.now()-t0},200,NO_STORE);
+    }
     const lv = parseLastVisit52(text) ? runAsUser(u, () => lastVisit52(u, text)) : null;
     if (lv) return c.json({ requestId: b?.requestId ?? null, ...lv, ms: Date.now() - t0 }, 200, NO_STORE);
   }
@@ -188,6 +201,8 @@ export async function glimtAgentMw52(c, next) {
 
 /** Finans-søket (/finans/api/search/ask): special-krok – «sist jeg var på X» får samme svar. → svar i ask42-form | null */
 export function lastVisitSpecial52(u, text) {
+  const item = itemLookup(u,text);
+  if (item) return item;
   const r = lastVisit52(u, text);
   if (!r) return null;
   return { intent: 'last_visit', text: r.reply.replace(/\*\*/g, ''), markdown: r.reply, cards: r.cards, hits: r.hits, last_visit: r.last_visit, source: r.source, sourceLabel: r.sourceLabel };

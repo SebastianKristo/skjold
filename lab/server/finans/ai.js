@@ -91,7 +91,7 @@ export function validate(x) {
 /* ---------------- Felles: motorer, reserve og «nede»-vakt ---------------- */
 
 export const ENGINES = ['ollama', 'gemini', 'groq'];
-export const providerName = (p) => ({ strata: 'Strata', gemini: 'Gemini', groq: 'Groq', ollama: 'Ollama', tesseract: 'Lokal OCR', roboflow: 'Roboflow', 'apple-fm': 'Apple Intelligence', device: 'Enheten' }[p] ?? 'Ollama'); // prompt 47: apple-fm, prompt 48: device
+export const providerName = (p) => ({ mac_vision: 'Apple Vision', strata: 'Strata', gemini: 'Gemini', groq: 'Groq', ollama: 'Ollama', tesseract: 'Lokal OCR', roboflow: 'Roboflow', 'apple-fm': 'Apple Intelligence', device: 'Enheten' }[p] ?? 'Ollama'); // prompt 47: apple-fm, prompt 48: device
 // Groq har tatt ut llama-3.1-8b-instant (404 «does not exist»). Lagrede valg flyttes til etterfølgeren når kallet sendes.
 export const GROQ_RETIRED = Object.freeze({ 'llama-3.1-8b-instant': 'llama-3.3-70b-versatile' });
 export const groqModelOf = (id) => GROQ_RETIRED[String(id ?? '').replace(/^groq[:/]/, '')] ?? id;
@@ -440,7 +440,7 @@ export async function extract(image, mime, cats, force, { log = () => {}, status
   if (backendConfig().effective === 'strata' && /^image\/(jpeg|png|webp)$/i.test(mime)) {
     const { runChain48 } = await import('./receipts/chain.js');
     const { toLegacy48 } = await import('./receipts/normalize.js');
-    const r = await runChain48({ image, mime, categories: cats, log });
+    const r = await runChain48({ image, mime, categories: cats, log, user: me() });
     if (!r.receipt) throw new Error('Ingen lokal tolkning. Sjekk bildestøtte og prøv en tydeligere kvittering.');
     const data = validate(toLegacy48(r.receipt, { confidence: r.confidence, failed: r.uncertain_fields }));
     return { provider: r.provider, model: r.model, data, seconds: r.seconds };

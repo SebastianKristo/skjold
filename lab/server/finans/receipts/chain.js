@@ -15,6 +15,8 @@
 // som består sumsjekken brukes, ellers merkes totalen som usikker. Består ingen, brukes det beste forsøket (færrest feil).
 // Hvert steg som feilet kontrollen, og hvert forsøk, har `feil`: kontrollens forklaring som ferdige norske setninger
 // (validate.js), så appene og web kan vise HVA som feilet under steget i stedet for bare «feilet kontrollen».
+import { db } from '../db.js';
+import { appleRead, simpleReceipt, suggestCategory } from './apple.js';
 import { backendConfig } from '../../ai/gate.js';
 import { checkOcr48, modelFormat48, schemaErrors48 } from './schema.js';
 import { normalizeOcr48, ocrText48 } from './normalize.js';
@@ -27,7 +29,7 @@ import { macHealth48 } from './engines/mac-vision.js';
 import { resolveMerchant51 } from './brreg.js'; // prompt 51: butikknavn via org.nr. → kjent butikk → modellen
 import { lfm3Read72, lfm25Read72, lfm25Layout72, orderOcrByLayout72, ENGINE_LABELS72 } from './lfm.js'; // prompt 72: LFM-motorene (av som standard)
 
-export const STEP_NAMES48 = { A: 'Tolket på enheten', B: 'Enhetens OCR + lokal modell', C: 'Mac Vision + lokal modell', T: 'Tesseract + lokal modell', V: 'Visjonsmodell (ingen OCR)', L: 'Mac Vision + layout (LFM2.5) + lokal modell' };
+export const STEP_NAMES48 = { P: 'Apple Vision', A: 'Tolket på enheten', B: 'Enhetens OCR + lokal modell', C: 'Mac Vision + lokal modell', T: 'Tesseract + lokal modell', V: 'Visjonsmodell (ingen OCR)', L: 'Mac Vision + layout (LFM2.5) + lokal modell' };
 export const VISION_LABEL55 = 'visjonsmodell (ingen OCR)';
 let visionImpl55 = null;
 /** Bare for tester: ({image, mime, prompt, system, schema, feedback}) → {data, model}. */
@@ -204,6 +206,23 @@ export async function runChain48({ image, mime, smallImage = null, deviceOcr = n
     e.ms = Date.now() - t0;
   }
 
+  // Les lokalt før modellkøen. Ved uklar tekst får Strata fortsatt hele bildet.
+  let apple = null;
+  if (!passed && strata && cfg.macOcr && image && !visionImpl55 && /^image\/(jpeg|png|webp)$/i.test(mime)) {
+    const t = Date.now();
+    const scan = await appleRead(image, signal).catch(() => null);
+    signal?.throwIfAborted();
+    if (scan) {
+      apple = {source:'mac_vision',rows:scan.rows,full_text:scan.rows.join('\n'),lines:[],ms:Date.now()-t};
+      const candidate = scan.sure && simpleReceipt(scan.rows);
+      const v = candidate && validateReceipt48(candidate, {ocrText:apple.full_text,categories});
+      if (v?.ok && v.checks?.sumOk && v.checks?.totalVerified && !v.warnings.length) {
+        cands.push({step:'P',v,ocr:apple,engine:'mac_vision',model:'Apple Vision',provider:'mac_vision',order:cands.length});
+        passed = 'P';
+      }
+      entry('P',{engine:'mac_vision',status:passed?'ok':'compare',ms:apple.ms});
+    }
+  }
   // Foretrekk et validert enhetsresultat. Ved feil fra Strata beholdes lokal OCR.
   if (!passed && strata && image && (smallImage || /^image\/(jpeg|png|webp)$/i.test(mime))) await readVision();
 
@@ -306,7 +325,7 @@ export async function runChain48({ image, mime, smallImage = null, deviceOcr = n
   let v = pick?.v ?? null;
   // Prompt 51 (Del C): butikknavnet – org.nr. i OCR-teksten (lokal kopi av Enhetsregisteret / lært navn) → kjent butikk → modellen.
   let merchant51 = null;
-  const ocrUsed = pick?.ocr ?? bestOcr;
+  const ocrUsed = pick?.ocr ?? (pick?.step === 'V' ? apple : null) ?? bestOcr;
   if (v?.receipt) {
     try {
       const m = resolveMerchant51({ user, receipt: v.receipt, ocrText: ocrUsed ? ocrText48(ocrUsed) : '', receiptId });
@@ -315,17 +334,27 @@ export async function runChain48({ image, mime, smallImage = null, deviceOcr = n
       v = { ...v, receipt: { ...v.receipt, merchant: m.merchant ?? v.receipt.merchant, org_number: m.org_number ?? v.receipt.org_number ?? null } };
     } catch (e) { log('butikk', `oppslaget feilet: ${e.message}`); }
   }
+  if (apple && v?.receipt && ['P','V'].includes(pick?.step)) {
+    const suggestion = suggestCategory(user,v.receipt,categories,receiptId,db);
+    if (suggestion) v.receipt.category_suggestion = suggestion;
+    const totals = totalCandidates48(apple.full_text);
+    if (totals.length && !totals.some(x=>sameTotal(x,v.receipt.total))) {
+      uncertainExtra.push('total');
+      v.warnings.push('Apple Vision og Strata fant ulike beløp. Kontroller totalen.');
+      passed = null;
+    }
+  }
   const uncertain = [...new Set([...(v?.failed_fields ?? ['merchant', 'date', 'total', 'items']), ...uncertainExtra])];
   let confidence = v?.confidence ?? 'low';
   if (confidence === 'high' && uncertainExtra.length) confidence = 'medium';
   // Prompt 55: lest uten OCR (bare visjonsmodellen) → aldri «høy» sikkerhet, og totalen regnes som usikker.
   if (pick?.step === 'V') { if (confidence === 'high') confidence = 'medium'; if (!uncertain.includes('total')) uncertain.push('total'); }
-  const label = !pick ? null : pick.step === 'A' ? (client?.platform === 'android' ? 'Android' : 'iPhone') : pick.step === 'B' ? (deviceOcr?.source === 'android_mlkit' ? 'Android + Glimt' : 'iPhone + Glimt') : pick.step === 'C' ? 'Mac' : pick.step === 'L' ? 'Mac + layout' : pick.step === 'T' ? 'Glimt (Tesseract)' : pick.step === 'V' ? (strata ? 'Strata · bilde' : VISION_LABEL55) : 'Lokal AI';
+  const label = !pick ? null : pick.step === 'P' ? 'Apple Vision' : pick.step === 'A' ? (client?.platform === 'android' ? 'Android' : 'iPhone') : pick.step === 'B' ? (deviceOcr?.source === 'android_mlkit' ? 'Android + Glimt' : 'iPhone + Glimt') : pick.step === 'C' ? 'Mac' : pick.step === 'L' ? 'Mac + layout' : pick.step === 'T' ? 'Glimt (Tesseract)' : pick.step === 'V' ? (strata ? 'Strata · bilde' : VISION_LABEL55) : 'Lokal AI';
   return {
     receipt: v?.receipt ?? null, confidence, failed_fields: v?.failed_fields ?? [], feil: v?.feil ?? (v ? [] : ['Ingen steg ga en tolkning']), uncertain_fields: uncertain, errors: v?.errors ?? ['Ingen steg ga et resultat'], warnings: v?.warnings ?? [],
     checks: v?.checks ?? null, pipeline, used: pick?.step ?? null, passed: !!passed && pick?.step === passed, engine: pick?.engine ?? null, provider: pick?.provider ?? null, model: pick?.model ?? null, label,
     ocr: ocrUsed, compare, macError: macErr, seconds: (Date.now() - t00) / 1000, merchant51,
-    ...(pick?.step === 'V' ? { noOcr: true, visionOnly: true } : noOcr55 && !visionUsed ? { noOcr: true } : {}),
+    ...(pick?.step === 'V' && !apple ? { noOcr: true, visionOnly: true } : noOcr55 && !visionUsed ? { noOcr: true } : {}),
   };
 }
 
