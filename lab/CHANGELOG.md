@@ -2,11 +2,14 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
-## [5.10.36] – 20.12.2026 · Kalender på iPhone, iPad og Android
+## [5.10.37] – 20.12.2026 · Kalender på iPhone, iPad og Android
 - Sidemenyen er smalere og går helt opp bak statuslinjen. I Android kan du velge visning direkte fra toppmenyen. «I dag» og dagens dato har fått rød bakgrunn.
 - Dagsplanen i månedsvisningen er valgfri og av som standard. Innstillinger ligger nederst i sidemenyen. Trykk på profilbildet ved siden av søk for å se Skjold Cloud-kontoen. Innstillinger fyller hele skjermen, med søk på begge plattformer.
 - Skjold Cloud-profilen har fått en femfarget ring og en egen meny. Skjold-appene åpnes fra de ni prikkene.
 - På åpen Fold vises innstillingene i to kolonner. I dagvisningen ligger tidslinjen til venstre og hendelsene til høyre. Trykk på en hendelse for å vise detaljene i høyrefeltet. Ny hendelse og redigering har fått vannrette kalendervalg. På Android kan «Fyll ut» tolke en kort beskrivelse lokalt før du lagrer.
+
+## [5.10.36] – 20.12.2026 · Raskere svar fra Strata
+- I rask modus velger Glimt verktøy med lokale regler. Strata kan begynne å svare med én gang. Du kan fortsatt velge nettsøk eller slå på tenkemodus.
 
 ## [5.10.35] – 20.12.2026 · Raskere kvitteringer
 - «Legg i Økonomi» gjenbruker kvitteringen fra Glimt. Flere trykk på samme vedlegg gir én post til gjennomgang. Strata bruker en kortere feltbeskrivelse og kontrollerer fortsatt hele svaret.

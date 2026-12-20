@@ -1,3 +1,4 @@
+import { gjenkjenn, ocrAktiv } from './ocr.js';
 import { objektfarger } from './motivsok.js';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -37,7 +38,7 @@ import { stabelJobb } from './stabler.js';
  * Stabler: jobben «stack» kjøres for hvert bilde etter miniatyrene (og etter CLIP, som ligger før i køen). Den samler
  * like bilder tatt rett etter hverandre bak ett forsidebilde (stabler.ts). Den trenger ikke ML: uten CLIP brukes dHash.
  */
-export const JOB_TYPES = ['metadata', 'thumbnail', 'video', 'transcode', 'live', 'faces', 'objects', 'clip', 'face-cluster', 'library-scan', 'auto-deling', 'stack'] as const;
+export const JOB_TYPES = ['metadata', 'thumbnail', 'video', 'transcode', 'live', 'ocr', 'faces', 'objects', 'clip', 'face-cluster', 'library-scan', 'auto-deling', 'stack'] as const;
 export type JobType = (typeof JOB_TYPES)[number];
 const MAX_ATTEMPTS = 5;
 const PRI_VISNING = 5;
@@ -51,6 +52,7 @@ const STATUS_COL: Partial<Record<JobType, string>> = {
   transcode: 'video_at',
   live: 'live_at',
   faces: 'faces_at',
+  ocr: 'ocr_at',
   objects: 'objects_at',
   clip: 'clip_at',
   stack: 'stack_at',
@@ -60,7 +62,7 @@ const ML_JOBS = new Set<JobType>(['faces', 'objects', 'clip']);
 /** Hvilke bilder og videoer en jobbtype gjelder (SQL med «a» som assets). Videodelen av levende bilder får ikke ML. */
 function typeFilterFor(type: JobType): string {
   return type === 'video' || type === 'transcode' ? `AND a.type = 'video'`
-    : type === 'live' || type === 'stack' ? `AND a.type = 'image'`
+    : type === 'live' || type === 'ocr' || type === 'stack' ? `AND a.type = 'image'`
     : ML_JOBS.has(type) ? `AND NOT EXISTS (SELECT 1 FROM assets lp WHERE lp.live_photo_video_id = a.id)`
     : '';
 }
@@ -338,6 +340,14 @@ export class JobQueue {
       case 'live':
         await this.live(asset);
         break;
+      case 'ocr': {
+        if (!ocrAktiv || asset.type !== 'image') return;
+        const resultat = await gjenkjenn(await this.previewOf(asset));
+        await sql.query(`INSERT INTO asset_ocr (asset_id,tekst,ord) VALUES ($1,$2,$3::jsonb)
+          ON CONFLICT (asset_id) DO UPDATE SET tekst=excluded.tekst,ord=excluded.ord`,
+          [asset.id,resultat.tekst,JSON.stringify(resultat.ord)]);
+        break;
+      }
       case 'faces':
         await this.faces(asset);
         await planleggDeling(this.ctx, asset.owner_id);
@@ -444,6 +454,7 @@ export class JobQueue {
     }
     // Stabler: etter CLIP i køen (samme prioritet, lagt inn etter), så likheten kan bruke CLIP når den finnes.
     if (a.type === 'image' && !sourceOverride) await this.enqueue('stack', a.id);
+    if (ocrAktiv && a.type === 'image') await this.enqueue('ocr',a.id,undefined,-5);
     if (sourceOverride) await this.markDone(a.id, 'thumbnail');
   }
 

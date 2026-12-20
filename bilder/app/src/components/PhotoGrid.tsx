@@ -7,7 +7,7 @@ import Animated, { runOnJS, useAnimatedRef, useAnimatedScrollHandler, useSharedV
 import { Pressable } from './Trykk';
 import { router } from 'expo-router';
 import { bucketLabel, dayKey, dayLabel, monthHeading } from '../format';
-import { useColumns, type Rutenettvalg } from '../grid';
+import { setGridLevel, useColumns, type Rutenettvalg } from '../grid';
 import { grupperBilder, gruppeNokkel, periodeEtikett, radplan, velgUtvalgte, type Utforming } from '../utforming';
 import { Glass } from './Glass';
 import { select, setViewerList, settHeroKilde, useAlleValgt, useErValgt, useVelgModus, type HeroRect } from '../store';
@@ -19,7 +19,9 @@ import type { Asset, TimelinePreview } from '../types';
 import { FastScroller, RAIL_W, type ScrollMark } from './FastScroller';
 import { Icon } from './Icon';
 import { androidOppsett, ipadOppsettMulig, useBottomInset } from './layout';
-import { PinchGrid } from './PinchGrid';
+import { treffVed } from '../draVelg';
+import { klypePosisjon } from '../klyp';
+import { PinchGrid, useKlyp } from './PinchGrid';
 import { Image } from 'expo-image';
 import { AssetImage, Thumb } from './Thumb';
 import { T } from './ui';
@@ -477,6 +479,16 @@ export function PhotoGrid({ toppTrykk, panel, buckets, lastVindu, top, topHeight
   const laas = useRef<{ y: number; til: number } | null>(null);
   const forrige = useRef({ marks, total });
 
+  const klypeAnker = useRef<{ id: string | null; andel: number; y: number; cell: number } | null>(null);
+  const klyp = useKlyp(width, height, rulleY, (nivaa, x, y, offset) => {
+    const synlige = treffRader(fraLayout.current, offset, offset + height);
+    const rad = synlige.find(r => offset + y >= r.y && offset + y < r.y + r.h);
+    const topp = rad ? rad.y + rad.topp : offset + y;
+    const id = treffVed(synlige, x, Math.max(topp, offset + y), cell);
+    klypeAnker.current = { id, andel: Math.max(0, (offset + y - topp) / cell), y, cell };
+    setGridLevel(nivaa);
+  });
+
   const paaRull = (y: number) => {
     if (drarSpor.current) return;
     // En gammel hendelse fra før vi flyttet listen, skal ikke flytte ankeret.
@@ -513,6 +525,29 @@ export function PhotoGrid({ toppTrykk, panel, buckets, lastVindu, top, topHeight
       // Når en måned får nøyaktig høyde, må også et stillestående grep beholde andelen.
       pos.current!.set(grepAndel.current * Math.max(0, total - height));
       return;
+    }
+    const grep = klypeAnker.current;
+    if (grep && grep.cell !== cell) {
+      klypeAnker.current = null;
+      klyp.land(grep.cell / cell);
+      const id = grep.id;
+      const i = id ? rows.findIndex(r =>
+        r.kind === 'assets' ? r.assets.some(a => a.id === id) :
+        r.kind === 'line' ? r.segments.some(g => g.ids.includes(id)) :
+        r.kind === 'blokk' && (r.stor.id === id || r.sma.some(a => a.id === id))) : -1;
+      if (id && i >= 0) {
+        const rad = treffRader(fraLayout.current, offsets[i], offsets[i]).find(r => r.deler.some(d => d.ids.includes(id)));
+        if (rad) {
+          const y = klypePosisjon(rad.y + rad.topp, grep.andel, cell, grep.y, total - height);
+          anker.current = ankerFor(marks, total, y);
+          laas.current = { y, til: Date.now() + 250 };
+          list.current?.scrollToOffset({ offset: y, animated: false });
+          pos.current!.set(y);
+          rulleY.value = y;
+          dra.synk(y);
+          return;
+        }
+      }
     }
     if (f.marks === marks && f.total === total) return;
     const a = anker.current;
@@ -601,7 +636,7 @@ export function PhotoGrid({ toppTrykk, panel, buckets, lastVindu, top, topHeight
   [mobil, rulleY, sporAndel, sporFlyttet]);
 
   const panelGest = panel?.gest;
-  const gest = useMemo(() => panelGest ? Gesture.Race(panelGest, dra.gest) : dra.gest, [panelGest, dra.gest]);
+  const gest = useMemo(() => panelGest ? Gesture.Race(klyp.gest, panelGest, dra.gest) : Gesture.Race(klyp.gest, dra.gest), [klyp.gest, panelGest, dra.gest]);
   if (!buckets.length && emptyView) {
     const tom = <View collapsable={false} style={{ flex: 1 }}>{top ? <View style={{ height: panel ? undefined : topHeight }}>{top}</View> : null}{emptyView}</View>;
     return panel ? <GestureDetector gesture={panel.gest}>{tom}</GestureDetector> : tom;
@@ -638,7 +673,9 @@ export function PhotoGrid({ toppTrykk, panel, buckets, lastVindu, top, topHeight
         {/* Web: nettleseren ruller fortsatt loddrett med fingeren (touch-action). */}
         <GestureDetector gesture={gest} touchAction={panel ? 'none' : 'pan-y'}>
         <View ref={flate} style={{ flex: 1 }} collapsable={false} onLayout={maalFlate}>
+          <Animated.View style={[{ flex: 1 }, klyp.stil]}>
           {panel && Platform.OS !== 'web' ? <GestureDetector gesture={panel.liste}>{innhold}</GestureDetector> : innhold}
+          </Animated.View>
         </View>
         </GestureDetector>
       </PinchGrid>

@@ -1,3 +1,4 @@
+import Animated from 'react-native-reanimated';
 import { memo, useMemo, useState } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Pressable } from './Trykk';
@@ -73,7 +74,11 @@ export const Thumb = memo(function Thumb({ asset, size, selecting, selected, onP
       accessibilityState={{ selected }}
       style={(st) => [{ width: size, height: size, padding: gap / 2 }, (st as { hovered?: boolean }).hovered && !selecting && { opacity: 0.88 }]}
     >
-      <View style={[s.inner, selected && s.innerSel]}>
+      <Animated.View style={[s.inner, {
+        transitionProperty: ['transform', 'borderRadius'], transitionDuration: selected ? 155 : 185,
+        transitionTimingFunction: 'ease-out', transform: [{ scale: selected ? 0.89 : 1 }],
+        borderRadius: selected ? Math.min(size * 0.14, 22) : 0,
+      }]}>
         <AssetImage direkte={!stor} id={asset.id} thumbhash={asset.thumbhash} kind={stor ? 'preview' : 'thumb'} />
         {asset.type === 'video' ? (
           <View style={s.video}>
@@ -84,25 +89,22 @@ export const Thumb = memo(function Thumb({ asset, size, selecting, selected, onP
         {asset.isFavorite && !selecting ? (
           <View style={s.fav}><Icon name="heart" size={14} color="#fff" fill="#fff" strokeWidth={1.4} /></View>
         ) : null}
-        {selecting ? (
+      </Animated.View>
+      {selecting ? (
           <View style={[s.check, selected && s.checkOn]}>
-            {selected ? <Icon name="check" size={14} color={colors.bgDeep} strokeWidth={2.6} /> : null}
+            {selected ? <Icon name="check" size={14} color="#142c50" strokeWidth={2.6} /> : null}
           </View>
         ) : null}
-        {selected ? <View pointerEvents="none" style={s.selTint} /> : null}
-      </View>
+
     </Pressable>
   );
 });
 
 const s = StyleSheet.create({
   inner: { flex: 1, backgroundColor: colors.card2, overflow: 'hidden' },
-  innerSel: { transform: [{ scale: 0.88 }], borderRadius: 8, borderWidth: 2, borderColor: colors.goldDeep },
   video: { position: 'absolute', top: 5, right: 6, flexDirection: 'row', alignItems: 'center', gap: 4 },
   shadow: { textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3, color: '#fff' },
   fav: { position: 'absolute', left: 6, bottom: 6 },
   check: { position: 'absolute', top: 6, left: 6, width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: '#fff', backgroundColor: 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' },
-  // Valgmerket i Skjold-gull (felles merkevare).
-  checkOn: { backgroundColor: colors.gold, borderColor: colors.gold },
-  selTint: { ...StyleSheet.absoluteFill, backgroundColor: colors.goldSoft },
+  checkOn: { backgroundColor: '#a8c7fa', borderColor: '#a8c7fa' },
 });

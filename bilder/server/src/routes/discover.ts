@@ -134,6 +134,7 @@ export function discoverRoutes(f: FastifyInstance, app: App) {
     if (text && !plan.bareNavn) {
       const like = p(`%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
       textMatch = `COALESCE(a.original_name ILIKE ${like} OR a.city ILIKE ${like} OR a.country ILIKE ${like} OR a.description ILIKE ${like}
+        OR EXISTS (SELECT 1 FROM asset_ocr ocr WHERE ocr.asset_id=a.id AND replace(ocr.tekst, chr(10), ' ') ILIKE ${like})
         OR EXISTS (SELECT 1 FROM asset_tags at JOIN tags t ON t.id = at.tag_id WHERE at.asset_id = a.id AND t.name ILIKE ${like})
         OR EXISTS (SELECT 1 FROM objects o WHERE o.asset_id = a.id AND o.score >= 0.4 AND (o.label ILIKE ${like} OR o.label_en ILIKE ${like}))
         OR EXISTS (SELECT 1 FROM faces f JOIN people pe ON pe.id = f.person_id WHERE f.asset_id = a.id AND pe.owner_id=$1 AND NOT pe.is_hidden AND pe.folder_id IS NULL AND ${PERSON_MATCH('pe', like)}), false)`;

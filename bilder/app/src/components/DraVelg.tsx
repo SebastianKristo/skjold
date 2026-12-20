@@ -72,6 +72,7 @@ export function useDraVelg(o: DraOppsett) {
   const fy = useSharedValue(0);
   const autoPaa = useSharedValue(false);
   const autoY = useSharedValue(0);
+  const fart = useSharedValue(0);
   const hoyde = useSharedValue(o.hoyde);
   const bunn = useSharedValue(o.bunn);
   const maksY = useSharedValue(Math.max(0, o.total - o.hoyde));
@@ -104,11 +105,14 @@ export function useDraVelg(o: DraOppsett) {
   const ramme = useFrameCallback((f) => {
     'worklet';
     if (!aktiv.value) return;
-    const v = kantFart(fy.value, hoyde.value, SONE, MAKS_FART, bunn.value + SONE);
-    if (!v) { autoPaa.value = false; return; }
-    if (!autoPaa.value) { autoPaa.value = true; autoY.value = rulleY.value; }
+    const maal = kantFart(fy.value, hoyde.value, SONE, MAKS_FART, bunn.value + SONE);
+    if (!maal) { autoPaa.value = false; fart.value = 0; return; }
+    if (!autoPaa.value) { autoPaa.value = true; autoY.value = rulleY.value; fart.value = 0; }
     const dt = Math.min(0.05, (f.timeSincePreviousFrame ?? 16) / 1000);
-    const ny = Math.max(0, Math.min(maksY.value, autoY.value + v * dt));
+    // Samme akselerasjon på 60 og 120 Hz. Stopp med én gang fingeren snur.
+    if (fart.value * maal < 0) fart.value = 0;
+    fart.value += (maal - fart.value) * (1 - Math.exp(-dt / 0.085));
+    const ny = Math.max(0, Math.min(maksY.value, autoY.value + fart.value * dt));
     if (ny === autoY.value) return;
     autoY.value = ny;
     scrollTo(liste, 0, ny, false);
@@ -187,9 +191,9 @@ export function useDraVelg(o: DraOppsett) {
         fy.value = e.y;
         runOnJS(flytt)(e.x, e.y + naaY());
       })
-      .onFinalize((_e, ok) => {
+      .onEnd(() => {
         'worklet';
-        if (ok || aktiv.value) runOnJS(slutt)();
+        runOnJS(slutt)();
       });
     // Velg-modus: vannrett dra over rutene uten å holde inne (Apple Bilder). Gir seg ved loddrett bevegelse.
     const side = Gesture.Pan()
@@ -215,9 +219,9 @@ export function useDraVelg(o: DraOppsett) {
         fy.value = e.y;
         runOnJS(flytt)(e.x, e.y + naaY());
       })
-      .onFinalize((_e, ok) => {
+      .onEnd(() => {
         'worklet';
-        if (ok || aktiv.value) runOnJS(slutt)();
+        runOnJS(slutt)();
       });
     return Gesture.Race(hold, side);
   }, [o.velgModus, aktiv, autoPaa, autoY, fx, fy, rulleY, start, flytt, slutt]);

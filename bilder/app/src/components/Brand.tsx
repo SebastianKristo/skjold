@@ -37,7 +37,7 @@ export function Wordmark({ size = 18, mark = true, markScale = 1.25 }: { size?: 
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: size * 0.5 }} accessible accessibilityRole="header" accessibilityLabel="Skjold Bilder">
       {mark ? <BilderMark size={size * markScale} /> : null}
-      <Text style={{ fontFamily: fonts.extrabold, fontSize: size, letterSpacing: -size * 0.03, color: colors.text, includeFontPadding: false }}>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1, fontFamily: fonts.extrabold, fontSize: size, letterSpacing: -size * 0.03, color: colors.text, includeFontPadding: false }}>
         Skjold <Text style={{ color: colors.accent }}>Bilder</Text>
       </Text>
     </View>

@@ -16,8 +16,9 @@ RUN npm run build && npm prune --omit=dev
 FROM node:22-alpine
 # ffmpeg: video (h264-proxy og stillbilde). exiftool (perl): EXIF og GPS.
 # heif-convert (libheif-tools): HEIC-bilder fra iPhone, som sharp ikke kan lese selv.
-RUN apk add --no-cache ffmpeg exiftool perl libheif-tools tzdata ca-certificates \
+RUN apk add --no-cache tesseract-ocr tesseract-ocr-data-nor tesseract-ocr-data-eng tesseract-ocr-data-osd ffmpeg exiftool perl libheif-tools tzdata ca-certificates \
  && mkdir -p /data/upload /srv/web && chown -R node:node /data
+ENV BILDER_OCR=1
 ENV NODE_ENV=production \
     PORT=2283 \
     UPLOAD_DIR=/data/upload \

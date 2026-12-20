@@ -8,7 +8,7 @@ import {
   backgroundAvailable, cancelBackup, enableBackup, lyttRest, resetBackup, restDetaljer, runBackup, saveSettings, useBackupStatus,
 } from '../../../src/backup/engine';
 import { albumTekst, albumTilstand, trykkAlbum, type AlbumValg, type RestRad } from '../../../src/backup/fremdrift';
-import { adresseTekst, statusTekst } from '../../../src/backup/nett';
+import { adresseTekst, statusTekst, ventetekst } from '../../../src/backup/nett';
 import { setUseLocal, sjekkLokal, useLokal } from '../../../src/lokal';
 import { Icon } from '../../../src/components/Icon';
 import { Button, Card, Header, IconButton, Kicker, Loading, Page, Progress, Row, T, Toggle } from '../../../src/components/ui';
@@ -80,7 +80,12 @@ function PhoneBackup() {
     setVisAlbum(true);
   };
 
-  useEffect(() => { void sjekkLokal(); }, []);
+  useEffect(() => {
+    void sjekkLokal(true);
+    if (b.enabled && b.state === 'waiting' && (b.message === 'Venter på Wi-Fi' || b.message === 'Venter på nett')) {
+      void runBackup();
+    }
+  }, []);
   const adresse = adresseTekst(l.useLocal ? l.aktiv : null, api.serverUrl);
   const adresseUnder = l.sjekker
     ? 'Ser etter serveren på dette nettet …'
@@ -131,7 +136,7 @@ function PhoneBackup() {
               </View>
             </>
           ) : !b.enabled ? <T size={14} color={colors.silver} style={s.sentrert}>Slå på automatisk backup for å starte.</T> : null}
-          {b.enabled && b.message ? <T selectable size={13} color={feil ? colors.gold : colors.silver}>{b.message}</T> : null}
+          {b.enabled && b.message ? <T selectable size={13} color={feil ? colors.gold : colors.silver}>{ventetekst(b.message,l.nett)}</T> : null}
           {running && b.current ? (
             <View style={{ gap: 6, width: '100%' }}>
               <T size={13} numberOfLines={1}>{b.current.steg ?? 'Laster opp'} {b.current.name}</T>

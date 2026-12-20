@@ -1,5 +1,6 @@
 import ExpoModulesCore
 import UIKit
+import Network
 
 /// «Del» i Skjold Bilder: systemets delingsark med selve filene (bilder og videoer i appens hurtigbuffer).
 /// Med fil-adresser vises «Arkiver bilde/video», AirPlay, AirDrop, Meldinger og de andre appene, også for flere filer.
@@ -7,6 +8,30 @@ import UIKit
 public class SkjoldDelModule: Module {
   public func definition() -> ModuleDefinition {
     Name("SkjoldDel")
+
+    // Expo kan returnere UNKNOWN når en VPN-tunnel ligger foran Wi-Fi.
+    // Sjekk transporten på den aktive ruten, aldri bare om Wi-Fi er slått på.
+    AsyncFunction("nettTransport") { (promise: Promise) in
+      let monitor = NWPathMonitor()
+      let queue = DispatchQueue(label: "no.kristo.bilder.nett")
+      monitor.pathUpdateHandler = { path in
+        guard monitor.pathUpdateHandler != nil else { return }
+        monitor.pathUpdateHandler = nil
+        monitor.cancel()
+        if path.status != .satisfied { promise.resolve("NONE") }
+        else if path.usesInterfaceType(.cellular) { promise.resolve("CELLULAR") }
+        else if path.usesInterfaceType(.wifi) { promise.resolve("WIFI") }
+        else if path.usesInterfaceType(.wiredEthernet) { promise.resolve("ETHERNET") }
+        else { promise.resolve("UNKNOWN") }
+      }
+      monitor.start(queue: queue)
+      queue.asyncAfter(deadline: .now() + 3) {
+        guard monitor.pathUpdateHandler != nil else { return }
+        monitor.pathUpdateHandler = nil
+        monitor.cancel()
+        promise.resolve("UNKNOWN")
+      }
+    }
 
     // typer brukes på Android. Her leser delingsarket typen ut fra endelsen, som appen alltid setter riktig.
     AsyncFunction("delFiler") { (stier: [URL], typer: [String], tittel: String?, promise: Promise) in

@@ -813,7 +813,10 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
   // Huskeliste på «hvem er statsminister i England»). «Nettsøk»-knappen (b.webSearch) tvinger web.
   // Prompt 55: med bilde i meldingen er veien allerede valgt (kvittering/dokument/visjon) – bare regelen, ingen LLM-ruting. Ruteren
   // gikk til «AI-søk» (llama3.2:3b) og ga et ekstra modellbytte (qwen3 ↔ llama3.2 ↔ qwen2.5vl med OLLAMA_MAX_LOADED_MODELS=1).
-  const route = b.noTools ? { tools: ['none'], query: '', via: 'av', ms: 0 } : await routeTools(routeTextOf(history), { user: u, forceWeb: !!b.webSearch, localOnly: m.kind !== 'sky', useLlm: !isMock() && !hasImg50 }).catch(() => ({ tools: ['none'], query: '', via: 'feil', ms: 0 }));
+  // Strata har én kø. I rask modus bruker vi de lokale verktøyreglene
+  // slik at en egen modellrunde for ruting ikke blokkerer selve svaret.
+  const useLlm = !isMock() && !hasImg50 && (m.provider !== 'strata' || s.think);
+  const route = b.noTools ? { tools: ['none'], query: '', via: 'av', ms: 0 } : await routeTools(routeTextOf(history), { user: u, forceWeb: !!b.webSearch, localOnly: m.kind !== 'sky', useLlm }).catch(() => ({ tools: ['none'], query: '', via: 'feil', ms: 0 }));
   // Prompt 46 (GLIMT46): Nettsøk av (webSearch:false fra appene) = ingen nettkall i det hele tatt – heller ikke vårt eget søk eller
   // Open WebUIs (features.web_search:false, tool_ids:[] i hvert kall, se ai-gate owuiBody). Ville rutingen søke, sier Glimt fra.
   const webOff = b.webSearch === false;

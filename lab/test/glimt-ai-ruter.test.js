@@ -54,7 +54,7 @@ const GETS = [
   ['/api/admin/voxcpm57/health', '200 403 403 401', 'voices voxcpm'],
   ['/api/admin/whisper54/config', '200 403 403 401', 'keySet url'],
   ['/api/admin/whisper54/health', '200 403 403 401', 'engines nbwhisper'],
-  ['/api/ai/backend', '200 200 200 401', 'effective mode note ollama openwebui thinkLeaks web webProviders', 'admin effective mode note ollama openwebui'],
+  ['/api/ai/backend', '200 200 200 401', 'effective mode note ollama openwebui sharedStrata strata thinkLeaks web webProviders', 'admin effective mode note ollama openwebui strata'],
   ['/api/ai/gate', '200 200 200 401', 'concurrency current hold loaded paused running waiting'],
   ['/api/ai/import/sources', '200 200 200 401', 'chunkBytes maxBytes sources'],
   ['/api/ai/import/x', '404 404 404 401', ''],

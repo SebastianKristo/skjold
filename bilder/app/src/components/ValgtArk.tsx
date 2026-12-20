@@ -1,3 +1,4 @@
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useEffect, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
@@ -65,7 +66,7 @@ export function ValgtArk({ ids, actions }: { ids: string[]; actions: SelAction[]
   const nytt = async () => { kjenn(); await A.createAlbum(ids); select.clear(); };
 
   return (
-    <View pointerEvents="box-none" style={s.plass}>
+    <Animated.View entering={FadeInDown.duration(190)} pointerEvents="box-none" style={s.plass}>
       <Glass strong radius={30} style={[s.ark, { paddingBottom: insets.bottom + 10 }]}>
         <View style={s.grep} />
         <View style={s.rad}>
@@ -109,7 +110,7 @@ export function ValgtArk({ ids, actions }: { ids: string[]; actions: SelAction[]
           </View>
         ) : null}
       </Glass>
-    </View>
+    </Animated.View>
   );
 }
 

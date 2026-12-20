@@ -252,6 +252,14 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   stackRoutes(f, app);
   await registerWeb(f, config.webDir, VERSION);
 
+  if (config.startWorker && process.env.BILDER_OCR === '1') {
+    await sql.query(`INSERT INTO jobs (type, asset_id, priority)
+      SELECT 'ocr', a.id, -5 FROM assets a JOIN asset_files af ON af.asset_id=a.id AND af.kind='preview'
+      LEFT JOIN asset_job_status s ON s.asset_id=a.id
+      WHERE a.type='image' AND NOT a.is_trashed AND NOT a.is_offline AND s.ocr_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.type='ocr' AND j.asset_id=a.id AND j.status='failed')
+      ON CONFLICT DO NOTHING`);
+  }
   if (config.startWorker) jobs.start();
   const stopCron = config.startWorker ? startLibraryCron(ctx) : () => {};
   const trashTimer = setInterval(async () => {

@@ -20,7 +20,7 @@ WORKDIR /app
 COPY app/package.json app/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY app ./
-RUN npx expo export --platform web --output-dir dist
+RUN BILDER_WEB_BUILD=1 npx expo export --platform web --output-dir dist
 
 # ---- 2. Serveren (på glibc, som kjøre-imaget, så sharp får riktige binærfiler) ----
 FROM node:22-${DEBIAN}-slim AS server
@@ -90,12 +90,13 @@ RUN set -eux; \
     apt-get install -y --no-install-recommends -o Dpkg::Options::=--force-confold \
       "postgresql-${PG_MAJOR}" "postgresql-${PG_MAJOR}-pgvector" \
       python3 libstdc++6 tini zstd tzdata \
-      ffmpeg libimage-exiftool-perl libheif-examples; \
+      tesseract-ocr tesseract-ocr-nor tesseract-ocr-eng tesseract-ocr-osd ffmpeg libimage-exiftool-perl libheif-examples; \
     rm -rf /var/lib/postgresql/${PG_MAJOR} /etc/postgresql/${PG_MAJOR}; \
     command -v heif-convert || ln -s "$(command -v heif-dec)" /usr/local/bin/heif-convert; \
     rm -rf /var/lib/apt/lists/*; \
     mkdir -p /data/upload /srv/web /etc/skjold-bilder; chown node:node /data/upload
 
+ENV BILDER_OCR=1
 ENV LANG=en_US.utf8 \
     PATH=/usr/lib/postgresql/16/bin:$PATH \
     NODE_ENV=production \
