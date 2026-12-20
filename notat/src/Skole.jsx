@@ -3,7 +3,7 @@ import { fileUrl, uploadFile, openExternal } from './api.js';
 import { typer, semester, oversikt, velgSemester } from './skole.mjs';
 import './skole.css';
 
-const farger = ['#e5af69','#68b9ac','#a899ed','#e88b79','#76afe1'];
+import { Studieplan } from './Studieplan.jsx';
 const dato = d => new Date(d + 'T12:00:00').toLocaleDateString('nb-NO',{day:'numeric',month:'short',year:'numeric'});
 const navn = p => p.title || 'Uten tittel';
 
@@ -56,7 +56,7 @@ export function Skole({ id, pages, åpne, ny, oppdater, varsel }) {
   const [tabell, visTabell] = useState(false);
   const [søk, settSøk] = useState('');
   const endre = patch => oppdater(id,p => ({...p, skole:{...p.skole,...patch}}));
-  const { fag: alle, iFag, frister } = oversikt(pages,id);
+  const { fag: alle, iFag } = oversikt(pages,id);
   const arkiverte = s.arkiv || [];
   const medFag = new Set(alle.map(k => pages[k].skole.semester));
   const perioder = [...new Set([...medFag, semester()])].filter(t => arkiverte.includes(t) === arkiv);
@@ -65,16 +65,17 @@ export function Skole({ id, pages, åpne, ny, oppdater, varsel }) {
   const valgfritt = k => /^Valgfritt · /.test(pages[k].title);
   const antallValg = emner.filter(valgfritt).length;
   const poster = hjem ? emner.flatMap(iFag) : iFag(id);
-  const tidsplan = frister(hjem ? emner : [id]);
-  const treff = k => [pages[k].title,pages[k].skole.kode,pages[k].skole.lærer].join(' ').toLowerCase().includes(søk.trim().toLowerCase());
+
+  const treff = k => [pages[k].title,pages[k].skole.kode,pages[k].skole.lærer,pages[pages[k].parent]?.skole?.kode].join(' ').toLowerCase().includes(søk.trim().toLowerCase());
   const lagre = e => {
     e.preventDefault();
-    const { tittel, ...felt } = Object.fromEntries([...new FormData(e.currentTarget)].map(([k,v]) => [k,v.trim()]));
+    const { tittel, fagId, ...felt } = Object.fromEntries([...new FormData(e.currentTarget)].map(([k,v]) => [k,v.trim()]));
     if (!tittel || felt.semester === '' || felt.kode === '') return varsel('Fyll ut de obligatoriske feltene.');
     if (skjema === 'endre') oppdater(id,p => ({...p,title:tittel,skole:{...p.skole,...felt}}));
     else {
       if (fagfelt) sessionStorage.setItem('sk-sem-' + id, felt.semester);
-      ny(id,tittel,{type:felt.type || skjema,...felt});
+      if (hjem && !fagfelt && (!emner.includes(fagId) || pages[fagId].locked)) return varsel('Velg et tilgjengelig fag.');
+      ny(fagId || id,tittel,{type:felt.type || skjema,...felt});
     }
     settSkjema('');
   };
@@ -90,12 +91,20 @@ export function Skole({ id, pages, åpne, ny, oppdater, varsel }) {
     <div className="sk-linje sk-handlinger">
       {hjem ? <div className="sk-valg">{['Semester','Arkiv'].map((l,i) => <button key={l} aria-pressed={arkiv === !!i} onClick={() => {visArkiv(!!i); velg(''); settSøk('');}}>{l}</button>)}</div>
         : over && !over.trashed && <button onClick={() => åpne(page.parent)}>‹ {navn(over)}</button>}
+      {hjem && <div className="sk-linje sk-periode">{perioder.length > 0 && <select aria-label="Semester" value={periode} onChange={e => { settSøk(''); velg(e.target.value); sessionStorage.setItem('sk-sem-' + id,e.target.value); }}>{perioder.map(t => <option key={t}>{t}</option>)}</select>}
+        {!!antallValg && <small>{antallValg} valgfrie</small>}
+        {emner.length > 0 && !page.locked && <button onClick={() => {
+          endre({arkiv:arkiv ? arkiverte.filter(t => t !== periode) : [...arkiverte,periode]}); velg('');
+        }}>{arkiv ? 'Gjenopprett semester' : 'Arkiver semester'}</button>}</div>}
       {!hjem && !fag && <button disabled={page.locked} aria-pressed={!!s.ferdig} onClick={() => endre({ferdig:!s.ferdig})}>{s.ferdig ? '✓ Ferdig' : 'Merk ferdig'}</button>}
       {!page.locked && !skjema && <>{!hjem && <button onClick={() => settSkjema('endre')}>Rediger</button>}
         {(fag || (hjem && !arkiv)) && <button className="sk-ny" onClick={() => settSkjema(hjem ? 'fag' : 'forelesning')}>{hjem ? '+ Nytt fag' : '+ Ny side'}</button>}</>}
     </div>
     {skjema && !page.locked && <Skjema lagre={lagre} lukk={() => settSkjema('')}>
-      <strong>{rediger ? 'Rediger' : fagfelt ? 'Nytt fag' : 'Ny side i ' + navn(page)}</strong>
+      <strong>{rediger ? 'Rediger' : fagfelt ? 'Nytt fag' : hjem ? 'Ny side' : 'Ny side i ' + navn(page)}</strong>
+      {hjem && !fagfelt && <label>Fag<select required name="fagId" defaultValue={emner.length===1 ? emner[0] : ''}>
+        <option value="" disabled>Velg fag</option>{emner.map(k=><option disabled={pages[k].locked} key={k} value={k}>{pages[k].skole.kode} · {navn(pages[k])}</option>)}
+      </select></label>}
       {!fagfelt && !rediger && <select aria-label="Sidetype" name="type" value={skjema} onChange={e => settSkjema(e.target.value)}>{Object.entries(typer).map(([k,v]) => <option key={k} value={k}>{v}</option>)}</select>}
       <label>{fagfelt ? 'Fagnavn' : 'Tittel'}<input name="tittel" required defaultValue={rediger ? page.title : ''}/></label>
       {fagfelt ? <>
@@ -109,21 +118,9 @@ export function Skole({ id, pages, åpne, ny, oppdater, varsel }) {
       <div className="sk-linje"><button type="button" onClick={() => settSkjema('')}>Avbryt</button><button className="sk-ny">{rediger ? 'Lagre' : 'Opprett'}</button></div>
     </Skjema>}
     {hjem && <>
-      <div className="sk-linje sk-periode">{perioder.length > 0 && <select aria-label="Semester" value={periode} onChange={e => { velg(e.target.value); sessionStorage.setItem('sk-sem-' + id,e.target.value); }}>{perioder.map(t => <option key={t}>{t}</option>)}</select>}
-        {emner.length > 0 && !page.locked && <button onClick={() => {
-          endre({arkiv:arkiv ? arkiverte.filter(t => t !== periode) : [...arkiverte,periode]}); velg('');
-        }}>{arkiv ? 'Gjenopprett semester' : 'Arkiver semester'}</button>}</div>
       {!emner.length ? <p>{arkiv ? 'Ingen arkiverte semestre.' : 'Legg til det første faget ditt. Skriv inn et nytt semester når du oppretter et fag.'}</p> : <>
-        <div className="sk-linje"><h3>Fag · {emner.length}{antallValg > 0 && <small>{antallValg} valgfrie</small>}</h3><button onClick={() => visTabell(!tabell)}>{tabell ? 'Kort' : 'Tabell'}</button></div>
-        <input type="search" aria-label="Søk i semesteret" placeholder="Søk i fag, forelesere og sider" value={søk} onChange={e => settSøk(e.target.value)}/>
-        <div className={tabell ? 'sk-tabell' : 'sk-kort'}>{emner.filter(treff).map(k => {
-          const p = pages[k], info = p.skole, n = iFag(k), neste = frister([k])[0];
-          return <button key={k} style={{'--fag':farger[emner.indexOf(k)%farger.length]}} onClick={() => åpne(k)}>
-            <b>{info.kode}{valgfritt(k) && <em>Valgfritt</em>}</b><strong>{navn(p).replace(/^Valgfritt · /,'')}</strong><small>{[info.lærer, info.poeng && info.poeng + ' stp.'].filter(Boolean).join(' · ')}</small>
-            <small>{n.length} {n.length === 1 ? 'side' : 'sider'}{neste && ' · Neste frist ' + dato(pages[neste].skole.frist)}</small>
-          </button>;
-        })}</div>
-        {søk.trim() ? <><h3>Sidetreff</h3>{poster.filter(treff).map(rad)}</> : <><h3>Frister og eksamener</h3>{tidsplan.length ? tidsplan.map(rad) : <p>Ingen åpne frister.</p>}</>}
+        <Studieplan key={periode} pages={pages} emner={emner} iFag={iFag} åpne={åpne} rad={rad}
+          ny={!page.locked && !arkiv && settSkjema} treff={treff} søk={søk} settSøk={settSøk} tabell={tabell} visTabell={visTabell}/>
       </>}
     </>}
     {fag && <>

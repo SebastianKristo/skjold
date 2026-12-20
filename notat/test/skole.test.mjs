@@ -44,3 +44,17 @@ test('forelesning har redigerbare kapitler med egne kolonner og unike blokker', 
   assert.equal(new Set(ark.map(b => b.id)).size,ark.length);
   assert.equal(startblokker('notat',uid)[0].text,'');
 });
+
+import { fremdrift, skoledager } from '../src/skole.mjs';
+test('fremdrift teller øvinger og eksamener, ikke notater', () => {
+  const pages = {a:{skole:{type:'øving',ferdig:true}}, b:{skole:{type:'eksamen'}}, c:{skole:{type:'notat'}}};
+  assert.deepEqual(fremdrift(pages,['a','b','c']),{totalt:2,ferdig:1,prosent:50});
+  assert.equal(fremdrift(pages,['c']).prosent,null);
+});
+test('kalender har mandag først og tar med skuddår og årsskifte', () => {
+  const uke = skoledager(new Date(2027,0,1),false);
+  assert.equal(uke[0].getDay(),1);
+  assert.equal(uke[0].getFullYear(),2026);
+  assert.equal(uke[6].getDate(),3);
+  assert.ok(skoledager(new Date(2028,1,1),true).some(d=>d.getMonth()===1 && d.getDate()===29));
+});

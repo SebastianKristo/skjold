@@ -72,3 +72,54 @@
 .sk-handlinger > :first-child { margin-right:auto }
 .sk-handlinger > button:not(.sk-ny):not([aria-pressed=true]) { background:transparent; color:var(--text3); padding-inline:7px }
 .sk-handlinger > button:not(.sk-ny):hover { background:var(--s2) }
+
+/* Semesteroversikt */
+.sk-handlinger:has(.sk-periode) { justify-content:flex-start; margin-bottom:28px; gap:12px }
+.sk-handlinger .sk-valg { margin-right:0 }
+.sk-handlinger .sk-periode { margin:0 auto 0 0 }
+.sk form select { width:100%; display:block; color:var(--text); margin-top:4px }
+.sp { display:grid; grid-template-columns:180px minmax(0,1fr); gap:clamp(22px,3cqw,42px) }
+.sp aside,.sp-hoved { min-width:0 }
+.sp aside h3,.sp-verktøy { display:flex; align-items:center; min-height:46px; gap:8px; border-bottom:1px solid var(--line2); padding-bottom:8px }
+.sp h3 { font-size:19px; line-height:1.3 }
+.sp-verktøy input { margin-left:auto; width:min(48%,235px); font-size:14px; padding:7px 12px; min-height:36px }
+.sp-verktøy button { min-height:36px; padding:6px 12px }
+.sp-valg,.sp nav { display:flex; flex-direction:column; gap:5px; margin:14px 0 28px }
+.sp nav { border-top:1px solid var(--line2); padding-top:14px }
+.sp-valg button,.sp nav button { display:flex; align-items:center; justify-content:space-between; text-align:left; background:none; padding:9px 10px; white-space:nowrap; gap:8px }
+.sp-valg button { border-color:var(--line2) }
+.sp-valg button:hover,.sp nav button:hover { background:var(--s2) }
+.sp .sk-kort { grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr)); gap:14px; margin:18px 0 30px }
+.sp .sk-kort button { background:var(--s1); border-radius:15px; padding:0 14px 14px; gap:8px; overflow:hidden; min-height:0 }
+.sp .sk-kort button:hover { border-color:var(--fag) }
+.sp .sk-kort strong { font-size:17px; margin:0 }
+.sp .sk-kort b::before { display:none }
+.sp-bilde { width:calc(100% + 28px); margin:0 -14px 5px; height:106px; display:grid; place-items:center; color:color-mix(in srgb,var(--fag) 46%,var(--text)); background-color:color-mix(in srgb,var(--fag) 30%,var(--s1)); background-image:radial-gradient(color-mix(in srgb,currentColor 16%, transparent) .8px,transparent 1px); background-size:12px 12px }
+.sp-bilde svg { height:72px }
+.sp .sk-kort progress,.sp .sk-tabell progress { display:block; width:100%; height:5px; margin-top:9px; accent-color:var(--fag) }
+.sp-plan { margin-top:32px }
+.sp-faner { display:flex; gap:8px; margin:10px 0; border-bottom:1px solid var(--line2); overflow:auto }
+.sp-faner button,.sp-plan .sk-linje button { background:none; color:var(--muted2); padding:7px 10px; min-width:42px }
+.sp .sp-faner button[aria-pressed] { background:none; border-radius:0 }
+.sp .sp-faner button[aria-pressed=true] { border-bottom:2px solid currentColor; color:var(--text) }
+.sp-dager { display:grid; grid-template-columns:repeat(7,1fr); gap:1px; background:var(--line2); border:1px solid var(--line2); border-radius:12px; overflow:hidden; margin-bottom:12px }
+.sp-dager>* { background:var(--bg); padding:7px; text-align:center }
+.sp-dager span { min-height:62px }
+.sp-dager b { display:block; margin:2px auto; width:22px; background:var(--accent); color:var(--on-accent); border-radius:50%; font-size:13px }
+.sp-dager [aria-current] { background:var(--accent-bg); color:var(--accent-fg); font-weight:700 }
+.sp-utenfor { color:var(--muted) }
+@container (max-width:760px) {
+  .sp { display:block }
+  .sp aside h3 { display:none }
+  .sp nav,.sp-valg { flex-direction:row; overflow:auto; margin:6px 0 14px; padding:0; border:0 }
+  .sp aside button { flex:none }
+  .sp .sk-kort { grid-template-columns:repeat(auto-fill,minmax(min(100%,148px),1fr)); gap:10px }
+  .sp-bilde { height:78px }
+  .sp-bilde svg { height:55px }
+  .sp-verktøy input { font-size:16px; flex:1 }
+  .sp .sk-kort strong { font-size:16px }
+  .sp-dager>* { padding:5px 1px }
+  .sk-handlinger:has(.sk-periode) { margin-bottom:14px; gap:6px }
+  .sk-handlinger .sk-periode { order:1; width:100% }
+  .sk-handlinger .sk-valg { margin-right:auto }
+}
