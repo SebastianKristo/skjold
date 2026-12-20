@@ -100,7 +100,7 @@ const config: ExpoConfig = {
     backgroundColor: BG,
   },
   plugins: [
-    '../../sdk/android-login/withPasskey.js',
+    ...(process.env.MUSIKK_WEB_BUILD === '1' ? [] : ['../../sdk/android-login/withPasskey.js']),
     './scripts/withAndroidPlaylist.cjs',
     'expo-router',
     'expo-notifications',

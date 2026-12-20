@@ -25,7 +25,7 @@ RUN node -e 'for (const [name,p] of Object.entries(require("./package-lock.json"
 # ---- 2. Bygg web-appen (Expo) ----
 FROM --platform=$BUILDPLATFORM node:22-alpine AS web-build
 WORKDIR /src/app
-ENV EXPO_OFFLINE=1 CI=1
+ENV EXPO_OFFLINE=1 CI=1 MUSIKK_WEB_BUILD=1
 COPY app/package.json app/package-lock.json ./
 RUN npm ci --ignore-scripts
 COPY app/ ./
