@@ -248,10 +248,9 @@ export function MenuHost() {
           <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
             {shown?.quick?.length ? (
               <View style={s.quick}>
-                {/* Som YouTube Music: en rund firkant med ikonet, og teksten under. */}
                 {shown.quick.map((a) => (
                   <Pressable key={a.text} onPress={() => run(a)} style={({ pressed }) => [{ flex: 1, alignItems: 'center', gap: 8 }, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={a.text}>
-                    <View style={s.tile}>{a.icon ? <Icon name={a.icon} size={26} color={a.active ? colors.accent : colors.text} /> : null}</View>
+                    <View style={Platform.OS === 'android' ? s.snarvei : s.tile}>{a.icon ? <Icon name={a.icon} size={26} color={a.active ? colors.accent : colors.text} /> : null}</View>
                     <T size={14} weight="bold" numberOfLines={2} style={{ textAlign: 'center' }}>{a.text}</T>
                   </Pressable>
                 ))}
@@ -298,6 +297,7 @@ const s = StyleSheet.create({
   },
   headBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.07)' },
   quick: { flexDirection: 'row', gap: 14, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 12 },
+  snarvei: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.surface3, alignItems: 'center', justifyContent: 'center' },
   tile: { alignSelf: 'stretch', height: 64, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.09)', alignItems: 'center', justifyContent: 'center' },
   item: { flexDirection: 'row', alignItems: 'center', gap: 20, minHeight: 56, paddingHorizontal: 22, paddingVertical: 8 },
   itemIcon: { width: 26, alignItems: 'center' },
