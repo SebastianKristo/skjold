@@ -136,7 +136,7 @@ export function Romoversikt({ valgtVert, onVelg: apne = apneSide, rader, festet,
   return <View style={s.liste}>
     <View style={s.rad}>
       <T size={20} weight="bold" style={s.fleks}>Rom og soner</T>
-      <T size={12} color={colors.textDim} style={s.mono}>{rader.filter(r => r.status).length} av {rader.length} på nett</T>
+      <T size={12} color={colors.textDim} style={s.mono}>{rader.some(r => r.kobler) ? 'Sjekker status …' : `${rader.filter(r => r.status).length} av ${rader.length} på nett`}</T>
     </View>
     {kort.map(k => {
       const { rom, medlemmer, server, liste } = k;
@@ -195,7 +195,7 @@ export function Romoversikt({ valgtVert, onVelg: apne = apneSide, rader, festet,
               <Pressable style={[s.fleks, { minHeight: 44, justifyContent: 'center', gap: 2 }]}
                 onPress={() => apne(r)} accessibilityRole="button">
                 <T weight="semibold" size={14} numberOfLines={st?.pa ? 1 : 2}>
-                  {st?.pa && st.tittel || (st ? spillerNa(st) : r.funnet ? 'Svarer ikke' : 'Ikke på dette nettet')}
+                  {st?.pa && st.tittel || (st ? spillerNa(st) : r.kobler ? 'Kobler til …' : r.funnet ? 'Svarer ikke' : 'Ikke på dette nettet')}
                 </T>
                 {st?.pa && (st.tittel || st.demp || st.artist) ? <T color={aktiv ? colors.teal : colors.textDim} size={12} numberOfLines={1}>
                   {[st.demp && 'Dempet', st.tittel && kildeNavn(st.kilde), st.artist].filter(Boolean).join(' · ')}

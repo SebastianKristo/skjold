@@ -6,7 +6,7 @@ import { panelRom } from '../../../src/brettLayout';
 import { EnhetPanel } from '../../../src/skjold/EnhetPanel';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OpenPadSidebar } from '../../../src/components/PadSidebar';
-import { AndreSpillere } from '../../../src/skjold/AndreSpillere';
+import { AndreSpillere, useUtganger } from '../../../src/skjold/AndreSpillere';
 import { getItem, setItem } from '../../../src/storage';
 import { festetRom, veksleFeste } from '../../../src/skjold/romvalg';
 import { Romoversikt } from '../../../src/skjold/Romoversikt';
@@ -15,12 +15,13 @@ import { Platform, RefreshControl, ScrollView, StyleSheet, View } from 'react-na
 import { Stack, router, useFocusEffect } from 'expo-router';
 import { Glass } from '../../../src/components/Glass';
 import { Screen } from '../../../src/components/Screen';
-import { Button, Empty, IconButton, Toppknapp, Loading, T } from '../../../src/components/ui';
+import { Button, Empty, IconButton, Toppknapp, T } from '../../../src/components/ui';
 import { api } from '../../../src/api';
 import { useQuery } from '../../../src/hooks';
 import { toast } from '../../../src/toast';
 import { colors } from '../../../src/theme';
-import { LAN_SOK, enhetsliste, useHuskedeEndret, type EnhetRad } from '../../../src/skjold/enheter';
+import { fordelRom, slaSammen } from '../../../src/skjold/logikk';
+import { LAN_SOK, huskede, enhetsliste, useHuskedeEndret, type EnhetRad } from '../../../src/skjold/enheter';
 
 // Skjold-fanen: Skjold-enhetene på nettet (og de appen husker), med status, og rommene som spiller sammen.
 // Erstatter etter hvert den egne Skjold-appen. Enhetene styres direkte på port 8765, som i Skjold-appen.
@@ -45,6 +46,8 @@ export default function SkjoldFane() {
     finally { settLagrer(false); }
   };
   const endret = useHuskedeEndret();
+  const server = useUtganger();
+  const lagret = useQuery(huskede, [endret], LAN_SOK);
   const q = useQuery(() => enhetsliste(), [endret], LAN_SOK);
   // Hent status på nytt når fanen vises, og hvert 10. sekund mens den er åpen.
   useFocusEffect(useCallback(() => {
@@ -59,19 +62,22 @@ export default function SkjoldFane() {
   const leggTil = () => router.push('/skjold-ny' as never);
 
   const rang = (r: EnhetRad) => r.id && festet?.includes(r.id) ? festet.indexOf(r.id) : Infinity;
-  const rader = useMemo(() => [...(q.data ?? [])].sort((a, b) => rang(a) - rang(b)), [q.data, festet]);
+  const { lokale: rader, viaSky } = useMemo(() => {
+    const lokale: EnhetRad[] = q.data ?? slaSammen([], lagret.data ?? []).map(r => ({ ...r, kobler: q.loading }));
+    return fordelRom([...lokale].sort((a, b) => rang(a) - rang(b)), api.loggedIn ? server.data?.outputs ?? [] : []);
+  }, [q.data, q.loading, lagret.data, festet, server.data, api.loggedIn]);
   const [valgt, velg] = useState('');
   const rom = panelRom(useMainWidth(), NATIVE_TABS && Platform.OS === 'ios' && Platform.isPad && api.loggedIn, rader, valgt);
   useEffect(() => { if (rom) velg(rom.vert); }, [rom?.vert]);
   if (!LAN_SOK) {
     return (
       <Screen title="Skjold">
-        <AndreSpillere />
+        <AndreSpillere server={server} sky={viaSky} />
       </Screen>
     );
   }
 
-  const oppdater = () => { setTrakk(true); q.reload(); };
+  const oppdater = () => { setTrakk(true); q.reload(); server.reload(); };
   const liste = (
     <>
       <View style={s.topp}>
@@ -85,8 +91,13 @@ export default function SkjoldFane() {
           <Button title="Til innlogging" variant="secondary" onPress={() => router.dismissTo('/login')} />
         </View>
       ) : null}
-      {q.loading && !q.data ? <Loading /> : null}
-      {q.data && !rader.length ? (
+      {!rader.length && !viaSky.length && (!q.data && q.loading || !server.data && server.loading) ? (
+        <View style={{ margin: 16, gap: 10 }}>
+          <T weight="bold" size={20}>Rom og soner</T>
+          <T size={14} color={colors.textDim}>Ser etter Skjold-enheter …</T>
+        </View>
+      ) : null}
+      {q.data && !rader.length && !viaSky.length && !(server.loading && !server.data) ? (
         <Empty title="Fant ingen Skjold-enheter">
           <T size={14} color={colors.textDim} style={{ textAlign: 'center', lineHeight: 21 }}>
             Telefonen må være på samme nett som enhetene. Trykk på pluss øverst for å sette opp en ny enhet.
@@ -94,7 +105,7 @@ export default function SkjoldFane() {
         </Empty>
       ) : null}
       {rader.length > 0 && <Romoversikt valgtVert={rom?.vert} onVelg={rom ? r => velg(r.vert) : undefined} rader={rader} festet={festet} fest={fest} oppdater={q.reload} />}
-      <AndreSpillere oppdatert={q.data} />
+      <AndreSpillere oppdatert={q.data} server={server} sky={viaSky} />
     </>
   );
   if (!rom) return <Screen hideHeader onRefresh={oppdater} refreshing={trakk}>{liste}</Screen>;

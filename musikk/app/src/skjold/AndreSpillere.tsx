@@ -7,7 +7,7 @@ import { api } from '../api';
 import { finnPaNettet, LAN_SOK } from '../cast/lan';
 import type { EnhetRad } from './enheter';
 import { skjoldModell } from './modell';
-import { delOpp, spillerAv } from '../cast/lanLogikk';
+import { delOpp, produktNavn, spillerAv } from '../cast/lanLogikk';
 import { Icon } from '../components/Icon';
 import { remoteOut } from '../cast/remote';
 import type { Output, OutputStatus } from '../types';
@@ -21,24 +21,35 @@ import { useQuery } from '../hooks';
 import { player, usePlayerValue } from '../player';
 import { colors } from '../theme';
 
-export function AndreSpillere({ oppdatert }: { oppdatert?: EnhetRad[] }) {
-  const [filter, velgFilter] = useState('Alle');
-  const [aapen, aapne] = useState('');
+export function useUtganger() {
   const [synlig, settSynlig] = useState(false);
   useFocusEffect(useCallback(() => {
     settSynlig(true);
     return () => settSynlig(false);
   }, []));
-  const server = useQuery(() => api.outputs(), [oppdatert], synlig && api.loggedIn);
+  const server = useQuery(() => api.outputs(), [], synlig && api.loggedIn);
+  const oppdater = synlig && api.loggedIn && !server.loading;
+  useEffect(() => {
+    if (!oppdater) return;
+    const timer = setTimeout(server.reload, 10000);
+    return () => clearTimeout(timer);
+  }, [oppdater, server.reload]);
+  return { ...server, synlig };
+}
+
+export function AndreSpillere({ oppdatert, server, sky }: {
+  oppdatert?: EnhetRad[]; server: ReturnType<typeof useUtganger>; sky: Output[];
+}) {
+  const [filter, velgFilter] = useState('Alle');
+  const [aapen, aapne] = useState('');
+  const { synlig } = server;
   const lokal = useQuery(finnPaNettet, [oppdatert], synlig && LAN_SOK);
-  // På web finnes ingen lokal romliste som utløser oppdatering.
   useEffect(() => {
     if (!synlig) return;
     const sub = AppState.addEventListener('change', state => {
       if (state === 'active') { server.reload(); lokal.reload(); }
     });
-    const timer = !LAN_SOK ? setInterval(server.reload, 10000) : undefined;
-    return () => { sub.remove(); clearInterval(timer); };
+    return () => sub.remove();
   }, [synlig, server.reload, lokal.reload]);
   const direkte = useLyrionPaNettet(synlig && LAN_SOK, lokal.data);
   const valgt = usePlayerValue(s => s.output?.id);
@@ -52,7 +63,50 @@ export function AndreSpillere({ oppdatert }: { oppdatert?: EnhetRad[] }) {
       !oppdatert?.some(r => r.status?.lyrionSpiller?.toLowerCase() === id);
   });
   if (!andre.length && !api.loggedIn && !LAN_SOK) return null;
+  const kort = (o: Output) => {
+    const aktiv = valgt === o.id;
+    const av = !aktiv && (!o.connected || o.tilgjengelig === false || !api.loggedIn);
+    const status = aktiv ? kobler ? 'Kobler til …' : 'Valgt' : !api.loggedIn ? 'Logg inn for å spille' : av ? 'Frakoblet' : o.playing ? 'Spiller' : 'Velg';
+    const velg = () => aktiv ? void player.cancelOutput() : void player.setOutput(o);
+    if (o.kind === 'squeezebox') return <Squeezebox key={o.id} o={o} aktiv={aktiv} synlig={synlig}
+      sperret={av || !!kobler} beskjed={kobler ? 'Kobler til …' : status} velg={velg} tilkoblingsfeil={feil} />;
+    const vis = aapen === o.id;
+    return <View key={o.id} style={{ padding: 14, gap: 8, borderRadius: 22, backgroundColor: romfarge(o.kind === 'skjold' ? o.product : undefined),
+      borderWidth: 1, borderColor: aktiv || o.playing ? colors.teal + '55' : colors.line }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: vis }} onPress={() => aapne(vis ? '' : o.id)}
+          style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <T weight="bold" size={18}>{o.name}</T>
+            {!!(o.model || o.product) && <T size={13} color={colors.textDim}>{o.kind === 'skjold' ? produktNavn(o.product) : o.model}</T>}
+            <T size={12} color={aktiv || o.playing ? colors.teal : colors.textDim}>
+              {o.id.startsWith('sky:') ? (aktiv || av ? status : 'Tilgjengelig via Skjold Cloud')
+                : (o.kind === 'dlna' ? 'UPnP / DLNA' : 'Lyrion') + ' · ' + (o.lan ? 'Dette nettet' : o.server?.navn || 'Server')}
+            </T>
+          </View>
+          {!vis && <Produktbilde navn={o.name} type={o.kind === 'skjold' ? undefined : o.kind} produkt={o.kind === 'skjold' ? o.product : o.model} bredde={104} hoyde={76} />}
+          <Icon name={vis ? 'chevronUp' : 'chevronDown'} size={18} />
+        </Pressable>
+        {!av && !kobler && o.lan && o.kind === 'skjold' && <TaOver enhet={o} />}
+      </View>
+      {vis && <Produktbilde navn={o.name} type={o.kind === 'skjold' ? undefined : o.kind} produkt={o.kind === 'skjold' ? o.product : o.model} bredde={270} hoyde={156} />}
+      {!av && !kobler && synlig && (vis || aktiv) && <Spillerstyring o={o} aktiv={aktiv} />}
+      <Pressable accessibilityRole="button" disabled={av || !!kobler}
+      accessibilityState={{ selected: aktiv, disabled: av || !!kobler }}
+      accessibilityLabel={(aktiv ? 'Koble fra ' : 'Spill på ') + o.name + ', ' + status}
+      onPress={velg}
+        style={{ alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: 20, backgroundColor: colors.surface2 }}>
+        <T size={14} weight="semibold" color={av ? colors.textDim : colors.gold}>
+          {kobler && aktiv ? status : aktiv ? 'Koble fra' : av ? status : o.playing ? 'Spiller · Velg som utgang' : 'Velg som utgang'}
+        </T>
+      </Pressable>
+    </View>;
+  };
   return <View style={{ margin: 16, gap: 10 }}>
+    {sky.length > 0 && <>
+      <T weight="bold" size={20}>Skjold Cloud</T>
+      {sky.map(kort)}
+    </>}
     <T weight="bold" size={20}>Andre høyttalere</T>
     {!andre.length && !direkte.url && <T color={colors.textDim} size={14}>{server.loading || lokal.loading ? 'Ser etter Lyrion og UPnP/DLNA …' :
       server.error ? 'Kunne ikke hente høyttalere fra serveren.' : 'Fant ingen Lyrion- eller UPnP/DLNA-spillere.'}</T>}
@@ -64,44 +118,7 @@ export function AndreSpillere({ oppdatert }: { oppdatert?: EnhetRad[] }) {
       </Pressable>)}
     </View>}
     {andre.length > 0 && !andre.some(o => passer(o, filter)) && <T color={colors.textDim}>Ingen spillere i denne gruppen.</T>}
-    {andre.filter(o => passer(o, filter)).map(o => {
-      const aktiv = valgt === o.id;
-      const av = !aktiv && (!o.connected || o.tilgjengelig === false || !api.loggedIn);
-      const status = aktiv ? kobler ? 'Kobler til …' : 'Valgt' : !api.loggedIn ? 'Logg inn for å spille' : av ? 'Frakoblet' : o.playing ? 'Spiller' : 'Velg';
-      const velg = () => aktiv ? void player.cancelOutput() : void player.setOutput(o);
-      if (o.kind === 'squeezebox') return <Squeezebox key={o.id} o={o} aktiv={aktiv} synlig={synlig}
-        sperret={av || !!kobler} beskjed={kobler ? 'Kobler til …' : status} velg={velg} tilkoblingsfeil={feil} />;
-      const vis = aapen === o.id;
-      return <View key={o.id} style={{ padding: 14, gap: 8, borderRadius: 22, backgroundColor: romfarge(o.kind === 'skjold' ? o.product : undefined),
-        borderWidth: 1, borderColor: aktiv || o.playing ? colors.teal + '55' : colors.line }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: vis }} onPress={() => aapne(vis ? '' : o.id)}
-            style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <View style={{ flex: 1, gap: 4 }}>
-              <T weight="bold" size={18}>{o.name}</T>
-              {!!(o.model || o.product) && <T size={13} color={colors.textDim}>{o.kind === 'skjold' ? 'Skjold Røst' : o.model}</T>}
-              <T size={12} color={aktiv || o.playing ? colors.teal : colors.textDim}>
-                {o.kind === 'dlna' ? 'UPnP / DLNA' : 'Lyrion'} · {o.lan ? 'Dette nettet' : o.server?.navn || 'Server'}
-              </T>
-            </View>
-            {!vis && <Produktbilde navn={o.name} type={o.kind === 'skjold' ? undefined : o.kind} produkt={o.kind === 'skjold' ? o.product : o.model} bredde={104} hoyde={76} />}
-            <Icon name={vis ? 'chevronUp' : 'chevronDown'} size={18} />
-          </Pressable>
-          {!av && !kobler && o.lan && o.kind === 'skjold' && <TaOver enhet={o} />}
-        </View>
-        {vis && <Produktbilde navn={o.name} type={o.kind === 'skjold' ? undefined : o.kind} produkt={o.kind === 'skjold' ? o.product : o.model} bredde={270} hoyde={156} />}
-        {!av && !kobler && synlig && (vis || aktiv) && <Spillerstyring o={o} aktiv={aktiv} />}
-        <Pressable accessibilityRole="button" disabled={av || !!kobler}
-        accessibilityState={{ selected: aktiv, disabled: av || !!kobler }}
-        accessibilityLabel={(aktiv ? 'Koble fra ' : 'Spill på ') + o.name + ', ' + status}
-        onPress={velg}
-          style={{ alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: 20, backgroundColor: colors.surface2 }}>
-          <T size={14} weight="semibold" color={av ? colors.textDim : colors.gold}>
-            {kobler && aktiv ? status : aktiv ? 'Koble fra' : av ? status : o.playing ? 'Spiller · Velg som utgang' : 'Velg som utgang'}
-          </T>
-        </Pressable>
-      </View>;
-    })}
+    {andre.filter(o => passer(o, filter)).map(kort)}
     {feil && <T size={13}>{feil}</T>}
     {LAN_SOK && (!!direkte.url || (!!lokal.data && !andre.some(o => o.connected && o.kind === 'squeezebox'))) &&
       <LyrionPaNettet sok={direkte} />}
