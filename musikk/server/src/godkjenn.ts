@@ -5,7 +5,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:
  *
  * Ved «Logg inn med Skjold» ber serveren om scopet `skjold.godkjenn` og får et refresh_token fra Skjold Cloud.
  * Det lagres kryptert (AES-256-GCM) per økt her, aldri i klartekst og aldri i loggen. Appene spør serveren
- * (`/api/skjold/godkjenn`), og serveren spør Skjold Cloud (`/oauth/app/*`) med et kort access_token.
+ * (`/api/me/godkjenn`), og serveren spør Skjold Cloud (`/oauth/app/*`) med et kort access_token.
  *
  * Tokenet hører til økten det ble laget i: en økt med passord (eller fra før scopet fantes) får
  * `trengerNyInnlogging`, og utlogging trekker tokenet tilbake hos Skjold Cloud.

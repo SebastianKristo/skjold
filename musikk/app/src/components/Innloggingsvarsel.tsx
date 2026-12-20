@@ -174,21 +174,24 @@ export function Innloggingsvarsel() {
     </View>
   );
   const stor = width >= 700;
+  const plass = height - inn.top - inn.bottom - 24;
+  const kompakt = plass < 710;
+  const lav = plass < 620;
   return <Modal visible transparent animationType="fade" onRequestClose={lukk} statusBarTranslucent>
     <BlurView intensity={28} tint="dark" style={[s.veil, { justifyContent: stor ? 'center' : 'flex-end', paddingBottom: Math.max(10, inn.bottom) }]}>
-      <LinearGradient colors={['#292b2e', '#161719']} style={[s.sheet, { maxHeight: height - inn.top - inn.bottom - 24 }]}>
-        <ScrollView bounces={false} contentContainerStyle={{ padding: 20 }}>
+      <LinearGradient colors={['#292b2e', '#161719']} style={[s.sheet, { maxHeight: plass }]}>
+        <ScrollView bounces={false} contentContainerStyle={{ padding: kompakt ? 14 : 20 }}>
           <View style={s.rad}>
             <Image source={ikon} style={[s.appikon, { width: 35, height: 35 }]} />
             <View style={{ flex: 1 }}><Text style={s.fet}>Skjold Musikk</Text><Text style={s.liten}>Totrinnsbekreftelse</Text></View>
             <Glass interactive radius={22}><Pressable accessibilityRole="button" accessibilityLabel="Lukk" onPress={lukk} style={s.lukk}><Icon name="close" /></Pressable></Glass>
           </View>
-          <Illustrasjon utfall={utfall} />
+          {!lav && <Illustrasjon utfall={utfall} />}
           <Text accessibilityRole="header" style={s.tittel}>{tittel}</Text>
           <Text style={s.info}>{utfall ? svartekst[utfall] : foresp.trykk
             ? 'Godkjenn bare hvis du selv prøver å logge inn på denne enheten.'
             : 'Velg tallet som vises på den andre enheten for å godkjenne innloggingen.'}</Text>
-          <View style={s.fakta}>
+          <View style={[s.fakta, kompakt && { marginVertical: 9, padding: 10, gap: 5 }]}>
             <View style={s.rad}><Symbol d="M3 17V5h18v12H3M1 20h22" /><Text style={s.tekst}>{foresp.navn || 'Ukjent enhet'}</Text></View>
             <View style={s.rad}><Symbol d="M12 22S4 14 4 9a8 8 0 0 1 16 0q0 5-8 13M12 6a3 3 0 1 0 .01 0" /><Text style={s.tekst}>{foresp.sted || 'Ukjent sted'}</Text><Text style={s.liten}>Omtrentlig sted</Text></View>
             <View style={s.rad}><Symbol d="M12 2a10 10 0 1 0 .01 0M12 6v6l4 2" /><Text style={s.tekst}>{new Date(foresp.t * 1000).toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' })}</Text><Text style={s.liten}>Lokal tid</Text></View>
@@ -203,12 +206,12 @@ export function Innloggingsvarsel() {
                       style={({ pressed }) => [s.tall, pressed && { backgroundColor: '#ffcb6044' }]} onPress={() => svar(n)}>
                       <Text style={s.siffer}>{n}</Text></Pressable>)}
                   </View>
-                  <View style={[s.rad, { marginTop: 14 }]}>
+                  <View style={[s.rad, { marginTop: kompakt ? 7 : 14 }]}>
                     <Text style={s.tekst}>Tillat ett trykk i denne nettleseren i 24 timer</Text>
                     <Switch accessibilityLabel="Tillat ett trykk i 24 timer" value={husk} disabled={opptatt} onValueChange={setHusk} />
                   </View>
                 </>}
-              <Pressable disabled={opptatt} accessibilityRole="button" style={s.nei} onPress={() => svar('avvis')}><Text style={[s.fet, { color: '#ff948b' }]}>Nei, det er ikke meg</Text></Pressable>
+              <Pressable disabled={opptatt} accessibilityRole="button" style={[s.nei, kompakt && { minHeight: 44, marginTop: 7 }]} onPress={() => svar('avvis')}><Text style={[s.fet, { color: '#ff948b' }]}>Nei, det er ikke meg</Text></Pressable>
               <Text style={[s.liten, { textAlign: 'center', marginTop: 12 }]}>{feil || (opptatt ? 'Sjekker …' : 'Utløper om ' + Math.floor(sek / 60) + ':' + String(sek % 60).padStart(2, '0'))}</Text>
             </>}
         </ScrollView>
