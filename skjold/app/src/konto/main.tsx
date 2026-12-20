@@ -89,7 +89,7 @@ function Bekreft({ ferdig, v }: { ferdig: () => void; v?: Vedlikehold | null }) 
         {modus === 'valg' && <>
           <p style={S.liten}>Denne nettleseren eller telefonen er ny for Skjold-kontoen din. Velg hvordan du vil bekrefte.</p>
           {harWebauthn() && <Valg t="Passkey eller sikkerhetsnøkkel" u="Fingeren, ansiktet eller en YubiKey" ik="M15 7a4 4 0 1 1-3.9 4.9L4 19v2h3v-2h2v-2h2l1.1-1.1A4 4 0 0 1 15 7z" gjor={() => void nokkel()} />}
-          <Valg t="Godkjenn fra en annen enhet" u="Skjold-appen eller en nettleser der du er logget inn" ik="M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2" gjor={() => setModus('annen')} />
+          <Valg t="Godkjenn fra en annen enhet" u="Skjold Musikk, andre Skjold-apper eller en nettleser der du er logget inn" ik="M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2" gjor={() => setModus('annen')} />
           <Valg t="Kode fra kodeappen" u="Eller en av reservekodene" ik="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3" gjor={() => setModus('kode')} />
         </>}
         {modus === 'annen' && <GodkjennHer ferdig={ferdig} avbryt={() => setModus('valg')} />}

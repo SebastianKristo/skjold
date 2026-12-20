@@ -1132,12 +1132,19 @@ async function bekreftApi(req, env, epost, url, okt) {
     // «Er det deg?»: høyst 10 forespørsler per konto i timen, så ingen kan mase til brukeren trykker ja (MFA-tretthet)
     const rl = await (await intern(registerStub(env), "/cloud/tell", { nokkel: "gs|" + epost, maks: GODKJENN_PER_TIME })).json();
     if (!rl.ok) { await logg(env, "godkjenn_grense", epost, { ...kilde(req) }); return feil(429, "for mange forespørsler om godkjenning – prøv igjen om en time, eller bruk passkey eller kode"); }
-    return intern(k, "/konto/godkjenn/start", { sid: okt.sid, ...enhetsnavn(req) });
+    const merke = cookie(req, "__Host-skjold-tall");
+    const kjent = /^[a-zA-Z0-9_-]{43}$/.test(merke) ? await sha256hex(merke) : "";
+    return intern(k, "/konto/godkjenn/start", { sid: okt.sid, kjent, ...enhetsnavn(req) });
   }
   if (p === "/godkjenn/status") {
-    const r = await (await intern(k, "/konto/godkjenn/status", { rid: url.searchParams.get("rid"), sid: okt.sid })).json();
+    const merke = b64url(crypto.getRandomValues(new Uint8Array(32)));
+    const r = await (await intern(k, "/konto/godkjenn/status", {
+      rid: url.searchParams.get("rid"), sid: okt.sid, kjent: await sha256hex(merke),
+    })).json();
     if (r.status === "godkjent") OKT_CACHE.delete(epost + "|" + okt.sid);
-    return json(r);
+    const res = json({ status: r.status }, 200, { "cache-control": "no-store" });
+    if (r.husk) res.headers.append("set-cookie", "__Host-skjold-tall=" + merke + "; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400");
+    return res;
   }
   return feil(404, "finnes ikke");
 }
@@ -2627,7 +2634,7 @@ Konto.prototype.konto = async function (sti, b) {
       if (!nytt) return nei;
       const okter = Object.keys((await tx.get("okter")) || {});
       await tx.put("passord", { ...nytt, endret: tid });
-      await tx.delete(["reset", "pfeil", "okter"]);
+      await tx.delete(["reset", "pfeil", "okter", "tallNettlesere", "foresp"]);
       return { ok: true, okter };
     });
     return json(svar);
@@ -2737,22 +2744,35 @@ Konto.prototype.konto = async function (sti, b) {
     const stokket = [...valg];
     for (let i = stokket.length - 1; i > 0; i--) { const j = tilfeldigTall(0, i); [stokket[i], stokket[j]] = [stokket[j], stokket[i]]; }
     for (const [r, f] of Object.entries(foresp)) if (f.sid === b.sid) delete foresp[r];
-    foresp[rid] = { sid: b.sid, navn: String(b.navn || "").slice(0, 60), sted: String(b.sted || "").slice(0, 60), t: naa, tall, valg: stokket, status: "venter" };
+    // En ny nettleser må alltid vise tallet. Bare godkjenningsenheten kan
+    // tillate enklere bekreftelse, og bare etter riktig tall.
+    const kjente = (await st.get("tallNettlesere")) || [];
+    const trykk = !!b.kjent && kjente.some(x => x.id === b.kjent && x.ut > naa);
+    foresp[rid] = { trykk, sid: b.sid, navn: String(b.navn || "").slice(0, 60), sted: String(b.sted || "").slice(0, 60), t: naa, tall, valg: stokket, status: "venter" };
     await st.put("foresp", foresp);
-    return json({ rid, tall, utloper: naa + 180 });
+    return json({ rid, tall, utloper: naa + 180, ...(trykk ? { trykk } : {}) });
   }
   if (sti === "/godkjenn/status") {
     const f = foresp[b.rid];
     if (!f || f.sid !== b.sid) return json({ status: "utlopt" });
+    if (f.status === "godkjent" && f.husk && b.kjent) {
+      const liste = ((await st.get("tallNettlesere")) || []).filter(x => x.ut > naa).slice(-7);
+      liste.push({ id: b.kjent, ut: naa + 86400 });
+      delete f.husk;
+      await st.put({ tallNettlesere: liste, foresp });
+      return json({ status: f.status, husk: true });
+    }
     return json({ status: f.status });
   }
-  if (sti === "/godkjenn/ventende") return json(Object.entries(foresp).filter(([, f]) => f.status === "venter" && f.sid !== b.sid).map(([rid, f]) => ({ rid, navn: f.navn, sted: f.sted, t: f.t, valg: f.valg })));
+  if (sti === "/godkjenn/ventende") return json(Object.entries(foresp).filter(([, f]) => f.status === "venter" && f.sid !== b.sid).map(([rid, f]) => ({ rid, navn: f.navn, sted: f.sted, t: f.t, valg: f.valg, ...(f.trykk ? { trykk: true } : {}) })));
   if (sti === "/godkjenn/svar") {
     const f = foresp[b.rid];
     if (!f || f.status !== "venter") return feil(404, "forespørselen er utløpt");
     if (f.sid === b.av) return feil(400, "en enhet kan ikke godkjenne seg selv");
     if (b.svar === "avvis") f.status = "avvist";
-    else if (Number(b.svar) === f.tall) {
+    else if (b.svar === "ja" && !f.trykk) return feil(400, "velg tallet på enheten");
+    else if ((b.svar === "ja" && f.trykk) || Number(b.svar) === f.tall) {
+      f.husk = b.husk === true && !f.trykk && Number(b.svar) === f.tall;
       f.status = "godkjent";
       const okter = (await st.get("okter")) || {};
       if (okter[f.sid]) { okter[f.sid].bekreftet = true; okter[f.sid].metode = "godkjent fra en annen enhet"; await st.put("okter", okter); }
@@ -4562,8 +4582,8 @@ async function oidcApp(req, env, url, iss) {
   const mg = /^\/oauth\/app\/godkjenn\/([a-z0-9]{6,40})$/.exec(p);
   if (mg && skriv) {
     const bb = await lesJson(req);
-    if (bb.svar !== "avvis" && !Number.isInteger(Number(bb.svar))) return svar({ error: "invalid_request", error_description: "svar må være et tall eller «avvis»" }, 400);
-    const r = await intern(k, "/konto/godkjenn/svar", { rid: mg[1], svar: bb.svar, av });
+    if (bb.svar !== "avvis" && bb.svar !== "ja" && !Number.isInteger(Number(bb.svar))) return svar({ error: "invalid_request", error_description: "svar må være et tall eller «avvis»" }, 400);
+    const r = await intern(k, "/konto/godkjenn/svar", { rid: mg[1], svar: bb.svar, husk: bb.husk === true, av });
     const j = await r.json();
     if (!r.ok) return svar({ error: "not_found", error_description: j.feil || "forespørselen er utløpt" }, r.status);
     if (j.sid) OKT_CACHE.delete(epost + "|" + j.sid);

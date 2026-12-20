@@ -94,10 +94,17 @@ test("appen ser og godkjenner en ny innlogging; kan ikke godkjenne økten den se
   assert.ok(f, "forespørselen vises"); assert.equal(f.valg.length, 3); assert.ok(f.valg.includes(ny.data.tall)); assert.match(f.navn, /iPad/);
   assert.equal(f.tall, undefined, "det riktige tallet sendes aldri til appen");
   assert.equal((await app("/oauth/app/godkjenn/" + ny.data.rid, t.access_token, "POST", { svar: "x" })).status, 400);
-  const s = await app("/oauth/app/godkjenn/" + ny.data.rid, t.access_token, "POST", { svar: ny.data.tall });
+  assert.equal((await app("/oauth/app/godkjenn/" + ny.data.rid, t.access_token, "POST", { svar: "ja" })).status, 400);
+  const s = await app("/oauth/app/godkjenn/" + ny.data.rid, t.access_token, "POST", { svar: ny.data.tall, husk: true });
   assert.equal(s.status, 200); assert.equal(s.data.status, "godkjent");
   assert.equal((await hent("/api/hjem/steder", { cookie: pc })).status, 200);
   assert.equal((await app("/oauth/app/godkjenn/" + ny.data.rid, t.access_token, "POST", { svar: ny.data.tall })).status, 404);
+  const status = await hent("/api/hjem/konto/godkjenn/status?rid=" + ny.data.rid, { cookie: pc });
+  assert.match(status.ck, /^__Host-skjold-tall=/);
+  const kjent = await hent("/api/hjem/konto/godkjenn/start", { metode: "POST", kropp: {}, cookie: status.ck });
+  assert.equal(kjent.data.trykk, true);
+  assert.equal((await app("/oauth/app/godkjenn/" + kjent.data.rid, t.access_token, "POST", { svar: "ja" })).data.status, "godkjent");
+  assert.equal((await app("/oauth/app/godkjenn/" + kjent.data.rid, t.access_token, "POST", { svar: "ja" })).status, 404);
   // feil tall avviser
   const ny2 = await hent("/api/hjem/konto/godkjenn/start", { metode: "POST", kropp: {} });
   const f2 = (await app("/oauth/app/godkjenn", t.access_token)).data.ventende.find((x) => x.rid === ny2.data.rid);

@@ -55,6 +55,10 @@ export type ClusterInfo = { enabled: false } | {
 export const EKSEMPEL_EKSTERN = 'https://musikk.eksempel.no';
 const HEALTH_NAME = 'Skjold Klang Server';
 const KEY_TOKEN = 'klang.token';
+const KEY_APPROVAL = 'klang.skjold.godkjenning';
+export type Foresporsel = { rid: string; navn: string; sted: string; t: number; valg: number[]; trykk?: boolean };
+type Godkjenning = { url: string; nokkel: string; bruker: number };
+type GodkjennSvar = { ventende?: Foresporsel[]; status?: 'godkjent' | 'avvist'; trengerNyInnlogging?: boolean };
 const KEY_USER = 'klang.user';
 
 /** Svar uten feilmelding fra Klang kommer fra Cloudflare eller Docker: serveren kjører ikke akkurat nå. */
@@ -138,6 +142,8 @@ class Api {
   localUrl = '';
   externalUrl = '';
   token = '';
+  godkjennOkt = 0;
+  private godkjenning?: Godkjenning;
   /** Hvem som er logget inn (brukes til å skjule admin-ting for vanlige brukere). */
   user: User | null = null;
   ready = false;
@@ -181,6 +187,13 @@ class Api {
       this.user = JSON.parse((await getItem(KEY_USER)) ?? 'null');
     } catch {
       this.user = null;
+    }
+    this.godkjenning = undefined;
+    if (Platform.OS !== 'web' && this.user?.skjold_session) {
+      try {
+        const g: Godkjenning = JSON.parse((await getItem(KEY_APPROVAL)) || 'null');
+        if (g && g.bruker === this.user.id && g.url.startsWith('https://')) this.godkjenning = g;
+      } catch { /* En eldre økt mangler godkjenning. */ }
     }
     this.ready = true;
     this.emit();
@@ -356,6 +369,8 @@ class Api {
     });
     if (!res.ok) throw new ApiError(res.status, body.error ?? unreachable(res.status));
     if (body.twoFactor) return { twoFactor: true };
+    this.godkjenning = undefined;
+    if (Platform.OS !== 'web') await setItem(KEY_APPROVAL, null);
     this.serverUrl = url;
     this.token = body.token;
     this.user = body.user ?? null;
@@ -366,7 +381,11 @@ class Api {
   }
 
   /** Innlogging som er godkjent et annet sted (QR-kode fra mobilen, passkey): lagre økta. */
-  private async adopt(url: string, body: { token: string; user: User }) {
+  private async adopt(url: string, body: { token: string; user: User; godkjenning?: string }) {
+    this.godkjennOkt++;
+    this.godkjenning = Platform.OS !== 'web' && url.startsWith('https://') && body.godkjenning && body.user.skjold_session
+      ? { url, nokkel: body.godkjenning, bruker: body.user.id } : undefined;
+    if (Platform.OS !== 'web') await setItem(KEY_APPROVAL, this.godkjenning ? JSON.stringify(this.godkjenning) : null);
     this.serverUrl = url;
     this.token = body.token;
     this.user = body.user ?? null;
@@ -460,7 +479,7 @@ class Api {
     if (info?.app) {
       // Rett til Skjold Cloud (https). Serveren nås over API-et, som virker fint på hjemmenettet.
       const b = await this.pub<{ url: string }>(url, '/api/auth/public/skjold/begin', {
-        app_challenge: challenge, ...(ticket ? { link: ticket } : opts.passkey ? { passkey: true } : { metode: opts.metode }),
+        app_challenge: challenge, godkjenn: url.startsWith('https://') && !ticket, ...(ticket ? { link: ticket } : opts.passkey ? { passkey: true } : { metode: opts.metode }),
       });
       authUrl = b.url;
       pendingSkjold = { serverUrl: url, verifier, direct: true };
@@ -478,8 +497,10 @@ class Api {
         }
       }
       const q: Record<string, string> = { app: SKJOLD_APP_RETURN, app_challenge: challenge };
+      if (url.startsWith('https://') && !ticket) q.godkjenn = '1';
       if (ticket) q.link = ticket;
       else if (opts.passkey) q.passkey = '1';
+      else if (opts.metode) q.metode = opts.metode;
       authUrl = `${start}/api/auth/skjold/start?${new URLSearchParams(q)}`;
       pendingSkjold = { serverUrl: url, verifier };
     }
@@ -507,14 +528,14 @@ class Api {
     if (p.direct) {
       const err = str('error');
       if (err || !str('code') || !str('state')) throw new ApiError(0, err === 'access_denied' || !err ? 'Innloggingen ble avbrutt' : str('error_description') || 'Innloggingen ble avbrutt');
-      const r = await this.pub<{ token: string; user: User }>(p.serverUrl, '/api/auth/public/skjold/finish', { code: str('code'), state: str('state'), app_verifier: p.verifier, device: Platform.OS });
+      const r = await this.pub<{ token: string; user: User; godkjenning?: string }>(p.serverUrl, '/api/auth/public/skjold/finish', { code: str('code'), state: str('state'), app_verifier: p.verifier, device: Platform.OS });
       await this.adopt(p.serverUrl, r);
       return;
     }
     const one = str('skjold');
     const err = str('skjold_error');
     if (err || !one) throw new ApiError(0, err || 'Innloggingen ble avbrutt');
-    const r = await this.pub<{ token: string; user: User }>(p.serverUrl, '/api/auth/public/skjold/exchange', { code: one, app_verifier: p.verifier, device: Platform.OS });
+    const r = await this.pub<{ token: string; user: User; godkjenning?: string }>(p.serverUrl, '/api/auth/public/skjold/exchange', { code: one, app_verifier: p.verifier, device: Platform.OS });
     await this.adopt(p.serverUrl, r);
   }
 
@@ -536,7 +557,30 @@ class Api {
   passkeys = () => this.req<{ passkeys: { id: string; name: string | null; created_at: string; last_used: string | null }[] }>('/api/auth/passkeys');
   removePasskey = (id: string) => this.req(`/api/auth/passkeys/${encodeURIComponent(id)}`, { method: 'DELETE' });
 
+  get kanGodkjenne() {
+    return !!this.godkjenning && this.loggedIn && this.user?.skjold_session && this.user.id === this.godkjenning.bruker;
+  }
+
+  // Bruk bare den opprinnelige HTTPS-adressen, også når musikken går over en lokal adresse.
+  async godkjenn(b: { rid?: string; svar?: number | 'ja' | 'avvis'; husk?: boolean; glem?: boolean } = {}): Promise<GodkjennSvar> {
+    const g = this.godkjenning;
+    if (!g || !this.kanGodkjenne) throw new ApiError(403, 'Logg inn med Skjold på nytt');
+    const svar = await hentMedFrist(g.url + '/api/me/godkjenn', {
+      method: 'POST', redirect: 'error',
+      headers: { Authorization: 'Bearer ' + this.token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...b, nokkel: g.nokkel }),
+    }, 10000, async r => {
+      if (!r.ok) throw new ApiError(r.status, 'Kunne ikke hente innloggingen');
+      return await r.json() as GodkjennSvar;
+    });
+    if (g !== this.godkjenning) throw new ApiError(403, 'Økten er endret');
+    return svar;
+  }
+
   async logout() {
+    if (this.kanGodkjenne) void this.godkjenn({ glem: true }).catch(() => undefined);
+    this.godkjenning = undefined;
+    if (Platform.OS !== 'web') await setItem(KEY_APPROVAL, null);
     this.token = '';
     this.user = null;
     await setItem(KEY_TOKEN, null);

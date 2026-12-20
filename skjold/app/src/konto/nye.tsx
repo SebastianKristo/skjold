@@ -74,10 +74,10 @@ const webauthnFeil = (e: unknown) => { const n = (e as Error).name; return n ===
 
 /** «Godkjenn fra en annen enhet»: viser et tall som skal trykkes på den andre enheten. */
 export function GodkjennHer({ ferdig, avbryt }: { ferdig: () => void; avbryt: () => void }) {
-  const [f, setF] = useState<{ rid: string; tall: number } | null>(null), [status, setStatus] = useState('starter');
+  const [f, setF] = useState<{ rid: string; tall: number; trykk?: boolean } | null>(null), [status, setStatus] = useState('starter');
   useEffect(() => {
     let slutt = false, id = 0;
-    void kall<{ rid: string; tall: number }>('POST', '/api/hjem/konto/godkjenn/start', {}).then((r) => {
+    void kall<{ rid: string; tall: number; trykk?: boolean }>('POST', '/api/hjem/konto/godkjenn/start', {}).then((r) => {
       setF(r); setStatus('venter');
       const poll = async () => {
         if (slutt) return;
@@ -95,7 +95,7 @@ export function GodkjennHer({ ferdig, avbryt }: { ferdig: () => void; avbryt: ()
   return (
     <div class="inn" style="display:flex;flex-direction:column;align-items:center;gap:12px;width:100%">
       {status === 'venter' && f && <>
-        <span style={S.liten}>Åpne Skjold-appen eller konto-siden på en enhet der du allerede er logget inn, og trykk på dette tallet:</span>
+        <span style={S.liten}>{f.trykk ? 'Åpne Skjold Musikk og godkjenn innloggingen. Bruker du en annen Skjold-app, velger du tallet under.' : 'Åpne Skjold Musikk eller kontosiden på en innlogget enhet og velg dette tallet:'}</span>
         <span class="mono" style="font-size:64px;font-weight:500;color:var(--gull);line-height:1">{f.tall}</span>
         <span style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--demp)"><i class="puls" />Venter på godkjenning …</span>
       </>}
