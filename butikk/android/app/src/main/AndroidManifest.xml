@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Installer og oppdater Skjold-appene (og Torget selv) med Androids pakkeinstallerer -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Kreves sammen med USER_ACTION_NOT_REQUIRED for oppdateringer fra Torget på Android 12+. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- «Avinstaller» når appen på telefonen er signert med en annen nøkkel -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- Varsel om nye versjoner (sjekkes i bakgrunnen én gang i døgnet) -->
