@@ -26,7 +26,7 @@ import { Glass } from './Glass';
 import { AppMark as SkjoldMark } from './AppMark';
 import { IS_MAC } from '../../modules/klang-airplay';
 import { APP_NAME, BRAND_WORD } from '../brand';
-import { FlytendeFaner } from './FlytendeFaner';
+import { FlytendeFaner, flytendeBredde } from './FlytendeFaner';
 import { useTomromTrykk } from '../tomrom';
 
 // Skallet rundt alle hovedsidene: sidemeny på brede skjermer (iPad, Mac, web), fanelinje på mobil,
@@ -163,7 +163,7 @@ function PhoneShell({ children }: { children: ReactNode }) {
 }
 
 // ---------- Android: Material 3 Expressive ----------
-const M3 = { container: colors.surface2, variant: colors.textDim };
+const M3 = { container: '#1B282F', variant: '#BAD4E4', accent: '#A9D3E8' };
 const M3_MINI = 64;
 
 // Bøker åpnes fra Bibliotek på Android, også når telefonen brettes ut.
@@ -207,18 +207,19 @@ function M3MiniPlayer() {
   const progress = st.durationSec ? Math.min(1, st.positionSec / st.durationSec) : 0;
   return (
     <View {...tomrom} style={s.m3Mini}>
-      <Pressable style={s.miniMain} onPress={() => router.push('/player')} android_ripple={{ color: 'rgba(255,255,255,0.06)' }} accessibilityRole="button" accessibilityLabel={`Åpne spiller: ${t.title}`}>
+      <Pressable style={s.miniMain} onPress={() => router.push('/player')} accessibilityRole="button" accessibilityLabel={`Åpne spiller: ${t.title}`}>
         <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={48} rounded={12} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <T weight="semibold" size={15} numberOfLines={1}>{t.title}</T>
           <T size={13} color={M3.variant} numberOfLines={1}>{t.artist}</T>
+          <View style={s.m3MiniTrack}>
+            <View style={[s.m3MiniFill, { width: `${progress * 100}%` }]} />
+          </View>
         </View>
       </Pressable>
-      <IconButton icon={st.playing ? 'pause' : 'play'} label={st.playing ? 'Pause' : 'Spill av'} onPress={() => { tap(); void player.toggle(); }} />
-      <IconButton icon="next" label="Neste" onPress={() => { tap(); void player.next(); }} />
-      <View style={s.m3MiniTrack}>
-        <View style={[s.miniFill, { width: `${progress * 100}%` }]} />
-      </View>
+      <IconButton icon={st.playing ? 'pause' : 'play'} label={st.playing ? 'Pause' : 'Spill av'}
+        style={s.m3Play} color="#10191F" onPress={() => void player.toggle()} />
+      <IconButton icon="next" label="Neste" onPress={() => void player.next()} />
     </View>
   );
 }
@@ -556,8 +557,11 @@ const s = StyleSheet.create({
   floating: { position: 'absolute', left: 16, right: 16, gap: 12 },
   tabRow: { flexDirection: 'row', gap: 10 },
   m3Bottom: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  m3Mini: { height: M3_MINI, marginHorizontal: 10, marginBottom: 10, borderRadius: 18, backgroundColor: M3.container, flexDirection: 'row', alignItems: 'center', paddingLeft: 8, paddingRight: 4, overflow: 'hidden', elevation: 6 },
-  m3MiniTrack: { position: 'absolute', left: 14, right: 14, bottom: 0, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.12)', overflow: 'hidden' },
+  m3Mini: { ...flytendeBredde, height: M3_MINI, marginBottom: 10, borderRadius: M3_MINI / 2, backgroundColor: M3.container,
+    flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 6, overflow: 'hidden', elevation: 6 },
+  m3Play: { marginLeft: 12, width: 44, height: 44, borderRadius: 22, backgroundColor: M3.accent },
+  m3MiniTrack: { marginTop: 6, height: 3, borderRadius: 2, backgroundColor: '#495B65', overflow: 'hidden' },
+  m3MiniFill: { height: 3, borderRadius: 2, backgroundColor: M3.accent },
   tabbar: { flex: 1, height: TAB_H, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 5 },
   tab: { flex: 1, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', gap: 2 },
   lens: { backgroundColor: 'rgba(255,255,255,0.16)' },
