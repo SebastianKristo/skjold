@@ -51,3 +51,18 @@ export function podkastOmslag(maks: number, plass: number, kontroller: number) {
   // Behold minst et lite omslag. Spilleren kan rulle ved svært stor tekst.
   return Math.min(maks, Math.max(96, Math.floor(plass - kontroller - 24)));
 }
+
+// Først må kontrollene være tilgjengelige, også når de fyller mer enn én skjerm.
+// Omslaget flyttes inne i rullelisten, så vi må legge til rulleavstanden i y.
+export function koOvergang(bredde: number, hoyde: number, spillerHoyde: number, storrelse: number, senterFraTopp: number) {
+  const skille = Math.max(1, spillerHoyde, hoyde);
+  const start = skille - Math.max(1, hoyde);
+  const lengde = Math.max(1, hoyde) * 0.68;
+  const slutt = start + lengde;
+  return {
+    skille, start, lengde, slutt,
+    x: 16 + 24 - bredde / 2,
+    y: slutt + 6 + 24 - senterFraTopp,
+    skala: 48 / Math.max(1, storrelse),
+  };
+}
