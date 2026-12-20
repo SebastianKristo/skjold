@@ -577,4 +577,28 @@ JOIN assets a ON a.id=o.asset_id WHERE NOT a.is_trashed AND o.score >= 0.4
 ON CONFLICT DO NOTHING;
 `,
   },
+  {
+    version: 19,
+    sql: `
+CREATE TABLE meldinger (
+  id bigserial PRIMARY KEY,
+  fra uuid NOT NULL REFERENCES users ON DELETE CASCADE,
+  til uuid NOT NULL REFERENCES users ON DELETE CASCADE,
+  tid timestamptz NOT NULL DEFAULT now(),
+  tekst text NOT NULL DEFAULT '',
+  lest boolean NOT NULL DEFAULT false,
+  album_id uuid REFERENCES albums ON DELETE CASCADE,
+  bilder uuid[] NOT NULL DEFAULT '{}',
+  CHECK (fra <> til)
+);
+CREATE INDEX meldinger_fra ON meldinger(fra,til,id);
+CREATE INDEX meldinger_til ON meldinger(til,fra,id);
+CREATE INDEX meldinger_bilder ON meldinger USING gin(bilder);
+CREATE TABLE lagrede_bilder (
+  bruker uuid REFERENCES users ON DELETE CASCADE,
+  asset_id uuid REFERENCES assets ON DELETE CASCADE,
+  PRIMARY KEY (bruker,asset_id)
+);
+`,
+  },
 ];

@@ -18,3 +18,6 @@ export function albumNytt(album: Album[], naa = new Date()) {
   }
   return grupper;
 }
+
+export type Samtale = { id: string; name: string; tid: string; tekst: string; bilder: string[]; egen: boolean; ulest: boolean; album_id: string | null };
+export type Melding = Omit<Samtale, 'name' | 'ulest'> & { lagret: string[] };

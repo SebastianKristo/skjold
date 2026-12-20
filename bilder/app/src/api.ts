@@ -1,3 +1,4 @@
+import type { Samtale, Melding } from './oppdateringer';
 import { lesKontroll } from './backup/fremdrift';
 import { Platform } from 'react-native';
 import * as N from './normalize';
@@ -632,6 +633,27 @@ class Api {
     return N.sharedLink(await this.req('/api/shared-links', { method: 'POST', body: { allow_download: true, ...input } }));
   }
   // «Del med en person» (src/delPerson.ts, bilder/server/src/routes/delMedPerson.ts).
+  async samtaler() {
+    try { return await this.req<Samtale[]>('/api/samtaler'); }
+    catch (e) { if (e instanceof ApiError && e.status === 404) return null; throw e; }
+  }
+  samtale(id: string, before?: string) {
+    return this.req<{ navn: string; meldinger: Melding[] }>('/api/samtaler/' + encodeURIComponent(id), { query: { before } });
+  }
+  lest(id: string, nr: string) {
+    return this.req('/api/samtaler/' + encodeURIComponent(id) + '/lest', { method: 'POST', body: { nr } });
+  }
+  sendMelding(id: string, tekst: string, bilder: string[] = []) {
+    return this.req('/api/samtaler/' + encodeURIComponent(id), { method: 'POST', body: { tekst, bilder } });
+  }
+  async lagreMelding(nr: string) {
+    await this.req('/api/meldinger/' + encodeURIComponent(nr) + '/lagre', { method: 'POST', body: {} });
+    this.changed();
+  }
+  async trekkTilbake(nr: string) {
+    await this.req('/api/meldinger/' + encodeURIComponent(nr), { method: 'DELETE' });
+    this.changed();
+  }
   async delingForslag(): Promise<{ forslag: Forslag[]; epost: EpostOppsett }> {
     const r = await this.req<{ brukere?: Record<string, unknown>[]; tidligere?: Record<string, unknown>[]; epost?: EpostOppsett }>('/api/deling/forslag');
     return { forslag: slaSammen(r.brukere ?? [], r.tidligere ?? []), epost: r.epost ?? null };

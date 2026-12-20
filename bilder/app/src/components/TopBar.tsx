@@ -1,3 +1,6 @@
+import { useCallback } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useInterval } from '../hooks';
 import { useFarger } from '../Palett';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
@@ -75,16 +78,20 @@ export function useVarsler() {
 export function Notifications({ glass = false, onOpen }: { glass?: boolean; onOpen?: () => void }) {
   const colors = useFarger();
   const { notes } = useVarsler();
+  const samtaler = useQuery(() => api.samtaler(), []);
+  useFocusEffect(useCallback(() => { samtaler.reload(); }, [samtaler.reload]));
+  useInterval(samtaler.reload, 45000);
+  const antall = notes.length + (samtaler.data?.filter(s => s.ulest).length ?? 0);
   const dot = notes.some(n => n.warn);
   const trykk = () => {
     onOpen?.();
     router.push('/oppdateringer' as never);
   };
-  const etikett = `Varsler${notes.length ? `, ${notes.length}` : ''}`;
+  const etikett = `Varsler${antall ? `, ${antall}` : ''}`;
   const ikon = (
     <>
       <Icon name="bell" size={glass ? 21 : 20} color={colors.text} />
-      {notes.length ? <View style={[s.dot, glass && s.dotGlass, { backgroundColor: dot ? colors.danger : colors.accent }]} /> : null}
+      {antall ? <View style={[s.dot, glass && s.dotGlass, { backgroundColor: dot ? colors.danger : colors.accent }]} /> : null}
     </>
   );
   return (

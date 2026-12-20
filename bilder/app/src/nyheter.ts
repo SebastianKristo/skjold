@@ -30,7 +30,7 @@ export const NYHETER: Nyhet[] = [
     id: 'oppdateringer',
     versjon: '0.2.27',
     tittel: 'Oppdateringer',
-    tekst: 'Trykk på klokken for å se dagens minner og delte album samlet på én side.',
+    tekst: 'Trykk på klokken for å se dagens minner og delte album. På en oppdatert server kan du også chatte, sende bilder og lagre delte bilder i tidslinjen.',
     illustrasjon: 'del',
   },
   {

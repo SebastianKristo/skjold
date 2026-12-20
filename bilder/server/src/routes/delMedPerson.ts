@@ -1,3 +1,4 @@
+import { samtaler } from './samtaler.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { App } from '../app.js';
 import { one } from '../db.js';
@@ -25,6 +26,7 @@ const ekteEpost = (e: string | null | undefined) => Boolean(e && /^[^\s@]+@[^\s@
 export const deltMedNavn = (navn: string) => `Delt med ${navn.trim() || 'deg'}`.slice(0, 200);
 
 export function delMedPersonRoutes(f: FastifyInstance, app: App) {
+  samtaler(f, app);
   const { ctx } = app;
   const { sql } = ctx;
   const send = lagDelSender(app);
@@ -89,7 +91,10 @@ export function delMedPersonRoutes(f: FastifyInstance, app: App) {
         const finnes = await one<{ id: string; name: string }>(
           sql,
           `SELECT al.id, al.name FROM albums al JOIN album_members m ON m.album_id = al.id AND m.user_id = $2
-            WHERE al.owner_id = $1 AND al.person_id IS NULL AND al.name = $3 ORDER BY al.created_at LIMIT 1`,
+            WHERE al.owner_id = $1 AND al.person_id IS NULL AND al.name = $3
+              AND NOT EXISTS (SELECT 1 FROM album_members andre WHERE andre.album_id=al.id AND andre.user_id<>$2)
+              AND NOT EXISTS (SELECT 1 FROM shared_links l WHERE l.album_id=al.id)
+              ORDER BY al.created_at LIMIT 1`,
           [u.id, mottaker.id, deltMedNavn(navn)],
         );
         if (finnes) album = finnes;
@@ -116,6 +121,12 @@ export function delMedPersonRoutes(f: FastifyInstance, app: App) {
         [album.id, mottaker.id, rolle],
       );
       await sql.query('UPDATE albums SET updated_at = now() WHERE id = $1', [album.id]);
+      if (!før || lagtTil || melding || ids.length) {
+        await sql.query(`INSERT INTO meldinger (fra,til,tekst,album_id,bilder)
+          SELECT $1,$2,$3,$4,ARRAY(SELECT asset_id FROM album_assets WHERE album_id=$4
+          AND (cardinality($5::uuid[])=0 OR asset_id=ANY($5::uuid[])) ORDER BY added_at)`,
+          [u.id,mottaker.id,melding ?? '',album.id,ids]);
+      }
       // E-post bare når noe er nytt for mottakeren (ny tilgang eller nye bilder), og bare når serveren kan sende.
       const epost = !før || lagtTil > 0
         ? await send({
