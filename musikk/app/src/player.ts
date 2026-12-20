@@ -1,3 +1,4 @@
+import { hentSpilleko } from './cast/lan';
 import { velgVarighet } from './varighet';
 import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
@@ -514,6 +515,7 @@ class Player {
   }
 
   private onTrackChanged(prev: number, next: number) {
+    if (this.state.output) return;
     this.warmAhead(next + 1);
     this.lastPos = 0;
     // Køen ble bygget på nytt etter at strømmen falt ut: samme sang, ikke et ekte bytte.
@@ -622,6 +624,70 @@ class Player {
     toast(`${f.melding}. ${f.årsak}`, 9000);
   }
 
+  private overtatt?: Awaited<ReturnType<typeof hentSpilleko>>;
+
+  // Følg køen som allerede spiller uten å sende telefonens gamle kø til rommet.
+  async taOver(output: Output, flytt: boolean) {
+    const gen = this.playGen;
+    const forsok = this.outputAttempt;
+    const ko = await hentSpilleko(output.id);
+    if (gen !== this.playGen || forsok !== this.outputAttempt) throw Error('Spilleren ble endret. Prøv igjen.');
+    if (flytt && !ko.flyttbar) throw Error('Kilden kan bare styres fra mobilen. Lyden fortsetter i rommet.');
+    this.playGen++;
+    this.outputAttempt++;
+    this.flushRemote();
+    this.flushPlay(this.current);
+    this.playlist?.pause();
+    this.playlist?.setActiveForLockScreen?.(false);
+    this.wantPlay = false;
+    this.outputBase = 0;
+    this.lastPos = 0;
+    this.overtatt = ko;
+    this.originalOrder = null;
+    this.set({ output, queue: ko.queue, index: ko.index, positionSec: ko.positionSec, durationSec: ko.durationSec,
+      volume: ko.volume, playing: true, connecting: false, connectError: null, outputFeil: null,
+      buffering: false, context: output.name, resumable: null, reconnecting: false });
+    this.startPolling();
+    if (flytt) await this.flyttHit(output, ko);
+  }
+
+  private async flyttHit(output: Output, ko: NonNullable<Player['overtatt']>) {
+    if (!ko.flyttbar) throw Error('Kilden kan bare styres fra mobilen.');
+    const { queue, index, positionSec } = this.state;
+    const forsok = ++this.outputAttempt;
+    await this.ensure();
+    if (forsok !== this.outputAttempt || this.overtatt !== ko || this.state.index !== index) return;
+    if (this.poll) clearInterval(this.poll);
+    this.poll = null;
+    this.flushRemote();
+    this.overtatt = undefined;
+    this.set({ output: null, playing: false, buffering: true });
+    const gen = this.playGen + 1;
+    const fortsatt = () => gen === this.playGen && forsok === this.outputAttempt && this.state.index === index;
+    try {
+      await this.playList(queue, index, { keepOrder: true, startAt: positionSec });
+      for (let i = 0; i < 80 && fortsatt(); i++) {
+        if (this.state.playing && !this.state.buffering && this.state.positionSec > 0 && this.playlist?.currentStatus.currentIndex === index) {
+          const st = await remoteOut.status(output.id);
+          if (!fortsatt()) return;
+          if (st.index !== index || st.koVersjon !== ko.versjon) throw Error();
+          if (st.playing) await remoteOut.control(output.id, 'pause');
+          return;
+        }
+        await new Promise(resolve => setTimeout(resolve, 125));
+      }
+    } catch { /* Behold lyden i rommet hvis overføringen ikke kan bekreftes. */ }
+    if (!fortsatt()) return;
+    this.wantPlay = false;
+    if (this.recoverTimer) clearTimeout(this.recoverTimer);
+    this.recoverTimer = null;
+    this.playlist?.pause();
+    this.overtatt = ko;
+    this.set({ output, playing: true, buffering: false, volume: ko.volume, context: output.name });
+    this.startPolling();
+    throw Error('Kunne ikke flytte lyden. Sjekk forbindelsen til spilleren.');
+  }
+
   private startPolling() {
     if (this.poll) clearInterval(this.poll);
     this.hoppVakt = new HoppVakt();
@@ -633,7 +699,15 @@ class Player {
       if (!st || this.remoteId() !== id) return;
       if (this.state.connecting) return; // ikke vis gammel status mens enheten starter
       if (st.feil) return this.visLydFeil(st.feil);
-      if (isLan(id) && st.playing && this.hoppVakt.mat({ index: st.index, positionSec: st.positionSec })) {
+      if (this.overtatt && st.playing && (st.koVersjon !== this.overtatt.versjon || (st.antall != null && st.antall !== this.state.queue.length))) {
+        const forrige = this.overtatt;
+        const ko = await hentSpilleko(id).catch(() => null);
+        if (!ko || this.overtatt !== forrige || this.remoteId() !== id) return;
+        this.overtatt = ko;
+        this.set({ queue: ko.queue, index: ko.index, positionSec: ko.positionSec, durationSec: ko.durationSec });
+        return;
+      }
+      if (!this.overtatt && isLan(id) && st.playing && this.hoppVakt.mat({ index: st.index, positionSec: st.positionSec })) {
         await remoteOut.control(id, 'stop').catch(() => undefined);
         const f = await api.lydfeil(this.hoppSiden).catch(() => null);
         return this.visLydFeil(f ?? { melding: 'Enheten fikk ikke hentet sangen fra Skjold Musikk', årsak: 'Flere sanger på rad ble hoppet over.', råd: 'Sjekk at enheten når Skjold Musikk, og prøv igjen.' });
@@ -681,6 +755,12 @@ class Player {
   async setOutput(o: Output | null): Promise<void> {
     const prev = this.state.output;
     if (prev?.id === o?.id) return;
+    if (!o && prev && this.overtatt) {
+      try { await this.flyttHit(prev, this.overtatt); }
+      catch (e) { this.set({ connectError: (e as Error).message }); }
+      return;
+    }
+    this.overtatt = undefined;
     const { queue, index, positionSec } = this.state;
     const attempt = ++this.outputAttempt;
     if (o) {
@@ -722,6 +802,7 @@ class Player {
 
   async playList(tracks: Track[], startIndex = 0, opts: { context?: string; startAt?: number; keepOrder?: boolean } = {}) {
     if (!tracks.length) return;
+    this.overtatt = undefined;
     const gen = ++this.playGen;
     this.pendingSeek = opts.startAt && opts.startAt > 3 ? opts.startAt : null;
     // Ny kø: ingen «Fortsett» lenger, og ingen gamle forsøk på å få strømmen tilbake.
@@ -932,6 +1013,8 @@ class Player {
 
   /** Utlogget: stopp avspillingen og glem køen (også den som er lagret på enheten). */
   stopForLogout() {
+    this.overtatt = undefined;
+    this.outputAttempt++;
     this.playGen++;
     if (this.recoverTimer) clearTimeout(this.recoverTimer);
     this.recoverTimer = null;

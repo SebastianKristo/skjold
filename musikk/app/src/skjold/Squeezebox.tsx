@@ -1,3 +1,5 @@
+import { TaOver } from './TaOver';
+import { isLan } from '../cast/lanLogikk';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -112,6 +114,7 @@ export function Squeezebox({ o, aktiv, synlig, sperret, beskjed, velg, tilkoblin
       {klar && <IconButton icon={spiller ? 'pause' : 'play'} label={(spiller ? 'Pause i ' : 'Spill i ') + o.name}
         color={colors.bg} style={s.spill} size={22} onPress={() => send('playpause')} />}
     </View>
+    {klar && spiller && isLan(o.id) && <TaOver enhet={o} tittel={tittel} artist={artist} tid={tid} />}
     {klar && linje(false)}
     {aapen && <Modal visible animationType="slide" onRequestClose={() => vis(false)}>
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>

@@ -3,6 +3,13 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'skole-studieplan',
+    versjon: '1.2.25',
+    tittel: 'Ny oversikt i Skole',
+    tekst: 'Se fag og fremdrift for semesteret. Opprett notater direkte fra oversikten og finn øvinger og eksamener i uke- eller månedskalenderen.',
+    illustrasjon: 'skriveside',
+  },
+  {
     id: 'flervalg-mobil',
     versjon: '1.2.23',
     tittel: 'Velg flere sider',

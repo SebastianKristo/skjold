@@ -44,3 +44,20 @@ export function startblokker(type, uid) {
   if (type !== 'forelesning') return [{ id:uid(), type:'p', text:'' }];
   return [{ id:uid(), type:'callout', text:'', icon:'💡', hint:'Hovedpoenget i forelesningen' }, ...kapittel(uid,1)];
 }
+
+// Bare øvinger og eksamener inngår i fremdriften.
+export function fremdrift(pages, ids) {
+  const oppgaver = ids.map(k => pages[k].skole).filter(s => ['øving','eksamen'].includes(s.type));
+  const ferdig = oppgaver.filter(s => s.ferdig).length;
+  return { ferdig, totalt:oppgaver.length, prosent:oppgaver.length ? Math.round(100*ferdig/oppgaver.length) : null };
+}
+
+export function skoledager(dato, måned) {
+  const d = new Date(dato);
+  d.setHours(12,0,0,0);
+  if (måned) d.setDate(1);
+  const start = (d.getDay()+6)%7;
+  const antall = måned ? 7*Math.ceil((start+new Date(d.getFullYear(),d.getMonth()+1,0).getDate())/7) : 7;
+  d.setDate(d.getDate()-start);
+  return Array.from({length:antall}, (_,i) => new Date(d.getFullYear(),d.getMonth(),d.getDate()+i,12));
+}
