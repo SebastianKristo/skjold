@@ -55,7 +55,7 @@ const config: ExpoConfig = {
   name: 'Skjold Bilder',
   slug: 'skjold-bilder',
   scheme: 'skjoldbilder',
-  version: '0.2.20',
+  version: '0.2.21',
   orientation: 'default',
   icon: './assets/icon.png',
   userInterfaceStyle: 'dark',
@@ -69,6 +69,7 @@ const config: ExpoConfig = {
     requireFullScreen: false,
     appleTeamId: process.env.APPLE_TEAM_ID,
     infoPlist: {
+      CADisableMinimumFrameDurationOnPhone: true,
       CFBundleDisplayName: KORT_NAVN,
       // De andre Skjold-appene, så appvelgeren kan åpne dem (medSkjoldQueries over).
       LSApplicationQueriesSchemes: SKJOLD_SKJEMAER,

@@ -136,3 +136,9 @@ test('hurtigrulling mellom en lang ulastet måned og bilder på radgrensen', () 
   assert.deepEqual(synligeRader(start, 40, 160), [1, 2]);
   assert.deepEqual(synligeRader([], 0, 800), []);
 });
+
+test('rulling prioriterer synlige måneder og skifter retning uten å miste naboen', () => {
+  const liste = Array.from({ length: 10 }, (_, i) => ({ key: String(i), y: i * 100 }));
+  assert.deepEqual(manedsvindu(liste, 420, 95, 1), ['4', '5', '6', '7', '8', '3']);
+  assert.deepEqual(manedsvindu(liste, 420, 95, -1), ['4', '5', '3', '2', '1', '6']);
+});

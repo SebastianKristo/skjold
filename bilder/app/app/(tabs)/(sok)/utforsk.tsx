@@ -28,7 +28,7 @@ import { colors, fonts, WIDE } from '../../../src/theme';
 import type { Asset, RecentKind, SearchFilters } from '../../../src/types';
 
 /** Hint i søkefeltet. Smart søk (CLIP) forstår vanlige setninger. */
-const HINTS = ['Soloppgang på stranden', 'Hund i snøen', 'Middag med venner', 'Fjell og blå himmel', 'Bursdagskake'];
+const HINTS = ['Soloppgang på stranden', 'Sort bil', 'Hund på stranda', 'Middag med venner', 'Fjell og blå himmel', 'Bursdagskake'];
 
 const RECENT_ICON: Record<RecentSearchKind, IconName> = { text: 'search', screenshot: 'screenshot', person: 'person', place: 'pin', camera: 'camera', date: 'calendar' };
 
@@ -79,7 +79,9 @@ export default function Search() {
   const results = useQuery(() => api.search(filters, { filter: typeFilter }), [key, typeFilter], searching);
   // Sortert på noe annet enn datoen de er tatt: alle treffene i én liste, uten måneder.
   const treff = useMemo(() => sorterTreff(results.data ?? [], fv.sortering), [results.data, fv.sortering]);
-  const perManed = treffPerManed(fv.sortering);
+  // Månedsgrupper ville flyttet svake treff foran bilder med høyere likhet.
+  const relevans = Boolean(dq && filters.searchType === 'smart' && fv.sortering === 'newest');
+  const perManed = !relevans && treffPerManed(fv.sortering);
   const buckets = useMemo<GridBucket[]>(
     () => (perManed ? bucketsFrom(treff) : treff.length ? [{ key: 'treff', count: treff.length, assets: treff }] : []),
     [treff, perManed],
@@ -145,7 +147,7 @@ export default function Search() {
         ) : null}
       </View>
       {/* På telefoner vises bare aktive valg. Alle filtrene ligger i arket. */}
-      {wide ? <Feilgrense navn="Filterbrikker" stille><FilterBrikker marg={16} onApne={() => setFilterArk(true)} /></Feilgrense> : null}
+      {wide ? <Feilgrense navn="Filterbrikker" stille><FilterBrikker relevans={relevans} marg={16} onApne={() => setFilterArk(true)} /></Feilgrense> : null}
       {wide || valgt ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingTop: wide ? 0 : 10 }} keyboardShouldPersistTaps="handled">
           {!wide && erAktiv(fv) ? <Chip icon="sliders" label={beskrivelse(fv)} active onPress={apneFiltre} onClear={nullstillFilter} /> : null}
@@ -214,6 +216,18 @@ export default function Search() {
   ) : null;
 
   // Feltet er i fokus og tomt: illustrasjonen, et tips, ansiktene og de nylige søkene.
+  const navn = ex.data?.people.find(p => p.name?.trim())?.name?.trim();
+  const forslag = filters.searchType === 'smart' ? (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {['Sort bil', 'Hund på stranda', ...(navn ? [navn + ' foran et tre'] : [])].map(tekst => (
+        <Pressable key={tekst} accessibilityRole="button" onPress={() => {
+          setQ(tekst); set({ q: tekst }); input.current?.blur();
+        }} style={{ backgroundColor: colors.card2, paddingHorizontal: 14, paddingVertical: 11, borderRadius: 22 }}>
+          <T size={14} weight="medium">{tekst}</T>
+        </Pressable>
+      ))}
+    </View>
+  ) : null;
   const focusView = (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bottom + 24 }} keyboardShouldPersistTaps="handled">
       <View style={{ maxWidth: 720, width: '100%', alignSelf: 'center', paddingHorizontal: 16, gap: 18 }}>
@@ -221,9 +235,10 @@ export default function Search() {
           <Icon name="sparkle" size={20} color={colors.gold} />
           <View style={{ flex: 1, gap: 2 }}>
             <T size={14} weight="semibold">Beskriv det du leter etter</T>
-            <T size={13} color={colors.dim}>Skriv det som en setning, som «fargerike solnedganger» eller «Nora som ler». Smart søk finner det i bildene.</T>
+            <T size={13} color={colors.dim}>Kombiner farge, motiv og sted. Gi noen et navn i Personer for å søke med navnet deres.</T>
           </View>
         </View>
+        {forslag}
         {facesRow}
         {recentList ? (
           <View>
@@ -265,9 +280,10 @@ export default function Search() {
         <Icon name="sparkle" size={20} color={colors.gold} />
         <View style={{ flex: 1, gap: 2 }}>
           <T size={14} weight="semibold">Beskriv det du leter etter</T>
-          <T size={13} color={colors.dim}>Skriv det som en setning, som «fargerike solnedganger» eller «Nora som ler». Smart søk finner det i bildene.</T>
+          <T size={13} color={colors.dim}>Kombiner farge, motiv og sted. Gi noen et navn i Personer for å søke med navnet deres.</T>
         </View>
       </View>
+      {forslag}
       {facesRow}
       {recentList ? (
         <View>
@@ -326,6 +342,16 @@ export default function Search() {
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
                   {ex.data.places.map((p) => (
                     <CoverTile key={p.city} cover={p.cover} title={p.city} subtitle={[p.country, `${count(p.count)} bilder`].filter(Boolean).join(' · ')} width={wide ? 200 : 150} height={(wide ? 200 : 150) * 0.75} icon="pin" onPress={() => router.navigate(`/sted/${encodeURIComponent(p.city)}` as never)} />
+                  ))}
+                </ScrollView>
+              </Section>
+            ) : null}
+            {ex.data?.motifs?.length ? (
+              <Section title="Motiv og farge">
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+                  {ex.data.motifs.map((t) => (
+                    <CoverTile key={t.label} cover={t.cover} title={t.label} width={wide ? 160 : 128} icon="tag"
+                      onPress={() => { setQ(t.label); set({ q: t.label, searchType: 'smart' }); input.current?.blur(); }} />
                   ))}
                 </ScrollView>
               </Section>
@@ -408,7 +434,7 @@ export default function Search() {
         </View>
       ) : browse}
       </Feilgrense>
-      <Feilgrense navn="Filterarket" stille><FilterArk onDetaljer={wide ? undefined : open} apen={filterArk} onLukk={() => setFilterArk(false)} /></Feilgrense>
+      <Feilgrense navn="Filterarket" stille><FilterArk motiv={Boolean(dq && filters.searchType === 'smart')} onDetaljer={wide ? undefined : open} apen={filterArk} onLukk={() => setFilterArk(false)} /></Feilgrense>
     </View>
   );
 }

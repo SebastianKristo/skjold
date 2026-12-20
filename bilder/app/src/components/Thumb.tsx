@@ -74,7 +74,7 @@ export const Thumb = memo(function Thumb({ asset, size, selecting, selected, onP
       style={(st) => [{ width: size, height: size, padding: gap / 2 }, (st as { hovered?: boolean }).hovered && !selecting && { opacity: 0.88 }]}
     >
       <View style={[s.inner, selected && s.innerSel]}>
-        <AssetImage id={asset.id} thumbhash={asset.thumbhash} kind={stor ? 'preview' : 'thumb'} />
+        <AssetImage direkte={!stor} id={asset.id} thumbhash={asset.thumbhash} kind={stor ? 'preview' : 'thumb'} />
         {asset.type === 'video' ? (
           <View style={s.video}>
             <T size={11} weight="semibold" mono style={s.shadow}>{duration(asset.durationMs) || 'Video'}</T>

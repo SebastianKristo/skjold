@@ -104,6 +104,16 @@ describe('ML-flyten, personer, utforsk og søk', () => {
     expect(d.city).toBe('Trondheim');
   });
 
+  it('etterfyller farger fra eksisterende bokser uten ny modellkjøring', async () => {
+    const id = ids['rod1.jpg'];
+    const calls = ml.calls.length;
+    await t.ctx.sql.query('UPDATE objects SET color=NULL WHERE asset_id=$1', [id]);
+    await t.ctx.jobs.enqueue('objects', id, { colorsOnly: true }, -2);
+    await t.ctx.jobs.drain();
+    expect(ml.calls).toHaveLength(calls);
+    expect(await t.ctx.sql.query('SELECT color FROM objects WHERE asset_id=$1', [id])).toEqual([{ color: 'rød' }]);
+  });
+
   it('grupperer ansiktene i to personer og lar oss gi navn, slå sammen og flytte', async () => {
     const people = (await t.api('GET', '/api/people')).json;
     expect(people).toHaveLength(2);
@@ -118,6 +128,10 @@ describe('ML-flyten, personer, utforsk og søk', () => {
     expect(thumb.statusCode).toBe(200);
     expect(thumb.headers['content-type']).toBe('image/webp');
 
+    const combined = (await t.api('GET', '/api/search?q=Kari med rød hund')).json;
+    expect(combined.map((a: any) => a.original_name).sort()).toEqual(['rod1.jpg', 'rod2.jpg', 'rod3.jpg']);
+    expect((await t.api('GET', '/api/search?q=Kari med blå båt')).json).toEqual([]);
+    expect((await t.api('GET', '/api/search?q=Kari')).json).toHaveLength(3);
     // Flytt ett ansikt fra blå til Kari.
     const blueFace = (await t.api('GET', `/api/assets/${ids['bla1.jpg']}`)).json.faces[0].id;
     expect((await t.api('PATCH', `/api/faces/${blueFace}`, { person_id: redPerson })).json.person_id).toBe(redPerson);
@@ -157,6 +171,8 @@ describe('ML-flyten, personer, utforsk og søk', () => {
     const off = t.ctx.ml;
     t.ctx.ml = new (off.constructor as any)('');
     try {
+      expect((await t.api('GET', '/api/search?q=rød hund')).json).toHaveLength(3);
+      expect((await t.api('GET', '/api/search?q=blå hund')).json).toHaveLength(0);
       const r = (await t.api('GET', '/api/search?q=rod2')).json;
       expect(r.map((a: any) => a.original_name)).toEqual(['rod2.jpg']);
     } finally {
@@ -169,6 +185,8 @@ describe('ML-flyten, personer, utforsk og søk', () => {
     expect(e.people[0].name).toBe('Kari');
     expect(e.places.map((p: any) => [p.city, p.count]).sort()).toEqual([['Stavanger', 3], ['Trondheim', 3]]);
     expect(e.places.every((p: any) => p.cover)).toBe(true);
+    expect(e.motifs.map((x: any) => x.label).sort()).toEqual(['blå båt', 'rød hund']);
+    expect(e.motifs.every((x: any) => x.count === 3)).toBe(true);
     expect(e.things.map((x: any) => x.label).sort()).toEqual(['båt', 'hund']);
 
     const all = (await t.api('GET', '/api/map/markers')).json;

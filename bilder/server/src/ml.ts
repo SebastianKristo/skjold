@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 
@@ -46,7 +47,26 @@ export class MlClient {
     return e;
   }
 
+  // Samme motiv kan brukes på flere sider og med ulike filtre. Del bare
+  // tekstvektoren, aldri treff eller person-ID-er. Hold ikke søketekst i nøkkelen.
+  private prompts = new Map<string, { until: number; pending: Promise<number[]> }>();
+
   async clipText(text: string): Promise<number[]> {
+    const key = createHash('sha256').update(text).digest('hex');
+    const previous = this.prompts.get(key);
+    if (previous && previous.until > Date.now()) return previous.pending;
+    if (this.prompts.size >= 128) this.prompts.delete(this.prompts.keys().next().value!);
+    const pending = this.fetchText(text);
+    this.prompts.set(key, { until: Date.now() + 300_000, pending });
+    try {
+      return await pending;
+    } catch (error) {
+      if (this.prompts.get(key)?.pending === pending) this.prompts.delete(key);
+      throw error;
+    }
+  }
+
+  private async fetchText(text: string): Promise<number[]> {
     if (!this.url) throw new MlError('Maskinlæring er slått av (ML_URL er tom)');
     const r = await this.fetcher(`${this.url}/clip/text`, {
       method: 'POST',

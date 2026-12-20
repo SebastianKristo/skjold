@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 
 // Skjold-paletten. Mørk modus er standard (og foreløpig den eneste).
 export const colors = {
-  bg: '#1d1d1e',
+  bg: Platform.OS === 'ios' && !Platform.isPad ? '#131314' : '#1d1d1e',
   bgDeep: '#070708',
   card: '#272728',
   card2: '#303032',

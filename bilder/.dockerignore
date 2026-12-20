@@ -9,3 +9,7 @@ ml/**/__pycache__
 merke/
 docs/
 **/*.test.ts
+# Webbygget trenger ikke lokale Xcode- og Gradle-prosjekter.
+app/ios/
+app/android/
+app/.env*.local

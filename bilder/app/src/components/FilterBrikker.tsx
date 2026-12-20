@@ -29,7 +29,7 @@ function Brikke({ tekst, ikon, paa, onPress, pil, etikett, onPlass }: { tekst: s
   );
 }
 
-export function FilterBrikker({ marg, onApne }: { marg: number; onApne: () => void }) {
+export function FilterBrikker({ marg, onApne, relevans }: { relevans?: boolean; marg: number; onApne: () => void }) {
   const colors = useFarger();
   const v = useBibliotekFilter();
   const sort = sorteringValg(v.sortering);
@@ -47,7 +47,7 @@ export function FilterBrikker({ marg, onApne }: { marg: number; onApne: () => vo
     <View style={s.rad}>
       <ScrollView ref={rulle} onLayout={e => { bredde.current = e.nativeEvent.layout.width; rullTilValg(); }} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[s.innhold, { paddingHorizontal: marg }]}
         accessibilityRole="radiogroup" accessibilityLabel={`Filtrer og sorter. Valgt: ${beskrivelse(v)}`}>
-        <Brikke tekst={sort.kort} ikon="sort" paa={v.sortering !== 'newest'} pil onPress={onApne} etikett={`Sortering: ${sort.navn}. Endre`} />
+        <Brikke tekst={relevans ? 'Beste treff' : sort.kort} ikon="sort" paa={v.sortering !== 'newest'} pil onPress={onApne} etikett={`Sortering: ${relevans ? 'Beste treff' : sort.navn}. Endre`} />
         {erAktiv(v) ? (
           <Pressable onPress={nullstillFilter} accessibilityRole="button" accessibilityLabel="Nullstill filter og sortering"
             style={(st) => [s.nullstill, (st.pressed || (st as { hovered?: boolean }).hovered) && s.brikkeHover]}>
@@ -78,7 +78,7 @@ function Valg({ tekst, ikon, paa, onPress }: { tekst: string; ikon: IconName; pa
 }
 
 /** Arket med sortering og filtre (fra sorteringsbrikken i Søk, og «Filtrer og sorter i Søk» i «⋯»-menyen). Valget gjelder med en gang. */
-export function FilterArk({ apen, onLukk, onDetaljer }: { apen: boolean; onLukk: () => void; onDetaljer?: () => void }) {
+export function FilterArk({ apen, onLukk, onDetaljer, motiv }: { motiv?: boolean; apen: boolean; onLukk: () => void; onDetaljer?: () => void }) {
   const colors = useFarger();
   const v = useBibliotekFilter();
   const { height } = useWindowDimensions();
@@ -100,7 +100,7 @@ export function FilterArk({ apen, onLukk, onDetaljer }: { apen: boolean; onLukk:
           {onDetaljer ? <View style={s.arkSkille} /> : null}
           <T mono size={11.5} color={colors.dim} style={s.tittel} accessibilityRole="header">SORTER</T>
           <View accessibilityRole="radiogroup">
-            {SORTERINGER.map((x) => <Valg key={x.id} tekst={x.navn} ikon={x.ikon} paa={v.sortering === x.id} onPress={() => settSortering(x.id)} />)}
+            {SORTERINGER.map((x) => <Valg key={x.id} tekst={motiv && x.id === 'newest' ? 'Beste treff' : x.navn} ikon={x.ikon} paa={v.sortering === x.id} onPress={() => settSortering(x.id)} />)}
           </View>
           <View style={s.arkSkille} />
           <T mono size={11.5} color={colors.dim} style={s.tittel} accessibilityRole="header">VIS</T>

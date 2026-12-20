@@ -73,8 +73,7 @@ byer over 5000 innbyggere, og alle steder over 500 innbyggere i Norden. Navn på
 (cosinusavstand under 0,5). Har ingen av naboene en person, lages en ny når det er minst tre like ansikter.
 Navngitte personer beholdes når klyngene lages på nytt (`face-cluster` med `all`).
 
-**Smart søk.** Søketeksten blir en CLIP-vektor (ML-tjenesten), og bildene rangeres etter likhet i pgvector. Treff på
-filnavn, stikkord, sted, ting, beskrivelse og personnavn kommer først. Filtre: person, sted, dato, type, favoritt.
+**Smart søk.** Serveren kombinerer navn, objekter, farger og CLIP-likhet. Se [søk med navn, motiv og farge](../docs/motivsok.md) for søkeeksempler og oppgradering av eksisterende biblioteker.
 
 **Eksterne biblioteker** er mapper på serveren som leses, men aldri endres. De skannes når de legges til, når du ber
 om det, og etter `scan_cron` (f.eks. `0 3 * * *`). Filer som er borte, merkes og skjules.

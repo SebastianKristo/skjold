@@ -1,3 +1,4 @@
+import { motivsok } from '../motivsok.js';
 import type { FastifyInstance } from 'fastify';
 import type { App } from '../app.js';
 import { LIST_COLUMNS, VISIBLE, serializeAsset } from '../assets.js';
@@ -14,7 +15,7 @@ export function discoverRoutes(f: FastifyInstance, app: App) {
   f.get('/api/explore', async (req) => {
     const u = requireUser(req);
     const base = `a.owner_id = $1 AND ${VISIBLE} AND NOT a.is_archived`;
-    const [people, places, things, tags, cameras] = await Promise.all([
+    const [people, places, things, motifs, tags, cameras] = await Promise.all([
       sql.query(
         `SELECT * FROM (SELECT ${PEOPLE_LIST} FROM people p WHERE p.owner_id = $1 AND p.folder_id IS NULL AND NOT p.is_hidden) x WHERE face_count > 0
           ORDER BY (name IS NULL OR name = ''), face_count DESC LIMIT 30`,
@@ -33,6 +34,15 @@ export function discoverRoutes(f: FastifyInstance, app: App) {
           GROUP BY o.label ORDER BY count DESC LIMIT 50`,
         [u.id],
       ),
+      // Foreslå bare kombinasjoner som går igjen i brukerens eget bibliotek.
+      sql.query(
+        `SELECT o.color || ' ' || o.label AS label, count(DISTINCT o.asset_id)::int AS count,
+                (array_agg(o.asset_id ORDER BY o.score DESC))[1] AS cover
+           FROM objects o JOIN assets a ON a.id=o.asset_id WHERE ${base} AND o.score >= 0.6
+             AND o.color IS NOT NULL AND o.label_en IN ('car','truck','bus','bicycle','motorcycle','boat','dog','cat','horse','bird')
+           GROUP BY o.color, o.label HAVING count(DISTINCT o.asset_id)>=3 ORDER BY count DESC, label LIMIT 12`,
+        [u.id],
+      ),
       sql.query(
         `SELECT t.id, t.name, count(*)::int AS count, (array_agg(a.id ORDER BY ${LOCAL} DESC))[1] AS cover
            FROM tags t JOIN asset_tags at ON at.tag_id = t.id JOIN assets a ON a.id = at.asset_id
@@ -46,7 +56,7 @@ export function discoverRoutes(f: FastifyInstance, app: App) {
         [u.id],
       ),
     ]);
-    return { people, places, things, tags, cameras };
+    return { people, places, things, motifs, tags, cameras };
   });
 
   // ---------- søk ----------
@@ -112,36 +122,61 @@ export function discoverRoutes(f: FastifyInstance, app: App) {
       );
       return rows.map(serializeAsset);
     }
-    let textMatch = 'false';
-    if (text) {
+    if (text.length > 1024) throw new HttpError(400, 'Søket er for langt');
+    const names = text ? await sql.query<{id:string; name:string|null; skjold_name:string|null}>(
+      `SELECT id, name, skjold_name FROM people WHERE owner_id=$1 AND NOT is_hidden AND folder_id IS NULL
+       AND (name IS NOT NULL OR skjold_name IS NOT NULL)`, [u.id]) : [];
+    const plan = motivsok(text, names);
+    for (const group of plan.grupper) {
+      where.push(`EXISTS (SELECT 1 FROM faces f WHERE f.asset_id=a.id AND f.person_id=ANY(${p(group)}::uuid[]))`);
+    }
+    let textMatch = plan.bareNavn ? 'true' : 'false';
+    if (text && !plan.bareNavn) {
       const like = p(`%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
       textMatch = `COALESCE(a.original_name ILIKE ${like} OR a.city ILIKE ${like} OR a.country ILIKE ${like} OR a.description ILIKE ${like}
         OR EXISTS (SELECT 1 FROM asset_tags at JOIN tags t ON t.id = at.tag_id WHERE at.asset_id = a.id AND t.name ILIKE ${like})
         OR EXISTS (SELECT 1 FROM objects o WHERE o.asset_id = a.id AND o.score >= 0.4 AND (o.label ILIKE ${like} OR o.label_en ILIKE ${like}))
-        OR EXISTS (SELECT 1 FROM faces f JOIN people pe ON pe.id = f.person_id WHERE f.asset_id = a.id AND ${PERSON_MATCH('pe', like)}), false)`;
+        OR EXISTS (SELECT 1 FROM faces f JOIN people pe ON pe.id = f.person_id WHERE f.asset_id = a.id AND pe.owner_id=$1 AND NOT pe.is_hidden AND pe.folder_id IS NULL AND ${PERSON_MATCH('pe', like)}), false)`;
     }
     let vec: number[] | null = null;
     const ml = app.ctx.ml;
-    if (text && ml.enabled) {
+    if (plan.visual && ml.enabled) {
       try {
-        vec = normalize(await ml.clipText(text));
+        vec = normalize(await ml.clipText(plan.visual));
       } catch (e) {
         app.ctx.log.warn(`Smart søk uten CLIP: ${String(e)}`);
       }
     }
-    let sqlText: string;
-    if (vec) {
-      const v = p(toVector(vec));
-      sqlText = `SELECT ${LIST_COLUMNS}, ${textMatch} AS text_match, ce.embedding <=> ${v}::vector AS distance
-          FROM assets a LEFT JOIN clip_embeddings ce ON ce.asset_id = a.id AND vector_dims(ce.embedding) = vector_dims(${v}::vector)
-         WHERE ${where.join(' AND ')} AND (ce.asset_id IS NOT NULL OR ${textMatch})
-         ORDER BY ${textMatch} DESC, distance ASC NULLS LAST, ${LOCAL} DESC`;
-    } else {
-      sqlText = `SELECT ${LIST_COLUMNS}, ${text ? 'true' : 'false'} AS text_match, NULL::float AS distance FROM assets a
-         WHERE ${where.join(' AND ')} ${text ? `AND ${textMatch}` : ''} ORDER BY ${LOCAL} DESC`;
+    // En farge må høre til samme objekt. CLIP vurderer fortsatt hele scenen.
+    const colorMatch = plan.par.map(([color, word]) => {
+      const label = p(word);
+      return `EXISTS (SELECT 1 FROM objects o WHERE o.asset_id=a.id AND o.score>=0.4
+        AND o.color=${p(color)} AND (o.label=${label} OR o.label_en=${label}))`;
+    }).join(' AND ') || 'false';
+    const simpleColor = plan.par.length === 1 && plan.terms.length === 2;
+    let objectMatch = 'false';
+    if (!simpleColor && plan.terms.length && (vec || plan.terms.length === 1)) {
+      const terms = p(plan.terms);
+      objectMatch = `EXISTS (SELECT 1 FROM objects o WHERE o.asset_id=a.id AND o.score>=0.4
+        AND (o.label=ANY(${terms}::text[]) OR o.label_en=ANY(${terms}::text[])))`;
     }
+    const v = vec ? p(toVector(vec)) : null;
+    const distance = v ? `ce.embedding <=> ${v}::vector` : 'NULL::float';
+    const join = v ? `LEFT JOIN clip_embeddings ce ON ce.asset_id=a.id AND vector_dims(ce.embedding)=vector_dims(${v}::vector)` : '';
+    // Ikke fyll opp resten av siden med vilkårlige bilder. Gi sikre objekter en liten bonus.
+    const fallback = simpleColor ? 'color_match' : plan.terms.length === 1 ? 'object_match' : 'false';
+    // Ved flere motiv må scenen også passe. En svart bil alene holder ikke for «svart bil på stranda».
+    const bonus = simpleColor ? '0'
+      : 'CASE WHEN color_match THEN 0.04 WHEN object_match THEN 0.025 ELSE 0 END';
+    const sqlText = `SELECT * FROM (
+      SELECT ${LIST_COLUMNS}, ${textMatch} AS text_match, ${distance} AS distance,
+        ${colorMatch} AS color_match, ${objectMatch} AS object_match, ${LOCAL} AS search_time
+      FROM assets a ${join} WHERE ${where.join(' AND ')}
+    ) hits WHERE ${text ? `text_match OR ${fallback} OR distance < 0.83` : 'true'}
+    ORDER BY text_match DESC, ${simpleColor ? 'color_match DESC,' : ''}
+      distance - ${bonus} ASC NULLS LAST, search_time DESC, id`;
     const rows = await sql.query(`${sqlText} LIMIT ${limit} OFFSET ${(page - 1) * limit}`, vals);
-    return rows.map(serializeAsset);
+    return rows.map(({ search_time, color_match, object_match, ...asset }) => serializeAsset(asset));
   });
 
   // ---------- kart ----------
