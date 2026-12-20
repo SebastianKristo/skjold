@@ -31,28 +31,32 @@ function Picker({ dialog }: { dialog: boolean }) {
   const rows = (lists.data?.playlists ?? [])
     .filter((x) => !q.trim() || x.name.toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => Number(b.id === p.current) - Number(a.id === p.current) || a.name.localeCompare(b.name, 'nb'));
+  const header = (
+    <View collapsable={false} style={phone ? { paddingTop: 10, backgroundColor: '#1e1e1f' } : undefined}>
+      <View style={[s.bar, phone && { flexDirection: 'row-reverse', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.surface3, marginBottom: 8 }]}>
+        <Glass interactive radius={22} tint="rgba(40,40,40,0.5)" style={s.round}>
+          <Pressable onPress={() => router.back()} style={s.roundHit} hitSlop={6} accessibilityRole="button" accessibilityLabel="Lukk">
+            <Icon name="close" size={18} color={colors.text} strokeWidth={2.6} />
+          </Pressable>
+        </Glass>
+        <View style={{ flex: 1, alignItems: phone ? 'flex-start' : 'center' }}>
+          <T weight="bold" size={16} numberOfLines={1}>{p.title}</T>
+          {p.subtitle ? <T size={12} color={colors.textDim} numberOfLines={1}>{p.subtitle}</T> : null}
+        </View>
+        {!phone && <View style={{ width: 44 }} />}
+      </View>
+      <View style={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 14 }}>
+        <SearchField value={q} onChangeText={setQ} placeholder="Finn spilleliste" height={44} />
+      </View>
+    </View>
+  );
   return (
     <View style={[s.root, phone && { backgroundColor: '#1e1e1f' }, dialog && { flex: 0, flexShrink: 1, minHeight: 0, maxHeight: 640, backgroundColor: 'transparent' }]}>
-      {/* iOS formSheet må kunne måle én samlet topp over rullefeltet. */}
-      <View collapsable={false} style={phone ? { paddingTop: 10 } : undefined}>
-        <View style={[s.bar, phone && { flexDirection: 'row-reverse', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.surface3, marginBottom: 8 }]}>
-          <Glass interactive radius={22} tint="rgba(40,40,40,0.5)" style={s.round}>
-            <Pressable onPress={() => router.back()} style={s.roundHit} hitSlop={6} accessibilityRole="button" accessibilityLabel="Lukk">
-              <Icon name="close" size={18} color={colors.text} strokeWidth={2.6} />
-            </Pressable>
-          </Glass>
-          <View style={{ flex: 1, alignItems: phone ? 'flex-start' : 'center' }}>
-            <T weight="bold" size={16} numberOfLines={1}>{p.title}</T>
-            {p.subtitle ? <T size={12} color={colors.textDim} numberOfLines={1}>{p.subtitle}</T> : null}
-          </View>
-          {!phone && <View style={{ width: 44 }} />}
-        </View>
-        <View style={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 14 }}>
-          <SearchField value={q} onChangeText={setQ} placeholder="Finn spilleliste" height={44} />
-        </View>
-      </View>
+      {!phone && header}
       {/* I dialogen på web: ScrollView vokser ellers ikke med innholdet og blir 0 px høy (som i add-to-playlist). */}
-      <ScrollView contentInsetAdjustmentBehavior="never" style={dialog ? { flexGrow: 0, flexShrink: 1 } : undefined} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: dialog ? 16 : insets.bottom + 30 }} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+      {/* På iPhone kan formSheet gi ScrollView hele arkets høyde. Legg toppen i samme rullefelt. */}
+      <ScrollView stickyHeaderIndices={phone ? [0] : undefined} contentInsetAdjustmentBehavior="never" style={dialog ? { flexGrow: 0, flexShrink: 1 } : undefined} contentContainerStyle={{ paddingHorizontal: phone ? 0 : 16, paddingBottom: dialog ? 16 : insets.bottom + 30 }} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        {phone && header}
         {lists.loading ? <ActivityIndicator color={colors.text} style={{ padding: 24 }} /> : (
           <ListSurface flat={phone}>
             {rows.map((x, i) => {
@@ -86,7 +90,7 @@ function Picker({ dialog }: { dialog: boolean }) {
 }
 
 function ListSurface({ flat, children }: { flat: boolean; children: React.ReactNode }) {
-  return flat ? <View>{children}</View> : <Glass radius={24} tint="rgba(40,40,40,0.45)" style={s.card}>{children}</Glass>;
+  return flat ? <View style={{ paddingHorizontal: 16 }}>{children}</View> : <Glass radius={24} tint="rgba(40,40,40,0.45)" style={s.card}>{children}</Glass>;
 }
 
 const s = StyleSheet.create({
