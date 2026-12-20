@@ -9,16 +9,21 @@
 FROM deluan/navidrome:0.65.0@sha256:9e53a54af883627d7c4ca54a7a11c804e4b89844544eb715656fa93badce0ce4 AS navidrome
 
 # ---- 1. Bygg serveren ----
-FROM node:22-alpine AS server-build
+# Node krasjer under QEMU på ARM64. Bygg JS og statiske filer én gang på
+# byggemaskinen. Kjøremiljø, Navidrome og cloudflared følger fortsatt målet.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS server-build
 WORKDIR /src/server
 COPY server/package.json server/package-lock.json ./
 RUN npm ci
 COPY server/tsconfig.json ./
 COPY server/src ./src
 RUN npm run build && npm prune --omit=dev
+# Stopp før publisering hvis serveren får native tillegg eller arkitekturkrav.
+RUN node -e 'for (const [name,p] of Object.entries(require("./package-lock.json").packages)) if (!p.dev && (p.cpu || p.os || p.libc)) throw Error(name)' \
+ && test -z "$(find node_modules -name '*.node' -print -quit)"
 
 # ---- 2. Bygg web-appen (Expo) ----
-FROM node:22-alpine AS web-build
+FROM --platform=$BUILDPLATFORM node:22-alpine AS web-build
 WORKDIR /src/app
 ENV EXPO_OFFLINE=1 CI=1
 COPY app/package.json app/package-lock.json ./
