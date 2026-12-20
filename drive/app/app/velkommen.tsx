@@ -1,10 +1,10 @@
 import { fjordLayout } from '../src/oppsett/fjordLayout';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { FjordBakgrunn, FjordValg } from '../src/components/Fjord';
+import { FjordBakgrunn, FjordPanel, FjordValg } from '../src/components/Fjord';
 import { Pressable } from '../src/components/Trykk';
 import { R, RKnapp, RT, SkjoldMerke, Toppknapp } from '../src/oppsett/radar';
 
@@ -12,7 +12,7 @@ export default function Welcome() {
   const [meny, setMeny] = useState(false);
   const inn = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
-  const { brett, delt, kant, mellom, kolonne } = fjordLayout(width, height, fontScale);
+  const { brett, delt, kant, mellom, kolonne, polstring } = fjordLayout(width, height, fontScale, Platform.OS === 'ios' && Platform.isPad);
   const tittel = meny ? 33 : delt ? Math.min(53, Math.floor(kolonne / (7.5 * fontScale))) : brett ? 48 : 39;
   const liten = height - inn.top - inn.bottom < 630 || width < 360;
   const loggInn = (metode?: string) => router.push({ pathname: '/login', params: { skjold: '1', metode } });
@@ -30,7 +30,8 @@ export default function Welcome() {
       </View>
       <ScrollView key={meny ? 'valg' : 'start'} contentContainerStyle={[s.rull, {
         paddingHorizontal: kant, paddingBottom: inn.bottom + (brett ? Math.min(90, height * 0.08) : liten ? 8 : 20),
-        alignItems: brett && !delt ? 'flex-start' : 'center',
+        alignItems: brett && !delt && !polstring ? 'flex-start' : 'center',
+        justifyContent: polstring && delt ? 'center' : 'flex-end',
       }]} alwaysBounceVertical={false} contentInsetAdjustmentBehavior="never">
         <View style={delt ? { flexDirection: 'row', width: '100%', maxWidth: 1200, gap: mellom,
           justifyContent: 'space-between', alignItems: 'center' } : [s.panel, brett && { maxWidth: 490 }]}>
@@ -43,14 +44,18 @@ export default function Welcome() {
               {meny ? 'Koble til din egen Drive-server, eller logg inn med Skjold.' : 'Én konto for alle Skjold-tjenestene.'}
             </RT>
           </View>
-          <View style={[delt && { width: kolonne }, meny && { gap: 12 }]}>
-            <RKnapp aksent={R.gull} variant="skjold" tittel="Logg inn med Skjold" onPress={() => loggInn()} />
-            {meny ? <>
-              <RKnapp aksent={R.gull} variant="sekundaer" tittel="Kom i gang med egen server" onPress={() => router.push('/login')} />
-              <Pressable accessibilityRole="button" onPress={() => loggInn('reset')} style={s.lenke}>
-                <RT vekt="semibold" color={R.gull}>Glemt passordet?</RT>
-              </Pressable>
-            </> : <FjordValg velg={loggInn} />}
+          <View style={delt && { width: kolonne }}>
+            <FjordPanel polstring={polstring}>
+              <View style={meny && { gap: 12 }}>
+                <RKnapp aksent={R.gull} variant="skjold" tittel="Logg inn med Skjold" onPress={() => loggInn()} />
+                {meny ? <>
+                  <RKnapp aksent={R.gull} variant="sekundaer" tittel="Kom i gang med egen server" onPress={() => router.push('/login')} />
+                  <Pressable accessibilityRole="button" onPress={() => loggInn('reset')} style={s.lenke}>
+                    <RT vekt="semibold" color={R.gull}>Glemt passordet?</RT>
+                  </Pressable>
+                </> : <FjordValg velg={loggInn} />}
+              </View>
+            </FjordPanel>
           </View>
         </View>
       </ScrollView>

@@ -1,5 +1,5 @@
 import { fjordLayout } from './fjordLayout';
-import { FjordBakgrunn } from '../components/Fjord';
+import { FjordBakgrunn, FjordPanel } from '../components/Fjord';
 // Oppsett og innlogging i «radar-stilen», felles for Skjold-appene (Skjold Drive, Skjold Bilder; Skjold Musikk har
 // samme uttrykk i musikk/app/app/login.tsx). Skjold-merket i pulserende sirkler øverst, stor tittel, felt med ikon
 // foran, serverbrikke med adresse, versjon og «Bytt», og «Logg inn med Skjold» som førstevalg.
@@ -187,7 +187,7 @@ export function RadarSkjerm({ aksent, children, tilbake, hoyre, radar = true, st
 }) {
   const insets = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
-  const { delt: bred, kant, mellom, kolonne } = fjordLayout(width, height, fontScale);
+  const { delt: bred, kant, mellom, kolonne, polstring } = fjordLayout(width, height, fontScale, Platform.OS === 'ios' && Platform.isPad);
   const [tastatur, setTastatur] = useState(false);
   const rull = useRef<ComponentRef<typeof ScrollView>>(null);
   const innhold = useRef<ViewRef>(null);
@@ -252,7 +252,9 @@ export function RadarSkjerm({ aksent, children, tilbake, hoyre, radar = true, st
             {visRadar && <Radar size={radarStr} aksent={aksent} />}
           </View>}
           <RullingCtx.Provider value={rulling}>
-            <View ref={innhold} onLayout={e => setPanelH(Math.ceil(e.nativeEvent.layout.height))} style={{ width: panelB }}>{children}</View>
+            <View ref={innhold} onLayout={e => setPanelH(Math.ceil(e.nativeEvent.layout.height))} style={{ width: panelB }}>
+              <FjordPanel polstring={polstring}>{children}</FjordPanel>
+            </View>
           </RullingCtx.Provider>
         </ScrollView>
       </KeyboardAvoidingView>

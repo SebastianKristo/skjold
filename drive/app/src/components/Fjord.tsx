@@ -1,4 +1,6 @@
-import { Image, StyleSheet, Text, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
+import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 import { Pressable } from './Trykk';
 import { SkjoldEller } from './SkjoldLoginKnapp';
 import Svg, { Path } from 'react-native-svg';
@@ -47,3 +49,17 @@ const s = StyleSheet.create({
   tekst: { textAlign: 'center', color: '#fff', fontSize: 13, fontFamily: 'Sora_600SemiBold' },
   lenke: { marginTop: 12, minHeight: 48, justifyContent: 'center' },
 });
+
+/** Gjennomgående flate for valg, meny og skjema på iPad. */
+export function FjordPanel({ polstring, children }: { polstring: number; children: ReactNode }) {
+  if (!polstring) return <>{children}</>;
+  const stil = { padding: polstring, borderRadius: 34 };
+  if (Platform.OS === 'ios' && isLiquidGlassAvailable()) {
+    return <GlassView glassEffectStyle="regular" colorScheme="dark" tintColor="#02131655" style={stil}>
+      {children}
+    </GlassView>;
+  }
+  return <View style={[stil, { backgroundColor: '#021316cc', borderColor: '#ffffff38', borderWidth: 1 }]}>
+    {children}
+  </View>;
+}
