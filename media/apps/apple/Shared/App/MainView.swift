@@ -253,8 +253,13 @@ private struct CompactTabs: View {
     @ViewBuilder
     private func page(_ tab: AppTab) -> some View {
         switch tab {
-        case .movies: LibraryView(kind: .movies).modifier(PhoneTabChrome())
-        case .shows: LibraryView(kind: .shows).modifier(PhoneTabChrome())
+        case .movies, .shows:
+            let kind: LibraryKind = tab == .movies ? .movies : .shows
+            if PhoneMetrics.isPhone {
+                PhoneLibraryRoot(kind: kind)
+            } else {
+                LibraryView(kind: kind).modifier(PhoneTabChrome())
+            }
         case .downloads:
             DemoGate(title: "Nedlastinger", systemImage: tab.symbol) { DownloadsView() }
                 .modifier(PhoneTabChrome())

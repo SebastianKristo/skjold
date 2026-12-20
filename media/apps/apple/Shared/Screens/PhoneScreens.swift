@@ -1173,7 +1173,7 @@ struct PhoneHomeView: View {
             #if os(iOS)
             PadLibraryLaunch.pending = (shows, tab, row)
             #endif
-            if PhoneMetrics.regular {
+            if PhoneMetrics.regular || PhoneMetrics.isPhone {
                 model.selectedTab = shows ? .shows : .movies
             } else {
                 UserDefaults.standard.set(shows ? LibraryKind.shows.rawValue : LibraryKind.movies.rawValue, forKey: "phone.libraryKind")
