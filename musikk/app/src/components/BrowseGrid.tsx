@@ -8,7 +8,7 @@ import { NATIVE_TABS, go } from '../nav';
 import { colors } from '../theme';
 import type { Album, Artist } from '../types';
 import { AlphaIndex, letterOf } from './AlphaIndex';
-import { Cover, ErrorView, IconButton, T } from './ui';
+import { Cover, ErrorView, Toppknapp, T } from './ui';
 import { Inn, SkjelettRutenett } from './Bevegelse';
 
 // Bibliotek → Artister / Album: hele biblioteket i et rutenett, A–Å, med bokstavlista til høyre.
@@ -48,7 +48,7 @@ export function BrowseGrid(p: Props) {
   const header = (
     <View style={[gs.head, { paddingTop: insets.top, height: top }]} pointerEvents="box-none">
       <LinearGradient colors={[colors.bg + 'FA', colors.bg + 'D9', colors.bg + '00']} locations={[0, 0.7, 1]} style={[StyleSheet.absoluteFill, { bottom: -24 }]} pointerEvents="none" />
-      <IconButton icon="back" label="Tilbake" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/library' as never))} />
+      <Toppknapp icon="back" label="Tilbake" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/library' as never))} />
       <T weight="extrabold" size={20} numberOfLines={1} style={{ flex: 1 }}>{p.title}</T>
     </View>
   );

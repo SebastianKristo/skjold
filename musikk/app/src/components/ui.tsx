@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { select, tap } from '../haptics';
-import { ActivityIndicator, Animated, StyleSheet, Text, View, type PressableProps, type StyleProp, type TextProps, type ViewStyle } from 'react-native';
+import { Platform, ActivityIndicator, Animated, StyleSheet, Text, View, type PressableProps, type StyleProp, type TextProps, type ViewStyle } from 'react-native';
 import { Pressable } from './Trykk';
 import { Image } from 'expo-image';
 import { SvgXml } from 'react-native-svg';
@@ -31,6 +31,29 @@ export function Cover({ coverId, seed, size, rounded = radius.sm, style }: { cov
 
 export function Logo({ id, size }: { id: string; size: number }) {
   return <SvgXml xml={logoSvg(id)} width={size} height={size} />;
+}
+
+// Rund knapp i Android-toppfelt. Behold glass eller vanlig ikon på andre plattformer.
+export function Toppknapp({ icon, label, onPress, glass, size, color }: {
+  icon: IconName; label: string; onPress: () => void; glass?: boolean; size?: number; color?: string;
+}) {
+  if (Platform.OS !== 'android') {
+    const knapp = <IconButton icon={icon} label={label} size={size} color={color} onPress={onPress} />;
+    return glass ? <Glass interactive radius={22} style={{ width: 44, height: 44 }}>{knapp}</Glass> : knapp;
+  }
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => { tap(); onPress(); }}
+      style={styles.iconBtn} hitSlop={2}>
+      {({ pressed }) => (
+        <View style={[styles.toppSirkel, pressed && { backgroundColor: '#D3DFED' }]}>
+          <View style={icon === 'more' ? { transform: [{ rotate: '90deg' }] } : undefined}>
+            <Icon name={icon === 'back' ? 'tilbakePil' : icon} size={22} strokeWidth={1.9}
+              color={icon === 'power' && color === colors.gold ? '#805000' : '#272B31'} />
+          </View>
+        </View>
+      )}
+    </Pressable>
+  );
 }
 
 export function IconButton({ icon, onPress, label, size = 22, color = colors.text, style, active }: { icon: IconName; onPress?: () => void; label: string; size?: number; color?: string; style?: StyleProp<ViewStyle>; active?: boolean }) {
@@ -198,6 +221,7 @@ export function Row({ children, onPress, style, ...rest }: PressableProps & { ch
 }
 
 export const styles = StyleSheet.create({
+  toppSirkel: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#F0F4FA', alignItems: 'center', justifyContent: 'center' },
   iconBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   chip: { height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: colors.surface3, alignItems: 'center', justifyContent: 'center' },
   button: { height: 46, paddingHorizontal: 18, borderRadius: 23, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },

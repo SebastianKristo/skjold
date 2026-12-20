@@ -15,7 +15,7 @@ import { Platform, RefreshControl, ScrollView, StyleSheet, View } from 'react-na
 import { Stack, router, useFocusEffect } from 'expo-router';
 import { Glass } from '../../../src/components/Glass';
 import { Screen } from '../../../src/components/Screen';
-import { Button, Empty, IconButton, Loading, T } from '../../../src/components/ui';
+import { Button, Empty, IconButton, Toppknapp, Loading, T } from '../../../src/components/ui';
 import { api } from '../../../src/api';
 import { useQuery } from '../../../src/hooks';
 import { toast } from '../../../src/toast';
@@ -77,9 +77,7 @@ export default function SkjoldFane() {
       <View style={s.topp}>
         {!rom && openSidebar ? <IconButton icon="sidebar" label="Vis sidemeny" onPress={openSidebar} /> : null}
         <T weight="extrabold" size={30} style={{ flex: 1, letterSpacing: -0.9 }}>Skjold</T>
-        <Glass interactive radius={22} style={{ width: 44, height: 44 }}>
-          <IconButton icon="plus" size={30} label="Legg til Skjold-enhet" onPress={leggTil} />
-        </Glass>
+        <Toppknapp glass icon="plus" size={30} label="Legg til Skjold-enhet" onPress={leggTil} />
       </View>
       {!api.loggedIn ? (
         <View style={{ marginHorizontal: 20, marginVertical: 12, gap: 10 }}>
