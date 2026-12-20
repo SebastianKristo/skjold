@@ -51,7 +51,7 @@ export default function Login() {
     prov: (u, ms) => api.probe(u, ms),
   }, (f) => setLocal((cur) => cur || f.url));
 
-  const check = async (u: string) => {
+  const check = async (u: string, viaCloud = false) => {
     setError('');
     setBusy(true);
     try {
@@ -66,7 +66,9 @@ export default function Login() {
       // Fra «Logg inn med Skjold» på velkomstskjermen: gå rett videre til Skjold når serveren har det.
       if (wantSkjold && info.skjold.login && !st.needsAdmin && !autoTried.current) {
         autoTried.current = true;
-        if (!web) void run(() => loginWithSkjold(base, params.metode === 'passkey', params.metode));
+        // Etter servervalg har Cloud allerede håndtert metode og eventuelt passordbytte.
+        const metode = viaCloud ? undefined : params.metode;
+        await run(() => loginWithSkjold(base, metode === 'passkey', metode));
       }
     } catch (e) {
       setError((e as Error).message);
@@ -86,7 +88,7 @@ export default function Login() {
         setExternal(svar.server);
         await api.setAddresses(local, svar.server);
         setStep('checking');
-        await check(svar.server);
+        await check(svar.server, true);
         return;
       }
       if (svar.type === 'avbrutt') {

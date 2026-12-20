@@ -1,26 +1,47 @@
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
+import { Pressable } from './Trykk';
+import { SkjoldEller } from './SkjoldLoginKnapp';
+import Svg, { Path } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 
 export function FjordBakgrunn() {
   return <View style={StyleSheet.absoluteFill} pointerEvents="none">
-    <Image source={require('./fjord.jpg')} style={StyleSheet.absoluteFill} resizeMode="cover" />
-    <LinearGradient colors={['#02131655', '#021316b0', '#021316']} style={StyleSheet.absoluteFill} />
+    <Image source={require('./fjord.jpg')} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} resizeMode="cover" />
+    <LinearGradient locations={[0, 0.26, 0.59, 0.84]} colors={['#02131650', '#02131608', '#021316c9', '#021316']} style={StyleSheet.absoluteFill} />
   </View>;
 }
 
-const valg = [['passkey', 'Passkey'], ['qr', 'QR-kode'], ['passord', 'Passord'], ['reset', 'Glemt Skjold-passordet?']] as const;
+const valg = [
+  ['passkey', 'Passkey', 'M14 13a5.6 5.6 0 1 0-3-3L2 19v3h4v-3h3v-3h2zM16.5 7h.1'],
+  ['qr', 'QR-kode', 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4M14 21v-2m6 2h1m0-7h.01'],
+  ['passord', 'Passord', 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 15v2'],
+] as const;
 
 export function FjordValg({ velg, opptatt }: { velg: (metode: string) => void; opptatt?: boolean }) {
-  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-    {valg.map(([id, tekst]) => (
-      <Pressable key={id} accessibilityRole="button" disabled={opptatt} onPress={() => velg(id)}
-        style={({ pressed }) => [s.knapp, id === 'reset' && s.lenke, { opacity: pressed || opptatt ? 0.6 : 1 }]}>
-        <Text style={{ textAlign: 'center', color: id === 'reset' ? '#F0C46A' : '#FFF', fontSize: 14 }}>{tekst}</Text>
+  return (
+    <View>
+      <SkjoldEller tekst="eller logg inn med" farge="#b5c7c9" strek="#ffffff38" />
+      <View style={s.rad}>
+        {valg.map(([id, tekst, d]) => (
+          <Pressable key={id} accessibilityRole="button" disabled={opptatt} onPress={() => velg(id)}
+            style={({ pressed }) => [s.knapp, { opacity: pressed || opptatt ? 0.65 : 1 }]}>
+            <Svg width={23} height={23} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
+              <Path d={d} />
+            </Svg>
+            <Text style={s.tekst}>{tekst}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Pressable accessibilityRole="button" disabled={opptatt} onPress={() => velg('reset')} style={s.lenke}>
+        <Text style={[s.tekst, { fontSize: 15, color: '#f0c46a' }]}>Glemt passordet?</Text>
       </Pressable>
-    ))}
-  </View>;
+    </View>
+  );
 }
 const s = StyleSheet.create({
-  knapp: { flexGrow: 1, flexBasis: '27%', minHeight: 48, padding: 6, justifyContent: 'center', backgroundColor: '#24383b', borderRadius: 16 },
-  lenke: { flexBasis: '100%', backgroundColor: 'transparent' },
+  rad: { flexDirection: 'row', gap: 10 },
+  knapp: { flex: 1, minHeight: 80, paddingVertical: 10, alignItems: 'center', justifyContent: 'center', gap: 8,
+    backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 17, borderWidth: 1, borderColor: 'rgba(255,255,255,0.23)' },
+  tekst: { textAlign: 'center', color: '#fff', fontSize: 13, fontFamily: 'Sora_600SemiBold' },
+  lenke: { marginTop: 12, minHeight: 48, justifyContent: 'center' },
 });
