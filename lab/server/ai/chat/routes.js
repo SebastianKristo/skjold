@@ -178,9 +178,10 @@ function infer(id) {
 async function modelFor(id) { const list = await listModels(); return list.find((m) => m.id === id) ?? infer(id); }
 async function defaultModel(u) {
   const list = await listModels();
+  if (!isMock() && backendConfig().effective === 'strata') return AUTO_ID;
   const want = userCfg(u, 'chat_default_model') || kv.get(u, 'chat_last_model', '');
   if (want && list.some((m) => m.id === want && m.installed)) return want;
-  const std = list.filter((m) => m.provider !== 'fermion'); // prompt 53: Neutrino blir aldri standard av seg selv (eval avgjør)
+  const std = list.filter((m) => m.provider !== 'fermion' && m.provider !== 'strata'); // prompt 53: Neutrino blir aldri standard av seg selv (eval avgjør)
   return (std.find((m) => m.kind === 'lokal' && m.installed && !m.vision) ?? std.find((m) => m.installed))?.id ?? null;
 }
 
@@ -724,10 +725,10 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
   let auto = null;
   if (wantModel === AUTO_ID) {
     let available = await listModels();
-    if (!imgCount && !files.length && !isMock() && process.env.STRATA_URL?.trim()) {
+    if (!imgCount && !files.length && !isMock() && backendConfig().effective === 'strata') {
       available = available.filter(x => x.provider === 'strata');
       if (!available.length) return bad(c, 'Strata svarer ikke. Sjekk at en modell er lastet.');
-    }
+    } else available = available.filter(x => x.provider !== 'strata');
     auto = pickAuto41(available, { text: incoming.at(-1)?.content ?? '', images: imgCount, files, wantData, user: u });
     if (!auto) return bad(c, 'Ingen modell er tilgjengelig. Installer en Ollama-modell eller legg inn en Gemini-/Groq-nøkkel.');
   }

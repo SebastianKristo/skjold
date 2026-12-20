@@ -37,3 +37,25 @@ export async function strataRoute(fetcher) {
   return { list: [{ provider: 'ollama', id, engine: 'strata', from: 'strata' }], reason: null, warnings: [], notices: [],
     route: { model: id, fallback: '' }, ollama: { ok: false, skipped: true }, engine: 'strata' };
 }
+
+// Ingen rå status, maskinidentifikatorer eller feilmeldinger videre til klienten.
+export async function strataStatus(fetcher) {
+  try {
+    const conf = strataConfig();
+    if (!conf) return { state: 'disabled' };
+    const r = await fetcher(conf.url + '/v1/status', {
+      headers: conf.key ? { Authorization: 'Bearer ' + conf.key } : {},
+      redirect: 'error', signal: AbortSignal.timeout(4500)
+    });
+    if (!r.ok) return { state: 'offline' };
+    const s = await r.json();
+    if (typeof s.loaded !== 'boolean') return { state: 'offline' };
+    const model = typeof s.model === 'string' ? s.model.slice(0, 160) : '';
+    if (!s.loaded || !model || (conf.model && model !== conf.model)) return { state: 'unloaded', model: conf.model || model };
+    const num = v => Number.isFinite(v) && v >= 0 ? v : null;
+    const gpu = num(s.machine?.gpu?.used_mib);
+    return { state: s.activity?.in_flight > 0 ? 'busy' : 'ready', model,
+      ram: num(s.machine?.ram?.used_gib), total: num(s.machine?.ram?.total_gib),
+      gpu: gpu == null ? null : gpu / 1024, speed: num(s.last_timings?.predicted_per_second) };
+  } catch { return { state: 'offline' }; }
+}

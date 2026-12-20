@@ -201,8 +201,8 @@ export const SCHEMA = [
     ['openwebui_key', 'API-nøkkel', e('OPENWEBUI_KEY'), true],
   ]],
   // Prompt 44: hvilken backend AI-kallene bruker (tom = Open WebUI når adresse og nøkkel er satt, ellers Ollama) og Glimts eget nettsøk.
-  ['AI-backend og nettsøk', { id: 'aibackend', domain: 'openwebui.com', help: 'Backend for AI-kallene (Open WebUI eller Ollama direkte) og kildene for Glimts nettsøk: Open WebUI, SearXNG, Brave Search og DuckDuckGo, i rekkefølgen under.' }, [
-    ['ai_backend', 'Backend (openwebui eller ollama, tom = automatisk)', e('AI_BACKEND')],
+  ['AI-backend og nettsøk', { id: 'aibackend', domain: 'openwebui.com', help: 'Backend for AI-kallene (Strata, Open WebUI eller Ollama direkte) og kildene for Glimts nettsøk: Open WebUI, SearXNG, Brave Search og DuckDuckGo, i rekkefølgen under.' }, [
+    ['ai_backend', 'Backend (strata, openwebui eller ollama, tom = automatisk)', e('AI_BACKEND')],
     ['ai_think_direct', 'Tenkemodeller (qwen3 o.l.) direkte til Ollama (1 = på, standard; 0 = via Open WebUI)', e('AI_THINK_DIRECT')],
     ['web_order', 'Rekkefølge for nettsøk', e('WEB_SEARCH_ORDER', 'openwebui,searxng,brave,ddg')],
     ['searxng_url', 'SearXNG-adresse', e('SEARXNG_URL')],
@@ -415,7 +415,7 @@ const VALID = {
   googleClientId: (v) => /^[\w.-]{8,200}$/.test(v),
   chat_theme: (v) => /^(papir|noytral|nøytral)$/i.test(v),
   chat_default_model: (v) => /^[\w.:\/@+-]{1,120}$/.test(v),
-  ai_backend: (v) => /^(openwebui|ollama|auto)$/i.test(v), // prompt 44
+  ai_backend: (v) => /^(strata|openwebui|ollama|auto)$/i.test(v), // prompt 44
   ai_think_direct: (v) => /^[01]$/.test(v),
   web_order: (v) => String(v).split(',').map((x) => x.trim()).filter(Boolean).every((x) => /^(openwebui|searxng|brave|ddg)$/.test(x)),
   ts_mode: (v) => /^(auto|localapi|api)$/.test(v), ts_tailnet: (v) => /^[\w.@-]{1,120}$/.test(v), ts_ping_min: (v) => /^\d+$/.test(v) && +v >= 1 && +v <= 60,

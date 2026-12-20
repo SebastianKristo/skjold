@@ -115,7 +115,7 @@ const defaultBase = () => { try { return String(fhSettings(OWNER).ollamaUrl || '
 
 /* ---------------- Prompt 44: backend-valg og nøkkelmaskering ---------------- */
 
-export const BACKENDS = ['openwebui', 'ollama'];
+export const BACKENDS = ['openwebui', 'ollama', 'strata'];
 export const THINK_NOTE = 'via Ollama direkte: Open WebUI slo ikke av tenking';
 export const OWUI_DOWN_NOTE = 'via Ollama direkte (Open WebUI svarte ikke)';
 /**
@@ -142,9 +142,11 @@ export function backendConfig() {
   const raw = cfgOf('ai_backend').toLowerCase();
   const mode = BACKENDS.includes(raw) ? raw : 'auto';
   const o = owuiConf(), ollamaUrl = defaultBase();
-  const effective = mode === 'ollama' ? 'ollama' : o ? 'openwebui' : 'ollama';
+  const configured = !!process.env.STRATA_URL?.trim();
+  const useStrata = mode === 'strata' || (mode === 'auto' && configured);
+  const effective = useStrata ? 'strata' : mode === 'ollama' ? 'ollama' : o ? 'openwebui' : 'ollama';
   const note = mode === 'openwebui' && !o ? 'Open WebUI er valgt, men adresse eller nøkkel mangler · bruker Ollama' : null;
-  return { mode, effective, openwebui: { url: o?.url ?? (cfgOf('openwebui_url').replace(/\/+$/, '') || null), configured: !!o }, ollama: { url: ollamaUrl || null }, note };
+  return { mode, effective, strata: { configured }, openwebui: { url: o?.url ?? (cfgOf('openwebui_url').replace(/\/+$/, '') || null), configured: !!o }, ollama: { url: ollamaUrl || null }, note };
 }
 const LEAK_KEY = 'owui_think_leak44';
 /** Modeller der Open WebUI ikke slo av tenkingen: {modell: {at, chars}}. */
