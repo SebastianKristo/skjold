@@ -5,7 +5,7 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 20.12.2026
-- Android har flytende navigasjon nederst på mobil og øverst på Fold og nettbrett. Fanene viser bare ikoner når det er trangt.
+- Android har en flytende meny med fanenavn og rund søkeknapp nederst på mobil og på ytterskjermen til Fold. På åpen Fold og nettbrett ligger menyen øverst.
 - Mine lister samler favoritter, egne lister på enheten og anbefalinger. På iPhone åpnes spilleren i landskap, og fanelinjen vises igjen når du går tilbake.
 - Trykk på serienavnet i kalenderen for å åpne serien, eller på episodelinjen for å åpne episoden. Bokmerket er fjernet fra Hjem på iPhone.
 - På iPhone følger ukeraden fingeren og glir på plass med et kort sidesveip.

@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LiveTv
@@ -338,14 +337,7 @@ fun SkjoldApp() {
         }
     }
     val tablet = Skj.tablet
-    val packageManager = LocalContext.current.packageManager
-    // Fortsett med toppnavigasjon på ytterskjermen, uten å tvinge frem nettbrettlayout.
-    val fold = remember(packageManager) {
-        val model = android.os.Build.MODEL
-        model.contains("Fold", ignoreCase = true) || model.startsWith("SM-F9") ||
-            (android.os.Build.VERSION.SDK_INT >= 30 &&
-                packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_SENSOR_HINGE_ANGLE))
-    }
+    // La aktiv skjerm styre plasseringen, også når Fold åpnes eller lukkes.
     navigator.tablet = tablet
     val tabs = appTabs(sessionState.liveTvEnabled, tablet)
     var selectedTab by rememberSaveable { mutableStateOf(Routes.HOME) }
@@ -357,10 +349,8 @@ fun SkjoldApp() {
     // Nettbrett: fanekapselen øverst på fanesidene, søk og Direkte-TV; skjult lenger inn (som på iPad).
     // Søk har egen knapp i den flytende linjen, så linjen står også på søkesiden (men ikke over tastaturet).
     val imeOpen = WindowInsets.isImeVisible
-    val phoneRoute = !tablet && route != null &&
+    val showPhoneBar = !tablet && !imeOpen && route != null &&
         (route in tabRoutes || route == Routes.GENRE || route == Routes.SEARCH)
-    val showPhoneBar = phoneRoute && !fold && !imeOpen
-    val showCoverBar = phoneRoute && fold
     val showTabletBar = tablet && route != null && (route in tabRoutes || route == Routes.SEARCH || route == Routes.LIVETV)
 
     // Material 3 Expressive: den flytende linjen trekker seg sammen til den valgte fanen når siden rulles nedover,
@@ -384,31 +374,12 @@ fun SkjoldApp() {
         label = "minispiller",
     )
 
-    val phoneNavigation: @Composable () -> Unit = {
-        FloatingNavBar(
-            bottom = !fold,
-            modifier = if (fold) Modifier.statusBarsPadding().padding(vertical = 6.dp) else Modifier,
-            tabs = tabs,
-            selected = selectedTab,
-            collapsed = !fold && barCollapsed,
-            searchSelected = route == Routes.SEARCH,
-            onTab = { tab ->
-                // Trykk på fanen du står på: tilbake til toppen av fanen (forsiden)
-                if (tab.route == route) barCollapsed = false
-                navigator.tab(tab.route)
-            },
-            onSearch = { navigator.search() },
-            onExpand = { barCollapsed = false },
-        )
-    }
-
     val c = Skj.colors
     Column(
         Modifier
             .fillMaxSize()
             .background(c.background),
     ) {
-        if (showCoverBar) phoneNavigation()
         if (showTabletBar) {
             TabletTabBar(
                 tabs = tabs,
@@ -425,7 +396,7 @@ fun SkjoldApp() {
                 .weight(1f)
                 .fillMaxWidth()
                 // Fanekapselen står over siden og har allerede tatt statuslinjen
-                .then(if (showTabletBar || showCoverBar) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)
+                .then(if (showTabletBar) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)
                 .nestedScroll(collapseOnScroll),
         ) {
           CompositionLocalProvider(LocalBottomChrome provides bottomChrome) {
@@ -553,7 +524,20 @@ fun SkjoldApp() {
             }
             // Telefon: flytende verktøylinje nederst (Material 3 Expressive) med søk som egen knapp
             AnimatedPhoneBar(visible = showPhoneBar, modifier = Modifier.align(Alignment.BottomCenter)) {
-                phoneNavigation()
+                FloatingNavBar(
+                    bottom = true,
+                    tabs = tabs,
+                    selected = selectedTab,
+                    collapsed = barCollapsed,
+                    searchSelected = route == Routes.SEARCH,
+                    onTab = { tab ->
+                        // Trykk på fanen du står på: tilbake til toppen av fanen (forsiden)
+                        if (tab.route == route) barCollapsed = false
+                        navigator.tab(tab.route)
+                    },
+                    onSearch = { navigator.search() },
+                    onExpand = { barCollapsed = false },
+                )
             }
             CastExpandedSheet()
         }

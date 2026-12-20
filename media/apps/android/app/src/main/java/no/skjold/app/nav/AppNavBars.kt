@@ -3,7 +3,8 @@ package no.skjold.app.nav
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.animateContentSize
@@ -96,16 +97,32 @@ fun FloatingNavBar(
     val measurer = rememberTextMeasurer()
     val labelStyle = LocalTextStyle.current.copy(fontSize = 14.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold)
     // Reserver plass til den bredeste etiketten slik at søk aldri skyves ut ved fanebytte.
-    val labelWidth = remember(tabs, labelStyle, measurer, density) {
-        with(density) { tabs.maxOf { measurer.measure(it.label, style = labelStyle, maxLines = 1).size.width }.toDp() }
+    val layouts = remember(tabs, labelStyle, measurer, density) {
+        listOf(14, 13, 12).map { size ->
+            val style = labelStyle.copy(fontSize = size.sp)
+            val widths = tabs.map {
+                with(density) { measurer.measure(it.label, style = style, maxLines = 1).size.width.toDp() }
+            }
+            style to widths
+        }
     }
     BoxWithConstraints(
         if (bottom) modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = ToolbarOffset)
         else modifier,
     ) {
         val iconWidth = 16.dp + TabButtonSize * tabs.size + 8.dp + FabSize
-        val margin = if (bottom && maxWidth >= iconWidth + ToolbarOffset * 2) ToolbarOffset else 0.dp
-        val showLabel = maxWidth >= margin * 2 + iconWidth + 12.dp + labelWidth
+        // Sett av plass til søk, mellomrom, kapselkant og ett ikon før vi fordeler resten.
+        val available = maxWidth - FabSize - 8.dp - 8.dp - 26.dp - 12.dp
+        val layout = if (bottom) layouts.firstOrNull { (_, widths) ->
+            widths.fold(0.dp) { sum, width -> sum + maxOf(TabButtonSize, width + 6.dp) } <= available
+        } else null
+        val tabPadding = layout?.let { (_, widths) ->
+            val used = widths.fold(0.dp) { sum, width -> sum + maxOf(TabButtonSize, width + 6.dp) }
+            minOf(14.dp, 3.dp + (available - used) / (2 * tabs.size))
+        }
+        val margin = if (bottom) minOf(6.dp, ((maxWidth - iconWidth) / 2).coerceAtLeast(0.dp)) else 0.dp
+        val showLabel = maxWidth >= margin * 2 + iconWidth + 12.dp + layouts.first().second.max()
+        val container = if (bottom) scheme.surfaceContainer else scheme.surfaceContainerHigh
         Row(
             Modifier.fillMaxWidth().padding(horizontal = margin),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -114,17 +131,25 @@ fun FloatingNavBar(
             HorizontalFloatingToolbar(
                 expanded = !collapsed,
                 colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-                    toolbarContainerColor = scheme.surfaceContainerHigh,
+                    toolbarContainerColor = container,
                     toolbarContentColor = scheme.onSurfaceVariant,
                 ),
-                contentPadding = PaddingValues(horizontal = 8.dp),
+                contentPadding = PaddingValues(horizontal = if (bottom) 4.dp else 8.dp),
                 expandedShadowElevation = 6.dp,
                 collapsedShadowElevation = 6.dp,
-                modifier = Modifier.height(ToolbarHeight).selectableGroup(),
+                modifier = Modifier.height(if (bottom) FabSize else ToolbarHeight).selectableGroup(),
             ) {
                 tabs.forEach { tab ->
                     val isSelected = tab.route == current.route && !searchSelected
-                    if (tab.route == current.route) {
+                    if (layout != null && tabPadding != null) {
+                        val active = tab.route == current.route
+                        AnimatedVisibility(visible = active || !collapsed, enter = fadeIn() + expandHorizontally(),
+                            exit = fadeOut() + shrinkHorizontally()) {
+                            PhoneTab(tab, active, isSelected, layout.first, tabPadding) {
+                                if (collapsed) onExpand() else onTab(tab)
+                            }
+                        }
+                    } else if (tab.route == current.route) {
                         SelectedTab(
                             tab = tab,
                             emphasized = isSelected,
@@ -145,8 +170,37 @@ fun FloatingNavBar(
                     }
                 }
             }
-            SearchFab(selected = searchSelected, onClick = onSearch)
+            SearchFab(selected = searchSelected, onClick = onSearch, containerColor = container)
         }
+    }
+}
+
+@Composable
+private fun PhoneTab(
+    tab: NavTab,
+    active: Boolean,
+    selected: Boolean,
+    style: TextStyle,
+    padding: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val accent = if (Skj.colors.isDark) Color(0xFFFFAB9C) else Color(0xFF942F22)
+    val background by animateColorAsState(if (selected) accent.copy(alpha = 0.15f) else Color.Transparent, label = "fane")
+    val tint by animateColorAsState(if (selected) accent else scheme.onSurfaceVariant, label = "fanetekst")
+    Row(
+        Modifier.height(TabButtonSize).widthIn(min = TabButtonSize)
+            .clip(CircleShape).background(background)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = padding),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (active) {
+            Icon(tab.icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(tab.label, style = style, color = tint, maxLines = 1, softWrap = false)
     }
 }
 
@@ -205,21 +259,18 @@ private fun SelectedTab(tab: NavTab, emphasized: Boolean, showLabel: Boolean, la
     }
 }
 
-/**
- * Søk som egen knapp ved siden av kapselen (Material 3 Expressive: verktøylinje med FAB). FAB på 56 med avrundede
- * hjørner (16); gull når søk er åpent.
- */
+/** Rund søkeknapp ved siden av fanene. */
 @Composable
-private fun SearchFab(selected: Boolean, onClick: () -> Unit) {
+private fun SearchFab(selected: Boolean, onClick: () -> Unit, containerColor: Color) {
     val scheme = MaterialTheme.colorScheme
     val container by animateColorAsState(
-        if (selected) SkjoldYellow.highlight else scheme.surfaceContainerHighest,
+        if (selected) SkjoldYellow.highlight else containerColor,
         label = "søkeknapp",
     )
     val content by animateColorAsState(if (selected) Color(0xFF1A1405) else scheme.onSurface, label = "søkeikon")
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = CircleShape,
         color = container,
         contentColor = content,
         shadowElevation = 6.dp,
