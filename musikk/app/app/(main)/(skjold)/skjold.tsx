@@ -5,17 +5,16 @@ import { NATIVE_TABS } from '../../../src/nav';
 import { panelRom } from '../../../src/brettLayout';
 import { EnhetPanel } from '../../../src/skjold/EnhetPanel';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { OpenPadSidebar } from '../../../src/components/PadSidebar';
 import { AndreSpillere, useUtganger } from '../../../src/skjold/AndreSpillere';
 import { getItem, setItem } from '../../../src/storage';
 import { festetRom, veksleFeste } from '../../../src/skjold/romvalg';
 import { Romoversikt } from '../../../src/skjold/Romoversikt';
-import { useContext, useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Stack, router, useFocusEffect } from 'expo-router';
 import { Glass } from '../../../src/components/Glass';
 import { Screen } from '../../../src/components/Screen';
-import { Button, Empty, IconButton, Toppknapp, T } from '../../../src/components/ui';
+import { Button, Empty, Toppknapp, T } from '../../../src/components/ui';
 import { api } from '../../../src/api';
 import { useQuery } from '../../../src/hooks';
 import { toast } from '../../../src/toast';
@@ -29,7 +28,6 @@ import { LAN_SOK, huskede, enhetsliste, useHuskedeEndret, type EnhetRad } from '
 const FESTET = 'skjold.festedeRom';
 
 export default function SkjoldFane() {
-  const openSidebar = useContext(OpenPadSidebar);
   const [festet, settFestet] = useState<string[] | null>(null);
   const [lagrer, settLagrer] = useState(false);
   useEffect(() => {
@@ -81,7 +79,6 @@ export default function SkjoldFane() {
   const liste = (
     <>
       <View style={s.topp}>
-        {!rom && openSidebar ? <IconButton icon="sidebar" label="Vis sidemeny" onPress={openSidebar} /> : null}
         <T weight="extrabold" size={30} style={{ flex: 1, letterSpacing: -0.9 }}>Skjold</T>
         <Toppknapp glass icon="plus" size={30} label="Legg til Skjold-enhet" onPress={leggTil} />
       </View>
@@ -120,7 +117,6 @@ export default function SkjoldFane() {
 }
 
 function Romkolonner({ vert, children }: { vert: string; children: React.ReactNode }) {
-  const openSidebar = useContext(OpenPadSidebar);
   const { bottom } = useSafeAreaInsets();
   const mini = usePlayerValue(s => s.queue.length > 0);
   return (
@@ -129,8 +125,6 @@ function Romkolonner({ vert, children }: { vert: string; children: React.ReactNo
         headerShown: true, headerTransparent: false, headerLargeTitle: false, title: '',
         headerStyle: { backgroundColor: colors.bg },
         unstable_headerLeftItems: () => [
-          ...(openSidebar ? [{ type: 'button' as const, label: 'Vis sidemeny',
-            icon: { type: 'sfSymbol' as const, name: 'sidebar.left' as const }, onPress: openSidebar }] : []),
           { type: 'custom', element: <T size={22} weight="bold">Skjold</T>, hidesSharedBackground: true },
         ],
         unstable_headerRightItems: () => [{ type: 'custom', hidesSharedBackground: true,

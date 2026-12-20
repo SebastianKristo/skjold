@@ -1,4 +1,3 @@
-import { OpenPadSidebar, PadSidebarVisible } from './PadSidebar';
 import { useContext, useCallback, useEffect, useRef, type ComponentRef, type ReactElement, type ReactNode } from 'react';
 import { useKeyboardHeight } from '../useKeyboardHeight';
 import { AppState, Platform, RefreshControl, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
@@ -106,10 +105,6 @@ export function Screen({
 }) {
   const insets = useSafeAreaInsets();
   const winW = useMainWidth();
-  const sidebarVisible = useContext(PadSidebarVisible);
-  const openSidebar = useContext(OpenPadSidebar);
-  const sidebarItems = openSidebar ? [{ type: 'button' as const, label: 'Vis sidemeny',
-    icon: { type: 'sfSymbol' as const, name: 'sidebar.left' as const }, onPress: openSidebar }] : [];
   const wide = useIsWide();
   const brandInShell = useContext(AndroidTopBarVisible) || wide;
   const sidebarHidden = useSidebarHidden();
@@ -159,9 +154,8 @@ export function Screen({
       headerLargeTitle: false,
       title: '',
       unstable_headerLeftItems: () => [
-        ...sidebarItems,
         headerField
-          ? { type: 'custom' as const, element: <View style={{ width: Math.min(winW - (items?.length ? 120 : 40) - (openSidebar ? 60 : 0), PAD ? 340 : 680) }}>{headerField}</View>, hidesSharedBackground: true }
+          ? { type: 'custom' as const, element: <View style={{ width: Math.min(winW - (items?.length ? 120 : 40), PAD ? 340 : 680) }}>{headerField}</View>, hidesSharedBackground: true }
           : { type: 'custom' as const, element: <T weight="extrabold" size={30} style={{ letterSpacing: -0.9 }} numberOfLines={1}>{title}</T>, hidesSharedBackground: true },
       ],
       unstable_headerRightItems: items?.length
@@ -228,7 +222,7 @@ export function Screen({
       title: brand ? '' : title ?? '',
       headerLargeTitle: !brand && Boolean(title),
       // Logoen står fritt (uten glass bak); knappene til høyre får mørkt glass som systemknappene.
-      unstable_headerLeftItems: brand ? () => sidebarVisible ? [] : [...sidebarItems, { type: 'custom' as const, element: <Brand />, hidesSharedBackground: true }] : !back && openSidebar ? () => sidebarItems : undefined,
+      unstable_headerLeftItems: brand ? () => [{ type: 'custom' as const, element: <Brand />, hidesSharedBackground: true }] : undefined,
       unstable_headerRightItems: brand
         ? () => [{ type: 'custom' as const, element: <Glass interactive radius={22} tint="rgba(28,28,28,0.55)" style={s.actionsGlass}><TopActions /></Glass>, hidesSharedBackground: true }]
         : items?.length
