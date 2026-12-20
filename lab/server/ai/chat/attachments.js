@@ -17,7 +17,7 @@
 //        som respekterer «Finansdata forlater aldri huset». Svaret er en markdown-tabell (Vare | Antall | Pris) + meta.receipt med
 //        action {label:'Legg i Økonomi ›', method:'POST', url:'/api/chat/files/:id/finans'}. Ingen sky-modell ser kvitteringen.
 //   GET /api/chat/models: vision fra Ollama /api/show (capabilities inneholder «vision»), lagret i chat_model_caps50.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFile, writeFile, mkdir, unlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { config } from '../../config.js';
@@ -32,7 +32,7 @@ export const LIMITS50 = { maxBytes: 20 * 1024 * 1024, maxFiles: 10, modelPx: 160
 q('CREATE TABLE IF NOT EXISTS hl_chat_files (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL, mime TEXT, path TEXT, text TEXT, owui_id TEXT, created INTEGER NOT NULL)').run();
 {
   const cols = new Set(q('PRAGMA table_info(hl_chat_files)').all().map((c) => c.name));
-  for (const [c, t] of [['kind', 'TEXT'], ['thumb', 'TEXT'], ['w', 'INTEGER'], ['h', 'INTEGER']]) if (!cols.has(c)) db.exec(`ALTER TABLE hl_chat_files ADD COLUMN ${c} ${t}`);
+  for (const [c, t] of [['kind', 'TEXT'], ['thumb', 'TEXT'], ['w', 'INTEGER'], ['h', 'INTEGER'], ['receipt_scan', 'TEXT'], ['receipt_id', 'TEXT']]) if (!cols.has(c)) db.exec(`ALTER TABLE hl_chat_files ADD COLUMN ${c} ${t}`);
 }
 q('CREATE TABLE IF NOT EXISTS chat_model_caps50 (model TEXT PRIMARY KEY, base TEXT, vision INTEGER NOT NULL, caps TEXT, checked INTEGER NOT NULL)').run();
 
@@ -117,9 +117,10 @@ export function mountFiles50(api) {
     const fd = new FormData();
     fd.append('file', new Blob([buf], { type: r.mime }), r.name);
     const { default: finansApi } = await import('../../finans/routes.js');
-    const res = await finansApi.request('/receipts', { method: 'POST', headers: { cookie: c.req.header('cookie') ?? '', authorization: c.req.header('authorization') ?? '' }, body: fd });
+    // Send bare en intern referanse. Økonomi sjekker bruker og innhold på nytt.
+    const res = await finansApi.request('/receipts', { method: 'POST', headers: { cookie: c.req.header('cookie') ?? '', authorization: c.req.header('authorization') ?? '' }, body: fd }, { glimtFileId: r.id });
     const j = await res.json().catch(() => ({}));
-    if (!res.ok) return c.json({ error: j.error ?? `Økonomi svarte ${res.status}` }, res.status === 401 || res.status === 403 ? res.status : 502);
+    if (!res.ok) return c.json({ error: j.error ?? `Økonomi svarte ${res.status}` }, [401, 403, 404, 409].includes(res.status) ? res.status : 502);
     return c.json({ ok: true, receiptId: j.id ?? null, receipt: j, url: '/finans/#/kv' }, 201);
   });
 }
@@ -257,6 +258,15 @@ export async function receiptChat50(u, row, { signal = null, text = '' } = {}) {
   const res = await runChain48({ image: buf, mime: row.mime, smallImage: small?.buf ?? null, categories, signal, user: u, log: (s, d) => console.info(`[chat50] kvittering ${s} – ${String(d).slice(0, 160)}`) });
   const rc = res.receipt;
   if (!rc || (!rc.items?.length && rc.total == null)) return { ok: false, error: res.errors?.join(' · ') || 'Kvitteringen kunne ikke leses' };
+  if (res.passed && !signal?.aborted) {
+    const { prepareScan, ocrStore } = await import('../../finans/receipts/routes.js');
+    const { meta48, extraction } = prepareScan(res);
+    if (extraction) {
+      const digest = createHash('sha256').update(buf).digest('hex');
+      const snapshot = JSON.stringify({ digest, meta48, extraction, ocr: ocrStore(res.ocr) });
+      q('UPDATE hl_chat_files SET receipt_scan=? WHERE id=? AND user_id=?').run(snapshot, row.id, u);
+    }
+  }
   const label = `Lest med ${res.label ?? 'kvitteringsleseren'}`;
   return {
     ok: true,

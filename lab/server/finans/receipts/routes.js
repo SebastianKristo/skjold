@@ -90,6 +90,20 @@ export function setMerchant51(u, r, name, orgIn = null) {
   return { learned, org_number: org };
 }
 
+// Samme validering og lagringsformat for direkte skanning og overføring fra Glimt.
+export function prepareScan(res, client = null) {
+  const rc = res.receipt;
+  const meta48 = { used: res.used, label: res.label, engine: res.engine, provider: res.provider, model: res.model, confidence: res.confidence, failed_fields: res.failed_fields, feil: res.feil,
+    uncertain_fields: res.uncertain_fields, pipeline: res.pipeline, compare: res.compare, client, seconds: res.seconds, ...(rc ? {} : { error: res.errors.join(' · ') }) };
+  let extraction = null;
+  if (rc && (rc.merchant || rc.total != null)) {
+    const legacy = toLegacy48(rc, { confidence: res.confidence, failed: res.uncertain_fields, bboxes: itemBoxes48(rc.items, res.ocr) });
+    try { extraction = JSON.stringify({ ...validate(legacy), subtotal: rc.subtotal ?? null, receipt48: { ...meta48, model_receipt: rc, warnings: res.warnings }, ...(res.merchant51 ? { merchant51: res.merchant51 } : {}) }); }
+    catch (e) { meta48.error = e.message; }
+  }
+  return { meta48, extraction };
+}
+
 /** Motoren i køen (processReceipt): resultatet fra kjeden uten nytt AI-kall. force (Les på nytt) bruker den gamle kjeden. */
 export function preScanned48(r, force) {
   if (force || r?.source !== SOURCE48) return null;
@@ -99,7 +113,7 @@ export function preScanned48(r, force) {
   const data = validate(ex);
   data.receipt48 = ex.receipt48 ?? null;
   if (ex.subtotal != null) data.subtotal = ex.subtotal;
-  return { provider: meta.provider ?? 'ollama', model: meta.model ?? null, data, seconds: meta.seconds ?? 0 };
+  return { glimt: parse(r.meta)?.glimt === true, provider: meta.provider ?? 'ollama', model: meta.model ?? null, data, seconds: meta.seconds ?? 0 };
 }
 
 /* ---------------- Prompt 52 (SRV52): Boliger på samme kvitteringsleser ---------------- */
@@ -184,14 +198,7 @@ export function mountReceipts48(api, { W, R, adminOnly, sessionOnly, enqueue, ou
     const scanRel = scanImg ? await storeFile(id, scanImg, '_scan.jpg') : null;
     const thumbRel = thumb ? await storeFile(id, thumb, '_t.jpg') : null;
     const rc = res.receipt;
-    const meta48 = { used: res.used, label: res.label, engine: res.engine, provider: res.provider, model: res.model, confidence: res.confidence, failed_fields: res.failed_fields, feil: res.feil,
-      uncertain_fields: res.uncertain_fields, pipeline: res.pipeline, compare: res.compare, client, seconds: res.seconds, ...(rc ? {} : { error: res.errors.join(' · ') }) };
-    let extraction = null;
-    if (rc && (rc.merchant || rc.total != null)) {
-      const legacy = toLegacy48(rc, { confidence: res.confidence, failed: res.uncertain_fields, bboxes: itemBoxes48(rc.items, res.ocr) });
-      try { extraction = JSON.stringify({ ...validate(legacy), subtotal: rc.subtotal ?? null, receipt48: { ...meta48, model_receipt: rc, warnings: res.warnings }, ...(res.merchant51 ? { merchant51: res.merchant51 } : {}) }); }
-      catch (e) { meta48.error = e.message; }
-    }
+    const { meta48, extraction } = prepareScan(res, client);
     const name = String(img.name ?? '').slice(0, 120) || rc?.merchant || `Kvittering (${res.label ?? 'skann'})`;
     q("INSERT INTO fh_receipts(id,file,scan,thumb,mime,status,date,account_id,name,source,target,uploaded_by,created,user_id,extraction,merchant,total,meta,ocr48) VALUES(?,?,?,?,?,'pending',?,?,?,?,?,?,?,?,?,?,?,?,?)")
       .run(id, file, scanRel, thumbRel, mime, rc?.date || todayOslo45(), firstAccount(u), name, SOURCE48, home52?.target ?? null, u, Date.now(), u, extraction, rc?.merchant || null,

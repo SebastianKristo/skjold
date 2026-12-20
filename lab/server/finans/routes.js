@@ -4,7 +4,7 @@ import { decodeTxCursor, TX_AFTER_SQL, txAfterParams, pageOf } from './tx-cursor
 import { withSaldo43, withMonths43 } from './month-fields.js'; // saldokortet og månedstoppen i Liste
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { readFile, writeFile, unlink, mkdir } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -50,7 +50,7 @@ import { jobStart as aiJobStart, jobUpdate as aiJobUpdate, jobEnd as aiJobEnd } 
 import { upsertScanChat, scanChatFor } from '../ai/chat/scans.js'; // prompt 34: Chat-mappen «Kvitteringer og skanninger»
 import { mailAddress42 } from './boliger-web.js'; // prompt 42
 import { mountReceipts47, preParsed47, textKind47, ocrTextOf47 } from './receipts-device.js'; // prompt 47 (SERVER47): OCR-tekst og ferdig tolket kvittering fra enheten
-import { mountReceipts48, preScanned48, setMerchant51 } from './receipts/routes.js';
+import { SOURCE48, mountReceipts48, preScanned48, setMerchant51 } from './receipts/routes.js';
 import { ocrRaw51, crossCheck51 } from './receipts/ocr-raw.js'; // prompt 51 (RCPTSRV51): rådata per kvittering, OCR-kontroll av den gamle kjeden
 import { merchantOut51 } from './receipts/brreg.js'; // prompt 48 (SERVER48): /receipts/scan (kjeden A→B→C→Tesseract→D), /receipts/health, rettelser
 import { cleanMacOcrUrl, cleanReceipts48 } from './receipts/settings.js';
@@ -380,7 +380,7 @@ async function processReceipt(r, id, force) {
       const res = pre51 ?? (ocr47 ? await extractText(ocr47, cats, { kind: 'ocr' }) : r.mime === 'text/plain' ? await extractText(img.toString('utf8'), cats, textKind47(r)) : await extract(img, mime, cats, force, { log, status, onTimeout }));
       // Prompt 51 (RCPTSRV51): den gamle kjeden – OCR-rader lagres, visjonsmodellen er aldri eneste kilde (totalen kontrolleres mot
       // Tesseract på ORIGINALEN), og butikknavnet går via org.nr. → kjent butikk → modellen.
-      if (!pre51 && !ocr47 && /^image\//.test(r.mime ?? '')) {
+      if ((!pre51 || pre51.glimt) && !ocr47 && /^image\//.test(r.mime ?? '')) {
         let orig = img; if (r.scan && r.file) { try { orig = await readFile(join(DIR, r.file)); } catch { orig = img; } }
         await crossCheck51(res, { id, user: r.user_id || OWNER, original: { buf: orig, mime: r.mime }, fallback: r.scan ? { buf: img, mime: 'image/jpeg' } : null, log });
       }
@@ -940,6 +940,26 @@ async function receiptUpload(c, target = null) {
   const wrong = files.find((f) => !MIME[f.type]);
   if (wrong) return bad(c, `${wrong.name || 'Filen'} er ikke et bilde eller en PDF (${wrong.type || 'ukjent type'}). Last opp JPEG, PNG, WebP, HEIC eller PDF.`);
   if (files.length > 30) return bad(c, 'Maks 30 filer om gangen');
+  // Hono-env settes bare av den interne Glimt-ruten, aldri av skjema eller HTTP-hoder.
+  const fileId = c.env?.glimtFileId;
+  if (fileId && files.length === 1 && !target) {
+    const owner = c.get('user');
+    const row = q('SELECT receipt_scan FROM hl_chat_files WHERE id=? AND user_id=?').get(fileId, owner);
+    if (!row) return bad(c, 'Fant ikke vedlegget', 404);
+    const previous = () => q('SELECT r.id FROM hl_chat_files f JOIN fh_receipts r ON r.id=f.receipt_id AND r.user_id=f.user_id WHERE f.id=? AND f.user_id=?').get(fileId, owner)?.id;
+    const result = id => c.json({ ...receiptOut(origSelect.get(id)), jobs: [jobOut(id)] });
+    const existing = previous();
+    if (existing) return result(existing);
+    const scan = JSON.parse(row.receipt_scan || 'null');
+    if (scan) {
+      const digest = createHash('sha256').update(new Uint8Array(await files[0].arrayBuffer())).digest('hex');
+      if (digest !== scan.digest) return bad(c, 'Vedlegget er endret. Les det på nytt.', 409);
+    }
+    const acc = q('SELECT id FROM fh_accounts WHERE user_id=? ORDER BY sort, id LIMIT 1').get(owner)?.id ?? null;
+    const id = await saveReceipt(files[0], null, null, acc, null, owner, { fileId, scan, previous });
+    runQueue();
+    return result(id);
+  }
   const scans = await Promise.all(asList(b.scan).map(typed)), thumbs = await Promise.all(asList(b.thumb).map(typed));
   const pair = scans.length === files.length;
   const acc = (+b.accountId && own('fh_accounts', +b.accountId) ? +b.accountId : null) || q('SELECT id FROM fh_accounts WHERE user_id=? ORDER BY sort, id LIMIT 1').get(me())?.id || null;
@@ -949,7 +969,7 @@ async function receiptUpload(c, target = null) {
   const first = receiptOut(origSelect.get(ids[0]));
   return c.json({ ...first, jobs: ids.map((id) => jobOut(origSelect.get(id))) });
 }
-async function saveReceipt(f, scanFile, thumbFile, acc, target, uploadedBy = null) {
+async function saveReceipt(f, scanFile, thumbFile, acc, target, uploadedBy = null, glimt = null) {
   const owner = uploadedBy || me();
   const id = randomUUID();
   const d = new Date(), sub = `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -960,8 +980,31 @@ async function saveReceipt(f, scanFile, thumbFile, acc, target, uploadedBy = nul
   let scan = null, thumb = null;
   if (scanFile?.type === 'image/jpeg') { scan = `${sub}/${id}_scan.jpg`; await writeFile(join(DIR, scan), Buffer.from(await scanFile.arrayBuffer())); }
   if (thumbFile?.type === 'image/jpeg') { thumb = `${sub}/${id}_t.jpg`; await writeFile(join(DIR, thumb), Buffer.from(await thumbFile.arrayBuffer())); }
-  q("INSERT INTO fh_receipts(id,file,scan,thumb,mime,status,date,account_id,name,target,uploaded_by,created,user_id) VALUES(?,?,?,?,?,'pending',?,?,?,?,?,?,?)")
-    .run(id, file, scan, thumb, f.type, today(), acc, str(f.name, 120) || null, target, uploadedBy, Date.now(), owner);
+  const insert = () => {
+    q("INSERT INTO fh_receipts(id,file,scan,thumb,mime,status,date,account_id,name,target,uploaded_by,created,user_id) VALUES(?,?,?,?,?,'pending',?,?,?,?,?,?,?)")
+      .run(id, file, scan, thumb, f.type, today(), acc, str(f.name, 120) || null, target, uploadedBy, Date.now(), owner);
+  };
+  if (glimt) {
+    // To samtidige trykk må verken opprette ekstra rader eller legge to jobber i køen.
+    let saved;
+    try {
+      saved = db.transaction(() => {
+        const existing = glimt.previous();
+        if (existing) return existing;
+        insert();
+        const scan = glimt.scan;
+        if (scan) {
+          const meta = JSON.stringify({ scan48: scan.meta48, glimt: true });
+          q('UPDATE fh_receipts SET source=?, extraction=?, meta=?, ocr48=? WHERE id=?').run(SOURCE48, scan.extraction, meta, scan.ocr, id);
+        }
+        if (!q('UPDATE hl_chat_files SET receipt_id=? WHERE id=? AND user_id=?').run(id, glimt.fileId, owner).changes) throw new Error('Vedlegget finnes ikke lenger');
+        return id;
+      }).immediate();
+    } finally {
+      if (saved !== id) await unlink(join(DIR, file)).catch(() => {});
+    }
+    if (saved !== id) return saved;
+  } else insert();
   queue.push({ id });
   scanLog(id, 'mottatt', `${f.name || 'kvittering'} · ${f.type} · ${Math.round(f.size / 1024)} kB${scan ? ' + JPEG-kopi' : ''}${thumb ? ' + miniatyr' : ''}`);
   const tm = String(target ?? '').match(/^tx:(\d+)$/);
