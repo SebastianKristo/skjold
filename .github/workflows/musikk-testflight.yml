@@ -138,6 +138,20 @@ jobs:
             }
           tail -n 20 "$RUNNER_TEMP/archive.log"
 
+      # Uten en lokal signatur mister eksporten push, applenker og appgrupper.
+      # Bruk en midlertidig signatur uten sertifikat før Apple signerer distribusjonen.
+      - name: Behold rettigheter for Musikk og widgeten
+        working-directory: musikk/app/ios
+        run: |
+          set -eu
+          app="$RUNNER_TEMP/SkjoldKlang.xcarchive/Products/Applications/SkjoldKlang.app"
+          rettigheter="$RUNNER_TEMP/Musikk.entitlements"
+          cp SkjoldKlang/SkjoldKlang.entitlements "$rettigheter"
+          # Apple har ennå ikke godkjent multicast for denne app-ID-en.
+          /usr/libexec/PlistBuddy -c 'Delete :com.apple.developer.networking.multicast' "$rettigheter"
+          codesign --force --sign - --entitlements SkjoldWidget/SkjoldWidget.entitlements "$app/PlugIns/SkjoldWidget.appex"
+          codesign --force --sign - --entitlements "$rettigheter" "$app"
+
       - name: Last opp til TestFlight
         if: steps.keys.outputs.ok == 'true'
         run: |
