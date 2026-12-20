@@ -86,6 +86,12 @@ test('Auto og eksplisitt modell strømmer svar fra lokal Strata', async () => {
   }
   assert.equal((await chat.listModels()).find(m => m.provider === 'strata').vision, true);
   assert.deepEqual(calls, Array(2).fill('http://localhost:8080/v1/chat/completions'));
+  for (const myData of [true,false]) {
+    const body = JSON.stringify({ model:'auto', myData, messages:[{ role:'user', content:'sist jeg var på Biltema' }] });
+    const res = await app.request('/api/chat/send', { method:'POST',headers,body });
+    assert.match(await res.text(), myData ? /ingen sikre treff/i : /Mine data/);
+    assert.equal(calls.length,2);
+  }
   const router = await import('../server/ai/tool-router.js');
   let routed = 0;
   router._setRouterLlm(async () => { routed++; return { tools: ['none'] }; });
@@ -222,5 +228,28 @@ test('Bilde fra Glimt og opplasting i Økonomi bruker bare lokal Strata og lagre
     ai._setAiFetch(null);
     chat._setChatFetch(null);
     delete process.env.STRATA_URL;
+  }
+});
+
+test('entydig Apple Vision-resultat hopper over Strata', async () => {
+  const {runChain48} = await import('../server/finans/receipts/chain.js');
+  const real = global.fetch, prev = process.env.STRATA_URL;
+  process.env.STRATA_URL = 'http://localhost:8123';
+  const lines = ['KIWI TEST',new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Oslo'}).split('-').reverse().join('.')+' 12:30','Melk 22,50','SUM 22,50','Visa 22,50'];
+  let calls = 0;
+  global.fetch = async url => {
+    calls++;
+    assert.equal(url,'http://localhost:8123/v1/receipt-ocr');
+    return Response.json({boxes:lines.map((text,i)=>({text,x:0,y:i/10,h:0.04,c:1}))});
+  };
+  try {
+    const result = await runChain48({image:Buffer.from('test'), mime:'image/jpeg', user:'owner', categories:['Mat og dagligvarer']});
+    assert.equal(calls,1);
+    assert.equal(result.passed,true);
+    assert.equal(result.provider,'mac_vision');
+    assert.equal(result.receipt.category_suggestion,'Mat og dagligvarer');
+  } finally {
+    global.fetch = real;
+    if (prev) process.env.STRATA_URL=prev; else delete process.env.STRATA_URL;
   }
 });

@@ -2,6 +2,11 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.38] – 20.12.2026 · Kjøpssøk og lokal kvitteringslesing
+- Spør Glimt om siste kjøp hos en butikk eller søk i bokførte varelinjer. Bruk «Mine data» i lokal chat.
+- På en Mac med Vision-støtte i Strata-broen kan enkle kvitteringer leses uten modellkø. Uklare bilder går fortsatt til Strata.
+- Glimt bruker også bekreftede butikknavn og tidligere kategorier fra eget regnskap når du skanner.
+
 ## [5.10.37] – 20.12.2026 · Kalender på iPhone, iPad og Android
 - Sidemenyen er smalere og går helt opp bak statuslinjen. I Android kan du velge visning direkte fra toppmenyen. «I dag» og dagens dato har fått rød bakgrunn.
 - Dagsplanen i månedsvisningen er valgfri og av som standard. Innstillinger ligger nederst i sidemenyen. Trykk på profilbildet ved siden av søk for å se Skjold Cloud-kontoen. Innstillinger fyller hele skjermen, med søk på begge plattformer.
