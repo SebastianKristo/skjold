@@ -5,6 +5,7 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 21.12.2026
+- På iPhone vises bakgrunnsbildet bak statuslinjen på detaljsidene.
 - På iPhone og iPad åpner kalenderen den valgte episoden med sendetid og omtale også før den er tilgjengelig.
 
 ## 20.12.2026

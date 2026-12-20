@@ -624,14 +624,6 @@ struct DetailView: View {
             .task(id: d.id) { await scrollForLaunchHook(proxy) }
         }
         .overlay(alignment: .top) { AnyView(phoneTopBar(d, topInset: topInset)) }
-        .overlay(alignment: .top) {
-            PhoneStatusCap()
-                .frame(height: topInset + PhoneStatusCap.radius)
-                .offset(y: -topInset)
-                .opacity(topInset > 0 ? 1 : 0)
-                .accessibilityHidden(true)
-                .allowsHitTesting(false)
-        }
         .sensoryFeedback(.impact(weight: .light), trigger: phonePullArmed) { _, armed in armed }
         .ignoresSafeArea(edges: .bottom)
         .environment(\.layout, layout)
@@ -2563,48 +2555,6 @@ private struct ActionCircleBackground: ViewModifier {
 }
 
 #if os(iOS)
-/// Avrund kortet under statuslinjen i ro. Ved interaktiv zoom skal bare bildet følge fingeren.
-/// UIKit varsler også når sveipet avbrytes, før SwiftUI får onDisappear.
-private struct PhoneStatusCap: UIViewControllerRepresentable {
-    static let radius: CGFloat = 40
-
-    func makeUIViewController(context: Context) -> Controller { Controller() }
-    func updateUIViewController(_ controller: Controller, context: Context) {}
-
-    final class Controller: UIViewController {
-        private let cap = CAShapeLayer()
-
-        override func viewDidLoad() {
-            super.viewDidLoad()
-            view.backgroundColor = .clear
-            cap.fillColor = UIColor(white: 0.07, alpha: 1).cgColor
-            cap.fillRule = .evenOdd
-            view.layer.addSublayer(cap)
-        }
-
-        override func viewDidLayoutSubviews() {
-            super.viewDidLayoutSubviews()
-            let bounds = view.bounds
-            let radius = PhoneStatusCap.radius
-            let cutout = CGRect(x: 0, y: bounds.maxY - radius, width: bounds.width, height: radius * 2)
-            let path = UIBezierPath(rect: bounds)
-            path.append(UIBezierPath(roundedRect: cutout, cornerRadius: radius))
-            view.clipsToBounds = true
-            cap.path = path.cgPath
-        }
-
-        override func viewWillDisappear(_ animated: Bool) {
-            super.viewWillDisappear(animated)
-            if transitionCoordinator?.isInteractive == true { view.isHidden = true }
-        }
-
-        override func viewWillAppear(_ animated: Bool) {
-            super.viewWillAppear(animated)
-            view.isHidden = false
-        }
-    }
-}
-
 /// Dra ned for å lukke: lukker når fingeren slippes mens siden er dratt langt nok ned (iOS 18+).
 private struct PullToDismissRelease: ViewModifier {
     let armed: Bool
