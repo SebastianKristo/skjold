@@ -124,6 +124,14 @@ struct MacPlayerWindowGate: View {
 
 #if os(iOS)
 final class SkjoldAppDelegate: NSObject, UIApplicationDelegate {
+    // Direkte-TV bruker SwiftUI fullScreenCover og har ingen egen vertskontroller.
+    @MainActor static weak var liveWindow: UIWindow?
+
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        if let window, window === Self.liveWindow { return .landscape }
+        return UIDevice.current.userInterfaceIdiom == .pad ? .all : .allButUpsideDown
+    }
+
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         // Google Cast (Default Media Receiver) – a no-op when the SDK isn't linked.

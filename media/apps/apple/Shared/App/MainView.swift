@@ -163,9 +163,10 @@ private struct PhoneMainView: View {
 
     var body: some View {
         // The phone screens are shared with iPad; PhoneMetrics picks margins and artwork sizes from the width class
-        let _ = { PhoneMetrics.regular = sizeClass != .compact }()
+        let compact = sizeClass == .compact || PhoneMetrics.isPhone
+        let _ = { PhoneMetrics.regular = !compact }()
         Group {
-            if sizeClass == .compact {
+            if compact {
                 CompactTabs()
             } else {
                 RegularTabs()
@@ -183,14 +184,13 @@ private struct PhoneMainView: View {
     }
 }
 
-/// iPhone som Plex (eierens ønske 1.12.2026): systemets flytende fanelinje i Liquid Glass nederst (iOS 26), med de samme
-/// fanene som iPad – Hjem, Filmer, Serier, For deg og Kalender. Valgt fane står i den mørke pillen med gult ikon og
-/// gul tekst (Plex-gult, målt i eierens skjermbilde: 236, 170, 32). Søk, Cast, favoritter og profilen (Se sammen,
-/// nedlastinger, innstillinger) ligger oppe til høyre på hver side.
+/// På iPhone ligger nedlastingene i den fjerde fanen. Smale iPad-vinduer beholder «For deg».
 private struct CompactTabs: View {
     @Environment(AppModel.self) private var model
 
-    static let tabs: [AppTab] = [.home, .movies, .shows, .discover, .calendar]
+    private static var tabs: [AppTab] {
+        [.home, .movies, .shows, PhoneMetrics.isPhone ? .downloads : .discover, .calendar]
+    }
 
     var body: some View {
         @Bindable var model = model
@@ -245,13 +245,9 @@ private struct CompactTabs: View {
         }
     }
 
-    /// «Biblioteker» (eldre lagrede valg) er Filmer; søk, nedlastinger og innstillinger åpnes fra toppen av Hjem.
     static func resolve(_ tab: AppTab) -> AppTab {
-        switch tab {
-        case .home, .movies, .shows, .discover, .calendar: tab
-        case .libraries: .movies
-        default: .home
-        }
+        if tab == .libraries { return .movies }
+        return tabs.contains(tab) ? tab : .home
     }
 
     @ViewBuilder
@@ -259,6 +255,9 @@ private struct CompactTabs: View {
         switch tab {
         case .movies: LibraryView(kind: .movies).modifier(PhoneTabChrome())
         case .shows: LibraryView(kind: .shows).modifier(PhoneTabChrome())
+        case .downloads:
+            DemoGate(title: "Nedlastinger", systemImage: tab.symbol) { DownloadsView() }
+                .modifier(PhoneTabChrome())
         case .discover: DiscoverView()
         case .calendar: CalendarView()
         default: PhoneHomeView()

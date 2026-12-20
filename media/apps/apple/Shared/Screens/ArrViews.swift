@@ -306,6 +306,8 @@ struct NotInLibrarySection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.layout) private var layout
     let query: String
+    var includeMovies = true
+    var includeShows = true
     /// Reports whether anything was found (SearchView hides its «no results» state then).
     var onResults: ((Bool) -> Void)?
 
@@ -461,8 +463,8 @@ struct NotInLibrarySection: View {
         do {
             let results = try await model.api.arrSearch(text)
             guard !Task.isCancelled else { return }
-            movies = model.serverInfo?.arr?.radarr == false ? [] : results.movies
-            shows = model.serverInfo?.arr?.sonarr == false ? [] : results.shows
+            movies = !includeMovies || model.serverInfo?.arr?.radarr == false ? [] : results.movies
+            shows = !includeShows || model.serverInfo?.arr?.sonarr == false ? [] : results.shows
             errorMessage = nil
             onResults?(!movies.isEmpty || !shows.isEmpty)
         } catch is CancellationError {
