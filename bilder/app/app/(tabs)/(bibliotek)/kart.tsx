@@ -12,7 +12,6 @@ import { plural } from '../../../src/format';
 import { useIsWide, useQuery } from '../../../src/hooks';
 import * as Location from 'expo-location';
 import { finnMeg, type kartutsnitt } from '../../../src/minPosisjon';
-import { kartTilgjengelig } from '../../../src/kart';
 import { confirm } from '../../../src/components/Dialog';
 import { useFarger } from '../../../src/Palett';
 import { toast, setViewerList } from '../../../src/store';
@@ -78,7 +77,7 @@ export default function MapScreen() {
     <View style={{ flex: 1, flexDirection: wide ? 'row' : 'column' }}>
       <View style={{ flex: 1 }}>
         {q.loading && !q.data ? <Loading label="Henter kartet …" /> : q.error ? <ErrorView message={q.error} onRetry={q.reload} /> : (
-          <PhotoMap markers={q.data ?? []} onSelect={setSel} maal={maal} />
+          <PhotoMap markers={q.data ?? []} onSelect={setSel} maal={maal} panelAapent={!!sel && !wide} />
         )}
         {/* Tittelen står med samme marg som tittelen på de andre sidene (oppsett.marg på iPad). */}
         <View pointerEvents="box-none" style={[s.top, { top: Math.max(space.md, (sidebar ? space.sm : insets.top) + space.sm), left: marg, right: marg }]}>
@@ -86,7 +85,7 @@ export default function MapScreen() {
             <T weight="semibold" size={16}>Kart</T>
             {q.data ? <T size={12} mono color={colors.dim}>{plural(q.data.length, 'bilde', 'bilder')} med sted</T> : null}
           </View>
-          {Platform.OS !== 'web' && kartTilgjengelig && q.data && !q.error ? (
+          {Platform.OS !== 'web' && q.data && !q.error ? (
             leter ? <View style={[s.round, { width: 44, height: 44, justifyContent: 'center' }]}><ActivityIndicator color={colors.accent} accessibilityLabel="Finner posisjonen din" /></View>
               : <IconButton icon="locate" label="Gå til min posisjon" onPress={sentrer} color={maal ? colors.accent : colors.text} style={s.round} />
           ) : null}

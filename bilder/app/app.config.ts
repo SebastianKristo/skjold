@@ -7,12 +7,12 @@ import { SKJOLD_SKJEMAER } from './src/skjoldApper.ts';
 // (scripts/lag-ikoner.mjs). Mørk og tonet utgave for iOS: docs/produkter/logo/lag-ios-varianter.mjs.
 
 const BUNDLE_ID = 'no.kristo.skjold.bilder';
-const BG = '#0b0b0c';
+const BG = '#1d1d1e';
 // Bak app-ikonet på Android (adaptivt ikon): hvit, som på iPhone og iPad (docs/produkter/logo/hvit-flis.mjs).
 const IKON_BG = '#ffffff';
 
 // Google Maps-nøkkelen til Android (og eventuelt iOS) kommer fra miljøet i byggejobben, aldri fra koden.
-// Uten nøkkel bruker iOS Apple Maps. Android viser da ingen kart (Google Maps krasjer appen uten nøkkel), se src/kart.ts.
+// Uten nøkkel bruker iOS Apple Maps. Android bruker da OpenStreetMap (Google Maps krasjer appen uten nøkkel), se src/kart.ts.
 const MAPS_ANDROID = process.env.GOOGLE_MAPS_ANDROID_API_KEY;
 
 const PHOTOS = 'Skjold Bilder viser bilder og videoer på denne enheten. Velger du backup, lastes de valgte albumene opp til din egen server.';
@@ -55,7 +55,7 @@ const config: ExpoConfig = {
   name: 'Skjold Bilder',
   slug: 'skjold-bilder',
   scheme: 'skjoldbilder',
-  version: '0.2.19',
+  version: '0.2.20',
   orientation: 'default',
   icon: './assets/icon.png',
   userInterfaceStyle: 'dark',

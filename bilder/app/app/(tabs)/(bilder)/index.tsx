@@ -1,3 +1,5 @@
+import Animated, { interpolateColor, useAnimatedStyle } from 'react-native-reanimated';
+import { BackupPanel, harPanel, PANEL, useBackupPanel } from '../../../src/components/BackupPanel';
 import { useFarger } from '../../../src/Palett';
 import { useState } from 'react';
 import { ipadTopp } from '../../../src/sidepanelLogikk';
@@ -69,7 +71,13 @@ export default function Photos() {
   const topPad = toppfelt ? ipadTopp(width, false).hoyde : sidebar ? space.sm : insets.top;
   // På web står ikke backup-pillen der, og da trengs nesten ingen rad.
   const headH = toppfelt ? (Platform.OS === 'web' ? space.sm : HEAD_TOPPFELT) : ipad ? HEAD_BRED : HEAD_H;
-  const topH = topPad + headH + memoriesHeight(wide);
+  const panel = useBackupPanel(sel.active);
+  const { andel } = panel;
+  const bakgrunn = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(andel.value, [0, 1], [colors.bg, colors.card2]),
+  }));
+  const rund = useAnimatedStyle(() => ({ borderTopLeftRadius: 28 * andel.value, borderTopRightRadius: 28 * andel.value, paddingTop: 16 * andel.value }));
+  const topH = topPad + headH + memoriesHeight(wide) + (panel.aapen ? PANEL : 0);
   const antall = t.buckets.reduce((n, b) => n + b.count, 0);
   const antallLinje = antallTekst(antall, STANDARD, count);
   useToppfelt(toppfelt ? {
@@ -88,7 +96,7 @@ export default function Photos() {
   } : null);
 
   const top = (
-    <View style={{ zIndex: 5 }}>
+    <Animated.View style={[{ zIndex: 5 }, bakgrunn]}>
       <View style={[s.head, { paddingTop: topPad, height: topPad + headH }, ipad && s.headBred]}>
         {wide && !ipad ? <T weight="bold" size={26} style={{ letterSpacing: -0.5, marginRight: 12 }}>Bilder</T> : null}
         {ipad && !toppfelt ? (
@@ -97,7 +105,7 @@ export default function Photos() {
             <T size={14} weight="semibold" color={colors.dim}>{t.buckets.length ? antallLinje : ' '}</T>
           </View>
         ) : null}
-        {Platform.OS === 'web' && wide ? null : <BackupPill />}
+        {!harPanel && wide ? null : <BackupPill aapen={panel.aapen} bytt={() => panel.bytt(!panel.aapen)} />}
         <View style={{ flex: 1 }} />
         {wide && !ipad ? (
           <>
@@ -120,8 +128,11 @@ export default function Photos() {
         ) : null}
       </View>
       {/* Minnene kommer fra serveren. Går noe galt der, skjules de, og tidslinjen virker. */}
-      <Feilgrense navn="Minner" stille><Memories /></Feilgrense>
-    </View>
+      {harPanel ? <BackupPanel andel={andel} aapen={panel.aapen} marg={ipad ? oppsett.marg : oppsett.margSmal} /> : null}
+      <Animated.View style={[{ backgroundColor: colors.bg, height: memoriesHeight(wide) }, rund]}>
+        <Feilgrense navn="Minner" stille><Memories /></Feilgrense>
+      </Animated.View>
+    </Animated.View>
   );
 
   const ark = (
@@ -135,6 +146,7 @@ export default function Photos() {
   return (
     <View style={{ flex: 1 }}>
       <PhotoGrid
+        panel={harPanel ? panel : undefined}
         buckets={t.buckets}
         lastVindu={t.lastVindu}
         top={top}
@@ -199,21 +211,24 @@ function PlussArk({ apen, onLukk }: { apen: boolean; onLukk: () => void }) {
 }
 
 /** Pillen øverst: «Laster opp bilder …», «Synk satt på pause», «Alt er tatt vare på» eller «Backup er av». */
-export function BackupPill() {
+function BackupPill({ aapen, bytt }: { aapen: boolean; bytt: () => void }) {
   const colors = useFarger();
   const b = useBackupStatus();
   let icon: IconName | 'spin' = 'backup';
   let text: string;
   let color: string = colors.text;
-  if (Platform.OS === 'web') { icon = 'upload'; text = 'Last opp bilder'; }
+  if (!harPanel) { icon = 'upload'; text = 'Last opp bilder'; }
   else if (!b.enabled) { icon = 'cloud'; text = 'Backup er av'; color = colors.dim; }
   else if (b.state === 'running' || b.state === 'checking') { icon = 'spin'; text = statusTekst(b); }
   else if (b.state === 'waiting') { icon = 'pauseCircle'; text = statusTekst(b); color = colors.gold; }
   else if (b.state === 'error') { icon = 'info'; text = 'Backup feilet'; color = colors.danger; }
   else if (b.remaining) { icon = 'backup'; text = statusTekst(b); if (b.deferred >= b.remaining) color = colors.gold; }
   else { icon = 'check'; text = 'Alt er tatt vare på'; color = colors.ok; }
+  if (aapen) return <GlassTrykk onPress={bytt} accessibilityRole="button" accessibilityLabel="Lukk backup" style={s.round} innhold={s.roundInner}>
+    <Icon name="chevronUp" size={20} color={colors.text} />
+  </GlassTrykk>;
   return (
-    <GlassTrykk onPress={() => router.navigate('/backup' as never)} style={s.pill} innhold={s.pillInner} accessibilityRole="button" accessibilityLabel={`${text}. Åpne backup`}>
+    <GlassTrykk onPress={harPanel ? bytt : () => router.navigate('/backup' as never)} style={s.pill} innhold={s.pillInner} accessibilityRole="button" accessibilityLabel={`${text}. Åpne backup`}>
       {icon === 'spin' ? <ActivityIndicator size="small" color={colors.accent} style={{ transform: [{ scale: 0.8 }] }} /> : <Icon name={icon} size={16} color={color} />}
       <T size={12.5} weight="medium" numberOfLines={1} color={colors.text}>{text}</T>
     </GlassTrykk>

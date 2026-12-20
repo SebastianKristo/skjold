@@ -367,7 +367,7 @@ function SidemenyShell({ children }: { children: ReactNode }) {
     { href: '/innstillinger', label: 'Innstillinger', icon: 'settings', match: (p) => p.startsWith('/innstillinger') },
   ];
   return (
-    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bgDeep, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}>
+    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}>
       <View style={g.sidebar}>
         <Pressable onPress={() => router.navigate('/' as never)} style={g.brand} accessibilityRole="link" accessibilityLabel="Skjold Bilder, til tidslinjen">
           <Wordmark size={21} markScale={1.9} />

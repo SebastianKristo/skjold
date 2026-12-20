@@ -27,6 +27,22 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'kart-android',
+    versjon: '0.2.20',
+    tittel: 'Bildene dine på kartet',
+    tekst: 'Åpne Steder i Bibliotek og trykk på en bildegruppe for å se bildene derfra. På Android viser vi OpenStreetMap når Google Maps ikke er satt opp.',
+    illustrasjon: 'merke',
+    plattformer: ['android'],
+  },
+  {
+    id: 'backup-i-tidslinjen',
+    versjon: '0.2.20',
+    tittel: 'Se backup uten å forlate bildene',
+    tekst: 'Trykk på backupstatusen eller dra ned øverst i Bilder. Sveip opp for å lukke. Når du blar, vises bare håndtaket langs kanten. Dra i det for å se måned og år.',
+    illustrasjon: 'bevegelse',
+    plattformer: ['ios', 'android'],
+  },
+  {
     id: 'fortsett-backup',
     versjon: '0.2.10',
     tittel: 'Fortsett der du slapp',

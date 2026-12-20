@@ -1,3 +1,4 @@
+import { colors } from '../theme';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
@@ -21,7 +22,7 @@ export function VideoPage({ asset, width, height, active, lav }: Side) {
   const [startet, setStartet] = useState(active);
   useEffect(() => { if (active) setStartet(true); }, [active]);
   return (
-    <View style={{ width, height, backgroundColor: '#000' }}>
+    <View style={{ width, height, backgroundColor: colors.bg }}>
       <View style={{ position: 'absolute', inset: 0 } as never}>
         <AssetImage id={asset.id} kind={lav ? 'thumb' : 'preview'} thumbhash={asset.thumbhash} fit="contain" />
       </View>
