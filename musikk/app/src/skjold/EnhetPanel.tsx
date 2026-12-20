@@ -22,10 +22,10 @@ import { toast } from '../toast';
 import { success, tap, warn } from '../haptics';
 import { produktNavn } from '../cast/lanLogikk';
 import { colors, fonts, radius } from '../theme';
-import { enhet, glemEnhet, huskEnhet, huskede } from './enheter';
+import { KontaktFeil, enhet, glemEnhet, huskEnhet, huskede } from './enheter';
 import {
   EQ_FORVALG, ROM_FORSLAG, eqKropp, eqProfil, kildeNavn, rensNavn,
-  velgForvalg, type EqProfil,
+  velgForvalg, type EqProfil, type Husket,
 } from './logikk';
 import { Linje, Seksjon, StatusPrikk, VolumLinje, produktIkon, skjoldStil } from './ui';
 import { WifiValg } from './WifiValg';
@@ -40,20 +40,37 @@ const EQ_FOR_KILDE: Record<string, string> = { airplay: 'air', bt: 'bt', radio: 
 
 export function EnhetPanel({ vert, panel = false }: { vert: string; panel?: boolean }) {
   const [st, setSt] = useState<Awaited<ReturnType<typeof enhet.detaljer>> | null>(null);
-  const [feil, setFeil] = useState('');
+  const [feil, setFeil] = useState<Error | null>(null);
+  const [sjekker, settSjekker] = useState(false);
+  const [lagret, settLagret] = useState<Husket>();
+  const nesteId = useRef(0);
+  const henter = useRef(0);
+  useEffect(() => {
+    void huskede().then(liste => settLagret(liste.find(x => x.vert === vert)));
+  }, [vert]);
   // Volum mens du drar: ikke la statusen hoppe tilbake før enheten har tatt det.
   const volumVersjon = useRef(0);
   const volumVenter = useRef(false);
 
   const hent = useCallback(async () => {
     if (!vert) return;
+    // Et eldre svar må ikke overskrive status etter en ny kommando eller gjenoppkobling.
+    const foresporsel = ++nesteId.current;
+    henter.current = foresporsel;
     try {
       const versjon = volumVersjon.current;
       const s = await enhet.detaljer(vert);
+      if (foresporsel !== henter.current) return;
       setSt((gml) => ((volumVenter.current || versjon !== volumVersjon.current) && gml ? { ...s, volum: gml.volum } : s));
-      setFeil('');
+      setFeil(null);
     } catch (e) {
-      setFeil((e as Error).message);
+      if (foresporsel !== henter.current) return;
+      setFeil(e instanceof Error ? e : new Error('Kunne ikke hente enhetsstatus.'));
+    } finally {
+      if (foresporsel === henter.current) {
+        henter.current = 0;
+        settSjekker(false);
+      }
     }
   }, [vert]);
 
@@ -70,7 +87,7 @@ export function EnhetPanel({ vert, panel = false }: { vert: string; panel?: bool
 
   useFocusEffect(useCallback(() => {
     void hent();
-    const id = setInterval(() => void hent(), 3000);
+    const id = setInterval(() => { if (!henter.current) void hent(); }, 3000);
     return () => clearInterval(id);
   }, [hent]));
 
@@ -97,10 +114,61 @@ export function EnhetPanel({ vert, panel = false }: { vert: string; panel?: bool
   const { top, bottom } = panel ? { top: 0, bottom: 0 } : insets;
   const [hoyde, settHoyde] = useState(0);
   const [utvidet, visMer] = useState(false);
+  const tilbake = panel
+    ? <Toppknapp glass icon="speaker" label="Åpne enhet i fullskjerm"
+        onPress={() => router.push(('/skjold-enhet?vert=' + encodeURIComponent(vert)) as never)} />
+    : <Toppknapp glass icon="back" label="Tilbake"
+        onPress={() => router.canGoBack() ? router.back() : router.replace('/skjold')} />;
+  if (vert && feil) {
+    const frakoblet = feil instanceof KontaktFeil;
+    const produkt = st?.produkt || lagret?.produkt;
+    const navn = st?.navn || lagret?.navn || produktNavn(produkt);
+    return (
+      <ScrollView style={{ flex: 1, backgroundColor: colors.bg }}
+        contentContainerStyle={{ flexGrow: 1, paddingTop: top + 8, paddingBottom: bottom + 16 }}>
+        <View style={[s.innhold, { flexGrow: 1 }]}>
+          <View style={s.rad}>
+            {tilbake}
+            <View style={{ flex: 1, alignItems: 'center', gap: 3 }}>
+              <T weight="bold" size={18} numberOfLines={2}>{navn}</T>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.gold }} />
+                <T size={13} color={colors.gold}>{frakoblet ? 'Frakoblet' : 'Status utilgjengelig'}</T>
+              </View>
+            </View>
+            <View style={s.avKnapp}><Icon name="power" color={colors.textFaint} /></View>
+          </View>
+          <View style={{ flexGrow: 1, justifyContent: 'center', padding: 20, opacity: 0.7 }}>
+            <Produktbilde produkt={produkt || 'generic'} bredde={panel ? 480 : 340} hoyde={170} />
+          </View>
+          <View style={[s.panel, { borderRadius: 30, marginHorizontal: 12, padding: 16, paddingTop: 20 }]}>
+            <T size={15} color={colors.textDim} style={{ textAlign: 'center' }}>
+              {frakoblet ? 'Sjekk at enheten er på og koblet til samme nett som deg.' : feil.message}
+            </T>
+            <Pressable accessibilityRole="button" disabled={sjekker} accessibilityState={{ busy: sjekker }}
+              onPress={() => { settSjekker(true); if (!henter.current) void hent(); }}
+              style={({ pressed }) => [s.proev, pressed && { opacity: 0.75 }]}>
+              <Icon name="refresh" size={18} color={colors.bg} />
+              <T weight="bold" size={15} color={colors.bg}>{sjekker ? 'Sjekker forbindelsen …' : 'Prøv igjen'}</T>
+            </Pressable>
+            <View style={{ flexDirection: 'row', gap: 12, opacity: 0.55 }}>
+              {(['volume', 'waves'] as const).map(ikon => (
+                <View key={ikon} style={s.valg} accessible accessibilityState={{ disabled: true }}>
+                  <Icon name={ikon} size={22} />
+                  <View style={s.valgtekst}>
+                    <T size={14} weight="semibold">{ikon === 'volume' ? 'Volum' : 'Kilde'}</T>
+                    <T color={colors.textDim}>—</T>
+                  </View>
+                </View>
+              ))}
+            </View>
+          </View>
+        </View>
+      </ScrollView>
+    );
+  }
   if (!vert || !st) {
-    const status = !vert ? <ErrorView message="Ugyldig adresse." /> : feil
-      ? <ErrorView message={feil + ' Er du på samme nett som enheten?'} onRetry={() => void hent()} />
-      : <Loading />;
+    const status = !vert ? <ErrorView message="Ugyldig adresse." /> : <Loading />;
     return panel ? status : <Screen title="Skjold" back>{status}</Screen>;
   }
 
@@ -117,14 +185,11 @@ export function EnhetPanel({ vert, panel = false }: { vert: string; panel?: bool
     <>
       <View style={[s.innhold, { minHeight: Math.max(0, hoyde - top) }]}>
         <View style={s.rad}>
-          {panel ? <Toppknapp glass icon="speaker" label="Åpne enhet i fullskjerm"
-            onPress={() => router.push(('/skjold-enhet?vert=' + encodeURIComponent(vert)) as never)} />
-            : <Toppknapp glass icon="back" label="Tilbake"
-            onPress={() => router.canGoBack() ? router.back() : router.replace('/skjold')} />}
+          {tilbake}
           <View style={{ flex: 1, alignItems: 'center' }}>
             <T size={18} weight="bold" numberOfLines={2}>{st.navn}</T>
             <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-              <StatusPrikk pa={!feil} />
+              <StatusPrikk pa />
               <T size={12} color={colors.textDim}>{produktNavn(st.produkt)}{!st.pa ? ' · Standby' : st.demp ? ' · Dempet' : panel ? ' · ' + kildeNavn(st.kilde) : ''}</T>
             </View>
           </View>
@@ -197,7 +262,6 @@ export function EnhetPanel({ vert, panel = false }: { vert: string; panel?: bool
               })} />
             </View>
             {st.starterPaNytt ? <T size={13} color={lyst ? blekk : colors.gold} style={{ marginHorizontal: 20 }}>Enheten starter på nytt …</T> : null}
-            {feil ? <T size={13} style={[skjoldStil.feil, { marginHorizontal: 20 }]}>{feil}</T> : null}
 
             <Avspilling lyst={lyst} spiller={st.spiller} posisjon={st.posisjon} varighet={st.varighet} direkte={st.pa && st.spiller && st.kilde === 'radio'}
               spol={st.kanSpole ? pos => void send('/api/seek', { pos }) : undefined}
@@ -472,6 +536,8 @@ function WifiSeksjon({ vert }: { vert: string }) {
 }
 
 const s = StyleSheet.create({
+  avKnapp: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
+  proev: { minHeight: 48, borderRadius: 24, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, backgroundColor: colors.gold },
   innhold: { width: '100%', maxWidth: 680, alignSelf: 'center' },
   rad: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 4 },
   profil: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 18, borderRadius: 24, borderWidth: 1, borderColor: colors.textFaint },

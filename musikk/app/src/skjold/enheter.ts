@@ -21,6 +21,7 @@ const tid = (ms: number) => (typeof AbortSignal !== 'undefined' && 'timeout' in 
 
 /** Feil fra enheten med teksten den sendte ({"error": …}) når den finnes. */
 export class EnhetFeil extends Error {}
+export class KontaktFeil extends EnhetFeil {}
 
 async function kall(vert: string, sti: string, init: { method?: string; body?: unknown; ms?: number } = {}): Promise<unknown> {
   const method = init.method ?? (init.body === undefined ? 'GET' : 'POST');
@@ -33,7 +34,7 @@ async function kall(vert: string, sti: string, init: { method?: string; body?: u
       signal: tid(init.ms ?? 6000),
     });
   } catch {
-    throw new EnhetFeil('Fikk ikke kontakt med enheten.');
+    throw new KontaktFeil('Fikk ikke kontakt med enheten.');
   }
   const j = await r.json().catch(() => null);
   if (!r.ok) {

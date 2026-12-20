@@ -56,7 +56,7 @@ export function useEpisode(e: PodcastEpisode, { show, queue, showName }: EpOpts 
   };
   const menu = () => {
     const t = episodeTrack(e, show);
-    const android = Platform.OS === 'android';
+    const mobile = Platform.OS === 'android' || Platform.OS === 'ios';
     const queueActions: MenuAction[] = [
       { text: 'Spill neste', icon: 'playNext', onPress: () => player.playNext(t) },
       { text: 'Legg i kø', icon: 'queue', onPress: () => player.addToQueue(t) },
@@ -64,21 +64,21 @@ export function useEpisode(e: PodcastEpisode, { show, queue, showName }: EpOpts 
     showMenu({
       title: e.title,
       subtitle: show?.title ?? e.show,
-      coverId: android ? t.coverId ?? null : undefined,
+      coverId: mobile ? t.coverId ?? null : undefined,
       seed: e.feedUrl,
       quickStyle: 'tiles',
-      quick: android ? [
+      quick: mobile ? [
         ...queueActions,
         { text: 'Del', icon: 'share', onPress: () => void shareItem({ kind: 'episode', title: t.title, artist: t.artist, image: t.coverId }) },
       ] : undefined,
       actions: [
-        ...(android ? [] : queueActions),
+        ...(mobile ? [] : queueActions),
         p?.completed
           ? { text: 'Merk som ikke hørt', icon: 'history', onPress: () => void saveEpisodeProgress({ guid: e.guid, feedUrl: e.feedUrl, positionSec: 0, durationSec: e.durationSec, completed: false }) }
           : { text: 'Merk som hørt', icon: 'check', onPress: () => void saveEpisodeProgress({ guid: e.guid, feedUrl: e.feedUrl, positionSec: e.durationSec ?? 1, durationSec: e.durationSec, completed: true }) },
         // Lagre: i mediemappen på serveren eller på telefonen.
         { text: OFFLINE_SUPPORTED && offline.trackStatus(id) === 'done' ? 'Lagret på telefonen …' : 'Lagre episoden …', icon: 'download', keepOpen: true, onPress: () => void lagreEpisode(e, show ?? { title: e.show }) },
-        ...(showName ? [{ text: 'Gå til podkast', icon: 'mic' as const, detail: android ? t.artist : undefined, onPress: () => go(podcastPath(e.feedUrl)) }] : []),
+        ...(showName ? [{ text: 'Gå til podkast', icon: 'mic' as const, detail: mobile ? t.artist : undefined, onPress: () => go(podcastPath(e.feedUrl)) }] : []),
       ],
     });
   };
