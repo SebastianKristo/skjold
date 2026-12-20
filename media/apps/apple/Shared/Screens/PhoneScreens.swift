@@ -1765,6 +1765,8 @@ struct CalendarEntryCard: View {
     @Environment(AppModel.self) private var model
     let entry: CalendarEntry
     var width: CGFloat? = PhoneMetrics.posterWidth
+    enum Layout { case poster, featured(String), row }
+    var layout: Layout = .poster
     let onRequest: (CalendarEntry) -> Void
 
     var body: some View {
@@ -1781,7 +1783,80 @@ struct CalendarEntryCard: View {
         }
     }
 
-    private var label: some View {
+    @ViewBuilder private var label: some View {
+        switch layout {
+        case .poster: posterLabel
+        case .featured(let date): featured(date)
+        case .row: releaseRow
+        }
+    }
+
+    private func poster(_ width: CGFloat) -> some View {
+        ArtworkView(url: model.api.imageURL(entry.posterUrl ?? entry.thumbUrl, width: ImageWidth.poster),
+                    aspectRatio: 2.0 / 3, cornerRadius: width * 0.13,
+                    placeholderSymbol: entry.type == .movie ? "film" : "tv")
+            .frame(width: width, height: width * 1.5)
+            .skjoldZoomSource(entry.librarySummary.id, cornerRadius: width * 0.13)
+    }
+
+    private func featured(_ date: String) -> some View {
+        HStack(alignment: .bottom, spacing: 12) {
+            poster(84).shadow(color: .black.opacity(0.4), radius: 8, y: 4)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Text(entry.type == .movie ? "Film" : "Serie")
+                        .padding(.horizontal, 9).padding(.vertical, 5)
+                        .background(.white.opacity(0.17), in: Capsule())
+                    Text(date).foregroundStyle(.black)
+                        .padding(.horizontal, 9).padding(.vertical, 5)
+                        .background(Theme.accent, in: Capsule())
+                }.font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.8)
+                Text(title).font(.headline.bold()).lineLimit(2)
+                if let line { Text(line).font(.subheadline).foregroundStyle(.white.opacity(0.8)).lineLimit(2) }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .foregroundStyle(.white)
+        .multilineTextAlignment(.leading)
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: 192, alignment: .bottomLeading)
+        .background {
+            RemoteImage(url: model.api.imageURL(entry.backdropUrl ?? entry.thumbUrl ?? entry.posterUrl, width: ImageWidth.backdrop),
+                        placeholderSymbol: nil)
+                .overlay(LinearGradient(colors: [.black.opacity(0.25), .black.opacity(0.82)],
+                                        startPoint: .top, endPoint: .bottom))
+        }
+        .overlay(alignment: .topTrailing) {
+            HStack(spacing: 6) {
+                if let time = entry.timeText { CalendarPill(text: time, size: 12) }
+                statusView
+            }.padding(12)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .contentShape(Rectangle())
+    }
+
+    private var releaseRow: some View {
+        HStack(spacing: 10) {
+            poster(44)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.subheadline.bold()).foregroundStyle(.white).lineLimit(2)
+                if let line { Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                if entry.isPremiere { Text("Premiere").font(.caption2.bold()).foregroundStyle(Theme.accent) }
+            }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .trailing, spacing: 6) {
+                if let time = entry.timeText { Text(time).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
+                statusView
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .background(.white.opacity(0.075), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(alignment: .bottom) {
+            if entry.status == .downloading, let progress = entry.progress { ProgressBar(value: progress).padding(.horizontal, 16) }
+        }
+        .contentShape(Rectangle())
+    }
+
+    private var posterLabel: some View {
         VStack(alignment: .leading, spacing: 8) {
             ArtworkView(url: model.api.imageURL(entry.posterUrl, width: ImageWidth.poster), aspectRatio: 2.0 / 3.0,
                         cornerRadius: PhoneMetrics.posterRadius, placeholderSymbol: entry.type == .movie ? "film" : "tv")
@@ -1948,10 +2023,46 @@ struct CalendarView: View {
                 Button("Kunne ikke hente kalenderen. Prøv igjen") { Task { await load() } }
                     .padding(.horizontal, PhoneMetrics.gutter)
             }
-            ForEach(visibleDates, id: \.self) { date in
-                daySection(date).id(isoDay(date))
+            if PhoneMetrics.isPhone {
+                phoneAgenda
+            } else {
+                ForEach(visibleDates, id: \.self) { date in
+                    daySection(date).id(isoDay(date))
+                }
             }
             if loading { LoadingView().frame(height: 100) }
+        }
+    }
+
+    @ViewBuilder private var phoneAgenda: some View {
+        let now = Date()
+        let groups = visibleDates.map { (date: $0, entries: items(on: $0)) }.filter { !$0.entries.isEmpty }
+        let featured = groups.lazy.compactMap { group -> (Date, CalendarEntry)? in
+            let start = Self.calendar.startOfDay(for: now)
+            guard group.date >= start else { return nil }
+            guard let next = group.entries.first(where: { ($0.airDate ?? group.date) >= now || $0.timeText == nil }) else { return nil }
+            return (group.date, next)
+        }.first ?? groups.last.flatMap { group in group.entries.first.map { (group.date, $0) } }
+        if let (date, entry) = featured {
+            let tag = Self.calendar.isDateInToday(date) ? "I dag" : Self.calendar.isDateInTomorrow(date) ? "I morgen" :
+                date.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "nb_NO")))
+            CalendarEntryCard(entry: entry, layout: .featured(tag)) { requestEntry = $0 }
+                .padding(.horizontal, 12)
+            ForEach(groups, id: \.date) { group in
+                let rows = group.entries.filter { group.date != date || $0.id != entry.id }
+                if !rows.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(Self.longDay(group.date).capitalized)
+                            .font(.subheadline.weight(.medium)).foregroundStyle(.secondary).padding(.leading, 5)
+                        ForEach(rows) { row in
+                            CalendarEntryCard(entry: row, layout: .row) { requestEntry = $0 }
+                        }
+                    }.padding(.horizontal, 12)
+                }
+            }
+        } else if !loading && !loadFailed {
+            Text(expanded ? "Ingen utgivelser denne måneden." : "Ingen utgivelser denne uken.")
+                .font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 16)
         }
     }
 
@@ -2206,6 +2317,7 @@ private struct CollapsingCalendar<Header: View, Dates: View, Releases: View>: Vi
     @State private var headerHeight: CGFloat = 42
     @State private var dateHeight: CGFloat = 96
     @State private var hiddenHeight: CGFloat = 0
+    @State private var viewport: CGFloat = 0
 
     var body: some View {
         ScrollView {
@@ -2215,12 +2327,15 @@ private struct CollapsingCalendar<Header: View, Dates: View, Releases: View>: Vi
                 .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(.white.opacity(0.09)))
                 .padding(.horizontal, 12)
+                // Også korte lister må kunne rulle hele datodelen bort.
+                .frame(minHeight: max(0, viewport - 40), alignment: .top)
                 .padding(.top, dateHeight + 16)
                 .padding(.bottom, 24)
                 .onGeometryChange(for: CGFloat.self) { geo in
                     min(dateHeight, max(0, -geo.frame(in: .named("calendarList")).minY))
                 } action: { hiddenHeight = $0 }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0 }
         .coordinateSpace(name: "calendarList")
         .id(period)
         .onChange(of: period) { _, _ in hiddenHeight = 0 }
