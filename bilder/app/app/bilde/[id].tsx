@@ -781,7 +781,7 @@ export default function Viewer() {
   return (
     <View ref={rotRef} style={{ flex: 1, flexDirection: wide ? 'row' : 'column' }}>
       {/* Bakgrunnen er egen, så den kan tones ut og vise rutenettet under når du drar bildet ned. */}
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#000' }, bgStil]} />
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg }, bgStil]} />
       <StatusBar style="light" hidden={!chrome && !info} />
       <View style={wide ? { flex: 1 } : pageHeightStyle}>
         <GestureDetector gesture={lukkGest} touchAction="pan-x">

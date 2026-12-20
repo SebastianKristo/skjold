@@ -37,7 +37,7 @@ Logikk som skal testes ligger i egne `…Logikk.ts`-filer uten React, med tester
 ## Regler
 
 1. **Norsk** i alt brukeren ser og i kommentarer. Klart språk, korte setninger.
-2. **Design:** Skjold-merkevaren (Sora og IBM Plex Mono, gull `#D9A441`/`#F0C46A`, mørk bakgrunn `#0B0B0C`). Bruk verdiene
+2. **Design:** Skjold-merkevaren (Sora og IBM Plex Mono, gull `#D9A441`/`#F0C46A`, mørk bakgrunn `#1D1D1E`). Bruk verdiene
    i `src/theme.ts`, ikke nye fargekoder rundt omkring. iOS 26 bruker Liquid Glass (systemets fanelinje og glassknapper).
 3. **Originalt design.** Immich er motoren, men navnet brukerne ser er **Skjold Bilder**. Kopier aldri logoer eller
    grafikk fra Immich, Apple Bilder, Google Foto eller andre.

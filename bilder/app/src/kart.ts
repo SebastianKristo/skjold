@@ -7,4 +7,4 @@ import { Platform } from 'react-native';
 // app.config.ts sier fra i `extra.androidKart` om nøkkelen var med i bygget. Uten den viser vi en reserve i stedet.
 const extra = (Constants.expoConfig?.extra ?? {}) as { androidKart?: boolean };
 
-export const kartTilgjengelig = Platform.OS !== 'android' || extra.androidKart === true;
+export const brukSystemkart = Platform.OS !== 'android' || extra.androidKart === true;

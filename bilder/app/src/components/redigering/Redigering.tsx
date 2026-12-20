@@ -448,7 +448,7 @@ function Verktoy({ icon, tittel, onPress, disabled, aktiv }: { icon: IconName; t
 }
 
 const s = StyleSheet.create({
-  rot: { backgroundColor: '#000', zIndex: 20, elevation: 20 },
+  rot: { backgroundColor: colors.bg, zIndex: 20, elevation: 20 },
   topp: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, gap: 10, paddingBottom: 4 },
   toppMidt: { flex: 1, alignItems: 'center' },
   flate: { flex: 1, alignItems: 'center', justifyContent: 'center' },
