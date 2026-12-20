@@ -1,7 +1,7 @@
 #if !os(tvOS)
 import SwiftUI
 
-// iPhone-oppsettet: Plex-mobil-struktur (Hjem / Biblioteker / For deg / Kalender, rader med ›) med Silo-stil
+// iPhone-oppsettet: Plex-mobil-struktur (Hjem / Biblioteker / Nedlastinger / Kalender, rader med ›) med Silo-stil
 // (svart flate, store avrundede plakater med kvalitetspiller, flytende glasskapsel over fanelinjen) i Skjold-merkevaren.
 
 enum PhoneMetrics {
@@ -671,8 +671,10 @@ enum PhoneSheet: String, Identifiable {
 struct PhoneHeader<Leading: View>: View {
     @Binding var sheet: PhoneSheet?
     let leading: Leading
+    let showsFavorites: Bool
 
-    init(sheet: Binding<PhoneSheet?>, @ViewBuilder leading: () -> Leading) {
+    init(sheet: Binding<PhoneSheet?>, showsFavorites: Bool = true, @ViewBuilder leading: () -> Leading) {
+        self.showsFavorites = showsFavorites
         self._sheet = sheet
         self.leading = leading()
     }
@@ -684,7 +686,7 @@ struct PhoneHeader<Leading: View>: View {
             Spacer(minLength: 8)
             // iPad: the actions sit in the top row next to the floating tab bar (padTopRow)
             if !PhoneMetrics.regular {
-                PhoneHeaderActions(sheet: $sheet)
+                PhoneHeaderActions(sheet: $sheet, showsFavorites: showsFavorites)
             }
         }
         .foregroundStyle(.primary)
@@ -710,6 +712,7 @@ struct PhoneHeaderActions: View {
     #endif
     @Binding var sheet: PhoneSheet?
     var part: Part = .all
+    var showsFavorites = true
 
     var body: some View {
         switch part {
@@ -762,7 +765,7 @@ struct PhoneHeaderActions: View {
             }
             .frame(width: 44, height: 44)
             #endif
-            favoritesButton(size: 20)
+            if showsFavorites { favoritesButton(size: 20) }
             avatar.padding(.leading, 10)
         }
         .foregroundStyle(.white)
@@ -799,9 +802,7 @@ struct PhoneHeaderActions: View {
     private var compactRow: Bool { narrowBar && part != .padRow }
 
     private func openFavorites() {
-        UserDefaults.standard.set(DiscoverView.Mode.favorites.rawValue, forKey: "discover.mode")
-        if PhoneMetrics.isPhone { sheet = .favorites }
-        else { model.selectedTab = .discover }
+        sheet = .favorites
     }
 
     private func favoritesButton(size: CGFloat) -> some View {
@@ -921,13 +922,18 @@ private struct PhoneSheetList: ViewModifier {
                         #else
                         SearchView()
                         #endif
-                    case .favorites: DiscoverView(favoritesSheet: true)
+                    case .favorites: DiscoverView()
                     case .downloads: DemoGate(title: "Nedlastinger", systemImage: "arrow.down.circle") { DownloadsView() }
                     case .settings: SettingsView()
                     }
                 }
                 .toolbar {
-                    if which != .search {
+                    #if os(iOS)
+                    if which == .favorites {
+                        ToolbarItem(placement: .topBarLeading) { PadCloseButton { sheet = nil } }
+                    }
+                    #endif
+                    if which != .search && which != .favorites {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Ferdig") { sheet = nil }
                         }
@@ -1109,7 +1115,7 @@ struct PhoneHomeView: View {
             // iPhone (Plex): 27 fra toppraden til «Fortsett å se», 34 mellom radene
             LazyVStack(alignment: .leading, spacing: PhoneMetrics.regular ? 37 : PhonePlex.section) {
                 if !PhoneMetrics.regular {
-                    PhoneHeader(sheet: $sheet) {
+                    PhoneHeader(sheet: $sheet, showsFavorites: false) {
                         // Plex-logoen er 65 × 30 pt med venstrekant 16 og midten 19 under den sikre sonen. I demoen er
                         // DEMO-pillen med, og merket litt mindre så profilbildet får plass
                         BrandWordmark(height: model.isDemo ? 18 : 22)
@@ -1603,161 +1609,325 @@ private struct LibraryCategoriesSection: View {
     }
 }
 
-private struct DiscoverChrome: ViewModifier {
-    let inSheet: Bool
-    @Binding var sheet: PhoneSheet?
+// MARK: - Mine lister
 
-    func body(content: Content) -> some View {
-        if inSheet { content.background(Theme.background.ignoresSafeArea()) }
-        else { content.phoneRoot(sheet: $sheet) }
-    }
-}
-
-// MARK: - For deg
-
-struct DiscoverView: View {
-    var favoritesSheet = false
+private struct DiscoverView: View {
     enum Mode: String, CaseIterable {
-        case forYou, favorites, unwatched
-
-        var title: String {
-            switch self {
-            case .forYou: "For deg"
-            case .favorites: "Favoritter"
-            case .unwatched: "Usett"
-            }
-        }
+        case favorites = "Favoritter", lists = "Lister", recommended = "Anbefalt"
     }
 
     @Environment(AppModel.self) private var model
-    /// Stored so the iPad header's bookmark can open «Favoritter» directly.
-    @AppStorage("discover.mode") private var mode: Mode = .forYou
-    @State private var sheet: PhoneSheet?
-    @State private var home: HomeResponse?
-    @State private var topRated: [ItemSummary] = []
-    @State private var recent: [ItemSummary] = []
+    @State private var mode: Mode = .favorites
+    @State private var kind = "Filmer og serier"
+    @State private var status = "Alle"
+    @State private var sort = ItemSort.added
     @State private var grid: [ItemSummary] = []
     @State private var loading = true
-    /// Når siden sist ble lastet, og for hvilken modus (LoadStamp): ingen ny lasting når man kommer tilbake.
-    @State private var stamp = LoadStamp()
+    @State private var failed = false
+    @State private var retry = 0
 
-    private let columns = [GridItem(.flexible(), spacing: 12, alignment: .top),
-                           GridItem(.flexible(), spacing: 12, alignment: .top),
-                           GridItem(.flexible(), spacing: 12, alignment: .top)]
+    private var storageKey: String {
+        let server = model.serverInfo?.serverId ?? model.serverURL?.absoluteString ?? "demo"
+        return ["lists", server, model.user?.id ?? "", model.activeProfile?.id ?? ""].joined(separator: ".")
+    }
+
+    private var visible: [ItemSummary] {
+        grid.filter { item in
+            (kind == "Filmer og serier" || (kind == "Filmer" ? item.type == .movie : item.type == .show))
+                && (status == "Alle" || item.userData.played == (status == "Sett"))
+        }.sorted { a, b in
+            switch sort {
+            case .added: return (a.addedAt ?? "") > (b.addedAt ?? "")
+            case .year: return (a.year ?? 0) > (b.year ?? 0)
+            case .rating: return (a.rating ?? 0) > (b.rating ?? 0)
+            default: return a.title.localizedStandardCompare(b.title) == .orderedAscending
+            }
+        }
+    }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 30) {
-                if favoritesSheet {
-                    Text(mode.title).font(.title.bold()).padding(.horizontal, PhoneMetrics.gutter)
-                } else {
-                    PhoneHeader(sheet: $sheet) {
-                        PhoneTitle(title: mode == .forYou ? "Anbefalinger" : mode.title)
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                ForEach(Mode.allCases, id: \.self) { tab in
+                    Button { mode = tab } label: {
+                        Text(tab.rawValue).font(.system(size: 16, weight: .semibold))
+                            .lineLimit(1).minimumScaleFactor(0.82)
+                            .foregroundStyle(.white.opacity(mode == tab ? 1 : 0.8))
+                            .padding(.horizontal, 12).frame(minWidth: 80, minHeight: 39)
+                            .overlay { if mode == tab { Capsule().strokeBorder(.white.opacity(0.32)) } }
+                            .contentShape(Capsule())
+                    }
+                    .skjoldPlainButton()
+                    .accessibilityAddTraits(mode == tab ? .isSelected : [])
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.bottom, 14)
+            if mode == .lists {
+                PersonalLists(key: storageKey).id(storageKey)
+            } else {
+                let items = visible
+                filters(items.count)
+                ScrollView {
+                    if loading {
+                        LoadingView().frame(height: 220)
+                    } else if failed {
+                        Button("Kunne ikke hente titlene. Prøv igjen") { retry += 1 }.padding(.top, 40)
+                    } else if items.isEmpty {
+                        let empty = mode == .favorites && grid.isEmpty
+                        ContentUnavailableView(empty ? "Ingen favoritter" : "Ingen treff", systemImage: "bookmark",
+                            description: Text(empty ? "Trykk på bokmerket på en film eller serie for å legge den til." : "Prøv et annet filter."))
+                    } else {
+                        ListPosterGrid(items: items)
                     }
                 }
-                switch mode {
-                case .forYou: forYou
-                case .favorites, .unwatched: gridContent
-                }
-                if loading {
-                    LoadingView().frame(height: 300)
-                }
-            }
-            .padding(.bottom, 24)
-        }
-        .modifier(DiscoverChrome(inSheet: favoritesSheet, sheet: $sheet))
-        .safeAreaInset(edge: .bottom) {
-            FloatingSegmentBar(options: favoritesSheet ? [.favorites, .unwatched] : Mode.allCases, selection: $mode, title: \.title) {
-                Image(systemName: "square.3.layers.3d")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .accessibilityHidden(true)
+                .id(mode)
+                .task(id: "\(mode)-\(model.libraryVersion)-\(retry)") { await load() }
             }
         }
-        .task(id: "\(mode.rawValue)-\(model.libraryVersion)") {
-            guard !stamp.isFresh(model.libraryVersion, key: mode.rawValue) else { return }
-            await load()
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background {
+            LinearGradient(colors: [Color(white: 0.19), Color(white: 0.05), Color(white: 0.025)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
         }
+        .environment(\.colorScheme, .dark)
+        .navigationTitle("Mine lister")
+        .inlineNavigationTitle()
     }
 
-    @ViewBuilder
-    private var forYou: some View {
-        if !topRated.isEmpty {
-            PhoneRow("Høyt vurdert i biblioteket ditt") {
-                StaggeredForEach(topRated) { SiloPosterCard(item: $0) }
-            }
-        }
-        if !recent.isEmpty {
-            PhoneRow("Nylig lagt til") {
-                StaggeredForEach(recent) { SiloPosterCard(item: $0) }
-            }
-        }
-        ForEach(home?.rows ?? [], id: \.title) { row in
-            if !row.items.isEmpty {
-                PhoneRow(row.title) {
-                    StaggeredForEach(row.items) { SiloPosterCard(item: $0) }
+    private func filters(_ count: Int) -> some View {
+        HStack(spacing: 6) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    Menu {
+                        Picker("Type", selection: $kind) {
+                            ForEach(["Filmer og serier", "Filmer", "Serier"], id: \.self) { Text($0) }
+                        }
+                    } label: { chip(kind, nil) }
+                    Menu {
+                        Picker("Status", selection: $status) {
+                            ForEach(["Alle", "Usett", "Sett"], id: \.self) { Text($0) }
+                        }
+                    } label: { chip(status, "line.3.horizontal.decrease") }
+                    Menu {
+                        Picker("Sorter etter", selection: $sort) {
+                            ForEach([ItemSort.added, .title, .year, .rating]) { Text($0.label).tag($0) }
+                        }
+                    } label: { chip(sort == .added ? "Lagt til" : sort.label, "arrow.up.arrow.down") }
                 }
             }
+            Text(loading ? "–" : String(count)).font(.caption.bold()).monospacedDigit()
+                .padding(.horizontal, 9).padding(.vertical, 6).background(.black.opacity(0.55), in: Capsule())
         }
+        .foregroundStyle(.white)
+        .padding(.bottom, 12)
     }
 
-    @ViewBuilder
-    private var gridContent: some View {
-        if grid.isEmpty && !loading {
-            ContentUnavailableView(mode == .favorites ? "Ingen favoritter" : "Alt er sett",
-                                   systemImage: mode == .favorites ? "heart" : "checkmark.circle",
-                                   description: Text(mode == .favorites
-                                                     ? "Trykk på hjertet på en film eller serie for å legge den her."
-                                                     : "Du har sett alt i biblioteket."))
-                .padding(.top, 40)
-        } else {
-            LazyVGrid(columns: columns, spacing: 22) {
-                StaggeredForEach(grid) { SiloPosterCard(item: $0, width: nil) }
-            }
-            .padding(.horizontal, PhoneMetrics.gutter)
+    private func chip(_ text: String, _ symbol: String?) -> some View {
+        HStack(spacing: 4) {
+            if let symbol { Image(systemName: symbol).font(.caption) }
+            Text(text)
         }
+        .font(.system(size: 13, weight: .semibold))
+        .padding(.horizontal, 10).frame(height: 29)
+        .background(.white.opacity(0.13), in: Capsule()).frame(minHeight: 38)
     }
 
     private func load() async {
         loading = true
-        defer { loading = false }
-        let api = model.api
-        let version = model.libraryVersion
-        let loadedMode = mode
-        var ok = false
-        var both = ItemQuery()
-        both.types = ["movie", "show"]
-        both.limit = 20
-        switch mode {
-        case .forYou:
-            var rated = both
-            rated.sort = .rating
-            rated.ascending = false
-            var added = both
-            added.sort = .added
-            added.ascending = false
-            async let homeResponse = try? api.home()
-            async let ratedPage = try? api.items(rated)
-            async let addedPage = try? api.items(added)
-            home = await homeResponse
-            topRated = await ratedPage?.items ?? []
-            recent = await addedPage?.items ?? []
-            ok = home != nil
-        case .favorites, .unwatched:
-            var query = both
-            query.limit = 120
-            query.sort = mode == .favorites ? .title : .random
-            query.favoritesOnly = mode == .favorites
-            query.unplayedOnly = mode == .unwatched
-            let page = try? await api.items(query)
-            grid = page?.items ?? []
-            ok = page != nil
+        failed = false
+        do {
+            var items: [ItemSummary] = []
+            if mode == .favorites {
+                var query = ItemQuery()
+                query.types = ["movie", "show"]
+                query.favoritesOnly = true
+                repeat {
+                    let page = try await model.api.items(query)
+                    try Task.checkCancellation()
+                    items += page.items
+                    query.offset += page.items.count
+                    if page.items.isEmpty || query.offset >= page.total { break }
+                } while true
+            } else {
+                for type in ["movie", "show"] {
+                    let rows = try await model.api.libraryRows(type: type)
+                    items += rows.flatMap(\.items).filter { $0.type == .movie || $0.type == .show }
+                }
+            }
+            try Task.checkCancellation()
+            var seen = Set<String>()
+            grid = items.filter { seen.insert($0.id).inserted }
+        } catch {
+            guard !Task.isCancelled else { return }
+            failed = true
+            grid = []
         }
-        if ok, !Task.isCancelled { stamp.mark(version, key: loadedMode.rawValue) }
+        loading = false
+    }
+}
+
+private struct ListPosterGrid: View {
+    let items: [ItemSummary]
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 3), spacing: 14) {
+            ForEach(items) { item in
+                let seasons = item.type == .show ? item.childCount : nil
+                SiloPosterCard(item: item, width: nil, subtitle: seasons.map { $0 == 1 ? "1 sesong" : "\($0) sesonger" })
+            }
+        }.padding(.bottom, 24)
+    }
+}
+
+private struct PersonalList: Codable, Identifiable {
+    var id = UUID()
+    var name: String
+    var ids: [String] = []
+}
+
+private struct PersonalLists: View {
+    @AppStorage private var data: Data
+    @State private var creating = false
+    @State private var name = ""
+
+    init(key: String) {
+        _data = AppStorage(wrappedValue: Data(), key)
+    }
+
+    private var lists: [PersonalList] {
+        (try? JSONDecoder().decode([PersonalList].self, from: data)) ?? []
+    }
+
+    private func save(_ updated: [PersonalList]) {
+        if let encoded = try? JSONEncoder().encode(updated) { data = encoded }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                if lists.isEmpty {
+                    Text("Mine lister").font(.headline.bold()).padding(.top, 36)
+                    Text("Du har ingen lister ennå. Lag en liste med filmer og serier du vil se.")
+                        .foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.bottom, 14)
+                }
+                ForEach(lists) { list in
+                    NavigationLink {
+                        PersonalListDetail(list: list) { changed in
+                            save(lists.map { $0.id == changed.id ? changed : $0 })
+                        }
+                    } label: {
+                        HStack {
+                            Image(systemName: "list.bullet")
+                            Text(list.name).font(.headline)
+                            Spacer()
+                            Text(String(list.ids.count)).foregroundStyle(.secondary)
+                            Image(systemName: "chevron.right")
+                        }.padding().background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 15))
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("Slett listen", role: .destructive) { save(lists.filter { $0.id != list.id }) }
+                    }
+                }
+                Button { name = ""; creating = true } label: {
+                    Label("Opprett ny liste", systemImage: "plus")
+                        .font(.headline).foregroundStyle(.black).padding(.horizontal, 20)
+                        .frame(minHeight: 42).background(.white, in: Capsule())
+                }.buttonStyle(.plain)
+                Text("Listene lagres på denne enheten.").font(.caption).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .alert("Ny liste", isPresented: $creating) {
+            TextField("Navn på listen", text: $name)
+            Button("Avbryt", role: .cancel) {}
+            Button("Opprett") {
+                save(lists + [PersonalList(name: name.trimmingCharacters(in: .whitespacesAndNewlines))])
+            }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+    }
+}
+
+private struct PersonalListDetail: View {
+    @Environment(AppModel.self) private var model
+    @State var list: PersonalList
+    let save: (PersonalList) -> Void
+    @State private var items: [ItemSummary] = []
+    @State private var search = ""
+    @State private var results: [ItemSummary] = []
+    @State private var editing = false
+    @State private var failed = false
+
+    var body: some View {
+        ScrollView {
+            if editing {
+                ForEach(results) { item in
+                    Button {
+                        if list.ids.contains(item.id) {
+                            list.ids.removeAll { $0 == item.id }
+                            items.removeAll { $0.id == item.id }
+                        } else {
+                            list.ids.append(item.id)
+                            items.append(item)
+                        }
+                        save(list)
+                    } label: {
+                        HStack {
+                            Text(item.title)
+                            Spacer()
+                            Text(item.year.map(String.init) ?? "")
+                            Image(systemName: list.ids.contains(item.id) ? "checkmark.circle.fill" : "plus.circle")
+                        }.padding(.vertical, 10).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                }
+                if failed { Text("Kunne ikke hente titlene.") }
+            } else {
+                ListPosterGrid(items: items)
+                if items.count < list.ids.count { Text("Noen titler er ikke tilgjengelige.") }
+            }
+        }
+        .safeAreaInset(edge: .top) {
+            VStack {
+                Button(editing ? "Ferdig med redigering" : "Legg til eller fjern titler") { editing.toggle() }
+                if editing { TextField("Søk etter filmer og serier", text: $search).textFieldStyle(.roundedBorder) }
+            }.padding(.vertical, 10)
+        }
+        .padding(.horizontal, 16)
+        .navigationTitle(list.name)
+        .task {
+            for id in list.ids {
+                if let detail = try? await model.api.item(id), !Task.isCancelled,
+                   list.ids.contains(id), !items.contains(where: { $0.id == id }) { items.append(detail.summary) }
+                if Task.isCancelled { return }
+            }
+        }
+        .task(id: "\(editing)-\(search)") {
+            guard editing else { return }
+            failed = false
+            results = []
+            do {
+                try await Task.sleep(for: .milliseconds(200))
+                var query = ItemQuery()
+                query.types = ["movie", "show"]
+                query.search = search.isEmpty ? nil : search
+                let page = try await model.api.items(query)
+                guard !Task.isCancelled else { return }
+                results = items.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) }
+                    + page.items.filter { !list.ids.contains($0.id) }
+            } catch { if !Task.isCancelled { failed = true } }
+        }
     }
 }
 
 // MARK: - Kalenderkort
+
+private struct CalendarSeriesTitle: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = nextValue() ?? value
+    }
+}
 
 /// Calendar card: poster with a time pill («21:00»), PREMIERE and a status dot / «Kommer». Library entries open the
 /// detail page; Sonarr/Radarr entries that are not in the library open the «Last ned» / «Be om» sheet.
@@ -1770,6 +1940,24 @@ struct CalendarEntryCard: View {
     let onRequest: (CalendarEntry) -> Void
 
     var body: some View {
+        // Egen lenke over serienavnet, uten å legge en knapp inni episodens lenke.
+        entryAction.overlayPreferenceValue(CalendarSeriesTitle.self) { anchor in
+            if let anchor, entry.type == .episode, let showID = entry.showId, !showID.isEmpty {
+                GeometryReader { geo in
+                    let bounds = geo[anchor]
+                    NavigationLink(value: Route.item(showID)) {
+                        Color.clear.contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .frame(width: bounds.width, height: bounds.height + 8)
+                    .position(x: bounds.midX, y: bounds.midY)
+                    .accessibilityLabel("Åpne serien \(title)")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var entryAction: some View {
         if entry.isInLibrary {
             NavigationLink(value: Route.item(entry.librarySummary.id)) { label }
                 .skjoldCardPress()
@@ -1812,6 +2000,7 @@ struct CalendarEntryCard: View {
                         .background(Theme.accent, in: Capsule())
                 }.font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.8)
                 Text(title).font(.headline.bold()).lineLimit(2)
+                    .anchorPreference(key: CalendarSeriesTitle.self, value: .bounds) { $0 }
                 if let line { Text(line).font(.subheadline).foregroundStyle(.white.opacity(0.8)).lineLimit(2) }
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -1820,8 +2009,13 @@ struct CalendarEntryCard: View {
         .padding(14)
         .frame(maxWidth: .infinity, minHeight: 192, alignment: .bottomLeading)
         .background {
-            RemoteImage(url: model.api.imageURL(entry.backdropUrl ?? entry.thumbUrl ?? entry.posterUrl, width: ImageWidth.backdrop),
-                        placeholderSymbol: nil)
+            Color.black
+                .overlay {
+                    RemoteImage(url: model.api.imageURL(entry.backdropUrl ?? entry.thumbUrl ?? entry.posterUrl,
+                                                        width: ImageWidth.backdrop),
+                                placeholderSymbol: nil, fadeDuration: 0)
+                }
+                .clipped()
                 .overlay(LinearGradient(colors: [.black.opacity(0.25), .black.opacity(0.82)],
                                         startPoint: .top, endPoint: .bottom))
         }
@@ -1840,6 +2034,7 @@ struct CalendarEntryCard: View {
             poster(44)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.subheadline.bold()).foregroundStyle(.white).lineLimit(2)
+                    .anchorPreference(key: CalendarSeriesTitle.self, value: .bounds) { $0 }
                 if let line { Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
                 if entry.isPremiere { Text("Premiere").font(.caption2.bold()).foregroundStyle(Theme.accent) }
             }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
@@ -1892,6 +2087,7 @@ struct CalendarEntryCard: View {
                     .foregroundStyle(.primary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
+                    .anchorPreference(key: CalendarSeriesTitle.self, value: .bounds) { $0 }
                 if let line {
                     Text(line)
                         .font(.subheadline)
@@ -1993,9 +2189,13 @@ struct CalendarView: View {
     var body: some View {
         ScrollViewReader { proxy in
             if PhoneMetrics.isPhone {
+                let dates = monthDates
+                let blanks = (Self.calendar.component(.weekday, from: dates.first ?? selected) + 5) % 7
+                let rows = (blanks + dates.count + 6) / 7
                 CollapsingCalendar(period: periodKey, expanded: expanded, setExpanded: setExpanded,
-                                   shiftMonth: shiftMonth, header: calendarHeader, week: calendarDates(proxy),
-                                   month: monthGrid(proxy), releases: releases)
+                                   shiftMonth: shiftMonth, header: calendarHeader, rows: rows,
+                                   grid: { phoneGrid(proxy, dates: dates, blanks: blanks, rows: rows, progress: $0) },
+                                   releases: releases)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 26) {
@@ -2167,21 +2367,17 @@ struct CalendarView: View {
     private func calendarDates(_ proxy: ScrollViewProxy) -> some View {
         HStack(spacing: 2) {
             arrow("chevron.left", label: "Forrige uke") { shiftWeek(-1) }
-            if PhoneMetrics.isPhone {
-                CalendarWeekPager(start: weekStart, calendar: Self.calendar, shift: shiftWeek) {
-                    dayButton($0, proxy: proxy)
-                }
-            } else {
-                ForEach(weekDates, id: \.self) { date in dayButton(date, proxy: proxy) }
-            }
+            ForEach(weekDates, id: \.self) { date in dayButton(date, proxy: proxy) }
             arrow("chevron.right", label: "Neste uke") { shiftWeek(1) }
         }
     }
 
-    private func monthGrid(_ proxy: ScrollViewProxy) -> some View {
-        let dates = monthDates
-        let blanks = (Self.calendar.component(.weekday, from: dates.first ?? selected) + 5) % 7
-        return VStack(spacing: 8) {
+    // Samme ukedager og valgte uke hele veien. Bare de øvrige radene foldes ut.
+    private func phoneGrid(_ proxy: ScrollViewProxy, dates: [Date], blanks: Int,
+                           rows: Int, progress: CGFloat) -> some View {
+        let active = (blanks + Self.calendar.component(.day, from: selected) - 1) / 7
+        let inset = 32 * (1 - progress)
+        return VStack(spacing: 0) {
             HStack {
                 arrow("chevron.left", label: "Forrige måned") { shiftMonth(-1) }
                 Spacer()
@@ -2191,18 +2387,67 @@ struct CalendarView: View {
                 Text("Filmer")
                 Spacer()
                 arrow("chevron.right", label: "Neste måned") { shiftMonth(1) }
-            }.font(.caption)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 4) {
-                ForEach(Self.weekdaySymbols, id: \.self) { Text($0).font(.caption.bold()).foregroundStyle(.secondary) }
-                ForEach(0..<blanks, id: \.self) { _ in Color.clear.frame(height: 1) }
-                ForEach(dates, id: \.self) { date in dayButton(date, proxy: proxy, month: true) }
+            }
+            .font(.caption)
+            .frame(height: 38)
+            .frame(height: 38 * progress)
+            .contentShape(Rectangle())
+            .opacity(progress)
+            .allowsHitTesting(expanded).accessibilityHidden(!expanded)
+
+            HStack(spacing: 2) {
+                ForEach(Self.weekdaySymbols, id: \.self) {
+                    Text($0).font(.caption.bold()).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                }
+            }
+            .frame(height: 28)
+            .padding(.horizontal, inset)
+
+            ForEach(0..<rows, id: \.self) { row in
+                if row == active {
+                    CalendarWeekPager(start: weekStart, calendar: Self.calendar, shift: shiftWeek, enabled: !expanded) { date in
+                        let inside = Self.calendar.isDate(date, equalTo: selected, toGranularity: .month)
+                        return dayButton(date, proxy: proxy, month: true)
+                            .opacity(inside ? 1 : 1 - progress)
+                            .allowsHitTesting(inside || !expanded)
+                            .accessibilityHidden(!inside && expanded)
+                    }
+                    .padding(.horizontal, inset)
+                    .overlay {
+                        HStack {
+                            arrow("chevron.left", label: "Forrige uke") { shiftWeek(-1) }
+                            Spacer()
+                            arrow("chevron.right", label: "Neste uke") { shiftWeek(1) }
+                        }
+                        .opacity(1 - progress)
+                        .allowsHitTesting(!expanded).accessibilityHidden(expanded)
+                    }
+                } else {
+                    HStack(spacing: 2) {
+                        ForEach(0..<7, id: \.self) { column in
+                            let index = row * 7 + column - blanks
+                            if dates.indices.contains(index) {
+                                dayButton(dates[index], proxy: proxy, month: true)
+                                    .scaleEffect(progress)
+                            } else {
+                                Color.clear.frame(maxWidth: .infinity)
+                            }
+                        }
+                    }
+                    .frame(height: 48)
+                    .padding(.horizontal, inset)
+                    .frame(height: 48 * progress)
+                    .contentShape(Rectangle())
+                    .opacity(progress)
+                    .allowsHitTesting(expanded).accessibilityHidden(!expanded)
+                }
             }
         }
     }
 
     private func setExpanded(_ value: Bool) {
         guard expanded != value else { return }
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) { expanded = value }
+        expanded = value
     }
 
     private func shiftMonth(_ delta: Int) {
@@ -2355,54 +2600,72 @@ struct CalendarView: View {
 }
 
 /// Fast innholdsmarg under rulling hindrer at kortet flytter listen når det krymper.
-private struct CollapsingCalendar<Header: View, Week: View, Month: View, Releases: View>: View {
+private struct CollapsingCalendar<Header: View, Grid: View, Releases: View>: View {
     let period: String
     let expanded: Bool
     let setExpanded: (Bool) -> Void
     let shiftMonth: (Int) -> Void
     let header: Header
-    let week: Week
-    let month: Month
+    let rows: Int
+    let grid: (CGFloat) -> Grid
     let releases: Releases
     @State private var headerHeight: CGFloat = 42
-    @State private var monthHeight: CGFloat = 300
-    @GestureState(resetTransaction: Transaction(animation: .snappy(duration: 0.25))) private var pull: CGFloat = 0
-    private var travel: CGFloat { max(1, monthHeight - 80) }
-    private var progress: CGFloat { min(1, max(0, (expanded ? 1 : 0) + pull / travel)) }
+    @GestureState private var dragging = false
+    @State private var progress: CGFloat = 0
+    @State private var dragAxis: Axis?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var travel: CGFloat { 38 + CGFloat(rows - 1) * 48 }
     private var dateHeight: CGFloat { 96 + travel * progress }
 
-    private var dates: some View {
-        ZStack(alignment: .top) {
-            week
-                .opacity(1 - min(1, progress * 2))
-                .allowsHitTesting(!expanded)
-                .accessibilityHidden(expanded)
-            month
-                .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { monthHeight = $0 }
-                .opacity(min(1, progress * 2))
-                .allowsHitTesting(expanded)
-                .accessibilityHidden(!expanded)
+    // Slipp fortsetter fra siste dragposisjon. Ingen nullstilling av en separat forskyvning.
+    private func settle(_ target: Bool) {
+        dragAxis = nil
+        let end: CGFloat = target ? 1 : 0
+        let remaining = abs(end - progress)
+        guard remaining > 0 else { return }
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22 * Double(remaining))) {
+            progress = end
         }
+    }
+
+    private var dates: some View {
+        grid(progress)
+        .disabled(dragAxis == .vertical)
         .frame(height: dateHeight - 16, alignment: .top)
         .clipped()
         .contentShape(Rectangle())
         .simultaneousGesture(DragGesture(minimumDistance: 6, coordinateSpace: .global)
-            .updating($pull) { value, state, _ in
+            .updating($dragging) { _, state, _ in state = true }
+            .onChanged { value in
                 let delta = value.translation
-                if abs(delta.height) > abs(delta.width) { state = delta.height }
+                if dragAxis == nil { dragAxis = calendarDragAxis(delta) }
+                if dragAxis == .vertical {
+                    var transaction = Transaction(animation: nil)
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) {
+                        progress = min(1, max(0, (expanded ? 1 : 0) + delta.height / travel))
+                    }
+                }
             }
             .onEnded { value in
                 let x = value.translation.width, y = value.translation.height
-                if expanded && abs(x) > max(28, abs(y) * 1.25) {
+                if dragAxis == .horizontal && expanded && abs(x) > 28 {
+                    settle(expanded)
                     shiftMonth(x < 0 ? 1 : -1)
-                } else if abs(y) > max(12, abs(x)) {
+                } else {
                     let projected = value.predictedEndTranslation.height
-                    if abs(y) > travel * 0.35 || abs(projected) > travel * 0.5 {
-                        setExpanded(y > 0)
-                    }
+                    let change = dragAxis == .vertical && abs(y) > 12 && (abs(y) > travel * 0.35 || abs(projected) > travel * 0.5)
+                    let target = change ? y > 0 : expanded
+                    settle(target)
+                    setExpanded(target)
                 }
             })
+        .onChange(of: dragging) { _, active in
+            if !active && dragAxis != nil { settle(expanded) }
+        }
+        .onChange(of: expanded, initial: true) { _, value in
+            settle(value)
+        }
     }
 
     @State private var hiddenHeight: CGFloat = 0
@@ -2452,53 +2715,102 @@ private struct CollapsingCalendar<Header: View, Week: View, Month: View, Release
     }
 }
 
-/// Tre uker med stabile datoer. Bare raden oppdateres mens fingeren beveger seg.
+// Lås retningen fra første bevegelse så et skrått ukesveip ikke åpner måneden.
+private func calendarDragAxis(_ delta: CGSize) -> Axis {
+    abs(delta.width) > abs(delta.height) ? .horizontal : .vertical
+}
+
 private struct CalendarWeekPager<Day: View>: View {
     let start: Date
     let calendar: Calendar
     let shift: (Int) -> Void
+    let enabled: Bool
     let day: (Date) -> Day
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @GestureState private var drag: CGFloat = 0
 
     var body: some View {
-        let weeks = (-1...1).compactMap { calendar.date(byAdding: .weekOfYear, value: $0, to: start) }
         GeometryReader { geo in
             let width = geo.size.width
-            ZStack {
-                ForEach(weeks, id: \.self) { monday in
+            HStack(spacing: 0) {
+                ForEach(-1...1, id: \.self) { page in
                     HStack(spacing: 2) {
                         ForEach(0..<7, id: \.self) { index in
-                            if let date = calendar.date(byAdding: .day, value: index, to: monday) {
+                            if let date = calendar.date(byAdding: .day, value: page * 7 + index, to: start) {
                                 day(date)
                             }
                         }
                     }
                     .frame(width: width)
-                    .accessibilityHidden(monday != start)
-                    .offset(x: (monday == start ? 0 : monday < start ? -width : width) + drag)
-                    .transition(.identity)
+                    .accessibilityHidden(page != 0)
                 }
             }
-            .frame(width: width, height: geo.size.height)
-            .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: start)
-            .animation(drag == 0 && !reduceMotion ? .snappy(duration: 0.25) : nil, value: drag)
+            .modifier(WeekSwipe(width: width, start: start, enabled: enabled, shift: shift))
+        }
+        .frame(height: 52)
+    }
+}
+
+/// Flytt hele raden uten å beregne datoer og utgivelser på nytt for hvert bilde.
+private struct WeekSwipe: ViewModifier {
+    let width: CGFloat
+    let start: Date
+    let enabled: Bool
+    let shift: (Int) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @GestureState private var dragging = false
+    @State private var axis: Axis?
+    @State private var offset: CGFloat = 0
+    @State private var settlingFrom: Date?
+
+    func body(content: Content) -> some View {
+        content
+            .disabled(axis == .horizontal || settlingFrom != nil)
+            .offset(x: offset)
+            .frame(width: width, height: 52)
             .clipped()
             .contentShape(Rectangle())
-            .highPriorityGesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
-                .updating($drag) { value, state, _ in
-                    let delta = value.translation
-                    if abs(delta.width) > abs(delta.height) { state = min(width, max(-width, delta.width)) }
+            .highPriorityGesture(DragGesture(minimumDistance: 6, coordinateSpace: .global)
+                .updating($dragging) { _, active, _ in active = true }
+                .onChanged { value in
+                    guard settlingFrom == nil else { return }
+                    if axis == nil { axis = calendarDragAxis(value.translation) }
+                    guard axis == .horizontal else { return }
+                    offset = min(width, max(-width, value.translation.width))
                 }
                 .onEnded { value in
-                    let x = value.translation.width, y = value.translation.height
-                    if abs(x) > max(12, abs(y)),
-                            abs(x) > width * 0.28 || abs(value.predictedEndTranslation.width) > width * 0.5 {
-                        shift(x < 0 ? 1 : -1)
-                    }
-                })
+                    guard axis == .horizontal else { axis = nil; return }
+                    let x = value.translation.width
+                    let projected = x + value.velocity.width * 0.12
+                    let advance = abs(x) > 10 && abs(projected) > width * 0.22 && projected * x > 0
+                    finish(advance ? (x < 0 ? 1 : -1) : 0)
+                }, including: enabled ? .all : .subviews)
+            .onChange(of: start) { _, _ in
+                // Et trykk på ukepilen kan avbryte et pågående sveip.
+                settlingFrom = nil
+                offset = 0
+            }
+            .onChange(of: dragging) { _, active in
+                if !active && axis != nil { finish(0) }
+            }
+    }
+
+    private func finish(_ step: Int) {
+        axis = nil
+        let target = -CGFloat(step) * width
+        let remaining = abs(target - offset) / max(1, width)
+        settlingFrom = start
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.12 + 0.16 * Double(remaining)),
+                      completionCriteria: .removed) {
+            offset = target
+        } completion: {
+            // Bytt uke først når nabosiden er på plass, uten en ekstra animert retur.
+            var transaction = Transaction(animation: nil)
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                offset = 0
+                if step != 0 && settlingFrom == start { shift(step) }
+                settlingFrom = nil
+            }
         }
-        .frame(height: 80)
     }
 }
 

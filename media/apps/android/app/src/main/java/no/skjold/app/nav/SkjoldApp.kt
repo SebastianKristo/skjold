@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LiveTv
@@ -120,7 +120,7 @@ object Routes {
     const val PLAYER = "player/{id}?start={start}&offline={offline}&party={party}"
     const val LINK = "link?code={code}"
     const val CALENDAR = "calendar"
-    /** «For deg»: anbefalinger, favoritter og usett (iOS: DiscoverView). */
+    /** Favoritter og usett. */
     const val DISCOVER = "discover"
     const val ARR_SEARCH = "arr-search?q={q}"
     const val REQUESTS = "requests"
@@ -199,10 +199,10 @@ class Navigator(private val nav: NavHostController) {
     fun calendar() = tab(Routes.CALENDAR)
     /** Søk: en egen side fra søkeknappen på telefon (iPhone: arket fra forstørrelsesglasset), en fane på nettbrett. */
     fun search() = if (tablet) tab(Routes.SEARCH) else nav.navigate(Routes.SEARCH) { launchSingleTop = true }
-    /** «For deg» med favorittene (bokmerket oppe til høyre, som på iOS). */
+    /** Favoritter (bokmerket oppe til høyre, som på iOS). */
     fun favorites() {
         no.skjold.app.screens.home.DiscoverModeStore.set(no.skjold.app.screens.home.DiscoverMode.FAVORITES)
-        tab(Routes.DISCOVER)
+        nav.navigate(Routes.DISCOVER) { launchSingleTop = true }
     }
     /** Direkte-TV ([tab]: 0 = Nå, 1 = TV-guide, 2 = Opptak). En fane på nettbrett (iPad), en side på telefon. */
     fun liveTv(tab: Int = 0) =
@@ -270,18 +270,17 @@ class Navigator(private val nav: NavHostController) {
 }
 
 /**
- * Fanene som på iPhone og iPad (iOS: CompactTabs / PadTabItems): Hjem, Filmer, Serier, For deg og Kalender. Nettbrettet
- * har Direkte-TV mellom Serier og For deg når serveren har kanaler, og søk til slutt i kapselen.
+ * Fanene som på iPhone og iPad (iOS: CompactTabs / PadTabItems): Hjem, Filmer, Serier og Kalender. Nettbrettet
+ * har Direkte-TV mellom Serier og Kalender når serveren har kanaler, og søk til slutt i kapselen.
  */
 @Composable
 private fun appTabs(liveTv: Boolean, tablet: Boolean): List<NavTab> {
     val home = NavTab(Routes.HOME, stringResource(R.string.tab_home), Icons.Outlined.Home)
     val movies = NavTab(Routes.MOVIES, stringResource(R.string.tab_movies), Icons.Outlined.Movie)
     val shows = NavTab(Routes.SHOWS, stringResource(R.string.tab_shows), Icons.Outlined.Tv)
-    val discover = NavTab(Routes.DISCOVER, "For deg", Icons.Outlined.AutoAwesome)
     val calendar = NavTab(Routes.CALENDAR, stringResource(R.string.calendar), Icons.Outlined.CalendarToday)
     val live = NavTab(Routes.LIVETV, "Direkte-TV", Icons.Outlined.LiveTv)
-    return if (tablet && liveTv) listOf(home, movies, shows, live, discover, calendar) else listOf(home, movies, shows, discover, calendar)
+    return if (tablet && liveTv) listOf(home, movies, shows, live, calendar) else listOf(home, movies, shows, calendar)
 }
 
 /** Fanesidene: her vises navigasjonslinjen (telefon) eller fanekapselen (nettbrett). */
@@ -339,19 +338,29 @@ fun SkjoldApp() {
         }
     }
     val tablet = Skj.tablet
+    val packageManager = LocalContext.current.packageManager
+    // Fortsett med toppnavigasjon på ytterskjermen, uten å tvinge frem nettbrettlayout.
+    val fold = remember(packageManager) {
+        val model = android.os.Build.MODEL
+        model.contains("Fold", ignoreCase = true) || model.startsWith("SM-F9") ||
+            (android.os.Build.VERSION.SDK_INT >= 30 &&
+                packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_SENSOR_HINGE_ANGLE))
+    }
     navigator.tablet = tablet
     val tabs = appTabs(sessionState.liveTvEnabled, tablet)
     var selectedTab by rememberSaveable { mutableStateOf(Routes.HOME) }
     LaunchedEffect(route) {
-        if (route != null && (route in tabRoutes || route == Routes.LIVETV && tablet)) selectedTab = route
+        if (route != null && route != Routes.DISCOVER && (route in tabRoutes || route == Routes.LIVETV && tablet)) selectedTab = route
     }
 
     // Telefon: den flytende linjen vises på fanesidene og på bibliotekssidene åpnet fra en sjanger (som på iPhone).
     // Nettbrett: fanekapselen øverst på fanesidene, søk og Direkte-TV; skjult lenger inn (som på iPad).
     // Søk har egen knapp i den flytende linjen, så linjen står også på søkesiden (men ikke over tastaturet).
     val imeOpen = WindowInsets.isImeVisible
-    val showPhoneBar = !tablet && route != null && !imeOpen &&
+    val phoneRoute = !tablet && route != null &&
         (route in tabRoutes || route == Routes.GENRE || route == Routes.SEARCH)
+    val showPhoneBar = phoneRoute && !fold && !imeOpen
+    val showCoverBar = phoneRoute && fold
     val showTabletBar = tablet && route != null && (route in tabRoutes || route == Routes.SEARCH || route == Routes.LIVETV)
 
     // Material 3 Expressive: den flytende linjen trekker seg sammen til den valgte fanen når siden rulles nedover,
@@ -375,12 +384,31 @@ fun SkjoldApp() {
         label = "minispiller",
     )
 
+    val phoneNavigation: @Composable () -> Unit = {
+        FloatingNavBar(
+            bottom = !fold,
+            modifier = if (fold) Modifier.statusBarsPadding().padding(vertical = 6.dp) else Modifier,
+            tabs = tabs,
+            selected = selectedTab,
+            collapsed = !fold && barCollapsed,
+            searchSelected = route == Routes.SEARCH,
+            onTab = { tab ->
+                // Trykk på fanen du står på: tilbake til toppen av fanen (forsiden)
+                if (tab.route == route) barCollapsed = false
+                navigator.tab(tab.route)
+            },
+            onSearch = { navigator.search() },
+            onExpand = { barCollapsed = false },
+        )
+    }
+
     val c = Skj.colors
     Column(
         Modifier
             .fillMaxSize()
             .background(c.background),
     ) {
+        if (showCoverBar) phoneNavigation()
         if (showTabletBar) {
             TabletTabBar(
                 tabs = tabs,
@@ -397,7 +425,7 @@ fun SkjoldApp() {
                 .weight(1f)
                 .fillMaxWidth()
                 // Fanekapselen står over siden og har allerede tatt statuslinjen
-                .then(if (showTabletBar) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)
+                .then(if (showTabletBar || showCoverBar) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)
                 .nestedScroll(collapseOnScroll),
         ) {
           CompositionLocalProvider(LocalBottomChrome provides bottomChrome) {
@@ -525,19 +553,7 @@ fun SkjoldApp() {
             }
             // Telefon: flytende verktøylinje nederst (Material 3 Expressive) med søk som egen knapp
             AnimatedPhoneBar(visible = showPhoneBar, modifier = Modifier.align(Alignment.BottomCenter)) {
-                PhoneNavBar(
-                    tabs = tabs,
-                    selected = selectedTab,
-                    collapsed = barCollapsed,
-                    searchSelected = route == Routes.SEARCH,
-                    onTab = { tab ->
-                        // Trykk på fanen du står på: tilbake til toppen av fanen (forsiden)
-                        if (tab.route == route) barCollapsed = false
-                        navigator.tab(tab.route)
-                    },
-                    onSearch = { navigator.search() },
-                    onExpand = { barCollapsed = false },
-                )
+                phoneNavigation()
             }
             CastExpandedSheet()
         }

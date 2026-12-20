@@ -105,6 +105,11 @@ struct TabRoot<Content: View>: View {
     var body: some View {
         NavigationStack(path: pathBinding) {
             content
+                #if os(iOS)
+                // Gjenopprett fanelinjen også etter et interaktivt sveip ut av en detaljside.
+                .toolbar(routeTab != nil && PhoneMetrics.isPhone && pathBinding.wrappedValue.isEmpty
+                         ? .visible : .automatic, for: .tabBar)
+                #endif
                 .navigationDestination(for: Route.self) { route in
                     RouteDestination(route: route)
                 }
@@ -184,12 +189,12 @@ private struct PhoneMainView: View {
     }
 }
 
-/// På iPhone ligger nedlastingene i den fjerde fanen. Smale iPad-vinduer beholder «For deg».
+/// På iPhone ligger nedlastingene i den fjerde fanen.
 private struct CompactTabs: View {
     @Environment(AppModel.self) private var model
 
     private static var tabs: [AppTab] {
-        [.home, .movies, .shows, PhoneMetrics.isPhone ? .downloads : .discover, .calendar]
+        PhoneMetrics.isPhone ? [.home, .movies, .shows, .downloads, .calendar] : [.home, .movies, .shows, .calendar]
     }
 
     var body: some View {
@@ -266,7 +271,6 @@ private struct CompactTabs: View {
                     .scrollContentBackground(.hidden)
                     .padding(.top, 14)
             }
-        case .discover: DiscoverView()
         case .calendar: CalendarView()
         default: PhoneHomeView()
         }

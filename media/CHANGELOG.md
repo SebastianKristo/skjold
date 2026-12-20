@@ -5,6 +5,13 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 20.12.2026
+- Android har flytende navigasjon nederst på mobil og øverst på Fold og nettbrett. Fanene viser bare ikoner når det er trangt.
+- Mine lister samler favoritter, egne lister på enheten og anbefalinger. På iPhone åpnes spilleren i landskap, og fanelinjen vises igjen når du går tilbake.
+- Trykk på serienavnet i kalenderen for å åpne serien, eller på episodelinjen for å åpne episoden. Bokmerket er fjernet fra Hjem på iPhone.
+- På iPhone følger ukeraden fingeren og glir på plass med et kort sidesveip.
+- «For deg» er fjernet på iPad og i Android-appen for mobil og nettbrett. Bokmerket åpner fortsatt Favoritter og Usett.
+- På iPhone foldes måneden ut rundt den valgte uken uten at to sett med datoer vises oppå hverandre.
+- På iPhone fyller kalenderbildet hele kortet ved åpning. Når du sveiper ned for å lukke en tittel, følger bildet med uten pil og grå kant øverst.
 - Kalenderlisten på iPhone er uten grå rammer og beholder innholdet når du åpner og lukker måneden.
 - På iPhone følger kalenderen fingeren mellom uke og måned. Listen viser alle utgivelser uten filter og henter flere datoer etter hvert som du blar.
 - Kalenderen på iPhone fremhever én utgivelse med stort bilde og samler resten i kompakte rader med dato og klokkeslett.

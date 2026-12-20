@@ -127,7 +127,29 @@ final class CustomPlayerHostingController: UIHostingController<AnyView> {
     func show(from presenter: UIViewController, completion: (() -> Void)? = nil) {
         let scene = presenter.view.window?.windowScene
         originalScene = PhoneMetrics.isPhone && scene?.interfaceOrientation == .portrait ? scene : nil
-        presenter.present(self, animated: true, completion: completion)
+        let rotate = PhoneMetrics.isPhone && scene?.interfaceOrientation.isLandscape == false
+        if rotate {
+            // Skjul første stående layout også ved retur fra minispiller og bilde-i-bilde.
+            let cover = UIView(frame: view.bounds)
+            cover.backgroundColor = .black
+            cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            view.addSubview(cover)
+            rotationCover = cover
+            scene?.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape))
+        }
+        presenter.present(self, animated: !rotate, completion: completion)
+    }
+
+    private weak var rotationCover: UIView?
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        if view.bounds.width > view.bounds.height { rotationCover?.removeFromSuperview() }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        rotationCover?.removeFromSuperview()
+        super.viewWillDisappear(animated)
     }
 
     init(controller: PlayerController) {
@@ -206,7 +228,9 @@ final class CustomPlayerHostingController: UIHostingController<AnyView> {
         // Gjelder også når spilleren åpnes igjen fra minispilleren eller bilde-i-bilde.
         if PhoneMetrics.isPhone,
            let scene = view.window?.windowScene, !scene.interfaceOrientation.isLandscape {
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape))
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape)) { [weak self] _ in
+                self?.rotationCover?.removeFromSuperview()
+            }
         }
         // Uten noe som har fokus kommer tastetrykkene ikke fram til spilleren.
         becomeFirstResponder()
