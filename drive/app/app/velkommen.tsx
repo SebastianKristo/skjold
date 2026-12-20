@@ -1,40 +1,62 @@
-import { FjordValg } from '../src/components/Fjord';
-import { View } from 'react-native';
+import { useState } from 'react';
+import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { R, RIkon, RKnapp, RT, RadarSkjerm, type RIkonNavn } from '../src/oppsett/radar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FjordBakgrunn, FjordValg } from '../src/components/Fjord';
+import { Pressable } from '../src/components/Trykk';
+import { R, RKnapp, RT, SkjoldMerke, Toppknapp } from '../src/oppsett/radar';
 
-const AKSENT = '#e0705a';
-
-const POINTS: [RIkonNavn, string][] = [['server', 'Filene dine, på din egen server'], ['lock', 'Del med en lenke, ingen andre ser filene'], ['home', 'Raskt hjemme, og like trygt ute']];
-
-/** Velkomstskjermen før innlogging, i radar-stilen: Skjold-merket i pulserende sirkler, så «Kom i gang». */
 export default function Welcome() {
+  const [meny, setMeny] = useState(false);
+  const inn = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const liten = height - inn.top - inn.bottom < 630 || width < 360;
+  const loggInn = (metode?: string) => router.push({ pathname: '/login', params: { skjold: '1', metode } });
+
   return (
-    <>
+    <View style={s.side}>
       <StatusBar style="light" />
-      <RadarSkjerm aksent={AKSENT} stor>
-        <View style={{ gap: 20 }}>
-          <View>
-            <RT vekt="extrabold" size={38} style={{ letterSpacing: -1.4, lineHeight: 43 }}>{'Velkommen til\nSkjold Drive'}</RT>
-            <RT size={16} color={R.dempet} style={{ marginTop: 10, lineHeight: 23 }}>Last opp fra telefonen, del med en lenke og ha det viktigste med deg.</RT>
-          </View>
-          <View style={{ gap: 10 }}>
-            {POINTS.map(([ic, t]) => (
-              <View key={t} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <View style={{ width: 34, height: 34, borderRadius: 11, backgroundColor: 'rgba(224,112,90,0.16)', alignItems: 'center', justifyContent: 'center' }}><RIkon navn={ic} size={17} color={AKSENT} /></View>
-                <RT size={14.5} style={{ flex: 1 }}>{t}</RT>
-              </View>
-            ))}
-          </View>
-          <View style={{ gap: 12, marginTop: 4 }}>
-            <RKnapp aksent={AKSENT} tittel="Kom i gang" onPress={() => router.push('/login')} />
-            <RKnapp aksent={AKSENT} variant="skjold" tittel="Logg inn med Skjold" onPress={() => router.push({ pathname: '/login', params: { skjold: '1' } })} />
-              <FjordValg velg={metode => router.push({ pathname: '/login', params: { skjold: '1', metode } })} />
-          </View>
-          <RT size={12} color={R.svak} style={{ textAlign: 'center' }}>Skjold Drive · selvhostet · MIT-lisens</RT>
+      <FjordBakgrunn />
+      <View style={[s.topp, { marginTop: inn.top + 8 }]}>
+        <View style={s.merke} accessible accessibilityLabel="Skjold">
+          <SkjoldMerke size={22} color="#101114" midt={R.gull} />
+          <RT vekt="bold" size={16} style={{ letterSpacing: 2 }}>SKJOLD</RT>
         </View>
-      </RadarSkjerm>
-    </>
+        <Toppknapp ikon={meny ? 'lukk' : 'meny'} etikett={meny ? 'Lukk meny' : 'Meny'} onPress={() => setMeny(!meny)} />
+      </View>
+      <ScrollView key={meny ? 'valg' : 'start'} contentContainerStyle={[s.rull, { paddingBottom: inn.bottom + (liten ? 8 : 20) }]}
+        alwaysBounceVertical={false} contentInsetAdjustmentBehavior="never">
+        <View style={s.panel}>
+          {meny ? (
+            <View style={{ gap: 12 }}>
+              <RT vekt="bold" size={30}>Innlogging</RT>
+              <RT color="#d3dddf" style={{ lineHeight: 22, marginBottom: 8 }}>Koble til din egen Drive-server, eller logg inn med Skjold.</RT>
+              <RKnapp aksent={R.gull} variant="skjold" tittel="Logg inn med Skjold" onPress={() => loggInn()} />
+              <RKnapp aksent={R.gull} variant="sekundaer" tittel="Kom i gang med egen server" onPress={() => router.push('/login')} />
+              <Pressable accessibilityRole="button" onPress={() => loggInn('reset')} style={s.lenke}>
+                <RT vekt="semibold" color={R.gull}>Glemt passordet?</RT>
+              </Pressable>
+            </View>
+          ) : (
+            <>
+              <RT vekt="bold" size={liten ? 33 : 39} style={{ lineHeight: liten ? 38 : 44, letterSpacing: -1.65 }}>{'Velkommen til\nSkjold Drive'}</RT>
+              <RT size={liten ? 14 : 15} color="#d9e2e4" style={{ marginTop: 14, marginBottom: liten ? 18 : 28, lineHeight: 22 }}>Én konto for alle Skjold-tjenestene.</RT>
+              <RKnapp aksent={R.gull} variant="skjold" tittel="Logg inn med Skjold" onPress={() => loggInn()} />
+              <FjordValg velg={loggInn} />
+            </>
+          )}
+        </View>
+      </ScrollView>
+    </View>
   );
 }
+
+const s = StyleSheet.create({
+  side: { flex: 1, backgroundColor: '#021316' },
+  topp: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 22 },
+  merke: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  rull: { flexGrow: 1, justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: 23, paddingTop: 12 },
+  panel: { width: '100%', maxWidth: 440 },
+  lenke: { alignItems: 'center', justifyContent: 'center', minHeight: 48 },
+});
