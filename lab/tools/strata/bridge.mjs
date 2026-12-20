@@ -116,11 +116,38 @@ async function status() {
   return r.ok && s.loaded && s.model===MODEL;
 }
 
+// Glimt og eldre tekstklienter kan ha hver sin kø på serveren.
+// Del den ene aktive modellplassen, også ved samtidige kall fra ulike prosesser.
+export function serialQueue(limit=3) {
+  const waiting=[];
+  let occupied=false;
+  function release() {
+    const next=waiting.shift();
+    if(next)next.start();
+    else occupied=false;
+  }
+  return async signal=>{
+    signal.throwIfAborted();
+    if(!occupied){occupied=true;return release;}
+    if(waiting.length>=limit)throw Object.assign(Error('Køen er full'),{status:429});
+    return new Promise((resolve,reject)=>{
+      const entry={start(){signal.removeEventListener('abort',cancel);resolve(release);}};
+      function cancel(){
+        const i=waiting.indexOf(entry);
+        if(i>=0)waiting.splice(i,1);
+        reject(signal.reason);
+      }
+      waiting.push(entry);
+      signal.addEventListener('abort',cancel,{once:true});
+    });
+  };
+}
+
 export function bridge(host,peer,port=11435) {
   check(peerAllowed(host,host)&&peerAllowed(peer,peer)&&host!==peer,'Velg to ulike private IPv4-adresser');
-  let busy=false;
+  const enter=serialQueue();
   const server=http.createServer(async(req,res)=>{
-    let timer,active=false;
+    let timer,leave;
     const start=Date.now(), ctrl=new AbortController();
     res.on('close',()=>ctrl.abort());
     try {
@@ -143,8 +170,8 @@ export function bridge(host,peer,port=11435) {
         return answer(res,200,{model:MODEL,done:await status(),done_reason:'load'});
       }
       const payload=native?nativeRequest(b):translate(b,chat);
-      if(busy)return answer(res,429,{error:'Strata er opptatt'});
-      active=busy=true;
+      leave=await enter(AbortSignal.any([ctrl.signal,AbortSignal.timeout(210000)]));
+      ctrl.signal.throwIfAborted();
       const stream=b.stream!==false;
       if(stream&&!native){
         res.writeHead(200,{'Content-Type':'application/x-ndjson','Cache-Control':'no-store'});
@@ -183,7 +210,7 @@ export function bridge(host,peer,port=11435) {
       else if(res.headersSent)res.end(JSON.stringify({error})+'\n');
       else answer(res,e.status??502,{error});
     }finally{
-      clearInterval(timer);if(active)busy=false;
+      clearInterval(timer);leave?.();
     }
   });
   server.on('connection',s=>{if(!peerAllowed(s.remoteAddress,peer))s.destroy();});

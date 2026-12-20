@@ -51,3 +51,22 @@ test('Direkte Strata-rute tillater bare den lokale tekstmodellen og kjente felte
   assert.throws(()=>nativeRequest({...b,messages:[{role:'user',content:[{type:'image_url'}]}]}));
   assert.throws(()=>nativeRequest({...b,tools:[{type:'computer'}]}));
 });
+
+test('Begge protokoller deler én plass. Avbrutte kall fjernes fra køen',async()=>{
+  const {serialQueue}=await import('../tools/strata/bridge.mjs');
+  const enter=serialQueue(2), signal=new AbortController(), cancel=new AbortController();
+  const leave=await enter(signal.signal);
+  let started=false;
+  const second=enter(cancel.signal);
+  const third=enter(signal.signal).then(release=>{started=true;return release;});
+  await assert.rejects(enter(signal.signal),{status:429});
+  cancel.abort();
+  await assert.rejects(second,{name:'AbortError'});
+  assert.equal(started,false);
+  leave();
+  const release=await third;
+  assert.equal(started,true);
+  release();
+  (await enter(signal.signal))();
+  await assert.rejects(enter(cancel.signal),{name:'AbortError'});
+});
