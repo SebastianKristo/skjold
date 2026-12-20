@@ -86,6 +86,18 @@ test('Auto og eksplisitt modell strømmer svar fra lokal Strata', async () => {
   }
   assert.equal((await chat.listModels()).find(m => m.provider === 'strata').vision, true);
   assert.deepEqual(calls, Array(2).fill('http://localhost:8080/v1/chat/completions'));
+  const router = await import('../server/ai/tool-router.js');
+  let routed = 0;
+  router._setRouterLlm(async () => { routed++; return { tools: ['none'] }; });
+  try {
+    for (const think of [false, true]) {
+      const body = JSON.stringify({ model: 'auto', settings: { think }, messages: [{ role: 'user', content: 'Hvor ligger Norge?' }] });
+      const res = await app.request('/api/chat/send', { method: 'POST', headers, body });
+      assert.match(await res.text(), /Testmelding/);
+      assert.equal(routed, think ? 1 : 0, 'Kun tenkemodus skal bruke en ekstra modellrunde for ruting');
+    }
+  } finally { router._setRouterLlm(null); }
+
 });
 
 test('Administrator velger Strata og får avgrensede målinger, også ved brudd', async () => {
