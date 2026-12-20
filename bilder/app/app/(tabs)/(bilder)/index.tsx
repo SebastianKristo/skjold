@@ -60,7 +60,6 @@ export default function Photos() {
   const sidebar = useSidebarLayout();
   const wide = useIsWide();
   const ipad = useIpadOppsett();
-  const [bell, setBell] = useState(false);
   const [plus, setPlus] = useState(false);
   const [meny, setMeny] = useState(false);
   const valg = useRutenettvalg();
@@ -88,7 +87,7 @@ export default function Photos() {
     ikoner: [{ icon: 'rutenettValg', label: 'Valg for rutenettet', onPress: () => setMeny(true), aktiv: meny }],
     fri: (
       <View style={s.buttons}>
-        <Notifications glass open={bell} setOpen={(v) => { setBell(v); setPlus(false); }} />
+        <Notifications glass onOpen={() => setPlus(false)} />
         <Pressable onPress={() => router.navigate('/innstillinger' as never)} accessibilityRole="button" accessibilityLabel="Konto og innstillinger">
           <MeAvatar size={KNAPP_H} />
         </Pressable>
@@ -120,8 +119,8 @@ export default function Photos() {
         {(!wide || ipad) && !toppfelt ? (
           // Vanlig rad (ikke GlassContainer): menyene under knappene skal ikke klippes av glasset.
           <View style={[s.buttons, ipad && { marginRight: KAPSEL_B + space.sm }]}>
-            <RoundButton icon="plus" label="Legg til" onPress={() => { setPlus(true); setBell(false); }} />
-            <Notifications glass open={bell} setOpen={(v) => { setBell(v); setPlus(false); }} />
+            <RoundButton icon="plus" label="Legg til" onPress={() => setPlus(true)} />
+            <Notifications glass onOpen={() => setPlus(false)} />
             <Pressable onPress={() => router.navigate('/innstillinger' as never)} accessibilityRole="button" accessibilityLabel="Konto og innstillinger">
               <MeAvatar size={KNAPP_H} />
             </Pressable>

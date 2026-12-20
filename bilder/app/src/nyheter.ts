@@ -27,6 +27,13 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'oppdateringer',
+    versjon: '0.2.27',
+    tittel: 'Oppdateringer',
+    tekst: 'Trykk på klokken for å se dagens minner og delte album samlet på én side.',
+    illustrasjon: 'del',
+  },
+  {
     id: 'flyt-filmstripe',
     versjon: '0.2.27',
     tittel: 'Jevnere bildevisning',
