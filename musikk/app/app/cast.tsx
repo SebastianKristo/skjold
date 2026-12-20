@@ -1,9 +1,10 @@
 import { useLyrionPaNettet } from '../src/cast/LyrionPaNettet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, AppState, PanResponder, Animated, Easing, Platform, ScrollView, StyleSheet, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, AppState, BackHandler, PanResponder, Animated, Easing, Platform, ScrollView, StyleSheet, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
 import { Pressable } from '../src/components/Trykk';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
+import { NATIVE, useReduceMotion } from '../src/motion';
 import { BlurView } from 'expo-blur';
 import { api } from '../src/api';
 import { useQuery } from '../src/hooks';
@@ -27,7 +28,7 @@ import type { Output } from '../src/types';
 // Den valgte enheten er en lys pille som også er volumet: dra bortover på den for å endre lydnivået.
 
 const PRODUCT: Record<string, string> = { s1: 'Skjold S1', node: 'Skjold Node', core: 'Skjold Core', touch: 'Skjold Touch', rost: 'Skjold Røst', hub: 'Skjold Hub' };
-const systemark = Platform.OS === 'ios' && !Platform.isPad;
+const iphone = Platform.OS === 'ios' && !Platform.isPad;
 const isPad = Platform.OS === 'ios' && Platform.isPad;
 const thisDevice = Platform.OS === 'ios' ? (isPad ? 'iPad-høyttaler' : 'iPhone-høyttaler') : Platform.OS === 'web' ? 'Denne nettleseren' : 'Telefonens høyttaler';
 const what = (o: Output) => (o.kind === 'skjold' ? (o.product ? PRODUCT[o.product] ?? `Skjold ${o.product}` : 'Skjold') : o.kind === 'dlna' ? `DLNA · ${o.model ?? 'spiller'}` : o.model ?? 'Squeezebox');
@@ -120,7 +121,7 @@ function Waveform({ playing }: { playing: boolean }) {
   );
 }
 
-function lukkCast() {
+function tilbakeFraCast() {
   if (router.canGoBack()) router.back();
   else router.replace('/');
 }
@@ -134,19 +135,63 @@ export default function Cast() {
   const volume = usePlayerValue((st) => st.volume);
   const playing = usePlayerValue(st => st.playing);
   const safe = useSafeAreaInsets();
+  const rolig = useReduceMotion();
+  const pop = useRef(new Animated.Value(0)).current;
+  const lukker = useRef(false);
+  useEffect(() => {
+    if (lukker.current) return;
+    const inn = Animated.timing(pop, { toValue: 1, duration: rolig ? 100 : 210,
+      easing: Easing.out(Easing.cubic), useNativeDriver: NATIVE });
+    inn.start();
+    return () => inn.stop();
+  }, [pop, rolig]);
+
+  // Ett felles forløp. Behold spilleren under et gjennomsiktig lag helt til siste bilde.
+  const lukk = useCallback((etter?: () => void) => {
+    if (lukker.current) return;
+    lukker.current = true;
+    Animated.timing(pop, { toValue: 0, duration: rolig ? 90 : 160,
+      easing: Easing.inOut(Easing.quad), useNativeDriver: NATIVE }).start(({ finished }) => {
+      if (!finished) { lukker.current = false; return; }
+      tilbakeFraCast();
+      etter?.();
+    });
+  }, [pop, rolig]);
+  const lukkCast = useCallback(() => lukk(), [lukk]);
+  useFocusEffect(useCallback(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { lukkCast(); return true; });
+    return () => sub.remove();
+  }, [lukkCast]));
+
   const dragY = useRef(new Animated.Value(0)).current;
+  // På iPhone kan arket fortsatt dras mellom 70 % og full høyde.
+  const utvidet = useRef(false);
+  const utvidelse = useRef(new Animated.Value(0)).current;
+  const liten = Math.min(height * 0.7, height - safe.top);
+  const ekstra = Math.max(0, height - safe.top - liten);
   const dra = useMemo(() => {
-    const tilbake = () => Animated.spring(dragY, { toValue: 0, useNativeDriver: Platform.OS !== 'web', overshootClamping: true }).start();
+    const tilbake = () => {
+      if (iphone) Animated.timing(utvidelse, { toValue: utvidet.current ? 1 : 0,
+        duration: rolig ? 0 : 180, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+      Animated.spring(dragY, { toValue: 0, useNativeDriver: NATIVE, overshootClamping: true }).start();
+    };
     return PanResponder.create({
-      onMoveShouldSetPanResponder: (_, g) => g.dy > 7 && g.dy > Math.abs(g.dx),
-      onPanResponderMove: (_, g) => dragY.setValue(Math.max(0, g.dy)),
+      onMoveShouldSetPanResponder: (_, g) => (iphone ? Math.abs(g.dy) : g.dy) > Math.max(7, Math.abs(g.dx)),
+      onPanResponderMove: (_, g) => {
+        const dy = g.dy - (utvidet.current ? ekstra : 0);
+        if (iphone && ekstra) utvidelse.setValue(Math.min(1, Math.max(0, -dy / ekstra)));
+        dragY.setValue(Math.max(0, dy));
+      },
       onPanResponderRelease: (_, g) => {
-        if (g.dy > 64 || (g.dy > 18 && g.vy > 0.75)) lukkCast();
-        else tilbake();
+        const dy = g.dy - (utvidet.current ? ekstra : 0);
+        if (dy > 64 || (dy > 18 && g.vy > 0.75)) { lukkCast(); return; }
+        if (iphone && Math.abs(g.dy) > 30) utvidet.current = g.dy < 0;
+        tilbake();
       },
       onPanResponderTerminate: tilbake,
     });
-  }, [dragY]);
+  }, [dragY, ekstra, lukkCast, rolig, utvidelse]);
   const t = usePlayerValue((st) => st.queue[st.index]);
   const list = useQuery(() => api.outputs(), []);
   // iPhone, iPad, Android og Mac-appen: let også på nettet du er på (som Cast og Spotify Connect), ikke bare hjemme.
@@ -160,13 +205,6 @@ export default function Cast() {
     }) : undefined;
     return () => { clearInterval(id); subscription?.remove(); };
   }, [list.reload, lan.reload]);
-
-  // Inn: skaler opp fra litt mindre og ton inn (som systemmenyene).
-  const pop = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (systemark) return;
-    Animated.spring(pop, { toValue: 1, useNativeDriver: Platform.OS !== 'web', bounciness: 6, speed: 18 }).start();
-  }, [pop]);
 
   const sorter = (l: Output[]) => l.slice().sort((a, b) => Number(b.kind === 'skjold') - Number(a.kind === 'skjold') || a.name.localeCompare(b.name, 'nb'));
   // «På dette nettet» (appen fant dem selv) og «Hjemme» (serverens liste). Hjemme er det de samme, og da står de bare én gang.
@@ -219,8 +257,8 @@ export default function Cast() {
   const cardW = phone ? Math.min(380, width - 48) : Math.min(440, width - 32);
 
   const topp = (
-    <View collapsable={false} {...(systemark ? {} : dra.panHandlers)} style={systemark ? { paddingTop: 24, paddingHorizontal: 16 } : undefined}>
-      {!systemark && <View style={s.grep} />}
+    <View collapsable={false} {...dra.panHandlers} style={iphone ? { paddingTop: 10, paddingHorizontal: 16 } : undefined}>
+      <View style={s.grep} />
       <View style={s.head}>
         <Cover coverId={t?.coverId} seed={t?.albumId ?? t?.id ?? 'skjold'} size={height < 450 ? 40 : 58} rounded={12} />
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -240,9 +278,9 @@ export default function Cast() {
     </Pressable>
   ) : null;
   const liste = (
-    <ScrollView style={systemark ? { flex: 1 } : { flexGrow: 0, flexShrink: 1 }}
+    <ScrollView style={iphone ? { flex: 1 } : { flexGrow: 0, flexShrink: 1 }}
       contentInsetAdjustmentBehavior="never"
-      contentContainerStyle={{ gap: 8, paddingBottom: systemark ? Math.max(safe.bottom, 16) : 4, paddingHorizontal: systemark ? 16 : 0 }} showsVerticalScrollIndicator>
+      contentContainerStyle={{ gap: 8, paddingBottom: iphone ? Math.max(safe.bottom, 16) : 4, paddingHorizontal: iphone ? 16 : 0 }} showsVerticalScrollIndicator>
       <DeviceRow icon={isPad ? 'devices' : 'phone'} title={thisDevice} selected={!out} volume={volume} onPress={() => pick(null)} onVolume={setVol} />
       {lokaleLyrion.length ? <T size={12} weight="semibold" color="rgba(255,255,255,0.6)" style={s.section}>PÅ DETTE NETTET</T> : null}
       {lokaleLyrion.map(row)}
@@ -257,14 +295,14 @@ export default function Cast() {
       ))}
       {/* iPhone/iPad: AirPlay (HomePod, Apple TV, AirPlay-høyttalere) via systemets egen velger. */}
       {AIRPLAY_PICKER ? (
-        <DeviceRow icon="airplay" title="AirPlay" detail="HomePod, Apple TV og AirPlay-høyttalere" selected={false} volume={volume} onPress={() => { router.back(); setTimeout(() => showAirPlayPicker(), 300); }} onVolume={setVol} />
+        <DeviceRow icon="airplay" title="AirPlay" detail="HomePod, Apple TV og AirPlay-høyttalere" selected={false} volume={volume} onPress={() => lukk(() => setTimeout(() => showAirPlayPicker(), 300))} onVolume={setVol} />
       ) : null}
       {/* Chromecast og Google-høyttalere (Googles egen Cast-dialog). */}
       {CHROMECAST ? (
         out && isChromecast(out.id) ? (
           <DeviceRow icon="cast" title={out.name} detail={connecting ? 'Kobler til …' : 'Chromecast'} selected={!connecting} busy={connecting} volume={volume} onPress={() => void player.cancelOutput()} onVolume={setVol} />
         ) : (
-          <DeviceRow icon="cast" title="Chromecast" detail="Google Cast-enheter på nettet" selected={false} volume={volume} onPress={() => { router.back(); setTimeout(() => chromecast.showDialog(), 250); }} onVolume={setVol} />
+          <DeviceRow icon="cast" title="Chromecast" detail="Google Cast-enheter på nettet" selected={false} volume={volume} onPress={() => lukk(() => setTimeout(() => chromecast.showDialog(), 250))} onVolume={setVol} />
         )
       ) : null}
       {/* Søk på nytt: Skjold-finner, Skjold-enhetene, nettsøket (DLNA og Lyrion). */}
@@ -283,7 +321,7 @@ export default function Cast() {
       ) : null}
       {list.data && !leter && !list.data.configured && !outputs.length && !lokale.length ? (
         admin ? (
-          <Pressable onPress={() => { router.back(); go('/settings?pane=enheter'); }} style={({ pressed }) => [s.row, s.rowIdle, pressed && { transform: [{ scale: 0.98 }] }]} accessibilityRole="button">
+          <Pressable onPress={() => lukk(() => go('/settings?pane=enheter'))} style={({ pressed }) => [s.row, s.rowIdle, pressed && { transform: [{ scale: 0.98 }] }]} accessibilityRole="button">
             <View style={s.rowInner}>
               <View style={{ width: 30, alignItems: 'center' }}><Icon name="settings" size={22} /></View>
               <View style={{ flex: 1 }}>
@@ -327,37 +365,41 @@ export default function Cast() {
             </View>
           ) : null}
           {lydFeil.innstilling && admin ? (
-            <Pressable onPress={() => { router.back(); go('/settings?pane=enheter'); }} style={({ pressed }) => [s.feilKnapp, pressed && { opacity: 0.7 }]} accessibilityRole="button">
+            <Pressable onPress={() => lukk(() => go('/settings?pane=enheter'))} style={({ pressed }) => [s.feilKnapp, pressed && { opacity: 0.7 }]} accessibilityRole="button">
               <T size={13} weight="bold">Åpne innstillingen</T>
             </Pressable>
           ) : null}
         </View>
       ) : null}
-      {systemark && kobleFra}
+      {iphone && kobleFra}
     </ScrollView>
   );
 
-  // På iPhone eier systemarket både bakgrunnen og bevegelsen, også når et sveip avbrytes.
-  if (systemark) return <View style={{ flex: 1 }} accessibilityViewIsModal onAccessibilityEscape={lukkCast}>
-    {topp}
-    {liste}
-  </View>;
-
+  const nederst = phone || iphone;
   return (
-    <View style={[s.root, phone && { justifyContent: 'flex-end', paddingBottom: Math.max(safe.bottom, 14) }]}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={lukkCast} accessibilityLabel="Lukk">
-        {Platform.OS === 'web'
-          ? <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.45)' }]} />
-          : <BlurView intensity={28} tint="dark" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.18)' }]} />}
-      </Pressable>
-      <Animated.View accessibilityViewIsModal onAccessibilityEscape={lukkCast} style={{ opacity: pop, transform: [{ translateY: dragY }, { translateY: pop.interpolate({ inputRange: [0, 1], outputRange: [phone ? 60 : 0, 0] }) }, { scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }}>
-        <Glass radius={44} tint="rgba(120,118,128,0.4)" style={[s.card, { width: cardW, maxHeight: Math.min(height - safe.top - safe.bottom - 30, height * (phone ? 0.68 : 0.85)) }]}>
-          {/* Frostet som AirPlay-kortet: det som ligger bak, blir kraftig uskarpt (ikke gjennomsiktig glass). */}
-          <BlurView pointerEvents="none" intensity={70} tint="dark" style={[StyleSheet.absoluteFill, { borderRadius: 44, overflow: 'hidden', backgroundColor: 'rgba(96,94,104,0.42)' }]} />
-          {topp}
-          {liste}
-          {kobleFra}
-        </Glass>
+    <View style={[s.root, nederst && { justifyContent: 'flex-end', paddingBottom: iphone ? 0 : Math.max(safe.bottom, 14) }]}>
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: pop, backgroundColor: 'rgba(0,0,0,0.42)' }]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={lukkCast} accessibilityRole="button" accessibilityLabel="Lukk" />
+      </Animated.View>
+      <Animated.View accessibilityViewIsModal onAccessibilityEscape={lukkCast}
+        style={{ opacity: pop, transform: [{ translateY: dragY }, { translateY: pop.interpolate({
+          inputRange: [0, 1], outputRange: [rolig || !nederst ? 0 : 60, 0],
+        }) }, { scale: pop.interpolate({ inputRange: [0, 1], outputRange: [rolig || iphone ? 1 : 0.96, 1] }) }] }}>
+        {iphone ? (
+          <Animated.View style={{ width, height: utvidelse.interpolate({ inputRange: [0, 1], outputRange: [liten, liten + ekstra] }),
+            backgroundColor: '#201e21', borderTopLeftRadius: 40, borderTopRightRadius: 40, overflow: 'hidden' }}>
+            {topp}
+            {liste}
+          </Animated.View>
+        ) : (
+          <Glass radius={44} tint="rgba(120,118,128,0.4)" style={[s.card, { width: cardW, maxHeight: Math.min(height - safe.top - safe.bottom - 30, height * (phone ? 0.68 : 0.85)) }]}>
+            {/* Frostet som AirPlay-kortet: det som ligger bak, blir kraftig uskarpt (ikke gjennomsiktig glass). */}
+            <BlurView pointerEvents="none" intensity={70} tint="dark" style={[StyleSheet.absoluteFill, { borderRadius: 44, overflow: 'hidden', backgroundColor: 'rgba(96,94,104,0.42)' }]} />
+            {topp}
+            {liste}
+            {kobleFra}
+          </Glass>
+        )}
       </Animated.View>
     </View>
   );
