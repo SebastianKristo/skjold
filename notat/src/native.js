@@ -63,7 +63,17 @@ function externalLinks() {
 // Skjold-appene. Det lukker seg selv når siden går til skjoldnotat://. Android og eldre apper: appens nettleservindu.
 // Nettleser og Mac: et nytt vindu. Gir { lukket } (løses når brukeren lukker vinduet) og lukk().
 // Kaster hvis vinduet ikke kunne åpnes, så skjemaet kan vise feilen i stedet for å vente.
+const passkey = registerPlugin('SkjoldPasskey');
 export async function openLoginWindow(url) {
+  if (platform() === 'android' && window.Capacitor.isPluginAvailable('SkjoldPasskey')) {
+    const r = await passkey.login({ url });
+    if (r.url === '') throw AVBRUTT();
+    if (r.url) {
+      // Registrer lytteren i ventPaaKode/finnViaSkjold før returen sendes.
+      const id = setTimeout(() => tilbake(r.url), 0);
+      return { lukket: Promise.resolve('retur'), lukk: () => clearTimeout(id) };
+    }
+  }
   if (isCapacitor() && platform() === 'ios') {
     let lukket;
     const ferdig = new Promise(r => { lukket = r; });

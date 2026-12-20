@@ -76,6 +76,7 @@ jobs:
           '
           npx cap add android
           npx cap sync android
+          node "$GITHUB_WORKSPACE/sdk/android-login/capacitor.mjs"
 
       - name: Appikonet (adaptivt) og de alternative ikonene
         run: |

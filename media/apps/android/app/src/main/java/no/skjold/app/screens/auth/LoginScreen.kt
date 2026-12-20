@@ -1,5 +1,6 @@
 package no.skjold.app.screens.auth
 
+import no.kristo.skjold.login.PasskeyActivity
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -205,7 +206,8 @@ fun LoginScreen(navigator: Navigator, fromCloud: Boolean = false) {
         }
         val uri = Uri.parse(url)
         val opened = runCatching {
-            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, uri)
+            if (!PasskeyActivity.start(context, uri, "skjold://auth"))
+                CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, uri)
         }.isSuccess || runCatching {
             context.startActivity(Intent(Intent.ACTION_VIEW, uri))
         }.isSuccess

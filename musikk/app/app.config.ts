@@ -48,7 +48,7 @@ const config: ExpoConfig = {
   name: 'Skjold Musikk',
   slug: 'skjold-klang',
   scheme: 'skjoldklang',
-  version: '0.3.41',
+  version: '0.3.42',
   extra: { musikkFcm: !!process.env.MUSIKK_GOOGLE_SERVICES_FILE },
   orientation: 'default',
   icon: './assets/icon.png',
@@ -100,6 +100,7 @@ const config: ExpoConfig = {
     backgroundColor: BG,
   },
   plugins: [
+    '../../sdk/android-login/withPasskey.js',
     './scripts/withAndroidPlaylist.cjs',
     'expo-router',
     'expo-notifications',

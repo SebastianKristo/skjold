@@ -97,5 +97,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <activity android:name="no.kristo.skjold.login.PasskeyActivity"
+            android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" />
     </application>
 </manifest>

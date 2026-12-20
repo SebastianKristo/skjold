@@ -1,5 +1,6 @@
 package no.kristo.skjold.torden.data
 
+import no.kristo.skjold.login.PasskeyActivity
 import android.content.Context
 import android.net.Uri
 import android.util.Base64
@@ -41,7 +42,8 @@ object SkjoldInnlogging {
                 ventende = v
                 fortsett.invokeOnCancellation { if (ventende === v) ventende = null }
                 try {
-                    CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(kontekst, start)
+                    if (!PasskeyActivity.start(kontekst, start, "$SKJEMA://$vert"))
+                        CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(kontekst, start)
                 } catch (_: Exception) {
                     if (ventende === v) ventende = null
                     fortsett.resumeWithException(TordenFeil("Kunne ikke åpne innloggingen i nettleseren."))

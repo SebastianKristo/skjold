@@ -21,6 +21,10 @@ on:
     paths: ['kontor/app/**', 'drive/app/src/core/**', '.github/workflows/kontor-app.yml']
   workflow_dispatch:
     inputs:
+      bare_samlet_apk:
+        description: 'Bygg bare Android-APK for den samlede Kontor-appen'
+        type: boolean
+        default: false
       med_kontor:
         description: 'Bygg også den samlede Skjold Kontor (no.kristo.skjold.kontor)'
         type: boolean
@@ -30,7 +34,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: kontor-app-${{ github.ref }}
+  group: kontor-app-${{ github.ref }}${{ inputs.bare_samlet_apk && '-samlet-apk' || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -79,7 +83,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: ${{ fromJSON(inputs.med_kontor && '["dokument","regneark","presentasjon","kontor"]' || '["dokument","regneark","presentasjon"]') }}
+        app: ${{ fromJSON(inputs.bare_samlet_apk && '["kontor"]' || inputs.med_kontor && '["dokument","regneark","presentasjon","kontor"]' || '["dokument","regneark","presentasjon"]') }}
     defaults:
       run:
         working-directory: kontor/app
@@ -151,6 +155,7 @@ jobs:
             --prerelease --target "$GITHUB_SHA"
 
   ios:
+    if: ${{ !inputs.bare_samlet_apk }}
     needs: sjekk
     runs-on: macos-26
     timeout-minutes: 90
@@ -299,7 +304,7 @@ jobs:
   hva-er-nytt:
     name: Hva du kan teste
     needs: ios
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    if: ${{ !inputs.bare_samlet_apk && !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:

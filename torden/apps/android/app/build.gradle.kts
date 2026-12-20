@@ -39,6 +39,7 @@ val versjon: String = rootProject.file("../../docs/nyheter.md").takeIf { it.exis
     ?.firstNotNullOfOrNull { Regex("""^## (\d+\.\d+\.\d+)""").find(it)?.groupValues?.get(1) } ?: "0.10.0"
 
 android {
+    sourceSets.getByName("main").java.srcDirs("../../../../sdk/android-login/common", "../../../../sdk/android-login/apps")
     namespace = "no.kristo.skjold.torden"
     compileSdk = 36
 
@@ -87,6 +88,9 @@ kotlin {
 }
 
 dependencies {
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation(libs.androidx.core.ktx)
     implementation("androidx.browser:browser:1.8.0")
     implementation(libs.androidx.activity.compose)

@@ -5,6 +5,7 @@ plugins {
 }
 
 android {
+    sourceSets.getByName("main").java.srcDirs("../../../../sdk/android-login/common", "../../../../sdk/android-login/apps")
     namespace = "no.skjold.app"
     compileSdk = 36
 
@@ -41,6 +42,9 @@ android {
 }
 
 dependencies {
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("junit:junit:4.13.2")
     implementation(project(":core"))
     implementation(project(":player"))

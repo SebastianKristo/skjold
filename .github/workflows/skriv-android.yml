@@ -74,6 +74,7 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
+          node "$GITHUB_WORKSPACE/sdk/android-login/capacitor.mjs"
 
       - name: Bygg APK
         working-directory: skriv/apps/mobile/android
