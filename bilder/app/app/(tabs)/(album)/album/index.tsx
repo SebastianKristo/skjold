@@ -8,7 +8,6 @@ import { createAlbum } from '../../../../src/actions';
 import { ALBUM_FILTERS, ALBUM_SORTS, albumSubtitle, filterAlbums, type AlbumFilter, type AlbumSort } from '../../../../src/albumList';
 import { Icon } from '../../../../src/components/Icon';
 import { ipadOppsettMulig, useBottomInset, useMarg, useSidebarLayout, useSidepanelPlass } from '../../../../src/components/layout';
-import { CoverTile } from '../../../../src/components/Tiles';
 import { AssetImage } from '../../../../src/components/Thumb';
 import { Button, Empty, ErrorView, Header, IconButton, Loading, T } from '../../../../src/components/ui';
 import { useQuery } from '../../../../src/hooks';
@@ -32,7 +31,7 @@ export default function Albums() {
   const [text, setText] = useState('');
   const [filter, setFilter] = useState<AlbumFilter>('all');
   const [sort, setSort] = useState<AlbumSort>('recent');
-  const [grid, setGrid] = useState(false);
+  const [grid, setGrid] = useState(true);
   const [sortOpen, setSortOpen] = useState(false);
 
   // Husk visningen (liste eller rutenett) og sorteringen.
@@ -90,13 +89,15 @@ export default function Albums() {
     </View>
   );
 
-  const rows: Album[][] = [];
-  for (let i = 0; i < list.length; i += cols) rows.push(list.slice(i, i + cols));
+  const visNytt = grid && filter === 'all' && !text.trim();
+  const kort = visNytt ? [null, ...list] : list;
+  const rows: (Album | null)[][] = [];
+  for (let i = 0; i < kort.length; i += cols) rows.push(kort.slice(i, i + cols));
 
   return (
     <View style={{ flex: 1 }}>
       <Header title="Album" right={<IconButton icon="plus" label="Nytt album" onPress={() => void createAlbum()} />} />
-      {q.loading && !q.data ? <Loading /> : q.error ? <ErrorView message={q.error} onRetry={q.reload} /> : !q.data?.length ? (
+      {q.loading && !q.data ? <Loading /> : q.error ? <ErrorView message={q.error} onRetry={q.reload} /> : !q.data?.length && !visNytt ? (
         <Empty icon="album" title="Ingen album ennå" text="Samle bilder fra en tur, en fest eller et prosjekt i et album, og del det med andre.">
           <Button title="Lag det første albumet" icon="plus" onPress={() => void createAlbum()} style={{ marginTop: 8 }} />
         </Empty>
@@ -104,22 +105,27 @@ export default function Albums() {
         <FlatList
           data={rows}
           key={`${grid}-${cols}`}
-          keyExtractor={(r) => r.map((a) => a.id).join()}
+          keyExtractor={(r) => r.map((a) => a?.id ?? 'nytt').join()}
           ListHeaderComponent={head}
           ListHeaderComponentStyle={{ zIndex: 5 }}
           contentContainerStyle={{ paddingHorizontal: marg, paddingBottom: bottom + 24, maxWidth: 1100 + 2 * marg, width: '100%' }}
           ListEmptyComponent={<T size={14} color={colors.dim} style={{ paddingVertical: 30, textAlign: 'center' }}>{filter === 'shared' && !text ? 'Ingen har delt album med deg ennå.' : 'Ingen album passer.'}</T>}
           renderItem={({ item }) => (
-            <View style={{ flexDirection: 'row', gap: 14, marginBottom: grid ? 16 : 4 }}>
+            <View style={{ flexDirection: 'row', gap: 14, marginBottom: grid ? 24 : 4 }}>
               {item.map((a) => grid ? (
-                <View key={a.id} style={{ width: tileW, gap: 6 }}>
-                  <CoverTile cover={a.coverAssetId} title="" width={tileW} icon="album" onPress={() => router.push(`/album/${encodeURIComponent(a.id)}` as never)} />
-                  <T size={14} weight="semibold" numberOfLines={1}>{a.name}</T>
-                  <T size={11.5} color={colors.dim} numberOfLines={1}>{albumSubtitle(a)}</T>
-                </View>
-              ) : (
+                <Pressable key={a?.id ?? 'nytt'} accessibilityRole="button"
+                  onPress={() => a ? router.push(`/album/${encodeURIComponent(a.id)}` as never) : void createAlbum()}
+                  style={{ width: tileW }}>
+                  <View style={{ width: tileW, height: tileW, borderRadius: tileW * 0.155, borderCurve: 'continuous',
+                    overflow: 'hidden', backgroundColor: a ? '#404044' : '#29292c', alignItems: 'center', justifyContent: 'center' }}>
+                    {a?.coverAssetId ? <AssetImage id={a.coverAssetId} kind="preview" /> : !a ? <Icon name="plus" size={22} color={colors.text} /> : null}
+                  </View>
+                  <T size={14} weight="semibold" numberOfLines={1} style={{ marginHorizontal: 8, marginTop: 9 }}>{a?.name ?? 'Nytt album'}</T>
+                  {a ? <T size={12} color={colors.silver} numberOfLines={1} style={{ marginHorizontal: 8, marginTop: 3 }}>{albumSubtitle(a)}</T> : null}
+                </Pressable>
+              ) : a ? (
                 <AlbumRow key={a.id} album={a} width={tileW} />
-              ))}
+              ) : null)}
             </View>
           )}
         />

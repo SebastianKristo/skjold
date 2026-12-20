@@ -57,7 +57,7 @@ export interface BackupStatus extends BackupSettings {
   backedUp: number;
   remaining: number;
   /** Filen som behandles nå. `steg` sier hva som skjer hvis det ikke er opplasting («Henter fra iCloud …»). */
-  current: { name: string; progress: number; steg?: string } | null;
+  current: { name: string; progress: number; sekunder?: number; steg?: string } | null;
   uploadedThisRun: number;
   /** Store filer som venter på lokalt nett. */
   deferred: number;
@@ -113,6 +113,15 @@ function update(patch: Partial<BackupStatus>) {
 function abonner(l: () => void) {
   ls.add(l);
   return () => { ls.delete(l); };
+}
+
+export function useLasterOpp() {
+  return useSyncExternalStore(abonner, () => status.state === 'running' && status.remaining > 0);
+}
+
+export function aktivMiniatyr() {
+  const a = rest.naa ? rest.todo.get(rest.naa) : null;
+  return a?.mediaType === 'photo' ? a.uri : undefined;
 }
 
 export function useBackupStatus() {
@@ -299,7 +308,7 @@ async function sha1File(uri: string): Promise<string> {
   return sha1FraFil(new File(uri), FileMode);
 }
 
-type MLAsset = { id: string; filename: string; mediaType: string; mediaSubtypes?: string[]; creationTime: number; modificationTime: number };
+type MLAsset = { uri?: string; id: string; filename: string; mediaType: string; mediaSubtypes?: string[]; creationTime: number; modificationTime: number };
 
 /** Alle bilder og videoer i albumene du har valgt (uten duplikater). */
 async function listDeviceAssets(s: BackupSettings): Promise<MLAsset[]> {
@@ -553,6 +562,7 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
         if (out()) throw new Avbrutt();
         update({ current: { name, progress: 0 } });
         let sist = Date.now(); // siste fremgang (for vakthunden nedenfor)
+        const startet = sist;
         let vist = 0;
         const task = FS.createUploadTask(`${base}/api/assets`, uri, {
           httpMethod: 'POST',
@@ -569,7 +579,10 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
           sist = Date.now();
           if (sist - vist < 100 && p.totalBytesSent < p.totalBytesExpectedToSend) return;
           vist = sist;
-          update({ current: { name, progress: p.totalBytesExpectedToSend ? p.totalBytesSent / p.totalBytesExpectedToSend : 0 } });
+          const progress = p.totalBytesExpectedToSend > 0 ? Math.min(1, p.totalBytesSent / p.totalBytesExpectedToSend) : 0;
+          const sekunder = sist - startet > 1000 && progress > 0
+            ? Math.ceil((sist - startet) * (1 - progress) / progress / 1000) : undefined;
+          update({ current: { name, progress, sekunder } });
         });
         // Vakthund: kommer det ingen fremgang (eller intet svar etter siste byte) på HENG_MS, avbrytes filen.
         // Uten den kunne én hengt opplasting stoppe hele backupen med «Laster opp …» stående for alltid.
@@ -706,7 +719,7 @@ function lyttTilNett() {
     if (status.enabled && (status.state === 'waiting' || status.remaining > 0)) etterNettbytte();
   }, () => {
     vaktNett.bytt();
-    if (status.enabled && running && !cancelled) etterNettbytte();
+    if (status.enabled && (running || status.state === 'waiting') && !cancelled) etterNettbytte();
   });
 }
 
@@ -724,6 +737,13 @@ export async function startForegroundBackup() {
     const soon = debounce(() => { if (status.enabled && AppState.currentState === 'active') void runBackup(); }, 4000);
     AppState.addEventListener('change', (st) => { if (st === 'active' && status.enabled) void runBackup(); });
     lyttTilNett();
+    // iOS kan gå fra mobilnett til Wi-Fi uten et nytt varsel fra VPN-tunnelen.
+    setInterval(() => {
+      if (status.enabled && !running && !cancelled && AppState.currentState === 'active' &&
+        status.state === 'waiting' && ['Venter på Wi-Fi','Venter på nett','Sjekker nytt nett …'].includes(status.message ?? '')) {
+        void runBackup();
+      }
+    }, 30000);
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const ML = require('expo-media-library/legacy') as typeof import('expo-media-library/legacy');

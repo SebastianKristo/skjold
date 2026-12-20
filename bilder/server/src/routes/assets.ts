@@ -142,6 +142,19 @@ export function assetRoutes(f: FastifyInstance, app: App) {
     return a;
   }
 
+  f.get('/api/assets/:id/ocr', async (req) => {
+    const id = needUuid((req.params as {id:string}).id);
+    await viewable(req,id);
+    const resultat = await one(sql,'SELECT tekst, ord FROM asset_ocr WHERE asset_id=$1',[id]);
+    if (resultat) return resultat;
+    if (process.env.BILDER_OCR !== '1') throw new HttpError(503,'Tekstgjenkjenning er ikke aktiv på serveren');
+    const jobb = await one(sql, `SELECT status FROM jobs WHERE type='ocr' AND asset_id=$1 ORDER BY id DESC LIMIT 1`,[id]);
+    if (jobb?.status === 'failed') throw new HttpError(503,'Kunne ikke lese teksten i bildet');
+    if (jobb?.status === 'pending') await sql.query(`UPDATE jobs SET priority=5 WHERE type='ocr' AND asset_id=$1 AND status='pending'`,[id]);
+    if (!jobb && await one(sql, "SELECT id FROM assets WHERE id=$1 AND type='image'",[id])) await app.ctx.jobs.enqueue('ocr',id,undefined,5);
+    return { venter:true };
+  });
+
   f.get('/api/assets/:id', async (req) => {
     const id = (req.params as { id: string }).id;
     const u = await viewable(req, id);

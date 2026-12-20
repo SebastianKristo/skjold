@@ -1,17 +1,17 @@
 import Animated, { interpolateColor, useAnimatedStyle } from 'react-native-reanimated';
-import { BackupPanel, harPanel, PANEL, useBackupPanel } from '../../../src/components/BackupPanel';
+import { BackupPanel, harPanel, useBackupPanel } from '../../../src/components/BackupPanel';
 import { useFarger } from '../../../src/Palett';
 import { useState } from 'react';
 import { ipadTopp } from '../../../src/sidepanelLogikk';
-import { useWindowDimensions, ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
+import { useWindowDimensions, Platform, StyleSheet, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useBackupStatus } from '../../../src/backup/engine';
-import { statusTekst } from '../../../src/backup/nett';
 import { createAlbum } from '../../../src/actions';
 import { GlassTrykk } from '../../../src/components/Glass';
 import { Icon, type IconName } from '../../../src/components/Icon';
+import { Wordmark } from '../../../src/components/Brand';
+import { BackupProfil } from '../../../src/components/BackupProfil';
 import { MeAvatar } from '../../../src/components/SkjoldRing';
 import { Notifications } from '../../../src/components/TopBar';
 import { useIpadOppsett, useSidebarLayout } from '../../../src/components/layout';
@@ -25,10 +25,10 @@ import { Memories, memoriesHeight } from '../../../src/components/Memories';
 import { PhotoGrid } from '../../../src/components/PhotoGrid';
 import { defaultActions, SelectionBar } from '../../../src/components/SelectionBar';
 import { Empty, ErrorView, IconButton, Loading, T } from '../../../src/components/ui';
-import { useBildetoppen, useRutenettvalg, zoomGrid } from '../../../src/grid';
+import { useBildetoppen, useRutenettvalg } from '../../../src/grid';
 import { count } from '../../../src/format';
 import { useApiVersion, useIsWide } from '../../../src/hooks';
-import { select, useSelection } from '../../../src/store';
+import { select, useVelgModus } from '../../../src/store';
 import { colors, oppsett, space } from '../../../src/theme';
 import { useTimeline } from '../../../src/timeline';
 import { useToppfelt, useToppfeltAktiv } from '../../../src/toppfelt';
@@ -36,7 +36,7 @@ import { useToppfelt, useToppfeltAktiv } from '../../../src/toppfelt';
 const HEAD_H = 60;
 /** iPad: stor tittel («Bibliotek») og antallet under. */
 const HEAD_BRED = 88;
-/** iPad med toppfeltet (som Filer-appen): bare backup-pillen står over minnene; tittelen og knappene er i toppfeltet. */
+/** iPad med toppfeltet (som Filer-appen): plass til lukkeknappen når backup er åpen. */
 const HEAD_TOPPFELT = 52;
 /** Knappene i toppfeltet (runde knapper, profilbildet og kapselen med Velg og «⋯») er like høye. */
 const KNAPP_H = oppsett.toppKnapp;
@@ -44,9 +44,9 @@ const KNAPP_H = oppsett.toppKnapp;
 const KAPSEL_B = kapselBredde(2);
 
 /**
- * Bilder-fanen: pillen med backup-status, +, varsler og profilbildet øverst, så minnekortene, og tidslinjen
+ * Bilder-fanen: +, varsler og profilbildet med backupstatus øverst, så minnekortene, og tidslinjen
  * med måned og dag som overskrifter (avkrysning per dag) i et tett rutenett med knipe-zoom.
- * Web og Android på brede skjermer: «Bilder» som tittel, og zoom og «Velg» i raden øverst.
+ * Web og Android på brede skjermer: «Bilder» som tittel, og «Velg» i raden øverst.
  * iPad: stor tittel «Bibliotek» med antallet, og en glasskapsel som ligger fast øverst til høyre med «Velg»
  * og «⋯» (menyen for rutenettet: datoer, utvalgte bilder, dag/uke/måned og størrelse). Rutenettet har samme marg som tittelen,
  * med datopillen og årsskrubberen over bildene (PhotoGrid).
@@ -63,34 +63,38 @@ export default function Photos() {
   const [plus, setPlus] = useState(false);
   const [meny, setMeny] = useState(false);
   const valg = useRutenettvalg();
-  const sel = useSelection();
+  const velger = useVelgModus();
   useApiVersion();
   // iPad: «Bibliotek», antallet, Velg, «⋯», varsler og profilbildet står i toppfeltet til skallet.
   const toppfelt = useToppfeltAktiv();
   const { width } = useWindowDimensions();
+  // Reserver plass til +, varsler og profil, også på smale Fold-skjermer.
+  const merkeBredde = width - 2 * oppsett.margSmal - 3 * KNAPP_H - 4 * space.sm;
   const topPad = toppfelt ? ipadTopp(width, false).hoyde : sidebar ? space.sm : insets.top;
-  // På web står ikke backup-pillen der, og da trengs nesten ingen rad.
-  const headH = toppfelt ? (Platform.OS === 'web' ? space.sm : HEAD_TOPPFELT) : ipad ? HEAD_BRED : HEAD_H;
-  const panel = useBackupPanel(sel.active);
+  const panel = useBackupPanel(velger);
+  const headH = toppfelt ? (panel.aapen ? HEAD_TOPPFELT : space.sm) : ipad ? HEAD_BRED : HEAD_H;
   const { andel } = panel;
   const bakgrunn = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(andel.value, [0, 1], [colors.bg, colors.card2]),
   }));
   const rund = useAnimatedStyle(() => ({ borderTopLeftRadius: 28 * andel.value, borderTopRightRadius: 28 * andel.value, paddingTop: 16 * andel.value }));
-  const topH = topPad + headH + memoriesHeight(wide) + (panel.aapen ? PANEL : 0);
+  const topH = topPad + headH + memoriesHeight(wide) + (panel.aapen ? panel.hoyde : 0);
   const antall = t.buckets.reduce((n, b) => n + b.count, 0);
   const antallLinje = antallTekst(antall, STANDARD, count);
+  const profil = harPanel ? <BackupProfil size={KNAPP_H} onBackup={toppfelt ? undefined : () => panel.bytt(!panel.aapen)} /> : (
+    <Pressable onPress={() => router.navigate('/innstillinger' as never)} accessibilityRole="button" accessibilityLabel="Konto og innstillinger">
+      <MeAvatar size={KNAPP_H} />
+    </Pressable>
+  );
   useToppfelt(toppfelt ? {
     tittel: 'Bibliotek',
     undertittel: t.buckets.length ? antallLinje : undefined,
-    velg: { aktiv: sel.active, onPress: () => (sel.active ? select.clear() : select.start()) },
+    velg: { aktiv: velger, onPress: () => (velger ? select.clear() : select.start()) },
     ikoner: [{ icon: 'rutenettValg', label: 'Valg for rutenettet', onPress: () => setMeny(true), aktiv: meny }],
     fri: (
       <View style={s.buttons}>
         <Notifications glass onOpen={() => setPlus(false)} />
-        <Pressable onPress={() => router.navigate('/innstillinger' as never)} accessibilityRole="button" accessibilityLabel="Konto og innstillinger">
-          <MeAvatar size={KNAPP_H} />
-        </Pressable>
+        {profil}
       </View>
     ),
   } : null);
@@ -105,14 +109,16 @@ export default function Photos() {
             <T size={14} weight="semibold" color={colors.dim}>{t.buckets.length ? antallLinje : ' '}</T>
           </View>
         ) : null}
-        {!harPanel && wide ? null : <BackupPill aapen={panel.aapen} bytt={() => panel.bytt(!panel.aapen)} />}
+        {harPanel && !panel.aapen && !wide && !ipad && !sidebar && !toppfelt ? (
+          <View style={{ maxWidth: merkeBredde, flexShrink: 1 }}>
+            <Wordmark size={Math.min(21, Math.max(12, merkeBredde / 9.4))} />
+          </View>
+        ) : null}
+        {panel.aapen ? <RoundButton icon="chevronUp" label="Lukk backup" onPress={() => panel.bytt(false)} /> : null}
+        {!harPanel && !wide ? <RoundButton icon="upload" label="Last opp bilder" onPress={() => router.navigate('/backup' as never)} /> : null}
         <View style={{ flex: 1 }} />
         {wide && !ipad ? (
-          <>
-            <IconButton icon="zoomOut" label="Mindre bilder" onPress={() => zoomGrid('out')} />
-            <IconButton icon="zoomIn" label="Større bilder" onPress={() => zoomGrid('in')} />
-            <IconButton icon="select" label="Velg bilder" onPress={() => select.start()} />
-          </>
+          <IconButton icon="select" label="Velg bilder" onPress={() => select.start()} />
         ) : null}
         {/* +, varsler og profil: på telefon og iPad (der står Velg og «⋯» i glasskapselen til høyre, fast over
             rutenettet). Web og Android på brede skjermer har dem i toppstripa. */}
@@ -121,9 +127,7 @@ export default function Photos() {
           <View style={[s.buttons, ipad && { marginRight: KAPSEL_B + space.sm }]}>
             <RoundButton icon="plus" label="Legg til" onPress={() => setPlus(true)} />
             <Notifications glass onOpen={() => setPlus(false)} />
-            <Pressable onPress={() => router.navigate('/innstillinger' as never)} accessibilityRole="button" accessibilityLabel="Konto og innstillinger">
-              <MeAvatar size={KNAPP_H} />
-            </Pressable>
+            {profil}
           </View>
         ) : null}
       </View>
@@ -155,7 +159,7 @@ export default function Photos() {
         valg={ipad ? valg : undefined}
         emptyView={<Empty icon="photos" title="Ingen bilder ennå" text="Slå på backup fra telefonen, legg til et bibliotek på serveren, eller hent bildene fra Immich under Administrasjon." />}
       />
-      {ipad && !sel.active && !toppfelt ? (
+      {ipad && !velger && !toppfelt ? (
         // Samme senterlinje og høyde som de runde knappene i raden (som står midt i toppfeltet).
         <View style={[s.flyt, { top: topPad + (headH - KNAPP_H) / 2 }]} pointerEvents="box-none">
           <GlassKapsel hoyde={KNAPP_H}>
@@ -211,31 +215,6 @@ function PlussArk({ apen, onLukk }: { apen: boolean; onLukk: () => void }) {
   );
 }
 
-/** Pillen øverst: «Laster opp bilder …», «Synk satt på pause», «Alt er tatt vare på» eller «Backup er av». */
-function BackupPill({ aapen, bytt }: { aapen: boolean; bytt: () => void }) {
-  const colors = useFarger();
-  const b = useBackupStatus();
-  let icon: IconName | 'spin' = 'backup';
-  let text: string;
-  let color: string = colors.text;
-  if (!harPanel) { icon = 'upload'; text = 'Last opp bilder'; }
-  else if (!b.enabled) { icon = 'cloud'; text = 'Backup er av'; color = colors.dim; }
-  else if (b.state === 'running' || b.state === 'checking') { icon = 'spin'; text = statusTekst(b); }
-  else if (b.state === 'waiting') { icon = 'pauseCircle'; text = statusTekst(b); color = colors.gold; }
-  else if (b.state === 'error') { icon = 'info'; text = 'Backup feilet'; color = colors.danger; }
-  else if (b.remaining) { icon = 'backup'; text = statusTekst(b); if (b.deferred >= b.remaining) color = colors.gold; }
-  else { icon = 'check'; text = 'Alt er tatt vare på'; color = colors.ok; }
-  if (aapen) return <GlassTrykk onPress={bytt} accessibilityRole="button" accessibilityLabel="Lukk backup" style={s.round} innhold={s.roundInner}>
-    <Icon name="chevronUp" size={20} color={colors.text} />
-  </GlassTrykk>;
-  return (
-    <GlassTrykk onPress={harPanel ? bytt : () => router.navigate('/backup' as never)} style={s.pill} innhold={s.pillInner} accessibilityRole="button" accessibilityLabel={`${text}. Åpne backup`}>
-      {icon === 'spin' ? <ActivityIndicator size="small" color={colors.accent} style={{ transform: [{ scale: 0.8 }] }} /> : <Icon name={icon} size={16} color={color} />}
-      <T size={12.5} weight="medium" numberOfLines={1} color={colors.text}>{text}</T>
-    </GlassTrykk>
-  );
-}
-
 const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: oppsett.margSmal, gap: space.sm, zIndex: 10 },
   // iPad: tittelen, minnene, overskriftene og rutenettet har samme marg (oppsett.marg), også kapselen til høyre.
@@ -244,8 +223,6 @@ const s = StyleSheet.create({
   buttons: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   round: { width: KNAPP_H, height: KNAPP_H, alignItems: 'center', justifyContent: 'center' },
   roundInner: { width: KNAPP_H, height: KNAPP_H, alignItems: 'center', justifyContent: 'center' },
-  pill: { height: 36, flexShrink: 1 },
-  pillInner: { height: 36, flexDirection: 'row', alignItems: 'center', gap: 7, paddingLeft: 11, paddingRight: 14 },
   gruppe: { paddingHorizontal: 8, paddingBottom: 6 },
   skille: { marginTop: 4, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.14)' },
   gruppeTittel: { letterSpacing: 1.2, paddingHorizontal: 12, marginBottom: 4 },

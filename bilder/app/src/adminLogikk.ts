@@ -157,6 +157,7 @@ export const JOBBER: Record<string, { navn: string; om: string; ml?: boolean }> 
   live: { navn: 'Levende bilder', om: 'Kobler bilde og video sammen' },
   faces: { navn: 'Ansikter', om: 'Finner ansikter i bildene', ml: true },
   'face-cluster': { navn: 'Personer', om: 'Samler like ansikter til personer', ml: true },
+  ocr: { navn: 'Tekst i bilder', om: 'Leser og indekserer norsk og engelsk tekst' },
   objects: { navn: 'Ting', om: 'Kjenner igjen ting og steder', ml: true },
   clip: { navn: 'Smart søk', om: 'Søk med vanlige ord', ml: true },
   stack: { navn: 'Stabler', om: 'Samler like bilder tatt rett etter hverandre' },

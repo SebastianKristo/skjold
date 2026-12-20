@@ -601,4 +601,15 @@ CREATE TABLE lagrede_bilder (
 );
 `,
   },
+  {
+    version: 20,
+    sql: `
+ALTER TABLE asset_job_status ADD COLUMN ocr_at timestamptz;
+CREATE TABLE asset_ocr (
+  asset_id uuid PRIMARY KEY REFERENCES assets ON DELETE CASCADE,
+  tekst text NOT NULL,
+  ord jsonb NOT NULL
+);
+`,
+  },
 ];

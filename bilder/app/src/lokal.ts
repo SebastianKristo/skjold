@@ -92,7 +92,13 @@ async function lesNett(): Promise<NettType> {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const Network = require('expo-network') as typeof import('expo-network');
     const n = await Network.getNetworkStateAsync();
-    return nettType(n.type, n.isConnected);
+    const type = nettType(n.type, n.isConnected);
+    if (Platform.OS === 'ios' && (type === 'unknown' || type === 'other')) {
+      const { requireOptionalNativeModule } = require('expo-modules-core') as typeof import('expo-modules-core');
+      const modul = requireOptionalNativeModule<{ nettTransport?: () => Promise<string> }>('SkjoldDel');
+      if (modul?.nettTransport) return nettType(await modul.nettTransport(), undefined);
+    }
+    return type;
   } catch {
     return 'unknown';
   }

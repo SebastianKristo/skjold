@@ -1,3 +1,4 @@
+import { Bildetekst } from '../../src/components/visning/Bildetekst';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ComponentRef, type ReactElement } from 'react';
 import { FlatList, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -941,6 +942,12 @@ export default function Viewer() {
         </View>
         </GestureDetector>
 
+        {chrome && !meny && !info && !zoomed && !lysbilder && current?.type === 'image' && !dismissing && (
+          <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, chromeStil]}>
+            <Bildetekst key={current.id} id={current.id} ramme={{x:(size.w-pass.w)/2,y:topp+(size.h-pass.h)/2,w:pass.w,h:pass.h}}
+              bunn={topp+size.h-(ipad ? 92 : bred ? 120 : bunn+166)} />
+          </Animated.View>
+        )}
         {infoIOS ? (
           <View style={[st.top, { paddingTop: insets.top + 8, paddingLeft: insets.left + 16 }]} pointerEvents="box-none">
             <GlassKnapp icon="back" symbol="chevron.left" size={26} style={st.iosToppKnapp} label="Lukk info" onPress={lukkInfo} />
@@ -1062,7 +1069,7 @@ export default function Viewer() {
           </Animated.View>
         </Animated.View>
       ) : null}
-      {meny ? <MerMeny topp={toppY + (bred ? 52 : KNAPP) + 8} hoyre={12 + infoBredde} rad={radValg} valg={menyValg} onVelg={(v) => void merValg(v)} onLukk={() => setMeny(false)} /> : null}
+      {meny ? <MerMeny topp={iphone ? insets.top : toppY + (bred ? 52 : KNAPP) + 8} hoyre={(iphone ? 16 : 12) + infoBredde} rad={radValg} valg={menyValg} onVelg={(v) => void merValg(v)} onLukk={() => setMeny(false)} /> : null}
       {rediger && current ? (
         <Redigering
           asset={current}

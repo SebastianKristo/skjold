@@ -46,15 +46,16 @@ export function SelectionBar({ actions }: { actions: SelAction[] }) {
   const ids = [...sel.ids];
   // iPad: en flytende rad i glass nederst (lukk, del, antall og handlingene, slett).
   if (sidebar && ipadOppsettMulig) return <ValgtFlyt ids={ids} actions={actions} bunn={insets.bottom} />;
-  // Telefon: antall og ✕ øverst, handlingene i et ark nederst (ValgtArk). Web og Android-nettbrett: alt i linjen øverst.
-  const ark = !sidebar && Platform.OS !== 'web';
+  // Behold rutenettet på plass når handlingene kommer inn.
+  const ark = Platform.OS !== 'web';
+  const kompakt = Platform.OS === 'android';
   return (
     <>
       {/* iOS 26: knappene i linja er runde knapper i ekte glass (se GlassLinje i ui.tsx). */}
       <GlassLinje.Provider value={hasLiquidGlass}>
-        <View style={[s.bar, { paddingTop: (sidebar ? 0 : insets.top) + 8 }]}>
+        <View style={[s.bar, { paddingTop: (sidebar ? 0 : insets.top) + 8 }, kompakt && { top: (sidebar ? 0 : insets.top) + 6, left: 8, right: undefined, borderRadius: 24, paddingVertical: 0, borderBottomWidth: 0 }]}>
           <IconButton icon="close" label="Avbryt valg" onPress={() => select.clear()} />
-          <T weight="semibold" size={16} style={{ flex: 1, marginLeft: hasLiquidGlass ? 8 : 0 }}>{ids.length ? `${count(ids.length)} valgt` : 'Velg bilder'}</T>
+          <T weight="semibold" size={16} style={{ flex: kompakt ? undefined : 1, marginRight: kompakt ? 8 : 0, marginLeft: hasLiquidGlass ? 8 : 0 }}>{ids.length ? kompakt ? count(ids.length) : `${count(ids.length)} valgt` : 'Velg bilder'}</T>
           {ark ? null : actions.map((a) => (
             <IconButton key={a.label} icon={a.icon} label={a.label} disabled={!ids.length} color={a.danger ? colors.danger : colors.text} onPress={() => void a.run(ids)} />
           ))}

@@ -27,6 +27,13 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'tekst-i-bilder',
+    versjon: '0.2.28',
+    tittel: 'Les tekst i bilder',
+    tekst: 'Trykk på tekstsymbolet i et bilde for å markere ord eller kopiere hele teksten. Søk etter tekst på etiketter, skilt og skjermbilder. Krever oppdatert Bilder-server.',
+    illustrasjon: 'ikoner',
+  },
+  {
     id: 'oppdateringer',
     versjon: '0.2.27',
     tittel: 'Oppdateringer',
