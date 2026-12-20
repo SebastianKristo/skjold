@@ -18,7 +18,7 @@ struct KalDrawer: View {
         GeometryReader { (geo: GeometryProxy) in
             let w: CGFloat = Swift.min(340, geo.size.width * 0.80)
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 10) {
                     // Prompt 57: tilbake-linja over Kalender er flyttet hit som en rad (bare når Kalender er åpnet fra Homelab).
                     if let tilbake = KalEmbed84.shared.tilbake { homelabRow(tilbake) }
                     HStack(spacing: 12) {
@@ -45,7 +45,7 @@ struct KalDrawer: View {
                         hiddenToggle
                         addButton
                     }
-                    .padding(14).background(t.bg, in: RoundedRectangle(cornerRadius: 22))
+                    .padding(12).background(t.bg, in: RoundedRectangle(cornerRadius: 22))
                     Button { s.openCals39() } label: {
                         Label("Administrer kalendere", systemImage: "slider.horizontal.3")
                             .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
@@ -53,16 +53,17 @@ struct KalDrawer: View {
                     Color.clear.frame(height: 22)
                 }
                 .padding(.horizontal, 18)
-                .padding(.top, 16)
+                .padding(.top, 8)
             }
             .scrollIndicators(.hidden)
             .accessibilityAction(.escape) { close() }
-            .frame(width: w)
             .frame(maxHeight: .infinity)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 settingsRow.padding(.horizontal, 18).padding(.bottom, 6).background(t.card)
             }
+            .frame(width: w)
             .background { t.card.ignoresSafeArea(.container, edges: .vertical) }
+            .compositingGroup()
             .shadow(color: Color.black.opacity(0.18), radius: 20, x: 12)
             .gesture(DragGesture(minimumDistance: 20).onEnded { (v: DragGesture.Value) in
                 if v.translation.width < -50 && abs(v.translation.width) > abs(v.translation.height) { close() }
@@ -212,7 +213,7 @@ struct KalCalRow35: View {
                 main
                 if editing { editButtons }
             }
-            .padding(.vertical, 10)
+            .padding(.vertical, 5)
             if picking { KalSwatches35(selected: c.hex) { (h: String) in s.setColor(c.id, h) }.padding(.leading, 38).padding(.bottom, 12) }
         }
         .overlay(alignment: .bottom) { Rectangle().fill(t.line2).frame(height: 1) }

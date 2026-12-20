@@ -57,7 +57,7 @@ struct KalHeader: View {
                 KalRoundIcon(name: "sidebar.left", label: "Meny") { s.drawerOpen = true }
                 KalViewMenu()
                 Spacer(minLength: 0)
-                KalTodayPill35 {
+                KalTodayButton44 {
                     s.goToday()
                     Task { await s.load() }
                 }
@@ -198,38 +198,12 @@ struct KalViewPicker: View {
     }
 }
 
-/// Felles knapp for iPhone og iPad med 44 punkters trykkflate.
-struct KalTodayPill35: View {
-    @Environment(\.kal) private var t
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text("I dag")
-                .font(KalFont.ui(14, .bold))
-                .lineLimit(1)
-                .fixedSize()
-                .foregroundStyle(.white)
-                .padding(.horizontal, 11)
-                .frame(height: 34)
-                .background(RoundedRectangle(cornerRadius: 13).fill(t.red.gradient))
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .fixedSize()
-        .accessibilityLabel("I dag")
-    }
-}
-
 struct KalCloudProfile: View {
     @Environment(\.kal) private var t
     @State private var photo: UIImage?
     @State private var showing = false
     @State private var apps = false
     @State private var expanded = false
-    @State private var unavailable = false
-    @Environment(\.openURL) private var openURL
     private let ring = [DS.SkjoldKonto.ringCloud, DS.SkjoldKonto.ringBilder, DS.SkjoldKonto.ringMedia, DS.SkjoldKonto.ringSkriv, DS.SkjoldKonto.ringNotat]
     private var name: String { KalStore.shared.userName }
     private var initials: String {
@@ -271,7 +245,7 @@ struct KalCloudProfile: View {
     }
 
     var body: some View {
-        Button { apps = true; showing = true } label: {
+        Button { apps = true } label: {
             VStack(spacing: 4) {
                 ForEach(0..<3, id: \.self) { _ in
                     HStack(spacing: 4) {
@@ -280,7 +254,8 @@ struct KalCloudProfile: View {
                 }
             }.foregroundStyle(t.ink).frame(width: 44, height: 44).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel("Skjold-apper")
-        Button { apps = false; expanded = false; showing = true } label: {
+        .popover(isPresented: $apps) { KalServiceMenu() }
+        Button { expanded = false; showing = true } label: {
             avatar(28).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -298,61 +273,46 @@ struct KalCloudProfile: View {
                 ScrollView {
                     VStack(spacing: 12) {
                         HStack {
-                            if apps { Text("Skjold-apper").font(.headline) }
                             Spacer()
                             Button { showing = false } label: {
                                 Image(systemName: "xmark").frame(width: 44, height: 44)
                             }.accessibilityLabel("Lukk")
                         }
-                        if apps {
-                            VStack(spacing: 0) {
-                                ForEach(["Bilder", "Drive", "Media", "Notat", "Skriv", "Musikk"], id: \.self) { app in
-                                    Button(app) {
-                                        let scheme = app == "Musikk" ? "skjoldklang" : "skjold" + app.lowercased()
-                                        if let url = URL(string: scheme + "://") {
-                                            openURL(url) { ok in unavailable = !ok; showing = !ok }
-                                        }
-                                    }.frame(maxWidth: .infinity, minHeight: 48)
-                                }
-                            }.background(t.card, in: RoundedRectangle(cornerRadius: 22))
-                            if unavailable { Text("Kunne ikke åpne appen. Er den installert?") }
-                        } else {
-                            VStack(spacing: 0) {
-                                Button { expanded.toggle() } label: {
-                                    HStack(spacing: 12) {
-                                        avatar(60)
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text(name).font(.headline)
-                                            Text("Skjold Cloud").font(.subheadline).foregroundStyle(t.mut)
-                                        }.lineLimit(1)
-                                        Spacer(minLength: 0)
-                                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                                            .font(.footnote.bold()).frame(width: 28, height: 38)
-                                            .background(t.chip, in: Capsule())
-                                    }.padding(10).contentShape(Rectangle())
-                                }.buttonStyle(.plain).accessibilityHint("Vis konto og sikkerhet")
-                                if expanded {
-                                    Divider()
-                                    row("Konto og sikkerhet", "lock.shield") {
-                                        KalStore.shared.settingsOpen = true
-                                        KalStore.shared.settingsAccountOpen = true
-                                    }
-                                }
-                            }.background(t.bg, in: RoundedRectangle(cornerRadius: 30))
-                            row("Kontoer og synk", "person.crop.circle") { KalStore.shared.openAccounts() }
-                                .background(t.bg, in: Capsule())
-                            row("Glimt", "sparkles") { KalStore.shared.glimtOpen = true }
-                                .background(t.bg, in: Capsule())
-                            VStack(spacing: 0) {
-                                row("Administrer kalendere", "calendar") { KalStore.shared.openCals39() }
+                        VStack(spacing: 0) {
+                            Button { expanded.toggle() } label: {
+                                HStack(spacing: 12) {
+                                    avatar(60)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(name).font(.headline)
+                                        Text("Skjold Cloud").font(.subheadline).foregroundStyle(t.mut)
+                                    }.lineLimit(1)
+                                    Spacer(minLength: 0)
+                                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                        .font(.footnote.bold()).frame(width: 28, height: 38)
+                                        .background(t.chip, in: Capsule())
+                                }.padding(10).contentShape(Rectangle())
+                            }.buttonStyle(.plain).accessibilityHint("Vis konto og sikkerhet")
+                            if expanded {
                                 Divider()
-                                row("Innstillinger", "gearshape") { KalStore.shared.settingsOpen = true }
-                            }.background(t.bg, in: RoundedRectangle(cornerRadius: 28))
-                        }
+                                row("Konto og sikkerhet", "lock.shield") {
+                                    KalStore.shared.settingsOpen = true
+                                    KalStore.shared.settingsAccountOpen = true
+                                }
+                            }
+                        }.background(t.bg, in: RoundedRectangle(cornerRadius: 30))
+                        row("Kontoer og synk", "person.crop.circle") { KalStore.shared.openAccounts() }
+                            .background(t.bg, in: Capsule())
+                        row("Glimt", "sparkles") { KalStore.shared.glimtOpen = true }
+                            .background(t.bg, in: Capsule())
+                        VStack(spacing: 0) {
+                            row("Administrer kalendere", "calendar") { KalStore.shared.openCals39() }
+                            Divider()
+                            row("Innstillinger", "gearshape") { KalStore.shared.settingsOpen = true }
+                        }.background(t.bg, in: RoundedRectangle(cornerRadius: 28))
                     }.padding(.horizontal, 16).padding(.bottom, 16)
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .frame(maxWidth: 420, maxHeight: apps ? 440 : (expanded ? 490 : 430))
+                .frame(maxWidth: 420, maxHeight: expanded ? 490 : 430)
                 .background(t.card, in: RoundedRectangle(cornerRadius: 32))
                 .clipShape(RoundedRectangle(cornerRadius: 32))
                 .padding(14)

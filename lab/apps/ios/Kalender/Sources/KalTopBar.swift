@@ -119,7 +119,7 @@ struct KalSyncing44: View {
     }
 }
 
-/// ‹ › og I dag (pille, eller kalender-ikon med dagens tall når det er trangt).
+/// Forrige periode, neste periode og dagens dato.
 struct KalTopNav44: View {
     @MainActor private var s: KalStore { KalStore.shared }
     let nav: Bool
@@ -215,35 +215,24 @@ struct KalTopActions44: View {
 
 /* ---------- «I dag»-ikonet ---------- */
 
-/// 24 × 24: avrundet ramme (6 pt hjørner, 1,8 pt strek i tekstfarge), rød topp-stripe 6 pt (#b23a2a), dagens tall midtstilt
-/// i feltet under (Manrope 800, 10,5 pt). Ingen ringer eller streker som krysser tallet. Tallet følger dagen (også midnatt).
 struct KalTodayIcon44: View {
     @Environment(\.kal) private var t
-    var size: CGFloat = 24
 
     var body: some View {
-        TimelineView(.everyMinute) { (_: TimelineViewDefaultContext) in
-            face(String(KalD.dayOfMonth(Date())))
+        TimelineView(.everyMinute) { context in
+            let selected = KalStore.shared.anchor == KalD.key(context.date)
+            let face = RoundedRectangle(cornerRadius: 9, style: .continuous)
+            Text(String(KalD.dayOfMonth(context.date)))
+                .font(KalFont.ui(16, .heavy))
+                .foregroundStyle(selected ? Color.white : t.ink)
+                .frame(width: 34, height: 34)
+                .background(face.fill((selected ? t.red : t.chip).gradient))
+                .background(face.fill(t.mut.opacity(0.25)).offset(x: 3).scaleEffect(0.92))
+                .shadow(color: .black.opacity(0.13), radius: 2, y: 2)
         }
-    }
-
-    private func face(_ n: String) -> some View {
-        let k: CGFloat = size / 24
-        return VStack(spacing: 0) {
-            Rectangle().fill(KalTheme.brandRed).frame(height: 6 * k)
-            Text(n).font(KalFont.ui(10.5 * k, .heavy)).tracking(-0.2).foregroundStyle(t.ink)
-                .lineLimit(1).minimumScaleFactor(0.6)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.bottom, 1 * k)
-        }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: 6 * k, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 6 * k, style: .continuous).strokeBorder(t.ink, lineWidth: 1.8 * k))
-        .accessibilityHidden(true)
     }
 }
 
-/// Rund knapp (44) med ikonet.
 struct KalTodayButton44: View {
     let action: () -> Void
 

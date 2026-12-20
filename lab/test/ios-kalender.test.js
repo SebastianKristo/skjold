@@ -232,3 +232,18 @@ test('iPad beholder sidepanelet når kalender og hendelse deler arbeidsflaten', 
   assert.match(pad, /KalCloudProfile\(\)/);
   assert.doesNotMatch(bar, /KalCloudProfile/);
 });
+
+test('Skjold-tjenestene har logoer, lokale favoritter og Cloud-adresser i Kalender', () => {
+  const menu = code('Kalender/Sources/KalServiceMenu.swift');
+  assert.match(menu, /@AppStorage\("kal.serviceFavorites"\)/);
+  assert.match(menu, /KalNet.get\("\/api\/apps\?her=kalender"/);
+  assert.match(code('Kalender/Sources/KalHeader.swift'), /popover\(isPresented: \$apps\) \{ KalServiceMenu\(\) \}/);
+  const catalog = readFileSync(join(IOS, '../../server/cloud/tjenester.js'), 'utf8');
+  const ids = [...catalog.matchAll(/\{ id: '([a-z]+)', name:/g)].map(m => m[1]);
+  assert.ok(ids.length >= 16);
+  for (const id of ids) {
+    assert.ok(menu.includes('"' + id + '"'), id);
+    assert.ok(existsSync(join(IOS, 'Kalender/Sources/ServiceIcons/KalService-' + id + '.png')), id);
+  }
+  assert.match(code('Kalender/Sources/KalTopBar.swift'), /anchor == KalD.key\(context.date\)/);
+});
