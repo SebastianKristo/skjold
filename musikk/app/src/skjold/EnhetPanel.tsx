@@ -11,14 +11,13 @@ import { Kildevalg } from './Kildevalg';
 import { Rommaaling } from './Rommaaling';
 import { Utstyrsvalg } from './Utstyrsvalg';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Platform, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Glass } from '../components/Glass';
 import { Screen } from '../components/Screen';
 import { Icon } from '../components/Icon';
 import { showMenu } from '../components/Menu';
-import { Button, Chip, ErrorView, IconButton, Loading, T } from '../components/ui';
+import { Button, Chip, ErrorView, IconButton, Toppknapp, Loading, T } from '../components/ui';
 import { toast } from '../toast';
 import { success, tap, warn } from '../haptics';
 import { produktNavn } from '../cast/lanLogikk';
@@ -118,12 +117,10 @@ export function EnhetPanel({ vert, panel = false }: { vert: string; panel?: bool
     <>
       <View style={[s.innhold, { minHeight: Math.max(0, hoyde - top) }]}>
         <View style={s.rad}>
-          <Enhetsknapp>
-            {panel ? <IconButton icon="speaker" label="Åpne enhet i fullskjerm"
-              onPress={() => router.push(('/skjold-enhet?vert=' + encodeURIComponent(vert)) as never)} />
-              : <IconButton icon="back" label="Tilbake"
-              onPress={() => router.canGoBack() ? router.back() : router.replace('/skjold')} />}
-          </Enhetsknapp>
+          {panel ? <Toppknapp glass icon="speaker" label="Åpne enhet i fullskjerm"
+            onPress={() => router.push(('/skjold-enhet?vert=' + encodeURIComponent(vert)) as never)} />
+            : <Toppknapp glass icon="back" label="Tilbake"
+            onPress={() => router.canGoBack() ? router.back() : router.replace('/skjold')} />}
           <View style={{ flex: 1, alignItems: 'center' }}>
             <T size={18} weight="bold" numberOfLines={2}>{st.navn}</T>
             <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
@@ -131,10 +128,8 @@ export function EnhetPanel({ vert, panel = false }: { vert: string; panel?: bool
               <T size={12} color={colors.textDim}>{produktNavn(st.produkt)}{!st.pa ? ' · Standby' : st.demp ? ' · Dempet' : panel ? ' · ' + kildeNavn(st.kilde) : ''}</T>
             </View>
           </View>
-          <Enhetsknapp power>
-            <IconButton icon="power" label={st.pa ? 'Slå av' : 'Slå på'} color={st.pa ? colors.gold : colors.textDim}
-              onPress={() => void send('/api/power', { on: !st.pa })} />
-          </Enhetsknapp>
+          <Toppknapp glass icon="power" label={st.pa ? 'Slå av' : 'Slå på'} color={st.pa ? colors.gold : colors.textDim}
+            onPress={() => void send('/api/power', { on: !st.pa })} />
         </View>
         {lyd.aktivProfil && <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ gap: 9, paddingHorizontal: 16, paddingVertical: 12 }}>
@@ -476,16 +471,9 @@ function WifiSeksjon({ vert }: { vert: string }) {
   );
 }
 
-function Enhetsknapp({ power, children }: { power?: boolean; children: React.ReactNode }) {
-  if (Platform.OS !== 'android') return <Glass interactive radius={22} style={s.sirkel}>{children}</Glass>;
-  return <View style={[s.sirkel, { width: 50, alignItems: 'center', justifyContent: 'center',
-    borderRadius: power ? 15 : 22, backgroundColor: power ? '#594131' : '#2e2c30' }]}>{children}</View>;
-}
-
 const s = StyleSheet.create({
   innhold: { width: '100%', maxWidth: 680, alignSelf: 'center' },
   rad: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 4 },
-  sirkel: { width: 44, height: 44 },
   profil: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 18, borderRadius: 24, borderWidth: 1, borderColor: colors.textFaint },
   panel: { paddingHorizontal: 16, paddingTop: 8, borderTopLeftRadius: 30, borderTopRightRadius: 30, gap: 12, backgroundColor: colors.surface },
   mellom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 34 },

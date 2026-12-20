@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import Svg, { Path, Circle, Rect } from 'react-native-svg';
 import { colors } from '../theme';
 
@@ -66,6 +67,7 @@ const STROKE: Record<string, string> = {
   grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   list: 'M4 6h16M4 12h16M4 18h16',
   pin: 'M14 3l7 7-2 2-1.5-.5L13 16v3l-1 1-8-8 1-1h3l4.5-4.5L12 5zM8 16l-5 5',
+  tilbakePil: 'M20 12H4m7-7-7 7 7 7',
   share: 'M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7',
   lyrics: 'M5 8h4v4c0 2.5-1.5 4-4 4.5M14 8h4v4c0 2.5-1.5 4-4 4.5',
   plusCircle: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM12 8v8M8 12h8',
@@ -85,6 +87,16 @@ const FILL: Record<string, string> = {
 export type IconName = keyof typeof STROKE | keyof typeof FILL | 'more' | 'radio' | 'starOutline';
 
 export function Icon({ name, size = 22, color = colors.text, strokeWidth = 2 }: { name: IconName; size?: number; color?: string; strokeWidth?: number }) {
+  if (name === 'share' && Platform.OS === 'android') {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
+        <Path d="M18 5L5 12l13 7" stroke={color} strokeWidth={strokeWidth} fill="none" />
+        <Circle cx={18} cy={5} r={2.8} />
+        <Circle cx={5} cy={12} r={2.8} />
+        <Circle cx={18} cy={19} r={2.8} />
+      </Svg>
+    );
+  }
   if (name === 'more') {
     return (
       <Svg width={size} height={size} viewBox="0 0 24 24">

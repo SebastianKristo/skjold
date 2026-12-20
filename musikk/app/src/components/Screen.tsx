@@ -9,7 +9,7 @@ import { useIsWide } from '../hooks';
 import { NATIVE_TABS } from '../nav';
 import { colors } from '../theme';
 import type { IconName } from './Icon';
-import { IconButton, T, noteScroll } from './ui';
+import { Toppknapp, T, noteScroll } from './ui';
 import { useMainWidth, useBottomInset, useSideMargin, useSidebarHidden } from './Shell';
 import { Brand, TopActions } from './TopBar';
 import { Glass } from './Glass';
@@ -140,17 +140,9 @@ export function Screen({
         </ScrollView>
         {/* iPad: på samme linje som fanelinja øverst (som Musikk-appen), ikke under den. */}
         <View style={[s.floatBar, { top: PAD && NATIVE_TABS ? (initialWindowMetrics?.insets.top ?? 24) + 6 : insets.top + 6 }, wide && !NATIVE_TABS && { top: 14, left: sidebarHidden ? 64 : margin.total, right: margin.total }]} pointerEvents="box-none">
-          {back ? (
-            <Glass interactive radius={22} style={{ width: 44, height: 44 }}>
-              <IconButton icon="back" label="Tilbake" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/'))} style={{ flex: 1 }} />
-            </Glass>
-          ) : <View />}
+          {back ? <Toppknapp glass icon="back" label="Tilbake" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/'))} /> : <View />}
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            {items?.map((i) => (
-              <Glass key={i.label} interactive radius={22} style={{ width: 44, height: 44 }}>
-                <IconButton icon={i.icon} label={i.label} onPress={i.onPress} style={{ flex: 1 }} />
-              </Glass>
-            ))}
+            {items?.map((i) => <Toppknapp glass key={i.label} icon={i.icon} label={i.label} onPress={i.onPress} />)}
             {actions}
           </View>
         </View>
@@ -267,7 +259,7 @@ export function Screen({
   const gutter = wide ? (sidebarHidden ? Math.max(72, margin.total) : margin.total) : 16;
   const buttons = (
     <View style={{ flexDirection: 'row', gap: 4 }}>
-      {items?.map((i) => <IconButton key={i.label} icon={i.icon} label={i.label} onPress={i.onPress} />)}
+      {items?.map((i) => <Toppknapp key={i.label} icon={i.icon} label={i.label} onPress={i.onPress} />)}
       {actions}
     </View>
   );
@@ -283,7 +275,7 @@ export function Screen({
     <View style={[s.header, { paddingTop: insets.top + (wide ? (brand && !back ? 10 : 18) : 8), paddingLeft: wide ? (back ? Math.max(8, gutter - 12) : gutter - 8) : 8, paddingRight: wide ? margin.total - 8 : 8 }]}>
       {/* Bred skjerm med Hjem: linja er tom (logoen står i topplinja), så tittelen flyttes opp på høyde med «Bibliotek». */}
       {wide && brand && !back && !items?.length && !actions ? null : <View style={s.headerRow}>
-        {back ? <IconButton icon="back" label="Tilbake" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/'))} /> : <View style={{ width: wide ? 0 : 8 }} />}
+        {back ? <Toppknapp icon="back" label="Tilbake" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/'))} /> : <View style={{ width: wide ? 0 : 8 }} />}
         {brand && !wide ? <Brand /> : null}
         <View style={{ flex: 1 }} />
         {brand && !wide ? <TopActions /> : null}

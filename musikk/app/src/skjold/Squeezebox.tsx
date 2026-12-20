@@ -8,7 +8,7 @@ import { remoteOut } from '../cast/remote';
 import { Glass } from '../components/Glass';
 import { Icon } from '../components/Icon';
 import { Pressable } from '../components/Trykk';
-import { Cover, IconButton, T } from '../components/ui';
+import { Cover, Toppknapp, IconButton, T } from '../components/ui';
 import { player, usePlayerValue } from '../player';
 import { colors, fonts } from '../theme';
 import type { Output, OutputStatus } from '../types';
@@ -121,7 +121,7 @@ export function Squeezebox({ o, aktiv, synlig, sperret, beskjed, velg, tilkoblin
         <ScrollView contentContainerStyle={s.side}>
           <View style={s.rad}>
             <Glass interactive radius={22} style={{ width: 44, height: 44 }}>
-              <IconButton icon="back" label="Tilbake" onPress={() => vis(false)} />
+              <Toppknapp icon="back" label="Tilbake" onPress={() => vis(false)} />
             </Glass>
             <T size={23} weight="bold" style={{ flex: 1 }}>{o.name}</T>
           </View>
