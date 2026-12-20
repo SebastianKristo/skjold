@@ -362,13 +362,7 @@ private fun TopBar(vm: KalVm) {
                     }
                 }
             }
-            Box(Modifier.height(48.dp).tap("I dag") { vm.goToday() }, contentAlignment = Alignment.Center) {
-                Box(Modifier.height(34.dp).clip(RoundedCornerShape(13.dp))
-                    .background(todayBrush())
-                    .padding(horizontal = 11.dp), contentAlignment = Alignment.Center) {
-                    Text("I dag", style = man(14.sp, FontWeight.Bold, Color.White), maxLines = 1, softWrap = false)
-                }
-            }
+            TodayButton(vm.a) { vm.goToday() }
             RoundBtn("Søk", Ic.SEARCH, { vm.openSearch() }, icon = 16.dp)
             CloudProfile(vm)
         }
@@ -571,18 +565,10 @@ private fun CloudProfile(vm: KalVm) {
     val session = vm.session ?: return
     val k = LocalK.current
     val name = session.name.ifBlank { session.username }
-    val apps = remember { androidx.compose.runtime.mutableStateOf(false) }
-    val context = androidx.compose.ui.platform.LocalContext.current
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 660
     val open = remember(session) { androidx.compose.runtime.mutableStateOf(false) }
-    Box(Modifier.size(44.dp).tap("Skjold-apper") { apps.value = true; open.value = true }, contentAlignment = Alignment.Center) {
-        androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
-            repeat(9) { i -> drawCircle(k.ink, 1.65.dp.toPx(),
-                androidx.compose.ui.geometry.Offset((3 + i % 3 * 7).dp.toPx(), (3 + i / 3 * 7).dp.toPx())) }
-        }
-    }
+    ServiceLauncher(session, "Skjold-apper")
     Box(Modifier.size(48.dp).tap("Skjold Cloud-profil, $name") {
-        apps.value = false
         if (wide) vm.openSettings() else open.value = true
     }, contentAlignment = Alignment.Center) { CloudAvatar(vm, false) }
     if (open.value) androidx.compose.ui.window.Dialog(
@@ -595,7 +581,6 @@ private fun CloudProfile(vm: KalVm) {
             .verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (apps.value) Tx("Skjold-apper", man(KType.callout, FontWeight.Bold, k.ink))
                 Spacer(Modifier.weight(1f))
                 RoundBtn("Lukk", Ic.CLOSE, { open.value = false }, bg = Color.Transparent)
             }
@@ -605,46 +590,32 @@ private fun CloudProfile(vm: KalVm) {
                     .padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (path != null) Svg(path, 21.dp, k.ink)
-                    else if (!apps.value) Spark(22.dp, false)
+                    else Spark(22.dp, false)
                     Tx(label, man(KType.callout, FontWeight.SemiBold, k.ink), Modifier.weight(1f), maxLines = 2)
-                    if (apps.value) Chevron(k.mut)
                 }
             }
-            if (apps.value) {
-                Column(group) {
-                    listOf("Bilder", "Drive", "Media", "Notat", "Skriv", "Musikk").forEach { app ->
-                        item(app) {
-                            val scheme = if (app == "Musikk") "skjoldklang" else "skjold" + app.lowercase()
-                            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("$scheme://"))
-                                .setPackage("no.kristo.skjold." + app.lowercase())
-                            runCatching { context.startActivity(intent) }.onFailure { vm.showToast("Kunne ikke åpne $app. Er appen installert?") }
-                        }
+            Column(group) {
+                Row(Modifier.fillMaxWidth().tap("Vis konto og sikkerhet") { expanded.value = !expanded.value }.padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CloudAvatar(vm, true)
+                    Column(Modifier.weight(1f)) {
+                        Tx(name, man(KType.callout, FontWeight.Bold, k.ink))
+                        Tx(session.username.takeUnless { it == name || it.isBlank() } ?: "Skjold Cloud", man(KType.subheadline, FontWeight.Medium, k.mut))
+                    }
+                    Box(Modifier.width(28.dp).height(38.dp).clip(CircleShape).background(k.chip), contentAlignment = Alignment.Center) {
+                        Svg(if (expanded.value) "M6 15l6-6 6 6" else "M6 9l6 6 6-6", 18.dp, k.ink)
                     }
                 }
-            } else {
-                Column(group) {
-                    Row(Modifier.fillMaxWidth().tap("Vis konto og sikkerhet") { expanded.value = !expanded.value }.padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        CloudAvatar(vm, true)
-                        Column(Modifier.weight(1f)) {
-                            Tx(name, man(KType.callout, FontWeight.Bold, k.ink))
-                            Tx(session.username.takeUnless { it == name || it.isBlank() } ?: "Skjold Cloud", man(KType.subheadline, FontWeight.Medium, k.mut))
-                        }
-                        Box(Modifier.width(28.dp).height(38.dp).clip(CircleShape).background(k.chip), contentAlignment = Alignment.Center) {
-                            Svg(if (expanded.value) "M6 15l6-6 6 6" else "M6 9l6 6 6-6", 18.dp, k.ink)
-                        }
-                    }
-                    if (expanded.value) item("Konto og sikkerhet", "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3") {
-                        vm.openSettings(account = true)
-                    }
+                if (expanded.value) item("Konto og sikkerhet", "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3") {
+                    vm.openSettings(account = true)
                 }
-                Column(group) { item("Kontoer og synk", "M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0Z") { vm.openAccounts() } }
-                Column(group) { item("Glimt") { vm.openGlimt() } }
-                Column(group) {
-                    item("Administrer kalendere", "M3 5h18v16H3zM3 10h18M7 3v4M17 3v4") { vm.k39.open() }
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(k.line))
-                    item("Innstillinger", Ic.GEAR) { vm.openSettings() }
-                }
+            }
+            Column(group) { item("Kontoer og synk", "M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0Z") { vm.openAccounts() } }
+            Column(group) { item("Glimt") { vm.openGlimt() } }
+            Column(group) {
+                item("Administrer kalendere", "M3 5h18v16H3zM3 10h18M7 3v4M17 3v4") { vm.k39.open() }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(k.line))
+                item("Innstillinger", Ic.GEAR) { vm.openSettings() }
             }
         }
     }
