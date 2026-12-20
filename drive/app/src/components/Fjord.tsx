@@ -4,10 +4,12 @@ import { SkjoldEller } from './SkjoldLoginKnapp';
 import Svg, { Path } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 
-export function FjordBakgrunn() {
+export function FjordBakgrunn({ delt = false }: { delt?: boolean }) {
   return <View style={StyleSheet.absoluteFill} pointerEvents="none">
     <Image source={require('./fjord.jpg')} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} resizeMode="cover" />
-    <LinearGradient locations={[0, 0.26, 0.59, 0.84]} colors={['#02131650', '#02131608', '#021316c9', '#021316']} style={StyleSheet.absoluteFill} />
+    <LinearGradient locations={delt ? [0, 0.27, 0.63, 1] : [0, 0.26, 0.59, 0.84]} colors={['#02131650', '#02131608', '#021316c9', '#021316']} style={StyleSheet.absoluteFill} />
+    {delt && <LinearGradient start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }}
+      colors={['#02131645', '#02131600', '#02131688']} style={StyleSheet.absoluteFill} />}
   </View>;
 }
 

@@ -1,3 +1,4 @@
+import { fjordLayout } from './fjordLayout';
 import { FjordBakgrunn } from '../components/Fjord';
 // Oppsett og innlogging i «radar-stilen», felles for Skjold-appene (Skjold Drive, Skjold Bilder; Skjold Musikk har
 // samme uttrykk i musikk/app/app/login.tsx). Skjold-merket i pulserende sirkler øverst, stor tittel, felt med ikon
@@ -185,8 +186,8 @@ export function RadarSkjerm({ aksent, children, tilbake, hoyre, radar = true, st
   stor?: boolean;
 }) {
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
-  const bred = width >= 900;
+  const { width, height, fontScale } = useWindowDimensions();
+  const { delt: bred, kant, mellom, kolonne } = fjordLayout(width, height, fontScale);
   const [tastatur, setTastatur] = useState(false);
   const rull = useRef<ComponentRef<typeof ScrollView>>(null);
   const innhold = useRef<ViewRef>(null);
@@ -227,19 +228,19 @@ export function RadarSkjerm({ aksent, children, tilbake, hoyre, radar = true, st
   const topp = insets.top + (tilbake || hoyre ? 68 : 28);
   const bunn = insets.bottom + 22;
   const ledig = height - topp - bunn - panelH - 10;
-  const radarStr = Math.min(bred ? width - 632 : ledig, bred ? 380 : width * (stor ? 0.74 : 0.56), height * (stor ? 0.4 : 0.3), stor ? 400 : 300);
+  const radarStr = Math.min(bred ? kolonne - 26 : ledig, bred ? 380 : width * (stor ? 0.74 : 0.56), height * (stor ? 0.4 : 0.3), stor ? 400 : 300);
   const visRadar = radar && radarStr >= 100 && !(tastatur && !bred);
-  const panelB = bred ? 440 : Math.min(width - 40, 460);
+  const panelB = bred ? kolonne : Math.min(width - 40, 460);
 
   return (
     <View style={s.rot}>
-      <FjordBakgrunn />
+      <FjordBakgrunn delt={bred} />
       <KeyboardAvoidingView behavior={Platform.OS === 'web' ? undefined : 'padding'} style={{ flex: 1 }}>
         <ScrollView
           ref={rull}
           contentContainerStyle={[
             s.rull,
-            bred && s.rullBred,
+            bred && [s.rullBred, { gap: mellom, paddingHorizontal: kant }],
             { paddingTop: topp, paddingBottom: bunn },
             tastatur && !bred && { justifyContent: 'flex-start' },
           ]}
@@ -247,7 +248,9 @@ export function RadarSkjerm({ aksent, children, tilbake, hoyre, radar = true, st
           keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
           showsVerticalScrollIndicator={false}
         >
-          {visRadar ? <View style={[s.helt, bred && { flex: 1 }]}><Radar size={radarStr} aksent={aksent} /></View> : null}
+          {(bred || visRadar) && <View style={[s.helt, bred && { flex: 1 }]}>
+            {visRadar && <Radar size={radarStr} aksent={aksent} />}
+          </View>}
           <RullingCtx.Provider value={rulling}>
             <View ref={innhold} onLayout={e => setPanelH(Math.ceil(e.nativeEvent.layout.height))} style={{ width: panelB }}>{children}</View>
           </RullingCtx.Provider>
