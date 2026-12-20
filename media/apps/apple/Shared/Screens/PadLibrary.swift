@@ -179,6 +179,55 @@ enum PadLibraryMetrics {
 
 // MARK: - Siden
 
+/// På iPhone er Filmer og Serier egne faner. Bare undersider, som en sjanger, har tilbakeknapp.
+struct PhoneLibraryRoot: View {
+    @Environment(AppModel.self) private var model
+    let kind: LibraryKind
+    @State private var tab: LibraryTab = .recommended
+    @State private var sheet: PhoneSheet?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PhoneHeader(sheet: $sheet) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(kind.title).font(PhonePlex.heading).accessibilityAddTraits(.isHeader)
+                    if let name = model.serverInfo?.name, !name.isEmpty {
+                        Text(name).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.top, 4)
+            PadLibraryTabs(selection: $tab)
+                .padding(.horizontal, PhonePlex.gutter)
+                .padding(.top, 20)
+                .padding(.bottom, 6)
+            switch tab {
+            case .recommended:
+                ScrollView {
+                    PadLibraryRecommended(kind: kind)
+                        .padding(.bottom, PhonePlex.section)
+                }
+            case .browse:
+                LibraryView(kind: kind)
+            case .categories:
+                ScrollView {
+                    PadLibraryCategories(kind: kind)
+                        .padding(.top, 12)
+                        .padding(.bottom, PhonePlex.section)
+                }
+            }
+        }
+        .background { PhoneCanvas() }
+        .toolbar(.hidden, for: .navigationBar)
+        .modifier(PhoneSheetHost(sheet: $sheet))
+        .onAppear {
+            if let launch = PadLibraryLaunch.take(kind) { tab = launch.tab }
+        }
+    }
+}
+
 /// Filmer eller Serier på iPad. Som fane (rot) under appens navigasjonsrad; åpnet fra en sjangerflis (`genre`) med Plex-hodet
 /// (‹, tittel og servernavn midtstilt) og bare rutenettet.
 struct PadLibraryView: View {
@@ -351,12 +400,12 @@ private struct PadLibraryTabs: View {
                 ForEach(LibraryTab.allCases) { option in
                     let selected = option == selection
                     Button { selection = option } label: {
-                        Text(option.title)
+                        Text(PhoneMetrics.isPhone && option == .browse ? "Bla" : option.title)
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(.white.opacity(selected ? 1 : 0.83))
                             .lineLimit(1)
                             .fixedSize()
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, PhoneMetrics.isPhone ? 13 : 16)
                             .frame(height: PadLibraryMetrics.tabHeight)
                             .background {
                                 if selected {
@@ -406,7 +455,7 @@ private struct PadLibraryRecommended: View {
                 }
             }
         }
-        .padding(.top, PadLibraryMetrics.firstHeader)
+        .padding(.top, PhoneMetrics.isPhone ? 12 : PadLibraryMetrics.firstHeader)
         .fullScreenCover(item: $seeAllRecent) { kind in
             PadSeeAllSheet(kind: kind).environment(model)
         }
@@ -422,14 +471,23 @@ private struct PadLibraryRecommended: View {
     @ViewBuilder
     private func rowView(_ row: LibraryRow) -> some View {
         if row.key == "added", kind == .shows, !recentEntries.isEmpty {
-            // Som på Hjem: de nyeste episodene samlet per sesong («S2 • E8» / «Sesong 3»)
+            // Som på Hjem: de nyeste episodene samlet per sesong.
             let lines = Dictionary(recentEntries.map { ($0.item.id, $0.line1) }, uniquingKeysWith: { first, _ in first })
-            PadRow(title: row.title, action: { seeAllRecent = .shows }, items: recentEntries.prefix(24).map(\.item),
-                   cardSubtitle: { lines[$0.id] ?? nil }, headerSpacing: PadLibraryMetrics.headerToPosters)
+            posterRow(row, items: recentEntries.prefix(24).map(\.item)) { lines[$0.id] ?? nil }
         } else {
-            PadRow(title: row.title, action: { open(row) }, items: row.items,
-                   cardSubtitle: { LibraryCardText.subtitle($0) }, headerSpacing: PadLibraryMetrics.headerToPosters)
+            posterRow(row, items: row.items, subtitle: LibraryCardText.subtitle)
                 .environment(\.itemRowKey, row.key)
+        }
+    }
+
+    @ViewBuilder
+    private func posterRow(_ row: LibraryRow, items: [ItemSummary],
+                           subtitle: @escaping (ItemSummary) -> String?) -> some View {
+        if PhoneMetrics.isPhone {
+            PhonePlexRow(title: row.title, action: { open(row) }, items: items, cardSubtitle: subtitle)
+        } else {
+            PadRow(title: row.title, action: { open(row) }, items: items,
+                   cardSubtitle: subtitle, headerSpacing: PadLibraryMetrics.headerToPosters)
         }
     }
 
@@ -789,7 +847,10 @@ private struct PadLibraryCategories: View {
     /// Når sjangrene sist ble hentet (LoadStamp): ingen ny lasting når man kommer tilbake fra et rutenett.
     @State private var stamp = LoadStamp()
 
-    private let columns = [GridItem(.adaptive(minimum: 157, maximum: 157), spacing: 28, alignment: .top)]
+    private var columns: [GridItem] {
+        if PhoneMetrics.isPhone { return Array(repeating: GridItem(.flexible(), spacing: 8), count: 2) }
+        return [GridItem(.adaptive(minimum: 157, maximum: 157), spacing: 28, alignment: .top)]
+    }
 
     var body: some View {
         Group {

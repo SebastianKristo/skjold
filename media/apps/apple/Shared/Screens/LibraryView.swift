@@ -65,7 +65,7 @@ struct LibraryView: View {
 
     var body: some View {
         #if os(iOS)
-        // iPad: som Plex – «Anbefalt / Bla gjennom / Kategorier» (PadLibrary.swift). iPhone har LibrariesView.
+        // På iPhone brukes standardrutenettet under «Bla» og for sjangre.
         if PhoneMetrics.regular {
             AnyView(PadLibraryView(kind: kind, genre: genre, pushed: pushed))
         } else {
@@ -81,11 +81,13 @@ struct LibraryView: View {
             VStack(alignment: .leading, spacing: 16) {
                 #if os(iOS)
                 // Egen tittel i stedet for systemets store tittel, som står med en annen marg enn innholdet
-                Text(pageTitle)
-                    .font(.system(size: 34, weight: .bold))
-                    .lineLimit(1)
-                    .padding(.horizontal, gutter)
-                    .accessibilityAddTraits(.isHeader)
+                if pushed || !PhoneMetrics.isPhone {
+                    Text(pageTitle)
+                        .font(.system(size: 34, weight: .bold))
+                        .lineLimit(1)
+                        .padding(.horizontal, gutter)
+                        .accessibilityAddTraits(.isHeader)
+                }
                 #endif
                 filterBar
 
