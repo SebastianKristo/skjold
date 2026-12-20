@@ -27,6 +27,13 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'motivsok',
+    versjon: '0.2.21',
+    tittel: 'Søk med navn og motiv',
+    tekst: 'Prøv «sort bil» eller «hund på stranda». Når du har gitt noen et navn i Personer, kan du også skrive «Nora foran et tre». Krever oppdatert Bilder-server med bildeanalyse.',
+    illustrasjon: 'person',
+  },
+  {
     id: 'kart-android',
     versjon: '0.2.20',
     tittel: 'Bildene dine på kartet',

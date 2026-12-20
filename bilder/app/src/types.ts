@@ -214,6 +214,7 @@ export interface Explore {
   people: Person[];
   places: Place[];
   things: Thing[];
+  motifs?: Thing[];
   tags: Thing[];
   cameras: Camera[];
 }

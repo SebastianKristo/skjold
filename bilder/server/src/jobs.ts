@@ -1,3 +1,4 @@
+import { objektfarger } from './motivsok.js';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
@@ -297,6 +298,16 @@ export class JobQueue {
     if (!job.asset_id) return;
     const asset = await one<AssetRow>(sql, 'SELECT * FROM assets WHERE id = $1', [job.asset_id]);
     if (!asset) return; // slettet i mellomtiden
+    if (job.type === 'objects' && job.payload?.colorsOnly) {
+      const file = await one<{path:string}>(sql, "SELECT path FROM asset_files WHERE asset_id=$1 AND kind='preview'", [asset.id]);
+      if (!file || !existsSync(file.path)) return;
+      const rows = await sql.query('SELECT id,x1,y1,x2,y2 FROM objects WHERE asset_id=$1 AND score>=0.4 AND color IS NULL', [asset.id]);
+      const colors = await objektfarger(file.path, rows.map(o => [o.x1,o.y1,o.x2,o.y2]));
+      for (const [i,o] of rows.entries()) {
+        if (colors[i]) await sql.query('UPDATE objects SET color=$1 WHERE id=$2', [colors[i],o.id]);
+      }
+      return;
+    }
     if (!existsSync(asset.original_path)) {
       const found = await relocate(this.ctx, asset);
       if (!found) {
@@ -576,14 +587,16 @@ export class JobQueue {
 
   private async objects(a: AssetRow) {
     const { sql, ml } = this.ctx;
-    const found = await ml.objects(await this.previewOf(a));
+    const file = await this.previewOf(a);
+    const found = await ml.objects(file);
+    const boxes = found.map(o => (o.box ?? [0, 0, 1, 1]).map(v => Math.min(1, Math.max(0, Number(v) || 0))));
+    const colors = await objektfarger(file, boxes);
     await sql.tx(async (q) => {
       await q.query('DELETE FROM objects WHERE asset_id = $1', [a.id]);
-      for (const o of found) {
-        const b = (o.box ?? [0, 0, 1, 1]).map((v) => Math.min(1, Math.max(0, Number(v) || 0)));
+      for (const [i,o] of found.entries()) {
         await q.query(
-          'INSERT INTO objects (asset_id, label, label_en, score, x1, y1, x2, y2) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
-          [a.id, o.label || o.label_en, o.label_en || o.label, o.score ?? 0, b[0], b[1], b[2], b[3]],
+          'INSERT INTO objects (asset_id, label, label_en, score, x1, y1, x2, y2, color) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)',
+          [a.id, o.label || o.label_en, o.label_en || o.label, o.score ?? 0, ...boxes[i], colors[i]],
         );
       }
     });

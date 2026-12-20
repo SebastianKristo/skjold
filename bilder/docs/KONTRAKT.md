@@ -219,7 +219,9 @@ Videoen av et Live Photo hentes med `/api/assets/<bilde-id>/video`; selve videod
   velger hva `q` søker i: `smart` (standard: CLIP og tekst), `filename`, `description` eller `path` (stien/mappen).
   Ukjent søketype gir 400. `person` kan
   være flere ID-er med komma (alle må være med). `to` uten klokkeslett tar med hele dagen. Hvert treff har `text_match`
-  og `distance` (cosinusavstand fra CLIP, null uten ML).
+  og `distance` (cosinusavstand fra CLIP, null uten ML). Smartsøk avgrenser til navngitte personer i fritekst og
+  rangerer treff med objektfarge og bildelikhet. Se [motivsøk](motivsok.md).
+- `GET /api/explore` inkluderer `motifs` med `label`, `cover` og `count` for gjentatte farge- og objektkombinasjoner.
 - `GET /api/map/markers?bbox=vest,sør,øst,nord`. `GET /api/things/:label/assets` (som steder, for ting).
 - `GET /api/memories?date=YYYY-MM-DD` → `[{title: "For ett år siden", years_ago, year, assets}]` (samme dag ±1 tidligere år).
 - `GET /api/memories/highlights?date=YYYY-MM-DD` → `[{title, subtitle, kind, assets}]`: «Høydepunkter fra oktober»

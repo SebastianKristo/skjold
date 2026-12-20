@@ -6,7 +6,7 @@ import type { AssetType, SearchFilters, SearchType } from './types';
 // /utforsk?q=hytta&st=filename&person=a,b&place=Bergen&kamera=X100V&from=2024-01-01&to=2024-12-31&type=video&fav=1&arkiv=1
 
 export const SEARCH_TYPES: { value: SearchType; label: string; hint: string }[] = [
-  { value: 'smart', label: 'Innhold', hint: 'Smart søk med CLIP: «hund på stranden»' },
+  { value: 'smart', label: 'Innhold', hint: 'Prøv «sort bil», «hund på stranda» eller et navn og et motiv.' },
   { value: 'filename', label: 'Filnavn', hint: 'IMG_1234, hytta.jpg …' },
   { value: 'description', label: 'Beskrivelse', hint: 'Teksten du har skrevet til bildet' },
   { value: 'path', label: 'Sti/mappe', hint: 'Mappen bildet ligger i' },

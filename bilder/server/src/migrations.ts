@@ -565,4 +565,16 @@ ALTER TABLE folders ADD COLUMN IF NOT EXISTS lock_epoch int NOT NULL DEFAULT 0;
 UPDATE folders SET lock_type = 'pin' WHERE pin_hash IS NOT NULL AND lock_type IS NULL;
 `,
   },
+  {
+    version: 18,
+    sql: `
+ALTER TABLE objects ADD COLUMN color text;
+-- Bruk eksisterende bokser og forhåndsvisning. Ingen ny ML-kjøring for gamle bilder.
+INSERT INTO jobs (type, asset_id, payload, priority)
+SELECT DISTINCT 'objects', o.asset_id, '{"colorsOnly":true}'::jsonb, -2
+FROM objects o JOIN asset_files af ON af.asset_id=o.asset_id AND af.kind='preview'
+JOIN assets a ON a.id=o.asset_id WHERE NOT a.is_trashed AND o.score >= 0.4
+ON CONFLICT DO NOTHING;
+`,
+  },
 ];

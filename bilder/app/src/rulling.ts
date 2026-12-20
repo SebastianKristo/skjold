@@ -92,16 +92,19 @@ export function forsteRad(offsets: readonly number[], fra: number) {
   return Math.max(0, lo - 1);
 }
 
-/** Hent først månedene på skjermen, deretter én skjerm i hver retning. */
-export function manedsvindu(merker: readonly Merke[], y: number, hoyde: number): string[] {
-  const synlige: string[] = [], naboer: string[] = [];
-  const start = Math.max(0, merkeVed(merker, y - hoyde));
-  for (let i = start; i < merker.length && merker[i].y <= y + 2 * hoyde; i++) {
+// Synlige måneder først. Hent inntil tre skjermer i fartsretningen og
+// behold én bakover, slik at en rask vending fortsatt har data klare.
+export function manedsvindu(merker: readonly Merke[], y: number, hoyde: number, retning = 0): string[] {
+  const synlige: string[] = [], over: string[] = [], under: string[] = [];
+  const start = Math.max(0, merkeVed(merker, y - (retning < 0 ? 3 : 1) * hoyde));
+  const grense = y + (retning > 0 ? 4 : 2) * hoyde;
+  for (let i = start; i < merker.length && merker[i].y <= grense; i++) {
     const slutt = merker[i + 1]?.y ?? Infinity;
-    const vises = merker[i].y <= y + hoyde && slutt > y;
-    (vises ? synlige : naboer).push(merker[i].key);
+    if (slutt <= y) over.push(merker[i].key);
+    else if (merker[i].y > y + hoyde) under.push(merker[i].key);
+    else synlige.push(merker[i].key);
   }
-  return synlige.concat(naboer);
+  return retning > 0 ? synlige.concat(under, over.reverse()) : synlige.concat(over.reverse(), under);
 }
 
 // Hold den nøyaktige posisjonen for ankeret. Vis bare den siste verdien per skjermbilde.

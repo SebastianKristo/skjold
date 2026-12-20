@@ -283,6 +283,7 @@ export function explore(r: Raw): Explore {
     people: list(pick(r, 'people')).map(person),
     places: list(pick(r, 'places')).map(place),
     things: list(pick(r, 'things')).map(thing),
+    motifs: list(pick(r, 'motifs')).map(thing),
     tags: list(pick(r, 'tags')).map(thing),
     cameras: list(pick(r, 'cameras'))
       .map((c: Raw) => ({ make: str(pick(c, 'make', 'camera_make')), model: String(pick(c, 'model', 'camera_model') ?? ''), count: num(pick(c, 'count')) ?? 0 }))

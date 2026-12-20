@@ -195,6 +195,10 @@ export function PhotoGrid({ panel, buckets, lastVindu, top, topHeight = 0, group
   const visDatoer = nv ? nv.visDatoer : true;
   const utvalgte = Boolean(nv?.utvalgte);
 
+  // En måned beholder samme liste med bilder til den oppdateres. Gjenbruk radene
+  // mens andre måneder lastes, og slipp dem automatisk ved konto- eller filterbytte.
+  const radlager = useMemo(() => new WeakMap<Asset[], { key: string; rows: Row[]; h: number }>(),
+    [cols, cell, width, groupByDay, utforming, visDatoer, utvalgte]);
   const { rows, offsets, total, marks } = useMemo(() => {
     const rows: Row[] = [];
     if (harTopp) rows.push({ kind: 'top', key: 'top', h: topHeight });
@@ -217,6 +221,13 @@ export function PhotoGrid({ panel, buckets, lastVindu, top, topHeight = 0, group
         y += h;
         continue;
       }
+      const lagret = radlager.get(b.assets);
+      if (lagret && lagret.key === b.key) {
+        for (const rad of lagret.rows) rows.push(rad);
+        y += lagret.h;
+        continue;
+      }
+      const startRad = rows.length, startY = y;
       if (groupByDay) {
         // Gruppene: dag (som før), uke eller måned på nettbrett. Uten datoer er hele måneden én gruppe.
         const groups = perDag
@@ -263,6 +274,7 @@ export function PhotoGrid({ panel, buckets, lastVindu, top, topHeight = 0, group
           y += cell;
         }
       }
+      radlager.set(b.assets, { key: b.key, rows: rows.slice(startRad), h: y - startY });
     }
     rows.push({ kind: 'bottom', key: 'bottom', h: bottom + 24 });
     y += bottom + 24;
@@ -270,13 +282,13 @@ export function PhotoGrid({ panel, buckets, lastVindu, top, topHeight = 0, group
     let acc = 0;
     for (const r of rows) { offsets.push(acc); acc += r.h; }
     return { rows, offsets, total: y, marks };
-  }, [buckets, cols, cell, width, height, harTopp, topHeight, groupByDay, showMonths, bottom, utforming, visDatoer, utvalgte]);
+  }, [radlager, buckets, cols, cell, width, height, harTopp, topHeight, groupByDay, showMonths, bottom, utforming, visDatoer, utvalgte]);
 
   const allLoaded = useMemo(() => buckets.flatMap((b) => b.assets ?? []), [buckets]);
 
   // Last månedene som synes (pluss litt over og under).
-  const loadVisible = useCallback((y: number) => {
-    lastVindu?.(manedsvindu(marks, y, height));
+  const loadVisible = useCallback((y: number, retning = 0) => {
+    lastVindu?.(manedsvindu(marks, y, height, retning));
   }, [marks, height, lastVindu]);
 
   // Når radene endres: last det som synes der du står nå. Mens du ruller: se onScroll.
@@ -453,7 +465,11 @@ export function PhotoGrid({ panel, buckets, lastVindu, top, topHeight = 0, group
     laas.current = null;
     pos.current!.set(y);
     anker.current = ankerFor(marks, total, y);
-    if (Math.abs(y - sistLastet.current) > height / 4) { sistLastet.current = y; loadVisible(y); }
+    const delta = y - sistLastet.current;
+    if (Math.abs(delta) > height / 4) {
+      sistLastet.current = y;
+      loadVisible(y, Math.sign(delta));
+    }
   };
 
   // Rullehendelsene tas imot på UI-tråden (rulleY til dra for å velge), og sendes videre til JS for ankeret og lastingen.
@@ -548,7 +564,7 @@ export function PhotoGrid({ panel, buckets, lastVindu, top, topHeight = 0, group
 
   const innhold = (
     <Animated.FlatList
-      bounces={panel ? false : undefined}
+      bounces={Platform.OS === 'ios' ? true : undefined}
       overScrollMode={panel ? 'never' : undefined}
       style={fastFelt ? { marginRight: RAIL_W } : Platform.OS === 'web' && panel ? { touchAction: 'none' } as ViewStyle : undefined}
       ref={list}
