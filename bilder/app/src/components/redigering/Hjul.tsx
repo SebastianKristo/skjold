@@ -113,8 +113,8 @@ export const Hjul = memo(function Hjul({ verdi, min = -100, max = 100, onChange,
         </Animated.View>
       ) : null}
       {/* Strekene tones ut mot kantene. */}
-      <LinearGradient pointerEvents="none" colors={['#000', 'rgba(0,0,0,0)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[s.kant, { left: 0 }]} />
-      <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', '#000']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[s.kant, { right: 0 }]} />
+      <LinearGradient pointerEvents="none" colors={[colors.bg, 'rgba(29,29,30,0)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[s.kant, { left: 0 }]} />
+      <LinearGradient pointerEvents="none" colors={['rgba(29,29,30,0)', colors.bg]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[s.kant, { right: 0 }]} />
       <View pointerEvents="none" style={s.midt} />
     </View>
   );

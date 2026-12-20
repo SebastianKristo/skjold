@@ -1,4 +1,5 @@
 import { romark } from './romark';
+import { useRomstatus } from './useRomstatus';
 import { TaOverRom } from './TaOver';
 import { Produktbilde, romfarge } from './Produktbilde';
 import { direkteVolum } from './direkteVolum';
@@ -47,7 +48,8 @@ async function kontroller(k: Kort, enkelt?: EnhetRad) {
   return mal;
 }
 
-function Romvolum({ kort, rom, deaktivert, oppdater }: {
+function Romvolum({ kort, rom, deaktivert, oppdater, send }: {
+  send: typeof enhet.send;
   kort: Kort; rom: EnhetRad; deaktivert: boolean; oppdater: () => void;
 }) {
   const [venter, settVenter] = useState<number>();
@@ -55,16 +57,19 @@ function Romvolum({ kort, rom, deaktivert, oppdater }: {
   siste.current = { kort, rom, oppdater };
   const vert = rom.vert;
   const volum = useMemo(() => direkteVolum(
-    v => enhet.send(vert, '/api/volume', { volume: v }, 2000),
+    v => send(vert, '/api/volume', { volume: v }, 2000),
     feil => {
       if (feil) {
         settVenter(undefined);
         warn();
         toast(feil instanceof Error ? feil.message : 'Kunne ikke bekrefte volumet.');
-      } else success();
-      siste.current.oppdater();
+        siste.current.oppdater();
+      } else {
+        settVenter(undefined);
+        success();
+      }
     }, 80, () => kontroller(siste.current.kort, siste.current.rom),
-  ), [vert]);
+  ), [vert, send]);
   useEffect(() => () => volum.stopp(), [volum]);
   useEffect(() => {
     if (venter === undefined) return;
@@ -79,11 +84,11 @@ function Romvolum({ kort, rom, deaktivert, oppdater }: {
     onSlipp={v => { settVenter(v); volum.endre(v, true); }} />;
 }
 
-function romlinje(k: Kort, r: EnhetRad, deaktivert: boolean, oppdater: () => void) {
+function romlinje(send: typeof enhet.send, k: Kort, r: EnhetRad, deaktivert: boolean, oppdater: () => void) {
   if (!r.status?.pa) return null;
   const sperret = deaktivert || r.status.demp;
   const key = JSON.stringify([r.vert, r.status.id, spiller(r), k.server, [...k.medlemmer].sort(), sperret]);
-  return <Romvolum key={key} kort={k} rom={r} deaktivert={sperret} oppdater={oppdater} />;
+  return <Romvolum send={send} key={key} kort={k} rom={r} deaktivert={sperret} oppdater={oppdater} />;
 }
 
 export function Romoversikt({ valgtVert, onVelg: apne = apneSide, rader, festet, fest, oppdater }: Props) {
@@ -97,7 +102,9 @@ export function Romoversikt({ valgtVert, onVelg: apne = apneSide, rader, festet,
     return kart;
   }, [rader]);
   const kart = synk.data ?? new Map<string, Gruppe[]>();
-  const kort = romkort(rader, kart);
+  const { rom: direkte, send } = useRomstatus(rader);
+  const kort = romkort(direkte, kart);
+  const [avspilling, settAvspilling] = useState<{ vert: string; spiller: boolean }>();
   const [valg, velg] = useState<{ kort: Kort; grupper: Gruppe[] }>();
   const [opptatt, settOpptatt] = useState(false);
   const [utvidet, utvid] = useState<string[]>([]);
@@ -107,12 +114,12 @@ export function Romoversikt({ valgtVert, onVelg: apne = apneSide, rader, festet,
     settOpptatt(true);
     try { await jobb(); }
     catch (e) { warn(); toast(e instanceof Error ? e.message : 'Kunne ikke endre rommet.'); }
-    finally { settOpptatt(false); oppdater(); synk.reload(); }
+    finally { settOpptatt(false); }
   };
 
   const juster = (k: Kort, verdi: number, enkelt?: EnhetRad) => kjor(async () => {
     const mal = await kontroller(k, enkelt);
-    const svar = await Promise.allSettled(mal.map(r => enhet.send(r.vert, '/api/volume',
+    const svar = await Promise.allSettled(mal.map(r => send(r.vert, '/api/volume',
       { delta: verdi })));
     const feil = mal.filter((_, i) => svar[i].status === 'rejected');
     if (feil.length) throw Error('Mangler bekreftelse fra ' + feil.map(r => r.navn).join(', '));
@@ -120,7 +127,9 @@ export function Romoversikt({ valgtVert, onVelg: apne = apneSide, rader, festet,
   });
 
   const spill = (r: EnhetRad) => void kjor(async () => {
-    await enhet.send(r.vert, '/api/transport', { action: 'playpause' });
+    settAvspilling({ vert: r.vert, spiller: !r.status?.spiller });
+    try { await send(r.vert, '/api/transport', { action: 'playpause' }); }
+    finally { settAvspilling(undefined); }
   });
 
   return <View style={s.liste}>
@@ -132,7 +141,7 @@ export function Romoversikt({ valgtVert, onVelg: apne = apneSide, rader, festet,
       const { rom, medlemmer, server, liste } = k;
       const r = rom.find(x => x.status?.pa && x.status.spiller) ?? rom.find(x => x.status?.pa) ?? rom[0];
       const st = r.status;
-      const aktiv = st?.pa && st.spiller;
+      const aktiv = st?.pa && (avspilling?.vert === r.vert ? avspilling.spiller : st.spiller);
       const gruppe = medlemmer.length > 1;
       const navn = medlemmer.map(id => rom.find(x => spiller(x) === id)?.navn ?? id).join(' + ');
       const tittel = gruppe ? navn : r.navn;
@@ -146,7 +155,7 @@ export function Romoversikt({ valgtVert, onVelg: apne = apneSide, rader, festet,
       const pin = (x: EnhetRad) => x.id && festet ? <IconButton icon="pin" size={20}
         color={festet.includes(x.id) ? colors.gold : colors.textDim}
         label={(festet.includes(x.id) ? 'Løsne ' : 'Fest ') + x.navn} onPress={() => fest(x.id!)} /> : null;
-      const linje = (x: EnhetRad) => romlinje(k, x, opptatt || !volum, oppdater);
+      const linje = (x: EnhetRad) => romlinje(send, k, x, opptatt || !volum, oppdater);
       return <View key={key} style={[s.kort, { backgroundColor: romfarge(r.produkt) }, aktiv && s.aktiv,
         !!valgtVert && rom.some(x => x.vert === valgtVert) && s.valgt]}>
         <View style={s.rad}>
@@ -233,7 +242,7 @@ export function Romoversikt({ valgtVert, onVelg: apne = apneSide, rader, festet,
         const k = kort.find(x => x.rom.some(y => y.vert === r.vert));
         if (!k || !r.status?.pa) return null;
         const kanJustere = k.medlemmer.length < 2 || volumRom(k.liste, k.medlemmer).length > 0;
-        return romlinje(k, r, opptatt || !kanJustere, oppdater);
+        return romlinje(send, k, r, opptatt || !kanJustere, oppdater);
       }} lukk={() => velg(undefined)} oppdater={() => { synk.reload(); oppdater(); }} />}
   </View>;
 }

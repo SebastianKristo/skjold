@@ -18,7 +18,6 @@ import { AssetImage } from '../../../src/components/Thumb';
 import { Header, Section, T } from '../../../src/components/ui';
 import { count } from '../../../src/format';
 import { useApiVersion, useQuery } from '../../../src/hooks';
-import { kartTilgjengelig } from '../../../src/kart';
 import { colors } from '../../../src/theme';
 import { useGodkjenn } from '../../../src/godkjenn';
 
@@ -222,8 +221,7 @@ function Placeholder({ icon }: { icon: IconName }) {
 function PlaceMap({ lat: place, size }: { lat: { city: string; cover?: string | null }; size: number }) {
   const markers = useQuery(() => api.markers(), []);
   const first = markers.data?.find((m) => m.id === place.cover) ?? markers.data?.[0];
-  // Uten kart (Android uten Google Maps-nøkkel): vis forsidebildet til stedet.
-  if (!first || !kartTilgjengelig) return place.cover ? <AssetImage id={place.cover} /> : null;
+  if (!first) return place.cover ? <AssetImage id={place.cover} /> : null;
   return (
     <View style={{ flex: 1 }} pointerEvents="none">
       <MiniMap lat={first.lat} lon={first.lon} height={size} zoom={7} framed={false} />

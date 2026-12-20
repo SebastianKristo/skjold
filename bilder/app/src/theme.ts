@@ -2,13 +2,13 @@ import { Platform } from 'react-native';
 
 // Skjold-paletten. Mørk modus er standard (og foreløpig den eneste).
 export const colors = {
-  bg: '#0b0b0c',
+  bg: '#1d1d1e',
   bgDeep: '#070708',
-  card: '#141415',
-  card2: '#1b1b1d',
-  card3: '#232325',
-  line: '#242426',
-  lineStrong: '#333336',
+  card: '#272728',
+  card2: '#303032',
+  card3: '#39393b',
+  line: '#38383a',
+  lineStrong: '#48484b',
   text: '#f2f2ee',
   dim: '#8b8b86',
   faint: '#5f5f5b',

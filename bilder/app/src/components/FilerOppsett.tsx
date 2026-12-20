@@ -5,7 +5,7 @@ import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ipadTopp } from '../sidepanelLogikk';
 import { Animated, Platform, useWindowDimensions, PanResponder, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
-import { animerOppsett, FJAER, KURVE_INN, KURVE_UT, NATIVE, OPPSETT_INN, OPPSETT_UT, reduserBevegelse, SKALA_FRA, VARIGHET } from '../bevegelse';
+import { animerOppsett, FJAER, KURVE_INN, KURVE_UT, NATIVE, OPPSETT_INN, reduserBevegelse, VARIGHET } from '../bevegelse';
 import { colors } from '../theme';
 import { Glass, GlassTrykk, hasLiquidGlass } from './Glass';
 import { Icon, type IconName } from './Icon';
@@ -13,7 +13,7 @@ import { Pressable } from './Trykk';
 import { T } from './ui';
 
 // Bibliotek og Samlinger veksler mellom et flytende fanefelt og sidepanelet.
-// Bevegelsen (verdiene i bevegelse.ts): sidepanelet glir inn og ut (PanelSpor, PanelOver), fanekapselen toner inn
+// Bevegelsen (verdiene i bevegelse.ts): sidepanelet folder seg ut (PanelSpor) eller glir inn (PanelOver), fanekapselen glir inn
 // og ut når panelet skjules og vises, og seksjonene folder seg. Liquid Glass tåler ikke at en forelder har
 // opasitet under 1 (da tegnes glasset flatt), så på iOS 26 toner glasset selv, og bare innholdet inni får opasitet.
 
@@ -116,7 +116,7 @@ export function Toppfelt(p: ToppfeltProps) {
             </View>
           ) : null}
         </View>
-        {!toRader && faner}
+        {!toRader && !midtstilt && faner}
         <View style={{ flexGrow: midtstilt ? 1 : 0, flexBasis: midtstilt ? 0 : 'auto', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 10 }}>
           {p.ikoner && p.ikoner.length ? (
             <Glass radius={k / 2} interactive style={{ height: k, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 2 }}>
@@ -141,6 +141,7 @@ export function Toppfelt(p: ToppfeltProps) {
           {p.fri}
         </View>
       </View>
+      {midtstilt && <View pointerEvents="box-none" style={{ position: 'absolute', top: (72 - k) / 2, alignSelf: 'center' }}>{faner}</View>}
       {toRader && <View style={{ alignSelf: 'center' }}>{faner}</View>}
     </View>
   );
@@ -160,30 +161,33 @@ function useToning(vis: boolean) {
   useEffect(() => {
     if (vis) {
       const f = requestAnimationFrame(() => setGlass(true));
-      Animated.timing(v, { toValue: 1, duration: VARIGHET.middels, easing: KURVE_INN, useNativeDriver: NATIVE }).start();
+      Animated.timing(v, { toValue: 1, duration: reduserBevegelse() ? VARIGHET.toning : 490, easing: OPPSETT_INN, useNativeDriver: NATIVE }).start();
       return () => cancelAnimationFrame(f);
     }
     setGlass(false);
-    Animated.timing(v, { toValue: 0, duration: VARIGHET.middelsUt, easing: KURVE_UT, useNativeDriver: NATIVE }).start(({ finished }) => { if (finished) setUt(false); });
+    Animated.timing(v, { toValue: 0, duration: reduserBevegelse() ? VARIGHET.toning : 250, easing: KURVE_UT, useNativeDriver: NATIVE }).start(({ finished }) => { if (finished) setUt(false); });
     return undefined;
   }, [vis, v]);
   return { v, med: vis || ut, glass };
 }
 
-/** Fanekapselen i midten av toppfeltet. Toner inn (og vokser fra 0,96) når sidepanelet skjules, og ut når det vises. */
+/** Fanekapselen i midten av toppfeltet. Flytter seg mellom sidepanelet og midten av toppfeltet. */
 function FaneKapsel({ faner, onPanel }: { faner: Fane[] | null; onPanel: () => void }) {
   const k = FILER.knapp;
   const t = useToning(Boolean(faner));
+  const { width } = useWindowDimensions();
   // Fanene blir stående mens kapselen toner ut.
   const sist = useRef<Fane[]>([]);
   if (faner) sist.current = faner;
   if (!t.med) return null;
   const liste = faner ?? sist.current;
   const aktiv = Boolean(faner);
-  const skala = reduserBevegelse() ? 1 : t.v.interpolate({ inputRange: [0, 1], outputRange: [SKALA_FRA, 1] });
+  const rolig = reduserBevegelse();
+  const x = t.v.interpolate({ inputRange: [0, 0.62, 1], outputRange: [(FILER.panel - width) / 2, -48, 0] });
+  const synlig = rolig ? t.v : t.v.interpolate({ inputRange: [0, 0.22, 0.7, 1], outputRange: [0, 0, 1, 1] });
   const innhold = (
     <Glass radius={k / 2} interactive synlig={hasLiquidGlass ? t.glass : undefined} style={{ height: k, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, gap: 2 }}>
-      <Animated.View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, opacity: hasLiquidGlass ? t.v : 1 }}>
+      <Animated.View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, opacity: hasLiquidGlass ? synlig : 1 }}>
         <Pressable onPress={onPanel} disabled={!aktiv} trykk={!hasLiquidGlass} style={[{ width: 44, height: k }, midt]} accessibilityRole="button" accessibilityLabel="Vis sidepanelet">
           <PanelKnappIkon aapent={false} />
         </Pressable>
@@ -196,10 +200,9 @@ function FaneKapsel({ faner, onPanel }: { faner: Fane[] | null; onPanel: () => v
       </Animated.View>
     </Glass>
   );
-  // iOS 26: glasset toner selv (se over). Ellers toner og vokser hele kapselen.
-  if (hasLiquidGlass) return <View style={{ marginHorizontal: 12 }} pointerEvents={aktiv ? 'auto' : 'none'}>{innhold}</View>;
+  // Behold ekte glass under bevegelsen. Bare etikettene får endret opasitet på iOS 26.
   return (
-    <Animated.View style={{ marginHorizontal: 12, opacity: t.v, transform: [{ scale: skala }] }} pointerEvents={aktiv ? 'auto' : 'none'}>
+    <Animated.View style={{ marginHorizontal: 12, opacity: hasLiquidGlass ? 1 : synlig, transform: rolig ? [] : [{ translateX: x }] }} pointerEvents={aktiv ? 'auto' : 'none'}>
       {innhold}
     </Animated.View>
   );
@@ -209,12 +212,13 @@ function FaneKapsel({ faner, onPanel }: { faner: Fane[] | null; onPanel: () => v
 let animerPanel = false;
 
 /**
- * Plassen til det faste sidepanelet (iPad liggende). `vis` endres: panelet glir inn fra venstre (eller ut), og
- * innholdet ved siden av glir med, fordi plassen endres med LayoutAnimation i samme tempo (se `veksle`).
+ * Plassen til det faste sidepanelet (iPad liggende). Panelet folder seg ut fra toppen, og
+ * innholdet ved siden av glir med LayoutAnimation (se vekslePanel).
  * Panelet blir stående til det har glidd ut, og tas så bort.
  */
 export function PanelSpor({ vis, topp, bunn, children }: { vis: boolean; topp: number; bunn: number; children: ReactNode }) {
   const bredde = FILER.panel;
+  const { height } = useWindowDimensions();
   const x = useRef(new Animated.Value(vis ? 0 : 1)).current;
   const [sist, setSist] = useState(vis);
   const [ut, setUt] = useState(false);
@@ -230,20 +234,24 @@ export function PanelSpor({ vis, topp, bunn, children }: { vis: boolean; topp: n
       return;
     }
     if (vis) {
-      Animated.timing(x, { toValue: 0, duration: kort ? VARIGHET.toning : VARIGHET.lang, easing: OPPSETT_INN, useNativeDriver: NATIVE }).start();
+      Animated.timing(x, { toValue: 0, duration: kort ? VARIGHET.toning : 460, easing: OPPSETT_INN, useNativeDriver: NATIVE }).start();
       return;
     }
-    Animated.timing(x, { toValue: 1, duration: kort ? VARIGHET.toning : VARIGHET.langUt, easing: OPPSETT_UT, useNativeDriver: NATIVE })
+    Animated.timing(x, { toValue: 1, duration: kort ? VARIGHET.toning : 275, easing: OPPSETT_INN, useNativeDriver: NATIVE })
       .start(({ finished }) => { if (finished) setUt(false); });
   }, [vis, x]);
-  const glid = reduserBevegelse()
-    ? { opacity: x.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }
-    : { transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, -(bredde + 40)] }) }] };
+  // To motsatte forskyvninger klipper panelet nedenfra uten å skalere tekst og ikoner.
+  const rolig = reduserBevegelse();
+  const klipp = x.interpolate({ inputRange: [0, 1], outputRange: [0, rolig ? 0 : -height] });
+  const synlig = x.interpolate({ inputRange: [0, 0.65, 1], outputRange: [1, 0.86, 0] });
   return (
-    <View style={{ width: vis ? bredde : 0 }}>
+    <View pointerEvents={vis ? 'auto' : 'none'} accessibilityElementsHidden={!vis} style={{ width: vis ? bredde : 0, zIndex: 30 }}>
       {vis || ut ? (
-        <Animated.View style={[{ position: 'absolute', left: 0, top: topp, bottom: bunn, width: FILER.panel }, glid]}>
-          {children}
+        <Animated.View style={{ position: 'absolute', left: 0, top: topp, bottom: bunn, width: bredde,
+          overflow: 'hidden', opacity: synlig, transform: [{ translateY: klipp }] }}>
+          <Animated.View style={{ flex: 1, transform: [{ translateY: Animated.multiply(klipp, -1) }] }}>
+            {children}
+          </Animated.View>
         </Animated.View>
       ) : null}
     </View>
@@ -348,7 +356,7 @@ export function FilerPanel({ children, onMer, onSkjul, topp, bunn }: {
   const { top, bottom } = useSafeAreaInsets();
   const k = FILER.panelKnapp;
   return (
-    <View style={{ width: FILER.panel, flex: 1, backgroundColor: '#1b1f23', paddingTop: top + 8, paddingBottom: Math.max(8, bottom) }}>
+    <View style={{ width: FILER.panel, flex: 1, backgroundColor: colors.bg, paddingTop: top + 8, paddingBottom: Math.max(8, bottom) }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 10, paddingBottom: 18 }}>
         <View style={{ flex: 1, paddingLeft: 10 }}>{topp}</View>
         <Pressable onPress={onMer} style={[{ width: k, height: k }, midt]} accessibilityRole="button" accessibilityLabel="Flere valg">

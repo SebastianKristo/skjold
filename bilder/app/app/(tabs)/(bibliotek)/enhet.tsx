@@ -1,3 +1,4 @@
+import { colors } from '../../../src/theme';
 import { Image } from 'expo-image';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, FlatList, Linking, Modal, Platform, ScrollView, View } from 'react-native';
@@ -138,7 +139,7 @@ function Visning({ fil, lukk }: { fil: Asset; lukk: () => void }) {
     return () => { aktiv = false; };
   }, [fil]);
   return <Modal onRequestClose={lukk} animationType="fade">
-    <View style={{ flex: 1, backgroundColor: '#000', paddingTop: top + 8 }}>
+    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: top + 8 }}>
       <IconButton icon="close" label="Lukk" onPress={lukk} color="#fff" />
       {feil ? <ErrorView message="Kunne ikke åpne filen." /> : !uri ? <Loading />
         : fil.mediaType === 'video' ? <Film uri={uri} />

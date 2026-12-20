@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
-import { Pressable } from './Trykk';
+import { StyleSheet, View } from 'react-native';
+import { AapentKart } from './AapentKart';
 import MapView, { Marker as MapMarker, type Region } from 'react-native-maps';
 import { Image } from 'expo-image';
 import { api } from '../api';
 import { bounds, cluster, zoomFromDelta, type Cluster } from '../cluster';
-import { kartTilgjengelig } from '../kart';
+import { brukSystemkart } from '../kart';
 import { colors } from '../theme';
 import type { Marker } from '../types';
 import { T } from './ui';
@@ -14,38 +14,14 @@ import { T } from './ui';
 // Markørene samles i klynger som deles opp når du zoomer inn.
 
 export interface PhotoMapProps {
+  panelAapent?: boolean;
   markers: Marker[];
   onSelect: (c: Cluster) => void;
   maal?: ReturnType<typeof import('../minPosisjon').kartutsnitt>;
 }
 
 export function PhotoMap(props: PhotoMapProps) {
-  return kartTilgjengelig ? <GoogleOrAppleMap {...props} /> : <StederUtenKart {...props} />;
-}
-
-/**
- * Android uten Google Maps-nøkkel: Google Maps krasjer appen uten nøkkel, så vi viser stedene som en liste
- * (klynger på landsdel-nivå) i stedet for kartet. Trykk på et sted for å se bildene der.
- */
-function StederUtenKart({ markers, onSelect }: PhotoMapProps) {
-  const steder = useMemo(() => cluster(markers, 7, 64).sort((a, b) => b.ids.length - a.ids.length), [markers]);
-  return (
-    <FlatList
-      data={steder}
-      keyExtractor={(c) => c.key}
-      contentContainerStyle={{ paddingTop: 110, paddingHorizontal: 16, paddingBottom: 120, gap: 8 }}
-      ListHeaderComponent={<T size={13} color={colors.dim} style={{ marginBottom: 8 }}>Kartet er ikke med i denne utgaven for Android. Her er stedene bildene er tatt.</T>}
-      renderItem={({ item: c }) => (
-        <Pressable onPress={() => onSelect(c)} style={s.row} accessibilityRole="button" accessibilityLabel={`${c.ids.length} bilder ved ${c.lat.toFixed(2)}, ${c.lon.toFixed(2)}`}>
-          <Image source={api.source(api.fileUrl(c.cover, 'thumb'))} style={s.rowImg} contentFit="cover" />
-          <View style={{ flex: 1 }}>
-            <T weight="semibold">{c.ids.length === 1 ? '1 bilde' : `${c.ids.length} bilder`}</T>
-            <T size={12} mono color={colors.dim}>{`${c.lat.toFixed(3)}, ${c.lon.toFixed(3)}`}</T>
-          </View>
-        </Pressable>
-      )}
-    />
-  );
+  return brukSystemkart ? <GoogleOrAppleMap {...props} /> : <AapentKart {...props} />;
 }
 
 function GoogleOrAppleMap({ markers, onSelect, maal }: PhotoMapProps) {
@@ -114,8 +90,6 @@ function GoogleOrAppleMap({ markers, onSelect, maal }: PhotoMapProps) {
 
 const s = StyleSheet.create({
   prikk: { width: 21, height: 21, borderRadius: 11, borderWidth: 3, borderColor: "#fff", backgroundColor: "#2979fa" },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 8, borderRadius: 12, backgroundColor: colors.card },
-  rowImg: { width: 48, height: 48, borderRadius: 10, backgroundColor: colors.card2 },
   pin: { width: 52, height: 52, padding: 6 },
   img: { flex: 1, borderRadius: 22, borderWidth: 2, borderColor: colors.text, backgroundColor: colors.card2 },
   count: { position: 'absolute', right: 0, top: 0, minWidth: 22, height: 22, paddingHorizontal: 5, borderRadius: 11, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },

@@ -1,7 +1,8 @@
+import type { useBackupPanel } from './BackupPanel';
 import { useFarger } from '../Palett';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { FlatList, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
-import { GestureDetector } from 'react-native-gesture-handler';
+import { FlatList, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type ViewStyle } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedRef, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { Pressable } from './Trykk';
 import { router } from 'expo-router';
@@ -17,7 +18,7 @@ import { colors, oppsett, space, WIDE } from '../theme';
 import type { Asset } from '../types';
 import { FastScroller, RAIL_W, type ScrollMark } from './FastScroller';
 import { Icon } from './Icon';
-import { ipadOppsettMulig, useBottomInset } from './layout';
+import { androidOppsett, ipadOppsettMulig, useBottomInset } from './layout';
 import { PinchGrid } from './PinchGrid';
 import { Thumb } from './Thumb';
 import { T } from './ui';
@@ -146,10 +147,11 @@ export function bucketsFrom(assets: Asset[]): GridBucket[] {
   return [...map.entries()].map(([key, list]) => ({ key, count: list.length, assets: list }));
 }
 
-export function PhotoGrid({ buckets, lastVindu, top, topHeight = 0, groupByDay = true, showMonths = true, scroller = true, emptyView, onOpen, valg }: {
+export function PhotoGrid({ panel, buckets, lastVindu, top, topHeight = 0, groupByDay = true, showMonths = true, scroller = true, emptyView, onOpen, valg }: {
   buckets: GridBucket[];
   lastVindu?: (ider: string[]) => void;
   top?: ReactNode;
+  panel?: ReturnType<typeof useBackupPanel>;
   topHeight?: number;
   groupByDay?: boolean;
   showMonths?: boolean;
@@ -163,8 +165,9 @@ export function PhotoGrid({ buckets, lastVindu, top, topHeight = 0, groupByDay =
   const [outerWidth, setWidth] = useState(win.width);
   const [height, setHeight] = useState(win.height);
   // iPad: tett rutenett med årsskrubberen og datopillen over.
-  // Web og Android på brede skjermer: årsfeltet står fast til høyre, og rutenettet får resten av bredden.
-  const rail = scroller && buckets.length > 1 && outerWidth >= WIDE;
+  // På brede webskjermer: årsfeltet står fast til høyre, og rutenettet får resten av bredden.
+  const mobil = Platform.OS !== 'web' || androidOppsett;
+  const rail = !mobil && scroller && buckets.length > 1 && outerWidth >= WIDE;
   const nettbrett = ipadOppsettMulig && outerWidth >= WIDE;
   const fastFelt = rail && !nettbrett;
   // iPad: rutenettet står med samme marg som tittelen, minnene og overskriftene (oppsett.marg), ikke kant til kant.
@@ -354,7 +357,7 @@ export function PhotoGrid({ buckets, lastVindu, top, topHeight = 0, groupByDay =
   const renderItem = useCallback(({ item }: { item: Row }) => {
     switch (item.kind) {
       case 'top':
-        return <View style={{ height: item.h, backgroundColor: colors.bg }}>{top}</View>;
+        return <View style={{ height: panel ? undefined : item.h, backgroundColor: colors.bg }}>{top}</View>;
       case 'month':
         return (
           <View style={[s.month, s.row, { height: item.h, paddingHorizontal: marg + tekstMarg }]}>
@@ -424,7 +427,7 @@ export function PhotoGrid({ buckets, lastVindu, top, topHeight = 0, groupByDay =
       default:
         return <View style={[s.row, { height: item.h }]} />;
     }
-  }, [top, cell, cols, open, width, height, groupByDay, marg, tekstMarg, nettbrett]);
+  }, [top, panel, cell, cols, open, width, height, groupByDay, marg, tekstMarg, nettbrett]);
 
   const getItemLayout = useCallback(
     (_: unknown, i: number) => ({ length: rows[i]?.h ?? 0, offset: offsets[i] ?? 0, index: i }),
@@ -457,13 +460,15 @@ export function PhotoGrid({ buckets, lastVindu, top, topHeight = 0, groupByDay =
   const paaRullRef = useRef(paaRull);
   paaRullRef.current = paaRull;
   const tilJs = useCallback((y: number) => paaRullRef.current(y), []);
+  const panelY = panel?.rull;
   const onScroll = useAnimatedScrollHandler({
     onScroll: (e) => {
       if (sporAndel.value >= 0) return;
       rulleY.value = e.contentOffset.y;
+      if (panelY) panelY.value = e.contentOffset.y;
       runOnJS(tilJs)(e.contentOffset.y);
     },
-  }, [tilJs]);
+  }, [tilJs, panelY]);
 
   useLayoutEffect(() => {
     const f = forrige.current;
@@ -491,7 +496,7 @@ export function PhotoGrid({ buckets, lastVindu, top, topHeight = 0, groupByDay =
     laas.current = { y, til: Date.now() + 250 };
     setHopper(true);
     clearTimeout(hoppSlutt.current);
-    hoppSlutt.current = setTimeout(() => setHopper(false), Platform.OS === 'ios' ? 350 : 900);
+    hoppSlutt.current = setTimeout(() => setHopper(false), Platform.OS !== 'web' ? 350 : 900);
     list.current?.scrollToOffset({ offset: y, animated: false });
     pos.current!.set(y);
     dra.synk(y);
@@ -522,53 +527,61 @@ export function PhotoGrid({ buckets, lastVindu, top, topHeight = 0, groupByDay =
     }
   }, []);
   const visSpor = scroller && buckets.length > 1 && (rail || total > height * 1.5);
-  // Ved rotasjon kan feltet forsvinne før iOS sender siste berøringshendelse.
+  // Ved rotasjon kan feltet forsvinne før systemet sender siste berøringshendelse.
   useLayoutEffect(() => {
-    if (Platform.OS === 'ios' && (!visSpor || rail)) {
+    if (mobil && !visSpor) {
       if (drarSpor.current) setHopper(false);
       drarSpor.current = false;
       sporAndel.value = -1;
     }
-  }, [visSpor, rail, sporAndel]);
-  const iosSpor = useMemo(() => Platform.OS === 'ios' && !rail
+  }, [visSpor, mobil, sporAndel]);
+  const mobilSpor = useMemo(() => mobil
     ? { rulleY, andel: sporAndel, flytt: sporFlyttet } : undefined,
-  [rail, rulleY, sporAndel, sporFlyttet]);
+  [mobil, rulleY, sporAndel, sporFlyttet]);
 
+  const panelGest = panel?.gest;
+  const gest = useMemo(() => panelGest ? Gesture.Race(panelGest, dra.gest) : dra.gest, [panelGest, dra.gest]);
   if (!buckets.length && emptyView) {
-    return <View style={{ flex: 1 }}>{top ? <View style={{ height: topHeight }}>{top}</View> : null}{emptyView}</View>;
+    const tom = <View collapsable={false} style={{ flex: 1 }}>{top ? <View style={{ height: panel ? undefined : topHeight }}>{top}</View> : null}{emptyView}</View>;
+    return panel ? <GestureDetector gesture={panel.gest}>{tom}</GestureDetector> : tom;
   }
 
+  const innhold = (
+    <Animated.FlatList
+      bounces={panel ? false : undefined}
+      overScrollMode={panel ? 'never' : undefined}
+      style={fastFelt ? { marginRight: RAIL_W } : Platform.OS === 'web' && panel ? { touchAction: 'none' } as ViewStyle : undefined}
+      ref={list}
+      data={rows}
+      keyExtractor={(r) => r.key}
+      renderItem={renderItem}
+      getItemLayout={getItemLayout}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
+      showsVerticalScrollIndicator={!scroller}
+      initialNumToRender={Math.ceil(height / Math.max(cell, 40)) + 4}
+      // Etter et hopp tegnes først det som synes, så resten i små porsjoner (raskere første bilde).
+      windowSize={11}
+      maxToRenderPerBatch={mobilSpor ? 12 : 6}
+      updateCellsBatchingPeriod={mobilSpor ? 16 : 30}
+      onScrollBeginDrag={() => setHopper(false)}
+      removeClippedSubviews={Platform.OS === 'android'}
+      // Mens du drar for å velge, ruller listen bare av seg selv (nær kanten).
+      scrollEnabled={!dra.laast}
+    />
+  );
   return (
     <View style={{ flex: 1 }} onLayout={onLayout}>
       {hopper ? <Ruter cols={cols} cell={cell} height={height} left={marg} right={(fastFelt ? RAIL_W : 0) + marg} /> : null}
       <PinchGrid>
         {/* Web: nettleseren ruller fortsatt loddrett med fingeren (touch-action). */}
-        <GestureDetector gesture={dra.gest} touchAction="pan-y">
+        <GestureDetector gesture={gest} touchAction={panel ? 'none' : 'pan-y'}>
         <View ref={flate} style={{ flex: 1 }} collapsable={false} onLayout={maalFlate}>
-          <Animated.FlatList
-            style={fastFelt ? { marginRight: RAIL_W } : undefined}
-            ref={list}
-            data={rows}
-            keyExtractor={(r) => r.key}
-            renderItem={renderItem}
-            getItemLayout={getItemLayout}
-            onScroll={onScroll}
-            scrollEventThrottle={16}
-            showsVerticalScrollIndicator={!scroller}
-            initialNumToRender={Math.ceil(height / Math.max(cell, 40)) + 4}
-            // Etter et hopp tegnes først det som synes, så resten i små porsjoner (raskere første bilde).
-            windowSize={11}
-            maxToRenderPerBatch={iosSpor ? 12 : 6}
-            updateCellsBatchingPeriod={iosSpor ? 16 : 30}
-            onScrollBeginDrag={() => setHopper(false)}
-            removeClippedSubviews={Platform.OS === 'android'}
-            // Mens du drar for å velge, ruller listen bare av seg selv (nær kanten).
-            scrollEnabled={!dra.laast}
-          />
+          {panel && Platform.OS !== 'web' ? <GestureDetector gesture={panel.liste}>{innhold}</GestureDetector> : innhold}
         </View>
         </GestureDetector>
       </PinchGrid>
-      {hopper && iosSpor ? (
+      {hopper && mobilSpor ? (
         <SporBilder pos={pos.current} rows={rows} offsets={offsets} height={height} tegn={renderItem} />
       ) : null}
       {visSpor ? (
@@ -580,11 +593,11 @@ export function PhotoGrid({ buckets, lastVindu, top, topHeight = 0, groupByDay =
           viewportHeight={height}
           topInset={topHeight}
           bottomInset={bottom}
-          ios={iosSpor}
+          mobil={mobilSpor}
           onSeek={seek}
         />
       ) : null}
-      {nettbrett && scroller && rows.length > 2 ? <DatoPille pos={pos.current} rows={rows} offsets={offsets} fra={topHeight} /> : null}
+      {rail && nettbrett && rows.length > 2 ? <DatoPille pos={pos.current} rows={rows} offsets={offsets} fra={topHeight} /> : null}
     </View>
   );
 }

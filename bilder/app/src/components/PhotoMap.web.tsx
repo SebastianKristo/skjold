@@ -8,12 +8,21 @@ import { createMap, L } from './leaflet.web';
 // Kartet på web: Leaflet med OpenStreetMap. Markørene samles i klynger etter zoomnivået.
 
 export interface PhotoMapProps {
+  panelAapent?: boolean;
   markers: Marker[];
   onSelect: (c: Cluster) => void;
   maal?: ReturnType<typeof import('../minPosisjon').kartutsnitt>;
 }
 
-export function PhotoMap({ markers, onSelect }: PhotoMapProps) {
+export function PhotoMap(props: PhotoMapProps) {
+  if (process.env.EXPO_PUBLIC_FOLD_OPPSETT === '1') {
+    const { AapentKart } = require('./AapentKart') as typeof import('./AapentKart');
+    return <AapentKart {...props} />;
+  }
+  return <WebKart {...props} />;
+}
+
+function WebKart({ markers, onSelect }: PhotoMapProps) {
   const ref = useRef<ComponentRef<typeof View>>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);

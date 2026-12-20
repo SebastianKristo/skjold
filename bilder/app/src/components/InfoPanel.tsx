@@ -4,7 +4,6 @@ import { Pressable } from './Trykk';
 import { router } from 'expo-router';
 import { api } from '../api';
 import { bytes, duration, longDate, shortDate, time } from '../format';
-import { kartTilgjengelig } from '../kart';
 import { colors, fonts } from '../theme';
 import type { AssetDetail } from '../types';
 import { FaceAvatar } from './SkjoldRing';
@@ -60,8 +59,7 @@ export function InfoPanel(props: InfoProps) {
         {detail.description ? <T size={15} style={{ marginBottom: 8, lineHeight: 21 }}>{detail.description}</T> : null}
         <Line icon="calendar" title={longDate(detail.takenAt)} sub={`kl. ${time(detail.takenAt)}${e.timezone ? `  ·  ${e.timezone}` : ''}`} />
         {place || (detail.lat != null && detail.lon != null) ? <Line icon="pin" title={place || 'Ukjent sted'} sub={detail.lat != null && detail.lon != null ? `${detail.lat.toFixed(4)}, ${detail.lon.toFixed(4)}` : null} mono /> : null}
-        {/* Uten kart (Android uten Google Maps-nøkkel) står koordinatene i linja over. */}
-        {kartTilgjengelig && detail.lat != null && detail.lon != null ? (
+        {detail.lat != null && detail.lon != null ? (
           <Pressable onPress={() => router.navigate('/kart' as never)} accessibilityRole="button" accessibilityLabel="Åpne kartet" style={{ marginTop: 4, marginBottom: 8 }}>
             <MiniMap lat={detail.lat} lon={detail.lon} />
           </Pressable>
@@ -176,11 +174,11 @@ function InfoBred({ detail, onClose, showFaces, onToggleFaces, onEndreDato, onEn
         <Grupper detail={detail} showFaces={showFaces} onToggleFaces={onToggleFaces} stor={ipadOppsettMulig} />
 
         {/* iPad: stedet og «Åpne i kartet» over kartet. Web og Android: bare kartet. */}
-        {kartTilgjengelig && harPos && !ipadOppsettMulig ? (
+        {harPos && !ipadOppsettMulig ? (
           <Pressable onPress={() => router.navigate('/kart' as never)} accessibilityRole="button" accessibilityLabel="Åpne kartet" style={{ marginTop: 22 }}>
             <MiniMap lat={detail.lat!} lon={detail.lon!} height={220} zoom={12} />
           </Pressable>
-        ) : kartTilgjengelig && harPos ? (
+        ) : harPos ? (
           <View style={{ marginTop: 22, gap: 10 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <T size={15} weight="semibold" numberOfLines={1} style={{ flex: 1 }}>{sted || 'Sted'}</T>

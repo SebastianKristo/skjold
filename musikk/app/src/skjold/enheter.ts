@@ -28,7 +28,7 @@ async function kall(vert: string, sti: string, init: { method?: string; body?: u
   try {
     r = await lanFetch(enhetUrl(vert, sti), {
       method,
-      headers: method === 'GET' ? undefined : { 'Content-Type': 'application/json' },
+      headers: method === 'GET' ? (sti === '/api/status' ? { 'Cache-Control': 'no-cache' } : undefined) : { 'Content-Type': 'application/json' },
       body: method === 'GET' ? undefined : JSON.stringify(init.body ?? {}),
       signal: tid(init.ms ?? 6000),
     });
