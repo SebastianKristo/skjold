@@ -157,8 +157,7 @@ class Player {
   private failed(s: AudioPlaylistStatus): boolean {
     if (!s.trackCount) return false;
     // Web: <audio>-elementet sier det selv (MEDIA_ERR_NETWORK når strømmen brytes og ikke kommer tilbake).
-    // På iPhone og Android prøver systemspilleren (AVPlayer/ExoPlayer) igjen selv, og statusen skiller ikke en feil
-    // sikkert fra en sang som laster. Der gjør vi ingenting ekstra.
+    // Android prøver på nytt i Media3, også når JS sover. Ikke bygg om køen ved vanlig bufring.
     if (Platform.OS !== 'web') return false;
     const media = (this.playlist as unknown as { _currentMedia?: { error: unknown } | null } | undefined)?._currentMedia;
     return media === undefined ? !s.isLoaded && !s.isBuffering && !s.playing : Boolean(media?.error);
@@ -240,6 +239,13 @@ class Player {
   private onStatus(s: AudioPlaylistStatus) {
     if (this.state.output) return; // en annen enhet spiller; telefonen er bare fjernkontroll
     const now = Date.now();
+    // expo-audio sender feilkoden bare i hendelsen, aldri i currentStatus.
+    if (Platform.OS === 'android' && s.trackCount && this.wantPlay) {
+      const code = (s as AudioPlaylistStatus & { error?: { code?: number } }).error?.code;
+      if (typeof code === 'number') {
+        toast(`Avspillingen stoppet (feil ${code}). Trykk på spill for å prøve igjen.`, 6000);
+      }
+    }
     if (s.playing && this.lastTick) this.listenedMs += Math.min(now - this.lastTick, 2000);
     this.lastTick = s.playing ? now : 0;
     const wasPlaying = this.state.playing;

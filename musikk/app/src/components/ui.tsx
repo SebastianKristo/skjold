@@ -33,22 +33,23 @@ export function Logo({ id, size }: { id: string; size: number }) {
   return <SvgXml xml={logoSvg(id)} width={size} height={size} />;
 }
 
-// Rund knapp i Android-toppfelt. Behold glass eller vanlig ikon på andre plattformer.
-export function Toppknapp({ icon, label, onPress, glass, size, color }: {
-  icon: IconName; label: string; onPress: () => void; glass?: boolean; size?: number; color?: string;
+// Runde Android-knapper er for kontroller som flyter over omslag eller fargefelt.
+export function Toppknapp({ icon, label, onPress, glass, overBilde, size, color }: {
+  icon: IconName; label: string; onPress: () => void; glass?: boolean; overBilde?: boolean; size?: number; color?: string;
 }) {
   if (Platform.OS !== 'android') {
     const knapp = <IconButton icon={icon} label={label} size={size} color={color} onPress={onPress} />;
     return glass ? <Glass interactive radius={22} style={{ width: 44, height: 44 }}>{knapp}</Glass> : knapp;
   }
+  const symbol = icon === 'back' ? 'tilbakePil' : icon;
+  if (!overBilde) return <IconButton icon={symbol} label={label} size={size} color={color} onPress={onPress} />;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => { tap(); onPress(); }}
       style={styles.iconBtn} hitSlop={2}>
       {({ pressed }) => (
-        <View style={[styles.toppSirkel, pressed && { backgroundColor: '#D3DFED' }]}>
+        <View style={[styles.toppSirkel, pressed && { backgroundColor: colors.surface3 }]}>
           <View style={icon === 'more' ? { transform: [{ rotate: '90deg' }] } : undefined}>
-            <Icon name={icon === 'back' ? 'tilbakePil' : icon} size={22} strokeWidth={1.9}
-              color={icon === 'power' && color === colors.gold ? '#805000' : '#272B31'} />
+            <Icon name={symbol} size={22} strokeWidth={1.9} color={colors.text} />
           </View>
         </View>
       )}
@@ -221,7 +222,7 @@ export function Row({ children, onPress, style, ...rest }: PressableProps & { ch
 }
 
 export const styles = StyleSheet.create({
-  toppSirkel: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#F0F4FA', alignItems: 'center', justifyContent: 'center' },
+  toppSirkel: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center' },
   iconBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   chip: { height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: colors.surface3, alignItems: 'center', justifyContent: 'center' },
   button: { height: 46, paddingHorizontal: 18, borderRadius: 23, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },

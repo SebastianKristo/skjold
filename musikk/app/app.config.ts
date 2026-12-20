@@ -48,7 +48,7 @@ const config: ExpoConfig = {
   name: 'Skjold Musikk',
   slug: 'skjold-klang',
   scheme: 'skjoldklang',
-  version: '0.3.33',
+  version: '0.3.34',
   extra: { musikkFcm: !!process.env.MUSIKK_GOOGLE_SERVICES_FILE },
   orientation: 'default',
   icon: './assets/icon.png',
@@ -86,7 +86,7 @@ const config: ExpoConfig = {
     // Tastaturet krymper vinduet, så oppsett- og innloggingssiden kan rulles opp over det (login.tsx regner med begge deler).
     softwareKeyboardLayoutMode: 'resize',
     // Appen kan installere sine egne oppdateringer (Innstillinger → Appen → Oppdatering).
-    permissions: ['android.permission.REQUEST_INSTALL_PACKAGES'],
+    permissions: ['android.permission.WAKE_LOCK', 'android.permission.REQUEST_INSTALL_PACKAGES'],
   },
   web: {
     bundler: 'metro',
@@ -97,6 +97,7 @@ const config: ExpoConfig = {
     backgroundColor: BG,
   },
   plugins: [
+    './scripts/withAndroidPlaylist.cjs',
     'expo-router',
     'expo-notifications',
     'expo-background-task',

@@ -140,9 +140,9 @@ export function Screen({
         </ScrollView>
         {/* iPad: på samme linje som fanelinja øverst (som Musikk-appen), ikke under den. */}
         <View style={[s.floatBar, { top: PAD && NATIVE_TABS ? (initialWindowMetrics?.insets.top ?? 24) + 6 : insets.top + 6 }, wide && !NATIVE_TABS && { top: 14, left: sidebarHidden ? 64 : margin.total, right: margin.total }]} pointerEvents="box-none">
-          {back ? <Toppknapp glass icon="back" label="Tilbake" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/'))} /> : <View />}
+          {back ? <Toppknapp glass overBilde icon="back" label="Tilbake" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/'))} /> : <View />}
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            {items?.map((i) => <Toppknapp glass key={i.label} icon={i.icon} label={i.label} onPress={i.onPress} />)}
+            {items?.map((i) => <Toppknapp glass overBilde key={i.label} icon={i.icon} label={i.label} onPress={i.onPress} />)}
             {actions}
           </View>
         </View>
