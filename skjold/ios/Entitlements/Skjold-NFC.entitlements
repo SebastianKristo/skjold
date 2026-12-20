@@ -5,11 +5,6 @@
      uten den bruker appen Kassett-spilleren i læremodus. -->
 <plist version="1.0">
 <dict>
-	<key>com.apple.developer.associated-domains</key>
-	<array>
-		<string>webcredentials:skjold-lab.com</string>
-		<string>webcredentials:hjem.skjold-lab.com</string>
-	</array>
 	<key>com.apple.security.application-groups</key>
 	<array>
 		<string>group.no.kristo.skjold</string>

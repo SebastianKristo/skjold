@@ -7737,13 +7737,6 @@ async function appLenkerSvar(env, p, host) {
     a ??= { applinks: { apps: [], details: [] } };
     a.applinks.details.unshift({ appID: "23A28PYU2U." + pakke, paths: ["/inn/qr"] });
   }
-  // Skjold-appen bruker WKWebView og trenger både dagens og den eldre passkey-adressen.
-  if (musikk || host === "skjold-lab.com") {
-    a ??= {};
-    a.webcredentials ??= { apps: [] };
-    const app = "23A28PYU2U.no.kristo.skjold";
-    if (!a.webcredentials.apps.includes(app)) a.webcredentials.apps.push(app);
-  }
   return new Response(JSON.stringify(a || { error: "Ikke satt opp" }), { status: a ? 200 : 404, headers: h });
 }
 let GK = { t: 0, v: null };
