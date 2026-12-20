@@ -742,6 +742,13 @@ export function passkeyRp(env, url) {
   const h = url.hostname.toLowerCase();
   return rot && (h === rot || h.endsWith("." + rot)) ? rot : h;
 }
+// Google Credential Manager signerer med APK-sertifikatet som opphav.
+// Samme utgivelsesnøkkel som i Digital Asset Links. Bare innlogging på Skjold Cloud.
+const ANDROID_SHA256 = "22:3D:61:D3:88:DC:B7:3A:5B:F3:FE:55:29:9D:6F:8F:65:27:C9:40:0E:6D:46:F7:84:31:06:53:8B:37:A5:3A";
+const ANDROID_ORIGIN = "android:apk-key-hash:" + b64url(Uint8Array.from(ANDROID_SHA256.split(":"), x => parseInt(x, 16)));
+const ANDROID_APPS = ["no.kristo.finanshub", "no.kristo.kalender",
+  ...["huske", "torden", "media", "musikk", "drive", "bilder", "dokument", "regneark", "presentasjon", "kontor", "notat", "skriv"].map(n => "no.kristo.skjold." + n)];
+
 /** Opphavene Cloud godtar i en passkey-signatur: Cloud selv, og ellers bare de som står i PASSKEY_ORIGINS (https). */
 const passkeyOpphav = (env, url) => [url.origin, ...String(env.PASSKEY_ORIGINS || "").split(/[,\s]+/).filter((o) => /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(o))];
 /**
@@ -751,6 +758,7 @@ const passkeyOpphav = (env, url) => [url.origin, ...String(env.PASSKEY_ORIGINS |
  */
 export function opphavTillatt(opphavet, rpId, egne) {
   if (typeof opphavet !== "string" || !egne.includes(opphavet)) return false;
+  if (opphavet === ANDROID_ORIGIN) return rpId === "skjold-lab.com";
   let h;
   try { h = new URL(opphavet).hostname.toLowerCase(); } catch { return false; }
   const rp = String(rpId || "").toLowerCase();
@@ -839,7 +847,9 @@ async function innApi(req, env, url, ctx) {
   if (b.userHandle && String(b.userHandle) !== b64url((await sha256(new TextEncoder().encode(epost))).slice(0, 16))) { await vernFeil(env, req, "inn/passkey", epost); return feil(401, "passkeyen hører til en annen konto"); }
   const rolle = await kontoRolle(env, epost);
   if (rolle.sperret) { await logg(env, "sperret_forsok", epost, { ...kilde(req), tekst: "passkey" }); return feil(403, "kontoen er sperret – kontakt Skjold Lab"); }
-  const r = await intern(kontoStub(env, epost), "/konto/passkey/verifiser", { ...svar, utf, ...pkRamme(env, url) });
+  const ramme = pkRamme(env, url);
+  if (url.origin === "https://hjem.skjold-lab.com" && ramme.rpId === "skjold-lab.com") ramme.egne.push(ANDROID_ORIGIN);
+  const r = await intern(kontoStub(env, epost), "/konto/passkey/verifiser", { ...svar, utf, ...ramme });
   if (!r.ok) { await logg(env, "bekreft_feil", epost, { ...kilde(req), tekst: "passkey avvist (uten e-post)" }); await vernFeil(env, req, "inn/passkey", epost); return r; }
   // Er nettleseren allerede logget inn med e-postkoden (Access) som en annen konto, blandes de ikke
   const fra = await accessBruker(req, env);
@@ -7725,10 +7735,16 @@ async function appLenkerSvar(env, p, host) {
   const pakke = "no.kristo.skjold.musikk";
   if (p === ASSETLINKS_STI) {
     const links = assetlinks(v);
+    if (host === "skjold-lab.com") {
+      for (const package_name of ANDROID_APPS) links.push({
+        relation: ["delegate_permission/common.get_login_creds"],
+        target: { namespace: "android_app", package_name, sha256_cert_fingerprints: [ANDROID_SHA256] },
+      });
+    }
     if (musikk) links.push({
       relation: ["delegate_permission/common.handle_all_urls"],
       target: { namespace: "android_app", package_name: pakke,
-        sha256_cert_fingerprints: ["22:3D:61:D3:88:DC:B7:3A:5B:F3:FE:55:29:9D:6F:8F:65:27:C9:40:0E:6D:46:F7:84:31:06:53:8B:37:A5:3A"] },
+        sha256_cert_fingerprints: [ANDROID_SHA256] },
     });
     return new Response(JSON.stringify(links), { status: 200, headers: h });
   }

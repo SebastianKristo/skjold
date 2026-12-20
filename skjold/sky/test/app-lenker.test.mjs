@@ -14,7 +14,7 @@ before(async () => {
 });
 after(async () => { await mf.dispose(); });
 
-const hent = async (sti, vert = "https://skjold-lab.com") => {
+const hent = async (sti, vert = B) => {
   const r = await mf.dispatchFetch(vert + sti);
   return { status: r.status, type: r.headers.get("content-type"), data: await r.json() };
 };
@@ -40,7 +40,7 @@ test("bare tjenesteeieren kan endre, og ugyldige verdier avvises", async () => {
   assert.equal((await hent("/.well-known/apple-app-site-association")).status, 404, "ingenting ble lagret");
 });
 
-test("eieren lagrer: filene på rotdomenet har bare /l/ og /join/, og fingeravtrykk uten kolon godtas", async () => {
+test("eieren lagrer: filene på egen server har bare /l/ og /join/, og fingeravtrykk uten kolon godtas", async () => {
   const utenKolon = FP.replace(/:/g, "").toLowerCase();
   const r = await api(mf, "PUT", "/api/valhalla/app-lenker", EIER, { teamId: "abcde12345", androidSha256: utenKolon + "\n" + FP, iosApper: "", androidPakker: [] });
   assert.equal(r.status, 200, JSON.stringify(r.data));
@@ -101,4 +101,14 @@ test("bare QR-stien på hjem åpner Musikk", async () => {
   assert.deepEqual(apple.data.applinks.details[0], {appID:"23A28PYU2U.no.kristo.skjold.musikk", paths:["/inn/qr"]});
   const android = await hent("/.well-known/assetlinks.json", host);
   assert.ok(android.data.some(x=>x.target.package_name==="no.kristo.skjold.musikk"));
+});
+
+test("Android får bare passkey på rotdomenet, ingen nye lenker", async () => {
+  const {data} = await hent("/.well-known/assetlinks.json", "https://skjold-lab.com");
+  assert.equal(new Set(data.map(x=>x.target.package_name)).size, 14);
+  assert.ok(data.some(x=>x.target.package_name==="no.kristo.skjold.musikk"));
+  for (const x of data) {
+    assert.deepEqual(x.relation, ["delegate_permission/common.get_login_creds"]);
+    assert.deepEqual(x.target.sha256_cert_fingerprints, ["22:3D:61:D3:88:DC:B7:3A:5B:F3:FE:55:29:9D:6F:8F:65:27:C9:40:0E:6D:46:F7:84:31:06:53:8B:37:A5:3A"]);
+  }
 });

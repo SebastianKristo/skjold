@@ -243,3 +243,21 @@ test("/inn: åpen videresending stoppes, innlogget sendes videre", async () => {
   assert.equal((await kall(mf, "GET", HJEM + "/epost-inn?neste=/konto/")).status, 401);
   assert.equal((await kall(mf, "GET", HJEM + "/epost-inn?neste=//ond.no", { bruker: "noen@test.no" })).headers.get("location"), "/konto/");
 });
+
+test("Android: bare utgivelsessertifikatet, og fortsatt krav om brukerbekreftelse", async () => {
+  const host = "https://hjem.skjold-lab.com", rp = "skjold-lab.com";
+  const sky = lagMiniflare({bindings:{PASSKEY_RP_ID:rp}});
+  try {
+    const n = lagNokkel();
+    const {reg} = await registrer(sky, "mobil@test.no", n, {host:"http://hjem.skjold-lab.com"});
+    assert.equal(reg.status, 200);
+    const origin = "android:apk-key-hash:" + b64u(Buffer.from("223d61d388dcb73a5bf3fe55299d6f8f6527c9400e6d46f7843106538b37a53a","hex"));
+    async function login(app, uv) {
+      const start = await kall(sky,"POST",host+"/api/inn/passkey/start",{origin:host,kropp:{}});
+      return kall(sky,"POST",host+"/api/inn/passkey",{origin:host,kropp:paastand(n,rp,start.data.challenge,app,{uv})});
+    }
+    assert.notEqual((await login(origin + "x",true)).status,200);
+    assert.notEqual((await login(origin,false)).status,200);
+    assert.equal((await login(origin,true)).status,200);
+  } finally { await sky.dispose(); }
+});
