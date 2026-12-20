@@ -1,11 +1,12 @@
+import { FJAER, NATIVE, reduceMotion } from '../motion';
 import { androidFaneSti, androidLayout } from '../brettLayout';
 import { useLibraryVersion } from '../libraryVersion';
 import { DEFAULT_LOGO } from '../logos';
 import { useDictation } from './SearchField';
 import { toast } from '../toast';
-import { success, tap, thud } from '../haptics';
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
-import { Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { select, success, tap, thud } from '../haptics';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
+import { Animated, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { Pressable } from './Trykk';
 import { LinearGradient } from 'expo-linear-gradient';
 import { PlayerBar } from './PlayerBar';
@@ -171,23 +172,63 @@ const androidFaner = [...TABS, SEARCH].filter(n => n.href !== '/books').map(n =>
   n.href === '/library' ? { ...n, match: (p: string) => n.match(p) || p.startsWith('/book') || p.startsWith('/ebook') } : n);
 
 function AndroidShell({ children }: { children: ReactNode }) {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   // Behold samme navigasjonsstabel når telefonen brettes ut og inn.
   const enhet = usePathname() === '/skjold-enhet';
   const insets = useSafeAreaInsets();
   const hasTrack = usePlayerValue((s) => s.queue.length > 0);
-  const { contentWidth, navHeight } = androidLayout(width, insets.left, insets.right, enhet);
-  const inset = insets.bottom + (enhet ? 0 : navHeight + (hasTrack ? M3_MINI + 10 : 0) + 8);
+  const { railWidth, contentWidth, navHeight } = androidLayout(width, height, insets.left, insets.right, enhet);
+  const rail = railWidth > 0;
+  const innerInsets = useMemo(() => rail && insets.left ? { ...insets, left: 0 } : insets, [insets, rail]);
+  const inset = enhet ? insets.bottom : insets.bottom + navHeight + (hasTrack ? M3_MINI + 10 : 0) + 8;
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <MainWidth.Provider value={contentWidth}>
-        <BottomInset.Provider value={inset}>{children}</BottomInset.Provider>
-      </MainWidth.Provider>
-      {!enhet && <View pointerEvents="box-none" style={[s.m3Bottom, { left: insets.left, right: insets.right, bottom: insets.bottom + 8 }]}>
-        <M3MiniPlayer />
-        <M3NavBar />
-      </View>}
+    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg }}>
+      {rail && <M3NavRail width={railWidth} />}
+      <View style={{ flex: 1 }}>
+        {/* Skinnen tar venstre kant, så sidene skal ikke legge på mer der. */}
+        <SafeAreaInsetsContext.Provider value={innerInsets}>
+          <MainWidth.Provider value={contentWidth}>
+            <BottomInset.Provider value={inset}>{children}</BottomInset.Provider>
+          </MainWidth.Provider>
+          {!enhet && <View pointerEvents="box-none" style={[s.m3Bottom, { left: innerInsets.left, right: innerInsets.right, bottom: insets.bottom + 8 }]}>
+            <M3MiniPlayer />
+            {!rail && <M3NavBar />}
+          </View>}
+        </SafeAreaInsetsContext.Provider>
+      </View>
     </View>
+  );
+}
+
+function M3NavRail({ width }: { width: number }) {
+  const path = usePathname();
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[s.m3Rail, { width: width + insets.left, paddingLeft: insets.left, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]} accessibilityRole="tablist">
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ alignItems: 'center', gap: 12 }}>
+        {androidFaner.map((n) => <M3RailTab key={n.href} n={n} active={n.match(path)} />)}
+      </ScrollView>
+    </View>
+  );
+}
+
+function M3RailTab({ n, active }: { n: (typeof TABS)[number]; active: boolean }) {
+  // Pillen vokser ut fra midten når fanen blir valgt (som i Material 3 Expressive).
+  const grow = useState(() => new Animated.Value(active ? 1 : 0))[0];
+  useEffect(() => {
+    // Fjær uten sprett (før: tydelig overskyting). «Reduser bevegelse»: bare toning.
+    if (reduceMotion()) Animated.timing(grow, { toValue: active ? 1 : 0, duration: 120, useNativeDriver: NATIVE }).start();
+    else Animated.spring(grow, { ...FJAER.ark, toValue: active ? 1 : 0, useNativeDriver: NATIVE }).start();
+  }, [active, grow]);
+  return (
+    // Fanebytte: valg-dunk (lett), ikke det vanlige trykkdunket.
+    <Pressable onPress={() => { if (!active) select(); router.navigate(androidFaneSti(n.href) as never); }} style={s.m3RailTab} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={n.label}>
+      <View style={s.m3IconWrap}>
+        <Animated.View style={[StyleSheet.absoluteFill, s.m3Indicator, { opacity: grow, transform: [{ scaleX: grow.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }]} />
+        <Icon name={n.icon} size={24} color={active ? colors.accent : colors.textDim} strokeWidth={active ? 2.5 : 2} />
+      </View>
+      <T size={12} weight={active ? 'bold' : 'medium'} color={active ? colors.text : colors.textDim}>{n.label}</T>
+    </Pressable>
   );
 }
 
@@ -556,6 +597,10 @@ const s = StyleSheet.create({
   showSidebar: { position: 'absolute', top: 14, left: 14, zIndex: 10 },
   floating: { position: 'absolute', left: 16, right: 16, gap: 12 },
   tabRow: { flexDirection: 'row', gap: 10 },
+  m3Rail: { backgroundColor: colors.surface, alignItems: 'center', gap: 12, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: 'rgba(255,255,255,0.06)' },
+  m3RailTab: { alignItems: 'center', gap: 4, paddingVertical: 4 },
+  m3IconWrap: { width: 60, height: 32, alignItems: 'center', justifyContent: 'center' },
+  m3Indicator: { borderRadius: 16, backgroundColor: 'rgba(255,107,90,0.26)' },
   m3Bottom: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   m3Mini: { ...flytendeBredde, height: M3_MINI, marginBottom: 10, borderRadius: M3_MINI / 2, backgroundColor: M3.container,
     flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 6, overflow: 'hidden', elevation: 6 },

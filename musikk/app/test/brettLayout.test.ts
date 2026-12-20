@@ -4,9 +4,10 @@ import { podkastOmslag, panelRom, androidFaneSti, androidLayout, faneVisning, pa
 
 test('Fold har tre rader med tre omslag på begge skjermer', () => {
   for (const width of [320, 411, 599, 600, 750, 832, 899]) {
-    const { navHeight, contentWidth } = androidLayout(width, 8, 4, false);
-    assert.equal(navHeight, 68);
-    assert.equal(contentWidth + 12, width);
+    const { navHeight, contentWidth, railWidth } = androidLayout(width, 900, 8, 4, false);
+    assert.equal(railWidth, width >= 600 ? 96 : 0);
+    assert.equal(navHeight, width >= 600 ? 0 : 68);
+    assert.equal(contentWidth + railWidth + 12, width);
     const grid = quickGrid(contentWidth, true, false);
     assert.equal(grid.rowsPer, 3);
     assert.equal(grid.pageWidth, grid.tile * 3 + grid.gap * 2);
@@ -17,7 +18,7 @@ test('Fold har tre rader med tre omslag på begge skjermer', () => {
 });
 
 test('Åpen Skjold-enhet får hele innholdet på Fold', () => {
-  const { navHeight, contentWidth } = androidLayout(750, 10, 5, true);
+  const { navHeight, contentWidth } = androidLayout(750, 800, 10, 5, true);
   assert.equal(navHeight, 0);
   assert.equal(contentWidth, 735);
 });
@@ -65,4 +66,11 @@ test('Flytende Android-meny tilpasser etikettene til plassen', () => {
   assert.equal(faneVisning(520, 1), 'tekst');
   assert.equal(faneVisning(520, 2), 'kompakt');
   assert.equal(faneVisning(340, 2), 'ikoner');
+});
+
+test('Ytterskjerm og vanlig mobil beholder flytende faner ved rotasjon', () => {
+  for (const [w, h] of [[360, 840], [840, 360], [915, 412], [800, 599]]) {
+    assert.deepEqual(androidLayout(w, h, 0, 0, false), { railWidth: 0, contentWidth: w, navHeight: 68 });
+  }
+  assert.deepEqual(androidLayout(840, 600, 10, 4, false), { railWidth: 96, contentWidth: 730, navHeight: 0 });
 });

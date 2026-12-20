@@ -4,9 +4,11 @@ export function padPanel(width: number, open: boolean) {
 }
 
 export const androidNavHoyde = 60;
-export function androidLayout(width: number, left: number, right: number, deviceDetail: boolean) {
-  const contentWidth = Math.max(0, width - left - right);
-  return { contentWidth, navHeight: deviceDetail ? 0 : androidNavHoyde + 8 };
+export function androidLayout(width: number, height: number, left: number, right: number, deviceDetail: boolean) {
+  // En mobil i liggende retning skal fortsatt ha flytende faner.
+  const railWidth = !deviceDetail && Math.min(width, height) >= 600 ? 96 : 0;
+  const contentWidth = Math.max(0, width - left - right - railWidth);
+  return { railWidth, contentWidth, navHeight: deviceDetail || railWidth > 0 ? 0 : androidNavHoyde + 8 };
 }
 
 // Fire faner, en frittstående søkeknapp og plass til systemets tekstskalering.
