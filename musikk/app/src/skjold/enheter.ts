@@ -93,7 +93,7 @@ export async function sokEtterEnheter(ms = 2500): Promise<Funnet[]> {
   return ut;
 }
 
-export type EnhetRad = Rad & { status?: EnhetStatus; feil?: string };
+export type EnhetRad = Rad & { kobler?: boolean; status?: EnhetStatus; feil?: string };
 
 /** Lista i fanen: funnet + husket, med status fra hver enhet. */
 export async function enhetsliste(): Promise<EnhetRad[]> {

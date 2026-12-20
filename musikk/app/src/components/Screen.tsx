@@ -10,7 +10,7 @@ import { NATIVE_TABS } from '../nav';
 import { colors } from '../theme';
 import type { IconName } from './Icon';
 import { Toppknapp, T, noteScroll } from './ui';
-import { useMainWidth, useBottomInset, useSideMargin, useSidebarHidden } from './Shell';
+import { AndroidTopBarVisible, useMainWidth, useBottomInset, useSideMargin, useSidebarHidden } from './Shell';
 import { Brand, TopActions } from './TopBar';
 import { Glass } from './Glass';
 
@@ -111,6 +111,7 @@ export function Screen({
   const sidebarItems = openSidebar ? [{ type: 'button' as const, label: 'Vis sidemeny',
     icon: { type: 'sfSymbol' as const, name: 'sidebar.left' as const }, onPress: openSidebar }] : [];
   const wide = useIsWide();
+  const brandInShell = useContext(AndroidTopBarVisible) || wide;
   const sidebarHidden = useSidebarHidden();
   const bottomInset = useBottomInset();
   // Brede skjermer: innholdet fyller hele hovedområdet, med en marg som vokser litt med bredden.
@@ -274,11 +275,11 @@ export function Screen({
   ) : (
     <View style={[s.header, { paddingTop: insets.top + (wide ? (brand && !back ? 10 : 18) : 8), paddingLeft: wide ? (back ? Math.max(8, gutter - 12) : gutter - 8) : 8, paddingRight: wide ? margin.total - 8 : 8 }]}>
       {/* Bred skjerm med Hjem: linja er tom (logoen står i topplinja), så tittelen flyttes opp på høyde med «Bibliotek». */}
-      {wide && brand && !back && !items?.length && !actions ? null : <View style={s.headerRow}>
+      {brandInShell && brand && !back && !items?.length && !actions ? null : <View style={s.headerRow}>
         {back ? <Toppknapp icon="back" label="Tilbake" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/'))} /> : <View style={{ width: wide ? 0 : 8 }} />}
-        {brand && !wide ? <Brand /> : null}
+        {brand && !brandInShell ? <Brand /> : null}
         <View style={{ flex: 1 }} />
-        {brand && !wide ? <TopActions /> : null}
+        {brand && !brandInShell ? <TopActions /> : null}
         {buttons}
       </View>}
       {title ? (

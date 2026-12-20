@@ -406,3 +406,15 @@ export function sjekkOppsett(id: string, ssid: string) {
   const kode = id.replace(/[^a-z0-9]/gi, '').slice(-4).toUpperCase();
   return !!kode && ssid === 'Skjold-oppsett-' + kode;
 }
+
+// Cloud-utganger har ingen lokal adresse. Bruk kun stabil enhets-ID ved sammenslåing,
+// slik at to rom med samme navn i forskjellige hjem fortsatt vises.
+export function fordelRom<L extends { id?: string; status?: unknown; kobler?: boolean },
+  S extends { id: string; kind: string; connected: boolean; tilgjengelig?: boolean }>(lokale: L[], utganger: S[]) {
+  const sky = utganger.filter(o => o.kind === 'skjold' && o.id.startsWith('sky:') && o.id.length > 4);
+  const viaSky = sky.filter(o => {
+    const rom = lokale.find(r => r.id === o.id.slice(4));
+    return !rom || (!rom.status && !rom.kobler && o.connected && o.tilgjengelig !== false);
+  });
+  return { lokale: lokale.filter(r => !r.id || !viaSky.some(o => o.id === 'sky:' + r.id)), viaSky };
+}

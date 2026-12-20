@@ -166,6 +166,7 @@ function PhoneShell({ children }: { children: ReactNode }) {
 // ---------- Android: Material 3 Expressive ----------
 const M3 = { container: '#1B282F', variant: fanefarger.lys, accent: '#A9D3E8' };
 const M3_MINI = 64;
+export const AndroidTopBarVisible = createContext(false);
 
 // Bøker åpnes fra Bibliotek på Android, også når telefonen brettes ut.
 const androidFaner = [...TABS, SEARCH].filter(n => n.href !== '/books').map(n =>
@@ -179,24 +180,39 @@ function AndroidShell({ children }: { children: ReactNode }) {
   const hasTrack = usePlayerValue((s) => s.queue.length > 0);
   const { railWidth, contentWidth, navHeight } = androidLayout(width, height, insets.left, insets.right, enhet);
   const rail = railWidth > 0;
-  const innerInsets = useMemo(() => rail && insets.left ? { ...insets, left: 0 } : insets, [insets, rail]);
+  const innerInsets = useMemo(() => rail ? { ...insets, left: 0, top: 0 } : insets, [insets, rail]);
   const inset = enhet ? insets.bottom : insets.bottom + navHeight + (hasTrack ? M3_MINI + 10 : 0) + 8;
   return (
-    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg }}>
-      {rail && <M3NavRail width={railWidth} />}
-      <View style={{ flex: 1 }}>
-        {/* Skinnen tar venstre kant, så sidene skal ikke legge på mer der. */}
-        <SafeAreaInsetsContext.Provider value={innerInsets}>
-          <MainWidth.Provider value={contentWidth}>
-            <BottomInset.Provider value={inset}>{children}</BottomInset.Provider>
-          </MainWidth.Provider>
-          {!enhet && <View pointerEvents="box-none" style={[s.m3Bottom, { left: innerInsets.left, right: innerInsets.right, bottom: insets.bottom + 8 }]}>
-            <M3MiniPlayer />
-            {!rail && <M3NavBar />}
-          </View>}
-        </SafeAreaInsetsContext.Provider>
+    <AndroidTopBarVisible.Provider value={rail}>
+      <View style={{ flex: 1, backgroundColor: rail ? fanefarger.flate : colors.bg }}>
+        {rail && (
+          <View style={[s.m3Top, { paddingTop: insets.top, paddingLeft: insets.left + 24, paddingRight: insets.right + 20 }]}>
+            <Pressable onPress={() => router.navigate(androidFaneSti('/') as never)}
+              accessibilityRole="link" accessibilityLabel={APP_NAME} style={s.m3Brand}>
+              <SkjoldMark size={24} />
+              <T weight="extrabold" size={21} numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1, letterSpacing: -0.7 }}>
+                Skjold <T weight="extrabold" size={21} color={fanefarger.lys}>{BRAND_WORD}</T>
+              </T>
+            </Pressable>
+            <TopActions />
+          </View>
+        )}
+        <View style={{ flex: 1, flexDirection: 'row' }}>
+          {rail && <M3NavRail width={railWidth} />}
+          <View style={[{ flex: 1, backgroundColor: colors.bg }, rail && { borderTopLeftRadius: 24, overflow: 'hidden' }]}>
+            <SafeAreaInsetsContext.Provider value={innerInsets}>
+              <MainWidth.Provider value={contentWidth}>
+                <BottomInset.Provider value={inset}>{children}</BottomInset.Provider>
+              </MainWidth.Provider>
+              {!enhet && <View pointerEvents="box-none" style={[s.m3Bottom, { left: innerInsets.left, right: innerInsets.right, bottom: insets.bottom + 8 }]}>
+                <M3MiniPlayer />
+                {!rail && <M3NavBar />}
+              </View>}
+            </SafeAreaInsetsContext.Provider>
+          </View>
+        </View>
       </View>
-    </View>
+    </AndroidTopBarVisible.Provider>
   );
 }
 
@@ -204,9 +220,13 @@ function M3NavRail({ width }: { width: number }) {
   const path = usePathname();
   const insets = useSafeAreaInsets();
   return (
-    <View style={[s.m3Rail, { width: width + insets.left, paddingLeft: insets.left, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]} accessibilityRole="tablist">
+    <View style={[s.m3Rail, { width: width + insets.left, paddingLeft: insets.left, paddingTop: 14, paddingBottom: insets.bottom + 16 }]} accessibilityRole="tablist">
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ alignItems: 'center', gap: 12 }}>
-        {androidFaner.map((n) => <M3RailTab key={n.href} n={n} active={n.match(path)} />)}
+        {androidFaner.filter(n => n.href !== SEARCH.href).map(n => (
+          <M3RailTab key={n.href} n={n} active={n.match(path)} />
+        ))}
+        <View style={s.m3Divider} />
+        <M3RailTab n={SEARCH} active={SEARCH.match(path)} />
       </ScrollView>
     </View>
   );
@@ -598,8 +618,11 @@ const s = StyleSheet.create({
   showSidebar: { position: 'absolute', top: 14, left: 14, zIndex: 10 },
   floating: { position: 'absolute', left: 16, right: 16, gap: 12 },
   tabRow: { flexDirection: 'row', gap: 10 },
-  m3Rail: { backgroundColor: fanefarger.flate, alignItems: 'center', gap: 12, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: 'rgba(255,255,255,0.06)' },
-  m3RailTab: { alignItems: 'center', gap: 4, paddingVertical: 4 },
+  m3Top: { flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  m3Brand: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64 },
+  m3Rail: { backgroundColor: fanefarger.flate, alignItems: 'center' },
+  m3Divider: { width: 28, height: 1, backgroundColor: fanefarger.dempet, opacity: 0.35 },
+  m3RailTab: { alignItems: 'center', gap: 6, paddingVertical: 4 },
   m3IconWrap: { width: 60, height: 32, alignItems: 'center', justifyContent: 'center' },
   m3Indicator: { borderRadius: 16, backgroundColor: fanefarger.markert },
   m3Bottom: { position: 'absolute', left: 0, right: 0, bottom: 0 },

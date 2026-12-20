@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  EQ_FORVALG, OPPSETT_STEG, eqKropp, eqProfil, erOppsettNett, erSattOpp, forlatGruppe, glem, husk, nesteSteg, normVert,
+  EQ_FORVALG, OPPSETT_STEG, eqKropp, eqProfil, erOppsettNett, erSattOpp, fordelRom, forlatGruppe, glem, husk, nesteSteg, normVert,
   oppdateringTekst, rensNavn, settBand, slaSammen, spillerNa, synkKommandoer, tolkHusket, tolkOppdatering, tolkQr,
   sjekkOppsett, skannetEnhet, tolkStatus, tolkSynkGrupper, tolkWifi, velgForvalg, wifiFeil,
 } from '../src/skjold/logikk.ts';
@@ -178,4 +178,23 @@ test('Oppsettnettet skal stemme med ID-en før valg av hjemmenett', () => {
   assert.ok(sjekkOppsett('skjold-s1-a1b2', 'Skjold-oppsett-A1B2'));
   assert.ok(!sjekkOppsett('skjold-s1-a1b2', 'Skjold-oppsett-1111'));
   assert.ok(!sjekkOppsett('', 'Skjold-oppsett-'));
+});
+
+test('ett kort per enhets-ID under søk og ved overgang til Skjold Cloud', () => {
+  const sky = { kind: 'skjold', id: 'sky:1', connected: true, name: 'Stue' };
+  const rom = { id: '1', navn: 'Stue' };
+  for (const r of [{ ...rom, kobler: true }, { ...rom, status: { pa: false } }]) {
+    assert.deepEqual(fordelRom([r], [sky]), { lokale: [r], viaSky: [] });
+  }
+  assert.deepEqual(fordelRom([rom], [sky]), { lokale: [], viaSky: [sky] });
+  for (const o of [{ ...sky, connected: false }, { ...sky, tilgjengelig: false }]) {
+    assert.deepEqual(fordelRom([rom], [o]), { lokale: [rom], viaSky: [] });
+  }
+});
+
+test('viser også frakoblede skyrom og skiller like navn fra andre avspillere', () => {
+  const rom = { id: '2', navn: 'Stue' };
+  const sky = { kind: 'skjold', id: 'sky:1', connected: false, name: 'Stue' };
+  assert.deepEqual(fordelRom([rom], [sky, { ...sky, id: 'lms:1' }, { ...sky, kind: 'dlna' }]),
+    { lokale: [rom], viaSky: [sky] });
 });

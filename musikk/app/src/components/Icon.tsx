@@ -130,7 +130,7 @@ export function Icon({ name, size = 22, color = colors.text, strokeWidth = 2 }: 
   }
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
-      <Path d={STROKE[name] ?? ''} />
+      <Path d={name === 'pinFilled' ? STROKE.pin : STROKE[name] ?? ''} fill={name === 'pinFilled' ? color : 'none'} />
     </Svg>
   );
 }
