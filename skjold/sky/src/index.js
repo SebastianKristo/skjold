@@ -1,3 +1,4 @@
+import { gyldigPush, sattOpp, sendPush } from "./musikkpush.js";
 import { qrPath } from "./qr.js";
 import { fjordSide } from "./fjord.js";
 // Skjold-hjem – sky-relé for Skjold-enheter (Cloudflare Worker + Durable Objects).
@@ -2535,6 +2536,31 @@ export class Konto extends DurableObject {
 
 // Profil og totrinnsbekreftelse for kontoen (hemmeligheten forlater aldri kontoen; reservekodene lagres som SHA-256).
 const BACKUP_ALFABET = "abcdefghjkmnpqrstuvwxyz23456789";
+async function varsleMusikk(env, st, rid, sid, naa) {
+  const enheter = (await st.get("musikkPush")) || [];
+  const fjern = new Set();
+  await Promise.all(enheter.map(async p => {
+    if (p.ut <= naa) return fjern.add(p);
+    if (p.sid === sid || !sattOpp(env, p.type)) return;
+    try {
+      const r = await intern(registerStub(env), "/oidc/app-sjekk", { fid: p.fid, klient: p.klient,
+        eiere: eierListe(env), nokkel: "push|" + p.fid, maks: GODKJENN_PER_TIME });
+      if (!r.ok) return;
+      const svar = await r.json();
+      if (svar.grense) return;
+      if (!svar.ok) return fjern.add(p);
+      if ((await st.get("foresp"))?.[rid]?.status !== "venter") return;
+      const resultat = await sendPush(env, p, rid, naa + 180);
+      if (resultat === "slett") fjern.add(p);
+      if (resultat === "feil") console.warn("Musikk-push avvist", p.type);
+    } catch { console.warn("Musikk-push utilgjengelig", p.type); }
+  }));
+  if (fjern.size) await st.transaction(async tx => {
+    const liste = (await tx.get("musikkPush")) || [];
+    await tx.put("musikkPush", liste.filter(p => ![...fjern].some(x => x.fid === p.fid && x.token === p.token && x.ut === p.ut)));
+  });
+}
+
 Konto.prototype.konto = async function (sti, b) {
   const st = this.ctx.storage, naa = Math.floor(Date.now() / 1000);
   const profil = (await st.get("profil")) || { navn: "", opprettet: naa };
@@ -2634,7 +2660,7 @@ Konto.prototype.konto = async function (sti, b) {
       if (!nytt) return nei;
       const okter = Object.keys((await tx.get("okter")) || {});
       await tx.put("passord", { ...nytt, endret: tid });
-      await tx.delete(["reset", "pfeil", "okter", "tallNettlesere", "foresp"]);
+      await tx.delete(["reset", "pfeil", "okter", "tallNettlesere", "foresp", "musikkPush"]);
       return { ok: true, okter };
     });
     return json(svar);
@@ -2733,6 +2759,12 @@ Konto.prototype.konto = async function (sti, b) {
     await st.put("passkeys", rest);
     return json({ ok: true, tofaAktiv: !!t.aktiv || rest.length > 0, passkeys: rest.map((n) => ({ id: n.id, navn: n.navn, type: n.type, opprettet: n.opprettet, sist: n.sist || null, rpId: n.rpId || null })) });
   }
+  if (sti === "/musikk-push") {
+    const enheter = ((await st.get("musikkPush")) || []).filter(p =>
+      p.fid !== b.fid && p.token !== b.token && p.ut > naa).slice(-11);
+    await st.put("musikkPush", [...enheter, { ...b, ut: naa + OIDC_RT_SEK }]);
+    return json({ ok: true });
+  }
   // --- godkjenn innlogging fra en annen enhet («Er det deg?» med tre tall)
   const foresp = (await st.get("foresp")) || {};
   for (const [rid, f] of Object.entries(foresp)) if (naa - f.t > 180) delete foresp[rid];
@@ -2750,6 +2782,8 @@ Konto.prototype.konto = async function (sti, b) {
     const trykk = !!b.kjent && kjente.some(x => x.id === b.kjent && x.ut > naa);
     foresp[rid] = { trykk, sid: b.sid, navn: String(b.navn || "").slice(0, 60), sted: String(b.sted || "").slice(0, 60), t: naa, tall, valg: stokket, status: "venter" };
     await st.put("foresp", foresp);
+    // Levering kan ta tid. Vent aldri på Apple eller Google i innloggingssvaret.
+    this.ctx.waitUntil(varsleMusikk(this.env, st, rid, b.sid, naa).catch(() => console.warn("Musikk-push feilet")));
     return json({ rid, tall, utloper: naa + 180, ...(trykk ? { trykk } : {}) });
   }
   if (sti === "/godkjenn/status") {
@@ -4579,6 +4613,12 @@ async function oidcApp(req, env, url, iss) {
   const k = kontoStub(env, epost);
   const av = s.fam.sid || "app:" + c.fid;   // økten appen logget inn fra kan ikke godkjenne seg selv
   if (p === "/oauth/app/godkjenn" && m === "GET") return svar({ ventende: await (await intern(k, "/konto/godkjenn/ventende", { sid: av })).json() });
+  if (p === "/oauth/app/musikk-push" && skriv) {
+    const push = await lesJson(req);
+    if (!gyldigPush(push)) return svar({ error: "invalid_request" }, 400);
+    await intern(k, "/konto/musikk-push", { token: push.token, type: push.type, fid: c.fid, klient: c.client_id, sid: av });
+    return svar({ aktiv: sattOpp(env, push.type) });
+  }
   const mg = /^\/oauth\/app\/godkjenn\/([a-z0-9]{6,40})$/.exec(p);
   if (mg && skriv) {
     const bb = await lesJson(req);

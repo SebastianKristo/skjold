@@ -14,3 +14,15 @@ test('Utløper etter tre minutter selv om appen har vært i bakgrunnen', () => {
   assert.equal(tidIgjen(f, 1180000), 0);
   assert.equal(tidIgjen(f, 1200000), 0);
 });
+
+import { varselId, fraVarsel } from '../src/godkjenn.ts';
+test('Kaldstart og varmt trykk henter kun den aktuelle, fortsatt gyldige forespørselen', () => {
+  const a = { ...f, rid: 'abc123456789', t: Math.floor(Date.now()/1000) };
+  const b = { ...a, rid: 'xyz123456789' };
+  assert.equal(varselId({ skjoldRid: b.rid }), b.rid);
+  assert.equal(varselId({ skjoldRid: 'https://test' }), undefined);
+  assert.equal(varselId({ url: 'skjoldklang://foo' }), undefined);
+  assert.equal(fraVarsel([a, b], b.rid), b);
+  assert.equal(fraVarsel([a], b.rid), undefined);
+  assert.equal(fraVarsel([a, { ...b, t: b.t - 180 }], b.rid), undefined);
+});

@@ -79,7 +79,16 @@ jobs:
           key-passord: ${{ secrets.ANDROID_KEY_PASSORD }}
 
       - name: Lag Android-prosjektet (expo prebuild)
-        run: npx expo prebuild --platform android --no-install --clean
+        env:
+          GOOGLE_SERVICES: ${{ secrets.MUSIKK_GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES" ]; then
+            export MUSIKK_GOOGLE_SERVICES_FILE="$RUNNER_TEMP/google-services.json"
+            echo "MUSIKK_GOOGLE_SERVICES_FILE=$MUSIKK_GOOGLE_SERVICES_FILE" >> "$GITHUB_ENV"
+            printf '%s' "$GOOGLE_SERVICES" > "$MUSIKK_GOOGLE_SERVICES_FILE"
+          fi
+          unset GOOGLE_SERVICES
+          npx expo prebuild --platform android --no-install --clean
 
       - name: Bygg APK
         working-directory: musikk/app/android

@@ -1,11 +1,22 @@
 // «Godkjenn innlogging» i appene: scopet skjold.godkjenn, refresh_token med rotasjon, /oauth/app/* og tilbaketrekking.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, generateKeyPairSync } from "node:crypto";
 import { lagMiniflare, B } from "./hjelp.mjs";
 
 let mf;
-before(() => { mf = lagMiniflare(); });
+const sendt = [];
+before(() => {
+  const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  mf = lagMiniflare({
+    bindings: { MUSIKK_APNS: JSON.stringify({ team_id: "test", key_id: "test", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) }) },
+    outboundService: async req => {
+      if (new URL(req.url).hostname !== "api.push.apple.com") return new Response(null, { status: 404 });
+      sendt.push({ emne: req.headers.get("apns-topic"), innhold: await req.json() });
+      return new Response(null, { status: 200 });
+    },
+  });
+});
 after(async () => { await mf.dispose(); });
 
 const VERIFIER = "dette-er-en-lang-og-tilfeldig-pkce-verifier-1234567890";
@@ -84,8 +95,17 @@ test("samtykke for skjold.godkjenn, refresh_token og korte access_tokens", async
 
 test("appen ser og godkjenner en ny innlogging; kan ikke godkjenne økten den selv kom fra", async () => {
   const t = await loggInn();
+  const push = { type: "ios", token: "a".repeat(64) };
+  assert.equal((await app("/oauth/app/musikk-push", "x.y.z", "POST", push)).status, 401);
+  assert.equal((await app("/oauth/app/musikk-push", t.access_token, "POST", { ...push, token: "x" })).status, 400);
+  assert.deepEqual((await app("/oauth/app/musikk-push", t.access_token, "POST", push)).data, { aktiv: true });
   const ny = await hent("/api/hjem/konto/godkjenn/start", { metode: "POST", kropp: {}, headers: { "user-agent": "Mozilla/5.0 (iPad) Safari/605.1" } });
   assert.equal(ny.status, 200);
+  for (let i = 0; i < 50 && !sendt.length; i++) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(sendt.length, 1);
+  assert.equal(sendt[0].emne, "no.kristo.skjold.musikk");
+  assert.deepEqual(sendt[0].innhold.body, { skjoldRid: ny.data.rid });
+  assert.equal(sendt[0].innhold.aps.alert.title, "Godkjenn innlogging");
   const pc = ny.ck;
   assert.equal((await hent("/api/hjem/steder", { cookie: pc })).status, 401);
   const v = await app("/oauth/app/godkjenn", t.access_token);

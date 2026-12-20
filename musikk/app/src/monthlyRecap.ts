@@ -29,18 +29,17 @@ export async function setupMonthlyRecap() {
     if (!handlerSet) {
       handlerSet = true;
       Notifications.setNotificationHandler({
-        handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
+        handleNotification: async n => ({ shouldShowBanner: !n.request.content.data?.skjoldRid, shouldShowList: !n.request.content.data?.skjoldRid, shouldPlaySound: false, shouldSetBadge: false }),
       });
       Notifications.addNotificationResponseReceivedListener((r) => {
         const url = r.notification.request.content.data?.url;
-        if (typeof url === 'string') router.push(url as never);
+        if (r.notification.request.identifier === ID && typeof url === 'string') router.push(url as never);
       });
       const last = await Notifications.getLastNotificationResponseAsync();
       const url = last?.notification.request.content.data?.url;
       if (typeof url === 'string' && last?.notification.request.identifier === ID) router.push(url as never);
     }
-    let perm = await Notifications.getPermissionsAsync();
-    if (!perm.granted && perm.canAskAgain) perm = await Notifications.requestPermissionsAsync({ ios: { allowAlert: true, allowBadge: false, allowSound: false } });
+    const perm = await varseltillatelse();
     if (!perm.granted && perm.ios?.status !== Notifications.IosAuthorizationStatus.PROVISIONAL) return;
 
     const now = new Date();
@@ -84,4 +83,14 @@ export function usePendingMonthlyRecap() {
 
 export function markMonthlyRecapSeen(year: number, month: number) {
   setItem(SEEN_KEY, `${year}-${month}`);
+}
+
+let tillatelse: Promise<Notifications.NotificationPermissionsStatus> | undefined;
+export function varseltillatelse() {
+  return tillatelse ??= (async () => {
+    const p = await Notifications.getPermissionsAsync();
+    return !p.granted && p.canAskAgain
+      ? Notifications.requestPermissionsAsync({ ios: { allowAlert: true, allowBadge: false, allowSound: true } })
+      : p;
+  })().finally(() => { tillatelse = undefined; });
 }
