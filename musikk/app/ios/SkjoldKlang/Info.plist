@@ -78,7 +78,7 @@
     <key>NSCameraUsageDescription</key>
     <string>Skjold Musikk bruker kameraet til å skanne QR-koden på Skjold-enheten og ta profilbilder.</string>
     <key>NSBluetoothAlwaysUsageDescription</key>
-    <string>Skjold Musikk finner Chromecast- og Cast-enheter i nærheten.</string>
+    <string>Skjold Musikk finner Skjold-enheter i nærheten for Wi-Fi-oppsett og søker etter Chromecast- og Cast-enheter.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Skjold Musikk bruker mikrofonen når du søker med stemmen eller måler rom og høyttalere.</string>
     <key>NSSpeechRecognitionUsageDescription</key>

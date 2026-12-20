@@ -22,6 +22,11 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'bluetooth-326', versjon: '0.3.26', illustrasjon: 'merke', plattformer: ['ios', 'android'],
+    tittel: 'Sett opp Wi-Fi med Bluetooth',
+    tekst: 'Under Legg til enhet finner appen Skjold-enheter i Bluetooth-oppsett. Velg enheten og skann Wi-Fi-koden på ruteren eller skriv inn passordet. Mobilen kan bli på hjemmenettet.',
+  },
+  {
     id: 'godkjenn-325', versjon: '0.3.25', illustrasjon: 'merke', plattformer: ['ios', 'android'],
     tittel: 'Godkjenn innlogging i Musikk',
     tekst: 'Logg inn på nytt med Skjold via HTTPS på en oppdatert Musikk-server. Når du logger inn på en annen enhet, kan du åpne Musikk og velge tallet du ser der.',

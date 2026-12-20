@@ -25,6 +25,7 @@ import { useQuery } from '../../../src/hooks';
 import { finnPaNettet } from '../../../src/cast/lan';
 import { skjoldModell, modeller, type Modell } from '../../../src/skjold/modell';
 import { skjoldStil } from '../../../src/skjold/ui';
+import { BluetoothOppsett } from '../../../src/skjold/BluetoothOppsett';
 import { WifiValg } from '../../../src/skjold/WifiValg';
 import { Programvare } from '../../../src/skjold/Programvare';
 
@@ -359,6 +360,7 @@ function Finn({ koble, vei, settVei, modell, velgModell, romnavn, settRomnavn }:
             <Icon name="close" size={18} />
           </Pressable> : null}
         </View>
+        <BluetoothOppsett filter={filter} opptatt={opptatt} fortsett={v => koble(v, false)} sok={let_} />
         {leter ? <View style={{ alignItems: 'center', gap: 20, paddingVertical: 22 }}>
           <Sokepuls />
           <T weight="bold" size={23} accessibilityLiveRegion="polite">Søker etter enheter …</T>
@@ -366,7 +368,7 @@ function Finn({ koble, vei, settVei, modell, velgModell, romnavn, settRomnavn }:
         </View> : <>
           {!funn.length && <View style={{ alignItems: 'center', gap: 12, paddingVertical: 16 }}>
             <Icon name="search" size={40} color={colors.gold} />
-            <T weight="bold" size={22}>{filter ? 'Ingen treff' : 'Ingen enheter funnet'}</T>
+            <T weight="bold" size={22}>{filter ? 'Ingen treff' : 'Ingen enheter på Wi-Fi'}</T>
             <T size={14} color={colors.textDim}>{filter ? 'Prøv et annet rom eller modellnavn.' : 'Velg modellen din for å starte paring.'}</T>
           </View>}
           {funn.map((k, i) => i === 0 ?
@@ -469,6 +471,7 @@ function Finn({ koble, vei, settVei, modell, velgModell, romnavn, settRomnavn }:
         <Button title="Søk igjen" onPress={() => { velgModell(undefined); settVei('nett'); lyrion.reload(); void let_(); }} />
       </Seksjon>}
       {vei === 'adresse' && modell !== 'rost' && <View style={s.finn}>
+        {modell && <BluetoothOppsett filter="" opptatt={opptatt} fortsett={v => koble(v, false)} sok={let_} />}
         <T weight="semibold" size={14}>Adresse eller QR-tekst</T>
         <TextInput value={tekst} onChangeText={setTekst} onSubmitEditing={fraTekst} placeholder="For eksempel 192.0.2.20"
           placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} keyboardType={Platform.OS === 'ios' ? 'url' : 'default'}

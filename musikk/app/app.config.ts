@@ -48,7 +48,7 @@ const config: ExpoConfig = {
   name: 'Skjold Musikk',
   slug: 'skjold-klang',
   scheme: 'skjoldklang',
-  version: '0.3.25',
+  version: '0.3.26',
   orientation: 'default',
   icon: './assets/icon.png',
   userInterfaceStyle: 'dark',
@@ -63,6 +63,7 @@ const config: ExpoConfig = {
     requireFullScreen: false,
     appleTeamId: process.env.APPLE_TEAM_ID,
     infoPlist: {
+      NSBluetoothAlwaysUsageDescription: 'Skjold Musikk finner Skjold-enheter i nærheten for Wi-Fi-oppsett og søker etter Chromecast- og Cast-enheter.',
       // Hjemme snakker appen med serveren over vanlig http på LAN (f.eks. 192.168.1.x).
       NSAppTransportSecurity: { NSAllowsLocalNetworking: true, NSAllowsArbitraryLoadsForMedia: true },
       NSLocalNetworkUsageDescription: 'Skjold Musikk finner musikkserveren din, Skjold-enhetene, UPnP-radioer og Lyrion-spillerne på nettet du er på, så du kan spille på dem.',
