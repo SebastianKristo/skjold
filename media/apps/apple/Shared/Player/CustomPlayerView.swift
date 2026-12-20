@@ -122,6 +122,14 @@ final class CustomPlayerHostingController: UIHostingController<AnyView> {
     /// Helsiden etter avspilling er åpen – da synes statuslinjen (som hos Plex).
     private var showsStatusBar = false
 
+    private weak var originalScene: UIWindowScene?
+
+    func show(from presenter: UIViewController, completion: (() -> Void)? = nil) {
+        let scene = presenter.view.window?.windowScene
+        originalScene = PhoneMetrics.isPhone && scene?.interfaceOrientation == .portrait ? scene : nil
+        presenter.present(self, animated: true, completion: completion)
+    }
+
     init(controller: PlayerController) {
         self.controller = controller
         super.init(rootView: AnyView(EmptyView()))
@@ -139,12 +147,12 @@ final class CustomPlayerHostingController: UIHostingController<AnyView> {
             self.isInPictureInPicture = true
             self.controller.postPlaySuspended = true
             PlayerPresenter.shared.activeCustomPlayer = self
-            self.dismiss(animated: true)
+            self.dismissPlayer()
         }
         pip.onRestore = { [weak self] completion in
             guard let self else { return completion(false) }
             if self.presentingViewController == nil, let top = PlayerPresenter.topViewController() {
-                top.present(self, animated: true) { completion(true) }
+                self.show(from: top) { completion(true) }
             } else {
                 completion(true)
             }
@@ -195,6 +203,11 @@ final class CustomPlayerHostingController: UIHostingController<AnyView> {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        // Gjelder også når spilleren åpnes igjen fra minispilleren eller bilde-i-bilde.
+        if PhoneMetrics.isPhone,
+           let scene = view.window?.windowScene, !scene.interfaceOrientation.isLandscape {
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape))
+        }
         // Uten noe som har fokus kommer tastetrykkene ikke fram til spilleren.
         becomeFirstResponder()
     }
@@ -214,7 +227,18 @@ final class CustomPlayerHostingController: UIHostingController<AnyView> {
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
     override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation { .fade }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
-    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .allButUpsideDown }
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        PhoneMetrics.isPhone ? .landscape : .allButUpsideDown
+    }
+
+    override var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation {
+        guard PhoneMetrics.isPhone else {
+            return super.preferredInterfaceOrientationForPresentation
+        }
+        if let current = presentingViewController?.view.window?.windowScene?.interfaceOrientation,
+           current.isLandscape { return current }
+        return .landscapeRight
+    }
 
     /// Stopper avspillingen (posisjonen rapporteres) og lukker vinduet – også når spilleren er minimert.
     func close() {
@@ -222,7 +246,7 @@ final class CustomPlayerHostingController: UIHostingController<AnyView> {
         isMinimized = false
         MiniPlayer.shared.release(self)
         if PlayerPresenter.shared.activeCustomPlayer === self { PlayerPresenter.shared.activeCustomPlayer = nil }
-        if presentingViewController != nil { dismiss(animated: true) }
+        if presentingViewController != nil { dismissPlayer() }
     }
 
     /// ⌄ / sveip ned: lukker vinduet, men avspillingen fortsetter i minispilleren (MiniPlayer.swift). Helsiden etter
@@ -234,7 +258,7 @@ final class CustomPlayerHostingController: UIHostingController<AnyView> {
         controller.postPlaySuspended = true
         PlayerPresenter.shared.activeCustomPlayer = self
         MiniPlayer.shared.show(self)
-        dismiss(animated: true)
+        dismissPlayer()
     }
 
     /// Fra minispilleren: viser vinduet i full skjerm igjen, uten avbrudd i avspillingen.
@@ -245,7 +269,18 @@ final class CustomPlayerHostingController: UIHostingController<AnyView> {
             PlayerPresenter.shared.activeCustomPlayer = nil
         }
         guard presentingViewController == nil, let top = PlayerPresenter.topViewController() else { return }
-        top.present(self, animated: true)
+        self.show(from: top)
+    }
+
+    private func dismissPlayer() {
+        let scene = originalScene
+        originalScene = nil
+        // Vent til spilleren har sluppet landskapslåsen før vi gjenoppretter stående format.
+        dismiss(animated: true) {
+            guard let scene else { return }
+            scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait))
+        }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
