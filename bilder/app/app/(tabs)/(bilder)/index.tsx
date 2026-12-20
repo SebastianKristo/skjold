@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createAlbum } from '../../../src/actions';
 import { GlassTrykk } from '../../../src/components/Glass';
 import { Icon, type IconName } from '../../../src/components/Icon';
+import { Wordmark } from '../../../src/components/Brand';
 import { BackupProfil } from '../../../src/components/BackupProfil';
 import { MeAvatar } from '../../../src/components/SkjoldRing';
 import { Notifications } from '../../../src/components/TopBar';
@@ -67,6 +68,8 @@ export default function Photos() {
   // iPad: «Bibliotek», antallet, Velg, «⋯», varsler og profilbildet står i toppfeltet til skallet.
   const toppfelt = useToppfeltAktiv();
   const { width } = useWindowDimensions();
+  // Reserver plass til +, varsler og profil, også på smale Fold-skjermer.
+  const merkeBredde = width - 2 * oppsett.margSmal - 3 * KNAPP_H - 4 * space.sm;
   const topPad = toppfelt ? ipadTopp(width, false).hoyde : sidebar ? space.sm : insets.top;
   const panel = useBackupPanel(velger);
   const headH = toppfelt ? (panel.aapen ? HEAD_TOPPFELT : space.sm) : ipad ? HEAD_BRED : HEAD_H;
@@ -104,6 +107,11 @@ export default function Photos() {
           <View style={{ flexShrink: 1, marginRight: 12 }}>
             <T weight="extrabold" size={34} style={{ letterSpacing: -0.8 }} accessibilityRole="header" numberOfLines={1}>Bibliotek</T>
             <T size={14} weight="semibold" color={colors.dim}>{t.buckets.length ? antallLinje : ' '}</T>
+          </View>
+        ) : null}
+        {harPanel && !panel.aapen && !wide && !ipad && !sidebar && !toppfelt ? (
+          <View style={{ maxWidth: merkeBredde, flexShrink: 1 }}>
+            <Wordmark size={Math.min(21, Math.max(12, merkeBredde / 9.4))} />
           </View>
         ) : null}
         {panel.aapen ? <RoundButton icon="chevronUp" label="Lukk backup" onPress={() => panel.bytt(false)} /> : null}
