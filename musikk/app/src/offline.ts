@@ -662,6 +662,10 @@ export function useOffline() {
   return offline;
 }
 
+export function lagringsplass() {
+  return fs?.Paths.totalDiskSpace ?? 0;
+}
+
 export function formatBytes(n: number) {
   if (n >= 1e9) return `${(n / 1e9).toFixed(1).replace('.', ',')} GB`;
   if (n >= 1e6) return `${Math.round(n / 1e6)} MB`;

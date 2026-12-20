@@ -351,7 +351,7 @@ function Finn({ koble, vei, settVei, modell, velgModell, romnavn, settRomnavn }:
         </>}
       </View>}
       {vei === 'nett' && <View style={s.finn}>
-        <View style={s.sok}>
+        <View style={[s.sok, Platform.OS === 'android' && { borderRadius: 26, minHeight: 50, backgroundColor: '#2b292a' }]}>
           <Icon name="search" color={colors.textDim} size={19} />
           <TextInput value={filter} onChangeText={settFilter} accessibilityLabel="Søk etter rom eller modell"
             placeholder="Søk etter rom eller modell" placeholderTextColor={colors.textFaint} autoCorrect={false}

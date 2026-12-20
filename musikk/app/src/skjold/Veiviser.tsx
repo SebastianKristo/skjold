@@ -37,9 +37,9 @@ export function Veiviser({ steg, overskrift, tilbake, lukk, children }: {
     return () => anim.stop();
   }, [steg, rolig, frem]);
   const kryss = (
-    <Pressable style={[s.pil, Platform.OS !== 'ios' && { backgroundColor: colors.surface2 }]}
+    <Pressable style={[s.pil, Platform.OS === 'android' ? { width: 46, height: 46, borderRadius: 23, backgroundColor: '#59312e' } : Platform.OS !== 'ios' && { backgroundColor: colors.surface2 }]}
       accessibilityRole="button" accessibilityLabel="Lukk oppsett" onPress={lukk}>
-      <Icon name="close" size={19} />
+      <Icon name="close" size={19} color={Platform.OS === 'android' ? '#ffb4aa' : colors.text} />
     </Pressable>
   );
   const lukkKnapp = Platform.OS === 'ios' ? <Glass interactive radius={22}>{kryss}</Glass> : kryss;
