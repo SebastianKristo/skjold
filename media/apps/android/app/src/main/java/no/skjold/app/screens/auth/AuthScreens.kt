@@ -2,6 +2,9 @@ package no.skjold.app.screens.auth
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.flow.filterNotNull
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -154,14 +157,83 @@ fun ConnectScreen(navigator: Navigator) {
         }
     }
 
+    val context = LocalContext.current
+    var manual by rememberSaveable { mutableStateOf(false) }
+    var pendingState by rememberSaveable { mutableStateOf<String?>(null) }
+    fun leaveManual() {
+        if (!busy) {
+            focusManager.clearFocus()
+            error = null
+            manual = false
+        }
+    }
+    BackHandler(manual) { leaveManual() }
+    LaunchedEffect(graph) {
+        graph.deepLinks.discovery.filterNotNull().collect { reply ->
+            graph.deepLinks.consumeDiscovery()
+            if (pendingState == null || reply.state != pendingState || manual || busy) return@collect
+            pendingState = null
+            if (reply.error == "avbrutt") return@collect
+            if (reply.error == "ingen") {
+                error = "Ingen Media-server er tilknyttet kontoen. Du kan koble til manuelt."
+                return@collect
+            }
+            val server = discoveredServer(reply.server)
+            if (server == null) {
+                error = "Ugyldig serveradresse fra Skjold Cloud."
+                return@collect
+            }
+            busy = true
+            try {
+                val (_, info) = graph.repo.connect(server)
+                if (info.setupRequired) navigator.toSetup() else navigator.toLoginFromConnect(cloud = true)
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                error = e.userMessage()
+            } finally {
+                busy = false
+            }
+        }
+    }
+
     OnboardingScaffold(
-        top = { OnboardingLogo() },
+        top = {
+            if (manual) {
+                OnboardingBackButton(stringResource(R.string.back)) { leaveManual() }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SkjoldAccountMark(height = 22.dp, color = Color.Black)
+                    Text("S K J O L D", color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                }
+            }
+        },
+        intro = {
+            OnboardingTitle(
+                if (manual) stringResource(R.string.auth_connect_title) else "Velkommen til\nSkjold Media",
+                if (manual) stringResource(R.string.auth_connect_subtitle) else "Én konto for alle Skjold-tjenestene.",
+                Modifier.padding(bottom = 16.dp),
+            )
+        },
     ) {
-        OnboardingTitle(
-            stringResource(R.string.auth_connect_title),
-            stringResource(R.string.auth_connect_subtitle),
-            Modifier.padding(bottom = 6.dp),
-        )
+        if (!manual) {
+            CloudChoices(busy) { method ->
+                error = null
+                val state = java.util.UUID.randomUUID().toString()
+                pendingState = state
+                val url = android.net.Uri.parse(discoveryUrl(method, state).toString())
+                runCatching { CustomTabsIntent.Builder().build().launchUrl(context, url) }.onFailure {
+                    pendingState = null
+                    error = context.getString(R.string.browser_open_failed)
+                }
+            }
+            OnboardingErrorSlot(error)
+            androidx.compose.material3.TextButton(
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !busy,
+                onClick = { pendingState = null; error = null; manual = true },
+            ) { Text("Koble til server manuelt", color = Color.White) }
+            return@OnboardingScaffold
+        }
 
         OnboardingFieldBox(isError = error != null) {
             OnboardingTextRow(
@@ -182,7 +254,17 @@ fun ConnectScreen(navigator: Navigator) {
 
         OnboardingErrorSlot(error)
 
-        OnboardingAdvancedToggle(advanced) { advanced = !advanced }
+        OnboardingPrimaryButton(
+            stringResource(R.string.continue_action),
+            onClick = { connect() },
+            loading = busy,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+
+        OnboardingAdvancedToggle(advanced) {
+            focusManager.clearFocus()
+            advanced = !advanced
+        }
 
         AnimatedVisibility(
             visible = advanced,
@@ -196,13 +278,6 @@ fun ConnectScreen(navigator: Navigator) {
                 onGo = { connect() },
             )
         }
-
-        OnboardingPrimaryButton(
-            stringResource(R.string.continue_action),
-            onClick = { connect() },
-            loading = busy,
-            modifier = Modifier.padding(top = 4.dp),
-        )
     }
 }
 

@@ -349,45 +349,58 @@ internal fun OnboardingSystemBarsEffect() {
 fun OnboardingScaffold(
     warm: Boolean = false,
     top: @Composable () -> Unit,
+    intro: (@Composable () -> Unit)? = null,
     bottom: @Composable ColumnScope.() -> Unit,
 ) {
     OnboardingSystemBarsEffect()
     SkjoldTheme("dark") {
         Box(Modifier.fillMaxSize()) {
             OnboardingBackground(warm)
-        androidx.compose.foundation.Image(
-            painter = androidx.compose.ui.res.painterResource(no.skjold.app.R.drawable.fjord),
-            contentDescription = null,
-            modifier = Modifier.matchParentSize(),
-            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-            alpha = 0.40f,
-        )
-            BoxWithConstraints(
-                Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing),
-            ) {
-                val viewport = maxHeight
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState()),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Column(
-                        Modifier
-                            .heightIn(min = viewport)
-                            .widthIn(max = 520.dp)
-                            .fillMaxWidth()
-                            .padding(horizontal = 28.dp)
-                            .padding(top = 12.dp, bottom = 20.dp),
-                    ) {
-                        top()
-                        Spacer(Modifier.height(24.dp))
-                        Spacer(Modifier.weight(1f))
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = bottom)
-                        // Løfter skjemaet litt opp fra kanten, så det ikke starter så lavt (8 % av høyden).
-                        Spacer(Modifier.height(viewport * 0.08f))
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(no.skjold.app.R.drawable.fjord),
+                contentDescription = null,
+                modifier = Modifier.matchParentSize(),
+                contentScale = ContentScale.Crop,
+            )
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                listOf(Color(0x4403171C), Color(0x7703171C), Color(0xFC021417)),
+            )))
+            // safeDrawing inkluderer tastaturet. Bruk høyden etter innrykk, også i delt vindu.
+            BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                val split = intro != null && maxWidth >= 680.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.35f
+                val compact = maxHeight < 500.dp
+                val edge = if (split) 28.dp else 20.dp
+                val gap = if (compact) 6.dp else 14.dp
+                Column(Modifier.fillMaxSize().padding(horizontal = edge, vertical = gap)) {
+                    top()
+                    Spacer(Modifier.height(gap))
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                        val viewport = maxHeight
+                        Column(
+                            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            // Samme felter beholder fokus når tastaturet endrer høyden.
+                            Column(
+                                Modifier.widthIn(max = if (split) 1056.dp else 464.dp)
+                                    .fillMaxWidth().heightIn(min = viewport),
+                                verticalArrangement = if (split) Arrangement.Center else Arrangement.Bottom,
+                            ) {
+                                if (split) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(48.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Box(Modifier.weight(1f)) { intro?.invoke() }
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), content = bottom)
+                                    }
+                                } else {
+                                    if (!compact || intro == null) intro?.invoke()
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp), content = bottom)
+                                    if (!compact) Spacer(Modifier.height(16.dp))
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -632,7 +645,7 @@ fun OnboardingPrimaryButton(
             .fillMaxWidth()
             .heightIn(min = 50.dp)
             .clip(CircleShape)
-            .background(Color(0xFFF0F0F0).copy(alpha = if (enabled) 1f else 0.5f))
+            .background(Color(0xFFF0C46A).copy(alpha = if (enabled) 1f else 0.5f))
             .trykkbar(enabled = enabled && !loading, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -723,7 +736,7 @@ fun OnboardingBackButton(contentDescription: String, onClick: () -> Unit) {
         shapes = IconButtonDefaults.shapes(),
         modifier = Modifier.size(48.dp),
         colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = Color(0xFF26263F),
+            containerColor = Color(0x88081C21),
             contentColor = Color.White,
         ),
     ) {
@@ -749,7 +762,7 @@ fun OnboardingServerChip(name: String, address: String?, onChangeServer: () -> U
             onClick = { open = true },
             shapes = ButtonDefaults.shapes(),
             colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = Color(0xFF3A1D14),
+                containerColor = Color(0x88081C21),
                 contentColor = Color.White,
             ),
             border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f)),

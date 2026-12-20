@@ -106,6 +106,7 @@ import no.skjold.core.party.PartyCode
 object Routes {
     const val CONNECT = "connect"
     const val LOGIN = "login"
+    const val CLOUD_LOGIN = "cloud-login"
     const val SETUP = "setup"
     const val HOME = "home"
     const val MOVIES = "movies"
@@ -150,7 +151,7 @@ object Routes {
     fun livePlayer(channelId: String) = "live/${Uri.encode(channelId)}"
     fun setupWizard(again: Boolean) = "setup-wizard?again=$again"
 
-    val fullscreen = setOf(CONNECT, LOGIN, SETUP, SETUP_WIZARD, PLAYER, PROFILES, PROFILES_START, LIVE_PLAYER)
+    val fullscreen = setOf(CONNECT, LOGIN, CLOUD_LOGIN, SETUP, SETUP_WIZARD, PLAYER, PROFILES, PROFILES_START, LIVE_PLAYER)
 }
 
 /** Navigation actions passed to screens. */
@@ -250,7 +251,7 @@ class Navigator(private val nav: NavHostController) {
     fun toLogin() = nav.navigate(Routes.LOGIN) { popUpTo(nav.graph.id) { inclusive = true } }
     fun toConnect() = nav.navigate(Routes.CONNECT) { popUpTo(nav.graph.id) { inclusive = true } }
     fun toSetup() = nav.navigate(Routes.SETUP)
-    fun toLoginFromConnect() = nav.navigate(Routes.LOGIN)
+    fun toLoginFromConnect(cloud: Boolean = false) = nav.navigate(if (cloud) Routes.CLOUD_LOGIN else Routes.LOGIN)
     fun toHome() = nav.navigate(Routes.HOME) { popUpTo(nav.graph.id) { inclusive = true } }
     /** Oppsettveiviseren rett etter at administratoren er opprettet (oppsettet fjernes fra historikken). */
     fun toSetupWizard() = nav.navigate(Routes.setupWizard(again = false)) { popUpTo(nav.graph.id) { inclusive = true } }
@@ -413,6 +414,7 @@ fun SkjoldApp() {
             ) {
                 composable(Routes.CONNECT) { ConnectScreen(navigator) }
                 composable(Routes.LOGIN) { LoginScreen(navigator) }
+                composable(Routes.CLOUD_LOGIN) { LoginScreen(navigator, fromCloud = true) }
                 composable(Routes.SETUP) { SetupScreen(navigator) }
                 composable(
                     Routes.SETUP_WIZARD,
