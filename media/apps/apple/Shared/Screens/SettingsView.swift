@@ -155,12 +155,10 @@ struct SettingsView: View {
     private var downloadsSection: some View {
         Section("Nedlastinger") {
             #if os(iOS)
-            if PhoneMetrics.isPhone {
-                NavigationLink {
-                    DownloadsView()
-                } label: {
-                    Label("På enheten", systemImage: "iphone")
-                }
+            NavigationLink {
+                DownloadsView()
+            } label: {
+                Label("På enheten", systemImage: PhoneMetrics.isPhone ? "iphone" : "ipad")
             }
             Toggle("Last ned over mobildata", isOn: $downloadsAllowCellular)
             #endif

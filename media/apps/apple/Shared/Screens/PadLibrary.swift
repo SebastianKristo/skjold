@@ -297,7 +297,7 @@ struct PadLibraryView: View {
         } else {
             // Fanen selv: appens felles navigasjonsrad (PadTabChrome – logoen og ikonene ved systemets fanelinje), som på
             // Hjem. Siden følger safe area og vet ikke hvor fanelinjen står.
-            AnyView(page.modifier(PadHardScrollEdge()))
+            AnyView(page.modifier(PadSoftScrollEdge()))
         }
     }
 
@@ -317,18 +317,18 @@ struct PadLibraryView: View {
     }
 }
 
-/// Hard rullekant under navigasjonsraden (iPadOS 26), som hos Plex: innholdet blir uskarpt under raden.
-private struct PadHardScrollEdge: ViewModifier {
+/// Myk overgang under fanelinjen uten vannrett skille.
+private struct PadSoftScrollEdge: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26, *) {
-            content.scrollEdgeEffectStyle(.hard, for: .top)
+            content.scrollEdgeEffectStyle(.soft, for: .top)
         } else {
             content
         }
     }
 }
 
-/// Toppfeltet som en bar over innholdet: på iPadOS 26 med systemets harde rullekant (innholdet blir uskarpt under
+/// Toppfeltet som en bar over innholdet: på iPadOS 26 med systemets myke rullekant (innholdet blir uskarpt under
 /// feltet, som hos Plex), ellers et vanlig innfelt område med materiale.
 private struct PadLibraryBar<Bar: View>: ViewModifier {
     let bar: Bar
@@ -340,7 +340,7 @@ private struct PadLibraryBar<Bar: View>: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26, *) {
             content
-                .scrollEdgeEffectStyle(.hard, for: .top)
+                .scrollEdgeEffectStyle(.soft, for: .top)
                 .safeAreaBar(edge: .top, spacing: 0) { bar }
         } else {
             content.safeAreaInset(edge: .top, spacing: 0) { bar }

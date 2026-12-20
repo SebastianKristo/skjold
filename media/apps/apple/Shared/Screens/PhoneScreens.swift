@@ -5,6 +5,14 @@ import SwiftUI
 // (svart flate, store avrundede plakater med kvalitetspiller, flytende glasskapsel over fanelinjen) i Skjold-merkevaren.
 
 enum PhoneMetrics {
+    static var isMobile: Bool {
+        #if os(iOS)
+        true
+        #else
+        false
+        #endif
+    }
+
     @MainActor static var isPhone: Bool {
         #if os(iOS)
         UIDevice.current.userInterfaceIdiom == .phone && !isFoldable
@@ -190,6 +198,7 @@ struct PadPosterCard: View {
     var subtitle: String?
     /// Tredje linje («Se alle»-arket: episodetittelen under «S2 • E8»).
     var detail: String?
+    var showsStatus = true
 
     /// Mål (pt) fra eierens skjermbilder av Plex på samme iPad (PIL, 1210 pt bred skjerm): hjørner 7, fremdrift 6 høy
     /// med 5 inn fra kantene, 8,5 ned til tittelen (13,5 pt), 1,5 mellom linjene, undertekstene 12 pt medium grå.
@@ -225,9 +234,9 @@ struct PadPosterCard: View {
         ArtworkView(url: model.api.imageURL(item.posterUrl, width: ImageWidth.poster), aspectRatio: 2.0 / 3.0,
                     cornerRadius: Self.radius, placeholderSymbol: item.type == .movie ? "film" : "tv")
             .frame(width: width, height: width.map { $0 * 1.5 })
-            .overlay(alignment: .topTrailing) { badge }
+            .overlay(alignment: .topTrailing) { if showsStatus { badge } }
             .overlay(alignment: .bottom) {
-                if item.userData.isResumable {
+                if showsStatus && item.userData.isResumable {
                     PadProgress(value: item.userData.progress)
                         .padding(.horizontal, 5)
                         .padding(.bottom, 5)
@@ -791,7 +800,7 @@ struct PhoneHeaderActions: View {
             .frame(width: compactRow ? 36 : 40, height: 40)
             #endif
             // Stående iPad: favorittene ligger i profilmenyen, så raden ikke når inn i fanelinjen
-            if !compactRow {
+            if !compactRow && model.selectedTab != .home {
                 favoritesButton(size: 18)
             }
         }
@@ -834,7 +843,7 @@ struct PhoneHeaderActions: View {
                 Button { openFavorites() } label: { Label("Favoritter", systemImage: "bookmark") }
             }
             Button { PartySession.shared.show() } label: { Label("Se sammen", systemImage: "person.2") }
-            if !PhoneMetrics.isPhone {
+            if !PhoneMetrics.isMobile {
                 Button { sheet = .downloads } label: { Label("Nedlastinger", systemImage: "arrow.down.circle") }
             }
             Button { sheet = .settings } label: { Label("Innstillinger", systemImage: "gearshape") }
@@ -878,17 +887,28 @@ struct PhoneSheetHost: ViewModifier {
 
     func body(content: Content) -> some View {
         #if os(iOS)
-        // iPad: søket er et fullskjermsark som hos Plex (faner Media/Personer, søkefelt, nylige og populære søk)
+        let fullScreen = (PhoneMetrics.regular && sheet == .search) || (UIDevice.current.userInterfaceIdiom == .pad && sheet == .favorites)
         content
             .modifier(PhoneSheetList(sheet: Binding(
-                get: { PhoneMetrics.regular && sheet == .search ? nil : sheet },
-                set: { sheet = $0 }
+                get: { fullScreen ? nil : sheet },
+                set: { if !fullScreen { sheet = $0 } }
             )))
-            .fullScreenCover(isPresented: Binding(
-                get: { PhoneMetrics.regular && sheet == .search },
-                set: { if !$0 { sheet = nil } }
-            )) {
-                PadSearchSheet().environment(model)
+            .fullScreenCover(item: Binding<PhoneSheet?>(
+                get: { fullScreen ? sheet : nil },
+                set: { if fullScreen { sheet = $0 } }
+            )) { which in
+                if which == .favorites {
+                    TabRoot {
+                        DiscoverView()
+                            .toolbar {
+                                ToolbarItem(placement: .topBarLeading) { PadCloseButton { sheet = nil } }
+                            }
+                    }
+                    .environment(model)
+                    .environment(\.colorScheme, .dark)
+                } else {
+                    PadSearchSheet().environment(model)
+                }
             }
         #else
         content.modifier(PhoneSheetList(sheet: $sheet))
@@ -1166,7 +1186,7 @@ struct PhoneHomeView: View {
             // iPad: søk er en fane i systemets fanelinje; iPhone: arket fra forstørrelsesglasset
             if PhoneMetrics.regular { model.selectedTab = .search } else { sheet = .search }
         case .downloads:
-            if PhoneMetrics.isPhone { model.selectedTab = .downloads }
+            if PhoneMetrics.isMobile { model.selectedTab = .downloads }
             else { sheet = .downloads }
         case .settings: sheet = .settings
         case .seeAll(let shows):
@@ -1650,10 +1670,10 @@ private struct DiscoverView: View {
             HStack(spacing: 4) {
                 ForEach(Mode.allCases, id: \.self) { tab in
                     Button { mode = tab } label: {
-                        Text(tab.rawValue).font(.system(size: 16, weight: .semibold))
+                        Text(PhoneMetrics.regular && tab == .favorites ? "Watchlist" : tab.rawValue).font(.system(size: 16, weight: .semibold))
                             .lineLimit(1).minimumScaleFactor(0.82)
                             .foregroundStyle(.white.opacity(mode == tab ? 1 : 0.8))
-                            .padding(.horizontal, 12).frame(minWidth: 80, minHeight: 39)
+                            .padding(.horizontal, PhoneMetrics.regular ? 16 : 12).frame(minWidth: 80, minHeight: 39)
                             .overlay { if mode == tab { Capsule().strokeBorder(.white.opacity(0.32)) } }
                             .contentShape(Capsule())
                     }
@@ -1662,6 +1682,7 @@ private struct DiscoverView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, PhoneMetrics.regular ? 32 : 0)
             .padding(.bottom, 14)
             if mode == .lists {
                 PersonalLists(key: storageKey).id(storageKey)
@@ -1685,7 +1706,7 @@ private struct DiscoverView: View {
                 .task(id: "\(mode)-\(model.libraryVersion)-\(retry)") { await load() }
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, PhoneMetrics.regular ? 20 : 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background {
             LinearGradient(colors: [Color(white: 0.19), Color(white: 0.05), Color(white: 0.025)],
@@ -1771,10 +1792,18 @@ private struct DiscoverView: View {
 private struct ListPosterGrid: View {
     let items: [ItemSummary]
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 3), spacing: 14) {
+        let columns = PhoneMetrics.regular
+            ? [GridItem(.adaptive(minimum: 118), spacing: 30, alignment: .top)]
+            : Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 3)
+        LazyVGrid(columns: columns, spacing: PhoneMetrics.regular ? 20 : 14) {
             ForEach(items) { item in
                 let seasons = item.type == .show ? item.childCount : nil
-                SiloPosterCard(item: item, width: nil, subtitle: seasons.map { $0 == 1 ? "1 sesong" : "\($0) sesonger" })
+                let subtitle = seasons.map { $0 == 1 ? "1 sesong" : "\($0) sesonger" }
+                if PhoneMetrics.regular {
+                    PadPosterCard(item: item, width: nil, subtitle: subtitle, showsStatus: false)
+                } else {
+                    SiloPosterCard(item: item, width: nil, subtitle: subtitle)
+                }
             }
         }.padding(.bottom, 24)
     }
@@ -2188,7 +2217,7 @@ struct CalendarView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            if PhoneMetrics.isPhone {
+            if PhoneMetrics.isMobile {
                 let dates = monthDates
                 let blanks = (Self.calendar.component(.weekday, from: dates.first ?? selected) + 5) % 7
                 let rows = (blanks + dates.count + 6) / 7
@@ -2196,6 +2225,9 @@ struct CalendarView: View {
                                    shiftMonth: shiftMonth, header: calendarHeader, rows: rows,
                                    grid: { phoneGrid(proxy, dates: dates, blanks: blanks, rows: rows, progress: $0) },
                                    releases: releases)
+                    .frame(maxWidth: PhoneMetrics.regular ? 860 : .infinity)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, PhoneMetrics.regular ? 12 : 0)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 26) {
@@ -2220,7 +2252,7 @@ struct CalendarView: View {
 
     private var releases: some View {
         LazyVStack(alignment: .leading, spacing: 22) {
-            if !PhoneMetrics.isPhone {
+            if !PhoneMetrics.isMobile {
                 PillPicker(options: Scope.allCases, selection: $scope, title: \.title)
                     .padding(4)
                     .skjoldGlass(in: Capsule(), interactive: true)
@@ -2230,7 +2262,7 @@ struct CalendarView: View {
                 Button("Kunne ikke hente kalenderen. Prøv igjen") { Task { await load() } }
                     .padding(.horizontal, PhoneMetrics.gutter)
             }
-            if PhoneMetrics.isPhone {
+            if PhoneMetrics.isMobile {
                 phoneAgenda
             } else {
                 ForEach(weekDates, id: \.self) { date in
@@ -2338,7 +2370,7 @@ struct CalendarView: View {
 
     private var calendarHeader: some View {
         HStack(alignment: .center, spacing: 8) {
-            if PhoneMetrics.isPhone {
+            if PhoneMetrics.isMobile {
                 Button { setExpanded(!expanded) } label: {
                     HStack(spacing: 5) {
                         VStack(alignment: .leading, spacing: 0) {
@@ -2481,7 +2513,7 @@ struct CalendarView: View {
         let weekday = Self.calendar.component(.weekday, from: date)
         return Button {
             selected = date
-            if PhoneMetrics.isPhone {
+            if PhoneMetrics.isMobile {
                 weekStart = Self.monday(of: date)
                 showDay = true
             } else {
@@ -2501,7 +2533,7 @@ struct CalendarView: View {
                     .background {
                         if isSelected { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white) }
                     }
-                if PhoneMetrics.isPhone {
+                if PhoneMetrics.isMobile {
                     HStack(spacing: 4) {
                         if count > movies { Circle().fill(.orange).frame(width: 6, height: 6) }
                         if movies > 0 { Circle().fill(.blue).frame(width: 6, height: 6) }
@@ -2579,7 +2611,7 @@ struct CalendarView: View {
         let key = periodKey
         let dates = weekDates
         guard var first = dates.first, var last = dates.last else { return }
-        if PhoneMetrics.isPhone {
+        if PhoneMetrics.isMobile {
             let previous = Self.calendar.date(byAdding: .day, value: -7, to: weekStart) ?? weekStart
             last = Self.calendar.date(byAdding: .day, value: 41, to: first) ?? last
             first = min(previous, monthDates.first ?? first)

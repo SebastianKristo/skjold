@@ -123,11 +123,14 @@ final class CustomPlayerHostingController: UIHostingController<AnyView> {
     private var showsStatusBar = false
 
     private weak var originalScene: UIWindowScene?
+    private var landscapePlayback = PhoneMetrics.isPhone
 
     func show(from presenter: UIViewController, completion: (() -> Void)? = nil) {
         let scene = presenter.view.window?.windowScene
-        originalScene = PhoneMetrics.isPhone && scene?.interfaceOrientation == .portrait ? scene : nil
-        let rotate = PhoneMetrics.isPhone && scene?.interfaceOrientation.isLandscape == false
+        // La delte vinduer beholde formen. Be om landskap før fullskjermspilleren vises.
+        landscapePlayback = PhoneMetrics.isPhone || (scene.map { $0.coordinateSpace.bounds.size == $0.screen.bounds.size } ?? false)
+        originalScene = landscapePlayback && scene?.interfaceOrientation == .portrait ? scene : nil
+        let rotate = landscapePlayback && scene?.interfaceOrientation.isLandscape == false
         if rotate {
             // Skjul første stående layout også ved retur fra minispiller og bilde-i-bilde.
             let cover = UIView(frame: view.bounds)
@@ -135,7 +138,10 @@ final class CustomPlayerHostingController: UIHostingController<AnyView> {
             cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             view.addSubview(cover)
             rotationCover = cover
-            scene?.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape))
+            scene?.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape)) { [weak self] _ in
+                self?.rotationCover?.removeFromSuperview()
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak cover] in cover?.removeFromSuperview() }
         }
         presenter.present(self, animated: !rotate, completion: completion)
     }
@@ -226,7 +232,7 @@ final class CustomPlayerHostingController: UIHostingController<AnyView> {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         // Gjelder også når spilleren åpnes igjen fra minispilleren eller bilde-i-bilde.
-        if PhoneMetrics.isPhone,
+        if landscapePlayback,
            let scene = view.window?.windowScene, !scene.interfaceOrientation.isLandscape {
             scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape)) { [weak self] _ in
                 self?.rotationCover?.removeFromSuperview()
@@ -252,11 +258,11 @@ final class CustomPlayerHostingController: UIHostingController<AnyView> {
     override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation { .fade }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
-        PhoneMetrics.isPhone ? .landscape : .allButUpsideDown
+        landscapePlayback ? .landscape : .allButUpsideDown
     }
 
     override var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation {
-        guard PhoneMetrics.isPhone else {
+        guard landscapePlayback else {
             return super.preferredInterfaceOrientationForPresentation
         }
         if let current = presentingViewController?.view.window?.windowScene?.interfaceOrientation,

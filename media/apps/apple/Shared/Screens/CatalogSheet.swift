@@ -96,7 +96,7 @@ struct CatalogSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if PhoneMetrics.isPhone {
+                if PhoneMetrics.isMobile {
                     phoneSummary
                 } else {
                     ArtworkView(url: model.api.imageURL(hit.art ?? hit.poster, width: 1280), aspectRatio: 1.8, cornerRadius: 0)
@@ -119,14 +119,14 @@ struct CatalogSheet: View {
                     }.padding(.horizontal, 20)
                 }
                 VStack(alignment: .leading, spacing: 18) {
-                    if hit.series && !PhoneMetrics.isPhone { seasonList }
+                    if hit.series && !PhoneMetrics.isMobile { seasonList }
                     if loading { ProgressView() }
                     if let message { Text(message).foregroundStyle(.orange) }
                 }.padding(.horizontal, 20).padding(.bottom, 30)
             }
         }
         .background {
-            if PhoneMetrics.isPhone {
+            if PhoneMetrics.isMobile {
                 #if os(iOS)
                 PadTintBackground(field: tintField)
                 #endif
@@ -136,7 +136,7 @@ struct CatalogSheet: View {
         }
         .overlay(alignment: .top) {
             HStack {
-                if PhoneMetrics.isPhone {
+                if PhoneMetrics.isMobile {
                     #if os(iOS)
                     PhoneDetailCircleButton(symbol: "chevron.left", label: "Tilbake") { dismiss() }
                     Spacer()
@@ -158,7 +158,7 @@ struct CatalogSheet: View {
             }
         }
         .task(id: hit.libraryItemId) {
-            guard PhoneMetrics.isPhone, let id = hit.libraryItemId,
+            guard PhoneMetrics.isMobile, let id = hit.libraryItemId,
                   let item = try? await model.api.item(id), !Task.isCancelled else { return }
             libraryItem = item.summary
             if let url = model.api.imageURL(item.logoUrl, width: ImageWidth.logo),
@@ -167,7 +167,7 @@ struct CatalogSheet: View {
             }
         }
         .task(id: artworkURL) {
-            guard PhoneMetrics.isPhone, let palette = await ArtworkTint.palette(for: artworkURL),
+            guard PhoneMetrics.isMobile, let palette = await ArtworkTint.palette(for: artworkURL),
                   let image = await ArtworkTint.field(for: palette), !Task.isCancelled else { return }
             tintField = TintField(palette: palette, image: image)
         }
@@ -348,7 +348,7 @@ struct CatalogSheet: View {
                 Spacer()
                 if (season.episodes.isEmpty || season.episodes.contains(where: \.isMissing)) {
                     Button("Last ned sesongen") { choose() }.buttonStyle(.bordered)
-                } else if PhoneMetrics.isPhone {
+                } else if PhoneMetrics.isMobile {
                     Button("Finn utgivelser") { choose(manual: true) }.buttonStyle(.bordered)
                 }
             }
@@ -364,7 +364,7 @@ struct CatalogSheet: View {
                             Text(ep.overview ?? "").lineLimit(2).foregroundStyle(.secondary)
                         }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }.buttonStyle(.plain)
-                    if ep.hasAired && PhoneMetrics.isPhone && (!ep.status.canRequest || ep.libraryItemId != nil) {
+                    if ep.hasAired && PhoneMetrics.isMobile && (!ep.status.canRequest || ep.libraryItemId != nil) {
                         Button { choose(ep.episodeNumber, manual: true) } label: {
                             Image(systemName: "magnifyingglass").frame(width: 44, height: 44)
                         }.buttonStyle(.plain).accessibilityLabel("Finn utgivelser for " + ep.code)
@@ -393,7 +393,7 @@ struct CatalogSheet: View {
             let result: ArrShowDetail = try await model.api.get(path, query: [.init(name: "season", value: String(number ?? -1))])
             guard !Task.isCancelled, selected == number else { return }
             seasons = result.seasons.filter { $0.seasonNumber > 0 } + result.seasons.filter { $0.seasonNumber == 0 }
-            if PhoneMetrics.isPhone && selected == nil { selected = seasons.first?.seasonNumber }
+            if PhoneMetrics.isMobile && selected == nil { selected = seasons.first?.seasonNumber }
             if prepare && season?.episodes.isEmpty == true { message = "Sonarr henter episodene. Prøv igjen om litt." }
         } catch { if !Task.isCancelled { message = error.localizedDescription } }
     }
@@ -509,7 +509,7 @@ private struct ReleaseResults: View {
 
     var body: some View {
         let rows = visible
-        if PhoneMetrics.isPhone {
+        if PhoneMetrics.isMobile {
             phoneResults(rows)
         } else if results.isEmpty {
             Text("Ingen utgivelser funnet")

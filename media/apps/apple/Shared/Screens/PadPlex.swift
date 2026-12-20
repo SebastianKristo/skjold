@@ -37,14 +37,6 @@ struct PadTintBackground: View {
     }
 }
 
-/// Hvor langt toppen av detaljsiden er rullet (negativ når den er rullet opp).
-struct PadScrollOffsetKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    /// Det minste tallet vinner. Søsken uten verdi bidrar med standardverdien 0. Med «siste vinner» overskrev
-    /// seksjonene under hodet verdien fra hodet med 0, og navnet øverst kom aldri fram (personsiden, 1.12.2026).
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = min(value, nextValue()) }
-}
-
 // MARK: - Nylig lagt til (Plex-gruppering)
 
 /// Ett kort i «Nylig lagt til»: en episode («S2 • E8» + episodetittelen), en hel sesong («Sesong 3») eller en film
@@ -376,10 +368,9 @@ struct PadSearchContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if phone { searchControls.padding(.bottom, 16) }
+            searchControls.padding(.bottom, 16)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if !phone { searchControls }
                     if trimmed.isEmpty {
                         suggestions
                     } else {
@@ -394,7 +385,7 @@ struct PadSearchContent: View {
         .task(id: trimmed) { await search() }
         .task { await loadPopular() }
         .task {
-            if phone && genres.isEmpty {
+            if genres.isEmpty {
                 let items = (try? await model.api.genres(type: "movie")) ?? []
                 genres = items.sorted { ($0.count ?? 0) > ($1.count ?? 0) }
             }
@@ -448,7 +439,7 @@ struct PadSearchContent: View {
                 .scrollClipDisabled()
                 .padding(.top, 15)
             }
-            if phone && scope == .media {
+            if scope == .media {
                 if !popular.isEmpty {
                     gridSection("Populære søk") {
                         ForEach(popular) { item in
@@ -475,20 +466,6 @@ struct PadSearchContent: View {
             } else if scope == .people {
                 Text("Søk etter skuespillere og andre medvirkende.")
                     .foregroundStyle(.secondary).padding(.horizontal, PhoneMetrics.gutter).padding(.top, 28)
-            } else if !popular.isEmpty {
-                Text("Populære søk")
-                    .font(heading)
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.leading, inset)
-                    .padding(.top, history.isEmpty ? 36 : 28)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 31) {
-                        ForEach(popular) { PadPosterCard(item: $0) }
-                    }
-                    .padding(.horizontal, PhoneMetrics.gutter)
-                }
-                .scrollClipDisabled()
-                .padding(.top, 7)
             }
         }
     }
