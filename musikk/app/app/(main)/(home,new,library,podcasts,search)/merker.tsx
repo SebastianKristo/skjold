@@ -1,5 +1,6 @@
+import { Picker } from '@react-native-picker/picker';
 import { useState } from 'react';
-import { Modal, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Modal, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { api } from '../../../src/api';
 import { Pressable } from '../../../src/components/Trykk';
@@ -23,9 +24,12 @@ export default function Merker() {
 
   const [velger, vis] = useState<number | null>(null);
   const aaret = velger ?? år;
+  const [utkast, settUtkast] = useState(måned);
+  const maks = aaret === now.getFullYear() ? now.getMonth() + 1 : 12;
+  const valgtMaaned = Math.min(utkast, maks);
   const velgMaaned = (n: number) => { velg(n); vis(null); };
   const knapp = <Pressable style={s.knapp} accessibilityRole="button" accessibilityLabel={'Velg måned, ' + periode}
-    accessibilityState={{ expanded: velger !== null }} onPress={() => vis(år)}>
+    accessibilityState={{ expanded: velger !== null }} onPress={() => { settUtkast(måned); vis(år); }}>
     <T weight="semibold" size={14} numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1 }}>
       {dato.toLocaleDateString('nb-NO', { month: 'short', year: 'numeric' })}
     </T>
@@ -37,30 +41,57 @@ export default function Merker() {
       <View style={s.bak}>
         <Pressable style={StyleSheet.absoluteFill} accessible={false} onPress={() => vis(null)} />
         <View style={s.ark} accessibilityViewIsModal onAccessibilityEscape={() => vis(null)}>
-          <View style={s.rad}>
-            <IconButton icon="back" label="Forrige år" onPress={aaret > 2000 ? () => vis(aaret - 1) : undefined}
-              color={aaret > 2000 ? colors.text : colors.line} />
-            <T size={20} weight="bold" accessibilityRole="header">{aaret}</T>
-            <IconButton icon="chevronRight" label="Neste år" onPress={aaret < now.getFullYear() ? () => vis(aaret + 1) : undefined}
-              color={aaret < now.getFullYear() ? colors.text : colors.line} />
-          </View>
-          <ScrollView contentContainerStyle={s.rutenett}>
-            {Array.from({ length: 12 }, (_, i) => {
-              const n = (now.getFullYear() - aaret) * 12 + now.getMonth() - i;
-              const valgt = n === offset;
-              const navn = new Date(aaret, i, 1).toLocaleDateString('nb-NO', { month: 'long' });
-              return <Pressable key={i} accessibilityRole="button" accessibilityLabel={navn + ' ' + aaret}
-                accessibilityState={{ selected: valgt, disabled: n < 0 }} disabled={n < 0}
-                style={[s.maaned, valgt && { backgroundColor: colors.gold }]} onPress={() => velgMaaned(n)}>
-                <T size={13} weight="semibold" color={valgt ? colors.bg : n < 0 ? colors.textFaint : colors.text}
-                  style={{ textTransform: 'capitalize' }} numberOfLines={1} adjustsFontSizeToFit>{navn}</T>
-              </Pressable>;
-            })}
-          </ScrollView>
-          <View style={s.rad}>
-            <Pressable accessibilityRole="button" style={s.valg} onPress={() => velgMaaned(0)}><T weight="bold" color={colors.gold}>Denne måneden</T></Pressable>
-            <Pressable accessibilityRole="button" style={s.valg} onPress={() => vis(null)}><T weight="medium">Lukk</T></Pressable>
-          </View>
+          {Platform.OS === 'ios' ? <>
+            <View style={s.rad}>
+              <Pressable accessibilityRole="button" style={s.valg} onPress={() => vis(null)}><T>Avbryt</T></Pressable>
+              <Pressable accessibilityRole="button" style={s.valg}
+                onPress={() => velgMaaned((now.getFullYear() - aaret) * 12 + now.getMonth() + 1 - valgtMaaned)}>
+                <T weight="bold" color={colors.gold}>Ferdig</T>
+              </Pressable>
+            </View>
+            <View style={s.rad}>
+              <Picker accessibilityLabel="Måned" style={{ flex: 1.6 }} itemStyle={{ color: colors.text, fontSize: 20, height: 162 }}
+                selectedValue={valgtMaaned} onValueChange={n => settUtkast(n)}>
+                {Array.from({ length: maks }, (_, i) => {
+                  const navn = new Date(aaret, i, 1).toLocaleDateString('nb-NO', { month: 'long' });
+                  return <Picker.Item key={i} label={navn[0].toUpperCase() + navn.slice(1)} value={i + 1} />;
+                })}
+              </Picker>
+              <Picker accessibilityLabel="År" style={{ flex: 1 }} itemStyle={{ color: colors.text, fontSize: 20, height: 162 }}
+                selectedValue={aaret} onValueChange={n => vis(n)}>
+                {Array.from({ length: now.getFullYear() - 1999 }, (_, i) =>
+                  <Picker.Item key={i} label={String(2000 + i)} value={2000 + i} />)}
+              </Picker>
+            </View>
+            <Pressable accessibilityRole="button" style={[s.valg, { alignSelf: 'center' }]} onPress={() => velgMaaned(0)}>
+              <T weight="semibold" color={colors.gold}>Denne måneden</T>
+            </Pressable>
+          </> : <>
+            <View style={s.rad}>
+              <IconButton icon="back" label="Forrige år" onPress={aaret > 2000 ? () => vis(aaret - 1) : undefined}
+                color={aaret > 2000 ? colors.text : colors.line} />
+              <T size={20} weight="bold" accessibilityRole="header">{aaret}</T>
+              <IconButton icon="chevronRight" label="Neste år" onPress={aaret < now.getFullYear() ? () => vis(aaret + 1) : undefined}
+                color={aaret < now.getFullYear() ? colors.text : colors.line} />
+            </View>
+            <ScrollView contentContainerStyle={s.rutenett}>
+              {Array.from({ length: 12 }, (_, i) => {
+                const n = (now.getFullYear() - aaret) * 12 + now.getMonth() - i;
+                const valgt = n === offset;
+                const navn = new Date(aaret, i, 1).toLocaleDateString('nb-NO', { month: 'long' });
+                return <Pressable key={i} accessibilityRole="button" accessibilityLabel={navn + ' ' + aaret}
+                  accessibilityState={{ selected: valgt, disabled: n < 0 }} disabled={n < 0}
+                  style={[s.maaned, valgt && { backgroundColor: colors.gold }]} onPress={() => velgMaaned(n)}>
+                  <T size={13} weight="semibold" color={valgt ? colors.bg : n < 0 ? colors.textFaint : colors.text}
+                    style={{ textTransform: 'capitalize' }} numberOfLines={1} adjustsFontSizeToFit>{navn}</T>
+                </Pressable>;
+              })}
+            </ScrollView>
+            <View style={s.rad}>
+              <Pressable accessibilityRole="button" style={s.valg} onPress={() => velgMaaned(0)}><T weight="bold" color={colors.gold}>Denne måneden</T></Pressable>
+              <Pressable accessibilityRole="button" style={s.valg} onPress={() => vis(null)}><T weight="medium">Lukk</T></Pressable>
+            </View>
+          </>}
         </View>
       </View>
     </Modal>

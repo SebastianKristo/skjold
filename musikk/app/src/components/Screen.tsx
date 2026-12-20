@@ -79,7 +79,7 @@ function useTopGuard() {
 
 /** Felles side: stor tittel, valgfri tilbakeknapp og handlinger, rullbart innhold. */
 export function Screen({
-  title, back, actions, items, search, brand, bleed, children, onRefresh, refreshing = false, scroll = true, scrollEnabled = true, hideHeader = false, headerField, pinned, rulleflate: Rulleflate = ScrollView,
+  title, back, actions, items, search, brand, bleed, children, onRefresh, refreshBackground, refreshing = false, scroll = true, scrollEnabled = true, hideHeader = false, headerField, pinned, rulleflate: Rulleflate = ScrollView,
 }: {
   title?: string;
   /** Hjem: logo til venstre og varsler/Recap/profil til høyre (som YT Music). */
@@ -93,6 +93,7 @@ export function Screen({
   children: ReactNode;
   onRefresh?: () => void;
   refreshing?: boolean;
+  refreshBackground?: ReactElement | null;
   scroll?: boolean;
   scrollEnabled?: boolean;
   /** Skjul navigasjonslinjen helt (Søk mens du skriver: feltet ligger rett under statuslinjen). */
@@ -118,7 +119,8 @@ export function Screen({
   // Android: plass til tastaturet under feltene (iOS ordner det selv med automaticallyAdjustKeyboardInsets).
   const kbAndroid = useKeyboardHeight();
   const guard = useTopGuard();
-  const refresh = onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} /> : undefined;
+  const refresh = onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh}
+    progressViewOffset={refreshBackground ? insets.top : 0} tintColor={refreshBackground ? '#fff' : colors.accent} /> : undefined;
 
   if (bleed) {
     // Album, spillelister, artister og topplister: innholdet (farge/bilde) går helt til toppen.
@@ -126,6 +128,7 @@ export function Screen({
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         {NATIVE_TABS ? <Stack.Screen options={{ headerShown: false }} /> : null}
+        {refreshBackground}
         <ScrollView scrollEnabled={scrollEnabled} onScroll={noteScroll} scrollEventThrottle={50} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
           style={{ flex: 1 }}
           contentInsetAdjustmentBehavior="never"
@@ -133,7 +136,7 @@ export function Screen({
           scrollIndicatorInsets={{ bottom: bottomInset }}
           refreshControl={refresh}
         >
-          <View style={fill}>{children}</View>
+          <View style={[fill, refreshBackground && { backgroundColor: colors.bg }]}>{children}</View>
         </ScrollView>
         {/* iPad: på samme linje som fanelinja øverst (som Musikk-appen), ikke under den. */}
         <View style={[s.floatBar, { top: PAD && NATIVE_TABS ? (initialWindowMetrics?.insets.top ?? 24) + 6 : insets.top + 6 }, wide && !NATIVE_TABS && { top: 14, left: sidebarHidden ? 64 : margin.total, right: margin.total }]} pointerEvents="box-none">
