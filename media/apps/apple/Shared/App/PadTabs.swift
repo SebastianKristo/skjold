@@ -6,8 +6,8 @@ import SwiftUI
 // Skjold-gull tekst (`.tint`), søk (forstørrelsesglasset) og en «›» når fanene ikke får plass.
 //
 // Ingen sidepanel (eierens ønske etter TestFlight 3.12.2026: «den skal ikke ha sidebar»): ingen sidepanelknapp og ingen
-// `.sidebarAdaptable`. Se sammen, Nedlastinger og Innstillinger ligger under profilbildet oppe til høyre, som før
-// systemfanelinjen, og åpnes som ark (PhoneHeaderActions og PartyPresenter). Hopp til `.downloads`, `.settings` eller
+// `.sidebarAdaptable`. Se sammen og Innstillinger ligger under profilbildet oppe til høyre, som før
+// systemfanelinjen, og åpnes som ark (PhoneHeaderActions og PartyPresenter). Hopp til `.settings` eller
 // `.party` fra andre steder i appen (for eksempel «Gå til nedlastinger») blir de samme arkene.
 //
 // Alt står på én rad, som før (eierens ønske 3.12.2026): logoen til venstre, fanelinjen i midten og ikonkapselen og
@@ -22,11 +22,11 @@ import SwiftUI
 /// Fanene i fanelinjen. «Direkte-TV» står mellom Serier og Kalender når serveren har kanaler (som på web, eierens ønske
 /// 2.12.2026). Søk er en egen fane til høyre (`Tab(role: .search)`).
 enum PadTabItems {
-    static let bar: [AppTab] = [.home, .movies, .shows, .calendar]
+    static let bar: [AppTab] = [.home, .movies, .shows, .downloads, .calendar]
 
     @MainActor
     static func bar(_ model: AppModel) -> [AppTab] {
-        model.liveTVEnabled ? [.home, .movies, .shows, .livetv, .calendar] : bar
+        model.liveTVEnabled ? [.home, .movies, .shows, .livetv, .downloads, .calendar] : bar
     }
 }
 
@@ -35,7 +35,7 @@ struct PadTabsView: View {
     @Environment(AppModel.self) private var model
     /// Smal iPad (stående): fanelinjen tar det meste av raden, så raden ved siden av viser færre ting (PadTopRow).
     @State private var narrow = false
-    /// Nedlastinger og Innstillinger når noe i appen hopper dit (`model.selectedTab = .downloads`).
+    /// Innstillinger når noe i appen hopper dit (`model.selectedTab = .settings`).
     @State private var moreSheet: PhoneSheet?
 
     var body: some View {
@@ -50,7 +50,7 @@ struct PadTabsView: View {
         .environment(\.padNarrowBar, narrow)
         .onGeometryChange(for: Bool.self) { $0.size.width < 1100 } action: { narrow = $0 }
         .onAppear {
-            // Ved oppstart åpnes ingen ark: et eldre lagret valg (Nedlastinger, Innstillinger) blir Hjem
+            // Ved oppstart åpnes ingen ark: et eldre lagret valg (Innstillinger) blir Hjem
             let resolved = PadTabsView.resolve(model.selectedTab, liveTV: model.liveTVEnabled)
             if resolved != model.selectedTab { model.selectedTab = resolved }
         }
@@ -64,10 +64,9 @@ struct PadTabsView: View {
     private func resolveSelection(from previous: AppTab) {
         let tab = model.selectedTab
         switch tab {
-        case .downloads, .settings, .party:
+        case .settings, .party:
             model.selectedTab = PadTabsView.isTab(previous, liveTV: model.liveTVEnabled) ? previous : .home
             switch tab {
-            case .downloads: moreSheet = .downloads
             case .settings: moreSheet = .settings
             default: PartySession.shared.show()
             }
@@ -81,7 +80,7 @@ struct PadTabsView: View {
         switch tab {
         case .libraries: .movies
         case .livetv: liveTV ? .livetv : .home
-        case .downloads, .settings, .party, .discover: .home
+        case .settings, .party, .discover: .home
         default: tab
         }
     }
@@ -152,6 +151,11 @@ private struct PadTabPage: View {
         switch tab {
         case .movies: LibraryView(kind: .movies).modifier(PadTabChrome())
         case .shows: LibraryView(kind: .shows).modifier(PadTabChrome())
+        case .downloads:
+            DemoGate(title: "Nedlastinger", systemImage: tab.symbol) { PhoneServerDownloads() }
+                .scrollContentBackground(.hidden)
+                .padding(.top, 14)
+                .modifier(PadTabChrome())
         case .calendar: CalendarView()
         case .livetv: LiveTVScreen().modifier(PadTabChrome())
         default: PhoneHomeView()

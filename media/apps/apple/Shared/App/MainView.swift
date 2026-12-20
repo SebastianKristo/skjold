@@ -107,7 +107,7 @@ struct TabRoot<Content: View>: View {
             content
                 #if os(iOS)
                 // Gjenopprett fanelinjen også etter et interaktivt sveip ut av en detaljside.
-                .toolbar(routeTab != nil && PhoneMetrics.isPhone && pathBinding.wrappedValue.isEmpty
+                .toolbar(routeTab != nil && pathBinding.wrappedValue.isEmpty
                          ? .visible : .automatic, for: .tabBar)
                 #endif
                 .navigationDestination(for: Route.self) { route in
@@ -194,7 +194,7 @@ private struct CompactTabs: View {
     @Environment(AppModel.self) private var model
 
     private static var tabs: [AppTab] {
-        PhoneMetrics.isPhone ? [.home, .movies, .shows, .downloads, .calendar] : [.home, .movies, .shows, .calendar]
+        [.home, .movies, .shows, .downloads, .calendar]
     }
 
     var body: some View {

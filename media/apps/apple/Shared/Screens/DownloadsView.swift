@@ -43,11 +43,7 @@ struct DownloadsView: View {
 
     var body: some View {
         #if os(iOS)
-        if PhoneMetrics.isPhone {
-            deviceList.navigationTitle("På enheten").navigationBarTitleDisplayMode(.inline)
-        } else {
-            standardDownloads
-        }
+        deviceList.navigationTitle("På enheten").navigationBarTitleDisplayMode(.inline)
         #else
         standardDownloads
         #endif

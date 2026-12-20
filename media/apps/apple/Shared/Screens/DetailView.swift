@@ -496,10 +496,17 @@ struct DetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 AnyView(padHeader(d))
-                    .background(alignment: .top) {
-                        GeometryReader { geo in
-                            Color.clear.preference(key: PadScrollOffsetKey.self, value: geo.frame(in: .named("padDetail")).minY)
+                    .onGeometryChange(for: ScrollZone.self) { geo in
+                        let y = geo.frame(in: .named("padDetail")).minY
+                        if y > PhoneDetailMetrics.dismissPull { return .armed }
+                        if y < -(PadMetrics.titleBlockBottom - 40) { return .scrolled }
+                        return .top
+                    } action: { zone in
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                            padScrolled = zone == .scrolled
                         }
+                        phonePullArmed = zone == .armed
+                        if #unavailable(iOS 18), zone == .armed { dismissFromPull() }
                     }
                 AnyView(padSections(d))
                     .padding(.top, PadMetrics.section)
@@ -507,12 +514,8 @@ struct DetailView: View {
             .padding(.bottom, 60)
         }
         .coordinateSpace(name: "padDetail")
-        .onPreferenceChange(PadScrollOffsetKey.self) { offset in
-            let scrolled = offset < -(PadMetrics.titleBlockBottom - 40)
-            if scrolled != padScrolled {
-                withAnimation(.easeInOut(duration: 0.2)) { padScrolled = scrolled }
-            }
-        }
+        .modifier(PullToDismissRelease(armed: phonePullArmed) { dismissFromPull() })
+        .sensoryFeedback(.impact(weight: .light), trigger: phonePullArmed) { _, armed in armed }
         .skjoldSoftScrollEdge()
         .ignoresSafeArea(edges: .top)
         .environment(\.layout, padLayout)
@@ -1945,9 +1948,10 @@ struct DetailView: View {
                 if entry == nil { downloadTarget = d.summary }
                 else {
                     #if os(iOS)
-                    if PhoneMetrics.isPhone { showDeviceDownloads = true; return }
-                    #endif
+                    showDeviceDownloads = true
+                    #else
                     model.selectedTab = .downloads
+                    #endif
                 }
             } label: {
                 if let entry, entry.state == .downloading || entry.state == .preparing {

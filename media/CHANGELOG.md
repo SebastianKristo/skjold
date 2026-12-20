@@ -5,6 +5,9 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 20.12.2026
+- På iPad åpnes Mine lister i fullskjerm med et rutenett som tilpasser seg bredden. Filmer og Serier har en myk overgang under fanelinjen.
+- iPad får sveipbar kalender, fast søkefelt, Nedlastinger i fanelinjen og lokale nedlastinger under Innstillinger → På enheten. Dra ned for å lukke detaljsiden. Video starter i landskap i fullskjerm.
+- På iPhone ruller kalenderlisten bak den flytende fanelinjen. Siste rad kan rulles helt opp over knappene.
 - Android viser Filmer og Serier med servernavn ved siden av toppknappene. Fanene og søk gir lett vibrasjon, og Cast viser enhetslisten og tilkoblingsstatus.
 - På Android kan du sveipe mellom uker, dra ned for måneden og trykke på en dato for dagens utgivelser. Serienavnet åpner serien og episoderaden åpner episoden når de finnes i biblioteket.
 - Android har egne treff for personer, snarvei til lokale nedlastinger i innstillingene og avspilling som venter på liggende skjerm på mobil.
