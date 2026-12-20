@@ -110,7 +110,7 @@ ${knapp("start","Til innlogging")}${knapp("reset","Tilbakestill passord")}${knap
 ${knapp("mangler","Jeg har ikke fått koden")}${knapp("passord","Brukernavn og passord")}${knapp("qr","QR-kode")}
 ${epostLenke ? `<a class="row" href="${epostLenke}">Logg inn med e-postkode</a>` : ""}</div>
 <div id="qr" hidden><h1>Skann med telefonen</h1>
-<p>Skann koden med telefonen. Skriv inn de seks sifrene på telefonen og godkjenn. Koden gjelder i to minutter.</p>
+<p>Skann koden med telefonen. Velg samme kode i Skjold Musikk. I nettleseren skriver du inn sifrene. Koden gjelder i to minutter.</p>
 <svg id="ruter" class="qr" style="background:white;aspect-ratio:1" role="img" aria-label="Skann med telefonens kamera"></svg>
 <b id="sifre" class="center" style="display:block;margin:10px;font-size:20px;letter-spacing:2px"></b>
 <button class="primary" id="bekreftQr" hidden></button><button class="primary" id="nyQr" hidden>Hent ny QR-kode</button>
@@ -156,7 +156,7 @@ async function visQr(){
   if(qrAktiv!==forsok)return;
   const svg=$('ruter'), sti=document.createElementNS(svg.namespaceURI,'path');
   svg.setAttribute('viewBox','0 0 '+bilde.n+' '+bilde.n);
-  sti.setAttribute('d',bilde.d);svg.append(sti);$('sifre').textContent=kode;
+  sti.setAttribute('d',bilde.d);svg.append(sti);$('sifre').textContent=kode.slice(0,3)+' '+kode.slice(3);
   for(let i=0;i<42;i++){
    await new Promise(ok=>setTimeout(ok,3000));
    if(qrAktiv!==forsok)return;

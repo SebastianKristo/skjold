@@ -951,10 +951,16 @@ async function qrApi(req, env, url, ctx) {
   if (sti === "/qr/start") {
     const id = b64url(crypto.getRandomValues(new Uint8Array(24)));
     const hemmelig = b64url(crypto.getRandomValues(new Uint8Array(32)));
-    const kode = String(tilfeldigTall(0, 999999)).padStart(6, "0");
+    // Faste valg for hele forespørselen, også ved ny skanning. Kun bekreftet appøkt får listen.
+    const valg = [];
+    while (valg.length < 3) {
+      const v = String(tilfeldigTall(0, 999999)).padStart(6, "0");
+      if (!valg.includes(v)) valg.push(v);
+    }
+    const kode = valg[tilfeldigTall(0, valg.length - 1)];
     const bilde = qrPath(url.origin + "/inn/qr?qr=" + id);
     await intern(qrObjekt(env, id), "/qr/start", {
-      ...enhetsnavn(req), bevis: await sha256hex(hemmelig), tall: await oktSign(env, "qr|" + id + "|" + kode),
+      ...enhetsnavn(req), valg, bevis: await sha256hex(hemmelig), tall: await oktSign(env, "qr|" + id + "|" + kode),
     });
     return json({ id, hemmelig, kode, bilde });
   }
@@ -2511,11 +2517,15 @@ export class Konto extends DurableObject {
       return json({ ok: true });
     }
     if (!r || r.ut <= Date.now()) return qrUtlopt();
+    if (sti === "/qr/app-info" && !r.epost) {
+      if (r.valg && !r.vistValg) await st.put("qr", { ...r, vistValg: true });
+      return json({ navn: r.navn, sted: r.sted, valg: r.valg });
+    }
     if (sti === "/qr/info" && !r.epost) return json({ navn: r.navn, sted: r.sted });
     if (sti === "/qr/svar" && !r.epost) {
       if (b.avvis) { await st.delete("qr"); return json({ ok: true }); }
       if (!likTid(b.tall, r.tall)) {
-        if (++r.feil >= 3) await st.delete("qr");
+        if (r.vistValg || ++r.feil >= 3) await st.delete("qr");
         else await st.put("qr", r);
         return feil(400, "Koden stemmer ikke. Kontroller den andre skjermen.");
       }
@@ -4643,7 +4653,7 @@ async function oidcApp(req, env, url, iss) {
     const mobil = await (await intern(k, "/okt/sjekk", { sid: s.fam.sid })).json();
     if (!mobil.finnes || !mobil.bekreftet) return feil(403, "Bekreft innloggingen på telefonen først.");
     const obj = qrObjekt(env, b.id);
-    if (b.handling === "info") return intern(obj, "/qr/info", {});
+    if (b.handling === "info") return intern(obj, "/qr/app-info", {});
     const avvis = b.handling === "avvis";
     if (!avvis && (b.handling !== "godkjenn" || typeof b.kode !== "string" || !/^\d{6}$/.test(b.kode)))
       return feil(400, "Skriv inn seks sifre.");
