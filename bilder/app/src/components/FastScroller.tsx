@@ -10,7 +10,7 @@ import { draAndel, lagFrameKo } from '../rulling';
 import { colors, oppsett, space } from '../theme';
 import { Glass, hasLiquidGlass } from './Glass';
 import { Icon } from './Icon';
-import { ipadOppsettMulig } from './layout';
+import { androidOppsett, ipadOppsettMulig } from './layout';
 import { T } from './ui';
 
 // Rask rullefelt til høyre i tidslinjen: dra i håndtaket for å hoppe gjennom årene.
@@ -486,10 +486,15 @@ function TouchScroller({ mobil, marks, scrollY, contentHeight, viewportHeight, t
       ) : null}
       <View ref={strip} onLayout={mobil ? undefined : mal} style={s.strip} pointerEvents={mobil ? 'none' : 'auto'} {...(mobil ? {} : pan.panHandlers)} accessibilityRole={mobil ? undefined : 'adjustable'} accessibilityLabel={mobil ? undefined : `Rullefelt, ${label}`}>
         {synlig || !hasLiquidGlass ? <Reanimated.View pointerEvents="none" style={[s.thumb, { top: mobil ? 0 : thumbY }, bevegelse]}>
-          <Glass style={s.thumbGlass} klipp={false} synlig={synlig} strong>
+          {androidOppsett ? (
+            <View style={[s.thumbGlass, { borderRadius: THUMB / 2, backgroundColor: '#333337', gap: 6, elevation: 4 }]}>
+              <View style={s.pil} />
+              <View style={[s.pil, { transform: [{ rotate: '180deg' }] }]} />
+            </View>
+          ) : <Glass style={s.thumbGlass} klipp={false} synlig={synlig} strong>
             <Icon name="chevronUp" size={14} color={colors.text} strokeWidth={3.5} />
             <View style={{ marginTop: -4 }}><Icon name="chevronDown" size={14} color={colors.text} strokeWidth={3.5} /></View>
-          </Glass>
+          </Glass>}
         </Reanimated.View> : null}
       </View>
       {mobil && synlig ? <MobilGrep uiY={uiY} spor={mobil} bane={bane} maks={maxScroll} label={label} start={start} stopp={stopp} /> : null}
@@ -524,6 +529,7 @@ const s = StyleSheet.create({
   strip: { position: 'absolute', right: 0, top: 0, bottom: 0, width: STRIP },
   // Den runde glasskanten fortsetter utenfor skjermen. Hele trefflaten er innenfor.
   thumb: { position: 'absolute', right: -17, width: THUMB, height: THUMB },
+  pil: { width: 0, height: 0, borderLeftWidth: 5, borderRightWidth: 5, borderBottomWidth: 5, borderColor: 'transparent', borderBottomColor: '#a0a0a3' },
   thumbGlass: { width: THUMB, height: THUMB, paddingRight: 7, alignItems: 'center', justifyContent: 'center' },
   year: { position: 'absolute', right: 72 },
   yearGlass: { paddingHorizontal: 10, height: 23, justifyContent: 'center' },

@@ -1,5 +1,5 @@
 import Animated, { interpolateColor, useAnimatedStyle } from 'react-native-reanimated';
-import { BackupPanel, harPanel, PANEL, useBackupPanel } from '../../../src/components/BackupPanel';
+import { BackupPanel, harPanel, useBackupPanel } from '../../../src/components/BackupPanel';
 import { useFarger } from '../../../src/Palett';
 import { useState } from 'react';
 import { ipadTopp } from '../../../src/sidepanelLogikk';
@@ -28,7 +28,7 @@ import { Empty, ErrorView, IconButton, Loading, T } from '../../../src/component
 import { useBildetoppen, useRutenettvalg } from '../../../src/grid';
 import { count } from '../../../src/format';
 import { useApiVersion, useIsWide } from '../../../src/hooks';
-import { select, useSelection } from '../../../src/store';
+import { select, useVelgModus } from '../../../src/store';
 import { colors, oppsett, space } from '../../../src/theme';
 import { useTimeline } from '../../../src/timeline';
 import { useToppfelt, useToppfeltAktiv } from '../../../src/toppfelt';
@@ -63,7 +63,7 @@ export default function Photos() {
   const [plus, setPlus] = useState(false);
   const [meny, setMeny] = useState(false);
   const valg = useRutenettvalg();
-  const sel = useSelection();
+  const velger = useVelgModus();
   useApiVersion();
   // iPad: «Bibliotek», antallet, Velg, «⋯», varsler og profilbildet står i toppfeltet til skallet.
   const toppfelt = useToppfeltAktiv();
@@ -71,25 +71,26 @@ export default function Photos() {
   const topPad = toppfelt ? ipadTopp(width, false).hoyde : sidebar ? space.sm : insets.top;
   // På web står ikke backup-pillen der, og da trengs nesten ingen rad.
   const headH = toppfelt ? (Platform.OS === 'web' ? space.sm : HEAD_TOPPFELT) : ipad ? HEAD_BRED : HEAD_H;
-  const panel = useBackupPanel(sel.active);
+  const panel = useBackupPanel(velger);
   const { andel } = panel;
   const bakgrunn = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(andel.value, [0, 1], [colors.bg, colors.card2]),
   }));
   const rund = useAnimatedStyle(() => ({ borderTopLeftRadius: 28 * andel.value, borderTopRightRadius: 28 * andel.value, paddingTop: 16 * andel.value }));
-  const topH = topPad + headH + memoriesHeight(wide) + (panel.aapen ? PANEL : 0);
+  const topH = topPad + headH + memoriesHeight(wide) + (panel.aapen ? panel.hoyde : 0);
   const antall = t.buckets.reduce((n, b) => n + b.count, 0);
   const antallLinje = antallTekst(antall, STANDARD, count);
   useToppfelt(toppfelt ? {
     tittel: 'Bibliotek',
     undertittel: t.buckets.length ? antallLinje : undefined,
-    velg: { aktiv: sel.active, onPress: () => (sel.active ? select.clear() : select.start()) },
+    velg: { aktiv: velger, onPress: () => (velger ? select.clear() : select.start()) },
     ikoner: [{ icon: 'rutenettValg', label: 'Valg for rutenettet', onPress: () => setMeny(true), aktiv: meny }],
     fri: (
       <View style={s.buttons}>
         <Notifications glass onOpen={() => setPlus(false)} />
         <Pressable onPress={() => router.navigate('/innstillinger' as never)} accessibilityRole="button" accessibilityLabel="Konto og innstillinger">
           <MeAvatar size={KNAPP_H} />
+              {panel.laster ? <View pointerEvents="none" style={s.opplasting}><Icon name="upload" size={13} color="#162641" /></View> : null}
         </Pressable>
       </View>
     ),
@@ -119,6 +120,7 @@ export default function Photos() {
             <Notifications glass onOpen={() => setPlus(false)} />
             <Pressable onPress={() => router.navigate('/innstillinger' as never)} accessibilityRole="button" accessibilityLabel="Konto og innstillinger">
               <MeAvatar size={KNAPP_H} />
+              {panel.laster ? <View pointerEvents="none" style={s.opplasting}><Icon name="upload" size={13} color="#162641" /></View> : null}
             </Pressable>
           </View>
         ) : null}
@@ -151,7 +153,7 @@ export default function Photos() {
         valg={ipad ? valg : undefined}
         emptyView={<Empty icon="photos" title="Ingen bilder ennå" text="Slå på backup fra telefonen, legg til et bibliotek på serveren, eller hent bildene fra Immich under Administrasjon." />}
       />
-      {ipad && !sel.active && !toppfelt ? (
+      {ipad && !velger && !toppfelt ? (
         // Samme senterlinje og høyde som de runde knappene i raden (som står midt i toppfeltet).
         <View style={[s.flyt, { top: topPad + (headH - KNAPP_H) / 2 }]} pointerEvents="box-none">
           <GlassKapsel hoyde={KNAPP_H}>
@@ -233,6 +235,7 @@ function BackupPill({ aapen, bytt }: { aapen: boolean; bytt: () => void }) {
 }
 
 const s = StyleSheet.create({
+  opplasting: { position: 'absolute', right: 0, bottom: 0, padding: 2, backgroundColor: '#a8c7fa', borderRadius: 10, borderWidth: 1, borderColor: colors.bg },
   head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: oppsett.margSmal, gap: space.sm, zIndex: 10 },
   // iPad: tittelen, minnene, overskriftene og rutenettet har samme marg (oppsett.marg), også kapselen til høyre.
   headBred: { paddingHorizontal: oppsett.marg },

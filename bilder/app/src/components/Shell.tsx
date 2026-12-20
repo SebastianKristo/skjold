@@ -14,7 +14,7 @@ import { useApiVersion, useIsWide, useQuery } from '../hooks';
 import { colors, fonts, sidepanelMal as sp, space } from '../theme';
 import { Wordmark } from './Brand';
 import { Icon, type IconName } from './Icon';
-import { select, useSelection } from '../store';
+import { select, useVelgModus } from '../store';
 import { createAlbum } from '../actions';
 import { sidepanel, kjenteFestede, useSidepanel } from '../sidepanel';
 import type { Album } from '../types';
@@ -128,7 +128,7 @@ const flyttFane = LinearTransition.duration(VARIGHET.middels).reduceMotion(Reduc
 
 /** Fanene på iOS. Ikonene er SF Symbols (fylte, som Apple anbefaler); egne ikoner brukes på Android og web. */
 export function NativeShell() {
-  const sel = useSelection();
+  const velger = useVelgModus();
   const path = usePathname();
   const searchOn = TABS[1].match(path);
   return (
@@ -137,7 +137,7 @@ export function NativeShell() {
         minimizeBehavior="onScrollDown"
         tintColor={colors.accent}
         // Fanelinja skjules mens du velger bilder, så handlingslinja får plassen.
-        hidden={sel.active}
+        hidden={velger}
       >
         <NativeTabs.Trigger name="(bilder)" disableAutomaticContentInsets listeners={{ tabPress: tilBildetoppen }}>
           <NativeTabs.Trigger.Icon sf="photo.on.rectangle.angled.fill" />
@@ -280,7 +280,7 @@ function AndroidSidemeny({ main, path, bredde }: { main: Nav[]; path: string; br
 function PhoneShell({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const path = usePathname();
-  const sel = useSelection();
+  const velger = useVelgModus();
   const { width, height } = useWindowDimensions();
   const skinne = android ? androidSidebredde(width - insets.left - insets.right, height) : 0;
   const plass = skinne ? skinne + insets.left + insets.right : 0;
@@ -291,10 +291,10 @@ function PhoneShell({ children }: { children: ReactNode }) {
     <View style={[{ flex: 1, backgroundColor: colors.bg }, skinne ? {
       paddingLeft: insets.left, paddingRight: insets.right, paddingTop: insets.top, backgroundColor: colors.card2,
     } : null]}>
-      {skinne && !sel.active ? <TopBar sidemeny /> : null}
+      {skinne ? <TopBar sidemeny /> : null}
       <View style={{ flex: 1, flexDirection: 'row' }}>
-        {skinne && !sel.active ? <AndroidSidemeny main={main} path={path} bredde={skinne} /> : null}
-        <View style={[{ flex: 1, marginLeft: sel.active ? skinne : 0 }, skinne ? { overflow: 'hidden' } : null]}>
+        {skinne ? <AndroidSidemeny main={main} path={path} bredde={skinne} /> : null}
+        <View style={[{ flex: 1 }, skinne ? { overflow: 'hidden' } : null]}>
           <SidebarLayout.Provider value={!!skinne}>
             <SidepanelPlass.Provider value={plass}>
               <BottomInset.Provider value={skinne ? insets.bottom : BAR_H + bottom + 14}>{children}</BottomInset.Provider>
@@ -302,7 +302,7 @@ function PhoneShell({ children }: { children: ReactNode }) {
           </SidebarLayout.Provider>
         </View>
       </View>
-      {sel.active || skinne ? null : android ? (
+      {velger || skinne ? null : android ? (
         <AndroidFaner main={main} search={search} path={path} bottom={bottom} />
       ) : (
         <View style={[s.dock, { bottom }]} pointerEvents="box-none" accessibilityRole="tablist">
