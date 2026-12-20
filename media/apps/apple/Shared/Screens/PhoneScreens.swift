@@ -1915,26 +1915,7 @@ struct CalendarView: View {
     var body: some View {
         ScrollViewReader { proxy in
             if PhoneMetrics.isPhone {
-                GeometryReader { geo in
-                    // Kalenderen og listen har hvert sitt sveipeområde i stående visning.
-                    let fixed = geo.size.height >= 540
-                    VStack(spacing: 16) {
-                        if fixed { weekCard(proxy) }
-                        ScrollView {
-                            VStack(spacing: 16) {
-                                if !fixed { weekCard(proxy) }
-                                releases
-                                    .padding(.vertical, 16)
-                                    .background(.white.opacity(0.065))
-                                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(.white.opacity(0.09)))
-                                    .padding(.horizontal, 12)
-                            }
-                            .padding(.bottom, 24)
-                        }
-                        .id(periodKey)
-                    }
-                }
+                CollapsingCalendar(period: periodKey, header: calendarHeader, dates: calendarDates(proxy), releases: releases)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 26) {
@@ -1978,32 +1959,46 @@ struct CalendarView: View {
 
     private func weekCard(_ proxy: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            // Not PhoneHeader: that adds the page gutter on top of the card's own padding (title got cut off)
-            HStack(alignment: .center, spacing: 8) {
-                if PhoneMetrics.isPhone {
-                    Button { setExpanded(!expanded) } label: {
-                        HStack(spacing: 5) {
-                            VStack(alignment: .leading, spacing: 0) {
-                                Text(selected.formatted(.dateTime.month(.wide).locale(Locale(identifier: "nb_NO"))).capitalized)
-                                    .font(.headline).lineLimit(1).minimumScaleFactor(0.7)
-                                Text(String(Self.calendar.component(.year, from: selected))).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption.bold())
+            calendarHeader
+            calendarDates(proxy)
+        }
+        .padding(.vertical, 16)
+        .padding(.horizontal, 10)
+        .skjoldGlass(cornerRadius: 30)
+        .contentShape(Rectangle())
+        .padding(.horizontal, 12)
+    }
+
+    private var calendarHeader: some View {
+        HStack(alignment: .center, spacing: 8) {
+            if PhoneMetrics.isPhone {
+                Button { setExpanded(!expanded) } label: {
+                    HStack(spacing: 5) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(selected.formatted(.dateTime.month(.wide).locale(Locale(identifier: "nb_NO"))).capitalized)
+                                .font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                            Text(String(Self.calendar.component(.year, from: selected))).font(.caption).foregroundStyle(.secondary)
                         }
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption.bold())
                     }
-                    .skjoldPlainButton()
-                    .accessibilityHint(expanded ? "Vis uke" : "Vis måned")
-                } else {
-                    Text(monthTitle).font(.sora(21, .semibold, relativeTo: .title2))
-                        .lineLimit(1).minimumScaleFactor(0.75).layoutPriority(1)
                 }
-                Spacer(minLength: 4)
-                if !PhoneMetrics.regular {
-                    PhoneHeaderActions(sheet: $sheet)
-                }
+                .skjoldPlainButton()
+                .accessibilityHint(expanded ? "Vis uke" : "Vis måned")
+            } else {
+                Text(monthTitle).font(.sora(21, .semibold, relativeTo: .title2))
+                    .lineLimit(1).minimumScaleFactor(0.75).layoutPriority(1)
             }
-            .padding(.horizontal, 8)
-            .padding(.top, PhoneMetrics.regular ? 8 : 2)
+            Spacer(minLength: 4)
+            if !PhoneMetrics.regular {
+                PhoneHeaderActions(sheet: $sheet)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.top, PhoneMetrics.regular ? 8 : 2)
+    }
+
+    private func calendarDates(_ proxy: ScrollViewProxy) -> some View {
+        VStack(spacing: 0) {
             if expanded {
                 monthGrid(proxy)
             } else {
@@ -2020,9 +2015,6 @@ struct CalendarView: View {
                 }
             }
         }
-        .padding(.vertical, 16)
-        .padding(.horizontal, 10)
-        .skjoldGlass(cornerRadius: 30)
         .contentShape(Rectangle())
         .highPriorityGesture(DragGesture(minimumDistance: 8, coordinateSpace: .global).onEnded { value in
             let x = value.translation.width, y = value.translation.height
@@ -2032,7 +2024,6 @@ struct CalendarView: View {
                 setExpanded(false)
             }
         }, including: expanded ? .all : .subviews)
-        .padding(.horizontal, 12)
     }
 
     private func monthGrid(_ proxy: ScrollViewProxy) -> some View {
@@ -2203,6 +2194,55 @@ struct CalendarView: View {
         days = result?.days ?? []
         loadFailed = result == nil
         loading = false
+    }
+}
+
+/// Fast innholdsmarg under rulling hindrer at kortet flytter listen når det krymper.
+private struct CollapsingCalendar<Header: View, Dates: View, Releases: View>: View {
+    let period: String
+    let header: Header
+    let dates: Dates
+    let releases: Releases
+    @State private var headerHeight: CGFloat = 42
+    @State private var dateHeight: CGFloat = 96
+    @State private var hiddenHeight: CGFloat = 0
+
+    var body: some View {
+        ScrollView {
+            releases
+                .padding(.vertical, 16)
+                .background(.white.opacity(0.065))
+                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(.white.opacity(0.09)))
+                .padding(.horizontal, 12)
+                .padding(.top, dateHeight + 16)
+                .padding(.bottom, 24)
+                .onGeometryChange(for: CGFloat.self) { geo in
+                    min(dateHeight, max(0, -geo.frame(in: .named("calendarList")).minY))
+                } action: { hiddenHeight = $0 }
+        }
+        .coordinateSpace(name: "calendarList")
+        .id(period)
+        .onChange(of: period) { _, _ in hiddenHeight = 0 }
+        .padding(.top, headerHeight + 32)
+        .overlay(alignment: .top) {
+            VStack(spacing: 0) {
+                header.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
+                dates
+                    .padding(.top, 16)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dateHeight = $0 }
+                    .frame(height: max(0, dateHeight - hiddenHeight), alignment: .bottom)
+                    .clipped()
+                    .contentShape(Rectangle())
+                    .allowsHitTesting(hiddenHeight < dateHeight)
+                    .accessibilityHidden(hiddenHeight >= dateHeight)
+            }
+            .padding(.vertical, 16)
+            .padding(.horizontal, 10)
+            .skjoldGlass(cornerRadius: 30)
+            .padding(.horizontal, 12)
+        }
     }
 }
 
