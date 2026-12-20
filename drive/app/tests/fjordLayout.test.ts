@@ -5,6 +5,7 @@ test('Åpen Fold og liggende iPad lar midten være fri', () => {
   for (const [w,h] of [[690,710],[832,750],[750,832],[1024,768],[1210,834],[1366,1024]]) {
     const m = fjordLayout(w,h);
     expect(m.delt).toBe(true);
+    expect(m.polstring).toBeGreaterThan(0);
     expect(m.kolonne).toBeGreaterThanOrEqual(275);
     expect(m.kolonne + m.kant).toBeLessThanOrEqual(w / 2 - 20);
   }

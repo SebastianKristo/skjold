@@ -1,4 +1,4 @@
-import { FjordValg } from '../src/components/Fjord';
+import { FjordValg, FjordPanel, fjordBrett } from '../src/components/Fjord';
 import { FjordBakgrunn } from '../src/components/Fjord';
 import { Demo } from '../src/demo/Demo';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
@@ -110,8 +110,8 @@ const PASSKEYS = Platform.OS === 'web' && typeof window !== 'undefined' && 'Publ
 export default function Login() {
   const [demo, visDemo] = useState(false);
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
-  const wide = width >= 900;
+  const { width, height, fontScale } = useWindowDimensions();
+  const { delt: wide, polstring, felt, kant, gap } = fjordBrett(width, height, fontScale);
   const fraEnhet = Platform.OS === 'web' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('enhet');
   const known = (fraEnhet || api.hasSavedServer) && Boolean(api.serverUrl);
   const [step, setStep] = useState<Step>(known ? 'login' : 'welcome');
@@ -291,15 +291,19 @@ export default function Login() {
     }
   };
 
-  const ringSize = Math.min(wide ? 380 : width * 0.78, height * 0.42, 420);
-  const panelW = wide ? 440 : Math.min(width - 40, 460);
+  const ringSize = Math.min(wide ? Math.min(380, felt) : width * 0.78, height * 0.42, 420);
+  const outerW = wide ? felt : Math.min(width - 40, 460);
+  const panelW = outerW - 2 * polstring;
 
+  const velkomsttekst = (
+    <View>
+      <T weight="extrabold" size={wide ? Math.min(46, felt / 7.6) : 38} style={{ letterSpacing: -1.6, lineHeight: wide ? 50 : 42 }}>Velkommen til{'\n'}{APP_NAME}</T>
+      <T color={colors.textDim} size={16} style={{ marginTop: 10, lineHeight: 23 }}>Din egen strømmetjeneste, fra din egen server.</T>
+    </View>
+  );
   const welcome = (
     <View style={{ gap: 22 }}>
-      <View>
-        <T weight="extrabold" size={wide ? 46 : 38} style={{ letterSpacing: -1.6, lineHeight: wide ? 50 : 42 }}>Velkommen til{'\n'}{APP_NAME}</T>
-        <T color={colors.textDim} size={16} style={{ marginTop: 10, lineHeight: 23 }}>Din egen strømmetjeneste, fra din egen server.</T>
-      </View>
+      {!wide && velkomsttekst}
       <ScrollView
         horizontal
         pagingEnabled
@@ -531,7 +535,7 @@ export default function Login() {
       <View style={{ flex: 1 }}>
         <ScrollView
           ref={scrollRef}
-          contentContainerStyle={[s.scroll, wide && s.scrollWide, { paddingTop: insets.top + (wide ? 40 : 24), paddingBottom: (kb > 0 ? kb : insets.bottom) + 24 }, typing && { paddingTop: insets.top + 64 }]}
+          contentContainerStyle={[s.scroll, wide && [s.scrollWide, { paddingHorizontal: kant, gap }], { paddingTop: insets.top + (wide ? 64 : 24), paddingBottom: (kb > 0 ? kb : insets.bottom) + 24 }, typing && { paddingTop: insets.top + 64 }]}
           keyboardShouldPersistTaps="handled"
           bounces={false}
         >
@@ -548,22 +552,24 @@ export default function Login() {
           ) : null}
           {typing && step !== 'welcome' ? null : (
             <View style={[s.hero, wide && { flex: 1 }]}>
-              <Rings size={step === 'welcome' || wide ? ringSize : ringSize * 0.6} />
+              {wide && step === 'welcome' ? velkomsttekst : <Rings size={step === 'welcome' || wide ? ringSize : ringSize * 0.6} />}
             </View>
           )}
-          <Animated.View style={[{ width: panelW }, { opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }]}>
-            {panel}
-            {step !== 'welcome' && step !== 'code' && demoknapp}
-            {LAN_SOK && step !== 'code' ? (
-              <Pressable accessibilityRole="button" disabled={busy || finner}
-                onPress={() => router.push('/skjold' as never)} style={s.lokal}>
-                <Icon name="speaker" size={22} color={colors.gold} />
-                <View style={{ flexShrink: 1 }}>
-                  <T weight="semibold" size={15}>Styr Skjold lokalt</T>
-                  <T size={13} color={colors.textDim}>På samme nett, uten server eller konto</T>
-                </View>
-              </Pressable>
-            ) : null}
+          <Animated.View style={[{ width: outerW }, { opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }]}>
+            <FjordPanel polstring={polstring}>
+              {panel}
+              {step !== 'welcome' && step !== 'code' && demoknapp}
+              {LAN_SOK && step !== 'code' ? (
+                <Pressable accessibilityRole="button" disabled={busy || finner}
+                  onPress={() => router.push('/skjold' as never)} style={s.lokal}>
+                  <Icon name="speaker" size={22} color={colors.gold} />
+                  <View style={{ flexShrink: 1 }}>
+                    <T weight="semibold" size={15}>Styr Skjold lokalt</T>
+                    <T size={13} color={colors.textDim}>På samme nett, uten server eller konto</T>
+                  </View>
+                </Pressable>
+              ) : null}
+            </FjordPanel>
           </Animated.View>
         </ScrollView>
       </View>

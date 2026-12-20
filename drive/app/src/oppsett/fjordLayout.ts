@@ -8,6 +8,6 @@ export function fjordLayout(bredde: number, hoyde: number, skrift = 1, ipad = fa
   const delt = ipad
     ? brett && bredde >= hoyde && kolonne >= Math.max(320, 106 + 200 * skrift)
     : brett && bredde >= hoyde * 0.79 && skrift <= 1.35;
-  const polstring = ipad && brett ? (delt && kolonne < 400 ? 16 : 26) : 0;
+  const polstring = (ipad && brett) || delt ? (delt && kolonne < 400 ? 12 : 26) : 0;
   return { delt, brett, kant, mellom, kolonne, polstring };
 }

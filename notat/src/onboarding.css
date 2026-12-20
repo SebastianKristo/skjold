@@ -182,7 +182,7 @@
   box-shadow: 0 0 40px rgba(155, 92, 246, 0.55);
 }
 /* Telefon: radaren skjules mens du skriver, så skjemaet får plass over tastaturet */
-@media (max-width: 899px) {
+@media (max-width: 679px) {
   .onb:has(input:focus) .onb-radar {
     display: none;
   }
@@ -190,25 +190,36 @@
     justify-content: flex-start;
   }
 }
-@media (min-width: 900px) {
+/* To like brede felt på åpen Fold og iPad. Hold midten fri også med tastatur. */
+@media (min-width: 680px) {
   .onb__inner {
-    max-width: 1100px;
-    flex-direction: row;
+    max-width: 1120px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: center;
-    gap: 64px;
-    padding-left: 64px;
-    padding-right: 64px;
+    gap: clamp(32px, 6vw, 72px);
+    padding-inline: clamp(20px, 4vw, 52px);
   }
   .onb-radar,
   .onb-radar--big {
-    --r: min(380px, 60vh);
-    margin: 0;
-    flex: 1 1 0;
-    max-width: var(--r);
+    --r: min(380px, 36vw, 54dvh);
+    margin: auto;
   }
   .onb__bottom {
-    width: 440px;
-    flex: none;
+    box-sizing: border-box;
+    min-width: 0;
+    padding: clamp(14px, calc(4vw - 12px), 28px);
+    border: 1px solid rgba(255, 255, 255, .18);
+    border-radius: 30px;
+    background: rgba(2, 19, 22, .68);
+    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: blur(24px);
+    overflow-wrap: anywhere;
+  }
+  .onb__bottom:only-child {
+    grid-column: 1 / -1;
+    width: min(100%, 480px);
+    justify-self: center;
   }
 }
 @media (prefers-reduced-motion: reduce) {

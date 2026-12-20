@@ -1,5 +1,6 @@
 package no.kristo.skjold.torden.ui
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -269,116 +270,140 @@ fun InnloggingSkjerm() {
             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
             alpha = 0.45f,
         )
-        Column(
-            Modifier.align(Alignment.TopCenter).widthIn(max = 480.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()
-                .verticalScroll(rememberScrollState()).padding(horizontal = 26.dp).padding(bottom = 30.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (steg != Tilstand.SERVER) {
-                    TonalKnapp(44.dp, "Tilbake til serveradressen", { if (skjoldJobb != null) skjoldJobb?.cancel() else Torden.byttServer() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White)
-                    }
-                }
-                SkjoldMerke(20.dp)
-                Column {
-                    Text("SKJOLD", style = mono(11.sp, T.dempet).copy(letterSpacing = 2.4.sp))
-                    Text("Torden", style = sora(17.sp, FontWeight.SemiBold))
-                }
-            }
-            Spacer(Modifier.height(90.dp))
-            Text(tittel, style = sora(40.sp, FontWeight.SemiBold).copy(lineHeight = 46.sp))
-            Text(undertekst, style = sora(16.sp, farge = T.dempet))
-            if (steg != Tilstand.SERVER) {
-                Row(
-                    Modifier.tonalFlate(CircleShape).height(34.dp).padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Box(Modifier.size(8.dp).background(T.gronn, CircleShape))
-                    Text(Konto.adresse.removePrefix("https://").removePrefix("http://"), style = mono(13.sp), maxLines = 1)
-                }
-            }
-            Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                when {
-                    skjoldModus -> if (kobler) KodePanel(kode, kontekst) { stoppKobling(); scope.launch { Torden.avbrytSkjoldOppsett() } } else {
-                        SkjoldKnapp("Sett opp med Skjold", laster = skjoldJobb != null) { skjoldTrykk() }
-                        Text("eller", style = sora(13.sp, farge = T.svak))
-                        KantKnapp("Lag konto med passord") { medPassord = true; feil = null }
-                        Text("Med Skjold blir du administrator med Skjold-kontoen din, og «Logg inn med Skjold» settes opp av seg selv.",
-                            style = sora(13.sp, farge = T.svak), modifier = Modifier.fillMaxWidth())
-                    }
-                    steg == Tilstand.OPPSETT -> {
-                        Felt(Icons.Filled.Person, "Ditt navn", navn, { navn = it }, feil != null, kapital = true) { fortsett() }
-                        Felt(Icons.Filled.Edit, "Brukernavn", brukernavn, { brukernavn = it }, feil != null) { fortsett() }
-                        Felt(Icons.Filled.Lock, "Passord (minst 8 tegn)", passord, { passord = it }, feil != null, hemmelig = true) { fortsett() }
-                    }
-                    steg == Tilstand.INNLOGGING -> {
-                        if (o?.skjold == true) {
-                            SkjoldKnapp("Logg inn med Skjold", laster = skjoldJobb != null) { skjoldTrykk() }
-                        FjordValg { startSkjold(steg == Tilstand.SERVER, it) }
-                            Text("eller med brukernavn og passord", style = sora(13.sp, farge = T.svak))
-                        }
-                        Felt(Icons.Filled.Person, "Brukernavn", brukernavn, { brukernavn = it }, feil != null) { fortsett() }
-                        Felt(Icons.Filled.Lock, "Passord", passord, { passord = it }, feil != null, hemmelig = true) { fortsett() }
-                    }
-                    else -> {
-                        SkjoldKnapp("Logg inn med Skjold", laster = skjoldJobb != null) { skjoldTrykk() }
-                        FjordValg { startSkjold(steg == Tilstand.SERVER, it) }
-                        Text("eller med serveradresse", style = sora(13.sp, farge = T.svak))
-                        Felt(Icons.Filled.Home, "Serveradresse", adresse, { adresse = it }, feil != null, tastatur = KeyboardType.Uri) { fortsett() }
-                        Row(Modifier.fillMaxWidth().trykk { avansert = !avansert }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Settings, null, tint = T.dempet, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Avanserte valg", style = sora(14.sp, farge = T.dempet))
-                            Spacer(Modifier.weight(1f))
-                            Text(if (avansert) "▴" else "▾", style = sora(14.sp, farge = T.dempet))
-                        }
-                        AnimatedVisibility(avansert) {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Segmenter(Protokoll.entries.map { it.navn }, Protokoll.entries.indexOf(protokoll)) { protokoll = Protokoll.entries[it] }
-                                Felt(Icons.Filled.Settings, "Port (valgfri)", port, { port = it.filter(Char::isDigit) }, false, tastatur = KeyboardType.Number) { fortsett() }
-                                Text("Auto prøver HTTPS, så HTTP, så port 8282.", style = sora(12.sp, farge = T.svak))
+        BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+            val delt = maxWidth >= 680.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.35f
+            val kant = if (delt) 24.dp else 24.dp
+            val luft = if (delt) 32.dp else 24.dp
+            val flate = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(kant, luft)
+            val intro: @Composable () -> Unit = {
+                Column(horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (steg != Tilstand.SERVER) {
+                            TonalKnapp(44.dp, "Tilbake til serveradressen", { if (skjoldJobb != null) skjoldJobb?.cancel() else Torden.byttServer() }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White)
                             }
                         }
-                    }
-                }
-                if (skjoldJobb != null) KantKnapp("Avbryt innlogging") { skjoldJobb?.cancel() }
-                feil?.let { f ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Filled.Info, null, tint = T.rod, modifier = Modifier.size(18.dp))
-                        Text(f, style = sora(14.sp, farge = T.rod))
-                    }
-                }
-                if (!skjoldModus) {
-                    Box(
-                        Modifier.fillMaxWidth().heightIn(min = 54.dp).alpha(if (kanFortsette) 1f else 0.55f)
-                            .background(Color.White, CircleShape).trykk { fortsett() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (jobber) CircularProgressIndicator(Modifier.size(18.dp), color = T.bunn, strokeWidth = 2.dp)
-                            Text(when (steg) { Tilstand.OPPSETT -> "Fortsett"; Tilstand.INNLOGGING -> "Logg inn"; else -> "Koble til" },
-                                style = sora(17.sp, FontWeight.SemiBold, T.bunn))
+                        SkjoldMerke(20.dp)
+                        Column {
+                            Text("SKJOLD", style = mono(11.sp, T.dempet).copy(letterSpacing = 2.4.sp))
+                            Text("Torden", style = sora(17.sp, FontWeight.SemiBold))
                         }
                     }
-                }
-                if (steg == Tilstand.INNLOGGING) {
-                    Text("Glemt passordet? Spør administratoren av serveren.", style = sora(13.sp, farge = T.svak), modifier = Modifier.fillMaxWidth())
-                }
-                if (steg == Tilstand.OPPSETT && kanSkjoldOppsett && medPassord) {
-                    Text("Sett opp med Skjold i stedet", style = sora(14.sp, farge = T.gullLys), modifier = Modifier.trykk { medPassord = false; feil = null })
+                    if (!delt) Spacer(Modifier.height(90.dp))
+                    Text(tittel, style = sora(40.sp, FontWeight.SemiBold).copy(lineHeight = 46.sp))
+                    Text(undertekst, style = sora(16.sp, farge = T.dempet))
                 }
             }
-            // Innloggingen er et valg: uten den henter appen været selv, og stedene lagres på enheten.
-            Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(
-                    Modifier.fillMaxWidth().heightIn(min = 50.dp).tonalFlate(CircleShape).trykk { skjoldJobb?.cancel(); stoppKobling(); Torden.brukUtenInnlogging() },
-                    contentAlignment = Alignment.Center,
-                ) { Text("Bruk uten innlogging", style = sora(15.sp, FontWeight.SemiBold)) }
-                Text("Uten innlogging henter Torden været rett fra MET Norway, og stedene lagres bare på denne enheten. Logg inn for å synke stedene og bruke Glimt.",
-                    style = sora(12.sp, farge = T.dempet))
+            val skjema: @Composable () -> Unit = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    if (steg != Tilstand.SERVER) {
+                        Row(
+                            Modifier.tonalFlate(CircleShape).height(34.dp).padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(Modifier.size(8.dp).background(T.gronn, CircleShape))
+                            Text(Konto.adresse.removePrefix("https://").removePrefix("http://"), style = mono(13.sp), maxLines = 1)
+                        }
+                    }
+                    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        when {
+                            skjoldModus -> if (kobler) KodePanel(kode, kontekst) { stoppKobling(); scope.launch { Torden.avbrytSkjoldOppsett() } } else {
+                                SkjoldKnapp("Sett opp med Skjold", laster = skjoldJobb != null) { skjoldTrykk() }
+                                Text("eller", style = sora(13.sp, farge = T.svak))
+                                KantKnapp("Lag konto med passord") { medPassord = true; feil = null }
+                                Text("Med Skjold blir du administrator med Skjold-kontoen din, og «Logg inn med Skjold» settes opp av seg selv.",
+                                    style = sora(13.sp, farge = T.svak), modifier = Modifier.fillMaxWidth())
+                            }
+                            steg == Tilstand.OPPSETT -> {
+                                Felt(Icons.Filled.Person, "Ditt navn", navn, { navn = it }, feil != null, kapital = true) { fortsett() }
+                                Felt(Icons.Filled.Edit, "Brukernavn", brukernavn, { brukernavn = it }, feil != null) { fortsett() }
+                                Felt(Icons.Filled.Lock, "Passord (minst 8 tegn)", passord, { passord = it }, feil != null, hemmelig = true) { fortsett() }
+                            }
+                            steg == Tilstand.INNLOGGING -> {
+                                if (o?.skjold == true) {
+                                    SkjoldKnapp("Logg inn med Skjold", laster = skjoldJobb != null) { skjoldTrykk() }
+                                FjordValg { startSkjold(steg == Tilstand.SERVER, it) }
+                                    Text("eller med brukernavn og passord", style = sora(13.sp, farge = T.svak))
+                                }
+                                Felt(Icons.Filled.Person, "Brukernavn", brukernavn, { brukernavn = it }, feil != null) { fortsett() }
+                                Felt(Icons.Filled.Lock, "Passord", passord, { passord = it }, feil != null, hemmelig = true) { fortsett() }
+                            }
+                            else -> {
+                                SkjoldKnapp("Logg inn med Skjold", laster = skjoldJobb != null) { skjoldTrykk() }
+                                FjordValg { startSkjold(steg == Tilstand.SERVER, it) }
+                                Text("eller med serveradresse", style = sora(13.sp, farge = T.svak))
+                                Felt(Icons.Filled.Home, "Serveradresse", adresse, { adresse = it }, feil != null, tastatur = KeyboardType.Uri) { fortsett() }
+                                Row(Modifier.fillMaxWidth().trykk { avansert = !avansert }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Filled.Settings, null, tint = T.dempet, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Avanserte valg", style = sora(14.sp, farge = T.dempet))
+                                    Spacer(Modifier.weight(1f))
+                                    Text(if (avansert) "▴" else "▾", style = sora(14.sp, farge = T.dempet))
+                                }
+                                AnimatedVisibility(avansert) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Segmenter(Protokoll.entries.map { it.navn }, Protokoll.entries.indexOf(protokoll)) { protokoll = Protokoll.entries[it] }
+                                        Felt(Icons.Filled.Settings, "Port (valgfri)", port, { port = it.filter(Char::isDigit) }, false, tastatur = KeyboardType.Number) { fortsett() }
+                                        Text("Auto prøver HTTPS, så HTTP, så port 8282.", style = sora(12.sp, farge = T.svak))
+                                    }
+                                }
+                            }
+                        }
+                        if (skjoldJobb != null) KantKnapp("Avbryt innlogging") { skjoldJobb?.cancel() }
+                        feil?.let { f ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Filled.Info, null, tint = T.rod, modifier = Modifier.size(18.dp))
+                                Text(f, style = sora(14.sp, farge = T.rod))
+                            }
+                        }
+                        if (!skjoldModus) {
+                            Box(
+                                Modifier.fillMaxWidth().heightIn(min = 54.dp).alpha(if (kanFortsette) 1f else 0.55f)
+                                    .background(Color.White, CircleShape).trykk { fortsett() },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    if (jobber) CircularProgressIndicator(Modifier.size(18.dp), color = T.bunn, strokeWidth = 2.dp)
+                                    Text(when (steg) { Tilstand.OPPSETT -> "Fortsett"; Tilstand.INNLOGGING -> "Logg inn"; else -> "Koble til" },
+                                        style = sora(17.sp, FontWeight.SemiBold, T.bunn))
+                                }
+                            }
+                        }
+                        if (steg == Tilstand.INNLOGGING) {
+                            Text("Glemt passordet? Spør administratoren av serveren.", style = sora(13.sp, farge = T.svak), modifier = Modifier.fillMaxWidth())
+                        }
+                        if (steg == Tilstand.OPPSETT && kanSkjoldOppsett && medPassord) {
+                            Text("Sett opp med Skjold i stedet", style = sora(14.sp, farge = T.gullLys), modifier = Modifier.trykk { medPassord = false; feil = null })
+                        }
+                    }
+                    // Innloggingen er et valg: uten den henter appen været selv, og stedene lagres på enheten.
+                    Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(
+                            Modifier.fillMaxWidth().heightIn(min = 50.dp).tonalFlate(CircleShape).trykk { skjoldJobb?.cancel(); stoppKobling(); Torden.brukUtenInnlogging() },
+                            contentAlignment = Alignment.Center,
+                        ) { Text("Bruk uten innlogging", style = sora(15.sp, FontWeight.SemiBold)) }
+                        Text("Uten innlogging henter Torden været rett fra MET Norway, og stedene lagres bare på denne enheten. Logg inn for å synke stedene og bruke Glimt.",
+                            style = sora(12.sp, farge = T.dempet))
+                    }
+                    Text("Data fra MET Norway (CC BY 4.0)", style = sora(12.sp, farge = T.svak), modifier = Modifier.padding(top = 6.dp))
+                }
             }
-            Text("Data fra MET Norway (CC BY 4.0)", style = sora(12.sp, farge = T.svak), modifier = Modifier.padding(top = 6.dp))
+            if (delt) {
+                val bredde = minOf(460.dp, (maxWidth - kant * 2 - 36.dp) / 2)
+                val form = RoundedCornerShape(28.dp)
+                Row(flate, horizontalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(bredde), contentAlignment = Alignment.CenterStart) { intro() }
+                    Box(Modifier.width(bredde).background(Color.White.copy(alpha = 0.08f), form)
+                        .border(1.dp, Color.White.copy(alpha = 0.2f), form).padding(if (bredde < 360.dp) 12.dp else 22.dp),
+                        contentAlignment = Alignment.Center) { skjema() }
+                }
+            } else {
+                Column(flate, horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    intro()
+                    skjema()
+                }
+            }
         }
     }
 }

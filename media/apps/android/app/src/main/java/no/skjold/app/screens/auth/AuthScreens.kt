@@ -437,13 +437,14 @@ fun SetupScreen(navigator: Navigator) {
                 onChangeServer = { navigator.toConnect() },
             )
         },
+        intro = {
+            OnboardingTitle(
+                stringResource(R.string.auth_setup_title),
+                stringResource(R.string.setup_lead),
+                Modifier.padding(bottom = 6.dp),
+            )
+        },
     ) {
-        OnboardingTitle(
-            stringResource(R.string.auth_setup_title),
-            stringResource(R.string.setup_lead),
-            Modifier.padding(bottom = 6.dp),
-        )
-
         OnboardingFieldBox(isError = error != null) {
             OnboardingTextRow(
                 icon = Icons.Rounded.Dns,

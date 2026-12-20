@@ -520,28 +520,41 @@ struct KalLogin41View: View {
     @MainActor private var m: KalLogin41Model { KalLogin41Model.shared }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 18) {
-                Spacer(minLength: 40)
-                HStack {
-                    KalAppIconView(size: 40)
-                    Text("Skjold Kalender").font(.headline).foregroundStyle(t.ink)
-                    Spacer()
-                }.frame(maxWidth: 380)
-                KalBear(size: m.phase == "start" ? 132 : 72)
-                VStack(spacing: 6) {
-                    Text(title).font(KalFont.serif(30)).foregroundStyle(t.ink).multilineTextAlignment(.center)
-                    if !subtitle.isEmpty {
-                        Text(subtitle).font(KalFont.ui(14.5)).foregroundStyle(t.mut).multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
+        GeometryReader { vindu in
+            let delt = UIDevice.current.userInterfaceIdiom == .pad && vindu.size.width >= 800
+            let oppsett = delt ? AnyLayout(HStackLayout(spacing: 40)) : AnyLayout(VStackLayout(alignment: .center, spacing: 18))
+            ScrollView {
+                oppsett {
+                    VStack(alignment: .center, spacing: 18) {
+                        if !delt { Spacer(minLength: 40) }
+                        HStack {
+                            KalAppIconView(size: 40)
+                            Text("Skjold Kalender").font(.headline).foregroundStyle(t.ink)
+                            Spacer()
+                        }.frame(maxWidth: 380)
+                        KalBear(size: m.phase == "start" ? 132 : 72)
+                        VStack(spacing: 6) {
+                            Text(title).font(KalFont.serif(30)).foregroundStyle(t.ink).multilineTextAlignment(.center)
+                            if !subtitle.isEmpty {
+                                Text(subtitle).font(KalFont.ui(14.5)).foregroundStyle(t.mut).multilineTextAlignment(.center)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .frame(maxWidth: 320)
                     }
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    VStack(alignment: .center, spacing: 18) {
+                        content.frame(maxWidth: 340)
+                    }
+                    .padding(delt ? 20 : 0)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .background { if delt { FjordGlass() } }
                 }
-                .frame(maxWidth: 320)
-                content.frame(maxWidth: 340)
-                Spacer(minLength: 40)
+                .frame(maxWidth: delt ? 1080 : 380)
+                .padding(.horizontal, delt ? 32 : 26)
+                .padding(.vertical, delt ? 36 : 24)
+                .frame(maxWidth: .infinity, minHeight: delt ? vindu.size.height : nil)
             }
-            .padding(.horizontal, 28)
-            .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
         .background { Image("FjordInnlogging").resizable().scaledToFill().overlay(t.bg.opacity(0.82)).ignoresSafeArea().allowsHitTesting(false) }
@@ -1042,3 +1055,16 @@ struct KalLogin89Sheet: View {
         }
     }
 }
+
+#if os(iOS)
+private struct FjordGlass: View {
+    var body: some View {
+        let form = RoundedRectangle(cornerRadius: 32, style: .continuous)
+        if #available(iOS 26.0, *) {
+            Color.clear.glassEffect(.regular, in: form)
+        } else {
+            form.fill(.regularMaterial)
+        }
+    }
+}
+#endif

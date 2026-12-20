@@ -73,46 +73,57 @@ struct InnloggingView: View {
                 Image("FjordInnlogging").resizable().scaledToFill()
                     .overlay(LinearGradient(colors: [.black.opacity(0.25), .black.opacity(0.9)], startPoint: .top, endPoint: .bottom))
             }.ignoresSafeArea().allowsHitTesting(false)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    HStack(spacing: 10) {
-                        if steg != .server {
-                            GlassRund(symbol: "chevron.left", storrelse: 44, etikett: "Tilbake til serveradressen") {
-                                Task { await store.byttServer() }
+            GeometryReader { vindu in
+                let delt = UIDevice.current.userInterfaceIdiom == .pad && vindu.size.width >= 800
+                let oppsett = delt ? AnyLayout(HStackLayout(spacing: 40)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 18))
+                ScrollView {
+                    oppsett {
+                        VStack(alignment: .leading, spacing: 18) {
+                            HStack(spacing: 10) {
+                                if steg != .server {
+                                    GlassRund(symbol: "chevron.left", storrelse: 44, etikett: "Tilbake til serveradressen") {
+                                        Task { await store.byttServer() }
+                                    }
+                                    .disabled(skjoldJobber)
+                                }
+                                SkjoldMerke(hoyde: 20)
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text("SKJOLD").font(S.mono(11, .semibold)).tracking(2.4).foregroundStyle(T.dempet)
+                                    Text("Torden").font(S.sora(17, .semibold)).foregroundStyle(.white)
+                                }
+                                Spacer()
                             }
-                            .disabled(skjoldJobber)
+                            .padding(.top, 14)
+
+                            if !delt { Spacer(minLength: 110) }
+
+                            Text(tittel)
+                                .font(S.sora(42, .semibold, .largeTitle))
+                                .foregroundStyle(.white)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(undertekst)
+                                .font(S.sora(16))
+                                .foregroundStyle(T.dempet)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        SkjoldMerke(hoyde: 20)
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text("SKJOLD").font(S.mono(11, .semibold)).tracking(2.4).foregroundStyle(T.dempet)
-                            Text("Torden").font(S.sora(17, .semibold)).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 18) {
+                            if steg != .server { serverBrikke }
+                            skjema
+                            utenInnlogging
+                            Text("Data fra MET Norway (CC BY 4.0)")
+                                .font(S.sora(12)).foregroundStyle(T.svak)
+                                .padding(.top, 6)
                         }
-                        Spacer()
+                        .padding(delt ? 20 : 0)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background { if delt { FjordGlass() } }
                     }
-                    .padding(.top, 14)
-
-                    Spacer(minLength: 110)
-
-                    Text(tittel)
-                        .font(S.sora(42, .semibold, .largeTitle))
-                        .foregroundStyle(.white)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(undertekst)
-                        .font(S.sora(16))
-                        .foregroundStyle(T.dempet)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    if steg != .server { serverBrikke }
-                    skjema
-                    utenInnlogging
-                    Text("Data fra MET Norway (CC BY 4.0)")
-                        .font(S.sora(12)).foregroundStyle(T.svak)
-                        .padding(.top, 6)
+                    .frame(maxWidth: delt ? 1080 : 480)
+                    .padding(.horizontal, delt ? 32 : 26)
+                    .padding(.vertical, delt ? 36 : 24)
+                    .frame(maxWidth: .infinity, minHeight: delt ? vindu.size.height : nil)
                 }
-                .padding(.horizontal, 26)
-                .padding(.bottom, 30)
-                .frame(maxWidth: 480)
-                .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
         }
@@ -504,3 +515,16 @@ struct InnloggingView: View {
         }
     }
 }
+
+#if os(iOS)
+private struct FjordGlass: View {
+    var body: some View {
+        let form = RoundedRectangle(cornerRadius: 32, style: .continuous)
+        if #available(iOS 26.0, *) {
+            Color.clear.glassEffect(.regular, in: form)
+        } else {
+            form.fill(.regularMaterial)
+        }
+    }
+}
+#endif

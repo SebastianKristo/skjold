@@ -115,35 +115,60 @@ fun LoginScreen41(vm: KalVm) {
             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
             alpha = 0.19f,
         )
-    Column(
-        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 40.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically),
-    ) {
-        val T = no.kristo.kalender.today()
-        Column(Modifier.size(84.dp).shadow(10.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(KLight.card), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.fillMaxWidth().height(24.dp).background(Red), contentAlignment = Alignment.Center) {
-                Tx(no.kristo.kalender.WS[T.dayOfWeek.value % 7].uppercase(), man(KType.caption, FontWeight.ExtraBold, Color.White))
+    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).imePadding()) {
+        val delt = maxWidth >= 680.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.35f
+        val kant = if (delt) 24.dp else 28.dp
+        val luft = if (delt) 32.dp else 24.dp
+        val flate = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(kant, luft)
+        val intro: @Composable () -> Unit = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                val T = no.kristo.kalender.today()
+                Column(Modifier.size(84.dp).shadow(10.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(KLight.card), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.fillMaxWidth().height(24.dp).background(Red), contentAlignment = Alignment.Center) {
+                        Tx(no.kristo.kalender.WS[T.dayOfWeek.value % 7].uppercase(), man(KType.caption, FontWeight.ExtraBold, Color.White))
+                    }
+                    Box(Modifier.fillMaxWidth().height(60.dp), contentAlignment = Alignment.Center) { Tx("${T.dayOfMonth}", news(KType.largeTitle, KLight.ink, 44.sp)) }
+                }
+                Column(Modifier.widthIn(max = 320.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Tx(title, news(KType.title2, k.ink, 33.sp).copy(textAlign = TextAlign.Center), maxLines = 2)
+                    if (sub.isNotEmpty()) Tx(sub, man(KType.callout, FontWeight.Medium, k.mut, 21.sp).copy(textAlign = TextAlign.Center), maxLines = 4)
+                }
             }
-            Box(Modifier.fillMaxWidth().height(60.dp), contentAlignment = Alignment.Center) { Tx("${T.dayOfMonth}", news(KType.largeTitle, KLight.ink, 44.sp)) }
         }
-        Column(Modifier.widthIn(max = 320.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Tx(title, news(KType.title2, k.ink, 33.sp).copy(textAlign = TextAlign.Center), maxLines = 2)
-            if (sub.isNotEmpty()) Tx(sub, man(KType.callout, FontWeight.Medium, k.mut, 21.sp).copy(textAlign = TextAlign.Center), maxLines = 4)
-        }
-        Column(Modifier.widthIn(max = 340.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            when (s.phase) {
-                "wait" -> Wait41(vm)
-                "err" -> Err41(vm)
-                "pw" -> Pw41(vm)
-                // Prompt 46: QR-koden (skannes med Papir Finans eller en innlogget Kalender på mobilen).
-                "qr" -> QrLogin46(vm)
-                // Prompt 51: ny enhet må godkjennes fra en kjent enhet (Enhetsgodkjenning.kt).
-                "approve51" -> Approve51(vm)
-                else -> Start41(vm)
+        val skjema: @Composable () -> Unit = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                Column(Modifier.widthIn(max = 340.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    when (s.phase) {
+                        "wait" -> Wait41(vm)
+                        "err" -> Err41(vm)
+                        "pw" -> Pw41(vm)
+                        // Prompt 46: QR-koden (skannes med Papir Finans eller en innlogget Kalender på mobilen).
+                        "qr" -> QrLogin46(vm)
+                        // Prompt 51: ny enhet må godkjennes fra en kjent enhet (Enhetsgodkjenning.kt).
+                        "approve51" -> Approve51(vm)
+                        else -> Start41(vm)
+                    }
+                    if (s.phase == "start" || s.phase == "pw" || s.phase == "err") {
+                        val host = androidx.compose.runtime.remember(tick89) { Kal89.hostLabel(Kal41.external(ctx89)) }
+                        Tx("Server: $host", man(KType.footnote, FontWeight.Medium, k.mut), Modifier.semantics { contentDescription = "Server: $host" })
+                    }
+                }
             }
-            if (s.phase == "start" || s.phase == "pw" || s.phase == "err") {
-                val host = androidx.compose.runtime.remember(tick89) { Kal89.hostLabel(Kal41.external(ctx89)) }
-                Tx("Server: $host", man(KType.footnote, FontWeight.Medium, k.mut), Modifier.semantics { contentDescription = "Server: $host" })
+        }
+        if (delt) {
+            val bredde = minOf(460.dp, (maxWidth - kant * 2 - 36.dp) / 2)
+            val form = RoundedCornerShape(28.dp)
+            Row(flate, horizontalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(bredde), contentAlignment = Alignment.CenterStart) { intro() }
+                Box(Modifier.width(bredde).background(Color.White.copy(alpha = 0.08f), form)
+                    .border(1.dp, Color.White.copy(alpha = 0.2f), form).padding(if (bredde < 360.dp) 12.dp else 22.dp),
+                    contentAlignment = Alignment.Center) { skjema() }
+            }
+        } else {
+            Column(flate, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically)) {
+                intro()
+                skjema()
             }
         }
     }
