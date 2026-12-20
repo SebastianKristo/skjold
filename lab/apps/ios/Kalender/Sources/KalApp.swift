@@ -183,8 +183,11 @@ struct KalRoot: View {
                             .transition(.opacity)
                     } else {
                         ZStack {
-                            main
-                            overlays
+                            let splitDetail = pad && g.size.width >= 780
+                                && ["full", "delt"].contains(KalWide43.shared.mode)
+                                && !s.searchOpen && !s.glimtOpen
+                            main(detail: splitDetail ? s.detId.flatMap { s.event($0) } : nil)
+                            overlays(splitDetail: splitDetail)
                         }
                     }
                 }
@@ -232,12 +235,12 @@ struct KalRoot: View {
         return Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.32)
     }
 
-    @ViewBuilder private var main: some View {
+    @ViewBuilder private func main(detail: KalEvent?) -> some View {
         // Prompt 43: Innstillinger → Generelt → Oppsett på iPad og Fold (tlf | delt | full).
         if pad && KalWide43.shared.mode == "full" {
-            KalPad42Main(full43: true) { stage }
+            KalPad42Main(full43: true, detail: detail) { stage }
         } else if pad && KalWide43.shared.mode == "delt" {
-            KalPad42Main { stage }
+            KalPad42Main(detail: detail) { stage }
         } else if pad {
             // «Som på telefonen»: iPhone-layouten, sentrert med maks-bredde 700 pt.
             phoneLayout
@@ -473,7 +476,7 @@ struct KalRoot: View {
     private var sheetIn: AnyTransition { reduce ? AnyTransition.opacity : AnyTransition.move(edge: .bottom) }
     private var drawerIn: AnyTransition { reduce ? AnyTransition.opacity : AnyTransition.move(edge: .leading) }
 
-    @ViewBuilder private var overlays: some View {
+    @ViewBuilder private func overlays(splitDetail: Bool) -> some View {
         if s.searchOpen {
             KalSearchView()
                 .transition(.opacity)
@@ -488,7 +491,7 @@ struct KalRoot: View {
                 .transition(sheetIn)
                 .zIndex(46)
         }
-        if let id = s.detId, let e = s.event(id) {
+        if !splitDetail, let id = s.detId, let e = s.event(id) {
             KalDim { withAnimation(.easeOut(duration: 0.22)) { s.detId = nil } }
                 .zIndex(47)
             KalDetailSheet(e: e)

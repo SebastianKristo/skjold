@@ -39,10 +39,7 @@ struct KalTitle44: Equatable {
 /// Bredde-trinnene (målt på innholdsfeltet, ikke enhetstypen – virker også i Split View og Stage Manager).
 struct KalTier44: Equatable {
     let w: CGFloat
-    var fullGlimt: Bool { w >= 1500 }
     var segmented: Bool { w >= 1280 }
-    var wideNew: Bool { w >= 1060 }
-    var todayPill: Bool { w >= 1060 }
 }
 
 struct KalTop44: View {
@@ -62,11 +59,10 @@ struct KalTop44: View {
                 }.buttonStyle(.plain).accessibilityLabel("Sidepanel")
                 KalTitleView44(h: h)
                 Spacer(minLength: 0)
-                KalTopActions44(tier: tier)
-                KalCloudProfile()
+                KalTopActions44()
             }
             HStack(spacing: 4) {
-                KalTopNav44(tier: tier, nav: s.view != "liste")
+                KalTopNav44(nav: s.view != "liste")
                 Spacer(minLength: 0)
                 if width >= 580 {
                     KalViewPicker().frame(maxWidth: 400)
@@ -123,10 +119,9 @@ struct KalSyncing44: View {
     }
 }
 
-/// ‹ › og I dag (pille, eller kalender-ikon med dagens tall når det er trangt).
+/// Forrige periode, neste periode og dagens dato.
 struct KalTopNav44: View {
     @MainActor private var s: KalStore { KalStore.shared }
-    let tier: KalTier44
     let nav: Bool
 
     var body: some View {
@@ -135,11 +130,7 @@ struct KalTopNav44: View {
                 KalRoundIcon(name: "chevron.left", label: "Forrige") { s.step(-1) }.hoverEffect(.highlight)
                 KalRoundIcon(name: "chevron.right", label: "Neste") { s.step(1) }.hoverEffect(.highlight)
             }
-            if tier.todayPill {
-                KalTodayPill35 { s.goToday() }.hoverEffect(.highlight)
-            } else {
-                KalTodayButton44 { s.goToday() }
-            }
+            KalTodayButton44 { s.goToday() }
         }
         .fixedSize()
         .layoutPriority(2)
@@ -181,119 +172,67 @@ struct KalTopViews44: View {
     }
 }
 
-/// Søk, Glimt (pille eller bare orb) og Ny hendelse («+ Ny hendelse» · «+ Ny» · rund «+»).
 struct KalTopActions44: View {
     @Environment(\.kal) private var t
     @MainActor private var s: KalStore { KalStore.shared }
-    let tier: KalTier44
 
     var body: some View {
-        HStack(spacing: 6) {
-            KalRoundIcon(name: "magnifyingglass", label: "Søk") { KalPad42Keys.openSearch() }.hoverEffect(.highlight)
-            glimt
-            KalTopNew44(tier: tier)
-        }
-        .fixedSize()
-        .layoutPriority(2)
-    }
-
-    private var glimt: some View {
-        Button(action: {
-            KalHaptic.tap()
-            s.glimtOpen = true
-        }) {
-            KalGlimtLabel44(full: tier.fullGlimt)
-        }
-        .buttonStyle(.plain)
-        .hoverEffect(.highlight)
-        .accessibilityLabel("Glimt")
-    }
-}
-
-struct KalGlimtLabel44: View {
-    @Environment(\.kal) private var t
-    let full: Bool
-
-    var body: some View {
-        if full {
-            HStack(spacing: 6) {
-                KalSpark(size: 16)
-                Text("Glimt").font(KalFont.ui(13.5, .bold)).foregroundStyle(t.ink)
+        HStack(spacing: 8) {
+            Button { KalPad42Keys.openSearch() } label: {
+                Image(systemName: "magnifyingglass").font(.title3).foregroundStyle(t.ink)
+                    .frame(width: 48, height: 48)
             }
-            .padding(.horizontal, 14).frame(height: 38)
-            .background(Capsule().fill(t.card))
-            .overlay(Capsule().strokeBorder(t.line, lineWidth: 1))
-            .frame(minHeight: 44)
-            .contentShape(Capsule())
-        } else {
-            KalSpark(size: 20)
-                .frame(width: 44, height: 44)
+            .accessibilityLabel("Søk")
+            Button {
+                KalHaptic.tap()
+                s.glimtOpen = true
+            } label: {
+                KalSpark(size: 24).frame(width: 48, height: 48)
+            }
+            .accessibilityLabel("Glimt")
+            Button { s.openNew() } label: {
+                Image(systemName: "plus").font(.title3.bold()).foregroundStyle(.white)
+                    .frame(width: 48, height: 48)
+                    .background(Circle().fill(KalTheme.brandRed))
+            }
+            .accessibilityLabel("Ny hendelse")
+        }
+        .buttonStyle(KalPadActionStyle())
+        .fixedSize()
+    }
+
+    private struct KalPadActionStyle: ButtonStyle {
+        @Environment(\.kal) private var t
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
                 .background(Circle().fill(t.card))
                 .overlay(Circle().strokeBorder(t.line, lineWidth: 1))
                 .contentShape(Circle())
-        }
-    }
-}
-
-struct KalTopNew44: View {
-    @MainActor private var s: KalStore { KalStore.shared }
-    let tier: KalTier44
-
-    var body: some View {
-        Button(action: { s.openNew() }) {
-            label
-                .foregroundStyle(Color.white)
-                .background(Capsule().fill(KalTheme.brandRed))
-                .frame(minHeight: 44)
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .hoverEffect(.lift)
-        .accessibilityLabel("Ny hendelse")
-    }
-
-    @ViewBuilder private var label: some View {
-        if !tier.wideNew {
-            Image(systemName: "plus").font(.system(size: 17, weight: .heavy)).frame(width: 44, height: 44)
-        } else if tier.fullGlimt {
-            Text("+ Ny hendelse").font(KalFont.ui(13.5, .bold)).padding(.horizontal, 16).frame(height: 38)
-        } else {
-            Text("+ Ny").font(KalFont.ui(13.5, .bold)).padding(.horizontal, 16).frame(height: 38)
+                .opacity(configuration.isPressed ? 0.6 : 1)
         }
     }
 }
 
 /* ---------- «I dag»-ikonet ---------- */
 
-/// 24 × 24: avrundet ramme (6 pt hjørner, 1,8 pt strek i tekstfarge), rød topp-stripe 6 pt (#b23a2a), dagens tall midtstilt
-/// i feltet under (Manrope 800, 10,5 pt). Ingen ringer eller streker som krysser tallet. Tallet følger dagen (også midnatt).
 struct KalTodayIcon44: View {
     @Environment(\.kal) private var t
-    var size: CGFloat = 24
 
     var body: some View {
-        TimelineView(.everyMinute) { (_: TimelineViewDefaultContext) in
-            face(String(KalD.dayOfMonth(Date())))
+        TimelineView(.everyMinute) { context in
+            let selected = KalStore.shared.anchor == KalD.key(context.date)
+            let face = RoundedRectangle(cornerRadius: 9, style: .continuous)
+            Text(String(KalD.dayOfMonth(context.date)))
+                .font(KalFont.ui(16, .heavy))
+                .foregroundStyle(selected ? Color.white : t.ink)
+                .frame(width: 34, height: 34)
+                .background(face.fill((selected ? t.red : t.chip).gradient))
+                .background(face.fill(t.mut.opacity(0.25)).offset(x: 3).scaleEffect(0.92))
+                .shadow(color: .black.opacity(0.13), radius: 2, y: 2)
         }
-    }
-
-    private func face(_ n: String) -> some View {
-        let k: CGFloat = size / 24
-        return VStack(spacing: 0) {
-            Rectangle().fill(KalTheme.brandRed).frame(height: 6 * k)
-            Text(n).font(KalFont.ui(10.5 * k, .heavy)).tracking(-0.2).foregroundStyle(t.ink)
-                .lineLimit(1).minimumScaleFactor(0.6)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.bottom, 1 * k)
-        }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: 6 * k, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 6 * k, style: .continuous).strokeBorder(t.ink, lineWidth: 1.8 * k))
-        .accessibilityHidden(true)
     }
 }
 
-/// Rund knapp (44) med ikonet.
 struct KalTodayButton44: View {
     let action: () -> Void
 

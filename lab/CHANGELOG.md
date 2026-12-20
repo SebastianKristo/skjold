@@ -2,6 +2,11 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.39] – 20.12.2026 · Kalender på iPad og iPhone
+- De ni prikkene åpner Skjold-tjenestene med redigerbare favoritter. Dagens dato vises på knappen som tar deg tilbake til i dag. Sidemenyen på iPhone har fått tettere rader.
+- På brede iPad-skjermer åpnes hendelser til høyre for kalenderen. Sidemenyen beholder plassen sin når den er åpen.
+- Skjold-appene og Cloud-profilen ligger i sidemenyen. Søk og Glimt har like store knapper i toppfeltet.
+
 ## [5.10.38] – 20.12.2026 · Kjøpssøk og lokal kvitteringslesing
 - Spør Glimt om siste kjøp hos en butikk eller søk i bokførte varelinjer. Bruk «Mine data» i lokal chat.
 - På en Mac med Vision-støtte i Strata-broen kan enkle kvitteringer leses uten modellkø. Uklare bilder går fortsatt til Strata.
