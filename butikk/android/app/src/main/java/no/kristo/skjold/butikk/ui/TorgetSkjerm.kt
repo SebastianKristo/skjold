@@ -4,12 +4,12 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,30 +17,11 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -48,8 +29,10 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -61,29 +44,37 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Surface
-import androidx.compose.ui.platform.LocalContext
-import no.kristo.skjold.butikk.varsel.SjekkArbeider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.window.layout.FoldingFeature
+import androidx.window.layout.WindowInfoTracker
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import no.kristo.skjold.butikk.BuildConfig
 import no.kristo.skjold.butikk.R
 import no.kristo.skjold.butikk.data.Butikk
@@ -93,9 +84,8 @@ import no.kristo.skjold.butikk.kjerne.Installert
 import no.kristo.skjold.butikk.kjerne.KatalogApp
 import no.kristo.skjold.butikk.kjerne.Knapp
 import no.kristo.skjold.butikk.kjerne.Status
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import no.kristo.skjold.butikk.kjerne.deling
+import no.kristo.skjold.butikk.varsel.SjekkArbeider
 
 private val Norsk: Locale = Locale.forLanguageTag("nb-NO")
 
@@ -104,7 +94,7 @@ private val Norsk: Locale = Locale.forLanguageTag("nb-NO")
  * på nettbrett og utbrettede sammenleggbare).
  */
 @Composable
-fun TorgetSkjerm(butikk: Butikk, installerer: Installerer, harTillatelse: Boolean, onHvaErNytt: () -> Unit = {}) {
+fun TorgetSkjerm(aktivitet: MainActivity, butikk: Butikk, installerer: Installerer, harTillatelse: Boolean, onHvaErNytt: () -> Unit = {}) {
     val t by butikk.tilstand.collectAsStateWithLifecycle()
     val jobber by installerer.jobber.collectAsStateWithLifecycle()
     var ventende by remember { mutableStateOf<List<KatalogApp>>(emptyList()) }
@@ -143,132 +133,157 @@ fun TorgetSkjerm(butikk: Butikk, installerer: Installerer, harTillatelse: Boolea
     )
 
     val rutenett = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-    val detalj = katalog?.apper?.find { it.id == valgt }
-    if (detalj == null) BoxWithConstraints(Modifier.fillMaxSize().background(Farge.Bakgrunn)) {
-        val marg = when {
-            maxWidth >= 840.dp -> 40.dp
-            maxWidth >= 600.dp -> 28.dp
-            else -> 16.dp
+    val ctx = LocalContext.current
+    val vindu = remember(aktivitet) { WindowInfoTracker.getOrCreate(ctx).windowLayoutInfo(aktivitet) }
+        .collectAsStateWithLifecycle(initialValue = null).value
+    val hengsel = vindu?.displayFeatures?.filterIsInstance<FoldingFeature>()?.firstOrNull {
+        it.orientation == FoldingFeature.Orientation.VERTICAL
+    }
+    var lukket by rememberSaveable { mutableStateOf(false) }
+    val tetthet = LocalDensity.current
+    val start = WindowInsets.safeDrawing.getLeft(tetthet, LocalLayoutDirection.current)
+    BoxWithConstraints(Modifier.fillMaxSize().background(Farge.Bakgrunn).safeDrawingPadding()) {
+        val panel = with(tetthet) {
+            deling(maxWidth.value, butikk.erTv, start.toDp().value,
+                hengsel?.bounds?.left?.toDp()?.value, hengsel?.bounds?.width()?.toDp()?.value ?: 0f)
         }
-        val innfelt = WindowInsets.safeDrawing.asPaddingValues()
-        val retning = LocalLayoutDirection.current
-        LazyVerticalGrid(
-            state = rutenett,
-            columns = GridCells.Adaptive(minSize = 330.dp),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = marg + innfelt.calculateStartPadding(retning),
-                end = marg + innfelt.calculateEndPadding(retning),
-                top = innfelt.calculateTopPadding() + 12.dp,
-                bottom = innfelt.calculateBottomPadding() + 28.dp,
-            ),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            hel("topp") { Topp(henter = t.henter, onSjekk = { butikk.hent() }) }
+        val bred = panel != null
+        val venstre = panel?.liste?.dp ?: maxWidth
+        val mellom = panel?.mellomrom?.dp ?: 0.dp
+        val standard = if (bred && !lukket) oppdateringer.firstOrNull() ?: apper.firstOrNull() else null
+        val detalj = katalog?.apper?.find { it.id == valgt } ?: standard
+        val delt = bred && detalj != null
+        val flerkolonne = !delt && maxWidth >= 700.dp
+        val marg = if (venstre < 370.dp) 12.dp else 16.dp
+        Row(Modifier.fillMaxSize()) {
+            if (detalj == null || delt) {
+                LazyVerticalGrid(
+                    state = rutenett,
+                    columns = if (flerkolonne) GridCells.Adaptive(minSize = 330.dp) else GridCells.Fixed(1),
+                    modifier = if (delt) Modifier.width(venstre).fillMaxHeight() else Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = marg, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    hel("topp") { Topp(henter = t.henter, onSjekk = { butikk.hent() }) }
 
-            if (selvNy != null) hel("selv") {
-                Banner(
-                    tittel = "Ny versjon av Skjold Torget",
-                    tekst = "Versjon ${selvNy.versjon} er klar (${Status.storrelse(selvNy.storrelse)}). Torget lukker seg og starter på nytt.",
-                    knapp = if (jobber[selvNy.pakke] == null) "Oppdater Torget" else null,
-                    onKnapp = { start(listOf(selvNy)) },
-                    jobb = jobber[selvNy.pakke],
-                )
-            }
-            if (!harTillatelse) hel("tillatelse") {
-                Banner(
-                    tittel = "Gi Torget lov til å installere apper",
-                    tekst = "Android spør én gang. Slå på «Tillat fra denne kilden» for Skjold Torget, og gå tilbake hit.",
-                    knapp = "Åpne innstillinger",
-                    onKnapp = { installerer.aapneTillatelse() },
-                )
-            }
-            t.feil?.let { feil -> hel("feil") { Feillinje(feil) } }
-
-            if (katalog != null) hel("oppsummering") {
-                Oppsummering(
-                    antall = oppdateringer.size,
-                    navn = oppdateringer.map { it.navn },
-                    installert = apper.count { t.installert.containsKey(it.pakke) },
-                    totalt = apper.count { !it.kommer },
-                    sistSjekket = t.sistSjekket,
-                    opptatt = oppdateringer.all { jobber[it.pakke] != null && jobber[it.pakke] !is Jobb.Feil },
-                    onOppdaterAlle = { start(oppdateringer) },
-                )
-            } else if (t.henter) {
-                // Katalogen er på vei: skjelettkort med myk puls i samme form som appkortene, i stedet for en spinner.
-                items(4, key = { "skjelett$it" }) { Skjelettkort(Modifier.animateItem(fadeInSpec = Bevegelse.inn(Bevegelse.MIDDELS), fadeOutSpec = Bevegelse.ut(Bevegelse.MIDDELS_UT))) }
-            }
-
-            if (android.os.Build.VERSION.SDK_INT >= 31) hel("automatisk") {
-                val ctx = LocalContext.current
-                var auto by remember { mutableStateOf(butikk.automatisk) }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text("Automatisk oppdatering", style = MaterialTheme.typography.titleSmall, color = Farge.Tekst)
-                        Text(
-                            when {
-                                !auto -> "Du får varsel om nye versjoner."
-                                !harTillatelse -> "Gi Torget lov til å installere apper først."
-                                else -> "Oppdaterer i bakgrunnen på nett uten datatak."
-                            },
-                            style = MaterialTheme.typography.bodySmall, color = Farge.Dempet,
+                    if (selvNy != null) hel("selv") {
+                        Banner(
+                            tittel = "Ny versjon av Skjold Torget",
+                            tekst = "Versjon ${selvNy.versjon} er klar (${Status.storrelse(selvNy.storrelse)}). Torget lukker seg og starter på nytt.",
+                            knapp = if (jobber[selvNy.pakke] == null) "Oppdater Torget" else null,
+                            onKnapp = { start(listOf(selvNy)) },
+                            jobb = jobber[selvNy.pakke],
                         )
                     }
-                    Switch(checked = auto, onCheckedChange = {
-                        auto = it
-                        butikk.automatisk = it
-                        SjekkArbeider.planlegg(ctx)
-                    }, modifier = Modifier.semantics { contentDescription = "Automatisk oppdatering" })
+                    if (!harTillatelse) hel("tillatelse") {
+                        Banner(
+                            tittel = "Gi Torget lov til å installere apper",
+                            tekst = "Android spør én gang. Slå på «Tillat fra denne kilden» for Skjold Torget, og gå tilbake hit.",
+                            knapp = "Åpne innstillinger",
+                            onKnapp = { installerer.aapneTillatelse() },
+                        )
+                    }
+                    t.feil?.let { feil -> hel("feil") { Feillinje(feil) } }
+
+                    if (katalog != null) hel("oppsummering") {
+                        Oppsummering(
+                            antall = oppdateringer.size,
+                            installert = apper.count { t.installert.containsKey(it.pakke) },
+                            totalt = apper.count { !it.kommer },
+                            sistSjekket = t.sistSjekket,
+                            opptatt = oppdateringer.all { jobber[it.pakke] != null && jobber[it.pakke] !is Jobb.Feil },
+                            onOppdaterAlle = { start(oppdateringer) },
+                        )
+                    } else if (t.henter) {
+                        // Katalogen er på vei: skjelettkort med myk puls i samme form som appkortene, i stedet for en spinner.
+                        items(4, key = { "skjelett$it" }) { Skjelettkort(Modifier.animateItem(fadeInSpec = Bevegelse.inn(Bevegelse.MIDDELS), fadeOutSpec = Bevegelse.ut(Bevegelse.MIDDELS_UT))) }
+                    }
+
+                    if (android.os.Build.VERSION.SDK_INT >= 31) hel("automatisk") {
+                        var auto by remember { mutableStateOf(butikk.automatisk) }
+                        Row(Modifier.fillMaxWidth().padding(top = 7.dp)
+                            .background(Farge.Flate, RoundedCornerShape(25.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Sync, null, tint = Farge.Gull)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text("Automatisk oppdatering", style = MaterialTheme.typography.titleSmall, color = Farge.Tekst)
+                                Text(
+                                    when {
+                                        !auto -> "Du får varsel om nye versjoner."
+                                        !harTillatelse -> "Gi Torget lov til å installere apper først."
+                                        else -> "På nett uten datatak"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall, color = Farge.Dempet,
+                                )
+                            }
+                            Switch(checked = auto, thumbContent = if (auto) { { Icon(Icons.Default.Check, null, Modifier.size(16.dp)) } } else null, onCheckedChange = {
+                                auto = it
+                                butikk.automatisk = it
+                                SjekkArbeider.planlegg(ctx)
+                            }, modifier = Modifier.semantics { contentDescription = "Automatisk oppdatering" })
+                        }
+                    }
+
+                    for ((tittel, liste) in grupper) {
+                        if (liste.isEmpty()) continue
+                        hel("seksjon:$tittel") { Seksjon(tittel, liste.size) }
+                        items(liste, key = { it.id }) { app ->
+                            AppKort(
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = Bevegelse.inn(Bevegelse.MIDDELS),
+                                    placementSpec = Bevegelse.fjaer(),
+                                    fadeOutSpec = Bevegelse.ut(Bevegelse.MIDDELS_UT),
+                                ),
+                                valgt = delt && app.id == detalj?.id,
+                                forst = liste.first().id == app.id && !flerkolonne,
+                                sist = liste.last().id == app.id && !flerkolonne,
+                                rutenett = flerkolonne,
+                                onDetaljer = { valgt = app.id; lukket = false },
+                                app = app,
+                                installert = t.installert[app.pakke],
+                                knapp = knapper[app.id] ?: Knapp.Kommer,
+                                jobb = jobber[app.pakke],
+                                onInstaller = { start(listOf(app)) },
+                                onAapne = { installerer.aapne(app.pakke) },
+                                onAvinstaller = { installerer.avinstaller(app.pakke) },
+                            )
+                        }
+                    }
+
+                    hel("bunn") {
+                        Column {
+                            Text(
+                                "Appene hentes fra utgivelsene på GitHub og sjekkes mot SHA-256 før de installeres. " +
+                                    "Trykk på en app for å se bilder og bygghistorikk.\nSkjold Torget ${BuildConfig.VERSION_NAME}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Farge.Dempet,
+                                modifier = Modifier.padding(top = 12.dp),
+                            )
+                            if (selv != null) TextButton(onClick = { valgt = selv.id }) { Text("Om Skjold Torget") }
+                            // «Hva er nytt»: hele lista, også det som er sett (HvaErNyttArk.kt).
+                            TextButton(onClick = onHvaErNytt, modifier = Modifier.padding(top = 4.dp)) {
+                                Text("Hva er nytt", style = MaterialTheme.typography.labelLarge, color = Farge.GullLys)
+                            }
+                        }
+                    }
                 }
             }
 
-            for ((tittel, liste) in grupper) {
-                if (liste.isEmpty()) continue
-                hel("seksjon:$tittel") { Seksjon(tittel, liste.size) }
-                items(liste, key = { it.id }) { app ->
-                    AppKort(
-                        modifier = Modifier.animateItem(
-                            fadeInSpec = Bevegelse.inn(Bevegelse.MIDDELS),
-                            placementSpec = Bevegelse.fjaer(),
-                            fadeOutSpec = Bevegelse.ut(Bevegelse.MIDDELS_UT),
-                        ),
-                        onDetaljer = { valgt = app.id },
-                        app = app,
-                        installert = t.installert[app.pakke],
-                        knapp = knapper[app.id] ?: Knapp.Kommer,
-                        jobb = jobber[app.pakke],
-                        onInstaller = { start(listOf(app)) },
-                        onAapne = { installerer.aapne(app.pakke) },
-                        onAvinstaller = { installerer.avinstaller(app.pakke) },
-                    )
-                }
-            }
-
-            hel("bunn") {
-                Column {
-                    Text(
-                        "Appene hentes fra utgivelsene på GitHub og sjekkes mot SHA-256 før de installeres. " +
-                            "Trykk på en app for å se bilder og bygghistorikk.\nSkjold Torget ${BuildConfig.VERSION_NAME}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Farge.Dempet,
-                        modifier = Modifier.padding(top = 12.dp),
-                    )
-                    if (selv != null) TextButton(onClick = { valgt = selv.id }) { Text("Om Skjold Torget") }
-                    // «Hva er nytt»: hele lista, også det som er sett (HvaErNyttArk.kt).
-                    TextButton(onClick = onHvaErNytt, modifier = Modifier.padding(top = 4.dp)) {
-                        Text("Hva er nytt", style = MaterialTheme.typography.labelLarge, color = Farge.GullLys)
+            if (delt) Spacer(Modifier.width(mellom))
+            detalj?.let { app ->
+                key(app.id) {
+                    Box(Modifier.weight(1f).fillMaxHeight().padding(
+                        end = if (delt) 16.dp else 0.dp, top = if (delt) 14.dp else 0.dp,
+                    )) {
+                        Appside(app, t.installert[app.pakke], jobber[app.pakke], installerer,
+                            delt = delt, onInstaller = { start(listOf(it)) },
+                            tilbake = { valgt = null; lukket = true })
                     }
                 }
             }
         }
-    }
-
-    detalj?.let { app ->
-        Appside(app, t.installert[app.pakke], jobber[app.pakke], installerer,
-            onInstaller = { start(listOf(it)) }, tilbake = { valgt = null })
     }
 
     if (visTillatelse) {
@@ -311,9 +326,9 @@ private fun gullKnapp() = ButtonDefaults.buttonColors(containerColor = Farge.Gul
 
 /** Knapp som krymper med en gang den trykkes (0,97) og slippes med fjær. */
 @Composable
-private fun Trykkknapp(onClick: () -> Unit, enabled: Boolean = true, colors: ButtonColors = gullKnapp(), innhold: @Composable RowScope.() -> Unit) {
+private fun Trykkknapp(onClick: () -> Unit, enabled: Boolean = true, colors: ButtonColors = gullKnapp(), bred: Boolean = false, innhold: @Composable RowScope.() -> Unit) {
     val kilde = remember { MutableInteractionSource() }
-    Button(onClick = onClick, enabled = enabled, colors = colors, interactionSource = kilde, modifier = Modifier.trykkSkala(kilde), content = innhold)
+    Button(onClick = onClick, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp), enabled = enabled, colors = colors, interactionSource = kilde, modifier = (if (bred) Modifier.fillMaxWidth().heightIn(min = 52.dp) else Modifier).trykkSkala(kilde), content = innhold)
 }
 
 @Composable
@@ -353,12 +368,9 @@ private fun Skjelettkort(modifier: Modifier = Modifier) {
 @Composable
 private fun Topp(henter: Boolean, onSjekk: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Image(painterResource(R.drawable.ic_merke), contentDescription = null, modifier = Modifier.size(34.dp))
+        Image(painterResource(R.drawable.ic_merke), contentDescription = null, modifier = Modifier.size(40.dp).background(Color.White, RoundedCornerShape(14.dp)).padding(5.dp))
         Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text("SKJOLD", style = MaterialTheme.typography.labelSmall, color = Farge.Gull, letterSpacing = 3.sp)
-            Text("Torget", style = MaterialTheme.typography.headlineMedium, color = Farge.Tekst)
-        }
+        Text("Skjold Torget", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, color = Farge.Tekst)
         val haptikk = rememberHaptikk()
         AnimatedContent(
             targetState = henter,
@@ -372,7 +384,7 @@ private fun Topp(henter: Boolean, onSjekk: () -> Unit) {
                 }
             } else {
                 val kilde = remember { MutableInteractionSource() }
-                IconButton(onClick = { haptikk.lett(); onSjekk() }, interactionSource = kilde, modifier = Modifier.trykkSkala(kilde)) {
+                IconButton(onClick = { haptikk.lett(); onSjekk() }, interactionSource = kilde, modifier = Modifier.trykkSkala(kilde).background(Farge.Flate2, RoundedCornerShape(50))) {
                     Icon(Icons.Filled.Refresh, contentDescription = "Sjekk etter nye versjoner", tint = Farge.Tekst)
                 }
             }
@@ -419,7 +431,6 @@ private fun Feillinje(tekst: String) {
 @Composable
 private fun Oppsummering(
     antall: Int,
-    navn: List<String>,
     installert: Int,
     totalt: Int,
     sistSjekket: Long,
@@ -427,42 +438,36 @@ private fun Oppsummering(
     onOppdaterAlle: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = Farge.Flate,
-        border = BorderStroke(1.dp, Farge.Linje),
-        modifier = Modifier.fillMaxWidth().animateContentSize(Bevegelse.fjaer()),
+        shape = RoundedCornerShape(32.dp),
+        color = Farge.Gull, contentColor = Farge.Blekk,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).animateContentSize(Bevegelse.fjaer()),
     ) {
-        Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    when (antall) {
+        BoxWithConstraints {
+            val merket = minOf(148.dp, maxWidth * .41f, maxWidth - 184.dp)
+            Row(Modifier.padding(start = 18.dp, end = 8.dp, top = 15.dp, bottom = 15.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(when (antall) {
                         0 -> "Alt er oppdatert"
                         1 -> "1 ny versjon"
-                        else -> "$antall nye versjoner"
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (antall > 0) Farge.GullLys else Farge.Tekst,
-                )
-                if (navn.isNotEmpty()) {
-                    Text(
-                        navn.joinToString(", ") { it.removePrefix("Skjold ") },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Farge.Tekst,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                        else -> "$antall nye\nversjoner"
+                    }, style = MaterialTheme.typography.headlineMedium)
+                    Spacer(Modifier.height(12.dp))
+                    if (antall > 0) {
+                        Trykkknapp(onClick = onOppdaterAlle, enabled = !opptatt,
+                            colors = ButtonDefaults.buttonColors(containerColor = Farge.Blekk, contentColor = Farge.GullLys)) {
+                            Icon(Icons.Default.Download, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Oppdater alle")
+                        }
+                    } else {
+                        val tid = if (sistSjekket > 0) SimpleDateFormat("d. MMM 'kl.' HH:mm", Norsk).format(Date(sistSjekket)) else "aldri"
+                        Text("$installert av $totalt installert · sjekket $tid", style = MaterialTheme.typography.bodySmall)
+                    }
                 }
-                Spacer(Modifier.height(4.dp))
-                val tid = if (sistSjekket > 0) SimpleDateFormat("d. MMM 'kl.' HH:mm", Norsk).format(Date(sistSjekket)) else "aldri"
-                Text(
-                    "$installert av $totalt installert · sjekket $tid",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Farge.Dempet,
-                )
-            }
-            if (antall > 0) {
-                Spacer(Modifier.width(12.dp))
-                Trykkknapp(onClick = onOppdaterAlle, enabled = !opptatt) { Text("Oppdater alle") }
+                if (LocalDensity.current.fontScale <= 1.15f && merket >= 85.dp) {
+                    Oppdateringsmerke(antall == 0, Modifier.width(merket))
+                }
             }
         }
     }
@@ -470,16 +475,18 @@ private fun Oppsummering(
 
 @Composable
 private fun Seksjon(tittel: String, antall: Int) {
-    Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 2.dp), verticalAlignment = Alignment.Bottom) {
-        Text(tittel, style = MaterialTheme.typography.titleSmall, color = Farge.Tekst)
+    Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(tittel, style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp), color = Farge.Tekst)
         Spacer(Modifier.width(8.dp))
-        Text("$antall", style = MaterialTheme.typography.labelSmall, color = Farge.Dempet)
+        Text("$antall", Modifier.background(Farge.Linje, RoundedCornerShape(50)).padding(horizontal = 9.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelSmall, color = Farge.GullLys)
     }
 }
 
 @Composable
 private fun AppKort(
     modifier: Modifier = Modifier,
+    valgt: Boolean, forst: Boolean, sist: Boolean, rutenett: Boolean,
     onDetaljer: () -> Unit,
     app: KatalogApp,
     installert: Installert?,
@@ -498,40 +505,33 @@ private fun AppKort(
         if (jobb == null && forrige != null && forrige !is Jobb.Feil) haptikk.suksess()
         forrige = jobb
     }
+    val topp = if (forst || rutenett) 26.dp else 6.dp
+    val bunn = if (sist || rutenett) 26.dp else 6.dp
     Surface(
         onClick = onDetaljer,
-        shape = RoundedCornerShape(20.dp),
-        color = Farge.Flate,
-        border = BorderStroke(1.dp, if (annenNokkel) Farge.Rod.copy(alpha = 0.5f) else Farge.Linje),
-        modifier = modifier.fillMaxWidth().animateContentSize(Bevegelse.fjaer()),
+        shape = RoundedCornerShape(topp, topp, bunn, bunn),
+        color = if (valgt) Farge.Valgt else Farge.Flate,
+        border = if (annenNokkel) BorderStroke(1.dp, Farge.Rod) else null,
+        modifier = modifier.fillMaxWidth().semantics { selected = valgt }.animateContentSize(Bevegelse.fjaer()),
     ) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 64.dp)) {
-                AppIkon(app.ikon, app.navn, 56.dp)
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(app.navn, style = MaterialTheme.typography.titleMedium, color = Farge.Tekst, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (app.beskrivelse.isNotBlank()) {
-                        Text(
-                            app.beskrivelse,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Farge.Dempet,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        meta(app, installert, knapp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (knapp == Knapp.Oppdater) Farge.Gull else Farge.Dempet,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Handling(knapp, jobb, { haptikk.lett(); onInstaller() }, onAapne, { haptikk.advarsel(); onAvinstaller() })
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            val stor = LocalDensity.current.fontScale > 1.25f
+            val handling: @Composable () -> Unit = {
+                Handling(knapp, jobb, { haptikk.lett(); onInstaller() }, onAapne,
+                    { haptikk.advarsel(); onAvinstaller() }, tonet = !valgt)
             }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 58.dp)) {
+                AppIkon(app.ikon, app.navn, 46.dp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(app.navn, style = MaterialTheme.typography.titleSmall, color = Farge.Tekst)
+                    Spacer(Modifier.height(4.dp))
+                    Text(meta(app, installert, knapp), style = MaterialTheme.typography.bodySmall, color = Farge.Dempet)
+                }
+                Spacer(Modifier.width(6.dp))
+                if (!stor) handling()
+            }
+            if (stor) handling()
             // Siste aktive jobb huskes, så framdriften kan tone ut i stedet for å forsvinne brått.
             val aktiv = jobb != null && jobb !is Jobb.Feil
             val sisteJobb = remember { arrayOfNulls<Jobb>(1) }
@@ -577,7 +577,8 @@ private fun meta(app: KatalogApp, installert: Installert?, knapp: Knapp): String
 private enum class Handlingsform { Prosent, Hjul, Avinstaller, ProvIgjen, Installer, Oppdater, Aapne, Kommer }
 
 @Composable
-internal fun Handling(knapp: Knapp, jobb: Jobb?, onInstaller: () -> Unit, onAapne: () -> Unit, onAvinstaller: () -> Unit) {
+internal fun Handling(knapp: Knapp, jobb: Jobb?, onInstaller: () -> Unit, onAapne: () -> Unit, onAvinstaller: () -> Unit, tonet: Boolean = false, bred: Boolean = false) {
+    val farger = if (tonet) ButtonDefaults.buttonColors(containerColor = Farge.Tonet, contentColor = Farge.GullLys) else gullKnapp()
     val form = when {
         jobb is Jobb.Laster -> Handlingsform.Prosent
         jobb is Jobb.IKo || jobb is Jobb.Installeres -> Handlingsform.Hjul
@@ -608,10 +609,10 @@ internal fun Handling(knapp: Knapp, jobb: Jobb?, onInstaller: () -> Unit, onAapn
             }
             Handlingsform.Hjul -> CircularProgressIndicator(Modifier.size(22.dp), color = Farge.Gull, strokeWidth = 2.dp)
             Handlingsform.Avinstaller -> Kantknapp(onClick = onAvinstaller, border = BorderStroke(1.dp, Farge.Rod)) { Text("Avinstaller", color = Farge.Rod) }
-            Handlingsform.ProvIgjen -> Trykkknapp(onClick = onInstaller) { Text("Prøv igjen") }
-            Handlingsform.Installer -> Trykkknapp(onClick = onInstaller) { Text("Installer") }
-            Handlingsform.Oppdater -> Trykkknapp(onClick = onInstaller) { Text("Oppdater") }
-            Handlingsform.Aapne -> Kantknapp(onClick = onAapne, border = BorderStroke(1.dp, Farge.Linje)) { Text("Åpne", color = Farge.Tekst) }
+            Handlingsform.ProvIgjen -> Trykkknapp(onClick = onInstaller, colors = farger, bred = bred) { Text("Prøv igjen") }
+            Handlingsform.Installer -> Trykkknapp(onClick = onInstaller, colors = farger, bred = bred) { Text("Installer") }
+            Handlingsform.Oppdater -> Trykkknapp(onClick = onInstaller, colors = farger, bred = bred) { Text("Oppdater") }
+            Handlingsform.Aapne -> Trykkknapp(onClick = onAapne, colors = farger, bred = bred) { Text("Åpne") }
             Handlingsform.Kommer -> Text("Kommer", style = MaterialTheme.typography.labelSmall, color = Farge.Dempet)
         }
     }

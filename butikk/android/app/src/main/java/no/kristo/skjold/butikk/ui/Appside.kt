@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -44,7 +45,7 @@ private fun dato(app: KatalogApp): String = runCatching {
 @Composable
 internal fun Appside(
     app: KatalogApp, installert: Installert?, jobb: Jobb?, motor: Installerer,
-    onInstaller: (KatalogApp) -> Unit, tilbake: () -> Unit,
+    onInstaller: (KatalogApp) -> Unit, tilbake: () -> Unit, delt: Boolean,
 ) {
     var historikk by rememberSaveable { mutableStateOf(false) }
     var bilde by rememberSaveable { mutableIntStateOf(-1) }
@@ -59,21 +60,23 @@ internal fun Appside(
         }
     }
     BackHandler { lukk() }
-    Surface(Modifier.fillMaxSize(), color = Farge.Bakgrunn, contentColor = Farge.Tekst) {
-        Box(Modifier.safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+    Surface(Modifier.fillMaxSize(), shape = RoundedCornerShape(if (delt) 32.dp else 0.dp), color = if (delt) Farge.Panel else Farge.Bakgrunn, contentColor = Farge.Tekst) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 18.dp)) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = ::lukk, modifier = Modifier.background(Farge.Flate2, RoundedCornerShape(50))) {
+                    if (!delt || historikk || bilde >= 0) IconButton(onClick = ::lukk, modifier = Modifier.background(Farge.Flate2, RoundedCornerShape(50))) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Tilbake")
                     }
                     Spacer(Modifier.width(14.dp))
                     Text(when {
                         bilde in bilder.indices -> "Forhåndsvisning"
                         historikk -> "Bygghistorikk"
-                        else -> "Torget"
+                        else -> if (delt) "Appdetaljer" else "Torget"
                     }, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.weight(1f))
-                    if (historikk || rull.value > 250) AppIkon(app.ikon, app.navn, 38.dp)
+                    if (delt && !historikk && bilde < 0) {
+                        IconButton(onClick = ::lukk) { Icon(Icons.Filled.Close, "Lukk appdetaljer") }
+                    } else if (historikk || rull.value > 250) AppIkon(app.ikon, app.navn, 38.dp)
                 }
                 when {
                     bilde in bilder.indices -> {
@@ -84,30 +87,41 @@ internal fun Appside(
                     historikk -> Historikk(app, tidligere, installert, jobb, motor, onInstaller)
                     else -> Column(Modifier.verticalScroll(rull), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            AppIkon(app.ikon, app.navn, 96.dp)
+                            AppIkon(app.ikon, app.navn, 78.dp)
                             Spacer(Modifier.width(18.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Text(app.navn, style = MaterialTheme.typography.headlineMedium)
                                 Text("Skjold Lab", color = Farge.Dempet)
-                                if (!app.selv || Status.knapp(app, installert) == Knapp.Oppdater) {
-                                    Handling(Status.knapp(app, installert), jobb, { onInstaller(app) },
-                                        { motor.aapne(app.pakke) }, { motor.avinstaller(app.pakke) })
-                                }
                             }
+                        }
+                        if (!app.selv || Status.knapp(app, installert) == Knapp.Oppdater) {
+                            Handling(Status.knapp(app, installert), jobb, { onInstaller(app) },
+                                { motor.aapne(app.pakke) }, { motor.avinstaller(app.pakke) }, bred = true)
                         }
                         if (jobb != null) Framdrift(jobb, null)
                         if (installert != null && Status.annenNokkel(app, installert)) {
                             Text("Annen signeringsnøkkel. Ta sikkerhetskopi før du avinstallerer. Lokale data kan gå tapt.", color = Farge.Rod)
                         }
                         Text(app.beskrivelse, style = MaterialTheme.typography.bodyMedium)
-                        HorizontalDivider(color = Farge.Linje)
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        Row(Modifier.fillMaxWidth().background(Farge.Flate2, RoundedCornerShape(22.dp))
+                            .horizontalScroll(rememberScrollState()).padding(15.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                             Fakta("VERSJON", app.versjon ?: "Kommer")
                             Fakta("STØRRELSE", Status.storrelse(app.storrelse))
                             Fakta("OPPDATERT", dato(app))
                             Fakta("BYGG", app.versjonskode.takeIf { it > 0 }?.toString().orEmpty())
                         }
-                        HorizontalDivider(color = Farge.Linje)
+                        if (bilder.isNotEmpty()) {
+                            Text("Forhåndsvisning", style = MaterialTheme.typography.titleMedium)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                itemsIndexed(bilder) { i, adresse ->
+                                    Box(Modifier.clip(RoundedCornerShape(18.dp)).background(Farge.Flate).clickable { bilde = i }) {
+                                        Forhandsbilde(adresse, i, false, delt)
+                                    }
+                                }
+                            }
+                            if (bilder.any { "/iphone-" in it }) Text("Vist på iPhone. Android kan se annerledes ut.", style = MaterialTheme.typography.bodySmall, color = Farge.Dempet)
+                        }
+                        Bolge()
                         if (app.kanInstalleres) {
                             Row(Modifier.fillMaxWidth().clickable { historikk = true }.heightIn(min = 48.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
@@ -117,17 +131,6 @@ internal fun Appside(
                             }
                             Text(app.endringer.ifBlank { "Ingen endringslogg for dette bygget." },
                                 style = MaterialTheme.typography.bodyMedium, color = Farge.Dempet)
-                        }
-                        if (bilder.isNotEmpty()) {
-                            Text("Forhåndsvisning", style = MaterialTheme.typography.titleMedium)
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                itemsIndexed(bilder) { i, adresse ->
-                                    Box(Modifier.clip(RoundedCornerShape(18.dp)).background(Farge.Flate).clickable { bilde = i }) {
-                                        Forhandsbilde(adresse, i, false)
-                                    }
-                                }
-                            }
-                            if (bilder.any { "/iphone-" in it }) Text("Vist på iPhone. Android kan se annerledes ut.", style = MaterialTheme.typography.bodySmall, color = Farge.Dempet)
                         }
                         Text("Appinfo", style = MaterialTheme.typography.titleMedium)
                         Info("Plattform", if (app.tv) "Android TV" else "Android")
@@ -160,7 +163,7 @@ private fun Fakta(navn: String, verdi: String) {
 }
 
 @Composable
-private fun Forhandsbilde(adresse: String, indeks: Int, stort: Boolean) {
+private fun Forhandsbilde(adresse: String, indeks: Int, stort: Boolean, delt: Boolean = false) {
     val ctx = LocalContext.current
     var feil by remember(adresse) { mutableStateOf(false) }
     val bilde by produceState<ImageBitmap?>(null, adresse) {
@@ -170,9 +173,9 @@ private fun Forhandsbilde(adresse: String, indeks: Int, stort: Boolean) {
     val b = bilde
     val ramme = when {
         stort -> Modifier.fillMaxSize()
-        b == null -> Modifier.size(158.dp, 300.dp)
+        b == null -> if (delt) Modifier.size(108.dp, 224.dp) else Modifier.size(158.dp, 300.dp)
         b.width > b.height -> Modifier.width(320.dp).aspectRatio(b.width.toFloat() / b.height)
-        else -> Modifier.height(320.dp).aspectRatio(b.width.toFloat() / b.height)
+        else -> Modifier.height(if (delt) 224.dp else 320.dp).aspectRatio(b.width.toFloat() / b.height)
     }
     Box(ramme, contentAlignment = Alignment.Center) {
         if (b != null) Image(b, "Forhåndsvisning ${indeks + 1}", Modifier.fillMaxSize())

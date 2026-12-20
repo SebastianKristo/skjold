@@ -61,6 +61,7 @@ kotlin {
 
 dependencies {
     implementation(project(":kjerne"))
+    implementation("androidx.window:window:1.4.0")
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
