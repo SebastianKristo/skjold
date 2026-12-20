@@ -210,7 +210,8 @@ export async function initQr(hooks) {
   root.addEventListener('keydown', (e) => { if (e.target.matches('[data-qr-code]') && e.key === 'Enter') { e.preventDefault(); sendOtp(); } });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Q.st === 'qr' && Q.left <= 0) fresh(); });
   window.addEventListener('pagehide', stop);
-  if (lsGet(MODE_KEY) === 'pw') {
+  // Musikk åpner Cloud-koden fra Skjold-valgene. Lab-koden krever en egen lokal konto.
+  if (hooks.skjold || lsGet(MODE_KEY) === 'pw') {
     // Valgte passord sist: skjemaet først, med lenken «Logg inn med QR-kode fra mobilen» (skjules hvis serveren ikke kan QR).
     Q.st = 'pw'; hooks.form(true);
     return true;

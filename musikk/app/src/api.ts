@@ -58,7 +58,7 @@ const KEY_TOKEN = 'klang.token';
 const KEY_APPROVAL = 'klang.skjold.godkjenning';
 export type Foresporsel = { rid: string; navn: string; sted: string; t: number; valg: number[]; trykk?: boolean };
 type Godkjenning = { url: string; nokkel: string; bruker: number };
-type GodkjennSvar = { aktiv?: boolean; ventende?: Foresporsel[]; status?: 'godkjent' | 'avvist'; trengerNyInnlogging?: boolean };
+type GodkjennSvar = { navn?: string; sted?: string; ok?: boolean; aktiv?: boolean; ventende?: Foresporsel[]; status?: 'godkjent' | 'avvist'; trengerNyInnlogging?: boolean };
 const KEY_USER = 'klang.user';
 
 /** Svar uten feilmelding fra Klang kommer fra Cloudflare eller Docker: serveren kjører ikke akkurat nå. */
@@ -564,7 +564,7 @@ class Api {
   }
 
   // Bruk bare den opprinnelige HTTPS-adressen, også når musikken går over en lokal adresse.
-  async godkjenn(b: { rid?: string; svar?: number | 'ja' | 'avvis'; husk?: boolean; glem?: boolean; oppdater?: boolean; push?: { type: string; token: string } } = {}): Promise<GodkjennSvar> {
+  async godkjenn(b: { qr?: {id: string; handling: 'info' | 'godkjenn' | 'avvis'; kode?: string}; rid?: string; svar?: number | 'ja' | 'avvis'; husk?: boolean; glem?: boolean; oppdater?: boolean; push?: { type: string; token: string } } = {}): Promise<GodkjennSvar> {
     const g = this.godkjenning;
     if (!g || !this.kanGodkjenne) throw new ApiError(403, 'Logg inn med Skjold på nytt');
     const svar = await hentMedFrist(g.url + '/api/me/godkjenn', {

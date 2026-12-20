@@ -48,7 +48,7 @@ const config: ExpoConfig = {
   name: 'Skjold Musikk',
   slug: 'skjold-klang',
   scheme: 'skjoldklang',
-  version: '0.3.36',
+  version: '0.3.37',
   extra: { musikkFcm: !!process.env.MUSIKK_GOOGLE_SERVICES_FILE },
   orientation: 'default',
   icon: './assets/icon.png',
@@ -60,6 +60,7 @@ const config: ExpoConfig = {
     icon: { light: './assets/icon.png', dark: './assets/icon-dark.png', tinted: './assets/icon-tinted.png' },
     buildNumber: '1',
     supportsTablet: true,
+    associatedDomains: ['applinks:hjem.skjold-lab.com'],
     entitlements: { 'aps-environment': 'production', 'com.apple.developer.networking.HotspotConfiguration': true, 'com.apple.developer.networking.multicast': true },
     requireFullScreen: false,
     appleTeamId: process.env.APPLE_TEAM_ID,
@@ -79,6 +80,8 @@ const config: ExpoConfig = {
   },
   android: {
     package: BUNDLE_ID,
+    intentFilters: [{ action: 'VIEW', autoVerify: true, category: ['BROWSABLE', 'DEFAULT'],
+      data: [{ scheme: 'https', host: 'hjem.skjold-lab.com', path: '/inn/qr' }] }],
     ...(process.env.MUSIKK_GOOGLE_SERVICES_FILE ? { googleServicesFile: process.env.MUSIKK_GOOGLE_SERVICES_FILE } : {}),
     // GitHub Actions setter et stigende nummer per bygg, så nye APK-er kan installeres over de gamle.
     versionCode: Number(process.env.ANDROID_VERSION_CODE ?? 1),

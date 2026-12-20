@@ -18,7 +18,9 @@ test("QR trenger en innlogget telefon, kontrollkode og den opprinnelige nettlese
   const h = { "x-skjold-user": bruker, cookie: cookies(mobil) };
   const { id, hemmelig, kode, bilde } = await start();
   assert.ok(bilde.d.startsWith("M"));
-  const side = await mf.dispatchFetch(B + "/inn?qr=" + id, { headers: h });
+  const gammel = await mf.dispatchFetch(B + "/inn?qr=" + id, { headers: h });
+  assert.match(await gammel.text(), /Godkjenn innlogging/);
+  const side = await mf.dispatchFetch(B + "/inn/qr?qr=" + id, { headers: h });
   const visning = await side.text();
   assert.match(visning, /Godkjenn innlogging/);
   assert.match(visning, /class="bekreft"/);
