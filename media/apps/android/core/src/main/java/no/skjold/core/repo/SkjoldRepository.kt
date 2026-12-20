@@ -340,16 +340,16 @@ class SkjoldRepository(private val graph: SkjoldGraph) {
     }
 
     /**
-     * `<server>/auth/app?redirect=skjold://auth&deviceName=…&method=passkey|skjold` for a Custom Tab.
+     * Skjold går rett til serverens OIDC-start. Lokale passkeys bruker fortsatt /auth/app.
      * Med [universalPasskey] (serveren er koblet til Skjold Cloud) går passkey rett til
      * `/api/auth/skjold/start?passkey=1`, så Skjold Cloud starter passkeyen med en gang.
      */
     fun webSignInUrl(method: String, universalPasskey: Boolean = false): String? {
         val base = session.current.serverUrl?.toHttpUrlOrNull() ?: return null
-        if (method in listOf("qr", "passord", "reset")) {
+        if (method in listOf("skjold", "qr", "passord", "reset")) {
             return base.newBuilder().addPathSegments("api/auth/skjold/start")
                 .addQueryParameter("redirect", "skjold://auth")
-                .addQueryParameter("metode", method).build().toString()
+                .apply { if (method != "skjold") addQueryParameter("metode", method) }.build().toString()
         }
         if (method == "passkey" && universalPasskey) {
             return base.newBuilder()

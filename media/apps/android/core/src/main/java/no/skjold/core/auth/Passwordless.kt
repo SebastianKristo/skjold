@@ -118,6 +118,11 @@ object DeviceCode {
  * The activity feeds intents in; screens observe and consume.
  */
 class DeepLinks {
+    data class Discovery(val state: String?, val server: String?, val error: String?)
+    private val _discovery = MutableStateFlow<Discovery?>(null)
+    val discovery = _discovery.asStateFlow()
+    fun consumeDiscovery() { _discovery.value = null }
+
     private val _linkCode = MutableStateFlow<String?>(null)
     /** Non-null when a link request is pending; "" means «open without a code». */
     val linkCode: StateFlow<String?> = _linkCode.asStateFlow()
@@ -133,7 +138,12 @@ class DeepLinks {
 
     /** Returns true when the URI was one of ours. */
     fun handle(uri: Uri?): Boolean {
-        if (uri == null) return false
+        if (uri == null || !uri.isHierarchical) return false
+        if (uri.scheme == "skjoldmedia" && uri.encodedAuthority == "finn" && uri.path.isNullOrEmpty()) {
+            _discovery.value = Discovery(uri.getQueryParameter("state"), uri.getQueryParameter("server"),
+                uri.getQueryParameter("error"))
+            return true
+        }
         val code = uri.getQueryParameter("code")
         val target = if (uri.scheme.equals("skjold", ignoreCase = true)) uri.host else uri.lastPathSegment
         return when (target?.lowercase()) {

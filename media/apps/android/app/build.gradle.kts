@@ -14,7 +14,7 @@ android {
         targetSdk = 35
         // GitHub Actions passes -PversionCode=<run number>, so every APK can be installed over the previous one
         versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
-        versionName = "1.0.1"
+        versionName = "1.0.2"
     }
 
     buildTypes {
@@ -41,6 +41,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation(project(":core"))
     implementation(project(":player"))
 

@@ -72,6 +72,7 @@ import no.skjold.core.auth.DeviceLoginState
 import no.skjold.core.model.SystemInfo
 import retrofit2.HttpException
 
+private const val MODE_CLOUD = "cloud"
 private const val MODE_PASSWORD = "password"
 private const val MODE_CODE = "code"
 
@@ -81,7 +82,7 @@ private const val MODE_CODE = "code"
  * Skjold» (Chrome Custom Tab → `skjold://auth?code=…` → /api/auth/exchange).
  */
 @Composable
-fun LoginScreen(navigator: Navigator) {
+fun LoginScreen(navigator: Navigator, fromCloud: Boolean = false) {
     val graph = Skjold.graph
     val context = LocalContext.current
     val session = graph.session.current
@@ -89,7 +90,7 @@ fun LoginScreen(navigator: Navigator) {
     val focusManager = LocalFocusManager.current
     val autofill = LocalAutofillManager.current
     var info by remember { mutableStateOf<SystemInfo?>(null) }
-    var chosenMode by rememberSaveable { mutableStateOf(MODE_PASSWORD) }
+    var chosenMode by rememberSaveable { mutableStateOf(MODE_CLOUD) }
     val username = rememberTextFieldState()
     val password = remember { TextFieldState() }
     var showPassword by remember { mutableStateOf(false) }
@@ -109,7 +110,11 @@ fun LoginScreen(navigator: Navigator) {
     val browserFailed = stringResource(R.string.browser_open_failed)
     val browserNoCode = stringResource(R.string.browser_no_code)
 
-    LaunchedEffect(Unit) { info = runCatching { graph.repo.systemInfo() }.getOrNull() }
+    var loadingInfo by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        info = runCatching { graph.repo.systemInfo() }.getOrNull()
+        loadingInfo = false
+    }
 
     // Passkey / Skjold-ID kom tilbake gjennom skjold://auth.
     LaunchedEffect(Unit) {
@@ -147,18 +152,21 @@ fun LoginScreen(navigator: Navigator) {
     // Koblet til Skjold Cloud: den universelle Skjold-passkeyen; ellers serverens egne passkeys.
     val showPasskey = auth?.passkeys == true || auth?.skjoldId?.let { it.enabled && it.passkey } == true
     val showSkjold = auth?.skjoldId?.enabled == true
-    val mode = if (chosenMode == MODE_CODE && showCode) MODE_CODE else MODE_PASSWORD
+    val mode = when {
+        chosenMode == MODE_CODE && showCode -> MODE_CODE
+        chosenMode == MODE_CLOUD && (loadingInfo || showSkjold) -> MODE_CLOUD
+        else -> MODE_PASSWORD
+    }
 
     // Tilbake (knappen, systemets tilbakeknapp og -gest): fra kode til passord, ellers til «Koble til serveren din».
     fun goBack() {
-        if (mode == MODE_CODE) chosenMode = MODE_PASSWORD else navigator.toConnect()
+        when {
+            mode == MODE_CODE -> chosenMode = MODE_PASSWORD
+            mode == MODE_PASSWORD && showSkjold -> chosenMode = MODE_CLOUD
+            else -> navigator.toConnect()
+        }
     }
     BackHandler { goBack() }
-
-    LaunchedEffect(Unit) {
-        delay(450)
-        if (mode == MODE_PASSWORD) runCatching { usernameFocus.requestFocus() }
-    }
 
     fun login() {
         if (busy) return
@@ -188,10 +196,13 @@ fun LoginScreen(navigator: Navigator) {
     }
 
     fun openBrowser(method: String) {
-        if (webMethod != null && exchanging || busy) return
+        if (exchanging || busy) return
         altError = null
         val universal = info?.auth?.skjoldId?.let { it.enabled && it.passkey } == true
-        val url = graph.repo.webSignInUrl(method, universal) ?: return
+        val url = graph.repo.webSignInUrl(method, universal) ?: run {
+            altError = browserFailed
+            return
+        }
         val uri = Uri.parse(url)
         val opened = runCatching {
             CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, uri)
@@ -199,6 +210,16 @@ fun LoginScreen(navigator: Navigator) {
             context.startActivity(Intent(Intent.ACTION_VIEW, uri))
         }.isSuccess
         if (opened) webMethod = method else altError = browserFailed
+    }
+
+    // Cloud har allerede valgt innloggingsmetode og funnet serveren. Fullfør
+    // med serverens ordinære nettleserflyt én gang, også etter rotasjon.
+    var pending by rememberSaveable { mutableStateOf(fromCloud) }
+    LaunchedEffect(showSkjold) {
+        if (pending && showSkjold) {
+            pending = false
+            openBrowser("skjold")
+        }
     }
 
     OnboardingScaffold(
@@ -211,25 +232,35 @@ fun LoginScreen(navigator: Navigator) {
                 onChangeServer = { navigator.toConnect() },
             )
         },
+        intro = if (mode == MODE_CODE) null else ({
+            OnboardingTitle(
+                stringResource(R.string.login_title),
+                serverDisplayName(info?.name, session),
+                Modifier.padding(bottom = 16.dp),
+            )
+        }),
     ) {
         AnimatedContent(
             targetState = mode,
             transitionSpec = { fadeIn() togetherWith fadeOut() },
             label = "loginMode",
         ) { current ->
-            if (current == MODE_CODE) {
+            if (current == MODE_CLOUD) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (loadingInfo) StatusRow("Henter innloggingsvalg …") else CloudChoices(exchanging) { openBrowser(it) }
+                    OnboardingErrorSlot(altError)
+                    OnboardingSecondaryButton("Logg inn lokalt", Icons.Rounded.Person, onClick = {
+                        chosenMode = MODE_PASSWORD
+                        altError = null
+                    })
+                }
+            } else if (current == MODE_CODE) {
                 CodeLoginPanel(
                     onUsePassword = { chosenMode = MODE_PASSWORD },
                     onSignedIn = { navigator.toHome() },
                 )
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OnboardingTitle(
-                        stringResource(R.string.login_title),
-                        stringResource(R.string.login_subtitle),
-                        Modifier.padding(bottom = 6.dp),
-                    )
-
                     OnboardingFieldBox(isError = error != null) {
                         OnboardingTextRow(
                             icon = Icons.Rounded.Person,
@@ -274,47 +305,23 @@ fun LoginScreen(navigator: Navigator) {
                         modifier = Modifier.padding(top = 4.dp),
                     )
 
-                    if (showCode || showPasskey || showSkjold) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.padding(top = 4.dp),
-                        ) {
-                            OnboardingOrDivider(stringResource(R.string.or))
-                            if (showCode) {
-                                OnboardingSecondaryButton(
-                                    stringResource(R.string.login_with_code),
-                                    Icons.Rounded.QrCode,
-                                    onClick = {
-                                        altError = null
-                                        chosenMode = MODE_CODE
-                                    },
-                                )
-                            }
-                            if (showPasskey) {
-                                OnboardingSecondaryButton(
-                                    stringResource(R.string.login_with_passkey),
-                                    Icons.Rounded.Key,
-                                    onClick = { openBrowser("passkey") },
-                                    loading = exchanging && webMethod == "passkey",
-                                )
-                            }
-                            if (showSkjold) {
-                                // Den felles knappen med Skjold-kontomerket, sekundær her fordi «Logg inn» er hovedknappen
-                                SkjoldLoginButton(
-                                    stringResource(R.string.login_with_skjold),
-                                    onClick = { openBrowser("skjold") },
-                                    variant = SkjoldButtonVariant.Primary,
-                                    loading = exchanging && webMethod != "passkey",
-                                )
-                                FjordValg { openBrowser(it) }
-                            }
-                            OnboardingErrorSlot(altError)
+                    if (showCode || showPasskey) {
+                        OnboardingOrDivider(stringResource(R.string.or))
+                        if (showCode) {
+                            OnboardingSecondaryButton(
+                                stringResource(R.string.login_with_code), Icons.Rounded.QrCode,
+                                onClick = { altError = null; chosenMode = MODE_CODE },
+                            )
                         }
-                    } else if (altError != null) {
-                        // Svar fra nettleseren selv om knappene er borte (serveren skrudde dem av imens).
-                        OnboardingErrorRow(altError.orEmpty())
+                        if (showPasskey) {
+                            OnboardingSecondaryButton(
+                                stringResource(R.string.login_with_passkey), Icons.Rounded.Key,
+                                onClick = { openBrowser("passkey") },
+                                loading = exchanging && webMethod == "passkey",
+                            )
+                        }
                     }
-
+                    OnboardingErrorSlot(altError)
                     OnboardingFootnote(
                         stringResource(R.string.forgot_password),
                         Modifier
@@ -452,24 +459,5 @@ private fun StatusRow(text: String) {
         LoadingIndicator(color = Color.White, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(10.dp))
         Text(text, color = OnboardingPalette.secondary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-    }
-}
-
-
-@androidx.compose.runtime.Composable
-private fun FjordValg(velg: (String) -> Unit) {
-    val apen = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    androidx.compose.foundation.layout.Box {
-        androidx.compose.material3.TextButton(onClick = { apen.value = true }) {
-            androidx.compose.material3.Text("Flere valg for Skjold-konto")
-        }
-        androidx.compose.material3.DropdownMenu(expanded = apen.value, onDismissRequest = { apen.value = false }) {
-            listOf("passkey" to "Passkey", "qr" to "QR-kode", "passord" to "Passord", "reset" to "Glemt Skjold-passordet?").forEach { (id, navn) ->
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { androidx.compose.material3.Text(navn) },
-                    onClick = { apen.value = false; velg(id) },
-                )
-            }
-        }
     }
 }
