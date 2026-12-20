@@ -149,3 +149,10 @@ export function flytSkala(r: Rekt, w: number, h: number) {
   const fyll = Math.max(x, y);
   return { x, y, bildeX: fyll / x, bildeY: fyll / y };
 }
+
+/** En fjær som passerer null skal aldri bytte ut utsnittet til infopanelet. */
+export function visningsSkala(dy: number, hoyde: number, info: number, utsnitt: number) {
+  'worklet';
+  const vanlig = sveipSkala(dy, hoyde);
+  return vanlig + Math.min(1, Math.max(0, info)) * (utsnitt - vanlig);
+}

@@ -1,7 +1,7 @@
 // Tester for sveipet i visningen og årsfeltet (ren logikk). Kjøres med npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { flytSkala, bildeinfoDrag, lukkBildeinfo, fitSize, starterNed, bildeRekt, ipadRamme, APNE_MS, returMs, draRekt, mellom, skalApneInfo, skalLukke, sveipBakgrunn, sveipFremdrift, sveipRetning, sveipSkala, utglidningMs } from '../src/sveip.ts';
+import { visningsSkala, flytSkala, bildeinfoDrag, lukkBildeinfo, fitSize, starterNed, bildeRekt, ipadRamme, APNE_MS, returMs, draRekt, mellom, skalApneInfo, skalLukke, sveipBakgrunn, sveipFremdrift, sveipRetning, sveipSkala, utglidningMs } from '../src/sveip.ts';
 import { aarsEtiketter, lagTikker } from '../src/aarsfelt.ts';
 
 test('sveip: retning bare når det er tydelig loddrett', () => {
@@ -184,5 +184,14 @@ test('overgangen fyller utsnittet uten å strekke bildet i noen retning', () => 
       assert.ok(Math.abs(s.x * s.bildeX - s.y * s.bildeY) < 1e-6);
       assert.equal(Math.min(s.bildeX, s.bildeY), 1);
     }
+  }
+});
+
+test('bildeinfo beholder utsnittet når sveipet fjærer over null', () => {
+  const utsnitt = (402 + 64) / (402 * 1668 / 2388);
+  for (const dy of [-1, -0.01, 0, 0.01, 1]) {
+    assert.equal(visningsSkala(dy, 874, 1, utsnitt), utsnitt);
+    assert.ok(Math.abs(visningsSkala(dy, 874, 0.5, utsnitt) - (1 + utsnitt) / 2) < 0.001);
+    assert.equal(visningsSkala(dy, 874, 0, utsnitt), sveipSkala(dy, 874));
   }
 });

@@ -39,7 +39,7 @@ import { DelFremdrift } from '../../src/components/DelFremdrift';
 import { DelArkVert } from '../../src/components/DelArk';
 import { getJson, setJson } from '../../src/storage';
 import { getViewerList, heroFor } from '../../src/store';
-import { flytSkala, bildeinfoDrag, lukkBildeinfo, starterNed, bildeRekt, fitSize, ipadRamme, IPAD_RADIUS, draRekt, APNE_MS, returMs, FJAER_TILBAKE, HERO_RADIUS, mellom, RETNING_TERSKEL, skalApneInfo, skalLukke, sveipBakgrunn, sveipSkala, utglidningMs, type Rekt } from '../../src/sveip';
+import { visningsSkala, flytSkala, bildeinfoDrag, lukkBildeinfo, starterNed, bildeRekt, fitSize, ipadRamme, IPAD_RADIUS, draRekt, APNE_MS, returMs, FJAER_TILBAKE, HERO_RADIUS, mellom, RETNING_TERSKEL, skalApneInfo, skalLukke, sveipBakgrunn, sveipSkala, utglidningMs, type Rekt } from '../../src/sveip';
 import { AssetImage } from '../../src/components/Thumb';
 import { colors } from '../../src/theme';
 import type { Asset, AssetDetail, Stack } from '../../src/types';
@@ -672,7 +672,7 @@ export default function Viewer() {
       const vy = e.velocityY / 1000; // punkter per millisekund, som i sveip.ts
       if (m === 2) {
         if (skalApneInfo(dy, vy)) runOnJS(apneInfo)();
-        dragY.value = withSpring(0, FJAER_TILBAKE);
+        dragY.value = withSpring(0, { ...FJAER_TILBAKE, overshootClamping: true });
         return;
       }
       if (m === 3) {
@@ -712,6 +712,9 @@ export default function Viewer() {
     .onFinalize((_e, ok) => {
       'worklet';
       // Avbrutt (f.eks. et varsel): fjær tilbake.
+      if (!ok && modus.value === 2) {
+        dragY.value = withSpring(0, { ...FJAER_TILBAKE, overshootClamping: true });
+      }
       if (!ok && modus.value === 1 && !lukker.value) {
         dragX.value = withSpring(0, FJAER_TILBAKE);
         dragY.value = withSpring(0, FJAER_TILBAKE, (ferdig) => { if (ferdig) runOnJS(tilbake)(); });
@@ -726,7 +729,7 @@ export default function Viewer() {
     const p = iphone ? (redusert ? Number(infoIOS) : infoDel.value) : 0;
     return {
       opacity: heroPaa.value ? 0 : 1,
-      transform: [{ translateX: dragX.value }, { translateY: y - p * reise / 2 }, { scale: y > 0 ? sveipSkala(y, hoydeSv.value) : 1 + p * (utsnitt - 1) }],
+      transform: [{ translateX: dragX.value }, { translateY: y - p * reise / 2 }, { scale: visningsSkala(y, hoydeSv.value, p, utsnitt) }],
     };
   });
   const bgStil = useAnimatedStyle(() => ({ opacity: sveipBakgrunn(dragY.value, hoydeSv.value) * (1 - ut.value) }));
