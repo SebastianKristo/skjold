@@ -8,6 +8,7 @@ import { Pressable } from './Trykk';
 import { T } from './ui';
 
 type Fane = { label: string; icon: IconName };
+export const flytendeBredde = { width: '94%', maxWidth: 540, alignSelf: 'center' } as const;
 const flate = '#111619', markert = '#2B404B', lys = '#BAD4E4', dempet = '#AFB6BE';
 
 export function FlytendeFaner({ faner, aktiv, velg }: {
@@ -23,7 +24,6 @@ export function FlytendeFaner({ faner, aktiv, velg }: {
     const farge = valgt ? lys : sok ? '#E1E7EE' : dempet;
     return <Pressable key={icon} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: valgt }}
       onPress={() => { if (!valgt) select(); velg(i); }}
-      android_ripple={{ color: '#FFFFFF20' }}
       style={[s.knapp, sok ? s.sok : s.fane, tekst && s.etikett, valgt && s.valgt]}>
       {(valgt || !tekst) && <Icon name={icon} color={farge} size={sok ? 25 : 20} strokeWidth={2.4} />}
       {tekst && <T size={13} weight="semibold" numberOfLines={1} adjustsFontSizeToFit color={farge}
@@ -37,7 +37,7 @@ export function FlytendeFaner({ faner, aktiv, velg }: {
 }
 
 const s = StyleSheet.create({
-  rad: { width: '94%', maxWidth: 540, alignSelf: 'center', height: androidNavHoyde, flexDirection: 'row', gap: 8 },
+  rad: { ...flytendeBredde, height: androidNavHoyde, flexDirection: 'row', gap: 8 },
   gruppe: { flex: 1, flexDirection: 'row', padding: 6, backgroundColor: flate, borderRadius: radius.pill, elevation: 10 },
   knapp: { flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, overflow: 'hidden' },
   fane: { minWidth: 44, flexGrow: 1, flexShrink: 1 },
