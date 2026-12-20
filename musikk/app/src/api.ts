@@ -5,7 +5,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { getItem, setItem } from './storage';
 import { finnRedirect, finnTjenesteUrl, tolkFinnSvar, type FinnSvar } from './finnTjeneste';
 import { radioNiva } from './radioValg';
-import { erGammelStandard, rangerAdresser, slag, velgAdresse } from './adressevalg';
+import { innloggingsAdresse, erGammelStandard, rangerAdresser, slag, velgAdresse } from './adressevalg';
 import { bildeNokkel, friskAdresse, utenToken } from './tokenUrl';
 import type { AutoRegel, LagringJobb, LagringStatus, OpptakKategori, OpptakPlan, OpptakStatus, PagaendeOpptak, RadioFavoritt, RadioKanal, SpillesNa } from './radioTypes';
 
@@ -464,7 +464,9 @@ class Api {
    * Skjold-passkeyen (login_hint=passkey hos Skjold Cloud). Gir false når brukeren avbrøt.
    */
   async skjoldLoginApp(serverUrl: string, opts: { link?: boolean; passkey?: boolean; metode?: string } = {}): Promise<boolean> {
-    const url = normalizeUrl(serverUrl);
+    const valgt = normalizeUrl(serverUrl);
+    const url = opts.link ? valgt : await innloggingsAdresse(valgt, this.externalUrl,
+      async u => Boolean(await this.probe(u, 3500)));
     const verifier = Array.from(Crypto.getRandomBytes(32), (b) => b.toString(16).padStart(2, '0')).join('');
     const challenge = (await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, verifier, { encoding: Crypto.CryptoEncoding.BASE64 }))
       .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

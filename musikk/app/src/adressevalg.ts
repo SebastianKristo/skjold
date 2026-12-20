@@ -77,3 +77,10 @@ export async function erGammelStandard(url: string, sha256: (tekst: string) => P
   if (!h) return false;
   return (await sha256(h)).toLowerCase() === GAMMEL_STANDARD_SHA256;
 }
+
+// Bruk bare en HTTPS-adresse brukeren har lagt inn eller fått fra Cloud.
+// Velg før OIDC starter, aldri ved å flytte en eksisterende innloggingsnøkkel.
+export async function innloggingsAdresse(valgt: string, ekstern: string, svarer: (url: string) => Promise<boolean>) {
+  if (valgt.startsWith('https://') || !ekstern.startsWith('https://')) return valgt;
+  return await svarer(ekstern) ? ekstern : valgt;
+}
