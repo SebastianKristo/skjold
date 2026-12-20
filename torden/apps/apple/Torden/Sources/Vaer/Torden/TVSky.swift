@@ -740,7 +740,13 @@ struct TVSkyTegner {
         bakgrunn(&ctx, b, h)
         stjerner(&ctx, b, h)
         if !kort {
-            if valg.tid == .natt { maane(&ctx, b, h) } else { sol(&ctx, b, h) }
+            if valg.tid == .natt {
+                #if targetEnvironment(macCatalyst)
+                maane(&ctx, b, h)
+                #endif
+            } else {
+                sol(&ctx, b, h)
+            }
         }
         skyer(&ctx, b, h, lyn)
         if !kort, valg.torden { lynGlimt(&ctx, b, h, lyn) }
