@@ -58,7 +58,7 @@ const KEY_TOKEN = 'klang.token';
 const KEY_APPROVAL = 'klang.skjold.godkjenning';
 export type Foresporsel = { rid: string; navn: string; sted: string; t: number; valg: number[]; trykk?: boolean };
 type Godkjenning = { url: string; nokkel: string; bruker: number };
-type GodkjennSvar = { navn?: string; sted?: string; ok?: boolean; aktiv?: boolean; ventende?: Foresporsel[]; status?: 'godkjent' | 'avvist'; trengerNyInnlogging?: boolean };
+type GodkjennSvar = { valg?: string[]; navn?: string; sted?: string; ok?: boolean; aktiv?: boolean; ventende?: Foresporsel[]; status?: 'godkjent' | 'avvist'; trengerNyInnlogging?: boolean };
 const KEY_USER = 'klang.user';
 
 /** Svar uten feilmelding fra Klang kommer fra Cloudflare eller Docker: serveren kjører ikke akkurat nå. */
