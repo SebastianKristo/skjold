@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { podkastOmslag, panelRom, androidFaneSti, androidLayout, faneVisning, padPanel, quickGrid } from '../src/brettLayout.ts';
+import { podkastOmslag, panelRom, androidFaneSti, androidLayout, faneVisning, quickGrid } from '../src/brettLayout.ts';
 
 test('Fold viser to kompakte rader på innsiden og 3 × 3 på fronten', () => {
   for (const [width, columns] of [[320, 3], [411, 3], [599, 3], [600, 4], [750, 5], [832, 6], [899, 6]] as const) {
@@ -25,13 +25,6 @@ test('Åpen Skjold-enhet får hele innholdet på Fold', () => {
   assert.equal(contentWidth, 735);
 });
 
-test('iPad har plass til innhold ved siden av menyen og gir tilbake bredden ved lukking', () => {
-  assert.equal(padPanel(1210, true), 290);
-  assert.equal(padPanel(1210, false), 0);
-  assert.equal(padPanel(540, true), 0);
-  assert.ok(768 - padPanel(768, true) >= 540);
-});
-
 test('Fold bruker samme fanegruppe ved gjentatte bytter og lar undersider være i fred', () => {
   const stier = ['/skjold', '/podcasts', '/skjold', '/library', '/podcasts', '/skjold', '/', '/search'];
   assert.deepEqual(stier.map(androidFaneSti), [
@@ -45,7 +38,7 @@ test('iPad viser aktivt rom ved siden av listen og beholder valgt rom ved oppdat
   const a = { vert: 'a', status: { pa: true, spiller: false } };
   const b = { vert: 'b', status: { pa: true, spiller: true } };
   assert.equal(panelRom(1210, true, [a,b], ''), b);
-  assert.equal(panelRom(1210 - padPanel(1210, true), true, [b,a], 'a'), a);
+  assert.equal(panelRom(1210, true, [b,a], 'a'), a);
   assert.equal(panelRom(920, true, [b], 'a'), b);
   assert.equal(panelRom(768, true, [a], ''), undefined);
   assert.equal(panelRom(1210, false, [a], ''), undefined);

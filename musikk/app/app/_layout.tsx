@@ -106,11 +106,8 @@ export default function RootLayout() {
           contentStyle: { backgroundColor: '#1e1e1f' },
         } : DIALOG} />
         <Stack.Screen name="recognize" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
-        <Stack.Screen name="cast" options={Platform.OS === 'ios' && !Platform.isPad ? {
-          presentation: 'formSheet', animation: 'default', sheetAllowedDetents: [0.7, 1],
-          sheetGrabberVisible: true, sheetCornerRadius: 40, sheetExpandsWhenScrolledToEdge: true,
-          contentStyle: { backgroundColor: '#201e21' },
-        } : { presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
+        {/* Cast toner ut både bakteppet og kortet før ruten fjernes. */}
+        <Stack.Screen name="cast" options={{ presentation: 'transparentModal', animation: 'none', gestureEnabled: false, contentStyle: { backgroundColor: 'transparent' } }} />
         <Stack.Screen name="skjold-login" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
         <Stack.Screen name="finn" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
         <Stack.Screen name="qr-login" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />

@@ -1,8 +1,3 @@
-// Mål i logiske piksler. Sidemenyen på iPad deler bredden med innholdet.
-export function padPanel(width: number, open: boolean) {
-  return open && width >= 760 ? Math.min(290, Math.round(width * 0.29)) : 0;
-}
-
 export const androidNavHoyde = 60;
 export function androidLayout(width: number, height: number, left: number, right: number, deviceDetail: boolean) {
   // En mobil i liggende retning skal fortsatt ha flytende faner.
