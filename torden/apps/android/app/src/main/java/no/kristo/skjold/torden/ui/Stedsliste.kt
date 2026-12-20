@@ -254,7 +254,7 @@ private fun Treffliste(treff: List<Sted>, soker: Boolean, feil: String?, velg: (
 private fun StedKort(s: Sted, rediger: Boolean, smal: Boolean, valgt: Boolean, modifier: Modifier, apne: () -> Unit) {
     val w = Torden.vaer[s.id]
     LaunchedEffect(s.id) { Torden.hent(s) }
-    val form = RoundedCornerShape(34.dp)
+    val form = RoundedCornerShape(25.dp)
     val varsler = no.kristo.skjold.torden.data.Ekstra.aktive(w?.lat ?: s.lat, w?.lon ?: s.lon)
     // Dra for å flytte (mens lista redigeres): bruk faktisk korthøyde, også med større tekst.
     var dra by remember { mutableStateOf(0f) }
@@ -268,11 +268,11 @@ private fun StedKort(s: Sted, rediger: Boolean, smal: Boolean, valgt: Boolean, m
             }
             Spacer(Modifier.width(10.dp))
         }
-        Row(Modifier.weight(1f).heightIn(min = 108.dp).valgtRamme(valgt, 34.dp).clip(form)
+        Row(Modifier.weight(1f).heightIn(min = 100.dp).valgtRamme(valgt, 25.dp).clip(form)
             .background(if (varsler.isNotEmpty()) T.fareTone else if (valgt) T.skyTone else T.kort, form).trykk { if (!rediger) apne() }.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!rediger) {
-                Box(Modifier.size(if (smal) 47.dp else 60.dp).background(T.kortMork, CircleShape), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(if (smal) 47.dp else 60.dp).background(T.kortMork, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
                     w?.let { AnimertSymbol(it.code, it.isDay, if (smal) 29.dp else 36.dp) } ?: GlyfIkon(Glyf.SKY, 28.dp, T.svak)
                 }
             }

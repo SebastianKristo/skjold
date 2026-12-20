@@ -227,9 +227,9 @@ private fun Innhold(w: Vaer, bred: Boolean, apne: (Ark) -> Unit, apneKart: () ->
     if (Ekstra.aktive(w.lat, w.lon).isNotEmpty()) ToppPlass("farevarsel") { FarevarselKort(w) { id -> apne(Ark.Farevarsel(id)) } }
     if (NaaNedbor.relevant(w)) ToppPlass("naanedbor") { NaaNedborKort(w) }
     val timer = @Composable {
-        TimeKort(w, modus) { m -> apne(Ark.Detalj(when (m) { Modus.NEDBOR -> Maal.NEDBOR; Modus.VIND -> Maal.VIND; else -> Maal.FORHOLD })) }
+        TimeKort(w, modus) { m -> apne(if (m == Modus.NEDBOR) Ark.NedborOversikt() else Ark.Detalj(if (m == Modus.VIND) Maal.VIND else Maal.FORHOLD)) }
     }
-    val dager = @Composable { Dagsliste(w, modus, apneAlle = { i -> apne(Ark.TjueEn(i)) }, rull = rull) }
+    val dager = @Composable { Dagsliste(w, modus, apneAlle = { i -> apne(Ark.TjueEn(i)) }, apneDag = { i -> apne(Ark.DagOversikt(i)) }, rull = rull) }
     val ski = @Composable {
         w.ski?.let { s ->
             Column(Modifier.fillMaxWidth().kort().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -248,7 +248,7 @@ private fun Innhold(w: Vaer, bred: Boolean, apne: (Ark) -> Unit, apneKart: () ->
                 "uv" -> apne(Ark.Detalj(Maal.UV))
                 "foles" -> apne(Ark.Detalj(Maal.FORHOLD, foles = true))
                 "snitt" -> apne(Ark.Detalj(Maal.FORHOLD))
-                "nedbor" -> apne(Ark.Detalj(Maal.NEDBOR))
+                "nedbor" -> apne(Ark.NedborOversikt())
                 "sikt" -> apne(Ark.Detalj(Maal.SIKT))
                 "fukt" -> apne(Ark.Detalj(Maal.FUKT))
                 "trykk" -> apne(Ark.Detalj(Maal.TRYKK))

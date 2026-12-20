@@ -12,8 +12,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -248,7 +246,7 @@ fun DagRadVisning(r: DagRad, modifier: Modifier = Modifier) {
  * av siden), eller rett under den kompakte overskriften når `maal` er null.
  */
 @Composable
-fun Dagsliste(w: Vaer, modus: String, apneAlle: (Int) -> Unit, rull: (Float, Float?) -> Unit) {
+fun Dagsliste(w: Vaer, modus: String, apneAlle: (Int) -> Unit, apneDag: (Int) -> Unit, rull: (Float, Float?) -> Unit) {
     val dager = w.dager.take(10)
     var apen by remember(w.stedId) { mutableStateOf<String?>(null) }
     val plass = remember { HashMap<String, Float>() }
@@ -273,10 +271,9 @@ fun Dagsliste(w: Vaer, modus: String, apneAlle: (Int) -> Unit, rull: (Float, Flo
                 .padding(horizontal = 10.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 kortDager.forEachIndexed { i, d ->
-                    val valgt = d.date == apen
                     Column(Modifier.width(72.dp).fillMaxHeight().clip(RoundedCornerShape(28.dp))
-                        .background(if (valgt) T.skyTone else T.kortMork).semantics { selected = valgt }
-                        .trykk { apen = if (valgt) null else d.date }.padding(horizontal = 5.dp, vertical = 14.dp),
+                        .background(T.kortMork)
+                        .trykk { apneDag(i) }.padding(horizontal = 5.dp, vertical = 14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(F.grad(d.hi), style = sora(16.sp, FontWeight.SemiBold))
                         Text(F.grad(d.lo), style = sora(14.sp, farge = T.dempet))
@@ -299,7 +296,6 @@ fun Dagsliste(w: Vaer, modus: String, apneAlle: (Int) -> Unit, rull: (Float, Flo
                     Text("Vis flere dager", style = sora(13.sp, FontWeight.SemiBold), textAlign = TextAlign.Center)
                 }
             }
-            kortDager.firstOrNull { it.date == apen }?.let { d -> DagTabell(w, d) }
         } else dager.forEachIndexed { i, d ->
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 58.dp).clip(RoundedCornerShape(20.dp))

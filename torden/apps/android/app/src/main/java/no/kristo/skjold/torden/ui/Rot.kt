@@ -6,8 +6,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -77,6 +75,8 @@ import no.kristo.skjold.torden.data.Torden
 sealed class Ark {
     data class Detalj(val maal: Maal, val dag: Int = 0, val foles: Boolean = false) : Ark()
     data class DagVarsel(val dag: Int) : Ark()
+    data class DagOversikt(val dag: Int) : Ark()
+    data class NedborOversikt(val dag: Int = 0, val fraDag: Boolean = false) : Ark()
     data object Maane : Ark()
     data object Sol : Ark()
     data object Sammenlign : Ark()
@@ -87,7 +87,7 @@ sealed class Ark {
     data class TjueEn(val start: Int) : Ark()
 
     /** Arkene som fyller skjermen (som de egne arkene i iOS-appen). */
-    val heltArk: Boolean get() = this is Luft || this is Bad || this is Farevarsel || this is TjueEn
+    val heltArk: Boolean get() = this is Luft || this is Bad || this is Farevarsel || this is TjueEn || this is DagOversikt || this is NedborOversikt
 }
 
 @Composable
@@ -175,7 +175,7 @@ fun VaerRot() {
         }
         Toast(Modifier.align(Alignment.TopCenter))
 
-        AnimatedVisibility(visListe, enter = fadeIn(tween(220)) + scaleIn(initialScale = 1.04f), exit = fadeOut(tween(200)) + scaleOut(targetScale = 1.04f)) {
+        AnimatedVisibility(visListe, enter = fadeIn(tween(180)), exit = fadeOut(tween(150))) {
             Stedsliste(lukk = { visListe = false }, apne = { id -> Torden.velg(id); visListe = false })
         }
         AnimatedVisibility(kart, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
@@ -192,8 +192,10 @@ fun VaerRot() {
         AnimatedVisibility(helt != null && w != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
             val a = sisteHelt
             if (a != null && w != null) {
-                val lukk = { ark = null }
+                val lukk = { ark = if (a is Ark.NedborOversikt && a.fraDag) Ark.DagOversikt(a.dag) else null }
                 when (a) {
+                    is Ark.DagOversikt -> DagsprognoseArk(w, a.dag, lukk, { dag -> ark = Ark.NedborOversikt(dag, fraDag = true) }, { ark = Ark.TjueEn(9) })
+                    is Ark.NedborOversikt -> NedborsprognoseArk(w, a.dag, lukk)
                     is Ark.Luft -> LuftArk(w, lukk)
                     is Ark.Bad -> BadArk(w, lukk)
                     is Ark.Farevarsel -> FarevarselArk(w, a.id, lukk)
@@ -208,7 +210,10 @@ fun VaerRot() {
     if (w != null) ark?.takeIf { !it.heltArk }?.let { a -> ArkVisning(a, w, lukk = { ark = null }) }
 
     BackHandler(enabled = kart) { kart = false }
-    BackHandler(enabled = ark?.heltArk == true) { ark = null }
+    BackHandler(enabled = ark?.heltArk == true) {
+        val a = ark
+        ark = if (a is Ark.NedborOversikt && a.fraDag) Ark.DagOversikt(a.dag) else null
+    }
     BackHandler(enabled = FeltRedigering.pa && ark == null && !kart) { FeltRedigering.pa = false }
 }
 
