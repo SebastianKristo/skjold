@@ -5,6 +5,9 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 20.12.2026
+- På iPhone finner du lokale nedlastinger under Profil → Innstillinger → På enheten. Fanen Nedlastinger åpner serverkøen.
+- Nedlastinger på iPhone har samme kompakte topp med servernavn og snarveier som Filmer og Serier.
+- Nedlastingsarket på iPhone bruker farger fra omslaget og samler sesongvalg, interaktivt søk og utgivelser med oppløsningsfiltre.
 - Interaktivt søk kan filtrere utgivelser etter kvalitet og indekser. qBittorrent viser samlet fart og lar deg finne aktive overføringer.
 - På iPhone viser Nedlastinger Sonarr og Radarr med plakater, statusfiltre og søk, og qBittorrent med overføringer.
 - På iPhone har Filmer og Serier fått menyen Anbefalt, Bla og Kategorier under tittelen, uten tilbakepil.

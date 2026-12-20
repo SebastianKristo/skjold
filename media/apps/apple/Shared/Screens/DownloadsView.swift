@@ -14,10 +14,6 @@ struct DownloadsView: View {
     @State private var pendingDelete: OfflineEntry?
     @State private var place: Place = .device
 
-    #if os(iOS)
-    @State private var section: DownloadSection = .device
-    #endif
-
     private struct ShowGroup: Identifiable {
         let id: String
         let title: String
@@ -47,36 +43,8 @@ struct DownloadsView: View {
 
     var body: some View {
         #if os(iOS)
-        if PhoneMetrics.isPhone && showsServer {
-            let services = model.serverInfo?.arr
-            let sections = DownloadSection.allCases.filter {
-                switch $0 {
-                case .sonarr: services?.sonarr == true
-                case .radarr: services?.radarr == true
-                default: true
-                }
-            }
-            VStack(spacing: 0) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(sections, id: \.self) { item in
-                            DownloadPill(title: item.rawValue, selected: section == item) { section = item }
-                        }
-                    }.padding(.horizontal, PhonePlex.gutter)
-                }.padding(.vertical, 6)
-                switch section {
-                case .device: deviceList
-                case .queue: ServerQueueView()
-                case .torrents: TorrentList(embedded: true)
-                case .sonarr, .radarr:
-                    DownloaderCollection(series: section == .sonarr).id(section)
-                }
-            }
-            .onChange(of: sections, initial: true) { _, visible in
-                if !visible.contains(section) { section = .device }
-            }
-            .navigationTitle("Nedlastinger")
-            .tint(Theme.accent)
+        if PhoneMetrics.isPhone {
+            deviceList.navigationTitle("På enheten").navigationBarTitleDisplayMode(.inline)
         } else {
             standardDownloads
         }
@@ -274,9 +242,7 @@ private struct ServerQueueView: View {
     var body: some View {
         List {
             Section {
-                #if !os(tvOS)
-                TorrentButton()
-                #endif
+                if !PhoneMetrics.isPhone { TorrentButton() }
                 if loaded && queue.isEmpty {
                     Label(errorMessage ?? "Ingenting lastes ned på serveren akkurat nå.", systemImage: "tray")
                         .foregroundStyle(.secondary)
@@ -462,8 +428,50 @@ private struct RequestRow: View {
 #endif
 
 #if os(iOS)
+struct PhoneServerDownloads: View {
+    @Environment(AppModel.self) private var model
+    @State private var section: DownloadSection = .queue
+
+    var body: some View {
+        if model.arrEnabled && model.user?.isKid == false {
+            let services = model.serverInfo?.arr
+            let sections = DownloadSection.allCases.filter {
+                switch $0 {
+                case .sonarr: services?.sonarr == true
+                case .radarr: services?.radarr == true
+                default: true
+                }
+            }
+            VStack(spacing: 0) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(sections, id: \.self) { item in
+                            DownloadPill(title: item.rawValue, selected: section == item) { section = item }
+                        }
+                    }.padding(.horizontal, PhonePlex.gutter)
+                }.padding(.vertical, 6)
+                switch section {
+                case .queue: ServerQueueView()
+                case .torrents: TorrentList(embedded: true)
+                case .sonarr, .radarr:
+                    DownloaderCollection(series: section == .sonarr).id(section)
+                }
+            }
+            .onChange(of: sections, initial: true) { _, visible in
+                if !visible.contains(section) { section = .queue }
+            }
+            .tint(Theme.accent)
+        } else {
+            ContentUnavailableView("Servernedlastinger er utilgjengelige", systemImage: "server.rack",
+                description: Text(model.user?.isKid == true
+                    ? "Servernedlastinger er bare tilgjengelige for voksenprofiler."
+                    : "Sonarr eller Radarr må være satt opp på serveren."))
+        }
+    }
+}
+
 private enum DownloadSection: String, CaseIterable {
-    case device = "På enheten", queue = "Serverkø", sonarr = "Sonarr", radarr = "Radarr", torrents = "qBittorrent"
+    case queue = "Serverkø", sonarr = "Sonarr", radarr = "Radarr", torrents = "qBittorrent"
 }
 
 private struct DownloadPill: View {

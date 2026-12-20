@@ -31,6 +31,9 @@ struct DetailView: View {
     @State private var errorMessage: String?
     @State private var sheet: DetailSheet?
     @State private var downloadTarget: ItemSummary?
+    #if os(iOS)
+    @State private var showDeviceDownloads = false
+    #endif
     @State private var notice: String?
     @State private var tint: Color?
     @State private var showSeasonPicker = false
@@ -208,6 +211,16 @@ struct DetailView: View {
             }
         }
         #if os(iOS)
+        .sheet(isPresented: $showDeviceDownloads) {
+            NavigationStack {
+                DownloadsView()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Ferdig") { showDeviceDownloads = false }
+                        }
+                    }
+            }
+        }
         .sheet(isPresented: $showCredits) {
             if let d = detail {
                 CreditsListSheet(title: d.title, crew: d.creditGroups.crew, cast: d.creditGroups.cast) { personId in
@@ -1070,7 +1083,7 @@ struct DetailView: View {
         if d.type == .movie || d.type == .episode {
             if let entry, entry.state == .downloading || entry.state == .preparing {
                 phoneSlot(label: "Laster ned") {
-                    Button { model.selectedTab = .downloads } label: {
+                    Button { showDeviceDownloads = true } label: {
                         ProgressRing(value: entry.overallProgress)
                             .frame(width: 20, height: 20)
                             .frame(width: PhoneDetailMetrics.circle, height: PhoneDetailMetrics.circle)
@@ -1081,7 +1094,7 @@ struct DetailView: View {
             } else {
                 phoneSlotButton(entry?.state == .completed ? "arrow.down.circle.fill" : "arrow.down.circle",
                                 label: entry?.state == .completed ? "Lastet ned" : "Last ned") {
-                    if entry == nil { downloadTarget = d.summary }
+                    if entry == nil { downloadTarget = d.summary } else { showDeviceDownloads = true }
                 }
             }
         } else {
@@ -1994,7 +2007,13 @@ struct DetailView: View {
         let entry = model.downloads.entry(forItem: d.id)
         if d.type == .movie || d.type == .episode {
             Button {
-                if entry == nil { downloadTarget = d.summary } else { model.selectedTab = .downloads }
+                if entry == nil { downloadTarget = d.summary }
+                else {
+                    #if os(iOS)
+                    if PhoneMetrics.isPhone { showDeviceDownloads = true; return }
+                    #endif
+                    model.selectedTab = .downloads
+                }
             } label: {
                 if let entry, entry.state == .downloading || entry.state == .preparing {
                     VStack(spacing: captionSpacing) {

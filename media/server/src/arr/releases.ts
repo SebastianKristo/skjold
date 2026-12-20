@@ -11,6 +11,7 @@ interface Choice {
 const choices = new Map<string, Choice>();
 interface Release {
   guid: string; indexerId: number; title: string; indexer: string; protocol: string;
+  languages?: { name?: string }[];
   size: number; seeders?: number; leechers?: number; approved?: boolean;
   quality?: { quality?: { name?: string } }; rejected?: boolean;
 }
@@ -25,6 +26,7 @@ export function presentReleases(owner: string, kind: ArrKind, results: Release[]
       choices.set(id, { owner, kind, guid: r.guid, indexerId: r.indexerId, expires: Date.now() + 300_000 });
     }
     return { id, title: r.title, indexer: r.indexer, protocol: r.protocol, size: r.size,
+      languages: (r.languages ?? []).flatMap(l => l?.name && l.name !== 'Unknown' ? [l.name] : []),
       quality: r.quality?.quality?.name, seeders: r.seeders, leechers: r.leechers, rejected };
   });
 }

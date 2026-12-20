@@ -73,6 +73,11 @@ struct CatalogSheet: View {
     @State private var seasons: [ArrSeason] = []
     @State private var selected: Int?
     @State private var choice: DownloadChoice?
+    @State private var episode: Int?
+    @State private var artworkColor = Theme.background
+    @State private var showTransfers = false
+    @State private var compactArtwork = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var info: ArrEpisode?
     @State private var message: String?
     @State private var loading = false
@@ -104,16 +109,31 @@ struct CatalogSheet: View {
                     }.padding(.horizontal, 20)
                 }
                 VStack(alignment: .leading, spacing: 18) {
-                    if hit.series { seasonList }
+                    if hit.series && !PhoneMetrics.isPhone { seasonList }
                     if loading { ProgressView() }
                     if let message { Text(message).foregroundStyle(.orange) }
                 }.padding(.horizontal, 20).padding(.bottom, 30)
             }
         }
-        .background(LinearGradient(colors: PhoneMetrics.isPhone ? [Theme.background, Theme.background] : [.black, Color(red: 0.29, green: 0.12, blue: 0.07), .black], startPoint: .topLeading, endPoint: .bottomTrailing))
-        .overlay(alignment: PhoneMetrics.isPhone ? .topTrailing : .topLeading) {
-            Button { dismiss() } label: { Image(systemName: PhoneMetrics.isPhone ? "xmark" : "chevron.left").frame(width: 44, height: 44).background(.ultraThinMaterial, in: Circle()) }
-                .buttonStyle(.plain).accessibilityLabel("Lukk").padding()
+        .background {
+            if PhoneMetrics.isPhone { artworkColor.ignoresSafeArea() }
+            else { LinearGradient(colors: [.black, Color(red: 0.29, green: 0.12, blue: 0.07), .black], startPoint: .topLeading, endPoint: .bottomTrailing) }
+        }
+        .overlay(alignment: .top) {
+            HStack {
+                Button { dismiss() } label: { headerIcon("chevron.left") }.accessibilityLabel("Tilbake")
+                Spacer()
+                if PhoneMetrics.isPhone {
+                    Button { showTransfers = true } label: { headerIcon("arrow.down.circle") }
+                        .accessibilityLabel("Vis overføringer i qBittorrent")
+                }
+            }.buttonStyle(.plain).padding(16)
+        }
+        .sheet(isPresented: $showTransfers) { TorrentList().environment(model) }
+        .task(id: hit.id) {
+            if PhoneMetrics.isPhone, let color = await ArtworkTint.color(for: artworkURL), !Task.isCancelled {
+                artworkColor = color
+            }
         }
         .tint(Theme.accent)
         .preferredColorScheme(.dark)
@@ -135,40 +155,102 @@ struct CatalogSheet: View {
         #endif
     }
 
+    private var artworkURL: URL? { model.api.imageURL(hit.art ?? hit.poster, width: 1280) }
+
+    private func headerIcon(_ name: String) -> some View {
+        Image(systemName: name).font(.title3.weight(.medium)).foregroundStyle(.white)
+            .frame(width: 44, height: 44).background(.black.opacity(0.34), in: Circle())
+            .overlay(Circle().stroke(.white.opacity(0.15), lineWidth: 1))
+    }
+
     private var phoneSummary: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .top, spacing: 14) {
-                    ArtworkView(url: model.api.imageURL(hit.poster, width: ImageWidth.poster),
-                                aspectRatio: 2.0 / 3, cornerRadius: 12).frame(width: 100)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(hit.series ? "Sonarr · Serie" : "Radarr · Film")
-                            .font(.caption.bold()).foregroundStyle(Theme.accent).padding(.trailing, 36)
-                        Text(hit.title).font(.title2.bold())
-                        if !hit.meta.isEmpty { Text(hit.meta).font(.subheadline).foregroundStyle(.secondary) }
-                    }.fixedSize(horizontal: false, vertical: true)
-                }
-                HStack {
-                    Label(hit.label, systemImage: hit.status == .available ? "checkmark.circle" : "icloud")
-                    Spacer()
-                    if let monitored = hit.monitored { Text(monitored ? "Overvåket" : "Ikke overvåket").foregroundStyle(.secondary) }
-                }.font(.subheadline.weight(.medium))
-                if let summary = hit.summary, !summary.isEmpty { Text(summary).foregroundStyle(.white.opacity(0.85)) }
+        VStack(spacing: 16) {
+            ZStack(alignment: .bottom) {
+                Color.clear.aspectRatio(compactArtwork ? 2.6 : 1.08, contentMode: .fit)
+                    .overlay { RemoteImage(url: artworkURL, placeholderSymbol: nil) }
+                    .clipped()
+                    .overlay(LinearGradient(stops: [
+                        .init(color: .clear, location: 0.38),
+                        .init(color: artworkColor.opacity(0.65), location: 0.78),
+                        .init(color: artworkColor, location: 1)
+                    ], startPoint: .top, endPoint: .bottom))
+                Text(hit.title).font(compactArtwork ? .title2.bold() : .largeTitle.bold()).multilineTextAlignment(.center)
+                    .shadow(color: .black.opacity(0.55), radius: 6).padding(.horizontal, 16).padding(.top, 80)
             }
-            .padding(16)
-            .background {
-                GeometryReader { geo in
-                    RemoteImage(url: model.api.imageURL(hit.art ?? hit.poster, width: 720), placeholderSymbol: nil)
-                        .frame(width: geo.size.width, height: geo.size.height)
-                        .blur(radius: 22).overlay(.black.opacity(0.65))
+            VStack(spacing: 10) {
+                if !hit.meta.isEmpty {
+                    Text(hit.meta).font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
                 }
+                HStack(spacing: 12) {
+                    Label(hit.series ? "Sonarr" : "Radarr", systemImage: hit.series ? "tv" : "film")
+                    Text(hit.label)
+                    if let monitored = hit.monitored { Text(monitored ? "Overvåket" : "Ikke overvåket") }
+                }.font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.8))
+            }.padding(.horizontal, 16)
+            if hit.series { phoneSeasonPicker }
+            if !hit.series || (season != nil && !loading) {
+                let target = DownloadChoice(kind: hit.series ? "sonarr" : "radarr", externalId: hit.externalId,
+                                            season: selected, episode: episode)
+                DownloadOptions(choice: target, title: hit.title, embedded: true, manualOnly: onlyInteractive,
+                                overview: hit.summary, onResults: { visible in
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.23)) { compactArtwork = visible }
+                })
+                    .id(target.id).padding(.horizontal, 16)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 22))
-            if !hit.series {
-                DownloadOptions(choice: DownloadChoice(kind: "radarr", externalId: hit.externalId, season: nil, episode: nil),
-                                title: hit.title, embedded: true, manualOnly: !hit.status.canRequest)
-            } else { TorrentButton() }
-        }.padding(.horizontal, 16).padding(.top, 16)
+            if let season, !season.episodes.isEmpty {
+                DisclosureGroup("Episoder i " + season.title.lowercased()) {
+                    ForEach(season.episodes) { ep in
+                        Button { info = ep } label: {
+                            HStack {
+                                Text(ep.code + " · " + ep.title).multilineTextAlignment(.leading)
+                                Spacer()
+                                Text(ep.status.label).font(.caption).foregroundStyle(.secondary)
+                            }.padding(.vertical, 12).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                        Divider()
+                    }
+                }.padding(.horizontal, 16)
+            }
+        }
+    }
+
+    private var onlyInteractive: Bool {
+        guard let season else { return !hit.status.canRequest }
+        if let episode, let ep = season.episodes.first(where: { $0.episodeNumber == episode }) {
+            return !ep.status.canRequest || ep.libraryItemId != nil
+        }
+        return !season.episodes.isEmpty && !season.episodes.contains(where: \.isMissing)
+    }
+
+    @ViewBuilder private var phoneSeasonPicker: some View {
+        if let season {
+            HStack {
+                Menu {
+                    ForEach(seasons) { item in
+                        Button(item.title) { episode = nil; selected = item.seasonNumber }
+                    }
+                } label: { Label(season.title, systemImage: "chevron.down") }
+                Spacer()
+                if !season.episodes.isEmpty {
+                    Menu {
+                        Button("Hele sesongen") { episode = nil }
+                        ForEach(season.episodes) { ep in
+                            Button("E\(ep.episodeNumber) · " + ep.title + " · " + ep.status.label) {
+                                episode = ep.episodeNumber
+                            }.disabled(!ep.hasAired)
+                        }
+                    } label: { Label(episode.map { "Episode \($0)" } ?? "Hele sesongen", systemImage: "chevron.down") }
+                }
+            }.font(.subheadline.bold()).foregroundStyle(.white).frame(minHeight: 44).padding(.horizontal, 20)
+            if let episode, let ep = season.episodes.first(where: { $0.episodeNumber == episode }) {
+                Button { info = ep } label: { Label(ep.title, systemImage: "info.circle") }.font(.subheadline)
+            }
+            if season.episodes.isEmpty && !loading {
+                Button("Legg til i Sonarr og hent episoder") { Task { await load(prepare: true) } }
+            }
+        } else if !loading && message == nil {
+            Text("Ingen sesonger funnet").foregroundStyle(.secondary)
+        }
     }
 
     @ViewBuilder private var seasonList: some View {
@@ -237,6 +319,7 @@ struct CatalogSheet: View {
             let result: ArrShowDetail = try await model.api.get(path, query: [.init(name: "season", value: String(number ?? -1))])
             guard !Task.isCancelled, selected == number else { return }
             seasons = result.seasons.filter { $0.seasonNumber > 0 } + result.seasons.filter { $0.seasonNumber == 0 }
+            if PhoneMetrics.isPhone && selected == nil { selected = seasons.first?.seasonNumber }
             if prepare && season?.episodes.isEmpty == true { message = "Sonarr henter episodene. Prøv igjen om litt." }
         } catch { if !Task.isCancelled { message = error.localizedDescription } }
     }
@@ -246,6 +329,17 @@ private func bytes(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCou
 
 private struct ReleaseOption: Decodable, Identifiable {
     let `protocol`: String?
+    let languages: [String]?
+    var resolution: String? {
+        let source = ((quality ?? "") + " " + title).lowercased()
+        return ["2160p", "1080p", "720p", "576p", "480p"].first { source.contains($0) }
+    }
+    var codec: String? {
+        let source = title.lowercased()
+        if source.contains("hevc") || source.contains("265") { return "H.265" }
+        if source.contains("264") || source.contains("avc") { return "H.264" }
+        return source.contains("av1") ? "AV1" : nil
+    }
     let id: String, title: String, indexer: String?, quality: String?, size: Int64, seeders: Int?, leechers: Int?, rejected: Bool
 }
 
@@ -260,11 +354,14 @@ private struct ReleaseResults: View {
     @State private var quality = ""
     @State private var indexer = ""
     @State private var hideRejected = false
+    @State private var resolution = ""
+    @State private var filtersOpen = false
 
     private var visible: [ReleaseOption] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let rows = results.filter { r in
             (!hideRejected || !r.rejected) && (quality.isEmpty || quality == r.quality)
+                && (resolution.isEmpty || resolution == r.resolution)
                 && (indexer.isEmpty || indexer == r.indexer)
                 && (term.isEmpty || r.title.localizedStandardContains(term))
         }
@@ -276,9 +373,71 @@ private struct ReleaseResults: View {
         }
     }
 
+    private func phoneResults(_ rows: [ReleaseOption]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Alle utgivelser").font(.title2.bold())
+                Spacer()
+                Button { filtersOpen.toggle() } label: {
+                    Label("Filter", systemImage: "slider.horizontal.3").font(.subheadline.bold())
+                        .frame(minHeight: 44)
+                }
+            }
+            if filtersOpen {
+                TextField("Søk i utgivelser", text: $query).textFieldStyle(.roundedBorder)
+                Picker("Indekser", selection: $indexer) {
+                    Text("Alle indeksere").tag("")
+                    ForEach(Set(results.compactMap(\.indexer)).sorted(), id: \.self) { Text($0).tag($0) }
+                }.pickerStyle(.menu)
+                Picker("Kvalitet", selection: $quality) {
+                    Text("Alle kvaliteter").tag("")
+                    ForEach(Set(results.compactMap(\.quality)).sorted(), id: \.self) { Text($0).tag($0) }
+                }.pickerStyle(.menu)
+                Toggle("Skjul avviste", isOn: $hideRejected)
+            }
+            if !indexer.isEmpty || !quality.isEmpty || !query.isEmpty || hideRejected || !resolution.isEmpty {
+                Button("Nullstill filtre") {
+                    query = ""; quality = ""; indexer = ""; hideRejected = false; resolution = ""
+                }.font(.subheadline)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach([""] + Set(results.compactMap(\.resolution)).sorted(), id: \.self) { value in
+                        Button { resolution = value } label: {
+                            Text(value.isEmpty ? "Alle" : value).font(.subheadline.bold())
+                                .padding(.horizontal, 15).frame(height: 36)
+                                .overlay(Capsule().stroke(.white.opacity(resolution == value ? 0.6 : 0), lineWidth: 1))
+                                .foregroundStyle(.white.opacity(resolution == value ? 1 : 0.74))
+                                .frame(minHeight: 44).contentShape(Rectangle())
+                        }.accessibilityAddTraits(resolution == value ? .isSelected : [])
+                    }
+                }.padding(.horizontal, 1)
+            }
+            HStack {
+                Text(rows.count == 1 ? "1 resultat" : "\(rows.count) resultater").foregroundStyle(.secondary)
+                Spacer()
+                Menu {
+                    Picker("Sorter", selection: $order) {
+                        ForEach(Order.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                } label: {
+                    HStack { Text(order.rawValue); Image(systemName: "chevron.down") }.frame(minHeight: 44)
+                }
+            }.font(.subheadline)
+            if rows.isEmpty { Text(results.isEmpty ? "Ingen utgivelser funnet" : "Ingen treff med disse filtrene") }
+            LazyVStack(spacing: 10) {
+                ForEach(rows) { release in
+                    ReleaseCard(release: release) { select(release) }
+                }
+            }
+        }
+    }
+
     var body: some View {
         let rows = visible
-        if results.isEmpty {
+        if PhoneMetrics.isPhone {
+            phoneResults(rows)
+        } else if results.isEmpty {
             Text("Ingen utgivelser funnet")
         } else {
             HStack {
@@ -327,12 +486,56 @@ private struct ReleaseResults: View {
     }
 }
 
+private struct ReleaseCard: View {
+    let release: ReleaseOption
+    let select: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(release.quality ?? release.resolution ?? "Ukjent kvalitet").font(.headline)
+                    Text([release.codec, release.indexer, release.protocol?.uppercased()]
+                        .compactMap { $0 }.joined(separator: " · ")).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if release.rejected {
+                    Label("Avvist", systemImage: "exclamationmark.circle").font(.subheadline.bold())
+                } else {
+                    Button(action: select) {
+                        Image(systemName: "arrow.down.to.line").font(.headline).frame(width: 44, height: 44)
+                            .background(.white.opacity(0.15), in: Circle())
+                    }.accessibilityLabel("Last ned " + release.title)
+                }
+            }
+            Text(release.title).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            HStack(alignment: .top, spacing: 8) {
+                metric("Størrelse", bytes(release.size))
+                metric("Seed / leech", (release.seeders.map(String.init) ?? "–") + " / " + (release.leechers.map(String.init) ?? "–"))
+                metric("Språk", release.languages.flatMap { $0.isEmpty ? nil : $0.joined(separator: ", ") } ?? "Ukjent")
+            }
+        }.font(.caption).padding(14).background(.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private func metric(_ name: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(name).foregroundStyle(.secondary)
+            Text(value).font(.subheadline.weight(.semibold)).monospacedDigit()
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 private struct DownloadOptions: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let choice: DownloadChoice, title: String
     var embedded = false
     var manualOnly = false
+    var overview: String?
+    var onResults: (Bool) -> Void = { _ in }
+    @State private var transfers = false
+    @State private var showInfo = false
+    @State private var confirmAuto = false
     @State private var results: [ReleaseOption]?
     @State private var selection: ReleaseOption?
     @State private var busy = false
@@ -355,6 +558,11 @@ private struct DownloadOptions: View {
             Button("Last ned") { Task { await run(grab: r.id) } }
             Button("Avbryt", role: .cancel) {}
         } message: { Text($0.title) }
+        .onChange(of: results != nil && !done, initial: true) { _, visible in onResults(visible) }
+        .sheet(isPresented: $transfers) { TorrentList().environment(model) }
+        .confirmationDialog("Start automatisk søk?", isPresented: $confirmAuto, titleVisibility: .visible) {
+            Button("Start søk") { Task { await run(auto: true) } }
+        }
         .presentationDetents(embedded ? [.large] : [.medium, .large])
         #if os(macOS)
         .frame(width: 580, height: 500)
@@ -365,28 +573,42 @@ private struct DownloadOptions: View {
         if let message { Text(message) }
         if busy { ProgressView() }
         if !done {
-            if PhoneMetrics.isPhone {
-                HStack {
-                    ForEach(manualOnly ? [false] : [true, false], id: \.self) { auto in
-                        Button { Task { await run(auto: auto) } } label: {
-                            Text(auto ? "Automatisk søk" : "Interaktivt søk")
-                                .font(.subheadline.bold()).multilineTextAlignment(.center)
-                                .frame(maxWidth: .infinity, minHeight: 46)
-                                .foregroundStyle(auto ? Color.black : Color.white)
-                                .background(auto ? Theme.accent : Color.white.opacity(0.12), in: Capsule())
-                        }.buttonStyle(.plain)
+            if embedded {
+                Button { Task { await run() } } label: {
+                    Label(results == nil ? "Interaktivt søk" : "Søk på nytt", systemImage: "magnifyingglass")
+                        .font(.headline).foregroundStyle(.black)
+                        .frame(maxWidth: .infinity, minHeight: 46).background(.white, in: Capsule())
+                }
+                HStack(alignment: .top, spacing: 0) {
+                    if !manualOnly {
+                        shortcut("Automatisk søk", "wand.and.stars") { confirmAuto = true }
+                    }
+                    shortcut("Overføringer", "arrow.down.circle") { transfers = true }
+                    if let overview, !overview.isEmpty {
+                        shortcut("Om tittelen", "info.circle") { showInfo.toggle() }
                     }
                 }
+                if showInfo, let overview { Text(overview).foregroundStyle(.white.opacity(0.85)) }
             } else {
                 Button("Automatisk søk") { Task { await run(auto: true) } }
                 Button("Interaktivt søk") { Task { await run() } }
             }
-            Text("Interaktivt søk legger til tittelen i nedlasteren ved behov. Velg en utgivelse før nedlastingen starter.").font(.caption).foregroundStyle(.secondary)
+            if results == nil { Text("Interaktivt søk legger til tittelen i nedlasteren ved behov. Velg en utgivelse før nedlastingen starter.").font(.caption).foregroundStyle(.secondary) }
             if let results {
                 ReleaseResults(results: results) { selection = $0 }.id(results.first?.id)
             }
         }
-        TorrentButton()
+        if !embedded || done { TorrentButton() }
+    }
+
+    private func shortcut(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: icon).font(.title3).frame(width: 44, height: 44)
+                    .background(.white.opacity(0.13), in: Circle())
+                Text(title).font(.caption).multilineTextAlignment(.center).foregroundStyle(.white.opacity(0.8))
+            }.frame(maxWidth: .infinity)
+        }
     }
 
     private func run(auto: Bool = false, grab: String? = nil) async {
@@ -401,13 +623,12 @@ private struct DownloadOptions: View {
                 _ = try await model.api.data("POST", "/api/arr/releases/" + grab)
                 message = "Utgivelsen er sendt til nedlasteren"
             } else {
-                results = nil
                 let data = try await model.api.data("POST", "/api/arr/releases", body: choice)
                 results = try JSONDecoder().decode([ReleaseOption].self, from: data)
                 return
             }
             done = true
-        } catch { message = error.localizedDescription }
+        } catch { results = nil; message = error.localizedDescription }
     }
 }
 

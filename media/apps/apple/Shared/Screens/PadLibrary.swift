@@ -179,18 +179,18 @@ enum PadLibraryMetrics {
 
 // MARK: - Siden
 
-/// På iPhone er Filmer og Serier egne faner. Bare undersider, som en sjanger, har tilbakeknapp.
-struct PhoneLibraryRoot: View {
+/// Felles topp for bibliotekfanene og Nedlastinger på iPhone.
+struct PhoneTabPage<Content: View>: View {
     @Environment(AppModel.self) private var model
-    let kind: LibraryKind
-    @State private var tab: LibraryTab = .recommended
+    let title: String
+    @ViewBuilder var content: Content
     @State private var sheet: PhoneSheet?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PhoneHeader(sheet: $sheet) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(kind.title).font(PhonePlex.heading).accessibilityAddTraits(.isHeader)
+                    Text(title).font(PhonePlex.heading).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
                     if let name = model.serverInfo?.name, !name.isEmpty {
                         Text(name).font(.caption).foregroundStyle(.secondary)
                     }
@@ -199,6 +199,21 @@ struct PhoneLibraryRoot: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.top, 4)
+            content
+        }
+        .background { PhoneCanvas() }
+        .toolbar(.hidden, for: .navigationBar)
+        .modifier(PhoneSheetHost(sheet: $sheet))
+    }
+}
+
+/// På iPhone er Filmer og Serier egne faner. Bare undersider, som en sjanger, har tilbakeknapp.
+struct PhoneLibraryRoot: View {
+    let kind: LibraryKind
+    @State private var tab: LibraryTab = .recommended
+
+    var body: some View {
+        PhoneTabPage(title: kind.title) {
             PadLibraryTabs(selection: $tab)
                 .padding(.horizontal, PhonePlex.gutter)
                 .padding(.top, 20)
@@ -219,9 +234,6 @@ struct PhoneLibraryRoot: View {
                 }
             }
         }
-        .background { PhoneCanvas() }
-        .toolbar(.hidden, for: .navigationBar)
-        .modifier(PhoneSheetHost(sheet: $sheet))
         .onAppear {
             if let launch = PadLibraryLaunch.take(kind) { tab = launch.tab }
         }

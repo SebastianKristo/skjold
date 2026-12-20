@@ -261,8 +261,11 @@ private struct CompactTabs: View {
                 LibraryView(kind: kind).modifier(PhoneTabChrome())
             }
         case .downloads:
-            DemoGate(title: "Nedlastinger", systemImage: tab.symbol) { DownloadsView() }
-                .modifier(PhoneTabChrome())
+            PhoneTabPage(title: "Nedlastinger") {
+                DemoGate(title: "Nedlastinger", systemImage: tab.symbol) { PhoneServerDownloads() }
+                    .scrollContentBackground(.hidden)
+                    .padding(.top, 14)
+            }
         case .discover: DiscoverView()
         case .calendar: CalendarView()
         default: PhoneHomeView()
