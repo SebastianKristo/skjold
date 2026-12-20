@@ -1,6 +1,6 @@
 {
   "name": "skjold-torden",
-  "version": "0.10.17",
+  "version": "0.10.18",
   "private": true,
   "description": "Skjold Torden: været for stedene dine, med data fra MET Norway. Ingen avhengigheter.",
   "license": "MIT",

@@ -1,5 +1,9 @@
 # Skjold Torden – nytt
 
+## 0.10.18 (20.12.2026) · Roligere nattehimmel
+
+- **iPhone og iPad.** Månen som tittet fram mellom skyene i bakgrunnen er fjernet. Du kan fortsatt se månefasen i månekortet.
+
 ## 0.10.17 (20.12.2026) · Nye innstillinger på iPhone og iPad
 
 - **Innstillinger.** Søk etter valg på iPhone, eller bruk sidemenyen på iPad. Skjold Cloud-profilen har fått en farget ring.
