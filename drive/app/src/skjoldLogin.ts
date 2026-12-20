@@ -22,6 +22,10 @@ export const FINN_REDIRECT_URI = finnRedirect('skjolddrive');
 
 WebBrowser.maybeCompleteAuthSession();
 
+const browserOptions = Platform.OS === 'android'
+  ? { toolbarColor: '#051C20', showTitle: false, enableDefaultShareMenuItem: false }
+  : {};
+
 export async function pkcePair() {
   const verifier = base64url(Crypto.getRandomBytes(32));
   const digest = await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, new TextEncoder().encode(verifier));
@@ -57,7 +61,7 @@ export async function loginWithSkjold(serverUrl: string, passkey = false, metode
   const qs = Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
   const url = `${cfg.authorizationEndpoint}${cfg.authorizationEndpoint.includes('?') ? '&' : '?'}${qs}`;
   // Alltid skjolddrive://auth, også i utviklingsbygg (Linking.createURL ville gitt exp://…, som Skjold ikke kjenner).
-  const res = await WebBrowser.openAuthSessionAsync(url, APP_REDIRECT_URI);
+  const res = await WebBrowser.openAuthSessionAsync(url, APP_REDIRECT_URI, browserOptions);
   if (res.type !== 'success') return 'cancelled';
   const q = Linking.parse(res.url).queryParams ?? {};
   if (q.error) throw new Error(String(q.error_description ?? q.error));
@@ -75,7 +79,7 @@ export async function loginWithSkjold(serverUrl: string, passkey = false, metode
  */
 export async function finnMedSkjold(tjeneste: Tjeneste, metode = 'valg'): Promise<FinnSvar> {
   const state = base64url(Crypto.getRandomBytes(16));
-  const res = await WebBrowser.openAuthSessionAsync(finnTjenesteUrl({ tjeneste, redirectUri: FINN_REDIRECT_URI, state, metode }), FINN_REDIRECT_URI);
+  const res = await WebBrowser.openAuthSessionAsync(finnTjenesteUrl({ tjeneste, redirectUri: FINN_REDIRECT_URI, state, metode }), FINN_REDIRECT_URI, browserOptions);
   if (res.type !== 'success') return { type: 'avbrutt' };
   return tolkFinnSvar(res.url, state);
 }
