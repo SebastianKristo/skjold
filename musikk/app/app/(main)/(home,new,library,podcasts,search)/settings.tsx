@@ -1,3 +1,4 @@
+import { pushStatus } from '../../../src/pushStatus';
 import { WebInnstillinger, Duplikatvalg } from '../../../src/components/WebInnstillinger';
 import { DEFAULT_LOGO } from '../../../src/logos';
 import { WATCH } from '../../../src/watch';
@@ -1276,6 +1277,7 @@ function Account() {
           {user?.picture ? <T size={12} color={colors.textFaint}>Profilbildet kommer fra Skjold. Last opp et eget for å bruke det i stedet.</T> : null}
         </View>
       </Row>
+      {Platform.OS === 'android' && <PushRad />}
       {skjoldOn && user && !user.skjold ? (
         <Row onPress={linkSkjold} style={s.divider} accessibilityRole="button" disabled={linking}>
           <Icon name="globe" size={20} color={colors.textDim} />
@@ -1668,3 +1670,17 @@ const s = StyleSheet.create({
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 52, paddingHorizontal: 16 },
   input: { height: 46, borderRadius: radius.md, backgroundColor: colors.bg, color: colors.text, paddingHorizontal: 12, fontFamily: fonts.regular, fontSize: 15, borderWidth: 1, borderColor: colors.line },
 });
+
+function PushRad() {
+  const status = useSyncExternalStore(pushStatus.abonnér, pushStatus.les);
+  const melding = api.kanGodkjenne ? status : 'Logg inn med Skjold via ekstern HTTPS-adresse for å få varsler.';
+  const tillatelse = melding.startsWith('Tillat varsler');
+  return <Row style={s.divider} disabled={!api.kanGodkjenne} accessibilityRole="button"
+    onPress={() => tillatelse ? void Linking.openSettings() : pushStatus.oppdater()}>
+    <View style={{ flex: 1, gap: 4 }}>
+      <T>Innloggingsvarsler</T>
+      <T size={13} color={colors.textDim}>{melding}</T>
+      {api.kanGodkjenne && <T size={13} color={colors.accent}>{tillatelse ? 'Åpne innstillinger' : 'Registrer på nytt'}</T>}
+    </View>
+  </Row>;
+}

@@ -53,3 +53,14 @@ test('adressevalg: kjenner igjen den gamle innebygde adressen uten å ha navnet 
   const falsk = async () => GAMMEL_STANDARD_SHA256;
   assert.equal(await erGammelStandard('https://hva-som-helst.eksempel.no/sti', falsk), true);
 });
+
+import { innloggingsAdresse } from '../src/adressevalg.ts';
+
+test('Skjold bruker HTTPS til godkjenning også når avspilling foretrekker LAN', async () => {
+  const lan = 'http://192.168.1.10:4747', sky = 'https://musikk.example';
+  assert.equal(await innloggingsAdresse(lan, sky, async u => u === sky), sky);
+  assert.equal(await innloggingsAdresse(lan, sky, async () => false), lan);
+  assert.equal(await innloggingsAdresse(lan, '', async () => true), lan);
+  assert.equal(await innloggingsAdresse(lan, 'http://musikk.example', async () => true), lan);
+  assert.equal(await innloggingsAdresse(sky, 'https://annen.example', async () => true), sky);
+});

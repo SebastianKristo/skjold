@@ -1,3 +1,4 @@
+import { pushStatus } from '../pushStatus';
 import Constants from 'expo-constants';
 import { varseltillatelse } from '../monthlyRecap';
 import { gyldig, tidIgjen, varselId, fraVarsel } from '../godkjenn';
@@ -69,29 +70,72 @@ export function Innloggingsvarsel() {
   const pushAktiv = useRef(false);
 
   useEffect(() => {
-    if (Platform.OS === 'android' && !Constants.expoConfig?.extra?.musikkFcm) return;
-    let slutt = false, sist = 0, underveis = '';
-    async function registrer(ny?: Notifications.DevicePushToken) {
-      if (slutt || (!ny && Date.now() - sist < 3600000)) return;
-      if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync('godkjenn', {
-        name: 'Godkjenn innlogging', importance: Notifications.AndroidImportance.HIGH,
-      });
-      const p = await varseltillatelse();
-      if (slutt || (!p.granted && p.ios?.status !== Notifications.IosAuthorizationStatus.PROVISIONAL)) return;
-      const t = ny ?? await Notifications.getDevicePushTokenAsync();
-      if (slutt || typeof t.data !== 'string' || (t.type !== 'ios' && t.type !== 'android')) return;
-      if (underveis === t.data) return;
-      underveis = t.data;
-      try {
-        const r = await api.godkjenn({ push: { type: t.type, token: t.data } });
-        if (!slutt) { pushAktiv.current = r.aktiv === true; sist = Date.now(); }
-      } finally { underveis = ''; }
+    if (Platform.OS === 'android' && !Constants.expoConfig?.extra?.musikkFcm) {
+      pushStatus.vis('Denne versjonen mangler Firebase. Oppdater appen.');
+      return () => pushStatus.koble();
     }
-    const start = () => void registrer().catch(() => undefined);
-    const token = Notifications.addPushTokenListener(t => void registrer(t).catch(() => undefined));
+    let slutt = false, sist = 0, opptatt = false, forsøk = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let neste: Notifications.DevicePushToken | undefined;
+    let sistSendt = '';
+    async function registrer(ny?: Notifications.DevicePushToken) {
+      if (slutt || ((!ny || ny.data === sistSendt) && Date.now() - sist < 3600000)) return;
+      if (opptatt) { if (ny) neste = ny; return; }
+      opptatt = true;
+      clearTimeout(timer);
+      let feil = 'Kunne ikke sjekke varslingstillatelsen.';
+      try {
+        pushStatus.vis('Sjekker varslingstillatelsen …');
+        if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync('godkjenn', {
+          name: 'Godkjenn innlogging', importance: Notifications.AndroidImportance.HIGH,
+        });
+        const p = await varseltillatelse();
+        if (slutt) return;
+        if (!p.granted && p.ios?.status !== Notifications.IosAuthorizationStatus.PROVISIONAL) {
+          pushStatus.vis('Tillat varsler i systeminnstillingene.');
+          return;
+        }
+        pushStatus.vis('Henter varslingsadresse …');
+        feil = 'Kunne ikke hente varslingsadresse fra Firebase. Sjekk Google Play-tjenester.';
+        const t = ny ?? await Notifications.getDevicePushTokenAsync();
+        if (slutt) return;
+        if (typeof t.data !== 'string' || (t.type !== 'ios' && t.type !== 'android')) throw new Error();
+        pushStatus.vis('Registrerer hos Skjold Cloud …');
+        feil = 'Fikk ikke kontakt med Musikk-serveren.';
+        const r = await api.godkjenn({ push: { type: t.type, token: t.data } });
+        if (slutt) return;
+        pushAktiv.current = r.aktiv === true;
+        if (!pushAktiv.current) {
+          pushStatus.vis('Serveren bekreftet ikke push. Sjekk at Musikk-serveren er oppdatert.');
+          return;
+        }
+        sistSendt = t.data;
+        sist = Date.now();
+        forsøk = 0;
+        pushStatus.vis('Registrert hos Skjold Cloud');
+      } catch (e) {
+        if (slutt) return;
+        if (e instanceof ApiError && [401, 403, 409].includes(e.status)) {
+          pushStatus.vis('Logg inn med Skjold på nytt over HTTPS.');
+          return;
+        }
+        pushStatus.vis(e instanceof ApiError ? 'Registrering avvist av serveren (' + e.status + ').' : feil);
+        if (forsøk < 3) timer = setTimeout(() => void registrer(), [5000, 20000, 60000][forsøk++]);
+      } finally {
+        opptatt = false;
+        if (neste) {
+          const t = neste;
+          neste = undefined;
+          void registrer(t);
+        }
+      }
+    }
+    const start = () => void registrer();
+    pushStatus.koble(() => { sist = 0; forsøk = 0; start(); });
+    const token = Notifications.addPushTokenListener(t => void registrer(t));
     const app = AppState.addEventListener('change', state => { if (state === 'active') start(); });
     start();
-    return () => { slutt = true; token.remove(); app.remove(); };
+    return () => { slutt = true; clearTimeout(timer); pushStatus.koble(); token.remove(); app.remove(); };
   }, []);
 
   useEffect(() => {
