@@ -14,7 +14,8 @@
 ARG DEBIAN=trixie
 
 # ---- 1. Web-appen (bilder/app eksportert til web) ----
-FROM node:22-alpine AS web
+# Samme statiske filer på begge plattformer. Unngå å kjøre Expo via ARM-emulering.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS web
 WORKDIR /app
 COPY app/package.json app/package-lock.json ./
 RUN npm ci --no-audit --no-fund
