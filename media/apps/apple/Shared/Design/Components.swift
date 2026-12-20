@@ -149,7 +149,7 @@ struct CardTextLink: View {
         #if os(tvOS)
         Text(text)
         #else
-        NavigationLink(value: route) {
+        MediaRouteLink(value: route) {
             Text(text)
                 .underline(hovering)
                 .contentShape(Rectangle())
@@ -240,7 +240,7 @@ struct MediaCard<Artwork: View, Caption: View>: View {
     private func button<L: View>(@ViewBuilder label: () -> L) -> some View {
         switch action {
         case .navigate(let route):
-            NavigationLink(value: route) { label() }
+            MediaRouteLink(value: route) { label() }
         case .perform(let perform):
             Button(action: perform) { label() }
         }

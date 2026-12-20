@@ -63,7 +63,7 @@ struct EpisodeRow: View {
             .skjoldCardPress()
             .accessibilityLabel("Spill av \(Format.episodeTitle(item))")
 
-            NavigationLink(value: Route.item(item.id)) {
+            MediaRouteLink(value: Route.item(item.id)) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Format.episodeTitle(item))
                         .font(.system(size: 13.5, weight: .regular))

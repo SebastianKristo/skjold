@@ -18,6 +18,14 @@ struct DetailView: View {
     @Environment(\.dismiss) private var dismiss
 
     let itemId: String
+    var calendarEntry: CalendarEntry? = nil
+    var closeSheet: (() -> Void)? = nil
+    @State private var showCalendarRequest = false
+
+    private var previewEntry: CalendarEntry? {
+        guard let calendarEntry, detail?.id == calendarEntry.id else { return nil }
+        return calendarEntry
+    }
 
     @State private var detail: ItemDetail?
     @State private var similar: [ItemSummary] = []
@@ -185,6 +193,7 @@ struct DetailView: View {
                     showId: d.showId,
                     currentEpisodeId: d.id,
                     initialSeasonId: d.seasonId,
+                    initialSeasonNumber: d.seasonNumber,
                     onSelectEpisode: { navigate(.item($0.id)) },
                     onGoToSeason: { navigate(.item($0)) },
                     onGoToShow: { if let showId = d.showId { navigate(.item(showId)) } }
@@ -591,7 +600,7 @@ struct DetailView: View {
                         // Kun terskelpasseringer skal oppdatere siden under rulling.
                         .onGeometryChange(for: ScrollZone.self) { geo in
                             let y = geo.frame(in: .named("phoneDetail")).minY
-                            if y > PhoneDetailMetrics.dismissPull { return .armed }
+                            if closeSheet == nil && y > PhoneDetailMetrics.dismissPull { return .armed }
                             if y < -(PhoneDetailMetrics.titleBlockBottom - 50) { return .scrolled }
                             return .top
                         } action: { zone in
@@ -616,14 +625,6 @@ struct DetailView: View {
             .task(id: d.id) { await scrollForLaunchHook(proxy) }
         }
         .overlay(alignment: .top) { AnyView(phoneTopBar(d, topInset: topInset)) }
-        .overlay(alignment: .top) {
-            PhoneStatusCap()
-                .frame(height: topInset + PhoneStatusCap.radius)
-                .offset(y: -topInset)
-                .opacity(topInset > 0 ? 1 : 0)
-                .accessibilityHidden(true)
-                .allowsHitTesting(false)
-        }
         .sensoryFeedback(.impact(weight: .light), trigger: phonePullArmed) { _, armed in armed }
         .ignoresSafeArea(edges: .bottom)
         .environment(\.layout, layout)
@@ -652,7 +653,7 @@ struct DetailView: View {
     /// ✕ (første side) eller ‹ og Cast i runde glassknapper; når siden er rullet: tittelen i midten og, på filmer og
     /// episoder, avspillingsknappen festet under den.
     private func phoneTopBar(_ d: ItemDetail, topInset: CGFloat) -> some View {
-        let pinsPlay = d.type == .movie || d.type == .episode
+        let pinsPlay = previewEntry == nil && (d.type == .movie || d.type == .episode)
         return ZStack(alignment: .top) {
             if phoneScrolled {
                 PhoneScrolledBand(color: tintField?.palette.topColor ?? .black,
@@ -662,7 +663,9 @@ struct DetailView: View {
             }
             HStack(spacing: 0) {
                 PhoneDetailCircleButton(symbol: phoneIsFirst ? "xmark" : "chevron.left",
-                                        label: phoneIsFirst ? "Lukk" : "Tilbake") { dismiss() }
+                                        label: phoneIsFirst ? "Lukk" : "Tilbake") {
+                    if let closeSheet { closeSheet() } else { dismiss() }
+                }
                 Spacer(minLength: 12)
                 phoneCastButton
             }
@@ -707,6 +710,31 @@ struct DetailView: View {
         .skjoldGlass(.clear, in: Circle(), tint: PhoneDetailCircleButton.glassTint, interactive: true)
     }
 
+    private func calendarActions(_ entry: CalendarEntry) -> some View {
+        VStack(spacing: 14) {
+            HStack {
+                ArrStatusBadge(status: entry.status, progress: entry.progress)
+                if let time = entry.timeText { Text(time).monospacedDigit() }
+            }
+            if model.canRequestDownloads {
+                Button {
+                    showCalendarRequest = true
+                } label: {
+                    Label("Nedlastingsvalg", systemImage: "arrow.down.circle")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .foregroundStyle(.black)
+                        .background(.white, in: Capsule())
+                }
+                .skjoldPlainButton()
+                .sheet(isPresented: $showCalendarRequest) {
+                    ArrCalendarRequestSheet(entry: entry).environment(model)
+                }
+            }
+        }
+        .frame(maxWidth: pad ? 350 : .infinity)
+    }
+
     private func phoneHeader(_ d: ItemDetail, topInset: CGFloat) -> some View {
         VStack(alignment: .center, spacing: 0) {
             AnyView(phoneTitleBlock(d))
@@ -724,18 +752,23 @@ struct DetailView: View {
                     .padding(.top, PhoneDetailMetrics.ratingsTop)
                     .skjoldAppear(delay: 0.06)
             }
-            AnyView(phonePlayButton(d, pinned: false))
-                .opacity((d.type == .movie || d.type == .episode) && phonePinPlay ? 0 : 1)
-                .onGeometryChange(for: Bool.self) { geo in
-                    (d.type == .movie || d.type == .episode) &&
-                    geo.frame(in: .named("phoneDetail")).minY < PhoneDetailMetrics.pinnedPlayTop
-                } action: { phonePinPlay = $0 }
-                .background(alignment: .top) { phoneScrollMarker("play", offset: PhoneDetailMetrics.pinnedPlayTop) }
-                .padding(.top, PhoneDetailMetrics.playTop)
-                .skjoldAppear(delay: 0.08)
-            AnyView(phoneActionRow(d))
-                .padding(.top, PhoneDetailMetrics.circlesTop)
-                .skjoldAppear(delay: 0.1)
+            if let entry = previewEntry {
+                calendarActions(entry)
+                    .padding(.top, PhoneDetailMetrics.playTop)
+            } else {
+                AnyView(phonePlayButton(d, pinned: false))
+                    .opacity((d.type == .movie || d.type == .episode) && phonePinPlay ? 0 : 1)
+                    .onGeometryChange(for: Bool.self) { geo in
+                        (d.type == .movie || d.type == .episode) &&
+                        geo.frame(in: .named("phoneDetail")).minY < PhoneDetailMetrics.pinnedPlayTop
+                    } action: { phonePinPlay = $0 }
+                    .background(alignment: .top) { phoneScrollMarker("play", offset: PhoneDetailMetrics.pinnedPlayTop) }
+                    .padding(.top, PhoneDetailMetrics.playTop)
+                    .skjoldAppear(delay: 0.08)
+                AnyView(phoneActionRow(d))
+                    .padding(.top, PhoneDetailMetrics.circlesTop)
+                    .skjoldAppear(delay: 0.1)
+            }
             AnyView(phoneTextBlock(d))
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -768,7 +801,9 @@ struct DetailView: View {
     private func phoneTitleBlock(_ d: ItemDetail) -> some View {
         VStack(spacing: PhoneDetailMetrics.logoToTitle) {
             goToShowLink(d, AnyView(phoneTitle(d)))
-            if d.type == .season || d.type == .episode {
+            if previewEntry != nil && d.showId == nil {
+                Text(d.title).font(.headline).lineLimit(2)
+            } else if d.type == .season || d.type == .episode {
                 Button {
                     Task { await openSeasonPicker(d) }
                 } label: {
@@ -1447,7 +1482,7 @@ struct DetailView: View {
             }
         }()
         if let label, !label.isEmpty {
-            if d.type == .movie {
+            if d.type == .movie || (previewEntry != nil && d.showId == nil) {
                 Text(label)
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.75))
@@ -1612,7 +1647,10 @@ struct DetailView: View {
     /// Typen slettes (AnyView): med tre oppsett i ViewThatFits, der hvert har alle knappene, ble den generiske typen så dyp
     /// at iPad-en gikk tom for stakk da den skulle bygges (TestFlight-krasj 1.12.2026, EXC_BAD_ACCESS i Swift-demangleren).
     private func actions(_ d: ItemDetail) -> AnyView {
-        AnyView(actionsContent(d))
+        #if os(iOS)
+        if let entry = previewEntry { return AnyView(calendarActions(entry)) }
+        #endif
+        return AnyView(actionsContent(d))
     }
 
     @ViewBuilder
@@ -2321,6 +2359,18 @@ struct DetailView: View {
     // MARK: Actions
 
     private func load() async {
+        // Sonarr IDs cannot be used with the library item or playback endpoints.
+        if let entry = calendarEntry {
+            let version = model.libraryVersion
+            var show: ItemDetail?
+            if let showID = entry.showId, !showID.isEmpty {
+                show = try? await model.api.item(showID)
+            }
+            guard !Task.isCancelled else { return }
+            detail = ItemDetail(calendarEpisode: entry, show: show)
+            loaded.mark(version)
+            return
+        }
         // Siden tegnes straks fra detaljen som sist ble hentet (RecentDetails), og oppdateres når svaret kommer.
         if detail == nil, let recent = model.api.recentItem(itemId) {
             detail = recent
@@ -2508,48 +2558,6 @@ private struct ActionCircleBackground: ViewModifier {
 }
 
 #if os(iOS)
-/// Avrund kortet under statuslinjen i ro. Ved interaktiv zoom skal bare bildet følge fingeren.
-/// UIKit varsler også når sveipet avbrytes, før SwiftUI får onDisappear.
-private struct PhoneStatusCap: UIViewControllerRepresentable {
-    static let radius: CGFloat = 40
-
-    func makeUIViewController(context: Context) -> Controller { Controller() }
-    func updateUIViewController(_ controller: Controller, context: Context) {}
-
-    final class Controller: UIViewController {
-        private let cap = CAShapeLayer()
-
-        override func viewDidLoad() {
-            super.viewDidLoad()
-            view.backgroundColor = .clear
-            cap.fillColor = UIColor(white: 0.07, alpha: 1).cgColor
-            cap.fillRule = .evenOdd
-            view.layer.addSublayer(cap)
-        }
-
-        override func viewDidLayoutSubviews() {
-            super.viewDidLayoutSubviews()
-            let bounds = view.bounds
-            let radius = PhoneStatusCap.radius
-            let cutout = CGRect(x: 0, y: bounds.maxY - radius, width: bounds.width, height: radius * 2)
-            let path = UIBezierPath(rect: bounds)
-            path.append(UIBezierPath(roundedRect: cutout, cornerRadius: radius))
-            view.clipsToBounds = true
-            cap.path = path.cgPath
-        }
-
-        override func viewWillDisappear(_ animated: Bool) {
-            super.viewWillDisappear(animated)
-            if transitionCoordinator?.isInteractive == true { view.isHidden = true }
-        }
-
-        override func viewWillAppear(_ animated: Bool) {
-            super.viewWillAppear(animated)
-            view.isHidden = false
-        }
-    }
-}
-
 /// Dra ned for å lukke: lukker når fingeren slippes mens siden er dratt langt nok ned (iOS 18+).
 private struct PullToDismissRelease: ViewModifier {
     let armed: Bool

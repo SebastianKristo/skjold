@@ -42,7 +42,7 @@ struct PhonePlexHeader: View {
     var body: some View {
         Group {
             if let route {
-                NavigationLink(value: route) { label }.skjoldPlainButton()
+                MediaRouteLink(value: route) { label }.skjoldPlainButton()
             } else if let action {
                 Button(action: action) { label }.skjoldPlainButton()
             } else {
@@ -114,7 +114,7 @@ struct PhonePosterCard: View {
         if item.hasCardTextLinks {
             // Episoder: plakaten er kortet (åpner episoden som før); serienavnet og «S1 • E1» under er egne lenker.
             VStack(alignment: .leading, spacing: 8) {
-                NavigationLink(value: Route.item(item.id)) { artwork.contentShape(Rectangle()) }
+                MediaRouteLink(value: Route.item(item.id)) { artwork.contentShape(Rectangle()) }
                     .skjoldCardPress()
                     .accessibilityLabel(accessibilityText)
                 VStack(alignment: .leading, spacing: 1) {
@@ -133,7 +133,7 @@ struct PhonePosterCard: View {
             .frame(width: width, alignment: .leading)
             .itemContextMenu(item)
         } else {
-            NavigationLink(value: Route.item(item.id)) {
+            MediaRouteLink(value: Route.item(item.id)) {
                 VStack(alignment: .leading, spacing: 8) {
                     artwork
                     VStack(alignment: .leading, spacing: 1) {
@@ -354,7 +354,7 @@ struct PhoneEpisodeRow: View {
             .skjoldCardPress()
             .accessibilityLabel("Spill av \(Format.episodeTitle(item))")
 
-            NavigationLink(value: Route.item(item.id)) {
+            MediaRouteLink(value: Route.item(item.id)) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(Format.episodeTitle(item))
                         .font(.system(size: 15, weight: .regular))

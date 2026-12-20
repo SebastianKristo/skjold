@@ -12,6 +12,7 @@ struct EpisodePickerSheet: View {
     let showId: String?
     let currentEpisodeId: String
     let initialSeasonId: String?
+    var initialSeasonNumber: Int? = nil
     let onSelectEpisode: (ItemSummary) -> Void
     let onGoToSeason: (String) -> Void
     let onGoToShow: () -> Void
@@ -161,6 +162,9 @@ struct EpisodePickerSheet: View {
             } catch {
                 seasons = []
             }
+        }
+        if seasonId == nil, let number = initialSeasonNumber {
+            seasonId = seasons.first { $0.seasonNumber == number }?.id
         }
         if seasonId == nil { seasonId = seasons.first?.id }
         await loadEpisodes()

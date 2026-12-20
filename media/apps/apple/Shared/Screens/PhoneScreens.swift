@@ -111,7 +111,7 @@ struct SiloPosterCard: View {
         if item.hasCardTextLinks {
             // Episoder: plakaten er kortet (åpner episoden som før); serienavnet og episodelinjen under er egne lenker.
             VStack(alignment: .leading, spacing: 8) {
-                NavigationLink(value: Route.item(item.id)) { artwork.contentShape(Rectangle()) }
+                MediaRouteLink(value: Route.item(item.id)) { artwork.contentShape(Rectangle()) }
                     .skjoldCardPress()
                     .accessibilityLabel(accessibilityText)
                 captionLines(links: true)
@@ -120,7 +120,7 @@ struct SiloPosterCard: View {
             .fixedSize(horizontal: false, vertical: width != nil)
             .itemContextMenu(item)
         } else {
-            NavigationLink(value: Route.item(item.id)) {
+            MediaRouteLink(value: Route.item(item.id)) {
                 VStack(alignment: .leading, spacing: 8) {
                     artwork
                     captionLines(links: false)
@@ -208,7 +208,7 @@ struct PadPosterCard: View {
         if item.hasCardTextLinks {
             // Episoder: plakaten er kortet (åpner episoden som før); serienavnet og «S1 • E10» under er egne lenker.
             VStack(alignment: .leading, spacing: 8.5) {
-                NavigationLink(value: Route.item(item.id)) { artwork.contentShape(Rectangle()) }
+                MediaRouteLink(value: Route.item(item.id)) { artwork.contentShape(Rectangle()) }
                     .skjoldCardPress()
                     .accessibilityLabel(accessibilityText)
                 captionLines(links: true)
@@ -216,7 +216,7 @@ struct PadPosterCard: View {
             .frame(width: width, alignment: .leading)
             .itemContextMenu(item)
         } else {
-            NavigationLink(value: Route.item(item.id)) {
+            MediaRouteLink(value: Route.item(item.id)) {
                 VStack(alignment: .leading, spacing: 8.5) {
                     artwork
                     captionLines(links: false)
@@ -341,7 +341,7 @@ struct PadSectionHeader: View {
     var body: some View {
         Group {
             if let route {
-                NavigationLink(value: route) { label }.skjoldPlainButton()
+                MediaRouteLink(value: route) { label }.skjoldPlainButton()
             } else if let action {
                 Button(action: action) { label }.skjoldPlainButton()
             } else {
@@ -540,7 +540,7 @@ struct PhoneSectionHeader: View {
     var body: some View {
         Group {
             if let route {
-                NavigationLink(value: route) { label }
+                MediaRouteLink(value: route) { label }
                     .skjoldPlainButton()
             } else {
                 label
@@ -1959,7 +1959,7 @@ private struct CalendarSeriesTitle: PreferenceKey {
 }
 
 /// Calendar card: poster with a time pill («21:00»), PREMIERE and a status dot / «Kommer». Library entries open the
-/// detail page; Sonarr/Radarr entries that are not in the library open the «Last ned» / «Be om» sheet.
+/// detail page. On iOS upcoming episodes also open details before any download request.
 struct CalendarEntryCard: View {
     @Environment(AppModel.self) private var model
     let entry: CalendarEntry
@@ -1974,7 +1974,7 @@ struct CalendarEntryCard: View {
             if let anchor, entry.type == .episode, let showID = entry.showId, !showID.isEmpty {
                 GeometryReader { geo in
                     let bounds = geo[anchor]
-                    NavigationLink(value: Route.item(showID)) {
+                    MediaRouteLink(value: Route.item(showID)) {
                         Color.clear.contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -1988,16 +1988,30 @@ struct CalendarEntryCard: View {
 
     @ViewBuilder private var entryAction: some View {
         if entry.isInLibrary {
-            NavigationLink(value: Route.item(entry.librarySummary.id)) { label }
+            MediaRouteLink(value: Route.item(entry.librarySummary.id)) { label }
                 .skjoldCardPress()
                 .itemContextMenu(entry.librarySummary)
                 .accessibilityLabel(accessibilityText)
         } else {
-            Button { onRequest(entry) } label: { label }
-                .skjoldCardPress()
-                .accessibilityLabel(accessibilityText)
-                .accessibilityHint(model.canRequestDownloads ? model.requestVerb : "")
+            #if os(iOS)
+            if entry.type == .episode {
+                MediaRouteLink(value: Route.calendarEpisode(entry)) { label }
+                    .skjoldCardPress()
+                    .accessibilityLabel(accessibilityText)
+            } else {
+                requestButton
+            }
+            #else
+            requestButton
+            #endif
         }
+    }
+
+    private var requestButton: some View {
+        Button { onRequest(entry) } label: { label }
+            .skjoldCardPress()
+            .accessibilityLabel(accessibilityText)
+            .accessibilityHint(model.canRequestDownloads ? model.requestVerb : "")
     }
 
     @ViewBuilder private var label: some View {
