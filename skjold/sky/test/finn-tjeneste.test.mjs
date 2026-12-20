@@ -8,10 +8,10 @@ const OLA = "ola@test.no", KARI = "kari@test.no", PER = "per@test.no";
 let mf, drive1, drive2, bilder;
 before(async () => {
   mf = lagMiniflare();
-  drive1 = await kobl({ kind: "skjold-drive", name: "Drive hjemme", redirect_uris: ["skjolddrive://auth"], urls: { remote: "https://drive.eksempel.no/", local: ["http://192.168.1.20:8484"] } });
+  drive1 = await kobl({ kind: "skjold-drive", name: "Drive hjemme", redirect_uris: ["skjolddrive://auth", "skjolddokument://auth", "skjoldregneark://auth", "skjoldpresentasjon://auth", "skjoldkontor://auth"], urls: { remote: "https://drive.eksempel.no/", local: ["http://192.168.1.20:8484"] } });
   drive2 = await kobl({ kind: "skjold-drive", name: "Drive hytta", urls: { remote: "https://hytte.eksempel.no", local: [] } });
   await kobl({ kind: "skjold-drive", name: "Drive uten nett", urls: { remote: "", local: ["http://192.168.1.21:8484"] } });
-  bilder = await kobl({ kind: "skjold-bilder", name: "Bilder", urls: { remote: "https://bilder.eksempel.no", local: [] } });
+  bilder = await kobl({ kind: "skjold-bilder", name: "Bilder", redirect_uris: ["skjoldbilder://auth"], urls: { remote: "https://bilder.eksempel.no", local: [] } });
   await kobl({ kind: "skjold-musikk", name: "Musikk", urls: { remote: "http://musikk.eksempel.no", local: [] } });
   // Kari er med i familien til Ola og har fått Bilder
   assert.equal((await api(mf, "POST", "/api/hjem/familie", OLA, { navn: "Familien" })).status, 201);
@@ -171,5 +171,14 @@ test("Drive på iOS fortsetter med registrert klient og PKCE i samme økt", asyn
   assert.equal(retur.searchParams.get("client_id"), drive1.oidc.client_id);
   assert.ok(retur.searchParams.get("code"));
   assert.equal(sted(await finn({...q,code_challenge:""}, OLA)).host,"finn");
-  assert.equal(sted(await finn({...q,redirect_uri:"skjolddokument://finn"}, OLA)).host,"finn");
+  for (const navn of ["dokument", "regneark", "presentasjon", "kontor", "bilder"]) {
+    const valg = navn === "bilder" ? bilder.server_id : drive1.server_id;
+    const tjeneste = navn === "bilder" ? "bilder" : "drive";
+    const r = await finn({...q, tjeneste, valg, redirect_uri:"skjold"+navn+"://finn"}, OLA);
+    const auth = new URL(r.headers.get("location"), B);
+    assert.equal(auth.pathname, "/oauth/authorize");
+    assert.equal(auth.searchParams.get("redirect_uri"),"skjold"+navn+"://auth");
+    assert.equal(auth.searchParams.get("client_id"),navn === "bilder" ? bilder.oidc.client_id : drive1.oidc.client_id);
+  }
+  assert.equal(sted(await finn({...q,redirect_uri:"skjoldbilder://finn"}, OLA)).host,"finn");
 });

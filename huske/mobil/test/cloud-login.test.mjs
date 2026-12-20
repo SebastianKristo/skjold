@@ -7,11 +7,12 @@ import * as cloud from '../cloud.ts'
 import { server } from '../calendar.ts'
 
 // Bruk ekte mobilflyt med testdobler for de native modulene og Skjoldlab.
-function harness(cancel = false, info = { app: 'huske', skjoldInnlogging: true }) {
+function harness(cancel = false, info = { app: 'huske', skjoldInnlogging: true }, os = 'android') {
   const store = new Map()
   const screens = []
   const calls = []
   const modules = {
+    'react-native': { Platform: { OS: os } },
     './cloud': cloud,
     'expo-secure-store': {
       setItemAsync: async (k, v) => store.set(k, v),
@@ -26,7 +27,8 @@ function harness(cancel = false, info = { app: 'huske', skjoldInnlogging: true }
         Buffer.from(await webcrypto.subtle.digest(a, Buffer.from(s))).toString('base64'),
     },
     'expo-web-browser': {
-      openAuthSessionAsync: async (url, redirect) => {
+      openAuthSessionAsync: async (url, redirect, options) => {
+        assert.equal(options?.preferEphemeralSession === true, os === 'ios')
         const u = new URL(url)
         screens.push(u)
         if (cancel) return { type: 'cancel' }
@@ -99,5 +101,18 @@ test('Stopper før innlogging på feil server eller uten Skjold Cloud', async ()
     const { api, screens, store } = harness(false, {app, skjoldInnlogging: app === 'lab'})
     await assert.rejects(api.connect('huske', 'server.example.org'), cloud.DiscoveryError)
     assert.equal(screens.length + store.size, 0)
+  }
+})
+
+test('iOS bruker privat økt og passkey, men beholder valgte alternativer', async () => {
+  const { api, screens } = harness(false, undefined, 'ios')
+  await api.connect('huske')
+  assert.equal(screens[0].searchParams.get('login_hint'), 'passkey')
+  assert.equal(screens[1].searchParams.get('passkey'), '1')
+  assert.equal(screens[1].searchParams.get('metode'), 'passkey')
+  for (const metode of ['passord', 'qr', 'reset']) {
+    await api.connect('huske', 'https://huske.example.org', undefined, metode)
+    assert.equal(screens.at(-1).searchParams.get('metode'), metode)
+    assert.equal(screens.at(-1).searchParams.has('passkey'), false)
   }
 })

@@ -65,7 +65,7 @@ export function AppInnlogging({ mode, error, onDone }: Props) {
   };
 
   // Uten adresse: Skjold Cloud sender appen tilbake med serveren på kontoen (eller lar brukeren velge).
-  const finnMedSkjold = (metode = 'valg') => kjør('skjold', async () => {
+  const finnMedSkjold = (metode = 'passkey') => kjør('skjold', async () => {
     const state = nyState();
     const svar = await åpneOgVent(finnTjenesteUrl({ tjeneste: 'skriv', redirectUri: finnRedirect(APP_SKJEMA), state, metode }), 'finn', state);
     const r = tolkFinnSvar(svar, state);

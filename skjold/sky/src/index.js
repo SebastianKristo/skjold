@@ -4537,9 +4537,9 @@ ${tillit === "fremmed" ? `<div class="feil" role="note">ⓘ <span>Appen er laget
   await intern(reg, "/oidc/kode-ny", { kode, data: { klient: klientId, epost, redirect, challenge, nonce, scopes, sid: okt.sid, rpsid, auth_time: naa, exp: naa + OIDC_KODE_SEK } });
   await intern(reg, "/oidc/innlogging-ny", { epost, okt: okt.sid, klient: klientId, sid: rpsid });
   await logg(env, "oidc_innlogging", epost, { ...kilde(req), tekst: k.navn });
-  if (q.get("finn_drive") === "1" && redirect === "skjolddrive://auth" && k.server) {
+  if (q.get("finn_drive") === "1" && FINN_APPER.has(redirect) && k.server) {
     const { server } = await (await intern(reg, "/cloud/server-hent", { id: k.server })).json();
-    if (server?.kind !== "skjold-drive" || server.client_id !== klientId || !offentligAdresse(server))
+    if (server?.kind !== FINN_APPER.get(redirect) || server.client_id !== klientId || !offentligAdresse(server))
       return medOkt(tilbake(redirect, { error: "invalid_request", state, iss }));
     return medOkt(tilbake(redirect, { code: kode, state, iss, server: offentligAdresse(server), client_id: klientId }));
   }
@@ -4916,6 +4916,11 @@ async function mineTjenester(env, epost, iss) {
 // Appene (Drive, Kontor, Bilder, Media …) spør Cloud om adressen til serveren kontoen har, i stedet for å be brukeren
 // skrive den. Cloud sender appen tilbake til `<redirect_uri>?server=<https-adresse>&navn=<navn>&state=<s>`.
 // Bare app-skjemaer (skjold…://finn) godtas, så stien kan aldri bli en åpen viderekobling til et nettsted.
+// Bare de innebygde appene med direkte kodebytte hos sin egen server.
+const FINN_APPER = new Map([
+  ...["drive", "kontor", "dokument", "regneark", "presentasjon"].map(n => ["skjold" + n + "://auth", "skjold-drive"]),
+  ["skjoldbilder://auth", "skjold-bilder"],
+]);
 const FINN_REDIRECT = /^skjold[a-z0-9+.-]*:\/\/finn\/?$/;
 /** «drive» og «skjold-drive» er det samme. Gir nøkkelen i SERVERTYPER, eller "". */
 function tjenesteKind(t) {
@@ -4977,13 +4982,14 @@ async function finnTjeneste(req, env, url, ctx) {
     // Fortsett direkte i samme private nettleserøkt på iOS. Velg klient fra
     // kontoen, aldri fra parametere sendt av appen.
     const challenge = q.get("code_challenge");
-    if (kind === "skjold-drive" && redirect === "skjolddrive://finn" && state && /^[A-Za-z0-9_-]{43}$/.test(challenge || "")) {
+    const appRetur = redirect.replace(/:\/\/finn\/?$/, "://auth");
+    if (FINN_APPER.get(appRetur) === kind && state && /^[A-Za-z0-9_-]{43}$/.test(challenge || "")) {
       const reg = registerStub(env);
       const { server } = await (await intern(reg, "/cloud/server-hent", { id: x.id })).json();
       if (server?.client_id) {
         const { klient } = await (await intern(reg, "/oidc/klient-hent", { id: server.client_id })).json();
-        if (klient?.server === x.id && klient.redirects.includes("skjolddrive://auth")) {
-          const params = new URLSearchParams({ client_id: server.client_id, redirect_uri: "skjolddrive://auth",
+        if (klient?.server === x.id && klient.redirects.includes(appRetur)) {
+          const params = new URLSearchParams({ client_id: server.client_id, redirect_uri: appRetur,
             response_type: "code", scope: "openid profile email " + OIDC_GODKJENN, state,
             code_challenge: challenge, code_challenge_method: "S256", finn_drive: "1" });
           return medOkt(new Response(null, { status: 302, headers: { location: "/oauth/authorize?" + params, "cache-control": "no-store" } }));
@@ -7730,6 +7736,13 @@ async function appLenkerSvar(env, p, host) {
   if (musikk) {
     a ??= { applinks: { apps: [], details: [] } };
     a.applinks.details.unshift({ appID: "23A28PYU2U." + pakke, paths: ["/inn/qr"] });
+  }
+  // Skjold-appen bruker WKWebView og trenger både dagens og den eldre passkey-adressen.
+  if (musikk || host === "skjold-lab.com") {
+    a ??= {};
+    a.webcredentials ??= { apps: [] };
+    const app = "23A28PYU2U.no.kristo.skjold";
+    if (!a.webcredentials.apps.includes(app)) a.webcredentials.apps.push(app);
   }
   return new Response(JSON.stringify(a || { error: "Ikke satt opp" }), { status: a ? 200 : 404, headers: h });
 }

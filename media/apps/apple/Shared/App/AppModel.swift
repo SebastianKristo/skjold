@@ -475,7 +475,12 @@ final class AppModel {
                 URLQueryItem(name: "metode", value: method.rawValue),
             ])
         }
-        if method == .passkey, serverInfo?.usesUniversalPasskey == true {
+        #if os(iOS)
+        let brukPasskey = method == .skjold || method == .passkey
+        #else
+        let brukPasskey = method == .passkey
+        #endif
+        if brukPasskey, serverInfo?.usesUniversalPasskey == true {
             return api.url("/api/auth/skjold/start", query: [
                 URLQueryItem(name: "redirect", value: "skjold://auth"),
                 URLQueryItem(name: "passkey", value: "1"),

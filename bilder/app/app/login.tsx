@@ -98,6 +98,7 @@ export default function Login() {
     setFinner(true);
     try {
       const svar = await finnMedSkjold('bilder', metode);
+      if (svar.type === 'innlogget') return;
       if (svar.type === 'server') {
         setExternal(svar.server);
         await check(svar.server, true);

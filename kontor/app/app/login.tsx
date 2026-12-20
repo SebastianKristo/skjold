@@ -70,6 +70,7 @@ export default function Login() {
     setFeil('');
     try {
       const svar = await finnMedSkjold('drive', params.metode);
+      if (svar.type === 'innlogget') return;
       if (svar.type === 'server') {
         setUrl(svar.server);
         setSteg('sjekker');

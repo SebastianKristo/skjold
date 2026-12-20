@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.31] – 20.12.2026 · Raskere innlogging på iPhone og iPad
+- «Logg inn med Skjold» går rett til passkey i Skjoldlab, Kalender og Huske. Du kan fortsatt velge QR-kode eller passord.
+
 ## [5.10.30] – 19.12.2026 · Felles innlogging
 - Velg passkey, QR-kode eller passord når du logger inn med Skjold. Har du glemt passordet, kan du få en kode på e-post.
 

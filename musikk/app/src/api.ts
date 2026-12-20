@@ -106,11 +106,11 @@ export const FINN_REDIRECT_URI = finnRedirect('skjoldklang');
 
 /**
  * «Logg inn med Skjold» uten adresse: Skjold Cloud finner Skjold Musikk-serveren som er koblet til kontoen
- * (src/finnTjeneste.ts). Ikke preferEphemeralSession: økten hos Cloud skal deles med neste steg (skjoldLoginApp).
+ * (src/finnTjeneste.ts). På iOS åpnes en privat økt uten deling av Safari-data.
  */
-export async function finnMedSkjold(metode = 'valg'): Promise<FinnSvar> {
+export async function finnMedSkjold(metode = Platform.OS === 'ios' ? 'passkey' : 'valg'): Promise<FinnSvar> {
   const state = Array.from(Crypto.getRandomBytes(16), (b) => b.toString(16).padStart(2, '0')).join('');
-  const r = await WebBrowser.openAuthSessionAsync(finnTjenesteUrl({ tjeneste: 'musikk', redirectUri: FINN_REDIRECT_URI, state, metode }), FINN_REDIRECT_URI);
+  const r = await WebBrowser.openAuthSessionAsync(finnTjenesteUrl({ tjeneste: 'musikk', redirectUri: FINN_REDIRECT_URI, state, metode }), FINN_REDIRECT_URI, { preferEphemeralSession: Platform.OS === 'ios' });
   if (r.type !== 'success') return { type: 'avbrutt' };
   return tolkFinnSvar(r.url, state);
 }
@@ -470,6 +470,7 @@ class Api {
     const verifier = Array.from(Crypto.getRandomBytes(32), (b) => b.toString(16).padStart(2, '0')).join('');
     const challenge = (await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, verifier, { encoding: Crypto.CryptoEncoding.BASE64 }))
       .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    if (Platform.OS === 'ios' && !opts.link && !opts.metode && opts.passkey === undefined) opts = { ...opts, passkey: true };
     const android = Platform.OS === 'android';
     // iOS, iPadOS og Android spør serveren først. Kan appen gå rett til Skjold Cloud (/begin), trengs ingen
     // serveradresse i nettleseren. Før gjorde bare Android det, og iPad fikk «Serveren vet ikke sin egen adresse».
@@ -506,7 +507,7 @@ class Api {
       authUrl = `${start}/api/auth/skjold/start?${new URLSearchParams(q)}`;
       pendingSkjold = { serverUrl: url, verifier };
     }
-    const r = await WebBrowser.openAuthSessionAsync(authUrl, SKJOLD_APP_RETURN);
+    const r = await WebBrowser.openAuthSessionAsync(authUrl, SKJOLD_APP_RETURN, { preferEphemeralSession: Platform.OS === 'ios' });
     if (r.type !== 'success') {
       // Android: lenken kan ha kommet til appen (skjermen skjold-login) i stedet for hit.
       if (!pendingSkjold) return true;

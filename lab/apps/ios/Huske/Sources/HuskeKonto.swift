@@ -133,7 +133,8 @@ enum HuskeKonto {
     static func skjoldAdresse(adresse: String, state: String, verifier: String, metode: String = "") -> URL? {
         var c = URLComponents(string: HuskeAPI.rydd(adresse) + "/api/auth/skjold/start")
         c?.queryItems = [
-            URLQueryItem(name: "metode", value: metode), URLQueryItem(name: "client", value: klient), URLQueryItem(name: "redirect", value: retur),
+            URLQueryItem(name: "passkey", value: metode.isEmpty || metode == "passkey" ? "1" : "0"),
+            URLQueryItem(name: "metode", value: metode.isEmpty ? "passkey" : metode), URLQueryItem(name: "client", value: klient), URLQueryItem(name: "redirect", value: retur),
             URLQueryItem(name: "state", value: state), URLQueryItem(name: "cc", value: utfordring(verifier)),
             URLQueryItem(name: "cc_method", value: "S256"),
         ]
@@ -168,7 +169,7 @@ final class HuskeNettleserInnlogging: NSObject, ASWebAuthenticationPresentationC
             }
         }
         s.presentationContextProvider = self
-        s.prefersEphemeralWebBrowserSession = false
+        s.prefersEphemeralWebBrowserSession = true
         okt = s
         if !s.start() {
             okt = nil
