@@ -19,10 +19,10 @@ const hent = async (sti, vert = "https://skjold-lab.com") => {
   return { status: r.status, type: r.headers.get("content-type"), data: await r.json() };
 };
 
-test("uten oppsett: assetlinks.json er [] og apple-app-site-association 404, uten innlogging og uten omdirigering", async () => {
+test("uten oppsett: assetlinks.json er [] og bare innebygd passkey-støtte, uten innlogging og uten omdirigering", async () => {
   const a = await hent("/.well-known/assetlinks.json");
   assert.equal(a.status, 200); assert.deepEqual(a.data, []); assert.equal(a.type, "application/json");
-  assert.equal((await hent("/.well-known/apple-app-site-association")).status, 404);
+  assert.deepEqual((await hent("/.well-known/apple-app-site-association")).data, {webcredentials: {apps: ["23A28PYU2U.no.kristo.skjold"]}});
   const h = (await api(mf, "GET", "/api/valhalla/helse", EIER)).data.appLenker;
   assert.equal(h.ios, false); assert.equal(h.android, false); assert.equal(h.lagret, false);
   assert.deepEqual(h.iosApper, ["no.kristo.finanshub"], "standardverdiene vises");
@@ -37,7 +37,7 @@ test("bare tjenesteeieren kan endre, og ugyldige verdier avvises", async () => {
     { iosApper: ["ikke en bundle"] }, { androidPakker: ["1feil.pakke"] }, { iosApper: Array.from({ length: 11 }, (_, i) => "no.a" + i) }]) {
     assert.equal((await api(mf, "PUT", "/api/valhalla/app-lenker", EIER, kropp)).status, 400, JSON.stringify(kropp));
   }
-  assert.equal((await hent("/.well-known/apple-app-site-association")).status, 404, "ingenting ble lagret");
+  assert.deepEqual((await hent("/.well-known/apple-app-site-association")).data, {webcredentials: {apps: ["23A28PYU2U.no.kristo.skjold"]}}, "ingenting ble lagret");
 });
 
 test("eieren lagrer: filene på rotdomenet har bare /l/ og /join/, og fingeravtrykk uten kolon godtas", async () => {
@@ -53,7 +53,7 @@ test("eieren lagrer: filene på rotdomenet har bare /l/ og /join/, og fingeravtr
   assert.deepEqual(a.data.applinks.details.map((d) => d.appID), ["ABCDE12345.no.kristo.finanshub"]);
   assert.deepEqual(a.data.applinks.details[0].paths, ["/l/*", "/join/*"]);
   assert.deepEqual(a.data.applinks.details[0].components, [{ "/": "/l/*" }, { "/": "/join/*" }]);
-  assert.deepEqual(a.data.webcredentials.apps, ["ABCDE12345.no.kristo.finanshub", "ABCDE12345.no.kristo.kalender", "ABCDE12345.no.kristo.kalender.mac"]);
+  assert.deepEqual(a.data.webcredentials.apps, ["ABCDE12345.no.kristo.finanshub", "ABCDE12345.no.kristo.kalender", "ABCDE12345.no.kristo.kalender.mac", "23A28PYU2U.no.kristo.skjold"]);
 
   const l = await hent("/.well-known/assetlinks.json");
   assert.deepEqual(l.data, [{ relation: ["delegate_permission/common.handle_all_urls"], target: { namespace: "android_app", package_name: "no.kristo.finanshub", sha256_cert_fingerprints: [FP] } }]);
@@ -87,11 +87,11 @@ test("egne bundle-ID-er og pakker, og koblede servere henter verdiene (Basic), a
   assert.equal((await kall("Basic " + Buffer.from(p.server_id + ":feil").toString("base64"))).status, 401);
 });
 
-test("fjerning gir standardverdiene og tomme filer igjen", async () => {
+test("fjerning gir standardverdiene igjen", async () => {
   const r = await api(mf, "DELETE", "/api/valhalla/app-lenker", EIER);
   assert.equal(r.status, 200);
   assert.equal(r.data.appLenker.lagret, false);
-  assert.equal((await hent("/.well-known/apple-app-site-association")).status, 404);
+  assert.deepEqual((await hent("/.well-known/apple-app-site-association")).data, {webcredentials: {apps: ["23A28PYU2U.no.kristo.skjold"]}});
   assert.deepEqual((await hent("/.well-known/assetlinks.json")).data, []);
 });
 
@@ -101,4 +101,11 @@ test("bare QR-stien på hjem åpner Musikk", async () => {
   assert.deepEqual(apple.data.applinks.details[0], {appID:"23A28PYU2U.no.kristo.skjold.musikk", paths:["/inn/qr"]});
   const android = await hent("/.well-known/assetlinks.json", host);
   assert.ok(android.data.some(x=>x.target.package_name==="no.kristo.skjold.musikk"));
+});
+
+test("Skjold for iOS får passkey på begge innloggingsdomenene", async () => {
+  for (const host of ["https://skjold-lab.com", "https://hjem.skjold-lab.com"]) {
+    const r = await hent("/.well-known/apple-app-site-association", host);
+    assert.deepEqual(r.data.webcredentials.apps, ["23A28PYU2U.no.kristo.skjold"]);
+  }
 });

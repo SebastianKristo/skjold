@@ -1,8 +1,11 @@
 import { callback, discovery, destination, DiscoveryError, type Service } from './cloud'
 import * as Secure from 'expo-secure-store'
 import * as Crypto from 'expo-crypto'
+import { Platform } from 'react-native'
 import { openAuthSessionAsync } from 'expo-web-browser'
 import { request, server, type Connection } from './calendar'
+const ios = Platform.OS === 'ios'
+const browserOptions = ios ? { preferEphemeralSession: true } : {}
 const key = (service: Service) => (service === 'huske' ? 'huske.konto' : 'huske.kalender')
 export async function restore(service: Service): Promise<Connection | null> {
   const saved = await Secure.getItemAsync(key(service))
@@ -26,7 +29,7 @@ export async function disconnect(c: Connection, service: Service) {
 }
 async function findServer(service: Service, metode: string) {
   const state = Crypto.randomUUID()
-  const result = await openAuthSessionAsync(discovery(state, service, metode), callback)
+  const result = await openAuthSessionAsync(discovery(state, service, metode), callback, browserOptions)
   if (result.type !== 'success') throw Error('Avbrutt')
   return destination(result.url, state, service)
 }
@@ -34,7 +37,7 @@ export async function connect(
   service: Service,
   input?: string,
   huskeOwner?: string,
-  metode = 'valg'
+  metode = ios ? 'passkey' : 'valg'
 ): Promise<Connection> {
   let origin: string
   if (input === undefined) origin = await findServer(service, metode)
@@ -68,9 +71,14 @@ export async function connect(
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
   const query = new URLSearchParams({ client, redirect, state, cc, cc_method: 'S256', metode: input ? metode : 'valg' })
+  if (ios && (!input || metode === 'passkey' || metode === 'valg' || !metode)) {
+    query.set('passkey', '1')
+    query.set('metode', 'passkey')
+  }
   const result = await openAuthSessionAsync(
     origin + '/api/auth/skjold/start?' + query.toString(),
-    redirect
+    redirect,
+    browserOptions
   )
   if (result.type !== 'success') throw Error('Avbrutt')
   const returned = new URL(result.url)

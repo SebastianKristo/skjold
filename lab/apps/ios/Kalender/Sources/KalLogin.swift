@@ -271,7 +271,7 @@ final class KalLogin41Model {
     /// «Logg inn med Skjold»: serverens /api/auth/skjold/start i systemets nettleservindu (ASWebAuthenticationSession).
     /// Skjold-kontoen må være koblet til en bruker i Skjoldlab, og fra internett kreves tofaktor i samme vindu.
     /// Serveren sender til kalender://auth?code=…&state=… som «Logg inn med Skjoldlab-appen», og handleRedirect bytter koden.
-    func viaSkjold(_ metode: String = "") {
+    func viaSkjold(_ metode: String = "passkey") {
         skjoldFlyt = true
         KalHaptic.tap()
         waitId += 1

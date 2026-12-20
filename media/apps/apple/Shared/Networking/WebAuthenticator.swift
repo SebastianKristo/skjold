@@ -35,7 +35,9 @@ final class WebAuthenticator: NSObject, ASWebAuthenticationPresentationContextPr
                 }
             }
             session.presentationContextProvider = self
-            session.prefersEphemeralWebBrowserSession = false
+            #if os(iOS)
+            session.prefersEphemeralWebBrowserSession = true
+            #endif
             self.session = session
             if !session.start() {
                 self.session = nil

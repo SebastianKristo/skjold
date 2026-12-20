@@ -216,7 +216,7 @@ export default function Login() {
     setBusy(true);
     api.skjoldLogin(window.location.origin, one!).catch((e: Error) => { setStep('login'); setError(e.message); }).finally(() => setBusy(false));
   }, []);
-  const skjoldLogin = async (passkey = false, metode = '') => {
+  const skjoldLogin = async (passkey = Platform.OS === 'ios', metode = '') => {
     if (!server) return;
     if (Platform.OS === 'web') { window.location.href = api.skjoldLoginUrl(server.url, '/login', passkey, metode); return; }
     setError('');
@@ -231,7 +231,7 @@ export default function Login() {
   };
 
   // «Logg inn med Skjold» uten adresse: spør Skjold Cloud hvilken Skjold Musikk kontoen har. Adressen fra Cloud er den
-  // eksterne (ute). Økten hos Cloud finnes da allerede, så Skjold-innloggingen etterpå går av seg selv.
+  // eksterne (ute). På iOS kan den private økten kreve ny bekreftelse etter servervalg.
   const [finner, setFinner] = useState(false);
   const finnSkjold = async (metode?: string) => {
     setError('');

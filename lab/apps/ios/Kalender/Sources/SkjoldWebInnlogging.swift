@@ -7,8 +7,7 @@ import UIKit
 // sender videre til Skjold-kontoen (OIDC), og fra internett kreves tofaktor i Skjoldlab i samme vindu. Til slutt sender
 // serveren en engangskode tilbake til appen (kalender://auth eller homelab://skjold-login), som bytter den mot en token
 // med PKCE, akkurat som «Logg inn med Skjoldlab-appen».
-// Økten er ikke flyktig (prefersEphemeralWebBrowserSession = false): da husker nettleseren Skjold-kontoen og en
-// betrodd enhet hjemme, som i nettleseren.
+// Bruk en privat økt uten deling av Safari-data.
 
 final class SkjoldWebInnlogging: NSObject, ASWebAuthenticationPresentationContextProviding {
     static let shared = SkjoldWebInnlogging()
@@ -24,7 +23,7 @@ final class SkjoldWebInnlogging: NSObject, ASWebAuthenticationPresentationContex
             }
         }
         s.presentationContextProvider = self
-        s.prefersEphemeralWebBrowserSession = false
+        s.prefersEphemeralWebBrowserSession = true
         session = s
         if !s.start() {
             session = nil

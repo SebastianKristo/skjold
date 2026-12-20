@@ -34,7 +34,7 @@ final class SkjoldLabInnlogging {
         }
     }
 
-    func start(_ store: Store, metode: String = "") {
+    func start(_ store: Store, metode: String = "passkey") {
         guard !busy else { return }
         Haptics.shared.tap()
         busy = true

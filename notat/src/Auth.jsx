@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { SKJOLD_RING } from './Avatar.jsx';
-import { loggInnINettleser, nyInnlogging, finnViaSkjold, APP_SCHEME } from './native.js';
+import { platform, loggInnINettleser, nyInnlogging, finnViaSkjold, APP_SCHEME } from './native.js';
 import { finnTjenesteUrl, finnRedirect, tolkFinnSvar, ingenMelding } from './finnTjeneste.mjs';
 import { haptikk } from './haptikk.js';
 import { isNativeApp, chooseServer, shortServer, lagredeAdresser, lagreAdresser, erLokal, sokEtterNotat } from './server.js';
@@ -25,6 +25,7 @@ export const SkjoldRing = ({ size = 18 }) => <span style={{ width: size, height:
 // Innlogging i et eget vindu (Skjold eller egen SSO). Appen venter på engangskoden og bytter den mot tokenet.
 // iPhone og iPad: Apples innloggingsvindu, som lukker seg selv. Se loggInnINettleser i native.js.
 export async function ssoLogin(base, start, sync, metode = '') {
+  if (!metode && start === '/api/auth/skjold/start' && platform() === 'ios') metode = 'passkey';
   const { state, verifier, challenge } = nyInnlogging();
   const j = await loggInnINettleser(base, { start: `${start}?state=${state}&challenge=${challenge}&metode=${metode}`, state, verifier });
   await sync.useToken(j.token, j.email, base);
@@ -126,7 +127,7 @@ export default function AuthGate({ data, setData, sync, toast }) {
 
   // «Logg inn med Skjold» uten adresse: Skjold Cloud sender appen tilbake med serveren på kontoen (eller lar brukeren
   // velge når det er flere). Så logger appen inn på den serveren med Skjold. Har kontoen ingen, åpnes adressefeltene.
-  const finnMedSkjold = (metode = 'valg') => run('skjold', async () => {
+  const finnMedSkjold = (metode = platform() === 'ios' ? 'passkey' : 'valg') => run('skjold', async () => {
     const { state } = nyInnlogging();
     const svar = await finnViaSkjold(finnTjenesteUrl({ tjeneste: 'notat', redirectUri: finnRedirect(APP_SCHEME), state, metode }), state);
     const r = tolkFinnSvar(svar, state);

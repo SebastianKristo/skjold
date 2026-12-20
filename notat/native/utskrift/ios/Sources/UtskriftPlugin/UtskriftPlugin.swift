@@ -41,7 +41,7 @@ public class UtskriftPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPre
                 }
             }
             okt.presentationContextProvider = self
-            okt.prefersEphemeralWebBrowserSession = false
+            okt.prefersEphemeralWebBrowserSession = true
             self.innlogging = okt
             if !okt.start() {
                 self.innlogging = nil

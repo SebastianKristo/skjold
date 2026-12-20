@@ -804,7 +804,7 @@ private struct HjemWeb: UIViewRepresentable {
         cfg.websiteDataStore.httpCookieStore.add(context.coordinator)
         context.coordinator.store = cfg.websiteDataStore.httpCookieStore
         // /inn er Skjold-innloggingen (passkey/passord, med lenke til e-postkoden). Eldre skyer uten /inn sender til Access.
-        if let u = URL(string: HjemAPI.base + "/inn?neste=%2Fkonto%2F") { w.load(URLRequest(url: u)) }
+        if let u = URL(string: HjemAPI.base + "/inn?passkey=1&neste=%2Fkonto%2F") { w.load(URLRequest(url: u)) }
         return w
     }
 

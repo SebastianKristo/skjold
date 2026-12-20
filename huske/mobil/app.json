@@ -2,7 +2,7 @@
   "expo": {
     "name": "Huske",
     "slug": "skjold-huske-mobil",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "backgroundColor": "#0B0B0C",
     "ios": {
       "bundleIdentifier": "no.kristo.skjold.huske",

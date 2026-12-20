@@ -5,7 +5,7 @@ import SwiftUI
 import UIKit
 
 /* ---------------- «Logg inn med Skjold» ---------------- */
-// Systemets nettleser deler Skjold Cloud-økten med resten av appene. Serveren gir en kortlivet
+// iOS bruker en privat innloggingsøkt. Serveren gir en kortlivet
 // engangskode til appen. Bare verifikatoren som ble laget her, kan bytte koden mot en Torden-økt.
 @MainActor
 final class SkjoldInnlogging: NSObject, ASWebAuthenticationPresentationContextProviding {
@@ -34,7 +34,9 @@ final class SkjoldInnlogging: NSObject, ASWebAuthenticationPresentationContextPr
                 } else { fortsett.resume(throwing: TordenFeil(melding: "Kunne ikke fullføre innloggingen i nettleseren.")) }
             }
             s.presentationContextProvider = self
-            s.prefersEphemeralWebBrowserSession = false
+            #if os(iOS)
+            s.prefersEphemeralWebBrowserSession = true
+            #endif
             sesjon = s
             if !s.start() { fortsett.resume(throwing: TordenFeil(melding: "Kunne ikke åpne innloggingen.")) }
         }
@@ -62,6 +64,9 @@ final class SkjoldInnlogging: NSObject, ASWebAuthenticationPresentationContextPr
     }
 
     func finnServer(metode: String = "valg") async throws -> String {
+        #if os(iOS)
+        let metode = metode == "valg" || metode.isEmpty ? "passkey" : metode
+        #endif
         let state = try Self.tilfeldig()
         var c = URLComponents(string: "https://hjem.skjold-lab.com/finn-tjeneste")!
         c.queryItems = [URLQueryItem(name: "login_hint", value: metode), URLQueryItem(name: "tjeneste", value: "torden"),
@@ -88,7 +93,13 @@ final class SkjoldInnlogging: NSObject, ASWebAuthenticationPresentationContextPr
         }
         let state = try Self.tilfeldig(), verifier = try Self.tilfeldig()
         let challenge = Self.base64url(Data(SHA256.hash(data: Data(verifier.utf8))))
+        #if os(iOS)
+        let passkey = ["", "valg", "passkey"].contains(metode)
+        #else
+        let passkey = metode == "passkey"
+        #endif
         let start = try TordenAPI.url("/api/auth/skjold/start", [
+            "passkey": passkey ? "1" : "0",
             "client": "torden", "redirect": Self.skjema + "://auth", "state": state,
             "cc": challenge, "cc_method": "S256", "metode": metode
         ])
