@@ -24,6 +24,13 @@ data class Nyhet(
 object HvaErNytt {
     val NYHETER: List<Nyhet> = listOf(
         Nyhet(
+            id = "torget-delt-visning",
+            versjon = "",
+            tittel = "Nytt utseende på Torget",
+            tekst = "Oppdater alle fra det gule kortet. På en åpen Fold eller et nettbrett kan du bla i applisten og se appdetaljer ved siden av hverandre.",
+            illustrasjon = "torget-kort",
+        ),
+        Nyhet(
             id = "automatiske-oppdateringer",
             versjon = "",
             tittel = "Oppdateringer i bakgrunnen",

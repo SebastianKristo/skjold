@@ -14,14 +14,18 @@ import no.kristo.skjold.butikk.R
 
 /** Skjold-merkevaren: Sora og IBM Plex Mono, gull på nesten svart. */
 object Farge {
-    val Bakgrunn = Color(0xFF0B0B0C)
-    val Flate = Color(0xFF141416)
-    val Flate2 = Color(0xFF1C1C1F)
-    val Linje = Color(0xFF2A2A2E)
-    val Tekst = Color(0xFFF2EFE8)
-    val Dempet = Color(0xFF9B978E)
-    val Gull = Color(0xFFD9A441)
-    val GullLys = Color(0xFFF0C46A)
+    val Bakgrunn = Color(0xFF101112)
+    val Flate = Color(0xFF222326)
+    val Flate2 = Color(0xFF292A2C)
+    val Linje = Color(0xFF433F3A)
+    val Tekst = Color(0xFFF8F5ED)
+    val Dempet = Color(0xFFC4C3C2)
+    val Gull = Color(0xFFFFDC8B)
+    val GullLys = Color(0xFFFFE19F)
+    val Panel = Color(0xFF1B1C1E)
+    val Valgt = Color(0xFF443A28)
+    val Tonet = Color(0xFF4F4027)
+    val Blekk = Color(0xFF2C210E)
     val Rod = Color(0xFFE5675C)
     val Gronn = Color(0xFF7BC6A0)
 }
@@ -42,13 +46,16 @@ private val typografi = Typography(
     labelSmall = TextStyle(fontFamily = PlexMono, fontSize = 11.sp, letterSpacing = 0.4.sp),
 )
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun TorgetTema(innhold: @Composable () -> Unit) {
-    MaterialTheme(
+    androidx.compose.material3.MaterialExpressiveTheme(
         colorScheme = darkColorScheme(
             primary = Farge.Gull,
             onPrimary = Farge.Bakgrunn,
             secondary = Farge.GullLys,
+            onPrimaryContainer = Farge.GullLys,
+            primaryContainer = Farge.Tonet,
             background = Farge.Bakgrunn,
             onBackground = Farge.Tekst,
             surface = Farge.Flate,

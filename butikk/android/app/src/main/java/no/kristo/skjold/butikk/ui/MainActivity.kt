@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
             TorgetTema {
                 Box(Modifier.fillMaxSize()) {
                     TorgetSkjerm(
+                        aktivitet = this@MainActivity,
                         butikk = app.butikk,
                         installerer = app.installerer,
                         harTillatelse = harTillatelse.value,
