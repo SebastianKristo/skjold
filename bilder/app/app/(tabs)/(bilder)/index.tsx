@@ -25,7 +25,7 @@ import { Memories, memoriesHeight } from '../../../src/components/Memories';
 import { PhotoGrid } from '../../../src/components/PhotoGrid';
 import { defaultActions, SelectionBar } from '../../../src/components/SelectionBar';
 import { Empty, ErrorView, IconButton, Loading, T } from '../../../src/components/ui';
-import { useBildetoppen, useRutenettvalg, zoomGrid } from '../../../src/grid';
+import { useBildetoppen, useRutenettvalg } from '../../../src/grid';
 import { count } from '../../../src/format';
 import { useApiVersion, useIsWide } from '../../../src/hooks';
 import { select, useSelection } from '../../../src/store';
@@ -46,7 +46,7 @@ const KAPSEL_B = kapselBredde(2);
 /**
  * Bilder-fanen: pillen med backup-status, +, varsler og profilbildet øverst, så minnekortene, og tidslinjen
  * med måned og dag som overskrifter (avkrysning per dag) i et tett rutenett med knipe-zoom.
- * Web og Android på brede skjermer: «Bilder» som tittel, og zoom og «Velg» i raden øverst.
+ * Web og Android på brede skjermer: «Bilder» som tittel, og «Velg» i raden øverst.
  * iPad: stor tittel «Bibliotek» med antallet, og en glasskapsel som ligger fast øverst til høyre med «Velg»
  * og «⋯» (menyen for rutenettet: datoer, utvalgte bilder, dag/uke/måned og størrelse). Rutenettet har samme marg som tittelen,
  * med datopillen og årsskrubberen over bildene (PhotoGrid).
@@ -108,11 +108,7 @@ export default function Photos() {
         {!harPanel && wide ? null : <BackupPill aapen={panel.aapen} bytt={() => panel.bytt(!panel.aapen)} />}
         <View style={{ flex: 1 }} />
         {wide && !ipad ? (
-          <>
-            <IconButton icon="zoomOut" label="Mindre bilder" onPress={() => zoomGrid('out')} />
-            <IconButton icon="zoomIn" label="Større bilder" onPress={() => zoomGrid('in')} />
-            <IconButton icon="select" label="Velg bilder" onPress={() => select.start()} />
-          </>
+          <IconButton icon="select" label="Velg bilder" onPress={() => select.start()} />
         ) : null}
         {/* +, varsler og profil: på telefon og iPad (der står Velg og «⋯» i glasskapselen til høyre, fast over
             rutenettet). Web og Android på brede skjermer har dem i toppstripa. */}
