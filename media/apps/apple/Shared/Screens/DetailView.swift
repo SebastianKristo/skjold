@@ -116,6 +116,22 @@ struct DetailView: View {
             }
         }
         .background { backgroundLayer }
+        #if os(iOS)
+        // Mount during loading so the outgoing page is still in the navigation transition.
+        .overlay {
+            if phone {
+                GeometryReader { screen in
+                    let inset = screen.safeAreaInsets.top
+                    PhoneStatusCap()
+                        .frame(height: inset + PhoneStatusCap.radius)
+                        .offset(y: -inset)
+                        .opacity(inset > 0 ? 1 : 0)
+                }
+                .accessibilityHidden(true)
+                .allowsHitTesting(false)
+            }
+        }
+        #endif
         .environment(\.colorScheme, .dark)
         .navigationTitle(pad || phone ? "" : (detail?.title ?? ""))
         .inlineNavigationTitle()
@@ -2555,6 +2571,70 @@ private struct ActionCircleBackground: ViewModifier {
 }
 
 #if os(iOS)
+/// Avrund kortet under statuslinjen i ro. Ved interaktiv zoom skal bare bildet følge fingeren.
+/// UIKit varsler også når sveipet avbrytes, før SwiftUI får onDisappear.
+private struct PhoneStatusCap: UIViewControllerRepresentable {
+    static let radius: CGFloat = 40
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {}
+
+    final class Controller: UIViewController {
+        private let cap = CAShapeLayer()
+        private let backdrop = UIImageView()
+
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            cap.fillRule = .evenOdd
+            view.layer.mask = cap
+            backdrop.contentMode = .scaleToFill
+            view.addSubview(backdrop)
+            backdrop.layer.magnificationFilter = .linear
+            view.backgroundColor = UIColor.black.withAlphaComponent(0.28)
+        }
+
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            let bounds = view.bounds
+            cap.frame = bounds
+            backdrop.frame = bounds
+            let radius = PhoneStatusCap.radius
+            let cutout = CGRect(x: 0, y: bounds.maxY - radius, width: bounds.width, height: radius * 2)
+            let path = UIBezierPath(rect: bounds)
+            path.append(UIBezierPath(roundedRect: cutout, cornerRadius: radius))
+            view.clipsToBounds = true
+            cap.path = path.cgPath
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            if transitionCoordinator?.isInteractive == true { view.isHidden = true }
+        }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            view.isHidden = false
+            guard backdrop.image == nil, let nav = navigationController,
+                  let source = (transitionCoordinator?.viewController(forKey: .from)
+                                ?? nav.viewControllers.dropLast().last)?.viewIfLoaded,
+                  source !== parent?.view, source.bounds.width > 0 else { return }
+            // Keep only the strip above the card, never a full-screen snapshot or a live controller.
+            let height = nav.view.safeAreaInsets.top + PhoneStatusCap.radius
+            let size = CGSize(width: source.bounds.width, height: height)
+            let format = UIGraphicsImageRendererFormat()
+            // Downsample to soften the page behind the clock without a live blur during zoom.
+            format.scale = 0.08
+            backdrop.image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+                if !source.drawHierarchy(in: source.bounds, afterScreenUpdates: false) {
+                    source.layer.render(in: context.cgContext)
+                }
+                UIColor.black.withAlphaComponent(0.28).setFill()
+                context.fill(CGRect(origin: .zero, size: size))
+            }
+        }
+    }
+}
+
 /// Dra ned for å lukke: lukker når fingeren slippes mens siden er dratt langt nok ned (iOS 18+).
 private struct PullToDismissRelease: ViewModifier {
     let armed: Bool
