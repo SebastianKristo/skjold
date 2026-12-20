@@ -93,15 +93,17 @@ export function GodkjennHer({ ferdig, avbryt }: { ferdig: () => void; avbryt: ()
     return () => { slutt = true; clearTimeout(id); };
   }, []);
   return (
-    <div class="inn" style="display:flex;flex-direction:column;align-items:center;gap:12px;width:100%">
+    <div class="venter" role="status">
+      {status === 'starter' && 'Henter forespørselen …'}
+      {status === 'feil' && 'Kunne ikke starte godkjenningen. Prøv igjen.'}
       {status === 'venter' && f && <>
-        <span style={S.liten}>{f.trykk ? 'Åpne Skjold Musikk og godkjenn innloggingen. Bruker du en annen Skjold-app, velger du tallet under.' : 'Åpne Skjold Musikk eller kontosiden på en innlogget enhet og velg dette tallet:'}</span>
-        <span class="mono" style="font-size:64px;font-weight:500;color:var(--gull);line-height:1">{f.tall}</span>
+        <span >{f.trykk ? 'Åpne Skjold Musikk og godkjenn innloggingen. Bruker du en annen Skjold-app, velger du tallet under.' : 'Åpne Skjold Musikk eller kontosiden på en innlogget enhet og velg tallet nedenfor.'}</span>
+        <span class="tall">{f.tall}</span>
         <span style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--demp)"><i class="puls" />Venter på godkjenning …</span>
       </>}
       {status === 'avvist' && <span style="color:#ff9a8a">Innloggingen ble avvist på den andre enheten.</span>}
       {status === 'utlopt' && <span style="color:#ff9a8a">Forespørselen gikk ut. Prøv igjen.</span>}
-      <button onClick={avbryt} class="k-knapp">Tilbake</button>
+      <button onClick={avbryt} class="hoved">Andre måter</button>
     </div>);
 }
 

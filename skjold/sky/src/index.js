@@ -1,3 +1,4 @@
+import { bekreftStil, qrRamme, qrFakta } from "./bekreft.js";
 import { gyldigPush, sattOpp, sendPush } from "./musikkpush.js";
 import { qrPath } from "./qr.js";
 import { fjordSide } from "./fjord.js";
@@ -475,6 +476,9 @@ const hoved = {
       if (url.searchParams.get("reset") !== "1" && await bruker(req, env)) return new Response(null, { status: 302, headers: { location: neste, "cache-control": "no-store" } });
       return html(innSide({ tittel: "Logg inn på Skjold", start: url.searchParams.get("reset") === "1" ? "reset" : "start", tekst: "Én konto for alle Skjold-tjenestene.", neste, auto: url.searchParams.get("passkey") === "1", epostLenke: "/epost-inn?neste=" + encodeURIComponent(neste) }));
     }
+    if (p === "/api/inn/bekreft.css" && req.method === "GET") return new Response(bekreftStil, {
+      headers: { "content-type": "text/css; charset=utf-8", "cache-control": "no-cache", "x-content-type-options": "nosniff" }
+    });
     if (["/api/inn/fjord.jpg", "/api/inn/sora-latin-400-normal.woff2", "/api/inn/sora-latin-600-normal.woff2"].includes(p) && req.method === "GET") {
       return env.ASSETS.fetch(new URL("/fjord/" + p.split("/").pop(), url));
     }
@@ -890,32 +894,50 @@ const qrUtlopt = () => feil(410, "Koden er utløpt eller avvist. Hent en ny QR-k
 
 async function qrSide(req, env, url, ctx) {
   const id = url.searchParams.get("qr");
-  if (!qrId(id)) return feilside("Ugyldig QR-kode.");
+  if (!qrId(id)) return html(qrRamme("Ugyldig QR-kode", "<p>Skann en ny kode på den andre enheten.</p>"), 400);
   const fakta = await (await intern(qrObjekt(env, id), "/qr/info", {})).json();
-  if (!fakta.navn) return feilside("QR-koden er utløpt. Hent en ny kode på den andre enheten.");
+  if (!fakta.navn) return html(qrRamme("QR-koden er utløpt", "<p>Hent en ny kode på den andre enheten.</p>"), 400);
   const epost = await bruker(req, env);
   const neste = encodeURIComponent("/inn?qr=" + id);
-  if (!epost) return html(side("Skjold", `<h1>Logg inn på telefonen</h1><p>Logg inn før du godkjenner en annen enhet.</p><a class="b" href="/inn?neste=${neste}">Logg inn med Skjold</a>`));
+  if (!epost) return html(qrRamme("Logg inn på telefonen", `<p>Logg inn før du godkjenner en annen enhet.</p><a class="hoved" href="/inn?neste=${neste}">Logg inn med Skjold</a>`));
   const rolle = await kontoRolle(env, epost);
   if (rolle.sperret) return feilside("Kontoen er sperret.", 403);
   const okt = await hentOkt(req, env, epost, rolle, ctx);
   const h = okt.cookie ? { "set-cookie": okt.cookie } : {};
-  if (!okt.bekreftet) return html(side("Skjold", `<a class="b" href="/konto/?neste=${neste}">Bekreft med totrinn</a>`), 200, h);
-  return html(side("Godkjenn innlogging", `<h1>Godkjenn innlogging?</h1>
-<p>Du logger inn som <b>${esc(epost)}</b> på ${esc(fakta.navn)} ${esc(fakta.sted)}.</p>
-<p>Godkjenn bare hvis du selv startet innloggingen. Skriv inn de seks sifrene du ser på din andre enhet.</p>
-<form><input aria-label="Kode fra enheten" style="padding:14px;font-size:20px;border-radius:12px;width:100%;box-sizing:border-box" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off">
-<button class="g">Godkjenn innlogging</button><button type="button" id="nei">Avvis</button></form><p role="status" id="melding"></p>
+  if (!okt.bekreftet) return html(qrRamme("Bekreft at det er deg", `<p>Bekreft identiteten din før du godkjenner innloggingen.</p><a class="hoved" href="/konto/?neste=${neste}">Bekreft med totrinn</a>`), 200, h);
+  return html(qrRamme("Godkjenn innlogging?", `
+<p id="info">Godkjenn bare hvis du selv startet innloggingen på enheten nedenfor.</p>
+${qrFakta(esc(epost), esc(fakta.navn), esc(fakta.sted))}
+<form method="post">
+<label for="kode">Seks sifre fra den andre enheten</label>
+<input id="kode" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" placeholder="000 000" enterkeyhint="done">
+<button class="hoved">Godkjenn innlogging</button><button type="button" id="nei">Avvis</button></form>
+<p role="status" id="melding" class="feil"></p>
 <script>
-const form=document.querySelector("form"), melding=document.getElementById("melding");
+const form=document.querySelector("form"), melding=document.getElementById("melding"), felt=document.getElementById("kode");
+const vis=window.visualViewport;
+function tilpass(){
+ if(!vis)return;
+ document.querySelector("main").style.setProperty("--tastatur",Math.max(0,innerHeight-vis.height)+"px");
+ if(document.activeElement===felt) requestAnimationFrame(()=>felt.scrollIntoView({block:"nearest"}));
+}
+vis?.addEventListener("resize",tilpass);
+felt.addEventListener("input",()=>{felt.value=felt.value.replace(/[^0-9]/g,"")});
+felt.addEventListener("paste",e=>{
+ const tall=e.clipboardData?.getData("text").replace(/[^0-9]/g,"");
+ if(tall?.length===6){e.preventDefault();felt.value=tall}
+});
 async function svar(avvis){
- form.hidden=true;
+ if(form.hidden)return;
+ form.hidden=true;melding.textContent="Sjekker …";
  try{
   const r=await fetch("/api/inn/qr/svar",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:"${id}",kode:form.querySelector("input").value,avvis})});
   const j=await r.json();
   if(!r.ok)throw Error(j.feil);
-  melding.textContent=avvis?"Avvist. Du kan lukke siden.":"Godkjent. Fortsett på den andre enheten.";
- }catch(e){melding.textContent=e.message;form.hidden=false}
+  document.querySelector("h1").textContent=avvis?"Innlogging avvist":"Innlogging godkjent";
+  document.getElementById("info").textContent=avvis?"Du kan lukke denne siden.":"Fortsett på den andre enheten.";
+  felt.value="";melding.textContent="";
+ }catch(e){melding.textContent=e.message;form.hidden=false;felt.select()}
 }
 form.onsubmit=e=>{e.preventDefault();svar(false)};
 document.getElementById("nei").onclick=()=>svar(true);

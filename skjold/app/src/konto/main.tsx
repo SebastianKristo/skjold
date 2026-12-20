@@ -75,34 +75,55 @@ function Bekreft({ ferdig, v }: { ferdig: () => void; v?: Vedlikehold | null }) 
   const [kode, setKode] = useState(''), [feil, setFeil] = useState(''), [opptatt, setOpptatt] = useState(false), [modus, setModus] = useState<'valg' | 'kode' | 'annen'>('valg');
   const send = async () => { setOpptatt(true); setFeil(''); try { await kall('POST', '/api/hjem/konto/2fa/bekreft', { kode }); ferdig(); } catch (e) { setFeil((e as Error).message); } setOpptatt(false); };
   const nokkel = async () => { setOpptatt(true); setFeil(''); try { await loggInnMedNokkel(); ferdig(); } catch (e) { const n = (e as Error).name; setFeil(n === 'NotAllowedError' ? 'Avbrutt – prøv igjen eller velg en annen måte' : (e as Error).message); } setOpptatt(false); };
+  const [reserve, setReserve] = useState(false);
+  useEffect(() => {
+    const vis = window.visualViewport;
+    function tilpass() {
+      if (!vis) return;
+      document.documentElement.style.setProperty('--tastatur', Math.max(0, innerHeight - vis.height) + 'px');
+      if (document.activeElement?.id === 'bekreftkode') document.activeElement.scrollIntoView({ block: 'nearest' });
+    }
+    vis?.addEventListener('resize', tilpass);
+    return () => { vis?.removeEventListener('resize', tilpass); document.documentElement.style.removeProperty('--tastatur'); };
+  }, []);
+  const bytt = (m: typeof modus) => { setKode(''); setFeil(''); setReserve(false); setModus(m); };
   const Valg = ({ t, u, ik, gjor }: { t: string; u: string; ik: string; gjor: () => void }) => (
-    <button disabled={opptatt} onClick={gjor} style="display:flex;align-items:center;gap:14px;width:100%;padding:14px 16px;border-radius:16px;border:1px solid var(--kant);background:#101011;cursor:pointer;text-align:left">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--gull)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d={ik} /></svg>
-      <span style="flex:1"><b style="font-size:14.5px">{t}</b><br /><span style={S.liten}>{u}</span></span><span style="color:var(--demp)">›</span>
+    <button disabled={opptatt} onClick={gjor}>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d={ik} /></svg>
+      <span><b>{t}</b><small>{u}</small></span>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg>
     </button>);
   return (
-    <div class="inn" style="min-height:100vh;display:flex;flex-direction:column;gap:16px;align-items:center;justify-content:center;padding:20px">
-      {v?.aktiv && <div style="max-width:520px;width:100%"><VedlikeholdBanner v={v} /></div>}
-      <div style={S.kort + ';max-width:420px;width:100%;align-items:center;text-align:center;padding:36px 30px'}>
-        <Logo k={1.2} />
-        <h1 style="margin:10px 0 0;font-size:24px">Bekreft at det er deg</h1>
+    <main class="bekreft">
+      <link rel="stylesheet" href="/api/inn/bekreft.css" />
+      <div class="merke"><Logo />SKJOLD</div>
+      <article>
+        {v?.aktiv && <VedlikeholdBanner v={v} />}
+        <h1>{modus === 'annen' ? 'Godkjenn på en annen enhet' : modus === 'kode' ? reserve ? 'Bruk en reservekode' : 'Skriv inn koden' : 'Bekreft at det er deg'}</h1>
         {modus === 'valg' && <>
-          <p style={S.liten}>Denne nettleseren eller telefonen er ny for Skjold-kontoen din. Velg hvordan du vil bekrefte.</p>
-          {harWebauthn() && <Valg t="Passkey eller sikkerhetsnøkkel" u="Fingeren, ansiktet eller en YubiKey" ik="M15 7a4 4 0 1 1-3.9 4.9L4 19v2h3v-2h2v-2h2l1.1-1.1A4 4 0 0 1 15 7z" gjor={() => void nokkel()} />}
-          <Valg t="Godkjenn fra en annen enhet" u="Skjold Musikk, andre Skjold-apper eller en nettleser der du er logget inn" ik="M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2" gjor={() => setModus('annen')} />
-          <Valg t="Kode fra kodeappen" u="Eller en av reservekodene" ik="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3" gjor={() => setModus('kode')} />
+          <p>Vi kjenner ikke igjen denne enheten. Velg hvordan du vil bekrefte innloggingen.</p>
+          <div class="valg">
+          {harWebauthn() && <Valg t="Passkey eller sikkerhetsnøkkel" u="Bruk Face ID, fingeravtrykk eller sikkerhetsnøkkel" ik="M15 7a4 4 0 1 1-3.9 4.9L4 19v2h3v-2h2v-2h2l1.1-1.1A4 4 0 0 1 15 7z" gjor={() => void nokkel()} />}
+          <Valg t="Godkjenn fra en annen enhet" u="Åpne Skjold Musikk eller en innlogget nettleser" ik="M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2" gjor={() => bytt('annen')} />
+          <Valg t="Kode fra kodeappen" u="Eller en av reservekodene" ik="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3" gjor={() => bytt('kode')} />
+          </div>
         </>}
-        {modus === 'annen' && <GodkjennHer ferdig={ferdig} avbryt={() => setModus('valg')} />}
+        {modus === 'annen' && <GodkjennHer ferdig={ferdig} avbryt={() => bytt('valg')} />}
         {modus === 'kode' && <>
-          <p style={S.liten}>Skriv koden fra kodeappen (Google Authenticator, 1Password, Microsoft Authenticator …), eller en av reservekodene.</p>
-          <input value={kode} onInput={(e) => setKode(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') void send(); }} autoFocus inputMode="numeric" autoComplete="one-time-code" placeholder="123 456" style={S.felt + ';text-align:center;font-size:22px;letter-spacing:.2em;font-family:IBM Plex Mono,monospace'} />
-          <button disabled={opptatt || kode.trim().length < 6} onClick={() => void send()} class="k-knapp gull" style="width:100%">{opptatt ? 'Sjekker …' : 'Bekreft'}</button>
-          <button onClick={() => setModus('valg')} class="k-knapp">Andre måter</button>
+          <p>{reserve ? 'Bruk en av kodene du lagret da du slo på totrinnsbekreftelse.' : 'Åpne kodeappen og finn den sekssifrede koden for Skjold.'}</p>
+          <form onSubmit={e => { e.preventDefault(); if (!opptatt && kode.trim().length >= 6) void send(); }}>
+            <label for="bekreftkode">{reserve ? 'Reservekode' : 'Kode fra kodeappen'}</label>
+            <input id="bekreftkode" key={String(reserve)} value={kode} onInput={e => setKode(e.currentTarget.value)}
+              autoFocus inputMode={reserve ? 'text' : 'numeric'} autoComplete="one-time-code" placeholder={reserve ? '' : '000 000'} />
+            <button disabled={opptatt || kode.trim().length < 6} class="hoved">{opptatt ? 'Sjekker …' : 'Bekreft'}</button>
+            <button type="button" disabled={opptatt} onClick={() => { setReserve(!reserve); setFeil(''); setKode(''); }}>{reserve ? 'Bruk kodeappen' : 'Bruk en reservekode'}</button>
+            <button type="button" class="tilbake" onClick={() => bytt('valg')}>Andre måter</button>
+          </form>
         </>}
-        {feil && <span style="color:#ff9a8a;font-size:13px">{feil}</span>}
-        <span style={S.liten}>Mistet alt? Kontakt Skjold Lab, så kan totrinnsbekreftelsen tilbakestilles. Skjold virker uansett lokalt hjemme.</span>
-      </div>
-    </div>);
+        {feil && <span role="alert" class="feil">{feil}</span>}
+        {modus === 'valg' && <details class="hjelp"><summary>Får du ikke logget inn?</summary>Kontakt Skjold Lab for hjelp med å tilbakestille totrinnsbekreftelsen. Skjold virker fortsatt lokalt hjemme.</details>}
+      </article>
+    </main>);
 }
 
 function Sikkerhet({ k, last }: { k: Konto; last: () => void }) {
