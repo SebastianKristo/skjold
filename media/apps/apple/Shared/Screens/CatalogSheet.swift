@@ -30,6 +30,8 @@ struct CatalogHit: Identifiable {
 
 private struct DownloadChoice: Identifiable, Encodable {
     let kind: String, externalId: Int, season: Int?, episode: Int?
+    var manualOnly = false
+    enum CodingKeys: String, CodingKey { case kind, externalId, season, episode }
     var id: String { "\(kind)-\(externalId)-\(season ?? -1)-\(episode ?? -1)" }
     var body: ArrRequestBody {
         guard let season else { return .movie(tmdbId: externalId) }
@@ -116,7 +118,7 @@ struct CatalogSheet: View {
         .tint(Theme.accent)
         .preferredColorScheme(.dark)
         .task(id: selected) { if hit.series { await load() } }
-        .sheet(item: $choice) { DownloadOptions(choice: $0, title: hit.title).environment(model) }
+        .sheet(item: $choice) { DownloadOptions(choice: $0, title: hit.title, manualOnly: $0.manualOnly).environment(model) }
         .sheet(item: $info) { ep in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
@@ -162,9 +164,9 @@ struct CatalogSheet: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 22))
-            if !hit.series && hit.status.canRequest {
+            if !hit.series {
                 DownloadOptions(choice: DownloadChoice(kind: "radarr", externalId: hit.externalId, season: nil, episode: nil),
-                                title: hit.title, embedded: true)
+                                title: hit.title, embedded: true, manualOnly: !hit.status.canRequest)
             } else { TorrentButton() }
         }.padding(.horizontal, 16).padding(.top, 16)
     }
@@ -190,6 +192,8 @@ struct CatalogSheet: View {
                 Spacer()
                 if (season.episodes.isEmpty || season.episodes.contains(where: \.isMissing)) {
                     Button("Last ned sesongen") { choose() }.buttonStyle(.bordered)
+                } else if PhoneMetrics.isPhone {
+                    Button("Finn utgivelser") { choose(manual: true) }.buttonStyle(.bordered)
                 }
             }
             if season.episodes.isEmpty && !loading {
@@ -204,7 +208,11 @@ struct CatalogSheet: View {
                             Text(ep.overview ?? "").lineLimit(2).foregroundStyle(.secondary)
                         }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }.buttonStyle(.plain)
-                    if ep.hasAired && ep.status.canRequest && ep.libraryItemId == nil {
+                    if ep.hasAired && PhoneMetrics.isPhone && (!ep.status.canRequest || ep.libraryItemId != nil) {
+                        Button { choose(ep.episodeNumber, manual: true) } label: {
+                            Image(systemName: "magnifyingglass").frame(width: 44, height: 44)
+                        }.buttonStyle(.plain).accessibilityLabel("Finn utgivelser for " + ep.code)
+                    } else if ep.hasAired && ep.status.canRequest && ep.libraryItemId == nil {
                         Button { choose(ep.episodeNumber) } label: {
                             Image(systemName: "arrow.down.circle").font(.title2).frame(width: 44, height: 44)
                         }.buttonStyle(.plain).accessibilityLabel("Last ned \(ep.code)")
@@ -215,8 +223,8 @@ struct CatalogSheet: View {
         }
     }
 
-    private func choose(_ episode: Int? = nil) {
-        choice = DownloadChoice(kind: hit.series ? "sonarr" : "radarr", externalId: hit.externalId, season: selected, episode: episode)
+    private func choose(_ episode: Int? = nil, manual: Bool = false) {
+        choice = DownloadChoice(kind: hit.series ? "sonarr" : "radarr", externalId: hit.externalId, season: selected, episode: episode, manualOnly: manual)
     }
     private func load(prepare: Bool = false) async {
         let number = selected
@@ -237,7 +245,86 @@ struct CatalogSheet: View {
 private func bytes(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, countStyle: .file) }
 
 private struct ReleaseOption: Decodable, Identifiable {
+    let `protocol`: String?
     let id: String, title: String, indexer: String?, quality: String?, size: Int64, seeders: Int?, leechers: Int?, rejected: Bool
+}
+
+private struct ReleaseResults: View {
+    let results: [ReleaseOption]
+    let select: (ReleaseOption) -> Void
+    private enum Order: String, CaseIterable {
+        case original = "Anbefalt", seeds = "Flest seedere", small = "Minst først", large = "Størst først"
+    }
+    @State private var order = Order.original
+    @State private var query = ""
+    @State private var quality = ""
+    @State private var indexer = ""
+    @State private var hideRejected = false
+
+    private var visible: [ReleaseOption] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rows = results.filter { r in
+            (!hideRejected || !r.rejected) && (quality.isEmpty || quality == r.quality)
+                && (indexer.isEmpty || indexer == r.indexer)
+                && (term.isEmpty || r.title.localizedStandardContains(term))
+        }
+        switch order {
+        case .original: return rows
+        case .seeds: return rows.sorted { ($0.seeders ?? -1) > ($1.seeders ?? -1) }
+        case .small: return rows.sorted { $0.size < $1.size }
+        case .large: return rows.sorted { $0.size > $1.size }
+        }
+    }
+
+    var body: some View {
+        let rows = visible
+        if results.isEmpty {
+            Text("Ingen utgivelser funnet")
+        } else {
+            HStack {
+                TextField("Søk i utgivelser", text: $query).textFieldStyle(.roundedBorder)
+                Menu {
+                    Picker("Sorter", selection: $order) {
+                        ForEach(Order.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    Picker("Kvalitet", selection: $quality) {
+                        Text("Alle kvaliteter").tag("")
+                        ForEach(Set(results.compactMap(\.quality)).sorted(), id: \.self) { Text($0).tag($0) }
+                    }
+                    Picker("Indekser", selection: $indexer) {
+                        Text("Alle indeksere").tag("")
+                        ForEach(Set(results.compactMap(\.indexer)).sorted(), id: \.self) { Text($0).tag($0) }
+                    }
+                    Toggle("Skjul avviste", isOn: $hideRejected)
+                    Button("Nullstill") {
+                        query = ""; order = .original; quality = ""; indexer = ""; hideRejected = false
+                    }
+                } label: {
+                    Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44)
+                }.accessibilityLabel("Filtrer og sorter utgivelsene")
+            }
+            Text([String(rows.count) + " av " + String(results.count), order.rawValue, quality, indexer,
+                  hideRejected ? "Kun godkjente" : ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                .font(.caption).foregroundStyle(.secondary)
+            ForEach(rows) { r in
+                Button { select(r) } label: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(r.title).font(.subheadline.bold()).multilineTextAlignment(.leading)
+                        Text([r.quality, bytes(r.size), r.indexer, r.protocol?.uppercased()].compactMap { $0 }.joined(separator: " · "))
+                            .foregroundStyle(.secondary)
+                        HStack {
+                            if let n = r.seeders { Text("\(n) seedere") }
+                            if let n = r.leechers { Text("\(n) leechere") }
+                            Spacer()
+                            Text(r.rejected ? "Avvist" : "Last ned")
+                                .foregroundStyle(r.rejected ? Color.secondary : Theme.accent).bold()
+                        }
+                    }.font(.caption).padding(.vertical, 6).contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(r.rejected)
+                Divider()
+            }
+        }
+    }
 }
 
 private struct DownloadOptions: View {
@@ -245,6 +332,7 @@ private struct DownloadOptions: View {
     @Environment(\.dismiss) private var dismiss
     let choice: DownloadChoice, title: String
     var embedded = false
+    var manualOnly = false
     @State private var results: [ReleaseOption]?
     @State private var selection: ReleaseOption?
     @State private var busy = false
@@ -279,7 +367,7 @@ private struct DownloadOptions: View {
         if !done {
             if PhoneMetrics.isPhone {
                 HStack {
-                    ForEach([true, false], id: \.self) { auto in
+                    ForEach(manualOnly ? [false] : [true, false], id: \.self) { auto in
                         Button { Task { await run(auto: auto) } } label: {
                             Text(auto ? "Automatisk søk" : "Interaktivt søk")
                                 .font(.subheadline.bold()).multilineTextAlignment(.center)
@@ -295,16 +383,7 @@ private struct DownloadOptions: View {
             }
             Text("Interaktivt søk legger til tittelen i nedlasteren ved behov. Velg en utgivelse før nedlastingen starter.").font(.caption).foregroundStyle(.secondary)
             if let results {
-                if results.isEmpty { Text("Ingen utgivelser funnet") }
-                ForEach(results) { r in
-                    Button { selection = r } label: {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(r.title).font(.headline)
-                            Text([r.quality, r.indexer, bytes(r.size)].compactMap { $0 }.joined(separator: " · "))
-                            Text("\(r.seeders ?? 0) seedere · \(r.leechers ?? 0) leechere" + (r.rejected ? " · Avvist" : ""))
-                        }
-                    }.disabled(r.rejected)
-                }
+                ReleaseResults(results: results) { selection = $0 }.id(results.first?.id)
             }
         }
         TorrentButton()
@@ -345,8 +424,30 @@ struct TorrentButton: View {
 
 private struct Transfer: Decodable, Identifiable {
     let hash: String, name: String, state: String, size: Int64, down: Int64, up: Int64, progress: Double
+    let downloaded: Int64?, uploaded: Int64?, category: String?
     let eta: Int?, seeds: Int, peers: Int, ratio: Double
     var id: String { hash }
+    var remaining: String {
+        guard let eta, eta >= 0, progress < 1, !stopped else { return "" }
+        if eta < 60 { return "Under 1 min igjen" }
+        if eta < 3600 { return "\(eta / 60) min igjen" }
+        return "\(eta / 3600) t \(eta % 3600 / 60) min igjen"
+    }
+    var stateLabel: String {
+        if stopped { return "Pauset" }
+        switch state {
+        case "downloading", "forcedDL": return "Laster ned"
+        case "uploading", "forcedUP": return "Deler"
+        case "stalledDL": return "Venter på data"
+        case "stalledUP": return "Venter på peers"
+        case "metaDL", "forcedMetaDL": return "Henter metadata"
+        case "queuedDL", "queuedUP": return "I kø"
+        case "checkingDL", "checkingUP", "checkingResumeData": return "Kontrollerer filer"
+        case "missingFiles": return "Filer mangler"
+        case "error": return "Feil"
+        default: return state
+        }
+    }
     var stopped: Bool { state.hasPrefix("paused") || state.hasPrefix("stopped") }
 }
 private struct TransferDetails: Decodable {
@@ -362,6 +463,50 @@ struct TorrentList: View {
     @State private var selected: String?
     @State private var detail: TransferDetails?
     @State private var errorText: String?
+    private enum Scope: String, CaseIterable {
+        case all = "Alle", active = "Aktive", incomplete = "Uferdige", finished = "Ferdige", paused = "Pauset"
+        func matches(_ t: Transfer) -> Bool {
+            switch self {
+            case .all: true
+            case .active: t.down > 0 || t.up > 0
+            case .incomplete: t.progress < 1
+            case .finished: t.progress >= 1
+            case .paused: t.stopped
+            }
+        }
+    }
+    @State private var scope = Scope.all
+    @State private var query = ""
+    @State private var fastest = false
+
+    private func visible(_ rows: [Transfer]) -> [Transfer] {
+        let found = rows.filter { t in
+            scope.matches(t) && (query.isEmpty || t.name.localizedStandardContains(query)
+                || (t.category ?? "").localizedStandardContains(query))
+        }
+        return fastest ? found.sorted { $0.down > $1.down } : found
+    }
+
+    private func summary(_ rows: [Transfer]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 18) {
+                Label(bytes(rows.reduce(0) { $0 + $1.down }) + "/s", systemImage: "arrow.down")
+                    .foregroundStyle(Theme.accent)
+                Label(bytes(rows.reduce(0) { $0 + $1.up }) + "/s", systemImage: "arrow.up")
+            }.font(.headline.monospacedDigit())
+            HStack {
+                TextField("Navn eller kategori", text: $query).textFieldStyle(.roundedBorder)
+                Menu {
+                    Picker("Vis", selection: $scope) {
+                        ForEach(Scope.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    Toggle("Høyest nedlastingsfart først", isOn: $fastest)
+                } label: { Label(scope.rawValue, systemImage: "line.3.horizontal.decrease.circle") }
+            }
+        }
+    }
+
+    @Environment(\.scenePhase) private var phase
     private let path = "/api/arr/torrents"
 
     var body: some View {
@@ -370,19 +515,25 @@ struct TorrentList: View {
             if let errorText { Text(errorText) }
             else if transfers == nil { ProgressView() }
             if let rows = transfers {
-                if rows.isEmpty { Text("Ingen torrenter") }
-                ForEach(rows) { t in
+                summary(rows)
+                let shown = visible(rows)
+                if shown.isEmpty { Text(rows.isEmpty ? "Ingen torrenter" : "Ingen treff") }
+                ForEach(shown) { t in
                     VStack(alignment: .leading, spacing: 7) {
                         Button { detail = nil; selected = selected == t.hash ? nil : t.hash } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(t.name).font(.headline)
-                                ProgressView(value: t.progress).tint(.orange)
-                                Text("\(Int(t.progress * 100)) % · \(bytes(t.size)) · \(t.state)")
-                                Text("↓ \(bytes(t.down))/s   ↑ \(bytes(t.up))/s   " + (t.eta.map { "\($0 / 60) min igjen" } ?? ""))
+                                ProgressView(value: t.progress).tint(Theme.accent)
+                                Text("\(Int(t.progress * 100)) % · \(bytes(t.size)) · \(t.stateLabel)")
+                                Text("↓ \(bytes(t.down))/s   ↑ \(bytes(t.up))/s   " + t.remaining)
                                 Text("\(t.seeds) seedere · \(t.peers) peers · Ratio \(t.ratio, specifier: "%.2f")")
                             }.contentShape(Rectangle())
                         }.buttonStyle(.plain)
                         if selected == t.hash {
+                            if let category = t.category, !category.isEmpty { Text(category).foregroundStyle(.secondary) }
+                            if let down = t.downloaded, let up = t.uploaded {
+                                Text("Lastet ned " + bytes(down) + " · Lastet opp " + bytes(up)).font(.caption)
+                            }
                             if model.isAdmin {
                                 Button(t.stopped ? "Fortsett" : "Pause") {
                                     Task {
@@ -394,7 +545,7 @@ struct TorrentList: View {
                                 }.buttonStyle(.bordered)
                             }
                             if let detail {
-                                Text("Peers (\(detail.peers.count))").bold()
+                                Text("Tilkoblede peers (\(detail.peers.count))").bold()
                                 ForEach(detail.peers.indices, id: \.self) { i in
                                     let p = detail.peers[i]
                                     Text("\(p.country) · \(p.client) · \(Int(p.progress * 100)) % · ↓ \(bytes(p.down))/s ↑ \(bytes(p.up))/s")
@@ -410,7 +561,8 @@ struct TorrentList: View {
                 }
             }
         }
-        .task(id: selected) {
+        .task(id: phase == .active ? (selected ?? "alle") : "inaktiv") {
+            guard phase == .active else { return }
             let hash = selected
             while !Task.isCancelled {
                 do {
@@ -420,11 +572,14 @@ struct TorrentList: View {
                     if let hash, rows.contains(where: { $0.hash == hash }) {
                         let value: TransferDetails = try await model.api.get(path + "/" + hash)
                         try Task.checkCancellation()
-                        detail = value
+                        detail = TransferDetails(peers: value.peers.sorted { $0.down > $1.down }, files: value.files)
+                    } else if hash != nil {
+                        selected = nil
+                        detail = nil
                     }
                     errorText = nil
                 } catch { if !Task.isCancelled { errorText = error.localizedDescription } }
-                try? await Task.sleep(for: .seconds(5))
+                try? await Task.sleep(for: .seconds(3))
             }
         }
         #if os(macOS)
