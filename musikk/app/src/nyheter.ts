@@ -22,7 +22,7 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
-    id: 'godkjenn-324', versjon: '0.3.24', illustrasjon: 'merke', plattformer: ['ios', 'android'],
+    id: 'godkjenn-325', versjon: '0.3.25', illustrasjon: 'merke', plattformer: ['ios', 'android'],
     tittel: 'Godkjenn innlogging i Musikk',
     tekst: 'Logg inn på nytt med Skjold via HTTPS på en oppdatert Musikk-server. Når du logger inn på en annen enhet, kan du åpne Musikk og velge tallet du ser der.',
   },
