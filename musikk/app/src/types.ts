@@ -111,6 +111,8 @@ export interface DlnaInnstillinger {
 }
 
 export interface OutputStatus {
+  koVersjon?: number;
+  antall?: number;
   title?: string;
   artist?: string;
   playing: boolean;

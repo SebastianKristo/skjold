@@ -1,4 +1,4 @@
-import type { Output, OutputStatus } from '../types';
+import type { Track, Output, OutputStatus } from '../types';
 
 // Utganger på nettet appen er på (som Cast og Spotify Connect): ren logikk uten React Native, så den kan testes i Node.
 // Appen finner Skjold-enhetene (mDNS _kipultamp._tcp, port 8765) og Lyrion (mDNS _slimhttp._tcp, UDP 3483), spør
@@ -254,6 +254,8 @@ export class LokalLyrion {
     const cur = r.playlist_loop?.[0] ?? {};
     return {
       playing: r.mode === 'play',
+      ...(r.playlist_timestamp != null && { koVersjon: r.playlist_timestamp }),
+      ...(Number(r.playlist_tracks) > 0 && { antall: Number(r.playlist_tracks) }),
       ...(typeof cur.title === 'string' && { title: cur.title }),
       ...(typeof cur.artist === 'string' && { artist: cur.artist }),
       positionSec: Number(r.time ?? 0),
@@ -262,4 +264,49 @@ export class LokalLyrion {
       volume: Number(r['mixer volume'] ?? 0),
     };
   }
+}
+
+type LmsSpor = { id?: number | string; title?: string; artist?: string; album?: string; url?: string; duration?: number };
+type LmsSide = { playlist_loop?: LmsSpor[]; playlist_tracks?: number; playlist_cur_index?: number;
+  playlist_timestamp?: number; mode?: string; time?: number; duration?: number; 'mixer volume'?: number };
+
+// Ikke kopier signerte lydadresser fra andre brukere. Musikk lager en ny adresse med egen innlogging.
+function fraLyrion(t: LmsSpor, i: number, server: string): Track {
+  const adr = t.url ?? '';
+  const musikk = /\/api\/stream\/([^/?#]+)/.exec(adr);
+  const yt = /\/api\/yt\/lms\/([\w-]{11})\.wav/.exec(adr);
+  const id = musikk ? decodeURIComponent(musikk[1]) : yt ? 'youtube:' + yt[1] : 'lyrion:' + (t.id ?? i) + ':' + i;
+  const [navn, artist] = (t.title || 'Spor ' + (i + 1)).split(' – ');
+  const spor: Track = { id, sourceId: id.split(':')[0], title: t.artist ? t.title || navn : navn,
+    artist: t.artist || artist || '', album: t.album, durationMs: Math.max(0, Number(t.duration) || 0) * 1000 };
+  if (yt) spor.url = '/api/yt/stream/' + yt[1];
+  if (musikk || yt) return spor;
+  if (/^file:/i.test(adr) && /^\d+$/.test(String(t.id)) && !server.endsWith(broSti)) {
+    spor.url = server + '/music/' + t.id + '/download';
+  } else if (/^https?:\/\/[^/?#@\s]+(?:\/[^?#\s]*)?$/i.test(adr) && !adr.includes('/api/')) {
+    spor.url = adr;
+  }
+  return spor;
+}
+
+export async function lesSpilleko(fetchImpl: FetchLike, id: string) {
+  const o = parseLanId(id);
+  if (!o) throw Error('Spilleren må være på samme nett som mobilen.');
+  const side = (fra: number) => lyrionRpc<LmsSide>(fetchImpl, o.lyrion, o.player, ['status', fra, 100, 'tags:aldu']);
+  let r = await side(0);
+  const antall = Number(r.playlist_tracks);
+  const versjon = r.playlist_timestamp;
+  const queue: Track[] = [];
+  if (!Number.isInteger(antall) || antall < 1 || antall > 5000) throw Error('Køen er tom eller har over 5000 spor.');
+  while (queue.length < antall) {
+    if (queue.length) r = await side(queue.length);
+    if (!r.playlist_loop?.length || r.playlist_timestamp !== versjon || Number(r.playlist_tracks) !== antall)
+      throw Error('Køen ble endret. Prøv igjen.');
+    for (const t of r.playlist_loop) queue.push(fraLyrion(t, queue.length, o.lyrion));
+  }
+  const index = Number(r.playlist_cur_index);
+  if (!queue[index] || queue.length !== antall || r.mode !== 'play') throw Error('Start musikken på enheten først.');
+  return { queue, index, positionSec: Math.max(0, Number(r.time) || 0), durationSec: Number(r.duration) || 0,
+    volume: Math.max(0, Math.min(100, Number(r['mixer volume']) || 0)) / 100, versjon,
+    flyttbar: queue.every(t => t.sourceId !== 'lyrion' || !!t.url) };
 }

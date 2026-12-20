@@ -1,7 +1,7 @@
 import { Sokepuls } from '../../../src/skjold/Sokepuls';
 import { Hoyttaler } from '../../../src/skjold/Hoyttaler';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Platform, StyleSheet, TextInput, View } from 'react-native';
 import { Bunn, Veiviser, Skyvalg, Kabel, Veivalg, Feltgruppe as Seksjon, Neste as Button } from '../../../src/skjold/Veiviser';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as IntentLauncher from 'expo-intent-launcher';
@@ -78,7 +78,7 @@ export default function LeggTilSkjold() {
         } else await apne();
         return null;
       }
-      setSteg('wifi');
+      setSteg(oppsettNett || omvalg ? 'wifi' : 'navn');
       return null;
     } catch {
       warn();
@@ -92,7 +92,7 @@ export default function LeggTilSkjold() {
   const [starter, settStarter] = useState(false);
   const tilbake = () => {
     if (steg === 'finn' && vei === 'ny') { settVei(modell ? 'adresse' : 'nett'); return; }
-    if (steg === 'finn' && modell) { velgModell(undefined); settRomnavn(''); return; }
+    if (steg === 'finn' && (modell || vei !== 'nett')) { settVei('nett'); velgModell(undefined); settRomnavn(''); return; }
     const f = forrigeSteg(steg);
     if (ventHjem) { setVentHjem(null); return; }
     if (steg === 'wifi' && nett) { velgNett(undefined); return; }
@@ -134,7 +134,7 @@ export default function LeggTilSkjold() {
 
   return (
     <Veiviser steg={steg}
-        overskrift={steg === 'finn' && !omvalg ? vei === 'ny' ? 'Nytt nett' : modell ? 'Oppsett' : 'Legg til enhet' : undefined}
+        overskrift={steg === 'finn' && !omvalg ? vei === 'ny' ? 'Nytt nett' : modell ? 'Oppsett' : vei === 'qr' ? 'QR-kode' : vei === 'adresse' ? 'Manuelt' : 'Legg til enhet' : undefined}
         tilbake={steg === 'klar' ? () => ferdig(true) : tilbake}
         lukk={() => router.canGoBack() ? router.back() : router.dismissTo('/skjold' as never)}>
       {omvalg && steg === 'finn' && <Seksjon tittel="Gjenta oppsett">
@@ -237,7 +237,7 @@ function Tittel({ tittel, tekst }: { tittel: string; tekst: string }) {
 /** Steg 1: enheter på nettet, adresse/QR-tekst, eller oppsett-nettet for en enhet uten nett. */
 function Finn({ koble, vei, settVei, modell, velgModell, romnavn, settRomnavn }: {
   koble: (vert: string, oppsettNett: boolean) => Promise<string | null>;
-  vei: Vei; settVei: (v: Vei) => void; modell?: Modell; velgModell: (m: Modell) => void;
+  vei: Vei; settVei: (v: Vei) => void; modell?: Modell; velgModell: (m?: Modell) => void;
   romnavn: string; settRomnavn: (n: string) => void;
 }) {
   const lyrion = useQuery(finnPaNettet, [], LAN_SOK && vei === 'nett');
@@ -251,7 +251,7 @@ function Finn({ koble, vei, settVei, modell, velgModell, romnavn, settRomnavn }:
 
   const let_ = async () => {
     setKandidater(null);
-    const funnet = await sokEtterEnheter(3000);
+    const funnet = await sokEtterEnheter(3000).catch(() => []);
     const ut = await Promise.all(funnet.map(async (f) => {
       try {
         const st = await enhet.status(f.vert);
@@ -290,17 +290,9 @@ function Finn({ koble, vei, settVei, modell, velgModell, romnavn, settRomnavn }:
   ];
   const leter = !kandidater || (lyrion.loading && !alle.length);
   const funn = alle.filter(k => (k.navn + ' ' + produktNavn(k.produkt)).toLowerCase().includes(filter.trim().toLowerCase()));
-  const nye = funn.filter(k => k.ny).length;
+
   return (
     <>
-      {!modell && vei !== 'ny' && <View style={s.faner}>
-        {([['nett', 'Automatisk'], ['adresse', 'Manuelt'], ['qr', 'Skann QR']] as const).map(([v, navn]) =>
-          <Pressable key={v} accessibilityRole="button" accessibilityState={{ selected: v === vei }}
-            disabled={opptatt} onPress={() => { settVei(v); settSkann(undefined); setFeil(''); }}
-            style={[s.fane, { backgroundColor: v === vei ? colors.text : colors.surface }]}>
-            <T size={13} weight="semibold" color={v === vei ? colors.bg : colors.text}>{navn}</T>
-          </Pressable>)}
-      </View>}
       {vei === 'qr' && <View style={s.finn}>
         <T size={20} weight="extrabold">{skann ? 'Kontroller QR-koden' : 'Skann QR-kode'}</T>
         {!skann ? <QrSkanner funnet={settSkann} /> : <>
@@ -323,22 +315,24 @@ function Finn({ koble, vei, settVei, modell, velgModell, romnavn, settRomnavn }:
             <Icon name="close" size={18} />
           </Pressable> : null}
         </View>
-        {leter ? <View style={{ alignItems: 'center', gap: 34, paddingVertical: 64 }}>
+        {leter ? <View style={{ alignItems: 'center', gap: 20, paddingVertical: 22 }}>
           <Sokepuls />
-          <T accessibilityLiveRegion="polite" color={colors.textDim}>Ser etter enheter …</T>
+          <T weight="bold" size={23} accessibilityLiveRegion="polite">Søker etter enheter …</T>
+          <T size={14} color={colors.textDim}>La enheten stå på mens vi søker på Wi-Fi.</T>
         </View> : <>
-          <T accessibilityLiveRegion="polite" size={20} weight="bold">{nye === 1 ? 'Fant en ny enhet' :
-            nye > 1 ? `Fant ${nye} nye enheter` : funn.length ? 'På dette nettet' : alle.length ? 'Ingen treff' : 'Ingen enheter funnet'}</T>
-          <T size={14} color={colors.textDim}>{funn.length ? 'Kontroller at bildet viser riktig modell.' :
-            alle.length ? 'Prøv et annet rom eller modellnavn.' : 'Koble til strømmen og sjekk at dere er på samme nett.'}</T>
-        {funn.map((k, i) => i === 0 ?
-          <View key={k.id} style={s.stortKort}>
-            <Produktbilde produkt={k.produkt} bredde={290} hoyde={216} />
-            <T weight="extrabold" size={21}>{produktNavn(k.produkt)}</T>
-            {k.navn !== produktNavn(k.produkt) && <T color={colors.textDim}>{k.navn}</T>}
-            <T size={13} style={{ fontFamily: fonts.mono }} color={colors.teal}>● På samme nettverk</T>
+          {!funn.length && <View style={{ alignItems: 'center', gap: 12, paddingVertical: 16 }}>
+            <Icon name="search" size={40} color={colors.gold} />
+            <T weight="bold" size={22}>{filter ? 'Ingen treff' : 'Ingen enheter funnet'}</T>
+            <T size={14} color={colors.textDim}>{filter ? 'Prøv et annet rom eller modellnavn.' : 'Velg modellen din for å starte paring.'}</T>
+          </View>}
+          {funn.map((k, i) => i === 0 ?
+          <View key={k.id} style={{ gap: 7 }}>
+            <Produktbilde produkt={k.produkt} bredde={310} hoyde={184} />
+            <T weight="semibold" size={12} color={colors.teal}>●  {k.ny ? 'FUNNET I NÆRHETEN' : 'PÅ DETTE NETTET'}</T>
+            <T weight="extrabold" size={28}>{produktNavn(k.produkt)}</T>
+            <T size={14} color={colors.textDim}>{k.navn} · {k.ny ? 'Klar for oppsett' : 'Allerede lagt til på nettet'}</T>
             <Pressable accessibilityRole="button" disabled={opptatt} style={s.gull} onPress={k.velg}>
-              <T color={colors.bg} weight="bold">{opptatt ? 'Kobler til …' : k.ny ? 'Fortsett' : k.produkt === 'rost' ? 'Vis i oversikten' : 'Åpne'}</T>
+              <T color={colors.bg} weight="bold">{opptatt ? 'Kobler til …' : k.ny ? 'Sett opp ' + produktNavn(k.produkt) : 'Åpne ' + k.navn}</T>
             </Pressable>
           </View> :
           <Pressable key={k.id} onPress={k.velg} disabled={opptatt} style={s.kandidat} accessibilityRole="button">
@@ -347,26 +341,50 @@ function Finn({ koble, vei, settVei, modell, velgModell, romnavn, settRomnavn }:
               <T size={13} color={colors.textDim}>{produktNavn(k.produkt)}</T></View>
             <T color={colors.gold} size={13}>{k.ny ? 'Sett opp' : k.produkt === 'rost' ? 'Vis' : 'Åpne'}</T>
           </Pressable>)}
-        <Pressable accessibilityRole="button" disabled={opptatt || leter} style={s.lenke}
-          onPress={() => { setFeil(''); lyrion.reload(); void let_(); }}>
-          <T color={colors.gold}>Søk på nytt</T>
-        </Pressable>
         </>}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <T weight="bold" style={{ flex: 1 }}>{funn.length ? 'Velg en annen modell' : 'Velg modell manuelt'}</T>
+          <Pressable accessibilityRole="button" disabled={opptatt || leter} style={s.lenke}
+            onPress={() => { setFeil(''); settFilter(''); lyrion.reload(); void let_(); }}>
+            <T size={13} color={leter ? colors.textDim : colors.gold}>↻  Søk igjen</T>
+          </Pressable>
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          {modeller.map(m => <Pressable key={m} accessibilityRole="button" disabled={opptatt}
+            onPress={() => { velgModell(m); setHotspot(null); setFeil(''); settVei(m === 'rost' ? 'adresse' : 'ny'); }}
+            style={{ width: 103, padding: 8, gap: 5, alignItems: 'center', backgroundColor: colors.surface2, borderRadius: 18 }}>
+            <Produktbilde produkt={m} bredde={86} hoyde={60} />
+            <T size={13} weight="semibold">{produktNavn(m).replace('Skjold ', '')}</T>
+          </Pressable>)}
+        </ScrollView>
+        <View style={{ backgroundColor: colors.surface, borderRadius: 20, paddingHorizontal: 15 }}>
+          {([['qr','grid','Skann QR-kode'],['adresse','settings','Finner du ikke enheten?']] as const).map(([v,ikon,t],i) =>
+            <Pressable key={v} accessibilityRole="button" disabled={opptatt}
+              style={[s.kandidat,{borderTopWidth:i ? StyleSheet.hairlineWidth : 0,borderColor:colors.line}]}
+              onPress={() => { settVei(v); settSkann(undefined); setFeil(''); }}>
+              <Icon name={ikon} color={colors.gold} size={19} />
+              <T style={{ flex: 1 }} weight="medium" size={14}>{t}</T>
+              <Icon name="chevronRight" size={16} color={colors.textDim} />
+            </Pressable>)}
+        </View>
       </View>}
-      {vei === 'ny' && <Seksjon tittel="Koble til oppsett-nettet">
-        <T size={14} style={{ lineHeight: 21 }}>
-          En ny enhet lager sitt eget nett, «{hotspot?.ssid ?? 'Skjold-oppsett-…'}». Navnet står på skjermen til enheten.
-        </T>
+      {vei === 'ny' && <View style={s.finn}>
+        <Produktbilde produkt={modell ?? 's1'} bredde={285} hoyde={168} />
+        <T color={colors.gold} weight="semibold" size={13}>{produktNavn(modell)} · Wi-Fi</T>
+        <T weight="extrabold" size={26}>Gjør klar for paring</T>
+        <T size={15}>{modell === 's1' ? 'Åpne Wi-Fi på S1 og velg «Med telefonen (QR)». Vent til koden vises.' : 'Slå på enheten. Uten et kjent nett eller en nettverkskabel starter den sitt eget oppsettsnett.'}</T>
+        {!hotspot && <Button title="Skann QR-kode" variant="secondary" onPress={() => { settSkann(undefined); settVei('qr'); }} />}
         <View style={{ gap: 4 }}>
           <T size={13} color={colors.textDim}>1. Åpne Wi-Fi-innstillingene på telefonen.</T>
           <T size={13} color={colors.textDim}>2. Koble til «{hotspot?.ssid ?? 'Skjold-oppsett-…'}» med passordet {hotspot?.passord || OPPSETT_PASSORD}.</T>
-          <T size={13} color={colors.textDim}>3. Kom tilbake hit og trykk «Jeg er koblet til».</T>
+          <T size={13} color={colors.textDim}>3. Bli på nettet selv uten internett. Kom tilbake hit og trykk «Jeg er koblet til».</T>
         </View>
         {Platform.OS === 'android' ? (
           <Button title="Åpne Wi-Fi-innstillinger" variant="secondary" icon="settings" onPress={() => void IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.WIFI_SETTINGS).catch(() => undefined)} />
         ) : null}
         <Button title="Jeg er koblet til" onPress={() => void proev(OPPSETT_VERT, true)} loading={opptatt} />
-      </Seksjon>}
+        <Button title="Enheten er allerede på nett" variant="ghost" onPress={() => { velgModell(undefined); settVei('nett'); void let_(); }} />
+      </View>}
 
       {vei === 'adresse' && !modell && <View style={s.finn}>
         <T size={20} weight="extrabold">Velg modell</T>
@@ -395,7 +413,7 @@ function Finn({ koble, vei, settVei, modell, velgModell, romnavn, settRomnavn }:
       {vei === 'adresse' && modell === 'rost' && <Seksjon tittel="Koble Røst til Lyrion">
         <T>Når skjermen viser RECOVERY, kobler du til Wi-Fi-nettet Skjold-Rost. Velg hjemmenettet på oppsettsiden og trykk «Exit Recovery».</T>
         <T>Gå tilbake til hjemmenettet. Når Lyrion finner radioen, vises den under «Andre høyttalere».</T>
-        <Button title="Søk igjen" onPress={() => { settVei('nett'); void let_(); }} />
+        <Button title="Søk igjen" onPress={() => { velgModell(undefined); settVei('nett'); lyrion.reload(); void let_(); }} />
       </Seksjon>}
       {vei === 'adresse' && modell !== 'rost' && <View style={s.finn}>
         <T weight="semibold" size={14}>Adresse eller QR-tekst</T>
@@ -407,9 +425,9 @@ function Finn({ koble, vei, settVei, modell, velgModell, romnavn, settRomnavn }:
           <T color={colors.bg} weight="bold">{opptatt ? 'Kobler til …' : 'Legg til enhet'}</T>
         </Pressable>
       </View>}
-      {vei !== 'ny' && modell !== 'rost' && <Pressable accessibilityRole="button" disabled={opptatt}
+      {vei === 'adresse' && modell !== 'rost' && <Pressable accessibilityRole="button" disabled={opptatt}
         style={s.lenke} onPress={() => { setFeil(''); setHotspot(null); settVei('ny'); }}>
-        <T color={colors.gold}>Nytt nett</T>
+        <T color={colors.gold}>Gjør klar for paring</T>
       </Pressable>}
       {feil ? <T size={13} style={[skjoldStil.feil, { marginHorizontal: 20, marginTop: 12 }]}>{feil}</T> : null}
     </>
@@ -436,7 +454,7 @@ function VentPaHjemmenett({ ssid, kabel, id, onFunnet }: { ssid: string; kabel: 
     let levende = true;
     const runde = async () => {
       while (levende && !ferdig.current) {
-        const funnet = await sokEtterEnheter(3000);
+        const funnet = await sokEtterEnheter(3000).catch(() => []);
         // Samme id som på oppsett-nettet. Uten id (eldre enheter) velger du selv blant dem appen finner.
         const treff = funnet.find((f) => id && f.id === id);
         if (treff && levende) await sjekk(treff, () => levende);
@@ -499,7 +517,7 @@ function NavnSteg({ vert, start, onLagret }: { vert: string; start: string; onLa
   };
   return (
     <>
-      <Tittel tittel="Velg rom" tekst="Navnet vises i appene, i AirPlay og på skjermen. Det kan endres senere." />
+      <Tittel tittel="Hvor står enheten?" tekst="Navnet vises i appene, i AirPlay og på skjermen. Det kan endres senere." />
       <View style={[skjoldStil.rad, { marginHorizontal: 16, marginTop: 24, justifyContent: 'center' }]}>
         {ROM_FORSLAG.map((r) => <Chip key={r} label={r} active={!eget && navn === r} onPress={() => { setEget(false); setNavn(r); }} />)}
         <Chip label="Eget navn" active={eget} onPress={() => { setEget(true); if (ROM_FORSLAG.includes(navn)) setNavn(''); }} />
@@ -511,14 +529,12 @@ function NavnSteg({ vert, start, onLagret }: { vert: string; start: string; onLa
         </View>
       ) : null}
       {feil ? <T size={13} style={[skjoldStil.feil, { marginHorizontal: 20, marginTop: 12 }]}>{feil}</T> : null}
-      <Bunn><Button title="Fortsett" onPress={() => void lagre()} loading={lagrer} disabled={!rensNavn(navn)} /></Bunn>
+      <Bunn><Button title={rensNavn(navn) ? "Velg " + rensNavn(navn) : "Fortsett"} onPress={() => void lagre()} loading={lagrer} disabled={!rensNavn(navn)} /></Bunn>
     </>
   );
 }
 
 const s = StyleSheet.create({
-  faner: { flexDirection: 'row', margin: 18, gap: 8 },
-  fane: { minHeight: 46, flex: 1, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   sok: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, gap: 10, borderRadius: 14, backgroundColor: colors.surface2, marginBottom: 8 },
   finn: { marginHorizontal: 18, marginTop: 12, gap: 12 },
   stortKort: { backgroundColor: colors.surface2, borderRadius: 26, padding: 18, gap: 12, alignItems: 'center', borderWidth: 1, borderColor: colors.line },

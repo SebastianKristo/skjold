@@ -2,7 +2,7 @@ import { huskede } from '../skjold/enheter';
 import { api } from '../api';
 import type { Output, Track } from '../types';
 import { browse, lanFetch, ssdp, udpLyrion, LAN_SOK } from '../../modules/klang-lan';
-import { LokalLyrion, medHuskedeRom, LYRION_MDNS, SKJOLD_MDNS, utgangerPaNettet } from './lanLogikk';
+import { lesSpilleko, LokalLyrion, medHuskedeRom, LYRION_MDNS, SKJOLD_MDNS, utgangerPaNettet } from './lanLogikk';
 import { LokalDlna, dlnaUtganger, isLanDlna, tilDlnaElement } from './dlnaLan';
 
 // «På dette nettet»: Skjold-enhetene, Lyrion-spillerne og DLNA-spillerne der telefonen eller Mac-en er (også borte
@@ -64,3 +64,11 @@ export const lanOut = {
   control: (id: string, action: string, value?: number) => (isLanDlna(id) ? dlna.control(id, action, value) : lokal.control(id, action, value)),
   status: (id: string) => (isLanDlna(id) ? dlna.status(id) : lokal.status(id)),
 };
+
+export async function hentSpilleko(id: string) {
+  const ko = await lesSpilleko(lanFetch, id);
+  for (const spor of ko.queue) {
+    if (spor.url?.startsWith('/api/yt/stream/')) spor.url = api.absolute(spor.url);
+  }
+  return ko;
+}
