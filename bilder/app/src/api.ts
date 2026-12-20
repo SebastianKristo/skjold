@@ -394,8 +394,8 @@ class Api {
    * størrelse eller navn kommer sider («side-1» …) i stedet for måneder, i den rekkefølgen serveren gir.
    */
   async buckets(opts: { favorites?: boolean; archived?: boolean; stacks?: boolean; filter?: string; sort?: string } = {}): Promise<Bucket[]> {
-    const r = await this.req('/api/timeline/buckets', { query: { size: 'month', is_favorite: opts.favorites || undefined, is_archived: opts.archived || undefined, stacks: opts.stacks || undefined, filter: opts.filter, sort: opts.sort } });
-    return N.list(r, 'buckets').map((b) => ({ bucket: String(b.bucket ?? b.timeBucket ?? b.month), count: Number(b.count ?? 0) }));
+    const r = await this.req('/api/timeline/buckets', { query: { size: 'month', previews: true, is_favorite: opts.favorites || undefined, is_archived: opts.archived || undefined, stacks: opts.stacks || undefined, filter: opts.filter, sort: opts.sort } });
+    return N.list(r, 'buckets').map((b) => ({ bucket: String(b.bucket ?? b.timeBucket ?? b.month), count: Number(b.count ?? 0), previews: Array.isArray(b.previews) ? b.previews : undefined }));
   }
 
   async bucket(bucket: string, opts: { stacks?: boolean; filter?: string; sort?: string } = {}): Promise<Asset[]> {

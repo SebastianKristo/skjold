@@ -120,3 +120,35 @@ describe('sortering', () => {
     expect((await t.api('GET', '/api/timeline/bucket?bucket=side-1')).status).toBe(400);
   });
 });
+
+it('viser bare forhåndsbilder som hører til den filtrerte måneden, i samme rekkefølge', async () => {
+  const query = 'filter=screenshot&sort=oldest';
+  const svar = await t.api('GET', '/api/timeline/buckets?previews=true&' + query);
+  expect(svar.status).toBe(200);
+  expect(svar.json.length).toBeGreaterThan(0);
+  for (const b of svar.json) {
+    const r = await t.api('GET', '/api/timeline/bucket?bucket=' + b.bucket + '&' + query);
+    expect(b.count).toBe(r.json.length);
+    expect(b.previews.map((a: { id: string }) => a.id)).toEqual(r.json.map((a: { id: string }) => a.id));
+  }
+});
+
+it('begrenser en lang måned til 36 ulike forhåndsbilder fra første til siste bilde', async () => {
+  await t.ctx.sql.query(
+    `INSERT INTO assets (owner_id, type, original_path, original_name, checksum, file_size, local_taken_at)
+     SELECT $1, 'image', '/spor/' || i, 'spor' || i, 'spor-' || i, 10, timestamp '2010-01-01' + i * interval '1 minute'
+     FROM generate_series(1, 200) i`, [owner]);
+  try {
+    const svar = await t.api('GET', '/api/timeline/buckets?previews=true');
+    const b = svar.json.find((x: { bucket: string }) => x.bucket === '2010-01');
+    const r = await t.api('GET', '/api/timeline/bucket?bucket=2010-01');
+    expect(b.count).toBe(200);
+    const ids = b.previews.map((a: { id: string }) => a.id);
+    expect(ids.length).toBe(36);
+    expect(new Set(ids).size).toBe(36);
+    expect(ids[0]).toBe(r.json[0].id);
+    expect(ids.at(-1)).toBe(r.json.at(-1).id);
+  } finally {
+    await t.ctx.sql.query("DELETE FROM assets WHERE owner_id = $1 AND original_path LIKE '/spor/%'", [owner]);
+  }
+});

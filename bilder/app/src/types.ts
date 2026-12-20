@@ -115,7 +115,10 @@ export interface AssetDetail extends Asset {
   stack?: { id: string; count: number; coverAssetId: string | null; source: string } | null;
 }
 
+export type TimelinePreview = Pick<Asset, 'id' | 'thumbhash'>;
+
 export interface Bucket {
+  previews?: TimelinePreview[];
   bucket: string; // «2026-11»
   count: number;
 }

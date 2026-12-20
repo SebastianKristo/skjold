@@ -72,6 +72,25 @@ export function assetRoutes(f: FastifyInstance, app: App) {
       return Array.from({ length: Math.ceil(n / SIDE_STR) }, (_, i) => ({ bucket: `side-${i + 1}`, count: Math.min(SIDE_STR, n - i * SIDE_STR) }));
     }
     const fmt = q.size === 'day' ? 'YYYY-MM-DD' : 'YYYY-MM';
+    // Et lite utvalg fordelt over hele måneden. Bruk nøyaktig samme tilgang,
+    // filter og rekkefølge som /bucket, også når stabler er slått sammen.
+    if (q.previews === 'true' && fmt === 'YYYY-MM') {
+      return sql.query(
+        `WITH bilder AS (
+           SELECT to_char(${datoUttrykk(sort, LOCAL)}, 'YYYY-MM') AS bucket,
+                  a.id, a.thumbhash, row_number() OVER w AS nr, count(*) OVER w AS antall
+           FROM assets a WHERE ${where.join(' AND ')}
+           WINDOW w AS (PARTITION BY to_char(${datoUttrykk(sort, LOCAL)}, 'YYYY-MM')
+                        ORDER BY ${rekkefolge(sort, LOCAL)} ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
+         )
+         SELECT bucket, max(antall)::int AS count,
+                json_agg(json_build_object('id', id, 'thumbhash', thumbhash) ORDER BY nr) AS previews
+         FROM bilder
+         WHERE antall <= 36 OR ((nr - 1) * 35) % greatest(1, antall - 1) < 35
+         GROUP BY bucket ORDER BY bucket ${sort === 'oldest' ? 'ASC' : 'DESC'}`,
+        [u.id],
+      );
+    }
     return sql.query(
       `SELECT to_char(${datoUttrykk(sort, LOCAL)}, '${fmt}') AS bucket, count(*)::int AS count FROM assets a WHERE ${where.join(' AND ')}
         GROUP BY 1 ORDER BY 1 ${sort === 'oldest' ? 'ASC' : 'DESC'}`,
