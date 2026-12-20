@@ -1,4 +1,4 @@
-import { podkastOmslag } from '../src/brettLayout';
+import { koOvergang, podkastOmslag } from '../src/brettLayout';
 import { lukkSpiller, slippSpiller, sveipNed } from '../src/lukkSpiller';
 import { SIDEBAR_SPACE, useSidebarOpen } from '../src/components/Shell';
 import { ArtistAlbum } from '../src/components/ArtistAlbum';
@@ -9,7 +9,7 @@ import { Ko } from '../src/components/Ko';
 import { AppleBar } from '../src/components/AppleBar';
 import { shareItem } from '../src/share';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Animated, Modal, PanResponder, Platform, ScrollView, Share, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
+import { Animated, Modal, PanResponder, Platform, ScrollView, Share, StyleSheet, View, useWindowDimensions, type GestureResponderEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { Pressable } from '../src/components/Trykk';
 import { GlassRipple } from '../src/components/GlassRipple';
 import { useSystemVolume } from '../modules/klang-airplay';
@@ -207,7 +207,7 @@ function RadioBody({ k }: { k: import('../src/radioTypes').RadioKanal }) {
   return <RadioSpiller k={k} onClose={() => close()} />;
 }
 
-function SpillerRad({ t, playing, tilbake, label }: { t: Track; playing: boolean; tilbake: () => void; label: string }) {
+function SpillerRad({ t, playing, tilbake, label, ko = false }: { ko?: boolean; t: Track; playing: boolean; tilbake: () => void; label: string }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 12 }}>
       <Pressable onPress={tilbake} accessibilityRole="button" accessibilityLabel={label}
@@ -218,8 +218,9 @@ function SpillerRad({ t, playing, tilbake, label }: { t: Track; playing: boolean
           <T color={colors.textDim} size={14} numberOfLines={1}>{t.artist}</T>
         </View>
       </Pressable>
+      {ko && <OutputButton size={22} />}
       <RoundButton icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Spill av'} onPress={() => void player.toggle()} />
-      <RoundButton icon="chevronDown" label={label} onPress={tilbake} />
+      {!ko && <RoundButton icon="chevronDown" label={label} onPress={tilbake} />}
     </View>
   );
 }
@@ -229,7 +230,7 @@ function PlayerBody() {
   const t = st.queue[st.index];
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scroll = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
   const want = useLocalSearchParams<{ side?: string }>().side;
   const [visTekst, settVisTekst] = useState(want === 'lyrics');
   const rolig = useReduceMotion();
@@ -248,12 +249,19 @@ function PlayerBody() {
   const atTop = useRef(true);
   const [vedToppen, setVedToppen] = useState(true);
   const [iKo, settIKo] = useState(false);
-  const queueY = useRef(0);
+  const rulling = useRef(new Animated.Value(0)).current;
+  const [omslagY, settOmslagY] = useState(0);
+  const [toppHoyde, settToppHoyde] = useState(44);
+  const [spillerHoyde, settSpillerHoyde] = useState(0);
+  const [mini, settMini] = useState(false);
   // Mens en sang i køen dras, ruller ikke siden.
   const [drar, setDrar] = useState(false);
   const [scrollLaas, setScrollLaas] = useState(false);
+  const senterFraTopp = 6 + toppHoyde + omslagY + (podkast ? 12 : 18) + coverSize / 2;
+  const { skille, start, lengde, slutt, x, y: flyttY, skala } =
+    koOvergang(width, height, spillerHoyde, coverSize, senterFraTopp);
   const tilSpiller = () => scroll.current?.scrollTo({ y: 0, animated: !rolig });
-  const veksleKo = () => iKo ? tilSpiller() : scroll.current?.scrollTo({ y: queueY.current, animated: !rolig });
+  const veksleKo = () => iKo ? tilSpiller() : scroll.current?.scrollTo({ y: skille, animated: !rolig });
   const pan = useMemo(
     () =>
       PanResponder.create({
@@ -316,17 +324,29 @@ function PlayerBody() {
   const upNext = st.queue.slice(st.index + 1, st.index + 21);
 
   const android = Platform.OS === 'android';
+  const mobil = android || (Platform.OS === 'ios' && !Platform.isPad);
+  const radHoyde = insets.top + 64;
+  const overgang = (fra: number, til: number, fraY = start, stopp = slutt) =>
+    rulling.interpolate({ inputRange: [fraY, stopp], outputRange: [fra, til], extrapolate: 'clamp' });
+  const miniSynlig = overgang(0, 1, start + lengde * 0.88, slutt);
   const innhold = (
-      <ScrollView ref={scroll} stickyHeaderIndices={[1]} scrollEnabled={!scrollLaas && !drar} overScrollMode="never" showsVerticalScrollIndicator={false} scrollEventThrottle={16} onScroll={(e) => {
-        const y = e.nativeEvent.contentOffset.y;
-        if (android && atTop.current !== (y <= 2)) setVedToppen(y <= 2);
-        atTop.current = y <= 2;
-        const synlig = y > 60 && y + e.nativeEvent.layoutMeasurement.height > queueY.current + 60;
-        if (synlig !== iKo) settIKo(synlig);
-      }} bounces={false} contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}>
+      <Animated.ScrollView ref={scroll} stickyHeaderIndices={[1]} scrollEnabled={!scrollLaas && !drar}
+        snapToOffsets={mobil && !rolig ? [start, skille] : undefined} snapToStart={false} snapToEnd={false}
+        overScrollMode="never" showsVerticalScrollIndicator={false} scrollEventThrottle={16}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: rulling } } }], {
+          useNativeDriver: Platform.OS !== 'web',
+          listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+            const y = e.nativeEvent.contentOffset.y;
+            if (android && atTop.current !== (y <= 2)) setVedToppen(y <= 2);
+            atTop.current = y <= 2;
+            const synlig = y > 60 && y + e.nativeEvent.layoutMeasurement.height > skille + 60;
+            if (synlig !== iKo) settIKo(synlig);
+            if (mobil && mini !== (y >= start + lengde * 0.94)) settMini(y >= start + lengde * 0.94);
+          },
+        })} bounces={false} contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}>
         {/* ----- Første skjermbilde: selve spilleren ----- */}
-        <View style={{ minHeight: height, paddingTop: insets.top + 6, paddingBottom: insets.bottom + 12, paddingHorizontal: 24 }}>
-          <View>
+        <View onLayout={e => settSpillerHoyde(e.nativeEvent.layout.height)} style={{ minHeight: height, paddingTop: insets.top + 6, paddingBottom: insets.bottom + 12, paddingHorizontal: 24 }}>
+          <View onLayout={e => settToppHoyde(e.nativeEvent.layout.height)}>
             <GlassGroup spacing={10} style={s.top}>
               <RoundButton portrait icon="chevronDown" label="Lukk spilleren" onPress={() => close()} />
               <Pressable onPress={openAlbum} style={{ flex: 1, alignItems: 'center', paddingHorizontal: 8 }} accessibilityRole="link">
@@ -338,11 +358,21 @@ function PlayerBody() {
           </View>
 
           <View style={[{ flex: 1, justifyContent: 'center' }, wide && { flexDirection: 'row', alignItems: 'center', gap: 56 }]}>
-            <View style={{ alignItems: 'center', paddingVertical: podkast ? 12 : 18 }}>
+            <Animated.View onLayout={e => settOmslagY(e.nativeEvent.layout.y)}
+              style={[{ alignItems: 'center', paddingVertical: podkast ? 12 : 18 }, mobil && !rolig && {
+                opacity: overgang(1, 0, start + lengde * 0.92, slutt),
+                transform: [
+                  { translateX: overgang(0, x) },
+                  { translateY: overgang(0, flyttY) },
+                  { scale: overgang(1, skala) },
+                ],
+              }]}>
               <PusteOmslag t={t} size={coverSize} playing={st.playing} />
-            </View>
+            </Animated.View>
 
-            <View style={wide ? { flex: 1, maxWidth: 560 } : undefined}
+            <Animated.View style={[wide && { flex: 1, maxWidth: 560 }, mobil && !rolig && {
+              opacity: overgang(1, 0, start + lengde * 0.35, start + lengde * 0.82),
+            }]}
               onLayout={podkast ? e => settKontrollHoyde(Math.ceil(e.nativeEvent.layout.height)) : undefined}>
               {/* Tittel (YT: pil til albumet) og favoritt (Spotify: hake) */}
               <View style={s.titleRow}>
@@ -409,21 +439,45 @@ function PlayerBody() {
                 <Pressable onPress={veksleKo} hitSlop={10} accessibilityRole="button" accessibilityLabel={iKo ? 'Lukk køen' : 'Kø'} accessibilityState={{ selected: iKo }}><Icon name="queue" size={22} color={iKo ? colors.gold : colors.text} /></Pressable>
               </View>
               <OutputBanner />
-            </View>
+            </Animated.View>
           </View>
         </View>
 
-        <View onLayout={e => { queueY.current = e.nativeEvent.layout.y; }}
-          style={{ backgroundColor: colors.bgDeep, paddingTop: insets.top + 6, paddingBottom: 10 }}>
-          <SpillerRad t={t} playing={st.playing} tilbake={tilSpiller} label="Tilbake til spilleren" />
+        <View style={{ backgroundColor: colors.bgDeep, paddingTop: mobil ? radHoyde : insets.top + 6 }}>
+          {mobil ? (
+            <Pressable onPress={tilSpiller} accessibilityRole="button" accessibilityLabel="Neste i kø, tilbake til spilleren"
+              style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 14, backgroundColor: colors.surface, borderTopLeftRadius: 18, borderTopRightRadius: 18 }}>
+              <View style={{ width: 36, height: 5, borderRadius: 3, backgroundColor: colors.textFaint, alignSelf: 'center', marginBottom: 12 }} />
+              <T weight="bold" size={19}>Neste i kø</T>
+            </Pressable>
+          ) : (
+            <View style={{ paddingBottom: 10 }}>
+              <SpillerRad t={t} playing={st.playing} tilbake={tilSpiller} label="Tilbake til spilleren" />
+            </View>
+          )}
         </View>
         <View style={{ maxWidth: 720, width: '100%', alignSelf: 'center' }}>
-          <Glass radius={20} style={{ padding: 16 }}>
-            <T weight="bold" size={19} style={{ marginBottom: 10 }}>Neste i kø</T>
-            <Ko fra={st.index + 1} spor={upNext} onScrollLock={setScrollLaas} />
-          </Glass>
+          {mobil ? (
+            <View style={{ paddingHorizontal: 16, backgroundColor: colors.surface, minHeight: Math.max(0, height - radHoyde) }}>
+              <Pressable onPress={tilSpiller} accessibilityRole="button" accessibilityLabel={`Spilles nå: ${t.title}. Tilbake til spilleren`}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, marginHorizontal: -16, minHeight: 58, backgroundColor: colors.surface2 }}>
+                <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={44} rounded={6} />
+                <View style={{ flex: 1 }}>
+                  <T weight="semibold" numberOfLines={1}>{t.title}</T>
+                  <T size={13} color={colors.textDim} numberOfLines={1}>{t.artist}</T>
+                </View>
+                <Icon name={st.playing ? 'waves' : 'pause'} size={20} color={colors.accent} />
+              </Pressable>
+              <Ko fra={st.index + 1} spor={upNext} onScrollLock={setScrollLaas} />
+            </View>
+          ) : (
+            <Glass radius={20} style={{ padding: 16 }}>
+              <T weight="bold" size={19} style={{ marginBottom: 10 }}>Neste i kø</T>
+              <Ko fra={st.index + 1} spor={upNext} onScrollLock={setScrollLaas} />
+            </Glass>
+          )}
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
   );
   return (
     <Animated.View {...(android ? {} : pan.panHandlers)} style={s.root}>
@@ -433,6 +487,14 @@ function PlayerBody() {
       <LinearGradient colors={[colors.bg + '40', colors.bg + '8C', colors.bg + 'EB']} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
 
       {android ? <SpillerSveip aktiv={vedToppen && !scrollLaas}>{innhold}</SpillerSveip> : innhold}
+      {mobil && (
+        <Animated.View pointerEvents={mini ? 'auto' : 'none'} accessibilityElementsHidden={!mini}
+          importantForAccessibility={mini ? 'auto' : 'no-hide-descendants'}
+          style={{ position: 'absolute', left: 0, right: 0, top: 0, paddingTop: insets.top + 6,
+            height: radHoyde, backgroundColor: colors.bgDeep, opacity: rolig ? (mini ? 1 : 0) : miniSynlig }}>
+          <SpillerRad ko t={t} playing={st.playing} tilbake={tilSpiller} label="Tilbake til spilleren" />
+        </Animated.View>
+      )}
       {visTekst && !t.podcast && !t.book && (
         <Modal animationType={rolig ? 'none' : 'slide'} onRequestClose={() => settVisTekst(false)}>
           <View style={{ flex: 1, backgroundColor: colors.bgDeep, paddingTop: insets.top + 6, paddingBottom: insets.bottom + 12 }}>
@@ -919,7 +981,7 @@ function BigLyrics({ kompakt = false }: { kompakt?: boolean }) {
     [t?.id],
     Boolean(t),
   );
-  const ref = useRef<ComponentRef<typeof ScrollView>>(null);
+  const ref = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
   const ys = useRef<number[]>([]);
   const [boxH, setBoxH] = useState(0);
   const lyrics = res.data?.lyrics;

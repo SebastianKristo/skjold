@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { podkastOmslag, panelRom, androidFaneSti, androidLayout, faneVisning, quickGrid } from '../src/brettLayout.ts';
+import { koOvergang, podkastOmslag, panelRom, androidFaneSti, androidLayout, faneVisning, quickGrid } from '../src/brettLayout.ts';
 
 test('Fold viser to kompakte rader på innsiden og 3 × 3 på fronten', () => {
   for (const [width, columns] of [[320, 3], [411, 3], [599, 3], [600, 4], [750, 5], [832, 6], [899, 6]] as const) {
@@ -68,4 +68,15 @@ test('Ytterskjerm og vanlig mobil beholder flytende faner ved rotasjon', () => {
     assert.deepEqual(androidLayout(w, h, 0, 0, false), { railWidth: 0, contentWidth: w, navHeight: 68 });
   }
   assert.deepEqual(androidLayout(840, 600, 10, 4, false), { railWidth: 96, contentWidth: 730, navHeight: 0 });
+});
+
+test('Køovergangen lander i minispilleren på iPhone og Android', () => {
+  for (const [w, h, innhold, omslag, senter] of [[402, 874, 874, 354, 260], [360, 800, 800, 312, 236], [320, 568, 730, 248, 192]]) {
+    const k = koOvergang(w, h, innhold, omslag, senter);
+    assert.equal(k.start, innhold - h);
+    assert.ok(k.start < k.slutt && k.slutt < k.skille);
+    assert.equal(w / 2 + k.x, 40);
+    assert.ok(Math.abs(senter + k.y - k.slutt - 30) < 0.001);
+    assert.ok(Math.abs(omslag * k.skala - 48) < 0.001);
+  }
 });
