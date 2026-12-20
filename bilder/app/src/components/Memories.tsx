@@ -4,9 +4,9 @@ import { Pressable } from './Trykk';
 import { router } from 'expo-router';
 import { LinearGradientFallback } from './Gradient';
 import { api } from '../api';
-import { MONTHS } from '../format';
+import Svg, { Path } from 'react-native-svg';
 import { useIsWide, useQuery } from '../hooks';
-import { colors, fonts, space } from '../theme';
+import { colors, space } from '../theme';
 import { useMarg } from './layout';
 import type { Memory } from '../types';
 import { Icon } from './Icon';
@@ -14,7 +14,7 @@ import { AssetImage } from './Thumb';
 import { T } from './ui';
 
 // Minnene øverst i tidslinjen: en vannrett rad med store kort («Høydepunkter fra oktober», «Den gylne timen»,
-// «2 år siden» …) som blas sidelengs. Tittelen står over bildet nederst, en liten linje i Plex Mono øverst.
+// «2 år siden» …) som blas sidelengs. Bildet fyller kortet helt ut til de avrundede hjørnene.
 
 const CARD = { wide: { w: 196, h: 264 }, phone: { w: 168, h: 232 } };
 /** Luften mellom kortene: 16 på brede skjermer (8-punkts rutenettet), 12 på telefon som før. */
@@ -39,40 +39,29 @@ export function memoryTitle(m: Memory) {
   return m.title;
 }
 
-/** Den lille linja øverst på kortet: året, måneden eller «Gjennom årene». */
-export function memoryKicker(m: Memory) {
-  if (m.kind === 'month') {
-    const name = MONTHS.find((x) => m.title.toLowerCase().endsWith(x));
-    return [name, m.subtitle].filter(Boolean).join(' ') || 'Høydepunkter';
-  }
-  if (m.kind === 'golden') return m.subtitle ?? 'Gjennom årene';
-  if (m.yearsAgo) {
-    const y = m.assets[0]?.takenAt?.slice(0, 4);
-    return y ?? '';
-  }
-  return m.subtitle ?? '';
-}
-
 /** Et stort minnekort. Brukes i tidslinjen og på Minner-siden. */
 export function MemoryCard({ m, index, width, height, titleSize = 17 }: { m: Memory; index: number; width: number; height: number; titleSize?: number }) {
   const cover = m.assets.find((a) => a.isFavorite) ?? m.assets[0];
+  if (!cover) return null;
+  const years = m.yearsAgo;
+  const title = years ? 'På denne dagen' : m.title;
+  const subtitle = years ? (years === 1 ? 'For ett år siden' : `For ${years} år siden`) : m.subtitle;
+  const size = Math.min(titleSize, width * 0.079);
   return (
     <Pressable
       onPress={() => router.push(`/minne/${index}` as never)}
-      style={(st) => [s.card, { width, height }, st.pressed && { opacity: 0.82, transform: [{ scale: 0.98 }] }, (st as { hovered?: boolean }).hovered && { borderColor: colors.lineStrong }]}
+      style={(st) => [s.card, { width, height }, st.pressed && { opacity: 0.82, transform: [{ scale: 0.98 }] }]}
       accessibilityRole="button"
-      accessibilityLabel={`Minne: ${memoryTitle(m)}`}
+      accessibilityLabel={`Minne: ${memoryTitle(m)}, ${m.assets.length} ${m.assets.length === 1 ? 'bilde' : 'bilder'}`}
     >
       <AssetImage id={cover.id} kind="preview" thumbhash={cover.thumbhash} />
-      <LinearGradientFallback style={[StyleSheet.absoluteFill, { top: '35%' }]} to="rgba(0,0,0,0.78)" />
-      <LinearGradientFallback style={[StyleSheet.absoluteFill, { bottom: '70%' }]} from="rgba(0,0,0,0.45)" to="rgba(0,0,0,0)" />
-      <View style={s.kicker}>
-        {m.kind === 'golden' ? <Icon name="sparkle" size={12} color={colors.gold} /> : null}
-        <T style={s.kickerText} numberOfLines={1}>{memoryKicker(m).toUpperCase()}</T>
-      </View>
+      <Svg pointerEvents="none" style={s.wave} width={width} height={height * 0.22} viewBox="0 0 300 88" preserveAspectRatio="none">
+        <Path fill="#ff8d74" d="M0 0H300V82C252 39 190 45 150 85C128 24 58 -3 0 27Z" />
+      </Svg>
+      <LinearGradientFallback style={[StyleSheet.absoluteFill, { top: '54%' }]} to="rgba(0,0,0,0.76)" />
       <View style={s.label}>
-        <T size={titleSize} weight="bold" numberOfLines={3} style={{ letterSpacing: -0.3, lineHeight: titleSize * 1.18 }} color="#fff">{memoryTitle(m)}</T>
-        <T size={11} color="rgba(242,242,238,0.72)" mono>{m.assets.length} {m.assets.length === 1 ? 'bilde' : 'bilder'}</T>
+        <T size={size} weight="bold" numberOfLines={3} style={s.caption} color="#fff">{title}</T>
+        {subtitle ? <T size={size} weight="bold" numberOfLines={2} style={s.caption} color="#fff">{subtitle}</T> : null}
       </View>
     </Pressable>
   );
@@ -136,10 +125,10 @@ export function Memories() {
 }
 
 const s = StyleSheet.create({
-  card: { borderRadius: 22, overflow: 'hidden', backgroundColor: colors.card2, borderWidth: 1, borderColor: colors.line },
-  kicker: { position: 'absolute', top: 12, left: 14, right: 14, flexDirection: 'row', alignItems: 'center', gap: 5 },
-  kickerText: { fontFamily: fonts.monoMedium, fontSize: 10, letterSpacing: 1.4, color: 'rgba(255,255,255,0.86)' },
-  label: { position: 'absolute', left: 14, right: 14, bottom: 14, gap: 4 },
+  card: { borderRadius: 26, overflow: 'hidden', backgroundColor: colors.card2 },
+  wave: { position: 'absolute', top: 0, left: 0 },
+  label: { position: 'absolute', left: 10, right: 10, bottom: 12, gap: 1 },
+  caption: { textAlign: 'center', letterSpacing: -0.2, textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 3 },
   arrow: {
     position: 'absolute', width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(27,27,29,0.92)', borderWidth: 1, borderColor: colors.lineStrong,

@@ -1,7 +1,7 @@
 import type { useBackupPanel } from './BackupPanel';
 import { useFarger } from '../Palett';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { FlatList, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type ViewStyle } from 'react-native';
+import { FlatList, PixelRatio, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedRef, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { Pressable } from './Trykk';
@@ -11,16 +11,17 @@ import { useColumns, type Rutenettvalg } from '../grid';
 import { grupperBilder, gruppeNokkel, periodeEtikett, radplan, velgUtvalgte, type Utforming } from '../utforming';
 import { Glass } from './Glass';
 import { select, setViewerList, settHeroKilde, useAlleValgt, useErValgt, useVelgModus, type HeroRect } from '../store';
-import { synligeRader, ankerFor, anslattHoyde, forsteRad, lagPosisjon, manedsvindu, posisjonFor, type Anker } from '../rulling';
+import { sporStart, synligeRader, ankerFor, anslattHoyde, forsteRad, lagPosisjon, manedsvindu, posisjonFor, type Anker } from '../rulling';
 import type { TreffRad } from '../draVelg';
 import { useDraVelg } from './DraVelg';
 import { colors, oppsett, space, WIDE } from '../theme';
-import type { Asset } from '../types';
+import type { Asset, TimelinePreview } from '../types';
 import { FastScroller, RAIL_W, type ScrollMark } from './FastScroller';
 import { Icon } from './Icon';
 import { androidOppsett, ipadOppsettMulig, useBottomInset } from './layout';
 import { PinchGrid } from './PinchGrid';
-import { Thumb } from './Thumb';
+import { Image } from 'expo-image';
+import { AssetImage, Thumb } from './Thumb';
 import { T } from './ui';
 
 // Rutenettet med bilder, gruppert på måned og dag, som tidslinjen i Bilder-fanen.
@@ -44,6 +45,7 @@ export interface GridBucket {
   key: string; // «2026-11»
   count: number;
   assets?: Asset[];
+  previews?: TimelinePreview[];
 }
 
 // `periode` er teksten i datopillen øverst på nettbrett («1.–7. des. 2025») når raden står øverst.
@@ -54,7 +56,7 @@ type Row =
   | { kind: 'assets'; key: string; assets: Asset[]; h: number; periode?: string }
   /** Nettbrett med «Utvalgte bilder»: en stor rute (2 × 2) og to rader med små ved siden av. */
   | { kind: 'blokk'; key: string; label: string; ids: string[]; stor: Asset; side: 'v' | 'h'; sma: Asset[]; h: number; periode?: string }
-  | { kind: 'placeholder'; key: string; bucket: string; h: number; periode?: string }
+  | { kind: 'placeholder'; previews?: TimelinePreview[]; key: string; bucket: string; h: number; periode?: string }
   | { kind: 'bottom'; key: string; h: number; periode?: string };
 
 /** En dag (eller en del av en dag) på en linje. `label` er tom når dagen fortsetter fra linja over. */
@@ -76,6 +78,7 @@ const MONTH_H = 62;
 const DAY_H = 40;
 /** Mellomrom mellom to dager på samme linje. */
 const SEG_GAP = 14;
+const TILE_GAP = PixelRatio.roundToNearestPixel(1.5);
 
 // Ved lukking trenger vi bare rutene på skjermen. Dra for å velge bruker hele listen.
 function treffRader(f: { rows: Row[]; offsets: number[]; marg: number; width: number; cell: number }, fra: number, til: number) {
@@ -185,6 +188,7 @@ export function PhotoGrid({ panel, buckets, lastVindu, top, topHeight = 0, group
   const rulleY = useSharedValue(0);
   const sporAndel = useSharedValue(-1);
   const drarSpor = useRef(false);
+  const grepAndel = useRef(0);
   const pos = useRef<Posisjon | null>(null);
   if (!pos.current) pos.current = lagPosisjon();
   const harTopp = Boolean(top);
@@ -215,8 +219,11 @@ export function PhotoGrid({ panel, buckets, lastVindu, top, topHeight = 0, group
         const h = anslattHoyde(b.count, cols, cell, DAY_H, perDag, width < WIDE);
         // En lang måned må ha synlige ruter også midt i måneden.
         const steg = Math.max(1, height);
+        const plass = Math.min(cols * Math.ceil(steg / cell), 80);
         for (let start = 0; start < h; start += steg) {
-          rows.push({ kind: 'placeholder', key: `p${b.key}-${start}`, bucket: b.key, h: Math.min(steg, h - start), periode: mndPeriode });
+          const fra = sporStart(b.previews?.length ?? 0, plass, start, h, steg);
+          const previews = b.previews?.slice(fra, fra + plass);
+          rows.push({ kind: 'placeholder', previews, key: `p${b.key}-${start}`, bucket: b.key, h: Math.min(steg, h - start), periode: mndPeriode });
         }
         y += h;
         continue;
@@ -356,17 +363,17 @@ export function PhotoGrid({ panel, buckets, lastVindu, top, topHeight = 0, group
         // Den store ruta (utvalgt bilde) står to ganger etter hverandre: to ruter bred og høy.
         const stor = d.ids[k + 1] === id;
         const side = stor ? rute * 2 : rute;
-        const x = flatePos.current.x + d.x + k * rute + 1;
-        const y = flatePos.current.y + r.y + r.topp - start + 1;
+        const x = flatePos.current.x + d.x + k * rute + TILE_GAP / 2;
+        const y = flatePos.current.y + r.y + r.topp - start + TILE_GAP / 2;
         // Ruta må synes, ellers glir bildet bare ut.
         if (y + side < flatePos.current.y || y > flatePos.current.y + f.height) return null;
-        return { x, y, w: side - 2, h: side - 2 };
+        return { x, y, w: side - TILE_GAP, h: side - TILE_GAP };
       }
     }
     return null;
   };
 
-  const renderItem = useCallback(({ item }: { item: Row }) => {
+  const renderItem = useCallback(({ item, spor }: { item: Row; spor?: boolean }) => {
     switch (item.kind) {
       case 'top':
         return <View style={{ height: panel ? undefined : item.h, backgroundColor: colors.bg }}>{top}</View>;
@@ -429,10 +436,22 @@ export function PhotoGrid({ panel, buckets, lastVindu, top, topHeight = 0, group
           </View>
         );
       case 'placeholder':
+        // Bare den synlige forhåndsvisningen skal be om miniatyrer, ikke hele FlatList-vinduet.
+        if (spor && item.previews?.length) return (
+          <View style={[s.row, { height: item.h, paddingHorizontal: marg, flexDirection: 'row', flexWrap: 'wrap', overflow: 'hidden' }]}>
+            {item.previews.map(a => (
+              <View key={a.id} style={{ width: cell, height: cell, padding: TILE_GAP / 2 }}>
+                {a.thumbhash
+                  ? <Image source={{ thumbhash: a.thumbhash }} contentFit="cover" style={{ flex: 1 }} />
+                  : <AssetImage id={a.id} direkte />}
+              </View>
+            ))}
+          </View>
+        );
         return (
           <View style={[s.row, { height: item.h, paddingTop: groupByDay ? DAY_H : 0, paddingHorizontal: marg, flexDirection: 'row', flexWrap: 'wrap', overflow: 'hidden' }]}>
             {Array.from({ length: Math.min(cols * Math.ceil(Math.min(item.h, height) / cell), 80) }).map((_, i) => (
-              <View key={i} style={{ width: cell, height: cell, padding: 1 }}><View style={{ flex: 1, backgroundColor: colors.card }} /></View>
+              <View key={i} style={{ width: cell, height: cell, padding: TILE_GAP / 2 }}><View style={{ flex: 1, backgroundColor: colors.card }} /></View>
             ))}
           </View>
         );
@@ -489,7 +508,12 @@ export function PhotoGrid({ panel, buckets, lastVindu, top, topHeight = 0, group
   useLayoutEffect(() => {
     const f = forrige.current;
     forrige.current = { marks, total };
-    if (drarSpor.current || (f.marks === marks && f.total === total)) return;
+    if (drarSpor.current) {
+      // Når en måned får nøyaktig høyde, må også et stillestående grep beholde andelen.
+      pos.current!.set(grepAndel.current * Math.max(0, total - height));
+      return;
+    }
+    if (f.marks === marks && f.total === total) return;
     const a = anker.current;
     if (!a) return;
     const y = posisjonFor(marks, total, height, a);
@@ -521,7 +545,9 @@ export function PhotoGrid({ panel, buckets, lastVindu, top, topHeight = 0, group
     loadVisible(y);
   }, [marks, total, loadVisible]);
 
-  // La den ferdigtegnede listen ligge mens vi viser målradene. Flytt listen én gang ved slipp.
+  // Følg grepet med listen også under draget. Begrens dyre hopp i FlatList,
+  // mens forhåndsvisningen følger alle posisjonene fra håndtaket.
+  const sistHopp = useRef(0);
   const sporRef = useRef({ seek, total, height, loadVisible });
   sporRef.current = { seek, total, height, loadVisible };
   const sporFlyttet = useCallback((andel: number, slutt: boolean) => {
@@ -529,17 +555,25 @@ export function PhotoGrid({ panel, buckets, lastVindu, top, topHeight = 0, group
     const y = andel * Math.max(0, f.total - f.height);
     if (!slutt && !drarSpor.current) {
       clearTimeout(hoppSlutt.current);
+      sistHopp.current = 0;
       setHopper(true);
     }
+    grepAndel.current = andel;
     drarSpor.current = !slutt;
     if (slutt) {
       f.seek(y);
       return;
     }
     pos.current!.set(y);
-    if (Math.abs(y - sistLastet.current) > f.height / 4) {
+    const delta = y - sistLastet.current;
+    if (Math.abs(delta) > f.height / 4) {
       sistLastet.current = y;
-      f.loadVisible(y);
+      f.loadVisible(y, Math.sign(delta));
+    }
+    const naa = Date.now();
+    if (naa - sistHopp.current >= 120 || andel === 0 || andel === 1) {
+      sistHopp.current = naa;
+      list.current?.scrollToOffset({ offset: y, animated: false });
     }
   }, []);
   const visSpor = scroller && buckets.length > 1 && (rail || total > height * 1.5);
@@ -622,7 +656,7 @@ export function PhotoGrid({ panel, buckets, lastVindu, top, topHeight = 0, group
 const ValgRute = memo(function ValgRute({ asset, size, stor, onPress }: { asset: Asset; size: number; stor?: boolean; onPress: (a: Asset) => void }) {
   const selecting = useVelgModus();
   const selected = useErValgt(asset.id);
-  return <Thumb asset={asset} size={size} stor={stor} selecting={selecting} selected={selected} onPress={onPress} />;
+  return <Thumb asset={asset} size={size} gap={TILE_GAP} stor={stor} selecting={selecting} selected={selected} onPress={onPress} />;
 });
 
 /** Haken ved datoen: velg eller fjern hele dagen. Følger selv med på valget. */
@@ -669,23 +703,18 @@ function DatoPille({ pos, rows, offsets, fra }: { pos: Posisjon; rows: Row[]; of
 /** Årsfeltet, som er det eneste som tegnes på nytt når du ruller. */
 // En egen abonnent holder resten av tidslinjen i ro. Bruk samme bilder, utsnitt og cache som listen.
 function SporBilder({ pos, rows, offsets, height, tegn }: {
-  pos: Posisjon; rows: Row[]; offsets: number[]; height: number; tegn: (p: { item: Row }) => ReactNode;
+  pos: Posisjon; rows: Row[]; offsets: number[]; height: number; tegn: (p: { item: Row; spor: boolean }) => ReactNode;
 }) {
   const y = useRulleY(pos);
   const synlige = synligeRader(offsets, y, height);
   if (synlige.some(i => rows[i].kind === 'top')) return null;
-  const bilder = synlige.some(i => ['line', 'assets', 'blokk'].includes(rows[i].kind));
   return (
-    <View pointerEvents="none" accessibilityElementsHidden style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
-      {bilder ? synlige.map(i => (
+    <View pointerEvents="none" accessibilityElementsHidden style={[StyleSheet.absoluteFill, s.row, { overflow: 'hidden' }]}>
+      {synlige.map(i => (
         <View key={rows[i].key} style={{ position: 'absolute', top: offsets[i] - y, left: 0, right: 0 }}>
-          {tegn({ item: rows[i] })}
+          {tegn({ item: rows[i], spor: true })}
         </View>
-      )) : (
-        <View style={{ alignSelf: 'center', marginTop: 16, padding: 10, borderRadius: 20, backgroundColor: colors.card }}>
-          <T size={13}>Henter bilder …</T>
-        </View>
-      )}
+      ))}
     </View>
   );
 }
@@ -701,7 +730,7 @@ function Ruter({ cols, cell, height, left, right }: { cols: number; cell: number
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { left, right, flexDirection: 'row', flexWrap: 'wrap', overflow: 'hidden', backgroundColor: colors.bg }]}>
       {Array.from({ length: Math.min(n, 400) }).map((_, i) => (
-        <View key={i} style={{ width: cell, height: cell, padding: 1 }}><View style={{ flex: 1, backgroundColor: colors.card }} /></View>
+        <View key={i} style={{ width: cell, height: cell, padding: TILE_GAP / 2 }}><View style={{ flex: 1, backgroundColor: colors.card }} /></View>
       ))}
     </View>
   );

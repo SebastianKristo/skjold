@@ -330,7 +330,7 @@ function MobilGrep({ spor, bane, maks, label, start, stopp, uiY }: {
       if (del === andel.value) return;
       andel.value = del;
       const naa = Date.now();
-      if (naa - sist.value >= 32) {
+      if (del === 0 || del === 1 || naa - sist.value >= 32) {
         sist.value = naa;
         runOnJS(flytt)(del, false);
       }

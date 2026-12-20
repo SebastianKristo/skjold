@@ -149,3 +149,11 @@ export function synligeRader(offsets: readonly number[], y: number, hoyde: numbe
   }
   return synlige;
 }
+
+// For en lang måned fordeles utsnittene over utvalget fra serveren.
+// Første og siste skjerm skal nå henholdsvis første og siste forhåndsbilde.
+export function sporStart(antall: number, plass: number, start: number, lengde: number, steg: number) {
+  const siste = Math.max(0, Math.ceil(lengde / steg) - 1);
+  if (!siste || antall <= plass) return 0;
+  return Math.round((antall - plass) * Math.min(1, Math.max(0, start / steg / siste)));
+}

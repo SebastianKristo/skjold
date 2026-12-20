@@ -27,6 +27,20 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'hurtigrulling',
+    versjon: '0.2.23',
+    tittel: 'Bla gjennom årene',
+    tekst: 'Bilderutenettet følger håndtaket begge veier. Med en oppdatert server får du forhåndsbilder mens resten av måneden lastes.',
+    illustrasjon: 'merke',
+  },
+  {
+    id: 'minnekort',
+    versjon: '0.2.22',
+    tittel: 'Nytt utseende på minner',
+    tekst: 'Bildene fyller hele minnekortet. Tittelen står midtstilt nederst, med en korallfarget bølge øverst. Bildene i rutenettet ligger litt tettere.',
+    illustrasjon: 'merke',
+  },
+  {
     id: 'motivsok',
     versjon: '0.2.21',
     tittel: 'Søk med navn og motiv',

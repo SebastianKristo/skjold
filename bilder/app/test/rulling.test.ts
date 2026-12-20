@@ -1,7 +1,7 @@
 // Tester for rullingen i tidslinjen (anker, anslag og én oppdatering per frame). Kjøres med npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { synligeRader, draAndel, grepForskyvning, ankerFor, anslattHoyde, forsteRad, lagFrameKo, lagPosisjon, manedsvindu, merkeVed, posisjonFor } from '../src/rulling.ts';
+import { sporStart, synligeRader, draAndel, grepForskyvning, ankerFor, anslattHoyde, forsteRad, lagFrameKo, lagPosisjon, manedsvindu, merkeVed, posisjonFor } from '../src/rulling.ts';
 
 const merker = [{ key: '2026-11', y: 100 }, { key: '2026-10', y: 600 }, { key: '2026-09', y: 1600 }];
 
@@ -141,4 +141,11 @@ test('rulling prioriterer synlige måneder og skifter retning uten å miste nabo
   const liste = Array.from({ length: 10 }, (_, i) => ({ key: String(i), y: i * 100 }));
   assert.deepEqual(manedsvindu(liste, 420, 95, 1), ['4', '5', '6', '7', '8', '3']);
   assert.deepEqual(manedsvindu(liste, 420, 95, -1), ['4', '5', '3', '2', '1', '6']);
+});
+
+test('hurtigrulling viser samme utsnitt på vei ned og opp, også i siste del av en måned', () => {
+  const nedOgOpp = [0, 600, 1200, 600, 0].map(y => sporStart(36, 18, y, 1500, 600));
+  assert.deepEqual(nedOgOpp, [0, 9, 18, 9, 0]);
+  assert.equal(sporStart(2, 18, 0, 100, 600), 0);
+  assert.equal(sporStart(0, 18, 600, 1300, 600), 0);
 });
