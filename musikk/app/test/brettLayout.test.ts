@@ -2,17 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { podkastOmslag, panelRom, androidFaneSti, androidLayout, faneVisning, padPanel, quickGrid } from '../src/brettLayout.ts';
 
-test('Fold har tre rader med tre omslag på begge skjermer', () => {
-  for (const width of [320, 411, 599, 600, 750, 832, 899]) {
+test('Fold viser to kompakte rader på innsiden og 3 × 3 på fronten', () => {
+  for (const [width, columns] of [[320, 3], [411, 3], [599, 3], [600, 4], [750, 5], [832, 6], [899, 6]] as const) {
     const { navHeight, contentWidth, railWidth } = androidLayout(width, 900, 8, 4, false);
     assert.equal(railWidth, width >= 600 ? 96 : 0);
     assert.equal(navHeight, width >= 600 ? 0 : 68);
     assert.equal(contentWidth + railWidth + 12, width);
-    const grid = quickGrid(contentWidth, true, false);
-    assert.equal(grid.rowsPer, 3);
-    assert.equal(grid.pageWidth, grid.tile * 3 + grid.gap * 2);
+    const grid = quickGrid(contentWidth, true, railWidth > 0);
+    assert.equal(grid.rowsPer, railWidth ? 2 : 3);
+    assert.equal(grid.columns, columns);
+    if (railWidth) assert.ok(grid.tile * 2 + grid.gap < 280);
+    assert.equal(grid.pageWidth, grid.tile * grid.columns + grid.gap * (grid.columns - 1));
     assert.ok(grid.pageWidth + 32 <= contentWidth);
-    assert.ok(grid.pageWidth + 35 > contentWidth);
+    assert.ok(grid.pageWidth + 32 + grid.columns > contentWidth);
   }
   assert.equal(quickGrid(980, false, true).rowsPer, 2);
 });

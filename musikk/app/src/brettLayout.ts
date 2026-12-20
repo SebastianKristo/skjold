@@ -19,12 +19,13 @@ export function faneVisning(width: number, fontScale: number) {
 }
 
 export function quickGrid(width: number, android: boolean, wide: boolean) {
-  const compact = wide && !android;
-  const rowsPer = compact ? 2 : 3;
+  const rowsPer = wide ? 2 : 3;
   const gap = 6;
-  // Hele piksler så avrunding aldri skyver tredje omslag utenfor siden.
-  const tile = Math.max(1, Math.floor(Math.min(compact ? 150 : android ? 300 : 200, (width - 32 - gap * 2) / 3)));
-  return { rowsPer, gap, tile, pageWidth: tile * 3 + gap * 2 };
+  // Med sidemeny gir vi bredden til flere omslag i stedet for høyere rader.
+  const columns = android && wide ? Math.max(4, Math.round((width - 32 + gap) / 126)) : 3;
+  const available = (width - 32 - gap * (columns - 1)) / columns;
+  const tile = Math.max(1, Math.floor(Math.min(android ? 300 : wide ? 150 : 200, available)));
+  return { columns, rowsPer, gap, tile, pageWidth: tile * columns + gap * (columns - 1) };
 }
 
 // De delte rutene finnes i flere stabler. Velg fanens egen rot eksplisitt.

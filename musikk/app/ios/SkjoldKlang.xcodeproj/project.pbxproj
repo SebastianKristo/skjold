@@ -395,7 +395,7 @@
 					"@executable_path/Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 13.4;
-				MARKETING_VERSION = 0.3.41;
+				MARKETING_VERSION = 0.3.43;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -437,7 +437,7 @@
 					"@executable_path/Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 13.4;
-				MARKETING_VERSION = 0.3.41;
+				MARKETING_VERSION = 0.3.43;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -619,7 +619,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				CURRENT_PROJECT_VERSION = 1;
-				MARKETING_VERSION = 0.3.41;
+				MARKETING_VERSION = 0.3.43;
 				GENERATE_INFOPLIST_FILE = NO;
 				SDKROOT = iphoneos;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -641,7 +641,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				CURRENT_PROJECT_VERSION = 1;
-				MARKETING_VERSION = 0.3.41;
+				MARKETING_VERSION = 0.3.43;
 				GENERATE_INFOPLIST_FILE = NO;
 				SDKROOT = iphoneos;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -663,7 +663,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.3.41;
+				MARKETING_VERSION = 0.3.43;
 				PRODUCT_BUNDLE_IDENTIFIER = no.kristo.skjold.musikk.watchkitapp;
 				PRODUCT_NAME = SkjoldWatch;
 				SDKROOT = watchos;
@@ -691,7 +691,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.3.41;
+				MARKETING_VERSION = 0.3.43;
 				PRODUCT_BUNDLE_IDENTIFIER = no.kristo.skjold.musikk.watchkitapp;
 				PRODUCT_NAME = SkjoldWatch;
 				SDKROOT = watchos;
