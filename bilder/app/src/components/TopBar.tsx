@@ -14,6 +14,7 @@ import { AppvelgerKnapp, type AppvelgerSvar } from './Appvelger';
 import { GlassTrykk } from './Glass';
 import { Icon } from './Icon';
 import { Wordmark } from './Brand';
+import { BackupProfil } from './BackupProfil';
 import { MeAvatar } from './SkjoldRing';
 import { T } from './ui';
 
@@ -49,9 +50,9 @@ export function TopBar({ sidemeny = false }: { sidemeny?: boolean }) {
       ) : null}
       <Notifications />
       <AppvelgerKnapp hent={hentApper} skrift={SKRIFT} størrelse={oppsett.stripeKnapp} />
-      <Pressable onPress={() => router.navigate('/innstillinger' as never)} accessibilityRole="button" accessibilityLabel="Innstillinger og konto" style={{ marginLeft: space.xs }}>
+      {sidemeny ? <BackupProfil size={oppsett.stripeKnapp} /> : <Pressable onPress={() => router.navigate('/innstillinger' as never)} accessibilityRole="button" accessibilityLabel="Innstillinger og konto" style={{ marginLeft: space.xs }}>
         <MeAvatar size={oppsett.stripeKnapp} background={colors.bgDeep} />
-      </Pressable>
+      </Pressable>}
     </View>
   );
 }
