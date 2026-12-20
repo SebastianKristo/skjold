@@ -90,7 +90,13 @@ export function Toppfelt(p: ToppfeltProps) {
   const faner = <FaneKapsel faner={p.faner} onPanel={p.onPanel} />;
   return (
     <View pointerEvents="box-none" style={{ height: hoyde, zIndex: 20, marginBottom: p.bibliotek ? -hoyde : 0 }}>
-      {p.bibliotek && <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.94)', 'rgba(0,0,0,0.66)', 'transparent']} locations={[0,0.68,1]} style={[StyleSheet.absoluteFill, { bottom: -16 }]} />}
+      {/* Samme bakgrunn som bak statuslinjen, også når bilder ruller under toppfeltet. */}
+      {p.bibliotek && (
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { bottom: -16, borderTopWidth: 8, borderTopColor: colors.bg }]}>
+          <LinearGradient colors={[colors.bg, rgba(colors.bg, 0.66), rgba(colors.bg, 0)]}
+            locations={[0, 0.65, 1]} style={{ flex: 1 }} />
+        </View>
+      )}
       <View pointerEvents="box-none" style={{ height: 72, paddingHorizontal: FILER.marg, flexDirection: 'row', alignItems: 'center' }}>
         <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           {p.kanTilbake || p.kanFrem ? (
@@ -184,7 +190,7 @@ function FaneKapsel({ faner, onPanel }: { faner: Fane[] | null; onPanel: () => v
         {liste.map((f) => (
           <Pressable key={f.id} hitSlop={{ top: 4, bottom: 4 }} onPress={f.onPress} disabled={!aktiv} trykk={!hasLiquidGlass} accessibilityRole="tab" accessibilityState={{ selected: f.on }} accessibilityLabel={f.label}
             style={[{ height: k - 8, paddingHorizontal: 16, borderRadius: (k - 8) / 2 }, midt, f.on && { backgroundColor: rgba(colors.bgDeep, 0.62) }]}>
-            <T size={17} style={[knappTekst, f.on && { fontWeight: '700' }]} weight={f.on ? 'bold' : 'semibold'} color={f.on ? '#20adff' : colors.text} numberOfLines={1}>{f.label}</T>
+            <T size={17} style={[knappTekst, f.on && { fontWeight: '700' }]} weight={f.on ? 'bold' : 'semibold'} color={f.on ? colors.accent : colors.text} numberOfLines={1}>{f.label}</T>
           </Pressable>
         ))}
       </Animated.View>
@@ -373,14 +379,14 @@ export function PanelRad({ ikon, venstre, tekst, valgt = false, onPress, hoyre, 
       accessibilityLabel={tekst}
       style={(st) => [
         { flexDirection: 'row', alignItems: 'center', gap: FILER.ikonTekst, height: FILER.rad, paddingHorizontal: FILER.innrykk, borderRadius: FILER.rad / 2 },
-        valgt && { backgroundColor: colors.accentSoft },
+        valgt && { backgroundColor: rgba(colors.bgDeep, 0.62) },
         !valgt && ((st as { hovered?: boolean }).hovered || st.pressed) && { backgroundColor: holdFyll() },
       ]}
     >
       <View style={[{ width: FILER.ikon }, midt]}>
         {venstre ?? (ikon ? <PanelSymbol navn={ikon} /> : null)}
       </View>
-      <T size={17} weight={valgt ? 'semibold' : 'medium'} color={valgt ? colors.accentLight : colors.accent} numberOfLines={1} style={{ flex: 1, fontFamily: systemFont, fontWeight: valgt ? '600' : '500' }}>{tekst}</T>
+      <T size={17} weight={valgt ? 'semibold' : 'medium'} color={colors.accent} numberOfLines={1} style={{ flex: 1, fontFamily: systemFont, fontWeight: valgt ? '600' : '500' }}>{tekst}</T>
       {hoyre}
     </Pressable>
   );
