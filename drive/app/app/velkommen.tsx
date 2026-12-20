@@ -1,3 +1,4 @@
+import { DemoMeny } from '../src/DemoMeny';
 import { fjordLayout } from '../src/oppsett/fjordLayout';
 import { useState } from 'react';
 import { Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -49,6 +50,7 @@ export default function Welcome() {
               <View style={meny && { gap: 12 }}>
                 <RKnapp aksent={R.gull} variant="skjold" tittel="Logg inn med Skjold" onPress={() => loggInn()} />
                 {meny ? <>
+                  <DemoMeny direkte />
                   <RKnapp aksent={R.gull} variant="sekundaer" tittel="Kom i gang med egen server" onPress={() => router.push('/login')} />
                   <Pressable accessibilityRole="button" onPress={() => loggInn('reset')} style={s.lenke}>
                     <RT vekt="semibold" color={R.gull}>Glemt passordet?</RT>

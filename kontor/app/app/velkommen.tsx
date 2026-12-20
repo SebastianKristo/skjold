@@ -1,3 +1,4 @@
+import { DemoMeny } from '../src/DemoMeny';
 import { FjordValg, FjordPanel, fjordBrett } from '../src/components/Fjord';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
@@ -62,6 +63,7 @@ export default function Velkommen() {
                 <Knapp variant="flate" tittel="Bruk serveradresse" ikon={<Ikon navn="server" size={19} />} onPress={() => router.push('/login')} />
               </View>
               <T size={12} color={colors.faint} style={{ marginTop: 22, textAlign: bred ? 'left' : 'center' }}>{VARIANT.navn} · bygger på Collabora Online og LibreOffice · MIT-lisens</T>
+              <DemoMeny />
             </FjordPanel>
           </View>
         </View>

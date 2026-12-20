@@ -1,3 +1,4 @@
+import { DemoMeny } from '../src/DemoMeny';
 import { FjordValg } from '../src/components/Fjord';
 import { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
@@ -242,5 +243,5 @@ export default function Login() {
 
   // Tilbake fra innloggingen går til «Finn serveren din» (bare når det finnes noe å bytte til).
   const tilbake = step === 'login' || step === 'setup' ? (web && api.defaultUrl() ? undefined : toServer) : undefined;
-  return <RadarSkjerm aksent={AKSENT} tilbake={tilbake}>{panel}</RadarSkjerm>;
+  return <RadarSkjerm aksent={AKSENT} tilbake={tilbake}><View>{panel}{(step === 'login' || step === 'server') && <DemoMeny />}</View></RadarSkjerm>;
 }

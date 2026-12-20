@@ -1,3 +1,4 @@
+import { DemoMeny } from '../src/DemoMeny';
 import { FjordBakgrunn, FjordValg, FjordPanel, fjordBrett } from '../src/components/Fjord';
 import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
@@ -165,7 +166,7 @@ export default function Login() {
           {ingress ? <T size={15} color={colors.dim} style={{ marginTop: 8, lineHeight: 22 }}>{ingress}</T> : null}
         </View>
         <View style={{ alignSelf: 'center', width: bred ? felt : Math.min(width - 48, 480), marginTop: bred ? 0 : 24 }}>
-          <FjordPanel polstring={polstring}>{skjema}</FjordPanel>
+          <FjordPanel polstring={polstring}>{skjema}<DemoMeny /></FjordPanel>
         </View>
         </View>
       </ScrollView>
