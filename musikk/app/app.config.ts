@@ -48,7 +48,7 @@ const config: ExpoConfig = {
   name: 'Skjold Musikk',
   slug: 'skjold-klang',
   scheme: 'skjoldklang',
-  version: '0.3.34',
+  version: '0.3.35',
   extra: { musikkFcm: !!process.env.MUSIKK_GOOGLE_SERVICES_FILE },
   orientation: 'default',
   icon: './assets/icon.png',

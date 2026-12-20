@@ -37,6 +37,7 @@ export interface MenuState {
   seed?: string;
   /** Opptil tre store fliser øverst. */
   quick?: MenuAction[];
+  quickStyle?: 'tiles';
   /** Knapp ved tittelen (f.eks. hjerte for favoritt). */
   headerAction?: { icon: IconName; label: string; active?: boolean; onPress: () => void };
   actions: MenuAction[];
@@ -250,7 +251,7 @@ export function MenuHost() {
               <View style={s.quick}>
                 {shown.quick.map((a) => (
                   <Pressable key={a.text} onPress={() => run(a)} style={({ pressed }) => [{ flex: 1, alignItems: 'center', gap: 8 }, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={a.text}>
-                    <View style={Platform.OS === 'android' ? s.snarvei : s.tile}>{a.icon ? <Icon name={a.icon} size={26} color={a.active ? colors.accent : colors.text} /> : null}</View>
+                    <View style={Platform.OS === 'android' && shown.quickStyle !== 'tiles' ? s.snarvei : s.tile}>{a.icon ? <Icon name={a.icon} size={26} color={a.active ? colors.accent : colors.text} /> : null}</View>
                     <T size={14} weight="bold" numberOfLines={2} style={{ textAlign: 'center' }}>{a.text}</T>
                   </Pressable>
                 ))}
