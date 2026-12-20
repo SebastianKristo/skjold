@@ -7,15 +7,20 @@ struct CatalogHit: Identifiable {
     let title: String, poster: String?, art: String?, summary: String?, meta: String, label: String
     let series: Bool, externalId: Int, status: ArrStatus
 
+    let year: Int?, rating: Double?, runtime: Int?, genres: [String]
+    let libraryItemId: String?
+
     init(_ target: ArrRequestTarget) {
-        let year: Int?, rating: Double?, runtime: Int?, genres: [String], partial: Bool
+        let partial: Bool
         switch target {
         case .movie(let m):
+            libraryItemId = m.libraryItemId.flatMap { $0.isEmpty ? nil : $0 }
             monitored = m.monitored
             upcoming = m.upcoming && m.status != .available && !m.status.isActive
             (title, poster, art, summary, series, externalId, status) = (m.title, m.posterUrl, m.fanartUrl, m.overview, false, m.tmdbId, m.status)
             (year, rating, runtime, genres, partial) = (m.year, m.rating, m.runtime, m.genres, false)
         case .show(let s):
+            libraryItemId = s.libraryItemId.flatMap { $0.isEmpty ? nil : $0 }
             monitored = s.monitored
             upcoming = s.upcoming && s.status != .available && !s.status.isActive
             (title, poster, art, summary, series, externalId, status) = (s.title, s.posterUrl, s.fanartUrl, s.overview, true, s.tvdbId, s.status)
@@ -74,7 +79,12 @@ struct CatalogSheet: View {
     @State private var selected: Int?
     @State private var choice: DownloadChoice?
     @State private var episode: Int?
-    @State private var artworkColor = Theme.background
+    #if os(iOS)
+    @State private var tintField: TintField?
+    @State private var libraryItem: ItemSummary?
+    @State private var showLibraryItem = false
+    @State private var logo: UIImage?
+    #endif
     @State private var showTransfers = false
     @State private var compactArtwork = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -116,25 +126,52 @@ struct CatalogSheet: View {
             }
         }
         .background {
-            if PhoneMetrics.isPhone { artworkColor.ignoresSafeArea() }
-            else { LinearGradient(colors: [.black, Color(red: 0.29, green: 0.12, blue: 0.07), .black], startPoint: .topLeading, endPoint: .bottomTrailing) }
+            if PhoneMetrics.isPhone {
+                #if os(iOS)
+                PadTintBackground(field: tintField)
+                #endif
+            } else {
+                LinearGradient(colors: [.black, Color(red: 0.29, green: 0.12, blue: 0.07), .black], startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
         }
         .overlay(alignment: .top) {
             HStack {
-                Button { dismiss() } label: { headerIcon("chevron.left") }.accessibilityLabel("Tilbake")
-                Spacer()
                 if PhoneMetrics.isPhone {
-                    Button { showTransfers = true } label: { headerIcon("arrow.down.circle") }
-                        .accessibilityLabel("Vis overføringer i qBittorrent")
+                    #if os(iOS)
+                    PhoneDetailCircleButton(symbol: "chevron.left", label: "Tilbake") { dismiss() }
+                    Spacer()
+                    PhoneDetailCircleButton(symbol: "arrow.down.circle", label: "Vis overføringer i qBittorrent") {
+                        showTransfers = true
+                    }
+                    #endif
+                } else {
+                    Button { dismiss() } label: { headerIcon("chevron.left") }.accessibilityLabel("Tilbake")
+                    Spacer()
                 }
             }.buttonStyle(.plain).padding(16)
         }
         .sheet(isPresented: $showTransfers) { TorrentList().environment(model) }
-        .task(id: hit.id) {
-            if PhoneMetrics.isPhone, let color = await ArtworkTint.color(for: artworkURL), !Task.isCancelled {
-                artworkColor = color
+        #if os(iOS)
+        .sheet(isPresented: $showLibraryItem) {
+            if let id = hit.libraryItemId {
+                TabRoot { DetailView(itemId: id) }.environment(model)
             }
         }
+        .task(id: hit.libraryItemId) {
+            guard PhoneMetrics.isPhone, let id = hit.libraryItemId,
+                  let item = try? await model.api.item(id), !Task.isCancelled else { return }
+            libraryItem = item.summary
+            if let url = model.api.imageURL(item.logoUrl, width: ImageWidth.logo),
+               let image = await ImagePipeline.shared.image(for: url), !Task.isCancelled {
+                logo = image
+            }
+        }
+        .task(id: artworkURL) {
+            guard PhoneMetrics.isPhone, let palette = await ArtworkTint.palette(for: artworkURL),
+                  let image = await ArtworkTint.field(for: palette), !Task.isCancelled else { return }
+            tintField = TintField(palette: palette, image: image)
+        }
+        #endif
         .tint(Theme.accent)
         .preferredColorScheme(.dark)
         .task(id: selected) { if hit.series { await load() } }
@@ -155,7 +192,56 @@ struct CatalogSheet: View {
         #endif
     }
 
-    private var artworkURL: URL? { model.api.imageURL(hit.art ?? hit.poster, width: 1280) }
+    #if os(iOS)
+    private var artworkURL: URL? {
+        model.api.imageURL(libraryItem?.backdropUrl ?? hit.art ?? hit.poster, width: ImageWidth.backdrop)
+    }
+
+    @ViewBuilder private var titleContent: some View {
+        if let logo, !compactArtwork {
+            Image(uiImage: logo).resizable().scaledToFit()
+                .frame(maxWidth: 370, maxHeight: 125, alignment: .bottom)
+        } else {
+            Text(hit.title)
+                .font(compactArtwork ? .title2.bold() : .system(size: 34, weight: .heavy))
+                .multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.7)
+                .shadow(color: .black.opacity(0.35), radius: 10)
+        }
+    }
+
+    private var phoneHero: some View {
+        VStack(spacing: 6) {
+            ZStack(alignment: .bottom) {
+                PhoneDetailArtwork(url: artworkURL, height: compactArtwork ? 152 : 400)
+                Group {
+                    if hit.libraryItemId != nil {
+                        Button { showLibraryItem = true } label: {
+                            titleContent.frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .skjoldPlainButton()
+                        .accessibilityLabel(hit.title)
+                        .accessibilityHint("Åpner i biblioteket")
+                    } else {
+                        titleContent
+                    }
+                }
+                .foregroundStyle(.white).padding(.horizontal, 16).padding(.top, 72).padding(.bottom, 8)
+            }
+            HStack(spacing: 9) {
+                if let year = libraryItem?.year ?? hit.year { Text(String(year)) }
+                if let runtime = Format.compactRuntime(libraryItem?.runtime ?? hit.runtime.map { Double($0) }) { Text(runtime) }
+                let genres = libraryItem?.genres ?? hit.genres
+                if !genres.isEmpty { Text(genres.prefix(2).joined(separator: ", ")) }
+                if let age = libraryItem?.officialRating, !age.isEmpty {
+                    Text(age).fontWeight(.semibold).padding(.horizontal, 9).frame(height: 24)
+                        .background(.black.opacity(0.32), in: RoundedRectangle(cornerRadius: 5))
+                }
+            }
+            .font(.system(size: 14.5)).lineLimit(1).minimumScaleFactor(0.85).padding(.horizontal, 16)
+            PhoneDetailRatings(score: libraryItem?.rating ?? hit.rating, criticScore: libraryItem?.criticRating)
+        }
+    }
+    #endif
 
     private func headerIcon(_ name: String) -> some View {
         Image(systemName: name).font(.title3.weight(.medium)).foregroundStyle(.white)
@@ -165,22 +251,10 @@ struct CatalogSheet: View {
 
     private var phoneSummary: some View {
         VStack(spacing: 16) {
-            ZStack(alignment: .bottom) {
-                Color.clear.aspectRatio(compactArtwork ? 2.6 : 1.08, contentMode: .fit)
-                    .overlay { RemoteImage(url: artworkURL, placeholderSymbol: nil) }
-                    .clipped()
-                    .overlay(LinearGradient(stops: [
-                        .init(color: .clear, location: 0.38),
-                        .init(color: artworkColor.opacity(0.65), location: 0.78),
-                        .init(color: artworkColor, location: 1)
-                    ], startPoint: .top, endPoint: .bottom))
-                Text(hit.title).font(compactArtwork ? .title2.bold() : .largeTitle.bold()).multilineTextAlignment(.center)
-                    .shadow(color: .black.opacity(0.55), radius: 6).padding(.horizontal, 16).padding(.top, 80)
-            }
+            #if os(iOS)
+            phoneHero
+            #endif
             VStack(spacing: 10) {
-                if !hit.meta.isEmpty {
-                    Text(hit.meta).font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
-                }
                 HStack(spacing: 12) {
                     Label(hit.series ? "Sonarr" : "Radarr", systemImage: hit.series ? "tv" : "film")
                     Text(hit.label)

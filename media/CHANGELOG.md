@@ -5,6 +5,11 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 20.12.2026
+- Kalenderen på iPhone fremhever én utgivelse med stort bilde og samler resten i kompakte rader med dato og klokkeslett.
+- På iPhone følger ukene fingeren når du sveiper. Sveip ned for hele måneden og opp for uken. Datoene glir bort når du ruller i utgivelsene. Måned og snarveier blir stående. Trykk på en dato for dagens utgivelser. Oransje prikk viser episoder og blå viser filmer.
+- På iPhone står detaljkortet i ro når du drar ned for å lukke. Detaljsider og personsider gjør mindre arbeid under rulling.
+- På iPhone blir Media, Personer og søkefeltet stående øverst mens du blar i treffene.
+- Nedlastinger på iPhone har samme topp som detaljsiden. Trykk på tittelen eller logoen for å åpne filmen eller serien i biblioteket.
 - På iPhone finner du lokale nedlastinger under Profil → Innstillinger → På enheten. Fanen Nedlastinger åpner serverkøen.
 - Nedlastinger på iPhone har samme kompakte topp med servernavn og snarveier som Filmer og Serier.
 - Nedlastingsarket på iPhone bruker farger fra omslaget og samler sesongvalg, interaktivt søk og utgivelser med oppløsningsfiltre.

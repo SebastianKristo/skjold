@@ -85,12 +85,6 @@ struct PersonPage: View {
     @State private var library: PersonLibrary?
     @State private var tab: String?
 
-    /// Navnet midt i toppen vises når navnet på siden er rullet bort.
-    private func updateScrolled(_ distance: CGFloat) {
-        let past = distance > metrics.top + metrics.nameSize * 1.4 - 70
-        if past != scrolled { withAnimation(.easeInOut(duration: 0.2)) { scrolled = past } }
-    }
-
     private var serverName: String { person.serverName ?? model.serverInfo?.name ?? "Skjold" }
 
     var body: some View {
@@ -98,10 +92,10 @@ struct PersonPage: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     AnyView(header)
-                        .background(alignment: .top) {
-                            GeometryReader { geo in
-                                Color.clear.preference(key: PadScrollOffsetKey.self, value: geo.frame(in: .named("personPage")).minY)
-                            }
+                        .onGeometryChange(for: Bool.self) { geo in
+                            -geo.frame(in: .named("personPage")).minY > metrics.top + metrics.nameSize * 1.4 - 70
+                        } action: { past in
+                            withAnimation(.easeInOut(duration: 0.2)) { scrolled = past }
                         }
                     AnyView(sections)
                 }
@@ -118,12 +112,6 @@ struct PersonPage: View {
                 }
             }
             .coordinateSpace(name: "personPage")
-            .onPreferenceChange(PadScrollOffsetKey.self) { offset in
-                // Navnet midt i toppen når navnet på siden er rullet bort (som Plex)
-                updateScrolled(-offset)
-            }
-            // iOS 18 og nyere: rulleposisjonen direkte fra ScrollView (fanger også rulling fra koden)
-            .modifier(ScrollDistanceWatcher { distance in updateScrolled(distance) })
             .task {
                 guard LaunchHook.scrollY > 0 else { return }
                 try? await Task.sleep(for: .milliseconds(900))
@@ -785,22 +773,6 @@ private struct PersonLibrarySheet: View {
             }
         }
         .environment(\.colorScheme, .dark)
-    }
-}
-/// Hvor langt en ScrollView er rullet, fra onScrollGeometryChange (iOS 18+). Eldre iOS bruker preferansen.
-private struct ScrollDistanceWatcher: ViewModifier {
-    let onChange: (CGFloat) -> Void
-
-    func body(content: Content) -> some View {
-        if #available(iOS 18, macOS 15, tvOS 18, *) {
-            content.onScrollGeometryChange(for: CGFloat.self) { geo in
-                geo.contentOffset.y + geo.contentInsets.top
-            } action: { _, distance in
-                onChange(distance)
-            }
-        } else {
-            content
-        }
     }
 }
 #endif

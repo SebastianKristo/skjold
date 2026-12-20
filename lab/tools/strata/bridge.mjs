@@ -1,4 +1,4 @@
-// Skjoldlabs lokale tekstgrensesnitt mot Strata. Kun én eksplisitt LAN-klient.
+// Skjoldlabs lokale grensesnitt mot Strata. Kun én eksplisitt LAN-klient.
 // Ingen innkommende URL, nøkkel eller modell får velge hvor data sendes.
 import http from 'node:http';
 import { isIPv4 } from 'node:net';
@@ -55,7 +55,26 @@ export function translate(body,chat) {
 export function nativeRequest(b) {
   check(b.model===MODEL && b.stream===true);
   check(Array.isArray(b.messages) && b.messages.length>0 && b.messages.length<=512);
+  let count = 0;
+  function part(p) {
+    if (p?.type === 'text' && typeof p.text === 'string') return { type: 'text', text: p.text };
+    const url = p?.image_url?.url;
+    check(p?.type === 'image_url' && typeof url === 'string' && ++count <= 4, 'Bruk inntil fire bilder.');
+    const match = /^data:image\/(jpeg|png|webp);base64,([a-zA-Z0-9+/]+={0,2})$/.exec(url);
+    check(match && match[2].length <= 12 * 1024 * 1024, 'Bruk et innebygd JPEG-, PNG- eller WebP-bilde.');
+    const bytes = Buffer.from(match[2], 'base64');
+    check(bytes.length <= 8 * 1024 * 1024 && bytes.toString('base64') === match[2]);
+    const type = bytes.subarray(0,3).toString('hex') === 'ffd8ff' ? 'jpeg'
+      : bytes.subarray(0,8).toString('hex') === '89504e470d0a1a0a' ? 'png'
+      : bytes.toString('ascii',0,4) === 'RIFF' && bytes.toString('ascii',8,12) === 'WEBP' ? 'webp' : '';
+    check(type === match[1], 'Ugyldig bilde.');
+    return { type: 'image_url', image_url: { url } };
+  }
   const messages=b.messages.map(m=>{
+    if (m?.role === 'user' && Array.isArray(m.content)) {
+      check(m.content.length > 0 && m.content.length <= 16);
+      return { role: 'user', content: m.content.map(part) };
+    }
     check(['user','assistant','system','tool'].includes(m?.role));
     check(typeof m.content==='string'||(m.role==='assistant'&&m.content==null&&m.tool_calls?.length));
     const {role,content,name,tool_calls,tool_call_id}=m;
@@ -107,13 +126,13 @@ const answer=(res,status,obj)=>{res.writeHead(status,{'Content-Type':'applicatio
 async function readBody(req) {
   check(/^application\/json\b/i.test(req.headers['content-type']??''));
   let len=0;const parts=[];
-  for await(const part of req){len+=part.length;check(len<=1024*1024,'For stor forespørsel');parts.push(part);}
+  for await(const part of req){len+=part.length;check(len<=16*1024*1024,'For stor forespørsel');parts.push(part);}
   try {return JSON.parse(Buffer.concat(parts).toString());}catch{check(false);}
 }
 export function publicStatus(s) {
   const loaded = s.loaded === true && s.model === MODEL;
   const num = v => Number.isFinite(v) && v >= 0 ? v : null;
-  return { loaded, model: MODEL, activity: { in_flight: num(s.activity?.in_flight) },
+  return { loaded, vision: loaded && s.vision?.enabled === true && s.vision?.available === true, model: MODEL, activity: { in_flight: num(s.activity?.in_flight) },
     machine: { ram: { used_gib: num(s.machine?.ram?.used_gib), total_gib: num(s.machine?.ram?.total_gib) },
       gpu: { used_mib: num(s.machine?.gpu?.used_mib) } },
     last_timings: { predicted_per_second: loaded ? num(s.last_timings?.predicted_per_second) : null } };
@@ -168,13 +187,13 @@ export function bridge(host,peer,port=11435) {
       const path=req.url;
       if(req.method==='GET' && path==='/v1/status')return answer(res,200,await readStatus());
       if(req.method==='GET' && ['/v1/models','/api/version','/api/ps','/api/tags'].includes(path)){
-        const ok=await status();
-        if(!ok)return answer(res,503,{error:'Strata er ikke klar'});
-        if(path==='/v1/models')return answer(res,200,{object:'list',data:[{id:MODEL,object:'model',owned_by:'strata'}]});
+        const state=await readStatus();
+        if(!state.loaded)return answer(res,503,{error:'Strata er ikke klar'});
+        if(path==='/v1/models')return answer(res,200,{object:'list',data:[{id:MODEL,object:'model',owned_by:'strata',vision:state.vision}]});
         return answer(res,200,path==='/api/version'?{version:'Strata · Qwen 125B'}:{models:[model]});
       }
       if(req.method!=='POST'||!['/v1/chat/completions','/api/chat','/api/generate','/api/show'].includes(path))
-        return answer(res,404,{error:'Strata tilbyr kun tekst og modellstatus.'});
+        return answer(res,404,{error:'Ukjent Strata-rute.'});
       if(path==='/api/show')return answer(res,200,{details,capabilities:['completion','tools'],model_info:{'qwen3.context_length':8192}});
       const native=path==='/v1/chat/completions',chat=path==='/api/chat',b=await readBody(req);
       check(b&&typeof b==='object');
@@ -185,6 +204,8 @@ export function bridge(host,peer,port=11435) {
       const payload=native?nativeRequest(b):translate(b,chat);
       leave=await enter(AbortSignal.any([ctrl.signal,AbortSignal.timeout(210000)]));
       ctrl.signal.throwIfAborted();
+      if (native && payload.messages.some(m => Array.isArray(m.content) && m.content.some(p => p.type === 'image_url')) && !(await readStatus()).vision)
+        return answer(res,503,{error:'Strata kan ikke lese bilder nå.'});
       const stream=b.stream!==false;
       if(stream&&!native){
         res.writeHead(200,{'Content-Type':'application/x-ndjson','Cache-Control':'no-store'});

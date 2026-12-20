@@ -600,7 +600,7 @@ private struct DownloaderCollection: View {
         }
         .task(id: "\(refresh)-\(adding)-\(adding ? term : "")") { await load() }
         .sheet(item: $selected, onDismiss: { refresh += 1 }) { hit in
-            CatalogSheet(hit: hit).environment(model).presentationDragIndicator(.visible)
+            CatalogSheet(hit: hit).environment(model).presentationDragIndicator(.hidden)
         }
     }
 

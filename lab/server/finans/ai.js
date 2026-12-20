@@ -91,7 +91,7 @@ export function validate(x) {
 /* ---------------- Felles: motorer, reserve og «nede»-vakt ---------------- */
 
 export const ENGINES = ['ollama', 'gemini', 'groq'];
-export const providerName = (p) => ({ gemini: 'Gemini', groq: 'Groq', ollama: 'Ollama', tesseract: 'Lokal OCR', roboflow: 'Roboflow', 'apple-fm': 'Apple Intelligence', device: 'Enheten' }[p] ?? 'Ollama'); // prompt 47: apple-fm, prompt 48: device
+export const providerName = (p) => ({ strata: 'Strata', gemini: 'Gemini', groq: 'Groq', ollama: 'Ollama', tesseract: 'Lokal OCR', roboflow: 'Roboflow', 'apple-fm': 'Apple Intelligence', device: 'Enheten' }[p] ?? 'Ollama'); // prompt 47: apple-fm, prompt 48: device
 // Groq har tatt ut llama-3.1-8b-instant (404 «does not exist»). Lagrede valg flyttes til etterfølgeren når kallet sendes.
 export const GROQ_RETIRED = Object.freeze({ 'llama-3.1-8b-instant': 'llama-3.3-70b-versatile' });
 export const groqModelOf = (id) => GROQ_RETIRED[String(id ?? '').replace(/^groq[:/]/, '')] ?? id;
@@ -436,6 +436,15 @@ const modelOf = (p, st) => (p === 'gemini' ? (geminiResolved[st.geminiModel || G
 // Feilmeldingen tar med årsaken fra hver motor, ikke bare den siste.
 export async function extract(image, mime, cats, force, { log = () => {}, status = () => {}, onTimeout } = {}) {
   const st = settings();
+  const { backendConfig } = await import('../ai/gate.js');
+  if (backendConfig().effective === 'strata' && /^image\/(jpeg|png|webp)$/i.test(mime)) {
+    const { runChain48 } = await import('./receipts/chain.js');
+    const { toLegacy48 } = await import('./receipts/normalize.js');
+    const r = await runChain48({ image, mime, categories: cats, log });
+    if (!r.receipt) throw new Error('Ingen lokal tolkning. Sjekk bildestøtte og prøv en tydeligere kvittering.');
+    const data = validate(toLegacy48(r.receipt, { confidence: r.confidence, failed: r.uncertain_fields }));
+    return { provider: r.provider, model: r.model, data, seconds: r.seconds };
+  }
   const mode = onTimeout ?? aiTimeoutsOf(st).onTimeout;
   let order = engineOrder(st, { force, task: 'receipts' });
   // Prompt 48: ingen Groq, Gemini sist, og bare lokalt når «Finansdata forlater aldri huset» er på (også for bildet).

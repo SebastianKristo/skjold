@@ -427,7 +427,9 @@ async function attempt(o, job) {
   const cold = ps ? !isLoadedIn(ps, o.model) : !warmKnown;
   const conf = keepAliveFor(o.model, p);
   const keepAlive = o.keepAlive !== undefined ? o.keepAlive : isZeroKeep(conf) ? SHORT_KEEP : conf;
-  const firstMs = o.kind === 'load' || cold ? loadMs : warmMs;
+  // Strata leser bildet før første token og holder igjen hele JSON-svaret til validering.
+  const imageWait = o.backend === 'strata' && o.image ? (o.body?.format ? 600_000 : 240_000) : 0;
+  const firstMs = Math.max(imageWait, o.kind === 'load' || cold ? loadMs : warmMs);
   const idleMs = o.idleMs ?? (o.image ? p.idleTimeoutImage : p.idleTimeout) * 1000;
   const path = o.kind === 'embed' ? '/api/embed' : o.kind === 'chat' ? '/api/chat' : '/api/generate';
   const body = { ...(o.body ?? {}), model: o.model, keep_alive: keepAlive };

@@ -80,3 +80,13 @@ test('Status fra Mac utelater maskinnavn, forespørsler og øvrige felt', async 
   assert.equal(s.last_timings.predicted_per_second, 3.8);
   assert.equal(publicStatus({ loaded: true, model: 'annet' }).loaded, false);
 });
+
+test('Bilder sendes innebygd fra bruker, aldri som filsti eller ekstern URL', async () => {
+  const { nativeRequest } = await import('../tools/strata/bridge.mjs');
+  const url = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  const req = (src, role = 'user') => nativeRequest({ model: MODEL, stream: true, messages: [{ role, content: [
+    { type: 'text', text: 'Les bildet' }, { type: 'image_url', image_url: { url: src } }] }] });
+  assert.equal(req(url).messages[0].content[1].image_url.url, url);
+  for (const s of ['https://example.com/1.jpg', 'file:///tmp/1.png', 'data:image/png;base64,YWJj', '/tmp/1.png']) assert.throws(() => req(s));
+  assert.throws(() => req(url, 'system'));
+});

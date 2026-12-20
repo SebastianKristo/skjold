@@ -437,17 +437,64 @@ struct PhoneDetailCircleButton: View {
     }
 }
 
-/// Hvor langt innholdet på iPhone-detaljsiden er rullet: toppen av siden og toppen av avspillingsknappen.
-/// Min-verdien: seksjonene under toppen setter ikke nøkkelen, og med `value = nextValue()` overskrev standardverdien
-/// toppens verdi (tittelen dukket aldri opp, simulatorbildene 1.12.2026).
-struct PhoneDetailScrollKey: PreferenceKey {
-    static let defaultValue: CGFloat = .infinity
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = min(value, nextValue()) }
+struct PhoneDetailArtwork: View {
+    let url: URL?
+    let height: CGFloat
+    var dimmed = false
+
+    var body: some View {
+        Color.clear
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+            .overlay {
+                RemoteImage(url: url,
+                            placeholderSymbol: nil, fadeDuration: 0.45)
+            }
+            .clipped()
+            .opacity(dimmed ? 0.42 : 1)
+            .mask {
+                LinearGradient(stops: [
+                    .init(color: .black, location: 0),
+                    .init(color: .black, location: 0.4),
+                    .init(color: .black.opacity(0.45), location: 0.62),
+                    .init(color: .clear, location: 0.9),
+                ], startPoint: .top, endPoint: .bottom)
+            }
+            .accessibilityHidden(true)
+    }
+
 }
 
-struct PhonePlayButtonOffsetKey: PreferenceKey {
-    static let defaultValue: CGFloat = .infinity
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = min(value, nextValue()) }
+/// Vurderingene midtstilt (14 pt): egne ikoner – stjerne for publikum, rosett for kritikerne – ingen logoer fra andre.
+struct PhoneDetailRatings: View {
+    let score: Double?
+    let criticScore: Double?
+
+    var body: some View {
+        let rating = Format.rating(score)
+        let critics = criticScore.map { "\(Int($0.rounded())) %" }
+        HStack(spacing: 22) {
+            if let rating {
+                phoneRatingItem(rating, symbol: "star.fill").accessibilityLabel("Vurdering \(rating) av 10")
+            }
+            if let critics {
+                phoneRatingItem(critics, symbol: "rosette").accessibilityLabel("Kritikere \(critics)")
+            }
+        }
+    }
+
+    private func phoneRatingItem(_ value: String, symbol: String) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+            Text(value)
+                .foregroundStyle(.white)
+                .monospacedDigit()
+        }
+        .font(.system(size: 14, weight: .regular))
+        .accessibilityElement(children: .combine)
+    }
 }
 
 /// Toppen av kortet når siden er rullet: et mykt, uskarpt felt i sidens farge, tittelen midt mellom knappene
