@@ -1,5 +1,5 @@
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
 import { Haptics } from '../haptikk';
@@ -22,6 +22,23 @@ import type { SelAction } from './SelectionBar';
 
 const RAD: IconName[] = ['share', 'heart', 'download', 'trash'];
 const kjenn = () => { if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => undefined); };
+
+const android = Platform.OS === 'android';
+
+function Menyflate({ children, bunn }: { children: ReactNode; bunn: number }) {
+  const style = [s.ark, { paddingBottom: bunn + 10 }];
+  if (android) return <View style={[style, s.androidArk]}>{children}</View>;
+  return <Glass strong radius={30} style={style}>{children}</Glass>;
+}
+
+function Handlinger({ children }: { children: ReactNode }) {
+  if (android) return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[s.rad, { flexGrow: 1 }]}>
+      {children}
+    </ScrollView>
+  );
+  return <View style={s.rad}>{children}</View>;
+}
 
 export function ValgtArk({ ids, actions }: { ids: string[]; actions: SelAction[] }) {
   const insets = useSafeAreaInsets();
@@ -67,19 +84,19 @@ export function ValgtArk({ ids, actions }: { ids: string[]; actions: SelAction[]
 
   return (
     <Animated.View entering={FadeInDown.duration(190)} pointerEvents="box-none" style={s.plass}>
-      <Glass strong radius={30} style={[s.ark, { paddingBottom: insets.bottom + 10 }]}>
+      <Menyflate bunn={insets.bottom}>
         <View style={s.grep} />
-        <View style={s.rad}>
+        <Handlinger>
           {knapper.map((a) => (
             <Pressable key={a.label} disabled={tom || opptatt !== null} onPress={() => void kjør(a)} accessibilityRole="button" accessibilityLabel={a.label}
-              style={(p) => [s.knapp, (tom || (opptatt !== null && opptatt !== a.label)) && { opacity: 0.4 }, p.pressed && { transform: [{ scale: 0.94 }] }]}>
-              <View style={[s.sirkel, a.danger && { backgroundColor: 'rgba(231,115,95,0.16)' }]}>
-                <Icon name={a.icon} size={22} color={a.danger ? colors.danger : colors.text} fill={a.fill} />
+              style={(p) => [s.knapp, android && { minWidth: 68 }, (tom || (opptatt !== null && opptatt !== a.label)) && { opacity: 0.4 }, p.pressed && { transform: [{ scale: 0.94 }] }]}>
+              <View style={[s.sirkel, android && { backgroundColor: '#424246' }, a.danger && { backgroundColor: 'rgba(231,115,95,0.16)' }]}>
+                <Icon name={a.icon} size={22} color={a.danger ? (android ? '#ff9c89' : colors.danger) : colors.text} fill={a.fill} />
               </View>
-              <T size={12} weight="medium" color={a.danger ? colors.danger : colors.text} numberOfLines={1}>{a.label}</T>
+              <T size={android ? 13 : 12} weight="medium" color={a.danger ? (android ? '#ff9c89' : colors.danger) : colors.text} numberOfLines={1}>{a.label}</T>
             </Pressable>
           ))}
-        </View>
+        </Handlinger>
 
         {harAlbum ? (
           <View style={s.albumDel}>
@@ -102,20 +119,24 @@ export function ValgtArk({ ids, actions }: { ids: string[]; actions: SelAction[]
                     {opptatt === a.id ? <View style={s.legger}><Icon name="check" size={26} color="#fff" /></View> : null}
                   </View>
                   <T size={13} weight="medium" numberOfLines={1}>{a.name}</T>
-                  <T size={11.5} color={colors.dim} numberOfLines={1}>{plural(a.count, 'bilde', 'bilder')}</T>
+                  <T size={android ? 12 : 11.5} color={android ? colors.silver : colors.dim} numberOfLines={1}>{plural(a.count, 'bilde', 'bilder')}</T>
                 </Pressable>
               ))}
               {album === null ? [0, 1, 2].map((i) => <View key={i} style={s.albumKort}><View style={[s.omslag, { opacity: 0.5 }]} /></View>) : null}
             </ScrollView>
           </View>
         ) : null}
-      </Glass>
+      </Menyflate>
     </Animated.View>
   );
 }
 
 const s = StyleSheet.create({
   plass: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 30, paddingHorizontal: 8 },
+  androidArk: {
+    backgroundColor: colors.card, borderTopLeftRadius: 30, borderTopRightRadius: 30,
+    borderWidth: StyleSheet.hairlineWidth, borderColor: '#505054', elevation: 12, overflow: 'hidden',
+  },
   ark: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, paddingTop: 8 },
   grep: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.28)', marginBottom: 10 },
   rad: { flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 6 },

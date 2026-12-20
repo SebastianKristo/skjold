@@ -156,3 +156,11 @@ export function visningsSkala(dy: number, hoyde: number, info: number, utsnitt: 
   const vanlig = sveipSkala(dy, hoyde);
   return vanlig + Math.min(1, Math.max(0, info)) * (utsnitt - vanlig);
 }
+
+/** Én side per drag, også ved raske kast på en bred Fold. Fart er punkter per sekund. */
+export function nyMedieSide(fra: number, antall: number, bredde: number, dx: number, fart: number) {
+  'worklet';
+  const kast = Math.abs(fart) >= 520 && dx * fart > 0 && Math.abs(dx) >= 12;
+  if (!kast && Math.abs(dx) < Math.min(112, bredde * 0.23)) return fra;
+  return Math.max(0, Math.min(antall - 1, fra - Math.sign(dx)));
+}

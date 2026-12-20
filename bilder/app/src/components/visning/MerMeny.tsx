@@ -1,6 +1,6 @@
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { Platform } from 'react-native';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Animated, ScrollView, useWindowDimensions, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../Trykk';
@@ -52,7 +52,7 @@ export function MerMeny({ topp, hoyre = 12, rad, valg, onVelg, onLukk }: {
     <View accessibilityViewIsModal style={StyleSheet.absoluteFill}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onLukk} accessibilityLabel="Lukk menyen" />
       <Animated.View style={[s.plass, { top: topp, right: hoyre, width: Math.min(Platform.OS === 'ios' ? 250 : 286, width - hoyre - left - 12) }, ytre]}>
-        <Glass radius={34} klipp={!hasLiquidGlass} synlig style={s.flate}>
+        <Menyflate>
           <Animated.View style={{ opacity: hasLiquidGlass ? inn : 1 }}>
           <ScrollView key={under?.id ?? "hoved"} style={{ maxHeight: Math.max(60, height - topp - bottom - 24) }}>
           {under ? (
@@ -84,7 +84,7 @@ export function MerMeny({ topp, hoyre = 12, rad, valg, onVelg, onLukk }: {
           ))}
           </ScrollView>
           </Animated.View>
-        </Glass>
+        </Menyflate>
       </Animated.View>
     </View>
   );
@@ -101,3 +101,10 @@ const s = StyleSheet.create({
   tilbake: { gap: 8 },
   trykket: { backgroundColor: 'rgba(255,255,255,0.08)' },
 });
+
+function Menyflate({ children }: { children: ReactNode }) {
+  if (Platform.OS === 'android') {
+    return <View style={[s.flate, { backgroundColor: '#302d31', borderRadius: 24, elevation: 8 }]}>{children}</View>;
+  }
+  return <Glass radius={34} klipp={!hasLiquidGlass} synlig style={s.flate}>{children}</Glass>;
+}

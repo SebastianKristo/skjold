@@ -1,3 +1,4 @@
+import { ProfilKnapp } from '../../../src/components/ProfilMeny';
 import { Image } from 'expo-image';
 import { useFarger } from '../../../src/Palett';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
@@ -62,7 +63,7 @@ export default function Library() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             {/* Telefon: appvelgeren («Skjold-tjenestene») ved siden av profilbildet. */}
             <AppvelgerKnapp hent={hentApper} skrift={SKRIFT} />
-            <Pressable onPress={go('/innstillinger')} accessibilityRole="button" accessibilityLabel="Konto og innstillinger"><MeAvatar size={38} /></Pressable>
+            <ProfilKnapp><MeAvatar size={38} /></ProfilKnapp>
           </View>
         )}
       />

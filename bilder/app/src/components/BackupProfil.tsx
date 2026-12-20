@@ -1,3 +1,4 @@
+import { ProfilKnapp } from './ProfilMeny';
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
@@ -50,11 +51,10 @@ export function BackupProfil({ size, onBackup }: { size: number; onBackup?: () =
   const andel = b.total ? Math.min(1, (b.backedUp + (b.current?.progress ?? 0)) / b.total) : 0.24;
   return (
     <View style={{ width: size, height: size }}>
-      <Pressable onPress={() => router.navigate('/innstillinger' as never)} accessibilityRole="button"
-        accessibilityLabel="Konto og innstillinger" style={[StyleSheet.absoluteFill, s.senter]}>
+      <ProfilKnapp style={[StyleSheet.absoluteFill, s.senter]}>
         <UserAvatar size={size - (aktiv ? 10 : 5)} name={u?.name} email={u?.email} uri={u?.avatarUrl} />
         {aktiv ? <AktivRing andel={andel} /> : <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.kant, { borderRadius: size / 2 }]} />}
-      </Pressable>
+      </ProfilKnapp>
       <Pressable accessibilityRole="button" accessibilityLabel={statusTekst(b) + '. Åpne backup'}
         onPress={onBackup ?? (() => router.navigate('/backup' as never))}
         hitSlop={4} style={{ position: 'absolute', right: 0, bottom: 0 }}>

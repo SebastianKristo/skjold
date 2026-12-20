@@ -27,6 +27,22 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'profilmeny',
+    versjon: '0.2.29',
+    tittel: 'Konto og backup på ett sted',
+    tekst: 'Trykk på profilbildet for å se lagringsplass og backupstatus eller åpne innstillingene.',
+    illustrasjon: 'person',
+    plattformer: ['ios', 'android'],
+  },
+  {
+    id: 'android-avbryt-valg',
+    versjon: '0.2.29',
+    tittel: 'Enklere å velge bilder',
+    tekst: 'Sveip tilbake for å avslutte flervalg og bli der du var. Valgmenyen er lettere å lese. Sveip til siden på videoer og Live-bilder for å bla, og opp for å se info.',
+    illustrasjon: 'bevegelse',
+    plattformer: ['android'],
+  },
+  {
     id: 'tekst-i-bilder',
     versjon: '0.2.28',
     tittel: 'Les tekst i bilder',

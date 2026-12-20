@@ -83,8 +83,10 @@ export const ZoomImage = memo(function ZoomImage({ asset, width, height, fyll, a
     }
   };
 
+  // Filmstripen kan bytte side mens vi er zoomet, også når forrige side blir liggende i minnet.
+  const utenforSide = Platform.OS === 'android' && aktiv === false;
   // Tilbake til 1× når bildet byttes eller flaten endrer størrelse.
-  useEffect(() => { apply(1, 0, 0); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [asset.id, width, height]);
+  useEffect(() => { apply(1, 0, 0); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [asset.id, width, height, utenforSide]);
   useEffect(() => () => { if (holdTimer.current) clearTimeout(holdTimer.current); }, []);
 
   // Zoom fra verktøyraden eller tastene + og −. Midtpunktet blir stående der det er.
@@ -106,7 +108,8 @@ export const ZoomImage = memo(function ZoomImage({ asset, width, height, fyll, a
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: (e) => (e.nativeEvent.touches?.length ?? 0) >= 2 || st.current.scale > 1.01,
     // Bladingen får ta over et vannrett sveip.
-    onPanResponderTerminationRequest: (_e, g) => st.current.scale <= 1.01 && st.current.n < 2 && Math.abs(g.dy) <= Math.abs(g.dx),
+    onShouldBlockNativeResponder: () => st.current.scale > 1.01 || st.current.n > 1,
+    onPanResponderTerminationRequest: (_e, g) => st.current.scale <= 1.01 && st.current.n < 2 && (Platform.OS === 'android' || Math.abs(g.dy) <= Math.abs(g.dx)),
     onPanResponderGrant: (e) => {
       const t = touchInfo(e);
       Object.assign(st.current, { baseScale: st.current.scale, baseTx: st.current.tx, baseTy: st.current.ty, startD: t.d, startX: t.x, startY: t.y, n: t.n, t0: Date.now(), moved: false });

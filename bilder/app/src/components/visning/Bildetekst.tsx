@@ -1,3 +1,4 @@
+import { MaterialKnapp } from './MaterialKnapper';
 import { useEffect, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
@@ -56,12 +57,14 @@ export function Bildetekst({id,ramme,bunn}:{id:string;ramme:{x:number;y:number;w
         <GlassTrykk onPress={()=>kopier(data.tekst)} innhold={s.knapp}><T weight="semibold" color="#fff">Kopier alt</T></GlassTrykk>
         <GlassTrykk onPress={()=>visLeser(!leser)} innhold={s.knapp}><T weight="semibold" color="#fff">{leser?'Lukk':'Vis tekst'}</T></GlassTrykk>
       </> : <Glass radius={20} style={{flexShrink:1,padding:10}}><T color="#fff" size={13}>{feil || (data?'Ingen tekst funnet':'Leser tekst …')}</T></Glass>)}
-      <GlassTrykk style={{width:40,height:40,marginLeft:'auto'}} innhold={s.sirkel} accessibilityRole="button" accessibilityLabel="Tekst i bildet"
+      {Platform.OS === 'android' ? (
+        <MaterialKnapp ikon="document_scanner" label="Tekst i bildet" valgt={aktiv} onPress={() => { vis(!aktiv); visLeser(false); }} />
+      ) : <GlassTrykk style={{width:40,height:40,marginLeft:'auto'}} innhold={s.sirkel} accessibilityRole="button" accessibilityLabel="Tekst i bildet"
         accessibilityState={{selected:aktiv}} onPress={()=>{vis(!aktiv);visLeser(false);}}>
         <View style={[s.sirkel,aktiv && {backgroundColor:'#008aff'}]}>
         {Platform.OS==='ios'?<SymbolView name="text.viewfinder" size={23} tintColor="white" weight="semibold"/>:<Icon name="tekstSkann" size={23} color="#fff"/>}
         </View>
-      </GlassTrykk>
+      </GlassTrykk>}
     </View>
   </View>;
 }

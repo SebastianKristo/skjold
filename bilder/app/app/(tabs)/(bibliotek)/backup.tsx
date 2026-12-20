@@ -1,3 +1,4 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useEffect, useState } from 'react';
 import { FlatList, Linking, Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -254,7 +255,7 @@ function AlbumVelger({ albums, valg, onLukk }: { albums: DeviceAlbum[]; valg: Al
   const ingen = !valg.allPhotos && !valg.albumIds.length;
   return (
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onLukk}>
-      <View style={s.ark}>
+      <SafeAreaView edges={Platform.OS === 'android' ? ['top', 'left', 'right', 'bottom'] : []} style={s.ark}>
         <View style={s.arkTopp}>
           <T weight="semibold" size={20} style={{ flex: 1 }}>Velg album</T>
           <Button title="Ferdig" small onPress={onLukk} disabled={ingen} />
@@ -293,7 +294,7 @@ function AlbumVelger({ albums, valg, onLukk }: { albums: DeviceAlbum[]; valg: Al
             })}
           </Card>
         </ScrollView>
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }
@@ -311,7 +312,7 @@ function RestListe({ onLukk }: { onLukk: () => void }) {
   }, []);
   return (
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onLukk}>
-      <View style={s.ark}>
+      <SafeAreaView edges={Platform.OS === 'android' ? ['top', 'left', 'right', 'bottom'] : []} style={s.ark}>
         <View style={s.arkTopp}>
           <T weight="semibold" size={20} style={{ flex: 1 }}>Igjen{rader ? ` (${count(rader.length)})` : ''}</T>
           <Button title="Lukk" small variant="secondary" onPress={onLukk} />
@@ -333,7 +334,7 @@ function RestListe({ onLukk }: { onLukk: () => void }) {
             )}
           />
         )}
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }
