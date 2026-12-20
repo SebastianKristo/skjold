@@ -1,3 +1,4 @@
+import { DraArk } from './DraArk';
 import { enhetUrl, type EnhetStatus } from './logikk';
 import { lanId } from '../cast/lanLogikk';
 import { useState } from 'react';
@@ -67,9 +68,8 @@ export function TaOver({ enhet, tittel, artist, tid, coverId, omslag, farge }: {
     {vis && <Modal transparent animationType="slide" onRequestClose={lukk}>
       <View style={s.bakgrunn}>
         <Pressable style={StyleSheet.absoluteFill} onPress={lukk} accessible={false} />
-        <View accessibilityViewIsModal onAccessibilityEscape={lukk}
+        <DraArk lukk={lukk} last={venter}
           style={[s.ark, { height: 'auto', maxHeight: '88%', paddingBottom: Math.max(24, insets.bottom + 10) }]}>
-          <View style={s.grep} />
           <View style={rad}>
             {omslag ? <Image source={{ uri: omslag }} style={s.cover} /> : coverId ?
               <Cover coverId={coverId} size={46} rounded={11} /> :
@@ -96,7 +96,7 @@ export function TaOver({ enhet, tittel, artist, tid, coverId, omslag, farge }: {
             onPress={() => void velg(flytt)}>
             <T weight="bold" color={colors.bgDeep}>{venter ? 'Kobler til …' : flytt ? 'Flytt lyden hit' : 'Styr fra mobilen'}</T>
           </Pressable>
-        </View>
+        </DraArk>
       </View>
     </Modal>}
   </>;

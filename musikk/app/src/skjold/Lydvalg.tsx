@@ -1,3 +1,4 @@
+import { DraArk } from './DraArk';
 import { useState, type ReactNode } from 'react';
 import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -36,15 +37,15 @@ export function Lydvalg({ tittel, aktiv, valg, children, info }: {
     {apen && <Modal transparent animationType="fade" onRequestClose={lukk}>
       <View style={[s.bak, { paddingTop: top + 16 }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={lukk} accessible={false} />
-        <View accessibilityViewIsModal onAccessibilityEscape={lukk} style={[s.ark, { paddingBottom: Math.max(20, bottom) }]}>
-          <View style={[s.rad, { marginBottom: 16 }]}>
+        <DraArk lukk={lukk} style={[s.ark, { paddingBottom: Math.max(20, bottom) }]}>
+          <View style={[s.rad, { marginBottom: 2 }]}>
             <View style={{ flex: 1, gap: 4 }}>
               <T accessibilityRole="header" weight="bold" size={22}>{tittel}</T>
               {info && <T size={13} color={colors.textDim}>{info}</T>}
             </View>
             <IconButton icon="close" label="Lukk" onPress={lukk} style={{ borderRadius: 22, backgroundColor: colors.surface3 }} />
           </View>
-          <ScrollView contentContainerStyle={{ gap: 6 }}>
+          <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6 }}>
             {valg.map(v => {
               const valgt = v.id === aktiv;
               return <Pressable key={v.id} accessibilityRole="button" accessibilityState={{ selected: valgt }}
@@ -57,7 +58,7 @@ export function Lydvalg({ tittel, aktiv, valg, children, info }: {
               </Pressable>;
             })}
           </ScrollView>
-        </View>
+        </DraArk>
       </View>
     </Modal>}
   </>;
@@ -67,9 +68,9 @@ const s = StyleSheet.create({
   flis: { flex: 1, padding: 14, gap: 12, borderRadius: 20, backgroundColor: colors.surface3 },
   valg: { flex: 1, minWidth: 112, padding: 12, gap: 6, backgroundColor: colors.surface2, borderRadius: 16 },
   bak: { flex: 1, backgroundColor: '#0009', justifyContent: 'flex-end', alignItems: 'center' },
-  ark: { backgroundColor: colors.surface, borderTopLeftRadius: 30, borderTopRightRadius: 30, width: '100%', maxWidth: 540, maxHeight: '95%', padding: 20 },
+  ark: { backgroundColor: colors.surface, borderTopLeftRadius: 34, borderTopRightRadius: 34, width: '100%', maxWidth: 540, maxHeight: '95%', padding: 20, paddingTop: 9, gap: 12 },
   rad: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  linje: { minHeight: 52, borderRadius: 16, backgroundColor: colors.surface2, paddingHorizontal: 14, paddingVertical: 9, borderWidth: 1, borderColor: 'transparent' },
+  linje: { minHeight: 52, borderRadius: 18, backgroundColor: colors.surface2, paddingHorizontal: 14, paddingVertical: 9, borderWidth: 1, borderColor: 'transparent' },
   valgt: { backgroundColor: '#342C1D', borderColor: '#FFC24766' },
   ikon: { backgroundColor: colors.surface3, width: 34, height: 34, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
 });

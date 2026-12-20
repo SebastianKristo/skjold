@@ -1,3 +1,4 @@
+import { DraArk } from './DraArk';
 import { romark } from './romark';
 import { useRomstatus } from './useRomstatus';
 import { TaOverRom } from './TaOver';
@@ -292,8 +293,7 @@ function Sonevalg({ kort, grupper, lukk, oppdater, rader, spill, volum, opptatt 
   return <Modal transparent animationType="slide" onRequestClose={() => { if (!lagrer) lukk(); }}>
     <View style={s.bakgrunn}>
       <Pressable style={StyleSheet.absoluteFill} onPress={lukk} disabled={lagrer} accessible={false} />
-      <View style={s.ark}>
-        <View style={s.grep} />
+      <DraArk lukk={lukk} last={lagrer} style={s.ark}>
         <View style={s.rad}>
           {st?.omslag ? <Image source={{ uri: st.omslag }} style={s.cover} /> :
             <View style={s.cover}><Icon name="speaker" size={23} /></View>}
@@ -348,7 +348,7 @@ function Sonevalg({ kort, grupper, lukk, oppdater, rader, spill, volum, opptatt 
           style={[s.bruk, deaktivert && { opacity: 0.5 }]} onPress={() => void bruk(false)}>
           <T weight="bold" color={colors.bgDeep}>{lagrer ? 'Oppdaterer …' : valgt.length < 2 ? 'Velg minst to rom' : 'Spill sammen · ' + valgt.length + ' rom'}</T>
         </Pressable>
-      </View>
+      </DraArk>
     </View>
   </Modal>;
 }
