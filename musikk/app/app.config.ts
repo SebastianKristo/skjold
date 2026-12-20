@@ -48,7 +48,8 @@ const config: ExpoConfig = {
   name: 'Skjold Musikk',
   slug: 'skjold-klang',
   scheme: 'skjoldklang',
-  version: '0.3.28',
+  version: '0.3.29',
+  extra: { musikkFcm: !!process.env.MUSIKK_GOOGLE_SERVICES_FILE },
   orientation: 'default',
   icon: './assets/icon.png',
   userInterfaceStyle: 'dark',
@@ -59,7 +60,7 @@ const config: ExpoConfig = {
     icon: { light: './assets/icon.png', dark: './assets/icon-dark.png', tinted: './assets/icon-tinted.png' },
     buildNumber: '1',
     supportsTablet: true,
-    entitlements: { 'com.apple.developer.networking.HotspotConfiguration': true, 'com.apple.developer.networking.multicast': true },
+    entitlements: { 'aps-environment': 'production', 'com.apple.developer.networking.HotspotConfiguration': true, 'com.apple.developer.networking.multicast': true },
     requireFullScreen: false,
     appleTeamId: process.env.APPLE_TEAM_ID,
     infoPlist: {
@@ -78,6 +79,7 @@ const config: ExpoConfig = {
   },
   android: {
     package: BUNDLE_ID,
+    ...(process.env.MUSIKK_GOOGLE_SERVICES_FILE ? { googleServicesFile: process.env.MUSIKK_GOOGLE_SERVICES_FILE } : {}),
     // GitHub Actions setter et stigende nummer per bygg, så nye APK-er kan installeres over de gamle.
     versionCode: Number(process.env.ANDROID_VERSION_CODE ?? 1),
     adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: IKON_BG },
@@ -96,6 +98,7 @@ const config: ExpoConfig = {
   },
   plugins: [
     'expo-router',
+    'expo-notifications',
     'expo-background-task',
     // Android- og Samsung-widgetene (Hjem-skjermen): «Spilles nå» og «Hør på nytt».
     ['react-native-android-widget', {
