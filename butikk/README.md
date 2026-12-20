@@ -28,6 +28,27 @@ Mappen, pakkenavnet og utgivelsen heter `butikk`; navnet brukerne ser er **Skjol
 - Tilpasser seg skjermen: én kolonne på telefonen, to eller tre på nettbrett og utbrettede sammenleggbare.
 - TV-appene (Skjold Media for TV) vises bare på Android TV.
 
+## Appsider og tidligere bygg
+
+Trykk på appkortet for å se bilder, endringslogg, installert versjon, størrelse, pakkenavn og sjekksum.
+Trykk på **Bygghistorikk** og velg et bygg. Byggnummeret skiller utgaver med samme versjonsnavn.
+
+Android kan kreve at du avinstallerer før du går tilbake. Ta sikkerhetskopi først, siden lokale data kan bli slettet.
+Velg **Last ned og kontroller**. Torget kontrollerer sjekksum, pakke, signatur, byggnummer og minste Android-versjon
+før knappen for avinstallering vises. Etterpå velger du **Installer** på samme bygg. Torget kan ikke nedgradere seg selv.
+
+### Vedlikehold av katalogen
+
+- Legg inn `bilder` som en liste med stier fra roten av repoet i `apper.json`. Bruk offentlige produktbilder uten persondata.
+- Feltet `endringer` i `apper.json` kan overstyre teksten for ett bygg, for eksempel `{"3664830": "Ny semesteroversikt."}`.
+  Ellers brukes tittelen på kodeendringen fra utgivelsen der den er tilgjengelig.
+- Bare katalogjobben på main setter `TORGET_ARKIV=1`. Den lagrer hver ny APK den finner med unik adresse i
+  `torget-arkiv-ÅÅÅÅ-MM`. De 30 siste eldre byggene med samme pakkenavn og sertifikat vises i katalogen.
+  Eldre filer slettes ikke. Bygg som erstattes før katalogjobben kjører, kan mangle.
+- Første gang forsøker jobben å hente opptil to eldre bygg per app fra de 300 nyeste artefaktene i GitHub Actions.
+  Dette gjelder faste APK-navn og vellykkede push-bygg på main. Utløpte filer kan ikke hentes.
+- Debug-varianten heter Skjold Torget test og bruker pakken `no.kristo.skjold.butikk.test`.
+
 ## Hvordan det henger sammen
 
 1. Android-byggene legger APK-ene i utgivelsene `*-android-latest` (se [docs/android.md](../docs/android.md)).

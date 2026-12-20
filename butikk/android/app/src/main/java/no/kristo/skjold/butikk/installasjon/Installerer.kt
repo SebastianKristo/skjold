@@ -45,14 +45,17 @@ class Installerer(private val ctx: Context, private val butikk: Butikk) {
     data class Svar(val status: Int, val melding: String?)
 
     private val omraade = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val ko = Channel<KatalogApp>(Channel.UNLIMITED)
+    private val _klare = MutableStateFlow<Map<String, String>>(emptyMap())
+    val klare: StateFlow<Map<String, String>> = _klare
+    private data class Oppdrag(val app: KatalogApp, val bareHent: Boolean)
+    private val ko = Channel<Oppdrag>(Channel.UNLIMITED)
     private val venter = ConcurrentHashMap<Int, CompletableDeferred<Svar>>()
     private val _jobber = MutableStateFlow<Map<String, Jobb>>(emptyMap())
     /** Det som skjer med hver app (nøkkel: pakkenavnet). Tomt = ingenting. */
     val jobber: StateFlow<Map<String, Jobb>> = _jobber
 
     init {
-        omraade.launch { for (app in ko) kjor(app) }
+        omraade.launch { for (jobb in ko) kjor(jobb.app, jobb.bareHent) }
     }
 
     /** Har Torget lov til å installere apper? (Innstillinger → Apper → Skjold Torget → Installer ukjente apper.) */
@@ -67,12 +70,12 @@ class Installerer(private val ctx: Context, private val butikk: Butikk) {
     }
 
     /** Legg appen i køen. Gjør ingenting hvis den alt er i gang. */
-    fun installer(app: KatalogApp) {
-        if (!app.kanInstalleres) return
+    fun installer(app: KatalogApp, bareHent: Boolean = false) {
+        if (!app.kanInstalleres || app.sha256?.matches(Regex("[a-fA-F0-9]{64}")) != true) return
         val naa = _jobber.value[app.pakke]
         if (naa is Jobb.IKo || naa is Jobb.Laster || naa is Jobb.Installeres) return
         sett(app.pakke, Jobb.IKo)
-        ko.trySend(app)
+        ko.trySend(Oppdrag(app, bareHent))
     }
 
     /** «Oppdater alle»: Torget selv sist (den avslutter seg selv når den oppdateres). */
@@ -101,11 +104,33 @@ class Installerer(private val ctx: Context, private val butikk: Butikk) {
 
     private fun sett(pakke: String, jobb: Jobb) = _jobber.update { it + (pakke to jobb) }
 
-    private suspend fun kjor(app: KatalogApp) {
+    private suspend fun kjor(app: KatalogApp, bareHent: Boolean) {
         var fil: File? = null
         try {
             sett(app.pakke, Jobb.Laster(0f))
-            fil = lastNed(app)
+            val lager = File(ctx.cacheDir, "apk").apply { mkdirs() }
+            val lagret = File(lager, "${app.sha256}.apk")
+            val klar = _klare.value[app.pakke] == app.sha256 && lagret.exists()
+            fil = if (klar) lagret else lastNed(app, lagret)
+            if (klar) {
+                val sha = MessageDigest.getInstance("SHA-256")
+                fil.inputStream().use { inn ->
+                    val buf = ByteArray(128 * 1024)
+                    while (true) {
+                        val n = inn.read(buf)
+                        if (n < 0) break
+                        sha.update(buf, 0, n)
+                    }
+                }
+                check(Status.hex(sha.digest()).equals(app.sha256, true)) { "Sjekksummen stemmer ikke." }
+            }
+            if (bareHent || app.apk.orEmpty().contains("/torget-arkiv-")) kontrollerBygg(app, fil)
+            if (bareHent) {
+                _klare.update { it + (app.pakke to requireNotNull(app.sha256)) }
+                glem(app.pakke)
+                return
+            }
+            _klare.update { it - app.pakke }
             sett(app.pakke, Jobb.Installeres)
             val svar = try {
                 installerMedSesjon(app, fil)
@@ -122,6 +147,7 @@ class Installerer(private val ctx: Context, private val butikk: Butikk) {
                 else -> sett(app.pakke, feil(app, svar))
             }
         } catch (e: Exception) {
+            _klare.update { it - app.pakke }
             fil?.delete()
             sett(app.pakke, Jobb.Feil(e.message ?: "Noe gikk galt. Prøv igjen."))
         } finally {
@@ -136,7 +162,7 @@ class Installerer(private val ctx: Context, private val butikk: Butikk) {
         return when {
             annenNokkel -> Jobb.Feil(
                 "${app.navn} på telefonen er signert med en annen nøkkel. Avinstaller den én gang, så kan Torget " +
-                    "installere og oppdatere den. Du må logge inn på nytt; ingenting forsvinner fra serveren.",
+                    "installere og oppdatere den. Lokale data kan gå tapt. Ta sikkerhetskopi først.",
                 annenNokkel = true,
             )
             svar.status == PackageInstaller.STATUS_FAILURE_ABORTED -> Jobb.Feil("Avbrutt.")
@@ -146,11 +172,23 @@ class Installerer(private val ctx: Context, private val butikk: Butikk) {
         }
     }
 
-    private fun lastNed(app: KatalogApp): File {
-        val mappe = File(ctx.cacheDir, "apk").apply { mkdirs() }
-        // Rydd bort gamle nedlastinger (over en time gamle).
-        mappe.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 3600_000L }?.forEach { it.delete() }
-        val fil = File(mappe, "${app.id}.apk")
+    @Suppress("DEPRECATION")
+    private fun kontrollerBygg(app: KatalogApp, fil: File) {
+        val flagg = if (Build.VERSION.SDK_INT >= 28) android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+            else android.content.pm.PackageManager.GET_SIGNATURES
+        val info = ctx.packageManager.getPackageArchiveInfo(fil.path, flagg)
+        check(info != null && info.packageName == app.pakke &&
+            androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(info) == app.versjonskode &&
+            app.sertifikat in Butikk.sertifikater(info) && info.applicationInfo?.minSdkVersion?.let { it <= Build.VERSION.SDK_INT } == true
+        ) { "Bygget passer ikke til appen eller Android-versjonen din." }
+    }
+
+    fun erKlar(app: KatalogApp) = _klare.value[app.pakke] == app.sha256 &&
+        File(ctx.cacheDir, "apk/${app.sha256}.apk").exists()
+
+    private fun lastNed(app: KatalogApp, fil: File): File {
+        fil.parentFile?.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 3600_000L }
+            ?.forEach { it.delete() }
         val c = Nett.aapne(app.apk!!, lesetid = 60_000)
         try {
             val total = c.contentLengthLong.takeIf { it > 0 } ?: app.storrelse
@@ -182,6 +220,9 @@ class Installerer(private val ctx: Context, private val butikk: Butikk) {
                     "Fila stemmer ikke med sjekksummen (SHA-256). Et nytt bygg kan være på vei: sjekk igjen om noen minutter.",
                 )
             }
+        } catch (e: Exception) {
+            fil.delete()
+            throw e
         } finally {
             c.disconnect()
         }

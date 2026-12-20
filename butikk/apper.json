@@ -19,7 +19,12 @@
       "reserveRepo": "SebastianKristo/pult-forsterker",
       "utgivelse": "app-v*",
       "fil": "skjold-android-app-v*.apk",
-      "ikon": "skjold.png"
+      "ikon": "skjold.png",
+      "bilder": [
+        "skjold/ios/fastlane/screenshots/no/iphone-2-hjem.jpg",
+        "skjold/ios/fastlane/screenshots/no/iphone-5-rom.jpg",
+        "skjold/ios/fastlane/screenshots/no/iphone-6-innstillinger.jpg"
+      ]
     },
     {
       "id": "musikk",
@@ -28,7 +33,13 @@
       "beskrivelse": "Biblioteket, podkastene og Recap. Spiller på telefonen og i rommene.",
       "utgivelse": "musikk-android-latest",
       "fil": "SkjoldMusikk.apk",
-      "ikon": "musikk.png"
+      "ikon": "musikk.png",
+      "bilder": [
+        "musikk/docs/images/iphone-hjem.png",
+        "musikk/docs/images/iphone-spiller.png",
+        "musikk/docs/images/iphone-artist.png",
+        "musikk/docs/images/iphone-podkaster.png"
+      ]
     },
     {
       "id": "media",
@@ -37,7 +48,10 @@
       "beskrivelse": "Filmer og serier fra serveren din, med nedlasting til reisen.",
       "utgivelse": "media-android-latest",
       "fil": "SkjoldMedia.apk",
-      "ikon": "media.png"
+      "ikon": "media.png",
+      "bilder": [
+        "docs/produkter/img/media.png"
+      ]
     },
     {
       "id": "media-tv",
@@ -47,7 +61,10 @@
       "utgivelse": "media-android-latest",
       "fil": "SkjoldMediaTV.apk",
       "ikon": "media.png",
-      "tv": true
+      "tv": true,
+      "bilder": [
+        "docs/produkter/img/media.png"
+      ]
     },
     {
       "id": "bilder",
@@ -56,7 +73,13 @@
       "beskrivelse": "Bildene og videoene dine, med sikkerhetskopi fra telefonen.",
       "utgivelse": "bilder-android-latest",
       "fil": "SkjoldBilder.apk",
-      "ikon": "bilder.png"
+      "ikon": "bilder.png",
+      "bilder": [
+        "bilder/app/skjermbilder/mobil-bibliotek.jpg",
+        "bilder/app/skjermbilder/mobil-album.jpg",
+        "bilder/app/skjermbilder/mobil-kart.jpg",
+        "bilder/app/skjermbilder/mobil-utforsk.jpg"
+      ]
     },
     {
       "id": "drive",
@@ -65,7 +88,10 @@
       "beskrivelse": "Filene dine, deling og synk.",
       "utgivelse": "drive-android-latest",
       "fil": "SkjoldDrive.apk",
-      "ikon": "drive.png"
+      "ikon": "drive.png",
+      "bilder": [
+        "docs/produkter/img/drive.png"
+      ]
     },
     {
       "id": "dokument",
@@ -101,7 +127,10 @@
       "beskrivelse": "Rapporter i LaTeX, med forhåndsvisning.",
       "utgivelse": "skriv-android-latest",
       "fil": "SkjoldSkriv.apk",
-      "ikon": "skriv.png"
+      "ikon": "skriv.png",
+      "bilder": [
+        "docs/produkter/img/skriv.png"
+      ]
     },
     {
       "id": "notat",
@@ -110,7 +139,12 @@
       "beskrivelse": "Notater og databaser.",
       "utgivelse": "notat-android-latest",
       "fil": "SkjoldNotat.apk",
-      "ikon": "notat.png"
+      "ikon": "notat.png",
+      "bilder": [
+        "notat/docs/skjermbilder/22-mobil-side.png",
+        "notat/docs/skjermbilder/21-mobil-database.png",
+        "notat/docs/skjermbilder/28-mobil-kolonner.png"
+      ]
     },
     {
       "id": "bifrost",
@@ -128,7 +162,12 @@
       "beskrivelse": "Homelab-appen: økonomi, huset og tjenestene.",
       "utgivelse": "lab-android-latest",
       "fil": "Skjoldlab.apk",
-      "ikon": "skjoldlab.png"
+      "ikon": "skjoldlab.png",
+      "bilder": [
+        "lab/test/visual/ref/familie-390-glass.png",
+        "lab/test/visual/ref/media-390-glass.png",
+        "lab/test/visual/ref/kalender-390-glass.png"
+      ]
     },
     {
       "id": "kalender",
@@ -146,7 +185,11 @@
       "beskrivelse": "Påminnelser og huskelister. Skriv som du snakker.",
       "utgivelse": "lab-android-latest",
       "fil": "SkjoldHuske.apk",
-      "ikon": "huske.png"
+      "ikon": "huske.png",
+      "bilder": [
+        "docs/produkter/img/huske-telefon.png",
+        "docs/produkter/img/huske-tolker.png"
+      ]
     },
     {
       "id": "torden",
@@ -155,7 +198,10 @@
       "beskrivelse": "Været for stedene dine, fra din egen Torden-server. Data fra MET Norway.",
       "utgivelse": "torden-android-latest",
       "fil": "SkjoldTorden.apk",
-      "ikon": "torden.png"
+      "ikon": "torden.png",
+      "bilder": [
+        "docs/produkter/img/torden-telefon.png"
+      ]
     },
     {
       "id": "ikoner",
@@ -164,7 +210,10 @@
       "beskrivelse": "Ikonpakke for Skjold-appene. Velg den i Lawnchair, Nova, Niagara eller Smart Launcher.",
       "utgivelse": "ikoner-android-latest",
       "fil": "SkjoldIkoner.apk",
-      "ikon": "ikoner.png"
+      "ikon": "ikoner.png",
+      "bilder": [
+        "ikoner/forhandsvisning.png"
+      ]
     }
   ]
 }

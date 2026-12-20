@@ -109,3 +109,33 @@ test('pakkene i appens <queries> stemmer med apper.json', () => {
     assert.ok(manifest.includes(`<package android:name="${a.pakke}" />`), `${a.pakke} mangler i <queries>`);
   }
 });
+
+import { historikk } from '../lib.mjs';
+import { kandidater, endringslogg } from '../arkiv.mjs';
+
+test('historikk bevarer ulike bygg av samme versjon uten å gjenbruke latest', () => {
+  const ny = { pakke: 'no.app', versjonskode: 12, sertifikat: 'a', versjon: '1.0' };
+  const gammel = { ...ny, versjonskode: 11, apk: 'latest', arkiv: 'fast', endringer: 'Nye bilder',
+    historikk: [{ ...ny, versjonskode: 10, apk: 'eldre' }, { ...ny, versjonskode: 11, apk: 'duplikat' }] };
+  const liste = historikk(ny, gammel);
+  assert.deepEqual(liste.map(b => b.apk), ['fast', 'eldre']);
+  assert.equal(liste[0].endringer, 'Nye bilder');
+  assert.deepEqual(historikk(ny, { ...ny, arkiv: 'nå', historikk: liste }), liste);
+  assert.deepEqual(historikk(ny, { ...gammel, sertifikat: 'b' }), []);
+  assert.deepEqual(historikk(ny, { ...gammel, pakke: 'no.feil' }), []);
+  assert.deepEqual(historikk(ny, { ...gammel, arkiv: null, historikk: liste.slice(1) }).map(b => b.apk), ['eldre']);
+});
+
+test('import utelukker utløpte, nyere og fremmede bygg', () => {
+  const a = { name: 'Skjoldlab-android-2', created_at: '2026-12-01', workflow_run: { head_branch: 'main' } };
+  const liste = [a, { ...a, expired: true }, { ...a, name: 'Skjoldlab-web-2' },
+    { ...a, created_at: '2026-12-04' }, { ...a, workflow_run: { head_branch: 'test' } }];
+  assert.deepEqual(kandidater(liste, { id: 'huske', oppdatert: '2026-12-02' }, 'SkjoldHuske.apk'), [a]);
+});
+
+test('endringsloggen følger referansen til bygget', () => {
+  assert.equal(endringslogg({ body: 'Bygget fra a123456. Last ned.' }, 'a/b', sti => {
+    assert.equal(sti, 'repos/a/b/commits/a123456');
+    return { commit: { message: 'Bedre lyd (#123)\n\nMer tekst' } };
+  }), 'Bedre lyd');
+});

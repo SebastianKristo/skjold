@@ -69,7 +69,7 @@ class Butikk(private val ctx: Context) {
         _tilstand.update { it.copy(henter = true, feil = null) }
         omraade.launch {
             val resultat = runCatching { hentKatalog() }
-            lesInstallerte()
+            lesInstallerte(resultat.getOrNull() ?: _tilstand.value.katalog)
             _tilstand.update { t ->
                 resultat.fold(
                     onSuccess = { t.copy(katalog = it, henter = false, feil = null, sistSjekket = System.currentTimeMillis()) },
@@ -95,8 +95,8 @@ class Butikk(private val ctx: Context) {
     }
 
     /** Les versjonskode og sertifikat for alle appene i katalogen (og Torget selv). */
-    fun lesInstallerte() {
-        val pakker = (_tilstand.value.katalog?.apper?.map { it.pakke } ?: emptyList()) + ctx.packageName
+    fun lesInstallerte(katalog: Katalog? = _tilstand.value.katalog) {
+        val pakker = (katalog?.apper?.map { it.pakke } ?: emptyList()) + ctx.packageName
         val kart = pakker.distinct().mapNotNull { p -> lesInstallert(ctx.packageManager, p)?.let { p to it } }.toMap()
         _tilstand.update { it.copy(installert = kart) }
     }
@@ -127,7 +127,7 @@ class Butikk(private val ctx: Context) {
 
         /** SHA-256 av signeringssertifikatene, som apksigner skriver dem (og som i katalogen). */
         @Suppress("DEPRECATION")
-        private fun sertifikater(info: PackageInfo): Set<String> {
+        internal fun sertifikater(info: PackageInfo): Set<String> {
             val signaturer = if (Build.VERSION.SDK_INT >= 28) {
                 val s = info.signingInfo ?: return emptySet()
                 if (s.hasMultipleSigners()) s.apkContentsSigners else s.signingCertificateHistory

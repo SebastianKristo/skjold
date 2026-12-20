@@ -48,6 +48,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -121,6 +122,7 @@ fun TorgetSkjerm(butikk: Butikk, installerer: Installerer, harTillatelse: Boolea
         }
     }
 
+    var valgt by rememberSaveable { mutableStateOf<String?>(null) }
     val katalog = t.katalog
     val apper = katalog?.let { Status.synlige(it, butikk.erTv) } ?: emptyList()
     val knapper = apper.associate { it.id to Status.knapp(it, t.installert[it.pakke]) }
@@ -135,7 +137,9 @@ fun TorgetSkjerm(butikk: Butikk, installerer: Installerer, harTillatelse: Boolea
         "Kommer" to apper.filter { knapper[it.id] == Knapp.Kommer },
     )
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Farge.Bakgrunn)) {
+    val rutenett = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val detalj = katalog?.apper?.find { it.id == valgt }
+    if (detalj == null) BoxWithConstraints(Modifier.fillMaxSize().background(Farge.Bakgrunn)) {
         val marg = when {
             maxWidth >= 840.dp -> 40.dp
             maxWidth >= 600.dp -> 28.dp
@@ -144,6 +148,7 @@ fun TorgetSkjerm(butikk: Butikk, installerer: Installerer, harTillatelse: Boolea
         val innfelt = WindowInsets.safeDrawing.asPaddingValues()
         val retning = LocalLayoutDirection.current
         LazyVerticalGrid(
+            state = rutenett,
             columns = GridCells.Adaptive(minSize = 330.dp),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -201,6 +206,7 @@ fun TorgetSkjerm(butikk: Butikk, installerer: Installerer, harTillatelse: Boolea
                             placementSpec = Bevegelse.fjaer(),
                             fadeOutSpec = Bevegelse.ut(Bevegelse.MIDDELS_UT),
                         ),
+                        onDetaljer = { valgt = app.id },
                         app = app,
                         installert = t.installert[app.pakke],
                         knapp = knapper[app.id] ?: Knapp.Kommer,
@@ -216,11 +222,12 @@ fun TorgetSkjerm(butikk: Butikk, installerer: Installerer, harTillatelse: Boolea
                 Column {
                     Text(
                         "Appene hentes fra utgivelsene på GitHub og sjekkes mot SHA-256 før de installeres. " +
-                            "Alle er signert med den samme Skjold-nøkkelen.\nSkjold Torget ${BuildConfig.VERSION_NAME}",
+                            "Trykk på en app for å se bilder og bygghistorikk.\nSkjold Torget ${BuildConfig.VERSION_NAME}",
                         style = MaterialTheme.typography.labelSmall,
                         color = Farge.Dempet,
                         modifier = Modifier.padding(top = 12.dp),
                     )
+                    if (selv != null) TextButton(onClick = { valgt = selv.id }) { Text("Om Skjold Torget") }
                     // «Hva er nytt»: hele lista, også det som er sett (HvaErNyttArk.kt).
                     TextButton(onClick = onHvaErNytt, modifier = Modifier.padding(top = 4.dp)) {
                         Text("Hva er nytt", style = MaterialTheme.typography.labelLarge, color = Farge.GullLys)
@@ -228,6 +235,11 @@ fun TorgetSkjerm(butikk: Butikk, installerer: Installerer, harTillatelse: Boolea
                 }
             }
         }
+    }
+
+    detalj?.let { app ->
+        Appside(app, t.installert[app.pakke], jobber[app.pakke], installerer,
+            onInstaller = { start(listOf(it)) }, tilbake = { valgt = null })
     }
 
     if (visTillatelse) {
@@ -439,6 +451,7 @@ private fun Seksjon(tittel: String, antall: Int) {
 @Composable
 private fun AppKort(
     modifier: Modifier = Modifier,
+    onDetaljer: () -> Unit,
     app: KatalogApp,
     installert: Installert?,
     knapp: Knapp,
@@ -457,6 +470,7 @@ private fun AppKort(
         forrige = jobb
     }
     Surface(
+        onClick = onDetaljer,
         shape = RoundedCornerShape(20.dp),
         color = Farge.Flate,
         border = BorderStroke(1.dp, if (annenNokkel) Farge.Rod.copy(alpha = 0.5f) else Farge.Linje),
@@ -507,8 +521,7 @@ private fun AppKort(
                 Spacer(Modifier.height(12.dp))
                 Text(
                     "Appen på telefonen er signert med en annen nøkkel enn den i Torget (en eldre utgave eller et annet " +
-                        "repo). Avinstaller den én gang, så kan Torget installere og oppdatere den. Du må logge inn på nytt; " +
-                        "ingenting forsvinner fra serveren.",
+                        "repo). Avinstaller den én gang, så kan Torget installere og oppdatere den. Lokale data kan gå tapt. Ta sikkerhetskopi først.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Farge.Tekst,
                 )
@@ -535,7 +548,7 @@ private fun meta(app: KatalogApp, installert: Installert?, knapp: Knapp): String
 private enum class Handlingsform { Prosent, Hjul, Avinstaller, ProvIgjen, Installer, Oppdater, Aapne, Kommer }
 
 @Composable
-private fun Handling(knapp: Knapp, jobb: Jobb?, onInstaller: () -> Unit, onAapne: () -> Unit, onAvinstaller: () -> Unit) {
+internal fun Handling(knapp: Knapp, jobb: Jobb?, onInstaller: () -> Unit, onAapne: () -> Unit, onAvinstaller: () -> Unit) {
     val form = when {
         jobb is Jobb.Laster -> Handlingsform.Prosent
         jobb is Jobb.IKo || jobb is Jobb.Installeres -> Handlingsform.Hjul
@@ -576,7 +589,7 @@ private fun Handling(knapp: Knapp, jobb: Jobb?, onInstaller: () -> Unit, onAapne
 }
 
 @Composable
-private fun Framdrift(jobb: Jobb, storrelse: Long?) {
+internal fun Framdrift(jobb: Jobb, storrelse: Long?) {
     val tekst = when (jobb) {
         is Jobb.IKo -> "Venter på tur …"
         is Jobb.Laster -> "Laster ned" + (storrelse?.takeIf { it > 0 }?.let { " ${Status.storrelse(it)}" } ?: "") + " …"
