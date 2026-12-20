@@ -15,7 +15,7 @@ import {
   Alert,
   KeyboardAvoidingView,
   Modal,
-  Platform,
+  Platform, useWindowDimensions,
   Pressable,
   ScrollView,
   StatusBar,
@@ -27,7 +27,7 @@ import {
   type ViewStyle,
 } from 'react-native'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { FjordValg, FjordBakgrunn } from './Fjord'
+import { fjordBrett, FjordPanel, FjordValg, FjordBakgrunn } from './Fjord'
 import { SkjoldKontoMerke, SkjoldLoginKnapp } from './SkjoldLoginKnapp'
 import { useAccount, useCalendar } from './useCalendar'
 import { randomUUID } from 'expo-crypto'
@@ -213,6 +213,8 @@ function readPlan() {
 }
 let queue = Promise.resolve()
 function Planner() {
+  const vindu = useWindowDimensions()
+  const brett = fjordBrett(vindu.width, vindu.height, vindu.fontScale)
   const safe = useSafeAreaInsets()
   const [stored, set] = useState(readPlan)
   const [today, setToday] = useState(dateKey(new Date()))
@@ -1058,6 +1060,18 @@ function Planner() {
       </View>
     )
   }
+  const kontoIntro = (
+    <View style={{ gap: 12 }}>
+      <T b size={34}>
+        {calendarSetup ? 'Koble til Kalender' : 'Velkommen til Huske'}
+      </T>
+      <T c={dim}>
+        {calendarSetup
+          ? 'Hent avtaler fra Skjold Kalender via Skjoldlab. Dette er valgfritt.'
+          : 'Logg inn for å synkronisere oppgavene og listene dine på alle enhetene dine.'}
+      </T>
+    </View>
+  )
   return (
     <>
       <StatusBar barStyle="light-content" />
@@ -1123,7 +1137,7 @@ function Planner() {
               paddingBottom: safe.bottom + 20,
               gap: 18,
               width: '100%',
-              maxWidth: 550,
+              maxWidth: !account.connection && brett.delt ? 1100 : 550,
               alignSelf: 'center',
             }}
           >
@@ -1136,6 +1150,7 @@ function Planner() {
                 (data.setupDone || account.connection || calendarSetup) &&
                 action('Lukk konto', finishSetup, 'close')}
             </View>
+            <View style={!account.connection && brett.delt ? { flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: brett.gap } : { flexGrow: 1, gap: 18 }}>
             <View style={{ ...center, flex: 1, minHeight: 132 }}>
               {account.connection ? (
                 <Profile size={108} identity={account.identity} connection={account.connection} />
@@ -1146,7 +1161,11 @@ function Planner() {
                   style={{ width: 96, height: 96, borderRadius: 22, borderCurve: 'continuous' }}
                 />
               )}
+              {!account.connection && brett.delt && <View style={{ marginTop: 20 }}>{kontoIntro}</View>}
             </View>
+            <View style={!account.connection && brett.delt ? { width: brett.felt } : undefined}>
+            <FjordPanel polstring={account.connection ? 0 : brett.polstring}>
+            <View style={{ gap: 18 }}>
             {account.connection ? (
               <>
                 <T b size={30}>
@@ -1218,14 +1237,7 @@ function Planner() {
               </>
             ) : (
               <>
-                <T b size={34}>
-                  {calendarSetup ? 'Koble til Kalender' : 'Velkommen til Huske'}
-                </T>
-                <T c={dim}>
-                  {calendarSetup
-                    ? 'Hent avtaler fra Skjold Kalender via Skjoldlab. Dette er valgfritt.'
-                    : 'Logg inn for å synkronisere oppgavene og listene dine på alle enhetene dine.'}
-                </T>
+                {!brett.delt && kontoIntro}
                 {!account.busy && advanced && (
                   <View
                     style={{
@@ -1283,6 +1295,10 @@ function Planner() {
                 <T c={colors[2]}>{setupError || account.status}</T>
               </View>
             )}
+            </View>
+            </FjordPanel>
+            </View>
+            </View>
           </ScrollView>
         </KeyboardAvoidingView>
       </Modal>

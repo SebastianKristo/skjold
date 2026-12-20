@@ -27,26 +27,38 @@ struct InnloggingView: View {
     var body: some View {
         ZStack {
             HuskeBakgrunn().overlay { Image("FjordInnlogging").resizable().scaledToFill().opacity(0.23).ignoresSafeArea().allowsHitTesting(false) }
-            ScrollView {
-                VStack(alignment: .leading, spacing: DS.Space.lg) {
-                    HStack(spacing: DS.Space.sm) {
-                        HuskeMerke(hoyde: 18)
-                        Text("SKJOLD").font(HuskeSkrift.mono(12)).tracking(2).foregroundStyle(HuskeFarge.f(.textSecondary, s))
+            GeometryReader { vindu in
+                let delt = UIDevice.current.userInterfaceIdiom == .pad && vindu.size.width >= 800
+                let oppsett = delt ? AnyLayout(HStackLayout(spacing: 40)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 18))
+                ScrollView {
+                    oppsett {
+                        VStack(alignment: .leading, spacing: DS.Space.lg) {
+                            HStack(spacing: DS.Space.sm) {
+                                HuskeMerke(hoyde: 18)
+                                Text("SKJOLD").font(HuskeSkrift.mono(12)).tracking(2).foregroundStyle(HuskeFarge.f(.textSecondary, s))
+                            }
+                            .padding(.top, DS.Space.lg)
+                            if !delt { Spacer(minLength: 80) }
+                            Text("Huske")
+                                .font(HuskeSkrift.sora(44, .semibold, relativTil: .largeTitle))
+                                .foregroundStyle(HuskeFarge.f(.textPrimary, s))
+                            Text(store.melding ?? "Påminnelser for hele husstanden. Logg inn med Skjold-kontoen din.")
+                                .font(HuskeSkrift.sora(15))
+                                .foregroundStyle(HuskeFarge.f(.textSecondary, s))
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        VStack(alignment: .leading, spacing: DS.Space.lg) {
+                            skjema
+                        }
+                        .padding(delt ? 20 : 0)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background { if delt { FjordGlass() } }
                     }
-                    .padding(.top, DS.Space.lg)
-                    Spacer(minLength: 80)
-                    Text("Huske")
-                        .font(HuskeSkrift.sora(44, .semibold, relativTil: .largeTitle))
-                        .foregroundStyle(HuskeFarge.f(.textPrimary, s))
-                    Text(store.melding ?? "Påminnelser for hele husstanden. Logg inn med Skjold-kontoen din.")
-                        .font(HuskeSkrift.sora(15))
-                        .foregroundStyle(HuskeFarge.f(.textSecondary, s))
-                    skjema
+                    .frame(maxWidth: delt ? 1080 : 460)
+                    .padding(.horizontal, delt ? 32 : 26)
+                    .padding(.vertical, delt ? 36 : 24)
+                    .frame(maxWidth: .infinity, minHeight: delt ? vindu.size.height : nil)
                 }
-                .padding(.horizontal, DS.Space.xl)
-                .padding(.bottom, DS.Space.xl)
-                .frame(maxWidth: 460)
-                .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
         }
@@ -229,3 +241,16 @@ struct InnloggingView: View {
         }
     }
 }
+
+#if os(iOS)
+private struct FjordGlass: View {
+    var body: some View {
+        let form = RoundedRectangle(cornerRadius: 32, style: .continuous)
+        if #available(iOS 26.0, *) {
+            Color.clear.glassEffect(.regular, in: form)
+        } else {
+            form.fill(.regularMaterial)
+        }
+    }
+}
+#endif

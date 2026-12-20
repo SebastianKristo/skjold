@@ -1,4 +1,4 @@
-import { FjordValg } from '../src/components/Fjord';
+import { FjordBakgrunn, FjordValg, FjordPanel, fjordBrett } from '../src/components/Fjord';
 import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Pressable } from '../src/components/Trykk';
@@ -22,7 +22,8 @@ type Steg = 'finner' | 'sjekker' | 'server' | 'logg-inn';
  */
 export default function Login() {
   const inn = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
+  const { delt: bred, polstring, felt, gap } = fjordBrett(width, height, fontScale);
   const params = useLocalSearchParams<{ skjold?: string; metode?: string; server?: string }>();
   const vilSkjold = params.skjold === '1';
   const prøvd = useRef(false);
@@ -149,7 +150,7 @@ export default function Login() {
   };
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
-      <LinearGradient colors={['rgba(240,196,106,0.30)', 'rgba(224,112,90,0.10)', colors.bg]} start={{ x: 0.8, y: 0 }} end={{ x: 0.2, y: 1 }} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: height * 0.6 }} />
+      {polstring ? <FjordBakgrunn /> : <LinearGradient colors={['rgba(240,196,106,0.30)', 'rgba(224,112,90,0.10)', colors.bg]} start={{ x: 0.8, y: 0 }} end={{ x: 0.2, y: 1 }} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: height * 0.6 }} />}
       <ScrollView contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, paddingTop: inn.top + 12, paddingBottom: inn.bottom + 24 }} keyboardShouldPersistTaps="handled">
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Pressable onPress={tilbake} accessibilityRole="button" accessibilityLabel="Tilbake"
@@ -158,11 +159,14 @@ export default function Login() {
           </Pressable>
           <KontorMerke size={40} />
         </View>
-        <View style={{ flex: 1, minHeight: 40 }} />
-        <View style={{ alignSelf: 'center', width: Math.min(width - 48, 480) }}>
+        <View style={bred ? { flexGrow: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap, paddingVertical: 20 } : { flexGrow: 1, justifyContent: 'flex-end', paddingTop: 40 }}>
+        <View style={{ alignSelf: 'center', width: bred ? felt : Math.min(width - 48, 480) }}>
           <T weight="extrabold" size={38} style={{ letterSpacing: -1.4, lineHeight: 44 }}>{tittel}</T>
           {ingress ? <T size={15} color={colors.dim} style={{ marginTop: 8, lineHeight: 22 }}>{ingress}</T> : null}
-          <View style={{ marginTop: 24 }}>{skjema}</View>
+        </View>
+        <View style={{ alignSelf: 'center', width: bred ? felt : Math.min(width - 48, 480), marginTop: bred ? 0 : 24 }}>
+          <FjordPanel polstring={polstring}>{skjema}</FjordPanel>
+        </View>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

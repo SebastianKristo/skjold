@@ -367,7 +367,7 @@ fun OnboardingScaffold(
             )))
             // safeDrawing inkluderer tastaturet. Bruk høyden etter innrykk, også i delt vindu.
             BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                val split = intro != null && maxWidth >= 680.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.35f
+                val split = maxWidth >= 680.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.35f
                 val compact = maxHeight < 500.dp
                 val edge = if (split) 28.dp else 20.dp
                 val gap = if (compact) 6.dp else 14.dp
@@ -376,6 +376,7 @@ fun OnboardingScaffold(
                     Spacer(Modifier.height(gap))
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                         val viewport = maxHeight
+                        val panelPadding = if (maxWidth >= 900.dp) 24.dp else 12.dp
                         Column(
                             Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -391,8 +392,12 @@ fun OnboardingScaffold(
                                         horizontalArrangement = Arrangement.spacedBy(48.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Box(Modifier.weight(1f)) { intro?.invoke() }
-                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), content = bottom)
+                                        Box(Modifier.weight(1f)) { if (intro != null) intro() else OnboardingTitle("Skjold Media", "Logg inn med kode") }
+                                        Column(Modifier.weight(1f)
+                                            .background(Color.Black.copy(alpha = 0.36f), RoundedCornerShape(28.dp))
+                                            .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(28.dp))
+                                            .padding(panelPadding),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp), content = bottom)
                                     }
                                 } else {
                                     if (!compact || intro == null) intro?.invoke()

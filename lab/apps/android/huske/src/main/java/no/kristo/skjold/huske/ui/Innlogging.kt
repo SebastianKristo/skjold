@@ -1,5 +1,7 @@
 package no.kristo.skjold.huske.ui
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.BoxWithConstraints
 import no.kristo.skjold.login.PasskeyActivity
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -122,47 +124,73 @@ fun Innlogging(ytreFeil: String? = null, onInne: (Okt) -> Unit) {
         )
         Box(Modifier.fillMaxWidth().height(380.dp).background(Brush.radialGradient(listOf(HuskeTokens.Felles.ringIndigo.copy(alpha = glod * 0.5f), Color.Transparent), radius = 700f, center = androidx.compose.ui.geometry.Offset(80f, 0f))))
         Box(Modifier.fillMaxWidth().height(380.dp).background(Brush.radialGradient(listOf(f.gold.copy(alpha = glod * 0.55f), Color.Transparent), radius = 800f, center = androidx.compose.ui.geometry.Offset(1100f, 0f))))
-        Column(
-            Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Logo(f.ink)
-                Spacer(Modifier.size(10.dp))
-                Text("SKJOLD HUSKE", style = H.overskrift, color = f.muted)
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+            val delt = maxWidth >= 680.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.35f
+            val kant = if (delt) 24.dp else 24.dp
+            val luft = if (delt) 32.dp else 24.dp
+            val flate = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(kant, luft)
+            val intro: @Composable () -> Unit = {
+                Column(horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Logo(f.ink)
+                        Spacer(Modifier.size(10.dp))
+                        Text("SKJOLD HUSKE", style = H.overskrift, color = f.muted)
+                    }
+                    if (!delt) Spacer(Modifier.height(120.dp))
+                    Text("Logg inn", style = H.tittel.copy(fontSize = 40.sp, lineHeight = 44.sp), color = f.ink)
+                    Text("Påminnelsene og listene dine. Skriv som du snakker.", style = H.brod, color = f.muted)
+                    Spacer(Modifier.height(8.dp))
+                }
             }
-            Spacer(Modifier.height(120.dp))
-            Column(Modifier.widthIn(max = 460.dp).align(Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Logg inn", style = H.tittel.copy(fontSize = 40.sp, lineHeight = 44.sp), color = f.ink)
-                Text("Påminnelsene og listene dine. Skriv som du snakker.", style = H.brod, color = f.muted)
-                Spacer(Modifier.height(8.dp))
-                Felt(server, { server = it }, "Serveradresse (f.eks. huske.skjold-lab.com)", Ik.sky, KeyboardType.Uri)
-                Felt(bruker, { bruker = it }, "Brukernavn", Ik.meg)
-                Felt(passord, { passord = it }, "Passord", Ik.klokke, KeyboardType.Password, skjult = true)
-                if (trengerKode) Felt(kode, { kode = it }, "Kode fra autentiseringsappen", Ik.bjelle, KeyboardType.Number)
-                if (feil != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("ⓘ ", color = f.danger, style = H.liten)
-                    Text(feil!!, color = f.danger, style = H.liten)
+            val skjema: @Composable () -> Unit = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                    Column(Modifier.widthIn(max = 460.dp).align(Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Felt(server, { server = it }, "Serveradresse (f.eks. huske.skjold-lab.com)", Ik.sky, KeyboardType.Uri)
+                        Felt(bruker, { bruker = it }, "Brukernavn", Ik.meg)
+                        Felt(passord, { passord = it }, "Passord", Ik.klokke, KeyboardType.Password, skjult = true)
+                        if (trengerKode) Felt(kode, { kode = it }, "Kode fra autentiseringsappen", Ik.bjelle, KeyboardType.Number)
+                        if (feil != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("ⓘ ", color = f.danger, style = H.liten)
+                            Text(feil!!, color = f.danger, style = H.liten)
+                        }
+                        Box(
+                            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(50)).background(f.ink).clickable(enabled = !venter) { logg() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (venter) CircularProgressIndicator(Modifier.size(22.dp), color = f.bg, strokeWidth = 2.dp)
+                            else Text("Logg inn", style = H.knapp.copy(fontSize = 15.sp), color = f.bg)
+                        }
+                        if (skjoldMulig || ikkeSattOpp) Box(
+                            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(50)).border(1.dp, f.line, RoundedCornerShape(50)).clickable(enabled = !venter) {
+                                feil = null
+                                if (ikkeSattOpp) apne(android.net.Uri.parse((no.kristo.felles.nett.ServerAdresse.normaliser(server) ?: server).trimEnd('/') + "/login"))
+                                else runCatching { apne(SkjoldInn.start(ctx, server)) }.onFailure { feil = it.message }
+                            },
+                            contentAlignment = Alignment.Center,
+                        ) { Text(if (ikkeSattOpp) "Sett opp med Skjold" else "Logg inn med Skjold", style = H.knapp.copy(fontSize = 15.sp), color = f.ink) }
+                        if (skjoldMulig && !ikkeSattOpp) FjordValg { metode ->
+                            runCatching { apne(SkjoldInn.start(ctx, server).buildUpon().appendQueryParameter("metode", metode).build()) }.onFailure { feil = it.message }
+                        }
+                        if (ikkeSattOpp) Text("Serveren er ikke satt opp ennå. «Sett opp med Skjold» åpner oppsettet i nettleseren: skriv koden fra hjem.skjold-lab.com/koble, og kom tilbake hit.", style = H.liten, color = f.muted)
+                        Text("Glemt passordet? Spør administratoren av serveren.", style = H.liten, color = f.muted)
+                    }
                 }
-                Box(
-                    Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(50)).background(f.ink).clickable(enabled = !venter) { logg() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (venter) CircularProgressIndicator(Modifier.size(22.dp), color = f.bg, strokeWidth = 2.dp)
-                    else Text("Logg inn", style = H.knapp.copy(fontSize = 15.sp), color = f.bg)
+            }
+            if (delt) {
+                val bredde = minOf(460.dp, (maxWidth - kant * 2 - 36.dp) / 2)
+                val form = RoundedCornerShape(28.dp)
+                Row(flate, horizontalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(bredde), contentAlignment = Alignment.CenterStart) { intro() }
+                    Box(Modifier.width(bredde).background(Color.White.copy(alpha = 0.08f), form)
+                        .border(1.dp, Color.White.copy(alpha = 0.2f), form).padding(if (bredde < 360.dp) 12.dp else 22.dp),
+                        contentAlignment = Alignment.Center) { skjema() }
                 }
-                if (skjoldMulig || ikkeSattOpp) Box(
-                    Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(50)).border(1.dp, f.line, RoundedCornerShape(50)).clickable(enabled = !venter) {
-                        feil = null
-                        if (ikkeSattOpp) apne(android.net.Uri.parse((no.kristo.felles.nett.ServerAdresse.normaliser(server) ?: server).trimEnd('/') + "/login"))
-                        else runCatching { apne(SkjoldInn.start(ctx, server)) }.onFailure { feil = it.message }
-                    },
-                    contentAlignment = Alignment.Center,
-                ) { Text(if (ikkeSattOpp) "Sett opp med Skjold" else "Logg inn med Skjold", style = H.knapp.copy(fontSize = 15.sp), color = f.ink) }
-                if (skjoldMulig && !ikkeSattOpp) FjordValg { metode ->
-                    runCatching { apne(SkjoldInn.start(ctx, server).buildUpon().appendQueryParameter("metode", metode).build()) }.onFailure { feil = it.message }
+            } else {
+                Column(flate, horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                    intro()
+                    skjema()
                 }
-                if (ikkeSattOpp) Text("Serveren er ikke satt opp ennå. «Sett opp med Skjold» åpner oppsettet i nettleseren: skriv koden fra hjem.skjold-lab.com/koble, og kom tilbake hit.", style = H.liten, color = f.muted)
-                Text("Glemt passordet? Spør administratoren av serveren.", style = H.liten, color = f.muted)
             }
         }
     }

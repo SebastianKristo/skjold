@@ -141,6 +141,22 @@ struct OnboardingScaffold<Top: View, Bottom: View>: View {
     @ViewBuilder var top: Top
     @ViewBuilder var bottom: Bottom
 
+    private func kompakt(_ geo: GeometryProxy) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            top
+            Spacer(minLength: 24)
+            bottom
+            // Lifts the form a little off the bottom edge so it does not start so low.
+            Spacer(minLength: 0)
+                .frame(maxHeight: geo.size.height * 0.08)
+        }
+        .frame(maxWidth: 520, alignment: .leading)
+        .padding(.horizontal, 28)
+        .padding(.top, 12)
+        .padding(.bottom, 20)
+        .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .top)
+    }
+
     var body: some View {
         ZStack {
             #if os(tvOS)
@@ -153,19 +169,24 @@ struct OnboardingScaffold<Top: View, Bottom: View>: View {
             #endif
             GeometryReader { geo in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        top
-                        Spacer(minLength: 24)
-                        bottom
-                        // Lifts the form a little off the bottom edge so it does not start so low.
-                        Spacer(minLength: 0)
-                            .frame(maxHeight: geo.size.height * 0.08)
+                    #if os(iOS)
+                    if UIDevice.current.userInterfaceIdiom == .pad && geo.size.width >= 800 {
+                        HStack(spacing: 44) {
+                            VStack(alignment: .leading, spacing: 32) {
+                                top
+                                Text("Skjold Media").font(.largeTitle.bold()).foregroundStyle(.white)
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                            bottom.padding(22).frame(maxWidth: .infinity).background { FjordGlass() }
+                        }
+                        .frame(maxWidth: 1100)
+                        .padding(32)
+                        .frame(maxWidth: .infinity, minHeight: geo.size.height)
+                    } else {
+                        kompakt(geo)
                     }
-                    .frame(maxWidth: 520, alignment: .leading)
-                    .padding(.horizontal, 28)
-                    .padding(.top, 12)
-                    .padding(.bottom, 20)
-                    .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .top)
+                    #else
+                    kompakt(geo)
+                    #endif
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 #if os(iOS)
@@ -525,3 +546,16 @@ struct CapsuleSegmented<Value: Hashable>: View {
         .background(Capsule().fill(Color.white.opacity(0.08)))
     }
 }
+
+#if os(iOS)
+private struct FjordGlass: View {
+    var body: some View {
+        let form = RoundedRectangle(cornerRadius: 32, style: .continuous)
+        if #available(iOS 26.0, *) {
+            Color.clear.glassEffect(.regular, in: form)
+        } else {
+            form.fill(.regularMaterial)
+        }
+    }
+}
+#endif

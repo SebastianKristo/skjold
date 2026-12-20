@@ -50,7 +50,7 @@ const s = StyleSheet.create({
   lenke: { marginTop: 12, minHeight: 48, justifyContent: 'center' },
 });
 
-/** Gjennomgående flate for valg, meny og skjema på iPad. */
+/** Gjennomgående flate for valg, meny og skjema på store skjermer. */
 export function FjordPanel({ polstring, children }: { polstring: number; children: ReactNode }) {
   if (!polstring) return <>{children}</>;
   const stil = { padding: polstring, borderRadius: 34 };
@@ -59,7 +59,7 @@ export function FjordPanel({ polstring, children }: { polstring: number; childre
       {children}
     </GlassView>;
   }
-  return <View style={[stil, { backgroundColor: '#021316cc', borderColor: '#ffffff38', borderWidth: 1 }]}>
+  return <View style={[stil, { backgroundColor: '#021316b8', borderColor: '#ffffff38', borderWidth: 1 }]}>
     {children}
   </View>;
 }

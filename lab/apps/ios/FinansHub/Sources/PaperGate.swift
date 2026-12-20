@@ -63,16 +63,32 @@ struct PaperLoginView: View {
 
     var body: some View {
         let p = PaperPalette.of(store.paperMode, system: paperSystemScheme(phase))
-        ScrollView {
-            VStack(spacing: 0) {
-                GateHeader(kicker: store.pending != nil ? "\(AppMeta.shared.name) · \(host)" : "\(AppMeta.shared.name) · \(host.isEmpty ? "logg inn" : host)",
-                           title: Sec51Model.shared.wait != nil ? "Ny\nenhet" : store.pending != nil ? "Totrinns-\nbekreftelse" : store.addingAccount ? "Legg til\nkonto" : "Hei,\nvelkommen hjem", innlogging: true)
-                VStack(alignment: .leading, spacing: 18) {
-                    // Prompt 51 (SEC51): «Venter på godkjenning» når innloggingen fra en ny enhet må godkjennes (DeviceApproval.swift).
-                    if Sec51Model.shared.wait != nil { Sec51WaitView() } else if let pd = store.pending { twoFactor(pd, p) } else { form(p) }
+        GeometryReader { vindu in
+            let delt = UIDevice.current.userInterfaceIdiom == .pad && vindu.size.width >= 800
+            let oppsett = delt ? AnyLayout(HStackLayout(spacing: 40)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            ScrollView {
+                oppsett {
+                    VStack(alignment: .leading, spacing: 0) {
+                        GateHeader(kicker: store.pending != nil ? "\(AppMeta.shared.name) · \(host)" : "\(AppMeta.shared.name) · \(host.isEmpty ? "logg inn" : host)",
+                                   title: Sec51Model.shared.wait != nil ? "Ny\nenhet" : store.pending != nil ? "Totrinns-\nbekreftelse" : store.addingAccount ? "Legg til\nkonto" : "Hei,\nvelkommen hjem", innlogging: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 0) {
+                        VStack(alignment: .leading, spacing: 18) {
+                            // Prompt 51 (SEC51): «Venter på godkjenning» når innloggingen fra en ny enhet må godkjennes (DeviceApproval.swift).
+                            if Sec51Model.shared.wait != nil { Sec51WaitView() } else if let pd = store.pending { twoFactor(pd, p) } else { form(p) }
+                        }
+                        .padding(.horizontal, 26).padding(.top, 26).padding(.bottom, 40)
+                        .frame(maxWidth: 520)
+                    }
+                    .padding(delt ? 0 : 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background { if delt { FjordGlass() } }
                 }
-                .padding(.horizontal, 26).padding(.top, 26).padding(.bottom, 40)
-                .frame(maxWidth: 520)
+                .frame(maxWidth: delt ? 1080 : 520)
+                .padding(.horizontal, delt ? 32 : 0)
+                .padding(.vertical, delt ? 36 : 0)
+                .frame(maxWidth: .infinity, minHeight: delt ? vindu.size.height : nil)
             }
         }
         .scrollDismissesKeyboard(.interactively)
@@ -311,3 +327,16 @@ struct PaperOnboardingView: View {
         if health && HKHealthStore.isHealthDataAvailable() { HealthSync.shared.enableFromOnboarding(store) }
     }
 }
+
+#if os(iOS)
+private struct FjordGlass: View {
+    var body: some View {
+        let form = RoundedRectangle(cornerRadius: 32, style: .continuous)
+        if #available(iOS 26.0, *) {
+            Color.clear.glassEffect(.regular, in: form)
+        } else {
+            form.fill(.regularMaterial)
+        }
+    }
+}
+#endif

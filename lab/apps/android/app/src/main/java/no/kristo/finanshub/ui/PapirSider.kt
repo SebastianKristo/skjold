@@ -673,42 +673,70 @@ internal fun PaperLogin(vm: AppViewModel) {
             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
             alpha = 0.18f,
         )
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) {
-            GateHero(if (pend != null) "Skjoldlab · ${pend.server.substringAfter("://")}" else "Skjoldlab", if (pend != null) "Totrinns-\nbekreftelse" else "${greetingFor()},\nvelkommen hjem")
-            Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(26.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                if (pend == null) {
-                    if (noContact && !showServer) LoginNoContact41(onRetry = { vm.p41.loginNoContact = false; if (pw.isNotBlank() && !vm.busy) vm.login(server, user, pw) },
-                        onEdit = { vm.p41.loginNoContact = false; showServer = true })
-                    if (showServer) PField("Serveradresse", server, { server = it }, placeholder = DEFAULT_SERVER41, keyboard = ServerKeyboard)
-                    // «Logg inn med Skjold» øverst når serveren støtter det (SkjoldInnlogging.kt); ellers vises ingenting.
-                    LaunchedEffect(server) { vm.sjekkSkjoldLogin(server) }
-                    if (SkjoldLogin.mulig) {
-                        SkjoldKontoKnapp(onClick = { vm.startSkjoldLogin(server) }, loading = SkjoldLogin.busy)
-                        FjordValg { vm.startSkjoldLogin(server, it) }
-                        SkjoldLogin.feil?.let { f ->
-                            Text("ⓘ $f", color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
+            val delt = maxWidth >= 680.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.35f
+            val kant = if (delt) 24.dp else 0.dp
+            val luft = if (delt) 32.dp else 0.dp
+            val flate = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(kant, luft)
+            val intro: @Composable () -> Unit = {
+                Column(horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                    GateHero(if (pend != null) "Skjoldlab · ${pend.server.substringAfter("://")}" else "Skjoldlab", if (pend != null) "Totrinns-\nbekreftelse" else "${greetingFor()},\nvelkommen hjem")
+                }
+            }
+            val skjema: @Composable () -> Unit = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                    Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(if (delt) 0.dp else 26.dp, if (delt) 0.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        if (pend == null) {
+                            if (noContact && !showServer) LoginNoContact41(onRetry = { vm.p41.loginNoContact = false; if (pw.isNotBlank() && !vm.busy) vm.login(server, user, pw) },
+                                onEdit = { vm.p41.loginNoContact = false; showServer = true })
+                            if (showServer) PField("Serveradresse", server, { server = it }, placeholder = DEFAULT_SERVER41, keyboard = ServerKeyboard)
+                            // «Logg inn med Skjold» øverst når serveren støtter det (SkjoldInnlogging.kt); ellers vises ingenting.
+                            LaunchedEffect(server) { vm.sjekkSkjoldLogin(server) }
+                            if (SkjoldLogin.mulig) {
+                                SkjoldKontoKnapp(onClick = { vm.startSkjoldLogin(server) }, loading = SkjoldLogin.busy)
+                                FjordValg { vm.startSkjoldLogin(server, it) }
+                                SkjoldLogin.feil?.let { f ->
+                                    Text("ⓘ $f", color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                                }
+                                SkjoldKontoSkille(p.mut)
+                            }
+                            PField("Brukernavn", user, { user = it }, keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Next))
+                            PField("Passord", pw, { pw = it }, password = true, keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+                                onDone = { if (server.isNotBlank() && pw.isNotBlank()) vm.login(server, user, pw) })
+                            PButton(if (vm.busy) "Logger inn …" else "Logg inn", Modifier.fillMaxWidth(), height = 54.dp) { if (server.isNotBlank() && pw.isNotBlank() && !vm.busy) vm.login(server, user, pw) }
+                            LoginServerLine89(server) // prompt 89: «Server: os.smarthjemeksperten.no»
+                            // Prompt 46 (claude-code-qr-innlogging-finans-kalender.md): logg inn ved å skanne QR-en med en innlogget mobil.
+                            QrLoginButton46 { vm.openQrLogin46(server) }
+                            Join51Button() // prompt 51 (ANDFEAT51): ny i familien med invitasjon (ui/Invitasjon.kt)
+                            Text("Face ID / fingeravtrykk kan slås på etter innlogging, under Innstillinger → Konto og sikkerhet.", color = p.mut, fontSize = 12.sp)
+                            if (vm.addingAccount) Text("‹ Avbryt", color = p.lab, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(role = Role.Button) { vm.addingAccount = false })
+                        } else {
+                            Text("Skriv inn den sekssifrede koden fra autentiseringsappen for ${pend.username.ifBlank { "kontoen" }}.", color = p.mut, fontSize = 14.sp)
+                            PField("Kode", code, { v -> code = v.filter { it.isLetterOrDigit() || it == '-' }.take(11) },
+                                keyboard = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+                                onDone = { if (code.length >= 6) vm.login(pend.server, pend.username, pend.password, code) })
+                            PToggle("Husk denne enheten i 30 dager", "På lokalt nett hoppes passordet over med en gyldig enhet", trust) { trust = it }
+                            PButton(if (vm.busy) "Bekrefter …" else "Bekreft", Modifier.fillMaxWidth(), height = 54.dp) { if (code.length >= 6 && !vm.busy) vm.login(pend.server, pend.username, pend.password, code) }
+                            Text("‹ Tilbake", color = p.lab, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(role = Role.Button) { vm.cancelTotp(); code = "" })
+                            Text("Har du mistet telefonen, kan du bruke en gjenopprettingskode.", color = p.mut, fontSize = 12.sp)
                         }
-                        SkjoldKontoSkille(p.mut)
                     }
-                    PField("Brukernavn", user, { user = it }, keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Next))
-                    PField("Passord", pw, { pw = it }, password = true, keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-                        onDone = { if (server.isNotBlank() && pw.isNotBlank()) vm.login(server, user, pw) })
-                    PButton(if (vm.busy) "Logger inn …" else "Logg inn", Modifier.fillMaxWidth(), height = 54.dp) { if (server.isNotBlank() && pw.isNotBlank() && !vm.busy) vm.login(server, user, pw) }
-                    LoginServerLine89(server) // prompt 89: «Server: os.smarthjemeksperten.no»
-                    // Prompt 46 (claude-code-qr-innlogging-finans-kalender.md): logg inn ved å skanne QR-en med en innlogget mobil.
-                    QrLoginButton46 { vm.openQrLogin46(server) }
-                    Join51Button() // prompt 51 (ANDFEAT51): ny i familien med invitasjon (ui/Invitasjon.kt)
-                    Text("Face ID / fingeravtrykk kan slås på etter innlogging, under Innstillinger → Konto og sikkerhet.", color = p.mut, fontSize = 12.sp)
-                    if (vm.addingAccount) Text("‹ Avbryt", color = p.lab, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(role = Role.Button) { vm.addingAccount = false })
-                } else {
-                    Text("Skriv inn den sekssifrede koden fra autentiseringsappen for ${pend.username.ifBlank { "kontoen" }}.", color = p.mut, fontSize = 14.sp)
-                    PField("Kode", code, { v -> code = v.filter { it.isLetterOrDigit() || it == '-' }.take(11) },
-                        keyboard = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
-                        onDone = { if (code.length >= 6) vm.login(pend.server, pend.username, pend.password, code) })
-                    PToggle("Husk denne enheten i 30 dager", "På lokalt nett hoppes passordet over med en gyldig enhet", trust) { trust = it }
-                    PButton(if (vm.busy) "Bekrefter …" else "Bekreft", Modifier.fillMaxWidth(), height = 54.dp) { if (code.length >= 6 && !vm.busy) vm.login(pend.server, pend.username, pend.password, code) }
-                    Text("‹ Tilbake", color = p.lab, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(role = Role.Button) { vm.cancelTotp(); code = "" })
-                    Text("Har du mistet telefonen, kan du bruke en gjenopprettingskode.", color = p.mut, fontSize = 12.sp)
+                }
+            }
+            if (delt) {
+                val bredde = minOf(460.dp, (maxWidth - kant * 2 - 36.dp) / 2)
+                val form = RoundedCornerShape(28.dp)
+                Row(flate, horizontalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(bredde), contentAlignment = Alignment.CenterStart) { intro() }
+                    Box(Modifier.width(bredde).background(Color.White.copy(alpha = 0.08f), form)
+                        .border(1.dp, Color.White.copy(alpha = 0.2f), form).padding(if (bredde < 360.dp) 12.dp else 22.dp),
+                        contentAlignment = Alignment.Center) { skjema() }
+                }
+            } else {
+                Column(flate, horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                    intro()
+                    skjema()
                 }
             }
         }
