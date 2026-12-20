@@ -1,13 +1,13 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { memo, useCallback, useEffect, useRef } from 'react';
 import { FlatList, Platform, StyleSheet, View } from 'react-native';
-import Animated, { runOnJS, scrollTo, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, type AnimatedRef, type SharedValue } from 'react-native-reanimated';
+import Animated, { runOnJS, scrollTo, useDerivedValue, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, type AnimatedRef, type SharedValue } from 'react-native-reanimated';
 import { Pressable } from '../Trykk';
 import type { Asset } from '../../types';
 import { colors } from '../../theme';
 import { Haptics } from '../../haptikk';
 import { AssetImage } from '../Thumb';
-import { aktivBredde, naermeste, stripeSkift } from './filmstripeLogikk';
+import { aktivBredde, naermeste, stripeAvstand, stripeSkift } from './filmstripeLogikk';
 
 // Filmstripen nederst i visningen, som karusellen i Apple Bilder (se docs/bevegelser.md):
 // - Miniatyrene glir under en fast midtmarkør. Den i midten er bredere med hvit kant; naboene er smale ruter.
@@ -47,24 +47,20 @@ export interface StripeSynk {
 }
 
 const Rute = memo(function Rute({ a, i, x, steg, onVelg }: { a: Asset; steg: number; i: number; x: SharedValue<number>; onVelg: (i: number) => void }) {
+  // Utenfor de to midtrutene er utsnitt, kant og forskyvning konstante.
+  const avstand = useDerivedValue(() => stripeAvstand(i, x.value / steg));
   const ramme = useAnimatedStyle(() => {
-    const s = x.value / steg;
-    const t = Math.max(0, 1 - Math.abs(i - s));
-    return { width: aktivBredde(t, steg - GAP, EKSTRA), left: -(EKSTRA * t) / 2, transform: [{ translateX: stripeSkift(i, s, EKSTRA) }] };
+    const t = 1 - Math.abs(avstand.value);
+    return { width: aktivBredde(t, steg - GAP, EKSTRA), left: -(EKSTRA * t) / 2,
+      transform: [{ translateX: stripeSkift(0, avstand.value, EKSTRA) }] };
   });
-  const kant = useAnimatedStyle(() => {
-    const t = Math.max(0, 1 - Math.abs(i - x.value / steg));
-    return { opacity: Math.max(0, Math.min(1, (t - 0.5) * 4)) };
-  });
-  const demp = useAnimatedStyle(() => {
-    const t = Math.max(0, 1 - Math.abs(i - x.value / steg));
-    return { opacity: 1 - t };
-  });
+  const kant = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, (0.5 - Math.abs(avstand.value)) * 4)) }));
+  const demp = useAnimatedStyle(() => ({ opacity: Math.abs(avstand.value) }));
   return (
     <View style={[s.plass, { width: steg }]}>
       <Animated.View style={[s.rute, steg === IPAD_STEG && { top: 5, height: 30, borderRadius: 3 }, ramme]}>
         <Pressable onPress={() => onVelg(i)} accessibilityRole="button" accessibilityLabel="Vis bildet" style={StyleSheet.absoluteFill}>
-          <AssetImage id={a.id} thumbhash={a.thumbhash} style={{ width: '100%', height: '100%' }} />
+          <AssetImage direkte id={a.id} thumbhash={a.thumbhash} style={{ width: '100%', height: '100%' }} />
         </Pressable>
         <Animated.View pointerEvents="none" style={[s.demp, demp]} />
         <Animated.View pointerEvents="none" style={[s.kant, steg === IPAD_STEG && { borderWidth: 0.75 }, kant]} />
@@ -125,6 +121,7 @@ export const Filmstripe = memo(function Filmstripe({ list, index, bredde, steg =
       runOnJS(ikkeSlutt)();
     },
     onScroll: (e) => {
+      if (kilde.value === KILDE_BILDE) return;
       x.value = e.contentOffset.x;
       if (kilde.value !== KILDE_STRIPE) return;
       const i = naermeste(e.contentOffset.x, steg, antall.value);

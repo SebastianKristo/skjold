@@ -1,7 +1,7 @@
 // Tester for filmstripen i visningen (bredde, skyving og hvilken miniatyr som står i midten). Kjøres med npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aktivBredde, naermeste, stripeSkift } from '../src/components/visning/filmstripeLogikk.ts';
+import { aktivBredde, naermeste, stripeAvstand, stripeSkift } from '../src/components/visning/filmstripeLogikk.ts';
 
 const W = 30, GAP = 2, STEG = W + GAP, E = 14;
 
@@ -37,4 +37,15 @@ test('filmstripe: nærmeste miniatyr', () => {
   assert.equal(naermeste(-50, STEG, 10), 0);
   assert.equal(naermeste(STEG * 40, STEG, 10), 9);
   assert.equal(naermeste(100, STEG, 0), 0);
+});
+
+test('filmstripen beholder forskyvningen også når fjerne ruter står i ro', () => {
+  for (const i of [0, 1, 100, 16450]) {
+    for (let j = -80; j <= 80; j++) {
+      const side = i + j / 16;
+      const avstand = stripeAvstand(i, side);
+      assert.equal(stripeSkift(0, avstand, E), stripeSkift(i, side, E));
+      assert.equal(aktivBredde(1 - Math.abs(avstand), W, E), aktivBredde(1 - Math.abs(i - side), W, E));
+    }
+  }
 });

@@ -27,6 +27,13 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'flyt-filmstripe',
+    versjon: '0.2.27',
+    tittel: 'Jevnere bildevisning',
+    tekst: 'Filmstripen følger bildet når du blar. På iPhone og iPad glir bildet tilbake til miniatyren også når du trykker på tilbakeknappen.',
+    illustrasjon: 'bevegelse',
+  },
+  {
     id: 'bilder-til-toppen',
     versjon: '0.2.26',
     tittel: 'Tilbake til toppen',

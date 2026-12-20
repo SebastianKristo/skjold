@@ -140,3 +140,12 @@ export function bildeinfoDrag(dy: number, rullet: number) {
   'worklet';
   return Math.max(0, dy - Math.max(0, rullet));
 }
+
+/** Fast bildeflate under hele overgangen. Ytre lag klipper, indre lag bevarer proporsjonene. */
+export function flytSkala(r: Rekt, w: number, h: number) {
+  'worklet';
+  const x = Math.max(0.0001, r.w / Math.max(1, w));
+  const y = Math.max(0.0001, r.h / Math.max(1, h));
+  const fyll = Math.max(x, y);
+  return { x, y, bildeX: fyll / x, bildeY: fyll / y };
+}
