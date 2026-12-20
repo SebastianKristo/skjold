@@ -1,8 +1,10 @@
+import { LinearGradient } from 'expo-linear-gradient';
+import { MaterialKnapp, MaterialRad } from '../../src/components/visning/MaterialKnapper';
 import { Bildetekst } from '../../src/components/visning/Bildetekst';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ComponentRef, type ReactElement } from 'react';
 import { FlatList, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, runOnJS, scrollTo, useDerivedValue, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, FadeIn, FadeInDown, FadeOut, runOnJS, scrollTo, useDerivedValue, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { Pressable } from '../../src/components/Trykk';
 import { router, useIsFocused, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -40,7 +42,7 @@ import { DelFremdrift } from '../../src/components/DelFremdrift';
 import { DelArkVert } from '../../src/components/DelArk';
 import { getJson, setJson } from '../../src/storage';
 import { getViewerList, heroFor } from '../../src/store';
-import { visningsSkala, flytSkala, bildeinfoDrag, lukkBildeinfo, starterNed, bildeRekt, fitSize, ipadRamme, IPAD_RADIUS, draRekt, APNE_MS, returMs, FJAER_TILBAKE, HERO_RADIUS, mellom, RETNING_TERSKEL, skalApneInfo, skalLukke, sveipBakgrunn, sveipSkala, utglidningMs, type Rekt } from '../../src/sveip';
+import { nyMedieSide, visningsSkala, flytSkala, bildeinfoDrag, lukkBildeinfo, starterNed, bildeRekt, fitSize, ipadRamme, IPAD_RADIUS, draRekt, APNE_MS, returMs, FJAER_TILBAKE, HERO_RADIUS, mellom, RETNING_TERSKEL, skalApneInfo, skalLukke, sveipBakgrunn, sveipSkala, utglidningMs, type Rekt } from '../../src/sveip';
 import { AssetImage } from '../../src/components/Thumb';
 import { colors } from '../../src/theme';
 import type { Asset, AssetDetail, Stack } from '../../src/types';
@@ -78,9 +80,11 @@ export default function Viewer() {
   const insets = useSafeAreaInsets();
   const fokus = useIsFocused();
   const iphone = Platform.OS === 'ios' && !Platform.isPad;
-  const wide = useIsWide() && !iphone;
+  // Android bruker samme knapper og infoark både på utsiden og innsiden av Fold.
+  const android = Platform.OS === 'android';
+  const wide = useIsWide() && !iphone && !android;
   const ipad = ipadOppsettMulig && wide && (Platform.OS !== 'ios' || Platform.isPad);
-  const bred = ipad || (!iphone && win.width >= BRED_VISNING);
+  const bred = ipad || (!android && !iphone && win.width >= BRED_VISNING);
   const steg = ipad ? IPAD_STEG : STEG;
   const [start] = useState(() => getViewerList().findIndex((a) => a.id === id));
   const [list, setList] = useState<Asset[]>(() => start < 0 ? [] : getViewerList());
@@ -90,7 +94,9 @@ export default function Viewer() {
   const [info, setInfo] = useState(() => !ipad && (bred ? infoValgNa() : wide && Platform.OS === 'web'));
   const [rammeVedZoom, setRammeVedZoom] = useState(false);
   const infoBredde = bred && info ? (ipad ? Math.min(INFO_BREDDE, win.width - 404) : INFO_BREDDE) : 0;
-  const toppY = ipad ? Math.max(insets.top, 24) + 8 : (wide ? 8 : insets.top) + 6;
+  // Også en utbrettet Fold har statuslinje, og innrykket endres ved rotasjon.
+  const toppY = ipad ? Math.max(insets.top, 24) + 8 : Math.max(insets.top, wide ? 8 : 0) + 6;
+  const kant = Math.max(insets.left, insets.right);
   const smal = ipad && win.width - infoBredde < 660;
   const bunn = Math.max(20, insets.bottom);
   const ramme = ipad && (zoomed ? rammeVedZoom : chrome) ? ipadRamme(toppY, bunn, smal, list.length > 1) : null;
@@ -140,6 +146,8 @@ export default function Viewer() {
   }, [id]);
 
   const current = list[index];
+  // Ved lange hopp i filmstripen kan den zoomede siden allerede være avmontert.
+  useEffect(() => { if (android) setZoomed(false); }, [android, current?.id]);
 
   // Levende bilder: når bevegelsen spilles (se livePlayback.ts).
   const auto = useLiveAuto();
@@ -626,7 +634,7 @@ export default function Viewer() {
     // Glasset ble tonet ut under draget: lag knappene på nytt, så de får ekte glass igjen.
     if (hasLiquidGlass) setGlassNokkel((n) => n + 1);
   }, [pager]);
-  const apneInfo = useCallback(() => { if (iphone) setChrome(true); setInfo(true); }, [iphone]);
+  const apneInfo = useCallback(() => { if (iphone || android) setChrome(true); setInfo(true); }, [iphone, android]);
 
 
   const lukkGest = useMemo(() => Gesture.Pan()
@@ -640,7 +648,7 @@ export default function Viewer() {
       // Video: spolelinja og knappene øverst og nederst får være i fred.
       const t = e.allTouches[0];
       if (t) startY.value = t.absoluteY;
-      if (erVideo.value && t && (t.y < KONTROLL_TOPP || t.y > hoydeSv.value - KONTROLL_BUNN)) m.fail();
+      if (erVideo.value && t && (android ? t.y > hoydeSv.value - 64 : t.y < KONTROLL_TOPP || t.y > hoydeSv.value - KONTROLL_BUNN)) m.fail();
     })
     .onStart((e) => {
       'worklet';
@@ -666,8 +674,9 @@ export default function Viewer() {
         dragY.value = Math.min(0, e.translationY) * 0.25;
       }
     })
-    .onEnd((e) => {
+    .onEnd((e, ok) => {
       'worklet';
+      if (!ok) return;
       const m = modus.value;
       const dy = e.translationY;
       const vy = e.velocityY / 1000; // punkter per millisekund, som i sveip.ts
@@ -721,9 +730,10 @@ export default function Viewer() {
         dragY.value = withSpring(0, FJAER_TILBAKE, (ferdig) => { if (ferdig) runOnJS(tilbake)(); });
       }
       modus.value = 0;
-    }), [redusert, zoomed, rediger, list.length, erVideo, hoydeSv, lukker, infoTelefon, modus, startY, dragX, dragY, heroTil, heroFra, heroStart, heroPaa, hero, ut, forbered, apneInfo, lukkInfo, lukkUtenOvergang, tilbake]);
+    }), [android, redusert, zoomed, rediger, list.length, erVideo, hoydeSv, lukker, infoTelefon, modus, startY, dragX, dragY, heroTil, heroFra, heroStart, heroPaa, hero, ut, forbered, apneInfo, lukkInfo, lukkUtenOvergang, tilbake]);
   // Bladingen venter til dra-ned har gitt seg (fingeren gikk til siden), så de to ikke slåss om berøringen.
-  const bladeGest = useMemo(() => Gesture.Native().requireExternalGestureToFail(lukkGest), [lukkGest]);
+  const spillerSide = android && (current?.type === 'video' || isLive);
+  const bladeGest = useMemo(() => Gesture.Native().enabled(!spillerSide).requireExternalGestureToFail(lukkGest), [spillerSide, lukkGest]);
 
   const sideStil = useAnimatedStyle(() => {
     const y = dragY.value;
@@ -789,6 +799,30 @@ export default function Viewer() {
   const onScrollEndRef = useRef(onScrollEnd);
   onScrollEndRef.current = onScrollEnd;
   const sideFerdig = useCallback((x: number) => onScrollEndRef.current(x), []);
+  // Android-spilleren kan ta over berøringen fra FlatList. La samme flate som
+  // åpner info også styre vannrett blading på disse sidene, uten å kapre trykk.
+  const sideAntall = list.length;
+  const visningsGest = useMemo(() => {
+    if (!spillerSide) return lukkGest;
+    const bla = Gesture.Pan().enabled(!zoomed && !rediger && !dismissing && sideAntall > 1)
+      .maxPointers(1).activeOffsetX([-10, 10]).failOffsetY([-10, 10])
+      .onTouchesDown((e, m) => {
+        if (erVideo.value && e.allTouches[0]?.y > hoydeSv.value - 64) m.fail();
+      })
+      .onStart(() => { kilde.value = KILDE_BILDE; })
+      .onUpdate(e => {
+        const w = sideSv.value;
+        scrollTo(pager, Math.max(0, Math.min((sideAntall - 1) * w, index * w - e.translationX)), 0, false);
+      })
+      .onEnd((e, ok) => {
+        const w = sideSv.value;
+        const neste = ok ? nyMedieSide(index, sideAntall, w, e.translationX, e.velocityX) : index;
+        kilde.value = KILDE_INGEN;
+        scrollTo(pager, neste * w, 0, !redusert);
+        runOnJS(sideFerdig)(neste * w);
+      });
+    return Gesture.Race(lukkGest, bla);
+  }, [spillerSide, lukkGest, zoomed, rediger, dismissing, sideAntall, erVideo, hoydeSv, kilde, sideSv, pager, index, redusert, sideFerdig]);
   // Web har ingen «momentum»-hendelser: bildet er ferdig når rullingen har stått stille litt.
   const webTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(webTimer.current), []);
@@ -879,7 +913,11 @@ export default function Viewer() {
       onBeskrivelse={lagreBeskrivelse}
     />
   ) : null;
-  const bunnKnapper = (
+  const bunnKnapper = android ? (
+    <MaterialRad marg={kant + (size.w < 360 ? 10 : 20)} del={() => current && void A.shareAssets([current.id])}
+      favoritt={toggleFav} erFavoritt={isFav} info={info} visInfo={byttInfo}
+      rediger={() => setRediger(true)} erBilde={erBilde} slett={remove} />
+  ) : (
     <View key={glassNokkel} style={[st.bunnRad, iphone && { paddingHorizontal: Math.max(insets.left, insets.right, Math.min(28, Math.max(12, (win.width - 270) / 4))) }]} pointerEvents="box-none">
       <GlassKnapp icon="share" symbol={iphone ? 'square.and.arrow.up' : undefined} style={iphone && st.iosRund} size={iphone ? 28 : 21} label="Del" onPress={() => current && void A.shareAssets([current.id])} />
       <GlassKapsel hoyde={iphone ? 48 : KNAPP}>
@@ -890,7 +928,13 @@ export default function Viewer() {
       <GlassKnapp icon="trash" symbol={iphone ? 'trash' : undefined} style={iphone && st.iosRund} size={iphone ? 26 : 21} label="Slett" onPress={remove} />
     </View>
   );
-  const datoKnapp = (
+  const datoKnapp = android ? (
+    <Pressable onPress={byttInfo} accessibilityRole="button" accessibilityLabel={`${kapsel.dag} ${kapsel.tid}. Vis info`}
+      style={{ alignItems: 'center', justifyContent: 'center', height: 48, maxWidth: '100%' }}>
+      <T weight="semibold" size={17} numberOfLines={1} color="#f2edef">{kapsel.dag}</T>
+      <T weight="semibold" size={12} numberOfLines={1} color="#c6c2c4">{kapsel.tid}</T>
+    </Pressable>
+  ) : (
     <GlassTrykk onPress={bred ? veksleInfo : byttInfo} accessibilityRole="button" accessibilityLabel={`${kapsel.dag} ${kapsel.tid}. ${info && ipadOppsettMulig ? 'Skjul' : 'Vis'} info`}
       radius={ipad || iphone ? 22 : KNAPP / 2} style={iphone ? { height: 44, maxWidth: '100%' } : { height: ipad ? 44 : KNAPP }} innhold={iphone ? st.telefonDato : ipad ? st.ipadDato : st.kapsel}>
       <T weight="semibold" size={ipad || iphone ? 15 : 14} style={iphone ? st.telefonDag : ipad && st.ipadDag} color="#fff" numberOfLines={1}>{kapsel.dag}</T>
@@ -912,7 +956,7 @@ export default function Viewer() {
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: iphone ? '#000' : colors.bg }, bgStil]} />
       <StatusBar style="light" hidden={!chrome && !info} />
       <View style={wide ? { flex: 1 } : pageHeightStyle}>
-        <GestureDetector gesture={lukkGest} touchAction="pan-x">
+        <GestureDetector gesture={visningsGest} touchAction="pan-x">
         <View ref={flateRef} style={[{ flex: 1 }, ramme]} collapsable={false}>
         <Animated.View style={[{ flex: 1 }, sideStil]} onLayout={onLayout}>
           {list.length ? (
@@ -923,7 +967,7 @@ export default function Viewer() {
               horizontal
               pagingEnabled
               directionalLockEnabled
-              scrollEnabled={!zoomed && !dismissing}
+              scrollEnabled={!spillerSide && !zoomed && !dismissing}
               showsHorizontalScrollIndicator={false}
               keyExtractor={(a) => a.id}
               renderItem={renderPage}
@@ -952,6 +996,16 @@ export default function Viewer() {
           <View style={[st.top, { paddingTop: insets.top + 8, paddingLeft: insets.left + 16 }]} pointerEvents="box-none">
             <GlassKnapp icon="back" symbol="chevron.left" size={26} style={st.iosToppKnapp} label="Lukk info" onPress={lukkInfo} />
           </View>
+        ) : chrome && android ? (
+          <Animated.View style={[st.top, { paddingTop: toppY + 4, paddingHorizontal: kant + 16 }, chromeStil]} pointerEvents="box-none">
+            <LinearGradient pointerEvents="none" colors={['#0009', '#0006', '#0000']} style={[StyleSheet.absoluteFill, { bottom: -32 }]} />
+            <MaterialKnapp ikon="arrow_back" label="Tilbake" onPress={info ? lukkInfo : tilbakeTilRute} />
+            <View style={[st.toppMidt, { gap: 6 }]} pointerEvents="box-none">
+              {datoKnapp}
+              {livePille}
+            </View>
+            <MaterialKnapp ikon="more_vert" label="Mer" onPress={() => setMeny(true)} />
+          </Animated.View>
         ) : chrome && bred && !ipad ? (
           <Animated.View key={`topp-${glassNokkel}`} style={[st.top, st.toppBred, { paddingTop: toppY }, chromeStil]} pointerEvents="box-none">
             <View style={st.toppVenstre} pointerEvents="box-none">
@@ -1005,7 +1059,7 @@ export default function Viewer() {
         ) : null}
 
         {chrome && !phoneInfo && !bred && !iphone ? (
-          <Animated.View style={[st.bunn, { paddingBottom: (wide ? 12 : insets.bottom) + 8 }, chromeStil]} pointerEvents="box-none">
+          <Animated.View style={[st.bunn, { paddingBottom: (wide ? 12 : insets.bottom) + 8 }, android && { gap: 8 }, chromeStil]} pointerEvents="box-none">
             <Filmstripe list={list} index={index} bredde={size.w} onVelg={velg} synk={synk} onSkrubb={onSkrubb} onSkrubbSlutt={onSkrubbSlutt} />
             {bunnKnapper}
           </Animated.View>
@@ -1025,7 +1079,7 @@ export default function Viewer() {
       </View>
 
       {info ? (
-        <Animated.View style={bred ? [st.side, { width: infoBredde }, ipad && { paddingTop: insets.top, paddingBottom: insets.bottom }, bgStil] : wide ? [st.side, bgStil] : infoIOS ? [st.telefonArk, { top: header }, arkStil] : [st.sheet, { paddingBottom: insets.bottom }]}>
+        <Animated.View entering={android ? FadeInDown.duration(180) : undefined} style={bred ? [st.side, { width: infoBredde }, ipad && { paddingTop: insets.top, paddingBottom: insets.bottom }, bgStil] : wide ? [st.side, bgStil] : infoIOS ? [st.telefonArk, { top: header }, arkStil] : [st.sheet, { paddingBottom: insets.bottom }]}>
           {infoIOS && (
             <GestureDetector gesture={grepGest}>
               <View collapsable={false}>
@@ -1069,7 +1123,7 @@ export default function Viewer() {
           </Animated.View>
         </Animated.View>
       ) : null}
-      {meny ? <MerMeny topp={iphone ? insets.top : toppY + (bred ? 52 : KNAPP) + 8} hoyre={(iphone ? 16 : 12) + infoBredde} rad={radValg} valg={menyValg} onVelg={(v) => void merValg(v)} onLukk={() => setMeny(false)} /> : null}
+      {meny ? <MerMeny topp={iphone ? insets.top : toppY + (bred ? 52 : KNAPP) + 8} hoyre={(android ? kant + 16 : iphone ? 16 : 12) + infoBredde} rad={radValg} valg={menyValg} onVelg={(v) => void merValg(v)} onLukk={() => setMeny(false)} /> : null}
       {rediger && current ? (
         <Redigering
           asset={current}

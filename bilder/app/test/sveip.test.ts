@@ -1,7 +1,7 @@
 // Tester for sveipet i visningen og årsfeltet (ren logikk). Kjøres med npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { visningsSkala, flytSkala, bildeinfoDrag, lukkBildeinfo, fitSize, starterNed, bildeRekt, ipadRamme, APNE_MS, returMs, draRekt, mellom, skalApneInfo, skalLukke, sveipBakgrunn, sveipFremdrift, sveipRetning, sveipSkala, utglidningMs } from '../src/sveip.ts';
+import { nyMedieSide, visningsSkala, flytSkala, bildeinfoDrag, lukkBildeinfo, fitSize, starterNed, bildeRekt, ipadRamme, APNE_MS, returMs, draRekt, mellom, skalApneInfo, skalLukke, sveipBakgrunn, sveipFremdrift, sveipRetning, sveipSkala, utglidningMs } from '../src/sveip.ts';
 import { aarsEtiketter, lagTikker } from '../src/aarsfelt.ts';
 
 test('sveip: retning bare når det er tydelig loddrett', () => {
@@ -194,4 +194,14 @@ test('bildeinfo beholder utsnittet når sveipet fjærer over null', () => {
     assert.ok(Math.abs(visningsSkala(dy, 874, 0.5, utsnitt) - (1 + utsnitt) / 2) < 0.001);
     assert.equal(visningsSkala(dy, 874, 0, utsnitt), sveipSkala(dy, 874));
   }
+});
+
+test('video og Live: bla én side i begge retninger og bli innenfor listen', () => {
+  assert.equal(nyMedieSide(1, 3, 360, -90, 0), 2);
+  assert.equal(nyMedieSide(1, 3, 800, 120, 0), 0);
+  assert.equal(nyMedieSide(1, 3, 800, -30, -650), 2);
+  assert.equal(nyMedieSide(1, 3, 800, -30, 650), 1);
+  assert.equal(nyMedieSide(1, 3, 360, 5, 750), 1);
+  assert.equal(nyMedieSide(0, 3, 360, 200, 800), 0);
+  assert.equal(nyMedieSide(2, 3, 360, -200, -800), 2);
 });

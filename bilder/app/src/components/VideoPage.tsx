@@ -1,6 +1,6 @@
 import { colors } from '../theme';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { api } from '../api';
 import type { Asset } from '../types';
@@ -37,5 +37,5 @@ function Spiller({ asset, width, height, active }: Omit<Side, 'lav'>) {
   useEffect(() => {
     if (active) player.play(); else player.pause();
   }, [active, player]);
-  return <VideoView player={player} style={{ width, height }} contentFit="contain" nativeControls allowsPictureInPicture />;
+  return <VideoView player={player} surfaceType={Platform.OS === 'android' ? 'textureView' : undefined} style={{ width, height }} contentFit="contain" nativeControls allowsPictureInPicture />;
 }

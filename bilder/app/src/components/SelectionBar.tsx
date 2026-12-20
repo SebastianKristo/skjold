@@ -1,4 +1,6 @@
-import { Platform, StyleSheet, View } from 'react-native';
+import { useCallback } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { BackHandler, Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as A from '../actions';
 import { moveToFolderAction } from '../avlukket';
@@ -42,6 +44,16 @@ export function SelectionBar({ actions }: { actions: SelAction[] }) {
   const sel = useSelection();
   const insets = useSafeAreaInsets();
   const sidebar = useSidebarLayout();
+  // Bare skjermen i fokus skal fange tilbake. Dialoger åpnet senere får prioritet.
+  useFocusEffect(useCallback(() => {
+    if (Platform.OS !== 'android' || !sel.active) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!select.state().active) return false;
+      select.clear();
+      return true;
+    });
+    return () => sub.remove();
+  }, [sel.active]));
   if (!sel.active) return null;
   const ids = [...sel.ids];
   // iPad: en flytende rad i glass nederst (lukk, del, antall og handlingene, slett).

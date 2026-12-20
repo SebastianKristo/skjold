@@ -175,6 +175,6 @@ const s = StyleSheet.create({
   plass: { height: H, paddingRight: GAP, overflow: 'visible' },
   rute: { position: 'absolute', top: 0, height: H, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.card },
   demp: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.18)' },
-  kant: { ...StyleSheet.absoluteFill, borderRadius: 4, borderWidth: 1.5, borderColor: '#fff' },
+  kant: { ...StyleSheet.absoluteFill, borderRadius: 4, borderWidth: 1.5, borderColor: Platform.OS === 'android' ? '#ff9b86' : '#fff' },
   merke: { position: 'absolute', bottom: 0, width: 2, height: 2, borderRadius: 1, backgroundColor: 'rgba(255,255,255,0.7)' },
 });
