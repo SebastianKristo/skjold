@@ -413,6 +413,7 @@ test('Interaktive valg tilhører brukeren og peker på riktig film, sesong eller
     const r = await req('POST', '/api/arr/releases', body, userToken);
     assert.equal(r.status, 200, r.raw);
     assert.deepEqual(JSON.parse(r.body[0].title), query);
+    assert.deepEqual(r.body[0].languages, ['Norwegian']);
     assert.ok(!r.raw.includes('privat'));
     const url = '/api/arr/releases/' + r.body[0].id;
     assert.equal((await req('POST', url, {})).status, 409);
