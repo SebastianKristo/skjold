@@ -103,7 +103,7 @@ struct TVKart: View {
     @Environment(\.accessibilityReduceMotion) private var rolig
     @State private var posisjon: MapCameraPosition = .automatic
     @State private var punkter: [TVKartPunkt] = []
-    @State private var lag: TVKartLag = .nedbor
+    @AppStorage("torden.kart.lag") private var lag: TVKartLag = .nedbor
     /// Timer fra nå (0 = nå).
     @State private var steg: Double = 0
     @State private var spiller: Bool = false
