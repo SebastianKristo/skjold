@@ -927,7 +927,7 @@ function RoundButton({ icon, label, onPress, portrait }: { icon: IconName; label
     const more = icon === 'more';
     return (
       <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
-        style={[s.androidButton, { borderRadius: more ? 15 : 22 }]}>
+        style={s.androidButton}>
         <View style={more ? { transform: [{ rotate: '90deg' }] } : undefined}>
           <Icon name={icon} color="#fff" size={22} strokeWidth={2.4} />
         </View>
@@ -1093,7 +1093,7 @@ const s = StyleSheet.create({
   cover: { shadowColor: '#000', shadowOpacity: 0.55, shadowRadius: 34, shadowOffset: { width: 0, height: 20 } },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 6 },
   saved: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.ok, alignItems: 'center', justifyContent: 'center' },
-  androidButton: { width: 50, height: 44, backgroundColor: '#2e2c30', alignItems: 'center', justifyContent: 'center' },
+  androidButton: { width: 50, height: 44, alignItems: 'center', justifyContent: 'center' },
   androidPill: { height: 36, paddingHorizontal: 12, gap: 6, backgroundColor: 'rgba(255,255,255,0.10)', borderRadius: 18 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingHorizontal: 16 },
   track: { height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.25)', overflow: 'hidden' },
