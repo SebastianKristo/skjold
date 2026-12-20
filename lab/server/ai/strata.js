@@ -13,7 +13,7 @@ export function strataConfig(env = process.env) {
 let cached;
 export async function strataModel(conf, fetcher) {
   if (conf.model) {
-    if (cached?.url !== conf.url || cached.id !== conf.model || cached.until <= Date.now()) {
+    if (!cached?.pinned || cached.url !== conf.url || cached.id !== conf.model || cached.until <= Date.now()) {
       const state = await strataStatus(fetcher);
       cached = { url: conf.url, id: conf.model, pinned: true, vision: state.vision === true, until: Date.now() + 30000 };
     }
