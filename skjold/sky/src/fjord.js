@@ -44,6 +44,15 @@ body.inner:after{display:none}header{padding-top:40px}section{justify-content:en
 .recovery .row svg:first-child{color:var(--gold)}
 .recovery .step{margin-bottom:18px}
 
+/* iOS tegner domenelinjen selv. La himmelen gå over i samme farge øverst. */
+ @media (pointer:coarse){
+  body{background-color:#304551}
+  body:before{background-color:#021316}
+  main:before{content:"";position:fixed;inset:0 0 auto;height:calc(env(safe-area-inset-top,0px) + 124px);pointer-events:none;z-index:-1;background:linear-gradient(#304551,#30455199 32%,transparent)}
+  main{isolation:isolate}
+  .brand svg{filter:drop-shadow(0 0 4px #ffffff55)}
+  #start h1,#start p{text-shadow:0 2px 12px #001315aa}
+}
 main{min-height:100dvh}
 input,select,button{scroll-margin-block:12px}
 @media(pointer:coarse),(max-width:949px){
@@ -84,6 +93,7 @@ export function fjordSide({ tittel, merke, tjeneste, tekst, neste, epostLenke, j
   const ikon = (d) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
   return `<!doctype html><html lang="nb" class="apple"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" media="(pointer:coarse)" content="#304551">
 <meta name="robots" content="noindex"><title>${tittel}</title><style>${stil}</style>
 <body data-start="${start}"><main id="main"><header>
 <div id="merke" class="brand">${logo}SKJOLD</div>
