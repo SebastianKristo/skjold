@@ -193,6 +193,11 @@ export class SkjoldGodkjenn {
     throw new GodkjennFeil(409, TRENGER, true);
   }
 
+  async skyQr(okt: string, qr: { id: string; handling: string; kode?: string }) {
+    const { id, handling, kode } = qr;
+    return this.kall(okt, 'POST', '/oauth/app/qr', { id, handling, kode });
+  }
+
   async registrerPush(okt: string, push: { type: string; token: string }) {
     const svar = await this.kall(okt, 'POST', '/oauth/app/musikk-push', { type: push.type, token: push.token });
     return { aktiv: svar.aktiv === true };

@@ -94,3 +94,11 @@ test("fjerning gir standardverdiene og tomme filer igjen", async () => {
   assert.equal((await hent("/.well-known/apple-app-site-association")).status, 404);
   assert.deepEqual((await hent("/.well-known/assetlinks.json")).data, []);
 });
+
+test("bare QR-stien på hjem åpner Musikk", async () => {
+  const host = "https://hjem.skjold-lab.com";
+  const apple = await hent("/.well-known/apple-app-site-association", host);
+  assert.deepEqual(apple.data.applinks.details[0], {appID:"23A28PYU2U.no.kristo.skjold.musikk", paths:["/inn/qr"]});
+  const android = await hent("/.well-known/assetlinks.json", host);
+  assert.ok(android.data.some(x=>x.target.package_name==="no.kristo.skjold.musikk"));
+});

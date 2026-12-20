@@ -362,7 +362,7 @@ const hoved = {
 
     // App-lenker (universal links og App Links) for *.skjold-lab.com. Workeren har egne ruter for akkurat disse to stiene på
     // rotdomenet (wrangler.toml), fordi iOS og Android henter filene derfra når appene bruker jokertegn. Se appLenkerSvar.
-    if ((p === AASA_STI || p === ASSETLINKS_STI) && (req.method === "GET" || req.method === "HEAD")) return appLenkerSvar(env, p);
+    if ((p === AASA_STI || p === ASSETLINKS_STI) && (req.method === "GET" || req.method === "HEAD")) return appLenkerSvar(env, p, url.hostname);
 
     // --- enheter (utenom Access, egen nøkkel) ---
     if (p === "/enhet/kobl" && req.method === "POST") {
@@ -470,6 +470,7 @@ const hoved = {
     }
 
     // --- innlogging med universell passkey, uten e-postkode (/inn og /api/inn/ slipper forbi Access) ---
+    if (p === "/inn/qr" && req.method === "GET") return qrSide(req, env, url, ctx);
     if (p === "/inn" || p === "/inn/") {
       if (url.searchParams.has("qr")) return qrSide(req, env, url, ctx);
       const neste = tryggNeste(url.searchParams.get("neste"));
@@ -951,7 +952,7 @@ async function qrApi(req, env, url, ctx) {
     const id = b64url(crypto.getRandomValues(new Uint8Array(24)));
     const hemmelig = b64url(crypto.getRandomValues(new Uint8Array(32)));
     const kode = String(tilfeldigTall(0, 999999)).padStart(6, "0");
-    const bilde = qrPath(url.origin + "/inn?qr=" + id);
+    const bilde = qrPath(url.origin + "/inn/qr?qr=" + id);
     await intern(qrObjekt(env, id), "/qr/start", {
       ...enhetsnavn(req), bevis: await sha256hex(hemmelig), tall: await oktSign(env, "qr|" + id + "|" + kode),
     });
@@ -4635,6 +4636,19 @@ async function oidcApp(req, env, url, iss) {
   const k = kontoStub(env, epost);
   const av = s.fam.sid || "app:" + c.fid;   // økten appen logget inn fra kan ikke godkjenne seg selv
   if (p === "/oauth/app/godkjenn" && m === "GET") return svar({ ventende: await (await intern(k, "/konto/godkjenn/ventende", { sid: av })).json() });
+  // Samme bekreftede mobiløkt, kodekontroll og engangsbruk som på nettsiden.
+  if (p === "/oauth/app/qr" && skriv) {
+    const b = await lesJson(req);
+    if (!qrId(b.id)) return qrUtlopt();
+    const mobil = await (await intern(k, "/okt/sjekk", { sid: s.fam.sid })).json();
+    if (!mobil.finnes || !mobil.bekreftet) return feil(403, "Bekreft innloggingen på telefonen først.");
+    const obj = qrObjekt(env, b.id);
+    if (b.handling === "info") return intern(obj, "/qr/info", {});
+    const avvis = b.handling === "avvis";
+    if (!avvis && (b.handling !== "godkjenn" || typeof b.kode !== "string" || !/^\d{6}$/.test(b.kode)))
+      return feil(400, "Skriv inn seks sifre.");
+    return intern(obj, "/qr/svar", { epost, sid: s.fam.sid, avvis, tall: await oktSign(env, "qr|" + b.id + "|" + b.kode) });
+  }
   if (p === "/oauth/app/musikk-push" && skriv) {
     const push = await lesJson(req);
     if (!gyldigPush(push)) return svar({ error: "invalid_request" }, 400);
@@ -7666,11 +7680,25 @@ const assetlinks = (v) => (v.androidSha256.length ? v.androidPakker.map((pakke) 
 /** Det en koblet server får (GET /api/cloud/servers/<id>/app-lenker). Serverens egne env-verdier vinner der. */
 const appLenkerTilServer = (v) => ({ apple_team_id: v.teamId || "", ios_apps: v.iosApper, ios_webcredentials: v.iosPassord,
   android_packages: v.androidPakker, android_sha256_cert_fingerprints: v.androidSha256, paths: APP_LENKE_STIER });
-async function appLenkerSvar(env, p) {
+async function appLenkerSvar(env, p, host) {
   const v = await appLenker(env);
   const h = { "content-type": "application/json", "cache-control": "public, max-age=300", "access-control-allow-origin": "*", "x-content-type-options": "nosniff" };
-  if (p === ASSETLINKS_STI) return new Response(JSON.stringify(assetlinks(v)), { status: 200, headers: h });
-  const a = aasa(v);
+  const musikk = host === "hjem.skjold-lab.com";
+  const pakke = "no.kristo.skjold.musikk";
+  if (p === ASSETLINKS_STI) {
+    const links = assetlinks(v);
+    if (musikk) links.push({
+      relation: ["delegate_permission/common.handle_all_urls"],
+      target: { namespace: "android_app", package_name: pakke,
+        sha256_cert_fingerprints: ["22:3D:61:D3:88:DC:B7:3A:5B:F3:FE:55:29:9D:6F:8F:65:27:C9:40:0E:6D:46:F7:84:31:06:53:8B:37:A5:3A"] },
+    });
+    return new Response(JSON.stringify(links), { status: 200, headers: h });
+  }
+  let a = aasa(v);
+  if (musikk) {
+    a ??= { applinks: { apps: [], details: [] } };
+    a.applinks.details.unshift({ appID: "23A28PYU2U." + pakke, paths: ["/inn/qr"] });
+  }
   return new Response(JSON.stringify(a || { error: "Ikke satt opp" }), { status: a ? 200 : 404, headers: h });
 }
 let GK = { t: 0, v: null };

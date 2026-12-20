@@ -93,6 +93,20 @@ test("samtykke for skjold.godkjenn, refresh_token og korte access_tokens", async
   assert.equal((await hent("/oauth/app/godkjenn", { bruker: "" })).status, 401);
 });
 
+test("QR i Musikk krever kode og kan bare fullføres én gang av opprinnelig nettleser", async () => {
+  const t = await loggInn();
+  const nett = (sti,kropp) => hent("/api/inn/qr/"+sti,{bruker:"",metode:"POST",kropp,headers:{origin:B}});
+  const {id, kode, hemmelig} = (await nett("start",{})).data;
+  assert.ok(id);
+  const qr = (handling,kode) => app("/oauth/app/qr", t.access_token, "POST", {id,handling,kode});
+  assert.ok((await qr("info")).data.navn);
+  assert.equal((await qr("godkjenn",kode==="000000"?"111111":"000000")).status,400);
+  assert.equal((await qr("godkjenn",kode)).status,200);
+  assert.equal((await qr("godkjenn",kode)).status,410);
+  assert.equal((await nett("fullfor",{id,hemmelig})).status,200);
+  assert.equal((await nett("fullfor",{id,hemmelig})).status,410);
+});
+
 test("appen ser og godkjenner en ny innlogging; kan ikke godkjenne økten den selv kom fra", async () => {
   const t = await loggInn();
   const push = { type: "ios", token: "a".repeat(64) };
