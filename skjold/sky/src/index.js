@@ -4537,6 +4537,12 @@ ${tillit === "fremmed" ? `<div class="feil" role="note">ⓘ <span>Appen er laget
   await intern(reg, "/oidc/kode-ny", { kode, data: { klient: klientId, epost, redirect, challenge, nonce, scopes, sid: okt.sid, rpsid, auth_time: naa, exp: naa + OIDC_KODE_SEK } });
   await intern(reg, "/oidc/innlogging-ny", { epost, okt: okt.sid, klient: klientId, sid: rpsid });
   await logg(env, "oidc_innlogging", epost, { ...kilde(req), tekst: k.navn });
+  if (q.get("finn_drive") === "1" && redirect === "skjolddrive://auth" && k.server) {
+    const { server } = await (await intern(reg, "/cloud/server-hent", { id: k.server })).json();
+    if (server?.kind !== "skjold-drive" || server.client_id !== klientId || !offentligAdresse(server))
+      return medOkt(tilbake(redirect, { error: "invalid_request", state, iss }));
+    return medOkt(tilbake(redirect, { code: kode, state, iss, server: offentligAdresse(server), client_id: klientId }));
+  }
   return medOkt(tilbake(redirect, { code: kode, state, iss }));
 }
 
@@ -4968,6 +4974,22 @@ async function finnTjeneste(req, env, url, ctx) {
   const avbryt = appLenke(redirect, { error: "avbrutt", state });
   const velg = async (x) => {
     await logg(env, "finn_tjeneste", epost, { ...kilde(req), tekst: produkt + (x.navn !== produkt ? " («" + x.navn + "»)" : "") });
+    // Fortsett direkte i samme private nettleserøkt på iOS. Velg klient fra
+    // kontoen, aldri fra parametere sendt av appen.
+    const challenge = q.get("code_challenge");
+    if (kind === "skjold-drive" && redirect === "skjolddrive://finn" && state && /^[A-Za-z0-9_-]{43}$/.test(challenge || "")) {
+      const reg = registerStub(env);
+      const { server } = await (await intern(reg, "/cloud/server-hent", { id: x.id })).json();
+      if (server?.client_id) {
+        const { klient } = await (await intern(reg, "/oidc/klient-hent", { id: server.client_id })).json();
+        if (klient?.server === x.id && klient.redirects.includes("skjolddrive://auth")) {
+          const params = new URLSearchParams({ client_id: server.client_id, redirect_uri: "skjolddrive://auth",
+            response_type: "code", scope: "openid profile email " + OIDC_GODKJENN, state,
+            code_challenge: challenge, code_challenge_method: "S256", finn_drive: "1" });
+          return medOkt(new Response(null, { status: 302, headers: { location: "/oauth/authorize?" + params, "cache-control": "no-store" } }));
+        }
+      }
+    }
     return medOkt(tilbake(redirect, { server: x.adresse, navn: x.navn, state }));
   };
   if (q.has("valg")) {

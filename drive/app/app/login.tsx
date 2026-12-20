@@ -90,6 +90,7 @@ export default function Login() {
     setError('');
     try {
       const svar = await finnMedSkjold('drive', params.metode);
+      if (svar.type === 'innlogget') return;
       if (svar.type === 'server') {
         setExternal(svar.server);
         await api.setAddresses(local, svar.server);

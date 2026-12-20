@@ -8,7 +8,7 @@ const OLA = "ola@test.no", KARI = "kari@test.no", PER = "per@test.no";
 let mf, drive1, drive2, bilder;
 before(async () => {
   mf = lagMiniflare();
-  drive1 = await kobl({ kind: "skjold-drive", name: "Drive hjemme", urls: { remote: "https://drive.eksempel.no/", local: ["http://192.168.1.20:8484"] } });
+  drive1 = await kobl({ kind: "skjold-drive", name: "Drive hjemme", redirect_uris: ["skjolddrive://auth"], urls: { remote: "https://drive.eksempel.no/", local: ["http://192.168.1.20:8484"] } });
   drive2 = await kobl({ kind: "skjold-drive", name: "Drive hytta", urls: { remote: "https://hytte.eksempel.no", local: [] } });
   await kobl({ kind: "skjold-drive", name: "Drive uten nett", urls: { remote: "", local: ["http://192.168.1.21:8484"] } });
   bilder = await kobl({ kind: "skjold-bilder", name: "Bilder", urls: { remote: "https://bilder.eksempel.no", local: [] } });
@@ -144,4 +144,32 @@ test("appens metode åpner riktig skjerm og passordbytte forbruker hintet også 
   assert.match(side, /data-start="reset"/);
   assert.match(side, /state=retur/);
   assert.doesNotMatch(side, /login_hint=reset/);
+});
+
+test("Drive på iOS fortsetter med registrert klient og PKCE i samme økt", async () => {
+  const q = { tjeneste: "drive", redirect_uri: "skjolddrive://finn", valg: drive1.server_id,
+    state: "test", code_challenge: "x".repeat(43), client_id: "feil" };
+  const r = await finn(q, OLA);
+  assert.equal(r.status, 302);
+  const u = new URL(r.headers.get("location"), B);
+  assert.equal(u.pathname, "/oauth/authorize");
+  assert.equal(u.searchParams.get("client_id"), drive1.oidc.client_id);
+  assert.equal(u.searchParams.get("code_challenge"), q.code_challenge);
+  assert.equal(u.searchParams.get("redirect_uri"), "skjolddrive://auth");
+  assert.equal(u.searchParams.get("state"), "test");
+  // Med samtykket som finnes fra før, skal appen få både kode og server i samme retur.
+  u.searchParams.set("scope", "openid profile email");
+  u.searchParams.set("server", "https://feil.eksempel.no");
+  const auth = await mf.dispatchFetch(u.href, { headers: { "x-skjold-user": OLA }, redirect: "manual" });
+  assert.equal(auth.status, 302);
+  const retur = sted(auth);
+  assert.equal(retur.protocol, "skjolddrive:");
+  assert.equal(retur.host, "auth");
+  assert.equal(retur.searchParams.get("state"), q.state);
+  assert.equal(retur.searchParams.get("iss"), B);
+  assert.equal(retur.searchParams.get("server"), "https://drive.eksempel.no");
+  assert.equal(retur.searchParams.get("client_id"), drive1.oidc.client_id);
+  assert.ok(retur.searchParams.get("code"));
+  assert.equal(sted(await finn({...q,code_challenge:""}, OLA)).host,"finn");
+  assert.equal(sted(await finn({...q,redirect_uri:"skjolddokument://finn"}, OLA)).host,"finn");
 });

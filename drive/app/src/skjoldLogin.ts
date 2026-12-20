@@ -3,7 +3,7 @@ import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { api, normalizeUrl } from './api';
-import { finnRedirect, finnTjenesteUrl, tolkFinnSvar, type FinnSvar, type Tjeneste } from './finnTjeneste';
+import { SKJOLD_CLOUD, finnRedirect, finnTjenesteUrl, tolkFinnSvar, type FinnSvar, type Tjeneste } from './finnTjeneste';
 import { base64url } from './core/pkce';
 
 // «Logg inn med Skjold» (OIDC med PKCE, S256), som i Skjold Bilder.
@@ -24,7 +24,7 @@ WebBrowser.maybeCompleteAuthSession();
 
 const browserOptions = Platform.OS === 'android'
   ? { toolbarColor: '#051C20', showTitle: false, enableDefaultShareMenuItem: false }
-  : {};
+  : Platform.OS === 'ios' ? { preferEphemeralSession: true } : {};
 
 export async function pkcePair() {
   const verifier = base64url(Crypto.getRandomBytes(32));
@@ -56,7 +56,7 @@ export async function loginWithSkjold(serverUrl: string, passkey = false, metode
     response_type: 'code', client_id: cfg.clientId, redirect_uri: APP_REDIRECT_URI, scope: cfg.scope || 'openid profile email',
     state, code_challenge: challenge, code_challenge_method: 'S256',
     // bare til Skjold Cloud (serveren sier passkey: true), andre utstedere ville lest det som et brukernavn
-    ...(cfg.passkey && (passkey || metode) ? { login_hint: passkey ? 'passkey' : metode } : {}),
+    ...(cfg.passkey && (passkey || metode || Platform.OS === 'ios') ? { login_hint: passkey || !metode ? 'passkey' : metode } : {}),
   };
   const qs = Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
   const url = `${cfg.authorizationEndpoint}${cfg.authorizationEndpoint.includes('?') ? '&' : '?'}${qs}`;
@@ -73,13 +73,28 @@ export async function loginWithSkjold(serverUrl: string, passkey = false, metode
   return 'ok';
 }
 
-/**
- * «Logg inn med Skjold» uten adresse: Skjold Cloud finner serveren som er koblet til kontoen (src/finnTjeneste.ts).
- * Ikke preferEphemeralSession: økten hos Cloud skal deles med neste steg (loginWithSkjold), så det går av seg selv.
- */
-export async function finnMedSkjold(tjeneste: Tjeneste, metode = 'valg'): Promise<FinnSvar> {
+/** På iOS må servervalg og autorisasjon skje i samme private økt. */
+export async function finnMedSkjold(tjeneste: Tjeneste, metode = 'valg'): Promise<FinnSvar | { type: 'innlogget' }> {
   const state = base64url(Crypto.getRandomBytes(16));
-  const res = await WebBrowser.openAuthSessionAsync(finnTjenesteUrl({ tjeneste, redirectUri: FINN_REDIRECT_URI, state, metode }), FINN_REDIRECT_URI, browserOptions);
+  const pair = Platform.OS === 'ios' && tjeneste === 'drive' ? await pkcePair() : null;
+  const hint = pair && metode === 'valg' ? 'passkey' : metode;
+  const url = finnTjenesteUrl({ tjeneste, redirectUri: FINN_REDIRECT_URI, state, metode: hint });
+  const res = await WebBrowser.openAuthSessionAsync(pair ? url + '&code_challenge=' + pair.challenge : url, FINN_REDIRECT_URI, browserOptions);
   if (res.type !== 'success') return { type: 'avbrutt' };
+  if (pair && res.url.startsWith(APP_REDIRECT_URI + '?')) {
+    const q = Linking.parse(res.url).queryParams ?? {};
+    const svar = tolkFinnSvar(res.url, state);
+    if (svar.type !== 'server') return svar;
+    if (q.state !== state || q.iss !== SKJOLD_CLOUD || typeof q.code !== 'string' || !q.code ||
+        !svar.server.startsWith('https://')) throw new Error('Ugyldig innloggingssvar fra Skjold.');
+    const cfg = await api.client.skjoldConfig(svar.server);
+    if (!cfg.enabled || cfg.clientId !== q.client_id || !cfg.authorizationEndpoint?.startsWith(SKJOLD_CLOUD + '/')) {
+      throw new Error('Drive-serveren stemmer ikke med Skjold-kontoen.');
+    }
+    const r = await api.client.skjoldApp(svar.server, q.code, pair.verifier, APP_REDIRECT_URI);
+    await api.setAddresses('', svar.server);
+    await api.saveSession(svar.server, r.token, r.user);
+    return { type: 'innlogget' };
+  }
   return tolkFinnSvar(res.url, state);
 }
