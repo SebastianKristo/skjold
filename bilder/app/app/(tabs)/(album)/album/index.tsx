@@ -1,6 +1,7 @@
+import { MaterialHandling } from '../../../../src/components/MaterialHandling';
 import { useFarger } from '../../../../src/Palett';
 import { useEffect, useState } from 'react';
-import { FlatList, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { Platform, FlatList, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { Pressable } from '../../../../src/components/Trykk';
 import { router } from 'expo-router';
 import { api } from '../../../../src/api';
@@ -15,6 +16,7 @@ import { getJson, setJson } from '../../../../src/storage';
 import { colors, fonts } from '../../../../src/theme';
 import type { Album } from '../../../../src/types';
 
+const android = Platform.OS === 'android';
 const KEY = 'bilder.album-visning';
 
 /**
@@ -48,32 +50,40 @@ export default function Albums() {
   const list = filterAlbums(q.data ?? [], { q: text, filter, sort });
   const sortLabel = ALBUM_SORTS.find((x) => x.value === sort)!.label;
 
+  const bytt = () => { setGrid(!grid); save({ grid: !grid }); };
+  const byttLabel = grid ? 'Vis som liste' : 'Vis som rutenett';
   const head = (
     <View style={{ gap: 12, paddingBottom: 12, zIndex: 5 }}>
-      <View style={s.search}>
-        <Icon name="search" size={18} color={colors.dim} />
-        <TextInput value={text} onChangeText={setText} placeholder="Søk i albumene" placeholderTextColor={colors.faint} keyboardAppearance="dark" style={s.input} accessibilityLabel="Søk i albumene" />
-        {text ? <Pressable onPress={() => setText('')} hitSlop={8} accessibilityLabel="Tøm"><Icon name="close" size={16} color={colors.dim} /></Pressable> : null}
+      <View style={[s.search, android && { height: 52, borderRadius: 26, borderWidth: 0 }]}>
+        <Icon name="search" size={18} color={android ? colors.text : colors.dim} />
+        <TextInput value={text} onChangeText={setText} placeholder="Søk i albumene" placeholderTextColor={android ? '#ccc4c6' : colors.faint} keyboardAppearance="dark" style={s.input} accessibilityLabel="Søk i albumene" />
+        {text ? <Pressable onPress={() => setText('')} hitSlop={8} accessibilityLabel="Tøm"><Icon name="close" size={16} color={android ? colors.text : colors.dim} /></Pressable> : null}
       </View>
-      <View style={s.segment} accessibilityRole="tablist">
-        {ALBUM_FILTERS.map((f) => {
+      <View style={[s.segment, android && { backgroundColor: 'transparent', borderWidth: 0, padding: 0, gap: 3, width: '100%', maxWidth: 440 }]} accessibilityRole="tablist">
+        {ALBUM_FILTERS.map((f, i) => {
           const on = f.value === filter;
           return (
-            <Pressable key={f.value} onPress={() => setFilter(f.value)} style={[s.segItem, on && { backgroundColor: colors.accent }]} accessibilityRole="tab" accessibilityState={{ selected: on }}>
-              <T size={13.5} weight={on ? 'semibold' : 'medium'} color={on ? colors.bgDeep : colors.text}>{f.label}</T>
+            <Pressable key={f.value} onPress={() => setFilter(f.value)} style={[s.segItem, android ? {
+              height: 44, paddingHorizontal: 6, flexGrow: 1, flexShrink: 1, flexDirection: 'row', gap: 4,
+              backgroundColor: on ? '#733626' : '#343235', borderRadius: on ? 24 : 7,
+              ...(i === 0 && { borderTopLeftRadius: 24, borderBottomLeftRadius: 24 }),
+              ...(i === ALBUM_FILTERS.length - 1 && { borderTopRightRadius: 24, borderBottomRightRadius: 24 }),
+            } : on && { backgroundColor: colors.accent }]} accessibilityRole="tab" accessibilityState={{ selected: on }}>
+              {android && on && <Icon name="check" size={17} color="#ffdbd2" />}
+              <T numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1 }} size={android ? 13 : 13.5} weight={on ? 'semibold' : 'medium'} color={on ? android ? '#ffdbd2' : colors.bgDeep : colors.text}>{f.label}</T>
             </Pressable>
           );
         })}
       </View>
       <View style={s.tools}>
         <View>
-          <Pressable onPress={() => setSortOpen(!sortOpen)} style={s.sortBtn} accessibilityRole="button" accessibilityLabel={`Sortering: ${sortLabel}`}>
-            <Icon name="sort" size={16} color={colors.dim} />
-            <T size={13.5} weight="medium" color={colors.dim}>{sortLabel}</T>
+          <Pressable onPress={() => setSortOpen(!sortOpen)} style={[s.sortBtn, android && { backgroundColor: '#343235', height: 44, paddingHorizontal: 14, borderRadius: 22 }]} accessibilityRole="button" accessibilityLabel={`Sortering: ${sortLabel}`}>
+            <Icon name="sort" size={16} color={android ? colors.text : colors.dim} />
+            <T size={13.5} weight="medium" color={android ? colors.text : colors.dim}>{sortLabel}</T>
             <Icon name="chevronDown" size={14} color={colors.dim} />
           </Pressable>
           {sortOpen ? (
-            <View style={s.menu}>
+            <View style={[s.menu, android && {top: 48}]}>
               {ALBUM_SORTS.map((o) => (
                 <Pressable key={o.value} onPress={() => { setSort(o.value); save({ sort: o.value }); setSortOpen(false); }} style={(st) => [s.menuItem, (st.pressed || (st as { hovered?: boolean }).hovered) && { backgroundColor: colors.card3 }]} accessibilityRole="menuitem">
                   <T size={14} style={{ flex: 1 }}>{o.label}</T>
@@ -84,7 +94,8 @@ export default function Albums() {
           ) : null}
         </View>
         <View style={{ flex: 1 }} />
-        <IconButton icon={grid ? 'list' : 'grid'} label={grid ? 'Vis som liste' : 'Vis som rutenett'} size={20} onPress={() => { setGrid(!grid); save({ grid: !grid }); }} />
+        {android ? <MaterialHandling ikon={grid ? 'view_list' : 'grid_view'} label={byttLabel} onPress={bytt} />
+          : <IconButton icon={grid ? 'list' : 'grid'} label={byttLabel} size={20} onPress={bytt} />}
       </View>
     </View>
   );
@@ -96,7 +107,7 @@ export default function Albums() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Header title="Album" right={<IconButton icon="plus" label="Nytt album" onPress={() => void createAlbum()} />} />
+      <Header title="Album" right={android ? <MaterialHandling ikon="add" label="Nytt album" onPress={() => void createAlbum()} /> : <IconButton icon="plus" label="Nytt album" onPress={() => void createAlbum()} />} />
       {q.loading && !q.data ? <Loading /> : q.error ? <ErrorView message={q.error} onRetry={q.reload} /> : !q.data?.length && !visNytt ? (
         <Empty icon="album" title="Ingen album ennå" text="Samle bilder fra en tur, en fest eller et prosjekt i et album, og del det med andre.">
           <Button title="Lag det første albumet" icon="plus" onPress={() => void createAlbum()} style={{ marginTop: 8 }} />
@@ -117,8 +128,12 @@ export default function Albums() {
                   onPress={() => a ? router.push(`/album/${encodeURIComponent(a.id)}` as never) : void createAlbum()}
                   style={{ width: tileW }}>
                   <View style={{ width: tileW, height: tileW, borderRadius: tileW * 0.155, borderCurve: 'continuous',
-                    overflow: 'hidden', backgroundColor: a ? '#404044' : '#29292c', alignItems: 'center', justifyContent: 'center' }}>
-                    {a?.coverAssetId ? <AssetImage id={a.coverAssetId} kind="preview" /> : !a ? <Icon name="plus" size={22} color={colors.text} /> : null}
+                    overflow: 'hidden', backgroundColor: a ? '#404044' : android ? '#3d302f' : '#29292c', alignItems: 'center', justifyContent: 'center' }}>
+                    {a?.coverAssetId ? <AssetImage id={a.coverAssetId} kind="preview" /> : !a ? android ? (
+                      <View style={{ width: 56, height: 56, borderRadius: 19, backgroundColor: '#ffb4a3', alignItems: 'center', justifyContent: 'center' }}>
+                        <Icon name="plus" size={26} color="#561e10" />
+                      </View>
+                    ) : <Icon name="plus" size={22} color={colors.text} /> : null}
                   </View>
                   <T size={14} weight="semibold" numberOfLines={1} style={{ marginHorizontal: 8, marginTop: 9 }}>{a?.name ?? 'Nytt album'}</T>
                   {a ? <T size={12} color={colors.silver} numberOfLines={1} style={{ marginHorizontal: 8, marginTop: 3 }}>{albumSubtitle(a)}</T> : null}

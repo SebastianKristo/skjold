@@ -6,7 +6,7 @@ import { aarsEtiketter, lagTikker, merkeVedRull, rullFraSpor, skrubberPiller, sp
 import { bucketShort } from '../format';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, { runOnJS, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
-import { draAndel, lagFrameKo } from '../rulling';
+import { sporTikk, draAndel, lagFrameKo } from '../rulling';
 import { colors, oppsett, space } from '../theme';
 import { Glass, hasLiquidGlass } from './Glass';
 import { Icon } from './Icon';
@@ -311,6 +311,12 @@ function MobilGrep({ spor, bane, maks, label, start, stopp, uiY }: {
   const { rulleY, andel, flytt } = spor;
   const grep = useSharedValue(0);
   const sist = useSharedValue(0);
+  const android = Platform.OS === 'android';
+  const tikkTid = useSharedValue(0);
+  const tikkY = useSharedValue(0);
+  const vibrer = useCallback((tid: number) => {
+    if (Date.now() - tid < 60) void Haptics.rulleTikk();
+  }, []);
   // Nye bilder kan endre rullelengden midt i draget. Behold samme gest og grep.
   const lengde = useDerivedValue(() => maks);
   const gest = useMemo(() => Gesture.Pan().minDistance(0).maxPointers(1)
@@ -321,6 +327,8 @@ function MobilGrep({ spor, bane, maks, label, start, stopp, uiY }: {
       grep.value = e.absoluteY - del * bane - THUMB / 2;
       andel.value = del;
       sist.value = Date.now();
+      tikkTid.value = sist.value;
+      tikkY.value = del * bane;
       runOnJS(start)();
       runOnJS(flytt)(andel.value, false);
     })
@@ -330,7 +338,12 @@ function MobilGrep({ spor, bane, maks, label, start, stopp, uiY }: {
       if (del === andel.value) return;
       andel.value = del;
       const naa = Date.now();
-      if (del === 0 || del === 1 || naa - sist.value >= 32) {
+      if (android && sporTikk(tikkY.value, del * bane, naa - tikkTid.value)) {
+        tikkY.value = del * bane;
+        tikkTid.value = naa;
+        runOnJS(vibrer)(naa);
+      }
+      if (del === 0 || del === 1 || naa - sist.value >= (android ? 16 : 32)) {
         sist.value = naa;
         runOnJS(flytt)(del, false);
       }
@@ -343,7 +356,7 @@ function MobilGrep({ spor, bane, maks, label, start, stopp, uiY }: {
       andel.value = -1;
       runOnJS(flytt)(del, true);
       runOnJS(stopp)();
-    }), [rulleY, andel, flytt, grep, sist, bane, lengde, start, stopp]);
+    }), [rulleY, andel, flytt, grep, sist, bane, lengde, start, stopp, android, tikkTid, tikkY, vibrer]);
   const treff = useAnimatedStyle(() => ({ transform: [{ translateY: uiY.value }] }));
   return (
     <GestureDetector gesture={gest}>
@@ -406,9 +419,10 @@ function TouchScroller({ mobil, marks, scrollY, contentHeight, viewportHeight, t
   const current = merkeVedRull(marks, y);
   const kort = current ? bucketShort(current.key) : '';
   const label = kort.charAt(0).toUpperCase() + kort.slice(1).replace('.', '');
-  const tikker = useAarsTikk(current?.year, drag !== null || mobilDrag);
+  const tikker = useAarsTikk(current?.year, drag !== null || (mobilDrag && Platform.OS !== 'android'));
   const start = useCallback(() => {
     settMobilDrag(true);
+    if (Platform.OS === 'android') { void Haptics.rulleTikk(); return; }
     if (tikker.tikk(Date.now())) tikk();
   }, [tikker]);
   const stopp = useCallback(() => settMobilDrag(false), []);

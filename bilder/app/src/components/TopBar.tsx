@@ -1,3 +1,4 @@
+import { MaterialHandling } from './MaterialHandling';
 import { ProfilKnapp } from './ProfilMeny';
 import { useCallback } from 'react';
 import { useFocusEffect } from 'expo-router';
@@ -90,6 +91,10 @@ export function Notifications({ glass = false, onOpen }: { glass?: boolean; onOp
     router.push('/oppdateringer' as never);
   };
   const etikett = `Varsler${antall ? `, ${antall}` : ''}`;
+  if (Platform.OS === 'android') return (
+    <MaterialHandling ikon="notifications" label={etikett} onPress={trykk} størrelse={glass ? oppsett.toppKnapp : oppsett.stripeKnapp}
+      prikk={antall ? (dot ? colors.danger : colors.accent) : undefined} />
+  );
   const ikon = (
     <>
       <Icon name="bell" size={glass ? 21 : 20} color={colors.text} />

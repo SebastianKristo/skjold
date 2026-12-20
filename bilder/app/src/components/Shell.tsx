@@ -420,9 +420,11 @@ const FESTBARE: (Nav & { id: string })[] = [
 kjenteFestede(FESTBARE.map((f) => f.id));
 
 /** De samme to hovedvalgene i det åpne panelet og i fanefeltet. */
+const IPAD_FANER = [TABS[0], TABS[2], TABS[3], TABS[1]];
 const PANEL_TOPP: Nav[] = [
-  { href: '/', label: 'Bibliotek', icon: 'photos', match: p => p === '/' },
+  TABS[0],
   { href: '/samlinger', label: 'Samlinger', icon: 'album', match: p => p.startsWith('/samlinger') },
+  TABS[1],
 ];
 
 function AlbumIkon({ a }: { a: Album }) {
@@ -536,8 +538,8 @@ const PANEL_FAST = 1024;
 
 /**
  * iPad, som Filer-appen i iPadOS 26: sidepanelet i glass til venstre (kan skjules) og toppfeltet i flytende glass:
- * frem/tilbake og tittelen, fanekapselen (Bibliotek og Samlinger) i midten når panelet er skjult, og Velg,
- * ikonkapselen (Legg til, og sidens egne valg) og søk til høyre. Sidene sier selv hva som står der (useToppfelt).
+ * frem/tilbake og tittelen, fanekapselen (Bilder, Album, Bibliotek og Søk) i midten når panelet er skjult, og Velg,
+ * ikonkapselen (Legg til og sidens egne valg) til høyre. Sidene sier selv hva som står der (useToppfelt).
  * Søk er i fullskjerm (uten panel og toppfelt). På iPad stående (smalere enn PANEL_FAST) er panelet skjult;
  * knappen i fanekapselen legger det over innholdet.
  */
@@ -560,7 +562,7 @@ function WideShell({ children }: { children: ReactNode }) {
   const fullskjerm = TABS[1].match(path);
   const visPanel = fast && !v.skjult && !fullskjerm;
   const pluss: ToppIkon = { icon: 'plus', label: 'Legg til: nytt album, backup eller velg bilder', onPress: () => void leggTil() };
-  const faner: Fane[] | null = visPanel ? null : PANEL_TOPP.map((f) => ({ id: f.href, label: f.label, icon: f.icon, on: f.match(path) || (f.href === '/samlinger' && path.startsWith('/album')), onPress: () => gaaTil(f.href) }));
+  const faner: Fane[] | null = visPanel ? null : IPAD_FANER.map((f) => ({ id: f.href, label: f.label, icon: f.icon, on: f.match(path) || (f.href === '/bibliotek' && path.startsWith('/samlinger')), onPress: () => gaaTil(f.href) }));
   return (
     <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg, paddingLeft: insets.left, paddingRight: insets.right }}>
       {fast ? (
@@ -584,7 +586,6 @@ function WideShell({ children }: { children: ReactNode }) {
             ikoner={[pluss, ...(topp.ikoner ?? [])]}
             ekstra={topp.ekstra}
             fri={topp.fri}
-            onSok={() => router.navigate('/utforsk' as never)}
           />
         )}
         <View style={{ flex: 1 }}>

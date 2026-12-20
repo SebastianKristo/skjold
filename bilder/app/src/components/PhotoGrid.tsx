@@ -3,7 +3,7 @@ import { useFarger } from '../Palett';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { FlatList, PixelRatio, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { runOnJS, useAnimatedRef, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
+import Animated, { runOnJS, useAnimatedStyle, useAnimatedRef, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { Pressable } from './Trykk';
 import { router } from 'expo-router';
 import { bucketLabel, dayKey, dayLabel, monthHeading } from '../format';
@@ -594,6 +594,13 @@ export function PhotoGrid({ toppTrykk, panel, buckets, lastVindu, top, topHeight
   // Følg grepet med listen også under draget. Begrens dyre hopp i FlatList,
   // mens forhåndsvisningen følger alle posisjonene fra håndtaket.
   const sistHopp = useRef(0);
+  const [rask, settRask] = useState(false);
+  const pause = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(pause.current), []);
+  // Flytt et lett rutenett på UI-tråden mens vi hopper over hele skjermbilder.
+  const rutestil = useAnimatedStyle(() => ({
+    transform: [{ translateY: -(Math.max(0, sporAndel.value) * height * 4 % Math.max(1, cell)) }],
+  }));
   const sporRef = useRef({ seek, total, height, loadVisible });
   sporRef.current = { seek, total, height, loadVisible };
   const sporFlyttet = useCallback((andel: number, slutt: boolean) => {
@@ -604,13 +611,32 @@ export function PhotoGrid({ toppTrykk, panel, buckets, lastVindu, top, topHeight
       sistHopp.current = 0;
       setHopper(true);
     }
+    const avstand = Math.abs(andel - grepAndel.current) * Math.max(0, f.total - f.height);
+    const fortsatte = drarSpor.current;
     grepAndel.current = andel;
     drarSpor.current = !slutt;
+    clearTimeout(pause.current);
     if (slutt) {
+      settRask(false);
       f.seek(y);
       return;
     }
     pos.current!.set(y);
+    if (Platform.OS === 'android') {
+      const raskt = fortsatte && avstand > f.height * 0.45;
+      settRask(raskt);
+      // Ikke bygg FlatList og hent flere måneder for hver posisjon vi passerer.
+      pause.current = setTimeout(() => {
+        const siste = sporRef.current;
+        const hit = grepAndel.current * Math.max(0, siste.total - siste.height);
+        settRask(false);
+        sistLastet.current = hit;
+        siste.loadVisible(hit);
+        list.current?.scrollToOffset({ offset: hit, animated: false });
+      }, 85);
+      if (andel === 0) list.current?.scrollToOffset({ offset: 0, animated: false });
+      return;
+    }
     const delta = y - sistLastet.current;
     if (Math.abs(delta) > f.height / 4) {
       sistLastet.current = y;
@@ -626,6 +652,8 @@ export function PhotoGrid({ toppTrykk, panel, buckets, lastVindu, top, topHeight
   // Ved rotasjon kan feltet forsvinne før systemet sender siste berøringshendelse.
   useLayoutEffect(() => {
     if (mobil && !visSpor) {
+      clearTimeout(pause.current);
+      settRask(false);
       if (drarSpor.current) setHopper(false);
       drarSpor.current = false;
       sporAndel.value = -1;
@@ -679,7 +707,13 @@ export function PhotoGrid({ toppTrykk, panel, buckets, lastVindu, top, topHeight
         </View>
         </GestureDetector>
       </PinchGrid>
-      {hopper && mobilSpor ? (
+      {hopper && rask ? (
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.row, { overflow: 'hidden' }]}>
+          <Animated.View style={[StyleSheet.absoluteFill, { bottom: -cell }, rutestil]}>
+            <Ruter cols={cols} cell={cell} height={height + cell} left={marg} right={marg} />
+          </Animated.View>
+        </View>
+      ) : hopper && mobilSpor ? (
         <SporBilder pos={pos.current} rows={rows} offsets={offsets} height={height} tegn={renderItem} />
       ) : null}
       {visSpor ? (

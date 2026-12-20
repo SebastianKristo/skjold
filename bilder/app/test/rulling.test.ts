@@ -1,7 +1,7 @@
 // Tester for rullingen i tidslinjen (anker, anslag og én oppdatering per frame). Kjøres med npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sporStart, synligeRader, draAndel, grepForskyvning, ankerFor, anslattHoyde, forsteRad, lagFrameKo, lagPosisjon, manedsvindu, merkeVed, posisjonFor } from '../src/rulling.ts';
+import { sporTikk, sporStart, synligeRader, draAndel, grepForskyvning, ankerFor, anslattHoyde, forsteRad, lagFrameKo, lagPosisjon, manedsvindu, merkeVed, posisjonFor } from '../src/rulling.ts';
 
 const merker = [{ key: '2026-11', y: 100 }, { key: '2026-10', y: 600 }, { key: '2026-09', y: 1600 }];
 
@@ -148,4 +148,12 @@ test('hurtigrulling viser samme utsnitt på vei ned og opp, også i siste del av
   assert.deepEqual(nedOgOpp, [0, 9, 18, 9, 0]);
   assert.equal(sporStart(2, 18, 0, 100, 600), 0);
   assert.equal(sporStart(0, 18, 600, 1300, 600), 0);
+});
+
+test('Android: små bevegelser gir ikke støy og raske hopp gir bare ett tikk', () => {
+  assert.equal(sporTikk(10, 17, 100), false);
+  assert.equal(sporTikk(10, 18, 36), true);
+  assert.equal(sporTikk(10, 200, 35), false);
+  assert.equal(sporTikk(200, 10, 40), true);
+  assert.equal(sporTikk(10, 10, 500), false);
 });

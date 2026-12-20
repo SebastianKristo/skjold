@@ -1,44 +1,19 @@
 import { MaterialKnapp } from './MaterialKnapper';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { SymbolView } from 'expo-symbols';
-import { api, ApiError } from '../../api';
+import { useBildetekst } from './useBildetekst';
 import { toast } from '../../store';
 import { Glass, GlassTrykk } from '../Glass';
 import { Pressable } from '../Trykk';
 import { Icon } from '../Icon';
 import { T } from '../ui';
 
-type Ord = {tekst:string; x:number; y:number; w:number; h:number};
-type Svar = {tekst:string; ord:Ord[]; venter?:boolean};
-
 export function Bildetekst({id,ramme,bunn}:{id:string;ramme:{x:number;y:number;w:number;h:number};bunn:number}) {
   const [aktiv,vis] = useState(false);
   const [leser,visLeser] = useState(false);
-  const [data,sett] = useState<Svar>();
-  const [feil,settFeil] = useState('');
-  useEffect(()=>{
-    if (!aktiv || data) return;
-    let avbrutt=false;
-    let timer:ReturnType<typeof setTimeout>;
-    settFeil('');
-    const hent = async (forsok:number) => {
-      try {
-        const svar=await api.req<Svar>('/api/assets/'+encodeURIComponent(id)+'/ocr');
-        if (avbrutt) return;
-        if (svar.venter) {
-          if (forsok<15) timer=setTimeout(()=>hent(forsok+1),2000);
-          else settFeil('Bildet står i kø. Prøv igjen senere.');
-        } else if (Array.isArray(svar.ord)) sett(svar);
-        else settFeil('Oppdater Bilder-serveren for å lese tekst.');
-      } catch(e) {
-        if (!avbrutt) settFeil(e instanceof ApiError && e.status===404 ? 'Oppdater Bilder-serveren for å lese tekst.' : (e as Error).message);
-      }
-    };
-    void hent(0);
-    return ()=>{avbrutt=true;clearTimeout(timer);};
-  },[aktiv,id,data]);
+  const { data, feil } = useBildetekst(id, aktiv);
   const kopier=async (tekst:string)=>{
     try {await Clipboard.setStringAsync(tekst);toast('Kopiert');} catch {toast('Kunne ikke kopiere teksten');}
   };

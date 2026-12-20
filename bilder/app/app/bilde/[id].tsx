@@ -658,7 +658,7 @@ export default function Viewer() {
       ut.value = 0;
       heroPaa.value = false;
       const ned = starterNed(e.translationY, e.absoluteY, startY.value, e.velocityY);
-      if (infoTelefon.value) { modus.value = ned ? 3 : 0; return; }
+      if (infoTelefon.value) { modus.value = ned || android ? 3 : 0; return; }
       modus.value = ned ? 1 : 2;
       if (modus.value === 1) runOnJS(forbered)();
     })
@@ -686,7 +686,7 @@ export default function Viewer() {
         return;
       }
       if (m === 3) {
-        if (dy > 40) runOnJS(lukkInfo)();
+        if (dy > 40 || (android && skalApneInfo(dy, vy))) runOnJS(lukkInfo)();
         return;
       }
       if (m !== 1) return;
@@ -1079,7 +1079,7 @@ export default function Viewer() {
       </View>
 
       {info ? (
-        <Animated.View entering={android ? FadeInDown.duration(180) : undefined} style={bred ? [st.side, { width: infoBredde }, ipad && { paddingTop: insets.top, paddingBottom: insets.bottom }, bgStil] : wide ? [st.side, bgStil] : infoIOS ? [st.telefonArk, { top: header }, arkStil] : [st.sheet, { paddingBottom: insets.bottom }]}>
+        <Animated.View entering={android ? FadeInDown.duration(180) : undefined} style={bred ? [st.side, { width: infoBredde }, ipad && { paddingTop: insets.top, paddingBottom: insets.bottom }, bgStil] : wide ? [st.side, bgStil] : infoIOS ? [st.telefonArk, { top: header }, arkStil] : [st.sheet, android && { backgroundColor: '#1e1d20', borderTopWidth: 0, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingLeft: insets.left, paddingRight: insets.right }, { paddingBottom: insets.bottom }]}>
           {infoIOS && (
             <GestureDetector gesture={grepGest}>
               <View collapsable={false}>

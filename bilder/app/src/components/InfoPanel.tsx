@@ -1,3 +1,4 @@
+import { AndroidInfo } from './visning/AndroidInfo';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Pressable } from './Trykk';
@@ -44,8 +45,14 @@ type InfoProps = {
 export function InfoPanel(props: InfoProps) {
   const { detail, loading, onClose, showFaces, onToggleFaces } = props;
   if (!detail) {
-    return <View style={s.panel}>{loading ? <Loading /> : <T color={colors.dim} style={{ padding: 20 }}>Fant ikke informasjon om bildet.</T>}</View>;
+    return <View style={s.panel}>{Platform.OS === 'android' && <IconButton icon="close" label="Lukk info" onPress={onClose} style={{ alignSelf: 'flex-end' }} />}{loading ? <Loading /> : <T color={colors.dim} style={{ padding: 20 }}>Fant ikke informasjon om bildet.</T>}</View>;
   }
+  if (Platform.OS === 'android') return (
+    <AndroidInfo key={detail.id} {...props} detail={detail}
+      beskrivelse={<Beskrivelse detail={detail} onLagre={props.onBeskrivelse} />}>
+      <Grupper detail={detail} showFaces={showFaces} onToggleFaces={onToggleFaces} />
+    </AndroidInfo>
+  );
   if (props.bred) return <InfoBred {...props} detail={detail} />;
   if (props.iphone) return (
     <TelefonInfo key={detail.id} {...props} detail={detail}

@@ -43,7 +43,9 @@ export default function Library() {
   const bigCols = avail >= 700 ? 4 : 2;
   const smallCols = avail >= 700 ? 4 : 2;
   const big = (avail - (bigCols - 1) * 14) / bigCols;
-  const small = (avail - (smallCols - 1) * 10) / smallCols;
+  const android = Platform.OS === 'android';
+  const gap = android ? 5 : 10;
+  const small = (avail - (smallCols - 1) * gap) / smallCols;
   const pills: { icon: IconName; label: string; href: string }[] = [
     { icon: 'heart', label: 'Favoritter', href: '/favoritter' },
     { icon: 'archive', label: 'Arkivert', href: '/arkiv' },
@@ -69,11 +71,11 @@ export default function Library() {
       />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bottom + 24 }}>
         <View style={{ paddingHorizontal: 16, maxWidth: 1132, width: '100%' }}>
-          <View style={s.wrap}>
-            {pills.map((p) => (
-              <Pressable key={p.href} onPress={go(p.href)} style={(st) => [s.pill, { width: small }, st.pressed && { opacity: 0.7 }, (st as { hovered?: boolean }).hovered && { borderColor: colors.lineStrong }]} accessibilityRole="link">
-                <Icon name={p.icon} size={19} color={colors.text} />
-                <T size={14.5} weight="medium" numberOfLines={1}>{p.label}</T>
+          <View style={[s.wrap, android && { gap, borderRadius: 26, overflow: 'hidden' }]}>
+            {pills.map((p,i) => (
+              <Pressable key={p.href} onPress={go(p.href)} style={(st) => [s.pill, android && { borderRadius: 8, borderWidth: 0, height: 59, gap: 9, paddingHorizontal: 12, backgroundColor: '#333134' }, { width: small }, st.pressed && { opacity: 0.7 }, (st as { hovered?: boolean }).hovered && { borderColor: colors.lineStrong }]} accessibilityRole="link">
+                <Icon name={p.icon} size={android ? 22 : 19} color={android ? ['#ffb4a3','#a5c8ff','#b3e3d3','#e2c4fc'][i] : colors.text} />
+                <T style={{ flexShrink: 1 }} adjustsFontSizeToFit size={android ? 13 : 14.5} weight="medium" numberOfLines={1}>{p.label}</T>
               </Pressable>
             ))}
           </View>

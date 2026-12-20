@@ -1,3 +1,4 @@
+import { ringAndel } from './ring';
 import { useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 import { api } from '../api';
@@ -56,6 +57,7 @@ export interface BackupStatus extends BackupSettings {
   total: number;
   backedUp: number;
   remaining: number;
+  ringProgress?: number;
   /** Filen som behandles nå. `steg` sier hva som skjer hvis det ikke er opplasting («Henter fra iCloud …»). */
   current: { name: string; progress: number; sekunder?: number; steg?: string } | null;
   uploadedThisRun: number;
@@ -422,7 +424,7 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
   if (!perm.granted) { update({ state: 'error', message: 'Skjold Bilder har ikke tilgang til bildene. Gi tilgang i Innstillinger.' }); return 0; }
 
   if (runde !== min || cancelled) return 0;
-  update({ state: 'checking', message: 'Ser etter nye bilder …', uploadedThisRun: 0, deferred: 0, current: null });
+  update({ state: 'checking', ringProgress: 0, message: 'Ser etter nye bilder …', uploadedThisRun: 0, deferred: 0, current: null });
   let l: Lager;
   try {
     l = await hentLager();
@@ -476,7 +478,7 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
     };
     const tell = (a: MLAsset) => {
       ferdig(a.id);
-      update({ backedUp: status.backedUp + 1, remaining: Math.max(0, status.remaining - 1), uploadedThisRun: uploaded, current: null });
+      update({ ringProgress: ringAndel(todo.length, status.remaining - 1, 0, status.ringProgress ?? 0), backedUp: status.backedUp + 1, remaining: Math.max(0, status.remaining - 1), uploadedThisRun: uploaded, current: null });
     };
     for (let i = 0; i < todo.length && !out(); i += BATCH) {
       const batch = todo.slice(i, i + BATCH);
@@ -582,7 +584,7 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
           const progress = p.totalBytesExpectedToSend > 0 ? Math.min(1, p.totalBytesSent / p.totalBytesExpectedToSend) : 0;
           const sekunder = sist - startet > 1000 && progress > 0
             ? Math.ceil((sist - startet) * (1 - progress) / progress / 1000) : undefined;
-          update({ current: { name, progress, sekunder } });
+          update({ ringProgress: ringAndel(todo.length, status.remaining, progress, status.ringProgress ?? 0), current: { name, progress, sekunder } });
         });
         // Vakthund: kommer det ingen fremgang (eller intet svar etter siste byte) på HENG_MS, avbrytes filen.
         // Uten den kunne én hengt opplasting stoppe hele backupen med «Laster opp …» stående for alltid.

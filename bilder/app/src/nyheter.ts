@@ -27,6 +27,15 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'ferdig-skjold-ring',
+    versjon: '0.2.31',
+    tittel: 'Skjold Bilder under backup',
+    tekst: 'Trykk på Skjold Bilder for å lukke backup på mobilen. Er du logget inn med Skjold, kommer fargeringen tilbake rundt profilbildet når backupen er ferdig.',
+    tekstFor: { android: 'Dra langs årstallene med små vibrasjoner. Sveip opp på et bilde for å se detaljer og lese opp tekst. Trykk på profilbildet for å se backup i fullskjerm på mobilen.' },
+    illustrasjon: 'person',
+    plattformer: ['ios', 'android'],
+  },
+  {
     id: 'profilmeny',
     versjon: '0.2.29',
     tittel: 'Konto og backup på ett sted',

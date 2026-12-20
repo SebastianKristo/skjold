@@ -1,3 +1,4 @@
+import { Wordmark } from './Brand';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,7 +13,7 @@ import { Icon, type IconName } from './Icon';
 import { Pressable } from './Trykk';
 import { T } from './ui';
 
-// Bibliotek og Samlinger veksler mellom et flytende fanefelt og sidepanelet.
+// Navigasjonen veksler mellom et flytende fanefelt og sidepanelet.
 // Bevegelsen (verdiene i bevegelse.ts): sidepanelet folder seg ut (PanelSpor) eller glir inn (PanelOver), fanekapselen glir inn
 // og ut når panelet skjules og vises, og seksjonene folder seg. Liquid Glass tåler ikke at en forelder har
 // opasitet under 1 (da tegnes glasset flatt), så på iOS 26 toner glasset selv, og bare innholdet inni får opasitet.
@@ -77,8 +78,6 @@ export interface ToppfeltProps {
   ikoner?: { icon: IconName; label: string; onPress: () => void; aktiv?: boolean }[];
   ekstra?: ReactNode;
   fri?: ReactNode;
-  onSok: () => void;
-  sokAktiv?: boolean;
 }
 
 /** Tittelen og handlingene blir stående mens bildene ruller under toppfeltet. */
@@ -109,7 +108,11 @@ export function Toppfelt(p: ToppfeltProps) {
               </Pressable>
             </Glass>
           ) : null}
-          {p.tittel ? (
+          {p.bibliotek ? (
+            <View style={{ flexShrink: 1, minWidth: 0 }}>
+              <Wordmark size={width >= 1080 ? 26 : 21} />
+            </View>
+          ) : p.tittel ? (
             <View style={{ flexShrink: 1, minWidth: 0 }}>
               <T weight="extrabold" size={p.bibliotek ? 32 : 25} numberOfLines={1} adjustsFontSizeToFit style={{ letterSpacing: -0.8 }} accessibilityRole="header">{p.tittel}</T>
               {p.undertittel ? <T size={14} weight="semibold" numberOfLines={1}>{p.undertittel}</T> : null}
@@ -135,9 +138,6 @@ export function Toppfelt(p: ToppfeltProps) {
           {p.ekstra ? (
             <Glass radius={k / 2} interactive style={{ height: k, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 1 }}>{p.ekstra}</Glass>
           ) : null}
-          <GlassTrykk onPress={p.onSok} radius={k / 2} style={{ width: k, height: k }} innhold={[{ width: k, height: k }, midt]} accessibilityRole="button" accessibilityLabel="Søk" accessibilityState={{ selected: Boolean(p.sokAktiv) }}>
-            <Icon name="search" size={21} color={p.sokAktiv ? colors.gold : colors.text} strokeWidth={p.sokAktiv ? 2.2 : 1.9} />
-          </GlassTrykk>
           {p.fri}
         </View>
       </View>
@@ -193,8 +193,8 @@ function FaneKapsel({ faner, onPanel }: { faner: Fane[] | null; onPanel: () => v
         </Pressable>
         {liste.map((f) => (
           <Pressable key={f.id} hitSlop={{ top: 4, bottom: 4 }} onPress={f.onPress} disabled={!aktiv} trykk={!hasLiquidGlass} accessibilityRole="tab" accessibilityState={{ selected: f.on }} accessibilityLabel={f.label}
-            style={[{ height: k - 8, paddingHorizontal: 16, borderRadius: (k - 8) / 2 }, midt, f.on && { backgroundColor: rgba(colors.bgDeep, 0.62) }]}>
-            <T size={17} style={[knappTekst, f.on && { fontWeight: '700' }]} weight={f.on ? 'bold' : 'semibold'} color={f.on ? colors.accent : colors.text} numberOfLines={1}>{f.label}</T>
+            style={[{ height: k - 8, paddingHorizontal: width < 1150 ? 10 : 14, borderRadius: (k - 8) / 2 }, midt, f.on && { backgroundColor: rgba(colors.bgDeep, 0.62) }]}>
+            <T size={width < 1150 ? 15 : 17} style={[knappTekst, f.on && { fontWeight: '700' }]} weight={f.on ? 'bold' : 'semibold'} color={f.on ? colors.accent : colors.text} numberOfLines={1}>{f.label}</T>
           </Pressable>
         ))}
       </Animated.View>
