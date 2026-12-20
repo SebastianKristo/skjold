@@ -32,7 +32,9 @@ import java.security.MessageDigest
 
 /** Ikonene fra katalogen: lagres på telefonen, så de vises uten nett neste gang. */
 object Ikoner {
-    private val minne = LruCache<String, ImageBitmap>(48)
+    private val minne = object : LruCache<String, ImageBitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+    }
 
     suspend fun hent(ctx: Context, adresse: String): ImageBitmap? = minne.get(adresse) ?: withContext(Dispatchers.IO) {
         val navn = MessageDigest.getInstance("SHA-1").digest(adresse.toByteArray())
@@ -50,7 +52,13 @@ object Ikoner {
                 }
             }
         }
-        runCatching { BitmapFactory.decodeFile(fil.path)?.asImageBitmap() }.getOrNull()?.also { minne.put(adresse, it) }
+        runCatching {
+            val valg = BitmapFactory.Options().apply { inJustDecodeBounds = true; inSampleSize = 1 }
+            BitmapFactory.decodeFile(fil.path, valg)
+            valg.inJustDecodeBounds = false
+            while (maxOf(valg.outHeight, valg.outWidth) / valg.inSampleSize > 2048) valg.inSampleSize *= 2
+            BitmapFactory.decodeFile(fil.path, valg)?.asImageBitmap()
+        }.getOrNull()?.also { minne.put(adresse, it) }
     }
 }
 

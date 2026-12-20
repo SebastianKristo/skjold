@@ -49,9 +49,39 @@ data class KatalogApp(
     val selv: Boolean = false,
     /** Finnes i lista, men har ingen APK ennå. */
     val kommer: Boolean = false,
+    val endringer: String = "",
+    val historikk: List<Bygg> = emptyList(),
+    val bilder: List<String> = emptyList(),
 ) {
     /** Har alt som trengs for å lastes ned og sjekkes. */
     val kanInstalleres: Boolean
         get() = !kommer && !apk.isNullOrBlank() && !sha256.isNullOrBlank() && versjonskode > 0 &&
             apk.startsWith("https://")
 }
+
+@Serializable
+data class Bygg(
+    val versjonskode: Long,
+    val versjon: String,
+    val apk: String,
+    val sha256: String,
+    val sertifikat: String,
+    val storrelse: Long,
+    val oppdatert: String,
+    val endringer: String = "",
+)
+
+fun KatalogApp.tidligere(): List<KatalogApp> = historikk
+    .filter {
+        it.versjonskode in 1 until versjonskode && it.sertifikat == sertifikat &&
+            it.sha256.matches(Regex("[a-f0-9]{64}")) && it.sertifikat.matches(Regex("[a-f0-9]{64}")) &&
+            it.apk.startsWith("https://github.com/SebastianKristo/skjold/releases/download/torget-arkiv-") &&
+            it.apk.endsWith("/$id-${it.versjonskode}-${it.sha256}.apk")
+    }
+    .distinctBy { it.versjonskode }
+    .sortedByDescending { it.versjonskode }
+    .map {
+        copy(versjonskode = it.versjonskode, versjon = it.versjon, apk = it.apk,
+            sha256 = it.sha256, storrelse = it.storrelse, oppdatert = it.oppdatert,
+            endringer = it.endringer, historikk = emptyList())
+    }

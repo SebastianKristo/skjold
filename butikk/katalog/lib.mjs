@@ -115,3 +115,17 @@ export function sjekkApper(liste) {
   if ((liste.apper || []).filter((a) => a.selv).length !== 1) feil.push('nøyaktig én app skal ha «selv»: true (Torget selv)');
   return feil;
 }
+
+/** En tidligere APK kan bare brukes hvis den ligger på en egen, varig adresse. */
+export function historikk(ny, gammel) {
+  if (!gammel || gammel.pakke !== ny.pakke || !ny.sertifikat || gammel.sertifikat !== ny.sertifikat) return [];
+  const { versjon, versjonskode, storrelse, sha256, sertifikat, oppdatert, endringer, arkiv } = gammel;
+  const bygg = [{ versjon, versjonskode, storrelse, sha256, sertifikat, oppdatert, endringer, apk: arkiv },
+    ...(gammel.historikk || [])];
+  const sett = new Set();
+  return bygg.filter(b => {
+    if (!b.apk || b.sertifikat !== ny.sertifikat || b.versjonskode >= ny.versjonskode || sett.has(b.versjonskode)) return false;
+    sett.add(b.versjonskode);
+    return true;
+  }).sort((a, b) => b.versjonskode - a.versjonskode).slice(0, 30);
+}

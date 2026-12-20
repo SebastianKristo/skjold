@@ -11,10 +11,12 @@
 // En APK som er lik den i forrige katalog (samme fil-id og tidspunkt), lastes ikke ned på nytt.
 //
 // Trenger gh (GitHub-API-et, med GH_TOKEN) og curl, som på GitHub-runnerne. GITHUB_REPOSITORY: standard SebastianKristo/skjold.
+import { arkiver, endringslogg, importer } from './arkiv.mjs';
+import { historikk } from './lib.mjs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
-  appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync,
+  appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -23,6 +25,7 @@ import {
   byggFraTittel, kanGjenbrukes, kommer, lesBadging, lesSertifikat, oppforing, sjekkApper, velgFil, velgUtgivelse,
 } from './lib.mjs';
 
+const lagre = process.env.TORGET_ARKIV === '1';
 const HER = dirname(fileURLToPath(import.meta.url));
 const BUTIKK = join(HER, '..');
 const REPO = process.env.GITHUB_REPOSITORY || 'SebastianKristo/skjold';
@@ -57,11 +60,15 @@ function utgivelserFor(app) {
 
 function forrigeKatalog() {
   try {
-    const tekst = execFileSync('curl', ['-fsSL', `https://github.com/${REPO}/releases/download/${UTGIVELSE}/katalog.json`], {
-      encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+    const tekst = execFileSync('gh', ['release', 'download', UTGIVELSE, '--repo', REPO, '--pattern', 'katalog.json', '--output', '-'], {
+      encoding: 'utf8', maxBuffer: 8 << 20, stdio: ['ignore', 'pipe', 'ignore'],
     });
-    return new Map((JSON.parse(tekst).apper || []).map((a) => [a.id, a]));
-  } catch {
+    const apper = JSON.parse(tekst).apper;
+    if (!apper?.length) throw new Error('Forrige katalog er tom.');
+    return new Map(apper.map((a) => [a.id, a]));
+  } catch (e) {
+    // Ikke publiser tom historikk ved en midlertidig feil.
+    if (lagre) throw e;
     return new Map();
   }
 }
@@ -78,6 +85,10 @@ function byggverktoy() {
 /** Last ned med curl (følger videresendingen til GitHubs lagring, prøver igjen ved nettfeil) og regn ut SHA-256. */
 function lastNed(url, fil) {
   execFileSync('curl', ['-fsSL', '--retry', '3', '-o', fil, url], { stdio: ['ignore', 'inherit', 'inherit'] });
+  return sjekksum(fil);
+}
+
+function sjekksum(fil) {
   const sha = createHash('sha256');
   const fd = openSync(fil, 'r');
   try {
@@ -97,6 +108,7 @@ function lesApk(fil, verktoy) {
   try {
     sertifikat = lesSertifikat(execFileSync(verktoy.apksigner, ['verify', '--print-certs', fil], { encoding: 'utf8' }));
   } catch (e) {
+    if (lagre) throw e;
     sertifikat = lesSertifikat(String(e.stdout || ''));
   }
   return { ...badging, sertifikat };
@@ -134,6 +146,11 @@ for (const app of apper.apper) {
   const utgivelse = velgUtgivelse(utgivelserFor(app), app)
     ?? (app.reserveRepo ? velgUtgivelse(utgivelserFor({ ...app, repo: app.reserveRepo }), app) : null);
   const fil = utgivelse && velgFil(utgivelse, app);
+  const gammel = forrige.get(app.id);
+  if (!fil && gammel?.arkiv && gammel.pakke === app.pakke) {
+    ut.push({ ...gammel, apk: gammel.arkiv });
+    continue;
+  }
   if (!fil) {
     ut.push(kommer(app, ikonUrl));
     oppsummer(`| ${app.navn} | \`${app.pakke}\` | – | – | kommer (fant ingen ${app.fil} i ${app.utgivelse}) |`);
@@ -142,15 +159,17 @@ for (const app of apper.apper) {
 
   let info;
   let status;
-  const gammel = forrige.get(app.id);
-  if (kanGjenbrukes(gammel, fil)) {
+  const apk = join(midlertidig, `${app.id}.apk`);
+  if (kanGjenbrukes(gammel, fil) && gammel.pakke === app.pakke && (!lagre || gammel.arkiv)) {
     info = { versjonskode: gammel.versjonskode, versjon: gammel.versjon, sha256: gammel.sha256, sertifikat: gammel.sertifikat };
     status = 'uendret';
   } else {
-    const apk = join(midlertidig, `${app.id}.apk`);
     const sha256 = lastNed(fil.browser_download_url, apk);
     const lest = lesApk(apk, verktoy);
-    rmSync(apk, { force: true });
+
+    if (lagre && (!lest.sertifikat || !lest.versjonskode || lest.pakke !== app.pakke)) {
+      throw new Error(`Kan ikke verifisere ${app.navn}`);
+    }
     if (lest.pakke && lest.pakke !== app.pakke) {
       console.log(`::warning::${fil.name} har pakkenavnet ${lest.pakke}, men apper.json sier ${app.pakke}. Appen står som «kommer».`);
       ut.push(kommer(app, ikonUrl));
@@ -167,7 +186,23 @@ for (const app of apper.apper) {
     info = { versjonskode, versjon: lest.versjon, sha256, sertifikat: lest.sertifikat };
     status = 'ny';
   }
-  ut.push(oppforing(app, { utgivelse, fil, info, ikonUrl }));
+  const ny = oppforing(app, { utgivelse, fil, info, ikonUrl });
+  const lik = gammel?.sha256 === ny.sha256 && gammel.pakke === ny.pakke;
+  ny.arkiv = lik && gammel.arkiv || (lagre ? arkiver(REPO, ny, apk, api) : null);
+  ny.historikk = historikk(ny, gammel);
+  if (lagre && !gammel?.arkiv && !ny.historikk.length) {
+    try {
+      ny.historikk = importer(REPO, ny, app.fil, midlertidig, api, sti => ({
+        ...lesApk(sti, verktoy), sha256: sjekksum(sti), storrelse: statSync(sti).size,
+      }));
+    } catch (e) {
+      console.warn(`Kunne ikke hente arkivet for ${app.navn}: ${e.message}`);
+    }
+  }
+  ny.endringer = app.endringer?.[ny.versjonskode] || (lik && gammel.endringer) ||
+    endringslogg(utgivelse, fil.browser_download_url.split('/').slice(3, 5).join('/'), api);
+  ny.bilder = (app.bilder || []).map(sti => `https://raw.githubusercontent.com/${REPO}/main/${sti}`);
+  ut.push(ny);
   const mb = (fil.size / 1e6).toFixed(1).replace('.', ',');
   oppsummer(`| ${app.navn} | \`${app.pakke}\` | ${info.versjonskode} | ${mb} MB | ${status} |`);
 }
