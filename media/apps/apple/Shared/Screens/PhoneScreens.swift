@@ -1848,8 +1848,7 @@ struct CalendarEntryCard: View {
                 statusView
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 10)
-        .background(.white.opacity(0.075), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.vertical, 5)
         .overlay(alignment: .bottom) {
             if entry.status == .downloading, let progress = entry.progress { ProgressBar(value: progress).padding(.horizontal, 16) }
         }
@@ -1965,11 +1964,11 @@ struct CalendarView: View {
         return range.compactMap { c.date(byAdding: .day, value: $0 - 1, to: first) }
     }
 
-    private var visibleDates: [Date] { expanded ? monthDates : weekDates }
+    // Uke og måned deler liste og data. Bare en ny dato skal kunne endre perioden.
 
     private var periodKey: String {
-        let dates = visibleDates
-        return "\(isoDay(dates.first ?? selected))-\(isoDay(dates.last ?? selected))-\(scope.rawValue)-\(model.libraryVersion)"
+        let month = Self.calendar.component(.month, from: selected)
+        return "\(isoDay(weekStart))-\(month)-\(scope.rawValue)-\(model.libraryVersion)"
     }
     @State private var sheet: PhoneSheet?
     /// A Sonarr/Radarr entry that is not in the library: «Last ned» / «Be om».
@@ -2034,7 +2033,7 @@ struct CalendarView: View {
             if PhoneMetrics.isPhone {
                 phoneAgenda
             } else {
-                ForEach(visibleDates, id: \.self) { date in
+                ForEach(weekDates, id: \.self) { date in
                     daySection(date).id(isoDay(date))
                 }
             }
@@ -2044,7 +2043,7 @@ struct CalendarView: View {
 
     @ViewBuilder private var phoneAgenda: some View {
         let now = Date()
-        let first = isoDay(visibleDates.first ?? selected)
+        let first = isoDay(weekStart)
         let groups = days.compactMap { day -> (date: Date, entries: [CalendarEntry])? in
             guard day.date >= first, !day.items.isEmpty, let date = Self.dayParser.date(from: day.date) else { return nil }
             return (date, day.items)
@@ -2333,7 +2332,7 @@ struct CalendarView: View {
 
     private func load() async {
         let key = periodKey
-        let dates = visibleDates
+        let dates = weekDates
         guard var first = dates.first, var last = dates.last else { return }
         if PhoneMetrics.isPhone {
             let previous = Self.calendar.date(byAdding: .day, value: -7, to: weekStart) ?? weekStart
@@ -2412,11 +2411,7 @@ private struct CollapsingCalendar<Header: View, Week: View, Month: View, Release
     var body: some View {
         ScrollView {
             releases
-                .padding(.vertical, 16)
-                .background(.white.opacity(0.065))
-                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(.white.opacity(0.09)))
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 4)
                 // Også korte lister må kunne rulle hele datodelen bort.
                 .frame(minHeight: max(0, viewport - 40), alignment: .top)
                 .padding(.top, dateHeight + 16)
@@ -2426,6 +2421,13 @@ private struct CollapsingCalendar<Header: View, Week: View, Month: View, Release
                 } action: { hiddenHeight = $0 }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0 }
+        .mask {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 16)
+                Color.black
+            }
+        }
         .coordinateSpace(name: "calendarList")
         .id(period)
         .onChange(of: period) { _, _ in hiddenHeight = 0 }
