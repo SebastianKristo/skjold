@@ -91,6 +91,67 @@ final class TabPaths {
     func set(_ path: NavigationPath, for tab: AppTab) { paths[tab] = path }
 }
 
+/// Route iPhone cards through the same presenter as context-menu actions.
+struct MediaRouteLink<Label: View>: View {
+    @Environment(\.navigate) private var navigate
+    let value: Route
+    let label: Label
+
+    init(value: Route, @ViewBuilder label: () -> Label) {
+        self.value = value
+        self.label = label()
+    }
+
+    var body: some View {
+        #if os(iOS)
+        if PhoneMetrics.isPhone {
+            Button { navigate(value) } label: { label }
+        } else {
+            NavigationLink(value: value) { label }
+        }
+        #else
+        NavigationLink(value: value) { label }
+        #endif
+    }
+}
+
+#if os(iOS)
+private struct PhoneDetailTarget: Identifiable {
+    let id: String
+    let entry: CalendarEntry?
+
+    init?(_ route: Route) {
+        switch route {
+        case .item(let item): id = item; entry = nil
+        case .calendarEpisode(let episode): id = episode.id; entry = episode
+        default: return nil
+        }
+    }
+}
+
+/// Keep the presenting tab alive under a single sheet. Deeper pages push inside it.
+private struct PhoneDetailSheet: View {
+    let target: PhoneDetailTarget
+    @State private var path = NavigationPath()
+    @Environment(\.dismiss) private var dismiss
+    @Namespace private var zoom
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            DetailView(itemId: target.id, calendarEntry: target.entry, closeSheet: { dismiss() })
+                .navigationDestination(for: Route.self) { RouteDestination(route: $0) }
+        }
+        .environment(\.navigationDepth, path.count + 1)
+        .environment(\.navigate, NavigateAction { path.append($0) })
+        .environment(\.skjoldZoomNamespace, zoom)
+        .safeAreaInset(edge: .bottom, spacing: 0) { BottomPlayerSlot() }
+        .presentationDetents([.large])
+        .presentationCornerRadius(40)
+        .presentationDragIndicator(.hidden)
+    }
+}
+#endif
+
 /// One NavigationStack per tab, with its own path and route destinations.
 struct TabRoot<Content: View>: View {
     @Environment(AppModel.self) private var model
@@ -101,6 +162,19 @@ struct TabRoot<Content: View>: View {
     /// Fanenes stakker (TabPaths) når de finnes; ellers en egen stakk (ark og lignende).
     @Environment(TabPaths.self) private var tabPaths: TabPaths?
     @State private var localPath = NavigationPath()
+    #if os(iOS)
+    @State private var detailTarget: PhoneDetailTarget?
+    #endif
+
+    private func openRoute(_ route: Route) {
+        #if os(iOS)
+        if PhoneMetrics.isPhone, let target = PhoneDetailTarget(route) {
+            detailTarget = target
+            return
+        }
+        #endif
+        pathBinding.wrappedValue.append(route)
+    }
     /// Poster → detail zoom transition (iOS 18+) within this stack.
     @Namespace private var zoomNamespace
 
@@ -122,20 +196,25 @@ struct TabRoot<Content: View>: View {
                 }
         }
         #if os(iOS)
+        .sheet(item: $detailTarget) { target in
+            PhoneDetailSheet(target: target)
+        }
         // Serie, sesong, episode eller film fra tittelen i spilleren: åpnes i fanen som vises bak spilleren.
         .onChange(of: model.openItemRequest) { _, request in
             guard let request, model.openItemRequest == request, let routeTab,
                   routeTab == model.selectedTab else { return }
             model.openItemRequest = nil
-            pathBinding.wrappedValue.append(Route.item(request.itemId))
+            openRoute(.item(request.itemId))
         }
         // Minispilleren (spilleren lukket uten å stoppe, MiniPlayer.swift) eller Chromecast-minikontrollen / «Fortsett
         // på telefonen» – aldri begge. Over fanelinjen på iPhone, nederst på iPad (fanelinjen står øverst der).
         // En safe-area-innfelling (ikke .tabViewBottomAccessory), så den kan komme og gå uten at TabView-en og
         // navigasjonsstakkene bygges på nytt.
-        .safeAreaInset(edge: .bottom, spacing: 0) { BottomPlayerSlot() }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if detailTarget == nil { BottomPlayerSlot() }
+        }
         #endif
-        .environment(\.navigate, NavigateAction { route in pathBinding.wrappedValue.append(route) })
+        .environment(\.navigate, NavigateAction(action: openRoute))
         .environment(\.skjoldZoomNamespace, zoomNamespace)
         #if os(iOS)
         // iPhone-detaljsiden: ✕ på den første siden over fanen, ‹ lenger inn (som Plex)

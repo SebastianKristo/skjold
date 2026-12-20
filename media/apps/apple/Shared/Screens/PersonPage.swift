@@ -669,7 +669,7 @@ private struct FilmographyRow: View {
 
     var body: some View {
         if let itemId = entry.itemId {
-            NavigationLink(value: Route.item(itemId)) { content }
+            MediaRouteLink(value: Route.item(itemId)) { content }
                 .skjoldPlainButton()
         } else {
             content
