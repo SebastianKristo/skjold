@@ -15,6 +15,7 @@
 // som består sumsjekken brukes, ellers merkes totalen som usikker. Består ingen, brukes det beste forsøket (færrest feil).
 // Hvert steg som feilet kontrollen, og hvert forsøk, har `feil`: kontrollens forklaring som ferdige norske setninger
 // (validate.js), så appene og web kan vise HVA som feilet under steget i stedet for bare «feilet kontrollen».
+import { backendConfig } from '../../ai/gate.js';
 import { checkOcr48, modelFormat48 } from './schema.js';
 import { normalizeOcr48, ocrText48 } from './normalize.js';
 import { validateReceipt48, score48, totalCandidates48 } from './validate.js';
@@ -54,7 +55,7 @@ async function visionParse55({ image, mime, categories, feedback, signal, engine
   }
   if (visionImpl55) return visionImpl55({ image, mime, prompt, system: VISION_SYSTEM55, schema: modelFormat48(), feedback });
   const { run: aiRun } = await import('../../ai/run.js');
-  const out = await aiRun('rc', { images: [image], system: VISION_SYSTEM55, prompt, schema: modelFormat48(), localOnly: true, temperature: 0, numCtx: 8192, numPredict: 3072, title: 'Kvittering · visjonsmodell (ingen OCR)', signal });
+  const out = await aiRun('rc', { images: [image], system: VISION_SYSTEM55, prompt, schema: modelFormat48(), localOnly: true, temperature: 0, numCtx: 8192, numPredict: 3072, title: 'Kvittering · bilde', signal });
   return { data: out.data ?? JSON.parse(String(out.text ?? '').match(/\{[\s\S]*\}/)?.[0] ?? 'null'), model: out.model };
 }
 export const DEVICE_OCR_SOURCES48 = ['ios_vision', 'android_mlkit'];
@@ -163,6 +164,43 @@ export async function runChain48({ image, mime, smallImage = null, deviceOcr = n
     if (v.ok) passed = 'A';
   }
 
+  const strata = backendConfig().effective === 'strata';
+  let visionUsed = false;
+  async function readVision() {
+    const why = strata ? 'Strata' : [cfg.macOcr ? macErr : 'Mac-OCR er slått av', tessMissing].filter(Boolean).join(' · ');
+    const engine72 = strata ? 'qwen25vl' : cfg.visionEngine72 ?? 'qwen25vl', state72 = {};
+    const e = entry('V', { engine: strata ? 'strata' : 'vision', ...(engine72 !== 'qwen25vl' ? { vision72: engine72 } : {}), status: 'failed', attempts: [], reason: strata ? 'Lokal bildelesing' : `ingen OCR: ${why}` });
+    log('steg-V', strata ? 'Leser bildet med Strata' : `ingen OCR (${why}) · leser bildet med ${engine72 === 'qwen25vl' ? 'visjonsmodellen' : ENGINE_LABELS72[engine72]}`);
+    let feedback = null;
+    const t0 = Date.now();
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const ta = Date.now();
+      try {
+        const r = await visionParse55({ image: strata && smallImage && (image.length > 8 * 1024 * 1024 || !/^image\/(jpeg|png|webp)$/i.test(mime)) ? smallImage : image, mime, categories, feedback, signal, engine: engine72, cfg, state: state72 });
+        const v = validateReceipt48(r.data, { ocrText: r.ocrText ?? '', categories });
+        e.model = r.model ?? null;
+        e.attempts.push({ attempt, ms: Date.now() - ta, confidence: v.confidence, failed_fields: v.failed_fields, ...(v.ok ? {} : { feil: v.feil }) });
+        cands.push({ step: 'V', v, ocr: null, engine: strata ? 'strata' : 'vision', model: r.model ?? null, provider: strata ? 'strata' : 'ollama', order: cands.length });
+        visionUsed = true;
+        log('steg-V', `${r.model ?? 'visjonsmodell'}${attempt > 1 ? ' (nytt forsøk)' : ''} · ${v.ok ? 'besto kontrollen' : `feilet: ${v.failed_fields.join(', ')}`} · ${Date.now() - ta} ms`);
+        if (v.ok) { Object.assign(e, { status: 'ok', ms: Date.now() - t0, confidence: v.confidence }); delete e.feil; passed = 'V'; break; }
+        feedback = v.feedback;
+        Object.assign(e, { failed_fields: v.failed_fields, confidence: v.confidence, feil: v.feil });
+      } catch (err) {
+        e.attempts.push({ attempt, ms: Date.now() - ta, error: err.message });
+        Object.assign(e, { status: 'error', error: err.message });
+        log('steg-V', `visjonsmodellen: ${err.message}`);
+        if (signal?.aborted) throw err;
+        if (!/JSON/i.test(err.message) && !err.badJson) break;
+        feedback = 'Forrige svar var ikke gyldig JSON. Svar bare med ett JSON-objekt etter skjemaet.';
+      }
+    }
+    e.ms = Date.now() - t0;
+  }
+
+  // Foretrekk et validert enhetsresultat. Ved feil fra Strata beholdes lokal OCR.
+  if (!passed && strata && image && (smallImage || /^image\/(jpeg|png|webp)$/i.test(mime))) await readVision();
+
   // B: device-OCR + lokal modell.
   if (!passed) {
     if (!deviceOcr) skip('B', 'ingen device_ocr');
@@ -227,41 +265,9 @@ export async function runChain48({ image, mime, smallImage = null, deviceOcr = n
     }
   }
 
-  // V (prompt 55): ingen OCR i det hele tatt (Mac-OCR utilgjengelig/av og Tesseract mangler/av, ingen device-OCR) → visjonsmodellen
-  // med samme schema og validering. Finnes OCR (også når den ikke ga et godkjent resultat), brukes ikke visjonsmodellen.
+  // Andre motorer bruker V bare når OCR mangler. Ikke send samme bilde to ganger.
   const noOcr55 = !passed && !!image && !deviceOcr && !macOcr && !tessOcr && (!cfg.macOcr || !!macErr) && !!tessMissing && !/pdf/i.test(String(mime ?? ''));
-  let visionUsed = false;
-  if (noOcr55) {
-    const why = [cfg.macOcr ? macErr : 'Mac-OCR er slått av', tessMissing].filter(Boolean).join(' · ');
-    const engine72 = cfg.visionEngine72 ?? 'qwen25vl', state72 = {};
-    const e = entry('V', { engine: 'vision', ...(engine72 !== 'qwen25vl' ? { vision72: engine72 } : {}), status: 'failed', attempts: [], reason: `ingen OCR: ${why}` });
-    log('steg-V', `ingen OCR (${why}) · leser bildet med ${engine72 === 'qwen25vl' ? 'visjonsmodellen' : ENGINE_LABELS72[engine72]}`);
-    let feedback = null;
-    const t0 = Date.now();
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      const ta = Date.now();
-      try {
-        const r = await visionParse55({ image, mime, categories, feedback, signal, engine: engine72, cfg, state: state72 });
-        const v = validateReceipt48(r.data, { ocrText: r.ocrText ?? '', categories });
-        e.model = r.model ?? null;
-        e.attempts.push({ attempt, ms: Date.now() - ta, confidence: v.confidence, failed_fields: v.failed_fields, ...(v.ok ? {} : { feil: v.feil }) });
-        cands.push({ step: 'V', v, ocr: null, engine: 'vision', model: r.model ?? null, provider: 'ollama', order: cands.length });
-        visionUsed = true;
-        log('steg-V', `${r.model ?? 'visjonsmodell'}${attempt > 1 ? ' (nytt forsøk)' : ''} · ${v.ok ? 'besto kontrollen' : `feilet: ${v.failed_fields.join(', ')}`} · ${Date.now() - ta} ms`);
-        if (v.ok) { Object.assign(e, { status: 'ok', ms: Date.now() - t0, confidence: v.confidence }); delete e.feil; passed = 'V'; break; }
-        feedback = v.feedback;
-        Object.assign(e, { failed_fields: v.failed_fields, confidence: v.confidence, feil: v.feil });
-      } catch (err) {
-        e.attempts.push({ attempt, ms: Date.now() - ta, error: err.message });
-        Object.assign(e, { status: 'error', error: err.message });
-        log('steg-V', `visjonsmodellen: ${err.message}`);
-        if (signal?.aborted) throw err;
-        if (!/JSON/i.test(err.message) && !err.badJson) break;
-        feedback = 'Forrige svar var ikke gyldig JSON. Svar bare med ett JSON-objekt etter skjemaet.';
-      }
-    }
-    e.ms = Date.now() - t0;
-  }
+  if (noOcr55 && !strata) await readVision();
 
   // Beste OCR-tekst så langt (til lagring): Mac, så enheten, så Tesseract.
   const bestOcr = macOcr ?? deviceOcr ?? tessOcr ?? null;
@@ -308,7 +314,7 @@ export async function runChain48({ image, mime, smallImage = null, deviceOcr = n
   if (confidence === 'high' && uncertainExtra.length) confidence = 'medium';
   // Prompt 55: lest uten OCR (bare visjonsmodellen) → aldri «høy» sikkerhet, og totalen regnes som usikker.
   if (pick?.step === 'V') { if (confidence === 'high') confidence = 'medium'; if (!uncertain.includes('total')) uncertain.push('total'); }
-  const label = !pick ? null : pick.step === 'A' ? (client?.platform === 'android' ? 'Android' : 'iPhone') : pick.step === 'B' ? (deviceOcr?.source === 'android_mlkit' ? 'Android + Glimt' : 'iPhone + Glimt') : pick.step === 'C' ? 'Mac' : pick.step === 'L' ? 'Mac + layout' : pick.step === 'T' ? 'Glimt (Tesseract)' : pick.step === 'V' ? VISION_LABEL55 : 'Lokal AI';
+  const label = !pick ? null : pick.step === 'A' ? (client?.platform === 'android' ? 'Android' : 'iPhone') : pick.step === 'B' ? (deviceOcr?.source === 'android_mlkit' ? 'Android + Glimt' : 'iPhone + Glimt') : pick.step === 'C' ? 'Mac' : pick.step === 'L' ? 'Mac + layout' : pick.step === 'T' ? 'Glimt (Tesseract)' : pick.step === 'V' ? (strata ? 'Strata · bilde' : VISION_LABEL55) : 'Lokal AI';
   return {
     receipt: v?.receipt ?? null, confidence, failed_fields: v?.failed_fields ?? [], feil: v?.feil ?? (v ? [] : ['Ingen steg ga en tolkning']), uncertain_fields: uncertain, errors: v?.errors ?? ['Ingen steg ga et resultat'], warnings: v?.warnings ?? [],
     checks: v?.checks ?? null, pipeline, used: pick?.step ?? null, passed: !!passed && pick?.step === passed, engine: pick?.engine ?? null, provider: pick?.provider ?? null, model: pick?.model ?? null, label,

@@ -24,7 +24,13 @@ Sett `STRATA_URL=http://192.168.1.20:11435` på Skjoldlab-containeren og opprett
 
 For øvrige tekstoppgaver kan den samme adressen legges inn under Innstillinger → AI → Tjenester → Ollama. Dette er protokollnavnet i Skjoldlab. Adapteren oversetter chat og generering til Strata, også for gamle modellnavn. Velg Qwen fra den lokale modellisten for tekstoppgavene. Bruk én samtidig forespørsel. Treg innlesing kan kreve lengre tidsgrense for første token.
 
-**Ved bytte av Ollama-adressen mister man tilgang til modeller på den gamle adressen.** Behold den gamle adressen hvis det er behov for eksisterende bildeanalyse eller embeddings. Adapteren støtter bare tekst, én modell og én aktiv generering. Den tilbyr ingen modellnedlasting, sletting, administrasjon, vilkårlige endepunkter eller automatisk overgang til skyen.
+**Ved bytte av Ollama-adressen mister man tilgang til modeller på den gamle adressen.** Behold den gamle adressen hvis det er behov for eksisterende bildeanalyse eller embeddings. Ollama-protokollen støtter bare tekst. Strata-ruten støtter også bilder. Adapteren tar én modell og én aktiv generering. Den tilbyr ingen modellnedlasting, sletting, administrasjon, vilkårlige endepunkter eller automatisk overgang til skyen.
+
+### Bilder og kvitteringer
+
+Aktiver bildeleseren med modellens mmproj i Strata. Oppdater adapteren og velg Strata under AI → Tjenester. Når modellen og leseren er klare, viser statuskortet bildestøtte. Bruk Auto i Glimt. For det lokale oppsettet med én modell kan STRATA_MODEL stå tom.
+
+Skjoldlab sender innebygde JPEG-, PNG- og WebP-bilder, inntil fire bilder, maks 8 MiB per bilde og 16 MiB per forespørsel inkludert base64. Filstier og eksterne bildeadresser avvises. Velg én tydelig kvittering om gangen. Lange kvitteringer kan bli beskåret i modellens svar. Kontroller varelinjer, beløp og kategori før bokføring. Et godkjent resultat fra mobilen har fortsatt førsteprioritet. Ellers leser Strata bildet lokalt. Ved feil er lokal OCR fortsatt tilgjengelig når den er konfigurert. Løsningen bruker ukryptert HTTP på det private nettet.
 
 For å angre, tilbakestill oppgavevalgene og adressen, fjern eventuell STRATA_URL fra containeroppsettet og opprett containeren på nytt. Stopp deretter adapteren.
 
