@@ -37,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -106,8 +107,8 @@ fun SettingsPage35(vm: KalVm) {
             Tx("Innstillinger", news(KType.title2, k.ink), Modifier.weight(1f))
             InkPill("Ferdig", { vm.closeSettings() })
         }
-        var query by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
-        var expanded by androidx.compose.runtime.saveable.rememberSaveable(vm.settingsAccount) { mutableStateOf(if (vm.settingsAccount) "Konto og sikkerhet" else "") }
+        var query by rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+        var expanded by rememberSaveable(vm.settingsAccount) { mutableStateOf(if (vm.settingsAccount) "Konto og sikkerhet" else "") }
         val scroll = rememberScrollState()
         androidx.compose.runtime.LaunchedEffect(query) { scroll.scrollTo(0) }
         val wide = LocalConfiguration.current.screenWidthDp >= 660

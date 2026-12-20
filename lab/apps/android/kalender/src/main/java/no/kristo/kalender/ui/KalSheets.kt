@@ -215,7 +215,7 @@ fun NewSheet(vm: KalVm) {
         Field(f.t, { vm.nf = vm.nf?.copy(t = it) }, "Tittel", news(KType.title3, k.ink), 50, Modifier.focusRequester(fr),
             KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences, keyboardType = KeyboardType.Text, imeAction = ImeAction.Done))
         if (f.editId == null) {
-            val prompt = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+            val prompt = rememberSaveable { mutableStateOf("") }
             Label("✦ BESKRIV MED GLIMT")
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(k.chip).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {

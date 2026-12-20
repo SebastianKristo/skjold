@@ -1,5 +1,6 @@
 package no.kristo.kalender.ui
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -293,7 +294,7 @@ private fun DayPane43(vm: KalVm, modifier: Modifier) {
             Tx(if (d == T) "I DAG" else "UKE " + no.kristo.kalender.wkNo35(no.kristo.kalender.wkStart35(d, vm.sun), vm.sun), mono(KType.caption, k.acc, .12f))
             Tx(WD[d.jsDay] + " " + d.dayOfMonth + ". " + MN[d.monthValue - 1], news(KType.title3, k.ink))
         }
-        val listMode = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+        val listMode = rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(k.chip).padding(3.dp)) {
             listOf("Tidslinje", "Liste").forEachIndexed { index, name ->
                 val active = listMode.value == (index == 1)
