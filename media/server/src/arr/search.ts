@@ -1,6 +1,6 @@
 /** «Søk og last ned» (GET /api/arr/search) and the show sheet (GET /api/arr/show/:tvdbId), docs/ARR.md §3. */
 import { getSettings } from '../settings.js';
-import { badRequest, notFound } from '../util/misc.js';
+import { badRequest, notFound, HttpError } from '../util/misc.js';
 import { arrConfigured, arrImageUrl, type ArrKind } from './client.js';
 import { allMovies, allSeries, lookupMovies, lookupSeries, resolveSeries, seriesEpisodes, type ArrMovie, type ArrSeries } from './catalog.js';
 import { libraryIndex } from './library.js';
@@ -22,17 +22,19 @@ async function queueSafe(): Promise<QueueEntry[]> {
   return (await fetchQueue().catch(() => ({ items: [] as QueueEntry[] }))).items;
 }
 
-export async function searchArr(userId: string, q: string, type: 'movie' | 'show' | 'all') {
-  const term = q.trim();
-  if (!term) return { movies: [], shows: [] };
+export async function searchArr(userId: string, q: string | null, type: 'movie' | 'show' | 'all') {
+  // Bare samlingsruten sender null. Tomme søk skal aldri returnere hele samlingen.
+  const collection = q === null;
+  const term = q?.trim() ?? '';
+  if (!collection && !term) return { movies: [], shows: [] };
   const wantMovies = type !== 'show' && arrConfigured('radarr');
   const wantShows = type !== 'movie' && arrConfigured('sonarr');
   const errors: { kind: ArrKind; error: string }[] = [];
   const [mLook, sLook, mOwn, sOwn, queue, index] = await Promise.all([
-    wantMovies ? lookupMovies(term).catch((e) => (errors.push({ kind: 'radarr', error: String(e.message ?? e) }), [] as ArrMovie[])) : Promise.resolve([] as ArrMovie[]),
-    wantShows ? lookupSeries(term).catch((e) => (errors.push({ kind: 'sonarr', error: String(e.message ?? e) }), [] as ArrSeries[])) : Promise.resolve([] as ArrSeries[]),
-    wantMovies ? allMovies().catch(() => [] as ArrMovie[]) : Promise.resolve([] as ArrMovie[]),
-    wantShows ? allSeries().catch(() => [] as ArrSeries[]) : Promise.resolve([] as ArrSeries[]),
+    wantMovies && !collection ? lookupMovies(term).catch((e) => (errors.push({ kind: 'radarr', error: String(e.message ?? e) }), [] as ArrMovie[])) : Promise.resolve([] as ArrMovie[]),
+    wantShows && !collection ? lookupSeries(term).catch((e) => (errors.push({ kind: 'sonarr', error: String(e.message ?? e) }), [] as ArrSeries[])) : Promise.resolve([] as ArrSeries[]),
+    wantMovies ? allMovies().catch(() => { if (collection) throw new HttpError(502, "Fikk ikke kontakt med Radarr"); return [] as ArrMovie[]; }) : Promise.resolve([] as ArrMovie[]),
+    wantShows ? allSeries().catch(() => { if (collection) throw new HttpError(502, "Fikk ikke kontakt med Sonarr"); return [] as ArrSeries[]; }) : Promise.resolve([] as ArrSeries[]),
     queueSafe(),
     libraryIndex(userId),
   ]);
@@ -42,10 +44,10 @@ export async function searchArr(userId: string, q: string, type: 'movie' | 'show
   const queuedMovies = new Set(queue.filter((x) => x.kind === 'radarr').map((x) => x.tmdbId));
   const queuedShows = new Set(queue.filter((x) => x.kind === 'sonarr').map((x) => x.tvdbId));
 
-  const movies = mLook.slice(0, 20).map((l) => {
+  const movies = (collection ? mOwn : mLook.slice(0, 20)).map((l) => {
     const own = ownMovies.get(l.tmdbId) ?? (l.id > 0 ? l : null);
     const libraryItemId = index.movie(l.tmdbId, l.imdbId);
-    const pending = pendingRequestFor('movie', l.tmdbId);
+    const pending = collection ? undefined : pendingRequestFor('movie', l.tmdbId);
     let status: SearchStatus = 'notRequested';
     if (libraryItemId || own?.hasFile) status = 'available';
     else if (queuedMovies.has(l.tmdbId)) status = 'downloading';
@@ -66,22 +68,24 @@ export async function searchArr(userId: string, q: string, type: 'movie' | 'show
       digitalRelease: l.digitalRelease ?? null,
       status,
       libraryItemId,
+      monitored: own?.monitored,
+      upcoming: !own?.hasFile && Date.parse(l.digitalRelease ?? l.inCinemas ?? '') > Date.now(),
       radarrId: own?.id ?? null,
       requestId: pending?.id ?? null,
     };
   });
 
-  const shows = sLook.slice(0, 20).map((l) => {
+  const shows = (collection ? sOwn : sLook.slice(0, 20)).map((l) => {
     const own = ownSeries.get(l.tvdbId) ?? (l.id > 0 ? l : null);
     const libraryItemId = index.show(l.tvdbId, l.tmdbId, l.imdbId);
-    const pending = pendingRequestFor('show', l.tvdbId);
+    const pending = collection ? undefined : pendingRequestFor('show', l.tvdbId);
     const stats = own?.statistics;
     let status: SearchStatus = 'notRequested';
     const total = stats?.totalEpisodeCount || stats?.episodeCount;
     const complete = total ? (stats?.episodeFileCount ?? 0) >= total : (stats?.percentOfEpisodes ?? 0) >= 100;
     if (queuedShows.has(l.tvdbId)) status = 'downloading';
     else if (complete || (libraryItemId && !own)) status = 'available';
-    else if (pending) status = 'requested';
+    else if (pending || req.pendingShows.has(l.tvdbId)) status = 'requested';
     else if (own) status = 'missing';
     return {
       tvdbId: l.tvdbId,
@@ -100,6 +104,8 @@ export async function searchArr(userId: string, q: string, type: 'movie' | 'show
       fanartUrl: arrImageUrl('sonarr', own?.id, own?.images ?? l.images, 'fanart'),
       status,
       libraryItemId,
+      monitored: own?.monitored,
+      upcoming: !stats?.episodeFileCount && Date.parse(String(l.firstAired ?? '')) > Date.now(),
       sonarrId: own?.id ?? null,
       requestId: pending?.id ?? null,
       episodeFileCount: stats?.episodeFileCount ?? null,

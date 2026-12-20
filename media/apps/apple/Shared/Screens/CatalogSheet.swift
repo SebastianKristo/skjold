@@ -1,7 +1,9 @@
 #if !os(tvOS)
 import SwiftUI
 
-struct CatalogHit {
+struct CatalogHit: Identifiable {
+    var id: String { "\(series)-\(externalId)" }
+    let monitored: Bool?, upcoming: Bool
     let title: String, poster: String?, art: String?, summary: String?, meta: String, label: String
     let series: Bool, externalId: Int, status: ArrStatus
 
@@ -9,16 +11,20 @@ struct CatalogHit {
         let year: Int?, rating: Double?, runtime: Int?, genres: [String], partial: Bool
         switch target {
         case .movie(let m):
+            monitored = m.monitored
+            upcoming = m.upcoming && m.status != .available && !m.status.isActive
             (title, poster, art, summary, series, externalId, status) = (m.title, m.posterUrl, m.fanartUrl, m.overview, false, m.tmdbId, m.status)
             (year, rating, runtime, genres, partial) = (m.year, m.rating, m.runtime, m.genres, false)
         case .show(let s):
+            monitored = s.monitored
+            upcoming = s.upcoming && s.status != .available && !s.status.isActive
             (title, poster, art, summary, series, externalId, status) = (s.title, s.posterUrl, s.fanartUrl, s.overview, true, s.tvdbId, s.status)
             (year, rating, runtime, genres, partial) = (s.year, s.rating, s.runtime, s.genres, (s.episodeFileCount ?? 0) > 0)
         }
         let parts: [String?] = [year.map(String.init), runtime.map { "\($0 / 60) min" },
                                 genres.prefix(3).joined(separator: ", "), rating.map { String(format: "★ %.1f", $0) }]
         meta = parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "  ·  ")
-        label = status == .available ? "Lastet ned" : partial ? "Delvis lastet ned" : status.canRequest ? "Ikke lastet ned" : status.label
+        label = upcoming ? "Kommer" : status.isActive ? status.label : status == .available ? "Lastet ned" : partial ? "Delvis lastet ned" : status.canRequest ? "Ikke lastet ned" : status.label
     }
 }
 
@@ -73,34 +79,41 @@ struct CatalogSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                ArtworkView(url: model.api.imageURL(hit.art ?? hit.poster, width: 1280), aspectRatio: 1.8, cornerRadius: 0)
-                    .overlay(LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .center, endPoint: .bottom))
-                    .overlay(alignment: .bottomLeading) { Text(hit.title).font(.largeTitle.bold()).padding() }
+                if PhoneMetrics.isPhone {
+                    phoneSummary
+                } else {
+                    ArtworkView(url: model.api.imageURL(hit.art ?? hit.poster, width: 1280), aspectRatio: 1.8, cornerRadius: 0)
+                        .overlay(LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .center, endPoint: .bottom))
+                        .overlay(alignment: .bottomLeading) { Text(hit.title).font(.largeTitle.bold()).padding() }
+                    VStack(alignment: .leading, spacing: 18) {
+                        Text(hit.meta).font(.subheadline.bold())
+                        HStack {
+                            Label(hit.label, systemImage: hit.status == .available ? "checkmark.circle" : "icloud")
+                            Spacer()
+                            if hit.series && selected == nil {
+                                Button("Velg sesong") { selected = seasons.first?.seasonNumber }.disabled(seasons.isEmpty)
+                            } else if !hit.series && hit.status.canRequest {
+                                Button("Last ned") { choose() }
+                            }
+                        }.buttonStyle(.borderedProminent).tint(.orange)
+                            .padding().background(.black.opacity(0.32), in: RoundedRectangle(cornerRadius: 18))
+                        TorrentButton()
+                        if let summary = hit.summary { Text(summary).foregroundStyle(.secondary) }
+                    }.padding(.horizontal, 20)
+                }
                 VStack(alignment: .leading, spacing: 18) {
-                    Text(hit.meta).font(.subheadline.bold())
-                    HStack {
-                        Label(hit.label, systemImage: hit.status == .available ? "checkmark.circle" : "icloud")
-                        Spacer()
-                        if hit.series && selected == nil {
-                            Button("Velg sesong") { selected = seasons.first?.seasonNumber }.disabled(seasons.isEmpty)
-                        } else if !hit.series && hit.status.canRequest {
-                            Button("Last ned") { choose() }
-                        }
-                    }.buttonStyle(.borderedProminent).tint(.orange)
-                        .padding().background(.black.opacity(0.32), in: RoundedRectangle(cornerRadius: 18))
-                    TorrentButton()
-                    if let summary = hit.summary { Text(summary).foregroundStyle(.secondary) }
                     if hit.series { seasonList }
                     if loading { ProgressView() }
                     if let message { Text(message).foregroundStyle(.orange) }
                 }.padding(.horizontal, 20).padding(.bottom, 30)
             }
         }
-        .background(LinearGradient(colors: [.black, Color(red: 0.29, green: 0.12, blue: 0.07), .black], startPoint: .topLeading, endPoint: .bottomTrailing))
-        .overlay(alignment: .topLeading) {
-            Button { dismiss() } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44).background(.ultraThinMaterial, in: Circle()) }
-                .buttonStyle(.plain).accessibilityLabel("Tilbake").padding()
+        .background(LinearGradient(colors: PhoneMetrics.isPhone ? [Theme.background, Theme.background] : [.black, Color(red: 0.29, green: 0.12, blue: 0.07), .black], startPoint: .topLeading, endPoint: .bottomTrailing))
+        .overlay(alignment: PhoneMetrics.isPhone ? .topTrailing : .topLeading) {
+            Button { dismiss() } label: { Image(systemName: PhoneMetrics.isPhone ? "xmark" : "chevron.left").frame(width: 44, height: 44).background(.ultraThinMaterial, in: Circle()) }
+                .buttonStyle(.plain).accessibilityLabel("Lukk").padding()
         }
+        .tint(Theme.accent)
         .preferredColorScheme(.dark)
         .task(id: selected) { if hit.series { await load() } }
         .sheet(item: $choice) { DownloadOptions(choice: $0, title: hit.title).environment(model) }
@@ -118,6 +131,42 @@ struct CatalogSheet: View {
         #if os(macOS)
         .frame(width: 720, height: 660)
         #endif
+    }
+
+    private var phoneSummary: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .top, spacing: 14) {
+                    ArtworkView(url: model.api.imageURL(hit.poster, width: ImageWidth.poster),
+                                aspectRatio: 2.0 / 3, cornerRadius: 12).frame(width: 100)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(hit.series ? "Sonarr · Serie" : "Radarr · Film")
+                            .font(.caption.bold()).foregroundStyle(Theme.accent).padding(.trailing, 36)
+                        Text(hit.title).font(.title2.bold())
+                        if !hit.meta.isEmpty { Text(hit.meta).font(.subheadline).foregroundStyle(.secondary) }
+                    }.fixedSize(horizontal: false, vertical: true)
+                }
+                HStack {
+                    Label(hit.label, systemImage: hit.status == .available ? "checkmark.circle" : "icloud")
+                    Spacer()
+                    if let monitored = hit.monitored { Text(monitored ? "Overvåket" : "Ikke overvåket").foregroundStyle(.secondary) }
+                }.font(.subheadline.weight(.medium))
+                if let summary = hit.summary, !summary.isEmpty { Text(summary).foregroundStyle(.white.opacity(0.85)) }
+            }
+            .padding(16)
+            .background {
+                GeometryReader { geo in
+                    RemoteImage(url: model.api.imageURL(hit.art ?? hit.poster, width: 720), placeholderSymbol: nil)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .blur(radius: 22).overlay(.black.opacity(0.65))
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 22))
+            if !hit.series && hit.status.canRequest {
+                DownloadOptions(choice: DownloadChoice(kind: "radarr", externalId: hit.externalId, season: nil, episode: nil),
+                                title: hit.title, embedded: true)
+            } else { TorrentButton() }
+        }.padding(.horizontal, 16).padding(.top, 16)
     }
 
     @ViewBuilder private var seasonList: some View {
@@ -195,6 +244,7 @@ private struct DownloadOptions: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let choice: DownloadChoice, title: String
+    var embedded = false
     @State private var results: [ReleaseOption]?
     @State private var selection: ReleaseOption?
     @State private var busy = false
@@ -202,38 +252,62 @@ private struct DownloadOptions: View {
     @State private var message: String?
 
     var body: some View {
-        List {
-            HStack { Text(title).font(.title2.bold()); Spacer(); Button("Ferdig") { dismiss() } }
-            if let n = choice.season { Text("Sesong \(n)" + (choice.episode.map { " · Episode \($0)" } ?? "")) }
-            if let message { Text(message) }
-            if busy { ProgressView() }
-            if !done {
-                Button("Automatisk søk") { Task { await run(auto: true) } }
-                Button("Interaktivt søk") { Task { await run() } }
-                Text("Interaktivt søk legger til tittelen i nedlasteren ved behov. Velg en utgivelse før nedlastingen starter.").font(.caption).foregroundStyle(.secondary)
-                if let results {
-                    if results.isEmpty { Text("Ingen utgivelser funnet") }
-                    ForEach(results) { r in
-                        Button { selection = r } label: {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(r.title).font(.headline)
-                                Text([r.quality, r.indexer, bytes(r.size)].compactMap { $0 }.joined(separator: " · "))
-                                Text("\(r.seeders ?? 0) seedere · \(r.leechers ?? 0) leechere" + (r.rejected ? " · Avvist" : ""))
-                            }
-                        }.disabled(r.rejected)
-                    }
+        Group {
+            if embedded {
+                VStack(alignment: .leading, spacing: 14) { actions }.buttonStyle(.plain)
+            } else {
+                List {
+                HStack { Text(title).font(.title2.bold()); Spacer(); Button("Ferdig") { dismiss() } }
+                if let n = choice.season { Text("Sesong \(n)" + (choice.episode.map { " · Episode \($0)" } ?? "")) }
+                    actions
                 }
             }
-            TorrentButton()
         }.disabled(busy)
         .alert("Last ned utgivelsen?", isPresented: Binding(get: { selection != nil }, set: { if !$0 { selection = nil } }), presenting: selection) { r in
             Button("Last ned") { Task { await run(grab: r.id) } }
             Button("Avbryt", role: .cancel) {}
         } message: { Text($0.title) }
-        .presentationDetents([.medium, .large])
+        .presentationDetents(embedded ? [.large] : [.medium, .large])
         #if os(macOS)
         .frame(width: 580, height: 500)
         #endif
+    }
+
+    @ViewBuilder private var actions: some View {
+        if let message { Text(message) }
+        if busy { ProgressView() }
+        if !done {
+            if PhoneMetrics.isPhone {
+                HStack {
+                    ForEach([true, false], id: \.self) { auto in
+                        Button { Task { await run(auto: auto) } } label: {
+                            Text(auto ? "Automatisk søk" : "Interaktivt søk")
+                                .font(.subheadline.bold()).multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity, minHeight: 46)
+                                .foregroundStyle(auto ? Color.black : Color.white)
+                                .background(auto ? Theme.accent : Color.white.opacity(0.12), in: Capsule())
+                        }.buttonStyle(.plain)
+                    }
+                }
+            } else {
+                Button("Automatisk søk") { Task { await run(auto: true) } }
+                Button("Interaktivt søk") { Task { await run() } }
+            }
+            Text("Interaktivt søk legger til tittelen i nedlasteren ved behov. Velg en utgivelse før nedlastingen starter.").font(.caption).foregroundStyle(.secondary)
+            if let results {
+                if results.isEmpty { Text("Ingen utgivelser funnet") }
+                ForEach(results) { r in
+                    Button { selection = r } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(r.title).font(.headline)
+                            Text([r.quality, r.indexer, bytes(r.size)].compactMap { $0 }.joined(separator: " · "))
+                            Text("\(r.seeders ?? 0) seedere · \(r.leechers ?? 0) leechere" + (r.rejected ? " · Avvist" : ""))
+                        }
+                    }.disabled(r.rejected)
+                }
+            }
+        }
+        TorrentButton()
     }
 
     private func run(auto: Bool = false, grab: String? = nil) async {
@@ -280,7 +354,8 @@ private struct TransferDetails: Decodable {
     struct File: Decodable { let name: String, size: Int64, progress: Double }
     let peers: [Peer], files: [File]
 }
-private struct TorrentList: View {
+struct TorrentList: View {
+    var embedded = false
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var transfers: [Transfer]?
@@ -291,7 +366,7 @@ private struct TorrentList: View {
 
     var body: some View {
         List {
-            HStack { Text("Nedlastinger").font(.title.bold()); Spacer(); Button("Ferdig") { dismiss() } }
+            if !embedded { HStack { Text("Nedlastinger").font(.title.bold()); Spacer(); Button("Ferdig") { dismiss() } } }
             if let errorText { Text(errorText) }
             else if transfers == nil { ProgressView() }
             if let rows = transfers {

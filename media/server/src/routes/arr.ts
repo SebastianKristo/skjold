@@ -50,6 +50,14 @@ export default async function arrRoutes(app: FastifyInstance) {
     return testArr(kind, { url, apiKey });
   });
 
+  app.get<{ Querystring: { type?: string } }>('/api/arr/collection', async req => {
+    noKids(req);
+    const type = req.query.type;
+    if (type !== 'movie' && type !== 'show') throw badRequest('Velg film eller serie');
+    if (!arrConfigured(type === 'movie' ? 'radarr' : 'sonarr')) throw new HttpError(409, 'Nedlasteren er ikke satt opp');
+    return searchArr(req.user.id, null, type);
+  });
+
   app.get<{ Querystring: { q?: string; type?: string } }>('/api/arr/search', async (req) => {
     noKids(req);
     needArr();

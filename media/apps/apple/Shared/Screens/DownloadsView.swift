@@ -14,6 +14,10 @@ struct DownloadsView: View {
     @State private var pendingDelete: OfflineEntry?
     @State private var place: Place = .device
 
+    #if os(iOS)
+    @State private var section: DownloadSection = .device
+    #endif
+
     private struct ShowGroup: Identifiable {
         let id: String
         let title: String
@@ -42,6 +46,46 @@ struct DownloadsView: View {
     }
 
     var body: some View {
+        #if os(iOS)
+        if PhoneMetrics.isPhone && showsServer {
+            let services = model.serverInfo?.arr
+            let sections = DownloadSection.allCases.filter {
+                switch $0 {
+                case .sonarr: services?.sonarr == true
+                case .radarr: services?.radarr == true
+                default: true
+                }
+            }
+            VStack(spacing: 0) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(sections, id: \.self) { item in
+                            DownloadPill(title: item.rawValue, selected: section == item) { section = item }
+                        }
+                    }.padding(.horizontal, PhonePlex.gutter)
+                }.padding(.vertical, 6)
+                switch section {
+                case .device: deviceList
+                case .queue: ServerQueueView()
+                case .torrents: TorrentList(embedded: true)
+                case .sonarr, .radarr:
+                    DownloaderCollection(series: section == .sonarr).id(section)
+                }
+            }
+            .onChange(of: sections, initial: true) { _, visible in
+                if !visible.contains(section) { section = .device }
+            }
+            .navigationTitle("Nedlastinger")
+            .tint(Theme.accent)
+        } else {
+            standardDownloads
+        }
+        #else
+        standardDownloads
+        #endif
+    }
+
+    private var standardDownloads: some View {
         Group {
             if showsServer && place == .server {
                 ServerQueueView()
@@ -64,7 +108,7 @@ struct DownloadsView: View {
     }
 
     /// «På serveren» needs Sonarr/Radarr and is hidden for kids profiles.
-    private var showsServer: Bool { model.arrEnabled && model.user?.isKid != true }
+    private var showsServer: Bool { model.arrEnabled && model.user?.isKid == false }
 
     private var deviceList: some View {
         List {
@@ -412,6 +456,168 @@ private struct RequestRow: View {
         case .approved, .done: Theme.played
         case .declined, .failed: OnboardingPalette.errorRed
         case .unknown: Brand.muted
+        }
+    }
+}
+#endif
+
+#if os(iOS)
+private enum DownloadSection: String, CaseIterable {
+    case device = "På enheten", queue = "Serverkø", sonarr = "Sonarr", radarr = "Radarr", torrents = "qBittorrent"
+}
+
+private struct DownloadPill: View {
+    let title: String
+    var count: Int?
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Text(title).font(.subheadline.weight(.semibold))
+                if let count { Text(count, format: .number).font(.caption.monospacedDigit()) }
+            }
+            .fixedSize()
+            .padding(.horizontal, 14)
+            .frame(minHeight: 34)
+            .foregroundStyle(selected ? Color.black : Color.white)
+            .background(selected ? Theme.accent : Color.white.opacity(0.10), in: Capsule())
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+private struct DownloaderCollection: View {
+    enum Filter: String, CaseIterable {
+        case all = "Alle", available = "Lastet ned", missing = "Mangler", upcoming = "Kommer"
+        func matches(_ hit: CatalogHit) -> Bool {
+            switch self {
+            case .all: true
+            case .available: hit.status == .available
+            case .upcoming: hit.upcoming
+            case .missing: hit.status != .available && !hit.upcoming
+            }
+        }
+    }
+
+    @Environment(AppModel.self) private var model
+    let series: Bool
+    @State private var items: [CatalogHit] = []
+    @State private var selected: CatalogHit?
+    @State private var query = ""
+    @State private var adding = false
+    @State private var filter: Filter = .all
+    @State private var loading = true
+    @State private var error: String?
+    @State private var refresh = 0
+    @FocusState private var focused: Bool
+    private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var type: String { series ? "show" : "movie" }
+    private var prompt: String {
+        if adding { return series ? "Finn en serie i Sonarr" : "Finn en film i Radarr" }
+        return series ? "Søk i seriene dine" : "Søk i filmene dine"
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField(prompt, text: $query).focused($focused)
+                        .autocorrectionDisabled().submitLabel(.search)
+                    if !query.isEmpty {
+                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                            .accessibilityLabel("Tøm søk")
+                    }
+                }
+                .font(.subheadline)
+                .padding(.horizontal, 14).frame(minHeight: 44)
+                .background(.white.opacity(0.10), in: Capsule())
+                Button {
+                    query = ""
+                    adding.toggle()
+                    focused = adding
+                } label: {
+                    if adding { Text("Avbryt") }
+                    else { Label("Legg til", systemImage: "plus") }
+                }
+                .font(.subheadline.bold()).fixedSize().frame(minHeight: 44)
+            }.padding(.horizontal, PhonePlex.gutter)
+            if !adding && error == nil && !loading {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 7) {
+                        ForEach(Filter.allCases, id: \.self) { option in
+                            DownloadPill(title: option.rawValue, count: items.filter(option.matches).count,
+                                         selected: option == filter) { filter = option }
+                        }
+                    }.padding(.horizontal, PhonePlex.gutter)
+                }
+            }
+            ScrollView {
+                if let error {
+                    ErrorStateView(message: error) { refresh += 1 }
+                } else if loading {
+                    ProgressView().padding(.top, 44)
+                } else if adding && term.count < 2 {
+                    Text("Skriv minst to tegn for å søke.").foregroundStyle(.secondary).padding()
+                } else {
+                    let visible = adding ? items : items.filter {
+                        filter.matches($0) && (term.isEmpty || $0.title.localizedStandardContains(term))
+                    }
+                    if visible.isEmpty {
+                        ContentUnavailableView("Ingen treff", systemImage: "magnifyingglass")
+                    } else {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 3), spacing: 18) {
+                            ForEach(visible) { hit in
+                                Button { focused = false; selected = hit } label: {
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        ArtworkView(url: model.api.imageURL(hit.poster, width: ImageWidth.poster),
+                                                    aspectRatio: 2.0 / 3, cornerRadius: PhonePlex.posterRadius)
+                                        Text(hit.title).font(.subheadline.weight(.medium)).lineLimit(1)
+                                        Text(hit.label).font(.caption).foregroundStyle(hit.status.isActive ? Theme.accent : .secondary)
+                                            .lineLimit(2)
+                                    }
+                                }.skjoldCardPress()
+                            }
+                        }.padding(.horizontal, PhonePlex.gutter).padding(.bottom, 32)
+                    }
+                }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .refreshable { refresh += 1 }
+        }
+        .task(id: "\(refresh)-\(adding)-\(adding ? term : "")") { await load() }
+        .sheet(item: $selected, onDismiss: { refresh += 1 }) { hit in
+            CatalogSheet(hit: hit).environment(model).presentationDragIndicator(.visible)
+        }
+    }
+
+    private func load() async {
+        error = nil
+        loading = true
+        defer { if !Task.isCancelled { loading = false } }
+        let text = term
+        do {
+            let result: ArrSearchResults
+            if adding {
+                guard text.count >= 2 else { items = []; return }
+                try await Task.sleep(for: .milliseconds(350))
+                result = try await model.api.arrSearch(text, type: type)
+            } else {
+                result = try await model.api.get("/api/arr/collection", query: [.init(name: "type", value: type)])
+            }
+            try Task.checkCancellation()
+            let hits = series ? result.shows.map { CatalogHit(.show($0)) } : result.movies.map { CatalogHit(.movie($0)) }
+            items = adding ? hits : hits.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        } catch {
+            guard !Task.isCancelled else { return }
+            if case APIError.notFound = error, !adding {
+                self.error = "Oppdater Media-serveren for å se samlingen. Du kan fortsatt søke med Legg til."
+            } else { self.error = error.localizedDescription }
         }
     }
 }

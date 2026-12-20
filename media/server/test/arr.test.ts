@@ -221,6 +221,20 @@ test('calendar helpers: localDay, date-only dates stay put', async () => {
   assert.deepEqual(days.map((d) => [d.date, d.items.map((i) => i.id)]), [['2026-12-03', ['b']], ['2026-12-04', ['a']]]);
 });
 
+test('Samlingen viser bare titlene i valgt nedlaster', async () => {
+  const movies = await req('GET', '/api/arr/collection?type=movie', undefined, userToken);
+  assert.equal(movies.status, 200);
+  assert.deepEqual(movies.body.shows, []);
+  assert.ok(movies.body.movies.some((m: any) => m.title === 'Fjellet' && m.status === 'available'));
+  assert.ok(movies.body.movies.every((m: any) => m.radarrId && !('path' in m)));
+  const series = await req('GET', '/api/arr/collection?type=show');
+  assert.deepEqual(series.body.movies, []);
+  assert.ok(series.body.shows.some((s: any) => s.tvdbId === 81189 && s.status === 'downloading'));
+  assert.equal((await req('GET', '/api/arr/collection')).status, 400);
+  assert.equal((await req('GET', '/api/arr/collection?type=show', undefined, null)).status, 401);
+  assert.deepEqual((await req('GET', '/api/arr/search?q=')).body.movies, []);
+});
+
 test('search: movies and shows with status and library links', async () => {
   const shows = await req('GET', '/api/arr/search?q=vinter&type=show');
   assert.equal(shows.status, 200, shows.raw);
