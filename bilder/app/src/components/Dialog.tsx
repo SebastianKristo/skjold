@@ -1,3 +1,4 @@
+import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Animated, BackHandler, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Pressable } from './Trykk';
@@ -19,8 +20,8 @@ import { KodeSkjema, type KodeOppsett, type KodeSvar } from './LaastMappeArk';
 
 type Choice = { value: string; label: string; icon?: IconName; subtitle?: string };
 type Req =
-  | { kind: 'confirm'; title: string; text?: string; ok: string; cancel?: string; danger?: boolean; resolve: (v: boolean) => void }
-  | { kind: 'prompt'; title: string; text?: string; ok: string; placeholder?: string; initial?: string; secure?: boolean; numeric?: boolean; resolve: (v: string | null) => void }
+  | { kind: 'confirm'; materialIcon?: 'delete'; title: string; text?: string; ok: string; cancel?: string; danger?: boolean; resolve: (v: boolean) => void }
+  | { kind: 'prompt'; materialIcon?: 'add_photo_alternate'; title: string; text?: string; ok: string; placeholder?: string; initial?: string; secure?: boolean; numeric?: boolean; resolve: (v: string | null) => void }
   | { kind: 'choose'; title: string; text?: string; choices: Choice[]; resolve: (v: string | null) => void }
   | { kind: 'kode'; oppsett: KodeOppsett; resolve: (v: KodeSvar | null) => void };
 
@@ -68,13 +69,13 @@ function Lag({ children, onLukk }: { children: ReactNode; onLukk: () => void }) 
 /** Er en dialog åpen? (Tastene i visningen skal ikke gjøre noe bak den.) */
 export function dialogApen() { return current !== null; }
 
-export function confirm(title: string, text?: string, opts: { ok?: string; cancel?: string; danger?: boolean } = {}): Promise<boolean> {
-  return new Promise((resolve) => set({ kind: 'confirm', title, text, ok: opts.ok ?? 'OK', cancel: opts.cancel, danger: opts.danger, resolve }));
+export function confirm(title: string, text?: string, opts: { materialIcon?: 'delete'; ok?: string; cancel?: string; danger?: boolean } = {}): Promise<boolean> {
+  return new Promise((resolve) => set({ kind: 'confirm', materialIcon: opts.materialIcon, title, text, ok: opts.ok ?? 'OK', cancel: opts.cancel, danger: opts.danger, resolve }));
 }
 
 /** `secure`: skjult tekst (passord, PIN). `numeric`: talltastatur. */
-export function prompt(title: string, opts: { text?: string; ok?: string; placeholder?: string; initial?: string; secure?: boolean; numeric?: boolean } = {}): Promise<string | null> {
-  return new Promise((resolve) => set({ kind: 'prompt', title, text: opts.text, ok: opts.ok ?? 'Lagre', placeholder: opts.placeholder, initial: opts.initial, secure: opts.secure, numeric: opts.numeric, resolve }));
+export function prompt(title: string, opts: { materialIcon?: 'add_photo_alternate'; text?: string; ok?: string; placeholder?: string; initial?: string; secure?: boolean; numeric?: boolean } = {}): Promise<string | null> {
+  return new Promise((resolve) => set({ kind: 'prompt', materialIcon: opts.materialIcon, title, text: opts.text, ok: opts.ok ?? 'Lagre', placeholder: opts.placeholder, initial: opts.initial, secure: opts.secure, numeric: opts.numeric, resolve }));
 }
 
 export function choose(title: string, choices: Choice[], text?: string): Promise<string | null> {
@@ -109,20 +110,23 @@ export function DialogHost({ lokal = false }: { lokal?: boolean } = {}) {
     set(null);
     (req.resolve as (x: unknown) => void)(v);
   };
+  const material = Platform.OS === 'android' && (req.kind === 'prompt' || req.kind === 'confirm') ? req.materialIcon : undefined;
+  const tom = req.kind === 'prompt' && !value.trim();
   const cancelValue = req.kind === 'confirm' ? false : null;
   const innhold = (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={st.backdrop}>
       <Pressable style={StyleSheet.absoluteFill} onPress={() => close(cancelValue)} accessibilityLabel="Lukk" />
-      <Animated.View style={[st.box, boks]} accessibilityViewIsModal>
+      <Animated.View style={[st.box, material && st.material, boks]} accessibilityViewIsModal>
         {req.kind === 'kode' ? (
           <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: '100%' }}>
             <KodeSkjema oppsett={req.oppsett} onFerdig={(v) => close(v)} onAvbryt={() => close(null)} />
           </ScrollView>
         ) : (<>
-        <T weight="semibold" size={18}>{req.title}</T>
+        {material && <View style={{ marginBottom: 14 }}><SymbolView name={{ android: material }} size={30} tintColor="#ffb4a3" /></View>}
+        <T weight="semibold" size={material ? 20 : 18}>{req.title}</T>
         {req.text ? (
           <ScrollView style={{ flexShrink: 1, marginTop: 6 }} keyboardShouldPersistTaps="handled">
-            <T selectable size={14} color={colors.dim} style={{ lineHeight: 20 }}>{req.text}</T>
+            <T selectable size={14} color={material ? "#ded7d8" : colors.dim} style={{ lineHeight: 20 }}>{req.text}</T>
           </ScrollView>
         ) : null}
         {req.kind === 'prompt' ? (
@@ -131,14 +135,14 @@ export function DialogHost({ lokal = false }: { lokal?: boolean } = {}) {
             onChangeText={setValue}
             autoFocus
             placeholder={req.placeholder}
-            placeholderTextColor={colors.faint}
+            placeholderTextColor={material ? '#cbc3c4' : colors.faint}
             keyboardAppearance="dark"
             secureTextEntry={req.secure}
             keyboardType={req.numeric ? 'number-pad' : 'default'}
             autoCapitalize={req.secure ? 'none' : undefined}
             autoCorrect={req.secure ? false : undefined}
             onSubmitEditing={() => value.trim() && close(value.trim())}
-            style={st.input}
+            style={[st.input, material && { borderRadius: 14, borderColor: '#ffb4a3', borderWidth: 2 }]}
             accessibilityLabel={req.title}
           />
         ) : null}
@@ -155,11 +159,22 @@ export function DialogHost({ lokal = false }: { lokal?: boolean } = {}) {
             ))}
           </ScrollView>
         ) : null}
-        <View style={st.buttons}>
+        {material && req.kind !== 'choose' ? (
+          <View style={[st.buttons, { flexWrap: 'wrap', gap: 8 }]}>
+            <Pressable accessibilityRole="button" style={st.valg} onPress={() => close(cancelValue)}>
+              <T weight="semibold" size={14} color="#fff">Avbryt</T>
+            </Pressable>
+            <Pressable accessibilityRole="button" disabled={tom} accessibilityState={{ disabled: tom }}
+              style={[st.valg, { backgroundColor: tom ? '#484447' : material === 'delete' ? '#ffb4ab' : '#ffb4a3' }]}
+              onPress={() => close(req.kind === 'confirm' ? true : value.trim())}>
+              <T weight="semibold" size={14} color={tom ? '#afa9aa' : '#561e10'}>{req.ok}</T>
+            </Pressable>
+          </View>
+        ) : <View style={st.buttons}>
           <Button title={req.kind === 'confirm' && req.cancel ? req.cancel : 'Avbryt'} variant="ghost" small onPress={() => close(cancelValue)} />
           {req.kind === 'confirm' ? <Button title={req.ok} variant={req.danger ? 'danger' : 'primary'} small onPress={() => close(true)} /> : null}
           {req.kind === 'prompt' ? <Button title={req.ok} small disabled={!value.trim()} onPress={() => close(value.trim())} /> : null}
-        </View>
+        </View>}
         </>)}
       </Animated.View>
     </KeyboardAvoidingView>
@@ -201,6 +216,8 @@ const st = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 20 },
   box: { maxHeight: '90%', width: '100%', maxWidth: 420, backgroundColor: colors.card, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, padding: 20 },
   input: { marginTop: 14, height: 48, borderRadius: radius.md, borderWidth: 1, borderColor: colors.accentDeep, backgroundColor: colors.bg, color: colors.text, paddingHorizontal: 14, fontFamily: fonts.regular, fontSize: 15, outlineStyle: 'none' } as never,
+  material: { borderRadius: 30, backgroundColor: '#322f32', borderWidth: 0 },
+  valg: { maxWidth: '100%', paddingHorizontal: 16, paddingVertical: 10, minHeight: 48, justifyContent: 'center', backgroundColor: '#484447', borderRadius: 28 },
   buttons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 18 },
   choice: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 10, borderRadius: radius.md },
   toastWrap: { position: 'absolute', left: 0, right: 0, bottom: 110, alignItems: 'center' },

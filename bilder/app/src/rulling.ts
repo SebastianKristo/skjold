@@ -157,3 +157,9 @@ export function sporStart(antall: number, plass: number, start: number, lengde: 
   if (!siste || antall <= plass) return 0;
   return Math.round((antall - plass) * Math.min(1, Math.max(0, start / steg / siste)));
 }
+
+// Mål i dp. Aldri spill av en kø med passerte hakk etter et raskt drag.
+export function sporTikk(fra: number, til: number, ms: number) {
+  'worklet';
+  return ms >= 36 && Math.abs(til - fra) >= 8;
+}

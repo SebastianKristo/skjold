@@ -13,6 +13,9 @@ const tell = (f: () => Promise<void>): Promise<void> => {
 };
 
 export const Haptics = {
+  rulleTikk: () => tell(() => ExpoHaptics.performAndroidHapticsAsync(
+    Number(Platform.Version) >= 34 ? ExpoHaptics.AndroidHaptics.Segment_Tick : ExpoHaptics.AndroidHaptics.Clock_Tick,
+  )),
   ImpactFeedbackStyle: ExpoHaptics.ImpactFeedbackStyle,
   NotificationFeedbackType: ExpoHaptics.NotificationFeedbackType,
   impactAsync: (s?: ExpoHaptics.ImpactFeedbackStyle) => tell(() => ExpoHaptics.impactAsync(s)),

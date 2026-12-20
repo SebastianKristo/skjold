@@ -1,6 +1,7 @@
+import { SymbolView } from 'expo-symbols';
 import { useFarger } from '../../../src/Palett';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
 import { router, useLocalSearchParams } from 'expo-router';
 import { api } from '../../../src/api';
@@ -39,6 +40,8 @@ const RECENT_ICON: Record<RecentSearchKind, IconName> = { text: 'search', screen
  * Filter og sortering: med søkeord gjelder de for treffene. Uten søkeord, og med noe valgt, vises tidslinjen med
  * filteret (som brikkene på Hjem gjorde før). /utforsk?filtre=1 («⋯»-menyen på Hjem) åpner arket med alle valgene.
  */
+const android = Platform.OS === 'android';
+
 export default function Search() {
   const colors = useFarger();
   const params = useLocalSearchParams<Record<string, string>>();
@@ -115,8 +118,13 @@ export default function Search() {
   const searchBar = (
     <View style={{ paddingBottom: 8 }}>
       <View style={[s.fieldRow, { paddingHorizontal: 16 }]}>
-        <View style={[s.search, focused && s.searchOn]}>
-          <Icon name={filters.searchType && filters.searchType !== 'smart' ? 'search' : 'sparkle'} size={18} color={focused ? colors.accent : colors.dim} />
+        <View style={[s.search, focused && s.searchOn, android && { backgroundColor: '#302e31', borderColor: focused ? '#ffb4a3' : 'transparent', borderWidth: 2 }]}>
+          {android && (focused || searching) ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Avbryt søk" hitSlop={10}
+              onPress={() => { input.current?.blur(); setQ(''); router.setParams(clearAll as never); }}>
+              <Icon name="back" size={22} color={colors.text} />
+            </Pressable>
+          ) : android ? <Icon name="search" size={21} color="#ccc5c6" /> : <Icon name={filters.searchType && filters.searchType !== 'smart' ? 'search' : 'sparkle'} size={18} color={focused ? colors.accent : colors.dim} />}
           <TextInput
             ref={input}
             value={q}
@@ -125,7 +133,7 @@ export default function Search() {
             // Litt senere, så et trykk på et nylig søk rekker å komme fram før lista byttes ut.
             onBlur={() => setTimeout(() => setFocused(false), 180)}
             placeholder={filters.searchType === 'filename' ? 'Søk i filnavn' : filters.searchType === 'description' ? 'Søk i beskrivelser' : filters.searchType === 'path' ? 'Søk i stier og mapper' : wide ? hint : 'Søk i bilder og videoer'}
-            placeholderTextColor={colors.faint}
+            placeholderTextColor={android ? '#ccc5c6' : colors.faint}
             keyboardAppearance="dark"
             returnKeyType="search"
             onSubmitEditing={() => set({ q: q.trim() || undefined })}
@@ -135,12 +143,12 @@ export default function Search() {
           />
           {q ? <Pressable onPress={() => { setQ(''); set({ q: undefined }); }} hitSlop={8} accessibilityLabel="Tøm søket"><Icon name="close" size={17} color={colors.dim} /></Pressable> : null}
           <Pressable onPress={wide ? open : apneFiltre} hitSlop={8} style={s.filterBtn} accessibilityRole="button" accessibilityLabel="Flere filtre">
-            <Icon name="sliders" size={17} color={valgt ? colors.gold : colors.text} />
+            <Icon name="sliders" size={17} color={valgt ? colors.gold : android ? '#ffb4a3' : colors.text} />
           </Pressable>
         </View>
         {ipad ? (
           <GlassKnapp icon="close" label="Lukk søket" onPress={lukk} />
-        ) : focused || searching ? (
+        ) : !android && (focused || searching) ? (
           <Pressable onPress={() => { input.current?.blur(); setQ(''); router.setParams(clearAll as never); }} hitSlop={6} accessibilityRole="button">
             <T size={14.5} weight="medium" color={colors.accent}>Avbryt</T>
           </Pressable>
@@ -219,11 +227,12 @@ export default function Search() {
   const navn = ex.data?.people.find(p => p.name?.trim())?.name?.trim();
   const forslag = filters.searchType === 'smart' ? (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-      {['Sort bil', 'Hund på stranda', ...(navn ? [navn + ' foran et tre'] : [])].map(tekst => (
+      {['Sort bil', 'Hund på stranda', ...(navn ? [navn + ' foran et tre'] : [])].map((tekst, i) => (
         <Pressable key={tekst} accessibilityRole="button" onPress={() => {
           setQ(tekst); set({ q: tekst }); input.current?.blur();
-        }} style={{ backgroundColor: colors.card2, paddingHorizontal: 14, paddingVertical: 11, borderRadius: 22 }}>
-          <T size={14} weight="medium">{tekst}</T>
+        }} style={{ backgroundColor: colors.card2, paddingHorizontal: 14, paddingVertical: 11, borderRadius: 22, flexDirection: 'row', gap: 6, alignItems: 'center', maxWidth: '100%' }}>
+          {android && <SymbolView name={{ android: i === 0 ? 'directions_car' : i === 1 ? 'pets' : 'person' }} tintColor={colors.text} size={18} />}
+          <T style={{ flexShrink: 1 }} size={android ? 12 : 14} weight="medium">{tekst}</T>
         </Pressable>
       ))}
     </View>
@@ -231,7 +240,7 @@ export default function Search() {
   const focusView = (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bottom + 24 }} keyboardShouldPersistTaps="handled">
       <View style={{ maxWidth: 720, width: '100%', alignSelf: 'center', paddingHorizontal: 16, gap: 18 }}>
-        <View style={s.tip}>
+        <View style={[s.tip, android && { backgroundColor: '#353031', borderRadius: 24, borderWidth: 0, padding: 18 }]}>
           <Icon name="sparkle" size={20} color={colors.gold} />
           <View style={{ flex: 1, gap: 2 }}>
             <T size={14} weight="semibold">Beskriv det du leter etter</T>
@@ -276,7 +285,7 @@ export default function Search() {
   // iPad: tipset, ansiktene og de nylige søkene øverst (som når feltet er i fokus), så resten under.
   const tipsOgNylige = (
     <View style={{ paddingHorizontal: 16, gap: 18 }}>
-      <View style={s.tip}>
+      <View style={[s.tip, android && { backgroundColor: '#353031', borderRadius: 24, borderWidth: 0, padding: 18 }]}>
         <Icon name="sparkle" size={20} color={colors.gold} />
         <View style={{ flex: 1, gap: 2 }}>
           <T size={14} weight="semibold">Beskriv det du leter etter</T>
@@ -314,11 +323,11 @@ export default function Search() {
               <Section title="Nylige søk" action="Tøm" onAction={forgetSearches}>{recentList}</Section>
             ) : null}
             {!wide ? (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 16 }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: android ? 5 : 8, marginTop: 16, ...(android && { borderRadius: 26, overflow: 'hidden' as const }) }}>
                 {shortcuts.map((x, i) => (
                   <Pressable key={x.href} onPress={() => router.navigate(x.href as never)} accessibilityRole="link"
-                    style={({ pressed }) => [s.quick, { width: (contentW - 8) / 2, opacity: pressed ? 0.65 : 1 }]}>
-                    <Icon name={x.icon} size={18} color={[colors.mint, colors.blue, colors.violet, colors.sand][i]} />
+                    style={({ pressed }) => [s.quick, android && { borderRadius: 8, minHeight: 59, backgroundColor: '#333134' }, { width: (contentW - (android ? 5 : 8)) / 2, opacity: pressed ? 0.65 : 1 }]}>
+                    <Icon name={x.icon} size={android ? 22 : 18} color={android ? ['#ffb4a3','#a5c8ff','#b3e3d3','#e2c4fc'][i] : [colors.mint, colors.blue, colors.violet, colors.sand][i]} />
                     <T size={13} weight="medium" style={{ flexShrink: 1 }}>{x.label}</T>
                   </Pressable>
                 ))}

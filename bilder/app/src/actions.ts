@@ -30,7 +30,7 @@ export async function trash(ids: string[]): Promise<boolean> {
   const ok = await confirm(
     ids.length > 1 ? `Flytte ${ids.length} bilder til papirkurven?` : 'Flytte til papirkurven?',
     'Du finner dem i Bibliotek → Papirkurv i 30 dager.',
-    { ok: 'Flytt til papirkurven', danger: true },
+    { materialIcon: 'delete', ok: 'Flytt til papirkurven', danger: true },
   );
   if (!ok) return false;
   try {
@@ -63,7 +63,7 @@ export async function addToAlbum(ids: string[]): Promise<boolean> {
   if (!pickId) return false;
   try {
     if (pickId === '__nytt') {
-      const name = await prompt('Nytt album', { placeholder: 'Navn på albumet', ok: 'Lag album' });
+      const name = await prompt('Nytt album', { materialIcon: 'add_photo_alternate', placeholder: 'Navn på albumet', ok: 'Lag album' });
       if (!name) return false;
       await api.createAlbum(name, ids);
       toast(`La ${plural(ids.length, 'bilde', 'bilder')} i «${name}»`);
@@ -157,7 +157,7 @@ export async function downloadMany(ids: string[]) {
 
 /** Spør om et navn, lag albumet og åpne det. */
 export async function createAlbum(ids: string[] = []) {
-  const name = await prompt('Nytt album', { placeholder: 'Navn på albumet', ok: 'Lag album' });
+  const name = await prompt('Nytt album', { materialIcon: 'add_photo_alternate', placeholder: 'Navn på albumet', ok: 'Lag album' });
   if (!name) return;
   try {
     const a = await api.createAlbum(name, ids);

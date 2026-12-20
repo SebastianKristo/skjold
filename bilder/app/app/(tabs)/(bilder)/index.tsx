@@ -1,3 +1,4 @@
+import { MaterialHandling } from '../../../src/components/MaterialHandling';
 import Animated, { interpolateColor, useAnimatedStyle } from 'react-native-reanimated';
 import { BackupPanel, harPanel, useBackupPanel } from '../../../src/components/BackupPanel';
 import { useFarger } from '../../../src/Palett';
@@ -65,10 +66,11 @@ export default function Photos() {
   const valg = useRutenettvalg();
   const velger = useVelgModus();
   useApiVersion();
-  // iPad: «Bibliotek», antallet, Velg, «⋯», varsler og profilbildet står i toppfeltet til skallet.
+  // På iPad viser skallet ordmerket og knappene. Antallet følger tidslinjen.
   const toppfelt = useToppfeltAktiv();
   const { width } = useWindowDimensions();
   // Reserver plass til +, varsler og profil, også på smale Fold-skjermer.
+  const visMerke = harPanel && !wide && !ipad && !sidebar && !toppfelt;
   const merkeBredde = width - 2 * oppsett.margSmal - 3 * KNAPP_H - 4 * space.sm;
   const topPad = toppfelt ? ipadTopp(width, false).hoyde : sidebar ? space.sm : insets.top;
   const panel = useBackupPanel(velger);
@@ -78,7 +80,8 @@ export default function Photos() {
     backgroundColor: interpolateColor(andel.value, [0, 1], [colors.bg, colors.card2]),
   }));
   const rund = useAnimatedStyle(() => ({ borderTopLeftRadius: 28 * andel.value, borderTopRightRadius: 28 * andel.value, paddingTop: 16 * andel.value }));
-  const topH = topPad + headH + memoriesHeight(wide) + (panel.aapen ? panel.hoyde : 0);
+  const telleHoyde = ipad && t.buckets.length ? 28 : 0;
+  const topH = topPad + headH + telleHoyde + memoriesHeight(wide) + (panel.aapen ? panel.hoyde : 0);
   const antall = t.buckets.reduce((n, b) => n + b.count, 0);
   const antallLinje = antallTekst(antall, STANDARD, count);
   const profil = harPanel ? <BackupProfil size={KNAPP_H} onBackup={toppfelt ? undefined : () => panel.bytt(!panel.aapen)} /> : (
@@ -87,9 +90,8 @@ export default function Photos() {
     </Pressable>
   );
   useToppfelt(toppfelt ? {
-    tittel: 'Bibliotek',
-    undertittel: t.buckets.length ? antallLinje : undefined,
-    velg: { aktiv: velger, onPress: () => (velger ? select.clear() : select.start()) },
+    tittel: 'Skjold Bilder',
+    velg: velger ? { aktiv: true, onPress: () => select.clear() } : undefined,
     ikoner: [{ icon: 'rutenettValg', label: 'Valg for rutenettet', onPress: () => setMeny(true), aktiv: meny }],
     fri: (
       <View style={s.buttons}>
@@ -105,16 +107,17 @@ export default function Photos() {
         {wide && !ipad ? <T weight="bold" size={26} style={{ letterSpacing: -0.5, marginRight: 12 }}>Bilder</T> : null}
         {ipad && !toppfelt ? (
           <View style={{ flexShrink: 1, marginRight: 12 }}>
-            <T weight="extrabold" size={34} style={{ letterSpacing: -0.8 }} accessibilityRole="header" numberOfLines={1}>Bibliotek</T>
-            <T size={14} weight="semibold" color={colors.dim}>{t.buckets.length ? antallLinje : ' '}</T>
+            <Wordmark size={23} />
           </View>
         ) : null}
-        {harPanel && !panel.aapen && !wide && !ipad && !sidebar && !toppfelt ? (
-          <View style={{ maxWidth: merkeBredde, flexShrink: 1 }}>
+        {visMerke ? (
+          <Pressable disabled={!panel.aapen} onPress={() => panel.bytt(false)}
+            accessibilityRole={panel.aapen ? 'button' : 'header'}
+            accessibilityLabel={panel.aapen ? 'Skjold Bilder, lukk backup' : 'Skjold Bilder'}
+            style={{ maxWidth: merkeBredde, flexShrink: 1, minHeight: KNAPP_H, justifyContent: 'center' }}>
             <Wordmark size={Math.min(21, Math.max(12, merkeBredde / 9.4))} />
-          </View>
-        ) : null}
-        {panel.aapen ? <RoundButton icon="chevronUp" label="Lukk backup" onPress={() => panel.bytt(false)} /> : null}
+          </Pressable>
+        ) : panel.aapen ? <RoundButton icon="chevronUp" label="Lukk backup" onPress={() => panel.bytt(false)} /> : null}
         {!harPanel && !wide ? <RoundButton icon="upload" label="Last opp bilder" onPress={() => router.navigate('/backup' as never)} /> : null}
         <View style={{ flex: 1 }} />
         {wide && !ipad ? (
@@ -136,6 +139,11 @@ export default function Photos() {
       <Animated.View style={[{ backgroundColor: colors.bg, height: memoriesHeight(wide) }, rund]}>
         <Feilgrense navn="Minner" stille><Memories /></Feilgrense>
       </Animated.View>
+      {telleHoyde > 0 && (
+        <View style={{ height: telleHoyde, paddingHorizontal: oppsett.marg, alignItems: 'flex-end', justifyContent: 'center', backgroundColor: colors.bg }}>
+          <T size={14} weight="semibold" color={colors.dim} numberOfLines={1} adjustsFontSizeToFit>{antallLinje}</T>
+        </View>
+      )}
     </Animated.View>
   );
 
@@ -176,6 +184,7 @@ export default function Photos() {
 }
 
 function RoundButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+  if (Platform.OS === 'android' && icon === 'plus') return <MaterialHandling ikon="add" label={label} onPress={onPress} størrelse={KNAPP_H} />;
   return (
     <GlassTrykk onPress={onPress} style={s.round} innhold={s.roundInner} accessibilityRole="button" accessibilityLabel={label}>
       <Icon name={icon} size={21} color={colors.text} />
