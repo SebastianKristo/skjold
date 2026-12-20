@@ -1,7 +1,7 @@
 // Tester for sveipet i visningen og årsfeltet (ren logikk). Kjøres med npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bildeinfoDrag, lukkBildeinfo, fitSize, starterNed, bildeRekt, ipadRamme, APNE_MS, returMs, draRekt, mellom, skalApneInfo, skalLukke, sveipBakgrunn, sveipFremdrift, sveipRetning, sveipSkala, utglidningMs } from '../src/sveip.ts';
+import { visningsSkala, flytSkala, bildeinfoDrag, lukkBildeinfo, fitSize, starterNed, bildeRekt, ipadRamme, APNE_MS, returMs, draRekt, mellom, skalApneInfo, skalLukke, sveipBakgrunn, sveipFremdrift, sveipRetning, sveipSkala, utglidningMs } from '../src/sveip.ts';
 import { aarsEtiketter, lagTikker } from '../src/aarsfelt.ts';
 
 test('sveip: retning bare når det er tydelig loddrett', () => {
@@ -171,4 +171,27 @@ test('bildeinfo bruker bare delen av draget som går forbi toppen', () => {
   assert.equal(bildeinfoDrag(60, 90), 0);
   assert.equal(bildeinfoDrag(130, 90), 40);
   assert.equal(bildeinfoDrag(-20, 0), 0);
+});
+
+test('overgangen fyller utsnittet uten å strekke bildet i noen retning', () => {
+  for (const [w, h] of [[402, 874], [402, 180], [512, 512], [253, 874]]) {
+    const stor = { x: 0, y: 0, w, h };
+    const liten = { x: 120, y: 450, w: 132, h: 132 };
+    for (let i = 0; i <= 60; i++) {
+      const r = mellom(stor, liten, i / 60);
+      const s = flytSkala(r, w, h);
+      assert.ok(Math.abs(s.x * w - r.w) < 1e-6 && Math.abs(s.y * h - r.h) < 1e-6);
+      assert.ok(Math.abs(s.x * s.bildeX - s.y * s.bildeY) < 1e-6);
+      assert.equal(Math.min(s.bildeX, s.bildeY), 1);
+    }
+  }
+});
+
+test('bildeinfo beholder utsnittet når sveipet fjærer over null', () => {
+  const utsnitt = (402 + 64) / (402 * 1668 / 2388);
+  for (const dy of [-1, -0.01, 0, 0.01, 1]) {
+    assert.equal(visningsSkala(dy, 874, 1, utsnitt), utsnitt);
+    assert.ok(Math.abs(visningsSkala(dy, 874, 0.5, utsnitt) - (1 + utsnitt) / 2) < 0.001);
+    assert.equal(visningsSkala(dy, 874, 0, utsnitt), sveipSkala(dy, 874));
+  }
 });

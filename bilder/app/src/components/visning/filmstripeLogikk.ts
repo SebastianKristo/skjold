@@ -28,3 +28,9 @@ export function naermeste(x: number, steg: number, antall: number): number {
   if (antall <= 0) return 0;
   return Math.max(0, Math.min(antall - 1, Math.round(x / Math.max(1, steg))));
 }
+
+/** Avstanden flater ut når ruta ikke lenger påvirkes av midtmarkøren. */
+export function stripeAvstand(i: number, side: number) {
+  'worklet';
+  return Math.max(-1, Math.min(1, side - i));
+}

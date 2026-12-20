@@ -27,6 +27,20 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'oppdateringer',
+    versjon: '0.2.27',
+    tittel: 'Oppdateringer',
+    tekst: 'Trykk på klokken for å se dagens minner og delte album. På en oppdatert server kan du også chatte, sende bilder og lagre delte bilder i tidslinjen.',
+    illustrasjon: 'del',
+  },
+  {
+    id: 'flyt-filmstripe',
+    versjon: '0.2.27',
+    tittel: 'Jevnere bildevisning',
+    tekst: 'Filmstripen følger bildet når du blar. På iPhone og iPad glir bildet tilbake til miniatyren også når du trykker på tilbakeknappen.',
+    illustrasjon: 'bevegelse',
+  },
+  {
     id: 'bilder-til-toppen',
     versjon: '0.2.26',
     tittel: 'Tilbake til toppen',

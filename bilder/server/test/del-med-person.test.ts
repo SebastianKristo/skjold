@@ -119,3 +119,38 @@ describe('del med en person', () => {
     expect(r.json.url).toMatch(/\/s\/[\w-]+$/);
   });
 });
+
+it('samtaler viser bare egne delinger, lagrer uten kopi og respekterer tilbaketrekking', async () => {
+  const meg = (await t.api('GET','/api/me')).json.id;
+  const hun = (await t.api('GET','/api/me',undefined,kari)).json.id;
+  const hent = async () => (await t.api('GET','/api/samtaler/'+meg,undefined,kari)).json.meldinger;
+  await t.api('POST','/api/deling/person',{email:'kari@eksempel.no',album_id:album,melding:'Bilder fra hytta'});
+  const inn = (await t.api('GET','/api/samtaler',undefined,kari)).json;
+  expect(inn[0]).toMatchObject({id:meg,ulest:true});
+  expect((await hent()).some((m:any)=>m.tekst==='Bilder fra hytta')).toBe(true);
+  const [id] = await lagBilder(t,1,999);
+  const delt = (await hent()).find((m:any)=>m.album_id===album);
+  expect(delt.bilder).toEqual([ids[0]]);
+  await t.api('POST','/api/meldinger/'+delt.id+'/lagre',{},kari);
+  expect((await t.api('GET','/api/timeline/buckets',undefined,kari)).json).toHaveLength(1);
+  await t.api('PUT','/api/albums/'+album+'/members',{members:[]});
+  expect((await hent()).find((m:any)=>m.id===delt.id).bilder).toEqual([]);
+  expect((await t.api('POST','/api/samtaler/'+hun,{bilder:[id],tekst:'Hei!'})).status).toBe(200);
+  const [m] = await hent();
+  expect(m).toMatchObject({egen:false,bilder:[id],tekst:'Hei!'});
+  expect((await t.api('POST','/api/samtaler/'+meg,{bilder:[id]},kari)).status).toBe(403);
+  expect((await t.api('GET','/api/assets/'+id,undefined,kari)).status).toBe(200);
+  const lagre = '/api/meldinger/'+m.id+'/lagre';
+  expect((await t.api('POST',lagre,{})).json.antall).toBe(0);
+  expect((await t.api('POST',lagre,{},kari)).json.antall).toBe(1);
+  expect((await t.api('POST',lagre,{},kari)).json.antall).toBe(0);
+  const tidslinje = async () => (await t.api('GET','/api/timeline/buckets',undefined,kari)).json;
+  expect(await tidslinje()).toHaveLength(1);
+  expect((await t.api('GET','/api/timeline/bucket?bucket=2024-01',undefined,kari)).json.map((a:any)=>a.id)).toEqual([id]);
+  expect((await t.api('POST','/api/samtaler/'+meg+'/lest',{nr:m.id},kari)).status).toBe(200);
+  expect((await t.api('GET','/api/samtaler',undefined,kari)).json[0].ulest).toBe(false);
+  expect((await t.api('POST','/api/samtaler/'+meg,{tekst:'Takk!'},kari)).status).toBe(200);
+  await t.api('DELETE','/api/meldinger/'+m.id);
+  expect(await tidslinje()).toHaveLength(0);
+  expect((await t.api('GET','/api/assets/'+id,undefined,kari)).status).toBe(404);
+});

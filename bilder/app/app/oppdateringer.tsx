@@ -1,0 +1,146 @@
+import { useCallback } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useInterval } from '../src/hooks';
+import { toast } from '../src/store';
+import { router } from 'expo-router';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
+import { api } from '../src/api';
+import { useQuery } from '../src/hooks';
+import { useFarger } from '../src/Palett';
+import { albumNytt } from '../src/oppdateringer';
+import { useVarsler } from '../src/components/TopBar';
+import { GlassKnapp } from '../src/components/visning/Kontroller';
+import { Pressable } from '../src/components/Trykk';
+import { AssetImage } from '../src/components/Thumb';
+import { Icon, type IconName } from '../src/components/Icon';
+import { Empty, Loading, T } from '../src/components/ui';
+import { choose } from '../src/components/Dialog';
+
+function vis(href: string) { if (href.startsWith('/samtale?')) return router.push(href as never); router.dismissTo(href as never); }
+
+function Rad({ icon, tittel, tekst, bilder = [], lenke, href, initial }: {
+  icon: IconName; tittel: string; tekst?: string; bilder?: string[]; lenke: string; href: string; initial?: string;
+}) {
+  const f = useFarger();
+  return (
+    <Pressable accessibilityRole="button" onPress={() => vis(href)} style={s.rad}>
+      <View style={[s.ikon, { backgroundColor: f.accentSoft }]}>
+        {initial ? <T weight="bold" size={20} color={f.accentLight}>{initial}</T> : <Icon name={icon} size={24} color={f.accentLight} />}
+      </View>
+      <View style={{ flex: 1, gap: 6 }}>
+        <T size={16} weight="bold">{tittel}</T>
+        {tekst && <T size={14} color={f.dim}>{tekst}</T>}
+        {!!bilder.length && <View style={s.bilder}>
+          {Array.from(new Set(bilder)).slice(0, 2).map((id, i) => <View key={id} style={{ flex: i ? 1 : 2 }}><AssetImage id={id} /></View>)}
+        </View>}
+        <T size={14} weight="semibold" color={f.accentLight}>{lenke}</T>
+      </View>
+    </Pressable>
+  );
+}
+
+function Periode({ navn }: { navn: string }) {
+  const f = useFarger();
+  return (
+    <View style={s.periode}>
+      <T size={13} weight="semibold" color={f.dim}>{navn}</T>
+      {navn !== 'I dag' && <View style={{ flex: 1, overflow: 'hidden' }}>
+        <Svg height={12} width={900}><Path d={'M0 6' + 'q10 -8 20 0t20 0'.repeat(23)} fill="none" stroke={f.lineStrong} /></Svg>
+      </View>}
+    </View>
+  );
+}
+
+export default function Oppdateringer() {
+  const f = useFarger();
+  const kant = useSafeAreaInsets();
+  const { mem, jobs, notes } = useVarsler();
+  const album = useQuery(() => api.albums(), []);
+  const samtaler = useQuery(() => api.samtaler(), []);
+  useFocusEffect(useCallback(() => { samtaler.reload(); }, [samtaler.reload]));
+  useInterval(samtaler.reload, 15000);
+  const ny = async () => {
+    try {
+      const { forslag } = await api.delingForslag();
+      const personer = forslag.filter(p => p.bruker && p.id);
+      if (!personer.length) return toast('Ingen andre brukere på serveren');
+      const id = await choose('Ny samtale', personer.map(p => ({ label: p.navn + ' · ' + p.email, value: p.id! })));
+      if (id) vis('/samtale?id=' + encodeURIComponent(id));
+    } catch (e) { toast((e as Error).message); }
+  };
+  const grupper = albumNytt(album.data ?? []);
+  const snarvei = grupper.values().next().value?.[0];
+  const laster = mem.loading || album.loading || (api.isAdmin && jobs.loading);
+  const feil = samtaler.error || mem.error || album.error || (api.isAdmin && jobs.error);
+  const tom = !samtaler.data?.length && !notes.length && !grupper.size;
+  const oppdater = () => { samtaler.reload(); mem.reload(); album.reload(); if (api.isAdmin) jobs.reload(); };
+  const meny = async () => {
+    const valg = await choose('Oppdateringer', [
+      { label: 'Oppdater nå', value: 'oppdater' }, { label: 'Innstillinger', value: 'innstillinger' },
+    ]);
+    if (valg === 'oppdater') oppdater();
+    if (valg === 'innstillinger') vis('/innstillinger');
+  };
+  const albumSti = (id: string) => '/album/' + encodeURIComponent(id);
+  return (
+    <View style={[s.side, { backgroundColor: f.bg, paddingTop: kant.top, paddingLeft: kant.left, paddingRight: kant.right }]}>
+      <View style={s.topp}>
+        <GlassKnapp icon="back" symbol="chevron.left" size={24} style={s.knapp} label="Tilbake" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
+        <T accessibilityRole="header" size={17} weight="semibold">Oppdateringer</T>
+        <GlassKnapp icon="more" symbol="ellipsis" style={s.knapp} label="Flere valg" onPress={meny} />
+      </View>
+      <ScrollView contentContainerStyle={{ paddingBottom: kant.bottom + 28 }}
+        refreshControl={<RefreshControl refreshing={laster && !tom} onRefresh={oppdater} tintColor={f.accent} />}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.snarveier}>
+          {samtaler.data && <Pressable style={[s.brikk, { backgroundColor: f.accentSoft }]} accessibilityRole="button" onPress={ny}>
+            <Icon name="plus" size={18} color={f.accentLight} /><T weight="semibold" color={f.accentLight}>Ny samtale</T>
+          </Pressable>}
+          {snarvei && <Pressable style={[s.brikk, { backgroundColor: f.accentSoft }]} accessibilityRole="button" onPress={() => vis(albumSti(snarvei.id))}>
+            {snarvei.coverAssetId && <View style={s.omslag}><AssetImage id={snarvei.coverAssetId} /></View>}
+            <T numberOfLines={1} style={{ maxWidth: 175 }} size={14} weight="semibold" color={f.accentLight}>{snarvei.name}</T>
+          </Pressable>}
+          <Pressable style={[s.brikk, { backgroundColor: f.accentSoft }]} accessibilityRole="button" onPress={() => vis('/album')}>
+            <T size={14} weight="semibold" color={f.accentLight}>Alle album</T>
+            <Icon name="chevronRight" size={18} color={f.accentLight} />
+          </Pressable>
+        </ScrollView>
+        {feil ? <Pressable style={{ padding: 16 }} accessibilityRole="button" onPress={oppdater}>
+          <T color={f.accentLight}>Kunne ikke hente alle oppdateringer. Prøv igjen</T>
+        </Pressable> : null}
+        {tom && laster ? <Loading /> : tom && !feil ? <Empty icon="bell" title="Ingen nye oppdateringer" text="Her vises minner og delte album." /> : null}
+        {!!samtaler.data?.length && <Periode navn="Samtaler" />}
+        {samtaler.data?.map(m => <View key={m.id} style={{ backgroundColor: m.ulest ? f.card : f.bg }}>
+          <Rad icon="photos" initial={m.name[0]?.toUpperCase()} tittel={m.bilder.length ? (m.egen ? 'Du sendte bilder til ' + m.name : m.name + ' sendte deg bilder') : m.name}
+            tekst={[m.egen && m.tekst ? 'Du skrev «' + m.tekst + '»' : m.tekst, new Date(m.tid).toLocaleString('nb-NO', {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})].filter(Boolean).join(' · ')}
+            bilder={m.bilder} lenke={m.ulest ? 'Ulest · Åpne samtale' : 'Åpne samtale'} href={'/samtale?id=' + m.id} />
+        </View>)}
+        {notes.length > 0 && <Periode navn="I dag" />}
+        {notes.map(n => <View key={n.text} style={{ backgroundColor: f.card }}>
+          <Rad icon={n.icon} tittel={n.text} href={n.href} lenke={n.icon === 'star' ? 'Vis minner' : 'Vis jobber'}
+            bilder={n.icon === 'star' ? mem.data?.flatMap(m => m.assets.slice(0, 1).map(a => a.id)) : undefined} />
+        </View>)}
+        {[...grupper].map(([navn, liste]) => <View key={navn}>
+          {(!notes.length || navn !== 'I dag') && <Periode navn={navn} />}
+          {liste.map(a => <Rad key={a.id} icon="album" tittel={a.name} initial={a.ownerName?.[0]?.toUpperCase()}
+            tekst={[a.ownerName, a.count === 1 ? '1 bilde' : a.count + ' bilder'].filter(Boolean).join(' · ')}
+            bilder={a.coverAssetId ? [a.coverAssetId] : []} lenke="Vis delt album" href={albumSti(a.id)} />)}
+        </View>)}
+      </ScrollView>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  side: { flex: 1, width: '100%', maxWidth: 760, alignSelf: 'center' },
+  topp: { paddingHorizontal: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 8 },
+  knapp: { width: 44, height: 44 },
+  snarveier: { gap: 8, paddingHorizontal: 16, paddingVertical: 12 },
+  brikk: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 24, paddingHorizontal: 14, minHeight: 44 },
+  omslag: { height: 28, width: 28, marginLeft: -7, borderRadius: 14, overflow: 'hidden' },
+  periode: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, minHeight: 48 },
+  rad: { flexDirection: 'row', gap: 16, paddingHorizontal: 16, paddingVertical: 20 },
+  ikon: { width: 48, height: 48, justifyContent: 'center', alignItems: 'center', borderRadius: 24 },
+  bilder: { flexDirection: 'row', gap: 2, height: 134, borderRadius: 24, overflow: 'hidden', marginVertical: 6 },
+});

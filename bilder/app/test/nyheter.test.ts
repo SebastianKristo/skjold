@@ -17,11 +17,11 @@ test('listen er gyldig: unike id-er og minst to nyheter per plattform', () => {
     const n = forEnhet(p).length;
     assert.ok(n >= 2, `${p.join('+')}: ${n}`);
   }
-  assert.deepEqual(NYHETER.slice(0, 9).map(n => [n.id, n.versjon]), [
-    ['bilder-til-toppen', '0.2.26'], ['sveip-bildeinfo', '0.2.26'], ['dra-bildeinfo', '0.2.25'], ['iphone-bildeinfo', '0.2.24'], ['hurtigrulling', '0.2.23'], ['minnekort', '0.2.22'], ['motivsok', '0.2.21'],
+  assert.deepEqual(NYHETER.slice(0, 11).map(n => [n.id, n.versjon]), [
+    ['oppdateringer', '0.2.27'], ['flyt-filmstripe', '0.2.27'], ['bilder-til-toppen', '0.2.26'], ['sveip-bildeinfo', '0.2.26'], ['dra-bildeinfo', '0.2.25'], ['iphone-bildeinfo', '0.2.24'], ['hurtigrulling', '0.2.23'], ['minnekort', '0.2.22'], ['motivsok', '0.2.21'],
     ['kart-android', '0.2.20'], ['backup-i-tidslinjen', '0.2.20'],
   ]);
-  const tidligere = NYHETER.slice(9);
+  const tidligere = NYHETER.slice(11);
   assert.equal(tidligere[0]!.id, 'fortsett-backup');
   assert.equal(tidligere[0]!.versjon, '0.2.10');
   assert.equal(tidligere[1]!.id, 'raskere-blading');

@@ -1,6 +1,8 @@
+import { useCallback } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useInterval } from '../hooks';
 import { useFarger } from '../Palett';
-import { useRef, useState, type ComponentRef } from 'react';
-import { Modal, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
 import { router } from 'expo-router';
 import { api } from '../api';
@@ -24,7 +26,6 @@ export const hentApper = () => api.req<AppvelgerSvar>('/api/apps');
 export const SKRIFT = { regular: fonts.regular, medium: fonts.medium, semibold: fonts.semibold };
 
 export function TopBar({ sidemeny = false }: { sidemeny?: boolean }) {
-  const [bell, setBell] = useState(false);
   return (
     <View style={[s.bar, sidemeny && { height: 64, paddingLeft: 24, paddingRight: 20, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.faint }]}>
       {sidemeny ? <Wordmark size={20} /> : (
@@ -46,7 +47,7 @@ export function TopBar({ sidemeny = false }: { sidemeny?: boolean }) {
           <T size={13.5} weight="medium">Last opp</T>
         </Pressable>
       ) : null}
-      <Notifications open={bell} setOpen={setBell} />
+      <Notifications />
       <AppvelgerKnapp hent={hentApper} skrift={SKRIFT} størrelse={oppsett.stripeKnapp} />
       <Pressable onPress={() => router.navigate('/innstillinger' as never)} accessibilityRole="button" accessibilityLabel="Innstillinger og konto" style={{ marginLeft: space.xs }}>
         <MeAvatar size={oppsett.stripeKnapp} background={colors.bgDeep} />
@@ -55,16 +56,15 @@ export function TopBar({ sidemeny = false }: { sidemeny?: boolean }) {
   );
 }
 
-type Note = { icon: 'activity' | 'star' | 'info'; text: string; href?: string; warn?: boolean };
+type Note = { icon: 'activity' | 'star' | 'info'; text: string; href: string; warn?: boolean };
 
 /** Enkle varsler: minner i dag, og for administratorer jobbkøen (feilede og ventende jobber). */
-export function Notifications({ open, setOpen, glass = false }: { open: boolean; setOpen: (v: boolean) => void; glass?: boolean }) {
-  const colors = useFarger();
+export function useVarsler() {
   const mem = useQuery(() => api.memories(), []);
   const jobs = useQuery(() => api.jobs(), [], api.isAdmin);
   const notes: Note[] = [];
   const memCount = mem.data?.length ?? 0;
-  if (memCount) notes.push({ icon: 'star', text: memCount === 1 ? 'Du har ett minne i dag' : `Du har ${memCount} minner i dag`, href: '/' });
+  if (memCount) notes.push({ icon: 'star', text: memCount === 1 ? 'Du har ett minne i dag' : `Du har ${memCount} minner i dag`, href: '/minner' });
   if (api.isAdmin && jobs.data) {
     const sum = (k: string) => jobs.data!.reduce((n, j) => n + (j.counts[k] ?? 0), 0);
     const failed = sum('failed');
@@ -72,44 +72,35 @@ export function Notifications({ open, setOpen, glass = false }: { open: boolean;
     if (failed) notes.push({ icon: 'activity', text: failed === 1 ? 'Én jobb feilet' : `${failed} jobber feilet`, href: '/admin/jobber', warn: true });
     if (pending) notes.push({ icon: 'activity', text: `${pending} jobber i køen`, href: '/admin/jobber' });
   }
-  const dot = notes.some((n) => n.warn);
-  // Lista vises i et gjennomsiktig lag over hele skjermen: trykk hvor som helst utenfor lukker den (også på telefon).
-  const knapp = useRef<ComponentRef<typeof View>>(null);
-  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
-  const { width: vw } = useWindowDimensions();
+  return { mem, jobs, notes };
+}
+
+export function Notifications({ glass = false, onOpen }: { glass?: boolean; onOpen?: () => void }) {
+  const colors = useFarger();
+  const { notes } = useVarsler();
+  const samtaler = useQuery(() => api.samtaler(), []);
+  useFocusEffect(useCallback(() => { samtaler.reload(); }, [samtaler.reload]));
+  useInterval(samtaler.reload, 45000);
+  const antall = notes.length + (samtaler.data?.filter(s => s.ulest).length ?? 0);
+  const dot = notes.some(n => n.warn);
   const trykk = () => {
-    if (open) { setOpen(false); return; }
-    const vis = (x: number, y: number, w: number, h: number) => { setPos({ top: y + h + 8, right: Math.max(8, vw - (x + w)) }); setOpen(true); };
-    if (knapp.current?.measureInWindow) knapp.current.measureInWindow(vis); else vis(vw - 60, 0, 44, 44);
-    mem.reload(); if (api.isAdmin) jobs.reload();
+    onOpen?.();
+    router.push('/oppdateringer' as never);
   };
-  const etikett = `Varsler${notes.length ? `, ${notes.length}` : ''}`;
+  const etikett = `Varsler${antall ? `, ${antall}` : ''}`;
   const ikon = (
     <>
-      <Icon name="bell" size={glass ? 21 : 20} color={open ? colors.accent : colors.text} />
-      {notes.length ? <View style={[s.dot, glass && s.dotGlass, { backgroundColor: dot ? colors.danger : colors.accent }]} /> : null}
+      <Icon name="bell" size={glass ? 21 : 20} color={colors.text} />
+      {antall ? <View style={[s.dot, glass && s.dotGlass, { backgroundColor: dot ? colors.danger : colors.accent }]} /> : null}
     </>
   );
   return (
-    <View ref={knapp} collapsable={false}>
-      {/* Glasset ligger bare rundt knappen, så lista under ikke klippes. */}
+    <View>
       {glass ? (
         <GlassTrykk onPress={trykk} style={s.bellGlass} innhold={s.bellInne} accessibilityRole="button" accessibilityLabel={etikett}>{ikon}</GlassTrykk>
       ) : (
         <Pressable onPress={trykk} style={s.bell} accessibilityRole="button" accessibilityLabel={etikett}>{ikon}</Pressable>
       )}
-      <Modal visible={open && !!pos} transparent animationType="none" onRequestClose={() => setOpen(false)}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} accessibilityRole="button" accessibilityLabel="Lukk varslene" />
-        <View style={[s.pop, pos && { top: pos.top, right: pos.right }, { maxWidth: vw - 16 }]}>
-          <T size={12} mono color={colors.faint} style={{ paddingHorizontal: 12, paddingTop: 4, paddingBottom: 6 }}>VARSLER</T>
-          {notes.length ? notes.map((n) => (
-            <Pressable key={n.text} onPress={() => { setOpen(false); if (n.href) router.navigate(n.href as never); }} style={(st) => [s.note, (st as { hovered?: boolean }).hovered && { backgroundColor: colors.card3 }]}>
-              <Icon name={n.icon} size={17} color={n.warn ? colors.danger : colors.accent} />
-              <T size={13.5} style={{ flex: 1 }}>{n.text}</T>
-            </Pressable>
-          )) : <T size={13.5} color={colors.dim} style={{ padding: 12 }}>Ingen nye varsler.</T>}
-        </View>
-      </Modal>
     </View>
   );
 }
@@ -126,9 +117,4 @@ const s = StyleSheet.create({
   bellInne: { alignItems: 'center', justifyContent: 'center' },
   dot: { position: 'absolute', top: 9, right: 10, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent, borderWidth: 1.5, borderColor: colors.bgDeep },
   dotGlass: { top: 11, right: 12, borderColor: 'transparent' },
-  pop: {
-    position: 'absolute', top: 46, right: 0, width: 280, padding: 6, borderRadius: 14, backgroundColor: colors.card2, borderWidth: 1, borderColor: colors.lineStrong,
-    shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 8,
-  },
-  note: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10 },
 });

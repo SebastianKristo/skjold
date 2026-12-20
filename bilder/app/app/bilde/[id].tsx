@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ComponentRef, type ReactElement } from 'react';
 import { FlatList, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, runOnJS, scrollTo, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, runOnJS, scrollTo, useDerivedValue, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { Pressable } from '../../src/components/Trykk';
 import { router, useIsFocused, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -39,7 +39,7 @@ import { DelFremdrift } from '../../src/components/DelFremdrift';
 import { DelArkVert } from '../../src/components/DelArk';
 import { getJson, setJson } from '../../src/storage';
 import { getViewerList, heroFor } from '../../src/store';
-import { bildeinfoDrag, lukkBildeinfo, starterNed, bildeRekt, fitSize, ipadRamme, IPAD_RADIUS, draRekt, APNE_MS, returMs, FJAER_TILBAKE, HERO_RADIUS, mellom, RETNING_TERSKEL, skalApneInfo, skalLukke, sveipBakgrunn, sveipSkala, utglidningMs, type Rekt } from '../../src/sveip';
+import { visningsSkala, flytSkala, bildeinfoDrag, lukkBildeinfo, starterNed, bildeRekt, fitSize, ipadRamme, IPAD_RADIUS, draRekt, APNE_MS, returMs, FJAER_TILBAKE, HERO_RADIUS, mellom, RETNING_TERSKEL, skalApneInfo, skalLukke, sveipBakgrunn, sveipSkala, utglidningMs, type Rekt } from '../../src/sveip';
 import { AssetImage } from '../../src/components/Thumb';
 import { colors } from '../../src/theme';
 import type { Asset, AssetDetail, Stack } from '../../src/types';
@@ -217,11 +217,13 @@ export default function Viewer() {
   }, [index, list.length]);
 
   // Hopp rett til et bilde (filmstripen).
+  const valgtSide = useRef(index);
+  valgtSide.current = index;
   const velg = useCallback((i: number) => {
-    if (i === index || i < 0 || i >= list.length) return;
+    if (i === valgtSide.current || i < 0 || i >= list.length) return;
     setIndex(i);
     pager.current?.scrollToIndex({ index: i, animated: false });
-  }, [index, list.length]);
+  }, [list.length, pager]);
 
   // Lysbildefremvisning: neste bilde hvert fjerde sekund, uten kontroller. Trykk på bildet stopper.
   useEffect(() => {
@@ -580,7 +582,7 @@ export default function Viewer() {
   const heroPaa = useSharedValue(Boolean(aapning));
   /** 0 → 1 når visningen lukkes: bakgrunn og knapper tones helt ut. */
   const ut = useSharedValue(aapning ? 1 : 0);
-  const [heroId, setHeroId] = useState<string | null>(aapning?.id ?? null);
+  const heroId = iosOvergang && !redusert && !skrubber ? current?.id : null;
   useEffect(() => {
     if (!aapning) return;
     ut.value = withTiming(0, { duration: 155, easing: Easing.out(Easing.quad) });
@@ -600,17 +602,15 @@ export default function Viewer() {
   sveipCtx.current = { asset: current, w: size.w, h: size.h, index };
   // Gjør målet klart før raske kast. Mål igjen ved drag for å fange opp endret layout.
   useEffect(() => {
-    if (!current || !iosOvergang || redusert) return;
+    if (!current || !iosOvergang || redusert || skrubber) return;
     heroFra.value = bildeRekt(current, { x: 0, y: topp, ...size });
     heroTil.value = heroFor(current.id) ?? { x: 0, y: 0, w: 0, h: 0 };
-    setHeroId(current.id);
-  }, [current, size, topp, iosOvergang, redusert, heroFra, heroTil]);
+  }, [current, size, topp, iosOvergang, redusert, skrubber, heroFra, heroTil]);
   /** Draget ned har startet: finn hvor bildet står og hvor ruta i rutenettet er (hero). */
   const forbered = useCallback(() => {
     setDismissing(true);
     const c = sveipCtx.current;
     if (!c.asset || redusert) return;
-    setHeroId(c.asset.id);
     heroTil.value = heroFor(c.asset.id) ?? { x: 0, y: 0, w: 0, h: 0 };
     rotRef.current?.measureInWindow((x, y) => { rot.value = { x: x ?? 0, y: y ?? 0 }; });
     flateRef.current?.measureInWindow((x, y) => {
@@ -620,12 +620,11 @@ export default function Viewer() {
   /** Bildet fjæret tilbake. */
   const tilbake = useCallback(() => {
     setDismissing(false);
-    if (!iosOvergang) setHeroId(null);
     // Bladingen kan ha flyttet seg litt før sveipet ble bestemt: legg siden tilbake på plass.
     pager.current?.scrollToIndex({ index: sveipCtx.current.index, animated: true });
     // Glasset ble tonet ut under draget: lag knappene på nytt, så de får ekte glass igjen.
     if (hasLiquidGlass) setGlassNokkel((n) => n + 1);
-  }, [pager, iosOvergang]);
+  }, [pager]);
   const apneInfo = useCallback(() => { if (iphone) setChrome(true); setInfo(true); }, [iphone]);
 
 
@@ -673,7 +672,7 @@ export default function Viewer() {
       const vy = e.velocityY / 1000; // punkter per millisekund, som i sveip.ts
       if (m === 2) {
         if (skalApneInfo(dy, vy)) runOnJS(apneInfo)();
-        dragY.value = withSpring(0, FJAER_TILBAKE);
+        dragY.value = withSpring(0, { ...FJAER_TILBAKE, overshootClamping: true });
         return;
       }
       if (m === 3) {
@@ -713,6 +712,9 @@ export default function Viewer() {
     .onFinalize((_e, ok) => {
       'worklet';
       // Avbrutt (f.eks. et varsel): fjær tilbake.
+      if (!ok && modus.value === 2) {
+        dragY.value = withSpring(0, { ...FJAER_TILBAKE, overshootClamping: true });
+      }
       if (!ok && modus.value === 1 && !lukker.value) {
         dragX.value = withSpring(0, FJAER_TILBAKE);
         dragY.value = withSpring(0, FJAER_TILBAKE, (ferdig) => { if (ferdig) runOnJS(tilbake)(); });
@@ -727,17 +729,53 @@ export default function Viewer() {
     const p = iphone ? (redusert ? Number(infoIOS) : infoDel.value) : 0;
     return {
       opacity: heroPaa.value ? 0 : 1,
-      transform: [{ translateX: dragX.value }, { translateY: y - p * reise / 2 }, { scale: y > 0 ? sveipSkala(y, hoydeSv.value) : 1 + p * (utsnitt - 1) }],
+      transform: [{ translateX: dragX.value }, { translateY: y - p * reise / 2 }, { scale: visningsSkala(y, hoydeSv.value, p, utsnitt) }],
     };
   });
   const bgStil = useAnimatedStyle(() => ({ opacity: sveipBakgrunn(dragY.value, hoydeSv.value) * (1 - ut.value) }));
   const chromeStil = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - Math.max(0, dragY.value) / 60) * (1 - ut.value) }));
   const bildeRadius = ipad && chrome && current && fitSize(current, size.w, size.h).w < size.w - 2 ? IPAD_RADIUS : 0;
-  const heroStil = useAnimatedStyle(() => {
-    if (!heroPaa.value) return { opacity: 0, left: 0, top: 0, width: 0, height: 0, borderRadius: 0 };
+  const flyt = useDerivedValue(() => {
+    if (!heroPaa.value) return null;
     const r = mellom(heroStart.value, heroTil.value, hero.value);
-    return { opacity: 1, left: r.x - rot.value.x, top: r.y - rot.value.y, width: r.w, height: r.h, borderRadius: bildeRadius + (HERO_RADIUS - bildeRadius) * hero.value };
+    return { r, skala: flytSkala(r, pass.w, pass.h) };
   });
+  const heroStil = useAnimatedStyle(() => {
+    const f = flyt.value;
+    if (!f) return { opacity: 0 };
+    const { r, skala } = f;
+    return {
+      opacity: 1,
+      borderRadius: (bildeRadius + (HERO_RADIUS - bildeRadius) * hero.value) / Math.max(skala.x, skala.y),
+      transform: [
+        { translateX: r.x - rot.value.x + (r.w - pass.w) / 2 },
+        { translateY: r.y - rot.value.y + (r.h - pass.h) / 2 },
+        { scaleX: skala.x }, { scaleY: skala.y },
+      ],
+    };
+  });
+  const motivStil = useAnimatedStyle(() => ({
+    transform: [{ scaleX: flyt.value?.skala.bildeX ?? 1 }, { scaleY: flyt.value?.skala.bildeY ?? 1 }],
+  }));
+
+  // Tilbakeknappen bruker samme rute som et slipp etter sveip.
+  const tilbakeTilRute = () => {
+    if (!iosOvergang || redusert || !heroId || zoomed || info || lukker.value) {
+      if (!lukker.value) close();
+      return;
+    }
+    const rute = heroFor(heroId);
+    if (!rute || !rute.w || !rute.h) { close(); return; }
+    lukker.value = true;
+    heroTil.value = rute;
+    heroStart.value = heroFra.value;
+    heroPaa.value = true;
+    const ms = returMs(0);
+    ut.value = withTiming(1, { duration: ms - 25 });
+    hero.value = withTiming(1, { duration: ms, easing: Easing.out(Easing.cubic) }, ferdig => {
+      if (ferdig) runOnJS(lukkUtenOvergang)();
+    });
+  };
 
   // ---------- Bladingen og filmstripen, synkront på UI-tråden ----------
   const stripeRef = useAnimatedRef<FlatList<Asset>>();
@@ -763,7 +801,9 @@ export default function Viewer() {
     onScroll: (e) => {
       // Stripen følger bladingen i samme bildeframe (ikke når det er stripen som styrer).
       if (kilde.value !== KILDE_STRIPE && stripeMontert.value && sideSv.value > 0) {
-        scrollTo(stripeRef, (e.contentOffset.x / sideSv.value) * steg, 0, false);
+        const x = (e.contentOffset.x / sideSv.value) * steg;
+        if (kilde.value === KILDE_BILDE) stripeX.value = x;
+        scrollTo(stripeRef, x, 0, false);
       }
       if (web) runOnJS(webRull)(e.contentOffset.x);
     },
@@ -839,7 +879,7 @@ export default function Viewer() {
     />
   ) : null;
   const bunnKnapper = (
-    <View style={[st.bunnRad, iphone && { paddingHorizontal: Math.max(insets.left, insets.right, Math.min(28, Math.max(12, (win.width - 270) / 4))) }]} pointerEvents="box-none">
+    <View key={glassNokkel} style={[st.bunnRad, iphone && { paddingHorizontal: Math.max(insets.left, insets.right, Math.min(28, Math.max(12, (win.width - 270) / 4))) }]} pointerEvents="box-none">
       <GlassKnapp icon="share" symbol={iphone ? 'square.and.arrow.up' : undefined} style={iphone && st.iosRund} size={iphone ? 28 : 21} label="Del" onPress={() => current && void A.shareAssets([current.id])} />
       <GlassKapsel hoyde={iphone ? 48 : KNAPP}>
         <KapselKnapp hoyde={iphone ? 48 : KNAPP} symbol={iphone ? (isFav ? 'heart.fill' : 'heart') : undefined} icon="heart" label={isFav ? 'Fjern fra favoritter' : 'Favoritt'} onPress={toggleFav} color={isFav ? colors.accent : '#fff'} fill={isFav ? colors.accent : undefined} />
@@ -908,7 +948,7 @@ export default function Viewer() {
         ) : chrome && bred && !ipad ? (
           <Animated.View key={`topp-${glassNokkel}`} style={[st.top, st.toppBred, { paddingTop: toppY }, chromeStil]} pointerEvents="box-none">
             <View style={st.toppVenstre} pointerEvents="box-none">
-              <GlassKnapp icon="back" label="Lukk (Esc)" onPress={close} />
+              <GlassKnapp icon="back" label="Lukk (Esc)" onPress={tilbakeTilRute} />
               {livePille}
             </View>
             <Verktoyrad verktoy={verktoy} />
@@ -920,7 +960,7 @@ export default function Viewer() {
             </View>
             {/* Tilbake og kapselen står inntil hverandre: én glassgruppe, som i systemets verktøylinjer. */}
             <GlassGruppe style={st.toppVenstre}>
-              <GlassKnapp icon="back" symbol="chevron.left" size={22} style={{ width: 44, height: 44 }} label="Lukk (Esc)" onPress={close} />
+              <GlassKnapp icon="back" symbol="chevron.left" size={22} style={{ width: 44, height: 44 }} label="Lukk (Esc)" onPress={tilbakeTilRute} />
               <GlassKapsel hoyde={44}>
                 <KapselKnapp hoyde={44} symbol="square.and.arrow.up" icon="share" label="Del" onPress={() => { if (current) void A.shareAssets([current.id]); }} />
                 <KapselKnapp hoyde={44} symbol={isFav ? 'heart.fill' : 'heart'} icon="heart" label={isFav ? 'Fjern fra favoritter (F)' : 'Favoritt (F)'} onPress={() => void toggleFav()} color={isFav ? colors.accent : '#fff'} fill={isFav ? colors.accent : undefined} />
@@ -935,7 +975,7 @@ export default function Viewer() {
           </Animated.View>
         ) : chrome ? (
           <Animated.View entering={iphone ? FadeIn.duration(160) : undefined} key={`topp-${glassNokkel}`} style={[st.top, { paddingTop: toppY }, iphone && { paddingLeft: insets.left + 16, paddingRight: insets.right + 16 }, chromeStil]} pointerEvents="box-none">
-            <GlassKnapp icon="back" symbol={iphone ? "chevron.left" : undefined} style={iphone && st.iosToppKnapp} size={iphone ? 26 : 21} label="Lukk" onPress={close} />
+            <GlassKnapp icon="back" symbol={iphone ? "chevron.left" : undefined} style={iphone && st.iosToppKnapp} size={iphone ? 26 : 21} label="Lukk" onPress={tilbakeTilRute} />
             <View style={st.toppMidt} pointerEvents="box-none">
               {datoOgLive}
             </View>
@@ -958,7 +998,7 @@ export default function Viewer() {
         ) : null}
 
         {chrome && !phoneInfo && !bred && !iphone ? (
-          <Animated.View key={`bunn-${glassNokkel}`} style={[st.bunn, { paddingBottom: (wide ? 12 : insets.bottom) + 8 }, chromeStil]} pointerEvents="box-none">
+          <Animated.View style={[st.bunn, { paddingBottom: (wide ? 12 : insets.bottom) + 8 }, chromeStil]} pointerEvents="box-none">
             <Filmstripe list={list} index={index} bredde={size.w} onVelg={velg} synk={synk} onSkrubb={onSkrubb} onSkrubbSlutt={onSkrubbSlutt} />
             {bunnKnapper}
           </Animated.View>
@@ -1004,7 +1044,7 @@ export default function Viewer() {
       ) : null}
 
       {iphone && (chrome || infoIOS) && (
-        <Animated.View key={`bunn-${glassNokkel}`} pointerEvents="box-none" style={[st.bunn, { bottom: insets.bottom + 8 }, chromeStil]}>
+        <Animated.View pointerEvents="box-none" style={[st.bunn, { bottom: insets.bottom + 8 }, chromeStil]}>
           {!infoIOS && list.length > 1 && (
             <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)}>
               <Filmstripe list={list} index={index} bredde={size.w} onVelg={velg} synk={synk} onSkrubb={onSkrubb} onSkrubbSlutt={onSkrubbSlutt} />
@@ -1016,8 +1056,10 @@ export default function Viewer() {
 
       {/* Hero: bildet som flyr tilbake til ruta si når du har dratt det ned og sluppet. */}
       {heroId ? (
-        <Animated.View pointerEvents="none" style={[st.hero, heroStil]}>
-          <AssetImage id={heroId} kind="preview" fit="cover" direkte />
+        <Animated.View pointerEvents="none" style={[st.hero, { width: pass.w, height: pass.h }, heroStil]}>
+          <Animated.View style={[StyleSheet.absoluteFill, motivStil]}>
+            <AssetImage id={heroId} kind="preview" fit="cover" direkte />
+          </Animated.View>
         </Animated.View>
       ) : null}
       {meny ? <MerMeny topp={toppY + (bred ? 52 : KNAPP) + 8} hoyre={12 + infoBredde} rad={radValg} valg={menyValg} onVelg={(v) => void merValg(v)} onLukk={() => setMeny(false)} /> : null}
@@ -1046,7 +1088,7 @@ function BladeDetektor({ gest, children }: { gest: ReturnType<typeof Gesture.Nat
 }
 
 const st = StyleSheet.create({
-  hero: { position: 'absolute', overflow: 'hidden', backgroundColor: colors.card },
+  hero: { position: 'absolute', top: 0, left: 0, overflow: 'hidden', backgroundColor: colors.card },
   top: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 14 },
   iosRund: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   iosToppKnapp: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

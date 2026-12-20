@@ -1,3 +1,4 @@
+import { DELT } from './samtaler.js';
 import { createWriteStream } from 'node:fs';
 import { mkdir, rm, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -53,6 +54,11 @@ const BARE_FORSIDE = `(a.stack_id IS NULL OR NOT EXISTS (SELECT 1 FROM stacks st
 const STABEL_ANTALL = `CASE WHEN a.stack_id IS NULL THEN NULL ELSE (SELECT count(*)::int FROM assets m WHERE m.stack_id = a.stack_id
   AND NOT m.is_trashed AND NOT m.is_archived AND NOT m.is_offline) END AS stack_count`;
 
+const I_TIDSLINJEN = `(a.owner_id=$1 OR a.id IN (
+  SELECT l.asset_id FROM lagrede_bilder l JOIN assets a ON a.id=l.asset_id
+  JOIN meldinger m ON m.til=l.bruker AND m.bilder @> ARRAY[l.asset_id]
+  WHERE l.bruker=$1 AND ${DELT} AND (m.album_id IS NOT NULL OR m.fra=a.owner_id)))`;
+
 export function assetRoutes(f: FastifyInstance, app: App) {
   const { ctx } = app;
   const { sql, storage } = ctx;
@@ -64,7 +70,7 @@ export function assetRoutes(f: FastifyInstance, app: App) {
     const u = requireUser(req);
     const q = req.query as Record<string, string | undefined>;
     const sort = lesSortering(q);
-    const where = [`a.owner_id = $1`, VISIBLE, 'NOT a.is_archived', ...filterWhere(q)];
+    const where = [I_TIDSLINJEN, VISIBLE, 'NOT a.is_archived', ...filterWhere(q)];
     if (q.stacks === 'true') where.push(BARE_FORSIDE);
     if (erSideSortering(sort)) {
       const r = await one<{ n: number }>(sql, `SELECT count(*)::int AS n FROM assets a WHERE ${where.join(' AND ')}`, [u.id]);
@@ -103,7 +109,7 @@ export function assetRoutes(f: FastifyInstance, app: App) {
     const q = req.query as Record<string, string | undefined>;
     const sort = lesSortering(q);
     const b = String(q.bucket ?? '');
-    const where = [`a.owner_id = $1`, VISIBLE, 'NOT a.is_archived', ...filterWhere(q)];
+    const where = [I_TIDSLINJEN, VISIBLE, 'NOT a.is_archived', ...filterWhere(q)];
     const stabler = q.stacks === 'true';
     if (stabler) where.push(BARE_FORSIDE);
     const kolonner = `${LIST_COLUMNS}${stabler ? `, ${STABEL_ANTALL}` : ''}`;

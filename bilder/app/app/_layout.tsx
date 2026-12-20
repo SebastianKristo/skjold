@@ -118,6 +118,8 @@ export default function RootLayout() {
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade' }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="login" />
+          <Stack.Screen name="samtale" options={{ animation: 'default' }} />
+          <Stack.Screen name="oppdateringer" options={{ animation: 'default' }} />
           {/* Gjennomsiktig, så rutenettet synes under når du drar bildet ned for å lukke (visningen tegner sin egen svarte bakgrunn). */}
           <Stack.Screen name="bilde/[id]" options={{ presentation: 'transparentModal', animation: Platform.OS === 'ios' ? 'none' : 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
         </Stack>
