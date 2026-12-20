@@ -1,3 +1,4 @@
+import { artistLager } from '../../../../src/artistLager';
 import { artistPublikum } from '../../../../src/artistTall';
 import { useState } from 'react';
 import { useLibraryVersion } from '../../../../src/libraryVersion';
@@ -26,18 +27,20 @@ import type { Album, Track } from '../../../../src/types';
 export default function ArtistScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const libVersion = useLibraryVersion();
-  // Først det som ligger i biblioteket (bildet og navnet vises med en gang), så hele katalogen fra YouTube Music.
-  const quick = useQuery(() => api.artist(id, true), [id, libVersion]);
-  const full = useQuery(() => api.artist(id), [id, libVersion]);
-  const q = full.data ? full : quick.data ? { ...quick, reload: full.reload } : full;
-  const similar = useQuery(() => (q.data ? api.similarArtists(id, q.data.name) : Promise.resolve({ artists: [] })), [id, Boolean(q.data)]);
+  const lager = artistLager.forBibliotek(api, libVersion);
+  const lagret = lager.les(id);
+  const full = useQuery(() => lager.hent(id, () => api.artist(id)), [id, libVersion]);
+  const quick = useQuery(() => api.artist(id, true), [id, libVersion], !lagret && !full.data);
+  const a = full.data ?? lagret ?? quick.data;
+  const oppdater = () => { lager.glem(id); full.reload(); };
+  const similar = useQuery(() => api.similarArtists(id, a!.name), [id, a?.name], !!a);
+  const venter = !lagret && !full.data && full.loading;
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   // iPad og brede vinduer (Apple Music): artistbildet over hele toppen, navnet og knappene midt på.
   const wide = width >= 700;
   const [allSongs, setAllSongs] = useState(false);
   const [busy, setBusy] = useState(false);
-  const a = q.data;
   const disc = a?.discography;
   const publikum = artistPublikum(disc?.audience);
   const bilde = { image: disc?.thumbnail, coverId: a?.coverId ?? a?.albums[0]?.coverId };
@@ -72,13 +75,13 @@ export default function ArtistScreen() {
   };
 
   return (
-    <Screen back bleed onRefresh={full.reload} refreshing={!!full.data && full.loading}
+    <Screen back bleed onRefresh={oppdater} refreshing={!!full.data && full.loading}
       refreshBackground={a && Platform.OS === 'ios' ? <ArtistForlengelse {...bilde} height={heroH} /> : null}
       items={a ? [{ label: 'Del', icon: 'share', sf: 'square.and.arrow.up', onPress: () => shareItem({ kind: 'artist', title: a.name }) }] : undefined}>
       {a ? <Backdrop {...bilde} seed={a.id} height={heroH} sharp /> : null}
       <View style={{ height: heroH - (wide ? 200 : 150) }} />
-      {q.loading && !a ? <Loading /> : null}
-      {q.error ? <ErrorView message={q.error} onRetry={q.reload} /> : null}
+      {!a && (full.loading || quick.loading) ? <Loading /> : null}
+      {!a && full.error && !quick.loading ? <ErrorView message={full.error} onRetry={oppdater} /> : null}
 
       {a && wide ? (
         <View style={{ alignItems: 'center', paddingHorizontal: 32 }}>
@@ -126,6 +129,20 @@ export default function ArtistScreen() {
         </View>
       ) : null}
 
+      {a && venter ? (
+        <View accessible accessibilityLabel="Henter sanger og utgivelser">
+          <View style={s.head}><T weight="extrabold" size={24} style={{ height: 34 }}>Populære sanger</T></View>
+          {[0, 1, 2, 3, 4].map(i => (
+            <View key={i} style={{ height: 64, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16 }}>
+              <View style={{ width: 48, height: 48, borderRadius: 8, backgroundColor: colors.surface2 }} />
+              <View style={{ flex: 1, gap: 8 }}>
+                <View style={{ height: 13, width: i % 2 ? '52%' : '70%', borderRadius: 7, backgroundColor: colors.surface2 }} />
+                <View style={{ height: 10, width: '38%', borderRadius: 5, backgroundColor: colors.surface2 }} />
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : null}
       {songs.length ? (
         <>
           <View style={s.head}>
@@ -176,9 +193,9 @@ export default function ArtistScreen() {
         </>
       ) : null}
 
-      {a && !disc && !a.albums.length ? <T color={colors.textDim} style={{ padding: 20 }}>Ingen album i biblioteket.</T> : null}
+      {a && !venter && !disc && !a.albums.length ? <T color={colors.textDim} style={{ padding: 20 }}>Ingen album i biblioteket.</T> : null}
 
-      {similar.data?.artists.length ? (
+      {!venter && similar.data?.artists.length ? (
         <>
           <View style={s.head}>
             <T weight="extrabold" size={24} style={{ flex: 1, letterSpacing: -0.6 }}>Lignende artister</T>
