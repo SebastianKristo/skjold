@@ -279,8 +279,9 @@ function PlayerBody() {
   const openVideo = () => { router.back(); setTimeout(() => router.push('/video'), 250); };
 
   if (t && wide && !NATIVE_TABS) return <WidePlayer pan={pan} />;
-  // iPad på langs (Apple Music): omslag og kontroller til venstre, stor sangtekst eller kø til høyre.
-  if (t && wide && NATIVE_TABS) return <PadPlayer />;
+  // I liggende iPad-vinduer skal køen bli stående, også etter rotasjon.
+  const fastKo = Platform.OS === 'ios' && Platform.isPad && width > height;
+  if (t && NATIVE_TABS && (wide || fastKo)) return <PadPlayer fastKo={fastKo} />;
   // Telefon på tvers: kinomodus med stort omslag.
   if (t && Platform.OS !== 'web' && width > height && !(Platform.OS === 'ios' && Platform.isPad)) return <CinemaPlayer pan={pan} />;
 
@@ -743,13 +744,15 @@ function CinemaPlayer({ pan }: { pan: ReturnType<typeof PanResponder.create> }) 
   );
 }
 
-function PadPlayer() {
+function PadPlayer({ fastKo }: { fastKo: boolean }) {
   const st = usePlayer();
   const t = st.queue[st.index]!;
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const want = useLocalSearchParams<{ side?: string }>().side;
-  const [side, setSide] = useState<'lyrics' | 'queue' | null>(want === 'queue' ? 'queue' : want === 'lyrics' && !t.podcast && !t.book ? 'lyrics' : null);
+  const [valgtSide, setSide] = useState<'lyrics' | 'queue' | null>(want === 'queue' ? 'queue' : want === 'lyrics' && !t.podcast && !t.book ? 'lyrics' : null);
+  const side = fastKo ? 'queue' : valgtSide;
+  const kompakt = fastKo && width < 900;
   // Uten tekst/kø (Apple Music): alt sentrert, stort omslag. Med: omslag og kontroller til venstre.
   const leftW = side ? Math.min(width * 0.42, 520) : Math.min(width * 0.48, 620);
   const coverSize = side ? Math.min(leftW - 40, height * 0.42) : Math.min(leftW, height * 0.46);
@@ -784,7 +787,7 @@ function PadPlayer() {
       {cover ? <Image source={{ uri: cover }} style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.6 }] }]} blurRadius={90} contentFit="cover" transition={400} /> : null}
       <LinearGradient colors={[colors.bg + '59', colors.bg + '99', colors.bg + 'D9']} style={StyleSheet.absoluteFill} />
 
-      <View style={{ flex: 1, flexDirection: 'row', paddingTop: insets.top + 12, paddingBottom: insets.bottom + 72, paddingHorizontal: 44, gap: 56, justifyContent: side ? 'flex-start' : 'center' }}>
+      <View style={{ flex: 1, flexDirection: 'row', paddingTop: insets.top + 12, paddingBottom: insets.bottom + 72, paddingHorizontal: kompakt ? 16 : 44, gap: kompakt ? 20 : 56, justifyContent: side ? 'flex-start' : 'center' }}>
         {/* Venstre: omslag, tittel, tidslinje, kontroller */}
         <View style={{ width: leftW, justifyContent: 'center' }}>
           <View style={{ position: 'absolute', top: 0, left: 0 }}>
@@ -837,14 +840,16 @@ function PadPlayer() {
             <Icon name="play" size={20} color={colors.gold} />
           </Pressable>
         ) : null}
-        {(t.podcast || t.book) ? null : (
-          <Pressable onPress={() => toggle('lyrics')} hitSlop={10} style={[s.padToggle, side === 'lyrics' && s.padToggleOn]} accessibilityRole="button" accessibilityLabel={side === 'lyrics' ? 'Skjul sangteksten' : 'Vis sangteksten'} accessibilityState={{ selected: side === 'lyrics' }}>
-            <Icon name="lyrics" size={22} color={side === 'lyrics' ? colors.bgDeep : colors.text} />
+        {!fastKo && (<>
+          {(t.podcast || t.book) ? null : (
+            <Pressable onPress={() => toggle('lyrics')} hitSlop={10} style={[s.padToggle, side === 'lyrics' && s.padToggleOn]} accessibilityRole="button" accessibilityLabel={side === 'lyrics' ? 'Skjul sangteksten' : 'Vis sangteksten'} accessibilityState={{ selected: side === 'lyrics' }}>
+              <Icon name="lyrics" size={22} color={side === 'lyrics' ? colors.bgDeep : colors.text} />
+            </Pressable>
+          )}
+          <Pressable onPress={() => toggle('queue')} hitSlop={10} style={[s.padToggle, side === 'queue' && s.padToggleOn]} accessibilityRole="button" accessibilityLabel={side === 'queue' ? 'Skjul køen' : 'Vis køen'} accessibilityState={{ selected: side === 'queue' }}>
+            <Icon name="queue" size={22} color={side === 'queue' ? colors.bgDeep : colors.text} />
           </Pressable>
-        )}
-        <Pressable onPress={() => toggle('queue')} hitSlop={10} style={[s.padToggle, side === 'queue' && s.padToggleOn]} accessibilityRole="button" accessibilityLabel={side === 'queue' ? 'Skjul køen' : 'Vis køen'} accessibilityState={{ selected: side === 'queue' }}>
-          <Icon name="queue" size={22} color={side === 'queue' ? colors.bgDeep : colors.text} />
-        </Pressable>
+        </>)}
       </View>
       <MenuHost />
     </Animated.View>
