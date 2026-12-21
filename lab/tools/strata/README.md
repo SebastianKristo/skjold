@@ -35,3 +35,11 @@ Skjoldlab sender innebygde JPEG-, PNG- og WebP-bilder, inntil fire bilder, maks 
 For å angre, tilbakestill oppgavevalgene og adressen, fjern eventuell STRATA_URL fra containeroppsettet og opprett containeren på nytt. Stopp deretter adapteren.
 
 Kjør testene fra lab-mappen med `node --test test/strata.test.js`.
+
+## Valgfri Splash på Mac mini
+
+Legg splash.mjs ved siden av bridge.mjs, også i rent Strata-oppsett. På en Mac med eksisterende ytelsesprofil bruker motor.py skjoldlab_profile.py med samme lås og funksjonene for start, stopp og tomgangskontroll som Strata-oppsettet. Før aktivering må administrator kontrollere stiene til Splash, modellfilene og Strata, installere receipt-vision og sette opp brukerens LaunchAgent for adapteren. La den vanlige Strata-jobben hoppe over innlogging når .splash-enabled finnes. Opprett markøren først etter sikkerhetskopi og test av motor.py splash.
+
+Behold STRATA_URL på det private nettet og la STRATA_MODEL stå tom. Den stabile modell-ID-en er qwen4-35b-a3b-iq4-xs. Adapteren videresender tekst til Splash på localhost. Bilder og forespørsler der Splash avviser kallet før svar, går til Strata. Et påbegynt svar spilles aldri av på nytt. Modellene bruker samme kø og lastes etter tur. Etter en feil venter adapteren fem minutter før nytt forsøk med Splash. Oppstart av en kald modell kan ta over ett minutt. Begge motorene krever at modellvolumet er montert.
+
+Ved tilbakeføring må køen være tom. Flytt markøren ut av mappen og kjør motor.py strata med Python fra Strata. Start adapteren på nytt. Hold nøkkelfil, logg, ytelsesprofil og modellfiler utenfor Git.
