@@ -50,6 +50,7 @@ import { gatherFacts, factsPrompt, factsAnswer, hasFactWords } from './tools.js'
 import { AUTO_ID, pickAuto41, autoEntry41, recordAuto41, feedbackAuto41, autoSummary41 } from './auto-model.js'; // prompt 41: «✦ Auto»
 import { weekFact41, isWeekWeather41 } from '../../vaer/week-glimt.js'; // prompt 41: ukesvær til modellen
 import { routeTools, routeTextOf, pickData, osloNowLine } from '../tool-router.js'; // prompt 44: ruting før hovedmodellen
+import { offices } from '../statsrader.js';
 import { webSearch, webPrompt, webMeta, webFact } from '../../web-search.js'; // prompt 44: eget nettsøk
 import { powerFact, powerPrompt } from '../../power-price.js'; // prompt 44: strømpris
 import { backendConfig, maskSecrets } from '../gate.js';
@@ -822,6 +823,8 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
   const route = b.noTools || purchase ? { tools: ['none'], query: '', via: 'av', ms: 0 } : await routeTools(routeTextOf(history), { user: u, forceWeb: !!b.webSearch, localOnly: m.kind !== 'sky', useLlm }).catch(() => ({ tools: ['none'], query: '', via: 'feil', ms: 0 }));
   // Prompt 46 (GLIMT46): Nettsøk av (webSearch:false fra appene) = ingen nettkall i det hele tatt – heller ikke vårt eget søk eller
   // Open WebUIs (features.web_search:false, tool_ids:[] i hvert kall, se ai-gate owuiBody). Ville rutingen søke, sier Glimt fra.
+  const roster = !b.noTools && !files.length && !imgCount && offices(String(last50.content ?? ''));
+  if (roster) { route.tools = ['web']; route.query = last50.content; }
   const webOff = b.webSearch === false;
   const wantedWeb = webOff && route.tools.includes('web');
   if (webOff) { route.tools = route.tools.filter((x) => x !== 'web'); if (!route.tools.length) route.tools = ['none']; route.query = ''; }
@@ -942,6 +945,19 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
     }
     const webHits = !!web?.hits?.length;
     const metaFacts = { ...(facts.length ? { facts } : {}), ...(webHits ? { web: webMeta(web) } : {}) };
+    const missingCurrent = b.webSearch && /\b(?:nylig|akkurat nå|president|[a-zæøå]*minister(?:en)?|nyheter)\b/i.test(last50.content);
+    if (roster || (missingCurrent && !webHits && m.provider === 'strata' && route.tools.length === 1 && route.tools[0] === 'web' && !files.length && !imgCount)) {
+      const answer = webOff ? 'Nettsøk er av. Velg «Søk denne gangen» for å sjekke regjeringens oppdaterte liste.'
+        : web?.provider === 'regjeringen' && webHits ? web.hits.map(h => h.snippet).join('\\n\\n') + '\\n\\nKilde: Regjeringen.no'
+        : 'Jeg kunne ikke bekrefte svaret med oppdaterte nettkilder. Prøv igjen senere.';
+      await onDelta(answer);
+      const ms = Date.now() - t0;
+      const meta = { ms, used: factUsed, ...metaFacts };
+      saveMsgs(text, { model: 'Glimt', ...meta });
+      await sse.writeSSE({ event: 'done', data: JSON.stringify({ chatId, ...meta, engine: 'web-lookup', tokensPerSec: null,
+        tools: route.tools, ...(webOff ? { webSearch: false, webSearchOff: { action: { label: 'Søk denne gangen', webSearch: true, once: true } } } : {}) }) });
+      return;
+    }
     // Prompt 44: Chat i jobbloggen med backend, rutingsvalget og nettsøket.
     const jobId = jobStart({ user: u, task: 'chat', kind: 'ai', title: `Chat · «${String(history.at(-1)?.content ?? '').replace(/\s+/g, ' ').slice(0, 60)}»`, model: m.id, provider: m.provider === 'openwebui' ? 'openwebui' : m.provider });
     jobUpdate(jobId, { tools: route.tools, step: `Ruting (${route.via}): ${route.tools.join(', ')}`, ...(web ? { web: { query: web.query, hits: web.hits.length, provider: web.provider } } : {}) });
