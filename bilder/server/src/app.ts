@@ -1,3 +1,4 @@
+import { registrerSkykopi } from './skykopi.js';
 import { readFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -243,6 +244,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   gjestRoutes(f, app);
   delMedPersonRoutes(f, app);
   adminRoutes(f, app);
+  registrerSkykopi(f, ctx);
   collectionRoutes(f, app);
   skjoldRoutes(f, app);
   folderRoutes(f, app);

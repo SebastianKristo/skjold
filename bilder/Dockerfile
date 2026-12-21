@@ -63,7 +63,10 @@ RUN set -eu; \
     chmod 755 /cloudflared
 
 # ---- 5. Kjøre-imaget ----
+FROM rclone/rclone:1.76.1 AS rclone
+
 FROM debian:${DEBIAN}-slim
+COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
 ARG DEBIAN
 ENV PG_MAJOR=16
 # Brukerne først, med faste UID-er:
