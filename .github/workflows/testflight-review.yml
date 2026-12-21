@@ -1,0 +1,40 @@
+name: TestFlight – betagjennomgang
+on:
+  workflow_dispatch:
+    inputs:
+      send:
+        type: boolean
+        description: Send nyeste klare bygg til Apple
+        default: false
+      app:
+        type: string
+        description: Appnavn fra betainfo eller alle
+        default: alle
+      platform:
+        type: choice
+        description: Plattform
+        options: [alle, IOS, MAC_OS, TV_OS, VISION_OS]
+permissions:
+  contents: read
+concurrency:
+  group: testflight-beta-review
+  cancel-in-progress: false
+jobs:
+  review:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/testflight
+      - run: node --test scripts/testflight/review.test.mjs
+      - run: node scripts/testflight/review.mjs
+        env:
+          SEND: ${{ inputs.send }}
+          APP: ${{ inputs.app }}
+          PLATFORM: ${{ inputs.platform }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
