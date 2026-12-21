@@ -948,7 +948,7 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
     const missingCurrent = b.webSearch && /\b(?:nylig|akkurat nå|president|[a-zæøå]*minister(?:en)?|nyheter)\b/i.test(last50.content);
     if (roster || (missingCurrent && !webHits && m.provider === 'strata' && route.tools.length === 1 && route.tools[0] === 'web' && !files.length && !imgCount)) {
       const answer = webOff ? 'Nettsøk er av. Velg «Søk denne gangen» for å sjekke regjeringens oppdaterte liste.'
-        : web?.provider === 'regjeringen' && webHits ? web.hits.map(h => h.snippet).join('\\n\\n') + '\\n\\nKilde: Regjeringen.no'
+        : web?.provider === 'regjeringen' && webHits ? web.hits.map(h => h.snippet).join('\n\n') + '\n\nKilde: Regjeringen.no'
         : 'Jeg kunne ikke bekrefte svaret med oppdaterte nettkilder. Prøv igjen senere.';
       await onDelta(answer);
       const ms = Date.now() - t0;

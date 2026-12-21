@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.48] – 21.12.2026 · Kildelenker i Glimt
+- Nettsøk viser klikkbare HTTPS-kilder under svaret. Spørsmål om norske statsråder beholder egne avsnitt og går til samme oppslag etter verktøysvar. Glimt sender også nettsøkvalget til verktøyene.
+
 ## [5.10.47] – 21.12.2026 · Oppdaterte statsråder i Glimt
 - Med nettsøk på henter Glimt navn og tiltredelsesdatoer fra regjeringens egen liste, også for flere norske statsråder i ett spørsmål. Når nettsøk er av kan du søke bare denne gangen.
 

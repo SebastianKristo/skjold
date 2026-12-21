@@ -511,6 +511,8 @@ test('Chat henter to norske statsråder fra én offentlig side, uten å sende sp
     assert.deepEqual(urls, ['https://www.regjeringen.no/no/om-regjeringa/noverande/regjeringensmedlemmer/id543170/']);
     const answer = JSON.parse(/event: delta\ndata: (.*)/.exec(txt)[1]).text;
     assert.match(answer, /Ada Test/);
+    assert.equal(answer.split('\n\n').length, 3);
+    assert.ok(!answer.includes('\\n'));
     assert.match(answer, /Børre Eksempel/);
     assert.match(answer, /02\.01\.2026/);
     const done = JSON.parse(/event: done\ndata: (.*)/.exec(txt)[1]);

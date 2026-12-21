@@ -116,6 +116,8 @@ test('Chat: samtale-id, oppfølgere, valgknapper og bekreftelse', () => {
   assert.match(C, /from '\.\/glimt-samtale\.js'/);
   assert.match(C, /conv60 = chatConv60\(C\.cur\);\n    s59 = await agentStream59\(t, 'chat', \{\}, \{ signal: ctl\.signal, conversationId: conv60, conversationKind: 'chat', choice: o60\.choice \?\? null,/);
   assert.match(C, /\(opt\.choice60 \|\| looksLikeTool\(t\) \|\| followsGlimt60\(C\.chat\?\.messages, t\)\) && await sendTool\(t, \{ choice: opt\.choice60\?\.setId \? opt\.choice60 : null \}\)/);
+  assert.match(C, /webSearch: C\.web,/);
+  assert.match(C, /!ministerSporsmal && \(opt\.choice60/);
   assert.match(C, /bindConv60\(C\.cur, conv60\)/);
   assert.match(C, /function toolsRekey\(from, to\) \{ rekeyConv60\(from, to\);/);
   assert.match(C, /newChatConv60\(\); \/\/ prompt 60/);
@@ -158,4 +160,22 @@ test('Entitetsregisteret i Innstillinger → AI: liste, filter, rediger, legg ti
   assert.equal(en.checkEntity60({ type: 'place', name: 'H' }), 'Navnet må være 2–80 tegn');
   assert.match(en.checkEntity60({ type: 'place', name: 'Hytta', aliases: ['x'] }), /2–60 tegn/);
   assert.equal(en.checkEntity60({ aliases: ['toten'] }, { derived: true }), '');
+});
+
+test('Kildekort viser HTTPS-lenker og behandler tittelen som tekst', async () => {
+  const prev = globalThis.addEventListener;
+  globalThis.addEventListener ??= () => {};
+  try {
+    const { factsHtml41 } = await import('../public/js/chat-fakta.js');
+    const html = factsHtml41([{ tool: 'web', label: 'Treff', values: { hits: [
+      { title: '<b>Navn</b>', url: 'https://www.regjeringen.no/' },
+      { title: 'Ugyldig', url: 'javascript:alert(1)' },
+    ] } }]);
+    assert.ok(html.includes('href="https://www.regjeringen.no/"'));
+    assert.ok(html.includes('&lt;b&gt;Navn&lt;/b&gt;'));
+    assert.ok(!html.includes('javascript:'));
+  } finally {
+    if (prev) globalThis.addEventListener = prev;
+    else delete globalThis.addEventListener;
+  }
 });
