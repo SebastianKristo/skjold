@@ -140,10 +140,10 @@ export function Initialer({ navn, size = 36 }: { navn: string; size?: number }) 
 
 // ---------- knapper og felt ----------
 export function Knapp({ tittel, onPress, variant = 'gull', laster, disabled, ikon, style }: {
-  tittel: string; onPress: () => void; variant?: 'gull' | 'kapsel' | 'flate'; laster?: boolean; disabled?: boolean; ikon?: ReactNode; style?: ViewStyle;
+  tittel: string; onPress: () => void; variant?: 'gull' | 'kapsel' | 'flate' | 'hvit'; laster?: boolean; disabled?: boolean; ikon?: ReactNode; style?: ViewStyle;
 }) {
-  const bg = variant === 'gull' ? colors.accent : variant === 'kapsel' ? colors.pill : colors.card2;
-  const fg = variant === 'gull' ? colors.onAccent : variant === 'kapsel' ? colors.onPill : colors.text;
+  const bg = variant === 'hvit' ? '#fff' : variant === 'gull' ? colors.accent : variant === 'kapsel' ? colors.pill : colors.card2;
+  const fg = variant === 'hvit' ? '#07191b' : variant === 'gull' ? colors.onAccent : variant === 'kapsel' ? colors.onPill : colors.text;
   return (
     <Pressable onPress={onPress} disabled={disabled || laster} accessibilityRole="button" accessibilityLabel={tittel}
       style={(p) => [{ height: 50, borderRadius: 25, backgroundColor: bg, borderWidth: variant === 'flate' ? 1 : 0, borderColor: colors.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 20, opacity: disabled ? 0.45 : p.pressed ? 0.85 : 1 }, style]}>

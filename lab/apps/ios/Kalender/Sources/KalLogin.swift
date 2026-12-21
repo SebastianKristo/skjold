@@ -655,10 +655,10 @@ struct KalLogin41Start: View {
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.right").font(KalFont.ui(14, .semibold)).accessibilityHidden(true)
             }
-            .foregroundStyle(t.bg)
+            .foregroundStyle(Color.black)
             .padding(.leading, 10).padding(.trailing, 16)
             .frame(height: 62)
-            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(t.ink))
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.white))
             .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -722,9 +722,9 @@ struct KalLogin41Err: View {
                 .background(RoundedRectangle(cornerRadius: 16).fill(t.card))
                 .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(t.red, lineWidth: 1.5))
             Button(action: { if m.skjoldFlyt { m.viaSkjold() } else { m.viaApp() } }) {
-                Text("Prøv igjen").font(KalFont.ui(14.5, .bold)).foregroundStyle(t.bg)
+                Text("Prøv igjen").font(KalFont.ui(14.5, .bold)).foregroundStyle(Color.black)
                     .frame(maxWidth: .infinity).frame(height: 52)
-                    .background(Capsule().fill(t.ink))
+                    .background(Capsule().fill(Color.white))
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
@@ -765,12 +765,12 @@ struct KalLogin41Pw: View {
             }
             Button(action: { m.submitPassword() }) {
                 HStack(spacing: 8) {
-                    if m.busy { ProgressView().tint(t.bg) }
+                    if m.busy { ProgressView().tint(Color.black) }
                     Text(m.busy ? "Logger inn …" : "Logg inn").font(KalFont.ui(14.5, .bold))
                 }
-                .foregroundStyle(t.bg)
+                .foregroundStyle(Color.black)
                 .frame(maxWidth: .infinity).frame(height: 52)
-                .background(Capsule().fill(t.ink))
+                .background(Capsule().fill(Color.white))
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)

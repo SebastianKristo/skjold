@@ -321,7 +321,7 @@ struct OnboardingPrimaryButton: View {
             .font(.system(size: 17, weight: .bold))
             .foregroundStyle(.black)
             .frame(maxWidth: .infinity, minHeight: 50)
-            .background(Capsule().fill(Color(white: 0.94)))
+            .background(Capsule().fill(Color.white))
             .contentShape(Capsule())
         }
         .buttonStyle(PressScaleStyle())

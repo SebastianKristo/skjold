@@ -151,9 +151,7 @@ export function AppInnlogging({ mode, error, onDone }: Props) {
           <FieldRow icon="mail" label="E-post" type="email" value={epost} onChange={(e: any) => setEpost(e.target.value)} autoComplete="username" autoCapitalize="off" autoCorrect="off" />
           <PasswordRow label="Passord" value={passord} onChange={(e: any) => setPassord(e.target.value)} autoComplete={setup ? 'new-password' : 'current-password'} placeholder={setup ? 'Minst 8 tegn' : 'Passord'} />
           <ErrorRow message={feil} />
-          {!setup && skjold
-            ? <SecondaryButton type="submit" loading={opptatt === 'passord'}>Logg inn</SecondaryButton>
-            : <PrimaryButton type="submit" loading={opptatt === 'passord'}>{setup ? 'Opprett og logg inn' : 'Logg inn'}</PrimaryButton>}
+          <PrimaryButton type="submit" loading={opptatt === 'passord'}>{setup ? 'Opprett og logg inn' : 'Logg inn'}</PrimaryButton>
         </form>
         {!setup && <p className="onb__hint">Glemt passordet? Spør administratoren av serveren. Fikk du en invitasjon, åpner du lenken i e-posten.</p>}
       </div>

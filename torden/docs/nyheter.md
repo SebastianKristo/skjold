@@ -1,5 +1,9 @@
 # Skjold Torden – nytt
 
+## 0.10.22 (21.12.2026) · Innlogging
+
+- «Logg inn med Skjold» har gul bakgrunn. De andre hovedknappene er hvite med mørk tekst.
+
 ## 0.10.21 (21.12.2026) · Innlogging
 
 - Android kan hente det valgte domenet fra flere Skjold-apper på samme enhet.

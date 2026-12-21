@@ -197,15 +197,15 @@ private fun Start41(vm: KalVm) {
     val s = vm.k41
     s.whoName?.let { n ->
         Row(
-            Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(20.dp)).background(k.ink).tap("Fortsett som $n") { s.quick() }.padding(start = 10.dp, end = 16.dp),
+            Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(20.dp)).background(Color.White).tap("Fortsett som $n") { s.quick() }.padding(start = 10.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(Modifier.size(42.dp).clip(CircleShape).background(Red), contentAlignment = Alignment.Center) { Tx(n.take(1).uppercase(), man(KType.callout, FontWeight.ExtraBold, Color.White)) }
             Column(Modifier.weight(1f)) {
-                Tx("Fortsett som $n", man(KType.body, FontWeight.Bold, k.bg))
-                Tx("Innlogget i Skjoldlab på denne enheten", man(KType.footnote, FontWeight.Medium, k.bg.copy(alpha = .75f)))
+                Tx("Fortsett som $n", man(KType.body, FontWeight.Bold, Color.Black))
+                Tx("Innlogget i Skjoldlab på denne enheten", man(KType.footnote, FontWeight.Medium, Color.Black.copy(alpha = .75f)))
             }
-            Chevron(k.bg, 16.dp)
+            Chevron(Color.Black, 16.dp)
         }
     }
     // «Logg inn med Skjold» bare når serveren sier at det er mulig (Skjold-kontoen må være koblet i Skjoldlab).
@@ -249,8 +249,8 @@ private fun Err41(vm: KalVm) {
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(k.card).border(1.5.dp, Red, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {
         Tx(s.err.ifBlank { "Skjoldlab svarte ikke. Sjekk at Skjoldlab-appen er installert og innlogget, og prøv igjen." }, man(KType.subheadline, FontWeight.Medium, k.ink, 19.sp), maxLines = 6)
     }
-    Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(k.ink).tap("Prøv igjen") { if (s.skjoldFlyt) s.viaSkjold() else s.viaApp() }, contentAlignment = Alignment.Center) {
-        Tx("Prøv igjen", man(KType.callout, FontWeight.Bold, k.bg))
+    Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(Color.White).tap("Prøv igjen") { if (s.skjoldFlyt) s.viaSkjold() else s.viaApp() }, contentAlignment = Alignment.Center) {
+        Tx("Prøv igjen", man(KType.callout, FontWeight.Bold, Color.Black))
     }
     if (s.webOffer) Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).border(1.dp, k.line, RoundedCornerShape(22.dp)).tap("Godkjenn i nettleseren") { s.approveInBrowser() },
         contentAlignment = Alignment.Center) { Tx("Godkjenn i nettleseren", man(KType.subheadline, FontWeight.Bold, k.ink)) }
@@ -268,10 +268,10 @@ private fun Pw41(vm: KalVm) {
     Field41(vm.lPass, { vm.lPass = it }, "Passord", KeyboardType.Password, password = true)
     if (vm.lTotp) Field41(vm.lCode, { vm.lCode = it.filter(Char::isDigit).take(6) }, "6-sifret kode (2FA)", KeyboardType.NumberPassword)
     vm.lErr?.let { Tx(it, man(KType.subheadline, FontWeight.SemiBold, k.acc), Modifier.fillMaxWidth(), maxLines = 4) }
-    Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(k.ink).tap("Logg inn") { s.submitPassword() }, contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(Color.White).tap("Logg inn") { s.submitPassword() }, contentAlignment = Alignment.Center) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (vm.lBusy) Spark(20.dp, true)
-            Tx(if (vm.lBusy) "Logger inn …" else "Logg inn", man(KType.callout, FontWeight.Bold, k.bg))
+            Tx(if (vm.lBusy) "Logger inn …" else "Logg inn", man(KType.callout, FontWeight.Bold, Color.Black))
         }
     }
     if (s.offerServer) ServerFix41(vm)

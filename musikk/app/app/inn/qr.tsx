@@ -68,7 +68,7 @@ function Bekreft({ id }: {id: string}) {
           <Text accessibilityRole="header" style={s.tittel}>{ferdig ? 'Skjold Musikk'  : enhet?.valg ? 'Hvilken kode ser du?' : 'Godkjenn innlogging?'}</Text>
           {ferdig ? <>
             <Text accessibilityLiveRegion="polite" style={s.tekst}>{ferdig}</Text>
-            <Pressable accessibilityRole="button" style={s.knapp} onPress={lukk}><Text style={s.gull}>Lukk</Text></Pressable>
+            <Pressable accessibilityRole="button" style={s.knapp} onPress={lukk}><Text style={s.knappTekst}>Lukk</Text></Pressable>
           </> : !enhet ? <ActivityIndicator color="#F0C46A"/> : <>
             <Text style={[s.tekst,{fontWeight:'700'}]}>{[enhet.navn, enhet.sted].filter(Boolean).join(' · ')}</Text>
             {enhet.valg ? <>
@@ -85,12 +85,12 @@ function Bekreft({ id }: {id: string}) {
               onChangeText={v=>settKode(v.replace(/\D/g,'').slice(0,6))} placeholder="000000" placeholderTextColor="#879899"/>
             {!!melding && <Text accessibilityRole="alert" style={[s.tekst,{color:'#ffb6ae'}]}>{melding}</Text>}
             <Pressable accessibilityRole="button" disabled={venter || kode.length!==6} onPress={()=>void svar('godkjenn')} style={[s.knapp,(venter || kode.length!==6) && {opacity:0.55}]}>
-              <Text style={s.gull}>Godkjenn innlogging</Text></Pressable>
+              <Text style={s.knappTekst}>Godkjenn innlogging</Text></Pressable>
             </>}
             {venter && <ActivityIndicator color="#F0C46A"/>}
             {enhet.valg && !!melding && <Text accessibilityRole="alert" style={s.tekst}>{melding}</Text>}
             <Pressable accessibilityRole="button" disabled={venter} onPress={()=>void svar('avvis')} style={[s.knapp,{backgroundColor:'#ffffff12'}]}>
-              <Text style={[s.gull,{color:'#ffb6ae'}]}>Avvis</Text></Pressable>
+              <Text style={[s.knappTekst,{color:'#ffb6ae'}]}>Avvis</Text></Pressable>
           </>}
         </View>
       </ScrollView>
@@ -103,6 +103,6 @@ const s = StyleSheet.create({
   valg:{borderRadius:18,minHeight:58,justifyContent:'center',alignItems:'center',backgroundColor:'#f0c46a14',borderColor:'#f0c46a66',borderWidth:1},
   tall:{fontSize:24,letterSpacing:2,fontWeight:'700',color:'#f0c46a',fontVariant:['tabular-nums']},
   felt:{color:'white',fontSize:26,letterSpacing:6,textAlign:'center',backgroundColor:'#ffffff10',borderColor:'#ffffff40',borderWidth:1,borderRadius:16,minHeight:58},
-  knapp:{borderRadius:28,minHeight:52,justifyContent:'center',alignItems:'center',backgroundColor:'#f0c46a'},
-  gull:{fontWeight:'700',fontSize:16,color:'#101114'},
+  knapp:{borderRadius:28,minHeight:52,justifyContent:'center',alignItems:'center',backgroundColor:'#fff'},
+  knappTekst:{fontWeight:'700',fontSize:16,color:'#101114'},
 });

@@ -322,7 +322,7 @@ fun InnloggingSkjerm() {
                             }
                             steg == Tilstand.INNLOGGING -> {
                                 if (o?.skjold == true) {
-                                    SkjoldKnapp("Logg inn med Skjold", laster = skjoldJobb != null) { skjoldTrykk() }
+                                    SkjoldKnapp("Logg inn med Skjold", innlogging = true, laster = skjoldJobb != null) { skjoldTrykk() }
                                 FjordValg { startSkjold(steg == Tilstand.SERVER, it) }
                                 androidx.compose.material3.TextButton(onClick = {
                                     Domene.velg(kontekst as? android.app.Activity, Domene.hent(kontekst)) { }
@@ -333,7 +333,7 @@ fun InnloggingSkjerm() {
                                 Felt(Icons.Filled.Lock, "Passord", passord, { passord = it }, feil != null, hemmelig = true) { fortsett() }
                             }
                             else -> {
-                                SkjoldKnapp("Logg inn med Skjold", laster = skjoldJobb != null) { skjoldTrykk() }
+                                SkjoldKnapp("Logg inn med Skjold", innlogging = true, laster = skjoldJobb != null) { skjoldTrykk() }
                                 FjordValg { startSkjold(steg == Tilstand.SERVER, it) }
                                 androidx.compose.material3.TextButton(onClick = {
                                     Domene.velg(kontekst as? android.app.Activity, Domene.hent(kontekst)) { }
@@ -440,8 +440,8 @@ private fun KodePanel(kode: OppsettKode?, kontekst: android.content.Context, avb
 }
 
 @Composable
-fun SkjoldKnapp(tekst: String, laster: Boolean = false, handling: () -> Unit) {
-    Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).background(gullFlate, CircleShape).trykk { if (!laster) handling() }, contentAlignment = Alignment.Center) {
+fun SkjoldKnapp(tekst: String, laster: Boolean = false, innlogging: Boolean = false, handling: () -> Unit) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).background(if (innlogging) gullFlate else SolidColor(Color.White), CircleShape).trykk { if (!laster) handling() }, contentAlignment = Alignment.Center) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (laster) CircularProgressIndicator(Modifier.size(16.dp), color = T.paGull, strokeWidth = 2.dp) else SkjoldMerke(16.dp, T.paGull)
             Text(tekst, style = sora(16.sp, FontWeight.SemiBold, T.paGull))

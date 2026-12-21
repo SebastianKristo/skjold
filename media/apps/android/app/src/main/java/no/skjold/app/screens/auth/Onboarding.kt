@@ -650,7 +650,7 @@ fun OnboardingPrimaryButton(
             .fillMaxWidth()
             .heightIn(min = 50.dp)
             .clip(CircleShape)
-            .background(Color(0xFFF0C46A).copy(alpha = if (enabled) 1f else 0.5f))
+            .background(Color.White.copy(alpha = if (enabled) 1f else 0.5f))
             .trykkbar(enabled = enabled && !loading, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

@@ -162,20 +162,20 @@ fun Innlogging(ytreFeil: String? = null, onInne: (Okt) -> Unit) {
                             Text(feil!!, color = f.danger, style = H.liten)
                         }
                         Box(
-                            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(50)).background(f.ink).clickable(enabled = !venter) { logg() },
+                            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(50)).background(Color.White).clickable(enabled = !venter) { logg() },
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (venter) CircularProgressIndicator(Modifier.size(22.dp), color = f.bg, strokeWidth = 2.dp)
-                            else Text("Logg inn", style = H.knapp.copy(fontSize = 15.sp), color = f.bg)
+                            if (venter) CircularProgressIndicator(Modifier.size(22.dp), color = Color.Black, strokeWidth = 2.dp)
+                            else Text("Logg inn", style = H.knapp.copy(fontSize = 15.sp), color = Color.Black)
                         }
                         if (skjoldMulig || ikkeSattOpp) Box(
-                            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(50)).border(1.dp, f.line, RoundedCornerShape(50)).clickable(enabled = !venter) {
+                            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(50)).background(if (ikkeSattOpp) Color.White else f.gold).clickable(enabled = !venter) {
                                 feil = null
                                 if (ikkeSattOpp) apne(android.net.Uri.parse((no.kristo.felles.nett.ServerAdresse.normaliser(server) ?: server).trimEnd('/') + "/login"))
                                 else runCatching { apne(SkjoldInn.start(ctx, server)) }.onFailure { feil = it.message }
                             },
                             contentAlignment = Alignment.Center,
-                        ) { Text(if (ikkeSattOpp) "Sett opp med Skjold" else "Logg inn med Skjold", style = H.knapp.copy(fontSize = 15.sp), color = f.ink) }
+                        ) { Text(if (ikkeSattOpp) "Sett opp med Skjold" else "Logg inn med Skjold", style = H.knapp.copy(fontSize = 15.sp), color = Color.Black) }
                         if (skjoldMulig && !ikkeSattOpp) FjordValg { metode ->
                             runCatching { apne(SkjoldInn.start(ctx, server).buildUpon().appendQueryParameter("metode", metode).build()) }.onFailure { feil = it.message }
                         }

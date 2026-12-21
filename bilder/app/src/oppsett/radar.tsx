@@ -19,7 +19,6 @@ import {
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { Pressable } from '../components/Trykk';
 import { autoTap } from '../haptikk';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { SkjoldLoginKnapp } from '../components/SkjoldLoginKnapp';
@@ -324,8 +323,8 @@ export function RFeil({ melding }: { melding?: string | null }) {
 
 // skjold / skjold-sekundaer: den felles «Logg inn med Skjold»-knappen (components/SkjoldLoginKnapp.tsx)
 type Variant = 'hoved' | 'sekundaer' | 'skjold' | 'skjold-sekundaer';
-/** Knappene: hoved (gradient i gull og aksent), sekundær (glass) og «Logg inn med Skjold» (gull, med merket). */
-export function RKnapp({ tittel, onPress, opptatt, deaktivert, variant = 'hoved', aksent, ikon, hint }: {
+/** Knappene: hoved (hvit), sekundær (glass) og «Logg inn med Skjold» (gull, med merket). */
+export function RKnapp({ tittel, onPress, opptatt, deaktivert, variant = 'hoved', ikon, hint }: {
   tittel: string; onPress: () => void; opptatt?: boolean; deaktivert?: boolean; variant?: Variant; aksent: string; ikon?: RIkonNavn; hint?: string;
 }) {
   if (variant === 'skjold' || variant === 'skjold-sekundaer') {
@@ -344,7 +343,7 @@ export function RKnapp({ tittel, onPress, opptatt, deaktivert, variant = 'hoved'
     <Pressable onPress={onPress} disabled={av} accessibilityRole="button" accessibilityLabel={tittel} accessibilityHint={hint} accessibilityState={{ disabled: !!av, busy: !!opptatt }}
       style={({ pressed }) => [{ opacity: deaktivert ? 0.45 : 1 }, pressed && { transform: [{ scale: 0.98 }], opacity: 0.9 }]}>
       {variant === 'hoved' ? (
-        <LinearGradient colors={[R.gull, aksent]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.knapp}>{innhold}</LinearGradient>
+        <View style={[s.knapp, { backgroundColor: '#fff' }]}>{innhold}</View>
       ) : (
         <View style={[s.knapp, s.knappGlass]}>{innhold}</View>
       )}
