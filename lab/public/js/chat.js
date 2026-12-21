@@ -318,7 +318,7 @@ function msgsHtml() {
     const sec = meta.ms ? `${(meta.ms / 1000).toFixed(1).replace('.', ',')} s` : '';
     const st = meta.glimt || tool.length ? [meta.stopped ? 'Stoppet' : '', `Verktøy${sec ? ` · ${sec}` : ''}`, meta.source && meta.source !== 'Glimt' ? meta.source : '', meta.cached ? 'Fra cachen' : ''].filter(Boolean).join(' · ') // prompt 59: Stoppet / svar-cachen
       : [meta.stopped ? 'Stoppet' : '', autoWhy41(meta), meta.tokensPerSec ? `${String(meta.tokensPerSec).replace('.', ',')} tok/s` : '', sec].filter(Boolean).join(' · ');
-    const who = meta.glimt ? 'GLIMT' : `GLIMT · ${(meta.auto?.modelName ?? mName(meta.auto?.model || meta.model || C.chat?.model || '')).toUpperCase()}`;
+    const who = meta.model === 'Glimt' && meta.web ? 'GLIMT · NETTSØK' : meta.glimt ? 'GLIMT' : `GLIMT · ${(meta.auto?.modelName ?? mName(meta.auto?.model || meta.model || C.chat?.model || '')).toUpperCase()}`;
     const pu = i > 0 && msgs[i - 1]?.role === 'user' ? i - 1 : -1; // prompt 50: bildet svaret leste, som liten miniatyr + filnavn
     return `<div class="ch-a"><div class="ch-ah"><span class="ch-lab">${glimt(22, 'klar')}${esc(who)}</span>${pu >= 0 ? filePills50(msgs[pu], pu) : ''}${tool.map((u) => `<span class="ch-used ch-tool">${esc(u)}</span>`).join('')}${used.map((u) => `<span class="ch-used">Brukte <span data-no-i18n>${esc(u)}</span></span>`).join('')}</div>
       ${(() => { const th = thinkOf52(m); return th ? thinkHtml52({ key, steps: th.steps, s: th.s, source: th.source, open: !!C.thOpen?.[key] }) : ''; })()}<div class="ch-md" data-no-i18n>${md(m.content)}</div>${factsHtml41(meta.facts)}${meta.card ? `<div class="ch-card">${cardHtml(meta.card)}</div>` : ''}${meta.s62done ? schedDone62Html(meta.s62done) : ''}${i === lastA && !busyHere ? choices60Html(meta, i) : ''}${meta.error ? `<div class="ch-errl">${esc(meta.error)}</div>` : ''}${finansBtn50(meta, `${C.cur}:${i}`, C.fin50?.[`${C.cur}:${i}`])}${readWith50(meta)}
@@ -554,7 +554,9 @@ async function sendInner(text, opt = {}) {
   if (!t && opt.editFrom == null) return;
   if (C.att.some((a) => a.up)) { toast('Vent til vedleggene er lastet opp'); return; }
   // Prompt 60: valgknapp (opt.choice60) og korte oppfølgere etter et Glimt-svar («og i Bergen?», «den første») går også til Glimt.
-  if (opt.editFrom == null && !opt.history && !opt.noTool && !C.att.length && (opt.choice60 || looksLikeTool(t) || followsGlimt60(C.chat?.messages, t)) && await sendTool(t, { choice: opt.choice60?.setId ? opt.choice60 : null })) return;
+  // En ny forespørsel om statsråder skal gå til kildesøket selv rett etter et verktøysvar.
+  const ministerSporsmal = /^hvem\s+(er|ble|har blitt)\b/i.test(t) && /minister(?:en)?\b/i.test(t) && /\b(norge|norges|norsk[ea]?)\b/i.test(t);
+  if (opt.editFrom == null && !opt.history && !opt.noTool && !C.att.length && !ministerSporsmal && (opt.choice60 || looksLikeTool(t) || followsGlimt60(C.chat?.messages, t)) && await sendTool(t, { choice: opt.choice60?.setId ? opt.choice60 : null })) return;
   const model = curModelId();
   if (!model) { toast('Ingen modell er tilgjengelig'); return; }
   // En samtale som bare finnes lokalt (bare Glimt-svar så langt) blir en ny samtale på serveren nå.
@@ -611,7 +613,7 @@ async function sendTool(t, o60 = {}) {
     let raf = 0;
     const live = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paintStream(); }); };
     conv60 = chatConv60(C.cur);
-    s59 = await agentStream59(t, 'chat', {}, { signal: ctl.signal, conversationId: conv60, conversationKind: 'chat', choice: o60.choice ?? null,
+    s59 = await agentStream59(t, 'chat', {}, { signal: ctl.signal, conversationId: conv60, conversationKind: 'chat', choice: o60.choice ?? null, webSearch: C.web,
       onStatus: (st) => { if (C.busy?.ctl === ctl) { C.busy.status59 = st.text; live(); } },
       onToken: (all) => { if (C.busy?.ctl === ctl) { C.busy.text = all; live(); } } });
   } catch (e) {
@@ -627,6 +629,8 @@ async function sendTool(t, o60 = {}) {
     if (e.status === 429) { C.chat = before.chat; C.inp = before.inp; toast(e.message); return true; }
     C.chat = before.chat; return false; // feil i Glimt-motoren: til språkmodellen som før (ingen ny kjøring som kan gjenta en handling)
   }
+  // Eldre /assist kan ikke garantere at nettsøk er slått av.
+  if (!s59 && !C.web) { C.busy = null; C.chat = before.chat; return false; }
   if (s59) {
     a = fromAgent59(s59, t);
     // Lagre svaret i samtalen på serveren (som /api/assist gjorde), så det også vises i appene. Feil her stopper ikke svaret.
