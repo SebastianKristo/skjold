@@ -2,7 +2,7 @@ import { useContentWidth } from '../../../src/components/Shell';
 import { BrowseTile, tileColor } from '../../../src/components/BrowseTile';
 import { TapPressable } from '../../../src/components/ui';
 import { useCallback, useEffect, useState } from 'react';
-import { AppState, Keyboard, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { AppState, Keyboard, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
@@ -37,9 +37,7 @@ export default function Search() {
   // Web og Mac: søkefeltet ligger i toppen (Shell) og sender teksten hit som ?q=.
   const wideScreen = useIsWide();
   const topBar = wideScreen && !NATIVE_TABS;
-  // iPhone: feltet i systemets navigasjonslinje. iPad: fanene ligger øverst og dekker den linja,
-  // så der står feltet øverst på siden i stedet.
-  // Søkefeltet ligger alltid i siden (ikke i systemlinja): der ble det for bredt og havnet i «•••»-menyen.
+  const iphone = Platform.OS === 'ios' && !Platform.isPad;
   const inNav = false;
   const params = useLocalSearchParams<{ q?: string; addTo?: string }>();
   // «Legg til sanger» fra en spilleliste: trykk på en sang for å legge den i lista.
@@ -95,7 +93,6 @@ export default function Search() {
     rememberItem(it);
     rememberQuery(q);
   };
-  // Søkefeltet: på iPhone i systemets navigasjonslinje (helt øverst), ellers øverst på siden.
   const fieldEl = (
     <SearchField
       value={q}
@@ -104,9 +101,10 @@ export default function Search() {
       onFocus={() => { setFocused(true); void syncRecent(); }}
       onSubmit={() => rememberQuery(q)}
       placeholder="Hva vil du høre på?"
-      onRecognize={() => router.push('/recognize')}
-      ring
-      height={inNav ? 44 : 52}
+      onRecognize={iphone ? undefined : () => router.push('/recognize')}
+      onCancel={iphone ? () => { setQ(''); typedQuery(''); Keyboard.dismiss(); } : undefined}
+      ring={!iphone}
+      height={iphone || inNav ? 44 : 52}
     />
   );
 
@@ -136,6 +134,13 @@ export default function Search() {
         </Pressable>
       )}
 
+      {iphone && active && !q && (
+        <Pressable onPress={() => router.push('/recognize')} accessibilityRole="button"
+          style={{ alignSelf: 'flex-start', minHeight: 44, marginHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Icon name="waves" size={20} color={colors.accent} />
+          <T weight="semibold" size={14}>Hvilken sang er dette?</T>
+        </Pressable>
+      )}
       {addTo ? (
         <View style={s.addBanner}>
           <Icon name="plusCircle" size={20} color={colors.accent} />

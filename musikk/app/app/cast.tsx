@@ -1,4 +1,4 @@
-import { useLyrionPaNettet } from '../src/cast/LyrionPaNettet';
+import { LyrionPaNettet, useLyrionPaNettet } from '../src/cast/LyrionPaNettet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, AppState, BackHandler, PanResponder, Animated, Easing, Platform, ScrollView, StyleSheet, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
@@ -223,7 +223,7 @@ export default function Cast() {
   const [søker, setSøker] = useState(false);
   const søkPåNytt = async () => {
     setSøker(true);
-    if (LAN_SOK) lan.reload();
+    if (LAN_SOK) { lan.reload(); if (direkte.url) direkte.reload(); }
     try { await api.outputsSok(); } catch { /* lista viser det som finnes */ }
     finally { setSøker(false); list.reload(); }
   };
@@ -316,6 +316,7 @@ export default function Cast() {
           <T size={13} color="rgba(255,255,255,0.6)">Leter …</T>
         </View>
       ) : null}
+      {LAN_SOK && <LyrionPaNettet sok={direkte} />}
       {Platform.OS === 'ios' && LAN_SOK && !leter && !lokale.length && !outputs.some(o => o.connected) ? (
         <T size={13} color="rgba(255,255,255,0.75)">På samme Wi-Fi? Gi Musikk tilgang til Lokalt nettverk i Innstillinger og velg «Søk på nytt».</T>
       ) : null}

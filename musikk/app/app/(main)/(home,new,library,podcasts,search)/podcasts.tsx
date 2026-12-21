@@ -14,6 +14,7 @@ import { AndroidTopBarVisible, useContentWidth } from '../../../src/components/S
 import { podkastKort } from '../../../src/brettLayout';
 import { ErrorView, Loading, SectionHeader, T } from '../../../src/components/ui';
 import { colors, fonts } from '../../../src/theme';
+import { PodcastYear } from '../../../src/components/PodcastRecap';
 import { RadioView } from '../../../src/components/Radio';
 
 const android = Platform.OS === 'android';
@@ -170,6 +171,7 @@ export default function Podcasts() {
               </ScrollView>
             </>
           ) : null}
+          {d?.recap && <PodcastYear data={d.recap} />}
           {d?.inProgress.length ? (
             <>
               <SectionHeader title="Fortsett å spille" />

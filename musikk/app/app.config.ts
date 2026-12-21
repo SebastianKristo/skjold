@@ -48,7 +48,7 @@ const config: ExpoConfig = {
   name: 'Skjold Musikk',
   slug: 'skjold-klang',
   scheme: 'skjoldklang',
-  version: '0.3.49',
+  version: '0.3.50',
   extra: { musikkFcm: !!process.env.MUSIKK_GOOGLE_SERVICES_FILE },
   orientation: 'default',
   icon: './assets/icon.png',
@@ -71,7 +71,7 @@ const config: ExpoConfig = {
       NSLocalNetworkUsageDescription: 'Skjold Musikk finner musikkserveren din, Skjold-enhetene, UPnP-radioer og Lyrion-spillerne på nettet du er på, så du kan spille på dem.',
       // Skjold-enhetene (_kipultamp._tcp, port 8765) og Lyrion (_slimhttp._tcp) på nettet telefonen er på (modules/klang-lan).
       // Chromecast-tjenestene legges til av react-native-google-cast.
-      NSBonjourServices: ['_kipultamp._tcp', '_slimhttp._tcp'],
+      NSBonjourServices: ['_kipultamp._tcp', '_slimhttp._tcp', '_http._tcp'],
       ITSAppUsesNonExemptEncryption: false,
       CFBundleDisplayName: KORT_NAVN,
       // De andre Skjold-appene, så appvelgeren kan åpne dem (medSkjoldQueries over).

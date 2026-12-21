@@ -15,3 +15,11 @@ export function lyrionAdresse(tekst: string): string | null {
     return url.origin;
   } catch { return null; }
 }
+
+// På samme maskin som Musikk kan Lyrion nås på standardporten uten UDP.
+export function lokalLyrionVert(server: string) {
+  const lokal = lyrionAdresse(server);
+  if (!lokal) return null;
+  const host = new URL(lokal).hostname.replace(/^\[|\]$/g, '');
+  return { host, port: 9000 };
+}

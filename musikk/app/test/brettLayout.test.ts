@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { podkastKort, koOvergang, podkastOmslag, panelRom, androidFaneSti, androidLayout, faneVisning, quickGrid } from '../src/brettLayout.ts';
+import { lukkVedSveip, podkastKort, koOvergang, podkastOmslag, panelRom, androidFaneSti, androidLayout, faneVisning, quickGrid } from '../src/brettLayout.ts';
 
 test('Fold viser to kompakte rader på innsiden og 3 × 3 på fronten', () => {
   for (const [width, columns] of [[320, 3], [411, 3], [599, 3], [600, 4], [750, 5], [832, 6], [899, 6]] as const) {
@@ -72,7 +72,14 @@ test('Ytterskjerm og vanlig mobil beholder flytende faner ved rotasjon', () => {
 
 test('Køovergangen lander i minispilleren på iPhone og Android', () => {
   for (const [w, h, innhold, omslag, senter] of [[402, 874, 874, 354, 260], [360, 800, 800, 312, 236], [320, 568, 730, 248, 192]]) {
-    const k = koOvergang(w, h, innhold, omslag, senter);
+    const rad = w === 402 ? 126 : 92;
+    const k = koOvergang(w, h, innhold, omslag, senter, rad);
+    assert.equal(k.skille - k.koStopp, rad);
+    assert.ok(k.slutt <= k.koStopp);
+    for (const andel of [0, 0.25, 0.5, 0.75, 1]) {
+      const nedreKant = senter + k.y * andel + omslag / 2 * (1 + (k.skala - 1) * andel);
+      assert.ok(nedreKant <= senter + omslag / 2 + 0.001);
+    }
     assert.equal(k.start, innhold - h);
     assert.ok(k.start < k.slutt && k.slutt < k.skille);
     assert.equal(w / 2 + k.x, 40);
@@ -91,4 +98,12 @@ test('Podkastkort på Fold bruker innholdsbredden og beholder ytterskjermen', ()
     assert.ok(cardW * 2 + 14 + 32 <= contentWidth);
     assert.ok(contW <= 360);
   }
+});
+
+test('minispilleren lukkes med et langt eller raskt sveip til venstre', () => {
+  assert.equal(lukkVedSveip(-130, 10, 0, 360), true);
+  assert.equal(lukkVedSveip(-60, 2, -1, 540), true);
+  assert.equal(lukkVedSveip(-60, 2, 0, 360), false);
+  assert.equal(lukkVedSveip(160, 0, 1, 360), false);
+  assert.equal(lukkVedSveip(-150, 140, -1, 360), false);
 });

@@ -8,9 +8,10 @@ import { shareItem } from '../share';
 import { openAddToPlaylist } from '../addToPlaylist';
 import { NATIVE_TABS } from '../nav';
 import { useBottomInset, useMainWidth } from './Shell';
+import { flytendeBredde, fanefarger } from './FlytendeFaner';
 import { Platform } from 'react-native';
 const HOVER_SELECT = Platform.OS === 'web';
-import { ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Share, StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api';
@@ -23,14 +24,14 @@ import { colors } from '../theme';
 import type { Album, Playlist, Track } from '../types';
 import { Backdrop } from './Backdrop';
 import { Glass } from './Glass';
-import { Icon, type IconName } from './Icon';
+import { Icon } from './Icon';
 import { showMenu } from './Menu';
 import { Screen } from './Screen';
 import { TrackRow } from './media';
 import { Inn, SkjelettRader } from './Bevegelse';
 import { OfflineButton } from './OfflineButton';
 import type { CollectionKind } from '../offline';
-import { Cover, ErrorView, SourceBadge, T, noteScroll } from './ui';
+import { Cover, ErrorView, SourceBadge, T } from './ui';
 
 /** «2 t 8 min» / «41 min». */
 export function longDuration(ms?: number) {
@@ -198,17 +199,38 @@ export function TrackListScreen({
     });
 
   // Bare når noe er valgt: «Velg alle · 0 av N valgt» øverst i lista viser at du er i valgmodus.
-  const bar = picked.size ? (
+  const androidValg = Platform.OS === 'android' && picked.size > 0;
+  const smal = mainW < 355;
+  const leggIKo = () => { tap(); pickedTracks().forEach((x) => player.addToQueue(x)); stopSelecting(); };
+  const leggIListe = () => { const x = pickedTracks(); if (x.length) { openAddToPlaylist(x); stopSelecting(); } };
+  const bar = androidValg ? (
+    <View style={{ marginBottom: shellBottom + 8, marginTop: 8, marginLeft: insets.left, marginRight: insets.right }}>
+      <View style={s.m3Valg}>
+        <Pressable onPress={stopSelecting} style={s.m3Lukk} accessibilityRole="button" accessibilityLabel="Avbryt valg">
+          <Icon name="close" size={20} strokeWidth={2.6} />
+        </Pressable>
+        <T weight="bold" size={15} numberOfLines={1} adjustsFontSizeToFit style={{ flex: 1, marginLeft: 6 }}>{picked.size} valgt</T>
+        <Pressable onPress={leggIKo} style={[s.m3Ko, smal && { width: 48 }]} accessibilityRole="button" accessibilityLabel="Legg i kø">
+          <Icon name="queue" size={19} color="#FFCEC6" />
+          {!smal && <T weight="bold" size={14} color="#FFCEC6">Kø</T>}
+        </Pressable>
+        <Pressable onPress={leggIListe} style={[s.m3Liste, smal && { width: 109 }]} accessibilityRole="button" accessibilityLabel="Legg til i spilleliste">
+          <Icon name="plus" size={18} color={colors.bgDeep} strokeWidth={2.6} />
+          <T weight="bold" size={14} numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1 }} color={colors.bgDeep}>Spilleliste</T>
+        </Pressable>
+      </View>
+    </View>
+  ) : picked.size ? (
     <View pointerEvents="box-none" style={[s.selectWrap, { bottom: NATIVE_TABS ? insets.bottom + 114 : shellBottom + 12 }]}>
       <Glass radius={24} tint="rgba(26,26,26,0.92)" style={s.selectBar}>
         <Pressable onPress={stopSelecting} hitSlop={8} style={s.selectX} accessibilityRole="button" accessibilityLabel="Avbryt valg">
           <Icon name="close" size={17} />
         </Pressable>
         <T weight="bold" size={15} numberOfLines={1} style={{ flex: 1 }}>{picked.size} {picked.size === 1 ? 'sang' : 'sanger'}</T>
-        <Pressable onPress={() => { tap(); pickedTracks().forEach((x) => player.addToQueue(x)); stopSelecting(); }} style={s.selectX} accessibilityRole="button" accessibilityLabel="Legg i kø">
+        <Pressable onPress={leggIKo} style={s.selectX} accessibilityRole="button" accessibilityLabel="Legg i kø">
           <Icon name="queue" size={18} />
         </Pressable>
-        <Pressable onPress={() => { const x = pickedTracks(); if (x.length) { openAddToPlaylist(x); stopSelecting(); } }} style={[s.selectBtn, s.selectPrimary]} accessibilityRole="button">
+        <Pressable onPress={leggIListe} style={[s.selectBtn, s.selectPrimary]} accessibilityRole="button">
           <Icon name="plus" size={17} color={colors.bgDeep} strokeWidth={2.6} />
           <T weight="bold" size={14} color={colors.bgDeep}>Spilleliste</T>
         </Pressable>
@@ -218,7 +240,7 @@ export function TrackListScreen({
 
   return (
     <View style={{ flex: 1 }}>
-    <Screen back={back} bleed>
+    <Screen back={back} bleed bottomReserved={androidValg}>
       <Backdrop coverId={coverId ?? covers[0]} seed={seed} height={insets.top + coverSize + 260} />
       <View style={{ paddingTop: insets.top + (back ? 64 : 4) }}>
         {/* Skjelett i formen til sanglista mens den lastes; radene toner inn når de kommer. */}
@@ -330,13 +352,6 @@ export function TrackListScreen({
           </View>
         ) : null}
 
-        {/* Velg sanger: hold inne en sang (eller ⋯ → Velg sanger). Spill neste / Legg i kø ligger i ⋯. */}
-        {title && !wide && ownerOnPress ? (
-          <ScrollView onScroll={noteScroll} scrollEventThrottle={50} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.pills}>
-            <Pill icon="person" label="Artisten" onPress={ownerOnPress} />
-          </ScrollView>
-        ) : null}
-
         {showResume && session ? (
           <Pressable onPress={resume} style={({ pressed }) => [s.resume, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel={`Fortsett med ${session.title}`}>
             <View style={s.resumeIcon}><Icon name="play" size={16} color={colors.bgDeep} /></View>
@@ -419,17 +434,6 @@ function Check({ on }: { on: boolean }) {
   );
 }
 
-function Pill({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
-  return (
-    <Glass interactive radius={20}>
-      <Pressable onPress={onPress} style={s.pill} accessibilityRole="button">
-        <View><Icon name={icon} size={16} /></View>
-        <T weight="semibold" size={14}>{label}</T>
-      </Pressable>
-    </Glass>
-  );
-}
-
 /** Albumside: artisten som «eier», år og nummererte spor. */
 export function goArtist(artistId?: string) {
   return artistId ? () => go(`/artist/${encodeURIComponent(artistId)}`) : undefined;
@@ -443,7 +447,6 @@ const s = StyleSheet.create({
   meta: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 22, marginTop: 14 },
   play: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
-  pills: { gap: 10, paddingHorizontal: 20, paddingTop: 18, paddingBottom: 6 },
   wideHead: { flexDirection: 'row', gap: 32, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 20, alignItems: 'flex-end' },
   roundBtn: { width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
   playWide: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 48, paddingHorizontal: 34, borderRadius: 24, backgroundColor: '#FFFFFF' },
@@ -456,10 +459,13 @@ const s = StyleSheet.create({
   colHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 8, marginBottom: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.12)' },
   sortRow: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 16, paddingBottom: 4 },
   sortPill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.08)' },
+  m3Valg: { ...flytendeBredde, flexDirection: 'row', alignItems: 'center', gap: 3, padding: 5, borderRadius: 30, backgroundColor: fanefarger.markert },
+  m3Lukk: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: '#4B302E' },
+  m3Ko: { width: 74, height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, backgroundColor: '#663932', borderRadius: 24, borderTopRightRadius: 7, borderBottomRightRadius: 7 },
+  m3Liste: { width: 126, height: 48, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: colors.accent, borderRadius: 24, borderTopLeftRadius: 7, borderBottomLeftRadius: 7 },
   selectWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center', paddingHorizontal: 12 },
   selectBar: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 6, alignSelf: 'stretch', maxWidth: 520, width: '100%' },
   selectX: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center' },
   selectBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.12)' },
   selectPrimary: { backgroundColor: colors.accent },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 16 },
 });

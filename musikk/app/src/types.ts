@@ -179,7 +179,18 @@ export interface PodcastFeed extends PodcastShow {
   progress: Record<string, EpisodeProgress>;
 }
 
+export interface PodcastRecap {
+  year: number;
+  seconds: number;
+  episodes: number;
+  finishedDays: number;
+  showCount: number;
+  top: { title: string; image?: string | null; seconds: number; episodes: number; peakMonth: number }[];
+  categories: { name: string; count: number }[];
+}
+
 export interface PodcastHome {
+  recap?: PodcastRecap | null;
   shows: PodcastShow[];
   latest: PodcastEpisode[];
   inProgress: PodcastEpisode[];

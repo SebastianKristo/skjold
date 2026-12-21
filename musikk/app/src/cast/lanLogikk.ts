@@ -77,7 +77,10 @@ const SKJOLD_NAVN: Record<string, string> = { generisk: 'Skjold Generisk', gener
 export async function utgangerPaNettet(fetchImpl: FetchLike, tjenester: Tjeneste[], udp: UdpLyrion[], ms = 2500, direkteAdresse?: string): Promise<Output[]> {
   const lyrioner = new Set<string>();
   if (direkteAdresse) lyrioner.add(direkteAdresse);
-  for (const t of tjenester) if (t.type.startsWith(LYRION_MDNS)) lyrioner.add(`http://${vert(t.host)}:${t.port}`);
+  for (const t of tjenester) {
+    const web = t.type.startsWith('_http._tcp') && /lyrion|squeezebox|logitech media server|slimserver/i.test(t.name);
+    if (web || t.type.startsWith(LYRION_MDNS)) lyrioner.add(`http://${vert(t.host)}:${t.port}`);
+  }
   for (const u of udp) lyrioner.add(`http://${vert(u.host)}:${u.port}`);
 
   // Skjold-enhetene: navn, rom og hvilken Lyrion-spiller de er.
@@ -169,6 +172,12 @@ export function delOpp(hjemme: Output[], lokale: Output[]): { lokale: Output[]; 
 
 export const produktNavn = (p?: string) => (p ? SKJOLD_NAVN[p.toLowerCase()] ?? `Skjold ${p}` : 'Skjold');
 
+// Bare egne signerte musikkstrømmer har serverens MP3-reserve.
+function mp3Reserve(url: string) {
+  if (!/^https?:\/\/[^/]+\/api\/stream\//.test(url)) return url;
+  return url.replace(/([?&])lms=1(?=&|$)/, '$1dlna=mp3');
+}
+
 /**
  * Styr en Lyrion-spiller på dette nettet direkte (samme som serverens Lyrion-klasse i musikk/server/src/outputs.ts):
  * husk hva spilleren holdt på med, spill sangen du står på med én gang og legg resten av køen inn etterpå.
@@ -177,7 +186,9 @@ export class LokalLyrion {
   private generation = new Map<string, number>();
   private beforeCast = new Map<string, { wasPlaying: boolean; saved: boolean }>();
   private fetchImpl: FetchLike;
-  constructor(fetchImpl: FetchLike) {
+  private vent: () => Promise<void>;
+  constructor(fetchImpl: FetchLike, vent = () => new Promise<void>(resolve => setTimeout(resolve, 500))) {
+    this.vent = vent;
     this.fetchImpl = fetchImpl;
   }
   private savedName = (p: string) => `skjold-for-cast-${p.replace(/[^a-z0-9]/gi, '')}`;
@@ -188,6 +199,9 @@ export class LokalLyrion {
     if (!o) throw new Error('Ukjent enhet');
     if (!items.length) throw new Error('Ingen sanger');
     const { lyrion, player } = o;
+    const gen = (this.generation.get(player) ?? 0) + 1;
+    this.generation.set(player, gen);
+    const aktiv = () => this.generation.get(player) === gen;
     if (!this.beforeCast.has(player)) {
       try {
         const st = await this.rpc<{ mode?: string; playlist_tracks?: number | string }>(lyrion, player, ['status', '-', 1]);
@@ -198,12 +212,45 @@ export class LokalLyrion {
         this.beforeCast.set(player, { wasPlaying: false, saved: false });
       }
     }
-    const gen = (this.generation.get(player) ?? 0) + 1;
-    this.generation.set(player, gen);
-    await this.rpc(lyrion, player, ['playlist', 'play', items[0].url, items[0].title]);
-    if (startSec > 3) {
-      setTimeout(() => { if (this.generation.get(player) === gen) this.rpc(lyrion, player, ['time', Math.floor(startSec)]).catch(() => undefined); }, 700);
+    if (!aktiv()) return { base: 0 };
+    // LMS kvitterer før spilleren har hentet lyd. Hold resten av køen tilbake
+    // til klokka faktisk går. Vent også med spoling så den ikke gir falskt treff.
+    const start = async (url: string) => {
+      await this.rpc(lyrion, player, ['playlist', 'play', url, items[0].title]);
+      let sist: number | undefined;
+      let vekket = false;
+      for (let i = 0; i < 16 && aktiv(); i++) {
+        await this.vent();
+        if (!aktiv()) return false;
+        const st = await this.rpc<{mode?: string; time?: number; power?: number}>(lyrion, player, ['status', '-', 1]);
+        if (!aktiv()) return false;
+        if (st.mode === 'play') {
+          const tid = Number(st.time);
+          if (sist != null && tid > sist) return true;
+          sist = tid;
+        } else {
+          sist = undefined;
+          if (!vekket && i >= 1 && (st.mode === 'pause' || Number(st.power) === 0)) {
+            vekket = true;
+            if (Number(st.power) === 0) await this.rpc(lyrion, player, ['power', 1]);
+            if (aktiv()) await this.rpc(lyrion, player, ['pause', 0]);
+          }
+        }
+      }
+      return false;
+    };
+    let spiller = await start(items[0].url);
+    const reserve = mp3Reserve(items[0].url);
+    if (!spiller && aktiv() && reserve !== items[0].url) {
+      spiller = await start(reserve);
+      items = items.map(it => ({ ...it, url: mp3Reserve(it.url) }));
     }
+    if (!aktiv()) return { base: 0 };
+    if (!spiller) {
+      await this.rpc(lyrion, player, ['stop']).catch(() => undefined);
+      throw Error('Lyrion startet ikke avspillingen. Sjekk at Lyrion og radioen når Musikk-serveren.');
+    }
+    if (startSec > 3) await this.rpc(lyrion, player, ['time', Math.floor(startSec)]).catch(() => undefined);
     void (async () => {
       for (const it of items.slice(1)) {
         if (this.generation.get(player) !== gen) return;
@@ -232,7 +279,9 @@ export class LokalLyrion {
       case 'seek': return this.rpc(lyrion, player, ['time', value ?? 0]);
       case 'volume': return this.rpc(lyrion, player, ['mixer', 'volume', Math.round(Math.max(0, Math.min(100, value ?? 50)))]);
       case 'index': return this.rpc(lyrion, player, ['playlist', 'index', value ?? 0]);
-      case 'stop': return this.rpc(lyrion, player, ['stop']);
+      case 'stop':
+        this.generation.set(player, (this.generation.get(player) ?? 0) + 1);
+        return this.rpc(lyrion, player, ['stop']);
       case 'release': return this.release(lyrion, player);
       default: throw new Error(`Ukjent handling: ${action}`);
     }

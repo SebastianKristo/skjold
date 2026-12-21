@@ -1,3 +1,4 @@
+import { SveipbarMini } from './SveipbarMini';
 import { StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
 import { select, success, tap, thud } from '../haptics';
@@ -18,17 +19,19 @@ export function AccessoryPlayer() {
   if (!t) return null;
   const inline = placement === 'inline';
   return (
-    <View style={s.row}>
-      <Pressable style={s.main} onPress={() => router.push('/player')} accessibilityRole="button" accessibilityLabel={`Åpne spiller: ${t.title}`}>
-        <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={inline ? 28 : 34} rounded={inline ? 14 : 8} />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <T weight="semibold" size={inline ? 13 : 14} numberOfLines={1}>{t.title}</T>
-          {inline ? null : <T size={12} color={colors.textDim} numberOfLines={1}>{t.artist}</T>}
-        </View>
-      </Pressable>
-      <IconButton icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Spill av'} onPress={() => { tap(); void player.toggle(); }} />
-      {inline ? null : <IconButton icon="next" label="Neste" onPress={() => { tap(); void player.next(); }} />}
-    </View>
+    <SveipbarMini key={t.id} style={{ flex: 1 }}>
+      <View style={s.row}>
+        <Pressable style={s.main} onPress={() => router.push('/player')} accessibilityRole="button" accessibilityLabel={`Åpne spiller: ${t.title}`}>
+          <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={inline ? 28 : 34} rounded={inline ? 14 : 8} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <T weight="semibold" size={inline ? 13 : 14} numberOfLines={1}>{t.title}</T>
+            {inline ? null : <T size={12} color={colors.textDim} numberOfLines={1}>{t.artist}</T>}
+          </View>
+        </Pressable>
+        <IconButton icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Spill av'} onPress={() => { tap(); void player.toggle(); }} />
+        {inline ? null : <IconButton icon="next" label="Neste" onPress={() => { tap(); void player.next(); }} />}
+      </View>
+    </SveipbarMini>
   );
 }
 
