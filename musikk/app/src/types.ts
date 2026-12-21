@@ -195,6 +195,7 @@ export interface PodcastHome {
   latest: PodcastEpisode[];
   inProgress: PodcastEpisode[];
   /** Hvorfor Podme-podkastene mangler, hvis noe feilet. */
+  podmeShared?: boolean;
   podmeError?: string | null;
 }
 

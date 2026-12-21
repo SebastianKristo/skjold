@@ -3673,7 +3673,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   app.addHook('onClose', async () => radioOpptak.stoppAlle());
   if (deps.lyricsSchedule && radioOpptak.configured) setInterval(() => void radioOpptak.tikk().catch(() => undefined), 30_000).unref();
 
-  // ---------- Podme (bare for admin: det er ditt eget abonnement) ----------
+  // ---------- Podme (admin styrer kontoen og kan gi andre lyttetilgang) ----------
   let podmeClient: PodmeClient | null = null;
   const makePodme = () => {
     const email = db.getSetting('podmeEmail') ?? '';
@@ -3686,7 +3686,23 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       : null;
   };
   makePodme();
-  const podmeFor = (req: FastifyRequest) => (me(req).role === 'admin' ? podmeClient : null);
+  const podmeFor = (req: FastifyRequest) => {
+    const u = me(req);
+    return u.role === 'admin' || db.hasPodmeAccess(u.id) ? podmeClient : null;
+  };
+
+  app.put('/api/podme/access/:id', async (req) => {
+    requireAdmin(req);
+    const id = Number((req.params as { id: string }).id);
+    const { enabled, email } = (req.body ?? {}) as { enabled?: boolean; email?: string };
+    if (!Number.isSafeInteger(id) || typeof enabled !== 'boolean') throw new HttpError(400, 'Ugyldig valg');
+    const user = db.getUser(id);
+    if (!user) throw new HttpError(404, 'Fant ikke brukeren');
+    if (user.role === 'admin') throw new HttpError(400, 'Administratorer har allerede tilgang');
+    if (enabled && (!podmeClient || email !== db.getSetting('podmeEmail'))) throw new HttpError(409, 'Podme-kontoen er endret. Åpne innstillingene på nytt.');
+    db.setPodmeAccess(id, enabled);
+    return { ok: true };
+  });
   // Podme-feil får 4xx-koder, så appen viser meldingen (502/503/504 tolkes som «serveren er nede»).
   const podmeHttp = (err: unknown): never => {
     if (err instanceof PodmeError) throw new HttpError(err.status >= 500 || err.status === 401 ? 424 : err.status, `Podme: ${err.message}`);
@@ -3707,7 +3723,10 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
         error = (err as Error).message;
       }
     }
-    return { configured: Boolean(podmeClient), email: db.getSetting('podmeEmail') || null, loggedIn: Boolean(db.getSetting('podmeTokens')), error, username };
+    const users = db.listUsers().filter((u) => u.role === 'user').map((u) => ({
+      id: u.id, username: u.username, displayName: u.display_name, enabled: db.hasPodmeAccess(u.id),
+    }));
+    return { users, configured: Boolean(podmeClient), email: db.getSetting('podmeEmail') || null, loggedIn: Boolean(db.getSetting('podmeTokens')), error, username };
   });
 
   app.put('/api/podme', async (req) => {
@@ -3716,6 +3735,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     if (!b.email?.trim()) throw new HttpError(400, 'E-post mangler');
     const samePerson = b.email.trim() === db.getSetting('podmeEmail');
     if (!b.password && !samePerson) throw new HttpError(400, 'Passord mangler');
+    if (!samePerson) db.clearPodmeAccess();
     db.setSetting('podmeEmail', b.email.trim());
     if (b.password) db.setSetting('podmePassword', b.password);
     db.setSetting('podmeTokens', '');
@@ -3730,6 +3750,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
 
   app.delete('/api/podme', async (req) => {
     requireAdmin(req);
+    db.clearPodmeAccess();
     for (const k of ['podmeEmail', 'podmePassword', 'podmeTokens']) db.setSetting(k, '');
     podmeClient = null;
     return { ok: true };
@@ -3740,12 +3761,16 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const pm = podmeFor(req);
     if (!pm) throw new HttpError(404, 'Podme er ikke satt opp');
     const id = Number((req.params as { id: string }).id);
-    const src = await pm.audioSource(id).catch(podmeHttp);
+    const src = await pm.audioSource(id).catch((err) => {
+      if (me(req).role === 'admin') return podmeHttp(err);
+      throw new HttpError(424, 'Kunne ikke hente lyden fra Podme');
+    });
     if (!req.headers.range || /^bytes=0-/.test(String(req.headers.range))) req.log.info({ podme: id, kind: src.kind }, 'Podme-lyd');
     if (src.kind === 'hls') {
       // Mange småbiter: settes sammen til én fil første gang (tar noen sekunder), så spilleren kan hoppe i den.
       const fil = await podmeFil(join(config.dataDir, 'podme-lyd'), id, src.url).catch((e: Error) => {
         req.log.warn({ err: e }, 'Podme: fikk ikke satt sammen lyden');
+        if (me(req).role !== 'admin') throw new HttpError(424, 'Kunne ikke hente lyden fra Podme');
         throw new HttpError(502, `Fikk ikke hentet lyden fra Podme (${e.message})`);
       });
       reply.header('content-disposition', `attachment; filename="podme-${id}.m4a"`);
@@ -3834,13 +3859,29 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   const pFetch = deps.podcastFetch ?? lagTryggFetch();
   const feedOrNull = (url: string) => soft<PodcastFeed | null>(getFeed(url, pFetch).catch(() => null), 8000, null);
 
+  // Delte brukere følger podkaster lokalt. Podme-kontoens følgerliste og historikk er private.
+  const sharedFeed = async (pm: PodmeClient, feedUrl: string, pages = 3) => {
+    const id = podmeShowId(feedUrl);
+    if (!Number.isSafeInteger(id) || id <= 0 || feedUrl !== 'podme:' + id) throw new HttpError(400, 'Ugyldig Podme-podkast');
+    const episodes = await pm.episodes(id, pages).catch(() => { throw new HttpError(424, 'Kunne ikke hente podkasten fra Podme'); });
+    return {
+      feedUrl, provider: 'podme', title: episodes[0]?.podcastTitle || 'Podme', image: episodes[0]?.image,
+      episodes: episodes.map(({ progress: _p, ...e }) => e),
+    };
+  };
+
   app.get('/api/podcasts', async (req) => {
     const u = me(req);
-    const subs = db.podcastSubs(u.id);
+    const pm = podmeFor(req);
+    const shared = u.role !== 'admin' && pm !== null;
+    const subs = db.podcastSubs(u.id).filter((s) => !isPodme(s.feedUrl) || shared);
     const progress = db.podcastProgress(u.id);
-    const feeds = await Promise.all(subs.map((s) => feedOrNull(s.feedUrl)));
+    const feeds = await Promise.all(subs.map((s) => pm && isPodme(s.feedUrl)
+      ? soft<PodcastFeed | null>(sharedFeed(pm, s.feedUrl, 1).catch(() => null), 8000, null)
+      : feedOrNull(s.feedUrl)));
     const shows = subs.map((s, i) => ({
       ...s,
+      provider: isPodme(s.feedUrl) ? 'podme' : undefined,
       categories: feeds[i]?.categories,
       latestAt: feeds[i]?.episodes[0]?.publishedAt ?? null,
       unplayed: feeds[i]?.episodes.slice(0, 50).filter((e) => !progress[e.guid]?.completed).length ?? 0,
@@ -3858,8 +3899,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       .map(([guid, p]) => (allEpisodes.has(guid) ? { ...allEpisodes.get(guid)!, progress: p } : null))
       .filter(Boolean)
       .slice(0, 10);
-    const pm = podmeFor(req);
-    if (!pm) return { shows, latest, inProgress, recap: podcastRecap(db, u.id, shows) };
+    if (!pm || shared) return { shows, latest, inProgress, podmeShared: shared, recap: podcastRecap(db, u.id, shows) };
     let podmeError: string | null = null;
     const note = (err: Error) => { podmeError ??= err.message; return []; };
     // Først det som ikke kom fram til Podme sist, så «Fortsett å lytte» der stemmer.
@@ -3930,6 +3970,10 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       if (!pm) throw new HttpError(404, 'Podme er ikke satt opp');
       const id = podmeShowId(url);
       const u = me(req);
+      if (u.role !== 'admin') {
+        const feed = await sharedFeed(pm, url);
+        return { ...feed, subscribed: db.podcastSubs(u.id).some((s) => s.feedUrl === url), progress: db.podcastProgress(u.id, url) };
+      }
       await soft(pushPendingPodme(db, pm, u.id).catch(() => 0), 5000, 0);
       const [episodes, mine] = await Promise.all([pm.episodes(id).catch(podmeHttp), pm.myPodcasts().catch(() => [])]);
       const show = mine.find((s) => s.feedUrl === url);
@@ -3968,7 +4012,13 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     if (isPodme(feedUrl)) {
       const pm = podmeFor(req);
       if (!pm) throw new HttpError(404, 'Podme er ikke satt opp');
-      await pm.follow(podmeShowId(feedUrl), true).catch(podmeHttp);
+      const u = me(req);
+      if (u.role === 'admin') await pm.follow(podmeShowId(feedUrl), true).catch(podmeHttp);
+      else {
+        const feed = await sharedFeed(pm, feedUrl, 1);
+        if (!feed.episodes.length) throw new HttpError(404, 'Fant ingen episoder');
+        db.subscribePodcast(u.id, feed);
+      }
       return { ok: true };
     }
     let feed: PodcastFeed;
@@ -3985,7 +4035,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const url = String((req.query as Record<string, string>).url ?? '');
     if (isPodme(url)) {
       const pm = podmeFor(req);
-      if (pm) await pm.follow(podmeShowId(url), false).catch(podmeHttp);
+      if (me(req).role !== 'admin') db.unsubscribePodcast(me(req).id, url);
+      else if (pm) await pm.follow(podmeShowId(url), false).catch(podmeHttp);
       return { ok: true };
     }
     db.unsubscribePodcast(me(req).id, url);
@@ -3998,7 +4049,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const uid = me(req).id;
     // Podme: send fremdriften tilbake, så du fortsetter på samme sted i Podme-appen. Raden står som «ikke sendt»
     // til Podme har svart, så den prøves igjen ved neste synk hvis det feiler.
-    const pm = isPodme(b.feedUrl) && Number.isFinite(podmeEpisodeId(b.guid)) ? podmeFor(req) : null;
+    if (isPodme(b.feedUrl) && !podmeFor(req)) throw new HttpError(403, 'Du har ikke tilgang til Podme');
+    const pm = me(req).role === 'admin' && isPodme(b.feedUrl) && Number.isFinite(podmeEpisodeId(b.guid)) ? podmeFor(req) : null;
     const positionSec = Math.max(0, b.positionSec);
     const updatedAt = db.savePodcastProgress(uid, { guid: b.guid, feedUrl: b.feedUrl, positionSec, durationSec: b.durationSec, completed: b.completed, synced: !pm });
     if (pm) {
@@ -4014,6 +4066,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   // Synk lyttehistorikken med Podme nå: send det som mangler, og hent «Fortsett å lytte», feeden og de nyeste
   // episodene i podkastene du følger.
   app.post('/api/podme/sync', async (req) => {
+    requireAdmin(req);
     const pm = podmeFor(req);
     if (!pm) throw new HttpError(404, 'Podme er ikke satt opp');
     const uid = me(req).id;

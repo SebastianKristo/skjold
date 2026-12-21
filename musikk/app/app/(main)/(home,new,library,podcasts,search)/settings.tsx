@@ -461,6 +461,19 @@ function PodmeCard() {
   const [editing, setEditing] = useState(false);
   useEffect(() => { if (st.data?.email) setEmail(st.data.email); }, [st.data?.email]);
   const configured = Boolean(st.data?.configured);
+  const del = async (id: number, enabled: boolean) => {
+    if (!st.data?.email || busy) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      await api.setPodmeAccess(id, enabled, st.data.email);
+      st.reload();
+    } catch (err) {
+      setMsg({ ok: false, text: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
   const save = async () => {
     setBusy(true);
     setMsg(null);
@@ -486,7 +499,7 @@ function PodmeCard() {
         {configured && !editing ? <View style={[s.dot, { backgroundColor: st.data?.loggedIn ? colors.ok : colors.gold }]} /> : null}
       </View>
       <T size={13} color={colors.textDim}>
-        Podkastene du følger i Podme, også premium-episodene i abonnementet ditt, kommer under Podkaster og kan lastes ned. Logg inn med Schibsted-kontoen du bruker i Podme. Bare du (admin) ser dem. Det du hører synkes begge veier: plassen og «hørt» sendes til Podme, og det du har hørt i Podme-appen vises her.
+        Podkastene du følger i Podme, også premium-episodene i abonnementet ditt, kommer under Podkaster og kan lastes ned. Logg inn med Schibsted-kontoen du bruker i Podme. Administratorer kan styre kontoen og synkronisere lyttehistorikken med Podme.
       </T>
       {!configured || editing ? (
         <>
@@ -528,6 +541,30 @@ function PodmeCard() {
           <Button title="Koble fra" variant="ghost" onPress={() => api.removePodme().then(() => { setMsg(null); st.reload(); })} />
         </View>
       )}
+      {configured && !editing && !st.data?.users && !st.loading && !st.error && (
+        <T size={13} color={colors.textDim}>Oppdater Musikk-serveren for å dele Podme med andre brukere.</T>
+      )}
+      {configured && !editing && st.data?.users && (
+        <View style={{ gap: 10, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.surface3 }}>
+          <T weight="bold" size={17}>Del Podme-tilgang</T>
+          <T size={13} color={colors.textDim}>
+            Velg hvem som kan søke etter, spille av og laste ned Podme-episoder. Hver bruker har sin egen følgerliste og lyttehistorikk i Musikk. Nedlastede filer blir på enheten hvis du slår av tilgangen.
+          </T>
+          {!st.data.users.length && <T color={colors.textDim}>Ingen andre brukere å dele med ennå.</T>}
+          {st.data.users.map((u) => (
+            <View key={u.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 }}>
+              <View style={{ flex: 1 }}>
+                <T weight="semibold">{u.displayName || u.username}</T>
+                {u.displayName && u.displayName !== u.username ? <T color={colors.textDim} size={13}>@{u.username}</T> : null}
+              </View>
+              <Switch value={u.enabled} disabled={busy || st.loading} accessibilityLabel={`Podme-tilgang for ${u.username}`}
+                onValueChange={(v) => void del(u.id, v)} trackColor={{ true: colors.accent, false: colors.surface3 }} />
+            </View>
+          ))}
+          <T size={12} color={colors.textDim}>Bytter du Podme-konto eller kobler fra, må du dele på nytt.</T>
+        </View>
+      )}
+      {st.error ? <T color={colors.danger}>{st.error}</T> : null}
       {msg ? <T size={13} color={msg.ok ? colors.ok : colors.danger}>{msg.text}</T> : null}
       {!msg && st.data?.error ? <T size={13} color={colors.danger}>Siste feil: {st.data.error}</T> : null}
     </Card>

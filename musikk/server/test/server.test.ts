@@ -824,6 +824,57 @@ describe('Podme', () => {
     expect(db.podcastProgress(1, 'podme:7')['podme-55']).toMatchObject({ completed: true, positionSec: 2530 });
     podmeState.ep55 = {};
   });
+  it('deler Podme per bruker uten å dele kontoen, følgerlisten eller fremdriften', async () => {
+    const login = { username: 'lytter', password: 'lytter-passord' };
+    const user = (await app.inject({ method: 'POST', url: '/api/users', headers: auth(), payload: login })).json().user;
+    const session = (await app.inject({ method: 'POST', url: '/api/auth/login', payload: login })).json();
+    const headers = { authorization: `Bearer ${session.token}` };
+    const email = 'seb@example.no';
+    const connect = (email: string) => app.inject({ method: 'PUT', url: '/api/podme', headers: auth(), payload: { email, password: 'podmepass' } });
+    await connect(email);
+    const access = (enabled: boolean, h = auth()) => app.inject({ method: 'PUT', url: '/api/podme/access/' + user.id, headers: h, payload: { enabled, email } });
+    const get = (url: string) => app.inject({ url, headers });
+    const stream = '/api/podme/stream/55';
+    const show = '/api/podcasts/feed?url=podme%3A7';
+    const progress = { guid: 'podme-55', feedUrl: 'podme:7', positionSec: 87, durationSec: 2530 };
+    expect((await get(stream)).statusCode).toBe(404);
+    expect((await access(true, headers)).statusCode).toBe(403);
+    expect((await access(true)).statusCode).toBe(200);
+    expect((await app.inject({ url: '/api/podme', headers: auth() })).json().users).toContainEqual(expect.objectContaining({ id: user.id, enabled: true }));
+    expect((await get('/api/podme')).statusCode).toBe(403);
+    expect((await app.inject({ method: 'POST', url: '/api/podme/sync', headers })).statusCode).toBe(403);
+    expect((await get('/api/skjold/enhet/podme')).json()).toEqual({ configured: false });
+    const start = podmeCalls.length;
+    expect((await get('/api/podcasts')).json()).toMatchObject({ podmeShared: true, shows: [], inProgress: [] });
+    expect((await get('/api/podcasts/search?q=premium')).json().shows[0].feedUrl).toBe('podme:7');
+    expect((await get(show)).json()).toMatchObject({ subscribed: false, progress: {} });
+    expect((await get(stream)).body).toBe('MP4AUDIO');
+    const before = db.podcastProgress(1, 'podme:7');
+    expect((await app.inject({ method: 'POST', url: '/api/podcasts', headers, payload: { feedUrl: 'podme:7' } })).statusCode).toBe(200);
+    expect((await get('/api/podcasts')).json().latest[0].progress).toBeNull();
+    await app.inject({ method: 'PUT', url: '/api/podcasts/progress', headers, payload: progress });
+    expect((await get(show)).json()).toMatchObject({ subscribed: true, progress: { 'podme-55': { positionSec: 87 } } });
+    expect((await get('/api/podcasts')).json().inProgress[0].progress.positionSec).toBe(87);
+    expect(db.podcastProgress(1, 'podme:7')).toEqual(before);
+    expect(db.unsyncedPodcastProgress(user.id, 'podme:')).toEqual([]);
+    expect(podmeCalls.slice(start).filter((x) => /player-update|mypodcasts|continue|episodes\/feed|follow/.test(x))).toEqual([]);
+    await access(false);
+    expect((await get(stream)).statusCode).toBe(404);
+    expect((await get(show)).statusCode).toBe(404);
+    expect((await get('/api/podcasts')).json().shows).toEqual([]);
+    await access(true);
+    await app.inject({ method: 'DELETE', url: '/api/podcasts?url=podme%3A7', headers });
+    expect((await get(show)).json().subscribed).toBe(false);
+    await connect('ny@example.no');
+    expect((await get(stream)).statusCode).toBe(404);
+    expect((await access(true)).statusCode).toBe(409);
+    await connect(email);
+    await access(true);
+    await app.inject({ method: 'DELETE', url: '/api/podme', headers: auth() });
+    expect(db.hasPodmeAccess(user.id)).toBe(false);
+    db.deleteUser(user.id);
+  });
+
 });
 
 describe('spilletall på artistsiden', () => {
