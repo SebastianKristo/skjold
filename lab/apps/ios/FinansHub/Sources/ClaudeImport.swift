@@ -122,7 +122,7 @@ final class Claude43 {
         """
         let url: URL = FileManager.default.temporaryDirectory.appendingPathComponent("conversations.json")
         try? Data(json.utf8).write(to: url)
-        if memoryText.isEmpty { memoryText = "Bruker heter Sebastian\nFølger Papir-temaet\nHar homelab på home.kristo.no" }
+        if memoryText.isEmpty { memoryText = "Bruker heter Liv\nFølger Papir-temaet\nHar Skjoldlab på os.eksempel.no" }
         upload(url, onlyMemory: false, store)
     }
 

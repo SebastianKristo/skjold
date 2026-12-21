@@ -54,6 +54,7 @@ services:
     ports:
       - "${BILDER_PORT:-2283}:2283"
     environment:
+      SKJOLD_CLOUD_URL: ${SKJOLD_CLOUD_URL:-}
       SKJOLD_CLOUD_KEY: ${SKJOLD_CLOUD_KEY:-}
       SKJOLD_LOCAL_URL: ${SKJOLD_LOCAL_URL:-}
       PUBLIC_URL: ${PUBLIC_URL:-}

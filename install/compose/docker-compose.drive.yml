@@ -38,6 +38,7 @@ services:
     ports:
       - "${DRIVE_PORT:-8484}:8484"
     environment:
+      SKJOLD_CLOUD_URL: ${SKJOLD_CLOUD_URL:-}
       SKJOLD_CLOUD_KEY: ${SKJOLD_CLOUD_KEY:-}
       SKJOLD_LOCAL_URL: ${SKJOLD_LOCAL_URL:-}
       PUBLIC_URL: ${PUBLIC_URL:-}

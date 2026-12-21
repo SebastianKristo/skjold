@@ -8,7 +8,7 @@ const EIER = "sjef@skjold.no", ADMIN = "admin@skjold.no";
 const FP = Array.from({ length: 32 }, (_, i) => (i * 7 % 256).toString(16).padStart(2, "0").toUpperCase()).join(":");
 let mf;
 before(async () => {
-  mf = lagMiniflare({ bindings: { OWNER_EMAILS: EIER, SESSION_SECRET: "test-okt-hemmelighet" } });
+  mf = lagMiniflare({ bindings: { PASSKEY_RP_ID: "skjold-lab.com", SKJOLD_APPER: "1", OWNER_EMAILS: EIER, SESSION_SECRET: "test-okt-hemmelighet" } });
   await api(mf, "GET", "/api/hjem/meg", ADMIN);
   assert.equal((await api(mf, "POST", "/api/valhalla/kontoer/" + encodeURIComponent(ADMIN), EIER, { admin: true })).status, 200);
 });

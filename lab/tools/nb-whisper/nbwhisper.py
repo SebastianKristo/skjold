@@ -3,7 +3,7 @@
 
 NB-Whisper fra Nasjonalbiblioteket (NbAiLab/nb-whisper-*, Apache-2.0), kjørt lokalt med MLX (Apple silicon, Metal) eller
 whisper.cpp med Metal. OpenAI-kompatibelt API, bak samme vakt-mønster som tools/fermion/guard.py:
-  1) avsenderen må stå på tillatelseslista (standard 192.168.1.39 = Glimt-serveren), OG
+  1) avsenderen må stå på tillatelseslista (velges med --allow), OG
   2) riktig nøkkel (Authorization: Bearer <nøkkel>, sammenlignet i konstant tid), OG
   3) en av de faste rutene:
        GET  /health                      → {status:'ok'|'starting'|'error', model, engine, languages, version}

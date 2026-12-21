@@ -294,3 +294,17 @@ test('Skjold-adressen er på som standard (bak «Logg inn med Skjold»), og kan 
   await b.cloud.start();
   assert.deepEqual(fc2.calls.find(c => c.url === '/api/cloud/pair/auto').body.remote, { enabled: false });
 });
+
+test('en koblingsnøkkel uten valgt sky skal aldri sendes ut', async t => {
+  let sendt = false;
+  const cloud = createCloud({
+    dataDir: tmp(), env: { SKJOLD_CLOUD_KEY: KEY },
+    fetchImpl: async () => { sendt = true; throw new Error('Uventet kall') },
+    log: () => {},
+  });
+  t.after(() => cloud.stop());
+  await cloud.start();
+  assert.equal(sendt, false);
+  assert.equal(cloud.status().connected, false);
+  assert.equal(cloud.status().cloudUrl, '');
+});

@@ -18,7 +18,8 @@ import okhttp3.*;
 
 /** Only the final app callback leaves this class. Never export the Cloud session to JS or the browser. */
 public final class SkjoldLogin {
-    private static final String CLOUD = "https://hjem.skjold-lab.com";
+    private final String CLOUD;
+    private SkjoldLogin(String cloud) { CLOUD = cloud; }
     private static final ScheduledExecutorService IO = Executors.newSingleThreadScheduledExecutor();
     private static final OkHttpClient HTTP = new OkHttpClient.Builder()
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
@@ -36,10 +37,10 @@ public final class SkjoldLogin {
     private static SkjoldLogin discovery;
     private String server;
     private long deadline;
-    private static synchronized SkjoldLogin take(HttpUrl start) {
+    private static synchronized SkjoldLogin take(HttpUrl start, String CLOUD) {
         SkjoldLogin previous = discovery;
         discovery = null;
-        if (previous != null && previous.deadline > SystemClock.elapsedRealtime()
+        if (previous != null && previous.CLOUD.equals(CLOUD) && previous.deadline > SystemClock.elapsedRealtime()
                 && (previous.server.equals(origin(start)) || (origin(start).equals(CLOUD)
                 && "/oauth/authorize".equals(start.encodedPath())))) return previous;
         return null;
@@ -52,7 +53,7 @@ public final class SkjoldLogin {
     }
 
 
-    public static boolean supported(String url) {
+    public static boolean supported(String url, String domain) {
         HttpUrl u = HttpUrl.parse(url);
         if (u == null || !u.isHttps() || !u.username().isEmpty() || !u.password().isEmpty()) return false;
         for (String key : new String[]{"metode","login_hint"}) {
@@ -60,7 +61,7 @@ public final class SkjoldLogin {
             if (method != null && !method.isEmpty() && !method.equals("valg") && !method.equals("passkey")) return false;
         }
         if (u.queryParameter("link") != null) return false;
-        return origin(u).equals(CLOUD) ? cloudPath(u) : u.encodedPath().equals("/api/auth/skjold/start");
+        return (cloudPath(u) && !domain.isEmpty() && origin(u).equals("https://hjem." + domain)) || u.encodedPath().equals("/api/auth/skjold/start");
     }
 
     private static boolean cloudPath(HttpUrl u) {
@@ -68,15 +69,19 @@ public final class SkjoldLogin {
     }
 
     public static void login(Activity activity, String url, String callback, Result result) {
-        if (activity == null || Build.VERSION.SDK_INT < 28 || !supported(url)) { result.done(null); return; }
+        if (activity == null || Build.VERSION.SDK_INT < 28) { result.done(null); return; }
+        String domene = Domene.hent(activity);
+        if (!supported(url, domene)) { result.done(null); return; }
         HttpUrl start = HttpUrl.get(url);
-        SkjoldLogin previous = take(start);
-        SkjoldLogin session = previous != null ? previous : new SkjoldLogin();
+        String CLOUD = "https://hjem." + domene;
+        if (domene.isEmpty() || (cloudPath(start) && !origin(start).equals(CLOUD))) { result.done(null); return; }
+        SkjoldLogin previous = take(start, CLOUD);
+        SkjoldLogin session = previous != null ? previous : new SkjoldLogin(CLOUD);
         IO.execute(() -> {
             try {
                 if (previous != null) { session.finish(activity, start, callback, result); return; }
                 JSONObject request = session.post("/start", new JSONObject());
-                if (!"skjold-lab.com".equals(request.getString("rpId"))) throw new IOException();
+                if (!domene.equals(request.getString("rpId")) && !("hjem."+domene).equals(request.getString("rpId"))) throw new IOException();
                 request.remove("eldre");
                 request.put("userVerification","required");
                 activity.runOnUiThread(() -> session.choose(activity, request, start, callback, result));

@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.46] – 21.12.2026 · Eget domene
+- Skjoldlab, Huske og Kalender på iOS og Android henter felles domene fra andre Skjold-apper. Velg hoveddomenet fra innloggingsmenyen eller angi en egen server. Eksisterende kontoer beholder adressen sin.
+
 ## [5.10.45] – 21.12.2026 · Raskere lesing av delte varelinjer
 - Apple Vision tolker flere prislinjer, vektvarer og delt betaling direkte for gjenkjente kasseformater når varer, total, betaling og moms stemmer. Usikker tekst merkes for kontroll.
 

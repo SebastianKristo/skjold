@@ -1,3 +1,4 @@
+import { Rom } from '../../../src/demo/Rom';
 import { useMainWidth } from '../../../src/components/Shell';
 import { TopActions } from '../../../src/components/TopBar';
 import { usePlayerValue } from '../../../src/player';
@@ -28,6 +29,10 @@ import { LAN_SOK, huskede, enhetsliste, useHuskedeEndret, type EnhetRad } from '
 const FESTET = 'skjold.festedeRom';
 
 export default function SkjoldFane() {
+  if (api.demo) return <ScrollView contentContainerStyle={{padding:24,paddingBottom:160}}><Rom justerer={()=>{}} /></ScrollView>;
+  return <MineRom />;
+}
+function MineRom() {
   const [festet, settFestet] = useState<string[] | null>(null);
   const [lagrer, settLagrer] = useState(false);
   useEffect(() => {

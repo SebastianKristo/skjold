@@ -38,3 +38,7 @@ dependencies {
     // QR codes for «Logg inn med kode» (phone + TV).
     implementation(libs.zxing.core)
 }
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+}

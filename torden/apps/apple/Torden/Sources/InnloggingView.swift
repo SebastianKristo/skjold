@@ -289,6 +289,13 @@ struct InnloggingView: View {
                     Button("Passkey") { startSkjoldInnlogging(finn: steg == .server, metode: "passkey") }
                     Button("QR-kode") { startSkjoldInnlogging(finn: steg == .server, metode: "qr") }
                     Button("Passord") { startSkjoldInnlogging(finn: steg == .server, metode: "passord") }
+                    Button("Endre Skjold-domene") {
+                        Task {
+                            do { _ = try await SkjoldInnlogging().domene(endre: true) }
+                            catch is CancellationError { }
+                            catch { feil = error.localizedDescription }
+                        }
+                    }
                     Button("Glemt Skjold-passordet?") { startSkjoldInnlogging(finn: steg == .server, metode: "reset") }
                 } label: {
                     Label("Flere måter å logge inn med Skjold", systemImage: "ellipsis.circle")
@@ -328,7 +335,7 @@ struct InnloggingView: View {
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                Text("Åpne \(side.host ?? "hjem.skjold-lab.com")/koble og skriv inn koden, eller trykk på knappen. Koden er fylt ut der.")
+                Text("Åpne \(side.host ?? "Skjold Cloud")/koble og skriv inn koden, eller trykk på knappen. Koden er fylt ut der.")
                     .font(S.sora(13)).foregroundStyle(T.svak)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)

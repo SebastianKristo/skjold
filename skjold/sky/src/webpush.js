@@ -39,7 +39,7 @@ async function vapidHode(env, endpoint) {
   const k = await vapidNokkel(env);
   const naa = Math.floor(Date.now() / 1000);
   const data = b64u(enc.encode(JSON.stringify({ typ: "JWT", alg: "ES256" }))) + "." +
-    b64u(enc.encode(JSON.stringify({ aud: new URL(endpoint).origin, exp: naa + 12 * 3600, sub: env.VAPID_SUBJECT || "https://skjold-lab.com" })));
+    b64u(enc.encode(JSON.stringify({ aud: new URL(endpoint).origin, exp: naa + 12 * 3600, sub: env.VAPID_SUBJECT || env.OIDC_ISSUER || "https://" + (env.PASSKEY_RP_ID || "localhost") })));
   const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k.priv, enc.encode(data));
   return `vapid t=${data}.${b64u(sig)}, k=${env.VAPID_PUBLIC_KEY}`;
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { avatarSource, discovery, destination, profile, callback, DiscoveryError } from '../cloud.ts'
 import { redirectSystemPath } from '../app/+native-intent.ts'
 test('Cloud finner Lab som betjener kalenderen, uten manuelt adressefelt', () => {
-  const u = new URL(discovery('xyz', 'lab'))
+  const u = new URL(discovery('xyz', 'lab', 'https://hjem.eksempel.no'))
   assert.equal(u.pathname, '/finn-tjeneste')
   assert.equal(u.searchParams.get('tjeneste'), 'lab')
   assert.equal(u.searchParams.get('redirect_uri'), callback)

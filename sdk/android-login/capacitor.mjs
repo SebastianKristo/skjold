@@ -27,3 +27,11 @@ if (!src.includes('PasskeyPlugin')) {
     }
 `));
 }
+
+const manifest = dir + '/src/main/AndroidManifest.xml';
+const xml = readFileSync(manifest,'utf8');
+if (!xml.includes('.skjolddomene')) {
+  const apper = ['bilder','drive','musikk','dokument','regneark','presentasjon','kontor','huske','nettleser','huske.mobil','media','torden','notat','skriv'];
+  const queries = '<package android:name="no.kristo.finanshub"/><package android:name="no.kristo.kalender"/>'+apper.map(n => '<package android:name="no.kristo.skjold.' + n + '"/>').join('\n');
+  writeFileSync(manifest, xml.replace('</application>', '<provider android:name="no.kristo.skjold.login.Domene" android:authorities="${applicationId}.skjolddomene" android:exported="true"/></application>').replace('</manifest>', '<queries>'+queries+'</queries></manifest>'));
+}

@@ -26,6 +26,7 @@ async function tegn() {
       return vis("v-venter");
     }
     feilTekst($("start-feil"), s.kobling && s.kobling.feil);
+    if (!$("domene").value && s.skyBase?.startsWith("https://hjem.")) $("domene").value = s.skyBase.slice("https://hjem.".length);
     return vis("v-start");
   }
 
@@ -57,7 +58,7 @@ async function tegn() {
 $("koble").addEventListener("click", async () => {
   $("koble").disabled = true;
   try {
-    await send("koble");
+    await send("koble", { domene: $("domene").value.trim() });
   } catch (e) {
     feilTekst($("start-feil"), e.message || "Får ikke kontakt med Skjold Cloud");
   } finally {

@@ -49,7 +49,7 @@ enum Server47 {
         let ext: String = a.map { $0.external.isEmpty ? $0.server : $0.external } ?? ""
         let h: String = URL(string: API.normalize(ext))?.host ?? ""
         if !h.isEmpty && !API.isLocal(h) { return h }
-        return URL(string: defaultExternal)?.host ?? "os.smarthjemeksperten.no"
+        return URL(string: defaultExternal)?.host ?? "Velg server"
     }
 
     /// Fyller tomme adresser fra /api/config/servers (publicUrl, localUrl) og ellers fra standardverdiene. Tåler 404.

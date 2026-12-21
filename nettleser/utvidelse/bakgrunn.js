@@ -22,6 +22,7 @@ async function tilstand() {
 // Adressen til Skjold Cloud. `skyBase` i storage.local kan overstyre den ved testing.
 async function skyBase() {
   const { skyBase } = await lager.get("skyBase");
+  if (!skyBase && !SKY_STANDARD) throw new Error("Velg Skjold-domene før du kobler til.");
   return skyBase || SKY_STANDARD;
 }
 
@@ -40,13 +41,19 @@ async function settStatus(endring) {
 
 let kobling = null; // { kode, hemmelig, utloper, tidtaker } – hemmeligheten lagres aldri på disk
 
-async function startKobling() {
+async function startKobling(domene) {
+  if ((await lager.get("token")).token) throw new Error("Koble fra før du bytter domene.");
+  if (domene !== undefined) {
+    const d = String(domene).trim().toLowerCase();
+    if (d.length > 248 || !/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(d)) throw new Error("Skriv hoveddomenet, for eksempel eksempel.no.");
+    await lager.set({ skyBase: "https://hjem." + d, tjenesterMinne: null });
+  }
   stoppKobling();
   const base = await skyBase();
   const navn = await enhetsnavn();
   const sky = lagSky(base, null);
   const svar = await sky.start(navn);
-  kobling = { kode: svar.kode, hemmelig: svar.hemmelig, utloper: svar.utloper, navn };
+  kobling = { base, kode: svar.kode, hemmelig: svar.hemmelig, utloper: svar.utloper, navn };
   await lager.set({ kobling: { kode: svar.kode, utloper: svar.utloper, feil: null } });
   await browser.tabs.create({ url: `${base}/nettleser/koble?kode=${encodeURIComponent(svar.kode)}` });
   sporOmToken();
@@ -69,13 +76,15 @@ function sporOmToken() {
       return;
     }
     try {
-      const sky = lagSky(await skyBase(), null);
+      const sky = lagSky(k.base, null);
       const r = await sky.token(k.kode, k.hemmelig);
       if (r.status === 200 && r.json && r.json.token) {
+        if (kobling !== k) return;
+        const blokker = await lagSky(k.base, r.json.token).data(true).catch(() => ({}));
+        if (kobling !== k) return;
         stoppKobling();
-        const blokker = await lagSky(await skyBase(), r.json.token).data(true).catch(() => ({}));
         await lager.set({
-          token: r.json.token,
+          skyBase: k.base, token: r.json.token,
           epost: r.json.epost,
           enhet: r.json.enhet,
           enhetNavn: k.navn,
@@ -380,7 +389,8 @@ async function tjenester() {
   const s = await lager.get(["token", "tjenesterMinne"]);
   const m = s.tjenesterMinne;
   if (m && Date.now() - m.t < 5 * 60000) return m.svar;
-  const base = await skyBase();
+  const base = await skyBase().catch(() => "");
+  if (!base) return { koblet: false, apper: [] };
   let svar = { koblet: !!s.token, apper: byggTjenester(base, []) };
   if (s.token) {
     try {
@@ -395,7 +405,7 @@ async function tjenester() {
 // Meldinger fra popup og startside.
 browser.runtime.onMessage.addListener((m) => {
   switch (m && m.type) {
-    case "koble": return startKobling();
+    case "koble": return startKobling(m.domene);
     case "avbryt-kobling": stoppKobling(); return lager.set({ kobling: null });
     case "frase": return settFrase(m.frase).then(() => ({ ok: true }));
     case "synk": return synk("alt").then(() => tilstand()).then((s) => s.status);

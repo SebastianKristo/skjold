@@ -67,7 +67,7 @@ HOST_DIR="${HOST_DIR:-}"
 # repoet er reserven når en versjon fra før flyttingen skal installeres igjen (tilbakerulling), se hent_arkiv.
 UPDATE_REPO="${UPDATE_REPO:-SebastianKristo/skjold}"
 GAMMEL_REPO="SebastianKristo/torskenes-verden"
-if [ "${UPDATE_REPO,,}" = "sebastiankristo/skjold" ]; then
+if [ "$(printf '%s' "$UPDATE_REPO" | tr '[:upper:]' '[:lower:]')" = "sebastiankristo/skjold" ]; then
   UPDATE_SUBDIR="${UPDATE_SUBDIR:-lab}"; UPDATE_TAG_PREFIX="${UPDATE_TAG_PREFIX:-lab-v}"; RESERVE_REPO="$GAMMEL_REPO"
 else
   UPDATE_SUBDIR="${UPDATE_SUBDIR:-}"; UPDATE_TAG_PREFIX="${UPDATE_TAG_PREFIX:-v}"; RESERVE_REPO=""
@@ -158,7 +158,9 @@ UPD="$DATA_PATH/update"
 LOG="$UPD/log.txt"
 mkdir -p "$UPD" || die "Kan ikke lage $UPD."
 # Serveren (PUID, vanligvis 1000) skal kunne skrive request.json, så mappen får samme eier som data/.
-chown "$(stat -c %u:%g "$DATA_PATH")" "$UPD" 2>/dev/null || true
+# GNU stat i containeren, BSD stat ved lokal testing på Mac.
+eier_id() { stat -c %u:%g "$1" 2>/dev/null || stat -f %u:%g "$1"; }
+chown "$(eier_id "$DATA_PATH")" "$UPD" 2>/dev/null || true
 
 # Prosjektnavnet: helst fra compose-etiketten på vår egen container, så vi treffer det som faktisk kjører.
 SELF="${HOSTNAME:-}"
@@ -209,9 +211,9 @@ STATUS_NAME="status.json"
 set_state() { CUR_STATE="$1"; CUR_STEP="$2"; STUCK_SINCE=""; PROGRESS_S=$(date +%s); write_status "$1" "$2"; }
 
 PROFILE=()
-compose() { docker compose --project-directory "$HOST_DIR" -p "$PROJECT" "${PROFILE[@]}" "$@"; }
+compose() { docker compose --project-directory "$HOST_DIR" -p "$PROJECT" ${PROFILE[@]+"${PROFILE[@]}"} "$@"; }
 # Prompt 46: samme kommando som en ekte kjørbar (timeout kan ikke kjøre skallfunksjoner).
-compose_argv() { COMPOSE=(docker compose --project-directory "$HOST_DIR" -p "$PROJECT" "${PROFILE[@]}"); }
+compose_argv() { COMPOSE=(docker compose --project-directory "$HOST_DIR" -p "$PROJECT" ${PROFILE[@]+"${PROFILE[@]}"}); }
 
 TMPD=""
 cleanup_tmp() { [ -n "$TMPD" ] && rm -rf "$TMPD"; TMPD=""; }
@@ -312,6 +314,10 @@ fmt_gb() { awk -v m="$1" 'BEGIN { s = sprintf("%.1f", m / 1024); sub(/\./, ",", 
 check_resources() {
   DISK_MB=$(df -Pm "$DATA_PATH" 2>/dev/null | awk 'NR==2 {print $4}')
   RAM_MB=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo 2>/dev/null)
+  # På Mac finnes ikke /proc. Anslå tilgjengelig minne fra frie og inaktive sider.
+  if [ -z "$RAM_MB" ] && command -v vm_stat >/dev/null; then
+    RAM_MB=$(vm_stat | awk 'NR==1 {size=$8} /^Pages (free|inactive):/ {pages+=$3} END {if (size>0) print int(pages*size/1048576)}')
+  fi
   [[ "$DISK_MB" =~ ^[0-9]+$ ]] || DISK_MB=""
   [[ "$RAM_MB" =~ ^[0-9]+$ ]] || RAM_MB=""
   log "Ressurser: ${DISK_MB:-?} MB ledig disk, ${RAM_MB:-?} MB ledig minne (krav $MIN_DISK_MB / $MIN_RAM_MB MB)."
@@ -575,7 +581,7 @@ run_job() {
     [ "$rc" = 0 ] || { fail "Kunne ikke ta i bruk imaget fra staging. Den gamle versjonen kjører videre, men de nye filene er allerede kopiert inn i $HOST_DIR."; return; }
   else
   set_state building "Bygger ny versjon"
-  log "docker compose ${PROFILE[*]} build os"
+  log "docker compose ${PROFILE[*]-} build os"
   step_run "$BUILD_TIMEOUT" "${COMPOSE[@]}" build os; rc=$?
   fi
   if [ "$rc" != 0 ]; then
@@ -602,7 +608,7 @@ run_job() {
     log "Databasen er gjenopprettet fra $BACKUP (kopi av den forrige: $(basename "$KEEP_DB"))."
   fi
   no_self "${services[@]}" || { fail "Intern feil: updateren skulle startes på nytt midt i jobben."; return; }
-  log "docker compose ${PROFILE[*]} up -d --no-deps ${services[*]}"
+  log "docker compose ${PROFILE[*]-} up -d --no-deps ${services[*]}"
   # Prompt 46: oppstarten har eget tidsavbrudd (UP_TIMEOUT). Feiler den, henger den eller avbrytes den, går vi tilbake som ved helsesjekken.
   local up_ok=1 why=""
   step_run "$UP_TIMEOUT" "${COMPOSE[@]}" up -d --no-deps "${services[@]}"; rc=$?
@@ -916,7 +922,7 @@ run_staging() { # kildemappe
     timeout -k 10 300 sqlite3 -readonly "$f" ".timeout 10000" "VACUUM INTO '$SDIR/data/$n'" >>"$LOG" 2>&1 \
       || { staging_fail "Kunne ikke kopiere databasen $n til staging."; return 1; }
   done
-  chown -R "$(stat -c %u:%g "$HOST_DIR/data")" "$SDIR" 2>/dev/null || true
+  chown -R "$(eier_id "$HOST_DIR/data")" "$SDIR" 2>/dev/null || true
   docker rm -f "$STAGING_NAME" >/dev/null 2>&1 || true
   local pub=()
   [ -n "$STAGING_PORT" ] && pub=(-p "$STAGING_BIND:$STAGING_PORT:3000")
@@ -925,7 +931,7 @@ run_staging() { # kildemappe
   log "docker run $STAGING_NAME ($STAGING_IMG) mot kopien i $SDIR/data${STAGING_PORT:+, port $STAGING_BIND:$STAGING_PORT}"
   docker run -d --name "$STAGING_NAME" --label nordlys.staging51=1 --restart no --network "${PROJECT}_default" --env-file "$HOST_DIR/.env" \
     -e DATA_DIR=/data -e PORT=3000 -e OPS51_SANDBOX=1 -e BACKUP_DIR=/data/system-backups -e DOCKER_HOST=tcp://127.0.0.1:9 -e NTFY_URL= -e NTFY_TOKEN= \
-    -v "$SDIR/data:/data" "${pub[@]}" "$STAGING_IMG" >>"$LOG" 2>&1 || { staging_fail "Kunne ikke starte staging-containeren."; return 1; }
+    -v "$SDIR/data:/data" ${pub[@]+"${pub[@]}"} "$STAGING_IMG" >>"$LOG" 2>&1 || { staging_fail "Kunne ikke starte staging-containeren."; return 1; }
   set_state building "Røyktester i staging"
   if ! smoke_staging; then
     log "Staging-loggen (siste linjer):"; docker logs --tail 40 "$STAGING_NAME" >>"$LOG" 2>&1 || true
@@ -977,7 +983,7 @@ run_rollback_image() { # id hvem
   if grep -qE '^CLOUDFLARE_TUNNEL_TOKEN=.+' "$HOST_DIR/.env" 2>/dev/null; then PROFILE=(--profile tunnel); services=(os cloudflared); fi
   compose_argv
   docker tag "$PREV_IMG" "$IMG" >>"$LOG" 2>&1 || { fail "Kunne ikke bytte image. Ingenting er endret."; return; }
-  log "docker compose ${PROFILE[*]} up -d --no-deps ${services[*]} ($PREV_IMG → $IMG)"
+  log "docker compose ${PROFILE[*]-} up -d --no-deps ${services[*]} ($PREV_IMG → $IMG)"
   step_run "$UP_TIMEOUT" "${COMPOSE[@]}" up -d --no-deps "${services[@]}"; rc=$?
   if [ "$rc" != 0 ] || ! wait_healthy; then
     CODE=health

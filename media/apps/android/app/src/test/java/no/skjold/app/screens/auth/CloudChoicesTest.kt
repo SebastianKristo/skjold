@@ -6,8 +6,8 @@ import org.junit.Test
 class CloudChoicesTest {
     @Test fun methodsPreserveChoiceAndReturnToMedia() {
         for (method in listOf("skjold", "qr", "passord", "passkey", "reset")) {
-            val url = discoveryUrl(method, "state-1")
-            assertEquals("hjem.skjold-lab.com", url.host)
+            val url = discoveryUrl(method, "state-1", "eksempel.no")
+            assertEquals("hjem.eksempel.no", url.host)
             assertEquals("/finn-tjeneste", url.encodedPath)
             assertEquals("media", url.queryParameter("tjeneste"))
             assertEquals("skjoldmedia://finn", url.queryParameter("redirect_uri"))

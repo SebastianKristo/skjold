@@ -93,6 +93,23 @@ jobs:
         working-directory: musikk/app
         run: npm ci
 
+      - name: Valgfri QR-vert for egen distribusjon
+        if: steps.keys.outputs.ok == 'true' && vars.SKJOLD_QR_HOST != ''
+        working-directory: musikk/app/ios
+        env:
+          SKJOLD_QR_HOST: ${{ vars.SKJOLD_QR_HOST }}
+        run: |
+          python3 - <<'PYTHON'
+          import os, pathlib, plistlib, re
+          host = os.environ['SKJOLD_QR_HOST']
+          if not re.fullmatch(r'([a-z0-9-]+[.])+[a-z]{2,63}', host):
+              raise ValueError('Ugyldig QR-vert')
+          p = pathlib.Path('SkjoldKlang/SkjoldKlang.entitlements')
+          data = plistlib.loads(p.read_bytes())
+          data['com.apple.developer.associated-domains'] = ['applinks:' + host]
+          p.write_bytes(plistlib.dumps(data))
+          PYTHON
+
       - name: pod install
         if: steps.keys.outputs.ok == 'true'
         working-directory: musikk/app/ios

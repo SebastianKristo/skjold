@@ -219,7 +219,7 @@ test('Skjold Huske i TestFlight: iPhone/iPad og Mac i matrisen, sjekker App Stor
   assert.match(wf, /"scheme": "Huske", "bundle": "no\.kristo\.skjold\.huske", "widget": "HuskeWidgets"/);
   assert.match(wf, /"scheme": "HuskeMac", "bundle": "no\.kristo\.skjold\.huske", "widget": "",[^\n]*"gruppe": false, "forbered": true/);
   assert.match(wf, /huske\) APPER="\[\$HUSKE\]"/);
-  assert.match(wf, /APPER="\[\$HOMELAB, \$KALENDER, \$KALMAC, \$HUSKE, \$HUSKEMAC\]"/);
+  assert.match(wf, /APPER="\[\$HOMELAB, \$KALENDER, \$KALMAC, \$HUSKEMAC\]"/);
   // Universelt kjøp: Mac-bygget får iPhone-appens bundle-id i TestFlight.
   assert.ok(wf.includes(String.raw`PRODUCT_BUNDLE_IDENTIFIER = no\.kristo\.skjold\.huske\.mac;/PRODUCT_BUNDLE_IDENTIFIER = no.kristo.skjold.huske;`));
   // Kalender-stegene gjelder bare Kalender.
@@ -231,7 +231,7 @@ test('Skjold Huske i TestFlight: iPhone/iPad og Mac i matrisen, sjekker App Stor
   assert.match(wf, /mac-plattform\.mjs/);
   // Widget- og App Group-sjekken hoppes over for Mac-appen uten widgets.
   assert.match(wf, /if \[ -n "\$\{\{ matrix\.widget \}\}" \]; then/);
-  assert.match(wf, /if \[ "\$\{\{ matrix\.gruppe \}\}" != "false" \]; then/);
+  assert.ok(wf.includes('if [ "${{ matrix.gruppe }}" = "true" ] || { [ "${{ matrix.gruppe }}" = "huske" ] && [ "${{ vars.HUSKE_APP_GROUP }}" = "ja" ]; }; then'));
   // project.yml: tre mål, eksportfri kryptering, URL-skjemaet huske:// og bakgrunnsoppgaven for planen.
   const y = readFileSync(join(ROOT, 'apps/ios/project.yml'), 'utf8');
   const ios = y.slice(y.indexOf('\n  Huske:\n'), y.indexOf('\n  HuskeWidgets:\n'));

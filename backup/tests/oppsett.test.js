@@ -19,7 +19,13 @@ before(async () => {
   assert.strictEqual((await s.api('/api/login', { body: { password: 'hemmelig-passord' } })).status, 200);
   const NL = { ...STATUS, BackendState: 'NeedsLogin', Self: { ...STATUS.Self, TailscaleIPs: [] }, Peer: {} };
   const bin2 = falskTailscale(path.join(TMP, 'bin2'), NL);
-  lxc = await startServer({ env: { PATH: bin2 + path.delimiter + process.env.PATH, HYTTE_DOCKER: '0' } });
+  // I en Docker-basert testkjører finnes /.dockerenv også i den simulerte LXC-prosessen.
+  const lxcMiljo = path.join(TMP, 'lxc.cjs');
+  fs.writeFileSync(lxcMiljo, `const fs = require('node:fs');
+const finnes = fs.existsSync;
+fs.existsSync = p => p === '/.dockerenv' ? false : finnes(p);
+`);
+  lxc = await startServer({ env: { NODE_OPTIONS: '--require "' + lxcMiljo + '"', PATH: bin2 + path.delimiter + process.env.PATH, HYTTE_DOCKER: '0' } });
   assert.strictEqual((await lxc.api('/api/login', { body: { password: 'hemmelig-passord' } })).status, 200);
 });
 after(() => { s && s.stop(); lxc && lxc.stop(); fs.rmSync(TMP, { recursive: true, force: true }) });

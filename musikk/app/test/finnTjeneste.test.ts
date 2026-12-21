@@ -7,7 +7,7 @@ const R = finnRedirect('skjoldklang');
 
 test('finnTjeneste: bygger adressen til /finn-tjeneste', () => {
   assert.equal(R, 'skjoldklang://finn');
-  assert.equal(finnTjenesteUrl({ tjeneste: 'drive', redirectUri: R, state: 'a b+c' }), 'https://hjem.skjold-lab.com/finn-tjeneste?tjeneste=drive&redirect_uri=skjoldklang%3A%2F%2Ffinn&state=a%20b%2Bc');
+  assert.equal(finnTjenesteUrl({ cloud: 'https://hjem.eksempel.no', tjeneste: 'drive', redirectUri: R, state: 'a b+c' }), 'https://hjem.eksempel.no/finn-tjeneste?tjeneste=drive&redirect_uri=skjoldklang%3A%2F%2Ffinn&state=a%20b%2Bc');
   assert.equal(finnTjenesteUrl({ tjeneste: 'bilder', redirectUri: 'skjoldklang://finn', state: 's', cloud: 'https://sky.eksempel.no/' }), 'https://sky.eksempel.no/finn-tjeneste?tjeneste=bilder&redirect_uri=skjoldklang%3A%2F%2Ffinn&state=s');
 });
 

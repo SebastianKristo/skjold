@@ -54,12 +54,12 @@ test('domenet: ingen gammel stavemåte noe sted i apps/android (bare den oppdelt
 });
 
 test('domenet: standardverdien er os.smarthjemeksperten.no, og lokal adresse har ingen fast standard (C-S4)', () => {
-  assert.match(code(APP, 'Serveradresse.kt'), /const val DEFAULT_EXTERNAL47 = "https:\/\/os\.smarthjemeksperten\.no"/);
+  assert.match(code(APP, 'Serveradresse.kt'), /val DEFAULT_EXTERNAL47: String get\(\) = no\.kristo\.felles\.android\.Installasjon\.server/);
   assert.doesNotMatch(code(APP, 'Serveradresse.kt'), /10\.69\.1\.39/);
-  assert.match(code(APP, 'Serveradresse.kt'), /const val DEFAULT_SERVER41 = DEFAULT_EXTERNAL47/);
+  assert.match(code(APP, 'Serveradresse.kt'), /val DEFAULT_SERVER41: String get\(\) = DEFAULT_EXTERNAL47/);
   assert.match(code(FELLES, 'ServerAdresse.kt'), /const val STANDARD: String = "https:\/\/os\.smarthjemeksperten\.no"/);
   assert.match(code(APP, 'Regler.kt'), /const val EXTERNAL = ServerAdresse\.STANDARD/);
-  assert.match(code(KAL, 'Innlogging.kt'), /const val DEFAULT_BASE = "https:\/\/os\.smarthjemeksperten\.no"/);
+  assert.match(code(KAL, 'Innlogging.kt'), /val DEFAULT_BASE: String get\(\) = no\.kristo\.felles\.android\.Installasjon\.server/);
   assert.doesNotMatch(code(KAL, 'Innlogging.kt'), /10\.69\.1\.39/);
   assert.match(code(WEAR, 'WearApi.kt'), /const val STANDARD_SERVER = ServerAdresse\.STANDARD/);
   // Klartekst er fortsatt bare for lokalt nett (prompt 86) – ingen ny vert i nettverkskonfigen.
@@ -75,7 +75,7 @@ test('migrering: app (kontoer + forrige server), Kalender (oppstart) og Wear skr
   assert.match(block(acc, 'fun lastServer()'), /Regel89\.isOld\(s\)\) \{ rememberServer\(Regel89\.EXTERNAL\)/);
   const k = code(KAL, 'Serveradresser.kt');
   for (const key of ['k41_external', 'k41_manual', 'k47_def_ext', 'last_server']) assert.ok(k.includes(`"${key}"`), key);
-  assert.match(k, /KalAuth\.save\(ctx, s\.copy\(server = Kal41\.DEFAULT_BASE\)\)/);
+  assert.match(k, /KalAuth\.save\(ctx, s\.copy\(server = no\.kristo\.felles\.nett\.ServerAdresse\.STANDARD\)\)/);
   assert.match(code(KAL, 'MainActivity.kt'), /Kal51\.init\(this\)\s*Kal89\.migrate\(this\)/);
   const w = code(WEAR, 'WearApi.kt');
   assert.match(w, /fun server\(ctx: Context\): String = lagretServer\(ctx\) \?: STANDARD_SERVER/);

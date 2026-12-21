@@ -39,6 +39,7 @@ services:
     ports:
       - "${SKRIV_PORT:-8080}:8080"
     environment:
+      SKJOLD_CLOUD_URL: ${SKJOLD_CLOUD_URL:-}
       SKJOLD_CLOUD_KEY: ${SKJOLD_CLOUD_KEY:-}
       TZ: ${TZ:-Europe/Oslo}
     volumes:
@@ -68,6 +69,7 @@ services:
       # Valgfritt nå: databasen er bare tilgjengelig inne i containeren. Brukes når en ny database lages.
       POSTGRES_PASSWORD: ${NOTAT_DB_PASSORD:-}
       MARG_SECRET: ${NOTAT_HEMMELIGHET:?Sett NOTAT_HEMMELIGHET}
+      SKJOLD_CLOUD_URL: ${SKJOLD_CLOUD_URL:-}
       SKJOLD_CLOUD_KEY: ${SKJOLD_CLOUD_KEY:-}
       SKJOLD_CLOUD_UPSTREAM: skjold-notat
       ALLOW_SIGNUP: ${NOTAT_APEN_REGISTRERING:-false}

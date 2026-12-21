@@ -56,6 +56,9 @@ targets:
     entitlements:
       path: FinansHub/FinansHub.entitlements
       properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)
+          - $(AppIdentifierPrefix)no.kristo.skjold.installasjon
         # Opprydding H2: App Group-en er også tilgangsgruppen i Nøkkelringen for tokenene som appen, widgetene og Kalender
         # deler (w.token, kal.hl.token, kal.token, hl41.device – SharedKeychain/Nokkelring.swift). På iOS gjelder en App Group
         # som keychain-tilgangsgruppe uten keychain-access-groups, så det virker også usignert/sideloadet (AltStore/SideStore
@@ -192,7 +195,7 @@ targets:
         # Prompt 41: standardadressen appen leveres med (innlogging uten serverfelt, ServerLogin.swift).
         # Prompt 47: standard ekstern adresse (ServerDefaults.swift). Ingen fast lokal adresse (C-S4): den kommer fra serveren
         # eller QR. Klartekst-HTTP til lokale adresser dekkes av NSAllowsLocalNetworking over (ATS er ikke slått av globalt).
-        HomelabServer: https://os.smarthjemeksperten.no
+        SkjoldDomeneGruppe: $(AppIdentifierPrefix)no.kristo.skjold.installasjon
 
   FinansHubWidgets:
     type: app-extension
@@ -253,6 +256,9 @@ targets:
     entitlements:
       path: Kalender/Kalender.entitlements
       properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)
+          - $(AppIdentifierPrefix)no.kristo.skjold.installasjon
         com.apple.security.application-groups:
           - group.no.kristo.finanshub
         # Prompt 41: «Fortsett som» via delt Nøkkelring krever ekte signering med Team ID (ikke i CI/sideloading).
@@ -309,7 +315,7 @@ targets:
         # Prompt 41: standardadressen (ingen serverfelt ved innlogging) og den delte Nøkkelring-gruppen for «Fortsett som».
         # Prompt 47: standard ekstern adresse (claude-code-standard-serveradresser.md). Ingen fast lokal adresse (C-S4).
         # Klartekst-HTTP bare til lokalt nett via NSAllowsLocalNetworking over (ATS er ikke slått av globalt).
-        KalDefaultServer41: "https://os.smarthjemeksperten.no"
+        SkjoldDomeneGruppe: $(AppIdentifierPrefix)no.kristo.skjold.installasjon
         KalKeychainGroup41: "$(AppIdentifierPrefix)no.kristo.shared"
         # Prompt 44: forhåndslasting av kalenderen i bakgrunnen (BGAppRefreshTask, KalBackgroundRefresh.swift).
         BGTaskSchedulerPermittedIdentifiers: [no.kristo.kalender.refresh44]
@@ -511,7 +517,7 @@ targets:
         KalTeam41: "$(DEVELOPMENT_TEAM)"
         # Prompt 47: standard ekstern adresse (claude-code-standard-serveradresser.md). Ingen fast lokal adresse (C-S4).
         # Klartekst-HTTP bare til lokalt nett via NSAllowsLocalNetworking over (ATS er ikke slått av globalt).
-        KalDefaultServer41: "https://os.smarthjemeksperten.no"
+        KalDefaultServer41: ""
         KalKeychainGroup41: "$(AppIdentifierPrefix)no.kristo.shared"
         KalAppStore: "$(KAL_APP_STORE)"
         # Bare vanlig HTTPS (eksportkryptering unntatt), så App Store Connect ikke spør ved hver build.
@@ -614,7 +620,7 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         # Samme standardadresse som FinansHub (ServerDefaults.swift) – brukes bare når iPhone ikke svarer. Ingen fast lokal (C-S4).
-        HomelabServer: https://os.smarthjemeksperten.no
+        HomelabServer: ""
 
   # Skjold Huske (påminnelsene, lab/docs/huske-kontrakt.md) for iPhone og iPad: én SwiftUI-kodebase (Huske/Sources) med Mac-målet
   # HuskeMac under. Liquid Glass på iOS 26, materialer som reserve fra iOS 17. TestFlight: lab-testflight.yml (app=huske).
@@ -644,6 +650,9 @@ targets:
     entitlements:
       path: Huske/Huske.entitlements
       properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)
+          - $(AppIdentifierPrefix)no.kristo.skjold.installasjon
         com.apple.security.application-groups:
           - group.no.kristo.finanshub
     settings:
@@ -666,6 +675,7 @@ targets:
     info:
       path: Huske/Info.plist
       properties:
+        SkjoldDomeneGruppe: $(AppIdentifierPrefix)no.kristo.skjold.installasjon
         NSRemindersFullAccessUsageDescription: "Huske synker oppgavene med listene du velger i Påminnelser."
         ITSAppUsesNonExemptEncryption: false
         CADisableMinimumFrameDurationOnPhone: true

@@ -64,7 +64,19 @@ async function start(user: any, access?: any, offlineDocs?: any[]) {
 }
 
 async function boot() {
-  if (params.get('demo') === '1') return renderDemo();
+  if (params.get('demo') === '1') {
+    // Blokker også nettverkskall fra verktøy i redigeringsflaten når demoen er åpen.
+    const vern = document.createElement('meta');
+    vern.httpEquiv = 'Content-Security-Policy';
+    vern.content = "connect-src 'none'; form-action 'none'; img-src 'self' data: blob:; frame-src 'none'";
+    document.head.appendChild(vern);
+    const ut = document.createElement('button');
+    ut.textContent = 'Avslutt demo';
+    ut.style.cssText = 'position:fixed;right:16px;bottom:calc(68px + env(safe-area-inset-bottom));z-index:9999;background:#f0c46a;color:#111;padding:10px 16px;border-radius:24px';
+    ut.onclick = () => location.replace(location.pathname);
+    document.body.appendChild(ut);
+    return renderDemo();
+  }
   try {
     await api('GET', '/api/health', undefined, { timeout: 3000 });
   } catch {

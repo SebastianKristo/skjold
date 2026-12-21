@@ -1,6 +1,6 @@
 import { androidOppsett } from '../src/core/material';
 import { useEffect } from 'react';
-import { Platform, View, useColorScheme, useWindowDimensions } from 'react-native';
+import { Platform, View, Button, useColorScheme, useWindowDimensions } from 'react-native';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -52,9 +52,9 @@ export default function RootLayout() {
     if (api.loggedIn && (first === 'login' || first === 'velkommen')) router.replace('/');
   }, [api.ready, api.loggedIn, first]);
 
-  useEffect(() => { if (api.ready && api.loggedIn) startOfflineSync(); }, [api.ready, api.loggedIn]);
+  useEffect(() => { if (api.ready && api.loggedIn && !api.demo) startOfflineSync(); }, [api.ready, api.loggedIn]);
   // «Er det deg?»: spør etter innlogginger som venter på godkjenning (bare i forgrunnen)
-  useGodkjennPoll(api.ready && api.loggedIn);
+  useGodkjennPoll(api.ready && api.loggedIn && !api.demo);
 
   if (!fontsLoaded || !api.ready) return <View style={{ flex: 1, backgroundColor: colors.bg }}><Loading /></View>;
 
@@ -64,6 +64,7 @@ export default function RootLayout() {
     <SafeAreaProvider key={scheme}>
       <ThemeProvider value={navTheme}>
         <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+        {api.demo && <View style={{paddingTop:44}}><Button title="Avslutt demo" onPress={() => void api.logout()} /></View>}
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade' }}>
           <Stack.Screen name="(drive)" />
           <Stack.Screen name="velkommen" />
@@ -77,7 +78,7 @@ export default function RootLayout() {
         <LaastHost />
         <ToastHost />
         {/* «Nytt i Skjold Drive» etter en oppdatering: bare inne i selve appen, aldri under innlogging eller oppsett. */}
-        <NyheterHost app="Skjold Drive" lager={driveNyheter} klar={api.ready} innlogget={api.loggedIn} aktiv={api.loggedIn && first === '(drive)'} />
+        <NyheterHost app="Skjold Drive" lager={driveNyheter} klar={api.ready} innlogget={api.loggedIn} aktiv={!api.demo && api.loggedIn && first === '(drive)'} />
       </ThemeProvider>
     </SafeAreaProvider>
   );

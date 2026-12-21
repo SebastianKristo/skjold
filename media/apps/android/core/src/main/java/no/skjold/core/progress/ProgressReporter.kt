@@ -29,8 +29,9 @@ import java.io.IOException
 class ProgressReporter(
     private val context: Context,
     private val api: SkjoldApi,
+    private val owner: no.skjold.core.OfflineOwner,
 ) {
-    private val file = File(context.filesDir, "pending_progress.json")
+    private val file = File(context.filesDir, "pending_progress_${owner.key}.json")
     private val mutex = Mutex()
     private val serializer = ListSerializer(ProgressReport.serializer())
 
@@ -42,9 +43,10 @@ class ProgressReporter(
         private set
 
     suspend fun report(report: ProgressReport) {
+        if (owner.key == "guest") return
         lastReportAt = System.currentTimeMillis()
         try {
-            api.progress(report)
+            api.progress(report, owner)
         } catch (e: IOException) {
             enqueue(report)
         } catch (e: HttpException) {
@@ -56,6 +58,7 @@ class ProgressReporter(
     }
 
     suspend fun enqueue(report: ProgressReport) {
+        if (owner.key == "guest") return
         // Offline events can't reference a server session.
         val r = report.copy(sessionId = null)
         mutex.withLock {
@@ -78,7 +81,7 @@ class ProgressReporter(
         val failed = mutableListOf<ProgressReport>()
         for (report in pending) {
             try {
-                api.progress(report)
+                api.progress(report, owner)
             } catch (e: IOException) {
                 failed += report
             } catch (e: HttpException) {

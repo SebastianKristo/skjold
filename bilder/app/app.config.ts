@@ -55,7 +55,7 @@ const config: ExpoConfig = {
   name: 'Skjold Bilder',
   slug: 'skjold-bilder',
   scheme: 'skjoldbilder',
-  version: '0.2.36',
+  version: '0.2.37',
   orientation: 'default',
   icon: './assets/icon.png',
   userInterfaceStyle: 'dark',
@@ -152,7 +152,7 @@ const config: ExpoConfig = {
   ],
   experiments: { typedRoutes: false },
   // Leses av src/kart.ts: uten nøkkelen tegnes ingen Google-kart på Android (det ville krasjet appen).
-  extra: { androidKart: Boolean(MAPS_ANDROID) },
+  extra: { domeneGruppe: (process.env.APPLE_TEAM_ID || process.env.TEAM_ID || '23A28PYU2U') + '.no.kristo.skjold.installasjon', androidKart: Boolean(MAPS_ANDROID) },
 };
 
 export default medSkjoldQueries(medKortNavn(config, KORT_NAVN));

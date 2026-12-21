@@ -427,7 +427,9 @@ test('web, lisenser og dokumentasjon', () => {
   for (const f of ['install.sh', 'uninstall.sh', 'nbwhisper.py', 'prepare.py', 'README.md']) assert.ok(existsSync(`tools/nb-whisper/${f}`), f);
   const inst = readFileSync('tools/nb-whisper/install.sh', 'utf8');
   assert.match(inst, /com\.local\.nb-whisper/);
-  assert.match(inst, /10\.69\.1\.39/);
+  assert.match(inst, /if not allow: sys.exit/);
+  assert.match(inst, /if not ip: sys.exit/);
+  assert.doesNotMatch(inst, /^DEFAULT_(ALLOW|IP)=/m);
   assert.match(inst, /HF_HUB_OFFLINE/);
   assert.match(readFileSync('tools/nb-whisper/nbwhisper.py', 'utf8'), /hmac\.compare_digest/);
 });

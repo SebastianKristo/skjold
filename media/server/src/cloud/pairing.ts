@@ -27,7 +27,7 @@ export const cloudTiming = {
   keepFinishedMs: 15 * 60_000,
 };
 
-const cloudBase = () => (getSettings().cloudUrl?.trim() || 'https://hjem.skjold-lab.com').replace(/\/+$/, '');
+const cloudBase = () => (getSettings().cloudUrl?.trim() || '').replace(/\/+$/, '');
 
 export function cloudPaired() {
   const s = getSettings();
@@ -45,6 +45,7 @@ interface HjemResponse {
 
 export async function hjem(method: string, path: string, body?: unknown, basic?: { id: string; secret: string }): Promise<HjemResponse> {
   const base = cloudBase();
+  if (!base) throw new CloudNetworkError(503, 'Velg adressen til din egen Skjold Cloud først.');
   const url = `${base}${path}`;
   const headers: Record<string, string> = { accept: 'application/json', 'user-agent': `SkjoldMedia/${config.version}` };
   if (body !== undefined) headers['content-type'] = 'application/json';

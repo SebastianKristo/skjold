@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import Observation
 #if os(macOS)
 import AppKit
@@ -56,7 +57,7 @@ final class AppModel {
     private(set) var serverURL: URL?
     private(set) var serverInfo: SystemInfo?
     private(set) var token: String?
-    private(set) var user: User?
+    private(set) var user: User? { didSet { updateOfflineOwner() } }
     private(set) var qualities: [QualityProfile] = QualityProfile.defaults
 
     var selectedTab: AppTab = .home
@@ -94,11 +95,31 @@ final class AppModel {
     let network = NetworkMonitor()
     /// Lokal forbindelse: adressene til serveren og den som brukes nå (Networking/ServerRoutes.swift).
     let routes = ServerRoutes()
-    let progressQueue = ProgressQueue()
+    private(set) var progressQueue = ProgressQueue()
+    private var offlineOwner = "guest"
+    private func fingerprint(_ parts: String...) -> String {
+        let text = parts.map { "\($0.utf8.count):" + $0 }.joined()
+        return SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func updateOfflineOwner() {
+        var owner = "guest"
+        if !isDemo, token != nil, let url = serverURL, let user, !user.id.isEmpty {
+            owner = fingerprint(url.absoluteString, user.id)
+        }
+        guard owner != offlineOwner else { return }
+        offlineOwner = owner
+        progressQueue = ProgressQueue(owner: owner)
+        #if !os(tvOS)
+        downloads.detach()
+        downloads = DownloadManager(owner: owner)
+        if owner != "guest" { downloads.attach(to: self) }
+        #endif
+    }
     /// «Neste episode»: episoder på rad som har startet av seg selv (lever mellom spillerne, lagres ikke).
     let autoNext = AutoNextChain()
     #if !os(tvOS)
-    let downloads = DownloadManager()
+    private(set) var downloads = DownloadManager()
     #endif
 
     private static let serverKey = "serverURL"
@@ -147,9 +168,6 @@ final class AppModel {
         _ = NotificationCenter.default.addObserver(forName: foreground, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.checkRoutes(maxAge: foregroundMaxAge) }
         }
-        #if !os(tvOS)
-        downloads.attach(to: self)
-        #endif
         #if os(iOS)
         CastManager.shared.attach(model: self)
         #endif
@@ -251,7 +269,8 @@ final class AppModel {
             if let serverInfo { routes.learn(serverInfo) }
             return
         }
-        if let data = UserDefaults.standard.data(forKey: Self.userKey) {
+        if let token, UserDefaults.standard.string(forKey: "cachedSession") == fingerprint(serverURL.absoluteString, token),
+           let data = UserDefaults.standard.data(forKey: Self.userKey) {
             if let cached = try? JSONDecoder().decode(User.self, from: data) {
                 user = cached
             } else {
@@ -275,12 +294,17 @@ final class AppModel {
     /// `routeMaxAge`: sjekk rutene først når forrige sjekk er eldre enn dette (0 = alltid).
     func refreshSession(routeMaxAge: TimeInterval = 30) async {
         guard phase == .ready else { return }
+        let previousToken = token
+        let previousURL = serverURL
         if !isDemo { await routes.evaluate(maxAge: routeMaxAge) }
+        guard token == previousToken, serverURL == previousURL else { return }
         do {
             let info = try await api.systemInfo()
+            guard token == previousToken, serverURL == previousURL else { return }
             serverInfo = info
             if !isDemo, routes.learn(info) { migrateToken() }
             let me = try await api.me()
+            guard token == previousToken, serverURL == previousURL else { return }
             setUser(me)
             if !isDemo { await refreshEndpoints() }
             if let list = try? await api.qualities(), !list.isEmpty { qualities = list }
@@ -291,7 +315,7 @@ final class AppModel {
             downloads.resumePending()
             #endif
         } catch APIError.unauthorized {
-            signOutLocally()
+            if previousToken == token, previousURL == serverURL { signOutLocally() }
         } catch {
             // Offline or server unreachable: keep cached user so downloads keep working.
         }
@@ -394,6 +418,7 @@ final class AppModel {
     }
 
     private func finishConnect(url: URL, info: SystemInfo) async -> SystemInfo {
+        user = nil
         serverURL = url
         serverInfo = info
         UserDefaults.standard.set(url.absoluteString, forKey: Self.serverKey)
@@ -763,7 +788,9 @@ final class AppModel {
     private func setUser(_ user: User) {
         self.user = user
         guard !isDemo else { return }
-        if let data = try? JSONEncoder().encode(user) {
+        if let token, let serverURL, let data = try? JSONEncoder().encode(user) {
+            UserDefaults.standard.removeObject(forKey: "cachedSession")
+            defer { UserDefaults.standard.set(fingerprint(serverURL.absoluteString, token), forKey: "cachedSession") }
             UserDefaults.standard.set(data, forKey: Self.userKey)
         }
     }
@@ -792,8 +819,11 @@ final class AppModel {
         change(&current.preferences)
         setUser(current)
         let preferences = current.preferences
+        let client = api
+        let owner = offlineOwner
         Task {
-            if let updated = try? await api.updatePreferences(preferences) {
+            if let updated = try? await client.updatePreferences(preferences),
+               owner == offlineOwner, client.token == token, updated.id == user?.id {
                 setUser(updated)
             }
         }
@@ -827,9 +857,11 @@ final class AppModel {
     /// (ellers legges den i køen og sendes ved neste tilkobling).
     func reportProgress(_ report: ProgressReport, finishInBackground: Bool = false) {
         let api = self.api
+        let queue = progressQueue
+        let canQueue = offlineOwner != "guest"
         #if os(iOS) || os(tvOS)
         let assertion: BackgroundAssertion? = finishInBackground && !isDemo
-            ? BackgroundAssertion(name: "Skjold-fremdrift", onExpire: { [weak self] in self?.progressQueue.enqueue(report) })
+            ? BackgroundAssertion(name: "Skjold-fremdrift", onExpire: { if canQueue { queue.enqueue(report) } })
             : nil
         #endif
         Task {
@@ -837,7 +869,7 @@ final class AppModel {
                 try await api.reportProgress(report)
                 if report.event == "stop" { libraryVersion += 1 }
             } catch {
-                if !isDemo { progressQueue.enqueue(report) }
+                if canQueue { queue.enqueue(report) }
                 if report.event == "stop" { libraryVersion += 1 }
             }
             #if os(iOS) || os(tvOS)

@@ -1,3 +1,4 @@
+import { nyDemo } from './core/demo';
 import { AppState, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { DriveClient, normalizeUrl, type Ref } from './core/client';
@@ -37,7 +38,7 @@ class Api {
 
   get serverUrl() { return this.client.base; }
   get token() { return this.client.token; }
-  get loggedIn() { return Boolean(this.client.base && (this.client.token || this.cookieSession)); }
+  get loggedIn() { return this.demo || Boolean(this.client.base && (this.client.token || this.cookieSession)); }
   get isAdmin() { return this.user?.role === 'admin'; }
 
   subscribe(fn: Listener) { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
@@ -88,6 +89,7 @@ class Api {
 
   /** Lagre den lokale og den eksterne adressen (oppsettet). */
   async setAddresses(local: string, external: string) {
+    if (this.demo) return;
     this.localUrl = local.trim() ? normalizeUrl(local) : '';
     this.externalUrl = external.trim() ? normalizeUrl(external) : '';
     await setSecret(KEY_LOCAL, this.localUrl || null);
@@ -96,6 +98,7 @@ class Api {
 
   /** Hjemme eller ute: bruk den lokale adressen når den svarer, ellers den eksterne. */
   async pickAddress() {
+    if (this.demo) return;
     if (Platform.OS === 'web' || !this.localUrl || !this.loggedIn) return;
     const home = await this.probe(this.localUrl, 1500);
     const next = home ? home.url : this.externalUrl || this.client.base;
@@ -150,7 +153,26 @@ class Api {
     else await this.login(url, input.username, input.password);
   }
 
+  private vanlig?: DriveClient;
+  get demo() { return !!this.vanlig; }
+  startDemo() {
+    if (!this.ready || this.loggedIn) return;
+    const {user,lokal} = nyDemo();
+    this.vanlig = this.client;
+    this.client = new DriveClient({fetch:lokal});
+    this.client.base = 'https://demo.invalid';
+    this.user = user;
+    this.changed();
+  }
+
   async logout() {
+    if (this.vanlig) {
+      this.client = this.vanlig;
+      this.vanlig = undefined;
+      this.user = null;
+      this.changed();
+      return;
+    }
     try { if (this.loggedIn) await this.client.logout(); } catch { /* uansett */ }
     this.setCookie(null);
     this.client.token = '';
@@ -163,6 +185,7 @@ class Api {
 
   async refreshMe() {
     const me = await this.client.me();
+    if (this.demo || me.id === 'demo' && !this.loggedIn) return me;
     this.user = me;
     await setSecret(KEY_USER, JSON.stringify(me));
     this.emit();

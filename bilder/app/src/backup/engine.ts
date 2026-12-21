@@ -403,7 +403,7 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
   const full = await getJson<{ until: number; message: string } | null>(her + KEY_FULL, null);
   if (runde !== min) return 0;
   if (full && !manual && Date.now() < full.until) { update({ state: 'error', message: full.message, current: null }); return 0; }
-  if (!api.loggedIn) { update({ state: 'waiting', message: 'Logg inn for å ta backup' }); return 0; }
+  if (api.demo || !api.loggedIn) { update({ state: 'waiting', message: 'Logg inn for å ta backup' }); return 0; }
   if (!s.allPhotos && !s.albumIds.length) { update({ state: 'waiting', message: 'Velg hvilke album som skal med' }); return 0; }
   if (background) lyttTilNett();
   const nettByttet = vaktNett.start();
@@ -731,6 +731,7 @@ let listening = false;
  * (f.eks. hjem på Wi-Fi), og når bildebiblioteket endres (nytt bilde tatt), med litt venting så en serie bilder blir én runde.
  */
 export async function startForegroundBackup() {
+  if (api.demo) return;
   if (Platform.OS === 'web') return;
   await ensureLoaded();
   await syncBackgroundTask();
@@ -769,6 +770,7 @@ export async function markBackupOffered() {
  * og start første runde. Gir tilbake false hvis du ikke ga tilgang.
  */
 export async function enableBackup(): Promise<boolean> {
+  if (api.demo) return false;
   const her = prefiks;
   if (Platform.OS === 'web') return false;
   // eslint-disable-next-line @typescript-eslint/no-require-imports

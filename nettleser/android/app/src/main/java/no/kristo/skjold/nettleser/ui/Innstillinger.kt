@@ -261,7 +261,17 @@ private fun FraseSkjema(app: BifrostApp, forsteEnhet: Boolean, epost: String?) {
 @Composable
 private fun Skyadresse(app: BifrostApp) {
     var apen by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
     var adresse by remember { mutableStateOf(app.lager.skyBase) }
+    val delt = remember { no.kristo.skjold.login.Domene.hent(ctx) }
+    TextButton(onClick = {
+        no.kristo.skjold.login.Domene.velg(ctx as? android.app.Activity, adresse.removePrefix("https://hjem.").ifBlank { delt }) { d ->
+            if (!d.isNullOrBlank()) {
+                adresse = "https://hjem.$d"
+                app.lager.skyBase = adresse
+            }
+        }
+    }) { Text("Velg Skjold-domene") }
     Text(
         if (apen) "Skjul avanserte valg" else "Avanserte valg", color = Farger.dempet, style = MaterialTheme.typography.bodySmall,
         modifier = Modifier.clickable { apen = !apen }.padding(vertical = 4.dp),
@@ -269,7 +279,7 @@ private fun Skyadresse(app: BifrostApp) {
     if (apen) {
         OutlinedTextField(
             adresse, { adresse = it; app.lager.skyBase = it }, label = { Text("Adressen til Skjold Cloud") }, singleLine = true,
-            supportingText = { Text("Bare for testing. Standard: https://hjem.skjold-lab.com") },
+            supportingText = { Text("Eksempel: https://hjem.eksempel.no") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
             colors = feltfarger, modifier = Modifier.fillMaxWidth(),
         )

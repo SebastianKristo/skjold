@@ -1,3 +1,4 @@
+import { hentCloud } from './Installasjon'
 import { callback, discovery, destination, DiscoveryError, type Service } from './cloud'
 import * as Secure from 'expo-secure-store'
 import * as Crypto from 'expo-crypto'
@@ -29,7 +30,7 @@ export async function disconnect(c: Connection, service: Service) {
 }
 async function findServer(service: Service, metode: string) {
   const state = Crypto.randomUUID()
-  const result = await openAuthSessionAsync(discovery(state, service, metode), callback, browserOptions)
+  const result = await openAuthSessionAsync(discovery(state, service, await hentCloud(), metode), callback, browserOptions)
   if (result.type !== 'success') throw Error('Avbrutt')
   return destination(result.url, state, service)
 }

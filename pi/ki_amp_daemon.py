@@ -5404,7 +5404,10 @@ def _latest_release():
 
 
 def _upd_running():
-    return subprocess.run(["systemctl", "is-active", "--quiet", "skjold-update"], check=False).returncode == 0
+    try:
+        return subprocess.run(["systemctl", "is-active", "--quiet", "skjold-update"], check=False).returncode == 0
+    except FileNotFoundError:  # Uten systemd kjører ingen oppdatering via systemctl.
+        return False
 
 
 def update_info(check=True):

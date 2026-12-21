@@ -84,13 +84,13 @@ const OLD_RE = new RegExp('smarthjem' + 'experten', 'i');
 test('domenet: ingen gammel stavemåte igjen i iOS-appene; ny standard i konstanter og project.yml', () => {
   const bad = walk(IOS).filter((p) => /\.(swift|yml|plist|json|md|entitlements)$/.test(p)).filter((p) => OLD_RE.test(readFileSync(p, 'utf8')));
   assert.deepEqual(bad, []);
-  assert.match(raw('FinansHub/Sources/ServerLogin.swift'), /return "https:\/\/os\.smarthjemeksperten\.no"/);
-  assert.match(raw('SharedKal/Core/KalAuthCore.swift'), /static let standardExternal47: String = "https:\/\/os\.smarthjemeksperten\.no"/);
+  assert.match(raw('FinansHub/Sources/ServerLogin.swift'), /return SkjoldInstallasjon.server/);
+  assert.match(raw('SharedKal/Core/KalAuthCore.swift'), /static var standardExternal47: String \{ SkjoldInstallasjon.server \}/);
   // C-S4: ingen fast lokal standardadresse (se ios-opprydding.test.js).
   assert.doesNotMatch(raw('SharedKal/Core/KalAuthCore.swift'), /standardLocal47/);
   const yml = raw('project.yml');
-  assert.equal((yml.match(/HomelabServer: https:\/\/os\.smarthjemeksperten\.no/g) || []).length, 2);
-  assert.equal((yml.match(/KalDefaultServer41: "https:\/\/os\.smarthjemeksperten\.no"/g) || []).length, 2);
+  assert.doesNotMatch(yml, /(?:HomelabServer|KalDefaultServer41): .*https?:/);
+  assert.equal((yml.match(/SkjoldDomeneGruppe:/g) || []).length, 3);
   assert.doesNotMatch(yml, /HomelabLocal47|KalDefaultLocal47|10\.69\.1\.39/);
   // ATS: bare lokalt nett (ikke slått av globalt).
   assert.doesNotMatch(yml, /NSAllowsArbitraryLoads/);
@@ -160,7 +160,7 @@ test('Homelab: tannhjul (gearshape, 44×44) øverst til høyre → arket «Serve
   assert.match(l, /if !\(l\.hasPrefix\("http:\/\/"\) \|\| l\.hasPrefix\("https:\/\/"\)\) \{ return false \}/);
   assert.match(l, /"Ekstern adresse må starte med http:\/\/ eller https:\/\/"/);
   const g = code('FinansHub/Sources/PaperGate.swift');
-  assert.match(g, /\.overlay\(alignment: \.topTrailing\) \{\n\s+if store\.pending == nil && Sec51Model\.shared\.wait == nil \{\n\s+Login89Gear\(\)/);
+  assert.match(g, /\.overlay\(alignment: \.topTrailing\) \{\n\s+if store\.pending == nil && Sec51Model\.shared\.wait == nil \{\n\s+HStack \{ FjordDemoMeny\(hub: true\); Login89Gear\(\) \}/);
   assert.match(g, /\.login89Host\(p\)/);
   // «Server: os.smarthjemeksperten.no» under knappen.
   const form = g.slice(g.indexOf('private func form('), g.indexOf('private func twoFactor('));
@@ -204,7 +204,7 @@ test('Kalender (iOS): tannhjul og arket «Server» med samme lagring som Innstil
   assert.match(k, /if loggedIn \{ return await KalSrv47\.save\(external: ext, local: loc, device: device\) \}\n\s+KalSrv47\.storeLocally\(external: ext, local: loc\)/);
   assert.match(k, /static var external: String \{ KalServer41\.external \}/);
   const l = code('Kalender/Sources/KalLogin.swift');
-  assert.match(l, /KalLogin89Gear\(\)\.padding\(\.trailing, 8\)/);
+  assert.match(l, /HStack \{ FjordDemoMeny\(\); KalLogin89Gear\(\) \}\.padding\(\.trailing, 8\)/);
   assert.match(l, /KalLogin89Sheet\(\)\.environment\(\\\.kal, t\)/);
   assert.equal((l.match(/KalLogin89Line\(\)/g) || []).length, 2);
   assert.match(l, /m\.gear89 = true/);

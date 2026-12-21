@@ -471,13 +471,14 @@ describe('Skjold Cloud: felles utlogging', () => {
     expect(hentet).toBe(2);
   });
 
-  it('Utlogginger: sub gjelder bare tokens laget før utloggingen', () => {
+  it('Utlogginger: sub avviser også økter fra samme millisekund som utloggingen', () => {
     const m = new Map<string, string>();
     let nå = 1000;
     const u = new Utlogginger({ getSetting: (k) => m.get(k), setSetting: (k, v) => void m.set(k, v) }, 10_000, () => nå);
     u.loggUt({ sub: 'a' });
     expect(u.gyldig({ ia: 999 }, 'a')).toBe(false);
-    expect(u.gyldig({ ia: 1000 }, 'a')).toBe(true);
+    expect(u.gyldig({ ia: 1000 }, 'a')).toBe(false);
+    expect(u.gyldig({ ia: 1001 }, 'a')).toBe(true);
     expect(u.gyldig({ ia: 1 }, 'b')).toBe(true);
     expect(u.brukJti('j', 2)).toBe(true);
     expect(u.brukJti('j', 2)).toBe(false);

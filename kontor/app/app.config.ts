@@ -67,7 +67,7 @@ const config: ExpoConfig = {
   name: V.navn,
   slug: V.slug,
   scheme: V.skjema,
-  version: '0.1.4',
+  version: '0.1.5',
   orientation: 'default',
   icon: `${V.ikoner}/icon.png`,
   userInterfaceStyle: 'automatic',
@@ -130,7 +130,7 @@ const config: ExpoConfig = {
     ['expo-build-properties', { android: { usesCleartextTraffic: true } }],
   ],
   // Appen leser varianten herfra (src/variant.ts).
-  extra: { kontorApp: V.id },
+  extra: { domeneGruppe: (process.env.APPLE_TEAM_ID || process.env.TEAM_ID || '23A28PYU2U') + '.no.kristo.skjold.installasjon', kontorApp: V.id },
   experiments: { typedRoutes: false },
 };
 

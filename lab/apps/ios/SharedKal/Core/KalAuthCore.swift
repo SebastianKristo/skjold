@@ -38,7 +38,7 @@ struct KalPending41: Codable {
 
 enum KalAuth41 {
     /// Prompt 47: standardadressene (claude-code-standard-serveradresser.md). Info.plist kan overstyre.
-    static let standardExternal47: String = "https://os.smarthjemeksperten.no"
+    static var standardExternal47: String { SkjoldInstallasjon.server }
 
     /// Standardadressen appen leveres med (Info.plist KalDefaultServer41 kan overstyre).
     static var defaultBase: String {
@@ -150,7 +150,10 @@ enum KalAuth41 {
     }
 
     /// Universal link (Homelab fanger den med Associated Domains / App Links; uten appen åpnes web-godkjenningen).
-    static func universalURL(_ p: KalPending41) -> URL? { URL(string: "https://home.kristo.no/app-auth?" + query(p)) }
+    static func universalURL(_ p: KalPending41) -> URL? {
+        guard let u = URL(string: p.base), u.scheme == "https", u.host != nil else { return nil }
+        return webURL(p, base: p.base)
+    }
     /// Eget URL-skjema – virker uten entitlements.
     static func schemeURL(_ p: KalPending41) -> URL? { URL(string: "homelab://app-auth?" + query(p)) }
     /// Web-godkjenning på serveren (Homelab ikke installert).

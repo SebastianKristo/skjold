@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { lagMiniflare, api, B } from "./hjelp.mjs";
 
 let mf;
-before(() => { mf = lagMiniflare(); });
+before(() => { mf = lagMiniflare({ bindings: { MEDIA_TUNNEL_ZONE: "egen.test" } }); });
 after(async () => { await mf.dispose(); });
 
 const EIER = "kari@test.no";
@@ -98,27 +98,27 @@ test("/api/stack/her: treff på IP, delt IP, sist brukt og standard", async () =
 });
 
 test("CORS: Stack på Skjold-adressen kan lese /api/stack/*, andre opphav får ikke", async () => {
-  const r = await som(EIER, "/api/stack/boliger", { origin: "https://stack-hytta.skjold-lab.com" });
+  const r = await som(EIER, "/api/stack/boliger", { origin: "https://stack-hytta.egen.test" });
   assert.equal(r.status, 200);
-  assert.equal(r.headers.get("access-control-allow-origin"), "https://stack-hytta.skjold-lab.com");
+  assert.equal(r.headers.get("access-control-allow-origin"), "https://stack-hytta.egen.test");
   assert.equal(r.headers.get("access-control-allow-credentials"), "true");
   const ond = await som(EIER, "/api/stack/boliger", { origin: "https://ond.eksempel.no" });
   assert.equal(ond.headers.get("access-control-allow-origin"), null);
   // Andre Skjold-adresser (fjerntilgang til andres servere) får ikke lese med innloggingen
-  for (const o of ["https://media-ond.skjold-lab.com", "https://drive-x.skjold-lab.com", "https://skjold-lab.com", "https://stackx.skjold-lab.com",
-    "http://stack-hytta.skjold-lab.com", "https://stack-hytta.skjold-lab.com:8443", "https://stack-hytta.skjold-lab.com.ond.no"]) {
+  for (const o of ["https://stack-hytta.skjold-lab.com", "https://media-ond.egen.test", "https://drive-x.egen.test", "https://egen.test", "https://stackx.egen.test",
+    "http://stack-hytta.egen.test", "https://stack-hytta.egen.test:8443", "https://stack-hytta.egen.test.ond.no"]) {
     assert.equal((await som(EIER, "/api/stack/boliger", { origin: o })).headers.get("access-control-allow-origin"), null, o);
   }
-  const pre = await mf.dispatchFetch(B + "/api/stack/her", { method: "OPTIONS", headers: { origin: "https://stack.skjold-lab.com" } });
+  const pre = await mf.dispatchFetch(B + "/api/stack/her", { method: "OPTIONS", headers: { origin: "https://stack.egen.test" } });
   assert.equal(pre.status, 204);
-  assert.equal(pre.headers.get("access-control-allow-origin"), "https://stack.skjold-lab.com");
+  assert.equal(pre.headers.get("access-control-allow-origin"), "https://stack.egen.test");
   // Uten innlogging: 401, med CORS så Stack ser det
-  const ut = await mf.dispatchFetch(B + "/api/stack/her", { headers: { origin: "https://stack.skjold-lab.com" } });
+  const ut = await mf.dispatchFetch(B + "/api/stack/her", { headers: { origin: "https://stack.egen.test" } });
   assert.equal(ut.status, 401);
-  assert.equal(ut.headers.get("access-control-allow-origin"), "https://stack.skjold-lab.com");
+  assert.equal(ut.headers.get("access-control-allow-origin"), "https://stack.egen.test");
   // Endringer kommer bare fra Cloud selv
   const id = (await (await som(EIER, "/api/stack/boliger")).json()).boliger[0].id;
-  assert.equal((await som(EIER, "/api/stack/boliger/" + id, { metode: "PUT", kropp: { navn: "X" }, origin: "https://stack.skjold-lab.com" })).status, 403);
+  assert.equal((await som(EIER, "/api/stack/boliger/" + id, { metode: "PUT", kropp: { navn: "X" }, origin: "https://stack.egen.test" })).status, 403);
 });
 
 test("nytt navn i Cloud gjelder til navnet byttes i Stack, og boligen følger med når Stack kobles på nytt", async () => {

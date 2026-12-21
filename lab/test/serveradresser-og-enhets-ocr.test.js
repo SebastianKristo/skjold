@@ -83,17 +83,17 @@ async function settled(C, id) {
 
 /* ---------------- Standard serveradresser ---------------- */
 
-test('GET /api/config/servers: publicUrl uten innlogging (standard os.smarthjemeksperten.no), localUrl bare etter innlogging', async () => {
+test('GET /api/config/servers: publicUrl uten innlogging (uten konfigurert domene), localUrl bare etter innlogging', async () => {
   const pub = await req('/api/config/servers');
   assert.equal(pub.status, 200);
-  assert.deepEqual(pub.body, { publicUrl: 'https://os.smarthjemeksperten.no', defaults: { external: 'https://os.smarthjemeksperten.no' }, app: 'homelab', api: 47 });
+  assert.deepEqual(pub.body, { publicUrl: null, defaults: { external: null }, app: 'homelab', api: 47 });
   assert.ok(!('localUrl' in pub.body), 'den lokale adressen vises aldri uten innlogging');
   assert.equal(pub.headers.get('cache-control'), 'no-store');
   const me = await A('/api/config/servers');
-  assert.equal(me.body.publicUrl, 'https://os.smarthjemeksperten.no');
+  assert.equal(me.body.publicUrl, null);
   // C-S4: ingen fast lokal adresse. Uten LOCAL_URL og uten oppdaget adresse (i container) er den lokale adressen tom.
   assert.equal(me.body.localUrl, null);
-  assert.deepEqual(me.body.defaults, { external: 'https://os.smarthjemeksperten.no', local: null });
+  assert.deepEqual(me.body.defaults, { external: null, local: null });
   assert.deepEqual(me.body.source, { publicUrl: 'default', localUrl: 'none' });
   assert.ok(!me.text.includes('192.168.1.39'), 'aldri den gamle faste adressen');
   assert.equal((await T('/api/config/servers')).body.localUrl, null, 'også med app-token');
@@ -109,7 +109,7 @@ test('C-S4: ingen fast lokal adresse i serveren eller web (lokal adresse kommer 
 test('C-S4 web: serveradresser.js har tom lokal standard, og localUrl: null fra serveren gir tom lokal adresse', async () => {
   const w = await import('../public/js/serveradresser.js');
   assert.equal(w.DEF47.local, '');
-  assert.equal(w.DEF47.external, 'https://os.smarthjemeksperten.no');
+  assert.equal(w.DEF47.external, '');
   assert.match(w.EKSEMPEL_LOKAL, /^http:\/\/192\.168\./, 'plassholderen er bare et eksempel på et vanlig hjemmenett');
   const prev = globalThis.fetch;
   try {
@@ -118,7 +118,7 @@ test('C-S4 web: serveradresser.js har tom lokal standard, og localUrl: null fra 
     globalThis.fetch = async () => Response.json({ publicUrl: 'https://home.example.no', localUrl: 'http://192.168.1.40:3000/' });
     assert.deepEqual(await w.defaults47(true), { external: 'https://home.example.no', local: 'http://192.168.1.40:3000' });
     globalThis.fetch = async () => new Response('nei', { status: 404 });
-    assert.deepEqual(await w.defaults47(true), { external: 'https://os.smarthjemeksperten.no', local: '' }, 'eldre server: ingen lokal adresse');
+    assert.deepEqual(await w.defaults47(true), { external: '', local: '' }, 'eldre server: ingen lokal adresse');
   } finally { globalThis.fetch = prev; }
 });
 
@@ -159,8 +159,8 @@ test('GET /api/config/servers: PUBLIC_URL/LOCAL_URL fra env overstyrer; Docker-i
 test('/api/me/server: standardverdier, synk mellom enheter (samme konto), «Tilbakestill til standard», per bruker', async () => {
   const g = (await A('/api/me/server')).body;
   assert.equal(g.local, null, 'C-S4: ingen fast lokal adresse');
-  assert.equal(g.external, 'https://os.smarthjemeksperten.no');
-  assert.deepEqual(g.defaults, { local: null, external: 'https://os.smarthjemeksperten.no' });
+  assert.equal(g.external, null);
+  assert.deepEqual(g.defaults, { local: null, external: null });
   assert.equal(g.isDefault, true);
   const p = await A('/api/me/server', 'PUT', { local: 'http://192.168.1.50:3000', external: 'https://annen.example.no', device: 'iPhone 16\u0007' });
   assert.equal(p.status, 200, p.text);
@@ -173,14 +173,14 @@ test('/api/me/server: standardverdier, synk mellom enheter (samme konto), «Tilb
   // Uten standard lokal adresse beholder «Tilbakestill» den lokale adressen brukeren har lagret (som iOS), og bare den eksterne
   // går tilbake til standard. local i samme kall ignoreres fortsatt.
   const r = await T('/api/me/server', 'PUT', { reset: true, local: 'http://10.0.0.9:1', device: 'Pixel' });
-  assert.deepEqual([r.body.local, r.body.external, r.body.isDefault, r.body.updatedBy], ['http://192.168.1.50:3000', 'https://os.smarthjemeksperten.no', true, 'Pixel']);
+  assert.deepEqual([r.body.local, r.body.external, r.body.isDefault, r.body.updatedBy], ['http://192.168.1.50:3000', null, true, 'Pixel']);
   assert.equal((await A('/api/me/server')).body.isDefault, true);
   // Med LOCAL_URL finnes en standard lokal adresse, og da setter «Tilbakestill» den.
   process.env.LOCAL_URL = 'http://192.168.1.10:3000';
   try {
     assert.equal((await A('/api/me/server')).body.isDefault, false, 'lagret lokal adresse er ikke standarden');
     const r2 = await A('/api/me/server', 'PUT', { reset: true });
-    assert.deepEqual([r2.body.local, r2.body.external, r2.body.isDefault], ['http://192.168.1.10:3000', 'https://os.smarthjemeksperten.no', true]);
+    assert.deepEqual([r2.body.local, r2.body.external, r2.body.isDefault], ['http://192.168.1.10:3000', null, true]);
   } finally { delete process.env.LOCAL_URL; }
   assert.equal((await A('/api/me/server', 'PUT', { local: 'http://172.18.0.3:3000' })).status, 400, 'fortsatt ingen Docker-IP');
 });

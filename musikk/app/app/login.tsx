@@ -1,3 +1,4 @@
+import { DomeneKnapp } from '../src/Installasjon';
 import { FjordValg, FjordPanel, fjordBrett } from '../src/components/Fjord';
 import { FjordBakgrunn } from '../src/components/Fjord';
 import { Demo } from '../src/demo/Demo';
@@ -522,7 +523,7 @@ export default function Login() {
 
   if (demo) return <Demo avslutt={() => visDemo(false)} />;
   const demoknapp = <Pressable accessibilityRole="button" disabled={busy || finner}
-    onPress={() => { Keyboard.dismiss(); visDemo(true); }} style={step === 'welcome' ? [s.back, s.demo, { top: insets.top + 8 }] : s.lokal}>
+    onPress={() => { Keyboard.dismiss(); void api.startDemo().catch(() => visDemo(true)); }} style={step === 'welcome' ? [s.back, s.demo, { top: insets.top + 8 }] : s.lokal}>
     <Icon name="play" size={16} color={colors.accent} />
     <T weight="semibold" size={14}>Prøv demo</T>
   </Pressable>;
@@ -558,7 +559,7 @@ export default function Login() {
           <Animated.View style={[{ width: outerW }, { opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }]}>
             <FjordPanel polstring={polstring}>
               {panel}
-              {step !== 'welcome' && step !== 'code' && demoknapp}
+              {step !== 'welcome' && step !== 'code' && <>{demoknapp}<DomeneKnapp /></>}
               {LAN_SOK && step !== 'code' ? (
                 <Pressable accessibilityRole="button" disabled={busy || finner}
                   onPress={() => router.push('/skjold' as never)} style={s.lokal}>

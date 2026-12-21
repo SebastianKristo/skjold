@@ -12,7 +12,7 @@ import { HttpError, now } from '../util/misc.js';
 import { createExchangeCode, publicBase, requestOrigin, validateRedirect, withParams, originOf } from './core.js';
 
 const STATE_TTL_MS = 10 * 60_000;
-export const DEFAULT_ISSUER = 'https://hjem.skjold-lab.com';
+export const DEFAULT_ISSUER = process.env.SKJOLD_ID_ISSUER || process.env.SKJOLD_CLOUD_URL || '';
 export const CALLBACK_PATH = '/api/auth/skjold/callback';
 export const NOT_LINKED_MESSAGE = 'Kontoen er ikke koblet til en bruker – logg inn og koble den under Konto';
 

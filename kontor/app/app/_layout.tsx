@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Platform, View } from 'react-native';
+import { Platform, View, Button } from 'react-native';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -56,6 +56,7 @@ export default function Rot() {
     <SafeAreaProvider key={scheme}>
       <ThemeProvider value={tema}>
         <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+        {api.demo && <View style={{paddingTop:46}}><Button title="Avslutt demo" onPress={()=>void api.logout()} /></View>}
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade' }}>
           <Stack.Screen name="(faner)" />
           <Stack.Screen name="velkommen" />
@@ -68,7 +69,7 @@ export default function Rot() {
           <Stack.Screen name="mottatt" options={{ ...ark, sheetAllowedDetents: [0.75, 0.95] }} />
         </Stack>
         {/* «Hva er nytt» etter en oppdatering: bare på fanene, aldri under innlogging, oppsett eller i et dokument. */}
-        <NyheterHost app={VARIANT.navn} lager={kontorNyheter} klar={api.ready} innlogget={api.loggedIn} aktiv={api.loggedIn && først === '(faner)'} />
+        <NyheterHost app={VARIANT.navn} lager={kontorNyheter} klar={api.ready} innlogget={api.loggedIn} aktiv={!api.demo && api.loggedIn && først === '(faner)'} />
       </ThemeProvider>
     </SafeAreaProvider>
   );

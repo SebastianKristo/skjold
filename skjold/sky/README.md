@@ -1,5 +1,8 @@
 # Skjold-hjem – sky-relé (Cloudflare Worker)
 
+**Hovedregel for selvhosting** Hver installasjon skal bruke egne kontoer, egne data og eget domene. Ingen standardkobling til utviklerens sky. Se [selvhosting og kontosøknader](../../docs/SELVHOSTING.md).
+
+
 Worker `skjold-hjem` som samler Skjold-enheter i **steder** og videreformidler (relé) app/web-UI-kall til enheter som
 ikke nås direkte. Kontrakten (API og meldingsformat) står i [`docs/SKJOLD_HJEM.md`](../../docs/SKJOLD_HJEM.md).
 

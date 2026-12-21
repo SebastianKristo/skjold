@@ -52,6 +52,9 @@ class Lager(ctx: Context, private val aapneFanerNaa: () -> List<Pair<Fane, Boole
 
     // ---------- innstillinger ----------
 
+    private val kontekst = ctx.applicationContext
+    fun deltDomene() = no.kristo.skjold.login.Domene.hent(kontekst)
+
     var skyBase: String
         get() = prefs.getString("skyBase", null)?.takeIf { it.isNotBlank() } ?: Sky.STANDARD
         set(v) = prefs.edit().putString("skyBase", v.trim().trimEnd('/').ifEmpty { null }).apply()

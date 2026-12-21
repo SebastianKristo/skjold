@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# BSD sed krever en egen tom endelse for å redigere uten sikkerhetskopi.
+SED_I=(-i)
+if [[ "$(uname -s)" == Darwin ]]; then SED_I=(-i ''); fi
 # Skjold Touch: config.txt, overlay, rpi_ws281x og lyd for av/på-bryter, LED-stripe og ReSpeaker Lite.
 # Leser pi/config/touch_pins.yaml (eller /etc/skjold/touch_pins.yaml) via skjold_touch_hw.py. Gjør ingenting uten
 # «aktiv: true» i fila eller KI_AMP_TOUCH_GPIO=1 i /etc/ki-amp.env. Kjøres av install.sh og update.sh.
@@ -31,17 +34,17 @@ OMSTART=0
 if [ -f "$CFG" ] && { [ "$STRIPE" = 1 ] || [ "$RESPEAKER" = 1 ]; }; then
   FOR="$(md5sum "$CFG" | cut -d' ' -f1)"
   # Pi-ens analoge lyd (PWM) ødelegger signalet til stripen, og ReSpeaker trenger den ikke
-  $SUDO sed -i -E 's/^dtparam=audio=on$/dtparam=audio=off/' "$CFG"
+  $SUDO sed "${SED_I[@]}" -E 's/^dtparam=audio=on$/dtparam=audio=off/' "$CFG"
   LINJER="dtparam=audio=off"
   if [ "$STRIPE" = 1 ]; then
     # stripen bruker SPI0 MOSI (GPIO 10). Fast kjerneklokke, ellers blir fargene feil når CPU-en skalerer
-    $SUDO sed -i -E '/^core_freq=/{/^core_freq=500$/!d}; /^core_freq_min=/{/^core_freq_min=500$/!d}' "$CFG"
+    $SUDO sed "${SED_I[@]}" -E '/^core_freq=/{/^core_freq=500$/!d; }; /^core_freq_min=/{/^core_freq_min=500$/!d; }' "$CFG"
     # spi0-0cs: SPI0 tar ikke GPIO 7 og 8 (CE1/CE0). Volumhjulet bruker dem, og stripen trenger bare MOSI.
     LINJER="$LINJER dtparam=spi=on dtoverlay=spi0-0cs core_freq=500 core_freq_min=500"
   fi
   if [ "$RESPEAKER" = 1 ]; then
     # ett lydkort på I²S: DAC-kortets overlay (PCM5122) av når ReSpeaker sitter på pinnene
-    $SUDO sed -i -E 's/^(dtoverlay=(hifiberry-[a-z0-9-]+|ki-pultamp-(i2s|dac)))$/#\1/' "$CFG"
+    $SUDO sed "${SED_I[@]}" -E 's/^(dtoverlay=(hifiberry-[a-z0-9-]+|ki-pultamp-(i2s|dac)))$/#\1/' "$CFG"
     LINJER="$LINJER dtoverlay=ki-respeaker"
   fi
   MANGLER=""
@@ -74,8 +77,8 @@ if [ "$RESPEAKER" = 1 ]; then
   # CamillaDSP spiller til ReSpeaker (daemonen skriver CamillaDSP-oppsettet fra KI_AMP_DSP_PLAYBACK/FORMAT)
   # ak4554-kodeken i overlayet tar bare S16_LE for avspilling (CamillaDSP: «supported sample formats: [S16LE]»)
   if [ -f "$ENVF" ]; then
-    $SUDO sed -i -e '/^KI_AMP_DSP_PLAYBACK=/d' -e '/^SKJOLD_MIC_DEV=/d' "$ENVF"
-    $SUDO grep -qE '^KI_AMP_DSP_FORMAT=S16LE$' "$ENVF" || { $SUDO sed -i '/^KI_AMP_DSP_FORMAT=/d' "$ENVF"; echo "KI_AMP_DSP_FORMAT=S16LE" | $SUDO tee -a "$ENVF" >/dev/null; }
+    $SUDO sed "${SED_I[@]}" -e '/^KI_AMP_DSP_PLAYBACK=/d' -e '/^SKJOLD_MIC_DEV=/d' "$ENVF"
+    $SUDO grep -qE '^KI_AMP_DSP_FORMAT=S16LE$' "$ENVF" || { $SUDO sed "${SED_I[@]}" '/^KI_AMP_DSP_FORMAT=/d' "$ENVF"; echo "KI_AMP_DSP_FORMAT=S16LE" | $SUDO tee -a "$ENVF" >/dev/null; }
     printf 'KI_AMP_DSP_PLAYBACK=hw:respeaker\nSKJOLD_MIC_DEV=skjold_mic\n' | $SUDO tee -a "$ENVF" >/dev/null
   fi
   # /etc/asound.conf: kjeden går til ReSpeaker, og mikrofonen deles (dsnoop) mellom stemmeassistenten og daemonen
@@ -94,7 +97,7 @@ A
   # stemmeassistenten (skjold-voice, wyoming-satellite): mikrofon fra ReSpeaker, svar gjennom miksen (CamillaDSP eier kortet)
   SV=/etc/systemd/system/skjold-voice.service
   if [ -f "$SV" ] && ! grep -q 'arecord -D skjold_mic ' "$SV"; then
-    $SUDO sed -i -E -e 's#arecord -D [^ ]+ #arecord -D skjold_mic #' -e 's#aplay -D [^ ]+ #aplay -D default #' "$SV"
+    $SUDO sed "${SED_I[@]}" -E -e 's#arecord -D [^ ]+ #arecord -D skjold_mic #' -e 's#aplay -D [^ ]+ #aplay -D default #' "$SV"
     $SUDO systemctl daemon-reload && $SUDO systemctl try-restart skjold-voice || true
     echo "  Touch: stemmeassistenten bruker ReSpeaker-mikrofonen (skjold_mic)"
   fi

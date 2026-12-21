@@ -7,9 +7,6 @@ import { ApiError, getBase, isAccessBlock, isNative, isRelayBase, probe, setBase
 import { loadSettings, reconnect } from './store';
 import type { Vedlikehold } from './vedlikehold';
 
-export const SKY_DEFAULT = 'https://hjem.skjold-lab.com';
-/** Adressen skyen hadde før skjold-lab.com. Web-UI-et som åpnes derfra skal fortsatt virke. */
-const SKY_GAMMEL = 'https://skjold-styring.smarthjemexperten.no';
 const SKY_KEY = 'skjold-sky-url', STED_KEY = 'skjold-sted', LAN_KEY = 'skjold-lan-host', PICK_KEY = 'skjold-sted-enhet:';
 
 /** `egen` = kontoens skjulte «Uten hjem» (vises ikke som et hjem). `familie` = delt med deg via familien. */
@@ -49,8 +46,8 @@ export const tofaMangler = signal(false);
 /** Web-UI-et er servert fra skyen selv (relative stier). */
 export const sameOrigin = signal(false);
 
-export function skyUrl(): string { return ls.get(SKY_KEY) || SKY_DEFAULT; }
-export function setSkyUrl(u: string): void { const v = u.trim().replace(/\/+$/, ''); ls.set(SKY_KEY, v && v !== SKY_DEFAULT ? (/^https?:\/\//.test(v) ? v : 'https://' + v) : ''); }
+export function skyUrl(): string { return sameOrigin.value ? location.origin : ls.get(SKY_KEY) || ''; }
+export function setSkyUrl(u: string): void { const v = u.trim().replace(/\/+$/, ''); ls.set(SKY_KEY, v ? (/^https?:\/\//.test(v) ? v : 'https://' + v) : ''); }
 export function skyBase(): string { return sameOrigin.value ? '' : skyUrl(); }
 const enc = encodeURIComponent;
 export function relayBase(sted: string, id: string): string { return `${skyBase()}/api/hjem/steder/${enc(sted)}/enheter/${enc(id)}`; }
@@ -61,6 +58,7 @@ export function stedNavn(): string {
 }
 
 async function hj<T>(path: string, init?: RequestInit, timeoutMs = 8000): Promise<T> {
+  if (!sameOrigin.value && !skyUrl()) throw new Error('Legg inn adressen til din Skjold Cloud først.');
   const ctl = new AbortController(); const t = window.setTimeout(() => ctl.abort(), timeoutMs);
   try {
     let r: Response;
@@ -196,7 +194,7 @@ let started = false;
 export async function startHjem(): Promise<void> {
   if (started) return; started = true;
   if (!isNative && location.protocol.startsWith('http')) {
-    if (location.origin === SKY_DEFAULT || location.origin === SKY_GAMMEL || location.origin === skyUrl() || location.pathname.startsWith('/lyd/')) sameOrigin.value = true;
+    if (location.origin === skyUrl() || location.pathname.startsWith('/lyd/')) sameOrigin.value = true;
     else {
       try {   // en enhet svarer 404 her; skyen (eller lokal test) svarer med en JSON-liste
         const r = await fetch('/api/hjem/steder', { cache: 'no-store', redirect: 'manual' });

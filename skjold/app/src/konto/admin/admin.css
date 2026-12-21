@@ -311,3 +311,9 @@ textarea.vh-felt { height: auto; padding: 10px 12px; resize: vertical; }
 .vh-steg { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
 .vh-lenke-ut { color: var(--vh-gull); text-decoration: none; }
 .vh-lenke-ut:hover { text-decoration: underline; }
+
+.vh-soknader {padding:1rem; border:1px solid #8886; border-radius:18px; margin-bottom:1rem;overflow-wrap:anywhere}
+.vh-soknader form {border-top:1px solid #8885;padding-block:1rem}
+.vh-soknader label {display:block;margin:.7rem 0}
+.vh-soknader button,.vh-soknader select,.vh-soknader input[readonly] {padding:.7rem;border-radius:13px;background:#8882;border:1px solid #8885;color:inherit;max-width:100%;margin:.2rem}
+.vh-soknader button:first-of-type {background:#eeb959;color:#161310}

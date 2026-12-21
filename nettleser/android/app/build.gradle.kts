@@ -9,6 +9,10 @@ plugins {
 val bygg = System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull() ?: 1
 
 android {
+    sourceSets.getByName("main").java.apply {
+        srcDir("../../../sdk/android-login/common")
+        exclude("**/SkjoldLogin.java")
+    }
     namespace = "no.kristo.skjold.nettleser"
     compileSdk = 36
 

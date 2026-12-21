@@ -324,7 +324,8 @@ export class Utlogginger {
     const s = this.les();
     if (p.ss && s.sid[p.ss]) return false;
     const t = sub ? s.sub[sub] : undefined;
-    return !(t && (p.ia ?? 0) < t);
+    // To hendelser kan ha samme millisekund. Bare en beviselig nyere økt er gyldig.
+    return t === undefined || (p.ia ?? 0) > t;
   }
 
   /** Når koblingen fjernes. */

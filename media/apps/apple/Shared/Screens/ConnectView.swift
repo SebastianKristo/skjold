@@ -4,6 +4,17 @@ import SwiftUI
 struct ConnectView: View {
     @Environment(AppModel.self) private var model
     @State private var address = ""
+    #if os(iOS)
+    @State private var domene = ""
+    @State private var visDomene = false
+
+    private func brukDomene(_ d: String) {
+        guard SkjoldInstallasjon.gyldig(d) else { return }
+        address = "media." + d
+        proto = .https
+        portText = ""
+    }
+    #endif
     @State private var proto: AppModel.ConnectProtocol = .auto
     @State private var portText = ""
     @State private var showAdvanced = false
@@ -46,6 +57,30 @@ struct ConnectView: View {
                     OnboardingErrorRow(message: errorMessage)
                 }
 
+                #if os(iOS)
+                Button("Velg Skjold-domene") {
+                    focus = nil
+                    domene = SkjoldInstallasjon.domene
+                    visDomene = true
+                }
+                .disabled(isConnecting)
+                .alert("Ditt Skjold-domene", isPresented: $visDomene) {
+                    TextField("eksempel.no", text: $domene)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button("Avbryt", role: .cancel) {}
+                    Button("Lagre") {
+                        if SkjoldInstallasjon.lagre(domene) {
+                            brukDomene(SkjoldInstallasjon.domene)
+                        } else {
+                            errorMessage = "Kunne ikke lagre domenet. Skriv for eksempel eksempel.no."
+                        }
+                    }
+                } message: {
+                    Text("Dette valget deles med Skjold-appene på enheten. Media foreslår media. foran domenet.")
+                }
+                #endif
                 advancedToggle
 
                 if showAdvanced {
@@ -78,6 +113,9 @@ struct ConnectView: View {
                 address = current.host() ?? current.absoluteString
                 if let port = current.port { portText = String(port) }
             }
+            #if os(iOS)
+            if address.isEmpty && model.serverURL == nil { brukDomene(SkjoldInstallasjon.domene) }
+            #endif
             browser.start()
         }
         .onDisappear { browser.stop() }

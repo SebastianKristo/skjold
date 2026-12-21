@@ -32,7 +32,7 @@ export function loadConfig(over = {}) {
     extPort: Number(e.KOBLING_PORT || e.KOBLING_LISTEN_PORT || 8080),
     publicUrl: e.KOBLING_PUBLIC_URL || '',
     // Skjold Cloud (kobling med kode og Skjold-adressen). Kan overstyres for testing.
-    cloudUrl: e.SKJOLD_CLOUD_URL || 'https://hjem.skjold-lab.com',
+    cloudUrl: e.SKJOLD_CLOUD_URL || '',
     // Koblingsnøkkel (skk_…) for automatisk kobling. Vinner over nøkkelen som er lagret i innstillingene.
     cloudKey: String(e.SKJOLD_CLOUD_KEY || '').trim(),
     // Valgfri adresse i hjemmenettet som Skjold Cloud viser, f.eks. http://192.168.1.20:8080

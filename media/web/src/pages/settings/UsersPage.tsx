@@ -153,11 +153,7 @@ function CloudMembersSection() {
       title="Deling med Skjold Cloud"
       description={
         <>
-          Del serveren på{' '}
-          <a className="a-link" href="https://hjem.skjold-lab.com/cloud" target="_blank" rel="noreferrer">
-            hjem.skjold-lab.com/cloud
-          </a>
-          , så får personene en bruker her automatisk. Fjernes de der, deaktiveres brukeren her.
+          Del serveren i din egen Skjold Cloud, så får personene en bruker her automatisk. Fjernes de der, deaktiveres brukeren her.
         </>
       }
       aside={

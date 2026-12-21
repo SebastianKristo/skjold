@@ -1,3 +1,6 @@
+import { bibliotek } from './demo/bibliotek';
+import { Asset as DemoAsset } from 'expo-asset';
+import { hentCloud } from './Installasjon';
 import { AppState, Platform, NativeModules } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
@@ -110,7 +113,7 @@ export const FINN_REDIRECT_URI = finnRedirect('skjoldklang');
  */
 export async function finnMedSkjold(metode = Platform.OS !== 'web' ? 'passkey' : 'valg'): Promise<FinnSvar> {
   const state = Array.from(Crypto.getRandomBytes(16), (b) => b.toString(16).padStart(2, '0')).join('');
-  const r = await openSkjoldSession(finnTjenesteUrl({ tjeneste: 'musikk', redirectUri: FINN_REDIRECT_URI, state, metode }), FINN_REDIRECT_URI, { preferEphemeralSession: Platform.OS === 'ios' });
+  const r = await openSkjoldSession(finnTjenesteUrl({ cloud: await hentCloud(), tjeneste: 'musikk', redirectUri: FINN_REDIRECT_URI, state, metode }), FINN_REDIRECT_URI, { preferEphemeralSession: Platform.OS === 'ios' });
   if (r.type !== 'success') return { type: 'avbrutt' };
   return tolkFinnSvar(r.url, state);
 }
@@ -159,7 +162,7 @@ class Api {
   }
 
   get loggedIn() {
-    return Boolean(this.serverUrl && this.token);
+    return !!this.demo || Boolean(this.serverUrl && this.token);
   }
 
   /** Web-versjonen som serveren selv leverer, bruker samme adresse som siden. */
@@ -214,6 +217,7 @@ class Api {
 
   // Bare Musikk-økten trenger tilgang etter første opplåsing for planlagte nedlastinger.
   async bakgrunnstilgang(aktiv: boolean) {
+    if (this.demo) return;
     if (Platform.OS !== 'ios' || !this.loggedIn) return;
     const store = await import('expo-secure-store');
     const keychainAccessible = aktiv ? store.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY : store.WHEN_UNLOCKED;
@@ -275,9 +279,10 @@ class Api {
    * Svarer ingen, beholdes den appen bruker; den byttes aldri ut med en adresse som ikke svarer.
    */
   async pickAddress() {
+    if (this.demo) return;
     if (Platform.OS === 'web') return;
     const next = await velgAdresse(this.adresser(), async (u) => Boolean(await this.probe(u, 2000)));
-    if (next && next !== this.serverUrl) {
+    if (!this.demo && next && next !== this.serverUrl) {
       this.serverUrl = next;
       await setItem(KEY_URL, next);
       this.emit();
@@ -286,6 +291,7 @@ class Api {
 
   /** «Glem server»: alle adressene og innloggingen fjernes. Neste gang starter appen på velkomsten. */
   async forgetServer() {
+    if (this.demo) return this.logout();
     this.serverUrl = this.defaultUrl();
     this.localUrl = '';
     this.externalUrl = '';
@@ -296,6 +302,7 @@ class Api {
 
   /** Lagre lokal og ekstern adresse (oppsettet og tannhjulet). */
   async setAddresses(local: string, external: string) {
+    if (this.demo) return;
     this.localUrl = local.trim() ? normalizeUrl(local) : '';
     this.externalUrl = external.trim() ? normalizeUrl(external) : '';
     await setItem(KEY_LOCAL, this.localUrl || null);
@@ -561,7 +568,7 @@ class Api {
   removePasskey = (id: string) => this.req(`/api/auth/passkeys/${encodeURIComponent(id)}`, { method: 'DELETE' });
 
   get kanGodkjenne() {
-    return !!this.godkjenning && this.loggedIn && this.user?.skjold_session && this.user.id === this.godkjenning.bruker;
+    return !this.demo && !!this.godkjenning && this.loggedIn && this.user?.skjold_session && this.user.id === this.godkjenning.bruker;
   }
 
   // Bruk bare den opprinnelige HTTPS-adressen, også når musikken går over en lokal adresse.
@@ -580,7 +587,35 @@ class Api {
     return svar;
   }
 
+  demo?: ReturnType<typeof bibliotek>;
+  private original?: {serverUrl:string;localUrl:string;externalUrl:string;user:User|null};
+  private lyd:string[]=[];
+  private motiv:string[]=[];
+  async startDemo() {
+    if (!this.ready || this.loggedIn) return;
+    const filer = await Promise.all([require('../assets/demo/0.m4a'),require('../assets/demo/1.m4a'),
+      require('../assets/demo/2.m4a'),require('../assets/demo/hav.m4a'),require('../assets/demo/weather-night.jpg'),
+      require('../assets/demo/weather-rain.jpg'),require('../assets/demo/oslo.jpg')].map(n=>DemoAsset.fromModule(n).downloadAsync()));
+    if (this.loggedIn) return;
+    this.lyd=filer.slice(0,4).map(a=>a.localUri||a.uri);
+    this.motiv=filer.slice(4).map(a=>a.localUri||a.uri);
+    this.original={serverUrl:this.serverUrl,localUrl:this.localUrl,externalUrl:this.externalUrl,user:this.user};
+    this.demo=bibliotek();
+    this.serverUrl='https://demo.invalid';
+    this.localUrl=this.externalUrl='';
+    this.user=this.demo.user;
+    this.emit();
+  }
+
   async logout() {
+    if (this.demo && this.original) {
+      Object.assign(this,this.original);
+      this.original=undefined;
+      this.demo=undefined;
+      this.lyd=[];this.motiv=[];
+      this.emit();
+      return;
+    }
     if (this.kanGodkjenne) void this.godkjenn({ glem: true }).catch(() => undefined);
     this.godkjenning = undefined;
     if (Platform.OS !== 'web') await setItem(KEY_APPROVAL, null);
@@ -627,6 +662,7 @@ class Api {
   }
 
   private async req<T>(path: string, init: { method?: string; body?: unknown } = {}, again = false): Promise<T> {
+    if (this.demo) return this.demo.kall(path,init.method || 'GET',init.body) as T;
     const token = this.token;
     const method = init.method ?? 'GET';
     let res: Response;
@@ -699,6 +735,7 @@ class Api {
 
   // ---------- adresser til lyd og bilder (token i adressen, siden <audio>/<img> ikke kan sende headere) ----------
   streamUrl(trackId: string, maxBitRate?: number) {
+    if (this.demo) return this.lyd[Number(trackId.split('-')[1])] || '';
     const q = new URLSearchParams({ t: this.token });
     if (maxBitRate) q.set('maxBitRate', String(maxBitRate));
     return `${this.serverUrl}/api/stream/${encodeURIComponent(trackId)}?${q}`;
@@ -725,6 +762,7 @@ class Api {
 
   coverUrl(coverId: string | undefined | null, size = 300) {
     if (!coverId) return undefined;
+    if (this.demo) return this.motiv[Number(coverId.slice(5))];
     // Podkastbilder og YouTube Music-bilder er vanlige nettadresser.
     if (/^https?:\/\//.test(coverId)) return this.imageUrl(coverId, size);
     // Lydbøker og e-bøker: «bok:<id>».
@@ -753,6 +791,7 @@ class Api {
 
   // ---------- brukere ----------
   me = async () => {
+    if (this.demo) return this.demo.user;
     const u = await this.req<User>('/api/me');
     this.user = u;
     await setItem(KEY_USER, JSON.stringify(u));

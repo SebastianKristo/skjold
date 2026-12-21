@@ -1,9 +1,10 @@
+import { hentCloud } from './Installasjon';
 import { Platform, NativeModules } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { api, normalizeUrl } from './api';
-import { SKJOLD_CLOUD, finnRedirect, finnTjenesteUrl, tolkFinnSvar, type FinnSvar, type Tjeneste } from './finnTjeneste';
+import { finnRedirect, finnTjenesteUrl, tolkFinnSvar, type FinnSvar, type Tjeneste } from './finnTjeneste';
 
 // «Logg inn med Skjold» (OIDC med PKCE, S256).
 //
@@ -16,7 +17,7 @@ import { SKJOLD_CLOUD, finnRedirect, finnTjenesteUrl, tolkFinnSvar, type FinnSva
 //
 // «Logg inn med passkey» (universell Skjold-passkey, når serveren er koblet til Skjold Cloud): samme flyt, men med
 // login_hint=passkey. Skjold Cloud ber da om passkeyen med en gang (Face ID/Touch ID) og sender koden rett tilbake.
-// Passkeyen hører til skjold-lab.com og brukes på Skjold Cloud sin side i nettleserarket, så appen trenger ikke
+// Passkeyen hører til installasjonens domene og brukes på Skjold Cloud sin side i nettleserarket, så appen trenger ikke
 // associated domains (webcredentials) for dette.
 
 /** Adressen Skjold sender appen tilbake til (iOS og Android). Skjold Cloud godtar app-adresser som denne. */
@@ -103,7 +104,8 @@ export async function finnMedSkjold(tjeneste: Tjeneste, metode = 'valg'): Promis
   const state = base64url(Crypto.getRandomBytes(16));
   const pair = (Platform.OS === 'ios' || Platform.OS === 'android') && tjeneste === 'bilder' ? await pkcePair() : null;
   const hint = pair && metode === 'valg' ? 'passkey' : metode;
-  const url = finnTjenesteUrl({ tjeneste, redirectUri: FINN_REDIRECT_URI, state, metode: hint });
+  const SKJOLD_CLOUD = await hentCloud();
+  const url = finnTjenesteUrl({ cloud: SKJOLD_CLOUD, tjeneste, redirectUri: FINN_REDIRECT_URI, state, metode: hint });
   const res = await openSkjoldSession(pair ? url + '&code_challenge=' + pair.challenge : url, FINN_REDIRECT_URI, browserOptions);
   if (res.type !== 'success') return { type: 'avbrutt' };
   if (pair && res.url.startsWith(APP_REDIRECT_URI + '?')) {

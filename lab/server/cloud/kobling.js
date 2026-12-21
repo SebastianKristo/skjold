@@ -43,7 +43,7 @@ import { alleAdresser, KALENDER_STI, settTunnelKalenderVerter } from './adresser
 import { originOf46 } from '../auth/server-address.js';
 import { settTunnel, tunnelStatus, stoppAlle } from './tunnel.js';
 
-export const STANDARD_CLOUD_URL = 'https://hjem.skjold-lab.com';
+export const STANDARD_CLOUD_URL = '';
 export const TJENESTER = {
   lab: { kind: 'skjold-lab', navn: 'Skjoldlab' },
   kalender: { kind: 'skjold-kalender', navn: 'Skjold Kalender' },
@@ -133,6 +133,7 @@ export function _nullstillCloud() {
 
 /* ---------------- HTTP mot Skjold Cloud ---------------- */
 async function kall(s, method, sti, body, headers = {}) {
+  if (!cloudUrl(s)) return { status: 503, data: { error: 'cloud_missing', error_description: 'Velg adressen til din egen Skjold Cloud først.' } };
   const h = { accept: 'application/json', ...headers };
   if (body !== undefined) h['content-type'] = 'application/json';
   let r;

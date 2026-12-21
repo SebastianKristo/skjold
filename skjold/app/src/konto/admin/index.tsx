@@ -2,6 +2,7 @@
 // Bare for tjenesteeiere, administratorer og support (/api/hjem/meg → adminRolle). Workeren sjekker rollen på hvert kall.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import './admin.css';
+import { Soknader } from './Soknader';
 import { A, siden, typeNavn, type Enhet, type Hendelse, type Konto, type Oversikt, type Rolle, type Server, type Sted } from './api';
 import { Ava, BekreftVert, Ikon, Merke, lesLokal, skrivLokal, type IkonNavn } from './ui';
 import { VerdenSide } from './verden';
@@ -90,6 +91,7 @@ export function Administrasjon({ meg, rolle }: { meg: { epost: string; bilde?: s
           </nav>
           {o?.vedlikehold?.aktiv && rute.side !== 'vedlikehold' && <div class="vh-banner gull"><Ikon n="vedlikehold" />Vedlikehold er på. Bare administratorer når Skjold Cloud.<a href="#vedlikehold" class="vh-knapp liten" style="margin-left:auto">Vis</a></div>}
           {rute.side === 'oversikt' && <OversiktSide k={k} />}
+          {o?.soknader && rolle !== 'support' && rute.side === 'brukere' && <Soknader />}
           {rute.side === 'brukere' && <BrukereSide k={k} />}
           {rute.side === 'hjem' && <HjemSide k={k} />}
           {rute.side === 'enheter' && <EnheterSide k={k} />}

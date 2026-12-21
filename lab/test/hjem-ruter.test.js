@@ -4,7 +4,9 @@
 //
 // Fasiten ligger i test/fixtures/hjem-ruter.json. Den lages på nytt med HJEM_RUTER_SKRIV=1 (bare når en endring i svarene er
 // bevisst). Rollene: A = admin (eier), I = vanlig bruker (økt), TI = samme bruker med app-token (mobil), N = ikke innlogget.
-import './lib/day-clock.mjs';
+// Kalenderforslag i innsjekk avhenger av tidspunktet. Bruk fast tid før testdata opprettes.
+import { mock } from 'node:test';
+mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-09T12:00:00+01:00') });
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';

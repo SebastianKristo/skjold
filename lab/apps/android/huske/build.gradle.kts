@@ -16,7 +16,7 @@ val appVersionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull
 val sign86 = rootProject.extra["sign86"] as Map<String, String>
 
 android {
-    sourceSets.getByName("main").java.srcDirs("../../../../sdk/android-login/common", "../../../../sdk/android-login/apps")
+    sourceSets.getByName("main").java.srcDirs("../../../../sdk/android-login/apps")
     namespace = "no.kristo.skjold.huske"
     compileSdk = 35
 
@@ -57,9 +57,6 @@ android {
 }
 
 dependencies {
-    implementation("androidx.credentials:credentials:1.5.0")
-    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // Delt kode: serveradresse, klartekstregelen, HTTP-klient, feilsvar og «i dag» (Oslo).
     implementation(project(":felles"))
     // Kryptert lagring av tokenet.

@@ -12,6 +12,7 @@ struct OfflineEntry: Codable, Identifiable, Sendable {
         case failed
     }
 
+    var owner: String
     var id: String              // server job id
     var itemId: String
     var quality: String
@@ -41,8 +42,8 @@ struct OfflineEntry: Codable, Identifiable, Sendable {
         }
     }
 
-    var directory: URL { DownloadPaths.directory(for: id) }
-    var mediaURL: URL { DownloadPaths.mediaURL(for: id) }
+    var directory: URL { DownloadPaths.directory(for: id, owner: owner) }
+    var mediaURL: URL { DownloadPaths.mediaURL(for: id, owner: owner) }
     var localFileURL: URL? {
         state == .completed && FileManager.default.fileExists(atPath: mediaURL.path) ? mediaURL : nil
     }
@@ -88,14 +89,14 @@ enum DownloadPaths {
         return url
     }
 
-    static var indexURL: URL { root.appendingPathComponent("downloads.json") }
+    static func indexURL(_ owner: String) -> URL { root.appendingPathComponent("downloads-\(owner).json") }
 
-    static func directory(for jobId: String) -> URL {
-        root.appendingPathComponent(safe(jobId), isDirectory: true)
+    static func directory(for jobId: String, owner: String) -> URL {
+        root.appendingPathComponent("konto-" + safe(owner) + "-" + safe(jobId), isDirectory: true)
     }
 
-    static func mediaURL(for jobId: String) -> URL {
-        directory(for: jobId).appendingPathComponent("media.mp4")
+    static func mediaURL(for jobId: String, owner: String) -> URL {
+        directory(for: jobId, owner: owner).appendingPathComponent("media.mp4")
     }
 
     static func safe(_ id: String) -> String {

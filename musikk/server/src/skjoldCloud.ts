@@ -21,7 +21,7 @@ import type { Db, Role, UserRow } from './db.js';
  * De sendes aldri til appen og skrives aldri til loggen.
  */
 
-export const DEFAULT_CLOUD_URL = 'https://hjem.skjold-lab.com';
+export const DEFAULT_CLOUD_URL = '';
 const KIND = 'skjold-musikk';
 /**
  * Den dype lenken i appen. Den meldes inn som redirect-URI, så appen kan gå rett til Skjold Cloud og få koden
@@ -213,7 +213,7 @@ export class SkjoldCloud {
     this.spawn = opts.spawn ?? ((cmd, args, o) => nodeSpawn(cmd, args, { env: o.env, stdio: ['ignore', 'ignore', 'inherit'] }));
     this.schedule = opts.schedule ?? defaultSchedule;
     this.log = opts.log ?? { info: console.log, warn: console.warn, error: console.error };
-    this.cloudUrl = (opts.cloudUrl || DEFAULT_CLOUD_URL).replace(/\/+$/, '');
+    this.cloudUrl = (this.pairing()?.cloudUrl || opts.cloudUrl || DEFAULT_CLOUD_URL).replace(/\/+$/, '');
     this.kommandoer = new Kommandoer({
       lagring: this.db, oppdaterer: () => opts.oppdaterer?.() ?? null, plan: this.schedule, log: this.log,
       meld: (id, status, ekstra) => this.meldKommando(id, status, ekstra),

@@ -185,7 +185,9 @@ async function forvent(f, koder, hva) {
  * `sikkerhet: "av"` (ukryptert) er bare for tester mot en lokal falsk server; da sendes ikke AUTH med mindre `token` er tomt.
  */
 export async function smtpSend(o) {
-  const ms = o.ms || 15000, sikkerhet = o.sikkerhet || "starttls", ehlo = o.ehlo || "skjold-lab.com";
+  const domene = String(o.fra).split("@").pop();
+  const ms = o.ms || 15000, sikkerhet = o.sikkerhet || "starttls";
+  const ehlo = o.ehlo || (/^[a-z0-9.-]+$/i.test(domene) ? domene : "localhost");
   let sock = o.connect({ hostname: o.vert, port: o.port }, { secureTransport: sikkerhet === "tls" ? "on" : sikkerhet === "starttls" ? "starttls" : "off", allowHalfOpen: false });
   let f = forbindelse(sock, ms);
   try {
@@ -385,7 +387,7 @@ ${d.notis ? `<table role="presentation" width="100%" cellpadding="0" cellspacing
   return { html, tekst };
 }
 
-const BUNN_KONTO = "Skjold Lab · hjem.skjold-lab.com";
+const BUNN_KONTO = "Skjold Cloud";
 const fmtTid = (t) => {
   const d = new Date(t || Date.now());
   try { return d.toLocaleString("nb-NO", { timeZone: "Europe/Oslo", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }); }
@@ -471,7 +473,7 @@ ${avlyst ? `<p style="margin:18px 0 0;padding:12px 14px;border-radius:12px;backg
     type === "paminnelse" ? "Du får denne påminnelsen fordi du har sagt ja til avtalen, eller fordi du har slått på påminnelse på e-post."
       : `Du får denne e-posten fordi ${esc(fra)} la deg til som gjest${d.til ? " (" + esc(utenLinjeskift(d.til).slice(0, 120)) + ")" : ""}.`,
     svar ? "Svarknappene virker uten innlogging. Du kan også svare fra kalenderprogrammet ditt." : "",
-    `Sendt med Skjold Post fra ${esc(tjeneste)} · skjold-lab.com`].filter(Boolean).join("<br>")}</td></tr>
+    `Sendt med Skjold Post fra ${esc(tjeneste)}`].filter(Boolean).join("<br>")}</td></tr>
 </table></td></tr></table></body></html>`;
 
   // ---- ren tekst ----
@@ -482,7 +484,7 @@ ${avlyst ? `<p style="margin:18px 0 0;padding:12px 14px;border-radius:12px;backg
     ...(beskrivelse ? [beskrivelse, ""] : []), ...(melding ? [`Melding fra ${fra}:`, melding, ""] : []),
     ...(lenker.length ? ["Kommer du?", ...lenker.map(([t, u]) => `  ${t}: ${u}`), ""] : []),
     ...andre.map(([t, u]) => `${t}: ${u}`), ...(andre.length ? [""] : []),
-    "--", `Sendt med Skjold Post fra ${tjeneste} · skjold-lab.com`,
+    "--", `Sendt med Skjold Post fra ${tjeneste}`,
   ].join("\n");
   return { emne, tekst, html };
 }
@@ -502,7 +504,7 @@ export const MALER = {
       knapp: { tekst: "Åpne «" + (tittel.length > 40 ? tittel.slice(0, 38) + "…" : tittel) + "»", url: d.lenke },
       notis: [d.passord ? `Lenken er beskyttet med passord. Du får passordet av ${fra}.` : "", d.utloper ? `Lenken virker til ${fmtTid(d.utloper)}.` : ""].filter(Boolean).join(" "),
       bunn: [`Du får denne e-posten fordi ${fra} delte noe med ${d.til}. Du trenger ikke en Skjold-konto for å åpne lenken.`,
-        "Svar ikke på denne e-posten – den blir ikke lest. Vil du ikke få flere slike e-poster, bruk lenken for å melde deg av.", "Skjold Lab · skjold-lab.com"],
+        "Svar ikke på denne e-posten – den blir ikke lest. Vil du ikke få flere slike e-poster, bruk lenken for å melde deg av.", "Skjold Cloud"],
     });
     return { emne: `${fra} har delt «${tittel}» med deg`, ...r };
   },
@@ -555,7 +557,7 @@ export const MALER = {
       avsnitt: [...(hei ? [hei] : []), `Noen (forhåpentligvis du) ba om å tilbakestille passordet for ${hvor}${srv}.`, "Trykk på knappen for å lage et nytt passord."],
       knapp: { tekst: "Lag nytt passord", url: d.lenke }, notis: `Lenken virker i ${d.minutter || 30} minutter og kan brukes én gang.`,
       bunn: ["Ba du ikke om dette? Da kan du se bort fra e-posten. Passordet ditt er ikke endret.", "Svar ikke på denne e-posten – den blir ikke lest.",
-        tj ? "Skjold Lab · skjold-lab.com" : BUNN_KONTO] });
+        tj ? "Skjold Cloud" : BUNN_KONTO] });
     return { emne: `Tilbakestill passordet for ${tj || "Skjold"}`, ...r };
   },
   /** Kvittering etter nytt passord: {tjeneste?, navn?, server?, lenke?, tid?} – lenke = innloggingssiden. */
@@ -568,7 +570,7 @@ export const MALER = {
         "Logg inn igjen med det nye passordet. Apper og enheter som synker, må settes opp på nytt med nye app-passord."],
       ...(d.lenke ? { knapp: { tekst: "Logg inn", url: d.lenke } } : {}),
       notis: "Var det ikke deg? Kontakt administratoren av serveren med en gang. Noen kan ha tilgang til e-posten din.",
-      bunn: ["Du får denne e-posten fordi passordet ble endret. Den kan ikke slås av.", "Svar ikke på denne e-posten – den blir ikke lest.", "Skjold Lab · skjold-lab.com"] });
+      bunn: ["Du får denne e-posten fordi passordet ble endret. Den kan ikke slås av.", "Svar ikke på denne e-posten – den blir ikke lest.", "Skjold Cloud"] });
     return { emne: `Passordet ditt for ${tj || "Skjold"} er endret`, ...r };
   },
   /** {enhet, sted?, tid?, lenke, venter?} */

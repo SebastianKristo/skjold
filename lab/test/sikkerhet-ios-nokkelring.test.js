@@ -124,8 +124,12 @@ test('Nøkkelring: delt tilgangsgruppe med reserve til appens egen Nøkkelring (
     const src = block.slice(block.indexOf('    sources:'), block.search(/\n    (?:dependencies|entitlements|settings|info):/));
     assert.match(src, /\n\s+- SharedKeychain\s*(?:\n|$)/, t);
   }
-  // Ingen keychain-access-groups slått på (sideloading uten Team ID avviser uutvidede verdier); App Group-en er gruppen.
-  assert.doesNotMatch(yml.replace(/#.*$/gm, ''), /keychain-access-groups/);
+  // Den private gruppen skal stå først. Bare domenet får en egen gruppe.
+  const grupper = [...yml.replace(/#.*$/gm, '').matchAll(/keychain-access-groups:\s*((?:- [^\n]+\s*)+)/g)];
+  assert.equal(grupper.length, 3);
+  for (const [, liste] of grupper) assert.deepEqual(liste.trim().split(/\s+/), [
+    '-', '$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)', '-', '$(AppIdentifierPrefix)no.kristo.skjold.installasjon'
+  ]);
   // Wrapperne bruker hjelperen.
   const k41 = code('SharedKal/Group/KalDeviceToken.swift');
   const kc = k41.slice(k41.indexOf('enum KalKeychain41'), k41.indexOf('enum KalShared41'));

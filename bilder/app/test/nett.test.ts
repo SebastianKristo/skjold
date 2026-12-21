@@ -6,7 +6,7 @@ import {
   tilServerAdresse, velgLokal, ventPaLokal, type Vilkar,
 } from '../src/backup/nett.ts';
 
-const REMOTE = 'https://bilder-hytta.skjold-lab.com';
+const REMOTE = 'https://bilder-hytta.example.org';
 const LOKAL = 'http://192.168.1.20:2283';
 
 test('kjenner igjen adresser på hjemmenettet', () => {
@@ -40,7 +40,7 @@ test('bruker bare en lokal adresse som er samme server, og den første som svare
 
 test('viser hvilken adresse som brukes', () => {
   assert.equal(adresseTekst(LOKAL, REMOTE), 'Lokalt: 192.168.1.20');
-  assert.equal(adresseTekst(null, REMOTE), 'Via Skjold Cloud');
+  assert.equal(adresseTekst(null, REMOTE), 'Via bilder-hytta.example.org');
   assert.equal(adresseTekst(null, 'https://bilder.eksempel.no'), 'Via bilder.eksempel.no');
   assert.equal(adresseTekst(null, LOKAL), 'Lokalt: 192.168.1.20');
 });

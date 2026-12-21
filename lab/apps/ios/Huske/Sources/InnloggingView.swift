@@ -14,7 +14,10 @@ struct InnloggingView: View {
     @State private var passord = ""
     @State private var kode = ""
     @State private var trengerKode = false
-    @State private var avansert = false
+    @State private var avansert = HuskeKonto.lagretAdresse.isEmpty
+    @State private var domene = SkjoldInstallasjon.domene
+    @State private var velgDomene = false
+    @State private var domeneFeil = false
     @State private var oppdaget = HuskeKonto.Oppdagelse()
     @State private var jobber = false
     @State private var feil: String?
@@ -132,6 +135,18 @@ struct InnloggingView: View {
             .keyboardShortcut(.defaultAction)
 
             DisclosureGroup(isExpanded: $avansert) {
+                #if os(iOS)
+                Button("Velg Skjold-domene") { velgDomene = true }
+                    .alert("Ditt Skjold-domene", isPresented: $velgDomene) {
+                        TextField("eksempel.no", text: $domene)
+                        Button("Avbryt", role: .cancel) {}
+                        Button("Lagre") {
+                            if SkjoldInstallasjon.lagre(domene) { adresse = HuskeKonto.standardAdresse }
+                            else { domeneFeil = true }
+                        }
+                    }
+                    .alert("Kunne ikke lagre domenet", isPresented: $domeneFeil) { Button("OK", role: .cancel) {} }
+                #endif
                 felt(ikon: "server.rack", tittel: "Serveradresse", tekst: $adresse, felt: .adresse)
                     .padding(.top, DS.Space.sm)
             } label: {

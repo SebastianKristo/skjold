@@ -21,3 +21,10 @@ kabinett/fjernkontroll/enkel/*.kicad_prl
 
 # Arbeidsmapper for agenter (Claude Code)
 .claude/worktrees/
+
+/skjold/sky/wrangler.egen.toml
+/skjold/sky/tjenester.egen.env
+/skjold/sky/lab.egen.env
+
+/lab/apps/android/.kotlin/
+/lab/apps/android/huske/build/

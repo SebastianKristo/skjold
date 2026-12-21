@@ -77,6 +77,9 @@ fun ServerDialog47(onClose: () -> Unit, login: Boolean = false) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Tx("Server", news(KType.title3, k.ink))
+            if (login) androidx.compose.material3.TextButton(onClick = { no.kristo.felles.android.Installasjon.velg(ctx) { ext = it; health = null } }) {
+                androidx.compose.material3.Text("Velg Skjold-domene")
+            }
             SrvField47("EKSTERN ADRESSE", ext, { ext = it }, Kal47Srv.stdExternal(ctx), extMs) { Hap.tick(); test(true) }
             SrvField47("LOKAL ADRESSE", loc, { loc = it }, Kal47Srv.stdLocal(ctx).ifBlank { Kal41.LOCAL_HINT }, locMs) { Hap.tick(); test(false) }
             Tx("Hjemme (lokal adresse svarer innen 1,5 s) brukes lokal, ellers ekstern. Endringer synkes til dine andre enheter.",

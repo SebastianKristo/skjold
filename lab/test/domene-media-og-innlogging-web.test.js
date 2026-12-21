@@ -33,8 +33,8 @@ function walk(dir, out = []) {
 test('domenet: ingen «…experten» igjen i server/, public/ eller test/ (bare migreringskonstanten)', () => {
   const hits = [...walk('server'), ...walk('public'), ...walk('test')].filter((p) => rd(p).includes(OLD));
   assert.deepEqual(hits, []);
-  assert.match(rd('server/system/server-urls.js'), /DEFAULT_PUBLIC_URL47 = 'https:\/\/os\.smarthjemeksperten\.no'/);
-  assert.match(rd('public/js/serveradresser.js'), /external: 'https:\/\/os\.smarthjemeksperten\.no'/);
+  assert.match(rd('server/system/server-urls.js'), /DEFAULT_PUBLIC_URL47 = null/);
+  assert.match(rd('public/js/serveradresser.js'), /external: ''/);
   // settings-server.js har ingen egen kopi av domenet lenger: den bruker DEF47 fra serveradresser.js (C-S4).
   assert.match(rd('public/js/settings-server.js'), /DEF47\.external/);
   assert.doesNotMatch(rd('public/js/settings-server.js'), /https:\/\/os\.smarthjem/);
@@ -50,7 +50,7 @@ test('domenet: lagret adresse som er nøyaktig den gamle standarden migreres (pe
   assert.equal(NEW_PUBLIC_URL89, NEW_URL);
   for (const v of [OLD_URL, `${OLD_URL}/`, OLD_URL.toUpperCase()]) assert.equal(migrateUrl89(v), NEW_URL, v);
   for (const v of [`${OLD_URL}/sti`, `http://os.${OLD}.no`, 'https://annen.example.no', null, undefined]) assert.equal(migrateUrl89(v), v);
-  assert.equal(serverUrls47().publicUrl, NEW_URL);
+  assert.equal(serverUrls47().publicUrl, null);
 
   kv.set('u89a', 'server41_me', { local: 'http://192.168.1.50:3000', external: OLD_URL, updatedBy: 'iPhone' });
   kv.set('u89b', 'server41_me', { external: 'https://annen.example.no' });

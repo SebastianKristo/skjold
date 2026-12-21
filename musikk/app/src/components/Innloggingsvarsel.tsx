@@ -3,7 +3,8 @@ import Constants from 'expo-constants';
 import { varseltillatelse } from '../monthlyRecap';
 import { gyldig, tidIgjen, varselId, fraVarsel } from '../godkjenn';
 import { useEffect, useRef, useState } from 'react';
-import { AppState, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from 'react-native';
+import { hentCloud } from '../Installasjon';
+import { Alert, Linking, AppState, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
 import { BlurView } from 'expo-blur';
@@ -142,6 +143,15 @@ export function Innloggingsvarsel() {
     let siste = '';
     function apne(r: Notifications.NotificationResponse | null) {
       if (!r || r.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+      const soknad = r.notification.request.content.data?.skjoldSoknad;
+      if (typeof soknad === 'string' && /^[a-f0-9-]{36}$/.test(soknad)) {
+        if (siste === soknad) return;
+        siste = soknad;
+        Notifications.clearLastNotificationResponse();
+        void hentCloud().then(url => Linking.openURL(url + '/konto/?side=admin#brukere'))
+          .catch(() => Alert.alert('Kontosøknader', 'Åpne Brukere og kontoer i Administrasjon i Skjold Cloud.'));
+        return;
+      }
       const rid = varselId(r.notification.request.content.data);
       if (!rid || siste === rid || sendt.current) return;
       siste = rid;

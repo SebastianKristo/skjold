@@ -1,3 +1,8 @@
+import { galleri } from './demo';
+import { Image as LokaltBilde } from 'react-native';
+const motiver = [require('./components/fjord.jpg'),require('./demobilder/oslo.jpg'),
+  require('./demobilder/weather-clear.jpg'),require('./demobilder/weather-cloudy.jpg'),
+  require('./demobilder/weather-rain.jpg'),require('./demobilder/weather-night.jpg'),require('./demobilder/weather-snow.jpg')];
 import type { Samtale, Melding } from './oppdateringer';
 import { lesKontroll } from './backup/fremdrift';
 import { Platform } from 'react-native';
@@ -101,7 +106,7 @@ class Api {
   }
 
   get loggedIn() {
-    return Boolean(this.serverUrl && (this.token || this.cookieSession));
+    return !!this.demo || Boolean(this.serverUrl && (this.token || this.cookieSession));
   }
 
   get isAdmin() {
@@ -164,7 +169,26 @@ class Api {
     this.emit();
   }
 
+  demo?: ReturnType<typeof galleri>;
+  private tidligere?: {serverUrl:string;localBase:string|null;user:User|null};
+  startDemo() {
+    if (!this.ready || this.loggedIn) return;
+    this.tidligere={serverUrl:this.serverUrl,localBase:this.localBase,user:this.user};
+    this.demo=galleri();
+    this.user=this.demo.user;
+    this.serverUrl='https://demo.invalid';
+    this.localBase=null;
+    this.changed();
+  }
+
   async logout() {
+    if (this.demo && this.tidligere) {
+      Object.assign(this,this.tidligere);
+      this.tidligere=undefined;
+      this.demo=undefined;
+      this.changed();
+      return;
+    }
     try { await this.req('/api/auth/logout', { method: 'POST' }); } catch { /* uansett */ }
     this.setCookie(null);
     this.token = '';
@@ -176,6 +200,10 @@ class Api {
   }
 
   private async raw(path: string, init: RequestInit & { base?: string; query?: Query } = {}): Promise<unknown> {
+    if (this.demo) {
+      if (init.body && typeof init.body !== 'string') throw Error('Opplasting er av i demoen.');
+      return this.demo.kall(path,init.method || 'GET',init.query || {},typeof init.body==='string'?JSON.parse(init.body):{});
+    }
     const base = init.base ?? this.base;
     if (!base) throw new ApiError(0, 'Ingen server valgt.');
     let url = base + path;
@@ -328,7 +356,9 @@ class Api {
   }
 
   async refreshMe() {
+    const demo=this.demo;
     const me = N.user(await this.req('/api/me'));
+    if (demo || this.demo) return me;
     this.user = me;
     await setSecret(KEY_USER, JSON.stringify(me));
     this.emit();
@@ -362,6 +392,10 @@ class Api {
   }
 
   fileUrl(id: string, kind: 'thumb' | 'preview' | 'original' | 'video') {
+    if (this.demo) {
+      const motiv = motiver[Number(id.split('-')[1])] ?? motiver[0];
+      return typeof motiv==='string'?motiv:LokaltBilde.resolveAssetSource(motiv)?.uri ?? "";
+    }
     return this.withToken(`${this.base}/api/assets/${encodeURIComponent(id)}/${kind}`);
   }
 

@@ -64,6 +64,7 @@ const migrate = d => migrateLinksIn(migrateDatabases({
 const migrateLinksIn = d => ({ ...d, pages: migrateLinks(d.pages || {}) });
 const fresh = () => migrateLinksIn(seedSchool(migrate({ pages: seedPages(), rows: seedRows(), recent: seedRecent, priv: seedPrivate })));
 function startØkt() {
+  if (new URLSearchParams(location.search).get('demo') === '1') return { demo:true, auth:{}, server:'' };
   try {
     const auth = JSON.parse(localStorage.getItem(AUTH) || '{}');
     const område = lesOmråde(localStorage, auth);
@@ -243,7 +244,7 @@ export default function App() {
     <button onClick={() => bytt(startØkt())}>Prøv igjen</button>
   </main>;
   // Nytt React-tre avslutter redigering, deling, historikk og ventende kall fra forrige konto.
-  return <Arbeidsflate key={økt.auth.konto || (økt.auth.token ? 'eldre' : 'utlogget')} økt={økt} bytt={bytt} />;
+  return <>{økt.demo && <button style={{position:'fixed',zIndex:9999,right:12,bottom:'calc(74px + env(safe-area-inset-bottom))',padding:'10px 16px',background:'#f0c46a',color:'#111',borderRadius:25}} onClick={()=>location.replace(location.pathname)}>Avslutt demo</button>}<Arbeidsflate key={økt.auth.konto || (økt.auth.token ? 'eldre' : 'utlogget')} økt={økt} bytt={bytt} /></>;
 }
 
 function Arbeidsflate({ økt, bytt }) {
@@ -1886,7 +1887,7 @@ function Arbeidsflate({ økt, bytt }) {
 
   // ---------- wide (iPad / Mac) ----------
   // Uten innlogging: velkomst eller innlogging i stedet for appen.
-  if (!sync.auth.token) return <>
+  if (!økt.demo && !sync.auth.token) return <>
     <AuthGate data={data} setData={setData} sync={sync} toast={showToast} />
     {toastVist && <div key={toastVist} className={'anim-toast' + (toastUt ? ' lukker' : '')} style={{ ...toastSt(30), position: 'fixed', zIndex: 60 }}>{toastVist}</div>}
   </>;

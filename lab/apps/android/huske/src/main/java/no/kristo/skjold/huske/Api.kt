@@ -45,10 +45,13 @@ object Konto {
     fun loggUt(ctx: Context) { p(ctx).edit().clear().apply() }
 
     /** Skjold Huske som egen tjeneste (huske/ i samle-repoet): Skjold-adressen fra Skjold Cloud. Skjoldlab-adresser virker også. */
-    const val STANDARD_SERVER = "https://huske.skjold-lab.com"
+    private fun standardServer(ctx: Context): String {
+        val d = no.kristo.skjold.login.Domene.hent(ctx)
+        return if (d.isBlank()) "" else "https://huske.$d"
+    }
 
     /** Sist brukte serveradresse (fylles inn på innloggingen). Første gang: Skjold-adressen til Skjold Huske. */
-    fun sistServer(ctx: Context): String = (ctx.getSharedPreferences("huske", Context.MODE_PRIVATE).getString("sist_server", "") ?: "").ifBlank { STANDARD_SERVER }
+    fun sistServer(ctx: Context): String = (ctx.getSharedPreferences("huske", Context.MODE_PRIVATE).getString("sist_server", "") ?: "").ifBlank { standardServer(ctx) }
     fun settSistServer(ctx: Context, s: String) { ctx.getSharedPreferences("huske", Context.MODE_PRIVATE).edit().putString("sist_server", s).apply() }
 }
 

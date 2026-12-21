@@ -185,7 +185,7 @@ export function SkjoldCloud({ toast, onChange }: { toast: (m: string) => void; o
         <div style={box}>
           <div style={{ fontWeight: 600 }}>Del dokumenter utenfor hjemmenettet</div>
           <div style={{ color: C.mute, fontSize: 13, lineHeight: 1.5 }}>
-            Koble Skriv til Skjold Cloud, så får serveren en Skjold-adresse som <span style={{ fontFamily: mono }}>skriv-navn.skjold-lab.com</span>.
+            Koble Skriv til Skjold Cloud, så får serveren en Skjold-adresse som <span style={{ fontFamily: mono }}>skriv-navn.eksempel.no</span>.
             Delingslenker og invitasjoner bruker den. Du trenger ikke åpne porter i ruteren.
           </div>
           {pending && p ? (
@@ -254,7 +254,7 @@ export function SkjoldCloud({ toast, onChange }: { toast: (m: string) => void; o
             <span style={{ padding: '7px 0 7px 10px', color: C.faint, fontFamily: mono, fontSize: 13 }}>skriv-</span>
             <input value={name} onChange={e => setName(e.target.value.trim().toLowerCase())} placeholder="navn" spellCheck={false} autoComplete="off"
               style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', padding: '7px 2px', fontFamily: mono, fontSize: 13, background: 'transparent', color: C.ink }} />
-            <span style={{ padding: '7px 10px 7px 0', color: C.faint, fontFamily: mono, fontSize: 13 }}>.skjold-lab.com</span>
+            <span style={{ padding: '7px 10px 7px 0', color: C.faint, fontFamily: mono, fontSize: 13 }}>.{s.issuer.replace(/^https?:\/\/(hjem\.)?/, '').split('/')[0] || 'eksempel.no'}</span>
           </div>
         </div>
         {name && !nameOk ? <div style={{ paddingLeft: 182, fontSize: 12, color: C.bad }}>Bare små bokstaver, tall og bindestrek.</div> : null}

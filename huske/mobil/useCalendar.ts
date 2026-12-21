@@ -5,7 +5,7 @@ import { eventBody, getEvents, onDay, request, type Appointment, type Connection
 import { scope } from './reconcile'
 import { monthGrid, shift, type Task } from './plan'
 
-export function useAccount(service: Service, refresh = 0) {
+export function useAccount(service: Service, refresh = 0, demo = false) {
   const [connection, setConnection] = useState<Connection | null>(null)
   const [identity, identify] = useState<ReturnType<typeof profile>>(null)
   useEffect(() => {
@@ -25,13 +25,14 @@ export function useAccount(service: Service, refresh = 0) {
   const [busy, working] = useState(true)
   const pending = useRef(false)
   useEffect(() => {
+    if (demo) { working(false); return }
     restore(service)
       .then(setConnection)
       .catch(() => message('Kunne ikke åpne lagret tilkobling.'))
       .finally(() => working(false))
   }, [service])
   async function run(work: () => Promise<void>, failure: string) {
-    if (pending.current || busy) return
+    if (demo || pending.current || busy) return
     pending.current = true
     working(true)
     message('')
@@ -75,9 +76,10 @@ export function useCalendar(
   refresh: number,
   huske: Connection | null,
   ready: boolean,
-  disabled: boolean
+  disabled: boolean,
+  demo = false
 ) {
-  const account = useAccount('lab')
+  const account = useAccount('lab', 0, demo)
   const owner = scope(huske)
   const { message } = account
   const mismatch = !!account.connection?.huskeOwner && account.connection.huskeOwner !== owner

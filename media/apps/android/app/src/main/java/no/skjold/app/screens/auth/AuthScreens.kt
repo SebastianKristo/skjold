@@ -1,5 +1,6 @@
 package no.skjold.app.screens.auth
 
+import no.kristo.skjold.login.Domene
 import no.kristo.skjold.login.PasskeyActivity
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -217,16 +218,26 @@ fun ConnectScreen(navigator: Navigator) {
         },
     ) {
         if (!manual) {
-            CloudChoices(busy) { method ->
+            fun startCloud(method: String, domene: String) {
                 error = null
                 val state = java.util.UUID.randomUUID().toString()
                 pendingState = state
-                val url = android.net.Uri.parse(discoveryUrl(method, state).toString())
+                val url = android.net.Uri.parse(discoveryUrl(method, state, domene).toString())
                 runCatching { if (!PasskeyActivity.start(context, url, "skjoldmedia://finn")) CustomTabsIntent.Builder().build().launchUrl(context, url) }.onFailure {
                     pendingState = null
                     error = context.getString(R.string.browser_open_failed)
                 }
             }
+            CloudChoices(busy) { method ->
+                val d = Domene.hent(context)
+                if (d.isNotEmpty()) startCloud(method, d)
+                else Domene.velg(context as? android.app.Activity, "") { valgt ->
+                    if (!valgt.isNullOrEmpty()) startCloud(method, valgt)
+                }
+            }
+            androidx.compose.material3.TextButton(onClick = {
+                Domene.velg(context as? android.app.Activity, Domene.hent(context)) { }
+            }) { Text("Endre Skjold-domene", color = Color.White) }
             OnboardingErrorSlot(error)
             androidx.compose.material3.TextButton(
                 modifier = Modifier.fillMaxWidth(),

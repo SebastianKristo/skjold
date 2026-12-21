@@ -13,6 +13,12 @@ public final class SkjoldPackage implements ReactPackage {
     public static final class LoginModule extends ReactContextBaseJavaModule {
         LoginModule(ReactApplicationContext context) { super(context); }
         @Override public String getName() { return "SkjoldPasskey"; }
+        @ReactMethod public void domene(boolean endre, Promise promise) {
+            ReactApplicationContext c = getReactApplicationContext();
+            String d = Domene.hent(c);
+            if (!endre && !d.isEmpty()) { promise.resolve(d); return; }
+            UiThreadUtil.runOnUiThread(() -> Domene.velg(c.getCurrentActivity(),d,promise::resolve));
+        }
         @ReactMethod public void login(String url, String callback, Promise promise) {
             UiThreadUtil.runOnUiThread(() -> SkjoldLogin.login(
                 getReactApplicationContext().getCurrentActivity(),url,callback,promise::resolve));
