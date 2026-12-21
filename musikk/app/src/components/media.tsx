@@ -284,6 +284,7 @@ export function trackMenu(t: Track, opts: { naviger?: (path: string) => void } =
           },
         },
     quick,
+    quickStyle: 'tiles',
     actions,
   });
 }

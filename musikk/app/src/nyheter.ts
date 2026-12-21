@@ -22,6 +22,11 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'android-valg-353', versjon: '0.3.53', illustrasjon: 'ikoner', plattformer: ['android'],
+    tittel: 'Større knapper i sangmenyen',
+    tekst: 'Spill neste, Legg i spilleliste og Del har fått større knapper. På Radio finner du en ny plussknapp ved søket. Når du velger snarvei til Hjem, ser du hvilken spilleliste som er valgt.',
+  },
+  {
     id: 'fjern-351', versjon: '0.3.51', illustrasjon: 'bevegelse', plattformer: ['ios', 'android'],
     tittel: 'Velg hvor langt du sveiper',
     tekst: 'Sveip minispilleren halvveis mot venstre for å vise Fjern. Sveip tilbake for å angre, eller helt ut for å stoppe avspillingen og tømme køen.',
