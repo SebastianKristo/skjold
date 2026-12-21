@@ -1,5 +1,6 @@
+import { androidOppsett } from '../src/core/material';
 import { useEffect } from 'react';
-import { Platform, View, useColorScheme } from 'react-native';
+import { Platform, View, useColorScheme, useWindowDimensions } from 'react-native';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -15,7 +16,7 @@ import { useApiVersion } from '../src/hooks';
 import { startOfflineSync } from '../src/offline';
 import { SheetHost } from '../src/components/Sheet';
 import { GodkjennHost, useGodkjennPoll } from '../src/godkjenn';
-import { applyScheme, colors, currentScheme, useThemeMode } from '../src/theme';
+import { material, applyScheme, colors, currentScheme, useThemeMode } from '../src/theme';
 import { NyheterHost } from '../src/components/NyheterArk';
 import { driveNyheter } from '../src/nyheter';
 
@@ -38,8 +39,10 @@ export default function RootLayout() {
   const system = useColorScheme();
   const scheme = mode === 'system' ? (system === 'light' ? 'light' : 'dark') : mode;
   // Byttes før noe tegnes, så alle stiler får riktig palett. Skallet tegnes helt på nytt (key) når temaet endres.
-  applyScheme(scheme);
-  useEffect(() => { webCss(); SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined); }, [scheme]);
+  const { width, height } = useWindowDimensions();
+  const fold = material && androidOppsett(width, height) === 'fold';
+  applyScheme(scheme, fold);
+  useEffect(() => { webCss(); SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined); }, [scheme, fold]);
   const segments = useSegments() as string[];
   const first = segments[0] ?? '';
 

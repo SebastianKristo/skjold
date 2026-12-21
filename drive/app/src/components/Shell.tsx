@@ -1,4 +1,4 @@
-import { navigasjonsmål } from '../core/material';
+import { androidOppsett, foldBredde, navigasjonsmål } from '../core/material';
 import { ProfilKnapp, ProfilMeny } from './ProfilMeny';
 import { FJAER_MYK, reduserBevegelse } from '../bevegelse';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -29,7 +29,8 @@ import { Icon, type IconName } from './Icon';
 import { MeAvatar } from './SkjoldRing';
 import { StorageMeter } from './StorageMeter';
 import { UploadPanel } from './UploadPanel';
-import { BottomInset, ipadOppsettMulig, NativeTabsAktiv, nativeTabsMulig, SidebarLayout, SidepanelPlass, useNativeTabs } from './layout';
+import { FoldMeny, FoldTopp } from './Fold';
+import { BottomInset, FoldLayout, ipadOppsettMulig, NativeTabsAktiv, nativeTabsMulig, SidebarLayout, SidepanelPlass, useNativeTabs } from './layout';
 import { T } from './ui';
 
 export { NativeTabsAktiv, nativeTabsMulig };
@@ -139,8 +140,14 @@ export function AddButton() {
 /** iPad i bred visning, Android og web. Brede skjermer: sidepanelet på iPad, sidestolpen på web og Android. */
 export function Shell({ children }: { children: ReactNode }) {
   const wide = useIsWide();
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  if (Platform.OS === 'android') {
+    const oppsett = androidOppsett(width - insets.left - insets.right, height);
+    if (oppsett !== 'nettbrett') return <AndroidShell fold={oppsett === 'fold'}>{children}</AndroidShell>;
+  }
   if (wide) return ipadOppsettMulig ? <NettbrettShell>{children}</NettbrettShell> : <SidestolpeShell>{children}</SidestolpeShell>;
-  return Platform.OS === 'android' ? <AndroidShell>{children}</AndroidShell> : <PhoneShell>{children}</PhoneShell>;
+  return <PhoneShell>{children}</PhoneShell>;
 }
 
 /** Sidene med flytende «+» på Android: Hjem og Filer (ikke søk og ikke delte mapper fra andre). */
@@ -153,14 +160,14 @@ function useShowsFab(): boolean {
 const faner = [HOME, FILES, SHARED, ME];
 
 /** Flytende navigasjon. Valgverktøyene overtar plassen ved flervalg. */
-function AndroidShell({ children }: { children: ReactNode }) {
+function AndroidShell({ children, fold }: { children: ReactNode; fold: boolean }) {
   const s = S();
   const insets = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
   const path = usePathname();
   const dir = useAddDir();
   const picking = useSelection().length > 0;
-  const fab = useShowsFab() && !picking;
+  const fab = useShowsFab() && !picking && !fold;
   useApiVersion();
   const bredde = width - insets.left - insets.right;
   const { høyde, vedSiden, linje, plass, kant } = navigasjonsmål(bredde, fontScale, fab);
@@ -177,12 +184,26 @@ function AndroidShell({ children }: { children: ReactNode }) {
   }, [valgt, posisjon]);
   const steg = (linje - 12) / faner.length;
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <BottomInset.Provider value={insets.bottom + (picking ? 0 : plass)}>
-        {children}
-        <UploadPanel />
-      </BottomInset.Provider>
-      {!picking && <View style={[s.m3Bar, { bottom: bunn, left: venstre, height: høyde, width: linje }]} accessibilityRole="tablist">
+    <View style={[{ flex: 1, backgroundColor: colors.bg }, fold && {
+      backgroundColor: colors.card2, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right,
+    }]}>
+      {fold && <FoldTopp />}
+      <View style={{ flex: 1, flexDirection: 'row' }}>
+        {fold && <FoldMeny bunn={insets.bottom} />}
+        <View style={[{ flex: 1 }, fold && { borderTopLeftRadius: 24, overflow: 'hidden', backgroundColor: colors.bg }]}>
+          <FoldLayout.Provider value={fold}>
+            <SidebarLayout.Provider value={fold}>
+              <SidepanelPlass.Provider value={fold ? foldBredde + insets.left + insets.right : 0}>
+                <BottomInset.Provider value={insets.bottom + (picking || fold ? 0 : plass)}>
+                  {children}
+                  <UploadPanel />
+                </BottomInset.Provider>
+              </SidepanelPlass.Provider>
+            </SidebarLayout.Provider>
+          </FoldLayout.Provider>
+        </View>
+      </View>
+      {!fold && !picking && <View style={[s.m3Bar, { bottom: bunn, left: venstre, height: høyde, width: linje }]} accessibilityRole="tablist">
         {valgt >= 0 && <Animated.View pointerEvents="none" style={[s.m3Pill, { width: steg - 4, transform: [{ translateX: Animated.multiply(posisjon, steg) }] }]} />}
         {faner.map((t, i) => {
           const on = i === valgt;
@@ -260,9 +281,7 @@ const SIDESTOLPE_PLASS = 300;
 function SidestolpeShell({ children }: { children: ReactNode }) {
   const s = S();
   const [profil, visProfil] = useState(false);
-  const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const smal = Platform.OS === 'android' && width - insets.left - insets.right < 1020;
   const path = usePathname();
   const q = useGlobalSearchParams<{ label?: string }>();
   const dir = useAddDir();
@@ -270,7 +289,7 @@ function SidestolpeShell({ children }: { children: ReactNode }) {
   return (
     <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bgDeep, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}>
       {profil && <ProfilMeny lukk={() => visProfil(false)} />}
-      <View style={[s.sidebar, smal && { width: 208 }, { paddingBottom: insets.bottom + 12 }]}>
+      <View style={[s.sidebar, { paddingBottom: insets.bottom + 12 }]}>
         <Pressable onPress={() => router.navigate('/' as never)} style={s.brand} accessibilityRole="link" accessibilityLabel="Skjold Drive, til Hjem">
           <Wordmark size={20} />
         </Pressable>
@@ -308,7 +327,7 @@ function SidestolpeShell({ children }: { children: ReactNode }) {
       </View>
       <View style={[s.main, { marginBottom: Math.max(insets.bottom, 8) }]}>
         <SidebarLayout.Provider value>
-          <SidepanelPlass.Provider value={smal ? 216 : SIDESTOLPE_PLASS}>
+          <SidepanelPlass.Provider value={SIDESTOLPE_PLASS}>
             <BottomInset.Provider value={0}>
               {children}
               <UploadPanel />
