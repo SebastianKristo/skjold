@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# BSD sed krever en egen tom endelse for å redigere uten sikkerhetskopi.
+SED_I=(-i)
+if [[ "$(uname -s)" == Darwin ]]; then SED_I=(-i ''); fi
 # Skjold S1: sørg for at det finnes en Lyrion Music Server (radio, YouTube Music og biblioteker går via Lyrion).
 # Kalles av install.sh og update.sh. På Pi 4/5 installeres Lyrion alltid (også Touch/Node) som reserve når
 # hovedserveren ikke svarer. Ellers gjøres ingenting når
@@ -55,7 +58,7 @@ fi
 case "$BOARD" in node) echo "  Lyrion: Node bruker en server på nettet"; exit 0 ;; esac
 # Touch med reserveserver og uten fast server: finn S1 selv (auto), og bruk den innebygde når S1 ikke svarer
 if [ "$PRODUCT" = touch ] && [ "$PI45" = 1 ] && [ -z "$LMS" ] && [ -f "$ENV" ]; then
-  sudo sed -i '/^KI_AMP_LMS_SERVER=/d' "$ENV" && echo "KI_AMP_LMS_SERVER=auto" | sudo tee -a "$ENV" >/dev/null
+  sudo sed "${SED_I[@]}" '/^KI_AMP_LMS_SERVER=/d' "$ENV" && echo "KI_AMP_LMS_SERVER=auto" | sudo tee -a "$ENV" >/dev/null
   LMS=auto; echo "  Lyrion: Touch finner Lyrion på S1 selv (auto), med den innebygde som reserve"
 fi
 [ "$PRODUCT" = touch ] && { echo "  Lyrion: Touch bruker en server på nettet${LMS:+ ($LMS)}"; exit 0; }
@@ -79,7 +82,7 @@ else
   sudo bash "$SRC/install_lyrion.sh" || { echo "ADVARSEL: Lyrion ble ikke installert – prøv: sudo bash pi/install_lyrion.sh" >&2; exit 0; }
 fi
 if [ -z "$LMS" ] && [ -f "$ENV" ]; then
-  sudo sed -i '/^KI_AMP_LMS_SERVER=/d' "$ENV" && echo "KI_AMP_LMS_SERVER=127.0.0.1" | sudo tee -a "$ENV" >/dev/null
+  sudo sed "${SED_I[@]}" '/^KI_AMP_LMS_SERVER=/d' "$ENV" && echo "KI_AMP_LMS_SERVER=127.0.0.1" | sudo tee -a "$ENV" >/dev/null
   sudo systemctl try-restart ki-amp 2>/dev/null || true
 fi
 exit 0
