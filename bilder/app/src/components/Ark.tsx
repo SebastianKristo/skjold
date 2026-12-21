@@ -106,19 +106,20 @@ export function Ark({ apen, onLukk, etikett, children, lag = false }: {
     return () => h.remove();
   }, [lag, vis]);
 
+
   const innhold = (
     <>
       <Animated.View style={[StyleSheet.absoluteFill, s.bak, { opacity: inn }]}>
         <Pressable style={StyleSheet.absoluteFill} trykk={false} haptikk={false} onPress={() => lukk()} accessibilityRole="button" accessibilityLabel="Lukk" />
       </Animated.View>
-      <View style={s.plass} pointerEvents="box-none">
+      <View style={[s.plass, Platform.OS === 'android' && { paddingHorizontal: 0 }]} pointerEvents="box-none">
         <Animated.View style={[s.bredde, { transform: [{ translateY: glid }] }]} onLayout={maal} {...pan.panHandlers}>
-          <Glass strong radius={28} style={[s.ark, { paddingBottom: insets.bottom + 12 }]}>
+          <ArkFlate bunn={insets.bottom + 12}>
             <View accessibilityViewIsModal accessibilityLabel={etikett}>
               <View style={s.grepPlass}><View style={s.grep} /></View>
               {children(lukk)}
             </View>
-          </Glass>
+          </ArkFlate>
         </Animated.View>
       </View>
     </>
@@ -142,6 +143,14 @@ export function Ark({ apen, onLukk, etikett, children, lag = false }: {
       {innhold}
     </Modal>
   );
+}
+
+function ArkFlate({ bunn, children }: { bunn: number; children: ReactNode }) {
+  const style = [s.ark, { paddingBottom: bunn }];
+  if (Platform.OS === 'android') {
+    return <View style={[style, { backgroundColor: '#282629', borderTopLeftRadius: 32, borderTopRightRadius: 32, overflow: 'hidden' }]}>{children}</View>;
+  }
+  return <Glass strong radius={28} style={style}>{children}</Glass>;
 }
 
 const s = StyleSheet.create({

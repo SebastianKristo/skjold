@@ -1,3 +1,4 @@
+import { ScrollView } from 'react-native';
 import { MaterialHandling } from '../../../src/components/MaterialHandling';
 import Animated, { interpolateColor, useAnimatedStyle } from 'react-native-reanimated';
 import { BackupPanel, harPanel, useBackupPanel } from '../../../src/components/BackupPanel';
@@ -177,7 +178,7 @@ export default function Photos() {
         </View>
       ) : null}
       {meny ? <RutenettMeny topp={toppfelt ? topPad + space.xs : topPad + (headH + KNAPP_H) / 2 + space.sm} hoyre={oppsett.marg} onLukk={() => setMeny(false)} onFiltre={() => { setMeny(false); router.navigate({ pathname: '/utforsk', params: { filtre: '1' } } as never); }} /> : null}
-      <SelectionBar actions={defaultActions(t.lookup)} />
+      <SelectionBar hentAlle={t.hentAlle} actions={defaultActions(t.lookup)} />
       {ark}
     </View>
   );
@@ -205,7 +206,24 @@ function PlussArk({ apen, onLukk }: { apen: boolean; onLukk: () => void }) {
   };
   return (
     <Ark apen={apen} onLukk={onLukk} etikett="Legg til">
-      {(lukk) => plussGrupper(Platform.OS === 'web').map((g, i) => (
+      {(lukk) => Platform.OS === 'android' ? (
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 12 }}>
+          <T size={27} weight="semibold" style={{ marginBottom: 16 }}>Legg til</T>
+          <View style={{ gap: 3, borderRadius: 24, overflow: 'hidden' }}>
+            {plussGrupper(false).flatMap(g => g.valg).map(v => (
+              <Pressable key={v.id} accessibilityRole="button" onPress={() => lukk(kjor[v.id])}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 5, padding: 16, backgroundColor: '#363337' }}>
+                <Icon name={v.icon} color="#ffc0af" size={22} />
+                <View style={{ flex: 1, gap: 3 }}>
+                  <T weight="semibold" size={14}>{v.id === 'album' ? 'Nytt album' : v.tittel}</T>
+                  <T size={12} color="#cdc5c4">{v.undertekst}</T>
+                </View>
+                <Icon name="chevronRight" size={18} color="#cdc5c4" />
+              </Pressable>
+            ))}
+          </View>
+        </ScrollView>
+      ) : plussGrupper(Platform.OS === 'web').map((g, i) => (
         <View key={g.tittel} style={[s.gruppe, i > 0 && s.skille]} accessibilityRole="menu">
           <T mono size={11.5} color={colors.dim} style={s.gruppeTittel} accessibilityRole="header">{g.tittel.toUpperCase()}</T>
           {g.valg.map((v) => (

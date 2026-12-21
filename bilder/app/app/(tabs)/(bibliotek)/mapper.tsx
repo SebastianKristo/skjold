@@ -100,7 +100,7 @@ export default function Folders() {
       ) : (
         <ScrollView>{top}</ScrollView>
       )}
-      <SelectionBar actions={defaultActions(lookup)} />
+      <SelectionBar hentAlle={async () => buckets.flatMap(g => g.assets?.map(a => a.id) ?? [])} actions={defaultActions(lookup)} />
     </View>
   );
 }

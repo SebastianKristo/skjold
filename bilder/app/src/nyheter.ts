@@ -27,6 +27,22 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'bildezoom',
+    versjon: '0.2.32',
+    tittel: 'Raskere inn og ut av bilder',
+    tekst: 'Bildene åpnes med en mykere zoom. På iPhone kan du trykke på info igjen for å snu bevegelsen mens panelet lukkes.',
+    illustrasjon: 'bevegelse',
+    plattformer: ['ios'],
+  },
+  {
+    id: 'android-flervalg',
+    versjon: '0.2.32',
+    tittel: 'Velg flere bilder på én gang',
+    tekst: 'Hold inne et bilde og trykk på Velg alle. I søk velger du bare treffene. Deling, backup og innstillinger har også fått ny utforming.',
+    illustrasjon: 'del',
+    plattformer: ['android'],
+  },
+  {
     id: 'ferdig-skjold-ring',
     versjon: '0.2.31',
     tittel: 'Skjold Bilder under backup',

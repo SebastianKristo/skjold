@@ -33,7 +33,7 @@ export function AssetListScreen({ title, kicker, load, deps = [], empty, emptyIc
       {q.loading && !q.data ? <Loading /> : q.error && !q.data ? <ErrorView message={q.error} onRetry={q.reload} /> : (
         <PhotoGrid buckets={buckets} groupByDay={false} scroller={buckets.length > 3} emptyView={<Empty icon={emptyIcon} title={empty} text={emptyText} />} />
       )}
-      <SelectionBar actions={actions ? actions(lookup) : defaultActions(lookup, { archived })} />
+      <SelectionBar hentAlle={async () => buckets.flatMap(g => g.assets?.map(a => a.id) ?? [])} actions={actions ? actions(lookup) : defaultActions(lookup, { archived })} />
     </View>
   );
 }

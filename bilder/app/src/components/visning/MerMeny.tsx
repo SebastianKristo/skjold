@@ -15,6 +15,7 @@ import { T } from '../ui';
 
 export type MenyValg = { id: string; tittel: string; icon: IconName; under?: MenyValg[]; fare?: boolean; undertekst?: string };
 
+const android = Platform.OS === 'android';
 const symboler: Record<string,SFSymbol> = {
   kopier:'doc.on.doc.fill',dupliser:'plus.square.on.square',skjul:'eye.slash.fill',
   lysbilder:'play.rectangle','legg-til':'photo.on.rectangle',endre:'info.circle',album:'rectangle.stack',
@@ -22,7 +23,7 @@ const symboler: Record<string,SFSymbol> = {
 };
 function MenyIkon({v,size}:{v:MenyValg;size:number}) {
   const symbol = v.icon === 'eye' ? 'eye.fill' : symboler[v.id];
-  const farge = v.fare ? colors.danger : '#fff';
+  const farge = v.fare ? colors.danger : android ? '#ffc0af' : '#fff';
   return Platform.OS==='ios' && symbol ? <SymbolView name={symbol} size={size} weight="semibold" tintColor={farge} /> :
     <Icon name={v.icon} size={size} color={farge} />;
 }
@@ -61,22 +62,22 @@ export function MerMeny({ topp, hoyre = 12, rad, valg, onVelg, onLukk }: {
               <T weight="semibold" size={15} color="#fff" style={{ flex: 1 }}>{under.tittel}</T>
             </Pressable>
           ) : (
-            <View style={s.rad}>
+            <View style={[s.rad, android && { margin: 6, gap: 4, paddingHorizontal: 0, paddingVertical: 0, borderRadius: 20, overflow: 'hidden' }]}>
               {rad.map((v) => (
-                <Pressable key={v.id} onPress={() => velg(v)} accessibilityRole="button" accessibilityLabel={v.tittel} style={(st) => [s.flis, st.pressed && s.trykket]}>
+                <Pressable key={v.id} onPress={() => velg(v)} accessibilityRole="button" accessibilityLabel={v.tittel} style={(st) => [s.flis, android && { backgroundColor: '#57332c', borderRadius: 5, minHeight: 62 }, st.pressed && s.trykket]}>
                   <MenyIkon v={v} size={21} />
                   <T size={12} weight="semibold" color="#fff" numberOfLines={1}>{v.tittel}</T>
                 </Pressable>
               ))}
             </View>
           )}
-          <View style={s.skille} />
+          {!android && <View style={s.skille} />}
           {liste.map((v, i) => (
             <Pressable key={v.id} onPress={() => velg(v)} accessibilityRole="menuitem" accessibilityLabel={v.tittel}
-              style={(st) => [s.linje, !under && (i===0 || i===2) && s.linjeKant, st.pressed && s.trykket, (st as { hovered?: boolean }).hovered && s.trykket]}>
+              style={(st) => [s.linje, android && { paddingHorizontal: 16, minHeight: 52 }, !android && !under && (i===0 || i===2) && s.linjeKant, st.pressed && s.trykket, (st as { hovered?: boolean }).hovered && s.trykket]}>
               <MenyIkon v={v} size={20} />
               <View style={{ flex: 1, minWidth: 0 }}>
-                <T size={16} weight="medium" adjustsFontSizeToFit minimumFontScale={0.8} color={v.fare ? colors.danger : '#fff'} numberOfLines={1}>{v.tittel}</T>
+                <T size={android ? 14 : 16} weight="medium" adjustsFontSizeToFit minimumFontScale={0.8} color={v.fare ? colors.danger : android ? '#ffc0af' : '#fff'} numberOfLines={1}>{v.tittel}</T>
                 {v.undertekst ? <T size={12} color="rgba(242,242,238,0.6)" numberOfLines={1}>{v.undertekst}</T> : null}
               </View>
               {v.under ? <Icon name="chevronRight" size={16} color="rgba(242,242,238,0.6)" strokeWidth={2.2} /> : null}
@@ -104,7 +105,7 @@ const s = StyleSheet.create({
 
 function Menyflate({ children }: { children: ReactNode }) {
   if (Platform.OS === 'android') {
-    return <View style={[s.flate, { backgroundColor: '#302d31', borderRadius: 24, elevation: 8 }]}>{children}</View>;
+    return <View style={[s.flate, { backgroundColor: '#353236', borderRadius: 24, elevation: 8 }]}>{children}</View>;
   }
   return <Glass radius={34} klipp={!hasLiquidGlass} synlig style={s.flate}>{children}</Glass>;
 }
