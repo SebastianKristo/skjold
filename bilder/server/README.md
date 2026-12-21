@@ -165,3 +165,7 @@ ekte sharp, exiftool og ffmpeg. Mot en ekte Postgres: `TEST_DATABASE_URL=postgre
 «Bekreftet» på telefonen betyr at serveren kunne lese filen og bekrefte innholdet.
 En uavhengig kopi krever både en databasekopi og alle originalmappene.
 Bruk [veiledningen for nattkopi og gjenoppretting](../docs/sikkerhetskopi.md).
+
+## Skybackup
+
+[Oppsett av ekstra kopi til Proton Drive, Google Drive eller OneDrive](../docs/skybackup.md)
