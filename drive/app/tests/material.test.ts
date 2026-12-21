@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { navigasjonsmål } from '../src/core/material';
+import { androidOppsett, navigasjonsmål } from '../src/core/material';
 
 describe('Flytende navigasjon i Drive', () => {
   it('har plass til alle faner og Ny uten overlapp', () => {
@@ -20,5 +20,17 @@ describe('Flytende navigasjon i Drive', () => {
     expect(navigasjonsmål(360, 1.5, true).vedSiden).toBe(false);
     expect(navigasjonsmål(320, 1, true).vedSiden).toBe(false);
     expect(navigasjonsmål(412, 1, false).vedSiden).toBe(false);
+  });
+});
+
+describe('Åpen Fold', () => {
+  it('veksler mellom ytterskjerm, åpen skjerm og stor sidestolpe', () => {
+    expect(androidOppsett(360, 850)).toBe('telefon');
+    expect(androidOppsett(599, 800)).toBe('telefon');
+    expect(androidOppsett(600, 480)).toBe('fold');
+    expect(androidOppsett(750, 825)).toBe('fold');
+    expect(androidOppsett(825, 750)).toBe('fold');
+    expect(androidOppsett(850, 390)).toBe('telefon');
+    expect(androidOppsett(1020, 800)).toBe('nettbrett');
   });
 });

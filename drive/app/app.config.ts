@@ -1,3 +1,4 @@
+import { SKJOLD_SKJEMAER } from './src/skjoldApper.ts';
 import type { ExpoConfig } from 'expo/config';
 import { AndroidConfig, withAndroidManifest, withStringsXml } from 'expo/config-plugins';
 import { KONTOR_SKJEMAER } from './src/core/kontorApper.ts';
@@ -31,11 +32,11 @@ function medKortNavn(c: ExpoConfig, kort: string): ExpoConfig {
 }
 
 // Android 11 og nyere: Drive må si fra hvilke apper den vil se etter, ellers svarer canOpenURL alltid nei.
-// Skjold Dokument, Regneark, Presentasjon og Kontor (src/core/kontorApper.ts) legges i <queries> i manifestet.
+// Kontor-appene og tjenestene i appvelgeren legges i <queries> i manifestet.
 function medKontorQueries(c: ExpoConfig): ExpoConfig {
   return withAndroidManifest(c, (m) => {
     const manifest = m.modResults.manifest as typeof m.modResults.manifest & { queries?: { intent?: unknown[] }[] };
-    const intents = KONTOR_SKJEMAER.map((skjema) => ({
+    const intents = [...new Set([...KONTOR_SKJEMAER, ...SKJOLD_SKJEMAER])].map((skjema) => ({
       action: [{ $: { 'android:name': 'android.intent.action.VIEW' } }],
       data: [{ $: { 'android:scheme': skjema } }],
     }));
@@ -52,7 +53,7 @@ const config: ExpoConfig = {
   name: 'Skjold Drive',
   slug: 'skjold-drive',
   scheme: 'skjolddrive',
-  version: '0.1.9',
+  version: '0.1.10',
   orientation: 'default',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic',

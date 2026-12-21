@@ -93,7 +93,7 @@ for (const mål of ['backup/public', 'stack/public', 'glimt/public', 'torden/pub
   filer.set(join(rot, mål, 'skjold-appvelger.js'), web);
   if (medTyper.includes(mål)) filer.set(join(rot, mål, 'skjold-appvelger.d.ts'), typer);
 }
-for (const app of ['musikk/app/src', 'bilder/app/src', 'kontor/app/src']) filer.set(join(rot, app, 'skjoldApper.ts'), ts);
+for (const app of ['musikk/app/src', 'bilder/app/src', 'drive/app/src', 'kontor/app/src']) filer.set(join(rot, app, 'skjoldApper.ts'), ts);
 filer.set(join(rot, 'media/apps/apple/Shared/Mac/SkjoldAppLenker.swift'), swift);
 // Musikk har Xcode-prosjektet i repoet (ikke expo prebuild på iOS), så skjemaene skrives rett i Info.plist der.
 const plist = join(rot, 'musikk/app/ios/SkjoldKlang/Info.plist');
@@ -104,10 +104,10 @@ if (existsSync(plist)) {
 
 // Logoene som filer: Expo-appene (require i Appvelger.tsx) og Drive web (/logo/<id>.png).
 const binære = new Map();
-for (const mål of ['musikk/app/assets/apper', 'bilder/app/assets/apper', 'drive/web/public/logo']) {
+for (const mål of ['musikk/app/assets/apper', 'bilder/app/assets/apper', 'drive/app/assets/apper', 'drive/web/public/logo']) {
   for (const id of ider) {
     // Drive har egne logoer i 128 px for de fleste; herfra kommer bare de som ikke finnes der (Torden, Huske, Konto).
-    if (mål.startsWith('drive/') && !['torden', 'huske', 'konto'].includes(id)) continue;
+    if (mål.startsWith('drive/web/') && !['torden', 'huske', 'konto'].includes(id)) continue;
     binære.set(join(rot, mål, `${id}.png`), readFileSync(join(her, 'logo', `${id}.png`)));
   }
 }

@@ -3,7 +3,8 @@ import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { api } from '../../../src/api';
 import { GlassIconButton } from '../../../src/components/Glass';
-import { useNativeTabs, useSidebarLayout } from '../../../src/components/layout';
+import { FoldNy } from '../../../src/components/Fold';
+import { useFoldLayout, useNativeTabs, useSidebarLayout } from '../../../src/components/layout';
 import { AddButton } from '../../../src/components/Shell';
 import { FileBrowser } from '../../../src/components/FileBrowser';
 import { DiskRows } from '../../../src/components/Disks';
@@ -19,6 +20,7 @@ export default function Folder() {
   const prefs = usePrefs();
   const wide = useSidebarLayout(); // sidepanelet eller sidestolpen vises (iPad, nettbrett og web)
   const nativeTabs = useNativeTabs();
+  const fold = useFoldLayout();
   const id = p.id ? String(p.id) : null;
   const path = cleanPath(p.path ? String(p.path) : '/');
   const root = !id && path === '/';
@@ -40,7 +42,7 @@ export default function Folder() {
       top={root ? <DiskRows /> : undefined}
       empty={root ? { icon: 'drive', title: 'Min Drive er tom', text: 'Trykk + for å laste opp, skanne eller lage en mappe.' } : { icon: 'folder', title: 'Tom mappe', text: id ? undefined : 'Trykk + for å legge til noe her.' }}
       onBreadcrumb={(to) => router.push({ pathname: '/filer', params: to === '/' ? {} : { path: to } })}
-      right={nativeTabs ? (
+      right={fold && !id ? <FoldNy dir={path} /> : nativeTabs ? (
         // iPhone (systemets fanelinje): søk og + øverst i glass. + legger ting i mappen du står i.
         // Bred iPad har søk og «Ny» i sidepanelet og i kapselen.
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

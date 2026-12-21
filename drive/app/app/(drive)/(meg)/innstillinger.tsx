@@ -5,7 +5,7 @@ import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { api } from '../../../src/api';
-import { useSidebarLayout } from '../../../src/components/layout';
+import { useFoldLayout, useSidebarLayout } from '../../../src/components/layout';
 import { confirm } from '../../../src/components/Dialog';
 import { MeAvatar } from '../../../src/components/SkjoldRing';
 import { Card, Header, Kicker, Page, Row, Section, T, Toggle } from '../../../src/components/ui';
@@ -22,6 +22,7 @@ import { visAlleNyheter } from '../../../src/components/NyheterArk';
 
 export default function Settings() {
   useApiVersion();
+  const fold = useFoldLayout();
   const wide = useSidebarLayout(); // sidepanelet eller sidestolpen vises (bred iPad, nettbrett og web)
   const off = useOffline();
   const u = api.user;
@@ -38,7 +39,7 @@ export default function Settings() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Header title="Innstillinger" back={!wide} />
+      <Header title="Innstillinger" back={fold || !wide} />
       <Page>
         <Card style={{ padding: 16, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
           <ProfilKnapp><MeAvatar size={64} background={colors.card} /></ProfilKnapp>

@@ -13,9 +13,9 @@ import { Icon, type IconName } from '../../../src/components/Icon';
 import { RoundAction } from '../../../src/components/Sheet';
 import { MeAvatar } from '../../../src/components/SkjoldRing';
 import { StorageCard, usedShare } from '../../../src/components/Storage';
-import { useBottomInset, useNativeTabs, useSidebarLayout, useSidepanelPlass } from '../../../src/components/layout';
+import { MobilHjem } from '../../../src/components/MobilHjem';
+import { nativeTabsMulig, useBottomInset, useSidebarLayout, useSidepanelPlass } from '../../../src/components/layout';
 import { useToppfelt, useToppfeltAktiv } from '../../../src/toppfelt';
-import { AddButton } from '../../../src/components/Shell';
 import { ErrorView, IconButton, Loading, T } from '../../../src/components/ui';
 import { CATEGORIES, folderColor, sumTypes } from '../../../src/core/color';
 import { formatBytes, formatDate, greeting } from '../../../src/core/format';
@@ -38,12 +38,13 @@ function SectionHead({ title, icon, action, onAction }: { title: string; icon?: 
   );
 }
 
-/** Hjem: hilsen, lagring, hurtigknapper, kategorier, festet, foreslåtte mapper og nylige filer (GET /api/home). */
+/** Mobil og nettbrett deler filvisningen. Web beholder oversikten med lagring og kategorier. */
 export default function Home() {
   useApiVersion();
   const insets = useSafeAreaInsets();
   const sidebar = useSidebarLayout();
-  const nativeTabs = useNativeTabs();
+
+
   const plass = useSidepanelPlass();
   const bottom = useBottomInset();
   // iPad: «Hjem» står i toppfeltet, og søk er den runde knappen der.
@@ -51,6 +52,7 @@ export default function Home() {
   useToppfelt(toppfelt ? { tittel: 'Hjem' } : null);
   const { width } = useWindowDimensions();
   const q = useQuery(async () => { const h = await api.client.home(); remember([...h.folders, ...h.files, ...h.pins]); return h; }, []);
+  if (material || nativeTabsMulig || toppfelt) return <MobilHjem home={q} />;
   const u = api.user;
   const first = (u?.name || u?.username || '').split(' ')[0];
   const d = q.data;
@@ -66,19 +68,17 @@ export default function Home() {
   ];
 
   const header = (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: toppfelt ? 4 : sidebar ? 22 : insets.top + 10 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: sidebar ? 22 : insets.top + 10 }}>
       <ProfilKnapp><MeAvatar size={52} background={colors.bg} /></ProfilKnapp>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <T size={material ? 26 : 22} weight="semibold" numberOfLines={1} style={{ letterSpacing: -0.5 }}>Hei, {first}</T>
+        <T size={22} weight="semibold" numberOfLines={1} style={{ letterSpacing: -0.5 }}>Hei, {first}</T>
         <T size={12.5} color={colors.dim} numberOfLines={1}>
           {d ? `Lagring brukt: ${Math.round(usedShare(d.storage) * 100)} %` : `${greeting()}!`}
         </T>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        {toppfelt ? null : <GlassIconButton icon="search" label="Søk" onPress={() => router.navigate('/sok')} />}
+        <GlassIconButton icon="search" label="Søk" onPress={() => router.navigate('/sok')} />
         <GlassIconButton icon="bell" label="Aktivitet" onPress={() => router.navigate('/aktivitet')} />
-        {/* iPhone: + står her (og i Filer), siden systemets fanelinje bare er for navigasjon. Bred iPad har «Ny» i sidepanelet. */}
-        {nativeTabs ? <AddButton /> : null}
       </View>
     </View>
   );
@@ -99,9 +99,9 @@ export default function Home() {
         const v = sumTypes(d.storage.by_type, c.types);
         return (
           <Pressable key={c.key} onPress={() => router.push({ pathname: '/sok', params: { type: c.search, title: c.name } })} accessibilityRole="button" accessibilityLabel={`${c.name}: ${v.count} filer, ${formatBytes(v.bytes)}`}
-            style={(p) => [{ width: wideTop ? '48%' : catW, flexGrow: 1, borderRadius: radius.xl, padding: 14, gap: 10, backgroundColor: tint(c.color), borderWidth: material ? 0 : 1, borderColor: tint(c.color, 0.3) }, p.pressed && { opacity: 0.8 }]}>
+            style={(p) => [{ width: wideTop ? '48%' : catW, flexGrow: 1, borderRadius: radius.xl, padding: 14, gap: 10, backgroundColor: tint(c.color), borderWidth: 1, borderColor: tint(c.color, 0.3) }, p.pressed && { opacity: 0.8 }]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <View style={{ width: 40, height: 40, borderRadius: material ? 20 : 13, backgroundColor: c.color, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ width: 40, height: 40, borderRadius: 13, backgroundColor: c.color, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name={CAT_ICON[c.key]} size={21} color="#ffffff" strokeWidth={2} />
               </View>
               <Icon name="arrowRight" size={18} color={c.color} />
@@ -128,7 +128,7 @@ export default function Home() {
         </View>
 
         <View style={{ flexDirection: 'row', justifyContent: wideTop ? 'flex-start' : 'space-between', gap: wideTop ? 24 : 0, marginTop: 22, paddingHorizontal: wideTop ? 0 : 2 }}>
-          {quick.map((x) => <RoundAction key={x.label} icon={x.icon} label={x.label} color={x.color} onPress={x.on} size={material ? Math.max(36, Math.min(58, (inner - 36) / 4 - 22)) : 58} />)}
+          {quick.map((x) => <RoundAction key={x.label} icon={x.icon} label={x.label} color={x.color} onPress={x.on} size={58} />)}
         </View>
 
         {!wideTop ? (
