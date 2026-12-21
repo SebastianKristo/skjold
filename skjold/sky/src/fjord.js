@@ -79,8 +79,24 @@ button:disabled{opacity:.6;cursor:wait}
 #start p{overflow-wrap:anywhere}
 #postadresse{overflow-wrap:anywhere}
 #kode{text-align:center;letter-spacing:.35em;font-size:23px}
-#meny .row{justify-content:space-between}
-#meny .row:after{content:"›";font-size:21px}
+#meny .row{justify-content:center;border-radius:32px;min-height:48px;text-decoration:none;color:white;padding:12px}
+#meny .primary{margin:16px 0 12px}
+.kontovalg{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:0 6px;font-size:13px;color:#c6d5d5;margin-top:8px}
+.kontovalg button{color:var(--gold)}
+#start .kontovalg,#passord .kontovalg{margin-top:0}
+#soknad input{border-radius:20px;padding:16px}
+#skyv{display:none}
+@media(pointer:coarse),(max-width:600px){
+ #soknad.medSkyv #skyv{display:block;margin-top:22px}
+ #soknad.medSkyv #sendSoknad{background:none;color:var(--gold);font-size:14px;height:44px;margin:6px auto 0}
+ #spor{position:relative;display:flex;height:60px;align-items:center;justify-content:center;background:linear-gradient(115deg,#f6cc72,#dfa942);border-radius:32px;color:#171109;touch-action:pan-y;user-select:none;-webkit-user-select:none;overflow:hidden;box-shadow:inset 0 1px #fff6}
+ #spor span{font-weight:600;font-size:clamp(12px,3.6vw,15px);padding-inline:48px 16px;opacity:var(--synlig,1)}
+ #spor i{position:absolute;left:5px;top:5px;display:grid;place-items:center;width:50px;height:50px;background:#091c20;color:#ffe1a2;border-radius:50%;box-shadow:0 2px 7px #381b1540;transform:translateX(var(--x,0px));cursor:grab;touch-action:none}
+ #spor i svg{width:24px;stroke-width:2.2}
+ #spor[data-drar] i{cursor:grabbing;background:#123339}
+ #spor[data-klar] i{color:white;background:#10604c}
+ @media(prefers-reduced-motion:no-preference){#spor:not([data-drar]) i{transition:transform .22s ease-out}}
+}
 @media(min-width:950px) and (pointer:fine){
  #meny{position:fixed;right:var(--pad);top:98px;background:#11272de8;border:1px solid #fff3;border-radius:22px;padding:22px;width:365px;max-height:calc(100dvh - 110px);overflow:auto;backdrop-filter:blur(24px);box-shadow:0 16px 70px #0006}
  #meny h1{font-size:25px}
@@ -90,6 +106,7 @@ button:disabled{opacity:.6;cursor:wait}
 export function fjordSide({ soknad, tittel, merke, tjeneste, tekst, neste, epostLenke, js, start }) {
   const logo = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 169.12 117.65" role="img" aria-label="Skjold"><rect x="0" y="0" width="22.06" height="58.82" rx="11.03" fill="currentColor"/><rect x="36.76" y="0" width="22.06" height="88.24" rx="11.03" fill="currentColor"/><rect x="73.53" y="0" width="22.06" height="117.65" rx="11.03" fill="currentColor"/><rect x="110.29" y="0" width="22.06" height="88.24" rx="11.03" fill="currentColor"/><rect x="147.06" y="0" width="22.06" height="58.82" rx="11.03" fill="currentColor"/></svg>';
   const knapp = (id, navn, klasse="row") => `<button type="button" class="${klasse}" data-side="${id}">${navn}</button>`;
+  const konto = soknad ? '<div class="kontovalg">Har du ikke konto? <button type="button" data-side="soknad">Be om konto</button></div>' : "";
   const ikon = (d) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
   return `<!doctype html><html lang="nb" class="apple"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
@@ -109,33 +126,34 @@ export function fjordSide({ soknad, tittel, merke, tjeneste, tekst, neste, epost
 <button id="nøkkel" class="choice">${ikon("M13 14a6 6 0 1 0-3-3L2 19v3h4v-3h3v-2h1z M16 7h.1")}Passkey</button>
 ${knapp("qr",ikon("M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h3v3h4m-7 0v4h3m4 0h.01M21 14h.01")+"QR-kode","choice")}
 <button type="button" id="pa" class="choice">${ikon("M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3M12 15v2")}Passord</button>
-</div>${knapp("reset","Glemt passordet?","link")}</div>
+</div>${knapp("reset","Glemt passordet?","link")}${konto}</div>
 </div>
 <div id="metode" hidden><h1>Logg inn med Skjold</h1>
 <button id="brukpk" class="primary">Logg inn med passkey</button>
 ${knapp("qr","QR-kode")}${knapp("passord","Brukernavn og passord")}
-${epostLenke ? `<a class="row" href="${epostLenke}">Logg inn med e-postkode</a>` : ""}</div>
+${epostLenke ? `<a class="row" href="${epostLenke}">Logg inn med e-postkode</a>` : ""}${konto}</div>
 <form id="soknad" hidden><h1>Be om konto</h1>
-<p>Administrator for denne installasjonen må godkjenne kontoen og velge hvilke tjenester du kan bruke.</p>
-<label>E-postadresse<input required type="email" id="soker" autocomplete="email"></label>
-<button class="primary">Send søknad</button></form>
-<div id="sendt" hidden><h1>Søknad sendt</h1><p>Hvis adressen er ny, får du en invitasjon når administrator godkjenner søknaden.</p>${knapp("start","Til innlogging","primary")}</div>
+<p>Oppgi e-postadressen din. Du får en invitasjon når administratoren godkjenner søknaden.</p>
+<label>E-postadresse<input required type="email" id="soker" maxlength="254" autocomplete="email" placeholder="navn@eksempel.no"></label>
+<div id="skyv" aria-hidden="true"><div id="spor"><span>Skyv for å sende</span><i>${ikon("M4 12h16m-7-7 7 7-7 7")}</i></div></div>
+<button type="submit" id="sendSoknad" class="primary">Send søknad</button></form>
+<div id="sendt" hidden><h1>Søknad sendt</h1><p>Hvis adressen er ny, får du en invitasjon når administratoren godkjenner søknaden.</p>${knapp("start","Til innlogging","primary")}</div>
 <div id="meny" hidden><h1>Innlogging</h1>
-${soknad ? knapp("soknad","Be om konto") : ""}
-${knapp("start","Til innlogging")}${knapp("reset","Tilbakestill passord")}${knapp("hjelp","Slik får du nytt passord")}
-${knapp("mangler","Jeg har ikke fått koden")}${knapp("passord","Brukernavn og passord")}${knapp("qr","QR-kode")}
-${epostLenke ? `<a class="row" href="${epostLenke}">Logg inn med e-postkode</a>` : ""}</div>
+${knapp("metode",logo+"Logg inn med Skjold","primary")}
+${epostLenke ? `<a class="row" href="${epostLenke}">${ikon("M3 5h18v14H3z M3 6l9 7 9-7")}Logg inn med e-postkode</a>` : ""}
+${knapp("reset",ikon("M6 10h12v11H6z M8 10V7a4 4 0 0 1 8 0v3")+"Glemt passordet?")}
+${konto}</div>
 <div id="qr" hidden><h1>Skann med telefonen</h1>
 <p>Skann koden med telefonen. Velg samme kode i Skjold Musikk. I nettleseren skriver du inn sifrene. Koden gjelder i to minutter.</p>
 <svg id="ruter" class="qr" style="background:white;aspect-ratio:1" role="img" aria-label="Skann med telefonens kamera"></svg>
 <b id="sifre" class="center" style="display:block;margin:10px;font-size:20px;letter-spacing:2px"></b>
 <button class="primary" id="bekreftQr" hidden></button><button class="primary" id="nyQr" hidden>Hent ny QR-kode</button>
-<button id="hybrid" class="link">Bruk passkey fra en annen enhet</button></div>
+<button id="hybrid" class="link">Bruk passkey fra en annen enhet</button>${konto}</div>
 <form id="pf"><div id="passord" hidden><h1>Logg inn med passord</h1>
 <label>Brukernavn eller e-post<input id="bn" name="username" autocomplete="username webauthn" required autocapitalize="none" spellcheck="false"></label>
 <label>Passord<input id="pw" name="password" type="password" autocomplete="current-password" maxlength="200" required></label>
 <button class="primary">Logg inn</button><small id="pv" role="alert"></small>
-${knapp("reset","Glemt passordet?","link")}</div></form>
+${knapp("reset","Glemt passordet?","link")}${konto}</div></form>
 <div id="hjelp" hidden><h1>Slik får du nytt passord</h1>
 <p>1. Oppgi e-postadressen til Skjold-kontoen din.</p><p>2. Skriv inn koden fra Skjold innen 10 minutter.</p><p>3. Velg nytt passord og logg inn igjen. Totrinnsbekreftelsen beholdes.</p>
 ${knapp("reset","Tilbakestill passord","primary")}</div>
@@ -197,8 +215,47 @@ async function visQr(){
  }
 }
 $('nyQr').onclick=()=>{m.textContent='';visQr()};
+// Samme form og nettverkskall for skyving, tastatur og vanlig trykk.
+const spor=$('spor'), handtak=spor.querySelector('i'), soknadForm=$('soknad');
+let drag=null;
+function vibrer(ms){try{navigator.vibrate?.(ms)}catch{}}
+function nullstillSkyv(){
+ drag=null;
+ spor.removeAttribute('data-drar');spor.removeAttribute('data-klar');
+ spor.style.removeProperty('--x');spor.style.removeProperty('--synlig');
+}
+if(window.PointerEvent && soknadForm.requestSubmit){
+ soknadForm.classList.add('medSkyv');
+ spor.onpointerdown=e=>{
+  if(e.clientX-spor.getBoundingClientRect().left>60&&!handtak.contains(e.target))return;
+  if(venter||drag||!e.isPrimary||e.button!==0)return;
+  if(!$('soker').reportValidity())return;
+  spor.setPointerCapture(e.pointerId);
+  drag={id:e.pointerId,x:e.clientX,bredde:spor.clientWidth-handtak.offsetWidth-10,klar:false};
+  spor.setAttribute('data-drar','');vibrer(8);
+ };
+ spor.onpointermove=e=>{
+  if(!drag||drag.id!==e.pointerId||drag.bredde<=0)return;
+  const x=Math.min(drag.bredde,Math.max(0,e.clientX-drag.x)),andel=x/drag.bredde;
+  spor.style.setProperty('--x',x+'px');
+  spor.style.setProperty('--synlig',Math.max(0,1-andel*2.5));
+  const klar=andel>=.92;
+  if(klar&&!drag.klar)vibrer(16);
+  drag.klar=klar;spor.toggleAttribute('data-klar',klar);
+ };
+ spor.onpointerup=e=>{
+  if(!drag||drag.id!==e.pointerId)return;
+  spor.onpointermove(e);
+  const send=drag.klar&&side==='soknad'&&!venter;
+  nullstillSkyv();
+  if(send)soknadForm.requestSubmit($('sendSoknad'));
+ };
+ spor.onlostpointercapture=spor.onpointercancel=nullstillSkyv;
+ window.addEventListener('blur',nullstillSkyv);
+}
 function vis(n,retur=false){
  if(venter||!sider.includes(n))return;
+ nullstillSkyv();
  if(ac)ac.abort();
  k.disabled=false;
  if(n==='start'||n==='ferdig')historikk=[];
@@ -239,6 +296,7 @@ for(const form of document.forms)form.onsubmit=async e=>{
    await p('/api/inn/passord',{bruker:bn.value,passord:$('pw').value});
    videre();
   }else if(form.id==='soknad'){
+   nullstillSkyv();spor.querySelector('span').textContent='Sender …';
    await p('/api/inn/soknad',{epost:$('soker').value});
    form.reset();neste='sendt';
   }else if(form.id==='reset'){
@@ -254,7 +312,7 @@ for(const form of document.forms)form.onsubmit=async e=>{
    bn.value=adresse;neste='ferdig';
   }
  }catch(err){m.textContent=err.message;m.scrollIntoView({block:'nearest'})}
- finally{venter=send.disabled=false;if(neste)vis(neste)}
+ finally{spor.querySelector('span').textContent='Skyv for å sende';venter=send.disabled=false;if(neste)vis(neste)}
 };
 const start=document.body.dataset.start;
 if(start!=='start')vis(start);
