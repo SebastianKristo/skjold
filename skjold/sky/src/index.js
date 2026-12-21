@@ -2649,6 +2649,11 @@ Konto.prototype.konto = async function (sti, b) {
   };
   const svarFeil = (r) => (r === "låst" ? feil(429, "for mange feil koder – prøv igjen om 15 minutter") : feil(401, "feil kode"));
   const nokkelListe = () => nokler.map((n) => ({ id: n.id, navn: n.navn, type: n.type, opprettet: n.opprettet, sist: n.sist || null, rpId: n.rpId || null }));
+  if (sti === "/tidligere-innlogging") {
+    // Et profiloppslag, en invitasjon eller en forespørsel om nytt passord er ikke nok.
+    return json({ kjent: !!(await st.get("hadde_okt")) || !!Object.keys(await st.get("okter") || {}).length ||
+      tofaAktiv() || !!(await st.get("passord")) });
+  }
   if (sti === "/info") {
     if (!(await st.get("profil"))) await st.put("profil", profil);
     return json({ navn: profil.navn, bilde: profil.bilde || "", opprettet: profil.opprettet, varselInnlogging: profil.varselInnlogging !== false,
@@ -4080,10 +4085,41 @@ async function soknadAdmin(req, env, url, av) {
 }
 
 export class Register extends DurableObject {
+  // Kun ved overgang fra åpen innlogging. Frys grensen én gang, og sjekk én konto
+  // om gangen. Nye kontoer kan aldri bli godkjent ved en senere omstart.
+  async viderefor(epost, naa) {
+    const st = this.ctx.storage, id = "k:" + epost;
+    if (!this.overgang) {
+      this.overgang = await st.transaction(async tx => {
+        const tid = await tx.get("soknad-start");
+        if (tid) return tid;
+        await tx.put("soknad-start", naa);
+        return naa;
+      });
+    }
+    const gammel = k => k && k.forst > 0 && k.forst <= this.overgang &&
+      k.godkjent === undefined && !k.sperret;
+    const k = await st.get(id);
+    if (!gammel(k)) return;
+    const r = await intern(kontoStub(this.env, epost), "/konto/tidligere-innlogging", {});
+    if (!r.ok) throw Error("Kunne ikke kontrollere tidligere innlogging");
+    const { kjent } = await r.json();
+    await st.transaction(async tx => {
+      const rad = await tx.get(id);
+      if (gammel(rad) && rad.forst === k.forst && (kjent || (rad.admin && k.admin) || (rad.support && k.support)))
+        await tx.put(id, { ...rad, godkjent: true });
+    });
+  }
+
   async fetch(req) {
     const sti = new URL(req.url).pathname.slice(2);
     const b = await lesJson(req);
     const st = this.ctx.storage, naa = Math.floor(Date.now() / 1000);
+    if (kreverGodkjenning(this.env) && this.env.BEVAR_TIDLIGERE_KONTOER === "1" &&
+        ["/bruker", "/bruker-les", "/sok/ny", "/bruker-sett"].includes(sti) && b.epost) {
+      const e = String(b.epost).toLowerCase();
+      if (!eierListe(this.env).includes(e)) await this.viderefor(e, naa);
+    }
     if (sti.startsWith("/sok/")) return soknadRegister(st, sti, b, naa, this.env);
     if (sti.startsWith("/oidc/")) { const r = await oidcRegister(st, sti, b); if (r) return r; }
     if (sti.startsWith("/cloud/")) { const r = await cloudRegister(st, sti, b); if (r) return r; }

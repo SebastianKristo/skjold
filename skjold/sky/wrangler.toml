@@ -80,6 +80,8 @@ new_sqlite_classes = ["Register"]
 #   SMTP_TOKENS  – (valgfri) flere avsendere for «Send e-post»: JSON {"hei@skjold-lab.com":"<token>"}
 # Uten SMTP_TOKEN virker alt som før, og e-postene hoppes over (det logges).
 [vars]
+KONTOSOKNADER = "1"
+BEVAR_TIDLIGERE_KONTOER = "1"
 SKJOLD_APPER = "1"
 SMTP_VERT = "smtp.protonmail.ch"
 SMTP_PORT = "587"
