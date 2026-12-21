@@ -1,8 +1,9 @@
 # Skjold Torden – nytt
 
-## 0.10.20 (21.12.2026) · Forhold ved oppstart
+## 0.10.20 (21.12.2026) · Forhold og utvidbart dagsvarsel
 
 - **iPhone og iPad.** Timekortet og dagsvarselet starter alltid med Forhold når du åpner appen. Du kan fortsatt velge Nedbør eller Vind mens du bruker den.
+- **Tabell i dagsvarselet.** Trykk «Tabell» øverst i sju-dagerskortet for å se alle dagene i seks-timersperioder. Hver dag kan vise time for time. Trykk «Oversikt» for å gå tilbake.
 
 ## 0.10.19 (20.12.2026) · Roligere nattehimmel på Mac
 
