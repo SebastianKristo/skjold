@@ -147,3 +147,77 @@ export function traceItems(rows,items) {
   }
   return true;
 }
+
+// Behold opprinnelig OCR separat. Slå bare sammen entydige beløpsrader.
+export function joinPrices(rows) {
+  const out=[];
+  for(const raw of rows) {
+    const s=raw.trim().replace(/(\d[,.])\s+(\d{2})(?=\s|$)/g,'$1$2');
+    if(/^(TOTAL|BANKKORT|BANKAXEPT|KONTANT|REST)$/i.test(out.at(-1)) && /^\d+[,.]\d{2}$/.test(s)) out[out.length-1]+=' '+s;
+    else out.push(s);
+  }
+  return out;
+}
+
+// To kasseformater med egen kontrollsum for betaling og moms.
+// Uforklarte varelinjer gir alltid vanlig tolkning.
+export function tillReceipt(rows) {
+  const org=rows.findIndex(s=>/^ORG[. ]*NR[.: ]/i.test(s));
+  if(org<1)return null;
+  const header=rows.slice(0,org).map(s=>s.replace(/\s/g,'').toLowerCase());
+  const se=header.includes('www.jemfix.se'), no=header.includes('www.bauhaus.no');
+  const date=printedDate(rows), times=rows.join('\n').match(/\b(?:[01]\d|2[0-3]):[0-5]\d\b/g);
+  if(se===no||!date||times?.length!==1)return null;
+  const totals=rows.filter(s=>/^TOTAL\b/i.test(s));
+  if(totals.length!==1||!/^TOTAL\s+\d+[.,]\d\d$/i.test(totals[0]))return null;
+  const cents=s=>Math.round(money(s)*100);
+  const total=cents(totals[0].split(/\s+/)[1]);
+  const end=rows.indexOf(totals[0]);
+  const tail=rows.slice(end+1);
+  const items=[];
+  for(let i=org+1;i<end;i++){
+    const item=rows[i];
+    if(/rabatt|retur|kupong|saldo|delsum|subtotal|betaling|[-−]\s*\d+[.,]\d\d$/i.test(item))return null;
+    const next=i+1<end?rows[i+1]:'';
+    const multi=next.match(/^[AÀÁ@]\s+(\d+[,.]\d\d)\s+(\d+[,.]\d\d)$/i);
+    const count=item.match(/^(\d+)\s+(.+)$/);
+    const weight=next.match(/^1\s*[x×]\s*(\d+[,.]\d{3})\s*[aà@]\s*(\d+[,.]\d\d)$/i);
+    let description, amount, quantity=null, unit_price=null;
+    if(multi && count){
+      quantity=Number(count[1]);description=count[2];unit_price=money(multi[1]);amount=money(multi[2]);i++;
+    }else{
+      const priced=item.match(/^(.+?)\s+(\d+[,.]\d\d)(?:[^\p{ASCII}\d\s]{1,2})?$/u);
+      if(!priced)return null;
+      description=priced[1];amount=money(priced[2]);
+      if(weight){
+        quantity=money(weight[1]);unit_price=money(weight[2]);i++;
+      }
+    }
+    if(!/\p{L}/u.test(description)||amount<=0||quantity!==null&&(quantity<=0||Math.round(quantity*unit_price*100)!==Math.round(amount*100)))return null;
+    items.push({description,quantity,unit_price,amount});
+  }
+  if(!items.length||items.reduce((sum,x)=>sum+Math.round(x.amount*100),0)!==total)return null;
+  const paid=tail.filter(x=>/^(bankkort|bankaxept|kontant|rest)\b/i.test(x));
+  const card=paid.at(-1)?.match(/^(BANKKORT|BankAxept)\s+(\d+[,.]\d\d)$/i);
+  if(!card)return null;
+  if(paid.length===3){
+    const cash=paid[0].match(/^KONTANT\s+(\d+[,.]\d\d)$/i), rest=paid[1].match(/^REST\s+(\d+[,.]\d\d)$/i);
+    if(!cash||!rest||cents(cash[1])+cents(card[2])!==total||cents(rest[1])!==cents(card[2]))return null;
+  }else if(paid.length!==1||cents(card[2])!==total)return null;
+  const taxes=tail.map(s=>s.match(se?/^\(\s*DÄRAV MOMS\s+(\d+[.,]\d\d)\s*\)$/i:/^25%\s+(\d+[.,]\d\d)\s+(\d+[.,]\d\d)$/)).filter(Boolean);
+  if(taxes.length!==1||Math.abs(cents(taxes[0][1])-Math.round(total/5))>1||no&&cents(taxes[0][2])!==total)return null;
+  return {merchant:se?'Jem & Fix':'BAUHAUS',items,date,time:times[0],currency:se?'SEK':'NOK',discounts:[],org_number:null,
+    payment_method:paid.length===3?'Kontant og kort':card[1],total:total/100,subtotal:null,vat:[{rate:25,amount:money(taxes[0][1])}]};
+}
+
+// Både DD MM ÅÅ og ÅÅ MM DD kan være gyldige på eldre kvitteringer.
+export function ambiguousStamp(rows,today) {
+  for (const row of rows) {
+    const match=row.match(/\b(\d\d)[ ./-](\d\d)[ ./-](\d\d)(?=\s+(?:[01]\d|2[0-3]):[0-5]\d\b)/);
+    if(!match || match[1]===match[3])continue;
+    const reverse='20'+match[1]+'-'+match[2]+'-'+match[3];
+    const d=new Date(reverse+'T12:00:00Z');
+    if(reverse>='2020-01-01' && reverse<=today && Number.isFinite(+d) && d.toISOString().startsWith(reverse))return true;
+  }
+  return false;
+}
