@@ -8,6 +8,16 @@ final class KalPagerTests: XCTestCase {
         TestClock.useOslo()
     }
 
+    func testKantdrag() {
+        XCTAssertEqual(KalPage.lock(dx: 18, dy: 3, startX: 8, edgeMenu: true, canPage: false), .edge)
+        XCTAssertEqual(KalPage.lock(dx: 18, dy: 3, startX: 60, edgeMenu: true, canPage: true), .horizontal)
+        XCTAssertEqual(KalPage.lock(dx: 3, dy: 18, startX: 8, edgeMenu: true, canPage: true), .vertical)
+        XCTAssertTrue(KalPage.opensDrawer(dx: 96, predicted: 96))
+        XCTAssertTrue(KalPage.opensDrawer(dx: 36, predicted: 120))
+        XCTAssertFalse(KalPage.opensDrawer(dx: 20, predicted: 22))
+        XCTAssertFalse(KalPage.opensDrawer(dx: 120, predicted: 70))
+    }
+
     func testNaboperioderMaaned() {
         XCTAssertEqual(KalPager.anchor(view: "mnd", anchor: "2026-12-11", dir: 1), "2027-01-01")
         XCTAssertEqual(KalPager.anchor(view: "mnd", anchor: "2026-12-11", dir: -1), "2026-11-01")

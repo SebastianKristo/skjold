@@ -8,6 +8,8 @@ import UIKit
 // og ⚙ Innstillinger helt nederst (Visning, Utseende og Standardvarsel er flyttet dit).
 
 struct KalDrawer: View {
+    static func width(in available: CGFloat) -> CGFloat { min(340, available * 0.80) }
+
     @Environment(\.kal) private var t
     @MainActor private var s: KalStore { KalStore.shared }
     @State private var editing: Bool = false
@@ -16,7 +18,7 @@ struct KalDrawer: View {
 
     var body: some View {
         GeometryReader { (geo: GeometryProxy) in
-            let w: CGFloat = Swift.min(340, geo.size.width * 0.80)
+            let w: CGFloat = Self.width(in: geo.size.width)
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     // Prompt 57: tilbake-linja over Kalender er flyttet hit som en rad (bare når Kalender er åpnet fra Homelab).

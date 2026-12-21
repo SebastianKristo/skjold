@@ -2,6 +2,10 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.43] – 21.12.2026 · Sidemeny på iPhone og hendelser på Fold
+- På iPhone kan du dra sidemenyen inn fra venstre kant. Menyen følger fingeren, og du kan trekke den tilbake.
+- På utbrettet Fold åpnes hendelser til høyre med start og slutt ved siden av hverandre. Handlingene ligger nederst i panelet.
+
 ## [5.10.42] – 21.12.2026 · Raskere svar i Kalender
 - Glimt henter vanlige spørsmål om dagen og uka direkte fra kalenderen. «Igjen i dag» teller pågående og kommende tidsavtaler.
 - Samme prøveperiode fra Privat og Abonnementer vises bare én gang i den samlede kalenderen.
