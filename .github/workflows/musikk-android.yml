@@ -80,6 +80,7 @@ jobs:
 
       - name: Lag Android-prosjektet (expo prebuild)
         env:
+          SKJOLD_QR_HOST: ${{ vars.SKJOLD_QR_HOST }}
           GOOGLE_SERVICES: ${{ secrets.MUSIKK_GOOGLE_SERVICES_JSON }}
         run: |
           if [ -n "$GOOGLE_SERVICES" ]; then

@@ -1,5 +1,9 @@
 # Skjold Torden – nytt
 
+## 0.10.21 (21.12.2026) · Innlogging
+
+- Android kan hente det valgte domenet fra flere Skjold-apper på samme enhet.
+
 ## 0.10.20 (21.12.2026) · Forhold og utvidbart dagsvarsel
 
 - **iPhone og iPad.** Timekortet og dagsvarselet starter alltid med Forhold når du åpner appen. Du kan fortsatt velge Nedbør eller Vind mens du bruker den.
