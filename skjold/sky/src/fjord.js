@@ -79,7 +79,7 @@ button:disabled{opacity:.6;cursor:wait}
 #start p{overflow-wrap:anywhere}
 #postadresse{overflow-wrap:anywhere}
 #kode{text-align:center;letter-spacing:.35em;font-size:23px}
-#meny .row{justify-content:center;border-radius:32px;min-height:48px;text-decoration:none;color:white;padding:12px}
+#meny .row svg{margin:0;width:19px}#meny .row{gap:10px;font-weight:600;justify-content:center;border-radius:32px;min-height:48px;text-decoration:none;color:white;padding:12px}
 #meny .primary{margin:16px 0 12px}
 .kontovalg{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:0 6px;font-size:13px;color:#c6d5d5;margin-top:8px}
 .kontovalg button{color:var(--gold)}
