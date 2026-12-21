@@ -1,3 +1,4 @@
+import { SveipbarMini } from './SveipbarMini';
 import { useMainWidth } from './Shell';
 import { Marquee } from './Marquee';
 import { select, success, tap, thud } from '../haptics';
@@ -37,25 +38,27 @@ export function PadMiniPlayer() {
   const open = (side?: 'lyrics' | 'queue') => router.push(side ? `/player?side=${side}` : '/player');
   return (
     <View pointerEvents="box-none" style={[s.wrap, { bottom: Math.max(insets.bottom, 12) + 8 }]}>
-      <Glass interactive radius={30} tint="rgba(22,22,26,0.78)" style={[s.bar, { width: w }]}>
-        <View {...tomrom} style={s.row}>
-          <Btn icon="shuffle" label="Tilfeldig" size={19} color={st.shuffle ? colors.accent : dim} onPress={() => { tap(); void player.toggleShuffle(); }} />
-          <Btn icon="prev" label="Forrige" size={26} onPress={() => { tap(); void player.previous(); }} />
-          <Btn icon={st.playing ? 'pause' : 'play'} label={st.playing ? 'Pause' : 'Spill av'} size={30} onPress={() => { tap(); void player.toggle(); }} />
-          <Btn icon="next" label="Neste" size={26} onPress={() => { tap(); void player.next(); }} />
-          <Btn icon="repeat" label="Gjenta" size={19} color={st.repeat !== 'none' ? colors.accent : dim} onPress={() => { tap(); void player.cycleRepeat(); }} />
-          <Pressable onPress={() => open()} style={s.song} accessibilityRole="button" accessibilityLabel={`Åpne spiller: ${t.title}`}>
-            <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={42} rounded={6} />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Marquee weight="semibold" size={15}>{t.title}</Marquee>
-              <T size={14} color="rgba(255,255,255,0.6)" numberOfLines={1}>{t.artist}</T>
-            </View>
-          </Pressable>
-          <Btn icon="more" label="Flere valg" onPress={() => trackMenu(t)} />
-          {t.podcast ? null : <Btn icon="lyrics" label="Sangtekst" onPress={() => open('lyrics')} />}
-          <Btn icon="queue" label="Kø" onPress={() => open('queue')} />
-        </View>
-      </Glass>
+      <SveipbarMini key={t.id} style={{ width: w }}>
+        <Glass interactive radius={30} tint="rgba(22,22,26,0.78)" style={[s.bar, { width: w }]}>
+          <View {...tomrom} style={s.row}>
+            <Btn icon="shuffle" label="Tilfeldig" size={19} color={st.shuffle ? colors.accent : dim} onPress={() => { tap(); void player.toggleShuffle(); }} />
+            <Btn icon="prev" label="Forrige" size={26} onPress={() => { tap(); void player.previous(); }} />
+            <Btn icon={st.playing ? 'pause' : 'play'} label={st.playing ? 'Pause' : 'Spill av'} size={30} onPress={() => { tap(); void player.toggle(); }} />
+            <Btn icon="next" label="Neste" size={26} onPress={() => { tap(); void player.next(); }} />
+            <Btn icon="repeat" label="Gjenta" size={19} color={st.repeat !== 'none' ? colors.accent : dim} onPress={() => { tap(); void player.cycleRepeat(); }} />
+            <Pressable onPress={() => open()} style={s.song} accessibilityRole="button" accessibilityLabel={`Åpne spiller: ${t.title}`}>
+              <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={42} rounded={6} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Marquee weight="semibold" size={15}>{t.title}</Marquee>
+                <T size={14} color="rgba(255,255,255,0.6)" numberOfLines={1}>{t.artist}</T>
+              </View>
+            </Pressable>
+            <Btn icon="more" label="Flere valg" onPress={() => trackMenu(t)} />
+            {t.podcast ? null : <Btn icon="lyrics" label="Sangtekst" onPress={() => open('lyrics')} />}
+            <Btn icon="queue" label="Kø" onPress={() => open('queue')} />
+          </View>
+        </Glass>
+      </SveipbarMini>
     </View>
   );
 }

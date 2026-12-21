@@ -15,7 +15,7 @@ function falskNett(spillere: unknown[], skjold: Record<string, unknown> = {}) {
     if (u.pathname === '/jsonrpc.js' && u.host === '192.168.1.20:9000') {
       const cmd = params[1] as string[];
       if (cmd[0] === 'players') return svar({ result: { players_loop: spillere } });
-      if (cmd[0] === 'status') return svar({ result: { mode: 'play', time: 5, duration: 200, playlist_cur_index: '0', 'mixer volume': 30, playlist_tracks: 0, playlist_loop: [{ title: 'Nordlys', artist: 'Eira' }] } });
+      if (cmd[0] === 'status') return svar({ result: { mode: 'play', time: Math.min(5, kall.length), duration: 200, playlist_cur_index: '0', 'mixer volume': 30, playlist_tracks: 0, playlist_loop: [{ title: 'Nordlys', artist: 'Eira' }] } });
       return svar({ result: {} });
     }
     if (u.pathname === '/api/status' && skjold[u.host]) return svar(skjold[u.host]);
@@ -63,7 +63,7 @@ test('hjemme: de samme spillerne står bare under «Hjemme»', () => {
 
 test('styrer Lyrion på dette nettet direkte: spill, volum, status og koble fra', async () => {
   const { fetchImpl, kall } = falskNett([]);
-  const l = new LokalLyrion(fetchImpl);
+  const l = new LokalLyrion(fetchImpl, async () => {});
   const id = lanId('http://192.168.1.20:9000', 'aa:bb:cc:00:00:01');
   await l.playQueue(id, [{ url: 'https://musikk.eksempel.no/api/stream/x?t=lyd', title: 'Sang' }]);
   const cmds = kall.map((k) => (k.params as [string, string[]])[1]);
@@ -95,16 +95,16 @@ test('på hytta kan Skjold formidle både spillersøk og avspilling når Lyrion 
     if (url !== bro) throw new Error('Ikke tilgjengelig');
     const { cmd, player: id } = JSON.parse(init!.body!);
     kommandoer.push([id, ...cmd]);
-    return svar({ result: cmd[0] === 'players' ? { players_loop: [{ playerid: player, connected: 1 }] } : {} });
+    return svar({ result: cmd[0] === 'players' ? { players_loop: [{ playerid: player, connected: 1 }] } : { mode: 'play', time: kommandoer.length } });
   };
   const ut = await utgangerPaNettet(nett, [{ type: '_kipultamp._tcp', name: 'Skjold', host: 'hytte.local', port: 8765 }], []);
   assert.equal(ut.length, 1);
   assert.equal(ut[0].name, 'Hyttestue');
   assert.equal(ut[0].id, lanId(bro, player));
-  const lokal = new LokalLyrion(nett);
+  const lokal = new LokalLyrion(nett, async () => {});
   await lokal.playQueue(ut[0].id, [{ url: 'https://musikk.example.org/lyd', title: 'Sang' }]);
   assert.deepEqual(kommandoer[0], ['', 'players', 0, 100]);
-  assert.deepEqual(kommandoer.at(-1), [player, 'playlist', 'play', 'https://musikk.example.org/lyd', 'Sang']);
+  assert.deepEqual(kommandoer[2], [player, 'playlist', 'play', 'https://musikk.example.org/lyd', 'Sang']);
   assert.equal(parseLanId(lanId('http://hytte.local:8765/annen', player)), null);
 });
 
@@ -182,4 +182,47 @@ test('Ikke bland spor fra to forskjellige køer under overtakelse', async () => 
     playlist_tracks: 2, playlist_timestamp: ++versjon, playlist_cur_index: 0, mode: 'play',
     playlist_loop: [{ title: 'Sang' }],
   } }) }), lanId('http://lyrion.local:9000','stue')), /endret/);
+});
+
+test('Bonjour finner også Lyrions webtjeneste uten å spørre andre HTTP-tjenester', async () => {
+  const { fetchImpl, kall } = falskNett([{ playerid: 'aa', connected: 1, model: 'baby' }]);
+  const liste = await utgangerPaNettet(fetchImpl, [
+    { type: '_http._tcp', name: 'Lyrion Music Server', host: '192.168.1.20', port: 9000 },
+    { type: '_http._tcp', name: 'Printer', host: '192.168.1.21', port: 80 },
+  ], []);
+  assert.equal(liste.length, 1);
+  assert.equal(kall.length, 1);
+});
+
+const radio = lanId('http://lyrion.local:9000', 'baby');
+const ko = ['a','b'].map(title => ({ title, url: 'https://musikk.example/api/stream/' + title + '?t=test&lms=1' }));
+function testRadio(mp3: boolean, vent = async () => {}) {
+  const logg: string[][] = [];
+  let tid = 0;
+  const lokal = new LokalLyrion(async (_, init) => {
+    const cmd = JSON.parse(init!.body!).params[1];
+    logg.push(cmd);
+    const spiller = mp3 && logg.some(c => c[2]?.includes('dlna=mp3'));
+    return { ok: true, status: 200, json: async () => ({ result: spiller ? { mode: 'play', time: ++tid } : { mode: 'pause', time: 17 } }) };
+  }, vent);
+  return { lokal, logg };
+}
+test('pause med lagret posisjon sender aldri resten av køen', async () => {
+  const { lokal, logg } = testRadio(false);
+  await assert.rejects(lokal.playQueue(radio, ko, 17), /startet ikke/);
+  assert.equal(logg.some(c => c[1] === 'add' || c[0] === 'time'), false);
+  assert.deepEqual(logg.at(-1), ['stop']);
+});
+test('først etter fremdrift på MP3 spoles det og resten legges til som MP3', async () => {
+  const { lokal, logg } = testRadio(true);
+  await lokal.playQueue(radio, ko, 17);
+  assert.deepEqual(logg.at(-2), ['time', '17']);
+  assert.deepEqual(logg.at(-1), ['playlist', 'add', 'https://musikk.example/api/stream/b?t=test&dlna=mp3', 'b']);
+  assert.equal(logg.filter(c => c[1] === 'play').length, 2);
+});
+test('avbrutt oppstart kan ikke starte reserve eller fylle køen', async () => {
+  const { lokal, logg } = testRadio(true, async () => { await lokal.control(radio, 'release'); });
+  await lokal.playQueue(radio, ko);
+  assert.deepEqual(logg.at(-1), ['playlist', 'clear']);
+  assert.equal(logg.filter(c => c[1] === 'play').length, 1);
 });

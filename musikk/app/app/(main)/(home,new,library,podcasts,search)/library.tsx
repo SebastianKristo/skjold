@@ -7,7 +7,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { api } from '../../../src/api';
 import { YUBAL_ENABLED } from '../../../src/features';
 import { useIsWide, useQuery } from '../../../src/hooks';
-import { go, goTab } from '../../../src/nav';
+import { go } from '../../../src/nav';
 import { Screen } from '../../../src/components/Screen';
 import { Icon } from '../../../src/components/Icon';
 import { Cover, ErrorView, Loading, T } from '../../../src/components/ui';
@@ -186,13 +186,6 @@ export default function Library() {
             </Pressable>
           ) : null}
           {!filter ? (
-            <Pressable onPress={() => goTab('podcasts')} style={{ width: cell }} accessibilityRole="button">
-              <PodCover size={cell} />
-              <T weight="bold" size={13} numberOfLines={1} style={{ marginTop: 6 }}>Podkaster</T>
-              <T size={12} color={colors.textDim} numberOfLines={1}>Følger</T>
-            </Pressable>
-          ) : null}
-          {!filter ? (
             <Pressable onPress={() => go('/books')} style={{ width: cell }} accessibilityRole="button">
               <BooksTile size={cell} />
               <T weight="bold" size={13} numberOfLines={1} style={{ marginTop: 6 }}>Bøker</T>
@@ -225,15 +218,6 @@ export default function Library() {
                   <Icon name="pin" size={13} color={colors.accent} />
                   <T size={13} color={colors.textDim}>Spilleliste · {user?.displayName || user?.username || initials}</T>
                 </View>
-              </View>
-            </Pressable>
-          ) : null}
-          {!filter ? (
-            <Pressable onPress={() => goTab('podcasts')} style={({ pressed }) => [s.row, pressed && s.pressed]} accessibilityRole="button">
-              <PodCover size={64} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <T weight="bold" size={16}>Podkaster</T>
-                <T size={13} color={colors.textDim}>Det du følger og nye episoder</T>
               </View>
             </Pressable>
           ) : null}
@@ -271,14 +255,6 @@ export default function Library() {
         </View>
       )}
     </Screen>
-  );
-}
-
-function PodCover({ size }: { size: number }) {
-  return (
-    <LinearGradient colors={['#1F8C84', '#4F5BD5']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: size, height: size, borderRadius: 4, alignItems: 'center', justifyContent: 'center' }}>
-      <Icon name="mic" size={size * 0.42} color="#fff" />
-    </LinearGradient>
   );
 }
 

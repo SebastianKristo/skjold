@@ -13,6 +13,7 @@ import { Anbefaler, artistNokkel, mainArtist, radioNiva, radioNivaFra, sangNokke
 import { spreArtister } from './spreArtister.js';
 import { LyricsScanner, LyricsService, type LyricsQuery } from './lyrics.js';
 import type { Artist, Lyrics } from './types.js';
+import { podcastRecap } from './podcastRecap.js';
 import { getFeed, searchPodcasts, topPodcasts, type PodcastFeed } from './podcasts.js';
 import { AdFinder, decode, decodeViaFil } from './adskip.js';
 import { PlaylistSync } from './playlistSync.js';
@@ -3840,6 +3841,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const feeds = await Promise.all(subs.map((s) => feedOrNull(s.feedUrl)));
     const shows = subs.map((s, i) => ({
       ...s,
+      categories: feeds[i]?.categories,
       latestAt: feeds[i]?.episodes[0]?.publishedAt ?? null,
       unplayed: feeds[i]?.episodes.slice(0, 50).filter((e) => !progress[e.guid]?.completed).length ?? 0,
     })).sort((a, b) => (b.latestAt ?? '').localeCompare(a.latestAt ?? ''));
@@ -3857,7 +3859,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       .filter(Boolean)
       .slice(0, 10);
     const pm = podmeFor(req);
-    if (!pm) return { shows, latest, inProgress };
+    if (!pm) return { shows, latest, inProgress, recap: podcastRecap(db, u.id, shows) };
     let podmeError: string | null = null;
     const note = (err: Error) => { podmeError ??= err.message; return []; };
     // Først det som ikke kom fram til Podme sist, så «Fortsett å lytte» der stemmer.
@@ -3876,6 +3878,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const pInProgress = pCont.map(named).filter((e) => e.progress && !e.progress.completed && e.progress.positionSec > 0)
       .sort((a, b) => b.progress!.updatedAt.localeCompare(a.progress!.updatedAt));
     return {
+      recap: podcastRecap(db, u.id, [...pShows, ...shows]),
       shows: [...pShows.map((s) => ({ ...s, latestAt: null, unplayed: 0 })), ...shows],
       latest: [...pLatest, ...latest].sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? '')).slice(0, 30),
       inProgress: [...pInProgress, ...inProgress].sort((a, b) => (b!.progress?.updatedAt ?? '').localeCompare(a!.progress?.updatedAt ?? '')).slice(0, 10),

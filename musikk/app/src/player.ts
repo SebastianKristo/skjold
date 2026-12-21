@@ -733,7 +733,7 @@ class Player {
         this.set({ queue: ko.queue, index: ko.index, positionSec: ko.positionSec, durationSec: ko.durationSec });
         return;
       }
-      if (!this.overtatt && isLan(id) && st.playing && this.hoppVakt.mat({ index: st.index, positionSec: st.positionSec })) {
+      if (!this.overtatt && isLan(id) && this.hoppVakt.mat({ index: st.index, positionSec: st.positionSec })) {
         await remoteOut.control(id, 'stop').catch(() => undefined);
         const f = await api.lydfeil(this.hoppSiden).catch(() => null);
         return this.visLydFeil(f ?? { melding: 'Enheten fikk ikke hentet sangen fra Skjold Musikk', årsak: 'Flere sanger på rad ble hoppet over.', råd: 'Sjekk at enheten når Skjold Musikk, og prøv igjen.' });
@@ -813,6 +813,7 @@ class Player {
       this.flushRemote();
       this.set({ output: null, connecting: false });
       if (prev) await remoteOut.disconnect(prev.id).catch(() => undefined);
+      if (attempt !== this.outputAttempt) return;
       if (queue.length && index >= 0) {
         const keep = { index, pos: positionSec };
         await this.playList(queue, keep.index);
@@ -851,8 +852,15 @@ class Player {
       this.set({ queue: tracks, index: startIndex, positionSec: resume, playing: true, outputFeil: null });
       this.hoppVakt = new HoppVakt();
       this.hoppSiden = Date.now();
-      const r = await remoteOut.play(out, tracks, startIndex, resume).catch(() => null);
-      if (gen === this.playGen) this.outputBase = r?.base ?? startIndex;
+      this.set({ connecting: true, connectError: null });
+      try {
+        const r = await remoteOut.play(out, tracks, startIndex, resume);
+        if (gen === this.playGen && this.remoteId() === out) this.outputBase = r.base ?? startIndex;
+      } catch (e) {
+        if (gen === this.playGen && this.remoteId() === out) this.set({ playing: false, connectError: (e as Error).message });
+      } finally {
+        if (gen === this.playGen && this.remoteId() === out) this.set({ connecting: false });
+      }
       return;
     }
     const pl = await this.ensure();
@@ -1056,6 +1064,21 @@ class Player {
 
   /** Utlogget: stopp avspillingen og glem køen (også den som er lagret på enheten). */
   stopForLogout() {
+    this.resetPlayback();
+  }
+
+  dismissMiniPlayer() {
+    const id = this.remoteId();
+    this.flushPlay(this.current);
+    this.flushRemote();
+    this.resetPlayback();
+    if (id) void remoteOut.disconnect(id).catch(() => toast('Kunne ikke koble fra spilleren'));
+  }
+
+  private resetPlayback() {
+    this.originalOrder = null;
+    this.bookSeek = null;
+    this.listenedMs = 0;
     this.overtatt = undefined;
     this.outputAttempt++;
     this.playGen++;
@@ -1081,7 +1104,7 @@ class Player {
       // eldre plattform
     }
     clearSavedPlayer();
-    this.set({ ...initial, shuffle: this.state.shuffle, repeat: this.state.repeat, volume: this.state.volume, bookRate: this.state.bookRate, resumable: null });
+    this.set({ ...initial, connecting: false, reconnecting: false, outputFeil: null, connectError: null, shuffle: this.state.shuffle, repeat: this.state.repeat, volume: this.state.volume, bookRate: this.state.bookRate, resumable: null });
   }
 
   setStarred(id: string, on: boolean) {

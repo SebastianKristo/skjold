@@ -101,6 +101,8 @@ final class LanSok {
 
   private func slåOpp(_ r: NWBrowser.Result, type: String) {
     guard !slutt, case let .service(name, _, _, _) = r.endpoint else { return }
+    // Unngå å åpne forbindelser til andre webtjenester på lokalnettet.
+    if type == "_http._tcp" && name.range(of: "lyrion|squeezebox|logitech media server|slimserver", options: [.regularExpression, .caseInsensitive]) == nil { return }
     let key = "\(type)|\(name)"
     if oppslag[key] != nil || funnet[key] != nil { return }
     var txt: [String: String] = [:]

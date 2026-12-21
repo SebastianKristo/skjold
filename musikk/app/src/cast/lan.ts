@@ -1,3 +1,5 @@
+import { lokalLyrionVert } from './lyrionAdresse';
+import { Platform } from 'react-native';
 import { huskede } from '../skjold/enheter';
 import { api } from '../api';
 import type { Output, Track } from '../types';
@@ -19,9 +21,11 @@ let leter: Promise<Output[]> | null = null;
 export function finnPaNettet(): Promise<Output[]> {
   if (!LAN_SOK) return Promise.resolve([]);
   leter ??= (async () => {
-    const [tjenester, udp, steder, rom] = await Promise.all([browse([SKJOLD_MDNS, LYRION_MDNS], 2500), udpLyrion(1500), ssdp(2500), huskede().catch(() => [])]);
+    const [tjenester, udp, steder, rom] = await Promise.all([browse(Platform.OS === 'ios' ? [SKJOLD_MDNS, LYRION_MDNS, '_http._tcp'] : [SKJOLD_MDNS, LYRION_MDNS], 2500), udpLyrion(1500), ssdp(2500), huskede().catch(() => [])]);
+    const lokalServer = Platform.OS === 'ios' && lokalLyrionVert(api.serverUrl);
+    const kandidater = lokalServer ? [...udp, lokalServer] : udp;
     const [lyrion, dlnaListe] = await Promise.all([
-      utgangerPaNettet(lanFetch, medHuskedeRom(tjenester, rom), udp).catch(() => [] as Output[]),
+      utgangerPaNettet(lanFetch, medHuskedeRom(tjenester, rom), kandidater).catch(() => [] as Output[]),
       steder.length ? dlnaUtganger(lanFetch, steder, dlna.beskrivelser).catch(() => [] as Output[]) : Promise.resolve([] as Output[]),
     ]);
     return [...lyrion, ...dlnaListe];
@@ -44,12 +48,20 @@ async function dlnaAdresser(id: string, tracks: Track[]) {
   return r.items.map((it) => tilDlnaElement(it, base));
 }
 
+// En avbrutt oppstart må ikke starte radioen når lydadressene kommer tilbake.
+let oppstart = 0;
 export const lanOut = {
   play: async (id: string, q: Track[], i: number, pos = 0): Promise<{ base?: number }> => {
+    const forsok = ++oppstart;
     const start = Math.max(0, Math.min(i, q.length - 1));
     const utvalg = q.slice(start, start + 300);
-    if (isLanDlna(id)) await dlna.playQueue(id, await dlnaAdresser(id, utvalg), pos);
-    else await lokal.playQueue(id, await lydadresser(utvalg), pos);
+    if (isLanDlna(id)) {
+      const spor = await dlnaAdresser(id, utvalg);
+      if (forsok === oppstart) await dlna.playQueue(id, spor, pos);
+    } else {
+      const spor = await lydadresser(utvalg);
+      if (forsok === oppstart) await lokal.playQueue(id, spor, pos);
+    }
     return { base: start };
   },
   add: async (id: string, t: Track, next: boolean) => {
@@ -61,7 +73,10 @@ export const lanOut = {
     const [item] = await lydadresser([t]);
     if (item) await lokal.add(id, item, next);
   },
-  control: (id: string, action: string, value?: number) => (isLanDlna(id) ? dlna.control(id, action, value) : lokal.control(id, action, value)),
+  control: (id: string, action: string, value?: number) => {
+    if (action === 'release' || action === 'stop') oppstart++;
+    return isLanDlna(id) ? dlna.control(id, action, value) : lokal.control(id, action, value);
+  },
   status: (id: string) => (isLanDlna(id) ? dlna.status(id) : lokal.status(id)),
 };
 

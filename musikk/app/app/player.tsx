@@ -257,11 +257,14 @@ function PlayerBody() {
   // Mens en sang i køen dras, ruller ikke siden.
   const [drar, setDrar] = useState(false);
   const [scrollLaas, setScrollLaas] = useState(false);
+  const android = Platform.OS === 'android';
+  const mobil = android || (Platform.OS === 'ios' && !Platform.isPad);
+  const radHoyde = insets.top + 64;
   const senterFraTopp = 6 + toppHoyde + omslagY + (podkast ? 12 : 18) + coverSize / 2;
-  const { skille, start, lengde, slutt, x, y: flyttY, skala } =
-    koOvergang(width, height, spillerHoyde, coverSize, senterFraTopp);
+  const { skille, koStopp, start, lengde, slutt, x, y: flyttY, skala } =
+    koOvergang(width, height, spillerHoyde, coverSize, senterFraTopp, mobil ? radHoyde : 0);
   const tilSpiller = () => scroll.current?.scrollTo({ y: 0, animated: !rolig });
-  const veksleKo = () => iKo ? tilSpiller() : scroll.current?.scrollTo({ y: skille, animated: !rolig });
+  const veksleKo = () => iKo ? tilSpiller() : scroll.current?.scrollTo({ y: koStopp, animated: !rolig });
   const pan = useMemo(
     () =>
       PanResponder.create({
@@ -323,15 +326,12 @@ function PlayerBody() {
   const share = () => shareItem(t.podcast ? { kind: 'episode', title: t.title, artist: t.artist, image: t.coverId } : { kind: 'track', title: t.title, artist: t.artist, coverId: t.coverId });
   const upNext = st.queue.slice(st.index + 1, st.index + 21);
 
-  const android = Platform.OS === 'android';
-  const mobil = android || (Platform.OS === 'ios' && !Platform.isPad);
-  const radHoyde = insets.top + 64;
   const overgang = (fra: number, til: number, fraY = start, stopp = slutt) =>
     rulling.interpolate({ inputRange: [fraY, stopp], outputRange: [fra, til], extrapolate: 'clamp' });
   const miniSynlig = overgang(0, 1, start + lengde * 0.88, slutt);
   const innhold = (
-      <Animated.ScrollView ref={scroll} stickyHeaderIndices={[1]} scrollEnabled={!scrollLaas && !drar}
-        snapToOffsets={mobil && !rolig ? [start, skille] : undefined} snapToStart={false} snapToEnd={false}
+      <Animated.ScrollView ref={scroll} stickyHeaderIndices={mobil ? undefined : [1]} removeClippedSubviews={mobil ? false : undefined} scrollEnabled={!scrollLaas && !drar}
+        snapToOffsets={mobil && !rolig ? [start, koStopp] : undefined} snapToStart={false} snapToEnd={false}
         overScrollMode="never" showsVerticalScrollIndicator={false} scrollEventThrottle={16}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: rulling } } }], {
           useNativeDriver: Platform.OS !== 'web',
@@ -371,7 +371,8 @@ function PlayerBody() {
             </Animated.View>
 
             <Animated.View style={[wide && { flex: 1, maxWidth: 560 }, mobil && !rolig && {
-              opacity: overgang(1, 0, start + lengde * 0.35, start + lengde * 0.82),
+              // La kontrollene følge køen helt opp til den faste raden.
+              opacity: overgang(1, 0, Math.max(start, koStopp - 120), koStopp),
             }]}
               onLayout={podkast ? e => settKontrollHoyde(Math.ceil(e.nativeEvent.layout.height)) : undefined}>
               {/* Tittel (YT: pil til albumet) og favoritt (Spotify: hake) */}
@@ -443,7 +444,13 @@ function PlayerBody() {
           </View>
         </View>
 
-        <View style={{ backgroundColor: colors.bgDeep, paddingTop: mobil ? radHoyde : insets.top + 6 }}>
+        {/* Fest køtittelen rett under minispilleren uten å reservere plass under sveipet. */}
+        <Animated.View style={mobil ? {
+          zIndex: 10,
+          transform: [{ translateY: rulling.interpolate({
+            inputRange: [koStopp, koStopp + 1], outputRange: [0, 1], extrapolateLeft: 'clamp',
+          }) }],
+        } : { backgroundColor: colors.bgDeep, paddingTop: insets.top + 6 }}>
           {mobil ? (
             <Pressable onPress={tilSpiller} accessibilityRole="button" accessibilityLabel="Neste i kø, tilbake til spilleren"
               style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 14, backgroundColor: colors.surface, borderTopLeftRadius: 18, borderTopRightRadius: 18 }}>
@@ -455,7 +462,7 @@ function PlayerBody() {
               <SpillerRad t={t} playing={st.playing} tilbake={tilSpiller} label="Tilbake til spilleren" />
             </View>
           )}
-        </View>
+        </Animated.View>
         <View style={{ maxWidth: 720, width: '100%', alignSelf: 'center' }}>
           {mobil ? (
             <View style={{ paddingHorizontal: 16, backgroundColor: colors.surface, minHeight: Math.max(0, height - radHoyde) }}>

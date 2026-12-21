@@ -65,3 +65,14 @@ test('Andre brukere får ikke køen, mobil beholder Fortsett', () => {
   assert.equal(player.state.queue.length, 0);
   assert.equal(player.state.resumable.title, 'b');
 });
+
+test('lukking av Android-minispiller fjerner aktiv kø og stopper avspillingen', () => {
+  const { player } = last('android');
+  player.state = { ...player.state, queue: [{id: 'x', title: 'Sang'}], index: 0, playing: true, volume: 0.6 };
+  player.dismissMiniPlayer();
+  assert.equal(player.current, undefined);
+  assert.equal(player.state.playing, false);
+  assert.equal(player.state.queue.length, 0);
+  assert.equal(player.state.resumable, null);
+  assert.equal(player.state.volume, 0.6);
+});

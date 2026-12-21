@@ -68,6 +68,7 @@
     <array>
       <string>_kipultamp._tcp</string>
       <string>_slimhttp._tcp</string>
+      <string>_http._tcp</string>
       <string>_googlecast._tcp</string>
       <string>_CC1AD845._googlecast._tcp</string>
     </array>

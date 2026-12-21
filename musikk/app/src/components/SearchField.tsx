@@ -92,6 +92,7 @@ export function SearchField({
   /** Tynn stripe i Skjold-fargene rundt (som det store søkefeltet på Søk-siden). */ ring?: boolean;
   /** «Hvilken sang er dette?»: viser lydbølge-knappen ved mikrofonen. */ onRecognize?: () => void;
 }) {
+  const iphone = Platform.OS === 'ios' && !Platform.isPad;
   const egetInput = useRef<ComponentRef<typeof TextInput>>(null);
   const input = inputRef ?? egetInput;
   const { listening, dictate } = useDictation(onChangeText, onSubmit, () => input.current?.focus());
@@ -185,7 +186,7 @@ export function SearchField({
       {onCancel ? (
         <Glass interactive radius={height / 2} tint="rgba(40,40,40,0.55)" style={{ width: height, height }}>
           <Pressable onPress={onCancel} style={[s.x, { height, width: height }]} accessibilityRole="button" accessibilityLabel="Avslutt søket">
-            <Icon name="close" size={20} color={colors.text} strokeWidth={2.8} />
+            <Icon name="close" size={iphone ? 24 : 20} color={colors.text} strokeWidth={iphone ? 3.4 : 2.8} />
           </Pressable>
         </Glass>
       ) : null}

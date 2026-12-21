@@ -79,13 +79,14 @@ function useTopGuard() {
 
 /** Felles side: stor tittel, valgfri tilbakeknapp og handlinger, rullbart innhold. */
 export function Screen({
-  title, back, actions, items, groupActions, search, brand, bleed, children, onRefresh, refreshBackground, refreshing = false, scroll = true, scrollEnabled = true, hideHeader = false, headerField, pinned, rulleflate: Rulleflate = ScrollView,
+  title, back, actions, items, groupActions, search, brand, bleed, bottomReserved = false, children, onRefresh, refreshBackground, refreshing = false, scroll = true, scrollEnabled = true, hideHeader = false, headerField, pinned, rulleflate: Rulleflate = ScrollView,
 }: {
   title?: string;
   /** Hjem: logo til venstre og varsler/Recap/profil til høyre (som YT Music). */
   brand?: boolean;
   /** Innholdet starter helt øverst, under en gjennomsiktig navigasjonslinje (album, spillelister, artister). */
   bleed?: boolean;
+  bottomReserved?: boolean;
   back?: boolean;
   actions?: ReactNode;
   items?: HeaderItem[];
@@ -110,7 +111,8 @@ export function Screen({
   const wide = useIsWide();
   const brandInShell = useContext(AndroidTopBarVisible) || wide;
   const sidebarHidden = useSidebarHidden();
-  const bottomInset = useBottomInset();
+  const insetFromShell = useBottomInset();
+  const bottomInset = bottomReserved ? 0 : insetFromShell;
   // Brede skjermer: innholdet fyller hele hovedområdet, med en marg som vokser litt med bredden.
   const margin = useSideMargin();
   const fill = wide ? { paddingHorizontal: margin.extra } : undefined;

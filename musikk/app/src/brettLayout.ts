@@ -54,13 +54,17 @@ export function podkastOmslag(maks: number, plass: number, kontroller: number) {
 
 // Først må kontrollene være tilgjengelige, også når de fyller mer enn én skjerm.
 // Omslaget flyttes inne i rullelisten, så vi må legge til rulleavstanden i y.
-export function koOvergang(bredde: number, hoyde: number, spillerHoyde: number, storrelse: number, senterFraTopp: number) {
+export function koOvergang(bredde: number, hoyde: number, spillerHoyde: number, storrelse: number, senterFraTopp: number, radHoyde: number) {
   const skille = Math.max(1, spillerHoyde, hoyde);
   const start = skille - Math.max(1, hoyde);
-  const lengde = Math.max(1, hoyde) * 0.68;
+  // Køen følger spillerens underkant helt til den møter minispilleren.
+  const koStopp = Math.max(start + 1, skille - radHoyde);
+  // Omslagets nedre kant må aldri flyttes ned over sangtittelen.
+  // I minispilleren ligger nedre kant 6 + 48 punkter under sikkerhetsområdet.
+  const lengde = Math.max(1, Math.min(koStopp - start, hoyde * 0.68, senterFraTopp + storrelse / 2 - 54 - start));
   const slutt = start + lengde;
   return {
-    skille, start, lengde, slutt,
+    skille, koStopp, start, lengde, slutt,
     x: 16 + 24 - bredde / 2,
     y: slutt + 6 + 24 - senterFraTopp,
     skala: 48 / Math.max(1, storrelse),
@@ -81,4 +85,9 @@ export function podkastKort(bredde: number, sidemeny: boolean, bred: boolean) {
     contW: Math.max(304, Math.min(360, Math.floor((plass - 20) / 2))),
     size: 140,
   };
+}
+
+// Bare tydelige venstredrag lukker minispilleren, også på brede Fold-skjermer.
+export function lukkVedSveip(dx: number, dy: number, vx: number, bredde: number) {
+  return -dx > Math.abs(dy) * 1.5 && (-dx >= Math.max(80, bredde * 0.32) || (dx <= -42 && vx < -0.65));
 }

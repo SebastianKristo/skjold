@@ -22,6 +22,11 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'sveip-350', versjon: '0.3.50', illustrasjon: 'bevegelse', plattformer: ['ios', 'android'],
+    tittel: 'Sveip bort minispilleren',
+    tekst: 'Sveip mot venstre på minispilleren for å stoppe avspillingen og tømme køen. Et kort drag lar spilleren bli stående.',
+  },
+  {
     id: 'bluetooth-326', versjon: '0.3.26', illustrasjon: 'merke', plattformer: ['ios', 'android'],
     tittel: 'Sett opp Wi-Fi med Bluetooth',
     tekst: 'Under Legg til enhet finner appen Skjold-enheter i Bluetooth-oppsett. Velg enheten og skann Wi-Fi-koden på ruteren eller skriv inn passordet. Mobilen kan bli på hjemmenettet.',

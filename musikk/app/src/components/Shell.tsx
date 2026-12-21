@@ -1,3 +1,4 @@
+import { SveipbarMini } from './SveipbarMini';
 import { FJAER, NATIVE, reduceMotion, useReduceMotion } from '../motion';
 import { androidFaneSti, androidLayout } from '../brettLayout';
 import { useLibraryVersion } from '../libraryVersion';
@@ -297,25 +298,27 @@ function M3MiniPlayer() {
   if (!t) return null;
   const progress = st.durationSec ? Math.max(0, Math.min(1, st.positionSec / st.durationSec)) : 0;
   return (
-    <View {...tomrom} style={s.m3Mini}>
-      <Pressable style={s.miniMain} onPress={() => router.push('/player')} accessibilityRole="button" accessibilityLabel={`Åpne spiller: ${t.title}`}>
-        <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={48} rounded={15} />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <T weight="bold" size={15} numberOfLines={1}>{t.title}</T>
-          <T size={13} color={M3.variant} numberOfLines={1}>{t.artist}</T>
-          <MiniFremdrift andel={progress} spiller={st.playing} />
-        </View>
-      </Pressable>
-      <Pressable style={[s.m3Kontroll, s.m3Play, st.playing && s.m3Pause]}
-        accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause' : 'Spill av'}
-        onPress={() => { tap(); void player.toggle(); }}>
-        <Icon name={st.playing ? 'pause' : 'play'} size={24} color="#39110E" />
-      </Pressable>
-      <Pressable style={[s.m3Kontroll, s.m3Neste]} accessibilityRole="button" accessibilityLabel="Neste"
-        onPress={() => { tap(); void player.next(); }}>
-        <Icon name="next" size={22} color="#FFB4AA" />
-      </Pressable>
-    </View>
+    <SveipbarMini key={t.id} style={flytendeBredde}>
+      <View {...tomrom} style={s.m3Mini}>
+        <Pressable style={s.miniMain} onPress={() => router.push('/player')} accessibilityRole="button" accessibilityLabel={`Åpne spiller: ${t.title}`}>
+          <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={48} rounded={15} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <T weight="bold" size={15} numberOfLines={1}>{t.title}</T>
+            <T size={13} color={M3.variant} numberOfLines={1}>{t.artist}</T>
+            <MiniFremdrift andel={progress} spiller={st.playing} />
+          </View>
+        </Pressable>
+        <Pressable style={[s.m3Kontroll, s.m3Play, st.playing && s.m3Pause]}
+          accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause' : 'Spill av'}
+          onPress={() => { tap(); void player.toggle(); }}>
+          <Icon name={st.playing ? 'pause' : 'play'} size={24} color="#39110E" />
+        </Pressable>
+        <Pressable style={[s.m3Kontroll, s.m3Neste]} accessibilityRole="button" accessibilityLabel="Neste"
+          onPress={() => { tap(); void player.next(); }}>
+          <Icon name="next" size={22} color="#FFB4AA" />
+        </Pressable>
+      </View>
+    </SveipbarMini>
   );
 }
 
@@ -659,7 +662,7 @@ const s = StyleSheet.create({
   m3IconWrap: { width: 60, height: 32, alignItems: 'center', justifyContent: 'center' },
   m3Indicator: { borderRadius: 16, backgroundColor: fanefarger.markert },
   m3Bottom: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  m3Mini: { ...flytendeBredde, height: M3_MINI, marginBottom: 10, borderRadius: 24, backgroundColor: M3.container,
+  m3Mini: { height: M3_MINI, marginBottom: 10, borderRadius: 24, backgroundColor: M3.container,
     flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, overflow: 'hidden', elevation: 6 },
   m3Kontroll: { height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 18 },
   m3Play: { marginLeft: 8, width: 52, borderTopRightRadius: 6, borderBottomRightRadius: 6, backgroundColor: M3.accent },
