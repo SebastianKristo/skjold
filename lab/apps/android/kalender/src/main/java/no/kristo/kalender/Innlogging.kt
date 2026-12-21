@@ -58,7 +58,7 @@ object Kal41 {
      * Prompt 47 (claude-code-standard-serveradresser.md): standard ekstern adresse. Ingen fast lokal adresse (C-S4/D-B5): den
      * kommer fra serveren («defaults» i GET /api/me/server), fra Homelab-appen eller fra brukeren. Lagrede adresser beholdes.
      */
-    const val DEFAULT_BASE = "https://os.smarthjemeksperten.no"
+    val DEFAULT_BASE: String get() = no.kristo.felles.android.Installasjon.server
     /** Eksempelteksten i feltet for lokal adresse. */
     const val LOCAL_HINT = "http://192.168.x.x:3000"
     const val CLIENT = "kalender"

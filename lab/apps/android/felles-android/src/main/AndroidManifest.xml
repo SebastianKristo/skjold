@@ -1,2 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <package android:name="no.kristo.finanshub"/>
+        <package android:name="no.kristo.kalender"/>
+        <package android:name="no.kristo.skjold.bilder"/>
+        <package android:name="no.kristo.skjold.drive"/>
+        <package android:name="no.kristo.skjold.musikk"/>
+        <package android:name="no.kristo.skjold.dokument"/>
+        <package android:name="no.kristo.skjold.regneark"/>
+        <package android:name="no.kristo.skjold.presentasjon"/>
+        <package android:name="no.kristo.skjold.kontor"/>
+        <package android:name="no.kristo.skjold.huske.mobil"/>
+        <package android:name="no.kristo.skjold.media"/>
+        <package android:name="no.kristo.skjold.torden"/>
+        <package android:name="no.kristo.skjold.notat"/>
+        <package android:name="no.kristo.skjold.skriv"/>
+    </queries>
+    <application>
+        <provider android:name="no.kristo.skjold.login.Domene" android:authorities="${applicationId}.skjolddomene" android:exported="true"/>
+    </application>
+</manifest>

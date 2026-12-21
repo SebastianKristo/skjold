@@ -181,11 +181,11 @@ object Kal89 {
             val ed = p.edit()
             var changed = false
             for (k in listOf("k41_external", "k41_manual", "k47_def_ext", "last_server")) {
-                if (isOld(p.getString(k, null))) { ed.putString(k, Kal41.DEFAULT_BASE); changed = true }
+                if (isOld(p.getString(k, null))) { ed.putString(k, no.kristo.felles.nett.ServerAdresse.STANDARD); changed = true }
             }
             if (changed) ed.apply()
         }
-        runCatching { KalAuth.session(ctx)?.let { s -> if (isOld(s.server)) KalAuth.save(ctx, s.copy(server = Kal41.DEFAULT_BASE)) } }
+        runCatching { KalAuth.session(ctx)?.let { s -> if (isOld(s.server)) KalAuth.save(ctx, s.copy(server = no.kristo.felles.nett.ServerAdresse.STANDARD)) } }
     }
 
     /** «Server: os.smarthjemeksperten.no» under innloggingsknappen. */

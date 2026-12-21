@@ -176,6 +176,7 @@ jobs:
         run: python3 scripts/native-app.py ios && npx cap sync ios
       - name: Navn og eksportsamsvar
         run: |
+          python3 ../scripts/testflight/domene-ios.py
           P=ios/App/App/Info.plist
           /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Notater" "$P" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Notater" "$P"
           # Appen bruker bare vanlig HTTPS, så den trenger ikke dokumentasjon om kryptering.

@@ -7,7 +7,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 public class PasskeyPlugin extends Plugin {
     @PluginMethod public void domene(PluginCall call) {
         String d = Domene.hent(getContext());
-        SkjoldLogin.Result ferdig = verdi -> {
+        Domene.Valg ferdig = verdi -> {
             JSObject svar = new JSObject();
             if (verdi != null) svar.put("domene",verdi);
             call.resolve(svar);

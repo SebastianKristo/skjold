@@ -33,7 +33,7 @@ final class Server41 {
     nonisolated static var defaultServer: String {
         if let s = Bundle.main.object(forInfoDictionaryKey: "HomelabServer") as? String, !s.isEmpty { return s }
         // Prompt 47: ny standard (ServerDefaults.swift). Lokal adresse: ingen fast standard (C-S4), se Server47.defaultLocal.
-        return "https://os.smarthjemeksperten.no"
+        return SkjoldInstallasjon.server
     }
 
     /// Adressene som prøves ved innlogging, i rekkefølge, uten duplikater.

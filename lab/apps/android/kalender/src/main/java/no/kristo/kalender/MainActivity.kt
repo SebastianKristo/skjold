@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        no.kristo.felles.android.Installasjon.les(applicationContext)
         enableEdgeToEdge()
         Hap.attach(window.decorView)
         setContent { KalRoot(vm, onBackToHomelab = ::backToHomelab) }

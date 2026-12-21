@@ -13,7 +13,7 @@ import java.util.Locale;
 public final class Domene extends ContentProvider {
     private static final String SUFFIX = ".skjolddomene";
     private static final String PREF = "skjold-domene";
-    private static final String[] PAKKER = {"bilder","drive","musikk","dokument","regneark","presentasjon","kontor","huske.mobil","media","torden","notat","skriv"};
+    private static final String[] PAKKER = {"bilder","drive","musikk","dokument","regneark","presentasjon","kontor","huske.mobil","media","torden","notat","skriv","no.kristo.kalender","no.kristo.finanshub"};
     private static Bundle lokal(Context c) {
         SharedPreferences p = c.getSharedPreferences(PREF,0);
         Bundle b = new Bundle();
@@ -38,7 +38,7 @@ public final class Domene extends ContentProvider {
         Bundle b = lokal(c);
         PackageManager pm = c.getPackageManager();
         for (String navn : PAKKER) {
-            String pkg = "no.kristo.skjold."+navn;
+            String pkg = navn.startsWith("no.") ? navn : "no.kristo.skjold."+navn;
             if (pkg.equals(c.getPackageName())) continue;
             try {
                 ProviderInfo info = pm.resolveContentProvider(pkg+SUFFIX,0);
@@ -53,7 +53,8 @@ public final class Domene extends ContentProvider {
         lagre(c,d,b.getLong("tid"));
         return d;
     }
-    public static void velg(Activity a, String gammel, SkjoldLogin.Result svar) {
+    public interface Valg { void done(String verdi); }
+    public static void velg(Activity a, String gammel, Valg svar) {
         if (a == null || a.isFinishing()) { svar.done(null); return; }
         EditText felt = new EditText(a);
         felt.setHint("eksempel.no"); felt.setText(gammel); felt.setSingleLine();

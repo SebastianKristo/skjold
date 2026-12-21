@@ -92,7 +92,7 @@ test('iOS: app-navn og tillatelsestekster i project.yml', () => {
   // Tekniske id-er er uendret.
   assert.match(yml, /PRODUCT_BUNDLE_IDENTIFIER: no\.kristo\.finanshub\n/);
   assert.match(yml, /CFBundleURLSchemes: \[finanshub, homelab, papir\]/);
-  assert.equal((yml.match(/HomelabServer: https:\/\/os\.smarthjemeksperten\.no/g) || []).length, 2);
+  assert.doesNotMatch(yml, /HomelabServer: .*https?:/);
 });
 
 test('Kalender: menyraden øverst i ☰ heter Skjoldlab, og innloggingen viser «Logg inn med Skjoldlab-appen»', () => {

@@ -7,6 +7,8 @@
 
     <!-- Lets CustomTabsIntent find a browser that supports Custom Tabs (Android 11+ package visibility). -->
     <queries>
+        <package android:name="no.kristo.finanshub"/>
+        <package android:name="no.kristo.kalender"/>
         <intent>
             <action android:name="android.support.customtabs.action.CustomTabsService" />
         </intent>

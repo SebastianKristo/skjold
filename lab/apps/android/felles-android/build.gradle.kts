@@ -6,6 +6,7 @@ plugins {
 }
 
 android {
+    sourceSets.getByName("main").java.srcDir("../../../../sdk/android-login/common")
     namespace = "no.kristo.felles.android"
     compileSdk = 35
 
@@ -22,4 +23,7 @@ android {
 
 dependencies {
     api(libs.security.crypto)
+    implementation(libs.skjold.credentials)
+    implementation(libs.skjold.playAuth)
+    implementation(libs.okhttp)
 }

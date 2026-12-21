@@ -152,7 +152,7 @@ export function meServer41(u) {
   const s = kvServer89(u, 'server41_me');
   const d = serverAddresses41();
   // Prompt 46: en lagret intern adresse (172.18.0.3 fra eldre versjoner) erstattes av den oppdagede/offentlige.
-  // Prompt 47: uten lagret adresse gjelder standardverdiene (PUBLIC_URL, ellers os.smarthjemeksperten.no).
+  // Prompt 47: uten lagret adresse gjelder standardverdiene (PUBLIC_URL, ellers ingen ekstern adresse).
   // Lokal: lagret per bruker → admin-satt (Innstillinger → Server) → LOCAL_URL → oppdaget LAN-adresse → null. Aldri Docker-bridge
   // (dropInternal46), og ingen fast IP (C-S4): uten noen av dem er den lokale adressen tom, og appene bruker den eksterne.
   const def = serverUrls47();

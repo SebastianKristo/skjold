@@ -191,6 +191,7 @@ jobs:
       - name: Navn og eksportsamsvar
         working-directory: skriv/apps/mobile
         run: |
+          python3 ../../../scripts/testflight/domene-ios.py
           P=ios/App/App/Info.plist
           /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Skriv" "$P" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Skriv" "$P"
           # Appen bruker bare vanlig HTTPS, så den trenger ikke dokumentasjon om kryptering.

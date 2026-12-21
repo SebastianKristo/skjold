@@ -3,11 +3,26 @@ import SwiftUI
 // Begge iOS-målene bygger Kalender/Sources. Demoen har ingen referanse til konto,
 // nettverk, nøkkelring eller appgruppe. Hver presentasjon får nye eksempeldata.
 struct FjordDemoMeny: View {
+    @Environment(\.openURL) private var apne
     var hub = false
     @State private var vis = false
+    @State private var endre = false
+    @State private var feil = false
+    @State private var domene = ""
 
     var body: some View {
         Menu {
+            Button("Velg Skjold-domene") {
+                domene = SkjoldInstallasjon.domene
+                endre = true
+            }
+            Button("Be om konto") {
+                let d = SkjoldInstallasjon.domene
+                if d.isEmpty { endre = true }
+                else if let lenke = URL(string: "https://hjem." + d + "/inn?soknad=1") {
+                    apne(lenke)
+                }
+            }
             Button { vis = true } label: {
                 Label("Prøv demo", systemImage: "play.circle")
             }
@@ -17,6 +32,16 @@ struct FjordDemoMeny: View {
                 .padding(.horizontal, 14)
                 .frame(minHeight: 44)
                 .background(.regularMaterial, in: Capsule())
+        }
+        .alert("Ditt Skjold-domene", isPresented: $endre) {
+            TextField("eksempel.no", text: $domene)
+            Button("Avbryt", role: .cancel) {}
+            Button("Lagre") { feil = !SkjoldInstallasjon.lagre(domene) }
+        } message: {
+            Text("Bruk hoveddomenet. Skjoldlab og Kalender bruker os. foran domenet. En manuelt valgt server har forrang.")
+        }
+        .alert("Kunne ikke lagre domenet", isPresented: $feil) {
+            Button("OK", role: .cancel) {}
         }
         .sheet(isPresented: $vis) {
             FjordDemo(hub: hub)

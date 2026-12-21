@@ -3,6 +3,10 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import './DemoMeny.css';
 
 export async function hentCloud(endre = false) {
+  if (Capacitor.getPlatform() === 'ios' && Capacitor.isPluginAvailable('SkjoldDomene')) {
+    const { domene } = await registerPlugin('SkjoldDomene').velg({ endre });
+    return 'https://hjem.' + domene;
+  }
   const key = 'skjold.installasjon.v1';
   const android = Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('SkjoldPasskey');
   const gammel = localStorage.getItem(key) || '';
@@ -17,6 +21,7 @@ export async function hentCloud(endre = false) {
 export function DemoMeny({ skriv = false }) {
   return <div className="demo-meny"><details><summary>Meny</summary>
     <button type="button" onClick={() => location.replace(location.pathname+'?demo=1')}>Prøv demo</button>
+    <button type="button" onClick={() => hentCloud().then(url => import('@capacitor/browser').then(({Browser}) => Browser.open({url:url+'/inn?soknad=1'}))).catch(e => { if (e.message !== 'Avbrutt') alert(e.message); })}>Be om konto</button>
     <button type="button" onClick={() => hentCloud(true).catch(e => { if (e.message !== 'Avbrutt') alert(e.message); })}>Endre Skjold-domene</button>
   </details></div>;
 }

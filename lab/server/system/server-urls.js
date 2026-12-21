@@ -3,7 +3,7 @@
 //   GET /api/config/servers  (uten innlogging)  → {publicUrl, defaults:{external}, app:'homelab', api:47}
 //                            (økt eller app-token) → {publicUrl, localUrl, defaults:{external, local}, source:{publicUrl, localUrl}, app, api:47}
 //   (GET /api/config er fortsatt integrasjonslista i Innstillinger – uendret.)
-//     publicUrl = PUBLIC_URL (.env), ellers https://os.smarthjemeksperten.no
+//     publicUrl = PUBLIC_URL (.env), ellers null
 //     localUrl  = første gyldige LOCAL_URL (.env, kommaliste), ellers LAN-adressen serveren oppdager selv (lanUrls46, aldri inne i
 //     en container), ellers null – BARE etter innlogging (den interne IP-en vises aldri til den som ikke er logget inn).
 //     C-S4: det finnes ingen fast lokal standardadresse. Appene håndterer tom lokal adresse og lærer den av kontoen eller QR.
@@ -17,12 +17,12 @@ import { cleanUrl46, isInternalIp46, lanUrls46 } from '../auth/server-address.js
 import { sessionUser, userInfo } from '../auth/session.js';
 import { tokenAccessOf } from '../finans/routes.js';
 
-export const DEFAULT_PUBLIC_URL47 = 'https://os.smarthjemeksperten.no';
+export const DEFAULT_PUBLIC_URL47 = null;
 
 const hostOf = (u) => { try { return new URL(u).host; } catch { return ''; } };
 
 /**
- * Serverens standardadresser. Ekstern: PUBLIC_URL eller standarddomenet. Lokal: LOCAL_URL, ellers den oppdagede LAN-adressen,
+ * Serverens standardadresser. Ekstern: PUBLIC_URL eller null. Lokal: LOCAL_URL, ellers den oppdagede LAN-adressen,
  * ellers null (ingen fast IP). Aldri Docker-/loopback-adresser. source.localUrl: 'env' | 'discovered' | 'none'.
  */
 export function serverUrls47() {

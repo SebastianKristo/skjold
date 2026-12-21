@@ -9,6 +9,8 @@
 
     <!-- Økten til serveren ligger i appens egne innstillinger. Den skal ikke være med i sikkerhetskopier. -->
     <queries>
+        <package android:name="no.kristo.finanshub"/>
+        <package android:name="no.kristo.kalender"/>
         <package android:name="no.kristo.skjold.bilder"/>
         <package android:name="no.kristo.skjold.drive"/>
         <package android:name="no.kristo.skjold.musikk"/>
