@@ -1,3 +1,4 @@
+import { BackupProfil } from '../../../../src/components/BackupProfil';
 import { MaterialHandling } from '../../../../src/components/MaterialHandling';
 import { useFarger } from '../../../../src/Palett';
 import { useEffect, useState } from 'react';
@@ -107,7 +108,12 @@ export default function Albums() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Header title="Album" right={android ? <MaterialHandling ikon="add" label="Nytt album" onPress={() => void createAlbum()} /> : <IconButton icon="plus" label="Nytt album" onPress={() => void createAlbum()} />} />
+      <Header fane title="Album" right={
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {android ? <MaterialHandling ikon="add" label="Nytt album" onPress={() => void createAlbum()} /> : <IconButton icon="plus" label="Nytt album" onPress={() => void createAlbum()} />}
+          {!sidebar && <BackupProfil size={38} />}
+        </View>
+      } />
       {q.loading && !q.data ? <Loading /> : q.error ? <ErrorView message={q.error} onRetry={q.reload} /> : !q.data?.length && !visNytt ? (
         <Empty icon="album" title="Ingen album ennå" text="Samle bilder fra en tur, en fest eller et prosjekt i et album, og del det med andre.">
           <Button title="Lag det første albumet" icon="plus" onPress={() => void createAlbum()} style={{ marginTop: 8 }} />

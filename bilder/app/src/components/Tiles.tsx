@@ -11,7 +11,7 @@ import { AssetImage } from './Thumb';
 import { T } from './ui';
 
 /** Rundt ansikt med navn under (Søk og Personer). */
-export function PersonCircle({ person, size = 76, onPress, selected }: { person: Person; size?: number; onPress?: () => void; selected?: boolean }) {
+export function PersonCircle({ person, size = 76, onPress, selected, enkel }: { enkel?: boolean; person: Person; size?: number; onPress?: () => void; selected?: boolean }) {
   return (
     <Pressable onPress={onPress} style={(st) => [{ width: size + 8, alignItems: 'center', gap: 6 }, st.pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel={person.name || 'Person uten navn'}>
       <View style={{ width: size, height: size }}>
@@ -25,8 +25,9 @@ export function PersonCircle({ person, size = 76, onPress, selected }: { person:
         {selected ? <View style={[StyleSheet.absoluteFill, s.faceSel, { borderRadius: size / 2 }]} pointerEvents="none" /> : null}
         {selected ? <View style={s.selBadge}><Icon name="check" size={14} color={colors.bgDeep} strokeWidth={2.6} /></View> : null}
       </View>
+      {enkel ? <T size={14} weight="semibold" numberOfLines={1} color={person.name ? colors.text : colors.dim} style={{ maxWidth: size, textAlign: 'center', marginTop: 3 }}>{person.name || 'Legg til navn'}</T> : <>
       <T size={12.5} weight="medium" numberOfLines={1} color={person.name ? colors.text : colors.dim} style={{ textAlign: 'center' }}>{person.isMe ? `${person.name || 'Deg'} (deg)` : person.name || 'Gi navn'}</T>
-      <T size={10.5} mono color={colors.faint} style={{ marginTop: -4 }}>{count(person.count)}</T>
+      <T size={10.5} mono color={colors.faint} style={{ marginTop: -4 }}>{count(person.count)}</T></>}
     </Pressable>
   );
 }

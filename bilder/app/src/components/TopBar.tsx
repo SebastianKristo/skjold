@@ -17,7 +17,7 @@ import { GlassTrykk } from './Glass';
 import { Icon } from './Icon';
 import { Wordmark } from './Brand';
 import { BackupProfil } from './BackupProfil';
-import { MeAvatar } from './SkjoldRing';
+import { WebProfil } from './BackupProfil';
 import { T } from './ui';
 
 // Linja øverst på web og nettbrett: et bredt søkefelt som åpner søkepanelet, «Last opp», varsler og avataren.
@@ -53,7 +53,7 @@ export function TopBar({ sidemeny = false }: { sidemeny?: boolean }) {
       <Notifications />
       <AppvelgerKnapp hent={hentApper} skrift={SKRIFT} størrelse={oppsett.stripeKnapp} />
       {sidemeny ? <BackupProfil size={oppsett.stripeKnapp} /> : <ProfilKnapp style={{ marginLeft: space.xs }}>
-        <MeAvatar size={oppsett.stripeKnapp} background={colors.bgDeep} />
+        <WebProfil size={oppsett.stripeKnapp} />
       </ProfilKnapp>}
     </View>
   );

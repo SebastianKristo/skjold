@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 import { api } from './api';
 import { getJson, setJson } from './storage';
-import { kandidater, LOKAL_TIMEOUT_MS, velgLokal, type NettType } from './backup/nett';
+import { aktivTransport, kandidater, LOKAL_TIMEOUT_MS, velgLokal, type NettType } from './backup/nett';
 
 // Lokalt nett: når telefonen er på samme nett som serveren, går opplasting (og lesing) rett til serveren hjemme
 // i stedet for gjennom Skjold Cloud. Du skriver ikke inn noen adresse: serveren melder adressene sine
@@ -92,16 +92,19 @@ async function lesNett(): Promise<NettType> {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const Network = require('expo-network') as typeof import('expo-network');
     const n = await Network.getNetworkStateAsync();
-    const type = nettType(n.type, n.isConnected);
-    if (Platform.OS === 'ios' && (type === 'unknown' || type === 'other')) {
-      const { requireOptionalNativeModule } = require('expo-modules-core') as typeof import('expo-modules-core');
-      const modul = requireOptionalNativeModule<{ nettTransport?: () => Promise<string> }>('SkjoldDel');
-      if (modul?.nettTransport) return nettType(await modul.nettTransport(), undefined);
-    }
-    return type;
+    return bekreftNett(nettType(n.type, n.isConnected));
   } catch {
     return 'unknown';
   }
+}
+
+// Expo kan rapportere mobilnett når den aktive ruten også bruker Wi-Fi.
+function bekreftNett(type: NettType) {
+  return aktivTransport(type, async () => {
+    const { requireOptionalNativeModule } = require('expo-modules-core') as typeof import('expo-modules-core');
+    const modul = requireOptionalNativeModule<{ nettTransport?: () => Promise<string> }>('SkjoldDel');
+    return nettType(await modul?.nettTransport?.(), undefined);
+  });
 }
 
 function nettType(type: string | undefined, connected: boolean | undefined): NettType {
@@ -210,13 +213,15 @@ export function startLokal(etter?: () => void, vedBytte?: () => void) {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const Network = require('expo-network') as typeof import('expo-network');
-    let forrige = '';
-    Network.addNetworkStateListener((e) => {
-      const n = `${e.type}:${e.isConnected}`;
-      if (n === forrige) return;
-      const nett = nettType(e.type, e.isConnected);
-      const byttet = forrige !== '' || nett !== state.nett;
-      forrige = n;
+    let forrige: NettType | undefined;
+    let hendelse = 0;
+    Network.addNetworkStateListener(async (e) => {
+      const nr = ++hendelse;
+      const type = nettType(e.type, e.isConnected);
+      const nett = type === 'none' ? type : await bekreftNett(type);
+      if (nr !== hendelse || (nett === forrige && nett === state.nett)) return;
+      const byttet = forrige !== undefined || nett !== state.nett;
+      forrige = nett;
       if (byttet) {
         nettversjon++;
         vedBytte?.();

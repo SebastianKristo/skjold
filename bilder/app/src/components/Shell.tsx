@@ -137,7 +137,7 @@ export function NativeShell() {
         minimizeBehavior="onScrollDown"
         tintColor={colors.accent}
         // Fanelinja skjules mens du velger bilder, så handlingslinja får plassen.
-        hidden={velger}
+        hidden={velger || path === '/kart'}
       >
         <NativeTabs.Trigger name="(bilder)" disableAutomaticContentInsets listeners={{ tabPress: tilBildetoppen }}>
           <NativeTabs.Trigger.Icon sf="photo.on.rectangle.angled.fill" />
@@ -294,7 +294,7 @@ function PhoneShell({ children }: { children: ReactNode }) {
       {skinne ? <TopBar sidemeny /> : null}
       <View style={{ flex: 1, flexDirection: 'row' }}>
         {skinne ? <AndroidSidemeny main={main} path={path} bredde={skinne} /> : null}
-        <View style={[{ flex: 1 }, skinne ? { overflow: 'hidden' } : null]}>
+        <View style={[{ flex: 1 }, skinne ? { overflow: 'hidden', borderTopLeftRadius: 24, backgroundColor: colors.bg } : null]}>
           <SidebarLayout.Provider value={!!skinne}>
             <SidepanelPlass.Provider value={plass}>
               <BottomInset.Provider value={skinne ? insets.bottom : BAR_H + bottom + 14}>{children}</BottomInset.Provider>
@@ -419,12 +419,12 @@ const FESTBARE: (Nav & { id: string })[] = [
 ];
 kjenteFestede(FESTBARE.map((f) => f.id));
 
-/** De samme to hovedvalgene i det åpne panelet og i fanefeltet. */
+/** De samme fire hovedvalgene i det åpne panelet og i fanefeltet. */
 const IPAD_FANER = [TABS[0], TABS[2], TABS[3], TABS[1]];
 const PANEL_TOPP: Nav[] = [
-  TABS[0],
+  ...IPAD_FANER.map(f => f.href === '/bibliotek' || f.href === '/album'
+    ? { ...f, match: (p: string) => p === f.href } : f),
   { href: '/samlinger', label: 'Samlinger', icon: 'album', match: p => p.startsWith('/samlinger') },
-  TABS[1],
 ];
 
 function AlbumIkon({ a }: { a: Album }) {
@@ -512,7 +512,6 @@ function Sidepanel({ path, onSkjul }: { path: string; onSkjul: () => void }) {
 
       <PanelSeksjon tittel="Albumer" lukket={lukket('album')} onVeksle={veksle('album')}>
         {egne.slice(0, 8).map(albumRad)}
-        {rad({ href: '/album', label: egne.length ? 'Alle album' : 'Album', icon: 'album', match: (p) => p === '/album' })}
         <PanelRad ikon="plus" tekst="Nytt album" rolle="button" onPress={() => void createAlbum()} />
       </PanelSeksjon>
 
@@ -559,7 +558,7 @@ function WideShell({ children }: { children: ReactNode }) {
   useApiVersion();
   const fast = width >= PANEL_FAST;
   useEffect(() => { settPanelSti(null); }, [path, fast]);
-  const fullskjerm = TABS[1].match(path);
+  const fullskjerm = TABS[1].match(path) || path === '/kart';
   const visPanel = fast && !v.skjult && !fullskjerm;
   const pluss: ToppIkon = { icon: 'plus', label: 'Legg til: nytt album, backup eller velg bilder', onPress: () => void leggTil() };
   const faner: Fane[] | null = visPanel ? null : IPAD_FANER.map((f) => ({ id: f.href, label: f.label, icon: f.icon, on: f.match(path) || (f.href === '/bibliotek' && path.startsWith('/samlinger')), onPress: () => gaaTil(f.href) }));

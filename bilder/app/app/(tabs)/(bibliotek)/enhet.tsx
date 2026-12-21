@@ -8,7 +8,9 @@ import { VideoView, useVideoPlayer } from 'expo-video';
 import type { Album, Asset, PermissionResponse } from 'expo-media-library/legacy';
 import { Button, Chip, Empty, ErrorView, Header, IconButton, Loading, T } from '../../../src/components/ui';
 import { Pressable } from '../../../src/components/Trykk';
-import { useBottomInset } from '../../../src/components/layout';
+import { delLokale } from '../../../src/delFiler';
+import { Icon } from '../../../src/components/Icon';
+import { useFold, useBottomInset } from '../../../src/components/layout';
 import { albumNavn } from '../../../src/normalize';
 import { duration } from '../../../src/format';
 import { useFarger } from '../../../src/Palett';
@@ -21,6 +23,8 @@ export default function Enhet() {
 }
 
 function Enhetsbilder() {
+  const fold = useFold();
+  const [modus, endre] = useState(false);
   const [rett, settRett] = useState<PermissionResponse>();
   const [feil, settFeil] = useState(false);
   const runde = useRef(0);
@@ -43,11 +47,11 @@ function Enhetsbilder() {
   }, [sjekk]));
 
   return <View style={{ flex: 1 }}>
-    <Header back title="På denne enheten" large={false} />
+    <Header back title="På denne enheten" large={fold} right={fold && rett?.granted ? <Chip label={modus ? 'Ferdig' : 'Velg'} tonal active onPress={() => endre(!modus)} /> : undefined} />
     {feil ? <ErrorView message="Fikk ikke sjekket tilgang til bilder." onRetry={() => sjekk()} />
       : !rett ? <Loading />
       : rett.granted || rett.accessPrivileges === 'limited' ? (
-        <Lokalt key={runde.current} begrenset={rett.accessPrivileges === 'limited'} />
+        <Lokalt modus={fold && modus} key={runde.current} begrenset={rett.accessPrivileges === 'limited'} />
       ) : (
         <Empty icon="phone" title="Vis bilder fra enheten" text="Gi tilgang til bildene og videoene du vil se her. Dette starter ingen backup.">
           <Button title={rett.canAskAgain ? 'Gi tilgang' : 'Åpne innstillinger'} onPress={() => rett.canAskAgain ? void sjekk(true) : void Linking.openSettings()} />
@@ -56,7 +60,8 @@ function Enhetsbilder() {
   </View>;
 }
 
-function Lokalt({ begrenset }: { begrenset: boolean }) {
+function Lokalt({ begrenset, modus }: { begrenset: boolean; modus: boolean }) {
+  const fold = useFold();
   const [album, settAlbum] = useState<Album[]>([]);
   const [valgt, velg] = useState<string>();
   useEffect(() => {
@@ -69,16 +74,20 @@ function Lokalt({ begrenset }: { begrenset: boolean }) {
   return <>
     <View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ padding: 12, gap: 8 }}>
-        <Chip label="Alle" active={!valgt} onPress={() => velg(undefined)} />
+        <Chip tonal={fold} label="Alle" active={!valgt} onPress={() => velg(undefined)} />
         {begrenset && <Chip label="Endre tilgang" onPress={() => void Linking.openSettings()} />}
-        {album.map(a => <Chip key={a.id} label={albumNavn(a.title)} active={valgt === a.id} onPress={() => velg(a.id)} />)}
+        {album.map(a => <Chip tonal={fold} key={a.id} label={albumNavn(a.title)} active={valgt === a.id} onPress={() => velg(a.id)} />)}
       </ScrollView>
     </View>
-    <Ruter key={valgt ?? 'alle'} album={valgt} />
+    <Ruter modus={modus} key={valgt ?? 'alle'} album={valgt} />
   </>;
 }
 
-function Ruter({ album }: { album?: string }) {
+function Ruter({ album, modus }: { album?: string; modus: boolean }) {
+  const fold = useFold();
+  const [valgte, marker] = useState<Asset[]>([]);
+  const [deler, del] = useState(false);
+  useEffect(() => { if (!modus) marker([]); }, [modus]);
   const farger = useFarger();
   const bunn = useBottomInset();
   const [bredde, settBredde] = useState(0);
@@ -106,23 +115,32 @@ function Ruter({ album }: { album?: string }) {
     finally { s.henter = false; settKlar(true); }
   }, [album]);
   useEffect(() => { void hent(); }, [hent]);
-  const kolonner = Math.max(3, Math.floor(bredde / 119));
+  const kolonner = Math.max(3, Math.floor(bredde / (fold ? 106 : 119)));
   const mal = bredde / kolonner;
-  return <View style={{ flex: 1 }} onLayout={e => settBredde(e.nativeEvent.layout.width)}>
+  return <View style={{ flex: 1, marginHorizontal: fold ? 16 : 0 }} onLayout={e => settBredde(e.nativeEvent.layout.width)}>
     {!klar || !bredde ? <Loading /> : <FlatList key={kolonner} numColumns={kolonner} data={bilder}
+      ListHeaderComponent={fold && bilder.length ? <T size={17} weight="semibold" style={{ marginVertical: 10 }}>{new Date(bilder[0].creationTime).toDateString() === new Date().toDateString() ? 'I dag' : 'Nyeste først'}</T> : undefined}
       keyExtractor={a => a.id} contentContainerStyle={{ paddingBottom: bunn + 16, flexGrow: 1 }}
       onEndReached={feil ? undefined : hent} onEndReachedThreshold={0.75}
       ListEmptyComponent={feil ? undefined : <Empty title="Ingen bilder eller videoer her" />}
       ListFooterComponent={feil ? <ErrorView message="Kunne ikke hente bilder." onRetry={hent} /> : undefined}
       renderItem={({ item }) => (
-        <Pressable onPress={() => velg(item)} accessibilityRole="imagebutton" accessibilityLabel={item.filename}
-          style={{ width: mal, height: mal, padding: 1 }}>
-          <Image cachePolicy="none" source={{ uri: item.uri }} style={{ flex: 1, backgroundColor: farger.card }} />
+        <Pressable onPress={() => modus ? marker(v => v.includes(item) ? v.filter(f => f !== item) : [...v, item]) : velg(item)}
+          accessibilityState={{ selected: modus && valgte.includes(item) }} accessibilityRole="imagebutton" accessibilityLabel={item.filename}
+          style={{ width: mal, height: mal, padding: fold ? 2 : 1 }}>
+          <Image cachePolicy="none" source={{ uri: item.uri }} style={{ flex: 1, backgroundColor: farger.card, borderRadius: fold ? 10 : 0 }} />
+          {modus && <View style={{ position: 'absolute', left: 8, top: 8, width: 22, height: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff', backgroundColor: valgte.includes(item) ? '#b9cdff' : '#0006', borderRadius: 12 }}>
+            {valgte.includes(item) && <Icon name="check" color="#172644" size={16} />}
+          </View>}
           {item.mediaType === 'video' && <View style={{ position: 'absolute', right: 5, bottom: 5, backgroundColor: '#000b', padding: 4, borderRadius: 6 }}>
             <T size={12} color="#fff">▶ {duration(item.duration * 1000)}</T>
           </View>}
         </Pressable>
       )} />}
+    {modus && valgte.length > 0 && <View style={{ alignItems: 'center', paddingBottom: bunn + 10 }}>
+      <Button title={deler ? 'Gjør klar …' : 'Del ' + valgte.length + ' valgte'} icon="share" disabled={deler}
+        onPress={async () => { del(true); try { await delLokale(valgte); } finally { del(false); } }} />
+    </View>}
     {vis && <Visning fil={vis} lukk={() => velg(undefined)} />}
   </View>;
 }

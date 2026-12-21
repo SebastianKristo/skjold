@@ -1,4 +1,4 @@
-import { ProfilKnapp } from '../../../src/components/ProfilMeny';
+import { BackupProfil } from '../../../src/components/BackupProfil';
 import { Image } from 'expo-image';
 import { useFarger } from '../../../src/Palett';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
@@ -11,10 +11,10 @@ import { BackupKort } from '../../../src/components/BackupKort';
 import { AppvelgerKnapp } from '../../../src/components/Appvelger';
 import { Icon, type IconName } from '../../../src/components/Icon';
 import { SKRIFT, hentApper } from '../../../src/components/TopBar';
-import { ipadOppsettMulig, useBottomInset, useSidebarLayout, useSidepanelPlass } from '../../../src/components/layout';
+import { ipadOppsettMulig, useFold, useBottomInset, useSidebarLayout, useSidepanelPlass } from '../../../src/components/layout';
 import { memoryTitle, useMemories } from '../../../src/components/Memories';
 import { MiniMap } from '../../../src/components/MiniMap';
-import { FaceAvatar, MeAvatar } from '../../../src/components/SkjoldRing';
+import { FaceAvatar } from '../../../src/components/SkjoldRing';
 import { AssetImage } from '../../../src/components/Thumb';
 import { Header, Section, T } from '../../../src/components/ui';
 import { count } from '../../../src/format';
@@ -33,6 +33,7 @@ export default function Library() {
   useApiVersion();
   const gk = useGodkjenn();
   const { width } = useWindowDimensions();
+  const fold = useFold();
   const sidebar = useSidebarLayout();
   const plass = useSidepanelPlass();
   const bottom = useBottomInset();
@@ -59,13 +60,13 @@ export default function Library() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Header
+      <Header fane
         title="Bibliotek"
         right={sidebar ? undefined : (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             {/* Telefon: appvelgeren («Skjold-tjenestene») ved siden av profilbildet. */}
             <AppvelgerKnapp hent={hentApper} skrift={SKRIFT} />
-            <ProfilKnapp><MeAvatar size={38} /></ProfilKnapp>
+            <BackupProfil size={38} />
           </View>
         )}
       />
@@ -147,9 +148,11 @@ export default function Library() {
             </View>
           </Section>
           <View style={{ marginTop: 24, marginBottom: 8 }}><BackupKort /></View>
+          <View style={fold && { borderRadius: 22, overflow: "hidden", gap: 3 }}>
           {api.isAdmin ? <Lenke ikon="server" tittel="Administrasjon" href="/admin" /> : null}
           <Lenke ikon="lock" tittel="Godkjenn innlogging" href="/godkjenn" info={gk?.ventende.length ? `${gk.ventende.length} venter` : undefined} />
           <Lenke ikon="settings" tittel="Innstillinger" href="/innstillinger" />
+          </View>
         </View>
       </ScrollView>
     </View>
@@ -160,9 +163,10 @@ type Lenkevalg = { ikon: IconName; tittel: string; href: string };
 
 function Medie({ type, tittel, ikon, href, farge }: Lenkevalg & { type: 'video' | 'live' | 'screenshot'; farge: string }) {
   const bilde = useQuery(() => api.search({ type }, { limit: 1 }), [type]).data?.[0];
+  const fold = useFold();
   return (
     <Pressable onPress={go(href)} accessibilityRole="link" accessibilityLabel={tittel} style={({ pressed }) => [s.tredel, { opacity: pressed ? 0.7 : 1 }]}>
-      <View style={[s.omslag, { backgroundColor: farge }]}>
+      <View style={[s.omslag, fold && { aspectRatio: 2.1 }, { backgroundColor: farge }]}>
         {bilde ? <AssetImage id={bilde.id} thumbhash={bilde.thumbhash} /> : null}
         <LinearGradient style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end', padding: 10 }]} colors={['transparent', colors.overlay]}>
           <Icon name={ikon} size={21} color={colors.text} />
@@ -194,9 +198,10 @@ function Snarvei({ tittel, ikon, href, farge }: Lenkevalg & { farge: string }) {
 }
 
 function Lenke({ tittel, ikon, href, info }: Lenkevalg & { info?: string }) {
+  const fold = useFold();
   return (
-    <Pressable onPress={go(href)} accessibilityRole="link" style={({ pressed }) => [s.lenke, { opacity: pressed ? 0.7 : 1 }]}>
-      <Icon name={ikon} size={19} color={colors.silver} />
+    <Pressable onPress={go(href)} accessibilityRole="link" style={({ pressed }) => [s.lenke, fold && { paddingHorizontal: 16, minHeight: 48, backgroundColor: colors.card, borderBottomWidth: 0 }, { opacity: pressed ? 0.7 : 1 }]}>
+      <Icon name={ikon} size={19} color={fold ? "#ffb49f" : colors.silver} />
       <T size={14} weight="medium" style={{ flex: 1 }}>{tittel}</T>
       {info ? <T size={12} color={colors.gold}>{info}</T> : null}
       <Icon name="chevronRight" size={16} color={colors.faint} />

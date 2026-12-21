@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.core.content.FileProvider
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
@@ -22,6 +24,18 @@ class SkjoldDelModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("SkjoldDel")
+
+    AsyncFunction("nettTransport") {
+      val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+      val caps = manager.activeNetwork?.let { manager.getNetworkCapabilities(it) }
+      when {
+        caps == null -> "NONE"
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WIFI"
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ETHERNET"
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "CELLULAR"
+        else -> "UNKNOWN"
+      }
+    }
 
     AsyncFunction("delFiler") { stier: List<String>, typer: List<String>, tittel: String?, promise: Promise ->
       // En deling som aldri fikk svar (velgeren ble borte uten resultat): la den gå.

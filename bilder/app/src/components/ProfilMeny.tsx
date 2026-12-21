@@ -1,6 +1,8 @@
 import { GlassTrykk } from './Glass';
-import { useState, type ReactNode } from 'react';
-import { Modal, Platform, ScrollView, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Animated, Modal, PanResponder, Platform, ScrollView, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { FJAER, KURVE_INN, KURVE_UT, NATIVE, VARIGHET } from '../bevegelse';
+import { skalLukke, sveipRetning } from '../sveip';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { api } from '../api';
@@ -37,6 +39,39 @@ function ProfilMeny({ lukk }: { lukk: () => void }) {
   const bred = width - kant.left - kant.right >= 600 && (Platform.OS !== 'android' || height >= 600);
   const fullskjerm = Platform.OS === 'android' && !bred;
   const ios = Platform.OS === 'ios';
+  const dra = useRef(new Animated.Value(0)).current;
+  const inn = useRef(new Animated.Value(0)).current;
+  const rullY = useRef(0);
+  const kanDra = useRef(false);
+  const lukker = useRef(false);
+  useEffect(() => {
+    Animated.timing(inn, { toValue: 1, duration: VARIGHET.lang, easing: KURVE_INN, useNativeDriver: NATIVE }).start();
+  }, [inn]);
+  const tilbake = () => Animated.spring(dra, { toValue: 0, ...FJAER, useNativeDriver: NATIVE }).start();
+  const lukkRef = useRef(lukk);
+  lukkRef.current = lukk;
+  const pan = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponderCapture: () => {
+      // Ikke overta et pågående rull når det når toppen.
+      kanDra.current = !lukker.current;
+      return false;
+    },
+    onMoveShouldSetPanResponderCapture: (_, g) => {
+      const retning = sveipRetning(g.dx, g.dy);
+      if (retning === 'opp' || g.numberActiveTouches !== 1) kanDra.current = false;
+      return kanDra.current && retning === 'ned';
+    },
+    onPanResponderMove: (_, g) => dra.setValue(Math.max(0, g.dy)),
+    onPanResponderRelease: (_, g) => {
+      if (!skalLukke(g.dy, g.vy, height)) return tilbake();
+      lukker.current = true;
+      Animated.timing(dra, { toValue: height, duration: VARIGHET.middelsUt, easing: KURVE_UT, useNativeDriver: NATIVE })
+        .start(({ finished }) => { if (finished) lukkRef.current(); });
+    },
+    onPanResponderTerminate: tilbake,
+  }), [dra, height]);
+  const forskyvning = Animated.add(dra, Animated.multiply(Animated.subtract(1, inn), bred ? 0 : height));
+  const skygge = Animated.multiply(inn, dra.interpolate({ inputRange: [0, height], outputRange: [1, 0], extrapolate: 'clamp' }));
   const kortstil = ios ? [s.kort, { borderRadius: 30 }] : s.kort;
   const [detaljer, visDetaljer] = useState(false);
   const u = api.user;
@@ -66,16 +101,17 @@ function ProfilMeny({ lukk }: { lukk: () => void }) {
     </Pressable>
   );
   return (
-    <Modal transparent animationType={bred ? 'fade' : 'slide'} onRequestClose={lukk} statusBarTranslucent navigationBarTranslucent>
-      <View style={{ flex: 1, backgroundColor: fullskjerm ? bakgrunn : '#0008', alignItems: 'center', justifyContent: bred ? 'center' : 'flex-end',
+    <Modal transparent animationType="none" onRequestClose={lukk} statusBarTranslucent navigationBarTranslucent>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: bred ? 'center' : 'flex-end',
         paddingTop: kant.top + (bred ? 20 : 0), paddingBottom: bred ? kant.bottom + 16 : 0, paddingLeft: kant.left, paddingRight: kant.right }}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: fullskjerm ? bakgrunn : '#0008', opacity: skygge }]} />
         {!fullskjerm && <Pressable style={StyleSheet.absoluteFill} onPress={lukk} accessible={false} trykk={false} />}
-        <View style={[s.ark, fullskjerm && { borderTopLeftRadius: 0, borderTopRightRadius: 0 }, bred ? { maxWidth: 424, maxHeight: '100%', borderRadius: 32 } : { flex: 1 }]}>
+        <Animated.View {...pan.panHandlers} style={[s.ark, { transform: [{ translateY: forskyvning }], opacity: bred ? inn : 1 }, fullskjerm && { borderTopLeftRadius: 0, borderTopRightRadius: 0 }, bred ? { maxWidth: 424, maxHeight: '100%', borderRadius: 32 } : { flex: 1 }]}>
           {ios ? (
             <View style={s.lukk}>
-              <GlassTrykk accessibilityRole="button" accessibilityLabel="Lukk profilmenyen" onPress={lukk}
-                style={{ width: 44, height: 44 }} innhold={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-                <Icon name="close" size={21} color="#fff" strokeWidth={2.5} />
+              <GlassTrykk accessibilityRole="button" accessibilityLabel="Ferdig" onPress={lukk}
+                radius={22} innhold={{ minHeight: 44, paddingHorizontal: 18, justifyContent: 'center', alignItems: 'center' }}>
+                <T size={16} weight="semibold" color="#fff">Ferdig</T>
               </GlassTrykk>
             </View>
           ) : (
@@ -83,7 +119,13 @@ function ProfilMeny({ lukk }: { lukk: () => void }) {
               <Icon name="close" size={23} color={dempet} />
             </Pressable>
           )}
-          <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: fullskjerm ? 12 : 16, gap: 12, paddingBottom: 20 + (bred ? 0 : kant.bottom) }}>
+          <View style={{ flexShrink: 1 }} onStartShouldSetResponderCapture={() => {
+            if (rullY.current > 1) kanDra.current = false;
+            return false;
+          }}>
+          <ScrollView bounces={false} overScrollMode="never" scrollEventThrottle={16}
+            onScroll={e => { rullY.current = e.nativeEvent.contentOffset.y; }}
+            style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: fullskjerm ? 12 : 16, gap: 12, paddingBottom: 20 + (bred ? 0 : kant.bottom) }}>
             <View style={[kortstil, ios ? { padding: 12, paddingTop: 8, paddingBottom: 16, gap: 8 } : { padding: 12, gap: 12 }]}>
               <Pressable accessibilityRole="button" accessibilityState={{ expanded: detaljer }} style={s.konto} onPress={() => visDetaljer(!detaljer)}>
                 <MeAvatar size={bred ? 62 : ios ? 64 : 58} background={kort} />
@@ -121,7 +163,8 @@ function ProfilMeny({ lukk }: { lukk: () => void }) {
               {api.isAdmin && <><View style={[s.skille, ios && { height: 2, backgroundColor: bakgrunn }]} />{rad('sliders', 'Administrasjon', '/admin')}</>}
             </View>
           </ScrollView>
-        </View>
+          </View>
+        </Animated.View>
       </View>
     </Modal>
   );

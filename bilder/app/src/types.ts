@@ -243,6 +243,10 @@ export interface FolderView {
 }
 
 export interface Marker {
+  takenAt?: string;
+  type?: AssetType;
+  durationMs?: number | null;
+  isFavorite?: boolean;
   id: string;
   lat: number;
   lon: number;

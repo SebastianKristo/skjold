@@ -27,6 +27,37 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'ipad-fire-valg',
+    versjon: '0.2.33',
+    tittel: 'Fire snarveier på iPad',
+    tekst: 'Bilder, Album, Bibliotek og Søk ligger øverst i sidepanelet. Skjul panelet for å se dem som faner.',
+    illustrasjon: 'ipad',
+    plattformer: ['ipad'],
+  },
+  {
+    id: 'minner-og-opplasting',
+    versjon: '0.2.33',
+    tittel: 'Bla mellom minner',
+    tekst: 'Sveip opp for å se neste minne. Trykk midt på bildet for å pause. Ringen rundt profilbildet viser fremdriften under opplasting.',
+    illustrasjon: 'bevegelse',
+  },
+  {
+    id: 'bildesteder-kart',
+    versjon: '0.2.33',
+    tittel: 'Se bildene dine på kartet',
+    tekst: 'Flytt kartet for å se bilder fra området. Trykk på et farget punkt for å finne bildet i listen.',
+    illustrasjon: 'filter',
+    plattformer: ['ios'],
+  },
+  {
+    id: 'fold-bilder',
+    versjon: '0.2.33',
+    tittel: 'Mer plass på Fold',
+    tekst: 'Velg bilder og bruk den flytende menyen til å dele eller legge dem i album. Søk, favoritter og bibliotek har fått ny utforming.',
+    illustrasjon: 'del',
+    plattformer: ['android'],
+  },
+  {
     id: 'bildezoom',
     versjon: '0.2.32',
     tittel: 'Raskere inn og ut av bilder',

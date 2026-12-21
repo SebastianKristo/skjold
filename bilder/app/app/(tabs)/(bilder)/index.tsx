@@ -1,6 +1,6 @@
 import { ScrollView } from 'react-native';
 import { MaterialHandling } from '../../../src/components/MaterialHandling';
-import Animated, { interpolateColor, useAnimatedStyle } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { BackupPanel, harPanel, useBackupPanel } from '../../../src/components/BackupPanel';
 import { useFarger } from '../../../src/Palett';
 import { useState } from 'react';
@@ -13,8 +13,7 @@ import { createAlbum } from '../../../src/actions';
 import { GlassTrykk } from '../../../src/components/Glass';
 import { Icon, type IconName } from '../../../src/components/Icon';
 import { Wordmark } from '../../../src/components/Brand';
-import { BackupProfil } from '../../../src/components/BackupProfil';
-import { MeAvatar } from '../../../src/components/SkjoldRing';
+import { BackupProfil, WebProfil } from '../../../src/components/BackupProfil';
 import { Notifications } from '../../../src/components/TopBar';
 import { useIpadOppsett, useSidebarLayout } from '../../../src/components/layout';
 import { RutenettMeny } from '../../../src/components/RutenettMeny';
@@ -74,12 +73,10 @@ export default function Photos() {
   const visMerke = harPanel && !wide && !ipad && !sidebar && !toppfelt;
   const merkeBredde = width - 2 * oppsett.margSmal - 3 * KNAPP_H - 4 * space.sm;
   const topPad = toppfelt ? ipadTopp(width, false).hoyde : sidebar ? space.sm : insets.top;
-  const panel = useBackupPanel(velger);
+  const panel = useBackupPanel(velger, toppTrykk);
   const headH = toppfelt ? (panel.aapen ? HEAD_TOPPFELT : space.sm) : ipad ? HEAD_BRED : HEAD_H;
   const { andel } = panel;
-  const bakgrunn = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(andel.value, [0, 1], [colors.bg, colors.card2]),
-  }));
+  const bakgrunn = { backgroundColor: panel.aapen && !sidebar ? colors.card2 : colors.bg };
   const rund = useAnimatedStyle(() => ({ borderTopLeftRadius: 28 * andel.value, borderTopRightRadius: 28 * andel.value, paddingTop: 16 * andel.value }));
   const telleHoyde = ipad && t.buckets.length ? 28 : 0;
   const topH = topPad + headH + telleHoyde + memoriesHeight(wide) + (panel.aapen ? panel.hoyde : 0);
@@ -87,7 +84,7 @@ export default function Photos() {
   const antallLinje = antallTekst(antall, STANDARD, count);
   const profil = harPanel ? <BackupProfil size={KNAPP_H} onBackup={toppfelt ? undefined : () => panel.bytt(!panel.aapen)} /> : (
     <Pressable onPress={() => router.navigate('/innstillinger' as never)} accessibilityRole="button" accessibilityLabel="Konto og innstillinger">
-      <MeAvatar size={KNAPP_H} />
+      <WebProfil size={KNAPP_H} />
     </Pressable>
   );
   useToppfelt(toppfelt ? {

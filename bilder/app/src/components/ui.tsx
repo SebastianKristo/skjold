@@ -6,7 +6,7 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fonts, radius, space } from '../theme';
 import { Icon, type IconName } from './Icon';
-import { useBottomInset, useMarg, useSidebarLayout } from './layout';
+import { useBottomInset, useFold, useMarg, useSidebarLayout } from './layout';
 import { GlassGruppe, GlassTrykk, hasLiquidGlass } from './Glass';
 import { useToppfelt, useToppfeltAktiv } from '../toppfelt';
 
@@ -83,6 +83,12 @@ export function Button({ title, onPress, variant = 'primary', icon, disabled, lo
 
 export function Chip({ label, tonal, active, onPress, icon, onClear }: { label: string; tonal?: boolean; active?: boolean; onPress?: () => void; icon?: IconName; onClear?: () => void }) {
   const colors = useFarger();
+  const fold = useFold();
+  if (fold && tonal && !onClear) return <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: active }}
+    style={{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 38, paddingHorizontal: 12, borderRadius: active ? 22 : 10, backgroundColor: active ? '#ffb49f' : colors.card2 }}>
+    {active && <Icon name="check" color="#47190e" size={15} />}
+    <T size={12} color={active ? '#47190e' : colors.text} weight="semibold">{label}</T>
+  </Pressable>;
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: active }} style={(st) => [s.chip, active && [s.chipOn, { backgroundColor: colors.accentSoft, borderColor: colors.accentDeep }], tonal && active && { borderWidth: 0, backgroundColor: '#57332c', minHeight: 42, paddingHorizontal: 16 }, (st as { hovered?: boolean }).hovered && !active && { borderColor: colors.lineStrong }]}>
       {icon ? <Icon name={icon} size={15} color={active ? (tonal ? colors.accentLight : colors.accent) : colors.dim} /> : null}
@@ -178,7 +184,7 @@ export function Toggle({ value, onChange, label, tint }: { tint?: string; value:
 }
 
 /** Topptekst på en side: tilbakeknapp (hvis ikke rot), tittel, og knapper til høyre. På iPad står dette i toppfeltet. */
-export function Header({ title, kicker, back, right, large = true }: { title: string; kicker?: string; back?: boolean | (() => void); right?: ReactNode; large?: boolean }) {
+export function Header({ title, fane, sentrert, kicker, back, right, large = true }: { fane?: boolean; sentrert?: boolean; title: string; kicker?: string; back?: boolean | (() => void); right?: ReactNode; large?: boolean }) {
   const insets = useSafeAreaInsets();
   const sidebar = useSidebarLayout();
   const marg = useMarg();
@@ -191,13 +197,13 @@ export function Header({ title, kicker, back, right, large = true }: { title: st
   const glass = hasLiquidGlass;
   return (
     <GlassLinje.Provider value={glass}>
-      <View style={[s.header, { paddingTop: sidebar ? space.md : insets.top + space.sm, paddingHorizontal: marg }]}>
+      <View style={[s.header, fane && !sidebar && { backgroundColor: colors.bg, marginBottom: 8 }, { paddingTop: sidebar ? space.md : insets.top + space.sm, paddingHorizontal: marg }]}>
         {back ? (
           <IconButton icon="back" label="Tilbake" onPress={typeof back === 'function' ? back : () => (router.canGoBack() ? router.back() : router.replace('/'))} style={glass ? undefined : { marginLeft: -8 }} />
         ) : null}
         <View style={{ flex: 1, minWidth: 0 }}>
           {kicker ? <Kicker>{kicker}</Kicker> : null}
-          <T weight="semibold" size={large ? 26 : 19} numberOfLines={1} style={{ letterSpacing: -0.4 }}>{title}</T>
+          <T weight="semibold" size={sentrert ? 17 : large ? 26 : 19} numberOfLines={1} style={{ letterSpacing: -0.4, textAlign: sentrert ? "center" : "left" }}>{title}</T>
         </View>
         {right ? (
           glass ? <GlassGruppe style={s.hoyreGlass} spacing={8}>{right}</GlassGruppe>
