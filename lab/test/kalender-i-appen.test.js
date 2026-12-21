@@ -401,7 +401,11 @@ test('fullskjerm uten «‹ Homelab»-linje; «Skjoldlab» øverst i menyen og k
   assert.match(drawer, /if let tilbake = KalEmbed84\.shared\.tilbake \{ homelabRow\(tilbake\) \}\s+HStack\(spacing: 12\) \{\s+VStack\(alignment: \.leading/);
   assert.doesNotMatch(drawer, /KalBear\(/);
   assert.doesNotMatch(read('Kalender/Sources/KalPad.swift'), /KalBear\(/);
-  assert.match(drawer, /geo\.size\.width \* 0\.80/);
+  assert.match(drawer, /min\(340, available \* 0\.80\)/);
+  assert.match(drawer, /Self\.width\(in: geo\.size\.width\)/);
+  const root = read('Kalender/Sources/KalApp.swift');
+  assert.match(root, /KalDrawer\.width\(in: width\)/);
+  assert.match(root, /\.offset\(x: visible - panelWidth\)/);
   assert.match(drawer, /t\.card\.ignoresSafeArea\(\.container, edges: \.vertical\)/);
   assert.match(drawer, /Image\(systemName: "house"\)/);
   assert.match(drawer, /Text\("Skjoldlab"\)/);

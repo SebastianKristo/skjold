@@ -72,35 +72,37 @@ import no.kristo.kalender.ui.designsystem.DsPalette
 
 /** Ramme rundt appen: steg 2 av 2 etter innlogging, og oppsettet når vinduet er bredt. Smalt vindu = telefon (valget beholdes). */
 @Composable
-fun Wide43(vm: KalVm, content: @Composable () -> Unit) {
+fun Wide43(vm: KalVm, content: @Composable (Boolean) -> Unit) {
     val k = LocalK.current
     BoxWithConstraints(Modifier.fillMaxSize().background(k.bg)) {
         val mw = maxWidth
         val wide = mw >= 600.dp
         val lay = vm.k43.wideLay
+        // Dagsvisningen har allerede en egen kolonne for valgte hendelser.
+        val panel = wide && vm.k43.layDone && lay != "tlf" && !(vm.v == "dag" && mw >= 660.dp)
         val split = mw >= 660.dp && mw < 1040.dp && (lay == "full" || (vm.v == "dag" && lay == "delt"))
         val pane = vm.showAgenda && wide && vm.k43.layDone && lay == "full" && vm.v == "mnd" && mw >= 660.dp
         // Måneden bytter bare dag i dagspanelet når det vises (ingen navigering).
         LaunchedEffect(pane) { vm.full43 = pane }
         when {
             wide && !vm.k43.layDone -> LayoutStep43(vm)
-            !wide -> content()
+            !wide -> content(panel)
             split -> Row(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxHeight()) { content() }
+                Box(Modifier.weight(1f).fillMaxHeight()) { content(panel) }
                 if (pane) {
                     Box(Modifier.width(1.dp).fillMaxHeight().background(k.line))
                     DayPane43(vm, Modifier.weight(1f).fillMaxHeight())
                 }
             }
             lay == "tlf" -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                Box(Modifier.fillMaxHeight().widthIn(max = 700.dp).fillMaxWidth()) { content() }
+                Box(Modifier.fillMaxHeight().widthIn(max = 700.dp).fillMaxWidth()) { content(panel) }
             }
             else -> {
                 val sideW: Dp = if (lay == "full") maxOf(250.dp, mw * 0.22f) else 280.dp
                 Row(Modifier.fillMaxSize()) {
                     Sidebar43(vm, Modifier.width(sideW).fillMaxHeight())
                     Box(Modifier.width(1.dp).fillMaxHeight().background(k.line))
-                    Box(Modifier.weight(1f).fillMaxHeight()) { content() }
+                    Box(Modifier.weight(1f).fillMaxHeight()) { content(panel) }
                     if (pane) {
                         Box(Modifier.width(1.dp).fillMaxHeight().background(k.line))
                         DayPane43(vm, Modifier.width(mw * 0.28f).fillMaxHeight())
@@ -108,6 +110,7 @@ fun Wide43(vm: KalVm, content: @Composable () -> Unit) {
                 }
             }
         }
+        if (panel) FoldEventOverlay(vm, mw)
         // Programvareoppdatering (Innstillinger → Glimt og konto, eller varselet «Kalender 1.1 er klar»).
         if (Kal43Upd.pageOpen) UpdatePage43(vm)
     }
@@ -350,19 +353,17 @@ private fun DayPane43(vm: KalVm, modifier: Modifier) {
 internal fun DayEventsPane(vm: KalVm, events: List<KEv>, selected: Boolean, modifier: Modifier) {
     val k = LocalK.current
     androidx.compose.runtime.key(vm.a, vm.det) {
-        Column(modifier.padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(22.dp))
+        if (selected) {
+            FoldEvent(vm, modifier.padding(horizontal = 8.dp, vertical = 6.dp))
+        } else Column(modifier.padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(22.dp))
             .background(k.card).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (selected) {
-                DetailContent(vm)
+            Tx("Hendelser", news(KType.title3, k.ink))
+            if (events.isEmpty()) {
+                Tx("Ingen hendelser denne dagen", man(KType.callout, FontWeight.Medium, k.mut), maxLines = 2)
+                LinePill("Ny hendelse", { vm.openNew(vm.a) })
             } else {
-                Tx("Hendelser", news(KType.title3, k.ink))
-                if (events.isEmpty()) {
-                    Tx("Ingen hendelser denne dagen", man(KType.callout, FontWeight.Medium, k.mut), maxLines = 2)
-                    LinePill("Ny hendelse", { vm.openNew(vm.a) })
-                } else {
-                    events.forEach { event -> EvRow(vm, event, cont = event.d != vm.a) }
-                }
+                events.forEach { event -> EvRow(vm, event, cont = event.d != vm.a) }
             }
         }
     }

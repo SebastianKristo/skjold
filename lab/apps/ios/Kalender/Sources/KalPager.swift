@@ -54,6 +54,11 @@ struct KalPage: Equatable {
         return canPage ? .horizontal : .ignored
     }
 
+    /// Et kort kast kan åpne menyen. Drar man tilbake mot kanten, avbrytes åpningen.
+    static func opensDrawer(dx: CGFloat, predicted: CGFloat) -> Bool {
+        dx >= 24 && predicted >= 50 && predicted >= dx - 24
+    }
+
     /// Retningen å bla når fingeren slipper: 1 = neste, -1 = forrige, 0 = tilbake på plass.
     /// Raskt sveip: farten bærer fram over 35 % av bredden. Sakte drag: over halve bredden.
     /// Kastes fingeren tilbake mot start, blas det ikke.

@@ -171,6 +171,7 @@ struct KalRoot: View {
     @State private var page: KalPage = KalPage()
     /// true mens fingeren er nede (nullstilles også når systemet avbryter gesten).
     @GestureState private var dragging: Bool = false
+    @State private var drawerDrag: CGFloat = 0
 
     var body: some View {
         ZStack {
@@ -187,7 +188,7 @@ struct KalRoot: View {
                                 && ["full", "delt"].contains(KalWide43.shared.mode)
                                 && !s.searchOpen && !s.glimtOpen
                             main(detail: splitDetail ? s.detId.flatMap { s.event($0) } : nil)
-                            overlays(splitDetail: splitDetail)
+                            overlays(splitDetail: splitDetail, width: g.size.width)
                         }
                     }
                 }
@@ -279,7 +280,7 @@ struct KalRoot: View {
                         .id(s.view + "|" + s.weekStart)
                         .transition(zoomTransition)
                         // Retningslås: mens et vannrett sveip pågår står rullingen stille, og sidene følger fingeren.
-                        .scrollDisabled(page.axis == .horizontal)
+                        .scrollDisabled(page.axis == .horizontal || page.axis == .edge)
                 }
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                 .clipped()
@@ -393,6 +394,9 @@ struct KalRoot: View {
             // Sidebla: tegn forrige og neste periode ved siden av (lat: bare når det faktisk blas).
             if page.axis == .horizontal && !reduce { page.neighbors = true }
         }
+        if page.axis == .edge && !KalPad42Model.isPad && !reduce {
+            drawerDrag = max(0, dx)
+        }
         if page.axis == .horizontal && !reduce {
             // Følger fingeren direkte (ingen animasjon mellom hendelsene).
             var tr: Transaction = Transaction()
@@ -408,13 +412,18 @@ struct KalRoot: View {
         let dy: CGFloat = v.translation.height
         switch axis {
         case .edge:
-            if dx > 50 && abs(dx) > abs(dy) {
+            let open = KalPad42Model.isPad ? dx > 50 && abs(dx) > abs(dy)
+                : KalPage.opensDrawer(dx: dx, predicted: v.predictedEndTranslation.width)
+            if open {
                 KalHaptic.tap()
                 // Prompt 42: på iPad glir sidepanelet inn i stedet for sidemenyen.
                 withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.3)) {
                     // Prompt 43: «Som på telefonen» på iPad har sidemenyen fra iPhone (ikke sidepanelet).
+                    drawerDrag = 0
                     if pad && KalWide43.shared.mode != "tlf" { KalPad42Model.shared.overlayOpen = true } else { s.drawerOpen = true }
                 }
+            } else {
+                withAnimation(.easeOut(duration: 0.18)) { drawerDrag = 0 }
             }
         case .horizontal:
             let w: CGFloat = Swift.max(page.width, 1)
@@ -433,6 +442,9 @@ struct KalRoot: View {
     private func dragCancelled() {
         if page.axis == .undecided { return }
         page.axis = .undecided
+        if drawerDrag > 0 {
+            withAnimation(.easeOut(duration: 0.18)) { drawerDrag = 0 }
+        }
         if !page.busy { settle() }
     }
 
@@ -476,7 +488,7 @@ struct KalRoot: View {
     private var sheetIn: AnyTransition { reduce ? AnyTransition.opacity : AnyTransition.move(edge: .bottom) }
     private var drawerIn: AnyTransition { reduce ? AnyTransition.opacity : AnyTransition.move(edge: .leading) }
 
-    @ViewBuilder private func overlays(splitDetail: Bool) -> some View {
+    @ViewBuilder private func overlays(splitDetail: Bool, width: CGFloat) -> some View {
         if s.searchOpen {
             KalSearchView()
                 .transition(.opacity)
@@ -508,10 +520,17 @@ struct KalRoot: View {
                 .transition(sheetIn)
                 .zIndex(50)
         }
-        if s.drawerOpen {
+        if s.drawerOpen || drawerDrag > 0 {
+            let panelWidth = KalDrawer.width(in: width)
+            let visible = s.drawerOpen ? panelWidth : min(panelWidth, drawerDrag)
             KalDim { withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.3)) { s.drawerOpen = false } }
+                .opacity(visible / max(1, panelWidth))
+                .allowsHitTesting(s.drawerOpen)
                 .zIndex(51)
             KalDrawer()
+                .offset(x: visible - panelWidth)
+                .allowsHitTesting(s.drawerOpen)
+                .accessibilityHidden(!s.drawerOpen)
                 .transition(drawerIn)
                 .zIndex(52)
         }

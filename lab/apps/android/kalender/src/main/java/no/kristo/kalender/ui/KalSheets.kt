@@ -168,19 +168,32 @@ internal fun DetailContent(vm: KalVm) {
         e.src?.let { InfoRow("Lagt til av Glimt") { Tx("«$it»", man(KType.callout, FontWeight.Medium, k.mut).copy(fontStyle = FontStyle.Italic, textAlign = TextAlign.End), maxLines = 3) } }
         if (!e.editable) InfoRow("Kilde") { Tx("Skrivebeskyttet kalender", man(KType.callout, FontWeight.Medium, k.mut)) }
     }
+    EventExtras(vm, e)
+    if (e.editable || e.pending) Box(Modifier.height(44.dp).tap("Slett hendelse") { vm.delete(e) }, contentAlignment = Alignment.CenterStart) {
+        Tx("Slett hendelse", man(KType.callout, FontWeight.Bold, k.acc))
+    }
+    BirthdayNotice(vm, e)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun EventExtras(vm: KalVm, e: no.kristo.kalender.KEv, showReminders: Boolean = true) {
     // Prompt 44: Media-utgivelse (status fra Media, «Åpne i Media») og deltakere.
     if (e.x44?.media == true) MediaInfo44(e)
     e.x44?.att?.let { AttList44(it) }
     FagPick37(vm, e)
-    if (!e.all) {
+    if (showReminders && !e.all) {
         Label("VARSEL")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             KREMS.forEach { (r, n) -> Chip(n, e.rem == r, { vm.setRem(e, r) }) }
         }
     }
-    if (e.editable || e.pending) Box(Modifier.height(44.dp).tap("Slett hendelse") { vm.delete(e) }, contentAlignment = Alignment.CenterStart) {
-        Tx("Slett hendelse", man(KType.callout, FontWeight.Bold, k.acc))
-    }
+}
+
+@Composable
+internal fun BirthdayNotice(vm: KalVm, e: no.kristo.kalender.KEv) {
+    val k = LocalK.current
+    val c = vm.evCal(e)
     if (no.kristo.kalender.Kal41.isBirthday(e, c.n) && no.kristo.kalender.Kal41.fromGoogle(e))
         Tx("«Slett» fjerner bare bursdagen fra Kalender-visningen. Den ligger fortsatt i Google Kontakter.", man(KType.footnote, FontWeight.Medium, k.mut), maxLines = 3)
 }

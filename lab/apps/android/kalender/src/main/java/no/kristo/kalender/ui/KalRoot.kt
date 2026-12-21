@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -123,7 +124,7 @@ fun KalRoot(vm: KalVm, onBackToHomelab: () -> Unit) {
         Box(Modifier.fillMaxSize().background(k.bg)) {
             // Prompt 41: innlogging uten serveradresse (Fortsett som · Logg inn med Homelab-appen · passord).
             // Prompt 43: steg 2 av 2 (oppsett) og Telefon/Delt/Full skjerm når vinduet er minst 600 dp bredt.
-            if (vm.session == null) LoginScreen41(vm) else Wide43(vm) { KalApp(vm, onBackToHomelab) }
+            if (vm.session == null) LoginScreen41(vm) else Wide43(vm) { panel -> KalApp(vm, onBackToHomelab, panel) }
             // Prompt 37: fagfarger synkes, og tastaturet lukkes når et hendelsesark åpnes.
             Kal37Effects(vm)
             // Prompt 51: «Nytt i denne versjonen» over alt annet (bare når det finnes noe nytt).
@@ -156,7 +157,7 @@ internal fun kalTilbakestabel(vm: KalVm): Tilbakestabel = Tilbakestabel(listOf(
 ))
 
 @Composable
-private fun KalApp(vm: KalVm, onBackToHomelab: () -> Unit) {
+private fun KalApp(vm: KalVm, onBackToHomelab: () -> Unit, outerPanel: Boolean) {
     val k = LocalK.current
     val reduce = reduceMotion()
     val focus = LocalFocusManager.current
@@ -180,7 +181,7 @@ private fun KalApp(vm: KalVm, onBackToHomelab: () -> Unit) {
             if (stale) vm.det = null
             previous = if (inline) vm.det else null
         }
-        val detailModal = vm.det != null && !inline && !stale
+        val detailModal = vm.det != null && !inline && !stale && !outerPanel
         Column(Modifier.fillMaxSize()) {
             Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
             TopBar(vm)
@@ -291,6 +292,20 @@ private fun BoxScope.Scrim(on: Boolean, onTap: () -> Unit) {
     val k = LocalK.current
     val a by animateFloatAsState(if (on) 1f else 0f, tween(280), label = "dim")
     if (a > 0.01f) Box(Modifier.matchParentSize().background(k.dim.copy(alpha = k.dim.alpha * a)).tap("Lukk", onClick = onTap))
+}
+
+/** Panelet ligger over hele vinduet, også når kalenderen har et eget sidefelt. */
+@Composable
+internal fun BoxScope.FoldEventOverlay(vm: KalVm, width: androidx.compose.ui.unit.Dp) {
+    val reduce = reduceMotion()
+    val visible = vm.det != null && vm.nf == null && !vm.cs && !vm.newCal
+    Scrim(visible) { vm.closeDet() }
+    AnimatedVisibility(visible, Modifier.align(Alignment.CenterEnd),
+        enter = if (reduce) fadeIn() else slideInHorizontally(tween(300, easing = EASE)) { it },
+        exit = if (reduce) fadeOut() else slideOutHorizontally(tween(230, easing = EASE)) { it }) {
+        FoldEvent(vm, Modifier.width((width * .54f).coerceIn(320.dp, 540.dp))
+            .fillMaxHeight().windowInsetsPadding(WindowInsets.systemBars).padding(8.dp))
+    }
 }
 
 /** Ark nederfra (radius 28 28 0 0) som glir opp på 0,34 s. */
