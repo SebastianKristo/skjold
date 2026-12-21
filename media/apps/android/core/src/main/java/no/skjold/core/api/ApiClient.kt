@@ -112,7 +112,11 @@ private class ServerInterceptor(
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val original = chain.request()
+        val owner = original.tag(no.skjold.core.OfflineOwner::class.java)
         val current = session.current
+        if (owner != null && (owner.key == "guest" || owner != no.skjold.core.OfflineOwner.forSession(current))) {
+            throw java.io.IOException("Kontoen er byttet")
+        }
         val base: HttpUrl? = current.serverUrl?.toHttpUrlOrNull()
         return try {
             send(chain, original, base, current.token)
@@ -124,7 +128,8 @@ private class ServerInterceptor(
             if (original.method != "GET" && !neverReachedServer(e)) throw e
             val next = runCatching { failover()?.invoke(base.toString()) }.getOrNull()?.toHttpUrlOrNull() ?: throw e
             if (next.host == base.host && next.port == base.port && next.scheme == base.scheme) throw e
-            send(chain, original, next, session.current.token)
+            if (session.current.token != current.token) throw e
+            send(chain, original, next, current.token)
         }
     }
 

@@ -23,12 +23,12 @@ import java.util.concurrent.TimeUnit
  * metadata and artwork with a progress notification).
  */
 class DownloadManager(private val context: Context, private val graph: SkjoldGraph) {
-    private val store get() = graph.downloads
     private val workManager get() = WorkManager.getInstance(context)
 
     /** @return number of jobs created (a show/season gives one per episode). */
     suspend fun download(item: BaseItem, quality: String, audioIndex: Int? = null, deleteWatched: Boolean? = null): Int {
-        val element = graph.api.createDownload(DownloadRequest(item.id, quality, audioIndex, deleteWatched))
+        val store = graph.downloads
+        val element = graph.api.createDownload(DownloadRequest(item.id, quality, audioIndex, deleteWatched), store.owner)
         val jobs: List<DownloadJob> = if (element is JsonArray) {
             SkjoldJson.decodeFromJsonElement(ListSerializer(DownloadJob.serializer()), element)
         } else {
@@ -45,23 +45,25 @@ class DownloadManager(private val context: Context, private val graph: SkjoldGra
                     deleteWatched = job.deleteWatched ?: (deleteWatched ?: false),
                 ),
             )
-            enqueue(job.id, job.item.id.ifBlank { job.itemId })
+            enqueue(store, job.id, job.item.id.ifBlank { job.itemId })
         }
         return jobs.size
     }
 
     fun retry(itemId: String) {
+        val store = graph.downloads
         val offline = store.get(itemId) ?: return
         val jobId = offline.jobId ?: return
         store.update(itemId) { it.copy(status = OfflineStatus.QUEUED, error = null) }
-        enqueue(jobId, itemId)
+        enqueue(store, jobId, itemId)
     }
 
     suspend fun delete(itemId: String) {
+        val store = graph.downloads
         val offline = store.get(itemId)
-        workManager.cancelUniqueWork(workName(itemId))
+        workManager.cancelUniqueWork(workName(store, itemId))
         store.remove(itemId)
-        offline?.jobId?.let { jobId -> runCatching { graph.api.deleteDownload(jobId) } }
+        offline?.jobId?.let { jobId -> runCatching { graph.api.deleteDownload(jobId, store.owner) } }
     }
 
     /**
@@ -69,23 +71,24 @@ class DownloadManager(private val context: Context, private val graph: SkjoldGra
      * rydder sin egen kopi). @return true når noe ble slettet.
      */
     suspend fun watchedToEnd(itemId: String): Boolean {
+        val store = graph.downloads
         val offline = store.get(itemId) ?: return false
         if (!offline.deleteWatched) return false
         delete(itemId)
         return true
     }
 
-    private fun enqueue(jobId: String, itemId: String) {
+    private fun enqueue(store: DownloadStore, jobId: String, itemId: String) {
         val request = OneTimeWorkRequestBuilder<DownloadWorker>()
-            .setInputData(workDataOf(DownloadWorker.KEY_JOB_ID to jobId, DownloadWorker.KEY_ITEM_ID to itemId))
+            .setInputData(workDataOf("owner" to store.owner.key, DownloadWorker.KEY_JOB_ID to jobId, DownloadWorker.KEY_ITEM_ID to itemId))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .addTag(TAG)
             .build()
-        workManager.enqueueUniqueWork(workName(itemId), ExistingWorkPolicy.REPLACE, request)
+        workManager.enqueueUniqueWork(workName(store, itemId), ExistingWorkPolicy.REPLACE, request)
     }
 
-    private fun workName(itemId: String) = "skjold-download-$itemId"
+    private fun workName(store: DownloadStore, itemId: String) = "skjold-download-${store.owner.key}-$itemId"
 
     companion object {
         const val TAG = "skjold-download"

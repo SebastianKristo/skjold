@@ -128,7 +128,7 @@ interface SkjoldApi {
 
     /** Partial `Preferences` object. */
     @PATCH("api/me/preferences")
-    suspend fun updatePreferences(@Body body: JsonObject): User
+    suspend fun updatePreferences(@Body body: JsonObject, @retrofit2.http.Tag owner: no.skjold.core.OfflineOwner): User
 
     @POST("api/me/password")
     suspend fun changePassword(@Body body: ChangePasswordRequest)
@@ -153,7 +153,7 @@ interface SkjoldApi {
     suspend fun items(@QueryMap query: Map<String, String>): ItemsPage
 
     @GET("api/items/{id}")
-    suspend fun item(@Path("id") id: String): ItemDetail
+    suspend fun item(@Path("id") id: String, @retrofit2.http.Tag owner: no.skjold.core.OfflineOwner? = null): ItemDetail
 
     @GET("api/items/{id}/children")
     suspend fun children(@Path("id") id: String): List<ItemSummary>
@@ -221,7 +221,7 @@ interface SkjoldApi {
     suspend fun playback(@Path("id") id: String, @Body body: JsonObject): PlaybackInfo
 
     @POST("api/playback/progress")
-    suspend fun progress(@Body body: ProgressReport)
+    suspend fun progress(@Body body: ProgressReport, @retrofit2.http.Tag owner: no.skjold.core.OfflineOwner)
 
     @DELETE("api/hls/{sessionId}")
     suspend fun stopHls(@Path("sessionId") sessionId: String)
@@ -274,16 +274,16 @@ interface SkjoldApi {
     // --- downloads
     /** Returns a single `DownloadJob` or an array (season/show). */
     @POST("api/downloads")
-    suspend fun createDownload(@Body body: DownloadRequest): JsonElement
+    suspend fun createDownload(@Body body: DownloadRequest, @retrofit2.http.Tag owner: no.skjold.core.OfflineOwner): JsonElement
 
     @GET("api/downloads")
     suspend fun downloads(): List<DownloadJob>
 
     @GET("api/downloads/{id}")
-    suspend fun download(@Path("id") id: String): DownloadJob
+    suspend fun download(@Path("id") id: String, @retrofit2.http.Tag owner: no.skjold.core.OfflineOwner): DownloadJob
 
     @DELETE("api/downloads/{id}")
-    suspend fun deleteDownload(@Path("id") id: String)
+    suspend fun deleteDownload(@Path("id") id: String, @retrofit2.http.Tag owner: no.skjold.core.OfflineOwner)
 
     // --- calendar (docs/API.md + docs/ARR.md §2)
     @GET("api/calendar")

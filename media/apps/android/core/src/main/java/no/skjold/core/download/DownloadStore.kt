@@ -62,14 +62,15 @@ data class OfflineItem(
  * Local index of offline items (`<external files>/downloads/index.json`) with one directory
  * per item containing `video.mp4`, `item.json`, `poster.jpg`, `thumb.jpg` and subtitles.
  */
-class DownloadStore(context: Context) {
+class DownloadStore(context: Context, val owner: no.skjold.core.OfflineOwner) {
     private val appContext = context.applicationContext
 
     // Mappen og index.json leses i bakgrunnen når appen starter, ikke på hovedtråden. [items] starter tom og fylles
     // når indeksen er lest; alt som slår opp eller endrer en nedlasting venter på lesingen først (se [awaitLoaded]),
     // så ingen svar blir feil og ingen lagring overskriver indeksen med en halvtom liste.
     val root: File by lazy {
-        (appContext.getExternalFilesDir("downloads") ?: File(appContext.filesDir, "downloads")).apply { mkdirs() }
+        val parent = appContext.getExternalFilesDir("downloads") ?: File(appContext.filesDir, "downloads")
+        File(parent, "konto-${owner.key}").apply { mkdirs() }
     }
     private val indexFile by lazy { File(root, "index.json") }
     private val serializer = ListSerializer(OfflineItem.serializer())
@@ -95,7 +96,7 @@ class DownloadStore(context: Context) {
         if (loaded.count > 0L) loaded.await()
     }
 
-    fun dirFor(itemId: String): File = File(root, itemId.replace(Regex("[^A-Za-z0-9_.-]"), "_")).apply { mkdirs() }
+    fun dirFor(itemId: String): File = File(root, "media-" + itemId.replace(Regex("[^A-Za-z0-9_.-]"), "_")).apply { mkdirs() }
 
     fun get(itemId: String): OfflineItem? {
         awaitLoaded()
@@ -115,7 +116,7 @@ class DownloadStore(context: Context) {
 
     fun remove(itemId: String) {
         mutate(persist = true) { list -> list.filterNot { it.itemId == itemId } }
-        File(root, itemId.replace(Regex("[^A-Za-z0-9_.-]"), "_")).deleteRecursively()
+        File(root, "media-" + itemId.replace(Regex("[^A-Za-z0-9_.-]"), "_")).deleteRecursively()
     }
 
     fun readDetail(itemId: String): ItemDetail? {

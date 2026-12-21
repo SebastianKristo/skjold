@@ -29,11 +29,12 @@ import java.io.IOException
 class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     private val graph get() = Skjold.graph
-    private val store get() = graph.downloads
+    private val store by lazy { graph.downloads }
     private val notificationId = (inputData.getString(KEY_ITEM_ID) ?: "").hashCode()
     private var title: String = ""
 
     override suspend fun doWork(): Result {
+        if (inputData.getString("owner") != store.owner.key) return Result.success()
         val jobId = inputData.getString(KEY_JOB_ID) ?: return Result.failure()
         val itemId = inputData.getString(KEY_ITEM_ID) ?: return Result.failure()
         if (store.get(itemId) == null) return Result.success() // deleted meanwhile
@@ -78,20 +79,20 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
     }
 
     private suspend fun waitUntilReady(jobId: String, itemId: String): DownloadJob {
-        var job = graph.api.download(jobId)
+        var job = graph.api.download(jobId, store.owner)
         while (job.status == DownloadStatus.QUEUED || job.status == DownloadStatus.PROCESSING) {
             if (isStopped) throw CancellationException()
             store.update(itemId, persist = false) { it.copy(status = OfflineStatus.PREPARING, progress = job.progress) }
             updateNotification(applicationContext.getString(R.string.skjold_download_preparing, title), (job.progress * 100).toInt(), job.progress <= 0.0)
             delay(POLL_MS)
-            job = graph.api.download(jobId)
+            job = graph.api.download(jobId, store.owner)
         }
         return job
     }
 
     private suspend fun saveMetadata(itemId: String, job: DownloadJob, dir: File) {
         // Full item JSON (overview, cast, segments …) for offline detail/playback.
-        val detail: ItemDetail? = runCatching { graph.api.item(itemId) }.getOrNull()
+        val detail: ItemDetail? = runCatching { graph.api.item(itemId, store.owner) }.getOrNull()
         var jsonPath: String? = null
         if (detail != null) {
             val f = File(dir, "item.json")
@@ -120,7 +121,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         if (url == null) return null
         return withContext(Dispatchers.IO) {
             runCatching {
-                graph.apiClient.okHttp.newCall(Request.Builder().url(url).build()).execute().use { resp ->
+                graph.apiClient.okHttp.newCall(Request.Builder().tag(no.skjold.core.OfflineOwner::class.java, store.owner).url(url).build()).execute().use { resp ->
                     if (!resp.isSuccessful) return@use null
                     val body = resp.body ?: return@use null
                     target.outputStream().use { out -> body.byteStream().copyTo(out) }
@@ -135,7 +136,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         withContext(Dispatchers.IO) {
             val part = File(target.parentFile, target.name + ".part")
             val existing = if (part.exists()) part.length() else 0L
-            val request = Request.Builder().url(url).apply {
+            val request = Request.Builder().tag(no.skjold.core.OfflineOwner::class.java, store.owner).url(url).apply {
                 if (existing > 0) header("Range", "bytes=$existing-")
             }.build()
             graph.apiClient.okHttp.newCall(request).execute().use { resp ->

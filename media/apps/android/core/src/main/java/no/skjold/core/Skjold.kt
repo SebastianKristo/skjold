@@ -46,8 +46,17 @@ class SkjoldGraph(val context: Context, val isTv: Boolean) {
     val connectivity = Connectivity(context)
     /** Lokal forbindelse: velger mellom serverens lokale, innskrevne og eksterne adresse (net/ServerRoutes.kt). */
     val routes = ServerRoutes(session, connectivity, apiClient.okHttp, userAgent, { apiClient.api }, appScope)
-    val progress = ProgressReporter(context, apiClient.api)
-    val downloads = DownloadStore(context)
+    private class Offline(context: Context, api: SkjoldApi, val owner: OfflineOwner) {
+        val progress = ProgressReporter(context, api, owner)
+        val downloads = DownloadStore(context, owner)
+    }
+    private var local: Offline? = null
+    @Synchronized private fun offline(): Offline {
+        val owner = OfflineOwner.forSession(session.current)
+        return local?.takeIf { it.owner == owner } ?: Offline(context, api, owner).also { local = it }
+    }
+    val progress get() = offline().progress
+    val downloads get() = offline().downloads
     val downloadManager = DownloadManager(context, this)
     val repo = SkjoldRepository(this)
     /** `skjold://auth` / `skjold://link` intents waiting for a screen to handle them. */

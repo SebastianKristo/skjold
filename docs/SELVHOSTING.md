@@ -32,3 +32,9 @@ Demo skal bruke fiktivt innhold i vanlige skjermer, isolert fra personlige data 
 - Nettlesere, andre enheter og apper uten delingsstøtte må konfigureres separat. Kontroller passkeys, QR-lenker og retur til riktig app på hvert domene. For Musikk må QR-verten for verifiserte applenker velges ved bygging med `SKJOLD_QR_HOST`.
 - Prøv demo fra innloggingen. Test at ingen private data er synlige, gjør en endring, avslutt demo og åpne den igjen. Test også at ekte data er uendret. Kontor bruker lokal eksempelredigering fordi Collabora krever server. Kalender og Skjoldlab har fortsatt egne demovisninger.
 - Ved oppgradering må driftsansvarlig sette `SKJOLD_CLOUD_URL` og ved behov `OIDC_ISSUER` på tjenestene før omstart. Kontroller at lagrede koblinger tilhører samme sky. Ikke flytt serverhemmeligheter eller eksisterende koblinger mellom installasjoner.
+
+## Oppgradering av Media
+
+Media på Android og Apple skiller nye nedlastinger og usendt avspillingshistorikk etter server og bruker. Gammelt innhold uten sikker eier beholdes på enheten, men vises ikke og synkroniseres ikke automatisk. Det kan fortsatt ta opp lagringsplass. Etter oppgradering bør brukeren åpne appen med nettforbindelse før neste reise og laste ned ønsket innhold på nytt. Ved bytte av serveradresse kan det også bli nødvendig å laste ned på nytt.
+
+Ved kontotest bruker du to vanlige kontoer uten deling. Last ned en tittel med konto A og spill av uten nett. Bytt til konto B og kontroller at nedlastingen ikke vises og at fremdriften ikke sendes til B når nettverket kommer tilbake. Gjenta mot en annen installasjon med samme lokale bruker-ID. Kontroller også at en bevisst delt fil fremdeles virker, og at tilbaketrukket deling mister tilgang.

@@ -377,7 +377,10 @@ class SkjoldRepository(private val graph: SkjoldGraph) {
         session.clearAuth()
     }
 
-    suspend fun refreshUser(): User? = runCatching { api.me().also { session.setUser(it) } }.getOrNull()
+    suspend fun refreshUser(): User? = runCatching {
+        val expected = session.current
+        api.me().also { session.setUser(it, expected) }.takeIf { expected.token == session.current.token }
+    }.getOrNull()
 
     /** PATCH a subset of preferences. Values: String, Boolean, Number or null. */
     suspend fun updatePreferences(changes: Map<String, Any?>): User {
@@ -395,8 +398,9 @@ class SkjoldRepository(private val graph: SkjoldGraph) {
                 )
             }
         }
-        val user = api.updatePreferences(body)
-        session.setUser(user)
+        val expected = session.current
+        val user = api.updatePreferences(body, no.skjold.core.OfflineOwner.forSession(expected))
+        session.setUser(user, expected)
         return user
     }
 

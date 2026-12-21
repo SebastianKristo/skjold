@@ -7,12 +7,12 @@ final class ProgressQueue {
     private(set) var pending: [ProgressReport] = []
     private var isFlushing = false
 
-    private static var fileURL: URL {
-        AppPaths.supportDirectory.appendingPathComponent("progress-queue.json")
-    }
+    private let fileURL: URL
 
-    init() {
-        if let data = try? Data(contentsOf: Self.fileURL),
+    init(owner: String = "guest") {
+        fileURL = AppPaths.supportDirectory.appendingPathComponent("progress-\(owner).json")
+        guard owner != "guest" else { return }
+        if let data = try? Data(contentsOf: fileURL),
            let saved = try? JSONDecoder().decode([ProgressReport].self, from: data) {
             pending = saved
         }
@@ -46,7 +46,7 @@ final class ProgressQueue {
 
     private func save() {
         guard let data = try? JSONEncoder().encode(pending) else { return }
-        try? data.write(to: Self.fileURL, options: .atomic)
+        try? data.write(to: fileURL, options: .atomic)
     }
 }
 

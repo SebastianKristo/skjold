@@ -299,9 +299,13 @@ class SessionStore(private val context: Context) {
         _state.update { it.copy(token = auth.token, user = auth.user) }
     }
 
-    suspend fun setUser(user: User) {
-        context.sessionDataStore.edit { it[KEY_USER] = SkjoldJson.encodeToString(User.serializer(), user) }
-        _state.update { it.copy(user = user) }
+    suspend fun setUser(user: User, expected: Session) {
+        val token = expected.token ?: return
+        if (expected.user != null && expected.user.id != user.id) return
+        context.sessionDataStore.edit {
+            if (it[KEY_TOKEN] == token) it[KEY_USER] = SkjoldJson.encodeToString(User.serializer(), user)
+        }
+        _state.update { if (it.token == token) it.copy(user = user) else it }
     }
 
     suspend fun clearAuth() {

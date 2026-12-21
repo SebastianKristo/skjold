@@ -32,20 +32,30 @@ final class DownloadManager {
     private let session: URLSession
     @ObservationIgnored private var lastSave = Date.distantPast
 
-    init() {
-        let config = URLSessionConfiguration.background(withIdentifier: Self.sessionIdentifier)
+    let owner: String
+
+    func detach() {
+        model = nil
+        pollTask?.cancel()
+        session.invalidateAndCancel()
+    }
+
+    init(owner: String = "guest") {
+        self.owner = owner
+        let config = owner == "guest" ? URLSessionConfiguration.ephemeral :
+            URLSessionConfiguration.background(withIdentifier: Self.sessionIdentifier + "." + owner)
         #if os(iOS)
         config.sessionSendsLaunchEvents = true
         #endif
         config.isDiscretionary = false
         config.timeoutIntervalForRequest = 120
         // Creating the session with the same identifier reconnects to transfers started in earlier launches.
-        let sessionDelegate = DownloadSessionDelegate()
+        let sessionDelegate = DownloadSessionDelegate(owner: owner)
         delegate = sessionDelegate
         session = URLSession(configuration: config, delegate: sessionDelegate, delegateQueue: nil)
-        if let data = try? Data(contentsOf: DownloadPaths.indexURL),
+        if let data = try? Data(contentsOf: DownloadPaths.indexURL(owner)),
            let saved = try? JSONDecoder().decode([OfflineEntry].self, from: data) {
-            entries = saved
+            entries = saved.filter { $0.owner == owner }
         }
         delegate.manager = self
     }
@@ -95,7 +105,7 @@ final class DownloadManager {
         let jobs = try await api.createDownload(itemId: item.id, quality: quality, audioIndex: audioIndex, deleteWatched: wantsDelete)
         for job in jobs where !entries.contains(where: { $0.id == job.id }) {
             let summary = job.item ?? item
-            var entry = OfflineEntry(id: job.id, itemId: job.itemId.isEmpty ? summary.id : job.itemId,
+            var entry = OfflineEntry(owner: owner, id: job.id, itemId: job.itemId.isEmpty ? summary.id : job.itemId,
                                      quality: job.quality, item: summary, detail: nil, state: .preparing)
             entry.deleteWatched = job.deleteWatched ?? wantsDelete
             entry.serverProgress = job.progress
@@ -312,7 +322,7 @@ final class DownloadManager {
     private func save() {
         lastSave = Date()
         guard let data = try? JSONEncoder().encode(entries) else { return }
-        try? data.write(to: DownloadPaths.indexURL, options: .atomic)
+        try? data.write(to: DownloadPaths.indexURL(owner), options: .atomic)
     }
 }
 
@@ -320,6 +330,8 @@ final class DownloadManager {
 /// main actor for state updates. The downloaded file must be moved before `didFinishDownloadingTo` returns.
 final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     weak var manager: DownloadManager?
+    let owner: String
+    init(owner: String) { self.owner = owner }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         guard let id = downloadTask.taskDescription else { return }
@@ -327,7 +339,7 @@ final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, @unch
         if let http = downloadTask.response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             failure = "Serveren svarte med feil (\(http.statusCode))."
         } else {
-            let destination = DownloadPaths.mediaURL(for: id)
+            let destination = DownloadPaths.mediaURL(for: id, owner: owner)
             do {
                 try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
                 if FileManager.default.fileExists(atPath: destination.path) {
