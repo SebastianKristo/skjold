@@ -279,7 +279,7 @@ struct MSACloudMembersSection: View {
 
     private var paired: some View {
         MSASection(title: "Deling med Skjold Cloud",
-                   description: Text("Del serveren på [hjem.skjold-lab.com/cloud](https://hjem.skjold-lab.com/cloud), så får personene en bruker her automatisk. Fjernes de der, deaktiveres brukeren her.")) {
+                   description: Text("Del serveren i din egen Skjold Cloud, så får personene en bruker her automatisk. Fjernes de der, deaktiveres brukeren her.")) {
             Button { Task { await syncNow() } } label: {
                 Label(busy ? "Oppdaterer …" : "Oppdater", systemImage: "arrow.clockwise")
             }

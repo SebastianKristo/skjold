@@ -365,7 +365,7 @@ struct MSACloudPairPanel: View {
 
     private var hint: AttributedString {
         let whereText = pair?.verificationUri.map { $0.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "") }
-            ?? "hjem.skjold-lab.com/koble"
+            ?? "din egen Skjold Cloud"
         var link = AttributedString(whereText)
         if let target = (pair?.verificationUriComplete ?? pair?.verificationUri).flatMap(URL.init(string:)) {
             link.link = target

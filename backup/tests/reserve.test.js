@@ -219,7 +219,7 @@ test('hjem kommer tilbake: «Gi tilbake» sender endringene hjem og gjør hjem t
   assert.strictEqual(fs.readFileSync(path.join(HJEM_FILER, 'ola', 'hytte-notat.txt'), 'utf8'), 'skrevet på hytta');
   const t = res.tilstand(); assert.strictEqual(t.leder, 'hjem'); assert.strictEqual(t.fase, 'reserve'); assert.strictEqual(t.epoke, 2);
   const logg = fs.readFileSync(DOCKER_LOGG, 'utf8');
-  assert.match(logg, /compose -f docker-compose.reserve.yml stop drive /);
+  assert.match(logg, /compose -f docker-compose\.reserve\.yml stop drive(?: |$)/m);
   assert.match(logg, /^start hjem-drive$/m);
   if (pg.på) {
     assert.strictEqual(hjemPg.psql('SELECT count(*) FROM sider', 'marg'), '3');

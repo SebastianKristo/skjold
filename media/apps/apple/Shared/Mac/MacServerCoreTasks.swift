@@ -278,7 +278,7 @@ struct MSAAdvancedPage: View {
                 }
                 MSARow("Utsteder", help: "Standard er Skjold-hjem. Endre bare for en annen OIDC-utsteder.", stack: true) {
                     MSAField(label: "Utsteder", text: form.text("skjoldIdIssuer"),
-                             prompt: config?.defaultIssuer ?? "https://hjem.skjold-lab.com", mono: true, width: nil)
+                             prompt: config?.defaultIssuer ?? "https://hjem.eksempel.no", mono: true, width: nil)
                 }
                 MacSettingsRow(title: "Klient-ID") {
                     MSAField(label: "Klient-ID", text: form.text("skjoldIdClientId"), prompt: "skjold_…", mono: true)

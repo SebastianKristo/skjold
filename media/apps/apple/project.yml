@@ -79,6 +79,7 @@ targets:
     platform: iOS
     sources:
       - path: Shared
+      - path: ../../../lab/apps/ios/SharedNet/SkjoldInstallasjon.swift
       - path: Resources
         # TVAssets.xcassets (tvOS-ikon og Top Shelf) hører bare til SkjoldTV.
         excludes: ["Fonts/**", "TVAssets.xcassets", "TVAssets.xcassets/**"]
@@ -101,9 +102,16 @@ targets:
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
         SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
+    entitlements:
+      path: Generated/SkjoldiOS.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)
+          - $(AppIdentifierPrefix)no.kristo.skjold.installasjon
     info:
       path: Generated/iOS-Info.plist
       properties:
+        SkjoldDomeneGruppe: $(AppIdentifierPrefix)no.kristo.skjold.installasjon
         # Kort navn under ikonet. PRODUCT_NAME (Skjold.app) og navnet i App Store er uendret.
         CFBundleDisplayName: Media
         CFBundleShortVersionString: $(MARKETING_VERSION)
