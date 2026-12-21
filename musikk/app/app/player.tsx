@@ -451,6 +451,11 @@ function PlayerBody() {
             inputRange: [koStopp, koStopp + 1], outputRange: [0, 1], extrapolateLeft: 'clamp',
           }) }],
         } : { backgroundColor: colors.bgDeep, paddingTop: insets.top + 6 }}>
+          {/* Når køen møter minispilleren, skal hjørnene vise samme flate som den. */}
+          {mobil && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, {
+            backgroundColor: colors.bgDeep,
+            opacity: overgang(0, 1, koStopp - 18, koStopp),
+          }]} />}
           {mobil ? (
             <Pressable onPress={tilSpiller} accessibilityRole="button" accessibilityLabel="Neste i kø, tilbake til spilleren"
               style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 14, backgroundColor: colors.surface, borderTopLeftRadius: 18, borderTopRightRadius: 18 }}>

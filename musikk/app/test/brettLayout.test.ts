@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lukkVedSveip, podkastKort, koOvergang, podkastOmslag, panelRom, androidFaneSti, androidLayout, faneVisning, quickGrid } from '../src/brettLayout.ts';
+import { miniSveip, podkastKort, koOvergang, podkastOmslag, panelRom, androidFaneSti, androidLayout, faneVisning, quickGrid } from '../src/brettLayout.ts';
 
 test('Fold viser to kompakte rader på innsiden og 3 × 3 på fronten', () => {
   for (const [width, columns] of [[320, 3], [411, 3], [599, 3], [600, 4], [750, 5], [832, 6], [899, 6]] as const) {
@@ -100,10 +100,14 @@ test('Podkastkort på Fold bruker innholdsbredden og beholder ytterskjermen', ()
   }
 });
 
-test('minispilleren lukkes med et langt eller raskt sveip til venstre', () => {
-  assert.equal(lukkVedSveip(-130, 10, 0, 360), true);
-  assert.equal(lukkVedSveip(-60, 2, -1, 540), true);
-  assert.equal(lukkVedSveip(-60, 2, 0, 360), false);
-  assert.equal(lukkVedSveip(160, 0, 1, 360), false);
-  assert.equal(lukkVedSveip(-150, 140, -1, 360), false);
+test('minispilleren viser Fjern ved halvt sveip og lukker ved helt sveip', () => {
+  for (const bredde of [320, 360, 540, 820]) {
+    assert.equal(miniSveip(-30, 0, bredde, false), 'lukk');
+    assert.equal(miniSveip(-bredde / 2, 8, bredde, false), 'vis');
+    assert.equal(miniSveip(-bredde * 0.8, 0, bredde, false), 'fjern');
+    assert.equal(miniSveip(45, 0, bredde, true), 'lukk');
+    assert.equal(miniSveip(-8, 3, bredde, true), 'vis');
+    assert.equal(miniSveip(-bredde, bredde, bredde, false), 'lukk');
+    assert.equal(miniSveip(-bredde * 0.7, 0, bredde, true), 'fjern');
+  }
 });

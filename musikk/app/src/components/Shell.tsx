@@ -298,7 +298,7 @@ function M3MiniPlayer() {
   if (!t) return null;
   const progress = st.durationSec ? Math.max(0, Math.min(1, st.positionSec / st.durationSec)) : 0;
   return (
-    <SveipbarMini key={t.id} style={flytendeBredde}>
+    <SveipbarMini key={t.id} style={[flytendeBredde, { marginBottom: 10 }]}>
       <View {...tomrom} style={s.m3Mini}>
         <Pressable style={s.miniMain} onPress={() => router.push('/player')} accessibilityRole="button" accessibilityLabel={`Åpne spiller: ${t.title}`}>
           <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={48} rounded={15} />
@@ -662,7 +662,7 @@ const s = StyleSheet.create({
   m3IconWrap: { width: 60, height: 32, alignItems: 'center', justifyContent: 'center' },
   m3Indicator: { borderRadius: 16, backgroundColor: fanefarger.markert },
   m3Bottom: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  m3Mini: { height: M3_MINI, marginBottom: 10, borderRadius: 24, backgroundColor: M3.container,
+  m3Mini: { height: M3_MINI, borderRadius: 24, backgroundColor: M3.container,
     flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, overflow: 'hidden', elevation: 6 },
   m3Kontroll: { height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 18 },
   m3Play: { marginLeft: 8, width: 52, borderTopRightRadius: 6, borderBottomRightRadius: 6, backgroundColor: M3.accent },
