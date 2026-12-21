@@ -982,9 +982,11 @@ function strataCard(B) {
   const bad = ['disabled', 'offline', 'unloaded'].includes(m.state);
   const fmt = n => Number.isFinite(n) ? n.toLocaleString('nb-NO', { maximumFractionDigits: 1 }) : '–';
   const status = label[m.state] ?? 'Sjekker …';
-  return sec('STRATA', row({ ic: 'chip', t: m.model || 'Strata', s: B.effective === 'strata' ? (m.vision ? 'Standard for tekst, bilder og kvitteringer' : 'Standard for tekst') : (m.vision ? 'Lokal modell med bildestøtte' : 'Lokal tekstmodell'),
+  const splash = m.model?.startsWith('qwen4-');
+  const engine = splash ? (m.active==='strata' ? 'Strata · reserve' : m.active==='starting' ? 'Bytter motor' : 'Splash') : 'Strata';
+  return sec(splash?'QWEN 4 · SPLASH':'STRATA', row({ ic: 'chip', t: m.model || 'Strata', s: splash ? 'Apple Vision først · Strata som automatisk reserve' : B.effective === 'strata' ? (m.vision ? 'Standard for tekst, bilder og kvitteringer' : 'Standard for tekst') : (m.vision ? 'Lokal modell med bildestøtte' : 'Lokal tekstmodell'),
     dot: bad ? 'bad' : m.state ? 'ok' : 'busy', right: btn('Oppdater', 'data-ac-strata') }) +
-    kpis([['STATUS', status, 'Strata', null, bad], ['RAM', fmt(m.ram), m.total ? 'av ' + fmt(m.total) + ' GiB på Mac' : 'GiB på Mac'],
+    kpis([['STATUS', status, engine, null, bad], ['RAM', fmt(m.ram), m.total ? 'av ' + fmt(m.total) + ' GiB på Mac' : 'GiB på Mac'],
       ['GPU-MINNE', fmt(m.gpu), 'GiB delt med RAM'], ['TOKEN/S', fmt(m.speed), 'Siste svar']]),
     { note: bad ? 'Sjekk STRATA_URL, forbindelsen og om modellen er lastet på Mac-en.' : '' });
 }
@@ -993,8 +995,8 @@ function svcTab(o) {
   const fin = o.scope === 'finans', admin = G.admin, B = G.backend;
   if (!fin) { need('r48'); need('o58'); need('v54'); need('v57'); need('tjn'); } else need('r48');
   const L = svcList(o);
-  const be = !fin && B ? sec('BACKEND', row({ ic: 'branch', t: 'Hvor AI-kallene går', s: B.effective === 'strata' ? 'Strata for chat, Glimt, søk og dagsbrief' : B.note || 'Automatisk = Open WebUI når adresse og nøkkel er satt, ellers Ollama direkte. Køen er felles.', sc: B.note ? 'warn' : '',
-    right: seg(B.strata?.configured || B.mode === 'strata' ? BE_SEG : BE_SEG.slice(1), B.mode ?? 'auto', (v) => `data-ac-bemode="${v}"`, 'Backend', !admin) + (B.mode === 'auto' ? vtxt(beName(B.effective)) : '') })) : '';
+  const be = !fin && B ? sec('BACKEND', row({ ic: 'branch', t: 'Hvor AI-kallene går', s: B.effective === 'strata' ? (G.strata?.model?.startsWith('qwen4-') ? 'Qwen 4 med Splash for tekst · Strata i reserve' : 'Strata for chat, Glimt, søk og dagsbrief') : B.note || 'Automatisk = Open WebUI når adresse og nøkkel er satt, ellers Ollama direkte. Køen er felles.', sc: B.note ? 'warn' : '',
+    right: seg(B.strata?.configured || B.mode === 'strata' ? (G.strata?.model?.startsWith('qwen4-') ? [['strata','Splash'],...BE_SEG.slice(1)] : BE_SEG) : BE_SEG.slice(1), B.mode ?? 'auto', (v) => `data-ac-bemode="${v}"`, 'Backend', !admin) + (B.mode === 'auto' ? vtxt(beName(B.effective)) : '') })) : '';
   const groups = [...new Set(L.map((x) => x.group))];
   return `${admin ? '' : '<p class="ac-note">Bare administrator kan endre adresser og nøkler. Du ser status og kan teste.</p>'}${be}${fin ? '' : strataCard(B)}
     ${groups.map((gname) => sec(gname, L.filter((x) => x.group === gname).map((x) => row({ ic: SVC_IC[x.id] ?? 'server', dot: x.dot, t: x.name, s: x.s, x: `svc.${x.id}`, hl: `ai-svc-${x.id}`, right: x.text ? stLine(x.dot, x.text) : '', panel: x.panel, attrs: `id="ac-svc-${x.id}"` })).join(''))).join('')}

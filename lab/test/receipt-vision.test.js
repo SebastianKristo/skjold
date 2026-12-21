@@ -30,3 +30,26 @@ test('bruk egen entydig historikk, ikke et tilfeldig enkeltkjøp', () => {
   assert.equal(categoryFromHistory('KIWI TEST',[row,row,{...row,category:'Klær'}]),null);
   assert.equal(categoryFromHistory('Annet sted',[row,row]),null);
 });
+
+import { printedDate, traceItems, suggestCategory } from '../server/finans/receipts/apple.js';
+test('Kassedato følger dag først ved klokkeslett og avviser konflikt og ugyldig dato',()=>{
+  assert.equal(printedDate(['Kvittering 76 04 07 26 11:09']), '2026-07-04');
+  assert.equal(printedDate(['21 08 26 15:22']), '2026-08-21');
+  assert.equal(printedDate(['Dato 31.02.2026']), null);
+  assert.equal(printedDate(['04 07 26 11:09','03 08 26 10:53']), null);
+  assert.equal(printedDate(['TLF 22 33 44 55']), null);
+});
+test('Varen må stå ved riktig beløp før totalen, også på delte linjer',()=>{
+  const rows=['2 LED LAMPE','A 39,95 79,90','TOTAL 79,90','Maling byttes ikke 79,90'];
+  const item={description:'LED LAMPE',amount:79.90};
+  assert.ok(traceItems(rows,[item]));
+  assert.ok(!traceItems(rows,[item,item]));
+  assert.ok(!traceItems(rows,[{...item,description:'Maling'}]));
+  assert.ok(!traceItems(rows,[{...item,amount:39.95}]));
+});
+test('Varene avgjør om et kjøp i en byggevarebutikk gjelder verktøy eller bolig',()=>{
+  const guess=description=>suggestCategory('test',{merchant:'Bygg',items:[{description}]},['Bolig','Verktøy og jernvare'],null,{prepare:()=>({all:()=>[]})});
+  assert.equal(guess('TRÄSKRUV TFT'),'Verktøy og jernvare');
+  assert.equal(guess('STICKPROPP JORDAD'),'Bolig');
+  assert.equal(guess('UKJENT VARE'),'');
+});

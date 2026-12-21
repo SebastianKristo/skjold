@@ -1,5 +1,25 @@
 // Skjoldlabs lokale grensesnitt mot Strata. Kun én eksplisitt LAN-klient.
 // Ingen innkommende URL, nøkkel eller modell får velge hvor data sendes.
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+let reading = false;
+async function recognize(req, res, signal) {
+  if (reading) return answer(res,503,{error:'Vision er opptatt'});
+  reading = true;
+  try {
+    const {image}=await readBody(req);
+    check(typeof image==='string' && image.length>0 && image.length<=12*1024*1024);
+    const input=Buffer.from(image,'base64');
+    check(input.toString('base64')===image);
+    const out=await new Promise((resolve,reject)=>{
+      const child=execFile(fileURLToPath(new URL('./receipt-vision',import.meta.url)),[],{timeout:12000,signal,maxBuffer:2*1024*1024},(err,stdout)=>err?reject(new Error('Vision feilet')):resolve(stdout));
+      child.stdin.on('error',()=>{});
+      child.stdin.end(input);
+    });
+    return answer(res,200,JSON.parse(out));
+  } finally { reading=false; }
+}
+import * as motor from './splash.mjs';
 import http from 'node:http';
 import { isIPv4 } from 'node:net';
 import { pathToFileURL } from 'node:url';
@@ -53,7 +73,7 @@ export function translate(body,chat) {
 
 // Den innebygde Strata-klienten bruker OpenAI-format direkte.
 export function nativeRequest(b) {
-  check(b.model===MODEL && b.stream===true);
+  check((b.model===MODEL || (motor.enabled() && b.model===motor.primary)) && b.stream===true);
   check(Array.isArray(b.messages) && b.messages.length>0 && b.messages.length<=512);
   let count = 0;
   function part(p) {
@@ -138,7 +158,8 @@ export function publicStatus(s) {
     last_timings: { predicted_per_second: loaded ? num(s.last_timings?.predicted_per_second) : null } };
 }
 
-async function readStatus() {
+const readStatus=()=>motor.status(strataStatus);
+async function strataStatus() {
   const r=await fetch(base+'/status',{redirect:'error',signal:AbortSignal.timeout(3000)});
   if (!r.ok) throw Error('Strata svarer ikke');
   return publicStatus(await r.json());
@@ -177,6 +198,14 @@ export function serialQueue(limit=3) {
 export function bridge(host,peer,port=11435) {
   check(peerAllowed(host,host)&&peerAllowed(peer,peer)&&host!==peer,'Velg to ulike private IPv4-adresser');
   const enter=serialQueue();
+  async function warm(){
+    if(!motor.enabled())return;
+    let release;
+    try{release=await enter(AbortSignal.timeout(100));await motor.warm();}
+    catch{}finally{release?.();}
+  }
+  setTimeout(warm,1000).unref();
+  setInterval(warm,60000).unref();
   const server=http.createServer(async(req,res)=>{
     let timer,leave;
     const start=Date.now(), ctrl=new AbortController();
@@ -185,12 +214,13 @@ export function bridge(host,peer,port=11435) {
       if(!peerAllowed(req.socket.remoteAddress,peer)||req.headers.host!==host+':'+port||req.headers.origin||req.headers.forwarded||req.headers['x-forwarded-for'])
         return answer(res,403,{error:'Ingen tilgang'});
       const path=req.url;
+      if(req.method==='POST' && path==='/v1/receipt-ocr')return await recognize(req,res,ctrl.signal);
       if(req.method==='GET' && path==='/v1/status')return answer(res,200,await readStatus());
       if(req.method==='GET' && ['/v1/models','/api/version','/api/ps','/api/tags'].includes(path)){
         const state=await readStatus();
         if(!state.loaded)return answer(res,503,{error:'Strata er ikke klar'});
-        if(path==='/v1/models')return answer(res,200,{object:'list',data:[{id:MODEL,object:'model',owned_by:'strata',vision:state.vision}]});
-        return answer(res,200,path==='/api/version'?{version:'Strata · Qwen 125B'}:{models:[model]});
+        if(path==='/v1/models')return answer(res,200,{object:'list',data:[{id:state.model,object:'model',owned_by:'strata',vision:state.vision}]});
+        return answer(res,200,path==='/api/version'?{version:motor.enabled()?'Splash · Qwen 4':'Strata · Qwen 125B'}:{models:[motor.enabled()?{name:state.model,model:state.model,details:{format:'gguf',family:'qwen4',parameter_size:'35B',quantization_level:'IQ4_XS'}}:model]});
       }
       if(req.method!=='POST'||!['/v1/chat/completions','/api/chat','/api/generate','/api/show'].includes(path))
         return answer(res,404,{error:'Ukjent Strata-rute.'});
@@ -214,13 +244,26 @@ export function bridge(host,peer,port=11435) {
         timer=setInterval(()=>{if(!res.writableNeedDrain)res.write('\n');},5000);
       }
       const signal=AbortSignal.any([ctrl.signal,AbortSignal.timeout(600000)]);
-      const result=await fetch(base+'/chat/completions',{method:'POST',redirect:'error',signal,
-        headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      const result=await motor.request(payload,signal,()=>fetch(base+'/chat/completions',{method:'POST',redirect:'error',signal,
+        headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}));
       if(!result.ok)throw Object.assign(Error('Strata avviste forespørselen'),{status:result.status===400?400:502});
       if(native){
         check(result.headers.get('content-type')?.includes('text/event-stream'),'Strata returnerte feil format');
         res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'});
-        for await(const bytes of result.body)if(!res.write(bytes))await once(res,'drain',{signal});
+        let first=0,buffer='';
+        const decoder=new TextDecoder();
+        for await(const bytes of result.body){
+          if(result.url.includes(':18084/')){
+            buffer+=decoder.decode(bytes,{stream:true});
+            const lines=buffer.split('\n');buffer=lines.pop();
+            for(const line of lines)if(line.startsWith('data:'))try{
+              const part=JSON.parse(line.slice(5));
+              if(part.choices?.[0]?.delta?.content)first||=Date.now();
+              if(first&&part.usage)motor.record(part.usage.completion_tokens,Date.now()-first);
+            }catch{}
+          }
+          if(!res.write(bytes))await once(res,'drain',{signal});
+        }
         return res.end();
       }
       let content='',thinking='',first=0;
@@ -229,8 +272,9 @@ export function bridge(host,peer,port=11435) {
         if(!stream){content+=item.content||'';thinking+=item.thinking||'';if(!item.done)continue;}
         const text=stream?item.content||'':content,thought=stream?item.thinking:thinking;
         const message={role:'assistant',content:text,...(thought?{thinking:thought}:{}),...(item.calls?.length?{tool_calls:item.calls}:{})};
-        const now=Date.now(),obj={model:MODEL,created_at:new Date(now).toISOString(),done:!!item.done,
+        const now=Date.now(),obj={model:result.url.includes(':18084/')?motor.primary:MODEL,created_at:new Date(now).toISOString(),done:!!item.done,
           ...(chat?{message}:{response:text,...(thought?{thinking:thought}:{})})};
+        if(item.done&&result.url.includes(':18084/'))motor.record(item.usage.completion_tokens,now-first);
         if(item.done)Object.assign(obj,{done_reason:item.finish==='length'?'length':'stop',prompt_eval_count:item.usage.prompt_tokens,
           eval_count:item.usage.completion_tokens,total_duration:(now-start)*1e6,prompt_eval_duration:(first-start)*1e6,eval_duration:(now-first)*1e6});
         if(!stream)return answer(res,200,obj);
@@ -244,7 +288,7 @@ export function bridge(host,peer,port=11435) {
       else if(res.headersSent)res.end(JSON.stringify({error})+'\n');
       else answer(res,e.status??502,{error});
     }finally{
-      clearInterval(timer);leave?.();
+      clearInterval(timer);if(leave)motor.finish();leave?.();
     }
   });
   server.on('connection',s=>{if(!peerAllowed(s.remoteAddress,peer))s.destroy();});
