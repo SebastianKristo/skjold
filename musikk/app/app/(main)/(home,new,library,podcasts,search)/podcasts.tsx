@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Keyboard, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { Animated, Keyboard, Platform, useWindowDimensions, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
 import { go } from '../../../src/nav';
 import { podcastPath } from '../../../src/components/Podcast';
@@ -10,20 +10,53 @@ import { Screen } from '../../../src/components/Screen';
 import { SearchField } from '../../../src/components/SearchField';
 import { Icon } from '../../../src/components/Icon';
 import { ContinueCard, EpisodeCard, ShowCard } from '../../../src/components/Podcast';
-import { useWindowDimensions } from 'react-native';
+import { AndroidTopBarVisible, useContentWidth } from '../../../src/components/Shell';
+import { podkastKort } from '../../../src/brettLayout';
 import { ErrorView, Loading, SectionHeader, T } from '../../../src/components/ui';
 import { colors, fonts } from '../../../src/theme';
 import { RadioView } from '../../../src/components/Radio';
 
-/** «Podkaster | Radio» øverst i fanen. */
-function Segment({ value, onChange }: { value: 'podkaster' | 'radio'; onChange: (v: 'podkaster' | 'radio') => void }) {
+const android = Platform.OS === 'android';
+
+function SokKnapp({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <View style={s.segment} accessibilityRole="tablist">
-      {(['podkaster', 'radio'] as const).map((v) => (
-        <Pressable key={v} onPress={() => onChange(v)} style={[s.segValg, value === v && s.segAktiv]} accessibilityRole="tab" accessibilityState={{ selected: value === v }}>
-          <T size={14} weight="semibold" color={value === v ? colors.bg : colors.text}>{v === 'podkaster' ? 'Podkaster' : 'Radio'}</T>
-        </Pressable>
-      ))}
+    <Pressable style={s.sok} accessibilityRole="button" accessibilityLabel={label} onPress={onPress}>
+      <Icon name="search" size={24} color="#371009" />
+    </Pressable>
+  );
+}
+
+function Segment({ value, onChange }: { value: 'podkaster' | 'radio'; onChange: (v: 'podkaster' | 'radio') => void }) {
+  const [bredde, setBredde] = useState(0);
+  const posisjon = useRef(new Animated.Value(value === 'radio' ? 1 : 0)).current;
+  useEffect(() => {
+    if (!android) return;
+    const flytt = Animated.spring(posisjon, {
+      toValue: value === 'radio' ? 1 : 0, damping: 22, stiffness: 260, useNativeDriver: true,
+    });
+    flytt.start();
+    return () => flytt.stop();
+  }, [value, posisjon]);
+
+  return (
+    <View style={[s.segment, android && s.androidSegment]} accessibilityRole="tablist">
+      {android && (
+        <Animated.View pointerEvents="none" style={[s.markor, { transform: [{ translateX:
+          posisjon.interpolate({ inputRange: [0, 1], outputRange: [0, bredde] }) }] }]} />
+      )}
+      {(['podkaster', 'radio'] as const).map((v) => {
+        const aktiv = value === v;
+        const farge = android ? (aktiv ? '#FFB4AA' : '#C5BEC0') : (aktiv ? colors.bg : colors.text);
+        return (
+          <Pressable key={v} onPress={() => onChange(v)}
+            onLayout={android && v === 'podkaster' ? e => setBredde(e.nativeEvent.layout.width) : undefined}
+            style={[s.segValg, android ? s.androidValg : aktiv && s.segAktiv]}
+            accessibilityRole="tab" accessibilityState={{ selected: aktiv }}>
+            {android && <Icon name={v === 'podkaster' ? 'mic' : 'radio'} size={19} color={farge} />}
+            <T size={14} weight={android && aktiv ? 'bold' : 'semibold'} color={farge}>{v === 'podkaster' ? 'Podkaster' : 'Radio'}</T>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -31,7 +64,10 @@ function Segment({ value, onChange }: { value: 'podkaster' | 'radio'; onChange: 
 /** Podkaster: det du følger, fortsett å lytte, nye episoder, søk og topplisten i Norge. */
 export default function Podcasts() {
   const wide = useIsWide();
-  const size = wide ? 180 : 140;
+  const rail = useContext(AndroidTopBarVisible);
+  const innhold = useContentWidth();
+  const { width } = useWindowDimensions();
+  const { cardW, contW, size } = podkastKort(rail ? innhold : width, rail, wide);
   const mine = useQuery(() => api.podcasts(), []);
   const top = useQuery(() => api.podcastTop('no'), []);
   const world = useQuery(() => api.podcastTop('us'), []);
@@ -39,9 +75,6 @@ export default function Podcasts() {
   const [focused, setFocused] = useState(false);
   // Søket ligger bak forstørrelsesglasset øverst (som Apple Podcasts har Hjem uten søkefelt).
   const [searching, setSearching] = useState(false);
-  const { width } = useWindowDimensions();
-  const cardW = Math.round(Math.min(wide ? 320 : width * 0.62, 340));
-  const contW = Math.round(Math.min(wide ? 420 : width - 56, 460));
   const dq = useDebounced(q.trim(), 250);
   const found = useQuery(() => (dq ? api.podcastSearch(dq) : Promise.resolve({ shows: [] })), [dq]);
   const d = mine.data;
@@ -51,11 +84,14 @@ export default function Podcasts() {
   const cell = gw ? (gw - 32 - 16 * (cols - 1)) / cols : size;
   const [del, setDel] = useState<'podkaster' | 'radio'>('podkaster');
 
+  const radioInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const sok = () => setSearching(v => !v || Boolean(q));
   if (del === 'radio') {
     return (
-      <Screen title="Radio">
+      <Screen title={android ? 'Media' : 'Radio'}
+        actions={android ? <SokKnapp label="Søk etter radiokanaler" onPress={() => radioInput.current?.focus()} /> : undefined}>
         <Segment value={del} onChange={setDel} />
-        <RadioView />
+        <RadioView inputRef={radioInput} />
       </Screen>
     );
   }
@@ -65,7 +101,8 @@ export default function Podcasts() {
       title="Media"
       onRefresh={() => { mine.reload(); top.reload(); world.reload(); }}
       refreshing={mine.loading && Boolean(d)}
-      items={[{ label: 'Søk etter podkaster', icon: 'search', sf: 'magnifyingglass', onPress: () => { setSearching((v) => !v || Boolean(q)); } }]}
+      actions={android ? <SokKnapp label="Søk etter podkaster" onPress={sok} /> : undefined}
+      items={android ? undefined : [{ label: 'Søk etter podkaster', icon: 'search', sf: 'magnifyingglass', onPress: sok }]}
     >
       <Segment value={del} onChange={setDel} />
       {searching || q ? <View style={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8 }}>
@@ -187,6 +224,10 @@ export default function Podcasts() {
 }
 
 const s = StyleSheet.create({
+  sok: { width: 48, height: 48, marginRight: 8, borderRadius: 24, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  androidSegment: { backgroundColor: '#232122', borderRadius: 25 },
+  androidValg: { height: 44, flexDirection: 'row', gap: 7, borderRadius: 22 },
+  markor: { position: 'absolute', top: 3, left: 3, right: '50%', height: 44, borderRadius: 22, backgroundColor: '#59332F' },
   segment: { flexDirection: 'row', marginHorizontal: 16, marginBottom: 10, padding: 3, borderRadius: 20, backgroundColor: colors.surface2 },
   segValg: { flex: 1, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   segAktiv: { backgroundColor: colors.text },

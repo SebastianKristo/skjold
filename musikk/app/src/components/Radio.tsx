@@ -100,7 +100,7 @@ export function KanalRad({ k, onPress, onMenu, aktiv }: { k: RadioKanal; onPress
 }
 
 /** Radio i Media-fanen: favoritt 1–4, søk, sjangre, norske kanaler og egne kanaler. */
-export function RadioView() {
+export function RadioView({ inputRef }: { inputRef: React.RefObject<React.ComponentRef<typeof TextInput> | null> }) {
   const [q, setQ] = useState('');
   const dq = useDebounced(q.trim(), 300);
   const [valg, setValg] = useState(0);
@@ -145,7 +145,7 @@ export function RadioView() {
     <View style={{ gap: 4 }}>
       <View style={s.topp}>
         <View style={{ flex: 1 }}>
-          <SearchField value={q} onChangeText={setQ} placeholder="Søk etter kanal, by eller sjanger" autoCapitalize="none" onCancel={q ? () => setQ('') : undefined} />
+          <SearchField inputRef={inputRef} value={q} onChangeText={setQ} placeholder="Søk etter kanal, by eller sjanger" autoCapitalize="none" onCancel={q ? () => setQ('') : undefined} />
         </View>
         <Pressable onPress={() => setNy((v) => !v)} style={s.pluss} accessibilityRole="button" accessibilityLabel="Legg til egen kanal">
           <Icon name={ny ? 'close' : 'plus'} size={20} />

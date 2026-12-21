@@ -66,3 +66,19 @@ export function koOvergang(bredde: number, hoyde: number, spillerHoyde: number, 
     skala: 48 / Math.max(1, storrelse),
   };
 }
+
+// På åpen Fold er bredden målt innenfor sidemenyen. Bruk plassen til flere kort.
+export function podkastKort(bredde: number, sidemeny: boolean, bred: boolean) {
+  if (!sidemeny) return {
+    cardW: Math.round(Math.min(bred ? 320 : bredde * 0.62, 340)),
+    contW: Math.round(Math.min(bred ? 420 : bredde - 56, 460)),
+    size: bred ? 180 : 140,
+  };
+  const plass = bredde - 32;
+  const kolonner = Math.max(2, Math.floor((plass + 14) / 222));
+  return {
+    cardW: Math.min(224, Math.floor((plass + 14) / kolonner) - 14),
+    contW: Math.max(304, Math.min(360, Math.floor((plass - 20) / 2))),
+    size: 140,
+  };
+}

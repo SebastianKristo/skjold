@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { koOvergang, podkastOmslag, panelRom, androidFaneSti, androidLayout, faneVisning, quickGrid } from '../src/brettLayout.ts';
+import { podkastKort, koOvergang, podkastOmslag, panelRom, androidFaneSti, androidLayout, faneVisning, quickGrid } from '../src/brettLayout.ts';
 
 test('Fold viser to kompakte rader på innsiden og 3 × 3 på fronten', () => {
   for (const [width, columns] of [[320, 3], [411, 3], [599, 3], [600, 4], [750, 5], [832, 6], [899, 6]] as const) {
@@ -78,5 +78,17 @@ test('Køovergangen lander i minispilleren på iPhone og Android', () => {
     assert.equal(w / 2 + k.x, 40);
     assert.ok(Math.abs(senter + k.y - k.slutt - 30) < 0.001);
     assert.ok(Math.abs(omslag * k.skala - 48) < 0.001);
+  }
+});
+
+test('Podkastkort på Fold bruker innholdsbredden og beholder ytterskjermen', () => {
+  assert.deepEqual(podkastKort(400, false, false), { cardW: 248, contW: 344, size: 140 });
+  assert.deepEqual(podkastKort(1200, false, true), { cardW: 320, contW: 420, size: 180 });
+  for (const width of [600, 750, 820, 1100]) {
+    const { contentWidth } = androidLayout(width, 820, 0, 0, false);
+    const { cardW, contW } = podkastKort(contentWidth, true, false);
+    assert.ok(cardW >= 208 && cardW <= 224);
+    assert.ok(cardW * 2 + 14 + 32 <= contentWidth);
+    assert.ok(contW <= 360);
   }
 });

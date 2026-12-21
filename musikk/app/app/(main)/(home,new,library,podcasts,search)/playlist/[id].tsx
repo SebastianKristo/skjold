@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { Pressable } from '../../../../src/components/Trykk';
 import { useLocalSearchParams } from 'expo-router';
 import { api } from '../../../../src/api';
@@ -36,6 +36,7 @@ export default function PlaylistScreen() {
   }, [p]);
   return (
     <TrackListScreen
+      back={Platform.OS !== 'web'}
       sortable
       loading={q.loading}
       error={q.error}
