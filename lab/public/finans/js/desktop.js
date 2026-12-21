@@ -1,3 +1,4 @@
+import { askWorkspace, modern, workspaceShell, bindWorkspace, refreshWorkspace, viewLink } from './arbeidsflate.js';
 // Økonomi (internt «FinansHub») på desktop. Alle sider tegnes fra S (core.js); hendelser fanges med delegering på roten.
 import { scrollMemory } from '/assets/js/scrollmem.js';
 import { appendChunks } from '/assets/js/lib/chunks.js';
@@ -214,10 +215,14 @@ function shell(content) {
   const aiOk = ai ? (prov === 'ollama' ? ai.ollama.ok : ai.gemini.ok) : null;
   const me = b.me ?? { name: st.name, role: 'admin' };
   const aiMode = !!u.aiMode;
+  if (modern) {
+    const navigation = navOrder().map(p => `<a href="#/${p}" ${p === navPage() ? 'aria-current="page"' : ''}>${icon(p,16)} ${esc(pageName(p))}${p === 'kv' && b.reviewCount ? `<b>${b.reviewCount}</b>` : ''}</a>`).join('');
+    return workspaceShell(subNav() + content, navigation) + modalHtml();
+  }
   return `<div class="app">
   <aside class="side" aria-label="Økonomi-meny">
     <div class="brand">${brandMark()}<div class="brand-t">Økonomi</div></div>
-    ${sideNav()}
+    ${viewLink()}${sideNav()}
     ${`<button type="button" class="ai-box a42" data-act="open-ai-set" title="Åpne AI-innstillinger"><div class="side-label" style="padding:0">AI-motor</div>
       <div style="display:flex;align-items:center;gap:8px;font-weight:600"><span class="ai-dot ${aiOk === null ? 'unk' : aiOk ? '' : 'off'}"></span>${prov === 'ollama' ? 'Ollama · lokalt' : 'Gemini · sky'}</div>
       <div class="note" style="font-size:12px">${prov === 'ollama' ? `${esc(st.ollamaModel)} · kvitteringer leses lokalt` : `${esc(st.geminiModel)} · kvitteringer leses lokalt`}${aiOk === false ? ' · <span class="neg">ikke tilgjengelig</span>' : ''}</div></button>`}
@@ -326,6 +331,7 @@ const paper = (r) => `<span class="paper${r.thumb ? ' img' : ''}" style="${r.thu
 const pctOf = (s) => (s.budgetTotal ? Math.min(1, s.budgetUsed / s.budgetTotal) : 0);
 
 function overview() {
+  if (modern) return '';
   const s = S.summary;
   if (!s) return skel(400);
   const st = S.boot.settings;
@@ -996,6 +1002,23 @@ function morph87(a, b) {
   if (a.nodeName === 'SELECT' && a.value !== b.value) a.value = b.value;
 }
 export function paintShell87(el, html) {
+  const current = modern && el.querySelector(':scope > .sf-app');
+  if (current) {
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    const fresh = template.content.firstElementChild;
+    const oldHeader = current.querySelector('header');
+    const header = fresh.querySelector('header');
+    const quick = oldHeader.querySelector('[data-sf-search] input');
+    header.querySelector('[data-sf-search] input').value = quick.value;
+    morph87(oldHeader, header);
+    current.dataset.dark = fresh.dataset.dark;
+    current.querySelector('main').replaceWith(fresh.querySelector('main'));
+    while (current.nextSibling) current.nextSibling.remove();
+    fresh.remove();
+    el.append(template.content);
+    return;
+  }
   const app = el.firstElementChild?.classList.contains('app') ? el.firstElementChild : null;
   const tpl = document.createElement('template');
   if (app) tpl.innerHTML = html;
@@ -1064,7 +1087,7 @@ const LOADERS = { ov: [loadSummary], tx: [loadTx, loadTxFolders], ai: [loadAiPag
 // ISO2: alle roller har hele FinansHub (eget regnskap per bruker).
 const allowed = () => true;
 export async function load(page = u.page) {
-  try { await Promise.all([loadLayout(), ...LOADERS[page].map((f) => f())]); } catch (e) { toast(e.message); }
+  try { await Promise.all([modern && refreshWorkspace(), loadLayout(), ...LOADERS[page].map((f) => f())]); } catch (e) { toast(e.message); }
   if (page === 'inn' && u.setTab === 'mobil') S.tokens = await api('/tokens').catch(() => []);
   if (page === 'inn' && u.setTab === 'data') await loadBackup().catch((e) => toast(e.message));
   if (page === 'inn' && u.setTab === 'data' && canSrv()) await loadReceiptMigration();
@@ -1096,6 +1119,8 @@ export function route() {
   let p = location.hash.replace(/^#\/?/, '').split('?')[0].split('/')[0];
   // Prompt 30: #/kv?rc=<id>&hl=tomat eller #/tx?tx=<id>&hl=tomat åpner med markering av søkeordet i kvitteringen.
   const hq = new URLSearchParams(location.hash.split('?')[1] ?? '');
+  if (modern && p === 'kv' && hq.get('rc')) u.selRc = hq.get('rc');
+  if (modern && p === 'tx' && /^\d+$/.test(hq.get('tx'))) u.sel = Number(hq.get('tx'));
   if (hq.get('hl')) { u.hl = hq.get('hl'); u.hlOff = false; u.hlFocus = true; if (hq.get('rc')) { u.selRc = hq.get('rc'); u.hlRc = hq.get('rc'); } if (hq.get('tx')) u.sel = +hq.get('tx'); }
   // Matplan er en Homelab-fane; gamle lenker til FinansHub-siden sendes dit.
   if (p === 'mat') { location.replace('/#/matplan'); return; }
@@ -1173,6 +1198,7 @@ function paintAiJob() {
 }
 async function askAi(text, force = false) {
   const qText = String(text ?? '').trim();
+  if (modern) return askWorkspace(qText);
   const run = ++aiRun;
   u.aiDraft = qText;
   u.aiCtl?.abort();
@@ -1278,6 +1304,7 @@ const bankText = (b) => [`Dato: ${b.bookingDate ?? ''}`, b.valueDate ? `Rentedat
   b.account ? `Konto: ${b.account}${b.bank ? ' (' + b.bank + ')' : ''}` : null, b.archiveReference ? `Arkivref.: ${b.archiveReference}` : null].filter(Boolean).join('\n');
 
 export function bind() {
+  if (modern) bindWorkspace(root());
   bindSearchFields(); bindSuggest();
   const el = root();
   // ✕ i søkefeltet: tøm søket og vis alle transaksjoner igjen (prompt 27). Fokus beholdes.
@@ -1413,7 +1440,14 @@ export function bind() {
       case 'del-rec': await api(`/recurring/${u.add.id}`, { method: 'DELETE' }); u.add = null; await loadRecurring(); return render();
       case 'add-cat': await api('/categories', { method: 'POST', json: { name: `Ny kategori ${cats().length + 1}`, color: '#8FD3FF' } }); await loadBoot(); return render();
       case 'add-rule': { const c = cats('expense')[0]; await api('/rules', { method: 'POST', json: { pattern: 'BUTIKK*', categoryId: c.id } }); await loadBoot(); return render(); }
-      case 'apply-rules': { const r = await api('/rules/apply', { method: 'POST' }); u.msg.rules = `${r.updated} transaksjoner fikk kategori.`; return render(); }
+      case 'apply-rules': {
+        const { count } = await api('/rules/apply?preview=1', { method: 'POST' });
+        if (!count) { u.msg.rules = 'Ingen ukategoriserte transaksjoner passer til reglene.'; return render(); }
+        if (!confirm(`Bruke reglene på ${count} ukategoriserte transaksjoner på tvers av alle dine kontoer? Manuelle kategorier beholdes.`)) return;
+        const r = await api('/rules/apply?count=' + count, { method: 'POST' });
+        u.msg.rules = `${r.updated} transaksjoner fikk kategori.`;
+        return render();
+      }
       case 'test-ai': {
         u.msg.ai = 'Tester …'; render(); await loadAi();
         const a = S.ai, st = S.boot.settings;

@@ -1,0 +1,464 @@
+.sf-switch {
+  display: inline-block;
+  padding: 0.65rem;
+  color: inherit;
+  text-decoration: underline;
+  font-size: 0.85rem;
+}
+html[data-ui='desktop'] body:has(.sf-app) {
+  background: #f4f7fc;
+  overflow: auto;
+}
+.sf-app {
+  --paper: #fff;
+  --ink: #101b35;
+  --soft: #546481;
+  --rule: #e4eaf3;
+  --hot: #db451d;
+  --text: var(--ink);
+  --muted: var(--soft);
+  --surf: var(--paper);
+  --line: var(--rule);
+  --acc: var(--hot);
+  --inner: #f3f6fc;
+  color: var(--ink);
+  background: #f4f7fc;
+  min-height: 100vh;
+  font:
+    500 15px/1.45 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.sf-app[data-dark='true'] {
+  --ink: #f1f5ff;
+  --paper: #1b2130;
+  --soft: #bcc8da;
+  --rule: #333b4e;
+  --hot: #ff946a;
+  --inner: #232a39;
+  background: #10141f;
+  color-scheme: dark;
+}
+.sf-app :is(a, button, select, input) {
+  font: inherit;
+  color: inherit;
+}
+.sf-app :focus-visible {
+  outline: 3px solid #398bfa;
+  outline-offset: 2px;
+}
+.sf-app > header {
+  border-bottom: 1px solid var(--rule);
+  padding: 18px 0 12px;
+}
+.sf-app :is(.sf-top, header > nav),
+.sf-app > main {
+  width: 94%;
+  max-width: 1440px;
+  margin: auto;
+}
+.sf-top,
+.sf-app > header nav,
+.sf-title,
+.sf-intro,
+.sf-row,
+.sf-find,
+.sf-cats,
+.sf-cats > div > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sf-app .sf-brand {
+  margin-right: auto;
+  font-size: 1.45rem;
+  font-weight: 780;
+  letter-spacing: -1px;
+  white-space: nowrap;
+}
+.sf-brand em,
+.sf-grid h2 a {
+  font-style: normal;
+  color: var(--hot);
+}
+.sf-app .sf-top > :not(.sf-brand),
+.sf-app select,
+.sf-intro button,
+.sf-find,
+.sf-app > header nav a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--rule);
+  border-radius: 30px;
+  background: var(--paper);
+  padding: 10px 16px;
+  min-height: 42px;
+  white-space: nowrap;
+  font-size: 0.87rem;
+  font-weight: 600;
+}
+.sf-app .sf-top .sf-new {
+  color: white;
+  background: #db481f;
+}
+.sf-app .sf-top .sf-avatar {
+  width: 42px;
+  padding: 0;
+  overflow: hidden;
+}
+.sf-avatar img {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.sf-find input,
+.sf-find button {
+  border: 0;
+  background: none;
+  min-width: 0;
+  padding: 0;
+}
+.sf-find input {
+  width: 100%;
+  flex: 1;
+}
+.sf-top .sf-find {
+  width: clamp(140px, 17vw, 240px);
+}
+.sf-app > header nav {
+  overflow: auto;
+  gap: 3px;
+  margin-top: 14px;
+  padding-bottom: 4px;
+}
+.sf-app > header nav a {
+  background: none;
+  border: 0;
+  color: var(--soft);
+  padding: 10px 12px;
+}
+.sf-app > header nav a:is(:hover, [aria-current]) {
+  color: var(--paper);
+  background: var(--ink);
+}
+.sf-app > header nav b {
+  background: coral;
+  color: #171d30;
+  padding: 1px 6px;
+  border-radius: 50%;
+}
+.sf-app > main {
+  padding: 26px 0 50px;
+  min-width: 0;
+}
+.sf-app [data-sf-scope] {
+  float: right;
+  margin-left: 10px;
+  max-width: 44%;
+}
+.sf-intro {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+}
+.sf-intro h1,
+.sf-app .sf-num {
+  font: 720 clamp(24px, 2.5vw, 36px)/1.2 system-ui;
+  letter-spacing: -1.3px;
+  color: inherit;
+  margin: 0;
+}
+.sf-grid,
+.sf-grid > div,
+.sf-tiles {
+  display: grid;
+  align-items: start;
+  gap: 18px;
+  min-width: 0;
+}
+.sf-grid {
+  grid-template-columns: minmax(0, 1.8fr) minmax(320px, 1fr);
+  clear: both;
+}
+.sf-grid > div {
+  grid-auto-rows: auto;
+}
+.sf-grid section,
+#sf-results,
+.sf-tiles a {
+  border-radius: 26px;
+  background: var(--paper);
+  padding: 24px;
+  box-shadow: 0 4px 20px #22395904;
+  min-width: 0;
+}
+.sf-grid h2 {
+  font: 700 19px/1.4 system-ui;
+  letter-spacing: -0.55px;
+  margin: 0 0 16px;
+  color: inherit;
+}
+.sf-grid h2 a {
+  float: right;
+  font-size: 14px;
+  letter-spacing: 0;
+}
+.sf-title {
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.sf-title h2 {
+  margin: 0;
+}
+.sf-app small {
+  display: block;
+  font-size: 13px;
+  color: var(--soft);
+}
+.sf-bars {
+  display: flex;
+  gap: 2%;
+  height: 134px;
+  margin: 12px 0 0;
+}
+.sf-bars button {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  color: var(--soft);
+  font-size: 12px;
+}
+.sf-bars i {
+  width: 86%;
+  max-width: 70px;
+  background: #ff8d65;
+  border-radius: 12px;
+}
+.sf-bars button:is(:hover, :focus) i {
+  background: var(--hot);
+}
+.sf-tiles {
+  grid-template-columns: 1fr 1fr;
+  color: #101b35;
+}
+.sf-tiles a {
+  background: #e4defe;
+  border-radius: 21px;
+  padding: 20px;
+}
+.sf-tiles a + a {
+  background: #daeffa;
+}
+.sf-tiles b {
+  display: block;
+  font-size: clamp(16px, 1.55vw, 23px);
+  letter-spacing: -0.6px;
+  margin-top: 9px;
+}
+.sf-grid .sf-glimt {
+  color: white;
+  background: radial-gradient(ellipse at 100% 110%, #b84421, transparent 62%), #212026;
+}
+.sf-glimt .sf-find {
+  background: #ffffff19;
+  border: none;
+  width: 100%;
+  padding: 7px 8px 7px 18px;
+}
+.sf-glimt input::placeholder {
+  color: #ddd;
+}
+.sf-glimt button {
+  color: white;
+  background: #db481f;
+  border: 1px solid #fec5b3;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  font-size: 21px;
+}
+.sf-row {
+  border-top: 1px solid var(--rule);
+  padding: 15px 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.sf-row strong {
+  flex: 1;
+  min-width: 0;
+}
+.sf-row > span {
+  color: var(--soft);
+  font-size: 13px;
+}
+.sf-row > b {
+  white-space: nowrap;
+}
+.sf-cats > div + div {
+  flex: 1;
+  min-width: 0;
+}
+.sf-cats > div > div {
+  font-size: 13px;
+  gap: 5px;
+  padding: 5px 0;
+  overflow-wrap: anywhere;
+}
+.sf-cats i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.sf-cats b {
+  margin-left: auto;
+}
+.sf-ring {
+  width: 32%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.sf-ring b {
+  width: 72%;
+  aspect-ratio: 1;
+  background: var(--paper);
+  margin: 0;
+  border-radius: 50%;
+  display: grid;
+  align-content: center;
+  text-align: center;
+  font-size: 22px;
+}
+#sf-results {
+  clear: both;
+  margin-bottom: 20px;
+  max-height: 55vh;
+  overflow: auto;
+}
+#sf-results button {
+  float: right;
+}
+.sf-app > main:has(> .sf-grid) footer {
+  margin-top: 1rem;
+}
+.sf-app > main:not(:has(.sf-grid)) > [data-sf-scope] {
+  float: none;
+  margin: 0 0 15px;
+}
+@media (max-width: 900px) {
+  .sf-grid {
+    grid-template-columns: 1fr;
+  }
+  .sf-top {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .sf-app .sf-top .sf-find {
+    order: 5;
+    width: 100%;
+  }
+  .sf-app .sf-top > :not(.sf-brand) {
+    padding: 8px;
+  }
+  .sf-app .sf-brand {
+    font-size: 18px;
+  }
+  .sf-app [data-sf-scope] {
+    float: none;
+    margin: 0 0 12px;
+    max-width: 100%;
+  }
+  .sf-grid section,
+  .sf-tiles a {
+    padding: 16px;
+  }
+  .sf-grid,
+  .sf-grid > div,
+  .sf-tiles {
+    gap: 12px;
+  }
+  .sf-row {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .sf-row strong {
+    min-width: 75px;
+  }
+  .sf-app .sf-row > span:nth-last-child(2) {
+    max-width: 28%;
+  }
+  .sf-app > main {
+    overflow-x: auto;
+  }
+}
+@media (max-width: 520px) {
+  .sf-app .sf-top .sf-new {
+    order: 4;
+    width: 100%;
+  }
+  .sf-intro h1 {
+    font-size: 22px;
+  }
+  .sf-app .sf-tiles a {
+    font-size: 13px;
+    min-height: 100%;
+  }
+  .sf-bars {
+    gap: 1%;
+  }
+  .sf-row > span:nth-last-child(2) {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf-app * {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+.sf-mark {
+  display: inline-grid;
+  place-items: center;
+  background: linear-gradient(150deg, #ffebc3, #ff754e);
+  color: #572715;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  vertical-align: middle;
+}
+.sf-row img {
+  object-fit: contain;
+}
+.sf-app > header nav {
+  margin-top: 12px;
+}
+.sf-app .sf-find input::placeholder {
+  opacity: 1;
+}
+@media (max-width: 710px) {
+  .sf-grid > div {
+    display: contents;
+  }
+  .sf-grid > div:first-child > section:first-child {
+    order: -4;
+  }
+  .sf-tiles {
+    order: -3;
+  }
+  .sf-glimt {
+    order: -2;
+  }
+}
