@@ -45,6 +45,8 @@ Skriv kort, på bokmål, og bare om ting som finnes.
 
 ## Nyheter som er lagt inn
 
+- `drive-medievisning` (18.12.2026) gir web og mobil samme oppsett for bilder og videoer som i Skjold Bilder. Roter og speilvend påvirker bare visningen. «Last ned original» henter den uendrede filen.
+
 - `drive-laaste-mapper` (13.12.2026): låste mapper med eget passord.
   - Tegningen `laast-mappe` er en mappe med et gyllent skjold og en hengelås. Den ligger i `web/src/nyheter/tegninger.ts` og `app/src/core/nyhetstegninger.ts`.
   - Web (`web/src/nyheter/drive.ts`, `web`) og appen (`app/src/nyheter.ts`, som nevner Face ID, Touch ID og fingeravtrykk).

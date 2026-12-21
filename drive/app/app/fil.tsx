@@ -5,6 +5,8 @@ import { seen, sendTo, toggleStar } from '../src/actions';
 import { åpneDelArk } from '../src/components/DelArk';
 import { showActions } from '../src/components/EntrySheet';
 import { api } from '../src/api';
+import { Medievisning } from '../src/components/Medievisning';
+import { erMedium } from '../src/core/medievisning';
 import { Preview } from '../src/components/Preview';
 import { ErrorView, IconButton, Loading, T } from '../src/components/ui';
 import { formatBytes, formatDate } from '../src/core/format';
@@ -30,6 +32,7 @@ export default function FileScreen() {
   // Filer på en ekstern disk (`disk:<id>:<sti>`) kan forhåndsvises og lastes ned, men ikke stjernemerkes eller deles.
   const mine = e && !e.id.startsWith('disk:') ? !e.owner || e.owner.id === api.user?.id : false;
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  if (e && erMedium(e)) return <Medievisning key={e.id} start={e} lukk={close} />;
   return (
     <View style={{ flex: 1, backgroundColor: colors.bgDeep }}>
       <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 8, paddingBottom: 6, flexDirection: 'row', alignItems: 'center', gap: 2, borderBottomWidth: 1, borderBottomColor: colors.line, backgroundColor: colors.bg }}>

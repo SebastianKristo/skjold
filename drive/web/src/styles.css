@@ -196,7 +196,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--aksent); }
 .vis-detaljer small { color: #8b8b86; font: 11.5px/1.5 'IBM Plex Mono', monospace; white-space: pre-wrap; }
 .vis-detaljer a { color: #f0c46a; }
 .visning-info .knapp { align-self: flex-start; background: #1b1b1d; border-color: #2a2a2d; color: #f2f2ee; margin-top: 6px; }
-@media (max-width: 900px) {
+@media (max-width: 899px) {
   .visning { flex-direction: column; }
   .visning-scene { padding: 72px 8px 16px; }
   .visning .visning-pil { display: none; }
@@ -204,6 +204,43 @@ input:focus, select:focus, textarea:focus { border-color: var(--aksent); }
   .visning-info { width: auto; flex: none; max-height: 48vh; border-left: 0; border-top: 1px solid #232325; border-radius: 18px 18px 0 0; }
   .verktoyrad .kapsel { height: 48px; }
   .vkn { width: 38px; height: 38px; }
+}
+
+
+/* Samme plassering som i Bilder. Hold videokontrollene over filmstripen på telefonen. */
+.visning-scene { container-type: size; }
+.visning :focus-visible { outline: 2px solid #f0c46a; outline-offset: 2px; }
+.vis-bak { position: absolute; inset: 0; z-index: 3; background: transparent; border: 0; }
+.vis-meny { position: absolute; top: 76px; right: 16px; z-index: 4; width: min(270px, 90%); padding: 8px; border-radius: 22px; background-color: rgba(25,25,27,.92); max-height: calc(100% - 84px); overflow: auto; }
+.vis-meny strong { display: block; padding: 10px 12px; font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.vis-meny :is(button,a), .vis-rediger button { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; background: transparent; border: 0; border-radius: 16px; color: #fff; font: inherit; font-size: 14px; cursor: pointer; text-decoration: none; }
+.vis-meny :is(button,a) { width: 100%; }
+.vis-meny :is(button,a):hover, .vis-rediger button:hover, .vis-rediger button[aria-pressed=true] { background: #ffffff20; }
+.vis-rediger { position: absolute; bottom: max(10px, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 6px; color: #ccc; }
+.vis-rediger .glass, .vis-bunn .glass:not(.rund) { display: flex; align-items: center; border-radius: 26px; padding: 2px; }
+.visning.redigerer .visning-scene { padding-bottom: 94px; }
+.visning:not(.telefon) video { margin-bottom: 68px; max-height: calc(100% - 68px); }
+.vis-dato { display: grid; gap: 1px; min-height: 46px; padding: 4px 16px; border-radius: 26px; place-content: center; font-size: 13px; font-weight: 600; }
+.vis-dato small { font-size: 11px; font-weight: 400; opacity: .85; }
+.vis-bunn { position: absolute; bottom: max(10px, env(safe-area-inset-bottom)); left: 12px; right: 12px; display: flex; align-items: center; justify-content: space-between; }
+.telefon .visning-topp { top: max(10px, env(safe-area-inset-top)); left: 12px; right: 12px; align-items: center; }
+.telefon .visning-scene { padding: calc(62px + env(safe-area-inset-top)) 0 calc(70px + env(safe-area-inset-bottom)); }
+.telefon.med-stripe .visning-scene { padding-bottom: calc(128px + env(safe-area-inset-bottom)); }
+.telefon.med-info .visning-scene { padding-bottom: 6px; }
+.telefon .vkn { width: 44px; height: 44px; }
+.telefon .filmstripe { bottom: max(68px, calc(56px + env(safe-area-inset-bottom))); gap: 4px; padding: 2px 12px; }
+.telefon .filmstripe button { width: 50px; height: 50px; }
+@media (max-height: 440px) {
+  .telefon .filmstripe { display: none; }
+  .telefon.med-stripe .visning-scene { padding-bottom: 64px; }
+  .telefon .visning-info { max-height: 41vh; }
+  .telefon .visning-pil { display: grid; }
+}
+@media (max-width: 370px) {
+  .vis-rediger button { padding: 0 8px; font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .visning .visning-bilde, .visning .filmstripe, .visning .filmstripe button { transition: none; animation: none; }
 }
 
 /* ---------- del, versjoner, flytt ---------- */
