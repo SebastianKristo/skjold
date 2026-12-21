@@ -333,7 +333,7 @@ function TopSearchBar() {
   const [focus, setFocus] = useState(false);
   const sidebarOpen = useSidebarOpen();
   const { width } = useWindowDimensions();
-  const kompakt = Platform.OS === 'web' && path === '/settings' && width < 1280;
+  const kompakt = Platform.OS === 'web' && width < 1360;
   useEffect(() => {
     currentIcon().then(setIcon);
   }, []);
@@ -378,7 +378,7 @@ function TopSearchBar() {
             onBlur={() => setFocus(false)}
             placeholder={kompakt ? "Søk" : "Hva vil du høre på?"}
             placeholderTextColor={colors.textFaint}
-            style={[s.topInput, kompakt && { minWidth: 0 }]}
+            style={s.topInput}
             accessibilityLabel="Søk"
           />
           {q ? (
@@ -620,16 +620,16 @@ export function MiniPlayer({ wide }: { wide?: boolean }) {
 const s = StyleSheet.create({
   top: { height: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 12 },
   topBrand: { flexDirection: 'row', alignItems: 'center', gap: 8, width: 220 },
-  topCenter: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  topCenter: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   topRound: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   topRoundOn: { backgroundColor: colors.surface2 },
   topNav: { flexDirection: 'row', alignItems: 'center', height: 52, padding: 5, borderRadius: 26, backgroundColor: colors.bgDeep, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.1)' },
   topNavItem: { height: 42, paddingHorizontal: 18, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   topNavOn: { backgroundColor: colors.accent },
   topNavHover: { backgroundColor: 'rgba(255,255,255,0.08)' },
-  topField: { flex: 1, maxWidth: 440, height: 48, borderRadius: 24, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, borderWidth: 1, borderColor: 'transparent' },
+  topField: { flex: 1, minWidth: 0, maxWidth: 440, height: 48, borderRadius: 24, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, borderWidth: 1, borderColor: 'transparent' },
   topFieldOn: { borderColor: 'rgba(255,255,255,0.35)', backgroundColor: colors.surface2 },
-  topInput: { flex: 1, height: '100%', color: colors.text, fontFamily: fonts.semibold, fontSize: 15, outlineStyle: 'none' } as never,
+  topInput: { flex: 1, minWidth: 0, height: '100%', color: colors.text, fontFamily: fonts.semibold, fontSize: 15, outlineStyle: 'none' } as never,
   topDivider: { width: 1, height: 24, backgroundColor: 'rgba(255,255,255,0.18)' },
   topRight: { width: 220, alignItems: 'flex-end' },
   sidebar: { width: 320, gap: 8, paddingBottom: 8 },

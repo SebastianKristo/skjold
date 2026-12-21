@@ -96,3 +96,13 @@ export function miniSveip(dx: number, dy: number, bredde: number, aapen: boolean
   if (-dx >= 64 && avstand >= bredde * 0.68) return 'fjern';
   return avstand >= FJERN_BREDDE / 2 ? 'vis' : 'lukk';
 }
+
+// Bredden er det som står igjen etter biblioteket og margene rundt spillerkortet.
+export function nettspillerLayout(bredde: number, hoyderom: number) {
+  const kant = bredde < 820 ? 16 : 40;
+  const mellom = bredde < 820 ? 16 : 48;
+  const plass = bredde - 2 * kant - mellom;
+  const ko = Math.min(460, Math.max(300, Math.round(plass * 0.54)));
+  const omslag = Math.min(plass - ko, Math.max(96, hoyderom), 640);
+  return { kant, mellom, ko, omslag };
+}

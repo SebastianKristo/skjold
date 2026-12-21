@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { miniSveip, podkastKort, koOvergang, podkastOmslag, panelRom, androidFaneSti, androidLayout, faneVisning, quickGrid } from '../src/brettLayout.ts';
+import { nettspillerLayout, miniSveip, podkastKort, koOvergang, podkastOmslag, panelRom, androidFaneSti, androidLayout, faneVisning, quickGrid } from '../src/brettLayout.ts';
 
 test('Fold viser to kompakte rader på innsiden og 3 × 3 på fronten', () => {
   for (const [width, columns] of [[320, 3], [411, 3], [599, 3], [600, 4], [750, 5], [832, 6], [899, 6]] as const) {
@@ -109,5 +109,17 @@ test('minispilleren viser Fjern ved halvt sveip og lukker ved helt sveip', () =>
     assert.equal(miniSveip(-8, 3, bredde, true), 'vis');
     assert.equal(miniSveip(-bredde, bredde, bredde, false), 'lukk');
     assert.equal(miniSveip(-bredde * 0.7, 0, bredde, true), 'fjern');
+  }
+});
+
+test('Nettspilleren har plass til både omslag og kø med åpent eller lukket bibliotek', () => {
+  for (const vindu of [900, 905, 1024, 1164, 1280, 1360, 1512, 1920]) {
+    for (const side of [344, 16]) {
+      const bredde = vindu - side;
+      const { kant, mellom, ko, omslag } = nettspillerLayout(bredde, 490);
+      assert.ok(ko >= 300 && ko <= 460);
+      assert.ok(omslag >= 200 && omslag <= 490);
+      assert.ok(2 * kant + mellom + ko + omslag <= bredde);
+    }
   }
 });
