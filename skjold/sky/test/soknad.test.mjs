@@ -6,7 +6,16 @@ const sok = (mf, epost, origin = B) => mf.dispatchFetch(B + "/api/inn/soknad", {
 test("Søknad gir ingen tilgang før eieren velger rolle og tjenester", async t => {
   const mf = lagMiniflare({bindings:{KONTOSOKNADER:"1", OWNER_EMAILS:eier}});
   t.after(() => mf.dispose());
-  assert.match(await (await mf.dispatchFetch(B+"/inn?soknad=1")).text(), /data-start="soknad"/);
+  const side = await (await mf.dispatchFetch(B+"/inn?soknad=1")).text();
+  assert.match(side, /data-start="soknad"/);
+  for (const id of ["start", "metode", "meny", "qr", "passord"]) {
+    const del = side.split('<div id="' + id + '"')[1].split(/<(?:form|div) id="(?:metode|qr|pf|hjelp|soknad)"/)[0];
+    assert.match(del, /Har du ikke konto.*data-side="soknad"/);
+  }
+  assert.match(side, /Skyv for å sende/);
+  assert.match(side, /type="submit" id="sendSoknad"/);
+  const meny = side.split('<div id="meny"')[1].split('<div id="qr"')[0];
+  assert.doesNotMatch(meny, /Jeg har ikke fått koden|Slik får du nytt passord/);
   const les = async () => (await api(mf,"GET",sti,eier)).data.liste;
   assert.equal((await sok(mf,ny,"https://andre.test")).status,403);
   assert.equal((await sok(mf,ny)).status,200);
