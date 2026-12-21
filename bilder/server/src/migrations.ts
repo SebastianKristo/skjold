@@ -612,4 +612,17 @@ CREATE TABLE asset_ocr (
 );
 `,
   },
+  {
+    version: 21,
+    sql: `
+CREATE TABLE skykopier (
+  plan uuid NOT NULL,
+  asset_id uuid NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  checksum text NOT NULL,
+  kopiert timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (plan, asset_id)
+);
+CREATE INDEX skykopier_asset ON skykopier(asset_id);
+`,
+  },
 ];

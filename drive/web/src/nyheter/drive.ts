@@ -14,6 +14,13 @@ import { TEGNINGER } from './tegninger';
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'drive-medievisning',
+    tittel: 'Bilder og videoer i Drive',
+    tekst: 'Bla med filmstripen og åpne Info for å se detaljer om filen. Under Rediger visning kan du rotere og speilvende bilder uten å endre originalen.',
+    illustrasjon: 'bevegelse',
+    plattformer: ['web'],
+  },
+  {
     id: 'drive-appvelger-favoritter',
     tittel: 'Favoritter i appvelgeren',
     tekst: 'Øverst i appvelgeren (rutenettet med Skjold-tjenestene) står nå «Favoritter» i et eget, varmt panel. Trykk på blyanten for å velge: trykk for å fjerne eller legge til, og flytt med pilene eller dra. Resten av tjenestene står under. Torden, Huske og Konto har fått sine egne ikoner.',

@@ -38,12 +38,13 @@ enum TVDagRegning {
 
     /// De fire bolkene på seks timer. Bolker uten timer er med ikke.
     static func bolker(_ timer: [WeatherFull.Hour]) -> [TVDagRad] {
-        let etiketter: [String] = ["00–06", "06–12", "12–18", "18–00"]
         var rader: [TVDagRad] = []
         for b in 0..<4 {
             let del: [WeatherFull.Hour] = timer.filter { $0.hourInt / 6 == b }
-            if del.isEmpty { continue }
-            if let r = rad(del, id: "bolk-\(b)", etikett: etiketter[b]) {
+            guard let forste = del.map(\.hourInt).min(), let siste = del.map(\.hourInt).max() else { continue }
+            // I dag kan de første timene i bolken ha passert. Vis bare perioden tallene faktisk dekker.
+            let etikett = String(format: "%02d–%02d", forste, (siste + 1) % 24)
+            if let r = rad(del, id: "bolk-\(b)", etikett: etikett) {
                 rader.append(r)
             }
         }
@@ -452,9 +453,14 @@ struct TVDagKort: View {
 struct TVDagTabell: View {
     let w: WeatherFull
     let dag: WeatherFull.Day
+    /// Smalere kolonner når tabellen ligger i det utfoldede sju-dagerskortet.
+    var kompakt: Bool = false
     /// Kalles når timene foldes ut (true) eller inn (false), så lista kan rulle dagen til toppen og tilbake.
     var detaljerEndret: ((Bool) -> Void)? = nil
     @State private var detaljer: Bool = false
+    @Environment(\.accessibilityReduceMotion) private var reduserBevegelse
+
+    private var kolonner: TVDagKolonne { kompakt ? .kompakt : .vanlig }
 
     var body: some View {
         let timer: [WeatherFull.Hour] = TVDagRegning.timer(w, dag: dag.date)
@@ -463,15 +469,15 @@ struct TVDagTabell: View {
             hoder
             skillelinje
             ForEach(rader) { r in
-                TVDagRadVisning(rad: r)
-                    .padding(.horizontal, 16)
+                TVDagRadVisning(rad: r, kolonner: kolonner)
+                    .padding(.horizontal, kolonner.marg)
                 skillelinje
             }
             if rader.isEmpty {
                 Text("Resten av dagen er over.")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Color.white.opacity(0.55))
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, kolonner.marg)
                     .frame(minHeight: 48)
             }
             if !timer.isEmpty {
@@ -491,22 +497,23 @@ struct TVDagTabell: View {
     }
 
     private var skillelinje: some View {
-        Rectangle().fill(Color.white.opacity(0.12)).frame(height: 1).padding(.horizontal, 16)
+        Rectangle().fill(Color.white.opacity(0.12)).frame(height: 1).padding(.horizontal, kolonner.marg)
     }
 
     /// Kolonnehodene i dempet tekst.
     private var hoder: some View {
-        HStack(spacing: 8) {
-            Text("Tid").frame(width: TVDagKolonne.tid, alignment: .leading)
-            Color.clear.frame(width: TVDagKolonne.ikon, height: 1)
+        HStack(spacing: kolonner.avstand) {
+            Text("Tid").frame(width: kolonner.tid, alignment: .leading)
+            Color.clear.frame(width: kolonner.ikon, height: 1)
             Spacer(minLength: 0)
-            Text(TVF.tempEnhet).frame(width: TVDagKolonne.temp, alignment: .trailing)
-            Text("Nedbør").frame(width: TVDagKolonne.mm, alignment: .trailing)
-            Text(TVF.vindEnhet).frame(width: TVDagKolonne.vind, alignment: .trailing)
+            Text(TVF.tempEnhet).frame(width: kolonner.temp, alignment: .trailing)
+            Text("Nedbør").frame(width: kolonner.mm, alignment: .trailing)
+            Text(TVF.vindEnhet).frame(width: kolonner.vind, alignment: .trailing)
         }
-        .font(.system(size: 13, weight: .semibold))
+        .font(.system(size: kompakt ? 11 : 13, weight: .semibold))
+        .lineLimit(1).minimumScaleFactor(0.75)
         .foregroundStyle(Color.white.opacity(0.5))
-        .padding(.horizontal, 16)
+        .padding(.horizontal, kolonner.marg)
         .padding(.bottom, 6)
         .accessibilityHidden(true)
     }
@@ -515,13 +522,14 @@ struct TVDagTabell: View {
         Button {
             Haptics.shared.tap()
             let ny: Bool = !detaljer
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) {
+            withAnimation(reduserBevegelse ? nil : .spring(response: 0.4, dampingFraction: 0.86)) {
                 detaljer = ny
                 detaljerEndret?(ny)
             }
         } label: {
             HStack(spacing: 8) {
-                Text(detaljer ? "Lukk" : "Detaljer").font(.system(size: 16, weight: .semibold))
+                Text(detaljer ? (kompakt ? "Vis seks-timersvarsel" : "Lukk") : (kompakt ? "Time for time" : "Detaljer"))
+                    .font(.system(size: kompakt ? 13 : 16, weight: .semibold))
                 Image(systemName: "chevron.down")
                     .font(.system(size: 13, weight: .bold))
                     .rotationEffect(.degrees(detaljer ? 180 : 0))
@@ -537,49 +545,58 @@ struct TVDagTabell: View {
 }
 
 /// Breddene på kolonnene (like i hodet og radene).
-enum TVDagKolonne {
-    static let tid: CGFloat = 58
-    static let ikon: CGFloat = 36
-    static let temp: CGFloat = 52
+struct TVDagKolonne {
+    let tid: CGFloat
+    let ikon: CGFloat
+    let temp: CGFloat
     /// «12,4 mm» eller «3,5 cm».
-    static let mm: CGFloat = 64
-    static let vind: CGFloat = 78
+    let mm: CGFloat
+    let vind: CGFloat
+    let avstand: CGFloat
+    let marg: CGFloat
+    let smal: Bool
+
+    static let vanlig = TVDagKolonne(tid: 58, ikon: 36, temp: 52, mm: 64, vind: 78, avstand: 8, marg: 16, smal: false)
+    static let kompakt = TVDagKolonne(tid: 43, ikon: 22, temp: 30, mm: 49, vind: 66, avstand: 5, marg: 10, smal: true)
 }
 
 /// Én rad: tid, symbol, temperatur, nedbør og vind med pil.
 struct TVDagRadVisning: View {
     let rad: TVDagRad
+    var kolonner: TVDagKolonne = .vanlig
 
     private static let varm: Color = Color(red: 1, green: 0.55, blue: 0.25)
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: kolonner.avstand) {
             Text(rad.etikett)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.system(size: kolonner.smal ? 13 : 17, weight: .semibold))
+                .lineLimit(1).minimumScaleFactor(0.75)
                 .monospacedDigit()
-                .frame(width: TVDagKolonne.tid, alignment: .leading)
+                .frame(width: kolonner.tid, alignment: .leading)
             Image(systemName: TVSymbol.navn(rad.kode, dag: rad.erDag))
                 .symbolRenderingMode(.multicolor)
-                .font(.system(size: 22))
-                .frame(width: TVDagKolonne.ikon)
+                .font(.system(size: kolonner.smal ? 19 : 22))
+                .frame(width: kolonner.ikon)
             Spacer(minLength: 0)
             Text(TVF.grad(rad.temp))
-                .font(.system(size: 18, weight: .semibold))
+                .font(.system(size: kolonner.smal ? 15 : 18, weight: .semibold))
+                .lineLimit(1).minimumScaleFactor(0.75)
                 .monospacedDigit()
                 .foregroundStyle(tempFarge)
-                .frame(width: TVDagKolonne.temp, alignment: .trailing)
+                .frame(width: kolonner.temp, alignment: .trailing)
             Text(mmTekst)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: kolonner.smal ? 13 : 15, weight: .semibold))
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 // Snø er hvit, regn er blå (som søylene i timekortet).
                 .foregroundStyle(erSno ? Color.white : TVSymbol.regnBla)
-                .frame(width: TVDagKolonne.mm, alignment: .trailing)
+                .frame(width: kolonner.mm, alignment: .trailing)
             vindVisning
-                .frame(width: TVDagKolonne.vind, alignment: .trailing)
+                .frame(width: kolonner.vind, alignment: .trailing)
         }
-        .frame(minHeight: 48)
+        .frame(minHeight: kolonner.smal ? 42 : 48)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(lesetekst)
     }
@@ -601,16 +618,16 @@ struct TVDagRadVisning: View {
     }
 
     private var vindVisning: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: kolonner.smal ? 3 : 5) {
             Text(vindTekst)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: kolonner.smal ? 13 : 16, weight: .semibold))
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             if let r = rad.retning {
                 // Retningen er der vinden kommer fra, så pila snus 180°.
                 Image(systemName: "arrow.up")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: kolonner.smal ? 11 : 13, weight: .bold))
                     .rotationEffect(.degrees(r + 180.0))
                     .foregroundStyle(Color.white.opacity(0.8))
             }

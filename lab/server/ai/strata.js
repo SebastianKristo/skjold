@@ -69,7 +69,7 @@ export async function strataStatus(fetcher) {
     if (!s.loaded || !model || (conf.model && model !== conf.model)) return { state: 'unloaded', model: conf.model || model };
     const num = v => Number.isFinite(v) && v >= 0 ? v : null;
     const gpu = num(s.machine?.gpu?.used_mib);
-    return { ...(s.vision === true ? { vision: true } : {}), state: s.activity?.in_flight > 0 ? 'busy' : 'ready', model,
+    return { ...(['splash','strata','starting'].includes(s.active) ? { active:s.active } : {}), ...(s.vision === true ? { vision: true } : {}), state: s.activity?.in_flight > 0 ? 'busy' : 'ready', model,
       ram: num(s.machine?.ram?.used_gib), total: num(s.machine?.ram?.total_gib),
       gpu: gpu == null ? null : gpu / 1024, speed: num(s.last_timings?.predicted_per_second) };
   } catch { return { state: 'offline' }; }

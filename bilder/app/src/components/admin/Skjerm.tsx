@@ -1,3 +1,4 @@
+import { Skykopi } from './Skykopi';
 import { useState, type ReactNode } from 'react';
 import { ScrollView, View, type LayoutChangeEvent } from 'react-native';
 import { router } from 'expo-router';
@@ -57,7 +58,7 @@ export function AdminSkjerm() {
         const brukere = <Brukere bred={venstre >= 620} onEndret={o.reload} />;
         const jobber = <Jobber bred={venstre >= 640} />;
         const tilkoblinger = <Tilkoblinger data={o.data} onEndret={o.reload} />;
-        const lagring = <Lagring data={o.data} onEndret={o.reload} />;
+        const lagring = <><Lagring data={o.data} onEndret={o.reload} /><Skykopi /></>;
         return (
           <View style={{ gap: 16 }}>
             <Oversikt data={o.data} ga={ga} smal={w < 600} />

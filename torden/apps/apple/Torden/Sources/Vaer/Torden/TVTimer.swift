@@ -7,9 +7,14 @@ import Charts
 
 /// Det valgte i velgeren.
 enum TVModus {
+    static let nokkel: String = "vaer_mode"
     static let forhold: String = "temp"
     static let nedbor: String = "rain"
     static let vind: String = "wind"
+
+    static func nullstill() {
+        UserDefaults.standard.set(forhold, forKey: nokkel)
+    }
 
     static func valgene(sno: Bool) -> [TVValg] {
         [TVValg(id: forhold, ikon: "cloud.sun.fill", navn: "Forhold"),
@@ -54,7 +59,7 @@ struct TVTimeKort: View {
     let w: WeatherFull
     @Environment(\.tordenRutenett) private var rutenett
     /// Forhold / Nedbør / Vind (samme nøkkel som dagslista). Lest her, så siden ikke tegnes på nytt når du bytter.
-    @AppStorage("vaer_mode") private var modus: String = TVModus.forhold
+    @AppStorage(TVModus.nokkel) private var modus: String = TVModus.forhold
     /// Åpner detaljarket for valget som vises.
     let apne: (String) -> Void
 
@@ -265,7 +270,7 @@ struct TVDagsliste: View {
     @Environment(\.tordenRutenett) private var rutenett
     /// Forhold / Nedbør / Vind. Lest her (ikke sendt fra siden), så bare timekortet og dagslista tegnes på nytt når
     /// du bytter, ikke hele siden.
-    @AppStorage("vaer_mode") private var modus: String = TVModus.forhold
+    @AppStorage(TVModus.nokkel) private var modus: String = TVModus.forhold
     /// Åpner arket med alle dagene, med dagen (indeksen) øverst.
     var apneAlle: (Int) -> Void = { _ in }
     /// Ruller siden til en dag (id fra `TVDagsliste.radId`). Med en høyde (pt fra toppen av siden) havner dagen der;
@@ -277,6 +282,9 @@ struct TVDagsliste: View {
     /// Hvor radene står på skjermen nå, og hvor dagen sto før den ble foldet ut. Ikke observert, så rullingen ikke
     /// tegner lista på nytt.
     @State private var plass: TVDagPlass = TVDagPlass()
+    /// Hele sju-dagerskortet som tabell. Valget er lokalt for stedet, uavhengig av værmodusen.
+    @State private var visTabell = false
+    @Environment(\.accessibilityReduceMotion) private var reduserBevegelse
 
     /// Id-en til raden for en dag, så siden kan rulle til den.
     static func radId(_ dag: String) -> String { "tv-dag-" + dag }
@@ -290,8 +298,66 @@ struct TVDagsliste: View {
     var body: some View {
         let dager: [WeatherFull.Day] = synlige
         VStack(alignment: .leading, spacing: 0) {
-            TVKortTittel(ikon: "calendar", tekst: "Varsel for \(dager.count) dager")
-                .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 4)
+            overskrift(dager.count)
+            if visTabell {
+                tabell(dager)
+                    .transition(.opacity)
+            } else {
+                oversikt(dager)
+                    .transition(.opacity)
+            }
+            alleKnapp
+        }
+        .padding(.bottom, 4)
+        .tvKort()
+    }
+
+    @ViewBuilder
+    private func overskrift(_ antall: Int) -> some View {
+        #if os(iOS) && !targetEnvironment(macCatalyst)
+        HStack(spacing: 8) {
+            TVKortTittel(ikon: "calendar", tekst: "Varsel for \(antall) dager")
+                .lineLimit(1).minimumScaleFactor(0.8)
+            Spacer(minLength: 2)
+            Button {
+                Haptics.shared.tap()
+                // Lukk eventuell enkeltdag før hele kortet skifter visning.
+                withAnimation(reduserBevegelse ? nil : .easeInOut(duration: 0.28)) {
+                    apen = nil
+                    plass.start = nil
+                    visTabell.toggle()
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Text(visTabell ? "Oversikt" : "Tabell")
+                        .font(.system(size: 13, weight: .semibold))
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .bold))
+                        .rotationEffect(.degrees(visTabell ? 180 : 0))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 11).padding(.vertical, 8)
+                .tordenGlass(Capsule(), interaktiv: true) { v in
+                    v.background(.ultraThinMaterial, in: Capsule())
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(visTabell ? "Vis kompakt oversikt" : "Vis alle dager som tabell")
+            .accessibilityHint(visTabell ? "Folder inn tabellen i værkortet." : "Folder ut seks-timersvarsler for alle dagene i værkortet.")
+            .accessibilityIdentifier("torden.dagsvarsel.tabell")
+        }
+        .padding(.horizontal, 16).padding(.top, 5).padding(.bottom, 2)
+        #else
+        TVKortTittel(ikon: "calendar", tekst: "Varsel for \(antall) dager")
+            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 4)
+        #endif
+    }
+
+    /// Det vanlige kompakte varselet, med samme enkeltdagsutvidelse som før.
+    private func oversikt(_ dager: [WeatherFull.Day]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(dager.enumerated()), id: \.element.id) { par in
                 let erApen: Bool = apen == par.element.date
                 Button { brett(par.element.date) } label: {
@@ -316,10 +382,46 @@ struct TVDagsliste: View {
                 }
                 Rectangle().fill(Color.white.opacity(0.12)).frame(height: 1).padding(.horizontal, 16)
             }
-            alleKnapp
         }
-        .padding(.bottom, 4)
-        .tvKort()
+    }
+
+    /// Samme værdata og seks-timersbolker som i detaljarket, men direkte i sju-dagerskortet.
+    private func tabell(_ dager: [WeatherFull.Day]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Varsel i seks-timersperioder")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.6))
+                .padding(.horizontal, 6)
+            ForEach(dager, id: \.date) { dag in
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(tabellTittel(dag))
+                            .font(.system(size: 15, weight: .bold))
+                            .lineLimit(1).minimumScaleFactor(0.75)
+                            .accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: 4)
+                        Text("\(TVF.grad(dag.lo)) / \(TVF.grad(dag.hi))")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.65))
+                            .monospacedDigit()
+                            .lineLimit(1).minimumScaleFactor(0.75)
+                            .accessibilityLabel("Laveste \(TVF.grad(dag.lo)), høyeste \(TVF.grad(dag.hi))")
+                    }
+                    .padding(.horizontal, 10).padding(.top, 12)
+                    TVDagTabell(w: w, dag: dag, kompakt: true)
+                }
+                .padding(.bottom, 2)
+                .background(Color.black.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+        }
+        .padding(.horizontal, 10).padding(.top, 4)
+    }
+
+    private func tabellTittel(_ dag: WeatherFull.Day) -> String {
+        if dag.date == w.iDag, let dato = TVTid.dagStart(dag.date) {
+            return "I dag · " + TVTid.tekst(dato, "d. MMMM")
+        }
+        return TVDagRegning.tittel(dag.date)
     }
 
     /// Folder dagen ut, eller inn igjen hvis den alt er åpen. Bare én dag er åpen om gangen.

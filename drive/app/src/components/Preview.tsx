@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, View } from 'react-native';
 import { Pressable } from './Trykk';
 import { Image } from 'expo-image';
@@ -23,11 +23,31 @@ function src(e: Entry) {
   return local ? { uri: local } : api.inline({ id: e.id });
 }
 
-function ImagePreview({ e }: { e: Entry }) {
+type Bla = (steg: -1 | 1) => void;
+
+function ImagePreview({ e, bla }: { e: Entry; bla?: Bla }) {
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const zoom = useRef(1);
   const img = <Image source={src(e)} placeholder={e.has_thumb ? api.thumb({ id: e.id }, 256) : undefined} style={{ width: '100%', height: '100%' }} contentFit="contain" transition={150} accessibilityLabel={e.name} />;
-  if (Platform.OS !== 'ios') return img;
-  // iOS: knip for å zoome.
-  return <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flex: 1 }} maximumZoomScale={5} minimumZoomScale={1} centerContent showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={false}>{img}</ScrollView>;
+  return <View style={{ flex: 1 }}
+    onTouchStart={({ nativeEvent: ev }) => {
+      start.current = bla && ev.touches.length === 1 && zoom.current <= 1
+        ? { x: ev.pageX, y: ev.pageY } : null;
+    }}
+    onTouchCancel={() => { start.current = null; }}
+    onTouchEnd={({ nativeEvent: ev }) => {
+      const fra = start.current;
+      start.current = null;
+      if (!fra || zoom.current > 1) return;
+      const dx = ev.pageX - fra.x;
+      if (Math.abs(dx) > Math.max(54, 1.5 * Math.abs(ev.pageY - fra.y))) bla?.(dx < 0 ? 1 : -1);
+    }}>
+    {Platform.OS === 'ios' ? <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flex: 1 }}
+      maximumZoomScale={5} minimumZoomScale={1} centerContent showsHorizontalScrollIndicator={false}
+      showsVerticalScrollIndicator={false} onScroll={(ev) => { zoom.current = ev.nativeEvent.zoomScale ?? 1; }}>
+      {img}
+    </ScrollView> : img}
+  </View>;
 }
 
 function VideoPreview({ e }: { e: Entry }) {
@@ -111,11 +131,11 @@ function NoPreview({ e }: { e: Entry }) {
   );
 }
 
-export function Preview({ entry }: { entry: Entry }) {
+export function Preview({ entry, bla }: { entry: Entry; bla?: Bla }) {
   const k = kindOf(entry);
   // key: bytt spiller når filen eller innholdet endres.
   const key = `${entry.id}:${entry.etag}`;
-  if (k === 'image') return <ImagePreview key={key} e={entry} />;
+  if (k === 'image') return <ImagePreview key={key} e={entry} bla={bla} />;
   if (k === 'video') return <VideoPreview key={key} e={entry} />;
   if (k === 'audio') return <AudioPreview key={key} e={entry} />;
   if (k === 'pdf') return <PdfView key={key} entry={entry} local={localUri(entry)} />;

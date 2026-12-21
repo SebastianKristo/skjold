@@ -13,7 +13,10 @@ COPY src ./src
 RUN npm run build && npm prune --omit=dev
 
 # ---- 2. Kjøre-image ----
+FROM rclone/rclone:1.76.1 AS rclone
+
 FROM node:22-alpine
+COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
 # ffmpeg: video (h264-proxy og stillbilde). exiftool (perl): EXIF og GPS.
 # heif-convert (libheif-tools): HEIC-bilder fra iPhone, som sharp ikke kan lese selv.
 RUN apk add --no-cache tesseract-ocr tesseract-ocr-data-nor tesseract-ocr-data-eng tesseract-ocr-data-osd ffmpeg exiftool perl libheif-tools tzdata ca-certificates \

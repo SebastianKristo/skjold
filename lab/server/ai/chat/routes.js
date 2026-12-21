@@ -153,7 +153,7 @@ export async function listModels() {
   const list = [...(await listModels0()), ...chatModels53()];
   if (!isMock() && process.env.STRATA_URL?.trim()) {
     const { list: models } = await strataRoute(F);
-    if (models.length) list.unshift({ id: 'strata:' + models[0].id, name: 'Strata · ' + models[0].id, provider: 'strata', kind: 'lokal', vision: hasStrataVision(models[0].id), installed: true });
+    if (models.length) list.unshift({ id: 'strata:' + models[0].id, name: (models[0].id.startsWith('qwen4-') ? 'Splash · ' : 'Strata · ') + models[0].id, provider: 'strata', kind: 'lokal', vision: hasStrataVision(models[0].id), installed: true });
   }
   return list;
 }
@@ -445,7 +445,7 @@ async function runEngineRaw53(m, ctx) {
   const onThink = ctx.onThink ?? (async () => {});
   if (isMock()) return { ...(await mockStream(msgs.at(-1)?.content, ctx.data, { onDelta, signal, facts: ctx.facts })), engine: 'mock' };
   if (m.provider === 'strata') {
-    return { ...(await gateStream(m.id.slice(7), sys, msgs, s, { onDelta, onThink, signal, backend: 'strata', name: 'Strata' })), engine: 'strata' };
+    return { ...(await gateStream(m.id.slice(7), sys, msgs, s, { onDelta, onThink, signal, backend: 'strata', name: m.id.startsWith('strata:qwen4-') ? 'Splash' : 'Strata' })), engine: m.id.startsWith('strata:qwen4-') ? 'splash' : 'strata' };
   }
   if (m.provider === 'fermion') return { ...(await neutrinoChatStream53(m.id, sys, msgs, s, { onDelta, onThink, signal })), engine: 'fermion' }; // prompt 53: aldri via Open WebUI/sky
   const o = owui();

@@ -41,6 +41,18 @@ export function suggestCategory(user, receipt, categories, receiptId, db) {
     ORDER BY r.created DESC LIMIT 400`).all(user,receiptId??'');
   const previous = categoryFromHistory(receipt.merchant,history);
   if (categories.includes(previous)) return previous;
+  const goods=(receipt.items??[]).map(i=>i.description).join(' ');
+  const signals=[
+    [/\b(?:tr[äe]skruv|skruer|ankarskruv|balksko|bräckjärn|hammer|borhammer|skrutrekker)\b/i,/verktøy|jernvare/i],
+    [/\b(?:stickpropp|reflektorlampa|flexr[öø]r|stikkontakt|downlight)\b/i,/^bolig$/i],
+    [/\b(?:iphone|smarttelefon|mobiltelefon|macbook)\b/i,/elektronikk/i],
+    [/\b(?:motorolje|spylervæske|vindusvisker|bremseklosser)\b/i,/^bil\b/i]
+  ].filter(([pattern])=>pattern.test(goods));
+  if(signals.length>1)return '';
+  if(signals.length===1){
+    const options=categories.filter(c=>signals[0][1].test(c));
+    if(options.length===1)return options[0];
+  }
   const shop = receipt.merchant.toLowerCase();
   const rules = [
     [/^(kiwi|rema 1000|coop (extra|prix|mega|marked)|meny|joker|bunnpris|spar)\b/,/dagligvar/],
@@ -51,7 +63,7 @@ export function suggestCategory(user, receipt, categories, receiptId, db) {
   const rule = rules.find(([pattern])=>pattern.test(shop));
   const groceries = receipt.items?.filter(x=>/\b(melk|brød|grovbrød|yoghurt|eple|tomat|banan|ost|potet|smør|egg)\b/i.test(x.description)) ?? [];
   const type = rule?.[1] ?? (groceries.length>=2 && groceries.length===receipt.items.length ? /dagligvar/ : null);
-  const candidates = type ? categories.filter(c=>type.test(c)) : [];
+  const candidates = type ? categories.filter(c=>type.test(c.toLowerCase())) : [];
   return candidates.length===1 ? candidates[0] : '';
 }
 
@@ -95,4 +107,43 @@ export function simpleReceipt(rows) {
   }
   if (!total || !payment || items.reduce((n,x)=>n+Math.round(x.amount*100),0)!==Math.round(total*100)) return null;
   return {merchant,items,total,vat,payment_method:payment,date:[year,month,day].join('-'),time:times[0][0],currency:'NOK',discounts:[],org_number:null,subtotal:null};
+}
+
+// Korte nordiske kassedatoer må stå rett foran klokkeslettet.
+// Et utskriftsår med fire sifre først behandles som ISO.
+export function printedDate(rows) {
+  const found=new Set();
+  for (const row of rows) {
+    for (const m of row.matchAll(/\b(20\d\d)-(\d\d)-(\d\d)\b|\b(\d\d)[./-](\d\d)[./-](20\d\d)\b|\b(\d\d)[ ./-](\d\d)[ ./-](\d\d)(?=\s+(?:[01]\d|2[0-3]):[0-5]\d\b)/g)) {
+      const iso=[m[1]||m[6]||'20'+m[9],m[2]||m[5]||m[8],m[3]||m[4]||m[7]].join('-');
+      const date=new Date(iso+'T12:00:00Z');
+      if(!Number.isFinite(+date)||!date.toISOString().startsWith(iso))return null;
+      found.add(iso);
+    }
+  }
+  return found.size===1?[...found][0]:null;
+}
+
+const norm=s=>String(s).normalize('NFKD').replace(/ø/gi,'o').toLowerCase().replace(/[^a-z0-9]/g,'');
+export function traceItems(rows,items) {
+  const end=rows.findIndex(s=>/^\s*(?:total(?:t)?|å betale|sum|betalt)\b/i.test(s));
+  if(end<1||!items?.length)return false;
+  let start=0;
+  for(const item of items){
+    const name=norm(item.description);
+    if(name.length<2||!Number.isFinite(item.amount))return false;
+    let found=false;
+    for(let i=start;i<end;i++){
+      const price=rows[i].match(/(-?\d+(?:[ \u00a0]\d{3})*[,.]\d\d)\s*(?:[A-Z]|NOK|SEK)?\s*$/i);
+      if(!price)continue;
+      const before=rows[i].slice(0,price.index);
+      const label=norm(before);
+      const previous=i>start&&!/\d[,.]\d\d\s*$/.test(rows[i-1])?norm(rows[i-1]):'';
+      if(Math.round(money(price[1].replace(/\s/g,''))*100)!==Math.round(item.amount*100))continue;
+      if(!(label.includes(name)||previous.includes(name)))continue;
+      start=i+1;found=true;break;
+    }
+    if(!found)return false;
+  }
+  return true;
 }

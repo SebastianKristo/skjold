@@ -27,10 +27,10 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
-    id: 'ipad-fire-valg',
-    versjon: '0.2.33',
-    tittel: 'Fire snarveier på iPad',
-    tekst: 'Bilder, Album, Bibliotek og Søk ligger øverst i sidepanelet. Skjul panelet for å se dem som faner.',
+    id: 'ipad-uten-sidepanel',
+    versjon: '0.2.34',
+    tittel: 'Mer plass til bilder på iPad',
+    tekst: 'Bilder, Album, Bibliotek og Søk ligger øverst i begge skjermretninger. Du finner Samlinger under Bibliotek.',
     illustrasjon: 'ipad',
     plattformer: ['ipad'],
   },
