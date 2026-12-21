@@ -1,6 +1,6 @@
 {
   "name": "skjold-klang",
-  "version": "0.3.55",
+  "version": "0.3.56",
   "main": "index.ts",
   "dependencies": {
     "@expo-google-fonts/ibm-plex-mono": "^0.4.2",

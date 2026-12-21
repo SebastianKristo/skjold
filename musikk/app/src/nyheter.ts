@@ -22,6 +22,11 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'podme-deling-356', versjon: '0.3.56', illustrasjon: 'ikoner',
+    tittel: 'Del Podme med andre i Musikk',
+    tekst: 'På en oppdatert Musikk-server kan administratorer dele lyttetilgang under Innstillinger → Podme. De som får tilgang, følger podkaster og lagrer fremdrift på sin egen bruker.',
+  },
+  {
     id: 'android-ko-355', versjon: '0.3.55', illustrasjon: 'ko', plattformer: ['android'],
     tittel: 'Tilbake avslutter flervalg',
     tekst: 'Når du har valgt sanger, kan du sveipe tilbake for å oppheve valget og bli i spillelisten. Køen fyller hele bredden, og det er lettere å se hvilke spillelister sangen er lagret i.',
