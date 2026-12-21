@@ -22,6 +22,11 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'android-ko-355', versjon: '0.3.55', illustrasjon: 'ko', plattformer: ['android'],
+    tittel: 'Tilbake avslutter flervalg',
+    tekst: 'Når du har valgt sanger, kan du sveipe tilbake for å oppheve valget og bli i spillelisten. Køen fyller hele bredden, og det er lettere å se hvilke spillelister sangen er lagret i.',
+  },
+  {
     id: 'android-valg-353', versjon: '0.3.53', illustrasjon: 'ikoner', plattformer: ['android'],
     tittel: 'Større knapper i sangmenyen',
     tekst: 'Spill neste, Legg i spilleliste og Del har fått større knapper. På Radio finner du en ny plussknapp ved søket. Når du velger snarvei til Hjem, ser du hvilken spilleliste som er valgt.',
