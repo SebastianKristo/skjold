@@ -16,7 +16,9 @@ Dette er en regel for nye endringer. Eldre bygg, installasjonsskript og servere 
 
 ## Søknader og roller
 
-For nye installasjoner setter generatoren `KONTOSOKNADER=1`. Dette krever en eier i `OWNER_EMAILS`. **Ikke slå på dette direkte på en eksisterende sky.** Eksisterende kontoer uten godkjenningsmerke vil miste tilgang. Planlegg migrering først. Skyer uten innstillingen beholder gjeldende innloggingsregler.
+For nye installasjoner setter generatoren `KONTOSOKNADER=1`. Sett alltid en eier i `OWNER_EMAILS` før utrulling. Nye søkere må godkjennes av en administrator. Bare eier kan gi administratorrollen.
+
+Ved overgang fra en eksisterende sky med åpen innlogging kan du i tillegg sette `BEVAR_TIDLIGERE_KONTOER=1`. Registeret lagrer overgangstidspunktet én gang. Ved første oppslag videreføres eksisterende roller og tjenestevalg for usperrede kontoer med tidligere økt, registrert innloggingsmetode eller tildelt administrator- eller supportrolle. En invitasjon, en profil eller en forespørsel om passord er ikke nok. La innstillingen stå til også sjeldne brukere har logget inn. Nye installasjoner skal ikke ha dette flagget. Skyer uten `KONTOSOKNADER` beholder gjeldende innloggingsregler.
 
 - Velg **Meny → Be om konto** på Cloud-innloggingen. E-postadressen er selvoppgitt. Søknaden gir ingen tilgang. Den utløper etter sju dager.
 - Eieren kan få et varsel i Musikk når push er konfigurert. Åpne **Administrasjon → Brukere og kontoer**. Eiere og godkjente administratorer kan behandle søknader. Support har ingen tilgang til køen.

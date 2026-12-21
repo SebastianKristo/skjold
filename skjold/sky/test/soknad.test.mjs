@@ -54,7 +54,42 @@ test('Selvhosting bruker bare eget domene og krever godkjenning', () => {
   const mal = readFileSync(new URL('../wrangler.toml', import.meta.url),'utf8');
   const {sky,tjenester} = oppsett(mal,'eksempel.no','ola@example.org');
   assert.doesNotMatch(sky+tjenester,/skjold-lab\.com/);
+  assert.doesNotMatch(sky,/BEVAR_TIDLIGERE_KONTOER/);
+  assert.equal(sky.match(/KONTOSOKNADER/g).length,1);
   assert.match(sky,/KONTOSOKNADER = "1"/);
   assert.match(tjenester,/SKJOLD_CLOUD_URL=https:\/\/hjem.eksempel.no/);
   for (const d of ['http://test.no','test.no/path','-test.no','a.no@b.no','a.no"']) assert.throws(()=>oppsett(mal,d,'a@b.no'));
+});
+
+import {mkdtempSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
+test("Overgang viderefører verifiserte kontoer, men ikke sperrede eller bare inviterte", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "sky-overgang-"));
+  const start = bindings => lagMiniflare({durableObjectsPersist:dir,bindings:{OWNER_EMAILS:eier,...bindings}});
+  let mf = start({});
+  t.after(async () => { await mf.dispose(); rmSync(dir,{recursive:true,force:true}); });
+  const intern = async (sti,data) => {
+    const ns = await mf.getDurableObjectNamespace("REGISTER");
+    const res = await ns.get(ns.idFromName("register")).fetch("https://do/i/"+sti,{method:"POST",body:JSON.stringify(data)});
+    assert.equal(res.status,200);
+    return res.json();
+  };
+  const meg = async e => (await api(mf,"GET","/api/hjem/meg",e)).status;
+  const gammel = "gammel@test.no", blokk = "stengt@test.no", inv = "inv@test.no", tilfeldig = "ukjent@test.no";
+  for (const e of [gammel,blokk]) assert.equal(await meg(e),200);
+  await intern("bruker-sett",{epost:blokk,sperret:true});
+  await intern("steder",{steder:[{id:"sted",eier,medlemmer:[inv]}]});
+  await intern("bruker",{epost:tilfeldig});
+  await mf.dispose();
+  mf = start({KONTOSOKNADER:"1",BEVAR_TIDLIGERE_KONTOER:"1"});
+  await sok(mf,gammel);
+  assert.equal(await meg(gammel),200);
+  assert.equal((await intern("bruker-les",{epost:gammel})).admin,false);
+  assert.equal(await meg(eier),200);
+  for (const e of [blokk,inv,tilfeldig,ny]) assert.equal(await meg(e),401,e);
+  await sok(mf,ny);
+  assert.deepEqual((await api(mf,"GET",sti,eier)).data.liste.map(x=>x.epost),[ny]);
+  assert.equal(await meg(ny),401);
 });
