@@ -16,7 +16,8 @@
 // Hvert steg som feilet kontrollen, og hvert forsøk, har `feil`: kontrollens forklaring som ferdige norske setninger
 // (validate.js), så appene og web kan vise HVA som feilet under steget i stedet for bare «feilet kontrollen».
 import { db } from '../db.js';
-import { printedDate, traceItems, appleRead, simpleReceipt, suggestCategory } from './apple.js';
+import { todayOslo45 } from '../../glimt/dates.js';
+import { ambiguousStamp, joinPrices, tillReceipt, printedDate, traceItems, appleRead, simpleReceipt, suggestCategory } from './apple.js';
 import { backendConfig } from '../../ai/gate.js';
 import { checkOcr48, modelFormat48, schemaErrors48 } from './schema.js';
 import { normalizeOcr48, ocrText48 } from './normalize.js';
@@ -188,7 +189,7 @@ export async function runChain48({ image, mime, smallImage = null, deviceOcr = n
         const v = validateReceipt48(r.data, { ocrText: r.ocrText ?? '', categories });
         e.model = r.model ?? null;
         e.attempts.push({ attempt, ms: Date.now() - ta, confidence: v.confidence, failed_fields: v.failed_fields, ...(v.ok ? {} : { feil: v.feil }) });
-        cands.push({ step: 'V', v, ocr: null, engine: strata ? 'strata' : 'vision', model: r.model ?? null, provider: strata ? 'strata' : 'ollama', order: cands.length });
+        cands.push({ step: 'V', v, ocr: null, engine: strata ? 'strata' : 'vision', model: strata && r.model?.startsWith('qwen4-') ? 'qwen3.8-flash-next-q2_0' : r.model ?? null, provider: strata ? 'strata' : 'ollama', order: cands.length });
         visionUsed = true;
         log('steg-V', `${r.model ?? 'visjonsmodell'}${attempt > 1 ? ' (nytt forsøk)' : ''} · ${v.ok ? 'besto kontrollen' : `feilet: ${v.failed_fields.join(', ')}`} · ${Date.now() - ta} ms`);
         if (v.ok) { Object.assign(e, { status: 'ok', ms: Date.now() - t0, confidence: v.confidence }); delete e.feil; passed = 'V'; break; }
@@ -214,10 +215,16 @@ export async function runChain48({ image, mime, smallImage = null, deviceOcr = n
     signal?.throwIfAborted();
     if (scan) {
       apple = {source:'mac_vision',rows:scan.rows,full_text:scan.rows.join('\n'),lines:[],ms:Date.now()-t};
-      const candidate = scan.sure && simpleReceipt(scan.rows);
-      const v = candidate && validateReceipt48(candidate, {ocrText:apple.full_text,categories});
+      const rows = joinPrices(scan.rows);
+      const checked = tillReceipt(rows);
+      const candidate = checked || (scan.sure && simpleReceipt(scan.rows));
+      const v = candidate && validateReceipt48(candidate, {ocrText:rows.join('\n'),categories});
       if (v?.ok && v.checks?.sumOk && v.checks?.totalVerified && !v.warnings.length) {
         cands.push({step:'P',v,ocr:apple,engine:'mac_vision',model:'Apple Vision',provider:'mac_vision',order:cands.length});
+        if (checked && !scan.sure) {
+          v.confidence = 'medium';
+          v.warnings.push('Kontroller vareteksten. Beløp, betaling og moms stemmer, men noen tegn er usikre.');
+        }
         passed = 'P';
       }
       entry('P',{engine:'mac_vision',status:passed?'ok':'compare',ms:apple.ms});
@@ -235,7 +242,7 @@ export async function runChain48({ image, mime, smallImage = null, deviceOcr = n
       const stamp = printedDate(apple.rows);
       if (stamp) data.date = stamp;
       const v = validateReceipt48(data,{ocrText:apple.full_text,categories});
-      const ok = v.ok && v.checks.totalVerified && Math.abs(v.checks.sum-v.receipt.total)<0.005 && traceItems(apple.rows,v.receipt.items);
+      const ok = v.ok && v.checks.totalVerified && Math.abs(v.checks.sum-v.receipt.total)<0.005 && traceItems(joinPrices(apple.rows),v.receipt.items);
       if (ok) {
         cands.push({step:'Q',v,ocr:apple,engine:'mac_vision',model:out.model,provider:'strata',order:cands.length});
         passed='Q';
@@ -359,19 +366,20 @@ export async function runChain48({ image, mime, smallImage = null, deviceOcr = n
   }
   if (apple && v?.receipt && ['P','Q','V'].includes(pick?.step)) {
     const stamp = printedDate(apple.rows);
-    if (!stamp || stamp !== v.receipt.date) {
+    if (!stamp || stamp !== v.receipt.date || ambiguousStamp(apple.rows,todayOslo45())) {
       uncertainExtra.push('date');
       v.warnings.push('Kontroller datoen mot den trykte kvitteringen.');
       passed=null;
     }
-    if (pick.step==='V' && !traceItems(apple.rows,v.receipt.items)) {
+    if (pick.step==='P' && v.confidence==='medium') uncertainExtra.push('items');
+    if (pick.step==='V' && !traceItems(joinPrices(apple.rows),v.receipt.items)) {
       uncertainExtra.push('items');
       v.warnings.push('Varenavn eller beløp kunne ikke bekreftes i teksten.');
       passed=null;
     }
     const suggestion = suggestCategory(user,v.receipt,categories,receiptId,db);
     if (suggestion) v.receipt.category_suggestion = suggestion;
-    const totals = totalCandidates48(apple.full_text);
+    const totals = totalCandidates48(joinPrices(apple.rows).join('\n'));
     if (totals.length && !totals.some(x=>sameTotal(x,v.receipt.total))) {
       uncertainExtra.push('total');
       v.warnings.push('Apple Vision og Strata fant ulike beløp. Kontroller totalen.');

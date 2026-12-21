@@ -53,3 +53,33 @@ test('Varene avgjør om et kjøp i en byggevarebutikk gjelder verktøy eller bol
   assert.equal(guess('STICKPROPP JORDAD'),'Bolig');
   assert.equal(guess('UKJENT VARE'),'');
 });
+
+import { tillReceipt, joinPrices } from '../server/finans/receipts/apple.js';
+test('Svensk kvittering krever samsvar mellom antall, pris, betaling og total',()=>{
+  const rows=['www. jemfix.se','ORGNR. 00 00 00-0000','2 SKRUE 5MM','A 20,00 40, 00','LAMPE 2 100,00','TOTAL','140,00','KONTANT','40,00','REST 100,00','BANKKORT 100,00','(DÄRAV MOMS 28,00 )','Kvitto 55 11 10 26 11:22'];
+  const read=x=>tillReceipt(joinPrices(x));
+  const r=read(rows);
+  assert.equal(r.total,140);
+  assert.equal(r.currency,'SEK');
+  assert.equal(r.items[1].description,'LAMPE 2');
+  assert.equal(r.items[0].quantity,2);
+  for(const [i,sub] of [[2,'3 SKRUE'],[3,'A 22,00 40,00'],[6,'120,00'],[8,'41,00'],[9,'REST 90,00'],[10,'BANKKORT 55,00'],[11,'(DÄRAV MOMS 50,00 )']]){
+    const copy=[...rows];copy[i]=sub;assert.equal(read(copy),null,sub);
+  }
+  assert.equal(read([...rows,'TOTAL 20,00']),null);
+});
+test('Vektvare og returvilkår holdes fra hverandre',()=>{
+  const rows=['www.bauhaus.no','ORG.NR: 000000000 MVA','VAREKODE TEST 12,00','1 x 0,120 a 100,00','TOTAL 12,00','BankAxept 12,00','Moms% Moms Brutto','25% 2,40 12,00','23 09 26 09:12','Maling tas ikke i retur'];
+  const r=tillReceipt(rows);
+  assert.equal(r.items[0].description,'VAREKODE TEST');
+  assert.equal(r.items[0].quantity,0.12);
+  assert.equal(r.items.length,1);
+  assert.equal(tillReceipt(rows.filter(x=>!x.includes('BankAxept'))),null);
+});
+
+import { ambiguousStamp } from '../server/finans/receipts/apple.js';
+test('Mulig år først merkes for kontroll',()=>{
+  assert.ok(ambiguousStamp(['22 07 26 14:20'],'2026-12-21'));
+  assert.ok(!ambiguousStamp(['02 07 26 14:20'],'2026-12-21'));
+  assert.ok(!ambiguousStamp(['30 07 26 14:20'],'2026-12-21'));
+});
