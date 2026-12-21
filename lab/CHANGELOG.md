@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.51] – 21.12.2026 · Bilder og lenker i Glimt
+- Nettchat og mobilchat viser klikkbare kilder og forstørrbare artikkelbilder fra utvalgte nettsteder. Kildene kan vises igjen ved oppfølgingsspørsmål uten et nytt nettsøk.
+
 ## [5.10.50] – 21.12.2026 · Automatisk nettsøk i Glimt
 - Glimt velger nettsøk ved aktuelle spørsmål. Knappen i nettchatten starter i Auto og husker hvis du slår av. Nettsøk bruker bare den nye meldingen, med sperre for private spørsmål og vedlegg.
 

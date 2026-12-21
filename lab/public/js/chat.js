@@ -1,3 +1,4 @@
+import { mediaIntent } from './glimt-medier.js';
 // Chat (prompt 27, «Homelab Papir Web.dc.html» fane Chat, claude-code-chat.md).
 // Fast sidepanel (søk med ✕, FESTET, MAPPER, I DAG / I GÅR / SISTE 7 DAGER / ELDRE, Modeller, Kunnskapsbase, Tema),
 // modellvelger LOKAL/SKY, ⚙ samtaleinnstillinger, strømming med Stopp, Rediger/Kopier/Nytt svar/Les høyt, vedlegg,
@@ -321,7 +322,7 @@ function msgsHtml() {
     const who = meta.model === 'Glimt' && meta.web ? 'GLIMT · NETTSØK' : meta.glimt ? 'GLIMT' : `GLIMT · ${(meta.auto?.modelName ?? mName(meta.auto?.model || meta.model || C.chat?.model || '')).toUpperCase()}`;
     const pu = i > 0 && msgs[i - 1]?.role === 'user' ? i - 1 : -1; // prompt 50: bildet svaret leste, som liten miniatyr + filnavn
     return `<div class="ch-a"><div class="ch-ah"><span class="ch-lab">${glimt(22, 'klar')}${esc(who)}</span>${pu >= 0 ? filePills50(msgs[pu], pu) : ''}${tool.map((u) => `<span class="ch-used ch-tool">${esc(u)}</span>`).join('')}${used.map((u) => `<span class="ch-used">Brukte <span data-no-i18n>${esc(u)}</span></span>`).join('')}</div>
-      ${(() => { const th = thinkOf52(m); return th ? thinkHtml52({ key, steps: th.steps, s: th.s, source: th.source, open: !!C.thOpen?.[key] }) : ''; })()}<div class="ch-md" data-no-i18n>${md(m.content)}</div>${factsHtml41(meta.facts)}${meta.card ? `<div class="ch-card">${cardHtml(meta.card)}</div>` : ''}${meta.s62done ? schedDone62Html(meta.s62done) : ''}${i === lastA && !busyHere ? choices60Html(meta, i) : ''}${meta.error ? `<div class="ch-errl">${esc(meta.error)}</div>` : ''}${finansBtn50(meta, `${C.cur}:${i}`, C.fin50?.[`${C.cur}:${i}`])}${readWith50(meta)}
+      ${(() => { const th = thinkOf52(m); return th ? thinkHtml52({ key, steps: th.steps, s: th.s, source: th.source, open: !!C.thOpen?.[key] }) : ''; })()}<div class="ch-md" data-no-i18n>${md(m.content)}</div>${factsHtml41(meta.facts, C.web ? C.chat?.id : null)}${meta.card ? `<div class="ch-card">${cardHtml(meta.card)}</div>` : ''}${meta.s62done ? schedDone62Html(meta.s62done) : ''}${i === lastA && !busyHere ? choices60Html(meta, i) : ''}${meta.error ? `<div class="ch-errl">${esc(meta.error)}</div>` : ''}${finansBtn50(meta, `${C.cur}:${i}`, C.fin50?.[`${C.cur}:${i}`])}${readWith50(meta)}
       <div class="ch-acts a"><button type="button" data-ch-copy="${i}">${svg(IC.copy, 15)}${C.copied === key ? 'Kopiert' : 'Kopier'}</button>${i === lastA && !busyHere && !meta.glimt ? `<button type="button" data-ch-regen="${i}">${svg(IC.regen, 15)}Nytt svar</button>` : ''}${i === lastA && !busyHere && !C.web && C.webAsk46 && String(C.webAsk46.chatId ?? '') === String(C.cur ?? '') ? `<button type="button" class="ch-web46" data-ch-web46="${i}">${svg(IC.web, 15)}${esc(C.webAsk46.action?.label ?? 'Søk denne gangen')}</button>` : ''}<button type="button" data-ch-speak="${i}">${svg(IC.spk, 15)}${C.speak === key ? `Stopp${C.speakAi ? aiTag57() : ''}` : 'Les høyt'}</button>${meta.glimt && meta.traceId && !meta.stopped ? thumbs61Html(meta.traceId) : ''}${st ? `<span class="ch-st">${esc(st)}</span>` : ''}</div></div>`;
   }).join('') + (busyHere ? streamHtml() : '');
 }
@@ -556,7 +557,7 @@ async function sendInner(text, opt = {}) {
   // Prompt 60: valgknapp (opt.choice60) og korte oppfølgere etter et Glimt-svar («og i Bergen?», «den første») går også til Glimt.
   // En ny forespørsel om statsråder skal gå til kildesøket selv rett etter et verktøysvar.
   const ministerSporsmal = /^hvem\s+(er|ble|har blitt)\b/i.test(t) && /minister(?:en)?\b/i.test(t) && /\b(norge|norges|norsk[ea]?)\b/i.test(t);
-  if (opt.editFrom == null && !opt.history && !opt.noTool && !C.att.length && !ministerSporsmal && (opt.choice60 || looksLikeTool(t) || followsGlimt60(C.chat?.messages, t)) && await sendTool(t, { choice: opt.choice60?.setId ? opt.choice60 : null })) return;
+  if (opt.editFrom == null && !opt.history && !opt.noTool && !C.att.length && !mediaIntent(t) && !ministerSporsmal && (opt.choice60 || looksLikeTool(t) || followsGlimt60(C.chat?.messages, t)) && await sendTool(t, { choice: opt.choice60?.setId ? opt.choice60 : null })) return;
   const model = curModelId();
   if (!model) { toast('Ingen modell er tilgjengelig'); return; }
   // En samtale som bare finnes lokalt (bare Glimt-svar så langt) blir en ny samtale på serveren nå.

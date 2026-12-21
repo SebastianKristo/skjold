@@ -1,0 +1,14 @@
+.gk { margin: 14px 0 8px; font-size: 13px; line-height: 1.4; text-align: left; }
+.gk > strong { font-size: 12px; }
+.gk > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,180px),1fr)); gap: 8px; margin-top: 6px; }
+.gk-item { border: 1px solid color-mix(in srgb,currentColor 20%,transparent); border-radius: 12px; overflow: hidden; min-width: 0; background: color-mix(in srgb,currentColor 3%,transparent); }
+.gk-item a, .gk-modal a { display: block; color: inherit; padding: 10px; overflow-wrap: anywhere; text-decoration: none; }
+.gk-item small, .gk-modal small { display: block; font-weight: 600; margin-bottom: 4px; opacity: .8; }
+.gk-item a span, .gk-modal a span { text-decoration: underline; text-underline-offset: 3px; }
+.gk-item .gk-photo { display: block; cursor: zoom-in; border: 0; padding: 0; background: transparent; width: 100%; }
+.gk-photo img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.gk-item :focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+.gk-modal { max-width: min(92vw,1000px); max-height: 92dvh; border: none; border-radius: 14px; padding: 10px; background: #171612; color: white; }
+.gk-modal::backdrop { background: #000a; }
+.gk-modal img { display: block; width: 100%; max-height: 65dvh; object-fit: contain; }
+.gk-modal button { display: block; margin-left: auto; font: inherit; background: transparent; color: inherit; padding: 10px; cursor: pointer; border: none; }

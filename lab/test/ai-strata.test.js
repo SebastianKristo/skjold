@@ -96,8 +96,10 @@ test('Auto og eksplisitt modell strømmer svar fra lokal Strata', async () => {
   let routed = 0;
   router._setRouterLlm(async () => { routed++; return { tools: ['none'] }; });
   try {
+    // «Hvor ligger Norge?» har en fast nettsøkregel. Test modellruting med et åpent spørsmål.
+    assert.ok(router.routeLocal('Hvor ligger Norge?').tools.includes('web'));
     for (const think of [false, true]) {
-      const body = JSON.stringify({ model: 'auto', settings: { think }, messages: [{ role: 'user', content: 'Hvor ligger Norge?' }] });
+      const body = JSON.stringify({ model: 'auto', settings: { think }, messages: [{ role: 'user', content: 'Hva betyr demokrati?' }] });
       const res = await app.request('/api/chat/send', { method: 'POST', headers, body });
       assert.match(await res.text(), /Testmelding/);
       assert.equal(routed, think ? 1 : 0, 'Kun tenkemodus skal bruke en ekstra modellrunde for ruting');
