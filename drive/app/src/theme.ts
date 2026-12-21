@@ -99,15 +99,22 @@ export type Scheme = 'dark' | 'light';
 export type ThemeMode = 'system' | Scheme;
 
 let scheme: Scheme = 'dark';
+const foldNatt: Palette = {
+  ...natt, bg: '#1e1e1f', bgDeep: '#171718', card: '#272728', card2: '#303032', card3: '#39393b',
+  line: '#3a3a3c', lineStrong: '#525255', text: '#f4f3f3', dim: '#c5c4c5', faint: '#aba9ae',
+  accentSoft: '#503e3c', accentText: '#ffc1b4', accent: '#ed8069', onAccent: '#28130e',
+};
+let foldPalett = false;
 let version = 0;
 
 export const currentScheme = () => scheme;
 
 /** Bytt palett. Kalles av rotoppsettet før det tegner. */
-export function applyScheme(s: Scheme) {
-  if (s === scheme) return;
+export function applyScheme(s: Scheme, fold = false) {
+  if (s === scheme && foldPalett === fold) return;
+  foldPalett = fold;
   scheme = s;
-  Object.assign(colors, s === 'dark' ? natt : dag);
+  Object.assign(colors, s === 'dark' ? (fold ? foldNatt : natt) : dag);
   version += 1;
 }
 

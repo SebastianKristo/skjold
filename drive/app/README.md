@@ -63,7 +63,7 @@ korall (#e0705a), fontene Sora og IBM Plex Mono.
   `expo-router/native-tabs`, altså UITabBarController): Hjem, Filer, Delt og Meg med SF Symbols. iOS 26 tegner den i
   Liquid Glass og krymper den når du ruller ned (`minimizeBehavior="onScrollDown"`). Lys og mørk følger valget i appen.
   **+** er en handling, ikke et sted, og Apple sier at fanelinja bare er for navigasjon. Derfor står **+** som en rund
-  glassknapp øverst på Hjem og i Filer (der den legger ting i mappen du står i), ved siden av søk og varsler. Knappene er
+  glassknapp øverst på Hjem og i Filer (der den legger ting i mappen du står i), ved siden av varsler og profilbildet på Hjem. Knappene er
   interaktivt Liquid Glass (`GlassView` med `isInteractive`) når `isLiquidGlassAvailable()`, ellers som før.
 - **iPad i bred visning** har samme oppsett som Skjold Bilder (`NettbrettShell` i `src/components/Shell.tsx`):
   sidepanel til venstre med «Ny», søk, Hjem, Min Drive, Delt med meg, Nylige og Stjernemerket, og seksjonene Festet,
@@ -83,10 +83,14 @@ korall (#e0705a), fontene Sora og IBM Plex Mono.
 - **Bunnmeny (web, telefon):** Hjem, Filer, en stor **+** i midten, Delt og Meg. **+** åpner et ark: last opp
   filer, bilder og video, ta bilde, skann dokument, ny mappe og nytt prosjekt. Det havner i mappen du står i under
   Filer, ellers i Min Drive.
-- **Brede skjermer på Android (fra 600 punkter) og web (fra 700 punkter):** sidestolpe med «Ny», søk, Hjem, Min Drive, Delt og Meg, og under dem Prosjekter,
+- **Fold på Android (600–1019 punkter bred og minst 480 høy)** får en smal, rullbar sidemeny og en felles topplinje med aktivitet, appvelger og profil. «Ny» ligger på Hjem og i mappen under Filer.
+- **Brede skjermer på Android (fra 1020 punkter) og web (fra 700 punkter):** sidestolpe med «Ny», søk, Hjem, Min Drive, Delt og Meg, og under dem Prosjekter,
   Aktivitet, Nylige, Stjernemerket, Papirkurv, etikettene og lagringen. Lista og forhåndsvisningen står i to kolonner
   fra 840 punkter på Android og 980 på web.
-- **Hjem** (`GET /api/home`): «Hei, Kari» med profilbildet (Skjold-ringen i en Skjold-økt) og lagring brukt i prosent,
+- **Hjem på Android, iPhone og iPad** har søk, snarveier til festede elementer og favoritter og nylige filer i rutenett eller liste.
+  På iPhone og i smale iPad-vinduer ligger søket under tittelen. På bred iPad brukes søk og «Ny» i toppfeltet.
+  Hold inne en fil for å feste den på Hjem. Lagring vises i profilmenyen.
+- **Hjem på web** (`GET /api/home`): «Hei, Kari» med profilbildet (Skjold-ringen i en Skjold-økt) og lagring brukt i prosent,
   lagringskortet med stablet stolpe per type, hurtigknapper (last opp, ny mappe, skann, ta bilde), kategorikort
   (Dokumenter, Bilder, Video, Lyd med antall og plass; åpner søket med typen), Festet, foreslåtte mapper som
   mappetegninger og nylige filer med ⋮.

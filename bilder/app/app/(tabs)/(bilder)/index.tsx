@@ -3,7 +3,9 @@ import { MaterialHandling } from '../../../src/components/MaterialHandling';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { BackupPanel, harPanel, useBackupPanel } from '../../../src/components/BackupPanel';
 import { useFarger } from '../../../src/Palett';
-import { useState } from 'react';
+import { useFold, useSidepanelPlass } from '../../../src/components/layout';
+import { AlbumPanel } from '../../../src/components/AlbumPanel';
+import { useState, useEffect } from 'react';
 import { ipadTopp } from '../../../src/ipadTopp';
 import { useWindowDimensions, Platform, StyleSheet, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
@@ -65,10 +67,17 @@ export default function Photos() {
   const [meny, setMeny] = useState(false);
   const valg = useRutenettvalg();
   const velger = useVelgModus();
+  const fold = useFold();
+  const [album, visAlbum] = useState(false);
+  const { width } = useWindowDimensions();
+  const plass = width - useSidepanelPlass();
+  const kanDele = fold && velger && plass >= 540;
+  const delt = kanDele && album;
+  const panelBredde = Math.min(320, Math.round(plass * 0.46));
+  useEffect(() => { if (!kanDele) visAlbum(false); }, [kanDele]);
   useApiVersion();
   // På iPad viser skallet ordmerket og knappene. Antallet følger tidslinjen.
   const toppfelt = useToppfeltAktiv();
-  const { width } = useWindowDimensions();
   // Reserver plass til +, varsler og profil, også på smale Fold-skjermer.
   const visMerke = harPanel && !wide && !ipad && !sidebar && !toppfelt;
   const merkeBredde = width - 2 * oppsett.margSmal - 3 * KNAPP_H - 4 * space.sm;
@@ -155,16 +164,21 @@ export default function Photos() {
 
   return (
     <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, marginRight: delt ? panelBredde + 20 : 0 }}>
       <PhotoGrid
+        kolonner={delt ? 3 : undefined}
         toppTrykk={toppTrykk}
         panel={harPanel ? panel : undefined}
         buckets={t.buckets}
         lastVindu={t.lastVindu}
-        top={top}
-        topHeight={topH}
+        top={delt ? <View style={{ height: 74 }} /> : top}
+        topHeight={delt ? 74 : topH}
+        showMonths={!delt}
         valg={ipad ? valg : undefined}
         emptyView={<Empty icon="photos" title="Ingen bilder ennå" text="Slå på backup fra telefonen, legg til et bibliotek på serveren, eller hent bildene fra Immich under Administrasjon." />}
       />
+      </View>
+      {delt && <AlbumPanel bredde={panelBredde} lukk={() => visAlbum(false)} />}
       {ipad && !velger && !toppfelt ? (
         // Samme senterlinje og høyde som de runde knappene i raden (som står midt i toppfeltet).
         <View style={[s.flyt, { top: topPad + (headH - KNAPP_H) / 2 }]} pointerEvents="box-none">
@@ -175,7 +189,8 @@ export default function Photos() {
         </View>
       ) : null}
       {meny ? <RutenettMeny topp={toppfelt ? topPad + space.xs : topPad + (headH + KNAPP_H) / 2 + space.sm} hoyre={oppsett.marg} onLukk={() => setMeny(false)} onFiltre={() => { setMeny(false); router.navigate({ pathname: '/utforsk', params: { filtre: '1' } } as never); }} /> : null}
-      <SelectionBar hentAlle={t.hentAlle} actions={defaultActions(t.lookup)} />
+      <SelectionBar albumApent={delt} lukkAlbum={() => visAlbum(false)} hentAlle={t.hentAlle}
+        actions={defaultActions(t.lookup).map(a => kanDele && a.icon === 'album' ? { ...a, run: () => visAlbum(!delt) } : a)} />
       {ark}
     </View>
   );

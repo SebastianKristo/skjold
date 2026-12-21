@@ -29,3 +29,7 @@ export const useSidepanelPlass = () => useContext(SidepanelPlass);
 /** Sant når sidemenyen vises (iPad, nettbrett og web): da tar skallet seg av statuslinjen. */
 export const SidebarLayout = createContext(false);
 export const useSidebarLayout = () => useContext(SidebarLayout);
+
+/** Fold har allerede profil, aktivitet og søk i den faste navigasjonen. */
+export const FoldLayout = createContext(false);
+export const useFoldLayout = () => useContext(FoldLayout);
