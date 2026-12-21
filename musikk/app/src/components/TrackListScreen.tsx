@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SkjoldRing, ringInner } from './SkjoldRing';
 import { getItem, setItem } from '../storage';
 import { WATCH, addToWatch, isOnWatch, removeFromWatch } from '../watch';
@@ -9,7 +10,7 @@ import { openAddToPlaylist } from '../addToPlaylist';
 import { NATIVE_TABS } from '../nav';
 import { useBottomInset, useMainWidth } from './Shell';
 import { flytendeBredde, fanefarger } from './FlytendeFaner';
-import { Platform } from 'react-native';
+import { BackHandler, Platform } from 'react-native';
 const HOVER_SELECT = Platform.OS === 'web';
 import { Share, StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
@@ -167,7 +168,16 @@ export function TrackListScreen({
   const togglePick = (i: number) => (select(), setPicked((p) => { const n = new Set(p); if (n.has(i)) n.delete(i); else n.add(i); if (!n.size) setSelecting(false); return n; }));
   const allPicked = Boolean(tracks?.length) && picked.size === tracks!.length;
   const pickedTracks = () => (tracks ?? []).filter((_, i) => picked.has(i));
-  const stopSelecting = () => { setSelecting(false); setPicked(new Set()); };
+  const stopSelecting = useCallback(() => { setSelecting(false); setPicked(new Set()); }, []);
+  const valgAktivt = selecting || picked.size > 0;
+  useFocusEffect(useCallback(() => {
+    if (Platform.OS !== 'android' || !valgAktivt) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      stopSelecting();
+      return true;
+    });
+    return () => sub.remove();
+  }, [valgAktivt, stopSelecting]));
   const startSelecting = () => { setSelecting(true); setPicked(new Set()); };
 
   const play = () => {
@@ -203,8 +213,10 @@ export function TrackListScreen({
   const smal = mainW < 355;
   const leggIKo = () => { tap(); pickedTracks().forEach((x) => player.addToQueue(x)); stopSelecting(); };
   const leggIListe = () => { const x = pickedTracks(); if (x.length) { openAddToPlaylist(x); stopSelecting(); } };
+  const [valgHoyde, settValgHoyde] = useState(58);
   const bar = androidValg ? (
-    <View style={{ marginBottom: shellBottom + 8, marginTop: 8, marginLeft: insets.left, marginRight: insets.right }}>
+    <View pointerEvents="box-none" style={{ position: 'absolute', bottom: shellBottom + 8, left: insets.left, right: insets.right }}
+      onLayout={(e) => settValgHoyde(e.nativeEvent.layout.height)}>
       <View style={s.m3Valg}>
         <Pressable onPress={stopSelecting} style={s.m3Lukk} accessibilityRole="button" accessibilityLabel="Avbryt valg">
           <Icon name="close" size={20} strokeWidth={2.6} />
@@ -240,7 +252,7 @@ export function TrackListScreen({
 
   return (
     <View style={{ flex: 1 }}>
-    <Screen back={back} bleed bottomReserved={androidValg}>
+    <Screen back={back} bleed extraBottom={androidValg ? valgHoyde + 8 : 0}>
       <Backdrop coverId={coverId ?? covers[0]} seed={seed} height={insets.top + coverSize + 260} />
       <View style={{ paddingTop: insets.top + (back ? 64 : 4) }}>
         {/* Skjelett i formen til sanglista mens den lastes; radene toner inn når de kommer. */}
@@ -459,7 +471,7 @@ const s = StyleSheet.create({
   colHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 8, marginBottom: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.12)' },
   sortRow: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 16, paddingBottom: 4 },
   sortPill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.08)' },
-  m3Valg: { ...flytendeBredde, flexDirection: 'row', alignItems: 'center', gap: 3, padding: 5, borderRadius: 30, backgroundColor: fanefarger.markert },
+  m3Valg: { ...flytendeBredde, flexDirection: 'row', alignItems: 'center', gap: 3, padding: 5, borderRadius: 30, backgroundColor: fanefarger.markert + 'D9' },
   m3Lukk: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: '#4B302E' },
   m3Ko: { width: 74, height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, backgroundColor: '#663932', borderRadius: 24, borderTopRightRadius: 7, borderBottomRightRadius: 7 },
   m3Liste: { width: 126, height: 48, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: colors.accent, borderRadius: 24, borderTopLeftRadius: 7, borderBottomLeftRadius: 7 },

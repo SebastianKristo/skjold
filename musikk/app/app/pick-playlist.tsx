@@ -1,3 +1,4 @@
+import { SpillelisteKnapp } from '../src/components/SpillelisteKnapp';
 import { useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Pressable } from '../src/components/Trykk';
@@ -36,11 +37,7 @@ function Picker({ dialog }: { dialog: boolean }) {
   const header = (
     <View collapsable={false} style={phone ? { paddingTop: 10, backgroundColor: '#1e1e1f' } : undefined}>
       <View style={[s.bar, phone && { flexDirection: 'row-reverse', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.surface3, marginBottom: 8 }]}>
-        <Glass interactive radius={22} tint="rgba(40,40,40,0.5)" style={s.round}>
-          <Pressable onPress={() => router.back()} style={s.roundHit} hitSlop={6} accessibilityRole="button" accessibilityLabel="Lukk">
-            <Icon name="close" size={18} color={colors.text} strokeWidth={2.6} />
-          </Pressable>
-        </Glass>
+        <SpillelisteKnapp label="Lukk" onPress={() => router.back()} />
         <View style={{ flex: 1, alignItems: phone || android ? 'flex-start' : 'center' }}>
           <T weight="bold" size={android ? 25 : 16} numberOfLines={android ? 2 : 1}>{p.title}</T>
           {p.subtitle ? <T size={android ? 13 : 12} color={colors.textDim} numberOfLines={android ? 2 : 1}>{p.subtitle}</T> : null}
@@ -99,8 +96,6 @@ function ListSurface({ flat, children }: { flat: boolean; children: React.ReactN
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 10 },
-  round: { width: 44, height: 44 },
-  roundHit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   card: { overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.1)' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12 },
   androidRow: { backgroundColor: colors.surface, borderRadius: 18, paddingLeft: 10 },
