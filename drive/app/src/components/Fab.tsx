@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, BackHandler, StyleSheet, View } from 'react-native';
+import { Animated, BackHandler, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { newFolder, newProject, scanDocument } from '../actions';
-import { KURVE_INN, KURVE_UT, LISTE, NATIVE, VARIGHET } from '../bevegelse';
+import { reduserBevegelse, KURVE_INN, KURVE_UT, LISTE, NATIVE, VARIGHET } from '../bevegelse';
 import { hentKontor, kontorNå, nyIKontor, SLAG } from '../kontor';
 import { toast } from '../store';
 import { colors, themed, tint } from '../theme';
@@ -11,16 +11,15 @@ import { Icon, type IconName } from './Icon';
 import { Pressable } from './Trykk';
 import { T } from './ui';
 
-// Android: flytende knapper nederst til høyre (Material 3-mønsteret), over fanelinja.
+// Android: flytende Ny-knapp ved siden av eller over fanelinja.
 // - Stor «+» (avrundet kvadrat): åpner «Ny»-menyen. Bakgrunnen dimmes, + blir til × (sirkel), og kapselknappene
 //   glir inn over, høyrejustert.
-// - Liten kameraknapp over: ta bilde og last det opp i mappen du står i.
 // Handlingene er de samme som i «+»-arket (AddSheet.tsx); ingen nye kall mot serveren.
 
 type Item = { key: string; icon: IconName; label: string; run: () => Promise<unknown> };
 
 const FAB = 60;
-const MINI = 44;
+
 
 function items(dir: string): Item[] {
   return [
@@ -28,14 +27,16 @@ function items(dir: string): Item[] {
     ...kontorNå().ny.map((slag) => ({ key: slag, icon: SLAG[slag].ikon, label: SLAG[slag].navn, run: () => nyIKontor(slag, dir) })),
     { key: 'prosjekt', icon: 'project', label: 'Prosjekt', run: async () => { const p = await newProject(); if (p) router.push({ pathname: '/prosjekt', params: { id: p.id } }); } },
     { key: 'bilder', icon: 'image', label: 'Bilder og video', run: async () => enqueue(dir, await pickPhotos()) },
+    { key: 'kamera', icon: 'camera', label: 'Ta bilde', run: async () => enqueue(dir, await takePhoto()) },
     { key: 'skann', icon: 'scan', label: 'Skann', run: () => scanDocument(dir) },
     { key: 'last-opp', icon: 'upload', label: 'Last opp', run: async () => enqueue(dir, await pickFiles()) },
     { key: 'mappe', icon: 'folderPlus', label: 'Mappe', run: () => newFolder(dir) },
   ];
 }
 
-/** FAB-ene og «Ny»-menyen. `bottom` er avstanden fra skjermkanten til toppen av fanelinja. */
-export function Fab({ dir, bottom }: { dir: string; bottom: number }) {
+/** FAB og «Ny»-menyen. `bottom` er avstanden fra skjermkanten til plussknappen. */
+export function Fab({ dir, bottom, right }: { dir: string; bottom: number; right: number }) {
+  const { height } = useWindowDimensions();
   const s = S();
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<Item[]>([]);
@@ -44,7 +45,7 @@ export function Fab({ dir, bottom }: { dir: string; bottom: number }) {
 
   const animate = (to: 0 | 1, done?: () => void) => {
     // Inn: 220 ms som bremser ned. Ut: 160 ms som skyter fart (bevegelse.ts).
-    const cfg = { toValue: to, duration: to ? VARIGHET.middels : VARIGHET.middelsUt, easing: to ? KURVE_INN : KURVE_UT };
+    const cfg = { toValue: to, duration: reduserBevegelse() ? 0 : to ? VARIGHET.middels : VARIGHET.middelsUt, easing: to ? KURVE_INN : KURVE_UT };
     Animated.parallel([
       Animated.timing(t, { ...cfg, useNativeDriver: NATIVE }),
       Animated.timing(r, { ...cfg, useNativeDriver: false }),
@@ -68,23 +69,19 @@ export function Fab({ dir, bottom }: { dir: string; bottom: number }) {
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = (fn: () => Promise<unknown>) => () => hide(() => { fn().catch((x: Error) => toast(x.message)); });
-  const photo = () => { takePhoto().then((p) => enqueue(dir, p)).catch((x: Error) => toast(x.message)); };
-
   const plusTurn = t.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '45deg'] });
   const corner = r.interpolate({ inputRange: [0, 1], outputRange: [18, FAB / 2] });
-  const miniOut = t.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
-
   return (
     <>
       {open ? (
-        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay, opacity: t }]}>
+        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay, opacity: t, elevation: 6 }]}>
           <Pressable trykk={false} haptikk={false} style={StyleSheet.absoluteFill} onPress={() => hide()} accessibilityRole="button" accessibilityLabel="Lukk menyen" />
         </Animated.View>
       ) : null}
 
-      <View pointerEvents="box-none" style={[s.stack, { bottom: bottom + 16 }]}>
+      <View pointerEvents="box-none" style={[s.stack, { bottom, right }]}>
         {open ? (
-          <View pointerEvents="box-none" style={s.menu} accessibilityRole="menu">
+          <ScrollView style={{ maxHeight: Math.max(56, height - bottom - FAB - 72) }} contentContainerStyle={s.menu} accessibilityRole="menu">
             {list.map((x, i) => {
               // Nederste knapp kommer først, så de vokser oppover fra +.
               const steg = (list.length - 1 - i) * 0.08;
@@ -92,21 +89,14 @@ export function Fab({ dir, bottom }: { dir: string; bottom: number }) {
               return (
                 <Animated.View key={x.key} style={{ opacity: inn, transform: [{ translateY: inn.interpolate({ inputRange: [0, 1], outputRange: [LISTE.fra, 0] }) }, { scale: inn.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }] }}>
                   <Pressable onPress={run(x.run)} style={s.item} accessibilityRole="menuitem" accessibilityLabel={x.label}>
-                    <Icon name={x.icon} size={20} color={colors.gold} strokeWidth={2} />
+                    <Icon name={x.icon} size={20} color={colors.accentText} strokeWidth={2} />
                     <T size={14.5} weight="semibold">{x.label}</T>
                   </Pressable>
                 </Animated.View>
               );
             })}
-          </View>
+          </ScrollView>
         ) : null}
-
-        {/* Kameraknappen viker for menyen. */}
-        <Animated.View pointerEvents={open ? 'none' : 'auto'} style={{ opacity: miniOut, transform: [{ scale: miniOut.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }] }}>
-          <Pressable onPress={photo} style={s.mini} accessibilityRole="button" accessibilityLabel="Ta bilde og last opp">
-            <Icon name="camera" size={22} color={colors.gold} strokeWidth={2} />
-          </Pressable>
-        </Animated.View>
 
         <Animated.View style={[s.fab, { borderRadius: corner }]}>
           <Pressable
@@ -127,20 +117,15 @@ export function Fab({ dir, bottom }: { dir: string; bottom: number }) {
 }
 
 const S = themed(() => StyleSheet.create({
-  stack: { position: 'absolute', right: 16, alignItems: 'flex-end', gap: 14 },
+  stack: { position: 'absolute', elevation: 7, alignItems: 'flex-end', gap: 10 },
   menu: { alignItems: 'flex-end', gap: 10 },
   item: {
     flexDirection: 'row', alignItems: 'center', gap: 10, height: 48, paddingLeft: 16, paddingRight: 20, borderRadius: 24,
-    backgroundColor: colors.card2, borderWidth: 1, borderColor: tint(colors.gold, 0.22),
+    backgroundColor: colors.tabbar, borderWidth: 1, borderColor: tint(colors.accent, 0.22),
     shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 3,
   },
-  mini: {
-    width: MINI, height: MINI, borderRadius: 14, marginRight: (FAB - MINI) / 2, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: colors.card2, borderWidth: 1, borderColor: colors.lineStrong,
-    shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3,
-  },
   fab: {
-    width: FAB, height: FAB, backgroundColor: colors.goldDeep, overflow: 'hidden',
+    width: FAB, height: FAB, backgroundColor: colors.accent, overflow: 'hidden',
     shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 6,
   },
   fabHit: { flex: 1, alignItems: 'center', justifyContent: 'center' },

@@ -7,7 +7,7 @@ import { formatBytes, formatDate } from '../core/format';
 import { isPinned } from '../core/offline';
 import type { Entry } from '../core/types';
 import { useOffline } from '../offline';
-import { colors, radius, themed, tint } from '../theme';
+import { material, colors, radius, themed, tint } from '../theme';
 import { FolderArt } from './Art';
 import { showActions } from './EntrySheet';
 import { FileIcon } from './FileIcon';
@@ -147,7 +147,7 @@ export function FileList({ entries, layout, onOpen, selectedId, header, empty, r
             return (
               <InnToning index={index} aktiv={tonInn}>
               <Pressable onPress={() => press(e)} onLongPress={() => long(e)} delayLongPress={350}
-                style={(p) => [s.row, (on || chosen) && { backgroundColor: colors.accentSoft }, (p as { hovered?: boolean }).hovered && !on && !chosen && { backgroundColor: colors.card2 }, p.pressed && { backgroundColor: colors.card3 }]}
+                style={(p) => [s.row, material && { borderTopLeftRadius: index ? 6 : 24, borderTopRightRadius: index ? 6 : 24, borderBottomLeftRadius: index === entries.length - 1 ? 24 : 6, borderBottomRightRadius: index === entries.length - 1 ? 24 : 6 }, (on || chosen) && { backgroundColor: colors.accentSoft }, (p as { hovered?: boolean }).hovered && !on && !chosen && { backgroundColor: colors.card2 }, p.pressed && { backgroundColor: colors.card3 }]}
                 accessibilityRole="button" accessibilityLabel={e.name} accessibilityState={{ selected: chosen }}>
                 {selecting ? <Check on={chosen} /> : null}
                 <FileIcon entry={e} size={42} />
@@ -170,9 +170,9 @@ export function FileList({ entries, layout, onOpen, selectedId, header, empty, r
 }
 
 const S = themed(() => StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 16, paddingRight: 6, minHeight: 66 },
-  more: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  card: { marginBottom: 12, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card, overflow: 'hidden' },
+  row: { ...(material && { backgroundColor: colors.card, marginHorizontal: 12, marginBottom: 3 }), flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 16, paddingRight: 6, minHeight: 66 },
+  more: { width: material ? 48 : 40, height: material ? 48 : 40, alignItems: 'center', justifyContent: 'center' },
+  card: { marginBottom: 12, borderRadius: radius.xl, borderWidth: material ? 0 : 1, borderColor: colors.line, backgroundColor: colors.card, overflow: 'hidden' },
   cardOn: { borderColor: colors.accent, borderWidth: 2 },
   cardThumb: { backgroundColor: colors.card2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   cardFoot: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 10 },

@@ -4,7 +4,7 @@ import { FJAER, KURVE_INN, KURVE_UT, NATIVE, reduserBevegelse, SKALA_FRA, VARIGH
 import { Pressable } from './Trykk';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createStore, useStore } from '../store';
-import { colors, radius, themed, WIDE } from '../theme';
+import { material, colors, radius, themed, WIDE } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { T } from './ui';
 
@@ -127,7 +127,7 @@ export function SheetHead({ left, title, subtitle, onClose }: { left?: ReactNode
 export function RoundAction({ icon, label, onPress, color = colors.accent, active, size = 54, disabled }: { icon: IconName; label: string; onPress: () => void; color?: string; active?: boolean; size?: number; disabled?: boolean }) {
   return (
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} style={(p) => [{ alignItems: 'center', gap: 7, width: size + 22, opacity: disabled ? 0.4 : 1 }, p.pressed && { opacity: 0.7, transform: [{ scale: 0.96 }] }]}>
-      <View style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: active ? color : `${color}26`, borderWidth: 1, borderColor: `${color}40` }}>
+      <View style={{ width: size, height: size, borderRadius: material && !active ? size * 0.33 : size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: active ? color : `${color}26`, borderWidth: 1, borderColor: `${color}40` }}>
         <Icon name={icon} size={size * 0.42} color={active ? '#ffffff' : color} strokeWidth={2} fill={active && icon === 'starFilled' ? '#ffffff' : undefined} />
       </View>
       <T size={11.5} weight="medium" color={colors.text} numberOfLines={2} style={{ textAlign: 'center' }}>{label}</T>
@@ -156,7 +156,7 @@ export function SheetLabel({ children }: { children: string }) {
 const S = themed(() => StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end' },
   slor: { backgroundColor: colors.overlay },
-  sheet: { backgroundColor: colors.card, borderTopLeftRadius: radius.xxl, borderTopRightRadius: radius.xxl, borderWidth: 1, borderColor: colors.line, borderBottomWidth: 0, paddingTop: 8, overflow: 'hidden' },
+  sheet: { backgroundColor: material ? colors.card2 : colors.card, borderTopLeftRadius: radius.xxl, borderTopRightRadius: radius.xxl, borderWidth: 1, borderColor: colors.line, borderBottomWidth: 0, paddingTop: 8, overflow: 'hidden' },
   sheetWide: { width: '100%', maxWidth: 480, borderRadius: radius.xxl, borderBottomWidth: 1, paddingVertical: 12 },
-  handle: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: colors.lineStrong, marginBottom: 10 },
+  handle: { alignSelf: 'center', width: material ? 32 : 40, height: material ? 4 : 5, borderRadius: 3, backgroundColor: colors.lineStrong, marginBottom: 10 },
 }));

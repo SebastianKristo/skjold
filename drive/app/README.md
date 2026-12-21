@@ -71,17 +71,21 @@ korall (#e0705a), fontene Sora og IBM Plex Mono.
   lagring står nederst. Innholdet går kant til kant. Panelet kan skjules; da ligger en flytende glasskapsel nederst
   (vis panelet, Hjem, Filer, Delt, Meg og Ny, med en rund søkeknapp ved siden av). På iPad stående legges panelet over
   innholdet. Blir vinduet smalt, tar fanelinja over, og du blir stående på samme side (`src/bevarSide.ts`).
-- **Android-telefon (Material 3):** navigasjonslinje med Hjem, Filer, Delt og Meg (ikon over etikett, aktiv fane med
-  en pille bak ikonet i dempet Skjold-gull). På Hjem og i Filer står flytende knapper nederst til høyre
-  (`src/components/Fab.tsx`): en stor **+** og en liten kameraknapp (ta bilde og last opp). **+** dimmer bakgrunnen,
-  blir til **×** og viser «Ny»-menyen som kapselknapper: Mappe, Last opp, Skann, Bilder og video, Prosjekt og, når
+- **Profilmenyen på mobil** åpnes fra profilbildet. Android har fullskjerm med lukkekryss og en egen rad for
+  «Administrer konto». På iPhone ligger knappen i kontokortet under «Ferdig». Brede skjermer viser en dialog.
+  Menyen viser lagring og opplastingskøen, med snarveier til Meg, papirkurven, offlinefiler, «Delt av meg»,
+  innstillinger og godkjenning av innlogging. Den viser ingen påstand om at filene er sikkerhetskopiert.
+- **Android-telefon (Material 3 Expressive)** har en flytende linje med Hjem, Filer, Delt og Meg. Markøren følger
+  valgt fane og respekterer redusert bevegelse. Ved flervalg overtar filhandlingene. På Hjem og i Filer står
+  **+** til høyre eller over linjen ved liten plass og stor skrift. Kameraet er tilgjengelig i «Ny», fra Hjem og ved søkeknappen i egne mapper på telefonen.
+  **+** dimmer bakgrunnen, blir til **×** og viser «Ny»-menyen som kapselknapper: Mappe, Last opp, Skann, Bilder og video, Prosjekt og, når
   Skjold Kontor er satt opp på serveren, Dokument, Regneark og Presentasjon. Tilbake-knappen eller et trykk utenfor lukker.
 - **Bunnmeny (web, telefon):** Hjem, Filer, en stor **+** i midten, Delt og Meg. **+** åpner et ark: last opp
   filer, bilder og video, ta bilde, skann dokument, ny mappe og nytt prosjekt. Det havner i mappen du står i under
   Filer, ellers i Min Drive.
-- **Brede skjermer på Android og web (fra 700 punkter):** sidestolpe med «Ny», søk, Hjem, Min Drive, Delt og Meg, og under dem Prosjekter,
+- **Brede skjermer på Android (fra 600 punkter) og web (fra 700 punkter):** sidestolpe med «Ny», søk, Hjem, Min Drive, Delt og Meg, og under dem Prosjekter,
   Aktivitet, Nylige, Stjernemerket, Papirkurv, etikettene og lagringen. Lista og forhåndsvisningen står i to kolonner
-  fra 980 punkter.
+  fra 840 punkter på Android og 980 på web.
 - **Hjem** (`GET /api/home`): «Hei, Kari» med profilbildet (Skjold-ringen i en Skjold-økt) og lagring brukt i prosent,
   lagringskortet med stablet stolpe per type, hurtigknapper (last opp, ny mappe, skann, ta bilde), kategorikort
   (Dokumenter, Bilder, Video, Lyd med antall og plass; åpner søket med typen), Festet, foreslåtte mapper som

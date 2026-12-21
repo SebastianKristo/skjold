@@ -73,3 +73,7 @@ falsk Skjold Cloud). Bygg web: `cd drive/web && npm run build`.
 installer appen (TestFlight), logg inn med serveradressen, og finn «Skjold Drive» i sidestolpen i Finder. Filene lastes
 ned når du åpner dem, og du kan lagre rett i Skjold Drive fra alle programmer. Veiledning, oppbygging og signering:
 [mac/README.md](mac/README.md). Bygges av `.github/workflows/drive-mac.yml`.
+
+## Skybackup
+
+Administratorer kan velge brukere, mapper og bare bilder for automatiske, krypterte kopier til Proton Drive (beta), Google Drive eller OneDrive. Se [oppsett og gjenoppretting](docs/SKYBACKUP.md).

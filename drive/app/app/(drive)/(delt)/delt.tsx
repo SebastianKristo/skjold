@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Platform, RefreshControl, ScrollView, Share as RNShare, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
 import * as Clipboard from 'expo-clipboard';
@@ -15,20 +15,21 @@ import { formatBytes, formatDate, groupByTime } from '../../../src/core/format';
 import type { Entry, MyShare } from '../../../src/core/types';
 import { useIsWide, useQuery } from '../../../src/hooks';
 import { toast } from '../../../src/store';
-import { colors, radius } from '../../../src/theme';
+import { material, colors, radius } from '../../../src/theme';
 
 type Tab = 'meg' | 'lenker';
 
 /** Delt: det andre har delt med meg (gruppert etter når), og lenkene og delingene jeg har laget. */
 export default function Shared() {
   const wide = useIsWide();
-  const [tab, setTab] = useState<Tab>('meg');
+  const { vis } = useLocalSearchParams<{ vis?: Tab }>();
+  const tab = vis === 'lenker' ? 'lenker' : 'meg';
   return (
     <View style={{ flex: 1 }}>
       <Header title="Delt" back={false} />
       <View style={{ flexDirection: 'row', marginHorizontal: 16, marginBottom: 12, padding: 3, borderRadius: 22, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, maxWidth: wide ? 420 : undefined }}>
         {([['meg', 'Delt med meg'], ['lenker', 'Delt av meg']] as [Tab, string][]).map(([k, l]) => (
-          <Pressable key={k} onPress={() => setTab(k)} style={{ flex: 1, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: tab === k ? colors.card3 : 'transparent' }} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
+          <Pressable key={k} onPress={() => router.setParams({ vis: k })} style={{ flex: 1, height: material ? 46 : 36, borderRadius: material ? 26 : 18, alignItems: 'center', justifyContent: 'center', backgroundColor: tab === k ? (material ? colors.accentSoft : colors.card3) : 'transparent' }} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
             <T size={13.5} weight={tab === k ? 'semibold' : 'medium'} color={tab === k ? colors.text : colors.dim}>{l}</T>
           </Pressable>
         ))}

@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest';
+import { navigasjonsmål } from '../src/core/material';
+
+describe('Flytende navigasjon i Drive', () => {
+  it('har plass til alle faner og Ny uten overlapp', () => {
+    for (const bredde of [280, 320, 344, 360, 390, 412, 480, 599]) {
+      for (const skrift of [1, 1.3, 2]) {
+        for (const ny of [false, true]) {
+          const m = navigasjonsmål(bredde, skrift, ny);
+          expect((m.linje - 12) / 4).toBeGreaterThanOrEqual(48);
+          expect(m.linje + 2 * m.kant + (m.vedSiden ? 68 : 0)).toBeLessThanOrEqual(bredde);
+          expect(m.plass).toBeGreaterThanOrEqual(m.høyde + 10 + (ny && !m.vedSiden ? 72 : 0));
+        }
+      }
+    }
+  });
+
+  it('flytter Ny over linjen ved stor tekst og på smale telefoner', () => {
+    expect(navigasjonsmål(360, 1, true).vedSiden).toBe(true);
+    expect(navigasjonsmål(360, 1.5, true).vedSiden).toBe(false);
+    expect(navigasjonsmål(320, 1, true).vedSiden).toBe(false);
+    expect(navigasjonsmål(412, 1, false).vedSiden).toBe(false);
+  });
+});
