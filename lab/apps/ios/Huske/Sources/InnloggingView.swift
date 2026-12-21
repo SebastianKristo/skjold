@@ -84,7 +84,7 @@ struct InnloggingView: View {
                         .font(HuskeSkrift.sora(16, .semibold))
                         .foregroundStyle(DS.SkjoldKonto.onFill)
                         .frame(maxWidth: .infinity, minHeight: 50)
-                        .background(DS.SkjoldKonto.secondaryText, in: Capsule())
+                        .background(Color.white, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 Text("Serveren er ikke satt opp ennå. Sett den opp i nettleseren, og kom tilbake for å logge inn.")
@@ -128,7 +128,7 @@ struct InnloggingView: View {
                 .font(HuskeSkrift.sora(16, .semibold))
                 .foregroundStyle(DS.SkjoldKonto.onFill)
                 .frame(maxWidth: .infinity, minHeight: 50)
-                .background(DS.SkjoldKonto.secondaryText, in: Capsule())
+                .background(Color.white, in: Capsule())
             }
             .buttonStyle(.plain)
             .disabled(jobber || brukernavn.isEmpty || passord.isEmpty)

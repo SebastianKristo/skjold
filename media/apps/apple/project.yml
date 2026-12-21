@@ -26,7 +26,7 @@ packages:
 
 settings:
   base:
-    MARKETING_VERSION: "1.0.3"
+    MARKETING_VERSION: "1.0.4"
     CURRENT_PROJECT_VERSION: "1"
     # Swift 5 language mode with minimal concurrency checking keeps the build robust across
     # Xcode 16 / 26. The code is written to be MainActor-correct; switch to SWIFT_VERSION 6.0 /

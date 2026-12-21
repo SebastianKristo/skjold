@@ -130,7 +130,7 @@ struct PaperLoginView: View {
         if Server41.shared.unreachable {
             Server41LoginError(retry: submit)
         }
-        PInkButton(title: store.busy || Server41.shared.probing ? "Logger inn …" : "Logg inn", height: 54, full: true, act: submit)
+        PInkButton(title: store.busy || Server41.shared.probing ? "Logger inn …" : "Logg inn", height: 54, full: true, login: true, act: submit)
             .disabled(username.isEmpty || password.isEmpty || store.busy || Server41.shared.probing)
             .opacity(username.isEmpty || password.isEmpty ? 0.5 : 1)
         // Prompt 89: valgt server i liten grå tekst under knappen (trykk = arket «Server», som tannhjulet).
@@ -164,7 +164,7 @@ struct PaperLoginView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        PInkButton(title: store.busy ? "Bekrefter …" : "Bekreft", height: 54, full: true) {
+        PInkButton(title: store.busy ? "Bekrefter …" : "Bekreft", height: 54, full: true, login: true) {
             store.login(server: pd.server, username: pd.username, password: pd.password, code: code, trust: trust)
         }
         .disabled(code.count < 6 || store.busy)
@@ -208,7 +208,7 @@ struct PaperOnboardingView: View {
                         }
                         HStack(spacing: 10) {
                             if step > 0 { PLineButton(title: "Tilbake", height: 50, full: true) { store.onboarding = step - 1 } }
-                            PInkButton(title: step < 2 ? "Neste" : "Ferdig", height: 50, full: true) { next(step) }
+                            PInkButton(title: step < 2 ? "Neste" : "Ferdig", height: 50, full: true, login: true) { next(step) }
                         }
                         .padding(.top, 6)
                         Button("Hopp over") { finish(skip: true) }.font(PF.ui(13, .semibold)).foregroundStyle(p.mut).frame(maxWidth: .infinity)

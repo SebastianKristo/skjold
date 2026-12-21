@@ -83,5 +83,5 @@ const s = StyleSheet.create({
   card: { width: '100%', maxWidth: 380, alignItems: 'center', padding: 24, borderRadius: 28, backgroundColor: colors.surface + 'EB' },
   icon: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   btn: { height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.12)' },
-  primary: { backgroundColor: colors.accent },
+  primary: { backgroundColor: '#fff' },
 });

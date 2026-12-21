@@ -1,6 +1,7 @@
 package no.kristo.skjold.nettleser.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -98,9 +99,9 @@ private fun Del(tittel: String, innhold: @Composable ColumnScope.() -> Unit) {
 private fun Forklaring(tekst: String) = Text(tekst, color = Farger.dempet, style = MaterialTheme.typography.bodyMedium)
 
 @Composable
-private fun Hovedknapp(tekst: String, enabled: Boolean = true, trykk: () -> Unit) = Button(
+private fun Hovedknapp(tekst: String, enabled: Boolean = true, innlogging: Boolean = false, trykk: () -> Unit) = Button(
     onClick = trykk, enabled = enabled,
-    colors = ButtonDefaults.buttonColors(containerColor = Farger.tekst, contentColor = Farger.bakgrunn),
+    colors = ButtonDefaults.buttonColors(containerColor = if (innlogging) Color.White else Farger.tekst, contentColor = if (innlogging) Color.Black else Farger.bakgrunn),
 ) { Text(tekst) }
 
 @Composable
@@ -164,7 +165,7 @@ private fun SkyDel(app: BifrostApp, aapneNyFane: (String) -> Unit) {
                     Forklaring("Venter på godkjenning …")
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Hovedknapp("Åpne koblingssiden") { s.koblingsside?.let(aapneNyFane) }
+                    Hovedknapp("Åpne koblingssiden", innlogging = true) { s.koblingsside?.let(aapneNyFane) }
                     Knapp("Avbryt") { synk.avbrytKobling() }
                 }
                 s.koblingsside?.let { Text(it, style = Mono.copy(color = Farger.dempet, fontSize = 11.sp)) }
@@ -175,7 +176,7 @@ private fun SkyDel(app: BifrostApp, aapneNyFane: (String) -> Unit) {
                         "Skjold Cloud lagrer bare krypterte blokker og kan ikke lese dem.",
                 )
                 s.koblingFeil?.let { Text(it, color = Farger.feil) }
-                Hovedknapp("Koble til Skjold Cloud") { synk.startKobling(aapneNyFane) }
+                Hovedknapp("Koble til Skjold Cloud", innlogging = true) { synk.startKobling(aapneNyFane) }
             }
             !s.harNokkel -> FraseSkjema(app, s.forsteEnhet, s.epost)
             else -> {

@@ -2,6 +2,10 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.49] – 21.12.2026 · Innlogging
+
+- «Logg inn med Skjold» har gul bakgrunn. De andre hovedknappene er hvite med mørk tekst.
+
 ## [5.10.48] – 21.12.2026 · Kildelenker i Glimt
 - Nettsøk viser klikkbare HTTPS-kilder under svaret. Spørsmål om norske statsråder beholder egne avsnitt og går til samme oppslag etter verktøysvar. Glimt sender også nettsøkvalget til verktøyene.
 

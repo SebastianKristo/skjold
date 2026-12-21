@@ -143,8 +143,8 @@ private fun PRule() = Box(Modifier.fillMaxWidth().height(1.dp).background(PaperP
 @Composable
 internal fun PButton(text: String, modifier: Modifier = Modifier, kind: String = "ink", height: Dp = 48.dp, onClick: () -> Unit) {
     val p = PaperPal.current
-    val bg = when (kind) { "lab" -> p.lab; "line" -> Color.Transparent; else -> p.ink }
-    val fg = when (kind) { "lab" -> p.onLab; "line" -> p.ink; else -> p.bg }
+    val bg = when (kind) { "login" -> Color.White; "lab" -> p.lab; "line" -> Color.Transparent; else -> p.ink }
+    val fg = when (kind) { "login" -> Color.Black; "lab" -> p.onLab; "line" -> p.ink; else -> p.bg }
     Box(
         modifier.height(height).clip(RoundedCornerShape(14.dp)).background(bg)
             .then(if (kind == "line") Modifier.border(1.dp, p.line, RoundedCornerShape(14.dp)) else Modifier)

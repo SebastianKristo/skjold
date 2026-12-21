@@ -703,7 +703,7 @@ internal fun PaperLogin(vm: AppViewModel) {
                             PField("Brukernavn", user, { user = it }, keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Next))
                             PField("Passord", pw, { pw = it }, password = true, keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
                                 onDone = { if (server.isNotBlank() && pw.isNotBlank()) vm.login(server, user, pw) })
-                            PButton(if (vm.busy) "Logger inn …" else "Logg inn", Modifier.fillMaxWidth(), height = 54.dp) { if (server.isNotBlank() && pw.isNotBlank() && !vm.busy) vm.login(server, user, pw) }
+                            PButton(if (vm.busy) "Logger inn …" else "Logg inn", Modifier.fillMaxWidth(), kind = "login", height = 54.dp) { if (server.isNotBlank() && pw.isNotBlank() && !vm.busy) vm.login(server, user, pw) }
                             LoginServerLine89(server) // prompt 89: «Server: os.smarthjemeksperten.no»
                             // Prompt 46 (claude-code-qr-innlogging-finans-kalender.md): logg inn ved å skanne QR-en med en innlogget mobil.
                             QrLoginButton46 { vm.openQrLogin46(server) }
@@ -716,7 +716,7 @@ internal fun PaperLogin(vm: AppViewModel) {
                                 keyboard = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
                                 onDone = { if (code.length >= 6) vm.login(pend.server, pend.username, pend.password, code) })
                             PToggle("Husk denne enheten i 30 dager", "På lokalt nett hoppes passordet over med en gyldig enhet", trust) { trust = it }
-                            PButton(if (vm.busy) "Bekrefter …" else "Bekreft", Modifier.fillMaxWidth(), height = 54.dp) { if (code.length >= 6 && !vm.busy) vm.login(pend.server, pend.username, pend.password, code) }
+                            PButton(if (vm.busy) "Bekrefter …" else "Bekreft", Modifier.fillMaxWidth(), kind = "login", height = 54.dp) { if (code.length >= 6 && !vm.busy) vm.login(pend.server, pend.username, pend.password, code) }
                             Text("‹ Tilbake", color = p.lab, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(role = Role.Button) { vm.cancelTotp(); code = "" })
                             Text("Har du mistet telefonen, kan du bruke en gjenopprettingskode.", color = p.mut, fontSize = 12.sp)
                         }
@@ -846,7 +846,7 @@ internal fun PaperOnboarding(vm: AppViewModel) {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
                     if (step > 0) PButton("Tilbake", Modifier.weight(1f), kind = "line", height = 52.dp) { step-- }
-                    PButton(if (step < 2) "Neste" else "Ferdig", Modifier.weight(1f), height = 52.dp) { if (step < 2) step++ else { Haptics.success(); finishAccess() } }
+                    PButton(if (step < 2) "Neste" else "Ferdig", Modifier.weight(1f), kind = "login", height = 52.dp) { if (step < 2) step++ else { Haptics.success(); finishAccess() } }
                 }
             }
         }

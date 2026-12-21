@@ -107,7 +107,7 @@ export default function Login() {
         <Felt etikett="Adressen til Skjold Drive" ikon="server" value={url} onChangeText={setUrl} placeholder="drive.eksempel.no eller 192.168.1.20:8484"
           autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="next" onSubmitEditing={() => void sjekk(url)} autoFocus={!url} />
         <Feil tekst={feil} />
-        <Knapp variant="kapsel" tittel="Fortsett" onPress={() => void sjekk(url)} laster={opptatt} disabled={!url.trim()} />
+        <Knapp variant="hvit" tittel="Fortsett" onPress={() => void sjekk(url)} laster={opptatt} disabled={!url.trim()} />
       </View>
     );
   } else {
@@ -134,7 +134,7 @@ export default function Login() {
         <Felt etikett="Passord" ikon="lås" value={passord} onChangeText={setPassord} placeholder="Passord" secureTextEntry textContentType="password"
           returnKeyType="go" onSubmitEditing={() => void kjør(() => api.login(url, bruker, passord))} />
         <Feil tekst={feil} />
-        <Knapp variant={skjold ? 'flate' : 'kapsel'} tittel="Logg inn" laster={opptatt && !vilSkjold} disabled={!bruker.trim() || !passord}
+        <Knapp variant="hvit" tittel="Logg inn" laster={opptatt && !vilSkjold} disabled={!bruker.trim() || !passord}
           onPress={() => void kjør(() => api.login(url, bruker, passord))} />
         <T size={12.5} color={colors.faint}>Glemt passordet? Spør den som har satt opp Skjold Drive.</T>
       </View>
