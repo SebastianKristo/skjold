@@ -409,6 +409,11 @@ export async function eventsFor(user, fromDate, toDate) {
     catch (e) { console.warn('[kalender] ekstra kilde:', e.message); }
   }
   events = applyRules(events).filter((e) => (e.allDay ? e.end > fromDate && e.date <= toDate : e.date >= fromDate && e.date <= toDate));
+  // Privat og Abonnementer projiserer samme trials-rad. Behold Privat med varslene
+  // og avbestillingslenken. Egne abonnementsfeeder og andre avtaler er uendret.
+  const trials = new Set(events.filter(e => e.source === 'trials').map(e => e.id + ':' + e.date));
+  if (trials.size) events = events.filter(e => !(e.source === 'abonnementer' && e.kind === 'trial'
+    && e.trialId != null && trials.has('trial-' + e.trialId + ':' + e.date)));
   for (const s of sources) if (s.ok) s.count = events.filter((e) => e.source === s.id).length; // antall i perioden, etter reglene
   if (decorator) { try { decorator(user, events); } catch (e) { console.warn('[kalender] app-kalendere:', e.message); } }
   for (const fn of decorators37) { try { fn(user, events); } catch (e) { console.warn('[kalender] dekorasjon:', e.message); } } // prompt 37: fagfarger, kind, adresse/kart

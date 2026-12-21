@@ -3,6 +3,7 @@
 // run(args, ctx) → {status:'done'|'failed', result, cards, facts}, verify?(result, ctx) → bool}.
 // Verktøyene ser bare den innloggede brukerens data (runAsUser + user_id i alle spørringer). Boliger/Matplan røres ikke her.
 import { db, q, kv } from '../db.js';
+import { osloDate } from '../dates/oslo.js';
 import { runAsUser } from '../settings.js';
 import { broadcast } from '../realtime.js';
 import { eventsFor, createEvent, updateEvent, deleteEvent, findEvent, eventInput, normText } from '../kalender/events.js';
@@ -93,6 +94,16 @@ export function typeTitle70(t) {
   return s;
 }
 void KINDS;
+// Bare hele, entydige lesespørsmål. Begrensninger og sammensatte
+// forespørsler skal fremdeles tolkes av planleggeren.
+export function calendarRead(text) {
+  const q = text.toLowerCase().trim().replace(/[?!.]+$/, '').replace(/\s+/g, ' ');
+  if (/^oppsummer (?:uka|uken|denne uka|denne uken)$/.test(q)) return { period: 'denne uka' };
+  const m = /^(hvor mange (?:avtaler|hendelser) har jeg|hva skjer|hva har jeg(?: (?:på|i) kalenderen)?|vis (?:meg )?(?:kalenderen|avtalene mine)) (igjen )?(i dag|i morgen|denne uka|denne uken|neste uke)(?:[?.]? bare svar med antall(?:,? uten å endre noe)?)?$/.exec(q);
+  if (!m || (m[2] && m[3] !== 'i dag')) return null;
+  return { period: m[3], remaining: !!m[2], countOnly: m[1].startsWith('hvor mange') || q.includes('svar med antall') };
+}
+
 async function eventsIn(user, from, to) { return (await runAsUser(user, () => eventsFor(user, from, to))).events ?? []; }
 const onDay = (e, d) => (e.allDay ? e.date <= d && (e.end ?? e.date) > d || e.date === d : e.date === d);
 const sortEv = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.allDay ? -1 : b.allDay ? 1 : Date.parse(a.start) - Date.parse(b.start)));
@@ -420,14 +431,27 @@ export const TOOLS45 = [
     description: 'Hent avtaler i en periode («i morgen», «neste uke», «fredag»).',
     parameters: S({ period: sTxt('Perioden slik brukeren skrev den («neste uke», «i morgen») eller tom for i dag'), from: sTxt('YYYY-MM-DD'), to: sTxt('YYYY-MM-DD') }),
     async validate(args, ctx) {
+      const read = ctx.module === 'calendar' && calendarRead(ctx.text);
+      if (read) {
+        const range = parsePeriod45(read.period, ctx.today, { prefer: 'future' });
+        if (range) return { args: { from: range.from, to: range.to, label: range.label, remaining: read.remaining, countOnly: read.countOnly } };
+      }
       const per = parsePeriod45(ctx.text, ctx.today, { prefer: 'future' }) ?? (args.period ? parsePeriod45(str(args.period, 60), ctx.today, { prefer: 'future' }) : null);
       if (per) return { args: { from: per.from, to: per.to, label: per.label } };
       if (isIsoDate45(args.from) && /\d|dag|uke|måned|morgen/.test(ctx.text)) return { args: { from: args.from, to: isIsoDate45(args.to) && args.to >= args.from ? args.to : args.from, label: relDate45(args.from, ctx.today) } };
       return { args: { from: ctx.today, to: ctx.today, label: 'i dag' } };
     },
     async run(a, ctx) {
-      const evs = (await eventsIn(ctx.user, a.from, a.to)).filter((e) => (a.from === a.to ? onDay(e, a.from) : e.date >= a.from && e.date <= a.to || (e.allDay && e.date < a.from && (e.end ?? e.date) > a.from))).sort(sortEv);
-      return { status: 'done', result: { from: a.from, to: a.to, label: a.label, count: evs.length }, cards: evs.slice(0, 20).map(eventCard45), events: evs };
+      let evs = (await eventsIn(ctx.user, a.from, a.to)).filter((e) => (a.from === a.to ? onDay(e, a.from) : e.date >= a.from && e.date <= a.to || (e.allDay && e.date < a.from && (e.end ?? e.date) > a.from))).sort(sortEv);
+      if (a.remaining) {
+        const now = String(Math.floor(ctx.nowMin / 60)).padStart(2, '0') + ':' + String(ctx.nowMin % 60).padStart(2, '0');
+        evs = evs.filter(e => !e.allDay && !e.inAllDayRow && e.kind !== 'innl'
+          && (endHmOfEv(e) > now || osloDate(Date.parse(e.end)) > a.from));
+      }
+      const result = { from: a.from, to: a.to, label: a.label, count: evs.length };
+      if (a.remaining) result.remaining = true;
+      if (a.countOnly) return { status: 'done', result: { ...result, countOnly: true }, cards: [], events: [] };
+      return { status: 'done', result, cards: evs.slice(0, 20).map(eventCard45), events: evs };
     },
   },
   {

@@ -428,6 +428,7 @@ test('kalender: skoleprøve ≠ prøveperiode, «i morgen?», fagfarger, kind tr
   const { events } = await runAsUser(sebId, () => eventsFor(sebId, TODAY, addDays(TODAY, 60)));
   const te = events.find((e) => e.source === 'trials');
   assert.equal(te.kind, 'trial');
+  assert.equal(events.filter(e => e.date === addDays(TODAY, 3) && e.title.startsWith('Viaplay') && e.kind === 'trial').length, 1);
   assert.ok(!te.subjectColor);
   const ans = kal.schoolTestAnswer(events, TODAY);
   assert.ok(!/Viaplay/.test(ans.text) && !ans.events.some((e) => e.kind === 'trial'), ans.text);

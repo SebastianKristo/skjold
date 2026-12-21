@@ -5,7 +5,7 @@
 // Destruktive verktøy krever bekreftelse (token). Verktøyvalg logges uten personopplysninger.
 import { createHash, randomBytes } from 'node:crypto';
 import { db, q, kv } from '../db.js';
-import { TOOL45, setCtx45, ctxOf45, kr45, eventLabel45 } from './tools.js';
+import { calendarRead, TOOL45, setCtx45, ctxOf45, kr45, eventLabel45 } from './tools.js';
 import { localPlan45, modelAvailable45, modelInfo45, intentOfCalls45, _glimtModel45 } from './plan.js';
 import { modelPlan47, planGap47 } from './planner.js';
 import { buildContext47, rememberTurn47 } from './context.js';
@@ -87,6 +87,8 @@ function sentence(call, r, today) {
       return `Lagt inn: **${e.title}${a.location ? `, ${a.location}` : ''}, ${when(e.date, a.start, null, today)}** i ${a.calendarName ?? 'Personlig'}-kalenderen.${a.place?.address ? ` Adresse: ${a.place.address}.` : ''}${a.allDay ? ' Hele dagen – si fra hvis du vil ha et klokkeslett.' : ''}${a.assumedPm ? ' (Tolket som kveld.)' : ''}${dur}`.replace('i Personlig (Google)-kalenderen', 'i Personlig-kalenderen (Google)');
     }
     case 'calendar.list': {
+      if (res.countOnly) return String(res.count);
+      if (res.remaining && !res.count) return 'Resten av dagen er fri.';
       const n = res.count, lab = cap(periodLabel(res, today));
       if (!n) return `${lab} har du **ingenting** i kalenderen.`;
       const list = (r.cards ?? []).slice(0, 4).map(evShort);
@@ -235,7 +237,7 @@ async function pipeline(user, text, opts) {
   // A + B. Kontekst og minne: dato/klokke/tidssone, profil, relevante minnefakta (med hvorfor), siste meldinger.
   const c60 = opts.c60 ?? null;
   // Prompt 60: entitetsregisterets treff («hytta», «Rema») som fakta; samtalens egen historikk og kort tilstand til planleggeren.
-  const facts = facts60(user, c60, await recallFacts47(user, text, { embed: !opts.preview }).catch(() => []));
+  const facts = opts.module === 'calendar' && calendarRead(text) ? [] : facts60(user, c60, await recallFacts47(user, text, { embed: !opts.preview }).catch(() => []));
   if (c60) c60.facts = facts;
   // Prompt 63 (del 5): «sist brukt» per faktum – minnet som faktisk går inn i konteksten/planleggeren (ikke forhåndsvisning).
   if (!opts.preview && facts.length) touchFacts63(user, facts);
@@ -383,6 +385,10 @@ const TASKS_CMD47 = /^(?:slå\s+sammen(?:\s+like)?|lag\s+(?:en\s+)?pakkeliste\b.
 export function fastPath47(text, { module = 'home', legacyIntent = null } = {}) {
   const t = String(text ?? '').trim();
   const P = (tool, args, why) => ({ intent: 'ask', module, calls: [{ tool, args }], engine: 'lokal', fast: why });
+  if (module === 'calendar') {
+    const read = calendarRead(t);
+    if (read) return { ...P('calendar.list', {}, 'kalender'), intent: 'summarize' };
+  }
   if (legacyIntent === 'memory.add' && !/\?\s*$/.test(t)) return P('app.answer', { topic: 'memory' }, 'minne');
   if (NAV_RE47.test(t)) return P('app.answer', { topic: 'nav' }, 'navigasjon');
   if (module === 'tasks' && (TASKS_CMD47.test(t) || t.includes('\n'))) return P('app.answer', { topic: 'tasks37' }, 'gjøremål');

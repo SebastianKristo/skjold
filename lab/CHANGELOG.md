@@ -2,6 +2,10 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.42] – 21.12.2026 · Raskere svar i Kalender
+- Glimt henter vanlige spørsmål om dagen og uka direkte fra kalenderen. «Igjen i dag» teller pågående og kommende tidsavtaler.
+- Samme prøveperiode fra Privat og Abonnementer vises bare én gang i den samlede kalenderen.
+
 ## [5.10.41] – 21.12.2026 · Kalender på mobil og nettbrett
 - Trykk på datoknappen i årsvisningen for å åpne inneværende uke. I andre visninger går du til i dag og beholder visningen.
 
