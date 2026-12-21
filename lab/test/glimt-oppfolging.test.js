@@ -606,3 +606,55 @@ test('Bildekort avviser ukjente verter, aktivt innhold og for store filer', asyn
     assert.equal(calls, img.includes('127.') ? 1 : 2);
   }
 });
+
+test('Finans-appen leser lokalt og sender bare det nye offentlige spørsmålet til nettsøk', async () => {
+  const { issueToken } = await import('../server/finans/routes.js');
+  const { token } = issueToken(PER, { name:'Finans test', scopes:['finance:read','glimt:ask'] });
+  const call = (path, body) => app.request(path, {
+    method:body ? 'POST' : 'GET', headers:{ authorization:'Bearer '+token, 'content-type':'application/json' },
+    body:JSON.stringify(body),
+  });
+  const urls = [];
+  web._setWebFetch(async (url, options) => {
+    urls.push(JSON.stringify([String(url),options?.body]));
+    return new Response(['Statsminister Ada Test','Landbruks- og matminister Børre Eksempel'].map((title,i)=>
+      '<h2 class="title"><a href="/no/dep/test/id'+i+'/">'+title+' (Ap)</a></h2><p>Tiltrådte: 0'+(i+1)+'.01.2026</p>').join(''));
+  });
+  try {
+    for (const path of ['/api/me','/api/chat/models','/api/kalender/calendars','/finans/api/bootstrap','/finans/api/overview','/finans/api/transactions?limit=500','/finans/api/folders']) {
+      assert.equal((await call(path)).status,200,path);
+    }
+    for (const path of ['/api/me/layout', '/finans/api/tokens']) {
+      assert.ok([401,403].includes((await call(path)).status),path);
+    }
+    const marker = 'ZebraKontrollord';
+    kv.set(PER, 'kal_local_events', [{id:'loc-abcdef1234', title:marker, allDay:true, date:'2026-10-24', calendar:'personlig'}]);
+    const agent = { text:'Hva har jeg i kalenderen i morgen?', module:'calendar',webSearch:false,requestId:crypto.randomUUID() };
+    const cal = await call('/api/glimt/agent',agent);
+    assert.equal(cal.status,200);
+    assert.ok((await cal.json()).reply.includes(marker));
+    assert.equal((await call('/api/glimt/agent',{...agent,text:'Lag møte i morgen'})).status,403);
+    const search = q => call('/finans/api/search/ask',{q,scope:null});
+    const receipt = await search('Når kjøpte jeg sist skruer på Biltema?');
+    assert.equal(receipt.status,200);
+    assert.ok((await receipt.json()).text);
+    await search('Når kjøpte jeg '+marker+'?');
+    const ask = (content,webSearch,chatId) => call('/api/chat/send',{model:'auto',webSearch,myData:false,chatId,messages:[{role:'user',content}]});
+    assert.equal((await ask('Min kvittering '+marker,'auto')).status,403);
+    const history = await ask('Forklar ordet '+marker,false);
+    assert.equal(history.status,200);
+    const id = JSON.parse(/event: done\ndata: (.*)/.exec(await history.text())[1]).chatId;
+    assert.ok(id);
+    assert.equal(urls.length,0);
+    const question = 'Hvem er statsminister i Norge og hvem ble nylig ny landbruksminister i Norge?';
+    for (const chatId of [undefined,id]) {
+      const answer = await ask(question,'auto',chatId);
+      assert.equal(answer.status,200);
+      const stream = await answer.text();
+      assert.match(stream,/event: delta/);
+      assert.equal(JSON.parse(/event: done\ndata: (.*)/.exec(stream)[1]).web.hits.length,2);
+    }
+    assert.ok(urls.length>0);
+    assert.equal(urls.filter(s=>s.includes(marker)).length,0);
+  } finally { web._setWebFetch(null); }
+});

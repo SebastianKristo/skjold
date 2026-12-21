@@ -45,6 +45,11 @@ export const authOrToken = async (c, next) => {
   const write = !['GET', 'HEAD'].includes(c.req.method);
   let id = sessionUser(c);
   if (!id && bearerOk(c, write ? 'finance:write' : 'finance:read')) id = c.get('user');
+  if (!id && c.req.method === 'POST' && ['/api/chat/send', '/api/glimt/agent'].includes(c.req.path)
+      && bearerOk(c, 'glimt:ask')) {
+    id = c.get('user');
+    c.set('finansAsk', true);
+  }
   // Prompt 46: signerte bilde-URL-er (/api/media/cover|poster?…&sig=…) lastes uten header (AsyncImage/Coil/<img>).
   if (!id && !write && !c.req.header('authorization')) id = signedImageUser46(c);
   if (!id || !userInfo(id)) return c.json({ error: 'Ikke innlogget' }, 401);
