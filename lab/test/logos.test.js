@@ -35,6 +35,8 @@ test('registeret har alle feltene, unike id-er, ekte domener og minst 250 oppfø
 
 test('akseptansetekstene gir riktig treff, KIOSK HANSEN gir null', () => {
   const cases = {
+    'WILLYS HEMMA': 'willys', 'Hemköp': 'hemkop', 'Apotek Hjärtat': 'apotek-hjartat',
+    'Elektroimportøren': 'elektroimportoren', 'Deli de Luca': 'deli-de-luca',
     'REMA 1000 GRUNERLOKKA': 'rema-1000', 'VIPPS*KIWI 123': 'kiwi', 'KLARNA*KOMPLETT.NO': 'komplett', 'BILTEMA ALNABRU': 'biltema',
     'CLAS OHLSON OSLO CITY': 'clas-ohlson', 'IZ *RUTER': 'ruter', 'FINN.NO AS': 'finn', 'CIRCLE K BISLETT': 'circle-k',
     'ELKJOP STORO': 'elkjop', 'ELKJØP STORO': 'elkjop', 'NETFLIX.COM': 'netflix', 'APPLE.COM/BILL': 'apple',

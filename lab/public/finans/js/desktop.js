@@ -761,6 +761,19 @@ async function gkeyAction(t) {
 const SET_ICONS = { gen: ['gear', 'var(--muted)'], look: ['look', 'var(--purple)'], meny: ['list', 'var(--blue)'], bol: ['dir', 'var(--gold)'],
   imp: ['imp', 'var(--blue)'], ai: ['ai', 'var(--acc-l)'], aks: ['aks', 'var(--pos)'], cat: ['cat', 'var(--purple)'], rule: ['rule', 'var(--gold)'],
   varsel: ['bell', 'var(--neg)'], mobil: ['key', 'var(--blue)'], data: ['backup', 'var(--pos)'] };
+const logoKeyBox = (st) => `<div class="box" style="flex-direction:column;align-items:stretch;gap:10px;padding:16px">
+        <b>Butikklogoer</b>
+        ${canSrv() ? `
+        <label class="f">Gemini Flash · bare butikklogoer
+          <input class="inp" type="password" autocomplete="off" maxlength="256" data-logo-key placeholder="${st.server?.logoGeminiKeySet ? 'Nøkkel lagret på serveren' : 'Lim inn nøkkel fra Google AI Studio'}">
+          <span class="note">Kun renset butikknavn og land. Uten Google-søk. Kvoter avhenger av Google-prosjektet.</span>
+        </label>
+        <button class="btn" data-save-logo-key>Lagre logonøkkel</button>
+        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Hent nøkkel i Google AI Studio ↗</a>
+        ${st.server?.logoGeminiKeySet ? '<button class="btn" data-remove-logo-key>Fjern logonøkkel</button>' : ''}
+        ` : ''}
+        <button class="tog-row" data-tog="logo_gemini"><span class="grow">Finn logo med Gemini for min bruker</span><span class="toggle" role="switch" aria-checked="${!!st.logo_gemini}"></span></button>
+      </div>`;
 const SET_TABS = [['gen', 'Generelt', 'Navn, valuta, måned'], ['look', 'Utseende', 'Tema og sidemeny'], ['meny', 'Sidemeny', 'Rekkefølge og synlighet'], ['bol', 'Boliger', 'Ny bolig, deling og kategorier'], ['imp', 'Import', 'Bank, Excel, Finn-e-post og annonser'], ['ai', 'AI og tolkning', 'Modeller, ruting, jobber, forbruk og OCR'], ['aks', 'Aksjer · Trading 212', 'Nøkkel, miljø og synk'], ['cat', 'Kategorier', 'Farger og typer'], ['rule', 'Regler', 'Auto-kategorisering'],
   ['varsel', 'Varsler', 'Budsjett og kvitteringer'], ['mobil', 'Mobil og tilgang', 'App-tokens og snarveier'], ['data', 'Backup og data', 'Nedlasting, SMB-share og gjenoppretting']];
 
@@ -816,7 +829,7 @@ function settingsPage() {
   // AI-kontroll (scope finans: AI-valg · Tilkoblinger · Jobber · Forbruk). Lokal OCR-reserve blir værende under.
   else if (t === 'ai' && !S.aiLegacy) {
     const ai = S.ai;
-    body = `<div data-aictl-finans class="fh-aictl"></div><div data-r48-mount class="fh-r48"></div>
+    body = `${logoKeyBox(st)}<div data-aictl-finans class="fh-aictl"></div><div data-r48-mount class="fh-r48"></div>
       <div class="box" style="flex-direction:column;align-items:stretch;gap:8px;padding:16px"><div><b style="font-weight:600">Lokal OCR-reserve</b><div class="note" style="font-size:12.5px">Tesseract leser kvitteringen i containeren når AI feiler. Resultatet havner alltid til gjennomgang. ${ai?.ocr ? (ai.ocr.tesseract ? `Installert: ${esc(ai.ocr.tesseract)}` : 'Tesseract er ikke installert på serveren (bruk Docker-imaget).') : ''}</div></div>
         <button class="tog-row" data-act="ocr-toggle"${canSrv() ? '' : ' disabled'}><span class="grow"><b style="font-weight:500">Bruk lokal OCR når AI feiler</b></span><span class="toggle" role="switch" aria-checked="${!!(ai?.ocr?.enabled ?? st.ocrFallback ?? true)}"></span></button>
         <button class="tog-row" data-tog="ocrLowConf"${canSrv() ? '' : ' disabled'}><span class="grow"><b style="font-weight:500">Bruk også ved lav AI-sikkerhet</b><br><span class="note" style="font-size:12.5px">Sammenligner AI-svaret med lokal OCR når sikkerheten er under ${st.minConf} %</span></span><span class="toggle" role="switch" aria-checked="${!!st.ocrLowConf}"></span></button></div>`;
@@ -835,6 +848,7 @@ function settingsPage() {
         <label class="f">Gemini-modell<input class="inp mono" style="font-size:13px" data-set="geminiModel" value="${esc(st.geminiModel)}"></label>
         <label class="f">Gemini API-nøkkel<input class="inp" type="password" data-set="geminiKey" value="" placeholder="${st.geminiKeySet ? '•••••••• lagret på serveren' : 'Lagres på serveren'}" autocomplete="off"></label>
         ${gkeysBox()}
+        ${logoKeyBox(st)}
         <label class="f">Groq-modell (tekst)<input class="inp mono" style="font-size:13px" data-set="groqModel" list="groq-models" value="${esc(st.groqModel ?? '')}" placeholder="llama-3.3-70b-versatile"></label>
         <label class="f">Groq-modell (bilder)<input class="inp mono" style="font-size:13px" data-set="groqVisionModel" list="groq-models" value="${esc(st.groqVisionModel ?? '')}" placeholder="meta-llama/llama-4-scout-17b-16e-instruct"></label>
         <datalist id="groq-models">${(ai?.groqModels ?? ['llama-3.3-70b-versatile', 'meta-llama/llama-4-scout-17b-16e-instruct', 'qwen/qwen3-32b']).map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
@@ -1350,6 +1364,17 @@ export function bind() {
       if (u.setTab === 'ai') loadAi().then(render); return load(); }
     if ((x = d('[data-theme-pick]'))) { settHomelabTema({ design: x.dataset.themePick }); if (S.layout) { S.layout.hlTheme = x.dataset.themePick === 'glod' ? 'cur' : '2c'; if (x.dataset.themePick !== 'glod') S.layout.web_theme = x.dataset.themePick === 'mork' ? 'dark' : 'light'; } try { sessionStorage.setItem('fh_jump', '1'); } catch {} applyTheme(); return render(); }
     if ((x = d('[data-provider]'))) return saveSet({ provider: x.dataset.provider });
+    if (d('[data-save-logo-key]')) {
+      const input = document.querySelector('[data-logo-key]');
+      if (!input?.value.trim()) return toast('Lim inn en nøkkel først');
+      const key = input.value.trim();
+      input.value = '';
+      return saveSet({ logoGeminiKey: key });
+    }
+    if (d('[data-remove-logo-key]')) {
+      if (confirm('Fjerne den separate nøkkelen for butikklogoer?')) await saveSet({ logoGeminiKey: '' });
+      return;
+    }
     if ((x = d('[data-tog]'))) return saveSet({ [x.dataset.tog]: !S.boot.settings[x.dataset.tog] });
     if ((x = d('[data-txtype]'))) { u.add.kind = x.dataset.txtype; return render(); }
     if ((x = d('[data-rec-toggle]'))) { const r = S.recurring.find((y) => y.id === +x.dataset.recToggle); await api(`/recurring/${r.id}`, { method: 'PATCH', json: { active: !r.active } }); await loadRecurring(); return render(); }

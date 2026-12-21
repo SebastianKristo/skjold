@@ -374,6 +374,10 @@ test('Skjold Finans: koden kommer tilbake til com.skjold.finans:/skjold-login og
   assert.equal(me.status, 200);
   assert.equal((await me.json()).id, OWNER);
   const { issueToken } = await import('../server/finans/routes.js');
+  const logo = await app.request('/finans/api/merchants/logo/flash', { method:'POST', headers, body:JSON.stringify({name:'Willys',country:'SE'}) });
+  assert.equal(logo.status, 200);
+  assert.match((await logo.json()).icon, /^data:image\/png;base64,/);
+  assert.ok([401,403].includes((await app.request('/finans/api/settings', {method:'PUT', headers, body:'{}'})).status));
   const writer = issueToken(OWNER, { name: 'Testbilde', scopes: ['finance:write'] });
   const photo = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0x20, 0, 0, 0]), Buffer.from('WEBPVP8 '), Buffer.alloc(24, 1)]);
   const saved = await app.request('/api/me/avatar', { method:'PUT', headers:{ authorization:'Bearer '+writer.token, 'content-type':'image/webp' }, body:photo });

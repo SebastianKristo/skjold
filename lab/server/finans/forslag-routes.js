@@ -1,6 +1,7 @@
 // Prompt 27 (SERVER-B): FinansHub-ruter for søkeforslag, logo-oppslag, AI-logg og abonnement fra skjermbilde.
 // Monteres fra routes.js: mountP27Public(api) før innloggingen (logofilene vises i <img> uten Authorization-header),
 // mountP27(api, {R, W}) etter. Alt er per bruker (c.get('user')).
+import { filePath as libraryFile } from '../logos/match.js';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { bodyLimit } from 'hono/body-limit';
@@ -35,7 +36,7 @@ export function mountP27Public(api) {
   });
 }
 
-export function mountP27(api, { R, W }) {
+export function mountP27(api, { R, W, logoAccess = W }) {
   /* --- Søkeforslag --- */
   // Prompt 30: varelinje-forslag får {txId, receiptId, lineIndex[], matchedText} (+ matches[]) så treffet kan markeres i kvitteringen.
   api.get('/forslag', R, (c) => { const t = str(c.req.query('q'), 100); return c.json(annotateForslag(forslag(t, { limit: c.req.query('limit') ?? 6, u: c.get('user') }), t, c.get('user'))); });
@@ -52,11 +53,26 @@ export function mountP27(api, { R, W }) {
   });
 
   /* --- Logo-oppslag --- */
+  // The app only receives a local image, never a model-suggested URL or an API key.
+  api.post('/merchants/logo/flash', logoAccess, bodyLimit({ maxSize: 1024 }), async (c) => {
+    const b = await c.req.json().catch(() => null);
+    const name = str(b?.name, 60);
+    if (!name || !['NO', 'SE'].includes(b?.country)) return bad(c, 'Oppgi butikknavn og velg Norge eller Sverige');
+    const result = await findLogo(name, { flash: true, country: b.country, u: c.get('user') });
+    if (!result.logoUrl) return c.json({ reason: result.blocked ? 'blocked' : result.reason || 'unknown' });
+    const id = result.logoUrl.match(/^\/finans\/api\/logos\/file\/([a-z0-9-]+)$/)?.[1];
+    const file = result.logoUrl.match(/^\/finans\/api\/merchants\/logo\/file\/([a-z0-9-]+\.png)(?:\?v=\d+)?$/)?.[1];
+    const path = id ? libraryFile(id) : isLogoFile(file) ? join(LOGO_DIR, file) : null;
+    const buf = path ? await readFile(path).catch(() => null) : null;
+    const mime = buf && typeOf(buf);
+    if (!buf || buf.length > 524288 || ![TYPES.png, TYPES.jpg, TYPES.webp].includes(mime)) return c.json({ reason: 'unknown' });
+    return c.json({ icon: `data:${mime};base64,${buf.toString('base64')}` });
+  });
   api.post('/merchants/logo', W, async (c) => {
     const b = await c.req.json().catch(() => ({}));
     const name = str(b.name, 120);
     if (!name) return bad(c, 'Mangler navn');
-    return c.json(await findLogo(name, { orgnr: b.orgnr ?? null, receiptId: b.receiptId ?? null, force: b.force === true, u: c.get('user') }));
+    return c.json(await findLogo(name, { country: b.country, orgnr: b.orgnr ?? null, receiptId: b.receiptId ?? null, force: b.force === true, u: c.get('user') }));
   });
   api.post('/merchants/logo/manual', W, bodyLimit({ maxSize: 4 * 1024 * 1024, onError: (c) => bad(c, 'Logoen kan være maks 4 MB', 413) }), async (c) => {
     let name, domain = null, image = null;
