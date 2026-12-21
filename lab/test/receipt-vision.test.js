@@ -76,3 +76,10 @@ test('Vektvare og returvilkår holdes fra hverandre',()=>{
   assert.equal(r.items.length,1);
   assert.equal(tillReceipt(rows.filter(x=>!x.includes('BankAxept'))),null);
 });
+
+import { ambiguousStamp } from '../server/finans/receipts/apple.js';
+test('Mulig år først merkes for kontroll',()=>{
+  assert.ok(ambiguousStamp(['22 07 26 14:20'],'2026-12-21'));
+  assert.ok(!ambiguousStamp(['02 07 26 14:20'],'2026-12-21'));
+  assert.ok(!ambiguousStamp(['30 07 26 14:20'],'2026-12-21'));
+});

@@ -209,3 +209,15 @@ export function tillReceipt(rows) {
   return {merchant:se?'Jem & Fix':'BAUHAUS',items,date,time:times[0],currency:se?'SEK':'NOK',discounts:[],org_number:null,
     payment_method:paid.length===3?'Kontant og kort':card[1],total:total/100,subtotal:null,vat:[{rate:25,amount:money(taxes[0][1])}]};
 }
+
+// Både DD MM ÅÅ og ÅÅ MM DD kan være gyldige på eldre kvitteringer.
+export function ambiguousStamp(rows,today) {
+  for (const row of rows) {
+    const match=row.match(/\b(\d\d)[ ./-](\d\d)[ ./-](\d\d)(?=\s+(?:[01]\d|2[0-3]):[0-5]\d\b)/);
+    if(!match || match[1]===match[3])continue;
+    const reverse='20'+match[1]+'-'+match[2]+'-'+match[3];
+    const d=new Date(reverse+'T12:00:00Z');
+    if(reverse>='2020-01-01' && reverse<=today && Number.isFinite(+d) && d.toISOString().startsWith(reverse))return true;
+  }
+  return false;
+}

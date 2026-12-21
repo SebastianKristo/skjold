@@ -16,7 +16,8 @@
 // Hvert steg som feilet kontrollen, og hvert forsøk, har `feil`: kontrollens forklaring som ferdige norske setninger
 // (validate.js), så appene og web kan vise HVA som feilet under steget i stedet for bare «feilet kontrollen».
 import { db } from '../db.js';
-import { joinPrices, tillReceipt, printedDate, traceItems, appleRead, simpleReceipt, suggestCategory } from './apple.js';
+import { todayOslo45 } from '../../glimt/dates.js';
+import { ambiguousStamp, joinPrices, tillReceipt, printedDate, traceItems, appleRead, simpleReceipt, suggestCategory } from './apple.js';
 import { backendConfig } from '../../ai/gate.js';
 import { checkOcr48, modelFormat48, schemaErrors48 } from './schema.js';
 import { normalizeOcr48, ocrText48 } from './normalize.js';
@@ -365,11 +366,12 @@ export async function runChain48({ image, mime, smallImage = null, deviceOcr = n
   }
   if (apple && v?.receipt && ['P','Q','V'].includes(pick?.step)) {
     const stamp = printedDate(apple.rows);
-    if (!stamp || stamp !== v.receipt.date) {
+    if (!stamp || stamp !== v.receipt.date || ambiguousStamp(apple.rows,todayOslo45())) {
       uncertainExtra.push('date');
       v.warnings.push('Kontroller datoen mot den trykte kvitteringen.');
       passed=null;
     }
+    if (pick.step==='P' && v.confidence==='medium') uncertainExtra.push('items');
     if (pick.step==='V' && !traceItems(joinPrices(apple.rows),v.receipt.items)) {
       uncertainExtra.push('items');
       v.warnings.push('Varenavn eller beløp kunne ikke bekreftes i teksten.');
