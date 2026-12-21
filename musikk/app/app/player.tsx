@@ -1,4 +1,4 @@
-import { koOvergang, podkastOmslag } from '../src/brettLayout';
+import { nettspillerLayout, koOvergang, podkastOmslag } from '../src/brettLayout';
 import { lukkSpiller, slippSpiller, sveipNed } from '../src/lukkSpiller';
 import { SIDEBAR_SPACE, useSidebarOpen } from '../src/components/Shell';
 import { ArtistAlbum } from '../src/components/ArtistAlbum';
@@ -451,6 +451,11 @@ function PlayerBody() {
             inputRange: [koStopp, koStopp + 1], outputRange: [0, 1], extrapolateLeft: 'clamp',
           }) }],
         } : { backgroundColor: colors.bgDeep, paddingTop: insets.top + 6 }}>
+          {/* Når køen møter minispilleren, skal hjørnene vise samme flate som den. */}
+          {mobil && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, {
+            backgroundColor: colors.bgDeep,
+            opacity: overgang(0, 1, koStopp - 18, koStopp),
+          }]} />}
           {mobil ? (
             <Pressable onPress={tilSpiller} accessibilityRole="button" accessibilityLabel="Neste i kø, tilbake til spilleren"
               style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 14, backgroundColor: colors.surface, borderTopLeftRadius: 18, borderTopRightRadius: 18 }}>
@@ -572,7 +577,11 @@ function WidePlayer({ pan }: { pan: ReturnType<typeof PanResponder.create> }) {
   const cover = t.coverId ? api.coverUrl(t.coverId, 600) : undefined;
   // Plass i høyden: vinduet minus topplinja (web), spillelinja (84) og tittel/artist under omslaget (~110).
   const room = height - (web ? 64 : 0) - 84 - 20 - 110 - (t?.podcast || t?.book ? 56 : 0);
-  const coverSize = Math.max(Math.min((width - 560) * 0.8, room, 640), 200);
+  const layout = web ? nettspillerLayout(width, room) : {
+    kant: 40, mellom: 48, ko: 460, omslag: Math.max(Math.min((width - 560) * 0.8, room, 640), 200),
+  };
+  const coverSize = layout.omslag;
+  const kompakt = layout.ko < 375;
   const tabs = [
     { id: 'neste' as const, label: 'Neste' },
     ...(t.podcast || t.book ? [] : [{ id: 'tekst' as const, label: 'Sangtekst' }, { id: 'relatert' as const, label: 'Relatert' }]),
@@ -586,7 +595,7 @@ function WidePlayer({ pan }: { pan: ReturnType<typeof PanResponder.create> }) {
       {cover ? <Image source={{ uri: cover }} style={[StyleSheet.absoluteFill, { opacity: 0.45, transform: [{ scale: 1.4 }] }]} blurRadius={90} contentFit="cover" /> : null}
       <LinearGradient colors={[colors.bgDeep + '8C', colors.bgDeep + 'EB']} style={StyleSheet.absoluteFill} />
 
-      <View style={{ flex: 1, flexDirection: 'row', paddingHorizontal: 40, paddingTop: 20, gap: 48 }}>
+      <View style={{ flex: 1, flexDirection: 'row', paddingHorizontal: layout.kant, paddingTop: 20, gap: layout.mellom }}>
         <View {...(Platform.OS === 'android' ? pan.panHandlers : {})} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
           {/* Web: lukkes med pila i spillelinja (eller ved å trykke på linja), så ingen egen knapp her. */}
           {web ? null : (
@@ -601,18 +610,18 @@ function WidePlayer({ pan }: { pan: ReturnType<typeof PanResponder.create> }) {
             </GlassRipple>
           </AndroidOmslag>
           <View style={{ width: coverSize, marginTop: 22 }}>
-            <Marquee weight="extrabold" size={28} style={{ letterSpacing: -0.7 }}>{t.title}</Marquee>
+            <Marquee weight="extrabold" size={coverSize < 260 ? 21 : 28} style={{ letterSpacing: -0.7 }}>{t.title}</Marquee>
             <ArtistAlbum t={t} sep=" · " size={17} color="rgba(255,255,255,0.7)" naviger={fraSpiller} />
             {t.podcast ? <View style={{ alignItems: 'flex-start', marginTop: 8 }}><AdSkipBar /></View> : null}
             {t.book ? <View style={{ alignItems: 'flex-start', marginTop: 8 }}><BookBar /></View> : null}
           </View>
         </View>
 
-        <View style={{ width: 460, paddingBottom: 12 }}>
+        <View style={{ width: layout.ko, paddingBottom: 12 }}>
           <View style={s.wTabs}>
             {tabs.map((x) => (
               <Pressable key={x.id} onPress={() => setTab(x.id)} style={[s.wTab, tab === x.id && s.wTabOn]} accessibilityRole="tab" accessibilityState={{ selected: tab === x.id }}>
-                <T weight="bold" size={14} color={tab === x.id ? colors.text : 'rgba(255,255,255,0.55)'} style={{ letterSpacing: 0.6 }}>{x.label.toUpperCase()}</T>
+                <T weight="bold" numberOfLines={1} size={kompakt ? 12 : 14} color={tab === x.id ? colors.text : 'rgba(255,255,255,0.55)'} style={{ letterSpacing: 0.6 }}>{x.label.toUpperCase()}</T>
               </Pressable>
             ))}
           </View>

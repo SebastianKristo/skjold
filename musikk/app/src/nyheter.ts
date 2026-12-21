@@ -22,6 +22,11 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'fjern-351', versjon: '0.3.51', illustrasjon: 'bevegelse', plattformer: ['ios', 'android'],
+    tittel: 'Velg hvor langt du sveiper',
+    tekst: 'Sveip minispilleren halvveis mot venstre for å vise Fjern. Sveip tilbake for å angre, eller helt ut for å stoppe avspillingen og tømme køen.',
+  },
+  {
     id: 'sveip-350', versjon: '0.3.50', illustrasjon: 'bevegelse', plattformer: ['ios', 'android'],
     tittel: 'Sveip bort minispilleren',
     tekst: 'Sveip mot venstre på minispilleren for å stoppe avspillingen og tømme køen. Et kort drag lar spilleren bli stående.',
