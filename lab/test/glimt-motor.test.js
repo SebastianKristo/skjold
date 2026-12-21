@@ -573,3 +573,27 @@ test('logg: verktøyvalg uten personopplysninger; register og modus', async () =
   assert.ok(reg.tools.every((t) => t.parameters.type === 'object'));
   assert.equal((await req('/api/glimt/agent', { method: 'POST', body: { text: 'hei' } })).status, 401);
 });
+
+test('Kalender teller bare gjenstående tidsavtaler og bruker ingen modell', async () => {
+  const module = 'calendar';
+  const text = 'Hvor mange hendelser har jeg igjen i dag? Bare svar med antall, uten å endre noe.';
+  for (const q of [text, 'Hva skjer i morgen?', 'Hva har jeg på kalenderen i dag?', 'Oppsummer uka']) {
+    assert.equal(E.fastPath47(q, { module })?.calls[0].tool, 'calendar.list');
+  }
+  for (const q of ['Hva skjer i dag og flytt møtet?', 'Hvor mange treningsøkter har jeg igjen i dag?', 'Hva har jeg i dag på skolen?']) {
+    assert.notEqual(E.fastPath47(q, { module })?.calls[0].tool, 'calendar.list');
+  }
+  const ctx = { user: KARI, today: TODAY, nowMin: 600, text, module };
+  const list = TL.TOOL45['calendar.list'];
+  const all = await list.run({ from: TODAY, to: TODAY }, ctx);
+  const before = all.events.filter(e => !e.allDay && !e.inAllDayRow && e.kind !== 'innl' && Date.parse(e.end) > Date.parse(TODAY+'T10:00:00+02:00')).length;
+  for (const [start, end] of [['09:00','10:00'], ['09:30','10:30'], ['11:00','12:00']]) {
+    assert.equal((await K('/api/kalender/events', 'POST', {title:'Kontroll '+start, date:TODAY, start, end, allDay:false, calendar:'privat'})).status,201);
+  }
+  const r = await agent(K, text, {module, requestId:'kal-count-check'});
+  assert.equal(r.body.reply, String(before + 2));
+  assert.equal(r.body.engine, 'lokal');
+  assert.equal(r.body.results.length, 0);
+  const next = await agent(K,'Hva skjer i morgen?',{module,requestId:'kal-tomorrow-check'});
+  assert.equal(next.body.actions[0].result.from,'2026-10-24');
+});
