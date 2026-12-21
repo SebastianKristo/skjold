@@ -489,3 +489,42 @@ test('modellen glemmer et delspørsmål (bare Oslo) → nytt forsøk med hint gi
     assert.deepEqual(r.body.actions.map((x) => [x.args.place, x.args.when.from]), [['Oslo', '2026-10-23'], ['New York', '2026-10-24']]);
   } finally { P._setGlimtModel45(null); P._setToolMode45(null); }
 });
+
+test('Chat henter to norske statsråder fra én offentlig side, uten å sende spørsmålet', async () => {
+  const question = 'hvem er statsminister i Norge og hvem ble nylig ny landbruksminister i Norge';
+  const send = async webSearch => {
+    const res = await app.request('/api/chat/send', { method: 'POST', headers: { cookie: await login('per', 'perPassord123'), 'content-type': 'application/json' }, body: JSON.stringify({ model: 'qwen3:8b', webSearch, messages: [{ role: 'user', content: question }] }) });
+    const txt = await res.text();
+    assert.equal(res.status, 200, txt);
+    return txt;
+  };
+  const urls = [];
+  web._setWebFetch(async url => {
+    urls.push(String(url));
+    return new Response(['Statsminister Ada Test', 'Landbruks- og matminister Børre Eksempel'].map((title, i) =>
+      '<h2 class="title"><a href="/no/dep/test/id' + i + '/">' + title + ' (Ap)</a></h2><p>Tiltrådte: 0' + (i + 1) + '.01.2026</p>').join(''));
+  });
+  try {
+    assert.match(await send(false), /event: websearch_off/);
+    assert.equal(urls.length, 0);
+    const txt = await send(true);
+    assert.deepEqual(urls, ['https://www.regjeringen.no/no/om-regjeringa/noverande/regjeringensmedlemmer/id543170/']);
+    const answer = JSON.parse(/event: delta\ndata: (.*)/.exec(txt)[1]).text;
+    assert.match(answer, /Ada Test/);
+    assert.match(answer, /Børre Eksempel/);
+    assert.match(answer, /02\.01\.2026/);
+    const done = JSON.parse(/event: done\ndata: (.*)/.exec(txt)[1]);
+    assert.equal(done.web.hits.length, 2);
+    assert.ok(done.used.includes('Nettsøk'));
+    web._setWebFetch(async () => new Response('<html>Ingen treff</html>'));
+    assert.match(await send(true), /kunne ikke bekrefte/i);
+  } finally { web._setWebFetch(null); }
+});
+
+test('Statsrådsoppslag skiller nåværende norske roller fra historikk og andre land', async () => {
+  const { offices, members } = await import('../server/ai/statsrader.js');
+  assert.deepEqual(offices('Hvem er Norges statsminister og landbruks- og matminister?'), ['statsminister', 'landbruks- og matminister']);
+  assert.deepEqual(offices('Hvem er finansministeren i Norge nå?'), ['finansminister']);
+  for (const q of ['Hvem var statsminister i Norge?', 'Hvem er statsminister i Sverige?', 'Hvem er statsminister i Norge og Sverige?', 'Hvem er statsminister i Norge i 1980?']) assert.equal(offices(q), null);
+  assert.deepEqual(members('<h2><a href="https://eksempel.no/">Statsminister Navn Test</a></h2>Tiltrådte: 01.01.2020', ['statsminister'], x => x), []);
+});

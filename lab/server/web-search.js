@@ -8,6 +8,7 @@
 //   4. DuckDuckGo HTML (https://html.duckduckgo.com/html/?q=) uten nøkkel, maks ett kall per 2 s (web_ddg = 0 slår den av).
 // Resultat: 3–5 treff {title, url, snippet (≤ ca. 600 tegn), source, published?}, cache 10 min per søkeord.
 // MOCK_DATA=1 (uten injisert fetch) gir faste mock-treff.
+import { membersUrl, members, offices } from './ai/statsrader.js';
 import { cfg } from './settings.js';
 
 const MOCK = () => process.env.MOCK_DATA === '1';
@@ -18,7 +19,7 @@ const fx = (u, i) => (F ?? globalThis.fetch)(u, i);
 export const _webTest = { ddgGapMs: 2000, timeoutMs: 8000 };
 export const WEB_TTL_MS = 10 * 60_000;
 export const PROVIDERS = ['openwebui', 'searxng', 'brave', 'ddg'];
-export const PROVIDER_NAME = { openwebui: 'Open WebUI', searxng: 'SearXNG', brave: 'Brave Search', ddg: 'DuckDuckGo', mock: 'Mock', cache: 'Mellomlager' };
+export const PROVIDER_NAME = { regjeringen: 'Regjeringen', openwebui: 'Open WebUI', searxng: 'SearXNG', brave: 'Brave Search', ddg: 'DuckDuckGo', mock: 'Mock', cache: 'Mellomlager' };
 const cache = new Map(); // nøkkel → {at, value}
 export const clearWebCache = () => cache.clear();
 
@@ -179,6 +180,17 @@ export async function webSearch(query, { signal = null, max = 5, order = null } 
   const tried = [];
   // Tester uten injisert fetch går aldri ut på nettet (SearXNG/Brave/DuckDuckGo); Open WebUI er lokal og kan være falsk.
   const offline = process.env.NODE_ENV === 'test' && !F;
+  const roles = !order && !offline && offices(q);
+  if (roles) {
+    const provider = 'regjeringen';
+    let hits = [];
+    try {
+      const res = await fx(membersUrl, { redirect: 'error', signal: timeout(signal), headers: { accept: 'text/html' } });
+      if (res.ok) hits = members(await res.text(), roles, plain);
+    } catch { /* Ingen gjetting ved kildefeil. */ }
+    tried.push({ provider, ok: !!hits.length, n: hits.length, ms: Date.now() - t0 });
+    return { query: q, hits, provider: hits.length ? provider : null, providerName: hits.length ? PROVIDER_NAME[provider] : null, tried, cached: false, ms: Date.now() - t0 };
+  }
   for (const p of order ?? webSettings().order) {
     if (signal?.aborted) break;
     if (offline && p !== 'openwebui') { tried.push({ provider: p, ok: false, skip: 'av i tester', ms: 0 }); continue; }

@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.47] – 21.12.2026 · Oppdaterte statsråder i Glimt
+- Med nettsøk på henter Glimt navn og tiltredelsesdatoer fra regjeringens egen liste, også for flere norske statsråder i ett spørsmål. Når nettsøk er av kan du søke bare denne gangen.
+
 ## [5.10.46] – 21.12.2026 · Eget domene
 - Skjoldlab, Huske og Kalender på iOS og Android henter felles domene fra andre Skjold-apper. Velg hoveddomenet fra innloggingsmenyen eller angi en egen server. Eksisterende kontoer beholder adressen sin.
 
