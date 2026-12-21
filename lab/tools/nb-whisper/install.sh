@@ -1,7 +1,7 @@
 #!/bin/bash
 # nb-whisper – installer NB-Whisper (Nasjonalbiblioteket, Apache-2.0) som tale til tekst på Mac mini-en. Prompt 54 (WHISPER54).
 #
-#   ./install.sh                                    # modell etter minnet (16 GB → medium, 24 GB+ → large), MLX, 192.168.1.173:8020
+#   ./install.sh                                    # modell etter minnet (16 GB → medium, 24 GB+ → large), MLX, valgt adresse på port 8020
 #   ./install.sh --model large                      # NB-Whisper large (~3 GB i minnet) – eller medium/small
 #   ./install.sh --engine cpp                       # whisper.cpp med Metal i stedet for MLX
 #   ./install.sh --cache-dir /Volumes/AI/nb-whisper # modellen på den eksterne disken
@@ -17,8 +17,6 @@ set -euo pipefail
 
 MLX_WHISPER_VERSION="0.4.3"   # fast versjon (sjekket 25.10.2026)
 MLX_VERSION="0.32.4"
-DEFAULT_IP="192.168.1.173"
-DEFAULT_ALLOW="192.168.1.39"
 PORT_DEFAULT=8020
 UPSTREAM_PORT=18020           # whisper.cpp (bare 127.0.0.1)
 LABEL="com.local.nb-whisper"
@@ -41,8 +39,8 @@ usage() {
   cat <<EOF
 Bruk: ./install.sh [valg]
 
-  --ip ADRESSE        Mac mini-ens LAN-adresse å lytte på (standard $DEFAULT_IP, eller den i config.json)
-  --allow ADRESSE     Tillatt avsender (Glimt-serveren). Kan gjentas eller kommaseparert. Nett ned til /16. Standard $DEFAULT_ALLOW.
+  --ip ADRESSE        Mac mini-ens LAN-adresse å lytte på (påkrevd ved første oppsett)
+  --allow ADRESSE     Tillatt avsender (Glimt-serveren). Kan gjentas eller kommaseparert. Nett ned til /16. Påkrevd ved første oppsett.
   --model STØRRELSE   large, medium, small, base, tiny eller auto (standard auto: medium på 16 GB fordi qwen3:8b skal kunne
                       ligge lastet i Ollama samtidig, large fra 24 GB). NB-Whisper large bruker ~3 GB, medium ~1,5 GB.
   --engine MOTOR      auto (standard: MLX, ellers whisper.cpp), mlx eller cpp
@@ -206,7 +204,7 @@ command -v ffmpeg >/dev/null 2>&1 || [ -x /opt/homebrew/bin/ffmpeg ] || warn "ff
 KEY_IN=""; [ "$ROTATE" = 1 ] && KEY_IN="$(openssl rand -hex 32)"
 STATE="$(
   umask 077
-  IP="$IP" ALLOW="$ALLOW" PORT="$PORT" KEY_IN="$KEY_IN" NEW_RANDOM="$(openssl rand -hex 32)" DEFAULT_IP="$DEFAULT_IP" DEFAULT_ALLOW="$DEFAULT_ALLOW" \
+  IP="$IP" ALLOW="$ALLOW" PORT="$PORT" KEY_IN="$KEY_IN" NEW_RANDOM="$(openssl rand -hex 32)" \
   PORT_DEFAULT="$PORT_DEFAULT" UP="$UPSTREAM_PORT" ENGINE_RUN="$RUN_ENGINE" ENGINE_CHOICE="$ENGINE" SIZE="$SIZE" SIZE_CHOICE="$MODEL" MODEL_DIR="$MODEL_DIR" \
   CACHE_DIR="$CACHE_DIR" CPP_BIN="$CPP_BIN" VENV="$VENV" \
   "$VPY" - "$CONFIG" <<'PY'
@@ -221,11 +219,13 @@ key = e["KEY_IN"] or cur.get("key") or ""
 new_key = False
 if len(key) < 32:
     key, new_key = e["NEW_RANDOM"], True
-ip = e["IP"] or cur.get("bind_ip") or e["DEFAULT_IP"]
+ip = e["IP"] or cur.get("bind_ip")
+if not ip: sys.exit("Oppgi --ip med Mac-ens LAN-adresse")
 ipaddress.IPv4Address(ip)
 if ip == "0.0.0.0" or ip.startswith("127."):
     sys.exit("bind_ip må være Mac mini-ens LAN-adresse (ikke 0.0.0.0 eller 127.x)")
-allow = [a.strip() for a in (e["ALLOW"].split(",") if e["ALLOW"] else cur.get("allow") or [e["DEFAULT_ALLOW"]]) if a.strip()]
+allow = [a.strip() for a in (e["ALLOW"].split(",") if e["ALLOW"] else cur.get("allow") or []) if a.strip()]
+if not allow: sys.exit("Oppgi --allow med Glimt-serverens adresse")
 for a in allow:
     if ipaddress.ip_network(a, strict=False).prefixlen < 16:
         sys.exit(f"--allow {a}: maks /16")

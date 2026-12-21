@@ -53,7 +53,7 @@ public final class SkjoldLogin {
     }
 
 
-    public static boolean supported(String url) {
+    public static boolean supported(String url, String domain) {
         HttpUrl u = HttpUrl.parse(url);
         if (u == null || !u.isHttps() || !u.username().isEmpty() || !u.password().isEmpty()) return false;
         for (String key : new String[]{"metode","login_hint"}) {
@@ -61,7 +61,7 @@ public final class SkjoldLogin {
             if (method != null && !method.isEmpty() && !method.equals("valg") && !method.equals("passkey")) return false;
         }
         if (u.queryParameter("link") != null) return false;
-        return cloudPath(u) || u.encodedPath().equals("/api/auth/skjold/start");
+        return (cloudPath(u) && !domain.isEmpty() && origin(u).equals("https://hjem." + domain)) || u.encodedPath().equals("/api/auth/skjold/start");
     }
 
     private static boolean cloudPath(HttpUrl u) {
@@ -69,9 +69,10 @@ public final class SkjoldLogin {
     }
 
     public static void login(Activity activity, String url, String callback, Result result) {
-        if (activity == null || Build.VERSION.SDK_INT < 28 || !supported(url)) { result.done(null); return; }
-        HttpUrl start = HttpUrl.get(url);
+        if (activity == null || Build.VERSION.SDK_INT < 28) { result.done(null); return; }
         String domene = Domene.hent(activity);
+        if (!supported(url, domene)) { result.done(null); return; }
+        HttpUrl start = HttpUrl.get(url);
         String CLOUD = "https://hjem." + domene;
         if (domene.isEmpty() || (cloudPath(start) && !origin(start).equals(CLOUD))) { result.done(null); return; }
         SkjoldLogin previous = take(start, CLOUD);

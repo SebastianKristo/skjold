@@ -130,7 +130,7 @@ test('kvitteringsflyten sender bare til den innloggede Homelab-serveren: ingen e
     for (const m of c.matchAll(/"([^"\n]*\/receipts(?:\/[^"\n]*)?)"/g)) if (/^https?:/i.test(m[1]) && !OWN_HOSTS.has(new URL(m[1]).hostname)) bad.push(`${rel(p)}: ${m[1]}`);
   }
   assert.deepEqual(bad, [], `eksterne verter i kvitteringsflyten (dedikerte: ${dedicated.map(rel).join(', ')})`);
-  assert.ok(OWN_HOSTS.size >= 1, `fant standard serveradresser (${[...OWN_HOSTS]})`);
+  assert.equal(OWN_HOSTS.size, 0, `fant standard serveradresser (${[...OWN_HOSTS]})`);
   // Opplastingen går via appens egen API-klient: kvitteringsendepunktene finnes, som relative stier.
   for (const [dir, name] of [[IOS, 'iOS'], [AND, 'Android']]) {
     const ep = flowFiles.filter((p) => p.startsWith(dir)).flatMap((p) => [...codeOf.get(p).matchAll(/"(\/?(?:finans\/api\/)?receipts(?:\/[a-z-]+)?)[/"?]/g)].map((m) => m[1]));

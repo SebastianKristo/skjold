@@ -95,7 +95,7 @@ export function CloudPairPanel({ variant, start, poll, cancel, onApproved }: Pro
 
   const left = pair ? Date.parse(pair.expiresAt) - nowMs : 0;
   const dim = stage === 'expired' || stage === 'denied' || stage === 'failed';
-  const where = pair ? pair.verificationUri.replace(/^https?:\/\//, '') : 'hjem.skjold-lab.com/koble';
+  const where = pair ? pair.verificationUri.replace(/^https?:\/\//, '') : 'hjem.eksempel.no/koble';
   const errorText =
     stage === 'expired' ? 'Koden er utløpt. Lag en ny kode.' : stage === 'denied' ? 'Koblingen ble avvist i Skjold.' : stage === 'failed' ? message : null;
   const onb = variant === 'onboarding';

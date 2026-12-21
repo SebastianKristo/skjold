@@ -169,11 +169,13 @@ test('Skjold-hjem redirect URI rules', async () => {
 test('Skjold-ID is enabled only with client ID and secret; secret never returned', async () => {
   const { skjoldIdFlags } = await import('../src/passwordless/skjoldId.js');
   const { updateSettings, maskedSettings, getSettings } = await import('../src/settings.js');
-  assert.equal(getSettings().skjoldIdIssuer, 'https://hjem.skjold-lab.com');
+  assert.equal(getSettings().skjoldIdIssuer, '');
   assert.equal(skjoldIdFlags().enabled, false);
   updateSettings({ skjoldIdClientId: 'skjold_abc' });
   assert.equal(skjoldIdFlags().enabled, false);
   updateSettings({ skjoldIdClientSecret: 'skh_hemmelig' });
+  assert.equal(skjoldIdFlags().enabled, false);
+  updateSettings({ skjoldIdIssuer: 'https://hjem.example.org' });
   assert.equal(skjoldIdFlags().enabled, true);
   const m = maskedSettings();
   assert.equal(m.skjoldIdHasSecret, true);

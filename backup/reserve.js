@@ -109,7 +109,7 @@ module.exports = function reserve(ctx) {
   const nodeCmd = ctx.nodeCmd || ((n, c) => ['ssh', [...ctx.sshArgs(ctx.sshTarget(n)), c]]);
 
   cfg.reserve = { på: false, hjemNode: '', hjemTailscale: '', hjemHelse: '', dockerNode: '', composeMappe: '/opt/skjold-reserve',
-    mappe: '', automatikk: false, ventMin: 5, dbMin: 5, filMin: 15, gjerde: true, varselUrl: '', cloudUrl: 'https://hjem.skjold-lab.com',
+    mappe: '', automatikk: false, ventMin: 5, dbMin: 5, filMin: 15, gjerde: true, varselUrl: '', cloudUrl: process.env.SKJOLD_CLOUD_URL || '',
     sikringMappe: '/mnt/user/appdata/skjold-reserve-sikring', tjenester: {}, ...(cfg.reserve || {}) };
   const R = cfg.reserve;
   if (!R.nokkel) { R.nokkel = crypto.randomBytes(20).toString('hex'); saveCfg() }

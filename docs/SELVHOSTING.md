@@ -8,7 +8,7 @@ Dette er en regel for nye endringer. Eldre bygg, installasjonsskript og servere 
 
 ## Egen installasjon
 
-1. Kjør `node skjold/sky/egen-installasjon.mjs eksempel.no eier@example.org` med ditt eget hoveddomene og din egen e-postadresse. Kommandoen skriver to lokale filer i `skjold/sky`, uten å publisere noe. Eksisterende filer overskrives ikke.
+1. Kjør `node skjold/sky/egen-installasjon.mjs eksempel.no eier@example.org` med ditt eget hoveddomene og din egen e-postadresse. Kommandoen skriver tre lokale filer i `skjold/sky`, uten å publisere noe. Eksisterende filer overskrives ikke.
 2. Bruk `wrangler.egen.toml` med `--config` i din egen Cloudflare-konto for Skjold Cloud. Standardfilen tilhører prosjektets eksisterende installasjon. Denne Cloud-utgaven krever fortsatt Workers og Durable Objects. Sett opp egen DNS, Access for eierens første innlogging, og dine egne hemmeligheter etter [Cloud-veiledningen](../skjold/sky/README.md). Begrens Access til godkjente identiteter. Sett opp egen e-post og egne pushnøkler hvis disse funksjonene skal brukes. Ikke gi andre din private signeringsnøkkel.
 3. Les inn `tjenester.egen.env` i hver tjeneste som støtter variablene. Kontroller at både Cloud-adresse og OIDC-utsteder viser til din egen sky. Koble til dine egne servere fra Cloud. Bruk i tillegg `lab.egen.env` bare i Skjoldlab. Tilpass `PUBLIC_URL` hvis den ligger på en annen adresse. Hver tjeneste trenger også sin vanlige lokale konfigurasjon.
 4. Skriv hoveddomenet i en støttet app. Den kontakter `https://hjem.eksempel.no/finn-tjeneste`. Cloud finner tjenesten kontoen har tilgang til. Bare domenet deles mellom støttede apper med samme signering på enheten. Nettlesere har egne lagre per nettsted. Ved bytte av installasjon må gamle kontoer logges ut separat. Bytte av domene tilbakekaller ingen økter.
@@ -28,7 +28,7 @@ Demo skal bruke fiktivt innhold i vanlige skjermer, isolert fra personlige data 
 
 ## Dekning i dette utkastet
 
-- Drive, Bilder, Huske, Musikk og Kontor (Dokument, Regneark og Presentasjon) bruker felles domeneoppsett i mobilprosjektene. Torden har egne integrasjoner, og Media, Notes og Skriv har støtte i Android-koden. Apple-bygg må ha samme nøkkelringgruppe i signeringen. Android-bygg må dele signatur. Bygg på nytt etter endringer i rettighetene.
+- Drive, Bilder, Huske, Musikk og Kontor (Dokument, Regneark og Presentasjon) bruker felles domeneoppsett i mobilprosjektene. Kalender og Skjoldlab bruker tjenesten på `os.` under hoveddomenet. Notes og Skriv bruker Android-integrasjonen og en iOS-modul som legges inn i TestFlight-byggene. Torden har egne integrasjoner. Media har støtte i Android-koden. Apple-bygg må ha samme nøkkelringgruppe i signeringen. Android-bygg må dele signatur. Bygg på nytt etter endringer i rettighetene.
 - Nettlesere, andre enheter og apper uten delingsstøtte må konfigureres separat. Kontroller passkeys, QR-lenker og retur til riktig app på hvert domene. For Musikk må QR-verten for verifiserte applenker velges ved bygging med `SKJOLD_QR_HOST`.
 - Prøv demo fra innloggingen. Test at ingen private data er synlige, gjør en endring, avslutt demo og åpne den igjen. Test også at ekte data er uendret. Kontor bruker lokal eksempelredigering fordi Collabora krever server. Kalender og Skjoldlab har fortsatt egne demovisninger.
 - Ved oppgradering må driftsansvarlig sette `SKJOLD_CLOUD_URL` og ved behov `OIDC_ISSUER` på tjenestene før omstart. Kontroller at lagrede koblinger tilhører samme sky. Ikke flytt serverhemmeligheter eller eksisterende koblinger mellom installasjoner.

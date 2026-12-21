@@ -8,7 +8,7 @@ import android.os.Bundle;
 /** Non-exported host for Credential Manager. Send the result only to this app's existing login handler. */
 public class PasskeyActivity extends Activity {
     public static boolean start(Context ctx, Uri start, String callback) {
-        if (!SkjoldLogin.supported(start.toString())) return false;
+        if (!SkjoldLogin.supported(start.toString(), Domene.hent(ctx))) return false;
         Intent intent = new Intent(ctx, PasskeyActivity.class).putExtra("url",start.toString()).putExtra("callback",callback);
         if (!(ctx instanceof Activity)) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         ctx.startActivity(intent);

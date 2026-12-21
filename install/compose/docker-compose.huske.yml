@@ -34,6 +34,7 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:-}
       HA_URL: ${HA_URL:-}
       HA_TOKEN: ${HA_TOKEN:-}
+      SKJOLD_CLOUD_URL: ${SKJOLD_CLOUD_URL:-}
       SKJOLD_CLOUD_KEY: ${SKJOLD_CLOUD_KEY:-}
       SKJOLD_LOCAL_URL: ${SKJOLD_LOCAL_URL:-}
       PUID: ${PUID:-1000}

@@ -289,7 +289,7 @@ fetch('/api/setup/status').then((r) => r.json()).then(async (s) => {
   if (s.needsSetup) { clearTimeout(formT); showForm(true); go({ mode: 'onboarding', step: 0 }); return; }
   st.skjold = s.skjoldInnlogging === true;
   if (fraSkjold) { clearTimeout(formT); showForm(true); await skjoldSteg(); return; }
-  if (st.skjold) $('g-toqr').textContent = 'Lokal QR-kode for Skjold Lab';
+  if (st.skjold) $('g-toqr').textContent = 'Lokal QR-kode for Skjoldlab';
   st.qr = await initQr({ skjold: st.skjold, done, form: showForm, app: () => st.app, noQr: () => { st.qr = false; render(false); } });
   clearTimeout(formT);
   if (!st.qr) showForm(true); else render(false);

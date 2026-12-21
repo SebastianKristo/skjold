@@ -66,8 +66,8 @@ function disker() {
 export const cloudStatus = new CloudStatus({
   kobling: () => {
     const s = getSettings();
-    if (!s.cloudServerId || !s.cloudServerSecret) return null;
-    return { url: s.cloudUrl?.trim() || 'https://hjem.skjold-lab.com', server_id: s.cloudServerId, server_secret: s.cloudServerSecret };
+    if (!s.cloudServerId || !s.cloudServerSecret || !s.cloudUrl?.trim()) return null;
+    return { url: s.cloudUrl.trim(), server_id: s.cloudServerId, server_secret: s.cloudServerSecret };
   },
   // Lastes når den trengs: pairing.ts drar inn OIDC-klienten, og hendelser.ts brukes også fra admin.
   felt: async () => (await import('./pairing.js')).serverBody(),

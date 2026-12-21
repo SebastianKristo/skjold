@@ -814,7 +814,7 @@ export function AdvancedPage() {
                 </Button>
               </Row>
               <Row label="Utsteder" help="Standard er Skjold-hjem. Endre bare for en annen OIDC-utsteder." stack>
-                <TextField wide mono label="Utsteder" value={s.skjoldIdIssuer ?? ''} onChange={(v) => f.set('skjoldIdIssuer', v)} placeholder={config.data?.defaultIssuer ?? 'https://hjem.skjold-lab.com'} />
+                <TextField wide mono label="Utsteder" value={s.skjoldIdIssuer ?? ''} onChange={(v) => f.set('skjoldIdIssuer', v)} placeholder={config.data?.defaultIssuer ?? 'https://hjem.eksempel.no'} />
               </Row>
               <Row label="Klient-ID">
                 <TextField mono label="Klient-ID" value={s.skjoldIdClientId ?? ''} onChange={(v) => f.set('skjoldIdClientId', v)} placeholder="skjold_…" />

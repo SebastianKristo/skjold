@@ -4,7 +4,7 @@
 'use strict';
 const net = require('net');
 
-const CLOUD_OPPHAV = 'https://hjem.skjold-lab.com';
+const CLOUD_OPPHAV = process.env.SKJOLD_CLOUD_URL || '';
 
 // IPv4 som tall (uten fortegn), eller null.
 function v4(ip) {

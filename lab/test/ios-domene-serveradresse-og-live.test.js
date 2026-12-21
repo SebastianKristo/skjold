@@ -90,7 +90,7 @@ test('domenet: ingen gammel stavemåte igjen i iOS-appene; ny standard i konstan
   assert.doesNotMatch(raw('SharedKal/Core/KalAuthCore.swift'), /standardLocal47/);
   const yml = raw('project.yml');
   assert.doesNotMatch(yml, /(?:HomelabServer|KalDefaultServer41): .*https?:/);
-  assert.equal((yml.match(/SkjoldDomeneGruppe:/g) || []).length, 2);
+  assert.equal((yml.match(/SkjoldDomeneGruppe:/g) || []).length, 3);
   assert.doesNotMatch(yml, /HomelabLocal47|KalDefaultLocal47|10\.69\.1\.39/);
   // ATS: bare lokalt nett (ikke slått av globalt).
   assert.doesNotMatch(yml, /NSAllowsArbitraryLoads/);

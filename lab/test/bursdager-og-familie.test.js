@@ -570,6 +570,6 @@ test('Google: offentlig omdirigerings-URI, men innlogging startet på lokal IP s
   assert.equal(g.searchParams.get('redirect_uri'), pub, 'Google får den offentlige adressen');
   const back = await anon(`/api/birthdays/google/callback?state=${g.searchParams.get('state')}&code=abc`, 'GET', undefined, { host: 'homelab.example.no' });
   assert.equal(back.status, 302);
-  assert.match(back.headers.get('location'), /^http:\/\/10\.69\.1\.39:3000\/\?bursdager=1&ok=1&google=ok#bursdager$/);
+  assert.match(back.headers.get('location'), /^http:\/\/192\.168\.1\.39:3000\/\?bursdager=1&ok=1&google=ok#bursdager$/);
   await A('/api/integrations/google', 'PUT', { googleRedirectUri: null });
 });

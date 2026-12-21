@@ -31,7 +31,7 @@ function res() {
   return r;
 }
 const HJEM = 'https://hjem.skjold-lab.com';
-const ping = lagPing({ bolig: () => ({ id: 'bol_abc123def456', navn: 'Hytta', nett: ['203.0.113.0/24'] }), opphav: () => ['https://sky.eksempel.no'] });
+const ping = lagPing({ bolig: () => ({ id: 'bol_abc123def456', navn: 'Hytta', nett: ['203.0.113.0/24'] }), opphav: () => [HJEM, 'https://sky.eksempel.no'] });
 const kjør = (r, p = '/api/bolig/ping') => { const s = res(); const tatt = ping(r, s, p); return { tatt, ...s, json: s.json } };
 
 test('CIDR: gyldige og ugyldige nett', () => {
@@ -224,12 +224,15 @@ test('server.js: /api/bolig/ping svarer før innloggingen, /api/stack/boliger ut
   const port = await new Promise(r => { const s = http.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)) }) });
   const env = { ...process.env, PORT: String(port), DATA_DIR: dir, STACK_BOLIG: 'Hjemme', SKJOLD_RESERVE_STED: 'hjem', CLOUDFLARED_BIN: '/finnes/ikke' };
   delete env.SKJOLD_CLOUD_KEY;
+  env.SKJOLD_CLOUD_URL = HJEM;
+  delete env.STACK_BOLIG_OPPHAV;
   const child = realSpawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env, stdio: 'ignore' });
   t.after(() => child.kill('SIGTERM'));
   const u = 'http://127.0.0.1:' + port;
   let r;
   await until(async () => { try { r = await fetch(u + '/api/bolig/ping', { headers: { origin: HJEM } }); return true } catch (e) { return false } }, 8000);
   assert.equal(r.status, 200);
+  assert.equal((await fetch(u + '/api/bolig/ping', { headers: { origin: 'https://annen.example.org' } })).status, 403);
   assert.deepEqual(await r.json(), { ok: true, bolig: '', navn: 'Hjemme' });
   assert.equal(r.headers.get('access-control-allow-origin'), HJEM);
   assert.equal(r.headers.get('x-skjold-sted'), null, 'pingen sier ikke noe om stedet');

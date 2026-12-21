@@ -675,6 +675,7 @@ targets:
     info:
       path: Huske/Info.plist
       properties:
+        SkjoldDomeneGruppe: $(AppIdentifierPrefix)no.kristo.skjold.installasjon
         NSRemindersFullAccessUsageDescription: "Huske synker oppgavene med listene du velger i Påminnelser."
         ITSAppUsesNonExemptEncryption: false
         CADisableMinimumFrameDurationOnPhone: true
