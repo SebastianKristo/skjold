@@ -27,6 +27,14 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'android-bilder-auto',
+    versjon: '0.2.36',
+    tittel: 'Nye bildeverktøy på Android',
+    tekst: 'Prøv tre stiler under Auto og velg sideforhold i Beskjær. Jobber viser fremdrift og feil hver for seg. På åpen Fold kan du søke i album ved siden av bildene du har valgt.',
+    illustrasjon: 'filter',
+    plattformer: ['android'],
+  },
+  {
     id: 'ipad-uten-sidepanel',
     versjon: '0.2.34',
     tittel: 'Mer plass til bilder på iPad',

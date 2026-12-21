@@ -9,7 +9,9 @@ import {
 } from '../../redigering/justering';
 import { bildeStorrelse, lokalKilde } from '../../redigering/kilde';
 import { toast } from '../../store';
-import { colors } from '../../theme';
+import { angre, endre, gjenta, type Historikk } from '../../redigering/historikk';
+import { AutoKort, Rund, ValgPanel } from './AndroidPanel';
+import { colors, uttrykk as u } from '../../theme';
 import type { Asset, AssetDetail } from '../../types';
 import { choose, confirm, dialogApen } from '../Dialog';
 import { Glass, hasLiquidGlass } from '../Glass';
@@ -29,7 +31,8 @@ import { lagreRedigert } from './lagre';
 // skarpheten av i forhåndsvisningen (den er det dyreste filteret), og den kommer tilbake når du slipper.
 // Delene er memoisert, så bare det som er endret, tegnes på nytt. Lagringen bruker originalen i full størrelse.
 
-type Fane = 'stiler' | 'juster' | 'beskjaer' | 'verktoy';
+import { androidOppsett as android } from '../layout';
+type Fane = 'auto' | 'stiler' | 'juster' | 'beskjaer' | 'verktoy';
 
 const FANER: { id: Fane; tittel: string; icon: IconName }[] = [
   { id: 'stiler', tittel: 'Stiler', icon: 'styles' },
@@ -49,7 +52,9 @@ const FORHOLD: { id: Forhold; tittel: string }[] = [
   { id: '9:16', tittel: '9:16' }, { id: '3:4', tittel: '3:4' },
 ];
 
-const forholdNavn = (f: Forhold) => FORHOLD.find((x) => x.id === f)?.tittel ?? f;
+const androidForhold: Forhold[] = ['fri', 'original', '1:1', '5:4', '4:3', '3:2', '16:9', '4:5', '3:4', '2:3', '9:16'];
+const androidFaner: [Fane, string][] = [['auto', 'Auto'], ['beskjaer', 'Beskjær'], ['juster', 'Juster'], ['verktoy', 'Handlinger'], ['stiler', 'Filtre']];
+const forholdNavn = (f: Forhold) => android && f === 'fri' ? 'Fritt' : FORHOLD.find((x) => x.id === f)?.tittel ?? f;
 const medFortegn = (v: number) => (v > 0 ? `+${v}` : `${v}`);
 
 /** Høyden på kontrollene over fanelinja. Fast, så bildet ikke hopper når du bytter fane. */
@@ -89,15 +94,29 @@ export function Redigering({ asset, detail, onLukk, onLagret }: {
   const [kilde, setKilde] = useState<Kilde | null>(null);
   const [mini, setMini] = useState<string | null>(null);
   const [feil, setFeil] = useState<string | null>(null);
-  const [r, setR] = useState<R>(NY_REDIGERING);
-  const [fane, setFane] = useState<Fane>('juster');
+  const [historikk, settHistorikk] = useState<Historikk>({ foer: [], naa: NY_REDIGERING, etter: [] });
+  const r = historikk.naa;
+  const drag = useRef(0);
+  const setR = useCallback((handling: SetStateAction<R>) => {
+    settHistorikk(h => {
+      const ny = typeof handling === 'function' ? handling(h.naa) : handling;
+      return android ? endre(h, ny) : { ...h, naa: ny };
+    });
+  }, []);
+  const [sok, visSok] = useState(false);
+  const [fane, setFane] = useState<Fane>(android ? 'auto' : 'juster');
   const [valgt, setValgt] = useState<JusteringNavn>('eksponering');
   const [visForhold, setVisForhold] = useState(false);
   const [original, setOriginal] = useState(false);
   const [lagrer, setLagrer] = useState(false);
   const [drar, setDrar] = useState(false);
   const [flate, setFlate] = useState({ w: 0, h: 0 });
-  const planlegg = useSamlet(setR);
+  const settDrag = useCallback((handling: SetStateAction<R>) => {
+    const nr = drag.current;
+    if (!android) return setR(handling);
+    settHistorikk(h => endre(h, typeof handling === 'function' ? handling(h.naa) : handling, nr));
+  }, [setR]);
+  const planlegg = useSamlet(settDrag);
 
   // Forhåndsvisningen tegnes fra mellomstørrelsen (rask). Stilene fra miniatyren. Filen som lagres, fra originalen.
   useEffect(() => {
@@ -138,7 +157,7 @@ export function Redigering({ asset, detail, onLukk, onLagret }: {
   ref.current = { r, endret, lagrer, valgt, kilde };
 
   const settGeo = useCallback((f: (geo: Geometri) => Geometri) => setR((x) => ({ ...x, geometri: f(x.geometri) })), []);
-  const startDrag = useCallback(() => setDrar(true), []);
+  const startDrag = useCallback(() => { drag.current++; setDrar(true); }, []);
   const sluttDrag = useCallback(() => setDrar(false), []);
 
   const onJustering = useCallback((v: number) => {
@@ -188,11 +207,11 @@ export function Redigering({ asset, detail, onLukk, onLagret }: {
     onLukk();
   }, [onLukk]);
 
-  const ferdig = useCallback(async () => {
+  const ferdig = useCallback(async (kopi = false) => {
     const { endret: e, lagrer: l, r: naa } = ref.current;
     if (!e || l) return;
     dunk();
-    const valg = await choose('Lagre det redigerte bildet', [
+    const valg = kopi ? 'kopi' : await choose('Lagre det redigerte bildet', [
       { value: 'kopi', label: 'Lagre som kopi', icon: 'duplicate', subtitle: 'Originalen blir som den er' },
       { value: 'erstatt', label: 'Erstatt originalen', icon: 'restore', subtitle: 'Originalen legges i papirkurven i 30 dager' },
     ]);
@@ -241,9 +260,20 @@ export function Redigering({ asset, detail, onLukk, onLagret }: {
   const verdi = r.justering[valgt];
 
   return (
-    <View style={[StyleSheet.absoluteFill, s.rot]}>
+    <View style={[StyleSheet.absoluteFill, s.rot, android && { backgroundColor: u.lerret }]}>
       <StatusBar style="light" hidden={false} />
       {/* Øverst: Avbryt og Ferdig. Høyden er fast. */}
+      {android ? <View style={[s.topp, { paddingTop: insets.top + 6, paddingHorizontal: 8, gap: 4 }]}>
+        <Rund ikon="close" navn="Avbryt" handling={avbryt} />
+        <View style={{ flex: 1 }}>{original && <T color={u.tekst} size={11}>Original</T>}</View>
+        <Rund ikon="undo" navn="Angre" handling={() => settHistorikk(angre)} av={!historikk.foer.length} />
+        <Rund ikon="undo" navn="Gjør om" speil handling={() => settHistorikk(gjenta)} av={!historikk.etter.length} />
+        <Pressable accessibilityRole="button" disabled={!endret || lagrer} onPress={() => void ferdig(true)}
+          style={{ backgroundColor: u.korall, minHeight: 44, borderRadius: 28, paddingHorizontal: 13, justifyContent: 'center', flexShrink: 1 }}>
+          <T color={u.paKorall} size={14} weight="semibold" numberOfLines={1} adjustsFontSizeToFit>Lagre kopi</T>
+        </Pressable>
+        <Rund ikon="more" navn="Flere lagringsvalg" av={!endret || lagrer} handling={() => void ferdig()} />
+      </View> : (
       <View style={[s.topp, { paddingTop: insets.top + 6 }]}>
         <TekstKapsel tekst="Avbryt" onPress={() => void avbryt()} disabled={lagrer} />
         <View style={s.toppMidt} pointerEvents="none">
@@ -252,6 +282,27 @@ export function Redigering({ asset, detail, onLukk, onLagret }: {
         <TekstKapsel tekst={lagrer ? 'Lagrer …' : 'Ferdig'} onPress={() => void ferdig()} fremhevet disabled={!endret || lagrer} />
       </View>
 
+      )}
+      {android && beskjaer && <View style={{ flexDirection: 'row', paddingHorizontal: 16, gap: 7, marginTop: 6 }}>
+        <Rund ikon="restore" navn="Nullstill utsnitt" handling={rettOpp} />
+        <View style={{ flex: 1 }} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Sideforhold" onPress={() => setVisForhold(true)}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 7, borderRadius: 24, backgroundColor: u.panel, paddingHorizontal: 14 }}>
+          <Icon name="crop" color={u.tekst} size={21} />
+          <T color={u.tekst} size={14}>{forholdNavn(r.geometri.forhold)}</T>
+          <Icon name="chevronDown" color={u.tekst} size={18} />
+        </Pressable>
+        <Rund ikon="flip" navn="Speilvend" handling={speil} />
+        <Rund ikon="rotate" navn="Roter" handling={roter} />
+      </View>}
+      {android && visForhold && <ValgPanel tittel="Sideforhold" lukk={() => setVisForhold(false)}
+        valg={androidForhold.map(f => ({ navn: forholdNavn(f), valgt: f === r.geometri.forhold, velg: () => velgForhold(f) }))} />}
+      {android && sok && <ValgPanel sok tittel="Verktøy" lukk={() => visSok(false)} valg={[
+        ...androidFaner.map(([id, navn]) => ({ navn, velg: () => { byttFane(id); visSok(false); } })),
+        ...JUSTERINGER.map(j => ({ navn: j.tittel, velg: () => { setValgt(j.navn); byttFane('juster'); visSok(false); } })),
+        { navn: 'Sideforhold', velg: () => { byttFane('beskjaer'); visSok(false); setVisForhold(true); } },
+        ...STILER.map(x => ({ navn: x.navn, velg: () => { byttFane('stiler'); velgStil(x.id); visSok(false); } })),
+      ]} />}
       {/* Bildet. Hold for å se originalen (ikke i Beskjær, der du drar i rammen). */}
       <Pressable style={s.flate} onLayout={onFlate} onLongPress={() => { setOriginal(true); dunk(); }} onPressOut={() => setOriginal(false)} delayLongPress={220}
         accessibilityLabel="Hold for å se originalen" disabled={beskjaer || lagrer}>
@@ -269,6 +320,7 @@ export function Redigering({ asset, detail, onLukk, onLagret }: {
       {/* Kontrollene for fanen som er valgt. Tones inn når du bytter fane. */}
       <View style={s.panel}>
         <Inn key={fane}>
+          {fane === 'auto' && kilde && <AutoKort href={mini ?? kilde.href} w={kilde.w} h={kilde.h} geometri={r.geometri} aktiv={r.stil} velg={velgStil} />}
           {fane === 'stiler' ? (
             kilde ? <Stiler href={mini ?? kilde.href} w={kilde.w} h={kilde.h} geometri={r.geometri} aktiv={r.stil ?? 'original'} onVelg={velgStil} /> : null
           ) : null}
@@ -291,7 +343,7 @@ export function Redigering({ asset, detail, onLukk, onLagret }: {
                 <T size={13} mono color={r.geometri.vinkel ? colors.gold : 'rgba(242,242,238,0.7)'} style={s.tall}>{`${medFortegn(r.geometri.vinkel)}°`}</T>
               </View>
               <Hjul label="Hjul for vinkel" verdi={r.geometri.vinkel} min={-45} max={45} onChange={onVinkel} onStart={startDrag} onSlutt={sluttDrag} />
-              {visForhold ? (
+              {android ? null : visForhold ? (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.forholdRad}>
                   {FORHOLD.map((f) => {
                     const aktiv = r.geometri.forhold === f.id;
@@ -335,7 +387,16 @@ export function Redigering({ asset, detail, onLukk, onLagret }: {
       </View>
 
       {/* Fanelinja nederst. */}
-      <View style={[s.faner, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+      {android ? <View style={{ paddingBottom: Math.max(insets.bottom, 12), paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1, borderRadius: 36, backgroundColor: u.panel }}
+          contentContainerStyle={{ flexGrow: 1, padding: 6 }}>
+          {androidFaner.map(([id, navn]) => <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected: fane === id }}
+            onPress={() => byttFane(id)} style={{ minHeight: 46, paddingHorizontal: 14, flexGrow: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: fane === id ? u.korall : 'transparent', borderRadius: 28 }}>
+            <T color={fane === id ? u.paKorall : u.tekst} size={14} weight="semibold">{navn}</T>
+          </Pressable>)}
+        </ScrollView>
+        <Rund ikon="search" navn="Søk i verktøy" handling={() => visSok(true)} />
+      </View> : <View style={[s.faner, { paddingBottom: Math.max(insets.bottom, 12) }]}>
         {/* Interaktivt glass på iOS 26: fanelinja svarer på trykk som systemets. */}
         <Glass strong interactive style={{ height: 58 }}>
           <View style={s.fanerRad}>
@@ -351,7 +412,7 @@ export function Redigering({ asset, detail, onLukk, onLagret }: {
             })}
           </View>
         </Glass>
-      </View>
+      </View>}
 
       {/* Mens bildet lagres: ingen trykk går gjennom. */}
       {lagrer ? (
