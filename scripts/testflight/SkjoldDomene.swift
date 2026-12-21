@@ -18,7 +18,7 @@ private struct Domenefeil: LocalizedError {
 final class SkjoldDomene: CAPPlugin, CAPBridgedPlugin {
     let identifier = "SkjoldDomene"
     let jsName = "SkjoldDomene"
-    let pluginMethods = [CAPPluginMethod(name: "velg", returnType: CAPPluginReturnPromise)]
+    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "velg", returnType: CAPPluginReturnPromise)]
 
     @objc func velg(_ call: CAPPluginCall) {
         Task { @MainActor in

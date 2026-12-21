@@ -1,5 +1,5 @@
 // Skjold Huske · innlogging og førstegangsoppsett (samme flyt som Skjold Torden).
-// - Ny server: «Sett opp med Skjold» (kode på hjem.skjold-lab.com/koble, så «Logg inn med Skjold»), eller konto med passord.
+// - Ny server: «Sett opp med Skjold» (kode på din egen Skjold Cloud, så «Logg inn med Skjold»), eller konto med passord.
 // - Ellers: «Logg inn med Skjold» (når serveren er koblet til Skjold Cloud) og brukernavn og passord.
 const $ = (s) => document.querySelector(s);
 function h(tag, attr = {}, ...barn) {
@@ -78,7 +78,7 @@ function visOppsett(o) {
 let sjekkTimer = null;
 const stopp = () => { clearTimeout(sjekkTimer); sjekkTimer = null; };
 
-/** «Sett opp med Skjold» uten nøkkel: serveren får en kode, eieren godkjenner den på hjem.skjold-lab.com/koble, så «Logg inn med Skjold». */
+/** «Sett opp med Skjold» uten nøkkel: serveren får en kode, eieren godkjenner den på din egen Skjold Cloud, så «Logg inn med Skjold». */
 async function visOppsettKode(o) {
   stopp();
   const boks = h('div', { class: 'kode-boks', 'aria-live': 'polite' }, h('span', { class: 'spinner' }));
@@ -111,7 +111,7 @@ async function visOppsettKode(o) {
     if (k.tilstand === 'pending') {
       boks.replaceChildren(h('span', { class: 'kode' }, k.kode));
       åpne.href = k.lenkeMedKode || k.lenke; åpne.hidden = !åpne.href;
-      const vert = (() => { try { const u = new URL(k.lenke); return u.host + u.pathname; } catch { return 'hjem.skjold-lab.com/koble'; } })();
+      const vert = (() => { try { const u = new URL(k.lenke); return u.host + u.pathname; } catch { return 'din egen Skjold Cloud'; } })();
       hjelp.replaceChildren('Åpne ', h('b', {}, vert), ' og skriv inn koden, eller trykk på knappen. Koden er fylt ut der.');
       status.replaceChildren(h('span', { class: 'spinner' }), h('span', {}, 'Venter på godkjenning …'));
       return false;

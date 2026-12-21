@@ -76,7 +76,11 @@ class SynkTjeneste(private val lager: Lager) {
         avbrytKobling()
         kobling = omraade.launch {
             try {
-                val base = lager.skyBase
+                val base = lager.skyBase.ifBlank {
+                    val d = lager.deltDomene()
+                    if (d.isBlank()) throw SkyFeil(0, "Velg Skjold-domene først.")
+                    "https://hjem.$d"
+                }
                 val navn = enhetsnavn()
                 val svar = Sky(base, null).start(navn)
                 val side = Sky.koblingsside(base, svar.kode)
@@ -98,6 +102,7 @@ class SynkTjeneste(private val lager: Lager) {
                         null // nettfeil: prøv igjen til koden går ut
                     } ?: continue
                     val blokker = runCatching { Sky(base, token.token).data(bareMeta = true) }.getOrDefault(emptyMap())
+                    lager.skyBase = base
                     lager.token = token.token
                     lager.epost = token.epost
                     lager.enhet = token.enhet
@@ -211,6 +216,7 @@ class SynkTjeneste(private val lager: Lager) {
         lager.glemSkyen()
         oppdaterStatus()
         _status.update { it.copy(feil = null, koblingFeil = null) }
-        if (token != null) omraade.launch { runCatching { Sky(lager.skyBase, token).kobleFra() } }
+        val base = lager.skyBase
+        if (token != null) omraade.launch { runCatching { Sky(base, token).kobleFra() } }
     }
 }

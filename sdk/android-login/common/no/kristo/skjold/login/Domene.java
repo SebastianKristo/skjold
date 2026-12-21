@@ -13,7 +13,7 @@ import java.util.Locale;
 public final class Domene extends ContentProvider {
     private static final String SUFFIX = ".skjolddomene";
     private static final String PREF = "skjold-domene";
-    private static final String[] PAKKER = {"bilder","drive","musikk","dokument","regneark","presentasjon","kontor","huske","huske.mobil","media","torden","notat","skriv","no.kristo.kalender","no.kristo.finanshub"};
+    private static final String[] PAKKER = {"bilder","drive","musikk","dokument","regneark","presentasjon","kontor","huske","nettleser","huske.mobil","media","torden","notat","skriv","no.kristo.kalender","no.kristo.finanshub"};
     private static Bundle lokal(Context c) {
         SharedPreferences p = c.getSharedPreferences(PREF,0);
         Bundle b = new Bundle();

@@ -40,7 +40,7 @@ function delDomene(config, withAndroidManifest) {
       providers.push({ $: { 'android:name':navn, 'android:authorities':'${applicationId}.skjolddomene', 'android:exported':'true' } });
     const q = m.queries ||= [{}];
     const pakker = q[0].package ||= [];
-    for (const app of ['bilder','drive','musikk','dokument','regneark','presentasjon','kontor','huske','huske.mobil','media','torden','notat','skriv','no.kristo.finanshub','no.kristo.kalender']) {
+    for (const app of ['bilder','drive','musikk','dokument','regneark','presentasjon','kontor','huske','nettleser','huske.mobil','media','torden','notat','skriv','no.kristo.finanshub','no.kristo.kalender']) {
       const pkg = app.startsWith('no.') ? app : 'no.kristo.skjold.' + app;
       if (!pakker.some(p => p.$['android:name'] === pkg)) pakker.push({ $:{'android:name':pkg} });
     }

@@ -59,6 +59,7 @@ class Sky(base: String, private val token: String?, private val transport: Trans
     private val base = base.trimEnd('/')
 
     private fun kall(metode: String, sti: String, kropp: JsonObject? = null, godta: Set<Int> = emptySet()): SkySvar {
+        if (base.isBlank()) throw SkyFeil(0, "Velg Skjold-domene først.")
         val hoder = linkedMapOf("Accept" to "application/json")
         if (token != null) hoder["Authorization"] = "Bearer $token"
         if (kropp != null) hoder["Content-Type"] = "application/json"
@@ -132,7 +133,7 @@ class Sky(base: String, private val token: String?, private val transport: Trans
     }
 
     companion object {
-        const val STANDARD = "https://hjem.skjold-lab.com"
+        const val STANDARD = ""
 
         fun koblingsside(base: String, kode: String): String =
             base.trimEnd('/') + "/nettleser/koble?kode=" + URLEncoder.encode(kode, "UTF-8")

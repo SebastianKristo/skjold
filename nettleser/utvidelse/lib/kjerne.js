@@ -2,7 +2,7 @@
 // Ingen nettleser-API her, bare WebCrypto og CompressionStream. Da kan Node teste filen (test/).
 // Følger nettleser/docs/KONTRAKT.md. Endres kontrakten, endres denne filen og testene.
 
-export const SKY_STANDARD = "https://hjem.skjold-lab.com";
+export const SKY_STANDARD = "";
 export const RUNDER = 310000;
 export const MAKS_DATA = 400000;
 export const MAKS_HISTORIKK = 3000;

@@ -143,6 +143,6 @@ class SynkTest {
 
     @Test
     fun koblingsside() {
-        assertEquals("https://hjem.skjold-lab.com/nettleser/koble?kode=ABCD-EFGH", Sky.koblingsside(Sky.STANDARD + "/", "ABCD-EFGH"))
+        assertEquals("https://hjem.example.org/nettleser/koble?kode=ABCD-EFGH", Sky.koblingsside("https://hjem.example.org/", "ABCD-EFGH"))
     }
 }

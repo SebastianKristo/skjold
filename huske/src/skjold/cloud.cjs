@@ -7,7 +7,7 @@ const fs = require('fs'), path = require('path'), os = require('os'), crypto = r
 const { spawn: nodeSpawn } = require('child_process');
 
 const KIND = 'skjold-huske';
-const CLOUD_URL = 'https://hjem.skjold-lab.com';
+const CLOUD_URL = '';
 const trim = u => String(u || '').replace(/\/+$/, '');
 const hash = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 const CALLBACK = '/api/auth/skjold/callback';
@@ -121,7 +121,7 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
   if (!st.instance_id) { st.instance_id = newInstanceId(); write(st) }
   const save = () => write(st);
 
-  const cloudUrl = () => trim(env.SKJOLD_CLOUD_URL || CLOUD_URL);
+  const cloudUrl = () => trim(st.pairing?.cloud_url || env.SKJOLD_CLOUD_URL || CLOUD_URL);
   // Nøkkel lagt inn i innstillingene går foran miljøvariabelen.
   const key = () => st.key || String(env.SKJOLD_CLOUD_KEY || '').trim();
   const keySource = () => (st.key ? 'admin' : env.SKJOLD_CLOUD_KEY ? 'env' : '');
@@ -156,6 +156,10 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
   const info = () => ({ kind: KIND, name: name(), version, port, upstream: '127.0.0.1', urls: { remote: publicUrl(), local: localUrls() }, redirect_uris: redirects() });
 
   async function call(method, p, body, headers = {}) {
+    if (st.pairing?.cloud_url && env.SKJOLD_CLOUD_URL && trim(env.SKJOLD_CLOUD_URL) !== cloudUrl()) {
+      return { status: 409, data: { error: 'cloud_changed', error_description: 'Koble fra den gamle skyen før du bytter adresse.' } };
+    }
+    if (!cloudUrl()) return { status: 503, data: { error: 'cloud_missing', error_description: 'Sett SKJOLD_CLOUD_URL for din installasjon.' } };
     const h = { accept: 'application/json', ...headers };
     if (body !== undefined) h['content-type'] = 'application/json';
     let r;
