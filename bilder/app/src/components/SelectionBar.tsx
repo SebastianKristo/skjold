@@ -1,11 +1,12 @@
-import { useCallback } from 'react';
+import { Pressable } from './Trykk';
+import { useCallback, useState, useRef } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { BackHandler, Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as A from '../actions';
 import { moveToFolderAction } from '../avlukket';
 import { count } from '../format';
-import { select, useSelection } from '../store';
+import { select, toast, useSelection } from '../store';
 import { colors } from '../theme';
 import type { Asset } from '../types';
 import type { IconName } from './Icon';
@@ -40,7 +41,26 @@ export function defaultActions(lookup: (id: string) => Asset | undefined, opts: 
 }
 
 /** Linjen øverst mens du velger flere bilder: antall valgt og handlingene. */
-export function SelectionBar({ actions }: { actions: SelAction[] }) {
+export function SelectionBar({ actions, hentAlle }: { actions: SelAction[]; hentAlle?: (aktivt: () => boolean) => Promise<string[]> }) {
+  const [henter, setHenter] = useState(false);
+  const fokus = useRef(false);
+  useFocusEffect(useCallback(() => {
+    fokus.current = true;
+    return () => { fokus.current = false; };
+  }, []));
+  const velgAlle = async () => {
+    if (!hentAlle || henter) return;
+    const start = select.state();
+    const gyldig = () => fokus.current && select.state() === start;
+    setHenter(true);
+    try {
+      const alle = await hentAlle(gyldig);
+      if (!gyldig()) return;
+      if (alle.length) select.setMany(alle, true);
+      else toast('Ingen bilder valgt. Prøv igjen.');
+    } catch { if (gyldig()) toast('Kunne ikke hente alle bildene.'); }
+    finally { setHenter(false); }
+  };
   const sel = useSelection();
   const insets = useSafeAreaInsets();
   const sidebar = useSidebarLayout();
@@ -65,9 +85,14 @@ export function SelectionBar({ actions }: { actions: SelAction[] }) {
     <>
       {/* iOS 26: knappene i linja er runde knapper i ekte glass (se GlassLinje i ui.tsx). */}
       <GlassLinje.Provider value={hasLiquidGlass}>
-        <View style={[s.bar, { paddingTop: (sidebar ? 0 : insets.top) + 8 }, kompakt && { top: (sidebar ? 0 : insets.top) + 6, left: 8, right: undefined, borderRadius: 24, paddingVertical: 0, borderBottomWidth: 0 }]}>
-          <IconButton icon="close" label="Avbryt valg" onPress={() => select.clear()} />
-          <T weight="semibold" size={16} style={{ flex: kompakt ? undefined : 1, marginRight: kompakt ? 8 : 0, marginLeft: hasLiquidGlass ? 8 : 0 }}>{ids.length ? kompakt ? count(ids.length) : `${count(ids.length)} valgt` : 'Velg bilder'}</T>
+        <View style={[s.bar, { paddingTop: (sidebar ? 0 : insets.top) + 8 }, kompakt && { backgroundColor: '#19181a', gap: 10, paddingHorizontal: 14, borderBottomWidth: 0 }]}>
+          <IconButton icon="close" label="Avbryt valg" onPress={() => select.clear()} style={kompakt ? { borderRadius: 24, backgroundColor: '#383639' } : undefined} />
+          <T weight="semibold" size={16} style={{ flex: 1, marginRight: kompakt ? 8 : 0, marginLeft: hasLiquidGlass ? 8 : 0 }}>{ids.length ? `${count(ids.length)} valgt` : 'Velg bilder'}</T>
+          {kompakt && hentAlle ? (
+            <Pressable accessibilityRole="button" onPress={velgAlle} disabled={henter} style={{ borderRadius: 24, paddingHorizontal: 16, paddingVertical: 13, backgroundColor: '#57332c' }}>
+              <T color="#ffc7bb" size={13} weight="semibold">{henter ? 'Henter …' : 'Velg alle'}</T>
+            </Pressable>
+          ) : null}
           {ark ? null : actions.map((a) => (
             <IconButton key={a.label} icon={a.icon} label={a.label} disabled={!ids.length} color={a.danger ? colors.danger : colors.text} onPress={() => void a.run(ids)} />
           ))}

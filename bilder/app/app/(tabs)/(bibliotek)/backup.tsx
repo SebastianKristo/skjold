@@ -1,6 +1,9 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useEffect, useState } from 'react';
-import { FlatList, Linking, Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { android, gruppe, Row, Toggle } from '../../../src/components/MaterialValg';
+import { useFocusEffect } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
+import { useCallback, useEffect, useState } from 'react';
+import { BackHandler, FlatList, Linking, Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { Pressable } from '../../../src/components/Trykk';
@@ -12,7 +15,7 @@ import { albumTekst, albumTilstand, trykkAlbum, type AlbumValg, type RestRad } f
 import { adresseTekst, statusTekst, ventetekst } from '../../../src/backup/nett';
 import { setUseLocal, sjekkLokal, useLokal } from '../../../src/lokal';
 import { Icon } from '../../../src/components/Icon';
-import { Button, Card, Header, IconButton, Kicker, Loading, Page, Progress, Row, T, Toggle } from '../../../src/components/ui';
+import { Button, Card, Header, IconButton, Kicker, Loading, Page, Progress, T } from '../../../src/components/ui';
 import { ago, count, plural, shortDate } from '../../../src/format';
 import { toast } from '../../../src/store';
 import { colors } from '../../../src/theme';
@@ -43,6 +46,17 @@ function AlbumMotiv() {
   );
 }
 
+function BackupMerke({ ferdig }: { ferdig: boolean }) {
+  return (
+    <View style={{ width: 90, height: 90, alignItems: 'center', justifyContent: 'center' }}>
+      {[0, 36, 72, 108, 144].map(v => (
+        <View key={v} style={{ position: 'absolute', width: 90, height: 66, borderRadius: 24, backgroundColor: '#9eebcc', transform: [{ rotate: `${v}deg` }] }} />
+      ))}
+      <SymbolView name={{ android: ferdig ? 'cloud_done' : 'backup' }} tintColor="#133d33" size={44} />
+    </View>
+  );
+}
+
 function PhoneBackup() {
   const b = useBackupStatus();
   const l = useLokal();
@@ -52,6 +66,13 @@ function PhoneBackup() {
   const [visAlbum, setVisAlbum] = useState(false);
   const [visRest, setVisRest] = useState(false);
   const [visInnst, setVisInnst] = useState(false);
+
+  const innstillinger = android && visInnst;
+  useFocusEffect(useCallback(() => {
+    if (!innstillinger) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { setVisInnst(false); return true; });
+    return () => sub.remove();
+  }, [innstillinger]));
 
   const loadAlbums = async (ask: boolean) => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -109,25 +130,29 @@ function PhoneBackup() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Header
-        back
+      {innstillinger ? (
+        <Header large={false} title="Backupinnstillinger" back={() => setVisInnst(false)} />
+      ) : <Header
+        back large={!android}
         title="Backup"
-        right={<IconButton icon="settings" label={visInnst ? 'Skjul innstillingene' : 'Vis innstillingene'} active={visInnst} onPress={() => setVisInnst((v) => !v)} />}
-      />
-      <Page maxWidth={720}>
-        <LinearGradient colors={[colors.teal, colors.slate, colors.indigo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.hoved}>
-          {tom ? <AlbumMotiv /> : <Icon name={feil ? 'info' : 'backup'} size={34} color={feil ? colors.gold : colors.mint} />}
-          <T size={23} weight="semibold" style={s.sentrert}>{tittel}</T>
+        right={<IconButton icon="settings" style={android ? { borderRadius: 24, backgroundColor: '#383639' } : undefined} label={visInnst ? 'Skjul innstillingene' : 'Vis innstillingene'} active={visInnst} onPress={() => setVisInnst((v) => !v)} />}
+      />}
+      <Page key={innstillinger ? 'valg' : 'status'} maxWidth={720}>
+        {!innstillinger && <>
+        <LinearGradient colors={android ? ['#1e3430', '#1e3430'] : [colors.teal, colors.slate, colors.indigo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.hoved}>
+          {tom ? <AlbumMotiv /> : android && !feil ? <BackupMerke ferdig={b.enabled && !running && b.state !== 'waiting' && progress === 1 && !b.remaining} /> : <Icon name={feil ? 'info' : 'backup'} size={34} color={feil ? colors.gold : colors.mint} />}
+          <T size={android ? 20 : 23} weight="semibold" style={s.sentrert}>{tittel}</T>
           {tom ? (
             <T size={14} color={colors.silver} style={s.sentrert}>Velg hele bildebiblioteket eller bare noen album. Du kan endre valget senere.</T>
           ) : b.total > 0 ? (
             <>
-              <T size={15} color={colors.mint} style={s.sentrert}>{count(b.backedUp)} av {count(b.total)} bekreftet på serveren</T>
+              <T size={android ? 12 : 15} color={android ? colors.silver : colors.mint} style={s.sentrert}>{count(b.backedUp)} av {count(b.total)} bekreftet på serveren</T>
               <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: b.total, now: b.backedUp }} style={s.spor}>
                 <View style={{ width: `${progress * 100}%`, height: '100%', backgroundColor: colors.mint, borderRadius: 6 }} />
               </View>
               <View style={s.linje}>
                 <T weight="semibold" color={colors.mint}>{Math.floor(progress * 100)} %</T>
+                {android && !b.remaining && b.lastRun && !running ? <T size={11} color={colors.silver}>Sist sjekket {ago(b.lastRun)}</T> : null}
                 {b.remaining > 0 ? (
                   <Pressable onPress={() => setVisRest(true)} accessibilityRole="button" accessibilityLabel={`${count(b.remaining)} igjen, se detaljer`} hitSlop={10} style={s.detaljer}>
                     <T size={14}>{count(b.remaining)} igjen</T>
@@ -143,7 +168,7 @@ function PhoneBackup() {
               <T size={13} numberOfLines={1}>{b.current.steg ?? 'Laster opp'} {b.current.name}</T>
               {b.current.steg ? null : <Progress value={b.current.progress} style={{ height: 4 }} />}
             </View>
-          ) : b.lastRun && !running ? <T size={12} color={colors.silver}>Sist sjekket {ago(b.lastRun)}</T> : null}
+          ) : (!android || b.remaining || !b.total) && b.lastRun && !running ? <T size={12} color={colors.silver}>Sist sjekket {ago(b.lastRun)}</T> : null}
           {tom || b.enabled ? (
             <Pressable accessibilityRole="button" style={s.start} onPress={() => {
               if (tom) void velgAlbum();
@@ -165,7 +190,7 @@ function PhoneBackup() {
           <T size={12.5} color={colors.dim} style={{ marginTop: 10, marginHorizontal: 4 }}>Du har gitt tilgang til noen av bildene. Bare de blir tatt backup av.</T>
         ) : null}
 
-        <Card style={{ marginTop: 16 }}>
+        <Card style={[android && gruppe, { marginTop: 16 }]}>
           {!tom ? <Row left={<Icon name="album" color={colors.violet} />} title="Valgte album" subtitle={albumTekst(valg, albums ?? [])} onPress={() => void velgAlbum()} /> : null}
           <Row left={<Icon name="backup" color={colors.mint} />} title="Automatisk backup"
             subtitle={tom ? 'Velg album før du slår på backup' : b.enabled ? 'På' : 'Av'}
@@ -179,46 +204,47 @@ function PhoneBackup() {
           <T selectable size={13} color={colors.silver} style={{ flexShrink: 1 }}>{api.serverUrl.replace(/^https?:\/\//, '')}</T>
         </View>
 
+        </>}
         {!visInnst ? null : (
           <>
-            <Kicker style={s.kicker}>Nett</Kicker>
-            <Card>
+            {android ? <T size={16} weight="semibold" style={s.kicker}>Nettverk</T> : <Kicker style={s.kicker}>Nett</Kicker>}
+            <Card style={android && gruppe}>
               <Row icon={l.useLocal && l.aktiv ? 'server' : 'cloud'} title={l.sjekker ? 'Sjekker …' : adresse} subtitle={adresseUnder} onPress={() => void sjekkLokal(true)} />
               <Row
                 icon="server"
-                title="Bruk lokalt nett når mulig"
+                title={android ? 'Foretrekk lokalt nett' : 'Bruk lokalt nett når mulig'}
                 subtitle="Raskere hjemme, og ingen grense for store videoer"
                 right={<Toggle tint={colors.mintDeep} value={l.useLocal} onChange={(v) => { void setUseLocal(v); if (!v && b.localOnly) void saveSettings({ localOnly: false }); }} label="Bruk lokalt nett når mulig" />}
               />
               <Row
                 icon="server"
-                title="Bare last opp på lokalt nett"
+                title={android ? 'Bare på lokalt nett' : 'Bare last opp på lokalt nett'}
                 subtitle="Venter til telefonen er hjemme"
                 right={<Toggle tint={colors.mintDeep} value={b.localOnly} onChange={(v) => { if (v && !l.useLocal) void setUseLocal(true); void saveSettings({ localOnly: v }).then(() => runBackup()); }} label="Bare last opp på lokalt nett" />}
               />
               <Row icon="wifi" title="Bare på Wi-Fi" subtitle="Bruker ikke mobildata" right={<Toggle tint={colors.mintDeep} value={b.wifiOnly} onChange={(v) => { void saveSettings({ wifiOnly: v }).then(() => runBackup()); }} label="Bare på Wi-Fi" />} last />
             </Card>
 
-            <Kicker style={s.kicker}>Når</Kicker>
-            <Card>
-              <Row icon="battery" title="Bare når den lader" right={<Toggle tint={colors.mintDeep} value={b.chargingOnly} onChange={(v) => void saveSettings({ chargingOnly: v })} label="Bare når den lader" />} />
+            {android ? <T size={16} weight="semibold" style={s.kicker}>Når og hva</T> : <Kicker style={s.kicker}>Når</Kicker>}
+            <Card style={android && gruppe}>
+              <Row icon="battery" title={android ? 'Bare ved lading' : 'Bare når den lader'} right={<Toggle tint={colors.mintDeep} value={b.chargingOnly} onChange={(v) => void saveSettings({ chargingOnly: v })} label="Bare når den lader" />} />
               <Row icon="video" title="Ta med videoer" right={<Toggle tint={colors.mintDeep} value={b.videos} onChange={(v) => void saveSettings({ videos: v })} label="Ta med videoer" />} />
               <Row
                 icon="refresh"
-                title="I bakgrunnen"
+                title={android ? 'Kjør i bakgrunnen' : 'I bakgrunnen'}
                 subtitle={bg === 'restricted' ? 'Slått av i systemet (Oppdatering i bakgrunnen / batterisparing)' : b.lastBackground ? `Sist i bakgrunnen ${ago(b.lastBackground)}` : 'Når systemet tillater det'}
                 right={<Toggle tint={colors.mintDeep} value={b.background} onChange={(v) => void saveSettings({ background: v })} label="Backup i bakgrunnen" />}
               />
               <Row
                 icon="refresh"
                 title="Sjekk alt på nytt"
-                subtitle="Glemmer hva som er sjekket, og spør serveren om alt igjen"
+                subtitle={android ? 'Kontroller alle filer mot serveren' : 'Glemmer hva som er sjekket, og spør serveren om alt igjen'}
                 onPress={async () => { await resetBackup(); void runBackup({ manual: true }); }}
                 last
               />
             </Card>
 
-            <Kicker style={s.kicker}>Om bakgrunnen</Kicker>
+            {android ? <T size={16} weight="semibold" style={s.kicker}>Om bakgrunnen</T> : <Kicker style={s.kicker}>Om bakgrunnen</Kicker>}
             <Card style={{ padding: 16, gap: 8 }}>
               {Platform.OS === 'ios' ? (
                 <>

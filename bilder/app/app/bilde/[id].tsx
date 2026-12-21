@@ -4,7 +4,7 @@ import { Bildetekst } from '../../src/components/visning/Bildetekst';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ComponentRef, type ReactElement } from 'react';
 import { FlatList, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { cancelAnimation, Easing, FadeIn, FadeInDown, FadeOut, runOnJS, scrollTo, useDerivedValue, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, FadeIn, FadeInDown, runOnJS, scrollTo, useDerivedValue, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { Pressable } from '../../src/components/Trykk';
 import { router, useIsFocused, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -42,7 +42,7 @@ import { DelFremdrift } from '../../src/components/DelFremdrift';
 import { DelArkVert } from '../../src/components/DelArk';
 import { getJson, setJson } from '../../src/storage';
 import { getViewerList, heroFor } from '../../src/store';
-import { nyMedieSide, visningsSkala, flytSkala, bildeinfoDrag, lukkBildeinfo, starterNed, bildeRekt, fitSize, ipadRamme, IPAD_RADIUS, draRekt, APNE_MS, returMs, FJAER_TILBAKE, HERO_RADIUS, mellom, RETNING_TERSKEL, skalApneInfo, skalLukke, sveipBakgrunn, sveipSkala, utglidningMs, type Rekt } from '../../src/sveip';
+import { nyMedieSide, visningsSkala, flytSkala, bildeinfoDrag, lukkBildeinfo, starterNed, bildeRekt, fitSize, ipadRamme, IPAD_RADIUS, draRekt, restTid, bildeKurve, APNE_MS, returMs, FJAER_TILBAKE, HERO_RADIUS, mellom, RETNING_TERSKEL, skalApneInfo, skalLukke, sveipBakgrunn, sveipSkala, utglidningMs, type Rekt } from '../../src/sveip';
 import { AssetImage } from '../../src/components/Thumb';
 import { colors } from '../../src/theme';
 import type { Asset, AssetDetail, Stack } from '../../src/types';
@@ -214,7 +214,7 @@ export default function Viewer() {
 
   // Lukk etter at bildet har fløyet eller glidd ut: uten skjermens egen toning (den ville kommet etter, og gjort det tregt).
   const lukkUtenOvergang = useCallback(() => {
-    navigation.setOptions({ animation: 'none' } as never);
+    if (Platform.OS !== 'ios') navigation.setOptions({ animation: 'none' } as never);
     close();
   }, [navigation, close]);
 
@@ -462,22 +462,39 @@ export default function Viewer() {
   const grepStart = useSharedValue(-1);
   const header = Math.min(win.width, Math.round(win.height * 0.48));
   const reise = Math.max(1, win.height - header);
-  const skjulInfo = useCallback(() => setInfo(false), []);
-  const animerInfo = useCallback((maal: number, fart = 0) => {
+  // Panelet forblir montert under lukking. Neste trykk følger målet, ikke monteringsstatusen.
+  const infoMaal = useSharedValue(0);
+  const skjulInfo = useCallback(() => {
+    if (infoMaal.value === 0) setInfo(false);
+  }, [infoMaal]);
+  const animerInfo = useCallback((maal: number, fart?: number) => {
     'worklet';
-    infoDel.value = withSpring(maal, { ...FJAER_TILBAKE, overshootClamping: true, velocity: -fart / reise }, ferdig => {
+    infoMaal.value = maal;
+    const slutt = (ferdig?: boolean) => {
+      'worklet';
       if (ferdig && maal === 0) runOnJS(skjulInfo)();
-    });
-  }, [infoDel, reise, skjulInfo]);
+    };
+    if (fart !== undefined) {
+      infoDel.value = withSpring(maal, { ...FJAER_TILBAKE, overshootClamping: true, velocity: -fart / reise }, slutt);
+    } else {
+      const duration = restTid(maal ? 210 : 180, Math.abs(maal - infoDel.value));
+      infoDel.value = withTiming(maal, { duration, easing: Easing.out(Easing.quad) }, slutt);
+    }
+  }, [infoDel, infoMaal, reise, skjulInfo]);
   useEffect(() => {
     if (infoIOS) animerInfo(1);
-    else infoDel.value = 0;
-  }, [infoIOS, animerInfo, infoDel]);
+    else { infoDel.value = 0; infoMaal.value = 0; }
+  }, [infoIOS, animerInfo, infoDel, infoMaal]);
   const lukkInfo = useCallback(() => {
     if (iphone) animerInfo(0);
-    else skjulInfo();
-  }, [iphone, animerInfo, skjulInfo]);
-  const byttInfo = () => info ? lukkInfo() : setInfo(true);
+    else setInfo(false);
+  }, [iphone, animerInfo]);
+  const byttInfo = () => {
+    if (!info) setInfo(true);
+    else if (iphone && infoMaal.value === 0) animerInfo(1);
+    else lukkInfo();
+  };
+  const stripeInfoStil = useAnimatedStyle(() => ({ opacity: 1 - infoDel.value }));
   const infoRull = useSharedValue(0);
   useEffect(() => { infoRull.value = 0; }, [current?.id, infoIOS, infoRull]);
   const rullStart = useSharedValue(0);
@@ -524,6 +541,19 @@ export default function Viewer() {
     setZoomed(aktiv);
   }, [chrome]);
 
+  const iosOvergang = ipad || (Platform.OS === 'ios' && !wide);
+
+  const [aapning] = useState(() => {
+    if (!iosOvergang || !current || redusert) return null;
+    const rute = heroFor(current.id);
+    if (!rute) return null;
+    const bilde = bildeRekt(current, { x: 0, y: topp, ...size });
+    return { rute, id: current.id, bilde, live: isLive };
+  });
+  // Unngå å opprette AVPlayer midt i zoomen fra rutenettet.
+  const [ventMedLive, setVentMedLive] = useState(Boolean(aapning && isLive));
+  const startLive = useCallback(() => setVentMedLive(false), []);
+
   const renderPage = useCallback(({ item, index: i }: { item: Asset; index: number }) => {
     if (item.type === 'video') return <VideoPage asset={item} width={size.w} height={size.h} active={i === index && !skrubber} lav={skrubber} />;
     const fit = fitSize(item, size.w, size.h);
@@ -544,7 +574,7 @@ export default function Viewer() {
         lav={skrubber}
         overlay={active && (faces.length || liveHere) ? (
           <>
-            {liveHere ? <LiveVideo assetId={item.id} width={fit.w} height={fit.h} play={live.playing !== null} loop={liveLoops(live)} onEnd={liveEnded} /> : null}
+            {liveHere && !ventMedLive ? <LiveVideo assetId={item.id} width={fit.w} height={fit.h} play={live.playing !== null} loop={liveLoops(live)} onEnd={liveEnded} /> : null}
             {faces.length ? (
               <View pointerEvents="none" style={StyleSheet.absoluteFill}>
                 {faces.map((f) => (
@@ -558,7 +588,7 @@ export default function Viewer() {
         ) : null}
       />
     );
-  }, [ipad, iphone, info, chrome, onZoom, size.w, size.h, index, faces, live, liveReady, holdStart, holdEnd, liveEnded, onTap, zoomK, skrubber]);
+  }, [ipad, iphone, info, chrome, onZoom, size.w, size.h, index, faces, live, liveReady, ventMedLive, holdStart, holdEnd, liveEnded, onTap, zoomK, skrubber]);
 
   const phoneInfo = info && !wide;
 
@@ -573,15 +603,6 @@ export default function Viewer() {
   const erVideo = useSharedValue(false);
   const infoTelefon = useSharedValue(phoneInfo);
   /** Bildet i ro (i vinduet), ruta det skal fly til, og hvor det var da du slapp. */
-  const iosOvergang = ipad || (Platform.OS === 'ios' && !wide);
-
-  const [aapning] = useState(() => {
-    if (!iosOvergang || !current || redusert) return null;
-    const rute = heroFor(current.id);
-    if (!rute) return null;
-    const bilde = bildeRekt(current, { x: 0, y: topp, ...size });
-    return { rute, id: current.id, bilde };
-  });
   const heroFra = useSharedValue<Rekt>(aapning?.bilde ?? { x: 0, y: 0, w: 0, h: 0 });
   const heroTil = useSharedValue<Rekt>(aapning?.rute ?? { x: 0, y: 0, w: 0, h: 0 });
   const heroStart = useSharedValue<Rekt>(aapning?.bilde ?? { x: 0, y: 0, w: 0, h: 0 });
@@ -595,10 +616,12 @@ export default function Viewer() {
   useEffect(() => {
     if (!aapning) return;
     ut.value = withTiming(0, { duration: 155, easing: Easing.out(Easing.quad) });
-    hero.value = withTiming(0, { duration: APNE_MS, easing: Easing.out(Easing.cubic) }, ferdig => {
+    hero.value = withTiming(0, { duration: APNE_MS, easing: bildeKurve }, ferdig => {
       if (ferdig) heroPaa.value = false;
+      // Også ved avbrudd fra et nytt sveip som kan fjære tilbake.
+      if (aapning.live) runOnJS(startLive)();
     });
-  }, [aapning, hero, heroPaa, ut]);
+  }, [aapning, hero, heroPaa, ut, startLive]);
   const rotRef = useRef<ComponentRef<typeof View>>(null);
   const flateRef = useRef<ComponentRef<typeof View>>(null);
   useEffect(() => {
@@ -700,7 +723,7 @@ export default function Viewer() {
           heroPaa.value = true;
           const ms = returMs(vy);
           ut.value = withTiming(1, { duration: ms - 25 });
-          hero.value = withTiming(1, { duration: ms, easing: Easing.out(Easing.cubic) }, (ferdig) => {
+          hero.value = withTiming(1, { duration: ms, easing: Easing.out(Easing.quad) }, (ferdig) => {
             if (ferdig) runOnJS(lukkUtenOvergang)();
           });
         } else {
@@ -781,9 +804,9 @@ export default function Viewer() {
     heroTil.value = rute;
     heroStart.value = heroFra.value;
     heroPaa.value = true;
-    const ms = returMs(0);
-    ut.value = withTiming(1, { duration: ms - 25 });
-    hero.value = withTiming(1, { duration: ms, easing: Easing.out(Easing.cubic) }, ferdig => {
+    const ms = restTid(returMs(0), 1 - hero.value);
+    ut.value = withTiming(1, { duration: Math.max(0, ms - 25) });
+    hero.value = withTiming(1, { duration: ms, easing: bildeKurve }, ferdig => {
       if (ferdig) runOnJS(lukkUtenOvergang)();
     });
   };
@@ -1106,8 +1129,8 @@ export default function Viewer() {
 
       {iphone && (chrome || infoIOS) && (
         <Animated.View pointerEvents="box-none" style={[st.bunn, { bottom: insets.bottom + 8 }, chromeStil]}>
-          {!infoIOS && list.length > 1 && (
-            <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)}>
+          {list.length > 1 && (
+            <Animated.View style={stripeInfoStil} pointerEvents={infoIOS ? 'none' : 'auto'} accessibilityElementsHidden={infoIOS}>
               <Filmstripe list={list} index={index} bredde={size.w} onVelg={velg} synk={synk} onSkrubb={onSkrubb} onSkrubbSlutt={onSkrubbSlutt} />
             </Animated.View>
           )}

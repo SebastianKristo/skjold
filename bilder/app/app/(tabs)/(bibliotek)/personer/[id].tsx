@@ -70,7 +70,7 @@ export default function PersonScreen() {
       {assets.loading && !assets.data ? <Loading /> : (
         <PhotoGrid buckets={buckets} groupByDay={false} scroller={buckets.length > 3} emptyView={<Empty icon="person" title="Ingen bilder" />} />
       )}
-      <SelectionBar actions={defaultActions(lookup)} />
+      <SelectionBar hentAlle={async () => buckets.flatMap(g => g.assets?.map(a => a.id) ?? [])} actions={defaultActions(lookup)} />
       {linking && p.data ? <SkjoldKoblingArk person={p.data} onClose={() => setLinking(false)} /> : null}
       {merging ? <MergeDialog id={id} name={name} onClose={() => setMerging(false)} /> : null}
     </View>

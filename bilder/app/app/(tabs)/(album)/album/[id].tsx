@@ -90,7 +90,7 @@ export default function AlbumScreen() {
           </Empty>
         }
       />
-      <SelectionBar actions={[removeFromAlbum, ...defaultActions(lookup).filter((x) => x.label !== 'Legg i album')]} />
+      <SelectionBar hentAlle={async () => buckets.flatMap(g => g.assets?.map(a => a.id) ?? [])} actions={[removeFromAlbum, ...defaultActions(lookup).filter((x) => x.label !== 'Legg i album')]} />
       {a && eier ? <InviterArk apen={inviter} onLukk={() => setInviter(false)} albumId={id} albumNavn={a.name} /> : null}
     </View>
   );

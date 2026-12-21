@@ -1,6 +1,6 @@
 import { harSystemfarger, usePalett } from '../../../src/Palett';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Linking, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
+import { AppState, Linking, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import { api } from '../../../src/api';
@@ -15,7 +15,8 @@ import { confirm, prompt } from '../../../src/components/Dialog';
 import { Maaler, Verdi } from '../../../src/components/admin/deler';
 import { ipadOppsettMulig, useBottomInset, useSidebarLayout, useSidepanelPlass } from '../../../src/components/layout';
 import { MeAvatar } from '../../../src/components/SkjoldRing';
-import { Header, Row as Grunnrad, T, Toggle } from '../../../src/components/ui';
+import { android, gruppe, flate, Row as MaterialRow, Toggle } from '../../../src/components/MaterialValg';
+import { Header, Row as Grunnrad, T } from '../../../src/components/ui';
 import { MAX_LEVEL, setGridLevel, useGridLevel } from '../../../src/grid';
 import { useApiVersion, useQuery } from '../../../src/hooks';
 import { setLiveAuto, useLiveAuto } from '../../../src/live';
@@ -65,7 +66,12 @@ export default function Settings() {
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const Notifications = require('expo-notifications') as typeof import('expo-notifications');
-      void Notifications.getPermissionsAsync().then((p) => setVarsler(p.granted ? 'på' : p.canAskAgain ? 'spør' : 'av')).catch(() => undefined);
+      const les = () => void Notifications.getPermissionsAsync().then((p) => setVarsler(p.granted ? 'på' : p.canAskAgain ? 'spør' : 'av')).catch(() => undefined);
+      les();
+      if (android) {
+        const lytter = AppState.addEventListener('change', state => { if (state === 'active') les(); });
+        return () => lytter.remove();
+      }
     } catch { /* ikke tilgjengelig */ }
   }, [web]);
 
@@ -129,15 +135,18 @@ export default function Settings() {
   // ---------- gruppene ----------
   const profil = (
     <Pressable key="profil" onPress={endreNavn} accessibilityRole="button" accessibilityLabel={`Endre navn, ${u?.name ?? u?.email ?? ''}`} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1, marginBottom: 14 })}>
-      <LinearGradient colors={[colors.indigo, colors.slate, colors.teal]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+      <LinearGradient colors={android ? ['#2a282b', '#2a282b'] : [colors.indigo, colors.slate, colors.teal]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
         style={{ borderRadius: 24, padding: 18, alignItems: 'center', gap: 6 }}>
         <MeAvatar size={78} background={colors.slate} />
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 4 }}>
           <T size={19} weight="semibold" style={{ textAlign: 'center', flexShrink: 1 }}>{u?.name || u?.email || 'Ukjent'}</T>
-          <Icon name="edit" size={16} color={colors.blue} />
+          {!android && <Icon name="edit" size={16} color={colors.blue} />}
         </View>
         {u?.name ? <T size={13} color={colors.silver} style={{ textAlign: 'center' }}>{u.email}</T> : null}
         {u?.role === 'admin' || u?.skjold ? <T size={12} weight="medium" color={colors.mint}>{[u?.role === 'admin' && 'Administrator', u?.skjold && 'Skjold-konto'].filter(Boolean).join('  ·  ')}</T> : null}
+        {android && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 6, backgroundColor: '#57332c', borderRadius: 24, paddingHorizontal: 18, paddingVertical: 12 }}>
+          <Icon name="edit" size={18} color="#ffc7bb" /><T size={13} weight="semibold" color="#ffc7bb">Rediger profil</T>
+        </View>}
       </LinearGradient>
     </Pressable>
   );
@@ -149,7 +158,7 @@ export default function Settings() {
         right={u?.skjold ? <Verdi tone="ok">Koblet</Verdi> : skjoldCfg.data?.enabled ? undefined : <Verdi>Ikke tilgjengelig</Verdi>}
         onPress={!u?.skjold && skjoldCfg.data?.enabled ? linkSkjold : undefined} />
       {skjoldCfg.data?.passkey ? (
-        <Row icon="lock" title="Passkey"
+        <Row icon="lock" title={android ? 'Passnøkkel' : 'Passkey'}
           subtitle={u?.skjold ? 'Styres i Skjold Cloud' : 'Koble Skjold-kontoen for å logge inn med passkey'}
           right={<Verdi tone={u?.skjold ? 'ok' : undefined}>{u?.skjold ? 'Klar' : 'Av'}</Verdi>}
           onPress={u?.skjold && skjoldCfg.data?.issuer ? () => void Linking.openURL(skjoldCfg.data!.issuer!) : undefined} />
@@ -174,15 +183,15 @@ export default function Settings() {
           right={<Toggle tint={palett.farger.accentDeep} label="Bruk systemfarger" value={palett.aktiv} onChange={palett.velg} />} />
       )}
       <Row icon="eye" title="Tema" right={<Verdi>Mørkt</Verdi>} />
-      <View style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 10, borderBottomWidth: 1, borderBottomColor: colors.line }}>
+      <View style={{ ...(android && flate), paddingHorizontal: 14, paddingVertical: 14, gap: 10, borderBottomWidth: android ? 0 : 1, borderBottomColor: colors.line }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <T size={15} weight="medium" style={{ flex: 1 }}>Rutenett i tidslinjen</T>
           <Verdi>{NIVAER[level]}</Verdi>
         </View>
-        <View style={{ flexDirection: 'row', backgroundColor: colors.bg, padding: 3, borderRadius: 15 }} accessibilityRole="radiogroup">
+        <View style={{ flexDirection: 'row', backgroundColor: android ? 'transparent' : colors.bg, gap: android ? 3 : 0, padding: 3, borderRadius: 15 }} accessibilityRole="radiogroup">
           {Array.from({ length: MAX_LEVEL + 1 }, (_, i) => (
             <Pressable key={i} onPress={() => setGridLevel(i)} accessibilityRole="radio" accessibilityLabel={NIVAER[i]} accessibilityState={{ checked: level === i }}
-              style={{ flex: 1, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: i === level ? colors.blue : 'transparent' }}>
+              style={{ flex: 1, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: android ? (i === level ? palett.farger.accentLight : '#383639') : i === level ? colors.blue : 'transparent' }}>
               <Svg width={23} height={23} viewBox="0 0 28 28">
                 <Path d={ruter[i]} fill={i === level ? colors.indigo : colors.silver} />
               </Svg>
@@ -199,7 +208,7 @@ export default function Settings() {
 
   const personvern = (
     <Gruppe key="personvern" tittel="Personvern">
-      <Row icon="lock" title="Låste mapper" subtitle="Bilder bak passord, PIN-kode eller Face ID" right={<Verdi>{mapper.data ? String(mapper.data.length) : ''}</Verdi>} onPress={() => router.navigate('/mapper' as never)} />
+      <Row icon="lock" title="Låste mapper" subtitle={android ? 'Passord, PIN-kode eller biometri' : 'Bilder bak passord, PIN-kode eller Face ID'} right={<Verdi>{mapper.data ? String(mapper.data.length) : ''}</Verdi>} onPress={() => router.navigate('/mapper' as never)} />
       <Row icon="eyeOff" title="Skjulte personer" subtitle="Vises ikke i Personer eller søk" right={<Verdi>{personer.data ? String(skjulte) : ''}</Verdi>} onPress={() => router.navigate('/personer?skjulte=1' as never)} />
       <Row icon="search" title="Glem siste søk" subtitle={sok.length ? `${sok.length} søk huskes på denne enheten` : 'Ingen søk huskes nå'}
         onPress={sok.length ? () => { forgetSearches(); toast('Siste søk er glemt'); } : undefined} right={<View />} last />
@@ -210,19 +219,24 @@ export default function Settings() {
     <Gruppe key="varsler" tittel="Varsler" fot={web ? 'Varsler finnes i appen for iPhone, iPad og Android.' : 'Du får et varsel når backup i bakgrunnen har tatt vare på nye bilder.'}>
       <Row icon="bell" title="Varsler fra backup"
         subtitle={web ? undefined : varsler === 'av' ? 'Slått av i innstillingene til telefonen' : varsler === 'spør' ? 'Trykk for å slå på' : undefined}
-        right={web ? <Verdi>Bare i appen</Verdi> : <Verdi tone={varsler === 'på' ? 'ok' : undefined}>{varsler === 'på' ? 'På' : varsler ? 'Av' : ''}</Verdi>}
-        onPress={web ? undefined : varsler === 'spør' ? ber : () => void Linking.openSettings()} last />
+        right={android && varsler ? <Toggle label="Varsler fra backup" value={varsler === 'på'} onChange={() => varsler === 'spør' ? void ber() : void Linking.openSettings()} /> : web ? <Verdi>Bare i appen</Verdi> : <Verdi tone={varsler === 'på' ? 'ok' : undefined}>{varsler === 'på' ? 'På' : varsler ? 'Av' : ''}</Verdi>}
+        onPress={web || android ? undefined : varsler === 'spør' ? ber : () => void Linking.openSettings()} last />
     </Gruppe>
   );
 
   const lagringGruppe = (
     <Gruppe key="lagring" tittel="Lagring" fot={lag?.quota_bytes ? 'Grensen settes av administratoren eller i Skjold Cloud.' : undefined}>
-      <View style={{ padding: 16, gap: 10 }}>
+      <View style={{ ...(android && flate), padding: 16, gap: 10 }}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
           <T size={22} weight="semibold" style={{ letterSpacing: -0.4 }}>{lag ? byteTekst(lag.used_bytes) : '–'}</T>
           <T size={13} color={colors.dim} style={{ flex: 1 }}>{lag?.quota_bytes ? `av ${byteTekst(lag.quota_bytes)}` : 'brukt av deg'}</T>
         </View>
-        {brukt?.andel != null ? <Maaler andel={brukt.andel} tone={brukt.full ? 'feil' : undefined} /> : disk ? <Maaler andel={disk.andel} tone={disk.lite ? 'feil' : undefined} /> : null}
+        {brukt?.andel != null ? <Maaler andel={brukt.andel} tone={brukt.full ? 'feil' : undefined} /> : android && disk && lag?.disk_total_bytes ? (
+          <View accessibilityLabel={disk.tekst} style={{ height: 12, backgroundColor: '#49464a', borderRadius: 8, overflow: 'hidden' }}>
+            <View style={{ width: `${disk.andel * 100}%`, backgroundColor: disk.lite ? colors.danger : colors.blue, height: 12 }} />
+            <View style={{ position: 'absolute', width: `${100 * Math.min(disk.andel, lag.used_bytes / lag.disk_total_bytes)}%`, height: 12, backgroundColor: palett.farger.accentLight }} />
+          </View>
+        ) : disk ? <Maaler andel={disk.andel} tone={disk.lite ? 'feil' : undefined} /> : null}
         <T size={12.5} mono color={brukt?.full ? colors.danger : colors.dim}>
           {brukt?.full ? 'Nesten full. Slett noe, eller be om mer plass.' : lag?.quota_bytes ? `${byteTekst(Math.max(0, lag.quota_bytes - lag.used_bytes))} igjen` : disk ? `Serveren: ${disk.tekst}` : 'Ingen grense'}
         </T>
@@ -254,7 +268,7 @@ export default function Settings() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Header back title="Innstillinger" />
+      <Header large={!android} back title="Innstillinger" />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bottom + 24 }} keyboardShouldPersistTaps="handled">
         <View style={{ width: '100%', maxWidth: to ? 1120 : 680, paddingHorizontal: 16, paddingTop: 4 }}>
           {to ? (
@@ -281,7 +295,7 @@ function Gruppe({ tittel, fot, children }: { tittel: string; fot?: string; child
   return (
     <View style={{ marginBottom: 24 }}>
       <T size={17} weight="semibold" accessibilityRole="header" style={{ marginLeft: 4, marginBottom: 10 }}>{tittel}</T>
-      <View style={{ backgroundColor: colors.card, borderRadius: 22, overflow: 'hidden' }}>{children}</View>
+      <View style={android ? gruppe : { backgroundColor: colors.card, borderRadius: 22, overflow: 'hidden' }}>{children}</View>
       {fot ? <T size={12.5} color={colors.dim} style={{ marginTop: 8, marginHorizontal: 10, lineHeight: 18 }}>{fot}</T> : null}
     </View>
   );
@@ -293,6 +307,7 @@ const toner: Partial<Record<IconName, string>> = {
 };
 
 function Row({ icon, ...props }: Parameters<typeof Grunnrad>[0]) {
+  if (android) return <MaterialRow icon={icon} {...props} />;
   const farge = props.danger ? colors.danger : (icon && toner[icon]) || colors.silver;
   return <Grunnrad {...props} left={icon ? <Icon name={icon} size={21} color={farge} /> : undefined} />;
 }

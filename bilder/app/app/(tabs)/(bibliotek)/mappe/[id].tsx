@@ -188,7 +188,7 @@ export default function PrivateFolderScreen() {
       ) : (
         <PhotoGrid buckets={buckets} groupByDay={false} top={top} topHeight={topH} />
       )}
-      <SelectionBar actions={actions} />
+      <SelectionBar hentAlle={async () => buckets.flatMap(g => g.assets?.map(a => a.id) ?? [])} actions={actions} />
     </View>
   );
 }

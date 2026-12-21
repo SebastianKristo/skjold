@@ -99,7 +99,20 @@ export function mellom(a: Rekt, b: Rekt, t: number): Rekt {
  */
 export const FJAER_TILBAKE = { stiffness: 420, damping: 38, mass: 1 };
 // En fast slutt gjør at navigasjonen ikke må vente på siste rest av en fjær.
-export const APNE_MS = 230;
+export const APNE_MS = 215;
+
+/** Kortere vei ved retningsskifte. Behold noen bilderuter til nedbremsingen. */
+export function restTid(ms: number, avstand: number) {
+  'worklet';
+  return Math.round(ms * Math.sqrt(Math.max(0, Math.min(1, avstand))));
+}
+
+/** Trykk: rolig start fra ruta og null fart ved landing. Sveip har allerede fart fra fingeren. */
+export function bildeKurve(t: number): number {
+  'worklet';
+  return t * (0.5 + t * (2 - 1.5 * t));
+}
+
 export function returMs(fart: number) {
   'worklet';
   return Math.round(Math.max(155, 205 - 25 * Math.max(0, fart)));

@@ -81,15 +81,15 @@ export function Button({ title, onPress, variant = 'primary', icon, disabled, lo
   );
 }
 
-export function Chip({ label, active, onPress, icon, onClear }: { label: string; active?: boolean; onPress?: () => void; icon?: IconName; onClear?: () => void }) {
+export function Chip({ label, tonal, active, onPress, icon, onClear }: { label: string; tonal?: boolean; active?: boolean; onPress?: () => void; icon?: IconName; onClear?: () => void }) {
   const colors = useFarger();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: active }} style={(st) => [s.chip, active && [s.chipOn, { backgroundColor: colors.accentSoft, borderColor: colors.accentDeep }], (st as { hovered?: boolean }).hovered && !active && { borderColor: colors.lineStrong }]}>
-      {icon ? <Icon name={icon} size={15} color={active ? colors.accent : colors.dim} /> : null}
-      <T size={13} weight="medium" color={active ? colors.accent : colors.text} numberOfLines={1}>{label}</T>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: active }} style={(st) => [s.chip, active && [s.chipOn, { backgroundColor: colors.accentSoft, borderColor: colors.accentDeep }], tonal && active && { borderWidth: 0, backgroundColor: '#57332c', minHeight: 42, paddingHorizontal: 16 }, (st as { hovered?: boolean }).hovered && !active && { borderColor: colors.lineStrong }]}>
+      {icon ? <Icon name={icon} size={15} color={active ? (tonal ? colors.accentLight : colors.accent) : colors.dim} /> : null}
+      <T size={13} weight="medium" color={active ? (tonal ? colors.accentLight : colors.accent) : colors.text} numberOfLines={1}>{label}</T>
       {active && onClear ? (
         <Pressable onPress={onClear} hitSlop={8} accessibilityLabel={`Fjern ${label}`}><Icon name="close" size={14} color={colors.accent} /></Pressable>
-      ) : icon ? <Icon name="chevronDown" size={14} color={active ? colors.accent : colors.dim} /> : null}
+      ) : icon ? <Icon name="chevronDown" size={14} color={active ? (tonal ? colors.accentLight : colors.accent) : colors.dim} /> : null}
     </Pressable>
   );
 }
@@ -178,7 +178,7 @@ export function Toggle({ value, onChange, label, tint }: { tint?: string; value:
 }
 
 /** Topptekst på en side: tilbakeknapp (hvis ikke rot), tittel, og knapper til høyre. På iPad står dette i toppfeltet. */
-export function Header({ title, kicker, back, right, large = true }: { title: string; kicker?: string; back?: boolean; right?: ReactNode; large?: boolean }) {
+export function Header({ title, kicker, back, right, large = true }: { title: string; kicker?: string; back?: boolean | (() => void); right?: ReactNode; large?: boolean }) {
   const insets = useSafeAreaInsets();
   const sidebar = useSidebarLayout();
   const marg = useMarg();
@@ -193,7 +193,7 @@ export function Header({ title, kicker, back, right, large = true }: { title: st
     <GlassLinje.Provider value={glass}>
       <View style={[s.header, { paddingTop: sidebar ? space.md : insets.top + space.sm, paddingHorizontal: marg }]}>
         {back ? (
-          <IconButton icon="back" label="Tilbake" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={glass ? undefined : { marginLeft: -8 }} />
+          <IconButton icon="back" label="Tilbake" onPress={typeof back === 'function' ? back : () => (router.canGoBack() ? router.back() : router.replace('/'))} style={glass ? undefined : { marginLeft: -8 }} />
         ) : null}
         <View style={{ flex: 1, minWidth: 0 }}>
           {kicker ? <Kicker>{kicker}</Kicker> : null}

@@ -1,9 +1,11 @@
-import { useCallback } from 'react';
+import { MaterialKnapp } from '../src/components/visning/MaterialKnapper';
+import { android } from '../src/components/MaterialValg';
+import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useInterval } from '../src/hooks';
 import { toast } from '../src/store';
 import { router } from 'expo-router';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { BackHandler, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { api } from '../src/api';
@@ -24,6 +26,29 @@ function Rad({ icon, tittel, tekst, bilder = [], lenke, href, initial }: {
   icon: IconName; tittel: string; tekst?: string; bilder?: string[]; lenke: string; href: string; initial?: string;
 }) {
   const f = useFarger();
+  if (android && (icon === 'star' || icon === 'activity')) {
+    const minner = icon === 'star';
+    return (
+      <Pressable accessibilityRole="button" onPress={() => vis(href)} style={{ padding: 16, gap: 12 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={minner ? [s.ikon, { width: 40, height: 40, backgroundColor: '#57332c' }] : undefined}>
+            <Icon name={minner ? 'sparkle' : icon} size={22} color={f.accentLight} />
+          </View>
+          <View style={{ flex: 1, gap: 3 }}>
+            <T size={minner ? 16 : 14} weight="semibold">{tittel}</T>
+            {!minner && <T size={12} color="#cdc5c4">{lenke}</T>}
+          </View>
+          {!minner && <Icon name="chevronRight" size={17} />}
+        </View>
+        {!!bilder.length && <View style={s.bilder}>
+          {Array.from(new Set(bilder)).slice(0, 2).map((id, i) => <View key={id} style={{ flex: i ? 1 : 2 }}><AssetImage id={id} /></View>)}
+        </View>}
+        {minner && <View style={[s.brikk, { alignSelf: 'flex-start', backgroundColor: '#57332c' }]}>
+          <Icon name="play" size={18} color={f.accentLight} /><T size={13} color={f.accentLight}>{lenke}</T>
+        </View>}
+      </Pressable>
+    );
+  }
   return (
     <Pressable accessibilityRole="button" onPress={() => vis(href)} style={s.rad}>
       <View style={[s.ikon, { backgroundColor: f.accentSoft }]}>
@@ -76,6 +101,12 @@ export default function Oppdateringer() {
   const feil = samtaler.error || mem.error || album.error || (api.isAdmin && jobs.error);
   const tom = !samtaler.data?.length && !notes.length && !grupper.size;
   const oppdater = () => { samtaler.reload(); mem.reload(); album.reload(); if (api.isAdmin) jobs.reload(); };
+  const [visMeny, setVisMeny] = useState(false);
+  useFocusEffect(useCallback(() => {
+    if (!visMeny) return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => { setVisMeny(false); return true; });
+    return () => back.remove();
+  }, [visMeny]));
   const meny = async () => {
     const valg = await choose('Oppdateringer', [
       { label: 'Oppdater nå', value: 'oppdater' }, { label: 'Innstillinger', value: 'innstillinger' },
@@ -86,16 +117,24 @@ export default function Oppdateringer() {
   const albumSti = (id: string) => '/album/' + encodeURIComponent(id);
   return (
     <View style={[s.side, { backgroundColor: f.bg, paddingTop: kant.top, paddingLeft: kant.left, paddingRight: kant.right }]}>
-      <View style={s.topp}>
+      {android ? (
+        <View style={[s.topp, { paddingVertical: 6, gap: 12 }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Tilbake" hitSlop={12} onPress={() => router.canGoBack() ? router.back() : router.replace('/')}>
+            <Icon name="back" size={24} />
+          </Pressable>
+          <T accessibilityRole="header" size={20} weight="semibold" style={{ flex: 1 }}>Oppdateringer</T>
+          <MaterialKnapp ikon="more_vert" label="Flere valg" onPress={() => setVisMeny(true)} />
+        </View>
+      ) : <View style={s.topp}>
         <GlassKnapp icon="back" symbol="chevron.left" size={24} style={s.knapp} label="Tilbake" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
         <T accessibilityRole="header" size={17} weight="semibold">Oppdateringer</T>
         <GlassKnapp icon="more" symbol="ellipsis" style={s.knapp} label="Flere valg" onPress={meny} />
-      </View>
+      </View>}
       <ScrollView contentContainerStyle={{ paddingBottom: kant.bottom + 28 }}
         refreshControl={<RefreshControl refreshing={laster && !tom} onRefresh={oppdater} tintColor={f.accent} />}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.snarveier}>
-          {samtaler.data && <Pressable style={[s.brikk, { backgroundColor: f.accentSoft }]} accessibilityRole="button" onPress={ny}>
-            <Icon name="plus" size={18} color={f.accentLight} /><T weight="semibold" color={f.accentLight}>Ny samtale</T>
+          {samtaler.data && <Pressable style={[s.brikk, { backgroundColor: android ? '#ffb4a3' : f.accentSoft }]} accessibilityRole="button" onPress={ny}>
+            <Icon name="plus" size={18} color={android ? '#531a0c' : f.accentLight} /><T size={android ? 13 : 15} weight="semibold" color={android ? '#531a0c' : f.accentLight}>Ny samtale</T>
           </Pressable>}
           {snarvei && <Pressable style={[s.brikk, { backgroundColor: f.accentSoft }]} accessibilityRole="button" onPress={() => vis(albumSti(snarvei.id))}>
             {snarvei.coverAssetId && <View style={s.omslag}><AssetImage id={snarvei.coverAssetId} /></View>}
@@ -117,7 +156,7 @@ export default function Oppdateringer() {
             bilder={m.bilder} lenke={m.ulest ? 'Ulest · Åpne samtale' : 'Åpne samtale'} href={'/samtale?id=' + m.id} />
         </View>)}
         {notes.length > 0 && <Periode navn="I dag" />}
-        {notes.map(n => <View key={n.text} style={{ backgroundColor: f.card }}>
+        {notes.map(n => <View key={n.text} style={android ? s.kort : { backgroundColor: f.card }}>
           <Rad icon={n.icon} tittel={n.text} href={n.href} lenke={n.icon === 'star' ? 'Vis minner' : 'Vis jobber'}
             bilder={n.icon === 'star' ? mem.data?.flatMap(m => m.assets.slice(0, 1).map(a => a.id)) : undefined} />
         </View>)}
@@ -128,11 +167,24 @@ export default function Oppdateringer() {
             bilder={a.coverAssetId ? [a.coverAssetId] : []} lenke="Vis delt album" href={albumSti(a.id)} />)}
         </View>)}
       </ScrollView>
+      {visMeny && <View style={[StyleSheet.absoluteFill, { backgroundColor: '#0005' }]} accessibilityViewIsModal>
+        <Pressable style={StyleSheet.absoluteFill} accessibilityLabel="Lukk menyen" onPress={() => setVisMeny(false)} />
+        <View style={{ position: 'absolute', top: kant.top + 58, right: kant.right + 14, width: 206, borderRadius: 24, backgroundColor: '#353236', elevation: 8, padding: 6 }}>
+          <Pressable accessibilityRole="menuitem" style={s.valg} onPress={() => { setVisMeny(false); oppdater(); }}>
+            <Icon name="refresh" color={f.accentLight} /><T size={14}>Oppdater nå</T>
+          </Pressable>
+          <Pressable accessibilityRole="menuitem" style={s.valg} onPress={() => { setVisMeny(false); vis('/innstillinger'); }}>
+            <Icon name="settings" color={f.accentLight} /><T size={14}>Innstillinger</T>
+          </Pressable>
+        </View>
+      </View>}
     </View>
   );
 }
 
 const s = StyleSheet.create({
+  kort: { marginHorizontal: 14, marginBottom: 14, backgroundColor: '#2a282b', borderRadius: 26 },
+  valg: { flexDirection: 'row', gap: 14, alignItems: 'center', padding: 14, minHeight: 54 },
   side: { flex: 1, width: '100%', maxWidth: 760, alignSelf: 'center' },
   topp: { paddingHorizontal: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 8 },
   knapp: { width: 44, height: 44 },

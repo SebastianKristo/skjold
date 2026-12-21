@@ -1,7 +1,7 @@
 // Tester for sveipet i visningen og årsfeltet (ren logikk). Kjøres med npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nyMedieSide, visningsSkala, flytSkala, bildeinfoDrag, lukkBildeinfo, fitSize, starterNed, bildeRekt, ipadRamme, APNE_MS, returMs, draRekt, mellom, skalApneInfo, skalLukke, sveipBakgrunn, sveipFremdrift, sveipRetning, sveipSkala, utglidningMs } from '../src/sveip.ts';
+import { nyMedieSide, visningsSkala, flytSkala, bildeinfoDrag, lukkBildeinfo, fitSize, starterNed, bildeRekt, ipadRamme, restTid, bildeKurve, APNE_MS, returMs, draRekt, mellom, skalApneInfo, skalLukke, sveipBakgrunn, sveipFremdrift, sveipRetning, sveipSkala, utglidningMs } from '../src/sveip.ts';
 import { aarsEtiketter, lagTikker } from '../src/aarsfelt.ts';
 
 test('sveip: retning bare når det er tydelig loddrett', () => {
@@ -204,4 +204,25 @@ test('video og Live: bla én side i begge retninger og bli innenfor listen', () 
   assert.equal(nyMedieSide(1, 3, 360, 5, 750), 1);
   assert.equal(nyMedieSide(0, 3, 360, 200, 800), 0);
   assert.equal(nyMedieSide(2, 3, 360, -200, -800), 2);
+});
+
+test('bildezoom: jevn bevegelse fra miniatyren til en myk landing', () => {
+  assert.equal(bildeKurve(0), 0);
+  assert.equal(bildeKurve(1), 1);
+  for (const hz of [60, 120]) {
+    const n = Math.ceil(APNE_MS * hz / 1000);
+    assert.ok(bildeKurve(1 / n) < 0.051);
+    assert.ok(1 - bildeKurve(1 - 1 / n) < 0.015);
+    for (let i = 1; i <= n; i++) {
+      const steg = bildeKurve(i / n) - bildeKurve((i - 1) / n);
+      assert.ok(steg > 0 && steg < 0.11);
+    }
+  }
+});
+
+test('et nytt trykk snur overgangen med kortere tid for kortere avstand', () => {
+  assert.equal(restTid(200, 0), 0);
+  assert.equal(restTid(200, 0.25), 100);
+  assert.equal(restTid(200, 1), 200);
+  assert.equal(restTid(200, 1.01), 200);
 });

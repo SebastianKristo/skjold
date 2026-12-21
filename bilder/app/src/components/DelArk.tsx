@@ -165,12 +165,12 @@ function DelInnhold({ valg, lukk }: { valg: DelValg; lukk: (etter?: () => void) 
         </View>
 
         {/* Del med en person: den tydelige raden øverst. */}
-        <View style={s.person}>
+        <View style={[s.person, android && { backgroundColor: 'transparent', borderWidth: 0, padding: 0 }]}>
           <View style={s.personTopp}>
-            <View style={s.personIkon}><Icon name="person" size={18} color={colors.bgDeep} /></View>
+            {!android && <View style={s.personIkon}><Icon name="person" size={18} color={colors.bgDeep} /></View>}
             <View style={{ flex: 1 }}>
               <T size={16} weight="semibold">Del med en person</T>
-              <T size={12.5} color={colors.dim}>Med konto her eller uten</T>
+              <T size={12.5} color={colors.dim}>{android ? 'Mottakeren trenger ikke en Skjold-konto.' : 'Med konto her eller uten'}</T>
             </View>
           </View>
 
@@ -273,9 +273,9 @@ function DelInnhold({ valg, lukk }: { valg: DelValg; lukk: (etter?: () => void) 
           ) : null}
 
           <Pressable onPress={() => void del()} disabled={sender || !til} accessibilityRole="button" accessibilityLabel={knappTekst}
-            style={(p) => [s.knapp, (!til || sender) && { opacity: 0.45 }, p.pressed && { opacity: 0.8 }]}>
-            {sender ? <ActivityIndicator color={colors.bgDeep} /> : <Icon name={bruker ? 'people' : 'mail'} size={18} color={colors.bgDeep} />}
-            <T weight="semibold" size={15} color={colors.bgDeep}>{knappTekst}</T>
+            style={(p) => [s.knapp, android && { backgroundColor: til ? '#ffb4a3' : '#625e61' }, (sender || (!til && !android)) && { opacity: 0.45 }, p.pressed && { opacity: 0.8 }]}>
+            {sender ? <ActivityIndicator color={colors.bgDeep} /> : <Icon name={bruker ? 'people' : 'mail'} size={18} color={android && !til ? '#f3e9e9' : colors.bgDeep} />}
+            <T weight="semibold" size={15} color={android && !til ? '#f3e9e9' : colors.bgDeep}>{knappTekst}</T>
           </Pressable>
 
           {res ? (
@@ -298,11 +298,11 @@ function DelInnhold({ valg, lukk }: { valg: DelValg; lukk: (etter?: () => void) 
         </View>
 
         {/* Det som fantes fra før: selve filene og en lenke. */}
-        <View style={s.skille}><View style={s.strek} /><Kicker>Eller</Kicker><View style={s.strek} /></View>
-        <View style={s.liste}>
+        {!android && <View style={s.skille}><View style={s.strek} /><Kicker>Eller</Kicker><View style={s.strek} /></View>}
+        <View style={[s.liste, android && { gap: 3, borderRadius: 24, backgroundColor: 'transparent' }]}>
           {album ? null : (
-            <Rad ikon="share" tittel={valg.ids.length > 1 ? 'Send bildene …' : 'Send bildet …'}
-              tekst={Platform.OS === 'web' ? 'Del filene, eller last dem ned' : 'AirPlay, AirDrop, Meldinger, Arkiver bilde …'}
+            <Rad ikon="share" tittel={android ? 'Del via Android' : valg.ids.length > 1 ? 'Send bildene …' : 'Send bildet …'}
+              tekst={android ? 'Quick Share, Meldinger og andre apper' : Platform.OS === 'web' ? 'Del filene, eller last dem ned' : 'AirPlay, AirDrop, Meldinger, Arkiver bilde …'}
               onPress={() => lukk(() => void sendFiler(valg.ids))} />
           )}
           <Rad ikon="link" tittel="Del lenke" tekst="Hvem som helst med lenken kan se"
@@ -333,8 +333,8 @@ function Valg({ tekst, ikon, aktiv, onPress }: { tekst: string; ikon?: IconName;
 function Rad({ ikon, tittel, tekst, onPress, siste }: { ikon: IconName; tittel: string; tekst: string; onPress: () => void; siste?: boolean }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={tittel}
-      style={(p) => [s.rad, !siste && s.radLinje, ((p as { hovered?: boolean }).hovered || p.pressed) && { backgroundColor: colors.card3 }]}>
-      <View style={s.radIkon}><Icon name={ikon} size={18} color={colors.text} /></View>
+      style={(p) => [s.rad, android ? { backgroundColor: '#363337', borderRadius: 5 } : !siste && s.radLinje, ((p as { hovered?: boolean }).hovered || p.pressed) && { backgroundColor: colors.card3 }]}>
+      <View style={[s.radIkon, android && { backgroundColor: 'transparent' }]}><Icon name={ikon} size={android ? 22 : 18} color={android ? '#ffc0af' : colors.text} /></View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <T size={15} weight="medium">{tittel}</T>
         <T size={12} color={colors.dim} numberOfLines={1}>{tekst}</T>
@@ -380,3 +380,5 @@ const s = StyleSheet.create({
   radLinje: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   radIkon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.07)' },
 });
+
+const android = Platform.OS === 'android';

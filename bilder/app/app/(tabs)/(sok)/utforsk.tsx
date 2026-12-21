@@ -85,6 +85,7 @@ export default function Search() {
   // Månedsgrupper ville flyttet svake treff foran bilder med høyere likhet.
   const relevans = Boolean(dq && filters.searchType === 'smart' && fv.sortering === 'newest');
   const perManed = !relevans && treffPerManed(fv.sortering);
+  const samletTreff = android && perManed && !!treff.length && !results.loading && !erAktiv(fv);
   const buckets = useMemo<GridBucket[]>(
     () => (perManed ? bucketsFrom(treff) : treff.length ? [{ key: 'treff', count: treff.length, assets: treff }] : []),
     [treff, perManed],
@@ -142,7 +143,7 @@ export default function Search() {
             accessibilityLabel="Søk i bildene dine"
           />
           {q ? <Pressable onPress={() => { setQ(''); set({ q: undefined }); }} hitSlop={8} accessibilityLabel="Tøm søket"><Icon name="close" size={17} color={colors.dim} /></Pressable> : null}
-          <Pressable onPress={wide ? open : apneFiltre} hitSlop={8} style={s.filterBtn} accessibilityRole="button" accessibilityLabel="Flere filtre">
+          <Pressable onPress={wide ? open : apneFiltre} hitSlop={8} style={[s.filterBtn, android && { backgroundColor: '#57332c', width: 40, height: 40, borderRadius: 22 }]} accessibilityRole="button" accessibilityLabel="Flere filtre">
             <Icon name="sliders" size={17} color={valgt ? colors.gold : android ? '#ffb4a3' : colors.text} />
           </Pressable>
         </View>
@@ -158,13 +159,13 @@ export default function Search() {
       {wide ? <Feilgrense navn="Filterbrikker" stille><FilterBrikker relevans={relevans} marg={16} onApne={() => setFilterArk(true)} /></Feilgrense> : null}
       {wide || valgt ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingTop: wide ? 0 : 10 }} keyboardShouldPersistTaps="handled">
-          {!wide && erAktiv(fv) ? <Chip icon="sliders" label={beskrivelse(fv)} active onPress={apneFiltre} onClear={nullstillFilter} /> : null}
-          {wide || people.length ? <Chip icon="people" label={people.length ? people.map(personName).join(' og ') : 'Personer'} active={people.length > 0} onPress={open} onClear={() => set({ person: undefined })} /> : null}
-          {wide || filters.place ? <Chip icon="pin" label={filters.place ?? 'Sted'} active={Boolean(filters.place)} onPress={open} onClear={() => set({ place: undefined })} /> : null}
-          {wide || filters.camera ? <Chip icon="camera" label={filters.camera ?? 'Kamera'} active={Boolean(filters.camera)} onPress={open} onClear={() => set({ camera: undefined })} /> : null}
-          {wide || dateLabel ? <Chip icon="calendar" label={dateLabel ?? 'Dato'} active={Boolean(dateLabel)} onPress={open} onClear={() => set({ from: undefined, to: undefined })} /> : null}
-          {wide || filters.type ? <Chip icon="image" label={filters.type === 'video' ? 'Videoer' : filters.type === 'image' ? 'Bilder' : filters.type === 'live' ? 'Levende bilder' : 'Medier'} active={Boolean(filters.type)} onPress={open} onClear={() => set({ type: '' })} /> : null}
-          {!wide && ekstra ? <Chip label="Avansert søk" active onPress={open} onClear={() => set({ favorite: false, archived: false, tag: undefined, searchType: 'smart' })} /> : null}
+          {!wide && erAktiv(fv) ? <Chip tonal={android} icon="sliders" label={beskrivelse(fv)} active onPress={apneFiltre} onClear={nullstillFilter} /> : null}
+          {wide || people.length ? <Chip tonal={android} icon="people" label={people.length ? people.map(personName).join(' og ') : 'Personer'} active={people.length > 0} onPress={open} onClear={() => set({ person: undefined })} /> : null}
+          {wide || filters.place ? <Chip tonal={android} icon="pin" label={filters.place ?? 'Sted'} active={Boolean(filters.place)} onPress={open} onClear={() => set({ place: undefined })} /> : null}
+          {wide || filters.camera ? <Chip tonal={android} icon="camera" label={filters.camera ?? 'Kamera'} active={Boolean(filters.camera)} onPress={open} onClear={() => set({ camera: undefined })} /> : null}
+          {wide || dateLabel ? <Chip tonal={android} icon="calendar" label={dateLabel ?? 'Dato'} active={Boolean(dateLabel)} onPress={open} onClear={() => set({ from: undefined, to: undefined })} /> : null}
+          {wide || filters.type ? <Chip tonal={android} icon="image" label={filters.type === 'video' ? 'Videoer' : filters.type === 'image' ? 'Bilder' : filters.type === 'live' ? 'Levende bilder' : 'Medier'} active={Boolean(filters.type)} onPress={open} onClear={() => set({ type: '' })} /> : null}
+          {!wide && ekstra ? <Chip tonal={android} label="Avansert søk" active onPress={open} onClear={() => set({ favorite: false, archived: false, tag: undefined, searchType: 'smart' })} /> : null}
         </ScrollView>
       ) : null}
     </View>
@@ -403,10 +404,11 @@ export default function Search() {
       <Feilgrense navn="Søk" nullstill={`${key}|${fv.filter}|${fv.sortering}|${focused}`}>
       {searching ? (
         <View style={{ flex: 1 }}>
-          <T size={12.5} mono color={colors.dim} style={{ paddingHorizontal: 16, paddingVertical: 6 }}>
+          {!samletTreff && <T size={12.5} mono={!android} color={colors.dim} style={{ paddingHorizontal: 16, paddingVertical: 6 }}>
             {results.loading ? 'Søker …' : `${count(treff.length)} treff${erAktiv(fv) ? ` · ${beskrivelse(fv)}` : ''}`}
-          </T>
+          </T>}
           <PhotoGrid
+            treffTekst={samletTreff ? `${count(treff.length)} treff` : undefined}
             buckets={buckets}
             groupByDay={false}
             showMonths={perManed}
@@ -417,7 +419,7 @@ export default function Search() {
               </Empty>
             )}
           />
-          <SelectionBar actions={defaultActions(lookup)} />
+          <SelectionBar hentAlle={async () => treff.map(a => a.id)} actions={defaultActions(lookup)} />
         </View>
       ) : focused && !ipad ? focusView : filtrert ? (
         <View style={{ flex: 1 }}>
@@ -439,7 +441,7 @@ export default function Search() {
               )}
             />
           )}
-          <SelectionBar actions={defaultActions(tl.lookup)} />
+          <SelectionBar hentAlle={tl.hentAlle} actions={defaultActions(tl.lookup)} />
         </View>
       ) : browse}
       </Feilgrense>

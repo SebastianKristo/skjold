@@ -1,3 +1,5 @@
+import { useVelgModus } from './store';
+import { hentUtvalg } from './velgAlle';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { manedskø } from './manedsko';
 import { api } from './api';
@@ -84,10 +86,22 @@ export function useTimeline(opts: { alleBilder?: boolean; filtrert?: boolean; ak
   const grid = useMemo<GridBucket[]>(() => (buckets ?? []).map((b) => ({
     key: b.bucket, count: b.count, previews: b.previews, assets: data[b.bucket],
   })), [buckets, data]);
+  // Flervalg trenger også type og favorittstatus for måneder utenfor vinduet.
+  const valgte = useMemo(() => new Map<string, Asset>(), [utvalg, version]);
+  const velger = useVelgModus();
+  useEffect(() => { if (!velger) valgte.clear(); }, [velger, valgte]);
   const lookup = useCallback((id: string) => {
+    if (valgte.has(id)) return valgte.get(id);
     for (const b of grid) { const a = b.assets?.find((x) => x.id === id); if (a) return a; }
     return undefined;
-  }, [grid]);
+  }, [grid, valgte]);
 
-  return { buckets: grid, loading: buckets === null && !error, error, lastVindu, lookup };
+  const hentAlle = async (aktivt: () => boolean) => {
+    const bilder = await hentUtvalg(grid, key => api.bucket(key, { stacks, filter, sort }),
+      () => aktivt() && api.version === version && forrige.current === utvalg);
+    valgte.clear();
+    for (const bilde of bilder) valgte.set(bilde.id, bilde);
+    return bilder.map(bilde => bilde.id);
+  };
+  return { hentAlle, buckets: grid, loading: buckets === null && !error, error, lastVindu, lookup };
 }

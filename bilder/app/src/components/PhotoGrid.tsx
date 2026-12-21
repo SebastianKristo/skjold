@@ -152,7 +152,7 @@ export function bucketsFrom(assets: Asset[]): GridBucket[] {
   return [...map.entries()].map(([key, list]) => ({ key, count: list.length, assets: list }));
 }
 
-export function PhotoGrid({ toppTrykk, panel, buckets, lastVindu, top, topHeight = 0, groupByDay = true, showMonths = true, scroller = true, emptyView, onOpen, valg }: {
+export function PhotoGrid({ treffTekst, toppTrykk, panel, buckets, lastVindu, top, topHeight = 0, groupByDay = true, showMonths = true, scroller = true, emptyView, onOpen, valg }: {
   buckets: GridBucket[];
   toppTrykk?: number;
   lastVindu?: (ider: string[]) => void;
@@ -160,6 +160,7 @@ export function PhotoGrid({ toppTrykk, panel, buckets, lastVindu, top, topHeight
   panel?: ReturnType<typeof useBackupPanel>;
   topHeight?: number;
   groupByDay?: boolean;
+  treffTekst?: string;
   showMonths?: boolean;
   scroller?: boolean;
   emptyView?: ReactNode;
@@ -184,8 +185,9 @@ export function PhotoGrid({ toppTrykk, panel, buckets, lastVindu, top, topHeight
   const width = (fastFelt ? outerWidth - RAIL_W : outerWidth) - 2 * marg;
   const cols = useColumns(width);
   const cell = width / cols;
-  const bottom = useBottomInset();
+  const bunn = useBottomInset();
   const velgModus = useVelgModus();
+  const bottom = Platform.OS === 'android' && velgModus ? Math.min(win.height * 0.59, 360 + bunn) : bunn;
   const list = useAnimatedRef<FlatList<Row>>();
   /** Rulleposisjonen på UI-tråden (dra for å velge leser den uten å gå via JS). */
   const rulleY = useSharedValue(0);
@@ -376,14 +378,16 @@ export function PhotoGrid({ toppTrykk, panel, buckets, lastVindu, top, topHeight
     return null;
   };
 
+  const forsteManed = treffTekst ? buckets[0]?.key : undefined;
   const renderItem = useCallback(({ item, spor }: { item: Row; spor?: boolean }) => {
     switch (item.kind) {
       case 'top':
         return <View style={{ height: panel ? undefined : item.h, backgroundColor: colors.bg }}>{top}</View>;
       case 'month':
         return (
-          <View style={[s.month, s.row, { height: item.h, paddingHorizontal: marg + tekstMarg }]}>
-            <T weight="bold" size={26} style={{ letterSpacing: -0.6 }} accessibilityRole="header">{monthHeading(item.bucket)}</T>
+          <View style={[s.month, s.row, treffTekst && { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingTop: 14 }, { height: item.h, paddingHorizontal: marg + tekstMarg }]}>
+            <T weight="bold" size={treffTekst ? 21 : 26} style={{ letterSpacing: -0.6 }} accessibilityRole="header">{monthHeading(item.bucket)}</T>
+            {treffTekst && item.bucket === forsteManed ? <T size={12} color="#cdc5c4">{treffTekst}</T> : null}
           </View>
         );
       case 'line':
@@ -461,7 +465,7 @@ export function PhotoGrid({ toppTrykk, panel, buckets, lastVindu, top, topHeight
       default:
         return <View style={[s.row, { height: item.h }]} />;
     }
-  }, [top, panel, cell, cols, open, width, height, groupByDay, marg, tekstMarg, nettbrett]);
+  }, [treffTekst, forsteManed, top, panel, cell, cols, open, width, height, groupByDay, marg, tekstMarg, nettbrett]);
 
   const getItemLayout = useCallback(
     (_: unknown, i: number) => ({ length: rows[i]?.h ?? 0, offset: offsets[i] ?? 0, index: i }),
