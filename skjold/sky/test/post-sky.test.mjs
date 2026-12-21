@@ -276,29 +276,34 @@ test("sikkerhetsvarsler: e-post og varsel i kontoen ved passord, totrinn, ny ser
     const r = await mf.dispatchFetch(B + sti, { method: metode, headers: { "x-skjold-user": bruker, "content-type": "application/json", ...ip }, body: kropp ? JSON.stringify(kropp) : undefined });
     return { status: r.status, data: await r.json().catch(() => ({})) };
   };
+  // Innloggingsvarselet kan leveres både før og etter passordvarselet.
+  async function ventPaVarsel(tittel) {
+    const slutt = Date.now() + 3000;
+    do {
+      const melding = emner(u).find(tekst => tekst.includes(tittel));
+      if (melding) return melding;
+      await vent(20);
+    } while (Date.now() < slutt);
+    assert.fail("Mangler e-post om «" + tittel + "»");
+  }
   await kall("GET", "/api/hjem/meg", u);
   // passord satt og fjernet
   assert.equal((await kall("POST", "/api/hjem/konto/passord", u, { passord: "Lang-og-trygg-frase-2027" })).status, 200);
-  assert.match((await ventPa(u, 1)) && tekstdel(til(u).at(-1).data), /Passordet på Skjold-kontoen er endret/);
+  await ventPaVarsel("Passordet på Skjold-kontoen er endret");
   assert.equal((await kall("DELETE", "/api/hjem/konto/passord", u)).status, 200);
-  await ventPa(u, 2);
-  assert.ok(emner(u).some((t) => /Passordet på Skjold-kontoen er fjernet/.test(t)));
+  await ventPaVarsel("Passordet på Skjold-kontoen er fjernet");
   // totrinn på
   const st = await kall("POST", "/api/hjem/konto/2fa/start", u, {});
   assert.equal((await kall("POST", "/api/hjem/konto/2fa/aktiver", u, { kode: totp(st.data.hemmelighet) })).status, 200);
-  await ventPa(u, 3);
-  assert.ok(emner(u).some((t) => /Totrinnsbekreftelse med kodeapp er slått på/.test(t)));
+  await ventPaVarsel("Totrinnsbekreftelse med kodeapp er slått på");
   // en administrator slår av totrinn (mistet telefonen)
   assert.equal((await kall("POST", "/api/valhalla/kontoer/" + encodeURIComponent(u), "sjef@skjold.no", { tofaAv: true })).status, 200);
-  await ventPa(u, 4);
-  const admin = emner(u).find((t) => /En administrator har slått av totrinnsbekreftelsen/.test(t));
-  assert.ok(admin, emner(u).join("\n---\n"));
+  const admin = await ventPaVarsel("En administrator har slått av totrinnsbekreftelsen");
   assert.match(admin, /\/konto\/\?side=sikkerhet/);
   // ny server
   const srv = await lagServer(mf, u);
   assert.ok(srv.server_id);
-  await ventPa(u, 5);
-  assert.ok(emner(u).some((t) => /Ny server koblet til Skjold-kontoen/.test(t) && /Drive hjemme/.test(t)));
+  assert.match(await ventPaVarsel("Ny server koblet til Skjold-kontoen"), /Drive hjemme/);
   // varslene står i kontoen, også om varslene er skrudd ned til «kritisk»
   await kall("PUT", "/api/hjem/konto/varsler/innstillinger", u, { nivaa: "kritisk" });
   await kall("POST", "/api/hjem/konto/passord", u, { passord: "Enda-en-lang-frase-2028" });
