@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.51] – 21.12.2026 · Skjold Finans i testvisning
+- Prøv den nye oversikten fra sidemenyen. Vis forbruk, bilag og abonnementer, avgrens søk etter konto eller bolig og se hva kategorireglene vil endre før du bekrefter. Klassisk visning er fortsatt standard.
+
 ## [5.10.49] – 21.12.2026 · Innlogging
 
 - «Logg inn med Skjold» har gul bakgrunn. De andre hovedknappene er hvite med mørk tekst.

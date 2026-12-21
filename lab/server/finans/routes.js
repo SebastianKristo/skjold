@@ -1646,12 +1646,17 @@ api.patch('/rules/:id', W, async (c) => {
 api.delete('/rules/:id', W, (c) => { q('DELETE FROM fh_rules WHERE id=? AND user_id=?').run(+c.req.param('id'), c.get('user')); return ok(c); });
 // Bruk reglene på ukategoriserte transaksjoner.
 api.post('/rules/apply', W, (c) => {
-  let n = 0;
-  for (const t of q('SELECT id, description, merchant FROM fh_transactions WHERE category_id IS NULL AND user_id=?').all(c.get('user'))) {
-    const cid = ruleFor(t.merchant || t.description);
-    if (cid) { q('UPDATE fh_transactions SET category_id=? WHERE id=?').run(cid, t.id); n++; }
+  const user = c.get('user');
+  const matches = [];
+  for (const t of q('SELECT id, description, merchant FROM fh_transactions WHERE category_id IS NULL AND user_id=?').all(user)) {
+    const cid = ruleFor(t.merchant || t.description, user);
+    if (cid) matches.push([cid, t.id]);
   }
-  return c.json({ updated: n });
+  if (c.req.query('preview') === '1') return c.json({ count: matches.length });
+  if (c.req.query('count') != null && Number(c.req.query('count')) !== matches.length) return bad(c, 'Utvalget har endret seg. Prøv på nytt.', 409);
+  const update = q('UPDATE fh_transactions SET category_id=? WHERE id=? AND user_id=? AND category_id IS NULL');
+  const updated = db.transaction(() => matches.reduce((n, [cid, id]) => n + update.run(cid, id, user).changes, 0))();
+  return c.json({ updated });
 });
 
 /* --- Rapporter --- */

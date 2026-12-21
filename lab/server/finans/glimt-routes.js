@@ -1,3 +1,4 @@
+import { workspace, queryScope } from './arbeidsflate.js';
 // Prompt 42 (SERVER42): Finans-API for prompt 42. Montert under /finans/api FØR finans40Api og routes.js (index.js via api42.js).
 // Rutene her har egen tilgangskontroll (økt eller API-token med finance:read / finance:write, som routes.js), og kjører som brukeren.
 //
@@ -107,14 +108,18 @@ const SPECIAL40 = /\b(budsjett\w*|faste utgifter|faste regninger|regninger)\b|^(
 const special42 = (u, text, p) => lastVisitSpecial52(u, text) ?? (!p.merchant && SPECIAL40.test(fold42(text).trim()) ? financeAsk40(u, text) : null);
 // scope: {module:'boliger', home_id} eller {home:<id>} (FinansHub web) – søket filtreres på boligen.
 const scopeOf = (sc) => (!sc || typeof sc !== 'object' ? null : sc.module === 'boliger' || sc.home != null || sc.home_id != null || sc.homeId != null ? { module: 'boliger', home_id: sc.home_id ?? sc.homeId ?? (sc.home === 'all' ? null : sc.home) ?? null } : null);
-const askOpts = (b) => ({ scope: scopeOf(b.scope), homeSearch: homeSearch42, subsAnswer: subsAnswer42, special: special42 });
+const askOpts = (b) => ({ noCache: !!b.scope, scope: scopeOf(b.scope), homeSearch: homeSearch42, subsAnswer: subsAnswer42, special: special42 });
+finans42Api.get('/search', (c, next) => (c.req.query('view') === 'finans' || c.req.query('account') != null || c.req.query('home') != null)
+  ? R(c, () => workspace(c, queryScope(c), c.req.query('q') ?? '')) : next());
 finans42Api.post('/search/ask', R, async (c) => {
   const b = await c.req.json().catch(() => ({})) ?? {};
+  if (b.view === 'finans' || b.scope?.account_id != null) return workspace(c, b.scope, b.q ?? '');
   const text = str(b.q ?? b.query ?? '', 300);
   if (!text) return bad(c, 'Skriv et spørsmål');
   return c.json(await ask42(c.get('user'), text, askOpts(b)));
 });
 const streamAsk = async (c, b) => {
+  if (b.view === 'finans' || b.scope?.account_id != null || c.req.query('account') != null) return bad(c, 'Bruk vanlig søk for dette utvalget');
   const text = str(b.q ?? b.query ?? '', 300);
   if (!text) return bad(c, 'Skriv et spørsmål');
   const u = c.get('user');

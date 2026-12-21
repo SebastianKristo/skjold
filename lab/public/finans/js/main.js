@@ -3,7 +3,7 @@ import { S, onChange, loadBoot, loadAi, toast } from './core.js';
 import { startVersionCheck } from '../../js/vercheck.js';
 import { bindAvkortet } from '../../js/ui/avkortet.js';
 
-const isMobile = () => !new URLSearchParams(location.search).has('desktop') && (matchMedia('(max-width: 899px)').matches || (matchMedia('(pointer: coarse)').matches && matchMedia('(max-width: 1100px)').matches));
+const isMobile = () => new URLSearchParams(location.search).get('finans') !== 'ny' && !new URLSearchParams(location.search).has('desktop') && (matchMedia('(max-width: 899px)').matches || (matchMedia('(pointer: coarse)').matches && matchMedia('(max-width: 1100px)').matches));
 let ui = null;
 // Prompt 85: desktop og mobil lastes hver for seg. Før hentet PC-en alle 57 mobilmodulene (1,9 MB) og telefonen alle 26 desktopmodulene
 // (0,7 MB) uten å bruke dem. Nedlastingen starter med en gang, parallelt med /bootstrap.
