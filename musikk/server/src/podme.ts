@@ -345,10 +345,11 @@ export class PodmeClient {
     };
   }
 
-  episodeOf(e: J): PodcastEpisode & { progress: PodmeProgress | null } {
+  episodeOf(e: J): PodcastEpisode & { podcastTitle?: string; progress: PodmeProgress | null } {
     const dur = seconds(e.length) ?? seconds(e.audioLength);
     return {
       guid: podmeEpisodeGuid(e.id),
+      podcastTitle: e.podcastTitle,
       feedUrl: `${PODME_PREFIX}${e.podcastId}`,
       title: e.title,
       description: e.description ?? undefined,

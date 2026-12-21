@@ -987,7 +987,9 @@ class Api {
   /** Send bare feltene du har endret (aldri en verdi admin ikke har skrevet inn). */
   saveOutputSettings = (b: { lmsUrl?: string; skjoldHosts?: string; streamBase?: string; streamBaseEnhet?: string }) =>
     this.req<{ ok: boolean; players: number; skjold?: number; merknad?: string }>('/api/outputs/settings', { method: 'PUT', body: b });
-  podme = (test = false) => this.req<{ configured: boolean; email: string | null; loggedIn: boolean; error: string | null; username?: string }>(`/api/podme${test ? '?test=1' : ''}`);
+  podme = (test = false) => this.req<{ users?: { id: number; username: string; displayName: string | null; enabled: boolean }[]; configured: boolean; email: string | null; loggedIn: boolean; error: string | null; username?: string }>(`/api/podme${test ? '?test=1' : ''}`);
+  setPodmeAccess = (id: number, enabled: boolean, email: string) =>
+    this.req<{ ok: boolean }>(`/api/podme/access/${id}`, { method: 'PUT', body: { enabled, email } });
   setPodme = (email: string, password: string) => this.req<{ ok: boolean; username?: string; subscriptions: number }>('/api/podme', { method: 'PUT', body: { email, password } });
   removePodme = () => this.req<{ ok: boolean }>('/api/podme', { method: 'DELETE' });
   /** Synk lyttehistorikken med Podme nå (begge veier). */

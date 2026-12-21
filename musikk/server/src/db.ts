@@ -119,6 +119,9 @@ export class Db {
         token_version INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS podme_access (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE
+      );
       CREATE TABLE IF NOT EXISTS podcast_subs (
         user_id INTEGER NOT NULL,
         feed_url TEXT NOT NULL,
@@ -383,6 +386,18 @@ export class Db {
   }
 
   // ---------- podkaster ----------
+  hasPodmeAccess(userId: number): boolean {
+    return Boolean(this.sql.prepare('SELECT 1 FROM podme_access WHERE user_id = ?').get(userId));
+  }
+
+  setPodmeAccess(userId: number, enabled: boolean): void {
+    this.sql.prepare(enabled ? 'INSERT OR IGNORE INTO podme_access(user_id) VALUES(?)' : 'DELETE FROM podme_access WHERE user_id = ?').run(userId);
+  }
+
+  clearPodmeAccess(): void {
+    this.sql.exec('DELETE FROM podme_access');
+  }
+
   podcastSubs(userId: number): PodcastSub[] {
     return this.sql.prepare('SELECT feed_url AS feedUrl, title, author, image, added_at AS addedAt FROM podcast_subs WHERE user_id = ? ORDER BY added_at DESC').all(userId) as unknown as PodcastSub[];
   }

@@ -157,6 +157,9 @@ export default function Podcasts() {
       ) : (
         <>
           {mine.loading && !d ? <Loading /> : null}
+          {d?.podmeShared && !d.shows.some((show) => show.feedUrl.startsWith('podme:')) ? (
+            <T size={14} color={colors.textDim} style={{ padding: 16 }}>Du har tilgang til Podme. Søk etter en podkast og trykk på Følg for å få nye episoder her.</T>
+          ) : null}
           {d?.podmeError ? (
             <View style={s.warn}>
               <T size={13} weight="bold" color={colors.gold}>Fikk ikke hentet podkastene fra Podme</T>
