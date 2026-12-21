@@ -6,8 +6,7 @@ import { Stack } from 'expo-router';
 
 /**
  * Fanene. På iPhone: systemets fanelinje (NativeTabs), som iOS 26 tegner i Liquid Glass.
- * På iPad, Android og web: vårt eget skall rundt en Stack. Telefon: glasskapsel nederst. Brede skjermer: sidepanel
- * og flytende kapsel på iPad, sidemeny og toppstripe på web og Android (som før). iPad får sidepanelet som bildeappene på iPadOS; blir vinduet smalt (Split View), byttes det til fanelinja.
+ * Brede vinduer har faner øverst på iPad og sidemeny på Android og web.
  */
 export default function TabsLayout() {
   const wide = useIsWide();

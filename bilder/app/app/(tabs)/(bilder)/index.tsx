@@ -4,7 +4,7 @@ import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { BackupPanel, harPanel, useBackupPanel } from '../../../src/components/BackupPanel';
 import { useFarger } from '../../../src/Palett';
 import { useState } from 'react';
-import { ipadTopp } from '../../../src/sidepanelLogikk';
+import { ipadTopp } from '../../../src/ipadTopp';
 import { useWindowDimensions, Platform, StyleSheet, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
 import { router } from 'expo-router';
@@ -72,7 +72,7 @@ export default function Photos() {
   // Reserver plass til +, varsler og profil, også på smale Fold-skjermer.
   const visMerke = harPanel && !wide && !ipad && !sidebar && !toppfelt;
   const merkeBredde = width - 2 * oppsett.margSmal - 3 * KNAPP_H - 4 * space.sm;
-  const topPad = toppfelt ? ipadTopp(width, false).hoyde : sidebar ? space.sm : insets.top;
+  const topPad = toppfelt ? ipadTopp(width).hoyde : sidebar ? space.sm : insets.top;
   const panel = useBackupPanel(velger, toppTrykk);
   const headH = toppfelt ? (panel.aapen ? HEAD_TOPPFELT : space.sm) : ipad ? HEAD_BRED : HEAD_H;
   const { andel } = panel;

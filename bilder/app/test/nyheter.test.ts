@@ -18,7 +18,7 @@ test('listen er gyldig: unike id-er og minst to nyheter per plattform', () => {
     assert.ok(n >= 2, `${p.join('+')}: ${n}`);
   }
   assert.deepEqual(NYHETER.slice(0, 21).map(n => [n.id, n.versjon]), [
-    ['ipad-fire-valg', '0.2.33'], ['minner-og-opplasting', '0.2.33'],
+    ['ipad-uten-sidepanel', '0.2.34'], ['minner-og-opplasting', '0.2.33'],
     ['bildesteder-kart', '0.2.33'], ['fold-bilder', '0.2.33'],
     ['bildezoom', '0.2.32'], ['android-flervalg', '0.2.32'],
     ['ferdig-skjold-ring', '0.2.31'], ['profilmeny', '0.2.29'], ['android-avbryt-valg', '0.2.29'], ['tekst-i-bilder', '0.2.28'], ['oppdateringer', '0.2.27'], ['flyt-filmstripe', '0.2.27'], ['bilder-til-toppen', '0.2.26'], ['sveip-bildeinfo', '0.2.26'], ['dra-bildeinfo', '0.2.25'], ['iphone-bildeinfo', '0.2.24'], ['hurtigrulling', '0.2.23'], ['minnekort', '0.2.22'], ['motivsok', '0.2.21'],

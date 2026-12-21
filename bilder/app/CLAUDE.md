@@ -26,7 +26,7 @@ Reglene for hele repoet står i `CLAUDE.md` på rota.
 | Hva | Hvor |
 |---|---|
 | Sidene (expo-router) | `app/`, fanene i `app/(tabs)/` |
-| Skallet, fanelinja og sidepanelet | `src/components/Shell.tsx`, `src/sidepanel*.ts`, `src/toppfelt*.ts` |
+| Skallet, fanelinja og sidepanelet | `src/components/Shell.tsx`, `src/ipadTopp.ts`, `src/toppfelt*.ts` |
 | API og data | `src/api.ts`, `src/store.ts`, `src/types.ts` |
 | Farger og stil | `src/theme.ts`, `src/glassForm.ts` |
 | Nyheter etter oppdatering | `src/nyheter.ts` |

@@ -48,6 +48,7 @@ export default function Library() {
   const gap = android ? 5 : 10;
   const small = (avail - (smallCols - 1) * gap) / smallCols;
   const pills: { icon: IconName; label: string; href: string }[] = [
+    ...(sidebar && ipadOppsettMulig ? [{ icon: 'album' as const, label: 'Samlinger', href: '/samlinger' }] : []),
     { icon: 'heart', label: 'Favoritter', href: '/favoritter' },
     { icon: 'archive', label: 'Arkivert', href: '/arkiv' },
     { icon: 'link', label: 'Delte lenker', href: '/delt' },
