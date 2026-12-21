@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.53] – 21.12.2026 · Profilbilde i Skjold Finans
+- Finans på iPhone kan vise profilbildet til den innloggede brukeren.
+
 ## [5.10.52] – 21.12.2026 · Logg inn med Skjold i Finans
 - Skjold Finans på iPhone kan nå logge inn med en tilkoblet Skjold-konto, lese kjøp og kalender og stille spørsmål til Glimt.
 

@@ -89,7 +89,7 @@ const TOKEN_RE = /^Bearer\s+(fh_[A-Za-z0-9_-]{20,})$/;
 // Serveroppsett (AI-motorer, nøkler, SMB) kan bare endres av admin; hele databasen (SMB-arkiv) bare av hovedadmin.
 // Skjold Finans bruker deler av Lab. Begrens den egne klienten også på leserutene.
 const finansAppRoutes = new Set([
-  'GET /summary', 'GET /api/me', 'GET /api/chat/models', 'GET /api/kalender/calendars',
+  'GET /summary', 'GET /api/me', 'GET /api/me/avatar', 'GET /api/chat/models', 'GET /api/kalender/calendars',
   'GET /finans/api/bootstrap', 'GET /finans/api/overview', 'GET /finans/api/transactions',
   'GET /finans/api/folders', 'POST /finans/api/search/ask', 'POST /finans/api/auth/logout',
   'POST /api/chat/send', 'POST /api/glimt/agent',
