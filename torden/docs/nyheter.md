@@ -1,5 +1,9 @@
 # Skjold Torden – nytt
 
+## 0.10.20 (21.12.2026) · Forhold ved oppstart
+
+- **iPhone og iPad.** Timekortet og dagsvarselet starter alltid med Forhold når du åpner appen. Du kan fortsatt velge Nedbør eller Vind mens du bruker den.
+
 ## 0.10.19 (20.12.2026) · Roligere nattehimmel på Mac
 
 - **Mac.** Månen er fjernet fra bakgrunnen, slik som på iPhone og iPad. Månekortet viser fortsatt månefasen.

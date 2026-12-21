@@ -7,9 +7,14 @@ import Charts
 
 /// Det valgte i velgeren.
 enum TVModus {
+    static let nokkel: String = "vaer_mode"
     static let forhold: String = "temp"
     static let nedbor: String = "rain"
     static let vind: String = "wind"
+
+    static func nullstill() {
+        UserDefaults.standard.set(forhold, forKey: nokkel)
+    }
 
     static func valgene(sno: Bool) -> [TVValg] {
         [TVValg(id: forhold, ikon: "cloud.sun.fill", navn: "Forhold"),
@@ -54,7 +59,7 @@ struct TVTimeKort: View {
     let w: WeatherFull
     @Environment(\.tordenRutenett) private var rutenett
     /// Forhold / Nedbør / Vind (samme nøkkel som dagslista). Lest her, så siden ikke tegnes på nytt når du bytter.
-    @AppStorage("vaer_mode") private var modus: String = TVModus.forhold
+    @AppStorage(TVModus.nokkel) private var modus: String = TVModus.forhold
     /// Åpner detaljarket for valget som vises.
     let apne: (String) -> Void
 
@@ -265,7 +270,7 @@ struct TVDagsliste: View {
     @Environment(\.tordenRutenett) private var rutenett
     /// Forhold / Nedbør / Vind. Lest her (ikke sendt fra siden), så bare timekortet og dagslista tegnes på nytt når
     /// du bytter, ikke hele siden.
-    @AppStorage("vaer_mode") private var modus: String = TVModus.forhold
+    @AppStorage(TVModus.nokkel) private var modus: String = TVModus.forhold
     /// Åpner arket med alle dagene, med dagen (indeksen) øverst.
     var apneAlle: (Int) -> Void = { _ in }
     /// Ruller siden til en dag (id fra `TVDagsliste.radId`). Med en høyde (pt fra toppen av siden) havner dagen der;

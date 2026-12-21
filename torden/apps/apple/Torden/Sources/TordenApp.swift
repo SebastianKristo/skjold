@@ -9,8 +9,15 @@ struct TordenApp: App {
     @State private var store: TordenStore
     /// Værsiden fra Skjoldlab leser og skriver `Store` (Vaer/Tilpasning/LabStore.swift).
     @State private var lab: Store
+    #if os(iOS) && !targetEnvironment(macCatalyst)
+    @Environment(\.scenePhase) private var appFase
+    #endif
 
     init() {
+        #if os(iOS) && !targetEnvironment(macCatalyst)
+        // Velg Forhold før værkortene leser lagret modus ved oppstart.
+        TVModus.nullstill()
+        #endif
         let t = TordenStore()
         _store = State(initialValue: t)
         _lab = State(initialValue: Store(torden: t))
@@ -23,6 +30,13 @@ struct TordenApp: App {
                 .environment(lab)
                 .task { await store.start() }
         }
+        #if os(iOS) && !targetEnvironment(macCatalyst)
+        .onChange(of: appFase) { _, ny in
+            // Appens samlede fase: ikke nullstill når bare ett iPad-vindu eller et systemark blir inaktivt.
+            // Gjør Forhold klart før appen åpnes igjen fra bakgrunnen.
+            if ny == .background { TVModus.nullstill() }
+        }
+        #endif
     }
 }
 
