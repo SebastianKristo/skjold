@@ -26,7 +26,7 @@ body:before{background-position:center, left 16%;background-size:100% 100%,61% a
 body.inner:after{display:none}header{padding-top:40px}section{justify-content:end;align-items:center;padding:35px 7vw 9vh}article{width:min(37vw,435px)}h1{font-size:clamp(39px,3.8vw,56px)}.brand{font-size:20px}.brand svg{width:41px}}
 @media(max-height:720px){section{padding-block:14px}header{padding-top:15px}.choice{height:68px}.divider{margin:14px 0}.link{margin-top:7px}p{margin-bottom:16px}}
 
-.primary[data-to="cloud"]{height:44px;background:linear-gradient(135deg,#F0C46A,#D9A441);color:#0B0B0C;font-size:15px;gap:8px;text-decoration:none;transition:transform .12s,filter .12s}
+.primary[data-to="cloud"]{height:44px;color:#0B0B0C;font-size:15px;gap:8px;text-decoration:none;transition:transform .12s,filter .12s}
 .primary[data-to="cloud"] svg{width:auto;height:14px}
 .primary[data-to="cloud"]:hover{filter:brightness(1.04)}
 .primary[data-to="cloud"]:active{filter:brightness(.9)}
@@ -39,7 +39,7 @@ body.inner:after{display:none}header{padding-top:40px}section{justify-content:en
 @media(prefers-reduced-transparency:reduce){.apple .circle{background:#203439}}
 @media(prefers-reduced-motion:reduce){.apple .circle:active{transform:none}}
 
-.recovery .primary{background:linear-gradient(135deg,#F0C46A,#D9A441);color:#0B0B0C;height:52px;text-decoration:none}
+.recovery .primary{color:#0B0B0C;height:52px;text-decoration:none}
 .recovery .link{margin:6px auto 0}.recovery .row{min-height:60px}
 .recovery .row svg:first-child{color:var(--gold)}
 .recovery .step{margin-bottom:18px}
@@ -80,6 +80,7 @@ button:disabled{opacity:.6;cursor:wait}
 #postadresse{overflow-wrap:anywhere}
 #kode{text-align:center;letter-spacing:.35em;font-size:23px}
 #meny .row svg{margin:0;width:19px}#meny .row{gap:10px;font-weight:600;justify-content:center;border-radius:32px;min-height:48px;text-decoration:none;color:white;padding:12px}
+.primary.skjold{background:linear-gradient(135deg,#F0C46A,#D9A441)}
 #meny .primary{margin:16px 0 12px}
 .kontovalg{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:0 6px;font-size:13px;color:#c6d5d5;margin-top:8px}
 .kontovalg button{color:var(--gold)}
@@ -89,9 +90,9 @@ button:disabled{opacity:.6;cursor:wait}
 @media(pointer:coarse),(max-width:600px){
  #soknad.medSkyv #skyv{display:block;margin-top:22px}
  #soknad.medSkyv #sendSoknad{background:none;color:var(--gold);font-size:14px;height:44px;margin:6px auto 0}
- #spor{position:relative;display:flex;height:60px;align-items:center;justify-content:center;background:linear-gradient(115deg,#f6cc72,#dfa942);border-radius:32px;color:#171109;touch-action:pan-y;user-select:none;-webkit-user-select:none;overflow:hidden;box-shadow:inset 0 1px #fff6}
+ #spor{position:relative;display:flex;height:60px;align-items:center;justify-content:center;background:white;border-radius:32px;color:#171109;touch-action:pan-y;user-select:none;-webkit-user-select:none;overflow:hidden;box-shadow:inset 0 1px #fff6}
  #spor span{font-weight:600;font-size:clamp(12px,3.6vw,15px);padding-inline:48px 16px;opacity:var(--synlig,1)}
- #spor i{position:absolute;left:5px;top:5px;display:grid;place-items:center;width:50px;height:50px;background:#091c20;color:#ffe1a2;border-radius:50%;box-shadow:0 2px 7px #381b1540;transform:translateX(var(--x,0px));cursor:grab;touch-action:none}
+ #spor i{position:absolute;left:5px;top:5px;display:grid;place-items:center;width:50px;height:50px;background:#091c20;color:white;border-radius:50%;box-shadow:0 2px 7px #381b1540;transform:translateX(var(--x,0px));cursor:grab;touch-action:none}
  #spor i svg{width:24px;stroke-width:2.2}
  #spor[data-drar] i{cursor:grabbing;background:#123339}
  #spor[data-klar] i{color:white;background:#10604c}
@@ -120,7 +121,7 @@ export function fjordSide({ soknad, tittel, merke, tjeneste, tekst, neste, epost
 <div id="start">
 <h1>${epostLenke ? "Velkommen til<br>"+tjeneste : tittel}</h1>
 <p>${tekst}</p>
-<button type="button" id="pk" class="primary" data-to="cloud" title="Logg inn med passkey">${logo}${epostLenke ? "Logg inn med Skjold" : "Logg inn med passkey"}</button>
+<button type="button" id="pk" class="primary${epostLenke ? " skjold" : ""}" data-to="cloud" title="Logg inn med passkey">${logo}${epostLenke ? "Logg inn med Skjold" : "Logg inn med passkey"}</button>
 <div ${epostLenke ? "" : "hidden"}><div class="divider">eller logg inn med</div>
 <div class="options">
 <button id="nøkkel" class="choice">${ikon("M13 14a6 6 0 1 0-3-3L2 19v3h4v-3h3v-2h1z M16 7h.1")}Passkey</button>
@@ -139,7 +140,7 @@ ${epostLenke ? `<a class="row" href="${epostLenke}">Logg inn med e-postkode</a>`
 <button type="submit" id="sendSoknad" class="primary">Send søknad</button></form>
 <div id="sendt" hidden><h1>Søknad sendt</h1><p>Hvis adressen er ny, får du en invitasjon når administratoren godkjenner søknaden.</p>${knapp("start","Til innlogging","primary")}</div>
 <div id="meny" hidden><h1>Innlogging</h1>
-${knapp("metode",logo+"Logg inn med Skjold","primary")}
+${knapp("metode",logo+"Logg inn med Skjold","primary skjold")}
 ${epostLenke ? `<a class="row" href="${epostLenke}">${ikon("M3 5h18v14H3z M3 6l9 7 9-7")}Logg inn med e-postkode</a>` : ""}
 ${knapp("reset",ikon("M6 10h12v11H6z M8 10V7a4 4 0 0 1 8 0v3")+"Glemt passordet?")}
 ${konto}</div>
