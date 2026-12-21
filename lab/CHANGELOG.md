@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.49] – 21.12.2026 · Automatisk nettsøk i Glimt
+- Glimt velger nettsøk ved aktuelle spørsmål. Knappen i nettchatten starter i Auto og husker hvis du slår av. Nettsøk bruker bare den nye meldingen, med sperre for private spørsmål og vedlegg.
+
 ## [5.10.48] – 21.12.2026 · Kildelenker i Glimt
 - Nettsøk viser klikkbare HTTPS-kilder under svaret. Spørsmål om norske statsråder beholder egne avsnitt og går til samme oppslag etter verktøysvar. Glimt sender også nettsøkvalget til verktøyene.
 

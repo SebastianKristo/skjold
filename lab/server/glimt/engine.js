@@ -185,6 +185,8 @@ export const busyOf45 = (user) => busy.get(user) ?? 0;
 export async function agent45(user, text0, opts = {}) {
   const text = String(text0 ?? '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 1000);
   const module = opts.module ?? 'home';
+  const { publicQuery } = await import('../ai/tool-router.js');
+  if (!['home', 'chat'].includes(module) || !publicQuery(text0) || opts.choice) opts = { ...opts, webSearch: false };
   // Prompt 60: samtalen og et trykket valg er en del av nøkkelen («den første» i to samtaler er to forskjellige spørsmål).
   const convKey = `${opts.conversationId ? `|c:${opts.conversationId}` : ''}${opts.choice?.setId ? `|v:${opts.choice.setId}:${opts.choice.id}` : ''}`;
   const key = `${opts.preview ? 'p:' : ''}${keyOf(user, `${module}${convKey}`, text, opts.requestId)}`; // prompt 46: forhåndsvisning har egen nøkkel

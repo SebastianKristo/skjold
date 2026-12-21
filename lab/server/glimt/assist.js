@@ -80,7 +80,7 @@ import { extractPlace, placeWeather, PlaceNotFound } from '../vaer/place.js'; //
 import { run as aiRun, routing as aiRouting, AiRunError, isCloud, providerOf, providerLabel } from '../ai/run.js';
 import { aiRun53 } from '../ai/desertant/text.js'; // prompt 53 (DAL53): Redact på brukerteksten når AI-søket kan gå til sky
 import { once } from '../ai/gate.js'; // prompt 43: single-flight
-import { routeTools, osloNowLine } from '../ai/tool-router.js'; // prompt 44: ruting før modellen (Glimt-søk på Hjem)
+import { publicQuery, routeTools, osloNowLine } from '../ai/tool-router.js'; // prompt 44: ruting før modellen (Glimt-søk på Hjem)
 import { webSearch, webPrompt, webMeta, webFact, PROVIDER_NAME } from '../web-search.js'; // prompt 44: eget nettsøk
 import { powerFact } from '../power-price.js'; // prompt 44: strømpris
 import { isSunQuestion, daylight } from '../vaer/sun.js'; // prompt 36: dagslys lokalt
@@ -635,7 +635,8 @@ async function routedLlm(user, text, today, { noWeb = false } = {}) {
     if (!f.error) return { text: f.text.replace(/: snitt ([\d,]+ øre\/kWh)/, ': snitt **$1**'), source: `Strømpris · ${f.source}`, tool: 'Strømpris', engine: 'tool', facts: [f], routeTools: route.tools };
   }
   let web = null;
-  if (route.tools.includes('web') && !noWeb) { try { web = await webSearch(route.query || text); } catch { web = null; } }
+  const query = !noWeb && publicQuery(text);
+  if (route.tools.includes('web') && query) { try { web = await webSearch(query); } catch { web = null; } }
   const r = await toolLlm(user, withDateContext(text, today), web);
   return { ...r, routeTools: route.tools, ...(web?.hits?.length ? { web: webMeta(web), facts: [webFact(web)], used: ['Nettsøk'] } : {}) };
 }

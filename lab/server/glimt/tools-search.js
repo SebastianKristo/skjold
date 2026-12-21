@@ -144,15 +144,16 @@ const webTool = {
   parameters: S({ query: sTxt('Søkeord') }),
   async validate(args, ctx) {
     if (ctx.webSearch === false) return { error: 'Nettsøk er slått av' };
-    const { webQueryOf } = await import('../ai/tool-router.js');
-    const q0 = str(args.query, 200);
-    // Søkeordene må komme fra meldingen (modellen skal ikke «svare» i søket).
-    const q = q0 && words47(q0).filter((w) => w.length >= 3).every((w) => hasWord47(ctx.text, w) || w.length <= 3) ? q0 : webQueryOf(ctx.text);
-    return { args: { query: q } };
+    const { publicQuery } = await import('../ai/tool-router.js');
+    const query = publicQuery(ctx.text);
+    return query ? { args: { query } } : { error: 'Private spørsmål behandles lokalt' };
   },
-  async run(a) {
+  async run(a, ctx) {
+    const { publicQuery } = await import('../ai/tool-router.js');
+    const query = ctx?.webSearch !== false && publicQuery(ctx?.text);
+    if (!query) return { status: 'failed', error: 'Nettsøk er av' };
     const { webSearch } = await import('../web-search.js');
-    const r = await webSearch(a.query);
+    const r = await webSearch(query);
     if (!r?.hits?.length) return { status: 'done', result: { query: a.query, count: 0, hits: [], provider: r?.provider ?? null, web: true } };
     return { status: 'done', result: { query: r.query ?? a.query, count: r.hits.length, provider: r.provider, web: true, hits: r.hits.slice(0, 5).map((h) => ({ title: h.title, source: h.source, published: h.published ?? null, snippet: String(h.snippet ?? '').slice(0, 400), url: h.url })) } };
   },

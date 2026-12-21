@@ -61,7 +61,7 @@ export function routeLocal(text) {
   if (FIN_RE.test(t)) { tools.add('finans'); reasons.push('finans'); }
   if (CAL_RE.test(t)) { tools.add('kalender'); reasons.push('kalender'); }
   if (HUSKE_RE.test(t)) { tools.add('huske'); reasons.push('huskeliste'); }
-  const strong = WEB_STRONG.test(t), weak = WEB_WEAK.test(t);
+  const strong = WEB_STRONG.test(t) || /(?:^søk (?:på|opp|etter)|nettsøk|søk på nettet|oppdaterte? |nyeste|siste versjon|lanser(?:t|es)|åpningstider|valutakurs|tabellplass|stillingen i|dagens |akkurat nå|hvilke? .* nå\b|latest |current |when did|hvor mange bor|hvor ligger|når (?:kom|åpner|går|starter|slutter|ble|kommer)|hvor mye koster)/iu.test(t), weak = WEB_WEAK.test(t);
   const data = DATA_TOOLS.some((x) => tools.has(x));
   if (strong && !(data && PERSONAL_RE.test(t) && !/\b(statsminister|president|minister|hvem\s+er)\b/i.test(t))) { tools.add('web'); reasons.push('aktuelle fakta'); }
   else if (weak && !tools.size && !PERSONAL_RE.test(t) && t.split(/\s+/).length >= 4) { tools.add('web'); reasons.push('aktuelt'); }
@@ -126,4 +126,14 @@ export function pickData(data, tools) {
   const want = DATA_TOOLS.filter((k) => tools.includes(k));
   if (!want.length) return null;
   return Object.fromEntries(want.filter((k) => data[k] !== undefined).map((k) => [k, data[k]]));
+}
+
+// Kun en selvstendig, offentlig melding får bli søketekst. Bruk aldri
+// rutermodellens forslag, tidligere svar, vedlegg eller hentede brukerdata.
+export function publicQuery(text) {
+  const t = String(text ?? '').normalize('NFKC').trim();
+  if (!t || t.length > 300 || /[@\r\n]|https?:|(?:\d[\s.-]*){7}|[0-9]+[,.]\d{2}\s*kr/i.test(t)) return '';
+  if (FIN_RE.test(t) || CAL_RE.test(t) || HUSKE_RE.test(t) || PERSONAL_RE.test(t)) return '';
+  if (/(?:kvitter|bilag|kalender|konto|avtale|tannlege|legetime|handleliste|betalte|kjøpte|kjøpet|saldo|personnummer|passord|transaksjon|faktura|bursdag|møte|privat|abonnement|booking|receipt|calendar|invoice|appointment|meeting|\b(?:my|our|me|mine|iban|pin|bankid)\b)/iu.test(t)) return '';
+  return webQueryOf(t);
 }
