@@ -95,3 +95,10 @@ export const sidepanelMal = {
  * Android: 600 dp (Material 3 «medium»), så brettbare telefoner som er brettet ut (ca. 670–700 dp) får sidemenyen.
  */
 export const WIDE = Platform.OS === 'android' || process.env.EXPO_PUBLIC_FOLD_OPPSETT === '1' ? 600 : 700;
+
+// Mørke flater og kontrastpar for Bilder på Android.
+export const uttrykk = {
+  lerret: '#0d0c0e', panel: '#2a2629', rad: '#393437', tekst: '#fff7f4', dempet: '#d1c4c1',
+  korall: '#ffb59e', paKorall: '#421b0e', tonet: '#58362e', lys: '#ffcebe',
+  aktiv: '#a3e9cf', aktivBak: '#233f39', ko: '#c1daff', koBak: '#283750', feil: '#ffb4a6', feilBak: '#502d2b',
+};

@@ -17,7 +17,7 @@ import { Tilkoblinger } from './Tilkoblinger';
 const TO_KOLONNER = 980;
 
 /** Ramme for alle sidene i Administrasjon: bare for administratorer, topptekst, rulling og bredden på innholdet. */
-export function AdminSide({ tittel, kicker, maxWidth = 1240, children }: { tittel: string; kicker?: string; maxWidth?: number; children: (w: number) => ReactNode }) {
+export function AdminSide({ tittel, kicker, maxWidth = 1240, children, hoyre }: { hoyre?: ReactNode; tittel: string; kicker?: string; maxWidth?: number; children: (w: number) => ReactNode }) {
   useApiVersion();
   const bottom = useBottomInset();
   const [w, setW] = useState(0);
@@ -26,7 +26,7 @@ export function AdminSide({ tittel, kicker, maxWidth = 1240, children }: { titte
   }
   return (
     <View style={{ flex: 1 }}>
-      <Header back title={tittel} kicker={kicker} />
+      <Header back title={tittel} kicker={kicker} right={hoyre} />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bottom + 32 }} keyboardShouldPersistTaps="handled">
         <View style={{ width: '100%', maxWidth, paddingHorizontal: 16 }} onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width - 32)}>
           {w > 0 ? children(w) : null}

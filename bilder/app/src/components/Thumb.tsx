@@ -6,7 +6,8 @@ import { Image } from 'expo-image';
 import { api } from '../api';
 import { duration } from '../format';
 import { lokalFeilet } from '../lokal';
-import { colors } from '../theme';
+import { androidOppsett } from './layout';
+import { colors, uttrykk as u } from '../theme';
 import type { Asset } from '../types';
 import { Icon } from './Icon';
 import { LiveBadge } from './LiveIcon';
@@ -91,8 +92,8 @@ export const Thumb = memo(function Thumb({ asset, size, selecting, selected, onP
         ) : null}
       </Animated.View>
       {selecting ? (
-          <View style={[s.check, selected && s.checkOn]}>
-            {selected ? <Icon name="check" size={14} color="#142c50" strokeWidth={2.6} /> : null}
+          <View style={[s.check, selected && (androidOppsett ? s.korall : s.checkOn)]}>
+            {selected ? <Icon name="check" size={14} color={androidOppsett ? u.paKorall : '#142c50'} strokeWidth={2.6} /> : null}
           </View>
         ) : null}
 
@@ -106,5 +107,6 @@ const s = StyleSheet.create({
   shadow: { textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3, color: '#fff' },
   fav: { position: 'absolute', left: 6, bottom: 6 },
   check: { position: 'absolute', top: 6, left: 6, width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: '#fff', backgroundColor: 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' },
+  korall: { backgroundColor: u.korall, borderColor: u.korall },
   checkOn: { backgroundColor: '#a8c7fa', borderColor: '#a8c7fa' },
 });

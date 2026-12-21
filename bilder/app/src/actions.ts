@@ -61,6 +61,10 @@ export async function addToAlbum(ids: string[]): Promise<boolean> {
     [{ value: '__nytt', label: 'Nytt album …', icon: 'plus' }, ...albums.map((a) => ({ value: a.id, label: a.name, icon: 'album' as const, subtitle: plural(a.count, 'bilde', 'bilder') }))],
   );
   if (!pickId) return false;
+  return leggIValgtAlbum(ids, pickId, albums);
+}
+
+export async function leggIValgtAlbum(ids: string[], pickId: string, albums: Awaited<ReturnType<typeof api.albums>>) {
   try {
     if (pickId === '__nytt') {
       const name = await prompt('Nytt album', { materialIcon: 'add_photo_alternate', placeholder: 'Navn på albumet', ok: 'Lag album' });

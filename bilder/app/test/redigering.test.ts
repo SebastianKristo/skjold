@@ -172,3 +172,25 @@ test('iPhone viser sted over dato, og dato over klokkeslett uten sted', () => {
   assert.deepEqual(telefonKapsel(iso, ' Oslo - Skøyen ', na), { dag: 'Oslo - Skøyen', tid: '7. august 2024  13:32' });
   assert.deepEqual(telefonKapsel(iso, ' ', na), { dag: '7. august 2024', tid: '13:32' });
 });
+
+import { angre, endre, gjenta, type Historikk } from '../src/redigering/historikk.ts';
+
+test('Ett drag er ett angresteg, og en ny endring forkaster det som kan gjøres om', () => {
+  const h: Historikk = { foer: [], naa: NY_REDIGERING, etter: [] };
+  const a = endre(h, { ...h.naa, justering: medStil('klar') });
+  const b = endre(a, { ...a.naa, geometri: { ...NULL_GEOMETRI, vinkel: 3 } }, 1);
+  const c = endre(b, { ...b.naa, geometri: { ...NULL_GEOMETRI, vinkel: 7 } }, 1);
+  assert.equal(angre(c).naa, a.naa);
+  assert.equal(gjenta(angre(c)).naa, c.naa);
+  assert.equal(endre(angre(c), NY_REDIGERING).etter.length, 0);
+});
+
+test('Nye sideforhold holder seg innenfor bildet og snus ved rotasjon', () => {
+  for (const forhold of ['5:4', '4:5', '2:3'] as const) {
+    const ratio = forholdTall(forhold, 1)!;
+    const utsnitt = utsnittForForhold(ratio, 1200, 800);
+    assert.ok(Math.abs(utsnitt.w * 1200 / (utsnitt.h * 800) - ratio) < 1e-6);
+    const ny = roterVenstre({ ...NULL_GEOMETRI, utsnitt, forhold });
+    assert.equal(forholdTall(ny.forhold, 1), 1 / ratio);
+  }
+});
