@@ -10,7 +10,7 @@ import AppKit
 #endif
 
 /* ---------------- Skjold Huske: innlogging og økten ---------------- */
-// Skjold Huske er en egen tjeneste (huske/ i samle-repoet, port 8383). Standardadressen er https://huske.skjold-lab.com;
+// Skjold Huske er en egen tjeneste (huske/ i samle-repoet, port 8383).
 // en Skjoldlab-adresse virker også, med samme API.
 // Brukernavn og passord (POST /finans/api/login, med tofaktorkode når kontoen har det) gir et app-token. «Logg inn med Skjold»
 // åpner <server>/api/auth/skjold/start?client=huske&redirect=huske://auth i systemets nettleservindu, og koden som kommer
@@ -24,7 +24,10 @@ enum HuskeKonto {
     static let klient = "huske"
     static let retur = "huske://auth"
     /// Skjold Huske i Skjold Cloud. Lokalt svarer tjenesten på port 8383 (se HuskeAPI.rydd).
-    static let standardAdresse = "https://huske.skjold-lab.com"
+    static var standardAdresse: String {
+        let d = SkjoldInstallasjon.domene
+        return d.isEmpty ? "" : "https://huske.\(d)"
+    }
 
     private static let adresseNokkel = "huske.server"
     private static let navnNokkel = "huske.navn"

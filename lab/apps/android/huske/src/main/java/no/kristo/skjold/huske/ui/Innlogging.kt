@@ -62,7 +62,7 @@ import no.kristo.skjold.huske.ui.designsystem.HuskeTokens
 
 /**
  * Innlogging med app-token: serveradresse, brukernavn og passord (og tofaktorkode når serveren ber om den) → POST
- * /finans/api/login. Standardadressen er Skjold Huske (egen tjeneste, huske.skjold-lab.com); Skjoldlab virker også.
+ * /finans/api/login. Standardadressen er Skjold Huske (egen tjeneste, huske.eksempel.no); Skjoldlab virker også.
  * «Logg inn med Skjold» vises når serveren sier skjoldInnlogging i /api/discovery (svaret kommer til huske://auth).
  * Er serveren ikke satt opp ennå (oppsett i /api/discovery), åpner «Sett opp med Skjold» oppsettet i nettleseren. Felles mal for Skjold-appene: mørk bakgrunn med pustende glød øverst, merket øverst til venstre, stor
  * tittel og skjemaet nederst, felt med ikon foran og rød feillinje.
@@ -145,7 +145,15 @@ fun Innlogging(ytreFeil: String? = null, onInne: (Okt) -> Unit) {
             val skjema: @Composable () -> Unit = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(0.dp)) {
                     Column(Modifier.widthIn(max = 460.dp).align(Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Felt(server, { server = it }, "Serveradresse (f.eks. huske.skjold-lab.com)", Ik.sky, KeyboardType.Uri)
+                        androidx.compose.material3.TextButton(onClick = {
+                            no.kristo.felles.android.Installasjon.velg(ctx) {
+                                server = it.replaceFirst("https://os.", "https://huske.")
+                                bruker = ""
+                                passord = ""
+                                kode = ""
+                            }
+                        }) { Text("Velg Skjold-domene") }
+                        Felt(server, { server = it }, "Serveradresse (f.eks. huske.eksempel.no)", Ik.sky, KeyboardType.Uri)
                         Felt(bruker, { bruker = it }, "Brukernavn", Ik.meg)
                         Felt(passord, { passord = it }, "Passord", Ik.klokke, KeyboardType.Password, skjult = true)
                         if (trengerKode) Felt(kode, { kode = it }, "Kode fra autentiseringsappen", Ik.bjelle, KeyboardType.Number)
@@ -171,7 +179,7 @@ fun Innlogging(ytreFeil: String? = null, onInne: (Okt) -> Unit) {
                         if (skjoldMulig && !ikkeSattOpp) FjordValg { metode ->
                             runCatching { apne(SkjoldInn.start(ctx, server).buildUpon().appendQueryParameter("metode", metode).build()) }.onFailure { feil = it.message }
                         }
-                        if (ikkeSattOpp) Text("Serveren er ikke satt opp ennå. «Sett opp med Skjold» åpner oppsettet i nettleseren: skriv koden fra hjem.skjold-lab.com/koble, og kom tilbake hit.", style = H.liten, color = f.muted)
+                        if (ikkeSattOpp) Text("Serveren er ikke satt opp ennå. «Sett opp med Skjold» åpner oppsettet i nettleseren: skriv koden fra din egen Skjold Cloud, og kom tilbake hit.", style = H.liten, color = f.muted)
                         Text("Glemt passordet? Spør administratoren av serveren.", style = H.liten, color = f.muted)
                     }
                 }

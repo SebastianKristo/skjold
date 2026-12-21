@@ -10,6 +10,7 @@
         <package android:name="no.kristo.skjold.regneark"/>
         <package android:name="no.kristo.skjold.presentasjon"/>
         <package android:name="no.kristo.skjold.kontor"/>
+        <package android:name="no.kristo.skjold.huske"/>
         <package android:name="no.kristo.skjold.huske.mobil"/>
         <package android:name="no.kristo.skjold.media"/>
         <package android:name="no.kristo.skjold.torden"/>

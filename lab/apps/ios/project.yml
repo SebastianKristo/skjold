@@ -650,6 +650,9 @@ targets:
     entitlements:
       path: Huske/Huske.entitlements
       properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)
+          - $(AppIdentifierPrefix)no.kristo.skjold.installasjon
         com.apple.security.application-groups:
           - group.no.kristo.finanshub
     settings:
