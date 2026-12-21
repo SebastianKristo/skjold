@@ -3,7 +3,7 @@
 import { Hono } from 'hono';
 import { authOrToken } from '../mobile.js';
 import { runAsUser } from '../settings.js';
-import { agent45, confirm45, logOf45, busyOf45 } from './engine.js';
+import { fastPath47, agent45, confirm45, logOf45, busyOf45 } from './engine.js';
 import { registryOut45 } from './tools.js';
 import { modelInfo45, MODULES45 } from './plan.js';
 import { personalityOf, setPersonality, PERSONALITIES, PERSONALITY_LABELS } from './personality.js';
@@ -29,6 +29,12 @@ agentApi45.post('/', async (c) => {
   if (!text) return c.json({ error: 'Skriv noe til Glimt' }, 400);
   if (text.length > 1000) return c.json({ error: 'Teksten er for lang (maks 1000 tegn)' }, 400);
   if (b.requestId != null && !RID.test(String(b.requestId))) return c.json({ error: 'Ugyldig requestId (8–80 tegn: bokstaver, tall, - og _)' }, 400);
+  if (c.get('finansAsk')) {
+    if (b.module !== 'calendar' || b.webSearch !== false || fastPath47(text, { module: 'calendar' })?.fast !== 'kalender'
+        || Object.keys(b).some(k => !['text', 'module', 'requestId', 'webSearch'].includes(k))) {
+      return c.json({ error: 'Bare lesing av kalender' }, 403);
+    }
+  }
   const cv = bodyConvo60(b); // prompt 60: conversationId, conversationKind, choice
   if (cv.error) return c.json({ error: cv.error }, 400);
   if (busyOf45(u) >= 4) return c.json({ error: 'Glimt jobber allerede med flere ting. Vent litt.' }, 429);

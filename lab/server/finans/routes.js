@@ -87,6 +87,13 @@ const TOKEN_RE = /^Bearer\s+(fh_[A-Za-z0-9_-]{20,})$/;
 
 // ISO2: hver bruker (alle roller) har sitt eget regnskap. Boliger deles med inviterte medlemmer.
 // Serveroppsett (AI-motorer, nøkler, SMB) kan bare endres av admin; hele databasen (SMB-arkiv) bare av hovedadmin.
+// Skjold Finans bruker deler av Lab. Begrens den egne klienten også på leserutene.
+const finansAppRoutes = new Set([
+  'GET /summary', 'GET /api/me', 'GET /api/chat/models', 'GET /api/kalender/calendars',
+  'GET /finans/api/bootstrap', 'GET /finans/api/overview', 'GET /finans/api/transactions',
+  'GET /finans/api/folders', 'POST /finans/api/search/ask', 'POST /finans/api/auth/logout',
+  'POST /api/chat/send', 'POST /api/glimt/agent',
+]);
 function access(c) {
   const sid = sessionUser(c);
   if (sid) {
@@ -99,12 +106,14 @@ function access(c) {
   const row = q('SELECT * FROM fh_tokens WHERE id=?').get(tokenKey(m[1]));
   if (!row) return null;
   if (row.expires && row.expires < Date.now()) return null;
+  const scopes = new Set(row.scopes.split(' '));
+  if (scopes.has('glimt:ask') && !finansAppRoutes.has(c.req.method + ' ' + c.req.path)) return null;
   const u = userInfo(row.user_id ?? OWNER);
   if (!u) { q('DELETE FROM fh_tokens WHERE user_id=?').run(row.user_id); return null; } // brukeren er slettet
   // Q23: glidende utløp – hver bruk gir 180 nye dager (bare for tokens med sliding=1; fast utløp røres ikke).
   const now = Date.now();
   q('UPDATE fh_tokens SET last_used=?, expires=CASE WHEN sliding=1 THEN ? ELSE expires END WHERE id=?').run(now, now + TOKEN_SLIDE_MS, row.id);
-  return { user: u.id, info: u, admin: u.role === 'admin', scopes: new Set(row.scopes.split(' ')), session: false, tokenId: row.id };
+  return { user: u.id, info: u, admin: u.role === 'admin', scopes, session: false, tokenId: row.id };
 }
 /** Tilstanden til app-tokenet i Authorization (for feilsvaret ved 401, server/http/errors.js). Endrer ingenting.
  *  → 'none' (ingen header) | 'invalid' (ukjent/feil form/slettet bruker) | 'expired' | 'valid' */

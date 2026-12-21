@@ -716,6 +716,12 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
   const u = c.get('user');
   const b = await c.req.json().catch(() => null);
   if (!b || typeof b !== 'object') return bad(c, 'Forventet JSON');
+  if (c.get('finansAsk') && (b.myData !== false || ![false, 'auto'].includes(b.webSearch)
+      || Object.keys(b).some(k => !['messages','chatId','model','webSearch','myData'].includes(k))
+      || !Array.isArray(b.messages) || b.messages.length !== 1 || b.messages[0]?.role !== 'user'
+      || typeof b.messages[0].content !== 'string' || Object.keys(b.messages[0]).length !== 2)) {
+    return bad(c, 'Bare offentlige tekstspørsmål', 403);
+  }
   const incoming = cleanMessages(b.messages);
   if (!incoming?.length) return bad(c, 'Mangler meldinger');
   let chat = b.chatId ? chatRow(u, b.chatId) : null;
@@ -733,6 +739,7 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
   let auto = null;
   if (wantModel === AUTO_ID) {
     let available = await listModels();
+    if (c.get("finansAsk")) available = available.filter(model => model.kind !== "sky");
     if ((imgCount || !files.length) && !isMock() && backendConfig().effective === 'strata') {
       available = available.filter(x => x.provider === 'strata');
       if (imgCount && available.length && !available[0].vision) return bad(c, 'Bildelesing er ikke aktivert i Strata.');
@@ -757,6 +764,9 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
   else history = incoming;
   if (history.at(-1)?.role !== 'user') return bad(c, 'Siste melding må være fra deg');
 
+  if (c.get('finansAsk') && (!publicQuery(incoming[0].content) || m.kind === 'sky')) {
+    return bad(c, 'Velg et offentlig spørsmål og en lokal modell.', 403);
+  }
   if (b.webSearch === 'auto' && m.kind === 'sky' && (wantData || files.length || imgCount || history.length > 1 || !publicQuery(history[0].content))) {
     return bad(c, 'Velg en lokal modell for privat innhold og samtalehistorikk med automatisk nettsøk.');
   }
@@ -1027,6 +1037,7 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
         const next = m.provider !== 'strata' && auto && !text && !ctrl.signal.aborted ? auto.candidates.find((id) => id !== m.id) : null;
         if (!next) throw e;
         used41 = await modelFor(next);
+        if (c.get("finansAsk") && used41.kind === "sky") throw e;
         auto.fallbackFrom = m.id; auto.model = used41.id; auto.modelName = used41.name; auto.label = `${auto.label.split(' · ')[0]} · ${used41.name}`; auto.reason = `${m.name} svarte ikke · bruker ${used41.name}`;
         r = await runEngine(used41, { sys: sysAll, msgs: used41.vision ? modelMsgs : modelMsgs.map((x) => { if (!x.images) return x; const { images, ...rest } = x; void images; return rest; }), s, webSearch: owuiWeb, files: owuiFiles, onDelta, onThink, signal: ctrl.signal, data, facts, gotText: () => !!text });
         }

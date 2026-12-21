@@ -40,10 +40,10 @@ const CODE_MS = 60_000, DEVICE_MS = 15 * 60_000;
 const CLIENTS = { kalender: 'Kalender' };
 // Appene som kan få kode fra «Logg inn med Skjold» (aldri fra /app-auth eller /api/auth/app-code) og den eneste retur-adressen de har.
 // Skjold Huske (iPhone, iPad og Mac) får et fh_-token som Skjoldlab-appen (TOKEN_APPER under).
-export const SKJOLD_KLIENTER = { kalender: { navn: 'Kalender', redirect: 'kalender://auth' }, skjoldlab: { navn: 'Skjoldlab', redirect: 'homelab://skjold-login' },
+export const SKJOLD_KLIENTER = { skjoldfinans: { navn: 'Skjold Finans', redirect: 'com.skjold.finans:/skjold-login' }, kalender: { navn: 'Kalender', redirect: 'kalender://auth' }, skjoldlab: { navn: 'Skjoldlab', redirect: 'homelab://skjold-login' },
   huske: { navn: 'Huske', redirect: 'huske://auth' } };
 // Appene som får et eget fh_-token (180 dager glidende, som passordinnloggingen) fra «Logg inn med Skjold», ikke et Kalender-token.
-const TOKEN_APPER = { skjoldlab: 'Skjold', huske: 'Huske' };
+const TOKEN_APPER = { skjoldfinans: 'Finans', skjoldlab: 'Skjold', huske: 'Huske' };
 const hash = (v) => createHash('sha256').update(String(v)).digest('hex');
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
 const bad = (c, error, status = 400, extra = {}) => c.json({ error, ...extra }, status);
@@ -117,7 +117,8 @@ function createCode(r, { client, redirect, state, challenge }) {
  * (og tofaktor når det kreves). → {code, expiresIn, redirectUrl}
  */
 export function skjoldAppKode(user, { client, redirect, state, challenge }) {
-  return createCode({ user, scopes: [...TOKEN_SCOPES], expires: null, tokenId: null, sessionId: null }, { client, redirect, state, challenge });
+  const scopes = client === 'skjoldfinans' ? ['finance:read', 'glimt:ask'] : [...TOKEN_SCOPES];
+  return createCode({ user, scopes, expires: null, tokenId: null, sessionId: null }, { client, redirect, state, challenge });
 }
 /** Er forespørselen fra appen gyldig for «Logg inn med Skjold»? → {client, redirect, state, challenge} | {error} */
 export function skjoldAppForesporsel(b = {}) {
@@ -148,6 +149,7 @@ export function mountAppLogin(app) {
   app.get('/api/discovery', (c) => {
     // skjoldInnlogging: appene viser «Logg inn med Skjold» bare når serveren er koblet til Skjold Cloud og har OIDC-klienten.
     const d = { ...discovery41(), skjoldInnlogging: skjoldInnloggingMulig() }, ip = trustIp(c);
+    c.header('X-Skjold-Finans', '1');
     return c.json(ip && isLan(ip) ? d : { ...d, local: [] }, 200, { 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*', Vary: 'CF-Connecting-IP' });
   });
 
