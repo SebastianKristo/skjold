@@ -373,6 +373,18 @@ test('Skjold Finans: koden kommer tilbake til com.skjold.finans:/skjold-login og
   const me = await app.request('/api/me', { headers });
   assert.equal(me.status, 200);
   assert.equal((await me.json()).id, OWNER);
+  const { issueToken } = await import('../server/finans/routes.js');
+  const writer = issueToken(OWNER, { name: 'Testbilde', scopes: ['finance:write'] });
+  const photo = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0x20, 0, 0, 0]), Buffer.from('WEBPVP8 '), Buffer.alloc(24, 1)]);
+  const saved = await app.request('/api/me/avatar', { method:'PUT', headers:{ authorization:'Bearer '+writer.token, 'content-type':'image/webp' }, body:photo });
+  assert.equal(saved.status, 200);
+  const { avatarUrl } = await (await app.request('/api/me', { headers })).json();
+  assert.match(avatarUrl, /^\/api\/me\/avatar\?v=/);
+  const image = await app.request(avatarUrl, { headers });
+  assert.equal(image.status, 200);
+  assert.deepEqual(Buffer.from(await image.arrayBuffer()), photo);
+  assert.ok([401,403].includes((await app.request('/api/me/avatar', { method:'DELETE', headers })).status));
+  assert.ok([401,403].includes((await app.request('/api/users/'+OWNER+'/avatar', { headers })).status));
   assert.equal((await app.request('/finans/api/auth/logout', { method:'POST', headers })).status, 200);
   assert.equal((await app.request('/api/me', { headers })).status, 401);
 });
