@@ -1,3 +1,4 @@
+import { ProfilKnapp } from '../../../src/components/ProfilMeny';
 import { Platform, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
 import Constants from 'expo-constants';
@@ -40,7 +41,7 @@ export default function Settings() {
       <Header title="Innstillinger" back={!wide} />
       <Page>
         <Card style={{ padding: 16, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-          <MeAvatar size={64} background={colors.card} />
+          <ProfilKnapp><MeAvatar size={64} background={colors.card} /></ProfilKnapp>
           <View style={{ flex: 1, minWidth: 0 }}>
             <T size={17} weight="semibold" numberOfLines={1}>{u?.name || u?.username}</T>
             <T size={13} color={colors.dim} numberOfLines={1}>{u?.email || u?.username}</T>
@@ -90,6 +91,10 @@ export default function Settings() {
             <Row icon="lock" title="Godkjenn innlogging" subtitle="«Er det deg?» for nye enheter, og skriv inn kode fra en server" onPress={() => router.push('/godkjenn')} last />
           </Card>
         </Section>
+
+        {api.isAdmin && <Section title="Sikkerhetskopiering">
+          <Card><Row icon="cloud" title="Skybackup" subtitle="Proton Drive, Google Drive og OneDrive" onPress={() => router.push('/skybackup')} last /></Card>
+        </Section>}
 
         <Section title="Server">
           <Card>

@@ -1168,3 +1168,13 @@ Søk, Nylige og synk skjuler låst innhold også når mappen er åpen. Det åpne
 - **Mac/Windows/Finder:** ser ikke låste mapper (synk og WebDAV skjuler dem).
 
 `LAAST_MINUTTER` (standard 15) og `LAAST_KDF_N` (standard 131072, en toerpotens mellom 2^14 og 2^20) settes i miljøet.
+
+## Skybackup for administratorer
+
+`GET /api/admin/skybackup` gir plan, tillatte tjenester, automatikk, aktive brukere, kjørestatus og siste resultat. `GET /api/admin/skybackup/mapper/:id` gir ulåste mappe-ID-er og stier for brukerens egne mapper når funksjonen er konfigurert. Begge krever administrator. `PUT /api/admin/skybackup` erstatter planen. Eksempel med automatikken av:
+
+```json
+{"mål":"proton","timer":24,"aktiv":false,"utvalg":[{"bruker":"bruker-id","bilder":true,"mapper":["mappe-id"]}]}
+```
+
+Målet er proton, google eller onedrive. Gyldige intervaller er 1, 6, 12, 24 og 168 timer. Bruk kun `["root"]` for hele brukerens tre. En tom liste avvises. `POST /api/admin/skybackup/start` starter lagret plan i bakgrunnen. Les status til kjører er false. `POST /api/admin/skybackup/pause` slår av automatiske jobber. Begge tar et tomt JSON-objekt. Se [driftsveiledningen](SKYBACKUP.md).

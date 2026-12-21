@@ -11,7 +11,7 @@ import type { Entry, LabelKey, SortKey } from '../core/types';
 import { useQuery, useTwoColumns } from '../hooks';
 import { selection, setPrefs, usePrefs, useSelected, useSelection, useVelgModus, velgModus } from '../store';
 import { useToppfelt, useToppfeltAktiv } from '../toppfelt';
-import { colors, radius, themed } from '../theme';
+import { material, colors, radius, themed } from '../theme';
 import { DetailPane } from './DetailPane';
 import { choose } from './Dialog';
 import { FileList } from './FileList';
@@ -261,15 +261,15 @@ export function FileBrowser({ title, kicker, back, load, deps, folder, rootName,
 const S = themed(() => StyleSheet.create({
   crumbs: { paddingHorizontal: 16, paddingBottom: 6, gap: 4, alignItems: 'center' },
   tools: { flexDirection: 'row', alignItems: 'center', paddingLeft: 16, paddingRight: 16, paddingTop: 4, paddingBottom: 12, gap: 8 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 12, borderRadius: 17, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
-  chipOn: { borderColor: colors.accentLine, backgroundColor: colors.accentSoft },
-  dotChip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, minWidth: 34, paddingHorizontal: 11, borderRadius: 17, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, justifyContent: 'center' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: material ? 44 : 34, paddingHorizontal: 12, borderRadius: material ? 14 : 17, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
+  chipOn: { borderRadius: material ? 24 : 17, borderColor: colors.accentLine, backgroundColor: colors.accentSoft },
+  dotChip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: material ? 44 : 34, minWidth: 34, paddingHorizontal: 11, borderRadius: material ? 14 : 17, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, justifyContent: 'center' },
   seg: { flexDirection: 'row', backgroundColor: colors.card, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line, padding: 2 },
-  segBtn: { width: 36, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  segOn: { backgroundColor: colors.card3 },
+  segBtn: { width: material ? 46 : 36, height: material ? 40 : 28, borderRadius: material ? 22 : 14, alignItems: 'center', justifyContent: 'center' },
+  segOn: { backgroundColor: material ? colors.accentSoft : colors.card3 },
   bar: {
     position: 'absolute', left: 12, right: 12, flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', height: 64, paddingHorizontal: 6,
-    borderRadius: radius.xl, backgroundColor: colors.card2, borderWidth: 1, borderColor: colors.lineStrong,
+    borderRadius: material ? 36 : radius.xl, backgroundColor: material ? colors.tabbar : colors.card2, borderWidth: 1, borderColor: colors.lineStrong,
     shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 8,
   },
   barBtn: { alignItems: 'center', gap: 3, minWidth: 52, paddingVertical: 6 },

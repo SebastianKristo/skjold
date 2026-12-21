@@ -3,7 +3,7 @@ import { Animated, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet
 import { Haptics } from '../haptikk';
 import { KURVE_INN, KURVE_UT, NATIVE, reduserBevegelse, SKALA_FRA, VARIGHET } from '../bevegelse';
 import { Pressable } from './Trykk';
-import { colors, currentScheme, fonts, radius, themed } from '../theme';
+import { material, colors, currentScheme, fonts, radius, themed } from '../theme';
 import { useToast } from '../store';
 import { Icon, type IconName } from './Icon';
 import { Button, T } from './ui';
@@ -122,10 +122,10 @@ export function ToastHost() {
 
 const ST_ = themed(() => StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 20 },
-  box: { width: '100%', maxWidth: 420, backgroundColor: colors.card, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, padding: 20 },
+  box: { width: '100%', maxWidth: 420, backgroundColor: material ? colors.card2 : colors.card, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, padding: 20 },
   input: { marginTop: 14, height: 48, borderRadius: radius.md, borderWidth: 1, borderColor: colors.accentDeep, backgroundColor: colors.bg, color: colors.text, paddingHorizontal: 14, fontFamily: fonts.regular, fontSize: 15, outlineStyle: 'none' } as never,
   buttons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 18 },
-  choice: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 10, borderRadius: radius.md },
+  choice: { minHeight: material ? 52 : undefined, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 10, borderRadius: radius.md },
   toastWrap: { position: 'absolute', left: 0, right: 0, bottom: 110, alignItems: 'center' },
   toast: { backgroundColor: colors.card3, borderRadius: radius.pill, paddingHorizontal: 18, paddingVertical: 11, borderWidth: 1, borderColor: colors.lineStrong, maxWidth: '90%' },
 }));

@@ -9,7 +9,9 @@ import { FileBrowser } from '../../../src/components/FileBrowser';
 import { DiskRows } from '../../../src/components/Disks';
 import { IconButton } from '../../../src/components/ui';
 import { baseName, cleanPath } from '../../../src/core/paths';
-import { usePrefs } from '../../../src/store';
+import { material } from '../../../src/theme';
+import { enqueue, takePhoto } from '../../../src/uploads';
+import { toast, usePrefs } from '../../../src/store';
 
 /** Filer: Min Drive og alle mappene under (`/filer?path=/Dokumenter`). Delte mapper fra andre åpnes med `?id=`. */
 export default function Folder() {
@@ -45,7 +47,14 @@ export default function Folder() {
           <GlassIconButton icon="search" label="Søk" onPress={() => router.navigate('/sok')} />
           <AddButton />
         </View>
-      ) : !wide ? <IconButton icon="search" label="Søk" onPress={() => router.navigate('/sok')} /> : undefined}
+      ) : !wide ? (
+        <>
+          {material && !id && <IconButton icon="camera" label="Ta bilde og last opp" onPress={() => {
+            takePhoto().then(bilder => enqueue(path, bilder)).catch((e: Error) => toast(e.message));
+          }} />}
+          <IconButton icon="search" label="Søk" onPress={() => router.navigate('/sok')} />
+        </>
+      ) : undefined}
     />
   );
 }

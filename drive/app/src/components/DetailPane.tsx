@@ -83,9 +83,9 @@ export function DetailPane({ entry }: { entry: Entry | null }) {
 }
 
 const S = themed(() => StyleSheet.create({
-  pane: { width: 380, borderLeftWidth: 1, borderLeftColor: colors.line, backgroundColor: colors.bg },
+  pane: { width: Platform.OS === 'android' ? '47%' : 380, maxWidth: 380, borderLeftWidth: 1, borderLeftColor: colors.line, backgroundColor: colors.bg },
   head: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 16, paddingRight: 6, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line },
   preview: { height: 300, backgroundColor: colors.bgDeep, borderBottomWidth: 1, borderBottomColor: colors.line },
-  actions: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.line },
-  act: { alignItems: 'center', gap: 4, paddingVertical: 6, paddingHorizontal: 10, borderRadius: radius.md, minWidth: 64 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.line },
+  act: { alignItems: 'center', gap: 4, paddingVertical: 6, paddingHorizontal: Platform.OS === 'android' ? 5 : 10, borderRadius: radius.md, minWidth: 64 },
 }));

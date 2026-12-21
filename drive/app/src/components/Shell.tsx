@@ -1,5 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { navigasjonsmål } from '../core/material';
+import { ProfilKnapp, ProfilMeny } from './ProfilMeny';
+import { FJAER_MYK, reduserBevegelse } from '../bevegelse';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Animated, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Pressable } from './Trykk';
 import { Stack, router, useGlobalSearchParams, usePathname } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
@@ -38,8 +41,7 @@ export { NativeTabsAktiv, nativeTabsMulig };
 //   for navigasjon, handlinger hører hjemme i verktøylinja/navigasjonslinja).
 // - iPad i bred visning: oppsettet fra Filer-appen i iPadOS 26 (NettbrettShell): sidepanel i glass til venstre (kan
 //   skjules) og et toppfelt i flytende glass med frem/tilbake, tittel, faner (når panelet er skjult), Velg, Ny, Visning og søk.
-// - Android-telefon: Material 3-navigasjonslinje (ikon over etikett, aktiv fane med pille bak ikonet) og flytende
-//   knapper nederst til høyre på Hjem og Filer (Fab.tsx).
+// - Android-telefon: flytende navigasjon med aktiv markør og «Ny» på Hjem og Filer (Fab.tsx).
 // - Web på smal skjerm: bunnmeny med en stor + i midten. Brede skjermer (web og nettbrett): sidestolpe.
 // Hver fane har sin egen Stack (mappene (hjem), (filer), (delt) og (meg)), så sidene du åpner blir i fanen.
 
@@ -48,11 +50,11 @@ type Nav = { href: string; label: string; icon: IconName; match: (p: string, q: 
 const at = (...xs: string[]) => (p: string) => xs.some((x) => p === x || p.startsWith(`${x}/`));
 
 const HOME: Nav = { href: '/', label: 'Hjem', icon: 'home', match: (p) => p === '/' };
-const FILES: Nav = { href: '/filer', label: 'Filer', icon: 'folder', match: at('/filer', '/sok') };
+const FILES: Nav = { href: '/filer', label: 'Filer', icon: 'folder', match: at('/filer', '/sok', '/disk') };
 const SHARED: Nav = { href: '/delt', label: 'Delt', icon: 'users', match: at('/delt') };
-const ME: Nav = { href: '/meg', label: 'Meg', icon: 'person', match: at('/meg', '/innstillinger', '/godkjenn', '/offline', '/aktivitet', '/stjernemerket', '/papirkurv', '/prosjekter', '/prosjekt', '/etiketter', '/nylige') };
+const ME: Nav = { href: '/meg', label: 'Meg', icon: 'person', match: at('/meg', '/skybackup', '/innstillinger', '/godkjenn', '/offline', '/aktivitet', '/stjernemerket', '/papirkurv', '/prosjekter', '/prosjekt', '/etiketter', '/nylige') };
 
-const WIDE_MAIN: Nav[] = [HOME, { ...FILES, label: 'Min Drive', icon: 'drive' }, { ...SHARED, label: 'Delt' }, { ...ME, match: at('/meg', '/innstillinger', '/godkjenn', '/offline') }];
+const WIDE_MAIN: Nav[] = [HOME, { ...FILES, label: 'Min Drive', icon: 'drive' }, { ...SHARED, label: 'Delt' }, { ...ME, match: at('/meg', '/skybackup', '/innstillinger', '/godkjenn', '/offline') }];
 const WIDE_MORE: Nav[] = [
   { href: '/prosjekter', label: 'Prosjekter', icon: 'project', match: at('/prosjekter', '/prosjekt') },
   { href: '/aktivitet', label: 'Aktivitet', icon: 'activity', match: at('/aktivitet') },
@@ -62,11 +64,6 @@ const WIDE_MORE: Nav[] = [
 ];
 
 const TAB_H = 64;
-/** Høyden på Material 3-navigasjonslinja (Android), uten systemets navigasjonsfelt. */
-const M3_H = 80;
-/** Ekstra luft nederst på sider med flytende knapper, så den siste raden kan rulles fri av dem. */
-const FAB_ROOM = 88;
-
 /** Mappen «+» legger ting i: mappen du står i under Filer, ellers Min Drive. */
 export function useAddDir(): string {
   const path = usePathname();
@@ -153,40 +150,54 @@ function useShowsFab(): boolean {
   return path === '/' || (path === '/filer' && !q.id);
 }
 
-/** Android-telefon: Material 3-navigasjonslinje og flytende knapper. */
+const faner = [HOME, FILES, SHARED, ME];
+
+/** Flytende navigasjon. Valgverktøyene overtar plassen ved flervalg. */
 function AndroidShell({ children }: { children: ReactNode }) {
   const s = S();
   const insets = useSafeAreaInsets();
+  const { width, fontScale } = useWindowDimensions();
   const path = usePathname();
   const dir = useAddDir();
   const picking = useSelection().length > 0;
   const fab = useShowsFab() && !picking;
   useApiVersion();
-  const bar = M3_H + insets.bottom;
-  const tab = (t: Nav) => {
-    const on = t.match(path, {});
-    return (
-      <Pressable key={t.href} onPress={() => router.navigate(t.href as never)} style={s.m3Tab} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t.label}>
-        <View style={[s.m3Pill, on && s.m3PillOn]}>
-          {t === ME ? <MeAvatar size={24} background={colors.card} /> : <Icon name={t.icon} size={24} color={on ? colors.gold : colors.dim} strokeWidth={on ? 2.1 : 1.8} />}
-        </View>
-        <T size={12} weight={on ? 'semibold' : 'medium'} color={on ? colors.text : colors.dim}>{t.label}</T>
-      </Pressable>
-    );
-  };
+  const bredde = width - insets.left - insets.right;
+  const { høyde, vedSiden, linje, plass, kant } = navigasjonsmål(bredde, fontScale, fab);
+  const venstre = insets.left + (bredde - linje - (vedSiden ? 68 : 0)) / 2;
+  const bunn = insets.bottom + 10;
+  const valgt = faner.findIndex(t => t.match(path, {}));
+  const posisjon = useRef(new Animated.Value(Math.max(0, valgt))).current;
+  useEffect(() => {
+    if (valgt < 0) return;
+    if (reduserBevegelse()) return posisjon.setValue(valgt);
+    const flytt = Animated.spring(posisjon, { toValue: valgt, ...FJAER_MYK, useNativeDriver: true });
+    flytt.start();
+    return () => flytt.stop();
+  }, [valgt, posisjon]);
+  const steg = (linje - 12) / faner.length;
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <BottomInset.Provider value={bar + (fab ? FAB_ROOM : 0)}>
+      <BottomInset.Provider value={insets.bottom + (picking ? 0 : plass)}>
         {children}
         <UploadPanel />
       </BottomInset.Provider>
-      <View style={[s.m3Bar, { paddingBottom: insets.bottom, height: bar }, picking && { opacity: 0.35 }]} accessibilityRole="tablist" pointerEvents={picking ? 'none' : 'auto'}>
-        {tab(HOME)}
-        {tab(FILES)}
-        {tab(SHARED)}
-        {tab(ME)}
-      </View>
-      {fab ? <Fab dir={dir} bottom={bar} /> : null}
+      {!picking && <View style={[s.m3Bar, { bottom: bunn, left: venstre, height: høyde, width: linje }]} accessibilityRole="tablist">
+        {valgt >= 0 && <Animated.View pointerEvents="none" style={[s.m3Pill, { width: steg - 4, transform: [{ translateX: Animated.multiply(posisjon, steg) }] }]} />}
+        {faner.map((t, i) => {
+          const on = i === valgt;
+          const farge = on ? colors.accentText : colors.dim;
+          return (
+            <Pressable key={t.href} onPress={() => router.navigate(t.href as never)} style={s.m3Tab}
+              accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t.label}>
+              <Icon name={t.icon} size={23} color={farge} strokeWidth={on ? 2.4 : 1.8} />
+              <T size={12} maxFontSizeMultiplier={1.6} numberOfLines={1} adjustsFontSizeToFit weight={on ? 'bold' : 'medium'} color={farge}>{t.label}</T>
+            </Pressable>
+          );
+        })}
+      </View>}
+      {fab && <Fab dir={dir} bottom={vedSiden ? bunn + (høyde - 60) / 2 : bunn + høyde + 12}
+        right={vedSiden ? insets.right + venstre - insets.left : insets.right + kant} />}
     </View>
   );
 }
@@ -235,7 +246,7 @@ function SideItem({ n, path, dot, indent }: { n: Nav; path: string; dot?: string
   const s = S();
   const on = n.match(path, {});
   return (
-    <Pressable onPress={() => router.navigate(n.href as never)} accessibilityRole="link" accessibilityState={{ selected: on }} style={(st) => [s.side, on && s.sideOn, !on && (st as { hovered?: boolean }).hovered && { backgroundColor: colors.card2 }, indent && { height: 36 }]}>
+    <Pressable onPress={() => router.navigate(n.href as never)} accessibilityRole="link" accessibilityState={{ selected: on }} style={(st) => [s.side, on && s.sideOn, !on && (st as { hovered?: boolean }).hovered && { backgroundColor: colors.card2 }, indent && { height: Platform.OS === 'android' ? 44 : 36 }]}>
       {dot ? <View style={{ width: 20, alignItems: 'center' }}><View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: dot }} /></View> : <Icon name={n.icon} size={20} color={on ? colors.accentText : colors.dim} />}
       <T size={indent ? 13.5 : 14.5} weight={on ? 'semibold' : 'medium'} color={indent && !on ? colors.dim : colors.text}>{n.label}</T>
     </Pressable>
@@ -248,14 +259,18 @@ const SIDESTOLPE_PLASS = 300;
 /** Brede skjermer på web og Android: sidestolpen til venstre og innholdet i et kort til høyre. */
 function SidestolpeShell({ children }: { children: ReactNode }) {
   const s = S();
+  const [profil, visProfil] = useState(false);
+  const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const smal = Platform.OS === 'android' && width - insets.left - insets.right < 1020;
   const path = usePathname();
   const q = useGlobalSearchParams<{ label?: string }>();
   const dir = useAddDir();
   useApiVersion();
   return (
     <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bgDeep, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}>
-      <View style={s.sidebar}>
+      {profil && <ProfilMeny lukk={() => visProfil(false)} />}
+      <View style={[s.sidebar, smal && { width: 208 }, { paddingBottom: insets.bottom + 12 }]}>
         <Pressable onPress={() => router.navigate('/' as never)} style={s.brand} accessibilityRole="link" accessibilityLabel="Skjold Drive, til Hjem">
           <Wordmark size={20} />
         </Pressable>
@@ -281,7 +296,7 @@ function SidestolpeShell({ children }: { children: ReactNode }) {
           <View style={{ paddingHorizontal: 12 }}><StorageMeter /></View>
         </ScrollView>
         {api.user ? (
-          <Pressable onPress={() => router.navigate('/innstillinger' as never)} style={(p) => [s.me, (p as { hovered?: boolean }).hovered && { borderColor: colors.lineStrong }]} accessibilityRole="link" accessibilityLabel="Innstillinger og konto">
+          <Pressable onPress={() => Platform.OS === 'android' ? visProfil(true) : router.navigate('/innstillinger' as never)} style={(p) => [s.me, (p as { hovered?: boolean }).hovered && { borderColor: colors.lineStrong }]} accessibilityRole="link" accessibilityLabel="Innstillinger og konto">
             <MeAvatar size={38} background={colors.card} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <T size={13} weight="medium" numberOfLines={1}>{api.user.name || api.user.username}</T>
@@ -293,7 +308,7 @@ function SidestolpeShell({ children }: { children: ReactNode }) {
       </View>
       <View style={[s.main, { marginBottom: Math.max(insets.bottom, 8) }]}>
         <SidebarLayout.Provider value>
-          <SidepanelPlass.Provider value={SIDESTOLPE_PLASS}>
+          <SidepanelPlass.Provider value={smal ? 216 : SIDESTOLPE_PLASS}>
             <BottomInset.Provider value={0}>
               {children}
               <UploadPanel />
@@ -393,7 +408,7 @@ function Sidepanel({ path, onSkjul }: { path: string; onSkjul: () => void }) {
       onSkjul={onSkjul}
       topp={<Wordmark size={15} />}
       bunn={api.user ? (
-        <Pressable onPress={() => router.navigate('/meg' as never)} style={(st) => [s.konto, ((st as { hovered?: boolean }).hovered || st.pressed) && { borderColor: colors.lineStrong }]} accessibilityRole="link" accessibilityLabel="Meg: konto og lagring">
+        <ProfilKnapp style={s.konto}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <MeAvatar size={32} background={colors.bg} />
             <View style={{ flex: 1, minWidth: 0 }}>
@@ -402,7 +417,7 @@ function Sidepanel({ path, onSkjul }: { path: string; onSkjul: () => void }) {
             </View>
           </View>
           <StorageMeter compact />
-        </Pressable>
+        </ProfilKnapp>
       ) : null}
     >
       {PANEL_TOPP.map(rad)}
@@ -533,18 +548,16 @@ const S = themed(() => StyleSheet.create({
     borderWidth: 4, borderColor: colors.bg,
     shadowColor: colors.accent, shadowOpacity: 0.45, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 8,
   },
-  // Material 3 (Android): mørk flate, pille 64 × 32 bak ikonet på aktiv fane, i dempet Skjold-gull.
-  m3Bar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', paddingTop: 12, backgroundColor: colors.tabbar },
-  m3Tab: { flex: 1, alignItems: 'center', gap: 4 },
-  m3Pill: { width: 64, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  m3PillOn: { backgroundColor: tint(colors.gold, 0.18) },
+  m3Bar: { position: 'absolute', flexDirection: 'row', padding: 6, borderRadius: 60, backgroundColor: colors.tabbar, elevation: 5 },
+  m3Tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  m3Pill: { position: 'absolute', left: 8, top: 6, bottom: 6, borderRadius: 48, backgroundColor: colors.accentSoft },
   sidebar: { width: Platform.OS === 'web' ? 280 : 270, paddingHorizontal: 12, paddingBottom: 12 },
   brand: { height: 72, justifyContent: 'center', paddingHorizontal: 12 },
   newBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, paddingHorizontal: 18, borderRadius: 22, backgroundColor: colors.pill },
   search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card },
-  side: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 42, paddingHorizontal: 12, borderRadius: 10, marginBottom: 2 },
+  side: { flexDirection: 'row', alignItems: 'center', gap: 12, height: Platform.OS === 'android' ? 50 : 42, paddingHorizontal: 12, borderRadius: Platform.OS === 'android' ? 28 : 10, marginBottom: 2 },
   sideOn: { backgroundColor: colors.accentSoft },
   group: { fontFamily: fonts.monoMedium, fontSize: 10.5, letterSpacing: 1.5, color: colors.faint, marginTop: 20, marginBottom: 8, paddingHorizontal: 12 },
   me: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
-  main: { flex: 1, backgroundColor: colors.bg, borderRadius: 14, borderWidth: 1, borderColor: colors.line, overflow: 'hidden', marginRight: 8 },
+  main: { flex: 1, backgroundColor: colors.bg, borderRadius: Platform.OS === 'android' ? 28 : 14, borderWidth: 1, borderColor: colors.line, overflow: 'hidden', marginRight: 8 },
 }));
