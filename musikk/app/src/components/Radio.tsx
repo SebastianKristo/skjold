@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Pressable } from './Trykk';
@@ -14,6 +14,8 @@ import { toast } from '../toast';
 import { go } from '../nav';
 import { colors, fonts, placeholderColor } from '../theme';
 import type { RadioFavoritt, RadioKanal } from '../radioTypes';
+
+const android = Platform.OS === 'android';
 
 /** Logoen til en kanal: bildet fra katalogen når det finnes, ellers en farget flis med kortnavnet. */
 export function KanalLogo({ k, size, rounded = 12 }: { k: RadioKanal; size: number; rounded?: number }) {
@@ -143,12 +145,12 @@ export function RadioView({ inputRef }: { inputRef: React.RefObject<React.Compon
 
   return (
     <View style={{ gap: 4 }}>
-      <View style={s.topp}>
+      <View style={[s.topp, android && { gap: 4 }]}>
         <View style={{ flex: 1 }}>
-          <SearchField inputRef={inputRef} value={q} onChangeText={setQ} placeholder="Søk etter kanal, by eller sjanger" autoCapitalize="none" onCancel={q ? () => setQ('') : undefined} />
+          <SearchField material height={android ? 52 : 48} inputRef={inputRef} value={q} onChangeText={setQ} placeholder={android ? 'Søk etter kanal eller by' : 'Søk etter kanal, by eller sjanger'} autoCapitalize="none" onCancel={!android && q ? () => setQ('') : undefined} />
         </View>
-        <Pressable onPress={() => setNy((v) => !v)} style={s.pluss} accessibilityRole="button" accessibilityLabel="Legg til egen kanal">
-          <Icon name={ny ? 'close' : 'plus'} size={20} />
+        <Pressable onPress={() => setNy((v) => !v)} style={[s.pluss, android && s.androidPluss]} accessibilityRole="button" accessibilityState={{ expanded: ny }} accessibilityLabel={ny ? 'Lukk skjema' : 'Legg til egen kanal'}>
+          <Icon name={ny ? 'close' : 'plus'} size={android ? 25 : 20} color={android ? '#390B05' : colors.text} />
         </Pressable>
       </View>
 
@@ -233,6 +235,7 @@ function FavLogo({ k }: { k: RadioKanal }) {
 
 const s = StyleSheet.create({
   topp: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 8 },
+  androidPluss: { width: 52, height: 52, backgroundColor: colors.accent, borderRadius: 26, borderTopLeftRadius: 12, borderBottomLeftRadius: 12 },
   pluss: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center' },
   skjema: { marginHorizontal: 16, marginBottom: 8, padding: 14, gap: 10, borderRadius: 16, backgroundColor: colors.surface },
   felt: { height: 44, borderRadius: 12, paddingHorizontal: 12, backgroundColor: colors.surface2, color: colors.text, fontFamily: fonts.regular, fontSize: 15 },

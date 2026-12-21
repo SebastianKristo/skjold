@@ -84,8 +84,9 @@ export function useDictation(onChangeText: (t: string) => void, onSubmit?: () =>
 }
 
 export function SearchField({
-  inputRef, value, onChangeText, placeholder, onSubmit, onFocus, onBlur, onCancel, autoFocus, autoCapitalize = 'sentences', height = 48, ring = false, onRecognize,
+  inputRef, value, onChangeText, placeholder, onSubmit, onFocus, onBlur, onCancel, autoFocus, autoCapitalize = 'sentences', height = 48, ring = false, onRecognize, material = false,
 }: {
+  material?: boolean;
   value: string; onChangeText: (t: string) => void; placeholder: string; onSubmit?: () => void; onFocus?: () => void; onBlur?: () => void;
   inputRef?: React.RefObject<React.ComponentRef<typeof TextInput> | null>;
   /** Vis rund ✕ ved siden av feltet (avslutt søket). */ onCancel?: () => void; autoFocus?: boolean; autoCapitalize?: 'none' | 'sentences'; height?: number;
@@ -97,90 +98,59 @@ export function SearchField({
   const input = inputRef ?? egetInput;
   const { listening, dictate } = useDictation(onChangeText, onSubmit, () => input.current?.focus());
 
+  const expressive = material && Platform.OS === 'android';
+  const felt = (
+    <View style={[s.field, { height }]}>
+      <Icon name="search" size={ring ? 22 : expressive ? 21 : 19} color={ring ? colors.accent : expressive ? '#FFB4A8' : colors.text} strokeWidth={ring || expressive ? 2.4 : 2.6} />
+      <TextInput
+        ref={input}
+        keyboardAppearance="dark"
+        value={value}
+        onChangeText={onChangeText}
+        autoFocus={autoFocus}
+        onFocus={onFocus}
+        onBlur={onBlur}
+        onSubmitEditing={onSubmit}
+        placeholder={placeholder}
+        placeholderTextColor={expressive ? '#BDB5B3' : 'rgba(255,255,255,0.45)'}
+        selectionColor={colors.accent}
+        style={[s.input, expressive && { fontSize: 15, paddingVertical: 0 }]}
+        returnKeyType="search"
+        autoCapitalize={autoCapitalize}
+        autoCorrect={false}
+        accessibilityLabel={placeholder}
+      />
+      {value ? (
+        <Pressable onPress={() => { onChangeText(''); input.current?.focus(); }} hitSlop={10} accessibilityRole="button" accessibilityLabel="Tøm søket">
+          <View style={s.clear}><Icon name="close" size={11} color="#1a1a1e" strokeWidth={3.2} /></View>
+        </Pressable>
+      ) : (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+          {onRecognize ? (
+            <Pressable onPress={onRecognize} hitSlop={8} accessibilityRole="button" accessibilityLabel="Hvilken sang er dette?">
+              <Icon name="waves" size={20} color={colors.text} strokeWidth={2.2} />
+            </Pressable>
+          ) : null}
+          <Pressable onPress={dictate} hitSlop={8} accessibilityRole="button" accessibilityLabel={listening ? 'Stopp' : 'Søk med stemmen'}>
+            <Icon name="mic" size={20} color={listening ? colors.accent : colors.text} strokeWidth={2.2} />
+          </Pressable>
+        </View>
+      )}
+    </View>
+  );
   return (
     <View style={s.row}>
       {ring ? (
         <LinearGradient colors={['#FFC247', '#FF6B5A', '#E8457C', '#9B5CF6']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1, borderRadius: height / 2 + 2, padding: 1.5 }}>
-      {/* Fast høyde (ikke flex): uten ✕-knappen ved siden av har raden ingen egen høyde å fylle. */}
-      <Glass interactive radius={height / 2} tint="rgba(40,40,40,0.55)" style={{ height, backgroundColor: colors.bg }}>
-          <View style={[s.field, { height }]}>
-            <Icon name="search" size={ring ? 22 : 19} color={ring ? colors.accent : colors.text} strokeWidth={ring ? 2.4 : 2.6} />
-            <TextInput
-              ref={input}
-              keyboardAppearance="dark"
-              value={value}
-              onChangeText={onChangeText}
-              autoFocus={autoFocus}
-              onFocus={onFocus}
-              onBlur={onBlur}
-              onSubmitEditing={onSubmit}
-              placeholder={placeholder}
-              placeholderTextColor="rgba(255,255,255,0.45)"
-              selectionColor={colors.accent}
-              style={s.input}
-              returnKeyType="search"
-              autoCapitalize={autoCapitalize}
-              autoCorrect={false}
-              accessibilityLabel={placeholder}
-            />
-            {value ? (
-              <Pressable onPress={() => { onChangeText(''); input.current?.focus(); }} hitSlop={10} accessibilityRole="button" accessibilityLabel="Tøm søket">
-                <View style={s.clear}><Icon name="close" size={11} color="#1a1a1e" strokeWidth={3.2} /></View>
-              </Pressable>
-            ) : (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-                {onRecognize ? (
-                  <Pressable onPress={onRecognize} hitSlop={8} accessibilityRole="button" accessibilityLabel="Hvilken sang er dette?">
-                    <Icon name="waves" size={20} color={colors.text} strokeWidth={2.2} />
-                  </Pressable>
-                ) : null}
-                <Pressable onPress={dictate} hitSlop={8} accessibilityRole="button" accessibilityLabel={listening ? 'Stopp' : 'Søk med stemmen'}>
-                  <Icon name="mic" size={20} color={listening ? colors.accent : colors.text} strokeWidth={2.2} />
-                </Pressable>
-              </View>
-            )}
-          </View>
-        </Glass>
+          <Glass interactive radius={height / 2} tint="rgba(40,40,40,0.55)" style={{ height, backgroundColor: colors.bg }}>
+            {felt}
+          </Glass>
         </LinearGradient>
+      ) : expressive ? (
+        <View style={{ flex: 1, height, borderRadius: height / 2, backgroundColor: '#292525' }}>{felt}</View>
       ) : (
-      <Glass interactive radius={height / 2} tint="rgba(40,40,40,0.55)" style={{ flex: 1, height }}>
-          <View style={[s.field, { height }]}>
-            <Icon name="search" size={ring ? 22 : 19} color={ring ? colors.accent : colors.text} strokeWidth={ring ? 2.4 : 2.6} />
-            <TextInput
-              ref={input}
-              keyboardAppearance="dark"
-              value={value}
-              onChangeText={onChangeText}
-              autoFocus={autoFocus}
-              onFocus={onFocus}
-              onBlur={onBlur}
-              onSubmitEditing={onSubmit}
-              placeholder={placeholder}
-              placeholderTextColor="rgba(255,255,255,0.45)"
-              selectionColor={colors.accent}
-              style={s.input}
-              returnKeyType="search"
-              autoCapitalize={autoCapitalize}
-              autoCorrect={false}
-              accessibilityLabel={placeholder}
-            />
-            {value ? (
-              <Pressable onPress={() => { onChangeText(''); input.current?.focus(); }} hitSlop={10} accessibilityRole="button" accessibilityLabel="Tøm søket">
-                <View style={s.clear}><Icon name="close" size={11} color="#1a1a1e" strokeWidth={3.2} /></View>
-              </Pressable>
-            ) : (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-                {onRecognize ? (
-                  <Pressable onPress={onRecognize} hitSlop={8} accessibilityRole="button" accessibilityLabel="Hvilken sang er dette?">
-                    <Icon name="waves" size={20} color={colors.text} strokeWidth={2.2} />
-                  </Pressable>
-                ) : null}
-                <Pressable onPress={dictate} hitSlop={8} accessibilityRole="button" accessibilityLabel={listening ? 'Stopp' : 'Søk med stemmen'}>
-                  <Icon name="mic" size={20} color={listening ? colors.accent : colors.text} strokeWidth={2.2} />
-                </Pressable>
-              </View>
-            )}
-          </View>
+        <Glass interactive radius={height / 2} tint="rgba(40,40,40,0.55)" style={{ flex: 1, height }}>
+          {felt}
         </Glass>
       )}
       {onCancel ? (
