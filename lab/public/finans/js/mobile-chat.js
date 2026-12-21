@@ -26,7 +26,7 @@ L.chats ??= []; L.folders ??= []; L.open ??= {};
 const keep = () => { try { localStorage.setItem(LS, JSON.stringify(L)); } catch { /* privat modus */ } };
 
 export const C = {
-  srv: null, list: null, cur: null, models: null, mErr: '', q: '', drawer: false, sh: null, inp: '', att: [], web: false, data: true, // prompt 41: «Mine data» er på i hver nye samtale
+  srv: null, list: null, cur: null, models: null, mErr: '', q: '', drawer: false, sh: null, inp: '', att: [], web: true, data: true, // prompt 41: «Mine data» er på i hver nye samtale
   busy: false, stream: '', used: [], ctrl: null, ed: null, mn: null, rn: '', nf: '', del: false, cop: null, spk: null, rec: false,
   toast: '', guard: null, pend: '', rem: false, kb: null, kbSel: [], pulls: {}, pn: '', mdel: null, sc: 0, bottom: false, from: 'hl', t: 0,
 };
@@ -234,7 +234,7 @@ async function run(o = {}) {
   const t0 = performance.now(), model = cur.model || curModel();
   C.busy = true; C.stream = ''; C.used = []; C.facts41 = null; C.bottom = true; C.ed = null; draw();
   const files = cur.messages.flatMap((x) => x.files ?? []);
-  const body = { chatId: cur.id && !String(cur.id).startsWith('l') ? cur.id : undefined, model, messages: cur.messages.map(toApi), settings: cur.settings, webSearch: C.web, myData: o.myData ?? (C.data && dataOK()), files, ...(o.editFrom != null ? { editFrom: o.editFrom } : {}), ...(o.confirmCloud ? { confirmCloud: true } : {}), ...(o.withoutMyData ? { withoutMyData: true } : {}) };
+  const body = { chatId: cur.id && !String(cur.id).startsWith('l') ? cur.id : undefined, model, messages: cur.messages.map(toApi), settings: cur.settings, webSearch: C.web ? 'auto' : false, myData: o.myData ?? (C.data && dataOK()), files, ...(o.editFrom != null ? { editFrom: o.editFrom } : {}), ...(o.confirmCloud ? { confirmCloud: true } : {}), ...(o.withoutMyData ? { withoutMyData: true } : {}) };
   const ctrl = new AbortController(); C.ctrl = ctrl;
   let full = '', stats = null, err = '', stopped = false, pick = null;
   try {
@@ -516,7 +516,7 @@ export function chatView() {
     <div class="ch27-dock">${C.toast ? `<div class="ch27-toast" role="status">${esc(C.toast)}</div>` : ''}<div class="ch27-comp">
       ${C.att.length ? `<div class="ch27-attl">${C.att.map((a, i) => `<span><em>${a.kind === 'img' ? '▣' : a.kind === 'doc' ? '#' : '⎙'}</em><span class="m-ell">${esc(a.name)}</span><button data-c27="arm" data-i="${i}" aria-label="Fjern vedlegg">✕</button></span>`).join('')}</div>` : ''}
       ${C.rec ? `<div class="ch27-rec"><i></i><span class="m-grow">Lytter … snakk nå</span><span class="ch27-wave">${'<b></b>'.repeat(7)}</span></div>` : `<textarea id="ch27-in" rows="${rows}" placeholder="Spør ${esc(M.kind === 'auto' ? 'Glimt' : sky ? M.name : M.id)} …" enterkeyhint="send" aria-label="Melding">${esc(C.inp)}</textarea>`}
-      <div class="ch27-tools"><button class="ch27-plus" data-c27="plus" aria-label="Legg ved">${svg(IC.plus, 18, 2.2)}</button><button class="ch27-tg${chip(C.web)}" data-c27="web" aria-pressed="${C.web}">${svg(IC.web, 15)}Nettsøk</button><button class="ch27-tg${chip(dOn)}" data-c27="data" aria-pressed="${dOn}">${svg(IC.db, 15)}Mine data</button><span class="m-grow"></span>
+      <div class="ch27-tools"><button class="ch27-plus" data-c27="plus" aria-label="Legg ved">${svg(IC.plus, 18, 2.2)}</button><button class="ch27-tg${chip(C.web)}" data-c27="web" aria-pressed="${C.web}">${svg(IC.web, 15)}Nettsøk · ${C.web ? 'Auto' : 'Av'}</button><button class="ch27-tg${chip(dOn)}" data-c27="data" aria-pressed="${dOn}">${svg(IC.db, 15)}Mine data</button><span class="m-grow"></span>
         <button class="ch27-mic${C.rec ? ' on' : ''}" data-c27="mic" aria-label="Snakk">${svg(IC.mic, 19)}</button>${C.busy ? '<button class="ch27-send" data-c27="stop" aria-label="Stopp"><i class="sq"></i></button>' : `<button class="ch27-send${C.inp.trim() || C.att.length ? '' : ' dim'}" data-c27="send" aria-label="Send" id="ch27-send"${C.inp.trim() || C.att.length ? '' : ' disabled aria-disabled="true"'}>${svg(IC.up, 18, 2.6)}</button>`}</div></div>
       ${sky ? `<div class="ch27-foot">Sky-modell: meldingen sendes til ${M.provider === 'groq' || /groq/i.test(model) ? 'Groq' : 'Google'}.</div>` : ''}</div></div>
     ${!w && C.drawer ? `<div class="ch27-dbg" data-c27="drawerx"></div>${side(true)}` : ''}

@@ -49,7 +49,7 @@ import { ensureScanFolder, scanFolderInfo, isSysFolder, upsertScanChat } from '.
 import { gatherFacts, factsPrompt, factsAnswer, hasFactWords } from './tools.js'; // prompt 41: Glimt henter fakta
 import { AUTO_ID, pickAuto41, autoEntry41, recordAuto41, feedbackAuto41, autoSummary41 } from './auto-model.js'; // prompt 41: «✦ Auto»
 import { weekFact41, isWeekWeather41 } from '../../vaer/week-glimt.js'; // prompt 41: ukesvær til modellen
-import { routeTools, routeTextOf, pickData, osloNowLine } from '../tool-router.js'; // prompt 44: ruting før hovedmodellen
+import { routeTools, publicQuery, pickData, osloNowLine } from '../tool-router.js'; // prompt 44: ruting før hovedmodellen
 import { offices } from '../statsrader.js';
 import { webSearch, webPrompt, webMeta, webFact } from '../../web-search.js'; // prompt 44: eget nettsøk
 import { powerFact, powerPrompt } from '../../power-price.js'; // prompt 44: strømpris
@@ -732,6 +732,7 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
       if (imgCount && available.length && !available[0].vision) return bad(c, 'Bildelesing er ikke aktivert i Strata.');
       if (!available.length) return bad(c, 'Strata svarer ikke. Sjekk at en modell er lastet.');
     } else available = available.filter(x => x.provider !== 'strata');
+    if (b.webSearch === 'auto') available = available.filter(x => x.kind !== 'sky');
     auto = pickAuto41(available, { text: incoming.at(-1)?.content ?? '', images: imgCount, files, wantData, user: u });
     if (!auto) return bad(c, 'Ingen modell er tilgjengelig. Installer en Ollama-modell eller legg inn en Gemini-/Groq-nøkkel.');
   }
@@ -749,6 +750,10 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
   else if (incoming.length <= 2 && incoming.at(-1).role === 'user') history = [...base, incoming.at(-1)];
   else history = incoming;
   if (history.at(-1)?.role !== 'user') return bad(c, 'Siste melding må være fra deg');
+
+  if (b.webSearch === 'auto' && m.kind === 'sky' && (wantData || files.length || imgCount || history.length > 1 || !publicQuery(history[0].content))) {
+    return bad(c, 'Velg en lokal modell for privat innhold og samtalehistorikk med automatisk nettsøk.');
+  }
 
   // Prompt 50 (SRVCHAT50): vedlegg → lagrede bilder med miniatyr; modellen får nedskalerte bilder. Kan valgt modell ikke se bilder,
   // svarer beste lokale vision-modell på denne meldingen, ellers lokal OCR. Kvitteringer går aldri til sky når sperren er på.
@@ -817,13 +822,17 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
   // gikk til «AI-søk» (llama3.2:3b) og ga et ekstra modellbytte (qwen3 ↔ llama3.2 ↔ qwen2.5vl med OLLAMA_MAX_LOADED_MODELS=1).
   // Strata har én kø. I rask modus bruker vi de lokale verktøyreglene
   // slik at en egen modellrunde for ruting ikke blokkerer selve svaret.
-  const useLlm = !isMock() && !hasImg50 && (m.provider !== 'strata' || s.think);
-  const purchase = !b.noTools && !b.webSearch && !files.length && !imgCount && last50?.role === 'user' && m.kind !== 'sky'
+  const query = !b.noTools && !files.length && !last50.attachments?.length && !imgCount && last50.role === 'user' ? publicQuery(last50.content) : '';
+  const useLlm = !!query && !isMock() && !hasImg50 && (m.provider !== 'strata' || s.think);
+  const purchase = !b.noTools && b.webSearch !== true && !files.length && !imgCount && last50?.role === 'user' && m.kind !== 'sky'
     ? purchaseIntent(last50.content) : null;
-  const route = b.noTools || purchase ? { tools: ['none'], query: '', via: 'av', ms: 0 } : await routeTools(routeTextOf(history), { user: u, forceWeb: !!b.webSearch, localOnly: m.kind !== 'sky', useLlm }).catch(() => ({ tools: ['none'], query: '', via: 'feil', ms: 0 }));
+  const route = b.noTools || purchase ? { tools: ['none'], query: '', via: 'av', ms: 0 } : await routeTools(last50.content, { user: u, forceWeb: !!query && b.webSearch === true, localOnly: m.kind !== 'sky', useLlm }).catch(() => ({ tools: ['none'], query: '', via: 'feil', ms: 0 }));
   // Prompt 46 (GLIMT46): Nettsøk av (webSearch:false fra appene) = ingen nettkall i det hele tatt – heller ikke vårt eget søk eller
   // Open WebUIs (features.web_search:false, tool_ids:[] i hvert kall, se ai-gate owuiBody). Ville rutingen søke, sier Glimt fra.
-  const roster = !b.noTools && !files.length && !imgCount && offices(String(last50.content ?? ''));
+  const allowSearch = !!query && !route.tools.some(t => ['finans', 'kalender', 'huske'].includes(t));
+  if (!allowSearch) route.tools = route.tools.filter(t => t !== 'web');
+  if (!route.tools.length) route.tools = ['none'];
+  const roster = allowSearch && offices(String(last50.content ?? ''));
   if (roster) { route.tools = ['web']; route.query = last50.content; }
   const webOff = b.webSearch === false;
   const wantedWeb = webOff && route.tools.includes('web');
@@ -930,7 +939,7 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
     }
     if (route.tools.includes('web')) {
       try {
-        web = await webSearch53(webSearch, route.query || history.at(-1).content, { signal: ctrl.signal }); // prompt 53: Redact på søkeordene
+        web = await webSearch53(webSearch, query, { signal: ctrl.signal }); // prompt 53: Redact på søkeordene
         if (web.hits.length) {
           facts = [...facts, webFact(web)]; factUsed = [...new Set([...factUsed, 'Nettsøk'])];
           sysAll = `${sysAll}\n\n${webPrompt(web)}`;
@@ -945,8 +954,8 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
     }
     const webHits = !!web?.hits?.length;
     const metaFacts = { ...(facts.length ? { facts } : {}), ...(webHits ? { web: webMeta(web) } : {}) };
-    const missingCurrent = b.webSearch && /\b(?:nylig|akkurat nå|president|[a-zæøå]*minister(?:en)?|nyheter)\b/i.test(last50.content);
-    if (roster || (missingCurrent && !webHits && m.provider === 'strata' && route.tools.length === 1 && route.tools[0] === 'web' && !files.length && !imgCount)) {
+    const missingCurrent = b.webSearch === 'auto' || b.webSearch && /\b(?:nylig|akkurat nå|president|[a-zæøå]*minister(?:en)?|nyheter)\b/i.test(last50.content);
+    if (roster || (missingCurrent && !webHits && (b.webSearch === 'auto' || m.provider === 'strata') && route.tools.length === 1 && route.tools[0] === 'web' && !files.length && !imgCount)) {
       const answer = webOff ? 'Nettsøk er av. Velg «Søk denne gangen» for å sjekke regjeringens oppdaterte liste.'
         : web?.provider === 'regjeringen' && webHits ? web.hits.map(h => h.snippet).join('\n\n') + '\n\nKilde: Regjeringen.no'
         : 'Jeg kunne ikke bekrefte svaret med oppdaterte nettkilder. Prøv igjen senere.';
@@ -964,7 +973,7 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
     try {
       let r, used41 = m;
       // Open WebUIs eget nettsøk (features.web_search) bare når vårt eget søk ikke ga treff.
-      const owuiWeb = !!b.webSearch && !webHits;
+      const owuiWeb = b.webSearch === true && allowSearch && !webHits && !wantData && history.length === 1;
       // Prompt 52: Glimts egne steg når modellen ikke tenker selv (tenkemodell + think:true gir modellens egne steg i stedet).
       if (!(s.think && isThinkingModel(m.id))) {
         await think52.glimt(glimtSteps52({ text: history.at(-1)?.content ?? '', images: imgCount, files: files.map((f) => f.name), tools: route.tools, used: [...factUsed, ...used],

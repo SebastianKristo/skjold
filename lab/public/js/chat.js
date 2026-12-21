@@ -71,7 +71,7 @@ const svg = (d, s = 18, w = 2) => `<svg width="${s}" height="${s}" viewBox="0 0 
 const C = {
   booted: false, ready70: false, show70: 30, err: '', models: null, def: '', owui: false, set: { chat_my_data: true, chat_ask_cloud: true, chat_default_model: '', chat_theme: 'papir' },
   list: null, q: '', qList: null, cur: null, chat: null, draftModel: '', draftSet: { ...DEF }, open: {},
-  inp: '', att: [], web: false, data: false, busy: null, sheet: null, menuId: null, guard: null, rem: false, edit: null,
+  inp: '', att: [], web: true, data: false, busy: null, sheet: null, menuId: null, guard: null, rem: false, edit: null,
   copied: '', speak: '', rec: false, toast: '', pulls: {}, mdel: '', kb: null, drawer: false, delArm: false, rn: '', nf: '', pn: '', theme: 'papir',
 };
 let toastT = 0, copyT = 0, qT = 0, qCtl = null, recog = null, mediaRec = null, pendingPrompt = null;
@@ -97,7 +97,7 @@ function fsBtns() {
 /* ---------------- Lagring og nett ---------------- */
 
 function readLocal() { try { return JSON.parse(localStorage.getItem(LKEY) || 'null') ?? {}; } catch { return {}; } }
-function writeLocal() { try { localStorage.setItem(LKEY, JSON.stringify({ cur: C.cur, model: C.draftModel, theme: C.theme, web: C.web, data: C.data, open: C.open, def: C.draftSet })); } catch { /* privat modus */ } }
+function writeLocal() { try { localStorage.setItem(LKEY, JSON.stringify({ cur: C.cur, model: C.draftModel, theme: C.theme, autoWeb: C.web, data: C.data, open: C.open, def: C.draftSet })); } catch { /* privat modus */ } }
 
 async function call(path, { method = 'GET', json, body, signal } = {}) {
   const r = await fetch('/api/chat' + path, { method, signal, headers: json ? { 'Content-Type': 'application/json' } : {}, body: json ? JSON.stringify(json) : body });
@@ -112,7 +112,7 @@ async function boot() {
   if (C.booted) return;
   C.booted = true;
   const l = readLocal();
-  C.cur = l.cur ?? null; C.draftModel = l.model ?? ''; C.theme = l.theme === 'noytral' ? 'noytral' : 'papir'; C.web = !!l.web; C.data = !!l.data; C.open = l.open ?? {};
+  C.cur = l.cur ?? null; C.draftModel = l.model ?? ''; C.theme = l.theme === 'noytral' ? 'noytral' : 'papir'; C.web = l.autoWeb !== false; C.data = !!l.data; C.open = l.open ?? {};
   if (l.def) C.draftSet = { ...DEF, ...l.def };
   // Prompt 70: samtalelista fra cache med en gang (byttes ut uten hopp når den ferske kommer).
   const cache = cacheRead70();
@@ -389,7 +389,7 @@ function composerHtml() {
     <div class="ch-box">${attH}
       ${C.rec ? `<div class="ch-rec"><i></i><span class="ch-grow">Lytter … snakk nå</span><span class="ch-wave">${'<span></span>'.repeat(7)}</span></div>` : `<textarea data-ch-in rows="${Math.min(6, Math.max(1, C.inp.split('\n').length))}" placeholder="${m.kind === 'auto' ? 'Spør Glimt …' : `Spør ${esc(sky ? m.name : m.id)} …`}" enterkeyhint="send" aria-label="Melding">${esc(C.inp)}</textarea>`}
       <div class="ch-bar"><button type="button" class="ch-cb" data-ch-sheet="plus" aria-label="Legg ved">${svg(IC.plus, 18)}</button>
-        <button type="button" class="ch-chip${C.web ? ' on' : ''}" data-ch-web aria-pressed="${C.web}">${svg(IC.web, 15)}Nettsøk</button>
+        <button type="button" class="ch-chip${C.web ? ' on' : ''}" data-ch-web aria-pressed="${C.web}">${svg(IC.web, 15)}Nettsøk · ${C.web ? 'Auto' : 'Av'}</button>
         <button type="button" class="ch-chip${C.data && dataOK ? ' on' : ''}${dataOK ? '' : ' dim'}" data-ch-data aria-pressed="${C.data && dataOK}">${svg(IC.db, 15)}Mine data</button>
         <span class="ch-grow"></span>
         <button type="button" class="ch-mic${C.rec ? ' on' : ''}" data-ch-mic aria-label="${C.rec ? 'Stopp opptak' : 'Snakk'}">${svg(IC.mic, 19)}</button>
@@ -569,7 +569,7 @@ async function sendInner(text, opt = {}) {
   const userMsg = { role: 'user', content: t, ...(imgAtt.length ? { attachments: imgAtt } : {}), ...(attTh.length ? { attTh } : {}), ...(C.att.some((a) => a.kind !== 'img') ? { files: C.att.filter((a) => a.kind !== 'img').map((a) => a.name) } : {}) };
   const history = opt.history ?? [...prev, userMsg];
   const payload = { chatId: C.cur || undefined, model, messages: history.map((m) => ({ role: m.role, content: m.content, ...(m.images?.length && !m.attachments?.length ? { images: m.images } : {}), ...(m.attachments?.length ? { attachments: m.attachments.map((a) => a.id).filter(Boolean) } : {}), ...(m.role === 'user' && m.attTh?.length ? { attTh: m.attTh } : {}) })),
-    settings: { ...curSet(), theme: C.theme, ...(opt.remember ? { skipCloudAsk: true } : {}) }, webSearch: opt.webOnce ? true : C.web, myData: C.data && !!C.set.chat_my_data, files,
+    settings: { ...curSet(), theme: C.theme, ...(opt.remember ? { skipCloudAsk: true } : {}) }, webSearch: opt.webOnce ? true : C.web ? 'auto' : false, myData: C.data && !!C.set.chat_my_data, files,
     ...(opt.editFrom != null ? { editFrom: opt.editFrom } : {}), ...(opt.confirm ? { confirmCloud: true } : {}), ...(opt.withoutData ? { withoutMyData: true } : {}) };
   // Optimistisk: vis meldingen med en gang.
   const shown = { ...(C.chat ?? { id: null, title: t.slice(0, 60), model, settings: curSet() }), messages: history };

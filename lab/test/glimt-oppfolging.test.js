@@ -530,3 +530,29 @@ test('Statsrådsoppslag skiller nåværende norske roller fra historikk og andre
   for (const q of ['Hvem var statsminister i Norge?', 'Hvem er statsminister i Sverige?', 'Hvem er statsminister i Norge og Sverige?', 'Hvem er statsminister i Norge i 1980?']) assert.equal(offices(q), null);
   assert.deepEqual(members('<h2><a href="https://eksempel.no/">Statsminister Navn Test</a></h2>Tiltrådte: 01.01.2020', ['statsminister'], x => x), []);
 });
+
+test('Auto bruker bare siste offentlige spørsmål, aldri historikk eller blandede private spørsmål', async () => {
+  const sent = [];
+  const cookie = await login('per', 'perPassord123');
+  const send = async (content, webSearch = 'auto') => {
+    const res = await app.request('/api/chat/send', { method: 'POST', headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'qwen3:8b', webSearch, messages: [
+        { role: 'user', content: 'Vis kvittering fra HEMMELIG' }, { role: 'assistant', content: 'Møte HEMMELIG' }, { role: 'user', content }
+      ] }) });
+    assert.equal(res.status, 200);
+    return res.text();
+  };
+  web._setWebFetch(async (url, init) => {
+    sent.push(String(url) + String(init?.body ?? ''));
+    return new Response('<html>Ingen treff</html>');
+  });
+  try {
+    for (const q of ['Hei', 'Forklar fotosyntese', 'Hvem er på møtet HEMMELIG?', 'Siste pris på kvitteringen HEMMELIG', 'Hva koster det jeg kjøpte på HEMMELIG?', 'Nyheter om HEMMELIG@example.org']) await send(q);
+    await send('Søk etter avtalen HEMMELIG i kalenderen', true);
+    await send('Nyeste versjon av Firefox?', false);
+    assert.deepEqual(sent, []);
+    assert.match(await send('Nyeste versjon av Firefox?'), /kunne ikke bekrefte/i);
+    assert.ok(sent.some(s => /Firefox/i.test(s)));
+    assert.ok(sent.every(s => !s.includes('HEMMELIG')));
+  } finally { web._setWebFetch(null); }
+});
