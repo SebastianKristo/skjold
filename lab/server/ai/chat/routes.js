@@ -1,3 +1,5 @@
+import { previewResponse } from './preview.js';
+import { mediaIntent } from '../../../public/js/glimt-medier.js';
 // Chat (prompt 27): /api/chat/*, sesjon eller app-token (authOrToken). Alt er per bruker.
 // Motor: Open WebUI når admin har satt openwebui_url + openwebui_key (Innstillinger → AI, serveroppsett). Serveren er en proxy:
 // klientene snakker bare med oss. Uten Open WebUI (eller når den ikke svarer) går kallene direkte til Ollama (/api/chat),
@@ -556,6 +558,10 @@ api.delete('/models/:name', adminOnly, async (c) => {
 });
 
 api.get('/chats', (c) => c.json(chatList(c.get('user'), String(c.req.query('q') ?? '').slice(0, 100))));
+api.get('/chats/:id/preview/:key', (c) => {
+  const chat = chatRow(c.get('user'), c.req.param('id'));
+  return chat ? previewResponse(c, parse(chat.messages, [])) : c.notFound();
+});
 api.get('/chats/:id', (c) => { const r = chatRow(c.get('user'), c.req.param('id')); return r ? c.json(full(r)) : c.json({ error: 'Fant ikke samtalen' }, 404); });
 api.patch('/chats/:id', async (c) => {
   const u = c.get('user'), r = chatRow(u, c.req.param('id'));
@@ -822,11 +828,15 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
   // gikk til «AI-søk» (llama3.2:3b) og ga et ekstra modellbytte (qwen3 ↔ llama3.2 ↔ qwen2.5vl med OLLAMA_MAX_LOADED_MODELS=1).
   // Strata har én kø. I rask modus bruker vi de lokale verktøyreglene
   // slik at en egen modellrunde for ruting ikke blokkerer selve svaret.
-  const query = !b.noTools && !files.length && !last50.attachments?.length && !imgCount && last50.role === 'user' ? publicQuery(last50.content) : '';
+  const media = mediaIntent(last50.content);
+  const question = media ? last50.content.replace(/^vis meg (et |en )?/i, 'vis ') : last50.content;
+  const query = !b.noTools && !files.length && !last50.attachments?.length && !imgCount && last50.role === 'user' ? publicQuery(question) : '';
   const useLlm = !!query && !isMock() && !hasImg50 && (m.provider !== 'strata' || s.think);
   const purchase = !b.noTools && b.webSearch !== true && !files.length && !imgCount && last50?.role === 'user' && m.kind !== 'sky'
     ? purchaseIntent(last50.content) : null;
-  const route = b.noTools || purchase ? { tools: ['none'], query: '', via: 'av', ms: 0 } : await routeTools(last50.content, { user: u, forceWeb: !!query && b.webSearch === true, localOnly: m.kind !== 'sky', useLlm }).catch(() => ({ tools: ['none'], query: '', via: 'feil', ms: 0 }));
+  const reuse = query && media === 'previous' && b.webSearch !== false && !purchase;
+  const previous = reuse && base.at(-1)?.role === 'assistant' && history.at(-2) === base.at(-1) ? base.at(-1).meta?.web : null;
+  const route = b.noTools || purchase || reuse ? { tools: ['none'], query: '', via: 'av', ms: 0 } : await routeTools(last50.content, { user: u, forceWeb: !!query && (b.webSearch === true || media === 'search'), localOnly: m.kind !== 'sky', useLlm }).catch(() => ({ tools: ['none'], query: '', via: 'feil', ms: 0 }));
   // Prompt 46 (GLIMT46): Nettsøk av (webSearch:false fra appene) = ingen nettkall i det hele tatt – heller ikke vårt eget søk eller
   // Open WebUIs (features.web_search:false, tool_ids:[] i hvert kall, se ai-gate owuiBody). Ville rutingen søke, sier Glimt fra.
   const allowSearch = !!query && !route.tools.some(t => ['finans', 'kalender', 'huske'].includes(t));
@@ -928,7 +938,12 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
       } catch (e) { console.warn('[chat] ukesvær (prompt 41):', e.message); }
     }
     // Prompt 44: strømpris (power) og eget nettsøk (web). «Nettsøk» i used og meta.web bare når søket faktisk ga treff.
-    let web = null;
+    let web = previous || null;
+    if (web?.hits?.length) {
+      facts = [...facts, { tool: 'web', label: 'Kilder fra forrige svar', text: 'Her er kildene fra forrige svar.', when: 'forrige svar', values: { hits: webMeta(web).hits } }];
+      sysAll += '\nKildene fra forrige svar vises på nytt under svaret.';
+    } else if (reuse) sysAll += '\nIngen kilder i forrige svar. Be om et konkret navn eller motiv for nettsøk.';
+
     if (route.tools.includes('power')) {
       try {
         const pf = await powerFact(history.at(-1).content);
@@ -953,6 +968,7 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
       if (!sse.aborted) await sse.writeSSE({ event: 'websearch_off', data: JSON.stringify({ question: 'Nettsøk er av. Skal jeg søke på nettet for dette?', action: { label: 'Søk denne gangen', webSearch: true, once: true } }) });
     }
     const webHits = !!web?.hits?.length;
+    if (webHits) sysAll += '\nKildelenker og tilgjengelige artikkelbilder vises automatisk. Ikke lag egne bildelenker eller påstå at du har sett bildene.';
     const metaFacts = { ...(facts.length ? { facts } : {}), ...(webHits ? { web: webMeta(web) } : {}) };
     const missingCurrent = b.webSearch === 'auto' || b.webSearch && /\b(?:nylig|akkurat nå|president|[a-zæøå]*minister(?:en)?|nyheter)\b/i.test(last50.content);
     if (roster || (missingCurrent && !webHits && (b.webSearch === 'auto' || m.provider === 'strata') && route.tools.length === 1 && route.tools[0] === 'web' && !files.length && !imgCount)) {

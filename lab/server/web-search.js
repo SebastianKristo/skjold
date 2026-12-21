@@ -1,3 +1,4 @@
+import { previewKey } from './ai/chat/preview.js';
 // Prompt 44: Glimts eget nettsøk. Kildene prøves i rekkefølge (innstillingen web_order, standard openwebui,searxng,brave,ddg),
 // hver med egen tidsgrense og feilhåndtering; feiler eller er en kilde tom, prøves neste.
 //   1. Open WebUI (når adresse og nøkkel finnes): POST {url}/api/v1/retrieval/process/web/search med {queries:[q]} (0.6+) og
@@ -221,7 +222,13 @@ export function webPrompt(r) {
   return `Søkeresultater (hentet nå) for «${r.query}»:\n${lines.join('\n')}\n${WEB_RULE}`;
 }
 /** meta.web til klientene (kildene kan vises): {query, hits:[{title, url, source}], provider} */
-export const webMeta = (r) => ({ query: r.query, hits: r.hits.map((h) => ({ title: h.title, url: h.url, source: h.source })), provider: r.provider });
+export function webMeta(r) {
+  const hits = r.hits.map(({ title, url, source }) => {
+    const preview = previewKey(url);
+    return { title, url, source, ...(preview ? { preview } : {}) };
+  });
+  return { query: r.query, hits, provider: r.provider };
+}
 /** Faktakort (prompt 41-formen) for nettsøket. */
 export function webFact(r) {
   const h = r.hits[0];

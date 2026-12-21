@@ -547,7 +547,7 @@ test('Auto bruker bare siste offentlige spørsmål, aldri historikk eller blande
     return new Response('<html>Ingen treff</html>');
   });
   try {
-    for (const q of ['Hei', 'Forklar fotosyntese', 'Hvem er på møtet HEMMELIG?', 'Siste pris på kvitteringen HEMMELIG', 'Hva koster det jeg kjøpte på HEMMELIG?', 'Nyheter om HEMMELIG@example.org']) await send(q);
+    for (const q of ['Hei', 'Vis meg et bilde av kvitteringen HEMMELIG', 'Vis et bilde av møtet i kalenderen HEMMELIG', 'Forklar fotosyntese', 'Hvem er på møtet HEMMELIG?', 'Siste pris på kvitteringen HEMMELIG', 'Hva koster det jeg kjøpte på HEMMELIG?', 'Nyheter om HEMMELIG@example.org']) await send(q);
     await send('Søk etter avtalen HEMMELIG i kalenderen', true);
     await send('Nyeste versjon av Firefox?', false);
     assert.deepEqual(sent, []);
@@ -555,4 +555,54 @@ test('Auto bruker bare siste offentlige spørsmål, aldri historikk eller blande
     assert.ok(sent.some(s => /Firefox/i.test(s)));
     assert.ok(sent.every(s => !s.includes('HEMMELIG')));
   } finally { web._setWebFetch(null); }
+});
+
+test('Bildekort knyttes til egen samtale og gjenbrukes uten nytt søk', async () => {
+  const { _setNet73 } = await import('../server/nyheter/saved.js');
+  const cookie = await login('per', 'perPassord123');
+  const send = async (content, chatId) => {
+    const res = await app.request('/api/chat/send', { method: 'POST', headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ chatId, model: 'qwen3:8b', webSearch: 'auto', messages: [{ role: 'user', content }] }) });
+    const data = (await res.text()).split('\n').filter(x => x.startsWith('data:')).map(x => JSON.parse(x.slice(5)));
+    return data.find(x => x.chatId && x.web);
+  };
+  const calls = [];
+  web._setWebFetch(async () => {
+    calls.push('search');
+    return new Response('<div class="result"><a class="result__a" href="https://www.vg.no/jakke">Ny jakke</a><div class="result__snippet">En jakke</div></div>');
+  });
+  _setNet73({ fetch: async (url, init) => {
+    calls.push(String(url));
+    assert.equal(init.redirect, 'error');
+    if (String(url).endsWith('/jakke')) return new Response('<meta content="https://akamai.vgc.no/test.jpg" property="og:image">', { headers: { 'content-type': 'text/html' } });
+    return new Response(new Uint8Array([255,216,255,224]), { headers: { 'content-type': 'image/jpeg' } });
+  } });
+  try {
+    const first = await send('Vis meg et bilde av jakken til Vedum');
+    assert.ok(first?.web.hits[0].preview);
+    const path = '/api/chat/chats/' + first.chatId + '/preview/' + first.web.hits[0].preview;
+    assert.equal((await app.request(path, { headers: { cookie: await login('ola', 'olaPassord123') } })).status, 404);
+    const next = await send('Hva slags jakke var det, har du et bilde du kan vise?', first.chatId);
+    assert.deepEqual(next.web.hits, first.web.hits);
+    const saved = await (await app.request('/api/chat/chats/' + first.chatId, { headers: { cookie } })).json();
+    assert.equal(saved.messages.at(-1).meta.facts.at(-1).when, 'forrige svar');
+    assert.deepEqual(calls, ['search']);
+    const image = await app.request(path, { headers: { cookie } });
+    assert.equal(image.headers.get('content-type'), 'image/jpeg');
+    assert.deepEqual(calls.slice(1), ['https://www.vg.no/jakke', 'https://akamai.vgc.no/test.jpg']);
+  } finally { _setNet73(null); web._setWebFetch(null); }
+});
+
+test('Bildekort avviser ukjente verter, aktivt innhold og for store filer', async () => {
+  const { articleImage, previewKey } = await import('../server/ai/chat/preview.js');
+  for (const url of ['http://vg.no', 'https://vg.no.evil.org', 'https://x@vg.no', 'https://127.0.0.1', 'https://vg.no:8080']) assert.equal(previewKey(url), null);
+  for (const img of ['https://127.0.0.1/a', 'https://gfx.nrk.no/fake', 'https://gfx.nrk.no/big']) {
+    let calls = 0;
+    const result = await articleImage('https://nrk.no/test', async () => {
+      if (++calls === 1) return new Response('<meta property="og:image" content="' + img + '">', { headers: { 'content-type': 'text/html' } });
+      return new Response(img.endsWith('big') ? new Uint8Array(5000000) : '<svg/>', { headers: { 'content-type': 'image/png' } });
+    });
+    assert.equal(result, null);
+    assert.equal(calls, img.includes('127.') ? 1 : 2);
+  }
 });

@@ -1,3 +1,5 @@
+import { mediaIntent } from '/assets/js/glimt-medier.js';
+import { sourceCards } from '/assets/js/glimt-kilder.js';
 // Prompt 27 (PWA): Chat – egen side i appen for Ollama (lokalt) og Gemini/Groq (sky), med historikk, mapper,
 // modellvelger, samtaleinnstillinger, strømming med Stopp, vedlegg, Nettsøk/Mine data, tale og «Sende til sky?».
 // Fasit: design/Mobil Papir App.dc.html (side «chat»). Telefon: fullskjerm med historikk i skuff (☰).
@@ -117,10 +119,12 @@ function normMsg(x) {
 }
 // Prompt 41: små faktakort under Glimt-svaret (meta.facts): «VÆR · NEW YORK · NESTE TIME / vind 6 m/s, kast 9 m/s / Open-Meteo».
 const F41 = { weather: 'Vær', time: 'Tid', sun: 'Sol' };
-function facts41(list) {
-  const L = Array.isArray(list) ? list.filter((f) => f && f.label) : [];
-  if (!L.length) return '';
-  return `<div class="ch41-facts" role="list" aria-label="Fakta Glimt hentet">${L.map((f) => `<div class="ch41-fact${f.error ? ' err' : ''}" role="listitem"><span class="ch41-fh">${esc([F41[f.tool] ?? f.tool, f.place, f.error ? '' : f.when].filter(Boolean).join(' · '))}</span><span class="ch41-fv">${esc(f.label)}</span>${f.source ? `<span class="ch41-fs">${esc(f.source)}</span>` : ''}</div>`).join('')}</div>`;
+function facts41(list, chatId) {
+  const all = Array.isArray(list) ? list.filter(f => f && f.label) : [];
+  const cards = sourceCards(all, chatId, esc);
+  const L = all.filter(f => !cards || f.tool !== 'web');
+  if (!L.length) return cards;
+  return `<div class="ch41-facts" role="list" aria-label="Fakta Glimt hentet">${L.map((f) => `<div class="ch41-fact${f.error ? ' err' : ''}" role="listitem"><span class="ch41-fh">${esc([F41[f.tool] ?? f.tool, f.place, f.error ? '' : f.when].filter(Boolean).join(' · '))}</span><span class="ch41-fv">${esc(f.label)}</span>${f.source ? `<span class="ch41-fs">${esc(f.source)}</span>` : ''}</div>`).join('')}</div>` + cards;
 }
 const noFactTools41 = (tool, facts) => (Array.isArray(facts) && facts.length ? (tool ?? []).filter((n) => !/^(Vær|Tid|Sol) · /.test(n)) : tool ?? []);
 const statLine = (x) => (x.tokensPerSec ? `${Math.round(x.tokensPerSec)} tok/s · ${(x.ms / 1000).toFixed(1).replace('.', ',')} s` : '');
@@ -221,7 +225,7 @@ async function send(text, opt = {}) {
   if (!cur.title) cur.title = t.length > 42 ? `${t.slice(0, 40)} …` : t;
   C.inp = ''; C.att = []; C.sh = null; C.pend = ''; C.guard = null; C.rem = false;
   // Prompt 31: Glimt ruter spørsmålet til et verktøy før LLM (vær, kalender, avganger, pakker, finans, huskeliste, prøveperiode).
-  if (!att.length && await P31.chatTool(t, cur.id && !String(cur.id).startsWith('l') ? cur.id : null, {
+  if (!att.length && !mediaIntent(t) && await P31.chatTool(t, cur.id && !String(cur.id).startsWith('l') ? cur.id : null, {
     busy: (tool) => { C.busy = true; C.stream = ''; C.used = tool; C.g31 = true; C.bottom = true; draw(); },
     put: (msg) => { C.busy = false; C.used = []; C.g31 = false; if (msg.chatId) cur.id = msg.chatId; delete msg.chatId; cur.messages.push(msg); haptic('ok'); commit(cur); },
     done: () => { C.busy = false; C.used = []; C.g31 = false; },
@@ -428,7 +432,7 @@ function msgView(x, i, lastA) {
         : `<div class="ch27-ub">${esc(x.t)}</div><div class="ch27-acts r"><button data-c27="edit" data-i="${i}">Rediger</button><button data-c27="copy" data-i="${i}">${C.cop === key ? 'Kopiert' : 'Kopier'}</button></div>`}</div>`;
   }
   return `<div class="ch27-a"><div class="ch27-ah"><span>✦ ${esc((x.m === 'glimt' ? 'Glimt' : x.m ? mLbl(x.m) : 'Glimt').toUpperCase())}</span>${noFactTools41(x.tool, x.facts).map((n) => `<em>Brukte ${esc(n)}</em>`).join('')}</div>
-    <div class="ch27-md${x.err ? ' err' : ''}">${md(x.t)}</div>${facts41(x.facts)}${x.card ? `<div class="p31-chc">${P31.cardHtml(x.card)}</div>` : ''}
+    <div class="ch27-md${x.err ? ' err' : ''}">${md(x.t)}</div>${facts41(x.facts, C.web ? C.cur?.id : null)}${x.card ? `<div class="p31-chc">${P31.cardHtml(x.card)}</div>` : ''}
     <div class="ch27-acts"><button data-c27="copy" data-i="${i}">${svg(IC.copy, 15)}${C.cop === key ? 'Kopiert' : 'Kopier'}</button>${i === lastA && !C.busy ? `<button data-c27="regen" data-i="${i}">${svg(IC.regen, 15)}Nytt svar</button>` : ''}<button data-c27="speak" data-i="${i}">${svg(IC.spk, 15)}${C.spk === key ? 'Stopp' : 'Les høyt'}</button><span class="ch27-st">${esc(x.st || '')}</span></div></div>`;
 }
 const chip = (on) => (on ? ' on' : '');
