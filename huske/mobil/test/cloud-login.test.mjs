@@ -14,6 +14,7 @@ function harness(cancel = false, info = { app: 'huske', skjoldInnlogging: true }
   const modules = {
     'react-native': { Platform: { OS: os } },
     './cloud': cloud,
+    './Installasjon': { hentCloud: async () => 'https://hjem.example.org' },
     'expo-secure-store': {
       setItemAsync: async (k, v) => store.set(k, v),
       getItemAsync: async (k) => store.get(k),
@@ -60,6 +61,7 @@ test('Cloud setter opp Kalender med PKCE og gjenoppretter samme konto', async ()
   const { api, screens, calls, store } = harness()
   const c = await api.connect('lab')
   assert.equal(screens.length, 2)
+  assert.equal(screens[0].origin, 'https://hjem.example.org')
   assert.equal(screens[0].pathname, '/finn-tjeneste')
   assert.equal(screens[1].origin, 'https://lab.example.org')
   assert.equal(screens[1].pathname, '/api/auth/skjold/start')
@@ -107,6 +109,7 @@ test('Stopper før innlogging på feil server eller uten Skjold Cloud', async ()
 test('iOS bruker privat økt og passkey, men beholder valgte alternativer', async () => {
   const { api, screens } = harness(false, undefined, 'ios')
   await api.connect('huske')
+  assert.equal(screens[0].origin, 'https://hjem.example.org')
   assert.equal(screens[0].searchParams.get('login_hint'), 'passkey')
   assert.equal(screens[1].searchParams.get('passkey'), '1')
   assert.equal(screens[1].searchParams.get('metode'), 'passkey')

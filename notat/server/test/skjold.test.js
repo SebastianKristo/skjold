@@ -219,12 +219,19 @@ test('kobler ikke på nytt når tjenesten allerede er koblet', async () => {
   handler = normal();
   const store = memoryStore();
   const a = make({ store, env: { SKJOLD_CLOUD_KEY: 'skk_test' } });
-  await a.s.init(); a.s.stop();
+  // Oppdatering og medlemssynk går parallelt. Vent på begge ved hver
+  // oppstart så et sent svar fra første instans ikke teller for den neste.
+  const oppstart = () => wait(() =>
+    requests.some(r => r.path.endsWith('/members')) &&
+    requests.some(r => r.method === 'PUT' && r.path === '/api/cloud/servers/srv_1'));
+  await a.s.init();
+  await oppstart();
+  a.s.stop();
   requests.length = 0;
 
   const b = make({ store, env: { SKJOLD_CLOUD_KEY: 'skk_test' } });
   await b.s.init();
-  await wait(() => requests.some(r => r.path.endsWith('/members')));
+  await oppstart();
   assert.equal(requests.filter(r => r.path === '/api/cloud/pair/auto').length, 0);
   assert.ok(requests.some(r => r.method === 'PUT'), 'oppdaterer navn, versjon og adresser ved oppstart');
   assert.equal(b.s.status().connected, true);
