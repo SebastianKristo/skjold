@@ -66,8 +66,9 @@ function sortTracks(list: Track[], key: SortKey): Track[] {
  * (fire omslag i rute for spillelister), tittel, eier, varighet, handlinger og en stor avspillingsknapp.
  */
 export function TrackListScreen({
-  loading, error, onRetry, coverId, seed, kicker, title, subtitle, owner, ownerOnPress, ownerCoverId, sourceId, tracks: rawTracks, numbered, extra, footer, round, mosaic, year, offlineInfo, offlineNote, onPlay, sortable,
+  back = true, loading, error, onRetry, coverId, seed, kicker, title, subtitle, owner, ownerOnPress, ownerCoverId, sourceId, tracks: rawTracks, numbered, extra, footer, round, mosaic, year, offlineInfo, offlineNote, onPlay, sortable,
 }: {
+  back?: boolean;
   loading: boolean;
   error?: string;
   onRetry?: () => void;
@@ -217,9 +218,9 @@ export function TrackListScreen({
 
   return (
     <View style={{ flex: 1 }}>
-    <Screen back bleed>
+    <Screen back={back} bleed>
       <Backdrop coverId={coverId ?? covers[0]} seed={seed} height={insets.top + coverSize + 260} />
-      <View style={{ paddingTop: insets.top + 64 }}>
+      <View style={{ paddingTop: insets.top + (back ? 64 : 4) }}>
         {/* Skjelett i formen til sanglista mens den lastes; radene toner inn når de kommer. */}
         {loading && !tracks ? <SkjelettRader omslag={!numbered} /> : null}
         {error ? <ErrorView message={error} onRetry={onRetry} /> : null}

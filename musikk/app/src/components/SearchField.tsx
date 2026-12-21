@@ -84,14 +84,16 @@ export function useDictation(onChangeText: (t: string) => void, onSubmit?: () =>
 }
 
 export function SearchField({
-  value, onChangeText, placeholder, onSubmit, onFocus, onBlur, onCancel, autoFocus, autoCapitalize = 'sentences', height = 48, ring = false, onRecognize,
+  inputRef, value, onChangeText, placeholder, onSubmit, onFocus, onBlur, onCancel, autoFocus, autoCapitalize = 'sentences', height = 48, ring = false, onRecognize,
 }: {
   value: string; onChangeText: (t: string) => void; placeholder: string; onSubmit?: () => void; onFocus?: () => void; onBlur?: () => void;
+  inputRef?: React.RefObject<React.ComponentRef<typeof TextInput> | null>;
   /** Vis rund ✕ ved siden av feltet (avslutt søket). */ onCancel?: () => void; autoFocus?: boolean; autoCapitalize?: 'none' | 'sentences'; height?: number;
   /** Tynn stripe i Skjold-fargene rundt (som det store søkefeltet på Søk-siden). */ ring?: boolean;
   /** «Hvilken sang er dette?»: viser lydbølge-knappen ved mikrofonen. */ onRecognize?: () => void;
 }) {
-  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const egetInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const input = inputRef ?? egetInput;
   const { listening, dictate } = useDictation(onChangeText, onSubmit, () => input.current?.focus());
 
   return (
