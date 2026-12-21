@@ -1,3 +1,4 @@
+import { ProfilKnapp } from '../../../src/components/ProfilMeny';
 import { RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
 import { router } from 'expo-router';
@@ -21,7 +22,7 @@ import { formatBytes, formatDate, greeting } from '../../../src/core/format';
 import type { HomeData } from '../../../src/core/types';
 import { useApiVersion, useQuery } from '../../../src/hooks';
 import { toast } from '../../../src/store';
-import { colors, radius, tint } from '../../../src/theme';
+import { material, colors, radius, tint } from '../../../src/theme';
 import { enqueue, pickFiles, takePhoto } from '../../../src/uploads';
 
 const REASON: Record<HomeData['files'][number]['reason'], string> = { opened: 'Du åpnet', edited: 'Endret', uploaded: 'Lastet opp', shared: 'Delt med deg' };
@@ -66,11 +67,9 @@ export default function Home() {
 
   const header = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: toppfelt ? 4 : sidebar ? 22 : insets.top + 10 }}>
-      <Pressable onPress={() => router.navigate('/meg')} accessibilityRole="button" accessibilityLabel="Meg">
-        <MeAvatar size={52} background={colors.bg} />
-      </Pressable>
+      <ProfilKnapp><MeAvatar size={52} background={colors.bg} /></ProfilKnapp>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <T size={22} weight="semibold" numberOfLines={1} style={{ letterSpacing: -0.5 }}>Hei, {first}</T>
+        <T size={material ? 26 : 22} weight="semibold" numberOfLines={1} style={{ letterSpacing: -0.5 }}>Hei, {first}</T>
         <T size={12.5} color={colors.dim} numberOfLines={1}>
           {d ? `Lagring brukt: ${Math.round(usedShare(d.storage) * 100)} %` : `${greeting()}!`}
         </T>
@@ -100,9 +99,9 @@ export default function Home() {
         const v = sumTypes(d.storage.by_type, c.types);
         return (
           <Pressable key={c.key} onPress={() => router.push({ pathname: '/sok', params: { type: c.search, title: c.name } })} accessibilityRole="button" accessibilityLabel={`${c.name}: ${v.count} filer, ${formatBytes(v.bytes)}`}
-            style={(p) => [{ width: wideTop ? '48%' : catW, flexGrow: 1, borderRadius: radius.xl, padding: 14, gap: 10, backgroundColor: tint(c.color), borderWidth: 1, borderColor: tint(c.color, 0.3) }, p.pressed && { opacity: 0.8 }]}>
+            style={(p) => [{ width: wideTop ? '48%' : catW, flexGrow: 1, borderRadius: radius.xl, padding: 14, gap: 10, backgroundColor: tint(c.color), borderWidth: material ? 0 : 1, borderColor: tint(c.color, 0.3) }, p.pressed && { opacity: 0.8 }]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <View style={{ width: 40, height: 40, borderRadius: 13, backgroundColor: c.color, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ width: 40, height: 40, borderRadius: material ? 20 : 13, backgroundColor: c.color, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name={CAT_ICON[c.key]} size={21} color="#ffffff" strokeWidth={2} />
               </View>
               <Icon name="arrowRight" size={18} color={c.color} />
@@ -129,7 +128,7 @@ export default function Home() {
         </View>
 
         <View style={{ flexDirection: 'row', justifyContent: wideTop ? 'flex-start' : 'space-between', gap: wideTop ? 24 : 0, marginTop: 22, paddingHorizontal: wideTop ? 0 : 2 }}>
-          {quick.map((x) => <RoundAction key={x.label} icon={x.icon} label={x.label} color={x.color} onPress={x.on} size={58} />)}
+          {quick.map((x) => <RoundAction key={x.label} icon={x.icon} label={x.label} color={x.color} onPress={x.on} size={material ? Math.max(36, Math.min(58, (inner - 36) / 4 - 22)) : 58} />)}
         </View>
 
         {!wideTop ? (

@@ -12,6 +12,8 @@ export interface AppConfig {
   dataDir: string;
   /** Her ligger brukernes filer, én mappe per bruker. Standard /filer. */
   filesDir: string;
+  skybackupDir?: string;
+  skybackupMål: string[];
   /** Mappen med den bygde web-appen (drive/web/dist). */
   webDir?: string;
   /** Den offentlige adressen, f.eks. https://drive.eksempel.no. Brukes i delte lenker. */
@@ -130,6 +132,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     host: env.HOST ?? '0.0.0.0',
     dataDir,
     filesDir,
+    skybackupDir: env.SKYBACKUP_DIR ? resolve(env.SKYBACKUP_DIR) : undefined,
+    skybackupMål: (env.SKYBACKUP_MAAL ?? '').split(',').map(v => v.trim()),
     webDir: env.WEB_DIR ? resolve(env.WEB_DIR) : undefined,
     publicUrl: env.PUBLIC_URL ? trimSlash(env.PUBLIC_URL) : undefined,
     adminUsername: env.ADMIN_USERNAME || undefined,

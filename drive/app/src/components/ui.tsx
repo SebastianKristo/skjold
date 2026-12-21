@@ -3,7 +3,7 @@ import { ActivityIndicator, Animated, ScrollView, StyleSheet, Switch, Text, Text
 import { Pressable } from './Trykk';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, currentScheme, fonts, radius, themed } from '../theme';
+import { material, colors, currentScheme, fonts, radius, themed } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { useBottomInset, useSidebarLayout } from './layout';
 import { useToppfelt, useToppfeltAktiv } from '../toppfelt';
@@ -53,7 +53,7 @@ export function Button({ title, onPress, variant = 'primary', icon, disabled, lo
         s.button, small && s.buttonSmall, { backgroundColor: bg },
         variant === 'ghost' && { borderWidth: 1, borderColor: colors.lineStrong },
         (st as { hovered?: boolean }).hovered && { opacity: 0.88 },
-        st.pressed && { opacity: 0.75 }, disabled && !off && { opacity: 0.4 }, style,
+        st.pressed && { opacity: 0.75 }, material && st.pressed && { borderRadius: 12 }, disabled && !off && { opacity: 0.4 }, style,
       ]}
     >
       {loading ? <ActivityIndicator color={fg} size="small" /> : icon ? <Icon name={icon} size={small ? 16 : 18} color={fg} /> : null}
@@ -175,7 +175,7 @@ export function Field({ label, icon, style, ...rest }: TextInputProps & { label?
   return (
     <View style={{ gap: 6 }}>
       {label ? <Kicker>{label}</Kicker> : null}
-      <View style={[s.field, focus && s.fieldOn, style as ViewStyle]}>
+      <View style={[s.field, material && icon === 'search' && { borderRadius: 32, backgroundColor: colors.card2 }, focus && s.fieldOn, style as ViewStyle]}>
         {icon ? <Icon name={icon} size={18} color={focus ? colors.accent : colors.dim} /> : null}
         <TextInput
           keyboardAppearance={currentScheme()}
@@ -194,7 +194,7 @@ export function Row({ icon, left, title, subtitle, right, onPress, danger, last 
   const s = S();
   return (
     <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined} style={(st) => [s.row, !last && s.rowLine, (st as { hovered?: boolean }).hovered && onPress && { backgroundColor: colors.card2 }, st.pressed && onPress && { backgroundColor: colors.card3 }]}>
-      {left ?? (icon ? <View style={s.rowIcon}><Icon name={icon} size={19} color={danger ? colors.danger : colors.accent} /></View> : null)}
+      {left ?? (icon ? <View style={s.rowIcon}><Icon name={icon} size={19} color={danger ? colors.danger : material ? colors.accentText : colors.accent} /></View> : null)}
       <View style={{ flex: 1, minWidth: 0 }}>
         <T size={15} weight="medium" color={danger ? colors.danger : colors.text} numberOfLines={1}>{title}</T>
         {subtitle ? <T size={12.5} color={colors.dim} numberOfLines={2} style={{ marginTop: 2 }}>{subtitle}</T> : null}
@@ -234,7 +234,7 @@ export function Header({ title, kicker, back, right, large = true, left }: { tit
       ) : null}
       <View style={{ flex: 1, minWidth: 0 }}>
         {kicker ? <Kicker>{kicker}</Kicker> : null}
-        <T weight="semibold" size={large ? 26 : 19} numberOfLines={1} style={{ letterSpacing: -0.4 }}>{title}</T>
+        <T weight="semibold" size={large ? (material ? 30 : 26) : 19} numberOfLines={1} style={{ letterSpacing: -0.4 }}>{title}</T>
       </View>
       {right ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>{right}</View> : null}
     </View>
@@ -276,22 +276,22 @@ export function Progress({ value, style }: { value: number; style?: StyleProp<Vi
 }
 
 const S = themed(() => StyleSheet.create({
-  iconBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
-  button: { height: 46, paddingHorizontal: 18, borderRadius: 23, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  buttonSmall: { height: 36, paddingHorizontal: 14, borderRadius: 18 },
-  chip: { height: 34, paddingHorizontal: 12, borderRadius: 17, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  chipOn: { borderColor: colors.accentLine, backgroundColor: colors.accentSoft },
+  iconBtn: { width: material ? 48 : 42, height: material ? 48 : 42, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  button: { minHeight: material ? 52 : 46, paddingHorizontal: 18, borderRadius: material ? 32 : 23, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  buttonSmall: { minHeight: material ? 44 : 36, paddingHorizontal: 14, borderRadius: 18 },
+  chip: { height: material ? 42 : 34, paddingHorizontal: 12, borderRadius: material ? 14 : 17, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  chipOn: { borderRadius: material ? 24 : 17, borderColor: colors.accentLine, backgroundColor: colors.accentSoft },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   emptyIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  card: { backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' },
+  card: { backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: material ? 0 : 1, borderColor: colors.line, overflow: 'hidden' },
   field: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 50, paddingHorizontal: 14, borderRadius: radius.md, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
   fieldOn: { borderColor: colors.accentDeep },
   input: { flex: 1, height: '100%', color: colors.text, fontFamily: fonts.regular, fontSize: 15, outlineStyle: 'none' } as unknown as TextStyle,
-  row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, minHeight: 58, paddingVertical: 10 },
-  rowLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-  rowIcon: { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, minHeight: material ? 68 : 58, paddingVertical: 10 },
+  rowLine: { borderBottomWidth: material ? 2 : StyleSheet.hairlineWidth, borderBottomColor: material ? colors.bg : colors.line },
+  rowIcon: { width: material ? 40 : 34, height: material ? 40 : 34, borderRadius: material ? 20 : 10, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingBottom: 10 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
-  track: { height: 6, borderRadius: 3, backgroundColor: colors.card3, overflow: 'hidden' },
+  track: { height: material ? 10 : 6, borderRadius: material ? 6 : 3, backgroundColor: colors.card3, overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: colors.accent, borderRadius: 3 },
 }));

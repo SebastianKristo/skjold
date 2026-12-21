@@ -1,3 +1,4 @@
+import { ProfilKnapp } from '../../../src/components/ProfilMeny';
 import { oppdateringsside } from '../../../src/core/oppdatering';
 import { Alert, Linking } from 'react-native';
 import { View } from 'react-native';
@@ -31,7 +32,7 @@ export default function Me() {
       <Header title="Meg" right={null} />
       <Page maxWidth={760}>
         <View style={{ alignItems: 'center', paddingTop: 4, paddingBottom: 18, gap: 6 }}>
-          <MeAvatar size={104} />
+          <ProfilKnapp><MeAvatar size={104} /></ProfilKnapp>
           <T size={22} weight="semibold" style={{ marginTop: 8, letterSpacing: -0.4 }}>{u?.name || u?.username}</T>
           <T size={13} color={colors.dim} mono>{u?.email || u?.username}</T>
         </View>

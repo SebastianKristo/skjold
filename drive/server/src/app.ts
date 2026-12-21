@@ -1,3 +1,4 @@
+import { skybackup } from './skybackup.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -238,6 +239,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   });
 
   authRoutes(f, app);
+  skybackup(f, ctx);
   oktRoutes(f, app);
   tofaktorRoutes(f, app);
   fileRoutes(f, app);

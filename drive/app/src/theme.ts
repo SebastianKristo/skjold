@@ -77,7 +77,23 @@ const light: Palette = {
 };
 
 /** Fargene som gjelder nå. Byttes når temaet endres (skallet tegnes da på nytt). */
-export const colors: Palette = { ...dark };
+export const material = Platform.OS === 'android';
+
+// Material 3 Expressive: nøytrale flater med en varm tone fra Drive-korall.
+const natt: Palette = material ? {
+  ...dark, bg: '#151211', bgDeep: '#100e0d', card: '#221e1d', card2: '#2e2927',
+  card3: '#3a3432', tabbar: '#352f2d', line: '#393230', lineStrong: '#635651',
+  text: '#f9efeb', dim: '#d4c4be', faint: '#b3a49e', accent: '#ffb4a4',
+  accentText: '#ffcebf', accentDeep: '#ff907b', onAccent: '#531606',
+  accentSoft: '#61372e', accentLine: '#a66a5d', danger: '#ffb4ab',
+} : dark;
+const dag: Palette = material ? {
+  ...light, bg: '#fff8f6', bgDeep: '#f7eeeb', card: '#f7efec', card2: '#f3e7e3',
+  card3: '#ecdfdb', tabbar: '#f6e8e3', line: '#e6d9d4', lineStrong: '#b4a19a',
+  text: '#211a18', dim: '#554844', faint: '#72635e', accent: '#994431',
+  accentText: '#702917', accentSoft: '#ffdbd1', accentLine: '#cc9384', danger: '#aa241f',
+} : light;
+export const colors: Palette = { ...natt };
 
 export type Scheme = 'dark' | 'light';
 export type ThemeMode = 'system' | Scheme;
@@ -91,7 +107,7 @@ export const currentScheme = () => scheme;
 export function applyScheme(s: Scheme) {
   if (s === scheme) return;
   scheme = s;
-  Object.assign(colors, s === 'dark' ? dark : light);
+  Object.assign(colors, s === 'dark' ? natt : dag);
   version += 1;
 }
 
@@ -140,7 +156,7 @@ export const fonts = {
   monoMedium: 'IBMPlexMono_500Medium',
 };
 
-export const radius = { sm: 6, md: 10, lg: 14, xl: 20, xxl: 26, pill: 999 };
+export const radius = material ? { sm: 8, md: 16, lg: 22, xl: 26, xxl: 32, pill: 999 } : { sm: 6, md: 10, lg: 14, xl: 20, xxl: 26, pill: 999 };
 
 /**
  * Fra denne bredden får appen sidestolpe i stedet for fanelinje (iPad, nettbrett og web).
