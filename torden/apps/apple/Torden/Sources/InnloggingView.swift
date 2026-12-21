@@ -279,7 +279,7 @@ struct InnloggingView: View {
             .font(S.sora(16, .semibold))
             .foregroundStyle(T.paGull)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .background(LinearGradient(colors: [T.gullLys, T.gull], startPoint: .top, endPoint: .bottom), in: Capsule())
+            .background(LinearGradient(colors: steg == .oppsett ? [Color.white, Color.white] : [T.gullLys, T.gull], startPoint: .top, endPoint: .bottom), in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -331,7 +331,7 @@ struct InnloggingView: View {
                     .font(S.sora(17, .semibold))
                     .foregroundStyle(T.paGull)
                     .frame(maxWidth: .infinity, minHeight: 54)
-                    .background(LinearGradient(colors: [T.gullLys, T.gull], startPoint: .top, endPoint: .bottom), in: Capsule())
+                    .background(Color.white, in: Capsule())
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)

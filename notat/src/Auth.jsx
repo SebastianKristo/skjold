@@ -246,7 +246,6 @@ export default function AuthGate({ data, setData, sync, toast }) {
 
   // Innlogging: «Logg inn med Skjold» først, så e-post og passord.
   const reg = mode === 'register';
-  const Knapp = skjoldOn && !reg ? SecondaryButton : PrimaryButton;
   return <OnboardingScaffold key={mode} back={reg ? <BackButton onClick={() => { setMode('login'); setErr(''); }} /> : tilbake}>
     <OnboardingTitle title={reg ? 'Opprett konto' : 'Logg inn'} subtitle={reg ? 'Lag en konto på denne serveren.' : undefined} chip={chip} />
     {!reg && skjoldOn && <>
@@ -265,7 +264,7 @@ export default function AuthGate({ data, setData, sync, toast }) {
         {need.totp && <FieldRow icon="key" label="Kode fra autentiseringsappen" value={f.code} onChange={upd('code')} inputMode="numeric" autoComplete="one-time-code" autoFocus />}
       </FieldBox>
       <ErrorRow message={err} />
-      <Knapp type="submit" loading={busy === 'passord'}>{reg ? 'Opprett konto' : 'Logg inn'}</Knapp>
+      <PrimaryButton type="submit" loading={busy === 'passord'}>{reg ? 'Opprett konto' : 'Logg inn'}</PrimaryButton>
     </form>
     {!reg && sso?.enabled && <SecondaryButton icon={<OnbIcon name="globe" />} loading={busy === 'sso'} onClick={() => run('sso', () => ssoLogin(base, '/api/sso/start', sync))}>Logg inn med {sso.name}</SecondaryButton>}
     {info.signup && <div className="onb-links">

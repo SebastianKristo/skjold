@@ -301,9 +301,9 @@ export function Innloggingsvarsel() {
             <View style={s.rad}><Symbol d="M12 2a10 10 0 1 0 .01 0M12 6v6l4 2" /><Text style={s.tekst}>{new Date(foresp.t * 1000).toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' })}</Text><Text style={s.liten}>Lokal tid</Text></View>
             <Text style={s.liten} numberOfLines={2}>Skjold-konto · {api.user?.username}</Text>
           </View>
-          {utfall ? <Pressable accessibilityRole="button" onPress={lukk} style={s.gul}><Text style={s.svart}>Tilbake til musikken</Text></Pressable> :
+          {utfall ? <Pressable accessibilityRole="button" onPress={lukk} style={s.hoved}><Text style={s.svart}>Tilbake til musikken</Text></Pressable> :
             <>
-              {foresp.trykk ? <Pressable disabled={opptatt} accessibilityRole="button" onPress={() => svar('ja')} style={s.gul}><Text style={s.svart}>Ja, godkjenn innlogging</Text></Pressable> :
+              {foresp.trykk ? <Pressable disabled={opptatt} accessibilityRole="button" onPress={() => svar('ja')} style={s.hoved}><Text style={s.svart}>Ja, godkjenn innlogging</Text></Pressable> :
                 <>
                   <View style={[s.rad, { justifyContent: 'space-evenly' }]}>
                     {foresp.valg.map(n => <Pressable key={n} accessibilityRole="button" accessibilityLabel={'Velg ' + n} disabled={opptatt}
@@ -345,7 +345,7 @@ const s = StyleSheet.create({
   tittel: { fontFamily: fonts.bold, fontSize: 25, letterSpacing: -1, color: '#fff', textAlign: 'center' },
   info: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 21, color: '#c7c7cb', textAlign: 'center', marginTop: 7 },
   fakta: { borderRadius: 20, backgroundColor: '#ffffff0d', borderColor: '#ffffff12', borderWidth: 1, padding: 14, marginVertical: 16, gap: 10 },
-  gul: { minHeight: 54, borderRadius: 30, justifyContent: 'center', alignItems: 'center', backgroundColor: '#ffcb60' },
+  hoved: { minHeight: 54, borderRadius: 30, justifyContent: 'center', alignItems: 'center', backgroundColor: '#fff' },
   svart: { fontFamily: fonts.bold, color: '#221909', fontSize: 15 },
   nei: { minHeight: 52, borderRadius: 28, marginTop: 12, backgroundColor: '#ff746714', justifyContent: 'center', alignItems: 'center' },
   tall: { width: '26%', maxWidth: 72, aspectRatio: 1, borderRadius: 40, backgroundColor: '#ffc75a0d', borderWidth: 1, borderColor: '#ffcc6155', justifyContent: 'center', alignItems: 'center' },

@@ -228,7 +228,7 @@ export default function Login() {
         <RFelt aksent={AKSENT} ikon="person" value={login} onChangeText={setLogin} feil={!!error} placeholder="Brukernavn eller e-post" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="username" autoComplete="username" returnKeyType="next" accessibilityLabel="Brukernavn eller e-post" />
         <RFelt aksent={AKSENT} ikon="lock" passord value={password} onChangeText={setPassword} feil={!!error} placeholder="Passord" textContentType="password" autoComplete="password" returnKeyType="go" onSubmitEditing={doLogin} accessibilityLabel="Passord" />
         <RFeil melding={error} />
-        <RKnapp aksent={AKSENT} variant={skjold ? 'sekundaer' : 'hoved'} tittel="Logg inn" onPress={doLogin} opptatt={busy} deaktivert={!login.trim() || !password} />
+        <RKnapp aksent={AKSENT} tittel="Logg inn" onPress={doLogin} opptatt={busy} deaktivert={!login.trim() || !password} />
       </View>
     );
   }

@@ -8,7 +8,6 @@ import { LAN_SOK } from '../modules/klang-lan';
 import { QrLogin } from '../src/components/QrLogin';
 import { ActivityIndicator, Animated, Dimensions, Easing, Keyboard, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { Pressable } from '../src/components/Trykk';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EKSEMPEL_EKSTERN, api, finnMedSkjold, normalizeUrl } from '../src/api';
 import { velgAdresse } from '../src/adressevalg';
@@ -98,9 +97,9 @@ function Field({ icon, ...rest }: React.ComponentProps<typeof TextInput> & { ico
 function PrimaryButton({ title, onPress, busy, disabled }: { title: string; onPress: () => void; busy?: boolean; disabled?: boolean }) {
   return (
     <Pressable onPress={onPress} disabled={disabled || busy} accessibilityRole="button" style={({ pressed }) => [{ opacity: disabled ? 0.45 : 1 }, pressed && { transform: [{ scale: 0.98 }] }]}>
-      <LinearGradient colors={[colors.gold, colors.accent, colors.pink]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.primary}>
-        <T weight="extrabold" size={17} color={colors.bgDeep}>{busy ? 'Et øyeblikk …' : title}</T>
-      </LinearGradient>
+      <View style={s.primary}>
+        <T weight="extrabold" size={17} color="#07191b">{busy ? 'Et øyeblikk …' : title}</T>
+      </View>
     </Pressable>
   );
 }
@@ -433,11 +432,8 @@ export default function Login() {
       />
       {error ? <T color={colors.danger} size={13}>{error}</T> : null}
       {skjoldOn ? (
-        // Med Skjold er den lokale innloggingen andrevalget: dempet knapp, og den lokale passkeyen som en liten lenke.
         <>
-          <Pressable onPress={() => submit()} disabled={busy || !password} style={({ pressed }) => [s.passkey, { opacity: !password ? 0.45 : 1 }, pressed && { opacity: 0.7 }]} accessibilityRole="button">
-            <T weight="bold" size={15}>{busy ? 'Et øyeblikk …' : 'Logg inn'}</T>
-          </Pressable>
+          <PrimaryButton title="Logg inn" onPress={() => submit()} busy={busy} disabled={!password} />
           {PASSKEYS ? (
             <Pressable onPress={passkey} disabled={busy} style={{ alignSelf: 'center', padding: 6 }} accessibilityRole="button">
               <T size={13} weight="semibold" color={colors.textDim}>Passkey bare for denne serveren</T>
@@ -595,7 +591,7 @@ const s = StyleSheet.create({
   field: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 56, paddingHorizontal: 18, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
   fieldFocus: { borderColor: colors.accent, backgroundColor: 'rgba(255,107,90,0.08)' },
   input: { flex: 1, height: '100%', color: colors.text, fontFamily: fonts.semibold, fontSize: 16 },
-  primary: { height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
+  primary: { backgroundColor: '#fff', height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
   serverChip: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', marginTop: 10, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.07)', maxWidth: '100%' },
   okDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.ok },
   demo: { width: 'auto', paddingHorizontal: 15, flexDirection: 'row', gap: 7 },

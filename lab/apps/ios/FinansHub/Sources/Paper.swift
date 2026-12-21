@@ -87,12 +87,13 @@ struct PInkButton: View {
     let title: String
     var height: CGFloat = 36
     var full = false
+    var login = false
     let act: () -> Void
     var body: some View {
         Button(action: act) {
-            Text(title).font(PF.ui(13, .bold)).foregroundStyle(p.bg).padding(.horizontal, 18)
+            Text(title).font(PF.ui(13, .bold)).foregroundStyle(login ? Color.black : p.bg).padding(.horizontal, 18)
                 .frame(maxWidth: full ? .infinity : nil, minHeight: height)
-                .background(p.ink, in: Capsule())
+                .background(login ? Color.white : p.ink, in: Capsule())
         }
         .buttonStyle(.plain)
     }

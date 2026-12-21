@@ -1,6 +1,7 @@
 # «Logg inn med Skjold»-knappen
 
 Én knapp i alle Skjold-appene. Den viser **Skjold-kontomerket**, aldri logoen til tjenesten du står i.
+På iOS og Android er gul knappbakgrunn forbeholdt «Logg inn med Skjold». Bruk hvit bakgrunn og mørk tekst på andre fylte hovedknapper i innloggingen, også ved kontosøknad og godkjenning. Tekstlenker kan være gylne.
 Knappen betyr «bruk Skjold-kontoen din», og den skal se lik ut i Musikk, Drive, Media og resten.
 
 ## Merket

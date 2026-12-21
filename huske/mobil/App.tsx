@@ -1229,7 +1229,7 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                 )}
                 {!account.busy && (
                   <>
-                    {chip('Til Huske', finishSetup, true)}
+                    {chip('Til Huske', finishSetup, true, '#fff')}
                     {chip(calendarSetup ? 'Koble fra Kalender' : 'Logg ut av Huske', () => {
                       showSettings(false)
                       if (calendarSetup) disconnectCalendar()

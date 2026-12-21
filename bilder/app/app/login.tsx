@@ -234,7 +234,7 @@ export default function Login() {
             <RFelt aksent={AKSENT} ikon="mail" value={email} onChangeText={setEmail} feil={!!error} placeholder="deg@eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="username" returnKeyType="next" accessibilityLabel="E-post" />
             <RFelt aksent={AKSENT} ikon="lock" passord value={password} onChangeText={setPassword} feil={!!error} placeholder="Passord" autoComplete="password" textContentType="password" returnKeyType="go" onSubmitEditing={() => void login()} accessibilityLabel="Passord" />
             <RFeil melding={error} />
-            <RKnapp aksent={AKSENT} variant={skjold ? 'sekundaer' : 'hoved'} tittel="Logg inn" onPress={() => void login()} opptatt={busy} deaktivert={!email.trim() || !password} />
+            <RKnapp aksent={AKSENT} tittel="Logg inn" onPress={() => void login()} opptatt={busy} deaktivert={!email.trim() || !password} />
           </>
         )}
         <GlemtPassord url={url} tilgjengelig={glemt} start={email} />
