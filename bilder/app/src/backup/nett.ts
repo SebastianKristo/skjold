@@ -3,6 +3,13 @@
 /** `unknown` = kunne ikke lese nettet; `other` = VPN, Bluetooth o.l. (ikke Wi-Fi). */
 export type NettType = 'wifi' | 'ethernet' | 'cellular' | 'other' | 'none' | 'unknown';
 
+// Når Expo oppgir mobilnett eller VPN, kan systemet kjenne den faktiske Wi-Fi-ruten.
+export async function aktivTransport(type: NettType, les: () => Promise<NettType>): Promise<NettType> {
+  if (type === 'none' || type === 'wifi' || type === 'ethernet') return type;
+  const aktiv = await les().catch(() => 'unknown' as const);
+  return aktiv === 'unknown' ? type : aktiv;
+}
+
 /** Over dette går opplastingen ikke gjennom Skjold Cloud (Cloudflare tar høyst 100 MB per forespørsel). */
 export const FJERN_MAKS_BYTE = 95 * 1024 * 1024;
 

@@ -1,3 +1,4 @@
+import { BackupProfil } from '../../../src/components/BackupProfil';
 import { SymbolView } from 'expo-symbols';
 import { useFarger } from '../../../src/Palett';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
@@ -40,6 +41,7 @@ const RECENT_ICON: Record<RecentSearchKind, IconName> = { text: 'search', screen
  * Filter og sortering: med søkeord gjelder de for treffene. Uten søkeord, og med noe valgt, vises tidslinjen med
  * filteret (som brikkene på Hjem gjorde før). /utforsk?filtre=1 («⋯»-menyen på Hjem) åpner arket med alle valgene.
  */
+import { useFold } from '../../../src/components/layout';
 const android = Platform.OS === 'android';
 
 export default function Search() {
@@ -66,7 +68,8 @@ export default function Search() {
   const sidebar = useSidebarLayout();
   const bottom = useBottomInset();
   const plass = useSidepanelPlass();
-  const wide = width - (ipadOppsettMulig ? 0 : plass) >= WIDE;
+  const fold = useFold();
+  const wide = fold || width - (ipadOppsettMulig ? 0 : plass) >= WIDE;
   // iPad: søket er i fullskjerm (skallet skjuler sidepanelet), med lukk-knapp ved feltet.
   // Web og Android: sidemenyen står ved siden av søket, som før.
   const ipad = ipadOppsettMulig && wide;
@@ -133,7 +136,7 @@ export default function Search() {
             onFocus={() => setFocused(true)}
             // Litt senere, så et trykk på et nylig søk rekker å komme fram før lista byttes ut.
             onBlur={() => setTimeout(() => setFocused(false), 180)}
-            placeholder={filters.searchType === 'filename' ? 'Søk i filnavn' : filters.searchType === 'description' ? 'Søk i beskrivelser' : filters.searchType === 'path' ? 'Søk i stier og mapper' : wide ? hint : 'Søk i bilder og videoer'}
+            placeholder={filters.searchType === 'filename' ? 'Søk i filnavn' : filters.searchType === 'description' ? 'Søk i beskrivelser' : filters.searchType === 'path' ? 'Søk i stier og mapper' : fold ? 'Søk i bildene dine' : wide ? hint : 'Søk i bilder og videoer'}
             placeholderTextColor={android ? '#ccc5c6' : colors.faint}
             keyboardAppearance="dark"
             returnKeyType="search"
@@ -143,8 +146,9 @@ export default function Search() {
             accessibilityLabel="Søk i bildene dine"
           />
           {q ? <Pressable onPress={() => { setQ(''); set({ q: undefined }); }} hitSlop={8} accessibilityLabel="Tøm søket"><Icon name="close" size={17} color={colors.dim} /></Pressable> : null}
-          <Pressable onPress={wide ? open : apneFiltre} hitSlop={8} style={[s.filterBtn, android && { backgroundColor: '#57332c', width: 40, height: 40, borderRadius: 22 }]} accessibilityRole="button" accessibilityLabel="Flere filtre">
+          <Pressable onPress={wide ? open : apneFiltre} hitSlop={8} style={[s.filterBtn, android && { backgroundColor: '#57332c', width: fold ? 88 : 40, height: 40, borderRadius: 22, flexDirection: 'row', gap: 5 }]} accessibilityRole="button" accessibilityLabel="Flere filtre">
             <Icon name="sliders" size={17} color={valgt ? colors.gold : android ? '#ffb4a3' : colors.text} />
+            {fold && <T size={12} color="#ffc7bb" weight="semibold">Filtre</T>}
           </Pressable>
         </View>
         {ipad ? (
@@ -157,25 +161,25 @@ export default function Search() {
       </View>
       {/* På telefoner vises bare aktive valg. Alle filtrene ligger i arket. */}
       {wide ? <Feilgrense navn="Filterbrikker" stille><FilterBrikker relevans={relevans} marg={16} onApne={() => setFilterArk(true)} /></Feilgrense> : null}
-      {wide || valgt ? (
+      {(wide && !fold) || valgt ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingTop: wide ? 0 : 10 }} keyboardShouldPersistTaps="handled">
           {!wide && erAktiv(fv) ? <Chip tonal={android} icon="sliders" label={beskrivelse(fv)} active onPress={apneFiltre} onClear={nullstillFilter} /> : null}
-          {wide || people.length ? <Chip tonal={android} icon="people" label={people.length ? people.map(personName).join(' og ') : 'Personer'} active={people.length > 0} onPress={open} onClear={() => set({ person: undefined })} /> : null}
-          {wide || filters.place ? <Chip tonal={android} icon="pin" label={filters.place ?? 'Sted'} active={Boolean(filters.place)} onPress={open} onClear={() => set({ place: undefined })} /> : null}
-          {wide || filters.camera ? <Chip tonal={android} icon="camera" label={filters.camera ?? 'Kamera'} active={Boolean(filters.camera)} onPress={open} onClear={() => set({ camera: undefined })} /> : null}
-          {wide || dateLabel ? <Chip tonal={android} icon="calendar" label={dateLabel ?? 'Dato'} active={Boolean(dateLabel)} onPress={open} onClear={() => set({ from: undefined, to: undefined })} /> : null}
-          {wide || filters.type ? <Chip tonal={android} icon="image" label={filters.type === 'video' ? 'Videoer' : filters.type === 'image' ? 'Bilder' : filters.type === 'live' ? 'Levende bilder' : 'Medier'} active={Boolean(filters.type)} onPress={open} onClear={() => set({ type: '' })} /> : null}
+          {(wide && !fold) || people.length ? <Chip tonal={android} icon="people" label={people.length ? people.map(personName).join(' og ') : 'Personer'} active={people.length > 0} onPress={open} onClear={() => set({ person: undefined })} /> : null}
+          {(wide && !fold) || filters.place ? <Chip tonal={android} icon="pin" label={filters.place ?? 'Sted'} active={Boolean(filters.place)} onPress={open} onClear={() => set({ place: undefined })} /> : null}
+          {(wide && !fold) || filters.camera ? <Chip tonal={android} icon="camera" label={filters.camera ?? 'Kamera'} active={Boolean(filters.camera)} onPress={open} onClear={() => set({ camera: undefined })} /> : null}
+          {(wide && !fold) || dateLabel ? <Chip tonal={android} icon="calendar" label={dateLabel ?? 'Dato'} active={Boolean(dateLabel)} onPress={open} onClear={() => set({ from: undefined, to: undefined })} /> : null}
+          {(wide && !fold) || filters.type ? <Chip tonal={android} icon="image" label={filters.type === 'video' ? 'Videoer' : filters.type === 'image' ? 'Bilder' : filters.type === 'live' ? 'Levende bilder' : 'Medier'} active={Boolean(filters.type)} onPress={open} onClear={() => set({ type: '' })} /> : null}
           {!wide && ekstra ? <Chip tonal={android} label="Avansert søk" active onPress={open} onClear={() => set({ favorite: false, archived: false, tag: undefined, searchType: 'smart' })} /> : null}
         </ScrollView>
       ) : null}
     </View>
   );
 
-  const plasser = contentW >= 350 ? 5 : 4;
+  const plasser = fold ? Math.max(4, Math.floor(contentW / 74)) : contentW >= 350 ? 5 : 4;
   const ansikt = Math.min(56, Math.floor(contentW / plasser) - 12);
-  const faces = ex.data?.people.slice(0, wide ? 12 : plasser) ?? [];
+  const faces = ex.data?.people.slice(0, wide && !fold ? 12 : plasser) ?? [];
   const facesRow = faces.length ? (
-    !wide ? (
+    !wide || fold ? (
       <Section title="Personer" action="Vis alle" onAction={() => router.navigate('/personer' as never)} style={{ marginTop: 12 }}>
         <View style={{ flexDirection: 'row', justifyContent: faces.length === plasser ? 'space-between' : 'flex-start', gap: 6 }}>
           {faces.map((p) => (
@@ -204,7 +208,7 @@ export default function Search() {
   const recentList = searches.length ? (
     <View>
       {searches.slice(0, wide ? 6 : alleSok ? searches.length : 3).map((r, i) => (
-        <Pressable key={`${r.label}-${i}`} onPress={() => runRecent(r)} style={(st) => [s.recentRow, st.pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={`Søk igjen: ${r.label}`}>
+        <Pressable key={`${r.label}-${i}`} onPress={() => runRecent(r)} style={(st) => [s.recentRow, fold && { backgroundColor: colors.card, borderRadius: 22, paddingHorizontal: 14, marginBottom: 4 }, st.pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={`Søk igjen: ${r.label}`}>
           {r.kind === 'person' && r.params.person && !r.params.person.includes(',') ? (
             <FaceAvatar personId={r.params.person} size={26} />
           ) : (
@@ -323,7 +327,8 @@ export default function Search() {
             {recentList && !ipad ? (
               <Section title="Nylige søk" action="Tøm" onAction={forgetSearches}>{recentList}</Section>
             ) : null}
-            {!wide ? (
+            {fold && <T weight="semibold" size={17} style={{ marginTop: 18 }}>Snarveier</T>}
+            {!wide || fold ? (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: android ? 5 : 8, marginTop: 16, ...(android && { borderRadius: 26, overflow: 'hidden' as const }) }}>
                 {shortcuts.map((x, i) => (
                   <Pressable key={x.href} onPress={() => router.navigate(x.href as never)} accessibilityRole="link"
@@ -342,7 +347,7 @@ export default function Search() {
                 </Pressable>
               ))}
             </View>}
-            <Section title="Nylige">
+            <Section title={fold ? "Nylige bilder" : "Nylige"}>
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 {recentTiles.map((x) => <RecentTile key={x.kind} label={x.label} assets={recent.data?.[x.kind] ?? []} width={Math.min(tileW, 220)} onPress={() => router.navigate(x.href as never)} />)}
               </View>
@@ -357,10 +362,10 @@ export default function Search() {
               </Section>
             ) : null}
             {ex.data?.motifs?.length ? (
-              <Section title="Motiv og farge">
+              <Section title={fold ? "Søkeforslag" : "Motiv og farge"}>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
                   {ex.data.motifs.map((t) => (
-                    <CoverTile key={t.label} cover={t.cover} title={t.label} width={wide ? 160 : 128} icon="tag"
+                    <CoverTile key={t.label} cover={t.cover} title={t.label} width={fold ? (contentW - 36) / 4 : wide ? 160 : 128} height={fold ? 80 : undefined} icon="tag"
                       onPress={() => { setQ(t.label); set({ q: t.label, searchType: 'smart' }); input.current?.blur(); }} />
                   ))}
                 </ScrollView>
@@ -370,7 +375,7 @@ export default function Search() {
               <Section title="Ting">
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
                   {ex.data.things.map((t) => (
-                    <CoverTile key={t.label} cover={t.cover} title={t.label} subtitle={`${count(t.count)} bilder`} width={wide ? 160 : 128} icon="tag" onPress={() => router.navigate(`/ting/${encodeURIComponent(t.label)}` as never)} />
+                    <CoverTile key={t.label} cover={t.cover} title={t.label} subtitle={`${count(t.count)} bilder`} width={fold ? (contentW - 36) / 4 : wide ? 160 : 128} icon="tag" onPress={() => router.navigate(`/ting/${encodeURIComponent(t.label)}` as never)} />
                   ))}
                 </ScrollView>
               </Section>
@@ -379,8 +384,8 @@ export default function Search() {
               <Section title="Stikkord">
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                   {ex.data.tags.map((t) => (
-                    <Pressable key={t.label} onPress={() => router.navigate(`/ting/${encodeURIComponent(t.label)}` as never)} style={s.tag} accessibilityRole="link">
-                      <T size={13} color={colors.accent}>#{t.label}</T>
+                    <Pressable key={t.label} onPress={() => router.navigate(`/ting/${encodeURIComponent(t.label)}` as never)} style={[s.tag, fold && { backgroundColor: '#57332c', borderWidth: 0 }]} accessibilityRole="link">
+                      <T size={13} color={fold ? "#ffc7bb" : colors.accent}>#{t.label}</T>
                       {t.count ? <T size={11} mono color={colors.faint}>{t.count}</T> : null}
                     </Pressable>
                   ))}
@@ -397,7 +402,7 @@ export default function Search() {
   return (
     <View style={{ flex: 1 }}>
       <View style={{ maxWidth: 1100, width: '100%', alignSelf: 'center', paddingTop: ipad ? 14 : 0 }}>
-        {ipad ? null : <Header title="Søk" />}
+        {ipad ? null : <Header fane title="Søk" right={sidebar ? undefined : <BackupProfil size={38} />} />}
         {searchBar}
       </View>
       {/* Feil i treffene eller tidslinjen: meldingen står her, søkefeltet og brikkene virker. Nytt søk eller filter prøver igjen. */}

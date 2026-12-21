@@ -1,6 +1,7 @@
 import { ProfilKnapp } from './ProfilMeny';
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useOpplasting } from '../backup/webOpplasting';
+import { Platform, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import Svg, { Circle, Path } from 'react-native-svg';
 import Animated, { FadeIn, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -8,7 +9,7 @@ import { api } from '../api';
 import { useBackupStatus } from '../backup/engine';
 import { statusTekst } from '../backup/nett';
 import { useFarger } from '../Palett';
-import { UserAvatar } from './SkjoldRing';
+import { MeAvatar, UserAvatar } from './SkjoldRing';
 import { Icon } from './Icon';
 import { Pressable } from './Trykk';
 
@@ -32,7 +33,26 @@ function AktivRing({ andel }: { andel: number }) {
   );
 }
 
+export function WebProfil({ size }: { size: number }) {
+  const jobb = useOpplasting();
+  if (!jobb) return <MeAvatar size={size} />;
+  const merke = Math.round(size * 0.41);
+  const farge = jobb.error ? '#ff9588' : jobb.ferdig ? '#86d09c' : blaa;
+  return <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}
+    accessibilityRole="progressbar" accessibilityLabel={jobb.error || 'Opplasting'} accessibilityValue={{ now: jobb.done, min: 0, max: jobb.total }}>
+    <UserAvatar size={size - 10} name={api.user?.name} email={api.user?.email} uri={api.user?.avatarUrl} />
+    <AktivRing andel={jobb.done / Math.max(1, jobb.total)} />
+    <View style={[s.senter, { position: 'absolute', bottom: 0, right: 0, width: merke, height: merke, borderRadius: merke, backgroundColor: farge }]}>
+      <Icon name={jobb.error ? 'info' : jobb.ferdig ? 'check' : 'upload'} size={merke * 0.72} color="#17202c" />
+    </View>
+  </View>;
+}
+
 export function BackupProfil({ size, onBackup }: { size: number; onBackup?: () => void }) {
+  return Platform.OS === 'web' ? <ProfilKnapp><WebProfil size={size} /></ProfilKnapp> : <MobilProfil size={size} onBackup={onBackup} />;
+}
+
+function MobilProfil({ size, onBackup }: { size: number; onBackup?: () => void }) {
   const b = useBackupStatus();
   const f = useFarger();
   const u = api.user;

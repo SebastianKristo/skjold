@@ -352,7 +352,6 @@ function MobilGrep({ spor, bane, maks, label, start, stopp, uiY }: {
       'worklet';
       const del = andel.value;
       if (del < 0) return;
-      rulleY.value = del * lengde.value;
       andel.value = -1;
       runOnJS(flytt)(del, true);
       runOnJS(stopp)();

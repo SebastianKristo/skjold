@@ -7,7 +7,8 @@ import { filterForskyvning, beskrivelse, erAktiv, FILTRE, SORTERINGER, sortering
 import { colors, fonts, space } from '../theme';
 import { Ark } from './Ark';
 import { Icon, type IconName } from './Icon';
-import { T } from './ui';
+import { Chip, T } from './ui';
+import { useFold } from './layout';
 
 // Filtrene og sorteringen i Søk-fanen, under søkefeltet: en rad med brikker («Alle», «Bilder», «Skjermbilder» …) som
 // kan rulles sidelengs, med sorteringen først og «Nullstill» rett etter den når noe er valgt (synlig også på telefon).
@@ -43,6 +44,14 @@ export function FilterBrikker({ marg, onApne, relevans }: { relevans?: boolean; 
     rulle.current?.scrollTo({ x: filterForskyvning(v.filter, slutt, bredde.current, marg), animated: false });
   };
   useEffect(rullTilValg, [v.filter, marg]);
+  const fold = useFold();
+  if (fold) return <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', marginHorizontal: marg, height: FILTER_H }}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 5 }}>
+      {FILTRE.filter((f, i) => i < 4 || f.id === v.filter).map(f =>
+        <Chip key={f.id} tonal label={f.navn} active={v.filter === f.id} onPress={() => settFilter(f.id)} />)}
+    </ScrollView>
+    <Brikke tekst={relevans ? 'Beste treff' : sort.kort} ikon="sort" paa={false} pil onPress={onApne} />
+  </View>;
   return (
     <View style={s.rad}>
       <ScrollView ref={rulle} onLayout={e => { bredde.current = e.nativeEvent.layout.width; rullTilValg(); }} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[s.innhold, { paddingHorizontal: marg }]}

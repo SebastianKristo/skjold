@@ -205,7 +205,7 @@ export function discoverRoutes(f: FastifyInstance, app: App) {
       where.push(/^\d{4}-\d{2}-\d{2}$/.test(q.to) ? `${LOCAL} < $${vals.length}::date + 1` : `${LOCAL} <= $${vals.length}::timestamp`);
     }
     if (q.favorites === 'true') where.push('a.is_favorite');
-    return sql.query(`SELECT a.id, a.lat, a.lon FROM assets a WHERE ${where.join(' AND ')} ORDER BY ${LOCAL} DESC LIMIT 100000`, vals);
+    return sql.query(`SELECT a.id, a.lat, a.lon, a.type, a.duration_ms, a.is_favorite, to_char(${LOCAL}, 'YYYY-MM-DD"T"HH24:MI:SS') AS taken_at FROM assets a WHERE ${where.join(' AND ')} ORDER BY ${LOCAL} DESC LIMIT 100000`, vals);
   });
 
   f.get('/api/places/:city/assets', async (req) => {

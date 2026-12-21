@@ -150,13 +150,34 @@ async function hentNative(ids: string[], j: Jobb): Promise<{ mappe: string; file
   }
 }
 
-async function delNative(ids: string[], j: Jobb, tittel: string): Promise<'delt' | 'lenke'> {
+/** Del lokale filer på Fold uten å sende dem til serveren. Android leser kopiene etter at arket lukkes. */
+export async function delLokale(filer: { uri: string; filename: string }[]) {
+  if (!modul || Platform.OS !== 'android' || !filer.length) return;
+  const FS = fs();
+  const mappe = FS.cacheDirectory + 'del/' + Date.now() + '/';
+  try {
+    await FS.makeDirectoryAsync(mappe, { intermediates: true });
+    const stier: string[] = [];
+    for (const fil of filer) {
+      const til = mappe + stier.length + '-' + encodeURIComponent(fil.filename.replace(/[^a-zA-Z0-9._-]/g, '_'));
+      await FS.copyAsync({ from: fil.uri, to: til });
+      stier.push(til);
+    }
+    await modul.delFiler(stier, filer.map(f => mimeFraNavn(f.filename) ?? '*/*'), 'Del');
+  } catch {
+    await FS.deleteAsync(mappe, { idempotent: true }).catch(() => undefined);
+    toast('Kunne ikke dele filene fra enheten.');
+  }
+}
+
+async function delNative(ids: string[], j: Jobb, tittel: string): Promise<'delt' | 'lenke' | 'skjold'> {
   const { mappe, filer } = await hentNative(ids, j);
   if (j.avbrutt) { await fs().deleteAsync(mappe, { idempotent: true }).catch(() => undefined); throw new Avbrutt(); }
   sett({ fase: 'av' });
   try {
     if (modul) {
-      await modul.delFiler(filer.map((f) => f.uri), filer.map((f) => f.mime ?? '*/*'), tittel);
+      const svar = await modul.delFiler(filer.map((f) => f.uri), filer.map((f) => f.mime ?? '*/*'), tittel) as { aktivitet?: string } | null;
+      if (svar?.aktivitet === 'no.kristo.bilder.skjolddeling') return 'skjold';
     } else if (filer.length === 1) {
       const Sharing = require('expo-sharing') as typeof import('expo-sharing');
       if (!(await Sharing.isAvailableAsync())) return 'lenke';
@@ -245,7 +266,7 @@ async function delWeb(ids: string[], j: Jobb, tittel: string): Promise<void> {
 // ---------- Inngangen ----------
 
 /** Del de valgte bildene og videoene som filer. Gir 'lenke' når filene ikke kunne deles og en lenke bør deles i stedet. */
-export async function delFiler(ids: string[]): Promise<'delt' | 'avbrutt' | 'lenke' | 'feil'> {
+export async function delFiler(ids: string[]): Promise<'delt' | 'skjold' | 'avbrutt' | 'lenke' | 'feil'> {
   if (!ids.length) return 'avbrutt';
   if (jobb) { toast('Gjør fortsatt klar forrige deling …'); return 'avbrutt'; }
   const j: Jobb = { avbrutt: false, stopp: new Set() };

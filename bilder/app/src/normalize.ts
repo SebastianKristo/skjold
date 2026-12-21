@@ -295,7 +295,11 @@ export function explore(r: Raw): Explore {
 
 export function markers(r: Raw): Marker[] {
   return list(r, 'markers')
-    .map((m: Raw) => ({ id: String(pick(m, 'id')), lat: Number(pick(m, 'lat', 'latitude')), lon: Number(pick(m, 'lon', 'lng', 'longitude')) }))
+    .map((m: Raw): Marker => ({
+      id: String(pick(m, 'id')), lat: Number(pick(m, 'lat', 'latitude')), lon: Number(pick(m, 'lon', 'lng', 'longitude')),
+      takenAt: str(pick(m, 'taken_at')) ?? undefined, durationMs: num(pick(m, 'duration_ms')),
+      type: pick(m, 'type') === 'video' ? 'video' : 'image', isFavorite: Boolean(pick(m, 'is_favorite')),
+    }))
     .filter((m) => Number.isFinite(m.lat) && Number.isFinite(m.lon));
 }
 

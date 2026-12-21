@@ -47,3 +47,7 @@ export const useSidepanelPlass = () => useContext(SidepanelPlass);
 /** Sant når sidemenyen vises (iPad, nettbrett og web): da tar skallet seg av statuslinjen. */
 export const SidebarLayout = createContext(false);
 export const useSidebarLayout = () => useContext(SidebarLayout);
+export function useFold() {
+  const sidebar = useSidebarLayout();
+  return androidOppsett && sidebar;
+}

@@ -21,7 +21,7 @@ export default function MemoriesScreen() {
         <Empty icon="sparkle" title="Ingen minner i dag" text="Her dukker høydepunkter og bilder fra samme dag tidligere år opp." />
       ) : (
         <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: bottom + 24, flexDirection: 'row', flexWrap: 'wrap', gap: 12, maxWidth: 1132 }}>
-          {q.data.map((m, i) => <MemoryCard key={`${m.title}-${i}`} m={m} index={i} width={w} height={w * 1.36} titleSize={w > 200 ? 21 : 18} />)}
+          {q.data.map((m, i) => <MemoryCard key={`${m.title}-${i}`} m={m} liste={q.data!} index={i} width={w} height={w * 1.36} titleSize={w > 200 ? 21 : 18} />)}
         </ScrollView>
       )}
     </View>

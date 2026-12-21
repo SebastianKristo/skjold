@@ -1,8 +1,8 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Image } from 'expo-image';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { Gesture } from 'react-native-gesture-handler';
-import Animated, { cancelAnimation, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { router } from 'expo-router';
 import { aktivMiniatyr, useBackupStatus, useLasterOpp } from '../backup/engine';
 import { beholdAapen, panelAndel } from '../backup/drag';
@@ -19,10 +19,9 @@ const PANEL = 132;
 const OPPLASTING_H = 227;
 export const harPanel = Platform.OS !== 'web' || androidOppsett;
 
-export function useBackupPanel(velger: boolean) {
+export function useBackupPanel(velger: boolean, toppTrykk: number) {
   const laster = useLasterOpp();
   const hoyde = laster ? OPPLASTING_H : PANEL;
-  const borte = useSharedValue(false);
   const [aapen, settAapen] = useState(false);
   const andel = useSharedValue(0);
   const start = useSharedValue({ y: 0, fra: 0 });
@@ -33,13 +32,15 @@ export function useBackupPanel(velger: boolean) {
     andel.value = withTiming(vis ? 1 : 0, { duration: vis ? 305 : 215 });
     runOnJS(settAapen)(vis);
   }, [andel]);
-  useAnimatedReaction(() => rull.value, y => {
-    if (y > 110) borte.value = true;
-    if (y <= 1 && borte.value) {
-      borte.value = false;
-      if (harPanel && laster && !aapen && !velger) bytt(true);
-    }
-  }, [laster, aapen, velger, bytt]);
+  // Bilder-fanen går alltid til minnene. Bare et bevisst nedtrekk eller
+  // trykk på backupmerket skal åpne panelet, også under opplasting.
+  const sistTrykk = useRef(toppTrykk);
+  useLayoutEffect(() => {
+    if (sistTrykk.current === toppTrykk) return;
+    sistTrykk.current = toppTrykk;
+    settAapen(false);
+    andel.value = 0;
+  }, [toppTrykk, andel]);
   const gest = useMemo(() => {
     const pan = Gesture.Pan().enabled(harPanel && !velger).maxPointers(1)
       .activeOffsetY(aapen ? [-7, 7] : 7).failOffsetX([-10, 10]);

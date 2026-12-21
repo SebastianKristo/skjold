@@ -2,6 +2,14 @@ import ExpoModulesCore
 import UIKit
 import Network
 
+private final class SkjoldAktivitet: UIActivity {
+  override var activityType: UIActivity.ActivityType? { .init("no.kristo.bilder.skjolddeling") }
+  override var activityTitle: String? { "Del med Skjold" }
+  override var activityImage: UIImage? { UIImage(systemName: "person.2") }
+  override func canPerform(withActivityItems activityItems: [Any]) -> Bool { true }
+  override func perform() { activityDidFinish(true) }
+}
+
 /// «Del» i Skjold Bilder: systemets delingsark med selve filene (bilder og videoer i appens hurtigbuffer).
 /// Med fil-adresser vises «Arkiver bilde/video», AirPlay, AirDrop, Meldinger og de andre appene, også for flere filer.
 /// expo-sharing tar bare én fil, og Share i React Native bare én adresse.
@@ -19,9 +27,9 @@ public class SkjoldDelModule: Module {
         monitor.pathUpdateHandler = nil
         monitor.cancel()
         if path.status != .satisfied { promise.resolve("NONE") }
-        else if path.usesInterfaceType(.cellular) { promise.resolve("CELLULAR") }
         else if path.usesInterfaceType(.wifi) { promise.resolve("WIFI") }
         else if path.usesInterfaceType(.wiredEthernet) { promise.resolve("ETHERNET") }
+        else if path.usesInterfaceType(.cellular) { promise.resolve("CELLULAR") }
         else { promise.resolve("UNKNOWN") }
       }
       monitor.start(queue: queue)
@@ -44,7 +52,7 @@ public class SkjoldDelModule: Module {
         promise.reject("E_INGEN_VISNING", "Fant ikke vinduet delingsarket skal vises i.")
         return
       }
-      let ark = UIActivityViewController(activityItems: filer, applicationActivities: nil)
+      let ark = UIActivityViewController(activityItems: filer, applicationActivities: [SkjoldAktivitet()])
       if let tittel { ark.title = tittel }
       // Kalles når arket lukkes (og kan kalles mer enn én gang): løs løftet bare første gang.
       var ferdig = false

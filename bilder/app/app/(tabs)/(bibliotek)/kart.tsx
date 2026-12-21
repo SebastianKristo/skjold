@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../../src/api';
 import type { Cluster } from '../../../src/cluster';
 import { useBottomInset, useMarg, useSidebarLayout } from '../../../src/components/layout';
+import { KartUtforsker } from '../../../src/components/KartUtforsker';
 import { PhotoMap } from '../../../src/components/PhotoMap';
 import { Thumb } from '../../../src/components/Thumb';
 import { ErrorView, IconButton, Loading, T } from '../../../src/components/ui';
@@ -62,6 +63,10 @@ export default function MapScreen() {
   const bottom = useBottomInset();
   const { width } = useWindowDimensions();
   const marg = useMarg();
+
+  if (Platform.OS === 'ios' && q.data && !q.error) {
+    return <KartUtforsker markers={q.data} maal={maal} sentrer={sentrer} leter={leter} />;
+  }
 
   const assets: Asset[] = (sel?.ids ?? []).map((id) => ({ id, type: 'image', takenAt: '', isFavorite: false, isArchived: false, isTrashed: false }));
   const panelW = wide ? 340 : width;

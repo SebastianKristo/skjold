@@ -9,8 +9,8 @@ import { count } from '../format';
 import { select, toast, useSelection } from '../store';
 import { colors } from '../theme';
 import type { Asset } from '../types';
-import type { IconName } from './Icon';
-import { ipadOppsettMulig, useSidebarLayout } from './layout';
+import { Icon, type IconName } from './Icon';
+import { ipadOppsettMulig, useSidebarLayout, useFold } from './layout';
 import { GlassLinje, IconButton, T } from './ui';
 import { GlassGruppe, hasLiquidGlass } from './Glass';
 import { choose } from './Dialog';
@@ -74,12 +74,13 @@ export function SelectionBar({ actions, hentAlle }: { actions: SelAction[]; hent
     });
     return () => sub.remove();
   }, [sel.active]));
+  const fold = useFold();
   if (!sel.active) return null;
   const ids = [...sel.ids];
   // iPad: en flytende rad i glass nederst (lukk, del, antall og handlingene, slett).
   if (sidebar && ipadOppsettMulig) return <ValgtFlyt ids={ids} actions={actions} bunn={insets.bottom} />;
   // Behold rutenettet på plass når handlingene kommer inn.
-  const ark = Platform.OS !== 'web';
+  const ark = fold || Platform.OS !== 'web';
   const kompakt = Platform.OS === 'android';
   return (
     <>
@@ -98,7 +99,7 @@ export function SelectionBar({ actions, hentAlle }: { actions: SelAction[]; hent
           ))}
         </View>
       </GlassLinje.Provider>
-      {ark ? <ValgtArk ids={ids} actions={actions} /> : null}
+      {fold ? <FoldHandlinger ids={ids} actions={actions} bunn={insets.bottom} /> : ark ? <ValgtArk ids={ids} actions={actions} /> : null}
     </>
   );
 }
@@ -131,6 +132,27 @@ function ValgtFlyt({ ids, actions, bunn }: { ids: string[]; actions: SelAction[]
       </GlassGruppe>
     </View>
   );
+}
+
+function FoldHandlinger({ ids, actions, bunn }: { ids: string[]; actions: SelAction[]; bunn: number }) {
+  const direkte = ['share', 'heart', 'album', 'trash'].flatMap(ikon => actions.filter(a => a.icon === ikon));
+  const flere = actions.filter(a => !direkte.includes(a));
+  const mer: SelAction = { label: 'Mer', icon: 'more', run: async () => {
+    const svar = await choose('Flere valg', flere.map(a => ({ value: a.label, label: a.label, icon: a.icon })));
+    await flere.find(a => a.label === svar)?.run(ids);
+  }};
+  return <View style={[s.flyt, { bottom: bunn + 14 }]} pointerEvents="box-none">
+    <View style={{ backgroundColor: '#393539', borderRadius: 38, padding: 7, flexDirection: 'row', maxWidth: '96%', elevation: 8 }}>
+      {[...direkte, ...(flere.length ? [mer] : [])].map(a => {
+        const farge = a.icon === 'share' ? '#48180d' : a.danger ? '#ffb4ad' : '#fff';
+        return <Pressable key={a.label} accessibilityRole="button" accessibilityLabel={a.label} disabled={!ids.length}
+          onPress={() => void a.run(ids)} style={{ width: 86, flexShrink: 1, gap: 4, height: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 30, opacity: ids.length ? 1 : 0.55, backgroundColor: a.icon === 'share' ? '#ffb49f' : 'transparent' }}>
+          <Icon name={a.icon === 'album' ? 'plus' : a.icon} size={22} color={farge} />
+          <T size={11} weight="semibold" numberOfLines={1} color={farge}>{a.icon === 'album' ? 'Legg til' : a.label}</T>
+        </Pressable>;
+      })}
+    </View>
+  </View>;
 }
 
 const s = StyleSheet.create({

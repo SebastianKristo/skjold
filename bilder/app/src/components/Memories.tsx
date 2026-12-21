@@ -1,7 +1,7 @@
 import { useRef, useState, type ComponentRef } from 'react';
 import { Platform, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { Pressable } from './Trykk';
-import { router } from 'expo-router';
+import { MinneSpiller } from './MinneSpiller';
 import { LinearGradientFallback } from './Gradient';
 import { api } from '../api';
 import Svg, { Path } from 'react-native-svg';
@@ -40,7 +40,8 @@ export function memoryTitle(m: Memory) {
 }
 
 /** Et stort minnekort. Brukes i tidslinjen og på Minner-siden. */
-export function MemoryCard({ m, index, width, height, titleSize = 17 }: { m: Memory; index: number; width: number; height: number; titleSize?: number }) {
+export function MemoryCard({ m, liste, index, width, height, titleSize = 17 }: { m: Memory; liste: Memory[]; index: number; width: number; height: number; titleSize?: number }) {
+  const [spill, start] = useState<Memory[] | null>(null);
   const cover = m.assets.find((a) => a.isFavorite) ?? m.assets[0];
   if (!cover) return null;
   const years = m.yearsAgo;
@@ -48,8 +49,9 @@ export function MemoryCard({ m, index, width, height, titleSize = 17 }: { m: Mem
   const subtitle = years ? (years === 1 ? 'For ett år siden' : `For ${years} år siden`) : m.subtitle;
   const size = Math.min(titleSize, width * 0.079);
   return (
+    <>
     <Pressable
-      onPress={() => router.push(`/minne/${index}` as never)}
+      onPress={() => start(liste)}
       style={(st) => [s.card, { width, height }, st.pressed && { opacity: 0.82, transform: [{ scale: 0.98 }] }]}
       accessibilityRole="button"
       accessibilityLabel={`Minne: ${memoryTitle(m)}, ${m.assets.length} ${m.assets.length === 1 ? 'bilde' : 'bilder'}`}
@@ -64,6 +66,8 @@ export function MemoryCard({ m, index, width, height, titleSize = 17 }: { m: Mem
         {subtitle ? <T size={size} weight="bold" numberOfLines={2} style={s.caption} color="#fff">{subtitle}</T> : null}
       </View>
     </Pressable>
+    {spill && <MinneSpiller liste={spill} start={spill.length === 1 ? 0 : index} lukk={() => start(null)} />}
+    </>
   );
 }
 
@@ -108,7 +112,7 @@ export function Memories() {
         onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => setX(e.nativeEvent.contentOffset.x)}
         scrollEventThrottle={32}
       >
-        {list.map((m, i) => <MemoryCard key={`${m.title}-${i}`} m={m} index={i} width={size.w} height={size.h} titleSize={wide ? 19 : 17} />)}
+        {list.map((m, i) => <MemoryCard key={`${m.title}-${i}`} m={m} liste={list} index={i} width={size.w} height={size.h} titleSize={wide ? 19 : 17} />)}
       </ScrollView>
       {showArrows && canLeft ? (
         <Pressable onPress={() => scrollBy(-1)} style={[s.arrow, { left: space.sm, top: space.xs + size.h / 2 - 20 }]} accessibilityRole="button" accessibilityLabel="Forrige minner">

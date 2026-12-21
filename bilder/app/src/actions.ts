@@ -92,7 +92,11 @@ export async function shareUrl(url: string, title = 'Skjold Bilder') {
  * «Del»: arket med «Del med en person» øverst (e-post) og delingen av filene og lenken under (components/DelArk.tsx).
  */
 export function shareAssets(ids: string[]) {
-  if (ids.length) apneDelArk({ ids });
+  if (!ids.length) return;
+  if (Platform.OS !== 'ios') return apneDelArk({ ids });
+  void delFiler(ids).then(svar => {
+    if (svar === 'skjold' || svar === 'lenke' || svar === 'feil') apneDelArk({ ids });
+  });
 }
 
 /**
@@ -100,7 +104,9 @@ export function shareAssets(ids: string[]) {
  * Meldinger …), se delFiler.ts. Eldre bygg uten delingsmodulen deler flere bilder som lenke, slik som før.
  */
 export async function sendFiler(ids: string[]) {
-  if ((await delFiler(ids)) === 'lenke') await shareLink(ids);
+  const svar = await delFiler(ids);
+  if (svar === 'skjold') apneDelArk({ ids });
+  else if (svar === 'lenke') await shareLink(ids);
 }
 
 /** «Del lenke»: en delt lenke til bildene (åpnes i nettleseren, uten konto). */

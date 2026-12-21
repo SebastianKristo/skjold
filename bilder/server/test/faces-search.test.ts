@@ -191,6 +191,9 @@ describe('ML-flyten, personer, utforsk og søk', () => {
 
     const all = (await t.api('GET', '/api/map/markers')).json;
     expect(all).toHaveLength(6);
+    expect(all[0].taken_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(all[0]).toHaveProperty('duration_ms');
+    expect(all[0]).toHaveProperty('type');
     // Bare Vestlandet (Stavanger).
     const west = (await t.api('GET', '/api/map/markers?bbox=4,58,7,60')).json;
     expect(west).toHaveLength(3);

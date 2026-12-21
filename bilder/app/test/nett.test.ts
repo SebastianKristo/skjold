@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ventetekst, adresseTekst, bufferNokkel, debounce, erLokalUrl, FJERN_MAKS_BYTE, hindring, kandidater, nettvakt, opplastingsAdresse, skalTilbyBackup, statusTekst,
+  aktivTransport, ventetekst, adresseTekst, bufferNokkel, debounce, erLokalUrl, FJERN_MAKS_BYTE, hindring, kandidater, nettvakt, opplastingsAdresse, skalTilbyBackup, statusTekst,
   tilServerAdresse, velgLokal, ventPaLokal, type Vilkar,
 } from '../src/backup/nett.ts';
 
@@ -148,4 +148,12 @@ test('Wi-Fi-venting forklarer hvilken tilkobling som er aktiv', () => {
   assert.match(ventetekst('Venter på Wi-Fi', 'unknown'), /Kan ikke bekrefte/);
   assert.doesNotMatch(ventetekst('Venter på Wi-Fi', 'wifi'), /Venter/);
   assert.equal(ventetekst('Venter på lading', 'wifi'), 'Venter på lading');
+});
+
+test('Aktiv Wi-Fi-rute vinner over mobilnett, men frakobling og rent mobilnett respekteres', async () => {
+  assert.equal(await aktivTransport('cellular', async () => 'wifi'), 'wifi');
+  assert.equal(await aktivTransport('other', async () => 'wifi'), 'wifi');
+  assert.equal(await aktivTransport('none', async () => 'wifi'), 'none');
+  assert.equal(await aktivTransport('cellular', async () => 'cellular'), 'cellular');
+  assert.equal(await aktivTransport('cellular', async () => { throw new Error(); }), 'cellular');
 });
