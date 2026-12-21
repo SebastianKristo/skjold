@@ -1,3 +1,4 @@
+import { nyDemo } from '../../../drive/app/src/core/demo';
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { DriveClient, normalizeUrl, type Me } from './drive';
@@ -36,7 +37,7 @@ class Api {
   private listeners = new Set<Listener>();
 
   get serverUrl() { return this.client.base; }
-  get loggedIn() { return Boolean(this.client.base && this.client.token); }
+  get loggedIn() { return !!this.demo || Boolean(this.client.base && this.client.token); }
 
   subscribe(fn: Listener) { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
   private emit() { this.listeners.forEach((l) => l()); }
@@ -74,7 +75,28 @@ class Api {
     await this.saveSession(url, r.token, r.user);
   }
 
+  demo?: Map<string,{rader:string[];sider:string[];tekst:string}>;
+  private original?: DriveClient;
+  startDemo() {
+    if (!this.ready || this.loggedIn) return;
+    const {user,lokal}=nyDemo(true);
+    this.original=this.client;
+    this.demo=new Map();
+    this.client=new DriveClient({fetch:lokal});
+    this.client.base='https://demo.invalid';
+    this.user=user;
+    this.changed();
+  }
+
   async logout() {
+    if (this.original) {
+      this.client=this.original;
+      this.original=undefined;
+      this.demo=undefined;
+      this.user=null;
+      this.changed();
+      return;
+    }
     try { if (this.loggedIn) await this.client.logout(); } catch { /* uansett */ }
     this.client.token = '';
     this.user = null;

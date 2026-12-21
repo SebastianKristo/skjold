@@ -84,7 +84,7 @@ export function adresseTekst(lokal: string | null, serverUrl: string): string {
   const h = vert(serverUrl);
   if (!h) return 'Ingen server';
   if (erLokalUrl(serverUrl)) return `Lokalt: ${h}`;
-  return h.endsWith('skjold-lab.com') ? 'Via Skjold Cloud' : `Via ${h}`;
+  return `Via ${h}`;
 }
 
 export interface Vilkar {

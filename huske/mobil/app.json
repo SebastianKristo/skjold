@@ -20,7 +20,9 @@
         "backgroundColor": "#FBF6F0"
       }
     },
+    "extra": { "domeneGruppe": "23A28PYU2U.no.kristo.skjold.installasjon" },
     "plugins": [
+      "../../sdk/android-login/withPasskey.js",
       "expo-notifications",
       "expo-font",
       "expo-secure-store",

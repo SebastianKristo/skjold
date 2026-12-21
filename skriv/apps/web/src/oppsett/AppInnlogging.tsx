@@ -1,3 +1,4 @@
+import { hentCloud } from './DemoMeny.jsx';
 // Innloggingen i iPhone- og iPad-appen, i den felles Skjold-malen (Onboarding.jsx):
 // «Logg inn med Skjold» først. Skjold Cloud finner Skriv-serveren på kontoen (finnTjeneste.ts), så logger appen inn
 // på den serveren med Skjold (engangskode til skjoldskriv://innlogget). Ellers skriver brukeren adressen selv.
@@ -67,7 +68,7 @@ export function AppInnlogging({ mode, error, onDone }: Props) {
   // Uten adresse: Skjold Cloud sender appen tilbake med serveren på kontoen (eller lar brukeren velge).
   const finnMedSkjold = (metode = 'passkey') => kjør('skjold', async () => {
     const state = nyState();
-    const svar = await åpneOgVent(finnTjenesteUrl({ tjeneste: 'skriv', redirectUri: finnRedirect(APP_SKJEMA), state, metode }), 'finn', state);
+    const svar = await åpneOgVent(finnTjenesteUrl({ cloud: await hentCloud(), tjeneste: 'skriv', redirectUri: finnRedirect(APP_SKJEMA), state, metode }), 'finn', state);
     const r = tolkFinnSvar(svar, state);
     if (r.type === 'avbrutt') throw Object.assign(new Error('Avbrutt'), { avbrutt: true });
     if (r.type === 'ingen') { setSkjerm('egen'); throw new Error(ingenMelding('Skjold Skriv-server')); }

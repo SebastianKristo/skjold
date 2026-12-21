@@ -84,6 +84,7 @@ targets:
     info:
       path: Torden/Info.plist
       properties:
+        SkjoldDomeneGruppe: "$(AppIdentifierPrefix)no.kristo.skjold.installasjon"
         CFBundleDevelopmentRegion: nb
         ITSAppUsesNonExemptEncryption: false
         CADisableMinimumFrameDurationOnPhone: true

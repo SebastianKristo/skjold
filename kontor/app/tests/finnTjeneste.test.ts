@@ -7,8 +7,8 @@ const R = finnRedirect('skjolddokument');
 describe('finnTjeneste', () => {
   it('bygger adressen til /finn-tjeneste', () => {
     expect(R).toBe('skjolddokument://finn');
-    expect(finnTjenesteUrl({ tjeneste: 'drive', redirectUri: R, state: 'a b+c' }))
-      .toBe('https://hjem.skjold-lab.com/finn-tjeneste?tjeneste=drive&redirect_uri=skjolddokument%3A%2F%2Ffinn&state=a%20b%2Bc');
+    expect(finnTjenesteUrl({ cloud: 'https://hjem.eksempel.no', tjeneste: 'drive', redirectUri: R, state: 'a b+c' }))
+      .toBe('https://hjem.eksempel.no/finn-tjeneste?tjeneste=drive&redirect_uri=skjolddokument%3A%2F%2Ffinn&state=a%20b%2Bc');
     expect(finnTjenesteUrl({ tjeneste: 'bilder', redirectUri: 'skjoldbilder://finn', state: 's', cloud: 'https://sky.eksempel.no/' }))
       .toBe('https://sky.eksempel.no/finn-tjeneste?tjeneste=bilder&redirect_uri=skjoldbilder%3A%2F%2Ffinn&state=s');
   });

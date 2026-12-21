@@ -1,5 +1,6 @@
 package no.kristo.skjold.torden.ui
 
+import no.kristo.skjold.login.Domene
 import androidx.compose.foundation.layout.BoxWithConstraints
 import android.content.Intent
 import android.net.Uri
@@ -323,6 +324,9 @@ fun InnloggingSkjerm() {
                                 if (o?.skjold == true) {
                                     SkjoldKnapp("Logg inn med Skjold", laster = skjoldJobb != null) { skjoldTrykk() }
                                 FjordValg { startSkjold(steg == Tilstand.SERVER, it) }
+                                androidx.compose.material3.TextButton(onClick = {
+                                    Domene.velg(kontekst as? android.app.Activity, Domene.hent(kontekst)) { }
+                                }) { Text("Endre Skjold-domene") }
                                     Text("eller med brukernavn og passord", style = sora(13.sp, farge = T.svak))
                                 }
                                 Felt(Icons.Filled.Person, "Brukernavn", brukernavn, { brukernavn = it }, feil != null) { fortsett() }
@@ -331,6 +335,9 @@ fun InnloggingSkjerm() {
                             else -> {
                                 SkjoldKnapp("Logg inn med Skjold", laster = skjoldJobb != null) { skjoldTrykk() }
                                 FjordValg { startSkjold(steg == Tilstand.SERVER, it) }
+                                androidx.compose.material3.TextButton(onClick = {
+                                    Domene.velg(kontekst as? android.app.Activity, Domene.hent(kontekst)) { }
+                                }) { Text("Endre Skjold-domene") }
                                 Text("eller med serveradresse", style = sora(13.sp, farge = T.svak))
                                 Felt(Icons.Filled.Home, "Serveradresse", adresse, { adresse = it }, feil != null, tastatur = KeyboardType.Uri) { fortsett() }
                                 Row(Modifier.fillMaxWidth().trykk { avansert = !avansert }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

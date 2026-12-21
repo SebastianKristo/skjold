@@ -1,3 +1,4 @@
+import { beOmKonto, endreDomene } from './Installasjon'
 import { NativeTabs } from 'expo-router/native-tabs'
 import { usePathname } from 'expo-router'
 import { feedback } from './feedback'
@@ -212,11 +213,11 @@ function readPlan() {
   }
 }
 let queue = Promise.resolve()
-function Planner() {
+function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
   const vindu = useWindowDimensions()
   const brett = fjordBrett(vindu.width, vindu.height, vindu.fontScale)
   const safe = useSafeAreaInsets()
-  const [stored, set] = useState(readPlan)
+  const [stored, set] = useState<ReturnType<typeof readPlan>>(() => demo ? {...initial(dateKey(new Date())),setupDone:true,calendarDisabled:true} : readPlan())
   const [today, setToday] = useState(dateKey(new Date()))
   const [day, pick] = useState(today)
   const path = usePathname()
@@ -241,8 +242,8 @@ function Planner() {
   const [error, warn] = useState('')
   const [notice, notify] = useState('')
   const [refresh, wake] = useState(0)
-  const huske = useAccount('huske', refresh)
-  const calendar = useCalendar(day, refresh, huske.connection, !huske.busy && !!stored, !!stored?.calendarDisabled)
+  const huske = useAccount('huske', refresh, demo)
+  const calendar = useCalendar(day, refresh, huske.connection, !huske.busy && !!stored, !!stored?.calendarDisabled, demo)
   const [calendarSetup, setCalendarSetup] = useState(false)
   const account = calendarSetup ? calendar : huske
   const [accountOpen, showAccount] = useState(false)
@@ -255,7 +256,7 @@ function Planner() {
       if (!stored.setupDone && !huske.connection) showAccount(true)
     }
   }, [huske.busy, stored, started, huske.connection])
-  const cloud = useHuskeSync(huske.connection, huske.busy, stored, set, refresh, !!draft || adding || !!confirm)
+  const cloud = useHuskeSync(huske.connection, demo || huske.busy, stored, set, refresh, !!draft || adding || !!confirm)
   useEffect(() => {
     if (cloud.switching) {
       select('')
@@ -271,7 +272,7 @@ function Planner() {
     set,
     refresh,
     !!draft || adding || !!confirm,
-    !calendar.busy && !huske.busy && !cloud.switching
+    !demo && !calendar.busy && !huske.busy && !cloud.switching
   )
   const latestSync = React.useRef('')
   useEffect(() => {
@@ -348,7 +349,7 @@ function Planner() {
     }
   }, [today, day])
   useEffect(() => {
-    if (!stored || calendar.busy || huske.busy || cloud.switching) return
+    if (demo || !stored || calendar.busy || huske.busy || cloud.switching) return
     queue = queue
       .then(() => sync({ ...stored, tasks: visible(stored, bridge.owner) }))
       .then(() => notify(''))
@@ -394,6 +395,7 @@ function Planner() {
     warn('')
   }
   function commit(next: Data) {
+    if (demo) { set(next); close(); return true }
     try {
       const latest = read()
       if (latest?.mirror && latest.mirror.owner === data.mirror?.owner &&
@@ -446,7 +448,7 @@ function Planner() {
       return warn('Kontroller tittel, dato og tid. Varsler og kalender krever både dato og tid.')
     if (t.link && !t.link.conflict && (t.title.trim().length > 200 || /[\r\n]/.test(t.title)))
       return warn('Kalender støtter én linje med inntil 200 tegn.')
-    if (t.alert && !t.done) {
+    if (!demo && t.alert && !t.done) {
       if (when(t).getTime() <= Date.now())
         return warn('Velg et tidspunkt frem i tid eller slå av varselet.')
       try {
@@ -494,6 +496,7 @@ function Planner() {
     addressChange('')
   }
   function openProfile(forCalendar = false) {
+    if (demo) return Alert.alert("Demo", "Avslutt demoen for å koble til en konto.")
     wake(v => v + 1)
     setCalendarSetup(forCalendar)
     addressChange('')
@@ -1284,6 +1287,9 @@ function Planner() {
                     >
                       <T c={gold}>{advanced ? 'Finn server automatisk' : 'Avanserte valg'}</T>
                     </Btn>
+                    {chip('Prøv demo', () => bytt(true))}
+                    {chip('Be om konto', beOmKonto)}
+                    {chip('Endre Skjold-domene', endreDomene)}
                     {chip(calendarSetup ? 'Tilbake til Huske' : 'Bruk Huske lokalt', finishSetup)}
                   </>
                 )}
@@ -1567,10 +1573,12 @@ function Planner() {
   )
 }
 export default function App() {
+  const [demo, bytt] = useState(false)
   const [ready, failed] = useFonts({ Sora_400Regular, Sora_600SemiBold, IBMPlexMono_500Medium })
   return (
     <SafeAreaProvider style={{ backgroundColor: bg }}>
-      {(ready || failed) && <Planner />}
+      {demo && <View style={{ paddingTop: 50, alignItems: "center" }}>{chip("Avslutt demo", () => bytt(false))}</View>}
+      {(ready || failed) && <Planner key={String(demo)} demo={demo} bytt={bytt} />}
     </SafeAreaProvider>
   )
 }

@@ -138,7 +138,9 @@ import { openChannel } from './sync';
 import * as GEN from '../../../deploy/generators.js';
 import { visAlleSkrivNyheter } from './nyheter/skriv';
 const LSK = 'kobling-demo-v1';
+const isolertDemo = new URLSearchParams(location.search).get('demo') === '1';
 const SAVED = (() => {
+  if (isolertDemo) return null;
   try {
     return JSON.parse(localStorage.getItem(LSK) || 'null');
   } catch (e) {
@@ -402,6 +404,7 @@ export default class Component extends DCLogic {
       });
     if (this._server) return this._server.mount();
     try {
+      if (isolertDemo) return;
       this.bc = openChannel('workspace');
       this.bc.onmessage = e => {
         const m = e.data;
@@ -468,7 +471,7 @@ export default class Component extends DCLogic {
         try {
           const o = {};
           K.forEach(k => (o[k] = this.state[k]));
-          localStorage.setItem(this._server ? this._server.lsKey : LSK, JSON.stringify(o));
+          if (!isolertDemo) localStorage.setItem(this._server ? this._server.lsKey : LSK, JSON.stringify(o));
         } catch (e) {}
       }, 400);
     }
@@ -2531,7 +2534,7 @@ export default class Component extends DCLogic {
       if (!EMAIL_RE.test(m.user)) return fail('Skriv inn SMTP-brukernavnet fra Proton (adressen din).');
       if (PROTON_FREE.test(m.user))
         return fail(
-          'Proton gir bare SMTP-token for adresser på eget domene. Bruk en adresse som …@kristo.no, eller velg Proton Bridge.'
+          'Proton gir bare SMTP-token for adresser på eget domene. Bruk en adresse som …@eksempel.no, eller velg Proton Bridge.'
         );
       if (!m.pass) return fail('Lim inn SMTP-tokenet fra Proton.');
     } else {
@@ -2591,7 +2594,7 @@ export default class Component extends DCLogic {
   resetDemo = () => {
     if (!window.confirm('Tilbakestille all demodata i denne nettleseren?')) return;
     try {
-      localStorage.removeItem(LSK);
+      if (!isolertDemo) localStorage.removeItem(LSK);
     } catch (e) {}
     location.reload();
   };

@@ -1,3 +1,4 @@
+import { DemoFil } from '../src/DemoMeny';
 import { useEffect, useMemo, useReducer, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, BackHandler, Dimensions, Keyboard, Linking, Platform, Share, View, useWindowDimensions } from 'react-native';
 import { Toning, useBeholdt, ut, VARIGHET } from '../src/bevegelse';
@@ -65,6 +66,11 @@ import { BRYTER_AUTOLAGRE } from '../src/logikk/redigering';
  * fil («Bare på denne enheten») lagres på enheten når du lukker, og slettes så på serveren.
  */
 export default function Rediger() {
+  const p=useLocalSearchParams<{id?:string;navn?:string}>();
+  if (api.demo) return <DemoFil id={p.id || ''} navn={p.navn || ''} />;
+  return <ServerRedigering />;
+}
+function ServerRedigering() {
   const p = useLocalSearchParams<{ url?: string; navn?: string; id?: string; storrelse?: string; midlertidig?: string }>();
   const inn = useSafeAreaInsets();
   const { width: bredde, height: høyde } = useWindowDimensions();

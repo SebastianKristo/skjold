@@ -1,5 +1,8 @@
 # Skjold – overlevering til en ny KI-assistent
 
+**Hovedregel for selvhosting** Hver installasjon skal bruke egne kontoer, egne data og eget domene. Ingen standardkobling til utviklerens sky. Se [selvhosting og kontosøknader](docs/SELVHOSTING.md).
+
+
 Denne fila er for deg som tar over koding og design i Skjold Lab (for eksempel ChatGPT eller Codex).
 Den samler det du må vite: hva som finnes, hva eieren har bestemt, hvordan vi jobber, og hva som står igjen.
 Les også [CLAUDE.md](CLAUDE.md). Den har tabellen over alle mappene, og reglene der gjelder for deg også.

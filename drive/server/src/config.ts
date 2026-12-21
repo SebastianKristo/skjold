@@ -28,7 +28,7 @@ export interface AppConfig {
     /** Redirect-URI-ene appene bruker (registreres hos Skjold Cloud ved kobling). */
     appRedirectUris: string[];
   };
-  /** Skjold Cloud (SKJOLD_CLOUD_URL). Standard er OIDC-utstederen, altså https://hjem.skjold-lab.com. */
+  /** Skjold Cloud (SKJOLD_CLOUD_URL). Standard er den konfigurerte OIDC-utstederen. */
   cloudUrl: string;
   /** Koblingsnøkkelen fra Skjold Cloud (SKJOLD_CLOUD_KEY). Med den kobler serveren seg til selv. */
   cloudKey?: string;
@@ -124,7 +124,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const filesDir = resolve(env.FILES_DIR ?? '/filer');
   mkdirSync(dataDir, { recursive: true });
   mkdirSync(filesDir, { recursive: true });
-  const issuer = trimSlash(env.OIDC_ISSUER || 'https://hjem.skjold-lab.com');
+  const issuer = trimSlash(env.OIDC_ISSUER || env.SKJOLD_CLOUD_URL || '');
   return {
     port: Number(env.PORT ?? 8484),
     host: env.HOST ?? '0.0.0.0',

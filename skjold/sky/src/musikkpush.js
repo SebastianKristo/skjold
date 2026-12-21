@@ -1,6 +1,6 @@
 // Varslet åpner bare en forespørsel. Konto, sted, tall og tilgangsnøkler blir aldri lagt i varselet.
 const emne = "no.kristo.skjold.musikk";
-const tekst = { title: "Godkjenn innlogging", body: "Trykk for å se forespørselen i Skjold Musikk." };
+const innlogging = { title: "Godkjenn innlogging", body: "Trykk for å se forespørselen i Skjold Musikk." };
 const utf8 = new TextEncoder();
 const kod = bytes => btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 const felt = o => kod(utf8.encode(JSON.stringify(o)));
@@ -40,9 +40,10 @@ async function tilgang(env, type, hent) {
   return verdi;
 }
 
-export async function sendPush(env, p, rid, ut, hent = fetch) {
+export async function sendPush(env, p, rid, ut, hent = fetch, soknad = false) {
   if (!gyldigPush(p) || !sattOpp(env, p.type)) return "av";
-  const apple = p.type === "ios", data = { skjoldRid: rid };
+  const apple = p.type === "ios", data = soknad ? { skjoldSoknad: rid } : { skjoldRid: rid };
+  const tekst = soknad ? { title: "Ny kontosøknad", body: "Åpne Administrasjon i Skjold Cloud for å behandle søknaden." } : innlogging;
   const auth = await tilgang(env, p.type, hent);
   const ttl = ut - Math.floor(Date.now() / 1000);
   if (ttl <= 0) return "utlopt";

@@ -20,7 +20,7 @@ export interface AppConfig {
   hostPort?: number;
   /** Koblingsnøkkelen fra Skjold Cloud (`skk_…`). Med den kobler serveren seg til av seg selv. */
   cloudKey?: string;
-  /** Adressen til Skjold Cloud (standard https://hjem.skjold-lab.com). */
+  /** Adressen til Skjold Cloud (SKJOLD_CLOUD_URL). */
   cloudUrl?: string;
   /** Navnet tunnelen får i Skjold Cloud («false» slår av ekstern adresse). */
   cloudRemote?: string;

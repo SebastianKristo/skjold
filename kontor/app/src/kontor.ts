@@ -82,6 +82,10 @@ export async function mappe(sti: string): Promise<Entry[]> {
  * Kontor-side), på web i en ny fane. Engangslenken varer i to minutter og kan brukes én gang.
  */
 export async function åpne(e: Pick<Entry, 'id'> & { name?: string; size?: number }, valg: { erstatt?: boolean; midlertidig?: boolean } = {}) {
+  if (api.demo) {
+    router.push({pathname:'/rediger',params:{id:e.id,navn:e.name ?? ''}});
+    return;
+  }
   const { url } = await api.client.req<{ url: string }>('/api/kontor/lenke', { method: 'POST', body: { id: e.id } });
   if (Platform.OS === 'web') {
     window.open(url, '_blank', 'noopener');

@@ -5,7 +5,7 @@ import { switchRoom, useRooms } from './phone';
 import { go, showToast, everyVisible } from '../lib/store';
 import {
   aktivEnhet, hjem, hjemErr, hjemState, loadEnheter, loadSteder, loginUrl, rolleMerke, sameOrigin, selectSted, setSkyUrl, styrUtenHjem, tofaMangler,
-  SKY_DEFAULT, skyUrl, stedId, stedNavn, steder, utenHjem, type Enhet, type Sted
+  skyUrl, stedId, stedNavn, steder, utenHjem, type Enhet, type Sted
 } from '../lib/hjem';
 import { Deling, FlyttArk, produktNavn, UtenHjemKort } from './hjemdeling';
 
@@ -104,7 +104,7 @@ export function StederPanel({ utenAdresse = false }: { utenAdresse?: boolean }) 
       {!sameOrigin.value && !utenAdresse && <div style={box}>
         <span style="font-size:15px;font-weight:600">Skjold-hjem</span>
         <p style="margin:0;font-size:12px;color:#a9a9a3;line-height:1.5">Steder samler Skjold-enheter på flere adresser (Hjem, Hytta …). Når en enhet ikke svarer på nettet du er på, går trafikken via skyen.</p>
-        <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:#8b8b86">Sky-adresse<input value={url} onInput={(e) => setUrl(e.currentTarget.value)} placeholder={SKY_DEFAULT} style={fld} autoCapitalize="off" spellcheck={false} /></label>
+        <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:#8b8b86">Sky-adresse<input value={url} onInput={(e) => setUrl(e.currentTarget.value)} placeholder="https://hjem.eksempel.no" style={fld} autoCapitalize="off" spellcheck={false} /></label>
         <div class="row gap10">
           <button onClick={() => { setSkyUrl(url); void loadSteder(); }} style={BTN()}>Lagre og hent</button>
           {st === 'login' && <a href={loginUrl()} target="_blank" rel="noreferrer" style={`align-self:center;font-size:13px;color:${A}`}>Logg inn på Skjold-hjem ↗</a>}
@@ -238,7 +238,7 @@ export function SkyPanel() {
           <span style="font-size:12px;color:#a9a9a3;line-height:1.5">{st?.erHoved ? 'Denne enheten er stedets hovedenhet' : 'Denne enheten er med i stedet'}{st?.aktivHoved ? ` · kontaktpunkt nå: ${st.aktivHoved}` : ''}.</span>
           <div class="row gap10"><button disabled={busy} onClick={() => { if (confirm('Koble enheten fra Skjold-hjem?')) void send(api.skyKobleFra); }} style={BTN('#4a2420', '#e05a4a')}>Koble fra</button></div>
         </> : <>
-          <p style="margin:0;font-size:12px;color:#a9a9a3;line-height:1.5">Lag en kode i appen eller på {SKY_DEFAULT.replace(/^https?:\/\//, '')} under Innstillinger → Steder → «Legg til enhet», og tast den inn her.</p>
+          <p style="margin:0;font-size:12px;color:#a9a9a3;line-height:1.5">Lag en kode i appen eller i din egen Skjold Cloud under Innstillinger → Steder → «Legg til enhet», og tast den inn her.</p>
           <div class="row gap10">
             <input value={kode} onInput={(e) => setKode(e.currentTarget.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))} placeholder="K7Q2XM" aria-label="Koblingskode" data-testid="sky-kode" style={`${fld};${MONO};font-size:18px;letter-spacing:.2em;text-transform:uppercase`} autoCapitalize="characters" spellcheck={false} />
             <button disabled={busy || kode.length !== 6} onClick={() => void send(() => api.skyKobl(kode))} style={PRIMARY}>Koble til</button>
@@ -260,8 +260,8 @@ export function SkyAdresse() {
   return (
     <div style={box}>
       <span style="font-size:14px;font-weight:600">Sky-adresse</span>
-      <span style="font-size:12px;color:#a9a9a3;line-height:1.5">Endres bare hvis du kjører din egen Skjold-sky. Standard er {SKY_DEFAULT.replace(/^https?:\/\//, '')}.</span>
-      <div class="row gap10"><input value={url} onInput={(e) => setUrl(e.currentTarget.value)} placeholder={SKY_DEFAULT} style={fld} autoCapitalize="off" spellcheck={false} /><button onClick={() => { setSkyUrl(url); void loadSteder(); showToast('Lagret'); }} style={BTN()}>Lagre</button></div>
+      <span style="font-size:12px;color:#a9a9a3;line-height:1.5">Skriv adressen til din egen Skjold Cloud.</span>
+      <div class="row gap10"><input value={url} onInput={(e) => setUrl(e.currentTarget.value)} placeholder="https://hjem.eksempel.no" style={fld} autoCapitalize="off" spellcheck={false} /><button onClick={() => { setSkyUrl(url); void loadSteder(); showToast('Lagret'); }} style={BTN()}>Lagre</button></div>
     </div>);
 }
 

@@ -10,6 +10,18 @@
         <intent>
             <action android:name="android.support.customtabs.action.CustomTabsService" />
         </intent>
+        <package android:name="no.kristo.skjold.bilder"/>
+        <package android:name="no.kristo.skjold.drive"/>
+        <package android:name="no.kristo.skjold.musikk"/>
+        <package android:name="no.kristo.skjold.dokument"/>
+        <package android:name="no.kristo.skjold.regneark"/>
+        <package android:name="no.kristo.skjold.presentasjon"/>
+        <package android:name="no.kristo.skjold.kontor"/>
+        <package android:name="no.kristo.skjold.huske.mobil"/>
+        <package android:name="no.kristo.skjold.media"/>
+        <package android:name="no.kristo.skjold.torden"/>
+        <package android:name="no.kristo.skjold.notat"/>
+        <package android:name="no.kristo.skjold.skriv"/>
     </queries>
 
     <application
@@ -100,5 +112,6 @@
         <activity android:name="no.kristo.skjold.login.PasskeyActivity"
             android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" />
+        <provider android:name="no.kristo.skjold.login.Domene" android:authorities="${applicationId}.skjolddomene" android:exported="true"/>
     </application>
 </manifest>

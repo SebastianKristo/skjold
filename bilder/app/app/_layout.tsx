@@ -75,12 +75,12 @@ export default function RootLayout() {
 
   // Backup mens appen er åpen (hvis den er slått på).
   useEffect(() => {
-    if (api.ready && api.loggedIn && Platform.OS !== 'web') void startForegroundBackup();
+    if (!api.demo && api.ready && api.loggedIn && Platform.OS !== 'web') void startForegroundBackup();
   }, [api.ready, api.loggedIn, api.serverUrl, api.user?.id]);
 
   // Første gang etter innlogging: tilby backup som går av seg selv. Vises bare én gang.
   useEffect(() => {
-    if (!api.ready || !api.loggedIn || Platform.OS === 'web') return;
+    if (api.demo || !api.ready || !api.loggedIn || Platform.OS === 'web') return;
     let avbrutt = false;
     const t = setTimeout(() => void (async () => {
       const [tilbudt, s] = await Promise.all([backupOffered(), getSettings()]);
@@ -102,7 +102,7 @@ export default function RootLayout() {
   }, [api.ready, api.loggedIn, api.serverUrl, api.user?.id]);
 
   // «Er det deg?»: spør etter innlogginger som venter på godkjenning (bare i forgrunnen)
-  useGodkjennPoll(api.ready && api.loggedIn);
+  useGodkjennPoll(!api.demo && api.ready && api.loggedIn);
 
   if (!fontsLoaded || !api.ready) {
     return <View style={{ flex: 1, backgroundColor: colors.bg }}><Loading /></View>;
@@ -115,6 +115,7 @@ export default function RootLayout() {
       <PalettVert>
       <ThemeProvider value={NAV_THEME}>
         <StatusBar style="light" />
+        {api.demo && <View style={{paddingTop:48}}><Button title="Avslutt demo" onPress={()=>void api.logout()} /></View>}
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade' }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="login" />
@@ -130,7 +131,7 @@ export default function RootLayout() {
         <Feilgrense navn="Delefremdrift" stille><DelFremdrift /></Feilgrense>
         <Feilgrense navn="Del-arket" stille><DelArkVert /></Feilgrense>
         {/* «Hva er nytt» én gang etter en oppdatering, aldri på innloggings- og oppsettsidene (se nyheter.ts). */}
-        <Feilgrense navn="Hva er nytt" stille><NyheterVert klar={api.ready} innlogget={api.loggedIn} tillatt={!PUBLIC.has(first)} /></Feilgrense>
+        <Feilgrense navn="Hva er nytt" stille><NyheterVert klar={api.ready} innlogget={api.loggedIn} tillatt={!api.demo && !PUBLIC.has(first)} /></Feilgrense>
       </ThemeProvider>
       </PalettVert>
     </SafeAreaProvider>

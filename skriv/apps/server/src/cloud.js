@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs';
 import { join, delimiter, isAbsolute } from 'node:path';
 import { hostname, networkInterfaces } from 'node:os';
 
-export const CLOUD_URL = 'https://hjem.skjold-lab.com';
+export const CLOUD_URL = '';
 export const KIND = 'skjold-skriv';
 // Navnet blir en del av adressen skriv-<navn>.skjold-lab.com
 export const NAME_RE = /^(?!.*--)[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/;

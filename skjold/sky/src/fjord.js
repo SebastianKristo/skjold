@@ -87,7 +87,7 @@ button:disabled{opacity:.6;cursor:wait}
 }
 `;
 
-export function fjordSide({ tittel, merke, tjeneste, tekst, neste, epostLenke, js, start }) {
+export function fjordSide({ soknad, tittel, merke, tjeneste, tekst, neste, epostLenke, js, start }) {
   const logo = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 169.12 117.65" role="img" aria-label="Skjold"><rect x="0" y="0" width="22.06" height="58.82" rx="11.03" fill="currentColor"/><rect x="36.76" y="0" width="22.06" height="88.24" rx="11.03" fill="currentColor"/><rect x="73.53" y="0" width="22.06" height="117.65" rx="11.03" fill="currentColor"/><rect x="110.29" y="0" width="22.06" height="88.24" rx="11.03" fill="currentColor"/><rect x="147.06" y="0" width="22.06" height="58.82" rx="11.03" fill="currentColor"/></svg>';
   const knapp = (id, navn, klasse="row") => `<button type="button" class="${klasse}" data-side="${id}">${navn}</button>`;
   const ikon = (d) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
@@ -115,7 +115,13 @@ ${knapp("qr",ikon("M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h3v3h4m-7 0v4h3m
 <button id="brukpk" class="primary">Logg inn med passkey</button>
 ${knapp("qr","QR-kode")}${knapp("passord","Brukernavn og passord")}
 ${epostLenke ? `<a class="row" href="${epostLenke}">Logg inn med e-postkode</a>` : ""}</div>
+<form id="soknad" hidden><h1>Be om konto</h1>
+<p>Administrator for denne installasjonen må godkjenne kontoen og velge hvilke tjenester du kan bruke.</p>
+<label>E-postadresse<input required type="email" id="soker" autocomplete="email"></label>
+<button class="primary">Send søknad</button></form>
+<div id="sendt" hidden><h1>Søknad sendt</h1><p>Hvis adressen er ny, får du en invitasjon når administrator godkjenner søknaden.</p>${knapp("start","Til innlogging","primary")}</div>
 <div id="meny" hidden><h1>Innlogging</h1>
+${soknad ? knapp("soknad","Be om konto") : ""}
 ${knapp("start","Til innlogging")}${knapp("reset","Tilbakestill passord")}${knapp("hjelp","Slik får du nytt passord")}
 ${knapp("mangler","Jeg har ikke fått koden")}${knapp("passord","Brukernavn og passord")}${knapp("qr","QR-kode")}
 ${epostLenke ? `<a class="row" href="${epostLenke}">Logg inn med e-postkode</a>` : ""}</div>
@@ -154,7 +160,7 @@ ${knapp("reset","Be om en ny kode","primary")}${knapp("start","Velg en annen met
 <small id="f" role="status"></small>
 </article></section></main>
 <script>${js}
-const sider=['start','meny','qr','passord','reset','sjekk','nytt','mangler','hjelp','ferdig','metode'];
+const sider=['start','soknad','sendt','meny','qr','passord','reset','sjekk','nytt','mangler','hjelp','ferdig','metode'];
 let side='start',historikk=[],billett='',adresse='',venter=false;
 let qrAktiv=null;
 async function visQr(){
@@ -232,6 +238,9 @@ for(const form of document.forms)form.onsubmit=async e=>{
   if(form.id==='pf'){
    await p('/api/inn/passord',{bruker:bn.value,passord:$('pw').value});
    videre();
+  }else if(form.id==='soknad'){
+   await p('/api/inn/soknad',{epost:$('soker').value});
+   form.reset();neste='sendt';
   }else if(form.id==='reset'){
    adresse=$('adresse').value.trim();
    await p('/api/inn/reset/send',{epost:adresse});

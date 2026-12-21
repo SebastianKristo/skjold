@@ -27,12 +27,12 @@ export function SendEpost() {
   const klar = !!(fra && til.trim() && emne.trim() && tekst.trim());
   return (
     <div class="inn k-side">
-      <Sidehode tittel="Send e-post" under="Send fra skjold-lab.com med Skjold Post. E-posten går gjennom Proton Mail, og svar havner i Proton-innboksen." />
+      <Sidehode tittel="Send e-post" under="Send fra din egen adresse med Skjold Post." />
       {feil && <div style={S.kort}><span style={S.liten}>{feil}</span></div>}
       {info && !info.kanSende && <div style={S.kort}><span style={S.liten}>Bare tjenesteeieren kan sende e-post fra domenet.</span></div>}
       {info && info.kanSende && !info.aktiv && <div style={S.kort + ';border-color:#5a4420'}>
         <b>Skjold Post er ikke satt opp ennå</b>
-        <span style={S.liten}>Lag en adresse på skjold-lab.com i Proton, lag et SMTP-token for den, og legg det inn i Skjold Cloud med <span class="mono">npx wrangler secret put SMTP_TOKEN</span> (og <span class="mono">SMTP_BRUKER</span>). Hele oppskriften står i <span class="mono">skjold/sky/README.md</span> under «Skjold Post».</span>
+        <span style={S.liten}>Lag en adresse på ditt eget domene, lag et SMTP-token for den, og legg det inn i Skjold Cloud med <span class="mono">npx wrangler secret put SMTP_TOKEN</span> (og <span class="mono">SMTP_BRUKER</span>). Hele oppskriften står i <span class="mono">skjold/sky/README.md</span> under «Skjold Post».</span>
       </div>}
       {info && info.kanSende && info.aktiv && <div style={S.kort}>
         <div style={S.rad + ';border-top:none'}><span style={etikett}>Fra</span>

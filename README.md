@@ -1,5 +1,8 @@
 <p align="center"><img src="docs/produkter/img/forside.png" width="900" alt="Skjold"></p>
 
+**Hovedregel for selvhosting** Hver installasjon skal bruke egne kontoer, egne data og eget domene. Ingen standardkobling til utviklerens sky. Se [selvhosting og kontosøknader](docs/SELVHOSTING.md).
+
+
 <p align="center"><b>Lyd i alle rom, musikk, film, bilder og dokumenter. På din egen server.</b><br>
 Åpen programvare fra Skjold Lab, laget i Norge. Alt på norsk, ingenting i andres sky.</p>
 

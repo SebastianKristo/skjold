@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { finnRedirect, finnTjenesteUrl, rensServer, tolkFinnSvar, SKJOLD_CLOUD } from '../src/finnTjeneste.mjs';
+import { finnRedirect, finnTjenesteUrl, rensServer, tolkFinnSvar } from '../src/finnTjeneste.mjs';
 
 test('adressen til Skjold Cloud', () => {
   assert.equal(finnRedirect('skjoldnotat'), 'skjoldnotat://finn');
-  assert.equal(finnTjenesteUrl({ redirectUri: 'skjoldnotat://finn', state: 'abc' }),
-    `${SKJOLD_CLOUD}/finn-tjeneste?tjeneste=notat&redirect_uri=skjoldnotat%3A%2F%2Ffinn&state=abc`);
+  assert.equal(finnTjenesteUrl({ cloud:'https://hjem.eksempel.no', redirectUri: 'skjoldnotat://finn', state: 'abc' }),
+    `https://hjem.eksempel.no/finn-tjeneste?tjeneste=notat&redirect_uri=skjoldnotat%3A%2F%2Ffinn&state=abc`);
 });
 
 test('én server', () => {

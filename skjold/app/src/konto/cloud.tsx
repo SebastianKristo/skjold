@@ -170,7 +170,7 @@ export function Cloud({ steder }: { steder: StedKort[] }) {
       <div style="display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap">
         <div style="flex:1;min-width:240px"><span class="mono" style="font-size:11px;letter-spacing:.18em;color:var(--gull)">SKJOLD CLOUD</span>
           <h1 style="margin:4px 0 0;font-size:28px">Alle tjenestene dine</h1>
-          <p style={S.liten + ';font-size:14px'}>Homelab, hyttebackup, musikk, medier og smarthjem – samlet her, og like på alle enhetene du logger inn på. Adressen er <b>hjem.skjold-lab.com</b>.</p></div>
+          <p style={S.liten + ';font-size:14px'}>Homelab, hyttebackup, musikk, medier og smarthjem – samlet her, og like på alle enhetene du logger inn på. Adressen er <b>{location.host}</b>.</p></div>
         <button onClick={() => setRediger(!rediger)} style={S.knapp}>{rediger ? 'Ferdig' : 'Rediger'}</button>
         <button onClick={() => setSkjema(ny())} style={S.gull}>Legg til</button>
       </div>

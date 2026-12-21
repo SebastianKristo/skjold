@@ -1,3 +1,4 @@
+import { hentCloud } from './DemoMeny.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
 import { SKJOLD_RING } from './Avatar.jsx';
 import { platform, loggInnINettleser, nyInnlogging, finnViaSkjold, APP_SCHEME } from './native.js';
@@ -129,7 +130,7 @@ export default function AuthGate({ data, setData, sync, toast }) {
   // velge når det er flere). Så logger appen inn på den serveren med Skjold. Har kontoen ingen, åpnes adressefeltene.
   const finnMedSkjold = (metode = platform() === 'ios' ? 'passkey' : 'valg') => run('skjold', async () => {
     const { state } = nyInnlogging();
-    const svar = await finnViaSkjold(finnTjenesteUrl({ tjeneste: 'notat', redirectUri: finnRedirect(APP_SCHEME), state, metode }), state);
+    const svar = await finnViaSkjold(finnTjenesteUrl({ cloud: await hentCloud(), tjeneste: 'notat', redirectUri: finnRedirect(APP_SCHEME), state, metode }), state);
     const r = tolkFinnSvar(svar, state);
     if (r.type === 'avbrutt') throw Object.assign(new Error('Avbrutt'), { avbrutt: true });
     if (r.type === 'ingen') { setEgen(true); throw new Error(ingenMelding); }

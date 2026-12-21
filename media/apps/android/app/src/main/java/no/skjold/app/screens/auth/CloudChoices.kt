@@ -18,8 +18,8 @@ import no.skjold.app.R
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
-internal fun discoveryUrl(method: String, state: String) =
-    "https://hjem.skjold-lab.com/finn-tjeneste".toHttpUrl().newBuilder()
+internal fun discoveryUrl(method: String, state: String, domene: String) =
+    "https://hjem.$domene/finn-tjeneste".toHttpUrl().newBuilder()
         .addQueryParameter("tjeneste", "media")
         .addQueryParameter("redirect_uri", "skjoldmedia://finn")
         .addQueryParameter("state", state)

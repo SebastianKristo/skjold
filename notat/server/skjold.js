@@ -69,7 +69,7 @@ export function createSkjoldCloud({
   // pairFields(base) gir feltene i pair/auto (oidc-adressene), extra(base) feltene i hjerteslaget.
   pairFields = () => ({}), extra = async () => ({}), onReply = () => {}, heartbeatMs = HEARTBEAT_MS
 }) {
-  const cloud = () => (env.SKJOLD_CLOUD_URL || 'https://hjem.skjold-lab.com').replace(/\/$/, '');
+  const cloud = () => (env.SKJOLD_CLOUD_URL || '').replace(/\/$/, '');
   const PORT = 80;
   const upstream = () => env.SKJOLD_CLOUD_UPSTREAM || 'skjold-notat';
   const localUrl = () => `http://${lanIp()}:${PORT}`;

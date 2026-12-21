@@ -2,7 +2,7 @@ import { Innloggingsvarsel } from '../src/components/Innloggingsvarsel';
 import { Enhetskobling } from '../src/components/Enhetskobling';
 import { useEffect } from 'react';
 import { syncWatch } from '../src/watch';
-import { Platform, View } from 'react-native';
+import { Platform, View, Button } from 'react-native';
 import { DarkTheme, Stack, ThemeProvider, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -54,15 +54,15 @@ export default function RootLayout() {
   const segments = useSegments();
   const lokal = lokalEnhetsside(segments, LAN_SOK);
   useEffect(() => {
-    if (api.ready && api.loggedIn) return startSmartSync();
+    if (!api.demo && api.ready && api.loggedIn) return startSmartSync();
   }, [api.ready, api.loggedIn, api.user?.id]);
   useEffect(() => {
-    if (api.ready) return planleggBakgrunn();
+    if (api.ready && !api.demo) return planleggBakgrunn();
   }, [api.ready, api.loggedIn, api.user?.id]);
   const onLogin = segments[0] === 'login';
 
   useEffect(() => {
-    if (api.ready && api.loggedIn) {
+    if (!api.demo && api.ready && api.loggedIn) {
       loadOffline();
       setupMonthlyRecap();
       try { setupChromecast(); } catch { /* Chromecast ikke tilgjengelig */ }
@@ -94,6 +94,7 @@ export default function RootLayout() {
       <StatusBar style="light" />
       {/* Hvor du sist trykket: menyene (•••, hold inne) åpnes der i stedet for midt på skjermen. */}
       <View style={{ flex: 1 }} onTouchStart={(e) => noteTouch(e.nativeEvent.pageX, e.nativeEvent.pageY)}>
+      {api.demo && <View style={{paddingTop:46}}><Button title="Avslutt demo" onPress={()=>void api.logout()} /></View>}
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade' }}>
         <Stack.Screen name="(main)" />
         <Stack.Screen name="login" />
@@ -120,7 +121,7 @@ export default function RootLayout() {
       <MenuHost />
       <ToastHost />
       {/* «Nytt i Skjold Musikk» etter en oppdatering. Aldri under innlogging eller oppsett. */}
-      <NyheterHost av={!api.loggedIn || onLogin || ['skjold-login', 'finn', 'qr-login'].includes(segments[0] ?? '')} />
+      <NyheterHost av={!!api.demo || !api.loggedIn || onLogin || ['skjold-login', 'finn', 'qr-login'].includes(segments[0] ?? '')} />
       {Platform.OS !== 'web' && api.kanGodkjenne && <Innloggingsvarsel key={api.godkjennOkt} />}
       </ThemeProvider>
     </SafeAreaProvider>

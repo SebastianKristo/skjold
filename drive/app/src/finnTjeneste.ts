@@ -2,11 +2,11 @@
 // Ren logikk uten React Native, så den kan testes. Samme fil i Drive, Bilder og Kontor (og Musikk når den får det).
 //
 // Kontrakten (Skjold Cloud):
-//   GET https://hjem.skjold-lab.com/finn-tjeneste?tjeneste=<drive|bilder|musikk>&redirect_uri=<skjema>://finn&state=<s>
+//   GET https://hjem.eksempel.no/finn-tjeneste?tjeneste=<drive|bilder|musikk>&redirect_uri=<skjema>://finn&state=<s>
 // Cloud logger inn med passkey hvis det trengs, og lar brukeren velge hvis kontoen har flere servere. Så sender den
 // appen tilbake til <skjema>://finn?server=<adresse>&navn=<navn>&state=<s>, eller ?error=ingen|avbrutt&state=<s>.
 
-export const SKJOLD_CLOUD = 'https://hjem.skjold-lab.com';
+
 
 /** Tjenesten appen leter etter. Kontor-appene bruker «drive», siden Kontor ligger i Drive. */
 export type Tjeneste = 'drive' | 'bilder' | 'musikk';
@@ -21,8 +21,8 @@ export type FinnSvar =
 export const finnRedirect = (skjema: string) => `${skjema}://finn`;
 
 /** Adressen appen åpner i nettleserarket. */
-export function finnTjenesteUrl(o: { tjeneste: Tjeneste; redirectUri: string; state: string; cloud?: string; metode?: string }): string {
-  const cloud = (o.cloud ?? SKJOLD_CLOUD).replace(/\/+$/, '');
+export function finnTjenesteUrl(o: { tjeneste: Tjeneste; redirectUri: string; state: string; cloud: string; metode?: string }): string {
+  const cloud = o.cloud.replace(/\/+$/, '');
   const q = { tjeneste: o.tjeneste, redirect_uri: o.redirectUri, state: o.state, ...(o.metode ? { login_hint: o.metode } : {}) };
   return `${cloud}/finn-tjeneste?${Object.entries(q).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')}`;
 }

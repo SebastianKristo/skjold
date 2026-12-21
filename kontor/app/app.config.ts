@@ -130,7 +130,7 @@ const config: ExpoConfig = {
     ['expo-build-properties', { android: { usesCleartextTraffic: true } }],
   ],
   // Appen leser varianten herfra (src/variant.ts).
-  extra: { kontorApp: V.id },
+  extra: { domeneGruppe: (process.env.APPLE_TEAM_ID || process.env.TEAM_ID || '23A28PYU2U') + '.no.kristo.skjold.installasjon', kontorApp: V.id },
   experiments: { typedRoutes: false },
 };
 

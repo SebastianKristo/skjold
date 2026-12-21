@@ -10,4 +10,12 @@ import '@fontsource/ibm-plex-mono/400.css';
 import '@fontsource/ibm-plex-mono/500.css';
 import './styles.css';
 
+if (new URLSearchParams(location.search).get('demo') === '1') {
+  // Blokker også nettverkskall fra verktøy i redigeringsflaten når demoen er åpen.
+  const vern = document.createElement('meta');
+  vern.httpEquiv = 'Content-Security-Policy';
+  vern.content = "connect-src 'none'; form-action 'none'; img-src 'self' data: blob:; frame-src 'none'";
+  document.head.appendChild(vern);
+}
+
 createRoot(document.getElementById('root')).render(<App />);

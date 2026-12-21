@@ -101,6 +101,7 @@ const config: ExpoConfig = {
     themeColor: BG,
     backgroundColor: BG,
   },
+  extra: { domeneGruppe: (process.env.APPLE_TEAM_ID || process.env.TEAM_ID || '23A28PYU2U') + '.no.kristo.skjold.installasjon',},
   plugins: [
     '../../sdk/android-login/withPasskey.js',
     'expo-router',

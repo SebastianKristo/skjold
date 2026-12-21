@@ -106,7 +106,7 @@ class Player {
   persist() {
     if (this.persistTimer) clearTimeout(this.persistTimer);
     this.persistTimer = null;
-    if (!api.loggedIn) return;
+    if (api.demo || !api.loggedIn) return;
     // En urørt fane må ikke overskrive nyere avspilling fra en annen fane.
     if (this.webPause && this.saved?.queue === this.state.queue &&
         this.saved.index === this.state.index && this.saved.positionSec === this.state.positionSec) return;
@@ -127,7 +127,7 @@ class Player {
   /** Vis køen på pause på nett. Mobilappene beholder «Fortsett». */
   loadSaved() {
     if (!api.ready || this.state.queue.length) return;
-    if (!api.loggedIn) {
+    if (api.demo || !api.loggedIn) {
       this.saved = null;
       if (this.state.resumable) this.set({ resumable: null });
       return;

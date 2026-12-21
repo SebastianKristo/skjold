@@ -1,6 +1,7 @@
 package no.kristo.skjold.torden.data
 
 import no.kristo.skjold.login.PasskeyActivity
+import no.kristo.skjold.login.Domene
 import android.content.Context
 import android.net.Uri
 import android.util.Base64
@@ -53,7 +54,14 @@ object SkjoldInnlogging {
 
     suspend fun finnServer(kontekst: Context, metode: String = "valg"): String {
         val state = tilfeldig()
-        val start = Uri.parse("https://hjem.skjold-lab.com/finn-tjeneste").buildUpon()
+        val domene = Domene.hent(kontekst).ifEmpty {
+            suspendCancellableCoroutine<String> { vent ->
+                Domene.velg(kontekst as? android.app.Activity, "") { valgt ->
+                    if (valgt.isNullOrEmpty()) vent.cancel() else vent.resume(valgt)
+                }
+            }
+        }
+        val start = Uri.parse("https://hjem.$domene/finn-tjeneste").buildUpon()
             .appendQueryParameter("tjeneste", "torden").appendQueryParameter("login_hint", metode)
             .appendQueryParameter("redirect_uri", "$SKJEMA://finn")
             .appendQueryParameter("state", state).build()

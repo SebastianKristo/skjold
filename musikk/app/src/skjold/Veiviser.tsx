@@ -8,7 +8,7 @@ import { Icon, type IconName } from '../components/Icon';
 import { T } from '../components/ui';
 import { colors } from '../theme';
 import { DUR, KURVE, useReduceMotion } from '../motion';
-import { SKJOLD_CLOUD } from '../finnTjeneste';
+import { hentCloud } from '../Installasjon';
 import { api } from '../api';
 import { kobleNy, type Hjem } from './skyOppsett';
 import { enhet } from './enheter';
@@ -240,7 +240,7 @@ export function Skyvalg({ vert, id, ny, videre }: { ny: boolean; vert: string; i
           {demo ? <T style={s.sentrert} size={14} color={colors.textDim}>Prøvekode i simulatoren  ·  DEMO01</T> : <>
             <T color={colors.textDim} style={s.sentrert} size={14}>Åpne Skjold-hjem og hent en koblingskode. Koden varer i ti minutter.</T>
             <Pressable accessibilityRole="link" disabled={kobler} style={s.lenke}
-              onPress={() => void Linking.openURL(SKJOLD_CLOUD + '/konto?side=koble-enhet').catch(() => settFeil('Kunne ikke åpne Skjold-hjem.'))}>
+              onPress={() => void hentCloud().then(url => Linking.openURL(url + '/konto?side=koble-enhet')).catch(() => settFeil('Kunne ikke åpne Skjold-hjem.'))}>
               <T color={colors.gold} weight="semibold">Åpne Skjold-hjem</T><Icon name="chevronRight" size={16} color={colors.gold} />
             </Pressable>
           </>}

@@ -246,7 +246,7 @@ test("/inn: åpen videresending stoppes, innlogget sendes videre", async () => {
 
 test("Android: bare utgivelsessertifikatet, og fortsatt krav om brukerbekreftelse", async () => {
   const host = "https://hjem.skjold-lab.com", rp = "skjold-lab.com";
-  const sky = lagMiniflare({bindings:{PASSKEY_RP_ID:rp}});
+  const sky = lagMiniflare({bindings:{PASSKEY_RP_ID:rp,SKJOLD_APPER:"1"}});
   try {
     const n = lagNokkel();
     const {reg} = await registrer(sky, "mobil@test.no", n, {host:"http://hjem.skjold-lab.com"});

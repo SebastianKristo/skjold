@@ -33,6 +33,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             huske/mobil
+            sdk/android-login
             scripts/testflight
       - uses: actions/setup-node@v4
         with:
