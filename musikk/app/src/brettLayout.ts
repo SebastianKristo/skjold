@@ -87,7 +87,22 @@ export function podkastKort(bredde: number, sidemeny: boolean, bred: boolean) {
   };
 }
 
-// Bare tydelige venstredrag lukker minispilleren, også på brede Fold-skjermer.
-export function lukkVedSveip(dx: number, dy: number, vx: number, bredde: number) {
-  return -dx > Math.abs(dy) * 1.5 && (-dx >= Math.max(80, bredde * 0.32) || (dx <= -42 && vx < -0.65));
+// Et raskt, kort sveip skal aldri tømme køen.
+export const FJERN_BREDDE = 108;
+export function miniSveip(dx: number, dy: number, bredde: number, aapen: boolean) {
+  if (Math.abs(dx) <= Math.abs(dy) * 1.5) return aapen ? 'vis' : 'lukk';
+  if (dx > 0) return aapen && dx < 24 ? 'vis' : 'lukk';
+  const avstand = -dx + (aapen ? FJERN_BREDDE : 0);
+  if (-dx >= 64 && avstand >= bredde * 0.68) return 'fjern';
+  return avstand >= FJERN_BREDDE / 2 ? 'vis' : 'lukk';
+}
+
+// Bredden er det som står igjen etter biblioteket og margene rundt spillerkortet.
+export function nettspillerLayout(bredde: number, hoyderom: number) {
+  const kant = bredde < 820 ? 16 : 40;
+  const mellom = bredde < 820 ? 16 : 48;
+  const plass = bredde - 2 * kant - mellom;
+  const ko = Math.min(460, Math.max(300, Math.round(plass * 0.54)));
+  const omslag = Math.min(plass - ko, Math.max(96, hoyderom), 640);
+  return { kant, mellom, ko, omslag };
 }

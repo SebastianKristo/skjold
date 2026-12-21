@@ -4,7 +4,7 @@ import { dismissTrack } from '../dismissed';
 import { select, success, tap, thud } from '../haptics';
 import { OutputButton } from './Outputs';
 import { useEffect, useState, useRef, type ComponentRef } from 'react';
-import { Platform, StyleSheet, View, type GestureResponderEvent } from 'react-native';
+import { Platform, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { Pressable } from './Trykk';
 import { router } from 'expo-router';
 import { api } from '../api';
@@ -139,6 +139,8 @@ function Tool({ icon, label, onPress, active }: { icon: IconName; label: string;
 export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
   const st = usePlayer();
   const t = st.queue[st.index];
+  const { width } = useWindowDimensions();
+  const kompakt = Platform.OS === 'web' && width < 1200;
   const [lastVolume, setLastVolume] = useState(1);
   const video = usePodcastVideo(t);
   // Volumet mens du ruller: regn videre fra siste verdi, også før appen har rukket å tegne på nytt.
@@ -180,7 +182,7 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
         <Slider value={progress} onChange={seek} height={5} label="Posisjon i sangen" step={st.durationSec ? Math.min(0.05, 5 / st.durationSec) : 0.05} />
       </View>
 
-      <View style={s.left}>
+      <View style={[s.left, kompakt && s.fastBredde]}>
         {t.podcast || t.book
           ? <Tool icon="back15" label="15 sekunder tilbake" onPress={() => (t.book ? player.seekBook(Math.max(0, player.bookPosition() - 15)) : player.seek(Math.max(0, st.positionSec - 15)))} />
           : <Pressable onPress={() => { tap(); void player.previous(); }} style={s.skip} accessibilityRole="button" accessibilityLabel="Forrige"><Icon name="prev" size={24} /></Pressable>}
@@ -193,7 +195,7 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
         <T size={12} color={colors.textDim} style={s.time}>{formatDuration(st.positionSec * 1000) || '0:00'} / {formatDuration(st.durationSec * 1000) || '0:00'}</T>
       </View>
 
-      <View style={s.center}>
+      <View style={[s.center, kompakt && { gap: 6 }]}>
         <Pressable onPress={veksle} accessibilityRole="button" accessibilityLabel={expanded ? 'Lukk spilleren' : 'Åpne spilleren'}>
           <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={54} rounded={6} />
         </Pressable>
@@ -224,7 +226,7 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
         <Tool icon="more" label="Flere valg" onPress={() => trackMenu(t)} />
       </View>
 
-      <View style={s.right}>
+      <View style={[s.right, kompakt && s.fastBredde]}>
         {video ? <Tool icon="play" label="Se som video" onPress={() => router.push('/video')} /> : null}
         <View style={{ paddingHorizontal: 4 }}><OutputButton size={20} color={colors.textDim} /></View>
         <View ref={setVolumFlate as never} style={s.volum}>
@@ -242,7 +244,7 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
         >
           <Icon name={muted ? 'mute' : 'volume'} size={21} color={colors.textDim} />
         </Pressable>
-        <View style={{ width: 90 }}>
+        <View style={{ width: kompakt ? 60 : 90 }}>
           <Slider value={st.volume} onChange={(v) => player.setVolume(v)} label="Volum" live />
         </View>
         </View>
@@ -269,6 +271,7 @@ const s = StyleSheet.create({
   tittelLenkeOn: { borderBottomColor: colors.textDim },
   bar: { height: 84, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 16, backgroundColor: colors.surface },
   topLine: { position: 'absolute', left: 0, right: 0, top: -8, height: 16, justifyContent: 'center' },
+  fastBredde: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
   left: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   center: { flex: 1.6, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, minWidth: 0 },
   controls: { flexDirection: 'row', alignItems: 'center', gap: 14 },

@@ -166,7 +166,18 @@ export function Sveip({ hoyre, venstre, av, children }: { hoyre?: SveipHandling;
   const skala = reduceMotion() ? 1 : x.interpolate({ inputRange: [-TERSKEL - 1, -TERSKEL, -24, 0, 24, TERSKEL, TERSKEL + 1], outputRange: [1.12, 1.12, 0.8, 0.8, 0.8, 1.12, 1.12], extrapolate: 'clamp' });
   return (
     <View>
-      {hvem ? (
+      {hvem?.bort ? (
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, sk.fjernFelt, {
+          alignItems: retning > 0 ? 'flex-start' : 'flex-end', opacity: synlig,
+        }]}>
+          <Animated.View style={[sk.fjern, { transform: [{ translateX: x.interpolate({
+            inputRange: [-TERSKEL, 0, TERSKEL], outputRange: [0, -retning * TERSKEL, 0], extrapolate: 'clamp',
+          }) }] }]}>
+            <Icon name={hvem.ikon} size={17} color={colors.onDangerSurface} />
+            <T size={12} weight="bold" numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1 }} color={colors.onDangerSurface}>{hvem.tekst}</T>
+          </Animated.View>
+        </Animated.View>
+      ) : hvem ? (
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, sk.bak, { backgroundColor: hvem.farge, opacity: synlig, justifyContent: retning > 0 ? 'flex-start' : 'flex-end' }]}>
           <Animated.View style={{ alignItems: 'center', gap: 2, transform: [{ scale: skala }] }}>
             <Icon name={hvem.ikon} size={22} color={colors.bgDeep} />
@@ -174,7 +185,7 @@ export function Sveip({ hoyre, venstre, av, children }: { hoyre?: SveipHandling;
           </Animated.View>
         </Animated.View>
       ) : null}
-      <Animated.View {...pan.panHandlers} style={{ backgroundColor: retning ? colors.bg : undefined, transform: [{ translateX: x }] }}>
+      <Animated.View {...pan.panHandlers} style={{ backgroundColor: retning && !hvem?.bort ? colors.bg : undefined, transform: [{ translateX: x }] }}>
         {children}
       </Animated.View>
     </View>
@@ -183,5 +194,8 @@ export function Sveip({ hoyre, venstre, av, children }: { hoyre?: SveipHandling;
 
 const sk = StyleSheet.create({
   rad: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 62 },
+  fjernFelt: { justifyContent: 'center', overflow: 'hidden' },
+  fjern: { width: TERSKEL - 4, height: 42, borderRadius: 21, backgroundColor: colors.dangerSurface,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 8 },
   bak: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 24 },
 });
