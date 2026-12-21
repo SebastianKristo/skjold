@@ -1,6 +1,7 @@
+import { SpillelisteKnapp } from '../src/components/SpillelisteKnapp';
 import { useMemo, useState } from 'react';
 import { success } from '../src/haptics';
-import { ActivityIndicator, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Pressable } from '../src/components/Trykk';
 import { Redirect, router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,6 +19,13 @@ import { SearchField } from '../src/components/SearchField';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { Playlist } from '../src/types';
+
+const android = Platform.OS === 'android';
+
+function Gruppe({ children }: { children: React.ReactNode }) {
+  if (android) return <View style={{ gap: 4 }}>{children}</View>;
+  return <Glass radius={24} tint="rgba(40,40,40,0.45)" style={s.card}>{children}</Glass>;
+}
 
 // «Legg til i spilleliste» i Liquid Glass-stil: glassknapper (✕ / ✓) øverst, søkefelt, «Lagret i» og spillelister
 // i avrundede glasskort med runde valg-merker som i iOS.
@@ -213,22 +221,22 @@ function AddToPlaylist() {
     }
   };
 
-  // Én rad i en glasskort-gruppe: omslag, navn og antall, og et rundt valg-merke til høyre (som i iOS).
+  // Hver rad viser omslag, navn, antall og om spillelisten er valgt.
   const Item = ({ id, name, sub, cover, seed, heart, last }: { id: string; name: string; sub: string; cover?: string; seed: string; heart?: boolean; last?: boolean }) => {
     const on = isOn(id);
     return (
-      <Pressable onPress={() => toggle(id)} style={({ pressed }) => [s.row, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }]} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={name}>
+      <Pressable onPress={() => toggle(id)} style={({ pressed }) => [s.row, android && s.androidRad, android && on && { backgroundColor: '#452725' }, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }]} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={name}>
         {heart ? (
           <View style={[s.thumb, { backgroundColor: colors.violet }]}><Icon name="star" size={20} color="#fff" /></View>
         ) : (
           <Cover coverId={cover} seed={seed} size={48} rounded={12} />
         )}
-        <View style={[s.rowText, !last && s.sep]}>
+        <View style={[s.rowText, !android && !last && s.sep]}>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <T weight="semibold" size={16} numberOfLines={1}>{name}</T>
+            <T weight="semibold" size={16} color={android && on ? colors.accent : colors.text} numberOfLines={1}>{name}</T>
             <T size={13} color={colors.textDim}>{sub}</T>
           </View>
-          <View style={[s.mark, on && s.markOn]}>{on ? <Icon name="check" size={15} color="#fff" strokeWidth={3.2} /> : null}</View>
+          <View style={[s.mark, on && s.markOn]}>{on ? <Icon name="check" size={15} color={android ? '#390B05' : '#fff'} strokeWidth={3.2} /> : null}</View>
         </View>
       </Pressable>
     );
@@ -246,72 +254,64 @@ function AddToPlaylist() {
   const dirty = Object.entries(changes).some(([id, on]) => on !== initial.has(id));
 
   return (
-    <View style={s.root}>
+    <View style={[s.root, android && { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right, backgroundColor: colors.bgDeep }]}>
       {/* Svak farge fra omslaget øverst, så arket ikke blir flatt. */}
-      <View pointerEvents="none" style={s.glow}>
+      {!android && <View pointerEvents="none" style={s.glow}>
         <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={420} rounded={0} />
         <BlurView intensity={90} tint="dark" style={StyleSheet.absoluteFill} />
         <LinearGradient colors={[colors.bg + '59', colors.bg]} style={StyleSheet.absoluteFill} />
-      </View>
+      </View>}
 
       <View style={s.bar}>
-        <Glass interactive radius={22} tint="rgba(40,40,40,0.5)" style={s.round}>
-          <Pressable onPress={() => router.back()} style={s.roundHit} hitSlop={6} accessibilityRole="button" accessibilityLabel="Avbryt">
-            <Icon name="close" size={18} color={colors.text} strokeWidth={2.6} />
-          </Pressable>
-        </Glass>
-        <View style={{ flex: 1, alignItems: 'center' }}>
-          <T weight="bold" size={16}>{many ? 'Legg til i spilleliste' : 'Lagre i spilleliste'}</T>
+        <SpillelisteKnapp label="Avbryt" onPress={() => router.back()} />
+        <View style={{ flex: 1, alignItems: android ? 'flex-start' : 'center' }}>
+          <T weight="bold" size={android ? 20 : 16} adjustsFontSizeToFit numberOfLines={android ? 1 : undefined}>{many ? 'Legg til i spilleliste' : 'Lagre i spilleliste'}</T>
           <T size={12} color={colors.textDim} numberOfLines={1}>{many ? `${tracks.length} sanger` : `${t.title} · ${t.artist}`}</T>
         </View>
-        <Glass interactive radius={22} tint={dirty ? colors.accent : 'rgba(40,40,40,0.5)'} style={s.round}>
-          <Pressable onPress={done} disabled={saving} style={s.roundHit} hitSlop={6} accessibilityRole="button" accessibilityLabel="Ferdig">
-            {saving ? <ActivityIndicator color={colors.text} /> : <Icon name="check" size={20} color={colors.text} strokeWidth={3} />}
-          </Pressable>
-        </Glass>
+        <SpillelisteKnapp label="Ferdig" onPress={done} ferdig aktiv={dirty} lagrer={saving} />
       </View>
 
       <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 40 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         <View style={{ paddingTop: 6, paddingBottom: 14 }}>
-          <SearchField value={filter} onChangeText={setFilter} placeholder="Finn spilleliste" height={44} />
+          <SearchField value={filter} onChangeText={setFilter} placeholder="Finn spilleliste" material height={android ? 52 : 44} />
         </View>
 
         {/* Ny spilleliste */}
-        <Glass radius={24} tint="rgba(40,40,40,0.45)" style={s.card}>
+        <Gruppe>
           {creating ? (
-            <View style={s.newRow}>
-              <View style={[s.thumb, { backgroundColor: 'rgba(255,255,255,0.1)' }]}><Icon name="plus" size={20} color={colors.accent} strokeWidth={2.6} /></View>
+            <View style={[s.newRow, android && s.ny]}>
+              <View style={android ? { paddingHorizontal: 6 } : [s.thumb, { backgroundColor: 'rgba(255,255,255,0.1)' }]}><Icon name="plus" size={android ? 22 : 20} color={colors.accent} strokeWidth={2.6} /></View>
               <TextInput keyboardAppearance="dark" value={newName} onChangeText={setNewName} autoFocus placeholder="Navn på spillelisten" placeholderTextColor={colors.textFaint} style={s.input} onSubmitEditing={create} returnKeyType="done" accessibilityLabel="Navn på ny spilleliste" />
               <Pressable onPress={create} disabled={!newName.trim()} style={[s.make, !newName.trim() && { opacity: 0.4 }]} accessibilityRole="button"><T weight="bold" size={14} color="#fff">Lag</T></Pressable>
             </View>
           ) : (
-            <Pressable onPress={() => setCreating(true)} style={({ pressed }) => [s.row, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }]} accessibilityRole="button">
-              <View style={[s.thumb, { backgroundColor: 'rgba(255,255,255,0.1)' }]}><Icon name="plus" size={20} color={colors.accent} strokeWidth={2.6} /></View>
+            <Pressable onPress={() => setCreating(true)} style={({ pressed }) => [s.row, android && s.ny, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }]} accessibilityRole="button">
+              <View style={android ? { paddingHorizontal: 6 } : [s.thumb, { backgroundColor: 'rgba(255,255,255,0.1)' }]}><Icon name="plus" size={android ? 22 : 20} color={colors.accent} strokeWidth={2.6} /></View>
               <View style={s.rowText}><T weight="semibold" size={16} color={colors.accent}>Ny spilleliste</T></View>
             </Pressable>
           )}
-        </Glass>
+        </Gruppe>
 
         {!many && top.length ? (
           <>
-            <T size={13} weight="semibold" color={colors.textDim} style={s.label}>LAGRET I</T>
-            <Glass radius={24} tint="rgba(40,40,40,0.45)" style={s.card}>
+            <T size={android ? 16 : 13} weight="semibold" color={colors.textDim} style={s.label}>{android ? 'Lagret i' : 'LAGRET I'}</T>
+            <Gruppe>
               {top.map((x, i) => <Item key={x.id} {...x} last={i === top.length - 1} />)}
-            </Glass>
+            </Gruppe>
           </>
         ) : null}
 
         <View style={s.labelRow}>
-          <T size={13} weight="semibold" color={colors.textDim} style={{ flex: 1 }}>{many ? 'VELG SPILLELISTER' : 'SPILLELISTER'}</T>
-          <Pressable onPress={() => setSort((x) => (x === 'navn' ? 'storrelse' : 'navn'))} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Sorter: ${sort === 'navn' ? 'navn' : 'størrelse'}`} style={s.sort}>
+          <T size={android ? 17 : 13} weight="semibold" color={colors.textDim} style={{ flex: 1 }}>{android ? (many ? 'Velg spillelister' : 'Spillelister') : many ? 'VELG SPILLELISTER' : 'SPILLELISTER'}</T>
+          <Pressable onPress={() => setSort((x) => (x === 'navn' ? 'storrelse' : 'navn'))} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Sorter: ${sort === 'navn' ? 'navn' : 'størrelse'}`} style={[s.sort, android && { backgroundColor: colors.surface2, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20 }]}>
             <Icon name="sort" size={13} color={colors.textDim} />
             <T size={13} weight="semibold" color={colors.textDim}>{sort === 'navn' ? 'A–Å' : 'Størst først'}</T>
           </Pressable>
         </View>
         {lists.loading || info.loading ? <ActivityIndicator color={colors.text} style={{ padding: 20 }} /> : (
-          <Glass radius={24} tint="rgba(40,40,40,0.45)" style={s.card}>
+          <Gruppe>
             {rest.map((x, i) => <Item key={x.id} {...x} last={i === rest.length - 1} />)}
-          </Glass>
+          </Gruppe>
         )}
         {!lists.loading && !info.loading && !all.length ? (
           <T color={colors.textDim} style={{ padding: 12, lineHeight: 20 }}>Ingen spillelister du kan endre for denne sangen. Spillelister i Navidrome og Jellyfin kan endres; trykk «Ny spilleliste» for å lage en.</T>
@@ -338,11 +338,11 @@ const d = StyleSheet.create({
 });
 
 const s = StyleSheet.create({
+  androidRad: { borderRadius: 16, backgroundColor: colors.surface },
+  ny: { borderRadius: 22, backgroundColor: '#402021' },
   root: { flex: 1, backgroundColor: colors.bg },
   glow: { position: 'absolute', top: 0, left: 0, right: 0, height: 260, overflow: 'hidden', opacity: 0.7, alignItems: 'center' },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 10 },
-  round: { width: 44, height: 44 },
-  roundHit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   card: { overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.1)' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 14 },
   rowText: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 68, paddingRight: 16 },

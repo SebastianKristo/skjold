@@ -219,7 +219,14 @@ function SpillerRad({ t, playing, tilbake, label, ko = false }: { ko?: boolean; 
         </View>
       </Pressable>
       {ko && <OutputButton size={22} />}
-      <RoundButton icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Spill av'} onPress={() => void player.toggle()} />
+      {ko && Platform.OS === 'android' ? (
+        <Pressable onPress={() => void player.toggle()} accessibilityRole="button" accessibilityLabel={playing ? 'Pause' : 'Spill av'}
+          style={({ pressed }) => ({ width: 48, height: 48, borderRadius: pressed ? 22 : 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accent })}>
+          <Icon name={playing ? 'pause' : 'play'} size={24} color="#390B05" />
+        </Pressable>
+      ) : (
+          <RoundButton icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Spill av'} onPress={() => void player.toggle()} />
+      )}
       {!ko && <RoundButton icon="chevronDown" label={label} onPress={tilbake} />}
     </View>
   );
@@ -452,13 +459,13 @@ function PlayerBody() {
           }) }],
         } : { backgroundColor: colors.bgDeep, paddingTop: insets.top + 6 }}>
           {/* Når køen møter minispilleren, skal hjørnene vise samme flate som den. */}
-          {mobil && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, {
+          {mobil && !android && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, {
             backgroundColor: colors.bgDeep,
             opacity: overgang(0, 1, koStopp - 18, koStopp),
           }]} />}
           {mobil ? (
             <Pressable onPress={tilSpiller} accessibilityRole="button" accessibilityLabel="Neste i kø, tilbake til spilleren"
-              style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 14, backgroundColor: colors.surface, borderTopLeftRadius: 18, borderTopRightRadius: 18 }}>
+              style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 14, backgroundColor: colors.surface, borderTopLeftRadius: android ? 0 : 18, borderTopRightRadius: android ? 0 : 18 }}>
               <View style={{ width: 36, height: 5, borderRadius: 3, backgroundColor: colors.textFaint, alignSelf: 'center', marginBottom: 12 }} />
               <T weight="bold" size={19}>Neste i kø</T>
             </Pressable>
@@ -468,7 +475,7 @@ function PlayerBody() {
             </View>
           )}
         </Animated.View>
-        <View style={{ maxWidth: 720, width: '100%', alignSelf: 'center' }}>
+        <View style={{ maxWidth: android ? undefined : 720, width: '100%', alignSelf: 'center' }}>
           {mobil ? (
             <View style={{ paddingHorizontal: 16, backgroundColor: colors.surface, minHeight: Math.max(0, height - radHoyde) }}>
               <Pressable onPress={tilSpiller} accessibilityRole="button" accessibilityLabel={`Spilles nå: ${t.title}. Tilbake til spilleren`}

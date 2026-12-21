@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { AndroidTopBarVisible } from '../../../../src/components/Shell';
+import { useContext, useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { Pressable } from '../../../../src/components/Trykk';
 import { useLocalSearchParams } from 'expo-router';
@@ -16,6 +17,7 @@ import { go } from '../../../../src/nav';
 import { playingFromPlaylist, useResume } from '../../../../src/resume';
 
 export default function PlaylistScreen() {
+  const sideMeny = useContext(AndroidTopBarVisible);
   const { id } = useLocalSearchParams<{ id: string }>();
   const q = useQuery(
     () =>
@@ -36,7 +38,7 @@ export default function PlaylistScreen() {
   }, [p]);
   return (
     <TrackListScreen
-      back={Platform.OS !== 'web'}
+      back={Platform.OS !== 'web' && !sideMeny}
       sortable
       loading={q.loading}
       error={q.error}
