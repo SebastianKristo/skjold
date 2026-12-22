@@ -690,3 +690,13 @@ data class SubtitleSearchResult(
 
 @Serializable
 data class SubtitleDownloadRequest(val provider: String, val id: String)
+
+@Serializable
+data class ActivityTask(
+    val label: String = "",
+    val title: String = "",
+    val status: String = "",
+    val progress: Double = 0.0,
+    val item: String? = null,
+    val result: String? = null,
+)

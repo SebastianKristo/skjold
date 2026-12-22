@@ -80,6 +80,9 @@ import retrofit2.http.QueryMap
  * host to the currently selected server and adds `Authorization: Bearer`.
  */
 interface SkjoldApi {
+    @GET("api/tasks")
+    suspend fun activityTasks(): List<no.skjold.core.model.ActivityTask>
+
     // --- system / auth
     @GET("api/apps")
     suspend fun skjoldApps(): JsonObject
