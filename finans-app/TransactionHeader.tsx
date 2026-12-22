@@ -14,6 +14,7 @@ import Animated, {
   useReducedMotion,
   type SharedValue,
 } from "react-native-reanimated";
+import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useState, useLayoutEffect, useRef } from "react";
 import {
@@ -107,7 +108,10 @@ export function TransactionHeader({
   library: (period: string, pick: () => void) => React.ReactNode;
   pane?: { left: number; gap: number };
   children?: React.ReactNode;
-  wrapSummary: (summary: React.ReactNode) => React.ReactNode;
+  wrapSummary: (
+    summary: React.ReactNode,
+    backdrop: React.ReactNode,
+  ) => React.ReactNode;
   groups: string[];
   setGroups: (values: string[]) => void;
   count: (draft: FilterSelection) => number;
@@ -182,7 +186,11 @@ export function TransactionHeader({
     search("");
     toggle(false);
   };
-  const { width: screenWidth, height: screenHeight, fontScale } = useWindowDimensions();
+  const {
+    width: screenWidth,
+    height: screenHeight,
+    fontScale,
+  } = useWindowDimensions();
   const narrow =
     (pane ? screenWidth - pane.left - pane.gap - 70 : screenWidth - 42) <
     344 * fontScale;
@@ -193,20 +201,75 @@ export function TransactionHeader({
     position.value = reduced
       ? target
       : withTiming(target, {
-          duration: 360,
+          duration: 245,
           easing: Easing.bezier(0.32, 0.72, 0, 1),
         });
   }, [folders, reduced, position]);
   // The list label needs more room than the grid label.
+  const [track, measureTrack] = useState(0);
   const highlight = useAnimatedStyle(() => ({
     left: `${59 * position.value}%`,
     width: `${59 - 18 * position.value}%`,
   }));
-  const backdrop = useAnimatedStyle(() => ({ opacity: 1 - position.value }));
+  // Move the clipped copy in the opposite direction so text stays fixed
+  // while the highlight passes across each glyph.
+  const counterSlide = useAnimatedStyle(() => ({
+    transform: [{ translateX: -track * 0.59 * position.value }],
+  }));
+  const backdrop = useAnimatedStyle(() => ({
+    opacity: 1 - position.value ** 2,
+  }));
+  const wave = useAnimatedStyle(() => ({
+    opacity: Math.min(1, position.value * 3),
+    transform: [{ scale: 0.001 + 3.6 * position.value }],
+  }));
+  // One continuous gradient for the status area, property picker and title.
+  // Keep it full size even when the calendar unmounts mid-transition.
+  const depth = Math.max(560, screenHeight * 0.65);
+  const background = (
+    <Animated.View
+      pointerEvents="none"
+      style={[{ height: depth, overflow: "hidden" }, backdrop]}
+    >
+      <LinearGradient
+        colors={[
+          weekTop(light),
+          weekTop(light),
+          light ? "#e0d5ff" : "#261f3b",
+          bg,
+        ]}
+        locations={[0, 0.21, 0.87, 1]}
+        style={{ flex: 1 }}
+      />
+      <Animated.View
+        style={[
+          {
+            position: "absolute",
+            width: "100%",
+            height: depth,
+            left: "24%",
+            top: -depth * 0.23,
+          },
+          wave,
+        ]}
+      >
+        <Svg width="100%" height="100%">
+          <Defs>
+            <RadialGradient id="wash" cx="50%" cy="50%" rx="50%" ry="50%">
+              <Stop offset="0" stopColor={bg} />
+              <Stop offset=".45" stopColor={bg} stopOpacity=".95" />
+              <Stop offset="1" stopColor={bg} stopOpacity="0" />
+            </RadialGradient>
+          </Defs>
+          <Rect width="100%" height="100%" fill="url(#wash)" />
+        </Svg>
+      </Animated.View>
+    </Animated.View>
+  );
   const enter = reduced
     ? undefined
     : (folders ? FadeInRight : FadeInLeft)
-        .duration(290)
+        .duration(220)
         .easing(Easing.bezier(0.23, 1, 0.32, 1))
         .withInitialValues({
           opacity: 0,
@@ -245,14 +308,29 @@ export function TransactionHeader({
   const overlap = 28;
   const travel = summaryHeight + 48 - overlap;
   const pinnedHeader = useAnimatedStyle(() => ({
-    transform: [{translateY: pin ? scrollY.value : 0}],
+    transform: [{ translateY: pin ? scrollY.value : 0 }],
   }));
   const sheetEdge = useAnimatedStyle(() => ({
-    transform: [{translateY: Math.max(0, scrollY.value - travel)}],
+    transform: [{ translateY: Math.max(0, scrollY.value - travel) }],
   }));
   const sheetBody = useAnimatedStyle(() => ({
-    transform: [{translateY: Math.min(0, travel - scrollY.value)}],
+    transform: [{ translateY: Math.min(0, travel - scrollY.value) }],
   }));
+  const labels = ["Transaksjoner", "Mapper"];
+  const trackRow = { flexDirection: "row", alignItems: "center" } as const;
+  function caption(index: number, color: string) {
+    const Icon = index ? LayoutGrid : List;
+    return (
+      <View
+        style={[trackRow, { height: 38, justifyContent: "center", gap: 5 }]}
+      >
+        {!compact && <Icon size={16} color={color} />}
+        <T one bold size={13} style={{ flexShrink: 1 }} color={color}>
+          {labels[index]}
+        </T>
+      </View>
+    );
+  }
   const split = pane && !folders ? pane : undefined;
   return (
     <View
@@ -263,10 +341,11 @@ export function TransactionHeader({
       }
     >
       <Animated.View
-        style={[pinnedHeader,
+        style={[
+          pinnedHeader,
           split
             ? { width: split.left, borderRadius: 26, overflow: "hidden" }
-            : { marginHorizontal: -21 }
+            : { marginHorizontal: -21 },
         ]}
       >
         {wrapSummary(
@@ -274,21 +353,11 @@ export function TransactionHeader({
             style={[
               s.pad,
               {
-                backgroundColor: bg,
                 gap: 15,
                 paddingBottom: folders ? 14 : 48,
               },
             ]}
           >
-            <Animated.View
-              pointerEvents="none"
-              style={[{ position: "absolute", inset: 0 }, backdrop]}
-            >
-              <LinearGradient
-                colors={[weekTop(light), light ? "#e0d5ff" : "#261f3b"]}
-                style={{ flex: 1 }}
-              />
-            </Animated.View>
             <View style={s.between}>
               <T bold one size={compact ? 23 : 29} style={s.grow}>
                 Poster
@@ -302,61 +371,53 @@ export function TransactionHeader({
                   backgroundColor: folders ? card : control,
                 }}
               >
-                <View style={{ flexDirection: "row", alignItems: "center" }}>
-                  <Animated.View
-                    pointerEvents="none"
-                    style={[
-                      {
-                        position: "absolute",
-                        height: 38,
-                        borderRadius: 22,
-                        backgroundColor: ink,
-                      },
-                      highlight,
-                    ]}
-                  />
-                  {["Transaksjoner", "Mapper"].map((name, i) => {
-                    const selected = folders === !!i,
-                      Icon = i ? LayoutGrid : List;
-                    return (
-                      <Button
-                        key={name}
-                        label={name}
-                        selected={selected}
-                        style={{ width: i ? "41%" : "59%" }}
-                        on={() => {
-                          if (selected) return;
-                          toggle(false);
-                          showCalendar(false);
-                          showMonths(false);
-                          setFolders(!!i);
-                        }}
+                <View
+                  onLayout={(e) => measureTrack(e.nativeEvent.layout.width)}
+                  style={trackRow}
+                >
+                  {labels.map((name, i) => (
+                    <Button
+                      key={name}
+                      label={name}
+                      selected={folders === !!i}
+                      style={{ width: i ? "41%" : "59%" }}
+                      on={() => {
+                        if (folders === !!i) return;
+                        toggle(false);
+                        showCalendar(false);
+                        showMonths(false);
+                        setFolders(!!i);
+                      }}
+                    >
+                      {caption(i, ink)}
+                    </Button>
+                  ))}
+                  {track > 0 && (
+                    <Animated.View
+                      pointerEvents="none"
+                      aria-hidden
+                      style={[
+                        {
+                          position: "absolute",
+                          height: 38,
+                          borderRadius: 22,
+                          backgroundColor: ink,
+                          overflow: "hidden",
+                        },
+                        highlight,
+                      ]}
+                    >
+                      <Animated.View
+                        style={[trackRow, { width: track }, counterSlide]}
                       >
-                        <View
-                          style={{
-                            height: 38,
-                            flexDirection: "row",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            gap: 5,
-                          }}
-                        >
-                          {!compact && (
-                            <Icon size={16} color={selected ? bg : ink} />
-                          )}
-                          <T
-                            one
-                            bold
-                            size={13}
-                            style={{ flexShrink: 1 }}
-                            color={selected ? bg : ink}
-                          >
-                            {name}
-                          </T>
-                        </View>
-                      </Button>
-                    );
-                  })}
+                        {labels.map((name, i) => (
+                          <View key={name} style={{ width: i ? "41%" : "59%" }}>
+                            {caption(i, bg)}
+                          </View>
+                        ))}
+                      </Animated.View>
+                    </Animated.View>
+                  )}
                 </View>
               </View>
             </View>
@@ -383,7 +444,11 @@ export function TransactionHeader({
               />
             )}
             {!folders && (
-              <Animated.View entering={enter} onLayout={e => measureSummary(e.nativeEvent.layout.height)} style={{ gap: 15 }}>
+              <Animated.View
+                entering={enter}
+                onLayout={(e) => measureSummary(e.nativeEvent.layout.height)}
+                style={{ gap: 15 }}
+              >
                 <View style={{ gap: 5 }}>
                   <View style={s.between}>
                     <Button
@@ -586,6 +651,7 @@ export function TransactionHeader({
               </Animated.View>
             )}
           </View>,
+          background,
         )}
       </Animated.View>
       {folders ? (
@@ -597,7 +663,8 @@ export function TransactionHeader({
           key="transactions"
           entering={enter}
           exiting={leave}
-          style={[!pane && sheetEdge,
+          style={[
+            !pane && sheetEdge,
             pane
               ? {
                   flex: 1,
@@ -609,166 +676,177 @@ export function TransactionHeader({
                   gap: 14,
                 }
               : {
-                  marginHorizontal: -21, marginTop: -overlap,
+                  marginHorizontal: -21,
+                  marginTop: -overlap,
                   backgroundColor: weekSheet(light),
-                  borderTopLeftRadius: 28, borderTopRightRadius: 28,
+                  borderTopLeftRadius: 28,
+                  borderTopRightRadius: 28,
                   overflow: "hidden",
-                  minHeight: Math.max(0, screenHeight - headerHeight + overlap + travel),
-                }
+                  minHeight: Math.max(
+                    0,
+                    screenHeight - headerHeight + overlap + travel,
+                  ),
+                },
           ]}
         >
-          <Animated.View style={[{gap:14},!pane && {paddingHorizontal:21},!pane && sheetBody]}>
-          <View
+          <Animated.View
             style={[
-              s.pad,
-              {
-                gap: 15,
-                paddingTop: 20,
-                marginTop: 0,
-                marginHorizontal: pane ? 0 : -21,
-                paddingHorizontal: pane ? 0 : 21,
-                borderTopLeftRadius: 28,
-                borderTopRightRadius: 28,
-                backgroundColor: weekSheet(light),
-              },
+              { gap: 14 },
+              !pane && { paddingHorizontal: 21 },
+              !pane && sheetBody,
             ]}
           >
-            <View style={[s.row, { gap: 8 }]}>
-              <Button
-                label="Åpne kalender"
-                on={() => showCalendar(true)}
-                style={[
-                  s.center,
-                  {
-                    height: 44,
-                    width: 44,
-                    borderRadius: 22,
-                    backgroundColor: control,
-                  },
-                ]}
-              >
-                <CalendarDays size={20} color={ink} />
-              </Button>
-              <Button
-                label="Filtrer transaksjoner"
-                selected={expanded}
-                on={() => toggle(!expanded)}
-              >
-                <View
+            <View
+              style={[
+                s.pad,
+                {
+                  gap: 15,
+                  paddingTop: 20,
+                  marginTop: 0,
+                  marginHorizontal: pane ? 0 : -21,
+                  paddingHorizontal: pane ? 0 : 21,
+                  borderTopLeftRadius: 28,
+                  borderTopRightRadius: 28,
+                  backgroundColor: weekSheet(light),
+                },
+              ]}
+            >
+              <View style={[s.row, { gap: 8 }]}>
+                <Button
+                  label="Åpne kalender"
+                  on={() => showCalendar(true)}
                   style={[
                     s.center,
                     {
                       height: 44,
                       width: 44,
                       borderRadius: 22,
-                      backgroundColor:
-                        expanded || filtered ? contrast : control,
+                      backgroundColor: control,
                     },
                   ]}
                 >
-                  <SlidersHorizontal
-                    size={20}
-                    color={expanded || filtered ? selectedText : ink}
-                  />
-                </View>
-              </Button>
-              <View
-                style={[
-                  s.row,
-                  {
-                    flex: 1,
-                    minWidth: 0,
-                    backgroundColor: light ? "white" : "#292334",
-                    borderRadius: 27,
-                    borderWidth: 1,
-                    borderColor: focused ? "#9981ed" : "transparent",
-                    minHeight: 52,
-                    paddingLeft: 11,
-                    paddingRight: 5,
-                    gap: 7,
-                  },
-                ]}
-              >
-                <Search color={gray} size={19} />
-                <TextInput
-                  style={{
-                    flex: 1,
-                    color: ink,
-                    fontFamily: "Medium",
-                    fontSize: 14,
-                    ...(Platform.OS === "web" ? { outlineWidth: 0 } : {}),
-                    minHeight: 46,
-                  }}
-                  placeholder={narrow ? "Søk i kjøp" : "Søk i kjøp og varer"}
-                  accessibilityLabel="Søk i transaksjoner"
-                  placeholderTextColor={gray}
-                  onFocus={() => focus(true)}
-                  onBlur={() => focus(false)}
-                  value={query}
-                  onChangeText={search}
-                  returnKeyType="search"
-                  autoCorrect={false}
-                  clearButtonMode="while-editing"
-                />
-                <Button label="Spør Glimt" on={glimt}>
+                  <CalendarDays size={20} color={ink} />
+                </Button>
+                <Button
+                  label="Filtrer transaksjoner"
+                  selected={expanded}
+                  on={() => toggle(!expanded)}
+                >
                   <View
                     style={[
-                      s.row,
                       s.center,
                       {
-                        gap: 6,
-                        paddingHorizontal: 8,
+                        height: 44,
+                        width: 44,
                         borderRadius: 22,
-                        minHeight: 42,
-                        backgroundColor: control,
+                        backgroundColor:
+                          expanded || filtered ? contrast : control,
                       },
                     ]}
                   >
-                    <GlimtMerke size={21} />
-                    {!narrow && (
-                      <T bold size={13}>
-                        Glimt
-                      </T>
-                    )}
+                    <SlidersHorizontal
+                      size={20}
+                      color={expanded || filtered ? selectedText : ink}
+                    />
                   </View>
                 </Button>
-              </View>
-            </View>
-            {filtered || query ? (
-              <Button label="Nullstill filtre" on={clear}>
                 <View
                   style={[
                     s.row,
                     {
-                      alignSelf: "flex-start",
-                      paddingHorizontal: 13,
-                      minHeight: 40,
-                      backgroundColor: pale,
-                      borderRadius: 20,
+                      flex: 1,
+                      minWidth: 0,
+                      backgroundColor: light ? "white" : "#292334",
+                      borderRadius: 27,
+                      borderWidth: 1,
+                      borderColor: focused ? "#9981ed" : "transparent",
+                      minHeight: 52,
+                      paddingLeft: 11,
+                      paddingRight: 5,
+                      gap: 7,
                     },
                   ]}
                 >
-                  <T size={14} one style={{ flexShrink: 1 }}>
-                    {[category === "Alle" ? "" : category, ...groups, query]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </T>
-                  <X color={ink} size={16} />
+                  <Search color={gray} size={19} />
+                  <TextInput
+                    style={{
+                      flex: 1,
+                      color: ink,
+                      fontFamily: "Medium",
+                      fontSize: 14,
+                      ...(Platform.OS === "web" ? { outlineWidth: 0 } : {}),
+                      minHeight: 46,
+                    }}
+                    placeholder={narrow ? "Søk i kjøp" : "Søk i kjøp og varer"}
+                    accessibilityLabel="Søk i transaksjoner"
+                    placeholderTextColor={gray}
+                    onFocus={() => focus(true)}
+                    onBlur={() => focus(false)}
+                    value={query}
+                    onChangeText={search}
+                    returnKeyType="search"
+                    autoCorrect={false}
+                    clearButtonMode="while-editing"
+                  />
+                  <Button label="Spør Glimt" on={glimt}>
+                    <View
+                      style={[
+                        s.row,
+                        s.center,
+                        {
+                          gap: 6,
+                          paddingHorizontal: 8,
+                          borderRadius: 22,
+                          minHeight: 42,
+                          backgroundColor: control,
+                        },
+                      ]}
+                    >
+                      <GlimtMerke size={21} />
+                      {!narrow && (
+                        <T bold size={13}>
+                          Glimt
+                        </T>
+                      )}
+                    </View>
+                  </Button>
                 </View>
-              </Button>
-            ) : checks > 0 ? (
-              <Button on={() => filter("Til gjennomgang")}>
-                <View style={s.between}>
-                  <T bold size={14} color={ink}>
-                    {checks} {checks === 1 ? "kvittering" : "kvitteringer"} til
-                    gjennomgang
-                  </T>
-                  <ArrowUpRight size={17} color={ink} />
-                </View>
-              </Button>
-            ) : null}
-          </View>
-          {children}
+              </View>
+              {filtered || query ? (
+                <Button label="Nullstill filtre" on={clear}>
+                  <View
+                    style={[
+                      s.row,
+                      {
+                        alignSelf: "flex-start",
+                        paddingHorizontal: 13,
+                        minHeight: 40,
+                        backgroundColor: pale,
+                        borderRadius: 20,
+                      },
+                    ]}
+                  >
+                    <T size={14} one style={{ flexShrink: 1 }}>
+                      {[category === "Alle" ? "" : category, ...groups, query]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </T>
+                    <X color={ink} size={16} />
+                  </View>
+                </Button>
+              ) : checks > 0 ? (
+                <Button on={() => filter("Til gjennomgang")}>
+                  <View style={s.between}>
+                    <T bold size={14} color={ink}>
+                      {checks} {checks === 1 ? "kvittering" : "kvitteringer"}{" "}
+                      til gjennomgang
+                    </T>
+                    <ArrowUpRight size={17} color={ink} />
+                  </View>
+                </Button>
+              ) : null}
+            </View>
+            {children}
           </Animated.View>
         </Animated.View>
       )}

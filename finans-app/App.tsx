@@ -23,7 +23,7 @@ import { WebNav, WebBar, Dashboard, WebLedger } from "./Desktop";
 import { MerchantLogos, FinanceIcon, Theme, palette, usePalette } from "./ui";
 import { useFold, FoldRail, Upcoming } from "./Fold";
 import { webVersion } from "./device";
-import { TransactionHeader, weekSheet, weekTop } from "./TransactionHeader";
+import { TransactionHeader, weekSheet } from "./TransactionHeader";
 import { people, settings, initialHome, members, removeLocalHome } from "./homes";
 import { android, glows, initialGlow } from "./device";
 import { preview, PreviewKeyboard } from "./PreviewKeyboard";
@@ -1168,7 +1168,6 @@ function Main() {
                         else Alert.alert("Kvittering", "Dette bilaget har ingen synkronisert transaksjon ennå. Du kan endre mappen her og åpne originalen på nett.");
                       }}/>;
   }
-  const posterTop=showFolders?bg:weekTop(light);
   const weekPage = !desktop && screen === "Poster";
   const choosingOnPoster = weekPage && houses;
   const small = width < 365;
@@ -1229,9 +1228,9 @@ function Main() {
   );
   // Keep the summary mounted at its intrinsic height. The spacer is the only
   // layout delta, so closing never swaps heights or resets a feed transform.
-  function propertyHeader(summary: React.ReactNode) {
+  function propertyHeader(summary: React.ReactNode, backdrop?: React.ReactNode) {
     return (
-      <View style={{ backgroundColor: weekPage ? posterTop : "#112038" }}>
+      <View style={{ backgroundColor: weekPage ? "transparent" : "#112038" }}>
         <Motion.View
           pointerEvents={houses ? "none" : "auto"}
           accessibilityElementsHidden={houses}
@@ -1239,23 +1238,9 @@ function Main() {
           onLayout={e => (weekPage ? measurePoster : measureHome)(e.nativeEvent.layout.height)}
           style={summaryStyle}
         >
+          {backdrop && <HeaderBackdrop pull={pull}>{backdrop}</HeaderBackdrop>}
           {weekPage && (
-            <Motion.View
-              style={[
-                s.between,
-                s.pad,
-                {
-                  paddingTop: topPad,
-                  transitionProperty: "backgroundColor",
-                  transitionDuration: reduced ? 0 : 360,
-                  paddingBottom: 16,
-                  backgroundColor: posterTop,
-                },
-              ]}
-            >
-              <HeaderBackdrop pull={pull}>
-                <Motion.View style={{ flex: 1, backgroundColor: posterTop, transitionProperty:"backgroundColor", transitionDuration:reduced ? 0 : 360 }} />
-              </HeaderBackdrop>
+            <View style={[s.between, s.pad, {paddingTop: topPad, paddingBottom: 16}]}>
               <PropertyMenu photoFor={photoFor}
                 current={folder}
                 names={names}
@@ -1267,7 +1252,7 @@ function Main() {
                 }}
               />
               {profile}
-            </Motion.View>
+            </View>
           )}
           {summary}
         </Motion.View>
