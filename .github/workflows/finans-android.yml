@@ -1,0 +1,69 @@
+name: Finans – Android
+on:
+  push:
+    branches: [main]
+    paths: ['finans-app/**', '.github/workflows/finans-android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+concurrency:
+  group: finans-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: finans-app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            finans-app
+            .github/actions/android-signering
+            .github/android
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: finans-app/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Bygg Android-prosjekt og test
+        run: |
+          npm ci
+          npm test
+          node --experimental-strip-types --test *.test.mjs
+          npx expo prebuild --platform android --no-install
+          cd android
+          ./gradlew :finans-controls:testReleaseUnitTest
+      - uses: ./.github/actions/android-signering
+        with:
+          keystore: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore-passord: ${{ secrets.ANDROID_KEYSTORE_PASSORD }}
+          key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+          key-passord: ${{ secrets.ANDROID_KEY_PASSORD }}
+      - name: Bygg og kontroller APK
+        env:
+          NODE_ENV: production
+        run: |
+          cd android
+          ./gradlew --init-script "$SKJOLD_GRADLE_INIT" :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 --max-workers=3
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/SkjoldFinans.apk"
+          bash "$GITHUB_WORKSPACE/.github/android/sjekk-apk.sh" "$RUNNER_TEMP/SkjoldFinans.apk" com.skjold.finans
+      - name: Publiser Skjold Finans
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view finans-android-latest >/dev/null 2>&1; then
+            gh release upload finans-android-latest "$RUNNER_TEMP/SkjoldFinans.apk" --clobber
+          else
+            gh release create finans-android-latest "$RUNNER_TEMP/SkjoldFinans.apk" --title 'Skjold Finans for Android' --notes 'Skjold-innlogging, kjøp fra Lab, kvitteringsskanning og Glimt-søk.' --prerelease --target "$GITHUB_SHA"
+          fi
