@@ -305,7 +305,7 @@ export async function purchaseItems(user, purchase, read = readOriginal) {
   try { return await read(user, rc); } catch { return []; }
 }
 
-const purchaseCard = (b) => ({ kind: b.receiptId ? 'receipt' : 'transaction', id: b.receiptId ?? String(b.txId), receiptId: b.receiptId ?? null, txId: b.txId ?? null, title: b.merchant || 'Ukjent butikk',
+export const purchaseCard = (b) => ({ kind: b.receiptId ? 'receipt' : 'transaction', id: b.receiptId ?? String(b.txId), receiptId: b.receiptId ?? null, txId: b.txId ?? null, title: b.merchant || 'Ukjent butikk',
   subtitle: `${shortDay(b.date)}${b.amount != null ? ` · ${kr45(b.amount)}` : ''}${b.lines.length ? ` · ${b.lines.slice(0, 2).map((l) => l.text).join(', ')}` : ''}`, date: b.date, amount: b.amount, lines: b.itemQuestion ? b.lines : b.lines.slice(0, 5), matched: b.lines.length > 0,
   open: b.receiptId ? { web: `/finans/#/kv/${encodeURIComponent(b.receiptId)}`, deepLink: `finanshub://kvittering?id=${encodeURIComponent(b.receiptId)}` } : { web: '/finans/#/transaksjoner', deepLink: 'finanshub://finans' } });
 

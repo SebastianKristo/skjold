@@ -645,3 +645,35 @@ test('Vare med eget varenummer krever samsvar med pris, total og bokført beløp
     assert.deepEqual(TL.singleTillItem(bad, 13500), []);
   }
 });
+
+test('Finans husker siste kjøp i samtalen og finner sammensatte varenavn uten modell', async () => {
+  const insert = db.prepare("INSERT INTO fh_receipts(id,status,merchant,date,total,extraction,created,user_id) VALUES(?,'booked',?,?,?,?,?,?)");
+  const ask = (text) => agent(O, text, { module: 'finance', requestId: RID(), conversationId: 'varer-ica' });
+  const { purchaseQuery } = await import('../server/finans/purchase-query.js');
+  try {
+    for (const [i, shop, name] of [[1,'ICA','Brød'],[2,'ICA','Tortilla chips'],[3,'Akademika','Gyldendals tabeller']]) {
+      insert.run('varer-test-'+i, shop, '2026-10-0'+i, 15900, JSON.stringify({ lines: [{ description: name, amount: 135 }, { description: 'Kaffe', amount: 24 }] }), Date.now(), OLA);
+    }
+    const last = await ask('Hva kjøpte jeg sist på ICA?');
+    assert.match(last.body.reply, /Tortilla chips/);
+    assert.doesNotMatch(last.body.reply, /Brød/);
+    assert.match((await ask('Hva var det jeg kjøpte der og da?')).body.reply, /Tortilla chips/);
+    assert.match((await ask('Hva kjøpte jeg på Akademika?')).body.reply, /Gyldendals tabeller/);
+    for (const [question, shop] of [
+      ['Hvor kjøpte jeg Gyldendals tabeller?', 'Akademika'],
+      ['Jeg husker at jeg kjøpte tortillachips, men ikke hvor. Kan du finne kvitteringen?', 'ICA'],
+      ['Hvor kjøpte jeg tortilla chips?', 'ICA'],
+      ['Hvor kjøpte jeg tortillachips?', 'ICA'],
+    ]) {
+      const answer = await purchaseQuery(OLA, question);
+      assert.equal(answer.cards[0].title, shop);
+      assert.match(answer.text, /135 kr/);
+      assert.doesNotMatch(answer.text, /159 kr/);
+      assert.ok(!(await purchaseQuery(KARI, question))?.hits);
+    }
+    assert.match((await purchaseQuery(OLA, 'Hva kostet kaffen hos Akademika?')).text, /24 kr/);
+    assert.equal(await purchaseQuery(OLA, 'Slett kjøpet hos Akademika'), null);
+  } finally {
+    db.prepare("DELETE FROM fh_receipts WHERE user_id=? AND id LIKE 'varer-test-%'").run(OLA);
+  }
+});
