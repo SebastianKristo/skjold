@@ -3,7 +3,6 @@ package no.kristo.kalender.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,12 +15,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -92,12 +88,11 @@ internal fun ServiceLauncher(session: KalSession, label: String) {
     val k = LocalK.current
     var open by rememberSaveable(session.username, session.server) { mutableStateOf(false) }
     Box {
-        Box(Modifier.size(44.dp).clip(CircleShape).background(if (open) k.chip else androidx.compose.ui.graphics.Color.Transparent)
-            .semantics { contentDescription = label }.tap(label) { open = true }, contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(20.dp)) {
-                repeat(9) { i -> drawCircle(k.ink, 1.65.dp.toPx(), Offset(
-                    (3 + i % 3 * 7).dp.toPx(), (3 + i / 3 * 7).dp.toPx())) }
-            }
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).tap(label) { open = true },
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically) {
+            Svg("M12 3L2 8l10 5 10-5zM2 12l10 5 10-5M2 16l10 5 10-5", 17.dp, k.acc)
+            Tx(label, man(15.sp, FontWeight.Bold, k.acc))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false },
             shape = RoundedCornerShape(24.dp), containerColor = k.bg, modifier = Modifier.width(356.dp)) {

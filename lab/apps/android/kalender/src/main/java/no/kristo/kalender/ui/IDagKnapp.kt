@@ -33,14 +33,14 @@ internal fun TodayButton(anchor: LocalDate, onClick: () -> Unit) {
         }
     }
     val active = anchor == day
-    val shape = RoundedCornerShape(9.dp)
+    val shape = RoundedCornerShape(12.dp)
     Box(Modifier.size(48.dp).semantics { contentDescription = "I dag" }.tap("I dag", onClick = onClick),
         contentAlignment = Alignment.Center) {
-        Box(Modifier.offset(x = 3.dp).size(32.dp).background(k.mut.copy(alpha = .25f), shape))
-        Box(Modifier.size(34.dp).shadow(2.dp, shape)
+        Box(Modifier.offset(x = 3.dp).size(40.dp).background(k.mut.copy(alpha = .25f), shape))
+        Box(Modifier.size(44.dp).shadow(2.dp, shape)
             .background(if (active) todayBrush() else SolidColor(k.chip), shape),
             contentAlignment = Alignment.Center) {
-            Tx(day.dayOfMonth.toString(), man(16.sp, FontWeight.ExtraBold, if (active) Color.White else k.ink))
+            Tx(day.dayOfMonth.toString(), man(19.sp, FontWeight.ExtraBold, if (active) Color.White else k.ink))
         }
     }
 }

@@ -352,13 +352,13 @@ private fun TopBar(vm: KalVm) {
     val label = viewName(vm.v, KalVm.VIEWS.firstOrNull { it.first == vm.v }?.second ?: "Liste")
     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            RoundBtn("Meny", Ic.MENU, { no.kristo.kalender.Hap.tick(); vm.cs = true }, icon = 19.dp)
+            RoundBtn("Meny", Ic.MENU, { no.kristo.kalender.Hap.tick(); vm.cs = true }, size = 44.dp, icon = 23.dp)
             Box(Modifier.weight(1f).height(48.dp), contentAlignment = Alignment.CenterStart) {
-                Row(Modifier.clip(RoundedCornerShape(18.dp)).background(k.chip)
+                Row(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).background(k.chip)
                     .tap("Velg visning, $label") { viewsOpen = true }.padding(horizontal = 10.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Tx(label, man(KType.footnote, FontWeight.Bold, k.ink), Modifier.weight(1f, fill = false))
-                    Tx(if (viewsOpen) " ⌃" else " ⌄", man(KType.footnote, FontWeight.Bold, k.mut))
+                    Tx(label, man(KType.subheadline, FontWeight.Bold, k.ink), Modifier.weight(1f, fill = false))
+                    Tx(if (viewsOpen) " ⌃" else " ⌄", man(KType.subheadline, FontWeight.Bold, k.mut))
                 }
                 androidx.compose.material3.DropdownMenu(
                     expanded = viewsOpen, onDismissRequest = { viewsOpen = false },
@@ -378,7 +378,7 @@ private fun TopBar(vm: KalVm) {
                 }
             }
             TodayButton(vm.a) { vm.goToday() }
-            RoundBtn("Søk", Ic.SEARCH, { vm.openSearch() }, icon = 16.dp)
+            RoundBtn("Søk", Ic.SEARCH, { vm.openSearch() }, size = 44.dp, icon = 19.dp)
             CloudProfile(vm)
         }
     }
@@ -544,7 +544,7 @@ internal fun CloudAvatar(vm: KalVm, large: Boolean) {
             android.graphics.BitmapFactory.decodeByteArray(data, 0, data.size)
         }
     }
-    Box(Modifier.size(if (large) 72.dp else 34.dp).drawBehind {
+    Box(Modifier.size(if (large) 72.dp else 44.dp).drawBehind {
 
         val w = 2.dp.toPx()
 
@@ -566,7 +566,7 @@ internal fun CloudAvatar(vm: KalVm, large: Boolean) {
 
         val bitmap = photo.value
 
-        if (bitmap == null) Tx(initials.ifEmpty { "?" }, man(if (large) 24.sp else 11.sp, FontWeight.Bold, k.ink))
+        if (bitmap == null) Tx(initials.ifEmpty { "?" }, man(if (large) 24.sp else 15.sp, FontWeight.Bold, k.ink))
 
         else androidx.compose.foundation.Image(bitmap.asImageBitmap(), null, Modifier.fillMaxSize(),
 
@@ -582,7 +582,6 @@ private fun CloudProfile(vm: KalVm) {
     val name = session.name.ifBlank { session.username }
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 660
     val open = remember(session) { androidx.compose.runtime.mutableStateOf(false) }
-    ServiceLauncher(session, "Skjold-apper")
     Box(Modifier.size(48.dp).tap("Skjold Cloud-profil, $name") {
         if (wide) vm.openSettings() else open.value = true
     }, contentAlignment = Alignment.Center) { CloudAvatar(vm, false) }
