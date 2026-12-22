@@ -1,4 +1,5 @@
 // Bildesøk for offentlige motiver. Logoer bruker det eksisterende, kontrollerte logobiblioteket.
+import { searchPhotoPages } from './photo-credit.js';
 import { readFile } from 'node:fs/promises';
 import { registry, normalize, filePath, itemById } from '../../logos/match.js';
 import { safeFetch73, guardedGet73 } from '../../nyheter/saved.js';
@@ -28,11 +29,26 @@ function logoHit(motif) {
 
 // World Press Photo har ett kort per pris, med både fotograf og forhåndsvisning.
 // Søk lokalt i årgangen, uten å sende fotografnavnet til arkivet.
-let contestCache;
+const contestCache = new Map();
 async function pressPhoto(name, fetcher, signal) {
   const origin = 'https://www.worldpressphoto.org';
-  const year = 1963;
-  let entries = fetcher === safeFetch73 && contestCache?.until > Date.now() ? contestCache.entries : null;
+  // Profilen gir årstall som kan sjekkes. Bare priskortet avgjør hvem som tok bildet.
+  const slug = name.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  if (!slug) return null;
+  const profile = await fetcher(origin + '/' + slug, { redirect: 'error', signal });
+  if (!profile.ok || !profile.headers.get('content-type')?.startsWith('text/html')) return null;
+  const bio = (await profile.text()).split('</h1>')[1]?.split('</section>')[0] ?? '';
+  const years = new Map();
+  for (const year of bio.match(/\b(?:19[5-9]\d|20\d{2})\b/g) ?? []) years.set(year, (years.get(year) ?? 0) + 1);
+  for (const [year] of [...years].sort((a, b) => b[1] - a[1]).slice(0, 3)) {
+    const hit = await contestPhoto(origin, year, name, fetcher, signal).catch(() => null);
+    if (hit || signal.aborted) return hit;
+  }
+}
+
+async function contestPhoto(origin, year, name, fetcher, signal) {
+  const cache = contestCache.get(year);
+  let entries = fetcher === safeFetch73 && cache?.until > Date.now() ? cache.entries : null;
   if (!entries) {
     const res = await fetcher(origin + '/collection/photocontest/' + year, { redirect: 'error', signal });
     if (!res.ok || !res.headers.get('content-type')?.startsWith('text/html')) return null;
@@ -45,21 +61,26 @@ async function pressPhoto(name, fetcher, signal) {
       entries.set(author.toLowerCase(), { title: 'Foto av ' + author, url: origin + path,
         image: origin + photo + '?maxsidesize=1000&resizemode=force', source: 'World Press Photo ' + year });
     }
-    if (fetcher === safeFetch73 && entries.size) contestCache = { entries, until: Date.now() + 3600_000 };
+    if (fetcher === safeFetch73 && entries.size) contestCache.set(year, { entries, until: Date.now() + 3600_000 });
   }
   return entries.get(name.toLowerCase());
 }
 
-export async function findPublicImage(user, request, { fetcher = safeFetch73, signal } = {}) {
-  const { motif, logo } = request;
-  if (request.photographer) {
-    const timeout = AbortSignal.timeout(4500);
-    const press = await pressPhoto(motif, fetcher, signal ? AbortSignal.any([signal, timeout]) : timeout).catch(() => null);
-    if (press) return press;
-    // Bare krediterte fotografier. Et portrett eller et treff i filnavnet er ikke nok.
-    const params = new URLSearchParams({ action: 'query', format: 'json', formatversion: '2',
-      generator: 'search', gsrnamespace: '6', gsrsearch: '"' + motif + '"', gsrlimit: '12',
-      prop: 'imageinfo', iiprop: 'url|extmetadata', iiextmetadatafilter: 'Artist', iiurlwidth: '1000' });
+async function commonsPhoto(motif, fetcher, signal, load) {
+  // Bare krediterte fotografier. Et portrett eller et treff i filnavnet er ikke nok.
+  const params = new URLSearchParams({ action: 'query', format: 'json', formatversion: '2',
+    generator: 'search', gsrnamespace: '6', gsrsearch: '"' + motif + '"', gsrlimit: '20',
+    prop: 'imageinfo', iiprop: 'url|extmetadata', iiextmetadatafilter: 'Artist', iiurlwidth: '1000' });
+  let attempts = 0;
+  for (const category of [false, true]) {
+    if (category) {
+      for (const key of ['gsrsearch', 'gsrlimit', 'gsrnamespace']) params.delete(key);
+      const name = motif.split(' ').map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
+      params.set('generator', 'categorymembers');
+      params.set('gcmtitle', 'Category:Photographs by ' + name);
+      params.set('gcmtype', 'file');
+      params.set('gcmlimit', '12');
+    }
     const res = await fetcher('https://commons.wikimedia.org/w/api.php?' + params, {
       headers: { 'User-Agent': UA77, Accept: 'application/json' }, redirect: 'error',
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(5000)]) : AbortSignal.timeout(5000) });
@@ -69,10 +90,60 @@ export async function findPublicImage(user, request, { fetcher = safeFetch73, si
       const author = info?.extmetadata?.Artist?.value?.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
       if (!author || author.toLowerCase() !== motif.toLowerCase() || !publicImage(info.thumburl)) continue;
       if (!/^File:.+\.(?:jpe?g|png|webp|tiff?)$/i.test(page.title)) continue;
-      return { title: 'Foto av ' + author, image: info.thumburl, source: 'Wikimedia Commons',
+      const thumb = new URL(info.thumburl);
+      thumb.search = '';
+      const hit = { title: 'Foto av ' + author, image: thumb.href, source: 'Wikimedia Commons',
         url: 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(page.title.slice(5)) };
+      if (await load(hit, signal)) return hit;
+      if (++attempts >= 3 || signal.aborted) return null;
     }
-    return null;
+  }
+  return null;
+}
+
+let openverseRetryAt = 0;
+async function openversePhoto(name, fetcher, signal, load) {
+  if (fetcher === safeFetch73 && Date.now() < openverseRetryAt) return null;
+  const params = new URLSearchParams({ creator: name, category: 'photograph', page_size: '20' });
+  const res = await fetcher('https://api.openverse.org/v1/images/?' + params, { signal, redirect: 'error' });
+  if (res.status === 429 && fetcher === safeFetch73) {
+    const seconds = Number(res.headers.get('retry-after')) || 60;
+    openverseRetryAt = Date.now() + Math.min(86400, Math.max(60, seconds)) * 1000;
+  }
+  if (!res.ok) return null;
+  const matches = (await res.json()).results.filter(x => x.creator?.trim().toLowerCase() === name.toLowerCase()
+    && safeHttps(x.foreign_landing_url) && safeHttps(x.thumbnail) && !x.mature);
+  for (const x of matches.slice(0, 2)) {
+    const hit = { title: 'Foto av ' + x.creator, image: x.thumbnail, url: x.foreign_landing_url,
+      source: ['Openverse', x.source, x.license, x.license_version].filter(Boolean).join(' · ') };
+    if (await load(hit, signal)) return hit;
+  }
+  return null;
+}
+
+export async function findPublicImage(user, request, { fetcher = safeFetch73, signal, search, get, load = loadPublicImage } = {}) {
+  const { motif, logo } = request;
+  if (request.photographer) {
+    const stop = new AbortController();
+    const limit = AbortSignal.any([stop.signal, AbortSignal.timeout(12000), ...(signal ? [signal] : [])]);
+    const checked = async candidate => {
+      const hit = await candidate;
+      return hit && await load(hit, limit) ? hit : null;
+    };
+    const sources = [
+      searchPhotoPages(motif, { signal: limit, search, get, load }),
+      checked(pressPhoto(motif, fetcher, limit)),
+      commonsPhoto(motif, fetcher, limit, load),
+      openversePhoto(motif, fetcher, limit, load)
+    ];
+    try {
+      return await Promise.any(sources.map(async task => {
+        const hit = await task;
+        if (!hit) throw new Error('Ingen treff');
+        return hit;
+      }));
+    } catch { return null; }
+    finally { stop.abort(); }
   }
   if (logo) {
     const hit = logoHit(motif);
@@ -114,11 +185,11 @@ export async function findPublicImage(user, request, { fetcher = safeFetch73, si
 }
 
 const imageCache = new Map();
-export async function loadPublicImage(hit) {
+export async function loadPublicImage(hit, signal) {
   const key = hit.logo || hit.image;
   const cached = imageCache.get(key);
   if (cached && Date.now() - cached.at < 5 * 60_000) return cached;
-  const result = await fetchPublicImage(hit);
+  const result = await fetchPublicImage(hit, signal);
   if (result) {
     imageCache.set(key, { ...result, at: Date.now() });
     if (imageCache.size > 12) imageCache.delete(imageCache.keys().next().value);
@@ -126,7 +197,7 @@ export async function loadPublicImage(hit) {
   return result;
 }
 
-async function fetchPublicImage(hit) {
+async function fetchPublicImage(hit, signal) {
   try {
     if (hit.logo) {
       if (!itemById(hit.logo) || !filePath(hit.logo)) return null;
@@ -134,7 +205,7 @@ async function fetchPublicImage(hit) {
       return sniffImage50(bytes) === 'image/png' ? { bytes, type: 'image/png' } : null;
     }
     if (!safeHttps(hit.image)) return null;
-    const r = await guardedGet73(hit.image, { kind: 'img', maxBytes: 4 * 1024 * 1024, headers: { 'User-Agent': UA77 } });
+    const r = await guardedGet73(hit.image, { kind: 'img', signal, maxBytes: 4 * 1024 * 1024, headers: { 'User-Agent': UA77 } });
     const type = sniffImage50(r.buf);
     return ['image/png', 'image/jpeg', 'image/webp'].includes(type) ? { bytes: r.buf, type } : null;
   } catch { return null; }
