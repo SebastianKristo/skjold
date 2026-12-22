@@ -24,7 +24,7 @@ export function tjenesteRuter(app = rolle, flyttet = adresser) {
         return c.redirect(flyttet[modul] + '/' + modul + '/');
       return c.json({ error: 'Bruk den nye serveradressen', server: flyttet[modul] }, 410);
     }
-    if (app === 'finans' && p === '/api/discovery' && c.req.method === 'GET') return next();
+    if (p === '/api/discovery' && c.req.method === 'GET') return next();
     if (p === '/') return c.redirect('/'+app+'/');
     if (modul) return modul === app ? next() : c.notFound();
     if (/^\/(assets|login|logout|app-auth|vendor|icons|sw\.js|starting\.html|manifest\.webmanifest|favicon\.ico|healthz|api\/(setup|auth|state|ui|me|apps|ai|users|health|ready|config|logo|version|moduler|glimt|profiles|search-history))(\/|$)/.test(p)) return next();

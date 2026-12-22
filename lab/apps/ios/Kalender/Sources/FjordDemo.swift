@@ -5,6 +5,7 @@ import SwiftUI
 struct FjordDemoMeny: View {
     @Environment(\.openURL) private var apne
     var hub = false
+    var saveCalendarDomain: ((String) -> Bool)? = nil
     @State private var vis = false
     @State private var endre = false
     @State private var feil = false
@@ -36,9 +37,9 @@ struct FjordDemoMeny: View {
         .alert("Ditt Skjold-domene", isPresented: $endre) {
             TextField("eksempel.no", text: $domene)
             Button("Avbryt", role: .cancel) {}
-            Button("Lagre") { feil = !SkjoldInstallasjon.lagre(domene) }
+            Button("Lagre") { feil = !(saveCalendarDomain?(domene) ?? SkjoldInstallasjon.lagre(domene)) }
         } message: {
-            Text("Bruk hoveddomenet. Skjoldlab og Kalender bruker os. foran domenet. En manuelt valgt server har forrang.")
+            Text("Bruk hoveddomenet uten https://. Appen legger selv til tjenestenavnet.")
         }
         .alert("Kunne ikke lagre domenet", isPresented: $feil) {
             Button("OK", role: .cancel) {}

@@ -211,8 +211,9 @@ final class KalStore {
             userName = KalGroup.user
             return
         }
-        if UserDefaults.standard.bool(forKey: "kal.noAuto") { return }
-        adoptHomelab()
+        #if KAL_EMBED
+        if !UserDefaults.standard.bool(forKey: "kal.noAuto") { adoptHomelab() }
+        #endif
     }
 
     @discardableResult

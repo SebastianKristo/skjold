@@ -479,8 +479,17 @@ test('klientene: knappen på web, iPhone/iPad, Mac og Android, bare når servere
   assert.match(knapp, /skjoldInnlogging/);
   assert.match(les('apps/ios/Kalender/Sources/SkjoldWebInnlogging.swift'), /ASWebAuthenticationSession\(url: url, callbackURLScheme: scheme\)/);
   const kal = les('apps/ios/Kalender/Sources/KalLogin.swift');
-  assert.match(kal, /if m\.skjold \{\s*SkjoldKontoKnapp\(action: \{ m\.viaSkjold\(\) \}\)/);
+  const start = kal.slice(kal.indexOf('struct KalLogin41Start'), kal.indexOf('struct KalLegacyLogin'));
+  assert.match(start, /SkjoldKontoKnapp\(action: \{ m\.viaSkjold\(\) \}\)/);
+  assert.doesNotMatch(start, /quickName|viaApp|m\.skjold|Skjoldlab/);
+  for (const method of ['passkey', 'qr', 'passord']) assert.ok(start.includes('"' + method + '"'));
+  const cloud = kal.slice(kal.indexOf('    func viaSkjold('), kal.indexOf('    func handleRedirect('));
+  assert.doesNotMatch(cloud, /firstReachable|KalAuth41\.candidates/);
+  assert.match(cloud, /KalAuth41\.begin\(base: base, cloud: true\)/);
+  assert.match(kal, /"https:\/\/kalender\." \+ domain/);
+  assert.match(les('apps/ios/SharedKal/Core/KalAuthCore.swift'), /if p\.cloud == true \{\s*bases = \[p\.base\]/);
   assert.match(kal, /\/api\/auth\/skjold\/start\?" \+ KalAuth41\.query\(p\)/);
+  assert.doesNotMatch(les('apps/ios/Kalender/Sources/KalLinks.swift'), /s\.adoptHomelab/);
   assert.match(kal, /error_description/);
   const lab = les('apps/ios/FinansHub/Sources/SkjoldInnloggingLab.swift');
   assert.match(lab, /homelab:\/\/skjold-login/);

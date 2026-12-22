@@ -120,8 +120,22 @@ final class KalLogin41Model {
     /// Prompt 89: arket «Server» fra tannhjulet (KalLogin.swift) og domenet som vises under innloggingsknappene.
     var gear89: Bool = false
     var server89: String = KalSrv89.displayHost
-    /// «Logg inn med Skjold»: vises bare når serveren sier at det er mulig (skjoldInnlogging i /api/discovery).
-    var skjold: Bool = false
+    var cloudMethod = "passkey"
+    var domainPrompt = false
+    var domainInput = ""
+    var cloudBase = readCloudBase()
+    private static func readCloudBase() -> String {
+        if let manual = UserDefaults.standard.string(forKey: "kal.cloud.server"), !manual.isEmpty { return manual }
+        let domain = SkjoldInstallasjon.domene
+        return domain.isEmpty ? "" : "https://kalender." + domain
+    }
+    func saveDomain(_ value: String) -> Bool {
+        guard SkjoldInstallasjon.lagre(value) else { return false }
+        UserDefaults.standard.removeObject(forKey: "kal.cloud.server")
+        cloudBase = Self.readCloudBase()
+        server89 = cloudBase
+        return true
+    }
     /// Venter på «Logg inn med Skjold» (ikke Skjoldlab-appen): ventevisningen viser da Skjold-stegene.
     var skjoldFlyt: Bool = false
     /// 0 Åpner Homelab · 1 Godkjenn · 2 Sender tilbake · 3 Henter kalenderne
@@ -259,37 +273,38 @@ final class KalLogin41Model {
         }
     }
 
-    /// Spør serveren om «Logg inn med Skjold» er mulig, så knappen kan vises.
-    func sjekkSkjold() {
-        Task { @MainActor in
-            let cands: [String] = KalAuth41.candidates()
-            guard let base = await KalAuth41.firstReachable(Array(cands.prefix(3))) else { self.skjold = false; return }
-            self.skjold = await SkjoldInnloggingSjekk.mulig(base: base)
-        }
-    }
-
-    /// «Logg inn med Skjold»: serverens /api/auth/skjold/start i systemets nettleservindu (ASWebAuthenticationSession).
-    /// Skjold-kontoen må være koblet til en bruker i Skjoldlab, og fra internett kreves tofaktor i samme vindu.
-    /// Serveren sender til kalender://auth?code=…&state=… som «Logg inn med Skjoldlab-appen», og handleRedirect bytter koden.
     func viaSkjold(_ metode: String = "passkey") {
         skjoldFlyt = true
+        cloudMethod = metode
+        cloudBase = Self.readCloudBase()
+        let base = cloudBase
+        guard !base.isEmpty else { domainPrompt = true; return }
+        guard let url = URLComponents(string: base), url.scheme == "https", url.host != nil,
+              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
+              url.path.isEmpty || url.path == "/" else {
+            fail("Velg en gyldig HTTPS-adresse for Kalender.", server: false)
+            return
+        }
         KalHaptic.tap()
         waitId += 1
+        let id = waitId
         phase = "wait"
         step = 1
         error = ""
+        webOffer = false
         Task { @MainActor in
-            let cands: [String] = KalAuth41.candidates()
-            let base: String = await KalAuth41.firstReachable(Array(cands.prefix(3))) ?? KalAuth41.defaultBase
-            let p: KalPending41 = KalAuth41.begin(base: base)
+            guard id == waitId else { return }
+            let p = KalAuth41.begin(base: base, cloud: true)
             guard let u = URL(string: KalAuth41.trim(base) + "/api/auth/skjold/start?" + KalAuth41.query(p) + "&metode=" + metode) else {
                 self.fail("Fant ikke serveren.", server: true)
                 return
             }
             SkjoldWebInnlogging.shared.start(u, scheme: "kalender") { (callback: URL?) in
+                guard self.waitId == id else { return }
                 if let callback {
                     self.handleRedirect(callback)
                 } else if self.phase == "wait" && self.step < 2 {
+                    KalAuth41.clearPending()
                     self.phase = "start"
                     self.step = 0
                 }
@@ -304,7 +319,10 @@ final class KalLogin41Model {
             let v: String? = items.first(where: { (i: URLQueryItem) -> Bool in i.name == k })?.value
             return (v ?? "").isEmpty ? nil : v
         }
+        guard url.scheme?.lowercased() == "kalender", url.host?.lowercased() == "auth",
+              let state = q("state"), let pending = KalAuth41.pending(state: state) else { return }
         waitId += 1
+        skjoldFlyt = pending.cloud == true
         if let err = q("error") {
             KalAuth41.clearPending()
             // «Logg inn med Skjold» sender en forklaring i error_description (f.eks. at kontoen ikke er koblet).
@@ -313,11 +331,13 @@ final class KalLogin41Model {
                 return
             }
             let denied: Bool = err.contains("denied") || err.contains("avvist") || err.contains("cancel")
+            if skjoldFlyt { fail("Innloggingen i Skjold Cloud ble avvist.", server: false); return }
             fail(denied ? "Innloggingen ble avvist i Skjoldlab." : "Skjoldlab: " + err, server: false)
             return
         }
-        guard let code = q("code"), let state = q("state") else { return }
+        guard let code = q("code") else { return }
         if code == lastCode44 { return }
+        let cloud = pending.cloud == true
         lastCode44 = code
         KalLog44.send("auth.handoff.return", [:])
         phase = "wait"
@@ -327,7 +347,7 @@ final class KalLogin41Model {
             do {
                 let s: KalSession41 = try await KalAuth41.exchange(code: code, state: state, server: q("server") ?? q("base"))
                 self.step = 3
-                finish(s, via: "homelab")
+                finish(s, via: cloud ? "cloud" : "homelab")
             } catch let e as KalAuth41Error {
                 fail(KalAuth41.message(e), server: e.status == 0)
             } catch {
@@ -442,6 +462,7 @@ final class KalLogin41Model {
 
     /// Prompt 89: arket «Server» er lagret – ny visning og nye adresser ved neste forsøk.
     func saved89() {
+        cloudBase = Self.readCloudBase()
         serverText = UserDefaults.standard.string(forKey: "kal41.manual") ?? ""
         server89 = KalSrv89.displayHost
         offerServer = false
@@ -453,8 +474,9 @@ final class KalLogin41Model {
 
     private func finish(_ s: KalSession41, via: String) {
         if !s.refresh.isEmpty { KalKeychain41.write("refresh", Data(s.refresh.utf8)) }
+        else if via == "cloud" { KalKeychain41.delete("refresh") }
         var bases: [String] = [s.base]
-        for b in KalAuth41.candidates() where b != s.base && !bases.contains(b) && bases.count < 3 { bases.append(b) }
+        for b in KalAuth41.candidates() where via != "cloud" && b != s.base && !bases.contains(b) && bases.count < 3 { bases.append(b) }
         let store: KalStore = KalStore.shared
         if via == "login" {
             store.didLogin(bases: bases, token: s.token, user: s.user)
@@ -477,7 +499,7 @@ final class KalLogin41Model {
         phase = "start"
         step = 0
         error = ""
-        let n: String = name.isEmpty ? "Skjoldlab-kontoen" : name
+        let n: String = name.isEmpty ? "Skjold-kontoen" : name
         KalStore.shared.showToast("✓ Logget inn som " + n, undo: "")
     }
 
@@ -491,7 +513,7 @@ final class KalLogin41Model {
     /// Prompt 44: tilbake i Kalender (aktiv) mens den venter på Homelab: kommer det ikke svar innen 20 s, vis
     /// «Fikk ikke svar fra Homelab» med Prøv igjen og Logg inn med passord (i stedet for å vente i det uendelige).
     func returned44() {
-        guard phase == "wait", step < 2 else { return }
+        guard !skjoldFlyt, phase == "wait", step < 2 else { return }
         returnId44 += 1
         let id: Int = returnId44
         let w: Int = waitId
@@ -505,6 +527,7 @@ final class KalLogin41Model {
 
     /// Lokal og ekstern adresse fra serveren; rekkefølgen velges automatisk (lokal når den svarer < 300 ms).
     static func syncServers() async {
+        guard KalGroup.via != "cloud" else { return }
         let ok: Bool = await KalServer41.refresh()
         if !ok { return }
         let ordered: [String] = await KalServer41.choose()
@@ -525,24 +548,35 @@ struct KalLogin41View: View {
             let oppsett = delt ? AnyLayout(HStackLayout(spacing: 40)) : AnyLayout(VStackLayout(alignment: .center, spacing: 18))
             ScrollView {
                 oppsett {
-                    VStack(alignment: .center, spacing: 18) {
-                        if !delt { Spacer(minLength: 40) }
-                        HStack {
-                            KalAppIconView(size: 40)
-                            Text("Skjold Kalender").font(.headline).foregroundStyle(t.ink)
-                            Spacer()
-                        }.frame(maxWidth: 380)
-                        KalBear(size: m.phase == "start" ? 132 : 72)
-                        VStack(spacing: 6) {
-                            Text(title).font(KalFont.serif(30)).foregroundStyle(t.ink).multilineTextAlignment(.center)
-                            if !subtitle.isEmpty {
-                                Text(subtitle).font(KalFont.ui(14.5)).foregroundStyle(t.mut).multilineTextAlignment(.center)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
+                    if m.phase == "start" {
+                        VStack(alignment: .leading, spacing: 14) {
+                            Text("Velkommen til\nSkjold Kalender")
+                                .font(KalFont.ui(delt ? 41 : 35, .heavy)).minimumScaleFactor(0.74)
+                            Text(subtitle).font(KalFont.ui(15)).foregroundStyle(.white.opacity(0.85))
                         }
-                        .frame(maxWidth: 320)
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: delt ? .infinity : 340, alignment: .leading)
+                        .padding(.top, 60)
+                    } else {
+                        VStack(alignment: .center, spacing: 18) {
+                            if !delt { Spacer(minLength: 40) }
+                            HStack {
+                                KalAppIconView(size: 40)
+                                Text("Skjold Kalender").font(.headline).foregroundStyle(t.ink)
+                                Spacer()
+                            }.frame(maxWidth: 380)
+                            KalBear(size: 72)
+                            VStack(spacing: 6) {
+                                Text(title).font(KalFont.serif(30)).foregroundStyle(t.ink).multilineTextAlignment(.center)
+                                if !subtitle.isEmpty {
+                                    Text(subtitle).font(KalFont.ui(14.5)).foregroundStyle(t.mut).multilineTextAlignment(.center)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                            .frame(maxWidth: 320)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .center)
                     }
-                    .frame(maxWidth: .infinity, alignment: .center)
                     VStack(alignment: .center, spacing: 18) {
                         content.frame(maxWidth: 340)
                     }
@@ -553,18 +587,30 @@ struct KalLogin41View: View {
                 .frame(maxWidth: delt ? 1080 : 380)
                 .padding(.horizontal, delt ? 32 : 26)
                 .padding(.vertical, delt ? 36 : 24)
-                .frame(maxWidth: .infinity, minHeight: delt ? vindu.size.height : nil)
+                .frame(maxWidth: .infinity, minHeight: delt || m.phase == "start" ? vindu.size.height : nil, alignment: delt ? .center : .bottom)
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .background { Image("FjordInnlogging").resizable().scaledToFill().overlay(t.bg.opacity(0.82)).ignoresSafeArea().allowsHitTesting(false) }
+        .background { Image("FjordInnlogging").resizable().scaledToFill().overlay {
+            if m.phase == "start" {
+                LinearGradient(colors: [.black.opacity(0.3), .black.opacity(0.83)], startPoint: .top, endPoint: .bottom)
+            } else { t.bg.opacity(0.82) }
+        }.ignoresSafeArea().allowsHitTesting(false) }
         .sheet(isPresented: Binding(get: { m.serverOpen }, set: { (v: Bool) in if m.serverOpen != v { m.serverOpen = v } })) {
             KalServer41Sheet().environment(\.kal, t)
+        }
+        .overlay(alignment: .topLeading) {
+            if m.phase == "start" {
+                HStack(spacing: 8) {
+                    SkjoldKontoMerke(height: 21, color: .white)
+                    Text("SKJOLD").font(.headline).tracking(2).foregroundStyle(.white)
+                }.frame(height: 44).padding(.leading, 20)
+            }
         }
         // Prompt 89: tannhjulet øverst til høyre åpner arket «Server» (KalLogin.swift).
         .overlay(alignment: .topTrailing) {
             if m.phase == "start" || m.phase == "pw" || m.phase == "err" {
-                HStack { FjordDemoMeny(); KalLogin89Gear() }.padding(.trailing, 8)
+                HStack { FjordDemoMeny(saveCalendarDomain: { m.saveDomain($0) }); KalLogin89Gear() }.padding(.trailing, 8)
             }
         }
         .sheet(isPresented: Binding(get: { m.gear89 }, set: { (v: Bool) in if m.gear89 != v { m.gear89 = v } })) {
@@ -573,24 +619,26 @@ struct KalLogin41View: View {
     }
 
     private var title: String {
-        if m.phase == "wait" { return "Godkjenn i Skjoldlab" }
+        if m.phase == "wait" { return m.skjoldFlyt ? "Logg inn med Skjold" : "Godkjenn i Skjoldlab" }
         if m.phase == "err" { return "Fikk ikke logget inn" }
         if m.phase == "qr" { return "Logg inn med QR-kode" }
         if m.phase == "approve51" { return "Venter på godkjenning" }
-        return "Velkommen til Kalender"
+        return "Logg inn i Kalender"
     }
 
     private var subtitle: String {
+        if m.phase == "wait" && m.skjoldFlyt { return "Etter innlogging i Skjold Cloud kommer du automatisk tilbake til Kalender." }
         if m.phase == "wait" { return "Skjoldlab åpnes og spør om Kalender får logge inn. Du kommer tilbake hit av deg selv." }
         if m.phase == "err" || m.phase == "qr" { return "" }
         if m.phase == "approve51" { return "Denne enheten er ny for kontoen din." }
-        return "Bruk samme konto som i Skjoldlab. Kalendere, bursdager og frister synkes med en gang."
+        return m.phase == "start" ? "Én konto for alle Skjold-tjenestene." : ""
     }
 
     @ViewBuilder private var content: some View {
         switch m.phase {
         case "wait": KalLogin41Wait()
         case "err": KalLogin41Err()
+        case "legacy": KalLegacyLogin()
         case "pw": KalLogin41Pw()
         // Prompt 46: QR-koden (skannes med Papir Finans eller en innlogget Kalender på mobilen).
         case "qr": KalLoginQR46()
@@ -607,20 +655,53 @@ struct KalLogin41Start: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            if let n = m.quickName { quickButton(n) }
-            // «Logg inn med Skjold» bare når serveren sier at det er mulig (Skjold-kontoen må være koblet i Skjoldlab).
-            if m.skjold {
-                SkjoldKontoKnapp(action: { m.viaSkjold() })
-                Menu {
-                    Button("Passkey") { m.viaSkjold("passkey") }
-                    Button("QR-kode") { m.viaSkjold("qr") }
-                    Button("Passord") { m.viaSkjold("passord") }
-                    Button("Glemt Skjold-passordet?") { m.viaSkjold("reset") }
-                } label: {
-                    Label("Flere måter å logge inn med Skjold", systemImage: "ellipsis.circle")
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
+            SkjoldKontoKnapp(action: { m.viaSkjold() })
+            SkjoldKontoSkille(label: "eller logg inn med", color: .white.opacity(0.8))
+            HStack(spacing: 10) {
+                method("Passkey", "key", "passkey")
+                method("QR-kode", "qrcode", "qr")
+                method("Passord", "lock", "passord")
             }
+            Button("Glemt passordet?") { m.viaSkjold("reset") }
+                .foregroundStyle(DS.SkjoldKonto.markAccent).frame(minHeight: 44)
+            if !m.cloudBase.isEmpty {
+                Text(m.cloudBase).font(.footnote).foregroundStyle(.white.opacity(0.8))
+            }
+        }
+        .alert("Ditt Skjold-domene", isPresented: Binding(get: { m.domainPrompt }, set: { m.domainPrompt = $0 })) {
+            TextField("eksempel.no", text: Binding(get: { m.domainInput }, set: { m.domainInput = $0 }))
+                .textInputAutocapitalization(.never).keyboardType(.URL).autocorrectionDisabled()
+            Button("Avbryt", role: .cancel) {}
+            Button("Fortsett") {
+                if m.saveDomain(m.domainInput) { m.viaSkjold(m.cloudMethod) }
+                else { m.error = "Kunne ikke lagre domenet. Bruk et hoveddomene som eksempel.no."; m.phase = "err" }
+            }
+        } message: {
+            Text("Skriv hoveddomenet uten https:// eller kalender. foran. Det deles med de andre Skjold-appene.")
+        }
+    }
+
+    private func method(_ label: String, _ icon: String, _ method: String) -> some View {
+        Button { m.viaSkjold(method) } label: {
+            VStack(spacing: 8) {
+                Image(systemName: icon).font(.title3)
+                Text(label).font(.footnote.weight(.semibold))
+            }
+            .foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 80)
+            .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.25)))
+        }.buttonStyle(.plain)
+    }
+
+}
+
+struct KalLegacyLogin: View {
+    @Environment(\.kal) private var t
+    @MainActor private var m: KalLogin41Model { KalLogin41Model.shared }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            if let n = m.quickName { quickButton(n) }
             Button(action: { m.viaApp() }) {
                 Text("Logg inn med Skjoldlab-appen").font(KalFont.ui(14.5, .bold)).foregroundStyle(t.ink)
                     .frame(maxWidth: .infinity).frame(height: 52)
@@ -638,7 +719,7 @@ struct KalLogin41Start: View {
             // Prompt 89: valgt server i liten grå tekst.
             KalLogin89Line()
         }
-        .task { m.sjekkSkjold() }
+        Button("Tilbake til Skjold Cloud") { m.cancel() }
     }
 
     private func quickButton(_ name: String) -> some View {
@@ -671,7 +752,7 @@ struct KalLogin41Wait: View {
     @MainActor private var m: KalLogin41Model { KalLogin41Model.shared }
     private var steps: [String] {
         m.skjoldFlyt
-            ? ["Åpner Skjold-kontoen", "Logg inn (og skriv koden fra internett)", "Sender deg tilbake til Kalender", "Henter kalenderne dine"]
+            ? ["Åpner Skjold-kontoen", "Bekreft i Skjold Cloud", "Sender deg tilbake til Kalender", "Henter kalenderne dine"]
             : ["Åpner Skjoldlab", "Godkjenn i Skjoldlab (Face ID)", "Sender deg tilbake til Kalender", "Henter kalenderne dine"]
     }
 
@@ -691,7 +772,7 @@ struct KalLogin41Wait: View {
             .padding(.horizontal, 14).padding(.vertical, 12)
             .background(RoundedRectangle(cornerRadius: 16).fill(t.card))
             HStack(spacing: 8) {
-                Button(action: { if m.skjoldFlyt { m.viaSkjold() } else { m.viaApp() } }) {
+                Button(action: { if m.skjoldFlyt { m.viaSkjold(m.cloudMethod) } else { m.viaApp() } }) {
                     Text(m.skjoldFlyt ? "Åpne Skjold igjen" : "Åpne Skjoldlab igjen").font(KalFont.ui(13.5, .bold)).foregroundStyle(t.ink)
                         .frame(maxWidth: .infinity).frame(height: 44)
                         .overlay(Capsule().strokeBorder(t.line, lineWidth: 1))
@@ -721,7 +802,7 @@ struct KalLogin41Err: View {
                 .padding(.horizontal, 14).padding(.vertical, 12)
                 .background(RoundedRectangle(cornerRadius: 16).fill(t.card))
                 .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(t.red, lineWidth: 1.5))
-            Button(action: { if m.skjoldFlyt { m.viaSkjold() } else { m.viaApp() } }) {
+            Button(action: { if m.skjoldFlyt { m.viaSkjold(m.cloudMethod) } else { m.viaApp() } }) {
                 Text("Prøv igjen").font(KalFont.ui(14.5, .bold)).foregroundStyle(Color.black)
                     .frame(maxWidth: .infinity).frame(height: 52)
                     .background(Capsule().fill(Color.white))
@@ -737,8 +818,8 @@ struct KalLogin41Err: View {
                 }
                 .buttonStyle(.plain)
             }
-            Button(action: { m.password() }) {
-                Text("Bruk brukernavn og passord").font(KalFont.ui(13.5, .bold)).foregroundStyle(t.mut)
+            Button(action: { if m.skjoldFlyt { m.cancel() } else { m.password() } }) {
+                Text(m.skjoldFlyt ? "Tilbake til innlogging" : "Bruk brukernavn og passord").font(KalFont.ui(13.5, .bold)).foregroundStyle(t.mut)
                     .frame(maxWidth: .infinity).frame(height: 44)
             }
             .buttonStyle(.plain)
@@ -949,8 +1030,15 @@ struct KalLogin89Sheet: View {
                     }
                     .buttonStyle(.plain)
                 }
-                Text("Adressene til Skjoldlab-serveren. De samme verdiene finnes i Innstillinger → Konto og sikkerhet → Server etter innlogging.")
+                Text("Adressene til Kalender-serveren. De samme verdiene finnes i Innstillinger → Konto og sikkerhet → Server etter innlogging.")
                     .font(KalFont.ui(13)).foregroundStyle(t.mut).fixedSize(horizontal: false, vertical: true)
+                if !KalStore.shared.loggedIn {
+                    Button("Bruk eldre Skjoldlab-innlogging") {
+                        m.skjoldFlyt = false
+                        m.phase = "legacy"
+                        m.gear89 = false
+                    }
+                }
                 field("Ekstern adresse", KalSrv47.standardExternal, $external, extText, extOk)
                 field("Lokal adresse", KalSrv47.localPlaceholder, $local, locText, locOk)
                 if !error.isEmpty {
@@ -982,7 +1070,7 @@ struct KalLogin89Sheet: View {
         .background(t.bg.ignoresSafeArea())
         .presentationDetents([.large])
         .onAppear {
-            external = KalSrv89.external
+            external = m.cloudBase.isEmpty ? KalSrv89.external : m.cloudBase
             local = KalSrv89.local
         }
     }
@@ -1049,6 +1137,7 @@ struct KalLogin89Sheet: View {
         Task { @MainActor in
             _ = await KalSrv89.save(external: e, local: l, loggedIn: logged, device: KalDev44.name)
             busy = false
+            if !logged { UserDefaults.standard.set(e, forKey: "kal.cloud.server") }
             m.saved89()
             KalHaptic.done()
             m.gear89 = false
