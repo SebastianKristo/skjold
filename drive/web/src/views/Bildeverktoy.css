@@ -1,0 +1,63 @@
+/* Drive bruker Bilder-editorens stilark uendret. Disse reglene gjelder bare visningen. */
+#skjoldPhotoHost [hidden] { display: none; }
+#skjoldPhotoHost .picture button { transform: translateY(-50%); }
+#skjoldPhotoHost .viewtop .photoMenu { width: min(266px, calc(100vw - 16px)); }
+#skjoldPhotoHost .viewtop button[aria-expanded=true] { color: #ffb49f; }
+#skjoldPhotoHost .film img { pointer-events: none; }
+@media (min-width: 900px) and (hover: hover) {
+  #skjoldPhotoHost .stage { grid-template-rows: minmax(0,1fr); }
+  #skjoldPhotoHost .film {
+    position: absolute;
+    inset: auto 0 0;
+    padding-block: 14px 16px;
+    background: #0007;
+    opacity: 0;
+    pointer-events: none;
+  }
+  #skjoldPhotoHost.showFilm .film, #skjoldPhotoHost .film:focus-within {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+/* Delte filer og diskvisning beholder sine egne tilgangssjekker. */
+.drive-foto .visning-venstre > .rund, .drive-foto .visning-pil {
+  border: 0;
+  background: #201c20c9;
+  width: 44px;
+  height: 44px;
+  box-shadow: none;
+  color: white;
+}
+.drive-foto .visning-pil { margin-top: -22px; }
+.drive-foto .visning-venstre > .rund {
+  background: #342e2d;
+  color: #f7e9e5;
+  width: 52px;
+  height: 52px;
+}
+.drive-foto .rund i { font: 400 23px/1 Symbols; }
+.drive-foto .visning-venstre i { font-variation-settings: 'wght' 470; }
+.drive-foto .vis-meny {
+  border: none;
+  border-radius: 14px;
+  background: #202124;
+  padding: 7px 0;
+  width: min(266px, 94%);
+  transform-origin: calc(100% - 30px) top;
+  box-shadow: 0 4px 10px #0004, 0 12px 32px #0005;
+}
+.drive-foto .vis-meny :is(strong,svg) { display: none; }
+.drive-foto .vis-meny :is(button,a) {
+  color: #e8eaed;
+  font: 460 15px Flex,sans-serif;
+  border-radius: 0;
+  min-height: 46px;
+  padding-inline: 16px;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .drive-foto .vis-meny { animation: driveMeny .29s cubic-bezier(.18,.85,.24,1); }
+  @keyframes driveMeny {
+    from { opacity: 0; transform: translateY(-28px) scale(.78,.45); clip-path: inset(0 0 93% 76% round 32px); }
+    to { opacity: 1; transform: none; clip-path: inset(-40px round 14px); }
+  }
+}

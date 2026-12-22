@@ -126,7 +126,7 @@ window.SkjoldPhoto.edit=async function(source,tab,saveCopy,report=message=>windo
   }
   if(tab===3){
    const [w,h]=dimensions()
-   panel.innerHTML='<h3>Filformat</h3>'+chips('format',['JPEG','WebP','PNG'],format==='webp'?'WebP':format.toUpperCase())+'<h3>Bildestørrelse</h3>'+chips('scale',['100 %','75 %','50 %','25 %'],scale*100+' %')+'<div class="edPixels">'+['Bredde','Høyde'].map((t,i)=>'<label>'+t+' (px)<input type="number" min="1" max="'+[w,h][i]+'" value="'+target()[i]+'" data-dim="'+i+'"></label>').join(icon('link'))+'</div><p>Sideforholdet beholdes. Maks '+w+' × '+h+' px.</p>'+(format==='png'?'<p>PNG lagres uten kvalitetstap.</p>':slider('quality','Kvalitet',1))+'<div class="fileSize" aria-live="polite"></div>'+action('download','download','Last ned',true)+'<p>Last ned filen for å beholde den. «Lagre kopi» legger en kopi i denne fanen til du laster siden på nytt.</p>'
+   panel.innerHTML='<h3>Filformat</h3>'+chips('format',['JPEG','WebP','PNG'],format==='webp'?'WebP':format.toUpperCase())+'<h3>Bildestørrelse</h3>'+chips('scale',['100 %','75 %','50 %','25 %'],scale*100+' %')+'<div class="edPixels">'+['Bredde','Høyde'].map((t,i)=>'<label>'+t+' (px)<input type="number" min="1" max="'+[w,h][i]+'" value="'+target()[i]+'" data-dim="'+i+'"></label>').join(icon('link'))+'</div><p>Sideforholdet beholdes. Maks '+w+' × '+h+' px.</p>'+(format==='png'?'<p>PNG lagres uten kvalitetstap.</p>':slider('quality','Kvalitet',1))+'<div class="fileSize" aria-live="polite"></div>'+action('download','download','Last ned',true)+(source.library?'<p>«Lagre kopi» lagrer bildet i biblioteket. Originalen beholdes.</p>':'<p>Kopien er tilgjengelig i denne fanen til siden lastes på nytt.</p>')
    prepare()
   }
  }
@@ -229,7 +229,7 @@ window.SkjoldPhoto.edit=async function(source,tab,saveCopy,report=message=>windo
     const data=tab===3?blob:await encode()
     if(!root.open||!data)return
     const url=URL.createObjectURL(data)
-    if(a==='save'){root.close();saveCopy(url,name,data)}
+    if(a==='save'){await saveCopy(url,name,data);root.close()}
     else{
      const link=document.createElement('a')
      link.href=url;link.download=name;link.click()

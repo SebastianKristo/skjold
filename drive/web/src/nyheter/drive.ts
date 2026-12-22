@@ -14,6 +14,13 @@ import { TEGNINGER } from './tegninger';
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'drive-bildeverktoy',
+    tittel: 'Samme bildeverktøy som i Skjold Bilder',
+    tekst: 'Bla med pilene, åpne menyen med de tre prikkene og velg Endre størrelse og format. Når du lagrer en redigering, får du en kopi i samme mappe.',
+    illustrasjon: 'bevegelse',
+    plattformer: ['web'],
+  },
+  {
     id: 'drive-medievisning',
     tittel: 'Bilder og videoer i Drive',
     tekst: 'Bla med filmstripen og åpne Info for å se detaljer om filen. Under Rediger visning kan du rotere og speilvende bilder uten å endre originalen.',
