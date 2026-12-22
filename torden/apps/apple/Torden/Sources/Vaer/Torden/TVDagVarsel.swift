@@ -430,6 +430,166 @@ struct TVLangtidKort: View {
     }
 }
 
+/// «Tabell» i sju-dagerskortet: eget fullskjermsark, med samme seks-timersvarsel som i den utfoldede enkeltdagen.
+struct TVVarseltabellArk: View {
+    let w: WeatherFull
+    @State private var valgt: String?
+    @Environment(\.dismiss) private var lukk
+    @Environment(\.horizontalSizeClass) private var breddeklasse
+    @Environment(\.accessibilityReduceMotion) private var reduserBevegelse
+
+    private var dager: [WeatherFull.Day] { Array(w.days.prefix(TVDagsliste.standard)) }
+    private var kompakt: Bool { breddeklasse == .compact }
+
+    init(w: WeatherFull) {
+        self.w = w
+        _valgt = State(initialValue: w.days.first?.date)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            topp
+            if dager.isEmpty {
+                Text("Ingen dager tilgjengelig for dette stedet.")
+                    .font(S.sora(15))
+                    .foregroundStyle(T.dempet)
+                    .padding(.top, 32)
+                Spacer()
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    dagvelger
+                    ScrollView(.horizontal) { dagvelger }
+                        .scrollIndicators(.hidden)
+                }
+                    .padding(.bottom, 12)
+                ScrollView {
+                    LazyVStack(spacing: 10) {
+                        ForEach(dager, id: \.date) { dag in
+                            dagkort(dag)
+                                .id(dag.date)
+                        }
+                    }
+                    .scrollTargetLayout()
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 32)
+                }
+                .scrollPosition(id: $valgt, anchor: .top)
+                .scrollIndicators(.hidden)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
+                kilde
+            }
+        }
+        .foregroundStyle(T.tekst)
+        .background(T.vaerPanelBunn.ignoresSafeArea())
+        .environment(\.colorScheme, .dark)
+        .accessibilityIdentifier("torden.varseltabell.ark")
+    }
+
+    private var topp: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "calendar")
+                .font(.system(size: 24, weight: .semibold))
+                .foregroundStyle(T.dempet)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Varseltabell")
+                    .font(S.sora(22, .semibold, .title2))
+                    .accessibilityAddTraits(.isHeader)
+                Text(w.placeName)
+                    .font(S.sora(13, .semibold, .caption))
+                    .foregroundStyle(T.dempet)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            TVLukkKnapp { lukk() }
+                .accessibilityIdentifier("torden.varseltabell.lukk")
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 14).padding(.bottom, 14)
+        .frame(maxWidth: 720)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var dagvelger: some View {
+        HStack(spacing: 4) {
+            ForEach(dager, id: \.date) { dag in
+                let aktiv: Bool = dag.date == (valgt ?? dager.first?.date)
+                Button {
+                    Haptics.shared.select()
+                    withAnimation(reduserBevegelse ? nil : .easeInOut(duration: 0.25)) {
+                        valgt = dag.date
+                    }
+                } label: {
+                    VStack(spacing: 4) {
+                        Text(kortDag(dag))
+                            .font(S.sora(12, .semibold, .caption))
+                            .lineLimit(1).minimumScaleFactor(0.75)
+                        Text(WxFmt22.dayNum(dag.date))
+                            .font(S.mono(18, .semibold, .headline))
+                    }
+                    .foregroundStyle(aktiv ? T.paGull : T.tekst)
+                    .frame(minWidth: 44, maxWidth: .infinity, minHeight: 58)
+                    .background(aktiv ? T.gullLys : T.linje,
+                                in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(TVDagRegning.tittel(dag.date))
+                .accessibilityAddTraits(aktiv ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(maxWidth: 720)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func kortDag(_ dag: WeatherFull.Day) -> String {
+        if dag.date == w.iDag { return "I dag" }
+        guard let dato = TVTid.dagStart(dag.date) else { return WxFmt22.letter(dag.date) }
+        return TVTid.tekst(dato, "EEE").capitalized.replacingOccurrences(of: ".", with: "")
+    }
+
+    private var kilde: some View {
+        Text(w.kildeUrl.contains("open-meteo")
+             ? "Data fra Open-Meteo (CC BY 4.0)"
+             : "Data fra MET Norway (CC BY 4.0) og Open-Meteo")
+            .font(S.sora(11, .regular, .caption2))
+            .foregroundStyle(T.dempet)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 14).padding(.vertical, 8)
+    }
+
+    private func dagtittel(_ dag: WeatherFull.Day) -> String {
+        if dag.date == w.iDag, let dato = TVTid.dagStart(dag.date) {
+            return "I dag · " + TVTid.tekst(dato, "d. MMMM")
+        }
+        return TVDagRegning.tittel(dag.date)
+    }
+
+    private func dagkort(_ dag: WeatherFull.Day) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(dagtittel(dag))
+                    .font(S.sora(17, .semibold))
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 4)
+                Text("\(TVF.grad(dag.lo)) / \(TVF.grad(dag.hi))")
+                    .font(S.sora(13, .semibold, .caption))
+                    .foregroundStyle(T.dempet)
+                    .monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                    .accessibilityLabel("Laveste \(TVF.grad(dag.lo)), høyeste \(TVF.grad(dag.hi))")
+            }
+            .padding(.horizontal, kompakt ? 10 : 16).padding(.top, 14)
+            TVDagTabell(w: w, dag: dag, kompakt: kompakt, timeForTimeTekst: true)
+        }
+        .padding(.bottom, 2)
+        .seksjon(radius: 20)
+    }
+}
+
 /// Kortet for én dag (i arket): tittelen og tabellen.
 struct TVDagKort: View {
     let w: WeatherFull
@@ -453,8 +613,10 @@ struct TVDagKort: View {
 struct TVDagTabell: View {
     let w: WeatherFull
     let dag: WeatherFull.Day
-    /// Smalere kolonner når tabellen ligger i det utfoldede sju-dagerskortet.
+    /// Smalere kolonner i varseltabellen på en smal skjerm.
     var kompakt: Bool = false
+    /// Bruk «Time for time» også på brede skjermer i varseltabellen.
+    var timeForTimeTekst: Bool = false
     /// Kalles når timene foldes ut (true) eller inn (false), så lista kan rulle dagen til toppen og tilbake.
     var detaljerEndret: ((Bool) -> Void)? = nil
     @State private var detaljer: Bool = false
@@ -528,7 +690,7 @@ struct TVDagTabell: View {
             }
         } label: {
             HStack(spacing: 8) {
-                Text(detaljer ? (kompakt ? "Vis seks-timersvarsel" : "Lukk") : (kompakt ? "Time for time" : "Detaljer"))
+                Text(detaljer ? (kompakt || timeForTimeTekst ? "Vis seks-timersvarsel" : "Lukk") : (kompakt || timeForTimeTekst ? "Time for time" : "Detaljer"))
                     .font(.system(size: kompakt ? 13 : 16, weight: .semibold))
                 Image(systemName: "chevron.down")
                     .font(.system(size: 13, weight: .bold))

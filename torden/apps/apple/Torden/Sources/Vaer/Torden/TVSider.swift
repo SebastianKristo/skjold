@@ -5,6 +5,11 @@ import SwiftUI
    venstre, sidepunkter med posisjonspil i midten og listeknapp til høyre. Detaljarkene, månen, sola, kartet og
    MET mot ECMWF åpnes herfra. */
 
+struct TVVarseltabellValg: Identifiable {
+    let id = UUID()
+    let w: WeatherFull
+}
+
 struct TVSider: View {
     @Environment(Store.self) private var store
     @Environment(TordenStore.self) private var torden
@@ -18,6 +23,8 @@ struct TVSider: View {
     @State private var ark: TVArk?
     @State private var kart: Bool = false
     @State private var sammenlign: Bool = false
+    /// Været for akkurat stedet som åpnet tabellen. Beholdes mens arket er åpent.
+    @State private var varseltabell: TVVarseltabellValg?
     /// Om sidene sveipes akkurat nå. En vanlig klasse (ikke observert), så den ikke tegner noe på nytt.
     @State private var sveip: TVSveip = TVSveip()
     /// Om en side rulles. Himmelen går saktere mens du ruller; bare himmelen leser denne.
@@ -31,9 +38,9 @@ struct TVSider: View {
         let steder: [WxPlace] = data.steder(store)
         let w: WeatherFull? = data.vaer(for: valgt, store)
         let himmelW: WeatherFull? = data.vaer(for: himmelSted.isEmpty ? valgt : himmelSted, store)
-        // Himmelen står stille bare mens kartet eller sammenligningen dekker hele skjermen. Under et ark fortsetter den
-        // (den synes i kanten øverst og bak arket når det dras ned).
-        let dekket: Bool = kart || sammenlign || sidepanelBevegerSeg
+        // Himmelen står stille når kart, sammenligning eller varseltabell dekker hele skjermen. Under vanlige
+        // detaljark fortsetter den (den synes i kanten øverst og bak arket når det dras ned).
+        let dekket: Bool = kart || sammenlign || varseltabell != nil || sidepanelBevegerSeg
         ZStack(alignment: .bottom) {
             TVHimmel(w: himmelW, rulling: rulling)
                 .id(himmelNokkel(himmelW))
@@ -51,10 +58,11 @@ struct TVSider: View {
                         ForEach(steder) { s in
                             // Equatable: sidene bygges ikke på nytt når et ark åpnes eller lukkes (bare når stedet endres,
                             // eller når dataene siden selv leser endres).
-                            TVSide(sted: s, apne: { a in ark = a }, apneKart: { kart = true }, apneSammenligning: { sammenlign = true })
+                            TVSide(sted: s, apne: { a in ark = a }, apneKart: { kart = true }, apneSammenligning: { sammenlign = true },
+                                   apneTabell: { varseltabell = TVVarseltabellValg(w: $0) })
                                 .equatable()
                                 // Bare siden du ser på, har levende symboler. De andre (bygget ved siden av) står stille.
-                                .environment(\.tordenAnimasjonPause, s.id != valgt || kart || sammenlign)
+                                .environment(\.tordenAnimasjonPause, s.id != valgt || kart || sammenlign || varseltabell != nil)
                                 .containerRelativeFrame(.horizontal)
                                 .id(s.id)
                         }
@@ -136,6 +144,11 @@ struct TVSider: View {
                 .environment(store)
                 .environment(torden)
         }
+        .fullScreenCover(item: $varseltabell) { valg in
+            TVVarseltabellArk(w: valg.w)
+                .environment(store)
+                .environment(torden)
+        }
         .fullScreenCover(isPresented: $sammenlign) {
             if let w {
                 TVSammenlignArk(w: w)
@@ -150,9 +163,10 @@ struct TVSider: View {
     @ViewBuilder
     private func bredSide(_ steder: [WxPlace]) -> some View {
         if let s = steder.first(where: { $0.id == valgt }) ?? steder.first {
-            TVSide(sted: s, apne: { a in ark = a }, apneKart: { kart = true }, apneSammenligning: { sammenlign = true }, bred: true)
+            TVSide(sted: s, apne: { a in ark = a }, apneKart: { kart = true }, apneSammenligning: { sammenlign = true },
+                   apneTabell: { varseltabell = TVVarseltabellValg(w: $0) }, bred: true)
                 .equatable()
-                .environment(\.tordenAnimasjonPause, kart || sammenlign || sidepanelBevegerSeg)
+                .environment(\.tordenAnimasjonPause, kart || sammenlign || varseltabell != nil || sidepanelBevegerSeg)
                 .environment(rulling)
                 .id(s.id)
                 .transition(.opacity)

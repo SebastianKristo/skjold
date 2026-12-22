@@ -13,6 +13,7 @@ struct TVSide: View, Equatable {
     let apne: (TVArk) -> Void
     let apneKart: () -> Void
     let apneSammenligning: () -> Void
+    let apneTabell: (WeatherFull) -> Void
     /// Bred skjerm (Mac og iPad): værkortene fordeles etter plassen.
     var bred: Bool = false
     /// Rulleposisjonen og hvor kompakt toppen er. Bare overskriften, masken og den kompakte overskriften leser den,
@@ -196,7 +197,7 @@ struct TVSide: View, Equatable {
     }
 
     private func dagsliste(_ w: WeatherFull, _ leser: ScrollViewProxy) -> some View {
-        TVDagsliste(w: w, apneAlle: { i in apne(.dagVarsel(i)) }) { id, y, radHoyde in
+        TVDagsliste(w: w, apneAlle: { i in apne(.dagVarsel(i)) }, apneTabell: { apneTabell(w) }) { id, y, radHoyde in
             // Uten høyde: rett under den kompakte overskriften øverst. Med: tilbake der dagen sto.
             // scrollTo legger punktet f i raden over punktet f i feltet, så toppen havner på maal når
             // f = maal / (feltets høyde − radens høyde).

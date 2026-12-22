@@ -1,5 +1,9 @@
 # Skjold Torden – nytt
 
+## 0.10.23 (22.12.2026) · Varseltabell i fullskjerm
+
+- **iPhone og iPad.** «Tabell» i sju-dagersvarselet åpner et eget fullskjermsark i stedet for å utvide kortet. Velg dag øverst, rull mellom dagene eller åpne time-for-time-visningen. Lukk arket for å gå tilbake til samme oversikt.
+
 ## 0.10.22 (21.12.2026) · Innlogging
 
 - «Logg inn med Skjold» har gul bakgrunn. De andre hovedknappene er hvite med mørk tekst.
