@@ -98,6 +98,15 @@ if (api !== integrations) console.warn('[mock] MOCK_DATA=1 – viser eksempeldat
 import { aktiv, rolle, tjenesteRuter, labSkall } from './tjenester.js';
 const app = new Hono();
 app.use('*', tjenesteRuter());
+// Koblede enkeltapper bruker Cloud. Ingen alternativ lokal passord- eller QR-innlogging.
+if (rolle) app.use('*', async (c,next) => {
+  const p = c.req.path;
+  if ((/^\/api\/(setup|login|auth)(\/|$)/.test(p) || /\/(login|auth\/token)\/?$/.test(p) && c.req.method === 'POST') &&
+      !/^\/api\/(setup\/status|auth\/(skjold(\/.*)?|logout|refresh|reauth|totp|2fa))$/.test(p) &&
+      (await import('./cloud/kobling.js')).egenInnlogging())
+    return c.json({error:'Bruk Skjold Cloud'},403);
+  return next();
+});
 // ISO2: hver forespørsel kjører med sin egen brukerkontekst, så cfg() gir den innloggedes personlige integrasjoner.
 app.use('*', (c, next) => runRequest(c, next));
 // kv leses én gang per (bruker, nøkkel) i hver API-forespørsel (server/db.js, withKvMemo); skriving tømmer minnet.
@@ -197,7 +206,7 @@ app.get('/', async (c) => {
 // /login viser førstegangsoppsettet når det ikke finnes noen brukere (login.js spør /api/setup/status).
 app.get('/login', async (c) => {
   if (sessionUser(c)) return c.redirect('/');
-  if (rolle && !needsSetup() && c.req.query('skjold') !== '1' && c.req.query('lokal') !== '1') {
+  if (rolle && !needsSetup() && !(c.req.query('skjold') === '1' && /(?:^|; *)hl_pre=/.test(c.req.header('cookie') || ''))) {
     const { skjoldInnloggingMulig } = await import('./cloud/kobling.js');
     if (skjoldInnloggingMulig()) {
       const sti = '/' + rolle + '/';

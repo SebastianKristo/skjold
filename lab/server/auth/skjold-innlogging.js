@@ -2,7 +2,8 @@
 //
 //   - Bare en Skjold-konto som allerede er koblet til en Skjoldlab-bruker (server/cloud/konto.js, `sub` per bruker) kan logge inn.
 //     En ukjent konto avvises med en forklaring om å koble den under Innstillinger.
-//   - Fra internett kreves alltid Skjoldlab-tofaktor i tillegg (samme 2FA-steg som passordinnloggingen: billett 5 min, 5 forsøk).
+//   - Selvstendige apper over HTTPS krever signert bekreftelse fra Cloud.
+//   - I Lab fra internett kreves alltid Skjoldlab-tofaktor i tillegg (samme 2FA-steg som passordinnloggingen: billett 5 min, 5 forsøk).
 //     Har brukeren ikke tofaktor, avvises innloggingen fra internett med en forklaring.
 //   - Hjemme (lokal klientadresse fra tilkoblingen eller CF-Connecting-IP, aldri X-Forwarded-For) gjelder reglene fra passordinnloggingen:
 //     tofaktor når det er på. En pålitelig enhet (gyldig enhetscookie for samme bruker, ikke låst, lokal adresse) hopper over tofaktor,
@@ -118,7 +119,7 @@ export async function validerIdToken(token, { issuer, clientId, nonce, jwksUri: 
 const tryggNeste = (n) => (typeof n === 'string' && /^\/(?![/\\])[^\s]*$/.test(n) && n.length < 500 ? n : '');
 
 function side(c, status, tittel, tekst) {
-  return c.html(`<!doctype html><html lang="nb"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(tittel)} · Skjoldlab</title>
+  return c.html(`<!doctype html><html lang="nb"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(tittel)} · ${process.env.SKJOLD_APP ? 'Skjold Cloud' : 'Skjoldlab'}</title>
 <link rel="stylesheet" href="/assets/css/tokens.css"><link rel="stylesheet" href="/assets/css/pages/login.css">
 <body class="sk-side"><main class="sk-side-kort"><h1>${esc(tittel)}</h1><p>${esc(tekst)}</p><p><a href="/login">Til innloggingen</a></p></main>`, status, NS);
 }
@@ -128,6 +129,7 @@ const tilAppFeil = (c, app, kode) => c.redirect(`${app.redirect}?${new URLSearch
 function avslutt(c, nokkel, f, kode) {
   if (f?.app) { etter.delete(nokkel); return tilAppFeil(c, f.app, kode); }
   etter.set(nokkel, { feil: FEIL[kode] ?? FEIL.feil, at: Date.now() });
+  if (process.env.SKJOLD_APP) return side(c,403,'Kunne ikke logge inn',FEIL[kode] ?? FEIL.feil);
   return c.redirect('/login?skjold=1', 302);
 }
 
@@ -152,6 +154,7 @@ skjoldInnloggingApi.get('/start', async (c) => {
   const d = await endepunkter(o.issuer);
   const qs = new URLSearchParams({ response_type: 'code', client_id: o.clientId, redirect_uri: redirect, scope: 'openid profile email', state, nonce,
     code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' });
+  if (process.env.SKJOLD_APP && redirect.startsWith('https://')) qs.set('acr_values','urn:skjold:bekreftet');
   if (['passkey','qr','passord','reset'].includes(q.metode)) qs.set('login_hint', q.metode);
   return c.redirect(`${d.authorization_endpoint}?${qs}`, 302);
 });
@@ -193,7 +196,9 @@ skjoldInnloggingApi.get('/callback', async (c) => {
   const lokal = isLan(trustIp(c) || '');
   const tofaktorPa = !!userInfo(user).totp;
   const paalitelig = lokal && trustedDeviceFor(c, user);
-  if (!lokal && !tofaktorPa) { loginFailed(ip); return avslutt(c, nokkel, ef, 'tofaktor'); }
+  const ekstern = process.env.SKJOLD_APP && f.redirect.startsWith('https://');
+  const bekreftet = ekstern && claims.acr === 'urn:skjold:bekreftet';
+  if ((ekstern && !bekreftet) || (!lokal && !tofaktorPa && !bekreftet)) { loginFailed(ip); return avslutt(c, nokkel, ef, 'tofaktor'); }
   loginSucceeded(ip);
   if (tofaktorPa && !paalitelig) {
     // Samme 2FA-steg som passordinnloggingen: billett i hl_pre (5 min, 5 forsøk), fullføres med POST /api/auth/totp på /login.

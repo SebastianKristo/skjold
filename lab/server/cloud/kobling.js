@@ -616,7 +616,7 @@ export async function endreInnstillinger(b = {}) {
 }
 
 /** OIDC-klienten til Skjoldlab (koblingen av Skjold-kontoen og «Logg inn med Skjold») med hemmeligheten åpnet, eller null. Aldri til frontend. */
-function egenInnlogging() {
+export function egenInnlogging() {
   const fil = (process.env.DATA_DIR || './data') + '/innlogging.json';
   let o;
   try { o = JSON.parse(readFileSync(fil, 'utf8')); }
@@ -627,7 +627,10 @@ function egenInnlogging() {
   return o;
 }
 export function oidcKlient() {
-  if (process.env.SKJOLD_APP) return egenInnlogging();
+  if (process.env.SKJOLD_APP) {
+    const o = egenInnlogging();
+    return o && {issuer:o.issuer, clientId:o.clientId, hemmelighet:o.hemmelighet};
+  }
   const s = les(), k = kobling(s, 'lab');
   const o = k?.oidc;
   if (!o?.clientId) return null;
@@ -640,7 +643,8 @@ export async function registrerteKontoRedirects() { return (await info('lab')).r
 export async function registrerteInnloggingRedirects() {
   if (process.env.SKJOLD_APP) {
     const o = egenInnlogging();
-    return o ? [o.origin + INNLOGGING_CALLBACK] : [];
+    if (!o) return [];
+    return (await import('../../deploy/tjenester/cloud.mjs')).returer(o);
   }
   const r = (await info('lab')).redirect_uris ?? [];
   return r.filter((u) => u.endsWith(INNLOGGING_CALLBACK));
