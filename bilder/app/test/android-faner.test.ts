@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { androidSidebredde, androidFaner, faneAvstand, faneHoyde } from '../src/android-faner.ts';
+import { androidMerke, androidSidebredde, androidFaner, faneAvstand, faneHoyde } from '../src/android-faner.ts';
 
 test('Android har plass til knapper og beholder samme bredde ved fanebytte', () => {
   for (const skjerm of [272, 320, 360, 384, 412, 600]) {
@@ -23,4 +23,9 @@ test('Android har plass til knapper og beholder samme bredde ved fanebytte', () 
 test('Åpen Fold får sidemeny, smale vinduer og lav liggende telefon får bunnmeny', () => {
   for (const [w, h] of [[740, 830], [830, 740], [600, 480], [1024, 800]] as const) assert.equal(androidSidebredde(w, h), 88);
   for (const [w, h] of [[390, 840], [599, 900], [860, 400]] as const) assert.equal(androidSidebredde(w, h), 0);
+});
+
+test('Fold skalerer hele ordmerket og gjenoppretter størrelsen på ytterskjermen', () => {
+  const storrelser = [410, 320, 280, 740, 410].map(w => androidMerke(w - 2 * 16 - 3 * 44 - 4 * 8));
+  assert.deepEqual(storrelser, [20, 13, 0, 20, 20]);
 });

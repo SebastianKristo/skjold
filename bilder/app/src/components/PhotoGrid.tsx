@@ -1,3 +1,4 @@
+import { ipadTopp } from '../ipadTopp';
 import type { useBackupPanel } from './BackupPanel';
 import { useFarger } from '../Palett';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
@@ -653,9 +654,13 @@ export function PhotoGrid({ kolonner, treffTekst, toppTrykk, panel, buckets, las
       sporAndel.value = -1;
     }
   }, [visSpor, mobil, sporAndel]);
+  // På iPad skal grepet være tilgjengelig også før første rulling og etter en pause.
+  const fastTopp = Platform.OS === 'ios' && Platform.isPad
+    ? (nettbrett && toppTrykk !== undefined ? ipadTopp(win.width).hoyde + 8 : Math.max(8, topHeight / 2))
+    : undefined;
   const mobilSpor = useMemo(() => mobil
-    ? { rulleY, andel: sporAndel, flytt: sporFlyttet } : undefined,
-  [mobil, rulleY, sporAndel, sporFlyttet]);
+    ? { fastTopp, rulleY, andel: sporAndel, flytt: sporFlyttet } : undefined,
+  [mobil, fastTopp, rulleY, sporAndel, sporFlyttet]);
 
   const panelGest = panel?.gest;
   const gest = useMemo(() => panelGest ? Gesture.Race(klyp.gest, panelGest, dra.gest) : Gesture.Race(klyp.gest, dra.gest), [klyp.gest, panelGest, dra.gest]);

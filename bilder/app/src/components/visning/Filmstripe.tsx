@@ -1,13 +1,13 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { memo, useCallback, useEffect, useRef } from 'react';
-import { FlatList, Platform, StyleSheet, View } from 'react-native';
+import { FlatList, Platform, Pressable as RNPressable, StyleSheet, View } from 'react-native';
 import Animated, { runOnJS, scrollTo, useDerivedValue, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, type AnimatedRef, type SharedValue } from 'react-native-reanimated';
-import { Pressable } from '../Trykk';
+import { Pressable as Trykk } from '../Trykk';
 import type { Asset } from '../../types';
 import { colors } from '../../theme';
 import { Haptics } from '../../haptikk';
 import { AssetImage } from '../Thumb';
-import { aktivBredde, naermeste, stripeAvstand, stripeSkift } from './filmstripeLogikk';
+import { aktivBredde, naermeste, stripeStart, stripeAvstand, stripeSkift } from './filmstripeLogikk';
 
 // Filmstripen nederst i visningen, som karusellen i Apple Bilder (se docs/bevegelser.md):
 // - Miniatyrene glir under en fast midtmarkør. Den i midten er bredere med hvit kant; naboene er smale ruter.
@@ -46,6 +46,8 @@ export interface StripeSynk {
   montert: SharedValue<boolean>;
 }
 
+const ipad = Platform.OS === 'ios' && Platform.isPad;
+const Pressable = ipad ? RNPressable : Trykk;
 const Rute = memo(function Rute({ a, i, x, steg, onVelg }: { a: Asset; steg: number; i: number; x: SharedValue<number>; onVelg: (i: number) => void }) {
   // Utenfor de to midtrutene er utsnitt, kant og forskyvning konstante.
   const avstand = useDerivedValue(() => stripeAvstand(i, x.value / steg));
@@ -83,6 +85,8 @@ export const Filmstripe = memo(function Filmstripe({ list, index, bredde, steg =
   onSkrubbSlutt: () => void;
 }) {
   const { stripe, blading, side, kilde, x, montert } = synk;
+  const start = useRef(stripeStart(index, bredde, steg, list.length)).current;
+  const forskyvning = useRef({ x: start.offset, y: 0 }).current;
   const sist = useSharedValue(index);
   const antall = useSharedValue(list.length);
   useEffect(() => { antall.value = list.length; }, [antall, list.length]);
@@ -152,15 +156,16 @@ export const Filmstripe = memo(function Filmstripe({ list, index, bredde, steg =
         onScroll={onScroll}
         scrollEventThrottle={16}
         showsHorizontalScrollIndicator={false}
-        getItemLayout={(_, i) => ({ length: steg, offset: steg * i, index: i })}
+        getItemLayout={(_, i) => ({ length: steg, offset: steg * i + (ipad ? kant : 0), index: i })}
         // Siste rute har også en marg: trekk den fra til høyre, så alle kan stå i midten.
         contentContainerStyle={{ paddingLeft: kant, paddingRight: kant - GAP, alignItems: 'center' }}
         snapToInterval={steg}
         decelerationRate="normal"
-        initialNumToRender={Math.ceil(bredde / steg) + 4}
-        initialScrollIndex={Math.min(index, list.length - 1)}
-        windowSize={5}
-        maxToRenderPerBatch={20}
+        initialNumToRender={ipad ? start.antall : Math.ceil(bredde / steg) + 4}
+        contentOffset={ipad ? forskyvning : undefined}
+        initialScrollIndex={ipad ? start.start : Math.min(index, list.length - 1)}
+        windowSize={ipad ? 3 : 5}
+        maxToRenderPerBatch={ipad ? 8 : 20}
         style={{ height: H + 6, flexGrow: 0, overflow: Platform.OS === 'web' ? 'scroll' : 'visible' }}
       />
       {steg === IPAD_STEG ? (

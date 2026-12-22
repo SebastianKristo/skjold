@@ -17,3 +17,9 @@ export function androidFaner(bredde: number, skrift: number, valgt: number) {
 export function androidSidebredde(bredde: number, hoyde: number): number {
   return bredde >= 600 && hoyde >= 480 ? 88 : 0;
 }
+
+// Vifta, mellomrommet og teksten får én felles størrelse når Fold endrer bredde.
+// På svært smale vinduer vises bare vifta.
+export function androidMerke(plass: number) {
+  return plass < 12 * 9.4 ? 0 : Math.min(20, Math.floor(plass / 9.4));
+}

@@ -1,3 +1,4 @@
+import { GlassKnapp } from './visning/Kontroller';
 import { AndroidInfo } from './visning/AndroidInfo';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
@@ -42,10 +43,19 @@ type InfoProps = {
   onBeskrivelse?: (tekst: string | null) => Promise<void>;
 };
 
+function InfoHode({ onClose }: { onClose: () => void }) {
+  const ipad = Platform.OS === 'ios' && Platform.isPad;
+  return <View style={s.headBred}>
+    {ipad ? <GlassKnapp icon="close" symbol="xmark" size={22} label="Lukk info" onPress={onClose} style={{ width: 44, height: 44 }} />
+      : <IconButton icon="close" label="Lukk info (i)" onPress={onClose} />}
+    <T weight="semibold" size={ipad ? 17 : 18} style={[{ flex: 1 }, ipad && { fontFamily: 'System', fontWeight: '600' }]}>Info</T>
+  </View>;
+}
+
 export function InfoPanel(props: InfoProps) {
   const { detail, loading, onClose, showFaces, onToggleFaces } = props;
   if (!detail) {
-    return <View style={s.panel}>{Platform.OS === 'android' && <IconButton icon="close" label="Lukk info" onPress={onClose} style={{ alignSelf: 'flex-end' }} />}{loading ? <Loading /> : <T color={colors.dim} style={{ padding: 20 }}>Fant ikke informasjon om bildet.</T>}</View>;
+    return <View style={s.panel}>{props.bred && <InfoHode onClose={onClose} />}{Platform.OS === 'android' && <IconButton icon="close" label="Lukk info" onPress={onClose} style={{ alignSelf: 'flex-end' }} />}{loading ? <Loading /> : <T color={colors.dim} style={{ padding: 20 }}>Fant ikke informasjon om bildet.</T>}</View>;
   }
   if (Platform.OS === 'android') return (
     <AndroidInfo key={detail.id} {...props} detail={detail}
@@ -163,10 +173,7 @@ function InfoBred({ detail, onClose, showFaces, onToggleFaces, onEndreDato, onEn
   const lastetOpp = detail.uploadedAt ? `${shortDate(detail.uploadedAt)} kl. ${time(detail.uploadedAt)}` : null;
   return (
     <View style={s.panel}>
-      <View style={s.headBred}>
-        <IconButton icon="close" label="Lukk info (i)" onPress={onClose} />
-        <T weight="semibold" size={18} style={{ flex: 1 }}>Info</T>
-      </View>
+      <InfoHode onClose={onClose} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }}>
         <Beskrivelse detail={detail} onLagre={onBeskrivelse} />
 

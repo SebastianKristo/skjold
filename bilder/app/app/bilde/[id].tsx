@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialKnapp, MaterialRad } from '../../src/components/visning/MaterialKnapper';
 import { Bildetekst } from '../../src/components/visning/Bildetekst';
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ComponentRef, type ReactElement } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ComponentRef, type ReactElement } from 'react';
 import { FlatList, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, Easing, FadeIn, FadeInDown, runOnJS, scrollTo, useDerivedValue, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
@@ -454,13 +454,14 @@ export default function Viewer() {
 
   // Hold riktig side når bredden endres (infopanelet åpnes, skjermen snus). På web kan nettleseren flytte rullingen
   // etter at sidene har fått ny bredde, så vi legger den på plass en gang til litt etterpå.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const plass = () => pager.current?.scrollToOffset({ offset: index * size.w, animated: false });
+    if (ipad) { plass(); return; }
     const t = setTimeout(plass, 0);
     const t2 = Platform.OS === 'web' ? setTimeout(plass, 120) : undefined;
     return () => { clearTimeout(t); if (t2) clearTimeout(t2); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [size.w]);
+  }, [size.w, ipad]);
 
   const onScrollEnd = (x: number) => {
     const i = Math.round(x / Math.max(1, size.w));
@@ -921,6 +922,17 @@ export default function Viewer() {
     { id: 'mer', icon: 'more', label: 'Mer', onPress: () => setMeny(true) },
   ];
 
+  // Flytt panelet på UI-tråden uten å endre bredden på bildene for hvert steg.
+  const innPanel = useCallback(() => {
+    'worklet';
+    return { initialValues: { transform: [{ translateX: infoBredde }] },
+      animations: { transform: [{ translateX: withTiming(0, { duration: 210, easing: Easing.out(Easing.cubic) }) }] } };
+  }, [infoBredde]);
+  const utPanel = useCallback(() => {
+    'worklet';
+    return { initialValues: { transform: [{ translateX: 0 }] },
+      animations: { transform: [{ translateX: withTiming(infoBredde, { duration: 165, easing: Easing.in(Easing.quad) }) }] } };
+  }, [infoBredde]);
   const infoPanel = info ? (
     <InfoPanel
       detail={detail && detail.id === current?.id ? detail : null}
@@ -960,7 +972,7 @@ export default function Viewer() {
   ) : (
     <GlassTrykk onPress={bred ? veksleInfo : byttInfo} accessibilityRole="button" accessibilityLabel={`${kapsel.dag} ${kapsel.tid}. ${info && ipadOppsettMulig ? 'Skjul' : 'Vis'} info`}
       radius={ipad || iphone ? 22 : KNAPP / 2} style={iphone ? { height: 44, maxWidth: '100%' } : { height: ipad ? 44 : KNAPP }} innhold={iphone ? st.telefonDato : ipad ? st.ipadDato : st.kapsel}>
-      <T weight="semibold" size={ipad || iphone ? 15 : 14} style={iphone ? st.telefonDag : ipad && st.ipadDag} color="#fff" numberOfLines={1}>{kapsel.dag}</T>
+      <T weight="semibold" size={ipad || iphone ? 15 : 14} style={(iphone || ipad) && st.telefonDag} color="#fff" numberOfLines={1}>{kapsel.dag}</T>
       <T size={11.5} mono={!ipad && !iphone} style={(ipad || iphone) && st.ipadTid} color={ipad || iphone ? "#fff" : "rgba(242,242,238,0.72)"} numberOfLines={1}>{kapsel.tid}</T>
     </GlassTrykk>
   );
@@ -1044,7 +1056,7 @@ export default function Viewer() {
             </View>
             {/* Tilbake og kapselen står inntil hverandre: én glassgruppe, som i systemets verktøylinjer. */}
             <GlassGruppe style={st.toppVenstre}>
-              <GlassKnapp icon="back" symbol="chevron.left" size={22} style={{ width: 44, height: 44 }} label="Lukk (Esc)" onPress={tilbakeTilRute} />
+              <GlassKnapp icon="back" symbol="chevron.left" size={26} style={st.iosToppKnapp} label="Lukk (Esc)" onPress={tilbakeTilRute} />
               <GlassKapsel hoyde={44}>
                 <KapselKnapp hoyde={44} symbol="square.and.arrow.up" icon="share" label="Del" onPress={() => { if (current) void A.shareAssets([current.id]); }} />
                 <KapselKnapp hoyde={44} symbol={isFav ? 'heart.fill' : 'heart'} icon="heart" label={isFav ? 'Fjern fra favoritter (F)' : 'Favoritt (F)'} onPress={() => void toggleFav()} color={isFav ? colors.accent : '#fff'} fill={isFav ? colors.accent : undefined} />
@@ -1052,7 +1064,7 @@ export default function Viewer() {
             </GlassGruppe>
             <GlassKapsel hoyde={44}>
               <KapselKnapp hoyde={44} symbol="slider.horizontal.3" icon="sliders" label={erBilde ? 'Rediger (E)' : 'Videoer kan ikke redigeres ennå'} onPress={apneRedigering} color={erBilde ? '#fff' : 'rgba(242,242,238,0.4)'} />
-              <KapselKnapp hoyde={44} symbol="info.circle" icon="info" label={info ? 'Skjul info (I)' : 'Vis info (I)'} onPress={veksleInfo} aktiv={info} />
+              <KapselKnapp hoyde={44} symbol={info ? "info.circle.fill" : "info.circle"} icon="info" label={info ? 'Skjul info (I)' : 'Vis info (I)'} onPress={veksleInfo} aktiv={info} />
               <KapselKnapp hoyde={44} symbol="trash" icon="trash" label="Slett (Delete)" onPress={() => void remove()} />
               <KapselKnapp hoyde={44} symbol="ellipsis" icon="more" label="Mer" onPress={() => setMeny(true)} />
             </GlassKapsel>
@@ -1102,7 +1114,9 @@ export default function Viewer() {
       </View>
 
       {info ? (
-        <Animated.View entering={android ? FadeInDown.duration(180) : undefined} style={bred ? [st.side, { width: infoBredde }, ipad && { paddingTop: insets.top, paddingBottom: insets.bottom }, bgStil] : wide ? [st.side, bgStil] : infoIOS ? [st.telefonArk, { top: header }, arkStil] : [st.sheet, android && { backgroundColor: '#1e1d20', borderTopWidth: 0, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingLeft: insets.left, paddingRight: insets.right }, { paddingBottom: insets.bottom }]}>
+        <Animated.View entering={ipad && !redusert ? innPanel : android ? FadeInDown.duration(180) : undefined}
+          exiting={ipad && !redusert ? utPanel : undefined}
+          style={bred ? [st.side, { width: infoBredde }, ipad && { backgroundColor: colors.card, paddingTop: insets.top, paddingBottom: insets.bottom }, bgStil] : wide ? [st.side, bgStil] : infoIOS ? [st.telefonArk, { top: header }, arkStil] : [st.sheet, android && { backgroundColor: '#1e1d20', borderTopWidth: 0, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingLeft: insets.left, paddingRight: insets.right }, { paddingBottom: insets.bottom }]}>
           {infoIOS && (
             <GestureDetector gesture={grepGest}>
               <View collapsable={false}>
@@ -1182,7 +1196,6 @@ const st = StyleSheet.create({
   telefonDato: { height: 44, minWidth: 148, maxWidth: '100%', paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
   telefonDag: { fontFamily: 'System', fontWeight: '800', lineHeight: 18 },
   ipadDato: { height: 44, minWidth: 148, paddingHorizontal: 15, alignItems: 'center', justifyContent: 'center' },
-  ipadDag: { fontFamily: 'System', fontWeight: '700', lineHeight: 18 },
   ipadTid: { fontFamily: 'System', fontWeight: '600', lineHeight: 14, fontVariant: ['tabular-nums'] },
   ipadStripe: { position: 'absolute', left: 0, right: 0 },
   toppMidt: { flex: 1, alignItems: 'center', paddingHorizontal: 8 },

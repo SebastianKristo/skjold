@@ -299,6 +299,7 @@ function YearRail({ marks, scrollY, contentHeight, viewportHeight, bottomInset, 
 }
 
 interface MobilSpor {
+  fastTopp?: number;
   rulleY: SharedValue<number>;
   andel: SharedValue<number>;
   flytt: (andel: number, slutt: boolean) => void;
@@ -381,7 +382,7 @@ function MobilAar({ year, pos, uiY }: { year: string; pos: number; uiY: SharedVa
 function TouchScroller({ mobil, marks, scrollY, contentHeight, viewportHeight, topInset, bottomInset, onSeek }: {
   mobil?: MobilSpor; marks: ScrollMark[]; scrollY: number; contentHeight: number; viewportHeight: number; topInset: number; bottomInset: number; onSeek: (y: number) => void;
 }) {
-  const top = Math.max(8, topInset * 0.5);
+  const top = mobil?.fastTopp ?? Math.max(8, topInset * 0.5);
   const trackH = Math.max(60, viewportHeight - top - bottomInset - 12);
   const maxScroll = Math.max(1, contentHeight - viewportHeight);
   const [drag, setDrag] = useState<number | null>(null);
@@ -396,9 +397,11 @@ function TouchScroller({ mobil, marks, scrollY, contentHeight, viewportHeight, t
 
   const [mobilDrag, settMobilDrag] = useState(false);
   const visDato = mobil ? mobilDrag : active || drag !== null;
-  const synlig = active || visDato;
+  const fast = mobil?.fastTopp !== undefined;
+  const synlig = fast || active || visDato;
   const sistY = useRef(scrollY);
   useEffect(() => {
+    if (fast) return;
     if (mobil && !mobilDrag && scrollY === sistY.current && scrollY === 0) {
       setActive(false);
       return;
@@ -407,7 +410,7 @@ function TouchScroller({ mobil, marks, scrollY, contentHeight, viewportHeight, t
     setActive(true);
     hideTimer.current = setTimeout(() => setActive(false), 1600);
     return () => clearTimeout(hideTimer.current);
-  }, [scrollY, mobilDrag, mobil]);
+  }, [scrollY, mobilDrag, mobil, fast]);
   useEffect(() => {
     if (hasLiquidGlass || mobil) return;
     const anim = Animated.timing(fade, { toValue: synlig ? 1 : Platform.OS === 'web' ? 0.55 : 0, duration: 180, useNativeDriver: Platform.OS !== 'web' });

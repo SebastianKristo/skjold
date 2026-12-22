@@ -1,3 +1,4 @@
+import { SymbolView } from 'expo-symbols';
 import type { ReactNode } from 'react';
 import { Wordmark } from './Brand';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -64,10 +65,10 @@ export function Toppfelt(p: ToppfeltProps) {
           {p.kanTilbake || p.kanFrem ? (
             <Glass radius={k / 2} interactive style={{ height: k, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 2 }}>
               <Pressable onPress={p.onTilbake} disabled={!p.kanTilbake} trykk={!hasLiquidGlass} style={[{ width: 44, height: k }, midt]} accessibilityRole="button" accessibilityLabel="Tilbake" accessibilityState={{ disabled: !p.kanTilbake }}>
-                <Icon name="chevronLeft" size={22} color={p.kanTilbake ? colors.text : colors.faint} strokeWidth={2.1} />
+                {Platform.OS === 'ios' ? <SymbolView name="chevron.left" size={26} weight="heavy" tintColor={p.kanTilbake ? colors.text : colors.faint} /> : <Icon name="chevronLeft" size={22} color={p.kanTilbake ? colors.text : colors.faint} strokeWidth={2.1} />}
               </Pressable>
               <Pressable onPress={p.onFrem} disabled={!p.kanFrem} trykk={!hasLiquidGlass} style={[{ width: 44, height: k }, midt]} accessibilityRole="button" accessibilityLabel="Frem" accessibilityState={{ disabled: !p.kanFrem }}>
-                <Icon name="chevronRight" size={22} color={p.kanFrem ? colors.text : colors.faint} strokeWidth={2.1} />
+                {Platform.OS === 'ios' ? <SymbolView name="chevron.right" size={26} weight="heavy" tintColor={p.kanFrem ? colors.text : colors.faint} /> : <Icon name="chevronRight" size={22} color={p.kanFrem ? colors.text : colors.faint} strokeWidth={2.1} />}
               </Pressable>
             </Glass>
           ) : null}
@@ -88,7 +89,9 @@ export function Toppfelt(p: ToppfeltProps) {
             <Glass radius={k / 2} interactive style={{ height: k, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 2 }}>
               {p.ikoner.map((x) => (
                 <Pressable key={x.label} onPress={x.onPress} trykk={!hasLiquidGlass} style={[{ width: 44, height: k }, midt]} accessibilityRole="button" accessibilityLabel={x.label} accessibilityState={{ selected: Boolean(x.aktiv) }}>
-                  <Icon name={x.icon} size={21} color={x.aktiv ? colors.gold : colors.text} />
+                  {Platform.OS === 'ios' && (x.icon === 'plus' || x.icon === 'rutenettValg')
+                    ? <SymbolView name={x.icon === 'plus' ? 'plus' : 'line.3.horizontal.decrease'} size={21} weight="bold" tintColor={x.aktiv ? colors.gold : colors.text} />
+                    : <Icon name={x.icon} size={21} color={x.aktiv ? colors.gold : colors.text} />}
                 </Pressable>
               ))}
             </Glass>
@@ -121,7 +124,7 @@ function FaneKapsel({ faner }: { faner: Fane[] }) {
       {faner.map((f) => (
         <Pressable key={f.id} hitSlop={{ top: 4, bottom: 4 }} onPress={f.onPress} trykk={!hasLiquidGlass} accessibilityRole="tab" accessibilityState={{ selected: f.on }} accessibilityLabel={f.label}
           style={[{ height: k - 8, paddingHorizontal: width < 1150 ? 10 : 14, borderRadius: (k - 8) / 2 }, midt, f.on && { backgroundColor: rgba(colors.bgDeep, 0.62) }]}>
-          <T size={width < 1150 ? 15 : 17} style={[knappTekst, f.on && { fontWeight: '700' }]} weight={f.on ? 'bold' : 'semibold'} color={f.on ? colors.accent : colors.text} numberOfLines={1}>{f.label}</T>
+          <T size={17} adjustsFontSizeToFit style={[knappTekst, f.on && { fontWeight: '700' }]} weight={f.on ? 'bold' : 'semibold'} color={f.on ? colors.accent : colors.text} numberOfLines={1}>{f.label}</T>
         </Pressable>
       ))}
     </Glass>

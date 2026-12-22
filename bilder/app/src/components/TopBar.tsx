@@ -1,6 +1,7 @@
 import { MaterialHandling } from './MaterialHandling';
 import { ProfilKnapp } from './ProfilMeny';
-import { useCallback } from 'react';
+import { PlussArk } from './PlussArk';
+import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useInterval } from '../hooks';
 import { useFarger } from '../Palett';
@@ -28,10 +29,12 @@ export const TOPBAR_H = 60;
 export const hentApper = () => api.req<AppvelgerSvar>('/api/apps');
 export const SKRIFT = { regular: fonts.regular, medium: fonts.medium, semibold: fonts.semibold };
 
-export function TopBar({ sidemeny = false }: { sidemeny?: boolean }) {
+export function TopBar({ sidemeny = false, visPluss = false }: { sidemeny?: boolean; visPluss?: boolean }) {
+  const [pluss, settPluss] = useState(false);
+  const knapp = sidemeny ? oppsett.toppKnapp : oppsett.stripeKnapp;
   return (
     <View style={[s.bar, sidemeny && { height: 64, paddingLeft: 24, paddingRight: 20, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.faint }]}>
-      {sidemeny ? <Wordmark size={20} /> : (
+      {sidemeny ? <Wordmark fast size={20} /> : (
         <Pressable
           onPress={() => openSearch()}
           style={(st) => [s.search, (st as { hovered?: boolean }).hovered && { borderColor: colors.lineStrong }]}
@@ -50,9 +53,11 @@ export function TopBar({ sidemeny = false }: { sidemeny?: boolean }) {
           <T size={13.5} weight="medium">Last opp</T>
         </Pressable>
       ) : null}
-      <Notifications />
-      <AppvelgerKnapp hent={hentApper} skrift={SKRIFT} størrelse={oppsett.stripeKnapp} />
-      {sidemeny ? <BackupProfil size={oppsett.stripeKnapp} /> : <ProfilKnapp style={{ marginLeft: space.xs }}>
+      {visPluss && <MaterialHandling ikon="add" label="Legg til" størrelse={knapp} onPress={() => settPluss(true)} />}
+      <Notifications glass={sidemeny} />
+      {pluss && <PlussArk apen={pluss} onLukk={() => settPluss(false)} />}
+      <AppvelgerKnapp hent={hentApper} skrift={SKRIFT} størrelse={knapp} />
+      {sidemeny ? <BackupProfil size={knapp} /> : <ProfilKnapp style={{ marginLeft: space.xs }}>
         <WebProfil size={oppsett.stripeKnapp} />
       </ProfilKnapp>}
     </View>

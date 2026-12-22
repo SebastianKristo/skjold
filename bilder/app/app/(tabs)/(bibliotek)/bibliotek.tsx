@@ -1,3 +1,4 @@
+import { ipadSnarvei } from '../../../src/ipadTopp';
 import { BackupProfil } from '../../../src/components/BackupProfil';
 import { Image } from 'expo-image';
 import { useFarger } from '../../../src/Palett';
@@ -11,7 +12,7 @@ import { BackupKort } from '../../../src/components/BackupKort';
 import { AppvelgerKnapp } from '../../../src/components/Appvelger';
 import { Icon, type IconName } from '../../../src/components/Icon';
 import { SKRIFT, hentApper } from '../../../src/components/TopBar';
-import { ipadOppsettMulig, useFold, useBottomInset, useSidebarLayout, useSidepanelPlass } from '../../../src/components/layout';
+import { ipadOppsettMulig, useIpadOppsett, useFold, useBottomInset, useSidebarLayout, useSidepanelPlass } from '../../../src/components/layout';
 import { memoryTitle, useMemories } from '../../../src/components/Memories';
 import { MiniMap } from '../../../src/components/MiniMap';
 import { FaceAvatar } from '../../../src/components/SkjoldRing';
@@ -40,7 +41,8 @@ export default function Library() {
   const ex = useQuery(() => api.explore(), []);
   const mem = useMemories();
   // iPad: sidepanelet sier selv hvor mye plass det tar. Web og Android: den faste sidemenyen.
-  const avail = Math.min((plass || ipadOppsettMulig ? width - plass : sidebar ? width - 318 : width) - 32, 1100);
+  const ipad = ipadOppsettMulig && sidebar;
+  const avail = Math.min((plass || ipadOppsettMulig ? width - plass : sidebar ? width - 318 : width) - 32, ipad ? width : 1100);
   const bigCols = avail >= 700 ? 4 : 2;
   const smallCols = avail >= 700 ? 4 : 2;
   const big = (avail - (bigCols - 1) * 14) / bigCols;
@@ -72,10 +74,10 @@ export default function Library() {
         )}
       />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bottom + 24 }}>
-        <View style={{ paddingHorizontal: 16, maxWidth: 1132, width: '100%' }}>
+        <View style={{ paddingHorizontal: 16, maxWidth: ipad ? undefined : 1132, width: '100%' }}>
           <View style={[s.wrap, android && { gap, borderRadius: 26, overflow: 'hidden' }]}>
             {pills.map((p,i) => (
-              <Pressable key={p.href} onPress={go(p.href)} style={(st) => [s.pill, android && { borderRadius: 8, borderWidth: 0, height: 59, gap: 9, paddingHorizontal: 12, backgroundColor: '#333134' }, { width: small }, st.pressed && { opacity: 0.7 }, (st as { hovered?: boolean }).hovered && { borderColor: colors.lineStrong }]} accessibilityRole="link">
+              <Pressable key={p.href} onPress={go(p.href)} style={(st) => [s.pill, android && { borderRadius: 8, borderWidth: 0, height: 59, gap: 9, paddingHorizontal: 12, backgroundColor: '#333134' }, { width: ipad ? ipadSnarvei(avail, i, gap) : small }, st.pressed && { opacity: 0.7 }, (st as { hovered?: boolean }).hovered && { borderColor: colors.lineStrong }]} accessibilityRole="link">
                 <Icon name={p.icon} size={android ? 22 : 19} color={android ? ['#ffb4a3','#a5c8ff','#b3e3d3','#e2c4fc'][i] : colors.text} />
                 <T style={{ flexShrink: 1 }} adjustsFontSizeToFit size={android ? 13 : 14.5} weight="medium" numberOfLines={1}>{p.label}</T>
               </Pressable>
@@ -163,11 +165,12 @@ export default function Library() {
 type Lenkevalg = { ikon: IconName; tittel: string; href: string };
 
 function Medie({ type, tittel, ikon, href, farge }: Lenkevalg & { type: 'video' | 'live' | 'screenshot'; farge: string }) {
+  const ipad = useIpadOppsett();
   const bilde = useQuery(() => api.search({ type }, { limit: 1 }), [type]).data?.[0];
   const fold = useFold();
   return (
     <Pressable onPress={go(href)} accessibilityRole="link" accessibilityLabel={tittel} style={({ pressed }) => [s.tredel, { opacity: pressed ? 0.7 : 1 }]}>
-      <View style={[s.omslag, fold && { aspectRatio: 2.1 }, { backgroundColor: farge }]}>
+      <View style={[s.omslag, ipad && { aspectRatio: undefined, height: 180 }, fold && { aspectRatio: 2.1 }, { backgroundColor: farge }]}>
         {bilde ? <AssetImage id={bilde.id} thumbhash={bilde.thumbhash} /> : null}
         <LinearGradient style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end', padding: 10 }]} colors={['transparent', colors.overlay]}>
           <Icon name={ikon} size={21} color={colors.text} />
