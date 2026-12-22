@@ -7,6 +7,7 @@ import { ContextMenu, Prompt, toast } from '../components/ui';
 import { Sidebar, Topbar } from '../components/chrome';
 import { EmptyArt } from '../components/art';
 import { folderUrl, navigate, parse, searchUrl, usePath, type Route } from '../router';
+import { visBilde } from './Bildeverktoy';
 import { Preview } from './Preview';
 import { ShareDialog } from './ShareDialog';
 import { VersionsDialog } from './VersionsDialog';
@@ -134,12 +135,26 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
   const fail = (e: unknown, fallback = 'Noe gikk galt') => toast(e instanceof ApiError ? e.message : fallback, { error: true });
 
   // ---------- handlinger ----------
+  const lukkBilde = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => lukkBilde.current?.(), []);
+
   const open = (e: Entry, list: Entry[] = []) => {
     if (e.trashed_at) return;
     if (e.type === 'folder') navigate(folderUrl(e.id));
     else if (kanÅpnes(kontor, e)) navigate(kontorUrl(e.id));
     else if (snarveiApp(e)) void openSnarvei(e);
-    else if (canPreview(e)) setPreview({ e, list: list.filter((x) => x.type === 'file' && canPreview(x)) });
+    else if (canPreview(e)) {
+      if (window.SkjoldPhoto) {
+        lukkBilde.current = visBilde(e, list, {
+          share: setSharing,
+          trash: file => void trash([file]),
+          upload: (file, target) => void startUploads([{ file, rel: file.name }], target),
+          close: () => { lukkBilde.current = undefined; },
+        });
+        if (lukkBilde.current) return;
+      }
+      setPreview({ e, list: list.filter((x) => x.type === 'file' && canPreview(x)) });
+    }
     else download([e]);
   };
 
@@ -425,7 +440,7 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
         </div>
 
         <input ref={fileInput} type="file" multiple hidden onChange={onPick} />
-        <input ref={dirInput} type="file" hidden onChange={onPick} {...{ webkitdirectory: '' }} />
+        <input ref={dirInput} type="file" hidden onChange={onPick} {...{ webkitdirectory: true }} />
 
         {smbJobb && <SmbJobbPanel jobb={smbJobb} onClose={() => setSmbJobb(null)} onFerdig={refresh} />}
         {dialog?.kind === 'smb' && <SmbImportDialog deling={dialog.deling} mappe={dialog.mappe} onClose={() => setDialog(null)} onStartet={setSmbJobb} />}

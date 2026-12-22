@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, type AppTile, type Entry } from '../api';
 import { bytes, collator, folderColor } from '../format';
 import { useDrive } from '../ctx';
-import { folderUrl, navigate, searchUrl, type Route } from '../router';
+import { folderUrl, navigate, type Route } from '../router';
 import { Icon } from './icons';
+import { DriveSearch } from './DriveSearch';
 import { Avatar } from './ui';
 import { AppTileArt } from './art';
 import { DiskNav, useDisks } from '../views/Disk';
@@ -73,7 +74,7 @@ export function Sidebar({ route, folderOwner, currentFolder, onNew }: { route: R
     <aside class="sidestolpe" aria-label="Navigasjon">
       <a class="side-topp" href="/" onClick={go('/')}>
         <img src="/favicon.svg" width={34} height={34} alt="" />
-        <span class="merke-tekst"><small>SKJOLD</small><b>Drive</b></span>
+        <span class="merke-tekst">Skjold <b>Drive</b></span>
       </a>
       <button class="ny-knapp" onClick={onNew} aria-haspopup="menu"><Icon name="plus" size={22} /> Ny</button>
       <nav>
@@ -135,17 +136,18 @@ export function Sidebar({ route, folderOwner, currentFolder, onNew }: { route: R
 }
 
 export function Topbar({ q, setQ, onMenu, onFilters, onHelp }: { q: string; setQ: (s: string) => void; onMenu: () => void; onFilters: () => void; onHelp: () => void }) {
-  const { me, reloadMe } = useDrive();
+  const { me, reloadMe, newMenu, showMenu } = useDrive();
   const [apps, setApps] = useState(false);
   return (
     <header class="toppfelt">
       <button class="ikonknapp meny-knapp" onClick={onMenu} aria-label="Meny"><Icon name="menu" /></button>
-      <form class="sok" role="search" onSubmit={(e) => { e.preventDefault(); if (q.trim()) navigate(searchUrl({ q: q.trim() })); }}>
-        <Icon name="search" size={19} />
-        <input type="search" placeholder="Søk i Drive" aria-label="Søk i Drive" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
-        <button type="button" class="ikonknapp" onClick={onFilters} title="Søkefiltre" aria-label="Søkefiltre"><Icon name="filter" size={19} /></button>
-      </form>
+      <DriveSearch q={q} setQ={setQ} onFilters={onFilters} />
       <div class="topp-ikoner">
+        <button class="drive-lastopp" aria-label="Last opp" aria-haspopup="menu" onClick={e => {
+          const r = e.currentTarget.getBoundingClientRect();
+          showMenu(r.left, r.bottom + 6, newMenu(null).filter(item => item !== 'skille' && item.icon === 'upload'));
+        }}><Icon name="upload" size={21}/><span>Last opp</span></button>
+        <button class="ikonknapp" onClick={() => navigate('/aktivitet')} title="Varsler og aktivitet" aria-label="Varsler og aktivitet"><Icon name="bell"/></button>
         <button class="ikonknapp skjul-smal" onClick={onHelp} title="Hjelp" aria-label="Hjelp"><Icon name="help" /></button>
         <InnstillingerKnapp />
         <button class={`ikonknapp${apps ? ' pa' : ''}`} onClick={() => setApps(!apps)} title="Skjold-tjenestene" aria-label="Skjold-tjenestene" aria-expanded={apps}><Icon name="apps" size={22} /></button>
