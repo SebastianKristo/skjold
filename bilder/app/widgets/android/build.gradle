@@ -1,0 +1,18 @@
+// Test the exact provider and resources outside React Native, with the Android framework.
+plugins { id 'com.android.application' version '8.13.0' }
+android {
+    namespace 'no.kristo.skjold.del'
+    compileSdk 36
+    defaultConfig {minSdk 26;targetSdk 35}
+    sourceSets.main {
+        def dir='../../modules/skjold-del/android/src/main'
+        manifest.srcFile "$dir/AndroidManifest.xml"
+        java.srcDir "$dir/java"
+        res.srcDir "$dir/res"
+    }
+    testOptions.unitTests.includeAndroidResources=true
+}
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16.1'
+}

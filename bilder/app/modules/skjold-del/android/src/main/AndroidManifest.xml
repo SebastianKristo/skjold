@@ -6,4 +6,22 @@
             <data android:mimeType="*/*" />
         </intent>
     </queries>
+    <application>
+        <receiver android:name=".BilderWidget$PixelAlbum" android:label="Google · Album og minner" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/bilder_album"/>
+        </receiver>
+        <receiver android:name=".BilderWidget$PixelBackup" android:label="Google · Backup" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/bilder_backup"/>
+        </receiver>
+        <receiver android:name=".BilderWidget$GalaxyAlbum" android:label="Samsung · Album og minner" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/bilder_album"/>
+        </receiver>
+        <receiver android:name=".BilderWidget$GalaxyBackup" android:label="Samsung · Backup" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/bilder_backup"/>
+        </receiver>
+    </application>
 </manifest>

@@ -1,3 +1,4 @@
+import { publish } from '../widgetBridge';
 import { ringAndel } from './ring';
 import { useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
@@ -101,9 +102,16 @@ const ls = new Set<() => void>();
 /** Sist noe skjedde i backupen (brukes til å se om en runde har hengt seg). */
 let sistLiv = Date.now();
 let varsel: ReturnType<typeof setTimeout> | undefined;
+let lastWidget = 0;
 function update(patch: Partial<BackupStatus>) {
   sistLiv = Date.now();
+  const previous = status;
   status = { ...status, ...patch };
+  if (eier && !api.demo && (previous.state !== status.state || Date.now() - lastWidget > 60000 || (status.state !== 'running' && status.total !== previous.total))) {
+    lastWidget = Date.now();
+    const {state,total,remaining,enabled,lastRun}=status;
+    void publish('backup',{state,total,remaining,enabled,lastRun});
+  }
   // Mange filer kan bekreftes i samme svar. La React få siste status etter at svaret er behandlet.
   if (varsel !== undefined) return;
   varsel = setTimeout(() => {
@@ -738,6 +746,8 @@ function byttKonto() {
   runde++;
   running = null;
   again = false;
+  if (eier || !neste || neste !== api.lagretKonto) void publish('clear');
+  lastWidget = 0;
   eier = neste;
   prefiks = neste ? backupPrefiks(api.serverUrl, api.user!.id) : '';
   loaded = null;
