@@ -2,6 +2,16 @@ import { pageCss } from './lib/page-css.js';
 
 export function sourceCards(facts, chatId, esc) {
   const hits = facts.flatMap(f => f.tool === 'web' && Array.isArray(f.values?.hits) ? f.values.hits : []);
+  const direct = hits.find(h => h.direct && /^[a-f0-9]{32}$/.test(h.preview));
+  if (direct && chatId) {
+    const src = '/api/chat/chats/' + encodeURIComponent(chatId) + '/preview/' + direct.preview;
+    let href;
+    try { const u = new URL(direct.url); if (u.protocol === 'https:' && !u.username && !u.password) href = u.href; } catch { /* Ugyldig kilde. */ }
+    if (href) {
+      pageCss('glimt-kilder');
+      return `<figure class="gk-direct" data-no-i18n><button type="button" class="gk-photo" aria-label="Forstørr ${esc(direct.title)}"><img src="${src}" alt="${esc(direct.title)}" decoding="async"></button><a href="${esc(href)}" target="_blank" rel="noopener noreferrer">Kilde · ${esc(direct.source || 'Bilde')} ↗</a></figure>`;
+    }
+  }
   const seen = new Set();
   const cards = [];
   let count = 0;
@@ -26,7 +36,14 @@ export function sourceCards(facts, chatId, esc) {
 
 if (typeof document !== 'undefined' && document.addEventListener) {
   document.addEventListener('error', e => {
-    if (e.target.matches?.('.gk-photo img')) e.target.parentElement.remove();
+    if (e.target.matches?.('.gk-photo img')) {
+      const figure = e.target.closest('.gk-direct');
+      if (figure) {
+        const msg = document.createElement('p');
+        msg.textContent = 'Bildet kunne ikke lastes. Åpne kilden for å se det.';
+        e.target.parentElement.replaceWith(msg);
+      } else e.target.parentElement.remove();
+    }
   }, true);
   document.addEventListener('click', e => {
     const button = e.target.closest?.('.gk-photo');

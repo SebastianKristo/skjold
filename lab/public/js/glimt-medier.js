@@ -1,5 +1,13 @@
+// Direkte bildeforespørsler får ett bilde med kilde. Spørsmål med flere oppgaver følger vanlig nettsøk.
+export function directImageIntent(text) {
+  const t = String(text ?? '').trim().replace(/[?!.]+$/, '');
+  const m = t.match(/^(?:kan du |vil du )?(?:vis(?:e)?|finn(?:e)?|send(?:e)?)\s+(?:meg\s+)?(?:(?:et |en |ett )?(?:bilde|foto)\s+(?:av|på)|(?:logoen|logo)\s+(?:til|for|av))\s+(.+)$/i);
+  if (!m || /\b(?:og|samt)\s+(?:lenker?|linker?|forklar|fortell|beskriv|hva|hvor|hvem)/i.test(m[1])) return null;
+  return { motif: m[1].trim(), logo: /\blogo(?:en)?\b/i.test(t) };
+}
 // Et spørsmål uten nytt motiv bruker bare kildene i det umiddelbart foregående svaret.
 export function mediaIntent(text) {
+  if (directImageIntent(text)) return 'search';
   const t = String(text).trim().replace(/[?!.]+$/, '').toLowerCase();
   if (/\b(skapt reaksjoner|fått kritikk|skapt debatt)\b/.test(t)) return 'search';
   if (!/\b(bilde[rt]?|foto|lenke[nr]?|link(?:er)?|kilde(?:r|ne|n)?)\b/.test(t)) return '';

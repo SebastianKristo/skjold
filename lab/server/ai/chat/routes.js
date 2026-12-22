@@ -1,5 +1,6 @@
-import { previewResponse } from './preview.js';
-import { mediaIntent } from '../../../public/js/glimt-medier.js';
+import { findPublicImage, loadPublicImage } from './image-search.js';
+import { previewResponse, directPreviewKey } from './preview.js';
+import { mediaIntent, directImageIntent } from '../../../public/js/glimt-medier.js';
 // Chat (prompt 27): /api/chat/*, sesjon eller app-token (authOrToken). Alt er per bruker.
 // Motor: Open WebUI når admin har satt openwebui_url + openwebui_key (Innstillinger → AI, serveroppsett). Serveren er en proxy:
 // klientene snakker bare med oss. Uten Open WebUI (eller når den ikke svarer) går kallene direkte til Ollama (/api/chat),
@@ -839,6 +840,7 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
   // Strata har én kø. I rask modus bruker vi de lokale verktøyreglene
   // slik at en egen modellrunde for ruting ikke blokkerer selve svaret.
   const media = mediaIntent(last50.content);
+  const direct = directImageIntent(last50.content);
   const question = media ? last50.content.replace(/^vis meg (et |en )?/i, 'vis ') : last50.content;
   const query = !b.noTools && !files.length && !last50.attachments?.length && !imgCount && last50.role === 'user' ? publicQuery(question) : '';
   const useLlm = !!query && !isMock() && !hasImg50 && (m.provider !== 'strata' || s.think);
@@ -946,6 +948,20 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
         const wf = await weekFact41(u, history.at(-1).content);
         if (wf) { facts = [...facts, wf]; factUsed = [...new Set([...factUsed, 'Vær · 7 dager'])]; sysAll = `${sysAll}\n\n${wf.prompt}`; if (!sse.aborted) await sse.writeSSE({ event: 'facts', data: JSON.stringify({ facts, used: factUsed }) }); }
       } catch (e) { console.warn('[chat] ukesvær (prompt 41):', e.message); }
+    }
+    // Direkte bildesøk bruker bare det nye, offentlig godkjente spørsmålet.
+    if (direct && allowSearch && !webOff && route.tools.includes('web')) {
+      const found = await findPublicImage(u, direct, { signal: ctrl.signal }).catch(() => null);
+      if (found && await loadPublicImage(found)) {
+        const hit = { ...found, direct: true, preview: directPreviewKey(found) };
+        const imageWeb = { query: direct.motif, provider: 'images', hits: [hit] };
+        const imageFacts = [{ tool: 'web', label: 'Bilde', values: { hits: [hit] } }];
+        await onDelta(found.title);
+        const meta = { ms: Date.now() - t0, used: ['Bildesøk'], facts: imageFacts, web: imageWeb };
+        saveMsgs(text, { model: 'Glimt', ...meta });
+        await sse.writeSSE({ event: 'done', data: JSON.stringify({ chatId, ...meta, engine: 'image-search', tokensPerSec: null, tools: ['web'] }) });
+        return;
+      }
     }
     // Prompt 44: strømpris (power) og eget nettsøk (web). «Nettsøk» i used og meta.web bare når søket faktisk ga treff.
     let web = previous || null;

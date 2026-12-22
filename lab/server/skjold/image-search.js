@@ -74,7 +74,7 @@ async function viaSearxng(q) {
     const img = absUrl(x.img_src, base), th = absUrl(x.thumbnail_src || x.thumbnail || x.img_src, base);
     if (!http(img) || !http(th)) continue;
     const m = String(x.resolution ?? x.img_format ?? '').match(/(\d+)\s*[x×]\s*(\d+)/);
-    out.push({ url: img, thumb: th, title: clean(x.title) || hostOf(x.url || img), source: hostOf(x.url || img) || 'SearXNG', w: m ? +m[1] : null, h: m ? +m[2] : null });
+    out.push({ url: img, thumb: th, title: clean(x.title) || hostOf(x.url || img), source: hostOf(x.url || img) || 'SearXNG', page: absUrl(x.url, base), w: m ? +m[1] : null, h: m ? +m[2] : null });
   }
   return { items: out };
 }
@@ -88,7 +88,7 @@ async function viaCommons(q) {
   for (const p of pages) {
     const ii = p.imageinfo?.[0];
     if (!ii || !OK_TYPES.includes(String(ii.mime ?? '').toLowerCase()) || !http(ii.url)) continue;
-    out.push({ url: ii.url, thumb: http(ii.thumburl) ? ii.thumburl : ii.url, title: clean(String(p.title ?? '').replace(/^File:|\.[a-z]{3,4}$/gi, '')), source: 'Wikimedia Commons', w: ii.width ?? null, h: ii.height ?? null });
+    out.push({ url: ii.url, thumb: http(ii.thumburl) ? ii.thumburl : ii.url, title: clean(String(p.title ?? '').replace(/^File:|\.[a-z]{3,4}$/gi, '')), source: 'Wikimedia Commons', page: ii.descriptionurl, w: ii.width ?? null, h: ii.height ?? null });
   }
   return { items: out };
 }
@@ -143,7 +143,7 @@ export async function searchImages77(user, q, { enabled = true } = {}) {
   for (const x of raw) {
     if (seen.has(x.url)) continue;
     seen.add(x.url);
-    const id = sealId77(user, { url: x.url, thumb: x.thumb, title: x.title, src: x.source });
+    const id = sealId77(user, { url: x.url, thumb: x.thumb, title: x.title, src: x.source, page: x.page });
     items.push({ id, thumbUrl: `/api/skjold/ai/thumb/${id}`, previewUrl: `/api/skjold/ai/thumb/${id}?size=preview`, title: x.title, source: x.source, width: x.w ?? null, height: x.h ?? null });
     if (items.length >= MAX_ITEMS77) break;
   }

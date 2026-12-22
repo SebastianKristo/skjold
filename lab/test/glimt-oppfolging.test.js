@@ -578,7 +578,7 @@ test('Bildekort knyttes til egen samtale og gjenbrukes uten nytt søk', async ()
     return new Response(new Uint8Array([255,216,255,224]), { headers: { 'content-type': 'image/jpeg' } });
   } });
   try {
-    const first = await send('Vis meg et bilde av jakken til Vedum');
+    const first = await send('Vis meg bilder av jakken til Vedum og lenker til artiklene');
     assert.ok(first?.web.hits[0].preview);
     const path = '/api/chat/chats/' + first.chatId + '/preview/' + first.web.hits[0].preview;
     assert.equal((await app.request(path, { headers: { cookie: await login('ola', 'olaPassord123') } })).status, 404);
@@ -669,4 +669,41 @@ test('Bilder prioriterer artikkel om motivet foran andre artikler om samme perso
   const query = 'Vis meg bilder av jakken til Trygve Slagsvold Vedum';
   assert.deepEqual(relevantMediaHits(query, hits), [hits[1], hits[2], hits[0]]);
   assert.ok(webMeta({ query, hits }).hits[0].preview);
+});
+
+test('Direkte bildeforespørsel velger hovedbildet og logo fra biblioteket', async () => {
+  const { directImageIntent } = await import('../public/js/glimt-medier.js');
+  const { findPublicImage, loadPublicImage } = await import('../server/ai/chat/image-search.js');
+  const request = directImageIntent('Vis meg et bilde av slottet i Oslo');
+  assert.equal(request.motif, 'slottet i Oslo');
+  assert.equal(directImageIntent('Vis meg logoen til Rema 1000').logo, true);
+  assert.equal(directImageIntent('Vis meg et bilde av Vedum og lenker til artiklene'), null);
+  const img = await findPublicImage('per', request, { fetcher: async url => {
+    assert.equal(new URL(url).searchParams.get('gsrsearch'), 'slottet i Oslo');
+    return Response.json({ query: { pages: [{ title: 'Det kongelige slott', fullurl: 'https://no.wikipedia.org/wiki/Det_kongelige_slott', pageimage: 'Slottet_i_Oslo.jpg', thumbnail: { source: 'https://upload.wikimedia.org/wikipedia/commons/slottet.jpg' } }] } });
+  } });
+  assert.equal(img.title, 'Det kongelige slott');
+  assert.equal(img.url, 'https://commons.wikimedia.org/wiki/File:Slottet_i_Oslo.jpg');
+  assert.equal(await loadPublicImage({ image: 'https://127.0.0.1/secret' }), null);
+  const logo = await findPublicImage('per', directImageIntent('Vis meg logoen til Rema 1000'));
+  assert.equal(logo.logo, 'rema-1000');
+  assert.equal((await loadPublicImage(logo)).type, 'image/png');
+});
+
+test('Et direkte logosøk lagres som ett bilde med beskyttet kilde og uten ekstra nettsøk', async () => {
+  const cookie = await login('per', 'perPassord123');
+  const response = await app.request('/api/chat/send', { method: 'POST', headers: { cookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ model: 'qwen3:8b', webSearch: 'auto', messages: [{ role: 'user', content: 'Vis meg logoen til Rema 1000' }] }) });
+  const done = (await response.text()).split('\n').filter(s => s.startsWith('data:')).map(s => JSON.parse(s.slice(5))).find(s => s.engine === 'image-search');
+  assert.ok(done);
+  const hit = done.facts[0].values.hits[0];
+  assert.equal(hit.logo, 'rema-1000');
+  const path = '/api/chat/chats/' + done.chatId + '/preview/' + hit.preview;
+  assert.equal((await app.request(path, { headers: { cookie } })).headers.get('content-type'), 'image/png');
+  assert.equal((await app.request(path, { headers: { cookie: await login('ola', 'olaPassord123') } })).status, 404);
+  const { sourceCards } = await import('../public/js/glimt-kilder.js');
+  const html = sourceCards(done.facts, done.chatId, s => String(s));
+  assert.match(html, /class="gk-direct"/);
+  assert.match(html, /<img src="\/api\/chat\/chats\//);
+  assert.equal((html.match(/<img /g) ?? []).length, 1);
 });
