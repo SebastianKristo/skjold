@@ -360,6 +360,7 @@ function OrbitIcon({
   );
 }
 export function Subscriptions({
+  initialPlan, handled,
   pull,
   refreshError,
   top,
@@ -390,6 +391,7 @@ export function Subscriptions({
   write: (v: string) => void;
   jump: () => void;
   editing: (editing: boolean) => void;
+  initialPlan?:string; handled?:()=>void;
   startNew: boolean;
   plusOrigin: [number, number, number];
   done: () => void;
@@ -444,6 +446,12 @@ export function Subscriptions({
   }));
   const group = data;
   const [count, changeCount] = useState("1");
+  React.useEffect(()=>{
+    if(!initialPlan)return;
+    const target=data.find(p=>p.id===initialPlan);
+    if(target)edit(target);
+    handled?.();
+  },[initialPlan]);
   const parsedNote = parsePlan(note);
   if (trialMode) {
     const end = trialDate(note);

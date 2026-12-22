@@ -55,6 +55,9 @@ class FinansControlsModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("FinansControls")
+    Function("widgetSnapshot") { text:String ->
+      FinanceWidgets.save(requireNotNull(appContext.reactContext),text)
+    }
     Events("labEvent", "foldChange")
     OnStartObserving("foldChange") {
       observingFold = true

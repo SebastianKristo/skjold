@@ -159,7 +159,7 @@
       "id": "finans",
       "navn": "Skjold Finans",
       "pakke": "com.skjold.finans",
-      "beskrivelse": "Skann kvitteringer, søk etter varer med Glimt og følg kjøp og abonnementer. Administrer egne og delte boliger med Skjold-innlogging.",
+      "beskrivelse": "Skann kvitteringer, søk etter varer med Glimt og følg kjøp og abonnementer. Administrer boliger og velg widgeter i Google- eller One UI-stil for kjøp, abonnementer og kvitteringer.",
       "utgivelse": "finans-android-latest",
       "fil": "SkjoldFinans.apk",
       "ikon": "finans.png"

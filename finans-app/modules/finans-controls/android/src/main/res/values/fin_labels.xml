@@ -1,0 +1,10 @@
+<resources>
+ <string name="fin_googleweek">Finans · Google · Siste 7 dager</string>
+ <string name="fin_googleplans">Finans · Google · Neste trekk</string>
+ <string name="fin_googlereview">Finans · Google · Kvitteringer</string>
+ <string name="fin_googleoverview">Finans · Google · Oversikt</string>
+ <string name="fin_samsungweek">Finans · One UI · Siste 7 dager</string>
+ <string name="fin_samsungplans">Finans · One UI · Neste trekk</string>
+ <string name="fin_samsungreview">Finans · One UI · Kvitteringer</string>
+ <string name="fin_samsungoverview">Finans · One UI · Oversikt</string>
+</resources>

@@ -1,0 +1,10 @@
+<resources>
+ <color name="fin_google_bg">@android:color/system_accent1_900</color>
+ <color name="fin_google_text">@android:color/system_accent1_50</color>
+ <color name="fin_google_button">@android:color/system_accent1_200</color>
+ <color name="fin_google_ink">@android:color/system_accent1_900</color>
+ <color name="fin_samsung_bg">#1d1d22</color>
+ <color name="fin_samsung_text">#f8f8fc</color>
+ <color name="fin_samsung_button">#423032</color>
+ <color name="fin_samsung_ink">#ff998b</color>
+</resources>

@@ -1,0 +1,5 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical" android:padding="16dp" android:background="@drawable/fin_google">
+ <ImageView android:layout_width="30dp" android:layout_height="30dp" android:src="@drawable/fin_wallet"/>
+ <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/fin_google_text" android:text="Neste trekk"/>
+ <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:textStyle="bold" android:textSize="19sp" android:textColor="@color/fin_google_text" android:text="Netflix · 279 kr"/>
+</LinearLayout>

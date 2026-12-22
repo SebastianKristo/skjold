@@ -1,0 +1,46 @@
+name: Finans – widgettest
+on:
+  pull_request:
+    paths: ['finans-app/**', '.github/workflows/finans-widgettest.yml']
+permissions:
+  contents: read
+concurrency:
+  group: finans-widgettest-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  widgets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: finans-app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: finans-app
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: finans-app/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - name: Kontroller data og lenker
+        run: |
+          npm ci
+          npm test
+          node --experimental-strip-types --test *.test.mjs
+      - name: Test Google og One UI og bygg APK
+        run: |
+          npx expo prebuild --platform android --no-install
+          mkdir -p "$RUNNER_TEMP/widgets"
+          cd android
+          export FINANS_WIDGET_PREVIEW="$RUNNER_TEMP/widgets"
+          NODE_ENV=production ./gradlew :finans-controls:testReleaseUnitTest :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --max-workers=3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: widgetkontroll
+          path: ${{ runner.temp }}/widgets
