@@ -30,10 +30,16 @@ test('NÅ/NESTE-kortet øverst er borte på Mac, iPad og web', () => {
 test('iOS-widgets: fasitens tekster, farger og lenker', () => {
   const w = code(`${IOS}/KalenderWidgets/Sources/KalWidgets.swift`);
   const t = code(`${IOS}/KalenderWidgets/Sources/KalWidgetText.swift`);
-  assert.match(w, /#8a8a8e/);
-  assert.match(w, /#f2f2f7/, '+ i lys grå sirkel');
-  assert.match(w, /"\+" \+ String\(today\.count - 1\) \+ " til"/, '«+N til» i liten');
-  assert.match(w, /\.frame\(width: 96, alignment: \.leading\)/, 'medium: datokolonne 96 pt');
+  assert.match(w, /#fffdf8/);
+  assert.match(w, /#211e19/);
+  assert.match(w, /Circle\(\).fill\(pal.acc\).widgetAccentable/);
+  assert.match(w, /KalWData.dayURL\(KalD.key\(date\)\)/);
+  assert.match(w, /KalWList70\(entry: entry, pal: pal, max: 4, spacing: 10\)/);
+  assert.match(w, /KalWConditions\(entry: entry/);
+  assert.match(w, /\.privacySensitive\(\)/);
+  assert.match(t, /if KalWPrefs70.privateMode \{ return "" \}/);
+  assert.match(t, /KalWPrefs70.privateMode \? "Opptatt" : KalBd41/);
+  assert.match(w, /\.frame\(width: 88, alignment: \.leading\)/);
   assert.match(w, /KalWList70\(entry: entry, pal: pal, max: 3, spacing: 9\)/);
   assert.match(w, /KalWList70\(entry: entry, pal: pal, max: 2, spacing: 12\)/, 'stor: to neste under måneden');
   assert.match(w, /KalWPlus70\(pal: pal\)/);
@@ -106,4 +112,14 @@ test('versjonsnumre er ikke endret for hånd (CHANGELOG.md, CI og releasene sett
   // Uten -PversionName fra CI brukes den øverste versjonen i CHANGELOG.md (test/app-versjon.test.js).
   assert.match(read('apps/android/kalender/build.gradle.kts'), /\?: rootProject\.extra\["appVersjon"\]/);
   assert.doesNotMatch(read(`${IOS}/project.yml`), /MARKETING_VERSION: "1\.1/);
+});
+
+test('Kalender: begge Android-stilene kan velges og oppdateres uansett produsent', () => {
+  for (const style of ['Pixel', 'Galaxy']) {
+    assert.ok(read(AND + '/AndroidManifest.xml').includes('.widget.' + style + 'CalendarReceiver'));
+    assert.ok(code(KT + '/widget/KalWidgets.kt').includes(style + 'CalendarWidget()'));
+    const xml = read(AND + '/res/xml/kal_widget_' + style.toLowerCase() + '.xml');
+    assert.match(xml, /horizontal\|vertical/);
+    assert.match(xml, /updatePeriodMillis="0"/);
+  }
 });

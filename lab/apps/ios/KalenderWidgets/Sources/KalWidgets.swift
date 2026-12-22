@@ -35,6 +35,7 @@ struct KalWEntry: TimelineEntry {
     let date: Date
     let snap: KalSnapshot
     let linked: Bool
+    var stale: Bool { snap.updated > 0 && date.timeIntervalSince1970 - snap.updated > KalWData.maxAge43 }
 }
 
 /* ---------- Data ---------- */
@@ -149,7 +150,7 @@ enum KalWData {
     }
 
     static func eventURL(_ e: KalEvent) -> URL {
-        var s: String = "kalender://hendelse?id=" + KalNet.enc(e.id) + "&date=" + e.day + "&t=" + KalNet.enc(e.title)
+        var s: String = "kalender://hendelse?id=" + KalNet.enc(e.id) + "&date=" + e.day + (KalWPrefs70.privateMode ? "" : "&t=" + KalNet.enc(e.title))
         if let st = e.s { s += "&s=" + KalD.hm(st) + "&e=" + KalD.hm(e.endMin) }
         return URL(string: s) ?? URL(string: "kalender://")!
     }
@@ -186,12 +187,13 @@ struct KalWProvider: TimelineProvider {
 
     func getSnapshot(in context: Context, completion: @escaping (KalWEntry) -> Void) {
         // Galleriet: alltid raskt og med eksempeldata.
-        if context.isPreview || KalGroup.token == nil {
+        if context.isPreview {
             completion(KalWEntry(date: Date(), snap: KalWData.sample(Date()), linked: true))
             return
         }
-        let snap: KalSnapshot = KalNet.loadSnapshot() ?? KalWData.sample(Date())
-        completion(KalWEntry(date: Date(), snap: snap, linked: true))
+        let linked = KalGroup.token != nil
+        let snap = linked ? KalNet.loadSnapshot() ?? KalSnapshot() : KalSnapshot()
+        completion(KalWEntry(date: Date(), snap: snap, linked: linked))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<KalWEntry>) -> Void) {
@@ -204,9 +206,14 @@ struct KalWProvider: TimelineProvider {
         Task {
             // Prompt 35: «Uken starter» kan være endret i appen siden sist.
             KalWeek35.reload()
-            let linked: Bool = KalGroup.token != nil
+            let session = KalGroup.token
+            let linked = session != nil
             let snap: KalSnapshot = linked ? await KalWData.load(force: false) : KalSnapshot()
-            once.call(KalWProvider.timeline(snap, linked: linked))
+            if session == KalGroup.token {
+                once.call(KalWProvider.timeline(snap, linked: linked))
+            } else {
+                once.call(KalWProvider.timeline(KalSnapshot(), linked: false))
+            }
         }
     }
 
@@ -245,8 +252,7 @@ final class KalWOnce43: @unchecked Sendable {
 
 /* ---------- Farger ---------- */
 
-// Prompt 70: fasit Kalender Widgets.dc.html (iPhone): hvit flate, systemfont, grå sekundærtekst (#8a8a8e), rød ukedag og
-// i dag-sirkel (#b23a2a), + i lys grå sirkel (#f2f2f7). Mørk modus: systemets mørke widgetflate.
+// Papir i fullfarge. WidgetKit velger bakgrunnen ved fargetoning.
 struct KalWPal {
     let bg: Color
     let ink: Color
@@ -259,12 +265,12 @@ struct KalWPal {
     /// Ukenummer («UKE 44») – grått som i fasiten.
     var ink2: Color { mut }
 
-    static let light: KalWPal = KalWPal(bg: Color(kalHex: "#ffffff"), ink: Color(kalHex: "#1b1a17"), mut: Color(kalHex: "#8a8a8e"),
+    static let light: KalWPal = KalWPal(bg: Color(kalHex: "#fffdf8"), ink: Color(kalHex: "#1b1a17"), mut: Color(kalHex: "#68625b"),
                                         line: Color(kalHex: "#ececf0"), acc: Color(kalHex: "#b23a2a"), sunday: Color(kalHex: "#b23a2a"),
-                                        plus: Color(kalHex: "#f2f2f7"), dark: false)
-    static let darkPal: KalWPal = KalWPal(bg: Color(kalHex: "#1c1c1e"), ink: Color(kalHex: "#ffffff"), mut: Color(kalHex: "#8e8e93"),
-                                          line: Color(kalHex: "#38383a"), acc: Color(kalHex: "#ff6a55"), sunday: Color(kalHex: "#ff6a55"),
-                                          plus: Color(kalHex: "#2c2c2e"), dark: true)
+                                        plus: Color(kalHex: "#ffffff"), dark: false)
+    static let darkPal: KalWPal = KalWPal(bg: Color(kalHex: "#211e19"), ink: Color(kalHex: "#fffdf8"), mut: Color(kalHex: "#beb4a6"),
+                                          line: Color(kalHex: "#38383a"), acc: Color(kalHex: "#ff826b"), sunday: Color(kalHex: "#ff826b"),
+                                          plus: Color(kalHex: "#381710"), dark: true)
 }
 
 /* ---------- Hjemskjerm: liten, medium, stor ---------- */
@@ -277,7 +283,6 @@ struct KalHomeWidget: Widget {
         .configurationDisplayName("Kalender")
         .description("Dato, uke og de neste hendelsene i kalenderfargene. Stor viser måneden.")
         .supportedFamilies(KalHomeWidget.families)
-        .contentMarginsDisabled()
     }
 }
 
@@ -298,21 +303,16 @@ struct KalHomeWidgetView: View {
     private var tinted: Bool { mode != .fullColor }
     private var pal: KalWPal { scheme == .dark ? KalWPal.darkPal : KalWPal.light }
 
-    /// Prompt 70: 14 pt i liten, 14/16 pt i de andre (fasiten).
-    private var pad: EdgeInsets {
-        if family == .systemSmall { return EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 14) }
-        return EdgeInsets(top: 14, leading: 16, bottom: 16, trailing: 16)
-    }
 
     @ViewBuilder var body: some View {
         if tinted {
             content
-                .padding(pad)
+                .privacySensitive()
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .containerBackground(.fill.tertiary, for: .widget)
         } else {
             content
-                .padding(pad)
+                .privacySensitive()
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .containerBackground(for: .widget) { pal.bg }
         }
@@ -338,7 +338,7 @@ struct KalHomeWidgetView: View {
 
     private var smallURL: URL {
         let tk: String = KalD.key(entry.date)
-        if let n = KalWData.upcoming(entry.snap, now: entry.date).first, n.day == tk { return KalWData.eventURL(n) }
+        if let n = KalWData.today70(entry.snap, now: entry.date).first { return KalWData.eventURL(n) }
         return KalWData.dayURL(tk)
     }
 }
@@ -371,7 +371,7 @@ struct KalWDateBlock: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(KalD.weekdays[KalD.wd(date)].uppercased()).font(.system(size: 11, weight: .bold)).tracking(0.44)
                 .foregroundStyle(pal.acc).lineLimit(1)
-            Text(String(KalD.dayOfMonth(date))).font(.system(size: big, weight: .light)).tracking(-0.02 * big)
+            Text(String(KalD.dayOfMonth(date))).font(KalFont.serifW(big)).tracking(-0.02 * big)
                 .foregroundStyle(pal.ink).lineLimit(1)
                 .widgetAccentable()
         }
@@ -387,21 +387,40 @@ struct KalWStripe70: View {
     }
 }
 
+struct KalWConditions: View {
+    let entry: KalWEntry
+    let pal: KalWPal
+
+    var body: some View {
+        Group {
+            if entry.stale {
+                Label("Lagret", systemImage: "icloud.slash")
+            } else if KalWPrefs70.weather, let wx = KalWData.wx(entry.snap, KalD.key(entry.date)) {
+                let icon = ["sol":"sun.max", "delvis":"cloud.sun", "regn":"cloud.rain", "sno":"cloud.snow", "torden":"cloud.bolt"][wx.kind] ?? "cloud"
+                HStack(spacing: 4) {
+                    Image(systemName: icon)
+                    Text("\(wx.hi)°")
+                }
+            }
+        }
+        .font(.system(size: 12, weight: .medium)).foregroundStyle(pal.mut).lineLimit(1)
+    }
+}
+
 struct KalWSmall: View {
     let entry: KalWEntry
     let pal: KalWPal
 
     var body: some View {
-        let today: [KalEvent] = KalWData.today70(entry.snap, now: entry.date)
         VStack(alignment: .leading, spacing: 0) {
-            KalWDateBlock(date: entry.date, pal: pal, big: 40)
-            Spacer(minLength: 4)
-            if let n = today.first {
-                KalWRow(e: n, snap: entry.snap, now: entry.date, pal: pal, lines: 2)
-                if today.count > 1 {
-                    Text("+" + String(today.count - 1) + " til").font(.system(size: 10, weight: .semibold)).foregroundStyle(pal.mut)
-                        .padding(.top, 6)
-                }
+            HStack(alignment: .top, spacing: 2) {
+                KalWDateBlock(date: entry.date, pal: pal, big: 48)
+                Spacer(minLength: 0)
+                KalWConditions(entry: entry, pal: pal)
+            }
+            Spacer(minLength: 3)
+            if let n = KalWData.today70(entry.snap, now: entry.date).first {
+                KalWRow(e: n, snap: entry.snap, now: entry.date, pal: pal, compact: true)
             } else {
                 KalWEmpty70(entry: entry, pal: pal)
             }
@@ -415,9 +434,9 @@ struct KalWEmpty70: View {
     let pal: KalWPal
 
     var body: some View {
-        let n: KalEvent? = KalWData.upcoming(entry.snap, now: entry.date).first
+        let n: KalEvent? = entry.linked ? KalWData.upcoming(entry.snap, now: entry.date).first : nil
         VStack(alignment: .leading, spacing: 1) {
-            Text("Ingen flere i dag").font(.system(size: 13, weight: .semibold)).foregroundStyle(pal.ink).lineLimit(1)
+            Text(entry.snap.updated == 0 && entry.snap.events.isEmpty ? "Åpne for å synkronisere" : "Ingen flere i dag").font(.system(size: 13, weight: .semibold)).foregroundStyle(pal.ink).lineLimit(1)
             if let n {
                 Text(KalWData.nextDayText70(n, now: entry.date)).font(.system(size: 11.5)).foregroundStyle(pal.mut).lineLimit(2)
             }
@@ -431,14 +450,15 @@ struct KalWMedium: View {
 
     var body: some View {
         let d: Date = entry.date
-        HStack(alignment: .top, spacing: 16) {
+        HStack(alignment: .top, spacing: 11) {
             VStack(alignment: .leading, spacing: 0) {
                 KalWDateBlock(date: d, pal: pal, big: 44)
-                Text(KalD.months[KalD.month(d) - 1]).font(.system(size: 12, weight: .semibold)).foregroundStyle(pal.mut).lineLimit(1)
-                Spacer(minLength: 0)
-                Text(KalWData.weekText70(d)).font(.system(size: 10.5, weight: .bold)).tracking(0.63).foregroundStyle(pal.mut).lineLimit(1)
+                KalWConditions(entry: entry, pal: pal)
+                Spacer(minLength: 1)
+                KalWPlus70(pal: pal)
             }
-            .frame(width: 96, alignment: .leading)
+            .frame(width: 88, alignment: .leading)
+            Rectangle().fill(pal.line).frame(width: 1)
             KalWList70(entry: entry, pal: pal, max: 3, spacing: 9)
                 .padding(.top, 2)
         }
@@ -453,19 +473,17 @@ struct KalWList70: View {
     let spacing: CGFloat
 
     var body: some View {
-        let up: [KalEvent] = KalWData.upcoming(entry.snap, now: entry.date)
-        let none: Bool = KalWData.today70(entry.snap, now: entry.date).isEmpty
-        let rows: [KalEvent] = Array(up.prefix(none ? Swift.max(1, max - 1) : max))
+        let rows = Array(KalWData.today70(entry.snap, now: entry.date).prefix(max))
         VStack(alignment: .leading, spacing: spacing) {
-            if none {
-                Text("Ingen flere i dag").font(.system(size: 12, weight: .semibold)).foregroundStyle(pal.mut).lineLimit(1)
+            if rows.isEmpty {
+                KalWEmpty70(entry: entry, pal: pal)
             }
             ForEach(rows, id: \.self) { (e: KalEvent) in
                 Link(destination: KalWData.eventURL(e)) {
                     KalWRow(e: e, snap: entry.snap, now: entry.date, pal: pal)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 }
             }
-            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -476,29 +494,35 @@ struct KalWRow: View {
     let snap: KalSnapshot
     let now: Date
     let pal: KalWPal
-    var lines: Int = 1
+    var compact = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            KalWStripe70(hex: KalWData.hex70(snap, e))
+        let place = KalWData.place70(snap, e)
+        HStack(spacing: 9) {
+            if !compact {
+                Text(KalWData.hm70(e)).font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                    .foregroundStyle(pal.ink).frame(width: 42, alignment: .leading)
+            }
+            KalWStripe70(hex: KalWData.hex70(snap, e)).frame(height: 29)
             VStack(alignment: .leading, spacing: 1) {
-                Text(KalWData.title70(snap, e)).font(.system(size: 13, weight: .semibold)).foregroundStyle(pal.ink).lineLimit(lines)
-                Text(KalWData.wl70(e, now: now)).font(.system(size: 11.5)).foregroundStyle(pal.mut).lineLimit(1)
+                Text(KalWData.title70(snap, e)).font(.system(size: 14, weight: .semibold)).foregroundStyle(pal.ink)
+                if compact || !place.isEmpty {
+                    Text(compact ? KalWData.span70(e) : place).font(.system(size: 11)).foregroundStyle(pal.mut)
+                }
             }
         }
-        .fixedSize(horizontal: false, vertical: true)
+        .lineLimit(1).minimumScaleFactor(0.85)
     }
 }
 
-/// + i en lys grå sirkel → kalender://ny (skrivefeltet med Glimt).
 struct KalWPlus70: View {
     let pal: KalWPal
 
     var body: some View {
         Link(destination: KalWData.newURL) {
-            Text("+").font(.system(size: 17, weight: .medium)).foregroundStyle(pal.ink)
-                .frame(width: 26, height: 26)
-                .background(Circle().fill(pal.plus))
+            Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).foregroundStyle(pal.plus)
+                .frame(width: 31, height: 31)
+                .background(Circle().fill(pal.acc).widgetAccentable())
         }
         .accessibilityLabel("Ny hendelse")
     }
@@ -510,19 +534,20 @@ struct KalWLarge: View {
 
     var body: some View {
         let d: Date = entry.date
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .center, spacing: 10) {
                 Link(destination: KalWData.monthURL41(d)) {
-                    Text(KalD.cap(KalD.months[KalD.month(d) - 1])).font(.system(size: 15, weight: .bold)).foregroundStyle(pal.acc)
+                    Text(KalD.cap(KalD.months[KalD.month(d) - 1])).font(KalFont.serifW(25)).foregroundStyle(pal.ink)
                         .widgetAccentable()
                 }
                 Spacer(minLength: 4)
-                Text(KalWData.weekText70(d)).font(.system(size: 11, weight: .bold)).tracking(0.66).foregroundStyle(pal.mut)
+                Text(entry.stale ? "Lagret" : KalWData.weekText70(d)).font(.system(size: 11, weight: .bold)).tracking(0.66).foregroundStyle(pal.mut)
                 KalWPlus70(pal: pal)
             }
-            KalWMonthGrid(entry: entry, pal: pal)
+            KalWMonthGrid(entry: entry, pal: pal).layoutPriority(1)
             Rectangle().fill(pal.line).frame(height: 1)
             KalWList70(entry: entry, pal: pal, max: 2, spacing: 12)
+                .frame(minHeight: 70, maxHeight: 104)
         }
     }
 }
@@ -536,7 +561,7 @@ struct KalWMonthGrid: View {
         // Prompt 35: «Uken starter» (mandag/søndag).
         let start: Date = KalWeek35.start(first)
         let weeks: Int = KalWeek35.rows(first)
-        VStack(spacing: 4) {
+        VStack(spacing: 1) {
             HStack(spacing: 0) {
                 ForEach(0..<7, id: \.self) { (i: Int) in
                     Text(KalWeek35.letters[i]).font(.system(size: 10, weight: .bold)).foregroundStyle(pal.mut).frame(maxWidth: .infinity)
@@ -558,7 +583,10 @@ struct KalWWeekRow: View {
     var body: some View {
         HStack(spacing: 0) {
             ForEach(0..<7, id: \.self) { (i: Int) in
-                KalWDayCell(entry: entry, pal: pal, day: KalD.add(start, i), month: month)
+                let date = KalD.add(start, i)
+                Link(destination: KalWData.dayURL(KalD.key(date))) {
+                    KalWDayCell(entry: entry, pal: pal, day: date, month: month)
+                }
             }
         }
     }
@@ -585,16 +613,16 @@ struct KalWDayCell: View {
     private var circle: Color { isToday ? pal.acc : Color.clear }
 
     var body: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: 0) {
             Text(String(KalD.dayOfMonth(day))).font(.system(size: 12.5, weight: weight))
                 .foregroundStyle(numColor)
-                .frame(width: 24, height: 24)
+                .frame(width: 22, height: 22)
                 .background(Circle().fill(circle))
                 .opacity(inMonth ? 1 : 0.3)
             Circle().fill(dot).frame(width: 4, height: 4)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 30)
+        .frame(minHeight: 26, maxHeight: .infinity)
     }
 }
 
@@ -617,7 +645,7 @@ struct KalLockWidgetView: View {
     let entry: KalWEntry
 
     var body: some View {
-        let n: KalEvent? = KalWData.upcoming(entry.snap, now: entry.date).first
+        let n: KalEvent? = entry.linked ? KalWData.upcoming(entry.snap, now: entry.date).first : nil
         Group {
             switch family {
             case .accessoryCircular: circular
@@ -684,84 +712,34 @@ enum KalFont {
     }
 }
 
-/* ---------------- Prompt 41: Kalender-widgets – ekstra stor (Mac/iPad) og «Ny hendelse» ---------------- */
-// Fasit: Kalender App Oversikt.dc.html → MAC · WIDGETS PÅ SKRIVEBORDET. Ekstra stor: venstre kolonne med dagens dato og de tre
-// neste, høyre månedsrutenett med uke og prikker + de neste hendelsene. Samme data og lenker som de andre størrelsene.
-
-/// «+ Ny» – åpner kalender://ny (skrivefeltet / Ny hendelse i appen).
-struct KalWNewButton41: View {
-    let pal: KalWPal
-
-    var body: some View {
-        Link(destination: KalWData.newURL) {
-            HStack(spacing: 3) {
-                Image(systemName: "plus").font(.system(size: 10, weight: .heavy))
-                Text("Ny").font(KalFont.uiW(11, .bold))
-            }
-            .foregroundStyle(Color.white)
-            .padding(.horizontal, 8).frame(height: 22)
-            .background(Capsule().fill(Color(kalHex: "#b23a2a")))
-            .widgetAccentable()
-        }
-        .accessibilityLabel("Ny hendelse")
-    }
-}
-
 struct KalWExtraLarge41: View {
     let entry: KalWEntry
     let pal: KalWPal
 
     var body: some View {
-        let d: Date = entry.date
-        let up: [KalEvent] = KalWData.upcoming(entry.snap, now: d)
-        HStack(alignment: .top, spacing: 18) {
-            VStack(alignment: .leading, spacing: 4) {
-                KalWDateBlock(date: d, pal: pal, big: 72)
-                Text(KalD.months[KalD.month(d) - 1] + " " + String(KalD.year(d))).font(KalFont.uiW(13)).foregroundStyle(pal.mut)
-                Text("UKE " + String(KalWeek35.weekNo(KalWeek35.start(d)))).font(KalFont.monoHeavyW(11.5)).tracking(0.7).foregroundStyle(pal.ink2)
-                    .padding(.top, 2)
-                VStack(alignment: .leading, spacing: 10) {
-                    if up.isEmpty {
-                        Text("Ingenting planlagt").font(KalFont.uiW(13, .bold)).foregroundStyle(pal.mut)
-                    }
-                    ForEach(Array(up.prefix(3)), id: \.self) { (e: KalEvent) in
-                        Link(destination: KalWData.eventURL(e)) {
-                            KalWRow(e: e, snap: entry.snap, now: d, pal: pal)
-                        }
-                    }
-                }
-                .padding(.top, 14)
-                Spacer(minLength: 0)
-                KalWNewButton41(pal: pal)
-            }
-            .frame(width: 210, alignment: .leading)
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(KalD.cap(KalD.months[KalD.month(d) - 1])).font(KalFont.serifW(24)).foregroundStyle(pal.ink).widgetAccentable()
+        let d = entry.date
+        HStack(spacing: 18) {
+            VStack(spacing: 9) {
+                HStack {
+                    Text(KalD.cap(KalD.months[KalD.month(d) - 1])).font(KalFont.serifW(26))
                     Spacer()
-                    Text(String(KalD.year(d))).font(KalFont.monoW(12)).foregroundStyle(pal.mut)
-                }
+                    Text(KalWData.weekText70(d)).font(KalFont.monoW(11)).foregroundStyle(pal.acc)
+                }.frame(height: 32)
                 KalWMonthGrid(entry: entry, pal: pal)
-                Spacer(minLength: 0)
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(Array(up.dropFirst(3).prefix(4)), id: \.self) { (e: KalEvent) in
-                        Link(destination: KalWData.eventURL(e)) {
-                            HStack(spacing: 8) {
-                                Circle().fill(Color(kalHex: KalWData.evCal(entry.snap, e)?.hex ?? "#b23a2a")).frame(width: 8, height: 8).widgetAccentable()
-                                Text(KalBd41.listTitle(e, calName: KalWData.cal(entry.snap, e.cal)?.name ?? "")).font(KalFont.uiW(13, .bold))
-                                    .foregroundStyle(pal.ink).lineLimit(1)
-                                Spacer(minLength: 4)
-                                Text(KalWData.whenPrefix(e.day, now: d).replacingOccurrences(of: " · ", with: " ") + (e.allDay ? "Hele dagen" : KalD.hm(e.startMin)))
-                                    .font(KalFont.monoW(11)).foregroundStyle(pal.mut).lineLimit(1)
-                            }
-                        }
+            }.frame(maxWidth: .infinity)
+            Rectangle().fill(pal.line).frame(width: 1)
+            VStack(spacing: 9) {
+                HStack {
+                    Link(destination: KalWData.dayURL(KalD.key(d))) {
+                        Text(KalD.cap(KalD.weekdays[KalD.wd(d)]) + " " + String(KalD.dayOfMonth(d)) + ".")
+                            .font(KalFont.serifW(25)).lineLimit(1).minimumScaleFactor(0.75)
                     }
-                }
-                .padding(.top, 10)
-                .overlay(alignment: .top) { Rectangle().fill(pal.line).frame(height: 1) }
-            }
-            .padding(.leading, 18)
-            .overlay(alignment: .leading) { Rectangle().fill(pal.line).frame(width: 1) }
-        }
+                    Spacer(minLength: 2)
+                    KalWConditions(entry: entry, pal: pal)
+                    KalWPlus70(pal: pal)
+                }.frame(height: 32)
+                KalWList70(entry: entry, pal: pal, max: 4, spacing: 10)
+            }.frame(maxWidth: .infinity)
+        }.foregroundStyle(pal.ink)
     }
 }

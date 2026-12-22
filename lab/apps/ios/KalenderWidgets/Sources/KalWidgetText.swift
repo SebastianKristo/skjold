@@ -42,12 +42,12 @@ extension KalWData {
 
     static func inline70(_ e: KalEvent, now: Date) -> String {
         let pre: String = e.day == KalD.key(now) ? "" : dl70(e.day, now: now) + " "
-        return pre + hm70(e) + " " + e.title
+        return pre + hm70(e) + " " + (KalWPrefs70.privateMode ? "Opptatt" : e.title)
     }
 
     /// Tom dag: «I morgen · Fotballtrening 19:00».
     static func nextDayText70(_ e: KalEvent, now: Date) -> String {
-        dl70(e.day, now: now) + " · " + e.title + " " + hm70(e)
+        dl70(e.day, now: now) + " · " + (KalWPrefs70.privateMode ? "Opptatt" : e.title) + " " + hm70(e)
     }
 
     static func hex70(_ s: KalSnapshot, _ e: KalEvent) -> String {
@@ -55,11 +55,12 @@ extension KalWData {
     }
 
     static func title70(_ s: KalSnapshot, _ e: KalEvent) -> String {
-        KalBd41.listTitle(e, calName: cal(s, e.cal)?.name ?? "")
+        KalWPrefs70.privateMode ? "Opptatt" : KalBd41.listTitle(e, calName: cal(s, e.cal)?.name ?? "")
     }
 
     /// Sted, ellers kalendernavnet.
     static func place70(_ s: KalSnapshot, _ e: KalEvent) -> String {
+        if KalWPrefs70.privateMode { return "" }
         if !e.loc.isEmpty { return e.loc }
         return cal(s, e.cal)?.name ?? ""
     }

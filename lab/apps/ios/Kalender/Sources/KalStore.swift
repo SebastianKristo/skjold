@@ -68,7 +68,11 @@ final class KalStore {
         didSet { UserDefaults.standard.set(showWeeks, forKey: "kal.sw") }
     }
     var showWx: Bool = (UserDefaults.standard.object(forKey: "kal.swx") as? Bool) ?? true {
-        didSet { UserDefaults.standard.set(showWx, forKey: "kal.swx") }
+        didSet {
+            UserDefaults.standard.set(showWx, forKey: "kal.swx")
+            KalWPrefs70.weather = showWx
+            KalW70.reload()
+        }
     }
     /// Standardvarsel for nye hendelser (minutter, -1 = ingen).
     var defRemRaw: Int = (UserDefaults.standard.object(forKey: "kal.drem") as? Int) ?? 60 {
@@ -189,6 +193,7 @@ final class KalStore {
             wx = w
             updated = Date(timeIntervalSince1970: f.updated)
         } else if let snap = KalNet.loadSnapshot() {
+            if snap.updated > 0 { updated = Date(timeIntervalSince1970: snap.updated) }
             if !snap.cals.isEmpty { cals = KalCals39.normalize(snap.cals) }
             events = snap.events.filter { (e: KalEvent) -> Bool in !e.pending }
             var w: [String: KalWxDay] = [:]
@@ -309,6 +314,7 @@ final class KalStore {
 
     private func load44(force: Bool) async {
         guard loggedIn else { return }
+        let owner = KalGroup.user
         let t0: Date = Date()
         let a: String = anchor < KalD.todayKey() ? anchor : KalD.todayKey()
         let from: String = KalD.addKey(a, -42)
@@ -335,6 +341,7 @@ final class KalStore {
         let ids: Set<String> = Set(cals.map { (c: KalCal) -> String in c.id })
         do {
             let list: [KalEvent] = try await KalNet.events(from: from, to: to, calIds: ids)
+            guard loggedIn, owner == KalGroup.user else { return }
             events = list
             loadedFrom = from
             loadedTo = to
@@ -376,6 +383,7 @@ final class KalStore {
         }
         await flushPending()
         await KalFag37.pull()
+        guard loggedIn, owner == KalGroup.user else { return }
         rebuild()
         saveSnapshot()
         if lastError.isEmpty { KalCache44.save(user: KalGroup.user, events: events, cals: cals, wx: Array(wx.values)) }
@@ -773,11 +781,12 @@ final class KalStore {
     /* ---------- Buffer og widgets ---------- */
 
     func saveSnapshot() {
+        KalWPrefs70.weather = showWx
         var s: KalSnapshot = KalSnapshot()
         s.events = all.filter { (e: KalEvent) -> Bool in isOn(e.cal) }
         s.cals = cals
         s.wx = wx.values.sorted { (a: KalWxDay, b: KalWxDay) -> Bool in a.day < b.day }
-        s.updated = Date().timeIntervalSince1970
+        s.updated = updated?.timeIntervalSince1970 ?? 0
         KalNet.saveSnapshot(s)
         KalW70.reload()
     }

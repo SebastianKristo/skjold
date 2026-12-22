@@ -56,6 +56,7 @@ fun Widgets70Section(vm: KalVm) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var off by remember { mutableStateOf(KalW70Prefs.off(ctx)) }
+    var masked by remember { mutableStateOf(KalW70Prefs.privateMode(ctx)) }
     var hideDone by remember { mutableStateOf(KalW70Prefs.hideDone(ctx)) }
     val redraw: () -> Unit = { scope.launch { runCatching { KalW70.redraw(ctx) } } }
     Column(Modifier.drawBehind { drawLine(k.line2, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }) {
@@ -66,6 +67,11 @@ fun Widgets70Section(vm: KalVm) {
                 off = KalW70Prefs.off(ctx)
                 redraw()
             }
+        }
+        OptRow("Privat visning", "Skjul titler og steder i widgetene", masked) {
+            masked = !masked
+            KalW70Prefs.setPrivate(ctx, masked)
+            redraw()
         }
         OptRow("Skjul fullførte i dag", "Ferdige hendelser forsvinner fra widgetene", hideDone) {
             Hap.tick()
@@ -83,7 +89,7 @@ fun Widgets70Section(vm: KalVm) {
     }
 }
 
-private val PIN70 = listOf("small" to "2 × 2", "week" to "4 × 2", "agenda" to "Agenda", "month" to "Måned")
+private val PIN70 = listOf("pixel" to "Pixel", "galaxy" to "Galaxy", "small" to "2 × 2", "week" to "4 × 2", "agenda" to "Agenda", "month" to "Måned")
 
 private fun pin70(vm: KalVm, kind: String) {
     val ok = KalW70.pin(vm.getApplication(), kind)

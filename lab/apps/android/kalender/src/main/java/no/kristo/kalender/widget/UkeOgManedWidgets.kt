@@ -103,6 +103,9 @@ object KalW70Prefs {
     }
 
     /** «Skjul fullførte i dag» (standard på). */
+    fun privateMode(ctx: Context) = sp(ctx).getBoolean("privateMode", false)
+    fun setPrivate(ctx: Context, enabled: Boolean) = sp(ctx).edit().putBoolean("privateMode", enabled).apply()
+
     fun hideDone(ctx: Context): Boolean = sp(ctx).getBoolean("hideDone", true)
     fun setHideDone(ctx: Context, v: Boolean) { sp(ctx).edit().putBoolean("hideDone", v).apply() }
 
@@ -128,6 +131,8 @@ object KalW70 {
      */
     fun pin(ctx: Context, kind: String): Boolean {
         val cls: Class<*> = when (kind) {
+            "pixel" -> PixelCalendarReceiver::class.java
+            "galaxy" -> GalaxyCalendarReceiver::class.java
             "small" -> KalDateReceiver::class.java
             "week" -> KalWeek70Receiver::class.java
             "month" -> KalMonth70Receiver::class.java
@@ -180,6 +185,10 @@ object KalEdge70 {
 /* ---------------- Data ---------------- */
 
 internal class W70(ctx: Context) {
+    val signedIn = no.kristo.kalender.KalAuth.session(ctx) != null
+    val masked = KalW70Prefs.privateMode(ctx)
+    val snapshot = widgetData(ctx)
+    val stale = snapshot.at > 0 && System.currentTimeMillis() - snapshot.at > java.util.concurrent.TimeUnit.HOURS.toMillis(6)
     val T: LocalDate = today()
     private val nm: Int = nowMin()
     private val cals: Map<String, no.kristo.kalender.KCal>
@@ -192,7 +201,7 @@ internal class W70(ctx: Context) {
 
     init {
         no.kristo.kalender.Fag37.attach(ctx)
-        val d0 = KalStore.current(ctx)
+        val d0 = snapshot
         val d = d0.copy(cals = no.kristo.kalender.cals35(ctx, d0.cals))
         val hid = no.kristo.kalender.hiddenAll35(ctx) + KalW70Prefs.off(ctx)
         val hideDone = KalW70Prefs.hideDone(ctx)
@@ -208,7 +217,7 @@ internal class W70(ctx: Context) {
 
     fun color(e: KEv): Long = cals[e.cal]?.let { no.kristo.kalender.Fag37.tint(it, e).c } ?: e.color ?: KCALS[0].c
     fun calName(e: KEv): String = cals[e.cal]?.n ?: "Kalender"
-    fun place(e: KEv): String = e.loc?.takeIf { it.isNotBlank() } ?: calName(e)
+    fun place(e: KEv): String = if (masked) "" else e.loc?.takeIf { it.isNotBlank() } ?: calName(e)
 
     fun frist(e: KEv): Boolean = e.kind.equals("frist", ignoreCase = true)
 
@@ -257,8 +266,8 @@ internal class Sty70(
     val accent: ColorProvider, val accentFg: ColorProvider, val time: ColorProvider, val oneUi: Boolean,
 )
 
-private fun dn70(day: Long, night: Long): ColorProvider = androidx.glance.color.ColorProvider(day = Color(day), night = Color(night))
-private fun fixed70(c: Long): ColorProvider = ColorProvider(Color(c))
+internal fun dn70(day: Long, night: Long): ColorProvider = androidx.glance.color.ColorProvider(day = Color(day), night = Color(night))
+internal fun fixed70(c: Long): ColorProvider = ColorProvider(Color(c))
 
 private val ONE_UI = Sty70(
     bg = dn70(0xC7FFFFFF, 0xC71E1E1E), ink = dn70(0xFF111111, 0xFFF2F2F2), mut = dn70(0xFF666666, 0xFFA6A6A6),
@@ -269,8 +278,8 @@ private val ONE_UI = Sty70(
 )
 
 @Composable
-internal fun sty70(): Sty70 {
-    if (KalW70.samsung) return ONE_UI
+internal fun sty70(galaxy: Boolean = KalW70.samsung): Sty70 {
+    if (galaxy) return ONE_UI
     val c = GlanceTheme.colors
     return Sty70(
         bg = c.secondaryContainer, ink = c.onSecondaryContainer, mut = c.onSurfaceVariant, row = c.surface, pill = c.primaryContainer,
@@ -282,14 +291,14 @@ internal fun sty70(): Sty70 {
 /* ---------------- Felles byggeklosser ---------------- */
 
 @Composable
-private fun T70(text: String, size: TextUnit, color: ColorProvider, weight: FontWeight = FontWeight.Normal, maxLines: Int = 1, modifier: GlanceModifier = GlanceModifier) =
+internal fun T70(text: String, size: TextUnit, color: ColorProvider, weight: FontWeight = FontWeight.Normal, maxLines: Int = 1, modifier: GlanceModifier = GlanceModifier) =
     Text(text, modifier, style = TextStyle(color = color, fontSize = size, fontWeight = weight, fontFamily = FontFamily.SansSerif), maxLines = maxLines)
 
 @Composable
-private fun Stripe70(c: Long, h: Dp) = Box(GlanceModifier.width(4.dp).height(h).cornerRadius(2.dp).background(fixed70(c))) {}
+internal fun Stripe70(c: Long, h: Dp) = Box(GlanceModifier.width(4.dp).height(h).cornerRadius(2.dp).background(fixed70(c))) {}
 
 @Composable
-private fun Dot70(c: Long?, d: Dp = 7.dp) =
+internal fun Dot70(c: Long?, d: Dp = 7.dp) =
     Box(GlanceModifier.size(d).cornerRadius(d / 2).background(if (c == null) fixed70(0x00000000) else fixed70(c))) {}
 
 private fun base70(s: Sty70): GlanceModifier = GlanceModifier.fillMaxSize().appWidgetBackground().cornerRadius(28.dp).background(s.bg)
@@ -301,14 +310,14 @@ private fun Btn70(label: String, bg: ColorProvider, fg: ColorProvider, action: a
         T70(label, fs, fg, FontWeight.Medium)
     }
 
-private fun dayLink(d: LocalDate): String = "kalender://dag/$d"
+internal fun dayLink(d: LocalDate): String = "kalender://dag/$d"
 
-private fun open70(ctx: Context, link: String): androidx.glance.action.Action = actionStartActivity(
+internal fun open70(ctx: Context, link: String): androidx.glance.action.Action = actionStartActivity(
     Intent(Intent.ACTION_VIEW, Uri.parse(link), ctx, MainActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
 )
 
-private fun evLink70(e: KEv): String = KalNotify.eventLink(e)
+internal fun evLink70(e: KEv): String = KalNotify.eventLink(e)
 
 /** «Ingen flere i dag» + neste dag med hendelser. */
 @Composable
@@ -590,7 +599,7 @@ private fun Month70(w: W70, off: Int) {
 }
 
 @Composable
-private fun MonthGrid70(w: W70, s: Sty70, first: LocalDate, today: ColorProvider, todayFg: ColorProvider) {
+internal fun MonthGrid70(w: W70, s: Sty70, first: LocalDate, today: ColorProvider, todayFg: ColorProvider) {
     val ctx = LocalContext.current
     val start = no.kristo.kalender.wkStart35(first, w.sun)
     val lead = first.toEpochDay() - start.toEpochDay()
@@ -612,7 +621,7 @@ private fun MonthGrid70(w: W70, s: Sty70, first: LocalDate, today: ColorProvider
 }
 
 @Composable
-private fun androidx.glance.layout.RowScope.DayCell70(w: W70, s: Sty70, d: LocalDate, inMonth: Boolean, today: ColorProvider, todayFg: ColorProvider, ctx: Context) {
+internal fun androidx.glance.layout.RowScope.DayCell70(w: W70, s: Sty70, d: LocalDate, inMonth: Boolean, today: ColorProvider, todayFg: ColorProvider, ctx: Context) {
     val isT = d == w.T
     val fg = when { isT -> todayFg; inMonth -> s.ink; else -> s.mut }
     Column(GlanceModifier.defaultWeight().height(32.dp).clickable(open70(ctx, dayLink(d))), horizontalAlignment = Alignment.CenterHorizontally) {
