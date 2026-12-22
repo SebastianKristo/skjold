@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.62] – 22.12.2026 · Kalenderdatoer
+- Forstå nummererte ukedager i en måned og eksplisitte ISO-datoer med klokkeslett og varighet.
+
 ## [5.10.61] – 22.12.2026 · Lokal KI for enkeltappene
 - Servere kan låse Finans og Kalender til konfigurert privat Strata/Splash-adresse med lokal OCR og uten skyreserve.
 

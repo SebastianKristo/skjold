@@ -72,13 +72,52 @@ export function describeExtras(text) {
 }
 const REM = (m) => (m == null ? null : m < 0 ? 'none' : m >= 1440 ? 'day' : m >= 60 ? '1h' : '15m');
 
+// Regn ut eksplisitte månedsukedager før hurtigparseren kan velge neste ukedag.
+function explicitCalendarDate(raw, today) {
+  const ordinal = raw.match(/\b(første|andre|annen|tredje|fjerde|femte|siste)\s+(søndag|mandag|tirsdag|onsdag|torsdag|fredag|lørdag)\s+i\s+(januar|februar|mars|april|mai|juni|juli|august|september|oktober|november|desember)(?:\s+(20\d{2}))?\b/i);
+  if (ordinal) {
+    const rank = ['første', 'andre', 'annen', 'tredje', 'fjerde', 'femte', 'siste'].indexOf(ordinal[1].toLowerCase());
+    const weekday = WD.indexOf(ordinal[2].toLowerCase());
+    const month = MON.indexOf(ordinal[3].toLowerCase());
+    const count = [1, 2, 2, 3, 4, 5, -1][rank];
+    let year = ordinal[4] ? Number(ordinal[4]) : Number(today.slice(0, 4));
+    const inYear = y => {
+      const first = new Date(Date.UTC(y, month, 1));
+      const last = new Date(Date.UTC(y, month + 1, 0));
+      const day = count === -1 ? last.getUTCDate() - (last.getUTCDay() - weekday + 7) % 7
+        : 1 + (weekday - first.getUTCDay() + 7) % 7 + (count - 1) * 7;
+      return day <= last.getUTCDate() ? new Date(Date.UTC(y, month, day)).toISOString().slice(0, 10) : null;
+    };
+    let date = inYear(year);
+    if (!ordinal[4] && date && date < today) date = inYear(++year);
+    return { date, phrase: ordinal[0] };
+  }
+  const dates = [...raw.matchAll(/\b20\d{2}-\d{2}-\d{2}\b/g)];
+  if (dates.length !== 1) return null;
+  const date = dates[0][0], parsed = new Date(date + 'T12:00:00Z');
+  return { date: Number.isFinite(+parsed) && parsed.toISOString().startsWith(date) ? date : null, phrase: date };
+}
+
 /** Tekst → utfylt hendelse. */
 export async function describe(user, text, today = osloTodayISO()) {
   const raw = String(text ?? '').trim();
-  const pq = parseQuick(raw, today);
+  const explicit = explicitCalendarDate(raw, today);
+  const pq = parseQuick(explicit ? raw.replace(explicit.phrase, '').trim() : raw, today);
   let engine = 'lokal';
   let v = { title: pq.title || '', date: pq.ok ? pq.date : pq.date ?? null, start: pq.start ?? null, end: pq.end ?? null, location: pq.place ?? '', allDay: !!pq.allDay };
-  if (!v.date) {
+  if (explicit) {
+    v.date = explicit.date;
+    const clock = raw.match(/\b(?:kl\.?|klokken)\s*(\d{1,2})[:.](\d{2})\b/i);
+    if (clock && Number(clock[1]) <= 23 && Number(clock[2]) <= 59) {
+      v.start = pad(Number(clock[1])) + ':' + clock[2];
+      v.allDay = false;
+    }
+    const explicitDuration = raw.match(/\b(?:i|varighet(?:\s+på)?)\s+(\d{1,3})\s+min(?:utt(?:er)?)?\b/i);
+    if (v.start && (raw.match(/\b\d{1,2}[:.]\d{2}\b/g) ?? []).length <= 1) {
+      v.end = addMin(v.start, Number(explicitDuration?.[1]) || pq.duration || 60);
+    }
+  }
+  if (!v.date && !explicit) {
     try {
       const out = await ollama(`Gjør teksten om til en kalenderhendelse. I dag er ${today}. Svar KUN med JSON {"t":"tittel","k":"YYYY-MM-DD","s":"HH:MM eller tom","e":"HH:MM eller tom","all":false,"r":"sted eller tom"}. Tekst: ${raw}`, user, true);
       const m = out && String(out).match(/\{[\s\S]*\}/);
