@@ -119,7 +119,24 @@ export default function Search() {
   const dateLabel = filters.from || filters.to ? dateRangeLabel(filters.from, filters.to) : null;
   const hint = HINTS[new Date().getDate() % HINTS.length];
 
-  const searchBar = (
+  const web = Platform.OS === 'web';
+  const searchBar = web ? <section className="m3 explore">
+    <h1>Søk</h1>
+    <form onSubmit={e => {e.preventDefault(); set({q:q.trim() || undefined});}}>
+      <i>auto_awesome</i>
+      <input aria-label="Søk i bildene dine" placeholder="Fjell og blå himmel" value={q} onChange={e => setQ(e.target.value)} />
+      {(valgt || q) && <button type="button" title="Nullstill søket" onClick={() => {setQ(''); router.setParams(clearAll as never); nullstillFilter();}}><i>close</i></button>}
+      <button type="button" title="Flere filtre" onClick={open}><i>tune</i></button>
+    </form>
+    <FilterBrikker relevans={relevans} marg={16} onApne={apneFiltre} />
+    <div className="chips">
+      {[
+        ['group',people.map(personName).join(' og ') || 'Personer'], ['location_on',filters.place || 'Sted'],
+        ['photo_camera', filters.camera || 'Kamera'], ['calendar_today',dateLabel || 'Dato'],
+        ['photo_library',filters.type === 'video' ? 'Videoer' : filters.type === 'image' ? 'Bilder' : filters.type === 'live' ? 'Levende bilder' : 'Medier'],
+      ].map(([ikon,tekst]) => <button key={ikon} onClick={open}><i>{ikon}</i>{tekst}<i>expand_more</i></button>)}
+    </div>
+  </section> : (
     <View style={{ paddingBottom: 8 }}>
       <View style={[s.fieldRow, { paddingHorizontal: 16 }]}>
         <View style={[s.search, focused && s.searchOn, android && { backgroundColor: '#302e31', borderColor: focused ? '#ffb4a3' : 'transparent', borderWidth: 2 }]}>
@@ -311,7 +328,35 @@ export default function Search() {
     </View>
   );
 
-  const browse = (
+  const kort = (navn:string, cover:string | null | undefined, trykk:()=>void, antall?:number) =>
+    <button key={navn} className="cover" onClick={trykk}>
+      {cover && <img loading="lazy" alt="" src={api.fileUrl(cover,'preview')}/>}
+      <strong>{navn}</strong>{antall != null && <small>{count(antall) + (antall === 1 ? ' bilde' : ' bilder')}</small>}
+    </button>;
+  const browse = web ? <section className="m3 bside treff">
+    {ex.error && <ErrorView message={ex.error} onRetry={ex.reload}/>}
+    {!!faces.length && <div className="faces">
+      {faces.filter(p => !p.isHidden).map(p => <button key={p.id} onClick={() => set({person:p.id})}>
+        <FaceAvatar personId={p.id} size={56}/><span>{p.name || 'Uten navn'}</span>
+      </button>)}
+      <button onClick={() => router.navigate('/personer' as never)}><i>more_horiz</i><span>Alle</span></button>
+    </div>}
+    {!!searches.length && <>
+      <div className="line"><h3>Nylige søk</h3><button onClick={forgetSearches}>Tøm</button></div>
+      <div className="historyList">{searches.slice(0,6).map((r,i) => <button key={i} onClick={() => runRecent(r)}>
+        <i>history</i><span>{r.label}</span><i>chevron_right</i>
+      </button>)}</div>
+    </>}
+    <div className="shortcuts">{shortcuts.map((x,i) => <button key={x.href} onClick={() => router.navigate(x.href as never)}>
+      <i>{['schedule','upload','videocam','favorite'][i]}</i><span>{x.label}</span><i>chevron_right</i>
+    </button>)}</div>
+    <div className="line"><h3>Steder</h3><button onClick={() => router.navigate('/kart' as never)}><i>map</i>Vis kart</button></div>
+    <div className="covers">{ex.data?.places.map(p => kort(p.city,p.cover,() => router.navigate(`/sted/${encodeURIComponent(p.city)}` as never),p.count))}</div>
+    {!!ex.data?.motifs?.length && <><h3>Motiv og farge</h3><div className="covers">{ex.data.motifs.map(t => kort(t.label,t.cover,() => { setQ(t.label); set({q:t.label,searchType:'smart'}); }))}</div></>}
+    {!!ex.data?.things.length && <><h3>Ting</h3><div className="covers">{ex.data.things.map(t => kort(t.label,t.cover,() => router.navigate(`/ting/${encodeURIComponent(t.label)}` as never),t.count))}</div></>}
+    {!!ex.data?.tags.length && <div className="chips">{ex.data.tags.map(t => <button key={t.label} onClick={() => router.navigate(`/ting/${encodeURIComponent(t.label)}` as never)}>#{t.label}</button>)}</div>}
+    <h3>Nylige</h3><div className="shortcuts">{recentTiles.map(t => <button key={t.href} onClick={() => router.navigate(t.href as never)}><i>history</i><span>{t.label}</span><i>chevron_right</i></button>)}</div>
+  </section> : (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bottom + 24 }} keyboardShouldPersistTaps="handled">
       <View style={{ maxWidth: ipad || Platform.OS === 'web' ? undefined : 1100, width: '100%', alignSelf: 'center' }}>
         {ipad ? tipsOgNylige : null}
@@ -402,7 +447,7 @@ export default function Search() {
   return (
     <View style={{ flex: 1 }}>
       <View style={{ maxWidth: ipad || Platform.OS === 'web' ? undefined : 1100, width: '100%', alignSelf: 'center', paddingTop: ipad ? 14 : 0 }}>
-        {ipad ? null : <Header fane title="Søk" right={sidebar ? undefined : <BackupProfil size={38} />} />}
+        {ipad || web ? null : <Header fane title="Søk" right={sidebar ? undefined : <BackupProfil size={38} />} />}
         {searchBar}
       </View>
       {/* Feil i treffene eller tidslinjen: meldingen står her, søkefeltet og brikkene virker. Nytt søk eller filter prøver igjen. */}

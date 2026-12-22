@@ -1,6 +1,6 @@
 import { useFarger } from '../Palett';
 import { useEffect, useRef, type ComponentRef } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Pressable } from './Trykk';
 import { nullstillFilter, settFilter, settSortering, useBibliotekFilter } from '../bibliotekFilter';
 import { filterForskyvning, beskrivelse, erAktiv, FILTRE, SORTERINGER, sorteringValg } from '../bibliotekFilterLogikk';
@@ -45,6 +45,17 @@ export function FilterBrikker({ marg, onApne, relevans }: { relevans?: boolean; 
   };
   useEffect(rullTilValg, [v.filter, marg]);
   const fold = useFold();
+  if (Platform.OS === 'web') {
+    const tegn = {all:'', image:'image', video:'videocam', screenshot:'screenshot', live:'motion_photos_on',
+      selfie:'face', favorite:'favorite', raw:'raw_on', panorama:'panorama', no_location:'location_off'};
+    return <div className="chips">
+      <button onClick={onApne} title="Filtrer og sorter"><i>swap_vert</i>{relevans ? 'Beste treff' : sort.kort}<i>expand_more</i></button>
+      {erAktiv(v) && <button onClick={nullstillFilter}><i>close</i>Nullstill</button>}<b/>
+      {FILTRE.map(f => <button key={f.id} aria-pressed={v.filter === f.id} onClick={() => settFilter(f.id)}>
+        {tegn[f.id] && <i>{tegn[f.id]}</i>}{f.navn}
+      </button>)}
+    </div>;
+  }
   if (fold) return <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', marginHorizontal: marg, height: FILTER_H }}>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 5 }}>
       {FILTRE.filter((f, i) => i < 4 || f.id === v.filter).map(f =>

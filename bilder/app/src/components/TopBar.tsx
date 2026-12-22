@@ -5,7 +5,7 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useInterval } from '../hooks';
 import { useFarger } from '../Palett';
-import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
 import { router } from 'expo-router';
 import { api } from '../api';
@@ -32,12 +32,27 @@ export const SKRIFT = { regular: fonts.regular, medium: fonts.medium, semibold: 
 
 export function TopBar({ sidemeny = false, visPluss = false }: { sidemeny?: boolean; visPluss?: boolean }) {
   const [pluss, settPluss] = useState(false);
-  const webstripe = Platform.OS === 'web' && !sidemeny;
-  const width = useWindowDimensions().width;
+
   const knapp = sidemeny ? oppsett.toppKnapp : oppsett.stripeKnapp;
+  if (Platform.OS === 'web') return <header className="m3">
+    <div className="brand"><button aria-label="Skjold Bilder" onClick={() => router.navigate('/' as never)}>
+      <img src="/material/assets/logo.svg" alt="" />Skjold&nbsp;<em>Bilder</em>
+    </button></div>
+    <WebSearch />
+    <div className="right">
+      <div className="uploadPair">
+        <button className="primary" aria-label="Last opp filer" title="Last opp filer" onClick={() => velgOgLastOpp()}><i>cloud_upload</i><span>Last opp</span></button>
+        <button data-a="folder" title="Last opp mappe" aria-label="Last opp mappe" onClick={() => velgOgLastOpp(true)}><i>drive_folder_upload</i></button>
+      </div>
+      <Notifications />
+      <AppvelgerKnapp hent={hentApper} skrift={SKRIFT} størrelse={44} />
+      <button title="Innstillinger" aria-label="Innstillinger" className="konto" onClick={() => router.navigate('/innstillinger' as never)}><WebProfil size={44}/></button>
+    </div>
+  </header>;
   return (
-    <View style={[s.bar, webstripe && {height:80, gap: width < 550 ? 3 : 10}, sidemeny && { backgroundColor: colors.bg, height: 64, paddingLeft: 24, paddingRight: 20, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.faint }]}>
-      {sidemeny ? <Wordmark fast size={20} /> : Platform.OS === 'web' ? <WebSearch/> : (
+    // På åpen Fold deler statusfeltet, toppfeltet og sidemenyen bakgrunnen fra PhoneShell.
+    <View style={[s.bar, sidemeny && { height: 64, paddingLeft: 24, paddingRight: 20 }]}>
+      {sidemeny ? <Wordmark fast size={20} /> : (
         <Pressable
           onPress={() => openSearch()}
           style={(st) => [s.search, (st as { hovered?: boolean }).hovered && { borderColor: colors.lineStrong }]}
@@ -49,19 +64,12 @@ export function TopBar({ sidemeny = false, visPluss = false }: { sidemeny?: bool
           <Icon name="sliders" size={18} color={colors.dim} />
         </Pressable>
       )}
-      <View style={{ flex: Platform.OS === 'web' ? 0 : 1, marginLeft:'auto' }} />
-      {!sidemeny && Platform.OS === 'web' ? (
-        <><Pressable accessibilityRole="button" accessibilityLabel="Last opp mappe" onPress={() => velgOgLastOpp(true)}><Icon name="folder" size={21} color={colors.dim}/></Pressable>
-        <Pressable accessibilityLabel="Last opp filer" onPress={() => void velgOgLastOpp()} style={(st) => [s.upload, width < 720 && {paddingHorizontal:8}, (st as { hovered?: boolean }).hovered && { backgroundColor: colors.card3 }]} accessibilityRole="button">
-          <Icon name="upload" size={18} color={colors.accent} />
-          <span className="uploadLabel">Last opp</span>
-        </Pressable></>
-      ) : null}
+      <View style={{ flex: 1 }} />
       {visPluss && <MaterialHandling ikon="add" label="Legg til" størrelse={knapp} onPress={() => settPluss(true)} />}
       <Notifications glass={sidemeny} />
       {pluss && <PlussArk apen={pluss} onLukk={() => settPluss(false)} />}
       <AppvelgerKnapp hent={hentApper} skrift={SKRIFT} størrelse={knapp} />
-      {sidemeny ? <BackupProfil size={knapp} /> : Platform.OS === 'web' ? <Pressable accessibilityLabel="Innstillinger" accessibilityRole="button" onPress={() => router.navigate('/innstillinger' as never)}><WebProfil size={knapp}/></Pressable> : <ProfilKnapp style={{ marginLeft: space.xs }}>
+      {sidemeny ? <BackupProfil size={knapp} /> : <ProfilKnapp style={{ marginLeft: space.xs }}>
         <WebProfil size={oppsett.stripeKnapp} />
       </ProfilKnapp>}
     </View>
@@ -104,6 +112,7 @@ export function Notifications({ glass = false, onOpen }: { glass?: boolean; onOp
     <MaterialHandling ikon="notifications" label={etikett} onPress={trykk} størrelse={oppsett.toppKnapp}
       prikk={antall ? (dot ? colors.danger : colors.accent) : undefined} />
   );
+  if (Platform.OS === 'web') return <button id="bell" className={antall ? '' : 'read'} aria-label={etikett} title="Oppdateringer" onClick={trykk}><i>notifications</i></button>;
   const ikon = (
     <>
       <Icon name="bell" size={glass ? 21 : 20} color={colors.text} />

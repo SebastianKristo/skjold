@@ -28,6 +28,14 @@ function Rad({ icon, tittel, tekst, bilder = [], lenke, href, initial }: {
 }) {
   const f = useFarger();
   const ipad = useIpadOppsett();
+  if (Platform.OS === 'web') return <button onClick={() => vis(href)}>
+    <i>{icon === 'star' ? 'star' : icon === 'activity' ? 'monitor_heart' : icon === 'album' ? 'photo_album' : 'chat_bubble'}</i>
+    <span><strong>{tittel}</strong>{tekst && <small>{tekst}</small>}
+      {!!bilder.length && <span className="collage">{[...new Set(bilder)].slice(0,2).map(id =>
+        <img key={id} src={api.fileUrl(id,'preview')} alt="" />)}</span>}
+      <small>{lenke}<i>arrow_forward</i></small>
+    </span>
+  </button>;
   if (android && (icon === 'star' || icon === 'activity')) {
     const minner = icon === 'star';
     return (
@@ -118,6 +126,29 @@ export default function Oppdateringer() {
     if (valg === 'innstillinger') vis('/innstillinger');
   };
   const albumSti = (id: string) => '/album/' + encodeURIComponent(id);
+  const web = Platform.OS === 'web';
+  if (web) return <section className="m3 bside updates">
+    <div className="line"><button className="round" aria-label="Tilbake" title="Tilbake" onClick={() => router.canGoBack() ? router.back() : router.replace('/')}><i>arrow_back</i></button>
+      <h1>Oppdateringer</h1><button className="round" title="Flere valg" onClick={meny}><i>more_horiz</i></button></div>
+    <div className="updateActions">
+      {samtaler.data && <button className="primary" onClick={ny}><i>add</i>Ny samtale</button>}
+      <button onClick={() => vis('/album')}>Alle album<i>chevron_right</i></button>
+    </div>
+    {feil && <button onClick={oppdater}>Kunne ikke hente alle oppdateringer. Prøv igjen</button>}
+    {laster && tom && <Loading />}
+    {!!samtaler.data?.length && <><h3>Samtaler</h3><div className="feed">{samtaler.data.map(m =>
+      <Rad key={m.id} icon="photos" tittel={m.name} tekst={m.tekst ?? undefined} bilder={m.bilder} lenke={m.ulest ? 'Ulest · Åpne samtale' : 'Åpne samtale'} href={'/samtale?id=' + m.id}/>)}</div></>}
+    <h3>I dag</h3><div className="feed">
+      {notes.map(n => <Rad key={n.text} icon={n.icon} tittel={n.text} href={n.href} lenke={n.icon === 'star' ? 'Vis minner' : 'Vis jobber'}
+        bilder={n.icon === 'star' ? mem.data?.flatMap(m => m.assets.slice(0,1).map(a => a.id)) : undefined} />)}
+      {api.isAdmin && jobs.data && !notes.some(n => n.icon === 'activity') &&
+        <button onClick={() => vis('/admin/jobber')}><i>task_alt</i><span><strong>Alle jobber er ferdige</strong><small>Vis jobber<i>arrow_forward</i></small></span></button>}
+      {tom && !laster && !feil && !api.isAdmin && <p>Ingen nye oppdateringer</p>}
+    </div>
+    {[...grupper].map(([navn,liste]) => <section key={navn}><h3>{navn}</h3><div className="feed">{liste.map(a =>
+      <Rad key={a.id} icon="album" tittel={a.name} tekst={[a.ownerName,a.count === 1 ? '1 bilde' : a.count + ' bilder'].filter(Boolean).join(' · ')}
+        bilder={a.coverAssetId ? [a.coverAssetId] : []} lenke="Vis delt album" href={albumSti(a.id)} />)}</div></section>)}
+  </section>;
   return (
     <View style={[s.side, (ipad || Platform.OS === 'web') && { maxWidth: undefined }, { backgroundColor: f.bg, paddingTop: kant.top, paddingLeft: kant.left, paddingRight: kant.right }]}>
       {android ? (

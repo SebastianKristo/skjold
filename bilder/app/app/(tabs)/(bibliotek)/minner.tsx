@@ -11,6 +11,10 @@ export default function MemoriesScreen() {
   const plass = useSidepanelPlass();
   const bottom = useBottomInset();
   // iPad: sidepanelet sier selv hvor mye plass det tar. Web og Android: den faste sidemenyen.
+  if (Platform.OS === 'web' && q.data?.length) return <section className="m3 bside">
+    <h1>Minner</h1><div className="covers">{q.data.map((m,i) =>
+      <MemoryCard key={i} m={m} liste={q.data!} index={i}/>)}</div>
+  </section>;
   const avail = Math.min((plass || ipadOppsettMulig ? width - plass : sidebar ? width - 318 : width) - 32, Platform.OS === 'web' ? width : 1100);
   const cols = Math.max(2, Math.floor(avail / 230));
   const w = (avail - (cols - 1) * 12) / cols;

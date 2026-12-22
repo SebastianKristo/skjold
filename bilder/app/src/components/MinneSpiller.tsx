@@ -53,10 +53,7 @@ export function MinneSpiller({ liste, start, lukk, album = false }: { album?: bo
   const img = useServerImage(api.fileUrl(a.id, 'preview'));
   const tittel = m.yearsAgo ? 'For ' + (m.yearsAgo === 1 ? 'ett år' : m.yearsAgo + ' år') + ' siden' : m.title;
   const video = a.type === 'video';
-  const web = Platform.OS === 'web';
-  const [overview, setOverview] = useState(false);
-  const next = liste[pos.minne + 1];
-  const vent = pause || drar || overview;
+  const vent = pause || drar;
   const bytt = (steg: 1 | -1, hel = false) => {
     const ny = bla(liste.map(x => x.assets.length), pos, steg, hel);
     if (!ny) return lukk();
@@ -86,20 +83,6 @@ export function MinneSpiller({ liste, start, lukk, album = false }: { album?: bo
     const sub = AppState.addEventListener('change', x => { if (x !== 'active') stopp(true); });
     return () => sub.remove();
   }, []);
-  useEffect(() => {
-    if (Platform.OS !== 'web') return;
-    const tast = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowRight') bytt(1);
-      else if (e.key === 'ArrowLeft') bytt(-1);
-      else if (e.key === 'ArrowUp') bytt(1, true);
-      else if (e.key === 'ArrowDown') bytt(-1, true);
-      else if (e.key === ' ') stopp(p => !p);
-      else return;
-      e.preventDefault();
-    };
-    window.addEventListener('keydown', tast);
-    return () => window.removeEventListener('keydown', tast);
-  });
   const sisteDrag = useRef(0);
   const retur = () => {
     dra(false);
@@ -132,17 +115,12 @@ export function MinneSpiller({ liste, start, lukk, album = false }: { album?: bo
     setViewerList(m.assets);
     router.push((alle ? '/minne/' + pos.minne : '/bilde/' + encodeURIComponent(a.id)) as never);
   };
-  const fyll = !web && a.width && a.height && Math.abs(Math.log(a.width / a.height * height / width)) < 0.45;
+  const fyll = a.width && a.height && Math.abs(Math.log(a.width / a.height * height / width)) < 0.45;
   const antall = Math.min(m.assets.length, Math.max(1, Math.floor(width / 8)));
   const fra = Math.max(0, Math.min(pos.bilde - Math.floor(antall / 2), m.assets.length - antall));
   return <Modal transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={lukk}>
-    <View style={{ flex: 1, backgroundColor: web ? '#131314' : '#000' }}>
-      {web && next?.assets.length && width > 850 ? <Pressable onPress={()=>bytt(1,true)} accessibilityRole="button" accessibilityLabel="Neste minne"
-        style={{position:'absolute',right:0,top:'18%',height:'58%',width:'12%',borderRadius:18,overflow:'hidden',justifyContent:'flex-end'}}>
-        <Image source={api.source(api.fileUrl(next.assets[0].id,'preview'))} style={StyleSheet.absoluteFill} contentFit="cover"/>
-        <T color="white" style={{padding:12,backgroundColor:'#0008'}}>Neste · {next.title}</T>
-      </Pressable> : null}
-      {!web && [-1, 1].map(retning => {
+    <View style={{ flex: 1, backgroundColor: '#000' }}>
+      {[-1, 1].map(retning => {
         const nabo = liste[pos.minne + retning]?.assets[0];
         if (!nabo) return null;
         const source = api.source(api.fileUrl(nabo.id, 'preview'));
@@ -153,9 +131,9 @@ export function MinneSpiller({ liste, start, lukk, album = false }: { album?: bo
           <Image source={source} style={StyleSheet.absoluteFill} contentFit="contain" />
         </Animated.View>;
       })}
-      <Animated.View {...pan.panHandlers} style={[{ flex: 1, transform: [{ translateY: y }], overflow: 'hidden', borderRadius: drar ? 24 : 0 }, web && {backgroundColor:'#000',marginHorizontal:width>850?'14%':8,marginTop:20,borderRadius:20}]}>
+      <Animated.View {...pan.panHandlers} style={[{ flex: 1, transform: [{ translateY: y }], overflow: 'hidden', borderRadius: drar ? 24 : 0 }]}>
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          {!web && !fyll && <Image source={img.source} style={StyleSheet.absoluteFill} blurRadius={64} contentFit="cover" />}
+          {!fyll && <Image source={img.source} style={StyleSheet.absoluteFill} blurRadius={64} contentFit="cover" />}
           <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ scale: fram.interpolate({ inputRange: [0, 1], outputRange: [1, 1.05] }) }] }]}>
           <Image key={pos.minne} source={img.source} style={StyleSheet.absoluteFill} contentFit={fyll ? 'cover' : 'contain'} transition={160}
             onLoad={() => lastet(a.id)} onError={() => { img.onError(); lastet(a.id); }} />
@@ -177,7 +155,7 @@ export function MinneSpiller({ liste, start, lukk, album = false }: { album?: bo
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <GlassKnapp icon="close" label="Lukk minnet" onPress={lukk} />
-            {(web || pause) && <View style={{ alignItems: 'center', flex: 1 }}>
+            {pause && <View style={{ alignItems: 'center', flex: 1 }}>
               <T color="#fff" weight="bold" numberOfLines={1}>{tittel}</T>
               <T color="#fff" size={12}>{pause ? 'Pause · ' : ''}{shortDate(a.takenAt)}</T>
             </View>}
@@ -185,7 +163,7 @@ export function MinneSpiller({ liste, start, lukk, album = false }: { album?: bo
           </View>
         </View>
         <View style={{ flex: 1 }} pointerEvents="none" />
-        {!web && !pause && pos.bilde === 0 && <T size={30} weight="bold" color="#fff" style={{ margin: 20, marginBottom: 60 }} numberOfLines={2}>{tittel}</T>}
+        {!pause && pos.bilde === 0 && <T size={30} weight="bold" color="#fff" style={{ margin: 20, marginBottom: 60 }} numberOfLines={2}>{tittel}</T>}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingBottom: kant.bottom + 10 }}>
           <TekstKapsel tekst={pause ? 'Vis alle' : 'Vis bilde'} onPress={() => vis(pause)} />
           <View style={{ flex: 1 }} />
@@ -194,15 +172,6 @@ export function MinneSpiller({ liste, start, lukk, album = false }: { album?: bo
           <GlassKnapp icon="grid" label="Alle bilder i minnet" onPress={() => vis(true)} />
         </View>
       </Animated.View>
-      {web && <>
-        <button aria-expanded={overview} title={overview?'Skjul bilder':'Vis bilder'} style={{background:'white',color:'#222',border:0,borderRadius:24,width:42,height:42,alignSelf:'center',margin:10,fontSize:24,cursor:'pointer'}} onClick={()=>setOverview(!overview)}>{overview?'⌃':'⌄'}</button>
-        {overview && <div style={{display:'flex',gap:8,margin:'0 10% 18px',overflowX:'auto'}}>
-          {m.assets.map((item,i)=><button key={item.id} aria-label={'Vis bilde '+(i+1)} style={{position:'relative',flex:'0 0 124px',height:112,border:i===pos.bilde?'2px solid #ffb49f':'none',borderRadius:14,overflow:'hidden',cursor:'pointer',background:'#242424'}}
-            onClick={()=>{tid.current=0;fram.setValue(0);sett({...pos,bilde:i});setOverview(false);}}>
-            <Image source={api.source(api.fileUrl(item.id,'thumb'))} style={StyleSheet.absoluteFill} contentFit="cover"/>
-          </button>)}
-        </div>}
-      </>}
       <DelArkVert lokal /><DelFremdrift lokal />
     </View>
   </Modal>;

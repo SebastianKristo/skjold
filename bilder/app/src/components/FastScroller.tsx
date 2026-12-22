@@ -207,13 +207,13 @@ function Aarsskrubber({ marks, scrollY, contentHeight, viewportHeight, topInset,
   );
 }
 
-/** Årsfeltet på web (det gamle oppsettet): årene langs høyre kant, en strek der du er, og måneden mens du drar. */
+/** Årsfeltet på web: årene langs høyre kant, en strek der du er, og måneden mens du drar. */
 function YearRail({ marks, scrollY, contentHeight, viewportHeight, bottomInset, onSeek }: {
   marks: ScrollMark[]; scrollY: number; contentHeight: number; viewportHeight: number; bottomInset: number; onSeek: (y: number, key?: string) => void;
 }) {
   const colors = useFarger();
-  const top = 10;
-  const trackH = Math.max(60, viewportHeight - top - bottomInset - 10);
+  const top = Platform.OS === 'web' ? 27 : 10;
+  const trackH = Math.max(60, viewportHeight - top - bottomInset - (Platform.OS === 'web' ? 28 : 10));
   const maxScroll = Math.max(1, contentHeight - viewportHeight);
   const [drag, setDrag] = useState<number | null>(null);
   const [hover, setHover] = useState<number | null>(null);
@@ -229,7 +229,7 @@ function YearRail({ marks, scrollY, contentHeight, viewportHeight, bottomInset, 
   const current = useMemo(() => markAt(y), [marks, y]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const years = useMemo(
-    () => aarsEtiketter(marks.map((m) => ({ year: m.year, pos: posOf(m.y), y: m.y, key: m.key })), 18),
+    () => aarsEtiketter(marks.map((m, i) => ({ year: m.year, pos: Platform.OS === 'web' && i === 0 ? 0 : posOf(m.y), y: m.y, key: m.key })), 18),
     [marks, maxScroll, trackH], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const tikker = useAarsTikk(current?.year, drag !== null);
@@ -265,21 +265,45 @@ function YearRail({ marks, scrollY, contentHeight, viewportHeight, bottomInset, 
   });
 
   const at = posOf(y);
+  if (Platform.OS === 'web') {
+    const aktiv = drag ?? hover;
+    const treff = (e: React.PointerEvent<HTMLDivElement>) => {
+      stripTop.current = e.currentTarget.getBoundingClientRect().top;
+      return yFor(e.clientY);
+    };
+    return <div className="m3"><div id="rail" aria-label="Dra gjennom tidslinjen" role="navigation"
+      className={aktiv !== null ? 'dragging' : ''}
+      style={{'--progress': posOf(aktiv ?? y) + 'px'} as React.CSSProperties}
+      onPointerDown={e => {
+        if(e.button !== 0) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        treff(e);
+        startY.current = e.clientY;
+        flyttet.current = false;
+        setDrag(y);
+      }}
+      onPointerMove={e => {
+        const verdi = treff(e);
+        if (!e.currentTarget.hasPointerCapture(e.pointerId)) return setHover(verdi);
+        if (Math.abs(e.clientY - startY.current) > 3) flyttet.current = true;
+        if (flyttet.current) seekTo(e.clientY);
+      }}
+      onPointerUp={e => {
+        if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+        if (!flyttet.current) tapAt(e.clientY);
+        setDrag(null); setHover(null);
+      }}
+      onLostPointerCapture={() => setDrag(null)} onPointerLeave={() => setHover(null)}>
+      {years.map(yr => <button key={yr.year} className={current?.year === yr.year ? 'now' : ''}
+        style={{top:Math.max(0,Math.min(trackH, yr.pos))}}
+        onClick={e => { if (!e.detail) onSeek(yr.y,yr.key); }}>{yr.year}</button>)}
+      {aktiv !== null && <output>{markAt(aktiv)?.label}</output>}
+    </div></div>;
+  }
   const hoverMark = hover !== null ? markAt(hover) : null;
-  const webHover = Platform.OS === 'web'
-    ? ({
-      onMouseMove: (e: { nativeEvent: { clientY: number } }) => {
-        const el = strip.current as unknown as HTMLElement | null;
-        const r = el?.getBoundingClientRect?.();
-        if (r) setHover(Math.min(1, Math.max(0, (e.nativeEvent.clientY - r.top) / trackH)) * maxScroll);
-      },
-      onMouseLeave: () => setHover(null),
-    } as object)
-    : {};
-
   return (
     <View pointerEvents="box-none" style={[s.rail, { top, height: trackH }]}>
-      <View ref={strip} onLayout={mal} style={StyleSheet.absoluteFill} {...pan.panHandlers} {...webHover} accessibilityRole="adjustable" accessibilityLabel={`Årsfelt, ${current?.label ?? ''}`}>
+      <View ref={strip} onLayout={mal} style={StyleSheet.absoluteFill} {...pan.panHandlers} accessibilityRole="adjustable" accessibilityLabel={`Årsfelt, ${current?.label ?? ''}`}>
         {years.map((yr) => (
           <View key={yr.year} pointerEvents="none" style={[s.railYear, { top: Math.min(trackH - 14, Math.max(0, yr.pos - 7)) }]}>
             <View style={s.railTick} />

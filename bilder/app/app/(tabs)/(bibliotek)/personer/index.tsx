@@ -5,6 +5,7 @@ import { Platform, TextInput, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { api } from '../../../../src/api';
 import { ipadOppsettMulig, useFold, useMarg, useSidebarLayout, useSidepanelPlass } from '../../../../src/components/layout';
+import { FaceAvatar } from '../../../../src/components/SkjoldRing';
 import { PersonCircle } from '../../../../src/components/Tiles';
 import { Chip, IconButton, Empty, ErrorView, Header, Loading, Page } from '../../../../src/components/ui';
 import { plural } from '../../../../src/format';
@@ -43,6 +44,16 @@ export default function People() {
     if (svar) setHidden(!hidden);
   };
 
+  if (Platform.OS === 'web') return <section className="m3 bside">
+    <div className="line"><h1>{hidden ? 'Skjulte personer' : 'Personer'}</h1>
+      <button title={hidden ? 'Vis personer' : 'Skjulte personer'} onClick={() => setHidden(!hidden)}><i>{hidden ? 'visibility' : 'visibility_off'}</i></button>
+    </div>
+    {q.loading && !q.data ? <Loading /> : q.error ? <ErrorView message={q.error} onRetry={q.reload} /> : !list.length ?
+      <p>{hidden ? 'Ingen skjulte personer' : 'Ingen personer ennå'}</p> :
+      <div className="people">{list.map(p => <button key={p.id} onClick={() => router.push(`/personer/${encodeURIComponent(p.id)}` as never)}>
+        <FaceAvatar personId={p.id} size={120} />{p.name || 'Uten navn'}
+      </button>)}</div>}
+  </section>;
   return (
     <View style={{ flex: 1 }}>
       {ios ? <Header sentrert back title={hidden ? 'Skjulte personer' : 'Personer'} right={<IconButton icon="more" label="Flere valg" onPress={meny} />} /> : fold ? <>
@@ -58,7 +69,7 @@ export default function People() {
       {q.loading && !q.data ? <Loading /> : q.error ? <ErrorView message={q.error} onRetry={q.reload} /> : !list.length ? (
         <Empty icon="people" title={fold && tekst ? "Ingen treff" : hidden ? 'Ingen skjulte personer' : 'Ingen personer ennå'} text={hidden ? undefined : 'Når serveren har funnet ansikter i bildene, samles de her.'} />
       ) : (
-        <Page maxWidth={ipad || Platform.OS === 'web' ? width : 1132}>
+        <Page maxWidth={ipad ? width : 1132}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 16, columnGap: mellom, marginHorizontal: -4, justifyContent: 'flex-start' }}>
             {list.map((p) => (
               <View key={p.id} style={{ width: rute, alignItems: 'center' }}>

@@ -78,27 +78,27 @@ export function SelectionBar({ actions, hentAlle, albumApent, lukkAlbum }: { alb
   const fold = useFold();
   if (!sel.active) return null;
   const ids = [...sel.ids];
-  if (Platform.OS === 'web' && !ipadOppsettMulig) return (
-    <div className="selection">
-      <style>{`
-        .selection{order:-1;flex-shrink:0;display:flex;align-items:center;gap:4px;padding:12px;overflow:auto;color:white;font:600 15px system-ui}
-        .selection button,.selection b{display:flex;align-items:center;justify-content:center;gap:8px;background:#343335;color:white;border:none;cursor:pointer;font:inherit;border-radius:8px;min-width:42px;height:42px;white-space:nowrap}
-        .selection button:first-of-type,.selection button:last-of-type{border-radius:50%}
-        .selection button:hover{filter:brightness(1.4)}
-        .selection b,.selection .share{color:#521e10;background:#ffb49f;border-radius:16px;padding:0 14px}
-        .selection b{height:34px;min-width:0;margin-left:8px}
-        .selection .danger{background:#662f30;color:#ffd6d4;margin-left:6px}
-      `}</style>
-      <button title="Avbryt valg" onClick={() => select.clear()}><Icon name="close"/></button>
-      <b>{count(ids.length)}</b><span style={{marginRight:'auto'}}>valgt</span>
-      {hentAlle && <button disabled={henter} onClick={velgAlle}>Velg alle</button>}
-      {actions.map(a => <button key={a.label} title={a.label} aria-label={a.label}
-        className={a.danger ? 'danger' : a.icon === 'share' ? 'share' : ''}
-        disabled={!ids.length} onClick={() => void a.run(ids)}>
-        <Icon name={a.icon} size={20} color={a.icon === 'share' ? '#521e10' : '#fff'}/>{a.icon === 'share' && a.label}
-      </button>)}
-    </div>
-  );
+  if (Platform.OS === 'web' && !ipadOppsettMulig) {
+    const symbol: Record<string,string> = {heart:'favorite',share:'share',link:'link',download:'download',album:'add_photo_alternate',
+      stack:'layers',lock:'lock',archive:'archive',trash:'delete',restore:'restore',plus:'add',close:'close'};
+    const knapp = (a:SelAction) => <button key={a.label} title={a.label} aria-label={a.label}
+      data-a={a.danger ? 'delete' : a.icon} className={a.icon === 'share' ? 'shareSelection' : ''}
+      onClick={() => void a.run(ids)}>
+      {symbol[a.icon] ? <i>{symbol[a.icon]}</i> : <Icon name={a.icon} size={20} />}
+      {a.icon === 'share' && <span>{a.label}</span>}
+    </button>;
+    const gruppe = (ikoner:string[]) => <div className="actionGroup">{actions.filter(a => ikoner.includes(a.icon) && (a.icon !== 'stack' || ids.length > 1)).map(knapp)}</div>;
+    return <div className="m3 selection" id="actions">
+      <button title="Avbryt valg" aria-label="Avbryt valg" onClick={() => select.clear()}><i>close</i></button>
+      <b aria-live="polite">{ids.length ? <><span>{count(ids.length)}</span> valgt</> : 'Velg bilder'}</b>
+      {hentAlle && <button disabled={henter} title="Velg alle" aria-label="Velg alle" onClick={velgAlle}><i>select_all</i></button>}
+      {!!ids.length && <>
+        {actions.filter(a => a.icon === 'share' || a.icon === 'heart').map(knapp)}
+        {gruppe(['link','download'])}{gruppe(['album','stack','lock','archive'])}
+        {actions.filter(a => !['share','heart','link','download','album','stack','lock','archive'].includes(a.icon)).map(knapp)}
+      </>}
+    </div>;
+  }
   // iPad: en flytende rad i glass nederst (lukk, del, antall og handlingene, slett).
   if (sidebar && ipadOppsettMulig) return <ValgtFlyt ids={ids} actions={actions} bunn={insets.bottom} />;
   // Behold rutenettet på plass når handlingene kommer inn.

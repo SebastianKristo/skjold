@@ -6,7 +6,6 @@ import { useRecentSearches } from '../recentSearches';
 import { filtersFromParams, openSearch, runSearch } from '../search';
 import { Icon } from './Icon';
 import { FaceAvatar } from './SkjoldRing';
-import { fonts } from '../theme';
 
 export function WebSearch() {
   const [open, setOpen] = useState(false);
@@ -31,11 +30,22 @@ export function WebSearch() {
     };
     const hint = (e: Event) => {
       const button = (e.target as Element).closest<HTMLElement>('[role=button][aria-label],[role=link][aria-label]');
-      if (button) button.title = button.ariaLabel || '';
+      if (button && !button.title) button.title = button.ariaLabel || '';
     };
+    const tast = (e:KeyboardEvent) => {
+      if (e.target !== input.current && !host.current?.contains(e.target as Node)) return;
+      const valg = Array.from(host.current?.querySelectorAll<HTMLButtonElement>('main button') ?? []);
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault();
+      const i = valg.indexOf(document.activeElement as HTMLButtonElement);
+      const j = e.key === 'ArrowDown' ? i+1 : i-1;
+      (valg[j] ?? input.current)?.focus();
+    };
+    document.addEventListener('keydown', tast);
     document.addEventListener('pointerdown', outside);
     document.addEventListener('pointerover', hint);
     return () => {
+      document.removeEventListener('keydown', tast);
       document.removeEventListener('pointerdown', outside);
       document.removeEventListener('pointerover', hint);
     };
@@ -44,7 +54,6 @@ export function WebSearch() {
     <div
       ref={host}
       className="webSearch"
-      style={{ fontFamily: fonts.medium }}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
       }}
@@ -65,7 +74,6 @@ export function WebSearch() {
       .webSearch label button,.webSearch footer button{width:auto;padding:0}
       .webSearch main{border-top:1px solid #ffffff14;overflow:auto;max-height:72vh}
       .webSearch footer{display:flex;gap:14px;padding:16px;overflow:auto;border-block:1px solid #ffffff14}
-      .uploadLabel{font:600 14px ${fonts.medium};color:#eee}
       @media(prefers-reduced-motion:no-preference){
         .webSearch main{animation:searchOpen .32s cubic-bezier(.2,.85,.2,1)}
         @keyframes searchOpen{from{clip-path:inset(0 0 100%);transform:translateY(-12px);opacity:0}to{clip-path:inset(0)}}
@@ -79,9 +87,9 @@ export function WebSearch() {
     `}</style>
       <section className={open ? 'open' : ''}>
         <label onClick={() => input.current?.focus()}>
-          <Icon name="search" color="#ccc" size={23} />
+          <i>search</i>
           <input
-            ref={input}
+            ref={input} aria-expanded={open} aria-controls={open ? 'suggestions' : undefined}
             value={text}
             aria-label="Søk i bildene og albumene dine"
             placeholder="Søk i bildene og albumene dine"
@@ -103,11 +111,11 @@ export function WebSearch() {
               } else finish(() => openSearch());
             }}
           >
-            <Icon name={text ? 'close' : 'sliders'} size={20} color="#ccc" />
+            <i>{text ? 'close' : 'tune'}</i>
           </button>
         </label>
         {open && (
-          <main>
+          <main id="suggestions">
             {q ? (
               <>
                 {people?.map((p) => (
@@ -126,7 +134,7 @@ export function WebSearch() {
                     </button>
                   ))}
                 <button onClick={() => finish(() => runSearch({ q }))}>
-                  <Icon name="search" />
+                  <i>search</i>
                   Søk etter «{q}»
                 </button>
               </>
@@ -134,19 +142,19 @@ export function WebSearch() {
               <>
                 {recent.slice(0, 3).map((r, i) => (
                   <button key={i} onClick={() => finish(() => runSearch(filtersFromParams(r.params)))}>
-                    <Icon name="search" />
+                    <i>search</i>
                     {r.label}
                   </button>
                 ))}
                 <button onClick={() => finish(() => router.push('/favoritter' as never))}>
-                  <Icon name="star" />
+                  <i>star</i>
                   Favoritter
                 </button>
                 {!!people?.length && (
                   <footer>
                     {people.map((p) => (
                       <button key={p.id} title={p.name || 'Person'} onClick={() => finish(() => runSearch({ person: p.id }))}>
-                        <FaceAvatar personId={p.id} size={52} />
+                        <FaceAvatar personId={p.id} size={58} />
                       </button>
                     ))}
                   </footer>
@@ -155,7 +163,7 @@ export function WebSearch() {
                   style={{ justifyContent: 'center', color: '#aecbfa' }}
                   onClick={() => finish(() => router.push('/personer' as never))}
                 >
-                  Se alle personer
+                  <i>arrow_forward</i>Se alle personer
                 </button>
               </>
             )}
