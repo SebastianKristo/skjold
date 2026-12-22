@@ -181,7 +181,7 @@ private fun DayPane(w: W70, s: Sty70, available: Int, week: Boolean) {
         }
     }
     val space = available - if (week) 100 else 44
-    val count = (space / if (s.oneUi) 37 else 33).coerceIn(1, 4)
+    val count = (space / if (s.oneUi) 36 else 33).coerceIn(1, 4)
     val items = w.todays.take(count)
     if (items.isEmpty()) {
         T70("Ingen flere i dag", 14.sp, s.mut)
@@ -200,16 +200,17 @@ private fun DayPane(w: W70, s: Sty70, available: Int, week: Boolean) {
 @Composable
 private fun EventLine(w: W70, s: Sty70, e: KEv, h: Int, compact: Boolean) {
     val ctx = LocalContext.current
+    val narrow = compact && LocalSize.current.width < 140.dp
     val frame = GlanceModifier.fillMaxWidth().height(h.dp).clickable(open70(ctx, evLink70(e)))
-    val surface = if (s.oneUi) frame else frame.cornerRadius(17.dp).background(s.row).padding(horizontal = 10.dp)
+    val surface = if (s.oneUi) frame else frame.cornerRadius(17.dp).background(s.row).padding(horizontal = if (narrow) 3.dp else 10.dp)
     Row(surface, verticalAlignment = Alignment.CenterVertically) {
         if (!compact) T70(w.hmS(e), 13.sp, s.ink, FontWeight.Bold, modifier = GlanceModifier.width(50.dp))
         if (s.oneUi) Stripe70(w.color(e), 28.dp) else Dot70(w.color(e))
-        Spacer(GlanceModifier.width(8.dp))
+        Spacer(GlanceModifier.width(if (narrow) 4.dp else 8.dp))
         Column(GlanceModifier.defaultWeight()) {
-            T70(e.t, 14.sp, s.ink, FontWeight.Bold)
-            if (compact) T70(w.span(e), 11.sp, s.mut)
-            else if (h >= 35 && !w.masked) T70(w.place(e), 11.sp, s.mut)
+            T70(e.t, if (narrow) 12.sp else 14.sp, s.ink, FontWeight.Bold)
+            if (compact) T70(if (narrow) w.hmS(e) else w.span(e), 11.sp, s.mut)
+            else if (h >= 32 && !w.masked) T70(w.place(e), 11.sp, s.mut)
         }
     }
 }
