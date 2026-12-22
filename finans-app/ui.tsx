@@ -241,7 +241,7 @@ export function Round({
   glass?: boolean;
 }) {
   const { s, ink, pale, green, light, bg, card } = usePalette();
-  return liquid && !glass ? (
+  return liquid ? (
     <AppleButton
       dark={glass || !light}
       label={label}
