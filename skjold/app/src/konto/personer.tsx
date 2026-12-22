@@ -12,11 +12,11 @@ interface Invitert { ok: boolean; sendt: boolean; grunn?: string; lenke: string 
 
 export const PRODUKT: Record<string, string> = {
   'skjold-drive': 'Drive', 'skjold-bilder': 'Bilder', 'skjold-media': 'Media', 'skjold-musikk': 'Musikk', 'skjold-kontor': 'Kontor',
-  'skjold-skriv': 'Skriv', 'skjold-notat': 'Notat', 'skjold-backup': 'Backup', 'skjold-stack': 'Stack', 'skjold-lab': 'Lab', 'skjold-kalender': 'Kalender', 'skjold-glimt': 'Glimt',
+  'skjold-skriv': 'Skriv', 'skjold-notat': 'Notat', 'skjold-backup': 'Backup', 'skjold-stack': 'Stack', 'skjold-lab': 'Lab', 'skjold-kalender': 'Kalender', 'skjold-finans': 'Finans', 'skjold-glimt': 'Glimt',
   'skjold-torden': 'Torden', 'skjold-huske': 'Huske'
 };
 /** Logoen i /logo/tjenester/ for hver servertype (kolonneoverskriftene i «Hvem har tilgang til hva»). */
-export const LOGO: Record<string, string> = { 'skjold-drive': 'drive', 'skjold-bilder': 'bilder', 'skjold-media': 'media', 'skjold-musikk': 'musikk', 'skjold-kontor': 'kontor', 'skjold-skriv': 'skriv', 'skjold-notat': 'notat', 'skjold-backup': 'backup', 'skjold-stack': 'stack', 'skjold-lab': 'lab', 'skjold-kalender': 'kalender', 'skjold-glimt': 'glimt', 'skjold-torden': 'torden', 'skjold-huske': 'huske' };
+export const LOGO: Record<string, string> = { 'skjold-drive': 'drive', 'skjold-bilder': 'bilder', 'skjold-media': 'media', 'skjold-musikk': 'musikk', 'skjold-kontor': 'kontor', 'skjold-skriv': 'skriv', 'skjold-notat': 'notat', 'skjold-backup': 'backup', 'skjold-stack': 'stack', 'skjold-lab': 'lab', 'skjold-kalender': 'kalender', 'skjold-finans': 'finans', 'skjold-glimt': 'glimt', 'skjold-torden': 'torden', 'skjold-huske': 'huske' };
 export const navnPa = (s: { name: string; kind: string }) => { const p = PRODUKT[s.kind]; return p && s.name && s.name !== p && s.name !== 'Skjold ' + p ? `${p} · ${s.name}` : p ? 'Skjold ' + p : s.name; };
 const GB = 1024 ** 3;
 export const visGrense = (b: number | null) => (b == null ? '' : b >= 1024 * GB && b % (1024 * GB) === 0 ? b / 1024 / GB + ' TB' : Math.round((b / GB) * 10) / 10 + ' GB');

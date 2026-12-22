@@ -49,7 +49,7 @@ const FORSLAG: [string, string, string][] = [
 function logoFor(navn = ''): string | null {
   const n = navn.toLowerCase();
   for (const [re, l] of [[/musikk|klang/, 'musikk'], [/media/, 'media'], [/bilder/, 'bilder'], [/skriv|kobling/, 'skriv'], [/notat|marg/, 'notat'],
-    [/stack|labdeck/, 'stack'], [/drive/, 'drive'], [/kontor/, 'kontor'], [/skjold backup|hytte/, 'backup'], [/glimt/, 'glimt'], [/torden/, 'torden'], [/huske/, 'huske'], [/kalender/, 'kalender'], [/skjold ?lab|homelab/, 'lab'], [/skjold-hjem/, 'hjem']] as [RegExp, string][]) if (re.test(n)) return l;
+    [/stack|labdeck/, 'stack'], [/drive/, 'drive'], [/kontor/, 'kontor'], [/skjold backup|hytte/, 'backup'], [/glimt/, 'glimt'], [/torden/, 'torden'], [/huske/, 'huske'], [/finans/, 'finans'], [/kalender/, 'kalender'], [/skjold ?lab|homelab/, 'lab'], [/skjold-hjem/, 'hjem']] as [RegExp, string][]) if (re.test(n)) return l;
   return null;
 }
 

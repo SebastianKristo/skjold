@@ -25,8 +25,9 @@ export const PRODUKTER: Produkt[] = [
   { id: 'huske', navn: 'Skjold Huske', kort: 'Huske', om: 'Påminnelser og huskelister', side: GH + 'huske.md' },
   { id: 'stack', navn: 'Skjold Stack', kort: 'Stack', om: 'Dashbordet for homelabben', side: GH + 'stack.md' },
   { id: 'backup', navn: 'Skjold Backup', kort: 'Backup', om: 'Lokalt og til hytta', side: GH + 'skjold-backup.md' },
-  { id: 'lab', navn: 'Skjoldlab', kort: 'Skjoldlab', om: 'Oversikt og økonomi for hjemmet', side: GH + 'lab.md' },
-  { id: 'kalender', navn: 'Skjold Kalender', kort: 'Kalender', om: 'Kalenderen i Skjoldlab', side: GH + 'lab.md' },
+  { id: 'lab', navn: 'Skjoldlab', kort: 'Skjoldlab', om: 'Oversikt og verktøy for hjemmet', side: GH + 'lab.md' },
+  { id: 'finans', navn: 'Skjold Finans', kort: 'Finans', om: 'Økonomi, budsjett og bilag', side: GH + 'lab.md' },
+  { id: 'kalender', navn: 'Skjold Kalender', kort: 'Kalender', om: 'Avtaler og delte kalendere', side: GH + 'lab.md' },
   { id: 'bifrost', navn: 'Skjold Bifrost', kort: 'Bifrost', om: 'Privat nettleser', side: GH + 'bifrost.md' },
 ];
 export const PRODUKT: Record<string, Produkt> = Object.fromEntries(PRODUKTER.map((p) => [p.id, p]));
@@ -39,7 +40,7 @@ const KIND: Record<string, string> = {
   'skjold-media': 'media', 'skjold-musikk': 'musikk', 'skjold-skriv': 'skriv', 'skjold-notat': 'notat', 'skjold-bilder': 'bilder',
   'skjold-drive': 'drive', 'skjold-kontor': 'kontor', 'skjold-stack': 'stack', 'skjold-backup': 'backup', 'skjold-glimt': 'glimt',
   'skjold-torden': 'torden', 'skjold-huske': 'huske',
-  'skjold-lab': 'lab', 'skjold-kalender': 'kalender', 'skjold-nettleser': 'bifrost', 'skjold-bifrost': 'bifrost',
+  'skjold-lab': 'lab', 'skjold-kalender': 'kalender', 'skjold-finans': 'finans', 'skjold-nettleser': 'bifrost', 'skjold-bifrost': 'bifrost',
 };
 /** Ord i navnet eller notatet → produkt-id (for tjenester lagt inn for hånd, og fliser fra før kind ble lagret). */
 const ORD: [RegExp, string][] = [

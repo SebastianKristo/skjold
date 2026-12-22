@@ -45,6 +45,10 @@ test("hele flyten: klient → samtykke → kode → token → userinfo", async (
   const utenPkce = await hent("/oauth/authorize?" + new URLSearchParams({ ...Object.fromEntries(qs), code_challenge_method: "plain" }));
   assert.equal(utenPkce.status, 302); assert.match(utenPkce.headers.get("location"), /error=invalid_request/);
 
+  const sterk = await hent("/oauth/authorize?" + qs + "&acr_values=urn:skjold:bekreftet");
+  assert.equal(sterk.status, 200);
+  assert.match(await sterk.text(), /QR-kode fra en bekreftet enhet/);
+
   // første gang: samtykkesiden
   const s1 = await hent("/oauth/authorize?" + qs);
   assert.equal(s1.status, 200);
