@@ -1,13 +1,15 @@
 import SwiftUI
 
 // The root stays mounted while a single display-linked clock drives all layers.
+@MainActor private var launchPlayed = false
+
 struct SkjoldLaunch<Logo: View>: ViewModifier {
     let name: String
     let accent: Color
     @ViewBuilder let logo: (LaunchFrame) -> Logo
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.colorScheme) private var scheme
-    @State private var visible = true
+    @State private var visible = !launchPlayed
     @State private var start = Date()
     private static var duration: Double { 1.35 }
 
@@ -32,6 +34,7 @@ struct SkjoldLaunch<Logo: View>: ViewModifier {
                 }
                 .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
                 .task {
+                    launchPlayed = true
                     start = Date()
                     try? await Task.sleep(for: .seconds(Self.duration))
                     visible = false

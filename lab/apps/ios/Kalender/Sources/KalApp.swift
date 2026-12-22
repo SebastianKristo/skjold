@@ -31,9 +31,6 @@ struct KalApp: App {
     var body: some Scene {
         WindowGroup {
             KalAppRoot()
-                .modifier(SkjoldLaunch(name: "Kalender", accent: Color("LaunchAccent")) { frame in
-                    CalendarLaunchMark(frame: frame)
-                })
         }
         .onChange(of: phase) { (_: ScenePhase, p: ScenePhase) in
             let s: KalStore = KalStore.shared
@@ -74,6 +71,9 @@ struct KalAppRoot: View {
         let text86: String = ask86.text
         let on86: Binding<Bool> = Binding<Bool>(get: { shown86 }, set: { (v: Bool) in if !v { KalLinkAsk86.shared.shown = false } })
         return KalThemed()
+            .modifier(SkjoldLaunch(name: "Kalender", accent: Color(uiColor: UIColor(named: "LaunchAccent") ?? .systemRed)) { frame in
+                    CalendarLaunchMark(frame: frame)
+                })
             .onOpenURL { (url: URL) in KalLinks.handle(url) }
             .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { (a: NSUserActivity) in
                 if let u = a.webpageURL { KalLinks.handle(u) }
