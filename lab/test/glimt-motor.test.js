@@ -694,6 +694,8 @@ test('Pris, varealias, duplikater og avgrenset oppfølging fra mobil', async () 
     assert.match(await ask('Hvor mye ga jeg for CR2032?'), /40 kr/);
     assert.match(await ask('Hvor mye rabatt fikk jeg hos Verktøyhuset?'), /10 kr/);
     assert.match(await ask('Hva kostet batteriene?'), /180 kr/);
+    assert.match(await ask('Hvor kjøpte jeg små runde batterier til klokka?'), /CR2032/);
+    assert.match(await ask('Hva betalte jeg for batterier i høst?'), /180 kr/);
     assert.match(await ask('Hvor kjøpte jeg gresk yoghurt?'), /Matboden/);
     assert.match(await ask('Hva kjøpte jeg på Matboden i 2022?'), /Grekisk/);
     assert.match(await ask('Betalte jeg pant på Matboden?'), /−2 kr/);
@@ -726,11 +728,17 @@ test('Matbutikk, matsum, trygg KI-tolkning og private mapper', async () => {
     let opts;
     const sum=await ask('Hvor mye har jeg brukt på mat i 2031?',async(task,o)=>{opts=o;return {text:'{"treff":[0,0,99,-1]}'}} );
     assert.equal(opts.localOnly,true);
-    assert.match(sum.text,/67 NOK/);
-    assert.equal(sum.cards[0].lines.length,3);
+    assert.match(sum.text,/55 NOK.*ikke summert.*ABR XYZ/);
+    assert.equal(sum.cards[0].lines.length,2);
     assert.doesNotMatch(sum.text,/Batteri|Pant/);
     const failed=await ask('Hvor mye har jeg brukt på mat i 2031?',async()=>{throw Error()});
     assert.match(failed.text,/55 NOK/);
+    for (const currency of ['NOK','SEK']) {
+      put(currency,'ICA','2031-10-08',[['Melk',99]]);
+      db.prepare("UPDATE fh_receipts SET extraction=json_set(extraction,'$.currency',?) WHERE id=? AND user_id=?").run(currency,'topic-'+currency,OLA);
+    }
+    const mixed = await ask('Hvor mye brukte jeg på mat i 2031?',async()=>{throw Error()});
+    assert.match(mixed.text,/55 NOK.*ulik valuta/);
     assert.equal((await get('food')).name,'Mat');
     assert.equal((await get('pool')).name,'Basseng');
     await classifyScan(OLA,'topic-other',async(_,options)=>{assert.equal(options.localOnly,true);return {text:'{"mappe":"Bad"}'}});

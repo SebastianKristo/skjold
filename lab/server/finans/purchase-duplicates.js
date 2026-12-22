@@ -10,13 +10,13 @@ function sameShop(a, b) {
     y = parts(b.merchant);
   return x && y && x !== 'ukjent butikk' && (x === y || x.startsWith(y + ' ') || y.startsWith(x + ' '));
 }
-function signature(row) {
+function signature(row, includePrice = true) {
   return new Set(
     row.lines
       .filter((l) => l.amount > 0)
       .map(
         (l) =>
-          Math.round(l.amount * 100) +
+          (includePrice ? Math.round(l.amount * 100) : '') +
           '/' +
           l.text
             .toLowerCase()
@@ -28,6 +28,7 @@ function signature(row) {
 export function groupedPurchases(rows) {
   const buckets = new Map(),
     display = [];
+  const conflicts = new Set();
   let possible = false,
     grouped = false;
   for (const row of rows) {
@@ -35,12 +36,25 @@ export function groupedPurchases(rows) {
     const peers = buckets.get(key) ?? [];
     const matches = peers.filter((p) => sameShop(p, row));
     if (matches.length) possible = true;
+    for (const peer of matches)
+      if (peer.currency !== row.currency) {
+        conflicts.add(peer);
+        conflicts.add(row);
+      }
     const lines = signature(row);
     const duplicate = matches.find((p) => {
       if (!row.receiptId || !p.receiptId || lines.size < 3 || p.currency !== row.currency) return false;
       const original = signature(p);
       const overlap = [...lines].filter((l) => original.has(l)).length;
-      return overlap >= 3 && overlap >= Math.max(lines.size, original.size) * 0.7;
+      const size = Math.max(lines.size, original.size);
+      if (overlap < 3) return false;
+      if (overlap >= size * 0.7) return true;
+      // OCR can misread a digit or prefix a line with quantity. Require substantial
+      // agreement on both prices and item names as well as equal receipt totals.
+      const names = signature(p, false);
+      return (
+        overlap >= size * 0.5 && [...signature(row, false)].filter((n) => names.has(n)).length >= size * 0.8
+      );
     });
     if (duplicate && duplicate.value === row.value) {
       grouped = true;
@@ -50,5 +64,5 @@ export function groupedPurchases(rows) {
     buckets.set(key, peers);
     display.push(row);
   }
-  return { display, possible, grouped };
+  return { display, possible, grouped, conflicts };
 }

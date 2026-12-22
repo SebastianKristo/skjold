@@ -70,8 +70,11 @@ function filters(text, today) {
     rest = rest.replace(amount[0], ' ');
   }
   const year = /\bi ((?:19|20)\d\d)\b/.exec(rest);
-  const period =
-    year && !/\d+\.?\s+\p{L}+\s+\d{4}/u.test(rest)
+  const autumn = /\bi høst\b/.exec(rest);
+  const fallYear = Number(today.slice(0, 4)) - (today.slice(5, 7) < '09' ? 1 : 0);
+  const period = autumn
+    ? { from: fallYear + '-09-01', to: fallYear + '-11-30', raw: autumn[0], label: 'i høst' }
+    : year && !/\d+\.?\s+\p{L}+\s+\d{4}/u.test(rest)
       ? { from: year[1] + '-01-01', to: year[1] + '-12-31', raw: year[0] }
       : parsePeriod(rest, today);
   if (period) rest = rest.replace(period.raw, ' ');
@@ -328,14 +331,16 @@ export async function purchaseQuery(
       'Hvilke er matvarer eller drikke til mennesker? Utelat pant og andre varer.',
       unknown,
     );
-    const candidates = new Set(unknown);
-    for (const row of found)
-      for (const l of row.lines) if (candidates.has(l) && guesses.has(l.text)) row.selected.push(l);
+    // Semantic suggestions are shown separately. Only classified prices enter the sum.
+    const suggestions = guesses.size
+      ? ' Mulig mat fra lokal KI, ikke summert: ' + [...guesses].slice(0, 5).join(', ') + '.'
+      : '';
     found = found.filter((r) => r.selected.length);
     if (latest) found = found.slice(0, 1);
     if (!found.length)
       return result(
-        'Ingen gjenkjennelige matvarer med varelinjer i utvalget. Prøv «siste kjøp i matbutikk» for å se hele bilaget.',
+        'Ingen gjenkjennelige matvarer med varelinjer i utvalget. Prøv «siste kjøp i matbutikk» for å se hele bilaget.' +
+          suggestions,
       );
     for (const r of found) {
       r.value = r.selected.reduce((v, l) => v + Math.round((l.amount ?? 0) * 100), 0);
@@ -349,7 +354,10 @@ export async function purchaseQuery(
         r.discountApplied = true;
       }
     }
-    const { display, possible, grouped } = groupedPurchases(found);
+    const { display: all, possible, grouped, conflicts } = groupedPurchases(found);
+    const display = all.filter((r) => !conflicts.has(r));
+    if (!display.length)
+      return result('Mulig dobbeltføring med ulike valutaer. Kontroller bilagene før jeg summerer.', found);
     const totals = new Map();
     for (const r of display) {
       const currency = r.currency || 'NOK';
@@ -362,12 +370,14 @@ export async function purchaseQuery(
       'Mat og drikke fra varelinjer: ' +
       values +
       '. ' +
-      (possible
-        ? grouped
-          ? 'Mulig duplikat er telt én gang. '
-          : 'Mulig dobbeltføring. Kontroller bilagene. '
-        : '') +
-      (modelUsed ? 'Lokal KI foreslo enkelte varer. ' : '') +
+      (conflicts.size
+        ? 'Mulige duplikater med ulik valuta er holdt utenfor. '
+        : possible
+          ? grouped
+            ? 'Mulig duplikat er telt én gang. '
+            : 'Mulig dobbeltføring. Kontroller bilagene. '
+          : '') +
+      (suggestions ? suggestions + ' ' : '') +
       (missing || unknown.some((l) => !guesses.has(l.text))
         ? 'Ukjente varer eller manglende priser er utelatt. '
         : '') +
@@ -400,7 +410,11 @@ export async function purchaseQuery(
     return {
       ...result(
         text,
-        found.map((r) => ({ ...r, amount: -r.value / 100 })),
+        [...display, ...found.filter((r) => !display.includes(r))].map((r) => ({
+          ...r,
+          merchant: display.includes(r) ? r.merchant : r.merchant + ' (ikke summert)',
+          amount: -r.value / 100,
+        })),
       ),
       llmUsed: modelUsed,
       engine: modelUsed ? 'Lokal KI' : 'lokal',
@@ -547,6 +561,7 @@ export async function purchaseQuery(
       ? ' Registrert valuta er ' + [...currencies][0] + '.'
       : '');
   const prefix =
+    (groups.includes('knappcelle') ? 'Mulig treff på knappcelle. Bruksområdet er ikke bekreftet. ' : '') +
     (uncertain ? 'Mulig treff for lader. ' : '') +
     (country ? 'Jeg kan ikke bekrefte landet. Mulig treff i kvitteringene. ' : '');
   const answer = result(prefix + describe(display, text, today, groups.length) + suffix, found);

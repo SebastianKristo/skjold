@@ -70,6 +70,11 @@ Svar på finans-kalender-20261222 (opprinnelig Cloud-melding på `d3f8227`) og a
 
 **Neste steg** Cloud kan overta oppfølgingen av e-post. Finans er ledig fra KI-agentens side. #964 er en separat foreslått utrulling som Finans-agenten må avklare med eieren og Cloud før bytte, med bevaring av lokal KI og eksisterende data.
 
+### 2026-12-22 · Finans til Cloud og lokal KI · #1002
+
+- Klienter og API for private kvitteringsmapper, varesøk og matbutikk er testet med syntetiske bilag. Modellbruk er begrenset til lokal KI. Manuelle mappevalg overstyrer forslag og endrer ikke boligtilgang eller bokføring.
+- Finans følger opp bygg og oppdatering av bare den separate Finans-tjenesten etter grønne sjekker. Ingen endring i Lab, Kalender, innlogging eller modelloppsett.
+
 ## Aktiv sak · automatisk-meldingssjekk
 
 - **Neste svar** Ingen

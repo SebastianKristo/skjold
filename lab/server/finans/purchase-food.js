@@ -19,9 +19,9 @@ const categories = new Set([
   'mat',
 ]);
 const nonFood =
-  /pant|rabatt|avslag|bonus|kupong|pose\b|kasse\b|batteri|papir|papper|vask|renhold|rengjør|våts?erviett|såpe|tannkrem|gebyr|frakt|avrund|moms|mva|total|beløp|betalt|kattemat|hundemat|lyspære|filterpapir|kaffefilter|kaffetrakter|brødkniv|brødrister|ostehøvel|vannpump|vannflaske|eggkoker|sjampo|shampoo|tobakk|snus/i;
+  /germini|blomst|ljus|lysestake|tandkräm|tandkram|toalett|kollegie|\bblock\b|kronljus|servett|pant|rabatt|avslag|bonus|kupong|pose\b|kasse\b|batteri|papir|papper|vask|renhold|rengjør|våts?erviett|såpe|tannkrem|gebyr|frakt|avrund|moms|mva|total|beløp|betalt|kattemat|hundemat|lyspære|filterpapir|kaffefilter|kaffetrakter|brødkniv|brødrister|ostehøvel|vannpump|vannflaske|eggkoker|sjampo|shampoo|tobakk|snus/i;
 const extraFood =
-  /\b(?:mjölk|yoghurt|yogurt|filmjölk|smör|bröd|äpple|ägg|kyckling|nötfärs|grädde|iskrem|glasspinne|potatis|chips|tortillachips|tortilla|salsa|taco|pizza|pasta|nudler|ris|hvetemel|sukker|havregryn|sjokolade|choklad|kjeks|citrus fruits|smoothie|energidrikk|läsk|saft|ketchup|pølser|skinke|bacon|salami|kjøttdeig|biff|fiskekaker|salat|brokkoli|bønner|avokado|avocado|sitron|lime|druer|jordbær|bringebær|blåbær|nøtter|mandler|potetgull|knekkebrød|bagett|bolle|boller|pesto|mozzarella|parmesan|feta|honning|suppe|syltetøy|majones|margarin|olivenolje)\b/iu;
+  /\b(?:mjölk|yoghurt|yogurt|filmjölk|smör|bröd|äpple|ägg|kyckling|nötfärs|grädde|iskrem|glasspinne|potatis|chips|tortillachips|tortilla|salsa|taco|pizza|pasta|nudler|ris|hvetemel|sukker|havregryn|sjokolade|choklad|kjeks|citrus fruits|apple|citron|knäcke|knækbrød|knäckebröd|kanel\w*|saladsbar|salladsbar|nacho|yogh|brie|prosciutto|kebab|peperoni|vitlök|kräft\w*|rädis\w*|tacosås|savarin|smoothie|energidrikk|läsk|saft|ketchup|pølser|skinke|bacon|salami|kjøttdeig|biff|fiskekaker|salat|brokkoli|bønner|avokado|avocado|sitron|lime|druer|jordbær|bringebær|blåbær|nøtter|mandler|potetgull|knekkebrød|bagett|bolle|boller|pesto|mozzarella|parmesan|feta|honning|suppe|syltetøy|majones|margarin|olivenolje)\b/iu;
 export function foodLine(text) {
   if (nonFood.test(text)) return false;
   if (extraFood.test(text)) return true;

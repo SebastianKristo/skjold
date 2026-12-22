@@ -3,6 +3,12 @@ export function normalizeQuestion(input) {
   return input
     .trim()
     .toLowerCase()
+    .replace(/^jeg prøver å huske hvor jeg (?:fant|kjøpte) /, 'hvor kjøpte jeg ')
+    .replace(
+      /\b(?:små runde batteri(?:er|ene)|knappcelle(?:r|ne)?|knappecelle(?:r|ne)?)\b(?: til .+)?/,
+      'knappcelle',
+    )
+    .replace(/^jeg mener jeg ga (.+) for noe\. hva var det\??$/, 'hva kjøpte jeg for $1')
     .replace(/^jeg lurer på (?:om )?/, '')
     .replace(/^(når|hvor) jeg var /, '$1 var jeg ')
     .replace(/\b(?:sist jeg var|siste gang jeg var) /, 'sist innom ')
@@ -36,6 +42,8 @@ export function normalizeQuestion(input) {
 }
 
 export function productCode(tokens, term) {
+  if (term === 'knappcelle')
+    return tokens.some((t) => /^(?:cr|br)\d{4}$|^lr(?:44|41)$|^knapp?e?celle/.test(t));
   const size = /^(aaa?)(?:batteri(?:er|ene|et)?)?$/.exec(term);
   if (size) return tokens.includes(size[1]) || tokens.includes(size[1] === 'aa' ? 'lr6' : 'lr03');
   if (/^(?:aaalr03|aalr6)$/.test(term))
