@@ -142,6 +142,10 @@ export const skjoldInnloggingApi = new Hono();
 skjoldInnloggingApi.get('/profilbilde', async c => {
   const user = sessionUser(c);
   if (!user) return c.body(null,401,NS);
+  return cloudProfilbilde(c, user);
+});
+
+export async function cloudProfilbilde(c, user) {
   const sub = skjoldKontoFor(user)?.sub;
   if (!sub || !/^[A-Za-z0-9_-]{6,128}$/.test(sub)) return c.body(null,404,NS);
   const issuer = oidcKlient()?.issuer;
@@ -157,8 +161,7 @@ skjoldInnloggingApi.get('/profilbilde', async c => {
     }
     return c.body(r.body,200,{...NS,'Content-Type':type,'X-Content-Type-Options':'nosniff'});
   } catch { return c.body(null,502,NS); }
-});
-
+}
 
 skjoldInnloggingApi.get('/start', async (c) => {
   const q = c.req.query();

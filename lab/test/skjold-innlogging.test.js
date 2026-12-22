@@ -256,7 +256,21 @@ test('egen app bruker bare signert Cloud-bekreftelse uten ekstra Lab-forespørse
       const payload = {client,redirect,code,code_verifier:verifier};
       const token = await post('/api/auth/token',payload);
       assert.equal(token.status,200);
-      assert.ok((await token.json()).token);
+      const access = (await token.json()).token;
+      assert.ok(access);
+      if (rolle === 'finans') {
+        const headers = { authorization: 'Bearer ' + access };
+        const profile = await app.request(origin+'/api/me', { headers });
+        assert.equal(profile.status, 200);
+        assert.equal((await profile.json()).avatarUrl, '/api/me/avatar');
+        const url = origin+'/api/me/avatar?sub=annen';
+        assert.equal((await app.request(url)).status, 401);
+        const image = await app.request(url, { headers });
+        assert.equal(image.status, 200);
+        assert.equal(image.headers.get('content-type'), 'image/png');
+        assert.equal(image.headers.get('cache-control'), 'no-store');
+        assert.equal(await image.text(), 'eget bilde');
+      }
       assert.equal((await post('/api/auth/token',payload)).status,400);
       for (const sti of ['/api/auth/login','/finans/api/auth/token','/api/auth/app-code'])
         assert.equal((await post(sti,{})).status,403);
