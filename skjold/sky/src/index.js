@@ -5921,6 +5921,9 @@ async function kobleServer(env, reg, iss, epost, d, valg = {}, tidligere = null)
   if (valg.tilgang) srv.tilgang = valg.tilgang;
   else if (tidligere) { if (tidligere.tilgang) srv.tilgang = tidligere.tilgang; }
   else srv.tilgang = {};
+  // Ved flytting av samme kalender følger også delingen med. forrigeServer
+  // krever samme eier, tjenestetype og instans-id.
+  if (tidligere?.medlemmer?.length && d.kind === "skjold-kalender") srv.medlemmer = tidligere.medlemmer;
   // Stack per bolig: boligen (id, navn fra Cloud, standard, offentlig IP) følger med når samme Stack kobles på nytt.
   if (d.kind === "skjold-stack") srv.bolig = flettBolig(tidligere && tidligere.bolig, d.bolig);
   // Kobles samme server på nytt, flyttes tunnelen over (samme adresse, DNS og tunnel), så adressen virker hele tiden.
@@ -5960,7 +5963,7 @@ async function kobleServer(env, reg, iss, epost, d, valg = {}, tidligere = null)
     tunnelToken = await fjerntilgangAuto(env, reg, srv, epost, valg.navn, valg.provFlere);
   }
   await intern(reg, "/cloud/server-lagre", { server: srv });
-  await cloudFlis(env, epost, srv);
+  await alleFliser(env, srv);
   if (tidligere) {   // den gamle koblingen fjernes (tunnelen er flyttet eller slettet over)
     await intern(reg, "/cloud/server-slett", { id: tidligere.id });
     if (tidligere.client_id) await intern(reg, "/oidc/klient-slett", { id: tidligere.client_id });
