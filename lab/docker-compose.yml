@@ -89,6 +89,19 @@ services:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}   # «:-» så compose ikke varsler om manglende variabel når profilen ikke er i bruk
     depends_on: [os]
 
+  # Valgfri leser for Cloud. Eget volum, ingen porter eller tilgang til Lab-data.
+  finanspost:
+    profiles: [finanspost]
+    image: homelab-os:local
+    build: .
+    command: ["node", "server/cloud/finanspost.js"]
+    restart: unless-stopped
+    healthcheck:
+      disable: true
+    volumes:
+      - finanspost:/data
+    security_opt: [no-new-privileges:true]
+
   # Proton Mail Bridge: kvitteringer fra e-post inn i FinansHub (Innstillinger → Integrasjoner → Proton Mail).
   # Krever betalt Proton-plan. Første gang: docker compose --profile mail run --rm protonmail-bridge init  →  login  →  info  →  exit
   # Fra appen: vert «protonmail-bridge», port 143 (IMAP, STARTTLS). Portene publiseres IKKE – bare containere i samme compose når den.
@@ -223,6 +236,9 @@ services:
     ports:
       - "${ABS_BIND:-127.0.0.1}:${ABS_PORT:-13378}:80"
     security_opt: [no-new-privileges:true]
+
+volumes:
+  finanspost:
 
 networks:
   # Prompt 45: bare os og homelab-docker. internal = ingen trafikk ut til internett.
