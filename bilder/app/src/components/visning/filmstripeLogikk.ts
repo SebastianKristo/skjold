@@ -34,3 +34,11 @@ export function stripeAvstand(i: number, side: number) {
   'worklet';
   return Math.max(-1, Math.min(1, side - i));
 }
+
+// Tegn de synlige naboene på begge sider av det valgte bildet først.
+export function stripeStart(index: number, bredde: number, steg: number, antall: number) {
+  const midt = Math.max(0, Math.min(index, antall - 1));
+  const radius = Math.ceil(bredde / (2 * steg)) + 1;
+  const start = Math.max(0, midt - radius);
+  return { start, antall: Math.min(antall, midt + radius + 1) - start, offset: midt * steg };
+}

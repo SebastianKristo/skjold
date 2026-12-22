@@ -1,7 +1,7 @@
 // Tester for rullingen i tidslinjen (anker, anslag og én oppdatering per frame). Kjøres med npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sporTikk, sporStart, synligeRader, draAndel, grepForskyvning, ankerFor, anslattHoyde, forsteRad, lagFrameKo, lagPosisjon, manedsvindu, merkeVed, posisjonFor } from '../src/rulling.ts';
+import { kartRader, sporTikk, sporStart, synligeRader, draAndel, grepForskyvning, ankerFor, anslattHoyde, forsteRad, lagFrameKo, lagPosisjon, manedsvindu, merkeVed, posisjonFor } from '../src/rulling.ts';
 
 const merker = [{ key: '2026-11', y: 100 }, { key: '2026-10', y: 600 }, { key: '2026-09', y: 1600 }];
 
@@ -156,4 +156,15 @@ test('Android: små bevegelser gir ikke støy og raske hopp gir bare ett tikk', 
   assert.equal(sporTikk(10, 200, 35), false);
   assert.equal(sporTikk(200, 10, 40), true);
   assert.equal(sporTikk(10, 10, 500), false);
+});
+
+test('kartlisten bruker samme radmål til hurtigrulling og kartnåler', () => {
+  const rader = [{ dag: '2026-12-20', dato: 'Søndag' }, { dag: '2026-12-20' }, { dag: '2025-11-01', dato: 'Lørdag' }];
+  for (const bredde of [402, 834, 1210]) {
+    const { maal, merker, total } = kartRader(rader, bredde);
+    assert.equal(merker[1].y, maal[2].offset);
+    assert.equal(merker[1].key, '2025-11');
+    assert.equal(maal[1].length, bredde / 3);
+    assert.ok(Math.abs(total - bredde - 108) < 0.001);
+  }
 });

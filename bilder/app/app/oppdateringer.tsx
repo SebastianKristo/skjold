@@ -1,3 +1,4 @@
+import { useIpadOppsett } from '../src/components/layout';
 import { MaterialKnapp } from '../src/components/visning/MaterialKnapper';
 import { android } from '../src/components/MaterialValg';
 import { useCallback, useState } from 'react';
@@ -26,6 +27,7 @@ function Rad({ icon, tittel, tekst, bilder = [], lenke, href, initial }: {
   icon: IconName; tittel: string; tekst?: string; bilder?: string[]; lenke: string; href: string; initial?: string;
 }) {
   const f = useFarger();
+  const ipad = useIpadOppsett();
   if (android && (icon === 'star' || icon === 'activity')) {
     const minner = icon === 'star';
     return (
@@ -57,8 +59,8 @@ function Rad({ icon, tittel, tekst, bilder = [], lenke, href, initial }: {
       <View style={{ flex: 1, gap: 6 }}>
         <T size={16} weight="bold">{tittel}</T>
         {tekst && <T size={14} color={f.dim}>{tekst}</T>}
-        {!!bilder.length && <View style={s.bilder}>
-          {Array.from(new Set(bilder)).slice(0, 2).map((id, i) => <View key={id} style={{ flex: i ? 1 : 2 }}><AssetImage id={id} /></View>)}
+        {!!bilder.length && <View style={[s.bilder, ipad && { height: 164 }]}>
+          {Array.from(new Set(bilder)).slice(0, ipad ? 6 : 2).map((id, i) => <View key={id} style={{ flex: ipad || i ? 1 : 2, maxWidth: ipad ? 260 : undefined }}><AssetImage id={id} /></View>)}
         </View>}
         <T size={14} weight="semibold" color={f.accentLight}>{lenke}</T>
       </View>
@@ -81,6 +83,7 @@ function Periode({ navn }: { navn: string }) {
 export default function Oppdateringer() {
   const f = useFarger();
   const kant = useSafeAreaInsets();
+  const ipad = useIpadOppsett();
   const { mem, jobs, notes } = useVarsler();
   const album = useQuery(() => api.albums(), []);
   const samtaler = useQuery(() => api.samtaler(), []);
@@ -116,7 +119,7 @@ export default function Oppdateringer() {
   };
   const albumSti = (id: string) => '/album/' + encodeURIComponent(id);
   return (
-    <View style={[s.side, { backgroundColor: f.bg, paddingTop: kant.top, paddingLeft: kant.left, paddingRight: kant.right }]}>
+    <View style={[s.side, ipad && { maxWidth: undefined }, { backgroundColor: f.bg, paddingTop: kant.top, paddingLeft: kant.left, paddingRight: kant.right }]}>
       {android ? (
         <View style={[s.topp, { paddingVertical: 6, gap: 12 }]}>
           <Pressable accessibilityRole="button" accessibilityLabel="Tilbake" hitSlop={12} onPress={() => router.canGoBack() ? router.back() : router.replace('/')}>
@@ -156,7 +159,7 @@ export default function Oppdateringer() {
             bilder={m.bilder} lenke={m.ulest ? 'Ulest · Åpne samtale' : 'Åpne samtale'} href={'/samtale?id=' + m.id} />
         </View>)}
         {notes.length > 0 && <Periode navn="I dag" />}
-        {notes.map(n => <View key={n.text} style={android ? s.kort : { backgroundColor: f.card }}>
+        {notes.map(n => <View key={n.text} style={android ? s.kort : [ipad && s.ipadKort, { backgroundColor: f.card }]}>
           <Rad icon={n.icon} tittel={n.text} href={n.href} lenke={n.icon === 'star' ? 'Vis minner' : 'Vis jobber'}
             bilder={n.icon === 'star' ? mem.data?.flatMap(m => m.assets.slice(0, 1).map(a => a.id)) : undefined} />
         </View>)}
@@ -183,6 +186,7 @@ export default function Oppdateringer() {
 }
 
 const s = StyleSheet.create({
+  ipadKort: { marginHorizontal: 16, marginBottom: 8, borderRadius: 22, overflow: 'hidden' },
   kort: { marginHorizontal: 14, marginBottom: 14, backgroundColor: '#2a282b', borderRadius: 26 },
   valg: { flexDirection: 'row', gap: 14, alignItems: 'center', padding: 14, minHeight: 54 },
   side: { flex: 1, width: '100%', maxWidth: 760, alignSelf: 'center' },

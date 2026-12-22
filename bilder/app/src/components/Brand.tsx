@@ -32,12 +32,12 @@ export function SkjoldMark({ size = 16, color = colors.text, accent = colors.gol
 }
 
 /** Ordmerket «Skjold Bilder» med «Bilder» i aksentfargen. */
-export function Wordmark({ size = 18, mark = true, markScale = 1.25 }: { size?: number; mark?: boolean; /** Vifta i forhold til teksten. */ markScale?: number }) {
+export function Wordmark({ size = 18, mark = true, markScale = 1.25, fast = false }: { fast?: boolean; size?: number; mark?: boolean; /** Vifta i forhold til teksten. */ markScale?: number }) {
   const colors = useFarger();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: size * 0.5 }} accessible accessibilityRole="header" accessibilityLabel="Skjold Bilder">
       {mark ? <BilderMark size={size * markScale} /> : null}
-      <Text numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1, fontFamily: fonts.extrabold, fontSize: size, letterSpacing: -size * 0.03, color: colors.text, includeFontPadding: false }}>
+      <Text numberOfLines={1} allowFontScaling={!fast} adjustsFontSizeToFit={!fast} style={{ flexShrink: 1, fontFamily: fonts.extrabold, fontSize: size, letterSpacing: -size * 0.03, color: colors.text, includeFontPadding: false }}>
         Skjold <Text style={{ color: colors.accent }}>Bilder</Text>
       </Text>
     </View>

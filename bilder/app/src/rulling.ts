@@ -163,3 +163,22 @@ export function sporTikk(fra: number, til: number, ms: number) {
   'worklet';
   return ms >= 36 && Math.abs(til - fra) >= 8;
 }
+
+// Kartlisten har tre bilder per rad og en overskrift ved hvert datoskifte.
+// Samme mål brukes til listehopp, kartnålen og månedene på rullefeltet.
+export const KART_DATO_H = 54;
+export function kartRader(rader: readonly { dato?: string; dag: string }[], bredde: number) {
+  let total = 0;
+  const merker: { key: string; y: number; label: string; year: string }[] = [];
+  const maal = rader.map(({ dato, dag }, index) => {
+    const offset = total;
+    const key = dag.slice(0, 7);
+    if (key && key !== merker.at(-1)?.key) {
+      merker.push({ key, y: offset, label: key, year: key.slice(0, 4) });
+    }
+    const length = bredde / 3 + (dato ? KART_DATO_H : 0);
+    total += length;
+    return { index, offset, length };
+  });
+  return { maal, total, merker };
+}

@@ -73,7 +73,7 @@ export default function Search() {
   // iPad: søket er i fullskjerm (skallet skjuler sidepanelet), med lukk-knapp ved feltet.
   // Web og Android: sidemenyen står ved siden av søket, som før.
   const ipad = ipadOppsettMulig && wide;
-  const contentW = ipad ? Math.min(width, 1100) - 32 : Math.min(plass ? width - plass : sidebar ? width - 318 : width, 1100) - 32;
+  const contentW = ipad ? width - plass - 32 : Math.min(plass ? width - plass : sidebar ? width - 318 : width, 1100) - 32;
   const lukk = () => (router.canGoBack() ? router.back() : router.navigate('/' as never));
 
   const dq = useDebounced(q.trim(), 350);
@@ -191,7 +191,7 @@ export default function Search() {
           ))}
         </View>
       </Section>
-    ) : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[{ gap: 12, alignItems: 'center' }, ipad && { flexGrow: 1, justifyContent: 'center' }]} keyboardShouldPersistTaps="handled">
+    ) : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[{ gap: 12, alignItems: 'center' }, ipad && { flexGrow: 1, justifyContent: 'space-between' }]} keyboardShouldPersistTaps="handled">
       {faces.map((p) => (
         <Pressable key={p.id} onPress={() => { input.current?.blur(); router.setParams({ ...clearAll, person: p.id } as never); }} style={s.face} accessibilityRole="button" accessibilityLabel={`Søk etter ${p.name || 'person uten navn'}`}>
           <FaceAvatar personId={p.id} size={52} />
@@ -313,7 +313,7 @@ export default function Search() {
 
   const browse = (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bottom + 24 }} keyboardShouldPersistTaps="handled">
-      <View style={{ maxWidth: 1100, width: '100%', alignSelf: 'center' }}>
+      <View style={{ maxWidth: ipad ? undefined : 1100, width: '100%', alignSelf: 'center' }}>
         {ipad ? tipsOgNylige : null}
         {ex.loading && !ex.data ? <Loading /> : ex.error ? <ErrorView message={ex.error} onRetry={ex.reload} /> : nothing ? (
           <View style={{ alignItems: 'center', gap: 10, paddingTop: 40, paddingHorizontal: 24 }}>
@@ -328,11 +328,11 @@ export default function Search() {
               <Section title="Nylige søk" action="Tøm" onAction={forgetSearches}>{recentList}</Section>
             ) : null}
             {fold && <T weight="semibold" size={17} style={{ marginTop: 18 }}>Snarveier</T>}
-            {!wide || fold ? (
+            {!wide || fold || ipad ? (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: android ? 5 : 8, marginTop: 16, ...(android && { borderRadius: 26, overflow: 'hidden' as const }) }}>
                 {shortcuts.map((x, i) => (
                   <Pressable key={x.href} onPress={() => router.navigate(x.href as never)} accessibilityRole="link"
-                    style={({ pressed }) => [s.quick, android && { borderRadius: 8, minHeight: 59, backgroundColor: '#333134' }, { width: (contentW - (android ? 5 : 8)) / 2, opacity: pressed ? 0.65 : 1 }]}>
+                    style={({ pressed }) => [s.quick, android && { borderRadius: 8, minHeight: 59, backgroundColor: '#333134' }, { width: ipad && contentW >= 760 ? (contentW - 24) / 4 : (contentW - (android ? 5 : 8)) / 2, opacity: pressed ? 0.65 : 1 }]}>
                     <Icon name={x.icon} size={android ? 22 : 18} color={android ? ['#ffb4a3','#a5c8ff','#b3e3d3','#e2c4fc'][i] : [colors.mint, colors.blue, colors.violet, colors.sand][i]} />
                     <T size={13} weight="medium" style={{ flexShrink: 1 }}>{x.label}</T>
                   </Pressable>
@@ -349,7 +349,7 @@ export default function Search() {
             </View>}
             <Section title={fold ? "Nylige bilder" : "Nylige"}>
               <View style={{ flexDirection: 'row', gap: 10 }}>
-                {recentTiles.map((x) => <RecentTile key={x.kind} label={x.label} assets={recent.data?.[x.kind] ?? []} width={Math.min(tileW, 220)} onPress={() => router.navigate(x.href as never)} />)}
+                {recentTiles.map((x) => <RecentTile key={x.kind} label={x.label} assets={recent.data?.[x.kind] ?? []} width={ipad ? tileW : Math.min(tileW, 220)} onPress={() => router.navigate(x.href as never)} />)}
               </View>
             </Section>
             {ex.data?.places.length ? (
@@ -401,7 +401,7 @@ export default function Search() {
   // Søkefeltet står fast øverst i alle visningene, så det ikke mister fokus når du begynner å skrive.
   return (
     <View style={{ flex: 1 }}>
-      <View style={{ maxWidth: 1100, width: '100%', alignSelf: 'center', paddingTop: ipad ? 14 : 0 }}>
+      <View style={{ maxWidth: ipad ? undefined : 1100, width: '100%', alignSelf: 'center', paddingTop: ipad ? 14 : 0 }}>
         {ipad ? null : <Header fane title="Søk" right={sidebar ? undefined : <BackupProfil size={38} />} />}
         {searchBar}
       </View>
@@ -458,11 +458,12 @@ export default function Search() {
 /** «Nylig sett» o.l.: fire små bilder i en rute, og navnet under. */
 function RecentTile({ label, assets, width, onPress }: { label: string; assets: Asset[]; width: number; onPress: () => void }) {
   const cell = (width - 2) / 2;
+  const hoyde = Math.min(width, 220);
   return (
     <Pressable onPress={onPress} style={(st) => [{ width, gap: 6 }, st.pressed && { opacity: 0.7 }]} accessibilityRole="link" accessibilityLabel={label}>
-      <View style={[s.mosaic, { width, height: width }]}>
+      <View style={[s.mosaic, { width, height: hoyde }]}>
         {assets.length ? assets.slice(0, 4).map((a) => (
-          <View key={a.id} style={{ width: cell, height: cell }}><AssetImage id={a.id} thumbhash={a.thumbhash} /></View>
+          <View key={a.id} style={{ width: cell, height: (hoyde - 2) / 2 }}><AssetImage id={a.id} thumbhash={a.thumbhash} /></View>
         )) : <View style={s.mosaicEmpty}><Icon name="image" size={24} color={colors.faint} /></View>}
       </View>
       <T size={13} weight="medium" numberOfLines={1}>{label}</T>

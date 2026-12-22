@@ -27,6 +27,31 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'ipad-rulling-visning',
+    versjon: '0.2.41',
+    tittel: 'Raskere gjennom bildene',
+    tekst: 'Dra i håndtaket til høyre for å hoppe mellom måneder i kartet.',
+    tekstFor: { ipad: 'Dra i håndtaket til høyre i tidslinjen og kartet. Filmstripen laster bildene rundt det du ser på først. Bibliotek, Personer, Søk og Oppdateringer tilpasser seg bredden på vinduet.' },
+    illustrasjon: 'ipad',
+    plattformer: ['ios', 'ipad'],
+  },
+  {
+    id: 'android-fold-topp',
+    versjon: '0.2.41',
+    tittel: 'Samme toppfelt på begge Fold-skjermene',
+    tekst: 'Plussknappen og varselbjellen følger med når du åpner telefonen. Logoen og navnet endrer størrelse sammen.',
+    illustrasjon: 'merke',
+    plattformer: ['android'],
+  },
+  {
+    id: 'ios-kart-profil',
+    versjon: '0.2.41',
+    tittel: 'Jevnere varmekart',
+    tekst: 'Varmekartet følger med når du drar og zoomer. I profilmenyen har Ferdig-knappen fått mer luft over og under.',
+    illustrasjon: 'person',
+    plattformer: ['ios'],
+  },
+  {
     id: 'ios-bilde-og-wifi',
     versjon: '0.2.40',
     tittel: 'Jevnere åpning av bilder',

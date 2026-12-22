@@ -1,7 +1,7 @@
 // Tester for filmstripen i visningen (bredde, skyving og hvilken miniatyr som står i midten). Kjøres med npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aktivBredde, naermeste, stripeAvstand, stripeSkift } from '../src/components/visning/filmstripeLogikk.ts';
+import { aktivBredde, naermeste, stripeStart, stripeAvstand, stripeSkift } from '../src/components/visning/filmstripeLogikk.ts';
 
 const W = 30, GAP = 2, STEG = W + GAP, E = 14;
 
@@ -47,5 +47,15 @@ test('filmstripen beholder forskyvningen også når fjerne ruter står i ro', ()
       assert.equal(stripeSkift(0, avstand, E), stripeSkift(i, side, E));
       assert.equal(aktivBredde(1 - Math.abs(avstand), W, E), aktivBredde(1 - Math.abs(i - side), W, E));
     }
+  }
+});
+
+test('iPad laster først synlige miniatyrer på begge sider med og uten Info', () => {
+  for (const bredde of [404, 830, 1210]) for (const i of [0, 3, 8000, 16980]) {
+    const start = stripeStart(i, bredde, 23, 16981);
+    assert.equal(start.offset, i * 23);
+    assert.ok(start.start <= Math.max(0, i - Math.ceil(bredde / 46)));
+    assert.ok(start.start + start.antall > Math.min(16980, i + Math.ceil(bredde / 46)));
+    assert.ok(start.antall <= Math.ceil(bredde / 23) + 4);
   }
 });

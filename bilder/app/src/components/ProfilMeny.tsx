@@ -108,9 +108,9 @@ function ProfilMeny({ lukk }: { lukk: () => void }) {
         {!fullskjerm && <Pressable style={StyleSheet.absoluteFill} onPress={lukk} accessible={false} trykk={false} />}
         <Animated.View {...pan.panHandlers} style={[s.ark, { transform: [{ translateY: forskyvning }], opacity: bred ? inn : 1 }, fullskjerm && { borderTopLeftRadius: 0, borderTopRightRadius: 0 }, bred ? { maxWidth: 424, maxHeight: '100%', borderRadius: 32 } : { flex: 1 }]}>
           {ios ? (
-            <View style={s.lukk}>
+            <View style={s.ferdigRad}>
               <GlassTrykk accessibilityRole="button" accessibilityLabel="Ferdig" onPress={lukk}
-                radius={22} innhold={{ minHeight: 44, paddingHorizontal: 18, justifyContent: 'center', alignItems: 'center' }}>
+                style={{ height: 44 }} innhold={{ paddingHorizontal: 18, justifyContent: 'center', alignItems: 'center' }}>
                 <T size={16} weight="semibold" color="#fff">Ferdig</T>
               </GlassTrykk>
             </View>
@@ -172,7 +172,8 @@ function ProfilMeny({ lukk }: { lukk: () => void }) {
 
 const s = StyleSheet.create({
   ark: { width: '100%', backgroundColor: bakgrunn, borderTopLeftRadius: 34, borderTopRightRadius: 34, overflow: 'hidden' },
-  lukk: { alignSelf: 'flex-end', height: Platform.OS === 'ios' ? 60 : 54, minWidth: 58, paddingHorizontal: 20, justifyContent: 'center', alignItems: 'center' },
+  ferdigRad: { alignSelf: 'flex-end', paddingHorizontal: 20, paddingVertical: 8 },
+  lukk: { alignSelf: 'flex-end', height: 54, minWidth: 58, paddingHorizontal: 20, justifyContent: 'center', alignItems: 'center' },
   kort: { borderRadius: 28, overflow: 'hidden', backgroundColor: kort },
   rad: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 16, paddingVertical: 14 },
   konto: { flexDirection: 'row', alignItems: 'center', gap: 12 },

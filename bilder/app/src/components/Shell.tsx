@@ -284,7 +284,7 @@ function PhoneShell({ children }: { children: ReactNode }) {
     <View style={[{ flex: 1, backgroundColor: colors.bg }, skinne ? {
       paddingLeft: insets.left, paddingRight: insets.right, paddingTop: insets.top, backgroundColor: colors.card2,
     } : null]}>
-      {skinne ? <TopBar sidemeny /> : null}
+      {skinne ? <TopBar sidemeny visPluss={path === '/'} /> : null}
       <View style={{ flex: 1, flexDirection: 'row' }}>
         {skinne ? <AndroidSidemeny main={main} path={path} bredde={skinne} /> : null}
         <View style={[{ flex: 1 }, skinne ? { overflow: 'hidden', borderTopLeftRadius: 24, backgroundColor: colors.bg } : null]}>
