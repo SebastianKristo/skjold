@@ -22,6 +22,16 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'ko-358', versjon: '0.3.58', illustrasjon: 'ko',
+    tittel: 'Flere valg i køen',
+    tekst: 'Hold inne en sang i Neste i kø for å legge den i en spilleliste, dele den eller åpne albumet. På nett kan du høyreklikke.',
+  },
+  {
+    id: 'haptikk-358', versjon: '0.3.58', illustrasjon: 'bevegelse', plattformer: ['android'],
+    tittel: 'Kjenn når du kan slippe',
+    tekst: 'Sveip minispilleren mot venstre. Et lite klikk forteller deg når du kan slippe for å vise Fjern. Musikk bruker nå telefonens egne vibrasjonseffekter.',
+  },
+  {
     id: 'spilleliste-357', versjon: '0.3.57', illustrasjon: 'bevegelse', plattformer: ['ios', 'android'],
     tittel: 'Hold inne en spilleliste',
     tekst: 'I Bibliotek kan du holde inne en spilleliste for å flytte den, slå den sammen med en annen, velge sanger, laste ned, dele eller slette.',
