@@ -95,7 +95,7 @@ bootStep('migrate', 'ok');
 const api = process.env.MOCK_DATA === '1' ? await import('./mock.js') : integrations;
 if (api !== integrations) console.warn('[mock] MOCK_DATA=1 – viser eksempeldata.');
 
-import { aktiv, rolle, tjenesteRuter } from './tjenester.js';
+import { aktiv, rolle, tjenesteRuter, labSkall } from './tjenester.js';
 const app = new Hono();
 app.use('*', tjenesteRuter());
 // ISO2: hver forespørsel kjører med sin egen brukerkontekst, så cfg() gir den innloggedes personlige integrasjoner.
@@ -192,7 +192,7 @@ const withTheme = (body, u) => {
 // Bare en omdirigering; innloggingen gjøres som før av /kalender/ (server/cloud/adresser.js).
 app.get('/', async (c) => {
   if (erKalenderVert(c.req.header('host'))) return c.redirect(KALENDER_STI);
-  const u = sessionUser(c); return u ? html(c, withTheme(await page('app.html'), u)) : c.redirect('/login');
+  const u = sessionUser(c); return u ? html(c, withTheme(labSkall(await page('app.html')), u)) : c.redirect('/login');
 });
 // /login viser førstegangsoppsettet når det ikke finnes noen brukere (login.js spør /api/setup/status).
 app.get('/login', async (c) => {

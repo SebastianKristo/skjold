@@ -43,3 +43,10 @@ export function labMeny(liste, flyttet = adresser) {
     bunnmeny: ['skjold', 'kalender', 'finans'].filter(id => toppmeny.includes(id)),
     grupper: liste.grupper.filter(g => moduler.some(m => m.gruppe === g.id)) };
 }
+
+// Den gamle standardmenyen skal heller ikke vises mens klienten henter tilgangene.
+export function labSkall(html, flyttet = adresser) {
+  if (!flyttet.kalender || !flyttet.finans) return html;
+  return html.replace(/(<nav class="(?:pillnav|bottomnav)"[^>]*>)[\s\S]*?<\/nav>/g, '$1</nav>')
+    .replace('href="#/oversikt" aria-label="Til Oversikt"', 'href="#/skjold" aria-label="Til Verksted"');
+}

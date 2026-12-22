@@ -66,3 +66,14 @@ test('Delt Lab viser bare valgte tjenester som brukeren har tilgang til', async(
   assert.equal(m.moduler.find(x=>x.id==='bibel').rute,'#/bibel');
   assert.deepEqual(labMeny({...liste,moduler:moduler.slice(0,-2)},delt).toppmeny,['skjold','nyheter','sporing','gjoremal','kalender','finans']);
 });
+
+test('Ingen gamle faner før menyen er lastet', async()=>{
+  const {labSkall} = await import('../server/tjenester.js');
+  const {readFileSync} = await import('node:fs');
+  const side = readFileSync(new URL('../public/app.html',import.meta.url),'utf8');
+  assert.equal(labSkall(side,{}),side);
+  const html = labSkall(side,{kalender:'https://k.example',finans:'https://f.example'});
+  assert.doesNotMatch(html,/data-r="(rom|familie|studie|reise)"/);
+  assert.match(html,/Til Verksted/);
+  assert.match(html,/class="bottomnav"/);
+});
