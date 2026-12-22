@@ -15,7 +15,7 @@ function last(OS = 'web', bruker = 1) {
   const lyd = { startet: 0, posisjon: 0, opprettet: 0 };
   const events = {};
   const moduler = {
-    './api': { api: { subscribe() {}, ready: true, loggedIn: true, user: { id: bruker }, serverUrl: 'server', streamUrl: id => id, mix: async () => ({ tracks: [] }), ytWarm() {} } },
+    './api': { api: { subscribe() {}, ready: true, loggedIn: true, user: { id: bruker }, serverUrl: 'server', pickAddress: async () => {}, streamUrl: (id, rate) => rate ? id + '?maxBitRate=' + rate : id, mix: async () => ({ tracks: [] }), ytWarm() {} } },
     'react-native': { Platform: { OS } },
     './toast': { toast() {} },
     './storage': { getItem: async () => null },
@@ -30,7 +30,7 @@ function last(OS = 'web', bruker = 1) {
         lyd.opprettet++;
         return {
           addListener(navn, fn) { events[navn] = fn; },
-          destroy() {}, release() {}, clear() {}, add() {}, pause() {}, setActiveForLockScreen() {},
+          destroy() {}, release() {}, clear() { this.items = []; }, add(source) { this.items.push(source.uri); }, pause() {}, setActiveForLockScreen() {},
           skipTo(i) { this.currentIndex = i; },
           play() { lyd.startet++; },
           async seekTo(tid) { lyd.posisjon = tid; },
@@ -120,3 +120,33 @@ for (const os of ['android', 'ios']) {
     player.stopForLogout();
   });
 }
+
+test('iOS prøver samme spor på nytt og stopper ved gjentatt feil uten å spole gjennom køen', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { player, events, lyd } = last('ios');
+  await player.playList([{ id: 'a' }, { id: 'b' }, { id: 'c' }], 1);
+  const feil = { currentIndex: 1, currentTime: 0, trackCount: 3, playing: false, error: { code: 'item_failed' } };
+  events.playlistStatusUpdate({ ...feil, currentIndex: 0 });
+  assert.equal(lyd.opprettet, 1);
+  for (let i = 1; i <= 3; i++) {
+    const old = events.trackChanged;
+    events.playlistStatusUpdate(feil);
+    await new Promise(resolve => setImmediate(resolve));
+    if (i < 3) old({ previousIndex: 1, currentIndex: 2 });
+    assert.equal(player.current.id, 'b');
+    if (i === 2) assert.deepEqual(player.playlist.items, ['a', 'b?maxBitRate=192&format=mp3', 'c']);
+  }
+  assert.equal(lyd.startet, 3);
+  assert.equal(player.get().playing, false);
+  events.trackChanged({ previousIndex: 1, currentIndex: 2 });
+  assert.equal(player.current.id, 'b');
+  player.next();
+  assert.equal(player.current.id, 'c');
+  player.previous();
+  assert.equal(player.current.id, 'b');
+  player.toggle();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(lyd.startet, 4);
+  assert.equal(player.current.id, 'b');
+  player.stopForLogout();
+});
