@@ -20,7 +20,7 @@ export interface LogoDef {
 
 /** Skjold-play: Skjold Lab-skjoldet med en play-knapp (standard fra nov. 2026). */
 export const SHIELD = 'M50 7 87 18.5V47C87 71.5 71 86 50 93.5 29 86 13 71.5 13 47V18.5z';
-const SHIELD_RIGHT = 'M50 7 87 18.5V47C87 71.5 71 86 50 93.5z';
+export const SHIELD_RIGHT = 'M50 7 87 18.5V47C87 71.5 71 86 50 93.5z';
 export const SHIELD_PLAY = 'M41.5 33.5v29l24-14.5z';
 
 export const LOGOS: LogoDef[] = [
