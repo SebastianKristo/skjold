@@ -723,6 +723,7 @@ test('Nytt fotografnavn søker på kreditering og gjenbruker ikke forrige bilde'
   const page = (title, artist) => ({ title, imageinfo: [{ thumburl: 'https://upload.wikimedia.org/test.jpg', extmetadata: { Artist: { value: artist } } }] });
   const pages = [page('File:Kari Nordmann.jpg', 'En annen')];
   const fetcher = async url => {
+    if (new URL(url).hostname === 'www.worldpressphoto.org') return new Response(null, { status: 404 });
     assert.equal(new URL(url).searchParams.get('gsrsearch'), '"kari nordmann"');
     return Response.json({ query: { pages } });
   };
@@ -746,5 +747,17 @@ test('Fotografsøk uten treff etter logosøk viser ingen gammel kilde', async t 
   const stream = await ask('vis meg et bilde fotograg kari nordmann har tatt', id);
   assert.match(stream, /kari nordmann oppført som fotograf/);
   assert.doesNotMatch(stream.slice(stream.indexOf("event: delta")), /Rema|Kilder fra forrige svar|artikler om motivet/i);
-  assert.deepEqual(urls.map(url => url.searchParams.get('gsrsearch')), ['"kari nordmann"']);
+  assert.deepEqual(urls.filter(url => url.hostname === 'commons.wikimedia.org').map(url => url.searchParams.get('gsrsearch')), ['"kari nordmann"']);
+});
+
+test('World Press Photo knytter fotografen til bildet på samme priskort', async () => {
+  const { findPublicImage } = await import('../server/ai/chat/image-search.js');
+  const card = (id, name) => `<a href="/collection/photo-contest/1963/${id}/1">
+    <div style="background: url('/getmedia/abc/${id}?maxsidesize=400')"></div>
+    <p class="winners-grid__item-photographer">${name}</p></a>`;
+  const fetcher = async () => new Response(card('a', 'En Annen') + card('b', 'Kari Nordmann'), { headers: { 'content-type': 'text/html' } });
+  const hit = await findPublicImage('per', { photographer: true, motif: 'kari nordmann' }, { fetcher });
+  assert.equal(hit.title, 'Foto av Kari Nordmann');
+  assert.equal(hit.url, 'https://www.worldpressphoto.org/collection/photo-contest/1963/b/1');
+  assert.equal(new URL(hit.image).pathname, '/getmedia/abc/b');
 });
