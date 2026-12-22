@@ -217,6 +217,7 @@ async function saveLayout(patch) {
 function shell(content) {
   const b = S.boot;
   const me = b.me ?? { name: b.settings.name, role: 'admin' };
+  const firstName = me.name?.trim().split(/\s+/)[0] || me.username || 'Profil';
   const query = u.searchDraft ?? (u.aiMode ? u.aiDraft : '') ?? '';
   const glimt = serviceEnabled('ai');
   const aiMode = u.searchDraft != null ? useGlimt(query) : !!u.aiMode;
@@ -238,7 +239,7 @@ function shell(content) {
         ${homeSwitch()}
         ${financeAlerts()}
         ${u.page === 'ov' ? `<button type="button" class="fh-calendar icon-btn" aria-label="Velg måned" data-hint="Velg måned · Hold inne for denne måneden" aria-haspopup="dialog">${calendarIcon}<svg class="hold-ring" aria-hidden="true" viewBox="0 0 44 44"><circle cx="22" cy="22" r="20" pathLength="100"/></svg></button>` : ''}
-        <a class="me" href="#/inn" aria-label="Innstillinger for ${esc(me.name ?? 'deg')}">${profileBadge(me)}<span>${esc(me.name || me.username || 'Profil')}<small>Skjold Finans</small></span></a>
+        <a class="me" href="#/inn" aria-label="Innstillinger for ${esc(firstName)}">${profileBadge(me)}<span>${esc(firstName)}<small>Skjold Finans</small></span></a>
       </div>
     </header>
     ${['ai', 'inn'].includes(u.page) ? '' : aiPanel()}
@@ -934,10 +935,35 @@ function importPage() {
 const prefKey = key => 'fh_web_' + (S.boot.me?.id ?? S.boot.me?.username ?? 'local') + '_' + key;
 const pref = (key, fallback = '') => lsGet(prefKey(key)) ?? fallback;
 const defaultHome = () => S.txFolders?.find(f => !homeHidden(f) && String(f.id) === pref('home'));
+let cloudPhoto;
+async function loadCloudPhoto(me) {
+  if (cloudPhoto && cloudPhoto.id === me?.id) return;
+  if (cloudPhoto?.url) URL.revokeObjectURL(cloudPhoto.url);
+  const photo = cloudPhoto = { id: me?.id };
+  if (!photo.id) return;
+  let url;
+  try {
+    const response = await fetch('/api/auth/skjold/profilbilde', { cache: 'no-store', redirect: 'error' });
+    if (!response.ok) return;
+    url = URL.createObjectURL(await response.blob());
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    if (cloudPhoto !== photo || S.boot?.me?.id !== photo.id) return;
+    photo.url = url;
+    root().querySelectorAll('.cloud-avatar .av').forEach(el => {
+      const image = img.cloneNode();
+      image.alt = '';
+      el.replaceChildren(image);
+    });
+  } catch { /* Behold lokalt bilde eller initialer når Cloud er utilgjengelig. */ }
+  finally { if (url && photo.url !== url) URL.revokeObjectURL(url); }
+}
 function profileBadge(me) {
+  const src = (cloudPhoto?.id === me.id && cloudPhoto?.url) || me.avatarUrl;
   const ring = ['#f0c46a','#e0705a','#b04a9a','#7a8cff','#5fb3a1'].map((color,i) =>
     `<circle cx="22" cy="22" r="20.7" stroke="${color}" stroke-width="2.3" stroke-dasharray="23.48 106.58" transform="rotate(${-122.5 + i*72} 22 22)"/>`).join('');
-  return `<div class="cloud-avatar"><svg viewBox="0 0 44 44" aria-hidden="true" fill="none">${ring}</svg><div class="av">${me.avatarUrl ? `<img src="${esc(me.avatarUrl)}" alt="">` : esc(ini(me.name ?? me.username ?? 'Profil'))}</div></div>`;
+  return `<div class="cloud-avatar"><svg viewBox="0 0 44 44" aria-hidden="true" fill="none">${ring}</svg><div class="av">${src ? `<img src="${esc(src)}" alt="">` : esc(ini(me.name ?? me.username ?? 'Profil'))}</div></div>`;
 }
 function financeAlerts() {
   const days = Number(pref('due','1'));
@@ -1125,6 +1151,7 @@ export function draw() {
   applyTheme();
   rcpBefore52(el); // prompt 52: kvitteringspanelet beholder sin egen scroll mellom tegningene
   paintShell87(el, shell(PAGE_FN[u.page]()));
+  void loadCloudPhoto(S.boot.me);
   const panel = el.querySelector('[data-mail-import]');
   if (!panel) mailImport = null;
   else if (mailImport) panel.replaceWith(mailImport);
