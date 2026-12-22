@@ -210,8 +210,10 @@ function lookTab() {
 function shell(content) {
   const b = S.boot, st = b.settings;
   const pg = PAGES.find(([p]) => p === u.page);
-  const ai = S.ai, prov = st.provider;
-  const aiOk = ai ? (prov === 'ollama' ? ai.ollama.ok : ai.gemini.ok) : null;
+  const ai = S.ai, prov = st.localAiOnly || ai?.localOnly ? 'strata' : st.provider;
+  const aiOk = ai ? (prov === 'strata' ? ai.strata?.ok ?? false : prov === 'ollama' ? ai.ollama.ok : ai.gemini.ok) : null;
+  const engineLabel = prov === 'strata' ? (ai?.strata?.label ?? 'Lokal KI') + ' · lokalt' : prov === 'ollama' ? 'Ollama · lokalt' : 'Gemini · sky';
+  const model = prov === 'strata' ? ai?.strata?.model || st.localAiModel || 'Lokal modell' : prov === 'ollama' ? st.ollamaModel : st.geminiModel;
   const me = b.me ?? { name: st.name, role: 'admin' };
   const aiMode = !!u.aiMode;
   return `<div class="app">
@@ -219,8 +221,8 @@ function shell(content) {
     <div class="brand">${brandMark()}<div class="brand-t">Økonomi</div></div>
     ${sideNav()}
     ${`<button type="button" class="ai-box a42" data-act="open-ai-set" title="Åpne AI-innstillinger"><div class="side-label" style="padding:0">AI-motor</div>
-      <div style="display:flex;align-items:center;gap:8px;font-weight:600"><span class="ai-dot ${aiOk === null ? 'unk' : aiOk ? '' : 'off'}"></span>${prov === 'ollama' ? 'Ollama · lokalt' : 'Gemini · sky'}</div>
-      <div class="note" style="font-size:12px">${prov === 'ollama' ? `${esc(st.ollamaModel)} · kvitteringer leses lokalt` : `${esc(st.geminiModel)} · kvitteringer leses lokalt`}${aiOk === false ? ' · <span class="neg">ikke tilgjengelig</span>' : ''}</div></button>`}
+      <div style="display:flex;align-items:center;gap:8px;font-weight:600"><span class="ai-dot ${aiOk === null ? 'unk' : aiOk ? '' : 'off'}"></span>${esc(engineLabel)}</div>
+      <div class="note" style="font-size:12px">${esc(model)} · kvitteringer leses lokalt${aiOk === false ? ' · <span class="neg">ikke tilgjengelig</span>' : ''}</div></button>`}
   </aside>
   <main class="main"><div class="wrap">
     <header class="head">
@@ -827,6 +829,11 @@ function settingsPage() {
     <label class="f">Sparemål for året (kr)<input class="inp mono" data-set="yearGoal" inputmode="numeric" value="${st.yearGoal}"></label></div>`;
   // Prompt 34: det gamle AI-oppsettet (4 motorkort, løse felt, «Hvem gjør hva», glidebryter, testknapper) er erstattet av
   // AI-kontroll (scope finans: AI-valg · Tilkoblinger · Jobber · Forbruk). Lokal OCR-reserve blir værende under.
+  else if (t === 'ai' && (st.localAiOnly || S.ai?.localOnly)) {
+    const local = S.ai?.strata;
+    body = `<div class="box" style="flex-direction:column;align-items:stretch;gap:8px;padding:16px"><b>${esc(local?.label || 'Lokal KI')} · lokalt</b><div>${esc(local?.model || st.localAiModel || 'Lokal modell')}</div><div class="note">${local ? (local.ok ? 'Tilkoblet' : 'Utilgjengelig · lokal OCR og manuell gjennomgang er tilgjengelig') : 'Sjekker tilkobling …'}</div><div class="note">Serveren er låst til lokal KI. Oppsettet administreres på serveren.</div></div><div data-r48-mount class="fh-r48"></div>
+      <div class="box" style="flex-direction:column;align-items:stretch;gap:8px;padding:16px"><b>Lokal OCR-reserve</b><button class="tog-row" data-act="ocr-toggle"${canSrv() ? '' : ' disabled'}><span class="grow">Bruk lokal OCR når KI feiler</span><span class="toggle" role="switch" aria-checked="${!!(S.ai?.ocr?.enabled ?? st.ocrFallback ?? true)}"></span></button></div>${aiLogBox()}`;
+  }
   else if (t === 'ai' && !S.aiLegacy) {
     const ai = S.ai;
     body = `${logoKeyBox(st)}<div data-aictl-finans class="fh-aictl"></div><div data-r48-mount class="fh-r48"></div>
