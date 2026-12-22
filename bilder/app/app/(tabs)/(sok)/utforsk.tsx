@@ -73,7 +73,7 @@ export default function Search() {
   // iPad: søket er i fullskjerm (skallet skjuler sidepanelet), med lukk-knapp ved feltet.
   // Web og Android: sidemenyen står ved siden av søket, som før.
   const ipad = ipadOppsettMulig && wide;
-  const contentW = ipad ? width - plass - 32 : Math.min(plass ? width - plass : sidebar ? width - 318 : width, 1100) - 32;
+  const contentW = ipad || Platform.OS === 'web' ? width - plass - 32 : Math.min(plass ? width - plass : sidebar ? width - 318 : width, 1100) - 32;
   const lukk = () => (router.canGoBack() ? router.back() : router.navigate('/' as never));
 
   const dq = useDebounced(q.trim(), 350);
@@ -153,7 +153,7 @@ export default function Search() {
         </View>
         {ipad ? (
           <GlassKnapp icon="close" label="Lukk søket" onPress={lukk} />
-        ) : !android && (focused || searching) ? (
+        ) : !android && (Platform.OS !== 'web' || wide) && (focused || searching) ? (
           <Pressable onPress={() => { input.current?.blur(); setQ(''); router.setParams(clearAll as never); }} hitSlop={6} accessibilityRole="button">
             <T size={14.5} weight="medium" color={colors.accent}>Avbryt</T>
           </Pressable>
@@ -313,7 +313,7 @@ export default function Search() {
 
   const browse = (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bottom + 24 }} keyboardShouldPersistTaps="handled">
-      <View style={{ maxWidth: ipad ? undefined : 1100, width: '100%', alignSelf: 'center' }}>
+      <View style={{ maxWidth: ipad || Platform.OS === 'web' ? undefined : 1100, width: '100%', alignSelf: 'center' }}>
         {ipad ? tipsOgNylige : null}
         {ex.loading && !ex.data ? <Loading /> : ex.error ? <ErrorView message={ex.error} onRetry={ex.reload} /> : nothing ? (
           <View style={{ alignItems: 'center', gap: 10, paddingTop: 40, paddingHorizontal: 24 }}>
@@ -401,7 +401,7 @@ export default function Search() {
   // Søkefeltet står fast øverst i alle visningene, så det ikke mister fokus når du begynner å skrive.
   return (
     <View style={{ flex: 1 }}>
-      <View style={{ maxWidth: ipad ? undefined : 1100, width: '100%', alignSelf: 'center', paddingTop: ipad ? 14 : 0 }}>
+      <View style={{ maxWidth: ipad || Platform.OS === 'web' ? undefined : 1100, width: '100%', alignSelf: 'center', paddingTop: ipad ? 14 : 0 }}>
         {ipad ? null : <Header fane title="Søk" right={sidebar ? undefined : <BackupProfil size={38} />} />}
         {searchBar}
       </View>
@@ -475,7 +475,7 @@ const s = StyleSheet.create({
   fieldRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, height: 48, paddingLeft: 16, paddingRight: 6, borderRadius: 24, backgroundColor: colors.card2, borderWidth: 1, borderColor: colors.line },
   searchOn: { borderColor: 'rgba(224,112,90,0.55)' },
-  input: { flex: 1, height: '100%', color: colors.text, fontFamily: fonts.regular, fontSize: 15.5, outlineStyle: 'none' } as never,
+  input: { flex: 1, minWidth:0, height: '100%', color: colors.text, fontFamily: fonts.regular, fontSize: 15.5, outlineStyle: 'none' } as never,
   filterBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card3 },
   face: { alignItems: 'center', gap: 5, width: 60 },
   moreFace: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.card3, alignItems: 'center', justifyContent: 'center' },

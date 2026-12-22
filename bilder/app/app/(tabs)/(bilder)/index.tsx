@@ -59,7 +59,7 @@ export default function Photos() {
   const insets = useSafeAreaInsets(); // på iOS: fanens trygge område (TabStack)
   const sidebar = useSidebarLayout();
   const bredtVindu = useIsWide();
-  const wide = Platform.OS === 'android' ? sidebar : bredtVindu;
+  const wide = Platform.OS === 'web' || (Platform.OS === 'android' ? sidebar : bredtVindu);
   const ipad = useIpadOppsett();
   const [plus, setPlus] = useState(false);
   const [meny, setMeny] = useState(false);

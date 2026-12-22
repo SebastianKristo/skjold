@@ -37,6 +37,7 @@ import { KONTROLL_BUNN, KONTROLL_TOPP, VideoPage } from '../../src/components/Vi
 import { ZoomImage, type ZoomKommando } from '../../src/components/ZoomImage';
 import { BRED_VISNING, INFO_BREDDE, INFO_NOKKEL, infoValgNa, Verktoyrad, type Verktoy } from '../../src/components/visning/Verktoyrad';
 import { ipadOppsettMulig } from '../../src/components/layout';
+import { editWeb } from '../../src/webEditor';
 import { confirm, dialogApen, DialogHost, ToastHost } from '../../src/components/Dialog';
 import { DelFremdrift } from '../../src/components/DelFremdrift';
 import { DelArkVert } from '../../src/components/DelArk';
@@ -91,7 +92,7 @@ export default function Viewer() {
   const [index, setIndex] = useState(Math.max(0, start));
   const [zoomed, setZoomed] = useState(false);
   const [chrome, setChrome] = useState(true);
-  const [info, setInfo] = useState(() => !ipad && (bred ? infoValgNa() : wide && Platform.OS === 'web'));
+  const [info, setInfo] = useState(() => Platform.OS !== 'web' && !ipad && bred && infoValgNa());
   const [rammeVedZoom, setRammeVedZoom] = useState(false);
   const infoBredde = bred && info ? (ipad ? Math.min(INFO_BREDDE, win.width - 404) : INFO_BREDDE) : 0;
   // Også en utbrettet Fold har statuslinje, og innrykket endres ved rotasjon.
@@ -273,10 +274,12 @@ export default function Viewer() {
   tast.current = (e: KeyboardEvent) => {
     const mal = e.target as HTMLElement | null;
     if (mal && (mal.tagName === 'INPUT' || mal.tagName === 'TEXTAREA' || mal.isContentEditable)) return;
-    if (e.metaKey || e.ctrlKey || e.altKey || rediger || dialogApen()) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || rediger || dialogApen() || document.getElementById('editor')) return;
     if (meny) { if (e.key === 'Escape') setMeny(false); return; }
     const k = e.key;
-    if (k === 'ArrowRight') go(1);
+    if (e.shiftKey && k.toLowerCase() === 'd') void merValg('last-ned');
+    else if (e.shiftKey && k.toLowerCase() === 'a') void merValg('skjul');
+    else if (k === 'ArrowRight') go(1);
     else if (k === 'ArrowLeft') go(-1);
     else if (k === 'Escape') close();
     else if (k === 'i' || k === 'I') veksleInfo();
@@ -310,7 +313,8 @@ export default function Viewer() {
 
   const apneRedigering = () => {
     if (!current) return;
-    if (current.type === 'image') setRediger(true);
+    if (Platform.OS === 'web' && current.type === 'image' && !current.folderId) void editWeb(current);
+    else if (current.type === 'image') setRediger(true);
     else toast('Videoer kan ikke redigeres ennå.');
   };
 
@@ -411,6 +415,10 @@ export default function Viewer() {
     if (id.startsWith('stabel-')) { await stabelValg(id); return; }
     const d = detail?.id === current.id ? detail : null;
     switch (id) {
+      case 'zoom': zoom('veksle'); break;
+      case 'favoritt': toggleFav(); break;
+      case 'format': void editWeb(current, 3); break;
+      case 'standard': setRediger(true); break;
       case 'kopier': await kopierBilde(current.id); break;
       case 'dupliser': await dupliser(); break;
       case 'skjul': await doArchive(); break;
@@ -907,6 +915,17 @@ export default function Viewer() {
     { id: 'last-ned', tittel: 'Last ned', icon: 'download' },
   ];
 
+  if (Platform.OS === 'web') {
+    menyValg.push({id:'favoritt',tittel:isFav ? 'Fjern fra favoritter' : 'Legg til i favoritter',icon:'heart'});
+    if (erBilde) {
+      menyValg.push({id:'zoom',tittel:zoomed ? 'Zoom ut' : 'Zoom inn',icon:'zoomIn'});
+      if (!current?.folderId) menyValg.push(
+        {id:'format',tittel:'Endre størrelse og format',icon:'sliders'},
+        {id:'standard',tittel:'Standardredigering',icon:'sliders'},
+      );
+    }
+  }
+
   const data = useMemo(() => list, [list]);
   // Fast identitet: en ny liste hver gang ville tegnet alle sidene på nytt (også når et sveip starter).
   const extraData = useMemo(() => [size.w, size.h, index, faces, live, liveReady, zoomK, skrubber], [size.w, size.h, index, faces, live, liveReady, zoomK, skrubber]);
@@ -988,7 +1007,7 @@ export default function Viewer() {
   return (
     <View ref={rotRef} style={{ flex: 1, flexDirection: wide ? 'row' : 'column' }}>
       {/* Bakgrunnen er egen, så den kan tones ut og vise rutenettet under når du drar bildet ned. */}
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: iphone ? '#000' : colors.bg }, bgStil]} />
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: iphone || Platform.OS === 'web' ? '#000' : colors.bg }, bgStil]} />
       <StatusBar style="light" hidden={!chrome && !info} />
       <View style={wide ? { flex: 1 } : pageHeightStyle}>
         <GestureDetector gesture={visningsGest} touchAction="pan-x">

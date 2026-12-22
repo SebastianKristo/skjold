@@ -16,7 +16,7 @@ import { T } from './ui';
 // Minnene øverst i tidslinjen: en vannrett rad med store kort («Høydepunkter fra oktober», «Den gylne timen»,
 // «2 år siden» …) som blas sidelengs. Bildet fyller kortet helt ut til de avrundede hjørnene.
 
-const CARD = { wide: { w: 196, h: 264 }, phone: { w: 168, h: 232 } };
+const CARD = { wide: Platform.OS === 'web' ? {w:280,h:205} : { w: 196, h: 264 }, phone: Platform.OS === 'web' ? {w:230,h:205} : { w: 168, h: 232 } };
 /** Luften mellom kortene: 16 på brede skjermer (8-punkts rutenettet), 12 på telefon som før. */
 const gapFor = (wide: boolean) => (wide ? space.md : 12);
 
@@ -57,13 +57,13 @@ export function MemoryCard({ m, liste, index, width, height, titleSize = 17 }: {
       accessibilityLabel={`Minne: ${memoryTitle(m)}, ${m.assets.length} ${m.assets.length === 1 ? 'bilde' : 'bilder'}`}
     >
       <AssetImage id={cover.id} kind="preview" thumbhash={cover.thumbhash} />
-      <Svg pointerEvents="none" style={s.wave} width={width} height={height * 0.22} viewBox="0 0 300 88" preserveAspectRatio="none">
+      {Platform.OS !== 'web' && <Svg pointerEvents="none" style={s.wave} width={width} height={height * 0.22} viewBox="0 0 300 88" preserveAspectRatio="none">
         <Path fill="#ff8d74" d="M0 0H300V82C252 39 190 45 150 85C128 24 58 -3 0 27Z" />
-      </Svg>
+      </Svg>}
       <LinearGradientFallback style={[StyleSheet.absoluteFill, { top: '54%' }]} to="rgba(0,0,0,0.76)" />
       <View style={s.label}>
         <T size={size} weight="bold" numberOfLines={3} style={s.caption} color="#fff">{title}</T>
-        {subtitle ? <T size={size} weight="bold" numberOfLines={2} style={s.caption} color="#fff">{subtitle}</T> : null}
+        {subtitle ? <T size={Platform.OS === 'web' ? 14 : size} weight={Platform.OS === 'web' ? 'medium' : 'bold'} numberOfLines={2} style={s.caption} color="#fff">{subtitle}</T> : null}
       </View>
     </Pressable>
     {spill && <MinneSpiller liste={spill} start={spill.length === 1 ? 0 : index} lukk={() => start(null)} />}

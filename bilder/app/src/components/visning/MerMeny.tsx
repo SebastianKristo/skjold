@@ -1,7 +1,6 @@
 import { SymbolView, type SFSymbol } from 'expo-symbols';
-import { Platform } from 'react-native';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Animated, ScrollView, useWindowDimensions, StyleSheet, View } from 'react-native';
+import { Platform, Animated, ScrollView, useWindowDimensions, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../Trykk';
 import { colors } from '../../theme';
@@ -47,6 +46,25 @@ export function MerMeny({ topp, hoyre = 12, rad, valg, onVelg, onLukk }: {
     onVelg(v.id);
   };
   const liste = under ? under.under ?? [] : valg;
+  if (Platform.OS === 'web') {
+    const hints: Record<string,string> = {'last-ned':'Shift + D',skjul:'Shift + A',favoritt:'F',zoom:'+ / −'};
+    return <div style={{position:'absolute',inset:0,zIndex:100}} onClick={onLukk}>
+      <style>{`
+        .photoMenu{position:absolute;width:min(322px,94vw);overflow:auto;border-radius:16px;padding:6px 0;background:#202123;box-shadow:0 10px 30px #0007;transform-origin:top right}
+        @media(prefers-reduced-motion:no-preference){.photoMenu{animation:expandPhoto .24s cubic-bezier(.2,.9,.3,1)}}
+        @keyframes expandPhoto{from{opacity:0;transform:translateY(-20px) scale(.72);clip-path:inset(0 0 94% 64% round 26px)}to{clip-path:inset(0 round 16px)}}
+        .photoMenu button{width:100%;display:flex;justify-content:space-between;align-items:center;border:0;background:none;color:#eee;font:500 15px system-ui;min-height:46px;padding:8px 16px;cursor:pointer;text-align:left}
+        .photoMenu button:hover,.photoMenu button:focus-visible{background:#ffffff12}
+        .photoMenu small{color:#bdbdbd}
+      `}</style>
+      <div className="photoMenu" style={{top:topp,right:hoyre,maxHeight:height-topp-12}} onClick={e=>e.stopPropagation()}>
+        {under && <button onClick={()=>setUnder(null)}>← {under.tittel}</button>}
+        {(under ? liste : [...liste,...rad]).map(v => <button key={v.id} title={v.undertekst} style={{color:v.fare?'#ffb4a5':undefined}} onClick={()=>velg(v)}>
+          {v.tittel}<small>{v.under ? '›' : hints[v.id]}</small>
+        </button>)}
+      </div>
+    </div>;
+  }
   const skala = reduserBevegelse() ? 1 : inn.interpolate({ inputRange: [0, 1], outputRange: [SKALA_FRA, 1] });
   const ytre = hasLiquidGlass ? null : { opacity: inn, transform: [{ scale: skala }] };
   return (

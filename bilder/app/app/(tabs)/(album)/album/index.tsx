@@ -45,7 +45,7 @@ export default function Albums() {
 
   // iPad: sidepanelet sier selv hvor mye plass det tar. Web og Android: den faste sidemenyen.
   const marg = useMarg();
-  const avail = Math.min((plass || ipadOppsettMulig ? width - plass : sidebar ? width - 318 : width) - 2 * marg, 1100);
+  const avail = Math.min((plass || ipadOppsettMulig ? width - plass : sidebar ? width - 318 : width) - 2 * marg, Platform.OS === 'web' ? width : 1100);
   const cols = grid ? Math.max(2, Math.floor(avail / 180)) : Math.max(1, Math.floor(avail / 440));
   const tileW = (avail - (cols - 1) * 14) / cols;
   const list = filterAlbums(q.data ?? [], { q: text, filter, sort });
@@ -125,7 +125,7 @@ export default function Albums() {
           keyExtractor={(r) => r.map((a) => a?.id ?? 'nytt').join()}
           ListHeaderComponent={head}
           ListHeaderComponentStyle={{ zIndex: 5 }}
-          contentContainerStyle={{ paddingHorizontal: marg, paddingBottom: bottom + 24, maxWidth: 1100 + 2 * marg, width: '100%' }}
+          contentContainerStyle={{ paddingHorizontal: marg, paddingBottom: bottom + 24, maxWidth: Platform.OS === 'web' ? undefined : 1100 + 2 * marg, width: '100%' }}
           ListEmptyComponent={<T size={14} color={colors.dim} style={{ paddingVertical: 30, textAlign: 'center' }}>{filter === 'shared' && !text ? 'Ingen har delt album med deg ennå.' : 'Ingen album passer.'}</T>}
           renderItem={({ item }) => (
             <View style={{ flexDirection: 'row', gap: 14, marginBottom: grid ? 24 : 4 }}>
