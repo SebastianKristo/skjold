@@ -211,7 +211,7 @@ test('bildezoom: jevn bevegelse fra miniatyren til en myk landing', () => {
   assert.equal(bildeKurve(1), 1);
   for (const hz of [60, 120]) {
     const n = Math.ceil(APNE_MS * hz / 1000);
-    assert.ok(bildeKurve(1 / n) < 0.051);
+    assert.ok(bildeKurve(1 / n) < 0.015);
     assert.ok(1 - bildeKurve(1 - 1 / n) < 0.015);
     for (let i = 1; i <= n; i++) {
       const steg = bildeKurve(i / n) - bildeKurve((i - 1) / n);

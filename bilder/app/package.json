@@ -1,8 +1,13 @@
 {
   "name": "skjold-bilder",
-  "version": "0.2.39",
+  "version": "0.2.40",
   "main": "index.ts",
   "private": true,
+  "expo": {
+    "autolinking": {
+      "ios": { "buildFromSource": ["expo-file-system"] }
+    }
+  },
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",

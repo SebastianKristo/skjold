@@ -27,6 +27,14 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'ios-bilde-og-wifi',
+    versjon: '0.2.40',
+    tittel: 'Jevnere åpning av bilder',
+    tekst: 'Filmstripen lastes etter at bildet er åpnet. Backup kan bruke Wi-Fi selv når mobildata er på.',
+    illustrasjon: 'bevegelse',
+    plattformer: ['ios', 'ipad'],
+  },
+  {
     id: 'android-bilder-auto',
     versjon: '0.2.36',
     tittel: 'Nye bildeverktøy på Android',

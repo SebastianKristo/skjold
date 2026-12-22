@@ -17,6 +17,26 @@ public class SkjoldDelModule: Module {
   public func definition() -> ModuleDefinition {
     Name("SkjoldDel")
 
+    // Standardruten kan være mobil selv med fungerende Wi-Fi. Krev en
+    // brukbar rute på Wi-Fi, ikke bare at grensesnittet finnes.
+    AsyncFunction("harWifiRute") { (promise: Promise) in
+      let monitor = NWPathMonitor(requiredInterfaceType: .wifi)
+      let queue = DispatchQueue(label: "no.kristo.bilder.backup.wifi")
+      monitor.pathUpdateHandler = { path in
+        guard monitor.pathUpdateHandler != nil else { return }
+        monitor.pathUpdateHandler = nil
+        monitor.cancel()
+        promise.resolve(path.status == .satisfied && path.usesInterfaceType(.wifi))
+      }
+      monitor.start(queue: queue)
+      queue.asyncAfter(deadline: .now() + 3) {
+        guard monitor.pathUpdateHandler != nil else { return }
+        monitor.pathUpdateHandler = nil
+        monitor.cancel()
+        promise.resolve(false)
+      }
+    }
+
     // Expo kan returnere UNKNOWN når en VPN-tunnel ligger foran Wi-Fi.
     // Sjekk transporten på den aktive ruten, aldri bare om Wi-Fi er slått på.
     AsyncFunction("nettTransport") { (promise: Promise) in

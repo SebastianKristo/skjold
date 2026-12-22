@@ -151,6 +151,18 @@ async function prov(url: string): Promise<string | null> {
   }
 }
 
+// Egen Wi-Fi-rute for backup når standardruten er mobil. Ikke endre
+// adressen resten av appen bruker, og krev samme server som ellers.
+export async function lokalForBackup(): Promise<string | null> {
+  await ensureLoaded();
+  if (!state.useLocal) return null;
+  const server = api.serverUrl;
+  const urls = info?.serverUrl === server ? info : await hentInfo();
+  const kand = kandidater(server, [...(urls?.localUrls ?? []), ...(manuell ? [manuell] : [])]);
+  const svar = await Promise.all(kand.map(prov));
+  return api.serverUrl === server ? velgLokal(kand, svar, urls?.serverId ?? null, server) : null;
+}
+
 let nettversjon = 0;
 let pagaar: Promise<string | null> | null = null;
 

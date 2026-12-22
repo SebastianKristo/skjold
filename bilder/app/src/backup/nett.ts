@@ -10,6 +10,13 @@ export async function aktivTransport(type: NettType, les: () => Promise<NettType
   return aktiv === 'unknown' ? type : aktiv;
 }
 
+// En alternativ Wi-Fi-rute gjelder kun backup med mobildata sperret på selve forespørselen.
+// Behold standardruten for resten av appen.
+export async function backupNett(nett: NettType, wifiOnly: boolean, harWifiRute: () => Promise<boolean>): Promise<NettType> {
+  if (!wifiOnly || nett === 'wifi' || nett === 'ethernet') return nett;
+  return await harWifiRute().catch(() => false) ? 'wifi' : nett;
+}
+
 /** Over dette går opplastingen ikke gjennom Skjold Cloud (Cloudflare tar høyst 100 MB per forespørsel). */
 export const FJERN_MAKS_BYTE = 95 * 1024 * 1024;
 
