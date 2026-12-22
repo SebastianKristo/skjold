@@ -136,6 +136,7 @@ export interface MediaSource {
   lyrics?(id: string, artist: string, title: string): Promise<Lyrics | null>;
   /** Spillelister man kan endre (Navidrome og Jellyfin). */
   createPlaylist?(name: string, trackIds: string[]): Promise<Playlist>;
+  deletePlaylist?(playlistId: string): Promise<void>;
   addToPlaylist?(playlistId: string, trackIds: string[]): Promise<void>;
   removeFromPlaylist?(playlistId: string, trackIds: string[]): Promise<void>;
 }

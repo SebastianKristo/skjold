@@ -1,12 +1,12 @@
 import { SveipbarMini } from './SveipbarMini';
 import { FJAER, NATIVE, reduceMotion, useReduceMotion } from '../motion';
-import { androidFaneSti, androidLayout } from '../brettLayout';
+import { androidFaneSti, androidLayout, androidBakSpiller } from '../brettLayout';
 import { useLibraryVersion } from '../libraryVersion';
 import { DEFAULT_LOGO } from '../logos';
 import { useDictation } from './SearchField';
 import { toast } from '../toast';
 import { select, success, tap, thud } from '../haptics';
-import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
 import Svg, { Path } from 'react-native-svg';
 import { Animated, Easing, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { Pressable } from './Trykk';
@@ -177,7 +177,11 @@ const androidFaner = [...TABS, SEARCH].filter(n => n.href !== '/books').map(n =>
 function AndroidShell({ children }: { children: ReactNode }) {
   const { width, height } = useWindowDimensions();
   // Behold samme navigasjonsstabel når telefonen brettes ut og inn.
-  const enhet = usePathname() === '/skjold-enhet';
+  const rute = usePathname();
+  const bakSpiller = useRef('/');
+  const path = androidBakSpiller(rute, bakSpiller.current);
+  useLayoutEffect(() => { bakSpiller.current = path; }, [path]);
+  const enhet = path === '/skjold-enhet';
   const insets = useSafeAreaInsets();
   const hasTrack = usePlayerValue((s) => s.queue.length > 0);
   const { railWidth, contentWidth, navHeight } = androidLayout(width, height, insets.left, insets.right, enhet);
@@ -200,7 +204,7 @@ function AndroidShell({ children }: { children: ReactNode }) {
           </View>
         )}
         <View style={{ flex: 1, flexDirection: 'row' }}>
-          {rail && <M3NavRail width={railWidth} />}
+          {rail && <M3NavRail width={railWidth} path={path} />}
           <View style={[{ flex: 1, backgroundColor: colors.bg }, rail && { overflow: 'hidden' }]}>
             <SafeAreaInsetsContext.Provider value={innerInsets}>
               <MainWidth.Provider value={contentWidth}>
@@ -208,7 +212,7 @@ function AndroidShell({ children }: { children: ReactNode }) {
               </MainWidth.Provider>
               {!enhet && <View pointerEvents="box-none" style={[s.m3Bottom, { left: innerInsets.left, right: innerInsets.right, bottom: insets.bottom + 8 }]}>
                 <M3MiniPlayer />
-                {!rail && <M3NavBar />}
+                {!rail && <M3NavBar path={path} />}
               </View>}
             </SafeAreaInsetsContext.Provider>
           </View>
@@ -218,8 +222,7 @@ function AndroidShell({ children }: { children: ReactNode }) {
   );
 }
 
-function M3NavRail({ width }: { width: number }) {
-  const path = usePathname();
+function M3NavRail({ width, path }: { width: number; path: string }) {
   const insets = useSafeAreaInsets();
   return (
     <View style={[s.m3Rail, { width: width + insets.left, paddingLeft: insets.left, paddingTop: 14, paddingBottom: insets.bottom + 16 }]} accessibilityRole="tablist">
@@ -255,8 +258,7 @@ function M3RailTab({ n, active }: { n: (typeof TABS)[number]; active: boolean })
   );
 }
 
-function M3NavBar() {
-  const path = usePathname();
+function M3NavBar({ path }: { path: string }) {
   const aktiv = androidFaner.findIndex(n => n.match(path));
   return <FlytendeFaner faner={androidFaner} aktiv={aktiv < 0 && (path === '/new' || path.startsWith('/genre')) ? 0 : aktiv}
     velg={i => router.navigate(androidFaneSti(androidFaner[i].href) as never)} />;

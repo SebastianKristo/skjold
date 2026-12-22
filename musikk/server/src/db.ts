@@ -590,6 +590,11 @@ export class Db {
     const rows = this.sql.prepare('SELECT playlist_id, user_id FROM playlist_owners').all() as { playlist_id: string; user_id: number }[];
     return new Map(rows.map((r) => [r.playlist_id, r.user_id]));
   }
+  forgetPlaylist(playlistId: string) {
+    this.sql.prepare('DELETE FROM pending_adds WHERE playlist_id = ?').run(playlistId);
+    this.sql.prepare('DELETE FROM playlist_owners WHERE playlist_id = ?').run(playlistId);
+  }
+
   setPlaylistOwner(playlistId: string, userId: number) {
     this.sql.prepare('INSERT OR REPLACE INTO playlist_owners(playlist_id, user_id) VALUES(?, ?)').run(playlistId, userId);
   }

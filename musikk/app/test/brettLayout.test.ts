@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nettspillerLayout, miniSveip, podkastKort, koOvergang, podkastOmslag, panelRom, androidFaneSti, androidLayout, faneVisning, quickGrid } from '../src/brettLayout.ts';
+import { androidBakSpiller, nettspillerLayout, miniSveip, podkastKort, koOvergang, podkastOmslag, panelRom, androidFaneSti, androidLayout, faneVisning, quickGrid } from '../src/brettLayout.ts';
 
 test('Fold viser to kompakte rader på innsiden og 3 × 3 på fronten', () => {
   for (const [width, columns] of [[320, 3], [411, 3], [599, 3], [600, 4], [750, 5], [832, 6], [899, 6]] as const) {
@@ -121,5 +121,14 @@ test('Nettspilleren har plass til både omslag og kø med åpent eller lukket bi
       assert.ok(omslag >= 200 && omslag <= 490);
       assert.ok(2 * kant + mellom + ko + omslag <= bredde);
     }
+  }
+});
+
+test('Android beholder fanen under spilleren og oppdaterer ved reelle bytter', () => {
+  let side = '/';
+  for (const sti of ['/', '/library', '/podcasts', '/skjold', '/search', '/playlist/12']) {
+    side = androidBakSpiller(sti, side);
+    assert.equal(androidBakSpiller('/player', side), sti);
+    assert.equal(androidBakSpiller(sti, side), sti);
   }
 });

@@ -18,7 +18,7 @@ import { playingFromPlaylist, useResume } from '../../../../src/resume';
 
 export default function PlaylistScreen() {
   const sideMeny = useContext(AndroidTopBarVisible);
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, velg } = useLocalSearchParams<{ id: string; velg?: string }>();
   const q = useQuery(
     () =>
       api.playlist(id).then(
@@ -39,6 +39,7 @@ export default function PlaylistScreen() {
   return (
     <TrackListScreen
       back={Platform.OS !== 'web' && !sideMeny}
+      velgVedStart={velg === '1'}
       sortable
       loading={q.loading}
       error={q.error}

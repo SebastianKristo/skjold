@@ -630,6 +630,19 @@ describe('flere brukere', () => {
     expect(items.find((x) => x.title === 'Last Christmas')?.have).toBeUndefined();
   });
 
+  it('sletter bare en bekreftet spilleliste som tilhører brukeren', async () => {
+    const slett = (id: string, headers = auth()) => app.inject({
+      method: 'DELETE', url: '/api/playlists/' + encodeURIComponent(id), headers,
+    });
+    const antall = () => nd.calls.filter(c => c === 'GET /rest/deletePlaylist').length;
+    const før = antall();
+    expect((await slett('navidrome:pl-1', as(anneToken))).statusCode).toBe(404);
+    expect((await slett('navidrome:s-1')).statusCode).toBe(404);
+    expect(antall()).toBe(før);
+    expect((await slett('navidrome:pl-1')).statusCode).toBe(200);
+    expect(antall()).toBe(før + 1);
+  });
+
   it('spillelister er personlige, og kilder kan begrenses til enkelte brukere', async () => {
     const h = as(anneToken);
     // Spillelister fra før (uten eier) hører til admin.

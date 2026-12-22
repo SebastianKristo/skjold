@@ -61,6 +61,7 @@ export async function fakeNavidrome(user = 'seb', pass = 'hemmelig'): Promise<Fa
         return ok({ albumList2: { album: [{ id: 'al-1', name: 'Vol. 1', artist: 'Åse Wentzel & Thor Raymond', coverArt: 'al-1', songCount: 12, genre: 'Visesang', created: '2026-11-20T10:00:00Z' }] } });
       case 'getPlaylist':
         return ok({ playlist: { id: q.id, name: 'Musikk', songCount: 1, entry: [song('s-1', 'Min Hemmelighet', 'Åse Wentzel & Thor Raymond')] } });
+      case 'deletePlaylist':
       case 'updatePlaylist':
         return ok({});
       case 'createPlaylist':

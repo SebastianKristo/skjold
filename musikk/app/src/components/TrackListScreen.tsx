@@ -68,7 +68,7 @@ function sortTracks(list: Track[], key: SortKey): Track[] {
  * (fire omslag i rute for spillelister), tittel, eier, varighet, handlinger og en stor avspillingsknapp.
  */
 export function TrackListScreen({
-  back = true, loading, error, onRetry, coverId, seed, kicker, title, subtitle, owner, ownerOnPress, ownerCoverId, sourceId, tracks: rawTracks, numbered, extra, footer, round, mosaic, year, offlineInfo, offlineNote, onPlay, sortable,
+  velgVedStart = false, back = true, loading, error, onRetry, coverId, seed, kicker, title, subtitle, owner, ownerOnPress, ownerCoverId, sourceId, tracks: rawTracks, numbered, extra, footer, round, mosaic, year, offlineInfo, offlineNote, onPlay, sortable,
 }: {
   back?: boolean;
   loading: boolean;
@@ -85,6 +85,7 @@ export function TrackListScreen({
   /** Bilde av artisten ved navnet (ellers forbokstaven). */
   ownerCoverId?: string;
   sourceId?: string;
+  velgVedStart?: boolean;
   tracks?: Track[];
   numbered?: boolean;
   extra?: ReactNode;
@@ -157,7 +158,7 @@ export function TrackListScreen({
   const covers = mosaic ? [...new Set((tracks ?? []).map((t) => t.coverId).filter(Boolean))].slice(0, 4) as string[] : [];
   const playingHere = Boolean(currentId && tracks?.some((t) => t.id === currentId)) && isPlaying;
   // Velg sanger (huk av enkelte eller alle) for å legge dem i en spilleliste eller i køen.
-  const [selecting, setSelecting] = useState(false);
+  const [selecting, setSelecting] = useState(velgVedStart);
   // Radene toner inn bare når lista kommer første gang (ikke ved valg av sanger eller nye tegninger senere).
   const kom = useRef(0);
   if (tracks && !kom.current) kom.current = Date.now();
