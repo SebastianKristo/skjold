@@ -27,7 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.UnfoldMore
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -353,13 +353,14 @@ fun FormLinkRow(title: String, onClick: () -> Unit, icon: ImageVector? = null, v
 
 /** iOS `Toggle`: Material 3-bryter med hake i tommelen. */
 @Composable
-fun FormSwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, subtitle: String? = null, enabled: Boolean = true) {
+fun FormSwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, subtitle: String? = null, enabled: Boolean = true, icon: ImageVector? = null) {
     FormRow(
         modifier = Modifier.semantics { role = Role.Switch },
         onClick = { onChange(!checked) },
         enabled = enabled,
         contentPadding = PaddingValues(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
     ) {
+        RowIcon(icon, Skj.colors.label)
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = Skj.colors.label)
             subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Skj.colors.secondaryLabel) }
@@ -395,7 +396,7 @@ fun <T> FormPickerRow(title: String, options: List<Pair<T, String>>, selected: T
     var open by remember { mutableStateOf(false) }
     val label = options.firstOrNull { it.first == selected }?.second ?: "–"
     FormRow(onClick = { open = true }) {
-        RowIcon(icon, Skj.colors.accent)
+        RowIcon(icon, Skj.colors.label)
         Text(title, style = MaterialTheme.typography.bodyLarge, color = Skj.colors.label, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
         Box {
@@ -406,9 +407,9 @@ fun <T> FormPickerRow(title: String, options: List<Pair<T, String>>, selected: T
                     color = Skj.colors.secondaryLabel,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 200.dp),
+                    modifier = Modifier.widthIn(max = if (icon == null) 200.dp else 132.dp),
                 )
-                Icon(Icons.Rounded.UnfoldMore, null, tint = Skj.colors.secondaryLabel, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.KeyboardArrowDown, null, tint = Skj.colors.secondaryLabel, modifier = Modifier.size(18.dp))
             }
             SkjoldMenu(expanded = open, onDismiss = { open = false }) {
                 options.forEach { (value, text) ->
