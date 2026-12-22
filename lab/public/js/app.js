@@ -29,7 +29,7 @@ import { initNavEdit, startNavEdit } from './nav-rediger.js'; // prompt 57: hold
 import { bindAvkortet } from './ui/avkortet.js'; // hele teksten som tooltip når den er kuttet med «…» (Sporing og Media, E-B13)
 import { pageCss } from './lib/page-css.js';
 import { erKalenderHash, tilDedikert, dedikertUrl } from './kalender-adresse.js'; // Kalender åpnes på /kalender/, ikke som lag i Skjoldlab
-import { loadModuler, aliasTil, viewOf, navKeyOf, tittel, subtabs } from './moduler.js'; // Fase 6: modullisten (GET /api/moduler)
+import { liste, harModul, loadModuler, aliasTil, viewOf, navKeyOf, tittel, subtabs } from './moduler.js'; // Fase 6: modullisten (GET /api/moduler)
 // Prompt 76 (SKJWEB): Skjold Lab (#/skjold) – skallet tegnes her, selve modulen (skjold.js) lastes ved behov.
 // M5: stilarket hentes samtidig med modulen (ikke først når skjold.js er lastet), og det tomme skallet har plassen sin fra layout.css.
 const renderSkjold76 = () => { pageCss('skjold'); return '<section class="sk76" id="sk76" aria-label="Verksted" aria-busy="true"></section>'; };
@@ -37,7 +37,9 @@ const renderSkjold76 = () => { pageCss('skjold'); return '<section class="sk76" 
 // Fase 3 (B §3 P1): rutemodulene lastes når ruten åpnes (import()), ikke alle ved oppstart. Før lastet hver rute ca. 180 moduler.
 // Skallet (topplinje, meny, søk, Glimt-feltet, temaer, innstillingsinngangen) er fortsatt statisk importert over.
 // MODS: modulnøkkel → lasting. ROUTES: rute → [modulnøkkel eller null, tegnefunksjon(modul)].
+const deltLab = () => !KAL_APP && liste().deltLab;
 const MODS = {
+  bibel: () => import('./lab-bibel.js'),
   dash: () => Promise.all([import('./dash.js'), import('./dash-edit.js')]).then(([d, e]) => ({ ...d, mountDash: e.mountDash, startEdit: e.startEdit })),
   studie: () => import('./study-page.js'), // prompt 44: nytt Studie-design
   rom: () => import('./space.js'),
@@ -65,7 +67,7 @@ const KAL_TABS = ['filter', 'fane']; // Kalender: Alle · Familie · Bursdager �
 // Nøklene er visningene på web (body[data-route]); adressen oversettes til dem i moduler.js (viewOf): #/oversikt → dash,
 // #/kalender/bursdager → bursdager, #/kalender/familie → familiekalender, #/reise/kart → kart. Gamle adresser (#/dash, #/huskeliste,
 // #/bursdager, #/familiekalender, #/kart …) videresendes etter aliasene i modullisten (aliasTil).
-const ROUTES = { dash: ['dash', r0], studie: ['studie', r0], rom: ['rom', r0], hjem: ['hjem', r0], matplan: ['matplan', r0], sporing: ['sporing', r0], familie: ['familie', r0], gjoremal: ['tasks', r0], vaer: ['vaer', r0], bursdager: ['bursdager', (m) => subtabs('kalender', 'bursdager', KAL_TABS) + m.render()], kalender: ['kalender', r0], chat: ['chat', r0], media: ['media', r0], reise: ['reise', r0], kart: ['reise', (m) => m.kartTabs() + renderKart()], familiekalender: [null, () => subtabs('kalender', 'familie', KAL_TABS) + renderFam51()], familieplan: ['familieplan', (m) => subtabs('kalender', 'familieplan', KAL_TABS) + m.render()], booking: ['booking', (m) => subtabs('kalender', 'booking', KAL_TABS) + m.render()], mediakveld: [null, renderMedia51], skjold: [null, renderSkjold76], domener: ['domener', r0], helse: ['helse', r0], nettverk: ['net', r0], mer: ['net', (m) => m.renderMore()] };
+const ROUTES = { bibel: ['bibel', r0], dash: ['dash', r0], studie: ['studie', r0], rom: ['rom', r0], hjem: ['hjem', r0], matplan: ['matplan', r0], sporing: ['sporing', r0], familie: ['familie', r0], gjoremal: ['tasks', r0], vaer: ['vaer', r0], bursdager: ['bursdager', (m) => subtabs('kalender', 'bursdager', KAL_TABS) + m.render()], kalender: ['kalender', r0], chat: ['chat', r0], media: ['media', r0], reise: ['reise', r0], kart: ['reise', (m) => m.kartTabs() + renderKart()], familiekalender: [null, () => subtabs('kalender', 'familie', KAL_TABS) + renderFam51()], familieplan: ['familieplan', (m) => subtabs('kalender', 'familieplan', KAL_TABS) + m.render()], booking: ['booking', (m) => subtabs('kalender', 'booking', KAL_TABS) + m.render()], mediakveld: [null, renderMedia51], skjold: [null, renderSkjold76], domener: ['domener', r0], helse: ['helse', r0], nettverk: ['net', r0], mer: ['net', (m) => m.renderMore()] };
 const mods = {}, loading = {};
 function loadMod(k) {
   if (!k || mods[k]) return Promise.resolve(mods[k]);
@@ -101,7 +103,11 @@ function current() {
   if (to) history.replaceState(history.state, '', `${location.pathname}${location.search}${to}`);
   // Undersider i adressen (#/kalender/dag/2026-10-21) hører til visningen for første ledd (moduler.js viewOf).
   const r = viewOf(location.hash);
-  if (r === 'mer' && !isMobile()) return 'nettverk';
+  if (deltLab() && r !== 'mer' && !(harModul(navKeyOf(r)) && (ROUTES[r] || r === 'nyheter'))) {
+    if (!settingsOwnsHash()) history.replaceState(history.state, '', '#/skjold');
+    return 'skjold';
+  }
+  if (r === 'mer' && !isMobile() && !deltLab()) return 'nettverk';
   if (r === 'nyheter') return 'nyheter';
   return ROUTES[r] ? r : 'dash';
 }
@@ -110,7 +116,7 @@ function current() {
 function tilKalender() {
   if (KAL_APP) return false;
   const h = aliasTil(location.hash) ?? location.hash;
-  if (!erKalenderHash(h) || !tilDedikert()) return false;
+  if (!erKalenderHash(h) || (!deltLab() && !tilDedikert())) return false;
   location.replace(dedikertUrl(h));
   return true;
 }
@@ -122,7 +128,12 @@ function renderRoute() {
   if (tilKalender()) return;
   let next = current();
   // Nyheter (Q10) er et ark over siden: #/nyheter åpner leseren over Oversikt.
-  if (next === 'nyheter') { history.replaceState(history.state, '', `${location.pathname}${location.search}#/oversikt`); openNewsReader(); next = 'dash'; if (route === 'dash') return; }
+  if (next === 'nyheter') {
+    next = deltLab() ? 'skjold' : 'dash';
+    history.replaceState(history.state, '', deltLab() ? '#/skjold' : '#/oversikt');
+    openNewsReader();
+    if (route === next) return;
+  }
   const seq = ++renderSeq;
   const [mk, draw] = ROUTES[next];
   // Modulen er ikke lastet ennå: siden som vises blir stående til den er klar (lokalt noen få ms).
@@ -157,6 +168,7 @@ function renderRoute() {
   afterPageAddons(route, view);
   afterMedfam51(route, view); // prompt 51 (MEDFAM51)
   after52(route, view); // oppstart og sideanimasjon (startup.js)
+  if (route === 'bibel') mods.bibel.mount(view);
   if (route === 'skjold') import('./skjold.js').then((m) => m.mount(view)).catch((e) => console.warn('skjold76', e)); // prompt 76
   // Fanen som markeres: modulen visningen hører til (bursdager → kalender). På mobil er alt som ikke står i bunnmenyen under «Mer».
   const mk2 = navKeyOf(route);
@@ -293,9 +305,14 @@ function bindShell() {
 }
 
 async function main() {
-  loadMod(ROUTES[current()]?.[0]).catch(() => {}); // rutemodulen lastes mens oppstartsdataene hentes
+  if (KAL_APP) loadMod('kalender').catch(() => {}); // rutemodulen lastes mens oppstartsdataene hentes
   const [me, ui, , , lay44] = await Promise.all([api('/state'), api('/ui').catch(() => uiDefaults()), loadHlTheme(), loadAppIdentity(), api('/me/layout').catch(() => null), loadModuler(api)]);
   store.me = me;
+  if (deltLab()) {
+    const logo = document.querySelector('header .logo');
+    if (logo) { logo.href = '#/skjold'; logo.setAttribute('aria-label', 'Til Verksted'); }
+    document.getElementById('wx-pill')?.style.setProperty('display', 'none', 'important');
+  }
   noteUser(me?.me?.id); // kontobytte: tøm den forrige brukerens cacher
   store.me.ui = { ...uiDefaults(), ...ui };
   await initI18n(me?.me?.language ?? me?.language ?? me?.settings?.language);
@@ -339,16 +356,18 @@ async function main() {
   // er ledig, så dashbordet er klart når man går dit. Vær (topplinjen) og skole (Kalender, Studie, Dashboard) hentes alltid.
   const onDash = () => route === 'dash', onNet = () => route === 'nettverk' || route === 'mer';
   const every = (key, ms, visible, path) => poll(() => load(key, path), ms, visible ? { visible, first: 'idle' } : { first: 'now' });
-  every('ruter', 30_000, () => route === 'dash' || route === 'reise'); // avgangene vises på Oversikt og i Reise
-  every('weather', 15 * 60_000);
-  every('school', 15 * 60_000);
-  every('trading', 60_000, onDash);
-  every('energy', 60_000, onDash);
-  every('health', 60_000, onNet);
-  every('upcoming', 10 * 60_000, onDash);
-  every('news', 5 * 60_000, onDash);
-  every('finans', 5 * 60_000, onDash, '/../finans/api/summary');
-  study.loadStudy();
+  if (!deltLab()) {
+    every('ruter', 30_000, () => route === 'dash' || route === 'reise'); // avgangene vises på Oversikt og i Reise
+    every('weather', 15 * 60_000);
+    every('school', 15 * 60_000);
+    every('trading', 60_000, onDash);
+    every('energy', 60_000, onDash);
+    every('health', 60_000, onNet);
+    every('upcoming', 10 * 60_000, onDash);
+    every('news', 5 * 60_000, onDash);
+    every('finans', 5 * 60_000, onDash, '/../finans/api/summary');
+    study.loadStudy();
+  }
 
   on('weather', () => { weatherPill(); if (bgState().type === 'weather') { applyBackground(); paintPhoto(); } });
   on('route', renderRoute);

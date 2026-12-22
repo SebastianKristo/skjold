@@ -30,3 +30,23 @@ export function tjenesteRuter(app = rolle, flyttet = adresser) {
     return c.notFound();
   };
 }
+
+// Den delte installasjonen beholder lokale moduler og bruker de to videresendingene.
+// Filtrer først etter vanlig tilgangskontroll. Innstillinger og lagrede data beholdes.
+export function labMeny(liste, flyttet = adresser) {
+  if (!flyttet.kalender || !flyttet.finans) return liste;
+  const rekkefolge = ['skjold', 'nyheter', 'media', 'bibel', 'sporing', 'gjoremal', 'kalender', 'finans'];
+  const moduler = rekkefolge.map(id => liste.moduler.find(m => m.id === id)).filter(Boolean)
+    .map(m => m.id === 'bibel' ? { ...m, rute: '#/bibel', aliaser: [] } : m);
+  const toppmeny = moduler.map(m => m.id);
+  return { ...liste, deltLab: true, moduler, toppmeny,
+    bunnmeny: ['skjold', 'kalender', 'finans'].filter(id => toppmeny.includes(id)),
+    grupper: liste.grupper.filter(g => moduler.some(m => m.gruppe === g.id)) };
+}
+
+// Den gamle standardmenyen skal heller ikke vises mens klienten henter tilgangene.
+export function labSkall(html, flyttet = adresser) {
+  if (!flyttet.kalender || !flyttet.finans) return html;
+  return html.replace(/(<nav class="(?:pillnav|bottomnav)"[^>]*>)[\s\S]*?<\/nav>/g, '$1</nav>')
+    .replace('href="#/oversikt" aria-label="Til Oversikt"', 'href="#/skjold" aria-label="Til Verksted"');
+}
