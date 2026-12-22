@@ -20,6 +20,16 @@ function publicImage(url) {
   } catch { return false; }
 }
 
+// Lagre adressen til filen som faktisk kan vises, også ved senere åpning av chatten.
+async function bestFile(hit, urls, load, signal) {
+  for (const image of new Set(urls.filter(safeHttps))) {
+    if (signal?.aborted) break;
+    const candidate = { ...hit, image };
+    if (await load(candidate, signal)) return candidate;
+  }
+  return null;
+}
+
 function logoHit(motif) {
   const name = normalize(motif);
   const item = registry().items.find(it => [it.navn, ...(it.alias ?? [])].some(a => normalize(a) === name) && it.kilde !== 'bokstav' && filePath(it.id));
@@ -59,7 +69,7 @@ async function contestPhoto(origin, year, name, fetcher, signal) {
       const photo = card.match(/background:\s*url\('(\/getmedia\/[\w()-]+\/[\w().%-]+)\?/i)?.[1];
       if (!author || !photo || !path.startsWith('/collection/photo-contest/' + year + '/')) continue;
       entries.set(author.toLowerCase(), { title: 'Foto av ' + author, url: origin + path,
-        image: origin + photo + '?maxsidesize=1000&resizemode=force', source: 'World Press Photo ' + year });
+        image: origin + photo, source: 'World Press Photo ' + year });
     }
     if (fetcher === safeFetch73 && entries.size) contestCache.set(year, { entries, until: Date.now() + 3600_000 });
   }
@@ -88,13 +98,12 @@ async function commonsPhoto(motif, fetcher, signal, load) {
     for (const page of (await res.json()).query?.pages ?? []) {
       const info = page.imageinfo?.[0];
       const author = info?.extmetadata?.Artist?.value?.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
-      if (!author || author.toLowerCase() !== motif.toLowerCase() || !publicImage(info.thumburl)) continue;
+      if (!author || author.toLowerCase() !== motif.toLowerCase() || !publicImage(info.url) && !publicImage(info.thumburl)) continue;
       if (!/^File:.+\.(?:jpe?g|png|webp|tiff?)$/i.test(page.title)) continue;
-      const thumb = new URL(info.thumburl);
-      thumb.search = '';
-      const hit = { title: 'Foto av ' + author, image: thumb.href, source: 'Wikimedia Commons',
+      const hit = { title: 'Foto av ' + author, source: 'Wikimedia Commons',
         url: 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(page.title.slice(5)) };
-      if (await load(hit, signal)) return hit;
+      const found = await bestFile(hit, [info.url, info.thumburl].filter(publicImage), load, signal);
+      if (found) return found;
       if (++attempts >= 3 || signal.aborted) return null;
     }
   }
@@ -112,11 +121,12 @@ async function openversePhoto(name, fetcher, signal, load) {
   }
   if (!res.ok) return null;
   const matches = (await res.json()).results.filter(x => x.creator?.trim().toLowerCase() === name.toLowerCase()
-    && safeHttps(x.foreign_landing_url) && safeHttps(x.thumbnail) && !x.mature);
+    && safeHttps(x.foreign_landing_url) && (safeHttps(x.url) || safeHttps(x.thumbnail)) && !x.mature);
   for (const x of matches.slice(0, 2)) {
-    const hit = { title: 'Foto av ' + x.creator, image: x.thumbnail, url: x.foreign_landing_url,
+    const hit = { title: 'Foto av ' + x.creator, url: x.foreign_landing_url,
       source: ['Openverse', x.source, x.license, x.license_version].filter(Boolean).join(' · ') };
-    if (await load(hit, signal)) return hit;
+    const found = await bestFile(hit, [x.url, x.thumbnail], load, signal);
+    if (found) return found;
   }
   return null;
 }
@@ -153,16 +163,17 @@ export async function findPublicImage(user, request, { fetcher = safeFetch73, si
   if (!logo) {
     for (const lang of ['no', 'en']) {
       try {
-        const params = new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', generator: 'search', gsrsearch: motif, gsrlimit: '1', prop: 'pageimages|info', inprop: 'url', piprop: 'thumbnail|name', pithumbsize: '1000' });
+        const params = new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', generator: 'search', gsrsearch: motif, gsrlimit: '1', prop: 'pageimages|info', inprop: 'url', piprop: 'original|thumbnail|name', pithumbsize: '1000' });
         const res = await fetcher('https://' + lang + '.wikipedia.org/w/api.php?' + params, { headers: { 'User-Agent': UA77, Accept: 'application/json' }, redirect: 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(5000)]) : AbortSignal.timeout(5000) });
         if (!res.ok) continue;
         const page = (await res.json()).query?.pages?.[0];
-        if (!page?.pageimage || !publicImage(page.thumbnail?.source) || !wikiHost.test(new URL(page.fullurl).hostname)) continue;
+        if (!page?.pageimage || (!publicImage(page.original?.source) && !publicImage(page.thumbnail?.source)) || !wikiHost.test(new URL(page.fullurl).hostname)) continue;
         const words = normalize(motif).split(' ').filter(w => w.length > 2 && !['the', 'det', 'den'].includes(w));
         const names = normalize(page.title + ' ' + page.pageimage);
         if (!words.length || !words.every(w => names.includes(w) || (w.length > 4 && names.includes(w.replace(/(?:ene|en|et|a)$/, ''))))) continue;
-        const thumb = new URL(page.thumbnail.source); thumb.search = '';
-        return { title: page.title, url: 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(page.pageimage), image: thumb.href, source: 'Wikimedia Commons' };
+        const hit = { title: page.title, url: 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(page.pageimage), source: 'Wikimedia Commons' };
+        const found = await bestFile(hit, [page.original?.source, page.thumbnail?.source].filter(publicImage), load, signal);
+        if (found) return found;
       } catch { /* Prøv neste kilde. */ }
     }
   }
@@ -171,15 +182,15 @@ export async function findPublicImage(user, request, { fetcher = safeFetch73, si
   for (const item of (result.items ?? []).slice(0, 3)) {
     const candidate = openId77(item.id, user);
     if (!candidate || !safeHttps(candidate.url)) continue;
-    const thumbnail = safeHttps(candidate.thumb) ? candidate.thumb : candidate.url;
     let source = candidate.page;
     if (!safeHttps(source) && publicImage(candidate.url)) {
       const filename = decodeURIComponent(new URL(candidate.url).pathname.split('/').pop());
       source = 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(filename);
     }
     if (!safeHttps(source)) continue;
-    const hit = { title: item.title, url: source, image: thumbnail, source: item.source };
-    if (await loadPublicImage(hit)) return hit;
+    const hit = { title: item.title, url: source, source: item.source };
+    const found = await bestFile(hit, [candidate.url, candidate.thumb], load, signal);
+    if (found) return found;
   }
   return null;
 }
@@ -192,7 +203,12 @@ export async function loadPublicImage(hit, signal) {
   const result = await fetchPublicImage(hit, signal);
   if (result) {
     imageCache.set(key, { ...result, at: Date.now() });
-    if (imageCache.size > 12) imageCache.delete(imageCache.keys().next().value);
+    let bytes = [...imageCache.values()].reduce((n, item) => n + item.bytes.length, 0);
+    for (const [id, item] of imageCache) {
+      if (imageCache.size <= 12 && bytes <= 48 * 1024 * 1024) break;
+      bytes -= item.bytes.length;
+      imageCache.delete(id);
+    }
   }
   return result;
 }
@@ -208,7 +224,7 @@ async function fetchPublicImage(hit, signal) {
     const headers = { 'User-Agent': UA77 };
     // Openverse svarer 406 på Accept med bare bildetyper. Kontroller fortsatt MIME og filsignatur.
     if (new URL(hit.image).hostname === 'api.openverse.org') headers.Accept = '*/*';
-    const r = await guardedGet73(hit.image, { kind: 'img', signal, maxBytes: 4 * 1024 * 1024, headers });
+    const r = await guardedGet73(hit.image, { kind: 'img', signal, maxBytes: 10 * 1024 * 1024, headers });
     const type = sniffImage50(r.buf);
     return ['image/png', 'image/jpeg', 'image/webp'].includes(type) ? { bytes: r.buf, type } : null;
   } catch { return null; }

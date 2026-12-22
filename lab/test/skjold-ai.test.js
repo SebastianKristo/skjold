@@ -481,3 +481,16 @@ test('Rydd opp: all:true, én jobb om gangen, feil uten modell stopper jobben, a
   assert.equal((await waitJob(s1.body.jobId)).state, 'cancelled');
   AI._setAi77(null);
 });
+
+test('Glimt henter SearXNG-originalen før miniatyren', async () => {
+  const { findPublicImage } = await import('../server/ai/chat/image-search.js');
+  updateConfig({ searxng_url: 'http://searx.test' });
+  searx = 'ok';
+  const seen = [];
+  const hit = await findPublicImage('per', { motif: 'ESP32' }, {
+    fetcher: async () => new Response(null, { status: 404 }),
+    load: async h => { seen.push(h.image); return true; }
+  });
+  assert.deepEqual(seen, ['https://img.example.com/esp32.jpg']);
+  assert.equal(hit.image, seen[0]);
+});
