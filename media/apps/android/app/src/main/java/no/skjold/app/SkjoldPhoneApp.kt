@@ -8,6 +8,7 @@ class SkjoldPhoneApp : SkjoldApplication() {
 
     override fun onCreate() {
         super.onCreate()
+        WidgetStore.start()
         // Chromecast (Default Media Receiver): CastContext + CastPlayer; null without Google Play Services.
         CastController.get(this)
     }

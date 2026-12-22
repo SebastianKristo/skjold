@@ -1,0 +1,8 @@
+<resources>
+    <color name="widget_pixel">#FFF0ED</color>
+    <color name="widget_ink">#281715</color>
+    <color name="widget_sub">#694A46</color>
+    <color name="widget_accent">#984538</color>
+    <color name="widget_on">#FFFFFF</color>
+    <color name="widget_galaxy">#FAFAFC</color>
+</resources>

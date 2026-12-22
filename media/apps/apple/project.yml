@@ -72,7 +72,9 @@ targets:
         basedOnDependencyAnalysis: false
         script: |
           if [ "${ACTION}" = "install" ] || [ "${CONFIGURATION}" = "Release" ]; then
-            BUILD_NUMBER="$(date -u +%y%m%d.%H%M%S)"
+            # Utvidelsen signeres først. Bruk samme byggnummer i begge pakkene.
+            set -e
+            BUILD_NUMBER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "${BUILT_PRODUCTS_DIR}/MediaWidgets.appex/Info.plist")"
             /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${BUILD_NUMBER}" "${TARGET_BUILD_DIR}/${INFOPLIST_PATH}"
             echo "Byggnummer: ${BUILD_NUMBER}"
           fi
@@ -87,6 +89,8 @@ targets:
       - path: Resources/Fonts
         type: folder
     dependencies:
+      - target: MediaWidgets
+        embed: true
       - package: GoogleCast
     settings:
       base:
@@ -105,6 +109,7 @@ targets:
     entitlements:
       path: Generated/SkjoldiOS.entitlements
       properties:
+        com.apple.security.application-groups: [group.no.kristo.skjold.media.widgets]
         keychain-access-groups:
           - $(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)
           - $(AppIdentifierPrefix)no.kristo.skjold.installasjon
@@ -269,3 +274,36 @@ targets:
             CFBundleURLSchemes: [skjold, skjoldmedia]
         ATSApplicationFontsPath: Fonts
     scheme: {}
+
+  MediaWidgets:
+    type: app-extension
+    postBuildScripts:
+      - name: Automatisk byggnummer
+        basedOnDependencyAnalysis: false
+        script: |
+          if [ "${ACTION}" = "install" ] || [ "${CONFIGURATION}" = "Release" ]; then
+            BUILD_NUMBER="$(date -u +%y%m%d.%H%M%S)"
+            /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${BUILD_NUMBER}" "${TARGET_BUILD_DIR}/${INFOPLIST_PATH}"
+            echo "Byggnummer: ${BUILD_NUMBER}"
+          fi
+    platform: iOS
+    sources:
+      - Widgets
+      - Shared/Models/WidgetSnapshot.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(SKJOLD_BUNDLE_PREFIX).app.widgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+    entitlements:
+      path: Generated/MediaWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.no.kristo.skjold.media.widgets]
+    info:
+      path: Generated/MediaWidgets.plist
+      properties:
+        CFBundleDisplayName: Skjold Media
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension

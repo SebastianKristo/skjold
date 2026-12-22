@@ -96,6 +96,13 @@ final class AppModel {
     /// Lokal forbindelse: adressene til serveren og den som brukes nå (Networking/ServerRoutes.swift).
     let routes = ServerRoutes()
     private(set) var progressQueue = ProgressQueue()
+    #if os(iOS)
+    var widgetCalendarDay: Date?
+    var widgetOwner: String? {
+        guard phase == .ready, let user, let token, let serverURL else { return nil }
+        return fingerprint(serverInfo?.serverId ?? serverURL.absoluteString, user.id, token)
+    }
+    #endif
     private var offlineOwner = "guest"
     private func fingerprint(_ parts: String...) -> String {
         let text = parts.map { "\($0.utf8.count):" + $0 }.joined()
