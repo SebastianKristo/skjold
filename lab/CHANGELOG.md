@@ -2,7 +2,7 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
-## [5.10.74] – 23.12.2026 · Bilder fra Openverse
+## [5.10.74] – 22.12.2026 · Bilder fra Openverse
 - Glimt kan hente forhåndsvisninger når Openverse avviser standardforespørselen med HTTP 406.
 
 ## [5.10.73] – 22.12.2026 · Bildesøk på nett
