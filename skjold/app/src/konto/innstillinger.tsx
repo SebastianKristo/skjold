@@ -31,6 +31,7 @@ export const SERVERTYPER: Record<string, { navn: string; logo: string }> = {
   'skjold-kontor': { navn: 'Skjold Kontor', logo: 'kontor' }, 'skjold-skriv': { navn: 'Skjold Skriv', logo: 'skriv' },
   'skjold-notat': { navn: 'Skjold Notat', logo: 'notat' }, 'skjold-stack': { navn: 'Skjold Stack', logo: 'stack' },
   'skjold-backup': { navn: 'Skjold Backup', logo: 'backup' }, 'skjold-lab': { navn: 'Skjold Lab', logo: 'lab' },
+  'skjold-finans': { navn: 'Skjold Finans', logo: 'finans' },
   'skjold-kalender': { navn: 'Skjold Kalender', logo: 'kalender' }, 'skjold-glimt': { navn: 'Skjold Glimt', logo: 'glimt' },
   'skjold-torden': { navn: 'Skjold Torden', logo: 'torden' }, 'skjold-huske': { navn: 'Skjold Huske', logo: 'huske' },
 };
@@ -41,7 +42,7 @@ const rekke = (k: string) => { const i = SERVERREKKE.indexOf(k); return i < 0 ? 
 const GRUPPER: [string, string[]][] = [
   ['Medier', ['skjold-media', 'skjold-musikk', 'skjold-bilder']],
   ['Filer og dokumenter', ['skjold-drive', 'skjold-kontor', 'skjold-skriv', 'skjold-notat']],
-  ['Hjem og homelab', ['skjold-stack', 'skjold-lab', 'skjold-kalender']],
+  ['Hjem og homelab', ['skjold-stack', 'skjold-lab', 'skjold-kalender', 'skjold-finans']],
   ['KI', ['skjold-glimt']],
   ['Vær', ['skjold-torden']],
   ['Påminnelser', ['skjold-huske']],

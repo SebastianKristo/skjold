@@ -1016,6 +1016,9 @@ async function qrApi(req, env, url, ctx) {
   if (rolle.sperret || !mobil.finnes || !mobil.bekreftet) return qrUtlopt();
   // Den nye enheten følger de vanlige kravene til totrinn, som ved passord.
   const okt = await hentOkt(req, env, epost, rolle, ctx);
+  // En QR-godkjenning fra en sterkt bekreftet mobil kan brukes til tjenesteinnlogging.
+  // Kontoens eget krav om et ekstra trinn på den nye enheten gjelder fortsatt.
+  if (mobil.sterk && okt.bekreftet && !rolle.tofa) await oktBekreftet(env, epost, okt, "qr med bekreftet enhet");
   const svar = json({ ok: true, tofa: !okt.bekreftet });
   svar.headers.append("set-cookie", okt.cookie || await oktCookie(env, epost, okt.sid));
   svar.headers.append("set-cookie", await idCookie(env, epost, okt.sid));
@@ -2917,7 +2920,7 @@ Konto.prototype.okt = async function (sti, b) {
     // Glidende utløp: en økt som ikke er brukt på OKT_UBRUKT_DAGER, slettes (cookien virker til OKT_DAGER bare når den brukes)
     if (naa - o.sist > OKT_UBRUKT_DAGER * 86400) { delete okter[b.sid]; await lagre(); return json({ finnes: false, utlopt: true }); }
     if (naa - o.sist > 300) { o.sist = naa; await lagre(); }
-    return json({ finnes: true, bekreftet: !!o.bekreftet, fersk: o.fersk || o.opprettet || 0 });
+    return json({ finnes: true, bekreftet: !!o.bekreftet, sterk: !!o.bekreftet && ["universell passkey","passkey","kode","godkjent fra en annen enhet","qr med bekreftet enhet"].includes(o.metode), fersk: o.fersk || o.opprettet || 0 });
   }
   // Bekreftet (passkey eller kode): økten er også fersk, så viktige endringer kan gjøres de neste FERSK_SEK sekundene
   if (sti === "/bekreft") { if (okter[b.sid]) { okter[b.sid].bekreftet = true; okter[b.sid].metode = String(b.metode || ""); okter[b.sid].fersk = naa; await lagre(); } return json({ ok: true }); }
@@ -4614,6 +4617,17 @@ async function oidcAuthorize(req, env, url, iss, ctx) {
     return medOkt(html(innSide({ soknad: kreverGodkjenning(env), tittel: "Bekreft at det er deg", merke: "LOGG INN MED SKJOLD", tjeneste: k.navn, neste: herfra, auto: passkeyHint, epostLenke: "",
       tekst: `Kontoen din har totrinnsbekreftelse. Bekreft innloggingen først, så fortsetter du til «${esc(k.navn)}». <a style="color:#f0c46a" href="/konto/?neste=${esc(encodeURIComponent(herfra))}">Andre måter</a>` })));
   }
+  // Krev eksplisitt godkjenning når tjenesten ber om det. En ordinær økt
+  // uten totrinn er ikke tilstrekkelig selv om kontoen kan åpne oversikten.
+  const sterk = q.get("acr_values") === "urn:skjold:bekreftet";
+  if (sterk) {
+    const bevis = await (await intern(kontoStub(env, epost), "/okt/sjekk", {sid: okt.sid})).json();
+    if (!bevis.sterk) {
+      if (stille) return medOkt(tilbake(redirect, {error:"interaction_required", state, iss}));
+      return medOkt(html(innSide({soknad: false, tittel: "Bekreft at det er deg", tjeneste: k.navn,
+        neste: herfra, start: innValg(q), tekst: "Bruk passkey eller godkjenn med QR-kode fra en bekreftet enhet."}), 200));
+    }
+  }
   // skjold.godkjenn («Er det deg?» og koble servere) er nesten like mye som kontoen selv. Bare apper kontoen registrerte,
   // Skjold Lab sine egne, og innloggingen til servere kontoen eier eller er medlem av, kan få det. Andre apper logger inn
   // som vanlig, men uten scopet (ingen refresh_token, /oauth/app svarer insufficient_scope).
@@ -4670,7 +4684,7 @@ ${tillit === "fremmed" ? `<div class="feil" role="note">ⓘ <span>Appen er laget
   const naa = Math.floor(Date.now() / 1000);
   // sid i id_token (per app og Skjold-økt) og en oppføring per innlogging, så utlogging kan nå appene (front- og back-channel)
   const rpsid = await rpSid(env, okt.sid, klientId);
-  await intern(reg, "/oidc/kode-ny", { kode, data: { klient: klientId, epost, redirect, challenge, nonce, scopes, sid: okt.sid, rpsid, auth_time: naa, exp: naa + OIDC_KODE_SEK } });
+  await intern(reg, "/oidc/kode-ny", { kode, data: { klient: klientId, epost, redirect, challenge, nonce, scopes, sterk, sid: okt.sid, rpsid, auth_time: naa, exp: naa + OIDC_KODE_SEK } });
   await intern(reg, "/oidc/innlogging-ny", { epost, okt: okt.sid, klient: klientId, sid: rpsid });
   await logg(env, "oidc_innlogging", epost, { ...kilde(req), tekst: k.navn });
   if (q.get("finn_drive") === "1" && FINN_APPER.has(redirect) && k.server) {
@@ -4720,7 +4734,7 @@ async function oidcToken(req, env, iss) {
     await intern(reg, "/oidc/oppsett", { epost: d.epost, okt: d.sid, klient: id, sid: d.rpsid });
   }
   const claims = await oidcClaims(env, d.epost, sub, iss, d.scopes, k);
-  const id_token = await jwtLag(env, { iss, aud: id, iat: naa, exp: naa + OIDC_TOKEN_SEK, auth_time: d.auth_time, ...(d.nonce ? { nonce: d.nonce } : {}), ...(d.rpsid ? { sid: d.rpsid } : {}), ...claims });
+  const id_token = await jwtLag(env, { iss, aud: id, iat: naa, exp: naa + OIDC_TOKEN_SEK, auth_time: d.auth_time, ...(d.sterk ? {acr:"urn:skjold:bekreftet"} : {}), ...(d.nonce ? { nonce: d.nonce } : {}), ...(d.rpsid ? { sid: d.rpsid } : {}), ...claims });
   // skjold.godkjenn: en ny «familie» av refresh_tokens for denne innloggingen (fid), knyttet til Skjold-økten den kom fra
   let fid = "", refresh_token = "";
   if (d.scopes.includes(OIDC_GODKJENN)) {
@@ -5325,7 +5339,7 @@ const SERVERTYPER = { "skjold-media": { navn: "Skjold Media", type: "medier" }, 
   "skjold-bilder": { navn: "Skjold Bilder", type: "bilder" }, "skjold-stack": { navn: "Skjold Stack", type: "homelab" },
   "skjold-drive": { navn: "Skjold Drive", type: "filer" }, "skjold-backup": { navn: "Skjold Backup", type: "backup" },
   "skjold-kontor": { navn: "Skjold Kontor", type: "dokumenter" }, "skjold-lab": { navn: "Skjold Lab", type: "homelab" },
-  "skjold-kalender": { navn: "Skjold Kalender", type: "kalender" }, "skjold-glimt": { navn: "Skjold Glimt", type: "ki" },
+  "skjold-kalender": { navn: "Skjold Kalender", type: "kalender" }, "skjold-finans": { navn: "Skjold Finans", type: "finans" }, "skjold-glimt": { navn: "Skjold Glimt", type: "ki" },
   "skjold-torden": { navn: "Skjold Torden", type: "vær" }, "skjold-huske": { navn: "Skjold Huske", type: "påminnelser" } };
 /** Navn og type for en tjeneste. En ny Skjold-tjeneste som ikke står i SERVERTYPER ennå (kind «skjold-<ord>»), får
  * produktnavnet «Skjold <Ord>» og typen «annet», så den vises som en Skjold-app i stedet for med kind. */
@@ -5483,7 +5497,7 @@ const koblingNavn = (d) => koblingServere(d).map((x) => x.name).join(" og ");
 const tilbyTunnel = (env, rolle, x) => tunnelPa(env) && !!rolle.valhalla && !!tunnelPrefiksFor(x.kind) && !(x.fjernValg && x.fjernValg.av);
 
 // navnene i Administrasjon for tjenester som ikke står i SERVERTYPER
-const TJENESTENAVN = { "skjold-lab": "Skjoldlab", "skjold-kalender": "Skjold Kalender", "skjold-drive": "Skjold Drive", "skjold-bilder": "Skjold Bilder", "skjold-glimt": "Skjold Glimt",
+const TJENESTENAVN = { "skjold-lab": "Skjoldlab", "skjold-kalender": "Skjold Kalender", "skjold-finans": "Skjold Finans", "skjold-drive": "Skjold Drive", "skjold-bilder": "Skjold Bilder", "skjold-glimt": "Skjold Glimt",
   "skjold-torden": "Skjold Torden", "skjold-huske": "Skjold Huske" };
 const SERVER_STILLE = 600;   // en server som ikke har sendt hjerteslag på 10 minutter, regnes som stille
 const vertAv = (u) => { try { return new URL(u).host; } catch { return ""; } };
@@ -6085,7 +6099,7 @@ const tunnelSone = (env) => String(env.MEDIA_TUNNEL_ZONE || env.PASSKEY_RP_ID ||
 /** Prefikset i adressen per tjeneste: media-<navn>, skriv-<navn> … Tjenester som ikke står her, får ikke tunnel. */
 const TUNNEL_PREFIKS = { "skjold-media": "media", "skjold-skriv": "skriv", "skjold-notat": "notat", "skjold-bilder": "bilder",
   "skjold-musikk": "musikk", "skjold-stack": "stack", "skjold-drive": "drive", "skjold-backup": "backup",
-  "skjold-kontor": "kontor", "skjold-lab": "lab", "skjold-kalender": "kalender", "skjold-glimt": "glimt",
+  "skjold-kontor": "kontor", "skjold-lab": "lab", "skjold-kalender": "kalender", "skjold-finans": "finans", "skjold-glimt": "glimt",
   "skjold-torden": "torden", "skjold-huske": "huske" };
 /** Prefikset for en tjeneste, eller "" når den ikke kan få tunnel. En ny Skjold-tjeneste som ikke står over ennå
  * (kind «skjold-<ord>»), får <ord> som prefiks (skjold-torden → torden), så lenge ordet ikke er reservert. Før falt
