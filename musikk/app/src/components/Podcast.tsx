@@ -7,12 +7,13 @@ import { Cover, T } from './ui';
 import { showMenu, type MenuAction } from './Menu';
 import { shareItem } from '../share';
 import { colors } from '../theme';
+import { toast } from '../toast';
 import { api } from '../api';
 import { go } from '../nav';
 import { player, usePlayer } from '../player';
 import { OFFLINE_SUPPORTED, offline } from '../offline';
 import { DownloadedMark } from './OfflineButton';
-import { episodeTrack, formatEpisodeDate, formatEpisodeLength, saveEpisodeProgress, useEpisodeProgress } from '../podcast';
+import { progressOf, episodeTrack, formatEpisodeDate, formatEpisodeLength, saveEpisodeProgress, useEpisodeProgress } from '../podcast';
 import type { PodcastEpisode, PodcastShow } from '../types';
 import { lagreEpisode } from './PodkastLagring';
 
@@ -20,8 +21,23 @@ export const podcastPath = (feedUrl: string) => `/podcast/${encodeURIComponent(f
 
 /** Kvadratisk podkastkort: bilde, navn og hvem som lager den. */
 export function ShowCard({ show, size }: { show: PodcastShow; size: number }) {
+  const open = () => go(podcastPath(show.feedUrl));
+  const menu = () => showMenu({
+    title: show.title, subtitle: show.author ?? undefined, coverId: show.image ?? null, seed: show.feedUrl,
+    actions: [
+      { text: 'Velg episode', icon: 'list', detail: 'Hold inne en episode for flere valg', onPress: open },
+      { text: 'Spill nyeste episode', icon: 'play', onPress: async () => {
+        try {
+          const feed = await api.podcastFeed(show.feedUrl);
+          const first = feed.episodes[0];
+          if (!first) return toast('Ingen episoder tilgjengelig');
+          await player.playList([episodeTrack(first, feed)]);
+        } catch { toast('Kunne ikke spille episoden'); }
+      } },
+    ],
+  });
   return (
-    <Pressable onPress={() => go(podcastPath(show.feedUrl))} style={{ width: size }} accessibilityRole="button" accessibilityLabel={show.title}>
+    <Pressable onPress={open} onLongPress={menu} style={{ width: size }} accessibilityRole="button" accessibilityLabel={show.title}>
       <View>
         <Cover coverId={show.image} seed={show.feedUrl} size={size} rounded={12} />
         {show.provider === 'podme' ? <View style={s.podme}><T size={10} weight="extrabold" color="#fff">PODME</T></View> : null}
@@ -54,35 +70,39 @@ export function useEpisode(e: PodcastEpisode, { show, queue, showName }: EpOpts 
     const i = Math.max(0, list.findIndex((x) => x.guid === e.guid));
     player.playList(list.slice(i, i + 20).map((x) => episodeTrack(x, show)), 0);
   };
-  const menu = () => {
-    const t = episodeTrack(e, show);
-    const mobile = Platform.OS === 'android' || Platform.OS === 'ios';
-    const queueActions: MenuAction[] = [
-      { text: 'Spill neste', icon: 'playNext', onPress: () => player.playNext(t) },
-      { text: 'Legg i kø', icon: 'queue', onPress: () => player.addToQueue(t) },
-    ];
-    showMenu({
-      title: e.title,
-      subtitle: show?.title ?? e.show,
-      coverId: mobile ? t.coverId ?? null : undefined,
-      seed: e.feedUrl,
-      quickStyle: 'tiles',
-      quick: mobile ? [
-        ...queueActions,
-        { text: 'Del', icon: 'share', onPress: () => void shareItem({ kind: 'episode', title: t.title, artist: t.artist, image: t.coverId }) },
-      ] : undefined,
-      actions: [
-        ...(mobile ? [] : queueActions),
-        p?.completed
-          ? { text: 'Merk som ikke hørt', icon: 'history', onPress: () => void saveEpisodeProgress({ guid: e.guid, feedUrl: e.feedUrl, positionSec: 0, durationSec: e.durationSec, completed: false }) }
-          : { text: 'Merk som hørt', icon: 'check', onPress: () => void saveEpisodeProgress({ guid: e.guid, feedUrl: e.feedUrl, positionSec: e.durationSec ?? 1, durationSec: e.durationSec, completed: true }) },
-        // Lagre: i mediemappen på serveren eller på telefonen.
-        { text: OFFLINE_SUPPORTED && offline.trackStatus(id) === 'done' ? 'Lagret på telefonen …' : 'Lagre episoden …', icon: 'download', keepOpen: true, onPress: () => void lagreEpisode(e, show ?? { title: e.show }) },
-        ...(showName ? [{ text: 'Gå til podkast', icon: 'mic' as const, detail: mobile ? t.artist : undefined, onPress: () => go(podcastPath(e.feedUrl)) }] : []),
-      ],
-    });
-  };
+  const menu = () => episodeMenu(e, { show, showName });
   return { current, playingThis, p, pos, frac, play, menu, id };
+}
+
+export function episodeMenu(e: PodcastEpisode, { show, showName = true }: EpOpts = {}) {
+  const p = progressOf(e);
+  const id = `podcast:${e.guid}`;
+  const t = episodeTrack(e, show);
+  const mobile = Platform.OS === 'android' || Platform.OS === 'ios';
+  const queueActions: MenuAction[] = [
+    { text: 'Spill neste', icon: 'playNext', onPress: () => player.playNext(t) },
+    { text: 'Legg i kø', icon: 'queue', onPress: () => player.addToQueue(t) },
+  ];
+  showMenu({
+    title: e.title,
+    subtitle: show?.title ?? e.show,
+    coverId: mobile ? t.coverId ?? null : undefined,
+    seed: e.feedUrl,
+    quickStyle: 'tiles',
+    quick: mobile ? [
+      ...queueActions,
+      { text: 'Del', icon: 'share', onPress: () => void shareItem({ kind: 'episode', title: t.title, artist: t.artist, image: t.coverId }) },
+    ] : undefined,
+    actions: [
+      ...(mobile ? [] : queueActions),
+      p?.completed
+        ? { text: 'Merk som ikke hørt', icon: 'history', onPress: () => void saveEpisodeProgress({ guid: e.guid, feedUrl: e.feedUrl, positionSec: 0, durationSec: e.durationSec, completed: false }) }
+        : { text: 'Merk som hørt', icon: 'check', onPress: () => void saveEpisodeProgress({ guid: e.guid, feedUrl: e.feedUrl, positionSec: e.durationSec ?? 1, durationSec: e.durationSec, completed: true }) },
+      // Lagre: i mediemappen på serveren eller på telefonen.
+      { text: OFFLINE_SUPPORTED && offline.trackStatus(id) === 'done' ? 'Lagret på telefonen …' : 'Lagre episoden …', icon: 'download', keepOpen: true, onPress: () => void lagreEpisode(e, show ?? { title: e.show }) },
+      ...(showName ? [{ text: 'Gå til podkast', icon: 'mic' as const, detail: mobile ? t.artist : undefined, onPress: () => go(podcastPath(e.feedUrl)) }] : []),
+    ],
+  });
 }
 
 /** Episode i en liste: dato og lengde, tittel, kort beskrivelse, fremdrift og en avspillingsknapp. */

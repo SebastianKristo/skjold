@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, PanResponder, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { DUR, FJAER, KURVE, NATIVE, fart, fjaer, gummi, reduceMotion, useReduceMotion } from '../motion';
-import { select, success, warning } from '../haptics';
+import { gestureTick, select, success, warning } from '../haptics';
 import { colors } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { T } from './ui';
@@ -115,7 +115,7 @@ const TERSKEL = 84;
 /**
  * Sveip på en rad (bare iPhone/iPad og Android): følger fingeren 1:1, gir motstand forbi terskelen,
  * og fjærer tilbake når du slipper. Utløses når du drar langt nok eller fort nok.
- * Et lett dunk når du passerer terskelen, et suksess-dunk når handlingen gjøres.
+ * Android gir ett klikk idet handlingen blir tilgjengelig, også ved korte kast.
  */
 export function Sveip({ hoyre, venstre, av, children }: { hoyre?: SveipHandling; venstre?: SveipHandling; av?: boolean; children: ReactNode }) {
   const x = useRef(new Animated.Value(0)).current;
@@ -138,20 +138,23 @@ export function Sveip({ hoyre, venstre, av, children }: { hoyre?: SveipHandling;
           // 1:1 til terskelen, så motstand.
           x.setValue(a <= TERSKEL ? g.dx : Math.sign(g.dx) * (TERSKEL + gummi(a - TERSKEL, 80)));
           const nå = a > TERSKEL;
-          if (nå !== forbi.current) { forbi.current = nå; select(); }
+          if (Platform.OS === 'android') {
+            if (nå && !forbi.current) { forbi.current = true; gestureTick(); }
+          } else if (nå !== forbi.current) { forbi.current = nå; select(); }
           setRetning((r) => (r === (g.dx > 0 ? 1 : -1) ? r : g.dx > 0 ? 1 : -1));
         },
         onPanResponderRelease: (_e, g) => {
           const lov = g.dx > 0 ? h.current.hoyre : h.current.venstre;
           const fort = Math.abs(g.vx) > 0.9 && Math.abs(g.dx) > 40 && Math.sign(g.vx) === Math.sign(g.dx);
           if (lov && (Math.abs(g.dx) > TERSKEL || fort)) {
+            if (Platform.OS === 'android' && !forbi.current) gestureTick();
             if (lov.bort) {
-              warning();
+              if (Platform.OS !== 'android') warning();
               // Ut av skjermen i samme retning og fart, så tas den bort (naboene glir på plass).
               fjaer(x, Math.sign(g.dx) * 520, fart(g.vx), { ...FJAER.slipp, damping: 40 }).start(() => lov.gjør());
               return;
             }
-            success();
+            if (Platform.OS !== 'android') success();
             lov.gjør();
           }
           fjaer(x, 0, fart(g.vx), FJAER.slipp).start(() => setRetning(0));

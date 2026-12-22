@@ -35,7 +35,7 @@ function Picker({ dialog }: { dialog: boolean }) {
     .filter((x) => !q.trim() || x.name.toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => Number(b.id === p.current) - Number(a.id === p.current) || a.name.localeCompare(b.name, 'nb'));
   const header = (
-    <View collapsable={false} style={phone ? { paddingTop: 10, backgroundColor: '#1e1e1f' } : undefined}>
+    <View collapsable={false} style={phone ? { paddingTop: Math.max(10, insets.top), backgroundColor: '#1e1e1f' } : undefined}>
       <View style={[s.bar, phone && { flexDirection: 'row-reverse', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.surface3, marginBottom: 8 }]}>
         <SpillelisteKnapp label="Lukk" onPress={() => router.back()} />
         <View style={{ flex: 1, alignItems: phone || android ? 'flex-start' : 'center' }}>
@@ -51,12 +51,16 @@ function Picker({ dialog }: { dialog: boolean }) {
   );
   return (
     <View style={[s.root, android && { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }, phone && { backgroundColor: '#1e1e1f' }, dialog && { flex: 0, flexShrink: 1, minHeight: 0, maxHeight: 640, backgroundColor: 'transparent' }]}>
-      {!phone && header}
-      {/* I dialogen på web: ScrollView vokser ellers ikke med innholdet og blir 0 px høy (som i add-to-playlist). */}
-      {/* På iPhone kan formSheet gi ScrollView hele arkets høyde. Legg toppen i samme rullefelt. */}
-      <ScrollView stickyHeaderIndices={phone ? [0] : undefined} contentInsetAdjustmentBehavior="never" style={dialog ? { flexGrow: 0, flexShrink: 1 } : undefined} contentContainerStyle={{ paddingHorizontal: phone ? 0 : 16, paddingBottom: dialog ? 16 : insets.bottom + 30 }} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-        {phone && header}
-        {lists.loading ? <ActivityIndicator color={colors.text} style={{ padding: 24 }} /> : (
+      {header}
+      <ScrollView contentInsetAdjustmentBehavior="never" style={dialog ? { flexGrow: 0, flexShrink: 1 } : { flex: 1 }} contentContainerStyle={{ paddingHorizontal: phone ? 0 : 16, paddingBottom: dialog ? 16 : insets.bottom + 30 }} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        {lists.loading ? <ActivityIndicator color={colors.text} style={{ padding: 24 }} /> : lists.error && !lists.data ? (
+          <View style={{ padding: 24, alignItems: 'center', gap: 12 }}>
+            <T color={colors.textDim}>Kunne ikke hente spillelistene.</T>
+            <Pressable accessibilityRole="button" onPress={lists.reload} style={{ padding: 14 }}>
+              <T weight="bold" color={colors.accent}>Prøv igjen</T>
+            </Pressable>
+          </View>
+        ) : (
           <ListSurface flat={phone}>
             {rows.map((x, i) => {
               const on = x.id === p.current;

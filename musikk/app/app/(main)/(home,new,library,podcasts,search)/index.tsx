@@ -30,6 +30,7 @@ import { ArtistShelf, ChartsShelf, MoreLikeHeader, Shelf, SongCard, TrendingShel
 import { YUBAL_ENABLED } from '../../../src/features';
 import { NowShelf } from '../../../src/components/NowShelf';
 import { useOffline } from '../../../src/offline';
+import { episodeMenu } from '../../../src/components/Podcast';
 import { episodeTrack } from '../../../src/podcast';
 
 type Filter = 'alt' | 'nye' | 'mest' | 'tilfeldig';
@@ -181,7 +182,7 @@ export default function Home() {
       {d && filter === 'alt' && newEps.length ? (
         <Shelf wide={wide} kicker="Podkaster" title="Nye episoder" action="Mer" onAction={() => goTab('podcasts')}>
           {newEps.map((e) => (
-            <Pressable key={e.guid} onPress={() => player.playList([episodeTrack(e)], 0)} style={{ width: cardSize }} accessibilityRole="button" accessibilityLabel={`Spill ${e.title}`}>
+            <Pressable key={e.guid} onLongPress={() => episodeMenu(e)} onPress={() => player.playList([episodeTrack(e)], 0)} style={{ width: cardSize }} accessibilityRole="button" accessibilityLabel={`Spill ${e.title}`}>
               <Cover coverId={e.image} seed={e.feedUrl} size={cardSize} rounded={8} />
               {e.progress && !e.progress.completed && e.durationSec ? (
                 <View style={s.epTrack}><View style={[s.epFill, { width: `${Math.min(100, (e.progress.positionSec / e.durationSec) * 100)}%` }]} /></View>

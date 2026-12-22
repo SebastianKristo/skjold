@@ -211,10 +211,11 @@ async function startMix(t: Track) {
 }
 
 /** Hold inne (telefon/iPad) eller høyreklikk (web/Mac) for sangmenyen. */
-export function menuProps(t: Track) {
+export function menuProps(t: Track, naviger?: (path: string) => void) {
+  const open = () => trackMenu(t, { naviger });
   return {
-    onLongPress: () => trackMenu(t),
-    ...(Platform.OS === 'web' ? { onContextMenu: (e: { preventDefault: () => void }) => { e.preventDefault(); trackMenu(t); } } : {}),
+    onLongPress: open,
+    ...(Platform.OS === 'web' ? { onContextMenu: (e: { preventDefault: () => void }) => { e.preventDefault(); open(); } } : {}),
   } as { onLongPress: () => void };
 }
 

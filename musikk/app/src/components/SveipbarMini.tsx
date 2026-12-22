@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, PanResponder, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { FJERN_BREDDE, miniSveip } from '../brettLayout';
-import { tap } from '../haptics';
+import { select, tap } from '../haptics';
 import { reduceMotion } from '../motion';
 import { player } from '../player';
 import { colors } from '../theme';
@@ -21,6 +21,7 @@ export function SveipbarMini({ children, style }: { children: ReactNode; style: 
   useEffect(() => () => x.stopAnimation(), [x]);
 
   const { sveip, fjern } = useMemo(() => {
+    let varslet = false;
     const fest = (vis: boolean) => {
       aapen.current = vis;
       settKanTrykke(vis);
@@ -38,18 +39,25 @@ export function SveipbarMini({ children, style }: { children: ReactNode; style: 
           if (!finished) return;
           fjerner.current = false;
           if (spor !== player.current) return fest(false);
-          tap();
+          if (!android) tap();
           player.dismissMiniPlayer();
         });
     };
     const sveip = PanResponder.create({
       onMoveShouldSetPanResponderCapture: (_, g) => !fjerner.current && g.numberActiveTouches === 1 &&
         (g.dx < -10 || (aapen.current && g.dx > 10)) && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
-      onPanResponderGrant: () => x.stopAnimation(),
-      onPanResponderMove: (_, g) => x.setValue(Math.min(0, g.dx - (aapen.current ? FJERN_BREDDE : 0))),
+      onPanResponderGrant: () => { varslet = aapen.current; x.stopAnimation(); },
+      onPanResponderMove: (_, g) => {
+        x.setValue(Math.min(0, g.dx - (aapen.current ? FJERN_BREDDE : 0)));
+        if (!varslet && miniSveip(g.dx, g.dy, bredde.current, false) !== 'lukk') {
+          varslet = true;
+          select();
+        }
+      },
       onPanResponderTerminate: () => fest(aapen.current),
       onPanResponderRelease: (_, g) => {
         const valg = miniSveip(g.dx, g.dy, bredde.current, aapen.current);
+        if (!varslet && valg !== 'lukk') select();
         if (valg === 'fjern') fjern();
         else fest(valg === 'vis');
       },
@@ -69,7 +77,7 @@ export function SveipbarMini({ children, style }: { children: ReactNode; style: 
       <Animated.View pointerEvents={kanTrykke ? 'auto' : 'none'} accessibilityElementsHidden={!kanTrykke}
         importantForAccessibility={kanTrykke ? 'auto' : 'no-hide-descendants'}
         style={[s.felt, android && s.materialFelt, { opacity: synlig, transform: [{ translateX: skyv }] }]}>
-        <Pressable onPress={fjern} style={s.knapp} accessibilityRole="button" accessibilityLabel="Stopp avspillingen og tøm køen">
+        <Pressable onPress={() => { if (android) tap(); fjern(); }} style={s.knapp} accessibilityRole="button" accessibilityLabel="Stopp avspillingen og tøm køen">
           <Icon name="trash" size={android ? 22 : 19} color={fjernTekst} />
           <T weight="bold" size={android ? 16 : 14} numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1 }} color={fjernTekst}>Fjern</T>
         </Pressable>
