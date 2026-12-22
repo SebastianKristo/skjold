@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import { seen } from '../../../src/actions';
-import { useSidebarLayout } from '../../../src/components/layout';
+import { useFoldLayout, useSidebarLayout } from '../../../src/components/layout';
 import { Header, Page, Card, Row, Empty, Button, T, Kicker, IconButton } from '../../../src/components/ui';
 import { offlineBytes } from '../../../src/core/offline';
 import { formatBytes, formatDate } from '../../../src/core/format';
@@ -12,12 +12,13 @@ import { colors } from '../../../src/theme';
 /** Det som er tilgjengelig offline, og synken som holder det oppdatert. */
 export default function Offline() {
   const st = useOffline();
+  const fold = useFoldLayout();
   const wide = useSidebarLayout(); // sidepanelet eller sidestolpen vises (bred iPad, nettbrett og web)
   const files = Object.values(st.files);
   const missing = files.filter((f) => !f.local).length;
   return (
     <View style={{ flex: 1 }}>
-      <Header title="Offline" back={!wide} right={<IconButton icon="refresh" label="Synk nå" onPress={() => void syncOffline()} disabled={st.syncing} />} />
+      <Header title="Offline" back={!wide || fold} right={<IconButton icon="refresh" label="Synk nå" onPress={() => void syncOffline()} disabled={st.syncing} />} />
       <Page>
         <Card style={{ padding: 16, gap: 6 }}>
           <Kicker>På denne enheten</Kicker>

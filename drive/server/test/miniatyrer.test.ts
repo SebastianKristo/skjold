@@ -119,9 +119,12 @@ describe('miniatyrer av dokumenter', () => {
     expect(r.headers['content-type']).toBe('image/webp');
     const m = await sharp(r.rawPayload).metadata();
     expect(m.format).toBe('webp');
-    // A4 stående: høyden er 256, bredden mindre.
-    expect(m.height).toBe(256);
-    expect(m.width).toBeLessThan(200);
+    expect(m.width).toBe(256);
+    expect(m.height).toBeLessThan(256);
+    const stor = await thumb(up.json.id, t.token, 1024);
+    const side = await sharp(stor.rawPayload).metadata();
+    expect(side.height).toBe(1024);
+    expect(side.width).toBeLessThan(730);
     // Den gamle adressen virker også.
     expect((await t.app.f.inject({ method: 'GET', url: `/api/thumb?id=${up.json.id}&size=256`, headers: { authorization: `Bearer ${t.token}` } })).statusCode).toBe(200);
   });
@@ -220,7 +223,32 @@ describe('miniatyrer av dokumenter', () => {
     }
   });
 
-  it('tom fil (nytt dokument som ikke er lagret) gir en hvit side, uten motoren', async () => {
+  it('blank side fra Kontor erstattes med ekte tekst fra docx og pptx', async () => {
+    const thumbs = t.app.ctx.thumbs;
+    thumbs.motor = async () => png('#ffffff');
+    try {
+      for (const [navn, data] of [['rapport.docx', DOCX], ['møte.pptx', PPTX]] as const) {
+        const up = await t.put('/api/files/upload?path=/blank-' + navn, data);
+        await thumbs.tom();
+        const r = await thumb(up.json.id);
+        expect(r.statusCode).toBe(200);
+        expect(r.headers.etag).toContain('s2-');
+        const { channels } = await sharp(r.rawPayload).stats();
+        expect(channels[0].min).toBeLessThan(180);
+        // Samme innhold som tekstreserven uten motor.
+        const motor = thumbs.motor;
+        thumbs.motor = null;
+        const ref = await t.put('/api/files/upload?path=/tekst-' + navn, data);
+        await thumbs.tom();
+        expect(r.rawPayload.equals((await thumb(ref.json.id)).rawPayload)).toBe(true);
+        thumbs.motor = motor;
+      }
+    } finally {
+      thumbs.motor = null;
+    }
+  });
+
+  it('tom fil viser filtypen uten å kalle motoren', async () => {
     const thumbs = t.app.ctx.thumbs;
     const kall: string[] = [];
     thumbs.motor = async (_abs, navn) => {
@@ -234,7 +262,8 @@ describe('miniatyrer av dokumenter', () => {
         await thumbs.tom();
         const r = await thumb(up.json.id);
         expect(r.statusCode).toBe(200);
-        const { dominant } = await sharp(r.rawPayload).stats();
+        const { dominant, channels } = await sharp(r.rawPayload).stats();
+        expect(channels[0].min).toBeLessThan(100);
         expect(Math.min(dominant.r, dominant.g, dominant.b)).toBeGreaterThan(230);
       }
       expect(kall).toEqual([]);
@@ -263,7 +292,7 @@ describe('miniatyrer av dokumenter', () => {
       } finally {
         thumbs.ventMs = vent;
       }
-      expect(filer(g.json.id).some((f) => f.endsWith('-256-' + g.json.etag.slice(0, 16) + '.webp.feil'))).toBe(false);
+      expect(filer(g.json.id).some((f) => f.endsWith('-256-s2-' + g.json.etag.slice(0, 16) + '.webp.feil'))).toBe(false);
     } finally {
       thumbs.motor = null;
     }

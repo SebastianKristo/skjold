@@ -282,7 +282,7 @@ export function fileRoutes(f: FastifyInstance, app: App) {
     if (erKryptert(row)) throw new HttpError(404, 'Ingen miniatyr');
     const out = await thumbs.get(row, store.abs(row.owner_id, row.path), size);
     if (!out) throw new HttpError(404, 'Ingen miniatyr');
-    return sendFile(req, reply, out, 'image/webp', { cache: 'private, max-age=604800', etag: `${row.etag.slice(0, 16)}-${size}` });
+    return sendFile(req, reply, out, 'image/webp', { cache: 'private, max-age=604800', etag: thumbs.etag(row, size) });
   });
 
   // Samme miniatyr med fil-id i adressen: GET /api/files/<id>/thumbnail?w=256. Samme tilgang som fila selv (egne,
@@ -301,7 +301,7 @@ export function fileRoutes(f: FastifyInstance, app: App) {
     if (erKryptert(row)) throw new HttpError(404, 'Ingen miniatyr');
     const out = await thumbs.get(row, store.abs(row.owner_id, row.path), size);
     if (!out) throw new HttpError(404, 'Ingen miniatyr');
-    return sendFile(req, reply, out, 'image/webp', { cache: 'private, max-age=604800', etag: `${row.etag.slice(0, 16)}-${size}` });
+    return sendFile(req, reply, out, 'image/webp', { cache: 'private, max-age=604800', etag: thumbs.etag(row, size) });
   });
 
   f.get('/api/search', async (req) => {

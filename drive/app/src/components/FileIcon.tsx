@@ -95,14 +95,14 @@ function FileIconVersjon({ entry, size = 40, thumbSize = 256, rounded = 8, fill 
   const app = snarveiApp(entry);
   if (app) return <SnarveiGlyph app={app} size={fill ? Math.min(size, 96) : size} />;
   // Sider (PDF og dokumenter) er stort sett hvite: i små ikoner sier typeikonet mer enn miniatyren.
-  if (entry.has_thumb && !failed && (fill || !side || size >= 72)) {
-    const v = `${(entry.etag || '').slice(0, 8)}${forsøk ? `-${forsøk}` : ''}`;
+  if (!(side && entry.size === 0) && entry.has_thumb && !failed && (fill || !side || size >= 72)) {
+    const v = `${side ? 's2-' : ''}${(entry.etag || '').slice(0, 8)}${forsøk ? `-${forsøk}` : ''}`;
     return (
       <Image
         source={api.thumb({ id: entry.id }, thumbSize, v)}
         style={{ width: fill ? '100%' : size, height: fill ? '100%' : size, borderRadius: rounded, backgroundColor: side ? '#ffffff' : colors.card3 }}
-        contentFit="cover"
-        contentPosition={side ? 'top' : 'center'}
+        contentFit={side ? 'contain' : 'cover'}
+        contentPosition="center"
         recyclingKey={`${entry.id}:${entry.etag}:${forsøk}`}
         cachePolicy="memory-disk"
         transition={160}

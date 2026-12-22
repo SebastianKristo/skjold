@@ -75,7 +75,7 @@ korall (#e0705a), fontene Sora og IBM Plex Mono.
   «Administrer konto». På iPhone ligger knappen i kontokortet under «Ferdig». Brede skjermer viser en dialog.
   Menyen viser lagring og opplastingskøen, med snarveier til Meg, papirkurven, offlinefiler, «Delt av meg»,
   innstillinger og godkjenning av innlogging. Den viser ingen påstand om at filene er sikkerhetskopiert.
-- **Android-telefon (Material 3 Expressive)** har en flytende linje med Hjem, Filer, Delt og Meg. Markøren følger
+- **Android-telefon (Material 3 Expressive)** har en flytende linje med Hjem, Filer, Delt og Meg. Bare valgt fane viser ikon. Markøren følger
   valgt fane og respekterer redusert bevegelse. Ved flervalg overtar filhandlingene. På Hjem og i Filer står
   **+** til høyre eller over linjen ved liten plass og stor skrift. Kameraet er tilgjengelig i «Ny», fra Hjem og ved søkeknappen i egne mapper på telefonen.
   **+** dimmer bakgrunnen, blir til **×** og viser «Ny»-menyen som kapselknapper: Mappe, Last opp, Skann, Bilder og video, Prosjekt og, når
@@ -83,7 +83,7 @@ korall (#e0705a), fontene Sora og IBM Plex Mono.
 - **Bunnmeny (web, telefon):** Hjem, Filer, en stor **+** i midten, Delt og Meg. **+** åpner et ark: last opp
   filer, bilder og video, ta bilde, skann dokument, ny mappe og nytt prosjekt. Det havner i mappen du står i under
   Filer, ellers i Min Drive.
-- **Fold på Android (600–1019 punkter bred og minst 480 høy)** får en smal, rullbar sidemeny og en felles topplinje med aktivitet, appvelger og profil. «Ny» ligger på Hjem og i mappen under Filer.
+- **Fold på Android (600–1019 punkter bred og minst 480 høy)** får en smal, rullbar sidemeny og en felles topplinje med aktivitet, appvelger og profil. «Ny» ligger på Hjem og i mappen under Filer. Profilbildet åpner Meg med Offline og Etiketter.
 - **Brede skjermer på Android (fra 1020 punkter) og web (fra 700 punkter):** sidestolpe med «Ny», søk, Hjem, Min Drive, Delt og Meg, og under dem Prosjekter,
   Aktivitet, Nylige, Stjernemerket, Papirkurv, etikettene og lagringen. Lista og forhåndsvisningen står i to kolonner
   fra 840 punkter på Android og 980 på web.
@@ -99,7 +99,9 @@ korall (#e0705a), fontene Sora og IBM Plex Mono.
   etikett, legg i prosjekt og slett.
 - **⋮ (arket for en fil eller mappe):** del lenke, send til/åpne, stjerne, fest på Hjem, farge (mapper), etiketter,
   legg i prosjekt, offline, gi nytt navn, flytt, lag kopi og papirkurven.
-- **Delt:** «Delt med meg» gruppert etter tid (i dag, i går, denne uken …) med hvem som delte, og «Delt av meg» med
+- **Delt på iPhone og iPad** har søk i navn på filer og personer, sortering etter delingsdato og liste eller rutenett.
+  Trykk på de tre prikkene for å administrere en deling.
+- **Delt på Android og web:** «Delt med meg» gruppert etter tid (i dag, i går, denne uken …) med hvem som delte, og «Delt av meg» med
   lenkene (kopier, del, slett) og det som er delt med andre.
 - **Meg:** profilbildet, planen, lagring per filtype og lenker til Offline, Prosjekter, Aktivitet, Stjernemerket,
   Etiketter, Papirkurv og Innstillinger (tema, server, WebDAV-adressen, Mac og Windows, logg ut).

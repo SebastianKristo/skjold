@@ -1,3 +1,4 @@
+import Svg, { Rect } from 'react-native-svg';
 import { router, usePathname, type Href } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { api } from '../api';
@@ -8,7 +9,6 @@ import { addMenu } from './AddSheet';
 import { AppvelgerKnapp, type AppvelgerSvar } from './Appvelger';
 import { DriveMark } from './Brand';
 import { Icon, type IconName } from './Icon';
-import { ProfilKnapp } from './ProfilMeny';
 import { MeAvatar } from './SkjoldRing';
 import { Pressable } from './Trykk';
 import { T } from './ui';
@@ -34,7 +34,9 @@ export function FoldTopp() {
         {venter > 0 && <View style={[s.prikk, { borderColor: bakgrunn }]} />}
       </Pressable>
       <AppvelgerKnapp hent={hentApper} skrift={fonts} farge={colors.text} størrelse={48} />
-      <ProfilKnapp style={s.knapp}><MeAvatar size={40} background={bakgrunn} /></ProfilKnapp>
+      <Pressable style={s.knapp} accessibilityRole="button" accessibilityLabel="Meg" onPress={() => router.navigate('/meg')}>
+        <MeAvatar size={40} background={bakgrunn} />
+      </Pressable>
     </View>
   );
 }
@@ -49,11 +51,8 @@ const snarveier: Sted[] = [
   { sti: '/sok', ikon: 'search', navn: 'Søk' },
   { sti: '/stjernemerket', ikon: 'star', navn: 'Favoritter' },
   { sti: '/nylige', ikon: 'clock', navn: 'Nylige' },
-  { sti: '/offline', ikon: 'offline', navn: 'Frakoblet' },
   { sti: '/papirkurv', ikon: 'trash', navn: 'Papirkurv' },
   { sti: '/prosjekter', ikon: 'project', navn: 'Prosjekter', under: ['/prosjekt'] },
-  { sti: '/etiketter', ikon: 'tag', navn: 'Etiketter' },
-  { sti: '/meg', ikon: 'person', navn: 'Meg', under: ['/godkjenn', '/innstillinger', '/skybackup'] },
 ];
 
 export function FoldMeny({ bunn }: { bunn: number }) {
@@ -65,8 +64,15 @@ export function FoldMeny({ bunn }: { bunn: number }) {
     return (
       <Pressable key={sti} onPress={() => router.navigate(sti as Href)} accessibilityRole="tab"
         accessibilityState={{ selected: valgt }} accessibilityLabel={navn} style={s.rad}>
-        <View style={[s.pille, valgt && { backgroundColor: colors.accentSoft }]}>
-          <Icon name={ikon} size={22} color={farge} strokeWidth={valgt ? 2.2 : 1.8} />
+        <View style={s.pille}>
+          {valgt && (
+            <View style={StyleSheet.absoluteFill} pointerEvents="none">
+              <Svg width={60} height={32} accessible={false}>
+                <Rect width={60} height={32} rx={16} ry={16} fill={colors.accentSoft} />
+              </Svg>
+            </View>
+          )}
+          <View style={{ zIndex: 1 }}><Icon name={ikon} size={22} color={farge} strokeWidth={valgt ? 2.2 : 1.8} /></View>
         </View>
         <T size={12.5} weight="semibold" color={farge} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.4}>{navn}</T>
       </Pressable>
@@ -100,7 +106,7 @@ const s = StyleSheet.create({
   skinne: { width: foldBredde, flexGrow: 0, flexShrink: 0 },
   liste: { paddingTop: 12, alignItems: 'center', gap: 6 },
   rad: { width: '100%', alignItems: 'center', gap: 4, paddingVertical: 6, paddingHorizontal: 3 },
-  pille: { width: 60, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  pille: { width: 60, height: 32, alignItems: 'center', justifyContent: 'center' },
   skille: { width: 28, height: 1, marginVertical: 10 },
   ny: { minHeight: 44, borderRadius: 24, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 18 },
 });
