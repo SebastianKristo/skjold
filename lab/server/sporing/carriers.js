@@ -11,7 +11,9 @@ import { kv, OWNER } from '../db.js';
 
 // [id, navn, initialer, farge, tekstfarge, formater, sporingslenke (nummeret legges til på slutten)]
 // Formatene er et utgangspunkt og må verifiseres. Rekkefølgen betyr noe: mest spesifikke først.
+import { formater, manuell } from './utland.js';
 export const CARRIERS = [
+  ...formater,
   // Prompt 42: AliExpress/Cainiao først – LP… er AliExpress (ikke Posten), og AE…/CN…/kinesiske S10-numre (…CN).
   ['aliexpress', 'AliExpress · Cainiao', 'AE', '#E62E04', '#fff', [/^LP\d{12,}$/, /^AEG?\d{10,}$/, /^CN[A-Z0-9]{10,}$/, /^[A-Z]{2}\d{9}CN$/], 'https://global.cainiao.com/detail.htm?mailNoList='],
   ['posten', 'Posten', 'P', '#E32D22', '#fff', [/^[A-Z]{2}\d{9}NO$/, /^LZ\d{12,}$/], 'https://sporing.posten.no/sporing/'],
@@ -37,7 +39,8 @@ export const DOMAIN = { aliexpress: 'aliexpress.com', posten: 'posten.no', bring
 // en tegnet SVG eller et tilfeldig favicon: mangler den kontrollerte filen, viser klientene fargefyll med selskapsnavnet.
 export const MANUAL_LOGOS = ['posten', 'bring', 'postnord', 'dhl', 'helthjem', 'instabox', 'budbee', 'ups', 'fedex'];
 for (const c of CARRIERS) {
-  c.domain = DOMAIN[c.id]; c.manual = MANUAL_LOGOS.includes(c.id);
+  if (formater.some(([id])=>id===c.id)) DOMAIN[c.id] = new URL(c.url).hostname;
+  c.domain = DOMAIN[c.id]; c.manual = MANUAL_LOGOS.includes(c.id) || formater.some(([id])=>id===c.id);
   c.logo = c.manual ? null : `/assets/carriers/${c.id}.svg`; c.favicon = c.manual ? null : `/finans/api/logo/${DOMAIN[c.id]}`;
 }
 export const CARRIER = Object.fromEntries(CARRIERS.map((c) => [c.id, c]));
@@ -54,7 +57,7 @@ export function detect(no) {
   const n = normNo(no);
   return CARRIERS.find((c) => c.id !== 'other' && c.re.some((r) => r.test(n)))?.id ?? 'other';
 }
-export const trackUrl = (carrier, no) => (CARRIER[carrier] ?? CARRIER.other).url + encodeURIComponent(normNo(no));
+export const trackUrl = (carrier, no) => (CARRIER[carrier] ?? CARRIER.other).url + (manuell.has(carrier) ? "" : encodeURIComponent(normNo(no)));
 
 // Sporingsnumre i fritekst (e-post). Krever at teksten ligner en frakt-/ordrebekreftelse, og at nummeret
 // matcher et kjent format – ellers blir ordrenumre, telefonnumre og kontonumre plukket opp som sendinger.
@@ -530,6 +533,13 @@ async function siblingTry46(carrier, n) {
 // et selskap med egen klient (Posten/Bring, PostNord, DHL, UPS) bruker sitt API først, ellers reservene med selskapet som hint.
 export async function fetchStatus(carrier, no, opts = {}) {
   const n = normNo(no);
+  if (opts.gratis) {
+    // Ingen oppslag med lisens, kvote eller husstandens API-nøkler.
+    if (carrier === 'posten' || carrier === 'bring') return postenWeb(n);
+    if (carrier === 'postnord') return postnordWeb(n);
+    if (carrier === 'aliexpress') return cainiao(n);
+    throw new CarrierError('Følg sendingen via e-post eller hos transportøren.');
+  }
   if (opts.override || !NORDIC46.includes(carrier) || !/^\d{18,20}$/.test(n)) return fetchStatus0(carrier, no, opts);
   let r;
   try { r = await fetchStatus0(carrier, no, opts); } catch (e) {

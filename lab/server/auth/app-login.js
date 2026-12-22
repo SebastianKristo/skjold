@@ -40,7 +40,8 @@ const CODE_MS = 60_000, DEVICE_MS = 15 * 60_000;
 const CLIENTS = { kalender: 'Kalender' };
 // Appene som kan få kode fra «Logg inn med Skjold» (aldri fra /app-auth eller /api/auth/app-code) og den eneste retur-adressen de har.
 // Skjold Huske (iPhone, iPad og Mac) får et fh_-token som Skjoldlab-appen (TOKEN_APPER under).
-export const SKJOLD_KLIENTER = { skjoldfinans: { navn: 'Skjold Finans', redirect: 'com.skjold.finans:/skjold-login' }, kalender: { navn: 'Kalender', redirect: 'kalender://auth' }, skjoldlab: { navn: 'Skjoldlab', redirect: 'homelab://skjold-login' },
+import { nyPakkeOkt } from './pakker.js';
+export const SKJOLD_KLIENTER = { skjoldpakker: { navn: 'Pakker', redirect: 'parcelpocket://auth' }, skjoldfinans: { navn: 'Skjold Finans', redirect: 'com.skjold.finans:/skjold-login' }, kalender: { navn: 'Kalender', redirect: 'kalender://auth' }, skjoldlab: { navn: 'Skjoldlab', redirect: 'homelab://skjold-login' },
   huske: { navn: 'Huske', redirect: 'huske://auth' } };
 // Appene som får et eget fh_-token (180 dager glidende, som passordinnloggingen) fra «Logg inn med Skjold», ikke et Kalender-token.
 const TOKEN_APPER = { skjoldfinans: 'Finans', skjoldlab: 'Skjold', huske: 'Huske' };
@@ -117,7 +118,7 @@ function createCode(r, { client, redirect, state, challenge }) {
  * (og tofaktor når det kreves). → {code, expiresIn, redirectUrl}
  */
 export function skjoldAppKode(user, { client, redirect, state, challenge }) {
-  const scopes = client === 'skjoldfinans' ? ['finance:read', 'glimt:ask', 'homes:remove'] : [...TOKEN_SCOPES];
+  const scopes = client === 'skjoldpakker' ? ['pakker'] : client === 'skjoldfinans' ? ['finance:read', 'glimt:ask', 'homes:remove'] : [...TOKEN_SCOPES];
   return createCode({ user, scopes, expires: null, tokenId: null, sessionId: null }, { client, redirect, state, challenge });
 }
 /** Er forespørselen fra appen gyldig for «Logg inn med Skjold»? → {client, redirect, state, challenge} | {error} */
@@ -202,6 +203,11 @@ export function mountAppLogin(app) {
     if (row.client !== String(b.client ?? '').toLowerCase() || row.redirect !== String(b.redirect ?? '')) return bad(c, 'client eller redirect stemmer ikke', 400, { code: 'invalid_grant' });
     if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier) || b64u(createHash('sha256').update(verifier).digest()) !== row.challenge) return bad(c, 'code_verifier stemmer ikke (PKCE)', 400, { code: 'invalid_grant' });
     if (!userInfo(row.user_id)) return bad(c, 'Brukeren finnes ikke lenger', 401);
+    if (row.client === 'skjoldpakker') {
+      const okt = nyPakkeOkt(row.user_id);
+      c.header('Cache-Control','no-store');
+      return okt ? c.json(okt) : bad(c,'Koble til Skjold Cloud først',403);
+    }
     if (TOKEN_APPER[row.client]) {
       // «Logg inn med Skjold» i Skjoldlab-appen og Skjold Huske: eget fh_-token for enheten, som passordinnloggingen (180 dager glidende).
       const u = userInfo(row.user_id), navn = String(b.deviceName ?? b.device ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 40) || 'Mobilapp';
