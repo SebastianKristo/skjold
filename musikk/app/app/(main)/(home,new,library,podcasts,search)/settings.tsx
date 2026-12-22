@@ -1,3 +1,4 @@
+import { Kildelogo } from '../../../src/components/Kildelogo';
 import { SetupButton, SetupAdmin } from '../../../src/components/MusicSetup';
 import { pushStatus } from '../../../src/pushStatus';
 import { WebInnstillinger, Duplikatvalg } from '../../../src/components/WebInnstillinger';
@@ -23,7 +24,7 @@ import { showMenu } from '../../../src/components/Menu';
 import { Button, Card, Chip, Logo, Row, T } from '../../../src/components/ui';
 import { toast } from '../../../src/toast';
 import { newText, updateLabel, useServerUpdate } from '../../../src/serverUpdate';
-import { colors, fonts, radius, sourceColor } from '../../../src/theme';
+import { colors, fonts, radius } from '../../../src/theme';
 import type { LyricsScanState, PlaylistSyncState, PredictState, SourceKind, SourceInfo, User } from '../../../src/types';
 import { YUBAL_ENABLED } from '../../../src/features';
 import { RADIO_NIVAER, settRadioNiva, useRadioNiva } from '../../../src/radioValg';
@@ -953,9 +954,7 @@ export default function Settings() {
           const st = statusOf(src.id);
           return (
             <Row key={src.id} style={[i > 0 && s.divider]} onLongPress={src.personal ? undefined : () => sourceMenu(src, reloadAll, () => setEditing(src.id))} onPress={src.personal ? undefined : () => setEditing(editing === src.id ? null : src.id)} accessibilityHint="Trykk for å endre innloggingen, hold for flere valg">
-              <View style={[s.kind, { backgroundColor: sourceColor(src.id) }]}>
-                <T weight="extrabold" color="#fff">{src.kind[0].toUpperCase()}</T>
-              </View>
+              <Kildelogo kind={src.kind} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <T weight="semibold">{src.name}</T>
                 <T size={12} numberOfLines={1} color={!src.enabled ? colors.textFaint : st?.ok ? colors.textDim : colors.gold}>
@@ -1702,7 +1701,6 @@ const s = StyleSheet.create({
   clusterDot: { width: 10, height: 10, borderRadius: 5 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   badge: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
-  kind: { width: 36, height: 36, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
   avatarEdit: { position: 'absolute', right: -2, bottom: -2, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.surface },
   codes: { flexDirection: 'row', flexWrap: 'wrap', padding: 12, borderRadius: radius.md, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.line },
