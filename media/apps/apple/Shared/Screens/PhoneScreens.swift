@@ -2253,6 +2253,15 @@ struct CalendarView: View {
         }
         .phoneRoot(sheet: $sheet)
         .task(id: periodKey) { await load() }
+        #if os(iOS)
+        .onChange(of: model.widgetCalendarDay, initial: true) { _, day in
+            guard let day else { return }
+            selected = day
+            weekStart = Self.monday(of: day)
+            model.widgetCalendarDay = nil
+            showDay = true
+        }
+        #endif
         .sheet(isPresented: $showDay) {
             CalendarDayWindow(title: Self.longDay(selected).capitalized,
                               items: items(on: selected), loading: loading, failed: loadFailed)

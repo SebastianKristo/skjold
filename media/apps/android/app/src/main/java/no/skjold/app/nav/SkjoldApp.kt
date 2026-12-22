@@ -323,6 +323,23 @@ fun SkjoldApp() {
     // skjold://link?code=… → «Koble til en enhet» once signed in.
     val pendingLink by graph.deepLinks.linkCode.collectAsStateWithLifecycle()
     val sessionState by graph.session.state.collectAsStateWithLifecycle()
+    val widgetKey by no.skjold.app.WidgetStore.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(widgetKey, sessionState.isLoggedIn, route) {
+        val key = widgetKey ?: return@LaunchedEffect
+        if (route == null || route in Routes.fullscreen || !sessionState.isLoggedIn) return@LaunchedEffect
+        no.skjold.app.WidgetStore.pending.value = null
+        val row = no.skjold.app.WidgetStore.target(key) ?: return@LaunchedEffect
+        val id = row.getString("id")
+        when (row.getString("feed")) {
+            "RESUME", "NEXT" -> navigator.play(id, row.optDouble("position", 0.0).takeIf { it > 0 })
+            "CALENDAR" -> if (id.isEmpty()) {
+                no.skjold.app.WidgetStore.calendarDay.value = java.time.Instant.ofEpochMilli(row.getLong("time"))
+                    .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                navigator.calendar()
+            } else navigator.detail(id)
+            else -> navigator.detail(id)
+        }
+    }
     LaunchedEffect(pendingLink, sessionState.isLoggedIn, route) {
         if (pendingLink != null && sessionState.isLoggedIn && route != null && route !in Routes.fullscreen) {
             val code = graph.deepLinks.consumeLinkCode()

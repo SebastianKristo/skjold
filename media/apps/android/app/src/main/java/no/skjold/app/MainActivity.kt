@@ -28,6 +28,7 @@ class MainActivity : FragmentActivity() {
         )
         super.onCreate(savedInstanceState)
         AppSettings.init(this)
+        if (savedInstanceState == null) WidgetStore.accept(intent)
         // «Hva er nytt»: uten lagret server er det en ny installasjon, og alt regnes som sett (ui/Nyheter.kt).
         no.skjold.app.ui.Nyheter.start(this, Skjold.graph.session.current.hasServer)
         // skjold://auth?code=… (Custom Tab sign-in) / skjold://link?code=… («Koble til en enhet»).
@@ -59,9 +60,15 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        WidgetStore.schedule()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        WidgetStore.accept(intent)
         Skjold.graph.deepLinks.handle(intent.data)
     }
 }

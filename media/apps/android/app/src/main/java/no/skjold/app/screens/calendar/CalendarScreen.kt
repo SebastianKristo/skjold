@@ -194,6 +194,13 @@ fun CalendarScreen(navigator: Navigator) {
             if (expanded) pager.scrollToPage(page) else pager.animateScrollToPage(page)
         }
     }
+    val widgetDay by no.skjold.app.WidgetStore.calendarDay.collectAsStateWithLifecycle()
+    LaunchedEffect(widgetDay) {
+        val day = widgetDay ?: return@LaunchedEffect
+        goTo(day)
+        popup = day
+        no.skjold.app.WidgetStore.calendarDay.value = null
+    }
     Column(Modifier.fillMaxSize().skjoldCanvas().statusBarsPadding()) {
         Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),

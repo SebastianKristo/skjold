@@ -35,6 +35,7 @@ android {
         compose = true
     }
 
+    testOptions.unitTests.isIncludeAndroidResources = true
     lint {
         abortOnError = false
         disable += "UnsafeOptInUsageError"
@@ -45,6 +46,7 @@ dependencies {
     implementation("androidx.credentials:credentials:1.5.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    testImplementation("org.robolectric:robolectric:4.16.1")
     testImplementation("junit:junit:4.13.2")
     implementation(project(":core"))
     implementation(project(":player"))

@@ -117,5 +117,37 @@
             android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" />
         <provider android:name="no.kristo.skjold.login.Domene" android:authorities="${applicationId}.skjolddomene" android:exported="true"/>
+        <receiver android:name=".PixelResume" android:exported="false" android:label="Fortsett å se · Google">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_pixel" />
+        </receiver>
+        <receiver android:name=".PixelNext" android:exported="false" android:label="Neste episode · Google">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_pixel" />
+        </receiver>
+        <receiver android:name=".PixelFavorites" android:exported="false" android:label="Mine favoritter · Google">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_pixel" />
+        </receiver>
+        <receiver android:name=".PixelCalendar" android:exported="false" android:label="Kommer snart · Google">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_pixel" />
+        </receiver>
+        <receiver android:name=".GalaxyResume" android:exported="false" android:label="Fortsett å se · One UI">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_galaxy" />
+        </receiver>
+        <receiver android:name=".GalaxyNext" android:exported="false" android:label="Neste episode · One UI">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_galaxy" />
+        </receiver>
+        <receiver android:name=".GalaxyFavorites" android:exported="false" android:label="Mine favoritter · One UI">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_galaxy" />
+        </receiver>
+        <receiver android:name=".GalaxyCalendar" android:exported="false" android:label="Kommer snart · One UI">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_galaxy" />
+        </receiver>
     </application>
 </manifest>

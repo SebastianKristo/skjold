@@ -25,7 +25,11 @@ struct RootView: View {
                 StartupLog.finishLaunch()
             }
             // skjold://link?code=… («Koble til en enhet») and skjold://auth?code=… (browser sign-in).
+            #if os(iOS)
+            .modifier(WidgetSync())
+            #else
             .onOpenURL { model.handleOpenURL($0) }
+            #endif
             #if os(macOS)
             .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
             .frame(minWidth: 900, minHeight: 600)
