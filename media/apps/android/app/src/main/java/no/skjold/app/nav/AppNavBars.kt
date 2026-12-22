@@ -63,6 +63,9 @@ private val TabButtonSize = 48.dp
 // Material 3 measures the expanded FAB at 56 dp with an internal 8 dp gap.
 private val SearchSpace = 56.dp + 8.dp
 
+@Composable
+internal fun navigationAccent() = if (Skj.colors.isDark) Color(0xFFFFAB9C) else Color(0xFF942F22)
+
 /** Felles flytende navigasjon for telefon, Fold og nettbrett. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -70,7 +73,6 @@ fun FloatingNavBar(
     tabs: List<NavTab>,
     selected: String,
     collapsed: Boolean,
-    searchSelected: Boolean,
     onTab: (NavTab) -> Unit,
     onSearch: () -> Unit,
     onExpand: () -> Unit,
@@ -97,7 +99,7 @@ fun FloatingNavBar(
             style to widths
         }
     }
-    val accent = if (Skj.colors.isDark) Color(0xFFFFAB9C) else Color(0xFF942F22)
+    val accent = navigationAccent()
     val container = scheme.surfaceContainer
     BoxWithConstraints(
         modifier.fillMaxWidth().then(
@@ -106,8 +108,8 @@ fun FloatingNavBar(
         ),
         contentAlignment = Alignment.Center,
     ) {
-        val inset = if (bottom) 4.dp else 8.dp
-        val available = (maxWidth - SearchSpace - inset * 2 - 3.dp).coerceAtLeast(0.dp)
+        val inset = 4.dp
+        val available = (maxWidth - (if (bottom) SearchSpace else 56.dp) - inset * 2 - 3.dp).coerceAtLeast(0.dp)
         val iconSpace = 26.dp
         // Reserve the active icon once. Measure all labels at the actual font scale.
         val layout = layouts.firstOrNull { (_, widths) ->
@@ -119,32 +121,27 @@ fun FloatingNavBar(
         }
         val activeLabelFits = available >= TabButtonSize * (tabs.size - 1) + layouts.last().second.max() + iconSpace + 12.dp
         val iconTabWidth = minOf(TabButtonSize, available / tabs.size)
-        HorizontalFloatingToolbar(
-            // Keep the selected tab accessible when scrolling. Collapsing the M3 FAB variant
-            // itself hides every tab and leaves only the search button.
-            expanded = true,
-            modifier = Modifier.height(FloatingToolbarDefaults.ContainerSize).animateContentSize(),
-            colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-                toolbarContainerColor = container,
-                toolbarContentColor = scheme.onSurfaceVariant,
-            ),
-            contentPadding = PaddingValues(horizontal = inset),
-            floatingActionButton = {
-                FloatingToolbarDefaults.StandardFloatingActionButton(
-                    onClick = { tap(onSearch) },
-                    shape = CircleShape,
-                    containerColor = if (searchSelected) accent else container,
-                    contentColor = if (searchSelected) scheme.surface else scheme.onSurface,
-                ) {
-                    Icon(Icons.Rounded.Search, contentDescription = "Søk", modifier = Modifier.size(26.dp))
-                }
-            },
-        ) {
+        val colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
+            toolbarContainerColor = container,
+            toolbarContentColor = scheme.onSurfaceVariant,
+        )
+        val searchButton: @Composable () -> Unit = {
+            FloatingToolbarDefaults.StandardFloatingActionButton(
+                onClick = { tap(onSearch) },
+                modifier = if (bottom) Modifier else Modifier.size(48.dp),
+                shape = CircleShape,
+                containerColor = container,
+                contentColor = scheme.onSurface,
+            ) {
+                Icon(Icons.Rounded.Search, contentDescription = "Søk", modifier = Modifier.size(24.dp))
+            }
+        }
+        val destinations: @Composable () -> Unit = {
             Row(Modifier.selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
                 tabs.forEach { tab ->
                     val active = tab.route == current.route
                     if (!collapsed || active) {
-                        val selectedTab = active && !searchSelected
+                        val selectedTab = active && tab.route == selected
                         val showText = layout != null || (active && (activeLabelFits || collapsed))
                         val tint by animateColorAsState(
                             if (selectedTab) accent else scheme.onSurfaceVariant, label = "fanetekst",
@@ -153,7 +150,7 @@ fun FloatingNavBar(
                             if (selectedTab) accent.copy(alpha = 0.15f) else Color.Transparent, label = "fane",
                         )
                         Row(
-                            Modifier.height(TabButtonSize)
+                            Modifier.height(if (bottom) TabButtonSize else 40.dp)
                                 .then(if (showText) Modifier.widthIn(min = TabButtonSize, max = available.coerceAtLeast(TabButtonSize))
                                       else Modifier.width(iconTabWidth.coerceAtLeast(1.dp)))
                                 .clip(CircleShape).background(fill)
@@ -174,6 +171,26 @@ fun FloatingNavBar(
                         }
                     }
                 }
+            }
+        }
+        if (bottom) {
+            HorizontalFloatingToolbar(
+                expanded = true,
+                modifier = Modifier.height(FloatingToolbarDefaults.ContainerSize).animateContentSize(),
+                colors = colors,
+                contentPadding = PaddingValues(horizontal = inset),
+                floatingActionButton = searchButton,
+            ) { destinations() }
+        } else {
+            // Varianten med innebygd FAB måler alltid 64 dp. Bruk samme M3-knapp ved siden av.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                HorizontalFloatingToolbar(
+                    expanded = true,
+                    modifier = Modifier.height(48.dp),
+                    colors = colors,
+                    contentPadding = PaddingValues(horizontal = inset),
+                ) { destinations() }
+                searchButton()
             }
         }
     }
@@ -199,7 +216,6 @@ fun AnimatedPhoneBar(visible: Boolean, modifier: Modifier = Modifier, content: @
 fun TabletTabBar(
     tabs: List<NavTab>,
     selected: String,
-    searchSelected: Boolean,
     onTab: (NavTab) -> Unit,
     onSearch: () -> Unit,
     navigator: Navigator,
@@ -224,13 +240,12 @@ fun TabletTabBar(
                 tabs = tabs,
                 selected = selected,
                 collapsed = false,
-                searchSelected = searchSelected,
                 onTab = onTab,
                 onSearch = onSearch,
                 onExpand = {},
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
             )
-            HeaderActions(navigator, showFavorites = selected != Routes.HOME || searchSelected)
+            HeaderActions(navigator, showFavorites = selected != Routes.HOME)
         }
     }
 }

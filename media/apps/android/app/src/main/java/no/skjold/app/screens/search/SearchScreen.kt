@@ -1,7 +1,9 @@
 package no.skjold.app.screens.search
 
-import androidx.compose.foundation.clickable
+import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -20,42 +23,50 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Cancel
-import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -63,15 +74,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import no.skjold.app.R
 import no.skjold.app.nav.Navigator
+import no.skjold.app.nav.navigationAccent
 import no.skjold.app.ui.components.EmptyState
 import no.skjold.app.ui.components.ErrorBox
 import no.skjold.app.ui.components.Img
 import no.skjold.app.ui.components.LoadingBox
-import no.skjold.app.ui.components.PersonCircle
-import no.skjold.app.ui.components.SectionHeader
+import no.skjold.app.ui.components.PosterCard
 import no.skjold.app.ui.components.Shelf
 import no.skjold.app.ui.components.ShelfStyle
 import no.skjold.app.ui.components.SkjoldImage
@@ -82,123 +94,143 @@ import no.skjold.app.ui.trykkbar
 import no.skjold.core.Skjold
 import no.skjold.core.api.userMessage
 import no.skjold.core.model.Genre
+import no.skjold.core.model.ItemSummary
 import no.skjold.core.model.ItemType
 import no.skjold.core.model.SearchResults
 
-/**
- * Søk som på iPhone og iPad (iOS: SearchView): tittelen «Søk» og søkefeltet «Filmer, serier, episoder og personer».
- * Før du skriver: «Utforsk sjangre» med 16:9-fliser. Treffene står i rader: Filmer, Serier, Episoder og Personer, og
- * «Ikke i biblioteket?» (Søk og last ned) når serveren har Sonarr/Radarr. Telefon: åpnet fra søkeknappen ved fanelinjen,
- * med ← tilbake. Nettbrett: en fane i kapselen øverst.
- */
+internal enum class SearchFilter(val title: String) {
+    All("Alt"), Movies("Filmer"), Shows("Serier"), Episodes("Episoder")
+}
+
+internal fun updatedHistory(previous: List<String>, text: String): List<String> {
+    val q = text.trim()
+    if (q.isEmpty()) return previous
+    val rest = previous.filterIndexed { index, old ->
+        !old.equals(q, true) && !(index == 0 && (old.startsWith(q, true) || q.startsWith(old, true)))
+    }
+    return (listOf(q) + rest).take(10)
+}
+
 @Composable
 fun SearchScreen(navigator: Navigator) {
-    val repo = Skjold.graph.repo
-    val tablet = Skj.tablet
-    var people by rememberSaveable { mutableStateOf(false) }
-    var query by rememberSaveable { mutableStateOf("") }
-    var results by remember { mutableStateOf<SearchResults?>(null) }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var genres by remember { mutableStateOf<List<Genre>>(emptyList()) }
-    var attempt by remember { mutableStateOf(0) }
+    val session by Skjold.graph.session.state.collectAsStateWithLifecycle()
+    val owner = "${session.serverId ?: session.enteredUrl ?: session.serverUrl}|${session.user?.id}"
+    key(owner) {
+        SearchContent(navigator, owner, session.arr != null && session.user?.isKid == false)
+    }
+}
 
-    // Som iOS: filmsjangrene, de største først
+@Composable
+private fun SearchContent(navigator: Navigator, owner: String, catalogEnabled: Boolean) {
+    val repo = Skjold.graph.repo
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("media_search", Context.MODE_PRIVATE) }
+    var history by remember { mutableStateOf(prefs.getString(owner, null)?.lines().orEmpty()) }
+    fun save(values: List<String>) {
+        history = values
+        prefs.edit().putString(owner, values.takeIf { it.isNotEmpty() }?.joinToString("\n")).apply()
+    }
+    var people by rememberSaveable { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf(SearchFilter.All) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val trimmed = query.trim()
+    var results by remember(trimmed) { mutableStateOf<SearchResults?>(null) }
+    var error by remember(trimmed) { mutableStateOf<String?>(null) }
+    var genres by remember { mutableStateOf<List<Genre>>(emptyList()) }
+    var popular by remember { mutableStateOf<List<ItemSummary>>(emptyList()) }
+    var attempt by remember { mutableStateOf(0) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun record() = save(updatedHistory(history, trimmed.replace(Regex("[\r\n]+"), " ")))
+
     LaunchedEffect(Unit) { genres = repo.genres(ItemType.MOVIE).sortedByDescending { it.count } }
-    // Søker mens du skriver (300 ms pause)
-    LaunchedEffect(query, attempt) {
-        val q = query.trim()
-        if (q.isEmpty()) {
-            results = null
-            loading = false
-            error = null
-            return@LaunchedEffect
-        }
-        delay(300)
-        loading = true
+    LaunchedEffect(Unit) {
         try {
-            results = repo.search(q)
-            error = null
-        } catch (e: Throwable) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            error = e.userMessage()
-            results = null
-        } finally {
-            loading = false
+            val home = repo.cachedHome() ?: repo.home()
+            popular = home.popular.ifEmpty { home.recentMovies + home.recentShows }.distinctBy { it.id }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Forslag er valgfrie. Søk fungerer også når forsiden er utilgjengelig.
         }
     }
-
-    val session by Skjold.graph.session.state.collectAsStateWithLifecycle()
-    val arr = session.arr.takeIf { session.user?.isKid == false }
-    val focus = remember { FocusRequester() }
-    // Telefon: rett til tastaturet når søket åpnes fra knappen ved fanelinjen
-    LaunchedEffect(Unit) { if (!tablet && query.isEmpty()) runCatching { focus.requestFocus() } }
-
-    Column(Modifier.fillMaxSize().skjoldCanvas()) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .then(if (tablet) Modifier else Modifier.statusBarsPadding())
-                .padding(horizontal = Skj.gutter)
-                .padding(top = if (tablet) 12.dp else 4.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!tablet) {
-                    IconButton(onClick = { navigator.back() }, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), tint = Skj.colors.label)
-                    }
-                    Spacer(Modifier.width(4.dp))
-                }
-                no.skjold.app.ui.components.PillPicker(
-                    options = listOf(false, true), selected = people, onSelect = { people = it },
-                    title = { if (it) "Personer" else "Media" },
-                )
+    LaunchedEffect(trimmed, attempt) {
+        if (trimmed.isEmpty()) return@LaunchedEffect
+        error = null
+        delay(300)
+        try {
+            val found = repo.search(trimmed)
+            results = found
+            if (!found.isEmpty) {
+                delay(1200)
+                record()
             }
-            SearchField(query, { query = it }, stringResource(R.string.search_hint), Modifier.focusRequester(focus))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.userMessage()
         }
-
-        val r = results
-        val trimmed = query.trim()
-        when {
-            trimmed.isEmpty() && people -> EmptyState("Personer", "Søk etter skuespillere og regissører.", Icons.Rounded.SearchOff)
-            trimmed.isEmpty() -> Suggestions(genres) { navigator.genre(ItemType.MOVIE, it.name) }
-            r == null && error != null -> ErrorBox(error ?: "", onRetry = { attempt++ })
-            r == null -> LoadingBox(Modifier.fillMaxWidth().height(240.dp))
-            people && r.people.isNotEmpty() -> LazyColumn(contentPadding = PaddingValues(bottom = bottomChromePadding())) {
-                items(r.people.distinctBy { it.id }, key = { it.id }) { person ->
-                    Row(Modifier.fillMaxWidth().clickable { navigator.person(person.id) }.padding(horizontal = Skj.gutter, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        no.skjold.app.ui.components.SkjoldImage(
-                            Img.rememberPerson(person.profileUrl), null,
-                            Modifier.size(56.dp).clip(androidx.compose.foundation.shape.CircleShape),
-                        )
-                        Text(person.name, Modifier.padding(start = 16.dp), color = Skj.colors.label)
-                    }
+    }
+    Column(Modifier.fillMaxSize().skjoldCanvas().statusBarsPadding().imePadding()) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = Skj.gutter, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                IconButton(onClick = { navigator.back() }, modifier = Modifier.align(Alignment.CenterStart)
+                    .clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                    Icon(Icons.Rounded.Close, "Lukk")
+                }
+                Text("Søk", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Skj.colors.label)
+            }
+            Row(Modifier.selectableGroup()) {
+                listOf(false, true).forEach { person ->
+                    val selected = people == person
+                    Text(if (person) "Personer" else "Media", color = Skj.colors.label,
+                        modifier = Modifier.clip(CircleShape)
+                            .then(if (selected) Modifier.border(1.dp, Skj.colors.label.copy(alpha = 0.4f), CircleShape) else Modifier)
+                            .selectable(selected, role = Role.Tab) { people = person }
+                            .padding(horizontal = 22.dp, vertical = 10.dp))
                 }
             }
-            people || (r.movies.isEmpty() && r.shows.isEmpty() && r.episodes.isEmpty() && arr == null) -> EmptyState(
-                stringResource(R.string.no_results), stringResource(R.string.no_results_for, trimmed), Icons.Rounded.SearchOff,
-                Modifier.padding(top = 40.dp),
-            )
-            else -> LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = bottomChromePadding())) {
-                item("movies") { Shelf(stringResource(R.string.section_movies), r.movies, onClick = { navigator.detail(it.id) }) }
-                item("shows") { Shelf(stringResource(R.string.section_shows), r.shows, onClick = { navigator.detail(it.id) }) }
-                item("episodes") {
-                    Shelf(
-                        stringResource(R.string.section_episodes), r.episodes, onClick = { navigator.detail(it.id) },
-                        style = ShelfStyle.Thumb, onOpenItem = { navigator.detail(it) },
-                    )
+            SearchField(query, { query = it }, if (people) null else filter, { filter = it }, { record() })
+        }
+        val movies = filter == SearchFilter.All || filter == SearchFilter.Movies
+        val shows = filter == SearchFilter.All || filter == SearchFilter.Shows
+        val episodes = filter == SearchFilter.All || filter == SearchFilter.Episodes
+        val catalog = catalogEnabled && (movies || shows)
+        val r = results
+        val empty = r == null || ((!movies || r.movies.isEmpty()) && (!shows || r.shows.isEmpty()) && (!episodes || r.episodes.isEmpty()))
+        key(trimmed, people, filter) {
+            when {
+                trimmed.isEmpty() -> Suggestions(history, if (people) emptyList() else popular, genres, people,
+                    onClear = { save(emptyList()) }, onQuery = { query = it; keyboard?.hide() }, navigator = navigator)
+                r == null && error != null -> ErrorBox(error ?: "", onRetry = { attempt++ })
+                r == null -> LoadingBox(Modifier.fillMaxWidth().height(240.dp))
+                people && r.people.isNotEmpty() -> LazyColumn(contentPadding = PaddingValues(bottom = bottomChromePadding())) {
+                    items(r.people.distinctBy { it.id }, key = { it.id }) { person ->
+                        Row(Modifier.fillMaxWidth().clickable { navigator.person(person.id) }.padding(horizontal = Skj.gutter, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            SkjoldImage(
+                                Img.rememberPerson(person.profileUrl), null,
+                                Modifier.size(56.dp).clip(CircleShape),
+                            )
+                            Text(person.name, Modifier.padding(start = 16.dp), color = Skj.colors.label)
+                        }
+                    }
                 }
-                if (arr != null) {
-                    item("catalog") { no.skjold.app.screens.arr.CatalogResults(trimmed, r.isEmpty) { navigator.detail(it) } }
-                }
-                if (r.isEmpty && arr == null) {
-                    item("empty") {
-                        EmptyState(
-                            stringResource(R.string.no_results), stringResource(R.string.no_results_for, trimmed), Icons.Rounded.SearchOff,
-                            Modifier.padding(top = 24.dp),
+                people || (empty && !catalog) -> EmptyState(
+                    stringResource(R.string.no_results), stringResource(R.string.no_results_for, trimmed), Icons.Rounded.SearchOff,
+                    Modifier.padding(top = 40.dp),
+                )
+                else -> LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = bottomChromePadding())) {
+                    if (movies) item("movies") { Shelf(stringResource(R.string.section_movies), r.movies, onClick = { navigator.detail(it.id) }) }
+                    if (shows) item("shows") { Shelf(stringResource(R.string.section_shows), r.shows, onClick = { navigator.detail(it.id) }) }
+                    if (episodes) item("episodes") {
+                        Shelf(
+                            stringResource(R.string.section_episodes), r.episodes, onClick = { navigator.detail(it.id) },
+                            style = ShelfStyle.Thumb, onOpenItem = { navigator.detail(it) },
                         )
+                    }
+                    if (catalog) {
+                        item("catalog") { no.skjold.app.screens.arr.CatalogResults(trimmed, empty, movies, shows) { navigator.detail(it) } }
                     }
                 }
             }
@@ -206,12 +238,17 @@ fun SearchScreen(navigator: Navigator) {
     }
 }
 
-/** Søkefeltet: en kapsel med 🔍 foran og ✕ for å tømme (iOS: .searchable). */
 @Composable
-private fun SearchField(value: String, onValueChange: (String) -> Unit, prompt: String, modifier: Modifier = Modifier) {
+private fun SearchField(value: String, onValueChange: (String) -> Unit, filter: SearchFilter?,
+                        onFilter: (SearchFilter) -> Unit, onSubmit: () -> Unit) {
+    val prompt = when (filter) {
+        null -> "Søk etter personer"
+        SearchFilter.All -> "Filmer, serier og episoder"
+        else -> filter.title
+    }
     val c = Skj.colors
     val keyboard = LocalSoftwareKeyboardController.current
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.fillMaxWidth().height(48.dp)) {
+    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().height(48.dp)) {
         Row(Modifier.padding(start = 14.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Search, null, tint = c.secondaryLabel, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(10.dp))
@@ -226,7 +263,7 @@ private fun SearchField(value: String, onValueChange: (String) -> Unit, prompt: 
                     textStyle = TextStyle(color = c.label, fontSize = 17.sp),
                     cursorBrush = SolidColor(c.accent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false),
-                    keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                    keyboardActions = KeyboardActions(onSearch = { onSubmit(); keyboard?.hide() }),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -235,58 +272,75 @@ private fun SearchField(value: String, onValueChange: (String) -> Unit, prompt: 
                     Icon(Icons.Rounded.Cancel, "Tøm", tint = c.secondaryLabel, modifier = Modifier.size(20.dp))
                 }
             }
+            if (filter != null) {
+                var open by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { open = true }) {
+                        Icon(Icons.Rounded.Tune, "Filter, ${filter.title}",
+                            tint = if (filter == SearchFilter.All) c.label else c.accent)
+                    }
+                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                        SearchFilter.entries.forEach { option ->
+                            DropdownMenuItem(text = { Text(option.title) }, onClick = { onFilter(option); open = false },
+                                trailingIcon = { if (option == filter) Icon(Icons.Rounded.Check, null) })
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
-/** «Ikke i biblioteket? Søk og last ned «q»». */
 @Composable
-private fun ArrSearchHint(query: String, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Skj.gutter, vertical = 16.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .trykkbar(onClick = onClick)
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = Skj.colors.accent)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.arr_not_in_library), style = MaterialTheme.typography.titleSmall, color = Skj.colors.label)
-            Text(stringResource(R.string.arr_search_for, query), style = MaterialTheme.typography.bodySmall, color = Skj.colors.secondaryLabel)
-        }
-    }
-}
-
-/** «Utforsk sjangre»: 16:9-fliser med bildet, mørk overgang og navnet nede til venstre. Uten sjangre: «Søk i biblioteket». */
-@Composable
-private fun Suggestions(genres: List<Genre>, onClick: (Genre) -> Unit) {
-    if (genres.isEmpty()) {
-        EmptyState("Søk i biblioteket", "Finn filmer, serier, episoder og skuespillere.", Icons.Rounded.Search, Modifier.padding(top = 60.dp))
-        return
-    }
+private fun Suggestions(history: List<String>, popular: List<ItemSummary>, genres: List<Genre>, people: Boolean,
+                        onClear: () -> Unit, onQuery: (String) -> Unit, navigator: Navigator) {
     val tablet = Skj.tablet
-    val spacing = if (tablet) 22.dp else 12.dp
+    val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
     LazyVerticalGrid(
-        // iOS: minst 80 % av episodekortet (250 på telefon, 300 på nettbrett)
-        columns = GridCells.Adaptive(if (tablet) 240.dp else 200.dp),
+        columns = GridCells.Fixed(if (tablet) 12 else 6),
         contentPadding = PaddingValues(start = Skj.gutter, end = Skj.gutter, top = 8.dp, bottom = bottomChromePadding()),
-        horizontalArrangement = Arrangement.spacedBy(spacing),
-        verticalArrangement = Arrangement.spacedBy(spacing),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item("title", span = { GridItemSpan(maxLineSpan) }) {
-            Text(stringResource(R.string.browse_genres), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Skj.colors.label)
+        if (history.isNotEmpty()) {
+            item(span = full) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Nylige søk", Modifier.weight(1f), color = Skj.colors.label, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = onClear) { Text("Slett historikk", color = navigationAccent()) }
+                }
+            }
+            item(span = full) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(history) { text ->
+                        Text(text, Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .clickable { onQuery(text) }.padding(horizontal = 14.dp, vertical = 9.dp),
+                            color = Skj.colors.label, maxLines = 1)
+                    }
+                }
+            }
         }
-        items(genres, key = { it.name }) { g ->
+        if (people) {
+            item(span = full) { Text("Søk etter skuespillere og andre medvirkende.", color = Skj.colors.secondaryLabel) }
+            return@LazyVerticalGrid
+        }
+        if (popular.isNotEmpty()) {
+            item(span = full) {
+                Text("Populære søk", Modifier.padding(top = 12.dp), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Skj.colors.label)
+            }
+            items(popular.take(if (tablet) 12 else 18), span = { GridItemSpan(2) }) { item ->
+                PosterCard(item, onClick = { navigator.detail(item.id) }, modifier = Modifier.fillMaxWidth())
+            }
+        }
+        if (genres.isNotEmpty()) item(span = full) {
+            Text("Utforsk sjangre", Modifier.padding(top = 12.dp), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Skj.colors.label)
+        }
+        items(genres, span = { GridItemSpan(3) }) { g ->
             Box(
                 Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
                     .clip(RoundedCornerShape(12.dp))
-                    .trykkbar(onClick = { onClick(g) }),
+                    .trykkbar(onClick = { navigator.genre(ItemType.MOVIE, g.name) }),
             ) {
                 SkjoldImage(Skjold.graph.urls.image(g.backdropUrl, 500), g.name, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))))

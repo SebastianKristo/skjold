@@ -156,7 +156,7 @@ object Routes {
 
 /** Navigation actions passed to screens. */
 class Navigator(private val nav: NavHostController) {
-    /** Nettbrett: søk og Direkte-TV er faner i fanekapselen øverst (iPad), ikke egne sider. Settes av [SkjoldApp]. */
+    /** På nettbrett åpnes Direkte-TV som fane. Settes av [SkjoldApp]. */
     var tablet: Boolean = false
 
     fun back() { nav.popBackStack() }
@@ -197,8 +197,8 @@ class Navigator(private val nav: NavHostController) {
     fun downloads() = nav.navigate(Routes.DOWNLOADS) { launchSingleTop = true }
     /** Kalender er en fane (iOS: Kalender i fanelinjen). */
     fun calendar() = tab(Routes.CALENDAR)
-    /** Søk: en egen side fra søkeknappen på telefon (iPhone: arket fra forstørrelsesglasset), en fane på nettbrett. */
-    fun search() = if (tablet) tab(Routes.SEARCH) else nav.navigate(Routes.SEARCH) { launchSingleTop = true }
+    /** Søk åpnes over siden som er aktiv på både telefon og nettbrett. */
+    fun search() = nav.navigate(Routes.SEARCH) { launchSingleTop = true }
     /** Favoritter (bokmerket oppe til høyre, som på iOS). */
     fun favorites() {
         no.skjold.app.screens.home.DiscoverModeStore.set(no.skjold.app.screens.home.DiscoverMode.FAVORITES)
@@ -270,7 +270,7 @@ class Navigator(private val nav: NavHostController) {
 }
 
 /**
- * Fanene som på iPhone og iPad (iOS: CompactTabs / PadTabItems): Hjem, Filmer, Serier og Kalender. Nettbrettet
+ * Fanene som på iPhone og iPad (iOS: CompactTabs / PadTabItems): Hjem, Filmer, Serier og Kalender. Brede nettbrett
  * har Direkte-TV mellom Serier og Kalender når serveren har kanaler, og søk ved siden av kapselen.
  */
 @Composable
@@ -340,19 +340,19 @@ fun SkjoldApp() {
     val tablet = Skj.tablet
     // La aktiv skjerm styre plasseringen, også når Fold åpnes eller lukkes.
     navigator.tablet = tablet
-    val tabs = appTabs(sessionState.liveTvEnabled, tablet)
+    val tabs = appTabs(sessionState.liveTvEnabled, tablet && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 1100)
     var selectedTab by rememberSaveable { mutableStateOf(Routes.HOME) }
     LaunchedEffect(route) {
         if (route != null && route != Routes.DISCOVER && (route in tabRoutes || route == Routes.LIVETV && tablet)) selectedTab = route
     }
 
     // Telefon: den flytende linjen vises på fanesidene og på bibliotekssidene åpnet fra en sjanger (som på iPhone).
-    // Nettbrett: fanekapselen øverst på fanesidene, søk og Direkte-TV; skjult lenger inn (som på iPad).
-    // Søk har egen knapp i den flytende linjen, så linjen står også på søkesiden (men ikke over tastaturet).
+    // Nettbrett: fanekapselen øverst på fanesidene og Direkte-TV; skjult lenger inn (som på iPad).
+    // Søk åpnes over den aktive fanen, slik at lukk går tilbake til samme sted.
     val imeOpen = WindowInsets.isImeVisible
     val showPhoneBar = !tablet && !imeOpen && route != null &&
-        (route in tabRoutes || route == Routes.GENRE || route == Routes.SEARCH)
-    val showTabletBar = tablet && route != null && (route in tabRoutes || route == Routes.SEARCH || route == Routes.LIVETV)
+        (route in tabRoutes || route == Routes.GENRE)
+    val showTabletBar = tablet && route != null && (route in tabRoutes || route == Routes.LIVETV)
 
     // Material 3 Expressive: den flytende linjen trekker seg sammen til den valgte fanen når siden rulles nedover,
     // og folder seg ut igjen når den rulles oppover.
@@ -385,9 +385,8 @@ fun SkjoldApp() {
             TabletTabBar(
                 tabs = tabs,
                 selected = selectedTab,
-                searchSelected = route == Routes.SEARCH,
                 onTab = { navigator.tab(if (it.route == Routes.LIVETV) Routes.liveTv(0) else it.route) },
-                onSearch = { navigator.tab(Routes.SEARCH) },
+                onSearch = { navigator.search() },
                 navigator = navigator,
             )
         }
@@ -532,7 +531,6 @@ fun SkjoldApp() {
                     tabs = tabs,
                     selected = selectedTab,
                     collapsed = barCollapsed,
-                    searchSelected = route == Routes.SEARCH,
                     onTab = { tab ->
                         // Trykk på fanen du står på: tilbake til toppen av fanen (forsiden)
                         if (tab.route == route) barCollapsed = false

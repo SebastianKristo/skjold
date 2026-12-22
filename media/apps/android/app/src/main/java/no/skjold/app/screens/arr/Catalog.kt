@@ -41,7 +41,7 @@ private data class Hit(
 }
 
 @Composable
-internal fun CatalogResults(query: String, empty: Boolean, openLibrary: (String) -> Unit) {
+internal fun CatalogResults(query: String, empty: Boolean, includeMovies: Boolean, includeShows: Boolean, openLibrary: (String) -> Unit) {
     var hits by remember(query) { mutableStateOf<List<Hit>?>(null) }
     var selected by remember(query) { mutableStateOf<Hit?>(null) }
     var error by remember(query) { mutableStateOf<String?>(null) }
@@ -54,13 +54,14 @@ internal fun CatalogResults(query: String, empty: Boolean, openLibrary: (String)
                     it.year, it.rating, it.genres, it.runtime, libraryId = it.libraryItemId) }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.userMessage() }
     }
+    val visible = hits?.filter { if (it.show) includeShows else includeMovies }
     Column(Modifier.padding(horizontal = Skj.gutter), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         error?.let { Text(it) }
         if (hits == null && error == null) CircularProgressIndicator()
-        if (empty && hits?.isEmpty() == true) Text("Ingen treff")
-        if (!hits.isNullOrEmpty()) Text("I katalogen", style = MaterialTheme.typography.titleLarge, color = Skj.colors.label)
+        if (empty && visible?.isEmpty() == true) Text("Ingen treff")
+        if (!visible.isNullOrEmpty()) Text("I katalogen", style = MaterialTheme.typography.titleLarge, color = Skj.colors.label)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(hits.orEmpty()) { h ->
+            items(visible.orEmpty()) { h ->
                 Column(Modifier.width(136.dp).clickable { selected = h }) {
                     SkjoldImage(Skjold.graph.urls.image(h.poster, 320), h.title, Modifier.fillMaxWidth().aspectRatio(2f/3).clip(RoundedCornerShape(12.dp)))
                     Text(h.title, maxLines = 1, color = Skj.colors.label)

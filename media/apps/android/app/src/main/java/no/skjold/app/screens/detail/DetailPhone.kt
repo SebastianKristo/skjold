@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
@@ -193,7 +193,8 @@ internal fun PhoneDetail(ui: DetailUi) {
     }
     var cardTop by remember { mutableFloatStateOf(0f) }
     var playTop by remember { mutableFloatStateOf(Float.MAX_VALUE) }
-    val pinLimit = with(density) { PhoneMetrics.pinnedPlayTop.toPx() }
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val pinLimit = with(density) { (PhoneMetrics.pinnedPlayTop + statusTop).toPx() }
     val pinsPlay = d.type == ItemType.MOVIE || d.type == ItemType.EPISODE
     val pinPlay = pinsPlay && (listState.firstVisibleItemIndex > 0 || playTop - cardTop < pinLimit)
 
@@ -203,7 +204,6 @@ internal fun PhoneDetail(ui: DetailUi) {
         Box(
             Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
                 .graphicsLayer {
                     val s = 1f - min(pullDp, 240f) / 2400f
                     translationY = pull
@@ -211,7 +211,7 @@ internal fun PhoneDetail(ui: DetailUi) {
                     scaleY = s
                     transformOrigin = TransformOrigin(0.5f, 1f)
                     shape = RoundedCornerShape(topStart = PhoneMetrics.cardRadius, topEnd = PhoneMetrics.cardRadius)
-                    clip = true
+                    clip = pull > 0f
                 }
                 .onGloballyPositioned { cardTop = it.positionInRoot().y },
         ) {
@@ -231,9 +231,9 @@ internal fun PhoneDetail(ui: DetailUi) {
             // Toppen: båndet, knappene, tittelen og den festede «Se»
             Box(Modifier.fillMaxWidth()) {
                 AnimatedVisibility(scrolled, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
-                    ScrolledBand(tint?.palette?.topColor ?: Color.Black, if (pinPlay) 124.dp else 120.dp)
+                    ScrolledBand(tint?.palette?.topColor ?: Color.Black, statusTop + if (pinPlay) 124.dp else 120.dp)
                 }
-                Box(Modifier.fillMaxWidth().padding(start = Plex.gutter, end = Plex.gutter, top = 16.dp)) {
+                Box(Modifier.fillMaxWidth().padding(start = Plex.gutter, end = Plex.gutter, top = statusTop + 16.dp)) {
                     DetailCircleButton(
                         if (isFirst) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                         if (isFirst) "Lukk" else "Tilbake",
@@ -259,7 +259,7 @@ internal fun PhoneDetail(ui: DetailUi) {
                 if (pinPlay) {
                     WhitePlayButton(
                         phonePlayTitle(d, state), resumeProgress(d), { ui.playMain() },
-                        Modifier.padding(start = Plex.gutter, end = Plex.gutter, top = PhoneMetrics.pinnedPlayTop).fillMaxWidth(),
+                        Modifier.padding(start = Plex.gutter, end = Plex.gutter, top = statusTop + PhoneMetrics.pinnedPlayTop).fillMaxWidth(),
                         pinned = true,
                     )
                 }
