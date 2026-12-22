@@ -26,6 +26,8 @@ class KalApplication : Application() {
     }
 }
 
+private var launched = false
+
 class MainActivity : ComponentActivity() {
     private val vm: KalVm by viewModels()
     private val askNotif = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -35,7 +37,17 @@ class MainActivity : ComponentActivity() {
         no.kristo.felles.android.Installasjon.les(applicationContext)
         enableEdgeToEdge()
         Hap.attach(window.decorView)
-        setContent { KalRoot(vm, onBackToHomelab = ::backToHomelab) }
+        val cold = !launched
+        launched = true
+        setContent {
+            androidx.compose.foundation.layout.Box {
+                KalRoot(vm, onBackToHomelab = ::backToHomelab)
+                if (cold) {
+                    val accent = if (androidx.compose.foundation.isSystemInDarkTheme()) 0xffff826b else 0xffb23a2a
+                    SkjoldLaunch("Kalender", androidx.compose.ui.graphics.Color(accent)) { CalendarLaunchMark(it) }
+                }
+            }
+        }
         // Prompt 85: delt tekst og lenker behandles bare én gang – ikke på nytt når aktiviteten gjenskapes (skriftstørrelse,
         // prosessdød) eller hentes fra Nylige. «◀ Homelab» beholdes.
         if (savedInstanceState == null && ((intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) handle(intent)

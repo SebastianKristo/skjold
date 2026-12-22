@@ -258,7 +258,7 @@ test('egen app bruker bare signert Cloud-bekreftelse uten ekstra Lab-forespørse
       assert.equal(token.status,200);
       const access = (await token.json()).token;
       assert.ok(access);
-      if (rolle === 'finans') {
+      {
         const headers = { authorization: 'Bearer ' + access };
         const profile = await app.request(origin+'/api/me', { headers });
         assert.equal(profile.status, 200);
@@ -347,7 +347,14 @@ test('appene: koden kommer tilbake til appen og byttes mot et token (Kalender og
   assert.equal(til.searchParams.get('state'), state);
   const tok = await app.request('/api/auth/token', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: til.searchParams.get('code'), code_verifier: verifier, client: 'kalender', redirect: 'kalender://auth', device: 'Test' }) });
   assert.equal(tok.status, 200);
-  assert.ok((await tok.json()).token);
+  const calendarToken = (await tok.json()).token;
+  assert.ok(calendarToken);
+  const avatar = await app.request('/api/me/avatar?source=cloud&sub=annen', {
+    headers: { authorization: 'Bearer ' + calendarToken }
+  });
+  assert.equal(avatar.status, 200);
+  assert.equal(avatar.headers.get('cache-control'), 'no-store');
+  assert.equal(await avatar.text(), 'eget bilde');
 
   // Skjoldlab-appen fra internett: 2FA i nettleseren først, så kode til homelab://skjold-login og et fh_-token. Nettleseren beholder ingen økt.
   const v2 = 'w'.repeat(50), s2 = 'app-state-456';

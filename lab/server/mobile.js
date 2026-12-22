@@ -421,11 +421,12 @@ const safe = async (fn) => { try { return await fn(); } catch { return null; } }
 const api = new Hono();
 const json = async (c) => c.req.json().catch(() => null);
 
-// Finans-appene henter bare bilder fra egen server med sitt eksisterende token.
+// Kalender og Finans henter eget Cloud-bilde fra egen server med appens token.
+const usesCloudAvatar = () => ['finans', 'kalender'].includes(process.env.SKJOLD_APP);
 api.get('/me', authOrToken, async (c) => {
   const user = c.get('user');
   const profile = meOut(user);
-  if (process.env.SKJOLD_APP === 'finans' && (await import('./cloud/konto.js')).skjoldKontoFor(user)) {
+  if (usesCloudAvatar() && (await import('./cloud/konto.js')).skjoldKontoFor(user)) {
     profile.avatarUrl = '/api/me/avatar';
     c.header('Cache-Control', 'no-store');
   }
@@ -444,7 +445,8 @@ api.patch('/me', authOrToken, async (c) => {
 });
 api.get('/me/avatar', authOrToken, async (c) => {
   const user = c.get('user');
-  if (process.env.SKJOLD_APP === 'finans') {
+  // I samlet Skjoldlab kan klienten velge Cloud som bildekilde, aldri hvilken konto.
+  if (usesCloudAvatar() || (!process.env.SKJOLD_APP && c.req.query('source') === 'cloud')) {
     const { cloudProfilbilde } = await import('./auth/skjold-innlogging.js');
     const photo = await cloudProfilbilde(c, user);
     if (photo.ok || !avatarV(user)) return photo;

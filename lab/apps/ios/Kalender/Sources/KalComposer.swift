@@ -61,6 +61,7 @@ final class KalComposerModel {
 }
 
 struct KalComposer: View {
+    var showsAddButton = true
     @Environment(\.kal) private var t
     @MainActor private var m: KalComposerModel { KalComposerModel.shared }
     @FocusState private var focus: Bool
@@ -72,7 +73,7 @@ struct KalComposer: View {
             if let p = m.parsed { KalPreview(p: p) }
             HStack(spacing: 8) {
                 field
-                plus
+                if showsAddButton { plus }
             }
         }
         .padding(.horizontal, 12)

@@ -31,6 +31,9 @@ struct KalApp: App {
     var body: some Scene {
         WindowGroup {
             KalAppRoot()
+                .modifier(SkjoldLaunch(name: "Kalender", accent: Color("LaunchAccent")) { frame in
+                    CalendarLaunchMark(frame: frame)
+                })
         }
         .onChange(of: phase) { (_: ScenePhase, p: ScenePhase) in
             let s: KalStore = KalStore.shared

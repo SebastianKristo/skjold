@@ -281,13 +281,14 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         INFOPLIST_KEY_CFBundleDisplayName: Kalender
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Kalender kobler til Skjoldlab-serveren din på lokalt nett."
     info:
       path: Kalender/Info.plist
       properties:
+        UILaunchScreen:
+          UIColorName: LaunchBackground
         # Prompt 57 (TestFlight): appen bruker bare vanlig HTTPS (ingen egen kryptering), så App Store Connect skal ikke
         # spørre om eksportdokumentasjon for hver build.
         ITSAppUsesNonExemptEncryption: false

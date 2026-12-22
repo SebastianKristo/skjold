@@ -2,6 +2,11 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.68] – 22.12.2026 · Kalender
+- Kalenderarket folder seg ut ved kaldstart på iPhone, iPad og Android.
+- På iPad ligger innstillinger ved profilen og Glimt får hele bredden nederst.
+- Kalender henter profilbildet fra den tilknyttede Skjold Cloud-kontoen.
+
 ## [5.10.67] – 22.12.2026 · Innloggingsmenyen i Kalender
 - Den runde menyknappen med to streker samler domene, server, kontosøknad og demo på iPhone og iPad.
 
