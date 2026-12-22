@@ -1,3 +1,4 @@
+import { purchaseSummary } from "./purchaseSummary";
 import { Entry, sum, total, money, local, month, day, all } from "./ledger";
 import { identify, normalize } from "./merchant";
 
@@ -80,11 +81,7 @@ export function lookup(
       hits: [visit],
       title: "Siste kjøp",
       value: total(visit),
-      explanation:
-        `Siste registrerte kjøp hos ${visit.merchant} var ${local(visit.date)} på ${money(total(visit))}. ` +
-        (items.length
-          ? "Registrerte varer: " + items.join(", ") + "."
-          : "Jeg finner ingen varelinjer for dette kjøpet."),
+      explanation: purchaseSummary(items),
     };
   }
   let hits = rows
