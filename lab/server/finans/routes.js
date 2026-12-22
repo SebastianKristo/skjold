@@ -18,6 +18,7 @@ import { streamSSE } from 'hono/streaming';
 import { hasGemini, listKeysOut, addKey, removeKey, renameKey, orderKeys, resetKey, testKey } from './gemini-keys.js';
 import { ollamaModels, startPull, pullStatus, deleteModel } from './ollama-models.js';
 import { sniffMime, isHeic, scanLog, scanLogOf } from './scan.js';
+import { cloudMailStatus, pullMail, startCloudMail } from './cloud-mail.js';
 import { mailConfig, mailStatus, testMail, runMail, recentImports, startMailWorker } from './mail.js';
 import { parseCsv, PROFILES } from './csv.js';
 import { mountLogoRoutes } from '../logos/routes.js';
@@ -642,6 +643,7 @@ api.get('/bootstrap', R, (c) => {
     accounts: accs.map((a) => ({ id: a.id, name: a.name, bank: a.bank, type: a.type, last4: a.last4, note: a.note, openingBalance: a.opening_balance / 100, balance: a.balance / 100 })),
     rules: q('SELECT r.*, c.name AS category FROM fh_rules r LEFT JOIN fh_categories c ON c.id=r.category_id WHERE r.user_id=? ORDER BY priority, id').all(u).map((r) => ({ id: r.id, pattern: r.pattern, categoryId: r.category_id, category: r.category, priority: r.priority })),
     goals: q('SELECT * FROM fh_goals WHERE user_id=? ORDER BY id').all(u).map(({ user_id, ...g }) => ({ ...g, saved: g.saved / 100, target: g.target / 100 })),
+    cloudMail: cloudMailStatus(u),
     reviewCount: q(`SELECT COUNT(*) n FROM fh_receipts WHERE status IN ('pending','processing','needs_review') AND ${RC_VISIBLE}`).get(u).n,
     hasData: !!q('SELECT 1 FROM fh_transactions WHERE user_id=? LIMIT 1').get(u), firstRun: backup.needsFirstRun(u), me: meOut(a), nav: navOrder(u), navHidden: navHidden(u), navLabels: navLabels(u), navDefault: NAV_DEFAULT, navFixed: NAV_FIXED,
   });
@@ -2633,7 +2635,9 @@ const MAIL_KEYS = { mailOn: Boolean, imapHost: (v) => (/^[a-z0-9.\-:]{0,120}$/i.
   imapDoneFolder: (v) => str(v, 120), imapPollMinutes: (v) => Math.min(1440, Math.max(1, +v || 10)), imapFinnFolder: (v) => str(v, 120) };
 const mailDeps = { ingest: ingestReceipt, finn: finnFromMail, finnLink: linkMail };
 startMailWorker(mailDeps);
-const mailOut = () => ({ config: mailConfig(), status: mailStatus(), recent: recentImports() });
+startCloudMail(ingestReceipt);
+api.post('/mail/cloud/run', sessionOnly, async c => c.json(await pullMail(uid(c), ingestReceipt)));
+const mailOut = () => ({ cloud: cloudMailStatus(me()), config: mailConfig(), status: mailStatus(), recent: recentImports() });
 api.get('/mail/config', R, (c) => c.json(mailOut()));
 api.get('/mail/status', R, (c) => c.json({ status: mailStatus(), recent: recentImports() }));
 api.put('/mail/config', sessionOnly, async (c) => {

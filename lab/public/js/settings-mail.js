@@ -69,6 +69,18 @@ export function precheck(v) {
   return null;
 }
 
+function cloudLabel(status) {
+  const labels = {
+    unlinked: 'Koble Lab og brukeren din til Skjold Cloud først.',
+    waiting: 'Venter på første sjekk.',
+    unsupported: 'Denne Cloud-versjonen støtter ikke e-postimport ennå.',
+    disabled: 'Gi Finans tilgang til e-post på Skjold-kontoen din.',
+    ready: `Sist hentet ${when(status.lastCheck)} · ${status.imported} nye bilag${status.empty ? ' · ' + status.empty + ' uten lesbart innhold' : ''}`,
+    reset: 'Synkroniseringen starter på nytt ved neste sjekk.',
+  };
+  return labels[status.state] || 'Kunne ikke hente e-post. Prøv igjen senere.';
+}
+
 export async function mailPane(el, { guide = true } = {}) {
   ensureCss();
   // Samme element kan monteres på nytt (f.eks. når innstillingene tegnes om): bare tegn på nytt.
@@ -81,6 +93,12 @@ export async function mailPane(el, { guide = true } = {}) {
     if (!data) { el.innerHTML = '<div class="mailp"><div class="mp-note">Laster …</div></div>'; return; }
     const c = data.config, s = data.status;
     el.innerHTML = `<div class="mailp">
+      ${data.cloud ? `<section class="mp-card">
+        <h4>E-post fra Skjold Cloud</h4>
+        <div class="mp-note">Du velger tilgang på Skjold-kontoen din. Lab ser etter kvitteringer, ordrebekreftelser, fakturaer og kreditnotaer hvert tiende minutt. Bilagene går til din private kø i Finans for lesing og gjennomgang.</div>
+        <div role="status" data-cloud-status>${esc(cloudLabel(data.cloud))}</div>
+        <div class="mp-row"><button type="button" data-mp="cloud" ${busy || data.cloud.state === 'unlinked' ? 'disabled' : ''}>Hent nå</button></div>
+      </section>` : ''}
       <form class="mp-form mp-card" autocomplete="off">
         <div class="mp-row" style="justify-content:space-between"><h4>Proton Mail via Bridge</h4>
           <label class="mp-switch"><input type="checkbox" name="mailOn" ${c.on ? 'checked' : ''}> Hent automatisk</label></div>
@@ -127,6 +145,17 @@ export async function mailPane(el, { guide = true } = {}) {
         res = await call('/test', { method: 'POST', json: { host: v.host, port: v.port, security: v.security, user: v.user, pass: v.pass, folder: v.folder, doneFolder: v.doneFolder } });
         await load();
       });
+    }
+    if (b.dataset.mp === 'cloud') {
+      b.disabled = true;
+      const label = el.querySelector('[data-cloud-status]');
+      label.textContent = 'Henter e-post …';
+      call('/cloud/run', { method: 'POST', json: {} }).then(status => {
+        data.cloud = status;
+        label.textContent = cloudLabel(status);
+      }).catch(() => { label.textContent = 'Kunne ikke hente e-post. Prøv igjen.'; })
+        .finally(() => { b.disabled = false; });
+      return;
     }
     if (b.dataset.mp === 'run') return act(async () => { res = await call('/run', { method: 'POST', json: {} }); await load(); });
     if (b.dataset.mp === 'forget') return act(async () => { data = await call('/config', { method: 'PUT', json: { forgetPin: true } }); res = { ok: true, message: 'Sertifikatet er glemt. Test på nytt for å pinne det igjen.' }; });
