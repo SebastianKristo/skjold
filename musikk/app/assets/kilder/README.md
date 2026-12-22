@@ -1,0 +1,3 @@
+- Navidrome – samme merke som i skjold/app/public/logo/brands/navidrome.png.
+- [Plex](https://app.plex.tv/desktop/static/icon-ipad@2x.png) – nettspillerens appikon.
+- [Jellyfin](https://github.com/jellyfin/jellyfin-ux/blob/master/branding/SVG/icon-transparent.svg) – © Jellyfin contributors, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Konvertert til 192 × 192 PNG med samme lisens.

@@ -1,10 +1,11 @@
+import { SpillerArk, type ArkApi } from '../src/components/SpillerArk';
 import { nettspillerLayout, koOvergang, podkastOmslag } from '../src/brettLayout';
 import { lukkSpiller, slippSpiller, sveipNed } from '../src/lukkSpiller';
 import { SIDEBAR_SPACE, useSidebarOpen } from '../src/components/Shell';
 import { ArtistAlbum } from '../src/components/ArtistAlbum';
 import { Marquee } from '../src/components/Marquee';
 import { gestureEnd, success, tap, toggleFeedback } from '../src/haptics';
-import { DUR, FJAER, KURVE, NATIVE, fart, fjaer, useReduceMotion } from '../src/motion';
+import { FJAER, fjaer, useReduceMotion } from '../src/motion';
 import { Ko } from '../src/components/Ko';
 import { AppleBar } from '../src/components/AppleBar';
 import { shareItem } from '../src/share';
@@ -46,21 +47,8 @@ import { colors, placeholderColor } from '../src/theme';
 // Åpne/lukke som Apple Music: spilleren vokser opp av minispilleren nederst og krymper ned i den igjen,
 // og fortsetter rett fra der fingeren slapp når du drar den ned. Felles for alle variantene.
 /** close: med farten fra fingeren når spilleren ble dratt ned (px/ms). */
-type SheetApi = { drag: Animated.Value; close: (fraDra?: { vy: number }) => void };
-const SheetCtx = createContext<SheetApi>({ drag: new Animated.Value(0), close: () => lukkSpiller(router) });
+const SheetCtx = createContext<ArkApi>({ drag: { setValue() {}, tilbake() {} }, close: () => lukkSpiller(router) });
 const useSheet = () => useContext(SheetCtx);
-
-/** Hvor minispilleren ligger (midtpunkt og størrelse), så spilleren kan krympe rett ned i den. */
-function barRect(width: number, height: number, bottom: number) {
-  if (Platform.OS === 'ios' && Platform.isPad) {
-    const w = Math.min(Math.max(width * 0.58, 600), 820, width - 40);
-    return { w, cy: height - (Math.max(bottom, 12) + 8) - 31 };
-  }
-  // iPhone: systemets minispiller-kapsel rett over fanelinjen.
-  return { w: width - 32, cy: height - bottom - 82 };
-}
-
-const SPRING = { damping: 32, stiffness: 300, mass: 1, overshootClamping: true, restDisplacementThreshold: 0.5, restSpeedThreshold: 0.5, useNativeDriver: true } as const;
 
 // Android kan overta rullingen før PanResponder rekker å se et raskt sveip.
 // Gjenkjenn derfor nedtrekket direkte i Android, kun i stående spiller.
@@ -81,7 +69,7 @@ function SpillerSveip({ aktiv, children }: { aktiv: boolean; children: ReactNode
       // Gesture Handler måler fart per sekund, slippSpiller bruker millisekunder.
       const vy = e.velocityY / 1000;
       if (fullfort && slippSpiller(e.translationY, vy, height)) { gestureEnd(); close({ vy }); }
-      else fjaer(drag, 0, fullfort ? fart(vy) : 0).start();
+      else drag.tilbake(fullfort ? vy : 0);
     }), [aktiv, drag, close, height, Gesture]);
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -93,72 +81,7 @@ function SpillerSveip({ aktiv, children }: { aktiv: boolean; children: ReactNode
 }
 
 function Sheet({ children }: { children: ReactNode }) {
-  const { width, height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const drag = useRef(new Animated.Value(0)).current;
-  // 1 = krympet ned i minispilleren, 0 = åpen.
-  const p = useRef(new Animated.Value(NATIVE_TABS ? 1 : 0)).current;
-  const closing = useRef(false);
-  // «Reduser bevegelse»: spilleren toner inn og ut i stedet for å vokse ut av minispilleren.
-  const rolig = useReduceMotion();
-  useEffect(() => {
-    if (!NATIVE_TABS) return;
-    if (rolig) Animated.timing(p, { toValue: 0, duration: DUR.middels, easing: KURVE.inn, useNativeDriver: NATIVE }).start();
-    else Animated.spring(p, { ...SPRING, toValue: 0, damping: 30, stiffness: 260 }).start();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p]);
-  const close = useCallback((fraDra?: { vy: number }) => {
-    if (closing.current) return;
-    closing.current = true;
-    // Åpnet direkte (ny sideinnlasting på web, eller lenke): ingen side å gå tilbake til, så gå til forsiden.
-    const tilbake = () => { closing.current = false; lukkSpiller(router); };
-    if (!NATIVE_TABS) {
-      // Android og web: dratt ned? Fortsett ned fra der fingeren slapp, med samme fart, og lukk så.
-      if (fraDra && !rolig) fjaer(drag, height, fart(Math.max(fraDra.vy, 0.5)), { ...FJAER.slipp, damping: 40 }).start(() => tilbake());
-      else tilbake();
-      return;
-    }
-    if (rolig) {
-      Animated.timing(p, { toValue: 1, duration: Math.round(DUR.middels * 0.7), easing: KURVE.ut, useNativeDriver: NATIVE }).start(() => tilbake());
-      return;
-    }
-    Animated.parallel([
-      Animated.spring(p, { ...SPRING, toValue: 1, velocity: fraDra ? Math.max(0, fraDra.vy) * 1000 / Math.max(1, height) : 0 }),
-      Animated.spring(drag, { ...SPRING, toValue: 0 }),
-    ]).start(() => tilbake());
-  }, [p, drag, height, rolig]);
-  const api = useMemo(() => ({ drag, close }), [drag, close]);
-  // Android og web: spilleren følger fingeren når du drar den ned (før lå den stille til du slapp).
-  if (!NATIVE_TABS) {
-    return (
-      <SheetCtx.Provider value={api}>
-        <Animated.View style={{ flex: 1, transform: [{ translateY: drag }] }}>{children}</Animated.View>
-      </SheetCtx.Provider>
-    );
-  }
-
-  const bar = barRect(width, height, insets.bottom);
-  const scale = bar.w / width;
-  const ty = bar.cy - height / 2;
-  const radius = Animated.add(
-    drag.interpolate({ inputRange: [0, 90], outputRange: [0, 32], extrapolate: 'clamp' }),
-    p.interpolate({ inputRange: [0, 0.3], outputRange: [0, 32], extrapolate: 'clamp' }),
-  ).interpolate({ inputRange: [0, 32, 64], outputRange: [0, 32, 32] });
-  return (
-    <SheetCtx.Provider value={api}>
-      <Animated.View style={{
-        flex: 1, overflow: 'hidden', borderRadius: radius,
-        opacity: p.interpolate({ inputRange: [0, 0.45, 1], outputRange: rolig ? [1, 0.55, 0] : [1, 0.85, 0] }),
-        transform: rolig ? [{ translateY: drag }] : [
-          { translateY: Animated.add(drag, p.interpolate({ inputRange: [0, 1], outputRange: [0, ty] })) },
-          { scale: p.interpolate({ inputRange: [0, 1], outputRange: [1, scale] }) },
-          { scale: drag.interpolate({ inputRange: [0, 400], outputRange: [1, 0.9], extrapolate: 'clamp' }) },
-        ],
-      }}>
-        {children}
-      </Animated.View>
-    </SheetCtx.Provider>
-  );
+  return <SpillerArk>{api => <SheetCtx.Provider value={api}>{children}</SheetCtx.Provider>}</SpillerArk>;
 }
 
 /** Omslaget krymper litt når musikken pauses og vokser når den spiller (med fjær, ikke et hopp). */
@@ -287,9 +210,9 @@ function PlayerBody() {
           // Lukk når du har dratt langt nok, eller kastet den ned. Ellers fjærer den tilbake med farten fra fingeren.
           setDrar(false);
           if (Platform.OS === 'android' ? slippSpiller(g.dy, g.vy, height) : g.dy > 140 || (g.vy > 1.1 && g.dy > 24)) { gestureEnd(); close({ vy: g.vy }); }
-          else fjaer(drag, 0, fart(g.vy)).start();
+          else drag.tilbake(g.vy);
         },
-        onPanResponderTerminate: () => { setDrar(false); fjaer(drag, 0).start(); },
+        onPanResponderTerminate: () => { setDrar(false); drag.tilbake(); },
       }),
     [drag, height, close, scrollLaas],
   );
@@ -859,11 +782,11 @@ function PadPlayer({ fastKo }: { fastKo: boolean }) {
         onPanResponderRelease: (_e, g) => {
           // Som Apple Music: spilleren krymper ned i minispilleren nederst før den lukkes.
           if (g.dy > 140 || (g.vy > 1.1 && g.dy > 24)) { gestureEnd(); close({ vy: g.vy }); }
-          else fjaer(drag, 0, fart(g.vy)).start();
+          else drag.tilbake(g.vy);
         },
-        onPanResponderTerminate: () => fjaer(drag, 0).start(),
+        onPanResponderTerminate: () => drag.tilbake(),
       }),
-    [drag, height],
+    [drag, close],
   );
   return (
     <Animated.View {...pan.panHandlers} style={s.root}>
