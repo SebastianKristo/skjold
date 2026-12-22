@@ -11,4 +11,6 @@
     <string name="kal_shortcut_new_long">Ny hendelse med Glimt</string>
     <string name="kal_shortcut_list">Agenda</string>
     <string name="kal_shortcut_today">I dag</string>
+    <string name="kal_widget_pixel_desc">Pixel · Endre størrelsen for å vise neste avtale, dagsplan, uke eller delt kalender.</string>
+    <string name="kal_widget_galaxy_desc">Galaxy · Endre størrelsen for å vise neste avtale, dagsplan, måned eller delt kalender.</string>
 </resources>

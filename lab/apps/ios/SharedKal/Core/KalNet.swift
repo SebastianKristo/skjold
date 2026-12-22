@@ -156,7 +156,7 @@ enum KalNet {
 
     /// Henter alt widgetene trenger og lagrer bufferen. Brukes av widget-utvidelsen når appen ikke har vært åpen.
     static func refreshSnapshot() async -> KalSnapshot? {
-        guard KalGroup.token != nil else { return nil }
+        guard let session = KalGroup.token else { return nil }
         let old: KalSnapshot? = loadSnapshot()
         let cals: [KalCal] = await calendars() ?? old?.cals ?? KalCals.defaults
         let ids: Set<String> = Set(cals.map { (c: KalCal) -> String in c.id })
@@ -169,6 +169,7 @@ enum KalNet {
         snap.cals = cals
         snap.wx = wx.isEmpty ? (old?.wx ?? []) : wx
         snap.updated = Date().timeIntervalSince1970
+        guard session == KalGroup.token, !Task.isCancelled else { return nil }
         saveSnapshot(snap)
         return snap
     }

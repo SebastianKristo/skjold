@@ -130,7 +130,7 @@ object KalSync {
     }
 
     // Prompt 70: + 4 × 2 og 4 × 4 måned (UkeOgManedWidgets.kt).
-    val ALL: List<GlanceAppWidget> get() = listOf(KalDateWidget(), KalNextWidget(), KalAgendaWidget(), KalClockWidget(), KalWeek70Widget(), KalMonth70Widget())
+    val ALL: List<GlanceAppWidget> get() = listOf(KalDateWidget(), KalNextWidget(), KalAgendaWidget(), KalClockWidget(), KalWeek70Widget(), KalMonth70Widget(), PixelCalendarWidget(), GalaxyCalendarWidget())
 
     suspend fun redraw(ctx: Context) { ALL.forEach { w -> runCatching { w.updateAll(ctx) } } }
 
@@ -164,7 +164,7 @@ private class WData(val d: KData, val evs: List<KEv>, showWx: Boolean, sun: Bool
 /** Cachen med skjulte kalendere og lokale varsel-valg lagt på. */
 private fun data(ctx: Context): WData {
     no.kristo.kalender.Fag37.attach(ctx)
-    val d0 = KalStore.current(ctx)
+    val d0 = widgetData(ctx)
     // Prompt 35: egne farger og «Skjul fra menyen» gjelder også widgetene.
     val d = d0.copy(cals = no.kristo.kalender.cals35(ctx, d0.cals))
     // Prompt 70: Innstillinger → Widgets (kalendere som tas med) gjelder også neste- og klokke-widgeten.

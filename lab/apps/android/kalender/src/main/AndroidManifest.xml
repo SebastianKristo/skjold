@@ -110,6 +110,14 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/kal_widget_agenda" />
         </receiver>
         <!-- Prompt 70: 4 × 2 og 4 × 4 måned (Material You / One UI). -->
+        <receiver android:name=".widget.PixelCalendarReceiver" android:exported="true" android:label="Kalender · Pixel">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/kal_widget_pixel" />
+        </receiver>
+        <receiver android:name=".widget.GalaxyCalendarReceiver" android:exported="true" android:label="Kalender · Galaxy">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/kal_widget_galaxy" />
+        </receiver>
         <receiver android:name=".widget.KalWeek70Receiver" android:exported="true" android:enabled="true" android:label="Kalender · uke">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/kal_widget_week70" />

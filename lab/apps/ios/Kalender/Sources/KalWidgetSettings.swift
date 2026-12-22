@@ -21,6 +21,7 @@ struct KalWSettings70: View {
     @Environment(\.kal) private var t
     @MainActor private var s: KalStore { KalStore.shared }
     @State private var off: Set<String> = KalWPrefs70.off
+    @State private var privateMode = KalWPrefs70.privateMode
     @State private var hideDone: Bool = KalWPrefs70.hideDone
     @State private var guide: Bool = false
 
@@ -32,6 +33,11 @@ struct KalWSettings70: View {
         VStack(spacing: 0) {
             ForEach(cals) { (c: KalCal) in
                 KalOptionRow(title: c.name, sub: "Vises i widgetene", on: !off.contains(c.id)) { toggle(c.id) }
+            }
+            KalOptionRow(title: "Privat visning", sub: "Skjul titler og steder i widgetene", on: privateMode) {
+                privateMode.toggle()
+                KalWPrefs70.privateMode = privateMode
+                KalW70.reload()
             }
             KalOptionRow(title: "Skjul fullførte i dag", sub: "Ferdige hendelser forsvinner fra widgetene", on: hideDone) {
                 hideDone.toggle()

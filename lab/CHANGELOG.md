@@ -2,6 +2,11 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.69] – 22.12.2026 · Kalender
+- Nye widgeter for iPhone og iPad med dato, vær, avtaler og direktevalg av dag.
+- Velg Pixel eller Galaxy på Android. På en bred Fold vises måneden og dagsplanen ved siden av hverandre.
+- Privat visning under Innstillinger → Widgeter skjuler titler og steder.
+
 ## [5.10.68] – 22.12.2026 · Kalender
 - Kalenderarket folder seg ut ved kaldstart på iPhone, iPad og Android.
 - På iPad ligger innstillinger ved profilen og Glimt får hele bredden nederst.

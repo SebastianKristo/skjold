@@ -26,6 +26,16 @@ enum KalWPrefs70 {
         KalGroup.defaults.set(Array(s).sorted(), forKey: offKey)
     }
 
+    static var weather: Bool {
+        get { (KalGroup.defaults.object(forKey: "kal.widget.weather") as? Bool) ?? true }
+        set { KalGroup.defaults.set(newValue, forKey: "kal.widget.weather") }
+    }
+
+    static var privateMode: Bool {
+        get { KalGroup.defaults.bool(forKey: "kal.widget.private") }
+        set { KalGroup.defaults.set(newValue, forKey: "kal.widget.private") }
+    }
+
     static var hideDone: Bool {
         get {
             if KalGroup.defaults.object(forKey: doneKey) == nil { return true }
