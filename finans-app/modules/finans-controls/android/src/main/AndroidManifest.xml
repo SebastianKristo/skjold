@@ -1,1 +1,36 @@
-<manifest />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ <application>
+  <receiver android:name="com.skjold.finans.controls.GoogleWeek" android:exported="false" android:label="@string/fin_googleweek">
+   <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+   <meta-data android:name="android.appwidget.provider" android:resource="@xml/fin_googleweek"/>
+  </receiver>
+  <receiver android:name="com.skjold.finans.controls.GooglePlans" android:exported="false" android:label="@string/fin_googleplans">
+   <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+   <meta-data android:name="android.appwidget.provider" android:resource="@xml/fin_googleplans"/>
+  </receiver>
+  <receiver android:name="com.skjold.finans.controls.GoogleReview" android:exported="false" android:label="@string/fin_googlereview">
+   <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+   <meta-data android:name="android.appwidget.provider" android:resource="@xml/fin_googlereview"/>
+  </receiver>
+  <receiver android:name="com.skjold.finans.controls.GoogleOverview" android:exported="false" android:label="@string/fin_googleoverview">
+   <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+   <meta-data android:name="android.appwidget.provider" android:resource="@xml/fin_googleoverview"/>
+  </receiver>
+  <receiver android:name="com.skjold.finans.controls.SamsungWeek" android:exported="false" android:label="@string/fin_samsungweek">
+   <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+   <meta-data android:name="android.appwidget.provider" android:resource="@xml/fin_samsungweek"/>
+  </receiver>
+  <receiver android:name="com.skjold.finans.controls.SamsungPlans" android:exported="false" android:label="@string/fin_samsungplans">
+   <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+   <meta-data android:name="android.appwidget.provider" android:resource="@xml/fin_samsungplans"/>
+  </receiver>
+  <receiver android:name="com.skjold.finans.controls.SamsungReview" android:exported="false" android:label="@string/fin_samsungreview">
+   <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+   <meta-data android:name="android.appwidget.provider" android:resource="@xml/fin_samsungreview"/>
+  </receiver>
+  <receiver android:name="com.skjold.finans.controls.SamsungOverview" android:exported="false" android:label="@string/fin_samsungoverview">
+   <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+   <meta-data android:name="android.appwidget.provider" android:resource="@xml/fin_samsungoverview"/>
+  </receiver>
+ </application>
+</manifest>

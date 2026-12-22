@@ -56,6 +56,7 @@ import {
   KeyboardAvoidingView,
   BackHandler,
   AppState,
+  Linking,
   useWindowDimensions,
   TextInput,
 } from "react-native";
@@ -202,9 +203,11 @@ import { requireOptionalNativeModule } from "expo-modules-core";
 import { purchases, SessionExpired, removeFinanceHome, type FinanceHome, type FinanceRequest } from "./finance";
 import { LabSearch, labEvents } from "./LabSearch";
 import { FinanceLogin } from "./FinanceLogin";
+import {widgetData,widgetRoute} from "./widget";
+import {next as nextRenewal} from "./schedule";
 const nativeFinance =
   Platform.OS !== "web"
-    ? requireOptionalNativeModule<{ finance: FinanceRequest }>("FinansControls")
+    ? requireOptionalNativeModule<{ finance: FinanceRequest; widgetSnapshot?:(text:string)=>void }>("FinansControls")
     : null;
 const requestFinance: FinanceRequest = (action, fields) =>
   nativeFinance!.finance(action, fields);
@@ -256,6 +259,7 @@ function Main() {
       themes: {} as Record<string, boolean | "system">,
       planNote: "",
       welcomed: false,
+      privateWidgets: false,
       entries: seed,
       queue: pending as Entry[],
       trades,
@@ -299,6 +303,7 @@ function Main() {
   )
     .duration(root ? 135 : 195)
     .reduceMotion(ReduceMotion.System);
+  const [widgetStamp,setWidgetStamp]=useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, showRefreshError] = useState("");
   const pull = useSharedValue(0);
@@ -356,6 +361,8 @@ function Main() {
     [screen, folder, account, category, groupsFilter, query],
   );
   function clearSession() {
+    nativeFinance?.widgetSnapshot?.("");
+    setWidgetStamp("");
     logoSession.current++;
     setLogos(new Map());
     profileGeneration.current++;
@@ -485,6 +492,7 @@ function Main() {
           .filter(Boolean)
           .join(" · "),
       });
+      setWidgetStamp("Oppdatert "+new Date().toLocaleString("nb-NO",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}));
       setServerRows(rows);
       if (action === "login") {
         update((current) => ({ ...current, welcomed: true }));
@@ -1354,6 +1362,48 @@ function Main() {
     if (n === "Abonnementer") resetPage((v) => v + 1);
     go(n);
   }
+  const [widgetLink, setWidgetLink] = useState("");
+  const [planTarget, setPlanTarget] = useState("");
+  const [todayKey,setTodayKey]=useState(day());
+  useEffect(()=>{
+    const sub=Linking.addEventListener("url",({url})=>{if(widgetRoute(url)) setWidgetLink(url)});
+    void Linking.getInitialURL().then(url=>{if(url && widgetRoute(url)) setWidgetLink(url)}).catch(()=>{});
+    const wake=AppState.addEventListener("change",state=>{if(state==="active")setTodayKey(day())});
+    return ()=>{sub.remove();wake.remove()};
+  },[]);
+  useEffect(()=>{
+    if (!loaded || refreshing || !nativeFinance?.widgetSnapshot) return;
+    if (!serverMode || warning || !widgetStamp && !refreshError) {
+      nativeFinance.widgetSnapshot("");
+      return;
+    }
+    const activePlans=db.plans.filter(p=>!p.paused && !plans.some(seed=>seed.id===p.id))
+      .map(p=>({...p,brand:identify(p.name)?.id,date:nextRenewal(p)}));
+    nativeFinance.widgetSnapshot(widgetData(Array.from({length:7},(_,i)=>day(6-i)),
+      list.map((e,i)=>({id:e.id,brand:i<3?identify(e.merchant)?.id:undefined,name:e.merchant,date:e.date,price:total(e)})),activePlans,checks.length,
+      !!(hidden||db.privateWidgets),!!refreshError,widgetStamp));
+  },[loaded,refreshing,refreshError,warning,serverRows,db,folder,account,hidden,todayKey,widgetStamp]);
+  useEffect(()=>{
+    if (!loaded || !widgetLink || refreshing || syncing.current) return;
+    const action=widgetRoute(widgetLink);
+    setWidgetLink("");
+    if(!action)return;
+    if(!serverMode || action.target==="login"){setProfile(true);return;}
+    switch(action.target){
+      case "scan":scan();break;
+      case "glimt":webGo("Glimt");break;
+      case "review":go("Kvitteringer");break;
+      case "week":range("7 dager");go("Innsikt");break;
+      case "buy":{
+        const item=list.find(e=>e.id===action.id);
+        if(item)open(item);else go("Poster");
+        break;
+      }
+      case "plans":case "plan":
+        setPlanTarget(action.id);webGo("Abonnementer");break;
+      default:go("Oversikt");
+    }
+  },[widgetLink,loaded,refreshing,serverMode]);
   const subscription = screen === "Abonnementer";
   const tabPage =
     root &&
@@ -2483,6 +2533,8 @@ function Main() {
                       top={topPad}
                       profile={desktop ? <View /> : profile}
                       key={planPage}
+                      initialPlan={planTarget}
+                      handled={()=>setPlanTarget("")}
                       data={db.plans}
                       save={(plans) => update({ ...db, plans })}
                       entries={entries}
@@ -3249,6 +3301,10 @@ function Main() {
                     </View>
                   )}
                   <View style={[panel, { gap: 12 }]}>
+                    {serverMode && <><T bold>Widgeter på hjemskjermen</T>
+                      <Options values={["Vis kjøp","Skjul detaljer"]} current={db.privateWidgets?"Skjul detaljer":"Vis kjøp"}
+                        set={(value)=>update({...db,privateWidgets:value==="Skjul detaljer"})}/>
+                      <T size={13}>Følger valgt eiendom og konto. Abonnementer gjelder hele profilen.</T></>}
                     <T bold>Utseende</T>
                     <Options
                       values={["Lys", "Mørk", "Følg systemet"]}

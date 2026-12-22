@@ -1,0 +1,10 @@
+<resources>
+ <color name="fin_google_bg">#362019</color>
+ <color name="fin_google_text">#ffede5</color>
+ <color name="fin_google_button">#ffb59b</color>
+ <color name="fin_google_ink">#481b0c</color>
+ <color name="fin_samsung_bg">#1d1d22</color>
+ <color name="fin_samsung_text">#f8f8fc</color>
+ <color name="fin_samsung_button">#423032</color>
+ <color name="fin_samsung_ink">#ff998b</color>
+</resources>
