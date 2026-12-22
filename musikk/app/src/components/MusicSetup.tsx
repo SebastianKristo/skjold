@@ -1,3 +1,4 @@
+import { Kildelogo } from './Kildelogo';
 import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,12 +17,12 @@ const ports = { navidrome: 4533, jellyfin: 8096, plex: 32400 };
 type Setup = Awaited<ReturnType<typeof api.musicSetup>>;
 type Step = 'welcome' | 'choice' | 'address' | 'login' | 'request' | 'disconnect' | 'done';
 
-function Option({ title, detail, icon, active, onPress }: {
-  title: string; detail?: string; icon: IconName; active?: boolean; onPress: () => void;
+function Option({ title, detail, icon, source, active, onPress }: {
+  title: string; detail?: string; icon: IconName; source?: SourceKind; active?: boolean; onPress: () => void;
 }) {
   return <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} onPress={() => { select(); onPress(); }}
     style={({ pressed }) => [s.option, active && { backgroundColor: '#59332f' }, pressed && { backgroundColor: '#75443e', borderRadius: 12 }]}>
-    <Icon name={icon} color="#ffb4aa" size={23} />
+    {source ? <Kildelogo kind={source} size={28} /> : <Icon name={icon} color="#ffb4aa" size={23} />}
     <View style={{ flex: 1, gap: 3 }}>
       <T weight="bold" size={17}>{title}</T>
       {!!detail && <T color={c.textDim} size={14}>{detail}</T>}
@@ -197,7 +198,7 @@ export function MusicSetup({ close, onActive }: { close?: () => void; onActive?:
               {step === 'address' && <>
                 <T weight="bold" size={30}>Koble til server</T>
                 <View style={{ gap: 4 }}>
-                  {(Object.keys(services) as SourceKind[]).map(k => <Option key={k} icon="server" title={services[k]} active={k === kind}
+                  {(Object.keys(services) as SourceKind[]).map(k => <Option key={k} source={k} icon="server" title={services[k]} active={k === kind}
                     onPress={() => { setKind(k); setLocal(undefined); setError(''); }} />)}
                 </View>
                 <Field label="IP-adresse eller domenenavn" value={url} change={setUrl} placeholder="192.168.1.20" limit={512} />
