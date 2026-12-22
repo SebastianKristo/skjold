@@ -707,3 +707,44 @@ test('Et direkte logosøk lagres som ett bilde med beskyttet kilde og uten ekstr
   assert.match(html, /<img src="\/api\/chat\/chats\//);
   assert.equal((html.match(/<img /g) ?? []).length, 1);
 });
+
+test('Nytt fotografnavn søker på kreditering og gjenbruker ikke forrige bilde', async () => {
+  const { directImageIntent, mediaIntent } = await import('../public/js/glimt-medier.js');
+  const { findPublicImage } = await import('../server/ai/chat/image-search.js');
+  const { publicQuery } = await import('../server/ai/tool-router.js');
+  const q = 'vis meg et bilde fotograg kari nordmann har tatt';
+  assert.ok(publicQuery(q.replace('vis meg et ', 'vis ')));
+  assert.equal(mediaIntent(q), 'search');
+  assert.equal(mediaIntent('Vis meg bildet'), 'previous');
+  const request = directImageIntent(q);
+  assert.equal(request.motif, 'kari nordmann');
+  assert.equal(directImageIntent('Vis et bilde tatt av Kari Nordmann').photographer, true);
+  assert.equal(directImageIntent('Vis et bilde av Kari Nordmann').photographer, undefined);
+  const page = (title, artist) => ({ title, imageinfo: [{ thumburl: 'https://upload.wikimedia.org/test.jpg', extmetadata: { Artist: { value: artist } } }] });
+  const pages = [page('File:Kari Nordmann.jpg', 'En annen')];
+  const fetcher = async url => {
+    assert.equal(new URL(url).searchParams.get('gsrsearch'), '"kari nordmann"');
+    return Response.json({ query: { pages } });
+  };
+  assert.equal(await findPublicImage('per', request, { fetcher }), null);
+  pages.push(page('File:Fjell.jpg', '<a>Kari Nordmann</a>'));
+  assert.equal((await findPublicImage('per', request, { fetcher })).title, 'Foto av Kari Nordmann');
+});
+
+test('Fotografsøk uten treff etter logosøk viser ingen gammel kilde', async t => {
+  const { _setNet73 } = await import('../server/nyheter/saved.js');
+  const urls = [];
+  _setNet73({ fetch: async url => { urls.push(new URL(url)); return Response.json({ query: { pages: [] } }); } });
+  t.after(() => _setNet73(null));
+  const cookie = await login('per', 'perPassord123');
+  const ask = async (content, chatId) => (await app.request('/api/chat/send', {
+    method: 'POST', headers: { cookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ chatId, model: 'qwen3:8b', webSearch: 'auto', messages: [{ role: 'user', content }] })
+  })).text();
+  const first = await ask('Vis meg logoen til Rema 1000');
+  const id = JSON.parse(/event: done\ndata: (.*)/.exec(first)[1]).chatId;
+  const stream = await ask('vis meg et bilde fotograg kari nordmann har tatt', id);
+  assert.match(stream, /kari nordmann oppført som fotograf/);
+  assert.doesNotMatch(stream.slice(stream.indexOf("event: delta")), /Rema|Kilder fra forrige svar|artikler om motivet/i);
+  assert.deepEqual(urls.map(url => url.searchParams.get('gsrsearch')), ['"kari nordmann"']);
+});

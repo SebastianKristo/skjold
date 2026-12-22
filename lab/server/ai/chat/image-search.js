@@ -28,6 +28,25 @@ function logoHit(motif) {
 
 export async function findPublicImage(user, request, { fetcher = safeFetch73, signal } = {}) {
   const { motif, logo } = request;
+  if (request.photographer) {
+    // Bare krediterte fotografier. Et portrett eller et treff i filnavnet er ikke nok.
+    const params = new URLSearchParams({ action: 'query', format: 'json', formatversion: '2',
+      generator: 'search', gsrnamespace: '6', gsrsearch: '"' + motif + '"', gsrlimit: '12',
+      prop: 'imageinfo', iiprop: 'url|extmetadata', iiextmetadatafilter: 'Artist', iiurlwidth: '1000' });
+    const res = await fetcher('https://commons.wikimedia.org/w/api.php?' + params, {
+      headers: { 'User-Agent': UA77, Accept: 'application/json' }, redirect: 'error',
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(5000)]) : AbortSignal.timeout(5000) });
+    if (!res.ok) return null;
+    for (const page of (await res.json()).query?.pages ?? []) {
+      const info = page.imageinfo?.[0];
+      const author = info?.extmetadata?.Artist?.value?.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+      if (!author || author.toLowerCase() !== motif.toLowerCase() || !publicImage(info.thumburl)) continue;
+      if (!/^File:.+\.(?:jpe?g|png|webp|tiff?)$/i.test(page.title)) continue;
+      return { title: 'Foto av ' + author, image: info.thumburl, source: 'Wikimedia Commons',
+        url: 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(page.title.slice(5)) };
+    }
+    return null;
+  }
   if (logo) {
     const hit = logoHit(motif);
     if (hit) return hit;

@@ -1,6 +1,15 @@
 // Direkte bildeforespørsler får ett bilde med kilde. Spørsmål med flere oppgaver følger vanlig nettsøk.
 export function directImageIntent(text) {
   const t = String(text ?? '').trim().replace(/[?!.]+$/, '');
+  // Fotografen er opphavsperson, ikke motivet. Ta også høyde for «fotograg».
+  const request = t.match(/^(?:kan du |vil du )?(?:vis(?:e)?|finn(?:e)?|send(?:e)?)\s+(?:meg\s+)?(?:(?:et|ett|en)\s+)?(?:bilder?|foto)\s+(?:som\s+)?(.+)$/iu);
+  if (request) {
+    const author = request[1].replace(/^(?:tatt|fotografert)\s+av\s+/iu, '').replace(/^fotogra[fg](?:en)?\s+/iu, '').replace(/\s+(?:har\s+tatt|tok|fotograferte)$/iu, '');
+    if (/^(?:tatt av |fotografert av |fotogra[fg](?:en)? )| (?:har tatt|tok|fotograferte)$/iu.test(request[1]) &&
+        /^[\p{L}][\p{L}.'’-]*(?:\s+[\p{L}][\p{L}.'’-]*){1,5}$/u.test(author)) {
+      return { motif: author, photographer: true, logo: false };
+    }
+  }
   const m = t.match(/^(?:kan du |vil du )?(?:vis(?:e)?|finn(?:e)?|send(?:e)?)\s+(?:meg\s+)?(?:(?:et |en |ett )?(?:bilde|foto)\s+(?:av|på)|(?:logoen|logo)\s+(?:til|for|av))\s+(.+)$/i);
   if (!m || /\b(?:og|samt)\s+(?:lenker?|linker?|forklar|fortell|beskriv|hva|hvor|hvem)/i.test(m[1])) return null;
   return { motif: m[1].trim(), logo: /\blogo(?:en)?\b/i.test(t) };
