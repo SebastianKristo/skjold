@@ -50,6 +50,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -89,6 +90,7 @@ import no.skjold.app.ui.components.ShelfStyle
 import no.skjold.app.ui.components.SkjoldImage
 import no.skjold.app.ui.components.bottomChromePadding
 import no.skjold.app.ui.components.skjoldCanvas
+import no.skjold.app.ui.theme.LocalGutter
 import no.skjold.app.ui.theme.Skj
 import no.skjold.app.ui.trykkbar
 import no.skjold.core.Skjold
@@ -116,7 +118,9 @@ fun SearchScreen(navigator: Navigator) {
     val session by Skjold.graph.session.state.collectAsStateWithLifecycle()
     val owner = "${session.serverId ?: session.enteredUrl ?: session.serverUrl}|${session.user?.id}"
     key(owner) {
-        SearchContent(navigator, owner, session.arr != null && session.user?.isKid == false)
+        CompositionLocalProvider(LocalGutter provides 16.dp) {
+            SearchContent(navigator, owner, session.arr != null && session.user?.isKid == false)
+        }
     }
 }
 
@@ -176,7 +180,7 @@ private fun SearchContent(navigator: Navigator, owner: String, catalogEnabled: B
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 IconButton(onClick = { navigator.back() }, modifier = Modifier.align(Alignment.CenterStart)
                     .clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                    Icon(Icons.Rounded.Close, "Lukk")
+                    Icon(Icons.Rounded.Close, "Lukk", tint = MaterialTheme.colorScheme.onSurface)
                 }
                 Text("Søk", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Skj.colors.label)
             }
