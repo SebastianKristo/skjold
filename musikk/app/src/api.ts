@@ -1064,6 +1064,18 @@ class Api {
   };
   recap = (year: number, month?: number) => this.req<Recap>(month ? `/api/recap/${year}/${month}` : `/api/recap/${year}`);
 
+  musicSetup = () => this.req<{
+    show: boolean; selected?: string; standard?: string; pending?: string; approved: string[];
+    sources: Pick<SourceInfo, 'id' | 'name' | 'kind' | 'personal'>[];
+  }>('/api/music-setup');
+  localMusic = () => this.req<{ list: { kind: SourceKind; url: string }[] }>('/api/music-setup/local');
+  setupAction = (body: { action: 'seen' } | { action: 'choose' | 'disconnect'; id: string } | { action: 'request'; note: string }
+    | { action: 'address' | 'approveHost'; kind: SourceKind; url: string }
+    | { action: 'connect'; kind: SourceKind; url: string; username: string; secret: string }) =>
+    this.req<{ ok?: boolean; url?: string; allowed?: boolean; name?: string }>('/api/music-setup', { method: 'POST', body });
+  setupAdmin = () => this.req<{ standard: string; requests: { uid: number; id: string; user: string; note: string; url?: string }[] }>('/api/music-setup/admin');
+  setupDecision = (body: { action: 'default'; source: string } | { action: 'accept' | 'reject'; id: string; uid: number; source?: string }) =>
+    this.req('/api/music-setup/admin', { method: 'POST', body });
   sources = () => this.req<{ sources: SourceInfo[] }>('/api/sources');
   sourceStatus = () => this.req<{ status: SourceStatus[] }>('/api/sources/status');
   addSource = (s: { kind: SourceKind; name?: string; url: string; username?: string; password?: string; token?: string }) =>

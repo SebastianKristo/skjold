@@ -800,3 +800,74 @@ describe('Universell Skjold-bruker', () => {
     await s.close();
   });
 });
+
+import { vi } from 'vitest';
+import { signToken } from '../src/auth.js';
+import { sourceAddress } from '../src/musikkOppsett.js';
+import { NavidromeSource } from '../src/sources/navidrome.js';
+
+describe('Førstegangsoppsett', () => {
+  it('tolker lokale adresser og bevarer eksplisitte porter og stier', () => {
+    expect(sourceAddress('192.168.1.8', 'navidrome')).toBe('http://192.168.1.8:4533');
+    expect(sourceAddress('nas.local', 'plex')).toBe('http://nas.local:32400');
+    expect(sourceAddress('10.0.0.2', 'jellyfin')).toBe('http://10.0.0.2:8096');
+    expect(sourceAddress('10.0.0.2:8888/min/', 'jellyfin')).toBe('http://10.0.0.2:8888/min');
+    expect(sourceAddress('music.example.org', 'plex')).toBe('https://music.example.org');
+    for (const url of ['http://example.org', 'https://ola:pass@nas', 'file:///tmp', 'nas?token=1', '']) {
+      expect(() => sourceAddress(url, 'plex')).toThrow();
+    }
+  });
+
+  it('viser oppsett én gang per ny konto og krever admin for delt og privat tilgang', async () => {
+    const s = await server();
+    const url = '/api/music-setup';
+    try {
+      const member = { sub: 'ada-new', role: 'member', name: 'Ada', email: 'ada@example.org' };
+      const u = s.cloud.linkMember(member);
+      const headers = { authorization: 'Bearer ' + signToken(s.db.secret(), u.id, u.token_version, undefined, Date.now(), true) };
+      const get = async () => (await s.app.inject({ url, headers })).json();
+      const post = (payload: object, admin = false) => s.app.inject({ method: 'POST', url: url + (admin ? '/admin' : ''), payload, headers: admin ? s.auth : headers });
+      const accept = async (source?: string) => {
+        const [r] = (await s.app.inject({ url: url + '/admin', headers: s.auth })).json().requests;
+        expect((await post({ action: 'accept', uid: u.id, id: r.id, source }, true)).statusCode).toBe(200);
+      };
+      for (const id of ['a','b','c']) s.db.upsertSource({ id, kind: 'navidrome', name: id, enabled: true, url: 'https://' + id + '.example.org', priority: 1 });
+      s.db.setSetting('sourceUsers', JSON.stringify({ c: [1] }));
+      s.library.reload();
+      expect((await s.app.inject({ url, headers: s.auth })).json().show).toBe(false);
+      expect((await post({ action: 'default', source: 'b' }, true)).statusCode).toBe(200);
+      expect(await get()).toMatchObject({ show: true, standard: 'b' });
+      await post({ action: 'seen' });
+      s.cloud.linkMember(member);
+      expect((await get()).show).toBe(false);
+      expect(s.library.forUser(u.id).enabled().map(x => x.config.id)).toEqual(['b']);
+      expect((await post({ action: 'choose', id: 'c' })).statusCode).toBe(403);
+      expect((await s.app.inject({ url: url + '/admin', headers })).statusCode).toBe(403);
+      await post({ action: 'request', note: 'c' });
+      await accept('c');
+      expect((await get()).selected).toBe('c');
+      const host = { kind: 'navidrome', url: '192.168.1.9' };
+      const connect = { ...host, action: 'connect', username: 'Ada', secret: 'privat-pass' };
+      expect((await post(connect)).statusCode).toBe(403);
+      await post({ ...host, action: 'approveHost' });
+      await accept();
+      vi.spyOn(NavidromeSource.prototype, 'ping').mockRejectedValueOnce(Error('nei')).mockResolvedValue({ ok: true, message: undefined, version: '1' });
+      expect((await post(connect)).statusCode).toBe(422);
+      expect(s.db.listSources()).toHaveLength(3);
+      expect((await post(connect)).statusCode).toBe(200);
+      const id = (await get()).selected;
+      expect(s.library.forUser(u.id).enabled().map(x => x.config.id)).toEqual([id]);
+      expect(() => s.library.forUser(1).source(id)).toThrow();
+      expect((await s.app.inject({ method: 'PATCH', url: '/api/sources/' + id, headers: s.auth, payload: { users: [] } })).statusCode).toBe(403);
+      expect(JSON.stringify(await get())).not.toContain('privat-pass');
+      expect(s.library.enabled().some(x => x.config.id === id)).toBe(false);
+      expect((await post({ action: 'disconnect', id: 'b' })).statusCode).toBe(403);
+      expect((await post({ action: 'disconnect', id })).statusCode).toBe(200);
+      expect(s.db.listSources()).toHaveLength(3);
+      expect((await get()).selected).toBe('standard');
+    } finally {
+      vi.restoreAllMocks();
+      await s.close();
+    }
+  });
+});

@@ -1,6 +1,6 @@
 import { Innloggingsvarsel } from '../src/components/Innloggingsvarsel';
 import { Enhetskobling } from '../src/components/Enhetskobling';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { syncWatch } from '../src/watch';
 import { Platform, View, Button } from 'react-native';
 import { DarkTheme, Stack, ThemeProvider, router, useSegments } from 'expo-router';
@@ -21,6 +21,7 @@ import '../src/widgets';
 import { useAuth } from '../src/hooks';
 import { MenuHost, noteTouch } from '../src/components/Menu';
 import { ToastHost } from '../src/components/ToastHost';
+import { MusicSetup } from '../src/components/MusicSetup';
 import { NyheterHost, startNyheter } from '../src/components/Nyheter';
 import { Loading } from '../src/components/ui';
 import { colors } from '../src/theme';
@@ -51,6 +52,7 @@ startNyheter();
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({ Sora_400Regular, Sora_500Medium, Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold, IBMPlexMono_400Regular });
   useAuth();
+  const [setupActive, setSetupActive] = useState(false);
   const segments = useSegments();
   const lokal = lokalEnhetsside(segments, LAN_SOK);
   useEffect(() => {
@@ -117,7 +119,9 @@ export default function RootLayout() {
       <MenuHost />
       <ToastHost />
       {/* «Nytt i Skjold Musikk» etter en oppdatering. Aldri under innlogging eller oppsett. */}
-      <NyheterHost av={!!api.demo || !api.loggedIn || onLogin || ['skjold-login', 'finn', 'qr-login'].includes(segments[0] ?? '')} />
+      {api.ready && api.loggedIn && !api.demo && api.user?.skjold_session && segments[0] === '(main)' &&
+        <MusicSetup key={api.serverUrl + api.user.id} onActive={setSetupActive} />}
+      <NyheterHost av={setupActive || !!api.demo || !api.loggedIn || onLogin || ['skjold-login', 'finn', 'qr-login'].includes(segments[0] ?? '')} />
       {Platform.OS !== 'web' && api.kanGodkjenne && <Innloggingsvarsel key={api.godkjennOkt} />}
       </ThemeProvider>
     </SafeAreaProvider>

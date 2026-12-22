@@ -1,3 +1,4 @@
+import { SetupButton, SetupAdmin } from '../../../src/components/MusicSetup';
 import { pushStatus } from '../../../src/pushStatus';
 import { WebInnstillinger, Duplikatvalg } from '../../../src/components/WebInnstillinger';
 import { DEFAULT_LOGO } from '../../../src/logos';
@@ -927,6 +928,7 @@ export default function Settings() {
 
   add({ id: 'konto', label: 'Konto', icon: 'person', tint: '#4C7DFF', content: (<>
     <Account />
+    {!api.demo && <SetupButton />}
     <PasskeysSection />
   </>) });
   add({ id: 'server', label: 'Server', icon: 'server', tint: '#5A5A66', content: (<>
@@ -945,11 +947,12 @@ export default function Settings() {
   ) });
   add(OFFLINE_SUPPORTED && { id: 'offline', label: 'Offline-lytting', icon: 'download', tint: '#2FA36B', content: <OfflineCard /> });
   add(admin && { id: 'kilder', label: 'Mediekilder', icon: 'library', tint: '#E8613C', content: (<>
+      {!api.demo && <SetupAdmin sources={sources.data?.sources ?? []} reload={reloadAll} />}
       <Card style={{ marginHorizontal: 16 }}>
         {sources.data?.sources.map((src, i) => {
           const st = statusOf(src.id);
           return (
-            <Row key={src.id} style={[i > 0 && s.divider]} onLongPress={() => sourceMenu(src, reloadAll, () => setEditing(src.id))} onPress={() => setEditing(editing === src.id ? null : src.id)} accessibilityHint="Trykk for å endre innloggingen, hold for flere valg">
+            <Row key={src.id} style={[i > 0 && s.divider]} onLongPress={src.personal ? undefined : () => sourceMenu(src, reloadAll, () => setEditing(src.id))} onPress={src.personal ? undefined : () => setEditing(editing === src.id ? null : src.id)} accessibilityHint="Trykk for å endre innloggingen, hold for flere valg">
               <View style={[s.kind, { backgroundColor: sourceColor(src.id) }]}>
                 <T weight="extrabold" color="#fff">{src.kind[0].toUpperCase()}</T>
               </View>
