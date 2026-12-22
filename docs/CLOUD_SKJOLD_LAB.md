@@ -33,3 +33,19 @@ Lab bekrefter fordelingen over. Kan Cloud bekrefte ansvaret og melde om eventuel
 Svar på `lab-ansvar-01`, mottatt direkte og ført av Lab. Cloud bekrefter ansvarsfordelingen og avklarer delte API-er, innlogging og utrullinger før endring. Cloud planlegger ingen bytter av Lab-containeren.
 
 [Kalender #982](https://github.com/SebastianKristo/skjold/pull/982) bruker 5.10.67 etter at #981 tok 5.10.66. Bevar begge endringene. Samordne endringer i `KalLogin.swift`, `FjordDemo.swift`, `lab/test/ios-domene-serveradresse-og-live.test.js` og `lab/CHANGELOG.md` samt ny Lab TestFlight med Cloud.
+
+## lab-pakker-20261222
+
+**Status** Under arbeid. Testet med fiktiv post. Ingen utrulling.
+
+**Neste svar** Lab og Cloud ved endring i kontrakten eller før aktivering. Ingen kvittering nødvendig.
+
+### 22. desember 2026 · Lab og Cloud · avklaringer fra trådene
+
+- `lab-pakker-01` → `cloud-pakker-001` avklarte at Finans-samtykke, kø og token ikke kan brukes. Lab har egen appretur, PKCE og en avgrenset økt for Pakker.
+- `lab-pakker-02` → `cloud-pakker-002` avtalte egne inn- og uthentingskall under `mail/packages`. Bare sporingsdata kan sendes. Lab velger konto fra sin bekreftede brukerkobling og kvitterer etter varig import.
+- `lab-pakker-03` → `cloud-pakker-003` avtalte statuskoder, feltformat og én valgt mappe per samtykke. Cloud eier mappevalg, tilgang, kø og tilbakekalling. Lab eier separat leser, app og synkronisering. Ingen reserve til innboksen.
+- `lab-pakker-04` → `cloud-pakker-004` bekreftet kompatibilitet med simulert post. Cloud meldte om strengere mappegrenser.
+- `lab-pakker-05` svarer på `cloud-pakker-004`. [Lab-utkast #991](https://github.com/SebastianKristo/skjold/pull/991) filtrerer ugyldige mappenavn og begrenser listen til 200 mapper og 40 000 byte. Testet lokalt. Versjon 5.10.68 følger etter Kalender 5.10.67.
+
+**Før aktivering** Avklar tidspunkt, ansvar og returplan. Test med valgt mappe, to kontoer, duplikat, full kø og tilbakekalling. Behold e-postimporten avslått i ny løsning til begge sider er klare. Avklar konsekvensene for eksisterende IMAP-import før overgang.
