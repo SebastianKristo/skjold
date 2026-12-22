@@ -634,3 +634,14 @@ test('Tom skanning leses fra egen original uten å endre kvitteringen', async ()
     assert.deepEqual(get(), before);
   } finally { update.run(saved.extraction, saved.file); }
 });
+
+test('Vare med eget varenummer krever samsvar med pris, total og bokført beløp', () => {
+  const rows = ['135,00', '1 1234567890123', 'TABELLER', '135,00', 'TOTAL', '135,00'];
+  assert.deepEqual(TL.singleTillItem(rows, 13500), [{ text: 'TABELLER', amount: 135 }]);
+  assert.deepEqual(TL.singleTillItem(rows, 10000), []);
+  for (const index of [0, 1, 2, 3, 4, 5]) {
+    const bad = [...rows];
+    bad[index] = '0,00';
+    assert.deepEqual(TL.singleTillItem(bad, 13500), []);
+  }
+});

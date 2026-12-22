@@ -256,6 +256,17 @@ export function itemMerchant(text) {
 const receiptLines = lines => Array.isArray(lines) ? lines.filter(l => l?.description?.trim?.()).slice(0, 80)
   .map(l => ({ text: l.description.trim().slice(0, 160), amount: Number.isFinite(l.amount) ? l.amount : null })) : [];
 
+// Enkel kassalapp med antall og varenummer på egen rad. Krev tre like beløp.
+export function singleTillItem(rows, total) {
+  const cents = row => /^\d+[.,]\d{2}$/.test(row) ? Number(row.replace(/[.,]/, '')) : null;
+  const i = rows.findIndex(row => /^total:?$/i.test(row));
+  if (i < 4 || !(total > 0) || !/^1\s+\d{5,14}$/.test(rows[i-3])) return [];
+  if ([i-4, i-1, i+1].some(k => cents(rows[k]) !== total)) return [];
+  const text = rows[i-2];
+  if (!/\p{L}{2}/u.test(text) || text.length > 120 || /total|betaling|bankkort|mva|rabatt/i.test(text)) return [];
+  return [{ text, amount: total / 100 }];
+}
+
 async function readOriginal(user, rc) {
   const { localAiOnly } = await import('../ai/local-only.js');
   if (!localAiOnly()) return [];
@@ -268,6 +279,16 @@ async function readOriginal(user, rc) {
   const { modelImage50 } = await import('../finans/reread.js');
   const { extract, extractText } = await import('../finans/ai.js');
   const { img, mime } = await modelImage50(await readFile(path), rc.mime);
+  if (mime.startsWith('image/')) {
+    const { backendConfig } = await import('../ai/gate.js');
+    const { r48Settings } = await import('../finans/receipts/settings.js');
+    if (backendConfig().effective === 'strata' && runAsUser(user, () => r48Settings().macOcr)) {
+      const { appleRead } = await import('../finans/receipts/apple.js');
+      const scan = await appleRead(img).catch(() => null);
+      const items = singleTillItem(scan?.rows ?? [], rc.total);
+      if (items.length) return items;
+    }
+  }
   const result = await runAsUser(user, () => mime === 'text/plain'
     ? extractText(img.toString('utf8'), []) : extract(img, mime, [], 'ollama'));
   return receiptLines(result.data?.lines);
@@ -275,7 +296,7 @@ async function readOriginal(user, rc) {
 
 export async function purchaseItems(user, purchase, read = readOriginal) {
   if (!purchase.receiptId) return [];
-  const rc = q("SELECT extraction, file, mime FROM fh_receipts WHERE user_id=? AND id=? AND status != 'rejected'").get(user, purchase.receiptId);
+  const rc = q("SELECT extraction, file, mime, total FROM fh_receipts WHERE user_id=? AND id=? AND status != 'rejected'").get(user, purchase.receiptId);
   if (!rc) return [];
   let lines = [];
   try { lines = receiptLines(JSON.parse(rc.extraction)?.lines); } catch { /* Prøv originalen. */ }
