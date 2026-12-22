@@ -48,6 +48,7 @@ export async function pickImage(camera: boolean) {
   return result.canceled ? undefined : result.assets[0].uri;
 }
 export function Scan({
+  cloudMail,
   review,
   batch,
   scope,
@@ -56,6 +57,7 @@ export function Scan({
   review: (source: string, uri?: string) => void;
   batch?: (rows: Entry[]) => void;
   scope: { folder: string; account: string };
+  cloudMail?: { state: string };
   processing: (busy: boolean) => void;
 }) {
   const { s, gray, coral, ink, light } = usePalette();
@@ -357,27 +359,49 @@ export function Scan({
           on={() => pick("Filer")}
         />
       </View>
-      <View style={[s.row, s.center, { flexWrap: "wrap" }]}>
-        <T bold size={11} color={gray}>
-          DEMO
-        </T>
-        <Button label="Prøv vedlegg fra e-post" on={() => review("E-post")}>
-          <View style={[s.row, { minHeight: 44, gap: 5 }]}>
-            <Mail color={ink} size={16} />
-            <T size={13}>E-postvedlegg</T>
+      {cloudMail ? (
+        <View style={{ gap: 6, paddingVertical: 8 }}>
+          <View style={[s.row, { gap: 6 }]}>
+            <Mail color={ink} size={17} />
+            <T bold size={14}>E-post fra Skjold Cloud</T>
           </View>
-        </Button>
-        <Button label="Bruk eksempelkvittering" on={() => review("Eksempel")}>
-          <View style={[s.row, { minHeight: 44, gap: 5 }]}>
-            <Files color={ink} size={16} />
-            <T size={13}>Eksempel</T>
-          </View>
-        </Button>
-      </View>
+          <T size={13} color={gray}>
+            {cloudMail.state === "ready"
+              ? "Lab henter bilag hvert tiende minutt. Se gjennom dem i Finans på nett."
+              : cloudMail.state === "unsupported"
+                ? "Serveren støtter ikke e-post fra Cloud ennå."
+                : cloudMail.state === "disabled"
+                  ? "Gi Finans tilgang til e-post på Skjold-kontoen din."
+                  : cloudMail.state === "unlinked"
+                    ? "Koble Lab til Skjold-kontoen din for å hente bilag."
+                    : cloudMail.state === "error"
+                      ? "Henting mislyktes. Sjekk import i Finans på nett."
+                      : "Venter på neste sjekk i Lab."}
+          </T>
+        </View>
+      ) : (
+        <View style={[s.row, s.center, { flexWrap: "wrap" }]}>
+          <T bold size={11} color={gray}>
+            DEMO
+          </T>
+          <Button label="Prøv vedlegg fra e-post" on={() => review("E-post")}>
+            <View style={[s.row, { minHeight: 44, gap: 5 }]}>
+              <Mail color={ink} size={16} />
+              <T size={13}>E-postvedlegg</T>
+            </View>
+          </Button>
+          <Button label="Bruk eksempelkvittering" on={() => review("Eksempel")}>
+            <View style={[s.row, { minHeight: 44, gap: 5 }]}>
+              <Files color={ink} size={16} />
+              <T size={13}>Eksempel</T>
+            </View>
+          </Button>
+        </View>
+      )}
       <View style={[s.row, s.center, { gap: 5 }]}>
         <LockKeyhole size={14} color={gray} />
         <T size={12} color={gray}>
-          Varelinjene leses på telefonen
+          Bilder leses på telefonen
         </T>
       </View>
       {error && <T color={coral}>{error}</T>}

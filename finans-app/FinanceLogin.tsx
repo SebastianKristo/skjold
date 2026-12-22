@@ -27,7 +27,7 @@ export function FinanceLogin({
   React.useEffect(() => {
     if (connected) setExpanded(false);
   }, [connected]);
-  const [origin, select] = useState(Platform.OS === "android" ? "" : "https://lab.skjold-lab.com");
+  const [origin, select] = useState("");
   const [status, set] = useState("");
   React.useEffect(() => {
     let active = true;

@@ -124,6 +124,9 @@ const seen = { get: (m, h) => seenQ.get(m, h, me()) };
 const logQ = q('INSERT OR IGNORE INTO fh_mail_imports(message_id,sha256,receipt_id,folder,sender,subject,received_at,status,error,created,user_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
 const logImport = { run: (...a) => logQ.run(...a, me()) };
 
+// Bridge og Cloud kan hente samme vedlegg før den første jobben er loggført.
+const importing = new Map();
+
 // Behandler én e-post. ingest({buffer, mime, name, meta}) lager kvitteringsjobben og gir id-en tilbake.
 export async function importMessage(source, { folder, ingest }) {
   const parsed = await simpleParser(source);
@@ -135,9 +138,16 @@ export async function importMessage(source, { folder, ingest }) {
   const items = atts.length ? atts : (() => { const t = mailText(parsed); return t.length >= 30 ? [{ mime: 'text/plain', name: `${(meta.subject || 'e-post').slice(0, 60)}.txt`, content: Buffer.from(`Fra: ${meta.from}\nEmne: ${meta.subject}\nDato: ${meta.date ?? ''}\n\n${t}`, 'utf8') }] : []; })();
   for (const it of items) {
     const h = sha256(it.content);
+    const key = JSON.stringify([me(), messageId, h]);
+    if (importing.has(key)) await importing.get(key);
     if (seen.get(messageId, h)) { skipped++; continue; }
-    const id = await ingest({ buffer: it.content, mime: it.mime, name: it.name, meta });
-    logImport.run(messageId, h, id, folder, meta.from.slice(0, 200), meta.subject.slice(0, 200), recv, 'imported', null, Date.now());
+    const write = async () => {
+      const id = await ingest({ buffer: it.content, mime: it.mime, name: it.name, meta });
+      logImport.run(messageId, h, id, folder, meta.from.slice(0, 200), meta.subject.slice(0, 200), recv, 'imported', null, Date.now());
+    };
+    const pending = write();
+    importing.set(key, pending);
+    try { await pending; } finally { importing.delete(key); }
     imported++;
   }
   return { messageId, imported, skipped, empty: !items.length, meta };

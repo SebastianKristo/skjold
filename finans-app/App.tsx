@@ -330,6 +330,7 @@ function Main() {
   const logoSession = React.useRef(0);
   const serverMode = serverRows !== null && db.user === people[0];
   const [labInfo, info] = useState<{
+    cloudMail?: { state: string };
     folders: { id: number; name: string }[];
     summary: string;
   }>({ folders: [], summary: "" });
@@ -474,6 +475,7 @@ function Main() {
       ]);
       const rows = await purchases(requestFinance, folders);
       info({
+        cloudMail: boot.cloudMail,
         folders: Array.isArray(folders) ? folders : [],
         summary: [
           overview.spentLabel,
@@ -3022,6 +3024,7 @@ function Main() {
                 <ScrollView style={{ flexShrink: 1 }}>
                   {scanning && (
                     <Scan
+                      cloudMail={serverMode ? labInfo.cloudMail ?? { state: "unsupported" } : undefined}
                       review={review}
                       processing={setProcessingBatch}
                       scope={{
