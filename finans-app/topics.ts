@@ -49,6 +49,11 @@ export function localTopic(row: Entry, names: string[]) {
           ? text.includes(n.toLowerCase())
           : tokens.has(n.toLowerCase())),
     ) ??
+    (names.includes("Bygg og verktøy") &&
+    /^(jem & fix|bauhaus|byggmax|montér)\b/i.test(row.merchant) &&
+    !rules.some(([name, re]) => name !== "Mat" && re.test(text))
+      ? "Bygg og verktøy"
+      : undefined) ??
     rules.find(([, re]) => re.test(text))?.[0] ??
     ""
   );

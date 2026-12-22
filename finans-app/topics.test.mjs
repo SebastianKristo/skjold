@@ -44,3 +44,9 @@ test("bare nye og lignende bilag lærer av flytting på enheten", () => {
   delete state.choices["device:a"];
   assert.equal(classify(next), undefined);
 });
+test("Bygg og verktøy viker for et konkret prosjekt", () => {
+  const row = { merchant: "Bauhaus", items: [{ name: "Varekjøp" }] };
+  const names = [...defaultNames, "Bygg og verktøy"];
+  assert.equal(localTopic(row, names), "Bygg og verktøy");
+  assert.equal(localTopic({ ...row, project: "Basseng" }, names), "Basseng");
+});

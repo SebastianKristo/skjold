@@ -48,6 +48,8 @@ function automatic(row, names) {
     .map(([name]) => name);
   if (matches.length === 1) return matches[0];
   if (matches.length > 1) return null;
+  if (names.includes('Bygg og verktøy') && /^(jem & fix|bauhaus|byggmax|montér)\b/i.test(row.merchant))
+    return 'Bygg og verktøy';
   if (groceryStore({ ...row, category: null }) || lines.some((l) => foodLine(l) === true)) return 'Mat';
   return null;
 }

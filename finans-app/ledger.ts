@@ -178,7 +178,7 @@ export const pending = [
     n,
     ["Svinesund", "Strömstad", "Sandvika"][i % 3],
     i + 1,
-    [6, 0, 8][i % 3],
+    [6, 0, 8, 1, 6, 8, 8, 0, 0][i],
     i % 3,
     [
       "Varekjøp",

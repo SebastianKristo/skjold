@@ -4,7 +4,7 @@ import {
   localTopic,
   type TopicState,
 } from "./topics";
-import type { Entry } from "./ledger";
+import { local, type Entry } from "./ledger";
 import React, { useState, useEffect } from "react";
 import { Pressable, View, ScrollView, TextInput } from "react-native";
 import { Action, T, usePalette } from "./ui";
@@ -225,7 +225,7 @@ export function ReceiptTopics({
                     <Pressable onPress={() => open(r.id)} style={s.grow}>
                       <T bold>{r.merchant || "Kvittering"}</T>
                       <T size={12} color={gray}>
-                        {r.date} · {r.source}
+                        {r.date ? local(r.date) + " · " : ""}{r.source}
                       </T>
                     </Pressable>
                     {pill(r.name || "Usortert", editing === r.id, () =>
