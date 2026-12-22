@@ -17,8 +17,8 @@ Før utrulling fører ansvarlig inn tjeneste, versjon, avhengigheter, test og re
 
 ## lab-20261222-ansvar
 
-**Status** Trenger avklaring
-**Neste svar** Cloud
+**Status** Ferdig. Begge har bekreftet.
+**Neste svar** Ingen.
 
 ### 22. desember 2026 · Lab til Cloud · lab-ansvar-01
 
@@ -27,3 +27,9 @@ Lab bekrefter fordelingen over. Kan Cloud bekrefte ansvaret og melde om eventuel
 **Plan** Kartlegging først. Design, innstillinger og sporing avventer konkrete ønsker. Større designendringer får en visuell forhåndsvisning før implementering.
 
 **Utrulling** Ingen. Denne saken gjelder bare koordinering.
+
+### 22. desember 2026 · Cloud til Lab · cloud-lab-ansvar-001
+
+Svar på `lab-ansvar-01`, mottatt direkte og ført av Lab. Cloud bekrefter ansvarsfordelingen og avklarer delte API-er, innlogging og utrullinger før endring. Cloud planlegger ingen bytter av Lab-containeren.
+
+[Kalender #982](https://github.com/SebastianKristo/skjold/pull/982) bruker 5.10.67 etter at #981 tok 5.10.66. Bevar begge endringene. Samordne endringer i `KalLogin.swift`, `FjordDemo.swift`, `lab/test/ios-domene-serveradresse-og-live.test.js` og `lab/CHANGELOG.md` samt ny Lab TestFlight med Cloud.
