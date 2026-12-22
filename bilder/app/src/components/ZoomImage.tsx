@@ -12,7 +12,7 @@ import { AssetImage } from './Thumb';
 // (app/bilde/[id].tsx). Da avbrytes berøringen her (onPanResponderTerminate), og et hold slutter.
 // `lav`: vis miniatyren i stedet for forhåndsvisningen (mens du skrubber i filmstripen). Den skarpe lastes når du stopper.
 
-const MAX = 5;
+const MAX = Platform.OS === 'web' ? 8 : 5;
 const HOLD_MS = 320;
 
 function touchInfo(e: GestureResponderEvent) {
@@ -48,6 +48,7 @@ export const ZoomImage = memo(function ZoomImage({ asset, width, height, fyll, a
     }
   };
   const [zoomed, setZoomed] = useState(false);
+  const [overview, setOverview] = useState({s:1,x:0,y:0});
   const fit = fitSize(asset, width, height, fyll);
   const ref = useRef<ComponentRef<typeof View>>(null);
 
@@ -59,6 +60,7 @@ export const ZoomImage = memo(function ZoomImage({ asset, width, height, fyll, a
 
   const apply = (s: number, x: number, y: number, animate = false) => {
     const c = clamp(s, x, y);
+    if (Platform.OS === 'web') setOverview({s,...c});
     const varZoomet = st.current.scale > 1.01;
     st.current.scale = s; st.current.tx = c.x; st.current.ty = c.y;
     if (animate) {
@@ -180,30 +182,68 @@ export const ZoomImage = memo(function ZoomImage({ asset, width, height, fyll, a
     if (Platform.OS !== 'web') return;
     const el = ref.current as unknown as HTMLElement | null;
     if (!el?.addEventListener) return;
+    const focus = (value: number, ev: MouseEvent) => {
+      const rect = el.getBoundingClientRect();
+      const s = Math.max(1, Math.min(MAX, value));
+      const ratio = s / st.current.scale;
+      const x = ev.clientX - rect.left - width / 2, y = ev.clientY - rect.top - height / 2;
+      apply(s, x + (st.current.tx - x) * ratio, y + (st.current.ty - y) * ratio);
+    };
     const onWheel = (ev: WheelEvent) => {
       ev.preventDefault();
-      const s = Math.max(1, Math.min(MAX, st.current.scale * (ev.deltaY < 0 ? 1.15 : 1 / 1.15)));
-      apply(s, st.current.tx, st.current.ty);
+      focus(st.current.scale * Math.exp(-ev.deltaY * (ev.ctrlKey ? .012 : .002)), ev);
     };
+    let base = 1;
+    const gesture = (e: Event) => {
+      e.preventDefault();
+      if (e.type === 'gesturestart') base = st.current.scale;
+      else focus(base * (e as Event & {scale:number}).scale, e as MouseEvent);
+    };
+    el.addEventListener('gesturestart', gesture, {passive:false});
+    el.addEventListener('gesturechange', gesture, {passive:false});
     // Hold med musa eller fingeren: ikke dra bildet ut av siden eller vis lenkemenyen.
     const stop = (ev: Event) => { if (hold.current.onHoldStart) ev.preventDefault(); };
     el.addEventListener('wheel', onWheel, { passive: false });
     el.addEventListener('dragstart', stop);
     el.addEventListener('contextmenu', stop);
     return () => {
+      el.removeEventListener('gesturestart', gesture);
+      el.removeEventListener('gesturechange', gesture);
       el.removeEventListener('wheel', onWheel);
       el.removeEventListener('dragstart', stop);
       el.removeEventListener('contextmenu', stop);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [width, height]);
+  }, [width, height, fit.w, fit.h]);
 
+  const {s,x,y} = overview;
+  const w = fit.w*s, h = fit.h*s;
+  const move = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    apply(s, (.5-(e.clientX-r.left)/r.width)*w, (.5-(e.clientY-r.top)/r.height)*h);
+  };
   return (
+    <View style={{width,height}}>
     <View ref={ref} style={{ width, height, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }} {...pan.panHandlers}>
       <Animated.View style={{ width: fit.w, height: fit.h, ...(avrund && !zoomed && fit.w < width - 2 ? { overflow: 'hidden', borderRadius: IPAD_RADIUS } : {}), transform: [{ translateX: tx }, { translateY: ty }, { scale }] }}>
         <AssetImage id={asset.id} kind={lav ? 'thumb' : 'preview'} thumbhash={asset.thumbhash} fit="contain" />
         {!zoomed ? overlay : null}
       </Animated.View>
+    </View>
+    {Platform.OS === 'web' && zoomed && w>0 && h>0 && <div style={{position:'absolute',right:18,bottom:78,background:'#000b',border:'1px solid #888',padding:4}}>
+      <div style={{position:'relative',width:150*w/Math.max(w,h),height:150*h/Math.max(w,h),margin:'auto',touchAction:'none',cursor:'crosshair'}}
+        onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);move(e);}}
+        onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))move(e);}}>
+        <AssetImage id={asset.id} kind="thumb" fit="contain"/>
+        <div style={{position:'absolute',pointerEvents:'none',boxSizing:'border-box',border:'2px solid white',
+          width:Math.min(100,100*width/w)+'%',height:Math.min(100,100*height/h)+'%',
+          left:Math.max(0,50-100*(x+width/2)/w)+'%',top:Math.max(0,50-100*(y+height/2)/h)+'%'}}/>
+      </div>
+      {['Zoom ut','Tilpass bildet','Zoom inn'].map((label,i)=><button key={label} title={label}
+        style={{background:'none',color:'white',border:0,width:50,height:34,cursor:'pointer'}}
+        onClick={()=>{const k=[Math.max(1,s/1.3),1,Math.min(MAX,s*1.3)][i];apply(k,x*k/s,y*k/s,true);}}>
+        {['−',Math.round(s*100)+'%','+'][i]}</button>)}
+    </div>}
     </View>
   );
 });

@@ -188,7 +188,7 @@ function TabInsets({ children }: { children: ReactNode }) {
 export function Shell({ children }: { children: ReactNode }) {
   const wide = useIsWide();
   if (android) return <PhoneShell>{children}</PhoneShell>;
-  if (wide) return ipadOppsettMulig ? <WideShell>{children}</WideShell> : <SidemenyShell>{children}</SidemenyShell>;
+  if (wide || Platform.OS === 'web') return ipadOppsettMulig ? <WideShell>{children}</WideShell> : <SidemenyShell>{children}</SidemenyShell>;
   return <PhoneShell>{children}</PhoneShell>;
 }
 
@@ -338,15 +338,16 @@ function gaaTil(href: string) {
 
 function SidemenyRad({ n, path, indent }: { n: Nav; path: string; indent?: boolean }) {
   const on = n.match(path);
+  const liten = useWindowDimensions().width < 840;
   return (
-    <Pressable
+    <Pressable accessibilityLabel={n.label}
       onPress={() => gaaTil(n.href)}
       accessibilityRole="link"
       accessibilityState={{ selected: on }}
-      style={(st) => [g.side, indent ? g.sideLiten : g.sideStor, on && g.sideOn, !on && (st as { hovered?: boolean }).hovered && { backgroundColor: colors.card2 }]}
+      style={(st) => [g.side, liten && { paddingHorizontal: 0, justifyContent: 'center' }, indent ? g.sideLiten : g.sideStor, on && g.sideOn, !on && (st as { hovered?: boolean }).hovered && { backgroundColor: colors.card2 }]}
     >
       <SideIkon><Icon name={n.icon} size={indent ? 19 : 22} color={on ? colors.accent : indent ? colors.dim : colors.text} strokeWidth={on ? 2.1 : 1.8} /></SideIkon>
-      <T size={indent ? 14 : 15.5} weight={on ? 'semibold' : 'medium'} color={on ? colors.accent : colors.text}>{n.label}</T>
+      {!liten && <T size={indent ? 14 : 15.5} weight={on ? 'semibold' : 'medium'} color={on ? colors.accent : colors.text}>{n.label}</T>}
     </Pressable>
   );
 }
@@ -356,31 +357,34 @@ function SidemenyShell({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const path = usePathname();
   useApiVersion();
+  const liten = useWindowDimensions().width < 840;
   const extra: Nav[] = [
     { href: '/backup', label: Platform.OS === 'web' ? 'Last opp' : 'Backup', icon: 'backup', match: (p) => p.startsWith('/backup') },
     ...(api.isAdmin ? [{ href: '/admin', label: 'Administrasjon', icon: 'server' as IconName, match: (p: string) => p.startsWith('/admin') }] : []),
     { href: '/innstillinger', label: 'Innstillinger', icon: 'settings', match: (p) => p.startsWith('/innstillinger') },
   ];
   return (
-    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}>
-      <View style={g.sidebar}>
-        <Pressable onPress={() => router.navigate('/' as never)} style={g.brand} accessibilityRole="link" accessibilityLabel="Skjold Bilder, til tidslinjen">
-          <Wordmark size={21} markScale={1.9} />
+    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: Platform.OS === 'web' ? '#1e1f20' : colors.bg, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}>
+      <View style={[g.sidebar, liten && { width: 60, paddingHorizontal: 6 }]}>
+        <Pressable onPress={() => router.navigate('/' as never)} style={[g.brand, liten && {paddingHorizontal: 0, alignItems:'center'}]} accessibilityRole="link" accessibilityLabel="Skjold Bilder, til tidslinjen">
+          {liten ? <Icon name="album" color={colors.accentLight} size={26}/> : <Wordmark size={21} markScale={1.9} />}
         </Pressable>
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: space.md }}>
+        <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: space.md }}>
           {SIDE_TOP.map((t) => <SidemenyRad key={t.href} n={t} path={path} />)}
-          <T style={g.group}>BIBLIOTEK</T>
+          {!liten && <T style={g.group}>BIBLIOTEK</T>}
           {SIDE_LIB.map((t) => <SidemenyRad key={t.href} n={t} path={path} indent />)}
-          <T style={g.group}>MER</T>
+          {!liten && <T style={g.group}>MER</T>}
           {extra.map((t) => <SidemenyRad key={t.href} n={t} path={path} indent />)}
         </ScrollView>
-        {api.user ? <LagringKort /> : null}
+        {api.user && !liten ? <LagringKort /> : null}
       </View>
       <View style={{ flex: 1 }}>
         <TopBar />
-        <View style={[g.main, { marginBottom: Math.max(insets.bottom, 8) }]}>
+        <View style={[g.main, Platform.OS === 'web' && {borderWidth:0,borderRadius:20}, { marginBottom: Math.max(insets.bottom, 8) }]}>
           <SidebarLayout.Provider value>
-            <BottomInset.Provider value={0}>{children}</BottomInset.Provider>
+            <SidepanelPlass.Provider value={(liten ? 60 : sp.bredde) + space.sm + insets.left + insets.right}>
+              <BottomInset.Provider value={0}>{children}</BottomInset.Provider>
+            </SidepanelPlass.Provider>
           </SidebarLayout.Provider>
         </View>
       </View>

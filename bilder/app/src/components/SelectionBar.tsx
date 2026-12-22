@@ -78,6 +78,27 @@ export function SelectionBar({ actions, hentAlle, albumApent, lukkAlbum }: { alb
   const fold = useFold();
   if (!sel.active) return null;
   const ids = [...sel.ids];
+  if (Platform.OS === 'web' && !ipadOppsettMulig) return (
+    <div className="selection">
+      <style>{`
+        .selection{order:-1;flex-shrink:0;display:flex;align-items:center;gap:4px;padding:12px;overflow:auto;color:white;font:600 15px system-ui}
+        .selection button,.selection b{display:flex;align-items:center;justify-content:center;gap:8px;background:#343335;color:white;border:none;cursor:pointer;font:inherit;border-radius:8px;min-width:42px;height:42px;white-space:nowrap}
+        .selection button:first-of-type,.selection button:last-of-type{border-radius:50%}
+        .selection button:hover{filter:brightness(1.4)}
+        .selection b,.selection .share{color:#521e10;background:#ffb49f;border-radius:16px;padding:0 14px}
+        .selection b{height:34px;min-width:0;margin-left:8px}
+        .selection .danger{background:#662f30;color:#ffd6d4;margin-left:6px}
+      `}</style>
+      <button title="Avbryt valg" onClick={() => select.clear()}><Icon name="close"/></button>
+      <b>{count(ids.length)}</b><span style={{marginRight:'auto'}}>valgt</span>
+      {hentAlle && <button disabled={henter} onClick={velgAlle}>Velg alle</button>}
+      {actions.map(a => <button key={a.label} title={a.label} aria-label={a.label}
+        className={a.danger ? 'danger' : a.icon === 'share' ? 'share' : ''}
+        disabled={!ids.length} onClick={() => void a.run(ids)}>
+        <Icon name={a.icon} size={20} color={a.icon === 'share' ? '#521e10' : '#fff'}/>{a.icon === 'share' && a.label}
+      </button>)}
+    </div>
+  );
   // iPad: en flytende rad i glass nederst (lukk, del, antall og handlingene, slett).
   if (sidebar && ipadOppsettMulig) return <ValgtFlyt ids={ids} actions={actions} bunn={insets.bottom} />;
   // Behold rutenettet på plass når handlingene kommer inn.

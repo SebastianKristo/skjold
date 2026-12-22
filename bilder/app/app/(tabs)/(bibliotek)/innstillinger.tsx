@@ -270,7 +270,7 @@ export default function Settings() {
     <View style={{ flex: 1 }}>
       <Header large={!android} back title="Innstillinger" />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bottom + 24 }} keyboardShouldPersistTaps="handled">
-        <View style={{ width: '100%', maxWidth: to ? 1120 : 680, paddingHorizontal: 16, paddingTop: 4 }}>
+        <View style={{ width: '100%', maxWidth: web ? undefined : to ? 1120 : 680, paddingHorizontal: 16, paddingTop: 4 }}>
           {to ? (
             <View style={{ flexDirection: 'row', gap: 20, alignItems: 'flex-start' }}>
               <View style={{ flex: 1 }}>{venstre}</View>

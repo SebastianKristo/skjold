@@ -1,6 +1,6 @@
 import Animated from 'react-native-reanimated';
 import { memo, useMemo, useState } from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Pressable } from './Trykk';
 import { Image } from 'expo-image';
 import { api } from '../api';
@@ -73,12 +73,12 @@ export const Thumb = memo(function Thumb({ asset, size, selecting, selected, onP
       accessibilityRole="imagebutton"
       accessibilityLabel={`${asset.type === 'video' ? 'Video' : harStabel(asset) ? stabelEtikett(asset.stackCount) : asset.live ? 'Levende bilde' : 'Bilde'} ${asset.fileName ?? ''}`}
       accessibilityState={{ selected }}
-      style={(st) => [{ width: size, height: size, padding: gap / 2 }, (st as { hovered?: boolean }).hovered && !selecting && { opacity: 0.88 }]}
+      style={(st) => [{ width: size, height: size, padding: gap / 2 }, selected && Platform.OS === 'web' && {borderRadius:10,backgroundColor:'#683b30'}, (st as { hovered?: boolean }).hovered && !selecting && { opacity: 0.88 }]}
     >
       <Animated.View style={[s.inner, {
         transitionProperty: ['transform', 'borderRadius'], transitionDuration: selected ? 155 : 185,
-        transitionTimingFunction: 'ease-out', transform: [{ scale: selected ? 0.89 : 1 }],
-        borderRadius: selected ? Math.min(size * 0.14, 22) : 0,
+        transitionTimingFunction: 'ease-out', transform: [{ scale: selected ? Platform.OS === 'web' ? 1 - 6 / size : 0.89 : 1 }],
+        borderRadius: Platform.OS === 'web' ? 8 : selected ? Math.min(size * 0.14, 22) : 0,
       }]}>
         <AssetImage direkte={!stor} id={asset.id} thumbhash={asset.thumbhash} kind={stor ? 'preview' : 'thumb'} />
         {asset.type === 'video' ? (
@@ -87,12 +87,12 @@ export const Thumb = memo(function Thumb({ asset, size, selecting, selected, onP
             <Icon name="play" size={12} color="#fff" fill="#fff" />
           </View>
         ) : harStabel(asset) ? <StabelMerke antall={asset.stackCount ?? 0} /> : asset.live ? <LiveBadge /> : null}
-        {asset.isFavorite && !selecting ? (
+        {Platform.OS !== 'web' && asset.isFavorite && !selecting ? (
           <View style={s.fav}><Icon name="heart" size={14} color="#fff" fill="#fff" strokeWidth={1.4} /></View>
         ) : null}
       </Animated.View>
       {selecting ? (
-          <View style={[s.check, selected && (androidOppsett ? s.korall : s.checkOn)]}>
+          <View style={[s.check, selected && (androidOppsett || Platform.OS === 'web' ? s.korall : s.checkOn)]}>
             {selected ? <Icon name="check" size={14} color={androidOppsett ? u.paKorall : '#142c50'} strokeWidth={2.6} /> : null}
           </View>
         ) : null}

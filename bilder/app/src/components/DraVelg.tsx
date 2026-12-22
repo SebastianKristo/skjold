@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { Gesture } from 'react-native-gesture-handler';
 import { runOnJS, scrollTo, useFrameCallback, useSharedValue, type AnimatedRef, type SharedValue } from 'react-native-reanimated';
-import { Haptics, thud } from '../haptikk';
+import { Haptics, holdFeedback, dragStart } from '../haptikk';
 import { lagTikker } from '../aarsfelt';
 import { draEndringer, kantFart, modusFor, omradeIds, treffVed, type Modus, type TreffRad } from '../draVelg';
 import { select } from '../store';
@@ -144,7 +144,9 @@ export function useDraVelg(o: DraOppsett) {
     else select.endre([], [id]);
     dra.current = { startId: id, naaId: id, modus, grunnlag, omrade: new Set([id]) };
     tikker.nullstill(null);
-    if (hold && Platform.OS !== 'web') thud(); else tikk();
+    if (hold) holdFeedback();
+    else if (Platform.OS === 'android') dragStart();
+    else tikk();
     setLaast(true);
     ramme.setActive(true);
     // Nettleseren skal ikke dra selve bildet (dra og slipp) eller merke tekst mens du drar.
