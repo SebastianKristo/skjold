@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.77] – 23.12.2026 · Flere originaler før miniatyrbilder
+- Glimt prøver de tre første bildesøktreffene i full størrelse før miniatyrer og ber om JPEG, PNG eller WebP.
+
 ## [5.10.76] – 22.12.2026 · Større bilder i Glimt
 - Bildesøk prioriterer originalfilen eller største publiserte variant og prøver en mindre versjon dersom originalen er utilgjengelig eller overstiger 10 MiB.
 

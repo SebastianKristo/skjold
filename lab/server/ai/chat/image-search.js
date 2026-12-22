@@ -179,6 +179,7 @@ export async function findPublicImage(user, request, { fetcher = safeFetch73, si
   }
   // Gjenbruk det eksisterende bildesøket for motiver uten et leksikonbilde.
   const result = await searchImages77(user, motif + (logo ? ' logo' : ''));
+  const reserves = [];
   for (const item of (result.items ?? []).slice(0, 3)) {
     const candidate = openId77(item.id, user);
     if (!candidate || !safeHttps(candidate.url)) continue;
@@ -189,7 +190,13 @@ export async function findPublicImage(user, request, { fetcher = safeFetch73, si
     }
     if (!safeHttps(source)) continue;
     const hit = { title: item.title, url: source, source: item.source };
-    const found = await bestFile(hit, [candidate.url, candidate.thumb], load, signal);
+    const found = await bestFile(hit, [candidate.url], load, signal);
+    if (found) return found;
+    if (candidate.thumb !== candidate.url) reserves.push({ hit, thumb: candidate.thumb });
+  }
+  // Gå først gjennom de tre mest relevante originalene før en miniatyr får vinne.
+  for (const { hit, thumb } of reserves) {
+    const found = await bestFile(hit, [thumb], load, signal);
     if (found) return found;
   }
   return null;
@@ -221,7 +228,7 @@ async function fetchPublicImage(hit, signal) {
       return sniffImage50(bytes) === 'image/png' ? { bytes, type: 'image/png' } : null;
     }
     if (!safeHttps(hit.image)) return null;
-    const headers = { 'User-Agent': UA77 };
+    const headers = { 'User-Agent': UA77, Accept: 'image/jpeg,image/png,image/webp' };
     // Openverse svarer 406 på Accept med bare bildetyper. Kontroller fortsatt MIME og filsignatur.
     if (new URL(hit.image).hostname === 'api.openverse.org') headers.Accept = '*/*';
     const r = await guardedGet73(hit.image, { kind: 'img', signal, maxBytes: 10 * 1024 * 1024, headers });

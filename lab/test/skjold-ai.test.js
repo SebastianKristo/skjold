@@ -282,6 +282,7 @@ IM._setSearchFetch77(async (url, init) => {
   if (String(url).startsWith('http://searx.test/')) {
     if (searx === 'fail') return new Response('nei', { status: 500 });
     return Response.json({ results: [
+      ...(searx === 'blocked' ? [{ img_src: 'https://img.example.com/blocked.jpg', thumbnail_src: 'https://img.example.com/small.jpg', url: 'https://example.com/blocked' }] : []),
       { img_src: 'https://img.example.com/esp32.jpg', thumbnail_src: 'https://img.example.com/esp32_t.jpg', title: 'ESP32 DevKitC', url: 'https://example.com/esp32', resolution: '1200x800' },
       { img_src: 'http://10.0.0.5/intern.jpg', thumbnail_src: 'http://10.0.0.5/intern_t.jpg', title: 'Intern', url: 'http://10.0.0.5/' },
       { img_src: 'javascript:alert(1)', thumbnail_src: 'x', title: 'Søppel' },
@@ -493,4 +494,18 @@ test('Glimt henter SearXNG-originalen før miniatyren', async () => {
   });
   assert.deepEqual(seen, ['https://img.example.com/esp32.jpg']);
   assert.equal(hit.image, seen[0]);
+});
+
+test('Glimt prøver neste original før miniatyren til et blokkert treff', async t => {
+  const { findPublicImage } = await import('../server/ai/chat/image-search.js');
+  updateConfig({ searxng_url: 'http://searx.test' });
+  searx = 'blocked';
+  t.after(() => { searx = 'ok'; });
+  const seen = [];
+  const hit = await findPublicImage('per', { motif: 'ESP32' }, {
+    fetcher: async () => new Response(null, { status: 404 }),
+    load: async h => { seen.push(h.image); return !h.image.endsWith('/blocked.jpg'); }
+  });
+  assert.deepEqual(seen, ['https://img.example.com/blocked.jpg', 'https://img.example.com/esp32.jpg']);
+  assert.equal(hit.image, seen[1]);
 });

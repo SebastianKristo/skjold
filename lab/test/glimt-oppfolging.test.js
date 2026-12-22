@@ -823,7 +823,7 @@ test('Openverse godtar forespørselen og bare ekte bildefiler går videre', asyn
   assert.equal(await loadPublicImage({ image: 'https://api.openverse.org/bad' }), null);
   await loadPublicImage({ image: 'https://avis.example/ok' });
   assert.deepEqual(seen.slice(0, 2), ['*/*', '*/*']);
-  assert.match(seen[2], /^image\//);
+  assert.equal(seen[2], 'image/jpeg,image/png,image/webp');
 });
 
 test('Nettsøk prøver engelsk ved manglende norsk kreditering uten å lese samme artikkel om igjen', async () => {
