@@ -292,7 +292,7 @@ function CollectionTile({ item, size, onSwap }: { item: QuickExtra; size: number
     <Pressable
       onPress={() => go(`/${item.kind}/${encodeURIComponent(item.id)}`)}
       onLongPress={onSwap ? () => onSwap(item.id) : undefined}
-      style={({ pressed }) => [{ width: size, height: size, borderRadius: 10, overflow: 'hidden' }, pressed && { transform: [{ scale: 0.96 }] }]}
+      style={{ width: size, height: size, borderRadius: 10, overflow: 'hidden' }}
       accessibilityRole="button"
       accessibilityLabel={`${item.kind === 'playlist' ? 'Spilleliste' : 'Album'}: ${item.title}`}
     >
@@ -326,7 +326,7 @@ function QuickTileInner({ track, size, onPress }: QuickTileProps) {
     <Pressable
       onPress={onPress}
       {...menuProps(track)}
-      style={({ pressed }) => [{ width: size, height: size, borderRadius: 10, overflow: 'hidden' }, pressed && { transform: [{ scale: 0.96 }] }]}
+      style={{ width: size, height: size, borderRadius: 10, overflow: 'hidden' }}
       accessibilityRole="button"
       accessibilityLabel={`Spill ${track.title} av ${track.artist}`}
     >

@@ -135,7 +135,7 @@ export function EpisodeCard({ e, width, queue }: { e: PodcastEpisode; width: num
   const height = Math.round(width * 1.32);
   const art = e.image ? api.imageUrl(e.image, 900) : undefined;
   return (
-    <Pressable onPress={play} onLongPress={menu} style={({ pressed }) => [{ width, height, borderRadius: 22, overflow: 'hidden', backgroundColor: colors.surface2 }, pressed && { transform: [{ scale: 0.98 }] }]} accessibilityRole="button" accessibilityLabel={`Spill ${e.title}`}>
+    <Pressable onPress={play} onLongPress={menu} style={{ width, height, borderRadius: 22, overflow: 'hidden', backgroundColor: colors.surface2 }} accessibilityRole="button" accessibilityLabel={`Spill ${e.title}`}>
       {art ? <Image source={{ uri: art }} style={StyleSheet.absoluteFill} blurRadius={Platform.OS === 'android' ? 25 : 60} contentFit="cover" cachePolicy="memory-disk" /> : null}
       <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bgDeep + '73' }]} />
       {art ? <Image source={{ uri: art }} style={{ width, height: width }} contentFit="cover" cachePolicy="memory-disk" transition={200} /> : <View style={{ width, height: width }} />}
