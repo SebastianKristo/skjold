@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -228,14 +229,22 @@ fun TabletTabBar(
             .padding(top = 6.dp, bottom = 6.dp),
     ) {
         val narrow = maxWidth < 1100.dp
+        val startInset = if (narrow) 16.dp else Skj.gutter - 6.dp
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(start = if (narrow) 16.dp else Skj.gutter - 6.dp, end = if (narrow) 16.dp else 24.dp),
+                .padding(start = startInset, end = if (narrow) 16.dp else 24.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            if (narrow) MediaLogo(24.dp) else BrandWordmark(20.dp)
+            if (narrow) {
+                // Første trekant starter 40 av 600 enheter inn i logoen. Hold fanene i ro.
+                val logoHeight = 24.dp
+                val logoInset = logoHeight * (40f / 600f)
+                MediaLogo(logoHeight, Modifier.offset(x = Skj.gutter - startInset - logoInset))
+            } else {
+                BrandWordmark(20.dp)
+            }
             FloatingNavBar(
                 tabs = tabs,
                 selected = selected,
