@@ -248,7 +248,7 @@ export function Preview({ entry, list: start, onClose, onShare, urls }: {
     </button>;
   };
   return (
-    <div class={`visning${telefon ? ' telefon' : ''}${visStripe ? ' med-stripe' : ''}${rediger ? ' redigerer' : ''}${info ? ' med-info' : ''}`} role="dialog" aria-label={cur.name}>
+    <div class={`visning${erBilde ? ' drive-foto' : ''}${telefon ? ' telefon' : ''}${visStripe ? ' med-stripe' : ''}${rediger ? ' redigerer' : ''}${info ? ' med-info' : ''}`} role="dialog" aria-label={cur.name}>
       <div class="visning-scene" ref={scene} onMouseMove={flyttMus} onMouseLeave={() => setStripe(false)} onWheel={hjul}
         onClick={(e) => e.target === e.currentTarget && !rediger && zoom === 1 && onClose()}>
         {erBilde && (
@@ -278,7 +278,7 @@ export function Preview({ entry, list: start, onClose, onShare, urls }: {
 
         <div class="visning-topp">
           <div class="visning-venstre">
-            <button class="glass rund" onClick={onClose} aria-label="Lukk (Esc)" title="Lukk (Esc)"><Icon name="back" size={22} /></button>
+            <button class="glass rund" onClick={onClose} aria-label="Lukk (Esc)" title="Lukk (Esc)">{erBilde ? <i aria-hidden="true">arrow_back</i> : <Icon name="back" size={22} />}</button>
             {!info && !telefon && (
               <div class="visning-tittel">
                 <strong>{cur.name}</strong>
@@ -340,8 +340,8 @@ export function Preview({ entry, list: start, onClose, onShare, urls }: {
           {kanEndre ? <div class="glass rund">{knapp('slett')}</div> : <span style={{ width: 46 }} />}
         </div>}
 
-        {i > 0 && <button class="glass rund visning-pil venstre" onClick={() => go(-1)} aria-label="Forrige (←)" title="Forrige (←)"><Icon name="back" size={24} /></button>}
-        {i >= 0 && i < list.length - 1 && <button class="glass rund visning-pil hoyre" onClick={() => go(1)} aria-label="Neste (→)" title="Neste (→)"><Icon name="chevron" size={24} /></button>}
+        {i > 0 && <button class="glass rund visning-pil venstre" onClick={() => go(-1)} aria-label="Forrige (←)" title="Forrige (←)">{erBilde ? <i aria-hidden="true">chevron_left</i> : <Icon name="back" size={24} />}</button>}
+        {i >= 0 && i < list.length - 1 && <button class="glass rund visning-pil hoyre" onClick={() => go(1)} aria-label="Neste (→)" title="Neste (→)">{erBilde ? <i aria-hidden="true">chevron_right</i> : <Icon name="chevron" size={24} />}</button>}
 
         {visStripe && (
           <div ref={stripeRef} class="filmstripe" onClick={(e) => e.stopPropagation()}>

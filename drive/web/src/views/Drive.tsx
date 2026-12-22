@@ -147,6 +147,21 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
       if (window.SkjoldPhoto) {
         lukkBilde.current = visBilde(e, list, {
           share: setSharing,
+          link: file => void copyLink(file),
+          project: file => setDialog({ kind: 'prosjekt', items: [file] }),
+          move: file => setMoving({ items: [file], copy: false }),
+          copy: file => setMoving({ items: [file], copy: true }),
+          rename: file => setDialog({ kind: 'navn', e: file }),
+          favorite: async (file, next) => {
+            try {
+              const saved = await api.star(file.id, next);
+              refresh();
+              return saved.starred;
+            } catch (err) {
+              fail(err);
+              return !next;
+            }
+          },
           trash: file => void trash([file]),
           upload: (file, target) => void startUploads([{ file, rel: file.name }], target),
           close: () => { lukkBilde.current = undefined; },

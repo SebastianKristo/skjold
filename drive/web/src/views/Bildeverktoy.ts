@@ -1,14 +1,16 @@
 import '../../vendor/bilder/shared/viewer.css';
+import './Bildeverktoy.css';
 import '../../vendor/bilder/shared/viewer.js';
 import '../../vendor/bilder/shared/editor.js';
 import { api, type Entry } from '../api';
 import { kind } from '../format';
 
-type Bilde = { name: string; url: string };
+type Bilde = { name: string; url: string; fav: boolean };
 interface Bildevisning {
   open(options: {
     items: Bilde[];
     index: number;
+    onFavorite: (item: Bilde, next: boolean) => Promise<boolean>;
     onAction: (action: string, item: Bilde) => void;
     onSave: (data: Blob, name: string, item: Bilde) => void;
     onClose: () => void;
@@ -24,6 +26,12 @@ function egetBilde(e: Entry) {
 }
 
 export function visBilde(entry: Entry, list: Entry[], actions: {
+  favorite: (entry: Entry, next: boolean) => Promise<boolean>;
+  link: (entry: Entry) => void;
+  project: (entry: Entry) => void;
+  move: (entry: Entry) => void;
+  copy: (entry: Entry) => void;
+  rename: (entry: Entry) => void;
   share: (entry: Entry) => void;
   trash: (entry: Entry) => void;
   upload: (file: File, folder: string) => void;
@@ -33,17 +41,22 @@ export function visBilde(entry: Entry, list: Entry[], actions: {
   if (!viewer || !egetBilde(entry)) return;
   const photos = list.filter(egetBilde);
   if (!photos.some(e => e.id === entry.id)) photos.unshift(entry);
-  const items = photos.map(e => ({ url: api.inline(e.id), name: e.name }));
+  const items = photos.map(e => ({ url: api.inline(e.id), name: e.name, fav: !!e.starred }));
   const byUrl = new Map(items.map((item, i) => [item.url, photos[i]]));
   const close = viewer.open({
     items, index: photos.findIndex(e => e.id === entry.id),
     onClose: actions.close,
+    async onFavorite(item, next) {
+      const file = byUrl.get(item.url);
+      return file ? actions.favorite(file, next) : item.fav;
+    },
     onAction(action, item) {
       const file = byUrl.get(item.url);
       if (!file) return;
-      if (action === 'share') {
+      if (action === 'share' || action === 'link' || action === 'project' ||
+          action === 'move' || action === 'copy' || action === 'rename') {
         close();
-        actions.share(file);
+        actions[action](file);
       } else if (action === 'delete' && confirm('Flytte «' + file.name + '» til papirkurven?')) {
         close();
         actions.trash(file);

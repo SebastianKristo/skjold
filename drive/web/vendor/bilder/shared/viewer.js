@@ -86,7 +86,8 @@ function enableZoom(frame){
   const b=e.target.closest('button')
   if(b)zoom(b===keys.firstChild?scale/1.25:b===keys.lastChild?scale*1.25:1)
  }
- new ResizeObserver(draw).observe(frame)
+ frame.observer=new ResizeObserver(draw)
+ frame.observer.observe(frame)
 }
 api.toggleZoom=host=>{
  const frame=host.querySelector('.picture')
@@ -104,7 +105,7 @@ api.toggleMenu=function(host,actions){
  menu.setAttribute('aria-label','Flere valg')
  menu.innerHTML=actions.map(([key,label,shortcut])=>
   '<button role="menuitem" tabindex="-1" data-a="'+esc(key)+'">'+esc(label)+
-  (shortcut?'<kbd>Shift + '+esc(shortcut)+'</kbd>':'')+'</button>').join('')
+  (shortcut?'<kbd>'+esc(shortcut)+'</kbd>':'')+'</button>').join('')
  host.menuEvents?.abort()
  const events=host.menuEvents=new AbortController()
  function dismiss(restore=true){
@@ -136,6 +137,7 @@ api.toggleMenu=function(host,actions){
 }
 api.render=function(viewer,items,pos,info){
  viewer.menuEvents?.abort()
+ viewer.querySelector('.picture')?.observer?.disconnect()
  const $=q=>viewer.querySelector(q),p=items[pos],subset=items.map((_,i)=>i),photo=i=>items[i]
  viewer.innerHTML='<div class="stage"><div class="line viewtop">'+btn('exit','arrow_back','Tilbake','round')+'<div role="group" aria-label="Bildehandlinger">'+btn('share','share','Del')+btn('edit','tune','Rediger','accent')+btn('info','info','Info',info?'highlight':'')+'<span class="separator"></span>'+btn('delete','delete','Slett')+btn('vmore','more_horiz','Mer')+'</div></div><div class="picture">'+btn('back','chevron_left','Forrige bilde','round')+(p.video?'<video controls src="'+esc(p.url)+'"></video>':'<img alt="'+esc(p.tags||p.name)+'" src="'+esc(p.url)+'" style="filter:'+esc(p.filter||'none')+'">')+btn('forward','chevron_right','Neste bilde','round')+'</div><div class="film">'+subset.map((id,i)=>'<button aria-label="Bilde '+(i+1)+'" data-a="jump:'+i+'" class="'+(i===pos?'current':'')+'"><img alt="" src="'+esc(photo(id).url)+'"></button>').join('')+'</div></div>'+(info?'<div class="detail"><div class="line"><h2>Info</h2>'+btn('info','close','Lukk','round')+'</div><textarea placeholder="Legg til en beskrivelse" aria-label="Beskrivelse">'+esc(p.desc||'')+'</textarea>'+[['calendar_today',[p.d,p.y].filter(Boolean).join(' ')],['image',p.name],['location_on',p.place],['cloud_done',p.origin||(p.local?'Lokalt i nettleseren':'Demobilde')]].filter(([,t])=>t).map(([i,t])=>'<p class="label">'+icon(i)+esc(t)+'</p>').join('')+'</div>':'')
  $('.viewtop [data-a=vmore]').setAttribute('aria-haspopup','menu')
@@ -145,7 +147,7 @@ api.render=function(viewer,items,pos,info){
  $('.film .current').scrollIntoView({inline:'center',block:'nearest'});if(info)$('textarea').oninput=e=>p.desc=e.target.value
 }
 let dispose
-api.open=function({items,index=0,onSave,onAction,onClose}){
+api.open=function({items,index=0,onSave,onAction,onFavorite,onClose}){
  if(!items?.[index])throw new Error('Mangler bilde')
  dispose?.()
  const host=document.createElement('div')
@@ -158,6 +160,8 @@ api.open=function({items,index=0,onSave,onAction,onClose}){
  let info=false
  function close(){
   if(!host.isConnected)return
+  host.menuEvents?.abort()
+  host.querySelector('.picture')?.observer?.disconnect()
   host.remove()
   document.removeEventListener('keydown',keys,true)
   owned.forEach(url=>URL.revokeObjectURL(url))
@@ -167,11 +171,17 @@ api.open=function({items,index=0,onSave,onAction,onClose}){
  dispose=close
  function draw(){
   api.render(host,photos,index,info)
-  host.querySelectorAll('button').forEach(b=>b.title=b.getAttribute('aria-label'))
+  host.querySelector('.detail textarea')?.remove()
+  host.querySelector('[data-a=exit]').title='Tilbake (Esc)'
+  host.querySelector('[data-a=back]').hidden=index===0
+  host.querySelector('[data-a=forward]').hidden=index===photos.length-1
+  host.querySelector('.film').hidden=photos.length<2
+  host.querySelectorAll('button').forEach(b=>{if(!b.title)b.title=b.getAttribute('aria-label')||''})
  }
  function keys(e){
   if(host.querySelector('.photoMenu')||document.getElementById('editor')||e.target.matches('textarea,input'))return
-  const cmd={Escape:'exit',ArrowRight:'forward',ArrowLeft:'back'}[e.key]
+  if(e.ctrlKey||e.metaKey||e.altKey)return
+  const cmd={escape:'exit',arrowright:'forward',arrowleft:'back',d:'download',f:'favorite',i:'info',e:'edit',delete:'delete',backspace:'delete','+':'plus','=':'plus','-':'less'}[e.key.toLowerCase()]
   if(cmd){e.preventDefault();e.stopPropagation();handle(cmd)}
  }
  function handle(cmd){
@@ -180,10 +190,34 @@ api.open=function({items,index=0,onSave,onAction,onClose}){
    case 'exit':return close()
    case 'info':info=!info;break
    case 'jump':index=+x;break
-   case 'forward':case 'back':index=(index+(a==='forward'?1:-1)+photos.length)%photos.length;break
+   case 'forward':case 'back':{
+    const next=index+(a==='forward'?1:-1)
+    if(!photos[next])return
+    index=next;break
+   }
+   case 'plus':case 'less':return host.querySelector('.zoomKeys [data-a='+a+']').click()
+   case 'favorite':{
+    if(item.saving)return
+    item.saving=true
+    onFavorite(item,!item.fav).then(saved=>{item.fav=saved}).finally(()=>{item.saving=false})
+    return
+   }
+   case 'extra':return api.toggleMenu(host,[
+    ['vmore','← Tilbake'],['rename','Gi nytt navn'],['copy','Lag en kopi i …']
+   ])
    case 'zoom':api.toggleZoom(host);return
    case 'vmore':{
-    const actions=[['zoom',host.querySelector('.zoomed')?'Vis hele bildet':'Zoom inn'],['export','Endre størrelse og format'],['download','Last ned']]
+    const actions=[
+     ['download','Last ned','D'],
+     ['link','Del lenke'],
+     ['zoom',host.querySelector('.zoomed')?'Vis hele bildet':'Zoom inn'],
+     ['favorite',item.fav?'Fjern fra favoritter':'Legg til i favoritter'],
+     ['project','Legg i prosjekt'],
+     ['export','Endre størrelse og format'],
+     ['move','Flytt til …'],
+     ['delete','Slett'],
+     ['extra','Flere valg','›']
+    ]
     api.toggleMenu(host,actions)
     return
    }
@@ -197,7 +231,8 @@ api.open=function({items,index=0,onSave,onAction,onClose}){
   }
   draw()
  }
- host.onclick=e=>{e.stopPropagation();const b=e.target.closest('button');if(b)handle(b.dataset.a);else host.querySelector('.photoMenu')?.dismiss(false)}
+ host.onpointermove=e=>host.classList.toggle('showFilm',e.clientY>window.innerHeight-100)
+ host.onclick=e=>{e.stopPropagation();const b=e.target.closest('button');if(b?.dataset.a)handle(b.dataset.a);else host.querySelector('.photoMenu')?.dismiss(false)}
  document.addEventListener('keydown',keys,true)
  host.focus();draw()
  return close
