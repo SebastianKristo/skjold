@@ -133,7 +133,7 @@ test('FinansHub: skallet (sidemeny og topp) blir stående – draw() fletter inn
   const draw = d.slice(d.indexOf('export function draw()'), d.indexOf('const focusSel'));
   assert.match(draw, /paintShell87\(el, shell\(PAGE_FN\[u\.page\]\(\)\)\)/);
   assert.doesNotMatch(draw, /el\.innerHTML\s*=\s*shell\(/);
-  const ps = d.slice(d.indexOf('export function paintShell87'), d.indexOf('function contentTop87'));
+  const ps = d.slice(d.indexOf('export function paintShell87'), d.indexOf('export function draw()'));
   assert.match(ps, /morph87\(side, nSide\)/);
   assert.match(ps, /morph87\(head, nHead\)/);
   assert.match(ps, /while \(head\.nextSibling\) head\.nextSibling\.remove\(\)/, 'bare innholdet under toppen byttes');
@@ -141,15 +141,14 @@ test('FinansHub: skallet (sidemeny og topp) blir stående – draw() fletter inn
   assert.match(ps, /\{ el\.innerHTML = html; return; \}/);
 });
 
-test('FinansHub: sidemenyen er hash-lenker og sticky, og ny side bruker min(nåværende, toppen av innholdet)', () => {
+test('FinansHub: sidemenyen er hash-lenker og sticky, og nye sider starter øverst med historikkminne', () => {
   const d = noComments(read('finans/js/desktop.js'));
   const nav = d.slice(d.indexOf('function sideNav()'), d.indexOf('function aiPanel()'));
   assert.match(nav, /<a href="#\/\$\{p\}"/);
   assert.doesNotMatch(nav, /target=/);
   const route = d.slice(d.indexOf('export function route()'), d.indexOf('const busyWrap'));
-  assert.match(route, /const y87 = window\.scrollY;\s*\n\s*draw\(\);/);
-  assert.match(route, /top87 = Math\.min\(y87, contentTop87\(\)\)/);
-  assert.match(route, /\.enter\(next, \{ top: top87 \}\)/);
+  assert.match(route, /draw\(\);\s*\(scrollMem \?\?= scrollMemory\(\)\)\.enter\(next\);/);
+  assert.doesNotMatch(route, /window\.scrollY|contentTop87|\.style\.minHeight/);
   assert.doesNotMatch(route, /location\.reload\(/);
   assert.match(read('finans/css/finans.css'), /\.side\{[^}]*position:sticky;top:0/);
   // Cachet data vises straks: siden tegnes før load() henter på nytt.

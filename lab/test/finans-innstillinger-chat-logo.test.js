@@ -29,3 +29,17 @@ test('logo- og chat-brytere lagres og leses tilbake', async () => {
   const p = await (await fin.request('/ai-privacy', { headers: H })).json();
   assert.equal(p.logo_gemini === true || p.logoGemini === true, true);
 });
+
+test('Nettoppsett husker fullføring, tjenester og startdag i neste oppstart', async () => {
+  const read = async () => (await (await fin.request('/bootstrap', { headers:H })).json()).settings;
+  const save = patch => fin.request('/settings', { method:'PUT', headers:H, body:JSON.stringify(patch) });
+  const values = { webSetupDone:true, webGlimt:false, webFinn:false, monthStart:15 };
+  assert.equal((await save(values)).status, 200);
+  const settings = await read();
+  for (const [key,value] of Object.entries(values)) assert.equal(settings.user[key],value);
+  await save({webFinn:true, webGlimt:'false'});
+  const updated = await read();
+  assert.equal(updated.webFinn,true);
+  assert.equal(updated.webSetupDone,true);
+  assert.equal(updated.webGlimt,false);
+});

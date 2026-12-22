@@ -78,13 +78,13 @@ document.addEventListener('error', (e) => {
 /* ---------- Glimt tenker … (claude-code-glimt-sokedatabase.md § 7) ---------- */
 // «Glimt tenker … 1,4 s» med tiendeler fra startedAt (settes én gang) og tankestegene som hukes av.
 export const secs = (ms) => `${(Math.max(0, ms) / 1000).toFixed(ms < 1000 ? 2 : 1).replace('.', ',')} s`;
-export function thinkHtml(T) {
+export function thinkHtml(T, showOrb = true) {
   if (!T) return '';
   const now = T.done ? T.ms ?? (T.end - T.t0) : Date.now() - T.t0;
   const steps = (T.steps ?? []).map((s) => `<li class="${s.done === false ? 'run' : 'ok'}"><span>${s.done === false ? '◌' : '✓'}</span>${esc(s.label)}${s.detail ? ` <em>${esc(s.detail)}</em>` : ''}${s.ms != null ? ` · ${secs(s.ms)}` : ''}</li>`).join('');
   const open = T.done ? !!S.ui.thinkOpen : true;
   const head = T.done ? `Glimt tenkte i ${secs(now)} · ${T.engine === 'ollama' ? `Ollama${T.model ? ` (${esc(T.model)})` : ''}` : 'lokalt søk'}` : `Glimt tenker … ${secs(now)}`;
-  return `<div class="t42${T.done ? ' done' : ''}" data-t42>${orb(20, !T.done)}<div class="t42-b"><div class="t42-h"><b data-t42-h>${head}</b>${T.done && steps ? `<button type="button" class="link-btn" data-t42-tog>${open ? 'Skjul hvordan Glimt tenkte ▴' : 'Vis hvordan Glimt tenkte ▾'}</button>` : ''}</div>${steps && open ? `<ol class="t42-s">${steps}</ol>` : ''}${T.done ? '' : `<div class="t42-bar"><i style="width:${Math.min(96, ((T.steps ?? []).filter((s) => s.done !== false).length / 4) * 100)}%"></i></div>`}</div></div>`;
+  return `<div class="t42${T.done ? ' done' : ''}" data-t42>${showOrb ? orb(20, !T.done) : ''}<div class="t42-b"><div class="t42-h"><b data-t42-h>${head}</b>${T.done && steps ? `<button type="button" class="link-btn" data-t42-tog>${open ? 'Skjul hvordan Glimt tenkte ▴' : 'Vis hvordan Glimt tenkte ▾'}</button>` : ''}</div>${steps && open ? `<ol class="t42-s">${steps}</ol>` : ''}${T.done ? '' : `<div class="t42-bar"><i style="width:${Math.min(96, ((T.steps ?? []).filter((s) => s.done !== false).length / 4) * 100)}%"></i></div>`}</div></div>`;
 }
 /**
  * Strømmer tankestegene fra POST /search/ask/stream (SSE: step, result, ping). Uten strømming: POST /search/ask.

@@ -4,7 +4,7 @@
 import * as P30B from './mobile-boliger-deling.js';
 import { FT, famTabs, personCard, healthView } from './mobile-app-og-sanntid.js';
 const famTop = () => (paper() ? '' : famTabs()); // Papir: fanene ligger i fanelinja nederst
-import { api, esc, n0, ini, hlApi, dd, today, cap } from './core.js';
+import { homeRemoval, removeHome, homeHidden, setHomeHidden, api, esc, n0, ini, hlApi, dd, today, cap } from './core.js';
 import { m, draw, flash, domOk } from './mobile.js';
 import { haptic } from './mobile-haptics.js';
 import { fourth, fabStyle } from './mobile-tilpassing.js';
@@ -410,10 +410,15 @@ function bars(months) {
   return `<div class="p16-bars" aria-hidden="true">${months.map((x) => `<span><i style="height:${Math.max(3, (x.total / mx) * 72)}px">${Object.entries(x.byCat ?? {}).length ? '' : ''}</i><small>${esc(x.label)}</small></span>`).join('')}</div>`;
 }
 function bolList() {
-  const L0 = BO.list ?? [], sum = L0.reduce((a, f) => a + (f.yearTotal ?? 0), 0);
+  const L0 = (BO.list ?? []).filter(f => !homeHidden(f)), sum = L0.reduce((a, f) => a + (f.yearTotal ?? 0), 0);
   return `<div class="pp-card p16-bover"><span class="pp-lab">I ÅR · ALLE BOLIGER</span><b class="pp-serif p16-big">${kr(sum)}</b><span class="pp-mut">${L0.length} bolig${L0.length === 1 ? '' : 'er'} · ${L0.reduce((a, f) => a + (f.count ?? 0), 0)} poster</span>
       <div class="p16-qa"><button class="pp-btn sm ink" data-p16="bolny">+ Ny bolig</button></div></div>
-    ${L0.map((f) => `<a class="pp-card p16-bol" href="#/dir/${f.id}" data-p24bol="${f.id}" draggable="false"><span class="p16-bic">${TYPE_IC[f.type] ?? '◇'}</span><span class="m-grow" style="min-width:0"><b class="pp-serif p16-bn">${esc(f.name)}</b><span class="pp-mut">${esc([f.type, f.address].filter(Boolean).join(' · '))}</span><span class="pp-mut">${f.members?.length > 1 ? `Delt med ${f.members.length - 1} · ` : ''}${esc(f.myRole ?? '')}</span></span><span class="p16-br"><b>${kr(f.yearTotal)}</b><small>i år</small></span></a>`).join('') || '<div class="pp-card"><div class="pp-mut">Ingen boliger ennå. Lag en for huset, hytta eller utleieleiligheten, og last opp kvitteringer rett i den.</div></div>'}
+    ${L0.map((f) => `<a class="pp-card p16-bol" href="#/dir/${f.id}" data-p24bol="${f.id}" draggable="false"><span class="p16-bic">${TYPE_IC[f.type] ?? '◇'}</span><span class="m-grow" style="min-width:0"><b class="pp-serif p16-bn">${esc(f.name)}</b><span class="pp-mut">${esc([f.type, f.address].filter(Boolean).join(' · '))}</span><span class="pp-mut">${f.members?.length > 1 ? `Delt med ${f.members.length - 1} · ` : ''}${esc(f.myRole ?? '')}</span></span><span class="p16-br"><b>${kr(f.yearTotal)}</b><small>i år</small></span></a>`).join('') || (BO.list.length ? '<div class="pp-card">Alle boliger er skjult på denne enheten.</div>' : '<div class="pp-card"><div class="pp-mut">Ingen boliger ennå. Lag en for huset, hytta eller utleieleiligheten, og last opp kvitteringer rett i den.</div></div>')}
+    ${BO.list.length ? `<section class="pp-card">
+      <button class="pp-btn" data-p16="manageHomes" aria-expanded="${!!BO.manage}">${BO.manage ? 'Ferdig' : 'Administrer boliger'}</button>
+      ${BO.manage ? `<p class="pp-mut">Skjul boliger på denne enheten. Utgifter og deling beholdes.</p>
+      ${BO.list.map(f => `<div style="margin-top:16px"><b style="display:block;overflow-wrap:anywhere;margin-bottom:6px">${esc(f.name)}</b>${homeRemoval(f) ? `<button class="pp-btn sm" data-p16="removeHome" data-i="${f.id}">${homeRemoval(f).label}</button>` : ''} <button class="pp-btn sm" style="flex:none" data-p16="toggleHome" data-i="${f.id}">${homeHidden(f) ? 'Vis igjen' : 'Skjul'}</button></div>`).join('')}` : ''}
+    </section>` : ''}
     ${BO.ny ? newBolSheet() : ''}`;
 }
 function newBolSheet() {
@@ -576,6 +581,27 @@ export async function p16Bind(e, t) {
       haptic('tab'); break;
     }
     // Boliger
+    case 'manageHomes': BO.manage = !BO.manage; break;
+    case 'removeHome': {
+      const f = BO.list.find(home => +home.id === i);
+      if (!f) return true;
+      try {
+        if (!await removeHome(f)) return true;
+        delete BO.d[i];
+        BO.list = BO.list.filter(home => +home.id !== i);
+        flash(f.role === 'owner' ? 'Boligen er slettet' : 'Du har forlatt boligen');
+        await bolLoad('');
+      } catch (err) { flash(err.message); }
+      break;
+    }
+    case 'toggleHome': {
+      const f = BO.list.find(home => +home.id === i);
+      if (f) {
+        try { setHomeHidden(i, !homeHidden(f)); }
+        catch { flash('Kunne ikke lagre valget på enheten'); }
+      }
+      break;
+    }
     case 'bolny': BO.ny = true; break;
     case 'bolnyx': BO.ny = false; break;
     case 'boltype': BO.nf.type = x.dataset.k; break;

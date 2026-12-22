@@ -1,5 +1,6 @@
+import { dateFields, openDateRange } from './kalender.js';
 // Prompt 42 (claude-code-finanshub-filter.md): Filter er en egen side i sidemenyen under Glimt. Panelet står alltid åpent:
-// Glimt-felt + butikksøk på samme rad, Butikk, Kategori, Bolig, Beløp og Periode (måneder / uker / datoer), aktive
+// Glimt-felt + butikksøk på samme rad, Periode (måneder / uker / datoer), Butikk, Kategori, Bolig og Beløp, aktive
 // brikker med Nullstill, og lista med hver transaksjon (rad → panel med kvitteringen). Filteret ligger i adressen
 // (#/filter?shop=…&wk=34-50&min=500), så det kan deles. Serveren filtrerer når den kan (/transactions?merchant[]=…),
 // ellers filtreres lista her. Glimt fyller ut filteret: POST /filter/glimt {q}, ellers lokal tolkning (parseQuery).
@@ -63,12 +64,15 @@ function chipsOf(f = F()) {
 
 /* ---------- Data ---------- */
 export async function loadFilter() {
-  const f = F(), [from, to] = range(f), p = new URLSearchParams({ limit: '5000' });
+  const f = F(), [from, to] = range(f), p = new URLSearchParams({ limit: '5000', type: 'ut', expenses: '1' });
   f.shops.forEach((x) => p.append('merchant[]', x)); f.cats.forEach((x) => p.append('category[]', x));
   if (f.home) p.set('home', f.home); if (f.min !== '') p.set('min', f.min); if (f.max !== '') p.set('max', f.max);
-  if (from) p.set('from', from); if (to) p.set('to', to); if (f.mode === 'w') p.set('week', `${f.w1}-${f.w2}`);
+  if (from) p.set('from', from);
+  // API-et bruker eksklusiv sluttdato, mens perioden inkluderer siste dag.
+  if (to && Number.isFinite(Date.parse(to))) p.set('to', iso(new Date(Date.parse(to)+86400000)));
+  if (f.mode === 'w') p.set('week', `${f.w1}-${f.w2}`);
   const [tx, facets, homes] = await Promise.all([api(`/transactions?${p}`).catch(() => api('/transactions?limit=5000')), api('/filter/facets').catch(() => null), S.f42homes ? null : api('/folders').catch(() => [])]);
-  S.f42 = tx.items ?? [];
+  S.f42 = (tx.items ?? []).filter(t => t.amount < 0 && t.kind !== 'transfer');
   S.f42all ??= S.f42;
   if (!f.shops.length && !f.cats.length && !f.home && f.min === '' && f.max === '' && !f.mode) S.f42all = S.f42;
   S.f42facets = facets; if (homes) S.f42homes = homes;
@@ -157,21 +161,21 @@ export function filterPage() {
   const mSel = (name, v) => `<select data-f42="${name}" aria-label="${name === 'm1' ? 'Fra måned' : 'Til måned'}">${opts.map((o, i) => `<option value="${o}"${o === v ? ' selected' : ''}>${MN[i][0].toUpperCase() + MN[i].slice(1)}</option>`).join('')}</select>`;
   const per = f.mode === 'm' ? `<div class="f42-row">Fra ${mSel('m1', f.m1)} til ${mSel('m2', f.m2)} <span class="f42-lab" style="margin-left:6px">ÅR</span><input class="wk" type="number" data-f42="y" value="${y}" aria-label="År"></div>`
     : f.mode === 'w' ? `<div class="f42-row">Uke <input class="wk" type="number" min="1" max="53" data-f42="w1" value="${f.w1 ?? ''}" aria-label="Fra uke"> til uke <input class="wk" type="number" min="1" max="53" data-f42="w2" value="${f.w2 ?? ''}" aria-label="Til uke"> <span class="f42-lab" style="margin-left:6px">ÅR</span><input class="wk" type="number" data-f42="y" value="${y}" aria-label="År"></div>`
-      : f.mode === 'd' ? `<div class="f42-row">Fra <input type="date" data-f42="d1" value="${esc(f.d1 ?? '')}" aria-label="Fra dato"> til <input type="date" data-f42="d2" value="${esc(f.d2 ?? '')}" aria-label="Til dato"></div>` : '';
+      : f.mode === 'd' ? dateFields(f) : '';
   const pre = [['', 100, 'Under 100'], [100, 500, '100–500'], [500, 5000, '500–5 000'], [5000, '', 'Over 5 000']];
   const G = u.f42g;
   return `<div class="f42">
     <div class="f42-panel">
-      <div class="f42-top"><form class="f42-g" data-f42-form="glimt">${orb(30, !!G?.busy)}<input name="q" value="${esc(G?.q ?? '')}" placeholder="Spør Glimt, f.eks. «ICA mellom 500 og 5000 kr i uke 34 til 50»" aria-label="Spør Glimt om filteret" autocomplete="off"><button>Spør Glimt</button></form>
+      <div class="f42-top"><form class="f42-g" data-f42-form="glimt" ${S.boot.settings.webGlimt === false ? 'style="display:none"' : ''}>${orb(30, !!G?.busy)}<input name="q" value="${esc(G?.q ?? '')}" placeholder="Spør Glimt, f.eks. «ICA mellom 500 og 5000 kr i uke 34 til 50»" aria-label="Spør Glimt om filteret" autocomplete="off"><button>Spør Glimt</button></form>
         <div class="f42-s">${'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="color:var(--muted)"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>'}<input value="${esc(sq)}" placeholder="Søk etter butikk …" aria-label="Søk etter butikk" data-f42-sq autocomplete="off">${sq ? '<button type="button" data-f42-act="sq-clear" aria-label="Tøm">×</button>' : ''}</div></div>
       ${G?.busy ? `<span class="f42-gmsg">Glimt tenker … ${secs(Date.now() - G.t0)}</span>` : G?.msg ? `<span class="f42-gmsg">${esc(G.msg)}</span>` : ''}
+      <div class="f42-sec"><span class="f42-lab">PERIODE</span><div class="f42-chips">${[['', 'Alt'], ['m', 'Måneder'], ['w', 'Uker'], ['d', 'Datoer']].map(([k, n]) => chip((f.mode ?? '') === k, n, `data-f42-mode="${k}"`)).join('')}</div>${per}</div>
       <div class="f42-sec"><span class="f42-lab">BUTIKK</span><div class="f42-chips" data-f42-shops>${showShops.map((x) => chip(f.shops.includes(x.name), x.name, `data-f42-shop="${esc(x.name)}"`)).join('')}${restS > 0 ? `<button type="button" class="f42-chip more" data-f42-act="more-s">+ ${restS} flere</button>` : u.f42moreS && !sq ? '<button type="button" class="f42-chip more" data-f42-act="more-s">Vis færre</button>' : ''}${sq && !showShops.length ? `<span class="note" style="font-size:13.5px">Ingen butikker heter «${esc(sq)}».</span>` : ''}</div></div>
       <div class="f42-sec"><span class="f42-lab">KATEGORI</span><div class="f42-chips">${showCats.map((x) => chip(f.cats.includes(x.name), x.name, `data-f42-cat="${esc(x.name)}"`, x.color ?? '#8a8478')).join('')}${restC > 0 ? `<button type="button" class="f42-chip more" data-f42-act="more-c">+ ${restC} flere</button>` : u.f42moreC ? '<button type="button" class="f42-chip more" data-f42-act="more-c">Vis færre</button>' : ''}</div></div>
       ${homes.length ? `<div class="f42-sec"><span class="f42-lab">BOLIG</span><div class="f42-chips">${chip(!f.home, 'Alle transaksjoner', 'data-f42-home=""')}${chip(f.home === 'all', 'Alle boliger', 'data-f42-home="all"')}${homes.map((h) => chip(String(f.home) === String(h.id), h.name, `data-f42-home="${h.id}"`)).join('')}</div></div>` : ''}
       <div class="f42-sec"><span class="f42-lab">BELØP</span><div class="f42-row">Mellom <input class="amt" inputmode="numeric" data-f42="min" value="${esc(f.min)}" placeholder="0" aria-label="Fra beløp"> og <input class="amt" inputmode="numeric" data-f42="max" value="${esc(f.max)}" placeholder="ingen grense" aria-label="Til beløp"> kr ${pre.map(([a, b, n]) => chip(String(f.min) === String(a) && String(f.max) === String(b), n, `data-f42-pre="${a}:${b}"`)).join('')}</div></div>
-      <div class="f42-sec"><span class="f42-lab">PERIODE</span><div class="f42-chips">${[['', 'Alt'], ['m', 'Måneder'], ['w', 'Uker'], ['d', 'Datoer']].map(([k, n]) => chip((f.mode ?? '') === k, n, `data-f42-mode="${k}"`)).join('')}</div>${per}</div>
     </div>
-    <div class="f42-acts">${act.map(([k, t]) => `<button type="button" class="f42-chip act" data-f42-clr="${k}" title="Fjern filter">${esc(t)} <em>×</em></button>`).join('')}${act.length ? `<button type="button" class="f42-reset" data-f42-act="reset">Nullstill</button>` : ''}<span class="note" style="font-size:13px">${R.length === 1 ? '1 treff' : `${R.length} treff`}</span><span class="grow" style="flex:1"></span>${act.length ? `<button type="button" class="btn sm" data-f42-act="ask">${orb(18)} Spør Glimt om dette</button><button type="button" class="btn sm" data-f42-act="report">Lag rapport</button>` : ''}</div>
+    <div class="f42-acts">${act.map(([k, t]) => `<button type="button" class="f42-chip act" data-f42-clr="${k}" title="Fjern filter">${esc(t)} <em>×</em></button>`).join('')}${act.length ? `<button type="button" class="f42-reset" data-f42-act="reset">Nullstill</button>` : ''}<span class="note" style="font-size:13px">${R.length === 1 ? '1 treff' : `${R.length} treff`}</span><span class="grow" style="flex:1"></span>${act.length ? `${S.boot.settings.webGlimt !== false ? `<button type="button" class="btn sm" data-f42-act="ask">${orb(18)} Spør Glimt om dette</button>` : ''}<button type="button" class="btn sm" data-f42-act="report">Lag rapport</button>` : ''}</div>
     <div class="f42-list"><div><div class="f42-lh"><span>${R.length === 1 ? '1 transaksjon' : `${R.length} transaksjoner`}</span><span>Sum <b>${n2(sum)} kr</b></span></div>
       <div class="f42-tr h"><span>DATO</span><span>BESKRIVELSE</span><span>KATEGORI</span><span style="text-align:right">BELØP</span></div>
       ${R.slice(0, u.f42n ?? 300).map((t) => `<button type="button" class="f42-tr" data-f42-open="${t.id}"><span class="d">${dd(t.date)}</span><span class="n52">${logo(t, 36, 10) /* prompt 52: butikklogo foran navnet */}<span class="n"><b>${esc(t.merchant || t.description)}</b><small>${esc([t.aiShort, t.account, t.folder?.name].filter(Boolean).join(' · '))}</small></span></span><span class="c"><i style="background:${esc(t.color ?? '#8a8478')}"></i>${esc(t.category ?? 'Ukategorisert')}</span><span class="a"><span>${t.amount < 0 ? '−' : '+'}${n2(Math.abs(t.amount))}</span><small class="${t.receiptId ? 'ok' : ''}">${t.receiptId ? 'Kvittering ›' : 'Ingen kvittering'}</small></span></button>`).join('')}
@@ -210,6 +214,14 @@ export function bindFilter(el, { askAi, report } = {}) {
       if ((x = d('[data-f42-cat]'))) { const n = x.dataset.f42Cat; f.cats = f.cats.includes(n) ? f.cats.filter((y) => y !== n) : [...f.cats, n]; return apply(); }
       if ((x = d('[data-f42-home]'))) { f.home = x.dataset.f42Home; return apply(); }
       if ((x = d('[data-f42-pre]'))) { const [a, b] = x.dataset.f42Pre.split(':'); f.min = a; f.max = b; return apply(); }
+      if ((x = d('[data-date-edge]'))) {
+        const edge = Number(x.dataset.dateEdge);
+        return openDateRange(f, edge, async (d1,d2) => {
+          Object.assign(f, {d1,d2});
+          await apply();
+          el.querySelectorAll('[data-date-edge]')[edge]?.focus({preventScroll:true});
+        });
+      }
       if ((x = d('[data-f42-mode]'))) {
         const m = x.dataset.f42Mode || null, now = new Date(); f.mode = m;
         if (m === 'm' && !f.m1) { const c = `${f.y}-${String(now.getMonth() + 1).padStart(2, '0')}`; f.m1 = `${f.y}-${String(Math.max(1, now.getMonth() - 1)).padStart(2, '0')}`; f.m2 = c; }

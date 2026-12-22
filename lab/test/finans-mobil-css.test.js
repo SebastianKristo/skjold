@@ -67,8 +67,13 @@ test('butikkfargen bak logoen i Papir-radene er en CSS-variabel (--ti), så hvit
 
 // STATUS «Unike hex i CSS»: fargene i mobile.css kommer fra tokens der et token har samme farge. På mobil står <html> alltid i
 // Papir lys (data-theme="lys"), og mørk modus går via --pp-*/--m3-* fra mobile-theme.js, så --ds-* er Papir lys-verdiene her.
-test('mobilvisningen setter data-theme="lys", så --ds-* i mobile.css alltid er Papir lys (også etter at vinduet har vært bredt)', () => {
-  assert.match(js('main.js'), /if \(mob\) document\.documentElement\.dataset\.theme = 'lys';/);
+test('Finans beholder nettvisningen og valgt tema også i smale vinduer', () => {
+  const entry = js('main.js');
+  const loader = js('loader.js');
+  assert.match(entry, /import\('\.\/desktop\.js'\)/);
+  assert.match(loader, /setAttribute\('data-ui', 'desktop'\)/);
+  assert.match(loader, /setAttribute\('data-theme', d\)/);
+  assert.doesNotMatch(entry + loader, /mobile\.(js|css)|matchMedia.*max-width:|pointer: coarse/);
 });
 
 test('mobile.css har ingen hex-reserve i var(--m3-…) og var(--pp-…): applyPaper setter dem alltid før første tegning', async () => {

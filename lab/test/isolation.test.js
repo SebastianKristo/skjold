@@ -201,3 +201,26 @@ test('/api/grades: rekkefølgen (sort) regnes per bruker, ikke over alle brukere
   assert.equal(sort, max + 1, 'Olas første karakter står først hos Ola');
   assert.deepEqual((await B('/api/grades')).body.map((g) => g.subject), ['Historie']);
 });
+
+test('Boliger: invitert bruker kan forlate, bare eier kan slette', async () => {
+  const { issueToken } = await import('../server/finans/routes.js');
+  const mobile = (uid, scopes = ['finance:read', 'glimt:ask', 'homes:remove']) => {
+    const { token } = issueToken(uid, { name: 'Test av boliger', scopes });
+    return path => app.request(path, { method: 'DELETE', headers: { authorization: 'Bearer ' + token } });
+  };
+  const owner = mobile(adminId), guest = mobile(olaId);
+  const home = (await A('/finans/api/folders', 'POST', { name: 'Testbolig' })).body;
+  const path = `/finans/api/folders/${home.id}`;
+  await A(path + '/members', 'POST', { userId: olaId, role: 'viewer' });
+  const members = (await B(path)).body.members;
+  const leave = path + '/members/' + members.find(m => m.you).id;
+  assert.equal((await mobile(adminId, ['finance:read', 'glimt:ask'])(path)).status, 403);
+  assert.equal((await guest(path)).status, 403);
+  assert.equal((await owner(leave)).status, 403);
+  assert.equal((await mobile(olaId, ['finance:read'])(leave)).status, 403);
+  assert.equal((await guest(leave)).status, 200);
+  assert.equal((await B(path)).status, 404);
+  assert.equal((await A(path)).status, 200);
+  assert.equal((await owner(path)).status, 200);
+  assert.equal((await A(path)).status, 404);
+});

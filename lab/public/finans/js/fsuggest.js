@@ -1,11 +1,11 @@
 // FinansHub desktop: søkeforslag mens du skriver (prompt 27, claude-code-finans-sokeforslag.md, samme som mobil).
-// Gjelder søkefeltet i toppen (data-form="gsearch") og på Transaksjoner (data-form="txsearch").
+// Gjelder boligsøk i toppen og på Transaksjoner (data-form="txsearch").
 // - GET /finans/api/forslag?q=&limit=6, debounce 120 ms, forrige forespørsel avbrytes (AbortController).
 // - Ikke når ✦ AI er på, når feltet er tomt, eller etter at et forslag er valgt / Enter er trykket.
 // - Rad: ikon (logo eller merkefarge + initialer), navn der skrevet del er normal vekt og resten fet,
 //   «Butikk · 2 kjøp · −618 kr», og ↖ som fyller inn uten å søke. Trykk på rad søker på navnet.
 // - Piltaster og Enter velger; Esc lukker (og tømmer deretter feltet via SearchField).
-const FORMS = 'form[data-form="gsearch"],form[data-form="txsearch"]';
+const FORMS = 'form[data-form="gsearch"]:has(.s42-scope),form[data-form="txsearch"]';
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
 const TYPE = { butikk: 'Butikk', kategori: 'Kategori', vare: 'Vare' };
@@ -26,7 +26,7 @@ const CSS = `.fs-drop{position:absolute;left:0;right:0;top:calc(100% + 6px);z-in
 .fs-s{font-size:12px;opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fs-fill{flex:none;width:44px;height:44px;border:0;border-radius:22px;background:transparent;color:inherit;opacity:.6;cursor:pointer;font-size:17px}
 .fs-fill:hover{opacity:1;background:color-mix(in oklab,currentColor 8%,transparent)}
-form[data-form="gsearch"],form[data-form="txsearch"]{position:relative}`;
+form[data-form="gsearch"]:has(.s42-scope),form[data-form="txsearch"]{position:relative}`;
 
 function injectCss() {
   if (document.getElementById('fs-css')) return;

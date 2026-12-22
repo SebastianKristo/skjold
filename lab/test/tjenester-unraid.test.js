@@ -99,3 +99,11 @@ test('Cloud bruker appens egen returadresse, også når gammel tunnel har en sti
   await assert.rejects(puls(o,tunnel));
   assert.deepEqual(tunnel.mock.calls[1].arguments,['kalender',null]);
 });
+
+test('Finans-appen kan finne egen server uten å åpne Kalender', async()=>{
+  const a = new Hono();
+  a.use('*',tjenesteRuter('finans'));
+  a.get('*',c=>c.text('ok'));
+  assert.equal((await a.request('/api/discovery')).status,200);
+  assert.equal((await a.request('/api/kalender/events')).status,404);
+});

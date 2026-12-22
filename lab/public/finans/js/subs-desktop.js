@@ -1,3 +1,4 @@
+import { agreementOverview } from './avtaler-web.js';
 // Subscription OS på PC (designet «Subscription OS», web): fanene Oversikt og Kalender, og «+ Legg til abonnement»
 // med Skriv inn selv · Fra kvittering · Fra transaksjoner. Tallene kommer fra GET /subscriptions (byMonth, health,
 // savings, upcoming, thisMonth). Kvitteringer lastes opp med data-mrc="sub" (modules.js), resten håndteres her.
@@ -165,7 +166,7 @@ export async function loadSubs() {
 
 function head() {
   const tab = u.subTab ?? 'ov';
-  return `<div class="so-top"><div class="so-seg">${[['ov', 'Oversikt'], ['cal', 'Kalender'], ['hist', 'Historikk']].map(([k, n]) => `<button data-stab="${k}" aria-pressed="${tab === k}">${n}</button>`).join('')}</div>
+  return `<div class="so-top"><div class="so-seg">${[['ov', 'Oversikt'], ['cal', 'Kalender'], ['hist', 'Historikk'], ['details', 'Innsikt']].map(([k, n]) => `<button data-stab="${k}" aria-pressed="${tab === k}">${n}</button>`).join('')}</div>
     <div class="so-addwrap"><button class="btn pri so-addbtn" data-sact="menu" aria-expanded="${!!u.subMenu}">+ Legg til abonnement ▾</button>
     ${u.subMenu ? `<div class="so-menu" role="menu">
       <label role="menuitem"><span class="so-mi">▣</span><span><b>Fra skjermbilde</b><small>✦ Ollama finner tjeneste, plan, pris og trekkdato</small></span>
@@ -467,7 +468,11 @@ export function subPage() {
   const byId = new Map(d.items.map((s) => [s.id, s]));
   const tab46 = u.subTab ?? 'ov';
   if (tab46 === 'hist') logCss46();
-  return `<div class="so">${head()}${skPanel()}${candPanel()}${tab46 === 'cal' ? calendar(d, byId) : tab46 === 'hist' ? logView46() : overview(d, byId)}</div>${editSheet(d)}${trialSheet()}`;
+  if (tab46 === 'ov') so37Css();
+  return `<div class="so">${head()}${skPanel()}${candPanel()}${tab46 === 'cal' ? calendar(d, byId) : tab46 === 'hist' ? logView46() : tab46 === 'details' ? overview(d, byId) : agreementOverview({
+    items:d.items, monthly:d.monthly, yearly:d.yearly,
+    extra:`<div class="agreement-aside">${monthCard(d,byId)}${trialsCard(d)}</div>`
+  })}</div>${editSheet(d)}${trialSheet()}`;
 }
 
 /* ---------- Hendelser ---------- */

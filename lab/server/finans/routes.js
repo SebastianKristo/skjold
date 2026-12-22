@@ -109,7 +109,10 @@ function access(c) {
   if (!row) return null;
   if (row.expires && row.expires < Date.now()) return null;
   const scopes = new Set(row.scopes.split(' '));
-  if (scopes.has('glimt:ask') && !finansAppRoutes.has(c.req.method + ' ' + c.req.path)) return null;
+  // Eldre appøkter får 403 i rutens rettighetssjekk, ikke 401 som logger brukeren ut.
+  const homeRemoval = c.req.method === 'DELETE'
+    && /^\/finans\/api\/folders\/[1-9]\d*(?:\/members\/[1-9]\d*)?$/.test(c.req.path);
+  if (scopes.has('glimt:ask') && !homeRemoval && !finansAppRoutes.has(c.req.method + ' ' + c.req.path)) return null;
   const u = userInfo(row.user_id ?? OWNER);
   if (!u) { q('DELETE FROM fh_tokens WHERE user_id=?').run(row.user_id); return null; } // brukeren er slettet
   // Q23: glidende utløp – hver bruk gir 180 nye dager (bare for tokens med sliding=1; fast utløp røres ikke).
@@ -718,10 +721,22 @@ api.get('/summary', need('read:summary', 'read:budget'), (c) => {
 function txQuery(c) {
   const w = ['t.user_id=?'], p = [c.get('user')];
   const qs = c.req.query();
-  if (qs.q) { w.push('(t.description LIKE ? OR t.merchant LIKE ? OR t.note LIKE ?)'); const s = `%${qs.q}%`; p.push(s, s, s); }
+  if (qs.q) {
+    // Bruk samme filter for treff, totalsum og CSV, også når teksten kommer fra bilaget.
+    const term = `%${qs.q.trim()}%`;
+    w.push(`(t.description LIKE ? OR t.merchant LIKE ? OR t.note LIKE ?
+      OR t.ai_short LIKE ? OR t.ai_long LIKE ?
+      OR t.id IN (
+        SELECT r.transaction_id FROM fh_receipts r
+        WHERE r.user_id=? AND r.transaction_id IS NOT NULL
+          AND (r.ai_short LIKE ? OR r.ai_long LIKE ?)
+      ))`);
+    p.push(term, term, term, term, term, c.get('user'), term, term);
+  }
   if (qs.account) { w.push('t.account_id=?'); p.push(+qs.account); }
   if (qs.category) { w.push(qs.category === 'none' ? 't.category_id IS NULL' : 't.category_id=?'); if (qs.category !== 'none') p.push(+qs.category); }
   if (qs.type === 'inn') w.push('t.amount>0'); else if (qs.type === 'ut') w.push('t.amount<0');
+  if (qs.expenses === '1') w.push("t.amount<0 AND NOT EXISTS (SELECT 1 FROM fh_categories cat WHERE cat.id=t.category_id AND cat.kind='transfer')");
   if (isDate(qs.from)) { w.push('t.date>=?'); p.push(qs.from); }
   if (isDate(qs.to)) { w.push('t.date<?'); p.push(qs.to); }
   return { where: w.length ? 'WHERE ' + w.join(' AND ') : '', params: p };
@@ -1734,6 +1749,9 @@ api.put('/settings', W, async (c) => {
   const a = c.get('access');
   const patch = {};
   for (const [k, fn] of Object.entries(SETTING_KEYS)) if (b[k] !== undefined) patch[k] = fn(b[k]);
+  for (const key of ['webGlimt', 'webFinn', 'webSetupDone']) {
+    if (typeof b[key] === 'boolean') patch[key] = b[key];
+  }
   const cur = settings();
   const changed = Object.keys(patch).filter((k) => SERVER_KEYS.has(k) && !sameVal(patch[k], k === 'aiTimeouts' ? aiTimeoutsOf(cur) : cur[k]));
   if (typeof b.logoGeminiKey === 'string') {
@@ -2141,8 +2159,10 @@ function folderFor(c, need = 'view', id = c.req.param('id')) {
   const m = memberOf(f.id, c.get('user'));
   if (!m) return { err: c.json({ error: 'Fant ikke boligen' }, 404) };
   if (need === 'edit' && m.role === 'viewer') return { err: bad(c, 'Du har lesetilgang. Be en eier om redigeringstilgang.', 403) };
-  if (need === 'owner' && m.role !== 'owner') return { err: bad(c, 'Bare eiere kan endre deling og innstillinger for boligen', 403) };
-  if (need !== 'view' && !c.get('access').scopes.has('finance:write') && !c.get('access').session) return { err: bad(c, 'Tokenet mangler tilgangen finance:write', 403) };
+  if ((need === 'owner' || need === 'delete') && m.role !== 'owner') return { err: bad(c, 'Bare eiere kan endre deling og innstillinger for boligen', 403) };
+  const access = c.get('access');
+  const canDelete = need === 'delete' && access.scopes.has('homes:remove');
+  if (need !== 'view' && !canDelete && !access.scopes.has('finance:write') && !access.session) return { err: bad(c, 'Tokenet mangler tilgangen finance:write', 403) };
   return { f, me: m };
 }
 const displayName = (u) => u?.name || u?.username || 'Ukjent';
@@ -2373,7 +2393,7 @@ api.get('/folders/:id/bg', async (c) => {
     return c.body(b, 200, { 'Content-Type': bgKind(b) ?? 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' });
   } catch { return c.json({ error: 'Ingen bakgrunnsbilde' }, 404); }
 });
-api.delete('/folders/:id', (c) => { const { f, err } = folderFor(c, 'owner'); if (err) return err; q('DELETE FROM fh_folders WHERE id=?').run(f.id); return ok(c); });
+api.delete('/folders/:id', (c) => { const { f, err } = folderFor(c, 'delete'); if (err) return err; q('DELETE FROM fh_folders WHERE id=?').run(f.id); return ok(c); });
 // Del med en bruker (eier). Bakoverkompatibelt: /invite med navn legger til en navngitt person uten innlogging.
 // Prompt 30: {userIds[], role} deler med flere på én gang (rutenettet «Brukere i Homelab»), og mottakerne får push.
 api.post('/folders/:id/members', async (c) => {
@@ -2423,6 +2443,9 @@ api.delete('/folders/:id/members/:mid', (c) => {
   const { f, me, err } = folderFor(c); if (err) return err;
   const m = q('SELECT * FROM fh_folder_members WHERE id=? AND folder_id=?').get(+c.req.param('mid'), f.id);
   if (!m) return c.notFound();
+  const access = c.get('access');
+  if (!access.session && !access.scopes.has('finance:write') && !(access.scopes.has('homes:remove') && m.id === me.id))
+    return bad(c, 'Du har ikke tilgang til å endre medlemskapet.', 403);
   if (m.id !== me.id && me.role !== 'owner') return bad(c, 'Bare eiere kan fjerne medlemmer', 403);
   if (m.role === 'owner' && q("SELECT count(*) FROM fh_folder_members WHERE folder_id=? AND role='owner'").pluck().get(f.id) < 2) return bad(c, 'Den siste eieren kan ikke forlate boligen. Gjør noen andre til eier først, eller slett boligen.');
   q('DELETE FROM fh_folder_members WHERE id=?').run(m.id);

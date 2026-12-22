@@ -40,3 +40,22 @@ test('transactions.csv: alle kolonnene Android eksporterer, alle rader og samme 
   const mars = await call('/transactions.csv?from=2026-03-01&to=2026-04-01');
   assert.equal(mars.text.trim().split('\r\n').length - 1, 175, 'samme filtre som /transactions'); // 2100 / 12
 });
+
+test('Utgiftsvisningen utelater innbetaling og overføring fra liste, sum og eksport', async () => {
+  const acc = JSON.parse((await call('/accounts', 'POST', { name: 'Testkonto', type: 'checking', balance: 0 })).text);
+  const user = db.prepare('SELECT user_id FROM fh_accounts WHERE id=?').get(acc.id).user_id;
+  const transfer = db.prepare("SELECT id FROM fh_categories WHERE user_id=? AND kind='transfer'").get(user);
+  const ins = db.prepare('INSERT INTO fh_transactions(account_id,date,description,amount,category_id,user_id,created) VALUES(?,?,?,?,?,?,?)');
+  for (const [name,amount,cat] of [['Kafé',-4500,null],['Lønn',10000,null],['Flytting',-500,transfer.id]]) {
+    ins.run(acc.id,'2026-02-01',name,amount,cat,user,Date.now());
+  }
+  const query = '?expenses=1&account=' + acc.id;
+  const result = JSON.parse((await call('/transactions' + query)).text);
+  assert.equal(result.count,1);
+  assert.equal(result.net,-45);
+  assert.deepEqual(result.items.map(t => t.description),['Kafé']);
+  const csv = await call('/transactions.csv' + query);
+  assert.match(csv.text,/Kafé/);
+  assert.doesNotMatch(csv.text,/Lønn|Flytting/);
+  assert.equal(JSON.parse((await call('/transactions?account=' + acc.id)).text).count,3);
+});
