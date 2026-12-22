@@ -165,3 +165,18 @@ test("/koble: eieren velger hvilke servere Skjold Backup kan lese, og bare de gj
   assert.equal((await tok(mus.server_id)).status, 200);
   assert.equal((await tok(drv.server_id)).status, 403, "Drive ble ikke valgt");
 });
+
+test("deling følger kalenderen når den flyttes ut av Lab", async () => {
+  const eier = "flytt@test.no", delt = "delt@test.no";
+  const koble = async () => {
+    const start = await (await send("/api/cloud/pair/start", { kropp: { ...kalender, instance_id:"flytt-kalender-001", remote:{enabled:false} } })).json();
+    return (await godkjenn(start,eier)).svar.server_id;
+  };
+  const forrige = await koble();
+  assert.equal((await api(mf,"POST","/api/hjem/konto/servere/"+forrige+"/medlemmer",eier,{epost:delt})).status,200);
+  const ny = await koble();
+  assert.notEqual(ny,forrige);
+  const r = await api(mf,"GET","/api/hjem/konto/tjenester",delt);
+  assert.ok(JSON.stringify(r.data).includes(ny));
+  assert.ok(!JSON.stringify(r.data).includes(forrige));
+});
