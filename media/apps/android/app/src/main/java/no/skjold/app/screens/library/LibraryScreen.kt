@@ -576,7 +576,11 @@ private fun LibraryRecommendations(type: String, navigator: Navigator, onSeeAll:
     }
 }
 
-/** Pillene (vis / filter / sorter / ⋮), antallet til høyre og rutenettet med 157 brede plakater (28 mellom, 17 mellom radene). */
+// Bruk hele bredden mellom sidemargene, også når Fold åpnes eller vinduet endrer størrelse.
+internal val libraryTabletColumns = GridCells.Adaptive(minSize = 138.dp)
+internal val libraryTabletGap = PadMetrics.posterSpacing
+
+/** Filtre, antall og plakater deler venstre og høyre kant. */
 @Composable
 private fun PadBrowse(type: String, genreLocked: Boolean, navigator: Navigator, vm: LibraryViewModel, topPadding: androidx.compose.ui.unit.Dp) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -585,14 +589,14 @@ private fun PadBrowse(type: String, genreLocked: Boolean, navigator: Navigator, 
     val gutter = Skj.gutter
     LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.FixedSize(PadMetrics.poster),
+        columns = libraryTabletColumns,
         contentPadding = PaddingValues(start = gutter, end = gutter, top = topPadding, bottom = bottomChromePadding(40.dp)),
-        horizontalArrangement = Arrangement.spacedBy(if (Skj.tablet) PadMetrics.gridColumnSpacing else 8.dp, Alignment.Start),
+        horizontalArrangement = Arrangement.spacedBy(if (Skj.tablet) libraryTabletGap else 8.dp, Alignment.Start),
         verticalArrangement = Arrangement.spacedBy(PadMetrics.gridRowSpacing),
         modifier = Modifier.fillMaxSize(),
     ) {
         item("pills", span = { GridItemSpan(maxLineSpan) }) {
-            PadPills(type, genreLocked, state, vm, Modifier.padding(start = 8.dp, end = (57.dp - gutter).coerceAtLeast(0.dp)))
+            PadPills(type, genreLocked, state, vm, Modifier)
         }
         when {
             state.loading && state.items.isEmpty() -> item("loading", span = { GridItemSpan(maxLineSpan) }) {
@@ -606,7 +610,7 @@ private fun PadBrowse(type: String, genreLocked: Boolean, navigator: Navigator, 
             }
             else -> {
                 items(state.items, key = { it.id }, contentType = { "poster" }) { item ->
-                    PadPosterCard(item, onClick = { navigator.detail(item.id) }, width = PadMetrics.poster, subtitle = libraryCardSubtitle(item))
+                    PadPosterCard(item, onClick = { navigator.detail(item.id) }, width = null, subtitle = libraryCardSubtitle(item))
                 }
                 if (state.loadingMore) item("more", span = { GridItemSpan(maxLineSpan) }) { MoreIndicator() }
             }
@@ -732,10 +736,10 @@ private fun LibraryCategories(type: String, navigator: Navigator) {
             Modifier.padding(top = 40.dp),
         )
         else -> LazyVerticalGrid(
-            columns = if (Skj.tablet) GridCells.FixedSize(PadMetrics.poster) else GridCells.Fixed(2),
+            columns = if (Skj.tablet) libraryTabletColumns else GridCells.Fixed(2),
             contentPadding = PaddingValues(start = Skj.gutter, end = Skj.gutter, top = 16.dp, bottom = bottomChromePadding(40.dp)),
-            horizontalArrangement = Arrangement.spacedBy(if (Skj.tablet) PadMetrics.gridColumnSpacing else 8.dp, Alignment.Start),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (Skj.tablet) libraryTabletGap else 8.dp, Alignment.Start),
+            verticalArrangement = Arrangement.spacedBy(if (Skj.tablet) 12.dp else 4.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
             items(list, key = { it.name }) { genre ->
