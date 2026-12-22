@@ -92,7 +92,7 @@ services:
   # Valgfri leser for Cloud. Eget volum, ingen porter eller tilgang til Lab-data.
   finanspost:
     profiles: [finanspost]
-    image: homelab-os:local
+    image: skjold-finanspost:local
     build: .
     command: ["node", "server/cloud/finanspost.js"]
     restart: unless-stopped

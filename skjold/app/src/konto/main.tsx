@@ -13,6 +13,7 @@ import { KunngjoringBanner, VedlikeholdBanner, type Kunngjoring, type Vedlikehol
 import { Apper } from './cloud';
 import { CloudDashbord } from './dashbord';
 import { SendEpost } from './post';
+import { KontoOppsett } from './oppsett';
 import { GoogleKalender } from './google';
 import { Personer } from './personer';
 import { PassordKort } from './passord';
@@ -227,6 +228,7 @@ function Oversikt({ k, meg, steder, gaa, velgBilde, last }: { k: Konto; meg: Meg
     ['cloud', 'Skjold Cloud', 'Alle tjenestene dine på ett sted', IK.sky],
     ['innstillinger', 'Cloud-innstillinger', 'Servere, personer og tilgang', IK.server],
     ['apper', 'Tilkoblede apper', '«Logg inn med Skjold»', IK.apper],
+    ['oppsett', 'E-post og backup', 'Koble til Finans, Drive og Bilder', IK.post],
     ['google', 'Google Kalender', 'Koble én gang, bruk i alle tjenestene', IK.kalender],
     ['data', 'Data og personvern', 'Eksport og sletting', IK.data],
   ];
@@ -312,7 +314,7 @@ function App() {
   const MENY: [string, [string, string, string][]][] = [
     ['Konto', [['hjem', 'Oversikt', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'], ['info', 'Personlig info', IK.person], ['sikkerhet', 'Sikkerhet', IK.skjold]]],
     ['Deling', [['personer', 'Personer', IK.personer], ['familie', 'Familie', IK.familie], ['deling', 'Hjem', IK.hjem]]],
-    ['Tjenester', [['tjenester', 'Mine tjenester', IK.server], ['status', 'Status', 'M3 12h4l3-8 4 16 3-8h4'], ['varsler', 'Varsler', IK.bjelle], ['cloud', 'Skjold Cloud', IK.sky], ['innstillinger', 'Cloud-innstillinger', 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4'], ['apper', 'Tilkoblede apper', IK.apper], ['google', 'Google Kalender', IK.kalender]]],
+    ['Tjenester', [['tjenester', 'Mine tjenester', IK.server], ['status', 'Status', 'M3 12h4l3-8 4 16 3-8h4'], ['varsler', 'Varsler', IK.bjelle], ['cloud', 'Skjold Cloud', IK.sky], ['innstillinger', 'Cloud-innstillinger', 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4'], ['apper', 'Tilkoblede apper', IK.apper], ['oppsett', 'E-post og backup', IK.post], ['google', 'Google Kalender', IK.kalender]]],
     ['', [['data', 'Data og personvern', IK.data], ...(meg.eier && !meg.som ? [['post', 'Send e-post', IK.post] as [string, string, string]] : [])]],
   ];
   const aktiv = side === 'inviter' ? 'personer' : side;
@@ -370,6 +372,7 @@ function App() {
   else if (side === 'tjenester') innhold = <MineTjenester />;
   else if (side === 'status') innhold = <StatusSide />;
   else if (side === 'varsler') innhold = <VarslerSide />;
+  else if (side === 'oppsett') innhold = <KontoOppsett />;
   else if (side === 'google') innhold = <GoogleKalender />;
   else if (side === 'personer' || side === 'inviter') innhold = <Personer start={side === 'inviter'} />;
   else if (side === 'post' && meg.eier) innhold = <SendEpost />;

@@ -1,0 +1,27 @@
+.ko { width:100%; max-width:780px; }
+.ko button,.ko select { font:inherit; color:var(--tekst); background:var(--flate2,#232325); border:1px solid #ffffff24; border-radius:16px; padding:12px 15px; min-height:46px; font-size:14px; cursor:pointer; }
+.ko button:disabled { opacity:.52; cursor:default; }
+.ko button:focus-visible,.ko select:focus-visible,.ko a:focus-visible { outline:2px solid var(--gull); outline-offset:3px; }
+.ko button:hover:not(:disabled) { border-color:var(--gull); }
+.ko .ko-valg { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:9px; }
+.ko-valg button { display:flex; align-items:center; justify-content:center; gap:10px; font-weight:600; }
+.ko-valg button[aria-pressed=true] { color:var(--gull); background:#f0c46a10; border-color:#f0c46a9c; }
+.ko-kort { min-width:0; padding:clamp(17px,4vw,32px); border:1px solid #ffffff1a; border-radius:24px; background:var(--kort); overflow-wrap:anywhere; }
+.ko-kort small { color:var(--gull); font-size:11px; letter-spacing:1.4px; font-weight:600; }
+.ko-linje { display:flex; gap:6px; margin-bottom:23px; }
+.ko-linje span { flex:1; height:4px; background:#ffffff20; border-radius:8px; }
+.ko-linje .ko-fylt { background:var(--gull); }
+.ko h2 { font-size:clamp(21px,4vw,29px); margin:6px 0 18px; letter-spacing:-.04em; outline:none; }
+.ko p,.ko details,.ko label { color:#d3d2cf; font-size:14px; line-height:1.65; margin:14px 0; }
+.ko select { display:block; width:100%; margin-top:6px; }
+.ko .ko-rad { display:flex; align-items:center; gap:12px; padding:12px; background:#ffffff08; margin:6px 0; border-radius:12px; cursor:pointer; }
+.ko input { width:20px; height:20px; flex:none; accent-color:var(--gull); }
+.ko-kode { display:flex; flex-wrap:wrap; align-items:center; background:#080809; gap:6px; padding:12px; border-radius:14px; margin:10px 0; }
+.ko-kode code { flex:1 1 180px; color:#f1e5d1; white-space:pre-wrap; font:13px/1.65 'IBM Plex Mono',monospace; }
+.ko-kode button { font-size:12px; padding:8px 12px; min-height:40px; }
+.ko a,.ko summary { color:var(--gull); cursor:pointer; }
+.ko-fot { display:flex; align-items:center; flex-wrap:wrap; gap:8px; border-top:1px solid var(--kant); padding-top:18px; margin-top:22px; }
+.ko-fot button { border-radius:26px; }
+.ko button.ko-neste { background:white; color:#101011; font-weight:600; margin-left:auto; }
+.ko [role=alert] { color:#ffb7ae; }
+@media(max-width:590px) { .ko-valg button { flex-direction:column; padding:10px 4px; font-size:12px; } .ko-fot button { padding:10px 13px; font-size:13px; } }

@@ -65,7 +65,7 @@ export async function postkasse(ctx, op, b, laas, apne) {
   if (b.provider !== v.provider) return feil("feil_leverandor", 409);
   const status = () => svar({ kinds: v.kinds, busy: !!v.venter, cursor: v.cursor, next: v.venter?.next });
   if (b.eml === undefined) {
-    if (!v.sist || Date.now() - v.sist > 60000) await st.put(key, { ...v, sist: Date.now() });
+    if (!b.probe && (!v.sist || Date.now() - v.sist > 60000)) await st.put(key, { ...v, sist: Date.now() });
     return status();
   }
   if (v.venter || b.cursor !== v.cursor) return feil("opptatt", 409);

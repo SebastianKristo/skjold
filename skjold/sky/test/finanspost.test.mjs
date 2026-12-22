@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { createHash, createHmac } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { lagMiniflare, api, B } from "./hjelp.mjs";
 
 const HEMMELIG = "test-okt-hemmelighet";
@@ -43,6 +43,8 @@ test("Finans krever egen Lab, samtykke, riktig subjekt og gyldig lesernøkkel", 
   assert.equal((await pull(null, sub, labB)).status, 403);
   assert.equal((await post("pull", {}, labB.auth)).status, 401);
   assert.equal((await post("inn", {provider}, auth, labB.id)).status, 401);
+  assert.equal((await inn({probe:true})).status,200);
+  assert.equal((await api(mf, "GET", sti, a)).data.post[0].sist, null);
   const status = await inn({});
   assert.equal(status.status, 200);
   const cursor = status.cursor;

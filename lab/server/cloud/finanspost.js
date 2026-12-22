@@ -104,7 +104,7 @@ async function oppsett() {
     if (!['proton','gmail'].includes(provider) || !/^srv_[a-z0-9]+\.[A-Za-z0-9]{48}$/.test(kode)) throw Error('Sjekk leverandør og nøkkel');
     const [server, token] = kode.split('.');
     const c = { origin: url.origin, server, token, provider, positions: {} };
-    const s = await sky(c);
+    const s = await sky(c, { probe: true });
     if (provider === 'proton') {
       c.pin = await probeCert(adresse(provider));
       console.log('Sertifikat fra lokal Bridge:', c.pin.fingerprint);
