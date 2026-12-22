@@ -245,6 +245,22 @@ test('egen app bruker bare signert Cloud-bekreftelse uten ekstra Lab-forespørse
       assert.equal(bilde.headers.get('content-type'),'image/png');
       assert.equal(bilde.headers.get('cache-control'),'no-store');
       assert.equal(await bilde.text(),'eget bilde');
+      const client = rolle === 'finans' ? 'skjoldfinans' : 'kalender';
+      const redirect = rolle === 'finans' ? 'com.skjold.finans:/skjold-login' : 'kalender://auth';
+      const verifier = 'v'.repeat(50);
+      const query = '?' + new URLSearchParams({client,redirect,state:'mobil-test-1234567',cc:PKCE(verifier)});
+      const mobil = await logginn({origin,query});
+      const code = new URL(mobil.cb.headers.get('location')).searchParams.get('code');
+      assert.ok(code);
+      const post = (path,body) => app.request(origin+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+      const payload = {client,redirect,code,code_verifier:verifier};
+      const token = await post('/api/auth/token',payload);
+      assert.equal(token.status,200);
+      assert.ok((await token.json()).token);
+      assert.equal((await post('/api/auth/token',payload)).status,400);
+      for (const sti of ['/api/auth/login','/finans/api/auth/token','/api/auth/app-code'])
+        assert.equal((await post(sti,{})).status,403);
+      assert.equal((await app.request(origin+'/api/auth/skjold/start?client=skjoldlab')).status,403);
     }
   } finally {
     delete process.env.SKJOLD_APP;

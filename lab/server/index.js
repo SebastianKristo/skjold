@@ -99,8 +99,18 @@ import { aktiv, rolle, tjenesteRuter, labSkall } from './tjenester.js';
 const app = new Hono();
 app.use('*', tjenesteRuter());
 // Koblede enkeltapper bruker Cloud. Ingen alternativ lokal passord- eller QR-innlogging.
-if (rolle) app.use('*', async (c,next) => {
+app.use('*', async (c,next) => {
+  const tjeneste = process.env.SKJOLD_APP;
+  if (!tjeneste) return next();
   const p = c.req.path;
+  // Mobilen veksler en engangskode fra Cloud med PKCE. Passordruten
+  // /finans/api/auth/token må fortsatt være stengt.
+  if (p === '/api/auth/token' && c.req.method === 'POST') return next();
+  if (p === '/api/auth/skjold/start') {
+    const client = c.req.query('client');
+    if (client && client.toLowerCase() !== (tjeneste === 'finans' ? 'skjoldfinans' : 'kalender'))
+      return c.json({error:'Velg riktig tjeneste for appen'},403);
+  }
   if ((/^\/api\/(setup|login|auth)(\/|$)/.test(p) || /\/(login|auth\/token)\/?$/.test(p) && c.req.method === 'POST') &&
       !/^\/api\/(setup\/status|auth\/(skjold(\/.*)?|logout|refresh|reauth|totp|2fa))$/.test(p) &&
       (await import('./cloud/kobling.js')).egenInnlogging())
