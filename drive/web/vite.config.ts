@@ -1,4 +1,3 @@
-import bilder from './bilder-lokalt.mjs';
 import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
 
@@ -6,7 +5,7 @@ import preact from '@preact/preset-vite';
 const server = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.DRIVE_SERVER ?? 'http://127.0.0.1:8484';
 
 export default defineConfig({
-  plugins: [preact(), bilder()],
+  plugins: [preact()],
   build: { outDir: 'dist', sourcemap: false, chunkSizeWarningLimit: 600 },
   server: { proxy: { '/api': server, '/dav': server } },
 });

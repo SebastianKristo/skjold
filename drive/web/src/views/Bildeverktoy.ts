@@ -1,3 +1,6 @@
+import '../../vendor/bilder/shared/viewer.css';
+import '../../vendor/bilder/shared/viewer.js';
+import '../../vendor/bilder/shared/editor.js';
 import { api, type Entry } from '../api';
 import { kind } from '../format';
 
@@ -51,7 +54,10 @@ export function visBilde(entry: Entry, list: Entry[], actions: {
       if (!file) return;
       // Vis opplastingen og eventuelle feil i den vanlige Drive-køen.
       close();
-      actions.upload(new File([data], name, { type: data.type }), file.parent_id ?? 'root');
+      // Vanlig opplasting oppdaterer filer med samme navn. Lag en egen kopi per lagring.
+      const tid = new Date().toISOString().replace(/[:.]/g, '-');
+      const kopi = name.replace(/(\.[^.]+)$/, ' ' + tid + '$1');
+      actions.upload(new File([data], kopi, { type: data.type }), file.parent_id ?? 'root');
     },
   });
   return close;
