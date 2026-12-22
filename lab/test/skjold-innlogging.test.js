@@ -218,6 +218,34 @@ test('hjemme uten tofaktor: rett inn, som passordinnloggingen', async () => {
   assert.equal(me.status, 200);
 });
 
+test('egen app bruker bare signert Cloud-bekreftelse uten ekstra Lab-forespørsel', async () => {
+  const {writeFileSync,unlinkSync} = await import('node:fs');
+  const fil = process.env.DATA_DIR + '/innlogging.json';
+  const antall = () => db.prepare('SELECT count(*) FROM sec51_approvals').pluck().get();
+  const før = antall();
+  try {
+    for (const rolle of ['kalender','finans']) {
+      process.env.SKJOLD_APP = rolle;
+      const origin = 'https://'+rolle+'.eksempel.no';
+      writeFileSync(fil,JSON.stringify({rolle,origin,issuer:ISS,clientId:KLIENT,hemmelighet:HEMMELIGHET}));
+      F.endre = null;
+      const svak = await logginn({origin});
+      assert.equal(svak.til.searchParams.get('acr_values'),'urn:skjold:bekreftet');
+      assert.equal(svak.cb.status,403);
+      assert.equal(cookieAv(svak.cb,'hl_sid'),null);
+      F.endre = c=>({...c,acr:'urn:skjold:bekreftet'});
+      const {cb} = await logginn({origin});
+      assert.ok(cookieAv(cb,'hl_sid'));
+      assert.equal(cookieAv(cb,'hl_dev'),null);
+      assert.equal(antall(),før);
+    }
+  } finally {
+    delete process.env.SKJOLD_APP;
+    F.endre = null;
+    unlinkSync(fil);
+  }
+});
+
 let hemmelighet, gjenoppretting, dev;
 test('koblet sub fra internett med tofaktor: 2FA-steget kreves før økten blir gyldig', async () => {
   auth.startTotpSetup(OWNER);

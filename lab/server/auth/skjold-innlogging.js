@@ -217,12 +217,15 @@ skjoldInnloggingApi.get('/callback', async (c) => {
   }
   etter.delete(nokkel);
   deleteCookie(c, COOKIE, { path: STI });
-  // Web hjemme: som passordinnloggingen (økt og «Husk enheten»). Lokal adresse godkjenner enheten (gate51), så ingen venting her.
-  const g = gate51(c, user, { method: 'skjold', kind: 'web', remember: true });
-  if (g.pending) return avslutt(c, nokkel, ef, 'feil');
-  if (g.setCookie) c.header('set-cookie', g.setCookie, { append: true });
+  // En sterk, signert Cloud-bekreftelse gjelder denne økten i enkeltappen.
+  // Den registrerer ikke en varig pålitelig enhet hos Lab.
+  if (!bekreftet) {
+    const g = gate51(c, user, { method: 'skjold', kind: 'web', remember: true });
+    if (g.pending) return avslutt(c, nokkel, ef, 'feil');
+    if (g.setCookie) c.header('set-cookie', g.setCookie, { append: true });
+  }
   createSession(c, user);
-  rememberDevice(c, user);
+  if (!bekreftet) rememberDevice(c, user);
   afterLogin51(c, user, 'skjold');
   return c.redirect(ef.next || '/', 302);
 });
