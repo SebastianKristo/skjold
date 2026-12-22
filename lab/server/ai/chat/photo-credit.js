@@ -57,9 +57,10 @@ export function creditedPhotos(html, page, name) {
 }
 
 export async function searchPhotoPages(name, { signal, search = webSearch, get = guardedGet73, load }) {
-  const result = await webSearch53(search, '"' + name + '" ("Foto:" OR "Photo by")', { signal, max: 6 });
-  if (result.provider === 'mock') return null;
-  const pages = [...new Set(result.hits.map(h => https(h.url)).filter(Boolean))].slice(0, 6);
+  // Flere motorer tolker OR som fritekst og returnerer profilsider. Søk på én
+  // kreditering om gangen, og prøv engelsk bare hvis norsk ikke ga et bilde.
+  const visited = new Set();
+  const pages = [];
   // To samtidige sideoppslag, maksimalt fire bildeforsøk totalt.
   let attempts = 0;
   async function worker() {
@@ -76,5 +77,18 @@ export async function searchPhotoPages(name, { signal, search = webSearch, get =
     }
     throw new Error('Ingen kreditert bildefil');
   }
-  return Promise.any([worker(), worker()]).catch(() => null);
+  for (const prefix of ['Foto: ', 'Photo by ']) {
+    if (signal.aborted || attempts >= 4) break;
+    const result = await webSearch53(search, '"' + prefix + name + '"', { signal, max: 6 });
+    if (result.provider === 'mock') return null;
+    for (const hit of result.hits.slice(0, 6)) {
+      const url = https(hit.url);
+      if (!url || visited.has(url)) continue;
+      visited.add(url);
+      pages.push(url);
+    }
+    const photo = await Promise.any([worker(), worker()]).catch(() => null);
+    if (photo) return photo;
+  }
+  return null;
 }

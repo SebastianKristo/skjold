@@ -779,7 +779,7 @@ test('Nettsøk sjekker bildet på kildesiden og fortsetter når første fil er �
     load: async hit => { seen.push(hit.image); return hit.image.endsWith('/rett.jpg'); }
   });
   assert.equal(result.url, 'https://avis.example/sak');
-  assert.match(seen[0], /Zoë O’Neill/);
+  assert.equal(seen[0], '"Foto: Zoë O’Neill"');
   assert.deepEqual(seen.slice(1), ['https://avis.example/feil.jpg', 'https://avis.example/rett.jpg']);
 });
 
@@ -823,4 +823,27 @@ test('Openverse godtar forespørselen og bare ekte bildefiler går videre', asyn
   await loadPublicImage({ image: 'https://avis.example/ok' });
   assert.deepEqual(seen.slice(0, 2), ['*/*', '*/*']);
   assert.match(seen[2], /^image\//);
+});
+
+test('Nettsøk prøver engelsk ved manglende norsk kreditering uten å lese samme artikkel om igjen', async () => {
+  const { searchPhotoPages } = await import('../server/ai/chat/photo-credit.js');
+  const queries = [], pages = [];
+  const photo = await searchPhotoPages('Ada Nord', {
+    signal: AbortSignal.timeout(3000),
+    search: async q => {
+      queries.push(q);
+      const hits = [{ url: 'https://avis.example/profil' }];
+      if (q === '"Photo by Ada Nord"') hits.push({ url: 'https://news.example/article' });
+      return { provider: 'searxng', hits };
+    },
+    get: async url => {
+      pages.push(url);
+      const text = url.endsWith('/profil') ? 'Foto: Per Nord' : 'Photo by Ada Nord';
+      return { finalUrl: url, buf: Buffer.from(`<figure><img src="/photo.jpg"><figcaption>${text}</figcaption></figure>`) };
+    },
+    load: async () => true
+  });
+  assert.deepEqual(queries, ['"Foto: Ada Nord"', '"Photo by Ada Nord"']);
+  assert.deepEqual(pages, ['https://avis.example/profil', 'https://news.example/article']);
+  assert.equal(photo.image, 'https://news.example/photo.jpg');
 });
