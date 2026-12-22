@@ -47,20 +47,42 @@ export function MerMeny({ topp, hoyre = 12, rad, valg, onVelg, onLukk }: {
   };
   const liste = under ? under.under ?? [] : valg;
   if (Platform.OS === 'web') {
-    const hints: Record<string,string> = {'last-ned':'Shift + D',skjul:'Shift + A',favoritt:'F',zoom:'+ / −'};
+    const hints: Record<string,string> = {'last-ned':'D',skjul:'A'};
+    const tilbake = () => setUnder(under?.id === 'ekstra' ? null : valg.find(v => v.id === 'ekstra') ?? null);
     return <div style={{position:'absolute',inset:0,zIndex:100}} onClick={onLukk}>
       <style>{`
-        .photoMenu{position:absolute;width:min(322px,94vw);overflow:auto;border-radius:16px;padding:6px 0;background:#202123;box-shadow:0 10px 30px #0007;transform-origin:top right}
-        @media(prefers-reduced-motion:no-preference){.photoMenu{animation:expandPhoto .24s cubic-bezier(.2,.9,.3,1)}}
-        @keyframes expandPhoto{from{opacity:0;transform:translateY(-20px) scale(.72);clip-path:inset(0 0 94% 64% round 26px)}to{clip-path:inset(0 round 16px)}}
-        .photoMenu button{width:100%;display:flex;justify-content:space-between;align-items:center;border:0;background:none;color:#eee;font:500 15px system-ui;min-height:46px;padding:8px 16px;cursor:pointer;text-align:left}
-        .photoMenu button:hover,.photoMenu button:focus-visible{background:#ffffff12}
-        .photoMenu small{color:#bdbdbd}
+.photoMenu{
+ position:absolute;box-sizing:border-box;pointer-events:auto;
+ width:min(266px,calc(100% - 16px));max-height:calc(100dvh - 96px);overflow:auto;overscroll-behavior:contain;
+ padding:7px 0;border-radius:14px;background:#202124;color:#e8eaed;
+ box-shadow:0 4px 10px #0004,0 12px 32px #0005;transform-origin:calc(100% - 30px) top;
+}
+.photoMenu button{
+ display:flex;justify-content:space-between;text-align:left;width:100%;padding:0 16px;
+ min-height:46px;font:460 15px BilderFlex,sans-serif;align-items:center;border:0;background:none;color:inherit;cursor:pointer;border-radius:0;outline:none
+}
+.photoMenu button:is(:hover,:focus-visible){background:#ffffff14;box-shadow:none}
+.photoMenu kbd{font:400 12px BilderFlex,sans-serif;color:#bdc1c6}
+@media(prefers-reduced-motion:no-preference){
+ .photoMenu{animation:menuFromBar .29s cubic-bezier(.18,.85,.24,1)}
+ @keyframes menuFromBar{
+  from{opacity:0;transform:translateY(-28px) scale(.78,.45);clip-path:inset(0 0 93% 76% round 32px)}
+  to{opacity:1;transform:none;clip-path:inset(-40px round 14px)}
+ }
+}
       `}</style>
-      <div className="photoMenu" style={{top:topp,right:hoyre,maxHeight:height-topp-12}} onClick={e=>e.stopPropagation()}>
-        {under && <button onClick={()=>setUnder(null)}>← {under.tittel}</button>}
-        {(under ? liste : [...liste,...rad]).map(v => <button key={v.id} title={v.undertekst} style={{color:v.fare?'#ffb4a5':undefined}} onClick={()=>velg(v)}>
-          {v.tittel}<small>{v.under ? '›' : hints[v.id]}</small>
+      <div className="photoMenu" role="menu" aria-label="Flere valg" style={{top:topp,right:hoyre,maxHeight:height-topp-14}} onClick={e=>e.stopPropagation()}
+        onKeyDown={e=>{
+          const knapper = Array.from(e.currentTarget.querySelectorAll('button'));
+          const i = knapper.indexOf(document.activeElement as HTMLButtonElement);
+          const n = knapper.length;
+          const neste: Record<string,number> = {ArrowUp:(i+n-1)%n,ArrowDown:(i+1)%n,Home:0,End:n-1};
+          if (e.key === 'Tab') onLukk();
+          else if (e.key in neste) { e.preventDefault(); knapper[neste[e.key]].focus(); }
+        }}>
+        {under && <button role="menuitem" autoFocus onClick={tilbake}>← {under.tittel}</button>}
+        {liste.map((v,i) => <button role="menuitem" autoFocus={!under && !i} key={v.id} title={v.undertekst} onClick={()=>velg(v)}>
+          {v.tittel}<kbd>{v.under ? '›' : hints[v.id]}</kbd>
         </button>)}
       </div>
     </div>;

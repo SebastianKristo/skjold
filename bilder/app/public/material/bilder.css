@@ -372,7 +372,7 @@
 :where(.bweb) #albumGrid button span{min-width:0}
 :where(.bweb) #albumGrid small{font-size:12px}
 .bweb .explore{padding:var(--pad) var(--pad) 0}
-.bweb:has(.explore) header .webSearch{visibility:hidden}
+.bweb[data-side="/utforsk"] header .webSearch{visibility:hidden}
 .bweb .treff{padding-top:0}
 .bweb .treff .line{margin:14px 0 8px}
 .bweb .treff .line button{color:var(--pink)}
@@ -381,7 +381,7 @@
 .bweb .explore form{box-sizing:border-box}
 .bweb .tabs{max-width:100%;overflow:auto;scrollbar-width:none}
 .bweb .tabs button{padding-inline:clamp(6px,2cqw,15px)}
-@media(max-width:700px){.bweb:has(.explore){--top:66px}.bweb:has(.explore) header .webSearch{display:none}}
+@media(max-width:700px){.bweb[data-side="/utforsk"]{--top:66px}.bweb[data-side="/utforsk"] header .webSearch{display:none}}
 @media(max-height:580px){.bweb .explore{max-height:35vh;overflow:auto}}
 .bweb .chips button:has(i),.bweb .updateActions button:has(i),.bweb .treff .line button:has(i),.bweb .webSearch main button:has(i){width:auto;padding-inline:13px}
 .bweb .webSearch main button:has(i){width:100%;padding-inline:18px}
