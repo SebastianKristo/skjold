@@ -1,3 +1,4 @@
+import { useWebPath } from '../src/webPath';
 import { SpillerArk, type ArkApi } from '../src/components/SpillerArk';
 import { nettspillerLayout, koOvergang, podkastOmslag } from '../src/brettLayout';
 import { lukkSpiller, slippSpiller, sveipNed } from '../src/lukkSpiller';
@@ -155,9 +156,17 @@ function SpillerRad({ t, playing, tilbake, label, ko = false }: { ko?: boolean; 
   );
 }
 
+function useSongPath(t?: Track) {
+  const albumId = Platform.OS === 'web' && t && !t.podcast && !t.book && !t.radio ? t.albumId : undefined;
+  const album = useQuery(() => api.album(albumId!), [albumId], !!albumId && !t?.webPath);
+  const song = album.data?.id === albumId ? album.data?.tracks.find(x => x.id === t?.id) : undefined;
+  useWebPath(t?.webPath ?? song?.webPath ?? '/player');
+}
+
 function PlayerBody() {
   const st = usePlayer();
   const t = st.queue[st.index];
+  useSongPath(t);
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const scroll = useRef<ComponentRef<typeof Animated.ScrollView>>(null);

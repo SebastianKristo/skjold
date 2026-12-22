@@ -1,3 +1,4 @@
+import { musicPaths } from './musicPaths.js';
 import { setupRoutes } from './musikkOppsett.js';
 import { SkjoldGodkjenn, GodkjennFeil, GODKJENN_SCOPE, type SkjoldTokens } from './godkjenn.js';
 import type { ClusterStatus } from './cluster/agent.js';
@@ -186,6 +187,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   initAliases(config.dataDir);
   const db = deps.db ?? new Db(config.dataDir);
   const library = new Library(db);
+  const paths = musicPaths(db.sql);
   const secret = db.secret();
   const limiter = new LoginLimiter();
   let dummyHash: string | null = null;
@@ -1512,13 +1514,17 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   });
 
   app.get('/api/albums/:id', async (req) => {
-    const { sourceId, id } = splitId((req.params as { id: string }).id);
+    const raw = (req.params as { id: string }).id;
+    const { artist, web } = req.query as Record<string, string>;
+    const { sourceId, id } = splitId(artist ? paths.resolve(artist, raw) : raw);
     const album = await lib(req).source(sourceId).album(id);
-    return { ...album, tracks: markStarred(req, album.tracks) };
+    const result = { ...album, tracks: markStarred(req, album.tracks) };
+    return web === '1' ? { ...result, ...paths.album(result) } : result;
   });
 
   app.get('/api/artists/:id', async (req) => {
-    const { sourceId, id } = splitId((req.params as { id: string }).id);
+    const raw = (req.params as { id: string }).id;
+    const { sourceId, id } = splitId(raw.includes(':') ? raw : paths.resolve(raw));
     const artist = await lib(req).source(sourceId).artist(id);
     // Med YouTube Music i søket på: hele katalogen fra YouTube Music (bilde, populære sanger, album og singler),
     // merket med hva du har. Ellers bare det som ligger i biblioteket.
@@ -1540,7 +1546,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     }
     // Det du selv har hørt på artisten (fra Klang-loggen, bare din bruker).
     const listening = db.artistPlays(me(req).id, artist.name);
-    return { ...artist, discography, listening };
+    const webPath = (req.query as Record<string, string>).web === '1' ? paths.artist(artist.name, artist.id) : undefined;
+    return { ...artist, discography, listening, webPath };
   });
 
   // «Lignende artister» nederst på artistsiden: fra kilden (de du har) og YouTube Music («Fans liker også»).
