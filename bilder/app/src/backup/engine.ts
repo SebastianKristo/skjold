@@ -4,9 +4,9 @@ import { AppState, Platform } from 'react-native';
 import { api } from '../api';
 import { sha1FraFil, sha1Hex } from '../sha1';
 import { fileFor, getJson, setJson } from '../storage';
-import { naavaerendeNett, sjekkLokal, lokal, startLokal } from '../lokal';
+import { lokalForBackup, naavaerendeNett, sjekkLokal, lokal, startLokal } from '../lokal';
 import { isLivePhoto, needsBackup } from './live';
-import { debounce, hindring, nettvakt, opplastingsAdresse, ventPaLokal, type NettType } from './nett';
+import { backupNett, debounce, hindring, nettvakt, opplastingsAdresse, ventPaLokal, type NettType } from './nett';
 import { kvittering, lesKvitteringer, merkFunnet, restRader, tom, utenUtelatt, type RestRad } from './fremdrift';
 
 // Backup fra telefonen til Skjold Bilder-serveren.
@@ -274,12 +274,23 @@ async function deviceId(): Promise<string> {
   return id;
 }
 
+async function harWifiRute() {
+  const { requireOptionalNativeModule } = require('expo-modules-core') as typeof import('expo-modules-core');
+  const modul = requireOptionalNativeModule<{ harWifiRute?: () => Promise<boolean> }>('SkjoldDel');
+  return (await modul?.harWifiRute?.()) === true;
+}
+
 /** Er vilkårene (Wi-Fi, lokalt nett, lading) oppfylt? Gir tilbake grunnen hvis ikke, og den lokale adressen. */
 async function conditions(s: BackupSettings): Promise<{ why: string | null; lokal: string | null }> {
   let nett: NettType = await naavaerendeNett();
-  const lokalUrl = nett === 'cellular' || nett === 'none' ? null : await sjekkLokal().catch(() => null);
+  let lokalUrl = nett === 'cellular' || nett === 'none' ? null : await sjekkLokal().catch(() => null);
   // Den lokale sjekken kan ha sett et nyere nett enn den første avlesningen.
   if (nett !== lokal.status.nett) nett = await naavaerendeNett();
+  if (Platform.OS === 'ios') {
+    const rute = await backupNett(nett, s.wifiOnly, harWifiRute);
+    if (rute !== nett && !lokalUrl) lokalUrl = await lokalForBackup().catch(() => null);
+    nett = rute;
+  }
   let lader: boolean | null = null;
   if (s.chargingOnly) {
     try {
@@ -570,6 +581,8 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
         let vist = 0;
         const task = FS.createUploadTask(`${base}/api/assets`, uri, {
           httpMethod: 'POST',
+          // iOS skal heller ikke falle tilbake på mobilnett om Wi-Fi forsvinner underveis.
+          ...(Platform.OS === 'ios' ? { allowsCellularAccess: !s.wifiOnly } : {}),
           uploadType: FS.FileSystemUploadType.MULTIPART,
           fieldName: 'file',
           parameters: { filename: name, device_asset_id: deviceAssetId, device_id: dev, taken_at: new Date(takenAt(deviceAssetId)).toISOString(), checksum: sum },
@@ -674,6 +687,15 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
     if (cancelled || e instanceof Avbrutt) {
       update({ state: 'idle', message: 'Stoppet', current: null, lastRun: Date.now() });
       return uploaded;
+    }
+    // Wi-Fi kan falle ut uten varsel når standardruten hele tiden er mobil.
+    if (Platform.OS === 'ios' && s.wifiOnly && !(e instanceof FullError)) {
+      const { why } = await conditions(s);
+      if (runde !== min || cancelled) return uploaded;
+      if (why) {
+        update({ state: 'waiting', message: why, current: null });
+        return uploaded;
+      }
     }
     update({ state: 'error', message: (e as Error).message, current: null, lastRun: Date.now() });
     if (e instanceof FullError) {

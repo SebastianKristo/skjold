@@ -161,13 +161,27 @@ export default function Viewer() {
   const holdEnd = useCallback(() => dispatchLive({ type: 'holdEnd' }), []);
   const liveEnded = useCallback(() => dispatchLive({ type: 'ended' }), []);
 
+  const redusert = useReduserBevegelse();
+  const iosOvergang = ipad || (Platform.OS === 'ios' && !wide);
+
+  const [aapning] = useState(() => {
+    if (!iosOvergang || !current || redusert) return null;
+    const rute = heroFor(current.id);
+    if (!rute) return null;
+    const bilde = bildeRekt(current, { x: 0, y: topp, ...size });
+    return { rute, bilde };
+  });
+  // La UI-tråden fullføre zoomen før filmstripen, tekstgjenkjenning og spilleren starter.
+  const [aapner, setAapner] = useState(Boolean(aapning));
+  const visInnhold = useCallback(() => setAapner(false), []);
+
   // «Nylig sett» i Søk.
   // Ikke mens du skrubber i filmstripen (da går det mange bilder i sekundet): først der du stopper.
-  useEffect(() => { if (current && !skrubber) api.markViewed(current.id); }, [current?.id, skrubber]);
+  useEffect(() => { if (current && !skrubber && !aapner) api.markViewed(current.id); }, [current?.id, skrubber, aapner]);
 
   // Detaljene (exif, ansikter, ting, album) til bildet som vises.
   useEffect(() => {
-    if (!current || skrubber) return;
+    if (!current || skrubber || aapner) return;
     const hentet = direkte.current;
     direkte.current = null;
     if (hentet?.id === current.id) { setLoading(false); return; }
@@ -178,19 +192,19 @@ export default function Viewer() {
       .catch(() => alive && setDetail(null))
       .finally(() => alive && setLoading(false));
     return () => { alive = false; };
-  }, [current?.id, api.version, skrubber]);
+  }, [current?.id, api.version, skrubber, aapner]);
 
   // Stabelen bildet er med i: bildene i den, til stabelraden. Tidslinjen gir stack_id; ellers fra detaljene.
   const [stabel, setStabel] = useState<Stack | null>(null);
   const stabelId = current?.stackId ?? (detail && detail.id === current?.id ? detail.stack?.id : null) ?? null;
   useEffect(() => {
-    if (!stabelId || skrubber) { setStabel(null); return; }
+    if (!stabelId || skrubber || aapner) { setStabel(null); return; }
     let alive = true;
     api.stack(stabelId)
       .then((s) => alive && setStabel(s.assets.length >= 2 ? s : null))
       .catch(() => alive && setStabel(null));
     return () => { alive = false; };
-  }, [stabelId, api.version, skrubber]);
+  }, [stabelId, api.version, skrubber, aapner]);
   const visStabel = Boolean(stabel && current && stabel.assets.some((a) => a.id === current.id));
   const velgIStabel = useCallback((a: Asset) => setList((l) => byttIStabel(l, index, a)), [index]);
 
@@ -435,7 +449,7 @@ export default function Viewer() {
 
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
-    setSize({ w: width, h: height });
+    if (size.w !== width || size.h !== height) setSize({ w: width, h: height });
   };
 
   // Hold riktig side når bredden endres (infopanelet åpnes, skjermen snus). På web kan nettleseren flytte rullingen
@@ -456,7 +470,6 @@ export default function Viewer() {
   const faces = (detail && detail.id === current?.id && info && showFaces ? detail.faces : null) ?? INGEN_ANSIKTER;
 
   // Samme fremdrift styrer panelet og bildet. Behold bildelisten montert under hele draget.
-  const redusert = useReduserBevegelse();
   const infoIOS = iphone && info;
   const infoDel = useSharedValue(0);
   const grepStart = useSharedValue(-1);
@@ -541,19 +554,6 @@ export default function Viewer() {
     setZoomed(aktiv);
   }, [chrome]);
 
-  const iosOvergang = ipad || (Platform.OS === 'ios' && !wide);
-
-  const [aapning] = useState(() => {
-    if (!iosOvergang || !current || redusert) return null;
-    const rute = heroFor(current.id);
-    if (!rute) return null;
-    const bilde = bildeRekt(current, { x: 0, y: topp, ...size });
-    return { rute, id: current.id, bilde, live: isLive };
-  });
-  // Unngå å opprette AVPlayer midt i zoomen fra rutenettet.
-  const [ventMedLive, setVentMedLive] = useState(Boolean(aapning && isLive));
-  const startLive = useCallback(() => setVentMedLive(false), []);
-
   const renderPage = useCallback(({ item, index: i }: { item: Asset; index: number }) => {
     if (item.type === 'video') return <VideoPage asset={item} width={size.w} height={size.h} active={i === index && !skrubber} lav={skrubber} />;
     const fit = fitSize(item, size.w, size.h);
@@ -574,7 +574,7 @@ export default function Viewer() {
         lav={skrubber}
         overlay={active && (faces.length || liveHere) ? (
           <>
-            {liveHere && !ventMedLive ? <LiveVideo assetId={item.id} width={fit.w} height={fit.h} play={live.playing !== null} loop={liveLoops(live)} onEnd={liveEnded} /> : null}
+            {liveHere && !aapner ? <LiveVideo assetId={item.id} width={fit.w} height={fit.h} play={live.playing !== null} loop={liveLoops(live)} onEnd={liveEnded} /> : null}
             {faces.length ? (
               <View pointerEvents="none" style={StyleSheet.absoluteFill}>
                 {faces.map((f) => (
@@ -588,7 +588,7 @@ export default function Viewer() {
         ) : null}
       />
     );
-  }, [ipad, iphone, info, chrome, onZoom, size.w, size.h, index, faces, live, liveReady, ventMedLive, holdStart, holdEnd, liveEnded, onTap, zoomK, skrubber]);
+  }, [ipad, iphone, info, chrome, onZoom, size.w, size.h, index, faces, live, liveReady, aapner, holdStart, holdEnd, liveEnded, onTap, zoomK, skrubber]);
 
   const phoneInfo = info && !wide;
 
@@ -619,9 +619,9 @@ export default function Viewer() {
     hero.value = withTiming(0, { duration: APNE_MS, easing: bildeKurve }, ferdig => {
       if (ferdig) heroPaa.value = false;
       // Også ved avbrudd fra et nytt sveip som kan fjære tilbake.
-      if (aapning.live) runOnJS(startLive)();
+      runOnJS(visInnhold)();
     });
-  }, [aapning, hero, heroPaa, ut, startLive]);
+  }, [aapning, hero, heroPaa, ut, visInnhold]);
   const rotRef = useRef<ComponentRef<typeof View>>(null);
   const flateRef = useRef<ComponentRef<typeof View>>(null);
   useEffect(() => {
@@ -634,10 +634,10 @@ export default function Viewer() {
   sveipCtx.current = { asset: current, w: size.w, h: size.h, index };
   // Gjør målet klart før raske kast. Mål igjen ved drag for å fange opp endret layout.
   useEffect(() => {
-    if (!current || !iosOvergang || redusert || skrubber) return;
+    if (!current || !iosOvergang || redusert || skrubber || aapner) return;
     heroFra.value = bildeRekt(current, { x: 0, y: topp, ...size });
     heroTil.value = heroFor(current.id) ?? { x: 0, y: 0, w: 0, h: 0 };
-  }, [current, size, topp, iosOvergang, redusert, skrubber, heroFra, heroTil]);
+  }, [current, size, topp, iosOvergang, redusert, skrubber, aapner, heroFra, heroTil]);
   /** Draget ned har startet: finn hvor bildet står og hvor ruta i rutenettet er (hero). */
   const forbered = useCallback(() => {
     setDismissing(true);
@@ -999,7 +999,7 @@ export default function Viewer() {
               getItemLayout={(_, i) => ({ length: size.w, offset: size.w * i, index: i })}
               onScroll={bladeScroll}
               scrollEventThrottle={16}
-              windowSize={3}
+              windowSize={aapner ? 1 : 3}
               initialNumToRender={1}
               maxToRenderPerBatch={2}
             />
@@ -1009,7 +1009,7 @@ export default function Viewer() {
         </View>
         </GestureDetector>
 
-        {chrome && !meny && !info && !zoomed && !lysbilder && current?.type === 'image' && !dismissing && (
+        {!aapner && chrome && !meny && !info && !zoomed && !lysbilder && current?.type === 'image' && !dismissing && (
           <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, chromeStil]}>
             <Bildetekst key={current.id} id={current.id} ramme={{x:(size.w-pass.w)/2,y:topp+(size.h-pass.h)/2,w:pass.w,h:pass.h}}
               bunn={topp+size.h-(ipad ? 92 : bred ? 120 : bunn+166)} />
@@ -1075,7 +1075,7 @@ export default function Viewer() {
         ) : null}
 
         {/* Filmstripen. iPad: alltid med kontrollene. Web og Android: når musa er nederst. */}
-        {bred && (ipad ? chrome && !lysbilder : stripe) && list.length > 1 ? (
+        {!aapner && bred && (ipad ? chrome && !lysbilder : stripe) && list.length > 1 ? (
           <Animated.View style={ipad ? [st.ipadStripe, { bottom: bunn + 6 }, chromeStil] : st.stripeBred} pointerEvents="box-none">
             <Filmstripe steg={steg} list={list} index={index} bredde={size.w} onVelg={velg} synk={synk} onSkrubb={onSkrubb} onSkrubbSlutt={onSkrubbSlutt} />
           </Animated.View>
@@ -1129,8 +1129,8 @@ export default function Viewer() {
 
       {iphone && (chrome || infoIOS) && (
         <Animated.View pointerEvents="box-none" style={[st.bunn, { bottom: insets.bottom + 8 }, chromeStil]}>
-          {list.length > 1 && (
-            <Animated.View style={stripeInfoStil} pointerEvents={infoIOS ? 'none' : 'auto'} accessibilityElementsHidden={infoIOS}>
+          {!aapner && list.length > 1 && (
+            <Animated.View entering={redusert ? undefined : FadeIn.duration(100)} style={stripeInfoStil} pointerEvents={infoIOS ? 'none' : 'auto'} accessibilityElementsHidden={infoIOS}>
               <Filmstripe list={list} index={index} bredde={size.w} onVelg={velg} synk={synk} onSkrubb={onSkrubb} onSkrubbSlutt={onSkrubbSlutt} />
             </Animated.View>
           )}
@@ -1142,7 +1142,7 @@ export default function Viewer() {
       {heroId ? (
         <Animated.View pointerEvents="none" style={[st.hero, { width: pass.w, height: pass.h }, heroStil]}>
           <Animated.View style={[StyleSheet.absoluteFill, motivStil]}>
-            <AssetImage id={heroId} kind="preview" fit="cover" direkte />
+            <AssetImage id={heroId} kind="preview" fit="contain" direkte />
           </Animated.View>
         </Animated.View>
       ) : null}

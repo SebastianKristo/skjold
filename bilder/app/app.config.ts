@@ -55,7 +55,7 @@ const config: ExpoConfig = {
   name: 'Skjold Bilder',
   slug: 'skjold-bilder',
   scheme: 'skjoldbilder',
-  version: '0.2.39',
+  version: '0.2.40',
   orientation: 'default',
   icon: './assets/icon.png',
   userInterfaceStyle: 'dark',
@@ -115,6 +115,7 @@ const config: ExpoConfig = {
   },
   plugins: [
     ...(process.env.BILDER_WEB_BUILD === '1' ? [] : ['../../sdk/android-login/withPasskey.js']),
+    './scripts/medWifiBackup.js',
     'expo-router',
     ['expo-location', {
       locationWhenInUsePermission: LOCATION, locationAlwaysAndWhenInUsePermission: false,
