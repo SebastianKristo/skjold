@@ -156,7 +156,7 @@ function sheet() {
       ${opt('tx', 'Fra transaksjon', 'Velg et gjentakende trekk fra banken.', false)}
       ${opt('trial', 'Gratis prøveperiode', 'Få varsel før prøven går over til betalt. Skriv det med egne ord eller fyll ut.', true)}
       ${opt('man', 'Skriv inn selv', 'Tjeneste, beløp, syklus og trekkdag.', false)}</div>
-      <p class="s28-foot">Bilder og kvitteringer leses lokalt av Ollama. Ingenting sendes ut av Skjoldlab.</p>`;
+      <p class="s28-foot">Bilder og kvitteringer leses med lokal KI. Ingenting sendes ut av Skjoldlab.</p>`;
   } else if (mode === 'man') {
     const fld = (l, id, v, ph, im, i) => `<label class="s28-fld${i ? ' bt' : ''}"><span>${l}</span><input id="${id}" value="${esc(v)}" placeholder="${ph}" inputmode="${im}" autocomplete="off"${id === 'm-sb-name' ? ' required' : ''}></label>`;
     body = `<form class="s28-form" data-sbform><div class="s28-list">${fld('Tjeneste', 'm-sb-name', f.name, 'HBO Max', 'text', 0)}${fld('Beløp', 'm-sb-price', f.price, '129 kr', 'decimal', 1)}${fld('Trekkdag', 'm-sb-day', f.day, '15.', 'numeric', 2)}</div>

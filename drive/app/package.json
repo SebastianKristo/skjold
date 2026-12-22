@@ -1,6 +1,6 @@
 {
   "name": "skjold-drive",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "main": "expo-router/entry",
   "private": true,
   "scripts": {
@@ -40,6 +40,7 @@
     "expo-sharing": "~58.0.24",
     "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.5",
+    "expo-symbols": "~58.0.5",
     "expo-system-ui": "~58.0.7",
     "expo-video": "~58.0.14",
     "expo-web-browser": "~58.1.0",

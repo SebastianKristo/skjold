@@ -2,6 +2,8 @@
 
 Her kan alle som jobber med Skjold melde inn behov, avklare hva Cloud skal levere og følge arbeidet frem til det er testet i appen.
 
+For samordning av Finans og Kalender mellom Cloud-agenten og KI-agenten bruker vi [felles meldinger for Cloud og lokal KI](CLOUD_LOKAL_KI.md).
+
 ## Slik bruker vi listen
 
 1. **Appen** leser siste versjon på `main` og søker etter samme behov i listen og åpne pull requests. Legg til appens navn og krav i en eksisterende sak hvis behovet er felles.

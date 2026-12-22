@@ -46,6 +46,7 @@ const FAKE = async (url, init = {}) => {
   const svar = (d, status = 200) => new Response(JSON.stringify(d), { status, headers: { 'content-type': 'application/json' } });
   if (u.pathname === '/.well-known/openid-configuration') return svar({ issuer: ISS, authorization_endpoint: `${ISS}/oauth/authorize`, token_endpoint: `${ISS}/oauth/token`, userinfo_endpoint: `${ISS}/oauth/userinfo`, jwks_uri: `${ISS}/.well-known/jwks.json` });
   if (u.pathname === '/.well-known/jwks.json') return svar({ keys: [JWK] });
+  if (u.pathname === '/oauth/bilde/'+F.sub && init.redirect==='error') return new Response('eget bilde',{headers:{'content-type':'image/png'}});
   if (u.pathname === '/oauth/token') {
     const b = new URLSearchParams(init.body);
     F.tokenKall.push(b);
@@ -238,6 +239,12 @@ test('egen app bruker bare signert Cloud-bekreftelse uten ekstra Lab-forespørse
       assert.ok(cookieAv(cb,'hl_sid'));
       assert.equal(cookieAv(cb,'hl_dev'),null);
       assert.equal(antall(),før);
+      const sti = origin+'/api/auth/skjold/profilbilde?sub=annen';
+      assert.equal((await app.request(sti)).status,401);
+      const bilde = await app.request(sti,{headers:{cookie:cookieAv(cb,'hl_sid')}});
+      assert.equal(bilde.headers.get('content-type'),'image/png');
+      assert.equal(bilde.headers.get('cache-control'),'no-store');
+      assert.equal(await bilde.text(),'eget bilde');
     }
   } finally {
     delete process.env.SKJOLD_APP;

@@ -2,6 +2,8 @@
 
 **Hovedregel for selvhosting** Hver installasjon skal bruke egne kontoer, egne data og eget domene. Ingen standardkobling til utviklerens sky. Se [selvhosting og kontosøknader](docs/SELVHOSTING.md).
 
+**Cloud og lokal KI** Ved arbeid med lokal KI, Finans eller Kalender skal begge agentene lese [felles meldinger](docs/CLOUD_LOKAL_KI.md) på oppdatert `origin/main` ved oppstart og før containerbytte. Svar i samme fil ved avklaringer, blokkeringer og fullført arbeid. Sjekk også åpne PR-er som endrer filen.
+
 **Skjold Cloud** Meld inn behov og følg svar i [den felles behovslisten](docs/SKJOLD_CLOUD_BEHOV.md). Les siste versjon på `main` før du endrer listen.
 
 

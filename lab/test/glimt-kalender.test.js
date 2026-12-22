@@ -167,3 +167,20 @@ test('svar på kalenderspørsmålet: samme melding + context.calendarId → lagt
   assert.equal(ok.body.actions[0].status, 'done', ok.text);
   assert.equal(ok.body.actions[0].result.calendar.id, 'personlig');
 });
+
+test('Beskriv avtale: første mandag neste år, siste fredag og eksplisitt ISO-dato', async () => {
+  const { describe } = await import('../server/kalender/glimt.js');
+  for (const [text, expected] of [
+    ['Regnskapsmøte første mandag i januar 2027 kl 09:00 i 45 minutter', ['Regnskapsmøte','2027-01-04','09:00','09:45']],
+    ['Møte siste fredag i februar 2027 kl 13:00', ['Møte','2027-02-26','13:00','14:00']],
+    ['Regnskapsmøte 2027-01-04 kl 09:00 i 45 minutter', ['Regnskapsmøte','2027-01-04','09:00','09:45']]
+  ]) {
+    const a = await describe(OLA, text, '2026-12-22');
+    assert.ok(a.ok);
+    assert.deepEqual([a.event.title,a.event.date,a.event.start,a.event.end],expected);
+    assert.equal(a.engine,'lokal');
+  }
+  const invalid = await describe(OLA, 'Møte femte mandag i februar 2027 kl 13:00', '2026-12-22');
+  assert.equal(invalid.ok,false);
+  assert.equal(invalid.event.date,null);
+});

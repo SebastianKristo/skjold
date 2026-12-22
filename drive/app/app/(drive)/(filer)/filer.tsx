@@ -18,7 +18,7 @@ import { toast, usePrefs } from '../../../src/store';
 export default function Folder() {
   const p = useLocalSearchParams<{ path?: string; id?: string; name?: string }>();
   const prefs = usePrefs();
-  const wide = useSidebarLayout(); // sidepanelet eller sidestolpen vises (iPad, nettbrett og web)
+  const wide = useSidebarLayout(); // toppfeltet eller sidestolpen vises (iPad, nettbrett og web)
   const nativeTabs = useNativeTabs();
   const fold = useFoldLayout();
   const id = p.id ? String(p.id) : null;
@@ -44,7 +44,7 @@ export default function Folder() {
       onBreadcrumb={(to) => router.push({ pathname: '/filer', params: to === '/' ? {} : { path: to } })}
       right={fold && !id ? <FoldNy dir={path} /> : nativeTabs ? (
         // iPhone (systemets fanelinje): søk og + øverst i glass. + legger ting i mappen du står i.
-        // Bred iPad har søk og «Ny» i sidepanelet og i kapselen.
+        // Bred iPad har søk og «Ny» i toppfeltet.
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <GlassIconButton icon="search" label="Søk" onPress={() => router.navigate('/sok')} />
           <AddButton />

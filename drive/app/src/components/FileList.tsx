@@ -1,3 +1,4 @@
+import { gestureTick } from '../haptikk';
 import { useRef, useState, type ReactElement } from 'react';
 import { visNavn } from '../core/snarvei';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
@@ -89,7 +90,10 @@ export function FileList({ entries, layout, onOpen, selectedId, header, empty, r
   const cell = layout === 'grid' && width ? (width - 16 * 2 - (cols - 1) * 12) / cols : 0;
   const selecting = Boolean(onSelect && (velger || (picked && picked.size)));
   const more = (e: Entry) => (onMore ? onMore(e) : showActions(e, { inline }));
-  const press = (e: Entry) => (selecting && onSelect ? onSelect(e) : onOpen(e));
+  const press = (e: Entry) => {
+    if (selecting && onSelect) { gestureTick(); onSelect(e); }
+    else onOpen(e);
+  };
   const long = (e: Entry) => (onSelect ? onSelect(e) : more(e));
   // De første radene toner inn når innholdet kommer (ikke når du ruller tilbake til dem senere).
   const kom = useRef(0);

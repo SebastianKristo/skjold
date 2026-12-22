@@ -53,7 +53,7 @@ const config: ExpoConfig = {
   name: 'Skjold Drive',
   slug: 'skjold-drive',
   scheme: 'skjolddrive',
-  version: '0.1.13',
+  version: '0.1.14',
   orientation: 'default',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic',

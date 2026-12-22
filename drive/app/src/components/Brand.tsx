@@ -35,3 +35,15 @@ export function Wordmark({ size = 18, mark = true }: { size?: number; mark?: boo
     </View>
   );
 }
+
+/** Samme proporsjoner som ordmerket i Skjold Bilder på iPad. */
+export function DriveOrdmerke({ size }: { size: number }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: size * 0.5 }} accessible accessibilityRole="header" accessibilityLabel="Skjold Drive">
+      <DriveMark size={size * 1.25} />
+      <Text numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1, fontFamily: fonts.extrabold, fontSize: size, letterSpacing: -size * 0.03, color: colors.text }}>
+        Skjold <Text style={{ color: colors.accent }}>Drive</Text>
+      </Text>
+    </View>
+  );
+}

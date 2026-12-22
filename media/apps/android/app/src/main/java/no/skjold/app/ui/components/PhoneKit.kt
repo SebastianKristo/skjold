@@ -129,12 +129,16 @@ val PhoneHeadingStyle = TextStyle(fontSize = 18.5.sp, lineHeight = 23.sp, fontWe
 
 // ---------------------------------------------------------------- flaten
 
+// The tablet navigation and its content share one continuous canvas.
+internal val LocalSharedCanvas = androidx.compose.runtime.compositionLocalOf { false }
+
 /**
  * Flaten bak fanesidene, som PhoneCanvas i iOS: på telefon grått 47 øverst som går jevnt over i 8 nederst, på nettbrett
  * grått 8 med to myke lysflekker (øverst til venstre og nederst til høyre). Lyst tema: den vanlige bakgrunnen.
  */
 @Composable
 fun Modifier.skjoldCanvas(): Modifier {
+    if (LocalSharedCanvas.current) return this
     val c = Skj.colors
     val tablet = Skj.tablet
     if (!c.isDark) return this.background(c.background)

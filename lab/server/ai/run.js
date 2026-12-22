@@ -1,3 +1,4 @@
+import { localAiOnly } from './local-only.js';
 // Prompt 34 (SERVER34): én felles AI-ruter. Alle korte AI-oppgaver (Glimt/assist, rask time, kalender-Glimt, domener, logo,
 // skjermbilder, kategorisering, finans-søk, settings-ask, brief, selvtest) går gjennom run(task, {...}).
 //
@@ -762,7 +763,10 @@ export const RETIRED_NOTE55 = (id) => `«${id}» brukes ikke lenger automatisk (
  */
 export async function resolveTask(task, { user = me(), images = null, localOnly = false } = {}) {
   const t = TASK[taskId(task)];
-  if (backendConfig().effective === 'strata' && (t.id === 'rc' || (!images?.length && ['glimt', 'sok', 'brief', 'chat'].includes(t.id)))) {
+  if (localAiOnly() && t.kind === 'embed') {
+    return { list: [], reason: 'Vektorsøk er av uten en konfigurert lokal embedding-modell', warnings: [], notices: [], route: {}, engine: 'strata' };
+  }
+  if (localAiOnly() || (backendConfig().effective === 'strata' && (t.id === 'rc' || (!images?.length && ['glimt', 'sok', 'brief', 'chat'].includes(t.id))))) {
     return strataRoute(F);
   }
   const r = routing(user);
@@ -896,7 +900,7 @@ export function forcedLocal72(task, local72) {
 export async function run(task, o = {}) {
   const tid = taskId(task), user = o.user ?? me();
   const opts = { ...o, task: tid, user };
-  const res = o.local72 ? forcedLocal72(tid, o.local72) : await resolveTask(tid, { user, images: o.images, localOnly: o.localOnly });
+  const res = o.local72 && !localAiOnly() ? forcedLocal72(tid, o.local72) : await resolveTask(tid, { user, images: o.images, localOnly: o.localOnly });
   const ctrl = new AbortController();
   const onUser = () => ctrl.abort(o.signal.reason ?? new Error('Avbrutt'));
   o.signal?.addEventListener?.('abort', onUser, { once: true });

@@ -204,7 +204,7 @@ async function runFor(u) {
     const cats = q("SELECT id, name FROM fh_categories WHERE user_id=? ORDER BY sort").all(u);
     const catName = new Map(cats.map((c) => [c.id, c.name]));
     const rows = q(`SELECT t.id, t.description, t.merchant, t.amount, t.category_id, r.extraction FROM fh_transactions t
-      LEFT JOIN fh_receipts r ON r.transaction_id=t.id AND r.status='booked' WHERE t.ai_done=0 AND t.user_id=? ORDER BY t.date DESC LIMIT 15`).all(u);
+      LEFT JOIN fh_receipts r ON r.transaction_id=t.id AND r.user_id=t.user_id AND r.status='booked' WHERE t.ai_done=0 AND t.user_id=? ORDER BY t.date DESC LIMIT 15`).all(u);
     if (!rows.length) return;
     const input = rows.map((r) => ({ id: String(r.id), text: r.merchant || r.description, raw: r.description !== r.merchant ? r.description : undefined, amount: r.amount / 100,
       category: catName.get(r.category_id) ?? null, lines: r.extraction ? (JSON.parse(r.extraction).lines ?? []).slice(0, 15).map((l) => l.description) : undefined }));

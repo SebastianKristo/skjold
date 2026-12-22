@@ -8,3 +8,4 @@
 !deploy/tjenester/*.mjs
 
 !server/auth/skjold-innlogging.js
+!public/js/kalender-topp.js

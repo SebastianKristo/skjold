@@ -65,12 +65,9 @@ korall (#e0705a), fontene Sora og IBM Plex Mono.
   **+** er en handling, ikke et sted, og Apple sier at fanelinja bare er for navigasjon. Derfor står **+** som en rund
   glassknapp øverst på Hjem og i Filer (der den legger ting i mappen du står i), ved siden av varsler og profilbildet på Hjem. Knappene er
   interaktivt Liquid Glass (`GlassView` med `isInteractive`) når `isLiquidGlassAvailable()`, ellers som før.
-- **iPad i bred visning** har samme oppsett som Skjold Bilder (`NettbrettShell` i `src/components/Shell.tsx`):
-  sidepanel til venstre med «Ny», søk, Hjem, Min Drive, Delt med meg, Nylige og Stjernemerket, og seksjonene Festet,
-  Prosjekter, Etiketter og Mer (Aktivitet, Offline, Papirkurv, Meg, Innstillinger), som kan legges sammen. Konto og
-  lagring står nederst. Innholdet går kant til kant. Panelet kan skjules; da ligger en flytende glasskapsel nederst
-  (vis panelet, Hjem, Filer, Delt, Meg og Ny, med en rund søkeknapp ved siden av). På iPad stående legges panelet over
-  innholdet. Blir vinduet smalt, tar fanelinja over, og du blir stående på samme side (`src/bevarSide.ts`).
+- **iPad i bred visning** følger Skjold Bilder. Hjem har logo og navn til venstre, Hjem, Filer, Delt og Søk
+  i en glasskapsel og handlinger til høyre. Fanene står på samme rad i stående og liggende visning.
+  I smal Split View tar systemets fanelinje over uten at du mister siden du står på.
 - **Profilmenyen på mobil** åpnes fra profilbildet. Android har fullskjerm med lukkekryss og en egen rad for
   «Administrer konto». På iPhone ligger knappen i kontokortet under «Ferdig». Brede skjermer viser en dialog.
   Menyen viser lagring og opplastingskøen, med snarveier til Meg, papirkurven, offlinefiler, «Delt av meg»,
