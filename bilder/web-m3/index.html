@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="nb"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Skjold Bilder · Lokal forhåndsvisning</title><link rel="icon" href="assets/logo.svg"><link rel="stylesheet" href="stil.css?v=valg6"><link rel="stylesheet" href="shared/viewer.css?v=menu2"></head>
+<body>
+<header>
+<div class="brand"><button data-a="go:Bilder" aria-label="Skjold Bilder"><img src="assets/logo.svg" alt="">Skjold&nbsp;<em>Bilder</em></button></div>
+<div class="search"><i>search</i><input id="query" autocomplete="off" aria-label="Søk i bildene og albumene dine" placeholder="Søk i bildene og albumene dine" role="combobox" aria-controls="suggestions" aria-expanded="false" aria-autocomplete="list"><button data-a="clearQuery" aria-label="Tøm søk"><i>close</i></button><div id="suggestions" role="listbox" aria-label="Søkeforslag" hidden></div><button data-a="filter" aria-label="Søkefiltre"><i>tune</i></button></div>
+<div class="right"><div class="uploadPair"><button class="primary" data-a="upload" aria-label="Last opp"><i>cloud_upload</i><span>Last opp</span></button><button data-a="folder" aria-label="Last opp mappe"><i>drive_folder_upload</i></button></div><button aria-label="Oppdateringer" data-a="updates" id="bell"><i>notifications</i></button><button aria-label="Skjold-tjenestene" popovertarget="launcher"><i>apps</i></button><button class="profile" aria-label="Profil" data-a="profile"><b>LV</b></button></div>
+</header>
+<aside><nav></nav><button class="storage" data-a="storage"><span><i>cloud</i> Lagringsplass</span><div class="meter"></div><small>648 GB av 1 TB brukt</small></button></aside>
+<div popover id="launcher"></div><main><div id="actions"></div><section id="page"></section><div id="rail" role="navigation" aria-label="Dra gjennom tidslinjen"></div></main>
+<div id="viewer"></div><dialog></dialog><div id="toast" role="status"></div>
+<div id="dropZone" hidden role="status">
+ <div><i aria-hidden="true">cloud_upload</i><strong>Slipp bilder, videoer eller mapper her</strong><span>Filene vises bare i denne fanen</span></div>
+</div>
+<section id="importStatus" hidden aria-label="Lokal import">
+ <div class="importSymbol"><i aria-hidden="true">cloud_upload</i></div>
+ <div><strong role="status"></strong><small></small></div>
+ <button data-a="hideImport" aria-label="Skjul fremdrift"><i>close</i></button>
+ <progress aria-label="Filer behandlet"></progress>
+</section>
+<input type="file" id="folder" hidden webkitdirectory multiple>
+<input type="file" id="files" hidden accept="image/*,video/*" multiple>
+<script src="shared/viewer.js?v=menu2"></script><script src="shared/editor.js"></script><script src="minner.js?v=drop1"></script><script src="app.js?v=menu2"></script></body></html>

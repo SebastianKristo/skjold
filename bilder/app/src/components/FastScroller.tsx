@@ -519,7 +519,7 @@ function TouchScroller({ mobil, marks, scrollY, contentHeight, viewportHeight, t
 }
 
 const s = StyleSheet.create({
-  rail: { position: 'absolute', right: 0, width: RAIL_W },
+  rail: { userSelect: 'none', position: 'absolute', right: 0, width: RAIL_W },
   railYear: { position: 'absolute', right: 6, height: 14, flexDirection: 'row', alignItems: 'center', gap: 4 },
   railTick: { width: 4, height: 1, backgroundColor: colors.lineStrong },
   railNow: { position: 'absolute', left: 6, right: 4, height: 2, borderRadius: 1, backgroundColor: colors.accent },

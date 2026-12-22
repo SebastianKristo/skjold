@@ -443,10 +443,8 @@ export function PhotoGrid({ kolonner, treffTekst, toppTrykk, panel, buckets, las
         );
       case 'placeholder':
         return (
-          <View style={[s.row, { height: item.h, paddingTop: groupByDay ? DAY_H : 0, paddingHorizontal: marg, flexDirection: 'row', flexWrap: 'wrap', overflow: 'hidden' }]}>
-            {Array.from({ length: Math.min(cols * Math.ceil(Math.min(item.h, height) / cell), 80) }).map((_, i) => (
-              <View key={i} style={{ width: cell, height: cell, padding: TILE_GAP / 2 }}><View style={{ flex: 1, backgroundColor: colors.card }} /></View>
-            ))}
+          <View style={[s.row, { height: item.h, paddingTop: groupByDay ? DAY_H : 0, paddingHorizontal: marg, overflow: 'hidden' }]}>
+            <GraRader cols={cols} cell={cell} antall={Math.ceil(Math.min(item.h, height) / Math.max(cell, 1))} />
           </View>
         );
       default:
@@ -800,14 +798,22 @@ function Rullefelt({ pos, ...p }: Omit<Parameters<typeof FastScroller>[0], 'scro
   return <FastScroller {...p} scrollY={scrollY} />;
 }
 
+// Faste rader hindrer at avrunding ved nettleserzoom skyver siste rute ned en rad.
+function GraRader({ cols, cell, antall }: { cols: number; cell: number; antall: number }) {
+  return <>{Array.from({ length: Math.min(antall, Math.ceil(400 / cols)) }, (_, rad) => (
+    <View key={rad} style={{ flexDirection: 'row', height: cell, flexShrink: 0 }}>
+      {Array.from({ length: cols }, (_, i) => (
+        <View key={i} style={{ flex: 1, padding: TILE_GAP / 2 }}><View style={{ flex: 1, backgroundColor: colors.card }} /></View>
+      ))}
+    </View>
+  ))}</>;
+}
+
 /** Grå ruter som ligger fast bak listen mens du hopper: det som ikke er tegnet ennå, ser ut som bilder som lastes. */
 function Ruter({ cols, cell, height, left, right }: { cols: number; cell: number; height: number; left: number; right: number }) {
-  const n = cols * (Math.ceil(height / Math.max(cell, 1)) + 1);
   return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { left, right, flexDirection: 'row', flexWrap: 'wrap', overflow: 'hidden', backgroundColor: colors.bg }]}>
-      {Array.from({ length: Math.min(n, 400) }).map((_, i) => (
-        <View key={i} style={{ width: cell, height: cell, padding: TILE_GAP / 2 }}><View style={{ flex: 1, backgroundColor: colors.card }} /></View>
-      ))}
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { left, right, overflow: 'hidden', backgroundColor: colors.bg }]}>
+      <GraRader cols={cols} cell={cell} antall={Math.ceil(height / Math.max(cell, 1)) + 1} />
     </View>
   );
 }

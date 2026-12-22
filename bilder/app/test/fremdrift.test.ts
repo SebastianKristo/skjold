@@ -3,7 +3,7 @@ import { needsBackup } from '../src/backup/live.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  albumTekst, albumTilstand, aldriSett, lesKontroll, kvittering, lesKvitteringer, deler, merkFunnet, restRader, serverSporsmal, tom, trykkAlbum, utenUtelatt, type AlbumValg,
+  UstottetFiltype, albumTekst, albumTilstand, aldriSett, lesKontroll, kvittering, lesKvitteringer, deler, merkFunnet, restRader, serverSporsmal, tom, trykkAlbum, utenUtelatt, type AlbumValg,
 } from '../src/backup/fremdrift.ts';
 
 const bilde = (id: string, mtime = 100, live = false) => ({ id, filename: `IMG_${id}.HEIC`, creationTime: 1_700_000_000_123.4, modificationTime: mtime, mediaType: 'photo', mediaSubtypes: live ? ['livePhoto'] : [] });
@@ -154,4 +154,13 @@ test('en mislykket kontroll eller en ufullstendig Live Photo kan ikke gi kvitter
   assert.equal(ok, false);
   assert.equal(lesKvitteringer('\n["A",22,true,3,4]\nnull\n["A",22]', done, live), undefined);
   assert.equal(needsBackup(a, done, live), true);
+});
+
+test('Avvist PSD står som ubekreftet med egen grunn mens neste bilde behandles', () => {
+  const fil = { id: '1', filename: 'original.PSD', creationTime: 1, modificationTime: 1 };
+  const rader = restRader([fil, { ...fil, id: '2', filename: 'neste.jpg' }], {
+    feil: { '1': new UstottetFiltype(fil.filename).message }, utsatt: new Set(), naa: '2', hindring: null,
+  });
+  assert.match(rader[0].grunn, /støtter ikke PSD-filer.*ikke sikkerhetskopiert/);
+  assert.equal(rader[1].grunn, 'Behandles nå');
 });
