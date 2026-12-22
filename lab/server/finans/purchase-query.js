@@ -17,7 +17,7 @@ const words = (s) =>
 const compact = (s) => words(s).join('');
 const filler = new Set(
   (
-    'hva hvor når hvordan hvem hvilken hvilket hvilke hva var er har hadde jeg vi meg mitt min mine oss du ' +
+    'de hva hvor når hvordan hvem hvilken hvilket hvilke hva var er har hadde jeg vi meg mitt min mine oss du ' +
     'kjøpt kjøpte kjøp kjøpet kjøpene handlet handla handle butikk butikker butikken innom hos fra på i til av et en ei ' +
     'noe noen igjen sist siste gang gangen dager dag dato for betalte betalt ga kostet kosta koster pris prisen mye mange ganger ' +
     'brukte brukt bruker totalt total sammen samlet alt sum summer vis finn finne kan med husker at sånn men ikke det jeg der og da ' +
@@ -184,9 +184,9 @@ function describe(rows, text, today, item) {
   const names = (r) => list.format(r.lines.map((l) => l.text).slice(0, 80));
   if (/\b(hvor mange|hvor ofte)\b/.test(text))
     return (
-      'Du handlet ' +
+      'Jeg fant ' +
       number(rows.length) +
-      (rows.length === 1 ? ' gang' : ' ganger') +
+      (rows.length === 1 ? ' registrert kjøp' : ' registrerte kjøp') +
       '. Sist hos ' +
       label(first) +
       '.'
@@ -548,6 +548,22 @@ export async function purchaseQuery(
         (possible ? ' Sjekk også mulige duplikater.' : ''),
       found,
     );
+  if (possible && !grouped && aggregate && found.length === 2 && found.every((r) => r.value != null)) {
+    const single =
+      found[0].value === found[1].value
+        ? amountText(found[0].value)
+        : amountText(found[0].value) + ' eller ' + amountText(found[1].value);
+    return result(
+      'Mulig dobbeltføring hos ' +
+        found[0].merchant +
+        '. Ett bilag gir ' +
+        single +
+        '. Hvis det er to separate kjøp er summen ' +
+        amountText(sum(found)) +
+        '.',
+      found,
+    );
+  }
   const suffix =
     (grouped
       ? ' Mulig duplikat. Jeg har regnet like bilag som ett kjøp. Kontroller begge kvitteringene.'

@@ -9,7 +9,7 @@ const rules = {
   Planter: /planter|potteplante|blomster|plantejord|orkidé|gjødsel|stauder|frøpose/,
   Møbler: /møbel|møbler|lenestol|sofa|spisebord|bokhylle|garderobeskap|sengeramme/,
   Teknologi:
-    /smarttelefon|mobiltelefon|laptop|iphone|macbook|skjermkort|nettbrett|datamaskin|hodetelefon|usb-c/,
+    /smarttelefon|mobiltelefon|apple watch|ipad|airpods|laptop|iphone|macbook|skjermkort|nettbrett|datamaskin|hodetelefon|usb-c/,
   Bad: /\bbad\b|baderom|dusj|servant|våtrom|badekar|baderomsflis/,
   Basseng: /basseng|svømmebasseng|poolduk|poolpumpe|poolfilter|poolklor/,
 };

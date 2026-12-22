@@ -694,7 +694,7 @@ test('Pris, varealias, duplikater og avgrenset oppfølging fra mobil', async () 
     assert.match(await ask('Hvor mye ga jeg for CR2032?'), /40 kr/);
     assert.match(await ask('Hvor mye rabatt fikk jeg hos Verktøyhuset?'), /10 kr/);
     assert.match(await ask('Hva kostet batteriene?'), /180 kr/);
-    assert.match(await ask('Hvor kjøpte jeg små runde batterier til klokka?'), /CR2032/);
+    assert.match(await ask('Hvor kjøpte jeg de små runde batteriene til klokka?'), /CR2032/);
     assert.match(await ask('Hva betalte jeg for batterier i høst?'), /180 kr/);
     assert.match(await ask('Hvor kjøpte jeg gresk yoghurt?'), /Matboden/);
     assert.match(await ask('Hva kjøpte jeg på Matboden i 2022?'), /Grekisk/);
@@ -722,6 +722,8 @@ test('Matbutikk, matsum, trygg KI-tolkning og private mapper', async () => {
     put('food','ICA Supermarket','2031-09-24',[['Melk',25],['Brød',30],['AA Batteri',80],['Pant',2],['ABR XYZ',12]]);
     put('pool','Byggfirma','2031-10-12',[['Membran rundt basseng',120]]);
     put('other','Annet','2031-10-22',[['Installasjon av anlegg',120]]);
+    put('tech','Teknobutikken','2031-10-27',[['Apple Watch',2000]]);
+    assert.equal((await get('tech')).name,'Teknologi');
     const visit=await O('/finans/api/search/ask','POST',{q:'jeg lurer på når jeg var sist på matbutikken'});
     assert.match(visit.body.text,/ICA Supermarket.*24\. september/);
     const ask=(q,runModel)=>purchaseQuery(OLA,q,{today:'2031-12-22',runModel});
