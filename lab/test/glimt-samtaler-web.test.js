@@ -179,3 +179,14 @@ test('Kildekort viser HTTPS-lenker og behandler tittelen som tekst', async () =>
     else delete globalThis.addEventListener;
   }
 });
+
+test('Lenker inne i svar er klikkbare og HTML blir escaped', async () => {
+  const { chatInline } = await import('../public/js/chat-lenker.js');
+  const escape = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const html = chatInline('[Les artikkelen](https://www.tv2.no/jakke?a=1&b=2) <img> https://www.vg.no/jakke.', escape);
+  assert.match(html, /href="https:\/\/www\.tv2\.no\/jakke\?a=1&amp;b=2"/);
+  assert.match(html, />Les artikkelen<\/a>/);
+  assert.match(html, /&lt;img>/);
+  assert.match(html, /href="https:\/\/www\.vg\.no\/jakke"/);
+  assert.doesNotMatch(chatInline('[feil](javascript:alert(1))', escape), /<a /);
+});

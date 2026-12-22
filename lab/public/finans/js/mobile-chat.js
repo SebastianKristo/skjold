@@ -1,3 +1,4 @@
+import { chatInline } from '/assets/js/chat-lenker.js';
 import { mediaIntent } from '/assets/js/glimt-medier.js';
 import { sourceCards } from '/assets/js/glimt-kilder.js';
 // Prompt 27 (PWA): Chat – egen side i appen for Ollama (lokalt) og Gemini/Groq (sky), med historikk, mapper,
@@ -311,7 +312,7 @@ function paintStream() {
 }
 
 /* ---------- Markdown (avsnitt, lister, kode, fet) ---------- */
-const inl = (s) => esc(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>');
+const inl = (s) => chatInline(s, esc);
 export function md(t) {
   const out = []; let code = null;
   for (const l of String(t ?? '').split('\n')) {

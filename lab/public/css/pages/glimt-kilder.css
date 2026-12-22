@@ -12,3 +12,6 @@
 .gk-modal::backdrop { background: #000a; }
 .gk-modal img { display: block; width: 100%; max-height: 65dvh; object-fit: contain; }
 .gk-modal button { display: block; margin-left: auto; font: inherit; background: transparent; color: inherit; padding: 10px; cursor: pointer; border: none; }
+
+.chat-inline-link { color: inherit; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.gk > div { align-items: start; }

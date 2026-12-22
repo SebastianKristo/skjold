@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 
 const publishers = ['nrk.no', 'vg.no', 'minmote.no', 'aftenposten.no', 'tv2.no', 'dagbladet.no',
-  'nettavisen.no', 'abcnyheter.no', 'e24.no', 'regjeringen.no', 'senterpartiet.no', 'dn.no',
+  'nettavisen.no', 'nationen.no', 'abcnyheter.no', 'e24.no', 'regjeringen.no', 'senterpartiet.no', 'dn.no',
   'bt.no', 'dagsavisen.no', 'tek.no', 'tu.no', 'wikipedia.org', 'snl.no', 'bbc.com', 'bbc.co.uk'];
 const hosts = [...publishers, 'vgc.no', 'acdn.no', 'gfx.no', 'abcmedia.no', 'wikimedia.org', 'bbci.co.uk'];
 function allowed(value, domains) {
