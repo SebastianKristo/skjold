@@ -6,12 +6,12 @@ import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 
 const tabeller = {
-  finans: /^(fh_(?!tokens|refresh|companion|fts|idempotency)|fin51_|subscription_|trials$|receipts$|receipt_|import_rules$|merchant_logos$|search_items$|item_synonyms$)/,
+  finans: /^(fh_(?!app_codes|tokens|refresh|companion|fts|idempotency)|fin51_|subscription_|trials$|receipts$|receipt_|import_rules$|merchant_logos$|search_items$|item_synonyms$)/,
   kalender: /^(kal[0-9]*_|birthdays$|birthday_photos$|study_subject_colors$)/,
 };
 const felt = {
   finans: /^(fh_(?!secret|cloud_mail|tokens)|finn42_clean_v1$)/,
-  kalender: /^(kal[0-9]*_|ical[0-9]*_|birthday)/,
+  kalender: /^(kal[0-9]*_|ical[0-9]*_|birthday|bd_reminded$)/,
 };
 
 function kopier(fra, til) {

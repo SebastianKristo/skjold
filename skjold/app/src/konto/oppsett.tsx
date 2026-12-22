@@ -97,7 +97,7 @@ export function KontoOppsett() {
         <label>Din {post ? 'Finans' : tekst[valg]}-server
           <select disabled={!valgt || venter} value={valgt?.id || ''} onChange={e => nullstill(valg,e.currentTarget.value)}>
             {!valgt && <option>Ingen tilkoblet server</option>}
-            {aktuelle.map(x => <option value={x.id}>{x.navn} · {x.adresse ? new URL(x.adresse).host : x.id}</option>)}
+            {aktuelle.map(x => <option value={x.id}>{x.navn} · {x.adresse ? new URL(x.adresse).host : x.id === 'srv_lokal' ? 'Lokal import' : x.id}</option>)}
           </select>
         </label>
         {!valgt && <p>Logg inn som eier og koble serveren til denne kontoen via Skjold Cloud i tjenestens innstillinger. <a href="/konto/?side=cloud">Se tjenestene dine</a></p>}
@@ -187,7 +187,7 @@ export function KontoOppsett() {
       </div>
     </section>
     {post && d.post.map(p => <div class="ko-kort">
-      <b>{p.provider === 'proton' ? 'Proton Mail' : 'Gmail'} · {d.servere.find(x => x.id === p.id)?.navn || 'Frakoblet server'}</b>
+      <b>{p.provider === 'proton' ? 'Proton Mail' : 'Gmail'} · {aktuelle.find(x => x.id === p.id)?.navn || 'Frakoblet server'}</b>
       <p>{p.kinds.map(k => typer[k]).join(' · ')}</p>
       <button disabled={venter} onClick={() => fjern(p)}>Trekk tilbake tilgang</button>
     </div>)}

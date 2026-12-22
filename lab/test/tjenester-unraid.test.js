@@ -17,7 +17,7 @@ test('To selvstendige databaser bevarer eier og utelater delte hemmeligheter', t
     INSERT INTO kv VALUES ('u','kal_local_events','a'),('u','fh_settings','b'),('u','skjold_cloud','c');
     CREATE TABLE fh_transactions(id integer,user text);
     INSERT INTO fh_transactions VALUES (1,'u');
-    CREATE TABLE sessions(id text);`);
+    CREATE TABLE sessions(id text); CREATE TABLE fh_app_codes(code_hash text);`);
   d.close();
   mkdirSync(dir+'/receipts');
   writeFileSync(dir+'/receipts/test','test');
@@ -30,6 +30,7 @@ test('To selvstendige databaser bevarer eier og utelater delte hemmeligheter', t
     const b = new Database(dest+'/homelab.db');
     assert.deepEqual(b.prepare('SELECT user,value FROM kv').all(),[{user:'u',value:app==='finans'?'b':'a'}]);
     assert.throws(()=>b.prepare('SELECT * FROM sessions'));
+    assert.equal(r.fh_app_codes,undefined);
     assert.equal(r.fh_transactions,app==='finans'?1:undefined);
     b.close();
   }
