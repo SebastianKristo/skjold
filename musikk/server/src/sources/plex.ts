@@ -65,6 +65,10 @@ export class PlexSource implements MediaSource {
     return { id: this.p(String(p.ratingKey))!, sourceId: this.config.id, name: p.title ?? name, trackCount: trackIds.length };
   }
 
+  async deletePlaylist(id: string) {
+    await this.send('DELETE', `/playlists/${rk(id)}`);
+  }
+
   async addToPlaylist(playlistId: string, trackIds: string[]) {
     if (!trackIds.length) return;
     await this.send('PUT', `/playlists/${rk(playlistId)}/items`, { uri: await this.itemsUri(trackIds) });

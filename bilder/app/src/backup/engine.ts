@@ -276,8 +276,10 @@ async function deviceId(): Promise<string> {
 
 /** Er vilkårene (Wi-Fi, lokalt nett, lading) oppfylt? Gir tilbake grunnen hvis ikke, og den lokale adressen. */
 async function conditions(s: BackupSettings): Promise<{ why: string | null; lokal: string | null }> {
-  const nett: NettType = await naavaerendeNett();
+  let nett: NettType = await naavaerendeNett();
   const lokalUrl = nett === 'cellular' || nett === 'none' ? null : await sjekkLokal().catch(() => null);
+  // Den lokale sjekken kan ha sett et nyere nett enn den første avlesningen.
+  if (nett !== lokal.status.nett) nett = await naavaerendeNett();
   let lader: boolean | null = null;
   if (s.chargingOnly) {
     try {
@@ -743,10 +745,10 @@ export async function startForegroundBackup() {
     // iOS kan gå fra mobilnett til Wi-Fi uten et nytt varsel fra VPN-tunnelen.
     setInterval(() => {
       if (status.enabled && !running && !cancelled && AppState.currentState === 'active' &&
-        status.state === 'waiting' && ['Venter på Wi-Fi','Venter på nett','Sjekker nytt nett …'].includes(status.message ?? '')) {
+        status.state === 'waiting' && ['Venter på Wi-Fi', 'Venter på nett', 'Venter på lokalt nett', 'Sjekker nytt nett …'].includes(status.message ?? '')) {
         void runBackup();
       }
-    }, 30000);
+    }, 15_000);
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const ML = require('expo-media-library/legacy') as typeof import('expo-media-library/legacy');

@@ -3,11 +3,11 @@ import { useLibraryVersion } from '../../../src/libraryVersion';
 import { AndroidTopBarVisible, useContentWidth } from '../../../src/components/Shell';
 import { go, goTab } from '../../../src/nav';
 import { pickPlaylist } from '../../../src/pickPlaylist';
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getItem, setItem } from '../../../src/storage';
 import { showMenu } from '../../../src/components/Menu';
 import { setWidgetRecent } from '../../../src/widgets';
-import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Animated, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -23,7 +23,9 @@ import type { Track } from '../../../src/types';
 import { player, usePlayer, useCurrentId, usePlayerValue } from '../../../src/player';
 import { menuProps } from '../../../src/components/media';
 import { Icon } from '../../../src/components/Icon';
-import { Dismissable } from '../../../src/components/Dismissable';
+import { useSkjulte } from '../../../src/dismissed';
+import { fyllRuter } from '../../../src/hurtigvalg';
+import { inn, useReduceMotion } from '../../../src/motion';
 import { ArtistShelf, ChartsShelf, MoreLikeHeader, Shelf, SongCard, TrendingShelf } from '../../../src/components/HomeShelves';
 import { YUBAL_ENABLED } from '../../../src/features';
 import { NowShelf } from '../../../src/components/NowShelf';
@@ -52,7 +54,10 @@ export default function Home() {
 
   const d = home.data;
   // Det du spiller mest først, fylt opp med nylig lagt til og tilfeldige: 3 sider à 6 (som YT Music).
-  const quick = d?.quickTracks ?? [];
+  const skjulte = useSkjulte();
+  const quick = useMemo(() => fyllRuter(d?.quickTracks ?? [], [
+    ...(d?.forgotten ?? []), ...(now.data?.lister.flatMap(l => l.tracks) ?? []),
+  ], skjulte), [d, now.data, skjulte]);
   const cardSize = wide ? 200 : 136;
   const me = api.user;
   const myName = me?.displayName || me?.username || '';
@@ -269,9 +274,9 @@ function QuickPages({ tracks, extras, grid, onSwap }: { tracks: Track[]; extras:
           <View key={i} style={{ width: pageWidth, gap }}>
             {Array.from({ length: Math.ceil(p.length / columns) }, (_, ri) => (
               <View key={ri} style={{ flexDirection: 'row', gap }}>
-                {p.slice(ri * columns, (ri + 1) * columns).map((t) => ('kind' in t
+                {p.slice(ri * columns, (ri + 1) * columns).map((t, plass) => ('kind' in t
                   ? <CollectionTile key={`${t.kind}-${t.id}`} item={t} size={tile} onSwap={t.kind === 'playlist' ? onSwap : undefined} />
-                  : <QuickTile key={t.id} track={t} size={tile} onPress={() => player.playList(tracks, Math.max(0, tracks.indexOf(t)))} />))}
+                  : <QuickTile key={plass} track={t} size={tile} onPress={() => player.playList(tracks, Math.max(0, tracks.indexOf(t)))} />))}
               </View>
             ))}
           </View>
@@ -292,7 +297,7 @@ function CollectionTile({ item, size, onSwap }: { item: QuickExtra; size: number
     <Pressable
       onPress={() => go(`/${item.kind}/${encodeURIComponent(item.id)}`)}
       onLongPress={onSwap ? () => onSwap(item.id) : undefined}
-      style={({ pressed }) => [{ width: size, height: size, borderRadius: 10, overflow: 'hidden' }, pressed && { transform: [{ scale: 0.96 }] }]}
+      style={{ width: size, height: size, borderRadius: 10, overflow: 'hidden' }}
       accessibilityRole="button"
       accessibilityLabel={`${item.kind === 'playlist' ? 'Spilleliste' : 'Album'}: ${item.title}`}
     >
@@ -316,7 +321,22 @@ function CollectionTile({ item, size, onSwap }: { item: QuickExtra; size: number
 /** En sang: trykk spiller den med en gang (resten av snarveiene følger i køen), hold for meny. */
 type QuickTileProps = { track: Track; size: number; onPress: () => void };
 function QuickTile(p: QuickTileProps) {
-  return <Dismissable track={p.track}><QuickTileInner {...p} /></Dismissable>;
+  const rolig = useReduceMotion();
+  const v = useRef(new Animated.Value(1)).current;
+  const forrige = useRef(p.track.id);
+  useLayoutEffect(() => {
+    if (forrige.current === p.track.id) return;
+    forrige.current = p.track.id;
+    v.setValue(0);
+    inn(v).start();
+  }, [p.track.id, v]);
+  return (
+    <View style={{ width: p.size, height: p.size, overflow: 'hidden', borderRadius: 10 }}>
+      <Animated.View style={{ opacity: v, transform: rolig ? undefined : [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [p.size, 0] }) }] }}>
+        <QuickTileInner key={p.track.id} {...p} />
+      </Animated.View>
+    </View>
+  );
 }
 
 function QuickTileInner({ track, size, onPress }: QuickTileProps) {
@@ -326,7 +346,7 @@ function QuickTileInner({ track, size, onPress }: QuickTileProps) {
     <Pressable
       onPress={onPress}
       {...menuProps(track)}
-      style={({ pressed }) => [{ width: size, height: size, borderRadius: 10, overflow: 'hidden' }, pressed && { transform: [{ scale: 0.96 }] }]}
+      style={{ width: size, height: size, borderRadius: 10, overflow: 'hidden' }}
       accessibilityRole="button"
       accessibilityLabel={`Spill ${track.title} av ${track.artist}`}
     >

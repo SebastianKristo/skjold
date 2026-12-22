@@ -277,6 +277,11 @@ export class JellyfinSource implements MediaSource {
     return { id: this.p(r.Id)!, sourceId: this.config.id, name, trackCount: trackIds.length, coverId: this.p(r.Id) };
   }
 
+  async deletePlaylist(id: string) {
+    if (!/^[a-f0-9-]{32,36}$/i.test(id)) throw new HttpError(400, 'Ugyldig spilleliste');
+    await this.send('DELETE', `/Items/${id}`, {});
+  }
+
   async addToPlaylist(playlistId: string, trackIds: string[]) {
     await this.send('POST', `/Playlists/${encodeURIComponent(playlistId)}/Items`, { Ids: trackIds.join(',') });
   }

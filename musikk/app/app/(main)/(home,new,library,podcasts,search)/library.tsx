@@ -1,6 +1,10 @@
+import { bibliotekRute } from '../../../src/brettLayout';
+import { spillelisteMeny } from '../../../src/components/SpillelisteMeny';
+import { flyttListe } from '../../../src/spillelisteValg';
+import { getItem, setItem } from '../../../src/storage';
 import { useLibraryVersion } from '../../../src/libraryVersion';
 import { useContentWidth } from '../../../src/components/Shell';
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Alert, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -20,7 +24,7 @@ const android = Platform.OS === 'android';
 
 type Kind = 'playlist' | 'album' | 'artist';
 type Filter = Kind | null;
-type Sort = 'nylige' | 'navn';
+type Sort = 'nylige' | 'navn' | 'egen';
 type Item = { kind: Kind; id: string; title: string; subtitle: string; coverId?: string; seed: string; order: number };
 
 const LABEL: Record<Kind, string> = { playlist: 'Spilleliste', album: 'Album', artist: 'Artist' };
@@ -43,6 +47,23 @@ export default function Library() {
   const user = useSyncExternalStore((cb) => api.subscribe(cb), () => api.user);
   const wide = useIsWide();
 
+  const nøkkel = 'bibliotek.rekkefolge.' + user?.id + '.' + encodeURIComponent(api.serverUrl).replace(/[^a-z0-9.-]/gi, '_');
+  const [orden, settOrden] = useState<string[]>([]);
+  useEffect(() => {
+    let aktiv = true;
+    settOrden([]);
+    setSort('nylige');
+    void getItem(nøkkel).then(data => {
+      if (!aktiv || !data) return;
+      const ids = JSON.parse(data);
+      if (Array.isArray(ids) && ids.every(id => typeof id === 'string')) {
+        settOrden(ids);
+        setSort('egen');
+      }
+    }).catch(() => {});
+    return () => { aktiv = false; };
+  }, [nøkkel]);
+  const ranger = new Map(orden.map((id, i) => [id, i]));
   const items = useMemo(() => {
     const out: Item[] = [];
     // «Nylige»: det du spiller mest først, så spillelister, så nylig lagt til.
@@ -64,9 +85,26 @@ export default function Library() {
     return out;
   }, [lists.data, albums.data, home.data]);
 
+  const plass = (x: Item) => x.kind === 'playlist' ? (ranger.get(x.id) ?? orden.length + x.order) : orden.length + 10000 + x.order;
   const shown = items
     .filter((x) => !filter || x.kind === filter)
-    .sort((a, b) => (sort === 'navn' ? a.title.localeCompare(b.title, 'nb') : a.order - b.order));
+    .sort((a, b) => (sort === 'navn' ? a.title.localeCompare(b.title, 'nb') : sort === 'egen' ? plass(a) - plass(b) : a.order - b.order));
+
+  const spillelister = new Map(lists.data?.playlists.map(p => [p.id, p]));
+  const hold = (x: Item) => {
+    const liste = x.kind === 'playlist' && spillelister.get(x.id);
+    if (!liste) return undefined;
+    return () => {
+      const lister = shown.filter(t => t.kind === 'playlist').map(t => spillelister.get(t.id)!);
+      spillelisteMeny(liste, lister, i => {
+        const ny = flyttListe(lister.map(l => l.id), x.id, i);
+        settOrden(ny);
+        setSort('egen');
+        void setItem(nøkkel, JSON.stringify(ny)).catch(() => setError('Kunne ikke lagre rekkefølgen på enheten.'));
+      });
+    };
+  };
+  const sortNavn = sort === 'egen' ? 'Egen rekkefølge' : sort === 'nylige' ? 'Nylige' : 'A–Å';
 
   const create = async (given?: string) => {
     const n = (given ?? name).trim();
@@ -86,8 +124,8 @@ export default function Library() {
   const open = (x: Item) => go(`/${x.kind}/${encodeURIComponent(x.id)}`);
   // Flere kolonner på store skjermer i stedet for større ruter.
   const contentW = useContentWidth();
-  const cols = wide ? Math.max(5, Math.min(10, Math.floor((contentW - 32 + 12) / 212))) : 3;
-  const cell = (contentW - 32 - (cols - 1) * 12) / cols;
+  const [målt, mål] = useState(0);
+  const cell = bibliotekRute(målt || contentW, wide);
   const loading = (lists.loading && !lists.data) || (albums.loading && !albums.data);
   const initials = (user?.displayName || user?.username || '?').slice(0, 1).toUpperCase();
 
@@ -140,9 +178,9 @@ export default function Library() {
       {error ? <T color={colors.danger} style={{ paddingHorizontal: 16, paddingTop: 8 }}>{error}</T> : null}
 
       <View style={s.bar}>
-        <Pressable onPress={() => setSort((x) => (x === 'nylige' ? 'navn' : 'nylige'))} style={s.sort} accessibilityRole="button" accessibilityLabel={`Sortert etter ${sort === 'nylige' ? 'nylige' : 'navn'}`}>
+        <Pressable onPress={() => setSort((x) => (x === 'nylige' ? 'navn' : x === 'navn' && orden.length ? 'egen' : 'nylige'))} style={s.sort} accessibilityRole="button" accessibilityLabel={`Sortert etter ${sortNavn}`}>
           <Icon name="sort" size={18} />
-          <T weight="bold" size={14}>{sort === 'nylige' ? 'Nylige' : 'A–Å'}</T>
+          <T weight="bold" size={14}>{sortNavn}</T>
         </Pressable>
         <View style={{ flex: 1 }} />
         <Pressable onPress={() => setGrid((g) => !g)} hitSlop={8} accessibilityRole="button" accessibilityLabel={grid ? 'Vis som liste' : 'Vis som rutenett'}>
@@ -155,7 +193,7 @@ export default function Library() {
       {lists.error && dl?.count ? <T color={colors.textDim} style={{ paddingHorizontal: 16, paddingBottom: 8 }}>Frakoblet – det du har lastet ned kan fortsatt spilles.</T> : null}
 
       {grid ? (
-        <View style={[s.grid, { gap: 12 }]}>
+        <View onLayout={e => mål(e.nativeEvent.layout.width)} style={[s.grid, { gap: 12 }]}>
           {!filter || filter === 'playlist' ? (
             <Pressable onPress={() => go('/favorites')} style={{ width: cell }} accessibilityRole="button">
               <FavCover size={cell} />
@@ -164,24 +202,24 @@ export default function Library() {
             </Pressable>
           ) : null}
           {!filter ? (
-            <Pressable onPress={() => go('/history')} style={({ pressed }) => [s.row, pressed && s.pressed]} accessibilityRole="button">
-              <View style={{ width: 64, height: 64, borderRadius: 8, backgroundColor: '#2C2638', alignItems: 'center', justifyContent: 'center' }}>
+            <Pressable onPress={() => go('/history')} style={{ width: cell }} accessibilityRole="button">
+              <View style={{ width: cell, height: cell, borderRadius: 8, backgroundColor: '#2C2638', alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name="history" size={28} color={colors.gold} />
               </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <T weight="bold" size={16}>Historikk</T>
-                <T size={13} color={colors.textDim}>Det du har spilt</T>
+              <View style={{ marginTop: 6 }}>
+                <T weight="bold" size={13} numberOfLines={1}>Historikk</T>
+                <T size={12} numberOfLines={1} color={colors.textDim}>Det du har spilt</T>
               </View>
             </Pressable>
           ) : null}
           {!filter ? (
-            <Pressable onPress={() => go('/merker')} style={({ pressed }) => [s.row, pressed && s.pressed]} accessibilityRole="button">
-              <View style={{ width: 64, height: 64, borderRadius: 8, backgroundColor: '#3B2918', alignItems: 'center', justifyContent: 'center' }}>
+            <Pressable onPress={() => go('/merker')} style={{ width: cell }} accessibilityRole="button">
+              <View style={{ width: cell, height: cell, borderRadius: 8, backgroundColor: '#3B2918', alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name="star" size={28} color={colors.gold} />
               </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <T weight="bold" size={16}>Lyttermerker</T>
-                <T size={13} color={colors.textDim}>Dine musikalske milepæler</T>
+              <View style={{ marginTop: 6 }}>
+                <T weight="bold" size={13} numberOfLines={1}>Lyttermerker</T>
+                <T size={12} numberOfLines={1} color={colors.textDim}>Dine musikalske milepæler</T>
               </View>
             </Pressable>
           ) : null}
@@ -200,7 +238,7 @@ export default function Library() {
             </Pressable>
           ) : null}
           {shown.map((x) => (
-            <Pressable key={x.kind + x.id} onPress={() => open(x)} style={{ width: cell }} accessibilityRole="button">
+            <Pressable key={x.kind + x.id} onPress={() => open(x)} onLongPress={hold(x)} style={{ width: cell }} accessibilityRole="button">
               <Cover coverId={x.coverId} seed={x.seed} size={cell} rounded={x.kind === 'artist' ? cell / 2 : 6} />
               <T weight="bold" size={13} numberOfLines={1} style={{ marginTop: 6, textAlign: x.kind === 'artist' ? 'center' : 'left' }}>{x.title}</T>
               <T size={12} color={colors.textDim} numberOfLines={1} style={{ textAlign: x.kind === 'artist' ? 'center' : 'left' }}>{LABEL[x.kind]}</T>
@@ -243,7 +281,7 @@ export default function Library() {
             </Pressable>
           ) : null}
           {shown.map((x) => (
-            <Pressable key={x.kind + x.id} onPress={() => open(x)} style={({ pressed }) => [s.row, pressed && s.pressed]} accessibilityRole="button" accessibilityLabel={`${LABEL[x.kind]}: ${x.title}`}>
+            <Pressable key={x.kind + x.id} onPress={() => open(x)} onLongPress={hold(x)} style={({ pressed }) => [s.row, pressed && s.pressed]} accessibilityRole="button" accessibilityLabel={`${LABEL[x.kind]}: ${x.title}`}>
               <Cover coverId={x.coverId} seed={x.seed} size={64} rounded={x.kind === 'artist' ? 32 : 4} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <T weight="bold" size={16} numberOfLines={1}>{x.title}</T>

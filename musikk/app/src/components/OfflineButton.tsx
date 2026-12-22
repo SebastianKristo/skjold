@@ -85,6 +85,7 @@ export function OfflineStorage() {
   if (!OFFLINE_SUPPORTED) return null;
   const u = off.usage();
   const smart = off.smartStatus();
+  const { venter } = off.nedlastinger();
   const q = off.quality();
   const total = u.bytes + u.free;
   const share = total > 0 ? Math.max(u.bytes ? 0.01 : 0, u.bytes / total) : 0;
@@ -92,7 +93,7 @@ export function OfflineStorage() {
     <View style={st.box}>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
         <T weight="extrabold" size={26} style={{ letterSpacing: -0.6 }}>{formatBytes(u.bytes)}</T>
-        <T size={13} color={colors.textDim}>brukt · {u.count} sanger{u.pending ? ` · ${u.pending} i kø` : ''}</T>
+        <T size={13} color={colors.textDim}>brukt · {u.count} sanger{venter ? ` · ${venter} i kø` : ''}</T>
       </View>
       <View style={st.bar}>
         <View style={[st.barFill, { width: `${share * 100}%` }]} />

@@ -1,6 +1,6 @@
 {
   "name": "skjold-klang",
-  "version": "0.3.56",
+  "version": "0.3.57",
   "main": "index.ts",
   "dependencies": {
     "@expo-google-fonts/ibm-plex-mono": "^0.4.2",
@@ -61,7 +61,13 @@
     "sharp": "^0.35.5",
     "typescript": "~6.0.3"
   },
+  "expo": {
+    "autolinking": {
+      "apple": { "buildFromSource": ["ExpoNetwork"] }
+    }
+  },
   "scripts": {
+    "postinstall": "node scripts/withWifi.cjs",
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",

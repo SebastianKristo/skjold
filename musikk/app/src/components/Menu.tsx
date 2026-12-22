@@ -38,6 +38,7 @@ export interface MenuState {
   /** Opptil tre store fliser øverst. */
   quick?: MenuAction[];
   quickStyle?: 'tiles';
+  gruppert?: boolean;
   /** Knapp ved tittelen (f.eks. hjerte for favoritt). */
   headerAction?: { icon: IconName; label: string; active?: boolean; onPress: () => void };
   actions: MenuAction[];
@@ -132,12 +133,13 @@ export function MenuHost() {
     setTimeout(a.onPress, a.keepOpen ? 0 : 120);
   };
 
+  const gruppe = Platform.OS === 'android' && shown?.gruppert;
   const translateY = Animated.add(slide.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }), drag);
 
   // iPhone og iPad: Apple Music-menyen — et flytende glasskort med de viktigste valgene som ikoner øverst
   // og resten som rader med skillelinjer, som spretter fram i stedet for å gli opp.
   // Sangmenyer (med store fliser) vises som et ark nederst, som i YouTube Music. Andre menyer: lite glasskort ved trykket.
-  if (Platform.OS === 'ios' && !shown?.quick?.length) {
+  if (Platform.OS === 'ios' && !shown?.quick?.length && !shown?.gruppert) {
     const tops: MenuAction[] = [
       ...(shown?.headerAction ? [{ text: shown.headerAction.active ? 'Favoritt' : 'Favoritt', icon: shown.headerAction.icon, active: shown.headerAction.active, onPress: shown.headerAction.onPress }] : []),
       ...(shown?.quick ?? []),
@@ -194,9 +196,9 @@ export function MenuHost() {
               <ScrollView bounces={false} showsVerticalScrollIndicator={false} style={{ flexGrow: 0 }}>
                 {shown?.actions.map((a, i) => (
                   <Pressable key={a.text} onPress={() => run(a)} style={({ pressed }) => [s.cardItem, i > 0 && s.sep, pressed && { backgroundColor: 'rgba(255,255,255,0.08)' }]} accessibilityRole="button">
-                    {a.icon ? <View style={{ width: 28, alignItems: 'center' }}><Icon name={a.icon} size={21} color={a.destructive ? colors.danger : a.active ? colors.accent : colors.text} /></View> : null}
+                    {a.icon ? <View style={{ width: 28, alignItems: 'center' }}><Icon name={a.icon} size={21} color={a.destructive ? (gruppe ? colors.onDangerSurface : colors.danger) : a.active ? colors.accent : colors.text} /></View> : null}
                     <View style={{ flex: 1, minWidth: 0 }}>
-                      <T size={17} color={a.destructive ? colors.danger : a.active ? colors.accent : colors.text} numberOfLines={1}>{a.text}</T>
+                      <T size={17} color={a.destructive ? (gruppe ? colors.onDangerSurface : colors.danger) : a.active ? colors.accent : colors.text} numberOfLines={1}>{a.text}</T>
                       {a.detail ? <T size={12} color="rgba(255,255,255,0.55)" numberOfLines={1}>{a.detail}</T> : null}
                     </View>
                     {a.keepOpen ? <Icon name="chevronRight" size={16} color="rgba(255,255,255,0.6)" /> : null}
@@ -248,22 +250,29 @@ export function MenuHost() {
           </View>
           <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
             {shown?.quick?.length ? (
-              <View style={s.quick}>
-                {shown.quick.map((a) => (
+              <View style={[s.quick, gruppe && { gap: 4 }]}>
+                {shown.quick.map((a, i) => (
                   <Pressable key={a.text} onPress={() => run(a)} style={({ pressed }) => [{ flex: 1, alignItems: 'center', gap: 8 }, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={a.text}>
-                    <View style={Platform.OS === 'android' && shown.quickStyle !== 'tiles' ? s.snarvei : s.tile}>{a.icon ? <Icon name={a.icon} size={26} color={a.active ? colors.accent : colors.text} /> : null}</View>
+                    <View style={gruppe ? [s.tile, { backgroundColor: colors.dangerSurface,
+                      borderTopLeftRadius: i === 0 ? 30 : 6, borderBottomLeftRadius: i === 0 ? 30 : 6,
+                      borderTopRightRadius: i === shown.quick!.length - 1 ? 30 : 6, borderBottomRightRadius: i === shown.quick!.length - 1 ? 30 : 6 }] :
+                      Platform.OS === 'android' && shown.quickStyle !== 'tiles' ? s.snarvei : s.tile}>{a.icon ? <Icon name={a.icon} size={26} color={a.active ? colors.accent : gruppe ? colors.onDangerSurface : colors.text} /> : null}</View>
                     <T size={14} weight="bold" numberOfLines={2} style={{ textAlign: 'center' }}>{a.text}</T>
                   </Pressable>
                 ))}
               </View>
             ) : null}
-            {shown?.actions.map((a) => (
-              <Pressable key={a.text} accessibilityRole="button" style={({ pressed }) => [s.item, pressed && { backgroundColor: 'rgba(255,255,255,0.05)' }]} onPress={() => run(a)}>
+            {shown?.actions.map((a, i) => (
+              <Pressable key={i + a.text} accessibilityRole="button" style={({ pressed }) => [s.item, gruppe && {
+                marginHorizontal: 16, marginTop: 3, backgroundColor: a.destructive ? colors.dangerSurface : colors.surface3,
+                borderTopLeftRadius: i === 0 ? 22 : 5, borderTopRightRadius: i === 0 ? 22 : 5,
+                borderBottomLeftRadius: i === shown.actions.length - 1 ? 22 : 5, borderBottomRightRadius: i === shown.actions.length - 1 ? 22 : 5,
+              }, pressed && { backgroundColor: 'rgba(255,255,255,0.05)' }]} onPress={() => run(a)}>
                 {a.icon ? (
-                  <View style={s.itemIcon}><Icon name={a.icon} size={22} color={a.destructive ? colors.danger : a.active ? colors.accent : colors.text} /></View>
+                  <View style={s.itemIcon}><Icon name={a.icon} size={22} color={a.destructive ? (gruppe ? colors.onDangerSurface : colors.danger) : a.active ? colors.accent : colors.text} /></View>
                 ) : null}
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <T size={16} weight="semibold" color={a.destructive ? colors.danger : a.active ? colors.accent : colors.text}>{a.text}</T>
+                  <T size={16} weight="semibold" color={a.destructive ? (gruppe ? colors.onDangerSurface : colors.danger) : a.active ? colors.accent : colors.text}>{a.text}</T>
                   {a.detail ? <T size={13} color={colors.textDim} numberOfLines={1}>{a.detail}</T> : null}
                 </View>
               </Pressable>

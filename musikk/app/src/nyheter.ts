@@ -22,6 +22,16 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'spilleliste-357', versjon: '0.3.57', illustrasjon: 'bevegelse', plattformer: ['ios', 'android'],
+    tittel: 'Hold inne en spilleliste',
+    tekst: 'I Bibliotek kan du holde inne en spilleliste for å flytte den, slå den sammen med en annen, velge sanger, laste ned, dele eller slette.',
+  },
+  {
+    id: 'nedlastet-357', versjon: '0.3.57', illustrasjon: 'ko', plattformer: ['ios', 'android'],
+    tittel: 'Se hva som lastes ned',
+    tekst: 'Under Nedlastet kan du følge fremdriften og velge Album, Enkeltsanger eller Spillelister. Mens appen er åpen, sjekker den oftere om Wi-Fi er tilbake.',
+  },
+  {
     id: 'podme-deling-356', versjon: '0.3.56', illustrasjon: 'ikoner',
     tittel: 'Del Podme med andre i Musikk',
     tekst: 'På en oppdatert Musikk-server kan administratorer dele lyttetilgang under Innstillinger → Podme. De som får tilgang, følger podkaster og lagrer fremdrift på sin egen bruker.',

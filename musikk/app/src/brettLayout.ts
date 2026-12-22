@@ -106,3 +106,13 @@ export function nettspillerLayout(bredde: number, hoyderom: number) {
   const omslag = Math.min(plass - ko, Math.max(96, hoyderom), 640);
   return { kant, mellom, ko, omslag };
 }
+
+// Spilleren ligger oppå fanen. Markeringen må være synlig mens den sveipes ned.
+export function androidBakSpiller(rute: string, forrige: string) {
+  return rute === '/player' ? forrige : rute;
+}
+
+export function bibliotekRute(bredde: number, bred: boolean) {
+  const kolonner = bred ? Math.max(5, Math.min(10, Math.floor((bredde - 20) / 212))) : 3;
+  return Math.max(1, Math.floor((bredde - 32 - (kolonner - 1) * 12) / kolonner));
+}

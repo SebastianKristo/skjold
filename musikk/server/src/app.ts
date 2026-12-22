@@ -1817,6 +1817,21 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     return { playlist: p };
   });
 
+  app.delete('/api/playlists/:id', async (req) => {
+    const full = (req.params as { id: string }).id;
+    const user = me(req);
+    if (!canSee(user, full)) throw new HttpError(404, 'Fant ikke spillelisten');
+    const { sourceId, id } = splitId(full);
+    const src = lib(req).source(sourceId);
+    // Sjekk mot selve kildens spillelister. Jellyfin bruker samme slettesti for alle medietyper.
+    const liste = (await src.playlists()).find(p => p.id === full);
+    if (!liste || !canSee(user, full)) throw new HttpError(404, 'Fant ikke spillelisten');
+    if (liste.smart || !src.deletePlaylist) throw new HttpError(403, 'Denne spillelisten kan ikke slettes');
+    await src.deletePlaylist(id);
+    db.forgetPlaylist(full);
+    return { ok: true };
+  });
+
   app.post('/api/playlists/:id/tracks', async (req) => {
     if (!canSee(me(req), (req.params as { id: string }).id)) throw new HttpError(403, 'Dette er ikke din spilleliste');
     const { sourceId, id } = splitId((req.params as { id: string }).id);

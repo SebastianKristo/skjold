@@ -92,9 +92,12 @@ async function lesNett(): Promise<NettType> {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const Network = require('expo-network') as typeof import('expo-network');
     const n = await Network.getNetworkStateAsync();
-    return bekreftNett(nettType(n.type, n.isConnected));
+    // Et øyeblikksbilde kan være tomt mens standardruten skifter.
+    // Et faktisk frakoblingsvarsel skal fortsatt stoppe opplasting straks.
+    const type = nettType(n.type, n.isConnected);
+    return bekreftNett(type === 'none' ? 'unknown' : type).then(svar => svar === 'unknown' ? type : svar);
   } catch {
-    return 'unknown';
+    return bekreftNett('unknown');
   }
 }
 
@@ -199,8 +202,15 @@ export function lokalFeilet() {
 
 /** Nettet slik det er nå (Wi-Fi, mobil …), uten å prøve adressene. */
 export async function naavaerendeNett(): Promise<NettType> {
+  const versjon = nettversjon;
   const n = await lesNett();
-  update({ nett: n });
+  if (versjon !== nettversjon) return state.nett;
+  if (n !== state.nett) {
+    // Ikke bruk en adresse fra mobilnettet etter et stille bytte til Wi-Fi.
+    nettversjon++;
+    api.setLocalBase(null);
+    update({ nett: n, aktiv: null, sjekket: null });
+  }
   return n;
 }
 

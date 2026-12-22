@@ -4,22 +4,23 @@ type Show = { feedUrl: string; title: string; image?: string | null; categories?
 
 // Fremdrift er ett øyeblikksbilde per episode. Tell den én gang, i året for siste oppdatering.
 export function podcastRecap(db: Db, userId: number, shows: Show[], now = new Date()) {
+  const month = now.getUTCMonth();
+  if (month !== 11 && month !== 0) return null;
+  const year = now.getUTCFullYear() - (month === 0 ? 1 : 0);
   const rows = db.sql.prepare(`
     SELECT feed_url, substr(updated_at, 1, 10) AS day, count(*) AS episodes,
            sum(CASE WHEN duration_sec > 0 THEN min(position_sec, duration_sec) ELSE position_sec END) AS seconds,
            max(completed) AS finished
-    FROM podcast_progress WHERE user_id = ? AND position_sec > 0 AND updated_at <= ?
+    FROM podcast_progress WHERE user_id = ? AND position_sec > 0 AND updated_at >= ? AND updated_at < ? AND updated_at <= ?
     GROUP BY feed_url, day ORDER BY day DESC
-  `).all(userId, now.toISOString()) as { feed_url: string; day: string; episodes: number; seconds: number; finished: number }[];
-  const year = Number(rows[0]?.day.slice(0, 4));
-  if (!year) return null;
+  `).all(userId, year + '-01-01', (year + 1) + '-01-01', now.toISOString()) as { feed_url: string; day: string; episodes: number; seconds: number; finished: number }[];
+  if (!rows.length) return null;
   const lookup = new Map(shows.map(s => [s.feedUrl, s]));
   const days = new Set<string>();
   const totals = new Map<string, { title: string; image?: string | null; episodes: number; seconds: number; months: number[] }>();
   const categories = new Map<string, number>();
   let seconds = 0, episodes = 0;
   for (const row of rows) {
-    if (!row.day.startsWith(year + '-')) break;
     let show = totals.get(row.feed_url);
     if (!show) {
       const info = lookup.get(row.feed_url);

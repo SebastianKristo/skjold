@@ -1,7 +1,7 @@
-import { forwardRef, useCallback, useRef, useState, type ElementRef, type ReactNode } from 'react';
+import { forwardRef, useCallback, useMemo, useRef, useState, type ElementRef, type ReactNode } from 'react';
 import { Animated, Platform, Pressable as RNPressable, StyleSheet, type GestureResponderEvent, type LayoutChangeEvent, type PressableProps, type PressableStateCallbackType, type StyleProp, type ViewStyle } from 'react-native';
 import { autoTap, hapticCount, thud } from '../haptics';
-import { DUR, FJAER, NATIVE, TRYKK, reduceMotion } from '../motion';
+import { DUR, FJAER, KURVE, NATIVE, TRYKK, reduceMotion } from '../motion';
 
 // Trykkflaten i hele appen (byttes inn for Pressable fra react-native, se scripts/bytt-pressable.py).
 // - Krymper litt mens fingeren ligger på (med en gang, uten fjær inn), og fjærer tilbake når du slipper.
@@ -29,21 +29,35 @@ export const Pressable = forwardRef<ElementRef<typeof RNPressable>, TrykkProps>(
   const [hovered, setHovered] = useState(false);
   const aktiv = trykk && !disabled && Boolean(onPress || onLongPress);
 
+  // Samme verdi styrer krymping og toning, også når rulling avbryter et hold.
+  const hold = aktiv && !!onLongPress;
+  const toning = useMemo(() => hold ? skala.interpolate({
+    inputRange: [0.94, 1], outputRange: [0.78, 1], extrapolate: 'clamp',
+  }) : undefined, [hold, skala]);
+  const tilbake = useCallback(() => {
+    Animated.spring(skala, { ...FJAER.trykk, toValue: 1, useNativeDriver: NATIVE, restDisplacementThreshold: 0.001, restSpeedThreshold: 0.001 }).start();
+  }, [skala]);
+
   const inn = useCallback((e: GestureResponderEvent) => {
     setPressed(true);
     // Store flater (bakgrunnen bak menyer, hele skjermer) krymper ikke
-    if (aktiv && høyde.current < 320) {
+    if (aktiv && !reduceMotion() && (hold || høyde.current < 320)) {
       const stor = bredde.current > 260 || høyde.current > 120;
       skala.stopAnimation();
-      Animated.timing(skala, { toValue: stor ? TRYKK.stor : TRYKK.liten, duration: DUR.kort * 0.6, useNativeDriver: NATIVE }).start();
+      // Brede rader skal flytte seg mindre i kantene enn små omslag.
+      const mål = hold ? 1 - Math.min(0.06, 8 / Math.max(1, bredde.current)) : stor ? TRYKK.stor : TRYKK.liten;
+      Animated.timing(skala, {
+        toValue: mål, duration: hold ? DUR.middels : DUR.kort * 0.6,
+        easing: hold ? KURVE.inn : undefined, useNativeDriver: NATIVE,
+      }).start();
     }
     onPressIn?.(e);
-  }, [aktiv, onPressIn, skala]);
+  }, [aktiv, hold, onPressIn, skala]);
   const ut = useCallback((e: GestureResponderEvent) => {
     setPressed(false);
-    if (aktiv) Animated.spring(skala, { ...FJAER.trykk, toValue: 1, useNativeDriver: NATIVE, restDisplacementThreshold: 0.001, restSpeedThreshold: 0.001 }).start();
+    if (aktiv) tilbake();
     onPressOut?.(e);
-  }, [aktiv, onPressOut, skala]);
+  }, [aktiv, onPressOut, tilbake]);
   const klikk = useCallback((e: GestureResponderEvent) => {
     const før = hapticCount();
     onPress?.(e);
@@ -51,9 +65,14 @@ export const Pressable = forwardRef<ElementRef<typeof RNPressable>, TrykkProps>(
   }, [haptikk, onPress]);
   const langt = useCallback((e: GestureResponderEvent) => {
     const før = hapticCount();
+    // En modal meny kan overta berøringen før vi får onPressOut.
+    if (hold) {
+      setPressed(false);
+      tilbake();
+    }
     onLongPress?.(e);
     if (haptikk && mobil && hapticCount() === før) thud();
-  }, [haptikk, onLongPress]);
+  }, [haptikk, hold, onLongPress, tilbake]);
   const over = useCallback((e: Parameters<NonNullable<PressableProps['onHoverIn']>>[0]) => { setHovered(true); onHoverIn?.(e); }, [onHoverIn]);
   const forbi = useCallback((e: Parameters<NonNullable<PressableProps['onHoverOut']>>[0]) => { setHovered(false); onHoverOut?.(e); }, [onHoverOut]);
   const layout = useCallback((e: LayoutChangeEvent) => { bredde.current = e.nativeEvent.layout.width; høyde.current = e.nativeEvent.layout.height; onLayout?.(e); }, [onLayout]);
@@ -62,8 +81,14 @@ export const Pressable = forwardRef<ElementRef<typeof RNPressable>, TrykkProps>(
   const egen = typeof style === 'function' ? style(state) : style;
   const flat = (StyleSheet.flatten(egen as StyleProp<ViewStyle>) ?? {}) as ViewStyle;
   const fyller = flat.position === 'absolute' && flat.top === 0 && flat.bottom === 0;
-  // «Reduser bevegelse»: ingen krymping; flatene har egen trykkfarge eller -toning.
-  const animert = aktiv && !flat.transform && !fyller && !reduceMotion() ? [egen, { transform: [{ scale: skala }] }] : egen;
+  let animert: Animated.WithAnimatedValue<StyleProp<ViewStyle>> = egen;
+  if (aktiv && !flat.transform && !fyller) {
+    if (reduceMotion()) {
+      if (hold && pressed && flat.opacity == null) animert = [egen, { opacity: 0.8 }];
+    } else {
+      animert = [egen, { transform: [{ scale: skala }] }, toning && flat.opacity == null && { opacity: toning }];
+    }
+  }
   const innhold = typeof children === 'function' ? (children as (s: PressableStateCallbackType) => ReactNode)(state) : children;
 
   return (

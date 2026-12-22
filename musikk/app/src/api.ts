@@ -784,6 +784,7 @@ class Api {
   similarArtists = (id: string, name: string) =>
     this.req<{ artists: { name: string; id?: string; coverId?: string; thumbnail?: string }[] }>(`/api/artists/${encodeURIComponent(id)}/similar?${new URLSearchParams({ name })}`);
   playlists = () => this.req<{ playlists: Playlist[]; warnings: Warning[] }>('/api/playlists');
+  deletePlaylist = (id: string) => this.req<{ ok: true }>(`/api/playlists/${encodeURIComponent(id)}`, { method: 'DELETE' });
   playlistSuggestions = (id: string) => this.req<{ tracks: Track[] }>(`/api/playlists/${encodeURIComponent(id)}/suggestions`);
   playlist = (id: string) => this.req<PlaylistWithTracks>(`/api/playlists/${encodeURIComponent(id)}`);
   favorites = () => this.req<{ tracks: Track[]; warnings: Warning[] }>('/api/favorites');

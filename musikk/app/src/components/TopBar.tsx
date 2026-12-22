@@ -17,7 +17,7 @@ import { Logo, T } from './ui';
 import { AppMark as SkjoldMark } from './AppMark';
 import { APP_NAME, BRAND_WORD } from '../brand';
 
-// Toppen av Hjem, som i YT Music: logo og navn til venstre; varsler, Recap, appvelgeren og profilbilde til høyre.
+// Toppen av Hjem, som i YT Music: logo og navn til venstre; varsler, Recap, eventuell appvelger og profilbilde til høyre.
 
 export function Brand() {
   const [icon, setIcon] = useState(DEFAULT_LOGO);
@@ -55,8 +55,9 @@ export function TopActions() {
       <Pressable onPress={() => router.push(`/recap?year=${year}`)} hitSlop={6} style={s.btn} accessibilityRole="button" accessibilityLabel={`Recap ${year}`}>
         <Icon name="sparkle" size={24} />
       </Pressable>
-      {/* Appvelgeren («Skjold-tjenestene»): de andre Skjold-tjenestene, ved siden av profilbildet. */}
-      <AppvelgerKnapp hent={hentApper} skrift={SKRIFT} størrelse={34} />
+      {(Platform.OS !== 'ios' || Platform.isPad) && (
+        <AppvelgerKnapp hent={hentApper} skrift={SKRIFT} størrelse={34} />
+      )}
       <Pressable onPress={() => (Platform.OS === 'android' || NATIVE_TABS) && user ? visProfil(true) : go('/settings')} hitSlop={6} accessibilityRole="button" accessibilityLabel="Konto og innstillinger">
         <Avatar user={user} size={38} ring />
       </Pressable>

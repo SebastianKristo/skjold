@@ -262,6 +262,10 @@ export class NavidromeSource implements MediaSource {
     return { id: this.p(p.id)!, sourceId: this.config.id, name: p.name ?? name, trackCount: p.songCount ?? trackIds.length, coverId: this.p(p.coverArt) };
   }
 
+  async deletePlaylist(id: string) {
+    await this.call('deletePlaylist', { id });
+  }
+
   async addToPlaylist(playlistId: string, trackIds: string[]) {
     await this.callUrl(this.url('updatePlaylist', { playlistId }) + trackIds.map((id) => `&songIdToAdd=${encodeURIComponent(aliasId(id))}`).join(''));
   }

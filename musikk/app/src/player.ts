@@ -165,6 +165,73 @@ class Player {
   private recoverTimer: ReturnType<typeof setTimeout> | null = null;
   private recoverTries = 0;
   private playingSince = 0;
+  private stallTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private stopWatch() {
+    if (this.stallTimer) clearTimeout(this.stallTimer);
+    this.stallTimer = null;
+  }
+
+  // Native spillere kan bli stående uten flere hendelser, også med «playing» satt.
+  private watchProgress() {
+    this.stopWatch();
+    const pl = this.playlist;
+    const { index, positionSec } = this.state;
+    if (Platform.OS === 'web' || !pl || !this.wantPlay || this.state.output || !this.current) return;
+    const gen = this.playGen;
+    this.stallTimer = setTimeout(() => {
+      this.stallTimer = null;
+      if (gen !== this.playGen || pl !== this.playlist || !this.wantPlay || this.state.output || index !== this.state.index) return;
+      const status = pl.currentStatus;
+      if (status.currentIndex !== index && this.state.queue[status.currentIndex]) {
+        this.onTrackChanged(index, status.currentIndex);
+        this.onStatus(status);
+        return;
+      }
+      if (status.playing && status.currentTime > positionSec + 0.1) {
+        this.onStatus(status);
+        this.watchProgress();
+        return;
+      }
+      const end = status.duration > 0 && status.currentTime >= status.duration - 0.25;
+      const next = end && this.state.repeat !== 'single' ? index + 1 : index;
+      if (end && (!this.state.queue[next] || this.state.sleepAt === 'track')) {
+        this.wantPlay = false;
+        this.set({ playing: false, buffering: false });
+        return;
+      }
+      void this.restartNative(next, end ? 0 : this.lastPos || positionSec);
+    }, 12000);
+  }
+
+  private async restartNative(index: number, pos: number) {
+    this.stopWatch();
+    if (this.recoverTries++ >= 2) {
+      this.wantPlay = false;
+      this.playlist?.pause();
+      this.set({ playing: false, reconnecting: false, buffering: false });
+      toast('Fikk ikke startet avspillingen. Trykk på spill for å prøve igjen.', 5000);
+      return;
+    }
+    const gen = this.playGen;
+    const old = this.playlist;
+    this.playlist = undefined;
+    this.audioMode = null;
+    old?.pause();
+    old?.clear();
+    old?.destroy();
+    old?.release();
+    this.set({ playing: false, buffering: true, reconnecting: true });
+    const pl = await this.ensure();
+    if (gen !== this.playGen || !this.wantPlay || this.state.output) return;
+    pl.loop = this.state.repeat;
+    pl.volume = this.state.volume;
+    this.pinned = null;
+    if (index !== this.state.index) this.onTrackChanged(this.state.index, index);
+    this.lastPos = pos;
+    this.playingSince = 0;
+    await this.rebuild(index, pos);
+  }
   /** Køen bygges på nytt: spor-byttet som følger, er ikke et ekte bytte. */
   private rebuilding: { index: number; until: number } | null = null;
 
@@ -217,7 +284,9 @@ class Player {
 
   /** Bygg køen i spilleren på nytt og start sangen igjen fra `pos` (ny forbindelse og ferske adresser). */
   private async rebuild(index: number, pos: number) {
+    const gen = this.playGen;
     const pl = await this.ensure();
+    if (gen !== this.playGen || !this.wantPlay || this.state.output) return;
     const queue = this.state.queue;
     if (!queue[index]) return;
     this.rebuilding = { index, until: Date.now() + 3000 };
@@ -228,6 +297,7 @@ class Player {
     this.wantPlay = true;
     this.applyBookRate();
     pl.play();
+    this.watchProgress();
     this.updateLockScreen();
   }
 
@@ -244,8 +314,8 @@ class Player {
     await this.audioMode;
     if (!this.playlist) {
       const pl = createAudioPlaylist({ updateInterval: 500 });
-      pl.addListener('playlistStatusUpdate', (s) => this.onStatus(s));
-      pl.addListener('trackChanged', ({ previousIndex, currentIndex }) => this.onTrackChanged(previousIndex, currentIndex));
+      pl.addListener('playlistStatusUpdate', (s) => { if (this.playlist === pl) this.onStatus(s); });
+      pl.addListener('trackChanged', ({ previousIndex, currentIndex }) => { if (this.playlist === pl) this.onTrackChanged(previousIndex, currentIndex); });
       if (Platform.OS === 'web') {
         pl.loop = this.state.repeat;
         (pl as unknown as { volume: number }).volume = this.state.volume;
@@ -258,12 +328,11 @@ class Player {
   private onStatus(s: AudioPlaylistStatus) {
     if (this.state.output) return; // en annen enhet spiller; telefonen er bare fjernkontroll
     const now = Date.now();
-    // expo-audio sender feilkoden bare i hendelsen, aldri i currentStatus.
-    if (Platform.OS === 'android' && s.trackCount && this.wantPlay) {
-      const code = (s as AudioPlaylistStatus & { error?: { code?: number } }).error?.code;
-      if (typeof code === 'number') {
-        toast(`Avspillingen stoppet (feil ${code}). Trykk på spill for å prøve igjen.`, 6000);
-      }
+    const native = Platform.OS !== 'web';
+    const error = (s as AudioPlaylistStatus & { error?: unknown }).error;
+    if (native && error && s.trackCount && this.wantPlay && s.currentIndex === this.state.index) {
+      void this.restartNative(this.state.index, this.lastPos || this.state.positionSec);
+      return;
     }
     if (s.playing && this.lastTick) this.listenedMs += Math.min(now - this.lastTick, 2000);
     this.lastTick = s.playing ? now : 0;
@@ -271,13 +340,20 @@ class Player {
     // Feilet strømmen mens musikken skulle spille? Da prøver vi igjen i stedet for å bare stoppe.
     const failed = s.trackCount > 0 && !s.playing && this.failed(s);
     if (s.trackCount > 0) {
-      if (s.playing) this.wantPlay = true;
-      else if (wasPlaying && !failed && !this.recoverTimer) this.wantPlay = false; // pause, eller køen er slutt
+      if (s.playing && !s.isBuffering) this.wantPlay = true;
+      else if (!s.playing && wasPlaying && !failed && !this.recoverTimer) {
+        const end = s.duration > 0 && s.currentTime >= s.duration - 0.25;
+        if (!native || s.didJustFinish || (s.isLoaded && !s.isBuffering && !end)) {
+          this.wantPlay = false;
+          this.stopWatch();
+        }
+      }
     }
+    const progressed = s.playing && s.currentTime > 0 && s.currentTime !== this.state.positionSec;
     if (s.playing && s.currentTime > 0) this.lastPos = s.currentTime;
     if (s.playing) {
       if (!this.playingSince) this.playingSince = now;
-      if (now - this.playingSince > 10_000 && (this.recoverTries || this.state.reconnecting)) {
+      if (progressed && now - this.playingSince > 10_000 && (this.recoverTries || this.state.reconnecting)) {
         this.recoverTries = 0;
         this.set({ reconnecting: false });
       }
@@ -289,6 +365,7 @@ class Player {
       return;
     }
     this.set({ playing: s.playing, buffering: s.isBuffering, positionSec: s.currentTime, durationSec: velgVarighet(this.current, s.duration) });
+    if (native && this.wantPlay && (progressed || !this.stallTimer)) this.watchProgress();
     const t = this.current;
     if (t && !t.podcast && !t.book && s.playing) this.maybeAutoplay(t);
     // «Fortsett der du slapp»: hopp til stedet når sangen har startet.
@@ -368,6 +445,7 @@ class Player {
     // Sovetimer: slutten av kapitlet.
     if (this.state.sleepAt === 'chapter' && playing && this.sleepChapterEnd != null && this.bookPos >= this.sleepChapterEnd - 0.5) {
       this.sleepChapterEnd = null;
+      this.wantPlay = false;
       this.playlist?.pause();
       this.set({ sleepAt: null });
     }
@@ -458,6 +536,7 @@ class Player {
     if (typeof v === 'number') {
       const at = Date.now() + v * 60_000;
       this.sleepTimer = setTimeout(() => {
+        this.wantPlay = false;
         this.playlist?.pause();
         this.set({ sleepAt: null });
       }, v * 60_000);
@@ -541,6 +620,7 @@ class Player {
 
   private onTrackChanged(prev: number, next: number) {
     if (this.state.output) return;
+    if (!this.state.queue[next]) return;
     this.warmAhead(next + 1);
     this.lastPos = 0;
     // Køen ble bygget på nytt etter at strømmen falt ut: samme sang, ikke et ekte bytte.
@@ -564,11 +644,13 @@ class Player {
     }
     if (pin && Date.now() >= pin.until) this.pinned = null;
     if (this.state.sleepAt === 'track') {
+      this.wantPlay = false;
       this.playlist?.pause();
       this.set({ sleepAt: null });
     }
     this.flushPlay(this.state.queue[prev]);
     this.set({ index: next, positionSec: 0 });
+    this.watchProgress();
     this.applyBookRate();
     this.updateLockScreen();
   }
@@ -838,6 +920,8 @@ class Player {
     this.recoverTimer = null;
     this.recoverTries = 0;
     this.rebuilding = null;
+    this.stopWatch();
+    this.playingSince = 0;
     this.lastPos = opts.startAt ?? 0;
     this.saved = null;
     this.webPause = false;
@@ -880,11 +964,12 @@ class Player {
     queue.forEach((t) => pl.add(this.source(t)));
     pl.skipTo(index);
     this.pinned = { index, until: Date.now() + 1500, fixed: false };
-    this.set({ queue, index, positionSec: this.pendingSeek ?? 0 });
+    this.set({ queue, index, positionSec: this.pendingSeek ?? 0, playing: false, buffering: true });
     this.warmAhead(index + 1);
     this.applyBookRate();
     this.wantPlay = true;
     pl.play();
+    this.watchProgress();
     try {
       pl.setActiveForLockScreen(true, this.metadata(queue[index]), lockOpts(queue[index]));
     } catch {
@@ -946,18 +1031,25 @@ class Player {
     this.recoverTries = 0;
     if (this.state.playing) {
       this.wantPlay = false;
+      this.set({ reconnecting: false, buffering: false });
+      this.stopWatch();
       pl.pause();
       this.persist();
     } else {
       void this.refreshLockScreen();
       this.wantPlay = true;
       // Strømmen falt ut (vi prøver igjen, eller har gitt opp): start sangen på nytt fra samme sted med en gang.
+      if (Platform.OS !== 'web' && (this.state.reconnecting || !pl.currentStatus.isLoaded)) {
+        void this.restartNative(this.state.index, this.lastPos || this.state.positionSec);
+        return;
+      }
       if (this.state.reconnecting || this.failed(pl.currentStatus)) {
         this.recoverTries = 0;
         void this.rebuild(this.state.index, this.lastPos || this.state.positionSec);
         return;
       }
       pl.play();
+      this.watchProgress();
     }
   }
 
@@ -1076,6 +1168,7 @@ class Player {
   }
 
   private resetPlayback() {
+    this.stopWatch();
     this.originalOrder = null;
     this.bookSeek = null;
     this.listenedMs = 0;
