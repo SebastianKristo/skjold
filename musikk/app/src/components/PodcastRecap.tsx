@@ -45,16 +45,29 @@ function Backdrop({ image, flip = false }: { image?: string | null; flip?: boole
   );
 }
 
-export function PodcastYear({ data }: { data: PodcastRecap }) {
-  const key = 'podkastaar.' + api.user?.id + '.' + data.year;
-  const [hidden, hide] = useState(false);
-  const [open, setOpen] = useState(false);
+export function usePodcastYear(data?: PodcastRecap | null) {
+  const server = encodeURIComponent(api.externalUrl || api.localUrl || api.serverUrl).replace(/[^a-zA-Z0-9._-]/g, '_');
+  const key = data && api.user ? ['podkastaar', server, api.user.id, data.year].join('.') : '';
+  const [saved, save] = useState({ key: '', hidden: false });
   useEffect(() => {
+    if (!key) return;
     let active = true;
-    getItem(key).then(v => { if (active) hide(v === '1'); }).catch(() => {});
+    getItem(key).catch(() => null).then(v => { if (active) save({ key, hidden: v === '1' }); });
     return () => { active = false; };
   }, [key]);
-  if (!data.top.length) return null;
+  const now = new Date();
+  const month = now.getUTCMonth();
+  if (!key || saved.key !== key || !data?.top.length || (month !== 11 && month !== 0)
+    || data.year !== now.getUTCFullYear() - (month === 0 ? 1 : 0)) return null;
+  const hide = () => {
+    save({ key, hidden: true });
+    void setItem(key, '1').catch(() => {});
+  };
+  return { bottom: saved.hidden, element: <PodcastYear key={key} data={data} hidden={saved.hidden} hide={hide} /> };
+}
+
+function PodcastYear({ data, hidden, hide }: { data: PodcastRecap; hidden: boolean; hide: () => void }) {
+  const [open, setOpen] = useState(false);
   return (
     <View style={{ marginHorizontal: 16, marginTop: 24 }}>
       {hidden ? (
@@ -69,7 +82,7 @@ export function PodcastYear({ data }: { data: PodcastRecap }) {
           <View style={s.line}>
             <T size={24} weight="extrabold" style={{ flex: 1 }}>Podkaståret {data.year}</T>
             <Pressable accessibilityLabel="Skjul årskortet" accessibilityRole="button" hitSlop={7} style={s.hide}
-              onPress={() => { hide(true); void setItem(key, '1').catch(() => {}); }}>
+              onPress={hide}>
               <Icon name="close" size={19} strokeWidth={3} />
             </Pressable>
           </View>

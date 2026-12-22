@@ -1,3 +1,4 @@
+import { bibliotekRute } from '../../../src/brettLayout';
 import { spillelisteMeny } from '../../../src/components/SpillelisteMeny';
 import { flyttListe } from '../../../src/spillelisteValg';
 import { getItem, setItem } from '../../../src/storage';
@@ -123,8 +124,8 @@ export default function Library() {
   const open = (x: Item) => go(`/${x.kind}/${encodeURIComponent(x.id)}`);
   // Flere kolonner på store skjermer i stedet for større ruter.
   const contentW = useContentWidth();
-  const cols = wide ? Math.max(5, Math.min(10, Math.floor((contentW - 32 + 12) / 212))) : 3;
-  const cell = (contentW - 32 - (cols - 1) * 12) / cols;
+  const [målt, mål] = useState(0);
+  const cell = bibliotekRute(målt || contentW, wide);
   const loading = (lists.loading && !lists.data) || (albums.loading && !albums.data);
   const initials = (user?.displayName || user?.username || '?').slice(0, 1).toUpperCase();
 
@@ -192,7 +193,7 @@ export default function Library() {
       {lists.error && dl?.count ? <T color={colors.textDim} style={{ paddingHorizontal: 16, paddingBottom: 8 }}>Frakoblet – det du har lastet ned kan fortsatt spilles.</T> : null}
 
       {grid ? (
-        <View style={[s.grid, { gap: 12 }]}>
+        <View onLayout={e => mål(e.nativeEvent.layout.width)} style={[s.grid, { gap: 12 }]}>
           {!filter || filter === 'playlist' ? (
             <Pressable onPress={() => go('/favorites')} style={{ width: cell }} accessibilityRole="button">
               <FavCover size={cell} />
@@ -201,24 +202,24 @@ export default function Library() {
             </Pressable>
           ) : null}
           {!filter ? (
-            <Pressable onPress={() => go('/history')} style={({ pressed }) => [s.row, pressed && s.pressed]} accessibilityRole="button">
-              <View style={{ width: 64, height: 64, borderRadius: 8, backgroundColor: '#2C2638', alignItems: 'center', justifyContent: 'center' }}>
+            <Pressable onPress={() => go('/history')} style={{ width: cell }} accessibilityRole="button">
+              <View style={{ width: cell, height: cell, borderRadius: 8, backgroundColor: '#2C2638', alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name="history" size={28} color={colors.gold} />
               </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <T weight="bold" size={16}>Historikk</T>
-                <T size={13} color={colors.textDim}>Det du har spilt</T>
+              <View style={{ marginTop: 6 }}>
+                <T weight="bold" size={13} numberOfLines={1}>Historikk</T>
+                <T size={12} numberOfLines={1} color={colors.textDim}>Det du har spilt</T>
               </View>
             </Pressable>
           ) : null}
           {!filter ? (
-            <Pressable onPress={() => go('/merker')} style={({ pressed }) => [s.row, pressed && s.pressed]} accessibilityRole="button">
-              <View style={{ width: 64, height: 64, borderRadius: 8, backgroundColor: '#3B2918', alignItems: 'center', justifyContent: 'center' }}>
+            <Pressable onPress={() => go('/merker')} style={{ width: cell }} accessibilityRole="button">
+              <View style={{ width: cell, height: cell, borderRadius: 8, backgroundColor: '#3B2918', alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name="star" size={28} color={colors.gold} />
               </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <T weight="bold" size={16}>Lyttermerker</T>
-                <T size={13} color={colors.textDim}>Dine musikalske milepæler</T>
+              <View style={{ marginTop: 6 }}>
+                <T weight="bold" size={13} numberOfLines={1}>Lyttermerker</T>
+                <T size={12} numberOfLines={1} color={colors.textDim}>Dine musikalske milepæler</T>
               </View>
             </Pressable>
           ) : null}

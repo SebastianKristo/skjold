@@ -1,3 +1,4 @@
+import { sangnøkkel as keyOf } from './hurtigvalg';
 import { useSyncExternalStore } from 'react';
 import { thud } from './haptics';
 import type { Track } from './types';
@@ -5,7 +6,6 @@ import type { Track } from './types';
 // Sanger du har trykket «Ikke interessert» på i denne økta: kortene og radene forsvinner med en
 // animasjon med en gang (serveren tar dem bort fra forslagene neste gang listene hentes).
 
-const keyOf = (t: Pick<Track, 'title' | 'artist'>) => `${t.title.toLowerCase()}|${(t.artist ?? '').toLowerCase()}`;
 let gone = new Set<string>();
 const subs = new Set<() => void>();
 
@@ -20,5 +20,12 @@ export function useDismissed(t: Pick<Track, 'title' | 'artist'> | undefined) {
     (f) => { subs.add(f); return () => subs.delete(f); },
     () => (t ? gone.has(keyOf(t)) : false),
     () => false,
+  );
+}
+
+export function useSkjulte() {
+  return useSyncExternalStore(
+    f => { subs.add(f); return () => { subs.delete(f); }; },
+    () => gone, () => gone,
   );
 }

@@ -26,5 +26,9 @@ it('skiller kontoer og år, og bruker siste posisjon én gang per episode', () =
     categories: [{name: 'Humor', count: 2}] });
   expect(podcastRecap(db, 2, [], now)?.seconds).toBe(120);
   expect(podcastRecap(db, 3, [], now)).toBeNull();
+  expect(podcastRecap(db, 1, [], new Date('2027-01-31'))).toMatchObject({ year: 2026, episodes: 3 });
+  for (const date of ['2026-02-01', '2026-11-30', '2028-12-01']) {
+    expect(podcastRecap(db, 1, [], new Date(date))).toBeNull();
+  }
   db.sql.close();
 });

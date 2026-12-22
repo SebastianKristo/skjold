@@ -14,7 +14,7 @@ import { AndroidTopBarVisible, useContentWidth } from '../../../src/components/S
 import { podkastKort } from '../../../src/brettLayout';
 import { ErrorView, Loading, SectionHeader, T } from '../../../src/components/ui';
 import { colors, fonts } from '../../../src/theme';
-import { PodcastYear } from '../../../src/components/PodcastRecap';
+import { usePodcastYear } from '../../../src/components/PodcastRecap';
 import { RadioView } from '../../../src/components/Radio';
 
 const android = Platform.OS === 'android';
@@ -79,6 +79,7 @@ export default function Podcasts() {
   const dq = useDebounced(q.trim(), 250);
   const found = useQuery(() => (dq ? api.podcastSearch(dq) : Promise.resolve({ shows: [] })), [dq]);
   const d = mine.data;
+  const year = usePodcastYear(d?.recap);
   // Søketreff i et rutenett som fyller hele bredden.
   const [gw, setGw] = useState(0);
   const cols = gw > 1100 ? 6 : gw > 800 ? 5 : gw > 560 ? 4 : 2;
@@ -174,7 +175,7 @@ export default function Podcasts() {
               </ScrollView>
             </>
           ) : null}
-          {d?.recap && <PodcastYear data={d.recap} />}
+          {!year?.bottom && year?.element}
           {d?.inProgress.length ? (
             <>
               <SectionHeader title="Fortsett å spille" />
@@ -222,6 +223,7 @@ export default function Podcasts() {
               </ScrollView>
             </>
           ) : null}
+          {year?.bottom && year.element}
         </>
       )}
     </Screen>

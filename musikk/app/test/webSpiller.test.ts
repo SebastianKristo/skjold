@@ -15,8 +15,9 @@ function last(OS = 'web', bruker = 1) {
   const lyd = { startet: 0, posisjon: 0, opprettet: 0 };
   const events = {};
   const moduler = {
-    './api': { api: { subscribe() {}, ready: true, loggedIn: true, user: { id: bruker }, serverUrl: 'server', streamUrl: id => id, ytWarm() {} } },
+    './api': { api: { subscribe() {}, ready: true, loggedIn: true, user: { id: bruker }, serverUrl: 'server', streamUrl: id => id, mix: async () => ({ tracks: [] }), ytWarm() {} } },
     'react-native': { Platform: { OS } },
+    './toast': { toast() {} },
     './storage': { getItem: async () => null },
     './cast/hoppVakt': { HoppVakt: class {} },
     './playerSession': session,
@@ -29,7 +30,7 @@ function last(OS = 'web', bruker = 1) {
         lyd.opprettet++;
         return {
           addListener(navn, fn) { events[navn] = fn; },
-          clear() {}, add() {}, pause() {}, setActiveForLockScreen() {},
+          destroy() {}, release() {}, clear() {}, add() {}, pause() {}, setActiveForLockScreen() {},
           skipTo(i) { this.currentIndex = i; },
           play() { lyd.startet++; },
           async seekTo(tid) { lyd.posisjon = tid; },
@@ -76,3 +77,46 @@ test('lukking av Android-minispiller fjerner aktiv kø og stopper avspillingen',
   assert.equal(player.state.resumable, null);
   assert.equal(player.state.volume, 0.6);
 });
+
+for (const os of ['android', 'ios']) {
+  test(os + ' fornyer en fastlåst spiller, beholder posisjon og ignorerer gamle hendelser', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { player, events, lyd } = last(os);
+    await player.playList([{ id: 'a' }, { id: 'b' }]);
+    const status = { currentIndex: 0, currentTime: 45, trackCount: 2, duration: 200, playing: true, isLoaded: true };
+    const old = events.playlistStatusUpdate;
+    player.playlist.currentStatus = status;
+    old(status);
+    t.mock.timers.tick(12000);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(lyd.opprettet, 2);
+    assert.equal(lyd.startet, 2);
+    old({ ...status, playing: false, error: { code: 400 } });
+    events.playlistStatusUpdate({ ...status, currentTime: 0 });
+    assert.equal(lyd.posisjon, 45);
+    assert.equal(player.current.id, 'a');
+    player.toggle();
+    t.mock.timers.tick(30000);
+    assert.equal(lyd.opprettet, 2);
+    player.stopForLogout();
+  });
+
+  test(os + ' går videre ved fastlåst overgang og lar ny kø overstyre feil', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { player, events } = last(os);
+    await player.playList([{ id: 'a' }, { id: 'b' }]);
+    const status = { currentIndex: 0, currentTime: 200, duration: 200, trackCount: 2, isLoaded: true };
+    player.playlist.currentStatus = status;
+    events.playlistStatusUpdate({ ...status, playing: true });
+    events.playlistStatusUpdate({ ...status, playing: false });
+    t.mock.timers.tick(12000);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(player.current.id, 'b');
+    assert.equal(player.playlist.currentIndex, 1);
+    events.playlistStatusUpdate({ ...status, currentIndex: 1, playing: false, error: { code: 100 } });
+    await player.playList([{ id: 'c' }]);
+    assert.equal(player.current.id, 'c');
+    assert.equal(player.playlist.currentIndex, 0);
+    player.stopForLogout();
+  });
+}
