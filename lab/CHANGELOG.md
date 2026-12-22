@@ -2,8 +2,11 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.66] – 22.12.2026 · Innloggingsmenyen i Kalender
+- Den runde menyknappen med to streker samler domene, server, kontosøknad og demo på iPhone og iPad.
+
 ## [5.10.65] – 22.12.2026 · Skjold Kalender på iPhone og iPad
-- Kalender bruker det delte Skjold-domenet og åpner Skjold Cloud med passkey, QR-kode eller passord. Innlogging via eldre Lab-servere ligger under tannhjulet.
+- Kalender bruker det delte Skjold-domenet og åpner Skjold Cloud med passkey, QR-kode eller passord. Innlogging via eldre Lab-servere ligger under Server.
 - Kalender og Finans kan nå opplyse om tilgjengelig innlogging ved oppstart.
 
 ## [5.10.64] – 22.12.2026 · Skjold Finans på nett og mobil

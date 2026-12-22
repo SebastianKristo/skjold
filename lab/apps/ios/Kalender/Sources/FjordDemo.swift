@@ -5,6 +5,7 @@ import SwiftUI
 struct FjordDemoMeny: View {
     @Environment(\.openURL) private var apne
     var hub = false
+    var openServer: (() -> Void)? = nil
     var saveCalendarDomain: ((String) -> Bool)? = nil
     @State private var vis = false
     @State private var endre = false
@@ -17,6 +18,9 @@ struct FjordDemoMeny: View {
                 domene = SkjoldInstallasjon.domene
                 endre = true
             }
+            if let openServer {
+                Button(action: openServer) { Label("Server", systemImage: "gearshape") }
+            }
             Button("Be om konto") {
                 let d = SkjoldInstallasjon.domene
                 if d.isEmpty { endre = true }
@@ -28,11 +32,15 @@ struct FjordDemoMeny: View {
                 Label("Prøv demo", systemImage: "play.circle")
             }
         } label: {
-            Label("Meny", systemImage: "ellipsis.circle")
-                .font(.headline)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 44)
-                .background(.regularMaterial, in: Capsule())
+            if hub {
+                Label("Meny", systemImage: "ellipsis.circle")
+                    .font(.headline)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .background(.regularMaterial, in: Capsule())
+            } else {
+                FjordMenyikon().accessibilityLabel("Meny")
+            }
         }
         .alert("Ditt Skjold-domene", isPresented: $endre) {
             TextField("eksempel.no", text: $domene)
@@ -46,6 +54,26 @@ struct FjordDemoMeny: View {
         }
         .sheet(isPresented: $vis) {
             FjordDemo(hub: hub)
+        }
+    }
+}
+
+private struct FjordMenyikon: View {
+    var body: some View {
+        let icon = VStack(spacing: 5.5) {
+            Capsule().frame(width: 15, height: 1.8)
+            Capsule().frame(width: 15, height: 1.8)
+        }
+        .foregroundStyle(.white)
+        .frame(width: 44, height: 44)
+        .contentShape(Circle())
+
+        if #available(iOS 26.0, *) {
+            icon.glassEffect(.regular.interactive(), in: Circle())
+                .environment(\.colorScheme, .dark)
+        } else {
+            icon.background(.white.opacity(0.10), in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.22)))
         }
     }
 }

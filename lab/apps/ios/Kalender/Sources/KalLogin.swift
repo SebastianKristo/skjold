@@ -607,10 +607,12 @@ struct KalLogin41View: View {
                 }.frame(height: 44).padding(.leading, 20)
             }
         }
-        // Prompt 89: tannhjulet øverst til høyre åpner arket «Server» (KalLogin.swift).
+        // Prompt 89: Server i menyen øverst til høyre åpner arket «Server» (KalLogin.swift).
         .overlay(alignment: .topTrailing) {
             if m.phase == "start" || m.phase == "pw" || m.phase == "err" {
-                HStack { FjordDemoMeny(saveCalendarDomain: { m.saveDomain($0) }); KalLogin89Gear() }.padding(.trailing, 8)
+                FjordDemoMeny(openServer: { m.gear89 = true }, saveCalendarDomain: { m.saveDomain($0) })
+                    .buttonStyle(.plain)
+                    .padding(.trailing, 20)
             }
         }
         .sheet(isPresented: Binding(get: { m.gear89 }, set: { (v: Bool) in if m.gear89 != v { m.gear89 = v } })) {
@@ -968,28 +970,6 @@ struct KalServer41Sheet: View {
  «Tilkoblet» grønn / feilmelding rød), «Tilbakestill til standard», Lagre / Avbryt. Samme lagring som Innstillinger → Konto og sikkerhet → Server
  (KalSrv89.save → KalSrv47). Under innloggingsknappene: «Server: os.smarthjemeksperten.no» i liten grå tekst. */
 
-struct KalLogin89Gear: View {
-    @Environment(\.kal) private var t
-    @MainActor private var m: KalLogin41Model { KalLogin41Model.shared }
-
-    var body: some View {
-        Button(action: {
-            KalHaptic.tap()
-            m.gear89 = true
-        }) {
-            Image(systemName: "gearshape")
-                .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(t.mut)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Server")
-        .accessibilityHint("Endre ekstern og lokal serveradresse")
-    }
-}
-
-/// «Server: os.smarthjemeksperten.no».
 struct KalLogin89Line: View {
     @Environment(\.kal) private var t
     @MainActor private var m: KalLogin41Model { KalLogin41Model.shared }
