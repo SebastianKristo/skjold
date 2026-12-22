@@ -1,5 +1,5 @@
 import { localAiOnly } from '../local-only.js';
-import { findPublicImage, loadPublicImage } from './image-search.js';
+import { findPublicImages } from './image-search.js';
 import { previewResponse, directPreviewKey } from './preview.js';
 import { mediaIntent, directImageIntent } from '../../../public/js/glimt-medier.js';
 // Chat (prompt 27): /api/chat/*, sesjon eller app-token (authOrToken). Alt er per bruker.
@@ -843,7 +843,7 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
   // slik at en egen modellrunde for ruting ikke blokkerer selve svaret.
   const media = mediaIntent(last50.content);
   const direct = directImageIntent(last50.content);
-  const question = media ? last50.content.replace(/^vis meg (et |en )?/i, 'vis ') : last50.content;
+  const question = media ? last50.content.replace(/^\s*((?:(?:kan|vil) du )?(?:vis(?:e)?|finn(?:e)?|send(?:e)?)) +meg +/iu, '$1 ') : last50.content;
   const query = !b.noTools && !files.length && !last50.attachments?.length && !imgCount && last50.role === 'user' ? publicQuery(question) : '';
   const useLlm = !!query && !isMock() && !hasImg50 && (m.provider !== 'strata' || s.think);
   const purchase = !b.noTools && b.webSearch !== true && !files.length && !imgCount && last50?.role === 'user' && m.kind !== 'sky'
@@ -953,12 +953,14 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
     }
     // Direkte bildesøk bruker bare det nye, offentlig godkjente spørsmålet.
     if (direct && allowSearch && !webOff && route.tools.includes('web')) {
-      const found = await findPublicImage(u, direct, { signal: ctrl.signal }).catch(() => null);
-      if (found && await loadPublicImage(found)) {
-        const hit = { ...found, direct: true, preview: directPreviewKey(found) };
-        const imageWeb = { query: direct.motif, provider: 'images', hits: [hit] };
-        const imageFacts = [{ tool: 'web', label: 'Bilde', values: { hits: [hit] } }];
-        await onDelta(found.title);
+      const found = await findPublicImages(u, direct, { signal: ctrl.signal }).catch(() => []);
+      if (found.length) {
+        const hits = found.map(item => ({ ...item, direct: true, preview: directPreviewKey(item) }));
+        const imageWeb = { query: direct.motif, provider: 'images', hits };
+        const imageFacts = [{ tool: 'web', label: 'Bilde', values: { hits } }];
+        await onDelta(direct.multiple && hits.length === 1
+          ? 'Jeg fant ett bilde med ' + hits[0].title.replace(/^Foto av /, '') + ' oppført som fotograf.'
+          : hits[0].title);
         const meta = { ms: Date.now() - t0, used: ['Bildesøk'], facts: imageFacts, web: imageWeb };
         saveMsgs(text, { model: 'Glimt', ...meta });
         await sse.writeSSE({ event: 'done', data: JSON.stringify({ chatId, ...meta, engine: 'image-search', tokensPerSec: null, tools: ['web'] }) });
