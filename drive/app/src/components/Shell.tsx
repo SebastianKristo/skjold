@@ -170,7 +170,7 @@ function AndroidShell({ children, fold }: { children: ReactNode; fold: boolean }
   const fab = useShowsFab() && !picking && !fold;
   useApiVersion();
   const bredde = width - insets.left - insets.right;
-  const { høyde, vedSiden, linje, plass, kant } = navigasjonsmål(bredde, fontScale, fab);
+  const { høyde, vedSiden, linje, plass, kant, steg, ekstra } = navigasjonsmål(bredde, fontScale, fab);
   const venstre = insets.left + (bredde - linje - (vedSiden ? 68 : 0)) / 2;
   const bunn = insets.bottom + 10;
   const valgt = faner.findIndex(t => t.match(path, {}));
@@ -182,7 +182,7 @@ function AndroidShell({ children, fold }: { children: ReactNode; fold: boolean }
     flytt.start();
     return () => flytt.stop();
   }, [valgt, posisjon]);
-  const steg = (linje - 12) / faner.length;
+  const natt = currentScheme() === 'dark';
   return (
     <View style={[{ flex: 1, backgroundColor: colors.bg }, fold && {
       backgroundColor: colors.card2, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right,
@@ -204,15 +204,15 @@ function AndroidShell({ children, fold }: { children: ReactNode; fold: boolean }
         </View>
       </View>
       {!fold && !picking && <View style={[s.m3Bar, { bottom: bunn, left: venstre, height: høyde, width: linje }]} accessibilityRole="tablist">
-        {valgt >= 0 && <Animated.View pointerEvents="none" style={[s.m3Pill, { width: steg - 4, transform: [{ translateX: Animated.multiply(posisjon, steg) }] }]} />}
+        {valgt >= 0 && <Animated.View pointerEvents="none" style={[s.m3Pill, { width: steg + ekstra, transform: [{ translateX: Animated.multiply(posisjon, steg) }] }]} />}
         {faner.map((t, i) => {
           const on = i === valgt;
-          const farge = on ? colors.accentText : colors.dim;
+          const farge = on ? (natt ? '#ff8476' : colors.accent) : (natt ? '#c6c6c9' : colors.dim);
           return (
-            <Pressable key={t.href} onPress={() => router.navigate(t.href as never)} style={s.m3Tab}
+            <Pressable key={t.href} onPress={() => router.navigate(t.href as never)} style={[s.m3Tab, { width: valgt < 0 ? (linje - 12) / faner.length : steg + (on ? ekstra : 0) }]}
               accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t.label}>
-              <Icon name={t.icon} size={23} color={farge} strokeWidth={on ? 2.4 : 1.8} />
-              <T size={12} maxFontSizeMultiplier={1.6} numberOfLines={1} adjustsFontSizeToFit weight={on ? 'bold' : 'medium'} color={farge}>{t.label}</T>
+              {on && <Icon name={t.icon} size={21} color={farge} strokeWidth={2.3} />}
+              <T size={14} style={{ flexShrink: 1 }} maxFontSizeMultiplier={1.4} numberOfLines={1} adjustsFontSizeToFit weight="semibold" color={farge}>{t.label}</T>
             </Pressable>
           );
         })}
@@ -567,9 +567,9 @@ const S = themed(() => StyleSheet.create({
     borderWidth: 4, borderColor: colors.bg,
     shadowColor: colors.accent, shadowOpacity: 0.45, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 8,
   },
-  m3Bar: { position: 'absolute', flexDirection: 'row', padding: 6, borderRadius: 60, backgroundColor: colors.tabbar, elevation: 5 },
-  m3Tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  m3Pill: { position: 'absolute', left: 8, top: 6, bottom: 6, borderRadius: 48, backgroundColor: colors.accentSoft },
+  m3Bar: { position: 'absolute', flexDirection: 'row', padding: 6, borderRadius: 60, backgroundColor: currentScheme() === 'dark' ? '#2b2b2d' : colors.tabbar, elevation: 5 },
+  m3Tab: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 4 },
+  m3Pill: { position: 'absolute', left: 6, top: 6, bottom: 6, borderRadius: 48, backgroundColor: currentScheme() === 'dark' ? '#482c29' : colors.accentSoft },
   sidebar: { width: Platform.OS === 'web' ? 280 : 270, paddingHorizontal: 12, paddingBottom: 12 },
   brand: { height: 72, justifyContent: 'center', paddingHorizontal: 12 },
   newBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, paddingHorizontal: 18, borderRadius: 22, backgroundColor: colors.pill },

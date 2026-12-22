@@ -4,7 +4,7 @@ import { Alert, Linking } from 'react-native';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import { api } from '../../../src/api';
-import { useSidebarLayout } from '../../../src/components/layout';
+import { useFoldLayout, useSidebarLayout } from '../../../src/components/layout';
 import { MeAvatar } from '../../../src/components/SkjoldRing';
 import { StackedBar, usedShare } from '../../../src/components/Storage';
 import { Card, Header, Kicker, Page, Row, T } from '../../../src/components/ui';
@@ -18,6 +18,7 @@ import { colors, radius } from '../../../src/theme';
 /** Meg: kontoen med Skjold-ringen, planen, lagring per filtype og resten av sidene. */
 export default function Me() {
   useApiVersion();
+  const fold = useFoldLayout();
   const wide = useSidebarLayout(); // sidepanelet eller sidestolpen vises (bred iPad, nettbrett og web)
   const off = useOffline();
   const u = api.user;
@@ -29,7 +30,7 @@ export default function Me() {
   const plan = u?.skjold_session ? 'Skjold-konto' : u?.skjold ? 'Skjold-konto koblet til' : 'Lokal konto';
   return (
     <View style={{ flex: 1 }}>
-      <Header title="Meg" right={null} />
+      <Header title="Meg" back={fold} right={null} />
       <Page maxWidth={760}>
         <View style={{ alignItems: 'center', paddingTop: 4, paddingBottom: 18, gap: 6 }}>
           <ProfilKnapp><MeAvatar size={104} /></ProfilKnapp>
@@ -80,7 +81,7 @@ export default function Me() {
           <Row icon="project" title="Prosjekter" subtitle={projects.data ? `${projects.data.length} ${projects.data.length === 1 ? 'prosjekt' : 'prosjekter'}` : undefined} onPress={() => router.push('/prosjekter')} />
           <Row icon="activity" title="Aktivitet" onPress={() => router.push('/aktivitet')} />
           {!wide ? <Row icon="star" title="Stjernemerket" onPress={() => router.push('/stjernemerket')} /> : null}
-          {!wide ? <Row icon="tag" title="Etiketter" onPress={() => router.push('/etiketter')} /> : null}
+          {!wide || fold ? <Row icon="tag" title="Etiketter" onPress={() => router.push('/etiketter')} /> : null}
           <Row icon="trash" title="Papirkurv" onPress={() => router.push('/papirkurv')} />
           <Row icon="lock" title="Godkjenn innlogging" subtitle={godkjennTekst} onPress={() => router.push('/godkjenn')} />
           <Row icon="settings" title="Oppdater Drive-serveren" subtitle="Bekreft i Skjoldlab" onPress={() => {

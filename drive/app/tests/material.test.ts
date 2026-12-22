@@ -7,7 +7,9 @@ describe('Flytende navigasjon i Drive', () => {
       for (const skrift of [1, 1.3, 2]) {
         for (const ny of [false, true]) {
           const m = navigasjonsmål(bredde, skrift, ny);
-          expect((m.linje - 12) / 4).toBeGreaterThanOrEqual(48);
+          expect(m.steg).toBeGreaterThanOrEqual(48);
+          expect(m.ekstra).toBeGreaterThanOrEqual(24);
+          expect(4 * m.steg + m.ekstra + 12).toBeCloseTo(m.linje);
           expect(m.linje + 2 * m.kant + (m.vedSiden ? 68 : 0)).toBeLessThanOrEqual(bredde);
           expect(m.plass).toBeGreaterThanOrEqual(m.høyde + 10 + (ny && !m.vedSiden ? 72 : 0));
         }

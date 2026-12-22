@@ -1,12 +1,12 @@
 import { spawn } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 import sharp from 'sharp';
 import type { AppConfig } from './config.js';
 import { canThumb, erDokumentMiniatyr } from './mime.js';
 import type { FileRow } from './store.js';
-import { lesUtdrag, tegnSide, tomtUtdrag } from './tekstside.js';
+import { lesUtdrag, tegnSide } from './tekstside.js';
 
 /**
  * Miniatyrer (webp) i /data/cache/thumbs/<to tegn>/<id>-<størrelse>-<etag>.webp.
@@ -63,6 +63,26 @@ const sov = (ms: number) => new Promise<'tid'>((r) => setTimeout(() => r('tid'),
 /** Lages i bakgrunnen ved lagring (de trege typene). */
 const bakgrunn = (mime: string | null) => mime === 'application/pdf' || erDokumentMiniatyr(mime);
 
+// Egen versjon for dokumenter, slik at gamle, hvite sider ikke blir brukt på nytt.
+function versjon(row: FileRow) {
+  return (bakgrunn(row.mime) ? 's2-' : '') + row.etag.slice(0, 16);
+}
+
+async function harInnhold(png: Buffer) {
+  const data = await sharp(png).flatten({ background: '#fff' })
+    .resize(512, 512, { fit: 'inside', withoutEnlargement: true }).raw().toBuffer();
+  return data.some(v => v < 245);
+}
+
+// Ikke gjett hva som står i et tomt dokument. Vis filtypen når første side er blank.
+function typemerke(navn: string): Buffer {
+  const type = extname(navn).slice(1).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'FIL';
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240">
+    <rect width="400" height="240" fill="#f5f6fa"/>
+    <rect x="96" y="75" width="208" height="90" rx="18" fill="#34446a"/>
+    <text x="200" y="135" font-size="42" font-weight="bold" font-family="DejaVu Sans, sans-serif" text-anchor="middle" fill="#fff">${type}</text></svg>`);
+}
+
 export class Thumbs {
   private running = 0;
   private queue: (() => void)[] = [];
@@ -82,8 +102,12 @@ export class Thumbs {
     return join(this.config.dataDir, 'cache', 'thumbs');
   }
 
+  etag(row: FileRow, size: number) {
+    return `${versjon(row)}-${size}`;
+  }
+
   file(row: FileRow, size: number) {
-    return join(this.dir(), row.id.slice(0, 2), `${row.id}-${size}-${row.etag.slice(0, 16)}.webp`);
+    return join(this.dir(), row.id.slice(0, 2), `${row.id}-${size}-${versjon(row)}.webp`);
   }
 
   private async slot<T>(fn: () => Promise<T>): Promise<T> {
@@ -166,15 +190,22 @@ export class Thumbs {
   private async dokument(row: FileRow, absPath: string): Promise<Buffer> {
     const st = await stat(absPath);
     if (st.size > MAKS_DOKUMENT) throw new Error('for stor');
-    // Tom fil (nytt dokument som ikke er lagret ennå): en hvit side. Motoren kan ikke åpne en tom fil.
-    if (st.size === 0) return Buffer.from(tegnSide(tomtUtdrag(row.name, row.mime)));
+    if (st.size === 0) return typemerke(row.name);
+    let blank = false;
     if (this.motor) {
       const png = await this.motor(absPath, row.name).catch(() => null);
-      if (png?.length) return png;
+      if (png?.length) {
+        if (await harInnhold(png).catch(() => false)) return png;
+        blank = true;
+      }
     }
     // Reserven: les teksten og tegn en side.
     const u = lesUtdrag(await readFile(absPath), row.name, row.mime);
-    if (!u) throw new Error('kan ikke lese dokumentet');
+    if (!u) {
+      if (blank) return typemerke(row.name);
+      throw new Error('kan ikke lese dokumentet');
+    }
+    if (!u.linjer.some(l => l.tekst.trim()) && !u.rader?.some(r => r.some(c => c.trim()))) return typemerke(row.name);
     return Buffer.from(tegnSide(u));
   }
 
@@ -203,14 +234,25 @@ export class Thumbs {
         } finally {
           await rm(`${prefix}.png`, { force: true });
         }
+        if (!(await harInnhold(input))) {
+          input = typemerke(row.name);
+          svg = true;
+        }
       } else if (erDokumentMiniatyr(mime)) {
         input = await this.dokument(row, absPath);
         svg = input.subarray(0, 5).toString() === '<svg ';
       }
-      const buf = await sharp(input, { failOn: 'none', limitInputPixels: 268_402_689, density: svg ? 150 : undefined })
-        .rotate()
-        .flatten(erDokumentMiniatyr(mime) || mime === 'application/pdf' ? { background: '#ffffff' } : false)
-        .resize(size, size, { fit: 'inside', withoutEnlargement: !svg })
+      const bilde = sharp(input, { failOn: 'none', limitInputPixels: 268_402_689, density: svg ? 144 : undefined }).rotate();
+      if (bakgrunn(mime)) bilde.flatten({ background: '#ffffff' });
+      // Små kort skal vise teksten selv når bare én linje er fylt ut. Behold hele siden i stor visning.
+      if (size === 256 && erDokumentMiniatyr(mime)) {
+        bilde.trim({ background: '#fff', threshold: 6, lineArt: true })
+          .resize(232, 232, { fit: 'inside' })
+          .extend({ top: 12, bottom: 12, left: 12, right: 12, background: '#fff' });
+      } else {
+        bilde.resize(size, size, { fit: 'inside', withoutEnlargement: !svg });
+      }
+      const buf = await bilde
         .webp({ quality: size > 300 ? 82 : 72 })
         .toBuffer();
       await writeFile(out, buf);
@@ -227,7 +269,7 @@ export class Thumbs {
   /** Fjern miniatyrer (og feilmerker) for eldre versjoner av fila. */
   private async ryddGamle(row: FileRow) {
     const mappe = join(this.dir(), row.id.slice(0, 2));
-    const nå = `-${row.etag.slice(0, 16)}.webp`;
+    const nå = `-${versjon(row)}.webp`;
     for (const f of await readdir(mappe).catch(() => [] as string[])) {
       if (f.startsWith(`${row.id}-`) && !f.endsWith(nå) && !f.endsWith(`${nå}.feil`) && !f.includes(`${nå}.pdf`)) await rm(join(mappe, f), { force: true });
     }

@@ -1,3 +1,4 @@
+import { DeltIOS } from '../../../src/components/DeltIOS';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Platform, RefreshControl, ScrollView, Share as RNShare, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
@@ -24,6 +25,7 @@ export default function Shared() {
   const wide = useIsWide();
   const { vis } = useLocalSearchParams<{ vis?: Tab }>();
   const tab = vis === 'lenker' ? 'lenker' : 'meg';
+  if (Platform.OS === 'ios') return <DeltIOS utgående={tab === 'lenker'} meny={act} />;
   return (
     <View style={{ flex: 1 }}>
       <Header title="Delt" back={false} />
@@ -81,6 +83,24 @@ function SharedRow({ e, last }: { e: Entry; last: boolean }) {
   );
 }
 
+const act = async (x: MyShare) => {
+  const url = api.client.shareUrl(x);
+  const v = await choose(x.name, [
+    ...(x.kind === 'link' ? [{ value: 'copy', label: 'Kopier lenken', icon: 'copy' as const }, { value: 'share', label: 'Del lenken', icon: 'share' as const }] : []),
+    { value: 'open', label: x.type === 'folder' ? 'Åpne mappen' : 'Åpne filen', icon: 'open' as const },
+    { value: 'stop', label: x.kind === 'link' ? 'Slett lenken' : `Slutt å dele med ${x.user_name ?? 'personen'}`, icon: 'trash' as const },
+  ], x.kind === 'link' ? url : undefined);
+  if (v === 'copy') { await Clipboard.setStringAsync(url); toast('Lenken er kopiert'); }
+  if (v === 'share') {
+    if (Platform.OS === 'web') { await Clipboard.setStringAsync(url); toast('Lenken er kopiert'); }
+    else await RNShare.share(Platform.OS === 'ios' ? { url, title: x.name } : { message: url, title: x.name });
+  }
+  if (v === 'open') openEntry({ id: x.file_id, name: x.name, path: x.path, type: x.type, size: 0, mime: '', mtime: 0, etag: '', starred: false, shared: true, has_thumb: false });
+  if (v === 'stop' && (await confirm(x.kind === 'link' ? 'Slette lenken?' : 'Slutte å dele?', x.kind === 'link' ? 'De som har lenken, kommer ikke inn lenger.' : undefined, { ok: x.kind === 'link' ? 'Slett lenken' : 'Slutt å dele', danger: true }))) {
+    try { await api.client.deleteShare(x.id); api.changed(); toast('Delingen er stoppet'); } catch (err) { toast((err as Error).message); }
+  }
+};
+
 function MyLinks() {
   const bottom = useBottomInset();
   const q = useQuery(() => api.client.myShares(), []);
@@ -89,24 +109,6 @@ function MyLinks() {
   if (!q.data.length) return <Empty icon="link" title="Du har ikke delt noe ennå" text="Trykk ⋯ på en fil eller mappe og velg «Del lenke». Lenkene du lager, og det du deler med andre, ser du her." />;
   const links = q.data.filter((x) => x.kind === 'link');
   const people = q.data.filter((x) => x.kind === 'user');
-
-  const act = async (x: MyShare) => {
-    const url = api.client.shareUrl(x);
-    const v = await choose(x.name, [
-      ...(x.kind === 'link' ? [{ value: 'copy', label: 'Kopier lenken', icon: 'copy' as const }, { value: 'share', label: 'Del lenken', icon: 'share' as const }] : []),
-      { value: 'open', label: x.type === 'folder' ? 'Åpne mappen' : 'Åpne filen', icon: 'open' as const },
-      { value: 'stop', label: x.kind === 'link' ? 'Slett lenken' : `Slutt å dele med ${x.user_name ?? 'personen'}`, icon: 'trash' as const },
-    ], x.kind === 'link' ? url : undefined);
-    if (v === 'copy') { await Clipboard.setStringAsync(url); toast('Lenken er kopiert'); }
-    if (v === 'share') {
-      if (Platform.OS === 'web') { await Clipboard.setStringAsync(url); toast('Lenken er kopiert'); }
-      else await RNShare.share(Platform.OS === 'ios' ? { url, title: x.name } : { message: url, title: x.name });
-    }
-    if (v === 'open') openEntry({ id: x.file_id, name: x.name, path: x.path, type: x.type, size: 0, mime: '', mtime: 0, etag: '', starred: false, shared: true, has_thumb: false });
-    if (v === 'stop' && (await confirm(x.kind === 'link' ? 'Slette lenken?' : 'Slutte å dele?', x.kind === 'link' ? 'De som har lenken, kommer ikke inn lenger.' : undefined, { ok: x.kind === 'link' ? 'Slett lenken' : 'Slutt å dele', danger: true }))) {
-      try { await api.client.deleteShare(x.id); api.changed(); toast('Delingen er stoppet'); } catch (err) { toast((err as Error).message); }
-    }
-  };
 
   const row = (x: MyShare, i: number, a: MyShare[]) => {
     const exp = x.expires_at ? formatDate(typeof x.expires_at === 'string' ? Date.parse(x.expires_at) : x.expires_at) : null;

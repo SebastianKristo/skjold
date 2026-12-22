@@ -2,7 +2,7 @@ import { View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
 import { router, useLocalSearchParams } from 'expo-router';
 import { api } from '../../../src/api';
-import { useSidebarLayout } from '../../../src/components/layout';
+import { useFoldLayout, useSidebarLayout } from '../../../src/components/layout';
 import { FileBrowser } from '../../../src/components/FileBrowser';
 import { Icon } from '../../../src/components/Icon';
 import { Card, ErrorView, Header, Loading, Page, T } from '../../../src/components/ui';
@@ -14,10 +14,11 @@ import { colors, tint } from '../../../src/theme';
 /** Etiketter: de fem fargene med antall, og alt med en etikett (`/etiketter?label=rod`). */
 export default function Labels() {
   const p = useLocalSearchParams<{ label?: string }>();
+  const fold = useFoldLayout();
   const wide = useSidebarLayout(); // sidepanelet eller sidestolpen vises (bred iPad, nettbrett og web)
   const key = LABELS.find((l) => l.key === p.label)?.key ?? null;
   if (key) return <LabelList k={key} />;
-  return <Overview back={!wide} />;
+  return <Overview back={!wide || fold} />;
 }
 
 function Overview({ back }: { back: boolean }) {
