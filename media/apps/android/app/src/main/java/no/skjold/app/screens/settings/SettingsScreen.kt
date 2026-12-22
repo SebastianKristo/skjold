@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +24,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.SignalCellularAlt
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Subject
+import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Home
@@ -98,13 +103,7 @@ private val languageNames = mapOf(
     "pol" to "Polsk", "rus" to "Russisk", "jpn" to "Japansk", "kor" to "Koreansk", "chi" to "Kinesisk", "ara" to "Arabisk",
     "tur" to "Tyrkisk",
 )
-
-/**
- * Innstillinger – samme seksjoner, rekkefølge og tekster som `SettingsView` i iOS-appen: Avspilling, Undertekster,
- * Nedlastinger, Konto, Passkeys, Server (med tilkoblingsnotatet og «Sjekk tilkoblingen»), Appikon og Appen.
- * Det Android har i tillegg (husstandsenhet, forespørsler, siste krasj) står der iOS ville hatt det.
- * Listene er Material 3 Expressive (SkjoldForm.kt) i stedet for Liquid Glass.
- */
+/** Samme valg og handlinger i kompakt visning og i detaljruten på Fold. */
 @Composable
 fun SettingsScreen(navigator: Navigator) {
     val graph = Skjold.graph
@@ -153,267 +152,271 @@ fun SettingsScreen(navigator: Navigator) {
     val skipOptions = listOf("auto" to "Hopp automatisk", "ask" to "Vis knapp", "off" to "Av")
     val serverName = info?.name ?: session.serverName ?: "–"
 
-    Box(Modifier.fillMaxSize().background(Skj.colors.background)) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            FormLargeHeader("Innstillinger", trailing = { HeaderTextButton("Ferdig", { navigator.back() }, emphasized = true) })
-            Column(
-                Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .widthIn(max = FormMetrics.maxWidth)
-                    .padding(horizontal = Skj.gutter)
-                    .padding(bottom = 32.dp)
-                    .navigationBarsPadding(),
-            ) {
-                // ---- Avspilling
-                FormSection(
-                    "Avspilling",
-                    footer = "Kvaliteten for mobildata brukes også når du er koblet til serveren via internett.",
-                ) {
-                    FormPickerRow("Kvalitet på Wi‑Fi", qualityOptions, prefs.qualityWifi, { update("qualityWifi", it) })
-                    FormPickerRow("Kvalitet på mobildata", qualityOptions, prefs.qualityCellular, { update("qualityCellular", it) })
-                    FormPickerRow(
-                        "Lydspråk",
-                        listOf<Pair<String?, String>>(null to "Standard for filen") + languageOptions,
-                        prefs.audioLanguage,
-                        { update("audioLanguage", it) },
-                    )
-                    FormPickerRow("Intro og sammendrag", skipOptions, prefs.introMode, { v ->
-                        update(mapOf("skipIntro" to v, "skipRecap" to v))
-                    })
-                    FormPickerRow("Rulletekst", skipOptions, prefs.creditsMode, { update("skipCredits", it) })
-                    FormSwitchRow("Hopp automatisk over reklame", prefs.skipCommercials == "auto", { update("skipCommercials", if (it) "auto" else "ask") })
-                    FormSwitchRow("Spill av neste episode automatisk", prefs.autoPlayNext, { update("autoPlayNext", it) })
-                }
-
-                // ---- Undertekster
-                FormSection("Undertekster") {
-                    FormPickerRow(
-                        "Vis undertekster",
-                        listOf("off" to "Av", "auto" to "Automatisk", "always" to "Alltid", "forcedOnly" to "Kun tvungne"),
-                        prefs.subtitleMode,
-                        { update("subtitleMode", it) },
-                    )
-                    FormPickerRow(
-                        "Foretrukket språk",
-                        listOf<Pair<String?, String>>(null to "Ingen") + languageOptions,
-                        prefs.subtitleLanguage,
-                        { update("subtitleLanguage", it) },
-                    )
-                }
-
-                // ---- Nedlastinger
-                FormSection("Nedlastinger") {
-                    FormButtonRow("På enheten", { navigator.downloads() })
-                    FormSwitchRow("Slett etter sett", prefs.downloadsDeleteWatched, { update("downloadsDeleteWatched", it) })
-                    FormValueRow("Lagringsplass brukt", formatBytes(remember(downloads) { graph.downloads.usedBytes() }))
-                    val free = remember { runCatching { context.filesDir.usableSpace }.getOrDefault(0L) }
-                    if (free > 0) FormValueRow("Ledig på enheten", formatBytes(free))
-                    FormButtonRow("Slett alle nedlastinger", { confirmDeleteAll = true }, destructive = true, enabled = downloads.isNotEmpty())
-                }
-
-                // ---- Konto
-                FormSection(
-                    "Konto",
-                    footer = "«Koble til en enhet» logger inn en TV, telefon eller nettleser som viser en kode – uten å skrive passord der.",
-                ) {
-                    FormValueRow("Bruker", session.user?.displayName ?: "–")
-                    if (session.isAdmin) {
-                        FormValueRow("Rolle", "Administrator")
-                    } else if (session.user?.isKid == true) {
-                        FormValueRow("Rolle", "Barneprofil")
-                    }
-                    if (session.profilesEnabled && session.householdDevice != false) {
-                        FormButtonRow("Bytt profil …", { navigator.switchProfile() }, icon = Icons.Rounded.SupervisedUserCircle)
-                    }
-                    // Android: administratoren bestemmer om enheten deles med husstanden («Hvem ser på?» ved start).
-                    if (session.profilesEnabled && session.isAdmin) {
-                        FormSwitchRow("Del enheten med husstanden", session.householdDevice == true, { enabled ->
-                            scope.launch {
-                                try {
-                                    graph.repo.setHouseholdDevice(enabled)
-                                } catch (e: Throwable) {
-                                    snackbar.showSnackbar(e.userMessage())
-                                }
-                            }
-                        })
-                    }
-                    FormButtonRow("Endre passord …", { showPassword = true })
-                    FormButtonRow("Koble til en enhet …", { navigator.linkDevice() }, icon = Icons.Rounded.QrCodeScanner)
-                    FormLinkRow("Påloggede enheter", { showDevices = true })
-                    FormButtonRow("Logg ut", { confirmLogout = true }, destructive = true)
-                }
-
-                // ---- Passkeys: koblet til Skjold Cloud → den universelle Skjold-passkeyen øverst, de lokale er valgfrie
-                val skjoldId = info?.auth?.skjoldId
-                if (skjoldId != null && skjoldId.enabled && skjoldId.passkey) {
+    Box(Modifier.fillMaxSize()) {
+        SettingsLayout(close = { navigator.back() }) { page ->
+            when (page) {
+                SettingsPage.Playback -> {
+                    // ---- Avspilling
                     FormSection(
-                        "Passkeys",
-                        footer = "Lokale passkeys virker bare på denne serveren og legges til i nettleseren. Du trenger dem ikke når du har Skjold-passkeyen.",
+                        "Videokvalitet",
+                        footer = "Kvaliteten for mobildata brukes også når du er koblet til serveren via internett.",
                     ) {
-                        FormBlock {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.Key, null, tint = Skj.colors.accent, modifier = Modifier.size(22.dp))
-                                Spacer(Modifier.width(12.dp))
-                                Text("Skjold-passkey (universell)", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = Skj.colors.label)
-                            }
-                            Spacer(Modifier.size(6.dp))
-                            Text(
-                                "Én passkey for alle Skjold-tjenestene. «Logg inn med passkey» bruker den: ett trykk med fingeravtrykk eller ansikt.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Skj.colors.secondaryLabel,
-                            )
+                        FormPickerRow("Wi-Fi", qualityOptions, prefs.qualityWifi, { update("qualityWifi", it) }, icon = Icons.Rounded.Wifi)
+                        FormPickerRow("Mobildata", qualityOptions, prefs.qualityCellular, { update("qualityCellular", it) }, icon = Icons.Rounded.SignalCellularAlt)
+                    }
+                    FormSection("Automatikk") {
+                        FormPickerRow("Intro og sammendrag", skipOptions, prefs.introMode, { v ->
+                            update(mapOf("skipIntro" to v, "skipRecap" to v))
+                        }, icon = Icons.Rounded.AutoAwesome)
+                        FormPickerRow("Rulletekst", skipOptions, prefs.creditsMode, { update("skipCredits", it) }, icon = Icons.Rounded.Subject)
+                        FormSwitchRow("Hopp over reklame", prefs.skipCommercials == "auto", { update("skipCommercials", if (it) "auto" else "ask") }, icon = Icons.Rounded.LiveTv)
+                        FormSwitchRow("Spill neste episode", prefs.autoPlayNext, { update("autoPlayNext", it) }, icon = Icons.Rounded.SkipNext)
+                    }
+                    FormSection("Lyd") {
+                        FormPickerRow(
+                            "Lydspråk",
+                            listOf<Pair<String?, String>>(null to "Standard for filen") + languageOptions,
+                            prefs.audioLanguage,
+                            { update("audioLanguage", it) },
+                        )
+                    }
+                }
+                SettingsPage.Subtitles -> {
+                    // ---- Undertekster
+                    FormSection("Visning og språk") {
+                        FormPickerRow(
+                            "Vis undertekster",
+                            listOf("off" to "Av", "auto" to "Automatisk", "always" to "Alltid", "forcedOnly" to "Kun tvungne"),
+                            prefs.subtitleMode,
+                            { update("subtitleMode", it) },
+                        )
+                        FormPickerRow(
+                            "Foretrukket språk",
+                            listOf<Pair<String?, String>>(null to "Ingen") + languageOptions,
+                            prefs.subtitleLanguage,
+                            { update("subtitleLanguage", it) },
+                        )
+                    }
+                }
+                SettingsPage.Downloads -> {
+                    // ---- Nedlastinger
+                    FormSection("Lagring") {
+                        FormButtonRow("På enheten", { navigator.downloads() })
+                        FormSwitchRow("Slett etter sett", prefs.downloadsDeleteWatched, { update("downloadsDeleteWatched", it) })
+                        FormValueRow("Lagringsplass brukt", formatBytes(remember(downloads) { graph.downloads.usedBytes() }))
+                        val free = remember { runCatching { context.filesDir.usableSpace }.getOrDefault(0L) }
+                        if (free > 0) FormValueRow("Ledig på enheten", formatBytes(free))
+                        FormButtonRow("Slett alle nedlastinger", { confirmDeleteAll = true }, destructive = true, enabled = downloads.isNotEmpty())
+                    }
+                }
+                SettingsPage.Account -> {
+                    // ---- Konto
+                    FormSection(
+                        "Konto",
+                        footer = "«Koble til en enhet» logger inn en TV, telefon eller nettleser som viser en kode – uten å skrive passord der.",
+                    ) {
+                        FormValueRow("Bruker", session.user?.displayName ?: "–")
+                        if (session.isAdmin) {
+                            FormValueRow("Rolle", "Administrator")
+                        } else if (session.user?.isKid == true) {
+                            FormValueRow("Rolle", "Barneprofil")
                         }
-                        skjoldId.passkeyAccountUrl?.let { url ->
-                            FormButtonRow("Administrer i Skjold Cloud", { open(url) }, icon = Icons.AutoMirrored.Rounded.OpenInNew)
+                        if (session.profilesEnabled && session.householdDevice != false) {
+                            FormButtonRow("Bytt profil …", { navigator.switchProfile() }, icon = Icons.Rounded.SupervisedUserCircle)
                         }
-                        if (info?.auth?.passkeys == true) {
-                            session.serverUrl?.let { base ->
-                                FormButtonRow(
-                                    "Bare for denne serveren",
-                                    { open("${base.trimEnd('/')}/settings/innlogging") },
-                                    icon = Icons.Rounded.Key,
-                                    value = "Valgfritt",
+                        // Android: administratoren bestemmer om enheten deles med husstanden («Hvem ser på?» ved start).
+                        if (session.profilesEnabled && session.isAdmin) {
+                            FormSwitchRow("Del enheten med husstanden", session.householdDevice == true, { enabled ->
+                                scope.launch {
+                                    try {
+                                        graph.repo.setHouseholdDevice(enabled)
+                                    } catch (e: Throwable) {
+                                        snackbar.showSnackbar(e.userMessage())
+                                    }
+                                }
+                            })
+                        }
+                        FormButtonRow("Endre passord …", { showPassword = true })
+                        FormButtonRow("Koble til en enhet …", { navigator.linkDevice() }, icon = Icons.Rounded.QrCodeScanner)
+                        FormLinkRow("Påloggede enheter", { showDevices = true })
+                        FormButtonRow("Logg ut", { confirmLogout = true }, destructive = true)
+                    }
+
+                    // ---- Passkeys: koblet til Skjold Cloud → den universelle Skjold-passkeyen øverst, de lokale er valgfrie
+                    val skjoldId = info?.auth?.skjoldId
+                    if (skjoldId != null && skjoldId.enabled && skjoldId.passkey) {
+                        FormSection(
+                            "Passkeys",
+                            footer = "Lokale passkeys virker bare på denne serveren og legges til i nettleseren. Du trenger dem ikke når du har Skjold-passkeyen.",
+                        ) {
+                            FormBlock {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.Key, null, tint = Skj.colors.accent, modifier = Modifier.size(22.dp))
+                                    Spacer(Modifier.width(12.dp))
+                                    Text("Skjold-passkey (universell)", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = Skj.colors.label)
+                                }
+                                Spacer(Modifier.size(6.dp))
+                                Text(
+                                    "Én passkey for alle Skjold-tjenestene. «Logg inn med passkey» bruker den: ett trykk med fingeravtrykk eller ansikt.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Skj.colors.secondaryLabel,
                                 )
                             }
+                            skjoldId.passkeyAccountUrl?.let { url ->
+                                FormButtonRow("Administrer i Skjold Cloud", { open(url) }, icon = Icons.AutoMirrored.Rounded.OpenInNew)
+                            }
+                            if (info?.auth?.passkeys == true) {
+                                session.serverUrl?.let { base ->
+                                    FormButtonRow(
+                                        "Bare for denne serveren",
+                                        { open("${base.trimEnd('/')}/settings/innlogging") },
+                                        icon = Icons.Rounded.Key,
+                                        value = "Valgfritt",
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-
-                // ---- Server
-                FormSection(
-                    "Server",
-                    footerContent = {
-                        Text(
-                            "Hjemme bruker appen serverens lokale adresse, så den virker selv om internett er nede.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Skj.colors.secondaryLabel,
-                        )
-                        if (session.isAdmin) {
+                SettingsPage.Server -> {
+                    // ---- Server
+                    FormSection(
+                        "Tilkobling",
+                        footerContent = {
                             Text(
-                                "Biblioteker, brukere, metadata-nøkler og fjerntilgang administreres i nettleseren.",
+                                "Hjemme bruker appen serverens lokale adresse, så den virker selv om internett er nede.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Skj.colors.secondaryLabel,
                             )
+                            if (session.isAdmin) {
+                                Text(
+                                    "Biblioteker, brukere, metadata-nøkler og fjerntilgang administreres i nettleseren.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Skj.colors.secondaryLabel,
+                                )
+                            }
+                        },
+                    ) {
+                        FormValueRow("Navn", serverName)
+                        FormValueRow("Adresse", session.enteredUrl ?: session.serverUrl ?: "–")
+                        info?.version?.takeIf { it.isNotBlank() }?.let { FormValueRow("Versjon", it) }
+                        // Lokal forbindelse (core/net/ServerRoutes.kt): hvilken adresse appen bruker nå, som et merke.
+                        FormRow {
+                            Text("Tilkobling", style = MaterialTheme.typography.bodyLarge, color = Skj.colors.label)
+                            Spacer(Modifier.width(16.dp).weight(1f))
+                            ConnectionBadge(session.connectionStatusText(), session.isConnectedLocally)
                         }
-                    },
-                ) {
-                    FormValueRow("Navn", serverName)
-                    FormValueRow("Adresse", session.enteredUrl ?: session.serverUrl ?: "–")
-                    info?.version?.takeIf { it.isNotBlank() }?.let { FormValueRow("Versjon", it) }
-                    // Lokal forbindelse (core/net/ServerRoutes.kt): hvilken adresse appen bruker nå, som et merke.
-                    FormRow {
-                        Text("Tilkobling", style = MaterialTheme.typography.bodyLarge, color = Skj.colors.label)
-                        Spacer(Modifier.width(16.dp).weight(1f))
-                        ConnectionBadge(session.connectionStatusText(), session.isConnectedLocally)
-                    }
-                    // Hvorfor appen ikke er lokal (mobilnett, VPN, fant ikke serveren …)
-                    graph.routes.localNote(session, routeState)?.let { FormNoteRow(it) }
-                    if (session.serverUrl != null && !session.isConnectedLocally) {
-                        FormButtonRow(
-                            if (routeState.searching) "Leter på hjemmenettet …" else "Sjekk tilkoblingen",
-                            { scope.launch { graph.routes.recheck() } },
-                            enabled = !routeState.searching && !session.routeChecking,
-                        )
-                    }
-                    FormSwitchRow("Foretrekk lokal forbindelse", session.preferLocal, { enabled ->
-                        scope.launch {
-                            graph.session.setPreferLocal(enabled)
-                            graph.routes.evaluate()
+                        // Hvorfor appen ikke er lokal (mobilnett, VPN, fant ikke serveren …)
+                        graph.routes.localNote(session, routeState)?.let { FormNoteRow(it) }
+                        if (session.serverUrl != null && !session.isConnectedLocally) {
+                            FormButtonRow(
+                                if (routeState.searching) "Leter på hjemmenettet …" else "Sjekk tilkoblingen",
+                                { scope.launch { graph.routes.recheck() } },
+                                enabled = !routeState.searching && !session.routeChecking,
+                            )
                         }
-                    })
-                    // Android: forespørslene om nedlasting (Sonarr/Radarr) for administratorer.
-                    if (session.isAdmin && session.arr != null) {
-                        FormLinkRow("Forespørsler", { navigator.requests() })
-                    }
-                    if (session.isAdmin) {
-                        FormButtonRow("Oppdater Media-serveren", {
+                        FormSwitchRow("Foretrekk lokal forbindelse", session.preferLocal, { enabled ->
                             scope.launch {
-                                try {
-                                    val apps = graph.repo.skjoldApps().getValue("apps").jsonArray
-                                    val lab = apps.first { it.jsonObject["id"]?.jsonPrimitive?.content == "lab" }
-                                        .jsonObject.getValue("url").jsonPrimitive.content
-                                    require(lab.startsWith("https://"))
-                                    open(Uri.parse(lab).buildUpon().path("/oppdater/media").clearQuery().fragment(null).build().toString())
-                                } catch (_: Exception) {
-                                    snackbar.showSnackbar("Kunne ikke åpne Skjoldlab. Sjekk tilkoblingen i Skjold Cloud.")
+                                graph.session.setPreferLocal(enabled)
+                                graph.routes.evaluate()
+                            }
+                        })
+                        // Android: forespørslene om nedlasting (Sonarr/Radarr) for administratorer.
+                        if (session.isAdmin && session.arr != null) {
+                            FormLinkRow("Forespørsler", { navigator.requests() })
+                        }
+                        if (session.isAdmin) {
+                            FormButtonRow("Oppdater Media-serveren", {
+                                scope.launch {
+                                    try {
+                                        val apps = graph.repo.skjoldApps().getValue("apps").jsonArray
+                                        val lab = apps.first { it.jsonObject["id"]?.jsonPrimitive?.content == "lab" }
+                                            .jsonObject.getValue("url").jsonPrimitive.content
+                                        require(lab.startsWith("https://"))
+                                        open(Uri.parse(lab).buildUpon().path("/oppdater/media").clearQuery().fragment(null).build().toString())
+                                    } catch (_: Exception) {
+                                        snackbar.showSnackbar("Kunne ikke åpne Skjoldlab. Sjekk tilkoblingen i Skjold Cloud.")
+                                    }
+                                }
+                            })
+                            session.serverUrl?.let { url -> FormButtonRow("Åpne administrasjon i nettleseren", { open(url) }) }
+                        }
+                        FormButtonRow("Bytt server", {
+                            scope.launch {
+                                graph.session.forgetServer()
+                                navigator.toConnect()
+                            }
+                        })
+                    }
+
+                    // ---- Oppsettveiviseren (administrator): førstegangsoppsettet på nytt, som på web
+                    if (session.isAdmin) {
+                        FormSection(
+                            "Oppsettveiviseren",
+                            footer = "Gå gjennom førstegangsoppsettet på nytt: server, avspilling, biblioteker, undertekster og funksjoner.",
+                        ) {
+                            FormLinkRow("Kjør veiviseren", { navigator.setupWizard() }, icon = Icons.Rounded.AutoFixHigh)
+                        }
+                    }
+                }
+                SettingsPage.AppIcon -> {
+                    // ---- Appikon (activity-alias per ikon, se AppIcon.kt)
+                    FormSection(footer = "Velg hvilket ikon Skjold Media har på Hjem-skjermen.") {
+                        FormBlock(contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp)) {
+                            AppIconPicker(appIcon) { picked ->
+                                if (picked != appIcon) {
+                                    AppIcon.set(context, picked)
+                                    appIcon = picked
                                 }
                             }
-                        })
-                        session.serverUrl?.let { url -> FormButtonRow("Åpne administrasjon i nettleseren", { open(url) }) }
-                    }
-                    FormButtonRow("Bytt server", {
-                        scope.launch {
-                            graph.session.forgetServer()
-                            navigator.toConnect()
                         }
-                    })
-                }
-
-                // ---- Oppsettveiviseren (administrator): førstegangsoppsettet på nytt, som på web
-                if (session.isAdmin) {
-                    FormSection(
-                        "Oppsettveiviseren",
-                        footer = "Gå gjennom førstegangsoppsettet på nytt: server, avspilling, biblioteker, undertekster og funksjoner.",
-                    ) {
-                        FormLinkRow("Kjør veiviseren", { navigator.setupWizard() }, icon = Icons.Rounded.AutoFixHigh)
                     }
                 }
-
-                // ---- Appikon (activity-alias per ikon, se AppIcon.kt)
-                FormSection("Appikon", footer = "Velg hvilket ikon Skjold Media har på Hjem-skjermen.") {
-                    FormBlock(contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp)) {
-                        AppIconPicker(appIcon) { picked ->
-                            if (picked != appIcon) {
-                                AppIcon.set(context, picked)
-                                appIcon = picked
+                SettingsPage.About -> {
+                    // ---- Appen
+                    FormSection("Appen") {
+                        FormPickerRow(
+                            "Utseende",
+                            listOf("dark" to "Mørkt", "light" to "Lyst", "system" to "Følg systemet"),
+                            theme,
+                            { AppSettings.setTheme(context, it) },
+                        )
+                        FormValueRow("Bildebuffer", formatBytes(imageCacheSize))
+                        FormButtonRow("Tøm bildebuffer", {
+                            runCatching {
+                                val loader = SingletonImageLoader.get(context)
+                                loader.memoryCache?.clear()
+                                loader.diskCache?.clear()
                             }
-                        }
-                    }
-                }
-
-                // ---- Appen
-                FormSection("Appen") {
-                    FormPickerRow(
-                        "Utseende",
-                        listOf("dark" to "Mørkt", "light" to "Lyst", "system" to "Følg systemet"),
-                        theme,
-                        { AppSettings.setTheme(context, it) },
-                    )
-                    FormValueRow("Bildebuffer", formatBytes(imageCacheSize))
-                    FormButtonRow("Tøm bildebuffer", {
-                        runCatching {
-                            val loader = SingletonImageLoader.get(context)
-                            loader.memoryCache?.clear()
-                            loader.diskCache?.clear()
-                        }
-                        imageCacheSize = 0L
-                    })
-                    // «Hva er nytt»: alle nyhetene igjen, også de som er sett (ui/Nyheter.kt)
-                    FormButtonRow("Hva er nytt", { showNyheter = true })
-                    FormValueRow("Versjon", BuildConfigInfo.versionName(context))
-                }
-
-                // ---- Siste krasj (core/util/CrashLog.kt): bare når appen har krasjet. Ingenting sendes av seg selv.
-                crashReport?.let { report ->
-                    FormSection("Siste krasj", footer = "Rapporten sendes ikke av seg selv. Del den hvis du vil melde feilen.") {
-                        FormNoteRow(report.lineSequence().take(4).joinToString("\n"))
-                        FormButtonRow("Del krasjrapport", {
-                            val send = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, "Skjold Media – krasjrapport")
-                                putExtra(Intent.EXTRA_TEXT, report)
-                            }
-                            runCatching { context.startActivity(Intent.createChooser(send, null)) }
+                            imageCacheSize = 0L
                         })
-                        FormButtonRow("Slett krasjrapport", {
-                            no.skjold.core.util.CrashLog.clear()
-                            crashReport = null
-                        }, destructive = true)
+                        // «Hva er nytt»: alle nyhetene igjen, også de som er sett (ui/Nyheter.kt)
+                        FormButtonRow("Hva er nytt", { showNyheter = true })
+                        FormValueRow("Versjon", BuildConfigInfo.versionName(context))
+                    }
+
+                    // ---- Siste krasj (core/util/CrashLog.kt): bare når appen har krasjet. Ingenting sendes av seg selv.
+                    crashReport?.let { report ->
+                        FormSection("Siste krasj", footer = "Rapporten sendes ikke av seg selv. Del den hvis du vil melde feilen.") {
+                            FormNoteRow(report.lineSequence().take(4).joinToString("\n"))
+                            FormButtonRow("Del krasjrapport", {
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "Skjold Media – krasjrapport")
+                                    putExtra(Intent.EXTRA_TEXT, report)
+                                }
+                                runCatching { context.startActivity(Intent.createChooser(send, null)) }
+                            })
+                            FormButtonRow("Slett krasjrapport", {
+                                no.skjold.core.util.CrashLog.clear()
+                                crashReport = null
+                            }, destructive = true)
+                        }
                     }
                 }
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
     }
 
     if (confirmLogout) {
