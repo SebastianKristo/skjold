@@ -46,3 +46,11 @@ test('Gamle adresser flyttes uten å videresende POST eller spørringsdata', asy
   assert.equal((await b.request('/finans/api/test')).status,404);
   assert.equal((await b.request('/api/kalender/events')).status,200);
 });
+test('Kalender slipper gjennom oppstartsdata uten å åpne resten av Lab', async()=>{
+  const a = new Hono();
+  a.use('*',tjenesteRuter('kalender'));
+  a.get('*',c=>c.text('ok'));
+  for(const path of ['/api/state','/api/ui','/api/auth/skjold/start','/api/auth/skjold/callback'])
+    assert.equal((await a.request(path)).status,200);
+  assert.equal((await a.request('/api/states')).status,404);
+});

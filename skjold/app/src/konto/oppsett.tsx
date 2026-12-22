@@ -126,8 +126,16 @@ export function KontoOppsett() {
           <p>Hvis Bridge allerede kjører, gå til sertifikatkontrollen. Ellers kopierer du kommandoen til terminalen.</p>
           <Kode verdi="docker exec -it skjold-protonmail bash /protonmail/entrypoint.sh init" />
         </> : <Kode verdi="docker compose --profile mail run --rm protonmail-bridge init" />}
-        <p>Skriv <b>login</b> i Bridge. Skriv inn Proton-adressen, passordet og eventuell engangskode der. Hold passord og koder utenfor Cloud. Skriv <b>info</b> når du er innlogget.</p>
-        <p>Noter IMAP-brukernavn og passord fra <b>info</b> privat. Det er Bridge som lager passordet. Leseren bruker protonmail-bridge på port 143 med STARTTLS i det private Docker-nettet.</p>
+        <h4>Hva ser du i terminalen?</h4>
+        <p>Start på linjen som passer, og trykk Enter etter hvert svar. Ser du <code>root@…</code>, må du først starte Bridge med kommandoen over.</p>
+        <ol>
+          <li><b>&gt;&gt;&gt;</b> før innlogging – skriv <code>login</code>.</li>
+          <li><b>Username</b> – skriv e-postadressen du bruker på mail.proton.me. Du finner den i profilmenyen i Proton Mail.</li>
+          <li><b>Password</b> – skriv det vanlige Proton-passordet. Det er normalt at ingenting vises mens du skriver.</li>
+          <li><b>2FA</b> – hvis du blir spurt, skriv engangskoden fra kodeappen din.</li>
+          <li><b>&gt;&gt;&gt;</b> etter innlogging – skriv <code>info</code>. Ta vare på <b>Username</b> og <b>Password</b> under IMAP i passordbehandleren din.</li>
+        </ol>
+        <p>Bridge lager dette siste passordet for e-postleseren. Oppgi det bare i leserens lokale oppsett. Hold passord, engangskoder og bilder av terminalen utenfor chat og Cloud.</p>
         <p>Etter vellykket innlogging skriver du <b>exit</b>. Start deretter Bridge i bakgrunnen med denne kommandoen.</p>
         <Kode verdi={unraid ? 'docker exec skjold-protonmail touch /root/.skjold-klar' : 'docker compose --profile mail up -d protonmail-bridge'} />
         <details><summary>Kontroller sertifikatet i Bridge</summary><p>Kjør denne kommandoen i en betrodd terminal på serveren. Sammenlign hele SHA-256-fingeravtrykket med det leseren viser. Ved avvik må du stoppe og undersøke årsaken.</p>

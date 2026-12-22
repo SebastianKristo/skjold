@@ -195,7 +195,18 @@ app.get('/', async (c) => {
   const u = sessionUser(c); return u ? html(c, withTheme(await page('app.html'), u)) : c.redirect('/login');
 });
 // /login viser førstegangsoppsettet når det ikke finnes noen brukere (login.js spør /api/setup/status).
-app.get('/login', async (c) => sessionUser(c) ? c.redirect('/') : html(c, await page('login.html')));
+app.get('/login', async (c) => {
+  if (sessionUser(c)) return c.redirect('/');
+  if (rolle && !needsSetup() && c.req.query('skjold') !== '1' && c.req.query('lokal') !== '1') {
+    const { skjoldInnloggingMulig } = await import('./cloud/kobling.js');
+    if (skjoldInnloggingMulig()) {
+      const sti = '/' + rolle + '/';
+      const neste = c.req.query('next') || sti;
+      return c.redirect('/api/auth/skjold/start?next=' + encodeURIComponent(neste.startsWith(sti) ? neste : sti));
+    }
+  }
+  return html(c, await page('login.html'));
+});
 app.get('/oppdater/:app', async c => {
   const appId = c.req.param('app');
   if (!/^[a-z-]{3,16}$/.test(appId)) return c.notFound();
@@ -246,7 +257,7 @@ app.get('/verksted/sok', async (c) => {
 app.get('/finans', (c) => c.redirect('/finans/'));
 // Mobil uten innlogging får appskallet, som viser sin egen Papir-innlogging (mobile-gate.js). Desktop og en tom server går til /login.
 const MOBILE_UA = /iPhone|iPad|iPod|Android|Mobile/i;
-app.get('/finans/', async (c) => (sessionUser(c) || (!needsSetup() && MOBILE_UA.test(c.req.header('user-agent') ?? '')))
+app.get('/finans/', async (c) => (sessionUser(c) || (!rolle && !needsSetup() && MOBILE_UA.test(c.req.header('user-agent') ?? '')))
   ? html(c, await page('finans/index.html')) : c.redirect('/login?next=/finans/'));
 app.get('/finans/manifest.webmanifest', async (c) => c.body(await page('finans/manifest.webmanifest'), 200, { 'Content-Type': 'application/manifest+json' }));
 // Prompt 51 (FIN51): Planlegging (sparemål, kalender, skatt, priser, abonnementsjeger) som egen side for PWA/mobil; desktop viser den i FinansHub.
