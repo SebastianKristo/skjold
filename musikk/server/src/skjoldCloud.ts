@@ -817,6 +817,7 @@ export class SkjoldCloud {
       // Barneprofiler (familiekontoen) blir aldri administrator her.
       const role: Role = owner || (!m.barn && /^(owner|admin|eier)$/i.test(m.role ?? '')) ? 'admin' : 'user';
       u = this.db.createUser({ username, displayName: m.name, email: m.email, passwordHash: hashPassword(randomBytes(24).toString('base64url')), role });
+      this.db.setSetting('musicChoice.' + u.id, 'new');
     }
     if (u.skjold_sub !== m.sub) this.db.setUserSub(u.id, m.sub);
     if (owner && u.role !== 'admin') this.db.updateUser(u.id, { role: 'admin' });

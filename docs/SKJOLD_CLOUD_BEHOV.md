@@ -73,6 +73,18 @@ Se også [selvhosting og kontosøknader](SELVHOSTING.md) og [Logg inn med Skjold
 - **Svar fra Cloud** Egne servere med stabil ID og HTTPS-adresse vises i kontoøkten på web. Mobil bruker fortsatt manuell adresse. [Oppsett og API](FINANSPOST.md)
 - **Testresultat per app** Avventer
 
+### musikk-20261222-standardbibliotek – Familiens bibliotek ved første innlogging
+
+- **Status** Ny
+- **App og plattform** Skjold Musikk på iOS, iPadOS, Android og nett
+- **Dato og prioritet** 2026-12-22, kan vente. Administratoren kan velge standard i Musikk.
+- **Behov** La familiens administrator velge et delt bibliotek i Cloud som nye medlemmer får når de hopper over oppsettet.
+- **Ønsket støtte fra Cloud** Knytt en valgfri, stabil bibliotek-ID til familiens Musikk-server og lever den til den aktuelle serveren gjennom den autentiserte koblingen. Bare administrator skal kunne endre valget. Musikk kontrollerer tilgangen lokalt. Cloud trenger ingen adresser eller innlogging til musikkildene.
+- **Test** Sjekk to familier og to servere. Privat, ukjent eller utilgjengelig kilde skal aldri gi ny tilgang. Et personlig valg skal overstyre standarden. Eldre Cloud skal fortsatt fungere.
+- **Lenker** [Førstegangsoppsett](../musikk/server/src/musikkOppsett.ts) og [bibliotekvalg](../musikk/server/src/library.ts)
+- **Svar fra Cloud** Avventer
+- **Testresultat per app** Lokal standard og tilgangskontroll er testet i Musikk. Avventer Cloud.
+
 ## Ferdige saker
 
 <!-- Behold saks-ID, svar, lenker og testresultater. -->

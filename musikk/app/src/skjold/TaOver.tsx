@@ -1,10 +1,10 @@
+import { åpneSpiller } from '../nav';
 import { DraArk } from './DraArk';
 import { enhetUrl, type EnhetStatus } from './logikk';
 import { lanId } from '../cast/lanLogikk';
 import { useState } from 'react';
 import { Image, Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
 import { Pressable } from '../components/Trykk';
 import { Cover, T, IconButton } from '../components/ui';
 import { player } from '../player';
@@ -38,7 +38,7 @@ export function TaOver({ enhet, tittel, artist, tid, coverId, omslag, farge }: {
     try {
       await player.taOver(enhet, flytt);
       settVis(false);
-      router.push('/player');
+      åpneSpiller();
     } catch (e) {
       settFeil(e instanceof Error ? e.message : 'Kunne ikke hente spillekøen.');
     } finally { settVenter(false); }

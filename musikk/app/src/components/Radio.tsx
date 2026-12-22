@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
 import { Pressable } from './Trykk';
 import { Icon } from './Icon';
 import { showMenu, type MenuAction } from './Menu';
@@ -11,7 +10,7 @@ import { api } from '../api';
 import { useDebounced, useQuery } from '../hooks';
 import { kanalForkortelse, playRadio, useRadioNa, velgRom } from '../radio';
 import { toast } from '../toast';
-import { go } from '../nav';
+import { go, åpneSpiller } from '../nav';
 import { colors, fonts, placeholderColor } from '../theme';
 import type { RadioFavoritt, RadioKanal } from '../radioTypes';
 
@@ -52,7 +51,7 @@ const undertekst = (k: RadioKanal) =>
 /** Spill kanalen og åpne spilleren. */
 export function spillOgVis(k: RadioKanal) {
   playRadio(k);
-  router.push('/player');
+  åpneSpiller();
 }
 
 /** Menyen for en kanal: spill, velg rom, favoritt 1–4 og slett (egne kanaler). */

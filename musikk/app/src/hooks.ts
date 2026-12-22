@@ -45,7 +45,7 @@ export function useQuery<T>(fn: () => Promise<T>, deps: unknown[], enabled = tru
 export function useAuth() {
   return useSyncExternalStore(
     (fn) => api.subscribe(fn),
-    () => `${api.ready}|${api.loggedIn}|${api.serverUrl}`,
+    () => `${api.ready}|${api.loggedIn}|${api.serverUrl}|${api.user?.id}|${api.user?.skjold_session}`,
   );
 }
 

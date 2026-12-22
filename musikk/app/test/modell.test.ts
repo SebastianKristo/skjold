@@ -49,3 +49,24 @@ test('Argon gjenkjennes på produsent eller navn', () => {
   assert.equal(spillerModell('dlna', undefined, 'ARGON-stue'), 'argon');
   assert.equal(spillerModell('dlna', undefined, 'Argonaut'), 'hoyttaler');
 });
+
+import { grupper, merke } from '../src/skjold/modell.ts';
+
+test('broer viser produktbildet for enheten og beholder riktig styringsvei', () => {
+  const liste = [
+    { kind: 'squeezebox', model: 'squeezelite', name: 'AirPort Express – loft' },
+    { kind: 'chromecast', model: 'Google Nest Hub', name: 'Kjøkken' },
+    { kind: 'dlna', model: 'Chromecast with Google TV', name: 'Stue' },
+    { kind: 'squeezebox', model: 'baby', name: 'Bad' },
+    { kind: 'dlna', model: 'Argon Audio', name: 'Rom' },
+    { kind: 'dlna', model: 'Sonos SYMFONISK Table lamp', name: 'Rom' },
+    { kind: 'dlna', model: 'R-N602', name: 'Rom' },
+  ];
+  assert.deepEqual(liste.map(o => spillerModell(o.kind, o.model, o.name)), ['airport','nestHub','castTV','sbRadio','argon','symfoniskLampe','rn602']);
+  assert.deepEqual(grupper(liste, true).map(([n, a]) => [n, a.length]), [['Squeezebox',1],['Argon',1],['Google',2],['Apple',1],['Sonos',1],['Yamaha',1]]);
+  assert.deepEqual(grupper(liste, false).map(([n, a]) => [n, a.length]), [['Lyrion',2],['UPnP / DLNA',4],['Google Cast',1]]);
+  assert.equal(merke({ kind: 'dlna', name: 'Kjøkken' }), 'Andre');
+  assert.equal(spillerModell('dlna', 'AirPort10,115'), 'airport');
+  assert.equal(spillerModell('chromecast', 'Chromecast Audio'), 'castAudio');
+  assert.equal(spillerModell('chromecast', 'Chromecast'), 'cast');
+});

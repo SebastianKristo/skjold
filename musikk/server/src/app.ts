@@ -1,3 +1,4 @@
+import { setupRoutes } from './musikkOppsett.js';
 import { SkjoldGodkjenn, GodkjennFeil, GODKJENN_SCOPE, type SkjoldTokens } from './godkjenn.js';
 import type { ClusterStatus } from './cluster/agent.js';
 import { statusside, vilHaHtml } from './statusside.js';
@@ -1108,6 +1109,12 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     if (!target) throw new HttpError(404, 'Fant ikke brukeren');
     if (target.id === me(req).id) throw new HttpError(400, 'Du kan ikke slette deg selv');
     if (target.role === 'admin' && db.countAdmins() <= 1) throw new HttpError(400, 'Det må finnes minst én admin');
+    for (const source of db.listSources()) {
+      if (db.getSetting('musicOwner.' + source.id) !== String(id)) continue;
+      db.deleteSource(source.id);
+      db.setSetting('musicOwner.' + source.id, '');
+    }
+    library.reload();
     db.deleteUser(id);
     reply.status(204).send();
   });
@@ -1178,12 +1185,14 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     return reply.send(Readable.fromWeb(res.body as import('node:stream/web').ReadableStream));
   });
 
+  setupRoutes(app, db, library);
   // ---------- kilder ----------
   const publicSource = (s: SourceConfig) => ({
     id: s.id, kind: s.kind, name: s.name, url: s.url, username: s.username ?? null,
     hasPassword: Boolean(s.password), hasToken: Boolean(s.token), enabled: s.enabled, priority: s.priority,
     /** Brukerne som har tilgang (tom liste = alle). */
     users: library.sourceUsers()[s.id] ?? [],
+    personal: Boolean(db.getSetting('musicOwner.' + s.id)),
   });
   const setSourceUsers = (id: string, users: unknown) => {
     if (!Array.isArray(users)) return;
@@ -1252,6 +1261,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const current = db.getSource(id);
     if (!current) throw new HttpError(404, 'Fant ikke kilden');
     const b = (req.body ?? {}) as Partial<SourceConfig> & { clearPassword?: boolean; clearToken?: boolean };
+    if (db.getSetting('musicOwner.' + id) && Object.keys(b).some(k => k !== 'enabled'))
+      throw new HttpError(403, 'Bare eieren kan endre en personlig tilkobling via Konto.');
     const next: SourceConfig = {
       ...current,
       ...(b.name !== undefined ? { name: b.name } : {}),

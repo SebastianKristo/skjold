@@ -5,6 +5,8 @@ import { colors } from '../theme';
 // Egne strek-ikoner (24×24), samme stil som i designet.
 
 const STROKE: Record<string, string> = {
+  cast: 'M3 8V5h18v14h-7M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4M3 20h.01',
+  sliders: 'M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
   home: 'M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z',
   flag: 'M5 21V4M5 4h12l-2.5 4 2.5 4H5',
   sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',

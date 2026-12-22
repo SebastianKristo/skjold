@@ -44,6 +44,7 @@ function qualityScore(t: Track): number {
 }
 
 export class Library {
+  private owners = new Map<string, number>();
   private sources = new Map<string, MediaSource>();
 
   constructor(private db: Db) {
@@ -52,7 +53,12 @@ export class Library {
 
   reload(): void {
     this.sources.clear();
-    for (const c of this.db.listSources()) this.sources.set(c.id, createSource(c));
+    this.owners.clear();
+    for (const c of this.db.listSources()) {
+      this.sources.set(c.id, createSource(c));
+      const owner = this.db.getSetting('musicOwner.' + c.id);
+      if (owner) this.owners.set(c.id, Number(owner));
+    }
   }
 
   get preference(): DuplicatePreference {
@@ -60,12 +66,16 @@ export class Library {
   }
 
   enabled(): MediaSource[] {
-    return [...this.sources.values()].filter((s) => s.config.enabled);
+    // Felles søk og bakgrunnsjobber (bl.a. synk av spillelister) bruker aldri private kontoer.
+    return [...this.sources.values()].filter((s) => s.config.enabled && !this.owners.has(s.config.id));
   }
 
   /** Hvilke brukere som har tilgang til hver kilde (tom/mangler = alle). Lagres i innstillingene. */
   sourceUsers(): Record<string, number[]> {
-    try { return JSON.parse(this.db.getSetting('sourceUsers') ?? '{}'); } catch { return {}; }
+    let access: Record<string, number[]> = {};
+    try { access = JSON.parse(this.db.getSetting('sourceUsers') ?? '{}') ?? {}; } catch { /* behold private eiere */ }
+    for (const [id, owner] of this.owners) access[id] = [owner];
+    return access;
   }
 
   /**
@@ -75,9 +85,13 @@ export class Library {
   forUser(userId: number): Library {
     const access = this.sourceUsers();
     const allowed = (id: string) => !access[id]?.length || access[id].includes(userId);
-    if ([...this.sources.keys()].every(allowed)) return this;
+    const choice = this.db.getSetting('musicChoice.' + userId);
+    const standard = choice === 'new' || choice === 'standard';
+    const preferred = standard ? this.db.getSetting('musicDefault') : choice;
+    const focus = preferred && allowed(preferred) && this.sources.get(preferred)?.config.enabled ? preferred : undefined;
+    if (!focus && !this.owners.size && [...this.sources.keys()].every(allowed)) return this;
     const view = Object.create(this) as Library;
-    view.enabled = () => this.enabled().filter((s) => allowed(s.config.id));
+    view.enabled = () => [...this.sources.values()].filter((s) => s.config.enabled && allowed(s.config.id) && (!focus || s.config.id === focus));
     // Også direkte oppslag (album, artist, strøm …) med en id fra en kilde brukeren ikke har tilgang til: 404.
     view.source = (sourceId: string) => {
       if (!allowed(sourceId)) throw new HttpError(404, `Kilden «${sourceId}» finnes ikke`);

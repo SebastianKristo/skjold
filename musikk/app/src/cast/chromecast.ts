@@ -10,3 +10,6 @@ export const chromecast = {
   showDialog: () => undefined,
   disconnect: async () => undefined,
 };
+
+export function finnCast(_oppdater: (liste: import('../types').Output[]) => void): (() => void) | undefined { return undefined; }
+export async function velgCast(_id: string) { chromecast.showDialog(); }

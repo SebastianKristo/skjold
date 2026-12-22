@@ -1,3 +1,4 @@
+import { åpneSpiller } from '../nav';
 import { rullAktivFane } from '../faneTopp';
 import { SveipbarMini } from './SveipbarMini';
 import { FJAER, NATIVE, reduceMotion, useReduceMotion } from '../motion';
@@ -298,13 +299,13 @@ function M3MiniPlayer() {
   const st = usePlayer();
   const t = st.queue[st.index];
   // Trykk på tom plass i kortet (ved kantene og mellom knappene) åpner spilleren, som et trykk på sangen.
-  const tomrom = useTomromTrykk(() => router.push('/player'), 'Åpne spilleren');
+  const tomrom = useTomromTrykk(() => åpneSpiller(), 'Åpne spilleren');
   if (!t) return null;
   const progress = st.durationSec ? Math.max(0, Math.min(1, st.positionSec / st.durationSec)) : 0;
   return (
     <SveipbarMini key={t.id} style={[flytendeBredde, { marginBottom: 10 }]}>{avbryt => (
       <View {...tomrom} style={s.m3Mini}>
-        <Pressable style={s.miniMain} onPress={avbryt ?? (() => router.push('/player'))} accessibilityRole="button" accessibilityLabel={avbryt ? 'Avbryt fjerning' : `Åpne spiller: ${t.title}`}>
+        <Pressable style={s.miniMain} onPress={avbryt ?? (() => åpneSpiller())} accessibilityRole="button" accessibilityLabel={avbryt ? 'Avbryt fjerning' : `Åpne spiller: ${t.title}`}>
           <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={48} rounded={15} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <T weight="bold" size={15} numberOfLines={1}>{t.title}</T>
@@ -578,14 +579,14 @@ export function MiniPlayer({ wide }: { wide?: boolean }) {
   const st = usePlayer();
   const t = st.queue[st.index];
   // Trykk på tom plass i linja (ved kantene og mellom knappene) åpner spilleren, som et trykk på sangen.
-  const tomrom = useTomromTrykk(() => router.push('/player'), 'Åpne spilleren');
+  const tomrom = useTomromTrykk(() => åpneSpiller(), 'Åpne spilleren');
   if (!t) return null;
   const progress = st.durationSec ? Math.min(1, st.positionSec / st.durationSec) : 0;
   if (!wide) {
     return (
       <Glass radius={MINI_H / 2} interactive style={s.miniGlass}>
         <View {...tomrom} style={s.miniRad}>
-        <Pressable style={s.miniMain} onPress={() => router.push('/player')} accessibilityRole="button" accessibilityLabel={`Åpne spiller: ${t.title}`}>
+        <Pressable style={s.miniMain} onPress={() => åpneSpiller()} accessibilityRole="button" accessibilityLabel={`Åpne spiller: ${t.title}`}>
           <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={42} rounded={21} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <T weight="semibold" size={14} numberOfLines={1}>{t.title}</T>
@@ -604,7 +605,7 @@ export function MiniPlayer({ wide }: { wide?: boolean }) {
   return (
     <View style={s.miniWideWrap}>
       <BlurView {...tomrom} intensity={40} tint="dark" style={[s.mini, { maxWidth: 640, alignSelf: 'center', width: '100%' }]}>
-        <Pressable style={s.miniMain} onPress={() => router.push('/player')} accessibilityRole="button" accessibilityLabel={`Åpne spiller: ${t.title}`}>
+        <Pressable style={s.miniMain} onPress={() => åpneSpiller()} accessibilityRole="button" accessibilityLabel={`Åpne spiller: ${t.title}`}>
           <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={44} rounded={8} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <T weight="semibold" size={14} numberOfLines={1}>{t.title}</T>

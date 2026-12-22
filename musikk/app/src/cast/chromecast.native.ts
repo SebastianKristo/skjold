@@ -99,3 +99,25 @@ export const chromecast = {
   /** Systemets Cast-dialog: velg Chromecast, Google Nest-høyttaler eller TV. */
   showDialog: () => void CastContext.showCastDialog().catch(() => undefined),
 };
+
+// Oppdagelse er adskilt fra økten. Bare et aktivt valg skal flytte avspillingen.
+export function finnCast(oppdater: (liste: import('../types').Output[]) => void) {
+  if (!CHROMECAST) return;
+  const dm = CastContext.getDiscoveryManager();
+  let ferdig = false;
+  let endret = false;
+  const vis = (enheter: import('react-native-google-cast').Device[]) => {
+    if (!ferdig) oppdater(enheter.filter(d => d.deviceId).map(d => ({
+      id: 'cast:' + d.deviceId, kind: 'chromecast', name: d.friendlyName || d.modelName || 'Chromecast',
+      model: d.modelName || 'Google Cast', connected: true, playing: false, lan: true,
+    })));
+  };
+  void dm.startDiscovery().catch(() => {});
+  const sub = dm.onDevicesUpdated(liste => { endret = true; vis(liste); });
+  void dm.getDevices().then(liste => { if (!endret) vis(liste); }).catch(() => {});
+  return () => { ferdig = true; sub.remove(); };
+}
+
+export async function velgCast(id: string) {
+  if (!await CastContext.getSessionManager().startSession(id.slice('cast:'.length))) chromecast.showDialog();
+}

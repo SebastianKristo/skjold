@@ -320,6 +320,7 @@ export interface HomeResponse {
 export type SourceKind = 'navidrome' | 'jellyfin' | 'plex';
 
 export interface SourceInfo {
+  personal?: boolean;
   id: string;
   kind: SourceKind;
   name: string;

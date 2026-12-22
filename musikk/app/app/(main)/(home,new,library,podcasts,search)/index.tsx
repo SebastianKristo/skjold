@@ -36,7 +36,8 @@ import { episodeTrack } from '../../../src/podcast';
 type Filter = 'alt' | 'nye' | 'mest' | 'tilfeldig';
 
 export default function Home() {
-  const home = useQuery(() => api.home(), []);
+  const bibliotekVersjon = useLibraryVersion();
+  const home = useQuery(() => api.home(), [bibliotekVersjon]);
   const [filter, setFilter] = useState<Filter>('alt');
   const wide = useIsWide();
   const dlCount = useOffline().usage().count;
@@ -80,7 +81,7 @@ export default function Home() {
     setWidgetRecent(d.jumpBackIn.map((a) => ({ kind: 'album', id: a.id, title: a.title, subtitle: a.artist, cover: a.coverId ?? undefined })));
   }, [d?.jumpBackIn]);
   // «Din spilleliste» på Hjem: den du velger (husket), ellers den første.
-  const bibliotekVersjon = useLibraryVersion();
+
   const lists = useQuery(() => api.playlists().catch(() => null), [bibliotekVersjon]);
   const [listId, setListId] = useState<string | null>(null);
   useEffect(() => { getItem('klang.homePlaylist').then((v) => v && setListId(v)); }, []);
