@@ -131,30 +131,47 @@ async function openversePhoto(name, fetcher, signal, load) {
   return null;
 }
 
-export async function findPublicImage(user, request, { fetcher = safeFetch73, signal, search, get, load = loadPublicImage } = {}) {
+async function photographerHits({ motif, multiple }, { fetcher = safeFetch73, signal, search, get, load = loadPublicImage }) {
+  const stop = new AbortController();
+  const limit = AbortSignal.any([stop.signal, AbortSignal.timeout(12000), ...(signal ? [signal] : [])]);
+  const checked = async candidate => {
+    const hit = await candidate;
+    return hit && await load(hit, limit) ? hit : null;
+  };
+  const sources = [
+    searchPhotoPages(motif, { signal: limit, search, get, load }),
+    checked(pressPhoto(motif, fetcher, limit)),
+    commonsPhoto(motif, fetcher, limit, load),
+    openversePhoto(motif, fetcher, limit, load)
+  ];
+  try {
+    if (multiple) {
+      const hits = [];
+      for (const result of await Promise.allSettled(sources)) {
+        const hit = result.status === 'fulfilled' && result.value;
+        if (hit && !hits.some(h => h.image === hit.image || h.url === hit.url)) hits.push(hit);
+      }
+      return hits.slice(0, 3);
+    }
+    return [await Promise.any(sources.map(async task => {
+      const hit = await task;
+      if (!hit) throw new Error('Ingen treff');
+      return hit;
+    }))];
+  } catch { return []; }
+  finally { stop.abort(); }
+}
+
+export async function findPublicImages(user, request, options = {}) {
+  if (request.photographer) return photographerHits(request, options);
+  const hit = await findPublicImage(user, request, options);
+  return hit && (!hit.logo || await loadPublicImage(hit, options.signal)) ? [hit] : [];
+}
+
+export async function findPublicImage(user, request, options = {}) {
+  if (request.photographer) return (await photographerHits({ ...request, multiple: false }, options))[0] ?? null;
+  const { fetcher = safeFetch73, signal, load = loadPublicImage } = options;
   const { motif, logo } = request;
-  if (request.photographer) {
-    const stop = new AbortController();
-    const limit = AbortSignal.any([stop.signal, AbortSignal.timeout(12000), ...(signal ? [signal] : [])]);
-    const checked = async candidate => {
-      const hit = await candidate;
-      return hit && await load(hit, limit) ? hit : null;
-    };
-    const sources = [
-      searchPhotoPages(motif, { signal: limit, search, get, load }),
-      checked(pressPhoto(motif, fetcher, limit)),
-      commonsPhoto(motif, fetcher, limit, load),
-      openversePhoto(motif, fetcher, limit, load)
-    ];
-    try {
-      return await Promise.any(sources.map(async task => {
-        const hit = await task;
-        if (!hit) throw new Error('Ingen treff');
-        return hit;
-      }));
-    } catch { return null; }
-    finally { stop.abort(); }
-  }
   if (logo) {
     const hit = logoHit(motif);
     if (hit) return hit;

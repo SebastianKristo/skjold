@@ -871,3 +871,44 @@ test('Openverse prøver originalen først og lagrer bare den fungerende variante
     assert.equal(hit.image, seen.at(-1));
   }
 });
+
+test('Chat søker på «noen bilder» og viser bare krediterte bilder i egen samtale', async t => {
+  const { _setNet73 } = await import('../server/nyheter/saved.js');
+  const { sourceCards } = await import('../public/js/glimt-kilder.js');
+  const calls = [];
+  _setNet73({ resolve: async () => ['8.8.8.8'], fetch: async url => {
+    calls.push(url);
+    const host = new URL(url).hostname;
+    if (host === 'commons.wikimedia.org') return Response.json({ query: { pages: [{
+      title: 'File:Test78.jpg', imageinfo: [{ url: 'https://upload.wikimedia.org/test78.jpg', extmetadata: { Artist: { value: 'Arild Kristo' } } }]
+    }] } });
+    if (host === 'api.openverse.org') return Response.json({ results: [
+      { creator: 'Arild Kristo', url: 'https://avis.example/test78.jpg', foreign_landing_url: 'https://avis.example/artikkel' }
+    ] });
+    if (url.endsWith('/test78.jpg')) return new Response(Buffer.from([255,216,255,224,host.length]), { headers: { 'content-type': 'image/jpeg' } });
+    return new Response(null, { status: 404 });
+  } });
+  t.after(() => _setNet73(null));
+  const ask = async (content, chatId, webSearch = 'auto') => {
+    const r = await PR('/api/chat/send', 'POST', { chatId, model: 'qwen3:8b', webSearch, messages: [{ role: 'user', content }] });
+    return r.text.split('\n').filter(x => x.startsWith('data:')).map(x => JSON.parse(x.slice(5))).find(x => x.engine === 'image-search');
+  };
+  const prev = await ask('Vis meg logoen til Rema 1000');
+  const exact = 'vis meg noen bilder arild kristo har tatt';
+  for (const q of [exact, 'Kan du vise meg noen bilder som Arild Kristo har tatt?']) {
+    const done = await ask(q, prev.chatId);
+    assert.equal(done?.web.query.toLowerCase(), 'arild kristo');
+    const html = sourceCards(done.facts, done.chatId, String);
+    assert.equal((html.match(/<img /g) ?? []).length, 2);
+    assert.doesNotMatch(html, /Rema/i);
+    for (const h of done.web.hits) {
+      const path = '/api/chat/chats/' + done.chatId + '/preview/' + h.preview;
+      assert.equal((await PR(path)).status, 200);
+      assert.equal((await O(path)).status, 404);
+    }
+  }
+  calls.length = 0;
+  assert.equal(await ask(exact, null, false), undefined);
+  assert.equal(await ask('Kan du vise meg noen bilder min kollega har tatt?'), undefined);
+  assert.deepEqual(calls, []);
+});

@@ -2,16 +2,18 @@ import { pageCss } from './lib/page-css.js';
 
 export function sourceCards(facts, chatId, esc) {
   const hits = facts.flatMap(f => f.tool === 'web' && Array.isArray(f.values?.hits) ? f.values.hits : []);
-  const direct = hits.find(h => h.direct && /^[a-f0-9]{32}$/.test(h.preview));
-  if (direct && chatId) {
+  const photos = hits.filter(h => h.direct && /^[a-f0-9]{32}$/.test(h.preview));
+  const figures = [];
+  if (chatId) for (const direct of photos.slice(0, 3)) {
     const src = '/api/chat/chats/' + encodeURIComponent(chatId) + '/preview/' + direct.preview;
     let href;
     try { const u = new URL(direct.url); if (u.protocol === 'https:' && !u.username && !u.password) href = u.href; } catch { /* Ugyldig kilde. */ }
     if (href) {
       pageCss('glimt-kilder');
-      return `<figure class="gk-direct" data-no-i18n><button type="button" class="gk-photo" aria-label="Forstørr ${esc(direct.title)}"><img src="${src}" alt="${esc(direct.title)}" decoding="async"></button><a href="${esc(href)}" target="_blank" rel="noopener noreferrer">Kilde · ${esc(direct.source || 'Bilde')} ↗</a></figure>`;
+      figures.push(`<figure class="gk-direct" data-no-i18n><button type="button" class="gk-photo" aria-label="Forstørr ${esc(direct.title)}"><img src="${src}" alt="${esc(direct.title)}" decoding="async"></button><a href="${esc(href)}" target="_blank" rel="noopener noreferrer">Kilde · ${esc(direct.source || 'Bilde')} ↗</a></figure>`);
     }
   }
+  if (figures.length) return figures.join('');
   const seen = new Set();
   const cards = [];
   let count = 0;
