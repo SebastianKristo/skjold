@@ -55,7 +55,7 @@ enum KalLinks {
         switch host {
         case "login":
             s.bootstrap()
-            if !s.loggedIn { _ = s.adoptHomelab() }
+            // Bare den innebygde Kalenderen overtar en Lab-økt i bootstrap().
         case "dag", "day":
             let d: String = parts.first ?? q("date") ?? KalD.todayKey()
             s.view = "dag"

@@ -34,6 +34,7 @@ struct KalPending41: Codable {
     var verifier: String
     var at: Double
     var base: String
+    var cloud: Bool? = nil
 }
 
 enum KalAuth41 {
@@ -90,11 +91,11 @@ enum KalAuth41 {
     /// Prompt 44: «Åpne Homelab igjen» lagde en ny state hver gang – godkjente man den første forespørselen som allerede
     /// lå i Homelab, passet svaret ikke («state») og innloggingen feilet. Nå gjenbrukes en fersk forespørsel (< 5 min),
     /// og de tre siste huskes, så svaret på hvilken som helst av dem godtas.
-    static func begin(base: String) -> KalPending41 {
+    static func begin(base: String, cloud: Bool = false) -> KalPending41 {
         let now: Double = Date().timeIntervalSince1970
         var list: [KalPending41] = pendingList().filter { (p: KalPending41) -> Bool in now - p.at < 900 }
-        if let last = list.last, now - last.at < 300, last.base == base { return last }
-        let p: KalPending41 = KalPending41(state: random(18), verifier: random(32), at: now, base: base)
+        if !cloud, let last = list.last, last.cloud != true, now - last.at < 300, last.base == base { return last }
+        let p: KalPending41 = KalPending41(state: random(18), verifier: random(32), at: now, base: base, cloud: cloud)
         list.append(p)
         if list.count > 3 { list = Array(list.suffix(3)) }
         savePending(list)
@@ -243,10 +244,15 @@ enum KalAuth41 {
             clearPending()
             throw KalAuth41Error(message: "Innloggingen er utløpt. Prøv igjen.", status: -1)
         }
+        // Cloud-koden og PKCE-verifikatoren hører bare til serveren som startet innloggingen.
         var bases: [String] = []
-        if let server, server.hasPrefix("http://") || server.hasPrefix("https://") { bases.append(trim(server)) }
-        if !p.base.isEmpty && !bases.contains(p.base) { bases.append(p.base) }
-        for b in candidates() where !bases.contains(b) { bases.append(b) }
+        if p.cloud == true {
+            bases = [p.base]
+        } else {
+            if let server, server.hasPrefix("http://") || server.hasPrefix("https://") { bases.append(trim(server)) }
+            if !p.base.isEmpty && !bases.contains(p.base) { bases.append(p.base) }
+            for b in candidates() where !bases.contains(b) { bases.append(b) }
+        }
         // Prompt 44: eget enhetsnavn (ellers «iPhone» for alle, og innlogging på én enhet logget ut de andre).
         let body: [String: Any] = ["code": code, "code_verifier": p.verifier, "client": client, "redirect": redirect, "device": KalDev44.name]
         var last: KalAuth41Error = KalAuth41Error(message: "Får ikke kontakt med Skjoldlab", status: 0)
@@ -546,7 +552,7 @@ actor KalAuthGate44 {
         }
         // 2. Homelab-appen har skrevet et nytt Kalender-token i App Group-en (iOS).
         #if !os(macOS)
-        if let hl = KalGroup.homelabToken, hl != failed {
+        if KalGroup.via != "cloud", let hl = KalGroup.homelabToken, hl != failed {
             let hb: [String] = KalGroup.homelabBases.isEmpty ? bases : KalGroup.homelabBases
             if let base = await probe(hb, hl) {
                 store(KalSession41(token: hl, refresh: "", user: KalGroup.homelabUser, base: base), bases: hb)
@@ -555,8 +561,13 @@ actor KalAuthGate44 {
             if lastProbeNet { sawNet = true }
         }
         #endif
-        // 3. «Fortsett som»: kortlivet enhets-token fra Homelab på samme enhet.
-        if let d = KalShared41.device() {
+        // 3. Ikke erstatt en Cloud-økt med en annen konto fra Lab.
+        #if os(macOS)
+        let allowDevice = true
+        #else
+        let allowDevice = KalGroup.via != "cloud"
+        #endif
+        if allowDevice, let d = KalShared41.device() {
             do {
                 let n: KalSession41 = try await KalAuth41.deviceExchange(d)
                 store(n, bases: [n.base] + bases)
