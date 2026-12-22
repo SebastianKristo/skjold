@@ -36,7 +36,7 @@ export function tjenesteRuter(app = rolle, flyttet = adresser) {
 // Filtrer først etter vanlig tilgangskontroll. Innstillinger og lagrede data beholdes.
 export function labMeny(liste, flyttet = adresser) {
   if (!flyttet.kalender || !flyttet.finans) return liste;
-  const rekkefolge = ['oversikt', 'skjold', 'nyheter', 'media', 'bibel', 'sporing', 'gjoremal', 'kalender', 'finans'];
+  const rekkefolge = ['oversikt', 'skjold', 'nyheter', 'media', 'bibel', 'sporing', 'gjoremal', 'kalender', 'finans', 'chat'];
   const moduler = rekkefolge.map(id => liste.moduler.find(m => m.id === id)).filter(Boolean)
     .map(m => m.id === 'bibel' ? { ...m, rute: '#/bibel', aliaser: [] } : m);
   const toppmeny = moduler.map(m => m.id);
