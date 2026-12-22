@@ -87,6 +87,8 @@ export function TransactionHeader({
   setFolders,
   library,
   wrapSummary,
+  scrollY,
+  headerHeight,
   groups,
   setGroups,
   count,
@@ -98,6 +100,8 @@ export function TransactionHeader({
   glimt,
   checks,
 }: {
+  scrollY: SharedValue<number>;
+  headerHeight: number;
   folders: boolean;
   setFolders: (v: boolean) => void;
   library: (period: string, pick: () => void) => React.ReactNode;
@@ -178,7 +182,7 @@ export function TransactionHeader({
     search("");
     toggle(false);
   };
-  const { width: screenWidth, fontScale } = useWindowDimensions();
+  const { width: screenWidth, height: screenHeight, fontScale } = useWindowDimensions();
   const narrow =
     (pane ? screenWidth - pane.left - pane.gap - 70 : screenWidth - 42) <
     344 * fontScale;
@@ -234,6 +238,21 @@ export function TransactionHeader({
       }}
     />
   );
+  // Keep one native scroll view for pull-to-refresh, keyboard and momentum.
+  // The sheet covers the dates first. Past the switch only its contents move.
+  const [summaryHeight, measureSummary] = useState(0);
+  const pin = !pane && !folders;
+  const overlap = 28;
+  const travel = summaryHeight + 48 - overlap;
+  const pinnedHeader = useAnimatedStyle(() => ({
+    transform: [{translateY: pin ? scrollY.value : 0}],
+  }));
+  const sheetEdge = useAnimatedStyle(() => ({
+    transform: [{translateY: Math.max(0, scrollY.value - travel)}],
+  }));
+  const sheetBody = useAnimatedStyle(() => ({
+    transform: [{translateY: Math.min(0, travel - scrollY.value)}],
+  }));
   const split = pane && !folders ? pane : undefined;
   return (
     <View
@@ -243,12 +262,12 @@ export function TransactionHeader({
           : undefined
       }
     >
-      <View
-        style={
+      <Animated.View
+        style={[pinnedHeader,
           split
             ? { width: split.left, borderRadius: 26, overflow: "hidden" }
             : { marginHorizontal: -21 }
-        }
+        ]}
       >
         {wrapSummary(
           <View
@@ -364,7 +383,7 @@ export function TransactionHeader({
               />
             )}
             {!folders && (
-              <Animated.View entering={enter} style={{ gap: 15 }}>
+              <Animated.View entering={enter} onLayout={e => measureSummary(e.nativeEvent.layout.height)} style={{ gap: 15 }}>
                 <View style={{ gap: 5 }}>
                   <View style={s.between}>
                     <Button
@@ -568,7 +587,7 @@ export function TransactionHeader({
             )}
           </View>,
         )}
-      </View>
+      </Animated.View>
       {folders ? (
         <Animated.View key="folders" entering={enter} exiting={leave}>
           {library(allTime ? "" : key, () => showMonths(true))}
@@ -578,7 +597,7 @@ export function TransactionHeader({
           key="transactions"
           entering={enter}
           exiting={leave}
-          style={
+          style={[!pane && sheetEdge,
             pane
               ? {
                   flex: 1,
@@ -589,16 +608,23 @@ export function TransactionHeader({
                   borderRadius: 26,
                   gap: 14,
                 }
-              : { gap: 14 }
-          }
+              : {
+                  marginHorizontal: -21, marginTop: -overlap,
+                  backgroundColor: weekSheet(light),
+                  borderTopLeftRadius: 28, borderTopRightRadius: 28,
+                  overflow: "hidden",
+                  minHeight: Math.max(0, screenHeight - headerHeight + overlap + travel),
+                }
+          ]}
         >
+          <Animated.View style={[{gap:14},!pane && {paddingHorizontal:21},!pane && sheetBody]}>
           <View
             style={[
               s.pad,
               {
                 gap: 15,
                 paddingTop: 20,
-                marginTop: pane ? 0 : -28,
+                marginTop: 0,
                 marginHorizontal: pane ? 0 : -21,
                 paddingHorizontal: pane ? 0 : 21,
                 borderTopLeftRadius: 28,
@@ -743,6 +769,7 @@ export function TransactionHeader({
             ) : null}
           </View>
           {children}
+          </Animated.View>
         </Animated.View>
       )}
     </View>

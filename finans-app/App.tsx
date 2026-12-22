@@ -315,7 +315,9 @@ function Main() {
   }, [db.user, folder, account, screen]);
   const [refreshError, showRefreshError] = useState("");
   const pull = useSharedValue(0);
+  const posterScroll = useSharedValue(0);
   const followPull = useAnimatedScrollHandler((e) => {
+    if (screen === "Poster") posterScroll.value = Math.max(0, e.contentOffset.y);
     if (e.contentOffset.y < 0 || pull.value !== 0)
       pull.value = Math.max(0, -e.contentOffset.y);
   });
@@ -328,6 +330,7 @@ function Main() {
   useEffect(() => {
     pull.value = 0;
   }, [folder, screen, pull]);
+  React.useLayoutEffect(() => { posterScroll.value = 0; }, [screen, posterScroll]);
   function readLedger(value: string) {
     const stored = { ...settings, ...JSON.parse(value) };
     return {
@@ -2071,7 +2074,13 @@ function Main() {
                     <View style={{ gap: 14 }}>
                       <TransactionHeader
                         folders={showFolders}
-                        setFolders={setShowFolders}
+                        scrollY={posterScroll}
+                        headerHeight={posterMeasured}
+                        setFolders={next => {
+                          scroll.current?.scrollTo({y:0, animated:false});
+                          posterScroll.value = 0;
+                          setShowFolders(next);
+                        }}
                         library={(period,pick)=>receiptFolders({
                           entries:[...list,...checks], period,pick,
                           restricted:folder!==all || account!=="Alle kontoer",
