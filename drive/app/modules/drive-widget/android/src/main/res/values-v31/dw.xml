@@ -1,0 +1,14 @@
+<resources>
+    <color name="dw_pixel">@android:color/system_accent2_100</color>
+    <color name="dw_pixel_row">@android:color/system_accent2_10</color>
+    <color name="dw_pixel_button">@android:color/system_accent2_10</color>
+    <color name="dw_pixel_primary">@android:color/system_accent1_700</color>
+    <color name="dw_pixel_text">@android:color/system_accent2_900</color>
+    <color name="dw_pixel_on">@android:color/system_accent1_0</color>
+    <color name="dw_galaxy">#fdfdfd</color>
+    <color name="dw_galaxy_row">#fdfdfd</color>
+    <color name="dw_galaxy_button">#fdfdfd</color>
+    <color name="dw_galaxy_primary">#fdfdfd</color>
+    <color name="dw_galaxy_text">#151518</color>
+    <color name="dw_galaxy_on">#151518</color>
+</resources>
