@@ -3,7 +3,8 @@
 # Data (drive.db, miniatyrer) i /data, filene i /filer.
 
 # ---- 1. Web-appen (drive/web) ----
-FROM node:22-alpine AS web
+# Node under QEMU kan stoppe i npm ci. Bygg statiske filer og JS på byggemaskinen.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -11,13 +12,24 @@ COPY web ./
 RUN npm run build
 
 # ---- 2. Serveren ----
-FROM node:22-alpine AS server
+FROM --platform=$BUILDPLATFORM node:22-alpine AS server
 WORKDIR /src
 COPY server/package.json server/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY server/tsconfig.json ./
 COPY server/src ./src
-RUN npm run build && npm prune --omit=dev
+RUN npm run build
+
+# Installer produksjonspakker for målet. Sharp bruker ferdigbygde musl-pakker.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS deps
+WORKDIR /src
+COPY server/package.json server/package-lock.json ./
+ARG TARGETARCH
+RUN set -eu; \
+    case "$TARGETARCH" in amd64) cpu=x64 ;; arm64) cpu=arm64 ;; *) exit 1 ;; esac; \
+    npm ci --omit=dev --ignore-scripts --no-audit --no-fund --cpu="$cpu" --os=linux --libc=musl; \
+    test -f "node_modules/@img/sharp-linuxmusl-$cpu/lib/sharp-linuxmusl-$cpu.node"; \
+    test -d "node_modules/@img/sharp-libvips-linuxmusl-$cpu/lib"
 
 # ---- 3. Kjøre-image ----
 FROM node:22-alpine
@@ -49,7 +61,7 @@ ENV NODE_ENV=production \
     WEB_DIR=/srv/web
 WORKDIR /srv/server
 COPY --from=server /src/package.json ./
-COPY --from=server /src/node_modules ./node_modules
+COPY --from=deps /src/node_modules ./node_modules
 COPY --from=server /src/dist ./dist
 COPY --from=web /web/dist /srv/web
 # Starter som root og bytter til PUID:PGID etter at mappene har fått riktig eier (docker-entrypoint.sh).
