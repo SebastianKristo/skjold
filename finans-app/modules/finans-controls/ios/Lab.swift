@@ -373,10 +373,40 @@ actor LabClient {
       var deletion = try request(item.origin!, target, item.token)
       deletion.httpMethod = "DELETE"
       return String(decoding: try await load(deletion), as: UTF8.self)
-    case "receiptFile":
+    case "homePhoto", "setHomePhoto":
+      guard let id = Int(f["folderId"] ?? ""), id > 0 else { throw LabError.invalid }
+      let target = "/finans/api/folders/\(id)/bg"
+      if action == "homePhoto" {
+        let req = try request(item.origin!, target, item.token)
+        let (data,response) = try await api.data(for:req)
+        try check(response)
+        guard let mime = response.mimeType, ["image/png","image/jpeg","image/webp"].contains(mime),
+              !data.isEmpty, data.count <= 12*1024*1024 else { throw LabError.invalid }
+        return "data:"+mime+";base64,"+data.base64EncodedString()
+      }
+      guard let image = f["image"] else { throw LabError.invalid }
+      var upload = try request(item.origin!,target,item.token,["image":image])
+      upload.httpMethod = "PUT"
+      return String(decoding:try await load(upload),as:UTF8.self)
+    case "editTransaction", "deleteTransaction":
+      guard let id = Int(f["id"] ?? ""), id > 0 else { throw LabError.invalid }
+      var change = try request(item.origin!, "/finans/api/transactions/\(id)", item.token)
+      if action == "editTransaction" {
+        guard let patch = f["patch"] else { throw LabError.invalid }
+        change.httpMethod = "PATCH"
+        change.httpBody = Data(patch.utf8)
+        change.setValue("application/json",forHTTPHeaderField:"Content-Type")
+      } else { change.httpMethod = "DELETE" }
+      return String(decoding:try await load(change),as:UTF8.self)
+    case "deleteReceipt", "receiptFile":
       guard let id = f["receiptId"], !id.isEmpty, id.count <= 128,
             id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") })
       else { throw LabError.invalid }
+      if action == "deleteReceipt" {
+        var deletion = try request(item.origin!, "/finans/api/receipts/\(id)", item.token)
+        deletion.httpMethod = "DELETE"
+        return String(decoding:try await load(deletion),as:UTF8.self)
+      }
       let req = try request(item.origin!, "/finans/api/receipts/\(id)/file", item.token)
       let (data,response) = try await api.data(for:req)
       try check(response)

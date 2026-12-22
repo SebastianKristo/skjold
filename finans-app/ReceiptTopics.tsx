@@ -1,4 +1,9 @@
-import { defaultNames, localTopic, type TopicState } from "./topics";
+import {
+  defaultNames,
+  learnedTopic,
+  localTopic,
+  type TopicState,
+} from "./topics";
 import type { Entry } from "./ledger";
 import React, { useState, useEffect } from "react";
 import { Pressable, View, ScrollView, TextInput } from "react-native";
@@ -55,7 +60,16 @@ export function ReceiptTopics({
       const changed = {
         names: [...state.names],
         choices: { ...state.choices },
+        seen: { ...state.seen },
+        learnedAt: { ...state.learnedAt },
       };
+      const seq =
+        1 +
+        Object.keys(changed.learnedAt).reduce(
+          (max, k) => Math.max(max, changed.learnedAt[k]),
+          0,
+        );
+      for (const row of localRows) changed.seen["device:" + row.id] ??= seq;
       if (!request && fields?.action === "create") {
         const n = fields.name.trim();
         if (
@@ -72,12 +86,14 @@ export function ReceiptTopics({
       if (local) {
         if (fields.auto === "yes") delete changed.choices[fields.id];
         else changed.choices[fields.id] = fields.name;
+        changed.learnedAt[fields.id] = seq;
         save(changed);
       }
       for (const row of localRows) {
         const id = "device:" + row.id;
         const chosen = changed.choices[id];
-        const topic = chosen ?? localTopic(row, next.names);
+        const learned = learnedTopic(row, localRows, changed, next.names);
+        const topic = chosen ?? learned ?? localTopic(row, next.names);
         next.items.push({
           id,
           merchant: row.merchant,
@@ -86,9 +102,11 @@ export function ReceiptTopics({
           source:
             chosen != null
               ? "Valgt på enheten"
-              : topic
-                ? "Automatisk på enheten"
-                : "På enheten",
+              : learned
+                ? "Lært av deg"
+                : topic
+                  ? "Automatisk på enheten"
+                  : "På enheten",
         });
       }
       setData(next);
@@ -149,7 +167,7 @@ export function ReceiptTopics({
             Mapper
           </T>
           <T size={13} color={gray}>
-            Sorter bilag etter tema på tvers av boliger
+            Flytt et bilag, så lærer Glimt av valget ditt.
           </T>
         </View>
         <T bold color={green}>

@@ -9,7 +9,7 @@ export class SessionExpired extends Error {}
 function label(value: unknown) {
   return typeof value === "string" ? value.trim() : "";
 }
-function purchase(t: Record<string, unknown>): Entry | null {
+export function purchase(t: Record<string, unknown>): Entry | null {
   const amount =
     t.amountOre ??
     (typeof t.amount === "number" ? Math.round(t.amount * 100) : NaN);
@@ -37,6 +37,9 @@ function purchase(t: Record<string, unknown>): Entry | null {
     id: "server:" + t.id,
     date,
     merchant,
+    note: label(t.note),
+    categoryId: typeof t.categoryId === "number" ? t.categoryId : null,
+    accountId: typeof t.accountId === "number" ? t.accountId : null,
     location: "",
     project: "",
     account: label(t.account) || "Ukjent konto",
@@ -115,6 +118,7 @@ export async function purchases(
 }
 
 export type FinanceHome = {
+  background?:string; photo?:string;
   id: number;
   name: string;
   role: "owner" | "editor" | "viewer";

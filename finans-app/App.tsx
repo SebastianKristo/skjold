@@ -210,6 +210,9 @@ const nativeFinance =
   Platform.OS !== "web"
     ? requireOptionalNativeModule<{ finance: FinanceRequest; widgetSnapshot?:(text:string)=>void }>("FinansControls")
     : null;
+import { purchase } from "./finance";
+import * as Picker from "expo-image-picker";
+import {TransactionEdit, type Option} from "./TransactionEdit";
 const requestFinance: FinanceRequest = (action, fields) =>
   nativeFinance!.finance(action, fields);
 const demoIds = new Set([...seed, ...pending].map((e) => e.id));
@@ -343,6 +346,7 @@ function Main() {
   const [labInfo, info] = useState<{
     cloudMail?: { state: string };
     folders: FinanceHome[];
+    categories?:Option[]; accounts?:Option[];
     summary: string;
   }>({ folders: [], summary: "" });
   useEffect(() => {
@@ -488,9 +492,21 @@ function Main() {
         ),
       ]);
       const rows = await purchases(requestFinance, folders);
+      if(generation !== profileGeneration.current) return;
+      const list:FinanceHome[] = Array.isArray(folders) ? folders : [];
+      for(const f of list){
+        if(!f.background?.startsWith("upload:")) continue;
+        f.photo=labInfo.folders.find(h=>h.id===f.id && h.background===f.background)?.photo;
+        if(!f.photo) void requestFinance("homePhoto",{folderId:String(f.id)}).then(photo=>{
+          if(generation===profileGeneration.current && photo.startsWith("data:image/"))
+            info(old=>({...old,folders:old.folders.map(h=>h.id===f.id && h.background===f.background?{...h,photo}:h)}));
+        }).catch(()=>{});
+      }
       info({
+        categories:boot.categories?.filter((c:{kind:string})=>c.kind==="expense"),
+        accounts:boot.accounts,
         cloudMail: boot.cloudMail,
-        folders: Array.isArray(folders) ? folders : [],
+        folders:list,
         summary: [
           overview.spentLabel,
           boot.reviewCount != null ? boot.reviewCount + " til gjennomgang" : "",
@@ -685,6 +701,40 @@ function Main() {
   );
   const hiddenNames = (db.hiddenHomes?.[user] ?? []).filter(n => accessibleNames.includes(n));
   const names = accessibleNames.filter(n => !hiddenNames.includes(n));
+  function photoFor(name:string){
+    const homes=serverMode?labInfo.folders.filter(f=>f.name===name):[];
+    return homes.length ? (homes.length===1 ? homes[0].photo : undefined) : db.homePhotos?.[name];
+  }
+  async function writeFinance(action:string,fields:Record<string,string>){
+    if(syncing.current) throw Error("Vent til oppdateringen er ferdig.");
+    syncing.current=true;
+    const generation=profileGeneration.current;
+    try{
+      const result=await requestFinance(action,fields);
+      if(["forbidden","expired","none"].includes(result)||generation!==profileGeneration.current)
+        throw Error("Kontroller tilgangen din. Logg ut og inn igjen for å få nye rettigheter.");
+      if(!result.startsWith("{")) throw Error("Kunne ikke bekrefte endringen. Oppdater og prøv igjen.");
+      const value=JSON.parse(result);
+      if(value.ok!==true && !(action==="editTransaction" && String(value.id)===fields.id)) throw Error("Endringen ble avvist.");
+      return value;
+    } finally {syncing.current=false;}
+  }
+  async function choosePhoto(name:string,home:FinanceHome|null){
+    const generation=profileGeneration.current;
+    try{
+      const pick=await Picker.launchImageLibraryAsync({mediaTypes:["images"],allowsEditing:true,aspect:[4,3],quality:0.65,base64:true,exif:false});
+      if(pick.canceled || generation!==profileGeneration.current) return;
+      const image=pick.assets[0].base64;
+      if(!image || image.length>16*1024*1024) throw Error("Velg et bilde på opptil 12 MB.");
+      const photo="data:image/jpeg;base64,"+image;
+      if(!home) {
+        update(old=>({...old,homePhotos:{...old.homePhotos,[name]:photo}}));
+        return;
+      }
+      const result=await writeFinance("setHomePhoto",{folderId:String(home.id),image});
+      info(old=>({...old,folders:old.folders.map(h=>h.id===home.id?{...h,background:result.background,photo}:h)}));
+    } catch(error){ Alert.alert("Kunne ikke lagre bildet",String(error)); }
+  }
   function removalControls(name: string) {
     if (name === all || name === "Uten eiendom") return null;
     const remote = serverMode ? labInfo.folders.filter((f) => f.name === name) : [];
@@ -726,8 +776,11 @@ function Main() {
         }
       }
       return (
+        <View key={home?.id ?? "local"}>
+          {owner && <Button label={"Velg boligbilde for "+name} on={()=>Alert.alert("Velg bilde for "+name, "Bildet vises for alle som deler boligen.",[{text:"Avbryt",style:"cancel"},{text:"Velg bilde",onPress:()=>void choosePhoto(name,home)}])}>
+            <T bold size={15}>{(home?.photo || photoFor(name))?"Bytt boligbilde":"Velg boligbilde"}{home && remote.length>1?" · #"+home.id:""}</T>
+          </Button>}
         <Button
-          key={home?.id ?? "local"}
           label={label + " " + name}
           on={confirmRemoval}
         >
@@ -738,6 +791,7 @@ function Main() {
             </T>
           </View>
         </Button>
+        </View>
       );
     });
   }
@@ -963,6 +1017,45 @@ function Main() {
       (e) => e.merchant + " · " + local(e.date) + " · " + money(total(e)),
     ),
   ];
+  async function saveTransaction(row:Entry,patch:Record<string,unknown>){
+    if(!Object.keys(patch).length){back();return;}
+    const saved=await writeFinance("editTransaction",{id:row.id.slice(7),patch:JSON.stringify(patch)});
+    const next=purchase(saved);
+    if(!next) throw Error("Oppdater transaksjonslisten.");
+    next.folderId=saved.folderId??undefined;
+    next.folder=labInfo.folders.find(h=>h.id===next.folderId)?.name??"Uten eiendom";
+    setServerRows(old=>old?.map(e=>e.id===next.id?next:e)??null);
+    if(path.at(-2)==="Detaljer") edit(next);
+    back();
+    void sync("pull");
+  }
+  function confirmDelete(row:Entry,receiptOnly:boolean){
+    const remote=row.id.startsWith("server:");
+    const title=receiptOnly?"Slette kvitteringen?":"Slette transaksjonen?";
+    const text=row.merchant+" · "+row.date+"\n"+(receiptOnly?"Transaksjonen beholdes. Kvitteringen slettes permanent.":row.receipt?"Kvitteringen beholdes til ny gjennomgang. Transaksjonen slettes permanent.":"Transaksjonen slettes permanent.");
+    async function remove(){
+      try{
+        const keep:Entry={...row,receipt:false,receiptId:undefined,imageId:undefined,pageIds:undefined,receiptTotal:undefined,receiptLines:undefined,hasItemLines:false,items:[{name:row.merchant,price:total(row)}]};
+        const change=(entries:Entry[])=>receiptOnly?entries.map(e=>e.id===row.id?keep:e):entries.filter(e=>e.id!==row.id);
+        if(remote){
+          if(receiptOnly && !row.receiptId) return;
+          if(receiptOnly) await writeFinance("deleteReceipt",{receiptId:row.receiptId!});
+          else await writeFinance("deleteTransaction",{id:row.id.slice(7)});
+          setServerRows(old=>old?change(old):null);
+        }else{
+          update(old=>({...old,entries:change(old.entries),queue:!receiptOnly&&row.receipt?[row,...old.queue.filter(e=>e.id!==row.id)]:old.queue}));
+          if(receiptOnly) for(const id of [row.imageId,...(row.pageIds??[])]) if(id) void deleteImage(id).catch(()=>{});
+        }
+        originals.current.delete(row.id);
+        image(undefined);
+        if(receiptOnly) edit(keep);
+        else {edit(undefined);back();}
+        if(remote) void sync("pull");
+      }catch(error){Alert.alert("Kunne ikke slette",String(error));}
+    }
+    if(Platform.OS==="web"){if(window.confirm(title+"\n"+text)) void remove();}
+    else Alert.alert(title,text,[{text:"Avbryt",style:"cancel"},{text:"Slett",style:"destructive",onPress:()=>void remove()}]);
+  }
   function commit(e?: Entry) {
     const existing =
       screen === "Kontroller kvittering"
@@ -1077,7 +1170,7 @@ function Main() {
   }));
 
   const picker = (
-    <PropertyMenu
+    <PropertyMenu photoFor={photoFor}
       current={folder}
       names={names}
       glass={home}
@@ -1095,7 +1188,7 @@ function Main() {
   const Chooser = previewMode ? HousePreview : Houses;
   const chooser = (
     <Motion.View style={[{ position: "absolute", inset: 0 }, slideStyle]}>
-      <Chooser
+      <Chooser photoFor={photoFor}
         photo={(index: number) => <HouseImage index={index} />}
         names={names}
         current={folder}
@@ -1142,7 +1235,7 @@ function Main() {
               <HeaderBackdrop pull={pull}>
                 <View style={{ flex: 1, backgroundColor: weekTop(light) }} />
               </HeaderBackdrop>
-              <PropertyMenu
+              <PropertyMenu photoFor={photoFor}
                 current={folder}
                 names={names}
                 glass={!light}
@@ -1161,7 +1254,7 @@ function Main() {
         {houses && (
           <Motion.View style={[{ position: "absolute", top: 0, left: 0, right: 0, height: expandedHeight }, revealStyle]}>
             <PhotoEdge pointerEvents="none" style={StyleSheet.absoluteFill} />
-            <Landscape index={photoIndex} glow={glows[glow]} />
+            <Landscape uri={photoFor(folder)} index={photoIndex} glow={glows[glow]} />
             {chooser}
           </Motion.View>
         )}
@@ -1812,7 +1905,7 @@ function Main() {
                     <View style={{ minHeight: homeHeight }}>
                       <PhotoEdge pointerEvents="none" style={StyleSheet.absoluteFill} />
                       <HeaderBackdrop pull={pull} clip>
-                        <Landscape index={photoIndex} glow={glows[glow]} />
+                        <Landscape uri={photoFor(folder)} index={photoIndex} glow={glows[glow]} />
                       </HeaderBackdrop>
                       <View style={[s.between, s.pad, { marginTop: topPad }]}>
                         {picker}
@@ -1839,7 +1932,7 @@ function Main() {
                     </View>
                 ) : weekPage || screen === "Abonnementer" ? null : houses ? (
                   <Motion.View style={[{ height: chooserHeight }, revealStyle]}>
-                    <Landscape index={photoIndex} glow={glows[glow]} />
+                    <Landscape uri={photoFor(folder)} index={photoIndex} glow={glows[glow]} />
                     {chooser}
                   </Motion.View>
                 ) : (
@@ -2089,7 +2182,7 @@ function Main() {
                     </View>
                   )}
                   {screen === "Detaljer" && draft && (
-                    <Details
+                    <><Details
                       key={draft.id}
                       findLogo={
                         serverMode && !logos.has(draft.merchant)
@@ -2141,8 +2234,16 @@ function Main() {
                         });
                       }}
                     />
+                    <View style={s.block}>
+                      {!!draft.note && <T>{draft.note}</T>}
+                      {draft.receipt && (!draft.id.startsWith("server:") || !!draft.receiptId) &&
+                        <Button label="Slett kvittering" on={()=>confirmDelete(draft,true)}><T bold color={coral} style={{paddingVertical:12}}>Slett kvittering</T></Button>}
+                      <Button label="Slett transaksjon" on={()=>confirmDelete(draft,false)}><T bold color={coral} style={{paddingVertical:12}}>Slett transaksjon</T></Button>
+                    </View></>
                   )}
-                  {draft &&
+                  {draft?.id.startsWith("server:") && screen==="Rediger transaksjon" &&
+                    <TransactionEdit key={draft.id} entry={draft} info={labInfo} save={patch=>saveTransaction(draft,patch)}/>}
+                  {draft && !draft.id.startsWith("server:") &&
                     [
                       "Kontroller kvittering",
                       "Rediger transaksjon",
@@ -2177,7 +2278,7 @@ function Main() {
                           canScan={screen !== "Kontroller kvittering"}
                           save={commit}
                           remove={
-                            screen === "Ny transaksjon"
+                            screen === "Ny transaksjon" || (screen === "Rediger transaksjon" && draft.receipt)
                               ? undefined
                               : () => commit()
                           }
@@ -2320,7 +2421,7 @@ function Main() {
                                         <House color={white} />
                                       </View>
                                     ) : (
-                                      <HouseImage
+                                      <HouseImage uri={photoFor(n)}
                                         index={
                                           folders.includes(n)
                                             ? folders.indexOf(n)

@@ -44,6 +44,9 @@ export type Entry = {
   category: string;
   folder: string;
   unassignedUser?: string;
+  note?: string;
+  categoryId?:number|null;
+  accountId?:number|null;
   folderId?: number;
   items: { name: string; price: number }[];
   account: string;

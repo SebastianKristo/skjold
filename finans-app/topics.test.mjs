@@ -20,3 +20,27 @@ test("lokal sortering bruker kontekst og bevarer bolig og kategori", () => {
   );
   assert.equal(localTopic({ ...row, items: [] }, defaultNames), "");
 });
+import { learnedTopic } from "./topics.ts";
+test("bare nye og lignende bilag lærer av flytting på enheten", () => {
+  const first = {
+    id: "a",
+    merchant: "Butikk",
+    items: [{ name: "Filterpumpe" }],
+  };
+  const next = { ...first, id: "b" };
+  const state = {
+    seen: { "device:a": 1, "device:b": 2 },
+    learnedAt: { "device:a": 1 },
+    choices: { "device:a": "Basseng" },
+  };
+  const classify = (row) =>
+    learnedTopic(row, [first, next], state, defaultNames);
+  assert.equal(classify(next), "Basseng");
+  assert.equal(classify(first), undefined);
+  assert.equal(
+    classify({ ...next, items: [{ name: "Plantejord" }] }),
+    undefined,
+  );
+  delete state.choices["device:a"];
+  assert.equal(classify(next), undefined);
+});

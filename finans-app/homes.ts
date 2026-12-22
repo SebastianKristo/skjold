@@ -5,6 +5,7 @@ export const people = ["Sebastian", "Nora", "Emil"];
 export type LocalSettings = {
   user: string;
   receiptTopics?: Record<string, import("./topics").TopicState>;
+  homePhotos?: Record<string,string>;
   hiddenHomes?: Record<string, string[]>;
   defaults: Record<string, string>;
   shared: { name: string; members: string[] }[];
@@ -57,6 +58,7 @@ export function removeLocalHome<
       : e;
   return {
     ...data,
+    homePhotos: owner && data.homePhotos ? Object.fromEntries(Object.entries(data.homePhotos).filter(([n]) => n !== name)) : data.homePhotos,
     names: owner ? data.names.filter((n) => n !== name) : data.names,
     shared: owner
       ? data.shared.filter((h) => h.name !== name)

@@ -224,3 +224,44 @@ test('Boliger: invitert bruker kan forlate, bare eier kan slette', async () => {
   assert.equal((await owner(path)).status, 200);
   assert.equal((await A(path)).status, 404);
 });
+
+test('Finans mobil begrenser mappevalg, boligbilde, redigering og separat sletting', async () => {
+  const { issueToken } = await import('../server/finans/routes.js');
+  const { db } = await import('../server/db.js');
+  const mobile = (uid, write = true) => {
+    const scopes = ['finance:read', 'glimt:ask'];
+    if (write) scopes.push('homes:photo', 'topics:write', 'write:transactions', 'receipts:delete');
+    const { token } = issueToken(uid, { name: 'Mobiltest', scopes });
+    return (path, method, data) => app.request('/finans/api/' + path, { method,
+      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: JSON.stringify(data) });
+  };
+  const owner = mobile(adminId), guest = mobile(olaId), old = mobile(adminId, false);
+  const home = (await A('/finans/api/folders','POST',{ name: 'Bildebolig' })).body;
+  const folder = 'folders/' + home.id;
+  await A('/finans/api/' + folder + '/members','POST',{ userId: olaId, role: 'editor' });
+  const image = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  assert.equal((await old(folder + '/bg','PUT',{image})).status,403);
+  assert.equal((await guest(folder + '/bg','PUT',{image})).status,403);
+  assert.equal((await owner(folder + '/bg','PUT',{image})).status,200);
+  assert.equal((await guest(folder + '/bg','GET')).status,200);
+  const tx = (await A('/finans/api/transactions','POST',{description:'Utstyr',date:'2026-09-10',amount:-300})).body;
+  const path = 'transactions/' + tx.id;
+  const patch = { note:'Vannfilter', amount:175.5, type:'expense', folderId:home.id };
+  assert.equal((await old(path,'PATCH',patch)).status,403);
+  assert.equal((await guest(path,'PATCH',patch)).status,404);
+  assert.equal((await (await owner(path,'PATCH',patch)).json()).amountOre,-17550);
+  const add = db.prepare("INSERT INTO fh_receipts(id,status,transaction_id,created,user_id) VALUES(?,'booked',?,?,?)");
+  add.run('test-mobile-a',tx.id,Date.now(),adminId);
+  const move = {action:'move',id:'test-mobile-a',name:'Bad'};
+  assert.equal((await old('receipt-topics','POST',move)).status,403);
+  assert.equal((await owner('receipt-topics','POST',move)).status,200);
+  assert.equal((await old('receipts/test-mobile-a','DELETE')).status,403);
+  assert.equal((await owner('receipts/test-mobile-a','DELETE')).status,200);
+  assert.equal(db.prepare("SELECT id FROM fh_receipts WHERE id='test-mobile-a'").get(),undefined);
+  assert.equal(db.prepare('SELECT note FROM fh_transactions WHERE id=?').get(tx.id).note,patch.note);
+  add.run('test-mobile-b',tx.id,Date.now(),adminId);
+  assert.equal((await owner(path,'DELETE')).status,200);
+  assert.equal(db.prepare("SELECT status FROM fh_receipts WHERE id='test-mobile-b'").get().status,'needs_review');
+  await A('/finans/api/'+folder,'DELETE');
+});

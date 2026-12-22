@@ -348,9 +348,7 @@ export function Details({
               {e.category} · {local(e.date)}
             </T>
           </View>
-          {!e.id.startsWith("server:") && (
-            <Round icon={Pencil} label="Rediger" on={edit} />
-          )}
+          <Round icon={Pencil} label="Rediger" on={edit} />
         </View>
         {findLogo && !identify(e.merchant) && <LogoLookup find={findLogo} />}
         <T size={36} one bold>

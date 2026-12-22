@@ -60,11 +60,11 @@ class Lab(private val client: OkHttpClient = OkHttpClient.Builder()
   fun cancel() { stream?.cancel() }
 
   fun request(origin:String, path:String, token:String? = null, body:JSONObject? = null,
-              events:((String,String)->Unit)? = null, binary:Boolean = false, delete:Boolean = false):String {
+              events:((String,String)->Unit)? = null, binary:Boolean = false, delete:Boolean = false, verb:String = "POST"):String {
     val req = Request.Builder().url(server(origin) + path)
     if (token != null) req.header("Authorization","Bearer $token")
     if (delete) req.delete()
-    if (body != null) req.post(body.toString().toRequestBody("application/json".toMediaType()))
+    if (body != null) req.method(verb, body.toString().toRequestBody("application/json".toMediaType()))
     if (events != null) req.header("Accept","text/event-stream")
     val call = client.newCall(req.build())
     if (events != null) stream = call
@@ -146,6 +146,24 @@ class Lab(private val client: OkHttpClient = OkHttpClient.Builder()
         if (action == "deleteHome") return request(origin,path,token,delete=true)
         val member = f["memberId"]?.toLongOrNull()?.takeIf { it > 0 } ?: throw Failure("invalid")
         return request(origin,"$path/members/$member",token,delete=true)
+      }
+      "homePhoto", "setHomePhoto" -> {
+        val id = f["folderId"]?.toLongOrNull()?.takeIf { it > 0 } ?: throw Failure("invalid")
+        val path = "/finans/api/folders/$id/bg"
+        if (action == "homePhoto") return request(origin,path,token,binary=true)
+        val image = f["image"] ?: throw Failure("invalid")
+        return request(origin,path,token,JSONObject().put("image",image),verb="PUT")
+      }
+      "editTransaction", "deleteTransaction" -> {
+        val id = f["id"]?.toLongOrNull()?.takeIf { it > 0 } ?: throw Failure("invalid")
+        val path = "/finans/api/transactions/$id"
+        if (action == "deleteTransaction") return request(origin,path,token,delete=true)
+        return request(origin,path,token,JSONObject(f["patch"] ?: throw Failure("invalid")),verb="PATCH")
+      }
+      "deleteReceipt" -> {
+        val id = f["receiptId"].orEmpty()
+        ensure(id.matches(Regex("[a-zA-Z0-9_-]{1,128}")))
+        return request(origin,"/finans/api/receipts/$id",token,delete=true)
       }
       "receiptFile" -> {
         val id = f["receiptId"].orEmpty()

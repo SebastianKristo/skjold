@@ -197,7 +197,7 @@ function listPage() {
       <span class="home-people">${icon('me',16)} ${esc(sharing)}</span>
       <div class="home-cost"><small>Brukt hittil i år</small><strong>${kr(spent)}</strong>
         <span class="${rv || miss ? 'amber' : 'green'}">${rc}</span></div>
-      <footer>${btn('Åpne ↗', `data-b42-go="${h.id}"`, 'dark')}${owner ? btn('Rediger', `data-b42-edit="${h.id}"`) : ''}
+      <footer>${btn('Åpne ↗', `data-b42-go="${h.id}"`, 'dark')}${owner ? btn('Rediger bolig og bilde', `data-b42-edit="${h.id}"`) : ''}
         ${btn('Skjul', `data-hide-home="${h.id}" title="Skjul fra oversikten på denne enheten"`)}</footer>${removalButton(h)}
     </article>`;
   }).join('');
@@ -361,7 +361,8 @@ function homeModal(H) {
   if (!H) return '';
   const prev = H.preview ? `${cssU(H.preview)} center / cover` : H.img ? `${cssU(H.img)} center / cover` : H.color;
   return sheet(H.id ? 'Rediger bolig' : 'Ny bolig', `<div class="b42-hprev" style="background:${prev}">${H.preview || H.img ? '' : esc((H.name || '?')[0].toUpperCase())}</div>
-    ${H.id ? `<div class="b42-row8"><label class="b42-btn line">${H.busy ? 'Laster opp …' : 'Velg bilde'}<input type="file" accept="image/*" data-b42-himg hidden></label>${H.img || H.preview ? btn('Fjern bilde', 'data-b42="h-rmimg"', 'link red') : ''}</div>` : ''}
+    <div class="b42-row8"><label class="b42-btn line">${H.busy ? 'Lagrer …' : H.preview || H.img ? 'Bytt bilde' : 'Velg bilde'}<input type="file" accept="image/jpeg,image/png,image/webp" data-b42-himg hidden></label>${H.img || H.preview ? btn('Fjern bilde', 'data-b42="h-rmimg"', 'link red') : ''}</div>
+    <small>Boligbildet vises for alle som har tilgang til boligen.</small>
     <label class="b42-f">Navn<input class="b42-inp" data-b42-h="name" value="${esc(H.name)}" placeholder="F.eks. Hytta på Toten" maxlength="60"></label>
     <div class="b42-col g8"><span class="b42-flab">Type</span><div class="b42-chips">${chips(TYPES.map((t) => [t, t]), H.type, 'data-b42-htype')}</div></div>
     <label class="b42-f">Adresse<input class="b42-inp" data-b42-h="address" value="${esc(H.address)}" placeholder="Gate og sted" maxlength="120"></label>
@@ -537,12 +538,23 @@ async function reAi() {
 async function saveHome() {
   const s = st(), H = s.hm;
   if (!String(H.name).trim()) { H.err = true; return render(); }
-  let id = H.id;
-  if (id) await api(`/folders/${id}`, { method: 'PATCH', json: { name: H.name.trim(), type: H.type, address: H.address.trim(), color: H.color, ...(H.rmImg ? { background: 'color' } : {}) } });
-  else { const r = await api('/folders', { method: 'POST', json: { name: H.name.trim(), type: TYPES.includes(H.type) ? H.type : 'Annet', address: H.address.trim() } }); id = r.id; await api(`/folders/${id}`, { method: 'PATCH', json: { color: H.color } }).catch(() => {}); }
+  if (H.busy) return;
+  H.busy = true;
+  const creating = !H.id;
+  try {
+    const json = { name:H.name.trim(), type:H.type, address:H.address.trim(), color:H.color, ...(H.rmImg ? {background:'color'} : {}) };
+    if (!H.id) H.id = (await api('/folders', {method:'POST',json})).id;
+    await api(`/folders/${H.id}`, {method:'PATCH',json});
+    if (H.file) {
+      const fd = new FormData(); fd.append('file',H.file);
+      await api(`/folders/${H.id}/bg`,{method:'PUT',body:fd});
+      URL.revokeObjectURL(H.preview);
+    }
+  } finally { H.busy = false; }
+  if (s.hm !== H) return;
   s.hm = null;
   await loadB42();
-  flash(H.id ? `Lagret ${H.name.trim()}` : `${H.name.trim()} er lagt til`);
+  flash(!creating ? `Lagret ${H.name.trim()}` : `${H.name.trim()} er lagt til`);
 }
 function glimtFind(h, PV, q) {
   const s = st();
@@ -574,7 +586,7 @@ export function bindB42(el) {
     let x;
     if (d('[data-b42-stop]') && !t.matches('input')) return;
     // Prompt 46: lukkes kvitteringen (over utgiftspanelet), står panelet åpent som før.
-    if ((x = d('[data-b42-ov]')) && t === x) { if (s.rcv && (!x.classList.contains('side') || x.classList.contains('rcv52'))) { s.rcv = null; return render(); } s.hm = s.am = s.ex = s.pj = s.rcv = null; return render(); }
+    if ((x = d('[data-b42-ov]')) && t === x) { if (s.rcv && (!x.classList.contains('side') || x.classList.contains('rcv52'))) { s.rcv = null; return render(); } if (s.hm?.preview) URL.revokeObjectURL(s.hm.preview); s.hm = s.am = s.ex = s.pj = s.rcv = null; return render(); }
     if ((x = d('[data-b42-full]')) && (t === x || t.matches('[data-b42-zoom]'))) { s.rcf = null; return render(); }
     if ((x = d('[data-remove-home]'))) {
       const home = B.homes.find(f => String(f.id) === x.dataset.removeHome);
@@ -637,7 +649,7 @@ export function bindB42(el) {
       case 'back': return goHome(null);
       case 'add': s.am = { h: h?.id ?? homes()[0]?.id }; return render();
       case 'new-home': s.hm = { id: null, name: '', type: 'Enebolig', address: '', color: COLS[homes().length % COLS.length] }; render(); return document.querySelector('[data-b42-h="name"]')?.focus();
-      case 'close': if (s.rcv && d('[data-b42="close"]')?.closest('.b42-ov:not(.side), .rcv52')) { s.rcv = null; return render(); } s.hm = s.am = s.ex = s.pj = s.rcv = null; return render(); // prompt 46
+      case 'close': if (s.rcv && d('[data-b42="close"]')?.closest('.b42-ov:not(.side), .rcv52')) { s.rcv = null; return render(); } if (s.hm?.preview) URL.revokeObjectURL(s.hm.preview); s.hm = s.am = s.ex = s.pj = s.rcv = null; return render(); // prompt 46
       case 'gs': s.gsOn = !s.gsOn; render(); if (s.gsOn) document.querySelector('[data-b42-gsq]')?.focus(); return;
       case 'sq-close': s.sq = null; return render();
       case 'undo': { const f = s.toast?.undo; s.toast = null; render(); if (f) await f(); return; }
@@ -656,7 +668,7 @@ export function bindB42(el) {
       case 'am-mail': s.am.mail = !s.am.mail; return render();
       case 'am-manual': return openEx({ h: s.am.h });
       case 'h-save': return saveHome();
-      case 'h-rmimg': s.hm.img = ''; s.hm.preview = null; s.hm.rmImg = true; return render();
+      case 'h-rmimg': if (s.hm.preview) URL.revokeObjectURL(s.hm.preview); s.hm.file = null; s.hm.img = ''; s.hm.preview = null; s.hm.rmImg = true; return render();
       case 'ex-view': { const X = s.ex; s.rcv = { ...X, amt: num(X.amt) }; rcLines52(s.rcv); return render(); }
       case 'ex-reai': return reAi();
       case 'ex-nc': s.ex.nc = ''; render(); return document.querySelector('[data-b42-x="nc"]')?.focus();
@@ -709,11 +721,12 @@ export function bindB42(el) {
       return render();
     }
     if (t.matches('[data-b42-himg]')) {
-      const f = t.files[0]; t.value = ''; if (!f || !s.hm?.id) return;
-      s.hm.busy = true; s.hm.preview = URL.createObjectURL(f); render();
-      const fd = new FormData(); fd.append('file', f);
-      try { await api(`/folders/${s.hm.id}/bg`, { method: 'PUT', body: fd }); s.hm.rmImg = false; } catch (err) { s.hm.preview = null; toast(err.message); }
-      if (s.hm) s.hm.busy = false; return render();
+      const f = t.files[0]; t.value = ''; if (!f || !s.hm || s.hm.busy) return;
+      if (f.size > 12 * 1024 * 1024 || !['image/jpeg','image/png','image/webp'].includes(f.type))
+        return toast('Velg JPEG, PNG eller WebP på maks 12 MB.');
+      if (s.hm.preview) URL.revokeObjectURL(s.hm.preview);
+      s.hm.file = f; s.hm.preview = URL.createObjectURL(f); s.hm.rmImg = false;
+      return render();
     }
     if (t.matches('[data-b42-role]')) { B.det[h.id] = await api(`/folders/${h.id}/members/${t.dataset.b42Role}`, { method: 'PATCH', json: { role: t.value } }).then(() => reloadHome(h.id)); return flash('Rollen er endret'); }
   }));
@@ -756,7 +769,7 @@ export function bindB42(el) {
     document.addEventListener('keydown', (e) => {
       if (u.page !== 'dir' || e.key !== 'Escape') return;
       const s = st();
-      if (s.rcf) s.rcf = null; else if (s.rcv) s.rcv = null; else if (s.ex || s.hm || s.am || s.pj) s.ex = s.hm = s.am = s.pj = null; else return;
+      if (s.rcf) s.rcf = null; else if (s.rcv) s.rcv = null; else if (s.ex || s.hm || s.am || s.pj) { if (s.hm?.preview) URL.revokeObjectURL(s.hm.preview); s.ex = s.hm = s.am = s.pj = null; } else return;
       render();
     });
     // PDF eller bilde som ikke lar seg vise: bytt til innebygd viser.

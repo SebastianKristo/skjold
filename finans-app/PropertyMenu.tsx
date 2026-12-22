@@ -17,7 +17,8 @@ const photos = [
   require("./zFvY4nanaDI.jpg"),
   require("./gfYW6683vs8.jpg"),
 ];
-export function HouseImage({ index }: { index: number }) {
+export function HouseImage({ index,uri }: { index: number; uri?:string }) {
+  if(uri) return <Image source={{uri}} resizeMode="cover" style={StyleSheet.absoluteFill}/>;
   if (index < 0)
     return (
       <LinearGradient
@@ -43,6 +44,7 @@ export function HouseImage({ index }: { index: number }) {
 import { T, s, pale, white, Button, Round } from "./ui";
 
 export function PropertyMenu({
+  photoFor,
   names,
   current,
   glass,
@@ -51,6 +53,7 @@ export function PropertyMenu({
   names: string[];
   current: string;
   glass: boolean;
+  photoFor?: (name:string)=>string|undefined;
   show: () => void;
 }) {
   const { s, ink, pale, green, light, bg, card } = usePalette();
@@ -90,7 +93,7 @@ export function PropertyMenu({
         {current === all ? (
           <House color={glass ? white : ink} size={18} />
         ) : (
-          <HouseImage index={i < 0 ? 3 : i} />
+          <HouseImage uri={photoFor?.(current)} index={i < 0 ? 3 : i} />
         )}
       </View>
       <T
@@ -127,6 +130,7 @@ export function PropertyMenu({
 }
 
 export function Houses({
+  photoFor,
   names,
   current,
   top,
@@ -139,6 +143,7 @@ export function Houses({
   names: string[];
   current: string;
   top: number;
+  photoFor?: (name:string)=>string|undefined;
   heroHeight: number;
   select: (n: string) => void;
   close: () => void;
@@ -226,7 +231,7 @@ export function Houses({
                 }}
               >
                 <HouseImage
-                  index={folders.includes(name) ? folders.indexOf(name) : 3}
+                  uri={photoFor?.(name)} index={folders.includes(name) ? folders.indexOf(name) : 3}
                 />
                 {selected && (
                   <View
