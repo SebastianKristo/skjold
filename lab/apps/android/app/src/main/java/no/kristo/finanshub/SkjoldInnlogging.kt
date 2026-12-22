@@ -25,7 +25,7 @@ import java.security.SecureRandom
  * «Logg inn med Skjold» i Skjoldlab-appen. Server: server/auth/skjold-innlogging.js.
  *   GET  /api/discovery → {skjoldInnlogging: true} når serveren er koblet til Skjold Cloud med innlogging (OIDC).
  *   GET  /api/auth/skjold/start?client=skjoldlab&redirect=homelab://skjold-login&state=…&cc=…&cc_method=S256 (Custom Tab)
- *        → Skjold-kontoen → tofaktor i Skjoldlab fra internett → homelab://skjold-login?code=…&state=…
+ *        → Skjold-kontoen → bekreftelse hos Skjold Cloud → homelab://skjold-login?code=…&state=…
  *   POST /api/auth/token {code, code_verifier, client:'skjoldlab', redirect, device} → {token, user}
  * Bare en Skjold-konto som er koblet til en bruker (Innstillinger → Skjold Cloud) kommer inn. Ellers kommer
  * homelab://skjold-login?error=…&error_description=… tilbake, og forklaringen vises. Passord og koder skrives aldri i appen.
@@ -36,8 +36,6 @@ object SkjoldLogin {
     const val REDIRECT = "homelab://skjold-login"
     private const val MAKS_ALDER = 15 * 60_000L
 
-    /** Serveren sier at innlogging med Skjold er mulig (knappen vises bare da). */
-    var mulig by mutableStateOf(false)
     var busy by mutableStateOf(false)
     var feil by mutableStateOf<String?>(null)
 
@@ -98,13 +96,6 @@ object SkjoldLogin {
     fun enhet(): String = "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "Android" }
 }
 
-/** Spør serveren om «Logg inn med Skjold» er mulig, så knappen kan vises på innloggingen. */
-fun AppViewModel.sjekkSkjoldLogin(server: String) {
-    val srv = Api.normalizeServer(server)
-    if (srv.isBlank()) { SkjoldLogin.mulig = false; return }
-    launchJob46 { SkjoldLogin.mulig = SkjoldLogin.sjekk(srv) }
-}
-
 /** «Logg inn med Skjold»: åpner serverens OIDC-start i Custom Tab. Svaret kommer til homelab://skjold-login (MainActivity → deepLink). */
 fun AppViewModel.startSkjoldLogin(server: String, metode: String = "") {
     val srv = Api.normalizeServer(server)
@@ -112,7 +103,17 @@ fun AppViewModel.startSkjoldLogin(server: String, metode: String = "") {
     val ctx: Application = getApplication()
     Haptics.tap()
     SkjoldLogin.feil = null
-    if (!SkjoldLogin.apne(ctx, SkjoldLogin.begynn(ctx, srv).buildUpon().appendQueryParameter("metode", metode).build())) SkjoldLogin.feil = "Fant ingen nettleser. Logg inn med brukernavn og passord."
+    if (SkjoldLogin.busy) return
+    SkjoldLogin.busy = true
+    launchJob46 {
+        try {
+            if (!SkjoldLogin.sjekk(srv)) {
+                SkjoldLogin.feil = "Kontroller serveradressen og koblingen til Skjold Cloud."
+            } else if (!SkjoldLogin.apne(ctx, SkjoldLogin.begynn(ctx, srv).buildUpon().appendQueryParameter("metode", metode).build())) {
+                SkjoldLogin.feil = "Fant ingen nettleser for Skjold-innlogging."
+            }
+        } finally { SkjoldLogin.busy = false }
+    }
 }
 
 /** homelab://skjold-login?code=…&state=… eller ?error=…&error_description=…. true = lenken var svaret. */

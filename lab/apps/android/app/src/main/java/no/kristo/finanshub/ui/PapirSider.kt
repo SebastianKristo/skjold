@@ -650,21 +650,9 @@ internal fun PaperTrackSettings(vm: AppViewModel) {
 @Composable
 internal fun PaperLogin(vm: AppViewModel) {
     val p = PaperPal.current
-    // Prompt 41: ingen SERVER-felt. Appen kjenner adressen (https://home.kristo.no, eller sist brukte); lokal adresse oppdages
-    // etter innlogging (/api/discovery) og endres i Innstillinger → Konto → Server. Feltet vises bare via «Endre serveradresse».
     var server by remember { mutableStateOf(vm.server.ifBlank { DEFAULT_SERVER41 }) }
-    var showServer by remember { mutableStateOf(false) }
-    val noContact = vm.p41.loginNoContact
-    var user by remember { mutableStateOf("") }
-    var pw by remember { mutableStateOf("") }
-    var code by remember { mutableStateOf("") }
-    var trust by remember { mutableStateOf(true) }
     val snack = remember { SnackbarHostState() }
-    LaunchedEffect(vm.message) { vm.message?.let { m ->
-        val net = m.startsWith("Fant ikke serveren") || m.startsWith("Fikk ikke kontakt") || m.startsWith("Serveren svarte ikke") || m.startsWith("HTTPS-feil") || m.startsWith("Uventet svar")
-        if (net && !showServer) { vm.p41.loginNoContact = true; vm.message = null } else { snack.showSnackbar(m); vm.message = null }
-    } }
-    val pend = vm.pending
+    LaunchedEffect(vm.message) { vm.message?.let { snack.showSnackbar(it); vm.message = null } }
     Box(Modifier.fillMaxSize().background(p.bg)) {
         androidx.compose.foundation.Image(
             painter = androidx.compose.ui.res.painterResource(no.kristo.finanshub.R.drawable.fjord),
@@ -680,46 +668,20 @@ internal fun PaperLogin(vm: AppViewModel) {
             val flate = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(kant, luft)
             val intro: @Composable () -> Unit = {
                 Column(horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                    GateHero(if (pend != null) "Skjoldlab · ${pend.server.substringAfter("://")}" else "Skjoldlab", if (pend != null) "Totrinns-\nbekreftelse" else "${greetingFor()},\nvelkommen hjem")
+                    GateHero("Skjoldlab", "${greetingFor()},\nvelkommen hjem")
                 }
             }
             val skjema: @Composable () -> Unit = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(0.dp)) {
                     Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(if (delt) 0.dp else 26.dp, if (delt) 0.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                        if (pend == null) {
-                            if (noContact && !showServer) LoginNoContact41(onRetry = { vm.p41.loginNoContact = false; if (pw.isNotBlank() && !vm.busy) vm.login(server, user, pw) },
-                                onEdit = { vm.p41.loginNoContact = false; showServer = true })
-                            if (showServer) PField("Serveradresse", server, { server = it }, placeholder = DEFAULT_SERVER41, keyboard = ServerKeyboard)
-                            // «Logg inn med Skjold» øverst når serveren støtter det (SkjoldInnlogging.kt); ellers vises ingenting.
-                            LaunchedEffect(server) { vm.sjekkSkjoldLogin(server) }
-                            if (SkjoldLogin.mulig) {
-                                SkjoldKontoKnapp(onClick = { vm.startSkjoldLogin(server) }, loading = SkjoldLogin.busy)
-                                FjordValg { vm.startSkjoldLogin(server, it) }
-                                SkjoldLogin.feil?.let { f ->
-                                    Text("ⓘ $f", color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                                }
-                                SkjoldKontoSkille(p.mut)
-                            }
-                            PField("Brukernavn", user, { user = it }, keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Next))
-                            PField("Passord", pw, { pw = it }, password = true, keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-                                onDone = { if (server.isNotBlank() && pw.isNotBlank()) vm.login(server, user, pw) })
-                            PButton(if (vm.busy) "Logger inn …" else "Logg inn", Modifier.fillMaxWidth(), kind = "login", height = 54.dp) { if (server.isNotBlank() && pw.isNotBlank() && !vm.busy) vm.login(server, user, pw) }
-                            LoginServerLine89(server) // prompt 89: «Server: os.smarthjemeksperten.no»
-                            // Prompt 46 (claude-code-qr-innlogging-finans-kalender.md): logg inn ved å skanne QR-en med en innlogget mobil.
-                            QrLoginButton46 { vm.openQrLogin46(server) }
-                            Join51Button() // prompt 51 (ANDFEAT51): ny i familien med invitasjon (ui/Invitasjon.kt)
-                            Text("Face ID / fingeravtrykk kan slås på etter innlogging, under Innstillinger → Konto og sikkerhet.", color = p.mut, fontSize = 12.sp)
-                            if (vm.addingAccount) Text("‹ Avbryt", color = p.lab, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(role = Role.Button) { vm.addingAccount = false })
-                        } else {
-                            Text("Skriv inn den sekssifrede koden fra autentiseringsappen for ${pend.username.ifBlank { "kontoen" }}.", color = p.mut, fontSize = 14.sp)
-                            PField("Kode", code, { v -> code = v.filter { it.isLetterOrDigit() || it == '-' }.take(11) },
-                                keyboard = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
-                                onDone = { if (code.length >= 6) vm.login(pend.server, pend.username, pend.password, code) })
-                            PToggle("Husk denne enheten i 30 dager", "På lokalt nett hoppes passordet over med en gyldig enhet", trust) { trust = it }
-                            PButton(if (vm.busy) "Bekrefter …" else "Bekreft", Modifier.fillMaxWidth(), kind = "login", height = 54.dp) { if (code.length >= 6 && !vm.busy) vm.login(pend.server, pend.username, pend.password, code) }
-                            Text("‹ Tilbake", color = p.lab, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(role = Role.Button) { vm.cancelTotp(); code = "" })
-                            Text("Har du mistet telefonen, kan du bruke en gjenopprettingskode.", color = p.mut, fontSize = 12.sp)
+                        SkjoldKontoKnapp(onClick = { vm.startSkjoldLogin(server) }, loading = SkjoldLogin.busy)
+                        FjordValg { vm.startSkjoldLogin(server, it) }
+                        SkjoldLogin.feil?.let { f ->
+                            Text(f, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         }
+                        LoginServerLine89(server)
+                        Join51Button()
+                        if (vm.addingAccount) Text("‹ Avbryt", color = p.lab, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(role = Role.Button) { vm.addingAccount = false })
                     }
                 }
             }
@@ -741,9 +703,7 @@ internal fun PaperLogin(vm: AppViewModel) {
             }
         }
         // Prompt 89: tannhjul øverst til høyre → arket «Server» (ekstern/lokal adresse, Test tilkobling, Tilbakestill, Lagre/Avbryt).
-        if (pend == null) LoginGear89(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(6.dp)) { server = it; vm.p41.loginNoContact = false }
-        if (vm.p46.qrShowOpen) QrLoginScreen46(vm) // prompt 46
-        if (vm.sec51.wait != null) ApprovalWait51(vm) // prompt 51: ny enhet venter på godkjenning
+        LoginGear89(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(6.dp)) { server = it; SkjoldLogin.feil = null }
         Join51Screen(vm) // prompt 51 (ANDFEAT51): onboarding-veiviseren
         SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp))
     }

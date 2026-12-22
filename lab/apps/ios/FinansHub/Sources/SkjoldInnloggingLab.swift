@@ -5,7 +5,7 @@ import UIKit
  Server (server/auth/skjold-innlogging.js):
    GET  /api/discovery → {skjoldInnlogging: true} når serveren er koblet til Skjold Cloud med innlogging (OIDC).
    GET  /api/auth/skjold/start?client=skjoldlab&redirect=homelab://skjold-login&state=…&cc=…&cc_method=S256
-        → Skjold-kontoen (OIDC) → tofaktor i Skjoldlab fra internett → homelab://skjold-login?code=…&state=…
+        → Skjold-kontoen (OIDC) → bekreftelse hos Skjold Cloud → homelab://skjold-login?code=…&state=…
    POST /api/auth/token {code, code_verifier, client:'skjoldlab', redirect, device} → {token, user}
  – Bare en Skjold-konto som er koblet til en bruker (Innstillinger → Skjold Cloud) kommer inn. Ellers kommer
    homelab://skjold-login?error=…&error_description=… tilbake, og forklaringen vises.
@@ -19,20 +19,11 @@ final class SkjoldLabInnlogging {
     static let client: String = "skjoldlab"
     static let redirect: String = "homelab://skjold-login"
 
-    /// Serveren sier at innlogging med Skjold er mulig (knappen vises bare da).
-    var mulig: Bool = false
     var busy: Bool = false
     var error: String = ""
     @ObservationIgnored private var state: String = ""
     @ObservationIgnored private var verifier: String = ""
     @ObservationIgnored private var base: String = ""
-
-    func sjekk(_ store: Store) {
-        Task { @MainActor in
-            guard let b = await Server41.shared.pick(store) else { self.mulig = false; return }
-            self.mulig = await SkjoldInnloggingSjekk.mulig(base: b)
-        }
-    }
 
     func start(_ store: Store, metode: String = "passkey") {
         guard !busy else { return }
@@ -40,7 +31,11 @@ final class SkjoldLabInnlogging {
         busy = true
         error = ""
         Task { @MainActor in
-            let b: String = await Server41.shared.pick(store) ?? Server41.defaultServer
+            guard let b = await Server41.shared.pick(store), await SkjoldInnloggingSjekk.mulig(base: b) else {
+                self.busy = false
+                self.error = "Får ikke kontakt med Skjold-innloggingen. Kontroller serveradressen og Cloud-koblingen."
+                return
+            }
             self.base = KalAuth41.trim(b)
             self.state = KalAuth41.random(18)
             self.verifier = KalAuth41.random(32)
@@ -52,7 +47,7 @@ final class SkjoldLabInnlogging {
                 return
             }
             SkjoldWebInnlogging.shared.start(u, scheme: "homelab") { (callback: URL?) in
-                guard let callback else { self.busy = false; return }
+                guard let callback, callback.scheme == "homelab", callback.host == "skjold-login" else { self.busy = false; return }
                 self.svar(callback, store)
             }
         }
@@ -102,34 +97,26 @@ final class SkjoldLabInnlogging {
     }
 }
 
-/// Knappen og skillet over passordskjemaet i innloggingen (PaperGate.swift). Vises bare når serveren støtter det.
 struct SkjoldLabInnloggingKnapp: View {
     @Environment(Store.self) private var store
-    @Environment(\.paper) private var p
     @MainActor private var m: SkjoldLabInnlogging { SkjoldLabInnlogging.shared }
 
     var body: some View {
-        // Sjekken startes fra PaperLoginView (.onAppear): en tom visning får ingen .task.
-        Group {
-            if m.mulig {
-                VStack(alignment: .leading, spacing: 12) {
-                    SkjoldKontoKnapp(isLoading: m.busy) { m.start(store) }
-                    Menu {
-                        Button("Passkey") { m.start(store, metode: "passkey") }
-                        Button("QR-kode") { m.start(store, metode: "qr") }
-                        Button("Passord") { m.start(store, metode: "passord") }
-                        Button("Glemt Skjold-passordet?") { m.start(store, metode: "reset") }
-                    } label: {
-                        Label("Flere måter å logge inn med Skjold", systemImage: "ellipsis.circle")
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }.disabled(m.busy)
-                    if !m.error.isEmpty {
-                        Label(m.error, systemImage: "info.circle")
-                            .font(PF.ui(13)).foregroundStyle(DSFyll(.danger))
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    SkjoldKontoSkille(color: p.mut)
-                }
+        VStack(alignment: .leading, spacing: 12) {
+            SkjoldKontoKnapp(isLoading: m.busy) { m.start(store) }
+            Menu {
+                Button("Passkey") { m.start(store, metode: "passkey") }
+                Button("QR-kode") { m.start(store, metode: "qr") }
+                Button("Passord") { m.start(store, metode: "passord") }
+                Button("Glemt Skjold-passordet?") { m.start(store, metode: "reset") }
+            } label: {
+                Label("Flere måter å logge inn med Skjold", systemImage: "ellipsis.circle")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }.disabled(m.busy)
+            if !m.error.isEmpty {
+                Label(m.error, systemImage: "info.circle")
+                    .font(PF.ui(13)).foregroundStyle(DSFyll(.danger))
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

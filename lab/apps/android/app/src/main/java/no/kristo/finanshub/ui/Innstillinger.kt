@@ -430,22 +430,14 @@ internal fun SecurityPage(vm: AppViewModel, onPrivacyChanged: () -> Unit) = Page
     Group {
         Toggle("Skjul beløp i appveksleren", "Viser et blankt bilde i oversikten over åpne apper", vm.flag(AppPrefs.HIDE_SWITCHER)) { vm.setPref(AppPrefs.HIDE_SWITCHER, it); onPrivacyChanged() }
     }
-    Section("Tofaktor (2FA)") {
+    Section("Skjold Cloud") {
         Group {
-            // Prompt 40 (claude-code-2fa-i-appen.md): hele oppsettet skjer i appen (ui/Ui40.kt), aldri i nettleseren.
-            Box(Modifier.fillMaxWidth().hl34(vm, "2fa", 0.dp)) { TfRow40(vm) } // prompt 34: mål «2fa»
-        }
-        Note("Autentiseringsappen på denne telefonen (Google Authenticator, 1Password, Aegis …) åpnes med ett trykk. Reservekodene får du til slutt.")
-    }
-    Section("Pålitelige enheter") {
-        Group {
-            Info("Denne enheten", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
-            Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Åpne i nettleseren") { uri.openUri(homelab(vm)) }.padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Administrer i Skjoldlab", Modifier.weight(1f), color = C.primary)
+            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { uri.openUri(homelab(vm) + "api/auth/skjold/konto") }.padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Administrer Skjold-kontoen", Modifier.weight(1f), color = C.primary)
                 Icon(Icons.Filled.OpenInBrowser, null, tint = C.text2)
             }
         }
-        Note("Appen bruker et eget token. Fra internett kreves alltid passord, og 2FA hvis det er på.")
+        Note("Du styrer innlogging og totrinnsbekreftelse i Skjold Cloud.")
     }
 }
 

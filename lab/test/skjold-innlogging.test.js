@@ -356,23 +356,23 @@ test('appene: koden kommer tilbake til appen og byttes mot et token (Kalender og
   assert.equal(avatar.headers.get('cache-control'), 'no-store');
   assert.equal(await avatar.text(), 'eget bilde');
 
-  // Skjoldlab-appen fra internett: 2FA i nettleseren først, så kode til homelab://skjold-login og et fh_-token. Nettleseren beholder ingen økt.
+  // Skjoldlab-appen fra internett: bekreftelse hos Cloud, så kode til homelab://skjold-login og et fh_-token. Nettleseren beholder ingen økt.
   const v2 = 'w'.repeat(50), s2 = 'app-state-456';
+  const konto = await app.request("/api/auth/skjold/konto?next=https://example.org");
+  assert.equal(konto.headers.get("location"), new URL("/konto/", ISS).href);
   const q2 = `?client=skjoldlab&redirect=${encodeURIComponent('homelab://skjold-login')}&state=${s2}&cc=${PKCE(v2)}`;
-  const ute = await logginn({ query: q2, ip: INTERNETT });
-  assert.equal(ute.cb.headers.get('location'), `/login?skjold=1&next=${encodeURIComponent('/api/auth/skjold/app')}`);
-  assert.equal(cookieAv(ute.cb, 'hl_sid'), null);
-  // Uten 2FA: /app sender tilbake til innloggingen.
-  const forTidlig = await app.request(new Request('https://lab.eksempel.no/api/auth/skjold/app', { headers: { ...INTERNETT, cookie: ute.jar } }));
-  assert.match(forTidlig.headers.get('location'), /^\/login\?skjold=1/);
-  const kode = await app.request(new Request('https://lab.eksempel.no/api/auth/totp', { method: 'POST', headers: { ...INTERNETT, 'content-type': 'application/json', cookie: ute.jar }, body: JSON.stringify({ code: gjenoppretting[3] }) }));
-  assert.equal(kode.status, 200, await kode.clone().text());
-  const jar = [ute.jar, ...cookies(kode)].join('; ');
-  const tilApp = await app.request(new Request('https://lab.eksempel.no/api/auth/skjold/app', { headers: { ...INTERNETT, cookie: jar } }));
+  const svakLab = await logginn({ query: q2, ip: INTERNETT });
+  assert.equal(svakLab.til.searchParams.get('acr_values'), 'urn:skjold:bekreftet');
+  assert.ok(new URL(svakLab.cb.headers.get('location')).searchParams.has('error'));
+  const hjemmeLab = await logginn({ query: q2, ip: HJEMME, jar: dev });
+  assert.ok(new URL(hjemmeLab.cb.headers.get('location')).searchParams.has('error'));
+  F.endre = c => ({ ...c, acr: 'urn:skjold:bekreftet' });
+  const { cb: tilApp } = await logginn({ query: q2, ip: INTERNETT });
+  assert.equal(cookieAv(tilApp, 'hl_pre'), null);
+  assert.equal(cookieAv(tilApp, 'hl_sid'), null);
   const u2 = new URL(tilApp.headers.get('location'));
   assert.equal(`${u2.protocol}//${u2.host}`, 'homelab://skjold-login');
   assert.equal(u2.searchParams.get('state'), s2);
-  assert.ok((tilApp.headers.getSetCookie?.() ?? []).some((x) => /^hl_sid=;/.test(x) || /^hl_sid=.*Max-Age=0/i.test(x)), 'økten i nettleseren fjernes');
   const fh = await app.request('/api/auth/token', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: u2.searchParams.get('code'), code_verifier: v2, client: 'skjoldlab', redirect: 'homelab://skjold-login', device: 'iPhone' }) });
   assert.equal(fh.status, 200);
   const j = await fh.json();
@@ -386,6 +386,7 @@ test('appene: koden kommer tilbake til appen og byttes mot et token (Kalender og
   // Ukjent sub i appen: feilen kommer tilbake til appen med appens state.
   F.sub = 'sub_ingen_kobling_123';
   const ukjent = await logginn({ query: q2, ip: nyHjemme(), origin: 'http://192.168.1.20:3000' });
+  F.endre = null;
   const u4 = new URL(ukjent.cb.headers.get('location'));
   assert.equal(u4.searchParams.get('state'), s2);
   assert.match(u4.searchParams.get('error_description'), /ikke koblet til en bruker her/);
@@ -514,7 +515,7 @@ test('klientene: knappen på web, iPhone/iPad, Mac og Android, bare når servere
   assert.match(aa, /const val REDIRECT = "homelab:\/\/skjold-login"/);
   assert.match(aa, /state != s/);
   assert.match(les('apps/android/app/src/main/java/no/kristo/finanshub/AppViewModel.kt'), /if \(skjoldLoginSvar\(uri\)\) return/);
-  assert.match(les('apps/android/app/src/main/java/no/kristo/finanshub/ui/PapirSider.kt'), /if \(SkjoldLogin\.mulig\) \{\s*SkjoldKontoKnapp/);
+  assert.match(les('apps/android/app/src/main/java/no/kristo/finanshub/ui/PapirSider.kt'), /SkjoldKontoKnapp\(onClick = \{ vm\.startSkjoldLogin\(server\)/);
   for (const f of ['apps/android/app/src/main/java/no/kristo/finanshub/ui/SkjoldKontoKnapp.kt', 'apps/android/kalender/src/main/java/no/kristo/kalender/ui/SkjoldKontoKnapp.kt']) {
     assert.doesNotMatch(les(f), /Color\(0x/, `${f}: ingen hex`);
     assert.match(les(f), /DsSkjoldKonto\.fillStart/, f);
