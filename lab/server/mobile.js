@@ -421,7 +421,16 @@ const safe = async (fn) => { try { return await fn(); } catch { return null; } }
 const api = new Hono();
 const json = async (c) => c.req.json().catch(() => null);
 
-api.get('/me', authOrToken, (c) => c.json(meOut(c.get('user'))));
+// Finans-appene henter bare bilder fra egen server med sitt eksisterende token.
+api.get('/me', authOrToken, async (c) => {
+  const user = c.get('user');
+  const profile = meOut(user);
+  if (process.env.SKJOLD_APP === 'finans' && (await import('./cloud/konto.js')).skjoldKontoFor(user)) {
+    profile.avatarUrl = '/api/me/avatar';
+    c.header('Cache-Control', 'no-store');
+  }
+  return c.json(profile);
+});
 // Prompt 27: språk (nb | en). Lagres i layout-feltet language (samme som PUT /api/me/layout {language}).
 api.patch('/me', authOrToken, async (c) => {
   const b = await json(c);
@@ -433,7 +442,15 @@ api.patch('/me', authOrToken, async (c) => {
   }
   return c.json(meOut(id));
 });
-api.get('/me/avatar', authOrToken, (c) => sendAvatar(c, c.get('user')));
+api.get('/me/avatar', authOrToken, async (c) => {
+  const user = c.get('user');
+  if (process.env.SKJOLD_APP === 'finans') {
+    const { cloudProfilbilde } = await import('./auth/skjold-innlogging.js');
+    const photo = await cloudProfilbilde(c, user);
+    if (photo.ok || !avatarV(user)) return photo;
+  }
+  return sendAvatar(c, user);
+});
 api.post('/me/avatar', authOrToken, bodyLimit({ maxSize: 1024 * 1024 + 64 * 1024, onError: (c) => c.json({ error: 'Bildet er for stort (maks 1 MB)' }, 413) }), async (c) => {
   const body = await c.req.parseBody().catch(() => ({}));
   const f = body.file;
