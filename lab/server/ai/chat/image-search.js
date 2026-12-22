@@ -26,8 +26,54 @@ function logoHit(motif) {
   return { title: item.navn + ' – logo', url: item.commonsFil ? 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(item.commonsFil.replace(/ /g, '_')) : 'https://' + item.domene, logo: item.id, source: item.commonsFil ? ['Wikimedia Commons', item.lisens].filter(Boolean).join(' · ') : item.domene };
 }
 
+// World Press Photo har ett kort per pris, med både fotograf og forhåndsvisning.
+// Søk lokalt i årgangen, uten å sende fotografnavnet til arkivet.
+let contestCache;
+async function pressPhoto(name, fetcher, signal) {
+  const origin = 'https://www.worldpressphoto.org';
+  const year = 1963;
+  let entries = fetcher === safeFetch73 && contestCache?.until > Date.now() ? contestCache.entries : null;
+  if (!entries) {
+    const res = await fetcher(origin + '/collection/photocontest/' + year, { redirect: 'error', signal });
+    if (!res.ok || !res.headers.get('content-type')?.startsWith('text/html')) return null;
+    const html = await res.text();
+    entries = new Map();
+    for (const [,path,card] of html.matchAll(/<a href="(\/collection\/photo-contest\/\d{4}\/[a-z0-9-]+\/\d+)">([\s\S]*?)<\/a>/gi)) {
+      const author = card.match(/class="winners-grid__item-photographer">([^<>]+)<\/p>/)?.[1].trim();
+      const photo = card.match(/background:\s*url\('(\/getmedia\/[\w()-]+\/[\w().%-]+)\?/i)?.[1];
+      if (!author || !photo || !path.startsWith('/collection/photo-contest/' + year + '/')) continue;
+      entries.set(author.toLowerCase(), { title: 'Foto av ' + author, url: origin + path,
+        image: origin + photo + '?maxsidesize=1000&resizemode=force', source: 'World Press Photo ' + year });
+    }
+    if (fetcher === safeFetch73 && entries.size) contestCache = { entries, until: Date.now() + 3600_000 };
+  }
+  return entries.get(name.toLowerCase());
+}
+
 export async function findPublicImage(user, request, { fetcher = safeFetch73, signal } = {}) {
   const { motif, logo } = request;
+  if (request.photographer) {
+    const timeout = AbortSignal.timeout(4500);
+    const press = await pressPhoto(motif, fetcher, signal ? AbortSignal.any([signal, timeout]) : timeout).catch(() => null);
+    if (press) return press;
+    // Bare krediterte fotografier. Et portrett eller et treff i filnavnet er ikke nok.
+    const params = new URLSearchParams({ action: 'query', format: 'json', formatversion: '2',
+      generator: 'search', gsrnamespace: '6', gsrsearch: '"' + motif + '"', gsrlimit: '12',
+      prop: 'imageinfo', iiprop: 'url|extmetadata', iiextmetadatafilter: 'Artist', iiurlwidth: '1000' });
+    const res = await fetcher('https://commons.wikimedia.org/w/api.php?' + params, {
+      headers: { 'User-Agent': UA77, Accept: 'application/json' }, redirect: 'error',
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(5000)]) : AbortSignal.timeout(5000) });
+    if (!res.ok) return null;
+    for (const page of (await res.json()).query?.pages ?? []) {
+      const info = page.imageinfo?.[0];
+      const author = info?.extmetadata?.Artist?.value?.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+      if (!author || author.toLowerCase() !== motif.toLowerCase() || !publicImage(info.thumburl)) continue;
+      if (!/^File:.+\.(?:jpe?g|png|webp|tiff?)$/i.test(page.title)) continue;
+      return { title: 'Foto av ' + author, image: info.thumburl, source: 'Wikimedia Commons',
+        url: 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(page.title.slice(5)) };
+    }
+    return null;
+  }
   if (logo) {
     const hit = logoHit(motif);
     if (hit) return hit;
