@@ -658,3 +658,15 @@ test('Finans-appen leser lokalt og sender bare det nye offentlige spørsmålet t
     assert.equal(urls.filter(s=>s.includes(marker)).length,0);
   } finally { web._setWebFetch(null); }
 });
+
+test('Bilder prioriterer artikkel om motivet foran andre artikler om samme person', async () => {
+  const { relevantMediaHits, webMeta } = await import('../server/web-search.js');
+  const hits = [
+    { title: 'Vedums antrekk', url: 'https://nettavisen.no/antrekk' },
+    { title: 'Vedum-jakka skapte mediestorm', url: 'https://nationen.no/jakka' },
+    { title: 'Åpner opp om jakka', url: 'https://nationen.no/jakke' }
+  ];
+  const query = 'Vis meg bilder av jakken til Trygve Slagsvold Vedum';
+  assert.deepEqual(relevantMediaHits(query, hits), [hits[1], hits[2], hits[0]]);
+  assert.ok(webMeta({ query, hits }).hits[0].preview);
+});

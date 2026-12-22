@@ -1,3 +1,4 @@
+import { chatInline } from './chat-lenker.js';
 import { mediaIntent } from './glimt-medier.js';
 // Chat (prompt 27, «Homelab Papir Web.dc.html» fane Chat, claude-code-chat.md).
 // Fast sidepanel (søk med ✕, FESTET, MAPPER, I DAG / I GÅR / SISTE 7 DAGER / ELDRE, Modeller, Kunnskapsbase, Tema),
@@ -244,7 +245,7 @@ function md(t) {
     if (!l.trim()) continue;
     const li = l.match(/^\s*[-*•]\s+(.*)/), nu = l.match(/^\s*(\d+)[.)]\s+(.*)/), hd = l.match(/^#+\s+(.*)/);
     const txt = li ? li[1] : nu ? nu[2] : hd ? hd[1] : l;
-    const inl = esc(txt).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>');
+    const inl = chatInline(txt, esc);
     out.push(li || nu ? `<div class="ch-li"><span>${li ? '•' : `${nu[1]}.`}</span><span>${inl}</span></div>` : hd ? `<div class="ch-p"><b>${inl}</b></div>` : `<div class="ch-p">${inl}</div>`);
   }
   flushT();

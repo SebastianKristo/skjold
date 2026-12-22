@@ -978,11 +978,13 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
       if (!sse.aborted) await sse.writeSSE({ event: 'websearch_off', data: JSON.stringify({ question: 'Nettsøk er av. Skal jeg søke på nettet for dette?', action: { label: 'Søk denne gangen', webSearch: true, once: true } }) });
     }
     const webHits = !!web?.hits?.length;
-    if (webHits) sysAll += '\nKildelenker og tilgjengelige artikkelbilder vises automatisk. Ikke lag egne bildelenker eller påstå at du har sett bildene.';
+    if (webHits) sysAll += '\nBrukeren kan se artikkelbilder direkte i Glimt under svaret. Si at bildene vises der når de finnes. Svar aldri at Glimt ikke kan vise bilder. Lenker i selve teksten skal være Markdown-lenker med nøyaktige adresser fra søkeresultatene. Ikke påstå at du visuelt har kontrollert bildene.';
     const metaFacts = { ...(facts.length ? { facts } : {}), ...(webHits ? { web: webMeta(web) } : {}) };
     const missingCurrent = b.webSearch === 'auto' || b.webSearch && /\b(?:nylig|akkurat nå|president|[a-zæøå]*minister(?:en)?|nyheter)\b/i.test(last50.content);
-    if (roster || (missingCurrent && !webHits && (b.webSearch === 'auto' || m.provider === 'strata') && route.tools.length === 1 && route.tools[0] === 'web' && !files.length && !imgCount)) {
-      const answer = webOff ? 'Nettsøk er av. Velg «Søk denne gangen» for å sjekke regjeringens oppdaterte liste.'
+    const imageRequest = webHits && /^(?:kan du |vil du )?(?:vis(?:e)?|finn(?:e)?|send(?:e)?)\s+(?:meg\s+)?(?:et\s+)?(?:bilder?|foto)\b/i.test(last50.content.trim());
+    if (imageRequest || roster || (missingCurrent && !webHits && (b.webSearch === 'auto' || m.provider === 'strata') && route.tools.length === 1 && route.tools[0] === 'web' && !files.length && !imgCount)) {
+      const answer = imageRequest ? 'Her er artikler om motivet. Tilgjengelige artikkelbilder vises under svaret og kan forstørres.\n\n' + webMeta(web).hits.filter(h => /^https:\/\//.test(h.url)).map(h => '- [' + String(h.title || h.source).replace(/[\[\]\r\n]/g, ' ') + '](' + h.url + ')').join('\n')
+        : webOff ? 'Nettsøk er av. Velg «Søk denne gangen» for å sjekke regjeringens oppdaterte liste.'
         : web?.provider === 'regjeringen' && webHits ? web.hits.map(h => h.snippet).join('\n\n') + '\n\nKilde: Regjeringen.no'
         : 'Jeg kunne ikke bekrefte svaret med oppdaterte nettkilder. Prøv igjen senere.';
       await onDelta(answer);

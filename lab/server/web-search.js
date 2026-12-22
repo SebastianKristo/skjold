@@ -222,8 +222,16 @@ export function webPrompt(r) {
   return `Søkeresultater (hentet nå) for «${r.query}»:\n${lines.join('\n')}\n${WEB_RULE}`;
 }
 /** meta.web til klientene (kildene kan vises): {query, hits:[{title, url, source}], provider} */
+// Prioriter treff som omtaler motivet i tittelen, før bredere artikler om personen.
+export function relevantMediaHits(query, hits) {
+  const subject = String(query ?? '').match(/\b(?:bilder?|foto)\s+av\s+(?:den |det |en |et )?([\p{L}]{4,})/iu)?.[1];
+  if (!subject) return hits;
+  const stem = subject.toLowerCase().replace(/(?:ene|en|et|a)$/u, '');
+  const matches = h => (h.title ?? '').toLowerCase().includes(stem);
+  return [...hits].sort((a, b) => Number(matches(b)) - Number(matches(a)));
+}
 export function webMeta(r) {
-  const hits = r.hits.map(({ title, url, source }) => {
+  const hits = relevantMediaHits(r.query, r.hits).map(({ title, url, source }) => {
     const preview = previewKey(url);
     return { title, url, source, ...(preview ? { preview } : {}) };
   });
