@@ -608,3 +608,40 @@ test('Kalender teller bare gjenstående tidsavtaler og bruker ingen modell', asy
   const next = await agent(K,'Hva skjer i morgen?',{module,requestId:'kal-tomorrow-check'});
   assert.equal(next.body.actions[0].result.from,'2026-10-24');
 });
+
+test('Varespørsmål med små bokstaver viser kvitteringens innhold på nett og mobil', async () => {
+  const q = 'hva kjøpte jeg på clas ohlson';
+  const web = await agent(O, q, { module: 'finance', requestId: RID() });
+  const mobile = await O('/finans/api/search/ask', 'POST', { q });
+  assert.match(web.body.reply, /Batterier AA 12-pk og Skrutrekker/);
+  assert.match(mobile.body.text, /Batterier AA 12-pk og Skrutrekker/);
+  assert.equal(mobile.body.cards[0].lines[1].amount, 700);
+  assert.equal(TL.itemMerchant('hva kjøpte jeg på akademika?'), 'akademika');
+});
+
+test('Tom skanning leses fra egen original uten å endre kvitteringen', async () => {
+  const get = () => db.prepare("SELECT * FROM fh_receipts WHERE id='rc45-clas'").get();
+  const saved = get();
+  const update = db.prepare("UPDATE fh_receipts SET extraction=?,file=? WHERE id='rc45-clas'");
+  try {
+    update.run('{"lines":[]}', 'original.jpg');
+    const before = get(), purchase = { receiptId: saved.id };
+    let calls = 0;
+    const read = async () => { calls++; return [{ text: 'Tabeller', amount: 135 }]; };
+    assert.deepEqual(await TL.purchaseItems(KARI, purchase, read), []);
+    assert.deepEqual(await TL.purchaseItems(OLA, purchase, read), [{ text: 'Tabeller', amount: 135 }]);
+    assert.equal(calls, 1);
+    assert.deepEqual(get(), before);
+  } finally { update.run(saved.extraction, saved.file); }
+});
+
+test('Vare med eget varenummer krever samsvar med pris, total og bokført beløp', () => {
+  const rows = ['135,00', '1 1234567890123', 'TABELLER', '135,00', 'TOTAL', '135,00'];
+  assert.deepEqual(TL.singleTillItem(rows, 13500), [{ text: 'TABELLER', amount: 135 }]);
+  assert.deepEqual(TL.singleTillItem(rows, 10000), []);
+  for (const index of [0, 1, 2, 3, 4, 5]) {
+    const bad = [...rows];
+    bad[index] = '0,00';
+    assert.deepEqual(TL.singleTillItem(bad, 13500), []);
+  }
+});
