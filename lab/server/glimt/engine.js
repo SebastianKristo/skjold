@@ -243,6 +243,15 @@ async function pipeline(user, text, opts) {
   const level = personalityOf(user);
   const base = { requestId: opts.requestId ?? null, personality: level };
   if (!text) return { ...base, reply: 'Hva kan jeg hjelpe med?', text: 'Hva kan jeg hjelpe med?', intent: 'ask', module: opts.module, actions: [], results: [], ask: { question: 'Hva kan jeg hjelpe med?' }, engine: 'lokal', ms: 0 };
+  if (opts.module === 'finance' && !opts.preview && !opts.choice && !opts.c60?.choicePlan) {
+    const { purchaseQuery } = await import('../finans/purchase-query.js');
+    const answer = await purchaseQuery(user, opts.c60?.text ?? text, { today, previous: opts.c60?.st?.entities?.purchase });
+    if (answer) {
+      const actions = [{ tool: 'finance.search', args: {}, status: 'done', result: { count: answer.hits } }];
+      return { ...base, module: 'finance', intent: 'search', engine: 'lokal', reply: answer.text, text: answer.text,
+        results: answer.cards, actions, ms: Date.now() - t0 };
+    }
+  }
   // Prompt 47: trace per forespørsel (melding, fakta, plan, normaliserte verdier, verktøy, modellkall, svar, tid per steg).
   const tr = opts.preview ? null : startTrace47(user, text, { module: opts.module });
   // A + B. Kontekst og minne: dato/klokke/tidssone, profil, relevante minnefakta (med hvorfor), siste meldinger.

@@ -52,6 +52,11 @@ export function afterTurn60(st0, { text, out, facts = [] }) {
     st.tools = acts.slice(0, 4).map((a) => ({ tool: a.tool, args: slimArgs(a.args) }));
   }
   const E = st.entities;
+  delete E.purchase;
+  if (acts[0]?.tool === 'finance.search' && out.results?.length === 1) {
+    const { receiptId, txId } = out.results[0];
+    if (receiptId || txId) E.purchase = { receiptId, txId };
+  }
   for (const a of acts) {
     const r = a.result ?? {};
     if (a.tool === 'weather.get' && a.status === 'done') {

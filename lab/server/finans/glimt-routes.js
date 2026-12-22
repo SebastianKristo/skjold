@@ -108,25 +108,19 @@ const special42 = (u, text, p) => lastVisitSpecial52(u, text) ?? (!p.merchant &&
 // scope: {module:'boliger', home_id} eller {home:<id>} (FinansHub web) – søket filtreres på boligen.
 const scopeOf = (sc) => (!sc || typeof sc !== 'object' ? null : sc.module === 'boliger' || sc.home != null || sc.home_id != null || sc.homeId != null ? { module: 'boliger', home_id: sc.home_id ?? sc.homeId ?? (sc.home === 'all' ? null : sc.home) ?? null } : null);
 const askOpts = (b) => ({ scope: scopeOf(b.scope), homeSearch: homeSearch42, subsAnswer: subsAnswer42, special: special42 });
+async function askPurchase(user, text, body, onStep) {
+  if (!body.scope) {
+    const { purchaseQuery } = await import('./purchase-query.js');
+    const answer = await purchaseQuery(user, text);
+    if (answer) return answer;
+  }
+  return ask42(user, text, { ...askOpts(body), onStep });
+}
 finans42Api.post('/search/ask', R, async (c) => {
   const b = await c.req.json().catch(() => ({})) ?? {};
   const text = str(b.q ?? b.query ?? '', 300);
   if (!text) return bad(c, 'Skriv et spørsmål');
-  // Bilag på mobil bruker denne ruten. Boligsøk beholder sin egen tilgangsavgrensning.
-  if (!scopeOf(b.scope) && /^hva |^hvilke varer/i.test(text)) {
-    const { itemMerchant, TOOL45 } = await import('../glimt/tools.js');
-    const merchant = itemMerchant(text);
-    if (merchant) {
-      const { financeSentence } = await import('../glimt/engine.js');
-      const args = { merchant, kind: 'any' };
-      const result = await TOOL45['finance.search'].run(args, { user: c.get('user'), text });
-      if (result.result.count) {
-        const reply = financeSentence(args, result, osloDate(), text);
-        return c.json({ text: reply.replaceAll('**', ''), cards: result.cards, hits: result.result.count, source: 'Kvitteringer' });
-      }
-    }
-  }
-  return c.json(await ask42(c.get('user'), text, askOpts(b)));
+  return c.json(await askPurchase(c.get('user'), text, b));
 });
 const streamAsk = async (c, b) => {
   const text = str(b.q ?? b.query ?? '', 300);
@@ -140,7 +134,7 @@ const streamAsk = async (c, b) => {
     send('start', { startedAt: new Date(t0).toISOString(), label: 'Glimt tenker …' });
     const ping = setInterval(() => send('ping', { elapsed: Date.now() - t0 }), 2000);
     try {
-      const ans = await runAsUser(u, () => ask42(u, text, { ...askOpts(b), onStep: (s) => send('step', s) }));
+      const ans = await runAsUser(u, () => askPurchase(u, text, b, s => send('step', s)));
       send('answer', ans);
     } catch (e) { send('error', { error: e.message }); }
     finally { clearInterval(ping); send('done', { ms: Date.now() - t0 }); await Promise.all(writes); }
