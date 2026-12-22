@@ -1,3 +1,4 @@
+import { registrerMini } from './miniMaal';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, PanResponder, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { FJERN_BREDDE, miniSveip } from '../brettLayout';
@@ -77,7 +78,7 @@ export function SveipbarMini({ children, style }: { children: (avbryt: (() => vo
     inputRange: [-FJERN_BREDDE, 0], outputRange: [0, FJERN_BREDDE], extrapolate: 'extend',
   });
   return (
-    <View {...sveip.panHandlers} onLayout={e => { bredde.current = e.nativeEvent.layout.width; }}
+    <View ref={registrerMini} collapsable={false} {...sveip.panHandlers} onLayout={e => { bredde.current = e.nativeEvent.layout.width; }}
       style={[style, { overflow: 'hidden' }]}>
       <Animated.View pointerEvents={kanTrykke ? 'auto' : 'none'} accessibilityElementsHidden={!kanTrykke}
         importantForAccessibility={kanTrykke ? 'auto' : 'no-hide-descendants'}
