@@ -72,7 +72,8 @@ export function koOvergang(bredde: number, hoyde: number, spillerHoyde: number, 
 }
 
 // På åpen Fold er bredden målt innenfor sidemenyen. Bruk plassen til flere kort.
-export function podkastKort(bredde: number, sidemeny: boolean, bred: boolean) {
+export function podkastKort(bredde: number, sidemeny: boolean, bred: boolean, ipad = false) {
+  if (ipad) return { cardW: Math.min(231, bredde - 32), contW: Math.min(380, bredde - 48), size: 168 };
   if (!sidemeny) return {
     cardW: Math.round(Math.min(bred ? 320 : bredde * 0.62, 340)),
     contW: Math.round(Math.min(bred ? 420 : bredde - 56, 460)),
@@ -115,4 +116,16 @@ export function androidBakSpiller(rute: string, forrige: string) {
 export function bibliotekRute(bredde: number, bred: boolean) {
   const kolonner = bred ? Math.max(5, Math.min(10, Math.floor((bredde - 20) / 212))) : 3;
   return Math.max(1, Math.floor((bredde - 32 - (kolonner - 1) * 12) / kolonner));
+}
+
+export function albumRutenett(bredde: number) {
+  const plass = Math.max(1, bredde - 32);
+  const gap = 16;
+  const kolonner = Math.max(1, Math.round((plass + gap) / 196));
+  return { gap, kolonner, size: Math.floor((plass + gap) / kolonner - gap) };
+}
+
+// På iPad kommer innrykket fra den øvre fanelinjen etter første layout.
+export function sokTopp(inset: number, status: number, ipad: boolean) {
+  return (ipad ? Math.max(inset, status + 64) : inset) + 6;
 }

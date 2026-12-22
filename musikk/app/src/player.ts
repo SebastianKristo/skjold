@@ -93,8 +93,8 @@ class Player {
 
   // ---------- husk køen (fortsett der du slapp etter en sideinnlasting) ----------
   private saved: SavedPlayer | null = null;
-  // På nett er køen synlig før brukeren har startet lydmotoren.
-  private webPause = false;
+  // Kø uten lastet lydmotor ved oppstart på web eller etter mislykkede forsøk på iOS.
+  private queueOnly = false;
   private persistTimer: ReturnType<typeof setTimeout> | null = null;
   private persistedAt = 0;
 
@@ -108,7 +108,7 @@ class Player {
     this.persistTimer = null;
     if (api.demo || !api.loggedIn) return;
     // En urørt fane må ikke overskrive nyere avspilling fra en annen fane.
-    if (this.webPause && this.saved?.queue === this.state.queue &&
+    if (this.queueOnly && this.saved?.queue === this.state.queue &&
         this.saved.index === this.state.index && this.saved.positionSec === this.state.positionSec) return;
     const ventende = Platform.OS === 'web' ? this.pendingSeek : null;
     const snap = snapshot({ ...this.state, positionSec: ventende ?? (this.lastPos || this.state.positionSec) }, this.who());
@@ -135,7 +135,7 @@ class Player {
     const s = parseSaved(readSavedPlayer(), this.who());
     if (s && Platform.OS === 'web') {
       const { queue, index, startAt } = resumeQueue(s);
-      this.webPause = true;
+      this.queueOnly = true;
       this.saved = { ...s, queue, positionSec: startAt };
       this.lastPos = startAt;
       this.set({ queue, index, positionSec: startAt, context: s.context,
@@ -209,11 +209,15 @@ class Player {
     if (this.recoverTries++ >= 2) {
       this.wantPlay = false;
       this.playlist?.pause();
+      if (Platform.OS === 'ios') {
+        this.queueOnly = true;
+        this.playlist?.clear();
+      }
       this.set({ playing: false, reconnecting: false, buffering: false });
       toast('Fikk ikke startet avspillingen. Trykk på spill for å prøve igjen.', 5000);
       return;
     }
-    const gen = this.playGen;
+    const gen = ++this.playGen;
     const old = this.playlist;
     this.playlist = undefined;
     this.audioMode = null;
@@ -222,7 +226,10 @@ class Player {
     old?.destroy();
     old?.release();
     this.set({ playing: false, buffering: true, reconnecting: true });
-    const pl = await this.ensure();
+    const [pl] = await Promise.all([
+      this.ensure(),
+      Platform.OS === 'ios' ? api.pickAddress().catch(() => undefined) : undefined,
+    ]);
     if (gen !== this.playGen || !this.wantPlay || this.state.output) return;
     pl.loop = this.state.repeat;
     pl.volume = this.state.volume;
@@ -291,7 +298,7 @@ class Player {
     if (!queue[index]) return;
     this.rebuilding = { index, until: Date.now() + 3000 };
     pl.clear();
-    queue.forEach((t) => pl.add(this.source(t)));
+    queue.forEach((t, i) => pl.add(this.source(t, i === index && Platform.OS === 'ios' ? this.recoverTries : 0)));
     pl.skipTo(index);
     this.pendingSeek = pos > 3 ? pos : null;
     this.wantPlay = true;
@@ -327,6 +334,8 @@ class Player {
 
   private onStatus(s: AudioPlaylistStatus) {
     if (this.state.output) return; // en annen enhet spiller; telefonen er bare fjernkontroll
+    // iOS sender status for første spor mens køen fylles, før skipTo er utført.
+    if (Platform.OS === 'ios' && (this.queueOnly || !s.trackCount || s.currentIndex !== this.state.index)) return;
     const now = Date.now();
     const native = Platform.OS !== 'web';
     const error = (s as AudioPlaylistStatus & { error?: unknown }).error;
@@ -619,7 +628,7 @@ class Player {
   }
 
   private onTrackChanged(prev: number, next: number) {
-    if (this.state.output) return;
+    if (this.state.output || this.queueOnly) return;
     if (!this.state.queue[next]) return;
     this.warmAhead(next + 1);
     this.lastPos = 0;
@@ -708,7 +717,12 @@ class Player {
     }
   }
 
-  private source(t: Track) {
+  private source(t: Track, attempt = 0) {
+    // Etter feil prøver vi en fersk strøm, så MP3 for kilder som støtter omkoding.
+    if (attempt && !t.url && !t.book && !t.podcast && !api.demo) {
+      const uri = attempt === 1 ? api.streamUrl(t.id) : api.streamUrl(t.id, 192) + '&format=mp3';
+      return { uri, name: t.title };
+    }
     // Nedlastet? Spill fra telefonen, så det virker uten nett og sparer data.
     // Lagrede adresser kan ha en gammel nøkkel eller peke på den andre adressen (lokal/ekstern): lag dem på nytt.
     return { uri: offline.localUri(t.id) ?? (t.url ? api.fresh(t.url) : api.streamUrl(t.id)), name: t.title };
@@ -743,7 +757,7 @@ class Player {
     this.playGen++;
     this.outputAttempt++;
     this.flushRemote();
-    this.webPause = false;
+    this.queueOnly = false;
     this.flushPlay(this.current);
     this.playlist?.pause();
     this.playlist?.setActiveForLockScreen?.(false);
@@ -872,7 +886,7 @@ class Player {
     const { queue, index, positionSec } = this.state;
     const attempt = ++this.outputAttempt;
     if (o) {
-      this.webPause = false;
+      this.queueOnly = false;
       this.playlist?.pause();
       this.set({ output: o, connecting: true, connectError: null, outputFeil: null });
       this.startPolling();
@@ -914,7 +928,7 @@ class Player {
     if (!tracks.length) return;
     this.overtatt = undefined;
     const gen = ++this.playGen;
-    this.pendingSeek = opts.startAt && opts.startAt > (this.webPause ? 0 : 3) ? opts.startAt : null;
+    this.pendingSeek = opts.startAt && opts.startAt > (this.queueOnly ? 0 : 3) ? opts.startAt : null;
     // Ny kø: ingen «Fortsett» lenger, og ingen gamle forsøk på å få strømmen tilbake.
     if (this.recoverTimer) clearTimeout(this.recoverTimer);
     this.recoverTimer = null;
@@ -924,7 +938,7 @@ class Player {
     this.playingSince = 0;
     this.lastPos = opts.startAt ?? 0;
     this.saved = null;
-    this.webPause = false;
+    this.queueOnly = false;
     this.set({ context: opts.context ?? null, resumable: null, reconnecting: false });
     const out = this.remoteId();
     if (out) {
@@ -986,7 +1000,7 @@ class Player {
       this.set({ queue });
       return void remoteOut.add(out, t, true).catch(() => undefined);
     }
-    const pl = this.webPause ? null : await this.ensure();
+    const pl = this.queueOnly ? null : await this.ensure();
     const at = this.state.index + 1;
     pl?.insert(this.source(t), at);
     const queue = [...this.state.queue];
@@ -1001,7 +1015,7 @@ class Player {
       this.set({ queue: [...this.state.queue, t] });
       return void remoteOut.add(out, t, false).catch(() => undefined);
     }
-    const pl = this.webPause ? null : await this.ensure();
+    const pl = this.queueOnly ? null : await this.ensure();
     pl?.add(this.source(t));
     this.set({ queue: [...this.state.queue, t] });
   }
@@ -1019,7 +1033,7 @@ class Player {
 
   toggle() {
     if (this.remote(this.state.playing ? 'pause' : 'play', undefined, { playing: !this.state.playing })) return;
-    if (this.webPause) {
+    if (this.queueOnly) {
       const { queue, index, context, positionSec } = this.state;
       return void this.playList(queue, index, { context: context ?? undefined, startAt: positionSec, keepOrder: true });
     }
@@ -1073,7 +1087,7 @@ class Player {
   next() {
     this.pinned = null;
     if (this.remote('next', undefined, { index: Math.min(this.state.index + 1, this.state.queue.length - 1), positionSec: 0 })) return;
-    if (this.webPause) return this.skipTo(this.state.index + 1);
+    if (this.queueOnly) return this.skipTo(this.state.index + 1);
     this.playlist?.next();
   }
 
@@ -1081,14 +1095,14 @@ class Player {
     this.pinned = null;
     // Som i andre spillere: mer enn 3 sekunder inn betyr «start sangen på nytt».
     if (this.state.positionSec > 3) this.seek(0);
-    else if (this.webPause) this.skipTo(this.state.index - 1);
+    else if (this.queueOnly) this.skipTo(this.state.index - 1);
     else if (this.remoteId() && this.state.index > 0 && this.state.index <= this.outputBase) this.playList(this.state.queue, this.state.index - 1); // før enhetens kø
     else if (!this.remote('previous', undefined, { index: Math.max(0, this.state.index - 1), positionSec: 0 })) this.playlist?.previous();
   }
 
   skipTo(i: number) {
     this.pinned = null;
-    if (this.webPause) {
+    if (this.queueOnly) {
       const t = this.state.queue[i];
       if (!t || i === this.state.index) return;
       this.lastPos = 0;
@@ -1139,14 +1153,14 @@ class Player {
     const on = !this.state.shuffle;
     this.set({ shuffle: on });
     const cur = this.current;
-    if (!cur || (!this.webPause && !this.playlist)) return;
+    if (!cur || (!this.queueOnly && !this.playlist)) return;
     // Bygg resten av køen på nytt, men la sangen som spiller fortsette.
     const pl = this.playlist;
     const rest = on
       ? shuffled(this.state.queue.filter((_, i) => i !== this.state.index))
       : (this.originalOrder ?? this.state.queue).filter((t) => t.id !== cur.id);
     if (on) this.originalOrder = this.state.queue;
-    if (pl && !this.webPause) {
+    if (pl && !this.queueOnly) {
       for (let i = pl.trackCount - 1; i > this.state.index; i--) pl.remove(i);
       for (let i = this.state.index - 1; i >= 0; i--) pl.remove(i);
       rest.forEach((t) => pl.add(this.source(t)));
@@ -1185,7 +1199,7 @@ class Player {
     this.poll = null;
     this.wantPlay = false;
     this.saved = null;
-    this.webPause = false;
+    this.queueOnly = false;
     this.pendingSeek = null;
     this.lastPos = 0;
     this.remoteHeard = null;
