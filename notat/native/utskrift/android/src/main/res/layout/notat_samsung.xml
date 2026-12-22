@@ -1,0 +1,21 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/notat_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center_vertical" android:background="@drawable/notat_samsung" android:padding="10dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+        <ImageView android:layout_width="25dp" android:layout_height="25dp" android:layout_marginStart="6dp" android:src="@drawable/notat_merke"/>
+        <TextView android:id="@+id/notat_title" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="Notater" android:paddingStart="8dp" android:textSize="17sp" android:textColor="@color/notat_text" android:fontFamily="sans-serif-medium" android:singleLine="true"/>
+        <ImageView android:id="@+id/notat_search" android:layout_width="44dp" android:layout_height="44dp"
+            android:contentDescription="Søk" android:src="@drawable/notat_search" android:visibility="gone"
+            android:scaleType="center" android:tint="@color/notat_gold" />
+        <ImageView android:id="@+id/notat_list" android:layout_width="44dp" android:layout_height="44dp"
+            android:contentDescription="Ny sjekkliste" android:src="@drawable/notat_list" android:visibility="gone"
+            android:scaleType="center" android:tint="@color/notat_gold" />
+        <ImageView android:id="@+id/notat_new" android:layout_width="44dp" android:layout_height="44dp"
+            android:contentDescription="Nytt notat" android:src="@drawable/notat_edit" android:visibility="visible"
+            android:scaleType="center" android:tint="@color/notat_gold" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/notat_body" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <LinearLayout android:id="@+id/notat_left" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:orientation="vertical"/>
+        <LinearLayout android:id="@+id/notat_right" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:layout_marginStart="8dp" android:visibility="gone" android:orientation="vertical"/>
+    </LinearLayout>
+</LinearLayout>

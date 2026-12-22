@@ -17,6 +17,14 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 public class UtskriftPlugin extends Plugin {
 
     @PluginMethod
+    public void widget(PluginCall call) {
+        try {
+            NotaterWidget.store(getContext(),call.getString("json","{}"));
+            call.resolve();
+        } catch (Exception e) { call.reject("Kunne ikke oppdatere widgetene",e); }
+    }
+
+    @PluginMethod
     public void skrivUt(PluginCall call) {
         final String navn = call.getString("navn", "Skjold Notat");
         getActivity().runOnUiThread(() -> {

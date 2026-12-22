@@ -38,13 +38,13 @@ export const ICON_VARIANTS = {
   a: { label: 'Mørk', base: '#111113', ink: '#fbfbf8', face: '#111113', mid: '#fbfbf8', edge: '#fff' },
   c: { label: 'Gull', base: '#fbfbf8', ink: '#111113', face: '#fbfbf8', mid: COLORS.goldDark, edge: '#000' }
 };
-
-// Klossen og merket (innholdet i en viewBox på 0 0 1024 1024). p (forstavelse for id-er) brukes ikke lenger,
-// men står igjen så kallene er de samme som før.
-export const iconMotif = (v, p = '') =>
-  `<path d="${KLOSS}" fill="${v.ink}" stroke="${v.ink}" stroke-width="${STREK}" stroke-linejoin="round"/>` +
-  `<path d="${FORSIDE}" fill="${v.face}" stroke="${v.ink}" stroke-width="${STREK}" stroke-linejoin="round"/>` +
-  `<g transform="${ROT}">${MERKE.map(([x, y, w, h], i) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${f(w / 2)}" fill="${i === 2 ? v.mid : v.ink}"/>`).join('')}</g>`;
+// Separate vektorlag i tegneorden. Ikoner og oppstart bruker samme geometri.
+export const iconLayers = v => [
+  `<path d="${KLOSS}" fill="${v.ink}" stroke="${v.ink}" stroke-width="${STREK}" stroke-linejoin="round"/>`,
+  `<path d="${FORSIDE}" fill="${v.face}" stroke="${v.ink}" stroke-width="${STREK}" stroke-linejoin="round"/>`,
+  ...MERKE.map(([x, y, w, h], i) => `<g transform="${ROT}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${f(w / 2)}" fill="${i === 2 ? v.mid : v.ink}"/></g>`)
+];
+export const iconMotif = v => iconLayers(v).join('');
 // Flisen: avrundet (med en svak kant, så den hvite flisen synes på hvit bakgrunn), eller (rounded: false) helt ut
 // i kantene uten kant, til steder der systemet runder selv (iOS, Android, maskable).
 export function iconInner(variant = 'b', { rounded = true } = {}) {

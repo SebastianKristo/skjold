@@ -2,15 +2,15 @@
   "appId": "no.kristo.marg",
   "appName": "Notater",
   "webDir": "dist",
-  "backgroundColor": "#191919",
+  "backgroundColor": "#0C0C0E",
   "ios": {
     "contentInset": "never",
     "scrollEnabled": false,
     "preferredContentMode": "mobile",
-    "backgroundColor": "#1f1f1f"
+    "backgroundColor": "#0C0C0E"
   },
   "android": {
-    "allowMixedContent": true
+    "backgroundColor": "#00000000", "allowMixedContent": true
   },
   "plugins": {
     "Keyboard": {
@@ -19,7 +19,7 @@
     },
     "StatusBar": {
       "style": "DARK",
-      "backgroundColor": "#191919",
+      "backgroundColor": "#0C0C0E",
       "overlaysWebView": false
     }
   }

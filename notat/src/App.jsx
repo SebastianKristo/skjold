@@ -1,3 +1,4 @@
+import { useWidget } from './useWidget.js';
 import { useFlervalg } from './Flervalg.jsx';
 import { kanVelges, kanVelgesPåMobil } from './flervalg.mjs';
 import { Skole } from './Skole.jsx';
@@ -638,13 +639,20 @@ function Arbeidsflate({ økt, bytt }) {
     if (id) open(id);
     else nySkoleside(null, 'Skole', { type:'skole' });
   };
-  const newPage = (parent = null) => {
+  const newPage = (parent = null, liste = false) => {
     const id = 'p' + uid();
-    const b = { id: uid(), type: 'p', text: '' };
+    const b = { id: uid(), type: liste ? 'todo' : 'p', text: '', ...(liste ? {done:false} : {}) };
     setData(d => ({ ...d, pages: { ...d.pages, [id]: { icon: 'doc', title: '', props: [], blocks: [b], parent, t: Date.now(), fullWidth: prefs.fullWidth || undefined } }, priv: parent ? d.priv : [id, ...d.priv] }));
     if (parent) setExp(e => ({ ...e, [parent]: true }));
     go({ screen: 'page', pageId: id }); setAi(false); setFocus('title');
   };
+  useWidget(data, sync, !!sync.auth.konto && prefs.widgetKonto === sync.auth.konto, ({action,id}) => {
+    setSettings(false); setMenu(false); setAi(false); setPalette(false);
+    if (action === 'page') open(id);
+    if (action === 'new' || action === 'list') newPage(null,action==='list');
+    if (action === 'search') wide ? setPalette(true) : setScreen('search');
+    if (action === 'settings') { setSettingsTab('utseende'); setSettings(true); }
+  });
   // ---------- Skjold Drive: snarveier til sidene ----------
   // Adressen som åpner en side: der appen er servert fra (nettet), ellers serveradressen (Mac og mobil).
   const appBase = () => webOrigin() ? (location.origin + location.pathname).replace(/\/(index\.html)?$/, '') : data.server.replace(/\/$/, '');

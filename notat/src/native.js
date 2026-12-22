@@ -36,7 +36,24 @@ export async function initNative() {
     const [{ App }, { Keyboard }] = await Promise.all([import('@capacitor/app'), import('@capacitor/keyboard')]);
     App.addListener('backButton', () => { if (!backHandler?.()) App.minimizeApp(); });
     // skjoldnotat://… : brukeren kom tilbake fra innloggingen med engangskoden (se loggInnINettleser under).
-    App.addListener('appUrlOpen', e => { closeBrowser(); tilbake(e?.url); });
+    let mottatt = false, startUrl, startTid;
+    // Capacitor kan levere samme kaldstart via både getLaunchUrl og appUrlOpen.
+    const widget = url => {
+      if (!url?.startsWith('skjoldnotat://widget/')) return false;
+      window.dispatchEvent(new CustomEvent('notat-widget',{detail:url}));
+      return true;
+    };
+    App.addListener('appUrlOpen', e => {
+      mottatt = true;
+      if (e?.url === startUrl && performance.now()-startTid < 1000) {
+        startUrl = null;
+        return;
+      }
+      if (!widget(e?.url)) { closeBrowser(); tilbake(e?.url); }
+    });
+    App.getLaunchUrl().then(e => {
+      if (!mottatt && widget(e?.url)) { startUrl=e.url; startTid=performance.now(); }
+    }).catch(()=>{});
     // iOS: Apples linje med piler og «Ferdig» over tastaturet erstattes av verktøylinjen i appen
     if (platform() === 'ios') Keyboard.setAccessoryBarVisible({ isVisible: false }).catch(() => {});
     // iPhone og iPad: tastaturet flyter over appen, og bare det du skriver i, får plass (src/tastatur.js)

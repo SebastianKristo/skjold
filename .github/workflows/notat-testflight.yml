@@ -212,6 +212,16 @@ jobs:
             }
           tail -n 20 "$RUNNER_TEMP/archive.log"
 
+      - name: Behold nøkkelringtilgang for Notater og widgeten ved eksport
+        if: steps.app.outputs.ok == 'true'
+        run: |
+          set -eu
+          app="$RUNNER_TEMP/Notat.xcarchive/Products/Applications/App.app"
+          cp ios/App/App/App.entitlements "$RUNNER_TEMP/Notater.entitlements"
+          sed -i '' 's/$(AppIdentifierPrefix)/'"$TEAM_ID"'./g' "$RUNNER_TEMP/Notater.entitlements"
+          codesign --force --sign - --entitlements ios/App/NotaterWidget/Widget.entitlements "$app/PlugIns/NotaterWidget.appex"
+          codesign --force --sign - --entitlements "$RUNNER_TEMP/Notater.entitlements" "$app"
+
       - name: Last opp til TestFlight
         id: opp
         if: steps.app.outputs.ok == 'true'
