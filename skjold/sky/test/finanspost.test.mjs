@@ -66,3 +66,17 @@ test("Finans krever egen Lab, samtykke, riktig subjekt og gyldig lesernøkkel", 
   assert.equal((await pull()).status,403);
   assert.equal((await inn({})).status,401);
 });
+
+test("Selvstendig Finans kontrollerer samtykke uten Lab og uten tilgang til meldinger", async () => {
+  const email = "lokal@example.org", path = "/api/hjem/konto/oppsett", server = "srv_lokal";
+  const r = await api(mf, "POST", path, email, { server, provider: "proton", kinds: ["receipt"], samtykke: true });
+  assert.equal(r.status, 200);
+  const headers = { authorization: "Bearer " + r.data.kode.split(".")[1], "x-skjold-provider": "proton" };
+  const run = (konto, op="inn") => mf.dispatchFetch(B + "/api/cloud/servers/srv_lokal/mail/finance/" + op,
+    { method:"POST", headers:{...headers, "x-skjold-konto":konto}, body:"{}" });
+  assert.equal((await run("annen@example.org")).status, 401);
+  assert.equal((await run(email,"pull")).status, 401);
+  assert.deepEqual((await (await run(email)).json()).kinds, ["receipt"]);
+  await api(mf,"DELETE",path+"?server="+server,email);
+  assert.equal((await run(email)).status,401);
+});

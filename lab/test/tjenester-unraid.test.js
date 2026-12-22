@@ -1,29 +1,48 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createServer} from 'node:http';
-import {tjeneste} from '../deploy/tjenester/app.mjs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import Database from 'better-sqlite3';
+import { Hono } from 'hono';
+import { flytt } from '../deploy/tjenester/flytt.mjs';
+import { tjenesteRuter } from '../server/tjenester.js';
 
-async function start(t,server) {
-  await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
-  t.after(()=>server.close());
-  return 'http://127.0.0.1:'+server.address().port;
-}
-
-for (const app of ['kalender','finans']) test(app+': egen app, delte API og innlogging',async t=>{
-  const origin=await start(t,createServer((req,res)=>{
-    if(req.url==='/'+app+'/'){
-      res.writeHead(302,{location:'/login?next=/'+app+'/'});res.end();return;
-    }
-    res.end(JSON.stringify([req.url,req.headers['cf-connecting-ip'],req.headers.cookie]));
-  }));
-  const u=await start(t,tjeneste(app,origin));
-  const get=p=>fetch(u+p,{redirect:'manual'});
-  assert.equal((await get('/')).headers.get('location'),'/'+app+'/');
-  assert.equal((await get('/'+app+'/')).headers.get('location'),'/login?next=/'+app+'/');
-  assert.equal((await get('/'+(app==='finans'?'kalender':'finans')+'/')).status,404);
-  assert.equal((await get('/api/admin/cloud')).status,404);
-  assert.equal((await get('/healthz')).status,200);
-  assert.equal((await (await get('/'+app+'/manifest.webmanifest')).json()).start_url.startsWith('/'+app+'/'),true);
-  const url='/api/me/layout?tab=2';
-  assert.deepEqual(await (await fetch(u+url,{headers:{cookie:'a=b','cf-connecting-ip':'192.0.2.5'}})).json(),[url,'127.0.0.1','a=b']);
+test('To selvstendige databaser bevarer eier og utelater delte hemmeligheter', t=>{
+  const dir = mkdtempSync(tmpdir()+'/flytt-');
+  t.after(()=>rmSync(dir,{recursive:true}));
+  const d = new Database(dir+'/homelab.db');
+  d.exec(`CREATE TABLE users(id text,totp_enabled integer,pw_hash text,recovery_hashes text,totp_secret_enc text);
+    INSERT INTO users VALUES ('u',0,'hash','[]',null);
+    CREATE TABLE kv(user text,key text,value text);
+    INSERT INTO kv VALUES ('u','kal_local_events','a'),('u','fh_settings','b'),('u','skjold_cloud','c');
+    CREATE TABLE fh_transactions(id integer,user text);
+    INSERT INTO fh_transactions VALUES (1,'u');
+    CREATE TABLE sessions(id text); CREATE TABLE fh_app_codes(code_hash text);`);
+  d.close();
+  mkdirSync(dir+'/receipts');
+  writeFileSync(dir+'/receipts/test','test');
+  for (const app of ['finans','kalender']) {
+    const dest = dir+'/'+app;
+    mkdirSync(dest);
+    const r = flytt(app,dir,dest);
+    assert.equal(r.files,app==='finans'?1:0);
+    assert.throws(()=>flytt(app,dir,dest));
+    const b = new Database(dest+'/homelab.db');
+    assert.deepEqual(b.prepare('SELECT user,value FROM kv').all(),[{user:'u',value:app==='finans'?'b':'a'}]);
+    assert.throws(()=>b.prepare('SELECT * FROM sessions'));
+    assert.equal(r.fh_app_codes,undefined);
+    assert.equal(r.fh_transactions,app==='finans'?1:undefined);
+    b.close();
+  }
+});
+test('Gamle adresser flyttes uten å videresende POST eller spørringsdata', async()=>{
+  const a = new Hono();
+  a.use('*',tjenesteRuter('',{finans:'https://f.example'}));
+  assert.equal((await a.request('/finans/?kode=x')).headers.get('location'),'https://f.example/finans/');
+  assert.equal((await a.request('/finans/api/test',{method:'POST'})).status,410);
+  const b = new Hono();
+  b.use('*',tjenesteRuter('kalender'));
+  b.get('*',c=>c.text('ok'));
+  assert.equal((await b.request('/finans/api/test')).status,404);
+  assert.equal((await b.request('/api/kalender/events')).status,200);
 });

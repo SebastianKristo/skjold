@@ -2,6 +2,10 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.58] – 22.12.2026 · Selvstendige tjenester
+- Kalender og Finans kan kjøre med egne databaser. Lab kan sende brukerne videre etter flytting.
+- Selvstendig Finans kan hente lokale bilag etter samtykke i Cloud.
+
 ## [5.10.57] – 22.12.2026 · E-post til Finans
 - Hent bilag fra Skjold Cloud og administrer tilgangen i E-post og backup.
 - Eldre koblinger kan bruke den lagrede HTTPS-adressen fra innloggingen.

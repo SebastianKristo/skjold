@@ -1,0 +1,7 @@
+*
+!CHANGELOG.md
+!server/index.js
+!server/jobs/index.js
+!server/cloud/finanspost.js
+!server/tjenester.js
+!deploy/tjenester/*.mjs

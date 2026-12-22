@@ -1,3 +1,4 @@
+import { aktiv } from '../tjenester.js';
 // Én planlegger for bakgrunnsjobber (Fase 2, AUDIT A §6 B2).
 //
 // Moduler registrerer jobbene sine når de lastes (registerJob), men ingenting kjører før index.js kaller startJobs(). Den
@@ -35,6 +36,7 @@ export function registerJob(name, everyMs, run, { note = '', firstRunAfterMs = n
 }
 
 async function tick(job) {
+  if (!aktiv(job.name.split(/[.-]/)[0])) return;
   if (job.running) return; // forrige runde er ikke ferdig
   job.running = true;
   try { await job.run(); job.lastError = null; } catch (e) { job.lastError = String(e?.message ?? e).slice(0, 200); console.warn(`[jobber] ${job.name}:`, job.lastError); } finally { job.running = false; job.runs++; job.lastRun = Date.now(); }
