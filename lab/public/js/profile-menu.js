@@ -1,4 +1,3 @@
-import { liste as labListe } from './moduler.js';
 // Prompt 30: profilmenyen øverst til høyre (fasit «Homelab Papir Web.dc.html» → meVals).
 // - Fargede ikoner (26×26, radius 8), 250 px bred, rader 42 px. Overskrift: navn og rolle (ikke @brukernavn).
 // - «✎ Tilpass denne menyen» bytter til redigering på stedet: avkrysning (vis/skjul), ▲ ▼ og Tilbakestill.
@@ -60,12 +59,6 @@ const ic = (k, sz = 26, isz = 14) => `<span class="pm-ic" style="width:${sz}px;h
 export function renderProfileMenu() {
   const el = document.getElementById('menu');
   if (!el) return;
-  if (labListe().deltLab) {
-    el.innerHTML = ['innstillinger','sprak','faner'].map(k =>
-      `<button role="menuitem" class="pm-it" data-act="${ACT[k]}">${ic(k)}<span>${esc(label(k))}</span></button>`
-    ).join('') + `<button role="menuitem" class="pm-it danger" data-act="logout">${ic('out')}<span>Logg ut</span></button>`;
-    return;
-  }
   const pm = M.pm ?? clean(local() ?? DEF()), me = store.me?.me ?? {};
   const head = `<div class="menu-head pm-head" id="menu-name"><b data-no-i18n>${esc(me.name || me.username || store.me?.user || '')}</b><span>${esc(roleName(me.role))}</span></div>`;
   if (M.edit) {
