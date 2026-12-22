@@ -108,3 +108,15 @@ test('Finans-appen kan finne egen server uten å åpne Kalender', async()=>{
   assert.equal((await a.request('/api/discovery')).status,200);
   assert.equal((await a.request('/api/kalender/events')).status,404);
 });
+
+test('Delt Lab beholder Chat med opprinnelig adresse og tilgang', async () => {
+  const { labMeny } = await import('../server/tjenester.js');
+  const { readFileSync } = await import('node:fs');
+  const liste = JSON.parse(readFileSync(new URL('../shared/schemas/moduler.json', import.meta.url)));
+  const delt = { kalender: 'https://k.example', finans: 'https://f.example' };
+  const m = labMeny(liste, delt);
+  assert.equal(m.moduler.find(x => x.id === 'chat')?.rute, '#/chat');
+  assert.equal(m.toppmeny.at(-1), 'chat');
+  assert.equal(m.toppmeny[0], 'oversikt');
+  assert.ok(!labMeny({...liste, moduler: liste.moduler.filter(x => x.id !== 'chat')}, delt).toppmeny.includes('chat'));
+});
