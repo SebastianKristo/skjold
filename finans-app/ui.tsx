@@ -244,6 +244,7 @@ export function Round({
   return liquid ? (
     <AppleButton
       dark={glass || !light}
+      tone={glass ? "property" : ""}
       label={label}
       on={on}
       long={long}

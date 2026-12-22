@@ -112,6 +112,7 @@ export function PropertyMenu({
     <View style={{ height: 44, justifyContent: "center" }}>
       <View style={StyleSheet.absoluteFill}>
         <AppleButton
+          tone="property"
           grow
           dark={glass || !light}
           label={current + ", velg eiendom"}
@@ -267,6 +268,7 @@ export function Houses({
       <View style={s.row}>
         {liquid ? (
           <AppleButton
+            tone="property"
             grow
             dark
             title={all}
