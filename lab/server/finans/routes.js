@@ -92,6 +92,7 @@ const finansAppRoutes = new Set([
   'GET /summary', 'GET /api/me', 'GET /api/me/avatar', 'GET /api/chat/models', 'GET /api/kalender/calendars',
   'GET /finans/api/bootstrap', 'GET /finans/api/overview', 'GET /finans/api/transactions',
   'GET /finans/api/folders', 'POST /finans/api/search/ask', 'POST /finans/api/auth/logout',
+  'POST /finans/api/merchants/logo/flash',
   'POST /api/chat/send', 'POST /api/glimt/agent',
 ]);
 function access(c) {
@@ -567,7 +568,7 @@ const R = need('finance:read'), W = need('finance:write');
 mountSubsAsk(api, { R, W }); // prompt 32: /subscriptions/knowledge (før /subscriptions/:id)
 mountSubsLog46(api, { R, W }); // prompt 46: /subscriptions/log (+ .csv) – fakturaer og prøveperioder (server/finans/subs-log.js)
 mountLogo73(api, { R, W }); // prompt 73 (LOGO73): /logos?q=, /merchants/:id/logo, /merchants/logo/upload, /merchants/logo-overrides
-mountP27(api, { R, W }); // prompt 27: /forslag, /ai-audit, /merchants/logo, /receipts/:id/logo/ai, /subscriptions/from-screenshot
+mountP27(api, { R, W, logoAccess: need('finance:write', 'glimt:ask') }); // prompt 27: /forslag, /ai-audit, /merchants/logo, /receipts/:id/logo/ai, /subscriptions/from-screenshot
 // Prompt 31: /subscriptions/trials (før /subscriptions/:id). «Behold» gjør prøven om til et vanlig abonnement.
 mountShared37(api, { W, subOut }); // prompt 37: /subscriptions/:id/members og /leave
 mountTrials(api, { R, W, toSubscription: (u, t) => subOut(q('INSERT INTO fh_subscriptions(name,plan,price,cycle,next_date,usage_note,domain,charge_day,category,created,user_id) VALUES(?,?,?,?,?,?,?,?,?,?,?) RETURNING *')
@@ -1720,7 +1721,7 @@ const SETTING_KEYS = { name: (v) => str(v, 40), currency: (v) => (['NOK', 'EUR',
   macOcrUrl: (v) => cleanMacOcrUrl(v) ?? settings().macOcrUrl, receipts48: (v) => cleanReceipts48(v, settings().receipts48) };
 // Serveroppsett som vanlige brukere ikke får se (adresser, kontoer, arbeidsflyter). Modellnavn og motorvalg vises.
 const SERVER_HIDDEN = new Set(['ollamaUrl', 'macOcrUrl', 'roboflowWorkflow', 'roboflowWorkspace', 'roboflowModel', 'roboflowBarcodeModel', 'smbShare', 'smbDir', 'smbUser', 'smbDomain', 'smbVersion']);
-const SERVER_SECRETS = ['geminiKey', 'groqKey', 'roboflowKey', 'macOcrKey']; // prompt 48: macOcrKey
+const SERVER_SECRETS = ['logoGeminiKey', 'geminiKey', 'groqKey', 'roboflowKey', 'macOcrKey']; // prompt 48: macOcrKey
 const sameVal = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 // ISO2: serverfelt (SERVER_KEYS og Gemini/Groq/Roboflow-nøklene) kan bare endres av admin; en vanlig bruker som prøver å endre
@@ -1733,6 +1734,10 @@ api.put('/settings', W, async (c) => {
   for (const [k, fn] of Object.entries(SETTING_KEYS)) if (b[k] !== undefined) patch[k] = fn(b[k]);
   const cur = settings();
   const changed = Object.keys(patch).filter((k) => SERVER_KEYS.has(k) && !sameVal(patch[k], k === 'aiTimeouts' ? aiTimeoutsOf(cur) : cur[k]));
+  if (typeof b.logoGeminiKey === 'string') {
+    if (!a.admin || !a.session) return bad(c, 'Logg inn som administrator i nettleseren', 403);
+    if (b.logoGeminiKey.trim() && !/^[a-zA-Z0-9_-]{20,256}$/.test(b.logoGeminiKey.trim())) return bad(c, 'Kontroller API-nøkkelen');
+  }
   const secrets = SERVER_SECRETS.filter((k) => typeof b[k] === 'string');
   if (!a.admin && (changed.length || secrets.length)) return bad(c, `Bare administratorer kan endre serveroppsettet (${[...changed, ...secrets].join(', ')})`, 403);
   for (const k of Object.keys(patch)) if (SERVER_KEYS.has(k) && !changed.includes(k)) delete patch[k];
@@ -1769,7 +1774,7 @@ function settingsOut(c) {
   const flat = Object.fromEntries(Object.entries(out).filter(([k]) => seen(k)));
   const aiTimeouts = aiTimeoutsOf(out), imapPin = out.imapPin ? { fingerprint: out.imapPin.fingerprint } : null;
   const server = { ...Object.fromEntries([...SERVER_KEYS].filter(seen).map((k) => [k, out[k]])), aiTimeouts,
-    geminiKeySet: !!hasGemini(), groqKeySet: !!secret('groqKey'), roboflowKeySet: !!secret('roboflowKey'), ...(a.admin ? { macOcrKeySet: !!secret('macOcrKey') } : {}) };
+    geminiKeySet: !!hasGemini(), groqKeySet: !!secret('groqKey'), roboflowKeySet: !!secret('roboflowKey'), ...(a.admin ? { logoGeminiKeySet: !!secret('logoGeminiKey'), macOcrKeySet: !!secret('macOcrKey') } : {}) };
   const user = { ...Object.fromEntries(Object.entries(out).filter(([k]) => !SERVER_KEYS.has(k))), imapPin, imapPassSet: !!secret('imapPass'), t212Set: t212Configured() };
   return { ...flat, aiTimeouts, aiTimeoutOptions: { steps: TIMEOUT_STEPS, retries: [0, 1, 2, 3], onTimeout: ON_TIMEOUT, defaults: AI_TIMEOUT_DEFAULTS },
     imapPin, geminiKeySet: server.geminiKeySet, groqKeySet: server.groqKeySet, roboflowKeySet: server.roboflowKeySet, imapPassSet: user.imapPassSet, t212Set: user.t212Set,

@@ -256,3 +256,40 @@ test('klipp logoen fra kvitteringen lokalt (Ollama-boks + ImageMagick) når alt 
   assert.ok(sawImage, 'bildet går bare til den lokale modellen');
   for (const c of geminiCalls().slice(before)) assert.ok(!c.init.body.includes('/9j/') && !c.init.body.includes('inline_data'), 'bildet sendes aldri til Gemini');
 });
+
+test('Egen Flash-nøkkel for butikklogoer er adminstyrt og sender kun navn og land uten søkeverktøy', async () => {
+  const logoKey = 'test-logo-only-abcdef1234567890';
+  const patch = { logoGeminiKey: logoKey };
+  assert.equal((await K('/finans/api/settings', 'PUT', patch)).status, 403);
+  const saved = await S('/finans/api/settings', 'PUT', patch);
+  assert.equal(saved.status, 200);
+  assert.ok(!saved.text.includes(logoKey));
+  assert.equal(saved.body.server.logoGeminiKeySet, true);
+  try {
+    calls.length = 0;
+    await L.logoLookup('Hageglede', 'SE');
+    const [g] = geminiCalls();
+    assert.ok(g.url.includes('gemini-flash-latest'));
+    assert.equal(g.init.headers['x-goog-api-key'], logoKey);
+    const body = JSON.parse(g.init.body);
+    assert.equal(body.tools, undefined);
+    const text = body.contents[0].parts[0].text;
+    assert.deepEqual(JSON.parse(text.split('\n').at(-1)), {butikk:'Hageglede',land:'SE'});
+    assert.match(text, /128.128 PNG/);
+    assert.ok(!g.url.includes(logoKey));
+    assert.ok(!g.init.body.includes(logoKey));
+    const endpoint = '/finans/api/merchants/logo/flash';
+    const request = {name:'Hageglede', country:'SE'};
+    setUserCfg('owner',{logo_gemini:'0'});
+    assert.equal((await S(endpoint,'POST',request)).body.reason,'disabled');
+    setUserCfg('owner',{logo_gemini:'1'});
+    gemini.answer = '{"domene":"hageglede.no","sikkerhet":0.94}';
+    const result = await S(endpoint,'POST',request);
+    assert.match(result.body.icon, /^data:image\/png;base64,/, result.text);
+    const count = geminiCalls().length;
+    assert.equal((await S(endpoint,'POST',request)).body.icon,result.body.icon);
+    assert.equal(geminiCalls().length,count);
+  } finally {
+    await S('/finans/api/settings','PUT',{logoGeminiKey:''});
+  }
+});

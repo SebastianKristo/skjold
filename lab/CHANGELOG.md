@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.54] – 22.12.2026 · Butikklogoer i Finans
+- 172 nye logoer for Norge og Sverige. Administrator kan lagre en egen Gemini Flash-nøkkel under Innstillinger → AI og tolkning → Butikklogoer. Brukeren velger om manglende logoer kan slås opp med butikknavn og land.
+
 ## [5.10.53] – 21.12.2026 · Profilbilde i Skjold Finans
 - Finans på iPhone kan vise profilbildet til den innloggede brukeren.
 
