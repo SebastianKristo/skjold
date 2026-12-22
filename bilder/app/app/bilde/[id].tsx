@@ -18,7 +18,7 @@ import { InfoPanel } from '../../src/components/InfoPanel';
 import { LiveVideo } from '../../src/components/LiveVideo';
 import { setLiveAuto, useLiveAuto } from '../../src/live';
 import { liveLoops, liveReducer } from '../../src/livePlayback';
-import { IconButton, T } from '../../src/components/ui';
+import { T } from '../../src/components/ui';
 import { GlassGruppe, GlassTrykk, hasLiquidGlass } from '../../src/components/Glass';
 import { datoKapsel, telefonKapsel } from '../../src/components/visning/datoKapsel';
 import { Filmstripe, KILDE_BILDE, KILDE_INGEN, KILDE_STRIPE, IPAD_STEG, STEG, type StripeSynk } from '../../src/components/visning/Filmstripe';
@@ -96,7 +96,7 @@ export default function Viewer() {
   const [rammeVedZoom, setRammeVedZoom] = useState(false);
   const infoBredde = bred && info ? (ipad ? Math.min(INFO_BREDDE, win.width - 404) : INFO_BREDDE) : 0;
   // Også en utbrettet Fold har statuslinje, og innrykket endres ved rotasjon.
-  const toppY = ipad ? Math.max(insets.top, 24) + 8 : Math.max(insets.top, wide ? 8 : 0) + 6;
+  const toppY = Platform.OS === 'web' ? (win.width <= 490 ? 10 : 16) : ipad ? Math.max(insets.top, 24) + 8 : Math.max(insets.top, wide ? 8 : 0) + 6;
   const kant = Math.max(insets.left, insets.right);
   const smal = ipad && win.width - infoBredde < 660;
   const bunn = Math.max(20, insets.bottom);
@@ -277,8 +277,8 @@ export default function Viewer() {
     if (e.metaKey || e.ctrlKey || e.altKey || rediger || dialogApen() || document.getElementById('editor')) return;
     if (meny) { if (e.key === 'Escape') setMeny(false); return; }
     const k = e.key;
-    if (e.shiftKey && k.toLowerCase() === 'd') void merValg('last-ned');
-    else if (e.shiftKey && k.toLowerCase() === 'a') void merValg('skjul');
+    if (k.toLowerCase() === 'd') void merValg('last-ned');
+    else if (k.toLowerCase() === 'a') void merValg('skjul');
     else if (k === 'ArrowRight') go(1);
     else if (k === 'ArrowLeft') go(-1);
     else if (k === 'Escape') close();
@@ -415,6 +415,7 @@ export default function Viewer() {
     if (id.startsWith('stabel-')) { await stabelValg(id); return; }
     const d = detail?.id === current.id ? detail : null;
     switch (id) {
+      case 'slett': await remove(); break;
       case 'zoom': zoom('veksle'); break;
       case 'favoritt': toggleFav(); break;
       case 'format': void editWeb(current, 3); break;
@@ -915,15 +916,30 @@ export default function Viewer() {
     { id: 'last-ned', tittel: 'Last ned', icon: 'download' },
   ];
 
-  if (Platform.OS === 'web') {
-    menyValg.push({id:'favoritt',tittel:isFav ? 'Fjern fra favoritter' : 'Legg til i favoritter',icon:'heart'});
-    if (erBilde) {
-      menyValg.push({id:'zoom',tittel:zoomed ? 'Zoom ut' : 'Zoom inn',icon:'zoomIn'});
-      if (!current?.folderId) menyValg.push(
-        {id:'format',tittel:'Endre størrelse og format',icon:'sliders'},
-        {id:'standard',tittel:'Standardredigering',icon:'sliders'},
-      );
+  const webValg: MenyValg[] = [];
+  if (web) {
+    const ekstra = [...menyValg, ...radValg].filter(v =>
+      !['last-ned','del-lenke','legg-til','skjul','mappe-ut'].includes(v.id));
+    webValg.push(
+      {id:'last-ned', tittel:'Last ned', icon:'download'},
+      {id:'del-lenke', tittel:'Del lenke', icon:'link'},
+    );
+    if (erBilde) webValg.push({id:'zoom', tittel:zoomed ? 'Vis hele bildet' : 'Zoom inn', icon:'zoomIn'});
+    webValg.push(
+      {id:'favoritt', tittel:isFav ? 'Fjern fra favoritter' : 'Legg til i favoritter', icon:'heart'},
+      {id:'album', tittel:'Legg i album', icon:'album'},
+    );
+    if (erBilde && !current?.folderId) {
+      webValg.push({id:'format', tittel:'Endre størrelse og format', icon:'sliders'});
+      ekstra.push({id:'standard', tittel:'Standardredigering', icon:'sliders'});
     }
+    if (current?.folderId) ekstra.push({id:'mappe', tittel:'Flytt til en annen låst mappe', icon:'lock'});
+    webValg.push(
+      {id:'skjul', tittel:current?.isArchived ? 'Ta ut av arkivet' : 'Arkiver', icon:'archive'},
+      current?.folderId ? {id:'mappe-ut', tittel:'Flytt tilbake', icon:'unlock'} : {id:'mappe', tittel:'Flytt til låst mappe', icon:'lock'},
+      {id:'slett', tittel:'Slett', icon:'trash'},
+      {id:'ekstra', tittel:'Flere valg', icon:'more', under:ekstra},
+    );
   }
 
   const data = useMemo(() => list, [list]);
@@ -938,7 +954,7 @@ export default function Viewer() {
     { id: 'info', icon: 'info', label: info ? 'Skjul info' : 'Vis info', tast: 'I', onPress: veksleInfo, aktiv: info },
     { id: 'favoritt', icon: 'heart', label: isFav ? 'Fjern fra favoritter' : 'Favoritt', tast: 'F', onPress: () => void toggleFav(), color: isFav ? colors.accent : undefined, fill: isFav ? colors.accent : undefined },
     { id: 'slett', icon: 'trash', label: 'Slett', tast: 'Del', onPress: () => void remove() },
-    { id: 'mer', icon: 'more', label: 'Mer', onPress: () => setMeny(true) },
+    { id: 'mer', icon: 'more', label: 'Mer', aktiv: web && meny, onPress: () => setMeny(true) },
   ];
 
   // Flytt panelet på UI-tråden uten å endre bredden på bildene for hvert steg.
@@ -1060,10 +1076,11 @@ export default function Viewer() {
             </View>
             <MaterialKnapp ikon="more_vert" label="Mer" onPress={() => setMeny(true)} />
           </Animated.View>
-        ) : chrome && bred && !ipad ? (
-          <Animated.View key={`topp-${glassNokkel}`} style={[st.top, st.toppBred, { paddingTop: toppY }, chromeStil]} pointerEvents="box-none">
+        ) : chrome && (bred || web) && !ipad ? (
+          <Animated.View key={`topp-${glassNokkel}`} style={[st.top, st.toppBred, { paddingTop: toppY }, web && { paddingHorizontal: win.width <= 490 ? 8 : 20, alignItems: 'center' }, chromeStil]} pointerEvents="box-none">
             <View style={st.toppVenstre} pointerEvents="box-none">
-              <GlassKnapp icon="back" label="Lukk (Esc)" onPress={tilbakeTilRute} />
+              {web ? <button className="bildePil retur" title="Tilbake (Esc)" aria-label="Tilbake" onClick={tilbakeTilRute}>arrow_back</button>
+                : <GlassKnapp icon="back" label="Lukk (Esc)" onPress={tilbakeTilRute} />}
               {livePille}
             </View>
             <Verktoyrad verktoy={verktoy} />
@@ -1115,19 +1132,19 @@ export default function Viewer() {
         {chrome && !phoneInfo && !bred && !iphone ? (
           <Animated.View style={[st.bunn, { paddingBottom: (wide ? 12 : insets.bottom) + 8 }, android && { gap: 8 }, chromeStil]} pointerEvents="box-none">
             <Filmstripe list={list} index={index} bredde={size.w} onVelg={velg} synk={synk} onSkrubb={onSkrubb} onSkrubbSlutt={onSkrubbSlutt} />
-            {bunnKnapper}
+            {!web && bunnKnapper}
           </Animated.View>
         ) : null}
 
-        {bred && !ipad && chrome && list.length > 1 ? (
+        {web && chrome && list.length > 1 ? (
+          <>
+            {index > 0 && <button className="bildePil forrige" aria-label="Forrige bilde" title="Forrige bilde (←)" onClick={() => go(-1)}>chevron_left</button>}
+            {index < list.length - 1 && <button className="bildePil neste" aria-label="Neste bilde" title="Neste bilde (→)" onClick={() => go(1)}>chevron_right</button>}
+          </>
+        ) : bred && !ipad && chrome && list.length > 1 ? (
           <>
             {index > 0 ? <GlassKnapp icon="chevronLeft" label="Forrige (←)" size={24} onPress={() => go(-1)} style={[st.navBred, { left: 16 }]} /> : null}
             {index < list.length - 1 ? <GlassKnapp icon="chevronRight" label="Neste (→)" size={24} onPress={() => go(1)} style={[st.navBred, { right: 16 }]} /> : null}
-          </>
-        ) : !ipad && Platform.OS === 'web' && wide && chrome && list.length > 1 ? (
-          <>
-            {index > 0 ? <IconButton icon="back" label="Forrige" onPress={() => go(-1)} color="#fff" style={[st.nav, { left: 12 }]} /> : null}
-            {index < list.length - 1 ? <IconButton icon="forward" label="Neste" onPress={() => go(1)} color="#fff" style={[st.nav, { right: 12 }]} /> : null}
           </>
         ) : null}
       </View>
@@ -1179,7 +1196,7 @@ export default function Viewer() {
           </Animated.View>
         </Animated.View>
       ) : null}
-      {meny ? <MerMeny topp={iphone ? insets.top : toppY + (bred ? 52 : KNAPP) + 8} hoyre={(android ? kant + 16 : iphone ? 16 : 12) + infoBredde} rad={radValg} valg={menyValg} onVelg={(v) => void merValg(v)} onLukk={() => setMeny(false)} /> : null}
+      {meny ? <MerMeny topp={web ? toppY + (win.width <= 490 ? 58 : 66) : iphone ? insets.top : toppY + (bred ? 52 : KNAPP) + 8} hoyre={web ? (win.width <= 490 ? 8 : 20) + (wide && info ? (bred ? INFO_BREDDE : 360) : 0) : (android ? kant + 16 : iphone ? 16 : 12) + infoBredde} rad={radValg} valg={web ? webValg : menyValg} onVelg={(v) => void merValg(v)} onLukk={() => setMeny(false)} /> : null}
       {rediger && current ? (
         <Redigering
           asset={current}

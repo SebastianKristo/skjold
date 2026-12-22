@@ -964,6 +964,13 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
         await sse.writeSSE({ event: 'done', data: JSON.stringify({ chatId, ...meta, engine: 'image-search', tokensPerSec: null, tools: ['web'] }) });
         return;
       }
+      if (direct.photographer) {
+        await onDelta('Jeg fant ikke et bilde jeg kunne vise med ' + direct.motif + ' oppført som fotograf.');
+        const meta = { ms: Date.now() - t0, used: ['Bildesøk'] };
+        saveMsgs(text, { model: 'Glimt', ...meta });
+        await sse.writeSSE({ event: 'done', data: JSON.stringify({ chatId, ...meta, engine: 'image-search', tokensPerSec: null, tools: ['web'] }) });
+        return;
+      }
     }
     // Prompt 44: strømpris (power) og eget nettsøk (web). «Nettsøk» i used og meta.web bare når søket faktisk ga treff.
     let web = previous || null;
