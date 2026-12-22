@@ -1237,19 +1237,21 @@ function Main() {
           style={summaryStyle}
         >
           {weekPage && (
-            <View
+            <Motion.View
               style={[
                 s.between,
                 s.pad,
                 {
                   paddingTop: topPad,
+                  transitionProperty: "backgroundColor",
+                  transitionDuration: reduced ? 0 : 360,
                   paddingBottom: 16,
                   backgroundColor: posterTop,
                 },
               ]}
             >
               <HeaderBackdrop pull={pull}>
-                <View style={{ flex: 1, backgroundColor: posterTop }} />
+                <Motion.View style={{ flex: 1, backgroundColor: posterTop, transitionProperty:"backgroundColor", transitionDuration:reduced ? 0 : 360 }} />
               </HeaderBackdrop>
               <PropertyMenu photoFor={photoFor}
                 current={folder}
@@ -1262,7 +1264,7 @@ function Main() {
                 }}
               />
               {profile}
-            </View>
+            </Motion.View>
           )}
           {summary}
         </Motion.View>

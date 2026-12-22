@@ -361,12 +361,14 @@ export function CalendarPreview({
   );
 }
 export function MonthPicker({
+  allPeriods,
   first,
   firstMonth,
   date,
   close,
   pick,
 }: {
+  allPeriods?: () => void;
   first: number;
   firstMonth: number;
   date: Date;
@@ -404,6 +406,10 @@ export function MonthPicker({
             </T>
             <Round icon={X} label="Lukk månedsvalg" on={close} />
           </View>
+          {allPeriods && <Pressable accessibilityRole="button" onPress={allPeriods}
+            style={[s.center,{backgroundColor:bg,borderRadius:22,minHeight:44}]}>
+            <T bold>Alle perioder</T>
+          </Pressable>}
           <View style={[s.row, { height: 220 }]}>
             <View
               style={{
