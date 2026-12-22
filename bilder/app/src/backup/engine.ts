@@ -7,7 +7,7 @@ import { fileFor, getJson, setJson } from '../storage';
 import { lokalForBackup, naavaerendeNett, sjekkLokal, lokal, startLokal } from '../lokal';
 import { isLivePhoto, needsBackup } from './live';
 import { backupNett, debounce, hindring, nettvakt, opplastingsAdresse, ventPaLokal, type NettType } from './nett';
-import { kvittering, lesKvitteringer, merkFunnet, restRader, tom, utenUtelatt, type RestRad } from './fremdrift';
+import { UstottetFiltype, kvittering, lesKvitteringer, merkFunnet, restRader, tom, utenUtelatt, type RestRad } from './fremdrift';
 
 // Backup fra telefonen til Skjold Bilder-serveren.
 //
@@ -489,6 +489,7 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
       }
       return true;
     };
+    let ustottet = 0;
     const tell = (a: MLAsset) => {
       ferdig(a.id);
       update({ ringProgress: ringAndel(todo.length, status.remaining - 1, 0, status.ringProgress ?? 0), backedUp: status.backedUp + 1, remaining: Math.max(0, status.remaining - 1), uploadedThisRun: uploaded, current: null });
@@ -618,6 +619,7 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
         if (hengt) throw new Error(`Opplastingen av ${name} stoppet opp. Prøver igjen neste gang.`);
         if (nettByttet() || cancelled || runde !== min) throw new Avbrutt();
         if (res?.status === 507) throw new FullError(fullMelding(res.body));
+        if (res?.status === 415) throw new UstottetFiltype(name);
         if (res?.status === 413) throw new Error(`${name} er for stor for Skjold Cloud. Den lastes opp når du er hjemme.`);
         if (!res || res.status < 200 || res.status >= 300) throw new Error(`Opplastingen av ${name} feilet (${res?.status ?? 'ingen svar'}).`);
         const svar = JSON.parse(res.body);
@@ -656,7 +658,17 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
           }
           if (ny) uploaded += 1;
         } catch (e) {
-          if (runde === min && !nettByttet() && !cancelled && !(e instanceof Avbrutt)) { rest.feil[f.a.id] = (e as Error).message; restEndret(); }
+          if (runde === min && !nettByttet() && !cancelled && !(e instanceof Avbrutt)) {
+            rest.feil[f.a.id] = (e as Error).message;
+            rest.naa = null;
+            restEndret();
+            if (e instanceof UstottetFiltype) {
+              ustottet++;
+              update({ current: null });
+              // Ingen kvittering eller tell(). Filen blir liggende i «igjen».
+              continue;
+            }
+          }
           throw e;
         } finally {
           for (const uri of [f.uri, f.live?.uri]) {
@@ -674,7 +686,10 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
     const finished = status.remaining === 0;
     const onlyBig = !finished && deferred > 0 && deferred >= status.remaining;
     const feil = Object.keys(rest.feil).length;
-    const msg = finished ? null : eldreServer ? 'Oppdater Bilder-serveren for å bekrefte filene.' : feil ? `${feil} kunne ikke bekreftes. Se detaljer.` : cancelled ? 'Stoppet' : onlyBig ? (deferred === 1 ? 'Én stor video venter på lokalt nett' : `${deferred} store videoer venter på lokalt nett`) : 'Fortsetter neste gang';
+    const bareUstottet = ustottet > 0 && ustottet === status.remaining;
+    const msg = finished ? null : bareUstottet
+      ? `Serveren støtter ikke filtypen for ${ustottet === 1 ? 'én fil' : ustottet + ' filer'}. Se detaljer.`
+      : eldreServer ? 'Oppdater Bilder-serveren for å bekrefte filene.' : feil ? `${feil} kunne ikke bekreftes. Se detaljer.` : cancelled ? 'Stoppet' : onlyBig ? (deferred === 1 ? 'Én stor video venter på lokalt nett' : `${deferred} store videoer venter på lokalt nett`) : 'Fortsetter neste gang';
     update({ state: finished ? 'done' : 'idle', message: msg, current: null, lastRun: Date.now(), ...(background ? { lastBackground: Date.now() } : {}) });
     if (full) await setJson(her + KEY_FULL, null);
     if (uploaded > 0) api.changed();
