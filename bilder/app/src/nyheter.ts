@@ -27,6 +27,14 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'web-sok-og-piler',
+    versjon: '0.2.44',
+    tittel: 'Enklere å søke og bla',
+    tekst: 'Søkefeltet er tilbake når du går fra Utforsk til Bilder. Bildeviseren har fått tydeligere piler og en kortere meny. Du finner resten under Flere valg.',
+    illustrasjon: 'filter',
+    plattformer: ['web'],
+  },
+  {
     id: 'web-tidslinje',
     versjon: '0.2.43',
     tittel: 'Ny bildeside på nett',

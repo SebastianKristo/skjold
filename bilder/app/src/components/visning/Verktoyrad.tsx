@@ -23,18 +23,26 @@ export function Verktoyrad({ verktoy }: { verktoy: Verktoy[] }) {
   const [over, setOver] = useState<number | null>(null);
   if (Platform.OS === 'web') return <div className="webTools">
     <style>{`
+      .bildePil{display:grid;place-items:center;cursor:pointer;padding:0;border:0;border-radius:50%;width:44px;height:44px;background:#201c20c9;color:white;font:400 23px/1 BilderSymbols}
+      .bildePil.retur{width:52px;height:52px;color:#f7e9e5;background:#342e2d;font-variation-settings:'wght' 470;box-shadow:0 2px 4px #0003,0 5px 14px #0002}
+      .bildePil.forrige,.bildePil.neste{position:absolute;top:50%;transform:translateY(-50%);z-index:1}
+      .bildePil.forrige{left:20px}.bildePil.neste{right:20px}
+      .bildePil:hover{box-shadow:inset 0 0 0 40px #ffffff16}
+      @media(max-width:700px){.bildePil.forrige{left:5px}.bildePil.neste{right:5px}}
+      @media(max-width:490px){.bildePil.retur{width:44px;height:44px}}
       .webTools{display:flex;background:#342e2d;gap:4px;padding:8px;border-radius:36px;box-shadow:0 4px 18px #0005}
       .webTools button{border:0;background:none;border-radius:50%;height:44px;width:44px;display:grid;place-items:center;cursor:pointer}
       .webTools i{font:400 23px/1 BilderSymbols;font-variation-settings:'wght' 470;color:#f7e9e5}.webTools .edit i{color:#55200f}
       @media(max-width:490px){.webTools{padding:4px;gap:0}.webTools button,.webTools .edit{width:min(42px,12vw)}.webTools .delete:before{display:none}}
       .webTools button:hover,.webTools .active{background:#ffffff26}
+      .webTools button[aria-expanded=true]{background:#65392e}.webTools button[aria-expanded=true] i{color:#ffb49f}
       .webTools button:disabled{opacity:.45;cursor:default}
       .webTools .edit,.webTools .edit:hover{background:#ffb49f;border-radius:16px;width:54px}
       .webTools .delete{position:relative;margin-left:8px}
       .webTools .delete:before{content:'';position:absolute;left:-6px;top:9px;height:26px;border-left:1px solid #fff4}
     `}</style>
     {verktoy.filter(v => v.id !== 'zoom' && v.id !== 'favoritt').map(v =>
-      <button key={v.id} aria-label={v.label} title={v.label + (v.tast ? ' (' + v.tast + ')' : '')}
+      <button key={v.id} aria-haspopup={v.id === 'mer' ? 'menu' : undefined} aria-expanded={v.id === 'mer' ? !!v.aktiv : undefined} aria-label={v.label} title={v.label + (v.tast ? ' (' + v.tast + ')' : '')}
         className={v.id === 'rediger' ? 'edit' : v.id === 'slett' ? 'delete' : v.aktiv ? 'active' : ''}
         onClick={v.onPress} disabled={v.dempet}><i aria-hidden>{({del:'share',rediger:'tune',info:'info',slett:'delete',mer:'more_horiz'} as Record<string,string>)[v.id] ?? 'more_horiz'}</i></button>)}
   </div>;
