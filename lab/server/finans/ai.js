@@ -1,3 +1,4 @@
+import { localAiOnly } from '../ai/local-only.js';
 // AI-utlesing av kvitteringer. Felles prompt og skjema for Ollama (lokalt) og Gemini (sky).
 // Svaret valideres; ugyldig svar gir ett nytt forsøk før bilaget markeres for manuell utfylling.
 import { settings, secret, db, me, addUserCol } from './db.js';
@@ -227,6 +228,7 @@ export const _resetAi = () => { for (const k of Object.keys(downUntil)) delete d
 // force = bare den motoren. Uten reserve («hold alt lokalt») brukes standardmotorene per oppgave ikke; da gjelder bare valgt motor,
 // med mindre brukeren selv har valgt motor for oppgaven.
 export function engineOrder(st = settings(), { force = null, skipDown = true, task = null } = {}) {
+  if (localAiOnly()) return force && force !== 'ollama' ? [] : ['ollama'];
   if (force) return [force];
   const main = ENGINES.includes(st.provider) ? st.provider : 'ollama';
   const pick = task ? (st.aiTasks?.[task] ?? (st.fallback ? TASKS[task]?.engine : null)) : null;
@@ -580,6 +582,12 @@ async function lowConfCheck(res, image, mime, st, log) {
 // (timeout fra eldre kallere ignoreres). signal = brukerens Avbryt; onEngine(engine, limitS) når en motor starter;
 // status(text, info) ved tidsavbrudd («✦ Ollama svarte ikke innen 60 s · prøver Groq …»).
 export async function textJson(prompt, schema, { temperature = 0.2, force = null, task = 'text', status = () => {}, signal = null, onEngine = () => {}, priority = null } = {}) {
+  if (localAiOnly()) {
+    if (force && force !== 'ollama' && force !== 'strata') throw new Error('Sky-KI er slått av på denne serveren');
+    const { run } = await import('../ai/run.js');
+    const result = await run(AI_TASK_OF[task] ?? 'sok', { prompt, schema, temperature, signal, priority, localOnly: true });
+    return { provider: 'Strata', engine: 'strata', model: result.model, data: result.data, timeouts: [] };
+  }
   const st = settings();
   const errors = [], timeouts = [];
   let list = engineOrder(st, { force, task: TASKS[task] ? task : null });

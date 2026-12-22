@@ -1,3 +1,4 @@
+import { localAiOnly } from './local-only.js';
 // Prompt 58: tredje backend «omlx» (server/ai/omlx/backend.js, registreres av ai/run.js) – backends med conf() får egen kø-instans, ingen
 // /api/ps/keep_alive/utlasting mot Ollama. Open WebUI nede (nocontact/502–504) → ett nytt forsøk direkte mot Ollama (OWUI_DOWN_NOTE).
 // Prompt 44: server/ai/gate.js (før server/ollama-gate.js). Én sentral AI-klient med to
@@ -140,7 +141,7 @@ export function owuiConf() {
  */
 export function backendConfig() {
   const raw = cfgOf('ai_backend').toLowerCase();
-  const mode = BACKENDS.includes(raw) ? raw : 'auto';
+  const mode = localAiOnly() ? 'strata' : BACKENDS.includes(raw) ? raw : 'auto';
   const o = owuiConf(), ollamaUrl = defaultBase();
   const configured = !!process.env.STRATA_URL?.trim();
   const useStrata = mode === 'strata' || (mode === 'auto' && configured);
@@ -741,6 +742,11 @@ function laneOf(o) {
   try { const u = (o.backendConf ?? b.conf())?.url; return u ? `${o.backend}:${u}` : null; } catch { return null; }
 }
 async function request(o0) {
+  if (localAiOnly()) {
+    if (o0.backend !== 'strata' || !['chat', 'generate'].includes(o0.kind))
+      throw new GateError('http', 'Serveren tillater bare konfigurert lokal KI', { transient: false });
+    o0 = { ...o0, base: undefined, backendConf: undefined, owuiExtra: undefined };
+  }
   const t0 = clock.now();
   const prio = PRIO[o0.priority] ?? PRIO.background;
   const maxRetries = o0.retries ?? _gateTest.maxRetries;

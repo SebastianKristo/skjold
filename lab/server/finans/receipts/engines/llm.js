@@ -1,3 +1,4 @@
+import { localAiOnly } from '../../../ai/local-only.js';
 // Prompt 48 (SERVER48): lokal tekstmodell (standard qwen3:8b) som gjør OCR-radene om til felles kvitteringsformat.
 // Kallet går via AI-gaten (server/ai/gate.js: kø med interaktiv prioritet, gruppering per modell, strømming):
 // temperature 0, think false, num_ctx 16384, `format` = JSON-schema (modelFormat48), tre norske eksempler (dagligvare med
@@ -66,6 +67,13 @@ const parseJson = (text) => {
  * {timeout:true} ved tidsavbrudd, {badJson:true} ved ugyldig svar.
  */
 export async function parseRows48(rows, { categories = [], feedback = null, model = 'qwen3:8b', base, timeoutS = 90, signal = null } = {}) {
+  if (localAiOnly()) {
+    const { run } = await import('../../../ai/run.js');
+    const messages = messages48(rows.slice(0, 400).map(row => String(row).slice(0, 300)), categories, feedback);
+    const t0 = Date.now();
+    const result = await run('rc', { system: messages[0]?.content, prompt: messages.slice(1).map(m => m.content).join('\n'), schema: modelFormat48(), localOnly: true, temperature: 0, numCtx: 8192, numPredict: 2048, timeoutMs: timeoutS * 1000, signal });
+    return { data: result.data, model: result.model, ms: Date.now() - t0 };
+  }
   if (!base) throw Object.assign(new Error('Ollama-adressen er ikke satt'), { net: true });
   const t0 = Date.now();
   // Prompt 51: kontekstvinduet måles før kallet. Ollama kutter stille fra starten av prompten (systemteksten og eksemplene!) når den

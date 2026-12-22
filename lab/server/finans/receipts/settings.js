@@ -1,3 +1,4 @@
+import { localAiOnly } from '../../ai/local-only.js';
 // Prompt 48 (SERVER48): innstillingene for kvitteringskjeden og sperren for eksterne tjenester.
 //   settings.macOcrUrl   – adressen til Mac-OCR-tjenesten (standard http://192.168.1.173:8765, bare admin, vises ikke til andre)
 //   secret('macOcrKey')  – nøkkelen (kryptert som de andre hemmelighetene, sendes aldri ut og logges aldri)
@@ -69,6 +70,7 @@ export const macOcrKey48 = () => secret('macOcrKey') || '';
  * → {blocked, reason:'finLocal'|'budget'|'error'|null, text}
  */
 export function externalBlocked48() {
+  if (localAiOnly()) return { blocked: true, reason: 'finLocal', text: 'Serveren tillater bare lokal KI' };
   try {
     const r = routing();
     if (r?.rules?.finLocal) return { blocked: true, reason: 'finLocal', text: '«Finansdata forlater aldri huset» er på' };
