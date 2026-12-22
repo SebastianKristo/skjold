@@ -50,8 +50,9 @@ export function Toppknapp({ icon, label, onPress, glass, overBilde, size, color 
   if (icon === 'back') return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => { tap(); onPress(); }}
       style={({ pressed }) => ({ width: 48, height: 48, alignItems: 'center', justifyContent: 'center',
-        borderRadius: pressed ? 12 : 24, backgroundColor: pressed ? '#ffb4aa' : '#59332f' })}>
-      {({ pressed }) => <Icon name="tilbakePil" size={24} strokeWidth={2} color={pressed ? '#3b100c' : '#ffdad5'} />}
+        borderRadius: pressed ? 12 : 24, backgroundColor: pressed ? '#ffb4aa' : overBilde ? '#211918' : '#59332f',
+        borderWidth: overBilde ? 1 : 0, borderColor: pressed ? '#ffb4aa' : '#ae918b' })}>
+      {({ pressed }) => <Icon name="tilbakePil" size={24} strokeWidth={overBilde ? 2.5 : 2} color={pressed ? '#3b100c' : overBilde ? '#ffffff' : '#ffdad5'} />}
     </Pressable>
   );
   const symbol = icon;

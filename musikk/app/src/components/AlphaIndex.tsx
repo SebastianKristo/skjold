@@ -1,6 +1,6 @@
 import { useRef, type ComponentRef } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { select } from '../haptics';
+import { scrollTick } from '../haptics';
 import { colors } from '../theme';
 import { T } from './ui';
 
@@ -25,7 +25,7 @@ export function AlphaIndex({ letters, onLetter, top = 0, bottom = 0 }: { letters
     const l = LETTERS[i];
     if (l === last.current) return;
     last.current = l;
-    if (letters.has(l)) { select(); onLetter(l); }
+    if (letters.has(l)) { scrollTick(); onLetter(l); }
   };
   return (
     <View

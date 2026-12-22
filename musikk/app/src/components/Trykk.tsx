@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useMemo, useRef, useState, type ElementRef, type ReactNode } from 'react';
 import { Animated, Platform, Pressable as RNPressable, StyleSheet, type GestureResponderEvent, type LayoutChangeEvent, type PressableProps, type PressableStateCallbackType, type StyleProp, type ViewStyle } from 'react-native';
-import { autoTap, hapticCount, thud } from '../haptics';
+import { autoTap, hapticCount, holdFeedback } from '../haptics';
 import { DUR, FJAER, KURVE, NATIVE, TRYKK, reduceMotion } from '../motion';
 
 // Trykkflaten i hele appen (byttes inn for Pressable fra react-native, se scripts/bytt-pressable.py).
@@ -61,8 +61,8 @@ export const Pressable = forwardRef<ElementRef<typeof RNPressable>, TrykkProps>(
   const klikk = useCallback((e: GestureResponderEvent) => {
     const før = hapticCount();
     onPress?.(e);
-    if (haptikk && mobil && hapticCount() === før) autoTap();
-  }, [haptikk, onPress]);
+    if (haptikk && mobil && hapticCount() === før) autoTap(rest.accessibilityRole === 'tab' && !rest.accessibilityState?.selected);
+  }, [haptikk, onPress, rest.accessibilityRole, rest.accessibilityState?.selected]);
   const langt = useCallback((e: GestureResponderEvent) => {
     const før = hapticCount();
     // En modal meny kan overta berøringen før vi får onPressOut.
@@ -70,8 +70,9 @@ export const Pressable = forwardRef<ElementRef<typeof RNPressable>, TrykkProps>(
       setPressed(false);
       tilbake();
     }
+    if (haptikk && Platform.OS === 'android') holdFeedback();
     onLongPress?.(e);
-    if (haptikk && mobil && hapticCount() === før) thud();
+    if (haptikk && mobil && hapticCount() === før) holdFeedback();
   }, [haptikk, hold, onLongPress, tilbake]);
   const over = useCallback((e: Parameters<NonNullable<PressableProps['onHoverIn']>>[0]) => { setHovered(true); onHoverIn?.(e); }, [onHoverIn]);
   const forbi = useCallback((e: Parameters<NonNullable<PressableProps['onHoverOut']>>[0]) => { setHovered(false); onHoverOut?.(e); }, [onHoverOut]);

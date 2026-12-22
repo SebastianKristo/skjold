@@ -3,7 +3,7 @@ import { lukkSpiller, slippSpiller, sveipNed } from '../src/lukkSpiller';
 import { SIDEBAR_SPACE, useSidebarOpen } from '../src/components/Shell';
 import { ArtistAlbum } from '../src/components/ArtistAlbum';
 import { Marquee } from '../src/components/Marquee';
-import { select, success, tap, thud } from '../src/haptics';
+import { gestureEnd, success, tap, toggleFeedback } from '../src/haptics';
 import { DUR, FJAER, KURVE, NATIVE, fart, fjaer, useReduceMotion } from '../src/motion';
 import { Ko } from '../src/components/Ko';
 import { AppleBar } from '../src/components/AppleBar';
@@ -80,7 +80,7 @@ function SpillerSveip({ aktiv, children }: { aktiv: boolean; children: ReactNode
     .onEnd((e, fullfort) => {
       // Gesture Handler måler fart per sekund, slippSpiller bruker millisekunder.
       const vy = e.velocityY / 1000;
-      if (fullfort && slippSpiller(e.translationY, vy, height)) close({ vy });
+      if (fullfort && slippSpiller(e.translationY, vy, height)) { gestureEnd(); close({ vy }); }
       else fjaer(drag, 0, fullfort ? fart(vy) : 0).start();
     }), [aktiv, drag, close, height, Gesture]);
   return (
@@ -286,7 +286,7 @@ function PlayerBody() {
         onPanResponderRelease: (_e, g) => {
           // Lukk når du har dratt langt nok, eller kastet den ned. Ellers fjærer den tilbake med farten fra fingeren.
           setDrar(false);
-          if (Platform.OS === 'android' ? slippSpiller(g.dy, g.vy, height) : g.dy > 140 || (g.vy > 1.1 && g.dy > 24)) close({ vy: g.vy });
+          if (Platform.OS === 'android' ? slippSpiller(g.dy, g.vy, height) : g.dy > 140 || (g.vy > 1.1 && g.dy > 24)) { gestureEnd(); close({ vy: g.vy }); }
           else fjaer(drag, 0, fart(g.vy)).start();
         },
         onPanResponderTerminate: () => { setDrar(false); fjaer(drag, 0).start(); },
@@ -743,7 +743,7 @@ function Controls() {
           <T size={9} weight="bold" style={s.skipNum}>15</T>
         </Pressable>
       ) : (
-      <Pressable onPress={() => { tap(); void player.toggleShuffle(); }} style={s.small} accessibilityRole="button" accessibilityLabel={st.shuffle ? 'Slå av tilfeldig' : 'Tilfeldig rekkefølge'}>
+      <Pressable onPress={() => { toggleFeedback(!st.shuffle); void player.toggleShuffle(); }} style={s.small} accessibilityRole="button" accessibilityLabel={st.shuffle ? 'Slå av tilfeldig' : 'Tilfeldig rekkefølge'}>
         <Icon name="shuffle" size={24} color={st.shuffle ? colors.accent : colors.text} />
         {st.shuffle ? <View style={s.dot} /> : null}
       </Pressable>
@@ -858,7 +858,7 @@ function PadPlayer({ fastKo }: { fastKo: boolean }) {
         onPanResponderMove: (_e, g) => drag.setValue(Math.max(0, g.dy)),
         onPanResponderRelease: (_e, g) => {
           // Som Apple Music: spilleren krymper ned i minispilleren nederst før den lukkes.
-          if (g.dy > 140 || (g.vy > 1.1 && g.dy > 24)) close({ vy: g.vy });
+          if (g.dy > 140 || (g.vy > 1.1 && g.dy > 24)) { gestureEnd(); close({ vy: g.vy }); }
           else fjaer(drag, 0, fart(g.vy)).start();
         },
         onPanResponderTerminate: () => fjaer(drag, 0).start(),
@@ -965,7 +965,7 @@ function PadQueue({ upNext }: { upNext: Track[] }) {
           <T weight="extrabold" size={20}>Fortsett å spille</T>
           {from ? <T size={15} color="rgba(255,255,255,0.6)" numberOfLines={1}>Fra {from}</T> : null}
         </View>
-        <Pressable onPress={() => { tap(); void player.toggleShuffle(); }} style={[s.padChip, st.shuffle && s.padChipOn]} accessibilityRole="button" accessibilityLabel="Tilfeldig rekkefølge" accessibilityState={{ selected: st.shuffle }}>
+        <Pressable onPress={() => { toggleFeedback(!st.shuffle); void player.toggleShuffle(); }} style={[s.padChip, st.shuffle && s.padChipOn]} accessibilityRole="button" accessibilityLabel="Tilfeldig rekkefølge" accessibilityState={{ selected: st.shuffle }}>
           <Icon name="shuffle" size={20} color={st.shuffle ? colors.bgDeep : colors.text} />
         </Pressable>
         <Pressable onPress={() => { tap(); void player.cycleRepeat(); }} style={[s.padChip, st.repeat !== 'none' && s.padChipOn]} accessibilityRole="button" accessibilityLabel={`Gjenta: ${st.repeat}`}>

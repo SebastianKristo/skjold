@@ -8,7 +8,7 @@ import { toast } from '../toast';
 import type { Playlist } from '../types';
 import { showMenu, type MenuAction, type MenuState } from './Menu';
 
-const vis = (valg: MenuState) => showMenu({ ...valg, quickStyle: 'tiles', gruppert: true });
+const vis = (valg: MenuState) => showMenu({ ...valg, quickStyle: 'tiles' });
 const jobber = new Set<string>();
 
 async function utfør(id: string, jobb: () => Promise<void>) {
@@ -23,7 +23,7 @@ export function spillelisteMeny(p: Playlist, lister: Playlist[], flytt: (plass: 
   const plass = lister.findIndex(l => l.id === p.id);
   const mål = lister.filter(l => l.id !== p.id && l.sourceId === p.sourceId && !l.smart);
   const lagret = offline.collectionStatus('playlist', p.id);
-  const hode = { coverId: p.coverId, seed: p.id };
+  const hode = { coverId: p.coverId ?? null, seed: p.id };
   const slåSammen = (liste: Playlist) => vis({
     ...hode, title: 'Slå sammen med «' + liste.name + '»?', subtitle: 'Bare nye sanger kopieres. Du beholder «' + p.name + '».',
     actions: [

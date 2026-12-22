@@ -5,7 +5,7 @@ import { fraSpiller } from '../nav';
 import { menuProps } from './media';
 import { formatDuration } from '../hooks';
 import { player, usePlayerValue } from '../player';
-import { select, thud } from '../haptics';
+import { scrollTick, dragStart } from '../haptics';
 import { colors } from '../theme';
 import type { Track } from '../types';
 import { DUR, FJAER, fart, fjaer, gummi, reduceMotion } from '../motion';
@@ -66,7 +66,7 @@ export function Ko({ fra, spor, onScrollLock }: { fra: number; spor: Track[]; on
       onPanResponderGrant: () => {
         st.current.aktiv = i;
         st.current.maal = i;
-        thud();
+        dragStart();
         onScrollLock?.(true);
         setAktiv(i);
         dra.setValue(0);
@@ -81,7 +81,7 @@ export function Ko({ fra, spor, onScrollLock }: { fra: number; spor: Track[]; on
         const maal = Math.max(0, Math.min(st.current.n - 1, Math.round((a * RAD + g.dy) / RAD)));
         if (maal !== st.current.maal) {
           st.current.maal = maal;
-          select();
+          scrollTick();
           flytt(maal);
         }
       },
