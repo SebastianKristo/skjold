@@ -3,6 +3,21 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'widget-notater',
+    versjon: '1.2.28',
+    tittel: 'Notater på hjemskjermen',
+    tekst: 'Åpne nylige sider eller sjekk frister. Slå på «Vis innhold i widgeter» under Utseende for å vise titler.',
+    illustrasjon: 'skriveside',
+    plattformer: ['ios','android'],
+  },
+  {
+    id: 'oppstart-notater',
+    versjon: '1.2.27',
+    tittel: 'Ny oppstart',
+    tekst: 'Notatblokken samles når appen starter. Med redusert bevegelse vises logoen i ro.',
+    illustrasjon: 'skriveside',
+  },
+  {
     id: 'skole-studieplan',
     versjon: '1.2.25',
     tittel: 'Ny oversikt i Skole',

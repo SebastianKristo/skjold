@@ -1,0 +1,10 @@
+<resources>
+    <color name="notat_google">#18352E</color>
+    <color name="notat_row">#24473D</color>
+    <color name="notat_action">#A1E8D2</color>
+    <color name="notat_on_action">#00382C</color>
+    <color name="notat_samsung">#222224</color>
+    <color name="notat_gold">#F4C570</color>
+    <color name="notat_text">#FAFAFA</color>
+    <color name="notat_sub">#C5CAC7</color>
+</resources>

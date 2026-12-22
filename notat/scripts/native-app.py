@@ -163,10 +163,10 @@ class SkjoldSceneDelegate: UIResponder, UIWindowSceneDelegate {
 
 // Skjold Notat: bakgrunnen bak appvisningen. Appvisningen krymper ikke for tastaturet (Keyboard resize «none», se
 // src/tastatur.js), men det som ligger bak (vinduet) synes rundt de runde hjørnene på tastaturet og når vinduet
-// endrer størrelse (delt visning, Slide Over, Stage Manager). Samme farge som --bg i appen: #191919 i mørkt, hvit i lyst.
+// endrer størrelse (delt visning, Slide Over, Stage Manager). Oppstartsflaten: #0C0C0E ved oppstart i mørkt, hvit i lyst.
 enum SkjoldBakgrunn {
     static let farge = UIColor { trekk in
-        trekk.userInterfaceStyle == .dark ? UIColor(red: 0x19 / 255.0, green: 0x19 / 255.0, blue: 0x19 / 255.0, alpha: 1) : .white
+        trekk.userInterfaceStyle == .dark ? UIColor(red: 0x0C / 255.0, green: 0x0C / 255.0, blue: 0x0E / 255.0, alpha: 1) : .white
     }
 
     static func mal(_ vindu: UIWindow?, _ farge: UIColor = SkjoldBakgrunn.farge) {
@@ -248,4 +248,17 @@ def ios_versjon():
 
 if __name__ == '__main__':
     {'android': android, 'ios': ios}[sys.argv[1]]()
+    if sys.argv[1] == "ios":
+        import subprocess, shutil
+        # Homebrew distribuerer xcodeproj i CocoaPods sitt eget Ruby-miljø.
+        pod = os.path.realpath(shutil.which("pod") or "")
+        gems = os.path.join(os.path.dirname(os.path.dirname(pod)), "libexec")
+        env = os.environ.copy()
+        ruby = "ruby"
+        if os.path.isdir(os.path.join(gems, "gems")):
+            env["GEM_HOME"] = gems
+            brew_ruby = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(gems)))), "opt/ruby/bin/ruby")
+            if os.path.isfile(brew_ruby):
+                ruby = brew_ruby
+        subprocess.run([ruby, os.path.join(root,"scripts/widget-ios.rb")], env=env, check=True)
     print('Klar:', sys.argv[1])

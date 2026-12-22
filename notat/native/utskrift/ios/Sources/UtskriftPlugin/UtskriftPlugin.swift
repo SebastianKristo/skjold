@@ -1,3 +1,4 @@
+import WidgetKit
 import Foundation
 import UIKit
 import Capacitor
@@ -12,11 +13,22 @@ public class UtskriftPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPre
     public let identifier = "UtskriftPlugin"
     public let jsName = "Utskrift"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "widget", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "skrivUt", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "loggInn", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "lukkInnlogging", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "bakgrunn", returnType: CAPPluginReturnPromise)
     ]
+
+    @objc func widget(_ call: CAPPluginCall) {
+        guard let json = call.getString("json") else { call.reject("Mangler widgetdata"); return }
+        let data = Data(json.utf8)
+        if WidgetLager.les() != data {
+            guard WidgetLager.skriv(data) else { call.reject("Kunne ikke oppdatere widgetene"); return }
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+        call.resolve()
+    }
 
     private var innlogging: ASWebAuthenticationSession?
 

@@ -7,6 +7,7 @@ På iOS får hovedikonet (AppIcon) også mørk og tonet utgave for iOS 18+ (asse
 laget av docs/produkter/logo/lag-ios-varianter.mjs). Kjøres etter «capacitor-assets generate», som lager AppIcon.
 Bruk: python3 scripts/native-icons.py android|ios"""
 import json, os, re, shutil, sys
+from oppstart import oppstart
 
 ICONS = ['Ark', 'Krystall', 'Marg']
 DEFAULT = 'Krystall'
@@ -59,4 +60,5 @@ def ios():
                    'info': {'author': 'xcode', 'version': 1}}, open(os.path.join(d, 'Contents.json'), 'w'), indent=2)
 
 {'android': android, 'ios': ios}[sys.argv[1]]()
+oppstart(root, sys.argv[1])
 print('Alternative appikoner lagt inn for', sys.argv[1])

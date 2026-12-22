@@ -1,0 +1,6 @@
+<resources>
+    <color name="notat_google">@android:color/system_accent1_100</color>
+    <color name="notat_row">@android:color/system_neutral1_10</color>
+    <color name="notat_action">@android:color/system_accent1_700</color>
+    <color name="notat_on_action">@android:color/white</color>
+</resources>
