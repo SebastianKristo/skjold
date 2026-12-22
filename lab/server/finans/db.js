@@ -414,6 +414,8 @@ export function settings(u = me()) {
     st.aiSearchEmbed = false;
     st.fallback = false;
     st.provider = 'ollama'; // eldre klientformat; textJson benytter Strata ved lokal KI
+    st.localAiOnly = true;
+    st.localAiModel = process.env.STRATA_MODEL?.trim() || '';
   }
   if (!st.name) st.name = userName(u) || 'Meg';
   return st;

@@ -2,9 +2,12 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
-## [5.10.63] – 22.12.2026 · Skjold Finans på nett og mobil
+## [5.10.64] – 22.12.2026 · Skjold Finans på nett og mobil
 - Ny nettoversikt med utgifter, abonnementer, kalender og søk i kvitteringsbeskrivelser.
 - Boligeiere kan slette en bolig og inviterte kan forlate den. Logg inn på nytt i mobilappen for å aktivere dette.
+
+## [5.10.63] – 22.12.2026 · Status for lokal KI
+- Finans viser riktig lokal motor, modell og tilkoblingsstatus når serveren er låst til privat KI.
 
 ## [5.10.62] – 22.12.2026 · Kalenderdatoer
 - Forstå nummererte ukedager i en måned og eksplisitte ISO-datoer med klokkeslett og varighet.

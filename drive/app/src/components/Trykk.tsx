@@ -1,7 +1,7 @@
 import { forwardRef, useCallback, useRef, useState, type ElementRef, type ReactNode } from 'react';
 import { Animated, Platform, Pressable as RNPressable, StyleSheet, type GestureResponderEvent, type LayoutChangeEvent, type PressableProps, type PressableStateCallbackType, type StyleProp, type ViewStyle } from 'react-native';
 import { FJAER, KURVE_INN, NATIVE, reduserBevegelse, TRYKK, VARIGHET } from '../bevegelse';
-import { autoTap, hapticCount, thud } from '../haptikk';
+import { autoTap, hapticCount, holdFeedback } from '../haptikk';
 
 // Trykkflaten i hele appen (byttes inn for Pressable fra react-native, se scripts/bytt-pressable.py).
 // - Krymper med en gang fingeren ligger på (0,97; store kort 0,985), og fjærer tilbake uten å sprette når du slipper
@@ -42,15 +42,16 @@ export const Pressable = forwardRef<ElementRef<typeof RNPressable>, TrykkProps>(
     if (aktiv) Animated.spring(skala, { toValue: 1, ...FJAER, useNativeDriver: NATIVE }).start();
     onPressOut?.(e);
   }, [aktiv, onPressOut, skala]);
+  const fane = rest.accessibilityRole === 'tab' && !rest.accessibilityState?.selected;
   const klikk = useCallback((e: GestureResponderEvent) => {
     const før = hapticCount();
     onPress?.(e);
-    if (haptikk && mobil && hapticCount() === før) autoTap();
-  }, [haptikk, onPress]);
+    if (haptikk && mobil && hapticCount() === før) autoTap(fane);
+  }, [haptikk, onPress, fane]);
   const langt = useCallback((e: GestureResponderEvent) => {
     const før = hapticCount();
     onLongPress?.(e);
-    if (haptikk && mobil && hapticCount() === før) thud();
+    if (haptikk && mobil && hapticCount() === før) holdFeedback();
   }, [haptikk, onLongPress]);
   const layout = useCallback((e: LayoutChangeEvent) => { bredde.current = e.nativeEvent.layout.width; høyde.current = e.nativeEvent.layout.height; onLayout?.(e); }, [onLayout]);
 

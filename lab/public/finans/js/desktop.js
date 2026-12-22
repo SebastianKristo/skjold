@@ -952,6 +952,7 @@ function financeAlerts() {
     <a href="#/inn">Varselinnstillinger ↗</a></div>`;
 }
 function settingsPage() {
+  const local = S.ai?.strata, st = S.boot.settings;
   const me = S.boot.me ?? { name: S.boot.settings.name };
   const homes = S.txFolders ?? [];
   const home = defaultHome();
@@ -964,6 +965,12 @@ function settingsPage() {
   return `<div id="prefs">
     <section class="pref-profile">${profileBadge(me)}<div><h2>${esc(me.name || me.username || 'Profil')}</h2>Personlig profil · Skjold Finans</div>
       <a href="/#/innstillinger/konto">Administrer konto　↗</a></section>
+    ${st.localAiOnly || S.ai?.localOnly ? group('Lokal KI',
+      `<div class="pref-row">${icon('ai',19)}<b>${esc(local?.label || 'Lokal KI')} · ${esc(local?.model || st.localAiModel || 'Lokal modell')}</b>
+        <span>${local ? (local.ok ? 'Tilkoblet' : 'Utilgjengelig') : 'Status ukjent'}</span></div>
+      <button class="pref-row" data-act="ocr-toggle" role="switch" aria-checked="${!!(S.ai?.ocr?.enabled ?? st.ocrFallback ?? true)}"${canSrv() ? '' : ' disabled'}>
+        <b>Bruk lokal OCR når KI feiler</b><span>${(S.ai?.ocr?.enabled ?? st.ocrFallback ?? true) ? 'På' : 'Av'}</span></button>
+      <p class="note">Serveren er låst til lokal KI. Oppsettet administreres på serveren.</p>`) : ''}
     ${group('Kom i gang',
       `<button type="button" class="pref-row" data-web-setup>${icon('ov',19)}<b>Åpne veiviseren</b><span>Tilpass Finans</span>${icon('down',15)}</button>` +
       field('ai','Glimt i søk','webGlimt',serviceEnabled('ai')?'on':'off',[['on','På'],['off','Av']]) +
@@ -1169,7 +1176,7 @@ async function loadLayout() {
   S.layoutOk = !!S.layout;
 }
 const loadFb = async () => { S.fb = await api('/faste-betalinger'); }; // Faste betalinger: filtrene og trekkdagene (Oslo-dato) fra serveren
-const LOADERS = { ov: [loadSummary], tx: [loadTx, loadTxFolders], ai: [loadAiPage, loadTasks], filter: [loadFilter], kv: [loadReceipts], bud: [loadSummary], fast: [loadRecurring, loadFb], konto: [], rap: [loadReport], inn: [], ...MODULE_LOADERS };
+const LOADERS = { ov: [loadSummary], tx: [loadTx, loadTxFolders], ai: [loadAiPage, loadTasks], filter: [loadFilter], kv: [loadReceipts], bud: [loadSummary], fast: [loadRecurring, loadFb], konto: [], rap: [loadReport], inn: [loadAi], ...MODULE_LOADERS };
 // ISO2: alle roller har hele FinansHub (eget regnskap per bruker).
 const allowed = serviceEnabled;
 export async function load(page = u.page) {

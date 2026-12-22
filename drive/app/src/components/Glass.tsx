@@ -1,19 +1,19 @@
 import type { ReactNode } from 'react';
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Pressable, type TrykkProps } from './Trykk';
-import { GlassView, isLiquidGlassAvailable, type GlassEffectStyleConfig, type GlassStyle } from 'expo-glass-effect';
+import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable, type GlassEffectStyleConfig, type GlassStyle } from 'expo-glass-effect';
 import { colors, currentScheme } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { IconButton } from './ui';
 
 // Glass for de få egne kontrollene i navigasjonslaget: knappene øverst på Hjem og i Filer, og på iPad
-// knappene i sidepanelet og den flytende kapselen nederst.
+// fanene og handlingene i toppfeltet.
 // Fanelinja på iPhone er systemets egen (NativeTabs) og tegner Liquid Glass selv.
 // Apple: bruk glass sparsomt, bare på kontroller som ligger over innholdet, aldri på selve innholdet.
 
 let liquid = false;
 try {
-  liquid = Platform.OS === 'ios' && isLiquidGlassAvailable();
+  liquid = Platform.OS === 'ios' && isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
 } catch {
   liquid = false;
 }
