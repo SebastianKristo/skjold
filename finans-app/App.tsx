@@ -21,9 +21,10 @@ import Motion, {
 import { AppleButton, AppleTabs, AppleInterval, PhotoEdge } from "./AppleControls";
 import { WebNav, WebBar, Dashboard, WebLedger } from "./Desktop";
 import { MerchantLogos, FinanceIcon, Theme, palette } from "./ui";
+import { useFold, FoldRail, Upcoming } from "./Fold";
 import { webVersion } from "./device";
 import { TransactionHeader, weekSheet, weekTop } from "./TransactionHeader";
-import { people, settings, initialHome, members } from "./homes";
+import { people, settings, initialHome, members, removeLocalHome } from "./homes";
 import { android, glows, initialGlow } from "./device";
 import { preview, PreviewKeyboard } from "./PreviewKeyboard";
 import { lookup, askServer, connected } from "./search";
@@ -32,7 +33,7 @@ import { Smartphone, Settings, ChevronUp } from "lucide-react-native";
 import { Welcome } from "./Welcome";
 import { HouseImage } from "./PropertyMenu";
 import { plans, Subscriptions } from "./Subscriptions";
-import { ActivityIndicator, RefreshControl } from "react-native";
+import { ActivityIndicator, RefreshControl, Alert } from "react-native";
 import { ChevronLeft } from "lucide-react-native";
 import { PropertyMenu, Houses } from "./PropertyMenu";
 import { getImage, deleteImage } from "./reader";
@@ -198,7 +199,7 @@ function Portrait({
 }
 
 import { requireOptionalNativeModule } from "expo-modules-core";
-import { purchases, SessionExpired, type FinanceRequest } from "./finance";
+import { purchases, SessionExpired, removeFinanceHome, type FinanceHome, type FinanceRequest } from "./finance";
 import { LabSearch, labEvents } from "./LabSearch";
 import { FinanceLogin } from "./FinanceLogin";
 const nativeFinance =
@@ -331,7 +332,7 @@ function Main() {
   const serverMode = serverRows !== null && db.user === people[0];
   const [labInfo, info] = useState<{
     cloudMail?: { state: string };
-    folders: { id: number; name: string }[];
+    folders: FinanceHome[];
     summary: string;
   }>({ folders: [], summary: "" });
   useEffect(() => {
@@ -645,35 +646,165 @@ function Main() {
           : hour < 17
             ? "God ettermiddag"
             : "God kveld";
+  const fold = useFold(width, height);
+  const { rail, split, hinge } = fold;
+  const paired = split && (home || screen === "Poster");
   const lightTop =
-    light &&
+    light && (paired ||
     !(
       (home && !desktop) ||
       houses ||
       (screen === "Abonnementer" && !adding && !editingPlan) ||
       screen === "Velkommen" ||
       !db.welcomed
-    );
+    ));
   useEffect(() => {
     if (Platform.OS === "web" && window.parent !== window)
       window.parent.postMessage({ light, lightTop }, location.origin);
   }, [light, lightTop]);
-  const names = Array.from(
+  const accessibleNames = Array.from(
     new Set([
       ...db.names.filter((n) => members(db, n).includes(user)),
       ...(serverMode ? labInfo.folders.map((f) => f.name) : []),
       ...(serverMode ? serverRows : []).map((e) => e.folder),
     ]),
   );
+  const hiddenNames = (db.hiddenHomes?.[user] ?? []).filter(n => accessibleNames.includes(n));
+  const names = accessibleNames.filter(n => !hiddenNames.includes(n));
+  function removalControls(name: string) {
+    if (name === all || name === "Uten eiendom") return null;
+    const remote = serverMode ? labInfo.folders.filter((f) => f.name === name) : [];
+    const homes: (FinanceHome | null)[] = remote.length
+      ? remote
+      : db.names.includes(name) && members(db, name).includes(user)
+        ? [null]
+        : [];
+    return homes.map((home) => {
+      const owner = home ? home.role === "owner" : members(db, name)[0] === user;
+      const label = owner ? "Slett bolig" : "Forlat bolig";
+      const source = home
+        ? remote.length > 1
+          ? `Skjold Finans · #${home.id}`
+          : "Skjold Finans"
+        : "På denne enheten";
+      const title = `${owner ? "Slette" : "Forlate"} «${name}»?`;
+      const message =
+        source +
+        "\n" +
+        (owner
+          ? home
+            ? "Boligen, utgiftspostene og prosjektene slettes permanent for alle medlemmer. Dette kan ikke angres."
+            : "Eiendommen fjernes for alle lokale brukere. Postene beholdes hos deg uten eiendom. Dette kan ikke angres."
+          : "Andre beholder tilgangen. Du må inviteres på nytt for å få tilgang igjen.");
+      function confirmRemoval() {
+        if (syncing.current) return;
+        if (Platform.OS === "web") {
+          if (window.confirm(title + "\n" + message)) void performRemoval(name, home);
+        } else {
+          Alert.alert(title, message, [
+            { text: "Avbryt", style: "cancel" },
+            {
+              text: label,
+              style: "destructive",
+              onPress: () => void performRemoval(name, home),
+            },
+          ]);
+        }
+      }
+      return (
+        <Button
+          key={home?.id ?? "local"}
+          label={label + " " + name}
+          on={confirmRemoval}
+        >
+          <View style={{ paddingVertical: 10 }}>
+            <T bold color={coral} size={14}>
+              {label}
+              {remote.length > 1 || (serverMode && !home) ? " · " + source : ""}
+            </T>
+          </View>
+        </Button>
+      );
+    });
+  }
+  async function performRemoval(name: string, home: FinanceHome | null) {
+    if (syncing.current) return;
+    if (home) {
+      syncing.current = true;
+      setRefreshing(true);
+      try {
+        await removeFinanceHome(requestFinance, home);
+        info((current) => ({
+          ...current,
+          folders: current.folders.filter((f) => f.id !== home.id),
+        }));
+        setServerRows(
+          (rows) =>
+            rows?.map((e) =>
+              e.folderId === home.id
+                ? { ...e, folder: "Uten eiendom", folderId: undefined }
+                : e,
+            ) ?? null,
+        );
+        setHomeVisibility(name, true);
+      } catch (error) {
+        Alert.alert(
+          "Kunne ikke fjerne boligen",
+          error instanceof SessionExpired ||
+            (error instanceof Error && error.message === "forbidden")
+            ? "Logg inn på nytt og kontroller at du fortsatt har tilgang til boligen."
+            : "Oppdater oversikten og kontroller at du fortsatt har tilgang.",
+        );
+        return;
+      } finally {
+        syncing.current = false;
+        setRefreshing(false);
+      }
+    } else {
+      update((current) => removeLocalHome(current, name));
+    }
+    if (folder === name) {
+      select(all);
+      setAccount("Alle kontoer");
+      send("");
+      ask("");
+    }
+    if (home) await sync("pull");
+  }
+  function setHomeVisibility(n: string, visible: boolean) {
+    if (!visible && folder === n) {
+      select(all);
+      setAccount("Alle kontoer");
+      send("");
+      ask("");
+    }
+    update((current) => {
+      const previous = current.hiddenHomes?.[user] ?? [];
+      return {
+        ...current,
+        hiddenHomes: {
+          ...current.hiddenHomes,
+          [user]: visible
+            ? previous.filter((h) => h !== n)
+            : [...new Set([...previous, n])],
+        },
+        defaults:
+          !visible && current.defaults[user] === n
+            ? { ...current.defaults, [user]: all }
+            : current.defaults,
+      };
+    });
+  }
   const localRow = (e: Entry) =>
-    names.includes(e.folder) && (!serverMode || !demoIds.has(e.id));
+    (e.unassignedUser ? e.unassignedUser === user : accessibleNames.includes(e.folder)) &&
+    (!serverMode || !demoIds.has(e.id));
   const entries = [
     ...(serverMode ? serverRows : []),
     ...db.entries.filter(localRow),
   ];
   const queue = db.queue.filter(localRow);
   const available = people.filter((person) =>
-    db.names.some((n) => members(db, n).includes(person)),
+    person === people[0] || db.names.some((n) => members(db, n).includes(person)),
   );
   function switchUser(person: string) {
     if (syncing.current) return;
@@ -742,7 +873,11 @@ function Main() {
       .filter(scope)
       .sort((a, b) => (a.date === b.date ? 0 : a.date > b.date ? -1 : 1)),
     checks = queue.filter(scope);
-  const target = folder === all ? names[0] : folder;
+  const target = folder === all ? (names[0] ?? "Uten eiendom") : folder;
+  // Uten synlige boliger skal nye bilag fortsatt være private.
+  function scopeEntry(e: Entry): Entry {
+    return { ...e, unassignedUser: e.folder === "Uten eiendom" ? user : undefined };
+  }
   const current = day().slice(0, 7);
   const monthEntries = list.filter((e) => e.date.startsWith(current)),
     monthly = stats(monthEntries);
@@ -798,7 +933,7 @@ function Main() {
       source,
       account: account === "Alle kontoer" ? accounts[0] : account,
     };
-    update({ ...db, queue: [e, ...db.queue] });
+    update({ ...db, queue: [scopeEntry(e), ...db.queue] });
     edit(e);
     image(undefined);
     link("Ny transaksjon");
@@ -837,12 +972,12 @@ function Main() {
     );
     update({
       ...db,
-      entries: row ? [row, ...other] : other,
+      entries: row ? [scopeEntry(row), ...other] : other,
       queue: db.queue.filter((x) => x.id !== draft?.id),
     });
     image(undefined);
     send("");
-    if (row && folder !== all) select(row.folder);
+    if (row && folder !== all) select(names.includes(row.folder) ? row.folder : all);
     if (row && account !== "Alle kontoer") setAccount(row.account);
     if (row && path[path.length - 2] === "Detaljer") {
       edit(row);
@@ -854,18 +989,21 @@ function Main() {
         () => {},
       );
   }
-  const wide = desktop || width >= 700,
+  const tabletop = hinge && !hinge.vertical ? hinge.end + 6 : 0;
+  const support = !paired && (split && (screen === "Detaljer" || screen === "Abonnementer") || hinge?.vertical && fold.seam >= 300);
+  const railTop = tabletop || (Platform.OS === "web" ? 36 : top);
+  const wide = desktop || (android ? rail : width >= 700),
     side = desktop
       ? width >= 980
         ? 222
         : 76
-      : wide
+      : rail ? 0 : wide
         ? Math.min(320, Math.round(width * 0.34))
         : 0;
   const [glow, changeGlow] = useState<keyof typeof glows>(
     initialGlow ?? "blue",
   );
-  const topPad = desktop
+  const topPad = paired ? 16 : desktop
       ? 20
       : Platform.OS === "web"
         ? android || wide
@@ -882,8 +1020,8 @@ function Main() {
     reveal.value =
       houses && !reduced
         ? withTiming(1, {
-            duration: 285,
-            easing: Easing.bezier(0.32, 0.72, 0, 1),
+            duration: 410,
+            easing: Easing.bezier(0.22, 0.7, 0.23, 1),
           })
         : houses
           ? 1
@@ -899,31 +1037,29 @@ function Main() {
     if (reduced) return finish();
     reveal.value = withTiming(
       0,
-      { duration: 195, easing: Easing.out(Easing.quad) },
+      { duration: 320, easing: Easing.bezier(0.32, 0, 0.2, 1) },
       (done) => {
         if (done) runOnJS(finish)();
       },
     );
   }
-  const revealStyle = useAnimatedStyle(() => ({
-    opacity: reveal.value,
-    transform: [
-      { translateY: (reveal.value - 1) * 18 },
-      { scale: 0.955 + 0.045 * reveal.value },
-    ],
-  }));
   const weekPage = !desktop && screen === "Poster";
   const choosingOnPoster = weekPage && houses;
   const small = width < 365;
   const homeHeight = topPad + 337;
-  // The overview and the transaction summary both overlap the feed by 28.
-  const [summaryHeight, setSummaryHeight] = useState(0);
-  const collapsedHeight = weekPage ? topPad + 44 + 16 + summaryHeight : homeHeight;
-  const shift = chooserHeight - collapsedHeight;
-  // Keep the style attached so iOS clears the closing offset after the chooser unmounts.
-  const movingPanel = houses && (home || weekPage);
-  const contentStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: movingPanel ? (reveal.value - 1) * shift : 0 }],
+  const [homeMeasured, measureHome] = useState(0);
+  const [posterMeasured, measurePoster] = useState(0);
+  const baseHeight = weekPage ? posterMeasured : homeMeasured;
+  const expandedHeight = Math.max(chooserHeight, baseHeight);
+  const extra = baseHeight ? expandedHeight - baseHeight : 0;
+  const spacerStyle = useAnimatedStyle(() => ({ height: extra * reveal.value }));
+  const revealStyle = useAnimatedStyle(() => ({ opacity: reveal.value }));
+  const slideStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: (reveal.value - 1) * 64 }],
+  }));
+  const summaryStyle = useAnimatedStyle(() => ({
+    opacity: 1 - reveal.value,
+    transform: [{ translateY: -24 * reveal.value }],
   }));
 
   const picker = (
@@ -944,14 +1080,15 @@ function Main() {
   );
   const Chooser = previewMode ? HousePreview : Houses;
   const chooser = (
-    <Motion.View style={[{ position: "absolute", inset: 0 }, revealStyle]}>
+    <Motion.View style={[{ position: "absolute", inset: 0 }, slideStyle]}>
       <Chooser
         photo={(index: number) => <HouseImage index={index} />}
         names={names}
         current={folder}
         top={topPad}
-        heroHeight={chooserHeight}
+        heroHeight={home || weekPage ? expandedHeight : chooserHeight}
         close={() => closeChooser()}
+        manage={() => closeChooser(() => go("Mapper"))}
         create={() => closeChooser(createHouse)}
         select={(n) =>
           closeChooser(() => {
@@ -964,6 +1101,59 @@ function Main() {
       />
     </Motion.View>
   );
+  // Keep the summary mounted at its intrinsic height. The spacer is the only
+  // layout delta, so closing never swaps heights or resets a feed transform.
+  function propertyHeader(summary: React.ReactNode) {
+    return (
+      <View style={{ backgroundColor: weekPage ? weekTop(light) : "#112038" }}>
+        <Motion.View
+          pointerEvents={houses ? "none" : "auto"}
+          accessibilityElementsHidden={houses}
+          importantForAccessibility={houses ? "no-hide-descendants" : "auto"}
+          onLayout={e => (weekPage ? measurePoster : measureHome)(e.nativeEvent.layout.height)}
+          style={summaryStyle}
+        >
+          {weekPage && (
+            <View
+              style={[
+                s.between,
+                s.pad,
+                {
+                  paddingTop: topPad,
+                  paddingBottom: 16,
+                  backgroundColor: weekTop(light),
+                },
+              ]}
+            >
+              <HeaderBackdrop pull={pull}>
+                <View style={{ flex: 1, backgroundColor: weekTop(light) }} />
+              </HeaderBackdrop>
+              <PropertyMenu
+                current={folder}
+                names={names}
+                glass={!light}
+                show={() => {
+                  Keyboard.dismiss();
+                  scroll.current?.scrollTo({ y: 0, animated: false });
+                  setHouses(true);
+                }}
+              />
+              {profile}
+            </View>
+          )}
+          {summary}
+        </Motion.View>
+        <Motion.View pointerEvents="none" style={spacerStyle} />
+        {houses && (
+          <Motion.View style={[{ position: "absolute", top: 0, left: 0, right: 0, height: expandedHeight }, revealStyle]}>
+            <PhotoEdge pointerEvents="none" style={StyleSheet.absoluteFill} />
+            <Landscape index={photoIndex} glow={glows[glow]} />
+            {chooser}
+          </Motion.View>
+        )}
+      </View>
+    );
+  }
   function matchingTransactions({
     status: category,
     groups,
@@ -1123,7 +1313,7 @@ function Main() {
 
   const invalid =
     !name.trim() ||
-    [all, ...db.names].some(
+    [all, "Uten eiendom", ...accessibleNames, ...db.names].some(
       (n) => n.toLowerCase() === name.trim().toLowerCase(),
     );
   const nav = (
@@ -1189,6 +1379,22 @@ function Main() {
     }
     go(t);
   }
+  const showAction = !desktop && !(rail && home) &&
+              !(searchPage && (wide || keyboardVisible)) &&
+              !(
+                subscription &&
+                (adding || editingPlan) &&
+                Platform.OS !== "ios"
+              ) &&
+              (root ||
+                [
+                  "Detaljer",
+                  "Kvitteringer",
+                  "Innsikt",
+                  "Finn",
+                  "Mapper",
+                  "Abonnementer",
+                ].includes(screen));
   if (!loaded) return null;
   if ((!desktop && !previewMode && !db.welcomed) || screen === "Velkommen")
     return (
@@ -1238,6 +1444,17 @@ function Main() {
               screen={screen}
               go={webGo}
               count={checks.length}
+            />
+          ) : rail ? (
+            <FoldRail
+              active={screen}
+              top={railTop}
+              bottom={bottom + (showAction ? 88 : 0)}
+              pick={(name) =>
+                tabs.includes(name)
+                  ? selectTab(name)
+                  : name !== screen && go(name)
+              }
             />
           ) : (
             wide && (
@@ -1328,7 +1545,71 @@ function Main() {
               </View>
             )
           )}
-          <View style={{ flex: 1, marginLeft: side }}>
+          {!!tabletop && hinge && (
+            <ScrollView
+              style={{
+                position: "absolute",
+                left: 12,
+                right: 12,
+                top: top + 6,
+                bottom: height - hinge.start + 6,
+              }}
+            >
+              <Upcoming
+                plans={db.plans}
+                open={() => selectTab("Abonnementer")}
+              />
+            </ScrollView>
+          )}
+          {support && (
+            <ScrollView
+              pointerEvents={
+                adding || editingPlan || screen === "Ny transaksjon"
+                  ? "none"
+                  : "auto"
+              }
+              style={{
+                position: "absolute",
+                left: fold.seam + fold.gap - 8,
+                right: rail ? 80 : 8,
+                top: railTop + 8,
+                bottom: bottom + 8,
+              }}
+              contentContainerStyle={{ gap: 16 }}
+            >
+              <View
+                style={{ padding: 16, borderRadius: 26, backgroundColor: card }}
+              >
+                <T size={20} bold style={{ marginBottom: 12 }}>
+                  {screen === "Detaljer" ? "Andre kjøp" : "Siste kjøp"}
+                </T>
+                <List
+                  data={list
+                    .filter((e) => screen !== "Detaljer" || e.id !== draft?.id)
+                    .slice(0, 12)}
+                  open={(e) => {
+                    if (
+                      screen !== "Detaljer" ||
+                      queue.some((x) => x.id === e.id)
+                    )
+                      return open(e);
+                    image(undefined);
+                    edit(e);
+                    scroll.current?.scrollTo({ y: 0, animated: false });
+                  }}
+                />
+              </View>
+            </ScrollView>
+          )}
+          <View
+            style={{
+              flex: 1,
+              marginLeft: side,
+              marginRight: rail ? 72 : 0,
+              ...(support ? { width: fold.seam - 8 } : {}),
+              marginTop: tabletop,
+            }}
+          >
             {desktop && (
               <WebBar
                 screen={screen}
@@ -1348,10 +1629,12 @@ function Main() {
               key={JSON.stringify([user, path[0] === "Poster" ? null : folder, serverMode])}
               path={path}
               enabled={!android && !desktop && !wide}
-              back={()=>route(p=>p===path && p.length>1?p.slice(0,-1):p)}
+              back={() =>
+                route((p) => (p === path && p.length > 1 ? p.slice(0, -1) : p))
+              }
             >
             <Motion.View
-              key={weekPage ? screen : screen + folder}
+              key={weekPage || home ? screen : screen + folder}
               entering={Platform.OS === "web" ? undefined : entrance}
               style={{ flex: 1 }}
             >
@@ -1381,19 +1664,36 @@ function Main() {
                 }
                 ref={root || android || desktop || wide ? scroll : undefined}
                 style={{
-                  backgroundColor: weekPage
+                    backgroundColor: paired
+                      ? bg
+                      : weekPage
                     ? weekBg
                     : home && light
                       ? "#fff"
                       : bg,
                 }}
-                key={weekPage ? screen : screen + folder}
+                key={weekPage || home ? screen : screen + folder}
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
                 automaticallyAdjustKeyboardInsets={false}
                 keyboardDismissMode="on-drag"
                 contentContainerStyle={{
-                  paddingBottom: desktop
+                    ...(paired
+                      ? {
+                          paddingHorizontal: 8,
+                          paddingTop: Math.max(railTop, 12),
+                          ...(home
+                            ? {
+                                flexDirection: "row" as const,
+                                gap: fold.gap,
+                                alignItems: "flex-start" as const,
+                              }
+                            : {}),
+                        }
+                      : {}),
+                    paddingBottom: paired
+                      ? bottom + 24
+                      : desktop
                     ? 25
                     : searchPage
                       ? wide || keyboardVisible
@@ -1435,82 +1735,70 @@ function Main() {
                     account={account}
                     setAccount={setAccount}
                   />
-                ) : home || choosingOnPoster ? (
-                  <View
-                    style={{
-                      minHeight: houses ? chooserHeight : homeHeight,
-                    }}
-                  >
-                    <PhotoEdge pointerEvents="none" style={StyleSheet.absoluteFill} />
-                    <HeaderBackdrop pull={pull} clip>
-                      <Landscape index={photoIndex} glow={glows[glow]} />
-                    </HeaderBackdrop>
-                    {houses ? (
-                      chooser
-                    ) : (
-                      <>
-                        <View style={[s.between, s.pad, { marginTop: topPad }]}>
-                          {picker}
-                          {profile}
-                        </View>
-                        <OverviewAmount
-                          amount={monthly.spent}
-                          account={account}
-                          hidden={hidden}
-                          toggle={() => hide(!hidden)}
-                          go={go}
-                          filter={filter}
-                          list={list}
+                ) : home ? (
+                    <View
+                      style={split ? { width: fold.left, gap: 16 } : undefined}
+                    >
+                      <View
+                        style={
+                          split
+                            ? { borderRadius: 26, overflow: "hidden" }
+                            : undefined
+                        }
+                      >
+                        {propertyHeader(
+                    <View style={{ minHeight: homeHeight }}>
+                      <PhotoEdge pointerEvents="none" style={StyleSheet.absoluteFill} />
+                      <HeaderBackdrop pull={pull} clip>
+                        <Landscape index={photoIndex} glow={glows[glow]} />
+                      </HeaderBackdrop>
+                      <View style={[s.between, s.pad, { marginTop: topPad }]}>
+                        {picker}
+                        {profile}
+                      </View>
+                      <OverviewAmount
+                        amount={monthly.spent}
+                        account={account}
+                        hidden={hidden}
+                        toggle={() => hide(!hidden)}
+                        go={go}
+                        filter={filter}
+                        list={list}
+                      />
+                    </View>
+                        )}
+                      </View>
+                      {split && (
+                        <Upcoming
+                          plans={db.plans}
+                          open={() => selectTab("Abonnementer")}
                         />
-                      </>
-                    )}
-                  </View>
-                ) : houses ? (
-                  <View style={{ height: chooserHeight }}>
-                    <Image
-                      source={require("./fjord.png")}
-                      style={{ width: "100%", height: "100%" }}
-                    />
+                      )}
+                    </View>
+                ) : weekPage || screen === "Abonnementer" ? null : houses ? (
+                  <Motion.View style={[{ height: chooserHeight }, revealStyle]}>
+                    <Landscape index={photoIndex} glow={glows[glow]} />
                     {chooser}
-                  </View>
-                ) : screen === "Abonnementer" ? null : screen === "Poster" ? (
-                  <View
-                    style={[
-                      s.between,
-                      s.pad,
-                      {
-                        paddingTop: topPad,
-                        paddingBottom: 16,
-                        backgroundColor: weekTop(light),
-                      },
-                    ]}
-                  >
-                    <HeaderBackdrop pull={pull}>
-                      <View style={{ flex: 1, backgroundColor: weekTop(light) }} />
-                    </HeaderBackdrop>
-                    <PropertyMenu
-                      current={folder}
-                      names={names}
-                      glass={!light}
-                      show={() => {
-                        Keyboard.dismiss();
-                        scroll.current?.scrollTo({ y: 0, animated: false });
-                        setHouses(true);
-                      }}
-                    />
-                    {profile}
-                  </View>
+                  </Motion.View>
                 ) : (
                   <View style={[s.pad, { paddingTop: topPad }]}>
                     <View style={[s.row, { minHeight: 50 }]}>
-                      {!root && (
-                        <Button label="Tilbake" on={back}>
-                          <View style={[s.center, { width: 44, height: 44, borderRadius: 22, backgroundColor: pale }]}>
-                            <Frost radius={22} tint={light ? "#ffffff55" : "#ffffff14"} />
-                            <ChevronLeft size={24} color={ink} />
-                          </View>
-                        </Button>
-                      )}
+                        {!root &&
+                          (liquid ? (
+                            <AppleButton
+                              label="Tilbake"
+                              symbol="chevron.left"
+                              tone="property"
+                              dark={!light}
+                              on={back}
+                            />
+                          ) : (
+                            <Round
+                              label="Tilbake"
+                              icon={ChevronLeft}
+                              on={back}
+                            />
+                          ))}
 
                       <T bold size={root ? 32 : 24} style={s.grow}>
                         {screen === "Poster"
@@ -1560,17 +1848,32 @@ function Main() {
                 <Motion.View
                   style={[
                     s.pad,
-                    contentStyle,
                     {
                       backgroundColor: weekPage
-                        ? choosingOnPoster ? weekBg : "transparent"
+                        ? "transparent"
                         : home && light
                           ? "#fff"
                           : bg,
-                      marginTop: !desktop && (home || houses) ? -28 : 0,
+                      marginTop: !desktop && (home || (houses && !weekPage)) ? -28 : 0,
                       borderTopLeftRadius: 28,
                       borderTopRightRadius: 28,
                       paddingTop: home ? 18 : 0,
+                        ...(paired
+                          ? {
+                              marginTop: 0,
+                              paddingHorizontal: 0,
+                              backgroundColor: bg,
+                              ...(home
+                                ? {
+                                    flex: 1,
+                                    minWidth: 0,
+                                    paddingHorizontal: 14,
+                                    borderRadius: 26,
+                                    backgroundColor: card,
+                                  }
+                                : {}),
+                            }
+                          : {}),
                     },
                   ]}
                 >
@@ -1588,13 +1891,14 @@ function Main() {
                       ask={() => selectTab("Glimt")}
                       go={go}
                       bottom={bottom}
+                        compact={split}
                     />
                   )}
                   {!desktop && screen === "Poster" && (
                     <View style={{ gap: 14 }}>
                       <TransactionHeader
-                        covered={choosingOnPoster}
-                        measureSummary={setSummaryHeight}
+                          pane={split ? fold : undefined}
+                        wrapSummary={propertyHeader}
                         groups={groupsFilter}
                         setGroups={setGroupsFilter}
                         count={(draft) => matchingTransactions(draft).length}
@@ -1612,7 +1916,7 @@ function Main() {
                           send(query);
                           go("Glimt");
                         }}
-                      />
+                        >
                       {!results.length && <T>Ingen treff.</T>}
                       {Array.from(
                         new Set(results.slice(0, rowLimit).map((e) => e.date)),
@@ -1622,7 +1926,8 @@ function Main() {
                           <View key={m}>
                             <View style={[s.between, { marginVertical: 8 }]}>
                               <T size={18} bold>
-                                {Number(m.slice(8))}. {month(m)?.toLowerCase()}{" "}
+                                    {Number(m.slice(8))}.{" "}
+                                    {month(m)?.toLowerCase()}{" "}
                                 {m.slice(0, 4) !== current.slice(0, 4)
                                   ? m.slice(0, 4)
                                   : ""}
@@ -1649,6 +1954,7 @@ function Main() {
                           on={() => limitRows((v) => v + 40)}
                         />
                       )}
+                        </TransactionHeader>
                     </View>
                   )}
                   {screen === "Finn" && (
@@ -1669,8 +1975,12 @@ function Main() {
                         Til gjennomgang · {checks.length}
                       </T>
                       {checks.map((e) => (
-                        <TransactionRow entry={e} key={e.id} on={() => open(e)}>
-                          <View style={[s.row, s.line, { paddingBottom: 14 }]}>
+                          <TransactionRow
+                            entry={e}
+                            key={e.id}
+                            on={() => open(e)}
+                          >
+                            <View style={s.row}>
                             <Logo entry={e} />
                             <View style={s.grow}>
                               <T one bold>
@@ -1779,7 +2089,9 @@ function Main() {
                         )}
                         <Editor
                           entry={draft}
-                          names={names}
+                            names={Array.from(
+                              new Set([...names, draft.folder]),
+                            )}
                           photo={photo}
                           canScan={screen !== "Kontroller kvittering"}
                           save={commit}
@@ -1893,69 +2205,140 @@ function Main() {
                           </View>
                         </Button>
                       </View>
+                      <T color={gray} size={14}>
+                        Skjul eiendommer fra velgeren på denne enheten.
+                        Historikk og deling beholdes.
+                      </T>
                       {[all, ...names].map((n, i) => {
                         const group = entries.filter(
                           (e) => n === all || e.folder === n,
                         );
                         return (
-                          <Button key={n} on={() => choose(n)}>
-                            <View
-                              style={[s.row, s.line, { paddingBottom: 14 }]}
+                          <View key={n} style={s.line}>
+                            <View style={s.row}>
+                              <Button style={s.grow} on={() => choose(n)}>
+                                <View style={s.row}>
+                                  <View
+                                    style={{
+                                      width: 62,
+                                      height: 62,
+                                      borderRadius: 15,
+                                      overflow: "hidden",
+                                    }}
+                                  >
+                                    {i === 0 ? (
+                                      <View
+                                        style={[
+                                          s.center,
+                                          {
+                                            flex: 1,
+                                            backgroundColor: "#16336b",
+                                          },
+                                        ]}
+                                      >
+                                        <House color={white} />
+                                      </View>
+                                    ) : (
+                                      <HouseImage
+                                        index={
+                                          folders.includes(n)
+                                            ? folders.indexOf(n)
+                                            : 3
+                                        }
+                                      />
+                                    )}
+                                  </View>
+                                  <View style={s.grow}>
+                                    <T bold>{n}</T>
+                                    {i > 0 && (
+                                      <T size={12} color={blue}>
+                                        {serverMode &&
+                                        labInfo.folders.some(
+                                          (f) => f.name === n,
+                                        )
+                                          ? labInfo.folders
+                                              .filter((f) => f.name === n)
+                                              .map((f) =>
+                                                f.role === "owner"
+                                                  ? "Eier"
+                                                  : "Invitert",
+                                              )
+                                              .join(" · ")
+                                          : members(db, n).length === 1
+                                            ? "Privat"
+                                            : members(db, n).join(" · ")}
+                                      </T>
+                                    )}
+                                    <T color={gray} size={13}>
+                                      {money(stats(group).spent)} brukt
+                                    </T>
+                                    <T size={12} color={gray}>
+                                      {Array.from(
+                                        new Set(
+                                          group
+                                            .map((e) => e.project)
+                                            .filter(Boolean),
+                                        ),
+                                      ).join(", ") || group.length + " poster"}
+                                    </T>
+                                  </View>
+                                  {folder === n && <Check color={coral} />}
+                                </View>
+                              </Button>
+                              {i > 0 && n !== "Uten eiendom" && (
+                                <Button
+                                  label={"Skjul " + n}
+                                  on={() => setHomeVisibility(n, false)}
+                                >
+                                  <View
+                                    style={{
+                                      backgroundColor: pale,
+                                      padding: 12,
+                                      borderRadius: 22,
+                                    }}
+                                  >
+                                    <T bold size={14}>
+                                      Skjul
+                                    </T>
+                                  </View>
+                                </Button>
+                              )}
+                            </View>
+                            {removalControls(n)}
+                          </View>
+                        );
+                      })}
+                      {hiddenNames.length > 0 && (
+                        <T bold size={19}>
+                          Skjulte eiendommer ({hiddenNames.length})
+                        </T>
+                      )}
+                      {hiddenNames.map((n) => (
+                        <View key={n} style={s.line}>
+                          <View style={s.row}>
+                            <View style={s.grow}>
+                              <T bold>{n}</T>
+                            </View>
+                            <Button
+                              label={"Vis " + n + " igjen"}
+                              on={() => setHomeVisibility(n, true)}
                             >
                               <View
                                 style={{
-                                  width: 92,
-                                  height: 76,
-                                  borderRadius: 15,
-                                  overflow: "hidden",
+                                  backgroundColor: pale,
+                                  padding: 12,
+                                  borderRadius: 22,
                                 }}
                               >
-                                {i === 0 ? (
-                                  <View
-                                    style={[
-                                      s.center,
-                                      { flex: 1, backgroundColor: "#16336b" },
-                                    ]}
-                                  >
-                                    <House color={white} />
-                                  </View>
-                                ) : (
-                                  <HouseImage
-                                    index={
-                                      folders.includes(n)
-                                        ? folders.indexOf(n)
-                                        : 3
-                                    }
-                                  />
-                                )}
-                              </View>
-                              <View style={s.grow}>
-                                <T bold>{n}</T>
-                                {i > 0 && (
-                                  <T size={12} color={blue}>
-                                    {members(db, n).length === 1
-                                      ? "Privat"
-                                      : members(db, n).join(" · ")}
-                                  </T>
-                                )}
-                                <T color={gray} size={13}>
-                                  {money(stats(group).spent)} brukt
-                                </T>
-                                <T size={12} color={gray}>
-                                  {Array.from(
-                                    new Set(
-                                      group
-                                        .map((e) => e.project)
-                                        .filter(Boolean),
-                                    ),
-                                  ).join(", ") || group.length + " poster"}
+                                <T bold size={14}>
+                                  Vis igjen
                                 </T>
                               </View>
-                              {folder === n && <Check color={coral} />}
-                            </View>
-                          </Button>
-                        );
-                      })}
+                            </Button>
+                          </View>
+                          {removalControls(n)}
+                        </View>
+                      ))}
                     </View>
                   )}
                   {screen === "Ny eiendom" && (
@@ -2279,8 +2662,11 @@ function Main() {
                               )}
                             </View>
                           )}
-                          {sent ? (response.visit && (serverMode || !connected)) ||
-                            (deep && serverMode && !response.hits.length) ? null : (
+                            {sent ? (
+                              (response.visit && (serverMode || !connected)) ||
+                              (deep &&
+                                serverMode &&
+                                !response.hits.length) ? null : (
                             <>
                               <View style={s.between}>
                                 <T bold style={s.grow}>
@@ -2341,6 +2727,7 @@ function Main() {
                                 </TransactionRow>
                               ))}
                             </>
+                              )
                           ) : (
                             <Discover
                               list={list}
@@ -2366,7 +2753,7 @@ function Main() {
                     <Pressable
                       accessibilityLabel="Lukk uten å endre eiendom"
                       onPress={back}
-                      style={StyleSheet.absoluteFill}
+                      style={[StyleSheet.absoluteFill, { top: expandedHeight - 28 }]}
                     />
                   )}
                 </Motion.View>
@@ -2422,22 +2809,8 @@ function Main() {
                 }}
               />
             )}
-            {!desktop &&
-              !(searchPage && (wide || keyboardVisible)) &&
-              !(
-                subscription &&
-                (adding || editingPlan) &&
-                Platform.OS !== "ios"
-              ) &&
-              (root ||
-                [
-                  "Detaljer",
-                  "Kvitteringer",
-                  "Innsikt",
-                  "Finn",
-                  "Mapper",
-                  "Abonnementer",
-                ].includes(screen)) && (
+          </View>
+          {showAction && (
                 <>
                   {!wide && !liquid && (
                     <LinearGradient
@@ -2461,7 +2834,7 @@ function Main() {
                     style={{
                       position: "absolute",
                       left: wide ? undefined : liquid ? 0 : 15,
-                      right: wide ? 25 : 15,
+                  right: rail ? 8 : wide ? 25 : 15,
                       bottom: liquid && !wide ? 0 : Math.max(24, bottom),
                       flexDirection: "row",
                       alignItems: "center",
@@ -2471,7 +2844,8 @@ function Main() {
                     {!wide &&
                       (liquid ? (
                         <AppleTabs
-                          style={{ flex: 1, height: 70 + bottom }}
+                      // UIKit legger inn en egen marg på høyre side av fanene.
+                      style={{ flex: 1, height: 70 + bottom, marginRight: -12 }}
                           dark={!light}
                           current={Math.max(0, tabs.indexOf(path[0]))}
                           onPick={(e) => selectTab(tabs[e.nativeEvent.index])}
@@ -2643,8 +3017,8 @@ function Main() {
                           style={[
                             s.center,
                             {
-                              width: 64,
-                              height: 64,
+                          width: rail ? 56 : 64,
+                          height: rail ? 56 : 64,
                               borderRadius: android ? 20 : 32,
                               backgroundColor: liquid
                                 ? "transparent"
@@ -2682,7 +3056,6 @@ function Main() {
                   </View>
                 </>
               )}
-          </View>
           <Modal
             visible={profileOpen}
             presentationStyle={
@@ -3016,7 +3389,17 @@ function Main() {
                     disabled={processingBatch}
                     on={() => showScan(false)}
                   >
-                    <View style={[s.center, { width: 44, height: 44, borderRadius: 22, backgroundColor: pale }]}>
+                    <View
+                      style={[
+                        s.center,
+                        {
+                          width: 44,
+                          height: 44,
+                          borderRadius: 22,
+                          backgroundColor: pale,
+                        },
+                      ]}
+                    >
                       <X size={23} color={ink} />
                     </View>
                   </Button>
@@ -3024,7 +3407,11 @@ function Main() {
                 <ScrollView style={{ flexShrink: 1 }}>
                   {scanning && (
                     <Scan
-                      cloudMail={serverMode ? labInfo.cloudMail ?? { state: "unsupported" } : undefined}
+                      cloudMail={
+                        serverMode
+                          ? (labInfo.cloudMail ?? { state: "unsupported" })
+                          : undefined
+                      }
                       review={review}
                       processing={setProcessingBatch}
                       scope={{
@@ -3038,7 +3425,10 @@ function Main() {
                           : (rows) => {
                               update((current) => ({
                                 ...current,
-                                queue: [...rows, ...current.queue],
+                                queue: [
+                                  ...rows.map(scopeEntry),
+                                  ...current.queue,
+                                ],
                               }));
                               setProcessingBatch(false);
                               showScan(false);

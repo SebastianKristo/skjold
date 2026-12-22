@@ -13,7 +13,7 @@ import org.json.JSONObject
 import java.security.SecureRandom
 import java.util.concurrent.TimeUnit
 
-const val DEFAULT_SERVER = "https://lab.skjold-lab.com"
+const val DEFAULT_SERVER = "https://finans.skjold-lab.com"
 private const val REDIRECT = "com.skjold.finans:/skjold-login"
 private const val CLIENT = "skjoldfinans"
 class Failure(val status: String): Exception()
@@ -60,9 +60,10 @@ class Lab(private val client: OkHttpClient = OkHttpClient.Builder()
   fun cancel() { stream?.cancel() }
 
   fun request(origin:String, path:String, token:String? = null, body:JSONObject? = null,
-              events:((String,String)->Unit)? = null, binary:Boolean = false):String {
+              events:((String,String)->Unit)? = null, binary:Boolean = false, delete:Boolean = false):String {
     val req = Request.Builder().url(server(origin) + path)
     if (token != null) req.header("Authorization","Bearer $token")
+    if (delete) req.delete()
     if (body != null) req.post(body.toString().toRequestBody("application/json".toMediaType()))
     if (events != null) req.header("Accept","text/event-stream")
     val call = client.newCall(req.build())
@@ -138,6 +139,13 @@ class Lab(private val client: OkHttpClient = OkHttpClient.Builder()
           runCatching { request(origin,"/api/me/avatar",token,binary=true) }.onSuccess { profile.put("photo",it) }
         }
         return profile.toString()
+      }
+      "deleteHome", "leaveHome" -> {
+        val id = f["folderId"]?.toLongOrNull()?.takeIf { it > 0 } ?: throw Failure("invalid")
+        val path = "/finans/api/folders/$id"
+        if (action == "deleteHome") return request(origin,path,token,delete=true)
+        val member = f["memberId"]?.toLongOrNull()?.takeIf { it > 0 } ?: throw Failure("invalid")
+        return request(origin,"$path/members/$member",token,delete=true)
       }
       "receiptFile" -> {
         val id = f["receiptId"].orEmpty()

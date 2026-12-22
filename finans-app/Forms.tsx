@@ -11,6 +11,7 @@ import { useEffect, useRef } from "react";
 import { ActivityIndicator } from "react-native";
 import * as Docs from "expo-document-picker";
 import {
+  ChevronDown,
   FileText,
   Mail,
   Layers,
@@ -363,7 +364,9 @@ export function Scan({
         <View style={{ gap: 6, paddingVertical: 8 }}>
           <View style={[s.row, { gap: 6 }]}>
             <Mail color={ink} size={17} />
-            <T bold size={14}>E-post fra Skjold Cloud</T>
+            <T bold size={14}>
+              E-post fra Skjold Cloud
+            </T>
           </View>
           <T size={13} color={gray}>
             {cloudMail.state === "ready"
@@ -424,6 +427,13 @@ export function Editor({
   remove?(): void;
 }) {
   const { s, coral, ink, gray, green, light, bg, card } = usePalette();
+  const [openChoice, chooseGroup] = useState<string>();
+  const panel = {
+    padding: 15,
+    borderRadius: 24,
+    backgroundColor: card,
+    gap: 12,
+  };
   const [draft, set] = useState({ ...entry, date: local(entry.date) }),
     [items, change] = useState(
       entry.items.map((i) => ({
@@ -555,23 +565,54 @@ export function Editor({
   return (
     <View style={s.block}>
       {canScan && (
-        <View style={{ gap: 12 }}>
+        <View style={panel}>
           <View style={s.row}>
             <Image
               source={require("./glimt-merke.png")}
-              style={{ width: 26, height: 26 }}
+              style={{ width: 28, height: 28 }}
             />
-            <T bold>Les varelinjer fra kvitteringen</T>
+            <View style={s.grow}>
+              <T bold>Skann kvittering</T>
+              <T size={13} color={gray}>
+                Glimt fyller ut kjøpet for deg.
+              </T>
+            </View>
           </View>
           {!busy && (
             <View style={s.row}>
-              <Action title="Ta bilde" icon={Camera} on={() => choose(true)} />
-              <Action
-                secondary
-                title="Velg bilde"
-                icon={ImagePlus}
-                on={() => choose(false)}
-              />
+              {[true, false].map((camera) => {
+                const Icon = camera ? Camera : ImagePlus;
+                const color = camera ? "#12372e" : ink;
+                return (
+                  <Button
+                    key={String(camera)}
+                    label={camera ? "Ta bilde av kvittering" : "Velg bilde"}
+                    style={s.grow}
+                    on={() => choose(camera)}
+                  >
+                    <View
+                      style={[
+                        s.row,
+                        s.center,
+                        {
+                          backgroundColor: camera
+                            ? "#aae9d3"
+                            : s.field.backgroundColor,
+                          borderRadius: 26,
+                          minHeight: 50,
+                          gap: 6,
+                          paddingHorizontal: 6,
+                        },
+                      ]}
+                    >
+                      <Icon size={19} color={color} />
+                      <T bold size={15} color={color} style={{ flexShrink: 1 }}>
+                        {camera ? "Ta bilde" : "Velg bilde"}
+                      </T>
+                    </View>
+                  </Button>
+                );
+              })}
             </View>
           )}
           {uri && (
@@ -601,7 +642,7 @@ export function Editor({
           <T color={gray} size={13}>
             {busy
               ? "Leser varelinjer …"
-              : notice || "Bildet leses lokalt og lagres sammen med kjøpet."}
+              : notice || "Bildet leses på telefonen og lagres med kjøpet."}
           </T>
           {expected !== undefined && amount !== expected && (
             <T color={coral}>
@@ -656,88 +697,134 @@ export function Editor({
           style={{ height: 320, width: "100%" }}
         />
       )}
-      {identify(draft.merchant) && (
-        <View style={s.row}>
-          <Logo entry={{ ...entry, merchant: draft.merchant }} />
-          <T bold>{identify(draft.merchant)?.navn}</T>
-        </View>
-      )}
-      {(["merchant", "date", "location"] as const).map((k, i) => (
-        <Field
-          key={k}
-          name={["Butikk eller betaler", "Dato (DD.MM.ÅÅÅÅ)", "Sted"][i]}
-          value={draft[k]}
-          onChangeText={(v) => set({ ...draft, [k]: v })}
-        />
-      ))}
-      <T bold>Varelinjer og priser (kr)</T>
-      {items.map((line, i) => (
-        <View key={i} style={s.row}>
-          {(["name", "price"] as const).map((k) => (
-            <TextInput
-              accessibilityLabel={
-                (k === "price" ? "Pris" : "Vare") + " " + (i + 1)
-              }
-              key={k}
-              style={[
-                s.field,
-                { flex: k === "name" ? 1.6 : 1, paddingHorizontal: 10 },
-              ]}
-              keyboardType={k === "price" ? "decimal-pad" : "default"}
-              placeholder={k === "name" ? "Vare" : "0,00"}
-              placeholderTextColor={gray}
-              value={line[k]}
-              onChangeText={(v) =>
-                change(items.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
-              }
-            />
-          ))}
-          {items.length > 1 && (
-            <Round
-              label="Fjern vare"
-              icon={X}
-              on={() => change(items.filter((_, j) => i !== j))}
-            />
-          )}
-        </View>
-      ))}
-      <Action
-        secondary
-        icon={Plus}
-        title="Legg til vare"
-        on={() => change([...items, { name: "", price: "" }])}
-      />
-      <View style={s.between}>
-        <T bold>Totalt</T>
-        <T bold size={22}>
-          {Number.isFinite(amount) ? money(amount) : "—"}
-        </T>
+      <View style={panel}>
+        <T bold>Kjøpsdetaljer</T>
+        {identify(draft.merchant) && (
+          <View style={s.row}>
+            <Logo entry={{ ...entry, merchant: draft.merchant }} />
+            <T bold>{identify(draft.merchant)?.navn}</T>
+          </View>
+        )}
+        {(["merchant", "date", "location"] as const).map((k, i) => (
+          <Field
+            key={k}
+            name={["Butikk eller betaler", "Dato", "Sted (valgfritt)"][i]}
+            placeholder={
+              ["F.eks. KIWI", "DD.MM.ÅÅÅÅ", "By eller butikkavdeling"][i]
+            }
+            value={draft[k]}
+            onChangeText={(v) => set({ ...draft, [k]: v })}
+          />
+        ))}
       </View>
-      <T bold>Eiendom</T>
-      <Options
-        current={draft.folder}
-        values={names}
-        set={(folder) => set({ ...draft, folder })}
-      />
-      <Field
-        name="Prosjekt eller undermappe"
-        value={draft.project}
-        onChangeText={(project) => set({ ...draft, project })}
-      />
-      <T bold>Konto</T>
-      <Options
-        current={draft.account}
-        values={accounts}
-        set={(account) => set({ ...draft, account })}
-      />
-      <T bold>Kategori</T>
-      <Options
-        current={draft.category}
-        values={categories}
-        set={(category) => set({ ...draft, category })}
-      />
+      <View style={panel}>
+        <View style={s.between}>
+          <T bold>Varer</T>
+          <T size={13} color={gray}>
+            Pris i kroner
+          </T>
+        </View>
+        {items.map((line, i) => (
+          <View key={i} style={s.row}>
+            {(["name", "price"] as const).map((k) => (
+              <TextInput
+                accessibilityLabel={
+                  (k === "price" ? "Pris" : "Vare") + " " + (i + 1)
+                }
+                key={k}
+                style={[
+                  s.field,
+                  {
+                    flex: k === "name" ? 1.6 : 1,
+                    paddingHorizontal: 10,
+                    textAlign: k === "price" ? "right" : "left",
+                  },
+                ]}
+                keyboardType={k === "price" ? "decimal-pad" : "default"}
+                placeholder={k === "name" ? "Vare" : "0,00"}
+                placeholderTextColor={gray}
+                value={line[k]}
+                onChangeText={(v) =>
+                  change(items.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
+                }
+              />
+            ))}
+            {items.length > 1 && (
+              <Round
+                label="Fjern vare"
+                icon={X}
+                on={() => change(items.filter((_, j) => i !== j))}
+              />
+            )}
+          </View>
+        ))}
+        <Action
+          solid
+          secondary
+          icon={Plus}
+          title="Legg til vare"
+          on={() => change([...items, { name: "", price: "" }])}
+        />
+        <View style={s.between}>
+          <T bold>Totalt</T>
+          <T bold size={22}>
+            {Number.isFinite(amount) ? money(amount) : "—"}
+          </T>
+        </View>
+      </View>
+      <View style={panel}>
+        <T bold>Hvor hører kjøpet til?</T>
+        {(
+          [
+            ["folder", "Eiendom", names],
+            ["account", "Konto", accounts],
+            ["category", "Kategori", categories],
+          ] as const
+        ).map(([key, title, values]) => (
+          <View key={key}>
+            <Button
+              label={title + ", " + (draft[key] || "Velg")}
+              on={() => chooseGroup(openChoice === key ? undefined : key)}
+            >
+              <View style={[s.row, { minHeight: 48 }]}>
+                <T size={14} color={gray}>
+                  {title}
+                </T>
+                <T size={15} bold style={{ flex: 1, textAlign: "right" }}>
+                  {draft[key] || "Velg"}
+                </T>
+                <ChevronDown
+                  size={18}
+                  color={gray}
+                  style={{
+                    transform: [
+                      { rotate: openChoice === key ? "180deg" : "0deg" },
+                    ],
+                  }}
+                />
+              </View>
+            </Button>
+            {openChoice === key && (
+              <Options
+                current={draft[key]}
+                values={values}
+                set={(v) => {
+                  set({ ...draft, [key]: v });
+                  chooseGroup(undefined);
+                }}
+              />
+            )}
+          </View>
+        ))}
+        <Field
+          name="Prosjekt eller undermappe (valgfritt)"
+          value={draft.project}
+          onChangeText={(project) => set({ ...draft, project })}
+        />
+      </View>
       {err && <T color={coral}>{err}</T>}
       <Action
+        solid
         title={
           !canScan && !entry.receipt
             ? "Godkjenn kvittering"
@@ -750,6 +837,7 @@ export function Editor({
       />
       {remove && (
         <Action
+          solid
           secondary
           title={del ? "Bekreft sletting" : "Slett transaksjon"}
           on={() => (del ? remove() : confirm(true))}

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { purchases, SessionExpired } from "./finance.ts";
+import { purchases, SessionExpired, removeFinanceHome } from "./finance.ts";
 
 const tx = {
   id: 1,
@@ -102,4 +102,45 @@ test("Beholder hele Glimt-teksten, bilags-ID, rabatter og linjer uten pris", asy
     [2500, -310, null],
   );
   assert.equal(row.bankTotal, 2190);
+});
+
+test("Riktig bolighandling og egen medlems-ID på mobil", async () => {
+  for (const role of ["viewer", "editor", "owner"]) {
+    const home = {
+      id: 45,
+      role,
+      members: [
+        { id: 13, role: "owner", you: false },
+        { id: 21, role, you: true },
+      ],
+    };
+    const calls = [];
+    await removeFinanceHome(async (action, args) => {
+      calls.push([action, args]);
+      return '{"ok":true}';
+    }, home);
+    assert.deepEqual(calls, [
+      [
+        role === "owner" ? "deleteHome" : "leaveHome",
+        { folderId: "45", memberId: "21" },
+      ],
+    ]);
+    await assert.rejects(
+      removeFinanceHome(async () => "forbidden", home),
+      /forbidden/,
+    );
+    await assert.rejects(
+      removeFinanceHome(async () => "expired", home),
+      SessionExpired,
+    );
+    await assert.rejects(
+      removeFinanceHome(async () => '{"ok":true}', { ...home, members: [] }),
+      /invalid/,
+    );
+  }
+});
+
+test("En personlig transaksjon gjenoppretter ikke en forlatt bolig", async () => {
+  const rows = await purchases(async () => page([{ ...tx, folderId: 5 }]), []);
+  assert.equal(rows[0].folder, "Uten eiendom");
 });

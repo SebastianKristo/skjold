@@ -83,8 +83,11 @@ export async function purchases(
       seen.add(t.id);
       const entry = purchase(t);
       if (entry) {
-        entry.folder =
-          folders.find((f) => f.id === t.folderId)?.name ?? entry.folder;
+        if (typeof t.folderId === "number") {
+          entry.folderId = t.folderId;
+          entry.folder =
+            folders.find((f) => f.id === t.folderId)?.name ?? "Uten eiendom";
+        }
         entries.push(entry);
       }
     }
@@ -102,4 +105,35 @@ export async function purchases(
   } while (cursor);
   if (seen.size !== count) throw Error();
   return entries;
+}
+
+export type FinanceHome = {
+  id: number;
+  name: string;
+  role: "owner" | "editor" | "viewer";
+  members: { id: number; you: boolean; role: string }[];
+};
+
+export async function removeFinanceHome(
+  request: FinanceRequest,
+  home: FinanceHome,
+) {
+  const me = home.members.find((member) => member.you);
+  if (
+    !me ||
+    me.role !== home.role ||
+    !Number.isSafeInteger(me.id) ||
+    !Number.isSafeInteger(home.id)
+  )
+    throw Error("invalid");
+  const result = await request(
+    home.role === "owner" ? "deleteHome" : "leaveHome",
+    {
+      folderId: String(home.id),
+      memberId: String(me.id),
+    },
+  );
+  if (result === "expired" || result === "none") throw new SessionExpired();
+  if (result === "forbidden") throw Error(result);
+  if (JSON.parse(result)?.ok !== true) throw Error("failed");
 }

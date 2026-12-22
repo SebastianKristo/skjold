@@ -1,6 +1,6 @@
 # Skjold Finans for Android
 
-Installer fra Skjold Torget. Med Skjold-innlogging henter appen kjøp og bilagsstatus fra Lab. Endringer i den lokale oversikten sendes ikke til serveren. Android lagrer sesjonen kryptert med en nøkkel i Android Keystore. Innlogging bruker systemnettleseren og returadressen `com.skjold.finans:/skjold-login`.
+Installer fra Skjold Torget. Med Skjold-innlogging henter appen kjøp og bilagsstatus fra Finans. Eiere kan slette boliger, og inviterte kan forlate dem. Begge handlingene krever bekreftelse og oppdaterer serveren. Android lagrer sesjonen kryptert med en nøkkel i Android Keystore. Innlogging bruker systemnettleseren og returadressen `com.skjold.finans:/skjold-login`.
 
 ## Lokalt bygg
 

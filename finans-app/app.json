@@ -3,7 +3,7 @@
     "name": "Skjold Finans",
     "slug": "glimt",
     "scheme": "com.skjold.finans",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "icon": "./icons/light.png",
     "userInterfaceStyle": "automatic",
     "ios": {
