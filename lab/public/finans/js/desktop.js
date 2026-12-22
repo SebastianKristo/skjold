@@ -108,7 +108,7 @@ function aiPanel() {
     <span class="grow"><span style="font-weight:500">${esc(h.description)}</span> <span class="note" style="font-size:12.5px">· ${dd(h.date)} · ${esc(h.source)}</span><span class="ai-why">${esc(h.reason ?? '')}</span></span>
     <span class="mono" style="white-space:nowrap">${h.amount != null ? sgn(h.amount) + ' kr' : '–'}</span></button>`).join('');
   return `<section class="card ai-panel"><div class="card-h" style="align-items:flex-start"><div style="min-width:0"><div class="ai-k" style="display:flex;align-items:center;gap:8px">${orb(22, !!a.busy)}GLIMT</div>${a.q ? `<div class="ai-q">${esc(a.q)}</div>` : '<div class="ai-q">Spør om økonomien din på vanlig norsk</div>'}</div><button class="x-btn" data-act="ai-close" aria-label="Lukk">×</button></div>
-    ${a.busy ? (a.think ? thinkHtml(a.think) : aiProgress(a)) : ''}
+    ${a.busy ? (a.think ? thinkHtml(a.think, false) : aiProgress(a)) : ''}
     ${a.aiUnavailable ? `<div class="ai-note">${esc(a.notice ?? 'Glimt svarer ikke, så dette er vanlig søk.')}</div>` : ''}
     ${a.plainFirst ? `<div class="ai-note ai-plain">${esc(a.notice)} <button class="btn sm ghost" data-act="ai-force">✦ Spør Glimt likevel</button></div>` : ''}
     ${a.answer ? `<div class="ai-a">${aiText(a.answer)}</div>` : ''}${aiSubs(a)}${aiSources(a)}${hits ? `<div class="ai-hits">${hits}</div>` : ''}${a.noMoreSure && !a.busy ? `<div class="note ai-nomore">${esc(a.noMoreSureText || 'Ingen flere sikre treff')}</div>` : ''}
@@ -153,13 +153,12 @@ if (!document.getElementById('ai-sub32-css')) {
 .ai-src .grow{min-width:0}.ai-nomore{font-size:13px}`;
   document.head.appendChild(st);
 }
-// Prompt 25: jobbmodus. «✦ Ollama tenker … 34 s av 60 s» med fremdriftslinje og Avbryt mens svaret lages.
+// Vis tidsgrensen først når jobben har rapportert den.
 function aiProgress(a) {
-  const j = a.job ?? {}, el = Math.max(0, Math.round(j.elapsedS ?? (Date.now() - (a.t0 ?? Date.now())) / 1000)), lim = j.limitS ?? a.limitGuess ?? null;
-  const eng = j.engine ?? a.engineGuess;
-  const text = String(j.text ?? '').replace(/^✦?\s*\w+ tenker/, 'Glimt tenker') || `Glimt tenker … ${el} s${lim ? ` av ${lim} s` : ''}${eng ? ` · ${eng}` : ''}`;
+  const j = a.job ?? {}, el = Math.max(0, Math.round(j.elapsedS ?? (Date.now() - (a.t0 ?? Date.now())) / 1000)), lim = j.limitS ?? null;
+  const text = `Glimt tenker … ${el} s${lim ? ` av ${lim} s` : ''}`;
   const pct = lim ? Math.min(100, Math.round((el / lim) * 100)) : null;
-  return `<div class="ai-job" data-ai-job><div style="display:flex;align-items:center;gap:10px">${orb(20, true)}<span class="sub" style="font-size:14px;flex:1;min-width:0" data-ai-job-text>${esc(String(text).replace(/^✦\s*/, ''))}</span><button class="btn sm ghost" data-act="ai-cancel">Avbryt</button></div>
+  return `<div class="ai-job" data-ai-job><div style="display:flex;align-items:center;gap:10px"><span class="sub" style="font-size:14px;flex:1;min-width:0" data-ai-job-text>${esc(text)}</span><button class="btn sm ghost" data-act="ai-cancel">Avbryt</button></div>
     <div style="height:4px;border-radius:2px;background:var(--line);overflow:hidden;margin-top:10px"><span data-ai-job-bar style="display:block;height:100%;width:${pct ?? 0}%;background:var(--acc);transition:width .4s linear${pct == null ? ';opacity:.5;width:30%;animation:aiIndet 1.4s ease-in-out infinite' : ''}"></span></div></div>`;
 }
 if (!document.getElementById('ai-job-css')) {
@@ -261,10 +260,9 @@ const AI_SUGG = () => ['Har jeg noen abonnementer?', 'Hvor mye har jeg brukt på
 function aiPage() {
   const sugg = [...new Set([...AI_SUGG(), ...(S.aiSugg ?? [])])].slice(0, 6);
   const hist = (S.aiHist ?? []).slice(0, 8);
-  const prov = S.boot.settings.provider === 'ollama' ? 'Ollama' : 'Gemini';
   // Prompt 42 (claude-code-okonomi-glimt-knapper.md): kortet heter Glimt og bruker Glimt-orben.
   return `<div class="ai-page">
-    <form class="card ai-ask" data-form="aipage" role="search"><h2>Hva vil du vite om økonomien din?</h2><div class="ai-k" style="display:flex;align-items:center;gap:10px">${orb(36, !!u.ai?.busy)}GLIMT · SPØR OM ØKONOMIEN · ${prov}</div>
+    <form class="card ai-ask" data-form="aipage" role="search"><h2>Hva vil du vite om økonomien din?</h2><div class="ai-k" style="display:flex;align-items:center;gap:10px">${orb(36, !!u.ai?.busy)}GLIMT · SPØR OM ØKONOMIEN</div>
       <div class="ai-ask-row"><input name="aiq" value="${esc(u.aiPageDraft ?? '')}" placeholder="Spør om økonomien din, f.eks. «hvor mye har jeg brukt på kaffe i år?»" autocomplete="off" aria-label="Spørsmål til Glimt" data-ai-page-input><button class="btn pri">Spør Glimt</button></div>
       <div class="note" style="font-size:13px;text-wrap:pretty">Søker i transaksjoner, kvitteringer og varelinjene som Glimt har lest av kvitteringsbildene.</div>
       <div class="ai-sugg">${sugg.map((g) => `<button type="button" data-ai-q="${esc(g)}">${esc(g)}</button>`).join('')}</div></form>
@@ -1286,15 +1284,9 @@ async function uploadFiles(files) {
 // serveren eier motorgrensene. Eldre servere uten jobber svarer synkront som før (og 404 på /jobs gir samme vei).
 let aiRun = 0;
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
-async function aiLimits() {
-  if (S.aiLimits !== undefined) return S.aiLimits;
-  S.aiLimits = await api('/ai/limits').catch(() => null);
-  return S.aiLimits;
-}
-const engName = (k) => ({ ollama: 'Ollama', gemini: 'Gemini', groq: 'Groq', roboflow: 'Roboflow' }[k] ?? null);
 function paintAiJob() {
   // Prompt 42: «Glimt tenker … 1,4 s» med tankestegene (oppdateres hvert 100 ms uten å tegne siden på nytt).
-  if (u.ai?.think) { const t = document.querySelector('[data-t42]'); if (t) { const tmp = document.createElement('div'); tmp.innerHTML = thinkHtml(u.ai.think); t.replaceWith(tmp.firstElementChild); } else render(); return; }
+  if (u.ai?.think) { const t = document.querySelector('[data-t42]'); if (t) { const tmp = document.createElement('div'); tmp.innerHTML = thinkHtml(u.ai.think, false); t.replaceWith(tmp.firstElementChild); } else render(); return; }
   // Oppdaterer bare teksten og linjen, så resten av siden ikke tegnes på nytt hvert sekund.
   const box = document.querySelector('[data-ai-job]');
   if (!box || !u.ai?.busy) return;
@@ -1333,10 +1325,8 @@ async function askAi(text, force = false) {
   u.aiDraft = qText;
   u.aiCtl?.abort();
   const ctl = (u.aiCtl = new AbortController());
-  const prov = S.boot?.settings?.provider;
-  u.ai = { ...(u.ai ?? {}), q: qText, busy: true, answer: '', hits: [], plainFirst: false, notice: null, job: null, jobId: null, t0: Date.now(), engineGuess: engName(prov) };
+  u.ai = { ...(u.ai ?? {}), q: qText, busy: true, answer: '', hits: [], plainFirst: false, notice: null, job: null, jobId: null, t0: Date.now(), think: null };
   render();
-  aiLimits().then((l) => { const lim = l?.engines?.[prov]; if (run === aiRun && u.ai?.busy && !u.ai.job && lim) { u.ai.limitGuess = typeof lim === 'number' ? lim : lim.limitS ?? lim.timeoutS ?? null; } });
   const tick = setInterval(() => { if (run !== aiRun || !u.ai?.busy) return clearInterval(tick); paintAiJob(); }, 100);
   const live = () => run === aiRun && !ctl.signal.aborted;
   try {
