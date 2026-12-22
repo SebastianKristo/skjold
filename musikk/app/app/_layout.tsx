@@ -1,3 +1,5 @@
+import * as SplashScreen from 'expo-splash-screen';
+import { MusicLaunch } from '../src/components/MusicLaunch';
 import { Innloggingsvarsel } from '../src/components/Innloggingsvarsel';
 import { Enhetskobling } from '../src/components/Enhetskobling';
 import { useEffect, useState } from 'react';
@@ -44,12 +46,25 @@ if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getEle
   document.head.appendChild(st);
 }
 
-SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
+if (Platform.OS !== 'web') {
+  SplashScreen.preventAutoHideAsync().catch(() => undefined);
+  SplashScreen.setOptions({ fade: false, duration: 0 });
+  SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
+}
 api.load();
 // «Hva er nytt»: les hva som er sett før innloggingen kan lagres (ny installasjon = alt er sett).
 startNyheter();
 
 export default function RootLayout() {
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <AppContent />
+      <MusicLaunch />
+    </View>
+  );
+}
+
+function AppContent() {
   const [fontsLoaded] = useFonts({ Sora_400Regular, Sora_500Medium, Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold, IBMPlexMono_400Regular });
   useAuth();
   const [setupActive, setSetupActive] = useState(false);

@@ -48,11 +48,11 @@ const config: ExpoConfig = {
   name: 'Skjold Musikk',
   slug: 'skjold-klang',
   scheme: 'skjoldklang',
-  version: '0.3.62',
+  version: '0.3.63',
   extra: { domeneGruppe: (process.env.APPLE_TEAM_ID || process.env.TEAM_ID || '23A28PYU2U') + '.no.kristo.skjold.installasjon', musikkFcm: !!process.env.MUSIKK_GOOGLE_SERVICES_FILE },
   orientation: 'default',
   icon: './assets/icon.png',
-  userInterfaceStyle: 'dark',
+  userInterfaceStyle: 'automatic',
   backgroundColor: BG,
   ios: {
     bundleIdentifier: BUNDLE_ID,
@@ -129,7 +129,7 @@ const config: ExpoConfig = {
     ['expo-audio', { microphonePermission: 'Skjold Musikk bruker mikrofonen når du søker med stemmen eller måler rom og høyttalere.', recordAudioAndroid: true, enableBackgroundPlayback: true }],
     // Søk med stemmen (mikrofonen i søkefeltet): systemets egen talegjenkjenning.
     ['expo-speech-recognition', { microphonePermission: 'Skjold Musikk bruker mikrofonen når du søker med stemmen eller måler rom og høyttalere.', speechRecognitionPermission: 'Skjold Musikk gjør om det du sier til søketekst.', androidSpeechServicePackages: ['com.google.android.googlequicksearchbox', 'com.google.android.tts'] }],
-    ['expo-splash-screen', { image: './assets/splash-icon.png', imageWidth: 160, backgroundColor: BG, resizeMode: 'contain' }],
+    ['expo-splash-screen', { backgroundColor: '#FFFFFF', dark: { backgroundColor: '#0C0C0E' } }],
     // Tillat http til serveren på hjemmenettet også på Android.
     ['expo-build-properties', { android: { usesCleartextTraffic: true } }],
     [

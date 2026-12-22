@@ -22,6 +22,11 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'oppstart-363', versjon: '0.3.63', illustrasjon: 'merke',
+    tittel: 'En ny start for Skjold Musikk',
+    tekst: 'Når du starter appen, glir skjoldet på plass mens musikken lastes inn. Oppstarten følger lys og mørk modus og tilpasser seg redusert bevegelse.',
+  },
+  {
     id: 'widgeter-362', versjon: '0.3.62', illustrasjon: 'ikoner', plattformer: ['ios', 'android'],
     tittel: 'Musikk og podkaster på startskjermen',
     tekst: 'Legg til «Hør på nytt» for å spille det siste albumet igjen. Med podkastwidgeten kan du starte en episode rett fra startskjermen.',
