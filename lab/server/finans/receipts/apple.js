@@ -1,5 +1,7 @@
 // Apple Vision kjører på samme private vert som Strata. Ingen ekstern OCR eller egne porter.
 import { strataConfig } from '../../ai/strata.js';
+import { localAiOnly } from '../../ai/local-only.js';
+import { sniffImage50, toJpeg50 } from '../../bilder/convert.js';
 
 export function regroup(boxes) {
   if (!Array.isArray(boxes) || !boxes.length || boxes.length > 2500 ||
@@ -18,10 +20,18 @@ export async function appleRead(image, signal) {
   const conf = strataConfig();
   if (!conf || image.length > 8*1024*1024) return null;
   const timeout = AbortSignal.timeout(8000);
+  const request = async input => {
   const res = await fetch(conf.url+'/v1/receipt-ocr',{ method:'POST', redirect:'error',
     headers:{'content-type':'application/json', ...(conf.key ? {authorization:'Bearer '+conf.key} : {})},
-    body:JSON.stringify({image:image.toString('base64')}), signal:signal ? AbortSignal.any([signal,timeout]) : timeout });
+    body:JSON.stringify({image:input.toString('base64')}), signal:signal ? AbortSignal.any([signal,timeout]) : timeout });
   return res.ok ? regroup((await res.json()).boxes) : null;
+  };
+  // Noen palett-PNG-er gir ingen bokser i Vision. Behold originalen og send en JPEG-kopi.
+  if (localAiOnly() && sniffImage50(image) === 'image/png') {
+    const jpeg = await toJpeg50(image, 2400, 93);
+    if (jpeg?.buf && jpeg.buf.length <= 8 * 1024 * 1024) return request(jpeg.buf);
+  }
+  return request(image);
 }
 
 const key = s => String(s??'').toUpperCase().replace(/[^A-ZÆØÅ0-9]/g,'');

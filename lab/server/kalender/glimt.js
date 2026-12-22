@@ -55,7 +55,7 @@ async function ollama(prompt, user, json = false) {
   if (llmImpl) return llmImpl(prompt, user);
   if (MOCK && !process.env.OLLAMA_URL) return null;
   // Prompt 34: ruten «Glimt · kalender» (ai.run) – validert modell, reserve og tydelig feil (AiRunError) i stedet for stille null.
-  const out = await aiRun('glimt', { user, prompt, json, temperature: 0, numPredict: json ? 200 : 160, timeoutMs: LLM_MS, title: json ? 'Glimt · beskriv hendelse' : 'Glimt · kalenderspørsmål',
+  const out = await aiRun('glimt', { user, prompt, json, localOnly: true, temperature: 0, numPredict: json ? 200 : 160, timeoutMs: LLM_MS, title: json ? 'Glimt · beskriv hendelse' : 'Glimt · kalenderspørsmål',
     ...(json ? {} : { system: 'Du er Glimt, kalender-assistent. Svar kort på norsk. Du kan forklare fag og begreper generelt, ikke bare kalenderdata. Oppfølgingsspørsmål viser til forrige svar.' }) });
   return out.text;
 }
