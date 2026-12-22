@@ -677,3 +677,73 @@ test('Finans husker siste kjøp i samtalen og finner sammensatte varenavn uten m
     db.prepare("DELETE FROM fh_receipts WHERE user_id=? AND id LIKE 'varer-test-%'").run(OLA);
   }
 });
+
+test('Pris, varealias, duplikater og avgrenset oppfølging fra mobil', async () => {
+  const insert = db.prepare("INSERT INTO fh_receipts(id,status,merchant,date,total,extraction,created,user_id) VALUES(?,'booked',?,?,?,?,?,?)");
+  function add(id, shop, date, total, lines, currency='NOK') {
+    insert.run('qa-'+id,shop,date,total,JSON.stringify({currency,lines:lines.map(([description,amount])=>({description,amount}))}),Date.now(),OLA);
+  }
+  const {purchaseQuery}=await import('../server/finans/purchase-query.js');
+  const ask=async (text,previous)=> (await purchaseQuery(OLA,text,{today:'2026-12-22',previous}))?.text;
+  try {
+    add('b','Verktøyhuset','2026-10-12',18000,[['AAA/LR03 BATTERI',60],['AA/LR6 BATTERI',90],['CR2032 lithium batteri',40],['Rabatt',-10]]);
+    add('g','Matboden','2022-03-19',8000,[['Grekisk yoghurt',82],['Pant',-2]]);
+    for(const id of ['s1','s2'])add(id,'Byggboden','2026-03-01',12000,[['VATTENPUMPTANG 240MM',50],['Möbelhjul',40],['Ledning',30]]);
+    assert.match(await ask('Hva kostet AA-batteriene?'), /90 kr/);
+    assert.match(await ask('Hva kostet AAA-batteriene?'), /60 kr/);
+    assert.match(await ask('Hvor mye ga jeg for CR2032?'), /40 kr/);
+    assert.match(await ask('Hvor mye rabatt fikk jeg hos Verktøyhuset?'), /10 kr/);
+    assert.match(await ask('Hva kostet batteriene?'), /180 kr/);
+    assert.match(await ask('Hvor kjøpte jeg gresk yoghurt?'), /Matboden/);
+    assert.match(await ask('Hva kjøpte jeg på Matboden i 2022?'), /Grekisk/);
+    assert.match(await ask('Betalte jeg pant på Matboden?'), /−2 kr/);
+    assert.match(await ask('Husker du hvor jeg kjøpte en vannpumpetang?'), /Byggboden/);
+    assert.match(await ask('Hvor mye brukte jeg på Byggboden i mars 2026?'), /120 kr.*(duplikat|dobbelt)/i);
+    assert.match(await ask('Har jeg blitt belastet to ganger hos Byggboden samme dag?'), /dobbel/i);
+    assert.match(await ask('Hvor har jeg handlet for akkurat 180 kr?'), /Verktøyhuset/);
+    assert.match(await ask('Hva kostet det?',{receiptId:'qa-b'}), /180 kr/);
+    assert.match(await ask('Hvilken dato var det?',{receiptId:'qa-b'}), /12\. oktober/);
+    assert.doesNotMatch((await purchaseQuery(KARI,'Hva kostet det?',{previous:{receiptId:'qa-b'}})).text,/Verktøyhuset/);
+    assert.match(await ask('Hva kostet det?'), /[Hh]vilke/);
+    assert.equal(await ask('Slett kvitteringen for batterier'),undefined);
+  } finally { db.prepare("DELETE FROM fh_receipts WHERE user_id=? AND id LIKE 'qa-%'").run(OLA); }
+});
+
+test('Matbutikk, matsum, trygg KI-tolkning og private mapper', async () => {
+  const add = db.prepare("INSERT INTO fh_receipts(id,status,merchant,date,total,extraction,created,user_id) VALUES(?,'booked',?,?,?,?,?,?)");
+  const put = (id,shop,date,lines)=>add.run('topic-'+id,shop,date,lines.reduce((s,l)=>s+l[1]*100,0),JSON.stringify({lines:lines.map(([description,amount])=>({description,amount}))}),Date.now(),OLA);
+  const {purchaseQuery}=await import('../server/finans/purchase-query.js');
+  const {classifyScan}=await import('../server/finans/receipt-collections.js');
+  const path='/finans/api/receipt-topics';
+  const get=async id=>(await O(path)).body.items.find(item=>item.id==='topic-'+id);
+  try{
+    put('food','ICA Supermarket','2031-09-24',[['Melk',25],['Brød',30],['AA Batteri',80],['Pant',2],['ABR XYZ',12]]);
+    put('pool','Byggfirma','2031-10-12',[['Membran rundt basseng',120]]);
+    put('other','Annet','2031-10-22',[['Installasjon av anlegg',120]]);
+    const visit=await O('/finans/api/search/ask','POST',{q:'jeg lurer på når jeg var sist på matbutikken'});
+    assert.match(visit.body.text,/ICA Supermarket.*24\. september/);
+    const ask=(q,runModel)=>purchaseQuery(OLA,q,{today:'2031-12-22',runModel});
+    let opts;
+    const sum=await ask('Hvor mye har jeg brukt på mat i 2031?',async(task,o)=>{opts=o;return {text:'{"treff":[0,0,99,-1]}'}} );
+    assert.equal(opts.localOnly,true);
+    assert.match(sum.text,/67 NOK/);
+    assert.equal(sum.cards[0].lines.length,3);
+    assert.doesNotMatch(sum.text,/Batteri|Pant/);
+    const failed=await ask('Hvor mye har jeg brukt på mat i 2031?',async()=>{throw Error()});
+    assert.match(failed.text,/55 NOK/);
+    assert.equal((await get('food')).name,'Mat');
+    assert.equal((await get('pool')).name,'Basseng');
+    await classifyScan(OLA,'topic-other',async(_,options)=>{assert.equal(options.localOnly,true);return {text:'{"mappe":"Bad"}'}});
+    assert.equal((await get('other')).name,'Bad');
+    assert.equal((await O(path,'POST',{action:'create',name:'Sommerprosjekt'})).status,200);
+    assert.equal((await O(path,'POST',{action:'create',name:'sommerprosjekt'})).status,400);
+    const move={action:'move',id:'topic-food',name:'Sommerprosjekt'};
+    assert.equal((await K(path,'POST',{...move,name:'Bad'})).status,400);
+    assert.equal((await K(path)).body.names.includes(move.name),false);
+    assert.equal((await O(path,'POST',move)).status,200);
+    await classifyScan(OLA,'topic-food');
+    assert.equal((await get('food')).name,move.name);
+    await O(path,'POST',{...move,auto:'yes',name:''});
+    assert.equal((await get('food')).name,'Mat');
+  }finally{db.prepare("DELETE FROM fh_receipts WHERE user_id=? AND id LIKE 'topic-%'").run(OLA);}
+});

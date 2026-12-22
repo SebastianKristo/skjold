@@ -4,6 +4,7 @@ import { trades } from "./Finn";
 export const people = ["Sebastian", "Nora", "Emil"];
 export type LocalSettings = {
   user: string;
+  receiptTopics?: Record<string, import("./topics").TopicState>;
   hiddenHomes?: Record<string, string[]>;
   defaults: Record<string, string>;
   shared: { name: string; members: string[] }[];

@@ -161,6 +161,8 @@ class Lab(private val client: OkHttpClient = OkHttpClient.Builder()
         ensure(f["country"] in listOf("NO","SE") && f["name"].orEmpty().length in 1..60)
         return request(origin,"/finans/api/merchants/logo/flash",token,JSONObject(f))
       }
+      "topics" -> return request(origin,"/finans/api/receipt-topics",token)
+      "changeTopic" -> return request(origin,"/finans/api/receipt-topics",token,JSONObject(f))
       "bootstrap","overview","folders" -> return request(origin,"/finans/api/$action",token)
       "models" -> return request(origin,"/api/chat/models",token)
       "calendars" -> return request(origin,"/api/kalender/calendars",token)
