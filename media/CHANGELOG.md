@@ -4,6 +4,9 @@ Merkbare endringer i Skjold Media: serveren, web, iPhone, iPad, Mac, Apple TV og
 endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje her. De store nyhetene vises også i
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
+## 22.12.2026
+- Android får samme korallfargede navigasjon og runde søkeknapp på mobil og Fold. På åpen Fold deler topplinjen bakgrunn med siden. Administratorer kan se serveraktivitet via pulssymbolet.
+
 ## 21.12.2026
 - På iPhone åpnes detaljene i et avrundet ark. Sveip ned for å se siden under og gå tilbake der du var.
 - På iPhone og iPad åpner kalenderen den valgte episoden med sendetid og omtale også før den er tilgjengelig.

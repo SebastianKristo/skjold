@@ -72,9 +72,9 @@ fun PhoneHeader(
 }
 
 /**
- * Knappene oppe til høyre (iOS: PhoneHeaderActions): Cast (når Chromecast finnes), favoritter og profilbildet med menyen
+ * Knappene oppe til høyre (iOS: PhoneHeaderActions): serveraktivitet for administratorer, Cast (når Chromecast finnes), favoritter og profilbildet med menyen
  * (Bytt profil, Direkte-TV, Se sammen, Nedlastinger, Innstillinger …). Søk står ikke her: telefonen har søk som egen
- * knapp ved den flytende linjen (13.12.2026), og nettbrettet har søk i fanekapselen.
+ * knapp ved den flytende linjen (13.12.2026), og nettbrettet har søk ved fanekapselen.
  */
 @Composable
 fun HeaderActions(
@@ -82,11 +82,12 @@ fun HeaderActions(
     modifier: Modifier = Modifier,
     showFavorites: Boolean = true,
     showAvatar: Boolean = true,
-    // Søk har egen knapp: i den flytende linjen på telefon og i fanekapselen på nettbrett
+    // Søk har egen knapp: i den flytende linjen på telefon og ved fanekapselen på nettbrett
     showSearch: Boolean = false,
 ) {
     val c = Skj.colors
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+        ServerActivityButton()
         CastButton()
         if (showSearch) {
             IconButton(onClick = { navigator.search() }, modifier = Modifier.size(44.dp)) {
