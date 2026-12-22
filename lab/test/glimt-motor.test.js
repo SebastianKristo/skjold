@@ -724,6 +724,9 @@ test('Matbutikk, matsum, trygg KI-tolkning og private mapper', async () => {
     put('other','Annet','2031-10-22',[['Installasjon av anlegg',120]]);
     put('tech','Teknobutikken','2031-10-27',[['Apple Watch',2000]]);
     assert.equal((await get('tech')).name,'Teknologi');
+    assert.equal((await get('tech')).amountOre,200000);
+    assert.deepEqual((await get('tech')).products,['Apple Watch']);
+    assert.equal((await get('tech')).currency,'NOK');
     const visit=await O('/finans/api/search/ask','POST',{q:'jeg lurer på når jeg var sist på matbutikken'});
     assert.match(visit.body.text,/ICA Supermarket.*24\. september/);
     const ask=(q,runModel)=>purchaseQuery(OLA,q,{today:'2031-12-22',runModel});

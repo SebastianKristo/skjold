@@ -12,7 +12,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import React, { useState, useLayoutEffect, useRef } from "react";
 import { ScrollView, View, TextInput, Platform } from "react-native";
 import {
-  ArrowUpRight,
+  LayoutGrid,List,ArrowUpRight,
   CalendarDays,
   ChevronDown,
   ChevronLeft,
@@ -67,7 +67,7 @@ function WeekPage({
 }
 
 export function TransactionHeader({
-  pane, children,
+  pane, children,folders,setFolders,library,
   wrapSummary,
   groups,
   setGroups,
@@ -80,6 +80,7 @@ export function TransactionHeader({
   glimt,
   checks,
 }: {
+  folders:boolean; setFolders:(v:boolean)=>void; library:(period:string,pick:()=>void)=>React.ReactNode;
   pane?: {left:number; gap:number};
   children?: React.ReactNode;
   wrapSummary: (summary: React.ReactNode) => React.ReactNode;
@@ -94,7 +95,8 @@ export function TransactionHeader({
   glimt: () => void;
   checks: number;
 }) {
-  const { s, ink, light, pale, gray } = usePalette();
+  const { s, ink, light, pale, gray,bg,card } = usePalette();
+  const [allTime,allPeriods]=useState(false);
   const [focused, focus] = useState(false);
   const [expanded, toggle] = useState(false);
 
@@ -156,6 +158,51 @@ export function TransactionHeader({
     search("");
     toggle(false);
   };
+  const picker=pickMonth && (
+          <MonthPicker
+            date={new Date(anchor)}
+            first={Math.min(1900, Number(anchor.slice(0, 4)))}
+            firstMonth={1}
+            close={() => showMonths(false)}
+            pick={(year, index) => {
+              allPeriods(false);
+              clearTimeout(settleTimer.current);
+              const mm = String(index + 1).padStart(2, "0");
+              const date = year + "-" + mm;
+              setWeek(weekFor(day().startsWith(date) ? day() : date + "-01"));
+              search(mm + "." + year);
+              showMonths(false);
+            }}
+          />
+        );
+  const switcher=<View style={{flexDirection:"row",padding:4,borderRadius:28,backgroundColor:folders?card:control}}>
+    {["Transaksjoner","Mapper"].map((name,i)=>{
+       const selected=folders===!!i, Icon=i?LayoutGrid:List;
+       return <Button key={name} label={name} selected={selected} style={{flex:1}} on={()=>{toggle(false);showCalendar(false);showMonths(false);setFolders(!!i)}}>
+        <View style={{minHeight:40,borderRadius:24,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:6,backgroundColor:selected?ink:"transparent"}}>
+         <Icon size={16} color={selected?bg:ink}/><T one bold size={14} color={selected?bg:ink}>{name}</T>
+        </View>
+       </Button>
+    })}
+  </View>;
+  if(folders) return <View style={{gap:14}}>
+    <View style={{marginHorizontal:-21}}>
+     {wrapSummary(<View style={[s.pad,{backgroundColor:bg,gap:15}]}>
+       <View style={s.between}>
+        <T bold size={29} style={s.grow}>Poster</T>
+        <Button label="Velg måned" on={()=>showMonths(true)}><View style={[s.center,{width:44,height:44,borderRadius:22,backgroundColor:card}]}><CalendarDays size={20} color={ink}/></View></Button>
+        <Button label="Filtrer periode" selected={expanded} on={()=>toggle(!expanded)}><View style={[s.center,{width:44,height:44,borderRadius:22,marginLeft:8,backgroundColor:expanded?ink:card}]}><SlidersHorizontal size={20} color={expanded?bg:ink}/></View></Button>
+       </View>
+       {switcher}
+       {expanded&&<View style={s.row}>
+        <Button on={()=>{allPeriods(true);toggle(false)}}><T bold style={{padding:12}}>Alle perioder</T></Button>
+        <Button on={()=>{allPeriods(false);toggle(false);showMonths(true)}}><T bold style={{padding:12}}>Velg måned</T></Button>
+       </View>}
+       {picker}
+     </View>)}
+    </View>
+    {library(allTime?"":key,()=>showMonths(true))}
+  </View>;
   return (
     <View style={pane ? {flexDirection:"row", gap:pane.gap,alignItems:"flex-start"} : undefined}>
       <View style={pane ? {width:pane.left, borderRadius:26,overflow:"hidden"} : {marginHorizontal:-21}}>
@@ -165,7 +212,7 @@ export function TransactionHeader({
       >
         <View style={s.between}>
           <T bold one size={pane ? 21 : 28} style={s.grow}>
-            Transaksjoner
+            Poster
           </T>
           <Button
             label="Åpne kalender"
@@ -206,22 +253,8 @@ export function TransactionHeader({
             </View>
           </Button>
         </View>
-        {pickMonth && (
-          <MonthPicker
-            date={new Date(anchor)}
-            first={Math.min(1900, Number(anchor.slice(0, 4)))}
-            firstMonth={1}
-            close={() => showMonths(false)}
-            pick={(year, index) => {
-              clearTimeout(settleTimer.current);
-              const mm = String(index + 1).padStart(2, "0");
-              const date = year + "-" + mm;
-              setWeek(weekFor(day().startsWith(date) ? day() : date + "-01"));
-              search(mm + "." + year);
-              showMonths(false);
-            }}
-          />
-        )}
+        {switcher}
+        {picker}
         {calendar && (
           <TransactionCalendar
             anchor={anchor}

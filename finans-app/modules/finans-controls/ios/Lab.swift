@@ -320,6 +320,11 @@ actor LabClient {
       guard verified == item.token else { throw LabError.denied }
       let result:String
       do { result = try await fetch(action,fields,item,emit) }
+      catch LabError.expired where ["topics","changeTopic","homePhoto","setHomePhoto","editTransaction","deleteTransaction","deleteReceipt","receiptFile"].contains(action) {
+        // Older Finans installations answer 401 for resources outside their mobile allowlist.
+        // Let the session/refresh path confirm token expiry instead of erasing a valid login.
+        return "forbidden"
+      }
       catch LabError.expired {
         item = try await rotate(item,epoch:epoch)
         result = try await fetch(action,fields,item,emit)

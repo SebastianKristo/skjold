@@ -1150,6 +1150,22 @@ function Main() {
       },
     );
   }
+  const [showFolders,setShowFolders]=useState(false);
+  function receiptFolders(view?:import("./topicIndex").TopicView){
+    return <ReceiptTopics view={view} key={JSON.stringify([user,serverMode,view&&folder,view&&account,view&&widgetStamp])}
+                        request={serverMode ? requestFinance : undefined}
+                        localRows={[...queue,...db.entries.filter(e=>localRow(e)&&e.receipt)]}
+                        state={db.receiptTopics?.[user] ?? {names:[],choices:{}}}
+                        save={next=>update(current=>({...current,receiptTopics:{...current.receiptTopics,[user]:next}}))}
+                        open={(id) => {
+                        const row = id.startsWith("device:")
+                          ? [...queue,...entries].find(e=>e.id===id.slice(7))
+                          : serverRows?.find(e => e.receiptId === id);
+                        if (row) open(row);
+                        else Alert.alert("Kvittering", "Dette bilaget har ingen synkronisert transaksjon ennå. Du kan endre mappen her og åpne originalen på nett.");
+                      }}/>;
+  }
+  const posterTop=showFolders?bg:weekTop(light);
   const weekPage = !desktop && screen === "Poster";
   const choosingOnPoster = weekPage && houses;
   const small = width < 365;
@@ -1212,7 +1228,7 @@ function Main() {
   // layout delta, so closing never swaps heights or resets a feed transform.
   function propertyHeader(summary: React.ReactNode) {
     return (
-      <View style={{ backgroundColor: weekPage ? weekTop(light) : "#112038" }}>
+      <View style={{ backgroundColor: weekPage ? posterTop : "#112038" }}>
         <Motion.View
           pointerEvents={houses ? "none" : "auto"}
           accessibilityElementsHidden={houses}
@@ -1228,12 +1244,12 @@ function Main() {
                 {
                   paddingTop: topPad,
                   paddingBottom: 16,
-                  backgroundColor: weekTop(light),
+                  backgroundColor: posterTop,
                 },
               ]}
             >
               <HeaderBackdrop pull={pull}>
-                <View style={{ flex: 1, backgroundColor: weekTop(light) }} />
+                <View style={{ flex: 1, backgroundColor: posterTop }} />
               </HeaderBackdrop>
               <PropertyMenu photoFor={photoFor}
                 current={folder}
@@ -1363,7 +1379,7 @@ function Main() {
   }, []);
   const searchInput = useRef<TextInput>(null);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
-  const weekBg = weekSheet(light);
+  const weekBg = showFolders?bg:weekSheet(light);
   const searchPage = screen === "Glimt" && !houses;
   useEffect(() => {
     if (!searchPage) {
@@ -2052,6 +2068,13 @@ function Main() {
                   {!desktop && screen === "Poster" && (
                     <View style={{ gap: 14 }}>
                       <TransactionHeader
+                        folders={showFolders}
+                        setFolders={setShowFolders}
+                        library={(period,pick)=>receiptFolders({
+                          entries:[...list,...checks], period,pick,
+                          restricted:folder!==all || account!=="Alle kontoer",
+                          glimt:(v)=>{focusNextSearch.current=!v;tools(false);mode(!!v);ask(v);send(v);go("Glimt");}
+                        })}
                           pane={split ? fold : undefined}
                         wrapSummary={propertyHeader}
                         groups={groupsFilter}
@@ -2133,18 +2156,7 @@ function Main() {
                         icon={ScanLine}
                         on={() => go("Skann")}
                       />
-                      <ReceiptTopics key={user + String(serverMode)}
-                        request={serverMode ? requestFinance : undefined}
-                        localRows={[...queue,...db.entries.filter(e=>localRow(e)&&e.receipt)]}
-                        state={db.receiptTopics?.[user] ?? {names:[],choices:{}}}
-                        save={next=>update(current=>({...current,receiptTopics:{...current.receiptTopics,[user]:next}}))}
-                        open={(id) => {
-                        const row = id.startsWith("device:")
-                          ? [...queue,...entries].find(e=>e.id===id.slice(7))
-                          : serverRows?.find(e => e.receiptId === id);
-                        if (row) open(row);
-                        else Alert.alert("Kvittering", "Dette bilaget har ingen synkronisert transaksjon ennå. Du kan endre mappen her og åpne originalen på nett.");
-                      }}/>
+                      {receiptFolders()}
                       <T bold size={20}>
                         Til gjennomgang · {checks.length}
                       </T>
