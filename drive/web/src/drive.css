@@ -761,3 +761,73 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .sidestolpe::-webkit-scrollbar
 @media (max-width: 560px) {
   .tofaktor-oppsett { flex-direction: column; }
 }
+
+/* Skjold Bilder og Drive deler arbeidsflate og navigasjon på web. */
+.skall { --panel: var(--kort2); --ark: var(--flate); --sok-apen: var(--kort); --verktoy: var(--kort2); }
+:root[data-theme="dark"] .skall { --bg:#1e1f20; --ark:#131314; --panel:#292a2b; --sok-apen:#373839; --verktoy:#343537; --kort2:#252628; --kort3:#303134; --linje:#393a3c; --dempet:#b9bbbe; }
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) .skall { --bg:#1e1f20; --ark:#131314; --panel:#292a2b; --sok-apen:#373839; --verktoy:#343537; --kort2:#252628; --kort3:#303134; --linje:#393a3c; --dempet:#b9bbbe; }
+}
+.skall .innhold:not(.slipp) { background:var(--ark); border:0; }
+.skall .merke-tekst { display:inline-block; font-size:21px; font-weight:800; letter-spacing:-.9px; }
+.skall .merke-tekst b { color:var(--aksent-tekst); font:inherit; }
+.skall .side-topp { background:var(--bg); height:80px; flex-shrink:0; padding:0 8px; position:sticky; top:0; z-index:3; }
+.skall .sidestolpe { padding-top:0; }
+.skall .ny-knapp { background:var(--panel); color:var(--tekst); border-radius:18px; box-shadow:none; }
+.skall .nav:not(.liten) { min-height:44px; }
+.skall .nav.aktiv { background:color-mix(in srgb,var(--aksent) 23%,var(--bg)); }
+.skall .nav.aktiv .ikon { color:inherit; }
+.skall .toppfelt { flex-shrink:0; }
+.skall .drive-sok { position:relative; background:var(--panel); max-width:720px; }
+.drive-sok input { min-width:0; }
+.drive-sok input::-webkit-search-cancel-button { display:none; }
+.skall .drive-sok:has(.sokeforslag) { border-radius:25px 25px 0 0; background:var(--sok-apen); z-index:8; border-color:transparent; }
+.sokeforslag { position:absolute; top:100%; left:-1px; right:-1px; overflow:auto; max-height:70dvh; background:var(--sok-apen); box-shadow:0 14px 24px #0003; border-radius:0 0 24px 24px; padding-bottom:12px; color:var(--tekst); }
+.sokeforslag button,.drive-lastopp { display:flex; align-items:center; gap:14px; width:100%; padding:0 18px; min-height:44px; color:inherit; border:none; background:none; font:inherit; cursor:pointer; text-align:left; }
+.sokeforslag button:hover,.sokeforslag button:focus-visible,.drive-lastopp:hover { background:var(--kort3); }
+.sokeforslag strong,.sokeforslag p { display:block; padding:12px 18px 6px; font-size:13px; color:var(--dempet); }
+.soketyper { display:flex; overflow:auto; gap:9px; padding:14px 16px; border-block:1px solid var(--linje); }
+.soketyper button,.drive-lastopp { width:auto; white-space:nowrap; border-radius:24px; gap:8px; padding:0 14px; font-size:14px; font-weight:600; }
+.soketyper button { min-height:35px; border:1px solid currentColor; font-size:13px; }
+.drive-lastopp { margin-right:6px; background:var(--panel); }
+.skall .valglinje { position:sticky; top:0; z-index:4; background:var(--ark); padding:10px 0; gap:6px; }
+.skall .valglinje .ikonknapp,.skall .valgt-antall { background:var(--verktoy); border-radius:14px; }
+.skall .valgt-antall,.skall .valg-knapper [aria-label="Del"] { color:#201412; background:var(--aksent); }
+.skall .valgt-antall { padding:10px 14px; margin:0; }
+.skall .valg-knapper { gap:4px; }
+.skall .valg-knapper [aria-label="Legg i papirkurven"] { background:#662f30; color:#ffd6d4; }
+.skall .valglinje .ikonknapp:hover { filter:brightness(1.3); }
+.skall .valglinje > button,.skall .valg-knapper .ikonknapp:last-child { border-radius:50%; }
+.skall .meny { border-radius:20px; padding:8px; }
+.skall .meny button { border-radius:12px; min-height:42px; }
+@media(min-width:861px) {
+  .skall { grid-template-columns:248px minmax(0,1fr); }
+  .skall .toppfelt { height:80px; padding:0 20px 0 0; }
+  .skall .arbeidsflate { padding:0 12px 12px 0; }
+  .skall .innhold { border-radius:26px; padding:12px 28px 90px; }
+  .skall .mappekort,.skall .filkort { border-radius:20px; }
+}
+@media(max-width:1100px) { .drive-lastopp span { display:none; } .drive-lastopp { padding:0 10px; margin:0; } }
+@media(max-width:700px) {
+  .skall .drive-lastopp { display:none; }
+  .skall .drive-sok:has(.sokeforslag) { position:fixed; top:8px; left:8px; right:8px; }
+  .skall .sok { gap:4px; padding-left:9px; }
+  .skall .drive-sok:has(.sokeforslag) .ikonknapp { display:inline-flex; }
+  .skall .topp-ikoner .ikonknapp { width:33px; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .sokeforslag,.skall .valglinje { animation:drive-aapne .28s cubic-bezier(.2,.85,.2,1); }
+  @keyframes drive-aapne { from { opacity:0; clip-path:inset(0 0 90% round 22px); } to { opacity:1; clip-path:inset(0 round 22px); } }
+}
+
+.skall .hjem .tittelrad { min-height:74px; }
+.skall .hjem-topp { margin-top:32px; }
+.skall .hjem .mappeflis-rad { grid-template-columns:repeat(auto-fill,minmax(142px,1fr)); gap:8px; }
+.skall .hjem .mappeflis { padding:8px; }
+.skall .hjem .mappe-kunst { width:104px; height:auto; }
+.skall .hjem .mappeflis .navn { margin-top:0; }
+.skall .hjem .filkort-bilde { border-radius:14px; }
+.skall .hjem .filkort-bilde img { transition:transform .25s ease,opacity .25s ease; }
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .skall .filkort:hover .filkort-bilde img { transform:scale(1.035); }
+}

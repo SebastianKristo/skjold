@@ -53,7 +53,10 @@ export function Home() {
   }
   const one = sel.items[0];
   return (
-    <main class="innhold hjem" onClick={(e) => (e.target as HTMLElement).closest('.mappeflis, .filkort, .festet, .valglinje') || sel.clear()}>
+    <main class={`innhold hjem${over ? ' slipp' : ''}`}
+      onDragOver={e => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); setOver(true); } }}
+      onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); }}
+      onDrop={e => { setOver(false); if (e.dataTransfer?.types.includes('Files')) d.drop(e, 'root'); }} onClick={(e) => (e.target as HTMLElement).closest('.mappeflis, .filkort, .festet, .valglinje') || sel.clear()}>
       <div class="tittelrad">
         <div class="hilsen">
           <h1 class="sidetittel stor">{greeting()}, {first}!</h1>
@@ -78,6 +81,54 @@ export function Home() {
         </SelectionBar>
       )}
 
+      {data.pins.length > 0 && (
+        <section class="hjem-seksjon">
+          <h2 class="seksjonstittel"><Icon name="pin" size={18} /> Festet</h2>
+          <div class="festet-rad">
+            {data.pins.map((e) => (
+              <button key={e.id} class={`festet${sel.selected.has(e.id) ? ' valgt' : ''}`} onClick={() => d.open(e)} onContextMenu={(ev) => onContext(e, ev)}>
+                <TypeIcon e={e} size={18} /> <span class="navn">{visNavn(e)}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {data.folders.length > 0 && (
+        <section class="hjem-seksjon">
+          <h2 class="seksjonstittel">Mapper</h2>
+          <div class="mappeflis-rad">
+            {data.folders.slice(0, 6).map((f) => (
+              <div key={f.id} class={`mappeflis${sel.selected.has(f.id) ? ' valgt' : ''}`} tabIndex={0} role="button" aria-label={f.name}
+                onClick={(ev) => { ev.stopPropagation(); sel.select(f, ev); }} onDblClick={() => navigate(folderUrl(f.id))}
+                onKeyDown={(ev) => ev.key === 'Enter' && navigate(folderUrl(f.id))} onContextMenu={(ev) => onContext(f, ev)} {...dragProps(f, sel, item.onDropInto)}>
+                <FolderArt color={folderColor(f)} size={132} />
+                <b class="navn" title={f.name}>{f.name}</b>
+                <small class="dempet">Oppdatert {ago(f.last_activity)}</small>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section class="hjem-seksjon">
+        <h2 class="seksjonstittel">Nylige filer</h2>
+        {data.files.length === 0 ? (
+          <p class="dempet">Filer du åpner, laster opp eller får delt, kommer her.</p>
+        ) : (
+          <div class="filrutenett">
+            {data.files.slice(0, 12).map((e) => (
+              <FileCard key={e.id} e={e} p={item} footer={
+                <>
+                  {e.reason === 'shared' && e.owner ? <Avatar name={e.owner.name} url={e.owner.avatar_url} ring={e.owner.ring} px={22} /> : <Avatar name={d.me.name} url={d.me.avatar_url} ring={d.me.ring} px={22} />}
+                  <span class="dempet">{e.reason === 'shared' && e.owner ? `${e.owner.name} delte` : REASON[e.reason]} · {shortDate(e.reason_at)}</span>
+                </>
+              } />
+            ))}
+          </div>
+        )}
+      </section>
+
       <div class="hjem-topp">
         <StorageCard s={data.storage} />
         <div class="kategorier">
@@ -96,54 +147,6 @@ export function Home() {
           })}
         </div>
       </div>
-
-      {data.pins.length > 0 && (
-        <section class="hjem-seksjon">
-          <h2 class="seksjonstittel"><Icon name="pin" size={18} /> Festet</h2>
-          <div class="festet-rad">
-            {data.pins.map((e) => (
-              <button key={e.id} class={`festet${sel.selected.has(e.id) ? ' valgt' : ''}`} onClick={() => d.open(e)} onContextMenu={(ev) => onContext(e, ev)}>
-                <TypeIcon e={e} size={18} /> <span class="navn">{visNavn(e)}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {data.folders.length > 0 && (
-        <section class="hjem-seksjon">
-          <h2 class="seksjonstittel">Foreslåtte mapper</h2>
-          <div class="mappeflis-rad">
-            {data.folders.slice(0, 6).map((f) => (
-              <div key={f.id} class={`mappeflis${sel.selected.has(f.id) ? ' valgt' : ''}`} tabIndex={0} role="button" aria-label={f.name}
-                onClick={(ev) => { ev.stopPropagation(); sel.select(f, ev); }} onDblClick={() => navigate(folderUrl(f.id))}
-                onKeyDown={(ev) => ev.key === 'Enter' && navigate(folderUrl(f.id))} onContextMenu={(ev) => onContext(f, ev)} {...dragProps(f, sel, item.onDropInto)}>
-                <FolderArt color={folderColor(f)} size={132} />
-                <b class="navn" title={f.name}>{f.name}</b>
-                <small class="dempet">Oppdatert {ago(f.last_activity)}</small>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      <section class="hjem-seksjon">
-        <h2 class="seksjonstittel">Foreslåtte filer</h2>
-        {data.files.length === 0 ? (
-          <p class="dempet">Filer du åpner, laster opp eller får delt, kommer her.</p>
-        ) : (
-          <div class="filrutenett">
-            {data.files.slice(0, 12).map((e) => (
-              <FileCard key={e.id} e={e} p={item} footer={
-                <>
-                  {e.reason === 'shared' && e.owner ? <Avatar name={e.owner.name} url={e.owner.avatar_url} ring={e.owner.ring} px={22} /> : <Avatar name={d.me.name} url={d.me.avatar_url} ring={d.me.ring} px={22} />}
-                  <span class="dempet">{e.reason === 'shared' && e.owner ? `${e.owner.name} delte` : REASON[e.reason]} · {shortDate(e.reason_at)}</span>
-                </>
-              } />
-            ))}
-          </div>
-        )}
-      </section>
 
       <section class="hjem-seksjon hjem-kort">
         <div class={`kort-flis opplastingssone${over ? ' over' : ''}`} role="button" tabIndex={0}
