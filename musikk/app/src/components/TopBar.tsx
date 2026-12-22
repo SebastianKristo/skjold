@@ -55,7 +55,7 @@ export function TopActions() {
       <Pressable onPress={() => router.push(`/recap?year=${year}`)} hitSlop={6} style={s.btn} accessibilityRole="button" accessibilityLabel={`Recap ${year}`}>
         <Icon name="sparkle" size={24} />
       </Pressable>
-      {Platform.OS !== 'ios' && (
+      {Platform.OS === 'web' && (
         <AppvelgerKnapp hent={hentApper} skrift={SKRIFT} størrelse={34} />
       )}
       <Pressable onPress={() => (Platform.OS === 'android' || NATIVE_TABS) && user ? visProfil(true) : go('/settings')} hitSlop={6} accessibilityRole="button" accessibilityLabel="Konto og innstillinger">

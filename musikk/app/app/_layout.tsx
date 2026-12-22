@@ -101,7 +101,7 @@ export default function RootLayout() {
         <Stack.Screen name="(main)" />
         <Stack.Screen name="login" />
         {/* Web: klikk utenfor spilleren (topplinja) går gjennom til siden under. */}
-        <Stack.Screen name="player" options={{ presentation: 'transparentModal', animation: NATIVE_TABS ? 'none' : 'slide_from_bottom', contentStyle: { backgroundColor: 'transparent', pointerEvents: 'box-none' } }} />
+        <Stack.Screen name="player" dangerouslySingular options={{ presentation: 'transparentModal', animation: NATIVE_TABS ? 'none' : 'slide_from_bottom', contentStyle: { backgroundColor: 'transparent', pointerEvents: 'box-none' } }} />
         <Stack.Screen name="add-to-playlist" options={DIALOG} />
         <Stack.Screen name="pick-playlist" options={DIALOG} />
         <Stack.Screen name="recognize" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />

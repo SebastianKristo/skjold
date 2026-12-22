@@ -1,8 +1,8 @@
+import { åpneSpiller } from '../nav';
 import { SveipbarMini } from './SveipbarMini';
 import { StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
 import { select, success, tap, thud } from '../haptics';
-import { router } from 'expo-router';
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
 import { player, usePlayer, usePlayerValue } from '../player';
 import { colors } from '../theme';
@@ -21,7 +21,7 @@ export function AccessoryPlayer() {
   return (
     <SveipbarMini key={t.id} style={{ flex: 1 }}>{avbryt => (
       <View style={s.row}>
-        <Pressable style={s.main} onPress={avbryt ?? (() => router.push('/player'))} accessibilityRole="button" accessibilityLabel={avbryt ? 'Avbryt fjerning' : `Åpne spiller: ${t.title}`}>
+        <Pressable style={s.main} onPress={avbryt ?? (() => åpneSpiller())} accessibilityRole="button" accessibilityLabel={avbryt ? 'Avbryt fjerning' : `Åpne spiller: ${t.title}`}>
           <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={inline ? 28 : 34} rounded={inline ? 14 : 8} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <T weight="semibold" size={inline ? 13 : 14} numberOfLines={1}>{t.title}</T>

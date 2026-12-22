@@ -23,6 +23,11 @@ export function setCurrentTab(g: string | undefined) {
 
 const faneSti = (path: string) => NATIVE_TABS || Platform.OS === 'android' ? `/(${group})${path}` : path;
 
+// Én felles rute for minispilleren, køen og sangteksten. Et nytt trykk skal gjenbruke spilleren.
+export function åpneSpiller(side?: 'lyrics' | 'queue') {
+  router.navigate(side ? `/player?side=${side}` : '/player');
+}
+
 // Lukk spilleren og åpne målet i samme handling, uten å vise forrige side imellom.
 export function fraSpiller(path: string) {
   const sti = faneSti(path);
