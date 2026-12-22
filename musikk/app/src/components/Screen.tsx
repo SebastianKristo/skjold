@@ -1,4 +1,6 @@
-import { useContext, useCallback, useEffect, useRef, type ComponentRef, type ReactElement, type ReactNode } from 'react';
+import { sokTopp } from '../brettLayout';
+import { useFaneTopp } from '../faneTopp';
+import { useContext, useCallback, useEffect, useRef, type ReactElement, type ReactNode } from 'react';
 import { useKeyboardHeight } from '../useKeyboardHeight';
 import { AppState, Platform, RefreshControl, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { Stack, router, useFocusEffect } from 'expo-router';
@@ -33,8 +35,8 @@ type ScrollEv = NativeSyntheticEvent<NativeScrollEvent>;
  * og når linjen endrer høyde, mens feilen alltid gir y ≥ 0.
  */
 function useTopGuard() {
-  const ref = useRef<ComponentRef<typeof ScrollView>>(null);
   const top = useRef<number | null>(null); // −(innrykket iOS har lagt til), f.eks. −116
+  const ref = useFaneTopp(top);
   const y = useRef(0);
   const atTop = useRef(true);
   const dragging = useRef(false);
@@ -128,7 +130,7 @@ export function Screen({
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         {NATIVE_TABS ? <Stack.Screen options={{ headerShown: false }} /> : null}
         {refreshBackground}
-        <ScrollView scrollEnabled={scrollEnabled} onScroll={noteScroll} scrollEventThrottle={50} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
+        <ScrollView ref={guard.ref} scrollEnabled={scrollEnabled} onScroll={noteScroll} scrollEventThrottle={50} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
           style={{ flex: 1 }}
           contentInsetAdjustmentBehavior="never"
           contentContainerStyle={{ paddingBottom: (NATIVE_TABS ? insets.bottom + 110 : 24) + bottomInset }}
@@ -192,7 +194,7 @@ export function Screen({
         <Stack.Screen options={{ headerShown: false, title: '', unstable_headerLeftItems: () => [], unstable_headerRightItems: () => [] }} />
         <SideSafe>
           <View style={{ flex: 1, backgroundColor: colors.bg }}>
-            {pinned ? <View style={{ paddingTop: insets.top + 6, paddingBottom: 6, backgroundColor: colors.bg, zIndex: 2 }}>{pinned}</View> : <View style={{ height: insets.top }} />}
+            {pinned ? <View style={{ paddingTop: sokTopp(insets.top, initialWindowMetrics?.insets.top ?? 24, PAD), paddingBottom: 6, backgroundColor: colors.bg, zIndex: 2 }}>{pinned}</View> : <View style={{ height: insets.top }} />}
             <Rulleflate scrollEnabled={scrollEnabled} {...guard} scrollEventThrottle={50} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
               style={{ flex: 1 }}
               contentInsetAdjustmentBehavior="never"
@@ -302,7 +304,7 @@ export function Screen({
     );
   }
   return (
-    <Rulleflate scrollEnabled={scrollEnabled} onScroll={noteScroll} scrollEventThrottle={50} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
+    <Rulleflate ref={guard.ref} scrollEnabled={scrollEnabled} onScroll={noteScroll} scrollEventThrottle={50} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
       style={{ flex: 1, backgroundColor: colors.bg }}
       contentContainerStyle={{ paddingBottom: 24 + bottomInset + kbAndroid }}
       scrollIndicatorInsets={{ bottom: bottomInset }}

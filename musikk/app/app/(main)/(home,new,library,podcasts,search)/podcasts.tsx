@@ -18,6 +18,7 @@ import { usePodcastYear } from '../../../src/components/PodcastRecap';
 import { RadioView } from '../../../src/components/Radio';
 
 const android = Platform.OS === 'android';
+const ipad = Platform.OS === 'ios' && Platform.isPad;
 
 function SokKnapp({ label, onPress }: { label: string; onPress: () => void }) {
   return (
@@ -40,7 +41,7 @@ function Segment({ value, onChange }: { value: 'podkaster' | 'radio'; onChange: 
   }, [value, posisjon]);
 
   return (
-    <View style={[s.segment, android && s.androidSegment]} accessibilityRole="tablist">
+    <View style={[s.segment, ipad && s.padSegment, android && s.androidSegment]} accessibilityRole="tablist">
       {android && (
         <Animated.View pointerEvents="none" style={[s.markor, { transform: [{ translateX:
           posisjon.interpolate({ inputRange: [0, 1], outputRange: [0, bredde] }) }] }]} />
@@ -68,7 +69,7 @@ export default function Podcasts() {
   const rail = useContext(AndroidTopBarVisible);
   const innhold = useContentWidth();
   const { width } = useWindowDimensions();
-  const { cardW, contW, size } = podkastKort(rail ? innhold : width, rail, wide);
+  const { cardW, contW, size } = podkastKort(rail ? innhold : width, rail, wide, ipad);
   const mine = useQuery(() => api.podcasts(), []);
   const top = useQuery(() => api.podcastTop('no'), []);
   const world = useQuery(() => api.podcastTop('us'), []);
@@ -90,7 +91,7 @@ export default function Podcasts() {
   const sok = () => setSearching(v => !v || Boolean(q));
   if (del === 'radio') {
     return (
-      <Screen title={android ? 'Media' : 'Radio'}
+      <Screen title={android || ipad ? 'Media' : 'Radio'}
         actions={android ? <SokKnapp label="Søk etter radiokanaler" onPress={() => radioInput.current?.focus()} /> : undefined}>
         <Segment value={del} onChange={setDel} />
         <RadioView inputRef={radioInput} />
@@ -170,8 +171,8 @@ export default function Podcasts() {
           {d?.latest.length ? (
             <>
               <SectionHeader title="Nye episoder" />
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={cardW + 14} decelerationRate="fast" contentContainerStyle={s.row}>
-                {d.latest.slice(0, 15).map((e) => <EpisodeCard key={e.guid} e={e} width={cardW} />)}
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={cardW + (ipad ? 20 : 14)} decelerationRate="fast" contentContainerStyle={[s.row, ipad && { gap: 20 }]}>
+                {d.latest.slice(0, 15).map((e) => <EpisodeCard key={e.guid} e={e} width={cardW} compact={ipad} />)}
               </ScrollView>
             </>
           ) : null}
@@ -232,6 +233,7 @@ export default function Podcasts() {
 
 const s = StyleSheet.create({
   sok: { width: 48, height: 48, marginRight: 8, borderRadius: 24, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  padSegment: { alignSelf: 'flex-start', width: 300, maxWidth: '90%', marginTop: 6, marginBottom: 0 },
   androidSegment: { backgroundColor: '#232122', borderRadius: 25 },
   androidValg: { height: 44, flexDirection: 'row', gap: 7, borderRadius: 22 },
   markor: { position: 'absolute', top: 3, left: 3, right: '50%', height: 44, borderRadius: 22, backgroundColor: '#59332F' },

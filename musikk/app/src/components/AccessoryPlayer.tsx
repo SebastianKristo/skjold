@@ -19,9 +19,9 @@ export function AccessoryPlayer() {
   if (!t) return null;
   const inline = placement === 'inline';
   return (
-    <SveipbarMini key={t.id} style={{ flex: 1 }}>
+    <SveipbarMini key={t.id} style={{ flex: 1 }}>{avbryt => (
       <View style={s.row}>
-        <Pressable style={s.main} onPress={() => router.push('/player')} accessibilityRole="button" accessibilityLabel={`Åpne spiller: ${t.title}`}>
+        <Pressable style={s.main} onPress={avbryt ?? (() => router.push('/player'))} accessibilityRole="button" accessibilityLabel={avbryt ? 'Avbryt fjerning' : `Åpne spiller: ${t.title}`}>
           <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={inline ? 28 : 34} rounded={inline ? 14 : 8} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <T weight="semibold" size={inline ? 13 : 14} numberOfLines={1}>{t.title}</T>
@@ -30,7 +30,7 @@ export function AccessoryPlayer() {
         </Pressable>
         <IconButton icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Spill av'} onPress={() => { tap(); void player.toggle(); }} />
         {inline ? null : <IconButton icon="next" label="Neste" onPress={() => { tap(); void player.next(); }} />}
-      </View>
+      </View>)}
     </SveipbarMini>
   );
 }

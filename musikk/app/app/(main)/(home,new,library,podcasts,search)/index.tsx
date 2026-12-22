@@ -1,4 +1,4 @@
-import { quickGrid } from '../../../src/brettLayout';
+import { albumRutenett, quickGrid } from '../../../src/brettLayout';
 import { useLibraryVersion } from '../../../src/libraryVersion';
 import { AndroidTopBarVisible, useContentWidth } from '../../../src/components/Shell';
 import { go, goTab } from '../../../src/nav';
@@ -59,6 +59,9 @@ export default function Home() {
   const quick = useMemo(() => fyllRuter(d?.quickTracks ?? [], [
     ...(d?.forgotten ?? []), ...(now.data?.lister.flatMap(l => l.tracks) ?? []),
   ], skjulte), [d, now.data, skjulte]);
+  const loddrett = Platform.OS === 'ios' && Platform.isPad && filter !== 'alt';
+  const [albumBredde, settAlbumBredde] = useState(0);
+  const ruter = albumRutenett(albumBredde || contentW);
   const cardSize = wide ? 200 : 136;
   const me = api.user;
   const myName = me?.displayName || me?.username || '';
@@ -68,7 +71,7 @@ export default function Home() {
     </LinearGradient>
   ) : undefined;
   const albums = (list: typeof d extends undefined ? never : NonNullable<typeof d>['recentlyAdded']) =>
-    list.map((a) => <AlbumCard key={a.id} album={a} size={cardSize} />);
+    list.map((a) => <AlbumCard key={a.id} album={a} size={loddrett ? ruter.size : cardSize} />);
 
   const monthly = usePendingMonthlyRecap();
   // Widgetene («Hør på nytt»): det du har hørt på sist.
@@ -217,13 +220,13 @@ export default function Home() {
         </Shelf>
       ) : null}
       {d && (filter === 'alt' || filter === 'nye') && d.recentlyAdded.length ? (
-        <Shelf wide={wide} kicker="Fra serverne dine" title="Nylig lagt til" action="Mer" onAction={() => goTab('library')}>{albums(d.recentlyAdded)}</Shelf>
+        <Shelf grid={loddrett ? { gap: ruter.gap, onWidth: settAlbumBredde } : undefined} wide={wide} kicker="Fra serverne dine" title="Nylig lagt til" action="Mer" onAction={() => goTab('library')}>{albums(d.recentlyAdded)}</Shelf>
       ) : null}
       {d && (filter === 'alt' || filter === 'mest') && d.mostPlayed.length ? (
-        <Shelf wide={wide} kicker="Siste 90 dager" title="Mest spilt">{albums(d.mostPlayed)}</Shelf>
+        <Shelf grid={loddrett ? { gap: ruter.gap, onWidth: settAlbumBredde } : undefined} wide={wide} kicker="Siste 90 dager" title="Mest spilt">{albums(d.mostPlayed)}</Shelf>
       ) : null}
       {d && (filter === 'alt' || filter === 'tilfeldig') && d.random.length ? (
-        <Shelf wide={wide} kicker="Fra fellesskapet" title="Anbefalt i dag" action="Nye forslag" onAction={home.reload}>{albums(d.random)}</Shelf>
+        <Shelf grid={loddrett ? { gap: ruter.gap, onWidth: settAlbumBredde } : undefined} wide={wide} kicker="Fra fellesskapet" title="Anbefalt i dag" action="Nye forslag" onAction={home.reload}>{albums(d.random)}</Shelf>
       ) : null}
       {d && !d.recentlyAdded.length && !d.random.length ? (
         <View style={{ padding: 24, gap: 12 }}>

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { androidBakSpiller, nettspillerLayout, miniSveip, podkastKort, koOvergang, podkastOmslag, panelRom, androidFaneSti, androidLayout, faneVisning, quickGrid } from '../src/brettLayout.ts';
+import { sokTopp, albumRutenett, androidBakSpiller, nettspillerLayout, miniSveip, podkastKort, koOvergang, podkastOmslag, panelRom, androidFaneSti, androidLayout, faneVisning, quickGrid } from '../src/brettLayout.ts';
 
 test('Fold viser to kompakte rader på innsiden og 3 × 3 på fronten', () => {
   for (const [width, columns] of [[320, 3], [411, 3], [599, 3], [600, 4], [750, 5], [832, 6], [899, 6]] as const) {
@@ -131,4 +131,20 @@ test('Android beholder fanen under spilleren og oppdaterer ved reelle bytter', (
     assert.equal(androidBakSpiller('/player', side), sti);
     assert.equal(androidBakSpiller(sti, side), sti);
   }
+});
+
+test('iPad fordeler album i hele rader og beholder små episodekort', () => {
+  for (const width of [320, 565, 834, 1210, 1366]) {
+    const { kolonner, size, gap } = albumRutenett(width);
+    const rest = width - 32 - kolonner * size - (kolonner - 1) * gap;
+    assert.ok(rest >= 0 && rest < kolonner);
+    assert.equal(podkastKort(width, false, true, true).cardW, 231);
+  }
+  assert.equal(albumRutenett(1210).kolonner, 6);
+});
+
+test('iPad-søket holder plassen før og etter at fanene måles', () => {
+  assert.equal(sokTopp(24, 24, true), sokTopp(88, 24, true));
+  assert.equal(sokTopp(100, 24, true), 106);
+  assert.equal(sokTopp(59, 59, false), 65);
 });

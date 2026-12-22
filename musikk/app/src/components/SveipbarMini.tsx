@@ -12,7 +12,7 @@ import { T } from './ui';
 const android = Platform.OS === 'android';
 const fjernTekst = android ? colors.paaFjern : colors.bgDeep;
 
-export function SveipbarMini({ children, style }: { children: ReactNode; style: StyleProp<ViewStyle> }) {
+export function SveipbarMini({ children, style }: { children: (avbryt: (() => void) | undefined) => ReactNode; style: StyleProp<ViewStyle> }) {
   const x = useRef(new Animated.Value(0)).current;
   const bredde = useRef(360);
   const aapen = useRef(false);
@@ -20,7 +20,7 @@ export function SveipbarMini({ children, style }: { children: ReactNode; style: 
   const [kanTrykke, settKanTrykke] = useState(false);
   useEffect(() => () => x.stopAnimation(), [x]);
 
-  const { sveip, fjern } = useMemo(() => {
+  const { sveip, fjern, avbryt } = useMemo(() => {
     let varslet = false;
     const fest = (vis: boolean) => {
       aapen.current = vis;
@@ -62,7 +62,12 @@ export function SveipbarMini({ children, style }: { children: ReactNode; style: 
         else fest(valg === 'vis');
       },
     });
-    return { sveip, fjern };
+    const avbryt = () => {
+      if (!aapen.current || fjerner.current) return;
+      select();
+      fest(false);
+    };
+    return { sveip, fjern, avbryt };
   }, [x]);
 
   const synlig = x.interpolate({
@@ -85,7 +90,7 @@ export function SveipbarMini({ children, style }: { children: ReactNode; style: 
       <Animated.View style={{ flexGrow: 1, transform: [{ translateX: x }] }}>
         {/* Fyll ut de indre hjørnene under sveipet. Den lukkede spilleren beholder formen sin. */}
         {android && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.materialKant, { opacity: synlig }]} />}
-        {children}
+        {children(kanTrykke ? avbryt : undefined)}
       </Animated.View>
     </View>
   );

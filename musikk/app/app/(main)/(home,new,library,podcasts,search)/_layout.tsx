@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { Stack } from 'expo-router';
 import { NATIVE_TABS } from '../../../src/nav';
 import { colors, fonts } from '../../../src/theme';
@@ -19,7 +20,7 @@ export default function TabStack() {
         ...(NATIVE_TABS
           ? {
               // Systemets navigasjonslinje: store titler, glassknapper og kant-effekt når innhold ruller under.
-              headerShown: true,
+              headerShown: !(Platform.OS === 'ios' && Platform.isPad && route.name === 'search'),
               headerTransparent: true,
               headerLargeTitle: true,
               headerLargeTitleShadowVisible: false,

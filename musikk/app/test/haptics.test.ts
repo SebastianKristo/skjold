@@ -69,13 +69,17 @@ test('halvt sveip på minispilleren gir ett klikk selv når fingeren beveger seg
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   let clicks = 0;
-  let pan;
+  let pan, avbryt, posisjon;
+  let aapen = false;
+  const refs = [];
+  let refIndex = 0;
+  const useRef = current => refs[refIndex++] ??= { current };
   const modules = {
     'react/jsx-runtime': { jsx() {}, jsxs() {} },
-    react: { useEffect() {}, useState: () => [false, () => {}], useRef: current => ({ current }), useMemo: f => f() },
+    react: { useEffect() {}, useState: () => [aapen, v => { aapen = v; }], useRef, useMemo: f => f() },
     'react-native': {
       Platform: { OS: 'android' }, StyleSheet: { create: s => s },
-      Animated: { Value: class { setValue() {} stopAnimation() {} interpolate() {} } },
+      Animated: { Value: class { setValue(v) { posisjon = v; } stopAnimation() {} interpolate() {} } },
       PanResponder: { create: p => { pan = p; return { panHandlers: p }; } },
     },
     '../brettLayout': layout,
@@ -85,7 +89,9 @@ test('halvt sveip på minispilleren gir ett klikk selv når fingeren beveger seg
   };
   const mod = {};
   new Function('exports', 'require', code)(mod, name => modules[name] ?? {});
-  mod.SveipbarMini({});
+  const render = () => { refIndex = 0; mod.SveipbarMini({ children: fn => { avbryt = fn; } }); };
+  render();
+  assert.equal(avbryt, undefined);
   const move = dx => pan.onPanResponderMove(null, { dx, dy: 0 });
   pan.onPanResponderGrant();
   move(-30);
@@ -100,4 +106,13 @@ test('halvt sveip på minispilleren gir ett klikk selv når fingeren beveger seg
   pan.onPanResponderGrant();
   move(-65);
   assert.equal(clicks, 2);
+  pan.onPanResponderRelease(null, { dx: -65, dy: 0 });
+  render();
+  const forTrykk = clicks;
+  avbryt();
+  avbryt();
+  assert.equal(posisjon, 0);
+  assert.equal(clicks, forTrykk + 1);
+  render();
+  assert.equal(avbryt, undefined);
 });

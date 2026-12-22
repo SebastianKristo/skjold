@@ -150,26 +150,26 @@ export function EpisodeRow({ e, show, queue, showName }: { e: PodcastEpisode } &
 }
 
 /** «Nye episoder» (som Apple Podcasts): stort kort med bildet øverst, tittel, beskrivelse og avspillingsknapp. */
-export function EpisodeCard({ e, width, queue }: { e: PodcastEpisode; width: number; queue?: PodcastEpisode[] }) {
+export function EpisodeCard({ e, width, queue, compact = false }: { compact?: boolean; e: PodcastEpisode; width: number; queue?: PodcastEpisode[] }) {
   const { current, playingThis, pos, frac, play, menu } = useEpisode(e, { queue, showName: true });
-  const height = Math.round(width * 1.32);
+  const height = Math.round(width * (compact ? 4 / 3 : 1.32));
   const art = e.image ? api.imageUrl(e.image, 900) : undefined;
   return (
-    <Pressable onPress={play} onLongPress={menu} style={{ width, height, borderRadius: 22, overflow: 'hidden', backgroundColor: colors.surface2 }} accessibilityRole="button" accessibilityLabel={`Spill ${e.title}`}>
+    <Pressable onPress={play} onLongPress={menu} style={{ width, height, borderRadius: compact ? 16 : 22, overflow: 'hidden', backgroundColor: colors.surface2 }} accessibilityRole="button" accessibilityLabel={`Spill ${e.title}`}>
       {art ? <Image source={{ uri: art }} style={StyleSheet.absoluteFill} blurRadius={Platform.OS === 'android' ? 25 : 60} contentFit="cover" cachePolicy="memory-disk" /> : null}
       <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bgDeep + '73' }]} />
       {art ? <Image source={{ uri: art }} style={{ width, height: width }} contentFit="cover" cachePolicy="memory-disk" transition={200} /> : <View style={{ width, height: width }} />}
       <LinearGradient colors={[colors.bgDeep + '00', colors.bgDeep + '8C', colors.bgDeep + 'D9']} locations={[0.35, 0.55, 1]} style={StyleSheet.absoluteFill} />
       <View style={s.cardBody}>
-        <Cover coverId={e.image} seed={e.feedUrl} size={56} rounded={8} />
-        <T size={13} weight="semibold" color="rgba(255,255,255,0.65)" style={{ marginTop: 10 }} numberOfLines={1}>{[formatEpisodeDate(e.publishedAt), e.show].filter(Boolean).join(' · ')}</T>
-        <T weight="extrabold" size={18} numberOfLines={2} color={current ? colors.accent : colors.text} style={{ marginTop: 2, lineHeight: 22 }}>{e.title}</T>
-        {e.description ? <T size={14} color="rgba(255,255,255,0.75)" numberOfLines={2} style={{ marginTop: 4, lineHeight: 19 }}>{e.description}</T> : null}
+        <Cover coverId={e.image} seed={e.feedUrl} size={compact ? 46 : 56} rounded={8} />
+        <T size={compact ? 11 : 13} weight="semibold" color="rgba(255,255,255,0.65)" style={{ marginTop: 10 }} numberOfLines={1}>{[formatEpisodeDate(e.publishedAt), e.show].filter(Boolean).join(' · ')}</T>
+        <T weight="extrabold" size={compact ? 15 : 18} numberOfLines={2} color={current ? colors.accent : colors.text} style={{ marginTop: 2, lineHeight: compact ? 18 : 22 }}>{e.title}</T>
+        {e.description ? <T size={compact ? 13 : 14} color="rgba(255,255,255,0.75)" numberOfLines={compact ? 1 : 2} style={{ marginTop: 4, lineHeight: compact ? 16 : 19 }}>{e.description}</T> : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 12 }}>
-          <View style={s.pill}>
+          <View style={[s.pill, compact && { height: 28, paddingHorizontal: 10, gap: 5 }]}>
             <Icon name={playingThis ? 'pause' : 'play'} size={15} />
             {frac > 0 ? <View style={s.pillTrack}><View style={[s.fill, { width: `${frac * 100}%`, backgroundColor: colors.text }]} /></View> : null}
-            <T weight="bold" size={14}>{formatEpisodeLength(e.durationSec, frac > 0 ? pos : undefined).replace(' igjen', '')}</T>
+            <T weight="bold" size={compact ? 13 : 14}>{formatEpisodeLength(e.durationSec, frac > 0 ? pos : undefined).replace(' igjen', '')}</T>
           </View>
           <View style={{ flex: 1 }} />
           <Pressable onPress={menu} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Valg for ${e.title}`}>

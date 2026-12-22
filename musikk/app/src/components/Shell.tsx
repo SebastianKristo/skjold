@@ -1,3 +1,4 @@
+import { rullAktivFane } from '../faneTopp';
 import { SveipbarMini } from './SveipbarMini';
 import { FJAER, NATIVE, reduceMotion, useReduceMotion } from '../motion';
 import { androidFaneSti, androidLayout, androidBakSpiller } from '../brettLayout';
@@ -245,10 +246,11 @@ function M3RailTab({ n, active }: { n: (typeof TABS)[number]; active: boolean })
     if (reduceMotion()) Animated.timing(grow, { toValue: active ? 1 : 0, duration: 120, useNativeDriver: NATIVE }).start();
     else Animated.spring(grow, { ...FJAER.ark, toValue: active ? 1 : 0, useNativeDriver: NATIVE }).start();
   }, [active, grow]);
+  const path = usePathname();
   const farge = active ? fanefarger.lys : n.href === SEARCH.href ? fanefarger.sok : fanefarger.dempet;
   return (
     // Fanebytte: valg-dunk (lett), ikke det vanlige trykkdunket.
-    <Pressable onPress={() => { if (!active) select(); router.navigate(androidFaneSti(n.href) as never); }} style={s.m3RailTab} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={n.label}>
+    <Pressable onPress={() => { if (rullAktivFane(path, n.href)) return; if (!active) select(); router.navigate(androidFaneSti(n.href) as never); }} style={s.m3RailTab} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={n.label}>
       <View style={s.m3IconWrap}>
         <Animated.View style={[StyleSheet.absoluteFill, s.m3Indicator, { opacity: grow, transform: [{ scaleX: grow.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }]} />
         <Icon name={n.icon} size={24} color={farge} strokeWidth={active ? 2.5 : 2} />
@@ -261,7 +263,7 @@ function M3RailTab({ n, active }: { n: (typeof TABS)[number]; active: boolean })
 function M3NavBar({ path }: { path: string }) {
   const aktiv = androidFaner.findIndex(n => n.match(path));
   return <FlytendeFaner faner={androidFaner} aktiv={aktiv < 0 && (path === '/new' || path.startsWith('/genre')) ? 0 : aktiv}
-    velg={i => router.navigate(androidFaneSti(androidFaner[i].href) as never)} />;
+    velg={i => { const href = androidFaner[i].href; if (!rullAktivFane(path, href)) router.navigate(androidFaneSti(href) as never); }} />;
 }
 
 // Én periode per runde. Den faste banen dekker hele kortets maksbredde.
@@ -300,9 +302,9 @@ function M3MiniPlayer() {
   if (!t) return null;
   const progress = st.durationSec ? Math.max(0, Math.min(1, st.positionSec / st.durationSec)) : 0;
   return (
-    <SveipbarMini key={t.id} style={[flytendeBredde, { marginBottom: 10 }]}>
+    <SveipbarMini key={t.id} style={[flytendeBredde, { marginBottom: 10 }]}>{avbryt => (
       <View {...tomrom} style={s.m3Mini}>
-        <Pressable style={s.miniMain} onPress={() => router.push('/player')} accessibilityRole="button" accessibilityLabel={`Åpne spiller: ${t.title}`}>
+        <Pressable style={s.miniMain} onPress={avbryt ?? (() => router.push('/player'))} accessibilityRole="button" accessibilityLabel={avbryt ? 'Avbryt fjerning' : `Åpne spiller: ${t.title}`}>
           <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={48} rounded={15} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <T weight="bold" size={15} numberOfLines={1}>{t.title}</T>
@@ -319,7 +321,7 @@ function M3MiniPlayer() {
           onPress={() => { tap(); void player.next(); }}>
           <Icon name="next" size={22} color="#FFB4AA" />
         </Pressable>
-      </View>
+      </View>)}
     </SveipbarMini>
   );
 }

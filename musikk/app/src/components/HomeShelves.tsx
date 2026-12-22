@@ -118,7 +118,8 @@ const s = StyleSheet.create({
  * Hylle med stor overskrift (YT Music på brede skjermer): valgfritt bilde og liten tekst over tittelen,
  * «Mer»-knapp og pilknapper som blar hyllen. På mobil blir den en vanlig hylle.
  */
-export function Shelf({ title, kicker, avatar, action, onAction, wide, children }: {
+export function Shelf({ title, kicker, avatar, action, onAction, wide, grid, children }: {
+  grid?: { gap: number; onWidth: (width: number) => void };
   title: string;
   kicker?: string;
   avatar?: ReactNode;
@@ -132,6 +133,16 @@ export function Shelf({ title, kicker, avatar, action, onAction, wide, children 
   const [w, setW] = useState(0);
   const [contentW, setContentW] = useState(0);
   const page = (dir: 1 | -1) => ref.current?.scrollTo({ x: Math.max(0, x + dir * w * 0.85), animated: true });
+  if (grid) {
+    return (
+      <View onLayout={e => grid.onWidth(e.nativeEvent.layout.width)}>
+        <SectionHeader title={title} kicker={kicker} action={action} onAction={onAction} />
+        <View style={{ paddingHorizontal: 16, flexDirection: 'row', flexWrap: 'wrap', gap: grid.gap }}>
+          {children}
+        </View>
+      </View>
+    );
+  }
   if (!wide) {
     return (
       <>

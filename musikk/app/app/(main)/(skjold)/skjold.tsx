@@ -1,3 +1,4 @@
+import { useFaneTopp } from '../../../src/faneTopp';
 import { Rom } from '../../../src/demo/Rom';
 import { useMainWidth } from '../../../src/components/Shell';
 import { TopActions } from '../../../src/components/TopBar';
@@ -29,8 +30,12 @@ import { LAN_SOK, huskede, enhetsliste, useHuskedeEndret, type EnhetRad } from '
 const FESTET = 'skjold.festedeRom';
 
 export default function SkjoldFane() {
-  if (api.demo) return <ScrollView contentContainerStyle={{padding:24,paddingBottom:160}}><Rom justerer={()=>{}} /></ScrollView>;
+  if (api.demo) return <DemoRom />;
   return <MineRom />;
+}
+function DemoRom() {
+  const ref = useFaneTopp();
+  return <ScrollView ref={ref} contentContainerStyle={{padding:24,paddingBottom:160}}><Rom justerer={()=>{}} /></ScrollView>;
 }
 function MineRom() {
   const [festet, settFestet] = useState<string[] | null>(null);
@@ -111,11 +116,16 @@ function MineRom() {
     </>
   );
   if (!rom) return <Screen hideHeader onRefresh={oppdater} refreshing={trakk}>{liste}</Screen>;
-  return <Romkolonner vert={rom.vert}>
+  return <Romliste vert={rom.vert} oppdater={oppdater} trakk={trakk}>{liste}</Romliste>;
+}
+
+function Romliste({ vert, oppdater, trakk, children }: { vert: string; oppdater: () => void; trakk: boolean; children: React.ReactNode }) {
+  const ref = useFaneTopp();
+  return <Romkolonner vert={vert}>
     <View style={{ flex: 46, minWidth: 0 }}>
-      <ScrollView contentInsetAdjustmentBehavior="never"
+      <ScrollView ref={ref} contentInsetAdjustmentBehavior="never"
         refreshControl={<RefreshControl refreshing={trakk} onRefresh={oppdater} />}>
-        {liste}
+        {children}
       </ScrollView>
     </View>
   </Romkolonner>;
