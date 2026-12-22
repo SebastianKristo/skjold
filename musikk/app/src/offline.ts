@@ -265,30 +265,45 @@ async function oppdater(force = false) {
   }
 }
 
+let bekreftNett: ((tving?: boolean) => void) | undefined;
+
 export function startSmartSync() {
   if (!fs) return;
   loadOffline();
   if (iForgrunn()) gjenopptaManuelle();
   let sjekk = 0;
-  const nett = (state: Network.NetworkState) => {
+  const nett = (state: Network.NetworkState, tving = false) => {
     sjekk++;
-    if (!paWifi(state)) return stoppAutomatisk();
     if (!iForgrunn()) return;
+    if (!paWifi(state)) return stoppAutomatisk();
     wifi = true;
-    void oppdater();
+    void oppdater(tving);
   };
-  const sjekkNett = () => {
+  const sjekkNett = (tving = false) => {
+    if (!iForgrunn()) return;
     const id = ++sjekk;
-    void Network.getNetworkStateAsync().then(s => { if (id === sjekk) nett(s); }, () => { if (id === sjekk) stoppAutomatisk(); });
+    void Network.getNetworkStateAsync().then(s => { if (id === sjekk) nett(s, tving); }, () => { if (id === sjekk) stoppAutomatisk(); });
   };
-  const abonnement = Network.addNetworkStateListener(nett);
+  bekreftNett = sjekkNett;
+  const abonnement = Network.addNetworkStateListener(s => nett(s));
   const app = AppState.addEventListener('change', status => {
     if (status === 'active') { gjenopptaManuelle(); sjekkNett(); }
     else if (!bakgrunn) { sjekk++; stoppAutomatisk(); }
   });
-  const timer = setInterval(sjekkNett, 30 * 60_000);
+  // En VPN kan skjule byttet. Sjekk lokalt mens vi venter, uten å hente
+  // historikk eller spillelister oftere enn før på stabilt Wi-Fi.
+  const timer = setInterval(() => {
+    if (trengerBakgrunn() && (!wifi || aktive.size || Date.now() - siste >= 30 * 60_000)) sjekkNett();
+  }, 15_000);
   sjekkNett();
-  return () => { sjekk++; abonnement.remove(); app.remove(); clearInterval(timer); stoppAutomatisk(); };
+  return () => {
+    if (bekreftNett === sjekkNett) bekreftNett = undefined;
+    sjekk++;
+    abonnement.remove();
+    app.remove();
+    clearInterval(timer);
+    stoppAutomatisk();
+  };
 }
 
 // ---------- kø ----------
@@ -334,10 +349,11 @@ async function downloadOne(trackId: string) {
   const controller = new AbortController();
   if (auto) aktive.set(trackId, controller);
   try {
-    if (auto && bakgrunn) {
+    if (auto) {
       const nett = await Network.getNetworkStateAsync();
+      if (controller.signal.aborted) return;
       if (!paWifi(nett)) { stoppAutomatisk(); return; }
-      if (controller.signal.aborted || !kanHente() || eier() !== auto) return;
+      if (!kanHente() || eier() !== auto) return;
     }
     const { tracks } = dirs();
     // Podkast-episoder lastes rett fra utgiveren.
@@ -480,9 +496,9 @@ export const offline = {
     save();
     runde++;
     synker = false;
-    void oppdater(true);
+    bekreftNett?.(true);
   },
-  synkNa() { void oppdater(true); },
+  synkNa() { bekreftNett?.(true); },
   /** Last ned et album eller en spilleliste. Kalles igjen for å synke nye sanger i en spilleliste. */
   saveCollection(kind: CollectionKind, info: Album | Playlist, tracks: Track[], auto = false) {
     if (!fs) return;
@@ -619,11 +635,24 @@ export const offline = {
   },
 
   /** Alle ferdig nedlastede sanger, nyeste først. */
-  tracks(): Track[] {
+  tracks(filter?: CollectionKind | 'single'): Track[] {
+    const ids = filter && filter !== 'single'
+      ? new Set(Object.values(manifest.collections).filter(c => c.kind === filter).flatMap(c => c.trackIds))
+      : null;
     return Object.values(manifest.tracks)
-      .filter((t) => t.file)
+      .filter(t => t.file && (ids ? ids.has(t.track.id) : filter !== 'single' || t.single))
       .sort((a, b) => b.addedAt.localeCompare(a.addedAt))
       .map((t) => t.track);
+  },
+
+  nedlastinger() {
+    const ventende = new Set(queue);
+    const aktiveSpor = [];
+    for (const [id, verdi] of progress) {
+      const t = manifest.tracks[id];
+      if (t && !t.file && !ventende.has(id)) aktiveSpor.push({ track: t.track, verdi });
+    }
+    return { aktiveSpor, venter: queue.length };
   },
 
   quality(): number {

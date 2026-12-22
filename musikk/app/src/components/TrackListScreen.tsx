@@ -169,6 +169,12 @@ export function TrackListScreen({
   const allPicked = Boolean(tracks?.length) && picked.size === tracks!.length;
   const pickedTracks = () => (tracks ?? []).filter((_, i) => picked.has(i));
   const stopSelecting = useCallback(() => { setSelecting(false); setPicked(new Set()); }, []);
+  // Valg følger radnummer. Ikke ta dem med til en annen liste eller et nytt filter.
+  const forrigeListe = useRef(seed);
+  useEffect(() => {
+    if (forrigeListe.current !== seed) stopSelecting();
+    forrigeListe.current = seed;
+  }, [seed, stopSelecting]);
   const valgAktivt = selecting || picked.size > 0;
   useFocusEffect(useCallback(() => {
     if (Platform.OS !== 'android' || !valgAktivt) return;

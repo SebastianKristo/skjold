@@ -8,21 +8,53 @@ import { go } from '../../../src/nav';
 import { colors } from '../../../src/theme';
 import { formatBytes, useOffline } from '../../../src/offline';
 
+const filtre = [
+  ['alle', 'Alle'], ['album', 'Album'], ['single', 'Enkeltsanger'], ['playlist', 'Spillelister'], ['smart', 'Smart utvalg'],
+] as const;
+
 /** Alt som ligger på telefonen: album og spillelister øverst, så alle nedlastede sanger. Virker uten nett. */
 export default function Downloads() {
   const off = useOffline();
-  const [bareSmart, filtrer] = useState(false);
+  const [valg, filtrer] = useState<typeof filtre[number][0]>('alle');
+  const [visLagring, settLagring] = useState(false);
   const smart = off.smartSpor();
-  const tracks = bareSmart && smart.length ? smart : off.tracks();
-  const cols = off.collections();
+  const filter = valg === 'smart' && !smart.length ? 'alle' : valg;
+  const tracks = filter === 'smart' ? smart : off.tracks(filter === 'alle' ? undefined : filter);
+  const cols = off.collections().filter(c => filter === 'alle' || c.kind === filter);
+  const { aktiveSpor, venter } = off.nedlastinger();
   const u = off.usage();
   const extra = (
     <View style={{ gap: 12, paddingBottom: 8 }}>
-      <OfflineStorage />
-      {smart.length > 0 && <View style={{ flexDirection: 'row', gap: 8, marginHorizontal: 16 }}>
-        <Chip label="Alle" active={!bareSmart} onPress={() => filtrer(false)} />
-        <Chip label={'Smart utvalg · ' + smart.length} active={bareSmart} onPress={() => filtrer(true)} />
-      </View>}
+      {aktiveSpor.length > 0 && (
+        <View style={{ marginHorizontal: 16, padding: 14, gap: 12, borderRadius: 20, backgroundColor: colors.surface }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <T weight="bold" size={17}>Laster ned nå</T>
+            {venter > 0 && <T size={13} color={colors.textDim}>{venter} i kø</T>}
+          </View>
+          {aktiveSpor.map(({ track, verdi }) => (
+            <View key={track.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <Cover coverId={track.coverId} seed={track.id} size={44} rounded={8} />
+              <View style={{ flex: 1 }}>
+                <T numberOfLines={1} weight="bold" size={15}>{track.title}</T>
+                <T numberOfLines={1} color={colors.textDim} size={13}>{track.artist}</T>
+              </View>
+              {verdi > 0 && <T size={13} color={colors.textDim}>{Math.round(verdi * 100)} %</T>}
+              <ProgressRing value={verdi} size={26} />
+            </View>
+          ))}
+        </View>
+      )}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
+        {filtre.map(([id, label]) => id === 'smart' && !smart.length ? null : (
+          <Chip key={id} label={id === 'smart' ? label + ' · ' + smart.length : label} active={filter === id} onPress={() => filtrer(id)} />
+        ))}
+      </ScrollView>
+      <Pressable onPress={() => settLagring(!visLagring)} accessibilityRole="button" accessibilityState={{ expanded: visLagring }}
+        style={{ marginHorizontal: 16, minHeight: 44, flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+        <T style={{ flex: 1 }} size={14} weight="semibold">{visLagring ? 'Skjul lagring og innstillinger' : 'Lagring og innstillinger'}</T>
+        <T size={13} color={colors.textDim}>{formatBytes(u.bytes)} brukt</T>
+      </Pressable>
+      {visLagring && <OfflineStorage />}
       {u.failed ? (
         <Pressable onPress={() => off.retryFailed()} style={{ marginHorizontal: 16, alignSelf: 'flex-start', paddingHorizontal: 14, height: 32, borderRadius: 16, backgroundColor: colors.surface3, justifyContent: 'center' }} accessibilityRole="button">
           <T size={13} weight="bold">Prøv igjen</T>
@@ -40,7 +72,7 @@ export default function Downloads() {
                   <ProgressRing value={st?.progress ?? 0} size={14} done={done} />
                   <T weight="bold" size={13} numberOfLines={1} style={{ flex: 1 }}>{c.name}</T>
                 </View>
-                <T size={12} color={colors.textDim} numberOfLines={1}>{formatBytes(off.collectionBytes(c.kind, c.id))} · {c.kind === 'album' ? 'Album' : 'Spilleliste'}</T>
+                <T size={12} color={colors.textDim} numberOfLines={1}>{done ? formatBytes(off.collectionBytes(c.kind, c.id)) : `${st?.done} av ${st?.total}`} · {c.kind === 'album' ? 'Album' : 'Spilleliste'}</T>
               </Pressable>
             );
           })}
@@ -51,7 +83,7 @@ export default function Downloads() {
   return (
     <TrackListScreen
       loading={false}
-      seed="nedlastet"
+      seed={filter === 'alle' ? 'nedlastet' : 'nedlastet.' + filter}
       kicker="På telefonen"
       title="Nedlastet"
       subtitle="Spilles uten nett"
