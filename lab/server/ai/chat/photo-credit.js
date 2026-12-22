@@ -31,11 +31,19 @@ export function creditedPhotos(html, page, name) {
       image, url: page, title: 'Foto av ' + name, source: new URL(page).hostname.replace(/^www\./, '')
     });
   }
+  function addImage(a) {
+    // Behold bare varianter fra samme krediterte bilde.
+    const sizes = (a['data-srcset'] || a.srcset || '').split(',')
+      .map(v => v.trim().match(/^(\S+)\s+(\d+(?:\.\d+)?)[wx]$/))
+      .filter(Boolean).sort((a, b) => Number(b[2]) - Number(a[2]));
+    if (sizes.length) add(sizes[0][1]);
+    add(a['data-src'] || a.src);
+  }
   function scan(obj, depth = 0) {
     if (!obj || typeof obj !== 'object' || depth > 12) return;
     if (['ImageObject', 'Photograph'].includes(obj['@type'])) {
       const authors = [obj.creator, obj.author, obj.creditText].flat();
-      if (authors.some(a => credit(a?.name ?? a, name, true))) add(obj.contentUrl ?? obj.thumbnailUrl ?? obj.url);
+      if (authors.some(a => credit(a?.name ?? a, name, true))) add(obj.contentUrl ?? obj.url ?? obj.thumbnailUrl);
     }
     for (const val of Object.values(obj)) scan(val, depth + 1);
   }
@@ -46,11 +54,11 @@ export function creditedPhotos(html, page, name) {
       const imgs = DomUtils.getElementsByTagName('img', el, true, 2);
       const [caption, extra] = DomUtils.getElementsByTagName('figcaption', el, true).filter(c => DomUtils.textContent(c).trim());
       if (imgs.length === 1 && caption && !extra && credit(DomUtils.textContent(caption), name)) {
-        add(imgs[0].attribs['data-src'] || imgs[0].attribs.src);
+        addImage(imgs[0].attribs);
       }
     } else if (el.name === 'img') {
       const a = el.attribs;
-      if (credit(a['data-photographer'] ?? a['data-credit'], name, true) || credit(a.alt, name)) add(a['data-src'] || a.src);
+      if (credit(a['data-photographer'] ?? a['data-credit'], name, true) || credit(a.alt, name)) addImage(a);
     }
   }
   return [...hits.values()];

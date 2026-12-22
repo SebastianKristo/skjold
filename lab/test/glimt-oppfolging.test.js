@@ -678,10 +678,11 @@ test('Direkte bildeforespørsel velger hovedbildet og logo fra biblioteket', asy
   assert.equal(request.motif, 'slottet i Oslo');
   assert.equal(directImageIntent('Vis meg logoen til Rema 1000').logo, true);
   assert.equal(directImageIntent('Vis meg et bilde av Vedum og lenker til artiklene'), null);
-  const img = await findPublicImage('per', request, { fetcher: async url => {
+  const img = await findPublicImage('per', request, { load: async () => true, fetcher: async url => {
     assert.equal(new URL(url).searchParams.get('gsrsearch'), 'slottet i Oslo');
-    return Response.json({ query: { pages: [{ title: 'Det kongelige slott', fullurl: 'https://no.wikipedia.org/wiki/Det_kongelige_slott', pageimage: 'Slottet_i_Oslo.jpg', thumbnail: { source: 'https://upload.wikimedia.org/wikipedia/commons/slottet.jpg' } }] } });
+    return Response.json({ query: { pages: [{ title: 'Det kongelige slott', fullurl: 'https://no.wikipedia.org/wiki/Det_kongelige_slott', pageimage: 'Slottet_i_Oslo.jpg', original: { source: 'https://upload.wikimedia.org/full.jpg' }, thumbnail: { source: 'https://upload.wikimedia.org/wikipedia/commons/slottet.jpg' } }] } });
   } });
+  assert.equal(img.image, 'https://upload.wikimedia.org/full.jpg');
   assert.equal(img.title, 'Det kongelige slott');
   assert.equal(img.url, 'https://commons.wikimedia.org/wiki/File:Slottet_i_Oslo.jpg');
   assert.equal(await loadPublicImage({ image: 'https://127.0.0.1/secret' }), null);
@@ -759,7 +760,7 @@ test('World Press Photo knytter fotografen til bildet på samme priskort', async
   const hit = await findPublicImage('per', { photographer: true, motif: 'kari nordmann' }, { fetcher, load: async () => true });
   assert.equal(hit.title, 'Foto av Kari Nordmann');
   assert.equal(hit.url, 'https://www.worldpressphoto.org/collection/photo-contest/2018/b/1');
-  assert.equal(new URL(hit.image).pathname, '/getmedia/abc/b');
+  assert.equal(hit.image, 'https://www.worldpressphoto.org/getmedia/abc/b');
 });
 
 test('Nettsøk sjekker bildet på kildesiden og fortsetter når første fil er ødelagt', async () => {
@@ -846,4 +847,27 @@ test('Nettsøk prøver engelsk ved manglende norsk kreditering uten å lese samm
   assert.deepEqual(queries, ['"Foto: Ada Nord"', '"Photo by Ada Nord"']);
   assert.deepEqual(pages, ['https://avis.example/profil', 'https://news.example/article']);
   assert.equal(photo.image, 'https://news.example/photo.jpg');
+});
+
+test('Kreditert bilde velger største srcset og beholder src som reserve', async () => {
+  const { creditedPhotos } = await import('../server/ai/chat/photo-credit.js');
+  const hits = creditedPhotos('<figure><img src="/mini" srcset="/stor 2400w, /liten 480w"><figcaption>Foto: Ada Nord</figcaption></figure>', 'https://avis.example/', 'Ada Nord');
+  assert.deepEqual(hits.map(h => h.image), ['https://avis.example/stor', 'https://avis.example/mini']);
+});
+
+test('Openverse prøver originalen først og lagrer bare den fungerende varianten', async () => {
+  const { findPublicImage } = await import('../server/ai/chat/image-search.js');
+  for (const ok of [true, false]) {
+    const seen = [];
+    const hit = await findPublicImage('per', { motif: 'Ada Nord', photographer: true }, {
+      search: async () => ({ hits: [] }),
+      fetcher: async url => new URL(url).hostname === 'api.openverse.org'
+        ? Response.json({ results: [{ creator: 'Ada Nord', url: 'https://avis.example/full',
+          thumbnail: 'https://avis.example/mini', foreign_landing_url: 'https://avis.example/' }] })
+        : new Response(null, { status: 404 }),
+      load: async h => { seen.push(h.image); return ok || h.image.endsWith('/mini'); }
+    });
+    assert.deepEqual(seen, ok ? ['https://avis.example/full'] : ['https://avis.example/full', 'https://avis.example/mini']);
+    assert.equal(hit.image, seen.at(-1));
+  }
 });
