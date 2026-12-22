@@ -26,7 +26,7 @@ export function tjenesteRuter(app = rolle, flyttet = adresser) {
     }
     if (p === '/') return c.redirect('/'+app+'/');
     if (modul) return modul === app ? next() : c.notFound();
-    if (/^\/(assets|login|logout|app-auth|vendor|icons|sw\.js|starting\.html|manifest\.webmanifest|favicon\.ico|healthz|api\/(setup|auth|me|apps|ai|users|health|ready|config|logo|version|moduler|glimt|profiles|search-history))(\/|$)/.test(p)) return next();
+    if (/^\/(assets|login|logout|app-auth|vendor|icons|sw\.js|starting\.html|manifest\.webmanifest|favicon\.ico|healthz|api\/(setup|auth|state|ui|me|apps|ai|users|health|ready|config|logo|version|moduler|glimt|profiles|search-history))(\/|$)/.test(p)) return next();
     return c.notFound();
   };
 }

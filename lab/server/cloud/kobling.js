@@ -616,7 +616,18 @@ export async function endreInnstillinger(b = {}) {
 }
 
 /** OIDC-klienten til Skjoldlab (koblingen av Skjold-kontoen og «Logg inn med Skjold») med hemmeligheten åpnet, eller null. Aldri til frontend. */
+function egenInnlogging() {
+  const fil = (process.env.DATA_DIR || './data') + '/innlogging.json';
+  let o;
+  try { o = JSON.parse(readFileSync(fil, 'utf8')); }
+  catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+  if (o.rolle !== process.env.SKJOLD_APP || !o.clientId || !o.hemmelighet ||
+      !o.issuer.startsWith('https://') || new URL(o.issuer).origin !== o.issuer ||
+      !/^https?:/.test(o.origin) || new URL(o.origin).origin !== o.origin) throw Error('Ugyldig innloggingsoppsett');
+  return o;
+}
 export function oidcKlient() {
+  if (process.env.SKJOLD_APP) return egenInnlogging();
   const s = les(), k = kobling(s, 'lab');
   const o = k?.oidc;
   if (!o?.clientId) return null;
@@ -627,6 +638,10 @@ export function oidcKlient() {
 export async function registrerteKontoRedirects() { return (await info('lab')).redirect_uris?.filter((u) => u.endsWith(KONTO_CALLBACK)) ?? []; }
 /** Tilbake-adressene for «Logg inn med Skjold» slik de meldes nå (også når Skjold-adressen kommer i tillegg til PUBLIC_URL). */
 export async function registrerteInnloggingRedirects() {
+  if (process.env.SKJOLD_APP) {
+    const o = egenInnlogging();
+    return o ? [o.origin + INNLOGGING_CALLBACK] : [];
+  }
   const r = (await info('lab')).redirect_uris ?? [];
   return r.filter((u) => u.endsWith(INNLOGGING_CALLBACK));
 }
