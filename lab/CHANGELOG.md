@@ -2,6 +2,10 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.70] – 22.12.2026 · Chat og innlogging i Skjold Lab
+- Chat er tilbake i menyen og på den opprinnelige adressen i Lab med separat Kalender og Finans.
+- På iPhone, iPad og Android bekrefter du innloggingen hos Skjold Cloud. Lab ber ikke om en ekstra kode.
+
 ## [5.10.69] – 22.12.2026 · Kalender
 - Nye widgeter for iPhone og iPad med dato, vær, avtaler og direktevalg av dag.
 - Velg Pixel eller Galaxy på Android. På en bred Fold vises måneden og dagsplanen ved siden av hverandre.

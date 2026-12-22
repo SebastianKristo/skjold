@@ -1165,9 +1165,7 @@ private fun PaperSettings(vm: AppViewModel, navBottom: Dp) {
         item {
             PCard {
                 PRow(vm.displayName.ifBlank { "Konto" }, (vm.me?.role ?: vm.account?.role ?: "").ifBlank { "Konto" }, "Kontoer ›", serif = false) { vm.menuOpen = true }
-                // Prompt 40: oppsettet skjer i appen (ui/Ui40.kt TwoFa40Screen), ikke i nettleseren.
-                PRow("Totrinnsbekreftelse", if (vm.me?.totp == true) "På · autentiseringsapp" else "Av · sett opp i appen på 1 minutt", if (vm.me?.totp == true) "Endre ›" else "Sett opp ›",
-                    if (vm.me?.totp == true) p.pos else p.lab, serif = false, top = true) { vm.openTf40() }
+                PRow("Skjold Cloud", "Innlogging og totrinnsbekreftelse", "›", serif = false, top = true) { vm.settingsPage = "security"; vm.openFromMer(Screen.Settings) }
                 PRow("Haptisk tilbakemelding", "Ved trykk og skann", "›", serif = false, top = true) { vm.settingsPage = "haptics"; vm.openFromMer(Screen.Settings) }
                 PRow("Alle innstillinger", "Sikkerhet, skanning, varsler, server og data", "›", serif = false, top = true) { vm.settingsPage = null; vm.openFromMer(Screen.Settings) }
             }

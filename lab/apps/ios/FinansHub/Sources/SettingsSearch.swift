@@ -62,11 +62,9 @@ final class Set24Model {
         add("konto.bilde", "Profilbilde", "Vises i menyer og hilsener", "Kontoer og brukere", "innst-konto")
         // Fase 6 (Q12): én side for konto og sikkerhet.
         add("kontosik", "Konto og sikkerhet", "Profil, server, kontoer, 2FA, Face ID og økter", "Innstillinger", "innst-kontosik")
-        add("sik", "Sikkerhet", "2FA, Face ID og pålitelige enheter", "Konto og sikkerhet", "innst-sik")
-        add("sik.2fa", "Totrinnsbekreftelse", "Autentiseringsapp", "Sikkerhet", "innst-sik")
+        add("sik", "Sikkerhet", "Skjold Cloud og Face ID", "Konto og sikkerhet", "innst-sik")
+        add("sik.2fa", "Totrinnsbekreftelse", "Skjold Cloud", "Sikkerhet", "innst-sik")
         add("sik.face", "Face ID", "Lås opp appen", "Sikkerhet", "innst-sik")
-        add("sik.okter", "Aktive økter", "Enheter som er logget inn", "Sikkerhet", "innst-sik")
-        add("sik.nye51", "Nye enheter", "Godkjenn innlogging på en ny enhet", "Sikkerhet", "innst-sik") // prompt 51
         add("api", "API-tokens", "Snarveier og integrasjoner", "Konto", "innst-api")
         add("ai", "AI og tolkning", "Gemini · Groq · Roboflow · Ollama · tidsgrenser", "Økonomi", "innst-ai")
         add("kat", "Kategorier og budsjett", "Farger og budsjett per måned", "Økonomi", "innst-kat")

@@ -37,30 +37,10 @@ private struct GateHeader: View {
     }
 }
 
-/// Understreket felt: etikett i mono-aksent og verdien i Newsreader.
-private struct GateField<F: View>: View {
-    @Environment(\.paper) private var p
-    let label: String
-    @ViewBuilder let field: () -> F
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            PLabel(text: label)
-            field().font(PF.serif(19)).foregroundStyle(p.ink).frame(height: 34)
-            Rectangle().fill(p.ink.opacity(0.35)).frame(height: 1)
-        }
-    }
-}
-
-/// Innlogging i Papir: Server, Brukernavn og Passord, så sekssifret kode når kontoen har totrinn.
+/// Innlogging og bekreftelse skjer hos Skjold Cloud.
 struct PaperLoginView: View {
     @Environment(Store.self) private var store
     @Environment(\.scenePhase) private var phase
-    @State private var server = ""
-    @State private var username = ""
-    @State private var password = ""
-    @State private var code = ""
-    @State private var trust = true
-
     var body: some View {
         let p = PaperPalette.of(store.paperMode, system: paperSystemScheme(phase))
         GeometryReader { vindu in
@@ -69,14 +49,18 @@ struct PaperLoginView: View {
             ScrollView {
                 oppsett {
                     VStack(alignment: .leading, spacing: 0) {
-                        GateHeader(kicker: store.pending != nil ? "\(AppMeta.shared.name) · \(host)" : "\(AppMeta.shared.name) · \(host.isEmpty ? "logg inn" : host)",
-                                   title: Sec51Model.shared.wait != nil ? "Ny\nenhet" : store.pending != nil ? "Totrinns-\nbekreftelse" : store.addingAccount ? "Legg til\nkonto" : "Hei,\nvelkommen hjem", innlogging: true)
+                        GateHeader(kicker: AppMeta.shared.name,
+                                   title: store.addingAccount ? "Legg til\nkonto" : "Hei,\nvelkommen hjem", innlogging: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     VStack(alignment: .leading, spacing: 0) {
                         VStack(alignment: .leading, spacing: 18) {
-                            // Prompt 51 (SEC51): «Venter på godkjenning» når innloggingen fra en ny enhet må godkjennes (DeviceApproval.swift).
-                            if Sec51Model.shared.wait != nil { Sec51WaitView() } else if let pd = store.pending { twoFactor(pd, p) } else { form(p) }
+                            SkjoldLabInnloggingKnapp()
+                            Login89ServerLine()
+                            if store.addingAccount {
+                                PLineButton(title: "Avbryt", height: 48, full: true) { store.addingAccount = false }
+                            }
+                            Onboard51Button()
                         }
                         .padding(.horizontal, 26).padding(.top, 26).padding(.bottom, 40)
                         .frame(maxWidth: 520)
@@ -98,82 +82,13 @@ struct PaperLoginView: View {
         .environment(\.colorScheme, p.dark ? .dark : .light)
         // Prompt 89: tannhjulet øverst til høyre åpner arket «Server» (LoginServerGear.swift).
         .overlay(alignment: .topTrailing) {
-            if store.pending == nil && Sec51Model.shared.wait == nil {
-                HStack { FjordDemoMeny(hub: true); Login89Gear() }.padding(.trailing, 12).padding(.top, 4)
-            }
-        }
-        .onAppear {
-            if !store.addingAccount { server = store.server }
-            SkjoldLabInnlogging.shared.sjekk(store)
+            HStack { FjordDemoMeny(hub: true); Login89Gear() }.padding(.trailing, 12).padding(.top, 4)
         }
         .server41Host(p)
         .login89Host(p)
-        .qr46Host(p, store)
         .onboard51Host(p)
     }
 
-    private var host: String {
-        let s = store.pending?.server ?? server
-        return s.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "")
-    }
-
-    @ViewBuilder private func form(_ p: PaperPalette) -> some View {
-        // Prompt 41: ingen SERVER-felt. Adressen er kjent (standard, sist brukt eller lært fra serveren), ServerLogin.swift.
-        // «Logg inn med Skjold» øverst når serveren støtter det (SkjoldInnloggingLab.swift); ellers vises ingenting.
-        SkjoldLabInnloggingKnapp()
-        GateField(label: "Brukernavn") {
-            TextField("Brukernavn", text: $username).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
-        }
-        GateField(label: "Passord") {
-            SecureField("Passord", text: $password).textContentType(.password).submitLabel(.go).onSubmit(submit)
-        }
-        if Server41.shared.unreachable {
-            Server41LoginError(retry: submit)
-        }
-        PInkButton(title: store.busy || Server41.shared.probing ? "Logger inn …" : "Logg inn", height: 54, full: true, login: true, act: submit)
-            .disabled(username.isEmpty || password.isEmpty || store.busy || Server41.shared.probing)
-            .opacity(username.isEmpty || password.isEmpty ? 0.5 : 1)
-        // Prompt 89: valgt server i liten grå tekst under knappen (trykk = arket «Server», som tannhjulet).
-        Login89ServerLine()
-        if store.addingAccount {
-            PLineButton(title: "Avbryt", height: 48, full: true) { store.addingAccount = false }
-        }
-        // Prompt 46: QR-innlogging – en innlogget mobil skanner koden og godkjenner med Face ID (QrLoginSignIn.swift).
-        Qr46LoginButton()
-        // Prompt 51 (IOSFEAT51): ny i familien – skann invitasjons-QR-en (OnboardingInvite.swift).
-        Onboard51Button()
-        Text("Nye brukere opprettes av admin i Skjoldlab → Innstillinger → Konto og sikkerhet.").font(PF.ui(12.5)).foregroundStyle(p.mut)
-    }
-
-    @ViewBuilder private func twoFactor(_ pd: PendingLogin, _ p: PaperPalette) -> some View {
-        Text("Skriv inn den sekssifrede koden fra autentiseringsappen for \(pd.username.isEmpty ? "kontoen" : pd.username).").font(PF.ui(14)).foregroundStyle(p.mut)
-        GateField(label: "Kode") {
-            TextField("000000", text: $code).keyboardType(.numberPad).textContentType(.oneTimeCode)
-                .font(PF.mono(24, bold: false))
-                .onChange(of: code) { _, v in
-                    let d = String(v.filter(\.isNumber).prefix(6))
-                    if d != v { code = d }
-                }
-        }
-        Button { trust.toggle() } label: {
-            HStack(spacing: 10) {
-                Image(systemName: trust ? "checkmark.square.fill" : "square").foregroundStyle(trust ? p.ink : p.mut)
-                Text("Husk denne enheten i 30 dager").font(PF.ui(14)).foregroundStyle(p.ink)
-                Spacer()
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        PInkButton(title: store.busy ? "Bekrefter …" : "Bekreft", height: 54, full: true, login: true) {
-            store.login(server: pd.server, username: pd.username, password: pd.password, code: code, trust: trust)
-        }
-        .disabled(code.count < 6 || store.busy)
-        .opacity(code.count < 6 ? 0.5 : 1)
-        PLineButton(title: "← Tilbake", height: 44) { store.cancelTotp(); code = "" }
-        Text("Har du mistet telefonen, kan du bruke en gjenopprettingskode.").font(PF.ui(12.5)).foregroundStyle(p.mut)
-    }
-
-    private func submit() { store.login41(username: username, password: password) }
 }
 
 /// Første gang etter innlogging: 1) design, 2) bakgrunn på Hjem, 3) varsler og tilgang. Alt kan endres senere.

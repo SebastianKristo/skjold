@@ -311,23 +311,14 @@ private struct SecurityPage: View {
                 }
             }
             Card { Switch(label: "Skjul beløp i appveksleren", sub: "Uskarpt bilde i oversikten over åpne apper", on: $s.hideSwitcher, icon: "eye.slash") }
-            SectionLabel(text: "Tofaktor (2FA)")
-            // Prompt 40: hele oppsettet skjer i appen (TwoFactorSetup.swift), aldri i Safari.
-            Card { Tfa40Row() }
-            Note(text: "Bruk Passord-appen (iOS 17+), 1Password, Aegis eller Google Authenticator på denne telefonen. Du får reservekoder til slutt.")
-            SectionLabel(text: "Pålitelige enheter")
+            SectionLabel(text: "Skjold Cloud")
             Card {
-                Row(label: "Denne enheten", value: UIDevice.current.name, icon: "laptopcomputer.and.iphone")
-                Sep()
-                link("Administrer i Skjoldlab") { if let u = URL(string: store.base + "/") { openURL(u) } }
+                link("Administrer Skjold-kontoen") {
+                    if let u = URL(string: store.base + "/api/auth/skjold/konto") { openURL(u) }
+                }
             }
-            Note(text: "Appen bruker et eget token. Fra internett kreves alltid passord, og 2FA hvis det er på.")
-            // Prompt 51 (SEC51): innlogginger fra nye enheter godkjennes her med Face ID (DeviceApproval.swift).
-            SectionLabel(text: "Nye enheter")
-            Card { Sec51ApprovalsCard() }
-            Note(text: "En ny enhet som logger inn fra internett får ikke tilgang før den er godkjent fra en enhet som allerede er logget inn, eller av en administrator.")
+            Note(text: "Du styrer innlogging og totrinnsbekreftelse i Skjold Cloud.")
         }
-        .tfa40Host()
     }
 }
 

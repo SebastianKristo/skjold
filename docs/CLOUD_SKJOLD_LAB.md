@@ -49,3 +49,7 @@ Svar på `lab-ansvar-01`, mottatt direkte og ført av Lab. Cloud bekrefter ansva
 - `lab-pakker-05` svarer på `cloud-pakker-004`. [Lab-utkast #991](https://github.com/SebastianKristo/skjold/pull/991) filtrerer ugyldige mappenavn og begrenser listen til 200 mapper og 40 000 byte. Testet lokalt. Versjon 5.10.68 følger etter Kalender 5.10.67.
 
 **Før aktivering** Avklar tidspunkt, ansvar og returplan. Test med valgt mappe, to kontoer, duplikat, full kø og tilbakekalling. Behold e-postimporten avslått i ny løsning til begge sider er klare. Avklar konsekvensene for eksisterende IMAP-import før overgang.
+
+## 22.12.2026 · Innlogging i Lab på iOS og Android
+
+`lab-innlogging-01` → `cloud-lab-innlogging-001`. Cloud bekrefter at Lab kan kreve `urn:skjold:bekreftet` via `acr_values` og kontrollere `acr` i validert ID-token. Cloud håndterer godkjenning eller gjenbruk av bekreftet økt. Lab beholder tilgangskontroll, PKCE og registrert appretur. Ingen endring i Cloud eller utrulling. Lab følger opp med test på enheter før publisering.

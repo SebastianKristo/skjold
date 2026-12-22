@@ -3,7 +3,8 @@
 //   - Bare en Skjold-konto som allerede er koblet til en Skjoldlab-bruker (server/cloud/konto.js, `sub` per bruker) kan logge inn.
 //     En ukjent konto avvises med en forklaring om å koble den under Innstillinger.
 //   - Selvstendige apper over HTTPS krever signert bekreftelse fra Cloud.
-//   - I Lab fra internett kreves alltid Skjoldlab-tofaktor i tillegg (samme 2FA-steg som passordinnloggingen: billett 5 min, 5 forsøk).
+//   - Lab-appen på iOS og Android krever signert bekreftelse fra Cloud både hjemme og ute. Ingen ekstra Lab-kode.
+//   - I Lab på web fra internett kreves alltid Skjoldlab-tofaktor i tillegg (samme 2FA-steg som passordinnloggingen: billett 5 min, 5 forsøk).
 //     Har brukeren ikke tofaktor, avvises innloggingen fra internett med en forklaring.
 //   - Hjemme (lokal klientadresse fra tilkoblingen eller CF-Connecting-IP, aldri X-Forwarded-For) gjelder reglene fra passordinnloggingen:
 //     tofaktor når det er på. En pålitelig enhet (gyldig enhetscookie for samme bruker, ikke låst, lokal adresse) hopper over tofaktor,
@@ -47,6 +48,7 @@ const likt = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(Strin
 /** Feiltekstene brukerne ser (web via /status, appene som error_description). */
 export const FEIL = {
   ukjent: 'Denne Skjold-kontoen er ikke koblet til en bruker her. Logg inn med passord og koble den under Innstillinger.',
+  cloudBekreftelse: 'Skjold Cloud må bekrefte innloggingen. Prøv igjen med passkey eller QR-kode.',
   tofaktor: 'Fra internett krever «Logg inn med Skjold» at tofaktor er på for brukeren. Logg inn hjemme, eller logg inn med passord og slå på tofaktor under Innstillinger → Konto og sikkerhet.',
   avbrutt: 'Innloggingen ble avbrutt i Skjold Cloud. Ingenting er endret.',
   utlopt: 'Innloggingen tok for lang tid. Prøv igjen.',
@@ -163,6 +165,12 @@ export async function cloudProfilbilde(c, user) {
   } catch { return c.body(null,502,NS); }
 }
 
+skjoldInnloggingApi.get('/konto', (c) => {
+  const issuer = oidcKlient()?.issuer;
+  if (!issuer?.startsWith('https://')) return side(c, 503, 'Skjold Cloud', 'Serveren mangler en sikker Cloud-tilkobling.');
+  return c.redirect(new URL('/konto/', issuer).href, 302);
+});
+
 skjoldInnloggingApi.get('/start', async (c) => {
   const q = c.req.query();
   const app = q.client ? skjoldAppForesporsel(q) : null;
@@ -180,7 +188,7 @@ skjoldInnloggingApi.get('/start', async (c) => {
   const d = await endepunkter(o.issuer);
   const qs = new URLSearchParams({ response_type: 'code', client_id: o.clientId, redirect_uri: redirect, scope: 'openid profile email', state, nonce,
     code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' });
-  if (process.env.SKJOLD_APP && redirect.startsWith('https://')) qs.set('acr_values','urn:skjold:bekreftet');
+  if (app?.client === 'skjoldlab' || (process.env.SKJOLD_APP && redirect.startsWith('https://'))) qs.set('acr_values','urn:skjold:bekreftet');
   if (['passkey','qr','passord','reset'].includes(q.metode)) qs.set('login_hint', q.metode);
   return c.redirect(`${d.authorization_endpoint}?${qs}`, 302);
 });
@@ -219,14 +227,19 @@ skjoldInnloggingApi.get('/callback', async (c) => {
     console.info('[skjold-innlogging] en Skjold-konto som ikke er koblet til en bruker prøvde å logge inn');
     return avslutt(c, nokkel, ef, 'ukjent');
   }
+  const labApp = ef.app?.client === 'skjoldlab';
+  if (labApp && claims.acr !== 'urn:skjold:bekreftet') {
+    loginFailed(ip);
+    return avslutt(c, nokkel, ef, 'cloudBekreftelse');
+  }
   const lokal = isLan(trustIp(c) || '');
   const tofaktorPa = !!userInfo(user).totp;
   const paalitelig = lokal && trustedDeviceFor(c, user);
   const ekstern = process.env.SKJOLD_APP && f.redirect.startsWith('https://');
-  const bekreftet = ekstern && claims.acr === 'urn:skjold:bekreftet';
+  const bekreftet = (labApp || ekstern) && claims.acr === 'urn:skjold:bekreftet';
   if ((ekstern && !bekreftet) || (!lokal && !tofaktorPa && !bekreftet)) { loginFailed(ip); return avslutt(c, nokkel, ef, 'tofaktor'); }
   loginSucceeded(ip);
-  if (tofaktorPa && !paalitelig) {
+  if (!labApp && tofaktorPa && !paalitelig) {
     // Samme 2FA-steg som passordinnloggingen: billett i hl_pre (5 min, 5 forsøk), fullføres med POST /api/auth/totp på /login.
     const ticket = createTicket(user, !ef.app, { via: 'skjold' });
     setCookie(c, 'hl_pre', ticket, { httpOnly: true, secure: cookieSecure(c), sameSite: 'Strict', path: '/api/auth', maxAge: 300 });
