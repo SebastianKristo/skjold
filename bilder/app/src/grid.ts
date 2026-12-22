@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { useSyncExternalStore } from 'react';
 import { getJson, setJson } from './storage';
 import { WIDE } from './theme';
@@ -10,9 +11,9 @@ export const MAX_LEVEL = 5;
 const WIDE_SIZES = [300, 230, 180, 140, 112, 90];
 const KEY = 'bilder.grid';
 
-let level = 2;
+let level = Platform.OS === 'web' ? 0 : 2;
 const ls = new Set<() => void>();
-getJson<number>(KEY, 2).then((v) => { if (typeof v === 'number') { level = Math.max(0, Math.min(MAX_LEVEL, v)); ls.forEach((l) => l()); } });
+getJson<number>(KEY, level).then((v) => { if (typeof v === 'number') { level = Math.max(0, Math.min(MAX_LEVEL, v)); ls.forEach((l) => l()); } });
 
 export function setGridLevel(next: number) {
   const v = Math.max(0, Math.min(MAX_LEVEL, next));

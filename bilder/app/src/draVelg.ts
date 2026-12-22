@@ -10,7 +10,7 @@ export interface TreffRad {
   /** Høyden på dagsoverskriften øverst i raden (0 uten). */
   topp: number;
   /** Dagene (eller delene) på raden: hvor de starter (x) og bildene i dem, fra venstre. */
-  deler: { x: number; ids: string[] }[];
+  deler: { x: number; bredde?: number; ids: string[] }[];
 }
 
 /**
@@ -31,7 +31,7 @@ export function treffVed(rader: readonly TreffRad[], x: number, y: number, rute:
   let d = 0;
   for (let k = 0; k < r.deler.length; k++) {
     const del = r.deler[k];
-    const slutt = del.x + del.ids.length * rute;
+    const slutt = del.x + (del.bredde ?? del.ids.length * rute);
     if (x < slutt) {
       // I mellomrommet før denne delen: velg den som er nærmest.
       if (k > 0 && x < del.x) {

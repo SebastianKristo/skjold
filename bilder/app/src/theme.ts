@@ -1,6 +1,10 @@
 import { Platform } from 'react-native';
 
-// Skjold-paletten. Mørk modus er standard (og foreløpig den eneste).
+// Nettleseren husker temaet på denne enheten. Native bruker fortsatt mørk palett.
+export const lystWeb = (() => {
+  try { return Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage.getItem('bilder.tema') === 'lys'; }
+  catch { return false; }
+})();
 export const colors = {
   bg: Platform.OS === 'web' || Platform.OS === 'ios' && !Platform.isPad ? '#131314' : '#1d1d1e',
   bgDeep: '#070708',
@@ -39,6 +43,13 @@ export const colors = {
   ok: '#7fc98f',
   danger: '#e7735f',
   overlay: 'rgba(7,7,8,0.72)',
+  ...(lystWeb ? {
+    teal: '#c9e9e3', slate: '#e3e6ef', indigo: '#e1e5ff',
+    bg: '#fffbfa', card: '#f1e4e0', card2: '#e9d9d5', card3: '#e1d0cc',
+    line: '#d9c3bd', lineStrong: '#ad9690', text: '#2a1e1d', dim: '#685552', faint: '#756461',
+    accent: '#a44028', accentLight: '#9a3923', silver: '#685552', mint: '#176859', blue: '#225192',
+    gold: '#845400', violet: '#574195', ok: '#136754', danger: '#a42924',
+  } : {}),
 };
 
 export const fonts = {

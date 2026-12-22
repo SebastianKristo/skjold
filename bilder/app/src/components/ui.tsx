@@ -1,11 +1,11 @@
 import { toggleFeedback } from '../haptikk';
 import { useFarger } from '../Palett';
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Switch, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
+import { Platform, ActivityIndicator, ScrollView, StyleSheet, Switch, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import { Pressable } from './Trykk';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, fonts, radius, space } from '../theme';
+import { lystWeb, colors, fonts, radius, space } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { useBottomInset, useFold, useMarg, useSidebarLayout } from './layout';
 import { GlassGruppe, GlassTrykk, hasLiquidGlass } from './Glass';
@@ -62,7 +62,7 @@ export function Button({ title, onPress, variant = 'primary', icon, disabled, lo
   const colors = useFarger();
   const off = disabled && variant === 'primary';
   const bg = off ? colors.card3 : variant === 'primary' ? colors.accent : variant === 'secondary' ? colors.card3 : variant === 'danger' ? 'rgba(231,115,95,0.14)' : 'transparent';
-  const fg = off ? colors.dim : variant === 'primary' ? colors.bgDeep : variant === 'danger' ? colors.danger : colors.text;
+  const fg = off ? colors.dim : variant === 'primary' ? (lystWeb ? '#fff' : colors.bgDeep) : variant === 'danger' ? colors.danger : colors.text;
   return (
     <Pressable
       onPress={onPress}
@@ -193,6 +193,10 @@ export function Header({ title, fane, sentrert, kicker, back, right, large = tru
   const toppfelt = useToppfeltAktiv();
   useToppfelt(toppfelt ? { tittel: title, undertittel: kicker, ekstra: right ?? undefined } : null);
   if (toppfelt) return null;
+  if (Platform.OS === 'web' && sidebar) return <div className="m3 webTittel">
+    {back && <button title="Tilbake" aria-label="Tilbake" onClick={typeof back === 'function' ? back : () => router.canGoBack() ? router.back() : router.replace('/')}><i>chevron_left</i></button>}
+    <div style={{flex:1,minWidth:0}}>{kicker && <small>{kicker}</small>}<h1>{title}</h1></div>{right}
+  </div>;
   // iOS 26: tilbake og knappene til høyre er runde knapper i ekte glass. Knappene til høyre står i én glassgruppe,
   // så de smelter sammen som i systemets navigasjonslinje.
   const glass = hasLiquidGlass;

@@ -9,7 +9,10 @@ import Animated, { runOnJS, FadeOut, useAnimatedRef, useAnimatedScrollHandler, u
 import { Pressable } from './Trykk';
 import { router } from 'expo-router';
 import { bucketLabel, dayKey, dayLabel, monthHeading } from '../format';
-import { setGridLevel, useColumns, type Rutenettvalg } from '../grid';
+import { webMarg, webKolonner, webRader } from '../webRader';
+import { api } from '../api';
+import { duration } from '../format';
+import { setGridLevel, useGridLevel, useColumns, type Rutenettvalg } from '../grid';
 import { grupperBilder, gruppeNokkel, periodeEtikett, radplan, velgUtvalgte, type Utforming } from '../utforming';
 import { Glass } from './Glass';
 import { select, setViewerList, settHeroKilde, useAlleValgt, useErValgt, useVelgModus, type HeroRect } from '../store';
@@ -54,7 +57,8 @@ export interface GridBucket {
 // `periode` er teksten i datopillen øverst på nettbrett («1.–7. des. 2025») når raden står øverst.
 type Row =
   | { kind: 'top'; key: string; h: number; periode?: string }
-  | { kind: 'month'; key: string; bucket: string; h: number; periode?: string }
+  | { kind: 'web'; key:string; h:number; periode:string; gap:number; rad: ReturnType<typeof webRader<Asset>>[number] }
+  | { kind: 'month'; antall?:number; bilder?:Asset[]; key: string; bucket: string; h: number; periode?: string }
   | { kind: 'line'; key: string; segments: Segment[]; header: boolean; h: number; periode?: string }
   | { kind: 'assets'; key: string; assets: Asset[]; h: number; periode?: string }
   /** Nettbrett med «Utvalgte bilder»: en stor rute (2 × 2) og to rader med små ved siden av. */
@@ -88,7 +92,16 @@ function treffRader(f: { rows: Row[]; offsets: number[]; marg: number; width: nu
   const rader: TreffRad[] = [];
   for (let i = forsteRad(f.offsets, fra); i < f.rows.length && f.offsets[i] <= til; i++) {
     const r = f.rows[i];
-    if (r.kind === 'line') {
+    if (r.kind === 'web') {
+      let x = f.marg;
+      const deler = r.rad.bilder.map((a,k) => {
+        const bredde = r.rad.bredder[k] + r.gap;
+        const del = {x, bredde, ids:[a.id]};
+        x += bredde;
+        return del;
+      });
+      rader.push({y:f.offsets[i], h:r.h, topp:0, deler});
+    } else if (r.kind === 'line') {
       let x = f.marg;
       const deler = r.segments.map((g) => { const d = { x, ids: g.ids }; x += g.assets.length * f.cell + SEG_GAP; return d; });
       rader.push({ y: f.offsets[i], h: r.h, topp: r.header ? DAY_H : 0, deler });
@@ -176,17 +189,24 @@ export function PhotoGrid({ kolonner, treffTekst, toppTrykk, panel, buckets, las
   // iPad: tett rutenett med årsskrubberen og datopillen over.
   // På brede webskjermer: årsfeltet står fast til høyre, og rutenettet får resten av bredden.
   const mobil = Platform.OS !== 'web' || androidOppsett;
-  const rail = !mobil && scroller && buckets.length > 1 && outerWidth >= WIDE;
+  const web = !mobil;
+  const rail = web && scroller;
+  const side = webMarg(win.width);
+  const felt = web ? (win.width <= 700 ? 38 : 62) - side : RAIL_W;
+  const gap = win.width <= 700 ? 3 : 5;
+  const manedH = (win.width <= 700 ? 91 : Math.round(Math.max(29, Math.min(40, win.width * .0235)) * 1.2) + 62);
   const nettbrett = ipadOppsettMulig && outerWidth >= WIDE;
   const fastFelt = rail && !nettbrett;
   // iPad: rutenettet står med samme marg som tittelen, minnene og overskriftene (oppsett.marg), ikke kant til kant.
   // Årsskrubberen ligger da i margen til høyre og dekker ikke bildene. Telefon, web og Android: som før.
-  const marg = nettbrett ? oppsett.marg : 0;
+  const marg = web ? side : nettbrett ? oppsett.marg : 0;
   // Overskriftene (måned, dag/uke): samme linje som rutenettet på iPad, ellers margen på telefon og web.
   const tekstMarg = nettbrett ? 0 : oppsett.margSmal;
-  const width = (fastFelt ? outerWidth - RAIL_W : outerWidth) - 2 * marg;
+  const width = Math.max(20, outerWidth - (fastFelt ? felt : 0) - 2 * marg);
   const standard = useColumns(width);
-  const cols = kolonner ?? standard;
+  const niva = useGridLevel();
+  const cols = kolonner ?? (web ? webKolonner(outerWidth, niva) : standard);
+  const flyt = cols >= 4 && niva === 0;
   const cell = width / cols;
   const bunn = useBottomInset();
   const velgModus = useVelgModus();
@@ -209,7 +229,7 @@ export function PhotoGrid({ kolonner, treffTekst, toppTrykk, panel, buckets, las
   // En måned beholder samme liste med bilder til den oppdateres. Gjenbruk radene
   // mens andre måneder lastes, og slipp dem automatisk ved konto- eller filterbytte.
   const radlager = useMemo(() => new WeakMap<Asset[], { key: string; rows: Row[]; h: number }>(),
-    [cols, cell, width, groupByDay, utforming, visDatoer, utvalgte]);
+    [cols, cell, width, groupByDay, utforming, visDatoer, utvalgte, web, gap, flyt]);
   const { rows, offsets, total, marks } = useMemo(() => {
     const rows: Row[] = [];
     if (harTopp) rows.push({ kind: 'top', key: 'top', h: topHeight });
@@ -219,7 +239,11 @@ export function PhotoGrid({ kolonner, treffTekst, toppTrykk, panel, buckets, las
     for (const b of buckets) {
       marks.push({ key: b.key, y, label: bucketLabel(b.key), year: b.key.slice(0, 4) });
       const mndPeriode = periodeEtikett(b.key, 'maned');
-      if (showMonths && visDatoer) { rows.push({ kind: 'month', key: `m${b.key}`, bucket: b.key, h: MONTH_H, periode: mndPeriode }); y += MONTH_H; }
+      if (showMonths && visDatoer) {
+        const h = web ? manedH + (b === buckets[0] ? 0 : 32) : MONTH_H;
+        rows.push({ kind:'month', key:`m${b.key}`, bucket:b.key, h, periode:mndPeriode, antall:b.count, bilder:b.assets });
+        y += h;
+      }
       const perDag = groupByDay && visDatoer && utforming !== 'maned';
       if (!b.assets) {
         // Anslag: rader med bilder pluss noen dagsoverskrifter.
@@ -240,7 +264,13 @@ export function PhotoGrid({ kolonner, treffTekst, toppTrykk, panel, buckets, las
         continue;
       }
       const startRad = rows.length, startY = y;
-      if (groupByDay) {
+      if (web) {
+        for (const rad of webRader(b.assets, cols, width, gap, flyt)) {
+          const h = rad.h + (rad.slutt ? 0 : gap);
+          rows.push({kind:'web', key:'w'+rad.bilder[0].id, rad, h, gap, periode:mndPeriode});
+          y += h;
+        }
+      } else if (groupByDay) {
         // Gruppene: dag (som før), uke eller måned på nettbrett. Uten datoer er hele måneden én gruppe.
         const groups = perDag
           ? grupperBilder(b.assets, utforming, (k) => (utforming === 'dag' ? dayLabel(k) : periodeEtikett(k, utforming)))
@@ -294,7 +324,7 @@ export function PhotoGrid({ kolonner, treffTekst, toppTrykk, panel, buckets, las
     let acc = 0;
     for (const r of rows) { offsets.push(acc); acc += r.h; }
     return { rows, offsets, total: y, marks };
-  }, [radlager, buckets, cols, cell, width, height, harTopp, topHeight, groupByDay, showMonths, bottom, utforming, visDatoer, utvalgte]);
+  }, [manedH, web, gap, flyt, radlager, buckets, cols, cell, width, height, harTopp, topHeight, groupByDay, showMonths, bottom, utforming, visDatoer, utvalgte]);
 
   const allLoaded = useMemo(() => buckets.flatMap((b) => b.assets ?? []), [buckets]);
 
@@ -383,7 +413,15 @@ export function PhotoGrid({ kolonner, treffTekst, toppTrykk, panel, buckets, las
     switch (item.kind) {
       case 'top':
         return <View style={{ height: panel ? undefined : item.h, backgroundColor: colors.bg }}>{top}</View>;
+      case 'web':
+        return <div className="m3" style={{height:item.h, paddingInline:marg}}>
+          <div className="grid" style={{display:'flex', height:item.rad.h, width,
+            borderRadius:(item.rad.start ? '22px 22px' : '6px 6px') + (item.rad.slutt ? ' 22px 22px' : ' 6px 6px')}}>
+            {item.rad.bilder.map((a,i) => <WebRute key={a.id} a={a} w={item.rad.bredder[i]} open={open} />)}
+          </div>
+        </div>;
       case 'month':
+        if (web) return <WebManed rad={item} treff={item.bucket === forsteManed ? treffTekst : undefined} />;
         return (
           <View style={[s.month, s.row, treffTekst && { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingTop: 14 }, { height: item.h, paddingHorizontal: marg + tekstMarg }]}>
             <T weight="bold" size={treffTekst ? 21 : 26} style={{ letterSpacing: -0.6 }} accessibilityRole="header">{monthHeading(item.bucket)}</T>
@@ -451,7 +489,7 @@ export function PhotoGrid({ kolonner, treffTekst, toppTrykk, panel, buckets, las
       default:
         return <View style={[s.row, { height: item.h }]} />;
     }
-  }, [treffTekst, forsteManed, top, panel, cell, cols, open, width, height, groupByDay, marg, tekstMarg, nettbrett]);
+  }, [web, treffTekst, forsteManed, top, panel, cell, cols, open, width, height, groupByDay, marg, tekstMarg, nettbrett]);
 
   const getItemLayout = useCallback(
     (_: unknown, i: number) => ({ length: rows[i]?.h ?? 0, offset: offsets[i] ?? 0, index: i }),
@@ -644,7 +682,7 @@ export function PhotoGrid({ kolonner, treffTekst, toppTrykk, panel, buckets, las
       list.current?.scrollToOffset({ offset: y, animated: false });
     }
   }, []);
-  const visSpor = scroller && buckets.length > 1 && (rail || total > height * 1.5);
+  const visSpor = scroller && (buckets.length > 1 || (web && buckets.length === 1 && total > height)) && (rail || total > height * 1.5);
   // Ved rotasjon kan feltet forsvinne før systemet sender siste berøringshendelse.
   useLayoutEffect(() => {
     if (mobil && !visSpor) {
@@ -672,7 +710,7 @@ export function PhotoGrid({ kolonner, treffTekst, toppTrykk, panel, buckets, las
     <Animated.FlatList
       bounces={Platform.OS === 'ios' ? true : undefined}
       overScrollMode={panel ? 'never' : undefined}
-      style={fastFelt ? { marginRight: RAIL_W } : Platform.OS === 'web' && panel ? { touchAction: 'none' } as ViewStyle : undefined}
+      style={fastFelt ? { marginRight: felt } : Platform.OS === 'web' && panel ? { touchAction: 'none' } as ViewStyle : undefined}
       ref={list}
       data={rows}
       keyExtractor={(r) => r.key}
@@ -728,6 +766,39 @@ export function PhotoGrid({ kolonner, treffTekst, toppTrykk, panel, buckets, las
 }
 
 /** En rute i rutenettet som selv følger med på om den er valgt. Bare ruter som endres, tegnes på nytt. */
+function WebManed({rad, treff}: {rad: Extract<Row,{kind:'month'}>; treff?: string}) {
+  const ids = useMemo(() => rad.bilder?.map(a => a.id) ?? [], [rad.bilder]);
+  const alle = useAlleValgt(ids);
+  const label = bucketLabel(rad.bucket);
+  return <div className="m3 webManed" style={{height:rad.h}}>
+    <h1>{label}</h1>
+    <div className="day line">
+      <button disabled={!ids.length} className={alle ? 'marked' : ''} title="Velg hele måneden" aria-label={'Velg hele måneden ' + label}
+        aria-pressed={alle} onClick={() => select.setMany(ids,!alle)}><i>check_circle</i></button>
+      {treff ?? (rad.antall + (rad.antall === 1 ? ' bilde' : ' bilder'))}
+    </div>
+  </div>;
+}
+
+const WebRute = memo(function WebRute({a,w,open}: {a:Asset; w:number; open:(a:Asset)=>void}) {
+  const valgt = useErValgt(a.id);
+  const velger = useVelgModus();
+  const navn = (a.type === 'video' ? 'Video ' : 'Bilde ') + (a.fileName ?? '');
+  return <div className={'tile' + (valgt ? ' sel' : '')} style={{width:w,height:'100%'}} tabIndex={0} role="button"
+    aria-label={navn} onClick={() => open(a)} onKeyDown={e => {
+      if(e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); open(a); }
+    }}>
+    <img src={api.fileUrl(a.id,w > 250 ? 'preview' : 'thumb')} alt="" draggable={false} />
+    <button className="pick" title={valgt ? 'Fjern valg' : 'Velg bilde'} aria-pressed={valgt}
+      style={velger ? {opacity:1} : undefined} onClick={e => {e.stopPropagation(); select.toggle(a.id);}}>
+      <i>{valgt ? 'check' : 'check_circle'}</i>
+    </button>
+    {a.type === 'video' ? <span className="flag">{duration(a.durationMs)} <i>play_circle</i></span>
+      : a.stackCount && a.stackCount > 1 ? <span className="flag">{a.stackCount} <i>layers</i></span>
+      : a.live ? <span className="flag"><i>motion_photos_on</i></span> : null}
+  </div>;
+});
+
 const ValgRute = memo(function ValgRute({ asset, size, stor, onPress }: { asset: Asset; size: number; stor?: boolean; onPress: (a: Asset) => void }) {
   const selecting = useVelgModus();
   const selected = useErValgt(asset.id);

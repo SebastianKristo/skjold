@@ -21,7 +21,8 @@ import { PlussArk } from '../../../src/components/PlussArk';
 import { androidMerke } from '../../../src/android-faner';
 import { Feilgrense } from '../../../src/components/Feilgrense';
 import { GlassKapsel, KapselKnapp, kapselBredde } from '../../../src/components/visning/Kontroller';
-import { Memories, memoriesHeight } from '../../../src/components/Memories';
+import { minneHoyde, webMarg } from '../../../src/webRader';
+import { Memories, memoriesHeight, useMemories, WebMinner } from '../../../src/components/Memories';
 import { PhotoGrid } from '../../../src/components/PhotoGrid';
 import { defaultActions, SelectionBar } from '../../../src/components/SelectionBar';
 import { Empty, ErrorView, IconButton, Loading, T } from '../../../src/components/ui';
@@ -87,6 +88,9 @@ export default function Photos() {
   const bakgrunn = { backgroundColor: panel.aapen && !sidebar ? colors.card2 : colors.bg };
   const rund = useAnimatedStyle(() => ({ borderTopLeftRadius: 28 * andel.value, borderTopRightRadius: 28 * andel.value, paddingTop: 16 * andel.value }));
   const telleHoyde = ipad && t.buckets.length ? 28 : 0;
+  const web = Platform.OS === 'web';
+  const minner = useMemories(web).data;
+  const webTopp = webMarg(width) + (minner?.length ? minneHoyde(width) + (width <= 700 ? 22 : 32) : 0);
   const topH = topPad + headH + telleHoyde + memoriesHeight(wide) + (panel.aapen ? panel.hoyde : 0);
   const antall = t.buckets.reduce((n, b) => n + b.count, 0);
   const antallLinje = antallTekst(antall, STANDARD, count);
@@ -171,8 +175,8 @@ export default function Photos() {
         panel={harPanel ? panel : undefined}
         buckets={t.buckets}
         lastVindu={t.lastVindu}
-        top={delt ? <View style={{ height: 74 }} /> : top}
-        topHeight={delt ? 74 : topH}
+        top={web ? <WebMinner list={minner ?? []} /> : delt ? <View style={{ height: 74 }} /> : top}
+        topHeight={web ? webTopp : delt ? 74 : topH}
         showMonths={!delt}
         valg={ipad ? valg : undefined}
         emptyView={<Empty icon="photos" title="Ingen bilder ennå" text="Slå på backup fra telefonen, legg til et bibliotek på serveren, eller hent bildene fra Immich under Administrasjon." />}

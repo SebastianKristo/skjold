@@ -103,6 +103,27 @@ export default function Albums() {
 
   const visNytt = grid && filter === 'all' && !text.trim();
   const kort = visNytt ? [null, ...list] : list;
+  const web = Platform.OS === 'web';
+  if (web) return <section className="m3 bside albums">
+    <div className="line"><h1>Album</h1><button title="Nytt album" onClick={() => void createAlbum()}><i>add</i></button></div>
+    <label><i>search</i><input type="search" aria-label="Søk i albumene" placeholder="Søk i albumene" value={text} onChange={e => setText(e.target.value)}/></label>
+    <div className="tabs">{ALBUM_FILTERS.map(f => <button key={f.value} aria-pressed={filter === f.value}
+      className={filter === f.value ? 'chosen' : ''} onClick={() => setFilter(f.value)}>{f.label}</button>)}</div>
+    <div className="line">
+      <button data-a="sortAlbum" onClick={() => setSortOpen(!sortOpen)}><i>swap_vert</i>{sortLabel}<i>expand_more</i></button>
+      <button title={byttLabel} onClick={bytt}><i>{grid ? 'format_list_bulleted' : 'grid_view'}</i></button>
+    </div>
+    {sortOpen && <div className="chips">{ALBUM_SORTS.map(o => <button key={o.value} aria-pressed={o.value === sort}
+      onClick={() => {setSort(o.value); save({sort:o.value}); setSortOpen(false);}}>{o.label}</button>)}</div>}
+    {q.loading && !q.data ? <Loading/> : q.error ? <ErrorView message={q.error} onRetry={q.reload}/> :
+      <div id="albumGrid" className={grid ? '' : 'rows'}>
+        {!kort.length && <p>Ingen album passer.</p>}
+        {kort.map(a => <button key={a?.id ?? 'nytt'} onClick={() => a ? router.push(`/album/${encodeURIComponent(a.id)}` as never) : void createAlbum()}>
+          <span className="square">{a?.coverAssetId ? <img alt="" loading="lazy" src={api.fileUrl(a.coverAssetId,'preview')}/> : <i>{a ? 'photo_album' : 'add'}</i>}</span>
+          <span><strong>{a?.name ?? 'Nytt album'}</strong>{a && <small>{a.count} {a.count === 1 ? 'element' : 'elementer'} {a.ownerName}</small>}</span>
+        </button>)}
+      </div>}
+  </section>;
   const rows: (Album | null)[][] = [];
   for (let i = 0; i < kort.length; i += cols) rows.push(kort.slice(i, i + cols));
 

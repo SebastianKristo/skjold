@@ -11,7 +11,7 @@ import { NativeTabs } from 'expo-router/native-tabs';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api';
 import { useApiVersion, useIsWide, useQuery } from '../hooks';
-import { colors, fonts, sidepanelMal as sp, space } from '../theme';
+import { lystWeb, colors, fonts, sidepanelMal as sp, space } from '../theme';
 import { Wordmark } from './Brand';
 import { Icon, type IconName } from './Icon';
 import { select, useVelgModus } from '../store';
@@ -98,6 +98,14 @@ function LagringKort() {
   } else if (d) tekst = `${bytes(d.used_bytes)} brukt`;
   const full = andel != null && andel > 0.9;
   const nett = !helse.error && !!helse.data?.ok;
+  if (Platform.OS === 'web') return (
+    <button className="storage" title={helse.loading ? 'Kobler til …' : nett ? 'Serveren er på nett · ' + (helse.data?.version ?? '') : 'Får ikke kontakt'}
+      onClick={() => gaaTil('/innstillinger')}>
+      <span><i>cloud</i>Lagringsplass</span>
+      {andel != null && <div className="meter" style={{ '--brukt': Math.min(100, Math.max(0, andel * 100)) + '%' } as React.CSSProperties} />}
+      <small>{tekst || (st.error ? 'Får ikke kontakt' : 'Henter …')}</small>
+    </button>
+  );
   return (
     <View style={s.lagring}>
       <T size={13} weight="semibold">{d?.quota_bytes ? 'Din lagringsplass' : 'Lagringsplass'}</T>
@@ -338,7 +346,8 @@ function gaaTil(href: string) {
 
 function SidemenyRad({ n, path, indent }: { n: Nav; path: string; indent?: boolean }) {
   const on = n.match(path);
-  const liten = useWindowDimensions().width < 840;
+  const { width } = useWindowDimensions();
+  const liten = width < 840;
   return (
     <Pressable accessibilityLabel={n.label}
       onPress={() => gaaTil(n.href)}
@@ -357,14 +366,42 @@ function SidemenyShell({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const path = usePathname();
   useApiVersion();
-  const liten = useWindowDimensions().width < 840;
+  const { width } = useWindowDimensions(); const liten = width < 840;
   const extra: Nav[] = [
     { href: '/backup', label: Platform.OS === 'web' ? 'Last opp' : 'Backup', icon: 'backup', match: (p) => p.startsWith('/backup') },
     ...(api.isAdmin ? [{ href: '/admin', label: 'Administrasjon', icon: 'server' as IconName, match: (p: string) => p.startsWith('/admin') }] : []),
     { href: '/innstillinger', label: 'Innstillinger', icon: 'settings', match: (p) => p.startsWith('/innstillinger') },
   ];
+  if (Platform.OS === 'web') {
+    const side = width <= 700 ? 56 : width <= 959 ? 202 : width <= 1240 ? 218 : 248;
+    const ikon: Record<string, string> = {
+      photos:'photo_library', compass:'explore', map:'map', share:'group', heart:'favorite', album:'photo_album',
+      people:'group', sparkle:'auto_awesome', video:'videocam', live:'motion_photos_on', screenshot:'screenshot',
+      lock:'lock', archive:'archive', trash:'delete', server:'admin_panel_settings', settings:'settings',
+    };
+    const rad = (n: Nav) => <button key={n.href} title={n.label} aria-label={n.label} aria-current={n.match(path) ? 'page' : undefined}
+      className={n.match(path) ? 'active' : ''} onClick={() => gaaTil(n.href)}>
+      <i aria-hidden>{ikon[n.icon]}</i><span>{n.label}</span>
+    </button>;
+    return <div className={lystWeb ? 'bweb light' : 'bweb'}>
+      <link rel="stylesheet" href="/material/bilder.css" precedence="bilder" />
+      <TopBar />
+      <aside className="m3"><nav>{SIDE_TOP.map(rad)}<h4>Bibliotek</h4>{SIDE_LIB.map(rad)}
+        <h4>Mer</h4>{extra.filter(n => n.href !== '/backup').map(rad)}</nav>
+        {api.user && <LagringKort />}
+      </aside>
+      <div className="bmain">
+        <SidebarLayout.Provider value>
+          <SidepanelPlass.Provider value={side + (width <= 700 ? 2 : 16)}>
+            <BottomInset.Provider value={0}>{children}</BottomInset.Provider>
+          </SidepanelPlass.Provider>
+        </SidebarLayout.Provider>
+      </div>
+      <SearchOverlay /><OpplastingStatus />
+    </div>;
+  }
   return (
-    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: Platform.OS === 'web' ? '#1e1f20' : colors.bg, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}>
+    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}>
       <View style={[g.sidebar, liten && { width: 60, paddingHorizontal: 6 }]}>
         <Pressable onPress={() => router.navigate('/' as never)} style={[g.brand, liten && {paddingHorizontal: 0, alignItems:'center'}]} accessibilityRole="link" accessibilityLabel="Skjold Bilder, til tidslinjen">
           {liten ? <Icon name="album" color={colors.accentLight} size={26}/> : <Wordmark size={21} markScale={1.9} />}
@@ -380,7 +417,7 @@ function SidemenyShell({ children }: { children: ReactNode }) {
       </View>
       <View style={{ flex: 1 }}>
         <TopBar />
-        <View style={[g.main, Platform.OS === 'web' && {borderWidth:0,borderRadius:20}, { marginBottom: Math.max(insets.bottom, 8) }]}>
+        <View style={[g.main, { marginBottom: Math.max(insets.bottom, 8) }]}>
           <SidebarLayout.Provider value>
             <SidepanelPlass.Provider value={(liten ? 60 : sp.bredde) + space.sm + insets.left + insets.right}>
               <BottomInset.Provider value={0}>{children}</BottomInset.Provider>

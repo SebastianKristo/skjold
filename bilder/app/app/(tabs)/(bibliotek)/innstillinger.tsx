@@ -24,7 +24,8 @@ import { setStabler, useStabler } from '../../../src/stabler';
 import { forgetSearches, useRecentSearches } from '../../../src/recentSearches';
 import { linkSkjoldAccount } from '../../../src/skjoldLogin';
 import { toast } from '../../../src/store';
-import { colors } from '../../../src/theme';
+import { useOpplasting } from '../../../src/backup/webOpplasting';
+import { colors, lystWeb } from '../../../src/theme';
 import { visAlleNyheter } from '../../../src/components/Nyheter';
 import { glemFeil, krasjTekst, sisteFeil } from '../../../src/krasjlogg';
 
@@ -60,6 +61,15 @@ export default function Settings() {
   const [varsler, setVarsler] = useState<'på' | 'av' | 'spør' | null>(null);
   const u = api.user;
   const web = Platform.OS === 'web';
+  const opplasting = useOpplasting();
+  function byttTema() {
+    if (opplasting && !opplasting.ferdig) return toast('Vent til opplastingen er ferdig');
+    try {
+      window.localStorage.setItem('bilder.tema', lystWeb ? 'mørk' : 'lys');
+      // React Native-stilene opprettes ved oppstart.
+      window.location.reload();
+    } catch { toast('Kunne ikke lagre temaet i nettleseren'); }
+  }
 
   useEffect(() => {
     if (web) return;
@@ -183,7 +193,7 @@ export default function Settings() {
           right={<Toggle tint={palett.farger.accentDeep} label="Bruk systemfarger" value={palett.aktiv} onChange={palett.velg} />} />
       )}
       {Platform.OS !== 'web' && <Row icon="photos" title="Widgeter på hjemmeskjermen" onPress={() => router.push('/widget')} />}
-      <Row icon="eye" title="Tema" right={<Verdi>Mørkt</Verdi>} />
+      <Row icon="eye" title="Tema" onPress={web ? byttTema : undefined} right={<Verdi>{lystWeb ? 'Lyst' : 'Mørkt'}</Verdi>} />
       <View style={{ ...(android && flate), paddingHorizontal: 14, paddingVertical: 14, gap: 10, borderBottomWidth: android ? 0 : 1, borderBottomColor: colors.line }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <T size={15} weight="medium" style={{ flex: 1 }}>Rutenett i tidslinjen</T>
@@ -271,7 +281,7 @@ export default function Settings() {
     <View style={{ flex: 1 }}>
       <Header large={!android} back title="Innstillinger" />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bottom + 24 }} keyboardShouldPersistTaps="handled">
-        <View style={{ width: '100%', maxWidth: web ? undefined : to ? 1120 : 680, paddingHorizontal: 16, paddingTop: 4 }}>
+        <View style={{ width: '100%', maxWidth: web ? 1122 : to ? 1120 : 680, paddingHorizontal: 16, paddingTop: 4 }}>
           {to ? (
             <View style={{ flexDirection: 'row', gap: 20, alignItems: 'flex-start' }}>
               <View style={{ flex: 1 }}>{venstre}</View>

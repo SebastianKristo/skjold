@@ -27,6 +27,14 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'web-tidslinje',
+    versjon: '0.2.43',
+    tittel: 'Ny bildeside på nett',
+    tekst: 'Bla gjennom minner, dra langs årstallene for å finne en måned og velg alle bildene i måneden med ett trykk.',
+    illustrasjon: 'merke',
+    plattformer: ['web'],
+  },
+  {
     id: 'ipad-rulling-visning',
     versjon: '0.2.41',
     tittel: 'Raskere gjennom bildene',
