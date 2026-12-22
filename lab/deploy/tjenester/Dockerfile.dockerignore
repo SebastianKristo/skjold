@@ -6,3 +6,5 @@
 !server/cloud/finanspost.js
 !server/tjenester.js
 !deploy/tjenester/*.mjs
+
+!server/auth/skjold-innlogging.js

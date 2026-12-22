@@ -78,3 +78,24 @@ test('Ingen gamle faner før menyen er lastet', async()=>{
   assert.match(html,/Til Oversikt/);
   assert.match(html,/class="bottomnav"/);
 });
+
+test('Cloud bruker appens egen returadresse, også når gammel tunnel har en sti', async t=>{
+  const {puls,returer} = await import('../deploy/tjenester/cloud.mjs');
+  const o = {rolle:'kalender', origin:'http://localhost:3010', issuer:'https://cloud.example.org',
+    offentlig:'https://kalender.example.org', serverId:'id',serverSecret:'test',
+    remote:{enabled:true,url:'https://kalender.example.org/kalender/',tunnel_token:'demo'}};
+  assert.deepEqual(returer(o),[o.origin,o.offentlig].map(a=>a+'/api/auth/skjold/callback'));
+  assert.throws(()=>returer({...o,offentlig:'https://annen.example.org'}));
+  let status = 200;
+  t.mock.method(globalThis,'fetch', async (u,opts)=>{
+    assert.equal(u,o.issuer+'/api/cloud/servers/id');
+    assert.deepEqual(JSON.parse(opts.body).redirect_uris,returer(o));
+    return new Response('',{status});
+  });
+  const tunnel = t.mock.fn();
+  await puls(o,tunnel);
+  assert.deepEqual(tunnel.mock.calls[0].arguments,['kalender','demo']);
+  status=401;
+  await assert.rejects(puls(o,tunnel));
+  assert.deepEqual(tunnel.mock.calls[1].arguments,['kalender',null]);
+});
