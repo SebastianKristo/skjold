@@ -20,7 +20,7 @@ import Motion, {
 } from "react-native-reanimated";
 import { AppleButton, AppleTabs, AppleInterval, PhotoEdge } from "./AppleControls";
 import { WebNav, WebBar, Dashboard, WebLedger } from "./Desktop";
-import { MerchantLogos, FinanceIcon, Theme, palette } from "./ui";
+import { MerchantLogos, FinanceIcon, Theme, palette, usePalette } from "./ui";
 import { useFold, FoldRail, Upcoming } from "./Fold";
 import { webVersion } from "./device";
 import { TransactionHeader, weekSheet, weekTop } from "./TransactionHeader";
@@ -2621,15 +2621,12 @@ function Main() {
                                 </T>
                               </View>
                               {response.visit && (serverMode || !connected) ? (
-                                <Button label="Åpne transaksjon" on={() => open(response.visit!)}>
-                                  <View style={{ gap: 12 }}>
-                                    <T size={16}>{response.explanation}</T>
-                                    <View style={s.between}>
-                                      <T bold>Åpne transaksjon</T>
-                                      <ChevronRight color={ink} size={18} />
-                                    </View>
-                                  </View>
-                                </Button>
+                                <PurchaseAnswer
+                                  key={JSON.stringify([response.visit.id, sent, attempt])}
+                                  visit={response.visit}
+                                  answer={response.explanation}
+                                  open={() => open(response.visit!)}
+                                />
                               ) : serverMode ? (
                                 <LabSearch
                                   inline
@@ -3461,4 +3458,40 @@ function Main() {
     });
     go("Ny transaksjon");
   }
+}
+
+function PurchaseAnswer({ visit, answer, open }: {
+  visit: Entry;
+  answer: string;
+  open: () => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const { s, ink } = usePalette();
+  const lines = visit.receiptLines?.length ? visit.receiptLines :
+    visit.hasItemLines === false ? [] : visit.items;
+  const toggle = expanded ? "Skjul varelinjer" : `Vis alle varelinjer (${lines.length})`;
+  return (
+    <View style={{ gap: 8 }}>
+      <T bold size={17}>{answer}</T>
+      <T size={14}>{visit.merchant} · {local(visit.date)} · {money(total(visit))}</T>
+      {lines.length > 0 && (
+        <Button label={toggle} on={() => setExpanded(v => !v)}
+          style={{ minHeight: 44, justifyContent: "center" }}>
+          <T bold size={15}>{toggle}</T>
+        </Button>
+      )}
+      {expanded && lines.map((line, i) => (
+        <View key={i} style={[s.between, { gap: 10 }]}>
+          <T size={15} style={{ flex: 1 }}>{line.name}</T>
+          {line.price != null && <T size={15}>{line.price < 0 ? "−" : ""}{money(line.price)}</T>}
+        </View>
+      ))}
+      <Button label="Åpne transaksjon" on={open} style={{ minHeight: 44, justifyContent: "center" }}>
+        <View style={s.between}>
+          <T bold>Åpne transaksjon</T>
+          <ChevronRight color={ink} size={18} />
+        </View>
+      </Button>
+    </View>
+  );
 }
