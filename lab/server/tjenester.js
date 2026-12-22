@@ -1,0 +1,32 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+export const rolle = process.env.SKJOLD_APP || '';
+if (rolle && !['kalender','finans'].includes(rolle)) throw Error('Ukjent tjeneste');
+const fil = join(process.env.DATA_DIR || './data', 'tjenester.json');
+const adresser = !rolle && existsSync(fil) ? JSON.parse(readFileSync(fil, 'utf8')) : {};
+for (const url of Object.values(adresser)) {
+  const u = new URL(url);
+  if (u.origin !== url || !['https:', 'http:'].includes(u.protocol)) throw Error('Ugyldig tjenesteadresse');
+}
+
+export function aktiv(navn) {
+  return rolle ? rolle === navn : !Object.hasOwn(adresser, navn);
+}
+export function tjenesteRuter(app = rolle, flyttet = adresser) {
+  return async (c, next) => {
+    const p = c.req.path;
+    const modul = /^\/(finans|api\/(receipts|finans|boliger|finance))(\/|$)/.test(p) ? 'finans'
+      : /^\/(kalender|api\/(kalender|birthdays|dates|famcal51))(\/|$)/.test(p) ? 'kalender' : '';
+    if (!app) {
+      if (!modul || !flyttet[modul]) return next();
+      if (c.req.method === 'GET' && [('/'+modul),('/'+modul+'/')].includes(p))
+        return c.redirect(flyttet[modul] + '/' + modul + '/');
+      return c.json({ error: 'Bruk den nye serveradressen', server: flyttet[modul] }, 410);
+    }
+    if (p === '/') return c.redirect('/'+app+'/');
+    if (modul) return modul === app ? next() : c.notFound();
+    if (/^\/(assets|login|logout|app-auth|vendor|icons|sw\.js|starting\.html|manifest\.webmanifest|favicon\.ico|healthz|api\/(setup|auth|me|apps|ai|users|health|ready|config|logo|version|moduler|glimt|profiles|search-history))(\/|$)/.test(p)) return next();
+    return c.notFound();
+  };
+}

@@ -29,6 +29,14 @@ function Kode({ verdi, privat = false }: { verdi: string; privat?: boolean }) {
 }
 
 export function KontoOppsett() {
+
+  const [vert, settVert] = useState('');
+  let terminal = '';
+  try {
+    const url = new URL(vert.includes('://') ? vert : 'https://' + vert);
+    if (url.protocol === 'https:' && !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash)
+      terminal = url.origin + '/webterminal/ttyd/';
+  } catch { /* Ufullstendig adresse */ }
   const [d, data] = useState<Data>({ servere: [], post: [] });
   const [valg, velg] = useState<Valg>('post');
   const [id, server] = useState('');
@@ -43,7 +51,9 @@ export function KontoOppsett() {
   const tittel = useRef<HTMLHeadingElement>(null);
   const post = valg === 'post', drive = valg === 'drive', proton = leverandor === 'proton';
   const aktuelle = d.servere.filter(x => x.kind === tjenester[valg]);
+  if (post) aktuelle.unshift({ id: "srv_lokal", navn: "Selvstendig Finans på Unraid", kind: "finans", adresse: null, backup: null });
   const valgt = id ? aktuelle.find(x => x.id === id) : aktuelle[0];
+  const unraid = valgt?.id === 'srv_lokal';
   const aktiv = d.post.find(x => x.id === valgt?.id);
   const stegNavn = post ? ['Velg postkasse', 'Velg bilag', 'Klargjør e-post', 'Gi tilgang', 'Koble til og test']
     : ['Velg server', 'Klargjør lagring', 'Koble til skylager', 'Velg innhold', 'Kontroller kopien'];
@@ -84,7 +94,7 @@ export function KontoOppsett() {
       <small>STEG {steg+1} AV 5 · {tekst[valg]}</small>
       <h2 ref={tittel} tabIndex={-1} id="ko-tittel">{stegNavn[steg]}</h2>
       {!steg && <>
-        <label>Din {post ? 'Skjold Lab' : tekst[valg]}-server
+        <label>Din {post ? 'Finans' : tekst[valg]}-server
           <select disabled={!valgt || venter} value={valgt?.id || ''} onChange={e => nullstill(valg,e.currentTarget.value)}>
             {!valgt && <option>Ingen tilkoblet server</option>}
             {aktuelle.map(x => <option value={x.id}>{x.navn} · {x.adresse ? new URL(x.adresse).host : x.id}</option>)}
@@ -92,7 +102,7 @@ export function KontoOppsett() {
         </label>
         {!valgt && <p>Logg inn som eier og koble serveren til denne kontoen via Skjold Cloud i tjenestens innstillinger. <a href="/konto/?side=cloud">Se tjenestene dine</a></p>}
         {post ? aktiv ? <p>{aktiv.provider === 'proton' ? 'Proton Mail' : 'Gmail'} er valgt. Gå til tilkoblingen for å sjekke status eller trekke tilbake tilgang.</p> : <>
-          <p>Finans henter bare meldinger fra egne bilagsmapper. Du trenger tilgang til serveren som kjører Lab for å installere leseren én gang.</p>
+          <p>Finans henter bare meldinger fra egne bilagsmapper. Du trenger tilgang til serveren som kjører leseren for å installere leseren én gang.</p>
           <div class="ko-valg">{['proton','gmail'].map(x => <button aria-pressed={leverandor === x} onClick={() => { bytt(x); tillat(false); }}>{x === 'proton' ? 'Proton Mail' : 'Gmail'}</button>)}</div>
           <p>{proton ? 'Du trenger et betalt Proton-abonnement med Bridge. Har du allerede Bridge i Lab, kan du bruke den videre.' : 'Du trenger totrinnsbekreftelse og en Google-konto som tillater app-passord.'}</p>
         </> : <>
@@ -108,30 +118,38 @@ export function KontoOppsett() {
         <p>Hele meldingen med vedlegg følger med. Bruk bare disse mappene til bilag. Lag eventuelt en regel hos leverandøren for en bestemt avsender etter testen.</p>
       </>}
       {post && steg === 2 && (proton ? <>
-        <p>Åpne en terminal i Lab-mappen med docker-compose.yml. Har du Bridge i drift, hopp over første kommando. Ved ny installasjon skriver du <b>login</b>, følger innloggingen i Bridge og skriver <b>info</b> og <b>exit</b>.</p>
-        <Kode verdi="docker compose --profile mail run --rm protonmail-bridge init" />
-        <Kode verdi="docker compose --profile mail up -d protonmail-bridge" />
+        <h3>Proton Mail Bridge</h3>
+        {unraid ? <>
+          <p>Bruk serveren der skjold-protonmail er installert. Åpne en lokal konsoll eller skriv inn din egen sikre Unraid-adresse her. Adressen brukes bare til å åpne terminalen.</p>
+          <label>Unraid-adresse<input value={vert} placeholder="https://server.example.org" onInput={e => settVert(e.currentTarget.value.trim())} /></label>
+          {terminal ? <a target="_blank" rel="noopener noreferrer" href={terminal}>Åpne terminalen på {new URL(terminal).host} ↗</a> : vert && <p>Bruk en HTTPS-adresse uten sti, eller åpne serverkonsollen lokalt.</p>}
+          <p>Hvis Bridge allerede kjører, gå til sertifikatkontrollen. Ellers kopierer du kommandoen til terminalen.</p>
+          <Kode verdi="docker exec -it skjold-protonmail bash /protonmail/entrypoint.sh init" />
+        </> : <Kode verdi="docker compose --profile mail run --rm protonmail-bridge init" />}
+        <p>Skriv <b>login</b> i Bridge. Skriv inn Proton-adressen, passordet og eventuell engangskode der. Hold passord og koder utenfor Cloud. Skriv <b>info</b> når du er innlogget.</p>
         <p>Noter IMAP-brukernavn og passord fra <b>info</b> privat. Det er Bridge som lager passordet. Leseren bruker protonmail-bridge på port 143 med STARTTLS i det private Docker-nettet.</p>
+        <p>Etter vellykket innlogging skriver du <b>exit</b>. Start deretter Bridge i bakgrunnen med denne kommandoen.</p>
+        <Kode verdi={unraid ? 'docker exec skjold-protonmail touch /root/.skjold-klar' : 'docker compose --profile mail up -d protonmail-bridge'} />
         <details><summary>Kontroller sertifikatet i Bridge</summary><p>Kjør denne kommandoen i en betrodd terminal på serveren. Sammenlign hele SHA-256-fingeravtrykket med det leseren viser. Ved avvik må du stoppe og undersøke årsaken.</p>
-          <Kode verdi="docker compose exec protonmail-bridge sh -c 'openssl s_client -starttls imap -connect 127.0.0.1:143 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256'" /></details>
+          <Kode verdi={(unraid ? "docker exec skjold-protonmail" : "docker compose exec protonmail-bridge") + " sh -c 'openssl s_client -starttls imap -connect 127.0.0.1:143 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256'"} /></details>
       </> : <>
         <p>Åpne <a href="https://myaccount.google.com/security" target="_blank" rel="noreferrer">Sikkerhet hos Google</a> og slå på totrinnsbekreftelse. Åpne deretter <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">App-passord</a>. Kall det «Skjold Finans» og velg Opprett.</p>
         <p>Ta vare på de 16 tegnene til neste steg. Bruk Gmail-adressen som brukernavn. Leseren kobler til imap.gmail.com på port 993 med TLS. Mangler valget, kan kontoen ha begrensninger. Behold sikkerhetsinnstillingene.</p>
       </>)}
       {post && steg === 3 && <>
-        <p><b>{valgt?.navn}</b> får hente bilag fra {proton ? 'Proton Mail' : 'Gmail'} til din private kø i Finans. E-postpassordet blir på serveren din. Cloud beholder ett kryptert bilag om gangen til mottak er bekreftet eller i maksimalt 24 timer per forsøk.</p>
+        <p><b>{valgt?.navn}</b> får hente bilag fra {proton ? 'Proton Mail' : 'Gmail'} til din private kø i Finans. E-postpassordet blir på serveren din. {unraid ? 'Bilag lagres lokalt hos hovedbrukeren i Finans. Cloud kontrollerer tilgangen og mottar ingen bilag.' : 'Cloud beholder ett kryptert bilag om gangen til mottak er bekreftet eller i maksimalt 24 timer per forsøk.'}</p>
         <p>{kinds.map(k => 'Skjold-' + typer[k]).join(' · ')}</p>
         <label class="ko-rad"><input type="checkbox" checked={samtykke} onChange={e => tillat(e.currentTarget.checked)} />Jeg gir Finans tilgang til alt innhold i de valgte mappene, også eksisterende e-post og vedlegg.</label>
       </>}
       {post && siste && <>
-        {kode && <><p><b>Privat lesernøkkel</b> · Kopier den nå. Den vises kun her. Den gir adgang til å levere bilag og må aldri sendes på e-post eller i chat.</p><Kode verdi={kode} privat /></>}
+        {kode && <><p><b>Privat lesernøkkel</b> · Kopier den nå. Den vises kun her. Den gjelder bare den valgte postkassen og må aldri sendes på e-post eller i chat.</p><Kode verdi={kode} privat /></>}
         {aktiv && <p role="status">{aktiv.venter ? 'Ett bilag venter på Finans.' : aktiv.sist ? 'Siste kontakt med leseren ' + new Date(aktiv.sist).toLocaleString('nb-NO') : 'Venter på første kontakt med leseren.'}</p>}
-        <p>Bruk en oppdatert Lab. Kjør dette i Lab-mappen. Stopp en eventuell eldre finanspost-leser før ny tilkobling. Du kan bare bruke én postkasse per leservolum.</p>
-        <Kode verdi={'docker compose build finanspost\ndocker compose run --rm finanspost node server/cloud/finanspost.js oppsett'} />
+        <p>{unraid ? 'Kjør dette i den sikre Unraid-terminalen. Oppgi e-postadressen til Skjold-kontoen når du blir spurt.' : 'Kjør dette i Lab-mappen.'} Stopp en eventuell eldre finanspost-leser før ny tilkobling. Du kan bare bruke én postkasse per leservolum.</p>
+        <Kode verdi={unraid ? 'docker exec -it skjold-finans node server/cloud/finanspost.js oppsett' : 'docker compose build finanspost\ndocker compose run --rm finanspost node server/cloud/finanspost.js oppsett'} />
         <p>Skriv inn Cloud-adressen <b>{location.origin}</b>, deretter <b>{aktiv?.provider || leverandor}</b> og lesernøkkelen. { (aktiv?.provider || leverandor) === 'proton' ? 'Kontroller fingeravtrykket før du godtar sertifikatet og oppgir Bridge-brukernavn og IMAP-passord.' : 'Oppgi Gmail-adressen og app-passordet.'} Kontroller mappene før du svarer ja.</p>
-        <Kode verdi="docker compose up -d finanspost" />
-        <p>Åpne Finans med samme Skjold-konto. Sjekk at testbilaget kommer inn én gang, og slå deretter av gammel IMAP-import i Lab. Ingen meldinger flyttes eller merkes som lest av den nye leseren.</p>
-        <details><summary>Bytt nøkkel eller stans import</summary><p>Kjør <code>docker compose stop finanspost</code>. Trekk tilbake tilgangen nedenfor. Start fra første steg for å få ny nøkkel. Allerede importerte bilag og passordet i det lokale Docker-volumet beholdes. Fjern også app-passordet hos Google hvis det ikke lenger trengs.</p></details>
+        {unraid ? <p>Finans sjekker oppsettet automatisk innen to minutter.</p> : <Kode verdi="docker compose up -d finanspost" />}
+        <p>Åpne Finans med samme Skjold-konto. Sjekk at testbilaget kommer inn én gang, og slå av eventuell tidligere import. Ingen meldinger flyttes eller merkes som lest av den nye leseren.</p>
+        <details><summary>Bytt nøkkel eller stans import</summary><p>{!unraid && <>Kjør <code>docker compose stop finanspost</code>. </>} Trekk tilbake tilgangen nedenfor. Start fra første steg for å få ny nøkkel. Allerede importerte bilag og passordet i det lokale Docker-volumet beholdes. Fjern også app-passordet hos Google hvis det ikke lenger trengs.</p></details>
       </>}
       {!post && steg === 1 && (drive ? <>
         <p>Lag en privat mappe på Drive-serveren utenfor brukerfilene. Gi bare Drive-brukeren lese- og skrivetilgang (modus 700). Legg disse verdiene til i eksisterende Compose-oppsett. Behold øvrige mål og volumer.</p>

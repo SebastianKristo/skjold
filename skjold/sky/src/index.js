@@ -5536,7 +5536,7 @@ async function oppsettApi(env, epost, m, b, url) {
   const id = m === "DELETE" ? url.searchParams.get("server") : b?.server;
   if (!/^srv_[a-z0-9]+$/.test(id)) return feil(400, "Velg en server");
   if (m === "DELETE") return intern(k, "/finanspost/slett", { id });
-  if (m !== "POST" || !alle.some(x => x.id === id && x.kind === "skjold-lab")) return feil(403, "Velg din egen Lab");
+  if (m !== "POST" || (id !== "srv_lokal" && !alle.some(x => x.id === id && x.kind === "skjold-lab"))) return feil(403, "Velg din egen Lab");
   const token = tilfeldig(48, ALFANUM);
   const r = await intern(k, "/finanspost/ny", { id, provider: b.provider, kinds: b.kinds, samtykke: b.samtykke, hash: await sha256hex(token) });
   if (!r.ok) return r;
@@ -5548,6 +5548,15 @@ async function finanspostApi(req, env, reg, id, op, svar) {
   const pull = op === "pull";
   const token = req.headers.get("authorization")?.match(/^Bearer ([a-zA-Z0-9]{48})$/)?.[1];
   if (!pull && !token) return svar({ error: "invalid_client" }, 401);
+  // Selvstendig Finans sjekker kun samtykke. Ingen bilag eller servernøkkel går via Lab.
+  if (id === "srv_lokal") {
+    const epost = req.headers.get("x-skjold-konto")?.trim().toLowerCase();
+    if (pull || !epost || epost.length > 254 || !/^[^@\s]+@[^@\s]+$/.test(epost)) return svar({}, 401);
+    const k = kontoStub(env, epost), hash = await sha256hex(token);
+    if (!(await intern(k, "/finanspost/sjekk", { id, hash })).ok) return svar({}, 401);
+    if ((await kontoRolle(env, epost)).sperret) return svar({}, 403);
+    return intern(k, "/finanspost/inn", { id, hash, provider: req.headers.get("x-skjold-provider") });
+  }
   const srv = pull ? await serverFraBasic(req, reg, id) : (await (await intern(reg, "/cloud/server-hent", { id })).json()).server;
   if (!srv) return svar({ error: "invalid_client" }, 401);
   if (srv.kind !== "skjold-lab" || (await kontoRolle(env, srv.eier)).sperret) return svar({ error: "access_denied" }, 403);

@@ -1,14 +1,26 @@
 # Skjold Kalender, Finans og Proton Mail Bridge på Unraid
 
-Bygg fra denne mappen. Bruk samme versjon av Lab for webressursene og API-et. Sett LAB_IMAGE til et versjonert lokalt bilde ved behov.
+Bygg fra lab-mappen. Bildene bruker felles kildekode, men har hver sin API-prosess, økter og data. Sett OLLAMA_URL og OLLAMA_MODEL per container.
 
 ```sh
-docker build --target kalender -t skjold/kalender:1 .
-docker build --target finans -t skjold/finans:1 .
-docker build -t skjold/protonmail-bridge:1 ../protonmail-bridge
+docker build -f deploy/tjenester/Dockerfile --target kalender -t skjold/kalender:2 .
+docker build -f deploy/tjenester/Dockerfile --target finans -t skjold/finans:2 .
+docker build -t skjold/protonmail-bridge:1 deploy/protonmail-bridge
 ```
 
-Sett LAB_ORIGIN til Lab sin faste LAN-adresse med protokoll og port, uten avsluttende skråstrek. Publiser port 3000 på to ulike LAN-porter. Bruk samme vertsnavn som Lab ved delt økt. Ikke eksponer portene på internett. Webappene har egne statiske filer og tjenere. Lab beholder dynamiske sider, API, rettigheter, AI-innstillinger og én database. Ingen av de nye tjenestene skal montere Lab sitt datavolum. Ved oppdatering av Lab må nettappene bygges på nytt for å få de siste webressursene.
+Stans skriving i Lab og ta sikkerhetskopi. Kjør eksemplet for hver tjeneste med hver sin tomme mappe eid av UID 1000. Originalene beholdes til du har kontrollert flyttingen. Aktive økter, koblingsnøkler og integrasjonshemmeligheter flyttes ikke. Brukere med tofaktor må migreres separat før flytting.
+
+```sh
+docker run --rm --network none -v "$KILDE:/kilde:ro" -v "$MAAL:/data" skjold/kalender:2 deploy/tjenester/flytt.mjs
+```
+
+Monter bare egen målmappe på /data i drift. Bruk egen HTTPS-adresse per tjeneste. Etter kontroll legger du adressene i Lab sin /data/tjenester.json og starter Lab på nytt. Eksempel med fiktive adresser
+
+```json
+{"kalender":"https://kalender.example.org","finans":"https://finans.example.org"}
+```
+
+Gamle API-er svarer 410. Oppdater mobilklientenes serveradresser. Før tilbakeføring må du ta vare på eventuelle nye data i hver tjeneste.
 
 Gi Finans en privat katalog på /data med eier 1000 og modus 700. Koble bare Finans og Bridge til det egne Docker-nettet skjold-post. Bridge bruker alias protonmail-bridge og permanent privat volum på /root. Ikke publiser IMAP eller SMTP. Ved første start kan Bridge vente med kommandoen under og bash som entrypoint med argumentet -c.
 
@@ -37,4 +49,4 @@ Bruk [veiviseren for Finans](../../../docs/FINANSPOST.md). I siste trinn erstatt
 docker exec -it skjold-finans node server/cloud/finanspost.js oppsett
 ```
 
-Finans sjekker den lokale konfigurasjonen hvert andre minutt. Bruk bare én leser. Lab henter bilag fra egen Cloud hvert tiende minutt. AI-behandling bruker innstillingene i Lab etter import. Bridge sender ingen post direkte til en språkmodell.
+Finans sjekker den lokale konfigurasjonen hvert andre minutt. Bruk bare én leser. Velg Selvstendig Finans i Cloud. Bilag importeres lokalt hos hovedbrukeren. Bridge sender ingen post direkte til en språkmodell.

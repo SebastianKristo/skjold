@@ -16,7 +16,7 @@ async function lagre(c) {
 async function sky(c, data = {}) {
   const r = await fetch(c.origin + '/api/cloud/servers/' + c.server + '/mail/finance/inn', {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000),
-    headers: { authorization: 'Bearer ' + c.token, 'content-type': 'application/json' },
+    headers: { ...(c.konto ? { 'x-skjold-konto': c.konto, 'x-skjold-provider': c.provider } : {}), authorization: 'Bearer ' + c.token, 'content-type': 'application/json' },
     body: JSON.stringify({ provider: c.provider, ...data }),
   });
   if (!r.ok) throw Error('Cloud svarte ' + r.status);
@@ -78,6 +78,19 @@ export async function synk(c, send = sky, les = medPost, skriv = lagre) {
   const bilag = await les(c, client => neste(client, c));
   if (!bilag) return;
   const { key, uid, kind, eml } = bilag;
+  if (c.server === 'srv_lokal') {
+    if (!s.kinds.includes(kind) || process.env.SKJOLD_APP !== 'finans') throw Error('Mangler tilgang');
+    const { importMessage } = await import('../finans/mail.js');
+    const { ingestReceipt } = await import('../finans/routes.js');
+    const { runAsUser } = await import('../settings.js');
+    const { OWNER } = await import('../db.js');
+    await runAsUser(OWNER, () => importMessage(Buffer.from(eml, 'base64'), {
+      folder: 'Skjold Cloud',
+      ingest: item => ingestReceipt({ ...item, meta: { ...item.meta, kind } }),
+    }));
+    c.positions[key] = uid;
+    return skriv(c);
+  }
   const r = await send(c, { cursor: s.cursor, kind, eml });
   if (!r.next) throw Error('Mangler kvittering');
   c.pending = { key, uid, next: r.next };
@@ -104,6 +117,10 @@ async function oppsett() {
     if (!['proton','gmail'].includes(provider) || !/^srv_[a-z0-9]+\.[A-Za-z0-9]{48}$/.test(kode)) throw Error('Sjekk leverandør og nøkkel');
     const [server, token] = kode.split('.');
     const c = { origin: url.origin, server, token, provider, positions: {} };
+    if (server === 'srv_lokal') {
+      if (process.env.SKJOLD_APP !== 'finans') throw Error('Kjør oppsett i skjold-finans');
+      c.konto = (await rl.question('Skjold-kontoens e-postadresse (bilag lagres hos lokal hovedbruker): ')).trim();
+    }
     const s = await sky(c, { probe: true });
     if (provider === 'proton') {
       c.pin = await probeCert(adresse(provider));
@@ -117,7 +134,7 @@ async function oppsett() {
     console.log('Bare disse mappene blir delt med Finans:', Object.values(c.folders).join(', '));
     if ((await rl.question('Tillat deling av alt i disse mappene? Skriv ja: ')).trim() !== 'ja') return;
     await lagre(c);
-    console.log('Postkassen er kontrollert. Start finanspost i Docker Compose.');
+    console.log(c.konto ? 'Postkassen er kontrollert. Finans starter leseren automatisk.' : 'Postkassen er kontrollert. Start finanspost i Docker Compose.');
   } finally { rl.close(); }
 }
 async function start() {

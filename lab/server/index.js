@@ -95,7 +95,9 @@ bootStep('migrate', 'ok');
 const api = process.env.MOCK_DATA === '1' ? await import('./mock.js') : integrations;
 if (api !== integrations) console.warn('[mock] MOCK_DATA=1 – viser eksempeldata.');
 
+import { aktiv, rolle, tjenesteRuter } from './tjenester.js';
 const app = new Hono();
+app.use('*', tjenesteRuter());
 // ISO2: hver forespørsel kjører med sin egen brukerkontekst, så cfg() gir den innloggedes personlige integrasjoner.
 app.use('*', (c, next) => runRequest(c, next));
 // kv leses én gang per (bruker, nøkkel) i hver API-forespørsel (server/db.js, withKvMemo); skriving tømmer minnet.
@@ -641,7 +643,7 @@ mountAi(app); // server/ai/: /api/ai/memory, ✦ modellanbefalingene og AI-kontr
 app.route('/api/glimt/mai17', mai17Api); // prompt 41: 17. mai (program, design-bryter, hurra)
 mountVaer(app); // server/vaer/: /api/weather/here, /week-summary, /place, ski i /full og /layout (før mobileApi sine værruter)
 mountSkjold(app); // server/skjold/: /api/skjold (per bruker, sesjon eller app-token)
-startMem63();
+if (!rolle) startMem63();
 // server/glimt/: /api/glimt/recipes, /api/glimt/schedules, /api/glimt/memory, /api/brief, /api/glimt/settings, /api/tts, /api/img, /api/glimt/agent, /api/glimt/entities,
 // /api/glimt og /api/assist (etter de andre /api/glimt/*-rutene over, så de spesifikke rutene svarer først)
 mountGlimt(app);
@@ -662,11 +664,12 @@ app.route('/home/api', homeApi);
 // (ingen varsler, e-post, backup, oppdateringer eller selvreparasjon). Bare HTTP-serveren og migreringene kjører.
 const BG51 = process.env.NODE_ENV !== 'test' && process.env.OPS51_SANDBOX !== '1';
 migrateLocalHosts86().catch((e) => console.warn('[localfetch]', e.message)); // prompt 86: én gang – lokale verter i administratorenes abonnementer godkjennes
-if (BG51) { startTrackingWorker(); startNyheter(); startBirthdayWorker(); startRom(); startMedia(); }
+if (BG51 && aktiv("kalender")) startBirthdayWorker();
+if (BG51 && !rolle) { startTrackingWorker(); startNyheter(); startRom(); startMedia(); }
 if (BG51) startJobs(); // felles planlegger (server/jobs/): backup, oppdatering, drift og helse, sikkerhet, krasjrapporter, kvalitet, varm modell, prøveperioder, skattemelding, brief, iCal, skolekalendere, Sjekk inn, «forlot», planlagte oppgaver, Live-push
 if (process.env.NODE_ENV !== 'test') logMigrationsAtStartup(); // migrasjonsloggen (også i sandkassen/staging); backup og vedlikehold går i server/jobs/
-if (BG51) startFamilie(); // server/familie/: første runde av påminnelsene «hvem kjører?» (resten går i server/jobs/)
-if (BG51) import('./ai/recommend.js').then((m) => m.startBest59()).catch((e) => console.warn('[ai39] beste modeller:', e?.message)); // prompt 59: de beste modellene (fra eval) settes én gang
+if (BG51 && !rolle) startFamilie(); // server/familie/: første runde av påminnelsene «hvem kjører?» (resten går i server/jobs/)
+if (BG51 && !rolle) import('./ai/recommend.js').then((m) => m.startBest59()).catch((e) => console.warn('[ai39] beste modeller:', e?.message)); // prompt 59: de beste modellene (fra eval) settes én gang
 
 app.onError(async (err, c) => {
   // Prompt 85 (SRVSEC85): ugyldig JSON eller en kropp som ikke er et objekt er klientens feil → 400 uten feillogg og krasjrapport.
