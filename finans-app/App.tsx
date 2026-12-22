@@ -23,7 +23,7 @@ import { WebNav, WebBar, Dashboard, WebLedger } from "./Desktop";
 import { MerchantLogos, FinanceIcon, Theme, palette, usePalette } from "./ui";
 import { useFold, FoldRail, Upcoming } from "./Fold";
 import { webVersion } from "./device";
-import { TransactionHeader, weekSheet, weekTop } from "./TransactionHeader";
+import { TransactionHeader, weekSheet } from "./TransactionHeader";
 import { people, settings, initialHome, members, removeLocalHome } from "./homes";
 import { android, glows, initialGlow } from "./device";
 import { preview, PreviewKeyboard } from "./PreviewKeyboard";
@@ -315,7 +315,9 @@ function Main() {
   }, [db.user, folder, account, screen]);
   const [refreshError, showRefreshError] = useState("");
   const pull = useSharedValue(0);
+  const posterScroll = useSharedValue(0);
   const followPull = useAnimatedScrollHandler((e) => {
+    if (screen === "Poster") posterScroll.value = Math.max(0, e.contentOffset.y);
     if (e.contentOffset.y < 0 || pull.value !== 0)
       pull.value = Math.max(0, -e.contentOffset.y);
   });
@@ -328,6 +330,7 @@ function Main() {
   useEffect(() => {
     pull.value = 0;
   }, [folder, screen, pull]);
+  React.useLayoutEffect(() => { posterScroll.value = 0; }, [screen, posterScroll]);
   function readLedger(value: string) {
     const stored = { ...settings, ...JSON.parse(value) };
     return {
@@ -1165,7 +1168,6 @@ function Main() {
                         else Alert.alert("Kvittering", "Dette bilaget har ingen synkronisert transaksjon ennå. Du kan endre mappen her og åpne originalen på nett.");
                       }}/>;
   }
-  const posterTop=showFolders?bg:weekTop(light);
   const weekPage = !desktop && screen === "Poster";
   const choosingOnPoster = weekPage && houses;
   const small = width < 365;
@@ -1226,9 +1228,9 @@ function Main() {
   );
   // Keep the summary mounted at its intrinsic height. The spacer is the only
   // layout delta, so closing never swaps heights or resets a feed transform.
-  function propertyHeader(summary: React.ReactNode) {
+  function propertyHeader(summary: React.ReactNode, backdrop?: React.ReactNode) {
     return (
-      <View style={{ backgroundColor: weekPage ? posterTop : "#112038" }}>
+      <View style={{ backgroundColor: weekPage ? "transparent" : "#112038" }}>
         <Motion.View
           pointerEvents={houses ? "none" : "auto"}
           accessibilityElementsHidden={houses}
@@ -1236,21 +1238,9 @@ function Main() {
           onLayout={e => (weekPage ? measurePoster : measureHome)(e.nativeEvent.layout.height)}
           style={summaryStyle}
         >
+          {backdrop && <HeaderBackdrop pull={pull}>{backdrop}</HeaderBackdrop>}
           {weekPage && (
-            <View
-              style={[
-                s.between,
-                s.pad,
-                {
-                  paddingTop: topPad,
-                  paddingBottom: 16,
-                  backgroundColor: posterTop,
-                },
-              ]}
-            >
-              <HeaderBackdrop pull={pull}>
-                <View style={{ flex: 1, backgroundColor: posterTop }} />
-              </HeaderBackdrop>
+            <View style={[s.between, s.pad, {paddingTop: topPad, paddingBottom: 16}]}>
               <PropertyMenu photoFor={photoFor}
                 current={folder}
                 names={names}
@@ -2069,7 +2059,13 @@ function Main() {
                     <View style={{ gap: 14 }}>
                       <TransactionHeader
                         folders={showFolders}
-                        setFolders={setShowFolders}
+                        scrollY={posterScroll}
+                        headerHeight={posterMeasured}
+                        setFolders={next => {
+                          scroll.current?.scrollTo({y:0, animated:false});
+                          posterScroll.value = 0;
+                          setShowFolders(next);
+                        }}
                         library={(period,pick)=>receiptFolders({
                           entries:[...list,...checks], period,pick,
                           restricted:folder!==all || account!=="Alle kontoer",

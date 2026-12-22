@@ -294,7 +294,7 @@ export function FolderLibrary({
       {!rows.length && !!view.period && (
         <T color={gray}>
           Ingen bilag denne måneden. Velg en annen måned eller «Alle perioder» i
-          filteret.
+          månedsvelgeren.
         </T>
       )}
       {!!loadError && <Action secondary title={loadError} on={retry} />}
