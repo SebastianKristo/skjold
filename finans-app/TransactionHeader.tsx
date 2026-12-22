@@ -67,8 +67,7 @@ function WeekPage({
 }
 
 export function TransactionHeader({
-  covered,
-  measureSummary,
+  wrapSummary,
   groups,
   setGroups,
   count,
@@ -80,8 +79,7 @@ export function TransactionHeader({
   glimt,
   checks,
 }: {
-  covered: boolean;
-  measureSummary: (height: number) => void;
+  wrapSummary: (summary: React.ReactNode) => React.ReactNode;
   groups: string[];
   setGroups: (values: string[]) => void;
   count: (draft: FilterSelection) => number;
@@ -157,16 +155,9 @@ export function TransactionHeader({
   };
   return (
     <View style={{ marginHorizontal: -21 }}>
-      <LinearGradient
+      {wrapSummary(<LinearGradient
         colors={[weekTop(light), light ? "#e0d5ff" : "#261f3b"]}
-        aria-hidden={covered}
-        pointerEvents={covered ? "none" : "auto"}
-        onLayout={({nativeEvent}) => measureSummary(nativeEvent.layout.height)}
-        style={[
-          s.pad,
-          { gap: 15, paddingBottom: 48 },
-          covered && { position: "absolute", left: 0, right: 0, opacity: 0 },
-        ]}
+        style={[s.pad, { gap: 15, paddingBottom: 48 }]}
       >
         <View style={s.between}>
           <T bold one size={28} style={s.grow}>
@@ -432,14 +423,14 @@ export function TransactionHeader({
             </React.Fragment>
           ))}
         </View>
-      </LinearGradient>
+      </LinearGradient>)}
       <View
         style={[
           s.pad,
           {
             gap: 15,
             paddingTop: 20,
-            marginTop: covered ? 0 : -28,
+            marginTop: -28,
             borderTopLeftRadius: 28,
             borderTopRightRadius: 28,
             backgroundColor: weekSheet(light),

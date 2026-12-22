@@ -880,8 +880,8 @@ function Main() {
     reveal.value =
       houses && !reduced
         ? withTiming(1, {
-            duration: 285,
-            easing: Easing.bezier(0.32, 0.72, 0, 1),
+            duration: 410,
+            easing: Easing.bezier(0.22, 0.7, 0.23, 1),
           })
         : houses
           ? 1
@@ -897,31 +897,29 @@ function Main() {
     if (reduced) return finish();
     reveal.value = withTiming(
       0,
-      { duration: 195, easing: Easing.out(Easing.quad) },
+      { duration: 320, easing: Easing.bezier(0.32, 0, 0.2, 1) },
       (done) => {
         if (done) runOnJS(finish)();
       },
     );
   }
-  const revealStyle = useAnimatedStyle(() => ({
-    opacity: reveal.value,
-    transform: [
-      { translateY: (reveal.value - 1) * 18 },
-      { scale: 0.955 + 0.045 * reveal.value },
-    ],
-  }));
   const weekPage = !desktop && screen === "Poster";
   const choosingOnPoster = weekPage && houses;
   const small = width < 365;
   const homeHeight = topPad + 337;
-  // The overview and the transaction summary both overlap the feed by 28.
-  const [summaryHeight, setSummaryHeight] = useState(0);
-  const collapsedHeight = weekPage ? topPad + 44 + 16 + summaryHeight : homeHeight;
-  const shift = chooserHeight - collapsedHeight;
-  // Keep the style attached so iOS clears the closing offset after the chooser unmounts.
-  const movingPanel = houses && (home || weekPage);
-  const contentStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: movingPanel ? (reveal.value - 1) * shift : 0 }],
+  const [homeMeasured, measureHome] = useState(0);
+  const [posterMeasured, measurePoster] = useState(0);
+  const baseHeight = weekPage ? posterMeasured : homeMeasured;
+  const expandedHeight = Math.max(chooserHeight, baseHeight);
+  const extra = baseHeight ? expandedHeight - baseHeight : 0;
+  const spacerStyle = useAnimatedStyle(() => ({ height: extra * reveal.value }));
+  const revealStyle = useAnimatedStyle(() => ({ opacity: reveal.value }));
+  const slideStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: (reveal.value - 1) * 64 }],
+  }));
+  const summaryStyle = useAnimatedStyle(() => ({
+    opacity: 1 - reveal.value,
+    transform: [{ translateY: -24 * reveal.value }],
   }));
 
   const picker = (
@@ -942,13 +940,13 @@ function Main() {
   );
   const Chooser = previewMode ? HousePreview : Houses;
   const chooser = (
-    <Motion.View style={[{ position: "absolute", inset: 0 }, revealStyle]}>
+    <Motion.View style={[{ position: "absolute", inset: 0 }, slideStyle]}>
       <Chooser
         photo={(index: number) => <HouseImage index={index} />}
         names={names}
         current={folder}
         top={topPad}
-        heroHeight={chooserHeight}
+        heroHeight={home || weekPage ? expandedHeight : chooserHeight}
         close={() => closeChooser()}
         create={() => closeChooser(createHouse)}
         select={(n) =>
@@ -962,6 +960,59 @@ function Main() {
       />
     </Motion.View>
   );
+  // Keep the summary mounted at its intrinsic height. The spacer is the only
+  // layout delta, so closing never swaps heights or resets a feed transform.
+  function propertyHeader(summary: React.ReactNode) {
+    return (
+      <View style={{ backgroundColor: weekPage ? weekTop(light) : "#112038" }}>
+        <Motion.View
+          pointerEvents={houses ? "none" : "auto"}
+          accessibilityElementsHidden={houses}
+          importantForAccessibility={houses ? "no-hide-descendants" : "auto"}
+          onLayout={e => (weekPage ? measurePoster : measureHome)(e.nativeEvent.layout.height)}
+          style={summaryStyle}
+        >
+          {weekPage && (
+            <View
+              style={[
+                s.between,
+                s.pad,
+                {
+                  paddingTop: topPad,
+                  paddingBottom: 16,
+                  backgroundColor: weekTop(light),
+                },
+              ]}
+            >
+              <HeaderBackdrop pull={pull}>
+                <View style={{ flex: 1, backgroundColor: weekTop(light) }} />
+              </HeaderBackdrop>
+              <PropertyMenu
+                current={folder}
+                names={names}
+                glass={!light}
+                show={() => {
+                  Keyboard.dismiss();
+                  scroll.current?.scrollTo({ y: 0, animated: false });
+                  setHouses(true);
+                }}
+              />
+              {profile}
+            </View>
+          )}
+          {summary}
+        </Motion.View>
+        <Motion.View pointerEvents="none" style={spacerStyle} />
+        {houses && (
+          <Motion.View style={[{ position: "absolute", top: 0, left: 0, right: 0, height: expandedHeight }, revealStyle]}>
+            <PhotoEdge pointerEvents="none" style={StyleSheet.absoluteFill} />
+            <Landscape index={photoIndex} glow={glows[glow]} />
+            {chooser}
+          </Motion.View>
+        )}
+      </View>
+    );
+  }
   function matchingTransactions({
     status: category,
     groups,
@@ -1349,7 +1400,7 @@ function Main() {
               back={()=>route(p=>p===path && p.length>1?p.slice(0,-1):p)}
             >
             <Motion.View
-              key={weekPage ? screen : screen + folder}
+              key={weekPage || home ? screen : screen + folder}
               entering={Platform.OS === "web" ? undefined : entrance}
               style={{ flex: 1 }}
             >
@@ -1385,7 +1436,7 @@ function Main() {
                       ? "#fff"
                       : bg,
                 }}
-                key={weekPage ? screen : screen + folder}
+                key={weekPage || home ? screen : screen + folder}
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
                 automaticallyAdjustKeyboardInsets={false}
@@ -1433,71 +1484,33 @@ function Main() {
                     account={account}
                     setAccount={setAccount}
                   />
-                ) : home || choosingOnPoster ? (
-                  <View
-                    style={{
-                      minHeight: houses ? chooserHeight : homeHeight,
-                    }}
-                  >
-                    <PhotoEdge pointerEvents="none" style={StyleSheet.absoluteFill} />
-                    <HeaderBackdrop pull={pull} clip>
-                      <Landscape index={photoIndex} glow={glows[glow]} />
-                    </HeaderBackdrop>
-                    {houses ? (
-                      chooser
-                    ) : (
-                      <>
-                        <View style={[s.between, s.pad, { marginTop: topPad }]}>
-                          {picker}
-                          {profile}
-                        </View>
-                        <OverviewAmount
-                          amount={monthly.spent}
-                          account={account}
-                          hidden={hidden}
-                          toggle={() => hide(!hidden)}
-                          go={go}
-                          filter={filter}
-                          list={list}
-                        />
-                      </>
-                    )}
-                  </View>
-                ) : houses ? (
-                  <View style={{ height: chooserHeight }}>
-                    <Image
-                      source={require("./fjord.png")}
-                      style={{ width: "100%", height: "100%" }}
-                    />
+                ) : home ? (
+                  propertyHeader(
+                    <View style={{ minHeight: homeHeight }}>
+                      <PhotoEdge pointerEvents="none" style={StyleSheet.absoluteFill} />
+                      <HeaderBackdrop pull={pull} clip>
+                        <Landscape index={photoIndex} glow={glows[glow]} />
+                      </HeaderBackdrop>
+                      <View style={[s.between, s.pad, { marginTop: topPad }]}>
+                        {picker}
+                        {profile}
+                      </View>
+                      <OverviewAmount
+                        amount={monthly.spent}
+                        account={account}
+                        hidden={hidden}
+                        toggle={() => hide(!hidden)}
+                        go={go}
+                        filter={filter}
+                        list={list}
+                      />
+                    </View>
+                  )
+                ) : weekPage || screen === "Abonnementer" ? null : houses ? (
+                  <Motion.View style={[{ height: chooserHeight }, revealStyle]}>
+                    <Landscape index={photoIndex} glow={glows[glow]} />
                     {chooser}
-                  </View>
-                ) : screen === "Abonnementer" ? null : screen === "Poster" ? (
-                  <View
-                    style={[
-                      s.between,
-                      s.pad,
-                      {
-                        paddingTop: topPad,
-                        paddingBottom: 16,
-                        backgroundColor: weekTop(light),
-                      },
-                    ]}
-                  >
-                    <HeaderBackdrop pull={pull}>
-                      <View style={{ flex: 1, backgroundColor: weekTop(light) }} />
-                    </HeaderBackdrop>
-                    <PropertyMenu
-                      current={folder}
-                      names={names}
-                      glass={!light}
-                      show={() => {
-                        Keyboard.dismiss();
-                        scroll.current?.scrollTo({ y: 0, animated: false });
-                        setHouses(true);
-                      }}
-                    />
-                    {profile}
-                  </View>
+                  </Motion.View>
                 ) : (
                   <View style={[s.pad, { paddingTop: topPad }]}>
                     <View style={[s.row, { minHeight: 50 }]}>
@@ -1558,14 +1571,13 @@ function Main() {
                 <Motion.View
                   style={[
                     s.pad,
-                    contentStyle,
                     {
                       backgroundColor: weekPage
-                        ? choosingOnPoster ? weekBg : "transparent"
+                        ? "transparent"
                         : home && light
                           ? "#fff"
                           : bg,
-                      marginTop: !desktop && (home || houses) ? -28 : 0,
+                      marginTop: !desktop && (home || (houses && !weekPage)) ? -28 : 0,
                       borderTopLeftRadius: 28,
                       borderTopRightRadius: 28,
                       paddingTop: home ? 18 : 0,
@@ -1591,8 +1603,7 @@ function Main() {
                   {!desktop && screen === "Poster" && (
                     <View style={{ gap: 14 }}>
                       <TransactionHeader
-                        covered={choosingOnPoster}
-                        measureSummary={setSummaryHeight}
+                        wrapSummary={propertyHeader}
                         groups={groupsFilter}
                         setGroups={setGroupsFilter}
                         count={(draft) => matchingTransactions(draft).length}
@@ -2364,7 +2375,7 @@ function Main() {
                     <Pressable
                       accessibilityLabel="Lukk uten å endre eiendom"
                       onPress={back}
-                      style={StyleSheet.absoluteFill}
+                      style={[StyleSheet.absoluteFill, { top: expandedHeight - 28 }]}
                     />
                   )}
                 </Motion.View>
