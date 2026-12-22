@@ -807,3 +807,20 @@ test('Openverse må oppgi riktig fotograf selv om søkemotoren gir deltreff', as
   });
   assert.equal(result.url, 'https://photo.example/1');
 });
+
+test('Openverse godtar forespørselen og bare ekte bildefiler går videre', async t => {
+  const { _setNet73 } = await import('../server/nyheter/saved.js');
+  const { loadPublicImage } = await import('../server/ai/chat/image-search.js');
+  const seen = [];
+  _setNet73({ resolve: async () => ['8.8.8.8'], fetch: async (url, opts) => {
+    seen.push(opts.headers.Accept);
+    if (opts.headers.Accept !== '*/*') return new Response(null, { status: 406 });
+    return new Response(url.endsWith('/ok') ? Buffer.from([255,216,255,224]) : 'feil', { headers: { 'content-type': 'image/jpeg' } });
+  } });
+  t.after(() => _setNet73(null));
+  assert.equal((await loadPublicImage({ image: 'https://api.openverse.org/ok' }))?.type, 'image/jpeg');
+  assert.equal(await loadPublicImage({ image: 'https://api.openverse.org/bad' }), null);
+  await loadPublicImage({ image: 'https://avis.example/ok' });
+  assert.deepEqual(seen.slice(0, 2), ['*/*', '*/*']);
+  assert.match(seen[2], /^image\//);
+});

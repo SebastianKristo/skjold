@@ -205,7 +205,10 @@ async function fetchPublicImage(hit, signal) {
       return sniffImage50(bytes) === 'image/png' ? { bytes, type: 'image/png' } : null;
     }
     if (!safeHttps(hit.image)) return null;
-    const r = await guardedGet73(hit.image, { kind: 'img', signal, maxBytes: 4 * 1024 * 1024, headers: { 'User-Agent': UA77 } });
+    const headers = { 'User-Agent': UA77 };
+    // Openverse svarer 406 på Accept med bare bildetyper. Kontroller fortsatt MIME og filsignatur.
+    if (new URL(hit.image).hostname === 'api.openverse.org') headers.Accept = '*/*';
+    const r = await guardedGet73(hit.image, { kind: 'img', signal, maxBytes: 4 * 1024 * 1024, headers });
     const type = sniffImage50(r.buf);
     return ['image/png', 'image/jpeg', 'image/webp'].includes(type) ? { bytes: r.buf, type } : null;
   } catch { return null; }
