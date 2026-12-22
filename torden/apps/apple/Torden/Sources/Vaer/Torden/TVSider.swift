@@ -5,7 +5,7 @@ import SwiftUI
    venstre, sidepunkter med posisjonspil i midten og listeknapp til høyre. Detaljarkene, månen, sola, kartet og
    MET mot ECMWF åpnes herfra. */
 
-private struct TVVarseltabellValg: Identifiable {
+struct TVVarseltabellValg: Identifiable {
     let id = UUID()
     let w: WeatherFull
 }

@@ -636,7 +636,7 @@ final class TVSveipTid {
 }
 
 /// Været for et søketreff som ikke er lagt til: samme side som for stedene dine, med × for å lukke og + for å
-/// legge det til. Arkene (detaljer, månen, sola, flere dager), kartet og MET mot ECMWF virker også her.
+/// legge det til. Arkene (detaljer, månen, sola, flere dager og varseltabell), kartet og MET mot ECMWF virker også her.
 struct TVForhandsvisning: View {
     @Environment(Store.self) private var store
     @Environment(TordenStore.self) private var torden
@@ -647,13 +647,16 @@ struct TVForhandsvisning: View {
     @State private var ark: TVArk?
     @State private var kart: Bool = false
     @State private var sammenlign: Bool = false
+    @State private var varseltabell: TVVarseltabellValg?
 
     var body: some View {
         let w: WeatherFull? = TVData.shared.vaer(for: sted.id, store)
         ZStack(alignment: .top) {
             TVHimmel(w: w)
-                .environment(\.tordenAnimasjonPause, kart || sammenlign)
-            TVSide(sted: sted, apne: { a in ark = a }, apneKart: { kart = true }, apneSammenligning: { sammenlign = true })
+                .environment(\.tordenAnimasjonPause, kart || sammenlign || varseltabell != nil)
+            TVSide(sted: sted, apne: { a in ark = a }, apneKart: { kart = true }, apneSammenligning: { sammenlign = true },
+                   apneTabell: { varseltabell = TVVarseltabellValg(w: $0) })
+                .environment(\.tordenAnimasjonPause, kart || sammenlign || varseltabell != nil)
             HStack {
                 TVLukkKnapp { lukk() }
                 Spacer()
@@ -687,6 +690,11 @@ struct TVForhandsvisning: View {
         .fullScreenCover(isPresented: $kart) {
             TVKart(navn: w?.placeName ?? sted.name, lat: w?.lat ?? sted.lat ?? 59.91, lon: w?.lon ?? sted.lon ?? 10.75, w: w)
                 .edgeSwipeClose30 { kart = false }
+                .environment(store)
+                .environment(torden)
+        }
+        .fullScreenCover(item: $varseltabell) { valg in
+            TVVarseltabellArk(w: valg.w)
                 .environment(store)
                 .environment(torden)
         }
