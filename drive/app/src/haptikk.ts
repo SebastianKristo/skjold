@@ -1,28 +1,47 @@
 import { Platform } from 'react-native';
-import * as ExpoHaptics from 'expo-haptics';
+import * as Expo from 'expo-haptics';
 
-// Haptikk i Skjold Drive. Samme API som expo-haptics (import { Haptics } from '…/haptikk'), men hvert dunk telles,
-// så trykkflaten (components/Trykk.tsx) vet om knappen ga sitt eget og ikke legger et ekstra oppå. Ingenting på web.
-const på = Platform.OS === 'ios' || Platform.OS === 'android';
+const A = Expo.AndroidHaptics;
+const android = Platform.OS === 'android';
+const sdk = android ? Number(Platform.Version) : 0;
+const valg = sdk >= 34 ? A.Segment_Tick : A.Clock_Tick;
 let teller = 0;
-let sist = 0;
-const tell = (f: () => Promise<void>): Promise<void> => {
+let sist = -Infinity;
+
+// Tell også undertrykte signaler så Trykk ikke legger et ekstra klikk oppå.
+async function send(effekt: Expo.AndroidHaptics, ios?: () => Promise<void>) {
+  if (!android && (Platform.OS !== 'ios' || !ios)) return;
   teller++;
-  sist = Date.now();
-  return på ? f().catch(() => undefined) : Promise.resolve();
-};
+  const nå = Date.now();
+  if (android && nå >= sist && nå - sist < 42) return;
+  sist = nå;
+  try {
+    if (android) await Expo.performAndroidHapticsAsync(effekt);
+    else await ios?.();
+  } catch { /* Haptikk er valgfritt. */ }
+}
 
 export const Haptics = {
-  ImpactFeedbackStyle: ExpoHaptics.ImpactFeedbackStyle,
-  NotificationFeedbackType: ExpoHaptics.NotificationFeedbackType,
-  impactAsync: (s?: ExpoHaptics.ImpactFeedbackStyle) => tell(() => ExpoHaptics.impactAsync(s)),
-  notificationAsync: (t?: ExpoHaptics.NotificationFeedbackType) => tell(() => ExpoHaptics.notificationAsync(t)),
-  selectionAsync: () => tell(() => ExpoHaptics.selectionAsync()),
+  ImpactFeedbackStyle: Expo.ImpactFeedbackStyle,
+  NotificationFeedbackType: Expo.NotificationFeedbackType,
+  impactAsync: (s?: Expo.ImpactFeedbackStyle) => send(A.Context_Click, () => Expo.impactAsync(s)),
+  notificationAsync: (t = Expo.NotificationFeedbackType.Success) => {
+    const effekt = t === Expo.NotificationFeedbackType.Error ? (sdk >= 30 ? A.Reject : A.Long_Press)
+      : t === Expo.NotificationFeedbackType.Success && sdk >= 30 ? A.Confirm : A.Context_Click;
+    return send(effekt, () => Expo.notificationAsync(t));
+  },
+  selectionAsync: () => send(valg, Expo.selectionAsync),
 };
 
-/** Hvor mange dunk som er sendt så langt. */
 export const hapticCount = () => teller;
-/** Lett dunk fra trykkflaten, men ikke rett etter et annet dunk. */
-export const autoTap = () => { if (Date.now() - sist > 60) void tell(() => ExpoHaptics.impactAsync(ExpoHaptics.ImpactFeedbackStyle.Light)); };
-/** Kraftigere dunk (langt trykk). */
-export const thud = () => { void tell(() => ExpoHaptics.impactAsync(ExpoHaptics.ImpactFeedbackStyle.Medium)); };
+export function autoTap(fane = false) {
+  if (android) {
+    if (fane) void send(valg);
+  } else if (Date.now() - sist > 60) {
+    void send(A.Virtual_Key, () => Expo.impactAsync(Expo.ImpactFeedbackStyle.Light));
+  }
+}
+export const holdFeedback = () => void send(A.Long_Press, () => Expo.impactAsync(Expo.ImpactFeedbackStyle.Medium));
+export const dragStart = () => void send(sdk >= 34 ? A.Drag_Start : A.Long_Press);
+export const gestureTick = () => void send(valg);
+export const toggleFeedback = (på: boolean) => void send(sdk >= 34 ? (på ? A.Toggle_On : A.Toggle_Off) : valg);

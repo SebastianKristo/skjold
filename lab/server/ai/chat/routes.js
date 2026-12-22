@@ -1,3 +1,4 @@
+import { localAiOnly } from '../local-only.js';
 import { findPublicImage, loadPublicImage } from './image-search.js';
 import { previewResponse, directPreviewKey } from './preview.js';
 import { mediaIntent, directImageIntent } from '../../../public/js/glimt-medier.js';
@@ -154,7 +155,7 @@ const modelCache = { at: 0, key: '', list: [] };
 /** Alle modeller (Open WebUI når den er satt opp og svarer, ellers Ollama direkte + Gemini/Groq). Cachet 30 s. */
 // Prompt 53 (FERMION53): Neutrino-1 8B (Mac mini) legges til når den svarer og flagget er på (bufret helsesjekk, venter aldri).
 export async function listModels() {
-  const list = [...(await listModels0()), ...chatModels53()];
+  const list = localAiOnly() ? [] : [...(await listModels0()), ...chatModels53()];
   if (!isMock() && process.env.STRATA_URL?.trim()) {
     const { list: models } = await strataRoute(F);
     if (models.length) list.unshift({ id: 'strata:' + models[0].id, name: (models[0].id.startsWith('qwen4-') ? 'Splash · ' : 'Strata · ') + models[0].id, provider: 'strata', kind: 'lokal', vision: hasStrataVision(models[0].id), installed: true });
@@ -444,6 +445,7 @@ async function mockStream(text, data, { onDelta, signal, facts = null }) {
 // Prompt 53 (DAL53): Tongue (svarspråk) for alle modeller og Redact (personopplysninger → plassholdere) for sky-modeller.
 const runEngine = (m, ctx) => engine53(runEngineRaw53, m, ctx);
 async function runEngineRaw53(m, ctx) {
+  if (localAiOnly() && m.provider !== 'strata') throw new Error('Serveren tillater bare konfigurert lokal KI');
   const { sys, s, webSearch, files, onDelta, signal, gotText } = ctx;
   const msgs = stripThink52(ctx.msgs); // prompt 52: tankegangen sendes aldri tilbake til modellen
   const onThink = ctx.onThink ?? (async () => {});

@@ -15,7 +15,7 @@ import { MeAvatar } from '../../../src/components/SkjoldRing';
 import { StorageCard, usedShare } from '../../../src/components/Storage';
 import { MobilHjem } from '../../../src/components/MobilHjem';
 import { nativeTabsMulig, useBottomInset, useSidebarLayout, useSidepanelPlass } from '../../../src/components/layout';
-import { useToppfelt, useToppfeltAktiv } from '../../../src/toppfelt';
+import { useToppfeltAktiv } from '../../../src/toppfelt';
 import { ErrorView, IconButton, Loading, T } from '../../../src/components/ui';
 import { CATEGORIES, folderColor, sumTypes } from '../../../src/core/color';
 import { formatBytes, formatDate, greeting } from '../../../src/core/format';
@@ -47,9 +47,7 @@ export default function Home() {
 
   const plass = useSidepanelPlass();
   const bottom = useBottomInset();
-  // iPad: «Hjem» står i toppfeltet, og søk er den runde knappen der.
   const toppfelt = useToppfeltAktiv();
-  useToppfelt(toppfelt ? { tittel: 'Hjem' } : null);
   const { width } = useWindowDimensions();
   const q = useQuery(async () => { const h = await api.client.home(); remember([...h.folders, ...h.files, ...h.pins]); return h; }, []);
   if (material || nativeTabsMulig || toppfelt) return <MobilHjem home={q} />;

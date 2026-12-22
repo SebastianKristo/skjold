@@ -37,6 +37,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import no.skjold.app.screens.home.DiscoverScreen
 import no.skjold.app.ui.components.LocalBottomChrome
+import no.skjold.app.ui.components.LocalSharedCanvas
 import no.skjold.app.ui.components.skjoldCanvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
@@ -270,7 +271,7 @@ class Navigator(private val nav: NavHostController) {
 
 /**
  * Fanene som på iPhone og iPad (iOS: CompactTabs / PadTabItems): Hjem, Filmer, Serier og Kalender. Nettbrettet
- * har Direkte-TV mellom Serier og Kalender når serveren har kanaler, og søk til slutt i kapselen.
+ * har Direkte-TV mellom Serier og Kalender når serveren har kanaler, og søk ved siden av kapselen.
  */
 @Composable
 private fun appTabs(liveTv: Boolean, tablet: Boolean): List<NavTab> {
@@ -378,7 +379,7 @@ fun SkjoldApp() {
     Column(
         Modifier
             .fillMaxSize()
-            .background(c.background),
+            .then(if (showTabletBar) Modifier.skjoldCanvas() else Modifier.background(c.background)),
     ) {
         if (showTabletBar) {
             TabletTabBar(
@@ -388,7 +389,6 @@ fun SkjoldApp() {
                 onTab = { navigator.tab(if (it.route == Routes.LIVETV) Routes.liveTv(0) else it.route) },
                 onSearch = { navigator.tab(Routes.SEARCH) },
                 navigator = navigator,
-                modifier = Modifier.skjoldCanvas(),
             )
         }
         Box(
@@ -399,7 +399,10 @@ fun SkjoldApp() {
                 .then(if (showTabletBar) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)
                 .nestedScroll(collapseOnScroll),
         ) {
-          CompositionLocalProvider(LocalBottomChrome provides bottomChrome) {
+          CompositionLocalProvider(
+              LocalBottomChrome provides bottomChrome,
+              LocalSharedCanvas provides showTabletBar,
+          ) {
         Box(Modifier.fillMaxSize()) {
             val reduced = rememberReducedMotion()
             NavHost(

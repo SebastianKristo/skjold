@@ -1,3 +1,4 @@
+import { localAiOnly } from '../ai/local-only.js';
 // AI-utlesing av kvitteringer. Felles prompt og skjema for Ollama (lokalt) og Gemini (sky).
 // Svaret valideres; ugyldig svar gir ett nytt forsøk før bilaget markeres for manuell utfylling.
 import { settings, secret, db, me, addUserCol } from './db.js';
@@ -227,6 +228,7 @@ export const _resetAi = () => { for (const k of Object.keys(downUntil)) delete d
 // force = bare den motoren. Uten reserve («hold alt lokalt») brukes standardmotorene per oppgave ikke; da gjelder bare valgt motor,
 // med mindre brukeren selv har valgt motor for oppgaven.
 export function engineOrder(st = settings(), { force = null, skipDown = true, task = null } = {}) {
+  if (localAiOnly()) return force && force !== 'ollama' ? [] : ['ollama'];
   if (force) return [force];
   const main = ENGINES.includes(st.provider) ? st.provider : 'ollama';
   const pick = task ? (st.aiTasks?.[task] ?? (st.fallback ? TASKS[task]?.engine : null)) : null;
@@ -580,6 +582,12 @@ async function lowConfCheck(res, image, mime, st, log) {
 // (timeout fra eldre kallere ignoreres). signal = brukerens Avbryt; onEngine(engine, limitS) når en motor starter;
 // status(text, info) ved tidsavbrudd («✦ Ollama svarte ikke innen 60 s · prøver Groq …»).
 export async function textJson(prompt, schema, { temperature = 0.2, force = null, task = 'text', status = () => {}, signal = null, onEngine = () => {}, priority = null } = {}) {
+  if (localAiOnly()) {
+    if (force && force !== 'ollama' && force !== 'strata') throw new Error('Sky-KI er slått av på denne serveren');
+    const { run } = await import('../ai/run.js');
+    const result = await run(AI_TASK_OF[task] ?? 'sok', { prompt, schema, temperature, signal, priority, localOnly: true });
+    return { provider: 'Strata', engine: 'strata', model: result.model, data: result.data, timeouts: [] };
+  }
   const st = settings();
   const errors = [], timeouts = [];
   let list = engineOrder(st, { force, task: TASKS[task] ? task : null });
@@ -659,6 +667,14 @@ export async function health() {
     tasks: Object.entries(TASKS).map(([id, t]) => ({ id, name: t.name, engine: taskEngines(st)[id], default: t.engine })),
     groqModels: GROQ_MODELS, ocr: null };
   { const tl = await ocrTools(); out.ocr = { enabled: ocrEnabled(st), lowConf: !!st.ocrLowConf, tesseract: tl.tesseract, imagemagick: !!tl.magick, zbar: !!tl.zbar }; }
+  if (localAiOnly()) {
+    const { strataStatus } = await import('../ai/strata.js');
+    const state = await strataStatus(fetch);
+    const ok = ['ready', 'busy'].includes(state.state);
+    return { ...out, provider: 'strata', localOnly: true, order: ['strata'], down: ok ? [] : ['strata'],
+      strata: { ...state, ok, configured: !!process.env.STRATA_URL, label: state.active === 'splash' || state.model?.startsWith('qwen4-') ? 'Splash' : 'Strata' },
+      ollama: { ok: false, configured: false }, tasks: out.tasks.map(t => ({ ...t, engine: t.id === 'barcode' ? 'zbar' : 'strata' })) };
+  }
   if (!st.ollamaUrl) out.ollama = { ok: false, configured: false, error: 'Ollama er ikke satt opp (adresse mangler)' }; // prompt 86
   else try {
     const r = await fetch(`${st.ollamaUrl.replace(/\/$/, '')}/api/tags`, { signal: AbortSignal.timeout(4000) });
@@ -685,7 +701,7 @@ export async function health() {
 
 // «Test tilkobling» for én motor: et lite JSON-kall gjennom samme vei som resten av appen.
 export async function testEngine(p) {
-  if (!ENGINES.includes(p)) return { ok: false, message: 'Ukjent motor' };
+  if (!ENGINES.includes(p) && !(localAiOnly() && p === 'strata')) return { ok: false, message: 'Ukjent motor' };
   const t0 = Date.now();
   try {
     const r = await textJson('Svar med JSON {"ok": true, "svar": "hei"}.', { type: 'object', properties: { ok: { type: 'boolean' }, svar: { type: 'string' } }, required: ['ok'] }, { timeout: 25_000, force: p, task: 'test' });

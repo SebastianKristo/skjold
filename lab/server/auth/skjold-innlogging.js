@@ -33,7 +33,7 @@ import { createSession, rememberDevice, destroySession, forgetDevice, currentDev
 import { gate51, afterLogin51 } from './security.js';
 import { skjoldAppKode, skjoldAppForesporsel } from './app-login.js';
 import { velgReturadresse, oidcKlient, registrerteInnloggingRedirects, hentFraCloud, INNLOGGING_CALLBACK } from '../cloud/kobling.js';
-import { brukerForSub, endepunkter } from '../cloud/konto.js';
+import { brukerForSub, endepunkter, skjoldKontoFor } from '../cloud/konto.js';
 
 const NS = { 'Cache-Control': 'no-store' };
 const FLYT_MS = 10 * 60_000;
@@ -136,6 +136,29 @@ function avslutt(c, nokkel, f, kode) {
 /* ---------------- Rutene ---------------- */
 
 export const skjoldInnloggingApi = new Hono();
+
+// Slå opp egen kobling på nytt slik at eksisterende økter også får oppdatert bilde.
+// Verken kontoidentifikator, utsteder eller bildeadresse kommer fra forespørselen.
+skjoldInnloggingApi.get('/profilbilde', async c => {
+  const user = sessionUser(c);
+  if (!user) return c.body(null,401,NS);
+  const sub = skjoldKontoFor(user)?.sub;
+  if (!sub || !/^[A-Za-z0-9_-]{6,128}$/.test(sub)) return c.body(null,404,NS);
+  const issuer = oidcKlient()?.issuer;
+  if (!issuer?.startsWith('https://')) return c.body(null,404,NS);
+  try {
+    const r = await hentFraCloud(new URL('/oauth/bilde/'+sub,issuer).href, {
+      redirect:'error', signal:AbortSignal.timeout(5000)
+    });
+    const type = r.headers.get('content-type')?.split(';')[0];
+    if (!r.ok || !['image/jpeg','image/png','image/webp'].includes(type)) {
+      await r.body?.cancel();
+      return c.body(null,404,NS);
+    }
+    return c.body(r.body,200,{...NS,'Content-Type':type,'X-Content-Type-Options':'nosniff'});
+  } catch { return c.body(null,502,NS); }
+});
+
 
 skjoldInnloggingApi.get('/start', async (c) => {
   const q = c.req.query();

@@ -229,6 +229,7 @@ const PAGE = {
   },
   fai: () => {
     const st = S.boot?.settings ?? {}, f = T.f;
+    if (st.localAiOnly) return `${G('Lokal KI', [val('Modell', esc(S.ai?.strata?.model || st.localAiModel || 'Lokal modell')), val('Status', S.ai?.strata ? (S.ai.strata.ok ? 'Tilkoblet' : 'Utilgjengelig') : 'Sjekker …'), btn('Test motor', 'aitest')], T.ai || 'Serveren er låst til lokal KI. Lokal OCR kan brukes ved driftsavbrudd.')}`;
     // ISO2: serveroppsettet er skrivebeskyttet for andre enn admin. Ollama-adresse, nøkler og «Test motor» vises ikke.
     if (!canSrv()) {
       return `${G('Motor', [val('Kvitteringer', 'Lokal AI'), val('Minste sikkerhet', `0,${String(st.minConf ?? 85).padStart(2, '0')}`)], `🔒 ${ADMIN_NOTE}. Under minste sikkerhet markeres kvitteringen «Sjekk beløp».`)}
@@ -386,7 +387,7 @@ export async function settingsBind(e, t) {
     S.boot.settings = { ...S.boot.settings, ...(await api('/settings', { method: 'PUT', json: b })) };
     T.f = {}; flash('AI-motor lagret'); return true;
   }
-  if (act === 'aitest') { T.ai = 'Tester …'; draw(); try { const h = await api('/health/ai'); T.ai = Object.entries(h ?? {}).map(([k, v]) => `${k}: ${typeof v === 'object' ? (v?.ok ? `OK${v.ms ? ` · ${v.ms} ms` : ''}` : v?.error ?? 'ikke svar') : v}`).join(' · '); } catch (err) { T.ai = err.message; } draw(); return true; }
+  if (act === 'aitest') { T.ai = 'Tester …'; draw(); try { const h = await api('/health/ai'); T.ai = h.localOnly ? (h.strata?.ok ? 'Lokal KI tilkoblet' : 'Lokal KI utilgjengelig') : Object.entries(h ?? {}).map(([k, v]) => `${k}: ${typeof v === 'object' ? (v?.ok ? `OK${v.ms ? ` · ${v.ms} ms` : ''}` : v?.error ?? 'ikke svar') : v}`).join(' · '); } catch (err) { T.ai = err.message; } draw(); return true; }
   if (act === 'catadd') { const n = (T.f.catName ?? '').trim(); if (!n) { flash('Gi kategorien et navn'); return true; } await api('/categories', { method: 'POST', json: { name: n, kind: T.f.catKind ?? 'expense', color: ['#FF9F5A', '#7AA7FF', '#5FD3A8', '#B79CFF', '#F2C14E', '#FF6B8B'][(S.boot?.categories?.length ?? 0) % 6] } }); T.f.catName = ''; await loadBoot(); flash(`${n} lagt til`); return true; }
   if (act === 'ruleadd') { const p = (T.f.rulePat ?? '').trim(); if (!p || !T.f.ruleCat) { flash('Skriv mønster og velg kategori'); return true; } await api('/rules', { method: 'POST', json: { pattern: p, categoryId: +T.f.ruleCat } }); T.f.rulePat = ''; await loadBoot(); flash('Regel lagret'); return true; }
   if (act === 'ruledel') { const id = d('[data-id]')?.dataset.id; await api(`/rules/${id}`, { method: 'DELETE' }); await loadBoot(); flash('Regel slettet'); return true; }

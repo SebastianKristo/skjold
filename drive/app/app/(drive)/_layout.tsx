@@ -6,7 +6,7 @@ import { colors } from '../../src/theme';
 
 /**
  * Fanene. På iPhone, og på iPad i smalt vindu (Split View): systemets fanelinje (NativeTabs), som iOS 26 tegner i
- * Liquid Glass. På iPad i bred visning: sidepanel til venstre og flytende kapsel når panelet er skjult, som Skjold Bilder.
+ * Liquid Glass. På iPad i bred visning: flytende faner øverst, som Skjold Bilder.
  * På Android og web: vårt eget skall (bunnmeny med + på telefon, sidestolpe på brede skjermer) rundt en Stack.
  */
 export default function DriveLayout() {

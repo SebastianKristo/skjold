@@ -255,3 +255,71 @@ test('entydig Apple Vision-resultat hopper over Strata', async () => {
     if (prev) process.env.STRATA_URL=prev; else delete process.env.STRATA_URL;
   }
 });
+
+test('Lokal KI for enkeltappene sperrer alle reserver og bruker Strata også for transaksjoner', async () => {
+  const ai = await import('../server/ai/run.js');
+  const { textJson } = await import('../server/finans/ai.js');
+  const { secret, setSecret } = await import('../server/finans/db.js');
+  const { externalBlocked48 } = await import('../server/finans/receipts/settings.js');
+  const { gateChat } = await import('../server/ai/gate.js');
+  const prev = { ...process.env };
+  process.env.SKJOLD_LOCAL_AI_ONLY = '1';
+  process.env.STRATA_URL = 'http://localhost:8087';
+  delete process.env.STRATA_MODEL;
+  setSecret('geminiKey', 'test-ignored-key');
+  const calls = [];
+  try {
+    ai._setAiFetch(async (url, opts) => {
+      calls.push(url);
+      assert.ok(url.startsWith('http://localhost:8087/v1/'));
+      if (url.endsWith('/models')) return Response.json({ data: [{ id: 'test-local' }] });
+      return new Response('data: {"choices":[{"delta":{"content":"{\\"category\\":\\"Dagligvarer\\"}"}}]}\n\ndata: [DONE]\n\n');
+    });
+    assert.equal(secret('geminiKey'), '');
+    assert.equal(externalBlocked48().blocked, true);
+    for (const task of ['kat', 'fsok', 'glimt', 'rc']) assert.deepEqual((await ai.resolveTask(task)).list.map(x => x.engine), ['strata']);
+    assert.equal((await ai.resolveTask('kb')).list.length, 0);
+    const result = await textJson('Kategoriser REMA 1000', { type: 'object' }, { task: 'categorize' });
+    assert.equal(result.engine, 'strata');
+    assert.equal(result.data.category, 'Dagligvarer');
+    await assert.rejects(gateChat({ backend: 'openwebui', model: 'test', body: {} }), /lokal KI/);
+    process.env.STRATA_URL = 'http://localhost:8088';
+    ai._setAiFetch(async url => { assert.equal(url, 'http://localhost:8088/v1/models'); return new Response('', { status: 503 }); });
+    assert.equal((await ai.resolveTask('kat')).list.length, 0);
+  } finally {
+    for (const k of ['SKJOLD_LOCAL_AI_ONLY', 'STRATA_URL', 'STRATA_MODEL']) { if (prev[k] === undefined) delete process.env[k]; else process.env[k] = prev[k]; }
+    setSecret('geminiKey', '');
+    ai._setAiFetch(null);
+  }
+});
+
+test('Finansstatus i låst lokal modus viser faktisk motor og modell', async () => {
+  const { health } = await import('../server/finans/ai.js');
+  const { settings } = await import('../server/finans/db.js');
+  const prev = { ...process.env };
+  const real = globalThis.fetch;
+  process.env.SKJOLD_LOCAL_AI_ONLY = '1';
+  process.env.STRATA_URL = 'http://localhost:8087';
+  process.env.STRATA_MODEL = 'qwen4-test';
+  try {
+    globalThis.fetch = async url => {
+      assert.equal(url, 'http://localhost:8087/v1/status');
+      return Response.json({ loaded: true, model:'qwen4-test', active:'splash' });
+    };
+    const h = await health();
+    assert.equal(h.provider, 'strata');
+    assert.equal(h.strata.ok, true);
+    assert.equal(h.strata.label, 'Splash');
+    assert.equal(h.strata.model, 'qwen4-test');
+    assert.equal(settings().localAiOnly, true);
+    assert.equal(settings().localAiModel, 'qwen4-test');
+    globalThis.fetch = async () => new Response('', {status:503});
+    assert.equal((await health()).strata.ok, false);
+  } finally {
+    globalThis.fetch = real;
+    for (const k of ['SKJOLD_LOCAL_AI_ONLY','STRATA_URL','STRATA_MODEL']) {
+      if (prev[k] === undefined) delete process.env[k];
+      else process.env[k] = prev[k];
+    }
+  }
+});

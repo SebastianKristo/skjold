@@ -20,9 +20,31 @@ const ic = (k) => `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" s
 let node = null, meny = null;
 const me = () => store.me?.me ?? {};
 
+let skybilde;
+async function hentSkybilde() {
+  const id = me().id;
+  if (!id) return;
+  let url;
+  try {
+    const r = await fetch('/api/auth/skjold/profilbilde', {cache:'no-store', redirect:'error'});
+    if (!r.ok) return;
+    url = URL.createObjectURL(await r.blob());
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    if (me().id !== id) return;
+    skybilde = {id,url};
+    tegnProfil();
+    const stor = meny?.querySelector('.kt-hode .kt-av');
+    if (stor) stor.outerHTML = bilde('kt-av stor');
+  } catch { /* Lokalt bilde eller initialer vises fortsatt. */ }
+  finally { if (url && skybilde?.url !== url) URL.revokeObjectURL(url); }
+}
+
 function bilde(cls) {
   const m = me();
-  return m.avatarUrl ? `<img class="${cls}" src="${esc(m.avatarUrl)}" alt="">` : `<span class="${cls}">${esc(ini(m.name || m.username))}</span>`;
+  const src = skybilde && skybilde.id === m.id ? skybilde.url : m.avatarUrl;
+  return src ? `<img class="${cls}" src="${esc(src)}" alt="">` : `<span class="${cls}">${esc(ini(m.name || m.username))}</span>`;
 }
 function tegnProfil() { const b = node?.querySelector('[data-kt-profil]'); if (b) b.innerHTML = bilde('kt-av'); }
 
@@ -81,6 +103,7 @@ function lag() {
   p.setAttribute('aria-label', 'Profil'); p.setAttribute('title', 'Profil'); p.setAttribute('aria-haspopup', 'menu'); p.setAttribute('aria-expanded', 'false');
   p.addEventListener('click', () => apneMeny(p));
   node.append(p);
+  void hentSkybilde();
   tegnProfil();
   document.addEventListener('hl:avatar', tegnProfil);
   return node;

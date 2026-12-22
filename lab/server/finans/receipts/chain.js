@@ -1,3 +1,4 @@
+import { localAiOnly } from '../../ai/local-only.js';
 // Prompt 48 (SERVER48): kjeden på serveren. All validering skjer her, også for resultater laget på mobilen.
 //   A  device_parse består validering?                    → bruk den
 //   B  device_ocr finnes?                                 → qwen3:8b på radene → valider (ett nytt forsøk med feilbeskrivelse)
@@ -264,8 +265,9 @@ export async function runChain48({ image, mime, smallImage = null, deviceOcr = n
   }
 
   // C: Mac Vision OCR + lokal modell. Etter en godkjent B leses bildet likevel med Mac-OCR (uten modell) for å sammenligne totalen.
-  const wantMac = cfg.macOcr && image && (!passed || (passed === 'B' && cfg.compareMac));
-  if (!cfg.macOcr) skip('C', 'slått av i innstillingene');
+  const wantMac = !localAiOnly() && cfg.macOcr && image && (!passed || (passed === 'B' && cfg.compareMac));
+  if (localAiOnly()) skip('C', 'Mac-OCR er allerede forsøkt via lokal KI');
+  else if (!cfg.macOcr) skip('C', 'slått av i innstillingene');
   else if (!image) skip('C', 'ingen bilde');
   else if (passed && !wantMac) skip('C', `ikke nødvendig (steg ${passed} besto)`);
   else if (macDown.until > Date.now()) { macErr = macDown.why; skip('C', `Mac-OCR utilgjengelig (${macDown.why})`); }
@@ -407,7 +409,12 @@ export async function runChain48({ image, mime, smallImage = null, deviceOcr = n
 export async function bestOcr51(image, mime, { smallImage = null, log = () => {}, signal = null } = {}) {
   const cfg = r48Settings();
   let err = null;
-  if (cfg.macOcr && macDown.until <= Date.now()) {
+  if (localAiOnly() && cfg.macOcr) {
+    const t = Date.now();
+    const scan = await appleRead(image, signal).catch(() => null);
+    if (scan) return { ocr: { source: 'mac_vision', rows: scan.rows, full_text: scan.rows.join('\n'), lines: [], ms: Date.now() - t }, engine: 'mac_vision' };
+  }
+  if (!localAiOnly() && cfg.macOcr && macDown.until <= Date.now()) {
     let ok = Date.now() - macDown.okAt <= 60_000;
     if (!ok) {
       const h = await macHealth48({ url: cfg.macOcrUrl, key: macOcrKey48(), timeoutMs: MAC_PROBE_MS51 });

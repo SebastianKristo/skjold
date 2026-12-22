@@ -1,3 +1,4 @@
+import { toggleFeedback } from '../haptikk';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Animated, ScrollView, StyleSheet, Switch, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import { Pressable } from './Trykk';
@@ -208,7 +209,7 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange: (
   return (
     <Switch
       value={value}
-      onValueChange={onChange}
+      onValueChange={på => { toggleFeedback(på); onChange(på); }}
       accessibilityLabel={label}
       trackColor={{ false: colors.card3, true: colors.accentDeep }}
       thumbColor={value ? colors.text : colors.dim}

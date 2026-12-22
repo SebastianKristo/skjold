@@ -1,3 +1,4 @@
+import { blockExternalAiKey, localAiOnly } from '../ai/local-only.js';
 // FinansHub: tabeller i samme SQLite-database som resten av homelab.
 // Alle beløp lagres som heltall i øre for å unngå avrundingsfeil. Negativt = ut.
 import { copyFileSync, mkdirSync, existsSync } from 'node:fs';
@@ -407,6 +408,15 @@ export function settings(u = me()) {
   for (const [k, v] of Object.entries(own)) if (!SERVER_KEYS.has(k) && !PERSONAL_CFG[k]) st[k] = v;
   for (const k of SERVER_KEYS) if (srv[k] !== undefined) st[k] = srv[k];
   for (const k of Object.keys(PERSONAL_CFG)) st[k] = pcfg(u, k, own);
+  if (localAiOnly()) {
+    st.ollamaUrl = '';
+    st.embedModel = '';
+    st.aiSearchEmbed = false;
+    st.fallback = false;
+    st.provider = 'ollama'; // eldre klientformat; textJson benytter Strata ved lokal KI
+    st.localAiOnly = true;
+    st.localAiModel = process.env.STRATA_MODEL?.trim() || '';
+  }
   if (!st.name) st.name = userName(u) || 'Meg';
   return st;
 }
@@ -445,6 +455,7 @@ const envOf = (k) => [SECRET_ENV[k]].flat().map((e) => process.env[e]).find((v) 
 export const PERSONAL_SECRETS = { imapPass: 'imapPass', t212Key: 't212_key', t212Secret: 't212_secret' };
 const ownerSecret = (k) => unseal(kv.get(OWNER, 'fh_secret', {})[k]) || envOf(k) || '';
 export function secret(k, u = me()) {
+  if (blockExternalAiKey(k)) return '';
   const p = PERSONAL_SECRETS[k];
   if (!p) return ownerSecret(k);
   let v = '';

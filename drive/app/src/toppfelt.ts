@@ -3,7 +3,7 @@ import { router, useGlobalSearchParams, useIsFocused, usePathname } from 'expo-r
 import type { IconName } from './components/Icon';
 import { besok, forrige, kanFrem, kanTilbake, neste, sideNokkel, TOM_HISTORIKK } from './toppfeltLogikk';
 
-// Toppfeltet på iPad (oppsettet fra Filer-appen i iPadOS 26): skallet tegner frem/tilbake, tittelen, fanene og
+// Toppfeltet på iPad (som i Skjold Bilder): skallet tegner frem/tilbake, tittelen, fanene og
 // knappene øverst. Siden som vises, forteller skallet hva som skal stå der med `useToppfelt`.
 // Samme fil i Skjold Drive og Skjold Bilder.
 
@@ -19,9 +19,9 @@ export interface Toppvalg {
   velg?: { onPress: () => void; aktiv?: boolean };
   /** Ekstra ikoner i kapselen til høyre. Skallet legger sitt eget først («Ny» i Drive, «Legg til» i Bilder). */
   ikoner?: ToppIkon[];
-  /** Sidens egne knapper (vanlige ikonknapper), lagt i en glasskapsel før søkeknappen. */
+  /** Sidens egne knapper (vanlige ikonknapper), lagt i en glasskapsel til høyre. */
   ekstra?: ReactNode;
-  /** Knapper som alt er glass (runde glassknapper, profilbildet): står som de er, før søkeknappen. */
+  /** Knapper som alt er glass (runde glassknapper, profilbildet): står som de er, til høyre. */
   fri?: ReactNode;
 }
 
