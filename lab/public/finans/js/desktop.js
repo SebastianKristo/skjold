@@ -631,7 +631,7 @@ function bindTopics(host) {
     const field = document.createElement('input');
     field.placeholder = 'Ny mappe';
     field.setAttribute('aria-label', 'Navn på ny mappe');
-    field.style.cssText = 'flex:1;min-width:110px;border-radius:30px;padding:10px 16px;background:var(--bg);color:inherit';
+    field.style.cssText = 'flex:1 1 105px;width:0;min-width:105px;border:1px solid var(--line);border-radius:30px;padding:10px 14px;background:var(--bg);color:inherit';
     field.maxLength = 48;
     field.required = true;
     const submit = text('button', 'Opprett', 'btn sm pri');
@@ -661,7 +661,7 @@ function bindTopics(host) {
       line.className = 'kv-line';
       line.style.cssText = 'display:flex;align-items:center;gap:8px;padding:10px 0;flex-wrap:wrap';
       const open = text('button', row.merchant || 'Kvittering', 'grow');
-      open.style.cssText = 'text-align:left;color:inherit;overflow-wrap:anywhere;flex:1;min-width:100px';
+      open.style.cssText = 'cursor:pointer;background:transparent;padding:4px 0;border:0;font:inherit;font-weight:600;text-align:left;color:inherit;overflow-wrap:anywhere;flex:1;min-width:100px';
       open.dataset.openRc = row.id;
       const meta = text('small', (row.date || '') + ' · ' + row.source, 'note');
       meta.style.display = 'block';
@@ -1231,7 +1231,11 @@ export function draw() {
   const focus = document.activeElement?.closest('[data-form] input, [data-tx-field], [data-rc-field], [data-r48f]') ? { sel: focusSel(document.activeElement), pos: document.activeElement.selectionStart } : null;
   applyTheme();
   rcpBefore52(el); // prompt 52: kvitteringspanelet beholder sin egen scroll mellom tegningene
+  const openTopics = el.querySelector('[data-topics][open]');
   paintShell87(el, shell(PAGE_FN[u.page]()));
+  const topics = el.querySelector('[data-topics]');
+  if (topics && openTopics) topics.replaceWith(openTopics);
+  else if (topics) bindTopics(topics);
   void loadCloudPhoto(S.boot.me);
   const panel = el.querySelector('[data-mail-import]');
   if (!panel) mailImport = null;
@@ -1665,7 +1669,6 @@ function startSetup() {
 }
 
 export function bind() {
-  bindTopics(root().querySelector('[data-topics]'));
   if (setupNeeded()) queueMicrotask(startSetup);
   root().addEventListener('click', e => {
     if (e.target.closest('[data-web-setup]')) startSetup();
