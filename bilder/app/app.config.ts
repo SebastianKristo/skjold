@@ -58,7 +58,7 @@ const config: ExpoConfig = {
   version: '0.2.42',
   orientation: 'default',
   icon: './assets/icon.png',
-  userInterfaceStyle: 'dark',
+  userInterfaceStyle: 'automatic',
   backgroundColor: BG,
   ios: {
     bundleIdentifier: BUNDLE_ID,
@@ -116,6 +116,7 @@ const config: ExpoConfig = {
   plugins: [
     ...(process.env.BILDER_WEB_BUILD === '1' ? [] : ['../../sdk/android-login/withPasskey.js']),
     './scripts/medWifiBackup.js',
+    './scripts/medWidget.js',
     'expo-router',
     ['expo-location', {
       locationWhenInUsePermission: LOCATION, locationAlwaysAndWhenInUsePermission: false,
@@ -134,7 +135,7 @@ const config: ExpoConfig = {
     ['expo-notifications', { color: '#e0705a', defaultChannel: 'backup' }],
     ['expo-video', { supportsBackgroundPlayback: false, supportsPictureInPicture: true }],
     ['react-native-maps', MAPS_ANDROID ? { androidGoogleMapsApiKey: MAPS_ANDROID } : {}],
-    ['expo-splash-screen', { image: './assets/splash-icon.png', imageWidth: 180, backgroundColor: BG, resizeMode: 'contain' }],
+    ['expo-splash-screen', { backgroundColor: '#ffffff', dark: { backgroundColor: '#0C0C0E' } }],
     // Tillat http til serveren på hjemmenettet også på Android.
     // R8 (krymping i release) fjernet konstruktøren WorkManager henter med refleksjon (Room: WorkDatabase_Impl), og
     // appen krasjet ved oppstart på Android (bakgrunnsbackupen bruker expo-background-task → WorkManager).

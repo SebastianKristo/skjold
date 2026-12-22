@@ -1,3 +1,4 @@
+import WidgetKit
 import ExpoModulesCore
 import UIKit
 import Network
@@ -16,6 +17,28 @@ private final class SkjoldAktivitet: UIActivity {
 public class SkjoldDelModule: Module {
   public func definition() -> ModuleDefinition {
     Name("SkjoldDel")
+    AsyncFunction("widgetWrite") { (key:String, json:String) in
+      guard let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier:"group.no.kristo.skjold.bilder") else { return }
+      for name in ["backup","photos"] where key=="clear" || key==name || (name=="photos" && key=="offline") {
+        let file=dir.appendingPathComponent(name+".json")
+        if key=="clear" {
+          try? FileManager.default.removeItem(at:file)
+        } else {
+          var data=Data(json.utf8)
+          if key=="offline", let old=try? Data(contentsOf:file), var obj=try? JSONSerialization.jsonObject(with:old) as? [String:Any] {
+            obj["offline"]=true
+            data=try JSONSerialization.data(withJSONObject:obj)
+          }
+          if (try? Data(contentsOf:file))==data { continue }
+          try data.write(to:file,options:[.atomic,.completeFileProtection])
+          var local=file
+          var flags=URLResourceValues()
+          flags.isExcludedFromBackup=true
+          try? local.setResourceValues(flags)
+        }
+        WidgetCenter.shared.reloadTimelines(ofKind:name=="backup" ? "BilderBackup":"BilderAlbum")
+      }
+    }
 
     // Standardruten kan være mobil selv med fungerende Wi-Fi. Krev en
     // brukbar rute på Wi-Fi, ikke bare at grensesnittet finnes.

@@ -182,6 +182,7 @@ export default function Settings() {
         <Row icon="eye" title="Bruk systemfarger" subtitle="Følg fargepaletten på Android"
           right={<Toggle tint={palett.farger.accentDeep} label="Bruk systemfarger" value={palett.aktiv} onChange={palett.velg} />} />
       )}
+      {Platform.OS !== 'web' && <Row icon="photos" title="Widgeter på hjemmeskjermen" onPress={() => router.push('/widget')} />}
       <Row icon="eye" title="Tema" right={<Verdi>Mørkt</Verdi>} />
       <View style={{ ...(android && flate), paddingHorizontal: 14, paddingVertical: 14, gap: 10, borderBottomWidth: android ? 0 : 1, borderBottomColor: colors.line }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>

@@ -7,15 +7,15 @@ import { colors, fonts } from '../theme';
 // (kort, lang, lengst, lang, kort) vifter ut fra ett punkt, som lys gjennom en blender.
 const L = [46, 62, 74, 62, 46];
 
-export function BilderMark({ size = 24, mono = false }: { size?: number; mono?: boolean }) {
+export function BilderMark({ size = 24, mono = false, lag }: { size?: number; mono?: boolean; lag?: number }) {
   const fill = mono ? [colors.text, colors.text, colors.accent, colors.text, colors.text] : colors.fan;
   // viewBox -64 -38 128 100: 1,28 ganger så bred som høy.
   return (
     <Svg width={size * 1.28} height={size} viewBox="-64 -38 128 100" accessibilityIgnoresInvertColors>
       <G transform="translate(0 41)">
-        {L.map((l, i) => (
+        {L.map((l, i) => lag == null || lag === i ? (
           <Rect key={i} x={-13} y={-l} width={26} height={l + 4} rx={13} fill={fill[i]} fillOpacity={0.88} transform={`rotate(${(i - 2) * 36})`} />
-        ))}
+        ) : null)}
       </G>
     </Svg>
   );

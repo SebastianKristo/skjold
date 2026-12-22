@@ -24,6 +24,9 @@ class SkjoldDelModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("SkjoldDel")
+    AsyncFunction("widgetWrite") { key: String, value: String ->
+      BilderWidget.write(context, key, value)
+    }
 
     AsyncFunction("nettTransport") {
       val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager

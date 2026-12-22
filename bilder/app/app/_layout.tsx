@@ -1,3 +1,5 @@
+import { watchWidgets } from '../src/widgets';
+import { BilderOppstart } from '../src/components/BilderOppstart';
 import { PalettVert } from '../src/Palett';
 import { useEffect } from 'react';
 import { Platform, ScrollView, View } from 'react-native';
@@ -62,6 +64,16 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
 const PUBLIC = new Set(['login', 'auth', 'finn', 'tilbakestill', 's', '+not-found']);
 
 export default function RootLayout() {
+  useEffect(watchWidgets, []);
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <AppContent />
+      <BilderOppstart />
+    </View>
+  );
+}
+
+function AppContent() {
   const [fontsLoaded] = useFonts({ Sora_300Light, Sora_400Regular, Sora_500Medium, Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold, IBMPlexMono_400Regular, IBMPlexMono_500Medium });
   useApiVersion();
   const segments = useSegments() as string[];

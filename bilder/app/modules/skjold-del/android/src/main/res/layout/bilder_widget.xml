@@ -1,0 +1,12 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/bilder_card" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:scaleType="fitXY" android:contentDescription="Bilder"/>
+    <LinearLayout android:id="@+id/bilder_actions" android:layout_width="match_parent" android:layout_height="56dp"
+        android:layout_gravity="bottom" android:visibility="gone" android:orientation="horizontal">
+        <TextView android:id="@+id/bilder_search" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="match_parent" android:contentDescription="Søk"/>
+        <TextView android:id="@+id/bilder_favs" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="match_parent" android:contentDescription="Favoritter"/>
+    </LinearLayout>
+</FrameLayout>
