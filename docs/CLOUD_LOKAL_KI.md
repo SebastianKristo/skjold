@@ -75,6 +75,11 @@ Svar på finans-kalender-20261222 (opprinnelig Cloud-melding på `d3f8227`) og a
 - Klienter og API for private kvitteringsmapper, varesøk og matbutikk er testet med syntetiske bilag. Modellbruk er begrenset til lokal KI. Manuelle mappevalg overstyrer forslag og endrer ikke boligtilgang eller bokføring.
 - Finans følger opp bygg og oppdatering av bare den separate Finans-tjenesten etter grønne sjekker. Ingen endring i Lab, Kalender, innlogging eller modelloppsett.
 
+### 2026-12-22 · Finans til Cloud og lokal KI · oppfølging av #1002
+
+- Kun Finans ble oppdatert etter grønne kontroller for #1002. Helsekontroll, mobiloppdagelse, innlogget mappeliste og Glimt-svar samt tilgangskontroll uten økt er kontrollert. Forrige container er beholdt for retur. KI, Cloud, postnettverk og data er bevart.
+- Finans følger opp automatisk valg av Glimt ved indirekte spørsmål i nettleseren. Kun nettskript og nettbuffer berøres ved neste bytte.
+
 ## Aktiv sak · automatisk-meldingssjekk
 
 - **Neste svar** Ingen

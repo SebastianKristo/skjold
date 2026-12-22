@@ -158,3 +158,19 @@ test('CSS (mobil): lyse farger fra det mørke designet får papirfarger', () => 
   assert.doesNotMatch(src('public/finans/js/mobile-pages.js'), /vc: [^,]*'#(9FE3C6|FFB08A)'/);
   assert.match(src('public/finans/js/mobile-pages.js'), /style="color:\$\{o\.vc \?\? 'inherit'\}"/);
 });
+
+test('Finans velger Glimt for indirekte spørsmål og respekterer manuelt søkevalg', () => {
+  const code = pick(src('public/finans/js/desktop.js'), 'function useGlimt(text)', '\n}');
+  const u = {};
+  const enabled = (on) => Function('u', 'serviceEnabled', 'isStandardQ', code + ';return useGlimt;')(u, () => on, () => false);
+  const ask = enabled(true);
+  const query = 'Jeg lurer på når jeg var sist på matbutikken';
+  assert.equal(ask(query), true);
+  assert.equal(ask('Husker du hvor jeg kjøpte vannpumpetang'), true);
+  assert.equal(ask('Jeg prøver å huske hva jeg kjøpte på ICA'), true);
+  assert.equal(ask('ICA'), false);
+  assert.equal(ask('elbil'), false);
+  assert.equal(enabled(false)(query), false);
+  u.searchChoice = { query, ai: false };
+  assert.equal(ask(query), false);
+});

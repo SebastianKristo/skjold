@@ -1389,6 +1389,7 @@ function useGlimt(text) {
   if (u.forceGlimt) return true;
   if (u.searchChoice?.query === text) return u.searchChoice.ai;
   return isStandardQ(q) || q.endsWith('?')
+    || /^(?:(?:jeg|vi) (?:lurer på|prøver å huske|husker ikke|vil vite)|vet du|husker du) (?:hva|hvor|når|hvem|hvordan|hvorfor|hvilke[ntr]?|om) /.test(q)
     || /^(hva|hvor|når|hvem|hvordan|hvorfor|hvilke[ntr]?|har (jeg|vi)|kan du|er det|sammenlign|oppsummer|summer|forklar|analyser|regn ut|vis meg|finn alle) /.test(q)
     || /(?:^| )(brukt|brukte|betalte|kjøpte|handlet|koster) (jeg|vi) /.test(q)
     || /(?:^| )(i fjor|i år|denne måneden|forrige måned|siste [0-9]+ (dager|måneder)|over [0-9]+ kr|under [0-9]+ kr)$/.test(q);
