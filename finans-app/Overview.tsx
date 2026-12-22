@@ -213,6 +213,7 @@ export function OverviewFeed({
   ask,
   go,
   bottom,
+  compact = false,
 }: {
   list: Entry[];
   checks: number;
@@ -222,12 +223,13 @@ export function OverviewFeed({
   ask: () => void;
   go: (screen: string) => void;
   bottom: number;
+  compact?: boolean;
 }) {
   const { s, light, ink, gray, pale, green } = usePalette();
   const accent = light ? "#365b51" : "#a7e6ce";
   const Review = checks ? FileCheck2 : CheckCheck;
   return (
-    <View style={{ paddingBottom: bottom + 120 }}>
+    <View style={{ paddingBottom: compact ? 12 : bottom + 120 }}>
       <View style={[s.row, { gap: 9 }]}>
         {[
           { label: "Skann bilag", icon: ScanLine, on: scan },
@@ -257,7 +259,7 @@ export function OverviewFeed({
               ) : (
                 <GlimtMerke size={24} />
               )}
-              <T one bold size={13} color={!i ? "#10372f" : ink}>
+              <T one bold size={compact ? 12 : 13} color={!i ? "#10372f" : ink}>
                 {label}
               </T>
             </View>

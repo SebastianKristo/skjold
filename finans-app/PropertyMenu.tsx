@@ -1,3 +1,4 @@
+import { AppleButton } from "./AppleControls";
 import { Frost, liquid } from "./ui";
 import { usePalette } from "./ui";
 import React from "react";
@@ -8,7 +9,7 @@ import {
   StyleSheet,
   useWindowDimensions,
 } from "react-native";
-import { Check, ChevronDown, House, Plus, X } from "lucide-react-native";
+import { Check, ChevronDown, House, Plus, Settings, X } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { all, folders } from "./ledger";
 const photos = [
@@ -55,52 +56,73 @@ export function PropertyMenu({
   const { s, ink, pale, green, light, bg, card } = usePalette();
   const { width } = useWindowDimensions();
   const i = folders.indexOf(current);
-  return (
-    <Button on={show}>
+  const content = (
+    <View
+      pointerEvents={liquid ? "none" : "auto"}
+      style={[
+        s.row,
+        liquid
+          ? null
+          : glass
+            ? s.glass
+            : { backgroundColor: pale, borderRadius: 26 },
+        {
+          paddingLeft: 8,
+          paddingRight: 13,
+          minHeight: 44,
+          gap: 6,
+          maxWidth: Math.min(width - 105, glass ? 270 : 202),
+        },
+      ]}
+    >
       <View
         style={[
-          s.row,
-          glass ? s.glass : { backgroundColor: pale, borderRadius: 26 },
+          s.center,
           {
-            paddingLeft: 8,
-            paddingRight: 13,
-            minHeight: 44,
-            gap: 6,
-            maxWidth: Math.min(width - 105, glass ? 270 : 202),
+            width: 30,
+            height: 30,
+            overflow: "hidden",
+            borderRadius: 10,
+            backgroundColor: "#ffffff13",
           },
         ]}
       >
-        {liquid && <Frost dark={glass} radius={22} />}
-        <View
-          style={[
-            s.center,
-            {
-              width: 30,
-              height: 30,
-              overflow: "hidden",
-              borderRadius: 10,
-              backgroundColor: "#ffffff13",
-            },
-          ]}
-        >
-          {current === all ? (
-            <House color={glass ? white : ink} size={18} />
-          ) : (
-            <HouseImage index={i < 0 ? 3 : i} />
-          )}
-        </View>
-        <T
-          color={glass ? white : ink}
-          one
-          size={14}
-          bold
-          style={{ flexShrink: 1 }}
-        >
-          {current}
-        </T>
-        <ChevronDown color={glass ? white : ink} size={16} />
+        {current === all ? (
+          <House color={glass ? white : ink} size={18} />
+        ) : (
+          <HouseImage index={i < 0 ? 3 : i} />
+        )}
       </View>
-    </Button>
+      <T
+        color={glass ? white : ink}
+        one
+        size={14}
+        bold
+        style={{ flexShrink: 1 }}
+      >
+        {current}
+      </T>
+      <ChevronDown color={glass ? white : ink} size={16} />
+    </View>
+  );
+  if (!liquid) return <Button on={show}>{content}</Button>;
+  // The UIKit control owns the surface and touch handling. Keep the thumbnail
+  // and the full property name in the same layout as the other platforms.
+  return (
+    <View style={{ height: 44, justifyContent: "center" }}>
+      <View style={StyleSheet.absoluteFill}>
+        <AppleButton
+          tone="property"
+          grow
+          dark={glass || !light}
+          label={current + ", velg eiendom"}
+          on={show}
+        />
+      </View>
+      <View pointerEvents="none" accessibilityElementsHidden>
+        {content}
+      </View>
+    </View>
   );
 }
 
@@ -111,6 +133,7 @@ export function Houses({
   heroHeight,
   select,
   close,
+  manage,
   create,
 }: {
   names: string[];
@@ -119,6 +142,7 @@ export function Houses({
   heroHeight: number;
   select: (n: string) => void;
   close: () => void;
+  manage: () => void;
   create: () => void;
 }) {
   const { width } = useWindowDimensions();
@@ -174,6 +198,14 @@ export function Houses({
         disableIntervalMomentum
         decelerationRate="fast"
       >
+        {!names.length && (
+          <Button on={manage} label="Administrer eiendommer">
+            <View style={[s.glass, s.center, { width: viewport - 34, height: paneHeight, gap: 8 }]}>
+              <House size={26} color={white} />
+              <T bold color={white}>Administrer eiendommer</T>
+            </View>
+          </Button>
+        )}
         {names.map((name) => {
           const selected = current === name;
           const radius = width < 365 ? 22 : 29;
@@ -244,16 +276,27 @@ export function Houses({
         })}
       </ScrollView>
       <View style={s.row}>
-        <Button style={s.grow} on={() => select(all)}>
-          <View style={[s.row, s.glass, s.center, { minHeight: 44 }]}>
-            {liquid && <Frost dark radius={22} tint="#7693d028" />}
-            <House color={white} size={16} />
-            <T color={white} bold size={14}>
-              {all}
-            </T>
-            {current === all && <Check color={white} size={16} />}
-          </View>
-        </Button>
+        {liquid ? (
+          <AppleButton
+            tone="property"
+            grow
+            dark
+            title={all}
+            symbol={current === all ? "checkmark" : "house"}
+            on={() => select(all)}
+          />
+        ) : (
+          <Button style={s.grow} on={() => select(all)}>
+            <View style={[s.row, s.glass, s.center, { minHeight: 44 }]}>
+              <House color={white} size={16} />
+              <T color={white} bold size={14}>
+                {all}
+              </T>
+              {current === all && <Check color={white} size={16} />}
+            </View>
+          </Button>
+        )}
+        <Round label="Administrer eiendommer" glass icon={Settings} on={manage} />
         <Round label="Ny eiendom" glass icon={Plus} on={create} />
       </View>
     </View>

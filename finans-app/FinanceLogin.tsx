@@ -104,7 +104,7 @@ export function FinanceLogin({
           <TextInput
             {...field}
             value={origin}
-            accessibilityLabel="Lab-server"
+            accessibilityLabel="Finans-server"
             placeholder="https://din-lab.no"
             autoComplete="off"
             keyboardType="url"
@@ -131,10 +131,10 @@ export function FinanceLogin({
             />
           )}
           <T size={13} color={gray}>
-            {!origin ? "Skriv inn HTTPS-adressen til Lab-serveren din." : status === "ready"
+            {!origin ? "Skriv inn HTTPS-adressen til Finans-serveren din." : status === "ready"
               ? "Koble kontoen under Innstillinger → Skjold Cloud i Lab."
               : status === "unsupported"
-                ? "Denne Lab-serveren må oppdateres for Skjold Finans."
+                ? "Denne Finans-serveren må oppdateres for Skjold Finans."
                 : status === "disabled"
                   ? "Skjold-innlogging er slått av."
                   : status

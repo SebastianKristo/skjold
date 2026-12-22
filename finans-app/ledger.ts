@@ -43,6 +43,8 @@ export type Entry = {
   date: string;
   category: string;
   folder: string;
+  unassignedUser?: string;
+  folderId?: number;
   items: { name: string; price: number }[];
   account: string;
   project: string;

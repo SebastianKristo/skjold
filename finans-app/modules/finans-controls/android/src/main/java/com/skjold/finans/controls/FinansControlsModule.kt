@@ -1,5 +1,11 @@
 package com.skjold.finans.controls
 
+import androidx.window.layout.FoldingFeature
+import androidx.window.layout.WindowInfoTracker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
@@ -25,9 +31,40 @@ class FinansControlsModule : Module() {
   private var pending: Pair<Attempt,Promise>? = null
   private var verified: String? = null
 
+  private var observingFold = false
+  private var foldJob: Job? = null
+
+  private fun trackFold() {
+    foldJob?.cancel()
+    if (!observingFold) return
+    val activity = appContext.currentActivity ?: return
+    foldJob = CoroutineScope(Dispatchers.Main).launch {
+      WindowInfoTracker.getOrCreate(activity).windowLayoutInfo(activity).collect { info ->
+        val feature = info.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull { it.isSeparating }
+        val density = activity.resources.displayMetrics.density
+        val vertical = feature?.orientation == FoldingFeature.Orientation.VERTICAL
+        val bounds = feature?.bounds
+        sendEvent("foldChange", mapOf(
+          "vertical" to vertical,
+          "start" to ((if (vertical) bounds?.left else bounds?.top) ?: 0) / density,
+          "end" to ((if (vertical) bounds?.right else bounds?.bottom) ?: 0) / density
+        ))
+      }
+    }
+  }
+
   override fun definition() = ModuleDefinition {
     Name("FinansControls")
-    Events("labEvent")
+    Events("labEvent", "foldChange")
+    OnStartObserving("foldChange") {
+      observingFold = true
+      trackFold()
+    }
+    OnStopObserving("foldChange") {
+      observingFold = false
+      foldJob?.cancel()
+    }
+    OnActivityEntersBackground { foldJob?.cancel() }
     AsyncFunction("finance") { action:String, fields:Map<String,String>, promise:Promise ->
       if (action == "cancel" || action == "logout") lab.cancel()
       if (action == "cancel") promise.resolve("cancelled")
@@ -45,6 +82,7 @@ class FinansControlsModule : Module() {
       }
     }
     OnActivityEntersForeground {
+      trackFold()
       val current = pending
       main.postDelayed({
         if (current != null && current === pending) {
@@ -54,6 +92,7 @@ class FinansControlsModule : Module() {
       },600)
     }
     OnDestroy {
+      foldJob?.cancel()
       lab.cancel()
       main.removeCallbacksAndMessages(null)
       pending = null
@@ -132,7 +171,7 @@ class FinansControlsModule : Module() {
     if (action == "skjold" || action == "login") {
       ensure(stored == null)
       if (action == "login") {
-        ensure(origin == DEFAULT_SERVER)
+        ensure(origin == "https://lab.skjold-lab.com")
         return login(origin,lab.request(origin,"/finans/api/auth/token",body=JSONObject(f)))
       }
       ensure(lab.request(origin,"/api/discovery") == "ready","unsupported")

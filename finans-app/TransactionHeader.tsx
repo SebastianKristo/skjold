@@ -67,8 +67,8 @@ function WeekPage({
 }
 
 export function TransactionHeader({
-  covered,
-  measureSummary,
+  pane, children,
+  wrapSummary,
   groups,
   setGroups,
   count,
@@ -80,8 +80,9 @@ export function TransactionHeader({
   glimt,
   checks,
 }: {
-  covered: boolean;
-  measureSummary: (height: number) => void;
+  pane?: {left:number; gap:number};
+  children?: React.ReactNode;
+  wrapSummary: (summary: React.ReactNode) => React.ReactNode;
   groups: string[];
   setGroups: (values: string[]) => void;
   count: (draft: FilterSelection) => number;
@@ -156,20 +157,14 @@ export function TransactionHeader({
     toggle(false);
   };
   return (
-    <View style={{ marginHorizontal: -21 }}>
-      <LinearGradient
+    <View style={pane ? {flexDirection:"row", gap:pane.gap,alignItems:"flex-start"} : undefined}>
+      <View style={pane ? {width:pane.left, borderRadius:26,overflow:"hidden"} : {marginHorizontal:-21}}>
+      {wrapSummary(<LinearGradient
         colors={[weekTop(light), light ? "#e0d5ff" : "#261f3b"]}
-        aria-hidden={covered}
-        pointerEvents={covered ? "none" : "auto"}
-        onLayout={({nativeEvent}) => measureSummary(nativeEvent.layout.height)}
-        style={[
-          s.pad,
-          { gap: 15, paddingBottom: 48 },
-          covered && { position: "absolute", left: 0, right: 0, opacity: 0 },
-        ]}
+        style={[s.pad, { gap: 15, paddingBottom: 48 }]}
       >
         <View style={s.between}>
-          <T bold one size={28} style={s.grow}>
+          <T bold one size={pane ? 21 : 28} style={s.grow}>
             Transaksjoner
           </T>
           <Button
@@ -432,14 +427,18 @@ export function TransactionHeader({
             </React.Fragment>
           ))}
         </View>
-      </LinearGradient>
+      </LinearGradient>)}
+      </View>
+      <View style={pane ? {flex:1,minWidth:0,backgroundColor:weekSheet(light),paddingHorizontal:14,paddingBottom:96,borderRadius:26,gap:14} : {gap:14}}>
       <View
         style={[
           s.pad,
           {
             gap: 15,
             paddingTop: 20,
-            marginTop: covered ? 0 : -28,
+            marginTop: pane ? 0 : -28,
+            marginHorizontal: pane ? 0 : -21,
+            paddingHorizontal:pane ? 0 : 21,
             borderTopLeftRadius: 28,
             borderTopRightRadius: 28,
             backgroundColor: weekSheet(light),
@@ -536,6 +535,8 @@ export function TransactionHeader({
             </View>
           </Button>
         ) : null}
+      </View>
+      {children}
       </View>
     </View>
   );
