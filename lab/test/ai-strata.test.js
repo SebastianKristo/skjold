@@ -292,3 +292,34 @@ test('Lokal KI for enkeltappene sperrer alle reserver og bruker Strata også for
     ai._setAiFetch(null);
   }
 });
+
+test('Finansstatus i låst lokal modus viser faktisk motor og modell', async () => {
+  const { health } = await import('../server/finans/ai.js');
+  const { settings } = await import('../server/finans/db.js');
+  const prev = { ...process.env };
+  const real = globalThis.fetch;
+  process.env.SKJOLD_LOCAL_AI_ONLY = '1';
+  process.env.STRATA_URL = 'http://localhost:8087';
+  process.env.STRATA_MODEL = 'qwen4-test';
+  try {
+    globalThis.fetch = async url => {
+      assert.equal(url, 'http://localhost:8087/v1/status');
+      return Response.json({ loaded: true, model:'qwen4-test', active:'splash' });
+    };
+    const h = await health();
+    assert.equal(h.provider, 'strata');
+    assert.equal(h.strata.ok, true);
+    assert.equal(h.strata.label, 'Splash');
+    assert.equal(h.strata.model, 'qwen4-test');
+    assert.equal(settings().localAiOnly, true);
+    assert.equal(settings().localAiModel, 'qwen4-test');
+    globalThis.fetch = async () => new Response('', {status:503});
+    assert.equal((await health()).strata.ok, false);
+  } finally {
+    globalThis.fetch = real;
+    for (const k of ['SKJOLD_LOCAL_AI_ONLY','STRATA_URL','STRATA_MODEL']) {
+      if (prev[k] === undefined) delete process.env[k];
+      else process.env[k] = prev[k];
+    }
+  }
+});

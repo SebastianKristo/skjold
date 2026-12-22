@@ -667,6 +667,14 @@ export async function health() {
     tasks: Object.entries(TASKS).map(([id, t]) => ({ id, name: t.name, engine: taskEngines(st)[id], default: t.engine })),
     groqModels: GROQ_MODELS, ocr: null };
   { const tl = await ocrTools(); out.ocr = { enabled: ocrEnabled(st), lowConf: !!st.ocrLowConf, tesseract: tl.tesseract, imagemagick: !!tl.magick, zbar: !!tl.zbar }; }
+  if (localAiOnly()) {
+    const { strataStatus } = await import('../ai/strata.js');
+    const state = await strataStatus(fetch);
+    const ok = ['ready', 'busy'].includes(state.state);
+    return { ...out, provider: 'strata', localOnly: true, order: ['strata'], down: ok ? [] : ['strata'],
+      strata: { ...state, ok, configured: !!process.env.STRATA_URL, label: state.active === 'splash' || state.model?.startsWith('qwen4-') ? 'Splash' : 'Strata' },
+      ollama: { ok: false, configured: false }, tasks: out.tasks.map(t => ({ ...t, engine: t.id === 'barcode' ? 'zbar' : 'strata' })) };
+  }
   if (!st.ollamaUrl) out.ollama = { ok: false, configured: false, error: 'Ollama er ikke satt opp (adresse mangler)' }; // prompt 86
   else try {
     const r = await fetch(`${st.ollamaUrl.replace(/\/$/, '')}/api/tags`, { signal: AbortSignal.timeout(4000) });
@@ -693,7 +701,7 @@ export async function health() {
 
 // «Test tilkobling» for én motor: et lite JSON-kall gjennom samme vei som resten av appen.
 export async function testEngine(p) {
-  if (!ENGINES.includes(p)) return { ok: false, message: 'Ukjent motor' };
+  if (!ENGINES.includes(p) && !(localAiOnly() && p === 'strata')) return { ok: false, message: 'Ukjent motor' };
   const t0 = Date.now();
   try {
     const r = await textJson('Svar med JSON {"ok": true, "svar": "hei"}.', { type: 'object', properties: { ok: { type: 'boolean' }, svar: { type: 'string' } }, required: ['ok'] }, { timeout: 25_000, force: p, task: 'test' });
