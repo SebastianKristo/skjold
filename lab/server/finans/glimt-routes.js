@@ -23,7 +23,7 @@ import { decodeTxCursor, isAfterTxCursor, pageOf } from './tx-cursor.js';
 import { withMonths43 } from './month-fields.js'; // months:[…] i lista, som routes.js
 import { financeAsk40 } from './tx-edit.js';
 import { subscriptionSources } from './subs-ask.js';
-import { ask42, searchLog42, merchantKey42, filterFromText42, weekRange42, fold42 } from './search-db.js';
+import { ask42, logSearch42, searchLog42, merchantKey42, filterFromText42, weekRange42, fold42 } from './search-db.js';
 import { startTask42, listTasks42, getTask42, deleteTask42, jobOut42, subscribe42, reportFile42, kindFromText42, KINDS42, MAX_RUNNING42 } from './glimt-tasks.js';
 import { mountHomes42, homeSearch42, homesOf42 } from './boliger-web.js';
 import { logo as faviconLogo, validDomain } from './enrich.js';
@@ -48,7 +48,14 @@ export const auth42 = (scope = 'finance:read') => async (c, next) => {
 };
 const R = auth42('finance:read'), W = auth42('finance:write');
 
+import { collections, changeCollection } from './receipt-collections.js';
 export const finans42Api = new Hono();
+finans42Api.get('/receipt-topics', R, c => c.json(collections(c.get('user'))));
+finans42Api.post('/receipt-topics', W, async c => {
+  const body = await c.req.json().catch(() => null);
+  if (!changeCollection(c.get('user'), body)) return bad(c, 'Kontroller mappenavnet og kvitteringen.');
+  return c.json(collections(c.get('user')));
+});
 
 /* ---------------- Glimt-søk ---------------- */
 
@@ -109,10 +116,30 @@ const special42 = (u, text, p) => lastVisitSpecial52(u, text) ?? (!p.merchant &&
 const scopeOf = (sc) => (!sc || typeof sc !== 'object' ? null : sc.module === 'boliger' || sc.home != null || sc.home_id != null || sc.homeId != null ? { module: 'boliger', home_id: sc.home_id ?? sc.homeId ?? (sc.home === 'all' ? null : sc.home) ?? null } : null);
 const askOpts = (b) => ({ scope: scopeOf(b.scope), homeSearch: homeSearch42, subsAnswer: subsAnswer42, special: special42 });
 async function askPurchase(user, text, body, onStep) {
-  if (!body.scope) {
+  // Keep the indexed receipt finder and explicit named visit cards (including original links).
+  const indexed = /^kvittering(?:en)? (?:til|for) /i.test(text) ||
+    (/^sist jeg var (?:på|hos) /i.test(text) && !/matbutikk|dagligvare|bokhandel/i.test(text));
+  if (!body.scope && !indexed) {
+    const start = performance.now();
     const { purchaseQuery } = await import('./purchase-query.js');
-    const answer = await purchaseQuery(user, text);
-    if (answer) return answer;
+    // Only identifiers cross the wire. purchaseQuery always reselects within this user's ledger.
+    const ref = body.previous;
+    const previous = typeof ref?.receiptId === 'string' && ref.receiptId.length <= 160
+      ? { receiptId: ref.receiptId }
+      : Number.isSafeInteger(ref?.txId) ? { txId: ref.txId } : null;
+    const answer = await purchaseQuery(user, text, { previous, onStep });
+    if (answer) {
+      const ms = Math.round(performance.now() - start);
+      const ai = !!answer.llmUsed;
+      const engine = ai ? 'Lokal KI' : 'lokalt', path = ai ? 'llm' : 'fast';
+      const steps = [{label:'Forstod spørsmålet',ms:0,done:true},
+        {label:'Sjekket kjøp og varelinjer',ms,done:true}];
+      for (const step of steps) onStep?.(step);
+      const elapsed = (ms / 1000).toFixed(2).replace('.', ',') + ' s · ' + (ai ? 'lokal KI' : 'lokalt søk');
+      logSearch42(user,{q:text.slice(0,120),intent:'purchase',path,engine,parse_ms:0,sql_ms:null,llm_used:ai,hits:answer.hits,ms});
+      return {...answer, engine, path, steps, ms, doneText:'Glimt tenkte i '+elapsed,
+        hitsText:'Fant '+answer.hits+' treff på '+elapsed};
+    }
   }
   return ask42(user, text, { ...askOpts(body), onStep });
 }

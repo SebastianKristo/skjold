@@ -358,6 +358,10 @@ actor LabClient {
         }
       }
       return String(decoding:try JSONEncoder().encode(display),as:UTF8.self)
+    case "topics": path = "/finans/api/receipt-topics"
+    case "changeTopic":
+      path = "/finans/api/receipt-topics"
+      body = f
     case "bootstrap","overview","folders": path = "/finans/api/" + action
     case "deleteHome", "leaveHome":
       guard let id = Int(f["folderId"] ?? ""), id > 0 else { throw LabError.invalid }

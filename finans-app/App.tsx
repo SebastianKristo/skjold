@@ -1,7 +1,7 @@
 import { SwipeStack } from "./SwipeStack";
 import type { FilterSelection } from "./TransactionFilters";
 import { HousePreview, previewMode } from "./HousePreview";
-import Svg, { Circle } from "react-native-svg";
+import Svg, { Circle, Rect } from "react-native-svg";
 import { GlimtMerke } from "./GlimtMerke";
 import { LaunchLogo } from "./LaunchLogo";
 import { HeaderBackdrop } from "./HeaderBackdrop";
@@ -200,8 +200,9 @@ function Portrait({
 }
 
 import { requireOptionalNativeModule } from "expo-modules-core";
-import { purchases, SessionExpired, removeFinanceHome, type FinanceHome, type FinanceRequest } from "./finance";
-import { LabSearch, labEvents } from "./LabSearch";
+import { ReceiptTopics } from "./ReceiptTopics";
+import { readFinance, purchases, SessionExpired, removeFinanceHome, type FinanceHome, type FinanceRequest } from "./finance";
+import { LabSearch, labEvents, reference } from "./LabSearch";
 import { FinanceLogin } from "./FinanceLogin";
 import {widgetData,widgetRoute} from "./widget";
 import {next as nextRenewal} from "./schedule";
@@ -305,6 +306,10 @@ function Main() {
     .reduceMotion(ReduceMotion.System);
   const [widgetStamp,setWidgetStamp]=useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const purchaseContext = useRef<ReturnType<typeof reference>>(undefined);
+  React.useLayoutEffect(() => {
+    purchaseContext.current = undefined;
+  }, [db.user, folder, account, screen]);
   const [refreshError, showRefreshError] = useState("");
   const pull = useSharedValue(0);
   const followPull = useAnimatedScrollHandler((e) => {
@@ -361,6 +366,7 @@ function Main() {
     [screen, folder, account, category, groupsFilter, query],
   );
   function clearSession() {
+    purchaseContext.current = undefined;
     nativeFinance?.widgetSnapshot?.("");
     setWidgetStamp("");
     logoSession.current++;
@@ -428,9 +434,9 @@ function Main() {
         )
           setServerRows((old) => old ?? []);
         const messages: Record<string, string> = {
-          forbidden: "Du mangler tilgang i Lab.",
+          forbidden: "Du mangler tilgang til Skjold Finans.",
           expired: "Logg inn igjen.",
-          offline: "Fikk ikke kontakt med Lab. Prøv igjen.",
+          offline: "Fikk ikke kontakt med Skjold Finans. Prøv igjen.",
           invalid: "Ugyldig svar fra innloggingen.",
           unsupported: "Finans er ikke aktivert på serveren.",
         };
@@ -473,7 +479,7 @@ function Main() {
       const [boot, overview, folders] = await Promise.all([
         ...(["bootstrap", "overview", "folders"] as const).map(
           async (action) => {
-            const value = await requestFinance(action, {});
+            const value = await readFinance(requestFinance, action, {});
             if (value === "forbidden") throw Error("forbidden");
             if (value === "expired" || value === "none")
               throw new SessionExpired();
@@ -501,7 +507,7 @@ function Main() {
       }
     } catch (error) {
       if (error instanceof Error && error.message === "forbidden")
-        showRefreshError("Du mangler tilgang i Lab.");
+        showRefreshError("Du mangler tilgang til Skjold Finans.");
       else if (error instanceof SessionExpired) {
         clearSession();
         showRefreshError("Økten er utløpt. Logg inn fra profilen.");
@@ -1215,10 +1221,16 @@ function Main() {
     [attempt, retryAsk] = useState(0);
   const [deep, mode] = useState(false),
     [remote, reply] = useState("");
-  const response =
+  const localResponse =
     screen === "Glimt" && sent
       ? lookup(sent, list, checks, deep)
       : { visit: undefined, hits: [], value: 0, explanation: "", title: "" };
+  const response = serverMode && localResponse.visit?.hasItemLines === false &&
+    folder === all && account === "Alle kontoer"
+      ? { ...localResponse, visit: undefined } : localResponse;
+  useEffect(() => {
+    if (serverMode && response.visit) purchaseContext.current = reference(response.visit);
+  }, [serverMode, response.visit, sent]);
   useEffect(() => {
     reply("");
     if (serverMode || !deep || !sent || !connected || screen !== "Glimt")
@@ -1927,8 +1939,8 @@ function Main() {
                     },
                   ]}
                 >
-                  {!!warning && <T>{warning}</T>}
-                  {tabPage && !subscription && !!refreshError && (
+                  {!weekPage && !!warning && <T>{warning}</T>}
+                  {tabPage && !weekPage && !subscription && !!refreshError && (
                     <T>{refreshError}</T>
                   )}
                   {!desktop && home && (
@@ -1967,7 +1979,14 @@ function Main() {
                           go("Glimt");
                         }}
                         >
-                      {!results.length && <T>Ingen treff.</T>}
+                      {!!warning && <T>{warning}</T>}
+                      {!!refreshError && (
+                        <View accessibilityLiveRegion="polite" style={{backgroundColor: card, borderRadius: 20, padding: 16, gap: 12}}>
+                          <T>{refreshError}</T>
+                          <Action secondary title={refreshing ? "Henter kjøp …" : "Prøv igjen"} on={() => void sync("pull")} />
+                        </View>
+                      )}
+                      {!results.length && !refreshError && !warning && <T>Ingen treff.</T>}
                       {Array.from(
                         new Set(results.slice(0, rowLimit).map((e) => e.date)),
                       ).map((m) => {
@@ -2021,6 +2040,18 @@ function Main() {
                         icon={ScanLine}
                         on={() => go("Skann")}
                       />
+                      <ReceiptTopics key={user + String(serverMode)}
+                        request={serverMode ? requestFinance : undefined}
+                        localRows={[...queue,...db.entries.filter(e=>localRow(e)&&e.receipt)]}
+                        state={db.receiptTopics?.[user] ?? {names:[],choices:{}}}
+                        save={next=>update(current=>({...current,receiptTopics:{...current.receiptTopics,[user]:next}}))}
+                        open={(id) => {
+                        const row = id.startsWith("device:")
+                          ? [...queue,...entries].find(e=>e.id===id.slice(7))
+                          : serverRows?.find(e => e.receiptId === id);
+                        if (row) open(row);
+                        else Alert.alert("Kvittering", "Dette bilaget har ingen synkronisert transaksjon ennå. Du kan endre mappen her og åpne originalen på nett.");
+                      }}/>
                       <T bold size={20}>
                         Til gjennomgang · {checks.length}
                       </T>
@@ -2635,7 +2666,7 @@ function Main() {
                   {screen === "Glimt" && (
                     <View style={s.block}>
                       {toolsOpen && serverMode ? (
-                        <LabSearch
+                        <LabSearch purchaseContext={purchaseContext}
                           initialQuery=""
                           key={JSON.stringify([folder, account])}
                           request={requestFinance}
@@ -2680,7 +2711,7 @@ function Main() {
                                   open={() => open(response.visit!)}
                                 />
                               ) : serverMode ? (
-                                <LabSearch
+                                <LabSearch purchaseContext={purchaseContext}
                                   inline
                                   initialQuery={sent}
                                   key={JSON.stringify([
@@ -2884,7 +2915,7 @@ function Main() {
                       position: "absolute",
                       left: wide ? undefined : liquid ? 0 : 15,
                   right: rail ? 8 : wide ? 25 : 15,
-                      bottom: liquid && !wide ? 0 : Math.max(24, bottom),
+                      bottom: liquid && !wide ? 0 : android ? Math.max(16, bottom + 8) : Math.max(24, bottom),
                       flexDirection: "row",
                       alignItems: "center",
                       gap: liquid ? 0 : 10,
@@ -2947,7 +2978,7 @@ function Main() {
                                   label={label}
                                   selected={active}
                                   style={
-                                    android && active ? { flex: 2.55 } : s.grow
+                                    android && active ? { flex: 2.55, minWidth: 0 } : s.grow
                                   }
                                   on={() => selectTab(t)}
                                 >
@@ -2960,8 +2991,9 @@ function Main() {
                                           : "column",
                                         gap: android ? 6 : 3,
                                         height: 54,
-                                        borderRadius: 28,
-                                        backgroundColor: active
+                                        borderRadius: 27,
+                                        overflow: "hidden",
+                                        backgroundColor: active && !android
                                           ? liquid
                                             ? light
                                               ? "#00000012"
@@ -2971,6 +3003,11 @@ function Main() {
                                       },
                                     ]}
                                   >
+                                    {android && active && (
+                                      <Svg pointerEvents="none" width="100%" height={54} style={{position:"absolute",left:0,top:0}}>
+                                        <Rect width="100%" height={54} rx={27} ry={27} fill={white}/>
+                                      </Svg>
+                                    )}
                                     <Icon
                                       color={color}
                                       size={t === "Glimt" ? 23 : 21}
@@ -2981,7 +3018,7 @@ function Main() {
                                         size={android ? (small ? 10 : 12) : 11}
                                         bold
                                         color={color}
-                                        style={{ maxWidth: "100%" }}
+                                        style={android ? {flexShrink:1} : {maxWidth:"100%"}}
                                       >
                                         {label}
                                       </T>

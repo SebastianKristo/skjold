@@ -144,3 +144,12 @@ test("En personlig transaksjon gjenoppretter ikke en forlatt bolig", async () =>
   const rows = await purchases(async () => page([{ ...tx, folderId: 5 }]), []);
   assert.equal(rows[0].folder, "Uten eiendom");
 });
+
+test("ett nytt leseforsøk ved nettbrudd, aldri ved tilgangsfeil", async () => {
+  let calls=0;
+  await purchases(async()=>++calls===1?"offline":page([tx]));
+  assert.equal(calls,2);
+  calls=0;
+  await assert.rejects(purchases(async()=>{calls++;return "forbidden"}),/forbidden/);
+  assert.equal(calls,1);
+});

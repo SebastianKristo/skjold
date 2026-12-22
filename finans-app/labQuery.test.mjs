@@ -54,3 +54,10 @@ test("Kalender bruker samme ID, ingen skriving", () => {
   });
   assert.throws(() => labQuery("Kalender", "Opprett møte", opts));
 });
+test("Oppfølging bruker bare siste entydige bilag i samme søk", () => {
+  const previous={receiptId:"bilag-42"};
+  const next=(q,folder="Alle eiendommer")=>labQuery("Bilag",q,{...opts,folder,previous}).body;
+  assert.deepEqual(next("Hva kostet det?").previous,previous);
+  assert.equal(next("Vis alle kjøp").previous,undefined);
+  assert.equal(next("Hva kostet det?","Hjem").previous,undefined);
+});

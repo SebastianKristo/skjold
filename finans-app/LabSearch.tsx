@@ -7,7 +7,7 @@ import { Button, T, usePalette } from "./ui";
 import { type Entry, local, money, total } from "./ledger";
 import { lookup } from "./search";
 import type { FinanceRequest } from "./finance";
-import { labQuery, type Mode, type Scope } from "./labQuery";
+import { labQuery, type PurchaseRef, type Mode, type Scope } from "./labQuery";
 type Event = { id: string; event: string; data: string };
 export const labEvents = requireOptionalNativeModule<{
   addListener: (name: string, cb: (e: Event) => void) => { remove: () => void };
@@ -38,11 +38,17 @@ const summary = (obj: any) =>
       ]
         .filter((v) => typeof v === "string" || typeof v === "number")
         .join(" · ");
+export function reference(row: {receiptId?: unknown;txId?:unknown;id?:unknown}):PurchaseRef|undefined {
+  if(typeof row?.receiptId==="string" && row.receiptId) return {receiptId:row.receiptId};
+  const txId = row?.txId ?? (typeof row?.id==="string" && /^server:\d+$/.test(row.id)?Number(row.id.slice(7)):null);
+  return typeof txId==="number" && Number.isSafeInteger(txId) ? {txId} : undefined;
+}
 export function LabSearch(props: {
   initialQuery: string;
   entries: Entry[];
   open: (entry: Entry) => void;
   inline?: boolean;
+  purchaseContext: React.MutableRefObject<PurchaseRef | undefined>;
   request: FinanceRequest;
   folder: string;
   account: string;
@@ -84,6 +90,7 @@ export function LabSearch(props: {
   );
 }
 function Conversation({
+  purchaseContext,
   inline,
   entries,
   open,
@@ -175,7 +182,8 @@ function Conversation({
     link([]);
     if (mode === "Bilag") {
       const result = lookup(text, entries, [], true);
-      if (result.visit) {
+      if (result.visit && (result.visit.hasItemLines !== false || folder !== "Alle eiendommer" || account !== "Alle kontoer")) {
+        purchaseContext.current = reference(result.visit);
         link([result.visit.id]);
         set(result.explanation);
         wait(false);
@@ -197,7 +205,9 @@ function Conversation({
         account,
         info,
         requestId: retry.current.id,
+        previous: purchaseContext.current,
       });
+      purchaseContext.current = undefined;
       const raw = await request(action, {
         body: JSON.stringify(body),
         id: ticket,
@@ -225,6 +235,9 @@ function Conversation({
             .join(" · "),
         ]);
       } else {
+        if (mode === "Bilag" && d.cards?.length === 1 && (d.hits ?? 1) === 1) {
+          purchaseContext.current = reference(d.cards[0]);
+        }
         const ids = new Set<string>();
         const remaining = (d.cards ?? []).filter((c: any) => {
           if (mode !== "Bilag") return true;

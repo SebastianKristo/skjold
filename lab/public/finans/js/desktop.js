@@ -613,6 +613,86 @@ function txResults(list) {
 
 const STATUS = { pending: ['I kø', 'var(--blue-soft)', 'var(--blue-l)'], processing: ['Leser …', 'var(--blue-soft)', 'var(--blue-l)'], needs_review: ['Gjennomgå', 'var(--warn-soft)', 'color-mix(in srgb,var(--acc-l) 70%,var(--text))'] };
 
+// Folder names and receipt text are user data. Render them as text nodes only.
+function bindTopics(host) {
+  if (!host) return;
+  const panel = host.querySelector('[data-topic-body]');
+  let selected = 'Alle', snapshot;
+  const text = (tag, value, cls) => {
+    const node = document.createElement(tag);
+    node.textContent = value;
+    if (cls) node.className = cls;
+    return node;
+  };
+  function paint() {
+    panel.replaceChildren();
+    const form = document.createElement('form');
+    form.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap';
+    const field = document.createElement('input');
+    field.placeholder = 'Ny mappe';
+    field.setAttribute('aria-label', 'Navn på ny mappe');
+    field.style.cssText = 'flex:1 1 105px;width:0;min-width:105px;border:1px solid var(--line);border-radius:30px;padding:10px 14px;background:var(--bg);color:inherit';
+    field.maxLength = 48;
+    field.required = true;
+    const submit = text('button', 'Opprett', 'btn sm pri');
+    form.append(field, submit);
+    form.onsubmit = e => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (field.value.trim()) load({action:'create', name:field.value.trim()});
+    };
+    const chips = document.createElement('div');
+    chips.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
+    for (const name of ['Alle', ...snapshot.names, 'Usortert']) {
+      const chip = text('button', name, 'btn sm ' + (selected === name ? 'pri' : 'ghost'));
+      chip.style.overflowWrap = 'anywhere';
+      chip.setAttribute('aria-pressed', String(selected === name));
+      chip.onclick = () => { selected = name; paint(); };
+      chips.append(chip);
+    }
+    panel.append(form, chips);
+    const list = document.createElement('div');
+    list.style.cssText = 'max-height:42vh;overflow:auto;overscroll-behavior:contain';
+    const rows = snapshot.items.filter(r => selected === 'Alle' || (r.name || 'Usortert') === selected);
+    panel.append(text('strong', selected + ' · ' + rows.length + ' bilag'), list);
+    if (!rows.length) list.append(text('p','Velg Alle og endre mappen ved et bilag for å flytte det hit.','note'));
+    for (const row of rows) {
+      const line = document.createElement('div');
+      line.className = 'kv-line';
+      line.style.cssText = 'display:flex;align-items:center;gap:8px;padding:10px 0;flex-wrap:wrap';
+      const open = text('button', row.merchant || 'Kvittering', 'grow');
+      open.style.cssText = 'cursor:pointer;background:transparent;padding:4px 0;border:0;font:inherit;font-weight:600;text-align:left;color:inherit;overflow-wrap:anywhere;flex:1;min-width:100px';
+      open.dataset.openRc = row.id;
+      const meta = text('small', (row.date || '') + ' · ' + row.source, 'note');
+      meta.style.display = 'block';
+      open.append(meta);
+      const move = document.createElement('select');
+      move.className = 'btn sm';
+      move.style.maxWidth = '48%';
+      move.setAttribute('aria-label','Mappe for ' + open.textContent);
+      move.add(new Option('Automatisk' + (row.source !== 'Valgt' ? ' · ' + (row.name || 'Usortert') : ''), ''));
+      for (const name of [...snapshot.names, 'Usortert']) move.add(new Option(name, name));
+      if (row.source === 'Valgt') move.value = row.name || 'Usortert';
+      move.onchange = () => load({action:'move', id:row.id, name:move.value === 'Usortert' ? '' : move.value, auto:move.value ? 'no' : 'yes'});
+      line.append(open, move);
+      list.append(line);
+    }
+  }
+  async function load(body) {
+    panel.inert = true;
+    try {
+      snapshot = await api('/receipt-topics', body ? {method:'POST', json:body} : {});
+      if (body?.action === 'create') selected = snapshot.names.at(-1);
+      if (host.isConnected) paint();
+    } catch {
+      if (snapshot) paint();
+      else panel.textContent = 'Kunne ikke hente mapper. Lukk og åpne for å prøve igjen.';
+      if (body) toast('Kunne ikke lagre. Sjekk navn og tilkobling.');
+    } finally { panel.inert = false; }
+  }
+  host.ontoggle = () => { if (host.open && !panel.inert) load(); };
+}
+
 function receipts() {
   const all = S.receipts;
   if (!all) return skel(400);
@@ -628,6 +708,9 @@ function receipts() {
   else panel = confirmPanel(R);
   return `<div class="desk-receipts">
     <div style="flex:1 1 340px;min-width:0;display:flex;flex-direction:column;gap:16px">
+      ${card(`<details data-topics><summary style="cursor:pointer;font-size:19px;font-weight:600">Mapper</summary>
+        <p class="note">Private mapper på tvers av boliger. Endre mappe ved bilaget for å overstyre Glimt.</p>
+        <div data-topic-body style="display:grid;gap:14px;margin-top:15px">Henter mapper …</div></details>`)}
       <label class="drop" data-drop><span class="drop-ic">${icon('scan', 24, 'currentColor')}</span><b style="font-size:15px;font-weight:600">Last opp kvitteringer</b><span class="note" style="font-size:13px">Bilder eller PDF · flere filer · dra hit eller klikk · bilder leses av Glimt (Mac-OCR, ellers Tesseract)</span><input type="file" accept="image/*,application/pdf" multiple data-upload hidden></label>
       ${card(`<div class="card-h"><h2>Til gjennomgang</h2><span class="note" style="font-size:12.5px">${queue.length}</span></div>${qHtml || '<div class="note">Ingen kvitteringer i køen.</div>'}${(() => { const n = queue.filter((r) => r.canOcr && (r.error || r.merchant == null || r.total == null)).length; return n ? `<button class="btn ghost sm" style="align-self:flex-start;margin-top:4px" data-act="rc-ocr-all" title="Leser bildene lokalt på serveren med Tesseract, uten AI">Les ${n} som Glimt ikke klarte, med lokal OCR</button>` : ''; })()}`, '', 'padding:20px;gap:8px')}
       ${card(`<h2>Ferdig behandlet</h2><div>${booked.map((r) => `<div class="kv-line" style="font-size:13.5px"><button class="link" style="color:var(--text);text-align:left;display:flex;align-items:center;gap:8px" data-open-rc="${r.id}">${logo({ merchant: r.merchant ?? '', domain: r.domain }, 24, 7)}${esc(r.merchant ?? '–')} ${r.aiShort ? `<span class="acc-l" style="font-size:12px">✦ ${esc(r.aiShort)}</span> ` : ''}<span class="muted">· ${dd(r.date)}</span></button><span class="mono" style="color:${r.status === 'rejected' ? 'var(--muted)' : 'var(--text)'}">${r.status === 'rejected' ? 'Avvist' : n2(r.total) + ' kr'}</span><button type="button" class="btn sm ghost f41-again" style="margin-left:8px" data-reanalyze="${esc(r.id)}" data-status="${esc(r.status)}" title="La Glimt lese kvitteringen på nytt. Ingenting endres før du velger «Bruk endringene».">✦ På nytt</button></div>`).join('') || '<div class="note">Ingen ennå.</div>'}</div>`, '', 'padding:20px;gap:2px')}
@@ -1148,7 +1231,11 @@ export function draw() {
   const focus = document.activeElement?.closest('[data-form] input, [data-tx-field], [data-rc-field], [data-r48f]') ? { sel: focusSel(document.activeElement), pos: document.activeElement.selectionStart } : null;
   applyTheme();
   rcpBefore52(el); // prompt 52: kvitteringspanelet beholder sin egen scroll mellom tegningene
+  const openTopics = el.querySelector('[data-topics][open]');
   paintShell87(el, shell(PAGE_FN[u.page]()));
+  const topics = el.querySelector('[data-topics]');
+  if (topics && openTopics) topics.replaceWith(openTopics);
+  else if (topics) bindTopics(topics);
   void loadCloudPhoto(S.boot.me);
   const panel = el.querySelector('[data-mail-import]');
   if (!panel) mailImport = null;

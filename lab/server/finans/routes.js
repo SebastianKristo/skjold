@@ -426,6 +426,9 @@ async function processReceipt(r, id, force) {
       const sum = await summarizeReceipt(d, catById().get(catId)?.name);
       q('UPDATE fh_receipts SET ai_short=?, ai_long=?, domain=? WHERE id=?').run(sum.short, sum.long, sum.domain, id);
       routeTarget(id);
+      const scanUser = me();
+      void import('./receipt-collections.js').then(m => m.classifyScan(scanUser, id))
+        .catch(() => console.warn('[finans] Kunne ikke finne mappe automatisk'));
       log('lagret', 'klar til gjennomgang');
       // Ferdig: jobben, og svaret i Chat («Butikk · beløp», varelinjer, kategori og sikkerhet, hva som ble gjort).
       aiJobEnd(live.jobId, { model: res.model ?? live.model, provider: res.provider ?? null, ms: Date.now() - live.started, partial: live.partial });

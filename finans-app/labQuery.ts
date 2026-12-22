@@ -1,4 +1,5 @@
 export type Mode = "Bilag" | "Kalender" | "Offentlig";
+export type PurchaseRef = { receiptId: string } | { txId: number };
 export type Scope = {
   folders: { id: number; name: string }[];
   summary: string;
@@ -13,6 +14,7 @@ export function labQuery(
     model: string;
     web: boolean;
     chatId?: string;
+    previous?: PurchaseRef;
     requestId: string;
   },
 ) {
@@ -57,6 +59,13 @@ export function labQuery(
       action: "receipt",
       body: {
         q,
+        ...(all &&
+        options.previous &&
+        /^(?:hva (?:kostet|kosta) (?:det|den)|hvilken dato var det|når var det|hvor mye betalte jeg da|hva kjøpte jeg da|hvor var det|.*\b(?:der og da|der da|den gangen|på den kvitteringen))\s*[?.!]*$/i.test(
+          q,
+        )
+          ? { previous: options.previous }
+          : {}),
         scope: all ? null : { module: "boliger", home_id: matches[0].id },
       },
     };

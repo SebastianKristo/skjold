@@ -59,6 +59,13 @@ function purchase(t: Record<string, unknown>): Entry | null {
   };
 }
 
+export async function readFinance(request: FinanceRequest, action: "transactions"|"bootstrap"|"overview"|"folders", fields: Record<string,string>) {
+  const raw = await request(action, fields);
+  if (raw !== "offline") return raw;
+  await new Promise(resolve => setTimeout(resolve, 500));
+  return request(action, fields);
+}
+
 // Publish only a complete snapshot. A failed page must not remove previous purchases.
 export async function purchases(
   request: FinanceRequest,
@@ -70,7 +77,7 @@ export async function purchases(
   let cursor: string | null = null;
   let count: number | undefined;
   do {
-    const raw = await request("transactions", cursor ? { cursor } : {});
+    const raw = await readFinance(request,"transactions", cursor ? { cursor } : {});
     if (raw === "expired" || raw === "none") throw new SessionExpired();
     if (raw === "forbidden") throw Error("forbidden");
     const page = JSON.parse(raw);
