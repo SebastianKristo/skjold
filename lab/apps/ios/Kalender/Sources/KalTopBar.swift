@@ -216,16 +216,17 @@ struct KalTopActions44: View {
 /* ---------- «I dag»-ikonet ---------- */
 
 struct KalTodayIcon44: View {
+    let diameter: CGFloat
     @Environment(\.kal) private var t
 
     var body: some View {
         TimelineView(.everyMinute) { context in
             let selected = KalStore.shared.anchor == KalD.key(context.date)
-            let face = RoundedRectangle(cornerRadius: 9, style: .continuous)
+            let face = RoundedRectangle(cornerRadius: diameter * 0.26, style: .continuous)
             Text(String(KalD.dayOfMonth(context.date)))
-                .font(KalFont.ui(16, .heavy))
+                .font(KalFont.ui(diameter == 44 ? 19 : 16, .heavy))
                 .foregroundStyle(selected ? Color.white : t.ink)
-                .frame(width: 34, height: 34)
+                .frame(width: diameter, height: diameter)
                 .background(face.fill((selected ? t.red : t.chip).gradient))
                 .background(face.fill(t.mut.opacity(0.25)).offset(x: 3).scaleEffect(0.92))
                 .shadow(color: .black.opacity(0.13), radius: 2, y: 2)
@@ -234,11 +235,12 @@ struct KalTodayIcon44: View {
 }
 
 struct KalTodayButton44: View {
+    var diameter: CGFloat = 34
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            KalTodayIcon44()
+            KalTodayIcon44(diameter: diameter)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }

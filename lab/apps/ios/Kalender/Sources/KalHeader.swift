@@ -54,16 +54,16 @@ struct KalHeader: View {
         let h = KalHeadText.make(s)
         VStack(spacing: 4) {
             HStack(spacing: 4) {
-                KalRoundIcon(name: "sidebar.left", label: "Meny") { s.drawerOpen = true }
+                KalRoundIcon(name: "sidebar.left", label: "Meny", diameter: 44) { s.drawerOpen = true }
                 KalViewMenu()
                 Spacer(minLength: 0)
-                KalTodayButton44 {
+                KalTodayButton44(diameter: 44) {
                     s.goToday()
                     Task { await s.load() }
                 }
-                KalRoundIcon(name: "magnifyingglass", label: "Søk") { KalPad42Keys.openSearch() }
-                KalCloudProfile()
-            }
+                KalRoundIcon(name: "magnifyingglass", label: "Søk", diameter: 44) { KalPad42Keys.openSearch() }
+                KalCloudProfile(diameter: 44)
+            }.padding(.vertical, 6)
             HStack(spacing: 0) {
                 Button(action: { s.zoomOut() }) {
                     VStack(alignment: .leading, spacing: 1) {
@@ -115,9 +115,9 @@ struct KalViewMenu: View {
         } label: {
             HStack(spacing: 6) {
                 Text(KalViewPicker.views.first(where: { $0.id == s.view }).map(name) ?? "Måned")
-                    .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.8)
+                    .font(.headline).lineLimit(1).minimumScaleFactor(0.75)
                 Image(systemName: "chevron.down").font(.caption.bold())
-            }.foregroundStyle(t.ink).padding(.horizontal, 12).frame(height: 34)
+            }.foregroundStyle(t.ink).padding(.horizontal, 12).frame(height: 44)
                 .background(t.chip, in: Capsule()).frame(minHeight: 44)
         }
     }
@@ -136,18 +136,19 @@ struct KalBear: View {
     }
 }
 
-/// Rund ikonknapp (34 pt, treffflate 44).
+/// Rund ikonknapp med minst 44 pt treffflate.
 struct KalRoundIcon: View {
     @Environment(\.kal) private var t
     let name: String
     let label: String
+    var diameter: CGFloat = 34
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: name).font(.system(size: 14, weight: .bold))
+            Image(systemName: name).font(.system(size: diameter == 44 ? 18 : 14, weight: .bold))
                 .foregroundStyle(t.ink)
-                .frame(width: 34, height: 34)
+                .frame(width: diameter, height: diameter)
                 .background(Circle().fill(t.chip))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
@@ -199,10 +200,10 @@ struct KalViewPicker: View {
 }
 
 struct KalCloudProfile: View {
+    var diameter: CGFloat = 34
     @Environment(\.kal) private var t
     @State private var photo: UIImage?
     @State private var showing = false
-    @State private var apps = false
     @State private var expanded = false
     private let ring = [DS.SkjoldKonto.ringCloud, DS.SkjoldKonto.ringBilder, DS.SkjoldKonto.ringMedia, DS.SkjoldKonto.ringSkriv, DS.SkjoldKonto.ringNotat]
     private var name: String { KalStore.shared.userName }
@@ -245,18 +246,8 @@ struct KalCloudProfile: View {
     }
 
     var body: some View {
-        Button { apps = true } label: {
-            VStack(spacing: 4) {
-                ForEach(0..<3, id: \.self) { _ in
-                    HStack(spacing: 4) {
-                        ForEach(0..<3, id: \.self) { _ in Circle().frame(width: 3, height: 3) }
-                    }
-                }
-            }.foregroundStyle(t.ink).frame(width: 44, height: 44).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel("Skjold-apper")
-        .popover(isPresented: $apps) { KalServiceMenu() }
         Button { expanded = false; showing = true } label: {
-            avatar(28).frame(width: 44, height: 44).contentShape(Rectangle())
+            avatar(diameter - 6).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Skjold Cloud-profil, " + name)
@@ -318,5 +309,24 @@ struct KalCloudProfile: View {
                 .padding(14)
             }.foregroundStyle(t.ink).presentationBackground(.clear)
         }
+    }
+}
+
+struct KalAppsButton: View {
+    @Environment(\.kal) private var t
+    @State private var apps = false
+    var compact = false
+
+    var body: some View {
+        Button { apps = true } label: {
+            if compact {
+                Image(systemName: "square.stack").frame(width: 44, height: 44).contentShape(Rectangle())
+            } else {
+                Label("Skjold-apper", systemImage: "square.stack")
+                    .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
+            }
+        }.buttonStyle(.plain).foregroundStyle(compact ? t.ink : t.acc)
+        .accessibilityLabel("Skjold-apper")
+        .popover(isPresented: $apps) { KalServiceMenu() }
     }
 }
