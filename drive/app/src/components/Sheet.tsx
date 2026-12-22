@@ -1,3 +1,4 @@
+import { dragStart, gestureTick } from '../haptikk';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Modal, PanResponder, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { FJAER, KURVE_INN, KURVE_UT, NATIVE, reduserBevegelse, SKALA_FRA, VARIGHET } from '../bevegelse';
@@ -67,12 +68,21 @@ export function SheetHost() {
 
   // Dra ned for å lukke (telefon): følger fingeren, lukker over 25 % av høyden (høyst 140 pt) eller ved et kast,
   // og fjærer tilbake med farten fra fingeren ellers.
+  const passert = useRef(false);
+  const terskel = () => Math.min(140, hoyde.current * 0.25);
   const pan = useRef(PanResponder.create({
     // Bare når innholdet står øverst, så du kan rulle tilbake opp i lange ark.
     onMoveShouldSetPanResponderCapture: (_, g) => !wideRef.current && rullet.current <= 0 && g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx) * 1.3,
-    onPanResponderMove: (_, g) => dra.setValue(Math.max(0, g.dy)),
+    onPanResponderGrant: () => { passert.current = false; dragStart(); },
+    onPanResponderMove: (_, g) => {
+      dra.setValue(Math.max(0, g.dy));
+      if (!passert.current && g.dy > terskel()) {
+        passert.current = true;
+        gestureTick();
+      }
+    },
     onPanResponderRelease: (_, g) => {
-      if (g.dy > Math.min(140, hoyde.current * 0.25) || (g.vy > 0.75 && g.dy > 24)) glUtRef.current(g.vy);
+      if (g.dy > terskel() || (g.vy > 0.75 && g.dy > 24)) glUtRef.current(g.vy);
       else Animated.spring(dra, { toValue: 0, velocity: g.vy, ...FJAER, useNativeDriver: NATIVE }).start();
     },
     onPanResponderTerminate: () => Animated.spring(dra, { toValue: 0, ...FJAER, useNativeDriver: NATIVE }).start(),
