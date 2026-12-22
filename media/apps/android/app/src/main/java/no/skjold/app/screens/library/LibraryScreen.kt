@@ -1,6 +1,5 @@
 package no.skjold.app.screens.library
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -241,18 +240,19 @@ class LibraryViewModel(private val type: String, initialGenre: String?) : ViewMo
     }
 }
 
-/**
- * Filmer og Serier. Telefon: som iPhone (iOS: LibraryView) – knappene øverst, stor tittel, filterbrikkene med sorteringen
- * først og plakatrutenettet med «N titler» under. Nettbrett: som iPad (iOS: PadLibraryView) – «Anbefalt / Bla gjennom /
- * Kategorier». Åpnet fra en sjanger (`showBack`): ‹ og bare rutenettet.
- */
+/** Faner på både telefon og nettbrett. En åpnet sjanger viser bare rutenettet. */
 @Composable
 fun LibraryScreen(type: String, initialGenre: String?, navigator: Navigator, showBack: Boolean = false) {
     val vm: LibraryViewModel = viewModel(key = "library-$type-${initialGenre.orEmpty()}") { LibraryViewModel(type, initialGenre) }
-    if (Skj.tablet) {
-        PadLibrary(type, initialGenre, navigator, showBack, vm)
+    if (showBack || initialGenre != null) {
+        if (Skj.tablet) {
+            Column(Modifier.fillMaxSize().skjoldCanvas()) {
+                PadLibraryHeader(initialGenre ?: kindTitle(type), navigator)
+                PadBrowse(type, initialGenre != null, navigator, vm, 16.dp)
+            }
+        } else PhoneLibrary(type, initialGenre, navigator, showBack, vm)
     } else {
-        PhoneLibrary(type, initialGenre, navigator, showBack, vm)
+        LibraryTabs(type, navigator, vm)
     }
 }
 
@@ -288,84 +288,68 @@ private fun PhoneLibrary(type: String, initialGenre: String?, navigator: Navigat
     val state by vm.state.collectAsStateWithLifecycle()
     val gridState = rememberLazyGridState()
     LoadMoreEffect(gridState, vm, state.items.size)
-    val title = initialGenre ?: kindTitle(type)
-    val session by Skjold.graph.session.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
     val gutter = Skj.gutter
 
-    PullToRefreshBox(
-        isRefreshing = refreshing,
-        onRefresh = {
-            scope.launch {
-                refreshing = true
-                vm.reload()
-                delay(900)
-                refreshing = false
-            }
-        },
-        modifier = Modifier.fillMaxSize().skjoldCanvas(),
-    ) {
-        val firstAppearance = rememberFirstAppearance()
-        LazyVerticalGrid(
-            state = gridState,
-            // iPhone: plakatene minst 118 brede, 12 mellom kolonnene og 12 × 1,6 mellom radene
-            columns = GridCells.Adaptive(minSize = 118.dp),
-            contentPadding = PaddingValues(start = gutter, end = gutter, bottom = bottomChromePadding()),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(19.dp),
-            modifier = Modifier.fillMaxSize(),
+    Column(Modifier.fillMaxSize().then(if (showBack || initialGenre != null) Modifier.skjoldCanvas() else Modifier)) {
+        if (showBack || initialGenre != null) LibraryPhoneHeader(initialGenre ?: kindTitle(type), navigator, showBack)
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = {
+                scope.launch {
+                    refreshing = true
+                    vm.reload()
+                    delay(900)
+                    refreshing = false
+                }
+            },
+            modifier = Modifier.fillMaxSize().padding(top = 14.dp),
         ) {
-            item("top", span = { GridItemSpan(maxLineSpan) }) {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    PhoneHeader(navigator, Modifier.offsetGutter(gutter)) {
-                        if (showBack) {
-                            IconButton(onClick = { navigator.back() }, modifier = Modifier.size(38.dp)) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), tint = Skj.colors.label)
-                            }
-                        }
-                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text(title, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold,
-                                color = Skj.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            (session.info?.name ?: session.serverName)?.takeIf { it.isNotBlank() }?.let {
-                                Text(it, fontSize = 13.sp, lineHeight = 17.sp, color = Skj.colors.secondaryLabel,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
+            val firstAppearance = rememberFirstAppearance()
+            LazyVerticalGrid(
+                state = gridState,
+                // iPhone: plakatene minst 118 brede, 12 mellom kolonnene og 12 × 1,6 mellom radene
+                columns = GridCells.Adaptive(minSize = 118.dp),
+                contentPadding = PaddingValues(start = gutter, end = gutter, bottom = bottomChromePadding()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(19.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                item("top", span = { GridItemSpan(maxLineSpan) }) {
                     PhoneFilterBar(state, vm, showGenres = initialGenre == null, gutter = gutter)
                 }
-            }
-            when {
-                state.loading && state.items.isEmpty() -> item("loading", span = { GridItemSpan(maxLineSpan) }) {
-                    LoadingBox(Modifier.fillMaxWidth().height(320.dp))
-                }
-                state.error != null && state.items.isEmpty() -> item("error", span = { GridItemSpan(maxLineSpan) }) {
-                    ErrorBox(state.error ?: "", offline = state.offline, onRetry = { vm.reload() }, modifier = Modifier.padding(top = 40.dp))
-                }
-                state.items.isEmpty() -> item("empty", span = { GridItemSpan(maxLineSpan) }) {
-                    val filtered = state.unplayed || state.favorite || state.genre != null
-                    EmptyState(
-                        if (filtered) "Ingen treff" else if (type == ItemType.SHOW) "Ingen serier ennå" else "Ingen filmer ennå",
-                        "Prøv å endre filtrene.",
-                        if (type == ItemType.SHOW) Icons.Outlined.Tv else Icons.Outlined.Movie,
-                        Modifier.padding(top = 40.dp),
-                    )
-                }
-                else -> {
-                    itemsIndexed(state.items, key = { _, item -> item.id }, contentType = { _, _ -> "poster" }) { index, item ->
-                        PosterCard(
-                            item,
-                            onClick = { navigator.detail(item.id) },
-                            modifier = Modifier.fillMaxWidth().staggeredEntrance(index, firstAppearance),
+                when {
+                    state.loading && state.items.isEmpty() -> item("loading", span = { GridItemSpan(maxLineSpan) }) {
+                        LoadingBox(Modifier.fillMaxWidth().height(320.dp))
+                    }
+                    state.error != null && state.items.isEmpty() -> item("error", span = { GridItemSpan(maxLineSpan) }) {
+                        ErrorBox(state.error ?: "", offline = state.offline, onRetry = { vm.reload() }, modifier = Modifier.padding(top = 40.dp))
+                    }
+                    state.items.isEmpty() -> item("empty", span = { GridItemSpan(maxLineSpan) }) {
+                        val filtered = state.unplayed || state.favorite || state.genre != null
+                        EmptyState(
+                            if (filtered) "Ingen treff" else if (type == ItemType.SHOW) "Ingen serier ennå" else "Ingen filmer ennå",
+                            "Prøv å endre filtrene.",
+                            if (type == ItemType.SHOW) Icons.Outlined.Tv else Icons.Outlined.Movie,
+                            Modifier.padding(top = 40.dp),
                         )
                     }
-                    item("footer", span = { GridItemSpan(maxLineSpan) }) {
-                        if (state.loadingMore) {
-                            MoreIndicator()
-                        } else if (state.total > 0) {
-                            Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 24.dp), contentAlignment = Alignment.Center) {
-                                Text(countText(state.total), fontSize = 13.sp, color = Skj.colors.secondaryLabel)
+                    else -> {
+                        itemsIndexed(state.items, key = { _, item -> item.id }, contentType = { _, _ -> "poster" }) { index, item ->
+                            PosterCard(
+                                item,
+                                onClick = { navigator.detail(item.id) },
+                                modifier = Modifier.fillMaxWidth().staggeredEntrance(index, firstAppearance),
+                            )
+                        }
+                        item("footer", span = { GridItemSpan(maxLineSpan) }) {
+                            if (state.loadingMore) {
+                                MoreIndicator()
+                            } else if (state.total > 0) {
+                                Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 24.dp), contentAlignment = Alignment.Center) {
+                                    Text(countText(state.total), fontSize = 13.sp, color = Skj.colors.secondaryLabel)
+                                }
                             }
                         }
                     }
@@ -442,30 +426,47 @@ private fun SortMenu(expanded: Boolean, onDismiss: () -> Unit, state: LibraryUiS
     }
 }
 
-// ---------------------------------------------------------------- nettbrett
-
-private enum class LibraryTab(val title: String) { RECOMMENDED("Anbefalt"), BROWSE("Bla gjennom"), CATEGORIES("Kategorier") }
+// ---------------------------------------------------------------- felles bibliotekfaner
 
 @Composable
-private fun PadLibrary(type: String, initialGenre: String?, navigator: Navigator, showBack: Boolean, vm: LibraryViewModel) {
+private fun LibraryPhoneHeader(title: String, navigator: Navigator, showBack: Boolean) {
+    val session by Skjold.graph.session.state.collectAsStateWithLifecycle()
+    PhoneHeader(navigator) {
+        if (showBack) {
+            IconButton(onClick = { navigator.back() }, modifier = Modifier.size(38.dp)) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), tint = Skj.colors.label)
+            }
+        }
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold,
+                color = Skj.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            (session.info?.name ?: session.serverName)?.takeIf { it.isNotBlank() }?.let {
+                Text(it, fontSize = 13.sp, lineHeight = 17.sp, color = Skj.colors.secondaryLabel,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+private enum class LibraryTab(val title: String) { RECOMMENDED("Anbefalt"), BROWSE("Bla"), CATEGORIES("Kategorier") }
+
+@Composable
+private fun LibraryTabs(type: String, navigator: Navigator, vm: LibraryViewModel) {
     var tab by rememberSaveable(type) { mutableStateOf(LibraryTab.RECOMMENDED) }
     Column(Modifier.fillMaxSize().skjoldCanvas()) {
-        if (showBack || initialGenre != null) {
-            PadLibraryHeader(initialGenre ?: kindTitle(type), navigator)
-        }
-        when {
-            initialGenre != null -> PadBrowse(type = type, genreLocked = true, navigator = navigator, vm = vm, topPadding = 16.5.dp)
-            else -> {
-                PadLibraryTabs(tab, onSelect = { tab = it }, modifier = Modifier.padding(start = Skj.gutter, top = 4.dp))
-                when (tab) {
-                    LibraryTab.RECOMMENDED -> PadRecommended(type, navigator, onSeeAll = { row ->
-                        vm.applySeeAll(row.seeAll ?: if (row.key == "added") "?sort=added&order=desc" else null)
-                        tab = LibraryTab.BROWSE
-                    })
-                    LibraryTab.BROWSE -> PadBrowse(type = type, genreLocked = false, navigator = navigator, vm = vm, topPadding = 48.5.dp)
-                    LibraryTab.CATEGORIES -> PadCategories(type, navigator)
-                }
-            }
+        if (!Skj.tablet) LibraryPhoneHeader(kindTitle(type), navigator, false)
+        no.skjold.app.ui.components.MediaTabs(
+            LibraryTab.entries.map { it.title }, tab.ordinal, { tab = LibraryTab.entries[it] },
+            Modifier.padding(start = Skj.gutter, top = if (Skj.tablet) 4.dp else 16.dp),
+        )
+        when (tab) {
+            LibraryTab.RECOMMENDED -> LibraryRecommendations(type, navigator, onSeeAll = { row ->
+                vm.applySeeAll(row.seeAll ?: if (row.key == "added") "?sort=added&order=desc" else null)
+                tab = LibraryTab.BROWSE
+            })
+            LibraryTab.BROWSE -> if (Skj.tablet) PadBrowse(type, false, navigator, vm, 16.dp)
+                else PhoneLibrary(type, null, navigator, false, vm)
+            LibraryTab.CATEGORIES -> LibraryCategories(type, navigator)
         }
     }
 }
@@ -495,32 +496,11 @@ private fun PadLibraryHeader(title: String, navigator: Navigator) {
     }
 }
 
-/** «Anbefalt / Bla gjennom / Kategorier»: 16 halvfet, den valgte i en tynn kapsel (37,5 høy, 16 inn, 5 mellom). */
-@Composable
-private fun PadLibraryTabs(selected: LibraryTab, onSelect: (LibraryTab) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        LibraryTab.entries.forEach { option ->
-            val on = option == selected
-            Box(
-                Modifier
-                    .height(37.5.dp)
-                    .then(if (on) Modifier.border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape) else Modifier)
-                    .clip(CircleShape)
-                    .trykkbar(onClick = { onSelect(option) })
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(option.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = if (on) 1f else 0.83f), maxLines = 1)
-            }
-        }
-    }
-}
-
 private data class Recommended(val rows: List<LibraryRow>, val recent: List<RecentEntry>)
 
 /** Radene fra serveren (`/api/recommended?layout=extended`), 36 mellom og 16 fra overskriften til plakatene. */
 @Composable
-private fun PadRecommended(type: String, navigator: Navigator, onSeeAll: (LibraryRow) -> Unit) {
+private fun LibraryRecommendations(type: String, navigator: Navigator, onSeeAll: (LibraryRow) -> Unit) {
     val libraryVersion by remember { Skjold.graph.repo.libraryVersions() }.collectAsStateWithLifecycle(initialValue = null)
     var data by remember(type) { mutableStateOf<Recommended?>(null) }
     var error by remember(type) { mutableStateOf<String?>(null) }
@@ -552,11 +532,11 @@ private fun PadRecommended(type: String, navigator: Navigator, onSeeAll: (Librar
         )
         else -> LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 53.dp - 36.dp, bottom = bottomChromePadding(40.dp)),
+            contentPadding = PaddingValues(top = 16.dp, bottom = bottomChromePadding(40.dp)),
         ) {
             d.rows.filter { it.items.isNotEmpty() }.forEachIndexed { index, row ->
                 item("${row.key}-$index") {
-                    val top = Modifier.padding(top = 36.dp)
+                    val top = Modifier.padding(top = if (index == 0) 0.dp else 36.dp)
                     if (row.key == "added" && type == ItemType.SHOW && d.recent.isNotEmpty()) {
                         // Som på Hjem: de nyeste episodene samlet per sesong («S2 • E8» / «Sesong 3»)
                         val entries = d.recent.take(24)
@@ -607,7 +587,7 @@ private fun PadBrowse(type: String, genreLocked: Boolean, navigator: Navigator, 
         state = gridState,
         columns = GridCells.FixedSize(PadMetrics.poster),
         contentPadding = PaddingValues(start = gutter, end = gutter, top = topPadding, bottom = bottomChromePadding(40.dp)),
-        horizontalArrangement = Arrangement.spacedBy(PadMetrics.gridColumnSpacing, Alignment.Start),
+        horizontalArrangement = Arrangement.spacedBy(if (Skj.tablet) PadMetrics.gridColumnSpacing else 8.dp, Alignment.Start),
         verticalArrangement = Arrangement.spacedBy(PadMetrics.gridRowSpacing),
         modifier = Modifier.fillMaxSize(),
     ) {
@@ -738,7 +718,7 @@ private fun PadPills(type: String, genreLocked: Boolean, state: LibraryUiState, 
 
 /** Sjangrene som fliser (157 × 88, 28 mellom kolonnene og 4 mellom radene). Et trykk åpner rutenettet for sjangeren. */
 @Composable
-private fun PadCategories(type: String, navigator: Navigator) {
+private fun LibraryCategories(type: String, navigator: Navigator) {
     val libraryVersion by remember { Skjold.graph.repo.libraryVersions() }.collectAsStateWithLifecycle(initialValue = null)
     var genres by remember(type) { mutableStateOf<List<Genre>?>(null) }
     LaunchedEffect(type, libraryVersion) { genres = sortedGenres(Skjold.graph.repo.genres(type)) }
@@ -752,9 +732,9 @@ private fun PadCategories(type: String, navigator: Navigator) {
             Modifier.padding(top = 40.dp),
         )
         else -> LazyVerticalGrid(
-            columns = GridCells.FixedSize(PadMetrics.poster),
-            contentPadding = PaddingValues(start = Skj.gutter, end = Skj.gutter, top = 48.5.dp, bottom = bottomChromePadding(40.dp)),
-            horizontalArrangement = Arrangement.spacedBy(PadMetrics.gridColumnSpacing, Alignment.Start),
+            columns = if (Skj.tablet) GridCells.FixedSize(PadMetrics.poster) else GridCells.Fixed(2),
+            contentPadding = PaddingValues(start = Skj.gutter, end = Skj.gutter, top = 16.dp, bottom = bottomChromePadding(40.dp)),
+            horizontalArrangement = Arrangement.spacedBy(if (Skj.tablet) PadMetrics.gridColumnSpacing else 8.dp, Alignment.Start),
             verticalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier.fillMaxSize(),
         ) {

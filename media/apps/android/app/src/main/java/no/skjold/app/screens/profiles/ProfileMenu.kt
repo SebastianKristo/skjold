@@ -20,6 +20,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,12 +67,23 @@ fun ProfileMenuButton(navigator: Navigator, modifier: Modifier = Modifier) {
                 .clickable { open = true }
                 .semantics { contentDescription = "Profil" },
         ) {
+            val linked = user?.showsSkjoldRing == true
+            if (linked) {
+                Canvas(Modifier.size(40.dp)) {
+                    val stroke = 2.dp.toPx()
+                    val diameter = size.minDimension - stroke
+                    ringColors.forEachIndexed { index, color ->
+                        drawArc(color, index * 72f - 122.5f, 65f, false,
+                            Offset(stroke / 2, stroke / 2), Size(diameter, diameter), style = Stroke(stroke))
+                    }
+                }
+            }
             ProfileAvatarView(
                 name = user?.displayName ?: "?",
                 avatarUrl = user?.avatarUrl,
                 avatar = user?.avatar,
-                size = 40.dp,
-                modifier = Modifier.border(0.5.dp, Skj.colors.separator, CircleShape),
+                size = if (linked) 33.dp else 40.dp,
+                modifier = Modifier.align(Alignment.Center).border(0.5.dp, Skj.colors.separator, CircleShape),
             )
         }
         // Frakoblet: liten gullprikk oppe til høyre (iOS: `!model.network.isConnected`).
@@ -112,3 +128,8 @@ fun ProfileMenuButton(navigator: Navigator, modifier: Modifier = Modifier) {
         }
     }
 }
+
+
+private val ringColors = listOf(
+    Color(0xFFF0C46A), Color(0xFFE0705A), Color(0xFFB04A9A), Color(0xFF7A8CFF), Color(0xFF5FB3A1),
+)

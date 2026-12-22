@@ -5,6 +5,7 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 22.12.2026
+- Android får «Mine lister» i fullskjerm med egne lister, filtre og anbefalinger. Filmer og Serier får fanene Anbefalt, Bla og Kategorier. Åpen Fold får smalere marger, og Skjold-kontoer får profilring.
 - Android får et tydeligere lukkekryss i søk og smalere sidemarger på store skjermer. På åpen Fold er logoen venstrejustert med «Fortsett å se».
 - Android får søk med historikk per profil, filtre, populære titler og sjangre. På åpen Fold er navigasjonen mer kompakt, og på mobil fyller detaljbildet toppen av skjermen.
 - Android får samme korallfargede navigasjon og runde søkeknapp på mobil og Fold. På åpen Fold deler topplinjen bakgrunn med siden. Administratorer kan se serveraktivitet via pulssymbolet.
