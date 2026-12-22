@@ -57,14 +57,15 @@ test('Kalender slipper gjennom oppstartsdata uten å åpne resten av Lab', async
 
 test('Delt Lab viser bare valgte tjenester som brukeren har tilgang til', async()=>{
   const {labMeny} = await import('../server/tjenester.js');
-  const moduler = ['rom','familie','mat','reise','nyheter','skjold','gjoremal','sporing','finans','kalender','bibel','media'].map(id=>({id}));
+  const moduler = ['oversikt','rom','familie','mat','reise','nyheter','skjold','gjoremal','sporing','finans','kalender','bibel','media'].map(id=>({id}));
   const liste = {moduler,grupper:[]};
   assert.equal(labMeny(liste,{}),liste);
   const delt = {kalender:'https://k.example',finans:'https://f.example'};
   const m = labMeny(liste,delt);
-  assert.deepEqual(m.toppmeny,['skjold','nyheter','media','bibel','sporing','gjoremal','kalender','finans']);
+  assert.deepEqual(m.toppmeny,['oversikt','skjold','nyheter','media','bibel','sporing','gjoremal','kalender','finans']);
+  assert.deepEqual(m.bunnmeny,['oversikt','kalender','finans']);
   assert.equal(m.moduler.find(x=>x.id==='bibel').rute,'#/bibel');
-  assert.deepEqual(labMeny({...liste,moduler:moduler.slice(0,-2)},delt).toppmeny,['skjold','nyheter','sporing','gjoremal','kalender','finans']);
+  assert.deepEqual(labMeny({...liste,moduler:moduler.slice(0,-2)},delt).toppmeny,['oversikt','skjold','nyheter','sporing','gjoremal','kalender','finans']);
 });
 
 test('Ingen gamle faner før menyen er lastet', async()=>{
@@ -74,6 +75,6 @@ test('Ingen gamle faner før menyen er lastet', async()=>{
   assert.equal(labSkall(side,{}),side);
   const html = labSkall(side,{kalender:'https://k.example',finans:'https://f.example'});
   assert.doesNotMatch(html,/data-r="(rom|familie|studie|reise)"/);
-  assert.match(html,/Til Verksted/);
+  assert.match(html,/Til Oversikt/);
   assert.match(html,/class="bottomnav"/);
 });

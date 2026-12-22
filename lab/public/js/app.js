@@ -104,8 +104,8 @@ function current() {
   // Undersider i adressen (#/kalender/dag/2026-10-21) hører til visningen for første ledd (moduler.js viewOf).
   const r = viewOf(location.hash);
   if (deltLab() && r !== 'mer' && !(harModul(navKeyOf(r)) && (ROUTES[r] || r === 'nyheter'))) {
-    if (!settingsOwnsHash()) history.replaceState(history.state, '', '#/skjold');
-    return 'skjold';
+    if (!settingsOwnsHash()) history.replaceState(history.state, '', '#/oversikt');
+    return 'dash';
   }
   if (r === 'mer' && !isMobile() && !deltLab()) return 'nettverk';
   if (r === 'nyheter') return 'nyheter';
@@ -128,12 +128,7 @@ function renderRoute() {
   if (tilKalender()) return;
   let next = current();
   // Nyheter (Q10) er et ark over siden: #/nyheter åpner leseren over Oversikt.
-  if (next === 'nyheter') {
-    next = deltLab() ? 'skjold' : 'dash';
-    history.replaceState(history.state, '', deltLab() ? '#/skjold' : '#/oversikt');
-    openNewsReader();
-    if (route === next) return;
-  }
+  if (next === 'nyheter') { history.replaceState(history.state, '', `${location.pathname}${location.search}#/oversikt`); openNewsReader(); next = 'dash'; if (route === 'dash') return; }
   const seq = ++renderSeq;
   const [mk, draw] = ROUTES[next];
   // Modulen er ikke lastet ennå: siden som vises blir stående til den er klar (lokalt noen få ms).
@@ -308,11 +303,6 @@ async function main() {
   if (KAL_APP) loadMod('kalender').catch(() => {}); // rutemodulen lastes mens oppstartsdataene hentes
   const [me, ui, , , lay44] = await Promise.all([api('/state'), api('/ui').catch(() => uiDefaults()), loadHlTheme(), loadAppIdentity(), api('/me/layout').catch(() => null), loadModuler(api)]);
   store.me = me;
-  if (deltLab()) {
-    const logo = document.querySelector('header .logo');
-    if (logo) { logo.href = '#/skjold'; logo.setAttribute('aria-label', 'Til Verksted'); }
-    document.getElementById('wx-pill')?.style.setProperty('display', 'none', 'important');
-  }
   noteUser(me?.me?.id); // kontobytte: tøm den forrige brukerens cacher
   store.me.ui = { ...uiDefaults(), ...ui };
   await initI18n(me?.me?.language ?? me?.language ?? me?.settings?.language);
@@ -356,18 +346,16 @@ async function main() {
   // er ledig, så dashbordet er klart når man går dit. Vær (topplinjen) og skole (Kalender, Studie, Dashboard) hentes alltid.
   const onDash = () => route === 'dash', onNet = () => route === 'nettverk' || route === 'mer';
   const every = (key, ms, visible, path) => poll(() => load(key, path), ms, visible ? { visible, first: 'idle' } : { first: 'now' });
-  if (!deltLab()) {
-    every('ruter', 30_000, () => route === 'dash' || route === 'reise'); // avgangene vises på Oversikt og i Reise
-    every('weather', 15 * 60_000);
-    every('school', 15 * 60_000);
-    every('trading', 60_000, onDash);
-    every('energy', 60_000, onDash);
-    every('health', 60_000, onNet);
-    every('upcoming', 10 * 60_000, onDash);
-    every('news', 5 * 60_000, onDash);
-    every('finans', 5 * 60_000, onDash, '/../finans/api/summary');
-    study.loadStudy();
-  }
+  every('ruter', 30_000, () => route === 'dash' || route === 'reise'); // avgangene vises på Oversikt og i Reise
+  every('weather', 15 * 60_000);
+  every('school', 15 * 60_000);
+  every('trading', 60_000, onDash);
+  every('energy', 60_000, onDash);
+  every('health', 60_000, onNet);
+  every('upcoming', 10 * 60_000, onDash);
+  every('news', 5 * 60_000, onDash);
+  if (!deltLab()) every('finans', 5 * 60_000, onDash, '/../finans/api/summary');
+  study.loadStudy();
 
   on('weather', () => { weatherPill(); if (bgState().type === 'weather') { applyBackground(); paintPhoto(); } });
   on('route', renderRoute);
