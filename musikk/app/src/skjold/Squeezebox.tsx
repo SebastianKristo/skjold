@@ -8,7 +8,7 @@ import { remoteOut } from '../cast/remote';
 import { Glass } from '../components/Glass';
 import { Icon } from '../components/Icon';
 import { Pressable } from '../components/Trykk';
-import { Cover, Toppknapp, IconButton, T } from '../components/ui';
+import { Button, Cover, Toppknapp, IconButton, T } from '../components/ui';
 import { player, usePlayerValue } from '../player';
 import { colors, fonts } from '../theme';
 import type { Output, OutputStatus } from '../types';
@@ -97,25 +97,23 @@ export function Squeezebox({ o, aktiv, synlig, sperret, beskjed, velg, tilkoblin
       juster(v ? 0 : sist.current ?? 5, true);
     } } : undefined} />;
 
-  return <View style={[s.kort, (aktiv || spiller) && { borderColor: colors.teal + '55' }]}>
+  return <View style={s.kort}>
     <View style={s.rad}>
       <Pressable accessibilityRole="button" accessibilityLabel={'Åpne ' + o.name + ', ' + produkt}
-        onPress={() => vis(true)} style={[s.rad, { flex: 1 }]}>
-        <View style={{ flex: 1, gap: 5 }}>
-          <View style={[s.rad, { gap: 4 }]}>
-            <T size={19} weight="bold" numberOfLines={2} style={{ flexShrink: 1 }}>{o.name}</T>
-            <Icon name="chevronRight" size={15} color={colors.textDim} />
-          </View>
-          <T size={13} color={colors.textDim}>{produkt}</T>
-          <T size={12} color={spiller || aktiv ? colors.teal : colors.textDim} style={{ fontFamily: fonts.mono }}>Lyrion · {tekst}</T>
+        onPress={() => vis(true)} style={[s.rad, { flex: 1, minHeight: 44 }]}>
+        <View style={{ flex: 1, gap: 4 }}>
+          <T size={15} weight="semibold" numberOfLines={1}>{tittel || 'Åpne spiller'}</T>
+          <T size={12} color={colors.textDim}>Lyrion · {tekst}</T>
         </View>
-        <Produktbilde navn={o.name} type={o.kind} produkt={o.model} bredde={Math.min(width * 0.25, 115)} hoyde={80} />
+        <Icon name="chevronRight" size={16} color={colors.textDim} />
       </Pressable>
       {klar && spiller && isLan(o.id) && <TaOver enhet={o} tittel={tittel} artist={artist} tid={tid} coverId={spor?.coverId} />}
       {klar && <IconButton icon={spiller ? 'pause' : 'play'} label={(spiller ? 'Pause i ' : 'Spill i ') + o.name}
         color={colors.bg} style={s.spill} size={22} onPress={() => send('playpause')} />}
     </View>
     {klar && linje(false)}
+    <Button disabled={sperret} variant={aktiv ? 'secondary' : 'primary'} onPress={velg}
+      title={sperret ? beskjed : aktiv ? 'Koble fra' : 'Spill på ' + o.name} />
     {aapen && <Modal visible animationType="slide" onRequestClose={() => vis(false)}>
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
         <ScrollView contentContainerStyle={s.side}>
@@ -163,7 +161,7 @@ export function Squeezebox({ o, aktiv, synlig, sperret, beskjed, velg, tilkoblin
 }
 
 const s = StyleSheet.create({
-  kort: { borderWidth: 1, borderColor: colors.line, borderRadius: 24, backgroundColor: colors.surface, padding: 14, paddingBottom: 8, gap: 5 },
+  kort: { padding: 12, gap: 8 },
   rad: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   spill: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.text },
   side: { width: '100%', maxWidth: 540, alignSelf: 'center', padding: 16, gap: 18 },

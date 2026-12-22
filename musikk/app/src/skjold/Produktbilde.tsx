@@ -12,6 +12,11 @@ export const romfarge = (produkt?: string) => {
 };
 
 const bilder = {
+  nestHub: require('../../assets/spillere/nest-hub.jpg'),
+  airport: require('../../assets/spillere/airport-express.png'),
+  castTV: require('../../assets/spillere/chromecast.jpg'),
+  cast: require('../../assets/spillere/chromecast.jpg'),
+  castAudio: require('../../assets/spillere/chromecast.jpg'),
   argon: require('../../assets/spillere/argon.png'),
   symfoniskLampe: require('../../assets/spillere/symfonisk-lampe.png'),
   rn602: require('../../assets/spillere/yamaha-rn602.png'),
@@ -28,6 +33,15 @@ const bilder = {
 
 // Utsnitt i originalbildenes koordinater. Behold hvite detaljer på selve enheten.
 const utsnitt = {
+  airport: { w: 500, h: 500, ramme: '0 133 500 222', kant: 'M0 0H500V500H0Z' },
+  nestHub: { w: 480, h: 384, ramme: '164 115 262 184',
+    kant: 'M183 116H406Q423 116 423 135L425 264Q425 279 407 279H393Q393 297 373 297H216Q196 297 196 279H179Q165 279 165 263L167 133Q167 116 183 116Z' },
+  castTV: { w: 960, h: 839, ramme: '220 295 355 277',
+    kant: 'M224 322L243 298L260 310L265 307L306 337L302 344L408 419C438 390 481 392 514 416L544 440C630 511 511 615 442 549L417 530Q373 496 394 440L284 365L280 370L239 341L242 335Z' },
+  cast: { w: 960, h: 839, ramme: '598 389 280 359',
+    kant: 'M708 607L805 465L799 459L822 423L829 427L850 391L875 408L853 442L861 448L836 485L829 481L723 619A73 73 0 1 1 708 607Z' },
+  castAudio: { w: 960, h: 839, ramme: '181 445 133 133',
+    kant: 'M183 511a64 64 0 1 0 128 0a64 64 0 1 0 -128 0' },
   rn602: {
     w: 640, h: 238, ramme: '0 0 640 238',
     kant: 'M2 57 L187 5 192 2 634 50 635 198 581 201 581 219 516 218 515 201 402 204 401 212 354 214 347 206 255 208 254 232 222 236 171 234 169 209 108 205 106 219 81 224 40 220 39 202 3 199 Z',
@@ -42,14 +56,16 @@ const utsnitt = {
   },
 };
 
+function erUtsnitt(modell: string): modell is keyof typeof utsnitt { return Object.hasOwn(utsnitt, modell); }
+
 function Spillerikon({ modell, bredde, hoyde }: {
   modell: keyof typeof utsnitt; bredde: number; hoyde: number;
 }) {
   const id = 'spiller' + useId().replace(/[^a-zA-Z0-9]/g, '');
   const { w, h, ramme, kant } = utsnitt[modell];
-  const maks = modell === 'rn602' ? Math.min(bredde, hoyde * w / h) : Math.min(bredde, hoyde);
+  const maks = bredde;
   return <View accessible={false} style={{ width: maks, maxWidth: '100%', flexShrink: 1,
-    aspectRatio: modell === 'rn602' ? w / h : 1, alignSelf: 'center' }}>
+    height: hoyde, alignSelf: 'center' }}>
     <Svg width="100%" height="100%" viewBox={ramme}>
       <Defs><ClipPath id={id}><Path d={kant} /></ClipPath></Defs>
       <SvgImage href={bilder[modell]} width={w} height={h} clipPath={'url(#' + id + ')'} />
@@ -61,7 +77,7 @@ export function Produktbilde({ produkt, type, navn, bredde, hoyde }: {
   produkt?: string; type?: string; navn?: string; bredde: number; hoyde: number;
 }) {
   const modell = type ? spillerModell(type, produkt, navn) : skjoldModell(produkt);
-  if (modell === 'argon' || modell === 'symfoniskLampe' || modell === 'rn602') {
+  if (modell && erUtsnitt(modell)) {
     return <Spillerikon modell={modell} bredde={bredde} hoyde={hoyde} />;
   }
   if (modell === 'generisk') {

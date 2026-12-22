@@ -22,6 +22,11 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'hoyttalere-360', versjon: '0.3.60', illustrasjon: 'ikoner',
+    tittel: 'Finn høyttaleren din',
+    tekst: 'Under Skjold kan du se andre høyttalere etter merke eller tilkobling. Trykk på et rom for å se avspillingsvalgene.',
+  },
+  {
     id: 'fane-359', versjon: '0.3.59', illustrasjon: 'bevegelse', plattformer: ['ios', 'android'],
     tittel: 'Rett til toppen',
     tekst: 'Trykk på fanen du allerede er i for å rulle til toppen. Har du sveipet frem Fjern på minispilleren? Trykk på sangen for å lukke knappen og fortsette å lytte.',

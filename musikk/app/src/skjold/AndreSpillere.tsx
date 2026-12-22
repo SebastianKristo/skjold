@@ -1,3 +1,5 @@
+import { finnCast, velgCast } from '../cast/chromecast';
+import { Hoyttalere } from './Hoyttalere';
 import { TaOver } from './TaOver';
 import { LyrionPaNettet, useLyrionPaNettet } from '../cast/LyrionPaNettet';
 import { useFocusEffect } from 'expo-router';
@@ -16,7 +18,7 @@ import { Squeezebox } from './Squeezebox';
 import { Avspilling } from './Avspilling';
 import { VolumLinje } from './ui';
 import { Pressable } from '../components/Trykk';
-import { T } from '../components/ui';
+import { Button, T } from '../components/ui';
 import { useQuery } from '../hooks';
 import { player, usePlayerValue } from '../player';
 import { colors } from '../theme';
@@ -40,7 +42,15 @@ export function useUtganger() {
 export function AndreSpillere({ oppdatert, server, sky }: {
   oppdatert?: EnhetRad[]; server: ReturnType<typeof useUtganger>; sky: Output[];
 }) {
-  const [filter, velgFilter] = useState('Alle');
+  const [cast, settCast] = useState<Output[]>([]);
+  const [castFeil, settCastFeil] = useState('');
+  const [venter, settVenter] = useState(false);
+  const utgang = usePlayerValue(s => s.output);
+  const aktivLyd = usePlayerValue(s => s.playing);
+  useEffect(() => {
+    if (!server.synlig || !api.loggedIn) return;
+    return finnCast(settCast);
+  }, [server.synlig, api.loggedIn]);
   const [aapen, aapne] = useState('');
   const { synlig } = server;
   const lokal = useQuery(finnPaNettet, [oppdatert], synlig && LAN_SOK);
@@ -62,15 +72,33 @@ export function AndreSpillere({ oppdatert, server, sky }: {
     return o.kind === 'skjold' && skjoldModell(o.product) === 'rost' && !!id &&
       !oppdatert?.some(r => r.status?.lyrionSpiller?.toLowerCase() === id);
   });
+  if (api.loggedIn) {
+    for (const enhet of cast) if (!andre.some(o => o.id === enhet.id)) andre.push(enhet);
+    if (utgang?.kind === 'chromecast' && !andre.some(o => o.id === utgang.id)) andre.push(utgang);
+  }
   if (!andre.length && !api.loggedIn && !LAN_SOK) return null;
   const kort = (o: Output) => {
     const aktiv = valgt === o.id;
     const av = !aktiv && (!o.connected || o.tilgjengelig === false || !api.loggedIn);
     const status = aktiv ? kobler ? 'Kobler til …' : 'Valgt' : !api.loggedIn ? 'Logg inn for å spille' : av ? 'Frakoblet' : o.playing ? 'Spiller' : 'Velg';
-    const velg = () => aktiv ? void player.cancelOutput() : void player.setOutput(o);
+    const velg = () => {
+      settCastFeil('');
+      if (aktiv) void player.cancelOutput();
+      else if (o.kind === 'chromecast') {
+        settVenter(true);
+        void velgCast(o.id).catch(() => settCastFeil('Kunne ikke koble til. Prøv Google Cast nedenfor.')).finally(() => settVenter(false));
+      } else void player.setOutput(o);
+    };
     if (o.kind === 'squeezebox') return <Squeezebox key={o.id} o={o} aktiv={aktiv} synlig={synlig}
       sperret={av || !!kobler} beskjed={kobler ? 'Kobler til …' : status} velg={velg} tilkoblingsfeil={feil} />;
     const vis = aapen === o.id;
+    if (!o.id.startsWith('sky:')) return <View style={{ padding: 12, gap: 10 }}>
+      <T size={12} color={colors.textDim}>{o.kind === 'chromecast' ? 'Google Cast' : o.kind === 'dlna' ? 'UPnP / DLNA' : 'Lyrion'} · {o.lan ? 'Dette nettet' : o.server?.navn || 'Server'}</T>
+      {!av && !kobler && synlig && (aktiv || o.kind !== 'chromecast') && <Spillerstyring o={o} aktiv={aktiv} />}
+      {!av && !kobler && o.lan && o.kind === 'skjold' && <TaOver enhet={o} />}
+      <Button title={av || kobler ? status : aktiv ? 'Koble fra' : 'Spill på ' + o.name}
+        variant={aktiv ? 'secondary' : 'primary'} disabled={av || !!kobler || venter} onPress={velg} />
+    </View>;
     return <View key={o.id} style={{ padding: 14, gap: 8, borderRadius: 22, backgroundColor: romfarge(o.kind === 'skjold' ? o.product : undefined),
       borderWidth: 1, borderColor: aktiv || o.playing ? colors.teal + '55' : colors.line }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -107,26 +135,14 @@ export function AndreSpillere({ oppdatert, server, sky }: {
       <T weight="bold" size={20}>Skjold Cloud</T>
       {sky.map(kort)}
     </>}
-    <T weight="bold" size={20}>Andre høyttalere</T>
-    {!andre.length && !direkte.url && <T color={colors.textDim} size={14}>{server.loading || lokal.loading ? 'Ser etter Lyrion og UPnP/DLNA …' :
-      server.error ? 'Kunne ikke hente høyttalere fra serveren.' : 'Fant ingen Lyrion- eller UPnP/DLNA-spillere.'}</T>}
-    {!!andre.length && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-      {['Alle', 'Lyrion', 'UPnP / DLNA'].map(n => <Pressable key={n} accessibilityRole="button"
-        accessibilityState={{ selected: n === filter }} onPress={() => velgFilter(n)}
-        style={{ borderRadius: 24, backgroundColor: n === filter ? colors.text : colors.surface2, paddingHorizontal: 15, paddingVertical: 13 }}>
-        <T weight="semibold" size={13} color={n === filter ? colors.bg : colors.text}>{n}</T>
-      </Pressable>)}
-    </View>}
-    {andre.length > 0 && !andre.some(o => passer(o, filter)) && <T color={colors.textDim}>Ingen spillere i denne gruppen.</T>}
-    {andre.filter(o => passer(o, filter)).map(kort)}
+    <Hoyttalere liste={andre} valgt={valgt} kort={kort} aktivLyd={aktivLyd} />
+    {!andre.length && !direkte.url && <T color={colors.textDim} size={14}>{server.loading || lokal.loading ? 'Ser etter høyttalere …' :
+      server.error ? 'Kunne ikke hente høyttalere fra serveren.' : 'Fant ingen høyttalere.'}</T>}
+    {!!castFeil && <T color={colors.danger}>{castFeil}</T>}
     {feil && <T size={13}>{feil}</T>}
     {LAN_SOK && (!!direkte.url || (!!lokal.data && !andre.some(o => o.connected && o.kind === 'squeezebox'))) &&
       <LyrionPaNettet sok={direkte} />}
   </View>;
-}
-
-function passer(o: Output, filter: string) {
-  return filter === 'Alle' || (filter === 'Lyrion' ? o.kind !== 'dlna' : o.kind === 'dlna');
 }
 
 // Åpning skal ikke flytte køen. Bruk samme styringsvei som Cast til brukeren velger utgang.
