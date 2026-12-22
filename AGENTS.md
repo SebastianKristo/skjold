@@ -2,6 +2,8 @@
 
 **Hovedregel for selvhosting** Hver installasjon skal bruke egne kontoer, egne data og eget domene. Ingen standardkobling til utviklerens sky. Se [selvhosting og kontosøknader](docs/SELVHOSTING.md).
 
+**Skjold Cloud** Meld inn behov og følg svar i [den felles behovslisten](docs/SKJOLD_CLOUD_BEHOV.md). Les siste versjon på `main` før du endrer listen.
+
 
 Denne fila er for deg som tar over koding og design i Skjold Lab (for eksempel ChatGPT eller Codex).
 Den samler det du må vite: hva som finnes, hva eieren har bestemt, hvordan vi jobber, og hva som står igjen.
