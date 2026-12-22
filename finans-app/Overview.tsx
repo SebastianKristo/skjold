@@ -25,7 +25,7 @@ import { Button, T, List, usePalette } from "./ui";
 import { day, money, month, type Entry } from "./ledger";
 import { HouseImage } from "./PropertyMenu";
 
-export function Landscape({ index, glow }: { index: number; glow: string }) {
+export function Landscape({ index, glow, uri }: { index: number; glow: string; uri?:string }) {
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: "#112038" }]}>
       {index < 0 ? (
@@ -35,7 +35,7 @@ export function Landscape({ index, glow }: { index: number; glow: string }) {
           resizeMode="cover"
         />
       ) : (
-        <HouseImage index={index} />
+        <HouseImage uri={uri} index={index} />
       )}
       <LinearGradient
         colors={["#02091894", "#050c2170", "#0a132333", "#040e20ae"]}

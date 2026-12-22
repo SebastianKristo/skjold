@@ -51,8 +51,10 @@ const R = auth42('finance:read'), W = auth42('finance:write');
 import { collections, changeCollection } from './receipt-collections.js';
 export const finans42Api = new Hono();
 finans42Api.get('/receipt-topics', R, c => c.json(collections(c.get('user'))));
-finans42Api.post('/receipt-topics', W, async c => {
+finans42Api.post('/receipt-topics', auth42('finance:read'), async c => {
   const body = await c.req.json().catch(() => null);
+  const access = c.get('access');
+  if (!hasScope(access, 'finance:write') && !hasScope(access, 'topics:write')) return bad(c, 'Mangler skrivetilgang til mapper', 403);
   if (!changeCollection(c.get('user'), body)) return bad(c, 'Kontroller mappenavnet og kvitteringen.');
   return c.json(collections(c.get('user')));
 });

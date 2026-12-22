@@ -753,7 +753,19 @@ test('Matbutikk, matsum, trygg KI-tolkning og private mapper', async () => {
     assert.equal((await O(path,'POST',move)).status,200);
     await classifyScan(OLA,'topic-food');
     assert.equal((await get('food')).name,move.name);
+    const similar=[['Melk',30],['Brød',25],['AA Batteri',70],['Pant',2]];
+    put('repeat','ICA Supermarket','2020-05-01',similar);
+    put('unrelated','ICA Supermarket','2031-10-09',[['Melk',20]]);
+    assert.equal((await get('repeat')).source,'Lært av deg');
+    assert.equal((await get('repeat')).name,move.name);
+    assert.equal((await get('unrelated')).name,'Mat');
+    assert.equal((await get('NOK')).name,'Mat');
+    await classifyScan(OLA,'topic-repeat',async()=>assert.fail('Skal ikke kalle modellen'));
+    await O(path,'POST',{...move,id:'topic-repeat',name:'Hage'});
+    assert.equal((await get('repeat')).name,'Hage');
+    await O(path,'POST',{...move,id:'topic-repeat',auto:'yes',name:''});
     await O(path,'POST',{...move,auto:'yes',name:''});
+    assert.equal((await get('repeat')).name,'Mat');
     assert.equal((await get('food')).name,'Mat');
   }finally{db.prepare("DELETE FROM fh_receipts WHERE user_id=? AND id LIKE 'topic-%'").run(OLA);}
 });

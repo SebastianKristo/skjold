@@ -117,7 +117,7 @@ function createCode(r, { client, redirect, state, challenge }) {
  * (og tofaktor når det kreves). → {code, expiresIn, redirectUrl}
  */
 export function skjoldAppKode(user, { client, redirect, state, challenge }) {
-  const scopes = client === 'skjoldfinans' ? ['finance:read', 'glimt:ask', 'homes:remove'] : [...TOKEN_SCOPES];
+  const scopes = client === 'skjoldfinans' ? ['finance:read', 'glimt:ask', 'homes:remove', 'homes:photo', 'topics:write', 'write:transactions', 'receipts:delete'] : [...TOKEN_SCOPES];
   return createCode({ user, scopes, expires: null, tokenId: null, sessionId: null }, { client, redirect, state, challenge });
 }
 /** Er forespørselen fra appen gyldig for «Logg inn med Skjold»? → {client, redirect, state, challenge} | {error} */

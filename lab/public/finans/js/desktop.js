@@ -579,7 +579,8 @@ function transactions() {
     <div class="box"><span class="muted">Kvittering</span>${sel.receiptId ? `<a href="#/kv" data-open-rc="${sel.receiptId}"${hlQ() ? ` data-hl="${esc(hlQ())}"` : ''}>${sel.receipt === 'booked' ? 'Vedlagt – vis' : 'Til gjennomgang →'}</a>` : `<label class="link-btn" style="cursor:pointer">Legg ved kvittering<input type="file" accept="image/*,application/pdf" data-attach-rc="${sel.id}" hidden></label>`}</div>
     <div class="orig-links"><button class="orig-link" data-orig="receipt">${icon('kv', 16, 'var(--muted)')}<span class="grow">Original kvittering</span><span class="note">${sel.receiptId ? (sel.receipt === 'booked' ? 'Vedlagt' : 'Til gjennomgang') : 'Ingen'}</span><span class="muted">›</span></button>
       <button class="orig-link" data-orig="bank">${icon('konto', 16, 'var(--muted)')}<span class="grow">Original banktransaksjon</span><span class="note">${sel.hasBankRow ? 'Fra banken' : sel.source === 'receipt' ? 'Fra kvittering' : 'Lagt inn manuelt'}</span><span class="muted">›</span></button></div>
-    <div style="display:flex;gap:10px"><button class="btn ghost" style="flex:1" data-act="make-rule">Lag regel</button><button class="btn danger" style="flex:1" data-act="del-tx">Slett</button></div>
+    <div style="display:flex;gap:10px"><button class="btn ghost" style="flex:1" data-act="make-rule">Lag regel</button><button class="btn danger" style="flex:1" data-act="del-tx">Slett transaksjon</button></div>
+    ${sel.receiptId ? '<button class="btn danger" data-act="del-tx-receipt">Slett kvittering</button>' : ''}
     ${u.msg.rule ? `<div class="ok-msg">${esc(u.msg.rule)}</div>` : ''}
     ${addedLine(sel)}
     <div class="note" style="font-size:11.5px;text-align:center">E rediger · R les på nytt · ⌘S lagre · Esc lukk</div>
@@ -650,7 +651,7 @@ function bindTopics(host) {
       chip.onclick = () => { selected = name; paint(); };
       chips.append(chip);
     }
-    panel.append(form, chips);
+    panel.append(form, chips, text('p','Flytt et bilag til en mappe, så lærer Glimt hvor lignende nye kjøp hører hjemme.','note'));
     const list = document.createElement('div');
     list.style.cssText = 'max-height:42vh;overflow:auto;overscroll-behavior:contain';
     const rows = snapshot.items.filter(r => selected === 'Alle' || (r.name || 'Usortert') === selected);
@@ -1832,7 +1833,14 @@ export function bind() {
         catch (err) { toast(err.status === 404 ? 'Serveren kan ikke lese på nytt ennå' : err.message); return; }
         u.hlFocus = true; return refreshAll();
       }
-      case 'del-tx': if (!confirm('Slette transaksjonen?')) return; await api(`/transactions/${sel.id}`, { method: 'DELETE' }); u.sel = null; await loadTx(); await loadBoot(); return render();
+      case 'del-tx-receipt':
+        if (!sel?.receiptId || !confirm('Slett kvitteringen og originalfilen permanent? Transaksjonen beholdes.')) return;
+        await api(`/receipts/${encodeURIComponent(sel.receiptId)}`, {method:'DELETE'});
+        u.selRc = null; u.ai = null; return refreshAll();
+      case 'del-tx':
+        if (!sel || !confirm('Slett transaksjonen og eventuell tilknyttet boligpost permanent? Kvitteringer beholdes til gjennomgang.')) return;
+        await api(`/transactions/${sel.id}`, {method:'DELETE'});
+        u.sel = null; u.ai = null; return refreshAll();
       case 'make-rule': {
         const word = (sel.merchant || sel.description).toUpperCase().replace(/[^A-ZÆØÅ0-9 ]/g, ' ').trim().split(/\s+/).find((w) => w.length >= 3 && !/^(VARER|VISA|VARE|KORTKJØP)$/.test(w));
         if (!word || !sel.categoryId) { u.msg.rule = 'Velg kategori først.'; return render(); }

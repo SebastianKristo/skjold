@@ -112,7 +112,13 @@ function access(c) {
   // Eldre appøkter får 403 i rutens rettighetssjekk, ikke 401 som logger brukeren ut.
   const homeRemoval = c.req.method === 'DELETE'
     && /^\/finans\/api\/folders\/[1-9]\d*(?:\/members\/[1-9]\d*)?$/.test(c.req.path);
-  if (scopes.has('glimt:ask') && !homeRemoval && !finansAppRoutes.has(c.req.method + ' ' + c.req.path)) return null;
+  const mobileResource =
+    (/^(GET|POST)$/.test(c.req.method) && c.req.path === '/finans/api/receipt-topics') ||
+    (/^(GET|PUT)$/.test(c.req.method) && /^\/finans\/api\/folders\/[1-9]\d*\/bg$/.test(c.req.path)) ||
+    (/^(PATCH|DELETE)$/.test(c.req.method) && /^\/finans\/api\/transactions\/[1-9]\d*$/.test(c.req.path)) ||
+    (c.req.method === 'DELETE' && /^\/finans\/api\/receipts\/[\w-]{1,128}$/.test(c.req.path)) ||
+    (c.req.method === 'GET' && /^\/finans\/api\/receipts\/[\w-]{1,128}\/file$/.test(c.req.path));
+  if (scopes.has('glimt:ask') && !mobileResource && !homeRemoval && !finansAppRoutes.has(c.req.method + ' ' + c.req.path)) return null;
   const u = userInfo(row.user_id ?? OWNER);
   if (!u) { q('DELETE FROM fh_tokens WHERE user_id=?').run(row.user_id); return null; } // brukeren er slettet
   // Q23: glidende utløp – hver bruk gir 180 nye dager (bare for tokens med sliding=1; fast utløp røres ikke).
@@ -1515,7 +1521,7 @@ api.post('/receipts/ocr', W, async (c) => {
   return c.json(out);
 });
 
-api.delete('/receipts/:id', W, async (c) => {
+api.delete('/receipts/:id', need('finance:write', 'receipts:delete'), async (c) => {
   const r = rcGet(c);
   if (!r) return ok(c);
   q('DELETE FROM fh_receipts WHERE id=?').run(r.id);
@@ -2162,10 +2168,11 @@ function folderFor(c, need = 'view', id = c.req.param('id')) {
   const m = memberOf(f.id, c.get('user'));
   if (!m) return { err: c.json({ error: 'Fant ikke boligen' }, 404) };
   if (need === 'edit' && m.role === 'viewer') return { err: bad(c, 'Du har lesetilgang. Be en eier om redigeringstilgang.', 403) };
-  if ((need === 'owner' || need === 'delete') && m.role !== 'owner') return { err: bad(c, 'Bare eiere kan endre deling og innstillinger for boligen', 403) };
+  if ((need === 'owner' || need === 'delete' || need === 'photo') && m.role !== 'owner') return { err: bad(c, 'Bare eiere kan endre deling og innstillinger for boligen', 403) };
   const access = c.get('access');
   const canDelete = need === 'delete' && access.scopes.has('homes:remove');
-  if (need !== 'view' && !canDelete && !access.scopes.has('finance:write') && !access.session) return { err: bad(c, 'Tokenet mangler tilgangen finance:write', 403) };
+  const canSetPhoto = need === 'photo' && access.scopes.has('homes:photo');
+  if (need !== 'view' && !canSetPhoto && !canDelete && !access.scopes.has('finance:write') && !access.session) return { err: bad(c, 'Tokenet mangler tilgangen finance:write', 403) };
   return { f, me: m };
 }
 const displayName = (u) => u?.name || u?.username || 'Ukjent';
@@ -2364,7 +2371,7 @@ async function shrinkBg(buf) {
   });
 }
 api.put('/folders/:id/bg', bodyLimit({ maxSize: BOLIG_BG_MAX * 1.4, onError: (c) => bad(c, 'Bildet er for stort (maks 12 MB)', 413) }), async (c) => {
-  const { f, err } = folderFor(c, 'owner'); if (err) return err;
+  const { f, err } = folderFor(c, 'photo'); if (err) return err;
   let buf = null;
   const type = c.req.header('content-type') ?? '';
   if (/multipart\/form-data/i.test(type)) {
