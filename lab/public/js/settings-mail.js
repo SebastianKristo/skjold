@@ -97,7 +97,9 @@ export async function mailPane(el, { guide = true } = {}) {
         <h4>E-post fra Skjold Cloud</h4>
         <div class="mp-note">Du velger tilgang på Skjold-kontoen din. Lab ser etter kvitteringer, ordrebekreftelser, fakturaer og kreditnotaer hvert tiende minutt. Bilagene går til din private kø i Finans for lesing og gjennomgang.</div>
         <div role="status" data-cloud-status>${esc(cloudLabel(data.cloud))}</div>
-        <div class="mp-row"><button type="button" data-mp="cloud" ${busy || data.cloud.state === 'unlinked' ? 'disabled' : ''}>Hent nå</button></div>
+        <div class="mp-row"><button type="button" data-mp="cloud" ${busy || data.cloud.state === 'unlinked' ? 'disabled' : ''}>Hent nå</button>
+          ${data.cloudSetup ? `<a href="${esc(data.cloudSetup)}" target="_blank" rel="noopener noreferrer">Sett opp e-post i Skjold Cloud ↗</a>` : ''}
+        </div>
       </section>` : ''}
       <form class="mp-form mp-card" autocomplete="off">
         <div class="mp-row" style="justify-content:space-between"><h4>Proton Mail via Bridge</h4>

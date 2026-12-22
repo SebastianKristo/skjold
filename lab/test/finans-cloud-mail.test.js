@@ -13,7 +13,7 @@ const { kv, OWNER } = await import('../server/db.js');
 const { sealSecret } = await import('../server/settings.js');
 const { lagreSkjoldKonto, fjernSkjoldKonto } = await import('../server/cloud/konto.js');
 const { _setCloudFetch } = await import('../server/cloud/kobling.js');
-const { pullMail, cloudMailStatus } = await import('../server/finans/cloud-mail.js');
+const { pullMail, cloudMailStatus, cloudMailSetup } = await import('../server/finans/cloud-mail.js');
 const { me } = await import('../server/finans/db.js');
 const sub = 'account_1';
 const order = {
@@ -155,4 +155,18 @@ test('Hent nå og mobilstatus følger økten, aldri konto i forespørselen', asy
   assert.equal((await boot(a)).state, 'ready');
   assert.equal((await boot(b)).state, 'unlinked');
   assert.equal((await (await api.request('/mail/config', { headers: a })).json()).cloud.state, 'ready');
+});
+
+test('bare Lab-eieren får lenke til oppsett på egen Cloud', () => {
+  const base = process.env.SKJOLD_CLOUD_URL;
+  try {
+    assert.equal(cloudMailSetup(OWNER), 'https://cloud.example.org/konto/?side=oppsett');
+    assert.equal(cloudMailSetup('webB'), null);
+    for (const invalid of ['', 'http://cloud.example.org', 'https://user:pass@example.org']) {
+      process.env.SKJOLD_CLOUD_URL = invalid;
+      assert.equal(cloudMailSetup(OWNER), null);
+    }
+  } finally {
+    process.env.SKJOLD_CLOUD_URL = base;
+  }
 });

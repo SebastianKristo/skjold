@@ -27,6 +27,17 @@ function previous(user, account) {
   const saved = kv.get(user, key, null);
   return saved?.stamp === account.stamp ? saved : { stamp: account.stamp, cursor: null, state: 'waiting' };
 }
+export function cloudMailSetup(user) {
+  if (user !== OWNER) return null;
+  try {
+    const url = new URL(cloudUrl());
+    if (url.protocol !== 'https:' || url.username || url.password) return null;
+    return new URL('/konto/?side=oppsett', url).href;
+  } catch {
+    return null;
+  }
+}
+
 export function cloudMailStatus(user) {
   const account = link(user);
   if (!account) return { state: 'unlinked' };

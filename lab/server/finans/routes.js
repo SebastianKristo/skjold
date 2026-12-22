@@ -18,7 +18,7 @@ import { streamSSE } from 'hono/streaming';
 import { hasGemini, listKeysOut, addKey, removeKey, renameKey, orderKeys, resetKey, testKey } from './gemini-keys.js';
 import { ollamaModels, startPull, pullStatus, deleteModel } from './ollama-models.js';
 import { sniffMime, isHeic, scanLog, scanLogOf } from './scan.js';
-import { cloudMailStatus, pullMail, startCloudMail } from './cloud-mail.js';
+import { cloudMailSetup, cloudMailStatus, pullMail, startCloudMail } from './cloud-mail.js';
 import { mailConfig, mailStatus, testMail, runMail, recentImports, startMailWorker } from './mail.js';
 import { parseCsv, PROFILES } from './csv.js';
 import { mountLogoRoutes } from '../logos/routes.js';
@@ -2637,7 +2637,7 @@ const mailDeps = { ingest: ingestReceipt, finn: finnFromMail, finnLink: linkMail
 startMailWorker(mailDeps);
 startCloudMail(ingestReceipt);
 api.post('/mail/cloud/run', sessionOnly, async c => c.json(await pullMail(uid(c), ingestReceipt)));
-const mailOut = () => ({ cloud: cloudMailStatus(me()), config: mailConfig(), status: mailStatus(), recent: recentImports() });
+const mailOut = () => ({ cloud: cloudMailStatus(me()), cloudSetup: cloudMailSetup(me()), config: mailConfig(), status: mailStatus(), recent: recentImports() });
 api.get('/mail/config', R, (c) => c.json(mailOut()));
 api.get('/mail/status', R, (c) => c.json({ status: mailStatus(), recent: recentImports() }));
 api.put('/mail/config', sessionOnly, async (c) => {
