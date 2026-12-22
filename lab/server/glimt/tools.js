@@ -221,14 +221,20 @@ export function financeSearch45(user, p) {
       const rc = q('SELECT id, merchant, date, total, transaction_id, file FROM fh_receipts WHERE id=? AND user_id=?').get(b.receiptId, user);
       if (!rc) continue;
       b.amount = rc.total != null ? -rc.total / 100 : b.amount; b.txId = rc.transaction_id ?? b.txId; b.hasFile = !!rc.file;
-      if (!b.lines.length) { try { b.allLines = (JSON.parse(q('SELECT extraction FROM fh_receipts WHERE id=?').pluck().get(rc.id) ?? 'null')?.lines ?? []).filter((l) => l?.description).map((l) => ({ text: String(l.description), amount: l.amount != null ? -Math.abs(+l.amount) : null })); } catch { b.allLines = []; } }
     } else if (b.txId) {
       const t = q('SELECT id, amount, date, merchant, description FROM fh_transactions WHERE id=? AND user_id=?').get(b.txId, user);
       if (!t) continue;
       b.amount = t.amount / 100;
-      const rc = q("SELECT id FROM fh_receipts WHERE user_id=? AND (transaction_id=? OR (abs(total - ?) <= 100 AND date BETWEEN ? AND ?)) AND status NOT IN ('rejected') LIMIT 1")
-        .get(user, t.id, Math.abs(t.amount), addDays45(t.date, -3), addDays45(t.date, 3));
+      const rc = q("SELECT id FROM fh_receipts WHERE user_id=? AND transaction_id=? AND status != 'rejected' LIMIT 1")
+        .get(user, t.id);
       if (rc) b.receiptId = rc.id;
+    }
+    if (b.receiptId && !b.lines.length) {
+      const raw = q('SELECT extraction FROM fh_receipts WHERE id=? AND user_id=?').pluck().get(b.receiptId, user);
+      try {
+        b.allLines = (JSON.parse(raw)?.lines ?? []).filter(l => l?.description)
+          .map(l => ({ text: String(l.description), amount: l.amount != null ? -Math.abs(+l.amount) : null }));
+      } catch { b.allLines = []; }
     }
     out.push(b);
   }

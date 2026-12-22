@@ -375,7 +375,18 @@ test('«Hva kjøpte jeg for 849 kroner hos Clas Ohlson?» → beløp ±1 kr + bu
   assert.deepEqual([a.args.amount, a.args.merchant], [849, 'Clas Ohlson']);
   assert.equal(a.result.count, 1);
   assert.match(r.body.reply, /Clas Ohlson fredag 2\. oktober, 849 kr/);
-  assert.match(r.body.reply, /Batterier AA 12-pk/);
+  assert.match(r.body.reply, /^Du kjøpte .*Batterier AA 12-pk og Skrutrekker/);
+});
+
+test('Kjøpsspørsmål uten varelinjer forklarer hva som mangler', async () => {
+  const saved = db.prepare("SELECT extraction FROM fh_receipts WHERE id='rc45-clas'").pluck().get();
+  const update = db.prepare("UPDATE fh_receipts SET extraction=? WHERE id='rc45-clas'");
+  try {
+    update.run(JSON.stringify({ lines: [] }));
+    const r = await withModel('json', () => agent(O, 'Hva kjøpte jeg for 849 kroner hos Clas Ohlson?', { requestId: RID() }));
+    assert.match(r.body.reply, /mangler varenavn/);
+    assert.doesNotMatch(r.body.reply, /Batterier|Skrutrekker/);
+  } finally { update.run(saved); }
 });
 
 test('«Finn kvitteringer med batterier» → søker i varelinjene; flere treff → liste å velge fra', async () => {

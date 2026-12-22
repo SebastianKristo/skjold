@@ -74,7 +74,7 @@ const when = (date, start, end, today) => `${longDate45(date, today)}${start ? `
 const periodLabel = (r, today) => (r.from === r.to ? relDate45(r.from, today) : r.label === 'neste uke' || r.label === 'denne uka' || r.label === 'forrige uke' ? `${r.label} (${+r.from.slice(8)}. ${MON45[+r.from.slice(5, 7) - 1].slice(0, 3)}–${+r.to.slice(8)}. ${MON45[+r.to.slice(5, 7) - 1].slice(0, 3)})` : r.label);
 const evShort = (c) => `${c.title} ${['søn', 'man', 'tir', 'ons', 'tor', 'fre', 'lør'][new Date(`${c.date}T00:00:00Z`).getUTCDay()]}${c.allDay ? '' : ` ${c.time}`}`;
 
-function sentence(call, r, today) {
+function sentence(call, r, today, question) {
   const a = call.args, res = r.result ?? {};
   if (r.status !== 'done') return null;
   if (SENTENCES47[call.tool]) return SENTENCES47[call.tool](a, r, today); // prompt 47: kalendersøk, minne, media, nettsøk
@@ -115,7 +115,7 @@ function sentence(call, r, today) {
       return `Du har **${res.count} ${a.filter === 'overdue' ? 'forfalte ' : ''}gjøremål**${a.filter === 'today' ? ' i dag' : a.filter === 'week' ? ' denne uka' : ''}${res.overdue && a.filter !== 'overdue' ? `, ${res.overdue} forfalt` : ''}. Først: ${r.cards[0].title}.`;
     }
     case 'tasks.complete': return `Krysset av **${res.task.title}**.`;
-    case 'finance.search': return financeSentence(a, r, today);
+    case 'finance.search': return financeSentence(a, r, today, question);
     case 'finance.summary': {
       if (res.compare) {
         // Prompt 46: sammenligning (deterministisk): perioden mot den nevnte, og mot samme antall dager i den.
@@ -137,7 +137,7 @@ function sentence(call, r, today) {
     default: return SENTENCES46[call.tool] ? SENTENCES46[call.tool](a, r, today) : null;
   }
 }
-function financeSentence(a, r, today) {
+function financeSentence(a, r, today, question) {
   const res = r.result, m = res.meta ?? {};
   const where = a.merchant ? ` hos ${a.merchant}` : '';
   const per = a.label ? ` ${a.label}` : '';
@@ -160,6 +160,15 @@ function financeSentence(a, r, today) {
     return `${head}${a.label ? ` ${a.label}` : ''}${a.merchant ? ` hos ${a.merchant}` : ''} er **${c.title} ${longDate45(c.date, today)}, ${kr45(Math.abs(c.amount ?? 0))}**.${lines}${(res.found ?? 0) > 1 ? ` (av ${res.found} ${rc ? 'kvitteringer' : 'kjøp'})` : ''}`;
   }
   if (res.count === 1) {
+    if (/\b(?:hva (?:kjøpte|handlet|har jeg kjøpt)|hvilke varer)\b/i.test(question)) {
+      const items = (c.lines ?? []).map(l => l.text?.trim()).filter(Boolean);
+      const detail = items.length
+        ? `Du kjøpte **${joinNo(items)}**.`
+        : c.receiptId
+          ? 'Jeg fant kvitteringen, men skanningen mangler varenavn. Åpne kvitteringen og velg «Les på nytt med Glimt» for å sjekke originalen.'
+          : 'Jeg fant betalingen, men det er ingen kvittering som viser hva du kjøpte.';
+      return `${detail} **${c.title} ${longDate45(c.date, today)}, ${kr45(c.amount ?? 0)}**.`;
+    }
     const lines = c.lines?.length ? ` Varer: ${c.lines.slice(0, 3).map((l) => l.text).join(', ')}.` : '';
     return `Fant ${c.receiptId ? 'kvitteringen' : 'kjøpet'}: **${c.title} ${longDate45(c.date, today)}, ${kr45(c.amount ?? 0)}**.${lines}${!c.receiptId ? ' Ingen kvittering er lagret for det.' : ''}`;
   }
@@ -570,7 +579,7 @@ async function executePlan(user, plan, ctxT, base, t0) {
     if (r.status === 'done') {
       results.push(...(r.cards ?? []));
       if (Array.isArray(r.events)) events.push(...r.events.slice(0, 20));
-      const s = sentence(c, r, today); if (s) lines.push(s);
+      const s = sentence(c, r, today, ctxT.text); if (s) lines.push(s);
       rememberCtx(user, c, r, ctxT.module);
       if (!quipOutcome && QUIP_KIND[c.tool] && !r.result?.existing && r.result?.count !== 0) quipOutcome = { kind: QUIP_KIND[c.tool], ok: true, title: c.args.title ?? r.result?.event?.title ?? r.result?.task?.title ?? '' };
     } else { anyFail = true; lines.push(c.tool === 'weather.get' ? `${r.error}${/[.?!]$/.test(r.error ?? '') ? '' : '.'}` : `${FAIL_TEXT[c.tool] ?? 'Det gikk ikke'}: ${r.error}.${r.reconnect ? ' Koble til Google på nytt under Innstillinger → Tilkoblinger → Kalender og gjøremål.' : ''}`); }
@@ -667,7 +676,7 @@ async function executeChecked(user, plan, checked, ctxT) {
     try { r = await tool.run(c.args, ctxT); } catch (e) { r = { status: e?.status === 404 ? 'done' : 'failed', error: String(e?.message ?? e).slice(0, 300), result: e?.status === 404 ? { deleted: c.args.event, already: true } : undefined }; }
     if (r.status === 'done' && tool.verify && !r.result?.already) { let ok = false; try { ok = await tool.verify(r, ctxT); } catch { ok = false; } if (!ok) r = { status: 'failed', error: 'Datakilden bekreftet ikke endringen' }; }
     actions.push({ tool: c.tool, args: publicArgs(c.args), status: r.status, ...(r.result ? { result: r.result } : {}), ...(r.error && r.status !== 'done' ? { error: r.error } : {}) });
-    lines.push(r.status === 'done' ? sentence(c, r, ctxT.today) : `${FAIL_TEXT[c.tool] ?? 'Det gikk ikke'}: ${r.error}.`);
+    lines.push(r.status === 'done' ? sentence(c, r, ctxT.today, ctxT.text) : `${FAIL_TEXT[c.tool] ?? 'Det gikk ikke'}: ${r.error}.`);
   }
   const reply = lines.filter(Boolean).join(' ');
   return { ...base, reply, text: reply, joke: null, intent: plan.intent, module: TOOL45[checked[0]?.tool]?.module ?? ctxT.module, engine: plan.engine, model: plan.model ?? null, actions, results: [], ms: Date.now() - t0 };
