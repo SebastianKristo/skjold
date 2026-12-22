@@ -22,6 +22,11 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'widgeter-362', versjon: '0.3.62', illustrasjon: 'ikoner', plattformer: ['ios', 'android'],
+    tittel: 'Musikk og podkaster på startskjermen',
+    tekst: 'Legg til «Hør på nytt» for å spille det siste albumet igjen. Med podkastwidgeten kan du starte en episode rett fra startskjermen.',
+  },
+  {
     id: 'spiller-361', versjon: '0.3.61', illustrasjon: 'bevegelse', plattformer: ['ios', 'android'],
     tittel: 'Fra fullskjerm til minispiller',
     tekst: 'Sveip spilleren ned, så glir den på plass i minispilleren. Et kort drag lar deg bli i fullskjerm.',

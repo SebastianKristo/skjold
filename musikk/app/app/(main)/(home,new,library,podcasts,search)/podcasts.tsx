@@ -1,3 +1,4 @@
+import { setWidgetEpisode } from '../../../src/widgets';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Animated, Keyboard, Platform, useWindowDimensions, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
@@ -80,6 +81,7 @@ export default function Podcasts() {
   const dq = useDebounced(q.trim(), 250);
   const found = useQuery(() => (dq ? api.podcastSearch(dq) : Promise.resolve({ shows: [] })), [dq]);
   const d = mine.data;
+  useEffect(() => setWidgetEpisode(d?.latest), [d?.latest]);
   const year = usePodcastYear(d?.recap);
   // Søketreff i et rutenett som fyller hele bredden.
   const [gw, setGw] = useState(0);

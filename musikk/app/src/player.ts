@@ -322,7 +322,12 @@ class Player {
     if (!this.playlist) {
       const pl = createAudioPlaylist({ updateInterval: 500 });
       pl.addListener('playlistStatusUpdate', (s) => { if (this.playlist === pl) this.onStatus(s); });
-      pl.addListener('trackChanged', ({ previousIndex, currentIndex }) => { if (this.playlist === pl) this.onTrackChanged(previousIndex, currentIndex); });
+      pl.addListener('trackChanged', ({ previousIndex, currentIndex }) => {
+        if (this.playlist !== pl || this.queueOnly) return;
+        // Gamle iOS-hendelser kan ligge i kø etter flere raske sporbytter.
+        if (Platform.OS === 'ios' && pl.currentStatus.currentIndex !== currentIndex) return;
+        this.onTrackChanged(previousIndex, currentIndex);
+      });
       if (Platform.OS === 'web') {
         pl.loop = this.state.repeat;
         (pl as unknown as { volume: number }).volume = this.state.volume;

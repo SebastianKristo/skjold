@@ -48,7 +48,7 @@ const config: ExpoConfig = {
   name: 'Skjold Musikk',
   slug: 'skjold-klang',
   scheme: 'skjoldklang',
-  version: '0.3.61',
+  version: '0.3.62',
   extra: { domeneGruppe: (process.env.APPLE_TEAM_ID || process.env.TEAM_ID || '23A28PYU2U') + '.no.kristo.skjold.installasjon', musikkFcm: !!process.env.MUSIKK_GOOGLE_SERVICES_FILE },
   orientation: 'default',
   icon: './assets/icon.png',
@@ -109,7 +109,15 @@ const config: ExpoConfig = {
     ['react-native-android-widget', {
       widgets: [
         { name: 'NowPlaying', label: 'Spilles nå', description: 'Det som spilles i Skjold Musikk', minWidth: '250dp', minHeight: '110dp', targetCellWidth: 4, targetCellHeight: 2, previewImage: './assets/widget-preview.png', updatePeriodMillis: 1800000, resizeMode: 'horizontal|vertical' },
-        { name: 'Recent', label: 'Hør på nytt', description: 'Album og spillelister du har hørt på', minWidth: '250dp', minHeight: '140dp', targetCellWidth: 4, targetCellHeight: 2, previewImage: './assets/widget-preview.png', updatePeriodMillis: 3600000, resizeMode: 'horizontal|vertical' },
+        ...[
+          ['Recent', 'Hør på nytt · Google', 4, 4, 'Musikk med snarveier til nylig spilte album'],
+          ['SamsungRecent', 'Hør på nytt · Samsung', 4, 5, 'Høyere musikkort med en rolig, mørk bakgrunn'],
+          ['Podcast', 'Podkast · Google', 2, 2, 'Spill en ny episode eller fortsett der du slapp'],
+          ['SamsungPodcast', 'Podkast · Samsung', 2, 3, 'Et luftig podkastkort med spilletid'],
+        ].map(([name, label, targetCellWidth, targetCellHeight, description]) => ({
+          name, label, description, targetCellWidth, targetCellHeight, minWidth: '110dp', minHeight: '130dp',
+          previewImage: `./assets/widgets/${name}.png`, updatePeriodMillis: 1800000, resizeMode: 'horizontal|vertical',
+        })),
       ],
     }],
     // Chromecast i Android-appen (Standard Media Receiver: ingen egen mottaker-app trengs). Låst til 22.1.0:

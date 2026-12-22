@@ -1,5 +1,7 @@
+'use no memo';
+import { widgetLayout } from './widgetLayout';
 import type { ReactElement } from 'react';
-import { FlexWidget, ImageWidget, TextWidget, requestWidgetUpdate, type WidgetTaskHandler } from 'react-native-android-widget';
+import { FlexWidget, ImageWidget, SvgWidget, type WidgetInfo, TextWidget, requestWidgetUpdate, type WidgetTaskHandler } from 'react-native-android-widget';
 import type { WidgetData, WidgetItem } from './widgets';
 import { getItem } from './storage';
 
@@ -39,26 +41,78 @@ export function NowPlayingWidget({ data }: { data: WidgetData }) {
   );
 }
 
-export function RecentWidget({ data }: { data: WidgetData }) {
-  const items = data.recent.slice(0, 4);
-  return (
-    <FlexWidget style={{ height: 'match_parent', width: 'match_parent', backgroundColor: BG, borderRadius: 24, padding: 12, flexDirection: 'column' }} {...open('skjoldklang://')}>
-      <TextWidget text="Hør på nytt" style={{ fontSize: 15, color: TEXT, fontWeight: '700', marginBottom: 8 }} />
-      <FlexWidget style={{ flexDirection: 'row', width: 'match_parent', justifyContent: 'space-between' }}>
-        {items.length ? items.map((x) => (
-          <FlexWidget key={x.id} style={{ flexDirection: 'column', width: 72 }} {...open(pathOf(x))}>
-            {img(x.cover) ? <ImageWidget image={img(x.cover)!} imageWidth={72} imageHeight={72} radius={10} /> : <FlexWidget style={{ width: 72, height: 72, borderRadius: 10, backgroundColor: '#2C2638' }} />}
-            <TextWidget text={x.title} style={{ fontSize: 11, color: DIM, marginTop: 4 }} maxLines={1} truncate="END" />
-          </FlexWidget>
-        )) : <TextWidget text="Spill noe i appen, så dukker det opp her." style={{ fontSize: 13, color: DIM }} />}
-      </FlexWidget>
-    </FlexWidget>
-  );
+type Style = 'Google' | 'Samsung';
+type Size = Pick<WidgetInfo, 'width' | 'height'>;
+const base = { height: 'match_parent', width: 'match_parent', flexDirection: 'column' } as const;
+const play = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#221725" d="M7 4v16l13-8z"/></svg>';
+
+function art(url: string | undefined, side: number, radius: number) {
+  const uri = img(url);
+  return uri ? <ImageWidget image={uri} imageWidth={side} imageHeight={side} radius={radius} /> :
+    <FlexWidget style={{ width: side, height: side, backgroundColor: '#453948', borderRadius: radius, alignItems: 'center', justifyContent: 'center' }}>
+      <TextWidget text="♫" style={{ fontSize: Math.round(side / 3), color: '#FFDAD4' }} />
+    </FlexWidget>;
 }
 
-const WIDGETS: Record<string, (d: WidgetData) => ReactElement> = {
-  NowPlaying: (d) => <NowPlayingWidget data={d} />,
-  Recent: (d) => <RecentWidget data={d} />,
+function music(data: WidgetData, info: Size, style: Style) {
+  const samsung = style === 'Samsung';
+  const { padding, cover, wide, tile, hero, rows } = widgetLayout(info.width, info.height, samsung);
+  const [item, ...rest] = data.recent;
+  const target = item?.kind === 'album' ? 'skjoldklang://widget-play?album=' + encodeURIComponent(item.id) : item ? pathOf(item) : 'skjoldklang://';
+  const colors = samsung ? { backgroundColor: '#191A1E' } as const :
+    { backgroundGradient: { from: '#633631', to: '#281D23', orientation: 'TL_BR' } } as const;
+  const title = <FlexWidget style={{ flexDirection: 'column', flex: 1, justifyContent: 'center', marginLeft: wide ? 14 : 0 }}>
+    {wide && hero >= 84 ? <TextWidget text={samsung ? 'Sist spilt' : 'HØR PÅ NYTT'} style={{ color: samsung ? '#BFC1C8' : '#FFB4AA', fontWeight: '600', fontSize: 12, marginBottom: 5 }} /> : null}
+    <TextWidget text={item?.title ?? 'Hør på nytt'} maxLines={wide && hero >= 114 ? 2 : 1} truncate="END" style={{ fontSize: wide ? 17 : 14, fontWeight: '700', color: '#FFFFFF' }} />
+    <TextWidget text={item?.subtitle || (item ? 'Album' : 'Åpne Musikk')} maxLines={1} truncate="END" style={{ fontSize: 12, color: '#DDD6D7', marginTop: 2 }} />
+  </FlexWidget>;
+  const action = <FlexWidget style={{ width: 28, height: 28, borderRadius: samsung ? 14 : 9, backgroundColor: samsung ? '#FFFFFF' : '#FFB4AA', alignItems: 'center', justifyContent: 'center' }}>
+    <SvgWidget svg={play} style={{ width: 18, height: 18 }} />
+  </FlexWidget>;
+  return <FlexWidget style={{ ...base, ...colors, padding, borderRadius: samsung ? 24 : 30 }} {...open(target)}>
+    <FlexWidget style={{ width: 'match_parent', height: hero, flexDirection: wide ? 'row' : 'column', justifyContent: 'center' }}>
+      <FlexWidget style={{ flexDirection: 'row', justifyContent: 'space-between', width: wide ? cover : 'match_parent' }}>
+        {art(item?.cover, cover, samsung ? 10 : Math.round(cover * 0.24))}
+        {!wide && item ? action : null}
+      </FlexWidget>
+      {title}
+      {wide && item && info.width >= 300 ? action : null}
+    </FlexWidget>
+    {Array.from({ length: rows }, (_, row) => rest.slice(row * 4, row * 4 + 4)).filter(group => group.length).map((group, row) =>
+      <FlexWidget key={row} style={{ width: 'match_parent', flexDirection: 'row', marginTop: 8, justifyContent: 'space-between' }}>
+        {group.map(x => <FlexWidget key={x.id} {...open(pathOf(x))}>{art(x.cover, tile, samsung ? 8 : 16)}</FlexWidget>)}
+      </FlexWidget>)}
+  </FlexWidget>;
+}
+
+function podcast(data: WidgetData, info: Size, style: Style) {
+  const e = data.episode;
+  const samsung = style === 'Samsung';
+  const { padding, wide, hero } = widgetLayout(info.width, info.height, samsung);
+  const h = info.height - 2 * padding;
+  const size = wide ? Math.min(h, 110, Math.floor(info.width * 0.35)) : Math.min(56, Math.max(28, h - 90));
+  const tint = samsung ? '#E5D5FF' : '#E3B7FF';
+  return <FlexWidget style={{ ...base, padding, flexDirection: wide ? 'row' : 'column', backgroundColor: samsung ? '#1D1D21' : '#352043', borderRadius: samsung ? 24 : 30 }}
+    {...open(e ? 'skjoldklang://widget-play?episode=' + e.id : 'skjoldklang://podcasts')}>
+    {art(e?.cover, size, samsung ? 9 : Math.round(size / 3))}
+    <FlexWidget style={{ flex: 1, flexDirection: 'column', justifyContent: 'center', marginLeft: wide ? 14 : 0 }}>
+      <TextWidget text={e ? (e.resume ? 'Fortsett' : 'Ny episode') : 'Podkaster'} style={{ fontSize: 11, color: tint, fontWeight: '700' }} />
+      <TextWidget text={e?.title ?? 'Finn podkaster'} style={{ fontSize: wide ? 16 : 14, fontWeight: '700', color: '#FFFFFF' }} maxLines={h >= 124 ? 2 : 1} truncate="END" />
+      {wide && hero > 110 && e?.show ? <TextWidget text={e.show} maxLines={1} truncate="END" style={{ color: DIM, fontSize: 12 }} /> : null}
+      {e ? <FlexWidget style={{ flexDirection: 'row', backgroundColor: tint, borderRadius: samsung ? 16 : 10, width: 88, height: 28, alignItems: 'center', justifyContent: 'center', marginTop: 5 }}>
+        <SvgWidget svg={play} style={{ width: 16, height: 16 }} />
+        <TextWidget text={e.minutes ? e.minutes + ' min' : 'Spill'} style={{ fontSize: 12, fontWeight: '700', color: '#221725' }} />
+      </FlexWidget> : null}
+    </FlexWidget>
+  </FlexWidget>;
+}
+
+const WIDGETS: Record<string, (d: WidgetData, info: Size) => ReactElement> = {
+  NowPlaying: d => <NowPlayingWidget data={d} />,
+  Recent: (d, i) => music(d, i, 'Google'),
+  SamsungRecent: (d, i) => music(d, i, 'Samsung'),
+  Podcast: (d, i) => podcast(d, i, 'Google'),
+  SamsungPodcast: (d, i) => podcast(d, i, 'Samsung'),
 };
 
 async function stored(): Promise<WidgetData> {
@@ -71,7 +125,7 @@ async function stored(): Promise<WidgetData> {
 
 /** Kalles fra appen når det som spilles endrer seg. */
 export async function refreshAndroidWidgets(data: WidgetData) {
-  await Promise.all(Object.entries(WIDGETS).map(([widgetName, render]) => requestWidgetUpdate({ widgetName, renderWidget: () => render(data) }).catch(() => undefined)));
+  await Promise.all(Object.entries(WIDGETS).map(([widgetName, render]) => requestWidgetUpdate({ widgetName, renderWidget: info => render(data, info) }).catch(() => undefined)));
 }
 
 /** Android sin bakgrunnsoppgave for widgetene (lagt til, oppdatert, størrelse endret, trykk). */
@@ -84,5 +138,5 @@ export const widgetTaskHandler: WidgetTaskHandler = async ({ widgetInfo, widgetA
     if (player.state.queue.length) player.toggle();
   }
   if (widgetAction === 'WIDGET_DELETED') return;
-  renderWidget(render(await stored()));
+  renderWidget(render(await stored(), widgetInfo));
 };

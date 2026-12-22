@@ -1,3 +1,4 @@
+import { ValgArk } from '../src/components/ValgArk';
 import { SpillelisteKnapp } from '../src/components/SpillelisteKnapp';
 import { useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, View } from 'react-native';
@@ -20,11 +21,11 @@ const android = Platform.OS === 'android';
 export default function PickPlaylist() {
   const dialog = useWebDialog();
   const body = <Picker dialog={dialog} />;
-  return dialog ? <WebDialog width={440}>{body}</WebDialog> : body;
+  return dialog ? <WebDialog width={440}>{body}</WebDialog> : <ValgArk lukk={() => router.back()}>{body}</ValgArk>;
 }
 
 function Picker({ dialog }: { dialog: boolean }) {
-  const phone = Platform.OS === 'ios' && !Platform.isPad;
+  const ios = Platform.OS === 'ios';
   const p = pendingPick();
   const insets = useSafeAreaInsets();
   const lists = useQuery(() => api.playlists(), []);
@@ -35,14 +36,14 @@ function Picker({ dialog }: { dialog: boolean }) {
     .filter((x) => !q.trim() || x.name.toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => Number(b.id === p.current) - Number(a.id === p.current) || a.name.localeCompare(b.name, 'nb'));
   const header = (
-    <View collapsable={false} style={phone ? { paddingTop: Math.max(10, insets.top), backgroundColor: '#1e1e1f' } : undefined}>
-      <View style={[s.bar, phone && { flexDirection: 'row-reverse', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.surface3, marginBottom: 8 }]}>
+    <View collapsable={false}>
+      <View style={[s.bar, ios && { flexDirection: 'row-reverse', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.surface3, marginBottom: 8 }]}>
         <SpillelisteKnapp label="Lukk" onPress={() => router.back()} />
-        <View style={{ flex: 1, alignItems: phone || android ? 'flex-start' : 'center' }}>
-          <T weight="bold" size={android ? 25 : 16} numberOfLines={android ? 2 : 1}>{p.title}</T>
+        <View style={{ flex: 1, alignItems: ios || android ? 'flex-start' : 'center' }}>
+          <T weight={ios ? "extrabold" : "bold"} size={android ? 25 : ios ? 17 : 16} numberOfLines={android ? 2 : 1}>{p.title}</T>
           {p.subtitle ? <T size={android ? 13 : 12} color={colors.textDim} numberOfLines={android ? 2 : 1}>{p.subtitle}</T> : null}
         </View>
-        {!phone && !android && <View style={{ width: 44 }} />}
+        {!ios && !android && <View style={{ width: 44 }} />}
       </View>
       <View style={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 14 }}>
         <SearchField value={q} onChangeText={setQ} placeholder="Finn spilleliste" material height={android ? 52 : 44} />
@@ -50,9 +51,9 @@ function Picker({ dialog }: { dialog: boolean }) {
     </View>
   );
   return (
-    <View style={[s.root, android && { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }, phone && { backgroundColor: '#1e1e1f' }, dialog && { flex: 0, flexShrink: 1, minHeight: 0, maxHeight: 640, backgroundColor: 'transparent' }]}>
+    <View style={[s.root, android && { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }, ios && { backgroundColor: 'transparent' }, dialog && { flex: 0, flexShrink: 1, minHeight: 0, maxHeight: 640, backgroundColor: 'transparent' }]}>
       {header}
-      <ScrollView contentInsetAdjustmentBehavior="never" style={dialog ? { flexGrow: 0, flexShrink: 1 } : { flex: 1 }} contentContainerStyle={{ paddingHorizontal: phone ? 0 : 16, paddingBottom: dialog ? 16 : insets.bottom + 30 }} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+      <ScrollView contentInsetAdjustmentBehavior="never" style={dialog ? { flexGrow: 0, flexShrink: 1 } : { flex: 1 }} contentContainerStyle={{ paddingHorizontal: ios ? 6 : 16, paddingBottom: dialog || ios ? 16 : insets.bottom + 30 }} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         {lists.loading ? <ActivityIndicator color={colors.text} style={{ padding: 24 }} /> : lists.error && !lists.data ? (
           <View style={{ padding: 24, alignItems: 'center', gap: 12 }}>
             <T color={colors.textDim}>Kunne ikke hente spillelistene.</T>
@@ -61,7 +62,7 @@ function Picker({ dialog }: { dialog: boolean }) {
             </Pressable>
           </View>
         ) : (
-          <ListSurface flat={phone}>
+          <ListSurface flat={ios}>
             {rows.map((x, i) => {
               const on = x.id === p.current;
               return (

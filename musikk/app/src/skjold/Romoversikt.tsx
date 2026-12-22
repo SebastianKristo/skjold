@@ -1,4 +1,5 @@
-import { DraArk } from './DraArk';
+import { ValgArk } from '../components/ValgArk';
+import { Platform } from 'react-native';
 import { romark } from './romark';
 import { useRomstatus } from './useRomstatus';
 import { TaOverRom } from './TaOver';
@@ -296,9 +297,7 @@ function Sonevalg({ kort, grupper, lukk, oppdater, rader, spill, volum, opptatt 
   const last = lagrer || opptatt || !!feil;
   const deaktivert = last || valgt.length < 2 || sammeRom(valgt, medlemmer);
   return <Modal transparent animationType="slide" onRequestClose={() => { if (!lagrer) lukk(); }}>
-    <View style={s.bakgrunn}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={lukk} disabled={lagrer} accessible={false} />
-      <DraArk lukk={lukk} last={lagrer} style={s.ark}>
+    <ValgArk rom lukk={lukk} last={lagrer}>
         <View style={s.rad}>
           {st?.omslag ? <Image source={{ uri: st.omslag }} style={s.cover} /> :
             <View style={s.cover}><Icon name="speaker" size={23} /></View>}
@@ -308,7 +307,7 @@ function Sonevalg({ kort, grupper, lukk, oppdater, rader, spill, volum, opptatt 
           </View>
           {leder && st?.pa && <IconButton icon={st.spiller ? 'pause' : 'play'} label={(st.spiller ? 'Pause i ' : 'Spill i ') + leder.navn}
             onPress={() => { if (!lagrer && !opptatt) spill(leder); }} />}
-          <IconButton icon="close" label="Lukk" onPress={() => { if (!lagrer) lukk(); }} />
+          <IconButton icon="close" label="Lukk" style={Platform.OS === 'ios' ? { backgroundColor: colors.surface3, borderRadius: 22 } : undefined} onPress={() => { if (!lagrer) lukk(); }} />
         </View>
         <ScrollView style={s.fleks} keyboardShouldPersistTaps="handled">
           <View style={[s.rad, s.skille]}>
@@ -353,8 +352,7 @@ function Sonevalg({ kort, grupper, lukk, oppdater, rader, spill, volum, opptatt 
           style={[s.bruk, deaktivert && { opacity: 0.5 }]} onPress={() => void bruk(false)}>
           <T weight="bold" color={colors.bgDeep}>{lagrer ? 'Oppdaterer …' : valgt.length < 2 ? 'Velg minst to rom' : 'Spill sammen · ' + valgt.length + ' rom'}</T>
         </Pressable>
-      </DraArk>
-    </View>
+    </ValgArk>
   </Modal>;
 }
 

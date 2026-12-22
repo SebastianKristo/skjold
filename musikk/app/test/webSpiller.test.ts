@@ -150,3 +150,21 @@ test('iOS prøver samme spor på nytt og stopper ved gjentatt feil uten å spole
   assert.equal(player.current.id, 'b');
   player.stopForLogout();
 });
+
+test('iOS ignorerer forsinkede sporbytter fra samme kø etter Neste og spoling', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { player, events } = last('ios');
+  await player.playList([{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
+  const pl = player.playlist;
+  pl.next = () => {
+    pl.currentStatus = { currentIndex: ++pl.currentIndex };
+    events.trackChanged({ previousIndex: 0, currentIndex: pl.currentIndex });
+  };
+  player.next();
+  player.seek(43);
+  events.trackChanged({ previousIndex: 1, currentIndex: 2 });
+  events.trackChanged({ previousIndex: 2, currentIndex: 0 });
+  assert.equal(player.current.id, 'b');
+  assert.equal(player.get().positionSec, 43);
+  player.stopForLogout();
+});
