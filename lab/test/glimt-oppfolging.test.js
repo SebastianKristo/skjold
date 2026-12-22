@@ -723,13 +723,13 @@ test('Nytt fotografnavn søker på kreditering og gjenbruker ikke forrige bilde'
   const page = (title, artist) => ({ title, imageinfo: [{ thumburl: 'https://upload.wikimedia.org/test.jpg', extmetadata: { Artist: { value: artist } } }] });
   const pages = [page('File:Kari Nordmann.jpg', 'En annen')];
   const fetcher = async url => {
-    if (new URL(url).hostname === 'www.worldpressphoto.org') return new Response(null, { status: 404 });
+    if (new URL(url).hostname !== 'commons.wikimedia.org' || new URL(url).searchParams.has('gcmtitle')) return new Response(null, { status: 404 });
     assert.equal(new URL(url).searchParams.get('gsrsearch'), '"kari nordmann"');
     return Response.json({ query: { pages } });
   };
-  assert.equal(await findPublicImage('per', request, { fetcher }), null);
+  assert.equal(await findPublicImage('per', request, { fetcher, load: async () => true }), null);
   pages.push(page('File:Fjell.jpg', '<a>Kari Nordmann</a>'));
-  assert.equal((await findPublicImage('per', request, { fetcher })).title, 'Foto av Kari Nordmann');
+  assert.equal((await findPublicImage('per', request, { fetcher, load: async () => true })).title, 'Foto av Kari Nordmann');
 });
 
 test('Fotografsøk uten treff etter logosøk viser ingen gammel kilde', async t => {
@@ -747,17 +747,63 @@ test('Fotografsøk uten treff etter logosøk viser ingen gammel kilde', async t 
   const stream = await ask('vis meg et bilde fotograg kari nordmann har tatt', id);
   assert.match(stream, /kari nordmann oppført som fotograf/);
   assert.doesNotMatch(stream.slice(stream.indexOf("event: delta")), /Rema|Kilder fra forrige svar|artikler om motivet/i);
-  assert.deepEqual(urls.filter(url => url.hostname === 'commons.wikimedia.org').map(url => url.searchParams.get('gsrsearch')), ['"kari nordmann"']);
+  assert.deepEqual(urls.filter(url => url.hostname === 'commons.wikimedia.org' && url.searchParams.has('gsrsearch')).map(url => url.searchParams.get('gsrsearch')), ['"kari nordmann"']);
 });
 
 test('World Press Photo knytter fotografen til bildet på samme priskort', async () => {
   const { findPublicImage } = await import('../server/ai/chat/image-search.js');
-  const card = (id, name) => `<a href="/collection/photo-contest/1963/${id}/1">
+  const card = (id, name) => `<a href="/collection/photo-contest/2018/${id}/1">
     <div style="background: url('/getmedia/abc/${id}?maxsidesize=400')"></div>
     <p class="winners-grid__item-photographer">${name}</p></a>`;
-  const fetcher = async () => new Response(card('a', 'En Annen') + card('b', 'Kari Nordmann'), { headers: { 'content-type': 'text/html' } });
-  const hit = await findPublicImage('per', { photographer: true, motif: 'kari nordmann' }, { fetcher });
+  const fetcher = async url => new Response(url.endsWith('/kari-nordmann') ? '<h1>Kari Nordmann</h1><p>Vinner i 2018</p>' : card('a', 'En Annen') + card('b', 'Kari Nordmann'), { headers: { 'content-type': 'text/html' } });
+  const hit = await findPublicImage('per', { photographer: true, motif: 'kari nordmann' }, { fetcher, load: async () => true });
   assert.equal(hit.title, 'Foto av Kari Nordmann');
-  assert.equal(hit.url, 'https://www.worldpressphoto.org/collection/photo-contest/1963/b/1');
+  assert.equal(hit.url, 'https://www.worldpressphoto.org/collection/photo-contest/2018/b/1');
   assert.equal(new URL(hit.image).pathname, '/getmedia/abc/b');
+});
+
+test('Nettsøk sjekker bildet på kildesiden og fortsetter når første fil er ødelagt', async () => {
+  const { directImageIntent } = await import('../public/js/glimt-medier.js');
+  const { findPublicImage } = await import('../server/ai/chat/image-search.js');
+  const request = directImageIntent('Vis meg et fotografi tatt av Zoë O’Neill');
+  assert.equal(directImageIntent('Finn bilder som Platon har tatt').motif, 'Platon');
+  assert.equal(directImageIntent('Vis et bilde av fotografen Kari Nordmann').photographer, undefined);
+  const seen = [];
+  const result = await findPublicImage('per', request, {
+    fetcher: async () => new Response(null, { status: 503 }),
+    search: async q => { seen.push(q); return { hits: [{ url: 'https://avis.example/sak' }] }; },
+    get: async url => ({ finalUrl: url, buf: Buffer.from(`
+      <figure><img src="/portrett.jpg"><figcaption>Zoë O’Neill. Foto: Per Olsen</figcaption></figure>
+      <figure><img src="/feil.jpg"><figcaption>Photo by Zoë O'Neill</figcaption></figure>
+      <figure><img src="/rett.jpg"><div><figcaption>Fjellet. Foto: Zoë O’Neill / NTB</figcaption><figcaption></figcaption></div></figure>`) }),
+    load: async hit => { seen.push(hit.image); return hit.image.endsWith('/rett.jpg'); }
+  });
+  assert.equal(result.url, 'https://avis.example/sak');
+  assert.match(seen[0], /Zoë O’Neill/);
+  assert.deepEqual(seen.slice(1), ['https://avis.example/feil.jpg', 'https://avis.example/rett.jpg']);
+});
+
+test('Bare opphavsperson på selve bildet teller, aldri artikkelforfatter eller delvis navn', async () => {
+  const { creditedPhotos } = await import('../server/ai/chat/photo-credit.js');
+  const hits = creditedPhotos(`<script type="application/ld+json">
+    {"@type":"Article","author":{"name":"李明"},"image":[
+      {"@type":"ImageObject","contentUrl":"/uten.jpg"},
+      {"@type":"ImageObject","creator":{"name":"李明"},"contentUrl":"/ja.jpg"}]}
+    </script><img alt="Foto: 李明 Hansen" src="/nei.jpg"><img data-credit="李明" src="javascript:bad">
+    <figure><img src="/a"><img src="/b"><figcaption>Foto: 李明</figcaption></figure>`,
+    'https://example.org/', '李明');
+  assert.deepEqual(hits.map(x => x.image), ['https://example.org/ja.jpg']);
+});
+
+test('Openverse må oppgi riktig fotograf selv om søkemotoren gir deltreff', async () => {
+  const { findPublicImage } = await import('../server/ai/chat/image-search.js');
+  const result = await findPublicImage('per', { motif: 'Ana María', photographer: true }, {
+    search: async () => ({ hits: [] }),
+    fetcher: async url => new URL(url).hostname === 'api.openverse.org'
+      ? Response.json({ results: ['Ana María Olsen', 'Ana María'].map((creator, i) => ({
+          creator, thumbnail: 'https://image.example/' + i, foreign_landing_url: 'https://photo.example/' + i
+        })) }) : new Response(null, { status: 404 }),
+    load: async () => true
+  });
+  assert.equal(result.url, 'https://photo.example/1');
 });

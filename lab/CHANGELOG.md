@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.73] – 22.12.2026 · Bildesøk på nett
+- Glimt søker etter fotografier på åpne nettsider, i Openverse og i bildearkiver. Bildet må kunne åpnes og være kreditert fotografen du spurte etter.
+
 ## [5.10.72] – 22.12.2026 · Fotograf i Glimt
 - Glimt sjekker hvem som tok bildet når du spør etter en fotograf. Et nytt søk henter ikke bilder fra forrige svar.
 
