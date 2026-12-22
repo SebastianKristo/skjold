@@ -36,7 +36,7 @@ import type { Track } from '../src/types';
 import { MenuHost } from '../src/components/Menu';
 import { RadioSpiller } from '../src/components/RadioSpiller';
 import { BookBar, chapterMenu, rateMenu } from '../src/components/BookControls';
-import { trackMenu } from '../src/components/media';
+import { menuProps, trackMenu } from '../src/components/media';
 import { Button, Cover, SourceBadge, T, Loading } from '../src/components/ui';
 import { colors, placeholderColor } from '../src/theme';
 
@@ -210,7 +210,7 @@ function RadioBody({ k }: { k: import('../src/radioTypes').RadioKanal }) {
 function SpillerRad({ t, playing, tilbake, label, ko = false }: { ko?: boolean; t: Track; playing: boolean; tilbake: () => void; label: string }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 12 }}>
-      <Pressable onPress={tilbake} accessibilityRole="button" accessibilityLabel={label}
+      <Pressable onPress={tilbake} {...menuProps(t, fraSpiller)} accessibilityRole="button" accessibilityLabel={label}
         style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={48} rounded={6} />
         <View style={{ flex: 1 }}>
@@ -478,7 +478,7 @@ function PlayerBody() {
         <View style={{ maxWidth: android ? undefined : 720, width: '100%', alignSelf: 'center' }}>
           {mobil ? (
             <View style={{ paddingHorizontal: 16, backgroundColor: colors.surface, minHeight: Math.max(0, height - radHoyde) }}>
-              <Pressable onPress={tilSpiller} accessibilityRole="button" accessibilityLabel={`Spilles nå: ${t.title}. Tilbake til spilleren`}
+              <Pressable onPress={tilSpiller} {...menuProps(t, fraSpiller)} accessibilityRole="button" accessibilityLabel={`Spilles nå: ${t.title}. Tilbake til spilleren`}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, marginHorizontal: -16, minHeight: 58, backgroundColor: colors.surface2 }}>
                 <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={44} rounded={6} />
                 <View style={{ flex: 1 }}>
@@ -534,7 +534,7 @@ function PlayerBody() {
  */
 function WideRow({ x, onPress, current, playing }: { x: Track; onPress: () => void; current?: boolean; playing: boolean }) {
   return (
-    <Pressable onPress={onPress} style={(state) => [s.wRow, current && s.wRowOn, (state as { hovered?: boolean }).hovered && !current && { backgroundColor: 'rgba(255,255,255,0.06)' }]} accessibilityRole="button">
+    <Pressable onPress={onPress} {...menuProps(x, fraSpiller)} style={(state) => [s.wRow, current && s.wRowOn, (state as { hovered?: boolean }).hovered && !current && { backgroundColor: 'rgba(255,255,255,0.06)' }]} accessibilityRole="button">
       <View>
         <Cover coverId={x.coverId} seed={x.albumId ?? x.id} size={44} rounded={4} />
         {current ? <View style={s.wNow}><Icon name={playing ? 'bars' : 'pause'} size={16} color={colors.text} /></View> : null}
@@ -950,7 +950,7 @@ function PadQueue({ upNext }: { upNext: Track[] }) {
   const auto = (mix.data?.tracks ?? []).filter((x) => !queued.has(x.id)).slice(0, 12);
   const from = t?.album ?? null;
   const row = (x: Track, key: string, onPress: () => void, dim = false) => (
-    <Pressable key={key} onPress={onPress} onLongPress={() => trackMenu(x, { naviger: fraSpiller })} style={({ pressed }) => [s.padRow, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }, dim && { opacity: 0.6 }]} accessibilityRole="button">
+    <Pressable key={key} onPress={onPress} {...menuProps(x, fraSpiller)} style={({ pressed }) => [s.padRow, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }, dim && { opacity: 0.6 }]} accessibilityRole="button">
       <Cover coverId={x.coverId} seed={x.albumId ?? x.id} size={52} rounded={5} />
       <View style={s.padRowText}>
         <T weight="semibold" size={18} numberOfLines={1}>{x.title}</T>

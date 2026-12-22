@@ -1,6 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, LayoutAnimation, PanResponder, Platform, StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
+import { fraSpiller } from '../nav';
+import { menuProps } from './media';
 import { formatDuration } from '../hooks';
 import { player, usePlayerValue } from '../player';
 import { select, thud } from '../haptics';
@@ -11,7 +13,7 @@ import { Sveip } from './Bevegelse';
 import { Icon } from './Icon';
 import { Cover, T } from './ui';
 
-// «Neste i kø» i spilleren: trykk for å hoppe dit, dra i håndtaket for å sortere, sveip mot venstre for å fjerne.
+// «Neste i kø» i spilleren: trykk for å hoppe dit, hold for sangmenyen, dra i håndtaket for å sortere, sveip mot venstre for å fjerne.
 // Raden du drar følger fingeren 1:1 (med motstand forbi endene), naboene glir unna med fjær, og den legger seg
 // på plass med farten fra fingeren. Spiller en annen enhet (Lyrion), har den sin egen kø: da vises bare lista.
 
@@ -113,7 +115,8 @@ export function Ko({ fra, spor, onScrollLock }: { fra: number; spor: Track[]; on
         const erAktiv = aktiv === i;
         const flyttY = erAktiv ? dra : verdi(k);
         const rad = (
-          <Pressable onPress={() => player.skipTo(fra + i)} style={s.rad} accessibilityRole="button" accessibilityLabel={`Spill ${x.title}`}>
+          <Pressable onPress={() => player.skipTo(fra + i)} {...menuProps(x, fraSpiller)} style={s.rad}
+            accessibilityHint="Hold inne for sangmenyen" accessibilityRole="button" accessibilityLabel={`Spill ${x.title}`}>
             <Cover coverId={x.coverId} seed={x.albumId ?? x.id} size={44} rounded={6} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <T weight="semibold" numberOfLines={1}>{x.title}</T>
