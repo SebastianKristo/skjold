@@ -542,3 +542,19 @@ test('appene: «Send adressene nå» sender med app-token, høyst én gang i min
   assert.ok(Number(igjen.headers.get('retry-after')) > 0);
   assert.equal(puts(), n0 + 2, 'ikke sendt på nytt');
 });
+
+test('eldre paring bruker bare entydig HTTPS-utsteder fra egen Lab', async () => {
+  const { cloudUrl } = await import('../server/cloud/kobling.js');
+  const koblet = issuer => ({ serverId: 'srv_test', oidc: { clientId: 'lab', issuer } });
+  const s = { servere: { lab: koblet('https://cloud.example.org/') } };
+  assert.equal(cloudUrl(s, {}), 'https://cloud.example.org');
+  assert.equal(cloudUrl({ ...s, cloudUrl: 'https://valgt.example.org' }, {}), 'https://valgt.example.org');
+  assert.equal(cloudUrl(s, { SKJOLD_CLOUD_URL: 'https://env.example.org' }), 'https://env.example.org');
+  assert.equal(cloudUrl({}, {}), '');
+  assert.equal(cloudUrl({servere:{kalender:s.servere.lab}}, {}), '');
+  for (const issuer of ['http://cloud.example.org','https://a@cloud.example.org','https://cloud.example.org/path','ugyldig','']) {
+    assert.equal(cloudUrl({servere:{lab:koblet(issuer)}}, {}), '');
+  }
+  s.servere.kalender = koblet('https://annen.example.org');
+  assert.equal(cloudUrl(s, {}), '');
+});

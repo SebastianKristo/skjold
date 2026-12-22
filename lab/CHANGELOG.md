@@ -2,6 +2,10 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.57] – 22.12.2026 · E-post til Finans
+- Hent bilag fra Skjold Cloud og administrer tilgangen i E-post og backup.
+- Eldre koblinger kan bruke den lagrede HTTPS-adressen fra innloggingen.
+
 ## [5.10.56] – 22.12.2026 · Bildesøk i Glimt
 - Vis ett stort bilde med kildelenke ved direkte bilde- og logoforespørsler.
 
