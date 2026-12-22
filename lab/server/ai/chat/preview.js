@@ -1,4 +1,5 @@
 // Kun artikkeladresser fra lagrede nettsøk. Ingen URL fra nettleseren eller modellen.
+import { loadPublicImage } from './image-search.js';
 import { createHash } from 'node:crypto';
 
 const publishers = ['nrk.no', 'vg.no', 'minmote.no', 'aftenposten.no', 'tv2.no', 'dagbladet.no',
@@ -12,6 +13,7 @@ function allowed(value, domains) {
       domains.some(d => u.hostname === d || u.hostname.endsWith('.' + d));
   } catch { return false; }
 }
+export const directPreviewKey = hit => createHash('sha256').update(JSON.stringify(['direct', hit.url, hit.image ?? null, hit.logo ?? null])).digest('hex').slice(0, 32);
 export const previewKey = url => allowed(url, publishers) ? createHash('sha256').update(url).digest('hex').slice(0, 32) : null;
 
 async function read(res, limit, prefix) {
@@ -57,11 +59,11 @@ const pending = new Map();
 export async function previewResponse(c, messages) {
   const key = c.req.param('key');
   const hit = messages.filter(m => m.role === 'assistant').flatMap(m => m.meta?.web?.hits ?? [])
-    .find(h => h.preview === key && previewKey(h.url) === key);
+    .find(h => h.preview === key && (h.direct ? directPreviewKey(h) : previewKey(h.url)) === key);
   if (!hit) return c.notFound();
   if (!pending.has(key)) {
     if (pending.size >= 8) return c.body(null, 503);
-    pending.set(key, articleImage(hit.url).finally(() => pending.delete(key)));
+    pending.set(key, (hit.direct ? loadPublicImage(hit) : articleImage(hit.url)).finally(() => pending.delete(key)));
   }
   const img = await pending.get(key);
   const headers = { 'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin' };

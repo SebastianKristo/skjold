@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.56] – 22.12.2026 · Bildesøk i Glimt
+- Vis ett stort bilde med kildelenke ved direkte bilde- og logoforespørsler.
+
 ## [5.10.55] – 22.12.2026 · Glimt-bilder og artikkellenker
 - Prioriter artikkelbilder etter motiv, støtt Nationen, vis klikkbare lenker i svar og gi direkte svar på bildeforespørsler.
 
