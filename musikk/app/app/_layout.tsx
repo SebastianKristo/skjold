@@ -30,8 +30,8 @@ import { NATIVE_TABS } from '../src/nav';
 import '../src/adskip';
 
 // På web legger dialogene seg over siden (gjennomsiktig); på telefon er de vanlige ark.
-const DIALOG = Platform.OS === 'web'
-  ? ({ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } } as const)
+const DIALOG = Platform.OS !== 'android'
+  ? ({ presentation: 'transparentModal', animation: 'fade', gestureEnabled: false, contentStyle: { backgroundColor: 'transparent' } } as const)
   : ({ presentation: 'modal', animation: 'slide_from_bottom' } as const);
 
 const NAV_THEME = { ...DarkTheme, colors: { ...DarkTheme.colors, background: colors.bg, card: colors.bg, primary: colors.accent } };

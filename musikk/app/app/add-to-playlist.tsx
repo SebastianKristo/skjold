@@ -1,3 +1,4 @@
+import { ValgArk } from '../src/components/ValgArk';
 import { SpillelisteKnapp } from '../src/components/SpillelisteKnapp';
 import { useMemo, useState } from 'react';
 import { success } from '../src/haptics';
@@ -20,6 +21,7 @@ import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { Playlist } from '../src/types';
 
+const ios = Platform.OS === 'ios';
 const android = Platform.OS === 'android';
 
 function Gruppe({ children }: { children: React.ReactNode }) {
@@ -254,24 +256,27 @@ function AddToPlaylist() {
   const dirty = Object.entries(changes).some(([id, on]) => on !== initial.has(id));
 
   return (
-    <View style={[s.root, android && { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right, backgroundColor: colors.bgDeep }]}>
+    <ValgArk lukk={() => router.back()} last={saving}>
+    <View style={[s.root, ios && { backgroundColor: "transparent" }, android && { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right, backgroundColor: colors.bgDeep }]}>
       {/* Svak farge fra omslaget øverst, så arket ikke blir flatt. */}
-      {!android && <View pointerEvents="none" style={s.glow}>
+      {!android && !ios && <View pointerEvents="none" style={s.glow}>
         <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={420} rounded={0} />
         <BlurView intensity={90} tint="dark" style={StyleSheet.absoluteFill} />
         <LinearGradient colors={[colors.bg + '59', colors.bg]} style={StyleSheet.absoluteFill} />
       </View>}
 
-      <View style={s.bar}>
-        <SpillelisteKnapp label="Avbryt" onPress={() => router.back()} />
-        <View style={{ flex: 1, alignItems: android ? 'flex-start' : 'center' }}>
+      <View style={[s.bar, ios && { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.surface3, marginBottom: 8 }]}>
+        {ios && <Cover coverId={t.coverId} seed={t.id} size={52} rounded={8} />}
+        {!ios && <SpillelisteKnapp label="Avbryt" onPress={() => router.back()} />}
+        <View style={{ flex: 1, alignItems: android || ios ? 'flex-start' : 'center' }}>
           <T weight="bold" size={android ? 20 : 16} adjustsFontSizeToFit numberOfLines={android ? 1 : undefined}>{many ? 'Legg til i spilleliste' : 'Lagre i spilleliste'}</T>
           <T size={12} color={colors.textDim} numberOfLines={1}>{many ? `${tracks.length} sanger` : `${t.title} · ${t.artist}`}</T>
         </View>
+        {ios && <SpillelisteKnapp label="Avbryt" onPress={() => { if (!saving) router.back(); }} />}
         <SpillelisteKnapp label="Ferdig" onPress={done} ferdig aktiv={dirty} lagrer={saving} />
       </View>
 
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 40 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+      <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: ios ? 16 : insets.bottom + 40 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         <View style={{ paddingTop: 6, paddingBottom: 14 }}>
           <SearchField value={filter} onChangeText={setFilter} placeholder="Finn spilleliste" material height={android ? 52 : 44} />
         </View>
@@ -319,6 +324,7 @@ function AddToPlaylist() {
         {error ? <T color={colors.danger} style={{ padding: 12 }}>{error}</T> : null}
       </ScrollView>
     </View>
+    </ValgArk>
   );
 }
 
