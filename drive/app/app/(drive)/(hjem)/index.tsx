@@ -1,3 +1,4 @@
+import { widgetHome } from '../../../src/widgets';
 import { ProfilKnapp } from '../../../src/components/ProfilMeny';
 import { RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
@@ -49,7 +50,7 @@ export default function Home() {
   const bottom = useBottomInset();
   const toppfelt = useToppfeltAktiv();
   const { width } = useWindowDimensions();
-  const q = useQuery(async () => { const h = await api.client.home(); remember([...h.folders, ...h.files, ...h.pins]); return h; }, []);
+  const q = useQuery(async () => { const h = await widgetHome(); remember([...h.folders, ...h.files, ...h.pins]); return h; }, []);
   if (material || nativeTabsMulig || toppfelt) return <MobilHjem home={q} />;
   const u = api.user;
   const first = (u?.name || u?.username || '').split(' ')[0];

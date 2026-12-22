@@ -131,6 +131,7 @@ class Api {
   }
 
   async saveSession(url: string, token: string, user: Me | null) {
+    if (Platform.OS !== 'web' && this.client.token !== token) await (await import('./widgets')).clearWidgets();
     this.client.base = normalizeUrl(url);
     this.client.token = token;
     this.user = user;
@@ -166,6 +167,7 @@ class Api {
   }
 
   async logout() {
+    if (Platform.OS !== 'web') await (await import('./widgets')).clearWidgets();
     if (this.vanlig) {
       this.client = this.vanlig;
       this.vanlig = undefined;

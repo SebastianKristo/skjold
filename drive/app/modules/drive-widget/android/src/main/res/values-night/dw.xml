@@ -1,0 +1,14 @@
+<resources>
+    <color name="dw_pixel">#102f30</color>
+    <color name="dw_pixel_row">#204447</color>
+    <color name="dw_pixel_button">#204447</color>
+    <color name="dw_pixel_primary">#98f1de</color>
+    <color name="dw_pixel_text">#edffff</color>
+    <color name="dw_pixel_on">#103435</color>
+    <color name="dw_galaxy">#252629</color>
+    <color name="dw_galaxy_row">#252629</color>
+    <color name="dw_galaxy_button">#252629</color>
+    <color name="dw_galaxy_primary">#252629</color>
+    <color name="dw_galaxy_text">#ffffff</color>
+    <color name="dw_galaxy_on">#ffffff</color>
+</resources>

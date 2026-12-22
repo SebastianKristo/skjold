@@ -1,3 +1,4 @@
+import { useWidgetNames, setWidgetNames } from '../../../src/widgets';
 import { ProfilKnapp } from '../../../src/components/ProfilMeny';
 import { Platform, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
@@ -25,6 +26,7 @@ export default function Settings() {
   const fold = useFoldLayout();
   const wide = useSidebarLayout(); // sidepanelet eller sidestolpen vises (bred iPad, nettbrett og web)
   const off = useOffline();
+  const names = useWidgetNames();
   const u = api.user;
   const info = useQuery(() => api.client.systemInfo(), []);
   const dav = `${api.serverUrl}${info.data?.webdav ?? '/dav'}/`;
@@ -52,6 +54,10 @@ export default function Settings() {
           </View>
         </Card>
 
+        {Platform.OS !== 'web' && !api.demo && <Section title="Widgeter">
+          <Row title="Vis filnavn" subtitle="Vis nylige filer og festede snarveier på hjemskjermen. Låst innhold skjules."
+            right={<Toggle value={names} onChange={setWidgetNames} label="Vis filnavn" />} last />
+        </Section>}
         <Section title="Utseende">
           <View style={{ flexDirection: 'row', gap: 10 }}>
             {THEMES.map(([m, label, icon]) => {

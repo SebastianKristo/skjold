@@ -1,3 +1,4 @@
+import { useWidgetSync } from '../src/widgets';
 import { androidOppsett } from '../src/core/material';
 import { useEffect } from 'react';
 import { Platform, View, Button, useColorScheme, useWindowDimensions } from 'react-native';
@@ -35,6 +36,7 @@ const PUBLIC = new Set(['velkommen', 'login', 'auth', 'finn']);
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({ Sora_300Light, Sora_400Regular, Sora_500Medium, Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold, IBMPlexMono_400Regular, IBMPlexMono_500Medium });
   useApiVersion();
+  useWidgetSync();
   const mode = useThemeMode();
   const system = useColorScheme();
   const scheme = mode === 'system' ? (system === 'light' ? 'light' : 'dark') : mode;

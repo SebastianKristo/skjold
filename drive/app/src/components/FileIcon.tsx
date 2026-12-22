@@ -80,8 +80,10 @@ export function FileIcon(p: FileIconProps) {
 function FileIconVersjon({ entry, size = 40, thumbSize = 256, rounded = 8, fill = false }: FileIconProps) {
   const [failed, setFailed] = useState(false);
   const [forsøk, setForsøk] = useState(0);
+  const [stående, settStående] = useState(false);
   const kind = kindOf(entry);
   const side = SIDE.has(kind);
+  const dokumentkort = fill && kind === 'doc';
   // Første side av et dokument lages i bakgrunnen: finnes den ikke ennå (404), prøv én gang til litt senere.
   useEffect(() => {
     if (!failed || forsøk > 0 || !side) return;
@@ -96,13 +98,14 @@ function FileIconVersjon({ entry, size = 40, thumbSize = 256, rounded = 8, fill 
   if (app) return <SnarveiGlyph app={app} size={fill ? Math.min(size, 96) : size} />;
   // Sider (PDF og dokumenter) er stort sett hvite: i små ikoner sier typeikonet mer enn miniatyren.
   if (!(side && entry.size === 0) && entry.has_thumb && !failed && (fill || !side || size >= 72)) {
-    const v = `${side ? 's2-' : ''}${(entry.etag || '').slice(0, 8)}${forsøk ? `-${forsøk}` : ''}`;
+    const v = `${side ? 's3-' : ''}${(entry.etag || '').slice(0, 8)}${forsøk ? `-${forsøk}` : ''}`;
     return (
       <Image
         source={api.thumb({ id: entry.id }, thumbSize, v)}
         style={{ width: fill ? '100%' : size, height: fill ? '100%' : size, borderRadius: rounded, backgroundColor: side ? '#ffffff' : colors.card3 }}
-        contentFit={side ? 'contain' : 'cover'}
-        contentPosition="center"
+        onLoad={dokumentkort ? ({ source }) => settStående(source.height > source.width) : undefined}
+        contentFit={side && !(dokumentkort && stående) ? 'contain' : 'cover'}
+        contentPosition={dokumentkort && stående ? 'top' : 'center'}
         recyclingKey={`${entry.id}:${entry.etag}:${forsøk}`}
         cachePolicy="memory-disk"
         transition={160}

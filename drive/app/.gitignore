@@ -3,6 +3,7 @@ dist/
 .expo/
 web-build/
 # Lages av «expo prebuild» i byggejobben
-ios/
-android/
+/ios/
+/android/
 *.log
+/modules/*/android/build/

@@ -60,6 +60,7 @@ const config: ExpoConfig = {
   backgroundColor: BG,
   ios: {
     bundleIdentifier: BUNDLE_ID,
+    entitlements: { 'com.apple.security.application-groups': ['group.no.kristo.skjold.drive.widgets'] },
     // iOS 18+: lyst (vanlig), mørkt og tonet ikon. Mørkt og tonet lages av docs/produkter/logo/lag-ios-varianter.mjs.
     icon: { light: './assets/icon.png', dark: './assets/icon-dark.png', tinted: './assets/icon-tinted.png' },
     buildNumber: '1',
@@ -104,6 +105,7 @@ const config: ExpoConfig = {
   },
   extra: { domeneGruppe: (process.env.APPLE_TEAM_ID || process.env.TEAM_ID || '23A28PYU2U') + '.no.kristo.skjold.installasjon',},
   plugins: [
+    './widgets/plugin.js',
     '../../sdk/android-login/withPasskey.js',
     'expo-router',
     // Face ID låser opp låste mapper (passordet ligger i nøkkelringen, bak Face ID).
