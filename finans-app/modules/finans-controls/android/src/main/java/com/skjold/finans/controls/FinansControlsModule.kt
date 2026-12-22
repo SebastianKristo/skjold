@@ -220,6 +220,8 @@ class FinansControlsModule : Module() {
         verified = token
         return result
       } catch (e: Failure) {
+        // An older server can return 401 for an unsupported mobile resource.
+        if (e.status == "expired" && action in setOf("topics","changeTopic","homePhoto","setHomePhoto","editTransaction","deleteTransaction","deleteReceipt","receiptFile")) return "forbidden"
         if (e.status != "expired" || stored.isNull("refresh")) throw e
         val raw = try {
           lab.request(base,"/api/auth/refresh",body=JSONObject().put("refresh",stored.getString("refresh")))

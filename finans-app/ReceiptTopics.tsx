@@ -10,23 +10,17 @@ import { Pressable, View, ScrollView, TextInput } from "react-native";
 import { Action, T, usePalette } from "./ui";
 import type { FinanceRequest } from "./finance";
 
-type Topics = {
-  names: string[];
-  items: {
-    id: string;
-    name: string;
-    date: string | null;
-    merchant: string | null;
-    source: string;
-  }[];
-};
+import { FolderLibrary } from "./FolderLibrary";
+import type { Topics, TopicView } from "./topicIndex";
 export function ReceiptTopics({
+  view,
   request,
   localRows,
   state,
   save,
   open,
 }: {
+  view?: TopicView;
   request?: FinanceRequest;
   localRows: Entry[];
   state: TopicState;
@@ -36,25 +30,52 @@ export function ReceiptTopics({
   const { s, card, gray, pale, ink, green } = usePalette();
   const [data, setData] = useState<Topics>();
   const [active, select] = useState("Alle");
-  const [expanded, expand] = useState(false);
+  const [expanded, expand] = useState(!!view);
   const [newName, name] = useState("");
   const [editing, edit] = useState("");
+  const [limited, limitAccess] = useState(false);
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
   const [limit, more] = useState(10);
   async function load(fields?: Record<string, string>) {
-    if (busy) return;
+    if (busy) return false;
     wait(true);
     fail("");
     try {
       const local =
         fields?.action === "move" && fields.id.startsWith("device:");
       const sync = fields && !local;
-      const next: Topics = request
-        ? JSON.parse(
-            await request(sync ? "changeTopic" : "topics", sync ? fields : {}),
-          )
-        : { names: [...defaultNames, ...state.names], items: [] };
+      const raw = request
+        ? await request(sync ? "changeTopic" : "topics", sync ? fields : {})
+        : "";
+      if (raw === "forbidden" && fields) {
+        fail(
+          "Mangler skrivetilgang. Logg ut og inn igjen for å oppdatere tilgangen.",
+        );
+        return false;
+      }
+      const partial =
+        !!view &&
+        !!request &&
+        !fields &&
+        ["forbidden", "offline"].includes(raw);
+      const next: Topics =
+        request && !partial
+          ? JSON.parse(raw)
+          : { names: [...defaultNames, ...state.names], items: [] };
+      if (partial && view) {
+        for (const entry of view.entries) {
+          if (!entry.id.startsWith("server:") || !entry.receiptId) continue;
+          next.items.push({
+            id: entry.receiptId,
+            date: entry.date,
+            name: localTopic(entry, next.names),
+            merchant: entry.merchant,
+            source: "Forslag på enheten",
+          });
+        }
+      }
+      limitAccess(partial);
       if (!Array.isArray(next?.names) || !Array.isArray(next?.items))
         throw Error();
       const changed = {
@@ -115,12 +136,14 @@ export function ReceiptTopics({
         name("");
       }
       edit("");
+      return true;
     } catch {
       fail(
         fields
           ? "Kunne ikke lagre. Sjekk navnet og tilkoblingen."
           : "Kunne ikke hente mapper. Prøv igjen.",
       );
+      return false;
     } finally {
       wait(false);
     }
@@ -128,6 +151,26 @@ export function ReceiptTopics({
   useEffect(() => {
     if (expanded) void load();
   }, [expanded]);
+  if (view) {
+    if (!data)
+      return error ? (
+        <Action secondary title={error} on={() => void load()} />
+      ) : (
+        <T color={gray}>Henter mapper …</T>
+      );
+    return (
+      <FolderLibrary
+        data={data}
+        view={view}
+        limited={limited}
+        open={open}
+        change={load}
+        busy={busy}
+        loadError={error}
+        retry={() => void load()}
+      />
+    );
+  }
   const rows =
     data?.items.filter(
       (item) => active === "Alle" || (item.name || "Usortert") === active,
@@ -225,7 +268,8 @@ export function ReceiptTopics({
                     <Pressable onPress={() => open(r.id)} style={s.grow}>
                       <T bold>{r.merchant || "Kvittering"}</T>
                       <T size={12} color={gray}>
-                        {r.date ? local(r.date) + " · " : ""}{r.source}
+                        {r.date ? local(r.date) + " · " : ""}
+                        {r.source}
                       </T>
                     </Pressable>
                     {pill(r.name || "Usortert", editing === r.id, () =>

@@ -16,7 +16,7 @@ const rules = {
 const initial = ['Mat', ...Object.keys(rules)];
 const read = (u) => kv.get(u, key, { names: initial, choices: [], suggestions: [] });
 const fetchRows = (u, id) =>
-  q(`SELECT r.id,r.created,r.merchant,r.date,r.status,r.extraction,r.ai_short,r.ai_long,c.name category
+  q(`SELECT r.id,r.created,r.total,r.merchant,r.date,r.status,r.extraction,r.ai_short,r.ai_long,c.name category
  FROM fh_receipts r LEFT JOIN fh_categories c ON c.id=r.category_id AND c.user_id=r.user_id
  WHERE r.user_id=? AND r.status IN ('booked','needs_review') ${id ? 'AND r.id=?' : ''} ORDER BY r.date DESC`).all(
     u,
@@ -32,10 +32,9 @@ function details(r) {
     .filter(Boolean)
     .join(' ')
     .toLowerCase();
-  return { lines, text };
+  return { lines, text, currency: /^[A-Z]{3}$/.test(d?.currency) ? d.currency : 'NOK' };
 }
-function automatic(row, names) {
-  const { lines, text } = details(row);
+function automatic(row, names, { lines, text } = details(row)) {
   const tokens = new Set(text.match(/[\p{L}\d]+/gu));
   const exact = names.filter(
     (n) =>
@@ -121,7 +120,8 @@ export function collections(user) {
     names: state.names,
     items: rows.map((row) => {
       const preference = learned(row);
-      const automaticName = automatic(row, state.names);
+      const detail = details(row);
+      const automaticName = automatic(row, state.names, detail);
       const name = manual.has(row.id)
         ? manual.get(row.id)
         : (preference ?? automaticName ?? ai.get(row.id) ?? '');
@@ -129,6 +129,9 @@ export function collections(user) {
         id: row.id,
         merchant: row.merchant,
         date: row.date,
+        amountOre: row.total,
+        currency: detail.currency,
+        products: detail.lines,
         name,
         source: manual.has(row.id)
           ? 'Valgt'
