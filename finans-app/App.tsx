@@ -1,0 +1,3071 @@
+import { SwipeStack } from "./SwipeStack";
+import type { FilterSelection } from "./TransactionFilters";
+import { HousePreview, previewMode } from "./HousePreview";
+import Svg, { Circle } from "react-native-svg";
+import { GlimtMerke } from "./GlimtMerke";
+import { LaunchLogo } from "./LaunchLogo";
+import { HeaderBackdrop } from "./HeaderBackdrop";
+import Motion, {
+  useSharedValue,
+  withTiming,
+  useReducedMotion,
+  Easing,
+  runOnJS,
+  useAnimatedStyle,
+  useAnimatedScrollHandler,
+  FadeInUp,
+  FadeInRight,
+  FadeInLeft,
+  ReduceMotion,
+} from "react-native-reanimated";
+import { AppleButton, AppleTabs, AppleInterval, PhotoEdge } from "./AppleControls";
+import { WebNav, WebBar, Dashboard, WebLedger } from "./Desktop";
+import { MerchantLogos, FinanceIcon, Theme, palette } from "./ui";
+import { webVersion } from "./device";
+import { TransactionHeader, weekSheet, weekTop } from "./TransactionHeader";
+import { people, settings, initialHome, members } from "./homes";
+import { android, glows, initialGlow } from "./device";
+import { preview, PreviewKeyboard } from "./PreviewKeyboard";
+import { lookup, askServer, connected } from "./search";
+import { identify } from "./merchant";
+import { Smartphone, Settings, ChevronUp } from "lucide-react-native";
+import { Welcome } from "./Welcome";
+import { HouseImage } from "./PropertyMenu";
+import { plans, Subscriptions } from "./Subscriptions";
+import { ActivityIndicator, RefreshControl } from "react-native";
+import { ChevronLeft } from "lucide-react-native";
+import { PropertyMenu, Houses } from "./PropertyMenu";
+import { getImage, deleteImage } from "./reader";
+import { Landscape, OverviewAmount, OverviewFeed } from "./Overview";
+import { Ask, Discover } from "./Glimt";
+import { red, coral } from "./ui";
+import { Details } from "./Details";
+import React, { useState, useEffect, useRef } from "react";
+import {
+  View,
+  Image,
+  ScrollView,
+  StatusBar,
+  useColorScheme,
+  Modal,
+  Pressable,
+  Keyboard,
+  StyleSheet,
+  Platform,
+  KeyboardAvoidingView,
+  BackHandler,
+  AppState,
+  useWindowDimensions,
+  TextInput,
+} from "react-native";
+import {
+  SafeAreaProvider,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
+import { useFonts } from "expo-font";
+import * as Haptics from "expo-haptics";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { LinearGradient } from "expo-linear-gradient";
+import {
+  House,
+  ChevronDown,
+  X,
+  Bell,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Plus,
+  ScanLine,
+  ChartNoAxesColumn,
+  FolderClosed,
+  Check,
+  ChevronRight,
+  ArrowUp,
+  FolderPlus,
+} from "lucide-react-native";
+import {
+  T,
+  Action,
+  Options,
+  s,
+  white,
+  ink,
+  blue,
+  gray,
+  pale,
+  Button,
+  Frost,
+  liquid,
+  Round,
+  List,
+  Field,
+  Logo,
+  TransactionRow,
+} from "./ui";
+import {
+  all,
+  folders,
+  seed,
+  Entry,
+  sample,
+  stats,
+  money,
+  day,
+  categories,
+  sum,
+} from "./ledger";
+import { Editor, Scan } from "./Forms";
+
+import { Finn, trades } from "./Finn";
+import { accounts, pending, month, signed, total, local } from "./ledger";
+import {
+  ReceiptText,
+  ShoppingBag,
+  Search,
+  Wallet,
+  CalendarDays,
+  Repeat,
+  FileCheck2,
+} from "lucide-react-native";
+
+function Portrait({
+  size,
+  name,
+  photo,
+}: {
+  size: number;
+  name: string;
+  photo?: string;
+}) {
+  const inner = Math.round(size * 0.82);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [photo]);
+  return (
+    <View style={[s.center, { width: size, height: size }]}>
+      <Svg
+        width={size}
+        height={size}
+        viewBox="0 0 44 44"
+        style={StyleSheet.absoluteFill}
+      >
+        {["#f0c46a", "#e0705a", "#b04a9a", "#7a8cff", "#5fb3a1"].map(
+          (color, i) => (
+            <Circle
+              key={color}
+              cx={22}
+              cy={22}
+              r={20.7}
+              fill="none"
+              stroke={color}
+              strokeWidth={2.3}
+              strokeDasharray={[23.48, 106.58]}
+              transform={`rotate(${-122.5 + i * 72} 22 22)`}
+            />
+          ),
+        )}
+      </Svg>
+      <View
+        style={[
+          s.center,
+          {
+            width: inner,
+            height: inner,
+            borderRadius: inner / 2,
+            backgroundColor: "#253854",
+            overflow: "hidden",
+          },
+        ]}
+      >
+        {photo && !failed ? (
+          <Image
+            source={{ uri: photo }}
+            onError={() => setFailed(true)}
+            style={{ width: inner, height: inner }}
+          />
+        ) : (
+          <T bold color={white} size={size * 0.33}>
+            {name
+              .trim()
+              .split(/\s+/)
+              .slice(0, 2)
+              .map((n) => n[0])
+              .join("")
+              .toUpperCase() || "?"}
+          </T>
+        )}
+      </View>
+    </View>
+  );
+}
+
+import { requireOptionalNativeModule } from "expo-modules-core";
+import { purchases, SessionExpired, type FinanceRequest } from "./finance";
+import { LabSearch, labEvents } from "./LabSearch";
+import { FinanceLogin } from "./FinanceLogin";
+const nativeFinance =
+  Platform.OS !== "web"
+    ? requireOptionalNativeModule<{ finance: FinanceRequest }>("FinansControls")
+    : null;
+const requestFinance: FinanceRequest = (action, fields) =>
+  nativeFinance!.finance(action, fields);
+const demoIds = new Set([...seed, ...pending].map((e) => e.id));
+const tabs = ["Oversikt", "Poster", "Glimt", "Abonnementer"];
+const key = "glimt-norsk-demo-1";
+export default function App() {
+  const [ready, error] = useFonts({
+    Sora_600SemiBold: require("./Sora_600SemiBold.ttf"),
+    Medium: require("@expo-google-fonts/manrope/500Medium/Manrope_500Medium.ttf"),
+    Bold: require("@expo-google-fonts/manrope/700Bold/Manrope_700Bold.ttf"),
+  });
+  const [welcome, showWelcome] = useState(Platform.OS !== "web");
+  const finish = React.useCallback(() => showWelcome(false), []);
+  return (
+    <SafeAreaProvider>
+      {(ready || error) && <Main />}
+      {welcome && <LaunchLogo finish={finish} />}
+    </SafeAreaProvider>
+  );
+}
+function FinanceTheme({
+  logos,
+  theme,
+  children,
+}: {
+  logos: ReadonlyMap<string, string>;
+  theme: ReturnType<typeof palette>;
+  children: React.ReactNode;
+}) {
+  return (
+    <MerchantLogos.Provider value={logos}>
+      <Theme.Provider value={theme}>{children}</Theme.Provider>
+    </MerchantLogos.Provider>
+  );
+}
+function Main() {
+  const [profileOpen, setProfile] = useState(false),
+    [expanded, expandProfile] = useState(false);
+  function closeProfile() {
+    setProfile(false);
+    expandProfile(false);
+  }
+
+  const { top, bottom } = useSafeAreaInsets(),
+    { width, height } = useWindowDimensions();
+  const [db, update] = useState({
+      ...settings,
+      themes: {} as Record<string, boolean | "system">,
+      planNote: "",
+      welcomed: false,
+      entries: seed,
+      queue: pending as Entry[],
+      trades,
+      plans,
+      names: folders,
+      read: false,
+    }),
+    [loaded, load] = useState(false),
+    [warning, warn] = useState("");
+  const [path, route] = useState(["Oversikt"]),
+    screen = path[path.length - 1],
+    root = path.length === 1,
+    home = screen === "Oversikt";
+  const [folder, select] = useState(all),
+    [hidden, hide] = useState(false),
+    [draft, edit] = useState<Entry>(),
+    [photo, image] = useState<string>(),
+    [share, setShare] = useState<string[]>([]),
+    [asDefault, setAsDefault] = useState(false),
+    [name, rename] = useState(""),
+    [query, search] = useState(""),
+    [category, filter] = useState("Alle"),
+    [groupsFilter, setGroupsFilter] = useState<string[]>([]),
+    [account, setAccount] = useState("Alle kontoer"),
+    [period, range] = useState("Denne måneden"),
+    [question, ask] = useState(""),
+    [sent, send] = useState(""),
+    [match, link] = useState("Ny transaksjon");
+  const scroll = useRef<React.ElementRef<typeof Motion.ScrollView>>(null);
+  const priorDepth = useRef(path.length);
+  const returning = path.length < priorDepth.current;
+  useEffect(() => {
+    priorDepth.current = path.length;
+  }, [path]);
+  const entrance = (
+    returning
+      ? FadeInLeft.withInitialValues({ transform: [{ translateX: -16 }] })
+      : root
+        ? FadeInUp.withInitialValues({ transform: [{ translateY: 8 }] })
+        : FadeInRight.withInitialValues({ transform: [{ translateX: 24 }] })
+  )
+    .duration(root ? 135 : 195)
+    .reduceMotion(ReduceMotion.System);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, showRefreshError] = useState("");
+  const pull = useSharedValue(0);
+  const followPull = useAnimatedScrollHandler((e) => {
+    if (e.contentOffset.y < 0 || pull.value !== 0)
+      pull.value = Math.max(0, -e.contentOffset.y);
+  });
+  const indicatorStyle = useAnimatedStyle(() => ({
+    opacity: Math.min(1, Math.max(0, (pull.value - 14) / 36)),
+  }));
+  const releaseStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: pull.value >= 80 ? "180deg" : "0deg" }],
+  }));
+  useEffect(() => {
+    pull.value = 0;
+  }, [folder, screen, pull]);
+  function readLedger(value: string) {
+    const stored = { ...settings, ...JSON.parse(value) };
+    return {
+      plans,
+      ...stored,
+      entries: stored.entries.filter((e: Entry) => e.category !== "Inntekt"),
+    };
+  }
+  const pendingWrite = useRef<Promise<void>>(Promise.resolve());
+  const [identity, setIdentity] = useState<{ name: string; photo?: string }>();
+  const profileGeneration = useRef(0);
+  const [serverRows, setServerRows] = useState<Entry[] | null>(null);
+  const [logos, setLogos] = useState(new Map<string, string>());
+  const logoSession = React.useRef(0);
+  const serverMode = serverRows !== null && db.user === people[0];
+  const [labInfo, info] = useState<{
+    folders: { id: number; name: string }[];
+    summary: string;
+  }>({ folders: [], summary: "" });
+  useEffect(() => {
+    const sub = labEvents?.addListener(
+      "labEvent",
+      ({ event }: { event: string }) => {
+        if (event === "expired") {
+          clearSession();
+          showRefreshError("Økten er utløpt. Logg inn igjen.");
+        }
+      },
+    );
+    return () => sub?.remove();
+  }, []);
+
+  const syncing = useRef(false);
+  const canConnect = !!nativeFinance?.finance && db.user === people[0];
+  const [rowLimit, limitRows] = useState(40);
+  useEffect(
+    () => limitRows(40),
+    [screen, folder, account, category, groupsFilter, query],
+  );
+  function clearSession() {
+    logoSession.current++;
+    setLogos(new Map());
+    profileGeneration.current++;
+    setIdentity(undefined);
+    setServerRows(null);
+    info({ folders: [], summary: "" });
+    reply("");
+    image(undefined);
+    originals.current.clear();
+    edit(undefined);
+    send("");
+    ask("");
+    search("");
+    select(all);
+    setAccount("Alle kontoer");
+    route(["Oversikt"]);
+  }
+  async function sync(
+    action: "pull" | "start" | "login" | "logout",
+    credentials: Record<string, string> = {},
+  ) {
+    if (syncing.current) return;
+    syncing.current = true;
+    setRefreshing(true);
+    showRefreshError("");
+    try {
+      if (action === "logout") {
+        const status = await requestFinance("logout", {});
+        clearSession();
+        if (status === "revocation")
+          showRefreshError(
+            "Logget ut lokalt. Trekk tilbake enheten i Lab når du har nett.",
+          );
+        else if (status !== "none")
+          showRefreshError("Kunne ikke slette økten. Prøv igjen.");
+        return;
+      }
+      if (
+        action === "login" &&
+        !credentials.origin &&
+        (!credentials.username || !credentials.password)
+      ) {
+        showRefreshError("Fyll inn brukernavn og passord.");
+        return;
+      }
+      const state = !canConnect
+        ? "none"
+        : await requestFinance(
+            action === "login"
+              ? credentials.origin
+                ? "skjold"
+                : "login"
+              : "session",
+            credentials,
+          );
+      if (state !== "connected") {
+        if (state === "cancelled" || (action === "start" && state === "none"))
+          return;
+        if (state === "expired") clearSession();
+        if (
+          ["offline", "forbidden"].includes(state) &&
+          (await requestFinance("sessionStatus", {})) === "stored"
+        )
+          setServerRows((old) => old ?? []);
+        const messages: Record<string, string> = {
+          forbidden: "Du mangler tilgang i Lab.",
+          expired: "Logg inn igjen.",
+          offline: "Fikk ikke kontakt med Lab. Prøv igjen.",
+          invalid: "Ugyldig svar fra innloggingen.",
+          unsupported: "Finans er ikke aktivert på serveren.",
+        };
+        if (messages[state]) {
+          showRefreshError(messages[state]);
+          return;
+        }
+        if (state === "none" && action === "pull") {
+          if (serverMode) clearSession();
+          await reloadLocal();
+          return;
+        }
+        showRefreshError(
+          state === "totp"
+            ? "Oppgi engangskoden og passordet."
+            : state === "wait"
+              ? "For mange forsøk. Vent litt før du prøver igjen."
+              : state === "none"
+                ? "Logg inn for å hente kjøp."
+                : "Kontroller innloggingen og prøv igjen.",
+        );
+        return;
+      }
+      if (!serverMode) {
+        setServerRows([]);
+        select(all);
+        setAccount("Alle kontoer");
+      }
+      const generation = ++profileGeneration.current;
+      void requestFinance("profile", {})
+        .then((value) => {
+          if (
+            profileGeneration.current !== generation ||
+            !value.startsWith("{")
+          )
+            return;
+          setIdentity(JSON.parse(value));
+        })
+        .catch(() => {});
+      const [boot, overview, folders] = await Promise.all([
+        ...(["bootstrap", "overview", "folders"] as const).map(
+          async (action) => {
+            const value = await requestFinance(action, {});
+            if (value === "forbidden") throw Error("forbidden");
+            if (value === "expired" || value === "none")
+              throw new SessionExpired();
+            return JSON.parse(value);
+          },
+        ),
+      ]);
+      const rows = await purchases(requestFinance, folders);
+      info({
+        folders: Array.isArray(folders) ? folders : [],
+        summary: [
+          overview.spentLabel,
+          boot.reviewCount != null ? boot.reviewCount + " til gjennomgang" : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      });
+      setServerRows(rows);
+      if (action === "login") {
+        update((current) => ({ ...current, welcomed: true }));
+        closeProfile();
+        route(["Oversikt"]);
+      }
+    } catch (error) {
+      if (error instanceof Error && error.message === "forbidden")
+        showRefreshError("Du mangler tilgang i Lab.");
+      else if (error instanceof SessionExpired) {
+        clearSession();
+        showRefreshError("Økten er utløpt. Logg inn fra profilen.");
+      } else
+        showRefreshError(
+          "Kunne ikke fullføre kontakten med Skjold Finans. Prøv igjen.",
+        );
+    } finally {
+      syncing.current = false;
+      setRefreshing(false);
+    }
+  }
+  useEffect(() => {
+    if (loaded && canConnect) void sync("start");
+  }, [loaded, canConnect]);
+  async function reloadLocal() {
+    await pendingWrite.current;
+    const value = await AsyncStorage.getItem(key);
+    if (!value) throw Error();
+    const stored = readLedger(value);
+    update((current) =>
+      current === db && stored.user === current.user ? stored : current,
+    );
+  }
+  useEffect(() => {
+    AsyncStorage.getItem(key)
+      .then((value) => {
+        if (value) {
+          const stored = readLedger(value);
+          select(initialHome(stored, stored.user));
+          update(stored);
+        }
+        load(true);
+      })
+      .catch(() => {
+        warn("Lagring er utilgjengelig. Endringer er midlertidige.");
+        load(true);
+      });
+  }, []);
+  useEffect(() => {
+    if (loaded && !warning) {
+      pendingWrite.current = AsyncStorage.setItem(key, JSON.stringify(db));
+      pendingWrite.current.catch(() =>
+        warn("Endringer kunne ikke lagres lokalt."),
+      );
+    }
+  }, [db, loaded, warning]);
+  const [editingPlan, setEditingPlan] = useState(false);
+  const plusRef = useRef<View>(null);
+  const plusOrigin = useRef<[number, number, number]>([
+    width - 46,
+    height - 60,
+    0,
+  ]);
+  function openAddPlan() {
+    if (Platform.OS === "ios" && plusRef.current) {
+      plusRef.current.measureInWindow((x, y, w, h) => {
+        if (w && h) plusOrigin.current = [x + w / 2, y + h / 2, 0];
+        addPlan(true);
+      });
+    } else {
+      addPlan(true);
+      if (Platform.OS !== "ios")
+        scroll.current?.scrollTo({ y: 0, animated: false });
+    }
+  }
+  const [planPage, resetPage] = useState(0);
+  const [houses, setHouses] = useState(!!previewMode),
+    [adding, addPlan] = useState(false);
+  function back() {
+    if (houses) {
+      closeChooser();
+      return;
+    }
+    if (adding) {
+      addPlan(false);
+      return;
+    }
+    route((p) => p.slice(0, -1));
+  }
+  useEffect(() => {
+    if (!root || houses || adding || editingPlan) {
+      const handler = BackHandler.addEventListener("hardwareBackPress", () => {
+        if (editingPlan) {
+          resetPage((v) => v + 1);
+          setEditingPlan(false);
+          addPlan(false);
+        } else back();
+        return true;
+      });
+      return () => handler.remove();
+    }
+  }, [root, adding, houses, editingPlan]);
+  const [scanning, showScan] = useState(false);
+  const [processingBatch, setProcessingBatch] = useState(false);
+
+  function go(next: string) {
+    closeProfile();
+    setEditingPlan(false);
+    setHouses(false);
+    addPlan(false);
+    if (next === "Skann") {
+      Keyboard.dismiss();
+      showScan(true);
+      return;
+    }
+    if (screen === "Glimt" && next !== "Glimt" && tabs.includes(next) && (serverMode || connected))
+      mode(false);
+    showScan(false);
+    if (next === "Poster") {
+      filter("Alle");
+      setGroupsFilter([]);
+      search("");
+    }
+    route((p) => (tabs.includes(next) ? [next] : [...p, next]));
+  }
+  function choose(n: string) {
+    select(n);
+    send("");
+    ask("");
+    if (n !== all) setAccount("Alle kontoer");
+    go("Oversikt");
+  }
+  const { user } = db;
+  const desktop = webVersion && width >= 575;
+  const systemTheme = useColorScheme();
+  const appearance = db.themes?.[user] ?? webVersion;
+  const light =
+    appearance === "system"
+      ? systemTheme
+        ? systemTheme === "light"
+        : webVersion
+      : appearance;
+  const theme = palette(light);
+  const { s, ink, gray, pale, blue, green, coral, bg, card } = theme;
+  const panel = { backgroundColor: card, borderRadius: 28, padding: 15 };
+  const heroText = home || folder !== all ? white : ink;
+  const [hour, setHour] = useState(new Date().getHours());
+  useEffect(() => {
+    const t = setInterval(() => setHour(new Date().getHours()), 60000);
+    return () => clearInterval(t);
+  }, []);
+  const greeting =
+    hour < 5
+      ? "God natt"
+      : hour < 10
+        ? "God morgen"
+        : hour < 12
+          ? "God formiddag"
+          : hour < 17
+            ? "God ettermiddag"
+            : "God kveld";
+  const lightTop =
+    light &&
+    !(
+      (home && !desktop) ||
+      houses ||
+      (screen === "Abonnementer" && !adding && !editingPlan) ||
+      screen === "Velkommen" ||
+      !db.welcomed
+    );
+  useEffect(() => {
+    if (Platform.OS === "web" && window.parent !== window)
+      window.parent.postMessage({ light, lightTop }, location.origin);
+  }, [light, lightTop]);
+  const names = Array.from(
+    new Set([
+      ...db.names.filter((n) => members(db, n).includes(user)),
+      ...(serverMode ? labInfo.folders.map((f) => f.name) : []),
+      ...(serverMode ? serverRows : []).map((e) => e.folder),
+    ]),
+  );
+  const localRow = (e: Entry) =>
+    names.includes(e.folder) && (!serverMode || !demoIds.has(e.id));
+  const entries = [
+    ...(serverMode ? serverRows : []),
+    ...db.entries.filter(localRow),
+  ];
+  const queue = db.queue.filter(localRow);
+  const available = people.filter((person) =>
+    db.names.some((n) => members(db, n).includes(person)),
+  );
+  function switchUser(person: string) {
+    if (syncing.current) return;
+    clearSession();
+    const { plans, trades, planNote, read } = db;
+    update({
+      ...db,
+      personal: { ...db.personal, [user]: { plans, trades, planNote, read } },
+      user: person,
+      ...(db.personal[person] ?? {
+        plans: [],
+        trades: [],
+        planNote: "",
+        read: false,
+      }),
+    });
+    expandProfile(false);
+    edit(undefined);
+    image(undefined);
+    originals.current.clear();
+    setAccount("Alle kontoer");
+    choose(initialHome(db, person));
+  }
+  const displayName = serverMode ? identity?.name || "Skjold" : user;
+  const avatar = (size = 44) =>
+    user === people[0] ? (
+      <Portrait
+        size={size}
+        name={displayName}
+        photo={serverMode ? identity?.photo : undefined}
+      />
+    ) : (
+      <View
+        style={[
+          s.center,
+          {
+            width: size,
+            height: size,
+            borderRadius: size / 2,
+            backgroundColor: "#315aa6",
+          },
+        ]}
+      >
+        <T bold color={white} size={size / 2}>
+          {user[0]}
+        </T>
+      </View>
+    );
+  const photoIndex =
+    folder === all
+      ? -1
+      : folders.includes(folder)
+        ? folders.indexOf(folder)
+        : 3;
+  function createHouse() {
+    rename("");
+    setShare([]);
+    setAsDefault(false);
+    go("Ny eiendom");
+  }
+
+  const scope = (e: Entry) =>
+    (folder === all || e.folder === folder) &&
+    (account === "Alle kontoer" || account === e.account);
+  const list = entries
+      .filter(scope)
+      .sort((a, b) => (a.date === b.date ? 0 : a.date > b.date ? -1 : 1)),
+    checks = queue.filter(scope);
+  const target = folder === all ? names[0] : folder;
+  const current = day().slice(0, 7);
+  const monthEntries = list.filter((e) => e.date.startsWith(current)),
+    monthly = stats(monthEntries);
+  const originals = useRef(new Map<string, Entry>());
+
+  function scan() {
+    go("Skann");
+  }
+  useEffect(() => {
+    if (
+      !["Detaljer", "Kontroller kvittering"].includes(screen) ||
+      !draft?.imageId
+    )
+      return;
+    let active = true;
+    getImage(draft.imageId)
+      .then((v) => {
+        if (active) image(v);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [screen, draft?.imageId]);
+  function open(e: Entry) {
+    edit(e);
+    image(undefined);
+    link("Ny transaksjon");
+    go(queue.some((x) => x.id === e.id) ? "Kontroller kvittering" : "Detaljer");
+  }
+  function review(source: string, uri?: string) {
+    if (uri) {
+      if (screen === "Detaljer" && draft) {
+        image(uri);
+        go("Rediger transaksjon");
+      } else manual(uri);
+      return;
+    }
+    if (screen === "Detaljer" && draft) {
+      const attached = { ...draft, receipt: true, source };
+
+      originals.current.set(draft.id, attached);
+      edit(attached);
+      update({
+        ...db,
+        entries: db.entries.map((e) => (e.id === draft.id ? attached : e)),
+      });
+      showScan(false);
+      return;
+    }
+    const e = {
+      ...sample(target),
+      source,
+      account: account === "Alle kontoer" ? accounts[0] : account,
+    };
+    update({ ...db, queue: [e, ...db.queue] });
+    edit(e);
+    image(undefined);
+    link("Ny transaksjon");
+    go("Kontroller kvittering");
+  }
+  const candidates =
+    screen !== "Kontroller kvittering"
+      ? []
+      : list.filter((e) => !e.receipt && !e.id.startsWith("server:"));
+  const options = [
+    "Ny transaksjon",
+    ...candidates.map(
+      (e) => e.merchant + " · " + local(e.date) + " · " + money(total(e)),
+    ),
+  ];
+  function commit(e?: Entry) {
+    const existing =
+      screen === "Kontroller kvittering"
+        ? candidates[options.indexOf(match) - 1]
+        : undefined;
+    const row = e
+      ? {
+          ...e,
+          id: existing?.id || e.id,
+          receipt: screen === "Kontroller kvittering" || e.receipt,
+        }
+      : undefined;
+    if (row && screen === "Kontroller kvittering" && draft) {
+      originals.current.set(row.id, draft);
+    }
+    if (draft?.imageId && draft.imageId !== row?.imageId)
+      for (const id of [draft.imageId, ...(draft.pageIds ?? [])])
+        deleteImage(id).catch(() => {});
+    const other = db.entries.filter(
+      (x) => x.id !== draft?.id && x.id !== existing?.id,
+    );
+    update({
+      ...db,
+      entries: row ? [row, ...other] : other,
+      queue: db.queue.filter((x) => x.id !== draft?.id),
+    });
+    image(undefined);
+    send("");
+    if (row && folder !== all) select(row.folder);
+    if (row && account !== "Alle kontoer") setAccount(row.account);
+    if (row && path[path.length - 2] === "Detaljer") {
+      edit(row);
+      back();
+    } else if (path[path.length - 2] === "Kvitteringer") back();
+    else go("Oversikt");
+    if (Platform.OS !== "web")
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+        () => {},
+      );
+  }
+  const wide = desktop || width >= 700,
+    side = desktop
+      ? width >= 980
+        ? 222
+        : 76
+      : wide
+        ? Math.min(320, Math.round(width * 0.34))
+        : 0;
+  const [glow, changeGlow] = useState<keyof typeof glows>(
+    initialGlow ?? "blue",
+  );
+  const topPad = desktop
+      ? 20
+      : Platform.OS === "web"
+        ? android || wide
+          ? 40
+          : 56
+        : Math.max(top + 4, 20),
+    hero = topPad + Math.min(410, Math.max(359, width * 0.96 - 30));
+  const chooserHeight = Math.max(hero, Math.min(height * 0.59, topPad + 490));
+  const reduced = useReducedMotion();
+  const reveal = useSharedValue(previewMode ? 1 : 0);
+  const closing = useRef(false);
+  useEffect(() => {
+    closing.current = false;
+    reveal.value =
+      houses && !reduced
+        ? withTiming(1, {
+            duration: 285,
+            easing: Easing.bezier(0.32, 0.72, 0, 1),
+          })
+        : houses
+          ? 1
+          : 0;
+  }, [houses, reduced, reveal]);
+  function closeChooser(after?: () => void) {
+    if (closing.current) return;
+    closing.current = true;
+    function finish() {
+      setHouses(false);
+      after?.();
+    }
+    if (reduced) return finish();
+    reveal.value = withTiming(
+      0,
+      { duration: 195, easing: Easing.out(Easing.quad) },
+      (done) => {
+        if (done) runOnJS(finish)();
+      },
+    );
+  }
+  const revealStyle = useAnimatedStyle(() => ({
+    opacity: reveal.value,
+    transform: [
+      { translateY: (reveal.value - 1) * 18 },
+      { scale: 0.955 + 0.045 * reveal.value },
+    ],
+  }));
+  const weekPage = !desktop && screen === "Poster";
+  const choosingOnPoster = weekPage && houses;
+  const small = width < 365;
+  const homeHeight = topPad + 337;
+  // The overview and the transaction summary both overlap the feed by 28.
+  const [summaryHeight, setSummaryHeight] = useState(0);
+  const collapsedHeight = weekPage ? topPad + 44 + 16 + summaryHeight : homeHeight;
+  const shift = chooserHeight - collapsedHeight;
+  // Keep the style attached so iOS clears the closing offset after the chooser unmounts.
+  const movingPanel = houses && (home || weekPage);
+  const contentStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: movingPanel ? (reveal.value - 1) * shift : 0 }],
+  }));
+
+  const picker = (
+    <PropertyMenu
+      current={folder}
+      names={names}
+      glass={home}
+      show={() => {
+        scroll.current?.scrollTo({ y: 0, animated: false });
+        setHouses(true);
+      }}
+    />
+  );
+  const profile = (
+    <Button label="Profil" on={() => setProfile(true)}>
+      {avatar()}
+    </Button>
+  );
+  const Chooser = previewMode ? HousePreview : Houses;
+  const chooser = (
+    <Motion.View style={[{ position: "absolute", inset: 0 }, revealStyle]}>
+      <Chooser
+        photo={(index: number) => <HouseImage index={index} />}
+        names={names}
+        current={folder}
+        top={topPad}
+        heroHeight={chooserHeight}
+        close={() => closeChooser()}
+        create={() => closeChooser(createHouse)}
+        select={(n) =>
+          closeChooser(() => {
+            select(n);
+            setAccount("Alle kontoer");
+            ask("");
+            send("");
+          })
+        }
+      />
+    </Motion.View>
+  );
+  function matchingTransactions({
+    status: category,
+    groups,
+    text: query,
+  }: FilterSelection) {
+    return (category === "Til gjennomgang" ? checks : list).filter(
+      (e) =>
+        (!groups.length || groups.includes(e.category)) &&
+        (["Alle", "Til gjennomgang"].includes(category) ||
+          category === e.category ||
+          (category === "Med bilag" && e.receipt) ||
+          (category === "Uten bilag" && !e.receipt)) &&
+        (!query.trim() ||
+          [
+            e.merchant,
+            identify(e.merchant)?.navn,
+            e.folder,
+            e.location,
+            e.category,
+            e.project,
+            local(e.date),
+            ...e.items.map((i) => i.name),
+          ]
+            .join(" ")
+            .toLowerCase()
+            .includes(query.toLowerCase().trim())),
+    );
+  }
+  const results =
+    screen !== "Poster" && !desktop
+      ? []
+      : matchingTransactions({
+          status: category,
+          groups: groupsFilter,
+          text: query,
+        });
+  const groups = new Map<string, Entry[]>();
+  for (const entry of results) {
+    const m = entry.date;
+    if (!groups.has(m)) groups.set(m, []);
+    groups.get(m)!.push(entry);
+  }
+  const periodList = list.filter(
+    (e) =>
+      period === "Hele perioden" ||
+      (period === "7 dager" ? e.date >= day(6) : e.date.startsWith(current)),
+  );
+  const report = stats(periodList);
+  const [toolsOpen, tools] = useState(false),
+    [questions, suggest] = useState(false),
+    [attempt, retryAsk] = useState(0);
+  const [deep, mode] = useState(false),
+    [remote, reply] = useState("");
+  const response =
+    screen === "Glimt" && sent
+      ? lookup(sent, list, checks, deep)
+      : { visit: undefined, hits: [], value: 0, explanation: "", title: "" };
+  useEffect(() => {
+    reply("");
+    if (serverMode || !deep || !sent || !connected || screen !== "Glimt")
+      return;
+    const request = new AbortController();
+    const timeout = setTimeout(() => {
+      request.abort();
+      reply("Søket tok for lang tid. Prøv på nytt.");
+    }, 30000);
+    askServer(sent, folder, account, request.signal)
+      .then((v) => {
+        if (!request.signal.aborted) reply(v);
+      })
+      .catch(() => {
+        if (!request.signal.aborted)
+          reply("Kunne ikke hente svar. Sjekk tilkoblingen og valgt eiendom.");
+      })
+      .finally(() => clearTimeout(timeout));
+    return () => {
+      clearTimeout(timeout);
+      request.abort();
+    };
+  }, [deep, sent, screen, folder, account, serverMode, attempt]);
+  // Opening a result keeps Glimt as the root of its navigation stack.
+  const backgroundAt = useRef<number | null>(null);
+  const focusNextSearch = useRef(false);
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "background") backgroundAt.current = Date.now();
+      if (state === "active" && backgroundAt.current !== null) {
+        if (Date.now() - backgroundAt.current >= 30 * 60 * 1000)
+          focusNextSearch.current = true;
+        backgroundAt.current = null;
+      }
+    });
+    return () => subscription.remove();
+  }, []);
+  const searchInput = useRef<TextInput>(null);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const weekBg = weekSheet(light);
+  const searchPage = screen === "Glimt" && !houses;
+  useEffect(() => {
+    if (!searchPage) {
+      setKeyboardVisible(false);
+      return;
+    }
+    if (Platform.OS === "web") return;
+    const up = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
+      () => setKeyboardVisible(true),
+    );
+    const down = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
+      () => setKeyboardVisible(false),
+    );
+    return () => {
+      up.remove();
+      down.remove();
+      setKeyboardVisible(false);
+    };
+  }, [searchPage]);
+  useEffect(() => {
+    if (searchPage && focusNextSearch.current) {
+      focusNextSearch.current = false;
+      searchInput.current?.focus();
+    }
+  }, [searchPage]);
+  function changeSearch(v: string) {
+    mode(false);
+    ask(v);
+    send(v.trim());
+    reply("");
+    suggest(false);
+  }
+  function submitGlimt(v: string) {
+    Keyboard.dismiss();
+    searchInput.current?.blur();
+    setKeyboardVisible(false);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+    if (!v.trim()) {
+      suggest(!questions);
+      return;
+    }
+    ask(v);
+    send(v.trim());
+    mode(true);
+    retryAsk((n) => n + 1);
+  }
+  function resetSearch(toAI = false) {
+    tools(false);
+    suggest(toAI);
+    if (preview) setKeyboardVisible(false);
+    mode(false);
+    ask("");
+    send("");
+    reply("");
+    if (searchPage) requestAnimationFrame(() => searchInput.current?.focus());
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }
+
+  const invalid =
+    !name.trim() ||
+    [all, ...db.names].some(
+      (n) => n.toLowerCase() === name.trim().toLowerCase(),
+    );
+  const nav = (
+    title: string,
+    page: string,
+    Icon: typeof House,
+    sub?: string,
+  ) => (
+    <Button key={title} on={() => go(page)}>
+      <View style={[s.row, s.line, { paddingVertical: 16 }]}>
+        <Icon size={23} color={profileOpen ? ink : coral} />
+        <View style={s.grow}>
+          <T bold>{title}</T>
+          {sub && (
+            <T size={13} color={gray}>
+              {sub}
+            </T>
+          )}
+        </View>
+        <ChevronRight color={gray} size={18} />
+      </View>
+    </Button>
+  );
+  const chips = (values: string[], v: string, fn: (x: string) => void) => (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+      <Options values={values} current={v} set={fn} />
+    </ScrollView>
+  );
+  function webGo(n: string) {
+    if (n === "Profil") return setProfile(true);
+    if (n === "Glimt" || n === "Søk") {
+      if (path[0] !== "Glimt") focusNextSearch.current = true;
+      if (path[0] !== "Glimt" || deep !== (n === "Glimt"))
+        resetSearch(n === "Glimt");
+      go("Glimt");
+      return;
+    }
+    if (n === "Abonnementer") resetPage((v) => v + 1);
+    go(n);
+  }
+  const subscription = screen === "Abonnementer";
+  const tabPage =
+    root &&
+    tabs.includes(screen) &&
+    !desktop &&
+    !houses &&
+    !(subscription && (editingPlan || adding));
+  const canRefresh = tabPage && loaded && !warning;
+  function selectTab(t: string) {
+    if (t === "Abonnementer") {
+      resetPage((v) => v + 1);
+      scroll.current?.scrollTo({ y: 0, animated: false });
+    }
+    if (t === "Glimt") {
+      if (path[0] !== "Glimt") {
+        resetSearch();
+        focusNextSearch.current = true;
+      }
+      if (searchPage && focusNextSearch.current) {
+        focusNextSearch.current = false;
+        searchInput.current?.focus();
+      }
+    }
+    go(t);
+  }
+  if (!loaded) return null;
+  if ((!desktop && !previewMode && !db.welcomed) || screen === "Velkommen")
+    return (
+      <Theme.Provider value={theme}>
+        <Welcome
+          login={
+            canConnect ? (
+              <FinanceLogin
+                request={requestFinance}
+                busy={refreshing}
+                connected={serverMode}
+                error={refreshError}
+                run={(credentials) =>
+                  sync(credentials ? "login" : "logout", credentials)
+                }
+              />
+            ) : null
+          }
+          top={topPad}
+          bottom={bottom}
+          finish={() => {
+            update({ ...db, welcomed: true });
+            go("Oversikt");
+          }}
+        />
+      </Theme.Provider>
+    );
+  return (
+    <FinanceTheme logos={logos} theme={theme}>
+      <View style={[s.grow, { backgroundColor: bg }]}>
+        <StatusBar barStyle={lightTop ? "dark-content" : "light-content"} />
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          style={[
+            s.grow,
+            {
+              width: "100%",
+              maxWidth: wide ? 1400 : 700,
+              alignSelf: "center",
+              backgroundColor: bg,
+            },
+          ]}
+        >
+          {desktop ? (
+            <WebNav
+              side={side}
+              screen={screen}
+              go={webGo}
+              count={checks.length}
+            />
+          ) : (
+            wide && (
+              <View
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  left: 0,
+                  bottom: 0,
+                  width: side,
+                  backgroundColor: card,
+                  paddingTop: topPad + 8,
+                  paddingHorizontal: 18,
+                }}
+              >
+                <View style={s.row}>
+                  <FinanceIcon size={34} />
+                  <T bold size={21}>
+                    Skjold Finans
+                  </T>
+                </View>
+                <ScrollView
+                  contentContainerStyle={{
+                    paddingTop: 28,
+                    gap: 6,
+                    paddingBottom: 25,
+                  }}
+                >
+                  {tabs.map((t, i) => {
+                    const Icon = [House, ReceiptText, Search, Repeat][i],
+                      active = path[0] === t,
+                      label = ["Oversikt", "Poster", "Søk", "Avtaler"][i];
+                    return (
+                      <Button
+                        key={t}
+                        label={label}
+                        selected={active}
+                        on={() => selectTab(t)}
+                      >
+                        <View
+                          style={[
+                            s.row,
+                            {
+                              height: 52,
+                              paddingHorizontal: 16,
+                              borderRadius: android ? 26 : 16,
+                              backgroundColor: active
+                                ? android
+                                  ? white
+                                  : "#ffffff22"
+                                : "transparent",
+                            },
+                          ]}
+                        >
+                          <Icon
+                            size={22}
+                            color={active && android ? "#111114" : ink}
+                          />
+                          <T bold color={active && android ? "#111114" : ink}>
+                            {label}
+                          </T>
+                        </View>
+                      </Button>
+                    );
+                  })}
+                  <View style={{ marginTop: 18 }}>
+                    {nav(
+                      "Kvitteringer",
+                      "Kvitteringer",
+                      FileCheck2,
+                      checks.length + " til gjennomgang",
+                    )}
+                    {nav("Innsikt", "Innsikt", ChartNoAxesColumn)}
+                    {nav("Finn", "Finn", ShoppingBag)}
+                  </View>
+                </ScrollView>
+                <Button
+                  label="Profil og innstillinger"
+                  on={() => setProfile(true)}
+                >
+                  <View style={[s.row, { marginBottom: Math.max(bottom, 24) }]}>
+                    {avatar(38)}
+                    <T bold>{displayName}</T>
+                    <View style={s.grow} />
+                    <Settings size={19} color={gray} />
+                  </View>
+                </Button>
+              </View>
+            )
+          )}
+          <View style={{ flex: 1, marginLeft: side }}>
+            {desktop && (
+              <WebBar
+                screen={screen}
+                go={webGo}
+                profile={profile}
+                add={() => {
+                  if (subscription) {
+                    resetPage((v) => v + 1);
+                    addPlan(true);
+                    scroll.current?.scrollTo({ y: 0, animated: false });
+                  } else if (screen === "Kvitteringer") go("Skann");
+                  else manual();
+                }}
+              />
+            )}
+            <SwipeStack
+              key={JSON.stringify([user, path[0] === "Poster" ? null : folder, serverMode])}
+              path={path}
+              enabled={!android && !desktop && !wide}
+              back={()=>route(p=>p===path && p.length>1?p.slice(0,-1):p)}
+            >
+            <Motion.View
+              key={weekPage ? screen : screen + folder}
+              entering={Platform.OS === "web" ? undefined : entrance}
+              style={{ flex: 1 }}
+            >
+              <Motion.ScrollView
+                scrollEnabled={!choosingOnPoster}
+                onScroll={tabPage ? followPull : undefined}
+                onScrollEndDrag={
+                  Platform.OS === "ios" && canRefresh
+                    ? (e) => {
+                        if (e.nativeEvent.contentOffset.y <= -80) {
+                          Haptics.selectionAsync().catch(() => {});
+                          void sync("pull");
+                        }
+                      }
+                    : undefined
+                }
+                scrollEventThrottle={16}
+                alwaysBounceVertical={tabPage || undefined}
+                refreshControl={
+                  canRefresh && Platform.OS === "android" ? (
+                    <RefreshControl
+                      refreshing={refreshing}
+                      onRefresh={() => void sync("pull")}
+                      tintColor={heroText}
+                    />
+                  ) : undefined
+                }
+                ref={root || android || desktop || wide ? scroll : undefined}
+                style={{
+                  backgroundColor: weekPage
+                    ? weekBg
+                    : home && light
+                      ? "#fff"
+                      : bg,
+                }}
+                key={weekPage ? screen : screen + folder}
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                automaticallyAdjustKeyboardInsets={false}
+                keyboardDismissMode="on-drag"
+                contentContainerStyle={{
+                  paddingBottom: desktop
+                    ? 25
+                    : searchPage
+                      ? wide || keyboardVisible
+                        ? 20
+                        : Math.max(24, bottom) + 100
+                      : home
+                        ? 0
+                        : bottom + 120,
+                  ...(desktop && !home && screen !== "Poster"
+                    ? {
+                        width: "100%",
+                        maxWidth: subscription ? 650 : 810,
+                        alignSelf: "center" as const,
+                      }
+                    : {}),
+                }}
+              >
+                {desktop && home ? (
+                  <Dashboard
+                    list={list}
+                    open={open}
+                    greeting={greeting + ", " + displayName}
+                    go={webGo}
+                    checks={checks.length}
+                    plans={db.plans}
+                    folder={folder}
+                    choose={choose}
+                    names={[all, ...names]}
+                    account={account}
+                  />
+                ) : desktop && screen === "Poster" ? (
+                  <WebLedger
+                    list={results}
+                    open={open}
+                    query={query}
+                    search={search}
+                    category={category}
+                    filter={filter}
+                    account={account}
+                    setAccount={setAccount}
+                  />
+                ) : home || choosingOnPoster ? (
+                  <View
+                    style={{
+                      minHeight: houses ? chooserHeight : homeHeight,
+                    }}
+                  >
+                    <PhotoEdge pointerEvents="none" style={StyleSheet.absoluteFill} />
+                    <HeaderBackdrop pull={pull} clip>
+                      <Landscape index={photoIndex} glow={glows[glow]} />
+                    </HeaderBackdrop>
+                    {houses ? (
+                      chooser
+                    ) : (
+                      <>
+                        <View style={[s.between, s.pad, { marginTop: topPad }]}>
+                          {picker}
+                          {profile}
+                        </View>
+                        <OverviewAmount
+                          amount={monthly.spent}
+                          account={account}
+                          hidden={hidden}
+                          toggle={() => hide(!hidden)}
+                          go={go}
+                          filter={filter}
+                          list={list}
+                        />
+                      </>
+                    )}
+                  </View>
+                ) : houses ? (
+                  <View style={{ height: chooserHeight }}>
+                    <Image
+                      source={require("./fjord.png")}
+                      style={{ width: "100%", height: "100%" }}
+                    />
+                    {chooser}
+                  </View>
+                ) : screen === "Abonnementer" ? null : screen === "Poster" ? (
+                  <View
+                    style={[
+                      s.between,
+                      s.pad,
+                      {
+                        paddingTop: topPad,
+                        paddingBottom: 16,
+                        backgroundColor: weekTop(light),
+                      },
+                    ]}
+                  >
+                    <HeaderBackdrop pull={pull}>
+                      <View style={{ flex: 1, backgroundColor: weekTop(light) }} />
+                    </HeaderBackdrop>
+                    <PropertyMenu
+                      current={folder}
+                      names={names}
+                      glass={!light}
+                      show={() => {
+                        Keyboard.dismiss();
+                        scroll.current?.scrollTo({ y: 0, animated: false });
+                        setHouses(true);
+                      }}
+                    />
+                    {profile}
+                  </View>
+                ) : (
+                  <View style={[s.pad, { paddingTop: topPad }]}>
+                    <View style={[s.row, { minHeight: 50 }]}>
+                      {!root && (
+                        <Button label="Tilbake" on={back}>
+                          <View style={[s.center, { width: 44, height: 44, borderRadius: 22, backgroundColor: pale }]}>
+                            <Frost radius={22} tint={light ? "#ffffff55" : "#ffffff14"} />
+                            <ChevronLeft size={24} color={ink} />
+                          </View>
+                        </Button>
+                      )}
+
+                      <T bold size={root ? 32 : 24} style={s.grow}>
+                        {screen === "Poster"
+                          ? "Transaksjoner"
+                          : screen === "Skann"
+                            ? "Legg til kvittering"
+                            : screen === "Glimt"
+                              ? toolsOpen && serverMode
+                                ? "Glimt"
+                                : "Søk"
+                              : screen}
+                      </T>
+                      {screen === "Glimt" && serverMode && (
+                        <Button
+                          on={() => {
+                            Keyboard.dismiss();
+                            tools(!toolsOpen);
+                            mode(false);
+                          }}
+                        >
+                          <View
+                            style={[
+                              s.row,
+                              {
+                                backgroundColor: pale,
+                                borderRadius: 22,
+                                paddingHorizontal: 13,
+                                height: 44,
+                              },
+                            ]}
+                          >
+                            <GlimtMerke size={21} />
+                            <T bold size={13}>
+                              {toolsOpen ? "Til søk" : "Flere verktøy"}
+                            </T>
+                          </View>
+                        </Button>
+                      )}
+                    </View>
+                    {["Innsikt", "Kvitteringer"].includes(screen) && (
+                      <View style={{ alignItems: "flex-start", marginTop: 10 }}>
+                        {picker}
+                      </View>
+                    )}
+                  </View>
+                )}
+                <Motion.View
+                  style={[
+                    s.pad,
+                    contentStyle,
+                    {
+                      backgroundColor: weekPage
+                        ? choosingOnPoster ? weekBg : "transparent"
+                        : home && light
+                          ? "#fff"
+                          : bg,
+                      marginTop: !desktop && (home || houses) ? -28 : 0,
+                      borderTopLeftRadius: 28,
+                      borderTopRightRadius: 28,
+                      paddingTop: home ? 18 : 0,
+                    },
+                  ]}
+                >
+                  {!!warning && <T>{warning}</T>}
+                  {tabPage && !subscription && !!refreshError && (
+                    <T>{refreshError}</T>
+                  )}
+                  {!desktop && home && (
+                    <OverviewFeed
+                      list={list}
+                      checks={checks.length}
+                      open={open}
+                      scan={scan}
+                      manual={() => manual()}
+                      ask={() => selectTab("Glimt")}
+                      go={go}
+                      bottom={bottom}
+                    />
+                  )}
+                  {!desktop && screen === "Poster" && (
+                    <View style={{ gap: 14 }}>
+                      <TransactionHeader
+                        covered={choosingOnPoster}
+                        measureSummary={setSummaryHeight}
+                        groups={groupsFilter}
+                        setGroups={setGroupsFilter}
+                        count={(draft) => matchingTransactions(draft).length}
+                        entries={list}
+                        checks={checks.length}
+                        query={query}
+                        search={search}
+                        category={category}
+                        filter={filter}
+                        glimt={() => {
+                          focusNextSearch.current = !query.trim();
+                          tools(false);
+                          mode(!!query.trim());
+                          ask(query);
+                          send(query);
+                          go("Glimt");
+                        }}
+                      />
+                      {!results.length && <T>Ingen treff.</T>}
+                      {Array.from(
+                        new Set(results.slice(0, rowLimit).map((e) => e.date)),
+                      ).map((m) => {
+                        const group = groups.get(m)!;
+                        return (
+                          <View key={m}>
+                            <View style={[s.between, { marginVertical: 8 }]}>
+                              <T size={18} bold>
+                                {Number(m.slice(8))}. {month(m)?.toLowerCase()}{" "}
+                                {m.slice(0, 4) !== current.slice(0, 4)
+                                  ? m.slice(0, 4)
+                                  : ""}
+                              </T>
+                              <T size={16} bold>
+                                {money(sum(group))}
+                              </T>
+                            </View>
+                            <List
+                              data={group.slice(
+                                0,
+                                rowLimit - results.indexOf(group[0]),
+                              )}
+                              open={open}
+                              detail
+                            />
+                          </View>
+                        );
+                      })}
+                      {results.length > rowLimit && (
+                        <Action
+                          secondary
+                          title="Vis flere poster"
+                          on={() => limitRows((v) => v + 40)}
+                        />
+                      )}
+                    </View>
+                  )}
+                  {screen === "Finn" && (
+                    <Finn
+                      data={db.trades}
+                      save={(trades) => update({ ...db, trades })}
+                    />
+                  )}
+
+                  {screen === "Kvitteringer" && (
+                    <View style={s.block}>
+                      <Action
+                        title="Legg til kvittering"
+                        icon={ScanLine}
+                        on={() => go("Skann")}
+                      />
+                      <T bold size={20}>
+                        Til gjennomgang · {checks.length}
+                      </T>
+                      {checks.map((e) => (
+                        <TransactionRow entry={e} key={e.id} on={() => open(e)}>
+                          <View style={[s.row, s.line, { paddingBottom: 14 }]}>
+                            <Logo entry={e} />
+                            <View style={s.grow}>
+                              <T one bold>
+                                {e.merchant || "Ukjent butikk"}
+                              </T>
+                              <T size={12} color={gray}>
+                                {local(e.date).slice(0, 5)} · {e.category} ·{" "}
+                                {e.source === "Serie"
+                                  ? e.items[0]?.name === "Kjøp"
+                                    ? "Sjekk varer"
+                                    : e.items.length + " varelinjer"
+                                  : e.confidence + " % sikker"}
+                              </T>
+                            </View>
+                            <T bold size={14}>
+                              {money(total(e))}
+                            </T>
+                          </View>
+                        </TransactionRow>
+                      ))}
+                      <T bold size={20}>
+                        Godkjente kvitteringer
+                      </T>
+                      <List data={list.filter((e) => e.receipt)} open={open} />
+                    </View>
+                  )}
+                  {screen === "Detaljer" && draft && (
+                    <Details
+                      key={draft.id}
+                      findLogo={
+                        serverMode && !logos.has(draft.merchant)
+                          ? async (name, country) => {
+                              const session = logoSession.current;
+                              const result = JSON.parse(
+                                await requestFinance("logo", {
+                                  name,
+                                  country,
+                                }),
+                              );
+                              if (
+                                session === logoSession.current &&
+                                typeof result.icon === "string" &&
+                                result.icon.length <= 700000 &&
+                                /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(
+                                  result.icon,
+                                )
+                              ) {
+                                setLogos((prev) =>
+                                  new Map(prev).set(
+                                    draft.merchant,
+                                    result.icon,
+                                  ),
+                                );
+                                return "";
+                              }
+                              return result.reason || "unknown";
+                            }
+                          : undefined
+                      }
+                      e={draft}
+                      original={originals.current.get(draft.id)}
+                      photo={photo}
+                      reread={() => go("Rediger transaksjon")}
+                      edit={() => {
+                        image(undefined);
+                        go("Rediger transaksjon");
+                      }}
+                      attach={() => go("Skann")}
+                      change={(category) => {
+                        const changed = { ...draft, category };
+                        edit(changed);
+                        update({
+                          ...db,
+                          entries: db.entries.map((e) =>
+                            e.id === draft.id ? changed : e,
+                          ),
+                        });
+                      }}
+                    />
+                  )}
+                  {draft &&
+                    [
+                      "Kontroller kvittering",
+                      "Rediger transaksjon",
+                      "Ny transaksjon",
+                    ].includes(screen) && (
+                      <>
+                        {screen === "Kontroller kvittering" && (
+                          <View style={s.block}>
+                            <T color={coral}>
+                              {draft.source === "Serie"
+                                ? "Kategoriforslag · " + draft.category
+                                : draft.source +
+                                  " · " +
+                                  draft.confidence +
+                                  " % sikker · Demo"}
+                            </T>
+                            <T bold>Koble til transaksjon</T>
+                            {chips(options, match, link)}
+                            <T size={13} color={gray}>
+                              {match === options[0]
+                                ? "Oppretter en ny post når du godkjenner."
+                                : "Valgt post erstattes med opplysningene under."}
+                            </T>
+                          </View>
+                        )}
+                        <Editor
+                          entry={draft}
+                          names={names}
+                          photo={photo}
+                          canScan={screen !== "Kontroller kvittering"}
+                          save={commit}
+                          remove={
+                            screen === "Ny transaksjon"
+                              ? undefined
+                              : () => commit()
+                          }
+                        />
+                      </>
+                    )}
+                  {screen === "Varsler" && (
+                    <View style={s.block}>
+                      {nav(
+                        checks.length + " kvitteringer venter",
+                        "Kvitteringer",
+                        ReceiptText,
+                      )}
+                      {nav(
+                        "Månedsoversikt",
+                        "Innsikt",
+                        CalendarDays,
+                        money(monthly.spent) + " brukt denne måneden",
+                      )}
+                      {!db.read && (
+                        <Action
+                          title="Merk som lest"
+                          on={() => update({ ...db, read: true })}
+                        />
+                      )}
+                    </View>
+                  )}
+                  {screen === "Kontoer" && (
+                    <View style={s.block}>
+                      {[
+                        "Alle kontoer",
+                        ...new Set([
+                          ...accounts,
+                          ...entries.map((e) => e.account),
+                        ]),
+                      ].map((n) => (
+                        <Button
+                          key={n}
+                          on={() => {
+                            setAccount(n);
+                            select(all);
+                            send("");
+                            go("Oversikt");
+                          }}
+                        >
+                          <View
+                            style={[s.row, s.line, { paddingVertical: 18 }]}
+                          >
+                            <Wallet color={coral} />
+                            <T style={s.grow}>{n}</T>
+                            <T bold>
+                              {signed(
+                                stats(
+                                  entries.filter(
+                                    (e) =>
+                                      n === "Alle kontoer" || e.account === n,
+                                  ),
+                                ).spent,
+                              )}
+                            </T>
+                            {account === n && <Check color={coral} />}
+                          </View>
+                        </Button>
+                      ))}
+                    </View>
+                  )}
+                  {screen === "Mapper" && (
+                    <View style={s.block}>
+                      <T bold size={20}>
+                        Min startvisning
+                      </T>
+                      <T color={gray} size={14}>
+                        Velg hva som åpnes for {displayName}. Du kan fortsatt
+                        bytte eiendom fra Oversikt.
+                      </T>
+                      <Options
+                        values={[all, ...names]}
+                        current={initialHome(db, user)}
+                        set={(n) =>
+                          update({
+                            ...db,
+                            defaults: { ...db.defaults, [user]: n },
+                          })
+                        }
+                      />
+                      <View style={s.between}>
+                        <T bold size={20}>
+                          Mine eiendommer
+                        </T>
+                        <Button on={createHouse}>
+                          <View
+                            style={[
+                              s.row,
+                              {
+                                padding: 12,
+                                backgroundColor: pale,
+                                borderRadius: 24,
+                                gap: 5,
+                              },
+                            ]}
+                          >
+                            <Plus size={17} color={white} />
+                            <T bold size={14}>
+                              Ny eiendom
+                            </T>
+                          </View>
+                        </Button>
+                      </View>
+                      {[all, ...names].map((n, i) => {
+                        const group = entries.filter(
+                          (e) => n === all || e.folder === n,
+                        );
+                        return (
+                          <Button key={n} on={() => choose(n)}>
+                            <View
+                              style={[s.row, s.line, { paddingBottom: 14 }]}
+                            >
+                              <View
+                                style={{
+                                  width: 92,
+                                  height: 76,
+                                  borderRadius: 15,
+                                  overflow: "hidden",
+                                }}
+                              >
+                                {i === 0 ? (
+                                  <View
+                                    style={[
+                                      s.center,
+                                      { flex: 1, backgroundColor: "#16336b" },
+                                    ]}
+                                  >
+                                    <House color={white} />
+                                  </View>
+                                ) : (
+                                  <HouseImage
+                                    index={
+                                      folders.includes(n)
+                                        ? folders.indexOf(n)
+                                        : 3
+                                    }
+                                  />
+                                )}
+                              </View>
+                              <View style={s.grow}>
+                                <T bold>{n}</T>
+                                {i > 0 && (
+                                  <T size={12} color={blue}>
+                                    {members(db, n).length === 1
+                                      ? "Privat"
+                                      : members(db, n).join(" · ")}
+                                  </T>
+                                )}
+                                <T color={gray} size={13}>
+                                  {money(stats(group).spent)} brukt
+                                </T>
+                                <T size={12} color={gray}>
+                                  {Array.from(
+                                    new Set(
+                                      group
+                                        .map((e) => e.project)
+                                        .filter(Boolean),
+                                    ),
+                                  ).join(", ") || group.length + " poster"}
+                                </T>
+                              </View>
+                              {folder === n && <Check color={coral} />}
+                            </View>
+                          </Button>
+                        );
+                      })}
+                    </View>
+                  )}
+                  {screen === "Ny eiendom" && (
+                    <View style={s.block}>
+                      <Field
+                        name="Navn på eiendommen"
+                        value={name}
+                        onChangeText={rename}
+                        maxLength={40}
+                      />
+                      <T bold size={19}>
+                        Hvem deler du huset med?
+                      </T>
+                      <T color={gray} size={14}>
+                        Velg én eller flere demobrukere. Dere ser de samme
+                        kjøpene og kvitteringene på denne enheten. Ingen
+                        invitasjon sendes.
+                      </T>
+                      {people
+                        .filter((p) => p !== user)
+                        .map((person) => (
+                          <Button
+                            key={person}
+                            label={person}
+                            selected={share.includes(person)}
+                            on={() =>
+                              setShare(
+                                share.includes(person)
+                                  ? share.filter((x) => x !== person)
+                                  : [...share, person],
+                              )
+                            }
+                          >
+                            <View
+                              style={[
+                                s.row,
+                                {
+                                  padding: 14,
+                                  borderRadius: 20,
+                                  backgroundColor: pale,
+                                },
+                              ]}
+                            >
+                              <View
+                                style={[
+                                  s.center,
+                                  {
+                                    width: 36,
+                                    height: 36,
+                                    backgroundColor: "#315aa6",
+                                    borderRadius: 20,
+                                  },
+                                ]}
+                              >
+                                <T color={white} bold>
+                                  {person[0]}
+                                </T>
+                              </View>
+                              <T bold style={s.grow}>
+                                {person}
+                              </T>
+                              <View
+                                style={[
+                                  s.center,
+                                  {
+                                    width: 24,
+                                    height: 24,
+                                    borderRadius: 12,
+                                    borderWidth: 1,
+                                    borderColor: gray,
+                                    backgroundColor: share.includes(person)
+                                      ? "#2165ee"
+                                      : "transparent",
+                                  },
+                                ]}
+                              >
+                                {share.includes(person) && (
+                                  <Check size={17} color={white} />
+                                )}
+                              </View>
+                            </View>
+                          </Button>
+                        ))}
+                      <Button
+                        selected={asDefault}
+                        on={() => setAsDefault(!asDefault)}
+                      >
+                        <View style={[s.row, { minHeight: 48 }]}>
+                          <View
+                            style={[
+                              s.center,
+                              {
+                                width: 24,
+                                height: 24,
+                                borderRadius: 7,
+                                borderWidth: 1,
+                                borderColor: gray,
+                              },
+                            ]}
+                          >
+                            {asDefault && <Check color={white} size={18} />}
+                          </View>
+                          <T>Bruk som min startvisning</T>
+                        </View>
+                      </Button>
+                      {invalid ? (
+                        <T color={gray}>
+                          {name.trim()
+                            ? "Velg et annet navn."
+                            : "Gi eiendommen et navn."}
+                        </T>
+                      ) : (
+                        <Action
+                          title={
+                            share.length
+                              ? "Opprett delt eiendom"
+                              : "Opprett privat eiendom"
+                          }
+                          on={() => {
+                            const n = name.trim();
+                            update({
+                              ...db,
+                              names: [...db.names, n],
+                              shared: [
+                                ...db.shared,
+                                { name: n, members: [user, ...share] },
+                              ],
+                              defaults: asDefault
+                                ? { ...db.defaults, [user]: n }
+                                : db.defaults,
+                            });
+                            choose(n);
+                          }}
+                        />
+                      )}
+                    </View>
+                  )}
+                  {screen === "Abonnementer" && (
+                    <Subscriptions
+                      pull={pull}
+                      refreshError={refreshError}
+                      top={topPad}
+                      profile={desktop ? <View /> : profile}
+                      key={planPage}
+                      data={db.plans}
+                      save={(plans) => update({ ...db, plans })}
+                      entries={entries}
+                      open={open}
+                      editing={setEditingPlan}
+                      note={db.planNote || ""}
+                      write={(planNote) =>
+                        update((prev) => ({ ...prev, planNote }))
+                      }
+                      startNew={adding}
+                      plusOrigin={plusOrigin.current}
+                      jump={() =>
+                        scroll.current?.scrollTo({ y: 0, animated: false })
+                      }
+                      done={() => {
+                        addPlan(false);
+                        if (Platform.OS !== "ios")
+                          scroll.current?.scrollTo({ y: 0, animated: false });
+                      }}
+                    />
+                  )}
+                  {screen === "Innsikt" && (
+                    <View style={s.block}>
+                      {chips(
+                        ["Denne måneden", "7 dager", "Hele perioden"],
+                        period,
+                        range,
+                      )}
+                      <LinearGradient
+                        colors={["#073795", "#1467e3"]}
+                        style={{ borderRadius: 24, padding: 21, gap: 6 }}
+                      >
+                        <T color={white}>Utgifter</T>
+                        <T bold color={white} size={32}>
+                          {money(report.spent)}
+                        </T>
+                        <T color={white}>{periodList.length} kjøp</T>
+                      </LinearGradient>
+                      <T bold size={20}>
+                        Forbruk per kategori
+                      </T>
+                      {!report.spent && <T>Ingen utgifter i perioden.</T>}
+                      {categories
+
+                        .map((c) => ({
+                          c,
+                          value: sum(
+                            periodList.filter((e) => e.category === c),
+                          ),
+                        }))
+                        .sort((a, b) => b.value - a.value)
+                        .map(
+                          ({ c, value }) =>
+                            value > 0 && (
+                              <View key={c} style={{ gap: 7 }}>
+                                <View style={s.between}>
+                                  <T>{c}</T>
+                                  <T bold>{money(value)}</T>
+                                </View>
+                                <View
+                                  style={{
+                                    backgroundColor: pale,
+                                    borderRadius: 5,
+                                  }}
+                                >
+                                  <View
+                                    style={{
+                                      width: `${(100 * value) / report.spent}%`,
+                                      height: 8,
+                                      borderRadius: 6,
+                                      backgroundColor: blue,
+                                    }}
+                                  />
+                                </View>
+                              </View>
+                            ),
+                        )}
+                      <T bold size={20}>
+                        Månedshistorikk
+                      </T>
+                      {Array.from(
+                        new Set(list.map((e) => e.date.slice(0, 7))),
+                      ).map((m) => (
+                        <View key={m} style={s.between}>
+                          <T>
+                            {month(m)} {m.slice(0, 4)}
+                          </T>
+                          <T>
+                            {money(
+                              stats(list.filter((e) => e.date.startsWith(m)))
+                                .spent,
+                            )}
+                          </T>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                  {screen === "Glimt" && (
+                    <View style={s.block}>
+                      {toolsOpen && serverMode ? (
+                        <LabSearch
+                          initialQuery=""
+                          key={JSON.stringify([folder, account])}
+                          request={requestFinance}
+                          entries={list} open={open}
+                          folder={folder}
+                          account={account}
+                          info={labInfo}
+                          input={searchInput}
+                        />
+                      ) : (
+                        <>
+                          <Ask
+                            focus={setKeyboardVisible}
+                            input={searchInput}
+                            question={question}
+                            change={changeSearch}
+                            glimt={() => submitGlimt(question)}
+                            answered={deep && !!sent}
+                          />
+                          {deep && !!sent && (
+                            <View
+                              style={{
+                                gap: 10,
+                                backgroundColor: light ? "#eeeaff" : "#29253c",
+                                padding: 16,
+                                borderRadius: 23,
+                              }}
+                            >
+                              <View style={s.row}>
+                                <GlimtMerke />
+                                <T bold size={14}>
+                                  {serverMode || connected
+                                    ? "Glimt · Bilag"
+                                    : "Glimt · Lokal demo"}
+                                </T>
+                              </View>
+                              {response.visit && (serverMode || !connected) ? (
+                                <Button label="Åpne transaksjon" on={() => open(response.visit!)}>
+                                  <View style={{ gap: 12 }}>
+                                    <T size={16}>{response.explanation}</T>
+                                    <View style={s.between}>
+                                      <T bold>Åpne transaksjon</T>
+                                      <ChevronRight color={ink} size={18} />
+                                    </View>
+                                  </View>
+                                </Button>
+                              ) : serverMode ? (
+                                <LabSearch
+                                  inline
+                                  initialQuery={sent}
+                                  key={JSON.stringify([
+                                    folder,
+                                    account,
+                                    attempt,
+                                    sent,
+                                  ])}
+                                  request={requestFinance}
+                                  entries={list} open={open}
+                                  folder={folder}
+                                  account={account}
+                                  info={labInfo}
+                                  input={searchInput}
+                                />
+                              ) : connected ? (
+                                <T>{remote || "Glimt søker …"}</T>
+                              ) : (
+                                <T size={16}>
+                                  {response.explanation ||
+                                    (response.hits.length
+                                      ? response.title +
+                                        " er " +
+                                        money(response.value) +
+                                        "."
+                                      : "Jeg fant ingen kjøp som passer.")}
+                                </T>
+                              )}
+                            </View>
+                          )}
+                          {sent ? (response.visit && (serverMode || !connected)) ||
+                            (deep && serverMode && !response.hits.length) ? null : (
+                            <>
+                              <View style={s.between}>
+                                <T bold style={s.grow}>
+                                  {response.title} · {response.hits.length}{" "}
+                                  treff
+                                </T>
+                                <Button
+                                  on={() => {
+                                    changeSearch("");
+                                  }}
+                                >
+                                  <T color={coral}>Nullstill</T>
+                                </Button>
+                              </View>
+                              {response.hits.length ? (
+                                <T bold size={34} color={ink}>
+                                  {money(response.value)}
+                                </T>
+                              ) : (
+                                <T color={gray}>
+                                  Ingen treff. Prøv et annet søkeord eller velg
+                                  en annen eiendom.
+                                </T>
+                              )}
+                              {response.hits.map((e) => (
+                                <TransactionRow
+                                  entry={e}
+                                  key={e.id}
+                                  on={() =>
+                                    open(
+                                      [...entries, ...queue].find(
+                                        (x) => x.id === e.id,
+                                      )!,
+                                    )
+                                  }
+                                >
+                                  <View
+                                    style={[
+                                      s.row,
+                                      s.line,
+                                      { paddingBottom: 14 },
+                                    ]}
+                                  >
+                                    <Logo entry={e} />
+                                    <View style={s.grow}>
+                                      <T bold>{e.merchant}</T>
+                                      <T size={13} color={gray}>
+                                        {local(e.date)} · {e.folder}
+                                      </T>
+                                      <T size={13}>
+                                        {e.items.map((i) => i.name).join(", ")}
+                                      </T>
+                                    </View>
+                                    <T bold size={14}>
+                                      {money(total(e))}
+                                    </T>
+                                  </View>
+                                </TransactionRow>
+                              ))}
+                            </>
+                          ) : (
+                            <Discover
+                              list={list}
+                              questions={questions}
+                              openGlimt={submitGlimt}
+                              run={(v) => {
+                                Keyboard.dismiss();
+                                searchInput.current?.blur();
+                                setKeyboardVisible(false);
+                                changeSearch(v);
+                                scroll.current?.scrollTo({
+                                  y: 0,
+                                  animated: false,
+                                });
+                              }}
+                            />
+                          )}
+                        </>
+                      )}
+                    </View>
+                  )}
+                  {choosingOnPoster && (
+                    <Pressable
+                      accessibilityLabel="Lukk uten å endre eiendom"
+                      onPress={back}
+                      style={StyleSheet.absoluteFill}
+                    />
+                  )}
+                </Motion.View>
+              </Motion.ScrollView>
+              {Platform.OS === "ios" && canRefresh && (
+                <View
+                  pointerEvents="none"
+                  style={{
+                    position: "absolute",
+                    top: topPad + 6,
+                    left: 0,
+                    right: 0,
+                    alignItems: "center",
+                  }}
+                >
+                  <Motion.View
+                    accessible={false}
+                    style={[
+                      {
+                        width: 36,
+                        height: 36,
+                        backgroundColor: "#121a28bf",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        borderRadius: 18,
+                      },
+                      refreshing ? { opacity: 1 } : indicatorStyle,
+                    ]}
+                  >
+                    {refreshing ? (
+                      <ActivityIndicator color="#fff" />
+                    ) : (
+                      <Motion.View style={releaseStyle}>
+                        <T color="#fff" size={21}>
+                          ↓
+                        </T>
+                      </Motion.View>
+                    )}
+                  </Motion.View>
+                </View>
+              )}
+            </Motion.View>
+            </SwipeStack>
+            {searchPage && preview && (
+              <PreviewKeyboard
+                input={searchInput}
+                visible={keyboardVisible}
+                value={question}
+                change={changeSearch}
+                submit={() => {
+                  searchInput.current?.blur();
+                  setKeyboardVisible(false);
+                }}
+              />
+            )}
+            {!desktop &&
+              !(searchPage && (wide || keyboardVisible)) &&
+              !(
+                subscription &&
+                (adding || editingPlan) &&
+                Platform.OS !== "ios"
+              ) &&
+              (root ||
+                [
+                  "Detaljer",
+                  "Kvitteringer",
+                  "Innsikt",
+                  "Finn",
+                  "Mapper",
+                  "Abonnementer",
+                ].includes(screen)) && (
+                <>
+                  {!wide && !liquid && (
+                    <LinearGradient
+                      pointerEvents="none"
+                      colors={
+                        home
+                          ? [bg + "00", light ? bg + "bb" : glows[glow] + "dd"]
+                          : [bg + "00", bg + "fa"]
+                      }
+                      style={{
+                        position: "absolute",
+                        bottom: 0,
+                        left: 0,
+                        right: 0,
+                        height: searchPage ? 92 : 105,
+                      }}
+                    />
+                  )}
+                  <View
+                    pointerEvents="box-none"
+                    style={{
+                      position: "absolute",
+                      left: wide ? undefined : liquid ? 0 : 15,
+                      right: wide ? 25 : 15,
+                      bottom: liquid && !wide ? 0 : Math.max(24, bottom),
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: liquid ? 0 : 10,
+                    }}
+                  >
+                    {!wide &&
+                      (liquid ? (
+                        <AppleTabs
+                          style={{ flex: 1, height: 70 + bottom }}
+                          dark={!light}
+                          current={Math.max(0, tabs.indexOf(path[0]))}
+                          onPick={(e) => selectTab(tabs[e.nativeEvent.index])}
+                        />
+                      ) : (
+                        <View
+                          style={{
+                            flex: 1,
+                            borderRadius: 40,
+                            boxShadow: "0px 6px 24px rgba(16,40,88,0.18)",
+                          }}
+                        >
+                          <View
+                            style={[
+                              s.row,
+                              {
+                                padding: 5,
+                                borderRadius: 40,
+                                overflow: "hidden",
+                                gap: 0,
+                              },
+                            ]}
+                          >
+                            <Frost />
+                            {tabs.map((t, i) => {
+                              const Icon = [House, ReceiptText, Search, Repeat][
+                                i
+                              ];
+                              const active = t === path[0];
+                              const label =
+                                t === "Glimt"
+                                  ? "Søk"
+                                  : t === "Abonnementer"
+                                    ? "Avtaler"
+                                    : t;
+                              const color = liquid
+                                ? active
+                                  ? light
+                                    ? blue
+                                    : "#8ac3ff"
+                                  : ink
+                                : active
+                                  ? light
+                                    ? blue
+                                    : "#111114"
+                                  : ink;
+                              return (
+                                <Button
+                                  key={t}
+                                  label={label}
+                                  selected={active}
+                                  style={
+                                    android && active ? { flex: 2.55 } : s.grow
+                                  }
+                                  on={() => selectTab(t)}
+                                >
+                                  <View
+                                    style={[
+                                      s.center,
+                                      {
+                                        flexDirection: android
+                                          ? "row"
+                                          : "column",
+                                        gap: android ? 6 : 3,
+                                        height: 54,
+                                        borderRadius: 28,
+                                        backgroundColor: active
+                                          ? liquid
+                                            ? light
+                                              ? "#00000012"
+                                              : "#ffffff20"
+                                            : white
+                                          : "transparent",
+                                      },
+                                    ]}
+                                  >
+                                    <Icon
+                                      color={color}
+                                      size={t === "Glimt" ? 23 : 21}
+                                    />
+                                    {(!android || active) && (
+                                      <T
+                                        one
+                                        size={android ? (small ? 10 : 12) : 11}
+                                        bold
+                                        color={color}
+                                        style={{ maxWidth: "100%" }}
+                                      >
+                                        {label}
+                                      </T>
+                                    )}
+                                  </View>
+                                </Button>
+                              );
+                            })}
+                          </View>
+                        </View>
+                      ))}
+                    {liquid ? (
+                      <View ref={plusRef} collapsable={false}>
+                        {" "}
+                        <AppleButton
+                          dark={!light}
+                          size={62}
+                          symbol={
+                            subscription || screen === "Poster"
+                              ? "plus"
+                              : "viewfinder"
+                          }
+                          tone={
+                            subscription ? "lime" : weekPage ? "poster" : "red"
+                          }
+                          label={
+                            subscription
+                              ? adding
+                                ? "Lukk abonnement"
+                                : "Legg til abonnement"
+                              : screen === "Poster"
+                                ? "Ny transaksjon"
+                                : "Skann"
+                          }
+                          on={
+                            subscription
+                              ? openAddPlan
+                              : screen === "Poster"
+                                ? () => manual()
+                                : scan
+                          }
+                          long={
+                            subscription || screen === "Poster"
+                              ? undefined
+                              : () => go("Skann")
+                          }
+                        />
+                      </View>
+                    ) : (
+                      <Button
+                        label={
+                          subscription
+                            ? adding
+                              ? "Lukk abonnement"
+                              : "Legg til abonnement"
+                            : screen === "Poster"
+                              ? "Ny transaksjon"
+                              : "Skann"
+                        }
+                        on={
+                          subscription
+                            ? openAddPlan
+                            : screen === "Poster"
+                              ? () => manual()
+                              : scan
+                        }
+                        long={
+                          subscription || screen === "Poster"
+                            ? undefined
+                            : () => go("Skann")
+                        }
+                        style={{
+                          borderRadius: android ? 20 : 32,
+                          boxShadow: weekPage
+                            ? "0px 4px 14px rgba(28,16,45,0.16)"
+                            : subscription
+                              ? "0px 5px 16px rgba(180,230,80,0.18)"
+                              : "0px 5px 16px rgba(195,43,32,0.24)",
+                        }}
+                      >
+                        <View
+                          style={[
+                            s.center,
+                            {
+                              width: 64,
+                              height: 64,
+                              borderRadius: android ? 20 : 32,
+                              backgroundColor: liquid
+                                ? "transparent"
+                                : subscription
+                                  ? "#d5fa80"
+                                  : weekPage
+                                    ? ink
+                                    : red,
+                              borderWidth: android || liquid ? 0 : 1,
+                              borderColor: "#ffffff50",
+                            },
+                          ]}
+                        >
+                          {liquid && (
+                            <Frost tint={subscription ? "#d5fa80" : red} />
+                          )}
+                          {subscription ? (
+                            <Plus
+                              color="#141518"
+                              size={32}
+                              style={{
+                                transform: [
+                                  { rotate: adding ? "45deg" : "0deg" },
+                                ],
+                              }}
+                            />
+                          ) : screen === "Poster" ? (
+                            <Plus color={light ? white : bg} size={32} />
+                          ) : (
+                            <ScanLine color={white} size={28} />
+                          )}
+                        </View>
+                      </Button>
+                    )}
+                  </View>
+                </>
+              )}
+          </View>
+          <Modal
+            visible={profileOpen}
+            presentationStyle={
+              Platform.OS === "ios" ? "pageSheet" : "overFullScreen"
+            }
+            transparent={Platform.OS !== "ios"}
+            onDismiss={closeProfile}
+            allowSwipeDismissal={Platform.OS === "ios"}
+            animationType="slide"
+            onRequestClose={closeProfile}
+          >
+            <View style={{ flex: 1, backgroundColor: "#000b" }}>
+              <Pressable
+                accessibilityLabel="Lukk profil"
+                onPress={closeProfile}
+                style={{ height: Platform.OS === "ios" ? 0 : topPad + 9 }}
+              />
+              <View
+                style={{
+                  flex: 1,
+                  backgroundColor: light ? "#edf0f6" : "#28292c",
+                  width: "100%",
+                  maxWidth: 510,
+                  alignSelf: "center",
+                  borderTopLeftRadius: Platform.OS === "ios" ? 0 : 36,
+                  borderTopRightRadius: Platform.OS === "ios" ? 0 : 36,
+                }}
+              >
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    paddingHorizontal: 16,
+                    paddingVertical: 10,
+                  }}
+                >
+                  <T size={21} bold>
+                    Innstillinger
+                  </T>
+                  {liquid ? (
+                    <AppleButton
+                      title="Ferdig"
+                      width={86}
+                      dark={!light}
+                      on={closeProfile}
+                    />
+                  ) : (
+                    <Button label="Ferdig" on={closeProfile}>
+                      <View
+                        style={[
+                          s.center,
+                          {
+                            height: 44,
+                            paddingHorizontal: 19,
+                            borderRadius: 24,
+                            overflow: "hidden",
+                          },
+                          !android &&
+                            !liquid && {
+                              borderWidth: 1,
+                              borderColor: "#ffffff44",
+                              borderTopColor: "#ffffff80",
+                            },
+                        ]}
+                      >
+                        {!android && (
+                          <>
+                            <Frost radius={22} />
+                            {!liquid && (
+                              <LinearGradient
+                                pointerEvents="none"
+                                colors={["#ffffff27", "#ffffff06", "#ffffff13"]}
+                                style={StyleSheet.absoluteFill}
+                              />
+                            )}
+                          </>
+                        )}
+                        <T
+                          color={light ? blue : android ? "#adcbff" : white}
+                          bold
+                          size={16}
+                        >
+                          Ferdig
+                        </T>
+                      </View>
+                    </Button>
+                  )}
+                </View>
+                <ScrollView
+                  keyboardShouldPersistTaps="handled"
+                  automaticallyAdjustKeyboardInsets
+                  showsVerticalScrollIndicator={false}
+                  contentContainerStyle={{
+                    gap: 12,
+                    paddingHorizontal: 16,
+                    paddingBottom: bottom + 32,
+                  }}
+                >
+                  <View style={panel}>
+                    <Button on={() => expandProfile(!expanded)}>
+                      <View style={[s.row, { minHeight: 62 }]}>
+                        {avatar(58)}
+                        <View style={s.grow}>
+                          <T bold size={20}>
+                            {displayName}
+                          </T>
+                          <T size={14} one>
+                            {serverMode
+                              ? "Skjold Finans"
+                              : user.toLowerCase() + "@example.com"}
+                          </T>
+                        </View>
+                        <View
+                          style={[
+                            s.center,
+                            {
+                              height: 42,
+                              width: 33,
+                              borderRadius: 18,
+                              backgroundColor: pale,
+                            },
+                          ]}
+                        >
+                          {expanded ? (
+                            <ChevronUp size={18} color={ink} />
+                          ) : (
+                            <ChevronDown size={18} color={ink} />
+                          )}
+                        </View>
+                      </View>
+                    </Button>
+                    {expanded && serverMode && (
+                      <T size={14} color={gray}>
+                        {serverRows.length} kjøp fra serveren. Koble fra for å
+                        bytte demobruker.
+                      </T>
+                    )}
+                    {expanded && !serverMode && !refreshing && (
+                      <View style={{ gap: 8, paddingVertical: 12 }}>
+                        <T color={gray} size={14}>
+                          {available.length > 1
+                            ? "Bytt demobruker"
+                            : "Opprett en delt eiendom for å prøve flere brukere."}
+                        </T>
+                        {available
+                          .filter((p) => p !== user)
+                          .map((p) => (
+                            <Button key={p} on={() => switchUser(p)}>
+                              <View style={[s.row, { minHeight: 44 }]}>
+                                <T bold>Bytt til {p}</T>
+                                <ChevronRight size={18} color={gray} />
+                              </View>
+                            </Button>
+                          ))}
+                        <Button on={() => go("Velkommen")}>
+                          <T color={blue}>Vis velkomstsiden</T>
+                        </Button>
+                      </View>
+                    )}
+                    <Button on={() => expandProfile(!expanded)}>
+                      <View
+                        style={[
+                          s.center,
+                          s.row,
+                          {
+                            marginTop: 12,
+                            backgroundColor: pale,
+                            borderRadius: 28,
+                            height: 46,
+                          },
+                        ]}
+                      >
+                        <FinanceIcon size={23} />
+                        <T bold size={15}>
+                          {expanded
+                            ? "Skjul kontodetaljer"
+                            : "Administrer konto"}
+                        </T>
+                      </View>
+                    </Button>
+                  </View>
+                  {canConnect && (
+                    <View style={[panel, { gap: 10 }]}>
+                      <FinanceLogin
+                        request={requestFinance}
+                        busy={refreshing}
+                        connected={serverMode}
+                        error={refreshError}
+                        run={(credentials) =>
+                          sync(credentials ? "login" : "logout", credentials)
+                        }
+                      />
+                    </View>
+                  )}
+                  <View style={[panel, { gap: 12 }]}>
+                    <T bold>Utseende</T>
+                    <Options
+                      values={["Lys", "Mørk", "Følg systemet"]}
+                      current={
+                        appearance === "system"
+                          ? "Følg systemet"
+                          : light
+                            ? "Lys"
+                            : "Mørk"
+                      }
+                      set={(v) =>
+                        update((prev) => ({
+                          ...prev,
+                          themes: {
+                            ...prev.themes,
+                            [user]:
+                              v === "Følg systemet" ? "system" : v === "Lys",
+                          },
+                        }))
+                      }
+                    />
+                    {nav(
+                      "Min startvisning",
+                      "Mapper",
+                      House,
+                      initialHome(db, user),
+                    )}
+                    <T bold>Glød på oversikten</T>
+                    <View style={s.row}>
+                      {(Object.keys(glows) as Array<keyof typeof glows>).map(
+                        (k, i) => (
+                          <Button
+                            key={k}
+                            style={s.grow}
+                            selected={glow === k}
+                            on={() => {
+                              changeGlow(k);
+                              closeProfile();
+                            }}
+                          >
+                            <View
+                              style={[
+                                s.center,
+                                {
+                                  borderWidth: 2,
+                                  borderColor:
+                                    glow === k ? white : "transparent",
+                                  backgroundColor: glows[k],
+                                  borderRadius: 22,
+                                  height: 44,
+                                },
+                              ]}
+                            >
+                              <T color={white} bold size={14}>
+                                {["Rød", "Blå", "Grønn"][i]}
+                              </T>
+                            </View>
+                          </Button>
+                        ),
+                      )}
+                    </View>
+                  </View>
+                  <View style={[panel, s.row]}>
+                    <Smartphone size={23} color={ink} />
+                    <View style={s.grow}>
+                      <T bold size={15}>
+                        På denne enheten
+                      </T>
+                      <T color={gray} size={14}>
+                        {entries.length} kjøp ·{" "}
+                        {serverMode
+                          ? "Skjold Finans og lokale kjøp"
+                          : "Lagret lokalt"}
+                      </T>
+                    </View>
+                  </View>
+                  <View style={[panel, { paddingVertical: 2 }]}>
+                    {nav(
+                      "Varsler",
+                      "Varsler",
+                      Bell,
+                      db.read
+                        ? "Lest"
+                        : checks.length + " kvitteringer til gjennomgang",
+                    )}
+                    {nav("Innsikt", "Innsikt", ChartNoAxesColumn)}
+                    {nav("Finn", "Finn", ShoppingBag)}
+                  </View>
+                  <View style={[panel, { paddingVertical: 2 }]}>
+                    {nav("Eiendommer og mapper", "Mapper", FolderClosed)}
+                    {nav("Kontoer", "Kontoer", Wallet)}
+                    {nav("Vis velkomstsiden", "Velkommen", Settings)}
+                  </View>
+                </ScrollView>
+              </View>
+            </View>
+          </Modal>
+          <Modal
+            transparent
+            visible={scanning}
+            animationType="fade"
+            onRequestClose={() => !processingBatch && showScan(false)}
+          >
+            <View
+              style={{
+                flex: 1,
+                justifyContent: "flex-end",
+                backgroundColor: "#04153066",
+              }}
+            >
+              <Pressable
+                style={StyleSheet.absoluteFill}
+                accessibilityLabel="Lukk"
+                onPress={() => !processingBatch && showScan(false)}
+              />
+              <View
+                style={{
+                  width: "100%",
+                  maxWidth: 490,
+                  alignSelf: "center",
+                  backgroundColor: bg,
+                  padding: 22,
+                  paddingBottom: Math.max(38, bottom + 12),
+                  borderTopLeftRadius: 32,
+                  borderTopRightRadius: 32,
+                  maxHeight: "90%",
+                }}
+              >
+                <View style={[s.between, { gap: 8 }]}>
+                  <T bold size={22} style={s.grow}>
+                    Legg til kvittering
+                  </T>
+                  <Button
+                    label="Lukk meny"
+                    disabled={processingBatch}
+                    on={() => showScan(false)}
+                  >
+                    <View style={[s.center, { width: 44, height: 44, borderRadius: 22, backgroundColor: pale }]}>
+                      <X size={23} color={ink} />
+                    </View>
+                  </Button>
+                </View>
+                <ScrollView style={{ flexShrink: 1 }}>
+                  {scanning && (
+                    <Scan
+                      review={review}
+                      processing={setProcessingBatch}
+                      scope={{
+                        folder: target,
+                        account:
+                          account === "Alle kontoer" ? accounts[0] : account,
+                      }}
+                      batch={
+                        screen === "Detaljer"
+                          ? undefined
+                          : (rows) => {
+                              update((current) => ({
+                                ...current,
+                                queue: [...rows, ...current.queue],
+                              }));
+                              setProcessingBatch(false);
+                              showScan(false);
+                              if (screen !== "Kvitteringer") go("Kvitteringer");
+                            }
+                      }
+                    />
+                  )}
+                </ScrollView>
+              </View>
+            </View>
+          </Modal>
+        </KeyboardAvoidingView>
+      </View>
+    </FinanceTheme>
+  );
+  function manual(uri?: string) {
+    image(uri);
+    edit({
+      ...sample(target),
+      receipt: false,
+      confidence: undefined,
+      source: undefined,
+      account: account === "Alle kontoer" ? accounts[0] : account,
+      merchant: "",
+      location: "",
+      project: "",
+      category: "Annet",
+      items: [{ name: "Kjøp", price: 0 }],
+    });
+    go("Ny transaksjon");
+  }
+}

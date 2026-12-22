@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {"modules": ["FinansControlsModule"]},
+  "android": {"modules": ["com.skjold.finans.controls.FinansControlsModule"]}
+}

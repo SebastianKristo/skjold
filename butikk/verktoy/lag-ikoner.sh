@@ -29,6 +29,7 @@ presentasjon  kontor/app/assets/presentasjon/icon.png
 skriv         skriv/apps/mobile/assets/icon-only.png
 notat         notat/assets/icon-only.png
 bifrost       nettleser/merke/ikon-android-1024.png
+finans        finans-app/icons/light.png
 skjoldlab     lab/public/icons/app-icon-512.png
 kalender      lab/apps/ios/Kalender/Resources/KalAssets.xcassets/AppIcon.appiconset/icon-1024.png
 huske         lab/apps/ios/Huske/Resources/HuskeAssets.xcassets/AppIcon.appiconset/icon-1024.png

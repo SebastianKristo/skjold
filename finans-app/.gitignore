@@ -1,0 +1,15 @@
+node_modules/
+.expo/
+dist/
+public/ocr/
+/ios/build/
+/ios/Pods/
+/ios/*.xcworkspace/
+/ios/*.xcodeproj/project.xcworkspace/
+/ios/.xcode.env.local
+xcuserdata/
+.env*
+previews/
+/android/
+.DS_Store
+/modules/finans-controls/android/build/

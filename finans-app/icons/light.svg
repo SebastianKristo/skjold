@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="sky" x2=".5" y2="1"><stop stop-color="#fdfbf4"/><stop offset="1" stop-color="#f1e7de"/></linearGradient>
+<linearGradient id="leather" x2=".15" y2="1"><stop stop-color="#ffab86"/><stop offset=".28" stop-color="#fa7558"/><stop offset="1" stop-color="#c33731"/></linearGradient>
+<linearGradient id="edge" x2="0" y2="1"><stop stop-color="#ffa38a"/><stop offset="1" stop-color="#a83431"/></linearGradient>
+</defs>
+<rect width="1024" height="1024" fill="url(#sky)"/>
+<g transform="">
+<path d="M168 442Q168 381 232 359L655 199Q717 179 717 247V591H168Z" fill="url(#edge)"/>
+<rect x="233" y="292" width="516" height="245" rx="41" transform="rotate(-13 491 414)" fill="#f4c260"/>
+<rect x="262" y="325" width="530" height="240" rx="42" transform="rotate(-6 527 445)" fill="#61b9ae"/>
+<rect x="168" y="378" width="681" height="426" rx="87" fill="url(#leather)"/>
+<path d="M866 516H699a75 75 0 0 0 0 150H866Z" fill="#822a29"/>
+<path d="M849 506H698a75 75 0 0 0 0 150H849q27 0 27-27v-96q0-27-27-27Z" fill="#45212a"/>
+<circle cx="704" cy="581" r="29" fill="#ffce81"/></g></svg>

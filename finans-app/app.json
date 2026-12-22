@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "Skjold Finans",
+    "slug": "glimt",
+    "scheme": "com.skjold.finans",
+    "version": "1.0.0",
+    "icon": "./icons/light.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.skjold.finans",
+      "icon": {
+        "light": "./icons/light.png",
+        "dark": "./icons/dark.png",
+        "tinted": "./icons/tinted.png"
+      }
+    },
+    "android": {
+      "package": "com.skjold.finans",
+      "allowBackup": false,
+      "permissions": ["android.permission.CAMERA"],
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
+      "adaptiveIcon": {
+        "foregroundImage": "./icons/foreground.png",
+        "backgroundColor": "#19171c",
+        "monochromeImage": "./icons/mono.png"
+      }
+    },
+    "plugins": [
+      "expo-font",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Ta bilde av en kvittering.",
+          "photosPermission": "Velg et bilde av en kvittering.",
+          "microphonePermission": false
+        }
+      ]
+    ],
+    "web": {
+      "favicon": "./icons/light.png"
+    }
+  }
+}

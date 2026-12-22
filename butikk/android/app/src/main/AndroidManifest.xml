@@ -27,6 +27,7 @@
         <package android:name="no.kristo.skjold.skriv" />
         <package android:name="no.kristo.skjold.notat" />
         <package android:name="no.kristo.skjold.nettleser" />
+        <package android:name="com.skjold.finans" />
         <package android:name="no.kristo.finanshub" />
         <package android:name="no.kristo.kalender" />
         <package android:name="no.kristo.skjold.huske" />
