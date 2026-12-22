@@ -1,3 +1,4 @@
+import { useToppfeltAktiv } from '../../../src/toppfelt';
 import { ProfilKnapp } from '../../../src/components/ProfilMeny';
 import { oppdateringsside } from '../../../src/core/oppdatering';
 import { Alert, Linking } from 'react-native';
@@ -18,8 +19,9 @@ import { colors, radius } from '../../../src/theme';
 /** Meg: kontoen med Skjold-ringen, planen, lagring per filtype og resten av sidene. */
 export default function Me() {
   useApiVersion();
+  const ipad = useToppfeltAktiv();
   const fold = useFoldLayout();
-  const wide = useSidebarLayout(); // sidepanelet eller sidestolpen vises (bred iPad, nettbrett og web)
+  const wide = useSidebarLayout(); // toppfeltet eller sidestolpen vises (bred iPad, nettbrett og web)
   const off = useOffline();
   const u = api.user;
   const home = useQuery(() => api.client.home(), []);
@@ -80,8 +82,8 @@ export default function Me() {
           {offlineSupported ? <Row icon="offline" title="Offline" subtitle={off.pins.length ? `${Object.keys(off.files).length} filer på enheten` : 'Ingenting lagret på enheten ennå'} onPress={() => router.push('/offline')} /> : null}
           <Row icon="project" title="Prosjekter" subtitle={projects.data ? `${projects.data.length} ${projects.data.length === 1 ? 'prosjekt' : 'prosjekter'}` : undefined} onPress={() => router.push('/prosjekter')} />
           <Row icon="activity" title="Aktivitet" onPress={() => router.push('/aktivitet')} />
-          {!wide ? <Row icon="star" title="Stjernemerket" onPress={() => router.push('/stjernemerket')} /> : null}
-          {!wide || fold ? <Row icon="tag" title="Etiketter" onPress={() => router.push('/etiketter')} /> : null}
+          {!wide || ipad ? <Row icon="star" title="Stjernemerket" onPress={() => router.push('/stjernemerket')} /> : null}
+          {!wide || fold || ipad ? <Row icon="tag" title="Etiketter" onPress={() => router.push('/etiketter')} /> : null}
           <Row icon="trash" title="Papirkurv" onPress={() => router.push('/papirkurv')} />
           <Row icon="lock" title="Godkjenn innlogging" subtitle={godkjennTekst} onPress={() => router.push('/godkjenn')} />
           <Row icon="settings" title="Oppdater Drive-serveren" subtitle="Bekreft i Skjoldlab" onPress={() => {

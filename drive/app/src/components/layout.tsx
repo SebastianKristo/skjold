@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react';
 import { Platform } from 'react-native';
 
 /**
- * iPad-oppsettet (som Filer-appen i iPadOS 26: sidepanel i glass som kan skjules, og toppfelt i flytende glass)
+ * iPad-oppsettet (flytende toppfelt som i Skjold Bilder)
  * gjelder bare iOS. Web og Android beholder sidestolpen på brede skjermer.
  * For skjermbilder kan web bygges med iPad-oppsettet: `EXPO_PUBLIC_IPAD_OPPSETT=1 npm run build:web` (som i Bilder).
  */
@@ -10,7 +10,7 @@ export const ipadOppsettMulig = Platform.OS === 'ios' || process.env.EXPO_PUBLIC
 
 /**
  * Sant der appen kan bruke systemets fanelinje (NativeTabs): iOS. På iPhone og i smalt vindu på iPad (Split View)
- * brukes den; på iPad i bred visning har appen sitt eget sidepanel, som Skjold Bilder, og da er `useNativeTabs()` usann.
+ * brukes den; på iPad i bred visning har appen sitt eget toppfelt, som Skjold Bilder, og da er `useNativeTabs()` usann.
  */
 export const nativeTabsMulig = Platform.OS === 'ios';
 
@@ -26,7 +26,7 @@ export const useBottomInset = () => useContext(BottomInset);
 export const SidepanelPlass = createContext(0);
 export const useSidepanelPlass = () => useContext(SidepanelPlass);
 
-/** Sant når sidemenyen vises (iPad, nettbrett og web): da tar skallet seg av statuslinjen. */
+/** Sant når skallet håndterer navigasjonen (iPad, nettbrett og web): da tar skallet seg av statuslinjen. */
 export const SidebarLayout = createContext(false);
 export const useSidebarLayout = () => useContext(SidebarLayout);
 

@@ -15,9 +15,10 @@ import { showActions } from './EntrySheet';
 import { FileIcon } from './FileIcon';
 import { FoldNy } from './Fold';
 import { Icon } from './Icon';
-import { GlassIconButton } from './Glass';
+import { GlassIconButton, GlassTrykk } from './Glass';
 import { AddButton } from './Shell';
-import { useToppfeltAktiv } from '../toppfelt';
+import { ipadTopp } from '../ipadTopp';
+import { useToppfelt, useToppfeltAktiv } from '../toppfelt';
 import { useBottomInset, useFoldLayout, useNativeTabs, useSidebarLayout, useSidepanelPlass } from './layout';
 import { ProfilKnapp } from './ProfilMeny';
 import { MeAvatar } from './SkjoldRing';
@@ -65,6 +66,19 @@ export function MobilHjem({ home }: { home: Query<HomeData> }) {
   const { width, fontScale } = useWindowDimensions();
   const bredde = Math.min(width - useSidepanelPlass() - venstre - hoyre, 1100) - 32;
   const [liste, visListe] = useState(false);
+  useToppfelt(ipad ? {
+    tittel: 'Skjold Drive',
+    ikoner: [{ icon: liste ? 'grid' : 'list', label: liste ? 'Vis som rutenett' : 'Vis som liste', onPress: () => visListe(!liste) }],
+    fri: (
+      <View style={[s.rad, { gap: 10 }]}>
+        <GlassTrykk radius={22} style={{ width: 44, height: 44 }} innhold={{ alignItems: 'center', justifyContent: 'center' }}
+          onPress={() => router.navigate('/aktivitet')} accessibilityRole="button" accessibilityLabel="Aktivitet">
+          <Icon name="bell" size={21} />
+        </GlassTrykk>
+        <ProfilKnapp><MeAvatar size={44} background={colors.bg} /></ProfilKnapp>
+      </View>
+    ),
+  } : null);
   const minsteKort = ipad ? 184 : 158;
   const kolonner = liste ? 1 : Math.max(1, Math.floor((bredde + 12) / (Math.max(1, fontScale) * minsteKort + 12)));
   const kort = Math.floor((bredde + 12) / kolonner) - 12;
@@ -81,7 +95,7 @@ export function MobilHjem({ home }: { home: Query<HomeData> }) {
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bunn + 32, paddingLeft: venstre, paddingRight: hoyre }}
       refreshControl={<RefreshControl refreshing={!!data && home.loading} onRefresh={oppdater} tintColor={colors.accent} colors={[colors.accent]} />}>
-      <View style={[s.side, { paddingTop: ipad ? 0 : sidebar ? 18 : insets.top + 10 }]}>
+      <View style={[s.side, { paddingTop: ipad ? ipadTopp(width).hoyde : sidebar ? 18 : insets.top + 10 }]}>
         {kompaktIOS && (
           <View style={[s.rad, { gap: 10, marginBottom: 14 }]}>
             <T size={32} weight="bold" style={s.tittel} numberOfLines={1} adjustsFontSizeToFit>Hjem</T>
@@ -124,7 +138,7 @@ export function MobilHjem({ home }: { home: Query<HomeData> }) {
           </>}
           <View style={[s.rad, s.hode]}>
             <T weight="semibold" size={23} style={s.tittel}>Nylige filer</T>
-            {data.files.length > 0 && <IconButton icon={liste ? 'grid' : 'list'} label={liste ? 'Vis som rutenett' : 'Vis som liste'} onPress={() => visListe(!liste)} />}
+            {!ipad && data.files.length > 0 && <IconButton icon={liste ? 'grid' : 'list'} label={liste ? 'Vis som rutenett' : 'Vis som liste'} onPress={() => visListe(!liste)} />}
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: liste ? 4 : 12 }}>
             {data.files.map(fil => <NyligFil key={fil.id} fil={fil} bredde={kort} liste={liste} />)}

@@ -1,5 +1,5 @@
 import { androidOppsett, foldBredde, navigasjonsmål } from '../core/material';
-import { ProfilKnapp, ProfilMeny } from './ProfilMeny';
+import { ProfilMeny } from './ProfilMeny';
 import { FJAER_MYK, reduserBevegelse } from '../bevegelse';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -8,21 +8,15 @@ import { Stack, router, useGlobalSearchParams, usePathname } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api';
-import { isMine, newProject, openEntry } from '../actions';
 import { useFremTilbake, useToppvalg, ToppfeltAktiv, type ToppIkon } from '../toppfelt';
 import { LABELS } from '../core/color';
 import { cleanPath } from '../core/paths';
-import type { Entry, Project } from '../core/types';
-import { useApiVersion, useIsWide, useQuery } from '../hooks';
-import { sidepanel, useSidepanel } from '../sidepanel';
+import { useApiVersion, useIsWide } from '../hooks';
 import { useSelection } from '../store';
-import { colors, currentScheme, fonts, themed, tint } from '../theme';
+import { colors, currentScheme, fonts, themed } from '../theme';
 import { addMenu } from './AddSheet';
 import { Fab } from './Fab';
-import { FileIcon } from './FileIcon';
-import { choose } from './Dialog';
-import { openDisk } from './Disks';
-import { FILER, FilerPanel, PanelHint, PanelOver, PanelPrikk, PanelRad, PanelSeksjon, PanelSpor, Toppfelt, vekslePanel, type Fane } from './FilerOppsett';
+import { Toppfelt, type Fane } from './FilerOppsett';
 import { GlassIconButton } from './Glass';
 import { Wordmark } from './Brand';
 import { Icon, type IconName } from './Icon';
@@ -40,8 +34,7 @@ export { NativeTabsAktiv, nativeTabsMulig };
 //   Filer, Delt og Meg. iOS 26 tegner den i Liquid Glass og krymper den når du ruller ned.
 //   «+» er en handling, ikke et sted å gå, så den står som en glassknapp øverst på Hjem og i Filer (Apple: fanelinja er
 //   for navigasjon, handlinger hører hjemme i verktøylinja/navigasjonslinja).
-// - iPad i bred visning: oppsettet fra Filer-appen i iPadOS 26 (NettbrettShell): sidepanel i glass til venstre (kan
-//   skjules) og et toppfelt i flytende glass med frem/tilbake, tittel, faner (når panelet er skjult), Velg, Ny, Visning og søk.
+// - iPad i bred visning: fire faner øverst i glass, uten sidemeny.
 // - Android-telefon: flytende navigasjon med aktiv markør og «Ny» på Hjem og Filer (Fab.tsx).
 // - Web på smal skjerm: bunnmeny med en stor + i midten. Brede skjermer (web og nettbrett): sidestolpe.
 // Hver fane har sin egen Stack (mappene (hjem), (filer), (delt) og (meg)), så sidene du åpner blir i fanen.
@@ -79,7 +72,7 @@ export function NativeShell() {
     <NativeTabs
       minimizeBehavior="onScrollDown"
       tintColor={colors.accent}
-      // Bred iPad har vårt eget sidepanel (NettbrettShell); hit kommer bare iPhone og iPad i smalt vindu.
+      // Bred iPad har vårt eget toppfelt (NettbrettShell); hit kommer bare iPhone og iPad i smalt vindu.
       // Fanelinja skjules under flervalg, så handlingslinja får plassen.
       hidden={picking}
       // Lys eller mørk etter valget i appen (Meg → Innstillinger → Utseende), også når det er ulikt systemet.
@@ -137,7 +130,7 @@ export function AddButton() {
   return <GlassIconButton icon="plus" label="Legg til: last opp, ta bilde, skann, ny mappe eller nytt prosjekt" onPress={() => addMenu(dir)} />;
 }
 
-/** iPad i bred visning, Android og web. Brede skjermer: sidepanelet på iPad, sidestolpen på web og Android. */
+/** iPad i bred visning, Android og web. Brede skjermer: toppfeltet på iPad, sidestolpen på web og Android. */
 export function Shell({ children }: { children: ReactNode }) {
   const wide = useIsWide();
   const { width, height } = useWindowDimensions();
@@ -339,223 +332,45 @@ function SidestolpeShell({ children }: { children: ReactNode }) {
   );
 }
 
-// ---------- iPad: sidepanel og toppfelt i glass, som Filer-appen i iPadOS 26 (FilerOppsett.tsx) ----------
-
-/** Bredden på sidepanelet på iPad. */
-export const SIDEPANEL_BREDDE = FILER.panel;
-
-/** Fra denne bredden står sidepanelet fast ved siden av innholdet (iPad liggende). Smalere: det legges over. */
-const PANEL_FAST = 1024;
-
-type Sted = { href: string; params?: Record<string, string>; label: string; icon: IconName; match: (p: string) => boolean };
-
-const gå = (n: Sted) => router.navigate((n.params ? { pathname: n.href, params: n.params } : n.href) as never);
-
-/** Øverst i sidepanelet, uten overskrift (som Nylige og Delt i Filer). */
-const PANEL_TOPP: Sted[] = [
-  { href: '/', label: 'Hjem', icon: 'home', match: (p) => p === '/' },
-  { href: '/nylige', label: 'Nylige', icon: 'clock', match: at('/nylige') },
-  { href: '/delt', label: 'Delt', icon: 'users', match: at('/delt') },
-  { href: '/stjernemerket', label: 'Stjernemerket', icon: 'star', match: at('/stjernemerket') },
+// iPad: samme flytende toppfelt som Skjold Bilder.
+const ipadFaner: Nav[] = [
+  HOME,
+  { ...FILES, match: at('/filer', '/disk') },
+  SHARED,
+  { href: '/sok', label: 'Søk', icon: 'search', match: at('/sok') },
 ];
 
-/** «Mer» nederst i sidepanelet. */
-const PANEL_MER: Sted[] = [
-  { href: '/aktivitet', label: 'Aktivitet', icon: 'activity', match: at('/aktivitet') },
-  { href: '/meg', label: 'Meg', icon: 'person', match: at('/meg', '/godkjenn') },
-  { href: '/innstillinger', label: 'Innstillinger', icon: 'settings', match: at('/innstillinger') },
-];
-
-/** Fanene i midten av toppfeltet når sidepanelet er skjult (Nylige, Delt og Bla gjennom i Filer; Drive har også Hjem). */
-const FANER: Sted[] = [
-  { href: '/', label: 'Hjem', icon: 'home', match: (p) => p === '/' },
-  { href: '/nylige', label: 'Nylige', icon: 'clock', match: at('/nylige') },
-  { href: '/delt', label: 'Delt', icon: 'users', match: at('/delt') },
-  { href: '/filer', label: 'Bla gjennom', icon: 'folder', match: at('/filer', '/disk') },
-];
-
-/** Lite ikon for et prosjekt: prosjektikonet i prosjektets farge. */
-function ProsjektIkon({ p }: { p: Project }) {
-  const farge = p.color || colors.goldDeep;
-  return (
-    <View style={{ width: FILER.ikon, height: FILER.ikon, borderRadius: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: tint(farge, 0.2) }}>
-      <Icon name="project" size={14} color={farge} strokeWidth={2} />
-    </View>
-  );
-}
-
-/** «⋯» øverst i sidepanelet: det som før sto som knapper i panelet (Ny, søk) og snarveier. */
-async function panelMeny(dir: string) {
-  const v = await choose('Skjold Drive', [
-    { value: 'ny', label: 'Legg til', subtitle: 'Last opp, ta bilde, skann eller ny mappe', icon: 'plus' },
-    { value: 'prosjekt', label: 'Nytt prosjekt', icon: 'project' },
-    { value: 'sok', label: 'Søk i Drive', icon: 'search' },
-    { value: 'aktivitet', label: 'Aktivitet', icon: 'activity' },
-    { value: 'innstillinger', label: 'Innstillinger', icon: 'settings' },
-  ]);
-  if (v === 'ny') addMenu(dir);
-  else if (v === 'prosjekt') { const p = await newProject(); if (p) router.push({ pathname: '/prosjekt', params: { id: p.id } }); }
-  else if (v === 'sok') router.navigate('/sok' as never);
-  else if (v === 'aktivitet') router.navigate('/aktivitet' as never);
-  else if (v === 'innstillinger') router.navigate('/innstillinger' as never);
-}
-
-/**
- * Sidepanelet på iPad, bygd som Filer-appen: Hjem, Nylige, Delt og Stjernemerket øverst, så seksjonene Plasseringer
- * (Min Drive, diskene, mapper andre har delt med deg, Offline og Papirkurv), Festet, Prosjekter, Etiketter og Mer.
- * Seksjonene kan legges sammen. Kontoen og lagringen står nederst. «⋯» har Legg til, Nytt prosjekt, søk og innstillinger.
- */
-function Sidepanel({ path, onSkjul }: { path: string; onSkjul: () => void }) {
-  const s = N();
-  const ver = useApiVersion();
-  const v = useSidepanel();
-  const q = useGlobalSearchParams<{ path?: string; id?: string; label?: string }>();
-  const dir = useAddDir();
-  const pins = useQuery(() => api.client.pins(), [ver], api.loggedIn);
-  const prosjekter = useQuery(() => api.client.projects(), [ver], api.loggedIn);
-  const disker = useQuery(() => api.client.disks(), [ver], api.loggedIn);
-  const delte = useQuery(() => api.client.sharedWithMe(), [ver], api.loggedIn);
-  const lukket = (id: string) => v.lukket.includes(id);
-  const veksle = (id: string) => () => sidepanel.veksleSeksjon(id);
-  const rad = (n: Sted) => <PanelRad key={`${n.href}|${n.label}`} ikon={n.icon} tekst={n.label} valgt={n.match(path)} onPress={() => gå(n)} />;
-  const egenMappe = (e: Entry) => e.type === 'folder' && path === '/filer' && (isMine(e) ? cleanPath(String(q.path ?? '/')) === cleanPath(e.path) : q.id === e.id);
-  const liste = prosjekter.data ?? [];
-  const delteMapper = (delte.data ?? []).filter((e) => e.type === 'folder').slice(0, 6);
-  return (
-    <FilerPanel
-      onMer={() => void panelMeny(dir)}
-      onSkjul={onSkjul}
-      topp={<Wordmark size={15} />}
-      bunn={api.user ? (
-        <ProfilKnapp style={s.konto}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <MeAvatar size={32} background={colors.bg} />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <T size={13.5} weight="semibold" numberOfLines={1}>{api.user.name || api.user.username}</T>
-              <T size={11} color={colors.dim} numberOfLines={1} mono>{api.serverUrl.replace(/^https?:\/\//, '')}</T>
-            </View>
-          </View>
-          <StorageMeter compact />
-        </ProfilKnapp>
-      ) : null}
-    >
-      {PANEL_TOPP.map(rad)}
-
-      <PanelSeksjon tittel="Plasseringer" lukket={lukket('plasseringer')} onVeksle={veksle('plasseringer')}>
-        <PanelRad ikon="drive" tekst="Min Drive" valgt={path === '/filer' && !q.id} onPress={() => router.navigate('/filer' as never)} />
-        {(disker.data ?? []).map((d) => (
-          <PanelRad key={d.id} ikon="disk" tekst={d.name} valgt={path === '/disk' && q.id === d.id} onPress={() => openDisk(d)}
-            hoyre={<View style={[s.status, { backgroundColor: d.online ? colors.ok : colors.faint }]} />} />
-        ))}
-        {delteMapper.map((e) => <PanelRad key={e.id} ikon="users" tekst={e.name} valgt={egenMappe(e)} onPress={() => openEntry(e)} />)}
-        {rad({ href: '/offline', label: 'Offline', icon: 'offline', match: at('/offline') })}
-        {rad({ href: '/papirkurv', label: 'Papirkurv', icon: 'trash', match: at('/papirkurv') })}
-      </PanelSeksjon>
-
-      <PanelSeksjon tittel="Festet" lukket={lukket('festet')} onVeksle={veksle('festet')}>
-        {(pins.data ?? []).slice(0, 10).map((e) => (
-          <PanelRad key={e.id} tekst={e.name} valgt={egenMappe(e)} onPress={() => openEntry(e)} venstre={<FileIcon entry={e} size={20} rounded={5} />} />
-        ))}
-        {pins.data && !pins.data.length ? <PanelHint>Fest mapper og filer på Hjem, så står de her.</PanelHint> : null}
-      </PanelSeksjon>
-
-      <PanelSeksjon tittel="Prosjekter" lukket={lukket('prosjekter')} onVeksle={veksle('prosjekter')}>
-        {liste.slice(0, 8).map((p) => (
-          <PanelRad key={p.id} tekst={p.name} valgt={path === '/prosjekt' && q.id === p.id} onPress={() => router.navigate({ pathname: '/prosjekt', params: { id: p.id } } as never)} venstre={<ProsjektIkon p={p} />} />
-        ))}
-        {rad({ href: '/prosjekter', label: liste.length ? 'Alle prosjekter' : 'Prosjekter', icon: 'project', match: at('/prosjekter') })}
-        <PanelRad ikon="plus" tekst="Nytt prosjekt" rolle="button" farge={colors.gold}
-          onPress={() => { void newProject().then((p) => { if (p) router.push({ pathname: '/prosjekt', params: { id: p.id } }); }); }} />
-      </PanelSeksjon>
-
-      <PanelSeksjon tittel="Etiketter" lukket={lukket('etiketter')} onVeksle={veksle('etiketter')}>
-        {LABELS.map((l) => (
-          <PanelRad key={l.key} tekst={l.name} valgt={path === '/etiketter' && q.label === l.key}
-            onPress={() => router.navigate({ pathname: '/etiketter', params: { label: l.key } } as never)} venstre={<PanelPrikk farge={l.color} />} />
-        ))}
-      </PanelSeksjon>
-
-      <PanelSeksjon tittel="Mer" lukket={lukket('mer')} onVeksle={veksle('mer')}>
-        {PANEL_MER.map(rad)}
-      </PanelSeksjon>
-    </FilerPanel>
-  );
-}
-
-/**
- * iPad i bred visning, som Filer-appen i iPadOS 26: sidepanelet til venstre (kan skjules) og toppfeltet i flytende
- * glass over innholdet: frem/tilbake og tittelen, fanekapselen i midten når panelet er skjult, og Velg, ikonkapselen
- * (Ny og Visning) og søk til høyre. Sidene sier selv hva som står i toppfeltet (useToppfelt i toppfelt.ts).
- * På iPad stående (smalere enn PANEL_FAST) er panelet skjult; knappen i fanekapselen legger det over innholdet.
- * Blir vinduet smalt (Split View), tar systemets fanelinje over.
- */
 function NettbrettShell({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const path = usePathname();
-  const v = useSidepanel();
-  const { width } = useWindowDimensions();
-  const [over, setOver] = useState(false);
   const topp = useToppvalg();
   const ft = useFremTilbake();
   const dir = useAddDir();
-  useApiVersion();
-  useEffect(() => { setOver(false); }, [path]);
-  const fast = width >= PANEL_FAST;
-  const visPanel = fast && !v.skjult;
-  const ny: ToppIkon = { icon: 'folderPlus', label: 'Ny: mappe, last opp, ta bilde eller skann', onPress: () => addMenu(dir) };
-  const faner: Fane[] | null = visPanel ? null : FANER.map((f) => ({ id: f.href, label: f.label, icon: f.icon, on: f.match(path), onPress: () => gå(f) }));
+  const ny: ToppIkon = { icon: 'plus', label: 'Ny: mappe, last opp, ta bilde eller skann', onPress: () => addMenu(dir) };
+  const faner: Fane[] = ipadFaner.map(f => ({
+    id: f.href, label: f.label, icon: f.icon, on: f.match(path, {}), onPress: () => router.navigate(f.href as never),
+  }));
   return (
-    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg, paddingLeft: insets.left, paddingRight: insets.right }}>
-      {fast ? (
-        <PanelSpor vis={visPanel} topp={insets.top + FILER.panelOver} bunn={Math.max(insets.bottom, FILER.kant)}>
-          <Sidepanel path={path} onSkjul={() => vekslePanel(false, () => sidepanel.vis(false))} />
-        </PanelSpor>
-      ) : null}
-      <View style={{ flex: 1, paddingTop: insets.top }}>
-        <Toppfelt
-          tittel={topp.tittel}
-          undertittel={topp.undertittel}
-          kanTilbake={ft.kanTilbake}
-          kanFrem={ft.kanFrem}
-          onTilbake={ft.tilbake}
-          onFrem={ft.frem}
-          faner={faner}
-          onPanel={() => (fast ? vekslePanel(true, () => sidepanel.vis(true)) : setOver(true))}
-          velg={topp.velg}
-          ikoner={[ny, ...(topp.ikoner ?? [])]}
-          ekstra={topp.ekstra}
-          fri={topp.fri}
-          onSok={() => router.navigate('/sok' as never)}
-          sokAktiv={path.startsWith('/sok')}
-        />
-        <View style={{ flex: 1 }}>
-          <ToppfeltAktiv.Provider value>
-            <SidebarLayout.Provider value>
-              <SidepanelPlass.Provider value={visPanel ? SIDEPANEL_BREDDE + FILER.kant + insets.left : insets.left + insets.right}>
-                <BottomInset.Provider value={Math.max(insets.bottom, 8)}>
-                  {children}
-                  <UploadPanel />
-                </BottomInset.Provider>
-              </SidepanelPlass.Provider>
-            </SidebarLayout.Provider>
-          </ToppfeltAktiv.Provider>
-        </View>
+    <View style={{ flex: 1, backgroundColor: colors.bg, paddingLeft: insets.left, paddingRight: insets.right, paddingTop: insets.top }}>
+      <Toppfelt hjem={path === '/'} tittel={topp.tittel} undertittel={topp.undertittel}
+        kanTilbake={path !== '/' && ft.kanTilbake} kanFrem={path !== '/' && ft.kanFrem}
+        onTilbake={ft.tilbake} onFrem={ft.frem} faner={faner} velg={topp.velg}
+        ikoner={[ny, ...(topp.ikoner ?? [])]} ekstra={topp.ekstra} fri={topp.fri} />
+      <View style={{ flex: 1 }}>
+        <ToppfeltAktiv.Provider value>
+          <SidebarLayout.Provider value>
+            <SidepanelPlass.Provider value={insets.left + insets.right}>
+              <BottomInset.Provider value={Math.max(insets.bottom, 8)}>
+                {children}
+                <UploadPanel />
+              </BottomInset.Provider>
+            </SidepanelPlass.Provider>
+          </SidebarLayout.Provider>
+        </ToppfeltAktiv.Provider>
       </View>
-      {!fast ? (
-        <PanelOver vis={over} onLukk={() => setOver(false)} venstre={insets.left} topp={insets.top + FILER.panelOver} bunn={Math.max(insets.bottom, FILER.kant)} slor={colors.overlay}>
-          <Sidepanel path={path} onSkjul={() => setOver(false)} />
-        </PanelOver>
-      ) : null}
     </View>
   );
 }
-
-/** Stilene for iPad-skallet. Følger appens lyse eller mørke tema. */
-const N = themed(() => StyleSheet.create({
-  // Kortet står like langt inn som radene, så teksten følger ikonkolonnen over.
-  konto: { gap: 10, paddingVertical: 12, paddingHorizontal: FILER.innrykk, borderRadius: 18, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.line },
-  status: { width: 8, height: 8, borderRadius: 4 },
-}));
 
 const S = themed(() => StyleSheet.create({
   tabbar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', paddingTop: 7, backgroundColor: colors.tabbar, borderTopWidth: 1, borderTopColor: colors.line },
