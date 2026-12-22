@@ -104,7 +104,24 @@ function kobling(s, hvem) {
 }
 const ulesbar = (s, hvem) => !!s.servere[hvem]?.serverId && !kobling(s, hvem);
 
-export const cloudUrl = (s = les(), env = process.env) => trim(env.SKJOLD_CLOUD_URL) || trim(s.cloudUrl) || STANDARD_CLOUD_URL;
+// Eldre kodekoblinger lagret utstederen fra paringen, men ikke et eget cloudUrl-felt.
+// Bruk bare en entydig HTTPS-origin fra eksisterende paring. Aldri gjett ut fra Lab-adressen.
+function paretAdresse(servere) {
+  const lab = servere?.lab;
+  if (!lab?.serverId || !lab.oidc?.clientId || !lab.oidc.issuer) return '';
+  const adresse = trim(lab.oidc.issuer);
+  try {
+    const u = new URL(adresse);
+    if (u.protocol !== 'https:' || u.origin !== adresse) return '';
+    for (const s of Object.values(servere)) {
+      if (s?.oidc?.issuer && trim(s.oidc.issuer) !== adresse) return '';
+    }
+    return adresse;
+  } catch { return ''; }
+}
+
+export const cloudUrl = (s = les(), env = process.env) =>
+  trim(env.SKJOLD_CLOUD_URL) || trim(s.cloudUrl) || paretAdresse(s.servere) || STANDARD_CLOUD_URL;
 const miljoNokkel = (env = process.env) => String(env.SKJOLD_CLOUD_KEY ?? '').trim();
 /** Nøkkelen som gjelder: den fra Innstillinger, ellers SKJOLD_CLOUD_KEY. */
 const aktivNokkel = (s, env = process.env) => openSecret(s.nokkel ?? '') || miljoNokkel(env) || '';
