@@ -54,3 +54,15 @@ test('Kalender slipper gjennom oppstartsdata uten å åpne resten av Lab', async
     assert.equal((await a.request(path)).status,200);
   assert.equal((await a.request('/api/states')).status,404);
 });
+
+test('Delt Lab viser bare valgte tjenester som brukeren har tilgang til', async()=>{
+  const {labMeny} = await import('../server/tjenester.js');
+  const moduler = ['rom','familie','mat','reise','nyheter','skjold','gjoremal','sporing','finans','kalender','bibel','media'].map(id=>({id}));
+  const liste = {moduler,grupper:[]};
+  assert.equal(labMeny(liste,{}),liste);
+  const delt = {kalender:'https://k.example',finans:'https://f.example'};
+  const m = labMeny(liste,delt);
+  assert.deepEqual(m.toppmeny,['skjold','nyheter','media','bibel','sporing','gjoremal','kalender','finans']);
+  assert.equal(m.moduler.find(x=>x.id==='bibel').rute,'#/bibel');
+  assert.deepEqual(labMeny({...liste,moduler:moduler.slice(0,-2)},delt).toppmeny,['skjold','nyheter','sporing','gjoremal','kalender','finans']);
+});

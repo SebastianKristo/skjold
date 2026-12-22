@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.59] – 22.12.2026 · Ryddigere Lab
+- Når både Kalender og Finans er flyttet, starter Lab i Verksted med åtte menyvalg. Bibel bruker fortsatt dataene i Lab.
+
 ## [5.10.58] – 22.12.2026 · Selvstendige tjenester
 - Kalender og Finans kan kjøre med egne databaser. Lab kan sende brukerne videre etter flytting.
 - Selvstendig Finans kan hente lokale bilag etter samtykke i Cloud.

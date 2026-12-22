@@ -2,7 +2,7 @@ import { esc, isMobile } from './util.js';
 import { store, widget, card, refresh, errBox, on } from './store.js';
 import { tiles } from './dash.js';
 import { tabAllowed, tabLabel } from './profile.js';
-import { gruppert } from './moduler.js';
+import { liste, gruppert } from './moduler.js';
 import { tailnetSlot, mountTailnet } from './tailnet.js'; // Tailnet øverst (bare admin)
 
 const admin = () => store.me?.me?.role === 'admin';
@@ -43,10 +43,10 @@ export function renderMore() {
   return `<div class="page-title">Alle <b>sider</b></div>
     ${groups.map((g) => `<section class="more-g" aria-label="${esc(g.navn)}"><h2 class="more-gh">${esc(g.navn)}</h2>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${g.moduler.map(btn).join('')}</div></section>`).join('')}
-    <section class="more-g" aria-label="Snarveier"><h2 class="more-gh">Snarveier</h2>
+    ${liste().deltLab ? '<div>' : `<section class="more-g" aria-label="Snarveier"><h2 class="more-gh">Snarveier</h2>
       <div class="grid" data-dnd="m_more">${card('m_links')}${card('n_lab')}</div></section>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-      <a class="btn-lg" href="/cv" target="_blank" style="justify-content:center;padding:14px">CV ↗</a>
+      <a class="btn-lg" href="/cv" target="_blank" style="justify-content:center;padding:14px">CV ↗</a>`}
       <button class="btn-lg" data-act="settings" style="justify-content:center;padding:14px">Innstillinger</button>
     </div>`;
 }

@@ -121,7 +121,11 @@ function migrateNav6() {
 /** Skjuler og gir nytt navn til faner i topplinjen og bunnmenyen. Skjulte sider kan fortsatt åpnes med lenke og fra «Alle sider». */
 export function applyNav() {
   buildNav();
-  migrateNav6();
+  if (liste().deltLab && layout().navV !== 8) {
+    store.me.layouts ??= {};
+    store.me.layouts.tabs = [];
+    Object.assign(layout(), { hiddenTabs: [], navV: 8 });
+  } else if (!liste().deltLab) migrateNav6();
   // Uten lagret rekkefølge: de faste fanene (Q6) først, i den rekkefølgen, så resten i listens rekkefølge.
   if (store.me && !(store.me.layouts?.tabs?.length)) {
     const ids = TABS.map(([k]) => k), first = liste().toppmeny.filter((k) => ids.includes(k));
