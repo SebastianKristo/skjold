@@ -22,6 +22,11 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'fane-359', versjon: '0.3.59', illustrasjon: 'bevegelse', plattformer: ['ios', 'android'],
+    tittel: 'Rett til toppen',
+    tekst: 'Trykk på fanen du allerede er i for å rulle til toppen. Har du sveipet frem Fjern på minispilleren? Trykk på sangen for å lukke knappen og fortsette å lytte.',
+  },
+  {
     id: 'ko-358', versjon: '0.3.58', illustrasjon: 'ko',
     tittel: 'Flere valg i køen',
     tekst: 'Hold inne en sang i Neste i kø for å legge den i en spilleliste, dele den eller åpne albumet. På nett kan du høyreklikke.',
