@@ -117,7 +117,11 @@ data class User(
     val avatar: ProfileAvatar? = null,
     val isKid: Boolean = false,
     val maxRating: String? = null,
+    val skjoldSession: Boolean = false,
+    val skjoldLinked: Boolean = false,
+    val source: String? = null,
 ) {
+    val showsSkjoldRing: Boolean get() = skjoldSession || skjoldLinked || source == "skjold"
     val displayName: String get() = name?.takeIf { it.isNotBlank() } ?: username
 }
 
@@ -250,6 +254,7 @@ data class ItemSummary(
     val episodeEnd: Int? = null,
     val premiereDate: String? = null,
     val addedAt: String? = null,
+    val badges: List<String> = emptyList(),
     /** Only present in `/api/people/:id` items. */
     val role: String? = null,
     /** Episodes only (for episode lists). */

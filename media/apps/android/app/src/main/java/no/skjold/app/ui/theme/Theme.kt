@@ -108,7 +108,7 @@ object Skj {
     val colors: SkjoldColors
         @Composable @ReadOnlyComposable get() = LocalSkjoldColors.current
 
-    /** Sidemargen som på iOS (PhoneMetrics.gutter): 16 på telefon, 48 på nettbrett. */
+    /** Sidemargen som på iOS (PhoneMetrics.gutter): 16 på telefon, 28 på Fold og 48 på brede nettbrett. */
     val gutter: Dp
         @Composable @ReadOnlyComposable get() = LocalGutter.current
 
@@ -236,7 +236,11 @@ fun SkjoldTheme(theme: String = "dark", content: @Composable () -> Unit) {
     // iPad-oppsettet når skjermen er minst 600 dp på den korteste siden (nettbrett og utbrettede sammenleggbare),
     // så en telefon på tvers beholder iPhone-oppsettet.
     val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
-    val gutter = if (tablet) 48.dp else 16.dp
+    val gutter = when {
+        !tablet -> 16.dp
+        LocalConfiguration.current.screenWidthDp < 1100 -> 28.dp
+        else -> 48.dp
+    }
     CompositionLocalProvider(LocalSkjoldColors provides c, LocalGutter provides gutter, LocalTablet provides tablet) {
         MaterialExpressiveTheme(
             colorScheme = scheme,

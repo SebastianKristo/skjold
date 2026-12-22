@@ -201,7 +201,6 @@ class Navigator(private val nav: NavHostController) {
     fun search() = nav.navigate(Routes.SEARCH) { launchSingleTop = true }
     /** Favoritter (bokmerket oppe til høyre, som på iOS). */
     fun favorites() {
-        no.skjold.app.screens.home.DiscoverModeStore.set(no.skjold.app.screens.home.DiscoverMode.FAVORITES)
         nav.navigate(Routes.DISCOVER) { launchSingleTop = true }
     }
     /** Direkte-TV ([tab]: 0 = Nå, 1 = TV-guide, 2 = Opptak). En fane på nettbrett (iPad), en side på telefon. */
@@ -284,7 +283,7 @@ private fun appTabs(liveTv: Boolean, tablet: Boolean): List<NavTab> {
 }
 
 /** Fanesidene: her vises navigasjonslinjen (telefon) eller fanekapselen (nettbrett). */
-private val tabRoutes = setOf(Routes.HOME, Routes.MOVIES, Routes.SHOWS, Routes.DISCOVER, Routes.CALENDAR)
+private val tabRoutes = setOf(Routes.HOME, Routes.MOVIES, Routes.SHOWS, Routes.CALENDAR)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -343,7 +342,7 @@ fun SkjoldApp() {
     val tabs = appTabs(sessionState.liveTvEnabled, tablet && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 1100)
     var selectedTab by rememberSaveable { mutableStateOf(Routes.HOME) }
     LaunchedEffect(route) {
-        if (route != null && route != Routes.DISCOVER && (route in tabRoutes || route == Routes.LIVETV && tablet)) selectedTab = route
+        if (route != null && (route in tabRoutes || route == Routes.LIVETV && tablet)) selectedTab = route
     }
 
     // Telefon: den flytende linjen vises på fanesidene og på bibliotekssidene åpnet fra en sjanger (som på iPhone).
