@@ -1,3 +1,4 @@
+import pakker from './pakker.js';
 // Sporing: monterer alle rutene under /api/tracking. server/index.js kaller mountSporing(app) der de gamle monteringene sto,
 // fordi rekkefølgen er bærende (Hono kjører handlere og mellomvare i registreringsrekkefølge):
 //   1. accounts.js            – /sources46 og /accounts/:src/{start,finish,sync} (Posten/Bring- og PostNord-konto)
@@ -17,6 +18,7 @@ import { tracking42Api } from './aliexpress-debug.js';
 import trackingKeysApi from './household-keys-routes.js';
 
 export function mountSporing(app) {
+  app.route('/api/pakker', pakker);
   app.route('/api/tracking', tracking46Api); // /sources46, /accounts/:src/{start,finish,sync}
   app.route('/api/tracking', tracking42Api); // /postnord/health, /debug/:id (+ /test), /aliexpress (mappe, sjekk nå, e-post)
   app.route('/api/tracking/keys', trackingKeysApi); // husstandens sporingsnøkler (før /api/tracking/:id)

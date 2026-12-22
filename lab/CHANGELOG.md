@@ -2,6 +2,10 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.68] – 22.12.2026 · Skjold Pakker
+- Pakker kan kobles til Lab med Skjold-konto. Nye sendinger fra appen bruker gratis oppslag, e-post eller transportørens nettside.
+- Pakkepost krever eget samtykke og én valgt e-postmappe i Cloud. Funksjonen er avslått som standard.
+
 ## [5.10.67] – 22.12.2026 · Innloggingsmenyen i Kalender
 - Den runde menyknappen med to streker samler domene, server, kontosøknad og demo på iPhone og iPad.
 

@@ -385,6 +385,24 @@ test('appene: koden kommer tilbake til appen og byttes mot et token (Kalender og
   F.sub = 'sub_sebastian_abcdef';
 });
 
+test('Pakker får kun tilgang til egne pakker etter Cloud-retur', async () => {
+  const v = 'p'.repeat(50), state = 'pakker-state-789', redirect = 'parcelpocket://auth', client = 'skjoldpakker';
+  const query = '?' + new URLSearchParams({ client, redirect, state, cc: PKCE(v) });
+  const r = await logginn({ query, ip: HJEMME, origin: 'http://192.168.1.20:3000', jar: dev });
+  const til = new URL(r.cb.headers.get('location'));
+  assert.equal(til.searchParams.get('state'), state);
+  assert.equal(til.protocol + '//' + til.host, redirect);
+  const tok = await app.request('/api/auth/token', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ code: til.searchParams.get('code'), code_verifier: v, client, redirect }) });
+  const {token, scopes} = await tok.json();
+  assert.deepEqual(scopes, ['pakker']);
+  const headers = { authorization: 'Bearer ' + token };
+  assert.equal((await app.request('/api/pakker', { headers })).status, 200);
+  for (const path of ['/api/tracking/keys', '/api/me', '/api/tracking']) {
+    assert.ok([401,403].includes((await app.request(path, {headers})).status), path);
+  }
+});
+
 test('Skjold Huske: koden kommer tilbake til huske://auth og byttes mot et eget fh_-token', async () => {
   const v = 'h'.repeat(50), state = 'huske-state-789';
   const q = `?client=huske&redirect=${encodeURIComponent('huske://auth')}&state=${state}&cc=${PKCE(v)}`;

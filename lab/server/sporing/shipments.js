@@ -63,7 +63,7 @@ if (!db.prepare('PRAGMA table_info(hl_shipments)').all().some((c) => c.name === 
 // Prompt 41: raw_status = transportørens egen statustekst (PostNord statusText.header), not_scanned = «Ikke skannet ennå».
 for (const [col, type] of [['source_date', 'INTEGER'], ['ok_at', 'INTEGER'], ['pickup_deadline', 'TEXT'], ['carrier_override', 'TEXT'], ['raw_status', 'TEXT'], ['not_scanned', 'INTEGER'],
   // Prompt 42: AliExpress (ordre, varer, e-post-UID, lokalt nummer hos norsk transportør) og kilden som sist ga data («via ParcelsApp»).
-  ['local_no', 'TEXT'], ['local_carrier', 'TEXT'], ['order_id', 'TEXT'], ['items', 'TEXT'], ['mail_uid', 'TEXT'], ['via', 'TEXT']]) {
+  ['gratis', 'INTEGER NOT NULL DEFAULT 0'], ['local_no', 'TEXT'], ['local_carrier', 'TEXT'], ['order_id', 'TEXT'], ['items', 'TEXT'], ['mail_uid', 'TEXT'], ['via', 'TEXT']]) {
   if (!db.prepare('PRAGMA table_info(hl_shipments)').all().some((c) => c.name === col)) db.exec(`ALTER TABLE hl_shipments ADD COLUMN ${col} ${type}`);
 }
 
@@ -99,7 +99,7 @@ const now = () => Date.now();
 
 /* ---------------- Overstyrt transportør (prompt 26) ---------------- */
 // Valgene i appene: Posten, Bring, PostNord, DHL, Helthjem, UPS, Budbee, Instabox og ParcelsApp. null = Auto (gjenkjent).
-export const OVERRIDES = ['posten', 'bring', 'postnord', 'dhl', 'helthjem', 'ups', 'budbee', 'instabox', 'parcelsapp'];
+export const OVERRIDES = [...CARRIERS.filter(c=>c.id!=='other').map(c=>c.id), 'parcelsapp'];
 const PARCELSAPP = { id: 'parcelsapp', name: 'ParcelsApp' };
 /** Transportøren som brukes: overstyringen først (ParcelsApp er en tjeneste, ikke et selskap: da vises den gjenkjente). */
 const carrierOf = (r) => (r.carrier_override && r.carrier_override !== 'parcelsapp' && CARRIER[r.carrier_override] ? r.carrier_override : r.carrier);
@@ -358,7 +358,8 @@ function applyResult(r, res, { api = false } = {}) {
   for (const e of res.events ?? []) addEvent(r.id, e.ts, e.status, e.location, api ? 'api' : null);
   // Butikk fra ParcelsApp fyller bare tomme felt.
   if (res.shop || res.shopDomain) q("UPDATE hl_shipments SET shop=CASE WHEN shop='' THEN ? ELSE shop END, shop_domain=CASE WHEN shop_domain='' THEN ? ELSE shop_domain END WHERE id=?").run(str(res.shop ?? '', 80), str(res.shopDomain || shopDomainFor(res.shop, ''), 120), r.id);
-  const status = res.status && res.status !== 'unknown' ? res.status : r.status;
+  const fremgang = !r.gratis || (RANK[res.status] ?? -1) >= RANK[r.status];
+  const status = fremgang && res.status && res.status !== 'unknown' ? res.status : r.status;
   q(`UPDATE hl_shipments SET status=?, eta=COALESCE(?, eta), pickup_point=COALESCE(?, pickup_point), pickup_deadline=COALESCE(?, pickup_deadline), last_error=NULL, checked_at=?,
       ok_at=CASE WHEN ? THEN ? ELSE ok_at END, updated_at=CASE WHEN status<>? THEN ? ELSE updated_at END WHERE id=?`)
     .run(status, res.eta ?? null, res.pickupPoint ?? res.pickup?.name ?? null, res.pickup?.deadline ?? null, now(), api ? 1 : 0, now(), status, now(), r.id);
@@ -392,19 +393,31 @@ async function refresh(r, { allowParcelsapp = false } = {}) {
   const o = OVERRIDES.includes(r.carrier_override) ? r.carrier_override : null;
   // ParcelsApp har bare 3 oppslag i måneden: valgt ParcelsApp spores når du selv ber om det (ny, «Spor via», «Oppdater»), ikke i bakgrunnen.
   if (o === 'parcelsapp' && !allowParcelsapp) { q('UPDATE hl_shipments SET checked_at=? WHERE id=?').run(now(), r.id); return false; }
-  const opts = { allowParcelsapp, ...(o ? { override: o, hint: r.carrier } : {}) };
+  if (r.gratis && !r.local_no && !['posten','bring','postnord','aliexpress'].includes(carrierOf(r))) {
+    q('UPDATE hl_shipments SET checked_at=? WHERE id=?').run(now(), r.id);
+    return false;
+  }
+  const opts = { gratis: !!r.gratis, allowParcelsapp, ...(o ? { override: o, hint: r.carrier } : {}) };
   try {
-    let res = await fetchStatus(carrierOf(r), r.tracking_no, opts);
+    let res;
+    try {
+      res = await fetchStatus(carrierOf(r), r.tracking_no, opts);
+    } catch (e) {
+      if (!r.gratis || !r.local_no || r.local_no === r.tracking_no) throw e;
+      const lokal = await fetchStatus(r.local_carrier || detect(r.local_no), r.local_no, { gratis: true });
+      applyResult(r, lokal, { api: true });
+      return true;
+    }
     // Prompt 42: AliExpress → norsk transportør. Når Cainiao har gitt et lokalt nummer, spores det videre der (hentested, «Klar for henting»).
     const local = res.localNo ?? r.local_no;
-    if (carrierOf(r) === 'aliexpress' && local && !['delivered'].includes(res.status)) {
-      try { const lr = await fetchStatus(res.localCarrier ?? r.local_carrier ?? detect(local), local, { allowParcelsapp }); res = { ...lr, events: [...(lr.events ?? []), ...(res.events ?? [])], localNo: local, localCarrier: res.localCarrier ?? r.local_carrier ?? detect(local), via: lr.via ?? res.localCarrier }; } catch { /* Cainiao-statusen står */ }
+    if ((r.gratis || carrierOf(r) === 'aliexpress') && local && !FINAL.includes(res.status)) {
+      try { const lr = await fetchStatus(res.localCarrier ?? r.local_carrier ?? detect(local), local, { gratis: !!r.gratis, allowParcelsapp }); res = { ...lr, events: [...(lr.events ?? []), ...(res.events ?? [])], localNo: local, localCarrier: res.localCarrier ?? r.local_carrier ?? detect(local), via: lr.via ?? res.localCarrier }; } catch { /* Cainiao-statusen står */ }
     }
     applyResult(r, res, { api: true }); return true;
   }
   catch (e) {
     // Ikke funnet hos transportøren etter 30 dager: regnes som levert og arkiveres (ikke aktiv «Registrert» for alltid).
-    if (e.status === 404 && ageOf(r) > 30 * DAY_MS && !FINAL.includes(r.status)) {
+    if (!r.gratis && e.status === 404 && ageOf(r) > 30 * DAY_MS && !FINAL.includes(r.status)) {
       addEvent(r.id, now(), 'Ikke funnet hos transportøren etter 30 dager · flyttet til Arkiv', '');
       q("UPDATE hl_shipments SET status='delivered', archived=1, last_error=NULL, checked_at=?, updated_at=? WHERE id=?").run(now(), now(), r.id);
       return true;
@@ -486,6 +499,7 @@ export function syncFinn(u = OWNER) {
 // E-postskanning med brukerens egen IMAP. Eieren bruker scanShippingMails (FinansHub-oppsettet). Andre brukere skannes bare
 // når finans/mail.js har scanShippingMailsFor(user, onMail) – ellers aldri (den gamle funksjonen leser eierens innboks).
 async function scanMailFor(u) {
+  if (process.env.SKJOLD_PAKKEPOST === '1') return (await import('./pakker.js')).hentPost(u);
   if (u === OWNER) return mailConfig().host ? scanShippingMails((p) => fromMail(p, u)) : null;
   if (typeof mailMod.scanShippingMailsFor === 'function') return mailMod.scanShippingMailsFor(u, (p) => fromMail(p, u));
   return null;
@@ -509,7 +523,7 @@ function checkUser(u, { force = false } = {}) {
       if (MOCK) found += mockMail(u);
       else {
         mail = await scanMailFor(u).catch((e) => ({ ok: false, message: e.message })); found += mail?.found ?? 0;
-        if (aliHook42) { const a = await aliHook42(u).catch((e) => ({ ok: false, message: e.message })); found += a?.found ?? 0; } // prompt 42: mappen «AliExpress»
+        if (aliHook42 && process.env.SKJOLD_PAKKEPOST !== '1') { const a = await aliHook42(u).catch((e) => ({ ok: false, message: e.message })); found += a?.found ?? 0; } // prompt 42: mappen «AliExpress»
       }
       setSource(u, 'email', { lastCheck: now(), ...(mail && !mail.ok ? { error: mail.message } : { error: null }) });
     }
