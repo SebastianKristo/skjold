@@ -147,6 +147,7 @@ struct KalPad42Sidebar: View {
                                 .font(.subheadline).foregroundStyle(t.mut).lineLimit(1)
                         }
                         Spacer(minLength: 0)
+                        KalAppsButton(compact: true)
                         KalCloudProfile()
                     }
                     .accessibilityAction(.escape) { KalPad42Model.shared.overlayOpen = false }

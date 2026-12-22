@@ -2,6 +2,14 @@
 //
 // Bare sjekksummer som serveren har bekreftet kan markeres som ferdige.
 
+// Serveren avviser denne filen. Resten av køen kan likevel lastes opp.
+export class UstottetFiltype extends Error {
+  constructor(navn: string) {
+    const type = navn.match(/\.([a-z0-9]{1,10})$/i)?.[1]?.toUpperCase();
+    super(type ? `Serveren støtter ikke ${type}-filer. Originalen er ikke sikkerhetskopiert.` : 'Serveren støtter ikke filtypen. Originalen er ikke sikkerhetskopiert.');
+  }
+}
+
 export interface LokaltBilde { id: string; filename: string; creationTime: number; modificationTime: number }
 
 /** Bildene som aldri er sett før (ikke bare endret). */

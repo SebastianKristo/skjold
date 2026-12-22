@@ -6,7 +6,7 @@ import { pickPlaylist } from '../../../src/pickPlaylist';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getItem, setItem } from '../../../src/storage';
 import { showMenu } from '../../../src/components/Menu';
-import { setWidgetRecent } from '../../../src/widgets';
+import { setWidgetRecent, setWidgetEpisode } from '../../../src/widgets';
 import { Animated, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
 import { router } from 'expo-router';
@@ -44,6 +44,7 @@ export default function Home() {
   const pods = useQuery(() => api.podcasts().catch(() => null), []);
   // «Akkurat nå»: lister etter vær og tid på døgnet (eldre servere uten dette: ingenting vises).
   const now = useQuery(() => api.now().catch(() => null), []);
+  useEffect(() => setWidgetEpisode(pods.data?.latest), [pods.data?.latest]);
   const newEps = [...(pods.data?.inProgress ?? []), ...(pods.data?.latest ?? []).filter((e) => !pods.data?.inProgress.some((x) => x.guid === e.guid))].slice(0, 12);
   const contentW = useContentWidth();
   const rail = useContext(AndroidTopBarVisible);
@@ -77,7 +78,7 @@ export default function Home() {
   const monthly = usePendingMonthlyRecap();
   // Widgetene («Hør på nytt»): det du har hørt på sist.
   useEffect(() => {
-    if (!d?.jumpBackIn?.length) return;
+    if (!d?.jumpBackIn) return;
     setWidgetRecent(d.jumpBackIn.map((a) => ({ kind: 'album', id: a.id, title: a.title, subtitle: a.artist, cover: a.coverId ?? undefined })));
   }, [d?.jumpBackIn]);
   // «Din spilleliste» på Hjem: den du velger (husket), ellers den første.

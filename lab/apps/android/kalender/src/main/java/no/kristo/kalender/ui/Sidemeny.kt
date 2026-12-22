@@ -138,6 +138,7 @@ fun Drawer(vm: KalVm, onBackToHomelab: () -> Unit) {
                     Svg("M3 6h4M11 6h10M3 12h10M17 12h4M3 18h4M11 18h10M7 4h4v4H7zM13 10h4v4h-4zM7 16h4v4H7z", 17.dp, k.acc)
                     Tx("Administrer kalendere", man(15.sp, FontWeight.Bold, k.acc))
                 }
+                vm.session?.let { session -> ServiceLauncher(session, "Skjold-apper") }
                 if (vm.ac != null) AddCalPanel35(vm)
                 Spacer(Modifier.height(8.dp))
             }

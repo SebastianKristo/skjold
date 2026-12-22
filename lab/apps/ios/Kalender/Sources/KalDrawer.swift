@@ -52,6 +52,7 @@ struct KalDrawer: View {
                         Label("Administrer kalendere", systemImage: "slider.horizontal.3")
                             .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
                     }.foregroundStyle(t.acc)
+                    KalAppsButton()
                     Color.clear.frame(height: 22)
                 }
                 .padding(.horizontal, 18)

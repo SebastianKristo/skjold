@@ -10,9 +10,14 @@ private let bg = Color(red: 0.08, green: 0.07, blue: 0.11)
 
 struct WidgetItem: Decodable { let kind: String; let id: String; let title: String; let subtitle: String?; let cover: String? }
 struct NowPlaying: Decodable { let title: String; let artist: String; let cover: String?; let playing: Bool; let podcast: Bool? }
-struct WidgetPayload: Decodable { let nowPlaying: NowPlaying?; let recent: [WidgetItem] }
+struct Episode: Decodable {
+  let id: String; let title: String; let show: String?; let cover: String?; let resume: Bool; let minutes: Int?
+}
+struct WidgetPayload: Decodable { let episode: Episode?; let nowPlaying: NowPlaying?; let recent: [WidgetItem] }
 
 struct Entry: TimelineEntry {
+  var episode: Episode? = nil
+  var episodeImage: UIImage? = nil
   let date: Date
   let now: NowPlaying?
   let nowImage: UIImage?
@@ -31,21 +36,35 @@ private func fetchImage(_ url: String?) async -> UIImage? {
   guard let (data, _) = try? await URLSession.shared.data(for: req), let img = UIImage(data: data) else { return nil }
   // Små bilder: widgeter har et stramt minnetak.
   let size = CGSize(width: 300, height: 300)
-  return UIGraphicsImageRenderer(size: size).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
+  let format = UIGraphicsImageRendererFormat()
+  format.scale = 1
+  return UIGraphicsImageRenderer(size: size, format: format).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
 }
 
 struct Provider: TimelineProvider {
+  var episodeOnly = false
+  var recentOnly = false
+  private func limit(_ context: Context) -> Int {
+    if episodeOnly || context.family == .accessoryCircular || context.family == .accessoryRectangular { return 0 }
+    return recentOnly ? (context.family == .systemLarge ? 9 : context.family == .systemMedium ? 4 : 1) : (context.family == .systemMedium ? 3 : 0)
+  }
   func placeholder(in context: Context) -> Entry {
-    Entry(date: .now, now: NowPlaying(title: "Halfway There", artist: "Big Time Rush", cover: nil, playing: true, podcast: false), nowImage: nil, recent: [])
+    Entry(episode: Episode(id: "", title: "Hvordan oppstår nordlys?", show: "På innsiden", cover: nil, resume: false, minutes: 44),
+          date: .now, now: NowPlaying(title: "Halfway There", artist: "Big Time Rush", cover: nil, playing: true, podcast: false),
+          nowImage: nil, recent: (0..<9).map { (WidgetItem(kind: "album", id: String($0), title: "Nordlys", subtitle: "Sondre", cover: nil), nil) })
   }
 
   func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
-    Task { completion(await makeEntry(limit: context.isPreview ? 0 : 4)) }
+    if context.isPreview && loadPayload() == nil {
+      completion(placeholder(in: context))
+      return
+    }
+    Task { completion(await makeEntry(limit: limit(context))) }
   }
 
   func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
     Task {
-      let entry = await makeEntry(limit: 4)
+      let entry = await makeEntry(limit: limit(context))
       // Appen ber om nye tegninger når noe endrer seg; ellers en gang i halvtimen.
       completion(Timeline(entries: [entry], policy: .after(.now.addingTimeInterval(1800))))
     }
@@ -53,9 +72,19 @@ struct Provider: TimelineProvider {
 
   private func makeEntry(limit: Int) async -> Entry {
     let p = loadPayload()
-    let nowImage = await fetchImage(p?.nowPlaying?.cover)
-    var recent: [(WidgetItem, UIImage?)] = []
-    for item in (p?.recent ?? []).prefix(limit) { recent.append((item, await fetchImage(item.cover))) }
+    if episodeOnly {
+      return Entry(episode: p?.episode, episodeImage: await fetchImage(p?.episode?.cover),
+                   date: .now, now: nil, nowImage: nil, recent: [])
+    }
+    let nowImage = recentOnly ? nil : await fetchImage(p?.nowPlaying?.cover)
+    let items = Array((p?.recent ?? []).prefix(limit))
+    var recent: [(WidgetItem, UIImage?)] = items.map { ($0, nil) }
+    await withTaskGroup(of: (Int, UIImage?).self) { group in
+      for (i, item) in items.enumerated() {
+        group.addTask { (i, await fetchImage(item.cover)) }
+      }
+      for await (i, image) in group { recent[i].1 = image }
+    }
     return Entry(date: .now, now: p?.nowPlaying, nowImage: nowImage, recent: recent)
   }
 }
@@ -125,43 +154,126 @@ struct NowPlayingView: View {
   }
 }
 
+private func playLink(_ item: WidgetItem) -> URL {
+  guard item.kind == "album", let id = item.id.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
+        let url = URL(string: "skjoldklang://widget-play?album=\(id)") else { return link(item) }
+  return url
+}
+
 struct RecentView: View {
   @Environment(\.widgetFamily) var family
   let entry: Entry
   var body: some View {
-    let cols = family == .systemLarge ? 2 : 4
-    let items = Array(entry.recent.prefix(family == .systemLarge ? 4 : 4))
-    VStack(alignment: .leading, spacing: 8) {
-      Text("Hør på nytt").font(.headline)
-      if items.isEmpty {
-        Spacer()
-        Text("Spill noe i appen, så dukker det opp her.").font(.caption).foregroundStyle(.secondary)
-        Spacer()
-      } else {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: cols), spacing: 8) {
-          ForEach(Array(items.enumerated()), id: \.offset) { _, r in
-            Link(destination: link(r.0)) {
+    if let first = entry.recent.first {
+      GeometryReader { g in
+        let small = family == .systemSmall
+        let large = family == .systemLarge
+        let side = min((g.size.width - 30) / 4, g.size.height * 0.22)
+        let hero = large ? max(32, min(g.size.width * 0.42, g.size.height - side * 2 - 34)) : min(g.size.width * 0.44, g.size.height)
+        VStack(alignment: .leading, spacing: 10) {
+          if small {
+            HStack(alignment: .top) {
+              let size = max(36, min(g.size.width - 30, g.size.height - 46))
+              Cover(image: first.1, radius: 9).frame(width: size, height: size)
+              Spacer(minLength: 0)
+              Image(systemName: "play.circle.fill").font(.title2)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+              Text(first.0.title).font(.subheadline.bold()).lineLimit(1)
+              Text(first.0.subtitle ?? "Album").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+          } else {
+            HStack(spacing: 14) {
+              Cover(image: first.1).frame(width: hero, height: hero)
               VStack(alignment: .leading, spacing: 3) {
-                Cover(image: r.1, radius: 10).aspectRatio(1, contentMode: .fit)
-                if family == .systemLarge {
-                  Text(r.0.title).font(.caption.weight(.semibold)).lineLimit(1)
-                  Text(r.0.subtitle ?? "").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                HStack { Spacer(); Image(systemName: "play.circle.fill").font(.title2) }
+                Spacer(minLength: 0)
+                if large { Text("SIST SPILT").font(.caption2.bold()).foregroundStyle(.secondary) }
+                Text(first.0.title).font(.headline).lineLimit(large ? 2 : 1)
+                Text(first.0.subtitle ?? "Album").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                if !large {
+                  HStack(spacing: 6) {
+                    ForEach(Array(entry.recent.dropFirst().prefix(3).enumerated()), id: \.offset) { _, r in
+                      Link(destination: link(r.0)) {
+                        Cover(image: r.1, radius: 5).frame(width: 28, height: 28)
+                      }.accessibilityLabel(r.0.title)
+                    }
+                  }
+                }
+              }
+            }.frame(height: hero)
+            if large && entry.recent.count > 1 {
+              Divider()
+              LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
+                ForEach(Array(entry.recent.dropFirst().enumerated()), id: \.offset) { _, r in
+                  Link(destination: link(r.0)) {
+                    Cover(image: r.1, radius: 9).frame(width: side, height: side)
+                  }.accessibilityLabel(r.0.title)
                 }
               }
             }
           }
-        }
+        }.minimumScaleFactor(0.78)
       }
+    } else {
+      Label("Spill et album i Musikk for å se det her.", systemImage: "music.note").font(.subheadline)
     }
   }
 }
 
+struct EpisodeView: View {
+  @Environment(\.widgetFamily) var family
+  let entry: Entry
+  var body: some View {
+    let wide = family == .systemMedium
+    let e = entry.episode
+    HStack(spacing: 14) {
+      if wide { Cover(image: entry.episodeImage).aspectRatio(1, contentMode: .fit) }
+      VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .top) {
+          if !wide { Cover(image: entry.episodeImage, radius: 8).frame(width: 39, height: 39) }
+          else { Text(e?.show ?? "Podkaster").font(.caption.bold()).lineLimit(1) }
+          Spacer(minLength: 0)
+          Image(systemName: "dot.radiowaves.left.and.right").font(.headline).foregroundStyle(.purple)
+        }
+        Text(e == nil ? "Podkaster" : e?.resume == true ? "Fortsett" : "Ny episode")
+          .font(.caption2.bold()).foregroundStyle(Color(red: 0.85, green: 0.62, blue: 1))
+        Text(e?.title ?? "Finn podkaster i Media").font(.subheadline.weight(.semibold)).lineLimit(wide ? 3 : 2)
+        Spacer(minLength: 0)
+        if let e {
+          Label(e.minutes.map { "\($0) min" } ?? "Spill", systemImage: "play.fill")
+            .font(.caption.bold()).padding(.horizontal, 10).padding(.vertical, 5).background(.white.opacity(0.14), in: Capsule())
+        }
+      }.minimumScaleFactor(0.75)
+    }
+  }
+}
+
+struct EpisodeWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "Podcast", provider: Provider(episodeOnly: true)) { entry in
+      EpisodeView(entry: entry).foregroundStyle(.white).widgetBackground(image: entry.episodeImage)
+        .widgetURL(URL(string: entry.episode.map { "skjoldklang://widget-play?episode=\($0.id)" } ?? "skjoldklang://podcasts"))
+    }
+    .configurationDisplayName("Ny episode")
+    .description("Spill en episode fra podkastene du følger.")
+    .supportedFamilies([.systemSmall, .systemMedium])
+  }
+}
+
 extension View {
-  @ViewBuilder func widgetBackground() -> some View {
+  @ViewBuilder func widgetBackground(image: UIImage? = nil) -> some View {
+    let backdrop = ZStack {
+      bg
+      if let image {
+        Image(uiImage: image).resizable().scaledToFill().blur(radius: 32).opacity(0.38)
+        LinearGradient(colors: [.clear, .black.opacity(0.34)], startPoint: .top, endPoint: .bottom)
+      }
+    }
     if #available(iOSApplicationExtension 17.0, *) {
-      containerBackground(for: .widget) { bg }
+      containerBackground(for: .widget) { backdrop }
     } else {
-      background(bg)
+      background(backdrop)
     }
   }
 }
@@ -179,12 +291,12 @@ struct NowPlayingWidget: Widget {
 
 struct RecentWidget: Widget {
   var body: some WidgetConfiguration {
-    StaticConfiguration(kind: "Recent", provider: Provider()) { entry in
-      RecentView(entry: entry).widgetBackground().widgetURL(URL(string: "skjoldklang://"))
+    StaticConfiguration(kind: "Recent", provider: Provider(recentOnly: true)) { entry in
+      RecentView(entry: entry).foregroundStyle(.white).widgetBackground(image: entry.recent.first?.1).widgetURL(entry.recent.first.map { playLink($0.0) } ?? URL(string: "skjoldklang://"))
     }
     .configurationDisplayName("Hør på nytt")
-    .description("Album og spillelister du har hørt på sist.")
-    .supportedFamilies([.systemMedium, .systemLarge])
+    .description("Spill det siste albumet eller åpne et av de andre.")
+    .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
   }
 }
 
@@ -193,5 +305,6 @@ struct SkjoldWidgets: WidgetBundle {
   var body: some Widget {
     NowPlayingWidget()
     RecentWidget()
+    EpisodeWidget()
   }
 }

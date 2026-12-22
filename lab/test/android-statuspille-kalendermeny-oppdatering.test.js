@@ -167,7 +167,8 @@ test('Kalender: kompakt meny og dagsplan på begge skjermstørrelser', () => {
   assert.doesNotMatch(drawer, /InkPill\("Ferdig"/);
   assert.match(root, /vm\.cs = false; vm\.setView\(key\)/);
   assert.match(root, /TodayButton\(vm\.a\) \{ vm\.goToday\(\) \}/);
-  assert.match(root, /ServiceLauncher\(session, "Skjold-apper"\)/);
+  assert.doesNotMatch(root, /ServiceLauncher/);
+  assert.match(drawer, /ServiceLauncher\(session, "Skjold-apper"\)/);
   assert.match(code(KAL, 'ui/KalViews.kt'), /!vm\.full43 && vm\.showAgenda/);
   assert.match(code(KAL, 'ui/StorSkjerm.kt'), /split -> Row/);
 });
@@ -177,8 +178,11 @@ test('Kalender deler profilfarger og lar brukeren kontrollere Glimt-utkastet fø
   const ios = readFileSync(join(ROOT, 'apps/ios/Kalender/Sources/KalHeader.swift'), 'utf8');
   for (const source of [android, ios]) {
     assert.match(source, /ringCloud.*ringBilder.*ringMedia.*ringSkriv.*ringNotat/);
-    assert.match(source, /Skjold-apper/);
   }
+  assert.doesNotMatch(ios.slice(ios.indexOf('struct KalCloudProfile:'), ios.indexOf('struct KalAppsButton:')), /ForEach\(0\.\.<3|KalServiceMenu/);
+  assert.match(readFileSync(join(ROOT, 'apps/ios/Kalender/Sources/KalDrawer.swift'), 'utf8'), /KalAppsButton\(\)/);
+  assert.match(ios, /KalTodayButton44\(diameter: 44\)/);
+  assert.match(android, /RoundBtn\("Søk".*size = 44\.dp/);
   const sheet = readFileSync(join(KAL, 'ui/KalSheets.kt'), 'utf8');
   const fill = sheet.slice(sheet.indexOf('InkPill("Fyll ut"'), sheet.indexOf('enabled = prompt.value'));
   assert.match(fill, /vm\.nf = f\.copy/);

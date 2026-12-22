@@ -15,6 +15,7 @@ import { GlassLinje, IconButton, T } from './ui';
 import { GlassGruppe, hasLiquidGlass } from './Glass';
 import { choose } from './Dialog';
 import { GlassKapsel, GlassKnapp, KapselKnapp } from './visning/Kontroller';
+import { FlereValg } from './FlereValg';
 import { ValgtArk } from './ValgtArk';
 
 export type SelAction = { icon: IconName; label: string; run: (ids: string[]) => Promise<unknown> | void; danger?: boolean; fill?: string };
@@ -137,16 +138,19 @@ function ValgtFlyt({ ids, actions, bunn }: { ids: string[]; actions: SelAction[]
 function FoldHandlinger({ ids, actions, bunn, albumApent }: { albumApent?: boolean; ids: string[]; actions: SelAction[]; bunn: number }) {
   const direkte = ['share', 'heart', 'album', 'trash'].flatMap(ikon => actions.filter(a => a.icon === ikon));
   const flere = actions.filter(a => !direkte.includes(a));
-  const mer: SelAction = { label: 'Mer', icon: 'more', run: async () => {
-    const svar = await choose('Flere valg', flere.map(a => ({ value: a.label, label: a.label, icon: a.icon })));
-    await flere.find(a => a.label === svar)?.run(ids);
-  }};
+  const [viserMer, visMer] = useState(false);
+  const mer: SelAction = { label: 'Mer', icon: 'more', run: () => visMer(true) };
+  const aktiv = viserMer ? 'more' : albumApent ? 'album' : 'share';
   return <View style={[s.flyt, { bottom: bunn + 14 }]} pointerEvents="box-none">
+    {viserMer && <FlereValg actions={flere} lukk={() => visMer(false)} velg={a => {
+      visMer(false);
+      void a.run(ids);
+    }} />}
     <View style={{ backgroundColor: '#393539', borderRadius: 38, padding: 7, flexDirection: 'row', maxWidth: '96%', elevation: 8 }}>
       {[...direkte, ...(flere.length ? [mer] : [])].map(a => {
-        const farge = a.icon === (albumApent ? 'album' : 'share') ? '#48180d' : a.danger ? '#ffb4ad' : '#fff';
+        const farge = a.icon === aktiv ? '#48180d' : a.danger ? '#ffb4ad' : '#fff';
         return <Pressable key={a.label} accessibilityRole="button" accessibilityLabel={a.label} disabled={!ids.length}
-          onPress={() => void a.run(ids)} style={{ width: 86, flexShrink: 1, gap: 4, height: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 30, opacity: ids.length ? 1 : 0.55, backgroundColor: a.icon === (albumApent ? 'album' : 'share') ? '#ffb49f' : 'transparent' }}>
+          onPress={() => void a.run(ids)} style={{ width: 86, flexShrink: 1, gap: 4, height: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 30, opacity: ids.length ? 1 : 0.55, backgroundColor: a.icon === aktiv ? '#ffb49f' : 'transparent' }}>
           <Icon name={a.icon === 'album' ? 'plus' : a.icon} size={22} color={farge} />
           <T size={11} weight="semibold" numberOfLines={1} color={farge}>{a.icon === 'album' ? 'Legg til' : a.label}</T>
         </Pressable>;

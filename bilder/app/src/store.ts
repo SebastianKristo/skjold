@@ -26,14 +26,14 @@ export const select = {
     selection.set((s) => {
       const ids = new Set(s.ids);
       if (ids.has(id)) ids.delete(id); else ids.add(id);
-      return { active: true, ids };
+      return { active: ids.size > 0, ids };
     });
   },
   setMany(ids: string[], on: boolean) {
     selection.set((s) => {
       const next = new Set(s.ids);
       ids.forEach((i) => (on ? next.add(i) : next.delete(i)));
-      return { active: true, ids: next };
+      return { active: next.size > 0, ids: next };
     });
   },
   /** Slå noen på og andre av i én oppdatering (dra for å velge). */
@@ -43,7 +43,7 @@ export const select = {
       const next = new Set(s.ids);
       paa.forEach((i) => next.add(i));
       av.forEach((i) => next.delete(i));
-      return { active: true, ids: next };
+      return { active: next.size > 0, ids: next };
     });
   },
   /** Det som er valgt nå (uten å abonnere). */

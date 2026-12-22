@@ -11,3 +11,12 @@ test('iOS melder feil på rett spor før automatisk købytte, også ved gjentatt
   assert.match(swift, /reportFailedItem\(previous\)\s+return[\s\S]*self.emitTrackChanged/);
   assert.match(swift, /reportFailedItem\(self.currentTrackIndex\)/);
 });
+
+test('iOS åpner kun valgt strøm og godtar sangslutt kun fra aktivt spor', () => {
+  const swift = plugin.patch(readFileSync('node_modules/expo-audio/ios/AudioPlaylist.swift', 'utf8'));
+  assert.doesNotMatch(swift, /advanceToNextItem|\.advance\b|for i in index\.\.</);
+  assert.match(swift, /func next\(\)[\s\S]*skipTo\(index: currentTrackIndex \+ 1\)/);
+  assert.match(swift, /item === self.ref.currentItem, item.status == .readyToPlay/);
+  assert.match(swift, /guard item.currentTime\(\).seconds > 0 else/);
+  assert.match(swift, /!isLastTrack && self.loopMode != .single[\s\S]*skipTo\(index: finishedIndex \+ 1\)/);
+});

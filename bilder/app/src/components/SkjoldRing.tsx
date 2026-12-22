@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 import Svg, { Circle } from 'react-native-svg';
 import { api } from '../api';
@@ -9,8 +9,8 @@ import { T } from './ui';
 
 /**
  * Skjold-ringen: fem buer med klokka fra toppen, i fargene fra vifta i merket.
- * Den vises bare for brukere med Skjold-konto (se `ring` på UserAvatar). Brukeren selv får den bare
- * når økten er startet med «Logg inn med Skjold» (feltet `ring` i /api/me). Andre får et vanlig rundt bilde.
+ * Den vises bare for brukere med Skjold-konto (se `ring` på UserAvatar). På web følger egen profil
+ * kontotilknytningen, på mobil følger den Skjold-økten.
  * Hver bue har 72° plass, med 7° åpning, og den første er sentrert øverst.
  * Ytterst ringen, så en stripe luft i bakgrunnsfargen, så bildet i midten.
  * Én komponent for web, iOS og Android (react-native-svg).
@@ -98,10 +98,10 @@ export function UserAvatar({ size, name, email, uri, background, ring = false }:
   return ring ? <SkjoldRing size={size} background={background}>{content}</SkjoldRing> : <Plain size={size}>{content}</Plain>;
 }
 
-/** Den innloggede brukeren. Ringen bare i en Skjold-økt (`ring` fra /api/me). */
+/** Den innloggede brukeren. På web vises tilknytningen også etter lokal innlogging. */
 export function MeAvatar({ size, background }: { size: number; background?: string }) {
   const u = api.user;
-  return <UserAvatar size={size} name={u?.name} email={u?.email} uri={u?.avatarUrl} background={background} ring={Boolean(u?.ring)} />;
+  return <UserAvatar size={size} name={u?.name} email={u?.email} uri={u?.avatarUrl} background={background} ring={Boolean(u?.ring || (Platform.OS === 'web' && u?.skjold))} />;
 }
 
 /** Ansiktet til en person. Personer er ikke Skjold-kontoer, så de får ikke ringen. */

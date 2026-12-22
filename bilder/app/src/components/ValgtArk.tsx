@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as A from '../actions';
 import { api } from '../api';
 import { plural } from '../format';
+import { FlereValg } from './FlereValg';
 import { choose } from './Dialog';
 import { select, toast } from '../store';
 import { colors } from '../theme';
@@ -52,6 +53,7 @@ export function ValgtArk({ ids, actions }: { ids: string[]; actions: SelAction[]
   const kort = [s.albumKort, { width: side }];
   const omslag = [s.omslag, { width: side, height: side }];
   const [album, setAlbum] = useState<Album[] | null>(null);
+  const [viserMer, visMer] = useState(false);
   const [opptatt, setOpptatt] = useState<string | null>(null);
   const harAlbum = actions.some((a) => a.icon === 'album');
   useEffect(() => {
@@ -73,6 +75,7 @@ export function ValgtArk({ ids, actions }: { ids: string[]; actions: SelAction[]
     ...iRaden.slice(2),
     ...(resten.length ? [{
       icon: 'more' as IconName, label: 'Mer', run: async (x: string[]) => {
+        if (android) { visMer(true); return; }
         const v = await choose('Flere valg', resten.map((a) => ({ value: a.label, label: a.label, icon: a.icon })));
         const a = resten.find((r) => r.label === v);
         if (a) await a.run(x);
@@ -93,6 +96,10 @@ export function ValgtArk({ ids, actions }: { ids: string[]; actions: SelAction[]
 
   return (
     <Animated.View entering={FadeInDown.duration(190)} pointerEvents="box-none" style={s.plass}>
+      {viserMer && <FlereValg actions={resten} lukk={() => visMer(false)} velg={a => {
+        visMer(false);
+        void kjør(a);
+      }} />}
       <Menyflate bunn={insets.bottom}>
         <View style={s.grep} />
         <Handlinger>
