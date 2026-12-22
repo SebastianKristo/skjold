@@ -50,7 +50,8 @@ export function TopBar({ sidemeny = false, visPluss = false }: { sidemeny?: bool
     </div>
   </header>;
   return (
-    <View style={[s.bar, sidemeny && { backgroundColor: colors.bg, height: 64, paddingLeft: 24, paddingRight: 20, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.faint }]}>
+    // På åpen Fold deler statusfeltet, toppfeltet og sidemenyen bakgrunnen fra PhoneShell.
+    <View style={[s.bar, sidemeny && { height: 64, paddingLeft: 24, paddingRight: 20 }]}>
       {sidemeny ? <Wordmark fast size={20} /> : (
         <Pressable
           onPress={() => openSearch()}
