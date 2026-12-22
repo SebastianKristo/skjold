@@ -779,8 +779,11 @@ class Api {
   chart = (id: string) => this.req<ChartFull>(`/api/charts/${encodeURIComponent(id)}`);
   albums = (limit = 200) => this.req<{ albums: Album[]; warnings: Warning[] }>(`/api/albums?limit=${limit}`);
   search = (q: string, remote = true) => this.req<SearchResponse>(`/api/search?q=${encodeURIComponent(q)}&remote=${remote}`);
-  album = (id: string) => this.req<AlbumWithTracks>(`/api/albums/${encodeURIComponent(id)}`);
-  artist = (id: string, fast = false) => this.req<ArtistWithAlbums>(`/api/artists/${encodeURIComponent(id)}${fast ? '?fast=1' : ''}`);
+  album = (id: string, artistSlug?: string) => {
+    const query = Platform.OS === 'web' || artistSlug ? '?web=1' + (artistSlug ? '&artist=' + encodeURIComponent(artistSlug) : '') : '';
+    return this.req<AlbumWithTracks>(`/api/albums/${encodeURIComponent(id)}${query}`);
+  };
+  artist = (id: string, fast = false) => this.req<ArtistWithAlbums>(`/api/artists/${encodeURIComponent(id)}${fast ? '?fast=1' : ''}${Platform.OS === 'web' ? (fast ? '&web=1' : '?web=1') : ''}`);
   similarArtists = (id: string, name: string) =>
     this.req<{ artists: { name: string; id?: string; coverId?: string; thumbnail?: string }[] }>(`/api/artists/${encodeURIComponent(id)}/similar?${new URLSearchParams({ name })}`);
   playlists = () => this.req<{ playlists: Playlist[]; warnings: Warning[] }>('/api/playlists');

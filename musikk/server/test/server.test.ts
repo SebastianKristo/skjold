@@ -393,6 +393,27 @@ describe('søk og bibliotek', () => {
     expect(r.json().tracks[0]).toMatchObject({ id: 'navidrome:s-1', albumId: 'navidrome:al-1', quality: { lossless: true } });
   });
 
+  it('åpner lesbare nettadresser og kontrollerer kildetilgang på nytt', async () => {
+    const get = (url: string) => app.inject({ url, headers: auth() });
+    const artist = await get('/api/artists/navidrome:ar-1?web=1&fast=1');
+    expect(artist.json().webPath).toBe('/artist/aase-wentzel-thor-raymond');
+    const album = await get('/api/albums/navidrome:al-1?web=1');
+    expect(album.json().tracks[0].webPath).toBe('/artist/aase-wentzel-thor-raymond/album/vol-1/sang/min-hemmelighet');
+    const a = '/api/artists/aase-wentzel-thor-raymond?fast=1';
+    const b = '/api/albums/vol-1?artist=aase-wentzel-thor-raymond&web=1';
+    expect((await get(a)).json().id).toBe(artist.json().id);
+    expect((await get(b)).json().id).toBe(album.json().id);
+    expect((await get('/api/albums/vol-1?artist=ukjent')).statusCode).toBe(404);
+    const prev = db.getSetting('sourceUsers');
+    try {
+      db.setSetting('sourceUsers', JSON.stringify({ navidrome: [-1] }));
+      expect((await get(a)).statusCode).toBe(404);
+      expect((await get(b)).statusCode).toBe(404);
+    } finally {
+      db.setSetting('sourceUsers', prev ?? '{}');
+    }
+  });
+
   it('bygger Hjem med nylig lagt til fra alle kilder, nyeste først', async () => {
     const r = await app.inject({ url: '/api/home', headers: auth() });
     const recent = r.json().recentlyAdded as { title: string }[];

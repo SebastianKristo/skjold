@@ -9,6 +9,7 @@ export interface Quality {
 }
 
 export interface Track {
+  webPath?: string;
   id: string;
   sourceId: string;
   title: string;
@@ -217,6 +218,7 @@ export interface Album {
 }
 
 export interface AlbumWithTracks extends Album {
+  webPath?: string;
   tracks: Track[];
 }
 
@@ -229,6 +231,7 @@ export interface Artist {
 }
 
 export interface ArtistWithAlbums extends Artist {
+  webPath?: string;
   albums: Album[];
   /** Hele katalogen fra YouTube Music, merket med hva du har (når Yubal er på). */
   discography?: ArtistDiscography | null;

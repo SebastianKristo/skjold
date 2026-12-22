@@ -198,7 +198,7 @@ export function TrackListScreen({
     (onPlay?.(), player.playList(tracks, Math.floor(Math.random() * tracks.length), { context: ctx }));
   };
   const queueAll = (next: boolean) => tracks && (next ? [...tracks].reverse() : tracks).forEach((t) => (next ? player.playNext(t) : player.addToQueue(t)));
-  const share = () => title && shareItem({ kind: kicker === 'Album' || year ? 'album' : 'playlist', title, artist: owner, coverId });
+  const share = () => title && shareItem({ kind: kicker === 'Sang' ? 'track' : kicker === 'Album' || year ? 'album' : 'playlist', title, artist: owner, coverId });
   const more = () =>
     showMenu({
       title: title ?? '',
@@ -291,7 +291,7 @@ export function TrackListScreen({
                 ) : null}
                 <View style={[s.meta, { marginTop: 6 }]}>
                   <T size={14} weight="semibold" color="rgba(255,255,255,0.6)">
-                    {[kicker, year, tracks?.length ? `${tracks.length} sanger` : null, longDuration(total)].filter(Boolean).join(' · ')}
+                    {[kicker, year, tracks?.length && kicker !== 'Sang' ? (tracks.length === 1 ? '1 sang' : `${tracks.length} sanger`) : null, longDuration(total)].filter(Boolean).join(' · ')}
                   </T>
                   {sourceId ? <SourceBadge sourceId={sourceId} /> : null}
                 </View>
@@ -349,7 +349,7 @@ export function TrackListScreen({
 
             <View style={s.meta}>
               <T size={13} color="rgba(255,255,255,0.7)">
-                {[kicker, year, tracks?.length ? `${tracks.length} sanger` : null, longDuration(total)].filter(Boolean).join(' · ')}
+                {[kicker, year, tracks?.length && kicker !== 'Sang' ? (tracks.length === 1 ? '1 sang' : `${tracks.length} sanger`) : null, longDuration(total)].filter(Boolean).join(' · ')}
               </T>
               {sourceId ? <SourceBadge sourceId={sourceId} /> : null}
               {offlineNote ? <T size={12} weight="bold" color={colors.teal}>Frakoblet · fra telefonen</T> : null}

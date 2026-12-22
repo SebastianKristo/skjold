@@ -1,3 +1,4 @@
+import { useWebPath } from '../../../../src/webPath';
 import { artistLager } from '../../../../src/artistLager';
 import { artistPublikum } from '../../../../src/artistTall';
 import { useState } from 'react';
@@ -32,8 +33,9 @@ export default function ArtistScreen() {
   const full = useQuery(() => lager.hent(id, () => api.artist(id)), [id, libVersion]);
   const quick = useQuery(() => api.artist(id, true), [id, libVersion], !lagret && !full.data);
   const a = full.data ?? lagret ?? quick.data;
+  useWebPath(a?.webPath);
   const oppdater = () => { lager.glem(id); full.reload(); };
-  const similar = useQuery(() => api.similarArtists(id, a!.name), [id, a?.name], !!a);
+  const similar = useQuery(() => api.similarArtists(a!.id, a!.name), [a?.id, a?.name], !!a);
   const venter = !lagret && !full.data && full.loading;
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
