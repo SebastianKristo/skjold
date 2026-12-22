@@ -52,7 +52,7 @@ export function zipFil(buf: Buffer, navn: string, maks = 20 * 1024 * 1024): Buff
       if (full > maks || lokal + 30 > buf.length || buf.readUInt32LE(lokal) !== 0x04034b50) return null;
       const start = lokal + 30 + buf.readUInt16LE(lokal + 26) + buf.readUInt16LE(lokal + 28);
       const data = buf.subarray(start, start + pakket);
-      if (metode === 0) return Buffer.from(data);
+      if (metode === 0) return data.length === full ? Buffer.from(data) : null;
       if (metode === 8) return inflateRawSync(data, { maxOutputLength: maks });
       return null;
     }
@@ -150,12 +150,26 @@ function trimRader(rader: string[][]): string[][] {
   return rader.map((r) => Array.from({ length: bredde }, (_, i) => r[i] ?? ''));
 }
 
+// Noen eksportører bruker andre navneromsprefikser enn Word og PowerPoint.
+function officeXml(xml: string) {
+  const prefiks: Record<string, string> = {
+    wordprocessingml: 'w', drawingml: 'a', presentationml: 'p',
+  };
+  const navn = new Map<string, string>();
+  for (const m of xml.slice(0, 32768).matchAll(/xmlns:([\w.-]+)=["'][^"']*\/(wordprocessingml|drawingml|presentationml)\/(?:2006\/)?main["']/g)) {
+    if (m[1] !== prefiks[m[2]]) navn.set(m[1], prefiks[m[2]]);
+  }
+  return navn.size ? xml.replace(/(<\/?)([\w.-]+):/g, (tag, start, key) => navn.has(key) ? start + navn.get(key) + ':' : tag) : xml;
+}
+
 function docxAvsnitt(xml: string): Utdrag['linjer'] {
+  xml = officeXml(xml);
   const ut: Utdrag['linjer'] = [];
   for (const m of xml.matchAll(/<w:p\b[^>]*?(?:\/>|>([\s\S]*?)<\/w:p>)/g)) {
     const indre = m[1] ?? '';
     const tekst = rydd(avXml([...indre.matchAll(/<w:(t|tab|br)\b[^>]*?(?:\/>|>([^<]*)<\/w:t>)/g)].map((t) => (t[1] === 't' ? t[2] ?? '' : ' ')).join('')));
     const tittel = /<w:pStyle w:val="(Title|Tittel|Heading\d*|Overskrift\d*)"/i.test(indre);
+    if (!tekst && !ut.length) continue;
     ut.push({ tekst, tittel });
     if (ut.length >= MAKS_LINJER) break;
   }
@@ -197,18 +211,73 @@ function xlsxRader(buf: Buffer): string[][] {
   return trimRader(rader);
 }
 
+function relasjonsmaal(xml: string, id: string) {
+  for (const [tag] of xml.matchAll(/<(?:\w+:)?Relationship\b[^>]*>/g)) {
+    if (tag.match(/\bId=["']([^"']+)["']/)?.[1] !== id || /\bTargetMode=["']External["']/i.test(tag)) continue;
+    return tag.match(/\bTarget=["']([^"']+)["']/)?.[1];
+  }
+}
+
+// Lysbildene kan ha blitt flyttet eller slettet. Bruk rekkefølgen i presentasjonen.
+function foersteLysbilde(buf: Buffer) {
+  const presentasjon = zipFil(buf, 'ppt/presentation.xml')?.toString('utf8') ?? '';
+  const id = presentasjon.match(/<(?:\w+:)?sldId\b[^>]*\s\w+:id=["']([^"']+)["']/)?.[1];
+  if (id) {
+    const rel = zipFil(buf, 'ppt/_rels/presentation.xml.rels')?.toString('utf8') ?? '';
+    const sti = relasjonsmaal(rel, id)?.match(/^(?:\/ppt\/)?slides\/(slide\d+\.xml)$/);
+    if (sti) return sti[1];
+  }
+  return zipNavn(buf).map(n => n.match(/^ppt\/slides\/slide(\d+)\.xml$/))
+    .filter(m => m !== null).sort((a, b) => Number(a[1]) - Number(b[1]))[0]?.[0].split('/').pop();
+}
+
 function pptxLinjer(buf: Buffer): Utdrag['linjer'] {
-  const xml = zipFil(buf, 'ppt/slides/slide1.xml')?.toString('utf8') ?? '';
+  const xml = officeXml(zipFil(buf, 'ppt/slides/' + foersteLysbilde(buf))?.toString('utf8') ?? '');
   const ut: Utdrag['linjer'] = [];
-  // Tittelen ligger i en form med <p:ph type="title"/> (eller ctrTitle).
-  for (const sp of xml.matchAll(/<p:sp\b[\s\S]*?<\/p:sp>/g)) {
-    const tittel = /<p:ph\b[^>]*type="(title|ctrTitle)"/.test(sp[0]);
+  // Ta også med tekst i tabeller og tekstbokser.
+  for (const sp of xml.matchAll(/<p:(sp|graphicFrame)\b[^>]*>[\s\S]*?<\/p:\1>/g)) {
+    const tittel = /<p:ph\b[^>]*type=["'](title|ctrTitle)["']/.test(sp[0]);
     for (const p of sp[0].matchAll(/<a:p\b[^>]*?(?:\/>|>([\s\S]*?)<\/a:p>)/g)) {
-      const tekst = rydd(avXml([...(p[1] ?? '').matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((t) => t[1]).join('')));
+      const tekst = rydd(avXml([...(p[1] ?? '').matchAll(/<a:t\b[^>]*>([^<]*)<\/a:t>/g)].map(t => t[1]).join('')));
       if (tekst) ut.push({ tekst, tittel });
+      if (ut.length >= MAKS_LINJER) return ut;
     }
   }
-  return ut.slice(0, MAKS_LINJER);
+  return ut;
+}
+
+/** Bare lokale bilder som faktisk er referert i dokumentet eller første lysbilde. */
+export function officeBilde(buf: Buffer, pptx: boolean, innebygd: boolean): { data: Buffer; format?: number } | null {
+  const maks = 8 * 1024 * 1024;
+  if (innebygd) {
+    const navn = zipNavn(buf).find(n => /^docProps\/thumbnail\.(?:png|jpe?g)$/i.test(n));
+    const data = navn && zipFil(buf, navn, maks);
+    return data ? { data } : null;
+  }
+  const fil = pptx ? foersteLysbilde(buf) : 'document.xml';
+  if (!fil) return null;
+  const dir = pptx ? 'ppt/slides' : 'word';
+  const xml = zipFil(buf, dir + '/' + fil)?.toString('utf8') ?? '';
+  const id = xml.match(/<\w+:blip\b[^>]*\s\w+:embed=["']([^"']+)["']/)?.[1];
+  if (!id) return null;
+  const rel = zipFil(buf, dir + '/_rels/' + fil + '.rels')?.toString('utf8') ?? '';
+  const sti = relasjonsmaal(rel, id)?.match(/^(?:\.\.\/|\/(?:word|ppt)\/)?media\/([^/\\]+\.(?:jpe?g|png|webp))$/i);
+  if (!sti || /<\w+:srcRect\b[^>]*\s[ltrb]=/.test(xml)) return null; // Ikke vis bortklipte områder.
+  const data = zipFil(buf, (pptx ? 'ppt' : 'word') + '/media/' + sti[1], maks);
+  if (!data) return null;
+  if (pptx) {
+    // Følg formatet på lysbildet når et bilde er strukket over hele flaten.
+    const presentasjon = zipFil(buf, 'ppt/presentation.xml')?.toString('utf8') ?? '';
+    const side = presentasjon.match(/<\w+:sldSz\b[^>]*>/)?.[0];
+    const b = Number(side?.match(/\bcx="(\d+)"/)?.[1]);
+    const h = Number(side?.match(/\bcy="(\d+)"/)?.[1]);
+    const ramme = xml.match(/<\w+:pic\b[\s\S]*?<\/\w+:pic>/)?.[0] ?? '';
+    const pos = ramme.match(/<\w+:off\b[^>]*>/)?.[0] ?? '';
+    const str = ramme.match(/<\w+:ext\b[^>]*>/)?.[0] ?? '';
+    if (b / h >= 0.5 && b / h <= 3 && pos.includes('x="0"') && pos.includes('y="0"') &&
+        str.includes('cx="' + b + '"') && str.includes('cy="' + h + '"')) return { data, format: b / h };
+  }
+  return { data };
 }
 
 function odpLinjer(xml: string): Utdrag['linjer'] {

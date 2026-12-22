@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import type { AppConfig } from './config.js';
 import { canThumb, erDokumentMiniatyr } from './mime.js';
 import type { FileRow } from './store.js';
-import { lesUtdrag, tegnSide } from './tekstside.js';
+import { lesUtdrag, officeBilde, tegnSide } from './tekstside.js';
 
 /**
  * Miniatyrer (webp) i /data/cache/thumbs/<to tegn>/<id>-<størrelse>-<etag>.webp.
@@ -65,7 +65,7 @@ const bakgrunn = (mime: string | null) => mime === 'application/pdf' || erDokume
 
 // Egen versjon for dokumenter, slik at gamle, hvite sider ikke blir brukt på nytt.
 function versjon(row: FileRow) {
-  return (bakgrunn(row.mime) ? 's2-' : '') + row.etag.slice(0, 16);
+  return (bakgrunn(row.mime) ? 's3-' : '') + row.etag.slice(0, 16);
 }
 
 async function harInnhold(png: Buffer) {
@@ -199,13 +199,31 @@ export class Thumbs {
         blank = true;
       }
     }
-    // Reserven: les teksten og tegn en side.
-    const u = lesUtdrag(await readFile(absPath), row.name, row.mime);
+    const data = await readFile(absPath);
+    const u = lesUtdrag(data, row.name, row.mime);
+    const ext = extname(row.name).toLowerCase();
+    const harTekst = u?.linjer.some(l => l.tekst.trim());
+    // Office kan legge ved en ferdig miniatyr av forsiden. I Word er teksten mer
+    // leselig enn den lille miniatyren. På lysbilder ønsker vi å bevare oppsettet.
+    if (ext === '.pptx' || (ext === '.docx' && !harTekst)) {
+      for (const innebygd of [true, false]) {
+        if (!innebygd && harTekst) break;
+        try {
+          const bilde = officeBilde(data, ext === '.pptx', innebygd);
+          if (!bilde) continue;
+          const kilde = sharp(bilde.data, { limitInputPixels: 32_000_000 });
+          const m = await kilde.metadata();
+          if (!['jpeg', 'png', 'webp'].includes(m.format) || !await harInnhold(bilde.data)) continue;
+          if (bilde.format) return await kilde.resize(1024, Math.round(1024 / bilde.format), { fit: 'fill' }).png().toBuffer();
+          return bilde.data;
+        } catch { /* Uleselig innebygd bilde skal ikke stoppe tekstreserven. */ }
+      }
+    }
     if (!u) {
       if (blank) return typemerke(row.name);
       throw new Error('kan ikke lese dokumentet');
     }
-    if (!u.linjer.some(l => l.tekst.trim()) && !u.rader?.some(r => r.some(c => c.trim()))) return typemerke(row.name);
+    if (!harTekst && !u.rader?.some(r => r.some(c => c.trim()))) return typemerke(row.name);
     return Buffer.from(tegnSide(u));
   }
 
@@ -245,7 +263,10 @@ export class Thumbs {
       const bilde = sharp(input, { failOn: 'none', limitInputPixels: 268_402_689, density: svg ? 144 : undefined }).rotate();
       if (bakgrunn(mime)) bilde.flatten({ background: '#ffffff' });
       // Små kort skal vise teksten selv når bare én linje er fylt ut. Behold hele siden i stor visning.
-      if (size === 256 && erDokumentMiniatyr(mime)) {
+      if (size === 256 && extname(row.name).toLowerCase() === '.pptx') {
+        // Hele lysbildet, inkludert bakgrunn og hvite marger.
+        bilde.resize(256, 256, { fit: 'inside' });
+      } else if (size === 256 && erDokumentMiniatyr(mime)) {
         bilde.trim({ background: '#fff', threshold: 6, lineArt: true })
           .resize(232, 232, { fit: 'inside' })
           .extend({ top: 12, bottom: 12, left: 12, right: 12, background: '#fff' });

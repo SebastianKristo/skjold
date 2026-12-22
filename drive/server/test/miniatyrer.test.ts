@@ -53,6 +53,23 @@ describe('reserven: tekst fra dokumenter', () => {
     expect(u.linjer[0].tittel).toBe(true);
   });
 
+  it('leser Word med alternative prefikser og mange tomme avsnitt først', () => {
+    const xml = '<x:document xmlns:x="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><x:body>'
+      + '<x:p/>'.repeat(80) + '<x:p><x:r><x:t>Ord fra forsiden</x:t></x:r></x:p></x:body></x:document>';
+    const b = zip([{ navn: 'word/document.xml', data: Buffer.from(xml) }]);
+    expect(lesUtdrag(b, 'test.docx')?.linjer[0]?.tekst).toBe('Ord fra forsiden');
+  });
+
+  it('bruker den første sliden i visningsrekkefølgen og leser tekst med attributter', () => {
+    const b = zip([
+      { navn: 'ppt/presentation.xml', data: Buffer.from('<p:sldIdLst><p:sldId id="300" r:id="rId3"/></p:sldIdLst>') },
+      { navn: 'ppt/_rels/presentation.xml.rels', data: Buffer.from('<Relationship Target="slides/slide7.xml" Id="rId3"/>') },
+      { navn: 'ppt/slides/slide1.xml', data: Buffer.from('<p:sp><a:p><a:t>Siste</a:t></a:p></p:sp>') },
+      { navn: 'ppt/slides/slide7.xml', data: Buffer.from('<p:graphicFrame><a:p><a:t xml:space="preserve">Første</a:t></a:p></p:graphicFrame>') },
+    ]);
+    expect(lesUtdrag(b, 'test.pptx')?.linjer).toEqual([{ tekst: 'Første', tittel: false }]);
+  });
+
   it('.xlsx: delte strenger, tall og tomme rader', () => {
     const u = lesUtdrag(XLSX, 'budsjett.xlsx')!;
     expect(u.slag).toBe('regneark');
@@ -232,7 +249,7 @@ describe('miniatyrer av dokumenter', () => {
         await thumbs.tom();
         const r = await thumb(up.json.id);
         expect(r.statusCode).toBe(200);
-        expect(r.headers.etag).toContain('s2-');
+        expect(r.headers.etag).toContain('s3-');
         const { channels } = await sharp(r.rawPayload).stats();
         expect(channels[0].min).toBeLessThan(180);
         // Samme innhold som tekstreserven uten motor.
@@ -246,6 +263,31 @@ describe('miniatyrer av dokumenter', () => {
     } finally {
       thumbs.motor = null;
     }
+  });
+
+  it('viser innebygd lysbilde og første bildereferanse selv når Kontor svarer blankt', async () => {
+    const thumbs = t.app.ctx.thumbs;
+    const forside = await sharp({ create: { width: 640, height: 360, channels: 3, background: '#ce2030' } }).png().toBuffer();
+    const slide = Buffer.from('<p:sld><p:pic><a:blip r:embed="bilde1"/><a:off x="0" y="0"/><a:ext cx="1600" cy="900"/></p:pic></p:sld>');
+    thumbs.motor = async () => png('#ffffff');
+    try {
+      for (const innebygd of [true, false]) {
+        const data = zip([
+          { navn: 'ppt/presentation.xml', data: Buffer.from('<p:sldSz cx="1600" cy="900"/>') },
+          { navn: 'ppt/slides/slide4.xml', data: slide },
+          { navn: 'ppt/slides/_rels/slide4.xml.rels', data: Buffer.from('<Relationship Id="bilde1" Target="../media/foto.png"/>') },
+          { navn: innebygd ? 'docProps/thumbnail.png' : 'ppt/media/foto.png', data: innebygd ? forside : await png('#ce2030') },
+        ]);
+        const up = await t.put('/api/files/upload?path=/visning-' + innebygd + '.pptx', data);
+        await thumbs.tom();
+        const r = await thumb(up.json.id);
+        expect(r.statusCode).toBe(200);
+        expect(await sharp(r.rawPayload).metadata()).toMatchObject({ width: 256, height: 144 });
+        const { dominant } = await sharp(r.rawPayload).stats();
+        expect(dominant.r).toBeGreaterThan(180);
+        expect(dominant.g).toBeLessThan(60);
+      }
+    } finally { thumbs.motor = null; }
   });
 
   it('tom fil viser filtypen uten å kalle motoren', async () => {
@@ -292,7 +334,7 @@ describe('miniatyrer av dokumenter', () => {
       } finally {
         thumbs.ventMs = vent;
       }
-      expect(filer(g.json.id).some((f) => f.endsWith('-256-s2-' + g.json.etag.slice(0, 16) + '.webp.feil'))).toBe(false);
+      expect(filer(g.json.id).some((f) => f.endsWith('-256-s3-' + g.json.etag.slice(0, 16) + '.webp.feil'))).toBe(false);
     } finally {
       thumbs.motor = null;
     }

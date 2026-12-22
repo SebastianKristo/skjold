@@ -64,7 +64,8 @@ export function MobilHjem({ home }: { home: Query<HomeData> }) {
   const hoyre = kompaktIOS ? insets.right : 0;
   const bunn = useBottomInset();
   const { width, fontScale } = useWindowDimensions();
-  const bredde = Math.min(width - useSidepanelPlass() - venstre - hoyre, 1100) - 32;
+  const tilgjengelig = width - useSidepanelPlass() - venstre - hoyre;
+  const bredde = (ipad ? tilgjengelig : Math.min(tilgjengelig, 1100)) - 32;
   const [liste, visListe] = useState(false);
   useToppfelt(ipad ? {
     tittel: 'Skjold Drive',
@@ -79,7 +80,7 @@ export function MobilHjem({ home }: { home: Query<HomeData> }) {
       </View>
     ),
   } : null);
-  const minsteKort = ipad ? 184 : 158;
+  const minsteKort = ipad ? 196 : 158;
   const kolonner = liste ? 1 : Math.max(1, Math.floor((bredde + 12) / (Math.max(1, fontScale) * minsteKort + 12)));
   const kort = Math.floor((bredde + 12) / kolonner) - 12;
   const favoritter = useQuery(async () => {
@@ -95,7 +96,7 @@ export function MobilHjem({ home }: { home: Query<HomeData> }) {
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bunn + 32, paddingLeft: venstre, paddingRight: hoyre }}
       refreshControl={<RefreshControl refreshing={!!data && home.loading} onRefresh={oppdater} tintColor={colors.accent} colors={[colors.accent]} />}>
-      <View style={[s.side, { paddingTop: ipad ? ipadTopp(width).hoyde : sidebar ? 18 : insets.top + 10 }]}>
+      <View style={[s.side, !ipad && { maxWidth: 1100 }, { paddingTop: ipad ? ipadTopp(width).hoyde : sidebar ? 18 : insets.top + 10 }]}>
         {kompaktIOS && (
           <View style={[s.rad, { gap: 10, marginBottom: 14 }]}>
             <T size={32} weight="bold" style={s.tittel} numberOfLines={1} adjustsFontSizeToFit>Hjem</T>
@@ -164,7 +165,7 @@ export function MobilHjem({ home }: { home: Query<HomeData> }) {
 }
 
 const s = StyleSheet.create({
-  side: { paddingHorizontal: 16, maxWidth: 1100, width: '100%', alignSelf: 'center' },
+  side: { paddingHorizontal: 16, width: '100%', alignSelf: 'center' },
   rad: { flexDirection: 'row', alignItems: 'center' },
   sok: { flex: 1, borderRadius: 30, paddingRight: 8 },
   sokKnapp: { flex: 1, minHeight: 54, paddingLeft: 18, gap: 12 },
