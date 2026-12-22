@@ -156,7 +156,9 @@ export function glimtCard(a, logo, think = null) {
     const attrs = x.kind === 'tx' && x.id ? `data-open-tx="${esc(x.id)}"` : x.kind === 'receipt' && x.id ? `data-open-rc="${esc(x.id)}"` : href ? `href="${esc(href)}"` : '';
     const tag = attrs.startsWith('href') ? 'a' : 'button type="button"';
     const sub = n ? `<span class="${n.soon ? 'soon' : ''}">${esc(n.txt)}</span>` : x.note || x.date ? `<span>${esc(x.note ?? x.date)}</span>` : '';
-    return `<${tag} class="f40-gi" ${attrs}>${logo({ name: x.name ?? x.description ?? '', description: x.name ?? '', domain: x.domain ?? x.logo ?? '' }, 36, 10)}<span class="f40-gn"><b>${esc(x.name ?? x.description ?? '')}</b>${sub}</span><span class="f40-ga"><b class="mono">${krTxt(amt)}</b>${per ? `<span>${per}</span>` : ''}</span></${tag.split(' ')[0]}>`;
+    const lines = x.kind === 'receipt' && Array.isArray(x.lines) ? x.lines.map(l =>
+      `<span class="f40-product"><span>${esc(l.text)}</span><span class="mono">${krTxt(l.amount)}</span></span>`).join('') : '';
+    return `<${tag} class="f40-gi" ${attrs}>${logo({ name: x.name ?? x.description ?? '', description: x.name ?? '', domain: x.domain ?? x.logo ?? '' }, 36, 10)}<span class="f40-gn"><b>${esc(x.name ?? x.description ?? '')}</b>${sub}${lines}</span><span class="f40-ga"><b class="mono">${krTxt(amt)}</b>${per ? `<span>${per}</span>` : ''}</span></${tag.split(' ')[0]}>`;
   }).join('');
   const kp = a.kpis.length ? `<div class="f40-kpis">${a.kpis.map((k) => `<div><span>${esc(String(k.label).toUpperCase())}</span><b>${esc(typeof k.value === 'number' ? krTxt(k.value) : k.value)}</b>${k.sub ? `<em>${esc(k.sub)}</em>` : ''}</div>`).join('')}</div>` : '';
   const op = a.open ? `<a class="f40-open" href="${esc(a.open.target ?? a.open.url ?? a.open.href ?? '#/fast/abonnementer')}">${esc(a.open.label ?? 'Åpne Abonnementer')} ›</a>` : /subscription/i.test(a.source) ? '<a class="f40-open" href="#/sub">Åpne Faste betalinger ›</a>' : '';
@@ -185,6 +187,8 @@ if (!document.getElementById('f40-css')) {
 .f40-glist{display:flex;flex-direction:column;border-radius:16px;border:1px solid var(--sep,var(--line,#24242A));overflow:hidden}
 .f40-gi{display:flex;align-items:center;gap:12px;padding:11px 14px;border:0;border-bottom:1px solid var(--sep,var(--line,#24242A));background:transparent;color:var(--text);text-decoration:none;text-align:left;font:inherit;cursor:pointer;width:100%}
 .f40-gi:last-child{border-bottom:0}.f40-gi:hover{background:var(--inner,#1B1B20)}
+.f40-gn .f40-product{display:flex;gap:10px;justify-content:space-between;margin-top:5px;white-space:normal;overflow-wrap:anywhere}
+.f40-gn .f40-product span{color:var(--text);font-size:14px}.f40-product .mono{flex:none}
 .f40-gn{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.f40-gn b{font-weight:600;font-size:14.5px}.f40-gn span{font-size:12.5px;color:var(--muted,#8C8C96)}.f40-gn span.soon{color:var(--neg,#FF6B6B);font-weight:600}
 .f40-ga{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px}.f40-ga b{font-weight:600}.f40-ga span{font-size:12px;color:var(--muted,#8C8C96)}
 .f40-open{align-self:flex-start;font-weight:600;font-size:14px;color:var(--acc,#FF8A5C);text-decoration:none}

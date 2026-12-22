@@ -1339,7 +1339,7 @@ async function askAi(text, force = false) {
       if (!live()) return;
       if (ag?.err) { u.ai = { q: qText, busy: false, answer: ag.err, hits: [], suggestions: u.ai?.suggestions }; render(); return; }
       if (ag && !isPlain(ag)) {
-        const cards = ag.results.map((r) => ({ kind: r.kind === 'receipt' ? 'receipt' : r.kind === 'transaction' ? 'tx' : r.kind, id: r.id, name: r.title, note: [r.subtitle, r.date].filter(Boolean).join(' · '), amount: typeof r.amount === 'number' ? Math.abs(r.amount) : null, domain: r.domain }));
+        const cards = ag.results.map((r) => ({ kind: r.kind === 'receipt' ? 'receipt' : r.kind === 'transaction' ? 'tx' : r.kind, id: r.id, name: r.title, lines: r.lines, note: r.lines?.length ? r.date : [r.subtitle, r.date].filter(Boolean).join(' · '), amount: typeof r.amount === 'number' ? Math.abs(r.amount) : null, domain: r.domain }));
         const g = glimtFrom(qText, { text: agentFull(ag), cards, source: 'Glimt', model: ag.model ?? '', engine: ag.engine ?? '', ms: ag.ms });
         if (g) { u.ai = { q: qText, busy: false, glimt: g, suggestions: u.ai?.suggestions }; render(); return; }
       }

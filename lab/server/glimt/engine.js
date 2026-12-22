@@ -5,7 +5,7 @@
 // Destruktive verktøy krever bekreftelse (token). Verktøyvalg logges uten personopplysninger.
 import { createHash, randomBytes } from 'node:crypto';
 import { db, q, kv } from '../db.js';
-import { calendarRead, TOOL45, setCtx45, ctxOf45, kr45, eventLabel45 } from './tools.js';
+import { asksForItems, itemMerchant, calendarRead, TOOL45, setCtx45, ctxOf45, kr45, eventLabel45 } from './tools.js';
 import { localPlan45, modelAvailable45, modelInfo45, intentOfCalls45, _glimtModel45 } from './plan.js';
 import { modelPlan47, planGap47 } from './planner.js';
 import { buildContext47, rememberTurn47 } from './context.js';
@@ -137,7 +137,7 @@ function sentence(call, r, today, question) {
     default: return SENTENCES46[call.tool] ? SENTENCES46[call.tool](a, r, today) : null;
   }
 }
-function financeSentence(a, r, today, question) {
+export function financeSentence(a, r, today, question) {
   const res = r.result, m = res.meta ?? {};
   const where = a.merchant ? ` hos ${a.merchant}` : '';
   const per = a.label ? ` ${a.label}` : '';
@@ -160,12 +160,12 @@ function financeSentence(a, r, today, question) {
     return `${head}${a.label ? ` ${a.label}` : ''}${a.merchant ? ` hos ${a.merchant}` : ''} er **${c.title} ${longDate45(c.date, today)}, ${kr45(Math.abs(c.amount ?? 0))}**.${lines}${(res.found ?? 0) > 1 ? ` (av ${res.found} ${rc ? 'kvitteringer' : 'kjøp'})` : ''}`;
   }
   if (res.count === 1) {
-    if (/\b(?:hva (?:kjøpte|handlet|har jeg kjøpt)|hvilke varer)\b/i.test(question)) {
+    if (asksForItems(question)) {
       const items = (c.lines ?? []).map(l => l.text?.trim()).filter(Boolean);
       const detail = items.length
         ? `Du kjøpte **${joinNo(items)}**.`
         : c.receiptId
-          ? 'Jeg fant kvitteringen, men skanningen mangler varenavn. Åpne kvitteringen og velg «Les på nytt med Glimt» for å sjekke originalen.'
+          ? 'Jeg fant kvitteringen, men skanningen mangler varenavn. Åpne kvitteringen for å se originalen.'
           : 'Jeg fant betalingen, men det er ingen kvittering som viser hva du kjøpte.';
       return `${detail} **${c.title} ${longDate45(c.date, today)}, ${kr45(c.amount ?? 0)}**.`;
     }
@@ -396,6 +396,8 @@ const TASKS_CMD47 = /^(?:slå\s+sammen(?:\s+like)?|lag\s+(?:en\s+)?pakkeliste\b.
 export function fastPath47(text, { module = 'home', legacyIntent = null } = {}) {
   const t = String(text ?? '').trim();
   const P = (tool, args, why) => ({ intent: 'ask', module, calls: [{ tool, args }], engine: 'lokal', fast: why });
+  const merchant = module === 'finance' && itemMerchant(t);
+  if (merchant) return { ...P('finance.search', { merchant }, 'varelinjer'), intent: 'search' };
   if (module === 'calendar') {
     const read = calendarRead(t);
     if (read) return { ...P('calendar.list', {}, 'kalender'), intent: 'summarize' };

@@ -112,6 +112,20 @@ finans42Api.post('/search/ask', R, async (c) => {
   const b = await c.req.json().catch(() => ({})) ?? {};
   const text = str(b.q ?? b.query ?? '', 300);
   if (!text) return bad(c, 'Skriv et spørsmål');
+  // Bilag på mobil bruker denne ruten. Boligsøk beholder sin egen tilgangsavgrensning.
+  if (!scopeOf(b.scope) && /^hva |^hvilke varer/i.test(text)) {
+    const { itemMerchant, TOOL45 } = await import('../glimt/tools.js');
+    const merchant = itemMerchant(text);
+    if (merchant) {
+      const { financeSentence } = await import('../glimt/engine.js');
+      const args = { merchant, kind: 'any' };
+      const result = await TOOL45['finance.search'].run(args, { user: c.get('user'), text });
+      if (result.result.count) {
+        const reply = financeSentence(args, result, osloDate(), text);
+        return c.json({ text: reply.replaceAll('**', ''), cards: result.cards, hits: result.result.count, source: 'Kvitteringer' });
+      }
+    }
+  }
   return c.json(await ask42(c.get('user'), text, askOpts(b)));
 });
 const streamAsk = async (c, b) => {
