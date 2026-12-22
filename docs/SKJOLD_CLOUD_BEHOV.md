@@ -37,38 +37,38 @@ Se også [selvhosting og kontosøknader](SELVHOSTING.md) og [Logg inn med Skjold
 
 ### finans-20261222-epost – Koble innboksen til Skjold-kontoen
 
-- **Status** Ny
+- **Status** Klar for test
 - **App og plattform** Skjold Finans med Glimt, Lab, web, iOS og Android
 - **Dato og prioritet** 2026-12-22, P1, blokkerer felles e-postimport
 - **Behov** Brukeren skal sette opp innkommende e-post én gang under kontoen som for Kalender. Dagens lokale IMAP-oppsett i Lab og utgående Skjold Post dekker ikke dette.
 - **Ønsket støtte fra Cloud** Tilby kontotilkobling, status og tilbakekalling per postkasse, app og paret server. Vis hvilke dokumenttyper Finans får lese og hvordan de behandles i Lab. Krev aktivt samtykke. Dokumenter oppsettslenke, leverandørvalg (Gmail, Microsoft og egen IMAP), egne OAuth-klienter og returadresser på installasjonens domene. Behold postkassehemmeligheter hos tilkoblingstjenesten. Lokal Proton Bridge kan fortsatt brukes i Lab.
 - **Test** Koble konto A på egen installasjon. Tillat Finans på én server. Kalender, familiemedlem B, en annen server og en annen installasjon med samme lokale brukernavn skal ikke få tilgang. Trekk tilbake Finans uten å bryte Kalender. Kontroller at ny henting stoppes.
 - **Lenker** [Kalendermegler](../lab/server/kalender/google-megler.js), [lokal import](../lab/server/finans/mail.js), [utgående e-post](epost.md)
-- **Svar fra Cloud** Avventer
+- **Svar fra Cloud** Proton Bridge og Gmail med lokal leser, samtykke og tilbakekalling for eier per Lab. Én postkasse per leservolum. [Oppsett og API](FINANSPOST.md)
 - **Testresultat per app** Avventer
 
 ### finans-20261222-bilag – Hent bare godkjente kjøpsdokumenter
 
-- **Status** Ny
+- **Status** Klar for test
 - **App og plattform** Skjold Finans med Glimt, Lab-server og web, status på iOS og Android
 - **Dato og prioritet** 2026-12-22, P1, blokkerer import fra Cloud
 - **Behov** Hent kvitteringer, ordrebekreftelser, fakturaer og kreditnotaer automatisk og på forespørsel. Uvedkommende e-post skal aldri sendes til Finans. Ingen endring av lest-status eller flytting av e-post.
 - **Ønsket støtte fra Cloud** Avklar forslag til skrivebeskyttet POST `/api/cloud/servers/{serverId}/mail/finance/pull` med paret servers Basic-autentisering. Valider server, kontokobling og aktivt samtykke ved hvert kall. Forespørsel `{sub,cursor,limit:5,kinds:["receipt","order","invoice","credit_note"]}` med null ved start. Svar `{sub,enabled:true,next,messages:[{kind,eml}]}` med base64-kodet RFC822, stabil Message-ID og relevante vedlegg. Maks 12 MiB JSON. Avklar store dokumenter. Returner ikke-tom ugjennomsiktig neste markør også ved tom side, maks 2048 tegn. Tillat gjentakelse ved avbrudd. Foreslår 403 ved manglende samtykke og 410 ved utløpt markør.
 - **Test** Send en fiktiv ordre, en PDF-kvittering og et privat brev. Bare de to første skal nå As private kø. Gjenta siden etter et brudd uten dubletter. B skal ikke kunne bruke As markør eller søke opp bilagene i Glimt. Del én varelinje med B i Lab og kontroller at e-post, vedlegg og andre linjer forblir private. Test tilbakekalling med gammel markør.
 - **Lenker** [Import](../lab/server/finans/mail.js), [bilagskø og tilgang](../lab/server/finans/routes.js)
-- **Svar fra Cloud** Avventer
+- **Svar fra Cloud** Pull med paret Lab og eiers sub. Ett bilag per side, maks 6 MiB rå melding. Kun eksplisitte mapper. [Oppsett og API](FINANSPOST.md)
 - **Testresultat per app** Avventer integrasjon. Lokale tester med simulert Cloud dekker avslag, feil konto, gjentakelse og avbrudd.
 
 ### finans-20261222-servervalg – Finn riktig Lab på egen installasjon
 
-- **Status** Ny
+- **Status** Under arbeid
 - **App og plattform** Skjold Finans, iOS og Android
 - **Dato og prioritet** 2026-12-22, P2, kan vente siden manuell serveradresse finnes
 - **Behov** Mobilappen trenger en dokumentert vei fra valgt Cloud til brukerens Lab uten forhåndsvalgt privat domene. Innlogging og synk mot kjent Lab finnes allerede.
 - **Ønsket støtte fra Cloud** Bekreft eksisterende API eller dokumenter hvordan innlogget bruker velger blant egne godkjente Lab-servere med HTTPS-adresse og stabil server-ID etter domenebytte. Ingen tilgang til regnskap gjennom oppslaget. Behold lokal manuell tilkobling. Finans håndterer selv servervalg, PKCE og avgrensede Lab-rettigheter.
 - **Test** Bruk to selvhostede installasjoner og to kontoer. Bare godkjente servere skal vises. Bytt domene og fjern tilgangen. Kontroller at ingen gamle tilgangsnøkler sendes til ny adresse.
 - **Lenker** [Servervalg](../finans-app/FinanceLogin.tsx), [innlogging](logg-inn-med-skjold.md), [mobilutgave](https://github.com/SebastianKristo/skjold/pull/931)
-- **Svar fra Cloud** Avventer
+- **Svar fra Cloud** Egne servere med stabil ID og HTTPS-adresse vises i kontoøkten på web. Mobil bruker fortsatt manuell adresse. [Oppsett og API](FINANSPOST.md)
 - **Testresultat per app** Avventer
 
 ## Ferdige saker

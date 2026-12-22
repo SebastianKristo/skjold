@@ -1,3 +1,4 @@
+import { postkasse, ryddPost } from "./finanspost.js";
 import { bekreftStil, qrRamme, qrFakta } from "./bekreft.js";
 import { gyldigPush, sattOpp, sendPush } from "./musikkpush.js";
 import { qrPath } from "./qr.js";
@@ -560,7 +561,7 @@ const hoved = {
         return medOkt(await boligApi(req, env, som ? som.epost : epost, url));
       }
       if (som && p.startsWith("/api/hjem")) {   // Valhalla: tjenesteeieren er logget inn som en annen konto
-        if (somSperret(p, req.method)) return feil(403, "ikke tillatt mens du er logget inn som en annen konto");
+        if (p === "/api/hjem/konto/oppsett" || somSperret(p, req.method)) return feil(403, "ikke tillatt mens du er logget inn som en annen konto");
         if (req.method !== "GET") await logg(env, "som_handling", som.epost, { av: epost, tekst: req.method + " " + p });
         if (p === "/api/hjem/konto" || p.startsWith("/api/hjem/konto/")) return medOkt(await kontoApi(req, env, som.epost, url, okt));
         if (p.startsWith("/api/hjem/nettleser/")) return medOkt(await nettleserKontoApi(req, env, som.epost, url));
@@ -1209,7 +1210,7 @@ async function bekreftApi(req, env, epost, url, okt) {
  * adresser), servertilgang og sletting av kontoen. */
 function folsomEndring(del, m) {
   if (m === "GET") return false;
-  return (del === "/passord" && (m === "POST" || m === "DELETE"))
+  return del === "/oppsett" || (del === "/passord" && (m === "POST" || m === "DELETE"))
     || (/^\/2fa\/(start|aktiver)$/.test(del) && m === "POST")   // av og nye-koder krever en gyldig kode i seg selv
     || ((del === "/passkey/start" || del === "/passkey/registrer") && m === "POST") || (/^\/passkey\/[^/]+$/.test(del) && m === "DELETE")
     || (del === "/autokobling" && m === "POST")
@@ -1263,6 +1264,7 @@ async function kontoApi(req, env, epost, url, okt) {
   if (del === "/tjenesteadresser" && m === "GET") return json({ tjenester: (await tjenesteAdresser(env, epost)).map(({ id, ...x }) => x) });
   if (del === "/status" && m === "GET") return json(await statusApi(env, epost));
   if (del === "/varsler" || del.startsWith("/varsler/")) return varslerApi(req, env, epost, del, b);
+  if (del === "/oppsett") return oppsettApi(env, epost, m, b, url);
   if (del === "/google" || del.startsWith("/google/")) return googleKontoApi(req, env, epost, del, b, url);
   const kmd = /^\/servere\/(srv_[a-z0-9]+)\/kommando$/.exec(del);
   if (kmd && m === "POST") return kommandoFraKonto(env, epost, kmd[1], b);
@@ -2532,8 +2534,7 @@ export async function passordLekket(env, passord) {
 }
 
 export class Konto extends DurableObject {
-  // Bare midlertidige qr:-objekter setter alarm. Andre kontodata berøres aldri.
-  async alarm() { await this.ctx.storage.delete("qr"); }
+  async alarm() { await this.ctx.storage.delete("qr"); await ryddPost(this.ctx.storage); }
   async qr(sti, b) {
     const st = this.ctx.storage;
     const r = await st.get("qr");
@@ -2569,6 +2570,11 @@ export class Konto extends DurableObject {
   async fetch(req) {
     const sti = new URL(req.url).pathname;
     const b = await lesJson(req);
+    if (sti.startsWith("/i/finanspost/")) {
+      return this.ctx.blockConcurrencyWhile(() => postkasse(this.ctx, sti.slice("/i/finanspost/".length), b,
+        (aad, tekst) => googleLaas(this.env, "finanspost", "bilag", aad, tekst),
+        (aad, boks) => googleApne(this.env, "finanspost", "bilag", aad, boks)));
+    }
     if (sti.startsWith("/i/qr/")) return this.qr(sti.slice(2), b);
     if (sti.startsWith("/i/sync/")) return this.sync(sti.slice(7), b);
     if (sti.startsWith("/i/konto/")) return this.konto(sti.slice(8), b);
@@ -5512,6 +5518,58 @@ async function cloudFlis(env, epost, srv, fjern = false, deltAv = "") {
   await intern(k, "/konto/tjenester-sett", { tjenester: uten.slice(0, 80) });
 }
 
+async function oppsettApi(env, epost, m, b, url) {
+  const reg = registerStub(env), k = kontoStub(env, epost);
+  const alle = (await (await intern(reg, "/cloud/servere", { eier: epost })).json()).servere || [];
+  if (m === "GET") {
+    const servere = alle.filter(x => ["skjold-lab", "skjold-drive", "skjold-bilder"].includes(x.kind))
+      .map(x => {
+        let adresse = null;
+        try {
+          const u = new URL(x.urls?.remote);
+          if (u.protocol === "https:" && !u.username && !u.password) adresse = u.origin + u.pathname;
+        } catch { /* Lokal server uten offentlig adresse */ }
+        return { id: x.id, navn: x.name, kind: x.kind, adresse, backup: x.helse?.backup_sist || null };
+      });
+    return json({ servere, post: await (await intern(k, "/finanspost/liste")).json() }, 200, { "cache-control": "no-store" });
+  }
+  const id = m === "DELETE" ? url.searchParams.get("server") : b?.server;
+  if (!/^srv_[a-z0-9]+$/.test(id)) return feil(400, "Velg en server");
+  if (m === "DELETE") return intern(k, "/finanspost/slett", { id });
+  if (m !== "POST" || !alle.some(x => x.id === id && x.kind === "skjold-lab")) return feil(403, "Velg din egen Lab");
+  const token = tilfeldig(48, ALFANUM);
+  const r = await intern(k, "/finanspost/ny", { id, provider: b.provider, kinds: b.kinds, samtykke: b.samtykke, hash: await sha256hex(token) });
+  if (!r.ok) return r;
+  return json({ kode: id + "." + token }, 200, { "cache-control": "no-store" });
+}
+
+async function finanspostApi(req, env, reg, id, op, svar) {
+  if (req.method !== "POST") return svar({ error: "method_not_allowed" }, 405);
+  const pull = op === "pull";
+  const token = req.headers.get("authorization")?.match(/^Bearer ([a-zA-Z0-9]{48})$/)?.[1];
+  if (!pull && !token) return svar({ error: "invalid_client" }, 401);
+  const srv = pull ? await serverFraBasic(req, reg, id) : (await (await intern(reg, "/cloud/server-hent", { id })).json()).server;
+  if (!srv) return svar({ error: "invalid_client" }, 401);
+  if (srv.kind !== "skjold-lab" || (await kontoRolle(env, srv.eier)).sperret) return svar({ error: "access_denied" }, 403);
+  const k = kontoStub(env, srv.eier);
+  const hash = pull ? null : await sha256hex(token);
+  if (!pull && !(await intern(k, "/finanspost/sjekk", { id, hash })).ok) return svar({ error: "invalid_client" }, 401);
+  const maks = pull ? 8192 : 8 * 1024 * 1024 + 1024;
+  let b, lengde = 0;
+  try {
+    const deler = [];
+    for await (const del of req.body) {
+      lengde += del.byteLength;
+      if (lengde > maks) return svar({ error: "size" }, 413);
+      deler.push(del);
+    }
+    b = JSON.parse(await new Blob(deler).text());
+  } catch { return svar({ error: "invalid_request" }, 400); }
+  if (!b || typeof b !== "object" || Array.isArray(b)) return svar({ error: "invalid_request" }, 400);
+  if (pull && b?.sub !== await oidcSub(env, srv.eier)) return svar({ error: "consent_required" }, 403);
+  return intern(k, "/finanspost/" + op, { ...b, id, hash });
+}
+
 async function cloudApi(req, env, url) {
   const p = url.pathname, reg = registerStub(env), iss = utsteder(env, url);
   const svar = (data, status = 200) => json(data, status, { "cache-control": "no-store" });
@@ -5566,6 +5624,8 @@ async function cloudApi(req, env, url) {
   }
   // Auto-kobling mellom serverne på samme konto (naboer og tjenestetoken): egen blokk nederst i fila.
   // Google-megleren (Google Kalender med ett klikk): egen blokk lenger ned.
+  const postRute = /^\/api\/cloud\/servers\/(srv_[a-z0-9]+)\/mail\/finance\/(pull|inn)$/.exec(p);
+  if (postRute) return finanspostApi(req, env, reg, postRute[1], postRute[2], svar);
   const gm = /^\/api\/cloud\/servers\/(srv_[a-z0-9]+)\/google\/(start|claim|token|konto-token|gr_[a-z2-7]{16})$/.exec(p);
   if (gm) return googleApi(req, env, url, gm[1], gm[2]);
   const nabo = /^\/api\/cloud\/servers\/(srv_[a-z0-9]+)\/(naboer|tjenestetoken|boliger)$/.exec(p);

@@ -375,6 +375,7 @@ export function CloudDashbord({ konto, steder, familie, utenHjem = 0, admin, til
         </div>
         <div class="sc-knapper">
           <button class="sc-knapp" onClick={() => tilKonto('sikkerhet')}>Sikkerhet</button>
+          <button class="sc-knapp" onClick={() => tilKonto('oppsett')}>E-post og backup</button>
           <button class="sc-knapp sc-gull" onClick={() => tilKonto('hjem')}>Administrer konto</button>
           <button class="sc-knapp" onClick={() => gaaAdm({ del: '' })}>Innstillinger</button>
         </div>
