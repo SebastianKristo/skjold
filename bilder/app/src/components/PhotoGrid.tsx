@@ -2,6 +2,7 @@ import { ipadTopp } from '../ipadTopp';
 import type { useBackupPanel } from './BackupPanel';
 import { useFarger } from '../Palett';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { gestureTick } from '../haptikk';
 import { FlatList, PixelRatio, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, FadeOut, useAnimatedRef, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
@@ -201,7 +202,7 @@ export function PhotoGrid({ kolonner, treffTekst, toppTrykk, panel, buckets, las
 
   // Valgene fra menyen gjelder bare på iPad. Uten datoer: én gruppe per måned og ingen overskrifter.
   const nv = nettbrett && valg ? valg : null;
-  const utforming: Utforming = nv?.utforming ?? 'dag';
+  const utforming: Utforming = Platform.OS === 'web' && !androidOppsett ? 'maned' : nv?.utforming ?? 'dag';
   const visDatoer = nv ? nv.visDatoer : true;
   const utvalgte = Boolean(nv?.utvalgte);
 
@@ -314,7 +315,7 @@ export function PhotoGrid({ kolonner, treffTekst, toppTrykk, panel, buckets, las
     const { allLoaded, onOpen, varDra, hero } = fersk.current;
     // Slutten på et drag (fingeren slippes over en rute) er ikke et trykk.
     if (varDra()) return;
-    if (select.state().active) { select.toggle(a.id); return; }
+    if (select.state().active) { gestureTick(); select.toggle(a.id); return; }
     setViewerList(allLoaded);
     // Lukkes visningen med et sveip ned, flyr bildet tilbake hit (hero).
     settHeroKilde(hero);
@@ -739,7 +740,7 @@ const DagHake = memo(function DagHake({ ids, label }: { ids: string[]; label: st
   const all = useAlleValgt(ids);
   const velgModus = useVelgModus();
   return (
-    <Pressable onPress={() => select.setMany(ids, !all)} hitSlop={10} style={s.dayCheck} accessibilityRole="checkbox" accessibilityState={{ checked: all }} accessibilityLabel={`Velg hele dagen: ${label}`}>
+    <Pressable onPress={() => { gestureTick(); select.setMany(ids, !all); }} hitSlop={10} style={s.dayCheck} accessibilityRole="checkbox" accessibilityState={{ checked: all }} accessibilityLabel={`Velg hele dagen: ${label}`}>
       {all ? (
         <View style={[s.dayCheckOn, { backgroundColor: colors.gold }]}><Icon name="check" size={12} color={colors.bgDeep} strokeWidth={2.8} /></View>
       ) : (

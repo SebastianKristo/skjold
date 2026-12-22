@@ -6,6 +6,7 @@ import { VideoView, useVideoPlayer } from 'expo-video';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { api } from '../api';
+import { gestureTick } from '../haptikk';
 import { shareAssets } from '../actions';
 import { FJAER, NATIVE, KURVE_INN } from '../bevegelse';
 import { bla, minneDrag } from '../minneSpill';
@@ -52,7 +53,10 @@ export function MinneSpiller({ liste, start, lukk, album = false }: { album?: bo
   const img = useServerImage(api.fileUrl(a.id, 'preview'));
   const tittel = m.yearsAgo ? 'For ' + (m.yearsAgo === 1 ? 'ett år' : m.yearsAgo + ' år') + ' siden' : m.title;
   const video = a.type === 'video';
-  const vent = pause || drar;
+  const web = Platform.OS === 'web';
+  const [overview, setOverview] = useState(false);
+  const next = liste[pos.minne + 1];
+  const vent = pause || drar || overview;
   const bytt = (steg: 1 | -1, hel = false) => {
     const ny = bla(liste.map(x => x.assets.length), pos, steg, hel);
     if (!ny) return lukk();
@@ -107,11 +111,16 @@ export function MinneSpiller({ liste, start, lukk, album = false }: { album?: bo
   const pan = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dy) > Math.max(8, Math.abs(g.dx)),
     onPanResponderGrant: () => dra(true),
-    onPanResponderMove: (_, g) => { sisteDrag.current = g.dy; y.setValue(g.dy); },
+    onPanResponderMove: (_, g) => {
+      if (!minneDrag(sisteDrag.current, 0, height) && minneDrag(g.dy, 0, height)) gestureTick();
+      sisteDrag.current = g.dy;
+      y.setValue(g.dy);
+    },
     onPanResponderTerminate: retur,
     onPanResponderRelease: (_, g) => {
       const steg = minneDrag(g.dy, g.vy, height);
       if (!steg) return retur();
+      if (!minneDrag(sisteDrag.current, 0, height)) gestureTick();
       if (steg < 0 && !pos.minne) return handlinger.current.lukk();
       dra(false);
       handlinger.current.bytt(steg, true);
@@ -123,12 +132,17 @@ export function MinneSpiller({ liste, start, lukk, album = false }: { album?: bo
     setViewerList(m.assets);
     router.push((alle ? '/minne/' + pos.minne : '/bilde/' + encodeURIComponent(a.id)) as never);
   };
-  const fyll = a.width && a.height && Math.abs(Math.log(a.width / a.height * height / width)) < 0.45;
+  const fyll = !web && a.width && a.height && Math.abs(Math.log(a.width / a.height * height / width)) < 0.45;
   const antall = Math.min(m.assets.length, Math.max(1, Math.floor(width / 8)));
   const fra = Math.max(0, Math.min(pos.bilde - Math.floor(antall / 2), m.assets.length - antall));
   return <Modal transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={lukk}>
-    <View style={{ flex: 1, backgroundColor: '#000' }}>
-      {[-1, 1].map(retning => {
+    <View style={{ flex: 1, backgroundColor: web ? '#131314' : '#000' }}>
+      {web && next?.assets.length && width > 850 ? <Pressable onPress={()=>bytt(1,true)} accessibilityRole="button" accessibilityLabel="Neste minne"
+        style={{position:'absolute',right:0,top:'18%',height:'58%',width:'12%',borderRadius:18,overflow:'hidden',justifyContent:'flex-end'}}>
+        <Image source={api.source(api.fileUrl(next.assets[0].id,'preview'))} style={StyleSheet.absoluteFill} contentFit="cover"/>
+        <T color="white" style={{padding:12,backgroundColor:'#0008'}}>Neste · {next.title}</T>
+      </Pressable> : null}
+      {!web && [-1, 1].map(retning => {
         const nabo = liste[pos.minne + retning]?.assets[0];
         if (!nabo) return null;
         const source = api.source(api.fileUrl(nabo.id, 'preview'));
@@ -139,9 +153,9 @@ export function MinneSpiller({ liste, start, lukk, album = false }: { album?: bo
           <Image source={source} style={StyleSheet.absoluteFill} contentFit="contain" />
         </Animated.View>;
       })}
-      <Animated.View {...pan.panHandlers} style={{ flex: 1, transform: [{ translateY: y }], overflow: 'hidden', borderRadius: drar ? 24 : 0 }}>
+      <Animated.View {...pan.panHandlers} style={[{ flex: 1, transform: [{ translateY: y }], overflow: 'hidden', borderRadius: drar ? 24 : 0 }, web && {backgroundColor:'#000',marginHorizontal:width>850?'14%':8,marginTop:20,borderRadius:20}]}>
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          {!fyll && <Image source={img.source} style={StyleSheet.absoluteFill} blurRadius={64} contentFit="cover" />}
+          {!web && !fyll && <Image source={img.source} style={StyleSheet.absoluteFill} blurRadius={64} contentFit="cover" />}
           <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ scale: fram.interpolate({ inputRange: [0, 1], outputRange: [1, 1.05] }) }] }]}>
           <Image key={pos.minne} source={img.source} style={StyleSheet.absoluteFill} contentFit={fyll ? 'cover' : 'contain'} transition={160}
             onLoad={() => lastet(a.id)} onError={() => { img.onError(); lastet(a.id); }} />
@@ -163,15 +177,15 @@ export function MinneSpiller({ liste, start, lukk, album = false }: { album?: bo
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <GlassKnapp icon="close" label="Lukk minnet" onPress={lukk} />
-            {pause && <View style={{ alignItems: 'center', flex: 1 }}>
+            {(web || pause) && <View style={{ alignItems: 'center', flex: 1 }}>
               <T color="#fff" weight="bold" numberOfLines={1}>{tittel}</T>
-              <T color="#fff" size={12}>Pause · {shortDate(a.takenAt)}</T>
+              <T color="#fff" size={12}>{pause ? 'Pause · ' : ''}{shortDate(a.takenAt)}</T>
             </View>}
             <GlassKnapp icon={pause ? 'play' : 'pause'} label={pause ? 'Fortsett' : 'Pause'} onPress={() => stopp(!pause)} />
           </View>
         </View>
         <View style={{ flex: 1 }} pointerEvents="none" />
-        {!pause && pos.bilde === 0 && <T size={30} weight="bold" color="#fff" style={{ margin: 20, marginBottom: 60 }} numberOfLines={2}>{tittel}</T>}
+        {!web && !pause && pos.bilde === 0 && <T size={30} weight="bold" color="#fff" style={{ margin: 20, marginBottom: 60 }} numberOfLines={2}>{tittel}</T>}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingBottom: kant.bottom + 10 }}>
           <TekstKapsel tekst={pause ? 'Vis alle' : 'Vis bilde'} onPress={() => vis(pause)} />
           <View style={{ flex: 1 }} />
@@ -180,6 +194,15 @@ export function MinneSpiller({ liste, start, lukk, album = false }: { album?: bo
           <GlassKnapp icon="grid" label="Alle bilder i minnet" onPress={() => vis(true)} />
         </View>
       </Animated.View>
+      {web && <>
+        <button aria-expanded={overview} title={overview?'Skjul bilder':'Vis bilder'} style={{background:'white',color:'#222',border:0,borderRadius:24,width:42,height:42,alignSelf:'center',margin:10,fontSize:24,cursor:'pointer'}} onClick={()=>setOverview(!overview)}>{overview?'⌃':'⌄'}</button>
+        {overview && <div style={{display:'flex',gap:8,margin:'0 10% 18px',overflowX:'auto'}}>
+          {m.assets.map((item,i)=><button key={item.id} aria-label={'Vis bilde '+(i+1)} style={{position:'relative',flex:'0 0 124px',height:112,border:i===pos.bilde?'2px solid #ffb49f':'none',borderRadius:14,overflow:'hidden',cursor:'pointer',background:'#242424'}}
+            onClick={()=>{tid.current=0;fram.setValue(0);sett({...pos,bilde:i});setOverview(false);}}>
+            <Image source={api.source(api.fileUrl(item.id,'thumb'))} style={StyleSheet.absoluteFill} contentFit="cover"/>
+          </button>)}
+        </div>}
+      </>}
       <DelArkVert lokal /><DelFremdrift lokal />
     </View>
   </Modal>;

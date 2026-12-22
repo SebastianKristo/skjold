@@ -6,7 +6,7 @@ import { useFocusEffect } from 'expo-router';
 import { useInterval } from '../src/hooks';
 import { toast } from '../src/store';
 import { router } from 'expo-router';
-import { BackHandler, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, BackHandler, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { api } from '../src/api';
@@ -119,7 +119,7 @@ export default function Oppdateringer() {
   };
   const albumSti = (id: string) => '/album/' + encodeURIComponent(id);
   return (
-    <View style={[s.side, ipad && { maxWidth: undefined }, { backgroundColor: f.bg, paddingTop: kant.top, paddingLeft: kant.left, paddingRight: kant.right }]}>
+    <View style={[s.side, (ipad || Platform.OS === 'web') && { maxWidth: undefined }, { backgroundColor: f.bg, paddingTop: kant.top, paddingLeft: kant.left, paddingRight: kant.right }]}>
       {android ? (
         <View style={[s.topp, { paddingVertical: 6, gap: 12 }]}>
           <Pressable accessibilityRole="button" accessibilityLabel="Tilbake" hitSlop={12} onPress={() => router.canGoBack() ? router.back() : router.replace('/')}>
@@ -130,7 +130,7 @@ export default function Oppdateringer() {
         </View>
       ) : <View style={s.topp}>
         <GlassKnapp icon="back" symbol="chevron.left" size={24} style={s.knapp} label="Tilbake" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
-        <T accessibilityRole="header" size={17} weight="semibold">Oppdateringer</T>
+        <T accessibilityRole="header" size={Platform.OS === 'web' ? 24 : 17} weight="semibold">Oppdateringer</T>
         <GlassKnapp icon="more" symbol="ellipsis" style={s.knapp} label="Flere valg" onPress={meny} />
       </View>}
       <ScrollView contentContainerStyle={{ paddingBottom: kant.bottom + 28 }}
@@ -159,7 +159,7 @@ export default function Oppdateringer() {
             bilder={m.bilder} lenke={m.ulest ? 'Ulest · Åpne samtale' : 'Åpne samtale'} href={'/samtale?id=' + m.id} />
         </View>)}
         {notes.length > 0 && <Periode navn="I dag" />}
-        {notes.map(n => <View key={n.text} style={android ? s.kort : [ipad && s.ipadKort, { backgroundColor: f.card }]}>
+        {notes.map(n => <View key={n.text} style={android ? s.kort : [(ipad || Platform.OS === 'web') && s.ipadKort, { backgroundColor: f.card }]}>
           <Rad icon={n.icon} tittel={n.text} href={n.href} lenke={n.icon === 'star' ? 'Vis minner' : 'Vis jobber'}
             bilder={n.icon === 'star' ? mem.data?.flatMap(m => m.assets.slice(0, 1).map(a => a.id)) : undefined} />
         </View>)}
@@ -189,8 +189,8 @@ const s = StyleSheet.create({
   ipadKort: { marginHorizontal: 16, marginBottom: 8, borderRadius: 22, overflow: 'hidden' },
   kort: { marginHorizontal: 14, marginBottom: 14, backgroundColor: '#2a282b', borderRadius: 26 },
   valg: { flexDirection: 'row', gap: 14, alignItems: 'center', padding: 14, minHeight: 54 },
-  side: { flex: 1, width: '100%', maxWidth: 760, alignSelf: 'center' },
-  topp: { paddingHorizontal: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 8 },
+  side: { flex: 1, width: '100%', maxWidth: Platform.OS === 'web' ? '100%' : 760, alignSelf: 'center' },
+  topp: { paddingTop: Platform.OS === 'web' ? 16 : 0, paddingHorizontal: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 8 },
   knapp: { width: 44, height: 44 },
   snarveier: { gap: 8, paddingHorizontal: 16, paddingVertical: 12 },
   brikk: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 24, paddingHorizontal: 14, minHeight: 44 },
@@ -198,5 +198,5 @@ const s = StyleSheet.create({
   periode: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, minHeight: 48 },
   rad: { flexDirection: 'row', gap: 16, paddingHorizontal: 16, paddingVertical: 20 },
   ikon: { width: 48, height: 48, justifyContent: 'center', alignItems: 'center', borderRadius: 24 },
-  bilder: { flexDirection: 'row', gap: 2, height: 134, borderRadius: 24, overflow: 'hidden', marginVertical: 6 },
+  bilder: { flexDirection: 'row', gap: 2, height: Platform.OS === 'web' ? 210 : 134, borderRadius: 24, overflow: 'hidden', marginVertical: 6 },
 });

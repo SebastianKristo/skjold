@@ -23,7 +23,7 @@ export default function People() {
   // Bredden innenfor margen (samme som overskriften). iPad: sidepanelet sier selv hvor mye plass det tar.
   // Web og Android: den faste sidemenyen (300) og kortet rundt innholdet.
   const ipad = ipadOppsettMulig && sidebar;
-  const avail = Math.min((plass || ipadOppsettMulig ? width - plass : sidebar ? width - 310 : width) - 2 * marg, ipad ? width : 1100);
+  const avail = Math.min((plass || ipadOppsettMulig ? width - plass : sidebar ? width - 310 : width) - 2 * marg, ipad || Platform.OS === 'web' ? width : 1100);
   const fold = useFold();
   const ios = Platform.OS === 'ios' && !sidebar;
   const [uten, bytt] = useState(false);
@@ -58,7 +58,7 @@ export default function People() {
       {q.loading && !q.data ? <Loading /> : q.error ? <ErrorView message={q.error} onRetry={q.reload} /> : !list.length ? (
         <Empty icon="people" title={fold && tekst ? "Ingen treff" : hidden ? 'Ingen skjulte personer' : 'Ingen personer ennå'} text={hidden ? undefined : 'Når serveren har funnet ansikter i bildene, samles de her.'} />
       ) : (
-        <Page maxWidth={ipad ? width : 1132}>
+        <Page maxWidth={ipad || Platform.OS === 'web' ? width : 1132}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 16, columnGap: mellom, marginHorizontal: -4, justifyContent: 'flex-start' }}>
             {list.map((p) => (
               <View key={p.id} style={{ width: rute, alignItems: 'center' }}>

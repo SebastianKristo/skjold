@@ -5,12 +5,13 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useInterval } from '../hooks';
 import { useFarger } from '../Palett';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Pressable } from './Trykk';
 import { router } from 'expo-router';
 import { api } from '../api';
 import { useQuery } from '../hooks';
 import { openSearch } from '../search';
+import { WebSearch } from './WebSearch';
 import { velgOgLastOpp } from '../backup/webOpplasting';
 import { colors, fonts, oppsett, space } from '../theme';
 import { AppvelgerKnapp, type AppvelgerSvar } from './Appvelger';
@@ -31,10 +32,12 @@ export const SKRIFT = { regular: fonts.regular, medium: fonts.medium, semibold: 
 
 export function TopBar({ sidemeny = false, visPluss = false }: { sidemeny?: boolean; visPluss?: boolean }) {
   const [pluss, settPluss] = useState(false);
+  const webstripe = Platform.OS === 'web' && !sidemeny;
+  const width = useWindowDimensions().width;
   const knapp = sidemeny ? oppsett.toppKnapp : oppsett.stripeKnapp;
   return (
-    <View style={[s.bar, sidemeny && { height: 64, paddingLeft: 24, paddingRight: 20, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.faint }]}>
-      {sidemeny ? <Wordmark fast size={20} /> : (
+    <View style={[s.bar, webstripe && {height:80, gap: width < 550 ? 3 : 10}, sidemeny && { backgroundColor: colors.bg, height: 64, paddingLeft: 24, paddingRight: 20, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.faint }]}>
+      {sidemeny ? <Wordmark fast size={20} /> : Platform.OS === 'web' ? <WebSearch/> : (
         <Pressable
           onPress={() => openSearch()}
           style={(st) => [s.search, (st as { hovered?: boolean }).hovered && { borderColor: colors.lineStrong }]}
@@ -46,18 +49,19 @@ export function TopBar({ sidemeny = false, visPluss = false }: { sidemeny?: bool
           <Icon name="sliders" size={18} color={colors.dim} />
         </Pressable>
       )}
-      <View style={{ flex: 1 }} />
+      <View style={{ flex: Platform.OS === 'web' ? 0 : 1, marginLeft:'auto' }} />
       {!sidemeny && Platform.OS === 'web' ? (
-        <Pressable onPress={() => void velgOgLastOpp()} style={(st) => [s.upload, (st as { hovered?: boolean }).hovered && { backgroundColor: colors.card3 }]} accessibilityRole="button">
+        <><Pressable accessibilityRole="button" accessibilityLabel="Last opp mappe" onPress={() => velgOgLastOpp(true)}><Icon name="folder" size={21} color={colors.dim}/></Pressable>
+        <Pressable accessibilityLabel="Last opp filer" onPress={() => void velgOgLastOpp()} style={(st) => [s.upload, width < 720 && {paddingHorizontal:8}, (st as { hovered?: boolean }).hovered && { backgroundColor: colors.card3 }]} accessibilityRole="button">
           <Icon name="upload" size={18} color={colors.accent} />
-          <T size={13.5} weight="medium">Last opp</T>
-        </Pressable>
+          <span className="uploadLabel">Last opp</span>
+        </Pressable></>
       ) : null}
       {visPluss && <MaterialHandling ikon="add" label="Legg til" størrelse={knapp} onPress={() => settPluss(true)} />}
       <Notifications glass={sidemeny} />
       {pluss && <PlussArk apen={pluss} onLukk={() => settPluss(false)} />}
       <AppvelgerKnapp hent={hentApper} skrift={SKRIFT} størrelse={knapp} />
-      {sidemeny ? <BackupProfil size={knapp} /> : <ProfilKnapp style={{ marginLeft: space.xs }}>
+      {sidemeny ? <BackupProfil size={knapp} /> : Platform.OS === 'web' ? <Pressable accessibilityLabel="Innstillinger" accessibilityRole="button" onPress={() => router.navigate('/innstillinger' as never)}><WebProfil size={knapp}/></Pressable> : <ProfilKnapp style={{ marginLeft: space.xs }}>
         <WebProfil size={oppsett.stripeKnapp} />
       </ProfilKnapp>}
     </View>
@@ -93,11 +97,11 @@ export function Notifications({ glass = false, onOpen }: { glass?: boolean; onOp
   const dot = notes.some(n => n.warn);
   const trykk = () => {
     onOpen?.();
-    router.push('/oppdateringer' as never);
+    router.navigate((Platform.OS === 'web' ? '/nytt' : '/oppdateringer') as never);
   };
   const etikett = `Varsler${antall ? `, ${antall}` : ''}`;
   if (Platform.OS === 'android') return (
-    <MaterialHandling ikon="notifications" label={etikett} onPress={trykk} størrelse={glass ? oppsett.toppKnapp : oppsett.stripeKnapp}
+    <MaterialHandling ikon="notifications" label={etikett} onPress={trykk} størrelse={oppsett.toppKnapp}
       prikk={antall ? (dot ? colors.danger : colors.accent) : undefined} />
   );
   const ikon = (
