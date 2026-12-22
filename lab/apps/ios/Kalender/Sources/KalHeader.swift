@@ -253,8 +253,8 @@ struct KalCloudProfile: View {
         .accessibilityLabel("Skjold Cloud-profil, " + name)
         .task(id: name) {
             photo = nil
-            guard KalGroup.token != nil,
-                  let data = try? await KalNet.get("/api/me/avatar?v=" + UUID().uuidString, timeout: 10),
+            guard KalNet.session().1 != nil,
+                  let data = try? await KalNet.get("/api/me/avatar?source=cloud&v=" + UUID().uuidString, timeout: 10),
                   !Task.isCancelled else { return }
             photo = UIImage(data: data)
         }

@@ -147,7 +147,7 @@ struct KalPad42Sidebar: View {
                                 .font(.subheadline).foregroundStyle(t.mut).lineLimit(1)
                         }
                         Spacer(minLength: 0)
-                        KalAppsButton(compact: true)
+                        settingsButton
                         KalCloudProfile()
                     }
                     .accessibilityAction(.escape) { KalPad42Model.shared.overlayOpen = false }
@@ -169,8 +169,7 @@ struct KalPad42Sidebar: View {
             }
             .scrollIndicators(.hidden)
             // Glimt-feltet nederst i sidepanelet (bare når panelet ligger fast; over innholdet har innholdet sitt eget felt).
-            if !overlay { KalComposer() }
-            settingsRow.padding(.horizontal, 14).padding(.bottom, 6)
+            if !overlay { KalComposer(showsAddButton: false) }
         }
         .background(t.card)
         .animation(.easeOut(duration: 0.2), value: picking)
@@ -238,22 +237,17 @@ struct KalPad42Sidebar: View {
         .accessibilityLabel("Glimt, dagen din. " + s.daySummary)
     }
 
-    private var settingsRow: some View {
+    private var settingsButton: some View {
         Button(action: {
             KalHaptic.tap()
             KalPad42Model.shared.overlayOpen = false
             s.settingsOpen = true
         }) {
-            HStack(spacing: 10) {
-                Image(systemName: "gearshape").font(.system(size: 15, weight: .semibold)).foregroundStyle(t.ink)
-                    .frame(width: 30, height: 30)
-                    .background(RoundedRectangle(cornerRadius: 9).fill(t.chip))
-                Text("Innstillinger").font(KalFont.ui(14, .bold)).foregroundStyle(t.ink)
-                Spacer()
-                Image(systemName: "chevron.right").font(KalFont.ui(12, .semibold)).accessibilityHidden(true).foregroundStyle(t.mut)
-            }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
+            Image(systemName: "gearshape")
+                .font(.system(size: 19, weight: .medium))
+                .foregroundStyle(t.ink)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .hoverEffect(.highlight)
