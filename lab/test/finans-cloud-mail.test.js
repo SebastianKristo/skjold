@@ -140,17 +140,17 @@ test('Hent nå og mobilstatus følger økten, aldri konto i forespørselen', asy
   }
   const a = await session('webA'),
     b = await session('webB');
-  lagreSkjoldKonto('webA', { sub: 'web_1' });
+  lagreSkjoldKonto('webA', { sub: 'web_001' });
   const path = '/mail/cloud/run';
   assert.equal((await api.request(path, { method: 'POST' })).status, 401);
   const seen = [];
   _setCloudFetch(async (_, opts) => {
     seen.push(JSON.parse(opts.body).sub);
-    return Response.json({ ...page, messages: [] });
+    return Response.json({ ...page, sub: 'web_001', messages: [] });
   });
   const r = await api.request(path, { method: 'POST', headers: a, body: JSON.stringify({ sub: 'account_2' }) });
   assert.equal((await r.json()).state, 'ready');
-  assert.deepEqual(seen, ['web_1']);
+  assert.deepEqual(seen, ['web_001']);
   const boot = async (headers) => (await (await api.request('/bootstrap', { headers })).json()).cloudMail;
   assert.equal((await boot(a)).state, 'ready');
   assert.equal((await boot(b)).state, 'unlinked');
