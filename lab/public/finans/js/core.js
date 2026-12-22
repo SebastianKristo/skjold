@@ -88,9 +88,10 @@ export async function loadBoot() {
   if (S.boot.me?.id) import('../../js/usercache.js').then((m) => m.noteUser(S.boot.me.id)).catch(() => {});
 }
 export async function loadSummary() { S.summary = await api('/summary?month=' + (S.ui.month ?? '')); }
-export async function loadTx() {
+export async function loadTx({ expenses = false } = {}) {
   const u = S.ui, p = new URLSearchParams();
   if (u.q) p.set('q', u.q); if (u.cat) p.set('category', u.cat); if (u.acc) p.set('account', u.acc); if (u.type) p.set('type', u.type);
+  if (expenses) { p.set('type', 'ut'); p.set('expenses', '1'); }
   S.tx = await api('/transactions?' + p);
 }
 export async function loadReceipts() { S.receipts = await api('/receipts'); }
@@ -360,3 +361,33 @@ export const navName = (id, def) => (S.navLabels ?? S.boot?.navLabels ?? {})[NAV
 /* Prompt 30: felles knapp i toppen av ark og fullskjermvisninger (samme som web: Ferdig = pri, Lukk/Avbryt = sec, ‹ Tilbake = back).
    Stilen ligger i finans.css (.sbtn) og bruker temaets --text/--bg. */
 export const sheetBtn = (label, attrs = '', kind = 'pri') => `<button type="button" class="sbtn ${kind}" ${attrs}>${kind === 'back' ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>' : ''}<span>${esc(label)}</span></button>`;
+
+// Personlig visning på denne enheten. Tilgang og historiske koblinger beholdes.
+const hiddenHomeKey = id => `fh_web_${S.boot?.me?.id ?? S.boot?.me?.username ?? 'local'}_hidden_home_${id}`;
+export function homeHidden(home) {
+  try { return localStorage.getItem(hiddenHomeKey(home.id)) === '1'; }
+  catch { return false; }
+}
+export function setHomeHidden(id, hidden) {
+  if (hidden) localStorage.setItem(hiddenHomeKey(id), '1');
+  else localStorage.removeItem(hiddenHomeKey(id));
+}
+
+// Bruk medlems-ID fra innlogget brukers egen rad, aldri en annen deltaker.
+export function homeRemoval(home) {
+  const me = home.members?.find(m => m.you);
+  const owner = (me?.role ?? home.role) === 'owner';
+  if (!owner && !me?.id) return null;
+  return owner
+    ? { label: 'Slett bolig', path: `/folders/${home.id}`,
+        warning: `Slette «${home.name}» permanent for alle medlemmer? Boligens utgiftsposter og prosjekter slettes. Handlingen kan ikke angres.` }
+    : { label: 'Forlat bolig', path: `/folders/${home.id}/members/${me.id}`,
+        warning: `Forlate «${home.name}»? De andre beholder boligen. Du må inviteres på nytt for å få tilgang igjen.` };
+}
+export async function removeHome(home) {
+  const action = homeRemoval(home);
+  if (!action || !confirm(action.warning)) return false;
+  await api(action.path, { method: 'DELETE' });
+  try { setHomeHidden(home.id, false); } catch {}
+  return true;
+}

@@ -225,7 +225,7 @@ export function finnPage() {
     <div class="fh-top"><span class="note" style="font-size:13px">${all.length} handler · ${d.nBought ?? 0} kjøp og ${d.nSold ?? 0} salg i år</span><button class="btn pri" data-fd-add>+ Legg til handel</button></div>
     ${strip(d, all)}${addPanel()}
     <div class="fh-segs">${segs}</div>
-    ${groups || card('<div class="empty">Ingen handler her ennå.</div>')}
+    <div class="trade-board">${groups || card('<div class="empty">Ingen handler her ennå.</div>')}</div>
     ${placed ? '' : det}
     <form class="mod-box" data-fd-form="paste"><b>Legg til fra e-post</b><span class="note" style="font-size:13px">Lim inn en e-post fra Finn (Trygg betaling, Fiks ferdig eller Tillit). Glimt trekker ut gjenstand, motpart, beløp og status, og matcher mot bankposten.</span>
       <textarea class="inp mod-ta" name="email" rows="5" placeholder="Lim inn e-posten her …" required></textarea><div><button class="btn pri">Les e-posten</button></div></form>

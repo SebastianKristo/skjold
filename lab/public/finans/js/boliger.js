@@ -2,7 +2,7 @@
 // «Boliger Web.dc.html» (inne i FinansHub: 80 % skala, ingen egen bakgrunn, ingen maks-bredde, ingen «Dette må gjøres»).
 // Erstatter den gamle Boliger-siden i modules.js, som er slettet. Ruter: #/dir → 2a, #/dir/<id>?fane=kat → 1b.
 // Data: /folders (+ /folders/:id), /boliger/categories og (når serveren har det) /boliger/oversikt. Alt tåler 404.
-import { S, api, esc, n2, render, toast, today, logo } from './core.js';
+import { S, homeRemoval, removeHome, homeHidden, setHomeHidden, icon, api, esc, n2, render, toast, today, logo } from './core.js';
 import { orb, kr, secs, askStream } from './ui-felles.js';
 import { rcPanel52 } from './kvitteringspanel.js'; // prompt 52 (WEB52F): samme kvitteringspanel som Transaksjoner
 
@@ -41,7 +41,7 @@ const LS = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage
 
 /* ===================== Data ===================== */
 
-const homes = () => B.homes ?? [];
+const homes = () => (B.homes ?? []).filter(h => !homeHidden(h));
 const dup = (n) => homes().filter((x) => x.name === n).length > 1;
 const hName = (h) => (h ? h.name + (dup(h.name) ? ` ${String(h.type ?? '').toLowerCase()}` : '') : '');
 const homeColor = (h, i = homes().indexOf(h)) => (/^#[0-9a-f]{6}$/i.test(h?.color ?? '') ? h.color : COLS[Math.max(0, i) % COLS.length]);
@@ -74,7 +74,7 @@ const fileUrl = (e, kind = 'file') => (e.rid ? `/finans/api/folders/${e.h}/recei
 export async function loadB42() {
   const y = CY();
   const [list, ov, cats] = await Promise.all([api('/folders'), api(`/boliger/oversikt?year=${y}`).catch(() => null), api('/boliger/categories').catch(() => B.cats)]);
-  B.homes = list; B.ov = ov; B.cats = cats;
+  B.homes = list; S.txFolders = list; B.ov = ov; B.cats = cats;
   const det = await Promise.all(list.map((f) => api(`/folders/${f.id}`).catch(() => null)));
   B.det = Object.fromEntries(list.map((f, i) => [f.id, det[i] ?? f]));
   if (!B.users) api('/users').then((r) => { B.users = r; }).catch(() => { B.users = []; });
@@ -103,7 +103,7 @@ function routeInfo() {
 const curHome = () => {
   const { id } = routeInfo(), L = homes();
   if (id != null) return L.find((h) => String(h.id) === String(id)) ?? null;
-  return L.length === 1 ? L[0] : null;
+  return null;
 };
 const TAB_IDS = { utg: 'utgifter', kat: 'kategorier', pro: 'prosjekter', til: 'tilgang' };
 const tabOf = () => { const t = routeInfo().tab; return Object.entries(TAB_IDS).find(([, v]) => v === t)?.[0] ?? 'utg'; };
@@ -162,11 +162,8 @@ export function bolPage() {
   return `<div class="b42" data-b42>${body}${modals()}${s.toast ? `<div class="b42-toast" role="status"><span>${esc(s.toast.t)}</span>${s.toast.undo ? '<button type="button" data-b42="undo">Angre</button>' : ''}</div>` : ''}</div>`;
 }
 
-function headSum() {
-  const L = homes(), y = String(CY());
-  const t = B.ov?.sumYear ?? L.reduce((a, h) => a + sum(done(h).filter((e) => e.d.startsWith(y))), 0);
-  return `${L.length} ${L.length === 1 ? 'bolig' : 'boliger'} · ${kr(t)} brukt hittil i år`;
-}
+const yearSpent = h => B.ov?.homes?.find(x => String(x.id) === String(h.id))?.spentYear
+  ?? sum(done(h).filter(e => e.d.startsWith(String(CY()))));
 function sqCard() {
   const s = st(), SQ = s.sq;
   if (!SQ) return '';
@@ -179,23 +176,39 @@ function sqCard() {
     ${L.slice(0, 12).map((e) => { const h2 = homes().find((x) => x.id === e.h); return `<button type="button" class="b42-sq-r" data-b42-open="${e.h}:${e.id}"><span class="b42-mute">${dS(e.d)}</span><span class="b42-col"><b>${esc(e.m)}</b><small>${esc([e.desc || e.ai, e.cat, !h && h2 ? hName(h2) : ''].filter(Boolean).join(' · '))}</small></span><b class="b42-mono">${kr(e.amt)}</b></button>`; }).join('')}</section>`;
 }
 
+function removalButton(h) {
+  if (!h) return '';
+  const action = homeRemoval(h);
+  return action ? btn(action.label, `data-remove-home="${h.id}"`, 'home-remove') : '';
+}
 function listPage() {
   const L = homes(), y = String(CY());
   const people = (h) => (B.det[h.id]?.members ?? h.members ?? []).filter((m) => !m.you).map((m) => String(m.name ?? '').split(/\s+/)[0]);
   const cards = L.map((h) => {
-    const E = exps(h), spent = B.ov?.homes?.find((x) => String(x.id) === String(h.id))?.spentYear ?? sum(E.filter((e) => !e.review && e.d.startsWith(y)));
+    const E = exps(h), spent = yearSpent(h);
     const rv = E.filter((e) => e.review).length, miss = E.filter((e) => !e.review && !e.rc && (Date.now() - pk(e.d)) / 864e5 > 7 && e.d.startsWith(y)).length;
     const rc = rv ? `${rv} venter på gjennomgang` : miss ? (miss === 1 ? '1 kvittering mangler' : `${miss} kvitteringer mangler`) : '✓ Alt er i orden';
     const img = homeImg(h), pp = people(h);
-    return `<article class="b42-card"><button type="button" class="b42-card-top" style="background:${thumbBg(h)}" data-b42-go="${h.id}" aria-label="Åpne ${esc(hName(h))}">${img ? '' : esc(h.name.slice(0, 1).toUpperCase())}</button>
-      <div class="b42-card-b"><div class="b42-col"><b class="b42-serif30">${esc(h.name)}</b><span class="b42-mute2">${esc(h.type ?? '')}</span>${pp.length ? `<span class="b42-mute">Delt med ${esc(pp.length > 2 ? `${pp.slice(0, -1).join(', ')} og ${pp.at(-1)}` : pp.join(' og '))}</span>` : ''}</div>
-      <div class="b42-rows"><span><span>Brukt i år</span><b class="b42-mono">${kr(spent)}</b></span><span><span>Kvitteringer</span><b class="${rv || miss ? 'amber' : 'green'}">${rc}</b></span></div>
-      <div class="b42-card-a">${btn(`Åpne ${esc(hName(h))} ›`, `data-b42-go="${h.id}"`, 'dark lg')}${h.isOwner || h.role === 'owner' ? btn('Rediger', `data-b42-edit="${h.id}"`, 'line lg') : ''}</div></div></article>`;
+    const owner = h.isOwner || h.role === 'owner';
+    const sharing = pp.length ? 'Delt med ' + pp.join(', ').replace(/, ([^,]+)$/, ' og $1') : 'Privat';
+    return `<article class="b42-card home-tile">
+      <header><button class="home-picture" style="background:${thumbBg(h)}" data-b42-go="${h.id}" aria-label="Åpne ${esc(h.name)}">${img ? '' : icon('home',26)}</button>
+        <div class="b42-col"><strong>${esc(h.name)}</strong><small>${esc([h.type, owner ? 'Eier' : ROLE[h.role]].filter(Boolean).join(' · '))}</small></div></header>
+      <span class="home-people">${icon('me',16)} ${esc(sharing)}</span>
+      <div class="home-cost"><small>Brukt hittil i år</small><strong>${kr(spent)}</strong>
+        <span class="${rv || miss ? 'amber' : 'green'}">${rc}</span></div>
+      <footer>${btn('Åpne ↗', `data-b42-go="${h.id}"`, 'dark')}${owner ? btn('Rediger', `data-b42-edit="${h.id}"`) : ''}
+        ${btn('Skjul', `data-hide-home="${h.id}" title="Skjul fra oversikten på denne enheten"`)}</footer>${removalButton(h)}
+    </article>`;
   }).join('');
-  return `<div class="b42-head"><div class="b42-col"><span class="b42-title">Boliger</span><span class="b42-mute">${headSum()}</span></div><div class="b42-acts">${btn('+ Legg til utgift', 'data-b42="add"', 'green')}</div></div>
+  const hidden = B.homes.filter(homeHidden);
+  return `<div class="b42-head home-summary"><div class="b42-col"><small>${L.length} ${L.length === 1 ? 'bolig' : 'boliger'} · Brukt hittil i år</small><strong>${kr(L.reduce((t,h) => t + yearSpent(h), 0))}</strong></div>
+    <div class="b42-acts">${L.length ? btn('+ Legg til utgift', 'data-b42="add"') : ''}${btn('+ Ny bolig', 'data-b42="new-home"', 'green')}</div></div>
     ${sqCard()}
-    ${L.length ? `<div class="b42-grid">${cards}</div>` : '<div class="b42-empty">Ingen boliger ennå. Trykk «+ Legg til bolig» for å lage den første.</div>'}
-    <button type="button" class="b42-add" data-b42="new-home">+ Legg til bolig</button>`;
+    ${L.length ? `<div class="b42-grid">${cards}</div>` : `<div class="b42-empty">${hidden.length ? 'Alle boligene er skjult.' : 'Velg «Ny bolig» for å legge til din første bolig.'}</div>`}
+    ${hidden.length ? `<section class="home-hidden"><strong>Skjulte boliger (${hidden.length})</strong>
+      <p>Skjult på denne enheten. Utgifter, kvitteringer og deling er bevart.</p>
+      ${hidden.map(h => `<div><span>${esc(h.name)}</span>${removalButton(h)}${btn('Vis igjen', `data-show-home="${h.id}"`)}</div>`).join('')}</section>` : ''}`;
 }
 
 function yearBoxes(h) {
@@ -208,7 +221,6 @@ function yearBoxes(h) {
 
 function homePage(h) {
   const s = st(), tab = tabOf(), d = B.det[h.id] ?? {};
-  const one = homes().length === 1;
   const tabs = [['utg', 'Utgifter'], ['kat', 'Kategorier'], ['pro', 'Prosjekter'], ['til', 'Hvem har tilgang']].map(([k, n]) => `<button type="button" role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-b42-tab="${k}">${n}</button>`).join('');
   const gs = s.gsOn ? `<form class="b42-gs" data-b42-form="gs">${orb(30)}<input name="q" value="${esc(s.gsQ ?? '')}" placeholder="Spør Glimt om ${esc(hName(h))} …, f.eks. «maling i år»" aria-label="Spør Glimt om ${esc(hName(h))}" autocomplete="off" data-b42-gsq><button class="b42-btn dark">Spør Glimt</button></form>` : '';
   let body = '';
@@ -217,7 +229,7 @@ function homePage(h) {
   else if (tab === 'pro') body = proTab(h);
   else body = tilTab(h, d);
   return `<div class="b42-head"><div class="b42-col"><span class="b42-title">${esc(hName(h))}</span><span class="b42-mute">${esc([h.type, h.address].filter(Boolean).join(' · '))}</span></div>
-    <div class="b42-acts">${one ? '' : btn('‹ Alle boligene', 'data-b42="back"')}${btn(`${orb(28, !!s.gsOn)}Søk med Glimt`, `data-b42="gs" aria-pressed="${!!s.gsOn}"`, `line orbb${s.gsOn ? ' on' : ''}`)}${btn('+ Legg til utgift', 'data-b42="add"', 'green')}</div></div>
+    <div class="b42-acts">${btn('‹ Alle boligene', 'data-b42="back"')}${btn(`${orb(28, !!s.gsOn)}Søk med Glimt`, `data-b42="gs" aria-pressed="${!!s.gsOn}"`, `line orbb${s.gsOn ? ' on' : ''}`)}${btn('+ Legg til utgift', 'data-b42="add"', 'green')}</div></div>
     ${gs}${sqCard()}${yearBoxes(h)}<nav class="b42-tabs" role="tablist" aria-label="Boligmeny">${tabs}</nav>${body}`;
 }
 
@@ -355,7 +367,7 @@ function homeModal(H) {
     <label class="b42-f">Adresse<input class="b42-inp" data-b42-h="address" value="${esc(H.address)}" placeholder="Gate og sted" maxlength="120"></label>
     <div class="b42-col g8"><span class="b42-flab">Farge</span><div class="b42-row10">${COLS.map((c) => `<button type="button" class="b42-sw${H.color === c ? ' on' : ''}" style="background:${c};--c:${c}" data-b42-hcol="${c}" aria-label="Velg farge ${c}"></button>`).join('')}</div></div>
     ${H.err ? '<span class="b42-err">Skriv inn et navn.</span>' : ''}
-    <div class="b42-col g8">${btn('Lagre', 'data-b42="h-save"', 'dark lg')}${H.id && homes().length > 1 ? btn(H.arm ? 'Trykk igjen for å slette boligen og alle utgiftene' : 'Slett boligen', 'data-b42="h-del"', 'link red') : ''}</div>`);
+    <div class="b42-col g8">${btn('Lagre', 'data-b42="h-save"', 'dark lg')}${H.id ? removalButton(B.homes.find(h => h.id === H.id)) : ''}</div>`);
 }
 function addMenu(A) {
   if (!A) return '';
@@ -366,7 +378,7 @@ function addMenu(A) {
       <button type="button" class="b42-am" data-b42="am-mail"><b>Send fra e-post</b><span>Videresend kvitteringen</span></button>
       <button type="button" class="b42-am" data-b42="am-manual"><b>Skriv inn selv</b><span>Uten kvittering</span></button>
       <label class="b42-am wide"><b>Importer fra bank/fil</b><span>CSV, XLSX eller PDF-kontoutskrift · alle linjene går til ${esc(hName(hh))} til gjennomgang</span><input type="file" accept=".csv,.xlsx,.xls,.pdf,.txt" data-b42-imp hidden></label></div>
-    ${A.mail ? `<div class="b42-box b42-col g10">${mail ? `<span>Send eller videresend kvitteringen til denne adressen, så havner den på riktig bolig:</span><b class="b42-mono b42-brk">${esc(mail)}</b>${btn(A.cp ? '✓ Kopiert' : 'Kopier adressen', `data-b42-copy="${esc(mail)}"`, 'dark')}` : `<span>Videresend kvitteringen til kvitteringsadressen din (Innstillinger → Import → E-post), og skriv «${esc(hName(hh))}» i emnefeltet. Glimt legger den i riktig bolig.</span>`}</div>` : ''}`);
+    ${A.mail ? `<div class="b42-box b42-col g10">${mail ? `<span>Send eller videresend kvitteringen til denne adressen, så havner den på riktig bolig:</span><b class="b42-mono b42-brk">${esc(mail)}</b>${btn(A.cp ? '✓ Kopiert' : 'Kopier adressen', `data-b42-copy="${esc(mail)}"`, 'dark')}` : `<span>Videresend kvitteringen til kvitteringsadressen din (Importer → Importer kvitteringer fra e-post), og skriv «${esc(hName(hh))}» i emnefeltet. Glimt legger den i riktig bolig.</span>`}</div>` : ''}`);
 }
 function expPanel(X) {
   if (!X) return '';
@@ -564,6 +576,31 @@ export function bindB42(el) {
     // Prompt 46: lukkes kvitteringen (over utgiftspanelet), står panelet åpent som før.
     if ((x = d('[data-b42-ov]')) && t === x) { if (s.rcv && (!x.classList.contains('side') || x.classList.contains('rcv52'))) { s.rcv = null; return render(); } s.hm = s.am = s.ex = s.pj = s.rcv = null; return render(); }
     if ((x = d('[data-b42-full]')) && (t === x || t.matches('[data-b42-zoom]'))) { s.rcf = null; return render(); }
+    if ((x = d('[data-remove-home]'))) {
+      const home = B.homes.find(f => String(f.id) === x.dataset.removeHome);
+      if (!home || x.disabled) return;
+      x.disabled = true;
+      try {
+        if (!await removeHome(home)) return;
+        s.hm = s.sq = s.toast = null;
+        B.homes = S.txFolders = B.homes.filter(f => f.id !== home.id);
+        delete B.det[home.id];
+        goHome(null);
+        flash(home.role === 'owner' ? 'Boligen er slettet' : 'Du har forlatt boligen');
+        await loadB42();
+        render();
+      } finally { x.disabled = false; }
+      return;
+    }
+    if ((x = d('[data-hide-home],[data-show-home]'))) {
+      const hide = !!x.dataset.hideHome;
+      const home = B.homes.find(f => String(f.id) === (x.dataset.hideHome || x.dataset.showHome));
+      if (!home) return;
+      setHomeHidden(home.id, hide);
+      s.sq = null;
+      return flash(hide ? 'Boligen er skjult på denne enheten' : 'Boligen vises igjen',
+        () => { setHomeHidden(home.id, !hide); render(); });
+    }
     if ((x = d('[data-b42-go]'))) return goHome(+x.dataset.b42Go);
     if ((x = d('[data-b42-edit]'))) { const hh = homes().find((y) => y.id === +x.dataset.b42Edit); s.hm = { id: hh.id, name: hh.name, type: hh.type ?? 'Enebolig', address: hh.address ?? '', color: homeColor(hh), img: homeImg(hh) }; return render(); }
     if ((x = d('[data-b42-tab]'))) { s.cv = null; s.pv = null; s.gres = null; location.hash = `#/dir/${h.id}${x.dataset.b42Tab === 'utg' ? '' : `?fane=${TAB_IDS[x.dataset.b42Tab]}`}`; return; }
@@ -619,7 +656,6 @@ export function bindB42(el) {
       case 'am-mail': s.am.mail = !s.am.mail; return render();
       case 'am-manual': return openEx({ h: s.am.h });
       case 'h-save': return saveHome();
-      case 'h-del': { const H = s.hm; if (!H.arm) { H.arm = true; return render(); } await api(`/folders/${H.id}`, { method: 'DELETE' }); s.hm = null; await loadB42(); flash(`${H.name} er slettet`); return goHome(null); }
       case 'h-rmimg': s.hm.img = ''; s.hm.preview = null; s.hm.rmImg = true; return render();
       case 'ex-view': { const X = s.ex; s.rcv = { ...X, amt: num(X.amt) }; rcLines52(s.rcv); return render(); }
       case 'ex-reai': return reAi();

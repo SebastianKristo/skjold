@@ -129,11 +129,11 @@ test('Negative beløp beholder minustegnet (Total saldo, Spart, «igjen å bruke
   assert.match(src('public/finans/js/mobile-hl.js'), /\$\{neg0\(s\.left\)\} kr/);
 });
 
-test('main.js laster bare den visningen som brukes, og visningene tegner ikke over hverandre', () => {
+test('main.js bruker samme nettvisning ved endring av vindusbredde', () => {
   const main = src('public/finans/js/main.js');
   assert.doesNotMatch(main, /^import .* from '\.\/(desktop|mobile)\.js';/m, 'ingen statisk import av begge visningene');
-  assert.match(main, /import\('\.\/mobile\.js'\)/); assert.match(main, /import\('\.\/desktop\.js'\)/);
-  assert.match(main, /if \(n !== picking \|\| next === ui\) return;/, 'et eldre valg kan ikke ta over etter et nyere');
+  assert.doesNotMatch(main, /import\('\.\/mobile\.js'\)/); assert.match(main, /import\('\.\/desktop\.js'\)/);
+  assert.doesNotMatch(main, /addEventListener\('resize', pick/);
   assert.match(pick(src('public/finans/js/mobile.js'), 'export function draw() {', 'P39.holdDraw()'), /dataset\.ui === 'desktop'\) return;/);
   assert.match(pick(src('public/finans/js/desktop.js'), 'export function draw() {', 'const el = root();'), /dataset\.ui === 'mobile'\) return;/);
 });

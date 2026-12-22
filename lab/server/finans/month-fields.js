@@ -27,6 +27,7 @@ export function monthsOf43(u, f = {}) {
   if (f.account && /^\d+$/.test(f.account)) { w.push('t.account_id=?'); p.push(+f.account); }
   if (f.category) { if (f.category === 'none') w.push('t.category_id IS NULL'); else if (/^\d+$/.test(f.category)) { w.push('t.category_id=?'); p.push(+f.category); } }
   if (f.type === 'inn') w.push('t.amount>0'); else if (f.type === 'ut') w.push('t.amount<0');
+  if (f.expenses === '1') w.push("t.amount<0 AND NOT EXISTS (SELECT 1 FROM fh_categories cat WHERE cat.id=t.category_id AND cat.kind='transfer')");
   if (/^\d{4}-\d{2}-\d{2}$/.test(f.from ?? '')) { w.push('t.date>=?'); p.push(f.from); }
   if (/^\d{4}-\d{2}-\d{2}$/.test(f.to ?? '')) { w.push('t.date<?'); p.push(f.to); }
   const cat = f.category && /^\d+$/.test(f.category) ? q('SELECT name FROM fh_categories WHERE id=? AND user_id=?').pluck().get(+f.category, u) : null;

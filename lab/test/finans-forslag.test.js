@@ -176,3 +176,20 @@ test('normalisering: årlig syklus, symboler og kjente tjenester', () => {
   assert.equal(e.neste_trekk, '2026-11-19');
   assert.ok(e.check.includes('tjeneste') && e.check.includes('kategori'));
 });
+
+test('Transaksjonssøk finner Glimt-tekst på bilag og transaksjoner uten å doble summen', async () => {
+  const id = tx('2026-12-15', -612.4, 'Circle K Lading').lastInsertRowid;
+  db.prepare(`INSERT INTO fh_receipts(id,status,transaction_id,ai_short,created,user_id)
+    VALUES('rc-elbil','needs_review',?,'Hurtiglading av elbil',?,'owner')`).run(id, Date.now());
+  const path = '/finans/api/transactions?q=ELBIL&type=ut&expenses=1';
+  const result = (await S(path)).body;
+  assert.equal(result.count, 1);
+  assert.equal(result.net, -612.4);
+  assert.equal(result.items[0].description, 'Circle K Lading');
+  assert.equal(result.items[0].aiShort, 'Hurtiglading av elbil');
+  assert.equal((await K(path)).body.count, 0);
+  assert.equal((await S(path + '&from=2026-12-16')).body.count, 0);
+  db.prepare("UPDATE fh_transactions SET ai_short='Elbil på tur', ai_long='Ladestopp på E6' WHERE id=?").run(id);
+  assert.equal((await S(path)).body.count, 1);
+  assert.equal((await S('/finans/api/transactions?q=ladestopp')).body.count, 1);
+});

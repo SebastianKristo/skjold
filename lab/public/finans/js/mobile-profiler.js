@@ -4,7 +4,7 @@
 // først, der Bursdager-modulen P36 sto). Endepunktene kommer fra serveren i samme prompt; mangler de (404), faller vi tilbake.
 import { bdInput, bdChange, bdSubmit, bdClick } from './mobile-bursdager.js';
 import * as P30 from './mobile-system-og-ark.js';
-import { api, esc, n0, ini, hlApi } from './core.js';
+import { homeRemoval, removeHome, homeHidden, api, esc, n0, ini, hlApi } from './core.js';
 import { m, draw, flash, domOk } from './mobile.js';
 import { haptic } from './mobile-haptics.js';
 import { AV, avgLoad, BO, bolLoad, heroBg, setTabBar } from './mobile-fanelinje.js';
@@ -294,11 +294,11 @@ export function ruterView() {
    6. Boliger: toppbilde per bolig, piller med hold inne, «Rediger bolig» og domene-pille
    ===================================================================== */
 
-export const BE = { id: null, f: null, delArm: false, busy: false, prevBg: null, curBg: null, at: 0, dom: null, domT: 0 };
+export const BE = { id: null, f: null, busy: false, prevBg: null, curBg: null, at: 0, dom: null, domT: 0 };
 const STROM = '/assets/boliger/stromstad.webp';
 const COLS = ['#3f7a6e', '#2f6b45', '#2b5d8a', '#7a3b6b', '#a8661a', '#b23a2a', '#3d4652'];
 const curHome = () => {
-  const L0 = BO.list ?? [], id = +String(m.sub ?? '').split('/')[0] || +L.bol || null;
+  const L0 = (BO.list ?? []).filter(f => !homeHidden(f)), id = +String(m.sub ?? '').split('/')[0] || +L.bol || null;
   return L0.find((f) => f.id === id) ?? L0[0] ?? null;
 };
 const bgKind = (f) => (f?.background ? f.background : /str[øo]mstad/i.test(`${f?.name ?? ''} ${f?.address ?? ''}`) ? 'preset:stromstad' : 'color');
@@ -316,10 +316,10 @@ export function bolFade() {
   if (!BE.prevBg || Date.now() - BE.at > 260) return '';
   return `<span class="p24-xf" style="${BE.prevBg}" aria-hidden="true"></span>`;
 }
-export const bolKicker = () => ((BO.list ?? []).length ? (BO.list ?? []).map((f) => f.name).join(' · ') : null);
+export const bolKicker = () => (BO.list ?? []).filter(f => !homeHidden(f)).map(f => f.name).join(' · ') || null;
 /** Pillene øverst på Boliger (overlapper toppbildet). Hold inne 0,5 s = «Rediger bolig». */
 export function bolPills() {
-  const L0 = BO.list ?? [], cur = curHome(), mon = new Date().toLocaleDateString('nb-NO', { month: 'short' }).replace('.', '');
+  const L0 = (BO.list ?? []).filter(f => !homeHidden(f)), cur = curHome(), mon = new Date().toLocaleDateString('nb-NO', { month: 'short' }).replace('.', '');
   if (!L0.length) return '';
   return `<div class="p24-hp">${L0.map((f) => {
     const on = cur?.id === f.id, d = BO.d[f.id], mt = d?.months?.at?.(-1)?.total;
@@ -335,7 +335,7 @@ function editSheet() {
   const prev = u ? `background-image:linear-gradient(180deg,rgba(0,0,0,0) 40%,rgba(0,0,0,.55)),url('${esc(u)}')` : `background:linear-gradient(150deg,${E.color},color-mix(in srgb,${E.color} 70%,#000))`;
   const opt = (k, n, bg) => `<button class="p24-bgo" data-p24="bebg" data-v="${esc(k)}" aria-pressed="${bk === k}"><span style="${bg}"></span><small>${n}</small></button>`;
   const own = f.background?.startsWith('upload:') || bk.startsWith('upload:') ? opt(bk.startsWith('upload:') ? bk : f.background, 'Eget bilde', `background-image:url('${esc(E.preview || bgUrl({ ...f, background: bk.startsWith('upload:') ? bk : f.background }))}')`) : '';
-  const last = (BO.list ?? []).length <= 1;
+  const removal = homeRemoval(f);
   return `<div class="sheet-bg" data-p24="bex"></div><div class="pp-sheet p24-be" role="dialog" aria-label="Rediger bolig"><span class="pp-grab"></span>
     <div class="p24-beh"><span></span><b>Rediger bolig</b><button data-p24="bex" aria-label="Lukk">×</button></div>
     <div class="p24-bep" style="${prev};background-size:cover;background-position:center">${esc(E.name || f.name)}</div>
@@ -347,7 +347,7 @@ function editSheet() {
       <label class="p24-bgo"><span class="up">+</span><small>Last opp</small><input class="m-file" type="file" accept="image/*" data-p24file="bebg"></label></div>
     ${accRow47(f)}
     <button class="p24-b ink lg" data-p24="besave" ${BE.busy ? 'disabled' : ''}>${BE.busy ? 'Lagrer …' : 'Lagre'}</button>
-    <button class="p24-b ghost lab" data-p24="bedel" ${last ? 'disabled' : ''}>${last ? 'Kan ikke slette siste bolig' : BE.delArm ? `Trykk igjen for å slette ${esc(f.name)}` : 'Slett bolig'}</button></div>`;
+    ${removal ? `<button class="p24-b ghost lab" data-p24="bedel">${removal.label}</button>` : ''}</div>`;
 }
 // Prompt 47: «Delt med N» i Rediger bolig åpner Tilgang-siden (fanen Tilgang finnes ikke lenger på mobil).
 function accRow47(f) {
@@ -358,7 +358,7 @@ function accRow47(f) {
 function openEdit(id) {
   const f = (BO.list ?? []).find((x) => x.id === id);
   if (!f) return;
-  BE.id = id; BE.delArm = false;
+  BE.id = id;
   BE.f = { name: f.name ?? '', address: f.address ?? '', budget: f.budget != null ? String(Math.round(f.budget)) : '', color: f.color || COLS[id % COLS.length], background: bgKind(f), file: null, preview: null };
   haptic('ok'); navigator.vibrate?.(15); draw();
 }
@@ -523,10 +523,15 @@ async function bindAsync(e, t) {
     case 'bebg': BE.f.background = x.dataset.v; draw(); return true;
     case 'besave': await saveEdit(); return true;
     case 'bedel': {
-      if ((BO.list ?? []).length <= 1) return true;
-      if (!BE.delArm) { BE.delArm = true; draw(); return true; }
-      const id = BE.id;
-      try { await api(`/folders/${id}`, { method: 'DELETE' }); BE.id = null; flash('Boligen er slettet'); if (String(m.sub).startsWith(String(id))) location.hash = '#/dir'; await bolLoad(''); } catch (err) { flash(err.message); }
+      const f = BO.list?.find(home => home.id === BE.id);
+      try {
+        if (!f || !await removeHome(f)) return true;
+        BE.id = null;
+        delete BO.d[f.id];
+        BO.list = BO.list.filter(home => home.id !== f.id);
+        location.hash = '#/dir';
+        await bolLoad('');
+      } catch (err) { flash(err.message); }
       draw(); return true;
     }
     default: return false;

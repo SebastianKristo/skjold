@@ -1,11 +1,15 @@
+import { openSetup, serviceEnabled, setupNeeded } from './oppsett.js';
+import { bindQuickSearch, revealSearch } from './hurtigsok.js';
+import { calendarIcon, openMonthPicker } from './kalender.js';
+import { agreementOverview, bindAgreements } from './avtaler-web.js';
 // Økonomi (internt «FinansHub») på desktop. Alle sider tegnes fra S (core.js); hendelser fanges med delegering på roten.
 import { scrollMemory } from '/assets/js/scrollmem.js';
 import { appendChunks } from '/assets/js/lib/chunks.js';
 import { agent, agentFull, isPlain } from '/assets/js/glimt-agent.js'; // prompt 45: felles Glimt-agent
 import {
-  S, api, esc, n0, n2, sgn, neg, neg0, k, dd, dLong, today, monthName, cap, shiftMonth, ini, rgba, greet, pctChange, parseAmount,
-  render, toast, loadBoot, loadSummary, loadTx, loadReceipts, loadRecurring, loadReport, loadAi, catById, cats, accs, uploadReceipt,
-  smooth, spark, conic, icon, logo, aiLine, ICONS, loadLogoRegistry, sheetBtn,
+  S, api, esc, n0, n2, sgn, neg, neg0, k, dd, dLong, today, monthName, cap, shiftMonth, ini, rgba, parseAmount,
+  render, toast, loadBoot, loadSummary, loadReceipts, loadRecurring, loadReport, loadAi, catById, cats, accs, uploadReceipt,
+  smooth, conic, icon, logo, aiLine, ICONS, loadLogoRegistry, sheetBtn,
 } from './core.js';
 import { reanalyzeBtn, bindReanalyze } from './reanalyze.js';
 import { fhDesign, settHomelabTema, nårTemaEndres } from './tema.js';
@@ -15,7 +19,8 @@ import { linesOf, matchLines, markText, hlBanner, hlList, hlImage, hlFocus } fro
 import { MODULE_PAGES, MODULE_SUB, MODULE_FN, MODULE_LOADERS, bolSettings, loadBolSettings, bindModules, backupTab, firstRunCard, loadBackup, impPage, finnImportBox, loadImpTpl, aksSettings, loadStocksSettings } from './modules.js';
 import { addedLine, linesEditor, bindEditor, rereadBtn, glimtFrom, glimtCard, isStandardQ, saveLines, editorDirty } from './kvittering-detaljer.js'; // prompt 40
 // Prompt 42: Glimt-orben, ny logo og fargede menyikoner, Boliger 2a + 1b, Filter, Glimt-oppgaver og import til Boliger.
-import { orb, brandMark, navTile, thinkHtml, askStream } from './ui-felles.js';
+import { orb, navTile, subLogo, thinkHtml, askStream } from './ui-felles.js';
+import { homeHidden } from './core.js';
 import { bolScope, bolSearch, afterB42 } from './boliger.js';
 import { filterPage, loadFilter, bindFilter, enterFilter } from './filter.js';
 import { tasksCard, loadTasks, bindGj42, startTask, homeRulesBox, loadHomeRules } from './glimt-oppgaver.js';
@@ -28,18 +33,14 @@ import { loadReceiptMigration } from './kvittering-flytting.js'; // Q30: admin f
 
 ICONS.ai = 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z';
 ICONS.filter = 'M4 6h16M7 12h10M10 18h4';
-const BASE_PAGES = [['ov', 'Oversikt'], ['tx', 'Transaksjoner'], ['ai', 'Glimt'], ['filter', 'Filter'], ['kv', 'Kvitteringer'], ['bud', 'Budsjett'], ['fast', 'Faste betalinger'], ['konto', 'Kontoer og aksjer'], ['rap', 'Rapporter'], ['inn', 'Innstillinger']];
-// Fase 6 (Q3, Q4): samme sider og navn som undermenyen på mobil. Faste betalinger samler Abonnementer (sub, før Subscription OS),
-// Faste utgifter (fast) og Planlagte trekk (trekk, før Kalender i Planlegging) som filtre; Kontoer og aksjer har Aksjer (aks) som fane.
-// Import ligger bare under Innstillinger → Import (prompt 14, O3), ikke i sidemenyen.
-const NAV_DEFAULT = ['ov', 'tx', 'ai', 'filter', 'bud', 'fast', 'plan', 'konto', 'kv', 'dir', 'finn', 'rap', 'inn'];
-const NAV_NEVER = ['imp', 'sub', 'aks', 'trekk'];
+const BASE_PAGES = [['ov', 'Oversikt'], ['tx', 'Transaksjoner'], ['ai', 'Glimt'], ['filter', 'Filter'], ['kv', 'Kvitteringer'], ['bud', 'Budsjett'], ['fast', 'Abonnementer'], ['konto', 'Kontoer og aksjer'], ['rap', 'Rapporter'], ['inn', 'Innstillinger']];
+// Nettmenyen beholder nøkkelen fast for lagrede menyvalg.
+// Import åpnes fra Hjem og Transaksjoner.
+const NAV_DEFAULT = ['ov', 'tx', 'ai', 'filter', 'fast', 'kv', 'finn', 'inn'];
+const NAV_NEVER = ['dir', 'konto', 'rap', 'plan', 'bud', 'imp', 'sub', 'aks', 'trekk'];
 /** Undersider som hører til en side i sidemenyen: menyen markerer forelderen, og toppen viser forelderens navn og filtre. */
 const PARENT = { sub: 'fast', trekk: 'fast', aks: 'konto' };
 const navPage = (p = u.page) => PARENT[p] ?? p;
-/** Filtrene på Faste betalinger: adresse (#/fast/<id>), intern side og navn. */
-export const FB_FILTERS = [['abonnementer', 'sub', 'Abonnementer'], ['faste', 'fast', 'Faste utgifter'], ['planlagte', 'trekk', 'Planlagte trekk']];
-const fbLast = () => { const v = lsGet('fh_fb_filter'); return FB_FILTERS.some(([k]) => k === v) ? v : 'abonnementer'; };
 const NAV_FIXED = ['ov', 'inn'];
 const PAGES = [...BASE_PAGES, ...MODULE_PAGES];
 const defaultName = (p) => PAGES.find(([x]) => x === p)?.[1] ?? p;
@@ -47,7 +48,10 @@ const defaultName = (p) => PAGES.find(([x]) => x === p)?.[1] ?? p;
 // Prompt 24: sidemenyobjektet heter finSideNav; finNav er nå fanelisten i mobilprofilene (en liste). Eldre servere: finNav som objekt.
 const sideCfg = () => S.layout?.finSideNav ?? (S.layout?.finNav && !Array.isArray(S.layout.finNav) ? S.layout.finNav : null);
 const navLabels = () => sideCfg()?.labels ?? S.boot?.navLabels ?? {};
-const pageName = (p) => navLabels()[p] || defaultName(p);
+const pageName = (p) => {
+  const label = navLabels()[p];
+  return p === 'fast' && label === 'Faste betalinger' ? defaultName(p) : label || defaultName(p);
+};
 const ACC_TYPES = { checking: 'Brukskonto', savings: 'Sparekonto', credit: 'Kredittkort', cash: 'Kontanter' };
 const KINDS = { expense: 'Utgift', income: 'Inntekt', transfer: 'Overføring' };
 const root = () => document.getElementById('app');
@@ -68,7 +72,6 @@ function navCfg() {
   const def = (S.boot.navDefault ?? NAV_DEFAULT).filter((p) => PAGES.some(([x]) => x === p) && !NAV_NEVER.includes(p));
   // Prompt 42: Filter ligger rett under Glimt, også når serverens standardliste ikke kjenner siden ennå.
   if (!def.includes('filter')) def.splice(def.includes('ai') ? def.indexOf('ai') + 1 : 2, 0, 'filter');
-  if (!def.includes('plan')) def.splice(def.includes('fast') ? def.indexOf('fast') + 1 : def.length - 1, 0, 'plan'); // Sparing og planer etter Faste betalinger
   const fin = sideCfg();
   const saved = (fin?.order?.length ? fin.order : S.boot.nav) ?? def;
   // Fjernede sider faller bort; nye (AI-søk, Import) settes inn etter nærmeste side foran dem i standardrekkefølgen.
@@ -78,11 +81,20 @@ function navCfg() {
   const hidden = (fin?.hidden ?? S.boot.navHidden ?? []).filter((p) => order.includes(p) && !NAV_FIXED.includes(p));
   return { order: u.cfgOrder ?? order, hidden };
 }
-const navOrder = () => { const { order, hidden } = navCfg(); return order.filter((p) => !hidden.includes(p)); };
+const navOrder = () => { const { order, hidden } = navCfg(); return order.filter((p) => !hidden.includes(p) && serviceEnabled(p)); };
+function webNavTile(page) {
+  const svg = page === 'finn'
+    ? `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 17.5H3a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h2a7 7 0 0 1 7 7Z" fill="currentColor" fill-opacity=".3"/>
+        <path d="M12 17.5v-10a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1Z"/>
+      </svg>`
+    : icon(page, 18, 'currentColor', 1.9);
+  return navTile(page, page === navPage(), svg);
+}
 function sideNav() {
   const b = S.boot;
-  const items = navOrder().map((p) => `<a href="#/${p}" title="${esc(pageName(p))}" ${p === navPage() ? 'aria-current="page"' : ''}>${navTile(p, p === navPage(), icon(p, 18, 'currentColor', 1.9))}<span>${esc(pageName(p))}</span>${p === 'kv' && b.reviewCount ? `<span class="badge">${b.reviewCount}</span>` : ''}</a>`).join('');
-  return `<div class="side-label">Generelt</div><nav class="nav">${items}</nav>`;
+  const items = navOrder().map((p) => `<a href="#/${p}" aria-label="${esc(pageName(p))}" ${p === navPage() ? 'aria-current="page"' : ''}>${webNavTile(p)}<span>${esc(pageName(p))}</span>${p === 'kv' && b.reviewCount ? `<span class="badge">${b.reviewCount}</span>` : ''}</a>`).join('');
+  return `<nav class="nav">${items}</nav>`;
 }
 
 // ✦ AI-søk: svar med sammendrag og treff fra transaksjoner, kvitteringer og varelinjer.
@@ -173,9 +185,13 @@ export const THEMES = {
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const legacyDesign = () => [S.layout?.design, lsGet('fh_design')].find((v) => THEMES[v]);
-export const design = () => fhDesign(S.layout, legacyDesign());
+let webTheme = lsGet('fh_web_theme');
+export const design = () => webTheme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'mork' : 'lys') : ['lys', 'mork'].includes(webTheme) ? webTheme : fhDesign(S.layout, legacyDesign());
 let temaBundet = false;
-const compactNav = () => (typeof S.layout?.compactNav === 'boolean' ? S.layout.compactNav : lsGet('fh_compact') === '1');
+// Samme bredde på alle sider, også før kontoinnstillingene er lastet.
+const compactNav = () => typeof S.layout?.compactNav === 'boolean'
+  ? S.layout.compactNav
+  : (lsGet('fh_home_compact') ?? lsGet('fh_compact')) !== '0';
 // Setter tema-attributtene på <html>. Mobil har egne design, så temaene gjelder bare desktop (CSS er avgrenset med data-ui).
 export function applyTheme() {
   if (!temaBundet) { temaBundet = true; nårTemaEndres(() => { if (document.documentElement.dataset.ui === 'desktop') { applyTheme(); render(); } }); }
@@ -188,70 +204,51 @@ export function applyTheme() {
 }
 async function saveLayout(patch) {
   S.layout = { ...(S.layout ?? {}), ...patch };
-  if ('compactNav' in patch) lsSet('fh_compact', patch.compactNav ? '1' : '0');
+  if ('compactNav' in patch) {
+    lsSet('fh_compact', patch.compactNav ? '1' : '0');
+    lsSet('fh_home_compact', patch.compactNav ? '1' : '0');
+  }
   applyTheme();
   render();
   if (S.layoutOk === false) return;
   const r = await fetch('/api/me/layout', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) }).catch(() => null);
   if (r && !r.ok && r.status !== 404) toast('Valget er lagret i denne nettleseren');
 }
-const thPrev = (t) => `<span class="th-prev" style="--p-bg:${t.bg};--p-side:${t.side};--p-surf:${t.surf};--p-line:${t.line};--p-ink:${t.ink};--p-faint:${t.faint};--p-acc:${t.acc};--p-warn:${t.warn};--p-d:${t.d};--p-dw:${t.dw};--p-rs:${t.rs}">
-  <span class="ps"><i></i><i></i><i style="width:80%"></i><i style="width:70%"></i><i style="width:85%"></i></span>
-  <span class="pm"><b>−37 489</b><span class="pr"><span class="pc"><span style="height:40%"></span><span style="height:75%"></span><span style="height:30%"></span><span style="height:55%"></span></span><span class="pa"></span></span></span></span>`;
-function lookTab() {
-  const cur = design(), comp = compactNav();
-  return `<div class="th-grid">${Object.entries(THEMES).map(([k, t]) => `<button class="th-card" data-theme-pick="${k}" aria-pressed="${cur === k}">${thPrev(t)}
-      <span class="th-meta"><span><b>${esc(t.name)}</b><small>${esc(t.desc)}</small></span>${cur === k ? '<span class="th-ok" aria-hidden="true">✓</span>' : ''}</span></button>`).join('')}</div>
-    <div class="box" style="justify-content:space-between;gap:20px"><div><b style="font-weight:600;font-size:15px">Kompakt sidemeny</b><div class="note" style="font-size:13px;margin-top:2px">Vis bare ikoner i sidemenyen</div></div>
-      <button class="toggle" role="switch" aria-checked="${comp}" data-act="compact-nav" aria-label="Kompakt sidemeny"></button></div>
-    <div class="note" style="font-size:13px">Økonomi følger temaet i Skjoldlab. Valget her endrer også Skjoldlab, med en gang og på alle nettlesere. Mobilappene har egne valg under Innstillinger → Utseende der.</div>`;
-}
-
 function shell(content) {
-  const b = S.boot, st = b.settings;
-  const pg = PAGES.find(([p]) => p === u.page);
-  const ai = S.ai, prov = st.provider;
-  const aiOk = ai ? (prov === 'ollama' ? ai.ollama.ok : ai.gemini.ok) : null;
-  const me = b.me ?? { name: st.name, role: 'admin' };
-  const aiMode = !!u.aiMode;
+  const b = S.boot;
+  const me = b.me ?? { name: b.settings.name, role: 'admin' };
+  const query = u.searchDraft ?? (u.aiMode ? u.aiDraft : '') ?? '';
+  const glimt = serviceEnabled('ai');
+  const aiMode = u.searchDraft != null ? useGlimt(query) : !!u.aiMode;
   return `<div class="app">
   <aside class="side" aria-label="Økonomi-meny">
-    <div class="brand">${brandMark()}<div class="brand-t">Økonomi</div></div>
+    <div class="brand"><img class="finance-logo" src="/assets/finans/icons/icon-192.png" alt=""><div class="brand-t">Skjold Finans</div></div>
     ${sideNav()}
-    ${`<button type="button" class="ai-box a42" data-act="open-ai-set" title="Åpne AI-innstillinger"><div class="side-label" style="padding:0">AI-motor</div>
-      <div style="display:flex;align-items:center;gap:8px;font-weight:600"><span class="ai-dot ${aiOk === null ? 'unk' : aiOk ? '' : 'off'}"></span>${prov === 'ollama' ? 'Ollama · lokalt' : 'Gemini · sky'}</div>
-      <div class="note" style="font-size:12px">${prov === 'ollama' ? `${esc(st.ollamaModel)} · kvitteringer leses lokalt` : `${esc(st.geminiModel)} · kvitteringer leses lokalt`}${aiOk === false ? ' · <span class="neg">ikke tilgjengelig</span>' : ''}</div></button>`}
   </aside>
+  <div popover id="web-menu">${navOrder().map(p => `<a href="#/${p}" ${p === navPage() ? 'aria-current="page"' : ''}>${webNavTile(p)}${esc(pageName(p))}</a>`).join('')}</div>
   <main class="main"><div class="wrap">
     <header class="head">
-      <div style="display:flex;gap:14px;align-items:flex-start"><button class="side-tog" data-act="compact-nav" aria-label="${compactNav() ? 'Vis hele sidemenyen' : 'Kompakt sidemeny'}" title="${compactNav() ? 'Vis hele sidemenyen' : 'Kompakt sidemeny'}" aria-pressed="${compactNav()}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 5h16v14H4zM9 5v14"/></svg></button><div><div class="crumb"><span>Økonomi</span><span>›</span><b>${esc(pageName(navPage()))}</b></div>${u.page === 'dir' ? '' : `<h1>${u.page === 'ov' ? `${greet()}, ${esc(String(me.name ?? '').split(/\s+/)[0] || '@' + (me.username ?? ''))}` : esc(pageName(navPage()))}</h1>`}${MODULE_SUB[navPage()] ? `<div class="note" style="font-size:14px;margin-top:4px">${MODULE_SUB[navPage()]}</div>` : ''}</div></div>
+      <div style="display:flex;gap:14px;align-items:flex-start"><button class="small-menu" popovertarget="web-menu" aria-label="Meny"><svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.7"><path d="M2 5H18M2 10H18M2 15H18"/></svg></button><button class="side-tog" data-act="compact-nav" aria-label="${compactNav() ? 'Vis hele sidemenyen' : 'Kompakt sidemeny'}" aria-pressed="${compactNav()}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 5h16v14H4zM9 5v14"/></svg></button><div><div class="crumb"><span>Økonomi</span><span>›</span><b>${esc(pageName(navPage()))}</b></div><h1>${u.page === 'ov' ? 'Oversikt' : esc(pageName(navPage()))}</h1><time>${cap(new Date().toLocaleDateString('nb-NO',{weekday:'long', day:'numeric', month:'short'}))}</time>${MODULE_SUB[navPage()] ? `<div class="note" style="font-size:14px;margin-top:4px">${MODULE_SUB[navPage()]}</div>` : ''}</div></div>
       <div class="head-r">
         ${(() => {
           // Prompt 42 (claude-code-boliger-sok-scope.md): på Boliger-siden søker feltet bare i Boliger / boligen som er åpen.
-          const sc = bolScope(), ph = sc ? (aiMode ? `Spør Glimt om ${sc.home ? sc.name : 'boligene'} …` : `Søk i ${sc.name} …`) : aiMode ? 'Spør Glimt …' : 'Søk i transaksjoner …';
-          return `<form class="search${aiMode ? ' ai' : ''}${(aiMode ? u.aiDraft : u.q) ? ' has' : ''}" data-form="gsearch" data-sf role="search"><span class="sf-ic">${icon('search', 17, 'var(--muted)')}</span>${sc ? `<span class="s42-scope" title="Søket gjelder bare ${esc(sc.name)}"><span>${esc(sc.name)}</span><button type="button" data-act="scope-off" aria-label="Søk i hele økonomien">×</button></span>` : ''}${clearBtn()}<input name="q" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" value="${esc(aiMode ? (u.aiDraft ?? '') : u.q)}" placeholder="${esc(ph)}" aria-label="${esc(ph.replace(' …', ''))}"><button type="button" class="ai-tog g42" data-act="ai-toggle" aria-pressed="${aiMode}" title="Spør Glimt">${orb(22, aiMode)}Glimt</button></form>`;
+          const sc = bolScope(), ph = sc ? (aiMode ? `Spør Glimt om ${sc.home ? sc.name : 'boligene'} …` : `Søk i ${sc.name} …`) : glimt ? 'Søk eller spør Glimt …' : 'Søk i transaksjoner …';
+          return `<form class="search${aiMode ? ' ai' : ''}${query ? ' has' : ''}" data-form="gsearch" data-sf role="search"><span class="sf-ic">${icon('search', 17, 'var(--muted)')}</span>${sc ? `<span class="s42-scope" title="Søket gjelder bare ${esc(sc.name)}"><span>${esc(sc.name)}</span><button type="button" data-act="scope-off" aria-label="Søk i hele økonomien">×</button></span>` : ''}${clearBtn()}<input name="q" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" value="${esc(query)}" placeholder="${esc(ph)}" aria-label="${esc(ph.replace(' …', ''))}">${glimt ? `<button type="button" class="ai-tog g42"  data-act="ai-toggle" aria-pressed="${aiMode}" title="${aiMode ? 'Bytt til vanlig søk' : 'Spør Glimt'}">${orb(22, !!u.ai?.busy)}Glimt</button>` : ''}</form>`;
         })()}
-        <a class="icon-btn" href="#/kv" aria-label="Varsler: ${b.reviewCount} kvitteringer til gjennomgang">${icon('bell', 18)}${b.reviewCount ? '<span class="dot"></span>' : ''}</a>
-        <a class="me" href="#/inn" title="${esc(me.name ?? '')}" aria-label="Innstillinger for ${esc(me.name ?? 'deg')}"><div class="av">${me.avatarUrl ? `<img src="${esc(me.avatarUrl)}" alt="">` : esc(ini(me.name ?? me.username))}</div></a>
-        <a class="close" href="/" aria-label="Tilbake til Skjoldlab" title="Tilbake til Skjoldlab">×</a>
+        ${homeSwitch()}
+        ${financeAlerts()}
+        ${u.page === 'ov' ? `<button type="button" class="fh-calendar icon-btn" aria-label="Velg måned" data-hint="Velg måned · Hold inne for denne måneden" aria-haspopup="dialog">${calendarIcon}<svg class="hold-ring" aria-hidden="true" viewBox="0 0 44 44"><circle cx="22" cy="22" r="20" pathLength="100"/></svg></button>` : ''}
+        <a class="me" href="#/inn" aria-label="Innstillinger for ${esc(me.name ?? 'deg')}">${profileBadge(me)}<span>${esc(me.name || me.username || 'Profil')}<small>Skjold Finans</small></span></a>
       </div>
     </header>
-    ${u.page === 'ai' ? '' : aiPanel()}
+    ${['ai', 'inn'].includes(u.page) ? '' : aiPanel()}
     ${subNav()}
     ${content}
   </div></main></div>${modalHtml()}`;
 }
 
-/* ===================== Undermeny: Faste betalinger og Kontoer og aksjer ===================== */
-
-// Filtrene øverst på Faste betalinger (antall og sum per måned fra GET /faste-betalinger) og fanene på Kontoer og aksjer.
 function subNav() {
   const g = navPage();
-  if (g === 'fast') {
-    const f = Object.fromEntries((S.fb?.filters ?? []).map((x) => [x.id, x]));
-    const sub = (id) => { const x = f[id]; if (!x) return ''; return id === 'planlagte' ? `${x.count} neste ${x.days} dager` : `${x.active ?? x.count} aktive · ${n0(x.monthly)} kr/mnd`; };
-    return `<nav class="fb-filters" aria-label="Faste betalinger">${FB_FILTERS.map(([id, page, name]) => `<a class="fb-filter${u.page === page ? ' on' : ''}" href="#/fast/${id}" ${u.page === page ? 'aria-current="page"' : ''}><b>${name}</b>${sub(id) ? `<span class="note">${esc(sub(id))}</span>` : ''}</a>`).join('')}</nav>`;
-  }
   if (g === 'konto') return `<nav class="fb-filters" aria-label="Kontoer og aksjer">${[['konto', '#/konto', 'Kontoer'], ['aks', '#/konto/aksjer', 'Aksjer']].map(([p, h, n]) => `<a class="fb-filter${u.page === p ? ' on' : ''}" href="${h}" ${u.page === p ? 'aria-current="page"' : ''}><b>${n}</b></a>`).join('')}</nav>`;
   return '';
 }
@@ -266,7 +263,7 @@ function aiPage() {
   const prov = S.boot.settings.provider === 'ollama' ? 'Ollama' : 'Gemini';
   // Prompt 42 (claude-code-okonomi-glimt-knapper.md): kortet heter Glimt og bruker Glimt-orben.
   return `<div class="ai-page">
-    <form class="card ai-ask" data-form="aipage" role="search"><div class="ai-k" style="display:flex;align-items:center;gap:10px">${orb(36, !!u.ai?.busy)}GLIMT · SPØR OM ØKONOMIEN · ${prov}</div>
+    <form class="card ai-ask" data-form="aipage" role="search"><h2>Hva vil du vite om økonomien din?</h2><div class="ai-k" style="display:flex;align-items:center;gap:10px">${orb(36, !!u.ai?.busy)}GLIMT · SPØR OM ØKONOMIEN · ${prov}</div>
       <div class="ai-ask-row"><input name="aiq" value="${esc(u.aiPageDraft ?? '')}" placeholder="Spør om økonomien din, f.eks. «hvor mye har jeg brukt på kaffe i år?»" autocomplete="off" aria-label="Spørsmål til Glimt" data-ai-page-input><button class="btn pri">Spør Glimt</button></div>
       <div class="note" style="font-size:13px;text-wrap:pretty">Søker i transaksjoner, kvitteringer og varelinjene som Glimt har lest av kvitteringsbildene.</div>
       <div class="ai-sugg">${sugg.map((g) => `<button type="button" data-ai-q="${esc(g)}">${esc(g)}</button>`).join('')}</div></form>
@@ -279,107 +276,207 @@ function aiPage() {
 
 /* ===================== Oversikt ===================== */
 
-// Beløpet står alltid på én linje med «kr» rett etter; minigrafen ligger under, ved siden av notatet.
-function kpi(label, iconK, icBg, icFg, value, noteHtml, art) {
-  return `<div class="card kpi"><div class="kpi-h"><div><span class="kpi-ic" style="background:${icBg};color:${icFg}">${icon(iconK, 16)}</span><span class="sub">${label}</span></div></div>
-    <div class="big">${value}<small> kr</small></div><div class="kpi-b"><div class="note">${noteHtml}</div><div class="kpi-art">${art}</div></div></div>`;
+function selectMonth(month) {
+  u.month = month;
+  u.hov = null;
+  load();
 }
-const change = (cur, prev, goodDown) => {
-  const p = pctChange(cur, prev);
-  if (p === null || !Number.isFinite(p)) return '<span class="muted">ingen sammenligning</span>';
-  const good = goodDown ? p <= 0 : p >= 0;
-  return `<span style="color:${good ? 'var(--pos)' : 'var(--acc-l)'}">${p >= 0 ? '↗' : '↘'} ${n0(Math.abs(p))} %</span> <span class="muted">mot ${monthName(shiftMonth(S.summary.month, -1))}</span>`;
-};
 
-function chart(s) {
-  const year = u.mode === 'year';
-  let rows = s.series;
-  if (year) { // akkumulert hittil i år
-    const y = s.month.slice(0, 4); let ai = 0, au = 0;
-    rows = s.series.filter((r) => r.month.startsWith(y)).map((r) => ({ ...r, inn: (ai += r.inn), ut: (au += r.ut) }));
+function bindCalendarHold(el) {
+  el.addEventListener('pointerdown', e => {
+    const button = e.target.closest('.fh-calendar');
+    if (!button || !e.isPrimary || e.button !== 0) return;
+    const events = new AbortController();
+    const options = {signal:events.signal};
+    const duration = 750;
+    button.setPointerCapture(e.pointerId);
+    button.style.setProperty('--hold-time', duration + 'ms');
+    button.classList.add('holding');
+    const timer = setTimeout(() => {
+      if (!button.isConnected) return cancel();
+      button.classList.replace('holding','complete');
+      button.addEventListener('click', event => {
+        if (event.detail) event.stopPropagation();
+      }, {once:true});
+      selectMonth(S.boot.month || today().slice(0,7));
+    }, duration);
+    function cancel() {
+      clearTimeout(timer);
+      button.classList.remove('holding','complete');
+      events.abort();
+    }
+    button.addEventListener('pointermove', move => {
+      if (Math.hypot(move.clientX-e.clientX,move.clientY-e.clientY) > 16) {
+        button.releasePointerCapture(e.pointerId);
+        cancel();
+      }
+    },options);
+    for (const name of ['lostpointercapture','pointerup','pointercancel']) button.addEventListener(name,cancel,options);
+    window.addEventListener('blur',cancel,options);
+    window.addEventListener('hashchange',cancel,options);
+  });
+}
+
+function homeSwitch() {
+  const homes = (S.txFolders ?? []).filter(f => !homeHidden(f)).map(f => ({ name: f.name, href: '#/dir/' + encodeURIComponent(f.id) }));
+  const links = [{ name: 'Alle boliger', href: '#/dir' }, ...homes];
+  const active = links.find(link => link.href === location.hash.split('?')[0]);
+  return `<button type="button" class="home-switch" popovertarget="home-pop" data-hint="Velg bolig">
+    ${icon('home',18)}<span class="ell">${esc(active?.name ?? 'Boliger')}</span>${icon('chev',14)}
+  </button>
+  <nav id="home-pop" popover aria-label="Velg bolig">
+    <strong>Velg bolig</strong>
+    ${links.map(link => `<a href="${esc(link.href)}" ${active === link ? 'aria-current="page"' : ''}>
+      ${icon(link === links[0] ? 'ov' : 'home',18)}<span>${esc(link.name)}</span>
+      ${active === link ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 12 5 5L20 6"/></svg>' : ''}
+    </a>`).join('')}
+  </nav>`;
+}
+
+function bindHomeSwitch(el) {
+  el.addEventListener('beforetoggle', e => {
+    if (!['home-pop','quick-pop'].includes(e.target.id) || e.newState !== 'open') return;
+    const menu = e.target;
+    const position = () => {
+      if (!menu.isConnected) return controller.abort();
+      const rect = menu.previousElementSibling?.getBoundingClientRect();
+      if (!rect || rect.bottom < 0) return menu.hidePopover();
+      menu.style.left = Math.max(12, Math.min(rect.left, innerWidth - 322)) + 'px';
+      const above = innerHeight - rect.bottom < 270 && rect.top > innerHeight - rect.bottom;
+      menu.style.top = above ? 'auto' : rect.bottom + 8 + 'px';
+      menu.style.bottom = above ? innerHeight - rect.top + 8 + 'px' : 'auto';
+      menu.style.maxHeight = Math.max(80, (above ? rect.top : innerHeight - rect.bottom) - 20) + 'px';
+    };
+    const controller = new AbortController();
+    position();
+    for (const event of ['resize','scroll']) window.addEventListener(event, position, {signal:controller.signal});
+    menu.addEventListener('beforetoggle', () => controller.abort(), {once:true});
+  }, true);
+  el.addEventListener('click', e => e.target.closest('#home-pop a,#quick-pop a,#quick-pop button,#quick-pop input')?.closest('nav').hidePopover());
+  el.addEventListener('keydown', e => {
+    if (!e.target.closest('.home-switch,#home-pop') || !['ArrowDown','ArrowUp'].includes(e.key)) return;
+    e.preventDefault();
+    const menu = el.querySelector('#home-pop');
+    if (!menu.matches(':popover-open')) menu.showPopover();
+    const links = [...menu.querySelectorAll('a')];
+    const next = e.key === 'ArrowDown';
+    const index = links.indexOf(e.target);
+    const from = index < 0 && !next ? 0 : index;
+    links[(from + (next ? 1 : -1) + links.length) % links.length].focus();
+  });
+}
+
+function debitIcon(r) {
+  if (!r.domain && !r.logoUrl && /forsikring|husleie/i.test(r.name)) {
+    const symbol = /forsikring/i.test(r.name) ? 'shield' : 'home';
+    return `<span class="debit-icon ${symbol}">${icon(symbol,19)}</span>`;
   }
+  return subLogo(r, 34);
+}
+
+function homeUpcoming(rows) {
+  const next = rows.slice(0,3);
+  const total = next.reduce((sum,r) => sum + Number(r.amount), 0);
+  const summary = next.length === 1 ? 'Neste trekk' : `De neste ${next.length} trekkene`;
+  const items = next.map(r => `<a href="#/fast" class="fh-debit">
+    ${debitIcon(r)}
+    <time datetime="${esc(r.next)}">${dd(r.next)}</time>
+    <span class="ell" title="${esc(r.name)}">${esc(r.name)}</span>
+    <strong>${n2(r.amount)} kr</strong>
+  </a>`).join('');
+  return `<section class="card fh-upcoming">
+    <div class="card-h"><h2>Kommende trekk</h2><a class="link" href="#/fast">Alle ↗</a></div>
+    <div class="fh-debits">${items || '<a href="#/fast">Ingen kommende trekk. Se avtaler →</a>'}</div>
+    <div class="debit-footer">
+      ${next.length ? `<div class="debit-summary">${serviceEnabled('ai') ? orb(23) : ''}<div>${summary}<strong>${n2(total)} kr</strong></div></div>` : ''}
+      <button type="button" class="quick-add" popovertarget="quick-pop" aria-label="Legg til og snarveier" data-hint="Legg til og snarveier">${icon('plus',20)}</button>
+      <nav id="quick-pop" popover aria-label="Snarveier">
+        <button data-act="add-tx">${icon('plus',18)}Ny transaksjon</button>
+        <label>${icon('kv',18)}Last opp kvittering<input type="file" multiple accept="image/*,application/pdf" data-upload aria-label="Last opp kvittering"></label>
+        <a href="#/imp">${icon('imp',18)}Importer</a>
+      </nav>
+    </div>
+  </section>`;
+}
+
+function homeReview(rows) {
+  const items = rows.slice(0, 2).map(r => {
+    const status = r.status !== 'needs_review' ? 'Glimt leser …' : r.error ? 'Fyll ut manuelt' : r.flag || 'Kontroller bilaget';
+    return `<button class="review-ticket" data-open-rc="${esc(r.id)}">
+      <span class="review-shop">${logo(r, 38, 12)}
+        <span><b>${esc(r.merchant || 'Ny kvittering')}</b><small>${esc(status)}</small></span>
+      </span>
+      <span class="review-amount"><b>${r.total != null ? neg(r.total) + ' kr' : 'Åpne bilag'}</b>
+        ${r.date ? `<time datetime="${esc(r.date)}">${dd(r.date)}</time>` : ''}
+      </span>
+    </button>`;
+  }).join('');
+  return `<section class="card fh-review">
+    <div class="card-h"><h2>Trenger gjennomgang <span>${rows.length}</span></h2><a href="#/kv">Se alle ↗</a></div>
+    ${items ? `<div class="review-list">${items}</div>` : '<p>Alle bilag er gjennomgått.</p>'}
+  </section>`;
+}
+
+function expenseSeries(s) {
+  if (u.mode !== 'year') return s.series;
+  let sum = 0;
+  return s.series.filter(r => r.month.startsWith(s.month.slice(0,4)) && r.month <= s.month)
+    .map(r => ({month:r.month, ut:sum += r.ut}));
+}
+function chart(s) {
+  const rows = expenseSeries(s);
   if (!rows.length) return '<div class="empty">Ingen data ennå.</div>';
-  const W = 600, H = 200, mx = Math.max(1000, ...rows.flatMap((r) => [r.inn, r.ut])) * 1.1;
+  const W = 600, H = 200, mx = Math.max(1000, ...rows.map(r => r.ut)) * 1.1;
   const x = (i) => (rows.length === 1 ? W / 2 : (i * W) / (rows.length - 1));
-  const pi = rows.map((r, i) => [x(i), H - (r.inn / mx) * H]), pu = rows.map((r, i) => [x(i), H - (r.ut / mx) * H]);
+  const pu = rows.map((r, i) => [x(i), H - (r.ut / mx) * H]);
   const ticks = [1, 0.75, 0.5, 0.25, 0].map((f) => `<div><span>${k(mx * f)}</span></div>`).join('');
   const hov = rows.map((r, i) => {
     const on = u.hov === i;
-    return `<div data-hov="${i}">${on ? `<div class="vline"></div><span class="pt" style="background:var(--c-in);top:calc(${(1 - r.inn / mx) * 100}% - 6px)"></span><span class="pt" style="background:var(--c-out);top:calc(${(1 - r.ut / mx) * 100}% - 6px)"></span>
-      <div class="tip" style="left:${i > rows.length / 2 ? 'calc(50% - 172px)' : 'calc(50% + 12px)'}"><b>${cap(monthName(r.month))} ${r.month.slice(0, 4)}</b><span><span class="sub">● Inn</span><span class="mono">${n0(r.inn)} kr</span></span><span><span class="sub">● Ut</span><span class="mono">${n0(r.ut)} kr</span></span><span><span class="sub">Netto</span><span class="mono" style="color:${r.inn - r.ut >= 0 ? 'var(--pos)' : 'var(--acc-l)'}">${neg0(r.inn - r.ut)} kr</span></span></div>` : ''}</div>`;
+    return `<div data-hov="${i}">${on ? `<div class="vline"></div><span class="pt" style="background:var(--c-out);top:calc(${(1 - r.ut / mx) * 100}% - 6px)"></span>
+      <div class="tip" style="left:${i > rows.length / 2 ? 'calc(50% - 172px)' : 'calc(50% + 12px)'}"><b>${cap(monthName(r.month))} ${r.month.slice(0, 4)}</b><span><span class="sub">Utgifter</span><strong>${n0(r.ut)} kr</strong></span></div>` : ''}</div>`;
   }).join('');
   return `<div class="chart" data-chart>
     <div class="chart-grid">${ticks}</div>
-    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="gi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--c-in)" stop-opacity=".22"/><stop offset="1" style="stop-color:var(--c-in)" stop-opacity="0"/></linearGradient><linearGradient id="gu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--c-out)" stop-opacity=".18"/><stop offset="1" style="stop-color:var(--c-out)" stop-opacity="0"/></linearGradient></defs>
-      <path d="${smooth(pi)} L${W} ${H} L0 ${H} Z" fill="url(#gi)"/><path d="${smooth(pu)} L${W} ${H} L0 ${H} Z" fill="url(#gu)"/>
-      <path d="${smooth(pi)}" fill="none" style="stroke:var(--c-in)" stroke-width="2.5" vector-effect="non-scaling-stroke"/><path d="${smooth(pu)}" fill="none" style="stroke:var(--c-out)" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="gu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--c-out)" stop-opacity=".18"/><stop offset="1" style="stop-color:var(--c-out)" stop-opacity="0"/></linearGradient></defs>
+      <path d="${smooth(pu)} L${W} ${H} L0 ${H} Z" fill="url(#gu)"/>
+      <path d="${smooth(pu)}" fill="none" style="stroke:var(--c-out)" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>
     <div class="chart-hov">${hov}</div>
     <div class="chart-x">${rows.map((r) => `<span>${monthName(r.month, false)}</span>`).join('')}</div></div>`;
 }
 
-const txRow = (t) => `<button class="tx-row" data-open-tx="${t.id}">${logo(t, 38, 12)}
+const txRow = (t) => `<button class="tx-row${t.amount > 0 ? ' income' : ''}" data-open-tx="${t.id}">${logo(t, 38, 12)}
   <span class="grow"><span class="ell" style="font-weight:500">${esc(t.description)}</span><span class="ell note" style="font-size:12px">${dd(t.date)} · ${esc(t.category)}</span>${aiLine(t.aiShort, 'd-ai ell')}</span>
   <span class="mono" style="font-weight:500;color:${amtColor(t.amount)}">${sgn(t.amount)}</span></button>`;
 
 const paper = (r) => `<span class="paper${r.thumb ? ' img' : ''}" style="${r.thumb ? `background-image:url('${r.thumb}')` : ''}"><i></i><i></i><i></i><i></i></span>`;
 
-const pctOf = (s) => (s.budgetTotal ? Math.min(1, s.budgetUsed / s.budgetTotal) : 0);
-
 function overview() {
   const s = S.summary;
   if (!s) return skel(400);
-  const st = S.boot.settings;
-  const bal = s.balanceSeries, mxB = Math.max(...bal.map(Math.abs), 1);
-  const saldoBars = bal.slice(-18).map((v) => `<i style="flex:1 1 0;min-width:0;height:${Math.max(4, (Math.abs(v) / mxB) * 46)}px"></i>`).join('');
-  const innSp = spark(s.series.slice(-8).map((r) => r.inn));
-  const days = s.dailyOut.slice(-12), mxD = Math.max(...days.map((d) => d.amount), 1);
-  const utBars = days.map((d) => `<i style="flex:1 1 0;min-width:0;opacity:.9;height:${Math.max(3, (d.amount / mxD) * 46)}px" title="${dd(d.date)}: ${n0(d.amount)} kr"></i>`).join('');
-  const ang = Math.PI * (1 - pctOf(s)), gx = 50 + 40 * Math.cos(ang), gy = 44 - 40 * Math.sin(ang);
-  const pct = pctOf(s);
-  const kpis = `<div class="kpis">
-    ${kpi('Total saldo', 'wallet', 'var(--warn-soft)', 'var(--acc-l)', neg(s.balance), change(bal.at(-1), bal.at(-2)), `<div class="bars">${saldoBars}</div>`)}
-    ${kpi(`Inn i ${monthName(s.month)}`, 'up', 'var(--blue-soft)', 'var(--blue-l)', n2(s.inn), s.lastIncome ? `${esc(s.lastIncome.description)} ${dd(s.lastIncome.date)}` : 'Ingen inntekt registrert', `<svg width="96" height="46" viewBox="0 0 96 46" fill="none" preserveAspectRatio="none" aria-hidden="true"><path d="${innSp.area}" style="fill:color-mix(in srgb,var(--blue) 16%,transparent)"/><path d="${innSp.line}" style="stroke:var(--blue)" stroke-width="2" stroke-linecap="round"/></svg>`)}
-    ${kpi(`Brukt i ${monthName(s.month)}`, 'dn', 'var(--warn-soft)', 'var(--acc-l)', n2(s.ut), change(s.ut, s.prevUt, true), `<div class="bars" style="gap:3px">${utBars}</div>`)}
-    ${kpi('Igjen av budsjett', 'pie', 'var(--pos-soft)', 'var(--pos)', neg(s.left), s.budgetTotal ? `${n0(pct * 100)} % brukt · ${s.daysLeft} dager igjen` : '<a href="#/bud">Sett opp budsjett</a>', `<svg width="96" height="46" viewBox="0 0 100 48" fill="none" aria-hidden="true"><path d="M10 44A40 40 0 0 1 90 44" style="stroke:var(--line)" stroke-width="8" stroke-linecap="round"/><path d="M10 44A40 40 0 0 1 90 44" stroke="${pct >= 1 ? 'var(--acc)' : pct > 0.8 ? 'var(--warn)' : 'var(--acc)'}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${pct * 125.7} 200"/><circle cx="${gx.toFixed(1)}" cy="${gy.toFixed(1)}" r="3" style="fill:var(--text)"/></svg>`)}
-  </div>`;
-  const a = accs(), credit = a.find((x) => x.type === 'credit'), main = a.find((x) => x.type === 'checking') ?? a[0];
-  const accCard = card(`<div class="card-h"><h2>Kontoer</h2><a class="btn sm pri" href="#/konto">Se alle</a></div>
-    ${a.length ? `<div class="cards-stack"><div class="cc-back"><span class="mc"><i></i><i></i></span><span class="mono sub" style="font-size:13px">${main?.last4 ? '•••• ' + esc(main.last4) : esc(main?.name ?? '')}</span></div>
-      <div class="cc-front"><div style="display:flex;justify-content:space-between;align-items:flex-start"><b style="font-size:20px;font-style:italic;letter-spacing:.02em">${credit ? 'VISA' : esc(main.bank || 'Konto')}</b><span class="mono" style="font-size:13px">${(credit ?? main).last4 ? '•••• ' + esc((credit ?? main).last4) : ''}</span></div>
-      <div><div style="font-size:12px;opacity:.75">${credit ? 'Kredittkort · brukt' : esc(main.name)}</div><div class="mono" style="font-size:22px;font-weight:600">${credit ? n2(Math.min(0, credit.balance)) : neg(main.balance)} kr</div></div></div></div>
-    <div>${a.map((x) => `<div class="kv-line"><span class="sub">${esc(x.name)}</span><span class="mono" style="font-weight:500">${neg(x.balance)} kr</span></div>`).join('')}</div>`
-    : '<div class="empty" style="padding:20px 0">Ingen kontoer ennå. <a href="#/konto">Legg til</a></div>'}`, '', 'flex:1 1 320px');
-  const stack = s.budgets.map((b) => `<span style="background:${b.color};width:${s.budgetTotal ? (b.used / s.budgetTotal) * 100 : 0}%"></span>`).join('');
-  const budTop = s.budgets.filter((b) => b.used > 0 || b.budget).sort((x, y) => y.used / (y.budget || 1) - x.used / (x.budget || 1)).slice(0, 4).map((b) => {
-    const o = b.used > b.budget;
-    return `<div style="display:flex;flex-direction:column;gap:5px"><div style="display:flex;justify-content:space-between;font-size:13px"><span style="display:flex;align-items:center;gap:8px"><span class="tag" style="padding:0;background:none"><i style="background:${b.color};width:8px;height:8px"></i></span>${esc(b.category)}</span><span class="mono" style="color:${o ? 'var(--acc-l)' : 'var(--muted)'}">${n0(b.used)} / ${n0(b.budget)}</span></div>
-      <div class="prog"><i style="width:${Math.min(100, (b.used / (b.budget || 1)) * 100)}%;background:${o ? 'var(--acc)' : b.color}"></i></div></div>`;
+  const lowered = pref('recent-position') === 'below';
+  const end = s.month <= S.boot.month && s.month >= shiftMonth(S.boot.month, -3) ? S.boot.month : s.month;
+  const months = [-3, -2, -1, 0].map(offset => {
+    const m = shiftMonth(end, offset);
+    return `<button data-home-period="${m}" aria-pressed="${m === s.month}" aria-label="${monthName(m)} ${m.slice(0,4)}">${m.slice(-2)}<small>${monthName(m,false)}</small></button>`;
   }).join('');
-  const rv = s.review.slice(0, 4).map((r) => `<button class="rq" data-open-rc="${r.id}">${paper(r)}<span class="grow"><span style="display:flex;justify-content:space-between;gap:8px"><b class="ell" style="font-weight:600">${esc(r.merchant ?? 'Ny kvittering')}</b><span class="mono">${r.total != null ? n2(r.total) + ' kr' : '–'}</span></span>
-    <span class="note" style="display:block;font-size:12px">${dd(r.date)} · ${r.status === 'needs_review' ? esc(r.source_label ?? r.provider ?? 'manuell') : 'Glimt leser lokalt …'}</span>
-    <span style="display:block;font-size:12px;color:${r.flag || r.error ? 'var(--acc-l)' : r.status === 'needs_review' ? 'var(--pos)' : 'var(--blue-l)'}">${r.status !== 'needs_review' ? 'Leses av Glimt …' : r.error ? 'Må fylles ut manuelt' : r.flag ?? 'Alle felt lest sikkert'}</span></span></button>`).join('');
-  const up = s.upcoming.slice(0, 4).map((r) => `<div class="kv-line" style="align-items:center"><div><div style="font-weight:500">${esc(r.name)}</div><div class="note" style="font-size:12px">Trekkes ${new Date(r.next + 'T12:00').toLocaleDateString('nb-NO', { day: 'numeric', month: 'short' }).replace('.', '')}</div></div><div class="mono" style="font-weight:500">${n0(r.amount)} kr</div></div>`).join('');
-  // På PC lastes kvitteringer opp fra filer (ingen kamera).
-  // Prompt 42 (claude-code-finans-handlinger-ikonfarge.md): brikken er en lys tone av ikonfargen, ikke surf/rgba.
-  const actions = `<label class="action" style="background:var(--warn-soft);color:var(--text);cursor:pointer"><span class="a42-tile" style="--ic:var(--warn)">${icon('down', 17)}</span>Last opp kvittering<input type="file" multiple accept="image/*,application/pdf" data-upload hidden></label>`
-    + [['Ny transaksjon', 'var(--blue-soft)', 'var(--blue)', 'plus', 'data-act="add-tx"'], ['Importer', 'var(--pos-soft)', 'var(--pos)', 'imp', 'data-act="goto-import" href="#/inn/imp"'], ['Rapport', 'var(--purple-soft)', 'var(--purple)', 'rap', 'href="#/rap"']]
-    .map(([n, bg, c, ic, at]) => `<${at.startsWith('href') ? 'a' : 'button'} class="action" ${at} style="background:${bg};color:var(--text)"><span class="a42-tile" style="--ic:${c}">${icon(ic, 17)}</span>${n}</${at.startsWith('href') ? 'a' : 'button'}>`).join('');
-  const noData = !S.boot.hasData ? card(`<div class="card-h"><div><h2>Kom i gang</h2><div class="note">Legg til en konto, importer fra nettbanken eller last opp en kvittering. Du kan også laste inn demodata for å se hvordan alt ser ut.</div></div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn" href="#/konto">Legg til konto</a><button class="btn" data-act="goto-import">Importer CSV</button><button class="btn pri" data-act="demo">Last inn demodata</button></div></div>`, '', 'border-color:var(--warm-line)') : '';
-  return `<div style="display:flex;flex-direction:column;gap:18px">${S.boot.firstRun ? firstRunCard() : noData}${kpis}
-    <div class="row-flex">${card(`<div class="card-h"><div><h2>Inn og ut</h2><div class="note" style="font-size:13px">${u.mode === 'year' ? `Akkumulert, ${s.month.slice(0, 4)}` : 'Per måned, siste 12 måneder'}</div></div>
-      <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap"><div class="legend"><span><i style="background:var(--c-in)"></i>Inn</span><span><i style="background:var(--c-out)"></i>Ut</span></div>
-      <div class="seg"><button data-mode="month" aria-pressed="${u.mode === 'month'}">Måned</button><button data-mode="year" aria-pressed="${u.mode === 'year'}">År</button></div></div></div>${chart(s)}`, '', 'flex:2 1 560px')}${accCard}</div>
-    <div class="row-flex">
-      ${card(`<div class="card-h" style="margin-bottom:-6px"><h2>Siste transaksjoner</h2><a class="link" href="#/tx">Se alle →</a></div><div style="display:flex;flex-direction:column;gap:2px">${s.recent.map(txRow).join('') || '<div class="empty">Ingen transaksjoner ennå.</div>'}</div>`, '', 'flex:1.3 1 380px;gap:6px')}
-      <div style="flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:16px">
-        ${card(`<h2>Handlinger</h2><div class="actions">${actions}</div>`)}
-        ${card(`<div class="card-h"><h2>Budsjett</h2><a class="link" href="#/bud">Endre →</a></div>${s.budgetTotal ? `<div class="stack">${stack}</div>${budTop}` : '<div class="note">Ingen budsjett satt. <a href="#/bud">Sett opp</a></div>'}`, '', 'gap:12px')}
-      </div>
-      <div style="flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:16px">
-        ${card(`<div class="card-h"><h2>Trenger gjennomgang</h2><span class="pill" style="background:var(--warn-soft);color:var(--acc-l)">${s.review.length} nye</span></div>${rv || '<div class="note">Alt er gjennomgått.</div>'}`, 'review', 'gap:10px')}
-        ${card(`<div class="card-h" style="margin-bottom:-6px"><h2>Kommende trekk</h2><a class="link" href="#/fast">Alle →</a></div><div>${up || '<div class="note" style="padding-top:8px">Ingen faste trekk registrert.</div>'}</div>`, '', 'gap:2px')}
-      </div>
+  const recent = s.recent.filter(isExpense);
+  const total = u.mode === 'year' ? expenseSeries(s).at(-1)?.ut ?? 0 : s.ut;
+  const noData = !S.boot.hasData && !S.boot.reviewCount ? card(`<div class="card-h"><div><h2>Kom i gang</h2><div class="note">Legg til en konto, importer fra nettbanken eller last opp en kvittering. Du kan også laste inn demodata for å se hvordan alt ser ut.</div></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn" href="#/konto">Legg til konto</a><button class="btn" data-act="goto-import">Importer CSV</button><label class="btn">Gjenopprett sikkerhetskopi<input type="file" accept=".json,.xlsx,.gz,.enc" data-mbk-file data-first hidden></label><button class="btn pri" data-act="demo">Last inn demodata</button></div></div>`, '', 'border-color:var(--warm-line)') : '';
+  return `<div class="fh-home">${S.stage && !S.boot.hasData ? firstRunCard() : noData}
+    <div class="fh-columns${lowered ? ' recent-below' : ''}"><div>
+      <div class="fh-home-top">${homeUpcoming(s.upcoming)}${homeReview(s.review)}</div>
+      ${card(`<div class="card-h"><h2>Utgifter</h2><div class="fh-months">${months}</div></div>
+        <div class="fh-net"><div>${u.mode === 'year' ? 'Hittil i år' : cap(monthName(s.month))}<strong>${n0(total)} kr</strong></div>
+        <div class="seg"><button data-mode="month" aria-pressed="${u.mode === 'month'}">Måned</button><button data-mode="year" aria-pressed="${u.mode === 'year'}">År</button></div></div>
+        ${chart(s)}`, 'fh-flow')}
+    </div>
+    <section class="card fh-recent">
+      <button type="button" class="recent-grip" aria-label="Flytt siste transaksjoner" aria-pressed="${lowered}" data-hint="${gripHint(lowered)}"><span aria-hidden="true">•••</span></button>
+      <div class="card-h"><h2>Siste transaksjoner</h2><a class="link" href="#/tx">Se alle ↗</a></div>
+      ${recent.length ? `<div class="fh-receipts recent-pair">${recent.slice(0,2).map(t=>`<button data-open-tx="${t.id}"><span class="ell">${esc(t.description)}</span><small>${dd(t.date)} · ${esc(t.category)}</small><strong>${sgn(t.amount)} kr</strong></button>`).join('')}</div>` : ''}
+      ${recent.slice(2).map(txRow).join('') || (recent.length ? '' : '<div class="empty">Ingen transaksjoner ennå.</div>')}
+    </section>
     </div></div>`;
 }
 
@@ -395,7 +492,7 @@ function txHl(t) {
     + (t.receiptId ? `<a class="rc-hlopen" href="#/kv" data-open-rc="${esc(t.receiptId)}" data-hl="${esc(hlQ())}">Vis i kvitteringen ›</a>` : '');
 }
 const TX_FIRST = 60;
-let txShown = 0, txList = null;
+let txShown = 0, txList = null, txScroll = 0;
 const txTableRow = (t) => `<tr data-open-tx="${t.id}" class="${u.sel === t.id ? 'on' : ''}">
     <td class="mono muted" style="white-space:nowrap">${dd(t.date)}</td>
     <td><div style="display:flex;align-items:center;gap:10px">${logo(t, 30, 9)}<div style="min-width:0"><div style="font-weight:500">${esc(t.description)}</div><div class="note" style="font-size:12px">${esc(t.account)}${t.note ? ' · ' + esc(t.note) : ''}${t.folder ? ' · ' + esc(t.folder) : ''}</div>${aiLine(t.aiShort, 'd-ai ell')}</div></div></td>
@@ -408,28 +505,74 @@ function moreTx(el) {
   if (!body || txShown >= L.length) return;
   appendChunks(body, L.length - txShown, (from, n) => { const html = L.slice(txShown, txShown + n).map(txTableRow).join(''); txShown += n; return html; });
 }
+const txParams = () => new URLSearchParams({ expenses: '1', type: 'ut', ...(u.q && { q: u.q }), ...(u.cat && { category: u.cat }), ...(u.acc && { account: u.acc }) });
+let txRequest;
+async function loadTx() {
+  txRequest?.abort();
+  const request = txRequest = new AbortController();
+  try {
+    const result = await api('/transactions?' + txParams(), {signal:request.signal});
+    if (request.signal.aborted) return false;
+    S.tx = result;
+    return true;
+  } catch (error) {
+    if (request.signal.aborted) return false;
+    throw error;
+  }
+}
+
+// Behold søkefeltet og markøren mens bare treffene, summen og eksportlenken endres.
+async function liveTxSearch(input) {
+  const ledger = input.closest('.desk-ledger');
+  u.q = input.value;
+  u.sel = u.hl = null;
+  u.hlOff = false;
+  if (!await loadTx() || u.page !== 'tx' || u.sel) return;
+  if (!ledger.isConnected) return render();
+  const list = expenseList();
+  ledger.querySelector('.ledger-summary strong').textContent = n2(list.net) + ' kr';
+  ledger.querySelector('[data-tx-export]').href = '/finans/api/transactions.csv?' + txParams();
+  ledger.querySelector('[data-tx-results]').innerHTML = txResults(list);
+  moreTx(ledger);
+}
+const isExpense = t => t.amount < 0 && t.kind !== 'transfer';
+let expenseSource;
+function expenseList() {
+  // Eldre servere filtrerer bare på fortegn. Hold også lokale summer fri for overføringer.
+  if (expenseSource !== S.tx) {
+    expenseSource = S.tx;
+    if (S.tx) {
+      const items = S.tx.items.filter(isExpense);
+      txList = items.length === S.tx.items.length ? S.tx : { items, count:items.length, net:items.reduce((sum,t) => sum + t.amount, 0) };
+    } else txList = null;
+    txShown = TX_FIRST;
+  }
+  return txList;
+}
 function transactions() {
-  const list = S.tx;
-  const chips = [{ id: '', name: 'Alle', color: 'var(--text)' }, ...cats()].map((c) => `<button class="chip" data-cat="${c.id}" aria-pressed="${String(u.cat) === String(c.id)}"><i style="background:${c.color}"></i>${esc(c.name)}</button>`).join('');
-  const qs = new URLSearchParams({ ...(u.q && { q: u.q }), ...(u.cat && { category: u.cat }), ...(u.acc && { account: u.acc }), ...(u.type && { type: u.type }) });
+  const list = expenseList();
+  const chips = [{ id: '', name: 'Alle', color: 'var(--text)' }, ...cats('expense')].map((c) => `<button class="chip" data-cat="${c.id}" aria-pressed="${String(u.cat) === String(c.id)}"><i style="background:${c.color}"></i>${esc(c.name)}</button>`).join('');
+  const qs = txParams();
   // Fase 3 (B §3 P6): lange lister tegnes i porsjoner (lib/chunks.js): de første radene med en gang, resten ved scroll eller når
   // nettleseren er ledig. Hvor mange som er tegnet, huskes til listen hentes på nytt (så en ny tegning beholder scrollposisjonen).
-  if (list !== txList) { txList = list; txShown = TX_FIRST; }
+
   const selIx = list?.items.findIndex((t) => t.id === u.sel) ?? -1;
   if (selIx >= txShown) txShown = selIx + 1;
-  const rows = list?.items.slice(0, txShown).map(txTableRow).join('');
+
   const sel = list?.items.find((t) => t.id === u.sel);
-  // Prompt 52 (WEB52F): felles kvitteringspanel (kvitteringspanel.js) – sticky med egen scroll, skuff under 1100 px.
-  const detail = sel ? `<div class="rcp52-scrim" data-act="close-sel" aria-hidden="true"></div>${rcPanel52({
-    key: `tx:${sel.id}`, cls: 'card detail inline', close: 'data-act="close-sel"', logo: logoBtn73(sel, logo(sel, 46, 14), 'pen-on'), label: sel.description,
+  if (sel) return `<div class="tx-focus">
+    <button class="btn tx-back" data-act="close-sel">${icon('chev',16)}Tilbake til transaksjoner</button>
+    ${rcPanel52({
+    key: `tx:${sel.id}`, cls: 'card tx-overview', close: 'data-act="close-sel"', logo: logoBtn73(sel, logo(sel, 46, 14), 'pen-on'), label: sel.description,
     titleHtml: `<input class="inp" data-tx-field="description" value="${esc(sel.description)}" aria-label="Beskrivelse" style="font-size:18px;font-weight:600;background:none;border-color:transparent;padding:0;height:auto">`,
     meta: [dLong(sel.date), sel.account].filter(Boolean).join(' · '), amount: sel.amount, amountColor: amtColor(sel.amount),
-    top: `<div style="display:flex;gap:10px;align-items:flex-end"><div class="seg" style="border-radius:10px;flex:none" role="group" aria-label="Type">${[['expense', 'Utgift'], ['income', 'Inntekt']].map(([k2, l]) => `<button type="button" data-txkind="${k2}" aria-pressed="${sel.type === k2}" style="height:38px;padding:0 14px">${l}</button>`).join('')}</div>
-      <label class="f" style="flex:1">Beløp (kr)<input class="inp mono" data-tx-field="amount" inputmode="decimal" value="${n2(Math.abs(sel.amount))}"></label></div>
+    top: `<div class="tx-amount"><label class="f" style="flex:1">Beløp (kr)<input class="inp mono" data-tx-field="amount" inputmode="decimal" value="${n2(Math.abs(sel.amount))}"></label></div>
     ${txHl(sel)}`,
     glimt: sel.aiLong ? { text: sel.aiLong, lines: (sel.lines ?? []).map((l, i) => { const on = txHlIdx(sel).includes(i); return { hit: on, html: on ? markText(l.description, hlQ()) : esc(l.description), amount: l.amount }; }) } : null,
-    body: `<label class="f">Kategori<select class="inp" data-tx-field="categoryId">${opt('', 'Ukategorisert', sel.categoryId)}${catOpts(sel.categoryId)}</select></label>
-    <div style="display:flex;gap:10px"><label class="f" style="flex:1">Dato<input class="inp" type="date" data-tx-field="date" value="${sel.date}"></label><label class="f" style="flex:1">Konto<select class="inp" data-tx-field="accountId">${accOpts(sel.accountId, '–')}</select></label></div>
+    })}
+    <section class="card tx-fields"><h2>Detaljer</h2>
+    <label class="f">Kategori<select class="inp" data-tx-field="categoryId">${opt('', 'Ukategorisert', sel.categoryId)}${catOpts(sel.categoryId, 'expense')}</select></label>
+    <div class="tx-date"><label class="f" style="flex:1">Dato<input class="inp" type="date" data-tx-field="date" value="${sel.date}"></label><label class="f" style="flex:1">Konto<select class="inp" data-tx-field="accountId">${accOpts(sel.accountId, '–')}</select></label></div>
     <label class="f">Bolig<select class="inp" data-tx-field="folderId">${opt('', 'Ingen', sel.folderId)}${(S.txFolders ?? []).map((f) => opt(f.id, f.name, sel.folderId)).join('')}</select></label>
     <label class="f">Notat<input class="inp" data-tx-field="note" value="${esc(sel.note ?? '')}" placeholder="Legg til notat"></label>
     ${linesEditor(sel)}
@@ -440,24 +583,31 @@ function transactions() {
     <div style="display:flex;gap:10px"><button class="btn ghost" style="flex:1" data-act="make-rule">Lag regel</button><button class="btn danger" style="flex:1" data-act="del-tx">Slett</button></div>
     ${u.msg.rule ? `<div class="ok-msg">${esc(u.msg.rule)}</div>` : ''}
     ${addedLine(sel)}
-    <div class="note" style="font-size:11.5px;text-align:center">E rediger · R les på nytt · ⌘S lagre · Esc lukk</div>`,
-  })}` : '';
-  return `<div style="display:flex;flex-direction:column;gap:16px">
+    <div class="note" style="font-size:11.5px;text-align:center">E rediger · R les på nytt · ⌘S lagre · Esc lukk</div>
+    </section></div>`;
+  return `<div class="desk-ledger">
+    <div class="ledger-summary">
+      <div><span>Utgifter i utvalget</span><strong>${list ? n2(Math.abs(list.net)) + ' kr' : '…'}</strong></div>
+      <a href="#/filter">Avansert filter ${icon('filter',18)}</a>
+    </div>
+    <section class="fh-tools" aria-label="Transaksjonsfiltre">
     <div class="filters">
       <form class="search${u.q ? ' has' : ''}" data-form="txsearch" data-sf role="search"><span class="sf-ic">${icon('search', 17, 'var(--muted)')}</span>${clearBtn()}<input name="q" value="${esc(u.q)}" placeholder="Søk etter butikk eller beskrivelse" aria-label="Søk" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false"></form>
       <select class="sel" data-filter="acc" aria-label="Konto">${accOpts(u.acc, 'Alle kontoer')}</select>
-      <select class="sel" data-filter="type" aria-label="Type">${opt('', 'Inn og ut', u.type)}${opt('inn', 'Kun inn', u.type)}${opt('ut', 'Kun ut', u.type)}</select>
-      <a class="btn" href="/finans/api/transactions.csv?${qs}">Eksporter CSV</a>
+      <a class="btn" data-tx-export href="/finans/api/transactions.csv?${qs}">Eksporter CSV</a>
       <button class="btn pri" data-act="add-tx">+ Ny transaksjon</button>
     </div>
     <div class="chips">${chips}</div>
-    <div class="row-flex${sel ? ' tx52' : ''}">
-      <section class="card" style="flex:2 1 600px;padding:10px 22px 16px;gap:0">
-        <div style="display:flex;justify-content:space-between;padding:12px 0;font-size:13px" class="muted"><span>${list ? `${list.count} transaksjoner` : 'Laster …'}</span><span>Netto <b class="mono" style="color:var(--text);font-weight:500">${list ? sgn(list.net) + ' kr' : ''}</b></span></div>
+    </section>
+    <div class="row-flex" data-tx-results>${txResults(list)}</div></div>`;
+}
+function txResults(list) {
+  const rows = list?.items.slice(0, txShown).map(txTableRow).join('');
+  return `<section class="card" style="flex:2 1 600px;padding:10px 22px 16px;gap:0">
+        <div style="display:flex;justify-content:space-between;padding:12px 0;font-size:13px" class="muted"><span role="status">${list ? `${list.count} ${list.count === 1 ? 'transaksjon' : 'transaksjoner'}` : 'Laster …'}</span><a class="link" href="#/imp">Importer ↗</a></div>
         <div class="tbl-wrap"><table style="min-width:620px"><thead><tr><th>Dato</th><th>Beskrivelse</th><th>Kategori</th><th>Kvittering</th><th>Beløp</th></tr></thead><tbody>${rows ?? ''}</tbody></table></div>
         ${list && !list.items.length ? '<div class="empty">Ingen transaksjoner matcher filteret.</div>' : ''}${!list ? skel(300) : ''}
-      </section>${detail}
-    </div></div>`;
+      </section>`;
 }
 
 /* ===================== Kvitteringer ===================== */
@@ -477,11 +627,11 @@ function receipts() {
   if (!R) panel = '<div class="empty" style="padding:80px 20px">Velg en kvittering i køen, eller last opp en ny.</div>';
   else if (R.status === 'pending' || R.status === 'processing') panel = `<div style="padding:80px 20px;display:flex;flex-direction:column;align-items:center;gap:14px" class="sub"><span class="spin"></span>${R.aiShort ? esc(R.aiShort) : 'Glimt leser lokalt …'}<button class="btn sm ghost" data-act="rc-manual">Fyll ut manuelt i stedet</button></div>`;
   else panel = confirmPanel(R);
-  return `<div class="row-flex">
+  return `<div class="desk-receipts">
     <div style="flex:1 1 340px;min-width:0;display:flex;flex-direction:column;gap:16px">
       <label class="drop" data-drop><span class="drop-ic">${icon('scan', 24, 'currentColor')}</span><b style="font-size:15px;font-weight:600">Last opp kvitteringer</b><span class="note" style="font-size:13px">Bilder eller PDF · flere filer · dra hit eller klikk · bilder leses av Glimt (Mac-OCR, ellers Tesseract)</span><input type="file" accept="image/*,application/pdf" multiple data-upload hidden></label>
-      ${card(`<div class="card-h"><h2 style="font-size:16px">Kø</h2><span class="note" style="font-size:12.5px">${queue.length} til gjennomgang</span></div>${qHtml || '<div class="note">Ingen kvitteringer i køen.</div>'}${(() => { const n = queue.filter((r) => r.canOcr && (r.error || r.merchant == null || r.total == null)).length; return n ? `<button class="btn ghost sm" style="align-self:flex-start;margin-top:4px" data-act="rc-ocr-all" title="Leser bildene lokalt på serveren med Tesseract, uten AI">Les ${n} som Glimt ikke klarte, med lokal OCR</button>` : ''; })()}`, '', 'padding:20px;gap:8px')}
-      ${card(`<h2 style="font-size:16px">Bokført</h2><div>${booked.map((r) => `<div class="kv-line" style="font-size:13.5px"><button class="link" style="color:var(--text);text-align:left;display:flex;align-items:center;gap:8px" data-open-rc="${r.id}">${logo({ merchant: r.merchant ?? '', domain: r.domain }, 24, 7)}${esc(r.merchant ?? '–')} ${r.aiShort ? `<span class="acc-l" style="font-size:12px">✦ ${esc(r.aiShort)}</span> ` : ''}<span class="muted">· ${dd(r.date)}</span></button><span class="mono" style="color:${r.status === 'rejected' ? 'var(--muted)' : 'var(--text)'}">${r.status === 'rejected' ? 'Avvist' : n2(r.total) + ' kr'}</span><button type="button" class="btn sm ghost f41-again" style="margin-left:8px" data-reanalyze="${esc(r.id)}" data-status="${esc(r.status)}" title="La Glimt lese kvitteringen på nytt. Ingenting endres før du velger «Bruk endringene».">✦ På nytt</button></div>`).join('') || '<div class="note">Ingen ennå.</div>'}</div>`, '', 'padding:20px;gap:2px')}
+      ${card(`<div class="card-h"><h2>Til gjennomgang</h2><span class="note" style="font-size:12.5px">${queue.length}</span></div>${qHtml || '<div class="note">Ingen kvitteringer i køen.</div>'}${(() => { const n = queue.filter((r) => r.canOcr && (r.error || r.merchant == null || r.total == null)).length; return n ? `<button class="btn ghost sm" style="align-self:flex-start;margin-top:4px" data-act="rc-ocr-all" title="Leser bildene lokalt på serveren med Tesseract, uten AI">Les ${n} som Glimt ikke klarte, med lokal OCR</button>` : ''; })()}`, '', 'padding:20px;gap:8px')}
+      ${card(`<h2>Ferdig behandlet</h2><div>${booked.map((r) => `<div class="kv-line" style="font-size:13.5px"><button class="link" style="color:var(--text);text-align:left;display:flex;align-items:center;gap:8px" data-open-rc="${r.id}">${logo({ merchant: r.merchant ?? '', domain: r.domain }, 24, 7)}${esc(r.merchant ?? '–')} ${r.aiShort ? `<span class="acc-l" style="font-size:12px">✦ ${esc(r.aiShort)}</span> ` : ''}<span class="muted">· ${dd(r.date)}</span></button><span class="mono" style="color:${r.status === 'rejected' ? 'var(--muted)' : 'var(--text)'}">${r.status === 'rejected' ? 'Avvist' : n2(r.total) + ' kr'}</span><button type="button" class="btn sm ghost f41-again" style="margin-left:8px" data-reanalyze="${esc(r.id)}" data-status="${esc(r.status)}" title="La Glimt lese kvitteringen på nytt. Ingenting endres før du velger «Bruk endringene».">✦ På nytt</button></div>`).join('') || '<div class="note">Ingen ennå.</div>'}</div>`, '', 'padding:20px;gap:2px')}
     </div>
     ${card(panel, '', 'flex:2 1 520px;gap:18px')}
   </div>`;
@@ -549,7 +699,7 @@ function budget() {
       <div class="prog" style="height:8px"><i style="width:${Math.min(100, r * 100)}%;background:${over ? 'var(--acc)' : r > 0.8 ? 'var(--warn)' : c.color}"></i></div>
       <label class="f" style="flex-direction:row;align-items:center;justify-content:space-between">Månedsbudsjett<input class="inp mono" data-budget="${c.id}" inputmode="numeric" value="${b || ''}" placeholder="0" style="width:110px;height:38px;text-align:right"></label></div>`;
   }).join('');
-  return `<div style="display:flex;flex-direction:column;gap:16px">
+  return `<div class="desk-budget">
     <div style="display:flex;align-items:center;gap:10px"><button class="btn sm" data-month="-1" aria-label="Forrige måned">‹</button><b style="font-size:15px;min-width:130px;text-align:center">${cap(monthName(s.month))} ${s.month.slice(0, 4)}</b><button class="btn sm" data-month="1" aria-label="Neste måned">›</button><span class="note">Beløpene gjelder alle måneder</span></div>
     ${card(`<div class="ring" style="background:${ring}"><div><span class="mono" style="font-size:26px;font-weight:600">${n0(pct * 100)} %</span><span class="note" style="font-size:12px">brukt</span></div></div>
       <div style="flex:1 1 300px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px">
@@ -576,18 +726,12 @@ function recurring() {
   const recNames = new Set(act.map((r) => r.name)), days = new Set((S.fb?.chargeDays ?? []).filter((d) => d.names.some((n) => recNames.has(n))).map((d) => d.day));
   let cal = ['M', 'T', 'O', 'T', 'F', 'L', 'S'].map((d) => `<span class="wd">${d}</span>`).join('') + '<span class="blank"></span>'.repeat(first);
   for (let d = 1; d <= dim; d++) cal += `<span class="${td === `${ym}-${String(d).padStart(2, '0')}` ? 'today' : days.has(d) ? 'has' : ''}">${d}</span>`;
-  const rows = list.map((r) => `<div style="display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--sep);opacity:${r.active ? 1 : 0.45}">
-    <span class="ini" style="background:${rgba(r.color, 0.14)};color:${r.color}">${esc(ini(r.name))}</span>
-    <button class="grow link" style="color:var(--text);text-align:left" data-edit-rec="${r.id}"><div style="font-weight:500">${esc(r.name)}${r.detected ? ' <span class="pill" style="background:var(--blue-soft);color:var(--blue-l);font-size:11px">oppdaget</span>' : ''}${dupOf.has(r.id) ? ' <span class="pill" style="font-size:11px" title="Telles under Abonnementer, ikke to ganger">også abonnement</span>' : ''}</div><div class="note" style="font-size:12px">${esc(r.category)} · ${esc(r.label ?? '')}</div></button>
-    <span class="mono" style="font-weight:500">${n0(r.amount)} kr</span>
-    <button class="toggle" role="switch" aria-checked="${r.active}" aria-label="Aktiv" data-rec-toggle="${r.id}"></button></div>`).join('');
-  return `<div class="row-flex">
-    ${card(`<div class="card-h" style="margin-bottom:10px"><h2>Faste utgifter</h2><div style="display:flex;gap:8px"><button class="btn sm" data-act="detect-rec">Finn faste trekk</button><button class="btn sm pri" data-act="add-rec">+ Legg til</button></div></div>
-      ${rows || '<div class="note" style="padding:12px 0">Ingen faste utgifter ennå. «Finn faste trekk» ser etter gjentakende trekk i transaksjonene dine.</div>'}${u.msg.rec ? `<div class="ok-msg" style="padding-top:8px">${esc(u.msg.rec)}</div>` : ''}`, '', 'flex:2 1 520px;gap:4px')}
-    <div style="flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:16px">
-      ${card(`<div class="note" style="font-size:13px">Faste utgifter per måned</div><div class="mono" style="font-size:30px;font-weight:600">${n0(monthly)} <span style="font-size:14px;color:var(--muted);font-weight:400">kr</span></div><div class="note">${n0(yearly)} kr i året · ${act.length} aktive${fbF?.duplicates ? ` · ${fbF.duplicates} telles under Abonnementer` : ''}</div>`, '', 'gap:6px')}
-      ${card(`<div class="card-h"><b style="font-weight:600">${cap(monthName(ym))}</b><span class="note">trekkdager</span></div><div class="cal7">${cal}</div>`, '', 'gap:12px')}
-    </div></div>`;
+  return `<div class="fixed-actions"><button class="btn" data-act="detect-rec">Finn faste trekk</button>
+    <button class="btn pri" data-act="add-rec">+ Legg til fast utgift</button></div>
+    ${u.msg.rec ? `<div class="ok-msg">${esc(u.msg.rec)}</div>` : ''}
+    ${agreementOverview({ items:list.map(r => ({...r, duplicate:dupOf.has(r.id)})), monthly, yearly, fixed:true,
+      extra:card(`<div class="card-h"><h2>${cap(monthName(ym))}</h2><span class="note">Trekkdager</span></div><div class="cal7">${cal}</div>`, 'agreement-calendar')
+    })}`;
 }
 
 /* ===================== Kontoer ===================== */
@@ -602,8 +746,8 @@ function accounts() {
       <div><div style="font-size:12.5px;opacity:.8">${esc(x.name)}</div><div class="mono" style="font-size:24px;font-weight:600">${neg(x.balance)} kr</div></div></button>
     <div style="display:flex;justify-content:space-between;font-size:13px;padding:0 4px" class="muted"><span>${ACC_TYPES[x.type]}</span><span>${esc(x.note)}</span></div></div>`; }).join('');
   const total = a.reduce((s, x) => s + x.balance, 0);
-  return `<div style="display:flex;flex-direction:column;gap:16px">
-    <div class="card-h"><div class="note">Samlet saldo <b class="mono" style="color:var(--text);font-size:16px">${neg(total)} kr</b></div><button class="btn pri" data-act="add-acc">+ Ny konto</button></div>
+  return `<div class="desk-accounts">
+    <div class="card-h desk-balance"><div class="note">Samlet saldo <b class="mono" style="color:var(--text);font-size:16px">${neg(total)} kr</b></div><button class="btn pri" data-act="add-acc">+ Ny konto</button></div>
     <div class="grid-cards">${cardsHtml || '<div class="note">Ingen kontoer ennå.</div>'}</div>
     ${card(`<div class="card-h"><h2>Sparemål</h2><button class="btn sm" data-act="add-goal">+ Nytt sparemål</button></div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px">${goals.map((g) => `<button class="goal" data-edit-goal="${g.id}" style="border:0;text-align:left"><div class="card-h" style="width:100%"><b style="font-weight:600">${esc(g.name)}</b><span class="note">${n0((g.saved / g.target) * 100)} %</span></div>
@@ -613,23 +757,34 @@ function accounts() {
 
 /* ===================== Rapporter ===================== */
 
+function reportBars(rows) {
+  const max = Math.max(1, ...rows.map(m => m.ut));
+  return rows.map(m => {
+    const label = monthName(m.month).slice(0, 3);
+    const tip = esc(`${m.month} · Utgifter ${n0(m.ut)} kr`);
+    return `<div title="${tip}" aria-label="${tip}"><i style="height:${Math.max(0,m.ut) / max * 100}%"></i><small>${esc(label)}</small></div>`;
+  }).join('');
+}
+
 function reports() {
   const r = S.report;
   if (!r) return skel(400);
   const donut = conic(r.byCategory.map((c) => ({ value: c.amount, color: c.color })), r.total, 1, 'var(--line)');
   const topMax = r.merchants[0]?.amount || 1;
   const title = r.mode === 'year' ? r.from.slice(0, 4) : `${cap(monthName(r.from.slice(0, 7)))} ${r.from.slice(0, 4)}`;
-  return `<div style="display:flex;flex-direction:column;gap:16px">
+  return `<div class="desk-reports">
     <div class="card-h no-print"><div style="display:flex;gap:12px;align-items:center"><div class="seg"><button data-rap="month" aria-pressed="${u.rap === 'month'}">Måned</button><button data-rap="year" aria-pressed="${u.rap === 'year'}">År</button></div>
       <button class="btn sm" data-month="-1" aria-label="Forrige">‹</button><b>${title}</b><button class="btn sm" data-month="1" aria-label="Neste">›</button></div>
-      <div style="display:flex;gap:10px"><a class="btn" href="/finans/api/transactions.csv?from=${r.from}&to=${r.to}">CSV</a><button class="btn pri" data-act="print">PDF-rapport</button></div></div>
+      <div style="display:flex;gap:10px"><a class="btn" href="/finans/api/transactions.csv?type=ut&expenses=1&from=${r.from}&to=${r.to}">CSV</a><button class="btn pri" data-act="print">PDF-rapport</button></div></div>
     <div class="row-flex">
       ${card(`<div class="donut" style="background:${donut}"><div><span class="note" style="font-size:12px">Utgifter</span><span class="mono" style="font-size:19px;font-weight:600">${n0(r.total)} kr</span></div></div>
         <div style="flex:1 1 180px;display:flex;flex-direction:column;gap:9px">${r.byCategory.map((c) => `<div style="display:flex;align-items:center;gap:10px;font-size:13px"><span style="width:10px;height:10px;border-radius:3px;background:${c.color}"></span><span class="grow">${esc(c.category)}</span><span class="muted">${n0((c.amount / (r.total || 1)) * 100)} %</span><span class="mono" style="width:90px;text-align:right">${n0(c.amount)}</span></div>`).join('') || '<div class="note">Ingen utgifter i perioden.</div>'}</div>`, '', 'flex:1 1 380px;flex-direction:row;flex-wrap:wrap;gap:24px;align-items:center')}
       ${card(`<h2>Mest brukt hos</h2>${r.merchants.map((m) => `<div style="display:flex;flex-direction:column;gap:5px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13.5px"><span style="display:flex;align-items:center;gap:10px;min-width:0">${logoBtn73({ name: m.name }, logo({ name: m.name, domain: m.domain }, 28, 8), 'small')}<span class="ell">${esc(m.name)} <span class="muted">· ${m.count} kjøp</span></span></span><span class="mono">${n0(m.amount)} kr</span></div><div class="prog"><i style="width:${(m.amount / topMax) * 100}%;background:var(--acc)"></i></div></div>`).join('') || '<div class="note">Ingen kjøp i perioden.</div>'}`, '', 'flex:1 1 300px;gap:12px')}
     </div>
-    <section class="card" style="padding:10px 22px 16px"><div class="tbl-wrap"><table style="min-width:520px"><thead><tr><th>Måned</th><th style="text-align:right">Inn</th><th style="text-align:right">Ut</th><th style="text-align:right">Netto</th><th>Sparerate</th></tr></thead>
-      <tbody>${r.months.map((m) => { const net = m.inn - m.ut; return `<tr style="cursor:default" class="mono"><td style="font-family:Geist,sans-serif">${cap(monthName(m.month))}</td><td style="text-align:right">${n0(m.inn)}</td><td style="text-align:right">${n0(m.ut)}</td><td style="text-align:right;color:${net >= 0 ? 'var(--pos)' : 'var(--acc-l)'}">${net >= 0 ? '+' : '−'}${n0(net)}</td><td class="muted">${m.inn ? n0((net / m.inn) * 100) + ' %' : '–'}</td></tr>`; }).join('')}</tbody></table></div></section>
+    <section class="card report-history"><div class="card-h"><h2>Utgifter per måned</h2></div>
+      <div class="report-bars">${reportBars(r.months)}</div>
+      <div class="tbl-wrap"><table><thead><tr><th>Måned</th><th style="text-align:right">Utgifter</th></tr></thead>
+      <tbody>${r.months.map(m => `<tr><td>${cap(monthName(m.month))} ${m.month.slice(0,4)}</td><td style="text-align:right">${n0(m.ut)} kr</td></tr>`).join('')}</tbody></table></div></section>
   </div>`;
 }
 
@@ -757,158 +912,83 @@ async function gkeyAction(t) {
   render();
 }
 
-// Ikon og farge per punkt i innstillingslista (fargene er temaets tokens, så de virker i alle temaene).
-const SET_ICONS = { gen: ['gear', 'var(--muted)'], look: ['look', 'var(--purple)'], meny: ['list', 'var(--blue)'], bol: ['dir', 'var(--gold)'],
-  imp: ['imp', 'var(--blue)'], ai: ['ai', 'var(--acc-l)'], aks: ['aks', 'var(--pos)'], cat: ['cat', 'var(--purple)'], rule: ['rule', 'var(--gold)'],
-  varsel: ['bell', 'var(--neg)'], mobil: ['key', 'var(--blue)'], data: ['backup', 'var(--pos)'] };
-const logoKeyBox = (st) => `<div class="box" style="flex-direction:column;align-items:stretch;gap:10px;padding:16px">
-        <b>Butikklogoer</b>
-        ${canSrv() ? `
-        <label class="f">Gemini Flash · bare butikklogoer
-          <input class="inp" type="password" autocomplete="off" maxlength="256" data-logo-key placeholder="${st.server?.logoGeminiKeySet ? 'Nøkkel lagret på serveren' : 'Lim inn nøkkel fra Google AI Studio'}">
-          <span class="note">Kun renset butikknavn og land. Uten Google-søk. Kvoter avhenger av Google-prosjektet.</span>
-        </label>
-        <button class="btn" data-save-logo-key>Lagre logonøkkel</button>
-        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Hent nøkkel i Google AI Studio ↗</a>
-        ${st.server?.logoGeminiKeySet ? '<button class="btn" data-remove-logo-key>Fjern logonøkkel</button>' : ''}
-        ` : ''}
-        <button class="tog-row" data-tog="logo_gemini"><span class="grow">Finn logo med Gemini for min bruker</span><span class="toggle" role="switch" aria-checked="${!!st.logo_gemini}"></span></button>
-      </div>`;
-const SET_TABS = [['gen', 'Generelt', 'Navn, valuta, måned'], ['look', 'Utseende', 'Tema og sidemeny'], ['meny', 'Sidemeny', 'Rekkefølge og synlighet'], ['bol', 'Boliger', 'Ny bolig, deling og kategorier'], ['imp', 'Import', 'Bank, Excel, Finn-e-post og annonser'], ['ai', 'AI og tolkning', 'Modeller, ruting, jobber, forbruk og OCR'], ['aks', 'Aksjer · Trading 212', 'Nøkkel, miljø og synk'], ['cat', 'Kategorier', 'Farger og typer'], ['rule', 'Regler', 'Auto-kategorisering'],
-  ['varsel', 'Varsler', 'Budsjett og kvitteringer'], ['mobil', 'Mobil og tilgang', 'App-tokens og snarveier'], ['data', 'Backup og data', 'Nedlasting, SMB-share og gjenoppretting']];
-
-// Innstillinger → Sidemeny: dra, ▲▼ og bryter for vis/skjul. Endringene lagres med en gang.
-function menuTab() {
-  const { order, hidden } = navCfg();
-  const rows = order.map((p, i) => {
-    const hid = hidden.includes(p), fixed = NAV_FIXED.includes(p), label = esc(pageName(p)), custom = !!navLabels()[p];
-    return `<div class="navcfg${hid ? ' off' : ''}" draggable="true" data-navcfg="${p}">
-      <span class="grip" aria-hidden="true">⋮⋮</span><span class="no mono">${String(i + 1).padStart(2, '0')}</span>${icon(p, 18, 'var(--muted)')}<span class="lbl"><input class="navcfg-name" data-navcfg-name="${p}" value="${label}" placeholder="${esc(defaultName(p))}" maxlength="30" aria-label="Navn på ${esc(defaultName(p))}" spellcheck="false">${custom ? `<button type="button" class="navcfg-reset" data-navcfg-reset="${p}" title="Bruk standardnavnet «${esc(defaultName(p))}»" aria-label="Tilbakestill navnet til ${esc(defaultName(p))}">↺</button>` : ''}</span>
-      <button type="button" class="mv" data-navcfg-move="${p}:-1" aria-label="Flytt ${label} opp" ${i ? '' : 'disabled'}>▲</button><button type="button" class="mv" data-navcfg-move="${p}:1" aria-label="Flytt ${label} ned" ${i < order.length - 1 ? '' : 'disabled'}>▼</button>
-      ${fixed ? '<span class="always">Alltid</span>' : `<button type="button" class="toggle" role="switch" aria-checked="${!hid}" data-navcfg-tog="${p}" aria-label="Vis ${label} i sidemenyen" title="${hid ? 'Skjult' : 'Vises'}"></button>`}</div>`;
-  }).join('');
-  return `<div class="sub" style="font-size:13.5px;line-height:1.5;text-wrap:pretty">Dra punktene for å endre rekkefølgen i sidemenyen, eller bruk pilene. Klikk på et navn for å gi punktet et eget navn, og ↺ gir standardnavnet tilbake. Bryteren skjuler eller viser et menypunkt. Endringene lagres med en gang. Skjulte sider kan fortsatt åpnes fra lenker.</div>
-    <div class="navcfg-list">${rows}</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" data-act="nav-showall">Vis alle</button><button class="btn ghost" data-act="nav-reset">Tilbakestill rekkefølge</button></div>`;
-}
-
-const aiLogBox = () => {
-  if (!S.aiLog) api('/ai/log').then((r) => { S.aiLog = r.items ?? []; render(); }).catch(() => { S.aiLog = []; });
-  return `<div class="box" style="flex-direction:column;align-items:stretch;gap:8px;padding:16px"><div style="display:flex;align-items:center;gap:10px"><b style="font-weight:600;flex:1">AI-logg · siste kall</b><button class="btn sm ghost" data-act="ai-log">Oppdater</button></div>
-        ${S.aiLog?.length ? `<div style="overflow-x:auto"><table class="tbl" style="font-size:12.5px;width:100%"><thead><tr><th>Tid</th><th>Oppgave</th><th>Motor</th><th>Modell</th><th>ms</th><th>Status</th></tr></thead><tbody>${S.aiLog.map((l) => `<tr><td class="mono">${new Date(l.ts).toLocaleString('nb-NO', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })}</td><td>${esc(l.task ?? '')}</td><td>${esc(l.engine ?? '')}</td><td class="mono">${esc(l.model ?? '')}</td><td class="mono">${l.ms ?? ''}</td><td style="color:${l.status === 'ok' ? 'var(--pos)' : 'var(--neg)'}" title="${esc(l.error ?? '')}">${esc(l.status ?? '')}${l.error ? ` · ${esc(l.error.slice(0, 80))}` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="note" style="font-size:12.5px">${S.aiLog ? 'Ingen AI-kall ennå.' : 'Laster …'}</div>`}</div>`;
-};
-// Vanlige brukere: AI-oppsettet vises skrivebeskyttet (motorer, hvem gjør hva, tidsgrenser), og loggen viser egne kall.
-function aiReadOnly(st) {
-  const ai = S.ai, PROV = { ollama: 'Ollama · lokalt', gemini: 'Gemini · sky', groq: 'Groq · sky' };
-  const ENG = { gemini: 'Gemini', groq: 'Groq', ollama: 'Ollama (lokalt)', roboflow: 'Roboflow + zbar', zbar: 'Bare zbar (lokalt)' };
-  const model = st.provider === 'gemini' ? st.geminiModel : st.provider === 'groq' ? st.groqModel : st.ollamaModel;
-  const row = (k2, v) => `<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)"><span class="note">${esc(k2)}</span><b style="font-weight:500;text-align:right" class="mono">${esc(v ?? '–')}</b></div>`;
-  const tasks = (ai?.tasks ?? [{ id: 'receipts', name: 'Les kvitteringer', engine: 'ollama' }, { id: 'search', name: 'Glimt-søk', engine: 'groq' }, { id: 'categorize', name: 'Kategorisering', engine: 'groq' }, { id: 'barcode', name: 'Strekkoder', engine: 'roboflow' }])
-    .map((tk) => row(tk.name, ENG[st.aiTasks?.[tk.id] ?? tk.engine] ?? (st.aiTasks?.[tk.id] ?? tk.engine)));
-  return `<div class="box" style="flex-direction:column;align-items:stretch;gap:6px;padding:16px"><div><b style="font-weight:600">AI-motorer</b>${SRV_NOTE}</div>
-      ${row('Hovedmotor', PROV[st.provider] ?? st.provider)}${row('Modell', model || '–')}${row('Reserve', st.fallback ? 'På' : 'Av')}${row('Minste sikkerhet', `${st.minConf} %`)}</div>
-    <div class="box" style="flex-direction:column;align-items:stretch;gap:6px;padding:16px"><div><b style="font-weight:600">Hvem gjør hva</b>${SRV_NOTE}</div>${tasks.join('')}</div>
-    ${timeoutsBox(st, true)}
-    ${aiLogBox()}`;
-}
-
-function settingsPage() {
-  // ISO2: alle roller har hele FinansHub. Ukjente faner faller tilbake til første fane.
-  const tabs = SET_TABS;
-  if (u.setTab === 'bank') u.setTab = 'imp'; // «Bank og import» er slått sammen med Import (prompt 12)
-  if (!tabs.some(([x]) => x === u.setTab)) u.setTab = tabs[0][0];
-  const st = S.boot.settings, t = u.setTab, cur = tabs.find((x) => x[0] === t);
-  let body = '';
-  const sel = (key, options) => `<select class="inp" data-set="${key}">${options.map(([v, l]) => opt(v, l, st[key])).join('')}</select>`;
-  if (t === 'gen') body = `<div class="form-grid">
-    <label class="f">Visningsnavn<input class="inp" data-set="name" value="${esc(st.name)}" placeholder="Navnet ditt"></label>
-    <label class="f">Valuta${sel('currency', [['NOK', 'NOK – norske kroner'], ['EUR', 'EUR – euro'], ['SEK', 'SEK – svenske kroner']])}</label>
-    <label class="f">Måneden starter (lønningsdag)<select class="inp" data-set="monthStart">${Array.from({ length: 28 }, (_, i) => opt(i + 1, `${i + 1}. i måneden`, st.monthStart)).join('')}</select></label>
-    <label class="f">Sparemål for året (kr)<input class="inp mono" data-set="yearGoal" inputmode="numeric" value="${st.yearGoal}"></label></div>`;
-  // Prompt 34: det gamle AI-oppsettet (4 motorkort, løse felt, «Hvem gjør hva», glidebryter, testknapper) er erstattet av
-  // AI-kontroll (scope finans: AI-valg · Tilkoblinger · Jobber · Forbruk). Lokal OCR-reserve blir værende under.
-  else if (t === 'ai' && !S.aiLegacy) {
-    const ai = S.ai;
-    body = `${logoKeyBox(st)}<div data-aictl-finans class="fh-aictl"></div><div data-r48-mount class="fh-r48"></div>
-      <div class="box" style="flex-direction:column;align-items:stretch;gap:8px;padding:16px"><div><b style="font-weight:600">Lokal OCR-reserve</b><div class="note" style="font-size:12.5px">Tesseract leser kvitteringen i containeren når AI feiler. Resultatet havner alltid til gjennomgang. ${ai?.ocr ? (ai.ocr.tesseract ? `Installert: ${esc(ai.ocr.tesseract)}` : 'Tesseract er ikke installert på serveren (bruk Docker-imaget).') : ''}</div></div>
-        <button class="tog-row" data-act="ocr-toggle"${canSrv() ? '' : ' disabled'}><span class="grow"><b style="font-weight:500">Bruk lokal OCR når AI feiler</b></span><span class="toggle" role="switch" aria-checked="${!!(ai?.ocr?.enabled ?? st.ocrFallback ?? true)}"></span></button>
-        <button class="tog-row" data-tog="ocrLowConf"${canSrv() ? '' : ' disabled'}><span class="grow"><b style="font-weight:500">Bruk også ved lav AI-sikkerhet</b><br><span class="note" style="font-size:12.5px">Sammenligner AI-svaret med lokal OCR når sikkerheten er under ${st.minConf} %</span></span><span class="toggle" role="switch" aria-checked="${!!st.ocrLowConf}"></span></button></div>`;
-  }
-  else if (t === 'ai' && !canSrv()) body = aiReadOnly(st);
-  else if (t === 'ai') {
-    const ai = S.ai;
-    const models = ai?.ollama?.models?.length ? ai.ollama.models : ['qwen2.5vl:7b', 'gemma3:12b', 'llama3.2-vision:11b', 'minicpm-v'];
-    if (!models.includes(st.ollamaModel)) models.unshift(st.ollamaModel);
-    body = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
-      ${[['ollama', 'Ollama · lokalt', 'Bildet forlater aldri huset'], ['gemini', 'Gemini · sky', 'Tekst og søk · kvitteringer leses alltid lokalt'], ['groq', 'Groq · sky', 'Svært rask tekst, Llama-modeller']].map(([k2, n, s2]) => `<button class="prov" data-provider="${k2}" aria-pressed="${st.provider === k2}"><b><span class="radio"></span>${n}</b><span class="note" style="font-size:12.5px">${s2}</span></button>`).join('')}</div>
-      <div class="form-grid">
-        <label class="f">Ollama-adresse<input class="inp mono" style="font-size:13px" data-set="ollamaUrl" value="${esc(st.ollamaUrl)}"></label>
-        <label class="f">Ollama-modell (kvitteringer, må lese bilder)<select class="inp" data-set="ollamaModel">${models.map((m) => opt(m, m, st.ollamaModel)).join('')}</select></label>
-        ${ollamaBox(st)}
-        <label class="f">Gemini-modell<input class="inp mono" style="font-size:13px" data-set="geminiModel" value="${esc(st.geminiModel)}"></label>
-        <label class="f">Gemini API-nøkkel<input class="inp" type="password" data-set="geminiKey" value="" placeholder="${st.geminiKeySet ? '•••••••• lagret på serveren' : 'Lagres på serveren'}" autocomplete="off"></label>
-        ${gkeysBox()}
-        ${logoKeyBox(st)}
-        <label class="f">Groq-modell (tekst)<input class="inp mono" style="font-size:13px" data-set="groqModel" list="groq-models" value="${esc(st.groqModel ?? '')}" placeholder="llama-3.3-70b-versatile"></label>
-        <label class="f">Groq-modell (bilder)<input class="inp mono" style="font-size:13px" data-set="groqVisionModel" list="groq-models" value="${esc(st.groqVisionModel ?? '')}" placeholder="meta-llama/llama-4-scout-17b-16e-instruct"></label>
-        <datalist id="groq-models">${(ai?.groqModels ?? ['llama-3.3-70b-versatile', 'meta-llama/llama-4-scout-17b-16e-instruct', 'qwen/qwen3-32b']).map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
-        <label class="f">Groq API-nøkkel · <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a><input class="inp" type="password" data-set="groqKey" value="" placeholder="${st.groqKeySet ? '•••••••• lagret på serveren' : 'gsk_…'}" autocomplete="off"></label>
-        <label class="f">Roboflow API-nøkkel (valgfri) · <a href="https://app.roboflow.com/settings/api" target="_blank" rel="noopener">roboflow.com</a><input class="inp" type="password" data-set="roboflowKey" value="" placeholder="${st.roboflowKeySet ? '•••••••• lagret på serveren' : 'Lagres på serveren'}" autocomplete="off"></label>
-        <label class="f">Roboflow arbeidsområde<input class="inp mono" style="font-size:13px" data-set="roboflowWorkspace" value="${esc(st.roboflowWorkspace ?? '')}" placeholder="sebastians-workspace-y3jnc"></label>
-        <label class="f">Roboflow-modell for kvitteringer (prosjekt/versjon)<input class="inp mono" style="font-size:13px" data-set="roboflowModel" value="${esc(st.roboflowModel || st.roboflowWorkflow || '')}" placeholder="kvitteringer/1"></label>
-        <label class="f">Roboflow-modell for strekkoder (valgfri)<input class="inp mono" style="font-size:13px" data-set="roboflowBarcodeModel" value="${esc(st.roboflowBarcodeModel ?? '')}" placeholder="barcodes/2"></label></div>
-      <div class="box" style="flex-direction:column;align-items:stretch;gap:10px;padding:16px"><div><b style="font-weight:600">Hvem gjør hva</b><div class="note" style="font-size:12.5px">Motor per oppgave. Feiler den, prøves neste motor automatisk når reserve er på.</div></div>
-        <div class="form-grid">${(ai?.tasks ?? [{ id: 'receipts', name: 'Les kvitteringer', engine: 'ollama' }, { id: 'search', name: 'Glimt-søk', engine: 'groq' }, { id: 'categorize', name: 'Kategorisering', engine: 'groq' }, { id: 'barcode', name: 'Strekkoder', engine: 'roboflow' }]).map((tk) => `<label class="f">${esc(tk.name)}<select class="inp" data-ai-task="${tk.id}">${(tk.id === 'barcode' ? [['roboflow', 'Roboflow + zbar'], ['zbar', 'Bare zbar (lokalt)']] : tk.id === 'receipts' ? [['ollama', 'Lokal AI (Ollama)']] /* prompt 52: aldri Gemini */ : [['gemini', 'Gemini'], ['groq', 'Groq'], ['ollama', 'Ollama (lokalt)']]).map(([v, l]) => opt(v, l, tk.id === 'receipts' ? 'ollama' : st.aiTasks?.[tk.id] ?? tk.engine)).join('')}</select></label>`).join('')}</div></div>
-      ${timeoutsBox(st)}
-      <div class="box" style="flex-direction:column;align-items:stretch;gap:8px;padding:16px"><div><b style="font-weight:600">Lokal OCR-reserve</b><div class="note" style="font-size:12.5px">Tesseract leser kvitteringen i containeren når AI feiler. Resultatet havner alltid til gjennomgang. ${ai?.ocr ? (ai.ocr.tesseract ? `Installert: ${esc(ai.ocr.tesseract)}` : 'Tesseract er ikke installert på serveren (bruk Docker-imaget).') : ''}</div></div>
-        <button class="tog-row" data-act="ocr-toggle"><span class="grow"><b style="font-weight:500">Bruk lokal OCR når AI feiler</b></span><span class="toggle" role="switch" aria-checked="${!!(ai?.ocr?.enabled ?? st.ocrFallback ?? true)}"></span></button>
-        <button class="tog-row" data-tog="ocrLowConf"><span class="grow"><b style="font-weight:500">Bruk også ved lav AI-sikkerhet</b><br><span class="note" style="font-size:12.5px">Sammenligner AI-svaret med lokal OCR når sikkerheten er under ${st.minConf} %</span></span><span class="toggle" role="switch" aria-checked="${!!st.ocrLowConf}"></span></button></div>
-      <label class="f">Minste sikkerhet før bilaget merkes «Sjekk» · <b class="mono" style="color:var(--text)">${st.minConf} %</b><input type="range" min="50" max="99" value="${st.minConf}" data-set="minConf"></label>
-      <button class="tog-row" data-tog="fallback"><span class="grow"><b style="font-weight:500">Bruk de andre motorene som reserve</b><br><span class="note" style="font-size:12.5px">Når hovedmotoren er utilgjengelig eller usikker. Slå av for å holde alt lokalt.</span></span><span class="toggle" role="switch" aria-checked="${!!st.fallback}"></span></button>
-      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn ghost" data-act="test-ai">Test tilkobling</button>${['ollama', 'gemini', 'groq'].map((k2) => `<button class="btn ghost" data-test-engine="${k2}">Test ${k2 === 'groq' ? 'Groq' : k2 === 'gemini' ? 'Gemini' : 'Ollama'}</button>`).join('')}<button class="btn ghost" data-act="test-roboflow">Test Roboflow</button>${u.msg.ai ? `<span class="${u.msg.aiOk ? 'ok-msg' : 'err-msg'}">${esc(u.msg.ai)}</span>` : ''}</div>
-      <div class="note" style="font-size:12.5px">Kvitteringsbilder sendes aldri til Gemini eller andre skytjenester – de leses bare lokalt. Gemini brukes bare til tekst der du har valgt det.</div>
-      ${aiLogBox()}`;
-  } else if (t === 'cat') body = `<div style="display:flex;flex-direction:column;gap:8px">${cats().map((c) => `<div class="edit-row"><input type="color" value="${c.color}" data-cat-field="color" data-id="${c.id}" aria-label="Farge"><input class="inp grow" value="${esc(c.name)}" data-cat-field="name" data-id="${c.id}" aria-label="Navn" style="flex:1 1 160px">
-      <select class="inp" data-cat-field="kind" data-id="${c.id}" style="width:140px">${Object.entries(KINDS).map(([k2, l]) => opt(k2, l, c.kind)).join('')}</select><button class="del" data-del-cat="${c.id}" aria-label="Slett">×</button></div>`).join('')}
-    <button class="add" data-act="add-cat">+ Ny kategori</button><div class="note" style="font-size:12.5px">Overføringer (f.eks. til sparekonto) telles verken som inntekt eller utgift.</div>${catMigrationBox(canSrv())}</div>`;
-  else if (t === 'rule') body = `<div style="display:flex;flex-direction:column;gap:8px"><div class="sub" style="font-size:13px">Regler går foran AI-forslaget. Bruk * som jokertegn – «REMA*» treffer også «VARER REMA 1000». Rettelser du gjør ved bokføring blir nye regler automatisk.</div>
-    ${S.boot.rules.map((r) => `<div class="edit-row"><input class="inp mono" style="flex:1 1 140px;font-size:13px" value="${esc(r.pattern)}" data-rule-field="pattern" data-id="${r.id}" aria-label="Mønster"><span class="muted">→</span><select class="inp" style="flex:1 1 180px" data-rule-field="categoryId" data-id="${r.id}">${catOpts(r.categoryId)}</select><button class="del" data-del-rule="${r.id}" aria-label="Slett">×</button></div>`).join('')}
-    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="add" data-act="add-rule">+ Ny regel</button><button class="add" data-act="apply-rules">Bruk på ukategoriserte</button></div>${u.msg.rules ? `<div class="ok-msg">${esc(u.msg.rules)}</div>` : ''}</div>`;
-  const bankPart = `<form data-form="csv" style="display:flex;flex-direction:column;gap:14px">
-    <div class="form-grid"><label class="f">CSV-profil${sel('csvProfile', S.boot.profiles.map((p) => [p, p]))}</label><label class="f">Konto<select class="inp" name="accountId" required>${accOpts('', 'Velg konto')}</select></label></div>
-    <label class="drop" style="flex-direction:row;justify-content:flex-start;text-align:left;padding:20px"><span class="ini" style="background:var(--inner);color:var(--acc-l)">↑</span><span><b style="font-weight:600">Importer CSV fra nettbanken</b><br><span class="note" style="font-size:12.5px">Duplikater hoppes over automatisk · regler brukes på nye rader</span></span><input type="file" name="file" accept=".csv,text/csv" hidden data-csv></label>
-    ${u.msg.csv ? `<div class="${u.msg.csvOk ? 'ok-msg' : 'err-msg'}">${esc(u.msg.csv)}</div>` : ''}
-    <div class="box" style="padding:16px;flex-wrap:wrap"><div><b style="font-weight:600">Open banking (PSD2)</b><div class="note" style="font-size:12.5px">Automatisk henting via Enable Banking · kommer i fase 3</div></div><span class="pill" style="background:var(--line);color:var(--text2);font-weight:400">Ikke koblet</span></div>
+function importPage() {
+  const profiles = S.boot.profiles.map(p => opt(p, p, S.boot.settings.csvProfile)).join('');
+  return `<div class="desk-import">
+    <section class="card"><h2>Filer og regneark</h2>${impPage()}</section>
+    <details class="card" data-mail-import>
+      <summary>Importer kvitteringer fra e-post</summary>
+      <div data-mailpane style="--mp-acc:var(--acc);--mp-acc-ink:var(--acc-ink);--mp-card:var(--inner);--mp-line:var(--line);--mp-field:var(--bg)"></div>
+    </details>
+    <form class="card" data-form="csv">
+      <h2>CSV fra nettbanken</h2>
+      <label class="f">CSV-profil<select class="inp" name="profile">${profiles}</select></label>
+      <label class="f">Konto<select class="inp" name="accountId" required>${accOpts('', 'Velg konto')}</select></label>
+      <label class="drop">Importer CSV-fil<input type="file" name="file" accept=".csv,text/csv" hidden data-csv></label>
+      ${u.msg.csv ? `<div class="${u.msg.csvOk ? 'ok-msg' : 'err-msg'}">${esc(u.msg.csv)}</div>` : ''}
     </form>
-    <div class="box" style="padding:16px;flex-direction:column;align-items:stretch;gap:12px"><div><b style="font-weight:600">Kvitteringer fra e-post (Proton Mail / IMAP)</b><div class="note" style="font-size:12.5px">Vedlegg og e-postkvitteringer hentes automatisk og havner i opplastingskøen. Finn-handler kan bruke samme postkasse med egen mappe.</div></div>
-      <div data-mailpane style="--mp-acc:var(--acc);--mp-acc-ink:var(--acc-ink);--mp-card:var(--inner);--mp-line:var(--line);--mp-field:var(--bg)"></div></div>`;
-  if (t === 'imp') body = `<div style="display:flex;flex-direction:column;gap:14px">${homeRulesBox()}${finnImportBox()}${impPage()}${bankPart}</div>`;
-  else if (t === 'varsel') body = `<div style="display:flex;flex-direction:column;gap:8px">${[['autoCat', 'Auto-kategorisering', 'Bruk regler og AI-forslag'], ['aiSummaries', '✦ AI-sammendrag', 'Kort og lang beskrivelse av hver post, laget i bakgrunnen'], ['n80', 'Varsel ved 80 % av budsjett', 'Per kategori'], ['n100', 'Varsel når budsjett er brukt opp', 'Per kategori'], ['nRc', 'Ny kvittering til gjennomgang', 'Vises som merke i menyen'], ['nFast', 'Påminnelse om faste trekk', 'Dagen før trekkdato']]
-    .map(([k2, n, s2]) => `<button class="tog-row" data-tog="${k2}"><span class="grow"><b style="font-weight:500">${n}</b><br><span class="note" style="font-size:12.5px">${s2}</span></span><span class="toggle" role="switch" aria-checked="${!!st[k2]}"></span></button>`).join('')}
-    <div class="note" style="font-size:12.5px">Varsler vises i Økonomi og i mobilappen. Push-varsler krever at appen er installert på hjemskjermen.</div></div>`;
-  else if (t === 'mobil') {
-    const when = (ms) => (ms ? new Date(ms).toLocaleDateString('nb-NO', { day: 'numeric', month: 'short', year: 'numeric' }) : null);
-    body = `<div style="display:flex;flex-direction:column;gap:12px">
-    <div class="sub" style="font-size:13px">Mobilappen åpnes på <b class="mono">/finans/</b> eller i de native appene, og logger inn med brukernavn og passord (og 2FA-kode hvis det er på).</div>
-    <div class="sub" style="font-size:13px">Personlige tokens gir tilgang til Økonomi-API-et uten innlogging, f.eks. for iOS-snarveien som laster opp kvitteringer (<span class="mono">POST /finans/api/receipts</span>), Home Assistant, Excel Power Query eller skript (<span class="mono">Authorization: Bearer fh_pat_…</span>). De gir aldri tilgang til resten av Skjoldlab. Bare hashen lagres.</div>
-    ${(S.tokens ?? []).map((tk) => `<div class="edit-row"><span class="grow"><b style="font-weight:500">${esc(tk.name)}</b>${tk.expired ? ' <span class="pill" style="background:var(--warn-soft);color:var(--acc-l)">utløpt</span>' : ''}<br><span class="note mono" style="font-size:12px">${tk.scopes.join(' · ')}</span><br><span class="note" style="font-size:12px">Laget ${when(tk.created)} · ${tk.lastUsed ? 'sist brukt ' + when(tk.lastUsed) : 'aldri brukt'} · ${tk.expires ? (tk.expired ? 'utløp ' : 'utløper ') + when(tk.expires) : 'utløper aldri'}</span></span><button class="btn sm danger" data-del-token="${tk.id}">Trekk tilbake</button></div>`).join('') || '<div class="note">Ingen tokens.</div>'}
-    <form data-form="token" class="box" style="flex-direction:column;align-items:stretch;gap:12px;padding:16px"><b style="font-weight:600">Nytt token</b>
-      <div class="form-grid"><label class="f">Navn<input class="inp" name="name" placeholder="F.eks. iPhone-snarvei" required></label>
-      <label class="f">Utløper<select class="inp" name="expires">${[['30d', 'Om 30 dager'], ['90d', 'Om 90 dager'], ['1y', 'Om 1 år'], ['never', 'Aldri']].map(([v, l]) => opt(v, l, '90d')).join('')}</select></label></div>
-      <div class="scope-grid">${[['finance:read', 'Lese alt'], ['read:transactions', 'Lese transaksjoner'], ['read:summary', 'Lese oversikt'], ['read:budget', 'Lese budsjett'], ['receipts:write', 'Laste opp kvitteringer'], ['write:transactions', 'Endre transaksjoner'], ['finance:write', 'Endre alt']].map(([v, l]) => `<label class="scope"><input type="checkbox" name="scope" value="${v}" ${['finance:read', 'receipts:write'].includes(v) ? 'checked' : ''}><span><b class="mono" style="font-size:12px;font-weight:500">${v}</b><br><span class="note" style="font-size:12px">${l}</span></span></label>`).join('')}</div>
-      <div><button class="btn sm pri">Lag token</button></div></form>
-    ${u.msg.token ? `<div class="box" style="flex-direction:column;align-items:stretch"><span class="ok-msg">Kopier tokenet nå – det vises bare én gang:</span><div style="display:flex;gap:10px;align-items:center"><code class="mono grow" style="word-break:break-all;user-select:all">${esc(u.msg.token)}</code><button class="btn sm" data-copy="${esc(u.msg.token)}">Kopier</button></div></div>` : ''}</div>`;
-  }
-  else if (t === 'data') body = backupTab();
-  else if (t === 'meny') body = menuTab();
-  else if (t === 'look') body = lookTab();
-  else if (t === 'bol') body = bolSettings();
-  else if (t === 'aks') body = aksSettings();
-  return `<div class="row-flex">
-    <nav class="card set-nav">${tabs.map(([k2, n, s2]) => { const [ic, col] = SET_ICONS[k2] ?? ['gear', 'var(--muted)']; return `<button data-settab="${k2}" aria-current="${t === k2}"><span class="set-ic" style="--ic:${col}">${icon(ic, 16)}</span><span class="set-tx"><span>${n}</span><small>${s2}</small></span></button>`; }).join('')}</nav>
-    ${card(`<div><h2 style="font-size:18px">${cur[1]}</h2><div class="note" style="font-size:13px">${cur[2]}</div></div>${body}${u.msg.set ? `<div class="ok-msg">${esc(u.msg.set)}</div>` : ''}`, '', 'flex:1 1 480px;padding:24px;gap:18px')}
+    ${serviceEnabled('finn') ? `<section class="card"><h2>Finn-handler</h2>${finnImportBox()}</section>` : ''}
   </div>`;
 }
+
+const prefKey = key => 'fh_web_' + (S.boot.me?.id ?? S.boot.me?.username ?? 'local') + '_' + key;
+const pref = (key, fallback = '') => lsGet(prefKey(key)) ?? fallback;
+const defaultHome = () => S.txFolders?.find(f => !homeHidden(f) && String(f.id) === pref('home'));
+function profileBadge(me) {
+  const ring = ['#f0c46a','#e0705a','#b04a9a','#7a8cff','#5fb3a1'].map((color,i) =>
+    `<circle cx="22" cy="22" r="20.7" stroke="${color}" stroke-width="2.3" stroke-dasharray="23.48 106.58" transform="rotate(${-122.5 + i*72} 22 22)"/>`).join('');
+  return `<div class="cloud-avatar"><svg viewBox="0 0 44 44" aria-hidden="true" fill="none">${ring}</svg><div class="av">${me.avatarUrl ? `<img src="${esc(me.avatarUrl)}" alt="">` : esc(ini(me.name ?? me.username ?? 'Profil'))}</div></div>`;
+}
+function financeAlerts() {
+  const days = Number(pref('due','1'));
+  const until = Date.parse(today()) + days * 86400000;
+  const due = (S.summary?.upcoming ?? []).filter(r => days >= 0 && r.next >= today() && Date.parse(r.next) <= until);
+  const count = pref('review','on') === 'on' ? S.boot.reviewCount : 0;
+  return `<button class="icon-btn" popovertarget="finance-alerts" aria-label="Varsler">${icon('bell',18)}${count || due.length ? '<span class="dot"></span>' : ''}</button>
+    <div popover id="finance-alerts"><b>Varsler</b>
+    ${count ? `<a href="#/kv">${count} bilag til gjennomgang ↗</a>` : ''}
+    ${due.map(r => `<a href="#/fast">${dd(r.next)} · ${esc(r.name)} · ${n2(r.amount)} kr</a>`).join('')}
+    ${!count && !due.length ? '<p>Ingen nye varsler</p>' : ''}
+    <a href="#/inn">Varselinnstillinger ↗</a></div>`;
+}
+function settingsPage() {
+  const me = S.boot.me ?? { name: S.boot.settings.name };
+  const homes = S.txFolders ?? [];
+  const home = defaultHome();
+  const group = (title, body) => `<section><h2>${title}</h2>${body}</section>`;
+  const field = (ic, title, key, value, choices) => `<label class="pref-row">${icon(ic,19)}<b>${title}</b>
+    <select data-pref="${key}" aria-label="${title}">${choices.map(([v,l])=>opt(v,l,value)).join('')}</select></label>`;
+  const link = (ic, title, url, value) => `<a class="pref-row" href="${url}">${icon(ic,19)}<b>${title}</b><span>${esc(value)}</span>${icon('down',15)}</a>`;
+  const picked = webTheme === 'system' ? 'system' : design() === 'lys' ? 'lys' : 'mork';
+  const sharing = homes.map(f=>link('home',esc(f.name || 'Bolig'),'#/dir/'+encodeURIComponent(f.id)+'?fane=tilgang', (f.members?.length ?? 0) + ' medlemmer')).join('');
+  return `<div id="prefs">
+    <section class="pref-profile">${profileBadge(me)}<div><h2>${esc(me.name || me.username || 'Profil')}</h2>Personlig profil · Skjold Finans</div>
+      <a href="/#/innstillinger/konto">Administrer konto　↗</a></section>
+    ${group('Kom i gang',
+      `<button type="button" class="pref-row" data-web-setup>${icon('ov',19)}<b>Åpne veiviseren</b><span>Tilpass Finans</span>${icon('down',15)}</button>` +
+      field('ai','Glimt i søk','webGlimt',serviceEnabled('ai')?'on':'off',[['on','På'],['off','Av']]) +
+      field('finn','FINN-handler','webFinn',serviceEnabled('finn')?'on':'off',[['on','På'],['off','Av']]))}
+    ${group('Utseende', `<div class="pref-themes">${[['lys','Lyst'],['mork','Mørkt'],['system','Følg systemet']].map(([key,name])=>
+      `<button data-web-look="${key}" aria-pressed="${picked===key}"><i></i>${name}</button>`).join('')}</div>` +
+      field('ov','Sidemeny','nav',compactNav()?'compact':'full',[['full','Utvidet'],['compact','Kompakt']]))}
+    ${group('Bolig og deling',
+      field('home','Standardbolig','home',home?.id ?? '',[['','Ingen'],...homes.map(f=>[f.id,f.name])]) +
+      '<small>Foreslås ved nye transaksjoner. Du kan endre før lagring.</small>' +
+      `<details><summary class="pref-row">${icon('me',19)}<b>Familiemedlemmer</b><span>Per bolig</span>${icon('down',15)}</summary>
+        ${homes.map(f=>`<p><b>${esc(f.name)}</b><br>${(f.members ?? []).map(m=>esc(m.name || 'Medlem')+' · '+esc(m.roleName)).join('<br>')}</p>`).join('') || 'Ingen boliger ennå.'}</details>
+      <details><summary class="pref-row">${icon('link',19)}<b>Tilganger</b><span>Velg bolig</span>${icon('down',15)}</summary>${sharing || link('home','Administrer boliger','#/dir','')}</details>`)}
+    ${group('Bilag og import',
+      field('scan','Les kvitteringer','scan',pref('scan','auto'),[['auto','Automatisk'],['ask','Spør først']]) +
+      link('kv','Kvitteringer fra e-post','#/imp?mail','Oppsett') +
+      link('wallet','Bankimport','#/imp','Velg fil'))}
+    ${group('Varsler og personvern',
+      field('bell','Kommende trekk','due',pref('due','1'),[['-1','Av'],['0','Samme dag'],['1','Dagen før'],['3','3 dager før'],['7','En uke før']]) +
+      field('tx','Bilag til gjennomgang','review',pref('review','on'),[['on','På'],['off','Av']]) +
+      '<small>Vises under bjellen i nettleseren.</small>' +
+      link('down','Last ned mine data','/finans/api/export.json','JSON'))}
+  </div>`;
+}
+
 
 /* ===================== Modaler ===================== */
 
@@ -950,11 +1030,10 @@ function modalHtml() {
   if (!m) return '';
   const close = sheetBtn('Lukk', 'data-act="close-modal"', 'sec');
   if (m.type === 'tx') return `<div class="modal" data-modal><form data-form="tx"><div class="card-h"><h2 style="font-size:19px">Ny transaksjon</h2>${close}</div>
-    <div class="seg" style="border-radius:12px"><button type="button" data-txtype="ut" aria-pressed="${m.kind !== 'inn'}" style="flex:1;height:38px">Utgift</button><button type="button" data-txtype="inn" aria-pressed="${m.kind === 'inn'}" style="flex:1;height:38px">Inntekt</button></div>
     <label class="f">Beskrivelse<input class="inp" name="description" required placeholder="F.eks. Rema 1000" autofocus></label>
     <div style="display:flex;gap:10px"><label class="f" style="flex:1">Beløp (kr)<input class="inp hl mono" name="amount" required inputmode="decimal"></label><label class="f" style="flex:1">Dato<input class="inp" type="date" name="date" value="${today()}" required></label></div>
-    <div style="display:flex;gap:10px"><label class="f" style="flex:1">Kategori<select class="inp" name="categoryId">${opt('', 'Automatisk (regler)', '')}${catOpts(m.kind === 'inn' ? cats('income')[0]?.id : '')}</select></label><label class="f" style="flex:1">Konto<select class="inp" name="accountId">${accOpts(accs()[0]?.id, '–')}</select></label></div>
-    <div style="display:flex;gap:10px"><label class="f" style="flex:1">Bolig<select class="inp" name="folderId">${opt('', 'Ingen', '')}${(S.txFolders ?? []).map((f) => opt(f.id, f.name, '')).join('')}</select></label><label class="f" style="flex:1">Notat<input class="inp" name="note"></label></div>
+    <div style="display:flex;gap:10px"><label class="f" style="flex:1">Kategori<select class="inp" name="categoryId">${opt('', 'Automatisk (regler)', '')}${catOpts('', 'expense')}</select></label><label class="f" style="flex:1">Konto<select class="inp" name="accountId">${accOpts(accs()[0]?.id, '–')}</select></label></div>
+    <div style="display:flex;gap:10px"><label class="f" style="flex:1">Bolig<select class="inp" name="folderId">${opt('', 'Ingen', defaultHome()?.id)}${(S.txFolders ?? []).map((f) => opt(f.id, f.name, defaultHome()?.id)).join('')}</select></label><label class="f" style="flex:1">Notat<input class="inp" name="note"></label></div>
     <button class="btn pri" style="height:50px;margin-top:4px">Lagre</button></form></div>`;
   if (m.type === 'orig') return origModal(m, close);
   if (m.type === 'acc') { const a = accs().find((x) => x.id === m.id) ?? { type: 'checking' }; return `<div class="modal" data-modal><form data-form="acc"><div class="card-h"><h2 style="font-size:19px">${m.id ? 'Endre konto' : 'Ny konto'}</h2>${close}</div>
@@ -981,7 +1060,7 @@ function modalHtml() {
 
 /* ===================== Tegning og ruting ===================== */
 
-const PAGE_FN = { ov: overview, tx: transactions, ai: aiPage, filter: filterPage, kv: receipts, bud: budget, fast: recurring, konto: accounts, rap: reports, inn: settingsPage, ...MODULE_FN };
+const PAGE_FN = { ov: overview, tx: transactions, ai: aiPage, filter: filterPage, kv: receipts, bud: budget, fast: recurring, konto: accounts, rap: reports, inn: settingsPage, ...MODULE_FN, imp: importPage };
 
 /* Prompt 87 (claude-code-web-navigasjon-uten-reload.md): skallet blir stående når siden tegnes.
    Før ble hele #app byttet med innerHTML ved hvert trykk i sidemenyen (og én gang til når dataene kom): sidemenyen, toppen og
@@ -1019,6 +1098,7 @@ export function paintShell87(el, html) {
   const wrap = q(main, '.wrap'), nWrap = q(nMain, '.wrap'), head = q(wrap, 'header.head'), nHead = q(nWrap, 'header.head');
   if (!side || !nSide || !wrap || !nWrap || !head || !nHead || wrap.firstElementChild !== head || nWrap.firstElementChild !== nHead) { el.innerHTML = html; return; }
   morph87(side, nSide);
+  if (q(app, '#web-menu') && q(nApp, '#web-menu')) morph87(q(app, '#web-menu'), q(nApp, '#web-menu'));
   morph87(head, nHead);
   while (head.nextSibling) head.nextSibling.remove();
   nHead.remove();
@@ -1027,43 +1107,58 @@ export function paintShell87(el, html) {
   nApp.remove();
   el.append(tpl.content);
 }
-/** Starten av innholdsområdet (under toppen med tittel og søk), målt fra toppen av siden. */
-function contentTop87() {
-  const first = root()?.querySelector('.app > .main > .wrap > header.head')?.nextElementSibling;
-  return first ? Math.max(0, Math.round(first.getBoundingClientRect().top + window.scrollY) - 20) : 0;
-}
-
-let mailPaneEl = null, aiCtlEl = null, aiCtlTab;
+let mailImport;
 export function draw() {
   if (document.documentElement.dataset.ui === 'mobile') return; // prompt 85: mobilvisningen eier skjermen (se mobile.js draw)
   const el = root();
-  const scroll = window.scrollY;
+  let scroll = window.scrollY;
+  const wasDetail = el.querySelector('.tx-focus');
+  const wasList = el.querySelector('.desk-ledger');
   const focus = document.activeElement?.closest('[data-form] input, [data-tx-field], [data-rc-field], [data-r48f]') ? { sel: focusSel(document.activeElement), pos: document.activeElement.selectionStart } : null;
   applyTheme();
   rcpBefore52(el); // prompt 52: kvitteringspanelet beholder sin egen scroll mellom tegningene
   paintShell87(el, shell(PAGE_FN[u.page]()));
-  // E-postimporten (felles med Homelab-innstillingene) monteres i Innstillinger → Import.
-  const mp = el.querySelector('[data-mailpane]');
-  if (mp) { if (mailPaneEl) mp.replaceWith(mailPaneEl); else { mailPaneEl = mp; import('/assets/js/settings-mail.js').then((m) => m.mailPane(mp)).catch(() => { mp.innerHTML = '<div class="note">Kunne ikke laste e-postoppsettet.</div>'; }); } }
-  // Prompt 34: AI-kontroll i Innstillinger → Glimt og AI → AI (samme element mellom tegningene, så panelet ikke flimrer).
-  const ac = el.querySelector('[data-aictl-finans]');
-  if (ac) {
-    if (aiCtlEl) ac.replaceWith(aiCtlEl); else aiCtlEl = ac;
-    import('/assets/js/ai-control.js').then((m) => m.mountAiControl(aiCtlEl, { variant: 'web', scope: 'finans', theme: design() === 'lys' ? 'papir' : 'finans', admin: canSrv(), tab: aiCtlTab, onTab: (x) => { aiCtlTab = x; } }))
-      .catch(() => { S.aiLegacy = true; draw(); });
+  const panel = el.querySelector('[data-mail-import]');
+  if (!panel) mailImport = null;
+  else if (mailImport) panel.replaceWith(mailImport);
+  else {
+    mailImport = panel;
+    panel.ontoggle = async () => {
+      if (!panel.open) return;
+      panel.ontoggle = null;
+      const pane = panel.querySelector('[data-mailpane]');
+      try { await (await import('/assets/js/settings-mail.js')).mailPane(pane); }
+      catch { pane.textContent = 'Kunne ikke laste e-postoppsettet.'; }
+    };
   }
-  // Prompt 48: Innstillinger → Glimt og AI → AI → Kvitteringer (Mac-OCR og stegene i kjeden).
-  const r48 = el.querySelector('[data-r48-mount]');
-  if (r48) import('/assets/js/receipts-settings.js').then((m) => m.mountReceipts48(r48)).catch(() => { r48.innerHTML = '<div class="note">Kunne ikke laste kvitteringsoppsettet.</div>'; });
+  if (panel && location.hash === '#/imp?mail' && !mailImport.open && mailImport.ontoggle) {
+    mailImport.open = true;
+    requestAnimationFrame(() => mailImport?.scrollIntoView({ block: 'center' }));
+  }
   if (u.page === 'dir') afterB42(el);
-  if (u.page === 'tx') moreTx(el);
+  if (u.page === 'tx') {
+    if (el.querySelector('.tx-focus')) {
+      if (!wasDetail) {
+        txScroll = wasList ? scroll : 0;
+        scroll = 0;
+        el.querySelector('.tx-back')?.focus({preventScroll:true});
+      }
+    } else {
+      moreTx(el);
+      if (wasDetail) scroll = txScroll;
+    }
+  }
   window.scrollTo(0, scroll);
   rcpAfter52(el); rcpGone52(); // prompt 52
   window.fhLoaded?.(); // fjerner lasteskjermen fra index.html (loader.js)
   if (focus?.sel) { const f = el.querySelector(focus.sel); if (f) { f.focus(); try { f.setSelectionRange(focus.pos, focus.pos); } catch {} } }
   if (u.hlFocus && el.querySelector('.rc-hlr.hit,[data-hl-first]')) { u.hlFocus = false; requestAnimationFrame(() => hlFocus(el)); }
 }
-const focusSel = (e) => (e.name ? `[data-form] input[name="${e.name}"]` : e.dataset.txField ? `[data-tx-field="${e.dataset.txField}"]` : e.dataset.rcField ? `[data-rc-field="${e.dataset.rcField}"]` : e.dataset.r48f ? `[data-r48f="${e.dataset.r48f}"]${e.dataset.i != null ? `[data-i="${e.dataset.i}"]` : ''}` : null);
+function focusSel(e) {
+  const form = e.closest('[data-form]');
+  if (e.name && form) return `[data-form="${CSS.escape(form.dataset.form)}"] input[name="${CSS.escape(e.name)}"]`;
+  return e.dataset.txField ? `[data-tx-field="${e.dataset.txField}"]` : e.dataset.rcField ? `[data-rc-field="${e.dataset.rcField}"]` : e.dataset.r48f ? `[data-r48f="${e.dataset.r48f}"]${e.dataset.i != null ? `[data-i="${e.dataset.i}"]` : ''}` : null;
+}
 
 const loadTxFolders = async () => { S.txFolders = await api('/folders').catch(() => []); };
 const loadAiPage = async () => { [S.aiHist, S.aiSugg] = await Promise.all([api('/search/history').catch(() => []), api('/search/suggestions').then(suggList).catch(() => [])]); };
@@ -1076,17 +1171,11 @@ async function loadLayout() {
 const loadFb = async () => { S.fb = await api('/faste-betalinger'); }; // Faste betalinger: filtrene og trekkdagene (Oslo-dato) fra serveren
 const LOADERS = { ov: [loadSummary], tx: [loadTx, loadTxFolders], ai: [loadAiPage, loadTasks], filter: [loadFilter], kv: [loadReceipts], bud: [loadSummary], fast: [loadRecurring, loadFb], konto: [], rap: [loadReport], inn: [], ...MODULE_LOADERS };
 // ISO2: alle roller har hele FinansHub (eget regnskap per bruker).
-const allowed = () => true;
+const allowed = serviceEnabled;
 export async function load(page = u.page) {
-  try { await Promise.all([loadLayout(), ...LOADERS[page].map((f) => f())]); } catch (e) { toast(e.message); }
-  if (page === 'inn' && u.setTab === 'mobil') S.tokens = await api('/tokens').catch(() => []);
-  if (page === 'inn' && u.setTab === 'data') await loadBackup().catch((e) => toast(e.message));
-  if (page === 'inn' && u.setTab === 'data' && canSrv()) await loadReceiptMigration();
-  if (page === 'inn' && u.setTab === 'aks') await loadStocksSettings().catch((e) => toast(e.message));
-  if (page === 'inn' && (u.setTab === 'imp' || u.setTab === 'bank')) await Promise.all([loadImpTpl(), loadHomeRules()]);
-  if (page === 'inn' && u.setTab === 'bol') await loadBolSettings().catch((e) => toast(e.message));
-  if (page === 'inn' && u.setTab === 'cat' && canSrv()) await loadCatMigration();
+  try { await Promise.all([loadLayout(), !S.summary && !LOADERS[page].includes(loadSummary) && loadSummary().catch(() => {}), !S.txFolders && !['tx', 'dir'].includes(page) && loadTxFolders(), ...LOADERS[page].map((f) => f())]); } catch (e) { toast(e.message); }
   render();
+  if (page === u.page) revealSearch(page);
   schedulePoll();
 }
 let pollT;
@@ -1106,42 +1195,35 @@ function takeJump() {
 }
 let scrollMem = null; // lages først når desktop-visningen er i bruk
 export function route() {
-  if (takeJump()) { u.setTab = 'look'; if (!location.hash.startsWith('#/inn')) { location.replace('#/inn'); } }
+  if (takeJump() && !location.hash.startsWith('#/inn')) location.replace('#/inn');
   let p = location.hash.replace(/^#\/?/, '').split('?')[0].split('/')[0];
   // Prompt 30: #/kv?rc=<id>&hl=tomat eller #/tx?tx=<id>&hl=tomat åpner med markering av søkeordet i kvitteringen.
   const hq = new URLSearchParams(location.hash.split('?')[1] ?? '');
   if (hq.get('hl')) { u.hl = hq.get('hl'); u.hlOff = false; u.hlFocus = true; if (hq.get('rc')) { u.selRc = hq.get('rc'); u.hlRc = hq.get('rc'); } if (hq.get('tx')) u.sel = +hq.get('tx'); }
   // Matplan er en Homelab-fane; gamle lenker til FinansHub-siden sendes dit.
+  if (p === 'bud') { location.replace('#/ov'); return; }
   if (p === 'mat') { location.replace('/#/matplan'); return; }
-  // Gamle lenker til Import-siden åpner Innstillinger → Import (O3: Import har ett hjem).
-  if (p === 'imp' || p === 'import') { u.setTab = 'imp'; location.replace('#/inn/imp'); return; }
+  if (p === 'import' || /^#\/inn\/(imp|bank)(?:[?\/]|$)/.test(location.hash)) { location.replace('#/imp'); return; }
   // Fase 6: gamle adresser til sider som er slått sammen, sendes til den nye plassen (dyplenker virker som før).
   const seg = location.hash.replace(/^#\/?/, '').split('?')[0].split('/');
-  const OLD = { sub: '#/fast/abonnementer', abonnement: '#/fast/abonnementer', abonnementer: '#/fast/abonnementer', faste: '#/fast/faste', aks: '#/konto/aksjer', aksjer: '#/konto/aksjer', planlegging: '#/plan', kategorier: '#/inn/cat' };
+  const OLD = { sub: '#/fast/abonnementer', abonnement: '#/fast/abonnementer', abonnementer: '#/fast/abonnementer', faste: '#/fast/abonnementer', trekk: '#/fast/abonnementer', aks: '#/konto/aksjer', aksjer: '#/konto/aksjer', planlegging: '#/plan', kategorier: '#/inn/cat' };
   if (OLD[p]) { location.replace(OLD[p]); return; }
   if (p === 'fast') {
-    const f = FB_FILTERS.find(([k]) => k === seg[1]);
-    if (!f) { location.replace(`#/fast/${fbLast()}`); return; }
-    lsSet('fh_fb_filter', f[0]);
-    p = f[1];
+    if (seg[1] !== 'abonnementer') { location.replace('#/fast/abonnementer'); return; }
+    p = 'sub';
   }
   if (p === 'konto' && seg[1] === 'aksjer') p = 'aks';
-  if (p === 'inn' && SET_TABS.some(([k]) => k === seg[1])) u.setTab = seg[1];
   const next = PAGE_FN[p] && allowed(p) ? p : 'ov';
   const entered = next !== u.page;
-  if (entered) { u.page = next; u.msg = {}; u.bolScopeOff = false; }
+  if (entered && u.page === 'tx') { txRequest?.abort(); u.sel = null; }
+
+  if (entered) { u.forceGlimt = false; u.searchDraft = u.searchChoice = null; u.page = next; u.msg = {}; u.bolScopeOff = false; }
   if (next === 'filter' && (entered || location.hash.includes('?'))) enterFilter();
   if (next !== 'inn') { try { sessionStorage.removeItem('fh_jump'); } catch {} } // hoppet gjelder bare rett etter byttet
-  const y87 = window.scrollY;
   draw();
-  // Prompt 23: tilbake (popstate/hash) gir samme scrollposisjon som før.
-  // Prompt 87: en ny side i FinansHub (Oversikt → Boliger) hopper ikke til toppen av hele siden – innholdet starter øverst i
-  // innholdsområdet (min(nåværende, høyden på toppen)), og sidemenyen står der den er.
-  // En kort side (eller en som ennå laster) får plass til å stå på samme sted, så toppen ikke hopper inn igjen.
-  const wrap87 = root()?.querySelector('.app > .main > .wrap'), top87 = Math.min(y87, contentTop87());
-  if (wrap87) wrap87.style.minHeight = entered && top87 > 0 ? `calc(100vh + ${top87}px)` : entered ? '' : wrap87.style.minHeight;
-  (scrollMem ??= scrollMemory()).enter(next, { top: top87 });
-  if (entered && next === 'ai') document.querySelector('[data-ai-page-input]')?.focus();
+  // Nye faner starter øverst. Nettleserens tilbakeknapp gjenoppretter forrige posisjon.
+  (scrollMem ??= scrollMemory()).enter(next);
+  if (entered && next === 'ai') document.querySelector('[data-ai-page-input]')?.focus({ preventScroll: true });
   load();
 }
 
@@ -1153,6 +1235,7 @@ const patchRc = busyWrap(async (id, body) => { const r = await api(`/receipts/${
 const saveSet = busyWrap(async (body) => { S.boot.settings = await api('/settings', { method: 'PUT', json: body }); render(); });
 
 async function uploadFiles(files) {
+  if (files.length && pref('scan', 'auto') === 'ask' && !confirm('Laste opp og lese de valgte kvitteringene?')) return;
   // Prompt 48: bilder leses av kjeden på serveren mens vi venter (Mac-OCR → Tesseract → Gemini), så skjemaet åpnes ferdig utfylt.
   let i = 0;
   for (const f of files) {
@@ -1185,7 +1268,32 @@ function paintAiJob() {
   box.querySelector('[data-ai-job-text]').textContent = tmp.querySelector('[data-ai-job-text]').textContent;
   box.querySelector('[data-ai-job-bar]').setAttribute('style', tmp.querySelector('[data-ai-job-bar]').getAttribute('style'));
 }
+// Bestem søkemåte lokalt. Et enkelt navn eller beløp trenger ikke en Glimt-forespørsel.
+function useGlimt(text) {
+  if (!serviceEnabled('ai')) return false;
+  const q = text.trim().toLocaleLowerCase('nb-NO').replace(/\s+/g, ' ');
+  if (!q) return false;
+  if (u.forceGlimt) return true;
+  if (u.searchChoice?.query === text) return u.searchChoice.ai;
+  return isStandardQ(q) || q.endsWith('?')
+    || /^(hva|hvor|når|hvem|hvordan|hvorfor|hvilke[ntr]?|har (jeg|vi)|kan du|er det|sammenlign|oppsummer|summer|forklar|analyser|regn ut|vis meg|finn alle) /.test(q)
+    || /(?:^| )(brukt|brukte|betalte|kjøpte|handlet|koster) (jeg|vi) /.test(q)
+    || /(?:^| )(i fjor|i år|denne måneden|forrige måned|siste [0-9]+ (dager|måneder)|over [0-9]+ kr|under [0-9]+ kr)$/.test(q);
+}
+
+function previewSearch(form, value) {
+  u.searchDraft = value;
+  const ai = useGlimt(value);
+  form.classList.toggle('ai', ai);
+  const button = form.querySelector('.ai-tog');
+  if (!button) return;
+  button.setAttribute('aria-pressed', String(ai));
+  button.title = ai ? 'Bytt til vanlig søk' : 'Spør Glimt';
+}
+
 async function askAi(text, force = false) {
+  if (!serviceEnabled('ai')) return;
+  u.forceGlimt = false; u.searchDraft = u.searchChoice = null;
   const qText = String(text ?? '').trim();
   const run = ++aiRun;
   u.aiDraft = qText;
@@ -1291,18 +1399,215 @@ async function openOrig(id, view) {
 const bankText = (b) => [`Dato: ${b.bookingDate ?? ''}`, b.valueDate ? `Rentedato: ${b.valueDate}` : null, `Forklaring: ${b.description ?? ''}`, `${b.amount < 0 ? 'Ut' : 'Inn'}: ${n2(Math.abs(b.amount))} kr`,
   b.account ? `Konto: ${b.account}${b.bank ? ' (' + b.bank + ')' : ''}` : null, b.archiveReference ? `Arkivref.: ${b.archiveReference}` : null].filter(Boolean).join('\n');
 
+const gripHint = below => below ? 'Dra opp eller klikk for å flytte opp' : 'Dra ned eller klikk for å flytte ned';
+function bindRecentGrip(el) {
+  let motion, pointer, frame;
+
+  // Mål begge oppsett én gang. Pekeren styrer samme tidslinje i begge retninger.
+  function start(grip) {
+    cancelAnimationFrame(frame);
+    if (motion?.grip === grip) return;
+    if (motion) stop();
+    const columns = grip.closest('.fh-columns');
+    const cards = [...columns.querySelectorAll('.fh-upcoming,.fh-review,.fh-flow,.fh-recent')];
+    const below = columns.classList.contains('recent-below');
+    function measure(lowered) {
+      columns.classList.toggle('recent-below', lowered);
+      const box = columns.getBoundingClientRect();
+      return [box,...cards.map(card => card.getBoundingClientRect())];
+    }
+    const up = measure(false), down = measure(true);
+    columns.classList.toggle('recent-below', below);
+    columns.classList.add('recent-moving');
+    const animations = [columns,...cards].map((node,i) => {
+      const keys = [up,down].map(rects => {
+        const r = rects[i], height = r.height + 'px';
+        if (!i) return { height };
+        return { height, width:r.width + 'px', transform:`translate3d(${r.left-rects[0].left}px,${r.top-rects[0].top}px,0)` };
+      });
+      const animation = node.animate(keys, { duration:1000, fill:'both' });
+      animation.pause();
+      return animation;
+    });
+    motion = { grip, columns, animations, travel:Math.max(1,down.at(-1).top-up.at(-1).top) };
+    seek(Number(below));
+  }
+  function seek(value) {
+    motion.progress = Math.max(0,Math.min(1,value));
+    for (const animation of motion.animations) animation.currentTime = motion.progress * 1000;
+  }
+  function stop() {
+    cancelAnimationFrame(frame);
+    if (!motion) return;
+    motion.grip.classList.remove('grabbing');
+    motion.columns.classList.remove('recent-moving');
+    motion.animations.forEach(animation => animation.cancel());
+    pointer = motion = null;
+  }
+  function settle(below) {
+    const { grip, columns, progress } = motion;
+    pointer = null;
+    grip.classList.remove('grabbing');
+    columns.classList.toggle('recent-below', below);
+    grip.setAttribute('aria-pressed', String(below));
+    grip.dataset.hint = gripHint(below);
+    lsSet(prefKey('recent-position'), below ? 'below' : 'side');
+    if (progress === Number(below) || matchMedia('(prefers-reduced-motion: reduce)').matches) return stop();
+    const begin = performance.now();
+    function tick(now) {
+      const t = Math.max(0, (now - begin) / 220);
+      if (t >= 1 || !grip.isConnected) return stop();
+      seek(Number(below) + (progress - Number(below)) * (1-t)**3);
+      frame = requestAnimationFrame(tick);
+    }
+    frame = requestAnimationFrame(tick);
+  }
+  window.addEventListener('resize', stop);
+  el.addEventListener('pointerdown', e => {
+    const grip = e.target.closest('.recent-grip');
+    if (!grip || !e.isPrimary || e.button !== 0) return;
+    grip.setPointerCapture(e.pointerId);
+    start(grip);
+    pointer = { id:e.pointerId, y:e.clientY, progress:motion.progress, below:grip.getAttribute('aria-pressed') === 'true' };
+  });
+  el.addEventListener('pointermove', e => {
+    if (pointer?.id !== e.pointerId) return;
+    const delta = e.clientY - pointer.y;
+    if (!pointer.moved && Math.abs(delta) < 5) return;
+    pointer.moved = true;
+    motion.grip.classList.add('grabbing');
+    seek(pointer.progress + delta / motion.travel);
+  });
+  function finish(e) {
+    if (pointer?.id !== e.pointerId) return;
+    const { below, moved, y } = pointer;
+    const delta = e.clientY - y;
+    if (e.type !== 'pointerup') return settle(below);
+    settle(!moved ? !below : Math.abs(delta) > 32 ? delta > 0 : below);
+  }
+  for (const type of ['pointerup','pointercancel','lostpointercapture']) el.addEventListener(type, finish);
+  el.addEventListener('click', e => {
+    const grip = e.target.closest('.recent-grip');
+    if (!grip || e.detail !== 0 || pointer) return;
+    start(grip);
+    settle(grip.getAttribute('aria-pressed') !== 'true');
+  });
+}
+
+// Vis utenfor den rullbare sidemenyen, slik at teksten ikke klippes.
+function bindHints(el) {
+  const hint = document.createElement('div');
+  hint.className = 'finance-hint';
+  hint.setAttribute('aria-hidden', 'true'); // kontrollene har allerede tilgjengelige navn
+  hint.hidden = true;
+  document.body.append(hint);
+  const selector = '.side .nav a[aria-label], .head button[aria-label], .head .me, [data-hint]';
+  let active, timer;
+  function hide() {
+    clearTimeout(timer);
+    active = null;
+    hint.hidden = true;
+  }
+  function show(control) {
+    if (control === active) return;
+    hide();
+    if (!control) return;
+    active = control;
+    timer = setTimeout(() => {
+      if (!control.isConnected) return hide();
+      hint.textContent = control.dataset.hint || control.getAttribute('aria-label');
+      hint.hidden = false;
+      const r = control.getBoundingClientRect();
+      const side = control.closest('.side');
+      const x = side ? side.getBoundingClientRect().right + 8 : r.left + (r.width - hint.offsetWidth) / 2;
+      const y = side ? r.top + (r.height - hint.offsetHeight) / 2 : r.bottom + 8;
+      hint.style.left = Math.max(8, Math.min(x, innerWidth - hint.offsetWidth - 8)) + 'px';
+      hint.style.top = Math.max(8, Math.min(y, innerHeight - hint.offsetHeight - 8)) + 'px';
+    }, 240);
+  }
+  el.addEventListener('pointerover', e => {
+    if (!e.buttons && e.pointerType !== 'touch') show(e.target.closest(selector));
+  });
+  el.addEventListener('pointerout', e => {
+    if (active && !active.contains(e.relatedTarget)) hide();
+  });
+  el.addEventListener('focusin', e => {
+    if (e.target.matches(':focus-visible')) show(e.target.closest(selector));
+  });
+  el.addEventListener('focusout', hide);
+  el.addEventListener('pointerdown', hide);
+  window.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
+  window.addEventListener('scroll', hide, true);
+  for (const event of ['resize', 'hashchange', 'blur']) window.addEventListener(event, hide);
+}
+
+function clearGlimt() {
+  Object.assign(u,{aiMode:false, ai:null, aiDraft:'', forceGlimt:false, searchChoice:null, searchDraft:null});
+}
+
+function startSetup() {
+  openSetup(async () => {
+    if (!serviceEnabled('ai')) clearGlimt();
+    S.summary = null;
+    u.month = undefined;
+    await loadBoot();
+    await loadTxFolders();
+    if (u.page !== 'ov') location.hash = '#/ov';
+    else await load('ov');
+  });
+}
+
 export function bind() {
+  if (setupNeeded()) queueMicrotask(startSetup);
+  root().addEventListener('click', e => {
+    if (e.target.closest('[data-web-setup]')) startSetup();
+  });
+  bindHints(root());
+  bindRecentGrip(root());
+  bindHomeSwitch(root());
+  bindAgreements(root());
   bindSearchFields(); bindSuggest();
+  bindQuickSearch(async (item, query) => {
+    if (u.ai?.busy) await cancelAi();
+    Object.assign(u, {ai:null, aiMode:false, forceGlimt:false, searchDraft:null, searchChoice:null,
+      q:query, cat:'', acc:'', sel:item.receiptId ? null : item.id, hl:null});
+    const page = item.receiptId ? 'kv' : 'tx';
+    if (item.receiptId) u.selRc = item.receiptId;
+    if (page !== u.page) location.hash = '#/' + page;
+    else await load(page);
+  });
+  root().addEventListener('click', e => e.target.closest('#web-menu a')?.closest('#web-menu').hidePopover());
   const el = root();
+  el.addEventListener('input', e => {
+    if (e.target.matches('[data-form="txsearch"] input[name=q]')) {
+      return liveTxSearch(e.target).catch(error => toast(error.message));
+    }
+    if (!e.target.matches('[data-form="gsearch"] input[name=q]')) return;
+    if (!e.target.value.trim()) u.forceGlimt = false;
+    u.searchChoice = null;
+    previewSearch(e.target.form, e.target.value);
+  });
   // ✕ i søkefeltet: tøm søket og vis alle transaksjoner igjen (prompt 27). Fokus beholdes.
   el.addEventListener('sf:clear', async (e) => {
     const f = e.target.closest('[data-form="gsearch"],[data-form="txsearch"]');
     if (!f) return;
-    if (u.aiMode && f.dataset.form === 'gsearch') { u.aiDraft = ''; return; }
+    if (f.dataset.form === 'gsearch') {
+      u.forceGlimt = false; u.searchDraft = u.searchChoice = null;
+      if (u.aiMode) {
+        if (u.ai?.busy) await cancelAi();
+        u.aiMode = false;
+        u.aiDraft = '';
+        u.ai = null;
+        render();
+        el.querySelector('[data-form="gsearch"] input[name=q]')?.focus();
+      }
+      return;
+    }
     if (!u.q) return;
     u.q = ''; u.sel = null;
     if (u.page === 'tx') { await loadTx(); render(); el.querySelector(`[data-form="${f.dataset.form}"] input[name=q]`)?.focus(); }
   });
+  bindCalendarHold(el);
   bindModules(el);
   bindFilter(el, { askAi: (q) => { u.aiMode = true; return askAi(q); }, report: (p) => startTask('report', p) });
   bindGj42(el);
@@ -1356,12 +1661,19 @@ export function bind() {
     if ((x = d('[data-olm]'))) return ollamaAction(x);
     if ((x = d('[data-mode]'))) { u.mode = x.dataset.mode; return render(); }
     if ((x = d('[data-rap]'))) { u.rap = x.dataset.rap; await loadReport(); return render(); }
+    if (d('.fh-calendar')) return openMonthPicker(u.month || S.summary?.month || today().slice(0,7), selectMonth);
+    if ((x = d('[data-home-period]'))) { u.month = x.dataset.homePeriod; return load(); }
     if ((x = d('[data-month]'))) { u.month = shiftMonth(u.month, (u.page === 'rap' && u.rap === 'year' ? 12 : 1) * +x.dataset.month); return load(); }
     if ((x = d('[data-cat]'))) { u.cat = x.dataset.cat; await loadTx(); return render(); }
     if ((x = d('[data-rc-cat]'))) return patchRc(u.selRc, { categoryId: +x.dataset.rcCat });
     if ((x = d('[data-test-engine]'))) { const k = x.dataset.testEngine; u.msg.ai = 'Tester …'; render(); const r = await api('/ai/test', { method: 'POST', json: { provider: k } }).catch((e) => ({ ok: false, message: e.message })); u.msg.aiOk = r.ok; u.msg.ai = r.message; return render(); }
-    if ((x = d('[data-settab]'))) { u.setTab = x.dataset.settab; u.msg = {}; history.replaceState(null, '', `#/inn/${u.setTab}`); // adressen viser fanen (dyplenke)
-      if (u.setTab === 'ai') loadAi().then(render); return load(); }
+    if (d('#finance-alerts a')) d('#finance-alerts').hidePopover();
+    if ((x = d('[data-web-look]'))) {
+      webTheme = x.dataset.webLook;
+      lsSet('fh_web_theme', webTheme);
+      applyTheme();
+      return render();
+    }
     if ((x = d('[data-theme-pick]'))) { settHomelabTema({ design: x.dataset.themePick }); if (S.layout) { S.layout.hlTheme = x.dataset.themePick === 'glod' ? 'cur' : '2c'; if (x.dataset.themePick !== 'glod') S.layout.web_theme = x.dataset.themePick === 'mork' ? 'dark' : 'light'; } try { sessionStorage.setItem('fh_jump', '1'); } catch {} applyTheme(); return render(); }
     if ((x = d('[data-provider]'))) return saveSet({ provider: x.dataset.provider });
     if (d('[data-save-logo-key]')) {
@@ -1376,8 +1688,7 @@ export function bind() {
       return;
     }
     if ((x = d('[data-tog]'))) return saveSet({ [x.dataset.tog]: !S.boot.settings[x.dataset.tog] });
-    if ((x = d('[data-txtype]'))) { u.add.kind = x.dataset.txtype; return render(); }
-    if ((x = d('[data-rec-toggle]'))) { const r = S.recurring.find((y) => y.id === +x.dataset.recToggle); await api(`/recurring/${r.id}`, { method: 'PATCH', json: { active: !r.active } }); await loadRecurring(); return render(); }
+    if ((x = d('[data-rec-toggle]'))) { const r = S.recurring.find((y) => y.id === +x.dataset.recToggle); await api(`/recurring/${r.id}`, { method: 'PATCH', json: { active: !r.active } }); await Promise.all([loadRecurring(), loadFb()]); return render(); }
     if ((x = d('[data-edit-rec]'))) { u.add = { type: 'rec', id: +x.dataset.editRec }; return render(); }
     if ((x = d('[data-edit-acc]'))) { u.add = { type: 'acc', id: +x.dataset.editAcc }; return render(); }
     if ((x = d('[data-edit-goal]'))) { u.add = { type: 'goal', id: +x.dataset.editGoal }; return render(); }
@@ -1388,7 +1699,6 @@ export function bind() {
     if ((x = d('[data-navcfg-move]'))) { const [p, dir] = x.dataset.navcfgMove.split(':'); return moveNav(p, +dir); }
     if ((x = d('[data-navcfg-reset]'))) return saveNavLabel(x.dataset.navcfgReset, '');
     if ((x = d('[data-navcfg-tog]'))) { const p = x.dataset.navcfgTog, { order, hidden } = navCfg(); return saveNavCfg(order, hidden.includes(p) ? hidden.filter((y) => y !== p) : [...hidden, p]); }
-    if ((x = d('[data-txkind]'))) { const tx = S.tx?.items.find((y) => y.id === u.sel); if (tx && tx.type !== x.dataset.txkind) return patchTx(tx.id, { type: x.dataset.txkind }); return; }
     if ((x = d('[data-orig]'))) return openOrig(u.sel, x.dataset.orig);
     if ((x = d('[data-orig-view]'))) { u.add.view = x.dataset.origView; return render(); }
     if ((x = d('[data-ai-q]'))) { u.aiMode = true; return askAi(x.dataset.aiQ); }
@@ -1399,7 +1709,7 @@ export function bind() {
     const R = S.receipts?.find((y) => y.id === u.selRc);
     switch (act) {
       case 'add-tx': u.add = { type: 'tx', kind: 'ut' }; if (u.page !== 'tx') location.hash = '#/tx'; return render();
-      case 'goto-import': u.setTab = 'imp'; location.hash = '#/inn/imp'; return u.page === 'inn' && render(); // O3: Import bor i Innstillinger → Import
+      case 'goto-import': location.hash = '#/imp'; return;
       case 'close-modal': u.add = null; return render();
       case 'close-sel': u.sel = null; return render();
       case 'hl-clear': u.hlOff = true; return render();
@@ -1430,12 +1740,12 @@ export function bind() {
       case 'rc-manual': await api(`/receipts/${R.id}`, { method: 'PATCH', json: { merchant: R.merchant ?? '' } }); S.receipts = S.receipts.map((y) => (y.id === R.id ? { ...y, status: 'needs_review', error: 'Fylles ut manuelt.' } : y)); return render();
       case 'rc-delete': if (!confirm('Slette kvitteringen og bildet? Transaksjonen beholdes.')) return; await api(`/receipts/${R.id}`, { method: 'DELETE' }); u.selRc = null; return refreshAll();
       case 'add-rec': u.add = { type: 'rec' }; return render();
-      case 'detect-rec': { const r = await api('/recurring/detect', { method: 'POST' }); u.msg.rec = r.added ? `Fant ${r.added} nye faste trekk.` : 'Fant ingen nye faste trekk.'; await loadRecurring(); return render(); }
+      case 'detect-rec': { const r = await api('/recurring/detect', { method: 'POST' }); u.msg.rec = r.added ? `Fant ${r.added} nye faste trekk.` : 'Fant ingen nye faste trekk.'; await Promise.all([loadRecurring(), loadFb()]); return render(); }
       case 'add-acc': u.add = { type: 'acc' }; return render();
       case 'add-goal': u.add = { type: 'goal' }; return render();
       case 'del-acc': if (!confirm('Slette kontoen? Transaksjonene beholdes uten konto.')) return; await api(`/accounts/${u.add.id}`, { method: 'DELETE' }); u.add = null; return refreshAll();
       case 'del-goal': await api(`/goals/${u.add.id}`, { method: 'DELETE' }); u.add = null; return refreshAll();
-      case 'del-rec': await api(`/recurring/${u.add.id}`, { method: 'DELETE' }); u.add = null; await loadRecurring(); return render();
+      case 'del-rec': await api(`/recurring/${u.add.id}`, { method: 'DELETE' }); u.add = null; await Promise.all([loadRecurring(), loadFb()]); return render();
       case 'add-cat': await api('/categories', { method: 'POST', json: { name: `Ny kategori ${cats().length + 1}`, color: '#8FD3FF' } }); await loadBoot(); return render();
       case 'add-rule': { const c = cats('expense')[0]; await api('/rules', { method: 'POST', json: { pattern: 'BUTIKK*', categoryId: c.id } }); await loadBoot(); return render(); }
       case 'apply-rules': { const r = await api('/rules/apply', { method: 'POST' }); u.msg.rules = `${r.updated} transaksjoner fikk kategori.`; return render(); }
@@ -1454,7 +1764,8 @@ export function bind() {
       case 'wipe': u.add = { type: 'wipe' }; return render();
       case 'print': return window.print();
       case 'nav-showall': return saveNavCfg(navCfg().order, []);
-      case 'compact-nav': return saveLayout({ compactNav: !compactNav() });
+      case 'compact-nav':
+        return saveLayout({ compactNav: !compactNav() });
       case 'nav-reset': await saveNavCfg([...(S.boot.navDefault ?? NAV_DEFAULT)], navCfg().hidden); toast('Standard rekkefølge er satt'); return;
       case 'ai-hist-clear': S.aiHist = await api('/search/history', { method: 'DELETE' }); return render();
       case 'orig-zoom': u.origZoom = !u.origZoom; return render();
@@ -1473,14 +1784,23 @@ export function bind() {
         return;
       }
       case 'ai-toggle': {
-        u.aiMode = !u.aiMode;
+        const form = d('[data-form="gsearch"]');
+        const input = form?.querySelector('input[name=q]');
+        if (input?.value.trim()) {
+          u.forceGlimt = false;
+          u.searchChoice = {query:input.value, ai:!form.classList.contains('ai')};
+          previewSearch(form, input.value);
+          input.focus();
+          return;
+        }
+        u.forceGlimt = false; u.searchDraft = u.searchChoice = null;
+        u.forceGlimt = u.aiMode = !form.classList.contains('ai');
         if (u.aiMode && !u.ai) { u.ai = { q: '', suggestions: [] }; render(); u.ai.suggestions = await api('/search/suggestions').then(suggList).catch(() => []); }
         if (!u.aiMode) u.ai = null;
         render(); document.querySelector('.search input')?.focus(); return;
       }
-      case 'ai-close': if (u.ai?.busy) await cancelAi(); u.ai = null; u.aiMode = false; return render();
+      case 'ai-close': u.forceGlimt = false; if (u.ai?.busy) await cancelAi(); u.ai = null; u.aiMode = false; return render();
       case 'ai-cancel': return cancelAi();
-      case 'open-ai-set': u.setTab = 'ai'; u.msg = {}; if (location.hash === '#/inn') { loadAi().then(render); return load(); } location.hash = '#/inn'; return;
       case 'scope-off': u.bolScopeOff = true; return render();
       case 'ai-force': return askAi(u.ai?.q, true);
     }
@@ -1492,6 +1812,17 @@ export function bind() {
   el.addEventListener('mouseleave', (e) => { if (e.target.matches?.('[data-chart]')) { u.hov = null; redrawChart(); } }, true);
 
   el.addEventListener('change', busyWrap(async (e) => {
+    if (e.target.matches('[data-pref]')) {
+      const key = e.target.dataset.pref, value = e.target.value;
+      if (key === 'webGlimt' || key === 'webFinn') {
+        if (key === 'webGlimt' && value === 'off') clearGlimt();
+        return saveSet({[key]:value === 'on'});
+      }
+      if (key === 'nav') return saveLayout({ compactNav: value === 'compact' });
+      lsSet(prefKey(key), value);
+      if (pref(key) !== value) toast('Kunne ikke lagre valget i nettleseren.');
+      return render();
+    }
     const t = e.target;
     if (t.matches('[data-navcfg-name]')) return saveNavLabel(t.dataset.navcfgName, t.value);
     if (t.matches('[data-upload]')) return uploadFiles([...t.files]);
@@ -1505,7 +1836,7 @@ export function bind() {
     }
     if (t.matches('[data-csv]')) {
       const form = t.closest('form');
-      const fd = new FormData(form); fd.set('profile', S.boot.settings.csvProfile);
+      const fd = new FormData(form);
       if (!fd.get('accountId')) { u.msg.csv = 'Velg kontoen filen hører til først.'; u.msg.csvOk = false; t.value = ''; return render(); }
       try { const r = await api('/import/csv', { method: 'POST', body: fd }); u.msg.csv = `${r.added} nye transaksjoner importert · ${r.duplicates} duplikater hoppet over${r.skipped ? ` · ${r.skipped} rader kunne ikke leses` : ''}`; u.msg.csvOk = true; }
       catch (err) { u.msg.csv = err.message; u.msg.csvOk = false; }
@@ -1550,21 +1881,30 @@ export function bind() {
     const v = Object.fromEntries(new FormData(f));
     switch (f.dataset.form) {
       case 'aipage': u.aiPageDraft = ''; if (!String(v.aiq ?? '').trim()) return; return askAi(v.aiq);
-      case 'gsearch': if (u.page === 'dir' && bolScope()) return bolSearch(v.q, !!u.aiMode);
-        if (u.aiMode) return askAi(v.q);
-        // Prompt 40: standardspørsmål («abonnementer», «faste trekk» …) gir Glimt-kort også uten ✦ Glimt slått på.
-        if (isStandardQ(v.q)) { u.q = ''; return askAi(v.q); }
-      // fallthrough
-      case 'txsearch': u.q = v.q; u.sel = null; u.hl = null; u.hlOff = false; if (u.page !== 'tx') { location.hash = '#/tx'; return; } await loadTx(); return render();
+      case 'gsearch': {
+        const ai = useGlimt(v.q);
+        u.forceGlimt = false; u.searchDraft = u.searchChoice = null;
+        if (u.page === 'dir' && bolScope()) return bolSearch(v.q, ai);
+        u.aiMode = ai;
+        if (ai) return askAi(v.q);
+        u.cat = u.acc = '';
+      }
+      // Vanlig toppsøk og søk i listen deler samme transaksjonsfilter.
+      case 'txsearch':
+        if (u.ai?.busy) await cancelAi();
+        u.ai = null;
+        u.aiMode = false;
+        u.forceGlimt = false; u.searchDraft = u.searchChoice = null;
+        u.q = v.q.trim(); u.sel = null; u.hl = null; u.hlOff = false; if (u.page !== 'tx') { location.hash = '#/tx'; return; } if (await loadTx()) { render(); revealSearch('tx'); } return;
       case 'tx': {
         const amt = Math.abs(parseAmount(v.amount) ?? NaN);
         if (!Number.isFinite(amt)) return toast('Ugyldig beløp');
-        await api('/transactions', { method: 'POST', json: { ...v, type: u.add.kind === 'inn' ? 'income' : 'expense', amount: amt, categoryId: +v.categoryId || null, accountId: +v.accountId || null, folderId: +v.folderId || null } });
+        await api('/transactions', { method: 'POST', json: { ...v, type: 'expense', amount: amt, categoryId: +v.categoryId || null, accountId: +v.accountId || null, folderId: +v.folderId || null } });
         u.add = null; toast('Transaksjon lagret'); return refreshAll();
       }
       case 'acc': await api(u.add.id ? `/accounts/${u.add.id}` : '/accounts', { method: u.add.id ? 'PATCH' : 'POST', json: { ...v, openingBalance: parseAmount(v.openingBalance) ?? 0 } }); u.add = null; return refreshAll();
       case 'goal': await api(u.add.id ? `/goals/${u.add.id}` : '/goals', { method: u.add.id ? 'PATCH' : 'POST', json: { ...v, saved: parseAmount(v.saved) ?? 0, target: parseAmount(v.target) } }); u.add = null; return refreshAll();
-      case 'rec': await api(u.add.id ? `/recurring/${u.add.id}` : '/recurring', { method: u.add.id ? 'PATCH' : 'POST', json: { ...v, amount: parseAmount(v.amount), categoryId: +v.categoryId || null, accountId: +v.accountId || null } }); u.add = null; await loadRecurring(); return render();
+      case 'rec': await api(u.add.id ? `/recurring/${u.add.id}` : '/recurring', { method: u.add.id ? 'PATCH' : 'POST', json: { ...v, amount: parseAmount(v.amount), categoryId: +v.categoryId || null, accountId: +v.accountId || null } }); u.add = null; await Promise.all([loadRecurring(), loadFb()]); return render();
       case 'token': {
         const scopes = new FormData(f).getAll('scope');
         if (!scopes.length) return toast('Velg minst én tilgang');

@@ -400,7 +400,7 @@ test('Skjold Finans: koden kommer tilbake til com.skjold.finans:/skjold-login og
   const late = await app.request('/api/auth/token',{method:'POST',body:JSON.stringify({code})});
   assert.equal((await late.json()).code,'expired');
   assert.equal(j.user.id, OWNER);
-  assert.deepEqual(j.scopes, ['finance:read', 'glimt:ask']);
+  assert.deepEqual(j.scopes, ['finance:read', 'glimt:ask', 'homes:remove']);
   assert.ok(!j.refresh);
   const replay = await app.request('/api/auth/token', { method:'POST', body:JSON.stringify({code:u.searchParams.get('code')}) });
   assert.match((await replay.json()).error, /allerede brukt/);

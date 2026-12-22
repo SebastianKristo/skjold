@@ -1,8 +1,8 @@
-// Modulene i Økonomi-sidemenyen: Abonnementer (en del av Faste betalinger), Aksjer, Sparing og planer, Boliger (boliger.js), Finn og Import.
+// Modulene i Økonomi-sidemenyen: Abonnementer, Aksjer, Sparing og planer, Boliger (boliger.js), Finn og Import.
 // Samme mønster som desktop.js: sidene tegnes fra S, hendelser fanges med delegering (data-m*-attributter).
 import { S, api, esc, n0, n2, sgn, dd, render, toast, loadBoot, accs, logo, aiLine, ICONS, smooth } from './core.js';
 import { finnPage as finnDesk, loadFinn as loadFinnDesk, bindFinn } from './finn-desktop.js'; // Finn-handler med detaljside
-import { subPage, loadSubs, bindSubs } from './subs-desktop.js'; // Faste betalinger → Abonnementer: Oversikt og Kalender
+import { subPage, loadSubs, bindSubs } from './subs-desktop.js'; // Abonnementer
 import { glimt } from '/assets/js/glimt.js';
 import { aiStart, aiDone } from '/assets/js/ai-jobs.js';
 import { bolPage, loadB42, bindB42 } from './boliger.js'; // prompt 42: Boliger 2a + 1b
@@ -217,8 +217,8 @@ function aksPage() {
   const state = d.error ? 'Feil ved synk' : ok ? 'Synkronisert' : 'Ikke satt opp';
   const time = d.syncedAt ? ` · ${new Date(d.syncedAt).toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' })}` : '';
   // Bare en statuslinje her – oppsettet ligger i Innstillinger.
-  const head = `<a class="aks-status" href="#/inn" data-settab="aks"><span class="dot" style="background:${dot}"></span><span>Trading 212 · ${state}${time}</span><span class="grow"></span><span class="muted">Innstillinger ›</span></a>`;
-  if (!d.summary) return `<div class="mod">${head}${card(`<div class="empty">${d.configured ? esc(d.error ?? 'Henter data …') : 'Trading 212 er ikke satt opp. Legg inn nøkkel og secret i <a href="#/inn" data-settab="aks">Innstillinger → Aksjer · Trading 212</a>.'}</div>`)}</div>`;
+  const head = `<div class="aks-status"><span class="dot" style="background:${dot}"></span><span>Trading 212 · ${state}${time}</span></div>`;
+  if (!d.summary) return `<div class="mod">${head}${card(`<div class="empty">${d.configured ? esc(d.error ?? 'Henter data …') : 'Trading 212 er ikke satt opp.'}</div>`)}</div>`;
   const s = d.summary, c = s.currency;
   const plPct = s.invested ? (s.result / s.invested) * 100 : 0;
   const per = PERIODS.find(([k]) => k === (u.aksPer ?? '3m'));
@@ -332,7 +332,6 @@ function ownBackupTab() {
 export function firstRunCard() {
   return `<section class="card first-run"><div><h2>Velkommen til Økonomi</h2><div class="note">Dette ser ut som en ny installasjon. Hvordan vil du begynne?</div></div>
     <div class="fr-opts"><button class="fr-opt" data-mact="fr-empty"><b>Start tom</b><span>Legg til kontoer og importer fra nettbanken selv</span></button>
-      ${(S.backup ? S.backup.canSmb !== false : S.boot?.me?.isMainAdmin !== false) ? '<button class="fr-opt" data-mact="fr-smb"><b>Hent fra SMB-share</b><span>Gjenopprett en backup fra NAS-en</span></button>' : ''}
       <label class="fr-opt"><b>Last opp backupfil</b><span>.json, .xlsx eller .tar.gz.enc</span><input type="file" accept=".json,.xlsx,.gz,.enc,application/json" data-mbk-file data-first hidden></label>
       <button class="fr-opt" data-act="demo"><b>Se demodata</b><span>Utforsk med eksempeldata først</span></button></div>
     ${S.stage ? stagePreview() : ''}</section>`;
@@ -349,7 +348,7 @@ const loadFinn = async () => { S.finn = await api('/finn'); };
 const loadStocks = async (force) => { S.stocks = await api(`/stocks${force === true ? '?force=1' : ''}`); };
 export async function loadBackup() { S.backup = await api('/backup'); }
 const loadFb = async () => { S.fb = await api('/faste-betalinger'); }; // filtrene på Faste betalinger (antall og sum)
-export const MODULE_LOADERS = { aks: [loadStocks], sub: [loadSubs, loadFb], dir: [loadB42], finn: [loadFinnDesk], imp: [loadImpTpl], plan: [], trekk: [loadFb] }; // prompt 85: plan manglet → «Cannot read properties of undefined (reading 'map')» som toast hver gang Planlegging ble åpnet (siden henter sine egne data)
+export const MODULE_LOADERS = { aks: [loadStocks], sub: [loadSubs], dir: [loadB42], finn: [loadFinnDesk], imp: [loadImpTpl], plan: [], trekk: [loadFb] }; // prompt 85: plan manglet → «Cannot read properties of undefined (reading 'map')» som toast hver gang Planlegging ble åpnet (siden henter sine egne data)
 
 /* ===================== Hendelser ===================== */
 
@@ -477,7 +476,6 @@ export function bindModules(el) {
       case 'smb-on': S.backup.config = await api('/backup/smb', { method: 'PUT', json: { on: !S.backup.config.on } }); return render();
       case 'smb-test': { u.msg = { ...(u.msg ?? {}), smb: 'Tester …', smbOk: true }; render(); const r = await api('/backup/smb/test', { method: 'POST' }); u.msg.smb = r.message; u.msg.smbOk = r.ok; return render(); }
       case 'fr-empty': await api('/firstrun', { method: 'POST', json: { choice: 'empty' } }); S.boot.firstRun = false; return render();
-      case 'fr-smb': u.setTab = 'data'; location.hash = '#/inn'; return;
       case 'imp-commit': return preview(true);
       case 'finn-imp-mail': return finnImp('/finn/import/mail', { method: 'POST', json: {} });
       case 'finn-imp-folder': return finnImp('/finn/import/mail', { method: 'POST', json: { folder: (S.finnImp.folder ?? S.finnFolder ?? 'FINN').trim() || 'FINN' } });
