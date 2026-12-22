@@ -186,10 +186,13 @@ test('Homelab: én felles lagring med Innstillinger → Server', () => {
   assert.ok(cand.indexOf('add(Server47.defaultLocal)') < cand.indexOf('add(Server41.defaultServer)'));
 });
 
-test('Kalender (iOS): tannhjul og arket «Server» med samme lagring som Innstillinger → Server', () => {
+test('Kalender (iOS): rund fjordmeny og arket «Server» med samme lagring som Innstillinger → Server', () => {
   const v = code('Kalender/Sources/KalLogin.swift');
-  assert.match(v, /Image\(systemName: "gearshape"\)/);
-  assert.match(v, /\.frame\(width: 44, height: 44\)/);
+  const menu = code('Kalender/Sources/FjordDemo.swift');
+  assert.match(menu, /Label\("Server", systemImage: "gearshape"\)/);
+  assert.match(menu, /FjordMenyikon\(\)\.accessibilityLabel\("Meny"\)/);
+  assert.match(menu, /\.frame\(width: 44, height: 44\)/);
+  assert.doesNotMatch(v, /KalLogin89Gear/);
   assert.match(v, /field\("Ekstern adresse", KalSrv47\.standardExternal, \$external, extText, extOk\)/);
   assert.match(v, /field\("Lokal adresse", KalSrv47\.localPlaceholder, \$local, locText, locOk\)/);
   assert.match(v, /\.keyboardType\(\.URL\)/);
@@ -204,7 +207,7 @@ test('Kalender (iOS): tannhjul og arket «Server» med samme lagring som Innstil
   assert.match(k, /if loggedIn \{ return await KalSrv47\.save\(external: ext, local: loc, device: device\) \}\n\s+KalSrv47\.storeLocally\(external: ext, local: loc\)/);
   assert.match(k, /static var external: String \{ KalServer41\.external \}/);
   const l = code('Kalender/Sources/KalLogin.swift');
-  assert.match(l, /HStack \{ FjordDemoMeny\(saveCalendarDomain: \{ m\.saveDomain\(\$0\) \}\); KalLogin89Gear\(\) \}\.padding\(\.trailing, 8\)/);
+  assert.match(l, /FjordDemoMeny\(openServer: \{ m\.gear89 = true \}, saveCalendarDomain: \{ m\.saveDomain\(\$0\) \}\)/);
   assert.match(l, /KalLogin89Sheet\(\)\.environment\(\\\.kal, t\)/);
   assert.equal((l.match(/KalLogin89Line\(\)/g) || []).length, 2);
   assert.match(l, /m\.gear89 = true/);
