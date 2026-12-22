@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { ipadTopp, ipadSnarvei } from '../src/ipadTopp.ts';
 
 test('iPad reserverer plass til fanene ved rotasjon og endring av vindusbredde', () => {
-  for (const width of [834, 949]) assert.deepEqual(ipadTopp(width), { toRader: true, hoyde: 132 });
-  for (const width of [950, 1024, 1210]) assert.deepEqual(ipadTopp(width), { toRader: false, hoyde: 80 });
+  for (const width of [700, 759]) assert.deepEqual(ipadTopp(width), { toRader: true, hoyde: 132 });
+  for (const width of [760, 768, 834, 949, 950, 1024, 1210]) assert.deepEqual(ipadTopp(width), { toRader: false, hoyde: 80 });
 });
 
 test('alle fem snarveiene fyller radene i delt visning, stående og liggende', () => {

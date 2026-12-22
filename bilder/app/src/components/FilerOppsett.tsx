@@ -74,7 +74,7 @@ export function Toppfelt(p: ToppfeltProps) {
           ) : null}
           {p.bibliotek ? (
             <View style={{ flexShrink: 1, minWidth: 0 }}>
-              <Wordmark size={width >= 1080 ? 26 : 21} />
+              <Wordmark size={width >= 1080 ? 26 : width < 950 ? 18 : 21} />
             </View>
           ) : p.tittel ? (
             <View style={{ flexShrink: 1, minWidth: 0 }}>
@@ -123,8 +123,8 @@ function FaneKapsel({ faner }: { faner: Fane[] }) {
     <Glass radius={k / 2} interactive style={{ marginHorizontal: 12, height: k, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, gap: 2 }}>
       {faner.map((f) => (
         <Pressable key={f.id} hitSlop={{ top: 4, bottom: 4 }} onPress={f.onPress} trykk={!hasLiquidGlass} accessibilityRole="tab" accessibilityState={{ selected: f.on }} accessibilityLabel={f.label}
-          style={[{ height: k - 8, paddingHorizontal: width < 1150 ? 10 : 14, borderRadius: (k - 8) / 2 }, midt, f.on && { backgroundColor: rgba(colors.bgDeep, 0.62) }]}>
-          <T size={17} adjustsFontSizeToFit style={[knappTekst, f.on && { fontWeight: '700' }]} weight={f.on ? 'bold' : 'semibold'} color={f.on ? colors.accent : colors.text} numberOfLines={1}>{f.label}</T>
+          style={[{ height: k - 8, paddingHorizontal: width < 950 ? 8 : width < 1150 ? 10 : 14, borderRadius: (k - 8) / 2 }, midt, f.on && { backgroundColor: rgba(colors.bgDeep, 0.62) }]}>
+          <T size={width < 950 ? 15 : 17} adjustsFontSizeToFit style={[knappTekst, f.on && { fontWeight: '700' }]} weight={f.on ? 'bold' : 'semibold'} color={f.on ? colors.accent : colors.text} numberOfLines={1}>{f.label}</T>
         </Pressable>
       ))}
     </Glass>
