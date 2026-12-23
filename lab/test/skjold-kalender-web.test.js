@@ -1,5 +1,5 @@
 // Skjold Kalender som egen nettside: /kalender/ er kalenderen alene (som Kalender-appen), med eget navn, ikon og manifest,
-// så den kan legges på hjemskjermen. /kalender (uten skråstrek) og alle #/kalender-innganger i Skjoldlab går hit.
+// så den kan legges på hjemskjermen. /kalender (uten skråstrek) går hit. Skjoldlab har en egen inngang med tilbakeknapp.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
@@ -49,6 +49,18 @@ test('/kalender/ er Skjold Kalender: egen tittel, eget manifest og ikon, kalende
   // Mac-appen (/kalender?app=mac) er uendret.
   const m = await req('/kalender?app=mac', cookie);
   assert.equal(m.status, 200);
+});
+
+test('Skjoldlab bruker innlogget Kalender med egen tilbakeknapp, uten å endre vanlig web', async () => {
+  assert.equal((await req('/kalender/lab')).headers.get('location'), '/kalender/lab/');
+  assert.equal((await req('/kalender/lab/')).headers.get('location'), '/login?next=%2Fkalender%2Flab%2F');
+  const cookie = await login();
+  const lab = await req('/kalender/lab/', cookie);
+  assert.equal(lab.status, 200);
+  assert.match(await lab.text(), /data-kal-app="web" data-kal-lab="1"/);
+  assert.doesNotMatch(await (await req('/kalender/', cookie)).text(), /data-kal-lab/);
+  const { apps } = await (await req('/api/apps?her=lab', cookie)).json();
+  assert.equal(apps.find(a => a.id === 'kalender').url, '/kalender/lab/');
 });
 
 test('manifestet: Skjold Kalender med start og omfang /kalender/', async () => {
@@ -116,12 +128,12 @@ test('byggTjenester: Skjold Huske som egen tjeneste går foran /huske/ i Skjoldl
   assert.equal(h.her, true);
 });
 
-test('innganger: #/kalender i Skjoldlab åpner /kalender/ med samme understi; ingen × i verktøylinja', async () => {
+test('innganger: #/kalender i Skjoldlab åpner /kalender/lab/ med samme understi', async () => {
   const k = await import('../public/js/kalender-adresse.js');
-  assert.equal(k.dedikertUrl('#/kalender'), '/kalender/#/kalender');
-  assert.equal(k.dedikertUrl('#/kalender/dag/2026-12-24'), '/kalender/#/kalender/dag/2026-12-24');
-  assert.equal(k.dedikertUrl('#/kalender/bursdager'), '/kalender/#/kalender/bursdager');
-  assert.equal(k.dedikertUrl('#/kalender?settings=kal'), '/kalender/#/kalender?settings=kal');
+  assert.equal(k.dedikertUrl('#/kalender'), '/kalender/lab/#/kalender');
+  assert.equal(k.dedikertUrl('#/kalender/dag/2026-12-24'), '/kalender/lab/#/kalender/dag/2026-12-24');
+  assert.equal(k.dedikertUrl('#/kalender/bursdager'), '/kalender/lab/#/kalender/bursdager');
+  assert.equal(k.dedikertUrl('#/kalender?settings=kal'), '/kalender/lab/#/kalender?settings=kal');
   assert.equal(k.erKalenderHash('#/kalenderx'), false);
   assert.equal(k.erKalenderHash('#/oversikt'), false);
   const doc = (app) => ({ documentElement: { dataset: app ? { kalApp: app } : {} } });

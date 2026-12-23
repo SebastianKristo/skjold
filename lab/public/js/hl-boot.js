@@ -18,7 +18,9 @@
     if (!app && (document.documentElement.classList.contains('kal-app-mac') || window.kalMac)) app = 'mac';
     // Skjold Kalender som egen nettside: /kalender/ er kalenderen alene, som appen (serveren setter også data-kal-app="web").
     if (!app && /^\/kalender\/$/.test(location.pathname)) app = 'web';
-    if (/^\/kalender\/?$/.test(location.pathname) && app && /^[a-z]{2,12}$/.test(app)) {
+    var labKalender = de0.hasAttribute('data-kal-lab');
+    if (labKalender) app = 'web';
+    if ((labKalender || /^\/kalender\/?$/.test(location.pathname)) && app && /^[a-z]{2,12}$/.test(app)) {
       document.documentElement.setAttribute('data-kal-app', app);
       t = '2c';
       if (!/^#\/kalender/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search + '#/kalender');

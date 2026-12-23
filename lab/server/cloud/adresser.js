@@ -16,6 +16,7 @@ import { cleanUrl46, isInternalIp46 } from '../auth/server-address.js';
 import { chooseSource, getTailnet } from '../tailscale/kilde.js';
 
 export const KALENDER_STI = '/kalender/';
+export const KALENDER_LAB_STI = '/kalender/lab/';
 const MAKS_LOKALE = 5; // Skjold Cloud tar høyst fem lokale adresser
 
 const hostOf = (u) => { try { return new URL(u).host; } catch { return ''; } };

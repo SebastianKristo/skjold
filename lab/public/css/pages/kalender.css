@@ -310,8 +310,6 @@ html[data-kal-app] .k2.k2-fs{padding-top:6px}
 .k39-tabs{flex:none;display:flex;gap:2px;padding:3px;border-radius:999px;background:var(--chip)}
 .k39-tabs button{height:28px;padding:0 11px;border:0;border-radius:14px;background:transparent;color:var(--ink);cursor:pointer;font:700 12.5px/1 var(--ui);white-space:nowrap}
 .k39-tabs button.on{background:var(--ink);color:var(--bg)}
-.k39-tabs.k6-filt a{display:inline-flex;align-items:center;height:28px;padding:0 11px;border-radius:14px;color:var(--ink);font:700 12.5px/1 var(--ui);white-space:nowrap;text-decoration:none}
-.k39-tabs.k6-filt a:hover{background:var(--bg)}
 .k39-today{flex:none;position:relative;width:34px;height:34px;padding:0;border:0;background:transparent;color:var(--ink);cursor:pointer;display:grid;place-items:center}
 .k39-today>span{position:absolute;left:0;right:0;top:15px;text-align:center;font:800 8.5px/1 var(--ui)}
 .k39-today>i{position:absolute;top:4px;right:3px;width:7px;height:7px;border-radius:50%;background:var(--red)}
@@ -545,7 +543,6 @@ html[data-kal-app] .k2.k2-fs{padding-top:6px}
   .k39-tb>[data-k-search],.k39-today,.k39-quick,.k39-new{order:2}
   .k39-navs{order:3}
   .k39-tabs{order:4;flex:1 1 calc(100% - 90px);min-width:0;overflow-x:auto;scrollbar-width:none}
-  .k39-tabs.k6-filt{order:5;flex:0 1 auto}
   .k39-tabs::-webkit-scrollbar{display:none}
   .k39-tabs button{flex:1 0 auto}
   .k39-yrg{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:14px}
@@ -990,7 +987,9 @@ a.k44-igjen{display:inline-flex;align-items:center;text-decoration:none}
 .kt-topp{flex:none;display:inline-flex;align-items:center;gap:var(--ds-space-xs);margin-left:var(--ds-space-xs)}
 .kt-topp .sav-knapp{color:var(--ds-text-primary);--sav-knapp-bg:var(--ds-surface-chip)}
 .kt-profil{flex:none;width:40px;height:40px;padding:0;border:0;border-radius:var(--ds-radius-full);background:transparent;cursor:pointer;display:grid;place-items:center}
-.kt-profil:focus-visible{outline:2px solid var(--ds-skjold-konto-focus);outline-offset:2px}
+.kt-lukk{border:0;padding:0;cursor:pointer;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;color:var(--ds-text-primary);background:var(--ds-surface-chip)}
+.kt-lukk:hover{background:var(--ds-surface-hover,var(--chip))}
+.kt-lukk:focus-visible,.kt-profil:focus-visible{outline:2px solid var(--ds-skjold-konto-focus);outline-offset:2px}
 /* Skjold-ringen (som i Skjold Cloud og Glimt): fem buer i Skjold-fargene med små åpninger, og luft mot bildet. */
 .kt-av{--kt-ring:conic-gradient(from -36deg,transparent 0deg 3.5deg,var(--ds-skjold-konto-ring-cloud) 3.5deg 68.5deg,transparent 68.5deg 75.5deg,var(--ds-skjold-konto-ring-bilder) 75.5deg 140.5deg,transparent 140.5deg 147.5deg,var(--ds-skjold-konto-ring-media) 147.5deg 212.5deg,transparent 212.5deg 219.5deg,var(--ds-skjold-konto-ring-skriv) 219.5deg 284.5deg,transparent 284.5deg 291.5deg,var(--ds-skjold-konto-ring-notat) 291.5deg 356.5deg,transparent 356.5deg 360deg);
   display:grid;place-items:center;box-sizing:border-box;width:36px;height:36px;padding:1.5px;border:2px solid transparent;border-radius:var(--ds-radius-full);object-fit:cover;

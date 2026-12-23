@@ -83,7 +83,7 @@ import { mountRom, startRom } from './rom/index.js'; // Rom: /api/space og /api/
 import { mountDomener } from './domener/index.js'; // Domener: statistikk, Glimt-oppsummering og Google Search Console
 import { mountTailscale } from './tailscale/index.js'; // Tailscale: tailnetet på Nettverk, Hjem-flis, Glimt og varsler (bare admin)
 import { mountCloud } from './cloud/index.js'; // Skjold Cloud: Skjoldlab og Skjold Kalender som tjenester i Skjold Cloud (bare admin)
-import { erKalenderVert, KALENDER_STI } from './cloud/adresser.js'; // KALENDER_HOST: «/» til /kalender/ på Kalenders eget vertsnavn
+import { erKalenderVert, KALENDER_STI, KALENDER_LAB_STI } from './cloud/adresser.js'; // KALENDER_HOST: «/» til /kalender/ på Kalenders eget vertsnavn
 import { companionsOf } from './kalender/calendars.js'; // companion-tokens (Kalender) i /api/me/devices
 import { osloDate } from './dates/oslo.js';
 if (process.env.MOCK_DATA === '1' && !fhDb.prepare('SELECT 1 FROM fh_transactions LIMIT 1').get()) (await import('./finans/demo.js')).loadDemo();
@@ -254,8 +254,15 @@ const skjoldKalender = (body) => body
   .replace('<meta name="apple-mobile-web-app-title" content="Skjoldlab">', '<meta name="apple-mobile-web-app-title" content="Skjold Kalender">')
   .replace('<link rel="manifest" href="/manifest.webmanifest">', '<link rel="manifest" href="/kalender/manifest.webmanifest">')
   .replace('<link rel="apple-touch-icon" href="/assets/icons/app-icon-180.png">', '<link rel="apple-touch-icon" href="/assets/kalender/icons/apple-touch-icon.png">');
-app.get('/kalender/', async (c) => (sessionUser(c)
-  ? html(c, skjoldKalender(withTheme(await page('app.html'), sessionUser(c)))) : c.redirect(`/login?next=${encodeURIComponent('/kalender/')}`)));
+// Samme innlogging og kalender. Bare inngangen fra Skjoldlab får en tilbakeknapp.
+app.get('/kalender/lab', (c) => c.redirect(KALENDER_LAB_STI));
+app.on('GET', [KALENDER_STI, KALENDER_LAB_STI], async (c) => {
+  const user = sessionUser(c);
+  if (!user) return c.redirect(`/login?next=${encodeURIComponent(c.req.path)}`);
+  const body = skjoldKalender(withTheme(await page('app.html'), user));
+  return html(c, c.req.path === KALENDER_LAB_STI
+    ? body.replace('data-kal-app="web"', 'data-kal-app="web" data-kal-lab="1"') : body);
+});
 app.get('/kalender/manifest.webmanifest', async (c) => c.body(await page('kalender/manifest.webmanifest'), 200, { 'Content-Type': 'application/manifest+json' }));
 // Skjold Huske som egen nettside (/huske/): påminnelser og huskelister (samme oppgaver som Gjøremål i Skjoldlab), med eget navn,
 // ikon og manifest så den kan installeres. /huske/handling er siden lenkene i Home Assistant-varselet åpner (signert, uten innlogging).
