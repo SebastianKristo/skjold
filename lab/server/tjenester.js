@@ -20,6 +20,8 @@ export function tjenesteRuter(app = rolle, flyttet = adresser) {
       : /^\/(kalender|api\/(kalender|birthdays|dates|famcal51))(\/|$)/.test(p) ? 'kalender' : '';
     if (!app) {
       if (!modul || !flyttet[modul]) return next();
+      if (c.req.method === 'GET' && p === '/finans/lab')
+        return c.redirect(flyttet.finans + p);
       if (c.req.method === 'GET' && [('/'+modul),('/'+modul+'/')].includes(p))
         return c.redirect(flyttet[modul] + '/' + modul + '/');
       return c.json({ error: 'Bruk den nye serveradressen', server: flyttet[modul] }, 410);

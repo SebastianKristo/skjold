@@ -12,7 +12,8 @@ async function authLost() {
   if (st !== 401) { const e = new Error('Ingen tilgang'); e.status = 401; throw e; }
   if (!gateShown) {
     gateShown = true;
-    if (mobileUi()) import('./mobile-gate.js').then((g) => g.showLogin()).catch(() => { location.href = '/login?next=/finans/'; });
+    if (location.pathname === '/finans/lab') location.href = '/login?next=/finans/lab';
+    else if (mobileUi()) import('./mobile-gate.js').then((g) => g.showLogin()).catch(() => { location.href = '/login?next=/finans/'; });
     else location.href = '/login?next=/finans/';
   }
   const e = new Error('Ikke innlogget'); e.auth = true; throw e;

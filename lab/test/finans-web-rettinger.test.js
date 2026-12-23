@@ -174,3 +174,16 @@ test('Finans velger Glimt for indirekte spørsmål og respekterer manuelt søkev
   u.searchChoice = { query, ai: false };
   assert.equal(ask(query), false);
 });
+
+test('Lab-inngangen gir en fast retur til egen installasjon, vanlig Finans beholder profilen', () => {
+  const fn = pick(src('public/finans/js/desktop.js'), 'function labLink()', '\n}');
+  const link = Function('document', 'location', fn + '\nreturn labLink();');
+  const target = (content, origin = 'https://finans.example.org') => link({
+    querySelector: () => content ? { content } : null
+  }, { origin, search: '?next=https://other.example' });
+  assert.equal(target(null), undefined);
+  assert.equal(target('/'), '/');
+  assert.equal(target('auto'), 'https://lab.example.org/');
+  assert.equal(target('auto', 'http://localhost:3011'), 'http://localhost:3000/');
+  assert.equal(target('https://egen.example.org'), 'https://egen.example.org');
+});

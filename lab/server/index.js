@@ -285,6 +285,18 @@ app.get('/finans', (c) => c.redirect('/finans/'));
 const MOBILE_UA = /iPhone|iPad|iPod|Android|Mobile/i;
 app.get('/finans/', async (c) => (sessionUser(c) || (!rolle && !needsSetup() && MOBILE_UA.test(c.req.header('user-agent') ?? '')))
   ? html(c, await page('finans/index.html')) : c.redirect('/login?next=/finans/'));
+// Egen inngang fra Skjoldlab. Samme app og økt, ingen returadresse fra spørringsstrengen.
+app.get('/finans/lab', async (c) => {
+  if (!sessionUser(c)) return c.redirect('/login?next=/finans/lab');
+  let lab = rolle ? 'auto' : '/';
+  if (rolle && process.env.SKJOLD_LAB_URL) {
+    const url = new URL(process.env.SKJOLD_LAB_URL);
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password)
+      throw Error('Ugyldig SKJOLD_LAB_URL');
+    lab = url.origin;
+  }
+  return html(c, (await page('finans/index.html')).replace('<head>', `<head><meta name="skjold-lab" content="${lab}">`));
+});
 app.get('/finans/manifest.webmanifest', async (c) => c.body(await page('finans/manifest.webmanifest'), 200, { 'Content-Type': 'application/manifest+json' }));
 // Prompt 51 (FIN51): Planlegging (sparemål, kalender, skatt, priser, abonnementsjeger) som egen side for PWA/mobil; desktop viser den i FinansHub.
 app.get('/finans/plan51', async (c) => (sessionUser(c) ? html(c, await page('finans/plan51.html')) : c.redirect('/login?next=/finans/plan51')));
