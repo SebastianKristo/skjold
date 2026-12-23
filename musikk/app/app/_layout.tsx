@@ -25,7 +25,7 @@ import { MenuHost, noteTouch } from '../src/components/Menu';
 import { ToastHost } from '../src/components/ToastHost';
 import { MusicSetup } from '../src/components/MusicSetup';
 import { NyheterHost, startNyheter } from '../src/components/Nyheter';
-import { Loading } from '../src/components/ui';
+import { ErrorView, Loading } from '../src/components/ui';
 import { colors } from '../src/theme';
 import { NATIVE_TABS } from '../src/nav';
 // Hopp over reklame i podkaster: følger spilleren hele tiden (også med spilleren lukket).
@@ -51,7 +51,7 @@ if (Platform.OS !== 'web') {
   SplashScreen.setOptions({ fade: false, duration: 0 });
   SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
 }
-api.load();
+const initialLogin = api.load().then(() => true, () => false);
 // «Hva er nytt»: les hva som er sett før innloggingen kan lagres (ny installasjon = alt er sett).
 startNyheter();
 
@@ -65,8 +65,14 @@ export default function RootLayout() {
 }
 
 function AppContent() {
-  const [fontsLoaded] = useFonts({ Sora_400Regular, Sora_500Medium, Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold, IBMPlexMono_400Regular });
+  const [fontsLoaded, fontError] = useFonts({ Sora_400Regular, Sora_500Medium, Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold, IBMPlexMono_400Regular });
   useAuth();
+  const [loginFailed, setLoginFailed] = useState(false);
+  useEffect(() => { void initialLogin.then(ok => setLoginFailed(!ok)); }, []);
+  const retryLogin = () => {
+    setLoginFailed(false);
+    void api.load().catch(() => setLoginFailed(true));
+  };
   const [setupActive, setSetupActive] = useState(false);
   const segments = useSegments();
   const lokal = lokalEnhetsside(segments, LAN_SOK);
@@ -96,7 +102,14 @@ function AppContent() {
     if (api.loggedIn && onLogin) router.replace('/');
   }, [api.ready, api.loggedIn, lokal, onLogin, segments[0]]);
 
-  if (!fontsLoaded || !api.ready) {
+  if (loginFailed && !api.ready) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center' }}>
+        <ErrorView message="Kunne ikke lese den lagrede innloggingen." onRetry={retryLogin} />
+      </View>
+    );
+  }
+  if ((!fontsLoaded && !fontError) || !api.ready) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         <Loading />

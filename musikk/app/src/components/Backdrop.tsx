@@ -20,18 +20,18 @@ export function Backdrop({ coverId, image, seed, height, sharp }: { coverId?: st
     <View pointerEvents="none" style={[s.wrap, { top: -bleed, height: height + bleed }]}>
       {/* Utenfor selve bildet: uskarp versjon av bildet, så fargene fortsetter sømløst. */}
       <View style={[StyleSheet.absoluteFill, { backgroundColor: placeholderColor(seed), opacity: 0.85 }]} />
-      {uri && bleed > 0 ? <Image source={{ uri }} style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.5 }] }]} blurRadius={Platform.OS === 'android' ? 25 : 80} contentFit="cover" transition={300} /> : null}
+      {uri && bleed > 0 && (sharp || Platform.OS !== 'ios') ? <Image source={{ uri, cacheKey: api.imageKey(uri) }} cachePolicy="memory-disk" style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.5 }] }]} blurRadius={Platform.OS === 'android' ? 25 : 80} contentFit="cover" transition={Platform.OS === 'ios' ? 80 : 300} /> : null}
       {/* Selve bildet: én flate helt fra toppen (også bak fanelinja og tilbakeknappen på iPad), uten skjøt. */}
       {/* Over hele flaten (også de 60 px utenfor skjermen), så det ikke blir en stripe/skjøt i kantene. */}
       <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: height + bleed, overflow: 'hidden' }}>
         {uri ? (
           <Image
-            source={{ uri }}
+            source={{ uri, cacheKey: api.imageKey(uri) }} cachePolicy="memory-disk"
             style={[StyleSheet.absoluteFill, sharp ? { top: bleed } : { transform: [{ scale: 1.5 }] }]}
             blurRadius={sharp ? 0 : Platform.OS === 'android' ? 25 : 80}
             contentFit="cover"
             contentPosition="top"
-            transition={300}
+            transition={Platform.OS === 'ios' ? 80 : 300}
           />
         ) : null}
       </View>
@@ -49,7 +49,7 @@ export function ArtistForlengelse({ image, coverId, height }: { image?: string; 
   if (!uri) return null;
   return (
     <View pointerEvents="none" style={[s.wrap, { top: 0, height, backgroundColor: colors.bg }]}>
-      <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top" blurRadius={16} />
+      <Image source={{ uri, cacheKey: api.imageKey(uri) }} cachePolicy="memory-disk" style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top" blurRadius={16} />
       <LinearGradient colors={['rgba(0,0,0,0.42)', 'rgba(0,0,0,0.18)', colors.bg]} style={StyleSheet.absoluteFill} />
     </View>
   );

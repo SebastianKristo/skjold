@@ -7,8 +7,7 @@
 # Kommer flere push tett, bygges bare den nyeste. Etter utdelingen får bygget «Hva du kan teste» fra commitene i musikk/app
 # siden forrige opplasting (scripts/testflight/hva-er-nytt.mjs).
 #
-# Byggnummeret er tidspunktet (ååMMddTTmm i norsk tid), som i skjold-klang og i Xcode. Det blir derfor alltid høyere enn
-# det skjold-klang sist lastet opp, og går aldri bakover.
+# Byggnummeret er dagnummer, time og minutt i UTC. Google Cast leser hvert ledd for seg.
 #
 # Trenger disse hemmelighetene i repoet (Settings → Secrets and variables → Actions). De samme brukes av Lab – TestFlight:
 #   ASC_KEY_ID      Key ID for API-nøkkelen fra App Store Connect (10 tegn)
@@ -122,8 +121,8 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/keys"
           printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
-          # Samme byggnummer som når du bygger i Xcode (ååmmddttmm i norsk tid), så det nyeste alltid er høyest.
-          BUILD=$(TZ=Europe/Oslo date +%y%m%d%H%M)
+          # Cast 4.8.6 avslutter appen når et ledd i CFBundleVersion har mer enn seks sifre.
+          BUILD=$(node ../scripts/iosBuild.cjs)
           echo "BUILD=$BUILD" >> "$GITHUB_ENV"
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
           xcrun agvtool new-version -all "$BUILD"

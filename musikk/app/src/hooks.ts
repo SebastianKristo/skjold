@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { useWindowDimensions } from 'react-native';
+import { sideLager } from './sideLager';
+import { useLibraryVersion } from './libraryVersion';
+import { Platform, useWindowDimensions } from 'react-native';
 import { api } from './api';
 import { WIDE_BREAKPOINT } from './theme';
 
@@ -40,6 +42,19 @@ export function useQuery<T>(fn: () => Promise<T>, deps: unknown[], enabled = tru
 
   const reload = useCallback(() => setNonce((n) => n + 1), []);
   return { data, error, loading, reload };
+}
+
+// Vis forrige svar med én gang, men hent alltid oppdatert innhold ved åpning.
+export function useLibraryPage<T>(key: string, load: () => Promise<T>) {
+  const version = useLibraryVersion();
+  const cache = Platform.OS === 'ios' ? sideLager(api.serverUrl, api.token, version) : undefined;
+  const q = useQuery(async () => {
+    const data = await (cache ? cache.hent(key, load) : load());
+    return { key, cache, data };
+  }, [key, cache, version]);
+  const current = q.data?.key === key && q.data.cache === cache ? q.data : undefined;
+  const preview = !current && !q.error ? cache?.les<T>(key) : undefined;
+  return { ...q, data: current?.data ?? preview, preview: preview !== undefined };
 }
 
 export function useAuth() {

@@ -5,7 +5,7 @@ import { useLibraryVersion } from '../../../../src/libraryVersion';
 import { useEffect } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import { api } from '../../../../src/api';
-import { useQuery } from '../../../../src/hooks';
+import { useLibraryPage, useQuery } from '../../../../src/hooks';
 import { offline } from '../../../../src/offline';
 import { TrackListScreen, goArtist } from '../../../../src/components/TrackListScreen';
 import type { AlbumWithTracks } from '../../../../src/types';
@@ -15,7 +15,7 @@ export default function AlbumScreen() {
   const id = params.album ?? params.id;
   const artistSlug = params.album ? params.id : undefined;
   // Uten nett: bruk albumet fra telefonen hvis det er lastet ned.
-  const q = useQuery(
+  const q = useLibraryPage(JSON.stringify(['album', artistSlug, id]),
     () =>
       api.album(id, artistSlug).then(
         (a) => ({ ...a, fromPhone: false }),
@@ -26,7 +26,6 @@ export default function AlbumScreen() {
           return { id, sourceId: c.tracks[0]?.sourceId ?? '', title: c.name, artist: c.subtitle ?? '', coverId: c.coverId, tracks: c.tracks, fromPhone: true } as AlbumWithTracks & { fromPhone: boolean };
         },
       ),
-    [id, artistSlug],
   );
   const a = q.data;
   const song = params.sang ? a?.tracks.find(t => t.webPath === a.webPath + '/sang/' + params.sang) : undefined;
@@ -37,8 +36,8 @@ export default function AlbumScreen() {
   const artist = useQuery(() => artistLager.forBibliotek(api, versjon).hent(artistId!, () => api.artist(artistId!)),
     [artistId, versjon], Boolean(artistId && !a?.fromPhone));
   useEffect(() => {
-    if (a && !a.fromPhone) offline.syncCollection('album', a, a.tracks);
-  }, [a]);
+    if (!q.preview && a && !a.fromPhone) offline.syncCollection('album', a, a.tracks);
+  }, [a, q.preview]);
   if (params.sang && a && !song && !q.loading) return <ErrorView message="Fant ikke sangen på dette albumet." />;
   return (
     <TrackListScreen

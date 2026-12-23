@@ -22,6 +22,11 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'ios-ko-364', versjon: '0.3.64', illustrasjon: 'ko', plattformer: ['ios'],
+    tittel: 'Raskere i gang med musikken',
+    tekst: 'Store spillelister starter direkte på sangen du velger. Vi har også rettet en krasj når Chromecast-enheter dukker opp på nettverket.',
+  },
+  {
     id: 'oppstart-363', versjon: '0.3.63', illustrasjon: 'merke',
     tittel: 'En ny start for Skjold Musikk',
     tekst: 'Når du starter appen, glir skjoldet på plass mens musikken lastes inn. Oppstarten følger lys og mørk modus og tilpasser seg redusert bevegelse.',

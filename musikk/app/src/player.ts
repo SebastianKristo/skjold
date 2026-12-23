@@ -297,9 +297,7 @@ class Player {
     const queue = this.state.queue;
     if (!queue[index]) return;
     this.rebuilding = { index, until: Date.now() + 3000 };
-    pl.clear();
-    queue.forEach((t, i) => pl.add(this.source(t, i === index && Platform.OS === 'ios' ? this.recoverTries : 0)));
-    pl.skipTo(index);
+    this.loadQueue(pl, queue, index, this.recoverTries);
     this.pendingSeek = pos > 3 ? pos : null;
     this.wantPlay = true;
     this.applyBookRate();
@@ -722,6 +720,17 @@ class Player {
     }
   }
 
+  private loadQueue(pl: AudioPlaylist, queue: Track[], index: number, retry = 0) {
+    const ios = pl as AudioPlaylist & { replaceTracks?: (sources: { uri: string; name: string }[], index: number) => void };
+    if (Platform.OS === 'ios' && ios.replaceTracks) {
+      ios.replaceTracks(queue.map((t, i) => this.source(t, i === index ? retry : 0)), index);
+      return;
+    }
+    pl.clear();
+    queue.forEach((t, i) => pl.add(this.source(t, i === index && Platform.OS === 'ios' ? retry : 0)));
+    pl.skipTo(index);
+  }
+
   private source(t: Track, attempt = 0) {
     // Etter feil prøver vi en fersk strøm, så MP3 for kilder som støtter omkoding.
     if (attempt && !t.url && !t.book && !t.podcast && !api.demo) {
@@ -930,7 +939,7 @@ class Player {
   private playGen = 0;
 
   async playList(tracks: Track[], startIndex = 0, opts: { context?: string; startAt?: number; keepOrder?: boolean } = {}) {
-    if (!tracks.length) return;
+    if (!tracks[startIndex]) return;
     this.overtatt = undefined;
     const gen = ++this.playGen;
     this.pendingSeek = opts.startAt && opts.startAt > (this.queueOnly ? 0 : 3) ? opts.startAt : null;
@@ -979,9 +988,7 @@ class Player {
       queue = [first, ...shuffled(tracks.filter((_, i) => i !== startIndex))];
       index = 0;
     }
-    pl.clear();
-    queue.forEach((t) => pl.add(this.source(t)));
-    pl.skipTo(index);
+    this.loadQueue(pl, queue, index);
     this.pinned = { index, until: Date.now() + 1500, fixed: false };
     this.set({ queue, index, positionSec: this.pendingSeek ?? 0, playing: false, buffering: true });
     this.warmAhead(index + 1);

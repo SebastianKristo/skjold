@@ -41,8 +41,11 @@ open ios/SkjoldKlang.xcworkspace      # åpne .xcworkspace, ikke .xcodeproj
    Plattform iOS, bundle-ID `no.kristo.skjold.musikk`, og et navn (App Store-navnet må være unikt).
 2. I Xcode: velg **Any iOS Device (arm64)** som mål, deretter **Product → Archive**.
 3. Organizer åpner seg: **Distribute App → App Store Connect → Upload**.
-4. Hver ny opplasting trenger et høyere byggnummer: øk `ios.buildNumber` i `app.config.ts`
-   (og kjør prebuild), eller endre **Build** under fanen **General** i Xcode.
+4. For manuell opplasting kjører du `xcrun agvtool new-version -all "$(node ../scripts/iosBuild.cjs)"`
+   fra `musikk/app/ios` **før arkivering**. Vent til neste minutt mellom bygg. TestFlight-jobben gjør dette automatisk.
+   Bruk dagnummer, time og minutt i UTC. Google Cast 4.8.6 kan krasje ved enhetssøk hvis ett ledd i
+   `CFBundleVersion` overstiger seks sifre. Etter `pod install` kan du kontrollere formatet med
+   `bash scripts/testCastVersion.sh` fra `musikk/app` med en iPhone-simulator i gang på Apple Silicon.
 
 ## 5. TestFlight til eget bruk (anbefalt)
 

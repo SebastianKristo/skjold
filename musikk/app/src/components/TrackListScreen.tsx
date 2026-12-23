@@ -257,9 +257,48 @@ export function TrackListScreen({
     </View>
   ) : null;
 
+  // Én rulleflate for hele siden, slik at bare synlige rader og omslag klargjøres.
+  const virtual = Platform.OS === 'ios';
+  const renderTrack = (t: Track, i: number) => !tracks ? null :
+    HOVER_SELECT ? (
+      // Web: boksen dukker opp når musa er over linja; første avkrysning starter valget.
+      <TrackRow
+        key={`${t.id}-${i}`}
+        track={t}
+        index={numbered ? t.track ?? i + 1 : undefined}
+        showCover={!numbered} column={column}
+        onPress={() => (onPlay?.(), player.playList(tracks, i, { context: ctx }))}
+        select={{ checked: picked.has(i), active: selecting || picked.size > 0, onToggle: () => { setSelecting(true); togglePick(i); } }}
+      />
+    ) : selecting ? (
+      <Pressable key={`${t.id}-${i}`} onPress={() => togglePick(i)} style={s.pickTrack} accessibilityRole="checkbox" accessibilityState={{ checked: picked.has(i) }} accessibilityLabel={t.title}>
+        <View style={{ paddingLeft: 20 }}><Check on={picked.has(i)} /></View>
+        <View style={{ flex: 1 }} pointerEvents="none">
+          <TrackRow track={t} index={numbered ? t.track ?? i + 1 : undefined} showCover={!numbered} column={column} onPress={() => undefined} />
+        </View>
+      </Pressable>
+    ) : i < 8 ? (
+      <Inn key={`${t.id}-${i}`} i={i} av={!tonInn}>
+        <TrackRow track={t} index={numbered ? t.track ?? i + 1 : undefined} showCover={!numbered} column={column} onPress={() => (onPlay?.(), player.playList(tracks, i, { context: ctx }))} onLongPress={() => { select(); setSelecting(true); setPicked(new Set([i])); }} />
+      </Inn>
+    ) : (
+      <TrackRow key={`${t.id}-${i}`} track={t} index={numbered ? t.track ?? i + 1 : undefined} showCover={!numbered} column={column} onPress={() => (onPlay?.(), player.playList(tracks, i, { context: ctx }))} onLongPress={() => { select(); setSelecting(true); setPicked(new Set([i])); }} />
+    );
+  const summary = (
+    <>
+      {tracks && !tracks.length ? <T color={colors.textDim} style={{ padding: 16 }}>Ingen sanger her.</T> : null}
+      {tracks?.length ? <T size={13} color={colors.textFaint} style={{ padding: 20 }}>{tracks.length} {tracks.length === 1 ? 'sang' : 'sanger'} · {formatDuration(total)}</T> : null}
+    </>
+  );
+
   return (
     <View style={{ flex: 1 }}>
-    <Screen back={back} bleed extraBottom={androidValg ? valgHoyde + 8 : 0}>
+    <Screen<Track> back={back} bleed rows={virtual ? {
+      data: tracks ?? [],
+      keyExtractor: (t, i) => `${t.id}-${i}`,
+      renderItem: ({ item, index }) => renderTrack(item, index),
+      ListFooterComponent: <>{summary}{footer}</>,
+    } : undefined} extraBottom={androidValg ? valgHoyde + 8 : 0}>
       <Backdrop coverId={coverId ?? covers[0]} seed={seed} height={insets.top + coverSize + 260} />
       <View style={{ paddingTop: insets.top + (back ? 64 : 4) }}>
         {/* Skjelett i formen til sanglista mens den lastes; radene toner inn når de kommer. */}
@@ -408,36 +447,10 @@ export function TrackListScreen({
               <T size={13} color={colors.textDim}>{picked.size} av {tracks.length} valgt</T>
             </Pressable>
           ) : null}
-          {tracks?.map((t, i) =>
-            HOVER_SELECT ? (
-              // Web: boksen dukker opp når musa er over linja; første avkrysning starter valget.
-              <TrackRow
-                key={`${t.id}-${i}`}
-                track={t}
-                index={numbered ? t.track ?? i + 1 : undefined}
-                showCover={!numbered} column={column}
-                onPress={() => (onPlay?.(), player.playList(tracks, i, { context: ctx }))}
-                select={{ checked: picked.has(i), active: selecting || picked.size > 0, onToggle: () => { setSelecting(true); togglePick(i); } }}
-              />
-            ) : selecting ? (
-              <Pressable key={`${t.id}-${i}`} onPress={() => togglePick(i)} style={s.pickTrack} accessibilityRole="checkbox" accessibilityState={{ checked: picked.has(i) }} accessibilityLabel={t.title}>
-                <View style={{ paddingLeft: 20 }}><Check on={picked.has(i)} /></View>
-                <View style={{ flex: 1 }} pointerEvents="none">
-                  <TrackRow track={t} index={numbered ? t.track ?? i + 1 : undefined} showCover={!numbered} column={column} onPress={() => undefined} />
-                </View>
-              </Pressable>
-            ) : i < 8 ? (
-              <Inn key={`${t.id}-${i}`} i={i} av={!tonInn}>
-                <TrackRow track={t} index={numbered ? t.track ?? i + 1 : undefined} showCover={!numbered} column={column} onPress={() => (onPlay?.(), player.playList(tracks, i, { context: ctx }))} onLongPress={() => { select(); setSelecting(true); setPicked(new Set([i])); }} />
-              </Inn>
-            ) : (
-              <TrackRow key={`${t.id}-${i}`} track={t} index={numbered ? t.track ?? i + 1 : undefined} showCover={!numbered} column={column} onPress={() => (onPlay?.(), player.playList(tracks, i, { context: ctx }))} onLongPress={() => { select(); setSelecting(true); setPicked(new Set([i])); }} />
-            ),
-          )}
-          {tracks && !tracks.length ? <T color={colors.textDim} style={{ padding: 16 }}>Ingen sanger her.</T> : null}
-          {tracks?.length ? <T size={13} color={colors.textFaint} style={{ padding: 20 }}>{tracks.length} sanger · {formatDuration(total)}</T> : null}
+          {!virtual && tracks?.map(renderTrack)}
+          {!virtual && summary}
         </View>
-        {footer}
+        {!virtual && footer}
       </View>
     </Screen>
     {bar}

@@ -20,3 +20,13 @@ test('iOS åpner kun valgt strøm og godtar sangslutt kun fra aktivt spor', () =
   assert.match(swift, /guard item.currentTime\(\).seconds > 0 else/);
   assert.match(swift, /!isLastTrack && self.loopMode != .single[\s\S]*skipTo\(index: finishedIndex \+ 1\)/);
 });
+
+test('iOS setter hele køen én gang og oppretter bare valgt strøm', () => {
+  const swift = plugin.patch(readFileSync('node_modules/expo-audio/ios/AudioPlaylist.swift', 'utf8'));
+  const module = plugin.patchModule(readFileSync('node_modules/expo-audio/ios/AudioModule.swift', 'utf8'));
+  assert.equal(plugin.patchModule(module), module);
+  assert.match(module, /Function\("replaceTracks"\)[\s\S]*?playlist.replaceTracks\(tracks, startingAt: index\)/);
+  const replace = swift.split('func replaceTracks(')[1].split('func add(')[0];
+  assert.match(replace, /guard tracks.indices.contains\(index\)[\s\S]*sources = tracks[\s\S]*rebuildPlaylist\(startingAt: index\)/);
+  assert.doesNotMatch(replace, /updateStatus|add\(source:|startingAt: 0/);
+});

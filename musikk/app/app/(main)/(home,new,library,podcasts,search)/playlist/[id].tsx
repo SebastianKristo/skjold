@@ -4,7 +4,7 @@ import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { Pressable } from '../../../../src/components/Trykk';
 import { useLocalSearchParams } from 'expo-router';
 import { api } from '../../../../src/api';
-import { useQuery } from '../../../../src/hooks';
+import { useLibraryPage, useQuery } from '../../../../src/hooks';
 import { offline } from '../../../../src/offline';
 import { TrackListScreen } from '../../../../src/components/TrackListScreen';
 import type { PlaylistWithTracks, Track } from '../../../../src/types';
@@ -19,7 +19,7 @@ import { playingFromPlaylist, useResume } from '../../../../src/resume';
 export default function PlaylistScreen() {
   const sideMeny = useContext(AndroidTopBarVisible);
   const { id, velg } = useLocalSearchParams<{ id: string; velg?: string }>();
-  const q = useQuery(
+  const q = useLibraryPage(`playlist:${id}`,
     () =>
       api.playlist(id).then(
         (p) => ({ ...p, fromPhone: false }),
@@ -29,13 +29,12 @@ export default function PlaylistScreen() {
           return { id, sourceId: c.tracks[0]?.sourceId ?? '', name: c.name, coverId: c.coverId, trackCount: c.tracks.length, tracks: c.tracks, fromPhone: true } as PlaylistWithTracks & { fromPhone: boolean };
         },
       ),
-    [id],
   );
   const p = q.data;
   // Nedlastede spillelister holdes oppdatert: nye sanger lastes ned, fjernede slettes.
   useEffect(() => {
-    if (p && !p.fromPhone) offline.syncCollection('playlist', p, p.tracks);
-  }, [p]);
+    if (!q.preview && p && !p.fromPhone) offline.syncCollection('playlist', p, p.tracks);
+  }, [p, q.preview]);
   return (
     <TrackListScreen
       back={Platform.OS !== 'web' && !sideMeny}

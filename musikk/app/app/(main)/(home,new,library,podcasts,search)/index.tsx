@@ -1,5 +1,4 @@
 import { albumRutenett, quickGrid } from '../../../src/brettLayout';
-import { useLibraryVersion } from '../../../src/libraryVersion';
 import { AndroidTopBarVisible, useContentWidth } from '../../../src/components/Shell';
 import { go, goTab } from '../../../src/nav';
 import { pickPlaylist } from '../../../src/pickPlaylist';
@@ -12,7 +11,7 @@ import { Pressable } from '../../../src/components/Trykk';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { api } from '../../../src/api';
-import { greeting, useIsWide, useQuery } from '../../../src/hooks';
+import { greeting, useIsWide, useLibraryPage, useQuery } from '../../../src/hooks';
 import { Screen } from '../../../src/components/Screen';
 import { markMonthlyRecapSeen, recapUrl, usePendingMonthlyRecap } from '../../../src/monthlyRecap';
 import { Glass } from '../../../src/components/Glass';
@@ -36,8 +35,7 @@ import { episodeTrack } from '../../../src/podcast';
 type Filter = 'alt' | 'nye' | 'mest' | 'tilfeldig';
 
 export default function Home() {
-  const bibliotekVersjon = useLibraryVersion();
-  const home = useQuery(() => api.home(), [bibliotekVersjon]);
+  const home = useLibraryPage('home', () => api.home());
   const [filter, setFilter] = useState<Filter>('alt');
   const wide = useIsWide();
   const dlCount = useOffline().usage().count;
@@ -83,7 +81,7 @@ export default function Home() {
   }, [d?.jumpBackIn]);
   // «Din spilleliste» på Hjem: den du velger (husket), ellers den første.
 
-  const lists = useQuery(() => api.playlists().catch(() => null), [bibliotekVersjon]);
+  const lists = useLibraryPage('playlists', () => api.playlists());
   const [listId, setListId] = useState<string | null>(null);
   useEffect(() => { getItem('klang.homePlaylist').then((v) => v && setListId(v)); }, []);
   const chosen = lists.data?.playlists.find((p) => p.id === listId) ?? lists.data?.playlists.find((p) => (p.trackCount ?? 0) > 0);
@@ -121,7 +119,7 @@ export default function Home() {
     <Screen
       title={greeting()}
       onRefresh={() => { home.reload(); now.reload(); }}
-      refreshing={home.loading && Boolean(d)}
+      refreshing={home.loading && !home.preview && Boolean(d)}
       brand
     >
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
