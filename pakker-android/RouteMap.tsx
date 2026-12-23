@@ -62,10 +62,12 @@ const cities: Record<string, number[]> = {
 export default function RouteMap({
   p,
   full = false,
+  banner = false,
   initialEvent = 0,
 }: {
   p: Parcel;
   full?: boolean;
+  banner?: boolean;
   initialEvent?: number;
 }) {
   const { soft, muted } = useTheme();
@@ -93,6 +95,7 @@ export default function RouteMap({
       key={p.id + ":" + p.posten?.checked}
       p={p}
       full={full}
+      banner={banner}
       events={events}
       initialEvent={events.indexOf(all[initialEvent])}
     />
@@ -101,11 +104,13 @@ export default function RouteMap({
 function Mapped({
   p,
   full,
+  banner,
   events,
   initialEvent,
 }: {
   p: Parcel;
   full: boolean;
+  banner: boolean;
   events: string[][];
   initialEvent: number;
 }) {
@@ -166,7 +171,7 @@ function Mapped({
     select(index);
     setZoom(level);
   }
-  const height = full ? (360 * size.height) / size.width : 192;
+  const height = full || banner ? (360 * size.height) / size.width : 192;
   const scale =
     Math.min(
       (full && zoom === 1 ? 208 : 254) /
@@ -179,7 +184,7 @@ function Mapped({
     (full && zoom === 1 ? 161 : 180) -
     (zoom > 1 ? current.x : (xmin + xmax) / 2) * scale;
   const dy =
-    (full ? height * 0.51 : 113) -
+    (full ? height * 0.51 : banner ? height * 0.5 + 25 : 113) -
     (zoom > 1 ? current.y : (ymin + ymax) / 2) * scale;
   const stops = points.map(({ x, y, name }) => ({
     x: x * scale + dx,
@@ -258,7 +263,9 @@ function Mapped({
     <Svg
       width="100%"
       height="100%"
-      viewBox={full ? `-360 ${-height} 1080 ${height * 3}` : "0 0 360 192"}
+      viewBox={
+        full ? `-360 ${-height} 1080 ${height * 3}` : `0 0 360 ${height}`
+      }
     >
       <G transform={`translate(${dx} ${dy}) scale(${scale})`}>
         {nordic ? (
@@ -377,7 +384,7 @@ function Mapped({
             : ((x / 3.6 + "%") as `${number}%`),
           top: full
             ? size.height + y * factor
-            : ((y / 1.92 + "%") as `${number}%`),
+            : (((y * 100) / height + "%") as `${number}%`),
           transform: [
             { translateX: chosen ? -91 : -48 },
             { translateY: -2 * r - 9 },
@@ -578,6 +585,32 @@ function Mapped({
       </View>
     );
   }
+  if (banner)
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Åpne kart i fullskjerm"
+        onPress={() => router.push({ pathname: "/map", params: { id: p.id } })}
+        onLayout={(e) => {
+          const { width, height } = e.nativeEvent.layout;
+          if (width && height) resize({ width, height });
+        }}
+        style={{
+          flex: 1,
+          overflow: "hidden",
+          backgroundColor: dark ? "#10214b" : "#b8e4f6",
+        }}
+      >
+        {Apple ? (
+          nativeMap()
+        ) : (
+          <>
+            {map}
+            {size.height > safe.top + 160 && pins}
+          </>
+        )}
+      </Pressable>
+    );
   return (
     <Pressable
       accessibilityRole="button"

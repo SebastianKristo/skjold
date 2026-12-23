@@ -1,3 +1,5 @@
+import ParcelPanel from "./ParcelPanel";
+import { CarrierLogo } from "./CarrierLogo";
 import { feedback } from "./feedback";
 import { usesPage } from "./tracking";
 import LocalHistory from "./LocalHistory";
@@ -67,7 +69,8 @@ export default function Shipment({
       void refresh(id);
   }, [id, refresh]);
   const [failed, fail] = useState(false);
-  const wide = useWindowDimensions().width >= 720 && !embedded;
+  const { width, height } = useWindowDimensions();
+  const wide = width >= 720 && !embedded;
   const [copied, copy] = useState(false);
   useEffect(() => {
     if (!embedded && p && !p.seen)
@@ -109,10 +112,69 @@ export default function Shipment({
       old.map((x) => (x.id === id ? demoShipment(x, step, playing) : x)),
     );
   }
+  const panel =
+    height >= 540 &&
+    !embedded &&
+    !wide &&
+    (!p.local || p.posten?.scans.some((e) => e.point)) &&
+    history(p).length > 0;
+  const carrier = (
+    <View
+      style={{ backgroundColor: soft, borderRadius: 22, padding: 16, gap: 9 }}
+    >
+      <View style={{ ...s.row, gap: 10 }}>
+        <CarrierLogo name={p.carrier} size={38} />
+        <View style={{ flex: 1 }}>
+          <T font="extra" size={17}>
+            {p.carrier}
+          </T>
+        </View>
+        <Tap
+          label="Kopier sporingsnummer"
+          on={async () => copy(await setStringAsync(id))}
+          style={{ ...s.circle, backgroundColor: bg }}
+        >
+          {copied ? (
+            <Check color={accent} size={19} />
+          ) : (
+            <Copy color={ink} size={18} />
+          )}
+        </Tap>
+        {url && (
+          <Tap
+            label={linkName}
+            style={{ ...s.circle, backgroundColor: bg }}
+            on={() => {
+              fail(false);
+              if (Platform.OS === "web")
+                window.open(url, "_blank", "noopener,noreferrer");
+              else Linking.openURL(url).catch(() => fail(true));
+            }}
+          >
+            <ExternalLink size={19} color={ink} />
+          </Tap>
+        )}
+      </View>
+      <View style={{ gap: 3 }}>
+        <T color={muted} size={13}>
+          {copied ? "Kopiert" : "Sporingsnummer"}
+        </T>
+        <T font="bold" size={16}>
+          {id}
+        </T>
+      </View>
+      {failed && (
+        <T color={muted}>
+          Kunne ikke åpne sporingssiden. Kopier nummeret og prøv i nettleseren.
+        </T>
+      )}
+    </View>
+  );
   const body = (
     <View style={wide ? { flexDirection: "row", gap: 26 } : { gap: 18 }}>
       <View style={{ gap: 18, flex: wide ? 1 : undefined }}>
-        {(!hasCard || hasPhoto) && (
+        {panel && carrier}
+        {((!panel && !hasCard) || hasPhoto) && (
           <View
             style={{
               backgroundColor: hasCard ? soft : statusColors[kind(p)][1],
@@ -121,7 +183,7 @@ export default function Shipment({
               gap: 15,
             }}
           >
-            {!embedded && (
+            {!embedded && !panel && (
               <View style={s.row}>
                 <Logo brand={p.brand} carrier={p.carrier} />
                 <View style={s.grow}>
@@ -140,17 +202,26 @@ export default function Shipment({
                   size={embedded ? 19 : hasPhoto ? 24 : 26}
                   font="extra"
                 >
-                  {status(p)}
+                  {panel ? "Leveringsbilde" : status(p)}
                 </T>
-                <T color={hasCard ? muted : "white"} size={embedded ? 13 : 15}>
-                  {p.posten
-                    ? "Siste hendelse"
-                    : p.stage === 3
-                      ? "Levert"
-                      : "Forventet levering"}{" "}
-                  · {!p.posten && p.stage === 2 ? "I dag kl. " : ""}
-                  {p.posten?.scans[0].time ?? eta(p)}
-                </T>
+                {panel ? (
+                  <T color="white" size={14}>
+                    Trykk på bildet for å forstørre
+                  </T>
+                ) : (
+                  <T
+                    color={hasCard ? muted : "white"}
+                    size={embedded ? 13 : 15}
+                  >
+                    {p.posten
+                      ? "Siste hendelse"
+                      : p.stage === 3
+                        ? "Levert"
+                        : "Forventet levering"}{" "}
+                    · {!p.posten && p.stage === 2 ? "I dag kl. " : ""}
+                    {p.posten?.scans[0].time ?? eta(p)}
+                  </T>
+                )}
               </View>
               {embedded && !hasPhoto && <StatusArt p={p} size={72} />}
               {hasPhoto && (
@@ -261,7 +332,7 @@ export default function Shipment({
             </View>
           )
         )}
-        {(!p.local || p.posten?.scans.some((e) => e.point)) && (
+        {!panel && (!p.local || p.posten?.scans.some((e) => e.point)) && (
           <RouteMap p={p} />
         )}
         {p.posten?.scans.some((s) => s.point) && (
@@ -413,50 +484,8 @@ export default function Shipment({
             </Pressable>
           ))}
         </View>
+        {!panel && carrier}
         <SizeCard p={p} />
-        <Tap
-          label="Kopier sporingsnummer"
-          on={async () => {
-            copy(await setStringAsync(id));
-          }}
-          style={{
-            ...s.row,
-            backgroundColor: soft,
-            borderRadius: 20,
-            padding: 16,
-          }}
-        >
-          <View style={s.grow}>
-            <T size={13} color={muted}>
-              {copied ? "Kopiert" : "Sporingsnummer"}
-            </T>
-            <T font="bold">{id}</T>
-          </View>
-          {copied ? <Check color={ink} /> : <Copy color={ink} size={20} />}
-        </Tap>
-        {url && (
-          <Tap
-            label={linkName}
-            style={{ ...s.row, minHeight: 48, justifyContent: "center" }}
-            on={() => {
-              fail(false);
-              if (Platform.OS === "web")
-                window.open(url, "_blank", "noopener,noreferrer");
-              else Linking.openURL(url).catch(() => fail(true));
-            }}
-          >
-            <ExternalLink color={accent} size={19} />
-            <T color={accent} font="bold">
-              {linkName}
-            </T>
-          </Tap>
-        )}
-        {failed && (
-          <T color={muted}>
-            Kunne ikke åpne sporingssiden. Kopier nummeret og prøv i
-            nettleseren.
-          </T>
-        )}
         {!p.posten && (
           <View style={s.row}>
             <MapPin color={ink} size={21} />
@@ -499,6 +528,12 @@ export default function Shipment({
       </View>
     </View>
   );
+  if (panel)
+    return (
+      <ParcelPanel p={p} actions={actions}>
+        {body}
+      </ParcelPanel>
+    );
   return embedded ? (
     <ScrollView
       showsVerticalScrollIndicator={false}
