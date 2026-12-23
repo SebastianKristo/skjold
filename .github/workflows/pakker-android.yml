@@ -1,0 +1,68 @@
+name: Pakker – Android
+on:
+  push:
+    branches: [main]
+    paths: ['pakker-android/**', '.github/workflows/pakker-android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+concurrency:
+  group: pakker-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: pakker-android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            pakker-android
+            .github/actions/android-signering
+            .github/android
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: pakker-android/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Bygg Android-prosjekt og test
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npx expo prebuild --platform android --no-install
+      - uses: ./.github/actions/android-signering
+        with:
+          keystore: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore-passord: ${{ secrets.ANDROID_KEYSTORE_PASSORD }}
+          key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+          key-passord: ${{ secrets.ANDROID_KEY_PASSORD }}
+      - name: Bygg og kontroller APK
+        env:
+          NODE_ENV: production
+        run: |
+          test -n "$SKJOLD_SERTIFIKAT_SHA256"
+          test "$SKJOLD_ANDROID_KEY_ALIAS" != skjold-reserve
+          cd android
+          ./gradlew --init-script "$SKJOLD_GRADLE_INIT" :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 --max-workers=3
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/SkjoldPakker.apk"
+          bash "$GITHUB_WORKSPACE/.github/android/sjekk-apk.sh" "$RUNNER_TEMP/SkjoldPakker.apk" com.parcelpocket.mobile
+      - name: Publiser Skjold Pakker
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view pakker-android-latest >/dev/null 2>&1; then
+            gh release upload pakker-android-latest "$RUNNER_TEMP/SkjoldPakker.apk" --clobber
+          else
+            gh release create pakker-android-latest "$RUNNER_TEMP/SkjoldPakker.apk" --title 'Skjold Pakker for Android' --notes 'Spor pakker på Android og Fold. Med kart, sporingshistorikk og demomodus.' --prerelease --target "$GITHUB_SHA"
+          fi

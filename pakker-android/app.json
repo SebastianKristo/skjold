@@ -1,0 +1,53 @@
+{
+  "expo": {
+    "name": "Pakker",
+    "icon": "./assets/icon.png",
+    "slug": "parcel-pocket",
+    "scheme": "parcelpocket",
+    "version": "1.0.0",
+    "userInterfaceStyle": "automatic",
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#FFFFFF",
+          "dark": {
+            "backgroundColor": "#0C0C0E"
+          }
+        }
+      ],
+      "./withBlankLaunch.cjs",
+      "expo-maps",
+      "expo-background-task"
+    ],
+    "ios": {
+      "bundleIdentifier": "com.parcelpocket.mobile",
+      "infoPlist": {
+        "CADisableMinimumFrameDurationOnPhone": true
+      },
+      "icon": {
+        "light": "./assets/icon.png",
+        "dark": "./assets/icon-dark.png",
+        "tinted": "./assets/icon-tinted.png"
+      },
+      "buildNumber": "2",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.parcelpocket.mobile",
+      "versionCode": 2,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive.png",
+        "backgroundColor": "#FFFFFF",
+        "monochromeImage": "./assets/themed.png"
+      },
+      "predictiveBackGestureEnabled": true
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "orientation": "default"
+  }
+}
