@@ -1,0 +1,68 @@
+name: Glimt – Android
+on:
+  push:
+    branches: [main]
+    paths: ['glimt-android/**', '.github/workflows/glimt-android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+concurrency:
+  group: glimt-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: glimt-android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            glimt-android
+            .github/actions/android-signering
+            .github/android
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: glimt-android/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Bygg Android-prosjekt og test
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npx expo prebuild --platform android --no-install
+      - uses: ./.github/actions/android-signering
+        with:
+          keystore: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore-passord: ${{ secrets.ANDROID_KEYSTORE_PASSORD }}
+          key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+          key-passord: ${{ secrets.ANDROID_KEY_PASSORD }}
+      - name: Bygg og kontroller APK
+        env:
+          NODE_ENV: production
+        run: |
+          test -n "$SKJOLD_SERTIFIKAT_SHA256"
+          test "$SKJOLD_ANDROID_KEY_ALIAS" != skjold-reserve
+          cd android
+          ./gradlew --init-script "$SKJOLD_GRADLE_INIT" :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 --max-workers=3
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/SkjoldGlimt.apk"
+          bash "$GITHUB_WORKSPACE/.github/android/sjekk-apk.sh" "$RUNNER_TEMP/SkjoldGlimt.apk" no.skjold.glimt
+      - name: Publiser Skjold Glimt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view glimt-android-latest >/dev/null 2>&1; then
+            gh release upload glimt-android-latest "$RUNNER_TEMP/SkjoldGlimt.apk" --clobber
+          else
+            gh release create glimt-android-latest "$RUNNER_TEMP/SkjoldGlimt.apk" --title 'Skjold Glimt for Android' --notes 'Forhåndsversjon med lokale eksempelsvar, uten tilkobling til AI-server eller Skjold Cloud.' --prerelease --target "$GITHUB_SHA"
+          fi
