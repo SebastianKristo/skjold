@@ -299,50 +299,61 @@ export function FolderLibrary({
       )}
       {!!loadError && <Action secondary title={loadError} on={retry} />}
       {!active && (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-          {folders.map((f) => {
-            const { color } = styleFor(f.name);
-            return (
-              <Pressable
-                key={f.name}
-                accessibilityRole="button"
-                onPress={() => reset(f.name)}
-                style={({ pressed }) => ({
-                  opacity: pressed ? 0.75 : 1,
-                  width: width ? (width - (cols - 1) * 12) / cols : "47%",
-                  borderRadius: 24,
-                  overflow: "hidden",
-                  backgroundColor: card,
+        <View style={{ gap: 12 }}>
+          {/* Explicit rows avoid wrapping from fractional Android display pixels. */}
+          {Array.from(
+            { length: Math.ceil(folders.length / cols) },
+            (_, row) => (
+              <View key={row} style={{ flexDirection: "row", gap: 12 }}>
+                {Array.from({ length: cols }, (_, column) => {
+                  const f = folders[row * cols + column];
+                  if (!f) return <View key={`empty-${column}`} style={{ flex: 1 }} />;
+                  const { color } = styleFor(f.name);
+                  return (
+                    <Pressable
+                      key={f.name}
+                      accessibilityRole="button"
+                      onPress={() => reset(f.name)}
+                      style={({ pressed }) => ({
+                        opacity: pressed ? 0.75 : 1,
+                        flex: 1,
+                        minWidth: 0,
+                        borderRadius: 24,
+                        overflow: "hidden",
+                        backgroundColor: card,
+                      })}
+                    >
+                      <LinearGradient
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 0.85, y: 0.85 }}
+                        colors={[color + (light ? "54" : "32"), color + "00"]}
+                        style={{ flexGrow: 1, padding: 15, gap: 3 }}
+                      >
+                        <View
+                          style={[
+                            s.between,
+                            { alignItems: "flex-start", marginBottom: 5 },
+                          ]}
+                        >
+                          <FolderIcon name={f.name} />
+                          <T size={12} color={light ? ink : color}>
+                            {f.count} bilag
+                          </T>
+                        </View>
+                        <T bold size={16}>
+                          {f.name}
+                        </T>
+                        <T size={14} color={gray}>
+                          {amountLabel(f.amount, f.currency) ||
+                            (f.count ? "Se beløp per bilag" : "Ingen bilag")}
+                        </T>
+                      </LinearGradient>
+                    </Pressable>
+                  );
                 })}
-              >
-                <LinearGradient
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 0.85, y: 0.85 }}
-                  colors={[color + (light ? "54" : "32"), color + "00"]}
-                  style={{ flex: 1, padding: 15, gap: 3 }}
-                >
-                  <View
-                    style={[
-                      s.between,
-                      { alignItems: "flex-start", marginBottom: 5 },
-                    ]}
-                  >
-                    <FolderIcon name={f.name} />
-                    <T size={12} color={light ? ink : color}>
-                      {f.count} bilag
-                    </T>
-                  </View>
-                  <T bold size={16}>
-                    {f.name}
-                  </T>
-                  <T size={14} color={gray}>
-                    {amountLabel(f.amount, f.currency) ||
-                      (f.count ? "Se beløp per bilag" : "Ingen bilag")}
-                  </T>
-                </LinearGradient>
-              </Pressable>
-            );
-          })}
+              </View>
+            ),
+          )}
         </View>
       )}
       {!active &&
