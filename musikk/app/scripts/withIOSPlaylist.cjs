@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-function patch(source) {
+function patchErrors(source) {
   if (source.includes('item === self.ref.currentItem, item.status == .readyToPlay,')) return source;
   function replace(before, after) {
     if (source.includes(after)) return;
@@ -100,10 +100,42 @@ function patch(source) {
   return source;
 }
 
-if (require.main === module) {
-  const file = path.join(path.dirname(require.resolve('expo-audio/package.json')), 'ios/AudioPlaylist.swift');
-  const source = fs.readFileSync(file, 'utf8');
-  const next = patch(source);
-  if (source !== next) fs.writeFileSync(file, next);
+// Én overføring til Swift og bare ett AVPlayerItem, også ved start midt i en stor kø.
+function patch(source) {
+  source = patchErrors(source);
+  if (source.includes('func replaceTracks(')) return source;
+  const marker = '  func add(source: AudioSource) {';
+  if (!source.includes(marker)) throw Error('Mangler add i expo-audio');
+  return source.replace(marker, `  func replaceTracks(_ tracks: [AudioSource], startingAt index: Int) {
+    guard tracks.indices.contains(index) else { return }
+    ref.pause()
+    ref.removeAllItems()
+    sources = tracks
+    previousTrackIndex = index
+    rebuildPlaylist(startingAt: index)
+  }
+
+` + marker);
 }
-module.exports = { patch };
+
+function patchModule(source) {
+  if (source.includes('Function("replaceTracks")')) return source;
+  const marker = '      Function("add") { (playlist, source: AudioSource) in';
+  if (!source.includes(marker)) throw Error('Mangler AudioPlaylist.add i expo-audio');
+  return source.replace(marker, `      Function("replaceTracks") { (playlist: AudioPlaylist, tracks: [AudioSource], index: Int) in
+        playlist.replaceTracks(tracks, startingAt: index)
+      }
+
+` + marker);
+}
+
+if (require.main === module) {
+  const dir = path.join(path.dirname(require.resolve('expo-audio/package.json')), 'ios');
+  for (const [name, apply] of [['AudioPlaylist.swift', patch], ['AudioModule.swift', patchModule]]) {
+    const file = path.join(dir, name);
+    const source = fs.readFileSync(file, 'utf8');
+    const next = apply(source);
+    if (source !== next) fs.writeFileSync(file, next);
+  }
+}
+module.exports = { patch, patchModule };

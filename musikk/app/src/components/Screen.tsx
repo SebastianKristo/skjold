@@ -2,7 +2,7 @@ import { sokTopp } from '../brettLayout';
 import { useFaneTopp } from '../faneTopp';
 import { useContext, useCallback, useEffect, useRef, type ReactElement, type ReactNode } from 'react';
 import { useKeyboardHeight } from '../useKeyboardHeight';
-import { AppState, Platform, RefreshControl, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { FlatList, type FlatListProps, AppState, Platform, RefreshControl, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { Stack, router, useFocusEffect } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets, initialWindowMetrics } from 'react-native-safe-area-context';
 import type { SFSymbol } from 'sf-symbols-typescript';
@@ -80,14 +80,15 @@ function useTopGuard() {
 }
 
 /** Felles side: stor tittel, valgfri tilbakeknapp og handlinger, rullbart innhold. */
-export function Screen({
-  title, back, actions, items, groupActions, search, brand, bleed, extraBottom = 0, children, onRefresh, refreshBackground, refreshing = false, scroll = true, scrollEnabled = true, hideHeader = false, headerField, pinned, rulleflate: Rulleflate = ScrollView,
+export function Screen<Item = never>({
+  rows, title, back, actions, items, groupActions, search, brand, bleed, extraBottom = 0, children, onRefresh, refreshBackground, refreshing = false, scroll = true, scrollEnabled = true, hideHeader = false, headerField, pinned, rulleflate: Rulleflate = ScrollView,
 }: {
   title?: string;
   /** Hjem: logo til venstre og varsler/Recap/profil til høyre (som YT Music). */
   brand?: boolean;
   /** Innholdet starter helt øverst, under en gjennomsiktig navigasjonslinje (album, spillelister, artister). */
   bleed?: boolean;
+  rows?: Pick<FlatListProps<Item>, 'data' | 'renderItem' | 'keyExtractor' | 'ListFooterComponent'>;
   extraBottom?: number;
   back?: boolean;
   actions?: ReactNode;
@@ -124,21 +125,32 @@ export function Screen({
     progressViewOffset={refreshBackground ? insets.top : 0} tintColor={refreshBackground ? '#fff' : colors.accent} /> : undefined;
 
   if (bleed) {
+    const scrollProps = {
+      scrollEnabled, onScroll: noteScroll, scrollEventThrottle: 50, automaticallyAdjustKeyboardInsets: true,
+      keyboardShouldPersistTaps: 'handled', style: { flex: 1 }, contentInsetAdjustmentBehavior: 'never',
+      contentContainerStyle: { paddingBottom: (NATIVE_TABS ? insets.bottom + 110 : 24) + bottomInset },
+      scrollIndicatorInsets: { bottom: bottomInset }, refreshControl: refresh,
+    } as const;
     // Album, spillelister, artister og topplister: innholdet (farge/bilde) går helt til toppen.
     // Systemets navigasjonslinje skjules her og erstattes av egne glassknapper; sveip tilbake virker fortsatt.
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         {NATIVE_TABS ? <Stack.Screen options={{ headerShown: false }} /> : null}
         {refreshBackground}
-        <ScrollView ref={guard.ref} scrollEnabled={scrollEnabled} onScroll={noteScroll} scrollEventThrottle={50} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
-          style={{ flex: 1 }}
-          contentInsetAdjustmentBehavior="never"
-          contentContainerStyle={{ paddingBottom: (NATIVE_TABS ? insets.bottom + 110 : 24) + bottomInset }}
-          scrollIndicatorInsets={{ bottom: bottomInset }}
-          refreshControl={refresh}
-        >
-          <View style={[fill, refreshBackground && { backgroundColor: colors.bg }]}>{children}</View>
-        </ScrollView>
+        {rows ? (
+          <FlatList<Item>
+            {...rows}
+            ref={list => { guard.ref.current = list?.getNativeScrollRef() ?? null; }}
+            ListHeaderComponent={<View>{children}</View>}
+            initialNumToRender={12} maxToRenderPerBatch={10} windowSize={5}
+            {...scrollProps}
+            contentContainerStyle={[fill, scrollProps.contentContainerStyle]}
+          />
+        ) : (
+          <ScrollView ref={guard.ref} {...scrollProps}>
+            <View style={[fill, refreshBackground && { backgroundColor: colors.bg }]}>{children}</View>
+          </ScrollView>
+        )}
         {/* iPad: på samme linje som fanelinja øverst (som Musikk-appen), ikke under den. */}
         <View style={[s.floatBar, { top: PAD && NATIVE_TABS ? (initialWindowMetrics?.insets.top ?? 24) + 6 : insets.top + 6 }, wide && !NATIVE_TABS && { top: 14, left: sidebarHidden ? 64 : margin.total, right: margin.total }]} pointerEvents="box-none">
           {back ? <Toppknapp glass overBilde icon="back" label="Tilbake" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/'))} /> : <View />}

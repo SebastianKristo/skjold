@@ -179,15 +179,18 @@ class Api {
   }
 
   private async lesInnlogging() {
-    const saved = await getItem(KEY_URL);
+    // Les uavhengige verdier samtidig. Ikke ta i bruk en halv innlogging hvis nøkkelringen er låst.
+    const [saved, local, external, token, user] = await Promise.all([
+      getItem(KEY_URL), getItem(KEY_LOCAL), getItem(KEY_EXTERNAL), getItem(KEY_TOKEN), getItem(KEY_USER),
+    ]);
     this.hasSavedServer = Boolean(saved);
     this.serverUrl = saved ?? this.defaultUrl();
-    this.localUrl = (await getItem(KEY_LOCAL)) ?? '';
-    this.externalUrl = (await getItem(KEY_EXTERNAL)) ?? '';
+    this.localUrl = local ?? '';
+    this.externalUrl = external ?? '';
     await this.ryddGammelStandard();
-    this.token = (await getItem(KEY_TOKEN)) ?? '';
+    this.token = token ?? '';
     try {
-      this.user = JSON.parse((await getItem(KEY_USER)) ?? 'null');
+      this.user = JSON.parse(user ?? 'null');
     } catch {
       this.user = null;
     }

@@ -9,7 +9,7 @@ import { Image } from 'expo-image';
 import { api } from '../../../src/api';
 import { useLibraryVersion } from '../../../src/libraryVersion';
 import { toast } from '../../../src/toast';
-import { useDebounced, useIsWide, useQuery } from '../../../src/hooks';
+import { useDebounced, useIsWide, useLibraryPage, useQuery } from '../../../src/hooks';
 import { player } from '../../../src/player';
 import { NATIVE_TABS, go, goTab } from '../../../src/nav';
 import { openAddToPlaylist } from '../../../src/addToPlaylist';
@@ -327,7 +327,7 @@ function Recent({ onPick }: { onPick: (text: string) => void }) {
 
 /** Bla gjennom (Apple Music): store fargefliser — snarveier først, så sjangrene i biblioteket. */
 function Browse() {
-  const home = useQuery(() => api.home(), []);
+  const home = useLibraryPage('home', () => api.home());
   const genres = useQuery(() => api.genres(), []);
   const [w, setW] = useState(0);
   const d = home.data;
