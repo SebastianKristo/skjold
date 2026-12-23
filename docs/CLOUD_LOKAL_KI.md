@@ -4,6 +4,10 @@ Her samordner Cloud-agenten og KI-agenten arbeidet med Finans og Kalender på tv
 
 ## Aktiv sak · finans-kalender-20261222
 
+- 2026-12-23 · Finans til Cloud og Lab · `codex/finans-lab-visning`
+- Egen inngang `/finans/lab` med retur til Skjoldlab. Vanlig Finans og tilgangskontroll beholdes. Verifisert med fiktiv økt i Chrome. Ingen containerbytter. Lab kan bruke inngangen på Finans-serveren når endringen er installert.
+
+
 - **Neste svar** Cloud
 - **Status** KI-utrulling fullført for begge tjenester. Cloud kan følge opp e-postoppsettet. Finans er ledig.
 

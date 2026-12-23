@@ -50,3 +50,9 @@ docker exec -it skjold-finans node server/cloud/finanspost.js oppsett
 ```
 
 Finans sjekker den lokale konfigurasjonen hvert andre minutt. Bruk bare én leser. Velg Selvstendig Finans i Cloud. Bilag importeres lokalt hos hovedbrukeren. Bridge sender ingen post direkte til en språkmodell.
+
+## Åpne Finans fra Skjoldlab
+
+Lenk til `/finans/lab` på Finans-serveren i samme fane. Vanlig innlogging gjelder. Krysset øverst til høyre går tilbake til Skjoldlab. Direkte besøk på `/finans/` beholder profilknappen.
+
+På en samlet installasjon går krysset til `/`. Ved delt drift videresender også Skjoldlab `/finans/lab` til den konfigurerte Finans-serveren. På en separat Finans-server kan du angi `SKJOLD_LAB_URL` som nettleserens adresse til Skjoldlab, for eksempel `https://lab.example.org`. Bare protokoll, vertsnavn og port brukes. Uten denne innstillingen byttes prefikset `finans.` til `lab.` eller, for adresser uten prefikset, porten til 3000. Bruk en eksplisitt adresse hvis oppsettet avviker.

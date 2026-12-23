@@ -39,6 +39,7 @@ test('Gamle adresser flyttes uten å videresende POST eller spørringsdata', asy
   const a = new Hono();
   a.use('*',tjenesteRuter('',{finans:'https://f.example'}));
   assert.equal((await a.request('/finans/?kode=x')).headers.get('location'),'https://f.example/finans/');
+  assert.equal((await a.request('/finans/lab?next=https://other.example')).headers.get('location'),'https://f.example/finans/lab');
   assert.equal((await a.request('/finans/api/test',{method:'POST'})).status,410);
   const b = new Hono();
   b.use('*',tjenesteRuter('kalender'));

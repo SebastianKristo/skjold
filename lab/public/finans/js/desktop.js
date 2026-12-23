@@ -213,7 +213,17 @@ async function saveLayout(patch) {
   const r = await fetch('/api/me/layout', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) }).catch(() => null);
   if (r && !r.ok && r.status !== 404) toast('Valget er lagret i denne nettleseren');
 }
+function labLink() {
+  const target = document.querySelector('meta[name="skjold-lab"]')?.content;
+  if (target !== 'auto') return target;
+  // Bruk nettleserens adresse, også når Finans står bak en omvendt proxy.
+  const lab = new URL('/', location.origin);
+  if (lab.hostname.startsWith('finans.')) lab.hostname = lab.hostname.replace(/^finans[.]/, 'lab.');
+  else lab.port = '3000';
+  return lab.href;
+}
 function shell(content) {
+  const lab = labLink();
   const b = S.boot;
   const me = b.me ?? { name: b.settings.name, role: 'admin' };
   const firstName = me.name?.trim().split(/\s+/)[0] || me.username || 'Profil';
@@ -238,7 +248,9 @@ function shell(content) {
         ${homeSwitch()}
         ${financeAlerts()}
         ${u.page === 'ov' ? `<button type="button" class="fh-calendar icon-btn" aria-label="Velg måned" data-hint="Velg måned · Hold inne for denne måneden" aria-haspopup="dialog">${calendarIcon}<svg class="hold-ring" aria-hidden="true" viewBox="0 0 44 44"><circle cx="22" cy="22" r="20" pathLength="100"/></svg></button>` : ''}
-        <a class="me" href="#/inn" aria-label="Innstillinger for ${esc(firstName)}">${profileBadge(me)}<span>${esc(firstName)}<small>Skjold Finans</small></span></a>
+        ${lab
+          ? `<a class="icon-btn lab-back" href="${esc(lab)}" aria-label="Tilbake til Skjoldlab" data-hint="Tilbake til Skjoldlab" rel="noreferrer">${icon('close', 22)}</a>`
+          : `<a class="me" href="#/inn" aria-label="Innstillinger for ${esc(firstName)}">${profileBadge(me)}<span>${esc(firstName)}<small>Skjold Finans</small></span></a>`}
       </div>
     </header>
     ${['ai', 'inn'].includes(u.page) ? '' : aiPanel()}
@@ -1237,7 +1249,7 @@ export function draw() {
   const topics = el.querySelector('[data-topics]');
   if (topics && openTopics) topics.replaceWith(openTopics);
   else if (topics) bindTopics(topics);
-  void loadCloudPhoto(S.boot.me);
+  if (!labLink() || u.page === 'inn') void loadCloudPhoto(S.boot.me);
   const panel = el.querySelector('[data-mail-import]');
   if (!panel) mailImport = null;
   else if (mailImport) panel.replaceWith(mailImport);
