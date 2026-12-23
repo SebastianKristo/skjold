@@ -1523,6 +1523,12 @@ function Main() {
     !houses &&
     !(subscription && (editingPlan || adding));
   const canRefresh = tabPage && loaded && !warning;
+  function pressTab(t: string) {
+    if (android && t !== path[0]) {
+      void Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Clock_Tick).catch(() => {});
+    }
+    selectTab(t);
+  }
   function selectTab(t: string) {
     if (t === "Abonnementer") {
       resetPage((v) => v + 1);
@@ -1653,7 +1659,7 @@ function Main() {
                         key={t}
                         label={label}
                         selected={active}
-                        on={() => selectTab(t)}
+                        on={() => pressTab(t)}
                       >
                         <View
                           style={[
@@ -3005,7 +3011,7 @@ function Main() {
                     <LinearGradient
                       pointerEvents="none"
                       colors={
-                        home
+                        home && !android
                           ? [bg + "00", light ? bg + "bb" : glows[glow] + "dd"]
                           : [bg + "00", bg + "fa"]
                       }
@@ -3089,7 +3095,7 @@ function Main() {
                                   style={
                                     android && active ? { flex: 2.55, minWidth: 0 } : s.grow
                                   }
-                                  on={() => selectTab(t)}
+                                  on={() => pressTab(t)}
                                 >
                                   <View
                                     style={[
@@ -3187,13 +3193,14 @@ function Main() {
                               ? "Ny transaksjon"
                               : "Skann"
                         }
-                        on={
-                          subscription
-                            ? openAddPlan
-                            : screen === "Poster"
-                              ? () => manual()
-                              : scan
-                        }
+                        on={() => {
+                          if (android) {
+                            void Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Virtual_Key).catch(() => {});
+                          }
+                          if (subscription) openAddPlan();
+                          else if (screen === "Poster") manual();
+                          else scan();
+                        }}
                         long={
                           subscription || screen === "Poster"
                             ? undefined
