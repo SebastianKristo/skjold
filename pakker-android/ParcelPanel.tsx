@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React from "react";
 import { View, ScrollView, useWindowDimensions, Pressable } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
@@ -8,20 +8,13 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useIsFocused } from "@react-navigation/native";
 import { router } from "expo-router";
-import {
-  ArrowLeft,
-  Check,
-  Ellipsis,
-  Package,
-  Truck,
-  MapPin,
-  ChevronDown,
-} from "lucide-react-native";
+import { ArrowLeft, Check, Package, Truck, MapPin } from "lucide-react-native";
 import { Parcel, eta, status } from "./data";
 import { useTheme } from "./theme";
 import { T, Tap, Logo, lime } from "./ui";
-import Glass from "./Glass";
+import StatusArt from "./StatusArt";
 import RouteMap from "./RouteMap";
 
 export default function ParcelPanel({
@@ -35,10 +28,10 @@ export default function ParcelPanel({
 }) {
   const { bg, ink, muted, dark, s, soft } = useTheme();
   const safe = useSafeAreaInsets(),
-    { height } = useWindowDimensions();
-  const [menu, show] = useState(false);
+    { height, width } = useWindowDimensions();
+  const focused = useIsFocused();
   const top = safe.top + 61,
-    bottom = Math.max(top, height - safe.bottom - 196);
+    bottom = Math.max(top, height - safe.bottom - 211);
   const middle = Math.max(top, Math.min(bottom, height * 0.395));
   const reduced = useReducedMotion(),
     lastDrag = useSharedValue(0),
@@ -84,12 +77,11 @@ export default function ParcelPanel({
   };
   const shade = dark ? lime : "#177a45";
   const point = p.posten?.scans.find((e) => e.point);
-  const button = {
-    ...s.circle,
-    backgroundColor: dark ? "#10131a77" : "#ffffff88",
-  };
   return (
-    <View style={{ flex: 1, backgroundColor: bg }}>
+    <View
+      testID={focused ? "parcel-map" : undefined}
+      style={{ flex: 1, backgroundColor: bg }}
+    >
       <Animated.View
         style={[{ position: "absolute", top: 0, left: 0, right: 0 }, map]}
       >
@@ -133,14 +125,19 @@ export default function ParcelPanel({
               />
             </Pressable>
             <View
-              style={{ ...s.row, paddingHorizontal: 20, paddingBottom: 14 }}
+              style={{
+                ...s.row,
+                gap: 9,
+                paddingHorizontal: 17,
+                paddingBottom: 12,
+              }}
             >
               <Logo brand={p.brand} carrier={p.carrier} />
               <View style={{ flex: 1, gap: 3 }}>
                 <T size={15} color={muted} font="bold" lines={1}>
                   {p.name}
                 </T>
-                <T size={23} lines={2} font="extra">
+                <T size={width < 385 ? 19 : 22} lines={2} font="extra">
                   {status(p)}
                 </T>
                 <T size={14} color={muted} lines={2}>
@@ -148,6 +145,11 @@ export default function ParcelPanel({
                     (p.stage === 2 ? "I dag kl. " : "") + eta(p)}
                 </T>
               </View>
+              <StatusArt
+                key={p.event}
+                p={p}
+                size={Math.min(98, width * 0.23)}
+              />
             </View>
             <View
               style={{
@@ -205,13 +207,6 @@ export default function ParcelPanel({
           {children}
         </ScrollView>
       </Animated.View>
-      {menu && (
-        <Pressable
-          accessibilityLabel="Lukk meny"
-          onPress={() => show(false)}
-          style={{ position: "absolute", inset: 0, backgroundColor: "#0002" }}
-        />
-      )}
       <View
         pointerEvents="box-none"
         style={{
@@ -226,39 +221,19 @@ export default function ParcelPanel({
         <Tap
           label="Tilbake"
           on={() => (router.canGoBack() ? router.back() : router.replace("/"))}
-          style={button}
+          style={s.circle}
         >
-          <Glass radius={23} interactive />
           <View>
             <ArrowLeft size={21} color={ink} />
           </View>
         </Tap>
-        <Tap label="Flere valg" on={() => show(!menu)} style={button}>
-          <Glass radius={23} interactive />
-          <View>
-            {menu ? (
-              <ChevronDown size={22} color={ink} />
-            ) : (
-              <Ellipsis size={22} color={ink} />
-            )}
-          </View>
-        </Tap>
-      </View>
-      {menu && (
-        <View
-          style={{
-            position: "absolute",
-            right: 16,
-            top: safe.top + 62,
-            padding: 10,
-            borderRadius: 30,
-            backgroundColor: bg,
-          }}
-        >
-          <Glass radius={30} />
-          {actions}
+        <View style={s.grow} pointerEvents="none">
+          <T size={24} font="extra" lines={1}>
+            Sporing
+          </T>
         </View>
-      )}
+        {actions}
+      </View>
     </View>
   );
 }

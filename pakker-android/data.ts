@@ -1,4 +1,11 @@
+export type Address = Partial<
+  Record<"person" | "street" | "zip" | "town" | "country", string>
+>;
+export type Addresses = Partial<
+  Record<"sender" | "recipient" | "delivery", Address>
+>;
 export type Parcel = {
+  addresses?: Addresses;
   local?: boolean;
   privateLink?: string;
   posten?: import("./posten").Snapshot;

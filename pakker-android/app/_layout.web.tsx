@@ -106,7 +106,7 @@ function SystemBars() {
  .ios-clock{position:absolute;left:49px;top:20px}
  .ios-island{position:absolute;width:126px;height:36px;left:138px;top:12px;background:black;border-radius:24px}
  .ios-bars:before{content:"";position:absolute;left:0;right:0;top:0;height:61px;background:linear-gradient(var(--paper) 68%,transparent)}
- body:has([data-testid="welcome"],[data-testid="fullmap"]) .ios-bars:before{display:none}
+ body:has([data-testid="welcome"],[data-testid="fullmap"],[data-testid="parcel-map"]) .ios-bars:before{display:none}
  .ios-bars:after{content:"";position:absolute;bottom:8px;left:134px;width:134px;height:5px;border-radius:9px;background:currentColor}
  *{scrollbar-width:none}::-webkit-scrollbar{display:none}
  `}</style>

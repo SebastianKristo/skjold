@@ -1,3 +1,4 @@
+import { AddressPanel } from "./Addresses";
 import ParcelPanel from "./ParcelPanel";
 import { CarrierLogo } from "./CarrierLogo";
 import { feedback } from "./feedback";
@@ -31,7 +32,6 @@ import {
   Share2,
   Archive,
   ArchiveRestore,
-  MapPin,
 } from "lucide-react-native";
 import { Page, T, Tap, Logo, blue, lime } from "./ui";
 import { useTheme } from "./theme";
@@ -485,28 +485,8 @@ export default function Shipment({
           ))}
         </View>
         {!panel && carrier}
+        <AddressPanel p={p} />
         <SizeCard p={p} />
-        {!p.posten && (
-          <View style={s.row}>
-            <MapPin color={ink} size={21} />
-            <View>
-              <T color={muted} size={13}>
-                {p.pickup || kind(p) === "shop"
-                  ? "Hentested"
-                  : "Leveringsadresse"}
-              </T>
-              <T>
-                {p.step != null
-                  ? p.pickup
-                    ? "Hentested i Bergen"
-                    : "Hjemmeadresse i Bergen"
-                  : kind(p) === "shop"
-                    ? "IKEA Brooklyn"
-                    : "Brooklyn, NY 11201"}
-              </T>
-            </View>
-          </View>
-        )}
         <Tap
           style={{ ...s.cta, ...s.row, backgroundColor: soft }}
           on={() => {

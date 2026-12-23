@@ -1,3 +1,4 @@
+import { AddressEditor, cleanAddresses } from "../Addresses";
 import CarrierPicker from "../CarrierPicker";
 import { carrierHints, integrated, usesPage } from "../tracking";
 import { record } from "../LocalHistory";
@@ -10,7 +11,7 @@ import { notificationAsync, NotificationFeedbackType } from "expo-haptics";
 import { Page, T, Tap } from "../ui";
 import { useTheme } from "../theme";
 import { useStore } from "../store";
-import { Parcel, demoShipment, demoNumber } from "../data";
+import { Addresses, Parcel, demoShipment, demoNumber } from "../data";
 export default function Edit() {
   const { s, ink, muted, soft, bg, dark, accent, selectedFill, selectedInk } =
     useTheme();
@@ -23,6 +24,7 @@ export default function Edit() {
     [pickup, setPickup] = useState(!!p?.pickup),
     [error, warn] = useState("");
   const [demo, setDemo] = useState(!!p && !p.posten);
+  const [addresses, setAddresses] = useState<Addresses>(p?.addresses ?? {});
   const [busy, setBusy] = useState(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -98,6 +100,7 @@ export default function Edit() {
       parcel.posten!.scans[0].title =
         "Nummer lagret. Ingen hendelser hentet ennå.";
     }
+    const savedAddresses = cleanAddresses(addresses);
     set((old) =>
       p
         ? old.map((x) =>
@@ -105,12 +108,13 @@ export default function Edit() {
               ? {
                   ...x,
                   name: parcel.name,
+                  addresses: savedAddresses,
                   privateLink: porter ? link.trim() : undefined,
                   carrier,
                 }
               : x,
           )
-        : [parcel, ...old],
+        : [{ ...parcel, addresses: savedAddresses }, ...old],
     );
     void notificationAsync(NotificationFeedbackType.Success);
     if (p) router.back();
@@ -268,6 +272,7 @@ export default function Edit() {
             </View>
           </>
         )}
+        <AddressEditor value={addresses} onChange={setAddresses} />
         {live && !p && (
           <T size={14} color={muted}>
             {porter
