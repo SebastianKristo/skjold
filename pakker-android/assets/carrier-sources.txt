@@ -1,0 +1,36 @@
+Carrier names and numeric identifiers: https://res.17track.net/asset/carrier/info/apicarrier.all.json (17TRACK, 2026-12-22).
+Porterbuddy: https://porterbuddy.com/images/pb-arrow-purple.svg
+Website icons from the respective domains via Google S2. Logos belong to their respective owners.
+{
+  "Posten": "posten.no",
+  "PostNord": "postnord.no",
+  "Helthjem": "helthjem.no",
+  "Bring": "bring.no",
+  "DHL Express": "dhl.de",
+  "UPS": "ups.com",
+  "FedEx": "fedex.com",
+  "Royal Mail": "royalmail.com",
+  "USPS": "usps.com",
+  "TNT": "tnt.com",
+  "Instabox": "instabox.io",
+  "Budbee": "budbee.com",
+  "DSV": "dsv.com",
+  "DB Schenker": "dbschenker.com",
+  "DPD": "dpd.com",
+  "Bpost": "bpost.be",
+  "La Poste (Colissimo)": "laposte.fr",
+  "InPost": "inpost.pl",
+  "Australia Post": "auspost.com.au",
+  "Posti": "posti.fi",
+  "PostNL": "postnl.nl",
+  "Swiss Post": "post.ch",
+  "Yodel": "yodel.co.uk",
+  "EVRi": "evri.com",
+  "Aramex": "aramex.com",
+  "YunExpress": "yunexpress.com",
+  "Cainiao": "cainiao.com",
+  "OnTrac": "ontrac.com",
+  "Canada Post": "canadapost-postescanada.ca",
+  "Chronopost": "chronopost.fr",
+  "Purolator": "purolator.com"
+}

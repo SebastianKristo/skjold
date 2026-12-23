@@ -165,6 +165,15 @@
       "ikon": "glimt.png"
     },
     {
+      "id": "pakker",
+      "navn": "Skjold Pakker",
+      "pakke": "com.parcelpocket.mobile",
+      "beskrivelse": "Spor sendinger og se de siste registrerte stedene på kartet. På utbrettet Fold vises pakkelisten og sporingshistorikken side om side. Prøv med demopakker eller legg inn et sporingsnummer.",
+      "utgivelse": "pakker-android-latest",
+      "fil": "SkjoldPakker.apk",
+      "ikon": "pakker.png"
+    },
+    {
       "id": "finans",
       "navn": "Skjold Finans",
       "pakke": "com.skjold.finans",

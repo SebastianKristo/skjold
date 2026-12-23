@@ -1,0 +1,2 @@
+Norwegian postal codes, place names and approximate centre coordinates extracted from https://download.geonames.org/export/zip/NO.zip and reformatted as JSON.
+© GeoNames https://www.geonames.org/ — Creative Commons Attribution 4.0 https://creativecommons.org/licenses/by/4.0/
