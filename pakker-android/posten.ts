@@ -1,5 +1,6 @@
 import places from "./assets/poststeder.json";
-import type { Parcel } from "./data";
+import { combine, shippingFields, labeledFields } from "./trackingAddresses";
+import type { Parcel, Addresses } from "./data";
 import { trackingURL, integrated, usesPage } from "./tracking";
 
 type Scan = {
@@ -9,6 +10,7 @@ type Scan = {
   point?: [number, number];
 };
 export type Snapshot = {
+  addresses?: Addresses;
   heading: string;
   scans: Scan[];
   checked: number;
@@ -93,7 +95,7 @@ function scan(title: string, iso: string, place: string): Scan | undefined {
 
 // Posten renders a collapsed list. “Vis mer” uses the eventSet in the page's
 // serialized React Router data. Resolve only the referenced event fields.
-function expanded(html: string): Scan[] {
+function expanded(html: string): { scans: Scan[]; addresses?: Addresses } {
   const chunks = html.split('streamController.enqueue("').slice(1);
   for (const chunk of chunks) {
     try {
@@ -103,17 +105,16 @@ function expanded(html: string): Scan[] {
       if (!Array.isArray(table)) continue;
       function field(obj: unknown, name: string) {
         if (!obj || typeof obj !== "object") return;
+        if (table.indexOf(name) < 0) return;
         const index = (obj as Record<string, unknown>)[
           "_" + table.indexOf(name)
         ];
         if (typeof index === "number") return table[index];
       }
-      const groups = table
-        .map((v) => field(v, "eventSet"))
-        .filter(Array.isArray);
+      const groups = table.filter((v) => Array.isArray(field(v, "eventSet")));
       if (groups.length !== 1) continue;
       const result: Scan[] = [];
-      for (const i of groups[0]) {
+      for (const i of field(groups[0], "eventSet") as number[]) {
         const get = (key: string) => {
           const value = field(table[i], key);
           return typeof value === "string" ? value : "";
@@ -125,12 +126,26 @@ function expanded(html: string): Scan[] {
         );
         if (e) result.push(e);
       }
-      return result;
+      const parent = table.find((v) => {
+        const packages = field(v, "packageSet");
+        return (
+          Array.isArray(packages) &&
+          packages.length === 1 &&
+          table[packages[0]] === groups[0]
+        );
+      });
+      return {
+        scans: result,
+        addresses: combine(
+          shippingFields(parent, field),
+          shippingFields(groups[0], field),
+        ),
+      };
     } catch {
       continue;
     }
   }
-  return [];
+  return { scans: [] };
 }
 
 function measurements(values: unknown[]) {
@@ -176,6 +191,10 @@ export function parseNord(html: string, id: string): Snapshot {
   if (!scans.length) throw new Error(unreadable);
   const delivered = parcel.events[0].status === "delivered_light";
   return {
+    addresses: combine(
+      shipment.parcels.length === 1 ? shippingFields(shipment) : undefined,
+      shippingFields(parcel),
+    ),
     heading: shipment.status?.title || (delivered ? "Levert" : "Underveis"),
     scans,
     checked: Date.now(),
@@ -251,10 +270,30 @@ export function parsePosten(html: string): Snapshot {
         )?.[1],
     ),
   );
-  const all = expanded(html);
+  const { scans: all, addresses: structured } = expanded(html);
+  const fallback = labeledFields([
+    [
+      "Avsender",
+      plain(
+        main.match(
+          /data-testid="trackingnumber-sender-summary"[^>]*>\s*(?:<span[^>]*>)?([^<]+)/i,
+        )?.[1] ?? "",
+      ),
+    ],
+    [
+      "Leveringsadresse",
+      plain(
+        main.match(
+          /data-testid="parcel-details-delivery-address"[^>]*>([\s\S]*?)<\/p>/i,
+        )?.[1] ?? "",
+      ),
+    ],
+  ]);
+  const addresses = combine(fallback, structured);
   if (all.length > scans.length)
     return {
       heading,
+      addresses,
       scans: all,
       checked: Date.now(),
       complete: true,
@@ -268,6 +307,7 @@ export function parsePosten(html: string): Snapshot {
     throw new Error("Posten viser bare siste hendelse. Prøv igjen senere.");
   return {
     heading,
+    addresses,
     scans,
     checked: Date.now(),
     complete: true,

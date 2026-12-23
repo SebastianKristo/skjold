@@ -101,7 +101,7 @@ export function CarrierReader({ job }: { job: Job }) {
           try {
             const msg = JSON.parse(data);
             if (!Array.isArray(msg.rows) || msg.rows.length > 180) return;
-            const result = readRows(msg.rows);
+            const result = readRows(msg.rows, msg.contacts);
             if (result) job.done(result);
           } catch {
             /* A page may send unrelated messages. */

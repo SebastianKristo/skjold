@@ -1,3 +1,4 @@
+import { combine, labels } from "./trackingAddresses";
 import type { Parcel } from "./data";
 import { applyPosten, lookup, type Snapshot } from "./posten";
 import { integrated, usesPage } from "./tracking";
@@ -14,6 +15,7 @@ export const signature = (s: Snapshot) =>
 export function mergeScan(p: Parcel, s: Snapshot): Parcel {
   const old = p.posten;
   if (!old || old.checked > s.checked) return p;
+  s = { ...s, addresses: combine(old.addresses, s.addresses) };
   if (usesPage(p.carrier) && !p.local && old.heading !== "Venter på sporing") {
     const past = old.scans.filter(
       (a) =>
@@ -42,8 +44,34 @@ export function staticHistory(html: string) {
         .replace(/&amp;/gi, "&")
         .trim(),
   );
+  const contacts: string[][] = [];
+  const body = html
+    .replace(
+      /<([a-z][a-z0-9]*)\b[^>]*(?:\shidden\b|aria-hidden=["']true["']|display\s*:\s*none|visibility\s*:\s*hidden)[^>]*>[\s\S]*?<\/\1>/gi,
+      "",
+    )
+    .replace(
+      /<(script|style|template|noscript|footer|header|form|nav)\b[^>]*>[\s\S]*?<\/\1>/gi,
+      "",
+    );
+  const strip = (s: string) =>
+    s
+      .replace(/<br\s*\/?>|<\/p>/gi, "\n")
+      .replace(/<[^>]*>/g, "")
+      .replace(/&nbsp;/gi, " ")
+      .replace(/&amp;/gi, "&")
+      .trim();
+  for (const m of body.matchAll(
+    /<(dt|th|td|h[2-5])\b[^>]*>([\s\S]{1,140}?)<\/\1>\s*<(dd|td|address|p)\b[^>]*>([\s\S]{1,600}?)<\/\3>/gi,
+  )) {
+    if (/\bhidden\b|display\s*:\s*none|visibility\s*:\s*hidden/i.test(m[0]))
+      continue;
+    const key = strip(m[2]);
+    if (labels.test(key)) contacts.push([key, strip(m[4])]);
+  }
   return readRows(
     rows.filter((r) => /\d{1,2}[.\/-]\d{1,2}[.\/-]\d{2,4}|\b20\d\d\b/.test(r)),
+    contacts,
   );
 }
 export async function inBackground(p: Parcel) {

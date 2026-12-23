@@ -1,3 +1,4 @@
+import { labels, labeledFields } from "./trackingAddresses";
 import { trackingURL } from "./tracking";
 import { locationFor, type Snapshot } from "./posten";
 
@@ -61,7 +62,19 @@ export const readerScript = String.raw`
      for(var i=0;i<4&&n.parentElement;i++){n=n.parentElement;if((n.innerText||"").length>550)break;collect(n)}
    });
    if(!rows.length)return;
-   var msg=JSON.stringify({rows:rows.slice(0,180)});
+   var contacts=[],label=${labels};
+   root.querySelectorAll("dt,th,td,h2,h3,h4,h5,strong,b,span,p,div").forEach(function(el){
+     if(contacts.length>=24||el.childElementCount>1||el.closest("form,header,nav,footer,[hidden],[aria-hidden=true]"))return;
+     var raw=(el.textContent||"").trim();
+     if(raw.length>400||!label.test(raw.split(":")[0].trim())||!el.offsetHeight)return;
+     var parts=(el.innerText||"").trim().split(":");
+     var key=parts.shift().trim(),next=el.nextElementSibling;
+     if(!label.test(key))return;
+     var val=parts.join(":").trim();
+     if(!val&&next&&next.offsetHeight&&!next.matches("form,nav,footer,button,input,[aria-hidden=true]")&&!next.querySelector("form,input,button")&&getComputedStyle(next).visibility==="visible")val=(next.innerText||"").trim();
+     if(val&&val.length<=400)contacts.push([key,val]);
+   });
+   var msg=JSON.stringify({rows:rows.slice(0,180),contacts:contacts});
    if(msg===previous&&rounds>=4)window.ReactNativeWebView.postMessage(msg);
    previous=msg;
  },500);
@@ -142,7 +155,10 @@ function sortTime(date: string, clock: string | undefined) {
   return Date.UTC(year, month - 1, day, hour, parseInt(m, 10));
 }
 
-export function readRows(rows: string[]): Snapshot | undefined {
+export function readRows(
+  rows: string[],
+  contacts?: unknown,
+): Snapshot | undefined {
   const events: {
     scan: Snapshot["scans"][number];
     heading: string;
@@ -230,6 +246,7 @@ export function readRows(rows: string[]): Snapshot | undefined {
       : visible[0].heading;
   return {
     heading,
+    addresses: labeledFields(contacts),
     scans: visible.map((e) => e.scan),
     checked: Date.now(),
     version: 2,

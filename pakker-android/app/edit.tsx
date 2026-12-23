@@ -109,6 +109,12 @@ export default function Edit() {
                   ...x,
                   name: parcel.name,
                   addresses: savedAddresses,
+                  posten:
+                    x.posten &&
+                    (carrier !== x.carrier ||
+                      (porter && link.trim() !== x.privateLink))
+                      ? { ...x.posten, addresses: undefined }
+                      : x.posten,
                   privateLink: porter ? link.trim() : undefined,
                   carrier,
                 }
@@ -272,7 +278,11 @@ export default function Edit() {
             </View>
           </>
         )}
-        <AddressEditor value={addresses} onChange={setAddresses} />
+        <AddressEditor
+          automatic={p?.posten?.addresses}
+          value={addresses}
+          onChange={setAddresses}
+        />
         {live && !p && (
           <T size={14} color={muted}>
             {porter

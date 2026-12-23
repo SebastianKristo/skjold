@@ -1,3 +1,4 @@
+import { resolveAddresses } from "./trackingAddresses";
 import React, { useState } from "react";
 import { TextInput, View, Switch, useWindowDimensions } from "react-native";
 import { ChevronDown, ChevronUp, MapPin, Store } from "lucide-react-native";
@@ -69,8 +70,10 @@ export function AddressPanel({ p }: { p: Parcel }) {
   const { width, fontScale } = useWindowDimensions();
   const pickup = p.pickup || kind(p) === "shop";
   const demo = !p.addresses && !p.posten && !p.local;
-  const data = p.addresses ?? (demo ? example(p, !!pickup) : {});
-  const dest = data.delivery ?? data.recipient;
+  const data = demo
+    ? example(p, !!pickup)
+    : resolveAddresses(p.posten?.addresses, p.addresses);
+  const dest = data.delivery ?? (pickup ? undefined : p.addresses?.recipient);
   const Icon = pickup ? Store : MapPin;
   return (
     <View style={{ gap: 18 }}>
@@ -135,9 +138,11 @@ export function AddressPanel({ p }: { p: Parcel }) {
 }
 
 export function AddressEditor({
+  automatic,
   value,
   onChange,
 }: {
+  automatic?: Addresses;
   value: Addresses;
   onChange: (a: Addresses) => void;
 }) {
@@ -209,7 +214,7 @@ export function AddressEditor({
               style={s.input}
               key={role + key}
               accessibilityLabel={roles[role] + " · " + fields[key]}
-              placeholder={fields[key]}
+              placeholder={automatic?.[role]?.[key] || fields[key]}
               placeholderTextColor={muted}
               maxLength={key === "zip" ? 14 : 100}
               autoCorrect={false}
@@ -220,6 +225,9 @@ export function AddressEditor({
             />
           ))}
           <T size={13} color={muted}>
+            {automatic
+              ? "Tomme felt bruker opplysninger fra transportøren. "
+              : ""}
             Adressene lagres lokalt og følger ikke med når du deler sporingen.
           </T>
         </>
