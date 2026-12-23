@@ -3,6 +3,7 @@ import { answer } from "./data";
 export type Turn = {
   id: string;
   q: string;
+  greeting?: string;
   model: string;
   local?: boolean;
   elapsedMs?: number;
@@ -16,6 +17,7 @@ export type Chat = {
   title: string;
   turns: Turn[];
   pinned?: boolean;
+  project?: string;
 };
 export const uid = () =>
   Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -58,7 +60,8 @@ export function result(t: Turn) {
               t.file +
               "» vises som et eksempel. Ingen filer er lest."
             : /hei|hallo/i.test(t.q)
-              ? "Hei! Jeg kan vise deg eksempler fra kalenderen, finne pakker og vise filer. Hva vil du se først?"
+              ? (t.greeting ??
+                "Hei! Jeg kan vise deg eksempler fra kalenderen, finne pakker og vise filer. Hva vil du se først?")
               : "I denne demoen kan du prøve «Hvordan blir været i Oslo?» eller velge et eksempel under Tjenester.";
   if (!code && idx === 1 && !graph)
     text = data.rows

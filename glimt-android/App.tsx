@@ -1,4 +1,5 @@
-import { useLayout } from "./layout";
+import AndroidPhone from "./AndroidPhone";
+import { framed, useLayout } from "./layout";
 import { Activity, steps, stageDuration } from "./activity";
 import { Aurora } from "./aurora";
 import {
@@ -319,6 +320,16 @@ function Demo({
       id: retry?.id || uid(),
       q,
       sample,
+      ...(phone &&
+        !file &&
+        /^(hei|hallo)[.! ]*$/i.test(q) && {
+          greeting:
+            chat?.turns.length && !retry
+              ? "Hei igjen! Hva har du på hjertet?"
+              : retry?.greeting ||
+                (v.greet && name ? "Hei, " + name : "Hei") +
+                  "! Hva kan jeg hjelpe deg med?",
+        }),
       model: model.name,
       local: model.group === "Lokalt",
       file: retry?.file || file,
@@ -600,7 +611,7 @@ function Demo({
       <View
         key={t.id}
         onLayout={(e) => {
-          if (anchor.current === t.id)
+          if (!phone && anchor.current === t.id)
             scroll.current?.scrollTo({
               y: Math.max(0, e.nativeEvent.layout.y - 12),
               animated: false,
@@ -613,9 +624,16 @@ function Demo({
             alignSelf: "flex-end",
             maxWidth: "89%",
             padding: 14,
+            ...(phone && { paddingVertical: 10, paddingHorizontal: 16 }),
             borderRadius: 22,
-            borderBottomRightRadius: 6,
-            backgroundColor: dark ? "#332e42" : "#ece5fc",
+            borderBottomRightRadius: phone ? 24 : 6,
+            backgroundColor: phone
+              ? dark
+                ? "#1c2e41"
+                : "#dfedff"
+              : dark
+                ? "#332e42"
+                : "#ece5fc",
           }}
         >
           {!!t.file && <Text style={s.small}>{t.file}</Text>}
@@ -626,20 +644,22 @@ function Demo({
             {t.q}
           </Text>
         </View>
-        <Activity
-          key={busy === t.id ? "active" : "finished"}
-          turn={t}
-          stage={busy === t.id ? stage : null}
-          dark={dark}
-          still={v.still}
-          details={v.details}
-          started={started}
-          seconds={
-            t.elapsedMs === undefined || t.generation
-              ? undefined
-              : Math.floor(t.elapsedMs / 1000)
-          }
-        />
+        {(!phone || busy === t.id || v.details) && (
+          <Activity
+            key={busy === t.id ? "active" : "finished"}
+            turn={t}
+            stage={busy === t.id ? stage : null}
+            dark={dark}
+            still={v.still}
+            details={v.details}
+            started={started}
+            seconds={
+              t.elapsedMs === undefined || t.generation
+                ? undefined
+                : Math.floor(t.elapsedMs / 1000)
+            }
+          />
+        )}
         {busy !== t.id && (
           <Animated.View
             entering={reduce ? undefined : FadeIn.duration(180)}
@@ -671,6 +691,7 @@ function Demo({
                     color: ink,
                     fontSize: v.large ? 20 : 16,
                     lineHeight: v.large ? 29 : 24,
+                    ...(phone && { fontWeight: "500" }),
                   },
                 ]}
               >
@@ -790,9 +811,11 @@ function Demo({
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: 22, gap: 10 }}
       >
-        <Text style={[s.title, { fontSize: 32, letterSpacing: -1.3 }]}>
-          {tab === 2 ? "Glimt Code" : tabs[tab]}
-        </Text>
+        {!phone && (
+          <Text style={[s.title, { fontSize: 32, letterSpacing: -1.3 }]}>
+            {tab === 2 ? "Glimt Code" : tabs[tab]}
+          </Text>
+        )}
         {tab === 1 ? (
           <>
             {row(
@@ -1052,7 +1075,7 @@ function Demo({
               () => show("Eksempelbilder"),
               "Velg et eksempelbilde",
             )}
-            {row("Tjenester", Layers, () => jump(1))}
+            {row(phone ? "Prosjekter" : "Tjenester", Layers, () => jump(1))}
             {row("Glimt Code", SquareCode, () => jump(2))}
           </>
         );
@@ -1120,6 +1143,7 @@ function Demo({
     }
   }
   const { rail, width, expanded: startsOpen } = useLayout();
+  const phone = !rail && !framed && Platform.OS !== "ios";
   const [sideOpen, setSideOpen] = useState<boolean | undefined>();
   const [sideSize, setSideSize] = useState(266);
   const fold =
@@ -2026,9 +2050,22 @@ function Demo({
     );
   }
   const drawer = sheet === "Meny" && !fold;
-  const settings = ["Innstillinger", "Skjold Cloud", "Tilkoblinger"].includes(
-    sheet,
-  );
+  const settings = [
+    ...(phone
+      ? [
+          "Konto",
+          "Utseende",
+          "Personvern",
+          "Modeller",
+          "Forbruk",
+          "Om Glimt",
+          "Samtaler",
+        ]
+      : []),
+    "Innstillinger",
+    "Skjold Cloud",
+    "Tilkoblinger",
+  ].includes(sheet);
   return (
     <KeyboardAvoidingView
       style={{
@@ -2043,299 +2080,341 @@ function Demo({
       }}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <View style={{ flex: 1, flexDirection: "row" }}>
-        {rail && (fold ? foldNavigation() : navigation())}
-        <View style={{ flex: 1, minWidth: 0, alignItems: "center" }}>
-          <View
-            style={{
-              flex: 1,
-              width: "100%",
-              maxWidth: 820,
-              ...(fold && {
-                paddingRight: 10,
-                paddingLeft: expanded ? 6 : 0,
-                paddingBottom: 10,
-              }),
-            }}
-          >
-            {rail ? (
-              <View
-                style={[
-                  s.row,
-                  fold
-                    ? { paddingHorizontal: 8, height: 60, gap: 7 }
-                    : {
-                        paddingHorizontal: 15,
-                        paddingVertical: 10,
-                        minHeight: 64,
-                      },
-                ]}
-              >
-                {fold && (
-                  <Tap
-                    name={expanded ? "Skjul sidepanel" : "Vis sidepanel"}
-                    go={toggleSidebar}
-                    style={round}
-                  >
-                    <PanelLeft color={ink} size={20} />
-                  </Tap>
-                )}
-                <Text
-                  numberOfLines={1}
-                  style={{
-                    flex: 1,
-                    fontSize: 16,
-                    color: ink,
-                    fontWeight: "500",
-                  }}
-                >
-                  {tab
-                    ? tabs[tab]
-                    : temporary
-                      ? "Midlertidig chat"
-                      : chat?.title || ""}
-                </Text>
-                {chat ? (
-                  <Tap
-                    name="Samtalevalg"
-                    style={fold ? round : undefined}
-                    go={() => (temporary ? visit() : manage(chat))}
-                  >
-                    <MoreHorizontal color={ink} size={21} />
-                  </Tap>
-                ) : (
-                  <Tap
-                    style={fold ? round : undefined}
-                    name="Midlertidig chat"
-                    go={() => visit("", !temporary)}
-                  >
-                    <Shield color={temporary ? accent : muted} size={20} />
-                  </Tap>
-                )}
-                {fold ? (
-                  <Tap
-                    name="Skjold Cloud"
-                    style={round}
-                    go={() => show("Skjold Cloud")}
-                  >
-                    <Cloud size={19} color={v.cloud.length ? accent : muted} />
-                  </Tap>
-                ) : (
-                  <Tap name="Start ny chat" go={() => visit()}>
-                    <SquarePen color={ink} size={20} />
-                  </Tap>
-                )}
-              </View>
-            ) : (
-              <>
-                {" "}
-                <View
-                  style={[s.row, { paddingHorizontal: 17, paddingVertical: 7 }]}
-                >
-                  {action(
-                    rail ? "Midlertidig chat" : "Meny",
-                    () => (rail ? visit("", true) : show("Meny")),
-                    rail ? (
-                      <Shield size={21} color={ink} />
-                    ) : (
-                      <AlignLeft size={21} color={ink} />
-                    ),
-                  )}
-                  <Tap
-                    name="Velg modell"
-                    go={() => show("Modell")}
-                    style={{ flex: 1, gap: 2 }}
-                  >
-                    <View
-                      style={{ alignItems: "center", justifyContent: "center" }}
-                    >
-                      <Text style={[s.title, { fontSize: 18 }]}>
-                        {temporary ? "Midlertidig" : "Glimt"}
-                      </Text>
-                      <ChevronDown
-                        size={14}
-                        color={muted}
-                        style={{ position: "absolute", right: -19 }}
-                      />
-                    </View>
-                    <Text numberOfLines={1} style={[s.small, { fontSize: 12 }]}>
-                      {model.name === "Auto"
-                        ? "Auto · Demo"
-                        : model.group + " · " + model.name + " · Demo"}
-                    </Text>
-                  </Tap>
-                  {rail
-                    ? action(
-                        "Skjold-kilder",
-                        () => show("Skjold Cloud"),
-                        <Cloud color={ink} size={21} />,
-                      )
-                    : chat && tab === 0
-                      ? action(
-                          "Ny samtale",
-                          () => visit(),
-                          <SquarePen color={ink} size={20} />,
-                        )
-                      : action(
-                          "Innstillinger",
-                          () => show("Innstillinger"),
-                          <Settings color={ink} size={20} />,
-                        )}
-                </View>
-              </>
-            )}
-            <Animated.View
-              key={tab}
-              entering={reduce ? undefined : FadeIn.duration(180)}
+      {phone ? (
+        <AndroidPhone
+          {...{
+            prefs,
+            dark,
+            chat,
+            tab,
+            temporary,
+            jump,
+            visit,
+            show,
+            sheet,
+            draft,
+            write,
+            file,
+            ask,
+            busy,
+            name,
+            input,
+            scroll,
+            anchor,
+            bubble,
+            pages,
+          }}
+          detach={() => attach("")}
+          model={model.name}
+          finish={() => finish(busy, started)}
+        />
+      ) : (
+        <View style={{ flex: 1, flexDirection: "row" }}>
+          {rail && (fold ? foldNavigation() : navigation())}
+          <View style={{ flex: 1, minWidth: 0, alignItems: "center" }}>
+            <View
               style={{
                 flex: 1,
+                width: "100%",
+                maxWidth: 820,
                 ...(fold && {
-                  backgroundColor: surface,
-                  borderRadius: 26,
-                  overflow: "hidden",
+                  paddingRight: 10,
+                  paddingLeft: expanded ? 6 : 0,
+                  paddingBottom: 10,
                 }),
               }}
             >
-              {tab === 0 ? (
-                <>
-                  <ScrollView
-                    ref={scroll}
-                    keyboardShouldPersistTaps="handled"
-                    showsVerticalScrollIndicator={false}
-                    contentContainerStyle={{
-                      flexGrow: 1,
-                      paddingHorizontal: 22,
-                      paddingVertical: 12,
-                      gap: 22,
-                    }}
-                    onContentSizeChange={() => {
-                      if (chat && !anchor.current)
-                        scroll.current?.scrollToEnd({ animated: !reduce });
+              {rail ? (
+                <View
+                  style={[
+                    s.row,
+                    fold
+                      ? { paddingHorizontal: 8, height: 60, gap: 7 }
+                      : {
+                          paddingHorizontal: 15,
+                          paddingVertical: 10,
+                          minHeight: 64,
+                        },
+                  ]}
+                >
+                  {fold && (
+                    <Tap
+                      name={expanded ? "Skjul sidepanel" : "Vis sidepanel"}
+                      go={toggleSidebar}
+                      style={round}
+                    >
+                      <PanelLeft color={ink} size={20} />
+                    </Tap>
+                  )}
+                  <Text
+                    numberOfLines={1}
+                    style={{
+                      flex: 1,
+                      fontSize: 16,
+                      color: ink,
+                      fontWeight: "500",
                     }}
                   >
-                    {chat
-                      ? chat.turns.map(bubble)
-                      : rail
-                        ? tabletHome()
-                        : home()}
-                  </ScrollView>
-                  {rail ? (
-                    tabletComposer()
+                    {tab
+                      ? tabs[tab]
+                      : temporary
+                        ? "Midlertidig chat"
+                        : chat?.title || ""}
+                  </Text>
+                  {chat ? (
+                    <Tap
+                      name="Samtalevalg"
+                      style={fold ? round : undefined}
+                      go={() => (temporary ? visit() : manage(chat))}
+                    >
+                      <MoreHorizontal color={ink} size={21} />
+                    </Tap>
                   ) : (
-                    <Glass
-                      dark={dark}
-                      style={{
-                        marginHorizontal: 14,
-                        ...(!web && {
-                          backgroundColor: dark ? "#282732cc" : "#ffffffcc",
-                          borderWidth: 1,
-                          borderColor: "#9993",
-                        }),
-                        marginTop: 6,
-                        marginBottom: 5,
-                        borderRadius: 30,
-                        padding: 7,
+                    <Tap
+                      style={fold ? round : undefined}
+                      name="Midlertidig chat"
+                      go={() => visit("", !temporary)}
+                    >
+                      <Shield color={temporary ? accent : muted} size={20} />
+                    </Tap>
+                  )}
+                  {fold ? (
+                    <Tap
+                      name="Skjold Cloud"
+                      style={round}
+                      go={() => show("Skjold Cloud")}
+                    >
+                      <Cloud
+                        size={19}
+                        color={v.cloud.length ? accent : muted}
+                      />
+                    </Tap>
+                  ) : (
+                    <Tap name="Start ny chat" go={() => visit()}>
+                      <SquarePen color={ink} size={20} />
+                    </Tap>
+                  )}
+                </View>
+              ) : (
+                <>
+                  {" "}
+                  <View
+                    style={[
+                      s.row,
+                      { paddingHorizontal: 17, paddingVertical: 7 },
+                    ]}
+                  >
+                    {action(
+                      rail ? "Midlertidig chat" : "Meny",
+                      () => (rail ? visit("", true) : show("Meny")),
+                      rail ? (
+                        <Shield size={21} color={ink} />
+                      ) : (
+                        <AlignLeft size={21} color={ink} />
+                      ),
+                    )}
+                    <Tap
+                      name="Velg modell"
+                      go={() => show("Modell")}
+                      style={{ flex: 1, gap: 2 }}
+                    >
+                      <View
+                        style={{
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <Text style={[s.title, { fontSize: 18 }]}>
+                          {temporary ? "Midlertidig" : "Glimt"}
+                        </Text>
+                        <ChevronDown
+                          size={14}
+                          color={muted}
+                          style={{ position: "absolute", right: -19 }}
+                        />
+                      </View>
+                      <Text
+                        numberOfLines={1}
+                        style={[s.small, { fontSize: 12 }]}
+                      >
+                        {model.name === "Auto"
+                          ? "Auto · Demo"
+                          : model.group + " · " + model.name + " · Demo"}
+                      </Text>
+                    </Tap>
+                    {rail
+                      ? action(
+                          "Skjold-kilder",
+                          () => show("Skjold Cloud"),
+                          <Cloud color={ink} size={21} />,
+                        )
+                      : chat && tab === 0
+                        ? action(
+                            "Ny samtale",
+                            () => visit(),
+                            <SquarePen color={ink} size={20} />,
+                          )
+                        : action(
+                            "Innstillinger",
+                            () => show("Innstillinger"),
+                            <Settings color={ink} size={20} />,
+                          )}
+                  </View>
+                </>
+              )}
+              <Animated.View
+                key={tab}
+                entering={reduce ? undefined : FadeIn.duration(180)}
+                style={{
+                  flex: 1,
+                  ...(fold && {
+                    backgroundColor: surface,
+                    borderRadius: 26,
+                    overflow: "hidden",
+                  }),
+                }}
+              >
+                {tab === 0 ? (
+                  <>
+                    <ScrollView
+                      ref={scroll}
+                      keyboardShouldPersistTaps="handled"
+                      showsVerticalScrollIndicator={false}
+                      contentContainerStyle={{
+                        flexGrow: 1,
+                        paddingHorizontal: 22,
+                        paddingVertical: 12,
+                        gap: 22,
+                      }}
+                      onContentSizeChange={() => {
+                        if (chat && !anchor.current)
+                          scroll.current?.scrollToEnd({ animated: !reduce });
                       }}
                     >
-                      {!!file && (
-                        <Tap
-                          name="Fjern vedlegg"
-                          go={() => attach("")}
-                          style={s.row}
-                        >
-                          <Text style={s.body}>{file}</Text>
-                          <X size={16} color={muted} />
-                        </Tap>
-                      )}
-                      <View style={[s.row, { gap: 2 }]}>
-                        <Tap name="Legg til" go={() => show("Legg til")}>
-                          <Plus size={23} color={ink} />
-                        </Tap>
-                        <TextInput
-                          ref={input}
-                          accessibilityLabel="Melding"
-                          value={draft}
-                          placeholder="Spør Glimt"
-                          placeholderTextColor={muted}
-                          onChangeText={write}
-                          multiline={!v.enter}
-                          returnKeyType={v.enter ? "send" : "default"}
-                          onSubmitEditing={() => {
-                            if (v.enter) ask(draft);
-                          }}
-                          onFocus={() => setFocus(true)}
-                          onBlur={() => setFocus(false)}
-                          style={[
-                            s.field,
-                            {
-                              flex: 1,
-                              minWidth: 0,
-                              maxHeight: 112,
-                              fontSize: v.large ? 19 : 16,
-                            },
-                          ]}
-                        />
-                        <Tap
-                          name="Skjold Cloud"
-                          go={() => show("Skjold Cloud")}
-                        >
-                          <Cloud
-                            size={21}
-                            color={v.cloud.length ? accent : muted}
+                      {chat
+                        ? chat.turns.map(bubble)
+                        : rail
+                          ? tabletHome()
+                          : home()}
+                    </ScrollView>
+                    {rail ? (
+                      tabletComposer()
+                    ) : (
+                      <Glass
+                        dark={dark}
+                        style={{
+                          marginHorizontal: 14,
+                          ...(!web && {
+                            backgroundColor: dark ? "#282732cc" : "#ffffffcc",
+                            borderWidth: 1,
+                            borderColor: "#9993",
+                          }),
+                          marginTop: 6,
+                          marginBottom: 5,
+                          borderRadius: 30,
+                          padding: 7,
+                        }}
+                      >
+                        {!!file && (
+                          <Tap
+                            name="Fjern vedlegg"
+                            go={() => attach("")}
+                            style={s.row}
+                          >
+                            <Text style={s.body}>{file}</Text>
+                            <X size={16} color={muted} />
+                          </Tap>
+                        )}
+                        <View style={[s.row, { gap: 2 }]}>
+                          <Tap name="Legg til" go={() => show("Legg til")}>
+                            <Plus size={23} color={ink} />
+                          </Tap>
+                          <TextInput
+                            ref={input}
+                            accessibilityLabel="Melding"
+                            value={draft}
+                            placeholder="Spør Glimt"
+                            placeholderTextColor={muted}
+                            onChangeText={write}
+                            multiline={!v.enter}
+                            returnKeyType={v.enter ? "send" : "default"}
+                            onSubmitEditing={() => {
+                              if (v.enter) ask(draft);
+                            }}
+                            onFocus={() => setFocus(true)}
+                            onBlur={() => setFocus(false)}
+                            style={[
+                              s.field,
+                              {
+                                flex: 1,
+                                minWidth: 0,
+                                maxHeight: 112,
+                                fontSize: v.large ? 19 : 16,
+                              },
+                            ]}
                           />
-                          {!!v.cloud.length && (
-                            <Text
-                              style={{
-                                position: "absolute",
-                                right: 2,
-                                top: 2,
-                                color: accent,
-                                fontSize: 11,
-                              }}
-                            >
-                              {v.cloud.length}
-                            </Text>
-                          )}
-                        </Tap>
-                        <Tap
-                          name={
-                            busy
-                              ? "Vis svar"
-                              : draft.trim()
-                                ? "Send"
-                                : "Diktering"
-                          }
-                          go={() => {
-                            if (busy) {
-                              finish(busy, started);
-                            } else if (draft.trim()) ask(draft);
-                            else show("Diktering");
-                          }}
-                          style={{ backgroundColor: ink, borderRadius: 24 }}
-                        >
-                          {busy ? (
-                            <ChevronDown size={22} color={bg} />
-                          ) : draft.trim() ? (
-                            <ArrowUp size={23} color={bg} />
-                          ) : (
-                            <AudioLines size={21} color={bg} />
-                          )}
-                        </Tap>
-                      </View>
-                    </Glass>
-                  )}
-                </>
-              ) : (
-                pages()
+                          <Tap
+                            name="Skjold Cloud"
+                            go={() => show("Skjold Cloud")}
+                          >
+                            <Cloud
+                              size={21}
+                              color={v.cloud.length ? accent : muted}
+                            />
+                            {!!v.cloud.length && (
+                              <Text
+                                style={{
+                                  position: "absolute",
+                                  right: 2,
+                                  top: 2,
+                                  color: accent,
+                                  fontSize: 11,
+                                }}
+                              >
+                                {v.cloud.length}
+                              </Text>
+                            )}
+                          </Tap>
+                          <Tap
+                            name={
+                              busy
+                                ? "Vis svar"
+                                : draft.trim()
+                                  ? "Send"
+                                  : "Diktering"
+                            }
+                            go={() => {
+                              if (busy) {
+                                finish(busy, started);
+                              } else if (draft.trim()) ask(draft);
+                              else show("Diktering");
+                            }}
+                            style={{ backgroundColor: ink, borderRadius: 24 }}
+                          >
+                            {busy ? (
+                              <ChevronDown size={22} color={bg} />
+                            ) : draft.trim() ? (
+                              <ArrowUp size={23} color={bg} />
+                            ) : (
+                              <AudioLines size={21} color={bg} />
+                            )}
+                          </Tap>
+                        </View>
+                      </Glass>
+                    )}
+                  </>
+                ) : (
+                  pages()
+                )}
+              </Animated.View>
+              {!rail && (web || !focus) && (
+                <BottomTabs dark={dark} tabs={tabs} tab={tab} jump={jump} />
               )}
-            </Animated.View>
-            {!rail && (web || !focus) && (
-              <BottomTabs dark={dark} tabs={tabs} tab={tab} jump={jump} />
-            )}
+            </View>
           </View>
+          {viewing && selectedTurn && outputPanel(selectedTurn)}
         </View>
-        {viewing && selectedTurn && outputPanel(selectedTurn)}
-      </View>
+      )}
       {settings ? (
         <Preferences
           dark={dark}
@@ -2427,21 +2506,25 @@ export default function App() {
       : prefs.values.theme === "Mørkt";
   const { rail, width } = useLayout();
   const bg =
-    rail &&
-    (width < 820 ||
-      (width < 1000 && Platform.OS === "android") ||
-      (web && width === 840)) &&
-    Platform.OS !== "ios"
+    !rail && !framed && Platform.OS !== "ios"
       ? dark
-        ? "#0a0a0a"
-        : "#eeede9"
-      : rail
+        ? "#0b0b0b"
+        : "#f0efed"
+      : rail &&
+          (width < 820 ||
+            (width < 1000 && Platform.OS === "android") ||
+            (web && width === 840)) &&
+          Platform.OS !== "ios"
         ? dark
-          ? "#202020"
-          : "#faf9f6"
-        : dark
-          ? night.bg
-          : light.bg;
+          ? "#0a0a0a"
+          : "#eeede9"
+        : rail
+          ? dark
+            ? "#202020"
+            : "#faf9f6"
+          : dark
+            ? night.bg
+            : light.bg;
   const [ready, error] = useFonts({ Manrope: require("./Manrope.ttf") });
   if (!prefs.ready || (!ready && !error)) return null;
   return (

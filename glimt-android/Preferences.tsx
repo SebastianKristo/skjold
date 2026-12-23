@@ -775,7 +775,7 @@ export function Preferences({
               style={{ width: 84, height: 84, borderRadius: 20 }}
             />
             <Text style={[title, { fontSize: 26 }]}>Glimt</Text>
-            {text("Skjold Cloud · Glimt 1.0 · Demo")}
+            {text("Skjold Cloud · Glimt 1.0.1 · Demo")}
           </View>
         );
       default: {
