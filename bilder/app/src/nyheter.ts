@@ -27,6 +27,14 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'jevn-bildezoom',
+    versjon: '0.2.45',
+    tittel: 'Jevnere zoom',
+    tekst: 'Zoom inn og ut i én bevegelse. Bildet følger punktet mellom fingrene. Løft begge fingrene før du sveiper til neste bilde.',
+    illustrasjon: 'bevegelse',
+    plattformer: ['ios', 'ipad', 'android'],
+  },
+  {
     id: 'web-sok-og-piler',
     versjon: '0.2.44',
     tittel: 'Enklere å søke og bla',

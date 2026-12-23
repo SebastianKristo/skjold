@@ -26,10 +26,12 @@ function touchInfo(e: GestureResponderEvent) {
 /** En zoom fra en knapp eller en tast. `n` øker for hver ny kommando; bare bildet som vises (`aktiv`), lytter. */
 export type ZoomKommando = { n: number; steg: 'veksle' | 'inn' | 'ut' };
 
-export const ZoomImage = memo(function ZoomImage({ asset, width, height, fyll, avrund, onZoom, onTap, overlay, onHoldStart, onHoldEnd, zoom, aktiv, lav }: {
+export type ZoomProps = {
   asset: Asset; width: number; height: number; fyll?: boolean; avrund?: boolean; onZoom?: (zoomed: boolean) => void; onTap?: () => void; overlay?: ReactNode;
   onHoldStart?: () => void; onHoldEnd?: () => void; zoom?: ZoomKommando; aktiv?: boolean; lav?: boolean;
-}) {
+};
+
+export const ZoomImage = memo(function ZoomImage({ asset, width, height, fyll, avrund, onZoom, onTap, overlay, onHoldStart, onHoldEnd, zoom, aktiv, lav }: ZoomProps) {
   const scale = useRef(new Animated.Value(1)).current;
   const tx = useRef(new Animated.Value(0)).current;
   const ty = useRef(new Animated.Value(0)).current;

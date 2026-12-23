@@ -34,6 +34,7 @@ import { EksportVert, lagreRedigert } from '../../src/components/redigering/lagr
 import { NY_REDIGERING } from '../../src/redigering/justering';
 import { toast } from '../../src/store';
 import { KONTROLL_BUNN, KONTROLL_TOPP, VideoPage } from '../../src/components/VideoPage';
+import { MobilZoom } from '../../src/components/MobilZoom';
 import { ZoomImage, type ZoomKommando } from '../../src/components/ZoomImage';
 import { BRED_VISNING, INFO_BREDDE, INFO_NOKKEL, infoValgNa, Verktoyrad, type Verktoy } from '../../src/components/visning/Verktoyrad';
 import { ipadOppsettMulig } from '../../src/components/layout';
@@ -148,7 +149,7 @@ export default function Viewer() {
 
   const current = list[index];
   // Ved lange hopp i filmstripen kan den zoomede siden allerede være avmontert.
-  useEffect(() => { if (android) setZoomed(false); }, [android, current?.id]);
+  useEffect(() => { if (Platform.OS !== 'web') setZoomed(false); }, [current?.id]);
 
   // Levende bilder: når bevegelsen spilles (se livePlayback.ts).
   const auto = useLiveAuto();
@@ -564,41 +565,7 @@ export default function Viewer() {
     setZoomed(aktiv);
   }, [chrome]);
 
-  const renderPage = useCallback(({ item, index: i }: { item: Asset; index: number }) => {
-    if (item.type === 'video') return <VideoPage asset={item} width={size.w} height={size.h} active={i === index && !skrubber} lav={skrubber} />;
-    const fit = fitSize(item, size.w, size.h);
-    const active = i === index;
-    const liveHere = active && !skrubber && item.live && liveReady;
-    return (
-      <ZoomImage
-        asset={item}
-        avrund={ipad && chrome}
-        width={size.w}
-        height={size.h}
-        onZoom={ipad ? onZoom : setZoomed}
-        onTap={onTap}
-        zoom={zoomK}
-        aktiv={active}
-        onHoldStart={liveHere ? holdStart : undefined}
-        onHoldEnd={liveHere ? holdEnd : undefined}
-        lav={skrubber}
-        overlay={active && (faces.length || liveHere) ? (
-          <>
-            {liveHere && !aapner ? <LiveVideo assetId={item.id} width={fit.w} height={fit.h} play={live.playing !== null} loop={liveLoops(live)} onEnd={liveEnded} /> : null}
-            {faces.length ? (
-              <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-                {faces.map((f) => (
-                  <View key={f.id} style={[st.face, { left: f.box[0] * fit.w, top: f.box[1] * fit.h, width: (f.box[2] - f.box[0]) * fit.w, height: (f.box[3] - f.box[1]) * fit.h }]}>
-                    {f.personName ? <View style={st.faceTag}><T size={11} weight="semibold" color={colors.bgDeep} numberOfLines={1}>{f.personName}</T></View> : null}
-                  </View>
-                ))}
-              </View>
-            ) : null}
-          </>
-        ) : null}
-      />
-    );
-  }, [ipad, iphone, info, chrome, onZoom, size.w, size.h, index, faces, live, liveReady, aapner, holdStart, holdEnd, liveEnded, onTap, zoomK, skrubber]);
+
 
   const phoneInfo = info && !wide;
 
@@ -856,6 +823,44 @@ export default function Viewer() {
       });
     return Gesture.Race(lukkGest, bla);
   }, [spillerSide, lukkGest, zoomed, rediger, dismissing, sideAntall, erVideo, hoydeSv, kilde, sideSv, pager, index, redusert, sideFerdig]);
+
+  const renderPage = useCallback(({ item, index: i }: { item: Asset; index: number }) => {
+    if (item.type === 'video') return <VideoPage asset={item} width={size.w} height={size.h} active={i === index && !skrubber} lav={skrubber} />;
+    const fit = fitSize(item, size.w, size.h);
+    const active = i === index;
+    const liveHere = active && !skrubber && item.live && liveReady;
+    const Bilde = Platform.OS === 'web' ? ZoomImage : MobilZoom;
+    return (
+      <Bilde
+        blading={bladeGest} lukking={lukkGest}
+        asset={item}
+        avrund={ipad && chrome}
+        width={size.w}
+        height={size.h}
+        onZoom={ipad ? onZoom : setZoomed}
+        onTap={onTap}
+        zoom={zoomK}
+        aktiv={active}
+        onHoldStart={liveHere ? holdStart : undefined}
+        onHoldEnd={liveHere ? holdEnd : undefined}
+        lav={skrubber}
+        overlay={active && (faces.length || liveHere) ? (
+          <>
+            {liveHere && !aapner ? <LiveVideo assetId={item.id} width={fit.w} height={fit.h} play={live.playing !== null} loop={liveLoops(live)} onEnd={liveEnded} /> : null}
+            {faces.length ? (
+              <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+                {faces.map((f) => (
+                  <View key={f.id} style={[st.face, { left: f.box[0] * fit.w, top: f.box[1] * fit.h, width: (f.box[2] - f.box[0]) * fit.w, height: (f.box[3] - f.box[1]) * fit.h }]}>
+                    {f.personName ? <View style={st.faceTag}><T size={11} weight="semibold" color={colors.bgDeep} numberOfLines={1}>{f.personName}</T></View> : null}
+                  </View>
+                ))}
+              </View>
+            ) : null}
+          </>
+        ) : null}
+      />
+    );
+  }, [bladeGest, lukkGest, ipad, iphone, info, chrome, onZoom, size.w, size.h, index, faces, live, liveReady, aapner, holdStart, holdEnd, liveEnded, onTap, zoomK, skrubber]);
   // Web har ingen «momentum»-hendelser: bildet er ferdig når rullingen har stått stille litt.
   const webTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(webTimer.current), []);
