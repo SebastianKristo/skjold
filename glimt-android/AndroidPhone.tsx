@@ -12,13 +12,17 @@ import {
   StyleSheet as S,
   BackHandler,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
+  useAnimatedStyle,
+  withTiming,
   FadeIn,
   SlideInLeft,
   useReducedMotion,
 } from "react-native-reanimated";
 import {
   AlignLeft,
+  Smartphone,
   SquarePen,
   EllipsisVertical,
   Search,
@@ -134,6 +138,17 @@ export default function AndroidPhone({
     [detail, openDetail] = useState(""),
     [compact, shrink] = useState(false);
   const reduce = useReducedMotion();
+  const insets = useSafeAreaInsets();
+  const drawerOpen = panel === "drawer";
+  const backdrop = useAnimatedStyle(() => ({
+    transform: [{ scale: withTiming(drawerOpen ? 0.93 : 1, { duration: reduce ? 0 : 220 }) }],
+    borderRadius: withTiming(drawerOpen ? 26 : 0, { duration: reduce ? 0 : 220 }),
+  }));
+  const drawerControl = {
+    backgroundColor: dark ? "#343434" : chip,
+    borderColor: dark ? "#484848" : "#d6d6d6",
+    borderWidth: 1,
+  };
   const editing = writing && !panel && !sheet;
   function latest() {
     if (chat && !anchor.current)
@@ -247,19 +262,19 @@ export default function AndroidPhone({
           {
             minHeight: 48,
             gap: 12,
-            paddingHorizontal: 14,
+            paddingHorizontal: drawerOpen ? 0 : 14,
             backgroundColor: pressed ? "#8883" : "transparent",
           },
         ]}
       >
-        <I size={19} color={red ? "#f67c7c" : muted} />
+        <I size={drawerOpen ? 24 : 19} color={red ? "#f67c7c" : muted} />
         <Text
           numberOfLines={1}
           style={{
             ...label,
             flex: 1,
             color: red ? "#ff8585" : ink,
-            fontSize: 15,
+            fontSize: drawerOpen ? 17 : 15,
           }}
         >
           {n}
@@ -280,6 +295,7 @@ export default function AndroidPhone({
         style={{
           ...label,
           backgroundColor: chip,
+          ...(drawerOpen && drawerControl),
           minHeight: 44,
           borderRadius: 24,
           paddingHorizontal: 16,
@@ -325,21 +341,19 @@ export default function AndroidPhone({
   const groups = Array.from(
     new Set(v.chats.map((c) => c.project).filter((n): n is string => !!n)),
   );
-  const ordered = (a: Chat[]) => (reverse ? [...a].reverse() : a);
-  const recent = ordered(
-    v.chats.filter(
-      (c) =>
-        !c.pinned && matches(c.title + " " + c.turns.map((t) => t.q).join(" ")),
-    ),
+  const filtered = v.chats.filter((c) =>
+    !query || matches(c.title + " " + c.turns.map((t) => t.q).join(" ")),
   );
-  const pinned = v.chats.filter((c) => c.pinned && matches(c.title));
+  const recent = filtered.filter((c) => !c.pinned);
+  if (reverse) recent.reverse();
+  const pinned = filtered.filter((c) => c.pinned);
+  const previewCount = 7;
   function chatItem(c: Chat) {
     const active = chat?.id === c.id && !selected.length;
-    const SymbolIcon = c.turns.some((t) => result(t).code)
-      ? Code2
-      : c.project
-        ? Folder
-        : Pin;
+    const mobile = /\b(android|iphone|ios|mobil|app|mobile)\b/i.test(c.title);
+    const SymbolIcon = mobile ? Smartphone
+      : c.turns.some((t) => result(t).code) ? Code2
+      : c.project ? Folder : Pin;
 
     const toggle = () =>
       select(
@@ -362,10 +376,10 @@ export default function AndroidPhone({
         style={({ pressed }) => [
           row,
           {
-            gap: 12,
-            paddingHorizontal: 11,
-            marginHorizontal: -11,
-            minHeight: 44,
+            gap: 16,
+            paddingHorizontal: 12,
+            marginHorizontal: -12,
+            minHeight: 48,
             borderRadius: 14,
             backgroundColor: pressed
               ? "#8885"
@@ -388,34 +402,36 @@ export default function AndroidPhone({
             <Square color={muted} size={19} />
           )
         ) : c.pinned ? (
-          <SymbolIcon size={18} color={muted} />
+          <SymbolIcon size={24} color={mobile ? "#ef7070" : muted} strokeWidth={1.7} />
         ) : null}
-        <Text numberOfLines={1} style={{ ...label, flex: 1 }}>
+        <Text numberOfLines={1} style={{ ...label, flex: 1, fontSize: 17 }}>
           {c.title}
         </Text>
       </Pressable>
     );
   }
   function drawer() {
+    const sub = { color: muted, fontSize: 15, fontWeight: "600" } as const;
     const allPinned = chosen.every((c) => c.pinned);
     return (
       <Animated.View
         entering={reduce ? undefined : SlideInLeft.duration(220)}
         style={{
           height: "100%",
-          width: "90%",
+          width: "87.5%",
           maxWidth: 410,
           borderTopRightRadius: 16,
           borderBottomRightRadius: 16,
           backgroundColor: dark ? "#111" : surface,
-          paddingHorizontal: 14,
-          paddingTop: 8,
-          paddingBottom: 9,
-          borderWidth: 1,
+          paddingLeft: insets.left + 12,
+          paddingRight: 12,
+          paddingTop: insets.top + 4,
+          paddingBottom: keyboard ? 8 : Math.max(12, insets.bottom),
+          borderRightWidth: S.hairlineWidth,
           borderColor: "#8883",
         }}
       >
-        <View style={[row, { minHeight: 54, gap: 3 }]}>
+        <View style={[row, { minHeight: 58, gap: 3 }]}>
           {selected.length ? (
             <>
               {icon("Avslutt valg", X, () => select([]))}
@@ -440,7 +456,8 @@ export default function AndroidPhone({
                 color: ink,
                 fontFamily: "serif",
                 fontSize: 26,
-                paddingLeft: 7,
+                paddingLeft: 12,
+                fontWeight: "600",
               }}
             >
               Glimt
@@ -449,24 +466,35 @@ export default function AndroidPhone({
         </View>
         <ScrollView
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingHorizontal: 11, paddingBottom: 20 }}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 5, paddingBottom: 20 }}
         >
-          {!!pinned.length && (
+          {(!query || !!pinned.length) && (
             <>
               <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Festet"
+                accessibilityState={{ expanded: !!query || !folded }}
+                disabled={!!query}
                 onPress={() => collapse(!folded)}
                 style={[row, { height: 48, justifyContent: "space-between" }]}
               >
                 <Text style={sub}>Festet</Text>
-                <ChevronDown
+                {!query && <ChevronDown
                   color={muted}
                   size={18}
                   style={{
+                    marginRight: 3,
                     transform: [{ rotate: folded ? "0deg" : "180deg" }],
                   }}
-                />
+                />}
               </Pressable>
-              {!folded && pinned.map(chatItem)}
+              {(!folded || !!query) && pinned.map(chatItem)}
+              {!folded && !pinned.length && (
+                <Text style={{ color: muted, fontSize: 14, lineHeight: 21 }}>
+                  Hold inne en samtale og velg «Fest».
+                </Text>
+              )}
             </>
           )}
           <View
@@ -474,7 +502,7 @@ export default function AndroidPhone({
               row,
               {
                 justifyContent: "space-between",
-                marginTop: pinned.length && !folded ? 18 : 0,
+                marginTop: !query || pinned.length ? 18 : 0,
               },
             ]}
           >
@@ -482,23 +510,27 @@ export default function AndroidPhone({
               {reverse ? "Eldste først" : "Siste samtaler"}
             </Text>
             {icon("Bytt rekkefølge", ListFilter, () => sort(!reverse), {
-              backgroundColor: "transparent",
-            })}
+              backgroundColor: "transparent", marginRight: -10,
+            }, muted)}
           </View>
-          {recent.slice(0, more || query ? undefined : 8).map(chatItem)}
+          {recent.slice(0, more || query ? undefined : previewCount).map(chatItem)}
           {!recent.length && !pinned.length && (
             <Text style={[sub, { marginVertical: 16 }]}>
               {query ? "Ingen treff" : "Nye samtaler vises her."}
             </Text>
           )}
-          {recent.length > 8 && !query && (
+          {recent.length > previewCount && !query && (
             <Pressable onPress={() => expand(!more)}>
-              <Text style={[sub, { paddingVertical: 12 }]}>
+              <Text style={[sub, { paddingVertical: 14 }]}>
                 {more ? "Vis færre" : "Vis flere"}
               </Text>
             </Pressable>
           )}
-          <Text style={[sub, { marginTop: 24, marginBottom: 6 }]}>Mer</Text>
+          <Text style={[sub, { marginTop: 34, marginBottom: 12 }]}>Mer</Text>
+          {item("Tilkoblinger", Plug, () => {
+            open();
+            show("Tilkoblinger");
+          })}
           {item("Tjenester", Layers, () => {
             route(1);
             openDetail("services");
@@ -507,17 +539,13 @@ export default function AndroidPhone({
             open();
             show("Skjold Cloud");
           })}
-          {item("Tilkoblinger", Plug, () => {
-            open();
-            show("Tilkoblinger");
-          })}
           {item("Midlertidig chat", Shield, () => {
             open();
             visit("", true);
           })}
         </ScrollView>
-        <View style={[row, { gap: 7, paddingTop: 6 }]}>
-          {icon("Innstillinger", Settings, () => open("prefs"))}
+        <View style={[row, { gap: 8, paddingHorizontal: 4, paddingTop: 4 }]}>
+          {icon("Innstillinger", Settings, () => open("prefs"), drawerControl)}
           {field("Søk")}
           {icon(
             "Ny samtale",
@@ -1084,7 +1112,11 @@ export default function AndroidPhone({
     last = { borderTopLeftRadius: 8, borderBottomLeftRadius: 8 };
   const heading = detail === "services" ? "Tjenester" : tabs[tab];
   return (
-    <View style={{ flex: 1, backgroundColor: frame }}>
+    <View style={{ flex: 1, backgroundColor: dark ? "#000" : frame }}>
+      <Animated.View
+        importantForAccessibility={drawerOpen ? "no-hide-descendants" : "auto"}
+        style={[{ flex: 1, backgroundColor: frame, overflow: "hidden" }, backdrop]}
+      >
       <View style={[row, { paddingHorizontal: 14, height: 62, gap: 2 }]}>
         {detail
           ? icon("Tilbake", ChevronLeft, () => openDetail(""))
@@ -1291,14 +1323,27 @@ export default function AndroidPhone({
           </View>
         )}
       </View>
+      </Animated.View>
       {!!panel && (
-        <View style={[S.absoluteFill, { justifyContent: "center" }]}>
+        <View
+          accessibilityViewIsModal
+          style={[
+            S.absoluteFill,
+            { justifyContent: "center" },
+            // Bare sidepanelet går ut til skjermkantene.
+            // Når tastaturet vises, følger nedre kant allerede tastaturet.
+            drawerOpen && {
+              top: -insets.top, left: -insets.left, right: -insets.right,
+              bottom: keyboard ? 0 : -insets.bottom,
+            },
+          ]}
+        >
           <Pressable
             accessibilityLabel="Lukk bakgrunn"
             onPress={() => open()}
             style={[
               S.absoluteFill,
-              { backgroundColor: panel === "menu" ? "transparent" : "#0009" },
+              { backgroundColor: panel === "menu" ? "transparent" : drawerOpen ? "#0006" : "#0009" },
             ]}
           />
           {panel === "drawer"
