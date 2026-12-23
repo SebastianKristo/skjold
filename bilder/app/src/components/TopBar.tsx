@@ -109,7 +109,7 @@ export function Notifications({ glass = false, onOpen }: { glass?: boolean; onOp
   };
   const etikett = `Varsler${antall ? `, ${antall}` : ''}`;
   if (Platform.OS === 'android') return (
-    <MaterialHandling ikon="notifications" label={etikett} onPress={trykk} størrelse={oppsett.toppKnapp}
+    <MaterialHandling ikon="notifications" hevet={glass} label={etikett} onPress={trykk} størrelse={oppsett.toppKnapp}
       prikk={antall ? (dot ? colors.danger : colors.accent) : undefined} />
   );
   if (Platform.OS === 'web') return <button id="bell" className={antall ? '' : 'read'} aria-label={etikett} title="Oppdateringer" onClick={trykk}><i>notifications</i></button>;
