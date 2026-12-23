@@ -17,7 +17,8 @@ test('listen er gyldig: unike id-er og minst to nyheter per plattform', () => {
     const n = forEnhet(p).length;
     assert.ok(n >= 2, `${p.join('+')}: ${n}`);
   }
-  assert.deepEqual(NYHETER.slice(0, 29).map(n => [n.id, n.versjon]), [
+  assert.deepEqual(NYHETER.slice(0, 30).map(n => [n.id, n.versjon]), [
+    ['svart-bildebakgrunn', '0.2.46'],
     ['jevn-bildezoom', '0.2.45'],
     ['web-sok-og-piler', '0.2.44'],
     ['web-tidslinje', '0.2.43'],
@@ -31,7 +32,7 @@ test('listen er gyldig: unike id-er og minst to nyheter per plattform', () => {
     ['ferdig-skjold-ring', '0.2.31'], ['profilmeny', '0.2.29'], ['android-avbryt-valg', '0.2.29'], ['tekst-i-bilder', '0.2.28'], ['oppdateringer', '0.2.27'], ['flyt-filmstripe', '0.2.27'], ['bilder-til-toppen', '0.2.26'], ['sveip-bildeinfo', '0.2.26'], ['dra-bildeinfo', '0.2.25'], ['iphone-bildeinfo', '0.2.24'], ['hurtigrulling', '0.2.23'], ['minnekort', '0.2.22'], ['motivsok', '0.2.21'],
     ['kart-android', '0.2.20'], ['backup-i-tidslinjen', '0.2.20'],
   ]);
-  const tidligere = NYHETER.slice(29);
+  const tidligere = NYHETER.slice(30);
   assert.equal(tidligere[0]!.id, 'fortsett-backup');
   assert.equal(tidligere[0]!.versjon, '0.2.10');
   assert.equal(tidligere[1]!.id, 'raskere-blading');
