@@ -1028,7 +1028,7 @@ export default function Viewer() {
   return (
     <View ref={rotRef} style={{ flex: 1, flexDirection: wide ? 'row' : 'column' }}>
       {/* Bakgrunnen er egen, så den kan tones ut og vise rutenettet under når du drar bildet ned. */}
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: iphone || Platform.OS === 'web' ? '#000' : colors.bg }, bgStil]} />
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#000' }, bgStil]} />
       <StatusBar style="light" hidden={!chrome && !info} />
       <View style={wide ? { flex: 1 } : pageHeightStyle}>
         <GestureDetector gesture={visningsGest} touchAction="pan-x">

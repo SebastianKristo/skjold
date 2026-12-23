@@ -27,6 +27,14 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'svart-bildebakgrunn',
+    versjon: '0.2.46',
+    tittel: 'Svart bakgrunn i bildeviseren',
+    tekst: 'Området rundt bildet er nå helt svart, også over og under liggende bilder.',
+    illustrasjon: 'merke',
+    plattformer: ['ipad', 'android'],
+  },
+  {
     id: 'jevn-bildezoom',
     versjon: '0.2.45',
     tittel: 'Jevnere zoom',
