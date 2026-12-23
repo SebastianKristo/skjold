@@ -1,8 +1,8 @@
-// Kalender har én adresse: Skjold Kalender på /kalender/ (egen side med appvelger og profil, tilbake og bokmerker virker).
+// Skjoldlab bruker Kalender med tilbakeknapp. Den frittstående /kalender/ beholder profilen.
 // Alle innganger i Skjoldlab (menyen, Oversikt-kortene, Brief, Glimt, varsler, rask time, «Hva er nytt» …) bruker #/kalender…;
 // app.js sender dem videre hit med samme understi (#/kalender/dag/2026-12-24, #/kalender/bursdager …).
 // Unntak: den som har valgt «Med toppmeny» i Innstillinger → Kalendere (hl_kal_full = '0'), får Kalender inne i Skjoldlab som før.
-export const KAL_WEB = '/kalender/';
+const KAL_LAB = '/kalender/lab/';
 const SUB = /^#\/kalender(?=$|[/?])/;
 
 /** Er dette en adresse som hører til Kalender (#/kalender, #/kalender/dag/…, #/kalender/bursdager …)? */
@@ -14,4 +14,4 @@ export function tilDedikert(doc = document, ls = globalThis.localStorage) {
   return true;
 }
 /** Adressen på den dedikerte siden for en Kalender-adresse i Skjoldlab. */
-export const dedikertUrl = (hash) => `${KAL_WEB}${erKalenderHash(hash) ? hash : '#/kalender'}`;
+export const dedikertUrl = (hash) => `${KAL_LAB}${erKalenderHash(hash) ? hash : '#/kalender'}`;

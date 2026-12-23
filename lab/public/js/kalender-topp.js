@@ -98,6 +98,16 @@ function lag() {
   try {
     node.append(lagAppvelgerKnapp({ endepunkt: '/api/apps?her=kalender', klasse: 'kt-apps', tema: () => (document.documentElement.dataset.mode === 'dark' || matchMedia('(prefers-color-scheme: dark)').matches ? 'mork' : 'lys') }));
   } catch { /* appvelgeren er valgfri */ }
+  if (document.documentElement.hasAttribute('data-kal-lab')) {
+    const lukk = document.createElement('button');
+    lukk.className = 'kt-lukk';
+    lukk.type = 'button'; lukk.addEventListener('click', () => location.assign('/#/oversikt'));
+    lukk.title = 'Tilbake til Skjoldlab';
+    lukk.setAttribute('aria-label', lukk.title);
+    lukk.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    node.append(lukk);
+    return node;
+  }
   const p = document.createElement('button');
   p.type = 'button'; p.className = 'kt-profil'; p.dataset.ktProfil = '';
   p.setAttribute('aria-label', 'Profil'); p.setAttribute('title', 'Profil'); p.setAttribute('aria-haspopup', 'menu'); p.setAttribute('aria-expanded', 'false');

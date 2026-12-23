@@ -85,14 +85,14 @@ function preloadNeighbours() {
 const view = document.getElementById('view');
 const KAL_APP = !!document.documentElement.dataset.kalApp;
 const KAL_WEB = document.documentElement.dataset.kalApp === 'web';
-// Undersidene til Kalender som også vises på /kalender/ (filtrene og fanene i verktøylinja).
+// Undersidene til Kalender som også vises på begge kalenderadressene.
 const KAL_UNDER = new Set(['familiekalender', 'bursdager', 'familieplan', 'booking']);
 const scrollMem = scrollMemory();
 let route = null, wasMobile = isMobile(), isEditingPending = false;
 
 function current() {
   // Prompt 38: Kalender.app for Mac (/kalender?app=mac) viser bare kalenderen. Skjold Kalender på /kalender/ viser også
-  // undersidene Familie, Bursdager, Familieplan og Booking (lenkene i verktøylinja).
+  // undersidene Familie, Bursdager, Familieplan og Booking via direkte lenker.
   if (KAL_APP) {
     if (KAL_WEB) { const to = aliasTil(location.hash), r = viewOf(to && to.startsWith('#') ? to : location.hash); if (KAL_UNDER.has(r)) return r; }
     return 'kalender';
@@ -112,7 +112,7 @@ function current() {
   return ROUTES[r] ? r : 'dash';
 }
 
-/** Kalender-adresse i Skjoldlab: åpner /kalender/ i stedet og svarer true. */
+/** Kalender-adresse i Skjoldlab: åpner /kalender/lab/ i stedet og svarer true. */
 function tilKalender() {
   if (KAL_APP) return false;
   const h = aliasTil(location.hash) ?? location.hash;
@@ -123,7 +123,7 @@ function tilKalender() {
 
 let renderSeq = 0;
 function renderRoute() {
-  // Kalender har sin egen side: #/kalender… i Skjoldlab åpner /kalender/ med samme understi (erstatter oppføringen i historikken,
+  // Kalender har sin egen side: #/kalender… i Skjoldlab åpner /kalender/lab/ med samme understi (erstatter oppføringen i historikken,
   // så tilbake går til siden man kom fra). Med «Med toppmeny» blir Kalender her som før (kalender-adresse.js).
   if (tilKalender()) return;
   let next = current();

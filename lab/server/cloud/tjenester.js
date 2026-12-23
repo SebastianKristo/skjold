@@ -12,7 +12,7 @@
 import { Hono } from 'hono';
 import { sessionUser } from '../auth/session.js';
 import { cloudUrl, erKoblet, kallSomServer } from './kobling.js';
-import { KALENDER_STI } from './adresser.js';
+import { KALENDER_STI, KALENDER_LAB_STI } from './adresser.js';
 
 export const SKJOLD_TJENESTER = [
   { id: 'musikk', name: 'Musikk', description: 'Biblioteket og podkastene', color: '#d9a441', kind: 'skjold-musikk' },
@@ -55,6 +55,7 @@ export function byggTjenester(her, cloud, naboer = []) {
   const c = cloud ? trim(cloud) : null;
   const adresse = (a) => {
     if (a.id === 'huske') { const h = adresseFor(naboer, 'skjold-huske'); if (h) return `${h}/huske/`; }
+    if (her === 'lab' && a.id === 'kalender') return KALENDER_LAB_STI;
     if (LOKALE[a.id]) return LOKALE[a.id];
     if (a.id === 'cloud') return c ? `${c}/konto/?side=cloud` : null;
     if (a.id === 'konto') return c ? `${c}/konto/` : null;

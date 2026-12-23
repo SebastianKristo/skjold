@@ -2,6 +2,10 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.79] – 23.12.2026 · Skjold Kalender på web
+- Kalenderen har fått en egen inngang fra Skjoldlab på `/kalender/lab/`. Krysset ved siden av verktøyene tar deg tilbake til oversikten. På `/kalender/` vises profilen som før.
+- Fjernet snarveiene Familie, Bursdager, Familieplan og Booking fra verktøylinjen. Direkte lenker fungerer fortsatt.
+
 ## [5.10.78] – 23.12.2026 · Fotografspørsmål i Glimt
 - «Vis meg noen bilder … har tatt» starter et nytt fotografsøk og viser inntil tre krediterte treff. «Kan du vise meg» støttes også.
 

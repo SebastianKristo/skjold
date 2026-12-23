@@ -15,7 +15,7 @@
 import { api, esc, isMobile, haptic } from './util.js';
 import { store, widget, refresh, emit, on } from './store.js';
 import { openSettings } from './settings.js';
-import { tilDedikert, dedikertUrl } from './kalender-adresse.js'; // Kalender har én adresse: /kalender/
+import { tilDedikert, dedikertUrl } from './kalender-adresse.js'; // Dedikert Kalender-side fra Skjoldlab
 import { searchField } from './searchfield.js';
 import { fmtDate } from './i18n.js';
 import { addQuick, preview, previewAsync, quickLabel, setQuickHooks } from './kal-quick.js';
