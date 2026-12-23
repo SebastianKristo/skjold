@@ -1966,7 +1966,10 @@ function Demo({
           onSubmitEditing={() => {
             if (v.enter) ask(draft);
           }}
-          onFocus={() => setFocus(true)}
+          onFocus={() => {
+            anchor.current = "";
+            setFocus(true);
+          }}
           onBlur={() => setFocus(false)}
           style={[
             s.field,
@@ -2078,8 +2081,9 @@ function Demo({
               : "#faf9f6"
             : bg,
       }}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior={web ? undefined : "padding"}
     >
+      <View style={{ flex: 1 }}>
       {phone ? (
         <AndroidPhone
           {...{
@@ -2278,6 +2282,10 @@ function Demo({
                   <>
                     <ScrollView
                       ref={scroll}
+                      onLayout={() => {
+                        if (focus && chat && !anchor.current)
+                          scroll.current?.scrollToEnd({ animated: false });
+                      }}
                       keyboardShouldPersistTaps="handled"
                       showsVerticalScrollIndicator={false}
                       contentContainerStyle={{
@@ -2494,6 +2502,7 @@ function Demo({
           </View>
         )
       )}
+      </View>
     </KeyboardAvoidingView>
   );
 }

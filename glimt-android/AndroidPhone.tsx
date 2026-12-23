@@ -127,15 +127,29 @@ export default function AndroidPhone({
     [more, expand] = useState(false),
     [reverse, sort] = useState(false),
     [folded, collapse] = useState(false),
-    [keyboard, typing] = useState(false),
+    [keyboard, typing] = useState(
+      () => Platform.OS === "android" && Keyboard.isVisible(),
+    ),
+    [writing, setWriting] = useState(false),
     [detail, openDetail] = useState(""),
     [compact, shrink] = useState(false);
   const reduce = useReducedMotion();
+  const editing = writing && !panel && !sheet;
+  function latest() {
+    if (chat && !anchor.current)
+      scroll.current?.scrollToEnd({ animated: false });
+  }
+  function startWriting() {
+    setWriting(true);
+    anchor.current = "";
+    requestAnimationFrame(latest);
+  }
   const positions = useRef<Record<string, number>>({});
   const label = { color: ink, fontSize: 16, fontWeight: "600" } as const;
   const sub = { color: muted, fontSize: 14, fontWeight: "500" } as const;
   function open(p = "", q = "") {
     Keyboard.dismiss();
+    setWriting(false);
     setQuery(q);
     setPanel(p);
     enableSearch(false);
@@ -162,14 +176,21 @@ export default function AndroidPhone({
     return () => b.remove();
   });
   useEffect(() => {
-    const a = Keyboard.addListener("keyboardDidShow", () => typing(true)),
-      b = Keyboard.addListener("keyboardDidHide", () => typing(false));
+    const a = Keyboard.addListener("keyboardDidShow", () => {
+        typing(true);
+        setWriting(!!input.current?.isFocused());
+      }),
+      b = Keyboard.addListener("keyboardDidHide", () => {
+        typing(false);
+        setWriting(false);
+      });
     return () => {
       a.remove();
       b.remove();
     };
   }, []);
   useEffect(() => {
+    setWriting(false);
     if (!tab) openDetail("");
     enableSearch(false);
     setQuery("");
@@ -313,6 +334,13 @@ export default function AndroidPhone({
   );
   const pinned = v.chats.filter((c) => c.pinned && matches(c.title));
   function chatItem(c: Chat) {
+    const active = chat?.id === c.id && !selected.length;
+    const SymbolIcon = c.turns.some((t) => result(t).code)
+      ? Code2
+      : c.project
+        ? Folder
+        : Pin;
+
     const toggle = () =>
       select(
         selected.includes(c.id)
@@ -324,15 +352,28 @@ export default function AndroidPhone({
         key={c.id}
         accessibilityLabel={c.title}
         accessibilityRole="button"
+        accessibilityState={{
+          selected: selected.length ? selected.includes(c.id) : active,
+        }}
         onLongPress={toggle}
-        onPress={() => (selected.length ? toggle() : load(c))}
+        onPress={() =>
+          selected.length ? toggle() : active && tab === 0 ? open() : load(c)
+        }
         style={({ pressed }) => [
           row,
           {
-            gap: 10,
-            minHeight: 46,
-            borderRadius: 10,
-            backgroundColor: pressed ? "#8883" : "transparent",
+            gap: 12,
+            paddingHorizontal: 11,
+            marginHorizontal: -11,
+            minHeight: 44,
+            borderRadius: 14,
+            backgroundColor: pressed
+              ? "#8885"
+              : active
+                ? dark
+                  ? "#414141"
+                  : "#dededc"
+                : "transparent",
           },
         ]}
       >
@@ -347,7 +388,7 @@ export default function AndroidPhone({
             <Square color={muted} size={19} />
           )
         ) : c.pinned ? (
-          <Pin size={17} color={muted} />
+          <SymbolIcon size={18} color={muted} />
         ) : null}
         <Text numberOfLines={1} style={{ ...label, flex: 1 }}>
           {c.title}
@@ -362,12 +403,14 @@ export default function AndroidPhone({
         entering={reduce ? undefined : SlideInLeft.duration(220)}
         style={{
           height: "100%",
-          width: "88%",
+          width: "90%",
           maxWidth: 410,
-          borderTopRightRadius: 26,
-          borderBottomRightRadius: 26,
+          borderTopRightRadius: 16,
+          borderBottomRightRadius: 16,
           backgroundColor: dark ? "#111" : surface,
-          padding: 14,
+          paddingHorizontal: 14,
+          paddingTop: 8,
+          paddingBottom: 9,
           borderWidth: 1,
           borderColor: "#8883",
         }}
@@ -396,8 +439,8 @@ export default function AndroidPhone({
               style={{
                 color: ink,
                 fontFamily: "serif",
-                fontSize: 29,
-                paddingLeft: 6,
+                fontSize: 26,
+                paddingLeft: 7,
               }}
             >
               Glimt
@@ -406,13 +449,13 @@ export default function AndroidPhone({
         </View>
         <ScrollView
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingHorizontal: 7, paddingBottom: 24 }}
+          contentContainerStyle={{ paddingHorizontal: 11, paddingBottom: 20 }}
         >
           {!!pinned.length && (
             <>
               <Pressable
                 onPress={() => collapse(!folded)}
-                style={[row, { height: 55, justifyContent: "space-between" }]}
+                style={[row, { height: 48, justifyContent: "space-between" }]}
               >
                 <Text style={sub}>Festet</Text>
                 <ChevronDown
@@ -427,7 +470,13 @@ export default function AndroidPhone({
             </>
           )}
           <View
-            style={[row, { justifyContent: "space-between", marginTop: 12 }]}
+            style={[
+              row,
+              {
+                justifyContent: "space-between",
+                marginTop: pinned.length && !folded ? 18 : 0,
+              },
+            ]}
           >
             <Text style={sub}>
               {reverse ? "Eldste først" : "Siste samtaler"}
@@ -467,7 +516,7 @@ export default function AndroidPhone({
             visit("", true);
           })}
         </ScrollView>
-        <View style={[row, { gap: 7 }]}>
+        <View style={[row, { gap: 7, paddingTop: 6 }]}>
           {icon("Innstillinger", Settings, () => open("prefs"))}
           {field("Søk")}
           {icon(
@@ -727,30 +776,30 @@ export default function AndroidPhone({
     );
   }
   function composer() {
+    const button = { height: 36, width: 36 };
     return (
       <View
+        testID="android-composer"
         style={{
           marginHorizontal: 14,
-          marginVertical: 10,
-          borderColor: "#8885",
+          marginVertical: editing ? 9 : 10,
+          borderColor: editing ? (dark ? "#616161" : "#858585") : "#8885",
           borderWidth: 1,
-          borderRadius: 32,
+          borderRadius: editing ? 20 : 32,
           backgroundColor: card,
           padding: 7,
         }}
       >
         {!!file && item(file, X, detach)}
-        <View style={[row, { gap: 7 }]}>
-          {icon("Legg til", Plus, () => show("Legg til"), {
-            height: 36,
-            width: 36,
-          })}
+        <View style={{ paddingBottom: editing ? 41 : 0 }}>
           <TextInput
             ref={input}
             accessibilityLabel="Melding"
             placeholder={tab === 3 ? "Lag noe med Glimt" : "Spør Glimt"}
             value={draft}
             onChangeText={write}
+            onFocus={startWriting}
+            onBlur={() => setWriting(false)}
             multiline={!v.enter}
             onSubmitEditing={() => {
               if (v.enter) ask(draft);
@@ -760,25 +809,63 @@ export default function AndroidPhone({
             style={{
               ...label,
               fontSize: v.large ? 19 : 16,
-              flex: 1,
-              minWidth: 0,
-              maxHeight: 108,
-              minHeight: 36,
-              paddingHorizontal: 4,
+              minHeight: editing ? 40 : 36,
+              paddingLeft: editing ? 6 : 45,
+              paddingRight: editing ? 6 : 87,
+              paddingVertical: 7,
+              maxHeight: 102,
+              ...(Platform.OS === "web" ? { outlineWidth: 0 } : {}),
             }}
           />
-          {icon("Diktering", Mic, () => show("Diktering"), {
-            height: 36,
-            width: 36,
-          })}
-          {icon(
-            busy ? "Vis svar" : draft.trim() ? "Send" : "Talemodus",
-            busy ? ChevronDown : draft.trim() ? ArrowUp : AudioLines,
-            () =>
-              busy ? finish() : draft.trim() ? ask(draft) : show("Diktering"),
-            { height: 36, width: 36, backgroundColor: ink },
-            frame,
-          )}
+          <View
+            pointerEvents="box-none"
+            style={[
+              row,
+              { position: "absolute", left: 0, right: 0, bottom: 0, gap: 7 },
+            ]}
+            {...(Platform.OS === "web"
+              ? { onMouseDown: (e: MouseEvent) => e.preventDefault() }
+              : {})}
+          >
+            {icon("Legg til", Plus, () => show("Legg til"), button)}
+            {editing && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Velg modell i skrivefeltet"
+                onPress={() => show("Modell")}
+                style={({ pressed }) => [
+                  row,
+                  {
+                    borderRadius: 22,
+                    height: 36,
+                    paddingHorizontal: 12,
+                    backgroundColor: chip,
+                    flexShrink: 1,
+                    gap: 5,
+                    opacity: pressed ? 0.6 : 1,
+                  },
+                ]}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={{ ...label, fontSize: 13, flexShrink: 1 }}
+                >
+                  {model === "Auto" ? "Auto · Demo" : model.split(" · ").pop()}
+                </Text>
+                <ChevronDown color={muted} size={13} />
+              </Pressable>
+            )}
+            <View pointerEvents="none" style={{ flex: 1 }} />
+            {icon("Diktering", Mic, () => show("Diktering"), button)}
+            {icon(
+              busy ? "Vis svar" : draft.trim() ? "Send" : "Talemodus",
+              busy ? ChevronDown : draft.trim() ? ArrowUp : AudioLines,
+              () =>
+                busy ? finish() : draft.trim() ? ask(draft) : show("Diktering"),
+              { ...button, backgroundColor: ink },
+              frame,
+            )}
+          </View>
         </View>
       </View>
     );
@@ -1097,6 +1184,9 @@ export default function AndroidPhone({
           {tab === 0 ? (
             <ScrollView
               ref={scroll}
+              onLayout={() => {
+                if (editing) latest();
+              }}
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={{ flexGrow: 1, padding: 18, gap: 18 }}
               onContentSizeChange={() => {
@@ -1174,7 +1264,7 @@ export default function AndroidPhone({
           )}
         </Animated.View>
         {(tab === 0 || tab === 3) && composer()}
-        {!keyboard && (
+        {!keyboard && !editing && (
           <View
             style={[
               row,
