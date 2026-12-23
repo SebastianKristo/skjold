@@ -159,7 +159,7 @@
       "id": "glimt",
       "navn": "Skjold Glimt",
       "pakke": "no.skjold.glimt",
-      "beskrivelse": "Prøv Glimt på mobil, brett og brettbare skjermer. Forhåndsversjon med lokale eksempelsvar. AI-server og Skjold Cloud er ennå ikke tilkoblet.",
+      "beskrivelse": "Chat med Glimt på telefon og Fold. Samle samtaler i prosjekter, finn igjen lagrede svar og åpne Fold med utkastet i behold. Forhåndsversjon med lokale eksempelsvar.",
       "utgivelse": "glimt-android-latest",
       "fil": "SkjoldGlimt.apk",
       "ikon": "glimt.png"
