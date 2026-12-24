@@ -1,5 +1,9 @@
 # Skjold Torden – nytt
 
+## 0.10.29 (24.12.2026) · Tydeligere feil ved innlogging
+
+- **iPhone, iPad og Mac: egne feilmeldinger.** Appen sier nå om koden ble avslått, gikk ut, om Torden mangler tilgang, eller om nettet sviktet.
+
 ## 0.10.28 (24.12.2026) · Domenet skrives én gang
 
 - **Ett Skjold-domene på tvers av appene.** Skriver du domenet i Torden, kjenner de andre Skjold-appene på enheten det. Har du skrevet det i en annen Skjold-app, slipper du feltet i Torden.

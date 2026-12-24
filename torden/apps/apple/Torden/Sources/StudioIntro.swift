@@ -9,6 +9,9 @@ private final class StudioNoRedirect: NSObject, URLSessionTaskDelegate {
     }
 }
 
+/// Serveren svarte med en annen status enn 200 eller 202. Bare statusen tas med, aldri innholdet.
+private struct StudioStatus: Error { let status: Int }
+
 private struct StudioChallenge: Identifiable {
     let id: String
     let code: String
@@ -24,6 +27,7 @@ struct StudioIntro: ViewModifier {
     let adopt: @MainActor (URL,String,String) async throws -> Void
     @State private var challenge: StudioChallenge?
     @State private var problem = false
+    @State private var message = ""
     let demo: () -> Void
     /// «Andre måter å komme i gang på»: appens øvrige innloggingsvalg.
     let other: () -> Void
@@ -43,13 +47,27 @@ struct StudioIntro: ViewModifier {
         }
         if let bearer { req.setValue("Bearer "+bearer,forHTTPHeaderField:"Authorization") }
         let (data,response) = try await session.data(for:req)
-        guard let status = (response as? HTTPURLResponse)?.statusCode, [200,202].contains(status),
-              let payload = try JSONSerialization.jsonObject(with:data) as? [String:Any] else { throw URLError(.badServerResponse) }
+        guard let status = (response as? HTTPURLResponse)?.statusCode else { throw SkjoldFeil.ugyldigSvar }
+        guard [200,202].contains(status) else { throw StudioStatus(status:status) }
+        guard let payload = (try? JSONSerialization.jsonObject(with:data)) as? [String:Any] else { throw SkjoldFeil.ugyldigSvar }
         return payload.compactMapValues { $0 as? String }
     }
 
+    private func fail(_ feil: SkjoldFeil) {
+        message=feil.melding
+        problem=true
+    }
+
+    /// Feilen fra kontrakten. [henter] er sant når appen henter tilgangen, usant ved starten av paringen.
+    private func feil(_ error: Error, henter: Bool) -> SkjoldFeil {
+        if let kjent=error as? SkjoldFeil { return kjent }
+        if let svar=error as? StudioStatus { return henter ? SkjoldFeil.fraHenting(svar.status) : SkjoldFeil.fraStart(svar.status) }
+        if let nett=error as? URLError, nett.code != .badServerResponse, nett.code != .badURL { return .ingenKontakt }
+        return .ugyldigSvar
+    }
+
     private func receive(_ message:String) {
-        guard let target = URL(string:message), target.scheme=="https", target.host != nil else { problem=true;return }
+        guard let target = URL(string:message), target.scheme=="https", target.host != nil else { fail(.ugyldigAdresse);return }
         work?.cancel()
         work=Task { @MainActor in
             do {
@@ -63,24 +81,30 @@ struct StudioIntro: ViewModifier {
                 parts.path=SkjoldPlassholder.parGodkjenn;parts.fragment=SkjoldPlassholder.parFragment+ref
                 guard let url=parts.url else { throw URLError(.badURL) }
                 try Task.checkCancellation()
-                challenge=StudioChallenge(id:ref,code:code,proof:proof,approval:url,cloud:base,end:Date().addingTimeInterval(180))
-            } catch { if !Task.isCancelled { problem=true } }
+                challenge=StudioChallenge(id:ref,code:code,proof:proof,approval:url,cloud:base,end:Date().addingTimeInterval(SkjoldKontrakt.paringSekunder))
+            } catch { if !Task.isCancelled { fail(feil(error,henter:false)) } }
         }
     }
 
     private func approve(_ item:StudioChallenge) {
         work=Task { @MainActor in
+            // Tjenesten svarer 401 eller 403 når appen ikke har tilgang. Fra paringen betyr 401 «utløpt».
+            var tjeneste=false
             do {
-                guard await UIApplication.shared.open(item.approval) else { throw URLError(.badURL) }
+                guard await UIApplication.shared.open(item.approval) else { throw SkjoldFeil.ugyldigAdresse }
                 while Date()<item.end {
                     try await Task.sleep(nanoseconds:1_800_000_000)
                     guard UIApplication.shared.applicationState == .active else { continue }
-                    let reply=try await request(item.cloud.appendingPathComponent(SkjoldPlassholder.parHent),["ref":item.id,"proof":item.proof])
+                    let reply:[String:String]
+                    do { reply=try await request(item.cloud.appendingPathComponent(SkjoldPlassholder.parHent),["ref":item.id,"proof":item.proof]) }
+                    // Et nettbrudd teller som å vente. Fristen avgjør.
+                    catch let nett as URLError where nett.code != .badServerResponse { continue }
                     guard let token=reply["token"] else { continue }
                     guard reply["app"]==SkjoldPlassholder.tjenestenavn,token.hasPrefix("skm_"),token.count==68,
                           var parts=URLComponents(url:item.cloud,resolvingAgainstBaseURL:false) else { throw URLError(.badServerResponse) }
                     parts.port=SkjoldPlassholder.tjenesteport
                     guard let service=parts.url else { throw URLError(.badURL) }
+                    tjeneste=true
                     let me=try await request(service.appendingPathComponent(SkjoldPlassholder.tjenesteMeg),bearer:token)
                     guard me["app"]==SkjoldPlassholder.tjenestenavn,let id=me["id"] else { throw URLError(.badServerResponse) }
                     try Task.checkCancellation()
@@ -88,8 +112,12 @@ struct StudioIntro: ViewModifier {
 
                     return
                 }
-                problem=true
-            } catch { if !Task.isCancelled { problem=true } }
+                fail(.utlopt)
+            } catch {
+                guard !Task.isCancelled else { return }
+                if tjeneste, let svar=error as? StudioStatus, [401,403].contains(svar.status) { fail(.ikkeTilgang) }
+                else { fail(feil(error,henter:true)) }
+            }
         }
     }
     func body(content: Content) -> some View {
@@ -105,7 +133,7 @@ struct StudioIntro: ViewModifier {
                               secondaryButton:.cancel(Text("Avbryt")))
                     }
                     .alert("Kunne ikke koble til",isPresented:$problem){Button("OK"){}}
-                    message:{Text("Sjekk HTTPS-adressen, apptilgangen og koden.")}
+                    message:{Text(message)}
             }
         }
     }
