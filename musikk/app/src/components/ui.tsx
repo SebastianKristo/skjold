@@ -16,7 +16,7 @@ export function T({ style, weight = 'regular', size = 15, color = colors.text, .
   return <Text {...rest} style={[{ fontFamily: fonts[weight], fontSize: size, color }, style]} />;
 }
 
-export function Cover({ coverId, seed, size, rounded = radius.sm, style }: { coverId?: string | null; seed?: string; size: number; rounded?: number; style?: StyleProp<ViewStyle> }) {
+export function Cover({ coverId, seed, size, rounded = radius.sm, style, priority }: { priority?: 'high' | 'normal' | 'low'; coverId?: string | null; seed?: string; size: number; rounded?: number; style?: StyleProp<ViewStyle> }) {
   // Feiler bildet via serveren (f.eks. eldre server uten bildemellomlager), prøv nettadressen direkte.
   const [failedUri, setFailedUri] = useState<string>();
   const proxied = offline.localCover(coverId) ?? api.coverUrl(coverId, size > 200 ? 600 : 300);
@@ -24,7 +24,7 @@ export function Cover({ coverId, seed, size, rounded = radius.sm, style }: { cov
   return (
     <View style={[{ width: size, height: size, borderRadius: rounded, backgroundColor: placeholderColor(seed ?? coverId ?? ''), overflow: 'hidden' }, style]}>
       {/* cacheKey uten server og nøkkel: samme omslag hjemme og ute, og etter ny innlogging, hentes ikke på nytt. */}
-      {uri ? <Image source={{ uri, cacheKey: api.imageKey(uri) }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={Platform.OS === 'ios' ? 0 : 150} recyclingKey={uri} cachePolicy="memory-disk" onError={() => { if (uri === proxied) setFailedUri(uri); }} /> : null}
+      {uri ? <Image priority={priority} source={{ uri, cacheKey: api.imageKey(uri) }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={Platform.OS === 'web' ? 150 : 0} recyclingKey={uri} cachePolicy="memory-disk" onError={() => { if (uri === proxied) setFailedUri(uri); }} /> : null}
     </View>
   );
 }

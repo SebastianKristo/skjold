@@ -30,3 +30,13 @@ test('iOS setter hele køen én gang og oppretter bare valgt strøm', () => {
   assert.match(replace, /guard tracks.indices.contains\(index\)[\s\S]*sources = tracks[\s\S]*rebuildPlaylist\(startingAt: index\)/);
   assert.doesNotMatch(replace, /updateStatus|add\(source:|startingAt: 0/);
 });
+
+test('iOS starter bibliotekstrømmer tidlig og gjenoppretter vanlig bufring ved fremdrift på riktig sang', () => {
+  const swift = plugin.patch(readFileSync('node_modules/expo-audio/ios/AudioPlaylist.swift', 'utf8'));
+  assert.match(swift, /source.headers == nil,[\s\S]*hasSuffix\("\/api\/stream"\)[\s\S]*!url.lastPathComponent.hasPrefix\("bok:"\)[\s\S]*!url.lastPathComponent.hasPrefix\("youtube:"\)/);
+  assert.match(swift, /item = AVPlayerItem\(url: url\)\s+quickStartItem = item[\s\S]*AudioUtils.createAVPlayerItem\(from: source\)\s+quickStartItem = nil/);
+  assert.match(swift, /quickStartItem === ref.currentItem && currentTime == 0\s+ref.automaticallyWaitsToMinimizeStalling = !quickStart/);
+  const observer = swift.split('private func registerTimeObserver()')[1].split('var volume')[0];
+  assert.match(observer, /item === self.ref.currentItem, item.currentTime\(\).seconds > 0[\s\S]*self.ref.automaticallyWaitsToMinimizeStalling = true/);
+  assert.doesNotMatch(observer, /\.play\(|\.rate =/);
+});

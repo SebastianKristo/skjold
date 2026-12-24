@@ -22,6 +22,16 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'ios-start-365', versjon: '0.3.65', illustrasjon: 'ko', plattformer: ['ios'],
+    tittel: 'Kortere ventetid før musikken starter',
+    tekst: 'Sanger fra biblioteket kan starte tidligere. Når musikken er i gang, tilpasser spilleren bufringen til forbindelsen din.',
+  },
+  {
+    id: 'android-start-365', versjon: '0.3.65', illustrasjon: 'ko', plattformer: ['android'],
+    tittel: 'Raskere fra bibliotek til avspilling',
+    tekst: 'Spilleren åpner køen på sangen du valgte. Lange spillelister laster de synlige radene først, og nylig besøkte sider vises mens de oppdateres.',
+  },
+  {
     id: 'ios-ko-364', versjon: '0.3.64', illustrasjon: 'ko', plattformer: ['ios'],
     tittel: 'Raskere i gang med musikken',
     tekst: 'Store spillelister starter direkte på sangen du velger. Vi har også rettet en krasj når Chromecast-enheter dukker opp på nettverket.',
