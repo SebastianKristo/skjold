@@ -208,15 +208,11 @@
     {
       "id": "huske",
       "navn": "Skjold Huske",
-      "pakke": "no.kristo.skjold.huske",
-      "beskrivelse": "Påminnelser og huskelister. Skriv som du snakker.",
-      "utgivelse": "lab-android-latest",
+      "pakke": "no.kristo.skjold.huske.mobil",
+      "beskrivelse": "Påminnelser og huskelister med deloppgaver og gjentakelse.",
+      "utgivelse": "huske-android-latest",
       "fil": "SkjoldHuske.apk",
-      "ikon": "huske.png",
-      "bilder": [
-        "docs/produkter/img/huske-telefon.png",
-        "docs/produkter/img/huske-tolker.png"
-      ]
+      "ikon": "huske.png"
     },
     {
       "id": "torden",

@@ -27,6 +27,7 @@ on:
       - Torget – Android
       - Ikoner – Android
       - Torden – Android
+      - Huske – Android
     types: [completed]
     branches: [main]
   push:

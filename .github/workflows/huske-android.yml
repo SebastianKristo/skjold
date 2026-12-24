@@ -1,0 +1,113 @@
+# Skjold Huske-mobilappen (huske/mobil): Android-APK.
+# Kjører ved push til main når huske/mobil endres, og når du starter den selv (Actions → «Huske – Android» → Run workflow).
+# iPhone og iPad bygges av huske-mobil-testflight.yml. Den eldre Huske-appen (no.kristo.skjold.huske) bygges av lab-android.yml.
+#
+# - sjekk:   TypeScript og testene.
+# - android: expo prebuild + Gradle → SkjoldHuske.apk (artefakt, og utgivelsen «huske-android-latest» på main).
+# Signering: felles nøkkel for alle Android-appene (.github/actions/android-signering, hemmelighetene ANDROID_KEYSTORE_BASE64,
+#   ANDROID_KEYSTORE_PASSORD, ANDROID_KEY_ALIAS og ANDROID_KEY_PASSORD; se docs/android.md).
+name: Huske – Android
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'huske/mobil/**'
+      - '!huske/mobil/**/*.md'
+      - 'sdk/android-login/**'
+      - '.github/workflows/huske-android.yml'
+  # Endringer i selve byggejobben prøves i pull requesten. Utgivelsen lages bare på main.
+  pull_request:
+    paths: ['.github/workflows/huske-android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: huske-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sjekk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: huske/mobil
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: huske/mobil/package-lock.json
+      - run: npm ci
+      - name: TypeScript
+        run: npm run typecheck
+      - name: Tester
+        run: npm test
+
+  android:
+    needs: sjekk
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: huske/mobil
+    env:
+      NODE_OPTIONS: --max-old-space-size=6144
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: huske/mobil/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+
+      - name: Installer avhengigheter
+        run: npm ci
+
+      # Felles nøkkel for alle Android-appene (eller reservenøkkelen fra cachen). Setter også ANDROID_VERSION_CODE.
+      - name: Signeringsnøkkel og byggnummer
+        uses: ./.github/actions/android-signering
+        with:
+          keystore: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore-passord: ${{ secrets.ANDROID_KEYSTORE_PASSORD }}
+          key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+          key-passord: ${{ secrets.ANDROID_KEY_PASSORD }}
+
+      - name: Lag Android-prosjektet (expo prebuild)
+        run: npx expo prebuild --platform android --no-install --clean
+
+      - name: Bygg APK
+        working-directory: huske/mobil/android
+        run: ./gradlew --init-script "$SKJOLD_GRADLE_INIT" assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+
+      - name: Gi APK-en et navn
+        run: cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/SkjoldHuske.apk"
+
+      - name: Sjekk signeringen
+        run: bash "$GITHUB_WORKSPACE/.github/android/sjekk-apk.sh" "$RUNNER_TEMP/SkjoldHuske.apk" no.kristo.skjold.huske.mobil
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SkjoldHuske-android-${{ github.run_number }}
+          path: ${{ runner.temp }}/SkjoldHuske.apk
+
+      - name: Publiser på «huske-android-latest»
+        if: github.ref == 'refs/heads/main'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete huske-android-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create huske-android-latest "$RUNNER_TEMP/SkjoldHuske.apk" \
+            --title "Skjold Huske for Android (bygg $ANDROID_VERSION_CODE)" \
+            --notes "Bygget fra ${GITHUB_SHA::7}. Last ned SkjoldHuske.apk på telefonen og åpne den for å installere." \
+            --prerelease --target "$GITHUB_SHA"
