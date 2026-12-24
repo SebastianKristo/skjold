@@ -26,7 +26,12 @@ Felles verdier for alle Skjold-appene. I Torget ligger de i `android/app/src/mai
 - **Haptikk** (`rememberHaptikk()`, strupet til én per 60 ms): lett ved Installer/Oppdater og «Sjekk», suksess når appen er
   installert, advarsel ved feil og Avinstaller.
 
+- **Oppstart og inngang** (`ui/ShopStart.kt`, `ui/studio/`): verdiene kommer fra `Skjold-OS/Studio`, ikke fra tabellen
+  over. Oppstarten varer 1350 ms. Velkomsten har et merke som svever (5 s hver vei) og en bakgrunn som «puster» (7 s).
+  Sidene kommer inn med 6 dp løft og toning på 220 ms. Skyveknappen gir lett vibrasjon ved 16, 48 og 80 %.
+
 ## Reduser bevegelse
 
 «Fjern animasjoner» i Android setter animasjonsskalaen til 0. Compose korter da ned alle varigheter selv, og
 `roligBevegelse()` fjerner skala ved trykk og bytte, og pulsen i skjelettkortene.
+Oppstarten varer da 180 ms uten oppbygging, og velkomsten og inngangen står stille og bytter side uten overgang.

@@ -94,7 +94,7 @@ private val Norsk: Locale = Locale.forLanguageTag("nb-NO")
  * på nettbrett og utbrettede sammenleggbare).
  */
 @Composable
-fun TorgetSkjerm(aktivitet: MainActivity, butikk: Butikk, installerer: Installerer, harTillatelse: Boolean, onHvaErNytt: () -> Unit = {}) {
+fun TorgetSkjerm(aktivitet: MainActivity, butikk: Butikk, installerer: Installerer, harTillatelse: Boolean, onHvaErNytt: () -> Unit = {}, onKonto: () -> Unit = {}) {
     val t by butikk.tilstand.collectAsStateWithLifecycle()
     val jobber by installerer.jobber.collectAsStateWithLifecycle()
     var ventende by remember { mutableStateOf<List<KatalogApp>>(emptyList()) }
@@ -265,6 +265,10 @@ fun TorgetSkjerm(aktivitet: MainActivity, butikk: Butikk, installerer: Installer
                             // «Hva er nytt»: hele lista, også det som er sett (HvaErNyttArk.kt).
                             TextButton(onClick = onHvaErNytt, modifier = Modifier.padding(top = 4.dp)) {
                                 Text("Hva er nytt", style = MaterialTheme.typography.labelLarge, color = Farge.GullLys)
+                            }
+                            // Skjold-konto: åpner Studio-inngangen (servervalg, paring og utlogging). Kontoen er frivillig.
+                            TextButton(onClick = onKonto) {
+                                Text("Skjold-konto", style = MaterialTheme.typography.labelLarge, color = Farge.GullLys)
                             }
                         }
                     }

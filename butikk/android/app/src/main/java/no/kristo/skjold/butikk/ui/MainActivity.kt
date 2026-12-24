@@ -19,6 +19,7 @@ import androidx.core.content.ContextCompat
 import no.kristo.skjold.butikk.TorgetApp
 import no.kristo.skjold.butikk.nyheter.HvaErNytt
 import no.kristo.skjold.butikk.nyheter.Nyhet
+import no.kristo.skjold.butikk.ui.studio.StudioInngang
 import no.kristo.skjold.butikk.varsel.Varsler
 
 class MainActivity : ComponentActivity() {
@@ -34,6 +35,9 @@ class MainActivity : ComponentActivity() {
 
     /** «Hva er nytt»: nyhetene arket viser nå (tom = arket er lukket). */
     private val nyheter = mutableStateOf<List<Nyhet>>(emptyList())
+
+    /** Studio-inngangen åpnet fra forsiden (kontoknappen). Første gang vises den av seg selv. */
+    private val visKonto = mutableStateOf(false)
 
     private val spoerOmVarsler = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
@@ -53,7 +57,10 @@ class MainActivity : ComponentActivity() {
                         installerer = app.installerer,
                         harTillatelse = harTillatelse.value,
                         onHvaErNytt = { nyheter.value = HvaErNytt.NYHETER },
+                        onKonto = { visKonto.value = true },
                     )
+                    StudioInngang(app.innlogging, app.butikk, visKonto.value) { visKonto.value = false }
+                    ShopStart()
                     val vis = nyheter.value
                     if (vis.isNotEmpty()) HvaErNyttArk(vis, "Skjold Torget") {
                         HvaErNytt.merkSett(this@MainActivity, vis)

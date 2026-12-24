@@ -51,6 +51,43 @@ før knappen for avinstallering vises. Etterpå velger du **Installer** på samm
   Dette gjelder faste APK-navn og vellykkede push-bygg på main. Utløpte filer kan ikke hentes.
 - Debug-varianten heter Skjold Torget test og bruker pakken `no.kristo.skjold.butikk.test`.
 
+## Oppstart og Skjold-konto
+
+Oppstarten og inngangen følger designfasiten i `Skjold-OS/Studio` (`Oppstart.html`, `Velkomst.html` og
+`Innlogging.html`). Alt er tegnet i Compose, ikke som nettside i appen.
+
+- **Oppstart:** merket bygges opp på 1350 ms (180 ms når animasjoner er slått av). Regnestykket ligger i
+  `kjerne/Oppstart.kt` og er testet mot tallene fra fasiten.
+- **Velkomst:** mørk og lys utgave etter systemets tema. Dra eller trykk **Logg inn med Skjold**, eller velg **Andre måter å
+  komme i gang på**.
+- **Innlogging:** sidene følger `Innlogging.html`: **Velg innlogging**, **Finn din Skjold Cloud** (Skjold-domene, bare
+  HTTPS), **Logg inn med Skjold**, **Opprett konto**, **Glemt passordet?** og **Velkommen tilbake**. Fasiten er en
+  nettdemo der e-post, passord og koder skrives på siden. I appen skrives aldri passord: Torget ber om en kode
+  (`/api/pair-start`), du godkjenner den i Skjold OS i nettleseren (`/mobil/Torget#pair-<ref>`), og Torget henter en
+  tilgang som bare gjelder Torget (`/api/pair-claim`). Kontoopprettelse og nytt passord åpner Skjold OS i nettleseren.
+- **Lagring:** tilgangen ligger kryptert med en nøkkel i Android Keystore og er ikke med i sikkerhetskopier.
+  **Logg ut av Skjold**, **Bruk en annen konto** og **Bytt domene** sletter den fra enheten.
+- **Oppsett:** første gang følger to korte valg (Utforsk og Oppdateringer). Valget for oppdateringer styrer
+  **Automatisk oppdatering**.
+- **Innloggingslaget:** `android/kjerne/.../Innlogging.kt` følger kontrakten `Skjold-OS/Studio/INNLOGGING.md`
+  (versjon 0.4). Laget gjør alle kall mot Skjold og gir skjermene en tilstand og en feil. Det har ingen
+  farger eller tekster. Skjermene i `ui/studio/` kaller bare laget, og `InnloggingTest` låser funksjonene.
+- **Plassholdere:** alt som venter på servertråden (adresseregelen fra domenet, rutene og tjenestenavnet) står i
+  én fil, `android/kjerne/.../Plassholder.kt`, merket PLASSHOLDER. `PlassholderTest` passer på at ingen annen fil
+  har adresser, porter eller Skjold-ruter. Passnøkkel, QR-kode og passord med tofaktor har tom plassholder.
+- **Skjold-domenet:** Torget har ikke noe fast domene; brukeren oppgir det. Det deles med de andre Skjold-appene
+  på enheten (`konto/DeltDomene.kt`, samme protokoll som `sdk/android-login`), så det skrives én gang. Bare
+  domenet deles, aldri tilgangen.
+- **Demo:** Torget har ingen demo på Android.
+- Kontoen er frivillig. Katalogen, installasjon, signaturkontroll og oppdatering virker uten og bruker den aldri.
+  **Fortsett uten Skjold-konto** står under **Finn din Skjold Cloud**. **Skjold-konto** nederst på forsiden åpner
+  inngangen igjen.
+- Studio-sidene bruker Manrope (som fasiten). Resten av Torget bruker Sora og IBM Plex Mono.
+- Oppstart, velkomst og innlogging følger systemets lyse eller mørke tema. Resten av Torget har bare mørkt tema.
+
+Skjold OS har ennå ikke Torget i tjenestelista. Da svarer serveren med feil på `/api/pair-start`, og Torget sier
+fra og tilbyr å åpne Skjold OS i nettleseren eller fortsette uten konto.
+
 ## Hvordan det henger sammen
 
 1. Android-byggene legger APK-ene i utgivelsene `*-android-latest` (se [docs/android.md](../docs/android.md)).
