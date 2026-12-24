@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { AppState, Linking, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
+import { innlogging } from '../../../src/innloggingslag';
 import { api } from '../../../src/api';
 import { byteTekst, diskTekst, lagringTekst } from '../../../src/adminLogikk';
 import { listFolders } from '../../../src/avlukket';
@@ -116,7 +117,7 @@ export default function Settings() {
     } catch { void Linking.openSettings(); }
   };
   const logout = async () => {
-    if (await confirm('Logge ut?', 'Backup fra denne enheten stopper til du logger inn igjen.', { ok: 'Logg ut', danger: true })) await api.logout();
+    if (await confirm('Logge ut?', 'Backup fra denne enheten stopper til du logger inn igjen.', { ok: 'Logg ut', danger: true })) await innlogging.loggUt();
   };
 
   const lag = lagring.data;

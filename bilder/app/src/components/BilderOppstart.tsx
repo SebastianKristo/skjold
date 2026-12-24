@@ -5,7 +5,7 @@ import { blender } from '../oppstart';
 import { BilderMark } from './Brand';
 import { SkjoldOppstart, type LogoProps } from './SkjoldOppstart';
 
-const size = 108;
+const size = 136 / 1.28;
 function Blad({ tid, redusert, lag }: LogoProps & { lag: number }) {
   const stil = useAnimatedStyle(() => {
     const { synlig, posisjon } = blender(tid.get(), lag);

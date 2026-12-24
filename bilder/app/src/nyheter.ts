@@ -27,6 +27,14 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'ett-skjold-domene',
+    versjon: '0.2.47',
+    tittel: 'Enklere innlogging',
+    tekst: 'Du skriver Skjold-domenet ditt én gang. Etterpå velger du passnøkkel, QR-kode, passord eller godkjenning i Skjold OS. Egen server finner du under «Finn eller bytt server».',
+    tekstFor: { web: 'Innloggingen har fått nytt utseende. Egen server finner du under «Finn eller bytt server».' },
+    illustrasjon: 'laas',
+  },
+  {
     id: 'svart-bildebakgrunn',
     versjon: '0.2.46',
     tittel: 'Svart bakgrunn i bildeviseren',
