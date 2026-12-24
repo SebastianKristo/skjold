@@ -3,6 +3,20 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'skjold-domene-en-gang',
+    versjon: '1.2.36',
+    tittel: 'Skjold-domenet skriver du én gang',
+    tekst: 'Appen spør etter Skjold-domenet ditt først og husker det. Du bytter det under «Finn eller bytt server».',
+    illustrasjon: 'skriveside',
+  },
+  {
+    id: 'innlogging-studio',
+    versjon: '1.2.33',
+    tittel: 'Ny velkomst og innlogging',
+    tekst: 'Velkomsten og innloggingen er bygget inn i appen og følger lys eller mørk modus på enheten. Egen server finner du under «Finn eller bytt server» og «Bruk lokal server».',
+    illustrasjon: 'skriveside',
+  },
+  {
     id: 'widget-notater',
     versjon: '1.2.28',
     tittel: 'Notater på hjemskjermen',

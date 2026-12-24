@@ -95,7 +95,7 @@ def ios():
     d['UISupportedInterfaceOrientations~ipad'] = alle + ['UIInterfaceOrientationPortraitUpsideDown']
     d['NSAppTransportSecurity'] = {'NSAllowsArbitraryLoads': True}
     types = [t for t in d.get('CFBundleURLTypes', []) if SCHEME not in t.get('CFBundleURLSchemes', [])]
-    types.append({'CFBundleURLName': 'no.kristo.marg', 'CFBundleURLSchemes': [SCHEME]})
+    types.append({'CFBundleURLName': 'no.kristo.skjold.notat', 'CFBundleURLSchemes': [SCHEME]})
     d['CFBundleURLTypes'] = types
     # Scener (se toppen): én scene med Main.storyboard (CAPBridgeViewController), i stedet for UIMainStoryboardFile.
     d.pop('UIMainStoryboardFile', None)

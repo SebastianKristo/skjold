@@ -31,7 +31,10 @@ Reglene for hele repoet står i `CLAUDE.md` på rota.
 | Hva | Hvor |
 |---|---|
 | Appen (React) | `src/` (f.eks. `App.jsx`, `Database.jsx`, `SettingsView.jsx`) |
-| Oppsett og innlogging | `src/Onboarding.jsx`, `src/onboarding.css` |
+| Velkomst (første skjerm) og paring mot Skjold OS | `src/Velkomst.jsx`, `src/paring.mjs` |
+| Innloggingslaget (alle kall mot Skjold og serveren, kontrakten `Skjold-OS/Studio/INNLOGGING.md`) | `src/innlogging.mjs`, `src/innloggingApp.js`, feilmeldingene i `src/innloggingTekst.mjs` |
+| PLASSHOLDER: Skjold-adresser, port og Skjold-ruter som venter på serveren. Endres bare her | `src/innloggingPlassholder.mjs` |
+| Oppsett og innlogging (bare skjermer, kaller innloggingslaget) | `src/Auth.jsx`, `src/Onboarding.jsx`, `src/onboarding.css` |
 | Native ting (statuslinje, tastatur, tilbake-knapp) | `src/native.js`, `src/glass.js`, `src/nativeIcon.js` |
 | Merke og appikon | `src/brand.mjs`, `assets/brand/` |
 | Nyheter etter oppdatering | `src/nyheter.mjs`, `src/Nyheter.jsx` (se `docs/nyheter.md`) |
@@ -41,8 +44,8 @@ Reglene for hele repoet står i `CLAUDE.md` på rota.
 ## Regler
 
 1. **Norsk** i alt brukeren ser og i kommentarer. Klart språk, korte setninger.
-2. **Design:** Skjold-merkevaren (Sora og IBM Plex Mono, gull `#D9A441`/`#F0C46A`). Oppsett og innlogging følger
-   «radar-stilen» som de andre Skjold-appene. På iOS 26 er de faste knappene ekte Liquid Glass (`native/glass`), med
+2. **Design:** Skjold-merkevaren (Sora og IBM Plex Mono, gull `#D9A441`/`#F0C46A`). Velkomst, oppsett og innlogging følger
+   Studio i Skjold OS (`Skjold-OS/Studio/`), bygget i appens egen React-kode, og følger lyst eller mørkt tema på enheten. På iOS 26 er de faste knappene ekte Liquid Glass (`native/glass`), med
    CSS-knappene som reserve.
 3. **Appikonet** er Skjold-boksen (`src/brand.mjs`). Ikke bytt det uten at eieren ber om det.
 4. **Originalt design.** Kopier aldri logoer, ikoner eller grafikk fra Notion, Apple Notater eller andre.

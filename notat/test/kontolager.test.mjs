@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AUTH, bindEldre, kontoId, lagreLokalt, lesOmråde, sammeØkt } from '../src/kontolager.mjs';
+import { AUTH, bindEldre, kontoId, lagreLokalt, lesOmråde, rader, sammeØkt, tomtOmråde, harSider } from '../src/kontolager.mjs';
 
 const server = 'https://notat.eksempel.no';
 const person = { id: 1, email: 'bruker@example.org' };
@@ -76,4 +76,26 @@ test('skadet kopi blir ikke tolket som et tomt arbeidsområde', () => {
     assert.throws(() => lesOmråde(l, ny));
     assert.equal(l.getItem(k), rå);
   }
+});
+
+test('ny konto uten notater får et tomt arbeidsområde med rader som liste', () => {
+  const tomt = tomtOmråde();
+  assert.deepEqual(tomt, { pages: {}, rows: [], recent: [], priv: [] });
+  assert.deepEqual(rader(tomt).map(r => r), []);
+  assert.notEqual(tomtOmråde(), tomt);
+});
+
+test('rader med feil form gir tom liste i stedet for krasj', () => {
+  assert.deepEqual(rader({ rows: {} }), []);
+  assert.deepEqual(rader({}), []);
+  assert.deepEqual(rader(null), []);
+  assert.deepEqual(rader({ rows: [{ id: 1 }] }), [{ id: 1 }]);
+});
+
+test('et område uten sider regnes som tomt, så appen starter med eksempelsidene i stedet for å krasje', () => {
+  assert.equal(harSider(tomtOmråde()), false);
+  assert.equal(harSider(null), false);
+  assert.equal(harSider(undefined), false);
+  assert.equal(harSider({ pages: null }), false);
+  assert.equal(harSider({ pages: { a: { title: 'Notat' } } }), true);
 });

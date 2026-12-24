@@ -1,7 +1,7 @@
 {
   "name": "marg",
   "productName": "Skjold Notat",
-  "version": "1.2.28",
+  "version": "1.2.37",
   "description": "Skjold Notat – privat skrive- og notatapp (Skjold Lab)",
   "author": "Sebastian Kristo",
   "private": true,
@@ -46,7 +46,7 @@
     "vite": "^6.0.0"
   },
   "build": {
-    "appId": "no.kristo.marg",
+    "appId": "no.kristo.skjold.notat",
     "productName": "Skjold Notat",
     "protocols": [
       {

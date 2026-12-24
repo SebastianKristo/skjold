@@ -47,7 +47,7 @@ import { nyttSteg, feltEtterSteg } from './angre.mjs';
 import Nyheter from './Nyheter.jsx';
 import { startNyheter, usette, merkSett } from './nyheter.mjs';
 
-import { AUTH, bindEldre, lesOmråde, lagreLokalt } from './kontolager.mjs';
+import { AUTH, kontoId, bindEldre, lesOmråde, lagreLokalt, tomtOmråde, rader, harSider } from './kontolager.mjs';
 // «Nytt i Skjold Notat»: må skje før appen lagrer data første gang (ny installasjon skal ikke få arket)
 startNyheter();
 
@@ -57,7 +57,7 @@ const seedInbox = () => INBOX.map((n, i) => ({ ...n, key: 'seed' + i, read: !n.u
 // Fyller inn felt som er lagt til i nyere versjoner
 const migrate = d => migrateLinksIn(migrateDatabases({
   ...d,
-  rows: (d.rows || []).map(r => r.d !== undefined ? r : { ...r, d: toIso(r.dato) }),
+  rows: rader(d).map(r => r.d !== undefined ? r : { ...r, d: toIso(r.dato) }),
   automations: d.automations || seedAutomations(),
   inbox: d.inbox || seedInbox(),
   templates: d.templates || []
@@ -67,7 +67,20 @@ const fresh = () => migrateLinksIn(seedSchool(migrate({ pages: seedPages(), rows
 function startØkt() {
   if (new URLSearchParams(location.search).get('demo') === '1') return { demo:true, auth:{}, server:'' };
   try {
+    const device=window.studioDevice;
+    if(device?.server){
+      const {server,user,workspace}=device;
+      const auth={token:'studio:'+crypto.randomUUID(),konto:kontoId(server,user),email:user.email,server,version:0};
+      const area=lesOmråde(localStorage,auth);
+      if(!area.data){
+        area.data=workspace.data || tomtOmråde();
+        auth.version=workspace.version;
+      }
+      localStorage.setItem(AUTH,JSON.stringify({...auth,version:0}));
+      return {...area,server,auth};
+    }
     const auth = JSON.parse(localStorage.getItem(AUTH) || '{}');
+    if(auth.token?.startsWith('studio:'))return {auth:{},server:''};
     const område = lesOmråde(localStorage, auth);
     if (!område.data) auth.version = 0;
     return { ...område, auth, server: startServer(område.data?.server || auth.server) };
@@ -262,7 +275,7 @@ function Arbeidsflate({ økt, bytt }) {
   const nettbrett = brett || (wide && nbOppsett);
   const [brettFane, settBrettFane] = useState('sider');
   const [data, setData] = useState(() => ({
-    ...withIds(økt.data ? migrate(økt.data) : fresh()), server: økt.server
+    ...withIds(harSider(økt.data) ? migrate(økt.data) : fresh()), server: økt.server
   }));
   // Faner med egen tilbake/frem-historikk (vises på iPad/Mac; mobil bruker én fane)
   const [start] = useState(() => loadTabs(wide && !!FANER, FANER));

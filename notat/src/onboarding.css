@@ -1,24 +1,37 @@
-/* Oppsett og innlogging i «radar-stilen», felles for Skjold-appene (som Skjold Drive og Skjold Musikk på Android):
-   lilla glød mot svart, Skjold-merket i pulserende sirkler øverst, stor tittel, felt med ikon foran,
-   serverbrikke, «Logg inn med Skjold» i gull og hvit hovedknapp. Sora og IBM Plex Mono. Alltid mørk.
-   Skjermen ligger fast over hele vinduet og ruller selv, så ingenting havner bak tastaturet. */
+/* Oppsett og innlogging etter Studio i Skjold OS (Skjold-OS/Studio/Innlogging.html og Velkomst.html):
+   omslag med notatboka øverst på telefon, scenen «Fra tanke til notat» ved siden av på bred skjerm,
+   «Tilbake» som pille, stor tittel, felt med etikett over og runde hovedknapper. Følger lyst og mørkt tema.
+   Skriften er appens egen (Sora og IBM Plex Mono). Bakgrunnen går helt ut under statusfelt og hjemindikator,
+   og innholdet holder seg innenfor de trygge kantene. Skjermen ruller selv, så ingenting havner bak tastaturet. */
+
+/* Én fast lengde for skriftstørrelsen, så «em» ikke hoper seg opp innover i treet. */
+@property --onb-em { syntax: '<length>'; inherits: true; initial-value: 16px; }
+@property --vel-em { syntax: '<length>'; inherits: true; initial-value: 16px; }
 
 .onb {
-  --onb-bg: #09070d;
-  --onb-lilla: #9b5cf6;
+  --onb-aksent: #d9a441;          /* aksenten til Skjold Notat */
   --onb-gull: #f0c46a;
-  --onb-gull-dyp: #d9a441;
-  --onb-indigo: #7a8cff;
-  --onb-aksent: #f0c46a;          /* aksenten til Skjold Notat */
-  --onb-red: #ff6b5e;
+  --onb-scene: #236054;
+  --onb-red: #ff8a7d;
   --onb-ok: #7fc98f;
-  --onb-fill: rgba(255, 255, 255, 0.06);
-  --onb-stroke: rgba(255, 255, 255, 0.11);
-  --onb-1: #f4f2f7;
-  --onb-2: rgba(244, 242, 247, 0.64);
-  --onb-3: rgba(244, 242, 247, 0.42);
+  --onb-ark: linear-gradient(145deg, #17171b 45%, #2a251f);
+  --onb-bg: #17171b;
+  --onb-1: #fafafa;
+  --onb-2: #bcbcc6;
+  --onb-3: #9a9aa6;
+  --onb-fill: rgba(255, 255, 255, 0.063);
+  --onb-stroke: rgba(255, 255, 255, 0.094);
+  --onb-felt: #29292f;
+  --onb-felt-kant: rgba(255, 255, 255, 0.08);
+  --onb-knapp: #fafafa;
+  --onb-knapp-tekst: #17171b;
   --onb-font: 'Sora', -apple-system, system-ui, sans-serif;
   --onb-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --onb-topp: env(safe-area-inset-top, 0px);
+  --onb-bunn: env(safe-area-inset-bottom, 0px);
+  --onb-venstre: env(safe-area-inset-left, 0px);
+  --onb-hoyre: env(safe-area-inset-right, 0px);
+  --onb-em: calc(1em * var(--zoom, 1));
   color-scheme: dark;
   position: fixed;
   inset: 0;
@@ -26,571 +39,487 @@
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
-  background: var(--onb-bg);
+  background: var(--onb-ark) var(--onb-bg);
   color: var(--onb-1);
+  font-size: 1rem;
   font-family: var(--onb-font);
   isolation: isolate;
 }
+/* iPhone og iPad: følg «Større tekst» i systemet. 17 punkt er systemets standard, og regnes om til 16. */
+@supports (font: -apple-system-body) {
+  .onb { font: -apple-system-body; font-family: var(--onb-font); --onb-em: calc(1em * 16 / 17 * var(--zoom, 1)); }
+}
+:root[data-theme="light"] .onb {
+  --onb-red: #b3261e;
+  --onb-ok: #1f7a3d;
+  --onb-ark: linear-gradient(145deg, #faf9f7 20%, #f6e9d1);
+  --onb-bg: #faf9f7;
+  --onb-1: #17171d;
+  --onb-2: #615d66;
+  --onb-3: #65606b;
+  --onb-fill: rgba(251, 245, 234, 0.83);
+  --onb-stroke: rgba(22, 22, 34, 0.082);
+  --onb-felt: rgba(255, 255, 255, 0.863);
+  --onb-felt-kant: rgba(29, 22, 34, 0.07);
+  --onb-knapp: #18181d;
+  --onb-knapp-tekst: #fff;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: light) { :root[data-theme="system"] .onb {
+  --onb-red: #b3261e;
+  --onb-ok: #1f7a3d;
+  --onb-ark: linear-gradient(145deg, #faf9f7 20%, #f6e9d1);
+  --onb-bg: #faf9f7;
+  --onb-1: #17171d;
+  --onb-2: #615d66;
+  --onb-3: #65606b;
+  --onb-fill: rgba(251, 245, 234, 0.83);
+  --onb-stroke: rgba(22, 22, 34, 0.082);
+  --onb-felt: rgba(255, 255, 255, 0.863);
+  --onb-felt-kant: rgba(29, 22, 34, 0.07);
+  --onb-knapp: #18181d;
+  --onb-knapp-tekst: #fff;
+  color-scheme: light;
+} }
+.onb *, .onb *::before, .onb *::after { box-sizing: border-box; }
+.onb .drag { position: fixed; top: 0; left: 0; right: 0; height: 28px; }
 
-/* ── bakgrunn */
-.onb__bg {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  overflow: hidden;
-  background: var(--onb-bg);
-}
-.onb__glow {
-  position: absolute;
-  border-radius: 50%;
-}
-.onb__glow--lilla {
-  width: 140vmax;
-  height: 140vmax;
-  left: -70vmax;
-  top: -80vmax;
-  background: radial-gradient(closest-side, rgba(155, 92, 246, 0.42), rgba(155, 92, 246, 0.12) 55%, transparent);
-}
-.onb__glow--gull {
-  width: 90vmax;
-  height: 90vmax;
-  right: -55vmax;
-  top: -55vmax;
-  background: radial-gradient(closest-side, rgba(240, 196, 106, 0.14), transparent);
-}
-
-/* ── oppsett */
-.onb__top {
-  position: fixed;
-  top: max(10px, env(safe-area-inset-top));
-  left: 16px;
-  z-index: 3;
-}
-.onb__inner {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 500px;
-  min-height: 100%;
-  margin: 0 auto;
-  padding: 72px 20px 28px;
-  padding-top: calc(max(10px, env(safe-area-inset-top)) + 62px);
-  padding-bottom: max(28px, env(safe-area-inset-bottom));
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: center;
-  gap: 8px;
-}
-.onb__bottom {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.onb__title {
-  font-family: var(--onb-font);
-  font-size: 32px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.15;
-  white-space: pre-line;
-  margin: 0;
-}
-.onb__subtitle {
-  font-size: 15px;
-  font-weight: 400;
-  line-height: 1.45;
-  color: var(--onb-2);
-  margin: 8px 0 0;
-}
-.onb__hint {
-  text-align: center;
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: var(--onb-3);
-  margin: 4px 0 0;
-}
-.onb__hint--local span {
-  font-family: var(--onb-mono);
-  color: var(--onb-2);
-  overflow-wrap: anywhere;
-}
-.onb__chiprad {
-  display: flex;
-  margin-top: 10px;
-}
-
-/* ── radaren */
-.onb-radar {
-  --r: min(56vw, 30vh, 260px);
+/* ── arket: tilgangen (skjemaet) og scenen */
+.onb__ark { position: relative; display: flex; flex-direction: column; min-height: 100%; }
+.onb__tilgang {
   position: relative;
-  width: var(--r);
-  height: var(--r);
-  margin: 0 auto 4px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 0 calc(28px + var(--onb-bunn));
+}
+.onb__scene { display: none; }
+
+/* Omslaget på telefon: går helt opp bak statusfeltet. Tegningen holder seg under det. */
+.onb__omslag {
+  position: relative;
   flex: none;
+  align-self: stretch;
   display: grid;
-  place-items: center;
+  align-items: center;
+  height: calc(clamp(115px, 23dvh, 215px) + var(--onb-topp));
+  margin: 0 0 14px;
+  padding-top: var(--onb-topp);
+  overflow: hidden;
+  border-radius: 0 0 32px 32px;
+  background: radial-gradient(at 40% 105%, var(--onb-aksent), transparent 76%), linear-gradient(125deg, var(--onb-scene), #14292f);
+  transition: height 0.25s ease, margin 0.25s ease, opacity 0.18s;
 }
-.onb-radar--big {
-  --r: min(74vw, 40vh, 360px);
-}
-.onb-radar__fast,
-.onb-radar__bolge {
+.onb__omslag svg { display: block; width: 100%; height: 100%; max-height: 134px; margin-top: 30px; }
+.onb__merke {
   position: absolute;
-  inset: 0;
-  border-radius: 50%;
-}
-.onb-radar__fast {
-  border: 1px solid rgba(255, 255, 255, 0.06);
-}
-.onb-radar__fast--2 {
-  inset: 15%;
-}
-.onb-radar__fast--3 {
-  inset: 29%;
-}
-.onb-radar__bolge {
-  border: 2px solid var(--onb-gull);
-  opacity: 0;
-  animation: onb-bolge 3.3s cubic-bezier(.25, .46, .45, .94) infinite;
-}
-.onb-radar__bolge:nth-of-type(5) {
-  border-color: var(--onb-aksent);
-  animation-delay: 1.1s;
-}
-.onb-radar__bolge:nth-of-type(6) {
-  border-color: var(--onb-lilla);
-  animation-delay: 2.2s;
-}
-.onb-radar__bolge:nth-of-type(4) {
-  border-color: var(--onb-indigo);
-}
-@keyframes onb-bolge {
-  0% { opacity: 0; transform: scale(0.3); }
-  15% { opacity: 0.7; }
-  100% { opacity: 0; transform: scale(1); }
-}
-.onb-radar__merke {
-  position: relative;
-  width: 30%;
-  height: 30%;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: #15111c;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 0 40px rgba(155, 92, 246, 0.55);
-}
-/* Telefon: radaren skjules mens du skriver, så skjemaet får plass over tastaturet */
-@media (max-width: 679px) {
-  .onb:has(input:focus) .onb-radar {
-    display: none;
-  }
-  .onb:has(input:focus) .onb__inner {
-    justify-content: flex-start;
-  }
-}
-/* To like brede felt på åpen Fold og iPad. Hold midten fri også med tastatur. */
-@media (min-width: 680px) {
-  .onb__inner {
-    max-width: 1120px;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: center;
-    gap: clamp(32px, 6vw, 72px);
-    padding-inline: clamp(20px, 4vw, 52px);
-  }
-  .onb-radar,
-  .onb-radar--big {
-    --r: min(380px, 36vw, 54dvh);
-    margin: auto;
-  }
-  .onb__bottom {
-    box-sizing: border-box;
-    min-width: 0;
-    padding: clamp(14px, calc(4vw - 12px), 28px);
-    border: 1px solid rgba(255, 255, 255, .18);
-    border-radius: 30px;
-    background: rgba(2, 19, 22, .68);
-    -webkit-backdrop-filter: blur(24px);
-    backdrop-filter: blur(24px);
-    overflow-wrap: anywhere;
-  }
-  .onb__bottom:only-child {
-    grid-column: 1 / -1;
-    width: min(100%, 480px);
-    justify-self: center;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .onb-radar__bolge {
-    animation: none;
-  }
-}
-
-/* ── glass */
-.onb-glass {
-  background: rgba(255, 255, 255, 0.08);
-  -webkit-backdrop-filter: blur(24px) saturate(170%);
-  backdrop-filter: blur(24px) saturate(170%);
-  border: 1px solid var(--onb-stroke);
-}
-
-/* ── felt */
-.onb-fieldbox {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.onb-field {
+  z-index: 2;
+  top: calc(15px + var(--onb-topp));
+  left: calc(20px + var(--onb-venstre));
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 0 14px 0 18px;
-  min-height: 56px;
-  border-radius: 18px;
-  background: var(--onb-fill);
-  border: 1px solid var(--onb-stroke);
-  cursor: text;
-  transition: border-color 0.2s, background 0.2s;
+  gap: 9px;
+  padding: 6px 14px 6px 9px;
+  border-radius: 40px;
+  background: rgba(9, 9, 22, 0.66);
+  color: #fff;
+  font-weight: 700;
+  font-size: calc(var(--onb-em) * 1.0625);
+  letter-spacing: -0.04em;
+  --blekk: #fbfbf8;
+  --ark: #111113;
 }
-.onb-field:focus-within {
-  border-color: var(--onb-aksent);
-  background: rgba(255, 255, 255, 0.08);
+.onb__merke svg { width: 28px; height: 28px; flex: none; }
+.onb__verktoy {
+  position: absolute;
+  z-index: 3;
+  top: calc(15px + var(--onb-topp));
+  right: calc(20px + var(--onb-hoyre));
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
 }
-.onb-field:focus-within .onb-field__icon {
-  color: var(--onb-aksent);
+.onb-back:focus-visible, .onb-link:focus-visible, .onb-chip:focus-visible, .onb-seg button:focus-visible,
+.onb-field__trailing:focus-visible, .onb-primary:focus-visible, .onb-secondary:focus-visible, .onb-scan__item:focus-visible,
+.fjord-valg > :focus-visible, .onb .demo-meny summary:focus-visible, .onb .demo-meny button:focus-visible {
+  outline: 3px solid var(--onb-gull);
+  outline-offset: 2px;
 }
-.onb-fieldbox.is-error .onb-field {
-  border-color: rgba(255, 107, 94, 0.7);
-  background: rgba(255, 107, 94, 0.07);
+:root[data-theme="light"] .onb :is(.onb-back, .onb-link, .onb-chip, .onb-seg button, .onb-field__trailing, .onb-primary, .onb-secondary, .onb-scan__item, .fjord-valg > *):focus-visible { outline-color: #8a5a00; }
+
+/* Menyen (demo, be om konto, bytt domene) ligger øverst til høyre */
+.onb .demo-meny { position: relative; top: auto; right: auto; z-index: auto; color: #fff; }
+.onb .demo-meny summary, .onb .demo-meny button {
+  min-height: 40px;
+  padding: 0 15px;
+  border-radius: 40px;
+  border: 1px solid rgba(136, 136, 136, 0.2);
+  background: rgba(9, 9, 22, 0.66);
+  color: #fff;
+  font: 600 calc(var(--onb-em) * 0.875) / 1.2 var(--onb-font);
 }
-.onb-fieldbox.is-error .onb-field__icon {
-  color: var(--onb-red);
+.onb .demo-meny summary { display: flex; align-items: center; list-style: none; }
+.onb .demo-meny summary::-webkit-details-marker { display: none; }
+.onb .demo-meny details[open] { position: relative; }
+.onb .demo-meny details[open] > button { position: relative; background: #14141c; white-space: nowrap; margin: 6px 0 0; padding: 10px 15px; }
+.onb .demo-meny details { display: flex; flex-direction: column; align-items: flex-end; }
+
+/* ── innholdet */
+.onb__inner {
+  width: 100%;
+  max-width: 496px;
+  padding: 0 calc(23px + var(--onb-hoyre)) 0 calc(23px + var(--onb-venstre));
 }
-.onb-field__icon {
-  width: 22px;
-  flex: none;
-  display: grid;
-  place-items: center;
+.onb__bottom { display: flex; flex-direction: column; gap: 9px; --skjold-gap: 9px; }
+.onb__bottom > * { animation: onb-opp 220ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+@keyframes onb-opp { from { opacity: 0; transform: translateY(8px); } }
+.onb__title {
+  margin: 0;
+  font-weight: 700;
+  font-size: calc(var(--onb-em) * 1.8525);
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+  color: var(--onb-1);
+  text-wrap: balance;
+}
+.onb__title:focus { outline: none; }
+.onb__subtitle {
+  margin: 7px 0 3px;
+  font-size: calc(var(--onb-em) * 0.9375);
+  line-height: 1.55;
+  color: var(--onb-2);
+  text-wrap: pretty;
+}
+.onb__hint {
+  margin: 4px 0 0;
+  font-size: calc(var(--onb-em) * 0.8125);
+  line-height: 1.5;
+  text-align: center;
   color: var(--onb-3);
+  text-wrap: pretty;
 }
+.onb__hint--local span { font-family: var(--onb-mono); color: var(--onb-2); }
+.onb__chiprad { display: flex; margin: 10px 0 3px; }
+.onb-stack { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+.onb__bottom > *, .onb-stack > * { min-width: 0; max-width: 100%; }
+.onb__title, .onb__subtitle, .onb__hint, .onb-error { overflow-wrap: anywhere; }
+
+/* ── «Tilbake» som pille */
+.onb-back {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  margin: 0 0 8px;
+  padding: 0 16px 0 12px;
+  border-radius: 24px;
+  border: 1px solid var(--onb-stroke);
+  background: var(--onb-fill);
+  color: var(--onb-1);
+  font: 600 calc(var(--onb-em) * 0.875) / 1.2 var(--onb-font);
+  cursor: pointer;
+  transition: background 0.2s, transform 0.16s;
+  -webkit-tap-highlight-color: transparent;
+}
+.onb-back:active { transform: scale(0.97); }
+.onb-back svg { flex: none; }
+
+/* ── felt: etiketten over, feltet under */
+.onb-fieldbox { display: flex; flex-direction: column; gap: 9px; }
+.onb-fieldbox.is-error { animation: onb-rist 380ms cubic-bezier(0.36, 0.07, 0.19, 0.97); }
+@keyframes onb-rist { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+.onb-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
+.onb-field__navn, .onb-label {
+  font: 600 calc(var(--onb-em) * 0.8125) / 1.3 var(--onb-font);
+  color: var(--onb-1);
+}
+.onb-label { margin: 3px 0 -2px; }
+.onb-field__rad {
+  display: flex;
+  align-items: center;
+  min-height: 54px;
+  border-radius: 16px;
+  border: 1px solid var(--onb-felt-kant);
+  background: var(--onb-felt);
+  transition: border-color 0.16s, box-shadow 0.16s;
+}
+.onb-field__rad:focus-within { border-color: var(--onb-aksent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--onb-aksent) 55%, transparent); }
+.onb-fieldbox.is-error .onb-field__rad { border-color: var(--onb-red); }
 .onb-field__input {
   flex: 1;
+  width: 100%;
   min-width: 0;
-  background: none;
+  min-height: 52px;
+  padding: 12px 18px;
   border: 0;
-  outline: 0;
+  border-radius: 16px;
+  background: none;
   color: var(--onb-1);
-  font: 600 16px/1.2 var(--onb-font);
-  padding: 17px 0;
+  /* Aldri under 16 px: da zoomer ikke iPhone inn på feltet */
+  font: 500 max(16px, var(--onb-em)) / 1.3 var(--onb-font);
+  scroll-margin-block: 18px;
 }
-.onb-field__input::placeholder {
-  color: var(--onb-3);
-  font-weight: 400;
-}
+.onb .onb-field__input, .onb .onb-field__input:focus, .onb .onb-field__input:focus-visible { outline: none; box-shadow: none; }
+.onb-field__input::placeholder { color: var(--onb-3); opacity: 1; }
 .onb-field__input:-webkit-autofill {
   -webkit-text-fill-color: var(--onb-1);
-  -webkit-box-shadow: 0 0 0 40px #15121b inset;
-  caret-color: var(--onb-1);
+  transition: background-color 9999s ease-out;
 }
 .onb-field__trailing {
   flex: none;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  color: var(--onb-2);
-  background: none;
+  width: 48px;
+  height: 48px;
+  margin-right: 3px;
+  padding: 0;
   border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--onb-2);
   cursor: pointer;
 }
-.onb-field__trailing:hover {
-  color: var(--onb-1);
-}
+.onb-field__trailing:hover { color: var(--onb-1); }
+
 .onb-error {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  color: var(--onb-red);
-  font-size: 14px;
-  line-height: 1.4;
-  padding: 0 4px;
   margin: 0;
-  animation: onb-in 0.25s cubic-bezier(.2,.8,.2,1);
+  font-size: calc(var(--onb-em) * 0.875);
+  line-height: 1.45;
+  color: var(--onb-red);
+  animation: onb-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.onb-error svg {
+.onb-error svg { flex: none; margin-top: 1px; }
+@keyframes onb-in { from { opacity: 0; transform: translateY(-4px); } }
+.onb-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0 0;
+  font-size: calc(var(--onb-em) * 0.9375);
+  color: var(--onb-2);
+}
+.onb-spinner {
   flex: none;
-  margin-top: 1px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: onb-spin 0.7s linear infinite;
 }
-@keyframes onb-in {
-  from { opacity: 0; transform: translateY(-4px); }
-}
+.onb-spinner--small { width: 14px; height: 14px; }
+@keyframes onb-spin { to { transform: rotate(360deg); } }
 
 /* ── knapper */
-.onb-primary,
-.onb-secondary,
-.onb-skjold {
-  width: 100%;
-  border-radius: 999px;
-  display: inline-flex;
+.onb-primary, .onb-secondary {
+  display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  font-family: var(--onb-font);
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 14px 20px;
+  border-radius: 40px;
+  font: 600 calc(var(--onb-em) * 1) / 1.25 var(--onb-font);
   cursor: pointer;
-  border: 0;
-  transition: transform 0.2s cubic-bezier(.2,.8,.2,1), opacity 0.2s, filter 0.2s;
-  text-decoration: none;
+  transition: transform 0.12s ease, filter 0.12s ease, background 0.2s;
   -webkit-tap-highlight-color: transparent;
 }
 .onb-primary {
-  min-height: 56px;
-  background: #fff;
-  color: var(--onb-bg);
-  font-size: 16.5px;
-  font-weight: 800;
+  border: 0;
+  background: var(--onb-knapp);
+  color: var(--onb-knapp-tekst);
+  box-shadow: 0 6px 24px color-mix(in srgb, var(--onb-aksent) 18%, transparent);
 }
-.onb-skjold {
-  min-height: 54px;
-  background: var(--onb-gull);
-  color: var(--onb-bg);
-  font-size: 16px;
-  font-weight: 700;
-}
-.onb-secondary {
-  min-height: 52px;
+.onb-secondary, .onb-glass { border: 1px solid var(--onb-stroke); background: var(--onb-fill); color: var(--onb-1); }
+.onb-primary:active:not(:disabled), .onb-secondary:active:not(:disabled) { transform: scale(0.98); }
+.onb-primary:disabled, .onb-secondary:disabled { opacity: 0.45; cursor: default; }
+.onb-primary[aria-busy="true"], .onb-secondary[aria-busy="true"] { opacity: 1; cursor: progress; }
+/* Når «Logg inn med Skjold» står øverst, er den hovedknappen. Skjemaets knapp blir rolig. */
+.onb__bottom:has(.skjold-knapp) form .onb-primary { background: var(--onb-fill); color: var(--onb-1); border: 1px solid var(--onb-stroke); box-shadow: none; }
+
+.onb-link {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 28px;
+  background: none;
   color: var(--onb-1);
-  font-size: 15px;
-  font-weight: 700;
-}
-.onb-primary:hover:not(:disabled),
-.onb-skjold:hover:not(:disabled) {
-  filter: brightness(1.06);
-}
-.onb-secondary:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.13);
-}
-.onb-primary:active:not(:disabled),
-.onb-secondary:active:not(:disabled),
-.onb-skjold:active:not(:disabled) {
-  transform: scale(0.98);
-}
-.onb-primary:disabled,
-.onb-secondary:disabled,
-.onb-skjold:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.onb-primary:focus-visible,
-.onb-secondary:focus-visible,
-.onb-skjold:focus-visible,
-.onb-back:focus-visible,
-.onb-link:focus-visible,
-.onb-chip:focus-visible,
-.onb-scan__item:focus-visible {
-  outline: 2px solid var(--onb-1);
-  outline-offset: 3px;
-}
-.onb-back {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  color: var(--onb-1);
+  font: 600 calc(var(--onb-em) * 0.875) / 1.3 var(--onb-font);
   cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
 }
-.onb-back:active {
-  transform: scale(0.92);
+.onb-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.onb-link__chev { display: flex; transition: transform 0.2s; }
+.onb-link[aria-expanded="true"] .onb-link__chev { transform: rotate(180deg); }
+.onb-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; }
+.onb-or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 7px 0;
+  font: 600 calc(var(--onb-em) * 0.75) / 1.2 var(--onb-font);
+  color: var(--onb-3);
 }
+.onb-or::before, .onb-or::after { content: ""; flex: 1; height: 1px; background: var(--onb-stroke); }
 
 /* ── serverbrikken */
 .onb-chip {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 34px;
-  padding: 0 13px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid var(--onb-stroke);
-  color: var(--onb-1);
-  font: 600 13px/1 var(--onb-mono);
   max-width: 100%;
-  box-sizing: border-box;
+  min-height: 36px;
+  padding: 5px 14px;
+  border-radius: 24px;
+  border: 1px solid var(--onb-stroke);
+  background: var(--onb-fill);
+  color: var(--onb-1);
+  font: 500 calc(var(--onb-em) * 0.8125) / 1.2 var(--onb-mono);
 }
-button.onb-chip {
-  cursor: pointer;
-}
-.onb-chip__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--onb-ok);
-  flex: none;
-}
-.onb-chip__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-}
-.onb-chip__ver {
-  color: var(--onb-3);
-  font-weight: 400;
-  font-size: 12px;
-  flex: none;
-}
-.onb-chip__bytt {
-  color: var(--onb-aksent);
-  font: 700 12.5px/1 var(--onb-font);
-  flex: none;
-}
+button.onb-chip { cursor: pointer; min-height: 44px; }
+.onb-chip__dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--onb-ok); }
+.onb-chip__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.onb-chip__ver { color: var(--onb-3); }
+.onb-chip__bytt { font-family: var(--onb-font); font-weight: 600; color: var(--onb-aksent); }
+:root[data-theme="light"] .onb-chip__bytt { color: #8a5a00; }
+@media (prefers-color-scheme: light) { :root[data-theme="system"] .onb-chip__bytt { color: #8a5a00; } }
 
 /* ── søket på hjemmenettet */
 .onb-scan {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   padding: 12px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 20px;
+  border: 1px solid var(--onb-stroke);
+  background: var(--onb-fill);
 }
-.onb-scan__status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--onb-2);
-  font-size: 13px;
-  font-weight: 600;
-}
-.onb-scan__status svg {
-  display: block;
-}
-.onb-scan__ok {
-  color: var(--onb-ok);
-  display: inline-grid;
-}
+.onb-scan__status { display: flex; align-items: center; gap: 9px; font-size: calc(var(--onb-em) * 0.875); color: var(--onb-2); }
+.onb-scan__status svg { display: block; }
+.onb-scan__ok { display: flex; color: var(--onb-ok); }
 .onb-scan__item {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 42px;
-  padding: 0 12px;
-  border-radius: 12px;
-  border: 0;
-  background: rgba(255, 255, 255, 0.06);
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  background: var(--onb-felt);
   color: var(--onb-1);
   cursor: pointer;
   text-align: left;
 }
-.onb-scan__item.is-on {
-  background: rgba(127, 201, 143, 0.14);
-}
-.onb-scan__url {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 600 14px/1 var(--onb-mono);
-}
+.onb-scan__item.is-on { border-color: var(--onb-aksent); }
+.onb-scan__url { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 calc(var(--onb-em) * 0.875) / 1.2 var(--onb-mono); }
 
-.onb-or {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--onb-3);
-  font-size: 12px;
-  font-weight: 600;
-  padding: 2px 0;
-}
-.onb-or::before,
-.onb-or::after {
-  content: '';
-  flex: 1;
-  height: 0.5px;
-  background: rgba(255, 255, 255, 0.18);
-}
-.onb-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.onb-link {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: none;
-  border: 0;
-  color: var(--onb-2);
-  font: 600 14px/1.2 var(--onb-font);
-  padding: 6px 4px;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.onb-link:hover {
-  color: var(--onb-1);
-}
-.onb-link__chev {
-  display: inline-grid;
-  transition: transform 0.25s cubic-bezier(.2,.8,.2,1);
-}
-.onb-link[aria-expanded='true'] .onb-link__chev {
-  transform: rotate(180deg);
-}
-.onb-status {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  color: var(--onb-2);
-  padding: 20px 6px;
-  margin: 0;
-}
-.onb-spinner {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: 2px solid currentColor;
-  border-right-color: transparent;
-  animation: onb-spin 0.8s linear infinite;
-  flex: none;
-}
-.onb-spinner--small {
-  width: 14px;
-  height: 14px;
-  color: var(--onb-aksent);
-}
-@keyframes onb-spin {
-  to { transform: rotate(360deg); }
-}
-
-/* ── Skjold Notat: protokoll og port under «Avanserte valg» */
+/* ── avanserte valg */
 .onb-seg { display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--onb-fill); border: 1px solid var(--onb-stroke); }
-.onb-seg button { flex: 1; min-height: 40px; border-radius: 999px; border: 0; background: none; color: var(--onb-2); font: 600 14px/1 var(--onb-font); cursor: pointer; }
-.onb-seg button[aria-pressed='true'] { background: #fff; color: var(--onb-bg); }
-.onb-advanced { display: flex; flex-direction: column; gap: 12px; animation: onb-in 0.25s cubic-bezier(.2,.8,.2,1); }
-.onb-label { font: 500 11.5px/1 var(--onb-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--onb-3); margin: 4px 4px -2px; }
-.onb-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; }
-.onb .drag { position: fixed; top: 0; left: 0; right: 0; height: 28px; }
-.onb .onb-field__input, .onb .onb-field__input:focus, .onb .onb-field__input:focus-visible { outline: none; box-shadow: none; border: 0; }
+.onb-seg button { flex: 1; min-height: 40px; border-radius: 999px; border: 0; background: none; color: var(--onb-2); font: 600 calc(var(--onb-em) * 0.875) / 1 var(--onb-font); cursor: pointer; }
+.onb-seg button[aria-pressed="true"] { background: var(--onb-knapp); color: var(--onb-knapp-tekst); }
+.onb-advanced { display: flex; flex-direction: column; gap: 9px; animation: onb-in 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
 
-/* ── inngang: innholdet glir inn, feltene rister ved feil */
-.onb__bottom > * { animation: onb-opp 480ms cubic-bezier(.16,1,.3,1) backwards; }
-.onb__bottom > :nth-child(2) { animation-delay: 50ms; }
-.onb__bottom > :nth-child(3) { animation-delay: 100ms; }
-.onb__bottom > :nth-child(4) { animation-delay: 150ms; }
-.onb__bottom > :nth-child(n+5) { animation-delay: 200ms; }
-@keyframes onb-opp { from { opacity: 0; transform: translateY(14px); } }
-.onb-fieldbox.is-error { animation: onb-rist 380ms cubic-bezier(.36,.07,.19,.97); }
-@keyframes onb-rist { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
-@media (prefers-reduced-motion: reduce) { .onb__bottom > *, .onb-fieldbox.is-error { animation: none !important; } }
+/* ── notatboka (tegningen fra Studio): linjene kommer én og én, og blyanten skriver */
+.onb-bok__linje { animation: onb-linje 0.5s ease both; }
+.onb-bok__linje:nth-of-type(2) { animation-delay: 0.12s; }
+.onb-bok__linje:nth-of-type(3) { animation-delay: 0.24s; }
+.onb-bok__linje:nth-of-type(4) { animation-delay: 0.36s; }
+@keyframes onb-linje { from { opacity: 0; transform: translateX(-6px); } }
+.onb-bok__blyant { animation: onb-skriv 2.6s ease-in-out 0.5s infinite; transform-box: fill-box; transform-origin: 0% 100%; }
+@keyframes onb-skriv { 0%, 100% { transform: translate(0, 0); } 30% { transform: translate(5px, -2px); } 60% { transform: translate(-3px, 1px); } }
+
+/* ── telefon: omslaget legges bort mens du skriver, så feltet og knappen får plass over tastaturet */
+@media (max-width: 679px) {
+  .onb--skriver .onb__omslag { height: var(--onb-topp); margin: 0; opacity: 0; }
+  .onb--skriver .onb__tilgang { padding-top: 12px; }
+  .onb--skriver :is(.onb__merke, .onb__verktoy) { display: none; }
+  .onb--skriver .onb__title { font-size: calc(var(--onb-em) * 1.5625); }
+}
+
+/* ── bred skjerm: skjemaet til venstre, scenen til høyre */
+@media (min-width: 680px) {
+  .onb__ark {
+    display: grid;
+    grid-template-columns: 46% 54%;
+    padding: calc(14px + var(--onb-topp)) calc(14px + var(--onb-hoyre)) calc(14px + var(--onb-bunn)) calc(14px + var(--onb-venstre));
+  }
+  .onb__tilgang { order: 1; justify-content: center; padding: 96px 0 80px; }
+  .onb__omslag { display: none; }
+  .onb__merke { top: 24px; left: 45px; padding: 0; background: none; color: var(--onb-1); font-size: calc(var(--onb-em) * 1.3125); }
+  .onb__merke svg { width: 32px; height: 32px; }
+  :root[data-theme="light"] .onb__merke { --blekk: #111113; --ark: #fbfbf8; }
+  .onb__verktoy { top: 22px; right: 24px; }
+  .onb .demo-meny summary { background: rgba(136, 136, 136, 0.067); color: var(--onb-1); }
+  .onb .demo-meny details[open] > button { background: var(--onb-bg); color: var(--onb-1); }
+  .onb__inner { max-width: 450px; padding: 0; margin: 0 24px; width: calc(100% - 48px); }
+  .onb__bottom { gap: 13px; --skjold-gap: 13px; }
+  .onb-stack, .onb-fieldbox, .onb-advanced { gap: 13px; }
+  .onb-back { margin-bottom: 21px; }
+  .onb__title { font-size: calc(var(--onb-em) * 2.5625); }
+  .onb__subtitle { margin: 12px 0 9px; }
+  .onb-primary { box-shadow: none; }
+
+  .onb__scene {
+    order: 2;
+    position: relative;
+    display: block;
+    min-height: 0;
+    overflow: hidden;
+    border-radius: 26px;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.125);
+    background:
+      radial-gradient(at 64% 64%, color-mix(in srgb, var(--onb-aksent) 42%, transparent), transparent 46%),
+      linear-gradient(170deg, #090b14 0%, var(--onb-scene) 65%, #090b14 100%);
+    color: #fff;
+    container-type: inline-size;
+  }
+  .onb__slagord {
+    position: absolute;
+    inset: 8cqw 6cqw auto 6cqw;
+    margin: 0;
+    font-weight: 700;
+    font-size: min(8.4cqw, 9.5dvh);
+    line-height: 1.04;
+    letter-spacing: -0.06em;
+  }
+  .onb__slagord span { display: flex; align-items: center; gap: 0.36em; }
+  .onb__slagord i {
+    display: grid;
+    place-items: center;
+    height: 0.95em;
+    min-width: 0.95em;
+    border-radius: 2.2em;
+    background: #f8f6ff;
+    color: #11131a;
+    font-style: normal;
+  }
+  .onb__slagord i svg { width: 0.5em; height: 0.5em; }
+  .onb__slagord i.onb__bred { width: 2.15em; }
+  .onb__slagord i.onb__pluss { background: var(--onb-aksent); }
+  .onb__kunst { position: absolute; inset: 38% 0 0; display: grid; place-items: center; padding: 0 6cqw; }
+  .onb__kunst svg { width: 100%; max-height: 100%; filter: drop-shadow(0 30px 28px rgba(0, 0, 0, 0.4)); }
+}
+@media (prefers-color-scheme: light) and (min-width: 680px) { :root[data-theme="system"] .onb__merke { --blekk: #111113; --ark: #fbfbf8; } }
+/* Lavt og bredt vindu (telefon på tvers, delt skjerm): mindre luft */
+@media (min-width: 680px) and (max-height: 620px) { .onb__tilgang { padding: 76px 0 24px; justify-content: flex-start; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .onb__bottom > *, .onb-fieldbox.is-error, .onb-error, .onb-advanced, .onb-bok__linje, .onb-bok__blyant { animation: none !important; }
+  .onb__omslag, .onb-back, .onb-primary, .onb-secondary, .onb-link__chev, .onb-field__rad { transition: none; }
+}
+@media (prefers-contrast: more) {
+  .onb { --onb-stroke: currentColor; --onb-felt-kant: currentColor; --onb-2: var(--onb-1); --onb-3: var(--onb-1); }
+}
 
 /* «Logg inn med Skjold»: den felles knappen i alle Skjold-appene (docs/logg-inn-med-skjold.md).
    Samme regler i hver web-app; endrer du én, endre alle. --skjold-gap: gap-en i beholderen, så skillet får 16 luft. */
@@ -612,13 +541,204 @@ button.onb-chip {
 @media (pointer:coarse){.skjold-knapp{height:52px;border-radius:26px;gap:10px;font-size:16px}.skjold-knapp svg,.skjold-knapp__spinner{height:16px}.skjold-knapp__spinner{width:16px}}
 .skjold-eller{display:flex;align-items:center;gap:10px;margin:calc(16px - var(--skjold-gap,0px)) 0;font:600 12px/1.2 Sora,system-ui,-apple-system,sans-serif;color:var(--skjold-eller-farge,rgba(128,128,128,.95));text-align:center}
 .skjold-eller::before,.skjold-eller::after{content:"";flex:1;height:1px;background:var(--skjold-eller-strek,rgba(128,128,128,.28))}
-.onb__bottom { --skjold-gap: 12px; }
-.onb .skjold-eller { --skjold-eller-farge: var(--onb-3, rgba(255, 255, 255, .5)); --skjold-eller-strek: rgba(255, 255, 255, .14); }
+.onb .skjold-eller { --skjold-eller-farge: var(--onb-3); --skjold-eller-strek: var(--onb-stroke); }
+/* I innloggingen har den felles knappen samme høyde og form som de andre hovedknappene. Fargene er uendret. */
+.onb .skjold-knapp { height: auto; min-height: 56px; border-radius: 40px; gap: 10px; font-size: calc(var(--onb-em) * 1); line-height: 1.25; white-space: normal; }
+.onb .skjold-knapp svg { height: 16px; }
 
+/* Måtene å logge inn med Skjold på: passkey, QR-kode og passord */
+.fjord-valg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; margin: 0; }
+.fjord-valg > a, .fjord-valg > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 44px;
+  padding: 4px 6px;
+  border-radius: 24px;
+  border: 1px solid var(--onb-stroke);
+  background: var(--onb-fill);
+  color: var(--onb-1);
+  font: 600 calc(var(--onb-em) * 0.8125) / 1.3 var(--onb-font);
+  cursor: pointer;
+  text-decoration: none;
+}
+.fjord-valg > :last-child { grid-column: 1 / -1; min-height: 34px; background: transparent; border: 0; font-size: calc(var(--onb-em) * 0.875); }
+.fjord-valg > :last-child:hover { text-decoration: underline; text-underline-offset: 3px; }
 
-/* Fjord – samme inngang til Skjold Cloud, lokale alternativer beholdes. */
-.fjord-valg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;margin:8px 0}
-.fjord-valg>a,.fjord-valg>button{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;background:rgba(127,149,152,.13);border:1px solid rgba(127,149,152,.35);font:500 13px/1.3 Sora,system-ui;color:inherit;border-radius:14px;cursor:pointer;padding:4px;text-decoration:none}
-.fjord-valg>:last-child{grid-column:1/-1;background:transparent;border:0;text-decoration:underline;text-underline-offset:3px}
-.fjord-valg>:hover{background:rgba(127,149,152,.24)}
-.onb:has(.skjold-knapp) .onb__bg{background:linear-gradient(105deg,#02131650,#021316d9 62%),url('/fjord.jpg') center 37%/cover!important;overflow-y:auto}.onb:has(.skjold-knapp) .onb__glow{display:none}
+/* ── feltet for Skjold-domenet og koden som skal skrives inn i nettleseren */
+.onb-field__prefiks { flex: none; padding-left: 18px; margin-right: -14px; color: var(--onb-3); font: 500 max(16px, var(--onb-em)) / 1.3 var(--onb-font); }
+.onb-kode {
+  margin: 4px 0;
+  padding: 16px 12px;
+  border-radius: 20px;
+  border: 1px solid var(--onb-stroke);
+  background: var(--onb-fill);
+  color: var(--onb-1);
+  text-align: center;
+  font: 500 calc(var(--onb-em) * 2.25) / 1.2 var(--onb-mono);
+  letter-spacing: 0.22em;
+  text-indent: 0.22em;
+  user-select: all;
+}
+
+/* ── velkomsten (Velkomst.html i Studio): første skjerm i appen og på smal nettskjerm.
+   Mørkt: scenen fyller hele skjermen. Lyst: kunsten øverst, tittel og tekst under. Følger systemets tema. */
+.vel {
+  --vel-topp: env(safe-area-inset-top, 0px);
+  --vel-bunn: env(safe-area-inset-bottom, 0px);
+  --vel-em: calc(1em * var(--zoom, 1));
+  --vel-bg: #090b14;
+  --vel-tekst: #fff;
+  --vel-dra: rgba(255, 255, 255, 0.196);
+  position: fixed;
+  inset: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  display: flex;
+  justify-content: center;
+  color: var(--vel-tekst);
+  color-scheme: dark;
+  font-size: 1rem;
+  font-family: 'Sora', -apple-system, system-ui, sans-serif;
+  background:
+    radial-gradient(at 64% 64%, rgba(217, 164, 65, 0.42), transparent 46%),
+    linear-gradient(170deg, #090b14 0%, #236054 65%, #090b14 100%) var(--vel-bg);
+}
+@supports (font: -apple-system-body) { .vel { font: -apple-system-body; font-family: 'Sora', -apple-system, system-ui, sans-serif; --vel-em: calc(1em * 16 / 17 * var(--zoom, 1)); } }
+.vel *, .vel *::before, .vel *::after { box-sizing: border-box; }
+.vel .drag { position: fixed; top: 0; left: 0; right: 0; height: 28px; }
+.vel__flate {
+  position: relative;
+  width: min(100%, 62dvh, 520px);
+  min-height: 100%;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  padding: calc(var(--vel-topp) + 5cqw) calc(6cqw + env(safe-area-inset-right, 0px)) calc(var(--vel-bunn) + 7cqw) calc(6cqw + env(safe-area-inset-left, 0px));
+}
+.vel__topp { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.vel__merke { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: calc(var(--vel-em) * 1.1875); letter-spacing: -0.04em; --blekk: #fbfbf8; --ark: #111113; }
+.vel__merke svg { width: 30px; height: 30px; flex: none; }
+.vel__demo {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 30px;
+  background: rgba(136, 136, 136, 0.2);
+  color: inherit;
+  font: 500 calc(var(--vel-em) * 0.875) / 1.2 'Sora', system-ui, sans-serif;
+  cursor: pointer;
+}
+.vel__slagord { margin: 5cqw 0 0; font-weight: 600; font-size: 16.2cqw; line-height: 1.04; letter-spacing: -0.06em; }
+.vel__slagord span { display: flex; align-items: center; gap: 0.2em; }
+.vel__slagord i { display: grid; place-items: center; height: 0.9em; min-width: 0.9em; border-radius: 2em; background: #f8f6ff; color: #11131a; }
+.vel__slagord i svg { width: 0.48em; height: 0.48em; }
+.vel__slagord i.vel__bred { width: 2.15em; }
+.vel__slagord i.vel__pluss { background: #d9a441; }
+.vel__tekst { display: none; }
+.vel__kunst { flex: 1; min-height: 62cqw; display: grid; place-items: center; pointer-events: none; }
+.vel__ark {
+  position: relative;
+  width: 55cqw;
+  height: 54cqw;
+  padding: 6cqw;
+  border-radius: 5cqw;
+  background: #fff;
+  color: #161728;
+  font-weight: 700;
+  font-size: 6cqw;
+  letter-spacing: -0.04em;
+  transform: rotate(-8deg);
+  box-shadow: 0 2cqw 8cqw rgba(3, 4, 21, 0.27);
+  animation: vel-inn 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.vel__ark::before { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; background: #d9a441; opacity: 0.24; transform: rotate(17deg); pointer-events: none; }
+.vel__ark b { display: block; margin-top: 4cqw; height: 2.5cqw; border-radius: 4cqw; background: rgba(25, 23, 38, 0.19); }
+.vel__ark b:nth-child(1) { width: 100%; } .vel__ark b:nth-child(2) { width: 80%; } .vel__ark b:nth-child(3) { width: 100%; } .vel__ark b:nth-child(4) { width: 62%; }
+@keyframes vel-inn { from { opacity: 0; transform: rotate(-8deg) translateY(4cqw) scale(0.96); } }
+.vel__valg { display: flex; flex-direction: column; gap: 4cqw; }
+.vel__andre {
+  align-self: center;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 28px;
+  background: none;
+  color: inherit;
+  font: 500 calc(var(--vel-em) * 0.875) / 1.3 'Sora', system-ui, sans-serif;
+  cursor: pointer;
+}
+.vel__dra {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: max(17cqw, 60px);
+  padding: 1.2cqw;
+  border: 0;
+  border-radius: 20cqw;
+  background: var(--vel-dra);
+  color: #fff;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.vel__dra b {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2cqw;
+  width: 72%;
+  min-height: max(14.6cqw, 52px);
+  padding: 6px 10px;
+  border-radius: 12cqw;
+  background: #fff;
+  color: #101014;
+  font: 600 calc(var(--vel-em) * 1) / 1.2 'Sora', system-ui, sans-serif;
+  letter-spacing: -0.03em;
+  transition: transform 0.16s;
+}
+.vel__dra:active b { transform: translateX(4cqw); }
+.vel__dra b svg { width: 7.5cqw; max-width: 30px; flex: none; }
+.vel__dra em { position: absolute; right: 5.5cqw; display: flex; gap: 2.7cqw; }
+.vel__dra em span { width: 2.6cqw; height: 2.6cqw; border-top: 0.68cqw solid currentColor; border-right: 0.68cqw solid currentColor; transform: rotate(45deg); animation: vel-hint 2.3s ease-in-out infinite both; }
+.vel__dra em span:nth-child(2) { animation-delay: 0.18s; }
+.vel__dra em span:nth-child(3) { animation-delay: 0.36s; }
+@keyframes vel-hint { 0%, 60%, 100% { opacity: 0.45; } 30% { opacity: 1; } }
+.vel__demo:focus-visible, .vel__andre:focus-visible, .vel__dra:focus-visible { outline: 3px solid #f0c46a; outline-offset: 3px; }
+
+/* Lyst tema: kunsten øverst med rund underkant, tittel og tekst under, og mørk dra-knapp. */
+:root[data-theme="light"] .vel { --vel-bg: #fffaf2; --vel-tekst: #17171d; --vel-dra: #1c1c22; background: var(--vel-bg); color-scheme: light; }
+:root[data-theme="light"] .vel__slagord { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+:root[data-theme="light"] .vel__kunst { flex: none; order: -1; height: 110cqw; margin: calc(-5cqw - var(--vel-topp)) -6cqw 0; padding-top: var(--vel-topp); border-radius: 0 0 9cqw 9cqw; overflow: hidden; background: radial-gradient(ellipse at 45% 75%, rgba(255, 255, 255, 0.32), transparent 65%), linear-gradient(145deg, #d9a441, #a8963e); }
+:root[data-theme="light"] .vel__topp { position: absolute; z-index: 2; top: calc(var(--vel-topp) + 5cqw); left: 6cqw; right: 6cqw; }
+:root[data-theme="light"] .vel__merke { padding: 5px 13px 5px 8px; border-radius: 40px; background: rgba(9, 9, 22, 0.86); color: #fff; }
+:root[data-theme="light"] .vel__demo { background: rgba(9, 9, 22, 0.86); color: #fff; }
+:root[data-theme="light"] .vel__tekst { display: block; flex: 1; padding-top: 7cqw; }
+:root[data-theme="light"] .vel__tekst h2 { margin: 0; font-weight: 600; font-size: calc(var(--vel-em) * 1.8); line-height: 1.12; letter-spacing: -0.045em; }
+:root[data-theme="light"] .vel__tekst p { margin: 8px 0 16px; color: #615d66; font-size: calc(var(--vel-em) * 0.9375); line-height: 1.5; }
+:root[data-theme="light"] .vel__valg { flex-direction: column-reverse; }
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] .vel { --vel-bg: #fffaf2; --vel-tekst: #17171d; --vel-dra: #1c1c22; background: var(--vel-bg); color-scheme: light; }
+  :root[data-theme="system"] .vel__slagord { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  :root[data-theme="system"] .vel__kunst { flex: none; order: -1; height: 110cqw; margin: calc(-5cqw - var(--vel-topp)) -6cqw 0; padding-top: var(--vel-topp); border-radius: 0 0 9cqw 9cqw; overflow: hidden; background: radial-gradient(ellipse at 45% 75%, rgba(255, 255, 255, 0.32), transparent 65%), linear-gradient(145deg, #d9a441, #a8963e); }
+  :root[data-theme="system"] .vel__topp { position: absolute; z-index: 2; top: calc(var(--vel-topp) + 5cqw); left: 6cqw; right: 6cqw; }
+  :root[data-theme="system"] .vel__merke { padding: 5px 13px 5px 8px; border-radius: 40px; background: rgba(9, 9, 22, 0.86); color: #fff; }
+  :root[data-theme="system"] .vel__demo { background: rgba(9, 9, 22, 0.86); color: #fff; }
+  :root[data-theme="system"] .vel__tekst { display: block; flex: 1; padding-top: 7cqw; }
+  :root[data-theme="system"] .vel__tekst h2 { margin: 0; font-weight: 600; font-size: calc(var(--vel-em) * 1.8); line-height: 1.12; letter-spacing: -0.045em; }
+  :root[data-theme="system"] .vel__tekst p { margin: 8px 0 16px; color: #615d66; font-size: calc(var(--vel-em) * 0.9375); line-height: 1.5; }
+  :root[data-theme="system"] .vel__valg { flex-direction: column-reverse; }
+}
+@media (prefers-reduced-motion: reduce) { .vel__ark, .vel__dra em span { animation: none; } .vel__dra b { transition: none; } }
+
+/* Valgene i «Velg innlogging»: like store, tekst midtstilt */
+.onb-valg { min-height: 54px; }
+.onb-link:disabled { opacity: 0.45; cursor: default; }
+
+/* «Prøv demo» på iPhone og iPad: én diskret tekstlenke nederst på første skjerm. */
+.vel__demolenke {
+  align-self: center; border: 0; background: none; padding: 2cqw 4cqw; margin-top: -1cqw;
+  font: 500 calc(var(--vel-em) * 0.8125) / 1.2 'Sora', system-ui, sans-serif; color: inherit; opacity: 0.62; cursor: pointer;
+}
+.vel__demolenke:focus-visible { outline: 3px solid #f0c46a; outline-offset: 3px; opacity: 1; }
