@@ -3,6 +3,10 @@ import { answer } from "./data";
 export type Turn = {
   id: string;
   q: string;
+  reply?: string;
+  failed?: boolean;
+  stageText?: string;
+  hits?: import("./Core").Hit[];
   greeting?: string;
   model: string;
   local?: boolean;
@@ -67,6 +71,7 @@ export function result(t: Turn) {
     text = data.rows
       .map((p) => p.name + " · " + p.eta + "\n" + p.detail)
       .join("\n");
+  if(t.reply!==undefined)return {idx,data,text:t.reply,code:undefined,graph:false,template:undefined};
   return { idx, data, text, code, graph, template };
 }
 

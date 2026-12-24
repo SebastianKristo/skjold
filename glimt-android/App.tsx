@@ -1,3 +1,4 @@
+import {Core,Cards,run,SaveNote} from "./Core";
 import AndroidPhone from "./AndroidPhone";
 import { framed, useLayout } from "./layout";
 import { Activity, steps, stageDuration } from "./activity";
@@ -272,8 +273,10 @@ function Demo({
   React.useEffect(() => () => clearTimeout(timer.current), []);
   const chat = temporary ? scratch : v.chats.find((c) => c.id === current),
     selected = v.chats.find((c) => c.id === target);
-  const options = modelList(v.services),
-    model = options.find((o) => o.name === v.model) ?? options[0];
+  const client=React.useContext(Core),request=useRef<AbortController|null>(null);
+  React.useEffect(()=>()=>request.current?.abort(),[]);
+  const options = client?.options??modelList(v.services),
+    model = options.find((o) => o.name === v.model) ?? options[0]??{name:"Velg modell",group:"",provider:"Glimt"};
   const tabs = ["Chat", "Tjenester", "Code", "Bibliotek"];
   const stars = v.chats
     .flatMap((c) => c.turns.map((t) => ({ t, c })))
@@ -298,9 +301,11 @@ function Demo({
     write("");
     attach("");
     clearTimeout(timer.current);
+    request.current?.abort();
     wait("");
   }
   function finish(id: string, begin: number) {
+    if(client){request.current?.abort();return}
     clearTimeout(timer.current);
     const elapsedMs = Math.max(0, Date.now() - begin);
     if (temporary) setScratch((c) => c && completeTurn(c, id, elapsedMs));
@@ -330,11 +335,12 @@ function Demo({
                 (v.greet && name ? "Hei, " + name : "Hei") +
                   "! Hva kan jeg hjelpe deg med?",
         }),
+      ...(client?{reply:"",stageText:"Kobler til"}:{}),
       model: model.name,
       local: model.group === "Lokalt",
       file: retry?.file || file,
       blocked:
-        !sample && source && !v.cloud.includes(source) ? source : undefined,
+        !client && !sample && source && !v.cloud.includes(source) ? source : undefined,
     };
     anchor.current = "";
     const c = chat ?? { id: uid(), title: q.slice(0, 72), turns: [] };
@@ -359,6 +365,18 @@ function Demo({
     start(begin);
     wait(t.id);
     setStage(0);
+    if(client){
+      const ac=new AbortController();request.current=ac;
+      const patch=(p:Partial<Turn>)=>{
+        if(temporary)setScratch(old=>old&&old.id===c.id?{...old,turns:old.turns.map(x=>x.id===t.id?{...x,...p}:x)}:old)
+        else prefs.updateTurn(t.id,p)
+      }
+      const prior=retry?c.turns.slice(0,c.turns.findIndex(x=>x.id===retry.id)):c.turns
+      run(client,t,prior,temporary?[]:v.cloud,!temporary&&v.useMemory,v.useWeb,ac.signal,p=>{if(!ac.signal.aborted)patch(p)})
+       .catch(e=>patch({failed:true,reply:ac.signal.aborted?"Avbrutt.":e.message||"Kunne ikke hente svar."}))
+       .finally(()=>{if(request.current===ac){request.current=null;wait("")}})
+      return
+    }
     const length = steps(t).length;
     function advance(next: number) {
       timer.current = setTimeout(() => {
@@ -660,6 +678,7 @@ function Demo({
             }
           />
         )}
+        {client&&busy===t.id&&!!t.reply&&<Text selectable style={[s.body,{color:ink}]}>{t.reply}</Text>}
         {busy !== t.id && (
           <Animated.View
             entering={reduce ? undefined : FadeIn.duration(180)}
@@ -732,6 +751,8 @@ function Demo({
                 </Text>
               </Tap>
             )}
+            <Cards hits={t.hits}/>
+            {client?.tools.memory&&!temporary&&!!t.reply&&!t.failed&&<SaveNote key={t.id+t.reply.length} client={client} text={t.reply}/>}
             {t.blocked && row("Velg kilder", Cloud, () => show("Skjold Cloud"))}
             {t.generation && t.elapsedMs !== undefined && (
               <View
@@ -1027,7 +1048,7 @@ function Demo({
       case "Modell":
         return (
           <>
-            <Text style={s.small}>Demo · Modellene sender ingen data</Text>
+            <Text style={s.small}>{client?(options.length?client.base:"Ingen modeller. Sjekk Tjenester i Skjold OS."):"Demo · Modellene sender ingen data"}</Text>
             {options.map(({ name: n, provider, group }, i) => (
               <React.Fragment key={n}>
                 {i > 0 && options[i - 1].group !== group && heading(group)}
@@ -1055,6 +1076,7 @@ function Demo({
           </>
         );
       case "Legg til":
+        if(client)return <>{row("Skjold Cloud",Cloud,()=>show("Skjold Cloud"),"Kilder og minne")}</>
         return (
           <>
             {row(
@@ -1833,7 +1855,7 @@ function Demo({
           </Text>
           <Tap
             name="Velg eksempel"
-            go={() => jump(1)}
+            go={() => client?show("Skjold Cloud"):jump(1)}
             style={{
               ...round,
               marginTop: 12,
@@ -1842,7 +1864,7 @@ function Demo({
             }}
           >
             <Text style={{ fontSize: 13, color: ink }}>
-              Demo · Prøv et eksempel
+              {client?"Skjold Cloud":"Demo · Prøv et eksempel"}
             </Text>
           </Tap>
         </View>
@@ -2243,7 +2265,7 @@ function Demo({
                       >
                         {model.name === "Auto"
                           ? "Auto · Demo"
-                          : model.group + " · " + model.name + " · Demo"}
+                          : model.group + " · " + model.name + (client?"":" · Demo")}
                       </Text>
                     </Tap>
                     {rail
