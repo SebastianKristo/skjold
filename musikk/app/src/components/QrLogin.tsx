@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
-import { api } from '../api';
+import { innlogging } from '../innlogging';
+import { feiltekst } from '../inngang';
 import { colors } from '../theme';
 import { T } from './ui';
 
@@ -16,16 +17,16 @@ export function QrLogin({ serverUrl, size = 168 }: { serverUrl: string; size?: n
   useEffect(() => {
     let alive = true;
     let poll: ReturnType<typeof setInterval> | undefined;
-    api.qrStart(serverUrl).then((q) => {
+    innlogging.qrStart(serverUrl).then((q) => {
       if (!alive) return;
       setQr(q);
       setError('');
       poll = setInterval(() => {
-        api.qrPoll(serverUrl, q.id, q.k).then((st) => {
+        innlogging.qrVent(serverUrl, q.id, q.k).then((st) => {
           if (st === 'expired' && alive) setRound((n) => n + 1);
         }).catch(() => undefined);
       }, 2000);
-    }).catch((e: Error) => alive && setError(e.message));
+    }).catch((e: Error) => alive && setError(feiltekst(e)));
     // Ny kode etter 4,5 minutter (den gamle utløper etter 5).
     const renew = setTimeout(() => alive && setRound((n) => n + 1), 270_000);
     return () => { alive = false; if (poll) clearInterval(poll); clearTimeout(renew); };

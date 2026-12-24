@@ -14,6 +14,7 @@ import { Avatar } from '../../../src/components/Avatar';
 import { router, useLocalSearchParams } from 'expo-router';
 import { bareEndret } from '../../../src/bareEndret';
 import { EKSEMPEL_EKSTERN, api, type ClusterInfo, type LydBaseAuto } from '../../../src/api';
+import { innlogging } from '../../../src/innlogging';
 import { currentIcon } from '../../../src/appIcon';
 import { useIsWide, useQuery } from '../../../src/hooks';
 import { LOGOS } from '../../../src/logos';
@@ -1036,7 +1037,7 @@ export default function Settings() {
           <Icon name="chevronRight" size={16} color={colors.textFaint} />
         </Row>
         {ANDROID_UPDATES ? <AndroidUpdateRow /> : null}
-        <Row onPress={() => api.logout()} style={s.divider} accessibilityRole="button">
+        <Row onPress={() => void innlogging.loggUt()} style={s.divider} accessibilityRole="button">
           <Icon name="logout" size={20} color={colors.danger} />
           <T color={colors.danger}>Logg ut</T>
         </Row>
@@ -1108,7 +1109,7 @@ export default function Settings() {
         );
       })}
       <View style={s.iosGroup}>
-        <Pressable onPress={() => api.logout()} style={({ pressed }) => [s.iosRow, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }]} accessibilityRole="button">
+        <Pressable onPress={() => void innlogging.loggUt()} style={({ pressed }) => [s.iosRow, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }]} accessibilityRole="button">
           <T size={16} color={colors.danger} style={{ flex: 1, textAlign: 'center' }}>Logg ut</T>
         </Pressable>
       </View>

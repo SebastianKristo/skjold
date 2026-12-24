@@ -14,6 +14,7 @@ import * as SystemUI from 'expo-system-ui';
 import { LAN_SOK } from '../modules/klang-lan';
 import { lokalEnhetsside } from '../src/skjold/lokal';
 import { api } from '../src/api';
+import { innlogging } from '../src/innlogging';
 import { planleggBakgrunn } from '../src/bakgrunn';
 import { loadOffline, startSmartSync } from '../src/offline';
 import { setupMonthlyRecap } from '../src/monthlyRecap';
@@ -124,7 +125,7 @@ function AppContent() {
       <StatusBar style="light" />
       {/* Hvor du sist trykket: menyene (•••, hold inne) åpnes der i stedet for midt på skjermen. */}
       <View style={{ flex: 1 }} onTouchStart={(e) => noteTouch(e.nativeEvent.pageX, e.nativeEvent.pageY)}>
-      {api.demo && <View style={{paddingTop:46}}><Button title="Avslutt demo" onPress={()=>void api.logout()} /></View>}
+      {api.demo && <View style={{paddingTop:46}}><Button title="Avslutt demo" onPress={()=>void innlogging.loggUt()} /></View>}
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade' }}>
         <Stack.Screen name="(main)" />
         <Stack.Screen name="login" />
