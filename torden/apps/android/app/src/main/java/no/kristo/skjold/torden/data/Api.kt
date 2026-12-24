@@ -28,12 +28,43 @@ object Konto {
     private lateinit var p: SharedPreferences
 
     fun start(c: Context) {
-        if (!::p.isInitialized) p = c.getSharedPreferences("torden", Context.MODE_PRIVATE)
+        if (::p.isInitialized) return
+        p = c.getSharedPreferences("torden", Context.MODE_PRIVATE)
+        // Tilgangen fra paringen ligger kryptert (Tilgangslager.kt), så den overlever at appen startes på nytt.
+        try {
+            val lagret = JSONObject(Tilgangslager.les(p) ?: return)
+            val origin = lagret.getString("origin")
+            val token = lagret.getString("token")
+            if (origin == adresse && token.matches(Regex("skm_[0-9a-f]{64}"))) {
+                studio = origin to token
+                studioDomene = lagret.optString("domene")
+            }
+        } catch (_: Exception) { }
     }
+
+    @Volatile private var studio: Pair<String,String>? = null
+    /** Skjold-domenet tilgangen ble paret mot. Brukes når tilgangen trekkes tilbake. */
+    @Volatile var studioDomene: String = ""
+        private set
+
+    /** Tar i bruk tilgangen fra paringen. False når den ikke lot seg lagre sikkert (da gjelder den til appen lukkes). */
+    fun studioLogin(origin:String, token:String, domene:String = ""): Boolean {
+        require(origin.startsWith("https://") && token.matches(Regex("skm_[0-9a-f]{64}")))
+        adresse=origin
+        studio=origin to token
+        studioDomene=domene
+        return Tilgangslager.lagre(p, JSONObject().put("origin", origin).put("token", token).put("domene", domene).toString())
+    }
+    fun studioTilgang():String? = studio?.second
+    private fun glemStudio() {
+        studio=null; studioDomene=""
+        if (::p.isInitialized) Tilgangslager.lagre(p, null)
+    }
+    fun studioToken(url:String):String? = studio?.takeIf { url.startsWith(it.first+"/") && adresse==it.first }?.second
 
     var adresse: String
         get() = p.getString("server", "") ?: ""
-        set(v) = p.edit().putString("server", v).apply()
+        set(v) { glemStudio(); p.edit().putString("server", v).apply() }
 
     /** Forrige serveradresse, så den står ferdig utfylt når brukeren logger inn igjen. */
     var forrigeAdresse: String
@@ -46,6 +77,7 @@ object Konto {
     var okt: String?
         get() = p.getString("okt:$adresse", null)
         set(v) {
+            glemStudio()
             if (v.isNullOrEmpty()) p.edit().remove("okt:$adresse").apply() else p.edit().putString("okt:$adresse", v).apply()
         }
 
@@ -138,7 +170,13 @@ object Api {
                 c.instanceFollowRedirects = !adresse.endsWith("/api/auth/skjold/app-token")
                 c.useCaches = false
                 c.setRequestProperty("Accept", "application/json")
-                Konto.okt?.let { c.setRequestProperty("Cookie", "${Konto.OKT_NAVN}=$it") }
+                val studio=Konto.studioToken(adresse)
+                if(studio!=null) {
+                    c.instanceFollowRedirects=false
+                    c.setRequestProperty("Authorization","Bearer "+studio)
+                } else if(adresse.startsWith(Konto.adresse+"/")) {
+                    Konto.okt?.let { c.setRequestProperty("Cookie", "${Konto.OKT_NAVN}=$it") }
+                }
                 if (metode != "GET") {
                     // Serveren krever JSON på alle kall som endrer noe, også DELETE (som ikke kan ha en kropp her).
                     c.setRequestProperty("Content-Type", "application/json")

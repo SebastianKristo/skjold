@@ -1,5 +1,40 @@
 # Skjold Torden – nytt
 
+## 0.10.28 (24.12.2026) · Domenet skrives én gang
+
+- **Ett Skjold-domene på tvers av appene.** Skriver du domenet i Torden, kjenner de andre Skjold-appene på enheten det. Har du skrevet det i en annen Skjold-app, slipper du feltet i Torden.
+- **Android: passnøkkel i appen virker igjen** med domenet du skrev.
+- **Android: natthimmelen har bare stjerner.** Månen står i månefasekortet.
+- **iPhone, iPad og Mac: ordentlig utlogging.** «Logg ut» trekker også tilgangen tilbake hos Skjold.
+- **iPhone og iPad: «Prøv demo»** ligger nå som én liten lenke nederst på velkomsten.
+
+## 0.10.27 (24.12.2026) · Ett Skjold-domene
+
+- **Android: domenet først.** Første gang skriver du Skjold-domenet ditt. Etterpå går appen rett til innloggingsvalgene.
+- **Android: husker innloggingen.** Innlogging med kode fra Skjold varer nå også etter at appen er lukket, og tilgangen ligger kryptert på telefonen.
+- **Android: ordentlig utlogging.** «Logg ut» trekker også tilgangen tilbake hos Skjold.
+- **Android: tryggere egen server.** Adresser uten HTTPS virker bare på hjemmenettet.
+
+## 0.10.26 (24.12.2026) · Ny innlogging
+
+- **Nytt utseende.** Innloggingen, oppsettet og «Velkommen tilbake» har fått samme rolige utseende som resten av Skjold, med sol og sky øverst.
+- **Velg innlogging.** Logg inn med Skjold, finn eller bytt server, eller fortsett lokalt. Alt virker som før.
+- **Rett til innloggingen.** Kjenner appen serveren din, kommer du rett til «Velkommen tilbake».
+- **Android følger telefonen.** Innloggingen er lys eller mørk etter innstillingen på telefonen.
+
+## 0.10.25 (24.12.2026) · Ny velkomst og oppstart
+
+- **Android.** Velkomsten er bygd inn i appen i stedet for å vises som en nettside. Dra eller trykk «Logg inn med Skjold», skriv inn adressen til Skjold OS og godkjenn med koden. Den følger lyst og mørkt tema.
+- **Mac.** Mac har fått samme oppstartsanimasjon og velkomst som iPhone og iPad.
+- **Andre måter å komme i gang på.** Serveradresse, passord, oppsett og Torden uten server ligger ett trykk fra velkomsten på alle plattformer.
+- **Oppstarten.** Farger og tider følger Skjold Studio: sola kommer nedenfra og skya fra siden.
+
+## 0.10.24 (24.12.2026) · Posisjon slått av
+
+- **iPhone, iPad og Mac.** Stedslista sier fra når Torden ikke har tilgang til posisjon. Trykk på raden for å åpne Innstillinger.
+- **Siste kjente posisjon.** Uten tilgang viser kortet for Min posisjon at det bygger på siste kjente sted. Når du slår på tilgangen igjen, følger det deg uten at du må starte appen på nytt.
+- **Android.** Mangler Torden tillatelsen til posisjon, sier stedslista og innstillingene fra, og et trykk åpner Innstillinger. Bryteren Min posisjon viser om den faktisk virker, og meldingen kommer ikke lenger hver gang du åpner appen.
+
 ## 0.10.23 (22.12.2026) · Varseltabell i fullskjerm
 
 - **iPhone og iPad.** «Tabell» i sju-dagersvarselet åpner et eget fullskjermsark i stedet for å utvide kortet. Velg dag øverst, rull mellom dagene eller åpne time-for-time-visningen. Lukk arket for å gå tilbake til samme oversikt.

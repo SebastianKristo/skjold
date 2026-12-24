@@ -108,8 +108,11 @@ final class SkjoldInnlogging: NSObject, ASWebAuthenticationPresentationContextPr
         #endif
         let state = try Self.tilfeldig()
         let d = try await domene()
-        var c = URLComponents(string: "https://hjem.\(d)/finn-tjeneste")!
-        c.queryItems = [URLQueryItem(name: "login_hint", value: metode), URLQueryItem(name: "tjeneste", value: "torden"),
+        let rute = ["qr": SkjoldPlassholder.ruteF3, "passord": SkjoldPlassholder.ruteF4, "reset": SkjoldPlassholder.ruteF7][metode] ?? SkjoldPlassholder.ruteF2
+        guard !rute.isEmpty, var c = URLComponents(string: SkjoldPlassholder.cloudAdresse(d) + rute) else {
+            throw TordenFeil(melding: "Dette innloggingsvalget er ikke klart hos Skjold ennå.")
+        }
+        c.queryItems = [URLQueryItem(name: "login_hint", value: metode), URLQueryItem(name: "tjeneste", value: SkjoldPlassholder.tjenestenavn),
                         URLQueryItem(name: "redirect_uri", value: Self.skjema + "://finn"),
                         URLQueryItem(name: "state", value: state)]
         let q = try svar(await nettleser(c.url!), vert: "finn", state: state)
