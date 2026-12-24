@@ -14,12 +14,13 @@ function Valg({ tekst, velg }: { tekst: string; velg: () => void }) {
 const felt = { backgroundColor: '#203335', color: 'white', padding: 14, borderRadius: 14, fontSize: 17 };
 const tittel = { color: 'white', fontSize: 23, fontWeight: '700' as const };
 
+
+
 export function DemoMeny({ direkte = false }) {
-  const [meny, settMeny] = useState(direkte);
-  return <>
-    {!direkte && <Valg tekst={meny?'Lukk meny':'Meny'} velg={()=>settMeny(!meny)} />}
-    {meny && <Valg tekst="Prøv demo" velg={()=>api.startDemo()} />}
-  </>;
+  return <Pressable accessibilityRole="button" accessibilityHint="Åpner appen med eksempeldata uten server"
+    onPress={() => api.startDemo()} style={({pressed}) => ({minHeight:44,justifyContent:'center',paddingHorizontal:12,opacity:pressed ? 0.6:1})}>
+    <Text style={{color:'#fac763',fontWeight:'600',textAlign:'center'}}>{direkte?'Prøv demo':'Prøv demo uten konto'}</Text>
+  </Pressable>;
 }
 
 export function DemoFil({id,navn}:{id:string;navn:string}) {

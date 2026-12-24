@@ -1,0 +1,301 @@
+{
+ "oppstart": {
+  "varighet": {
+   "vanlig": 1350,
+   "redusert": 180
+  },
+  "apper": {
+   "Kontor": {
+    "color": "#d9a441",
+    "view": "0 0 200 200",
+    "layers": [
+     {
+      "svg": "<rect x=\"66\" y=\"50\" width=\"68\" height=\"96\" rx=\"16\" transform=\"rotate(-16 100 206)\" fill=\"#7a8cff\" fill-opacity=\"0.8\"/>",
+      "x": 0,
+      "y": 16,
+      "r": 16,
+      "z": 0,
+      "start": 135,
+      "duration": 420
+     },
+     {
+      "svg": "<rect x=\"66\" y=\"50\" width=\"68\" height=\"96\" rx=\"16\" transform=\"rotate(0 100 206)\" fill=\"#5fb3a1\" fill-opacity=\"0.88\"/>",
+      "x": 0,
+      "y": 8,
+      "r": 0,
+      "z": 0,
+      "start": 195,
+      "duration": 420
+     },
+     {
+      "svg": "<rect x=\"66\" y=\"50\" width=\"68\" height=\"96\" rx=\"16\" transform=\"rotate(16 100 206)\" fill=\"#e0705a\" fill-opacity=\"0.95\"/>",
+      "x": 0,
+      "y": 10,
+      "r": -16,
+      "z": 0,
+      "start": 255,
+      "duration": 420
+     }
+    ]
+   },
+   "Dokument": {
+    "color": "#7a8cff",
+    "view": "0 0 200 200",
+    "layers": [
+     {
+      "svg": "<rect x=\"46\" y=\"48\" width=\"82\" height=\"108\" rx=\"16\" fill=\"#b04a9a\" fill-opacity=\"0.6\"/>",
+      "x": 0,
+      "y": 16,
+      "r": 0,
+      "z": 0,
+      "start": 135,
+      "duration": 420
+     },
+     {
+      "svg": "<rect x=\"62\" y=\"38\" width=\"92\" height=\"124\" rx=\"16\" fill=\"#7a8cff\" fill-opacity=\"0.9\"/>",
+      "x": 0,
+      "y": 8,
+      "r": 0,
+      "z": 0,
+      "start": 195,
+      "duration": 420
+     },
+     {
+      "svg": "<path d=\"M78 64h60\" fill=\"none\" stroke=\"#f2f2ee\" stroke-width=\"7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M78 82h60\" fill=\"none\" stroke=\"#f2f2ee\" stroke-width=\"7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M78 100h44\" fill=\"none\" stroke=\"#f2f2ee\" stroke-width=\"7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M78 118h54\" fill=\"none\" stroke=\"#f2f2ee\" stroke-width=\"7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M78 136h34\" fill=\"none\" stroke=\"#f2f2ee\" stroke-width=\"7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
+      "x": 0,
+      "y": 10,
+      "r": 0,
+      "z": 0,
+      "start": 255,
+      "duration": 420
+     }
+    ]
+   },
+   "Regneark": {
+    "color": "#5fb3a1",
+    "view": "0 0 200 200",
+    "layers": [
+     {
+      "svg": "<rect x=\"38\" y=\"49\" width=\"112\" height=\"92\" rx=\"16\" fill=\"#f0c46a\" fill-opacity=\"0.55\"/>",
+      "x": 0,
+      "y": 16,
+      "r": 0,
+      "z": 0,
+      "start": 135,
+      "duration": 420
+     },
+     {
+      "svg": "<rect x=\"50\" y=\"59\" width=\"112\" height=\"92\" rx=\"16\" fill=\"#5fb3a1\" fill-opacity=\"0.95\"/>",
+      "x": 0,
+      "y": 8,
+      "r": 0,
+      "z": 0,
+      "start": 195,
+      "duration": 420
+     },
+     {
+      "svg": "<path d=\"M50 89h112M50 120h112M88 59v92M125 59v92\" fill=\"none\" stroke=\"#f2f2ee\" stroke-width=\"5\" stroke-opacity=\".85\"/>",
+      "x": 0,
+      "y": 10,
+      "r": 0,
+      "z": 0,
+      "start": 255,
+      "duration": 420
+     }
+    ]
+   },
+   "Presentasjon": {
+    "color": "#d9a441",
+    "view": "0 0 200 200",
+    "layers": [
+     {
+      "svg": "<rect x=\"34\" y=\"41\" width=\"116\" height=\"76\" rx=\"16\" fill=\"#b04a9a\" fill-opacity=\"0.55\"/>",
+      "x": 0,
+      "y": 16,
+      "r": 0,
+      "z": 0,
+      "start": 135,
+      "duration": 420
+     },
+     {
+      "svg": "<rect x=\"50\" y=\"57\" width=\"116\" height=\"76\" rx=\"16\" fill=\"#e0705a\" fill-opacity=\"0.95\"/>",
+      "x": 0,
+      "y": 8,
+      "r": 0,
+      "z": 0,
+      "start": 195,
+      "duration": 420
+     },
+     {
+      "svg": "<path d=\"M97 78.5v33a3 3 0 0 0 4.5 2.6l27.5-16.5a3 3 0 0 0 0-5.2L103.5 75.9a3 3 0 0 0-4.5 2.6z\" fill=\"#f2f2ee\"/><rect x=\"78\" y=\"150\" width=\"60\" height=\"10\" rx=\"5\" fill=\"#f0c46a\" fill-opacity=\"0.9\"/>",
+      "x": 0,
+      "y": 10,
+      "r": 0,
+      "z": 0,
+      "start": 255,
+      "duration": 420
+     }
+    ]
+   }
+  }
+ },
+ "velkomst": {
+  "Kontor": {
+   "design": [
+    "Alt|på ett|sted",
+    "▦",
+    "+",
+    "#624525",
+    "Arbeidsområde",
+    "Personlig|Delt",
+    "Start med",
+    "Nylige|Maler"
+   ],
+   "tekster": [
+    "Prosjekt",
+    "Samle dokumenter, regneark og presentasjoner."
+   ],
+   "ark": "Prosjekt"
+  },
+  "Dokument": {
+   "design": [
+    "Skriv|del og|skap",
+    "Aa",
+    "✎",
+    "#333e91",
+    "Velg mal",
+    "Blankt|Brev|Rapport",
+    "Format",
+    "A4|Letter"
+   ],
+   "tekster": [
+    "Aa",
+    "Fortsett å skrive og del utkastet med andre."
+   ],
+   "ark": "Aa"
+  },
+  "Regneark": {
+   "design": [
+    "Se|tallene|klart",
+    "Σ",
+    "%",
+    "#195948",
+    "Velg mal",
+    "Budsjett|Oversikt|Blankt",
+    "Tallformat",
+    "Norsk|Engelsk"
+   ],
+   "tekster": [
+    "Σ　1 280",
+    "Gjør tallene oversiktlige med tabeller og diagrammer."
+   ],
+   "ark": "Σ　1 280"
+  },
+  "Presentasjon": {
+   "design": [
+    "Vis|ideene|dine",
+    "▶",
+    "↗",
+    "#83321d",
+    "Velg mal",
+    "Lys|Mørk|Fargerik",
+    "Format",
+    "16:9|4:3"
+   ],
+   "tekster": [
+    "▶　01",
+    "Gjør ideene dine om til lysbilder."
+   ],
+   "ark": "▶　01"
+  }
+ },
+ "innlogging": {
+  "Kontor": {
+   "design": [
+    "Alt|på ett|sted",
+    "▦",
+    "+",
+    "#624525",
+    "Arbeidsområde",
+    "Personlig|Delt",
+    "Start med",
+    "Nylige|Maler"
+   ],
+   "tekster": [
+    "Prosjekt",
+    "Samle dokumenter, regneark og presentasjoner."
+   ]
+  },
+  "Dokument": {
+   "design": [
+    "Skriv|del og|skap",
+    "Aa",
+    "✎",
+    "#333e91",
+    "Velg mal",
+    "Blankt|Brev|Rapport",
+    "Format",
+    "A4|Letter"
+   ],
+   "tekster": [
+    "Aa",
+    "Fortsett å skrive og del utkastet med andre.",
+    "kontor"
+   ]
+  },
+  "Regneark": {
+   "design": [
+    "Se|tallene|klart",
+    "Σ",
+    "%",
+    "#195948",
+    "Velg mal",
+    "Budsjett|Oversikt|Blankt",
+    "Tallformat",
+    "Norsk|Engelsk"
+   ],
+   "tekster": [
+    "Σ　1 280",
+    "Gjør tallene oversiktlige med tabeller og diagrammer.",
+    "kontor"
+   ]
+  },
+  "Presentasjon": {
+   "design": [
+    "Vis|ideene|dine",
+    "▶",
+    "↗",
+    "#83321d",
+    "Velg mal",
+    "Lys|Mørk|Fargerik",
+    "Format",
+    "16:9|4:3"
+   ],
+   "tekster": [
+    "▶　01",
+    "Gjør ideene dine om til lysbilder.",
+    "kontor"
+   ]
+  }
+ },
+ "dratrinn": [
+  0.16,
+  0.48,
+  0.8
+ ],
+ "porter": {
+  "drive": 18484
+ },
+ "mobil": {
+  "Kontor": "drive",
+  "Dokument": "drive",
+  "Regneark": "drive",
+  "Presentasjon": "drive"
+ },
+ "paring": {
+  "ukjentReferanse404": true,
+  "venter202": true,
+  "utloggingsrute": true,
+  "bareEnhetensNøkkel": true
+ }
+}

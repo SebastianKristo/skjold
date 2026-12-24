@@ -1,3 +1,4 @@
+import { innlogging } from '../src/innlogging/lag';
 import { oppdateringsside } from '../../../drive/app/src/core/oppdatering';
 import { Alert } from 'react-native';
 import { Linking, View } from 'react-native';
@@ -52,7 +53,7 @@ export default function Meg() {
         </View>
       </Seksjon>
       <View style={{ marginTop: 32 }}>
-        <Knapp variant="flate" tittel="Logg ut" ikon={<Ikon navn="ut" size={18} color={colors.danger} />} onPress={() => void api.logout()} />
+        <Knapp variant="flate" tittel="Logg ut" ikon={<Ikon navn="ut" size={18} color={colors.danger} />} onPress={() => void innlogging.loggUt()} />
       </View>
     </Side>
   );

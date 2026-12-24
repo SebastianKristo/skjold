@@ -70,6 +70,11 @@ class Api {
     this.emit();
   }
 
+  async useSkjoldDevice(url: string, token: string, profile: unknown) {
+    if (!url.startsWith("https://") || !/^skm_[a-f0-9]{64}$/.test(token) || !profile || typeof profile !== "object") throw Error("Ugyldig enhetsøkt");
+    await this.saveSession(url, token, profile as Me);
+  }
+
   async login(url: string, login: string, password: string) {
     const r = await this.client.login(url, login, password);
     await this.saveSession(url, r.token, r.user);
