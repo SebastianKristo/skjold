@@ -1,248 +1,319 @@
-import { DomeneKnapp } from '../src/Installasjon';
-import { DemoMeny } from '../src/DemoMeny';
-import { FjordValg } from '../src/components/Fjord';
-import { useEffect, useState } from 'react';
-import { Platform, View } from 'react-native';
-import { api, normalizeUrl, trengerKode } from '../src/api';
-import { GlemtPassord } from '../src/components/GlemtPassord';
-import { glemtTilgjengelig } from '../src/glemt';
-import { erLokalUrl } from '../src/backup/nett';
-import { manuellLokal, settManuellLokal } from '../src/lokal';
-import { hentMedFrist, useServerSok } from '../src/oppsett/adresser';
-import { REller, REtikett, RFeil, RFelt, RKnapp, RLaster, RSok, RServerBrikke, RT, RTittel, RadarSkjerm } from '../src/oppsett/radar';
-import { finnMedSkjold, loginWithSkjold } from '../src/skjoldLogin';
-import { ingenMelding } from '../src/finnTjeneste';
-import { colors } from '../src/theme';
+import { useEffect, useRef, useState } from 'react';
+import { Alert } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { FirstRun } from '../src/components/FirstRun';
+import { InnloggingSkjerm, SFeil, SFelt, SKnapp, SLaster, SServer, SSok, type SIkonNavn } from '../src/components/StudioInnlogging';
+import { kortAdresse, trinn, type Steg } from '../src/innlogging';
+import { TILBYR, innlogging, type Metode, type Server, type Utfall } from '../src/innloggingslag';
+import { feilTekst } from '../src/innloggingTekster';
+import { useServerSok } from '../src/oppsett/adresser';
 
-type Step = 'checking' | 'server' | 'login' | 'setup';
+// Skjermene til innloggingen. Alle kall går gjennom innloggingslaget (src/innloggingslag.ts): her er det bare
+// utseende, tekster og hvilken side som vises. Se Skjold-OS/Studio/INNLOGGING.md.
 
-/** Aksenten til Skjold Bilder (samme som resten av appen). */
-const AKSENT = colors.accent;
-const PORT = 2283;
+const UTEN_SKJOLD = 'Serveren er ikke koblet til Skjold. Bruk lokal server.';
+const INGEN_TJENESTE = 'Fant ingen Skjold Bilder på Skjold-kontoen din. Skriv adressen til serveren selv.';
 
-/** Svarer Skjold Bilder på adressen? (/api/health med server_id; brukes av søket på hjemmenettet.) */
-async function prov(url: string, ms: number) {
-  const u = normalizeUrl(url);
-  const j = await hentMedFrist<{ ok?: boolean; version?: string; server_id?: string | null }>(`${u}/api/health`, ms);
-  return j && j.ok !== false && 'server_id' in j ? { url: u, versjon: j.version } : null;
-}
-
-async function egenIp(): Promise<string | null> {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const Network = require('expo-network') as typeof import('expo-network');
-  return Network.getIpAddressAsync();
-}
+/** Viser koden fra Skjold OS. Koden skrives inn der, og er gyldig i tre minutter. */
+const visKode = (kode: string, adresse: string) => new Promise<boolean>((resolve) => {
+  Alert.alert('Koden din er ' + kode, 'Skriv inn koden på ' + adresse + ' og gå tilbake til appen. Den er gyldig i tre minutter.', [
+    { text: 'Avbryt', style: 'cancel', onPress: () => resolve(false) },
+    { text: 'Åpne Skjold OS', onPress: () => resolve(true) },
+  ], { cancelable: false });
+});
 
 /**
- * Oppsett og innlogging i radar-stilen (som de andre Skjold-appene):
- *  1. «Finn serveren din»: lokal adresse (hjemme) og ekstern adresse (ute), og søk på hjemmenettet.
- *     Den eksterne blir serveradressen. Hjemme bytter appen selv til den lokale (src/lokal.ts).
- *  2. «Logg inn»: serverbrikken, «Logg inn med Skjold» først, så e-post og passord.
- * Sier serveren at den ikke har noen administrator ennå (needsAdmin), lages den første her.
- * «Logg inn med Skjold» på «Finn serveren din»: Skjold Cloud finner serveren på kontoen (src/finnTjeneste.ts), og
- * appen går rett videre til Skjold-innloggingen.
+ * Innloggingen etter Studio (Skjold-OS/Studio/Innlogging.html) og kontrakten (INNLOGGING.md):
+ *  - Velkomsten (bare i appen) ligger foran. Uten lagret Skjold-domene kommer domenefeltet først.
+ *  - «Finn din Skjold Cloud» (F5): feltet for Skjold-domenet. Domenet lagres én gang og deles mellom Skjold-appene.
+ *    Herfra går du også til «Bruk lokal server».
+ *  - «Velg innlogging»: Logg inn med Skjold, Opprett konto, Glemt passordet? og Finn eller bytt server.
+ *  - «Hvordan vil du logge inn?»: godkjenning i Skjold OS med kode (paring), passnøkkel, QR-kode eller passord og
+ *    kode. Alt går mot Skjold-domenet.
+ *  - «Bruk lokal server»: alt som gjelder Skjold Bilder-serveren uten Skjold-konto. Lokal adresse (hjemme) og
+ *    ekstern adresse (ute), søk på hjemmenettet, e-post og passord. Den eksterne blir serveradressen. Hjemme
+ *    bytter appen selv til den lokale (src/lokal.ts). Herfra går du også til tofaktor, «Glemt passordet?» og
+ *    «Lag administratoren» (når serveren er ny, needsAdmin).
  */
-export default function Login() {
-  const web = Platform.OS === 'web';
-  const [url, setUrl] = useState(api.serverUrl || api.defaultUrl());
-  const [step, setStep] = useState<Step>(url ? 'checking' : 'server');
-  const [local, setLocal] = useState(url && erLokalUrl(url) ? url : '');
-  const [external, setExternal] = useState(url && !erLokalUrl(url) ? url : '');
-  const [version, setVersion] = useState<string | undefined>();
-  const [skjold, setSkjold] = useState(true);
-  const [glemt, setGlemt] = useState(false);
+export default function StudioRoute() {
+  const [side, velg] = useState<Steg | null>(null);
+  const params = useLocalSearchParams();
+  const web = innlogging.web;
+  // Les det delte lageret tidlig, så valget er klart når brukeren går videre fra velkomsten.
+  useEffect(() => { void innlogging.domene(); }, []);
+  if (web || side || params.metode || params.server || params.skjold === '1') {
+    return <StandaloneLogin start={side ?? undefined} tilVelkomst={web || !side ? undefined : () => velg(null)} />;
+  }
+  // Uten Skjold-domene: domenefeltet først. Med domene: innloggingsvalgene.
+  const videre = () => void innlogging.domene().then((d) => velg(d ? 'start' : 'sky'), () => velg('sky'));
+  return <FirstRun name="Bilder" done={() => router.replace('/')} login={videre} />;
+}
+
+function StandaloneLogin({ start, tilVelkomst }: { start?: Steg; tilVelkomst?: () => void }) {
+  const web = innlogging.web;
+  const [url, setUrl] = useState(innlogging.kjentAdresse());
+  const [step, setStep] = useState<Steg>(start ?? (web && url ? 'checking' : 'start'));
+  // Serveren på `url` har svart, så vi vet om den har Skjold-innlogging og e-post for glemt passord.
+  const [kjent, setKjent] = useState<Server | null>(null);
+  const [local, setLocal] = useState(url && innlogging.erLokal(url) ? url : '');
+  const [external, setExternal] = useState(url && !innlogging.erLokal(url) ? url : '');
+  // Skjold-domenet: det lagrede, og det som står i feltet.
+  const [lagret, setLagret] = useState<string | null>(null);
+  const [domene, setDomene] = useState('');
+  useEffect(() => {
+    void innlogging.domene().then((d) => {
+      setLagret(d);
+      if (d) setDomene((cur) => cur || d);
+      // Appen åpnet rett på innloggingen (f.eks. etter utlogging) uten domene: domenefeltet først.
+      else if (!web && !start) setStep((s) => (s === 'start' ? 'sky' : s));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
-  // Tofaktor: trinn to, koden fra autentiseringsappen (eller en reservekode).
-  const [kodeSteg, setKodeSteg] = useState(false);
+  // Tofaktor: koden fra autentiseringsappen (eller en reservekode).
   const [kode, setKode] = useState('');
+  // «Glemt passordet?»: e-posten lenken sendes til.
+  const [hvem, setHvem] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [finner, setFinner] = useState(false);
+  // «Finn server automatisk» på «Bruk lokal server».
+  const [sok, setSok] = useState(false);
+  const paring = useRef<AbortController | null>(null);
+  // Venter på godkjenning i Skjold OS.
+  const [venter, setVenter] = useState(false);
+  useEffect(() => () => paring.current?.abort(), []);
 
   // Den lokale adressen fra forrige oppsett.
-  useEffect(() => { if (!web) void manuellLokal().then((m) => { if (m) setLocal((cur) => cur || m); }); }, [web]);
+  useEffect(() => { void innlogging.husketLokal().then((m) => { if (m) setLocal((cur) => cur || m); }); }, []);
 
-  // Søk etter Skjold Bilder på hjemmenettet mens du står på «Finn serveren din».
-  const { soker, funnet } = useServerSok(step === 'server', { port: PORT, navn: ['skjold-bilder.local', 'bilder.local', 'skjold.local'], prov, egenIp },
-    (f) => setLocal((cur) => cur || f.url));
+  // Søk etter Skjold Bilder på hjemmenettet.
+  const { soker, funnet } = useServerSok(step === 'lokal' && sok, innlogging.sok, (f) => setLocal((cur) => cur || f.url));
 
-  const check = async (u: string, medSkjold = false) => {
+  /** Spør serveren hvem den er. Kaster hvis den ikke svarer. */
+  const sjekk = async (u: string) => {
+    const s = await innlogging.server(u);
+    setUrl(s.base);
+    setKjent(s);
+    return s;
+  };
+
+  const gjor = async (f: () => Promise<void>) => {
     setError('');
     setBusy(true);
-    let videre = false;
+    try { await f(); } catch (e) { setError(feilTekst(e)); } finally { setBusy(false); }
+  };
+
+  // Web-appen kommer fra serveren selv: sjekk den med en gang.
+  useEffect(() => {
+    if (step === 'checking') void sjekk(url).then((s) => setStep(s.needsAdmin ? 'setup' : 'start'), (e) => { setError(feilTekst(e)); setStep('lokal'); });
+    else if (url) void sjekk(url).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** Hvor skjermen går etter et kall til innloggingslaget. Innlogget: appen bytter side selv. Avbrutt: ingenting. */
+  const etter = (u: Utfall) => {
+    if (u.type === 'trenger_kode') { setKode(''); setStep('kode'); }
+    else if (u.type === 'trenger_domene') setStep('sky');
+    else if (u.type === 'oppsett') { setUrl(u.server.base); setKjent(u.server); setStep('setup'); }
+    else if (u.type === 'uten_skjold') { setUrl(u.server.base); setKjent(u.server); setExternal(u.server.base); setStep('lokal'); setError(UTEN_SKJOLD); }
+    else if (u.type === 'ingen_tjeneste') setError(INGEN_TJENESTE);
+  };
+
+  /** Passnøkkel, QR-kode, passord og kode, eller glemt passord, hos Skjold. */
+  const medSkjold = (metode: Metode = '') => gjor(async () => { etter(await innlogging.medSkjold(metode, kjent)); });
+
+  /** «Godkjenn i Skjold OS»: par appen med en kode du godkjenner på Skjold-domenet. */
+  const par = async () => {
+    setError('');
+    if (paring.current) return;
+    const kontroll = new AbortController();
+    paring.current = kontroll;
+    setBusy(true);
+    setVenter(true);
     try {
-      const base = normalizeUrl(u);
-      const h = await api.health(base);
-      setVersion(h.version);
-      const st = await api.setupStatus(base).catch(() => ({ needsAdmin: false, skjold: true, passkey: false }));
-      setSkjold(st.skjold);
-      setGlemt(await glemtTilgjengelig(base));
-      setUrl(base);
-      setStep(st.needsAdmin ? 'setup' : 'login');
-      videre = medSkjold && st.skjold && !st.needsAdmin;
+      const u = await innlogging.par(kontroll.signal, visKode);
+      if (u.type === 'innlogget') router.replace('/');
+      else etter(u);
     } catch (e) {
-      setError((e as Error).message);
-      setStep('server');
+      if (!kontroll.signal.aborted) setError(feilTekst(e));
     } finally {
-      setBusy(false);
-    }
-    // Fra «Logg inn med Skjold» uten adresse: økten hos Skjold Cloud finnes alt, så dette steget går av seg selv.
-    if (videre) await withSkjold(true);
-  };
-
-  // «Logg inn med Skjold» uten adresse: spør Skjold Cloud hvilken Skjold Bilder kontoen har. Adressen fra Cloud er
-  // den eksterne (ute); den lokale kan du fortsatt skrive inn.
-  const finn = async (metode?: string) => {
-    setError('');
-    setFinner(true);
-    try {
-      const svar = await finnMedSkjold('bilder', metode);
-      if (svar.type === 'innlogget') return;
-      if (svar.type === 'server') {
-        setExternal(svar.server);
-        await check(svar.server, true);
-      } else if (svar.type === 'ingen') {
-        setError(ingenMelding('Skjold Bilder'));
-      } else if (svar.type === 'feil') {
-        setError(svar.melding);
-      }
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setFinner(false);
+      if (paring.current === kontroll) { paring.current = null; setBusy(false); setVenter(false); }
     }
   };
+  const avbrytParing = () => { paring.current?.abort(); paring.current = null; setBusy(false); setVenter(false); };
 
-  useEffect(() => { if (step === 'checking') void check(url); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  /** «Finn din Skjold Cloud»: lagre Skjold-domenet og gå til innloggingsvalgene. */
+  const settDomene = () => gjor(async () => {
+    const d = await innlogging.settDomene(domene);
+    setLagret(d);
+    setDomene(d);
+    setStep('start');
+  });
 
-  // Telefon og nettbrett: den eksterne adressen er serveradressen (virker overalt). Svarer den ikke (f.eks. uten
-  // internett hjemme), logger du inn via den lokale. Den lokale lagres og brukes hjemme.
-  const fortsett = async () => {
-    if (web) { void check(url); return; }
-    setError('');
-    if (!local.trim() && !external.trim()) { setError('Skriv inn en adresse.'); return; }
-    setBusy(true);
-    await settManuellLokal(local.trim() ? normalizeUrl(local) : '');
-    let base = external.trim() || local.trim();
-    if (external.trim() && local.trim()) {
-      const ute = await api.health(normalizeUrl(external)).catch(() => null);
-      if (!ute) base = local.trim();
-    }
-    setBusy(false);
-    void check(base);
-  };
+  /** «Logg inn med Skjold på denne serveren» på «Bruk lokal server». */
+  const medServer = () => gjor(async () => { etter(await innlogging.medServer('', await sjekk(await adresse()))); });
 
-  const login = async () => {
-    setError('');
-    setBusy(true);
-    try {
-      await api.login(url, email, password, kodeSteg ? kode : undefined);
-    } catch (e) {
-      if (trengerKode(e) && !kodeSteg) { setKodeSteg(true); setKode(''); } else setError((e as Error).message);
-    } finally { setBusy(false); }
-  };
+  /** Adressen fra «Bruk lokal server». */
+  const adresse = () => (web ? innlogging.lokalAdresse({ lokal: '', ekstern: url }) : innlogging.lokalAdresse({ lokal: local, ekstern: external }));
 
-  const withSkjold = async (medPasskey = false, metode = '') => {
-    setError('');
-    setBusy(true);
-    try { await loginWithSkjold(url, medPasskey, metode); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
-  };
+  const kobleTil = () => gjor(async () => {
+    const s = await sjekk(await adresse());
+    if (s.needsAdmin) { setStep('setup'); return; }
+    if (!email.trim() || !password) { setError('Skriv e-post og passord.'); return; }
+    etter(await innlogging.loggInnLokalt(s.base, email, password));
+  });
 
-  const setup = async () => {
-    setError('');
+  const tilGlemt = () => gjor(async () => {
+    const s = await sjekk(await adresse());
+    if (!s.glemt) { setError('Serveren kan ikke sende e-post. Spør administratoren av serveren.'); return; }
+    setHvem(email);
+    setStep('glemt');
+  });
+
+  const setup = () => gjor(async () => {
     if (password.length < 8) { setError('Passordet må ha minst 8 tegn.'); return; }
     if (password !== password2) { setError('Passordene er ikke like.'); return; }
-    setBusy(true);
-    try { await api.createAdmin(url, { email: email.trim(), name: name.trim(), password }); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
-  };
+    etter(await innlogging.lagAdmin(url, { epost: email, navn: name, passord: password }));
+  });
 
-  const toServer = () => { setError(''); setStep('server'); };
-  const chip = <RServerBrikke adresse={url} versjon={version} onBytt={toServer} aksent={AKSENT} />;
+  const til = (s: Steg) => () => { avbrytParing(); setError(''); setStep(s); };
+  const chip = <SServer adresse={url} versjon={kjent?.versjon} onBytt={til('lokal')} />;
+  const harAdresse = web ? !!url.trim() : !!(local.trim() || external.trim());
 
+  let tittel = '';
+  let tekst: string | undefined;
+  let medalje: SIkonNavn | undefined;
+  let tilbake: (() => void) | undefined;
   let panel: React.ReactNode;
+
   if (step === 'checking') {
-    panel = <RLaster tekst="Kobler til serveren …" />;
-  } else if (step === 'server') {
-    panel = web ? (
-      <View style={{ gap: 12 }}>
-        <RTittel tittel="Finn serveren din" undertittel="Adressen til Skjold Bilder-serveren." />
-        <RFelt aksent={AKSENT} ikon="globe" value={url} onChangeText={(v) => { setUrl(v); setError(''); }} feil={!!error} placeholder="bilder.eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="next" onSubmitEditing={() => void check(url)} autoFocus={!url} accessibilityLabel="Serveradresse" />
-        <RFeil melding={error} />
-        <RKnapp aksent={AKSENT} tittel="Fortsett" onPress={() => void check(url)} opptatt={busy} deaktivert={!url.trim()} />
-      </View>
-    ) : (
-      <View style={{ gap: 12 }}>
-        <RTittel tittel="Finn serveren din" undertittel="Hjemme bruker appen den lokale adressen, ute den eksterne. Den bytter selv." />
-        <RKnapp aksent={AKSENT} variant="skjold" tittel="Logg inn med Skjold" onPress={() => void finn()} opptatt={finner} deaktivert={busy} hint="Skjold finner serveren din. Er den ikke koblet til Skjold, skriv adressen under." />
-        <FjordValg velg={m => void finn(m)} opptatt={busy || finner} />
-        <REller tekst="eller skriv adressen" />
-        <RSok soker={soker} funnet={funnet} valgt={normalizeUrl(local)} onVelg={(u) => { setLocal(u); setError(''); }} aksent={AKSENT} />
-        <REtikett>Lokal adresse (hjemme)</REtikett>
-        <RFelt aksent={AKSENT} ikon="home" value={local} onChangeText={(v) => { setLocal(v); setError(''); }} feil={!!error} placeholder={`192.168.1.20:${PORT}`} autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="next" accessibilityLabel="Lokal adresse (hjemme)" />
-        <REtikett>Ekstern adresse (ute)</REtikett>
-        <RFelt aksent={AKSENT} ikon="globe" value={external} onChangeText={(v) => { setExternal(v); setError(''); }} feil={!!error} placeholder="bilder.eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="go" onSubmitEditing={() => void fortsett()} accessibilityLabel="Ekstern adresse (ute)" />
-        <RFeil melding={error} />
-        <RKnapp aksent={AKSENT} tittel="Fortsett" onPress={() => void fortsett()} opptatt={busy} deaktivert={!local.trim() && !external.trim()} />
-      </View>
-    );
-  } else if (step === 'setup') {
+    tittel = 'Et øyeblikk';
+    panel = <SLaster tekst="Kobler til serveren …" />;
+  } else if (step === 'start') {
+    tittel = 'Velg innlogging';
+    tekst = 'Velg hvordan du vil koble til Skjold Bilder.';
+    tilbake = tilVelkomst;
     panel = (
-      <View style={{ gap: 12 }}>
-        <View>
-          <RTittel tittel="Lag administratoren" undertittel="Serveren er ny. Den første brukeren blir administrator og kan legge til biblioteker, hente fra Immich og koble til Skjold Cloud." />
-          {chip}
-        </View>
-        <RFelt aksent={AKSENT} ikon="person" value={name} onChangeText={setName} placeholder="Ditt navn" autoComplete="name" textContentType="name" accessibilityLabel="Navn" />
-        <RFelt aksent={AKSENT} ikon="mail" value={email} onChangeText={setEmail} placeholder="deg@eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="username" accessibilityLabel="E-post" />
-        <RFelt aksent={AKSENT} ikon="lock" passord value={password} onChangeText={setPassword} placeholder="Passord (minst 8 tegn)" autoComplete="new-password" textContentType="newPassword" accessibilityLabel="Passord" />
-        <RFelt aksent={AKSENT} ikon="lock" passord value={password2} onChangeText={setPassword2} placeholder="Gjenta passordet" onSubmitEditing={setup} autoComplete="new-password" textContentType="newPassword" accessibilityLabel="Gjenta passordet" />
-        <RFeil melding={error} />
-        <RKnapp aksent={AKSENT} tittel="Lag administrator og logg inn" onPress={() => void setup()} opptatt={busy} deaktivert={!email.trim() || !name.trim() || !password} />
-      </View>
+      <>
+        <SKnapp variant="valg" tittel="Logg inn med Skjold" onPress={til('metoder')} hint={lagret ? 'Hos ' + lagret : undefined} />
+        {TILBYR.opprettKonto ? <SKnapp variant="valg" tittel="Opprett konto" onPress={() => void gjor(async () => { etter(await innlogging.opprettKonto()); })} hint="Ber servereieren om en konto hos Skjold" /> : null}
+        {TILBYR.glemt || web ? <SKnapp variant="valg" tittel="Glemt passordet?" onPress={() => void medSkjold('reset')} deaktivert={busy} hint="Lager nytt passord hos Skjold" /> : null}
+        <SFeil melding={error} />
+        <SKnapp variant="tekst" tittel="Finn eller bytt server" onPress={til('sky')} hint={lagret ? 'Skjold-domenet er ' + lagret : 'Skriv Skjold-domenet ditt'} />
+        {/* Demo: bare på første skjerm. Web har ingen velkomst, så der står inngangen her som før. */}
+        {web ? <SKnapp variant="tekst" tittel="Prøv demo uten konto" hint="Åpner appen med eksempeldata uten server" onPress={innlogging.demo} /> : null}
+      </>
     );
-  } else {
+  } else if (step === 'metoder') {
+    tittel = 'Hvordan vil du logge inn?';
+    tekst = web ? (kjent?.skjold ? kortAdresse(url) : undefined) : lagret ?? undefined;
+    tilbake = til('start');
     panel = (
-      <View style={{ gap: 12 }}>
-        <View>
-          <RTittel tittel="Logg inn" />
-          {chip}
-        </View>
-        {kodeSteg ? (
-          <>
-            <RT size={14} color={colors.dim} style={{ lineHeight: 20 }}>{`Tofaktor er på for ${email.trim()}. Skriv koden fra autentiseringsappen, eller en reservekode.`}</RT>
-            <RFelt aksent={AKSENT} ikon="lock" value={kode} onChangeText={setKode} feil={!!error} placeholder="123456" autoCapitalize="none" autoCorrect={false} keyboardType={Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'default'} autoComplete="one-time-code" textContentType="oneTimeCode" returnKeyType="go" onSubmitEditing={() => void login()} accessibilityLabel="Kode" />
-            <RFeil melding={error} />
-            <RKnapp aksent={AKSENT} tittel="Logg inn" onPress={() => void login()} opptatt={busy} deaktivert={!kode.trim()} />
-            <RKnapp aksent={AKSENT} variant="sekundaer" tittel="Tilbake" onPress={() => { setKodeSteg(false); setKode(''); setError(''); }} />
-          </>
+      <>
+        {/* Paring finnes hos Skjold OS i dag. Web kan ikke pare. */}
+        {web || !TILBYR.paring ? null : <SKnapp variant="valg" ikon="check" tittel={venter ? 'Venter på godkjenning …' : 'Godkjenn i Skjold OS'} onPress={() => void par()} deaktivert={busy} hint="Du får en kode som du skriver inn i Skjold OS" />}
+        {venter ? <SKnapp variant="tekst" tittel="Avbryt" onPress={avbrytParing} /> : null}
+        {TILBYR.passnokkel || web ? <SKnapp variant="valg" ikon="passkey" tittel="Bruk passnøkkel" onPress={() => void medSkjold()} deaktivert={busy} hint="Med Skjold-passnøkkelen din" /> : null}
+        {TILBYR.qr || web ? <SKnapp variant="valg" ikon="qr" tittel="Skann QR-kode" onPress={() => void medSkjold('qr')} deaktivert={busy} /> : null}
+        <SFeil melding={error} />
+        {busy && !venter ? <SLaster tekst="Venter på Skjold …" /> : null}
+        {TILBYR.passord || web ? <SKnapp variant="tekst" tittel="Bruk passord og kode" onPress={() => void medSkjold('passord')} deaktivert={busy} /> : null}
+      </>
+    );
+  } else if (step === 'sky') {
+    tittel = 'Finn din Skjold Cloud';
+    tekst = 'Skriv domenet du fikk av servereieren, som eksempel.no. Du skriver det bare én gang.';
+    // Uten domene er dette første skjerm etter velkomsten.
+    tilbake = lagret || web ? til('start') : tilVelkomst;
+    panel = (
+      <>
+        <SFelt etikett="Skjold-domene" foran="https://" value={domene} onChangeText={(v) => { setDomene(v); setError(''); }} feil={!!error} placeholder="eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="go" onSubmitEditing={() => void settDomene()} editable={!busy} maxLength={160} />
+        <SFeil melding={error} />
+        <SKnapp tittel="Fortsett" onPress={() => void settDomene()} opptatt={busy} deaktivert={!domene.trim()} />
+        <SKnapp variant="tekst" tittel="Bruk lokal server" onPress={til('lokal')} />
+      </>
+    );
+  } else if (step === 'lokal') {
+    tittel = 'Bruk lokal server';
+    tekst = 'Koble rett til Bilder-serveren din, uten Skjold-konto.';
+    tilbake = til('sky');
+    panel = (
+      <>
+        {web ? (
+          <SFelt etikett="Serveradresse" value={url} onChangeText={(v) => { setUrl(v); setKjent(null); setError(''); }} placeholder="bilder.eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="next" />
         ) : (
           <>
-            {skjold ? (
-              <>
-                {/* Én hovedknapp: den ber alltid om den universelle Skjold-passkeyen (login_hint=passkey). Er du alt logget */}
-                {/* inn hos Skjold Cloud, kommer du rett inn; ellers spør Skjold Cloud om passkeyen (og viser de andre valgene). */}
-            <>
-                <RKnapp aksent={AKSENT} variant="skjold" tittel="Logg inn med Skjold" onPress={() => void withSkjold()} opptatt={busy} hint="Med Skjold-passkeyen din, eller rett inn hvis du alt er logget inn hos Skjold" />
-            <FjordValg velg={m => void withSkjold(m === 'passkey', m)} opptatt={busy} />
-            </>
-                <REller tekst="eller med e-post og passord" />
-              </>
-            ) : null}
-            <RFelt aksent={AKSENT} ikon="mail" value={email} onChangeText={setEmail} feil={!!error} placeholder="deg@eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="username" returnKeyType="next" accessibilityLabel="E-post" />
-            <RFelt aksent={AKSENT} ikon="lock" passord value={password} onChangeText={setPassword} feil={!!error} placeholder="Passord" autoComplete="password" textContentType="password" returnKeyType="go" onSubmitEditing={() => void login()} accessibilityLabel="Passord" />
-            <RFeil melding={error} />
-            <RKnapp aksent={AKSENT} tittel="Logg inn" onPress={() => void login()} opptatt={busy} deaktivert={!email.trim() || !password} />
+            {sok ? <SSok soker={soker} funnet={funnet} valgt={innlogging.normaliser(local)} onVelg={(u) => { setLocal(u); setError(''); }} /> : null}
+            <SFelt etikett="Lokal adresse (hjemme)" value={local} onChangeText={(v) => { setLocal(v); setError(''); }} placeholder={`192.168.1.20:${innlogging.sok.port}`} autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="next" />
+            <SFelt etikett="Ekstern adresse (ute)" value={external} onChangeText={(v) => { setExternal(v); setError(''); }} placeholder="bilder.eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="next" />
           </>
         )}
-        <GlemtPassord url={url} tilgjengelig={glemt} start={email} />
-      </View>
+        <SFelt etikett="E-post" value={email} onChangeText={setEmail} placeholder="deg@eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="username" returnKeyType="next" />
+        <SFelt etikett="Passord" passord value={password} onChangeText={setPassword} placeholder="Passord" autoComplete="password" textContentType="password" returnKeyType="go" onSubmitEditing={() => void kobleTil()} />
+        <SFeil melding={error} />
+        <SKnapp tittel="Koble til" onPress={() => void kobleTil()} opptatt={busy} deaktivert={!harAdresse} hint="Er serveren ny, lager du administratoren på neste side" />
+        {!web && !sok ? <SKnapp variant="tekst" tittel="Finn server automatisk" onPress={() => setSok(true)} hint="Søker etter Skjold Bilder på hjemmenettet" /> : null}
+        <SKnapp variant="tekst" tittel="Glemt passordet?" onPress={() => void tilGlemt()} deaktivert={busy || !harAdresse} />
+        {/* Passnøkkel, QR-kode og passord hos Skjold når serveren selv er koblet til Skjold. */}
+        <SKnapp variant="tekst" tittel="Logg inn med Skjold på denne serveren" onPress={() => void medServer()} deaktivert={busy || !harAdresse} hint="Passnøkkel, QR-kode eller passord, hvis serveren er koblet til Skjold" />
+      </>
+    );
+  } else if (step === 'setup') {
+    tittel = 'Lag administratoren';
+    tekst = 'Serveren er ny. Den første brukeren blir administrator og kan legge til biblioteker, hente fra Immich og koble til Skjold Cloud.';
+    medalje = 'person';
+    tilbake = til('lokal');
+    panel = (
+      <>
+        {chip}
+        <SFelt etikett="Navn" value={name} onChangeText={setName} placeholder="Ditt navn" autoComplete="name" textContentType="name" returnKeyType="next" />
+        <SFelt etikett="E-post" value={email} onChangeText={setEmail} placeholder="deg@eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="username" returnKeyType="next" />
+        <SFelt etikett="Passord" passord value={password} onChangeText={setPassword} placeholder="Minst 8 tegn" autoComplete="new-password" textContentType="newPassword" returnKeyType="next" />
+        <SFelt etikett="Gjenta passordet" passord value={password2} onChangeText={setPassword2} placeholder="Samme en gang til" onSubmitEditing={() => void setup()} autoComplete="new-password" textContentType="newPassword" returnKeyType="go" />
+        <SFeil melding={error} />
+        <SKnapp tittel="Lag administrator og logg inn" onPress={() => void setup()} opptatt={busy} deaktivert={!email.trim() || !name.trim() || !password} />
+      </>
+    );
+  } else if (step === 'glemt') {
+    tittel = 'Glemt passordet?';
+    tekst = 'Skriv e-postadressen din. Vi sender en lenke for å lage nytt passord.';
+    medalje = 'mail';
+    tilbake = til('lokal');
+    const send = () => gjor(async () => { await innlogging.sendGlemt(url, hvem); setStep('sendt'); });
+    panel = (
+      <>
+        <SFelt etikett="E-postadresse" value={hvem} onChangeText={(v) => { setHvem(v); setError(''); }} feil={!!error} placeholder="deg@eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="username" returnKeyType="send" onSubmitEditing={() => void send()} autoFocus />
+        <SFeil melding={error} />
+        <SKnapp tittel="Fortsett" onPress={() => void send()} opptatt={busy} deaktivert={!hvem.trim()} />
+        <SKnapp variant="tekst" tittel="Bruk en annen metode" onPress={til('start')} />
+      </>
+    );
+  } else if (step === 'sendt') {
+    tittel = 'Sjekk e-posten din';
+    tekst = 'Vi har sendt en e-post hvis kontoen finnes. Lenken virker i 30 minutter. Finner du den ikke, se i søppelposten eller spør administratoren av serveren.';
+    medalje = 'check';
+    panel = <SKnapp tittel="Til innlogging" onPress={til('lokal')} />;
+  } else {
+    tittel = 'Skriv koden';
+    tekst = `Tofaktor er på for ${email.trim()}. Skriv koden fra autentiseringsappen, eller en reservekode.`;
+    medalje = 'lock';
+    tilbake = () => { setKode(''); til('lokal')(); };
+    const bekreft = () => gjor(async () => { etter(await innlogging.loggInnLokalt(url, email, password, kode)); });
+    panel = (
+      <>
+        <SFelt etikett="Kode" kode value={kode} onChangeText={(v) => { setKode(v); setError(''); }} feil={!!error} placeholder="123456" autoCapitalize="none" autoCorrect={false} keyboardType={innlogging.ios ? 'numbers-and-punctuation' : 'default'} autoComplete="one-time-code" textContentType="oneTimeCode" returnKeyType="go" onSubmitEditing={() => void bekreft()} autoFocus />
+        <SFeil melding={error} />
+        <SKnapp tittel="Logg inn" onPress={() => void bekreft()} opptatt={busy} deaktivert={!kode.trim()} />
+      </>
     );
   }
 
-  // Tilbake fra innloggingen går til «Finn serveren din» (bare når det finnes noe å bytte til).
-  const tilbake = step === 'login' || step === 'setup' ? (web && api.defaultUrl() ? undefined : toServer) : undefined;
-  return <RadarSkjerm aksent={AKSENT} tilbake={tilbake}><View>{panel}{(step === 'login' || step === 'server') && <><DemoMeny /><DomeneKnapp /></>}</View></RadarSkjerm>;
+  return (
+    <InnloggingSkjerm tilbake={tilbake} trinn={trinn(step)} medalje={medalje} tittel={tittel} tekst={tekst}>
+      {panel}
+    </InnloggingSkjerm>
+  );
 }

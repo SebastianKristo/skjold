@@ -20,7 +20,8 @@ export function skala(t: number) {
 
 export function blender(t: number, lag: number) {
   'worklet';
-  const start = [3, 1, 0, 2, 4][lag] * 90;
-  const x = fase(t, start, start + 445);
-  return { synlig: myk(fase(t, start, start + 145)), posisjon: 1 + (x - 1) ** 2 * (2.05 * x - 1) };
+  const start = 135 + [3, 1, 0, 2, 4][lag] * 45;
+  const x = fase(t, start, start + 360);
+  // Som Studio (Skjold-OS/Studio/Oppstart.html): bladet toner inn på en tredel av tiden og svinger litt forbi.
+  return { synlig: Math.min(1, x * 3), posisjon: 1 - (1 - x) ** 2 * (1 - 2.2 * x) };
 }

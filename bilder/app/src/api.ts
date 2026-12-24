@@ -157,6 +157,11 @@ class Api {
       : `${COOKIE}=; path=/; max-age=0`;
   }
 
+  async useSkjoldDevice(url: string, token: string, profile: unknown) {
+    if (!url.startsWith("https://") || !/^skm_[a-f0-9]{64}$/.test(token) || !profile || typeof profile !== "object") throw Error("Ugyldig enhetsøkt");
+    await this.saveSession(url, token, N.user(profile));
+  }
+
   private async saveSession(url: string, token: string, user: User | null) {
     this.serverUrl = url;
     this.token = token;

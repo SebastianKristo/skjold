@@ -7,8 +7,8 @@ export function galleri() {
     taken_at:new Date(Date.now()-i*86400000*12).toISOString(),width:1200,height:800,
     is_favorite:i===0||i===2,is_archived:false,is_trashed:false,description:navn
   }));
-  let neste=1;
-  const album=[{id:'a1',name:'Norgesferien',ids:['demo-0','demo-1','demo-2']}];
+  let neste=3;
+  const album=[{id:'a1',name:'Norgesferien',ids:['demo-0','demo-1','demo-2']},{id:'a2',name:'Årstider',ids:['demo-2','demo-4','demo-6']},{id:'a3',name:'På hytta',ids:['demo-0','demo-3','demo-5']}];
   function kall(sti:string, metode:string, q:Record<string,unknown>, b:Record<string,unknown>) {
     const [, , type, id, handling] = sti.split('/');
     const ids = Array.isArray(b.ids) ? b.ids : [];

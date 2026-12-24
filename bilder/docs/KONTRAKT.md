@@ -477,7 +477,7 @@ spesifikasjonen står i `docs/SKJOLD_POST.md` i repoet.
   logger ut alle øktene, nullstiller sperren og sender kvitteringen.
 - `POST /api/admin/users/:id/tilbakestill` (admin): «Send lenke for nytt passord».
 - Nøklene i `password_resets` (migrering 9): bare sha256, 30 minutter, én gang. Plassholder-e-post (`<sub>@skjold`) får ikke e-post.
-- Appen: «Glemt passordet?» under innloggingen (`src/components/GlemtPassord.tsx`), siden `app/tilbakestill.tsx`
+- Appen: «Glemt passordet?» under innloggingen (egen side i `app/login.tsx`), siden `app/tilbakestill.tsx`
   (web: `/tilbakestill?t=…`, appen: `skjoldbilder://tilbakestill?t=…`) og valget i Brukere.
 
 ## Del et album med e-post (gjester uten konto)
