@@ -197,7 +197,7 @@ export function Row({ p, update = false }: { p: Parcel; update?: boolean }) {
         )}
         {update && (
           <T size={12} color={muted}>
-            {history(p)[0][2]}
+            {history(p)[0]?.[2] ?? status(p)}
             {p.deliveryPhoto ? " · Leveringsbilde" : ""}
           </T>
         )}

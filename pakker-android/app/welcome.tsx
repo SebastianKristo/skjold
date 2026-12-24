@@ -1,15 +1,12 @@
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import Welcome from "../Welcome";
+import SkjoldEntry from "../SkjoldEntry";
+const leave = () => (router.canGoBack() ? router.back() : router.replace("/"));
 export default function Replay() {
   return (
     <>
       <StatusBar style="light" />
-      <Welcome
-        finish={() =>
-          router.canGoBack() ? router.back() : router.replace("/")
-        }
-      />
+      <SkjoldEntry local={leave} connected={leave} />
     </>
   );
 }

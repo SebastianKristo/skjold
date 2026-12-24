@@ -18,14 +18,14 @@ function Piece({
 }: LaunchMarkProps & { layer: (typeof layers)[number]; delay: number }) {
   const { x, y, angle, id } = layer;
   const motion = useAnimatedStyle(() => {
-    const t = reduced ? 1 : phase(time.get(), delay, delay + 445);
+    const t = reduced ? 1 : phase(time.get(), delay, delay + 420);
     // Damped return to the original path, ending with no residual displacement.
     const offset =
       t === 1
         ? 0
         : Math.exp(-6 * t) * (Math.cos(8 * t) + 0.75 * Math.sin(8 * t));
     return {
-      opacity: Math.min(1, t * 4),
+      opacity: Math.min(1, t * 3),
       transform: [
         { translateX: x * offset },
         { translateY: y * offset },
@@ -49,7 +49,7 @@ export default function ParcelLaunchMark(props: LaunchMarkProps) {
   return (
     <>
       {layers.map((layer, i) => (
-        <Piece key={layer.id} {...props} layer={layer} delay={i * 95} />
+        <Piece key={layer.id} {...props} layer={layer} delay={135 + i * 60} />
       ))}
     </>
   );

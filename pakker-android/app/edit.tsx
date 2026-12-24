@@ -5,7 +5,7 @@ import { record } from "../LocalHistory";
 import { applyPosten } from "../posten";
 import { Mail, ChevronRight } from "lucide-react-native";
 import React, { useState, useEffect, useRef } from "react";
-import { View, TextInput } from "react-native";
+import { Platform, View, TextInput } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { notificationAsync, NotificationFeedbackType } from "expo-haptics";
 import { Page, T, Tap } from "../ui";
@@ -15,7 +15,7 @@ import { Addresses, Parcel, demoShipment, demoNumber } from "../data";
 export default function Edit() {
   const { s, ink, muted, soft, bg, dark, accent, selectedFill, selectedInk } =
     useTheme();
-  const { items, set, request } = useStore(),
+  const { items, set, request, demo: demoMode } = useStore(),
     { id } = useLocalSearchParams<{ id: string }>(),
     p = items.find((x) => x.id === id);
   const [name, rename] = useState(p?.name || ""),
@@ -153,7 +153,7 @@ export default function Edit() {
         )}
         <View style={{ ...s.row, justifyContent: "space-between" }}>
           <T>Sporingsnummer</T>
-          {!p && (
+          {!p && (demoMode || Platform.OS === "web") && (
             <Tap
               label={demo ? "Bruk ekte nummer" : "Lag demonummer"}
               style={{ minHeight: 44, justifyContent: "center" }}

@@ -95,6 +95,7 @@ export const eta = (p: Parcel) =>
           ? "14.00–17.00"
           : date(p.day);
 export function history(p: Parcel) {
+  if(p.origin==="Skjold OS" && !p.posten) return [];
   if (p.posten) return p.posten.scans.map((s) => [s.title, s.place, s.time]);
   if (p.step != null)
     return journey

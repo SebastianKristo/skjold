@@ -1,8 +1,11 @@
+import { api as studio } from "./studioAccount";
+import { auth } from "./skjoldAuth";
+import { Alert, Button, Platform, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SkjoldLaunch } from "./SkjoldLaunch";
 import ParcelLaunchMark from "./ParcelLaunchMark";
 import { android } from "./androidLayout";
-import Start from "./Start";
-import Welcome from "./Welcome";
+import SkjoldEntry from "./SkjoldEntry";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { Stack, router } from "expo-router";
@@ -22,8 +25,19 @@ import { feedback } from "./feedback";
 import { readInbox, hydrate, announce, onAlert, register } from "./background";
 import { mergeScan, trackable } from "./updates";
 import { Text, AppState } from "react-native";
+// On a phone or tablet a new local profile starts empty. The sample packages
+// belong to the demo. The web preview keeps them.
+const start: Parcel[] = Platform.OS === "web" ? initial : [];
+// Apple's reviewers reach the demo from the first screen. Android has none.
+// A web preview can show the link with ?demo for testing.
+const demoEntry =
+  Platform.OS === "ios" ||
+  (Platform.OS === "web" &&
+    typeof location !== "undefined" &&
+    new URLSearchParams(location.search).has("demo"));
 const Store = createContext<{
   items: Parcel[];
+  demo: boolean;
   request: ReturnType<typeof useCarrierReader>["request"];
   refresh: (
     id: string,
@@ -52,16 +66,58 @@ function AppStack() {
     bold: Manrope_700Bold,
     extra: Manrope_800ExtraBold,
   });
-  const [items, set] = useState(initial),
+  const [items, set] = useState(start),
     [loaded, setLoaded] = useState(false),
     [failed, fail] = useState(false);
-  const [previewStart, showStart] = useState(
-    () =>
-      typeof location !== "undefined" &&
-      new URLSearchParams(location.search).has("start"),
-  );
   const [first, showWelcome] = useState(true);
+  const [demo, setDemo] = useState(false);
   const reduced = useReducedMotion();
+  const safe = useSafeAreaInsets();
+  const [cloud, setCloud] = useState(false);
+  const [sending, setSending] = useState(false);
+  const local = React.useRef<Parcel[] | null>(null);
+  useEffect(() => studio.subscribe(rows => {
+    if(rows){
+      if(!local.current)local.current=latest.current;
+      setCloud(true);
+      set(rows);
+      showWelcome(false);
+      setSync({});
+    }else{
+      set(local.current ?? start);
+      local.current=null;
+      setCloud(false);
+      setSync({});
+      router.replace("/");
+      // Signed out or access withdrawn: return to the Skjold sign-in.
+      auth.ended();
+      showWelcome(true);
+    }
+  }), []);
+  // After the listener above is in place, a stored sign-in can open the library.
+  useEffect(() => void auth.load(), []);
+  // The demo has its own sample packages, kept in memory only. Local packages
+  // are set aside untouched and come back when the demo is left.
+  const startDemo = () => {
+    if (!local.current) local.current = latest.current;
+    set(initial);
+    setDemo(true);
+    showWelcome(false);
+  };
+  const leaveDemo = () => {
+    set(local.current ?? start);
+    local.current = null;
+    setDemo(false);
+    router.replace("/");
+    showWelcome(true);
+  };
+  async function runCloud(task:()=>Promise<void>, success:string){
+    if(sending)return;
+    setSending(true);
+    try {await task(); Alert.alert(success);}
+    catch(error){Alert.alert("Skjold Pakker",error instanceof Error?error.message:"Prøv igjen.");}
+    finally {setSending(false);}
+  }
   useEffect(() => {
     Promise.all([
       AsyncStorage.getItem("parcel.v1"),
@@ -93,11 +149,11 @@ function AppStack() {
       .finally(() => setLoaded(true));
   }, []);
   useEffect(() => {
-    if (loaded && !failed)
+    if (loaded && !failed && !cloud && !demo)
       AsyncStorage.setItem("parcel.v1", JSON.stringify(items)).catch(() =>
         fail(true),
       );
-  }, [items, loaded, failed]);
+  }, [items, loaded, failed, cloud, demo]);
   useEffect(() => {
     if (!items.some((x) => x.nextScan && !x.archived)) return;
     const timer = setInterval(() => {
@@ -171,7 +227,7 @@ function AppStack() {
     });
   }, [ready, first]);
   useEffect(() => {
-    if (!loaded || first) return;
+    if (!loaded || first || cloud) return;
     let active = true;
     async function check() {
       const inbox = await readInbox(latest.current).catch(() => new Map());
@@ -201,7 +257,7 @@ function AppStack() {
       active = false;
       sub.remove();
     };
-  }, [loaded, first, refresh]);
+  }, [loaded, first, refresh, cloud]);
   return (
     <SkjoldLaunch
       name="Pakker"
@@ -214,26 +270,15 @@ function AppStack() {
     </SkjoldLaunch>
   );
   function content() {
-    if (previewStart)
-      return (
-        <>
-          <StatusBar style="light" />
-          <Start
-            finish={() => {
-              showStart(false);
-              showWelcome(false);
-            }}
-          />
-        </>
-      );
     if (first)
       return (
         <>
           <StatusBar style="light" />
-          <Welcome
-            finish={() => {
+          <SkjoldEntry
+            demo={demoEntry ? startDemo : undefined}
+            local={() => {
               showWelcome(false);
-              void AsyncStorage.setItem("parcel.welcome", "done").catch(() =>
+                      void AsyncStorage.setItem("parcel.welcome", "done").catch(() =>
                 fail(true),
               );
             }}
@@ -241,8 +286,30 @@ function AppStack() {
         </>
       );
     return (
-      <Store.Provider value={{ items, set, refresh, sync, request }}>
+      <Store.Provider value={{ items, demo, set, refresh, sync, request }}>
         <StatusBar style={dark ? "light" : "dark"} />
+        {cloud && <View style={{paddingTop:safe.top,backgroundColor:bg,flexDirection:"row",justifyContent:"space-evenly"}}>
+          <Button title="Hent" disabled={sending} onPress={()=>Alert.alert("Hent fra Skjold OS?", "Ulagrede endringer går tapt.",[{text:"Avbryt"},{text:"Hent",onPress:()=>void runCloud(studio.reload,"Oppdatert")}])}/>
+          <Button title="Lagre" disabled={sending} onPress={()=>Alert.alert("Lagre i Skjold OS?", "Sporingsnummer, transportør, navn, adresser og arkivstatus synkroniseres. Private lenker blir på enheten.",[{text:"Avbryt"},{text:"Lagre",onPress:()=>void runCloud(()=>studio.save(items),"Lagret i Skjold OS")}])}/>
+          <Button title="Koble fra" disabled={sending} onPress={()=>Alert.alert("Vis lokale pakker?", "Ulagrede endringer går tapt.",[{text:"Avbryt"},{text:"Koble fra",onPress:()=>void runCloud(()=>auth.logout(),"Koblet fra")}])}/>
+        </View>}
+        {demo && (
+          <View
+            style={{
+              paddingTop: safe.top,
+              backgroundColor: bg,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+            }}
+          >
+            <Text style={{ color: ink, fontFamily: "semi", fontSize: 14 }}>
+              Demo med eksempelpakker
+            </Text>
+            <Button title="Avslutt demo" onPress={leaveDemo} />
+          </View>
+        )}
         {failed && (
           <Text style={{ color: ink, paddingTop: 55 }}>
             Lagring er utilgjengelig. Endringer gjelder bare denne økten.
