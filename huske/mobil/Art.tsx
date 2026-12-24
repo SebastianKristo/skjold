@@ -17,6 +17,10 @@ const paths: Record<string, string> = {
   bag: 'M5 8h14l2 13H3Z M9 10V6a3 3 0 0 1 6 0v4',
   heart: 'M12 21C9 18 2 14 2 8a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 6-7 10-10 13Z',
   bell: 'M4 17h16l-2-4V9a6 6 0 0 0-12 0v4Z M10 20q2 3 4 0',
+  gear: 'M4 7h10 M18 7h2 M4 17h2 M10 17h10 M16 5v4 M8 15v4',
+  repeat: 'M4 10V8q0-2 2-2h12l-3-3 M20 14v2q0 2-2 2H6l3 3',
+  down: 'M5 9l7 7 7-7',
+  steps: 'M4 5v9q0 3 3 3h13 M16 13l4 4-4 4',
 }
 export function Icon({
   name,

@@ -21,6 +21,52 @@ export type Task = {
   flag: boolean
   alert: boolean
   example?: boolean
+  /** Deloppgaver og gjentakelse lagres på enheten. Huske-serveren kjenner dem ikke ennå. */
+  steps?: Step[]
+  repeat?: Repeat
+}
+export type Step = { id: string; title: string; done: boolean }
+export type Repeat = 'dag' | 'uke' | 'maned' | 'ar'
+export const gjentak: Record<Repeat, string> = { dag: 'Hver dag', uke: 'Hver uke', maned: 'Hver måned', ar: 'Hvert år' }
+
+/** Neste forekomst av en påminnelse som gjentas. Uten dato eller gjentakelse finnes ingen. */
+export function neste(t: Task, id: string): Task | null {
+  if (!t.repeat || !t.day) return null
+  const d = new Date(t.day + 'T12:00:00')
+  if (Number.isNaN(d.getTime())) return null
+  if (t.repeat === 'dag') d.setDate(d.getDate() + 1)
+  else if (t.repeat === 'uke') d.setDate(d.getDate() + 7)
+  else {
+    const dato = d.getDate()
+    d.setDate(1)
+    if (t.repeat === 'maned') d.setMonth(d.getMonth() + 1)
+    else d.setFullYear(d.getFullYear() + 1)
+    // 31. januar gjentas 28. eller 29. februar.
+    d.setDate(Math.min(dato, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()))
+  }
+  const day = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')
+  const { link: _, ...uten } = t
+  return { ...uten, id, day, done: false, example: false, steps: t.steps?.map((s) => ({ ...s, done: false })) }
+}
+
+/** Valgene i Innstillinger. De gjelder enheten og følger ikke kontoen. */
+export type Valg = {
+  utseende: 'system' | 'lys' | 'mork'
+  liste: string
+  fullforte: boolean
+  sortering: 'tid' | 'liste'
+  haptikk: boolean
+}
+export const standardValg: Valg = { utseende: 'system', liste: '', fullforte: true, sortering: 'tid', haptikk: true }
+export function tolkValg(x: unknown): Valg {
+  const v = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>
+  return {
+    utseende: v.utseende === 'lys' || v.utseende === 'mork' ? v.utseende : 'system',
+    liste: typeof v.liste === 'string' ? v.liste.slice(0, 80) : '',
+    fullforte: v.fullforte !== false,
+    sortering: v.sortering === 'liste' ? 'liste' : 'tid',
+    haptikk: v.haptikk !== false,
+  }
 }
 export type Habit = { id: string; title: string; start: string; dates: string[] }
 export type Data = {
