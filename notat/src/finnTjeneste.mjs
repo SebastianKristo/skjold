@@ -3,19 +3,21 @@
 // (kontor/app/src/finnTjeneste.ts).
 //
 // Kontrakten (Skjold Cloud):
-//   GET https://hjem.eksempel.no/finn-tjeneste?tjeneste=notat&redirect_uri=skjoldnotat://finn&state=<s>
+//   GET <Skjold Cloud><ruten i innloggingPlassholder.mjs>?tjeneste=notat&redirect_uri=skjoldnotat://finn&state=<s>
 // Cloud logger inn med passkey hvis det trengs, og lar brukeren velge hvis kontoen har flere servere. Så sender den
 // appen tilbake til skjoldnotat://finn?server=<adresse>&navn=<navn>&state=<s>, eller ?error=ingen|avbrutt&state=<s>.
 
 
 
 /** Adressen Cloud sender appen tilbake til: appens eget skjema med stien «finn». */
+import { CLOUD } from './innloggingPlassholder.mjs';
+
 export const finnRedirect = skjema => `${skjema}://finn`;
 
 /** Adressen appen åpner i innloggingsvinduet. */
 export function finnTjenesteUrl({ tjeneste = 'notat', redirectUri, state, metode, cloud }) {
   const q = { tjeneste, redirect_uri: redirectUri, state, ...(metode ? { login_hint: metode } : {}) };
-  return `${cloud.replace(/\/+$/, '')}/finn-tjeneste?${Object.entries(q).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')}`;
+  return `${cloud.replace(/\/+$/, '')}${CLOUD.finnTjeneste}?${Object.entries(q).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')}`;
 }
 
 function les(url) {

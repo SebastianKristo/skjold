@@ -1,6 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
+import { Inngang } from './Velkomst.jsx';
 import '@fontsource/sora/300.css';
 import '@fontsource/sora/400.css';
 import '@fontsource/sora/500.css';
@@ -18,4 +19,5 @@ if (new URLSearchParams(location.search).get('demo') === '1') {
   document.head.appendChild(vern);
 }
 
-createRoot(document.getElementById('root')).render(<App />);
+// Velkomsten og paringen er appens egen kode (Velkomst.jsx og paring.mjs). Appen starter når veien inn er valgt.
+createRoot(document.getElementById('root')).render(<Inngang><App /></Inngang>);

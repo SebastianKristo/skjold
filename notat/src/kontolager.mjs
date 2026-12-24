@@ -45,3 +45,12 @@ export function lagreLokalt(lager, nøkkel, data) {
 export function sammeØkt(lager, token) {
   return JSON.parse(lager.getItem(AUTH) || '{}').token === token;
 }
+
+// Nytt arbeidsområde når serveren ikke har noe lagret ennå (ny konto). Radene er en liste.
+export const tomtOmråde = () => ({ pages: {}, rows: [], recent: [], priv: [] });
+
+// Rader fra en eldre eller skadet kopi kan ha feil form. Da starter vi uten rader i stedet for å krasje.
+export const rader = d => Array.isArray(d?.rows) ? d.rows : [];
+// Har området minst én side? Uten sider har appen ingenting å vise. Da starter den med eksempelsidene,
+// på samme måte som for en helt ny konto.
+export const harSider = d => !!d && typeof d.pages === 'object' && d.pages !== null && Object.keys(d.pages).length > 0;

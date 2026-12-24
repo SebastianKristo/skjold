@@ -178,9 +178,10 @@ Vil du heller kjøre Ollama i Docker: `docker compose --profile ollama up -d` og
 
 Appen het tidligere **Marg**. Navnet brukerne ser er nå Skjold Notat, men disse interne navnene er beholdt med vilje, så oppdateringer virker for dem som allerede har appen eller serveren:
 
-- App-ID `no.kristo.marg` (iOS, Android, Mac), pakkenavnene `marg` og `marg-server`, og Mac-appens datamappe (`~/Library/Application Support/Marg`).
+- Pakkenavnene `marg` og `marg-server`, og Mac-appens datamappe (`~/Library/Application Support/Marg`).
 - Docker Compose-prosjektet `marg`, database og bruker `marg`, volumer, `/opt/marg` og `marg-update`.
 - Miljøvariablene `MARG_SECRET` og `MARG_DIR`, API-stier (blant annet `/api/mcp`), nøkkelprefikset `marg_`, webhook-headeren `X-Marg-Signature` og sikkerhetskopifilene `marg-*.marg-backup`.
+- App-ID-en er `no.kristo.skjold.notat` (iOS, Android, Mac) fra versjon 1.2.37. Før var den `no.kristo.marg`. En app installert med den gamle ID-en oppdateres ikke av den nye; den nye installeres ved siden av.
 - De interne appikon-navnene Ark, Krystall og Marg (bildene er ikonvariantene Mørk, Standard og Gull).
 
 App-ikonet er «E · Skjold-boksen» (valgt 11.12.2026): en hvit flis med en litt skjev hvit boks med tykk svart kant og svarte sider nede og til høyre (en kloss), med Skjold-merket inni. Tegningen ligger i `assets/brand/logoer.mjs` (felles med skjold-repoet) og i `src/brand.mjs`. Kilden ligger i `assets/brand/skjold-notat-ikon.svg` (med PNG i 96, 128, 512 og 1024 px), og varianten uten avrundede hjørner (iOS, Android, maskable) i `skjold-notat-ikon-flat.svg`. Variantene Standard, Mørk og Gull tegnes i `src/brand.mjs`, og alle app-ikonene, Capacitor-kildene (`assets/icon-*.png`, `assets/splash*.png`) og Electron-ikonet lages med `npm run icons` (trenger Playwright med Chromium). Android: hvit bakgrunn og klossen innenfor den trygge sonen. iOS: hel flis uten gjennomsiktighet. Skjold-merket (fem streker) brukes fortsatt på AI-knappen. Fontene Sora og IBM Plex Mono er bundlet lokalt via `@fontsource`. Fargene ligger som temavariabler i `src/styles.css`.

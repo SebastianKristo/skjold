@@ -1,10 +1,13 @@
-// Byggeklossene for oppsett og innlogging i «radar-stilen», felles for Skjold-appene (som Skjold Drive og Skjold Musikk
-// på Android, se drive/app/src/oppsett/radar.tsx i skjold-repoet): Skjold-merket i pulserende sirkler øverst,
-// stor tittel, felt med ikon foran, serverbrikke med adresse, versjon og «Bytt», og «Logg inn med Skjold» først.
-// Stilen ligger i onboarding.css. Alltid mørk: lilla glød mot svart.
-import React, { useId, useState } from 'react';
+// Byggeklossene for oppsett og innlogging etter Studio i Skjold OS (Innlogging.html og Velkomst.html):
+// omslag med notatboka øverst på telefon, scenen «Fra tanke til notat» ved siden av på bred skjerm, «Tilbake» som
+// pille, stor tittel, felt med etikett over, serverbrikke med adresse, versjon og «Bytt», og «Logg inn med Skjold»
+// først. Stilen ligger i onboarding.css og følger lyst og mørkt tema.
+import React, { useContext, useId, useState } from 'react';
 import './onboarding.css';
 import { DemoMeny } from './DemoMeny';
+import { InngangKontekst } from './inngang.js';
+import { demo as demoSted } from './innloggingApp.js';
+import { iconLayers } from './brand.mjs';
 
 // Linjeikoner (24×24) som bare brukes her
 const P = {
@@ -17,7 +20,9 @@ const P = {
   home: 'M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5',
   key: 'M14.5 4a5.5 5.5 0 1 1-4.9 8L3 18.5V21h3v-2h2v-2h2l1.6-1.6A5.5 5.5 0 0 1 14.5 4zM16 8h.01',
   hash: 'M9 3.5 7 20.5M17 3.5l-2 17M4 8.5h16.5M3.5 15.5H20',
-  back: 'M15 5l-7 7 7 7',
+  back: 'M20 12H4m7-7-7 7 7 7',
+  pencil: 'M4 20l1-5L16.5 3.5a2.1 2.1 0 0 1 3 3L8 18zM14.5 5.5l3 3',
+  plus: 'M12 5v14M5 12h14',
   info: 'M12 21.5a9.5 9.5 0 1 0 0-19 9.5 9.5 0 0 0 0 19zM12 7.5v6M12 16.5h.01',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   chevronDown: 'M6 9l6 6 6-6',
@@ -33,27 +38,57 @@ const BARS = [[0, 58.82, false], [36.76, 88.24, false], [73.53, 117.65, true], [
 export const BrandMark = ({ height = 28, color = '#F4F2F7', mid = '#D9A441' }) => <svg width={(height * 169.12) / 117.65} height={height} viewBox="0 0 169.12 117.65" aria-hidden="true" focusable="false">
   {BARS.map(([x, h, gold]) => <rect key={x} x={x} y={0} width={22.06} height={h} rx={11.03} fill={gold ? mid : color} />)}</svg>;
 
-// Radaren: Skjold-merket i sirkler som brer seg utover i en rolig løkke (CSS-animasjon i onboarding.css)
-export const Radar = ({ big }) => <div className={`onb-radar ${big ? 'onb-radar--big' : ''}`} aria-hidden="true">
-  <span className="onb-radar__fast" /><span className="onb-radar__fast onb-radar__fast--2" /><span className="onb-radar__fast onb-radar__fast--3" />
-  <span className="onb-radar__bolge" /><span className="onb-radar__bolge" /><span className="onb-radar__bolge" />
-  <span className="onb-radar__merke"><BrandMark height={big ? 26 : 20} /></span>
-</div>;
+// Appmerket til Skjold Notat: de samme sju lagene som i oppstarten (brand.mjs). Fargene settes i onboarding.css.
+const MERKE = iconLayers({ ink: 'var(--blekk)', face: 'var(--ark)', mid: 'var(--blekk)' }).join('');
+export const AppMerke = () => <svg viewBox="0 0 1024 1024" aria-hidden="true" focusable="false" dangerouslySetInnerHTML={{ __html: MERKE }} />;
 
-// Hele skjermen: bakgrunnen, tilbakeknappen oppe til venstre, radaren og innholdet under.
-// Skjermen ruller selv (fast over hele vinduet), så ingenting havner bak tastaturet. Radaren skjules mens du skriver
-// på telefon (onboarding.css), og feltet du skriver i rulles til midten (FieldRow).
+// Notatboka fra Studio (setupScene for Notater): arket, spiralen, linjene og blyanten.
+const Notatbok = () => <svg className="onb-bok" viewBox="0 0 320 110" aria-hidden="true" focusable="false">
+  <g transform="rotate(-8 160 55)">
+    <rect x="124" y="12" width="72" height="86" rx="6" fill="#fff" />
+    <rect x="134" y="24" width="32" height="6" rx="6" fill="#236054" />
+    {[[41, 52], [51, 52], [61, 52], [71, 34]].map(([y, w]) => <rect key={y} className="onb-bok__linje" x="134" y={y} width={w} height="3" rx="2" fill="#d1d5e1" />)}
+    {[24, 38, 52, 66, 80].map(y => <rect key={y} x="119" y={y} width="11" height="4" rx="6" fill="#24243a" />)}
+  </g>
+  <g className="onb-bok__blyant" fill="none" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M178 80l30-53" stroke="#ffdb79" strokeWidth="10" />
+    <path d="M178 80l-3 5" stroke="#24243a" strokeWidth="3" />
+  </g>
+</svg>;
+
+// Hele skjermen: omslaget (telefon) eller scenen (bred skjerm), appmerket, menyen og innholdet.
+// Lyst eller mørkt følger systemet (og appens egen innstilling under Utseende). Innloggingen har ingen egen temabryter.
+// Bakgrunnen går ut under statusfelt og hjemindikator. Skjermen ruller selv, så ingenting havner bak tastaturet.
+// På telefon legges omslaget bort mens du skriver, og feltet du skriver i rulles til midten (FieldRow).
 // Innholdet glir inn på nytt når skjermen byttes (key i Auth.jsx). Serverbrikken legges under tittelen (OnboardingTitle).
-export function OnboardingScaffold({ back, radar = true, big, children }) {
-  return <div className="onb">
+export function OnboardingScaffold({ back, children }) {
+  const [skriver, settSkriver] = useState(false);
+  // «Prøv demo» står i menyen bare på bred nettskjerm og Mac. iPhone og iPad har den på første skjerm, Android ikke.
+  const { harVelkomst } = useContext(InngangKontekst);
+  return <div className={'onb' + (skriver ? ' onb--skriver' : '')}
+    onFocus={e => { if (e.target.matches?.('input')) settSkriver(true); }}
+    onBlur={e => { if (!e.relatedTarget?.matches?.('input')) settSkriver(false); }}>
     <div className="drag" />
-    <div className="onb__bg" aria-hidden="true"><div className="onb__glow onb__glow--lilla" /><div className="onb__glow onb__glow--gull" /></div>
-    {back && <div className="onb__top">{back}</div>}
-    <DemoMeny />
-    <main className="onb__inner">
-      {radar && <Radar big={big} />}
-      <div className="onb__bottom">{children}</div>
-    </main>
+    <div className="onb__ark">
+      <section className="onb__scene" aria-hidden="true">
+        <p className="onb__slagord">
+          <span>Fra<i className="onb__bred"><OnbIcon name="pencil" /></i></span>
+          <span><i className="onb__pluss"><OnbIcon name="plus" /></i>tanke</span>
+          <span>til notat</span>
+        </p>
+        <div className="onb__kunst"><Notatbok /></div>
+      </section>
+      <div className="onb__tilgang">
+        <div className="onb__omslag" aria-hidden="true"><Notatbok /></div>
+        <div className="onb__merke"><AppMerke />Notater</div>
+        <div className="onb__verktoy">
+          <DemoMeny demo={!harVelkomst && demoSted() === 'som-før'} />
+        </div>
+        <main className="onb__inner">
+          <div className="onb__bottom">{back}{children}</div>
+        </main>
+      </div>
+    </div>
   </div>;
 }
 
@@ -71,14 +106,17 @@ export const FieldBox = ({ error, children }) => <div className={`onb-fieldbox $
 // Feltet du skriver i rulles til midten når tastaturet har kommet opp.
 const visFelt = e => { const el = e.target; setTimeout(() => el.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 320); };
 
-// Ett felt: ikon foran, feltet (label er navnet for skjermlesere og plassholderen)
-export function FieldRow({ icon, label, trailing, placeholder, onFocus, ...input }) {
+// Ett felt: etiketten står over feltet, som i Studio. `icon` tas imot som før, men tegnes ikke lenger.
+export function FieldRow({ icon, label, trailing, prefiks, placeholder, onFocus, ...input }) {
   const id = useId();
-  return <label className="onb-field" htmlFor={id}>
-    <span className="onb-field__icon"><OnbIcon name={icon} size={20} /></span>
-    <input id={id} className="onb-field__input" aria-label={label} placeholder={placeholder ?? label} onFocus={e => { visFelt(e); onFocus?.(e); }} {...input} />
-    {trailing}
-  </label>;
+  return <div className="onb-field">
+    <label className="onb-field__navn" htmlFor={id}>{label}</label>
+    <div className="onb-field__rad">
+      {prefiks && <span className="onb-field__prefiks" aria-hidden="true">{prefiks}</span>}
+      <input id={id} className="onb-field__input" placeholder={placeholder} onFocus={e => { visFelt(e); onFocus?.(e); }} {...input} />
+      {trailing}
+    </div>
+  </div>;
 }
 
 export function PasswordRow(props) {
@@ -97,12 +135,16 @@ const Inner = ({ loading, icon, children }) => loading ? <span className="onb-sp
 export const PrimaryButton = ({ loading, icon, children, disabled, ...rest }) => <button className="onb-primary" disabled={disabled || loading} aria-busy={loading || undefined} {...rest}>
   <Inner loading={loading} icon={icon}>{children}</Inner></button>;
 
-export const SecondaryButton = ({ loading, icon, children, disabled, type = 'button', ...rest }) => <button type={type} className="onb-secondary onb-glass" disabled={disabled || loading}
+export const SecondaryButton = ({ loading, icon, children, disabled, type = 'button', ...rest }) => <button type={type} className="onb-secondary" disabled={disabled || loading}
   aria-busy={loading || undefined} {...rest}><Inner loading={loading} icon={icon}>{children}</Inner></button>;
 
 // «Logg inn med Skjold»: den felles knappen i alle Skjold-appene (docs/logg-inn-med-skjold.md), med Skjold-kontomerket.
 // Stilen (.skjold-knapp) står i onboarding.css. `sekundaer`: mørk med gull kant, når en annen knapp er hovedknappen.
 const STAVER = [[0, 58.82], [36.76, 88.24], [73.53, 117.65], [110.29, 88.24], [147.06, 58.82]];
+// Et valg i en liste, som i «Velg innlogging» i Studio: alle valgene er like store.
+export const ChoiceButton = ({ loading, children, disabled, ...rest }) => <button type="button" className="onb-secondary onb-valg" disabled={disabled || loading} aria-busy={loading || undefined} {...rest}>
+  <Inner loading={loading}>{children}</Inner></button>;
+
 export const SkjoldKontoMerke = () => <svg viewBox="0 0 169.12 117.65" aria-hidden="true" focusable="false">
   {STAVER.map(([x, h], i) => <rect key={x} className={i === 2 ? 'skjold-midt' : undefined} x={x} width={22.06} height={h} rx={11.03} fill="currentColor" />)}</svg>;
 export const SkjoldButton = ({ loading, children = 'Logg inn med Skjold', disabled, sekundaer, ...rest }) => <button type="button"
@@ -111,8 +153,8 @@ export const SkjoldButton = ({ loading, children = 'Logg inn med Skjold', disabl
 /** Skillet under «Logg inn med Skjold», med 16 luft over og under. */
 export const SkjoldEller = ({ label = 'eller med brukernavn og passord' }) => <div className="skjold-eller">{label}</div>;
 
-export const BackButton = ({ onClick, label = 'Tilbake' }) => <button type="button" className="onb-back onb-glass" onClick={onClick} aria-label={label} title={label}>
-  <OnbIcon name="back" size={21} /></button>;
+export const BackButton = ({ onClick, label = 'Tilbake' }) => <button type="button" className="onb-back" onClick={onClick}>
+  <OnbIcon name="back" size={20} />{label}</button>;
 
 // Serverbrikken: grønn prikk, adressen, versjonen og «Bytt»
 export const ServerChip = ({ address, version, onChange }) => {
@@ -133,7 +175,7 @@ export const ScanBox = ({ scanning, found, selected, onSelect }) => <div classNa
     <span role="status">{scanning ? 'Søker i hjemmet ditt …' : found.length ? `Fant ${found.length === 1 ? 'serveren' : `${found.length} servere`} på hjemmenettet` : 'Fant ingen server på hjemmenettet'}</span>
   </div>
   {found.map(f => <button type="button" key={f.url} className={`onb-scan__item ${selected === f.url ? 'is-on' : ''}`} role="radio" aria-checked={selected === f.url} onClick={() => onSelect(f.url)}>
-    <BrandMark height={11} /><span className="onb-scan__url">{f.url.replace(/^https?:\/\//, '')}</span>
+    <BrandMark height={11} color="currentColor" /><span className="onb-scan__url">{f.url.replace(/^https?:\/\//, '')}</span>
     {selected === f.url && <span className="onb-scan__ok"><OnbIcon name="check" size={16} /></span>}
   </button>)}
 </div>;

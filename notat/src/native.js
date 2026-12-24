@@ -242,7 +242,7 @@ export function useEditingFocus() {
 }
 
 // ---------- «Logg inn med Skjold» uten serveradresse ----------
-// Åpner Skjold Cloud (finn-tjeneste, se finnTjeneste.mjs) i innloggingsvinduet og venter på skjoldnotat://finn?…
+// Åpner Skjold Cloud (se finnTjeneste.mjs) i innloggingsvinduet og venter på skjoldnotat://finn?…
 // med samme state. Gir hele adressen appen ble åpnet med. Kaster ved avbrudd (avbrutt: true) og tidsavbrudd.
 export async function finnViaSkjold(url, state) {
   const vindu = await openLoginWindow(url);

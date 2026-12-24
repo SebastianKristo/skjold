@@ -45,7 +45,11 @@ export function useSync(data, setData, økt, bytt, varsle, klargjor = d => d) {
       } catch { varsle(); }
     }
   };
-  const api = (path, opt = {}) => fetch(baseRef.current + path, { ...opt, headers: { 'Content-Type': 'application/json', ...(authRef.current.token ? { Authorization: 'Bearer ' + authRef.current.token } : {}), ...opt.headers } });
+  function credentials(a){
+    if(!a.token)return {};
+    return a.token.startsWith('studio:')?window.studioDevice.headers(baseRef.current):{Authorization:'Bearer '+a.token};
+  }
+  const api = (path, opt = {}) => fetch(baseRef.current + path, { ...opt, credentials:'omit', redirect:'error', headers: { 'Content-Type': 'application/json', ...credentials(authRef.current), ...opt.headers } });
 
   const synk = useRef(null);
   if (!synk.current) synk.current = lagSynk({
@@ -115,7 +119,7 @@ export function useSync(data, setData, økt, bytt, varsle, klargjor = d => d) {
     const ny = { token, email: person.email || email, konto: kontoId(server, person), server, version: 0 };
     let område;
     try { område = lesOmråde(localStorage, ny); }
-    catch { throw new Error('Kan ikke åpne lokale notater. Kopien er beholdt.'); }
+    catch { throw Object.assign(new Error('Kan ikke åpne lokale notater. Kopien er beholdt.'), { kode: 'lagring-feilet' }); }
     // Unngå å vise eller sende eksempelsider over et eksisterende arbeidsområde.
     if (!område.data) {
       const w = await hent('/api/workspace');
@@ -124,12 +128,13 @@ export function useSync(data, setData, økt, bytt, varsle, klargjor = d => d) {
     if (!aktiv.current) return;
     // Lagre versjonen først når kopien på enheten er oppdatert.
     try { localStorage.setItem(AUTH, JSON.stringify({ ...ny, version: 0 })); }
-    catch { throw new Error('Kunne ikke lagre innloggingen. Sjekk ledig plass på enheten.'); }
+    catch { throw Object.assign(new Error('Kunne ikke lagre innloggingen. Sjekk ledig plass på enheten.'), { kode: 'lagring-feilet' }); }
     aktiv.current = false;
     bytt({ ...område, auth: ny, server });
   };
   const logout = (byttServer = false) => {
-    api('/api/logout', { method: 'POST' }).catch(() => {});
+    if(authRef.current.token?.startsWith('studio:'))window.studioDevice.logout();
+    else api('/api/logout', { method: 'POST' }).catch(() => {});
     avslutt(byttServer === true ? '' : baseRef.current);
   };
 
@@ -143,5 +148,5 @@ export function useSync(data, setData, økt, bytt, varsle, klargjor = d => d) {
       return true;
     } catch { return false; }
   };
-  return { auth, status, oppdater, login, logout, useToken, prøvLagring, authHeader: auth.token ? { Authorization: 'Bearer ' + auth.token } : {} };
+  return { auth, status, oppdater, login, logout, useToken, prøvLagring, authHeader: credentials(auth) };
 }

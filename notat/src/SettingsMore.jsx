@@ -4,7 +4,10 @@ import { uploadFile, pickFile, fileUrl } from './api.js';
 import { Avatar, loadMe, loadPeople } from './Avatar.jsx';
 import { SkjoldRing } from './Auth.jsx';
 import { SkjoldCloud } from './SkjoldCloud.jsx';
-import { isCapacitor, openLoginWindow, loggInnINettleser, nyInnlogging } from './native.js';
+import { isCapacitor, openLoginWindow } from './native.js';
+import { innlogging } from './innloggingApp.js';
+import { AVBRUTT } from './innlogging.mjs';
+import { feiltekst } from './innloggingTekst.mjs';
 
 const fmt = d => d ? new Date(d).toLocaleString('nb-NO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
 const agentName = a => !a ? 'Ukjent enhet' : /iPhone/.test(a) ? 'iPhone' : /iPad/.test(a) ? 'iPad' : /Android/.test(a) ? 'Android' : /Electron/.test(a) ? 'Skjold Notat for Mac' : /Macintosh/.test(a) ? 'Mac (nettleser)' : /Windows/.test(a) ? 'Windows' : /curl/.test(a) ? 'Skript' : 'Nettleser';
@@ -20,13 +23,9 @@ export function LinkSkjold({ ctx, me }) {
   const link = async () => {
     setBusy(true);
     try {
-      // Hemmeligheten blir i appen. Serveren får bare hashen, og kobler først når appen viser hemmeligheten.
-      const { verifier, challenge } = nyInnlogging();
-      const { state, start } = await api('/api/auth/skjold/link', { method: 'POST', body: JSON.stringify({ challenge }) });
-      const j = await loggInnINettleser(base, { start, state, verifier });
-      if (j.linked) { await loadMe(true); loadPeople(true); toast('Skjold-kontoen er koblet til'); }
+      if (await innlogging.kobleTilSkjold(base, api)) { await loadMe(true); loadPeople(true); toast('Skjold-kontoen er koblet til'); }
       else toast('Koblingen feilet');
-    } catch (e) { if (!e.avbrutt) toast(e.message); } finally { setBusy(false); }
+    } catch (e) { if (e.kode !== AVBRUTT) toast(feiltekst(e)); } finally { setBusy(false); }
   };
   return <Group title="Skjold">
     <Row label="Koble til Skjold-konto" desc="Bruk samme navn og profilbilde som i de andre Skjold-tjenestene, og logg inn med Skjold neste gang.">
