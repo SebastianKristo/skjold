@@ -3,8 +3,13 @@ import { Image, View, Text } from 'react-native'
 import Svg, { Circle, Path } from 'react-native-svg'
 import type { Connection } from './calendar'
 import { avatarSource, type profile } from './cloud'
+import { harRing, ringBuer, ringMaal } from './ring'
 
-const ring = ['#F0C46A', '#E0705A', '#B04A9A', '#7A8CFF', '#5FB3A1']
+/*
+ * Profilmerket. Bildet hentes fra Skjold Cloud-kontoen gjennom serveren brukeren er koblet til.
+ * Skjold-ringen vises bare når økten er startet med Skjold. Uten bilde vises forbokstavene.
+ * Ringen står stille; den animeres ikke.
+ */
 export function Profile({
   identity,
   connection,
@@ -28,24 +33,33 @@ export function Profile({
     const timer = setTimeout(() => fail(''), 60000)
     return () => clearTimeout(timer)
   }, [failed])
-  const diameter = size * 0.79
+  const ring = harRing(identity, connection)
+  const diameter = ring ? ringMaal(size).inni : size
+  const c = size / 2
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <Svg width={size} height={size} viewBox="0 0 48 48" style={{ position: 'absolute' }}>
-        <Circle cx="24" cy="24" r="20" fill="#262428" />
-        {ring.map((color, i) => (
-          <Circle
-            key={color}
-            cx="24"
-            cy="24"
-            r="22"
-            stroke={color}
-            strokeWidth="2.5"
-            fill="none"
-            strokeDasharray={[24.96, 114]}
-            transform={'rotate(' + (72 * i - 122.5) + ' 24 24)'}
-          />
-        ))}
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={ring ? 'Profilbilde for ' + identity!.name + ', logget inn med Skjold' : 'Profil, ikke logget inn'}
+      style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <Svg width={size} height={size} style={{ position: 'absolute' }}>
+        <Circle cx={c} cy={c} r={diameter / 2} fill="#262428" />
+        {ring &&
+          ringBuer(size).map((b) => (
+            <Circle
+              key={b.farge}
+              cx={c}
+              cy={c}
+              r={b.r}
+              stroke={b.farge}
+              strokeWidth={ringMaal(size).tykk}
+              strokeLinecap="butt"
+              fill="none"
+              strokeDasharray={b.strek}
+              transform={'rotate(' + b.roter + ' ' + c + ' ' + c + ')'}
+            />
+          ))}
         {!initials && (
           <Path
             d="M30 19a6 6 0 1 1-12 0 6 6 0 1 1 12 0M13 34c2-10 20-10 22 0"
@@ -53,11 +67,12 @@ export function Profile({
             stroke="#FAF8F3"
             strokeWidth="2"
             strokeLinecap="round"
+            transform={'scale(' + size / 48 + ')'}
           />
         )}
       </Svg>
       {initials && (
-        <Text style={{ fontFamily: 'Sora_600SemiBold', fontSize: size * 0.31, color: '#FAF8F3' }}>
+        <Text allowFontScaling={false} style={{ fontFamily: 'Sora_600SemiBold', fontSize: size * 0.31, color: '#FAF8F3' }}>
           {initials}
         </Text>
       )}
@@ -66,6 +81,7 @@ export function Profile({
           key={uri}
           source={source}
           onError={() => fail(uri)}
+          accessibilityIgnoresInvertColors
           style={{
             position: 'absolute',
             width: diameter,

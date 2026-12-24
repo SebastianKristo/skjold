@@ -39,8 +39,32 @@ Kjør node --test integration/huske.mjs for å teste to telefoner mot en lokal s
 
 Ved første start og fra profilringen finner Skjold Cloud Huske-serveren med tjeneste=huske.
 Appen sjekker /api/discovery før innlogging med PKCE og retur til huske://auth.
-Avanserte valg tar en HTTPS-adresse. Profilen hentes fra /api/me.
+Finn eller bytt server tar en HTTPS-adresse. Profilen hentes fra /api/me.
 Bruk et eget appbygg. Nettforhåndsvisning og Expo Go støtter ikke denne innloggingen.
+
+### Oppstart, velkomst og innlogging
+
+Skjermene følger Studio-originalene Oppstart.html, Velkomst.html og Innlogging.html, men er skrevet i React Native.
+Oppstarten ligger i FamilyLaunch.tsx og LaunchMark.tsx: 1350 ms, 180 ms ved redusert bevegelse, også i nettforhåndsvisningen.
+Velkomst og innlogging ligger i SkjoldInngang.tsx, med rene regler i inngang.ts (test/inngang.test.mjs).
+Flaten brukes ved første start, fra profilringen, for Kalender og etter utlogging.
+Godkjenningen skjer i systemnettleseren. Appen ser aldri passordet.
+Under Finn eller bytt server kan appen kobles til Skjold OS med kode (Pair.ts).
+Etter utlogging huskes navn og server i SecureStore (huske.sist), aldri tilgangen. Bruk en annen konto sletter det.
+Oppstart, velkomst og innlogging følger systemets lyse eller mørke tema (userInterfaceStyle er automatic).
+Resten av Huske finnes bare i mørk utgave, så App.tsx ber om mørkt utenom disse skjermene.
+Sidene følger originalens steg: velg innlogging, logg inn, velg metode, server og gjenopptakelse.
+Innlogging rett mot Huske-serveren og kobling via Skjold OS ligger bak «Finn eller bytt server» og «Bruk lokal server».
+Utseendet følger designretning C: «Kveld» (mørkt) og «Dag» (lyst) i tema.ts. Appen følger systemets tema.
+Hver påminnelse er et kort i listens farge.
+Deloppgaver, gjentakelse og innstillingene (innstillinger.ts) lagres på enheten; Huske-serveren kjenner dem ikke ennå.
+Langt trykk på et kort gir hurtigvalg, og fullførte påminnelser ligger foldet nederst på dagen.
+Innloggingen følger Skjold-OS/Studio/INNLOGGING.md, kontraktversjon 0.4.
+Skjold-domenet skrives én gang og lagres i lageret Skjold-appene deler (domene.ts, domeneLager.ts).
+Adresseregler, port og Skjold-ruter står bare i innloggingPlassholder.ts, til servertråden er klar. Skjermen (SkjoldInngang.tsx) kaller bare
+innloggingslaget (innlogging.ts og innloggingKontrakt.ts). Tekstene per feil står i innloggingTekster.ts.
+Profilmerket (Profile.tsx, ring.ts) viser bildet fra Skjold Cloud. Skjold-ringen vises bare for en Skjold-økt.
+FirstRun.tsx og StudioEntry.json lages av Skjold OS-generatoren og brukes ikke lenger av appen.
 
 ## Skjold Kalender
 

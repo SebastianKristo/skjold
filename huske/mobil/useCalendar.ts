@@ -1,6 +1,8 @@
 import { calendarOrigin, profile, DiscoveryError, type Service } from './cloud'
 import { useEffect, useRef, useState } from 'react'
-import { restore, connect, disconnect } from './account'
+import { restore, connect, onDeviceLogin } from './account'
+import { loggUt } from './innlogging'
+import { RUTER } from './innloggingPlassholder'
 import { eventBody, getEvents, onDay, request, type Appointment, type Connection } from './calendar'
 import { scope } from './reconcile'
 import { monthGrid, shift, type Task } from './plan'
@@ -8,6 +10,7 @@ import { monthGrid, shift, type Task } from './plan'
 export function useAccount(service: Service, refresh = 0, demo = false) {
   const [connection, setConnection] = useState<Connection | null>(null)
   const [identity, identify] = useState<ReturnType<typeof profile>>(null)
+  useEffect(() => { if (service === "huske" && !demo) return onDeviceLogin(setConnection) }, [service, demo])
   useEffect(() => {
     if (!connection?.account) {
       identify(null)
@@ -60,11 +63,11 @@ export function useAccount(service: Service, refresh = 0, demo = false) {
     login: (address?: string, metode?: string, owner?: string) =>
       run(async () => {
         setConnection(await connect(service, address, owner, metode))
-      }, 'Innloggingen ble ikke fullført. Prøv igjen eller velg Avanserte valg.'),
+      }, 'Innloggingen ble ikke fullført. Prøv igjen eller velg Finn eller bytt server.'),
     logout: () =>
       run(async () => {
         if (!connection) return
-        const result = disconnect(connection, service)
+        const result = loggUt(connection, service)
         setConnection(null)
         if (!(await result)) message('Koblet fra lokalt. Kontroller enheten på serveren.')
       }, 'Kontroller tilkoblingen før du lukker appen.'),
@@ -100,7 +103,7 @@ export function useCalendar(
       try {
         const address = calendarOrigin(await request(c, '/api/apps', undefined, signal))
         if (signal.aborted || !address) return
-        const info = await request({ origin: address, token: '' }, '/api/discovery', undefined, signal)
+        const info = await request({ origin: address, token: '' }, RUTER.oppdag, undefined, signal)
         if (signal.aborted || info?.app !== 'homelab' || !info.skjoldInnlogging) return
         attempted.current = c
         await account.login(address, undefined, owner)

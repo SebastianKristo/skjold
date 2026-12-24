@@ -1,10 +1,11 @@
 import { server } from './calendar.ts'
+import { BILDE, RUTER } from './innloggingPlassholder.ts'
 
 export type Service = 'huske' | 'lab'
 export const callback = 'skjoldhuskemobil://finn'
 export function discovery(state: string, service: Service, cloud: string, metode?: string) {
   const query = new URLSearchParams({ tjeneste: service, redirect_uri: callback, state, ...(metode ? { login_hint: metode } : {}) })
-  return cloud + '/finn-tjeneste?' + query.toString()
+  return cloud + RUTER.finn + '?' + query.toString()
 }
 export class DiscoveryError extends Error {}
 export function destination(input: string, state: string, service: Service = 'huske') {
@@ -25,7 +26,7 @@ export function destination(input: string, state: string, service: Service = 'hu
   if (q.get('error') === 'ingen')
     throw new DiscoveryError(
       service === 'huske'
-        ? 'Fant ingen Huske-server. Sjekk tilkoblingen i Skjold Cloud eller skriv adressen under Avanserte valg.'
+        ? 'Fant ingen Huske-server. Sjekk tilkoblingen i Skjold Cloud eller skriv adressen under Finn eller bytt server.'
         : 'Fant ingen Skjoldlab-server for Kalender. Du kan fortsatt bruke Huske.'
     )
   if (q.has('error') || q.getAll('server').length !== 1) throw Error('Avbrutt')
@@ -48,12 +49,7 @@ export function profile(data: unknown, account?: string) {
 function avatarUrl(value: unknown) {
   if (typeof value !== 'string') return
   if (/^\/api\/me\/avatar\?v=[a-f0-9]{1,32}$/.test(value)) return value
-  if (
-    /^https:\/\/hjem\.skjold-lab\.com\/oauth\/bilde\/[a-zA-Z0-9_%~-]+(?:\?v=[a-f0-9]{1,64})?$/.test(
-      value
-    )
-  )
-    return value
+  if (BILDE.test(value)) return value
 }
 
 export function avatarSource(

@@ -8,3 +8,11 @@ export async function connect() {
 export async function disconnect() {
   return false
 }
+export function onDeviceLogin(_: (connection: never) => void) {
+  return () => {}
+}
+export const api = {
+  async useSkjoldDevice() {
+    throw Error('Åpne mobilappen.')
+  },
+}

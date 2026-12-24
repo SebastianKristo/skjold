@@ -1,14 +1,17 @@
-import { beOmKonto, endreDomene } from './Installasjon'
+import { SkjoldInngang, lesSist, lagreSist, glemSist } from './SkjoldInngang'
+import type { Sist } from './inngang'
 import { NativeTabs } from 'expo-router/native-tabs'
 import { usePathname } from 'expo-router'
-import { feedback } from './feedback'
+import { feedback, haptikk } from './feedback'
+import { lesValg, lagreValg } from './innstillinger'
+import Animated, { FadeIn, FadeInDown, LinearTransition, ZoomIn } from 'react-native-reanimated'
 import { request as hentApper } from './calendar'
 import { Profile } from './Profile'
 import { LinearGradient } from 'expo-linear-gradient'
 import { Image } from 'react-native'
-import { AccessibilityInfo } from 'react-native'
+import { AccessibilityInfo, useColorScheme } from 'react-native'
 import { Bear } from './Art'
-import { markHabit, streak, type Habit } from './plan'
+import { gjentak, markHabit, neste, streak, type Habit, type Repeat, type Valg } from './plan'
 import React, { useEffect, useState } from 'react'
 import {
   Linking,
@@ -16,7 +19,7 @@ import {
   Alert,
   KeyboardAvoidingView,
   Modal,
-  Platform, useWindowDimensions,
+  Platform,
   Pressable,
   ScrollView,
   StatusBar,
@@ -28,8 +31,7 @@ import {
   type ViewStyle,
 } from 'react-native'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { fjordBrett, FjordPanel, FjordValg, FjordBakgrunn } from './Fjord'
-import { SkjoldKontoMerke, SkjoldLoginKnapp } from './SkjoldLoginKnapp'
+import { SkjoldKontoMerke } from './SkjoldLoginKnapp'
 import { useAccount, useCalendar } from './useCalendar'
 import { randomUUID } from 'expo-crypto'
 import { useHuskeSync } from './useHuskeSync'
@@ -39,7 +41,8 @@ import { onDay } from './calendar'
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect'
 import { useFonts, Sora_400Regular, Sora_600SemiBold } from '@expo-google-fonts/sora'
 import { IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono'
-import { Icon, Fjord } from './Art'
+import { Icon as Tegn } from './Art'
+import { kveld, temaFor } from './tema'
 import {
   asDate,
   colors,
@@ -58,11 +61,20 @@ import {
 } from './plan'
 import { read, save, sync, permission } from './device'
 
-const gold = '#F0C46A',
-  bg = '#0B0B0C',
-  dim = '#ADACB5',
-  ink = '#FAF8F3',
-  panel = '#1A1A1E'
+// Designretning C. Fargene følger systemets tema og settes av bruk() før hver tegning av appen.
+// «gold» er signalfargen som fyll, og «tone» er den samme når den er tekst eller ikon rett på flaten.
+let t = kveld
+let gold = t.acc, bg = t.bg, dim = t.dim, ink = t.ink, panel = t.panel, tone = t.tone, onAcc = t.onAcc
+let circle: ViewStyle, field: { backgroundColor: string; borderRadius: number; padding: number; color: string; fontFamily: string; fontSize: number }
+function bruk(skjema: string | null | undefined) {
+  t = temaFor(skjema)
+  ;({ acc: gold, bg, dim, ink, panel, tone, onAcc } = t)
+  circle = { ...center, width: 44, height: 44, borderRadius: 24, backgroundColor: t.lys ? t.panel : t.svak }
+  field = { backgroundColor: t.felt, borderRadius: 15, padding: 15, color: ink, fontFamily: 'Sora_400Regular', fontSize: 16 }
+}
+function Icon(p: { name: string; size?: number; color?: string }) {
+  return <Tegn color={ink} {...p} />
+}
 const months =
   'januar februar mars april mai juni juli august september oktober november desember'.split(' ')
 const days = 'Mandag Tirsdag Onsdag Torsdag Fredag Lørdag Søndag'.split(' ')
@@ -74,13 +86,7 @@ const stamp = (key: string) => {
 const row: ViewStyle = { flexDirection: 'row', alignItems: 'center', gap: 10 }
 const spread: ViewStyle = { ...row, justifyContent: 'space-between' }
 const center: ViewStyle = { alignItems: 'center', justifyContent: 'center' }
-const circle: ViewStyle = {
-  ...center,
-  width: 44,
-  height: 44,
-  borderRadius: 24,
-  backgroundColor: '#FFFFFF12',
-}
+bruk(null)
 const web = Platform.OS === 'web'
 const glass = Platform.OS === 'ios' && isLiquidGlassAvailable() && isGlassEffectAPIAvailable()
 const Pages = React.createContext<(tab: number) => React.ReactNode>(() => null)
@@ -88,18 +94,10 @@ export function PlanPage({ tab }: { tab: number }) {
   return <>{React.useContext(Pages)(tab)}</>
 }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
-const field = {
-  backgroundColor: '#29292E',
-  borderRadius: 15,
-  padding: 15,
-  color: ink,
-  fontFamily: 'Sora_400Regular',
-  fontSize: 16,
-}
 function T({
   children,
   size = 15,
-  c = ink,
+  c,
   b = false,
   mono = false,
 }: {
@@ -112,7 +110,7 @@ function T({
   return (
     <Text
       style={{
-        color: c,
+        color: c ?? ink,
         fontSize: size,
         fontFamily: mono ? 'IBMPlexMono_500Medium' : b ? 'Sora_600SemiBold' : 'Sora_400Regular',
         letterSpacing: mono ? 0.15 : size > 20 ? -1 : -0.25,
@@ -130,6 +128,7 @@ function Btn({
   selected,
   material,
   tactile = true,
+  hold,
 }: {
   label: string
   go: () => void
@@ -138,6 +137,7 @@ function Btn({
   selected?: boolean
   tactile?: boolean
   material?: boolean | string
+  hold?: () => void
 }) {
   function press() {
     if (tactile) feedback(material === gold ? 'action' : 'choice')
@@ -156,7 +156,7 @@ function Btn({
           isInteractive
           glassEffectStyle="regular"
           tintColor={typeof material === 'string' ? material : undefined}
-          colorScheme="dark"
+          colorScheme={t.lys ? "light" : "dark"}
           style={shape}
         >
           {children}
@@ -170,6 +170,8 @@ function Btn({
       accessibilityLabel={label}
       accessibilityState={{ selected }}
       onPress={press}
+      onLongPress={hold && (() => { feedback('action'); hold() })}
+      delayLongPress={350}
       style={({ pressed }) => [style, pressed && { opacity: 0.68, transform: [{ scale: 0.98 }] }]}
     >
       {children}
@@ -194,12 +196,12 @@ function chip(label: string, go: () => void, on = false, color = gold) {
       style={{
         ...center,
         borderRadius: 16,
-        backgroundColor: on ? color : '#2A2A30',
+        backgroundColor: on ? color : t.brikke,
         minHeight: 44,
         paddingHorizontal: 14,
       }}
     >
-      <T size={13} b c={on ? bg : ink}>
+      <T size={13} b c={on ? onAcc : ink}>
         {label}
       </T>
     </Btn>
@@ -214,8 +216,6 @@ function readPlan() {
 }
 let queue = Promise.resolve()
 function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
-  const vindu = useWindowDimensions()
-  const brett = fjordBrett(vindu.width, vindu.height, vindu.fontScale)
   const safe = useSafeAreaInsets()
   const [stored, set] = useState<ReturnType<typeof readPlan>>(() => demo ? {...initial(dateKey(new Date())),setupDone:true,calendarDisabled:true} : readPlan())
   const [today, setToday] = useState(dateKey(new Date()))
@@ -232,6 +232,19 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
   useEffect(() => {
     if (path === '/') pick(dateKey(new Date()))
   }, [path])
+  // Innstillingene gjelder enheten. Utseendet kan følge systemet eller låses til lyst eller mørkt.
+  const skjema = useColorScheme()
+  const [valg, settValg] = useState<Valg>(lesValg)
+  bruk(valg.utseende === 'system' ? skjema : valg.utseende === 'lys' ? 'light' : 'dark')
+  haptikk(valg.haptikk)
+  const velg = (endring: Partial<Valg>) => {
+    const neste = { ...valg, ...endring }
+    settValg(neste)
+    if (!lagreValg(neste)) warn('Kunne ikke lagre innstillingene på enheten.')
+  }
+  const [innst, visInnst] = useState(false)
+  const [foldet, fold] = useState(true)
+  const [steg, skrivSteg] = useState('')
   const [selectedFilter, select] = useState('')
   const [query, search] = useState('')
   const [draft, edit] = useState<Task | null>(null)
@@ -247,7 +260,17 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
   const [calendarSetup, setCalendarSetup] = useState(false)
   const account = calendarSetup ? calendar : huske
   const [accountOpen, showAccount] = useState(false)
-  const [advanced, more] = useState(false)
+  const [sist, husk] = useState<Sist | null>(null)
+  useEffect(() => {
+    if (!demo) void lesSist().then((s) => husk((v) => v ?? s))
+  }, [demo])
+  useEffect(() => {
+    const navn = huske.identity?.name
+    if (!huske.connection || !navn) return
+    const s = { navn, origin: huske.connection.origin }
+    husk(s)
+    void lagreSist(s)
+  }, [huske.connection, huske.identity])
   const [started, begin] = useState(false)
   const [setupError, setupIssue] = useState('')
   useEffect(() => {
@@ -285,7 +308,6 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
     if (bridge.enabled && latestSync.current && latestSync.current !== key) calendar.retry()
     latestSync.current = key
   }, [stored, bridge.enabled])
-  const [address, addressChange] = useState('')
   const [settings, showSettings] = useState(false)
   const sending = React.useRef(false)
   function exportTask(t: Task) {
@@ -423,7 +445,24 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
   function open(t: Task) {
     warn('')
     ask('')
+    skrivSteg('')
     edit(t)
+  }
+  // Fullføring. En påminnelse som gjentas, får neste forekomst i samme lagring.
+  function fullfor(o: Task) {
+    const ferdig = { ...o, done: !o.done, example: false, ...(o.link?.blocked && { link: { ...o.link, blocked: false } }) }
+    const ny = ferdig.done ? neste(o, uid()) : null
+    const andre = data.tasks.filter((x) => x.id !== o.id)
+    if (commit({ ...data, tasks: [...andre, ferdig, ...(ny ? [ny] : [])] })) feedback(o.done ? 'choice' : 'complete')
+  }
+  // Langt trykk på et kort gir hurtigvalgene.
+  function meny(o: Task) {
+    Alert.alert(o.title, undefined, [
+      ...(o.done ? [] : [{ text: 'Utsett til i morgen', onPress: () => void update({ ...o, day: shift(today, 1) }) }]),
+      { text: o.flag ? 'Fjern viktig-merke' : 'Merk som viktig', onPress: () => void update({ ...o, flag: !o.flag }) },
+      { text: 'Slett', style: 'destructive' as const, onPress: () => { open(o); ask('one') } },
+      { text: 'Avbryt', style: 'cancel' as const },
+    ])
   }
   function create(filter: string) {
     const next = new Date(Date.now() + 3600000)
@@ -435,7 +474,7 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
       flag: filter === 'flag',
       alert: !web,
       done: false,
-      list: listFor(filter).id,
+      list: listFor(lists.some((l) => l.id === filter) ? filter : valg.liste).id,
       day: date,
       time: day === today ? pad(next.getHours()) + ':' + pad(next.getMinutes()) : '09:00',
     }
@@ -491,17 +530,13 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
       return
     }
     showAccount(false)
-    more(false)
     setupIssue('')
-    addressChange('')
   }
   function openProfile(forCalendar = false) {
     if (demo) return Alert.alert("Demo", "Avslutt demoen for å koble til en konto.")
     wake(v => v + 1)
     setCalendarSetup(forCalendar)
-    addressChange('')
     setupIssue('')
-    more(false)
     showAccount(true)
   }
   const avatar = !web && (
@@ -542,7 +577,10 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
           ? active?.match(t)
           : t.day === day
       )
-      .sort(order)
+      .sort((a, b) => (valg.sortering === 'liste' && tab < 2 ? listFor(a.list).name.localeCompare(listFor(b.list).name, 'nb') : 0) || order(a, b))
+    const dagsvisning = tab < 2
+    const aapne = dagsvisning ? shown.filter((o) => !o.done) : shown
+    const ferdige = dagsvisning ? shown.filter((o) => o.done) : []
     function changeMonth(n: number) {
       const d = asDate(day)
       d.setDate(1)
@@ -588,11 +626,11 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                     size={16}
                     c={
                       d === day
-                        ? bg
+                        ? onAcc
                         : d === today
-                        ? gold
+                        ? tone
                         : grid && d.slice(0, 7) !== day.slice(0, 7)
-                        ? '#85858E'
+                        ? t.blek
                         : ink
                     }
                   >
@@ -604,7 +642,7 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                       height: 4,
                       borderRadius: 3,
                       backgroundColor:
-                        count(d) || calendar.events(d).length ? (d === day ? bg : gold) : 'transparent',
+                        count(d) || calendar.events(d).length ? (d === day ? onAcc : tone) : 'transparent',
                     }}
                   />
                 </View>
@@ -614,98 +652,66 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
         </View>
       )
     }
-    function line(t: Task) {
-      const l = listFor(t.list),
-        c = t.done ? dim : l.color
+    // Ett stort kort per påminnelse, i listens farge. Fullførte kort blir rolige.
+    function line(o: Task) {
+      const l = listFor(o.list),
+        fg = o.done ? dim : onAcc
       return (
-        <View key={t.id} style={{ ...row, alignItems: 'stretch', gap: 0 }}>
-          <View style={{ width: 55, paddingTop: 19 }}>
-            <T mono c={t.done ? dim : ink} size={13}>
-              {t.time || '–'}
-            </T>
-          </View>
-          <View style={{ width: 15, marginRight: 8, alignItems: 'center' }}>
-            <View
-              style={{ position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: '#35353A' }}
-            />
-            <View
+        <Animated.View
+          key={o.id}
+          entering={reduced ? undefined : FadeInDown.duration(260)}
+          layout={reduced ? undefined : LinearTransition.duration(220)}
+          style={{ ...row, gap: 12, borderRadius: 26, backgroundColor: o.done ? panel : l.color, padding: 16, marginBottom: 12 }}
+        >
+          <Btn label={'Rediger ' + o.title} go={() => open(o)} hold={web ? undefined : () => meny(o)} style={{ flex: 1, gap: 12, minHeight: 78 }}>
+            <View style={{ ...row, gap: 8, flexWrap: 'wrap' }}>
+              <View style={{ borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5, backgroundColor: o.done ? t.svak : '#16180D1F' }}>
+                <T mono c={fg} size={12}>
+                  {o.time || 'Uten tid'}
+                </T>
+              </View>
+              <Icon name={l.icon} size={15} color={fg} />
+              <T b c={fg} size={13}>
+                {l.name}
+              </T>
+              {o.flag && <Icon name="flag" size={14} color={fg} />}
+              {o.alert && !o.done && <Icon name="bell" color={fg} size={13} />}
+              {o.repeat && <Icon name="repeat" color={fg} size={13} />}
+            </View>
+            <Text
               style={{
-                marginTop: 23,
-                width: 9,
-                height: 9,
-                borderRadius: 5,
-                backgroundColor: c,
-                borderColor: bg,
-                borderWidth: 1,
+                fontFamily: 'Sora_600SemiBold',
+                fontSize: 20,
+                letterSpacing: -0.6,
+                color: fg,
+                textDecorationLine: o.done ? 'line-through' : 'none',
               }}
-            />
-          </View>
-          <View
-            style={{
-              ...row,
-              gap: 0,
-              flex: 1,
-              borderRadius: 21,
-              backgroundColor: t.done ? '#19191C' : l.color + '20',
-              marginBottom: 12,
-              paddingRight: 12,
-            }}
+            >
+              {o.title}
+            </Text>
+            {!!o.steps?.length && (
+              <T c={fg} size={12}>
+                {o.steps.filter((x) => x.done).length} av {o.steps.length} deloppgaver
+              </T>
+            )}
+          </Btn>
+          <Btn
+            tactile={false}
+            label={(o.done ? 'Åpne igjen ' : 'Fullfør ') + o.title}
+            go={() => fullfor(o)}
+            style={{ ...center, width: 48, height: 48, alignSelf: 'flex-end' }}
           >
-            <Btn
-              tactile={false}
-              label={(t.done ? 'Åpne igjen ' : 'Fullfør ') + t.title}
-              go={() => {
-                if (update({ ...t, done: !t.done })) feedback(t.done ? 'choice' : 'complete')
-              }}
-              style={{ ...center, width: 45, alignSelf: 'stretch' }}
+            <View
+              style={{ ...center, width: 40, height: 40, borderRadius: 20, borderWidth: 1.8, borderColor: fg, backgroundColor: o.done ? dim : 'transparent' }}
             >
-              <View
-                style={{
-                  ...center,
-                  width: 22,
-                  height: 22,
-                  borderRadius: 13,
-                  borderWidth: 1.6,
-                  borderColor: c,
-                  backgroundColor: t.done ? c : 'transparent',
-                }}
-              >
-                {t.done && <Icon name="check" size={16} color={bg} />}
-              </View>
-            </Btn>
-            <Btn
-              label={'Rediger ' + t.title}
-              go={() => open(t)}
-              style={{ ...row, flex: 1, minHeight: 81, paddingVertical: 14, gap: 6 }}
-            >
-              <View style={{ flex: 1, gap: 5 }}>
-                <Text
-                  style={{
-                    fontFamily: 'Sora_600SemiBold',
-                    fontSize: 15,
-                    letterSpacing: -0.35,
-                    color: t.done ? dim : ink,
-                    textDecorationLine: t.done ? 'line-through' : 'none',
-                  }}
-                >
-                  {t.title}
-                </Text>
-                <View style={{ ...row, gap: 6, flexWrap: 'wrap' }}>
-                  <T c={c} size={12}>
-                    {l.name}
-                  </T>
-                  {t.flag && <Icon name="flag" size={14} color={gold} />}
-                  {t.alert && !t.done && <Icon name="bell" color={dim} size={13} />}
-                </View>
-              </View>
-              <View
-                style={{ ...center, width: 35, height: 35, backgroundColor: c + '24', borderRadius: 12 }}
-              >
-                <Icon name={l.icon} size={19} color={c} />
-              </View>
-            </Btn>
-          </View>
-        </View>
+              {o.done && (
+                <Animated.View entering={reduced ? undefined : ZoomIn.springify().damping(12)}>
+                  <Icon name="check" size={20} color={panel} />
+                </Animated.View>
+              )}
+            </View>
+          </Btn>
+        </Animated.View>
       )
     }
     const heading =
@@ -723,7 +729,7 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
       .filter((e) => !linked.has(e.id))
       .sort((a, b) => a.start.localeCompare(b.start))
     return (
-      <View style={{ flex: 1, width: '100%', maxWidth: 600, alignSelf: 'center', backgroundColor: bg }}>
+      <View style={[{ flex: 1, width: '100%', maxWidth: 600, alignSelf: 'center', backgroundColor: bg }, web && ({ height: '100vh' } as object)]}>
         <ScrollView
           key={tab + filter}
           keyboardShouldPersistTaps="handled"
@@ -733,17 +739,13 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
             style={{
               marginHorizontal: -20,
               paddingHorizontal: 22,
-              paddingTop: Math.max(14, safe.top + 6),
+              // Nettutgaven har fanelinjen øverst, over innholdet.
+              paddingTop: Math.max(14, safe.top + 6) + (web ? 58 : 0),
               paddingBottom: 22,
-              minHeight: tab === 0 ? 189 + safe.top : 120,
+              minHeight: tab === 0 ? 150 + safe.top : 120,
               gap: 16,
             }}
           >
-            {tab === 0 && (
-              <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-                <Fjord />
-              </View>
-            )}
             <View style={spread}>
               {active ? (
                 action('Tilbake', () => select(''), 'back')
@@ -767,12 +769,13 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                 ) : tab === 2 && !active ? (
                   action('Ny liste', () => add(true), 'plus')
                 ) : null}
+                {action('Innstillinger', () => visInnst(true), 'gear')}
                 {avatar}
               </View>
             </View>
             <View style={{ gap: 6, marginTop: 'auto' }}>
               {tab === 0 && (
-                <T mono c={gold} size={13}>
+                <T mono c={tone} size={13}>
                   {stamp(day).toUpperCase()}
                 </T>
               )}
@@ -785,7 +788,7 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                 {tab < 2 && day !== today && chip('I dag', () => pick(today))}
               </View>
               {tab === 0 && (
-                <T size={13} c="#D0CBD0">
+                <T size={13} c={dim}>
                   {count(day)} igjen · {done} fullført
                 </T>
               )}
@@ -813,13 +816,13 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                   borderRadius: 25,
                 }}
               >
-                <Icon name="calendar" color={gold} />
+                <Icon name="calendar" color={tone} />
                 <View style={{ flex: 1 }}>
                   <T b size={14}>
                     Skjold Kalender
                   </T>
                 </View>
-                <T c={gold} size={13}>
+                <T c={tone} size={13}>
                   {calendar.origin ? (settings ? 'Lukk' : 'Tilkoblet') : calendar.finding || calendar.busy ? 'Kobler til …' : 'Koble til'}
                 </T>
               </Btn>
@@ -836,13 +839,13 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                         <T b>Automatisk toveissynk</T>
                         <Switch
                           accessibilityLabel="Automatisk toveissynk"
-                          trackColor={{ true: '#D9A441' }}
+                          trackColor={{ true: t.lys ? '#6B8F00' : '#9DB83A' }}
                           value={bridge.enabled}
                           onValueChange={toggleSync}
                         />
                       </View>
                     ) : (
-                      <T c={gold} size={13}>
+                      <T c={tone} size={13}>
                         Koble fra og logg inn igjen for å aktivere synk.
                       </T>
                     )}
@@ -853,7 +856,7 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                       </T>
                     )}
                     {bridge.enabled && !!bridge.background && (
-                      <T size={13} c={gold}>
+                      <T size={13} c={tone}>
                         {bridge.background}
                       </T>
                     )}
@@ -869,7 +872,7 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                   </>
                   {calendar.busy && <T>Kobler til …</T>}
                   {!!calendar.status && (
-                    <T size={13} c={gold}>
+                    <T size={13} c={tone}>
                       {calendar.status}
                     </T>
                   )}
@@ -879,17 +882,17 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
           )}
           {tab === 1 && bridge.enabled && (
             <View style={{ gap: 6, marginTop: 8 }}>
-              <T size={13} c={bridge.pending ? gold : dim}>
+              <T size={13} c={bridge.pending ? tone : dim}>
                 {bridge.status || 'Klargjør synk …'}
                 {bridge.pending ? ' · ' + bridge.pending + ' venter' : ''}
               </T>
               {bridge.blocked && (
-                <T size={13} c={gold}>
+                <T size={13} c={tone}>
                   En sletting ble avvist. Kontroller avtalen i Kalender.
                 </T>
               )}
               {bridge.conflicts > 0 && (
-                <T size={13} c={gold}>
+                <T size={13} c={tone}>
                   Usynkroniserte kopier under Merket: {bridge.conflicts}
                 </T>
               )}
@@ -927,7 +930,7 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                     }}
                     style={{ ...row, padding: 15, borderRadius: 17, backgroundColor: panel }}
                   >
-                    <T mono size={12} c={gold}>
+                    <T mono size={12} c={tone}>
                       {time}
                     </T>
                     <View style={{ flex: 1 }}>
@@ -935,7 +938,7 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                         {e.title}
                       </T>
                     </View>
-                    <Icon name="bell" color={gold} />
+                    <Icon name="bell" color={tone} />
                   </Btn>
                 )
               })}
@@ -951,7 +954,7 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
               style={field}
             />
           )}
-          {notice !== '' && <T c={gold}>{notice}</T>}
+          {notice !== '' && <T c={tone}>{notice}</T>}
           {!draft && !adding && !confirm && error !== '' && <T c={colors[2]}>{error}</T>}
           {tab === 2 && !active ? (
             <View style={{ gap: 12 }}>
@@ -971,12 +974,12 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                     }}
                   >
                     <View style={spread}>
-                      <Icon name={f.icon} color={bg} size={25} />
-                      <T c={bg} b size={26}>
+                      <Icon name={f.icon} color={onAcc} size={25} />
+                      <T c={onAcc} b size={26}>
                         {tasks.filter(f.match).length}
                       </T>
                     </View>
-                    <T b size={16} c={bg}>
+                    <T b size={16} c={onAcc}>
                       {f.name}
                     </T>
                   </Btn>
@@ -995,7 +998,9 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                   go={() => select(l.id)}
                   style={{ ...row, padding: 15, borderRadius: 20, backgroundColor: panel }}
                 >
-                  <Icon name={l.icon} color={l.color} />
+                  <View style={{ ...center, width: 38, height: 38, borderRadius: 19, backgroundColor: l.color }}>
+                    <Icon name={l.icon} size={19} color={onAcc} />
+                  </View>
                   <View style={{ flex: 1 }}>
                     <T b>{l.name}</T>
                     {l.shared && <T c={dim} size={12}>Delt liste</T>}
@@ -1021,11 +1026,11 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                   {shown.length} totalt
                 </T>
               </View>
-              {shown.map((t, i) => (
+              {aapne.map((t, i) => (
                 <React.Fragment key={t.id}>
-                  {tab > 1 && t.day !== shown[i - 1]?.day && (
+                  {tab > 1 && t.day !== aapne[i - 1]?.day && (
                     <View style={{ paddingVertical: 12 }}>
-                      <T size={13} c={gold} mono>
+                      <T size={13} c={tone} mono>
                         {stamp(t.day)} {t.day.slice(0, 4)}
                       </T>
                     </View>
@@ -1033,12 +1038,30 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                   {line(t)}
                 </React.Fragment>
               ))}
+              {valg.fullforte && ferdige.length > 0 && (
+                <Animated.View layout={reduced ? undefined : LinearTransition.duration(220)}>
+                  <Btn
+                    label={(foldet ? 'Vis ' : 'Skjul ') + ferdige.length + ' fullførte'}
+                    go={() => fold(!foldet)}
+                    selected={!foldet}
+                    style={{ ...spread, minHeight: 48, paddingHorizontal: 4 }}
+                  >
+                    <T b c={dim} size={14}>
+                      Fullført ({ferdige.length})
+                    </T>
+                    <View style={{ transform: [{ rotate: foldet ? '0deg' : '180deg' }] }}>
+                      <Icon name="down" size={18} color={dim} />
+                    </View>
+                  </Btn>
+                  {!foldet && ferdige.map(line)}
+                </Animated.View>
+              )}
               {!shown.length && (
-                <View style={{ ...center, paddingVertical: 38, gap: 14 }}>
-                  <Icon name={tab === 3 ? 'search' : 'today'} size={34} color={gold} />
+                <Animated.View entering={reduced ? undefined : FadeIn.duration(300)} style={{ ...center, paddingVertical: 38, gap: 14 }}>
+                  <Icon name={tab === 3 ? 'search' : 'today'} size={34} color={tone} />
                   <T c={dim}>{tab === 3 ? 'Ingen treff' : 'Ingen påminnelser her'}</T>
                   {chip('Ny påminnelse', () => create(filter))}
-                </View>
+                </Animated.View>
               )}
             </>
           )}
@@ -1057,33 +1080,21 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
             go={() => create(filter)}
             style={{ ...center, width: 61, height: 61, borderRadius: 32, backgroundColor: gold }}
           >
-            <Icon name="plus" color={bg} size={30} />
+            <Icon name="plus" color={onAcc} size={30} />
           </Btn>
         </View>
       </View>
     )
   }
-  const kontoIntro = (
-    <View style={{ gap: 12 }}>
-      <T b size={34}>
-        {calendarSetup ? 'Koble til Kalender' : 'Velkommen til Huske'}
-      </T>
-      <T c={dim}>
-        {calendarSetup
-          ? 'Hent avtaler fra Skjold Kalender via Skjoldlab. Dette er valgfritt.'
-          : 'Logg inn for å synkronisere oppgavene og listene dine på alle enhetene dine.'}
-      </T>
-    </View>
-  )
   return (
     <>
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle={t.lys ? "dark-content" : "light-content"} />
       <Pages.Provider value={page}>
         <NativeTabs
           screenListeners={{ tabPress: () => feedback() }}
-          tintColor={gold}
+          tintColor={tone}
           backgroundColor={Platform.OS === 'ios' ? undefined : panel}
-          indicatorColor="#57422C"
+          indicatorColor={t.merke}
           labelVisibilityMode="labeled"
         >
           <NativeTabs.Trigger name="index" disableAutomaticContentInsets>
@@ -1116,22 +1127,47 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
           if (!account.busy) finishSetup()
         }}
         presentationStyle="fullScreen"
+        statusBarTranslucent
+        navigationBarTranslucent
       >
-        <KeyboardAvoidingView
+        {!account.connection ? (
+          <SkjoldInngang
+            key={String(calendarSetup)}
+            kalender={calendarSetup}
+            opptatt={account.busy}
+            feil={setupError || account.status}
+            sist={sist}
+            oppsettFerdig={!!data.setupDone}
+            logginn={(adresse, metode) => {
+              if (calendarSetup && data.calendarDisabled && !commit({ ...data, calendarDisabled: false })) return
+              void account.login(adresse, metode)
+            }}
+            nullstill={() => {
+              setupIssue('')
+              account.message('')
+            }}
+            demo={() => bytt(true)}
+            lokalt={finishSetup}
+            annenKonto={() => {
+              husk(null)
+              void glemSist()
+            }}
+          />
+        ) : (
+        <View
           style={{ flex: 1, backgroundColor: bg }}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          {!account.connection ? <FjordBakgrunn /> : <LinearGradient
-            colors={['#61431C', '#31251B', bg]}
+          <LinearGradient
+            colors={[t.merke, bg, bg]}
             start={{ x: 0, y: 0 }}
             end={{ x: 0.9, y: 0.72 }}
             style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 360 }}
-          />}
+          />
           <LinearGradient
             colors={['transparent', bg]}
             style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 360 }}
           />
-          <ScrollView
+          <ScrollView automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive"
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{
               flexGrow: 1,
@@ -1140,7 +1176,7 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
               paddingBottom: safe.bottom + 20,
               gap: 18,
               width: '100%',
-              maxWidth: !account.connection && brett.delt ? 1100 : 550,
+              maxWidth: 550,
               alignSelf: 'center',
             }}
           >
@@ -1153,23 +1189,11 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                 (data.setupDone || account.connection || calendarSetup) &&
                 action('Lukk konto', finishSetup, 'close')}
             </View>
-            <View style={!account.connection && brett.delt ? { flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: brett.gap } : { flexGrow: 1, gap: 18 }}>
+            <View style={{ flexGrow: 1, gap: 18 }}>
             <View style={{ ...center, flex: 1, minHeight: 132 }}>
-              {account.connection ? (
-                <Profile size={108} identity={account.identity} connection={account.connection} />
-              ) : (
-                <Image
-                  accessible={false}
-                  source={require('./assets/icon.png')}
-                  style={{ width: 96, height: 96, borderRadius: 22, borderCurve: 'continuous' }}
-                />
-              )}
-              {!account.connection && brett.delt && <View style={{ marginTop: 20 }}>{kontoIntro}</View>}
+              <Profile size={108} identity={account.identity} connection={account.connection} />
             </View>
-            <View style={!account.connection && brett.delt ? { width: brett.felt } : undefined}>
-            <FjordPanel polstring={account.connection ? 0 : brett.polstring}>
             <View style={{ gap: 18 }}>
-            {account.connection ? (
               <>
                 <T b size={30}>
                   {account.identity?.name ?? 'Skjold-konto'}
@@ -1179,7 +1203,7 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                     <T c={dim}>{account.connection.origin}</T>
                     <T>Oppgaver og lister synkroniseres automatisk med Huske.</T>
                     <T c={dim} size={13}>{cloud.status}</T>
-                    {!calendar.connection && !!calendar.status && <T c={gold} size={13}>{calendar.status}</T>}
+                    {!calendar.connection && !!calendar.status && <T c={tone} size={13}>{calendar.status}</T>}
                     {chip('Oppdater Huske-serveren', async () => {
                       if (!account.connection) return
                       try {
@@ -1198,13 +1222,13 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                 ) : (
                   <View style={{ backgroundColor: panel, borderRadius: 20, padding: 18, gap: 12 }}>
                     <View style={row}>
-                      <Icon name="calendar" color={gold} />
+                      <Icon name="calendar" color={tone} />
                       <T b>Skjold Kalender</T>
                     </View>
                     <T size={13} c={dim}>
                       {calendar.origin}
                     </T>
-                    <T c={calendar.loadError ? gold : ink}>
+                    <T c={calendar.loadError ? tone : ink}>
                       {calendar.loadError || 'Kalenderen er koblet til.'}
                     </T>
                     {bridge.owner && (
@@ -1214,14 +1238,14 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                         </View>
                         <Switch
                           accessibilityLabel="Automatisk toveissynk"
-                          trackColor={{ true: '#D9A441' }}
+                          trackColor={{ true: t.lys ? '#6B8F00' : '#9DB83A' }}
                           value={bridge.enabled}
                           onValueChange={toggleSync}
                         />
                       </View>
                     )}
                     {bridge.enabled && !!bridge.status && (
-                      <T size={13} c={gold}>
+                      <T size={13} c={tone}>
                         {bridge.status}
                       </T>
                     )}
@@ -1238,63 +1262,6 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                   </>
                 )}
               </>
-            ) : (
-              <>
-                {!brett.delt && kontoIntro}
-                {!account.busy && advanced && (
-                  <View
-                    style={{
-                      ...row,
-                      backgroundColor: field.backgroundColor,
-                      borderRadius: field.borderRadius,
-                      paddingLeft: 14,
-                    }}
-                  >
-                    <Icon name="home" color={dim} />
-                    <TextInput
-                      autoCorrect={false}
-                      autoCapitalize="none"
-                      keyboardType="url"
-                      style={{ ...field, flex: 1 }}
-                      accessibilityLabel={calendarSetup ? 'Skjoldlab-adresse' : 'Huske-server'}
-                      placeholderTextColor={dim}
-                      placeholder={
-                        calendarSetup ? 'https://lab.eksempel.no' : 'https://huske.eksempel.no'
-                      }
-                      value={address}
-                      onChangeText={addressChange}
-                    />
-                  </View>
-                )}
-                <SkjoldLoginKnapp
-                  laster={account.busy}
-                  onPress={() => {
-                    feedback('action')
-                    if (calendarSetup && data.calendarDisabled && !commit({...data, calendarDisabled: false})) return
-                    void account.login(advanced ? address : undefined)
-                  }}
-                />
-                <FjordValg opptatt={account.busy} velg={metode => {
-                  if (calendarSetup && data.calendarDisabled && !commit({...data, calendarDisabled: false})) return
-                  void account.login(advanced ? address : undefined, metode)
-                }} />
-                {!account.busy && (
-                  <>
-                    <Btn
-                      label={advanced ? 'Finn server automatisk' : 'Avanserte valg'}
-                      go={() => more(!advanced)}
-                      style={{ ...center, minHeight: 44 }}
-                    >
-                      <T c={gold}>{advanced ? 'Finn server automatisk' : 'Avanserte valg'}</T>
-                    </Btn>
-                    {chip('Prøv demo', () => bytt(true))}
-                    {chip('Be om konto', beOmKonto)}
-                    {chip('Endre Skjold-domene', endreDomene)}
-                    {chip(calendarSetup ? 'Tilbake til Huske' : 'Bruk Huske lokalt', finishSetup)}
-                  </>
-                )}
-              </>
-            )}
             {account.busy && <T>Kobler til …</T>}
             {!!(setupError || account.status) && (
               <View accessibilityRole="alert">
@@ -1302,11 +1269,10 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
               </View>
             )}
             </View>
-            </FjordPanel>
-            </View>
             </View>
           </ScrollView>
-        </KeyboardAvoidingView>
+        </View>
+        )}
       </Modal>
       <Modal
         visible={!!draft || adding || !!confirm}
@@ -1320,7 +1286,7 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={{
             flex: 1,
-            backgroundColor: glass ? panel : '#0009',
+            backgroundColor: glass ? panel : t.slor,
             justifyContent: 'flex-end',
             paddingTop: glass ? 12 : safe.top + 16,
           }}
@@ -1400,7 +1366,7 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                         go={() => tint(i)}
                         style={{ ...circle, backgroundColor: c }}
                       >
-                        {color === i && <Icon name="check" color={bg} />}
+                        {color === i && <Icon name="check" color={onAcc} />}
                       </Btn>
                     ))}
                   </View>
@@ -1478,6 +1444,58 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                         />
                       </View>
                     </View>
+                    <T b>Gjenta</T>
+                    <View style={{ ...row, flexWrap: 'wrap' }}>
+                      {chip('Aldri', () => edit({ ...draft, repeat: undefined }), !draft.repeat)}
+                      {(Object.keys(gjentak) as Repeat[]).map((r) =>
+                        chip(gjentak[r], () => edit({ ...draft, repeat: r }), draft.repeat === r)
+                      )}
+                    </View>
+                    <T b>
+                      Deloppgaver{draft.steps?.length ? ' · ' + draft.steps.filter((x) => x.done).length + ' av ' + draft.steps.length : ''}
+                    </T>
+                    {(draft.steps ?? []).map((x) => (
+                      <Animated.View key={x.id} entering={reduced ? undefined : FadeInDown.duration(200)} layout={reduced ? undefined : LinearTransition.duration(200)} style={{ ...row, gap: 4 }}>
+                        <Btn
+                          tactile={false}
+                          label={(x.done ? 'Åpne igjen ' : 'Fullfør ') + x.title}
+                          go={() => {
+                            feedback(x.done ? 'choice' : 'complete')
+                            edit({ ...draft, steps: draft.steps!.map((y) => (y.id === x.id ? { ...y, done: !y.done } : y)) })
+                          }}
+                          style={{ ...center, width: 44, height: 44 }}
+                        >
+                          <View style={{ ...center, width: 26, height: 26, borderRadius: 13, borderWidth: 1.6, borderColor: x.done ? gold : dim, backgroundColor: x.done ? gold : 'transparent' }}>
+                            {x.done && <Icon name="check" size={15} color={onAcc} />}
+                          </View>
+                        </Btn>
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ fontFamily: 'Sora_400Regular', fontSize: 15, color: x.done ? dim : ink, textDecorationLine: x.done ? 'line-through' : 'none' }}>
+                            {x.title}
+                          </Text>
+                        </View>
+                        <Btn label={'Fjern ' + x.title} go={() => edit({ ...draft, steps: draft.steps!.filter((y) => y.id !== x.id) })} style={{ ...center, width: 44, height: 44 }}>
+                          <Icon name="close" size={16} color={dim} />
+                        </Btn>
+                      </Animated.View>
+                    ))}
+                    <TextInput
+                      style={field}
+                      accessibilityLabel="Ny deloppgave"
+                      placeholder="Ny deloppgave"
+                      placeholderTextColor={dim}
+                      returnKeyType="done"
+                      blurOnSubmit={false}
+                      value={steg}
+                      onChangeText={skrivSteg}
+                      onSubmitEditing={() => {
+                        const title = steg.trim().slice(0, 120)
+                        if (!title || (draft.steps?.length ?? 0) >= 30) return
+                        feedback('choice')
+                        edit({ ...draft, steps: [...(draft.steps ?? []), { id: uid(), title, done: false }] })
+                        skrivSteg('')
+                      }}
+                    />
                     <T b>Liste</T>
                     <View style={{ ...row, flexWrap: 'wrap' }}>
                       {lists.map((l) =>
@@ -1488,7 +1506,7 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                       <T>Merk som viktig</T>
                       <Switch
                         accessibilityLabel="Merk som viktig"
-                        trackColor={{ true: '#D9A441' }}
+                        trackColor={{ true: t.lys ? '#6B8F00' : '#9DB83A' }}
                         value={draft.flag}
                         onValueChange={(flag) => edit({ ...draft, flag })}
                       />
@@ -1502,26 +1520,26 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                         <T>Varsle på telefonen</T>
                         <Switch
                           accessibilityLabel="Varsle"
-                          trackColor={{ true: '#D9A441' }}
+                          trackColor={{ true: t.lys ? '#6B8F00' : '#9DB83A' }}
                           value={draft.alert}
                           onValueChange={(alert) => edit({ ...draft, alert })}
                         />
                       </View>
                     )}
                     {draft.link?.blocked ? (
-                      <T c={gold} size={13}>
+                      <T c={tone} size={13}>
                         Kalender beholdt denne avtalen. Kontroller tilleggsopplysninger eller endringer
                         der.
                       </T>
                     ) : draft.link?.conflict ? (
-                      <T c={gold} size={13}>
+                      <T c={tone} size={13}>
                         Lokal kopi etter endring i Kalender. Sammenlign før du velger å opprette en ny
                         avtale.
                       </T>
                     ) : (
                       draft.link &&
                       exists && (
-                        <T c={gold} size={13}>
+                        <T c={tone} size={13}>
                           {bridge.enabled ? 'Koblet til Skjold Kalender' : 'Synk satt på pause'}
                         </T>
                       )
@@ -1569,11 +1587,106 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      <Modal visible={innst} transparent animationType={reduced ? 'none' : 'slide'} onRequestClose={() => visInnst(false)} statusBarTranslucent navigationBarTranslucent>
+        <View style={{ flex: 1, backgroundColor: t.slor, justifyContent: 'flex-end', paddingTop: safe.top + 16 }}>
+          <View style={{ maxHeight: '100%', backgroundColor: bg, borderTopLeftRadius: 30, borderTopRightRadius: 30, width: '100%', maxWidth: 600, alignSelf: 'center' }}>
+            <ScrollView contentContainerStyle={{ padding: 22, gap: 14, paddingBottom: Math.max(safe.bottom, 25) }}>
+              <View style={spread}>
+                <View style={{ flex: 1 }}>
+                  <T b size={26}>
+                    Innstillinger
+                  </T>
+                </View>
+                {action('Lukk', () => visInnst(false), 'close')}
+              </View>
+              <T mono c={dim} size={12}>
+                UTSEENDE
+              </T>
+              <View style={{ gap: 12, padding: 16, borderRadius: 22, backgroundColor: panel }}>
+                <View style={{ ...row, flexWrap: 'wrap' }}>
+                  {chip('Følger systemet', () => velg({ utseende: 'system' }), valg.utseende === 'system')}
+                  {chip('Lyst', () => velg({ utseende: 'lys' }), valg.utseende === 'lys')}
+                  {chip('Mørkt', () => velg({ utseende: 'mork' }), valg.utseende === 'mork')}
+                </View>
+              </View>
+              <T mono c={dim} size={12}>
+                PÅMINNELSER
+              </T>
+              <View style={{ gap: 14, padding: 16, borderRadius: 22, backgroundColor: panel }}>
+                <T b size={14}>
+                  Standardliste
+                </T>
+                <View style={{ ...row, flexWrap: 'wrap' }}>
+                  {lists.map((l) => chip(l.name, () => velg({ liste: l.id }), listFor(valg.liste).id === l.id, l.color))}
+                </View>
+                <T b size={14}>
+                  Sortering på dagen
+                </T>
+                <View style={{ ...row, flexWrap: 'wrap' }}>
+                  {chip('Etter klokkeslett', () => velg({ sortering: 'tid' }), valg.sortering === 'tid')}
+                  {chip('Etter liste', () => velg({ sortering: 'liste' }), valg.sortering === 'liste')}
+                </View>
+                <View style={spread}>
+                  <View style={{ flex: 1 }}>
+                    <T>Vis fullførte</T>
+                  </View>
+                  <Switch accessibilityLabel="Vis fullførte" trackColor={{ true: t.lys ? '#6B8F00' : '#9DB83A' }} value={valg.fullforte} onValueChange={(fullforte) => velg({ fullforte })} />
+                </View>
+              </View>
+              {!web && (
+                <>
+                  <T mono c={dim} size={12}>
+                    FØLELSE
+                  </T>
+                  <View style={{ padding: 16, borderRadius: 22, backgroundColor: panel }}>
+                    <View style={spread}>
+                      <View style={{ flex: 1 }}>
+                        <T>Følbar respons</T>
+                      </View>
+                      <Switch accessibilityLabel="Følbar respons" trackColor={{ true: t.lys ? '#6B8F00' : '#9DB83A' }} value={valg.haptikk} onValueChange={(haptikk) => velg({ haptikk })} />
+                    </View>
+                  </View>
+                  <T mono c={dim} size={12}>
+                    KONTO OG SYNK
+                  </T>
+                  <Btn
+                    label="Konto og Skjold Kalender"
+                    go={() => {
+                      visInnst(false)
+                      openProfile()
+                    }}
+                    style={{ ...spread, padding: 16, borderRadius: 22, backgroundColor: panel }}
+                  >
+                    <View style={{ flex: 1, gap: 3 }}>
+                      <T b size={14}>
+                        {huske.connection ? huske.identity?.name ?? 'Skjold-konto' : 'Logg inn med Skjold'}
+                      </T>
+                      <T c={dim} size={12}>
+                        {cloud.status}
+                      </T>
+                    </View>
+                    <Icon name="next" size={17} color={dim} />
+                  </Btn>
+                </>
+              )}
+              {error !== '' && <T c={colors[2]}>{error}</T>}
+              <T c={dim} size={12}>
+                Deloppgaver og gjentakelse lagres på denne enheten.
+              </T>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </>
   )
 }
-export default function App() {
+import {LaunchMark} from './LaunchMark'
+export default function App(){return <><LaunchContent/><LaunchMark/></>}
+function LaunchContent() {
   const [demo, bytt] = useState(false)
+  // Appen følger systemets lyse eller mørke tema. Fargene settes før noe tegnes.
+  bruk(useColorScheme())
   const [ready, failed] = useFonts({ Sora_400Regular, Sora_600SemiBold, IBMPlexMono_500Medium })
   return (
     <SafeAreaProvider style={{ backgroundColor: bg }}>
@@ -1725,7 +1838,7 @@ function Habits({
             return (
               <View
                 key={h.id}
-                style={{ gap: 12, paddingVertical: 14, borderTopWidth: 1, borderColor: '#35353A' }}
+                style={{ gap: 12, paddingVertical: 14, borderTopWidth: 1, borderColor: t.linje }}
               >
                 <Btn
                   label={'Rediger ' + h.title}
@@ -1765,7 +1878,7 @@ function Habits({
                             feedback(done ? 'choice' : 'complete')
                         }}
                       >
-                        <T size={12} c={d === today ? gold : dim}>
+                        <T size={12} c={d === today ? tone : dim}>
                           {days[i].slice(0, 2)}
                         </T>
                         <View
@@ -1780,7 +1893,7 @@ function Habits({
                           }}
                         >
                           {done ? (
-                            <Icon name="check" size={18} color={bg} />
+                            <Icon name="check" size={18} color={onAcc} />
                           ) : (
                             <T mono size={13}>
                               {+d.slice(-2)}

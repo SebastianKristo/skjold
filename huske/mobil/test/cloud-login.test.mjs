@@ -6,6 +6,7 @@ import ts from 'typescript'
 import * as cloud from '../cloud.ts'
 import { server } from '../calendar.ts'
 
+import * as plassholder from '../innloggingPlassholder.ts'
 // Bruk ekte mobilflyt med testdobler for de native modulene og Skjoldlab.
 function harness(cancel = false, info = { app: 'huske', skjoldInnlogging: true }, os = 'android') {
   const store = new Map()
@@ -14,7 +15,8 @@ function harness(cancel = false, info = { app: 'huske', skjoldInnlogging: true }
   const modules = {
     'react-native': { Platform: { OS: os } },
     './cloud': cloud,
-    './Installasjon': { hentCloud: async () => 'https://hjem.example.org' },
+    './domeneLager': { skjoldAdresse: async () => 'https://hjem.example.org' },
+    './innloggingPlassholder': plassholder,
     'expo-secure-store': {
       setItemAsync: async (k, v) => store.set(k, v),
       getItemAsync: async (k) => store.get(k),

@@ -35,7 +35,7 @@
       "huske",
       "skjoldhuskemobil"
     ],
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png"
   }
 }

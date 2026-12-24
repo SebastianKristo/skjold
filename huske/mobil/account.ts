@@ -1,10 +1,11 @@
-import { hentCloud } from './Installasjon'
+import { skjoldAdresse } from './domeneLager'
 import { callback, discovery, destination, DiscoveryError, type Service } from './cloud'
 import * as Secure from 'expo-secure-store'
 import * as Crypto from 'expo-crypto'
 import { Platform } from 'react-native'
 import { openAuthSessionAsync } from 'expo-web-browser'
 import { request, server, type Connection } from './calendar'
+import { RUTER } from './innloggingPlassholder'
 const ios = Platform.OS === 'ios'
 const browserOptions = ios ? { preferEphemeralSession: true } : {}
 const key = (service: Service) => (service === 'huske' ? 'huske.konto' : 'huske.kalender')
@@ -22,7 +23,7 @@ export async function restore(service: Service): Promise<Connection | null> {
 export async function disconnect(c: Connection, service: Service) {
   await Secure.deleteItemAsync(key(service))
   try {
-    await request(c, '/finans/api/auth/logout', {})
+    await request(c, RUTER.utEgen, {})
     return true
   } catch {
     return false
@@ -30,7 +31,7 @@ export async function disconnect(c: Connection, service: Service) {
 }
 async function findServer(service: Service, metode: string) {
   const state = Crypto.randomUUID()
-  const result = await openAuthSessionAsync(discovery(state, service, await hentCloud(), metode), callback, browserOptions)
+  const result = await openAuthSessionAsync(discovery(state, service, await skjoldAdresse(), metode), callback, browserOptions)
   if (result.type !== 'success') throw Error('Avbrutt')
   return destination(result.url, state, service)
 }
@@ -50,7 +51,7 @@ export async function connect(
     }
   }
   if (service === 'huske') {
-    const info = await request({ origin, token: '' }, '/api/discovery').catch(() => {
+    const info = await request({ origin, token: '' }, RUTER.oppdag).catch(() => {
       throw new DiscoveryError(
         'Fikk ikke kontakt med Huske-serveren. Sjekk adressen og nettforbindelsen.'
       )
@@ -77,7 +78,7 @@ export async function connect(
     query.set('metode', 'passkey')
   }
   const result = await openAuthSessionAsync(
-    origin + '/api/auth/skjold/start?' + query.toString(),
+    origin + RUTER.start + '?' + query.toString(),
     redirect,
     browserOptions
   )
@@ -100,7 +101,7 @@ export async function connect(
     throw new DiscoveryError(
       'Serveren kunne ikke godkjenne innloggingen. Kontroller tilgangen i Skjold Cloud.'
     )
-  const response = await request({ origin, token: '' }, '/api/auth/token', {
+  const response = await request({ origin, token: '' }, RUTER.bytte, {
     client,
     redirect,
     code,
@@ -124,4 +125,23 @@ export async function connect(
     throw new DiscoveryError('Kunne ikke lagre innloggingen. Lås opp telefonen og prøv igjen.')
   })
   return c
+}
+
+const deviceListeners = new Set<(connection: Connection) => void>()
+export function onDeviceLogin(listener: (connection: Connection) => void) {
+  deviceListeners.add(listener)
+  return () => { deviceListeners.delete(listener) }
+}
+
+export const api = {
+  async useSkjoldDevice(origin: string, token: string, profile: unknown) {
+    const user = profile && typeof profile === 'object' && 'user' in profile ? profile.user : profile
+    if (!user || typeof user !== 'object' || !('id' in user) || user.id == null ||
+        !/^skm_[0-9a-f]{64}$/.test(token)) throw Error('Ugyldig enhetsøkt')
+    const connection = { origin: server(origin), token, account: String(user.id) }
+    await Secure.setItemAsync(key('huske'), JSON.stringify(connection), {
+      keychainAccessible: Secure.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+    })
+    deviceListeners.forEach(listener => listener(connection))
+  },
 }
