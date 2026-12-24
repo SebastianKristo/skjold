@@ -22,6 +22,11 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'innlogging-366', versjon: '0.3.66', illustrasjon: 'adresse',
+    tittel: 'Ny innlogging',
+    tekst: 'Du skriver Skjold-domenet ditt én gang og logger inn med Skjold. Innlogging rett mot Musikk-serveren ligger under «Bruk lokal server».',
+  },
+  {
     id: 'ios-start-365', versjon: '0.3.65', illustrasjon: 'ko', plattformer: ['ios'],
     tittel: 'Kortere ventetid før musikken starter',
     tekst: 'Sanger fra biblioteket kan starte tidligere. Når musikken er i gang, tilpasser spilleren bufringen til forbindelsen din.',

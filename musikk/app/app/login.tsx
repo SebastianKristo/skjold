@@ -1,104 +1,68 @@
-import { DomeneKnapp } from '../src/Installasjon';
-import { FjordValg, FjordPanel, fjordBrett } from '../src/components/Fjord';
-import { FjordBakgrunn } from '../src/components/Fjord';
+import { FirstRun, Pil, Topp } from '../src/components/FirstRun';
+import { farger, feiltekst, type Farger } from '../src/inngang';
+import { innlogging, type Server } from '../src/innlogging';
+import { useReducedMotion } from 'react-native-reanimated';
+import { FjordValg, fjordBrett } from '../src/components/Fjord';
 import { Demo } from '../src/demo/Demo';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ComponentRef } from 'react';
 import { router } from 'expo-router';
 import { LAN_SOK } from '../modules/klang-lan';
 import { QrLogin } from '../src/components/QrLogin';
-import { ActivityIndicator, Animated, Dimensions, Easing, Keyboard, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Animated, Dimensions, Easing, Keyboard, Platform, ScrollView, StatusBar, StyleSheet, TextInput, View, useColorScheme, useWindowDimensions } from 'react-native';
 import { Pressable } from '../src/components/Trykk';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { EKSEMPEL_EKSTERN, api, finnMedSkjold, normalizeUrl } from '../src/api';
-import { velgAdresse } from '../src/adressevalg';
+import { EKSEMPEL_EKSTERN } from '../src/api';
 import { ingenMelding } from '../src/finnTjeneste';
 import { DEFAULT_LOGO } from '../src/logos';
 import { Icon, type IconName } from '../src/components/Icon';
-import { Logo, T } from '../src/components/ui';
+import { Logo, T as Tekst } from '../src/components/ui';
 import { colors, fonts } from '../src/theme';
 import { APP_NAME } from '../src/brand';
 import { AppMark as SkjoldMark } from '../src/components/AppMark';
 import { SkjoldEller, SkjoldLoginKnapp } from '../src/components/SkjoldLoginKnapp';
 
 /**
- * Velkomst og innlogging i tre steg:
- *  1. Velkommen: Klang-ringer som pulserer rundt logoen, og tre kort om hva appen gjør.
- *  2. Server: adressen til Skjold Klang Server, sjekket før du går videre.
- *  3. Logg inn: brukernavn og passord.
+ * Innlogging etter Studio-fasiten (Skjold-OS/Studio/Innlogging.html), bygget i React Native.
+ *  1. Velkomst og «Logg inn med Skjold»: src/components/FirstRun.tsx. Godkjennes i Skjold OS med en kode.
+ *  2. Server: adressen til Skjold Musikk-serveren, sjekket før du går videre. Skjold Cloud kan også finne den.
+ *  3. Logg inn: Skjold-innlogging, brukernavn og passord, passkey og tofaktor.
  * Har appen vært koblet til før, starter den rett på innloggingen.
- * «Logg inn med Skjold» på velkomsten (iOS og Android): Skjold Cloud finner serveren på kontoen (src/finnTjeneste.ts),
- * og appen går rett videre til Skjold-innloggingen. Uten server på kontoen går den til «Finn serveren din».
  */
 
+const title = 'Musikk';
 type Step = 'welcome' | 'server' | 'login' | 'code';
 
-const SLIDES: { icon: IconName; title: string; text: string; color: string }[] = [
-  { icon: 'library', title: 'All musikken din', text: 'Navidrome, Jellyfin og Plex i ett bibliotek, uten duplikater.', color: colors.gold },
-  { icon: 'download', title: 'Hør hvor som helst', text: 'Last ned album, spillelister og podkaster og hør uten nett.', color: colors.accent },
-  { icon: 'lyrics', title: 'Mer enn musikk', text: 'Sangtekster som følger sangen, podkaster og din egen Recap.', color: colors.violet },
-];
-
-/** Klang-ringene: lyd som brer seg ut fra logoen, i en rolig løkke. */
-function Rings({ size }: { size: number }) {
-  const waves = useRef([0, 1, 2].map(() => new Animated.Value(0))).current;
-  useEffect(() => {
-    const loops = waves.map((v, i) =>
-      Animated.loop(
-        Animated.sequence([
-          Animated.delay(i * 1100),
-          Animated.timing(v, { toValue: 1, duration: 3300, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-          Animated.timing(v, { toValue: 0, duration: 0, useNativeDriver: true }),
-        ]),
-      ),
-    );
-    loops.forEach((l) => l.start());
-    return () => loops.forEach((l) => l.stop());
-  }, [waves]);
-  return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }} pointerEvents="none">
-      {waves.map((v, i) => (
-        <Animated.View
-          key={i}
-          style={[
-            s.ring,
-            {
-              width: size, height: size, borderRadius: size / 2,
-              borderColor: [colors.gold, colors.accent, colors.violet][i],
-              opacity: v.interpolate({ inputRange: [0, 0.15, 1], outputRange: [0, 0.7, 0] }),
-              transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }) }],
-            },
-          ]}
-        />
-      ))}
-      {/* Skjold-merket midt i ringene */}
-      <View style={[s.logoGlow, { width: size * 0.3, height: size * 0.3, borderRadius: size * 0.15, alignItems: 'center', justifyContent: 'center' }]}>
-        <SkjoldMark size={size * 0.11} />
-      </View>
-    </View>
-  );
+// Innloggingen følger systemets lyse eller mørke tema. Resten av appen er mørk.
+const Tema = createContext<Farger>(farger(true));
+function T(p: ComponentProps<typeof Tekst>) {
+  const f = useContext(Tema);
+  const c = p.color;
+  return <Tekst {...p} color={c === undefined ? f.blekk : c === colors.textDim || c === colors.textFaint ? f.dempet : c} />;
 }
 
 function Field({ icon, ...rest }: React.ComponentProps<typeof TextInput> & { icon: IconName }) {
   const [focus, setFocus] = useState(false);
+  const f = useContext(Tema);
   return (
-    <View style={[s.field, focus && s.fieldFocus]}>
-      <Icon name={icon} size={18} color={focus ? colors.accent : colors.textDim} />
-      <TextInput keyboardAppearance="dark"
+    <View style={[s.field, { backgroundColor: f.felt, borderColor: f.kant }, focus && s.fieldFocus]}>
+      <Icon name={icon} size={18} color={focus ? colors.accent : f.dempet} />
+      <TextInput keyboardAppearance={f.blekk === '#FFFFFF' ? 'dark' : 'light'}
         {...rest}
         onFocus={(e) => { setFocus(true); rest.onFocus?.(e); }}
         onBlur={(e) => { setFocus(false); rest.onBlur?.(e); }}
-        placeholderTextColor={colors.textFaint}
-        style={s.input}
+        placeholderTextColor={f.dempet}
+        style={[s.input, { color: f.blekk }]}
       />
     </View>
   );
 }
 
 function PrimaryButton({ title, onPress, busy, disabled }: { title: string; onPress: () => void; busy?: boolean; disabled?: boolean }) {
+  const f = useContext(Tema);
   return (
     <Pressable onPress={onPress} disabled={disabled || busy} accessibilityRole="button" style={({ pressed }) => [{ opacity: disabled ? 0.45 : 1 }, pressed && { transform: [{ scale: 0.98 }] }]}>
-      <View style={s.primary}>
-        <T weight="extrabold" size={17} color="#07191b">{busy ? 'Et øyeblikk …' : title}</T>
+      <View style={[s.primary, { backgroundColor: f.knapp }]}>
+        <T weight="extrabold" size={17} color={f.knappTekst}>{busy ? 'Et øyeblikk …' : title}</T>
       </View>
     </Pressable>
   );
@@ -110,24 +74,31 @@ const PASSKEYS = Platform.OS === 'web' && typeof window !== 'undefined' && 'Publ
 export default function Login() {
   const [demo, visDemo] = useState(false);
   const insets = useSafeAreaInsets();
+  const rolig = useReducedMotion();
+  const mork = useColorScheme() !== 'light';
+  const f = farger(mork);
+  // Delene som bare finnes i mørk drakt, får en mørk flate i lyst tema, slik at teksten kan leses.
+  const flate = mork ? undefined : { backgroundColor: '#202127', borderRadius: 22, paddingHorizontal: 6 };
   const { width, height, fontScale } = useWindowDimensions();
   const { delt: wide, polstring, felt, kant, gap } = fjordBrett(width, height, fontScale);
   const fraEnhet = Platform.OS === 'web' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('enhet');
-  const known = (fraEnhet || api.hasSavedServer) && Boolean(api.serverUrl);
+  const lagret = innlogging.lagret();
+  const known = (fraEnhet || lagret.kjent) && Boolean(lagret.server);
   const [step, setStep] = useState<Step>(known ? 'login' : 'welcome');
-  const [url, setUrl] = useState(api.serverUrl || api.defaultUrl());
+  const [inngang, setInngang] = useState<'velkomst' | 'adresse'>('velkomst');
+  const [url, setUrl] = useState(lagret.server || lagret.fast);
   // To adresser: lokal (hjemme, funnet automatisk) og ekstern (ute, bak Cloudflare).
-  const [local, setLocal] = useState(api.localUrl);
-  const [external, setExternal] = useState(api.externalUrl);
+  const [local, setLocal] = useState(lagret.lokal);
+  const [external, setExternal] = useState(lagret.ekstern);
   const [found, setFound] = useState<{ url: string; version?: string }[]>([]);
   const [scanning, setScanning] = useState(false);
-  const [server, setServer] = useState<{ url: string; version?: string } | null>(known ? { url: api.serverUrl } : null);
+  const [sok, setSok] = useState(0);
+  const [server, setServer] = useState<Server | null>(known ? { url: lagret.server } : null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [slide, setSlide] = useState(0);
   const fade = useRef(new Animated.Value(1)).current;
 
   // Myk overgang mellom stegene.
@@ -140,52 +111,33 @@ export default function Login() {
   };
 
   // Web: adressen er allerede den du står på, så hopp over server-steget.
-  const afterWelcome = () => (api.defaultUrl() ? (setServer({ url: api.defaultUrl() }), go('login')) : go('server'));
+  const afterWelcome = () => (lagret.fast ? (setServer({ url: lagret.fast }), go('login')) : go('server'));
 
   // Søk etter serveren på hjemmenettet når du kommer til server-steget.
   useEffect(() => {
     if (step !== 'server' || Platform.OS === 'web') return;
     const sig = { cancelled: false };
     setScanning(true);
-    api
-      .discover((s) => {
+    innlogging
+      .sok((s) => {
         setFound((f) => (f.some((x) => x.url === s.url) ? f : [...f, s]));
         setLocal((cur) => cur || s.url);
       }, sig)
       .finally(() => !sig.cancelled && setScanning(false));
     return () => { sig.cancelled = true; };
-  }, [step]);
-
-  /** Den beste adressen som svarer (med versjonen), eller null. */
-  const svarer = async (urls: string[]) => {
-    const funnet = new Map<string, { url: string; version?: string }>();
-    const best = await velgAdresse(urls, async (u) => {
-      const r = await api.probe(u, 2500);
-      if (r) funnet.set(u, r);
-      return Boolean(r);
-    });
-    return best ? funnet.get(best) ?? { url: best } : null;
-  };
+  }, [step, sok]);
 
   const checkServer = async () => {
     setError('');
     setBusy(true);
     try {
-      if (Platform.OS === 'web') {
-        setServer(await api.ping(url));
-      } else {
-        // Den beste adressen som svarer: lokal, så Tailscale, så ekstern. En adresse som ikke svarer, velges aldri.
-        if (!local.trim() && !external.trim()) throw new Error('Skriv inn en adresse.');
-        const urls = [local, external].filter((x) => x.trim()).map(normalizeUrl);
-        const best = await svarer(urls);
-        // Svarer ingen: ping gir en forståelig feil for den første adressen.
-        const chosen = best ?? (await api.ping(urls[0]!));
-        await api.setAddresses(local, external);
-        setServer(chosen);
-      }
-      go('login');
+      // Appen velger den beste adressen som svarer: lokal, så Tailscale, så ekstern.
+      const valgt = Platform.OS === 'web' ? await innlogging.provServer(url) : await innlogging.velgServer(local, external);
+      setServer(valgt);
+      if (!password) { go('login'); return; }
+      if ((await innlogging.passord(valgt.url, username, password)) === 'kode') { setCode(''); go('code'); }
     } catch (e) {
-      setError((e as Error).message);
+      setError(feiltekst(e));
     } finally {
       setBusy(false);
     }
@@ -199,7 +151,7 @@ export default function Login() {
   useEffect(() => {
     if (!server) return;
     let alive = true;
-    api.skjoldInfo(server.url).then((r) => {
+    innlogging.skjoldInfo(server.url).then((r) => {
       if (!alive) return;
       setSkjoldOn(r.enabled);
     });
@@ -214,17 +166,17 @@ export default function Login() {
     window.history.replaceState(null, '', window.location.pathname);
     if (err) { setStep('login'); setError(err); return; }
     setBusy(true);
-    api.skjoldLogin(window.location.origin, one!).catch((e: Error) => { setStep('login'); setError(e.message); }).finally(() => setBusy(false));
+    innlogging.skjoldSvar(window.location.origin, one!).catch((e: unknown) => { setStep('login'); setError(feiltekst(e)); }).finally(() => setBusy(false));
   }, []);
   const skjoldLogin = async (passkey = Platform.OS === 'ios', metode = '') => {
     if (!server) return;
-    if (Platform.OS === 'web') { window.location.href = api.skjoldLoginUrl(server.url, '/login', passkey, metode); return; }
+    if (Platform.OS === 'web') { window.location.href = innlogging.skjoldLenke(server.url, passkey, metode); return; }
     setError('');
     setBusy(true);
     try {
-      await api.skjoldLoginApp(server.url, { passkey, metode });
+      await innlogging.skjoldPaaServer(server.url, { passkey, metode });
     } catch (e) {
-      setError((e as Error).message);
+      setError(feiltekst(e));
     } finally {
       setBusy(false);
     }
@@ -237,26 +189,22 @@ export default function Login() {
     setError('');
     setFinner(true);
     try {
-      const svar = await finnMedSkjold(metode);
+      const svar = await innlogging.finnMedCloud(local, metode);
       if (svar.type === 'avbrutt') return;
       if (svar.type !== 'server') {
         go('server');
         setError(svar.type === 'ingen' ? ingenMelding(APP_NAME) : svar.melding);
         return;
       }
-      setExternal(svar.server);
-      // Adressen fra Skjold Cloud kan være gammel. Bruk den lokale hvis den svarer, ellers Cloud-adressen bare om den svarer.
-      const best = await svarer([local, svar.server].filter((x) => x.trim()).map(normalizeUrl));
-      const chosen = best ?? (await api.ping(svar.server));
-      await api.setAddresses(local, svar.server);
-      setServer(chosen);
+      setExternal(svar.ekstern);
+      setServer(svar.server);
       go('login');
-      const info = await api.skjoldInfo(chosen.url);
+      const info = await innlogging.skjoldInfo(svar.server.url);
       if (!info.enabled) { setError(info.reason || '«Logg inn med Skjold» er ikke slått på for denne serveren. Logg inn med brukernavn og passord.'); return; }
       setBusy(true);
-      await api.skjoldLoginApp(chosen.url, { passkey: info.passkey });
+      await innlogging.skjoldPaaServer(svar.server.url, { passkey: info.passkey });
     } catch (e) {
-      setError((e as Error).message);
+      setError(feiltekst(e));
     } finally {
       setFinner(false);
       setBusy(false);
@@ -269,10 +217,9 @@ export default function Login() {
     setBusy(true);
     try {
       // Passkeyen hører til siden du står på, så spør alltid serveren som viser siden.
-      await api.passkeyLogin(window.location.origin);
+      await innlogging.passnokkel(window.location.origin);
     } catch (e) {
-      const name = (e as Error).name;
-      if (name !== 'NotAllowedError' && name !== 'AbortError') setError((e as Error).message);
+      setError(feiltekst(e));
     } finally {
       setBusy(false);
     }
@@ -282,116 +229,90 @@ export default function Login() {
     setError('');
     setBusy(true);
     try {
-      const r = await api.login(server?.url ?? url, username, password, withCode);
-      if (r?.twoFactor) { setCode(''); go('code'); }
+      if ((await innlogging.passord(server?.url ?? url, username, password, withCode)) === 'kode') { setCode(''); go('code'); }
     } catch (e) {
-      setError((e as Error).message);
+      setError(feiltekst(e));
     } finally {
       setBusy(false);
     }
   };
 
-  const ringSize = Math.min(wide ? Math.min(380, felt) : width * 0.78, height * 0.42, 420);
   const outerW = wide ? felt : Math.min(width - 40, 460);
-  const panelW = outerW - 2 * polstring;
 
-  const velkomsttekst = (
-    <View>
-      <T weight="extrabold" size={wide ? Math.min(46, felt / 7.6) : 38} style={{ letterSpacing: -1.6, lineHeight: wide ? 50 : 42 }}>Velkommen til{'\n'}{APP_NAME}</T>
-      <T color={colors.textDim} size={16} style={{ marginTop: 10, lineHeight: 23 }}>Din egen strømmetjeneste, fra din egen server.</T>
+  // «Bruk lokal server» (Studio): rett til Musikk-serveren uten Skjold-konto. Uten passord går «Koble til» videre til
+  // innloggingen, der serverens egne valg står (Skjold-innlogging, passkey og QR-kode).
+  const lokalTopp = (
+    <View style={{ marginBottom: 4 }}>
+      <T weight="extrabold" size={28} style={{ letterSpacing: -1 }}>Bruk lokal server</T>
+      <T color={colors.textDim} size={16} style={{ marginTop: 8, lineHeight: 23 }}>Koble rett til {title}-serveren din, uten Skjold-konto.</T>
     </View>
   );
-  const welcome = (
-    <View style={{ gap: 22 }}>
-      {!wide && velkomsttekst}
-      <ScrollView
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        style={{ width: panelW, flexGrow: 0 }}
-        onScroll={(e) => setSlide(Math.round(e.nativeEvent.contentOffset.x / panelW))}
-        scrollEventThrottle={32}
-      >
-        {SLIDES.map((sl) => (
-          <View key={sl.title} style={{ width: panelW }}>
-            <View style={[s.slide, { marginRight: 0 }]}>
-              <View style={[s.slideIcon, { backgroundColor: `${sl.color}26` }]}>
-                <Icon name={sl.icon} size={22} color={sl.color} strokeWidth={2.4} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <T weight="bold" size={16}>{sl.title}</T>
-                <T size={14} color={colors.textDim} style={{ lineHeight: 20, marginTop: 2 }}>{sl.text}</T>
-              </View>
-            </View>
-          </View>
-        ))}
-      </ScrollView>
-      <View style={s.dots}>
-        {SLIDES.map((_, i) => <View key={i} style={[s.dot, i === slide && s.dotOn]} />)}
-      </View>
-      <PrimaryButton title="Kom i gang" onPress={afterWelcome} />
-      {Platform.OS !== 'web' ? (
-        <>
-        <SkjoldLoginKnapp  onPress={() => void finnSkjold()} laster={finner} hint="Skjold finner serveren din, så du slipper å skrive adressen" />
-        <FjordValg velg={m => void finnSkjold(m)} opptatt={finner} />
-        </>
-      ) : null}
-    </View>
+  const tilCloud = (
+    <Pressable onPress={() => { setInngang('adresse'); go('welcome'); }} disabled={busy} accessibilityRole="button" style={s.lenke}>
+      <T size={15} weight="semibold">Tilbake til Skjold Cloud</T>
+    </Pressable>
   );
-
   const serverStep = Platform.OS === 'web' ? (
     <View style={{ gap: 14 }}>
-      <View style={{ marginBottom: 6 }}>
-        <T weight="extrabold" size={32} style={{ letterSpacing: -1 }}>Finn serveren din</T>
-        <T color={colors.textDim} size={15} style={{ marginTop: 8, lineHeight: 22 }}>Adressen til {APP_NAME}-serveren.</T>
-      </View>
-      <Field icon="globe" value={url} onChangeText={setUrl} placeholder="musikk.eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="next" onSubmitEditing={checkServer} autoFocus={!url} accessibilityLabel="Serveradresse" />
+      {lokalTopp}
+      <T size={14} weight="semibold">Serveradresse</T>
+      <Field icon="globe" value={url} onChangeText={setUrl} placeholder="musikk.eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="next" autoFocus={!url} accessibilityLabel="Serveradresse" />
+      <Field icon="person" value={username} onChangeText={setUsername} placeholder="Brukernavn" autoCapitalize="none" autoCorrect={false} textContentType="username" autoComplete="username" returnKeyType="next" accessibilityLabel="Brukernavn" />
+      <Field icon="lock" value={password} onChangeText={setPassword} placeholder="Passord" secureTextEntry textContentType="password" autoComplete="password" returnKeyType="go" onSubmitEditing={checkServer} accessibilityLabel="Passord" />
       {error ? <T color={colors.danger} size={13}>{error}</T> : null}
-      <PrimaryButton title="Fortsett" onPress={checkServer} busy={busy} disabled={!url.trim()} />
+      <PrimaryButton title="Koble til" onPress={checkServer} busy={busy} disabled={!url.trim()} />
+      {tilCloud}
     </View>
   ) : (
     <View style={{ gap: 12 }}>
-      <View style={{ marginBottom: 4 }}>
-        <T weight="extrabold" size={32} style={{ letterSpacing: -1 }}>Finn serveren din</T>
-        <T color={colors.textDim} size={15} style={{ marginTop: 8, lineHeight: 22 }}>
-          Hjemme bruker appen den lokale adressen, ute den eksterne. Den bytter selv.
-        </T>
-      </View>
-      <View style={s.scanBox}>
+      {lokalTopp}
+      <View style={[s.scanBox, { backgroundColor: f.pille }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          {scanning ? <ActivityIndicator size="small" color={colors.gold} /> : <Icon name={found.length ? 'check' : 'home'} size={16} color={found.length ? colors.ok : colors.textDim} />}
+          {scanning ? <ActivityIndicator size="small" color={colors.gold} /> : <Icon name={found.length ? 'check' : 'home'} size={16} color={found.length ? colors.ok : f.dempet} />}
           <T size={13} weight="semibold" color={colors.textDim}>
             {scanning ? 'Søker i hjemmet ditt …' : found.length ? `Fant ${found.length === 1 ? 'serveren' : `${found.length} servere`} på hjemmenettet` : 'Fant ingen server på hjemmenettet'}
           </T>
         </View>
-        {found.map((f) => (
-          <Pressable key={f.url} onPress={() => setLocal(f.url)} style={[s.found, local === f.url && s.foundOn]} accessibilityRole="radio" accessibilityState={{ checked: local === f.url }}>
+        {found.map((funn) => (
+          <Pressable key={funn.url} onPress={() => setLocal(funn.url)} style={[s.found, { backgroundColor: f.pille }, local === funn.url && s.foundOn]} accessibilityRole="radio" accessibilityState={{ checked: local === funn.url }}>
             <SkjoldMark size={12} />
-            <T size={14} weight="semibold" style={{ flex: 1 }} numberOfLines={1}>{f.url.replace(/^https?:\/\//, '')}</T>
-            {f.version ? <T size={12} color={colors.textFaint}>v{f.version}</T> : null}
-            {local === f.url ? <Icon name="check" size={16} color={colors.ok} strokeWidth={2.6} /> : null}
+            <T size={14} weight="semibold" style={{ flex: 1 }} numberOfLines={1}>{funn.url.replace(/^https?:\/\//, '')}</T>
+            {funn.version ? <T size={12} color={colors.textFaint}>v{funn.version}</T> : null}
+            {local === funn.url ? <Icon name="check" size={16} color={colors.ok} strokeWidth={2.6} /> : null}
           </Pressable>
         ))}
       </View>
-      <T size={12} weight="bold" color={colors.textDim} style={s.fieldLabel}>LOKAL ADRESSE (HJEMME)</T>
-      <Field icon="home" value={local} onChangeText={setLocal} placeholder="http://musikk.local:4747" autoCapitalize="none" autoCorrect={false} keyboardType="url" accessibilityLabel="Lokal adresse" />
-      <T size={12} weight="bold" color={colors.textDim} style={s.fieldLabel}>EKSTERN ADRESSE (UTE)</T>
-      <Field icon="globe" value={external} onChangeText={setExternal} placeholder={EKSEMPEL_EKSTERN} autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="next" onSubmitEditing={checkServer} accessibilityLabel="Ekstern adresse" />
+      <T size={14} weight="semibold">Serveradresse hjemme</T>
+      <Field icon="home" value={local} onChangeText={setLocal} placeholder="http://musikk.local:4747" autoCapitalize="none" autoCorrect={false} keyboardType="url" accessibilityLabel="Serveradresse hjemme" />
+      <T size={14} weight="semibold">Serveradresse ute</T>
+      <Field icon="globe" value={external} onChangeText={setExternal} placeholder={EKSEMPEL_EKSTERN} autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="next" accessibilityLabel="Serveradresse ute" />
+      <Field icon="person" value={username} onChangeText={setUsername} placeholder="Brukernavn" autoCapitalize="none" autoCorrect={false} textContentType="username" autoComplete="username" returnKeyType="next" accessibilityLabel="Brukernavn" />
+      <Field icon="lock" value={password} onChangeText={setPassword} placeholder="Passord" secureTextEntry textContentType="password" autoComplete="password" returnKeyType="go" onSubmitEditing={checkServer} accessibilityLabel="Passord" />
       {error ? <T color={colors.danger} size={13}>{error}</T> : null}
-      <PrimaryButton title="Fortsett" onPress={checkServer} busy={busy} disabled={!local.trim() && !external.trim()} />
+      <PrimaryButton title="Koble til" onPress={checkServer} busy={busy} disabled={!local.trim() && !external.trim()} />
+      <Pressable onPress={() => { setFound([]); setSok((n) => n + 1); }} disabled={busy || scanning} accessibilityRole="button" style={s.lenke}>
+        <T size={15} weight="semibold">Finn server automatisk</T>
+      </Pressable>
+      <Pressable onPress={() => void finnSkjold()} disabled={busy || finner} accessibilityRole="button" style={s.lenke}>
+        <T size={15} weight="semibold">{finner ? 'Spør Skjold Cloud …' : 'Finn server med Skjold Cloud'}</T>
+      </Pressable>
+      {tilCloud}
     </View>
   );
 
+  // Nettversjonen står alt på Musikk-serveren. Der er dette siden «Bruk lokal server», uten adressefelt.
+  const paaServeren = Platform.OS === 'web' && !!lagret.fast;
   const loginStep = (
     <View style={{ gap: 14 }}>
       <View style={{ marginBottom: 6 }}>
-        <T weight="extrabold" size={32} style={{ letterSpacing: -1 }}>Logg inn</T>
+        <T weight="extrabold" size={paaServeren ? 28 : 32} style={{ letterSpacing: -1 }}>{paaServeren ? 'Bruk lokal server' : 'Logg inn'}</T>
+        {paaServeren ? <T color={colors.textDim} size={16} style={{ marginTop: 8, lineHeight: 23 }}>Koble rett til {title}-serveren din, uten Skjold-konto.</T> : null}
         {server ? (
-          <Pressable onPress={() => go('server')} style={s.serverChip} accessibilityRole="button" accessibilityLabel="Bytt server">
+          <Pressable onPress={() => go('server')} style={[s.serverChip, { backgroundColor: f.pille }]} accessibilityRole="button" accessibilityLabel="Bytt server">
             <View style={s.okDot} />
             <T size={13} weight="semibold" numberOfLines={1} style={{ flexShrink: 1 }}>{server.url.replace(/^https?:\/\//, '')}</T>
             {server.version ? <T size={12} color={colors.textFaint}>v{server.version}</T> : null}
-            {!api.defaultUrl() ? <T size={12} weight="bold" color={colors.accent}>Bytt</T> : null}
+            {!lagret.fast ? <T size={12} weight="bold" color={colors.accent}>Bytt</T> : null}
           </Pressable>
         ) : null}
       </View>
@@ -444,14 +365,14 @@ export default function Login() {
         <>
           <PrimaryButton title="Logg inn" onPress={() => submit()} busy={busy} disabled={!password} />
           {PASSKEYS ? (
-            <Pressable onPress={passkey} disabled={busy} style={({ pressed }) => [s.passkey, pressed && { opacity: 0.7 }]} accessibilityRole="button">
-              <Icon name="lock" size={18} />
+            <Pressable onPress={passkey} disabled={busy} style={({ pressed }) => [s.passkey, { borderColor: f.kant }, pressed && { opacity: 0.7 }]} accessibilityRole="button">
+              <Icon name="lock" size={18} color={f.blekk} />
               <T weight="bold" size={15}>Logg inn med passkey</T>
             </Pressable>
           ) : null}
         </>
       )}
-      {Platform.OS === 'web' && server ? <View style={{ marginTop: 8 }}><QrLogin serverUrl={server.url} /></View> : null}
+      {Platform.OS === 'web' && server ? <View style={[{ marginTop: 8 }, flate]}><QrLogin serverUrl={server.url} /></View> : null}
       <T size={12} color={colors.textFaint} style={{ textAlign: 'center', marginTop: 4 }}>
         Brukere lages av den som eier serveren, under Innstillinger → Brukere.
       </T>
@@ -510,7 +431,11 @@ export default function Login() {
       const winH = Dimensions.get('window').height;
       setKb(screenY > 0 ? Math.min(kbH, Math.max(0, winH - screenY)) : kbH);
       setKbOpen(true);
-      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), Platform.OS === 'ios' ? 280 : 120);
+      Keyboard.scheduleLayoutAnimation(e);
+      if (Platform.OS !== 'ios') setTimeout(() => {
+        const field = TextInput.State.currentlyFocusedInput();
+        if (field) scrollRef.current?.scrollResponderScrollNativeHandleToKeyboard(field, 20, true);
+      }, 120);
     });
     const b = Keyboard.addListener(hideEv, () => { setKb(0); setKbOpen(false); });
     return () => { a.remove(); b.remove(); };
@@ -518,59 +443,68 @@ export default function Login() {
   const typing = kbOpen && !wide;
 
   if (demo) return <Demo avslutt={() => visDemo(false)} />;
-  const demoknapp = <Pressable accessibilityRole="button" disabled={busy || finner}
-    onPress={() => { Keyboard.dismiss(); void api.startDemo().catch(() => visDemo(true)); }} style={step === 'welcome' ? [s.back, s.demo, { top: insets.top + 8 }] : s.lokal}>
-    <Icon name="play" size={16} color={colors.accent} />
-    <T weight="semibold" size={14}>Prøv demo</T>
-  </Pressable>;
-  const panel = step === 'welcome' ? welcome : step === 'server' ? serverStep : step === 'code' ? codeStep : loginStep;
+  if (step === 'welcome') {
+    return <FirstRun name="Musikk" start={inngang} done={() => router.replace("/")} login={afterWelcome} lokal={LAN_SOK ? () => router.push('/skjold' as never) : undefined} />;
+  }
+  const panel = step === 'server' ? serverStep : step === 'code' ? codeStep : loginStep;
+  const tilbake = !known || step === 'code';
 
+  // Samme ramme som velkomsten (Studio: Innlogging.html). Toppen går ut under statusfeltet.
   return (
-    <View style={s.root}>
-      {/* Myk Klang-glød i bakgrunnen */}
-      <FjordBakgrunn />
-      <View style={{ flex: 1 }}>
-        <ScrollView
-          ref={scrollRef}
-          contentContainerStyle={[s.scroll, wide && [s.scrollWide, { paddingHorizontal: kant, gap }], { paddingTop: insets.top + (wide ? 64 : 24), paddingBottom: (kb > 0 ? kb : insets.bottom) + 24 }, typing && { paddingTop: insets.top + 64 }]}
-          keyboardShouldPersistTaps="handled"
-          bounces={false}
-        >
-          {step === 'welcome' && demoknapp}
-          {step !== 'welcome' && (!known || step === 'code') ? (
-            <Pressable onPress={() => go(step === 'code' ? 'login' : step === 'login' && !api.defaultUrl() ? 'server' : 'welcome')} style={[s.back, { top: insets.top + 8 }]} accessibilityRole="button" accessibilityLabel="Tilbake">
-              <Icon name="back" size={20} />
+    <Tema.Provider value={f}>
+    <View style={[s.root, { backgroundColor: f.ark }]}>
+      <StatusBar barStyle="light-content" />
+      <ScrollView
+        ref={scrollRef}
+        automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: (Platform.OS !== 'ios' && kb > 0 ? kb : insets.bottom) + 24 }}
+        keyboardShouldPersistTaps="handled"
+        bounces={false}
+      >
+        {typing ? <View style={{ height: insets.top + 12 }} /> : (
+          <View style={wide ? { width: outerW, alignSelf: 'center', marginTop: insets.top + 24, borderRadius: 36, overflow: 'hidden' } : undefined}>
+            <Topp hoyde={wide ? 190 : insets.top + (height < 620 ? 120 : 190)} bredde={wide ? outerW : width} topp={wide ? 0 : insets.top} lav rolig={rolig}
+              // Demo står på velkomsten. Går nettversjonen rett hit (lagret server), står den her. iPhone og iPad har en lenke nederst.
+              demo={known && Platform.OS === 'web' ? () => { Keyboard.dismiss(); void innlogging.demo().catch(() => visDemo(true)); } : undefined} opptatt={busy || finner} />
+          </View>
+        )}
+        <Animated.View style={[{ width: outerW, alignSelf: 'center', paddingHorizontal: wide ? 0 : 4, paddingTop: 22, gap: 14 }, { opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            {tilbake ? (
+              <Pressable onPress={() => go(step === 'code' ? 'login' : step === 'login' && !lagret.fast ? 'server' : 'welcome')} style={[s.pille, { borderColor: f.kant, backgroundColor: f.pille }]} accessibilityRole="button">
+                <Pil farge={f.blekk} venstre />
+                <T weight="semibold" size={15}>Tilbake</T>
+              </Pressable>
+            ) : <View />}
+            {Platform.OS !== 'web' && step !== 'server' ? (
+              <Pressable onPress={() => go('server')} style={[s.pille, { borderColor: f.kant, backgroundColor: f.pille }]} accessibilityRole="button" accessibilityLabel="Serveradresser">
+                <Icon name="settings" size={18} color={f.blekk} />
+                <T weight="semibold" size={15}>Server</T>
+              </Pressable>
+            ) : null}
+          </View>
+          {panel}
+          {known && Platform.OS === 'ios' && step === 'login' ? (
+            <Pressable onPress={() => { Keyboard.dismiss(); void innlogging.demo().catch(() => visDemo(true)); }} disabled={busy} accessibilityRole="button" style={s.lenke}>
+              <T size={14} color={f.dempet}>Prøv demo</T>
             </Pressable>
           ) : null}
-          {Platform.OS !== 'web' && step !== 'server' ? (
-            <Pressable onPress={() => go('server')} style={[s.gear, { top: insets.top + 8 }]} accessibilityRole="button" accessibilityLabel="Serveradresser">
-              <Icon name="settings" size={20} />
+          {LAN_SOK && step !== 'code' ? (
+            <Pressable accessibilityRole="button" disabled={busy || finner}
+              onPress={() => router.push('/skjold' as never)} style={s.lokal}>
+              <Icon name="speaker" size={22} color={colors.gold} />
+              <View style={{ flexShrink: 1 }}>
+                <T weight="semibold" size={15}>Styr Skjold lokalt</T>
+                <T size={13} color={colors.textDim}>På samme nett, uten server eller konto</T>
+              </View>
             </Pressable>
           ) : null}
-          {typing && step !== 'welcome' ? null : (
-            <View style={[s.hero, wide && { flex: 1 }]}>
-              {wide && step === 'welcome' ? velkomsttekst : <Rings size={step === 'welcome' || wide ? ringSize : ringSize * 0.6} />}
-            </View>
-          )}
-          <Animated.View style={[{ width: outerW }, { opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }]}>
-            <FjordPanel polstring={polstring}>
-              {panel}
-              {step !== 'welcome' && step !== 'code' && <>{demoknapp}<DomeneKnapp /></>}
-              {LAN_SOK && step !== 'code' ? (
-                <Pressable accessibilityRole="button" disabled={busy || finner}
-                  onPress={() => router.push('/skjold' as never)} style={s.lokal}>
-                  <Icon name="speaker" size={22} color={colors.gold} />
-                  <View style={{ flexShrink: 1 }}>
-                    <T weight="semibold" size={15}>Styr Skjold lokalt</T>
-                    <T size={13} color={colors.textDim}>På samme nett, uten server eller konto</T>
-                  </View>
-                </Pressable>
-              ) : null}
-            </FjordPanel>
-          </Animated.View>
-        </ScrollView>
-      </View>
+        </Animated.View>
+      </ScrollView>
     </View>
+    </Tema.Provider>
   );
 }
 
@@ -600,5 +534,7 @@ const s = StyleSheet.create({
   found: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 42, paddingHorizontal: 12, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.06)' },
   foundOn: { backgroundColor: 'rgba(76,201,140,0.14)' },
   fieldLabel: { marginBottom: -4, marginTop: 4, letterSpacing: 0.6 },
+  lenke: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  pille: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1 },
   back: { position: 'absolute', left: 16, width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center', zIndex: 2 },
 });

@@ -367,6 +367,12 @@ class Api {
   }
 
   /** Gir `{ twoFactor: true }` når passordet stemmer, men brukeren har tofaktor og koden mangler. */
+  async useSkjoldDevice(url: string, token: string, profile: unknown) {
+    if (!url.startsWith("https://") || !/^skm_[a-f0-9]{64}$/.test(token) || !profile || typeof profile !== "object") throw Error("Ugyldig enhetsøkt");
+    await this.setAddresses(url, "");
+    await this.adopt(url, {token, user: profile as User});
+  }
+
   async login(serverUrl: string, username: string, password: string, code?: string): Promise<{ twoFactor: true } | void> {
     const url = normalizeUrl(serverUrl);
     const { res, body } = await hentMedFrist(`${url}/api/auth/login`, {

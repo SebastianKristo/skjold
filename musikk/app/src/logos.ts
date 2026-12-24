@@ -19,14 +19,12 @@ export interface LogoDef {
 }
 
 /** Skjold-play: Skjold Lab-skjoldet med en play-knapp (standard fra nov. 2026). */
-export const SHIELD = 'M50 7 87 18.5V47C87 71.5 71 86 50 93.5 29 86 13 71.5 13 47V18.5z';
-export const SHIELD_RIGHT = 'M50 7 87 18.5V47C87 71.5 71 86 50 93.5z';
-export const SHIELD_PLAY = 'M41.5 33.5v29l24-14.5z';
+export const MUSIC_LAYERS = ["<path d=\"M50 7 87 18.5V47C87 71.5 71 86 50 93.5 29 86 13 71.5 13 47V18.5z\" fill=\"#ff5148\"/>", "<path d=\"M50 7 87 18.5V47C87 71.5 71 86 50 93.5z\" fill=\"#ff7363\"/><path d=\"M29 36Q50 23 71 36M34 47Q50 37 66 47\" stroke=\"#15131b\" stroke-width=\"6.5\" fill=\"none\" stroke-linecap=\"round\"/>", "<path d=\"M44 55V72L59 63.5Z\" stroke=\"white\" stroke-width=\"4\" stroke-linejoin=\"round\" fill=\"white\"/>"] as const;
 
 export const LOGOS: LogoDef[] = [
   {
-    id: 'skjold-play', name: 'Skjold-play', group: 'Standard',
-    svg: `<path d="${SHIELD}" fill="#FF6B5A"/><path d="${SHIELD_RIGHT}" fill="#FF8473"/><path d="${SHIELD_PLAY}" fill="#0E0B14" stroke="#0E0B14" stroke-width="5" stroke-linejoin="round"/>`,
+    id: 'skjold-play', name: 'Skjoldpuls', group: 'Standard',
+    svg: MUSIC_LAYERS.join(""),
   },
   { id: 'vinyl', name: 'Vinyl ren', group: 'Vinyl', svg: `${REC}<circle cx="50" cy="50" r="18" fill="#FF6B5A"/>${PLAY('#fff')}` },
   {
@@ -79,3 +77,12 @@ export function logoSvg(id: string, opts: { background?: string; padding?: numbe
 export function nativeIconName(id: string): string {
   return id.split('-').map((p) => p[0].toUpperCase() + p.slice(1)).join('');
 }
+
+const [shield, detail, play] = MUSIC_LAYERS;
+const [shade, waves] = detail.split('<path d="M29');
+export const MUSIC_START = [
+  shield + shade,
+  play,
+  '<path d="M34' + waves.split('M34')[1],
+  '<path d="M29' + waves.replace('M34 47Q50 37 66 47',''),
+] as const;
