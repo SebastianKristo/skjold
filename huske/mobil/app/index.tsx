@@ -1,4 +1,4 @@
-import { PlanPage } from '../App'
-export default function Screen() {
-  return <PlanPage tab={0} />
+// Appen tegnes av App.tsx (se _layout.tsx). Ruten finnes for at adressen / skal virke.
+export default function Rute() {
+  return null
 }
