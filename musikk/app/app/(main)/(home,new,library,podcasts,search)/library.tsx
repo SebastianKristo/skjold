@@ -40,8 +40,10 @@ export default function Library() {
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   const lists = useLibraryPage('playlists', () => api.playlists());
-  const albums = useLibraryPage('albums:200', () => api.albums(200));
-  const home = useLibraryPage('home', () => api.home());
+  // Standardvisningen på Android trenger bare spillelistene.
+  const needAlbums = !android || filter !== 'playlist';
+  const albums = useLibraryPage('albums:200', () => api.albums(200), needAlbums);
+  const home = useLibraryPage('home', () => api.home(), needAlbums && (!android || filter !== 'artist'));
   const user = useSyncExternalStore((cb) => api.subscribe(cb), () => api.user);
   const wide = useIsWide();
 
@@ -124,7 +126,7 @@ export default function Library() {
   const contentW = useContentWidth();
   const [målt, mål] = useState(0);
   const cell = bibliotekRute(målt || contentW, wide);
-  const loading = (lists.loading && !lists.data) || (albums.loading && !albums.data);
+  const loading = (lists.loading && !lists.data) || (needAlbums && albums.loading && !albums.data);
   const initials = (user?.displayName || user?.username || '?').slice(0, 1).toUpperCase();
 
   return (
@@ -235,9 +237,9 @@ export default function Library() {
               <T size={12} color={colors.textDim} numberOfLines={1}>{dl.count} sanger</T>
             </Pressable>
           ) : null}
-          {shown.map((x) => (
+          {shown.map((x, i) => (
             <Pressable key={x.kind + x.id} onPress={() => open(x)} onLongPress={hold(x)} style={{ width: cell }} accessibilityRole="button">
-              <Cover coverId={x.coverId} seed={x.seed} size={cell} rounded={x.kind === 'artist' ? cell / 2 : 6} />
+              <Cover priority={android && i < 12 ? 'high' : undefined} coverId={x.coverId} seed={x.seed} size={cell} rounded={x.kind === 'artist' ? cell / 2 : 6} />
               <T weight="bold" size={13} numberOfLines={1} style={{ marginTop: 6, textAlign: x.kind === 'artist' ? 'center' : 'left' }}>{x.title}</T>
               <T size={12} color={colors.textDim} numberOfLines={1} style={{ textAlign: x.kind === 'artist' ? 'center' : 'left' }}>{LABEL[x.kind]}</T>
             </Pressable>
@@ -278,9 +280,9 @@ export default function Library() {
               </View>
             </Pressable>
           ) : null}
-          {shown.map((x) => (
+          {shown.map((x, i) => (
             <Pressable key={x.kind + x.id} onPress={() => open(x)} onLongPress={hold(x)} style={({ pressed }) => [s.row, pressed && s.pressed]} accessibilityRole="button" accessibilityLabel={`${LABEL[x.kind]}: ${x.title}`}>
-              <Cover coverId={x.coverId} seed={x.seed} size={64} rounded={x.kind === 'artist' ? 32 : 4} />
+              <Cover priority={android && i < 12 ? 'high' : undefined} coverId={x.coverId} seed={x.seed} size={64} rounded={x.kind === 'artist' ? 32 : 4} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <T weight="bold" size={16} numberOfLines={1}>{x.title}</T>
                 <T size={13} color={colors.textDim} numberOfLines={1}>{x.kind === 'artist' ? 'Artist' : `${LABEL[x.kind]} · ${x.subtitle}`}</T>

@@ -258,7 +258,7 @@ export function TrackListScreen({
   ) : null;
 
   // Én rulleflate for hele siden, slik at bare synlige rader og omslag klargjøres.
-  const virtual = Platform.OS === 'ios';
+  const virtual = Platform.OS !== 'web';
   const renderTrack = (t: Track, i: number) => !tracks ? null :
     HOVER_SELECT ? (
       // Web: boksen dukker opp når musa er over linja; første avkrysning starter valget.

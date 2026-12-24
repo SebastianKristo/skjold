@@ -103,6 +103,40 @@ function patchErrors(source) {
 // Én overføring til Swift og bare ett AVPlayerItem, også ved start midt i en stor kø.
 function patch(source) {
   source = patchErrors(source);
+  if (!source.includes('private weak var quickStartItem:')) {
+    const patchStart = (before, after) => {
+      if (source.split(before).length !== 2) throw Error('Kontroller sangstart i expo-audio: ' + before);
+      source = source.replace(before, after);
+    };
+    patchStart('  private var previousTrackIndex = 0', `  private weak var quickStartItem: AVPlayerItem?
+  private var previousTrackIndex = 0`);
+    patchStart('    guard let item = AudioUtils.createAVPlayerItem(from: sources[index]) else {',
+      `    let source = sources[index]
+    let item: AVPlayerItem?
+    if let url = source.uri, source.headers == nil,
+       url.scheme == "https" || url.scheme == "http",
+       url.deletingLastPathComponent().path.hasSuffix("/api/stream"),
+       !url.lastPathComponent.hasPrefix("bok:"), !url.lastPathComponent.hasPrefix("youtube:") {
+      // Vanlige sanger trenger ikke vente på at varighet og sporliste er lastet.
+      item = AVPlayerItem(url: url)
+      quickStartItem = item
+    } else {
+      item = AudioUtils.createAVPlayerItem(from: source)
+      quickStartItem = nil
+    }
+    guard let item else {`);
+    patchStart('    ref.automaticallyWaitsToMinimizeStalling = true\n    ref.rate = rate',
+      `    let quickStart = quickStartItem != nil && quickStartItem === ref.currentItem && currentTime == 0
+    ref.automaticallyWaitsToMinimizeStalling = !quickStart
+    ref.rate = rate`);
+    patchStart('      self.updateStatus(with: ["currentTime": time.seconds])',
+      `      // Vent på faktisk fremdrift. Status kan bli playing før første lyd.
+      if let item = self.quickStartItem, item === self.ref.currentItem, item.currentTime().seconds > 0 {
+        self.quickStartItem = nil
+        self.ref.automaticallyWaitsToMinimizeStalling = true
+      }
+      self.updateStatus(with: ["currentTime": self.currentTime])`);
+  }
   if (source.includes('func replaceTracks(')) return source;
   const marker = '  func add(source: AudioSource) {';
   if (!source.includes(marker)) throw Error('Mangler add i expo-audio');

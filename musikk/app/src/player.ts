@@ -721,9 +721,11 @@ class Player {
   }
 
   private loadQueue(pl: AudioPlaylist, queue: Track[], index: number, retry = 0) {
-    const ios = pl as AudioPlaylist & { replaceTracks?: (sources: { uri: string; name: string }[], index: number) => void };
-    if (Platform.OS === 'ios' && ios.replaceTracks) {
-      ios.replaceTracks(queue.map((t, i) => this.source(t, i === index ? retry : 0)), index);
+    const native = pl as AudioPlaylist & { replaceTracks?: (sources: { uri: string; name: string }[], index: number) => void };
+    if (Platform.OS !== 'web' && native.replaceTracks) {
+      // Ett kall for hele køen. Android beholder lokale filer også ved nytt forsøk.
+      const attempt = Platform.OS === 'ios' ? retry : 0;
+      native.replaceTracks(queue.map((t, i) => this.source(t, i === index ? attempt : 0)), index);
       return;
     }
     pl.clear();

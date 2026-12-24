@@ -1,6 +1,7 @@
 import { Platform, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
+import { offline } from '../offline';
 import { api } from '../api';
 import { colors, placeholderColor } from '../theme';
 
@@ -13,14 +14,15 @@ export function Backdrop({ coverId, image, seed, height, sharp }: { coverId?: st
   const bleed = sharp && Platform.OS === 'ios' ? 0 : BLEED;
   // Gradienten går over hele flaten; f() gjør om en plass i selve bildet til en plass i hele flaten.
   const f = (x: number) => (bleed + x * height) / (bleed + height);
-  const uri = image ? api.imageUrl(image, sharp ? 900 : 300) : coverId ? api.coverUrl(coverId, sharp ? 900 : 300) : undefined;
+  const local = Platform.OS === 'android' && !image && coverId ? offline.localCover(coverId) : undefined;
+  const uri = local ?? (image ? api.imageUrl(image, sharp ? 900 : 300) : coverId ? api.coverUrl(coverId, sharp ? 900 : 300) : undefined);
   return (
     // Strekker seg langt over og ut på sidene: på iPad legger iOS luft rundt innholdet (fanelinja øverst,
     // sidemenyen), og der skal fargen fortsette i stedet for at en annen farge vises.
     <View pointerEvents="none" style={[s.wrap, { top: -bleed, height: height + bleed }]}>
       {/* Utenfor selve bildet: uskarp versjon av bildet, så fargene fortsetter sømløst. */}
       <View style={[StyleSheet.absoluteFill, { backgroundColor: placeholderColor(seed), opacity: 0.85 }]} />
-      {uri && bleed > 0 && (sharp || Platform.OS !== 'ios') ? <Image source={{ uri, cacheKey: api.imageKey(uri) }} cachePolicy="memory-disk" style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.5 }] }]} blurRadius={Platform.OS === 'android' ? 25 : 80} contentFit="cover" transition={Platform.OS === 'ios' ? 80 : 300} /> : null}
+      {uri && bleed > 0 && (sharp || Platform.OS === 'web') ? <Image source={{ uri, cacheKey: api.imageKey(uri) }} cachePolicy="memory-disk" style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.5 }] }]} blurRadius={Platform.OS === 'android' ? 25 : 80} contentFit="cover" transition={Platform.OS === 'web' ? 300 : 80} /> : null}
       {/* Selve bildet: én flate helt fra toppen (også bak fanelinja og tilbakeknappen på iPad), uten skjøt. */}
       {/* Over hele flaten (også de 60 px utenfor skjermen), så det ikke blir en stripe/skjøt i kantene. */}
       <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: height + bleed, overflow: 'hidden' }}>
@@ -31,7 +33,7 @@ export function Backdrop({ coverId, image, seed, height, sharp }: { coverId?: st
             blurRadius={sharp ? 0 : Platform.OS === 'android' ? 25 : 80}
             contentFit="cover"
             contentPosition="top"
-            transition={Platform.OS === 'ios' ? 80 : 300}
+            transition={Platform.OS === 'web' ? 300 : 80}
           />
         ) : null}
       </View>

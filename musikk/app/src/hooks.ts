@@ -45,13 +45,13 @@ export function useQuery<T>(fn: () => Promise<T>, deps: unknown[], enabled = tru
 }
 
 // Vis forrige svar med én gang, men hent alltid oppdatert innhold ved åpning.
-export function useLibraryPage<T>(key: string, load: () => Promise<T>) {
+export function useLibraryPage<T>(key: string, load: () => Promise<T>, enabled = true) {
   const version = useLibraryVersion();
-  const cache = Platform.OS === 'ios' ? sideLager(api.serverUrl, api.token, version) : undefined;
+  const cache = Platform.OS !== 'web' ? sideLager(api.serverUrl, api.token, version) : undefined;
   const q = useQuery(async () => {
     const data = await (cache ? cache.hent(key, load) : load());
     return { key, cache, data };
-  }, [key, cache, version]);
+  }, [key, cache, version], enabled);
   const current = q.data?.key === key && q.data.cache === cache ? q.data : undefined;
   const preview = !current && !q.error ? cache?.les<T>(key) : undefined;
   return { ...q, data: current?.data ?? preview, preview: preview !== undefined };

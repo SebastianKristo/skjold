@@ -1,6 +1,6 @@
 {
   "name": "skjold-klang",
-  "version": "0.3.64",
+  "version": "0.3.65",
   "main": "index.ts",
   "dependencies": {
     "@expo-google-fonts/ibm-plex-mono": "^0.4.2",
@@ -63,6 +63,7 @@
   },
   "expo": {
     "autolinking": {
+      "android": { "buildFromSource": ["expo-audio"] },
       "apple": { "buildFromSource": ["ExpoNetwork", "ExpoAudio"] }
     }
   },
