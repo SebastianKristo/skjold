@@ -33,6 +33,9 @@
         <package android:name="no.kristo.finanshub" />
         <package android:name="no.kristo.kalender" />
         <package android:name="no.kristo.skjold.huske" />
+        <!-- Deler Skjold-domenet med Torget (konto/DeltDomene.kt), men står ikke i katalogen. -->
+        <package android:name="no.kristo.skjold.kontor" />
+        <package android:name="no.kristo.skjold.huske.mobil" />
         <package android:name="no.kristo.skjold.ikoner" />
         <package android:name="no.kristo.skjold.torden" />
         <!-- Apper som kommer i katalogen senere (uten ny versjon av Torget): alle apper med et startikon -->
@@ -85,5 +88,10 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/filer" />
         </provider>
+        <!-- Skjold-domenet deles med de andre Skjold-appene. Leseren må være signert med samme nøkkel. -->
+        <provider
+            android:name=".konto.DeltDomene"
+            android:authorities="${applicationId}.skjolddomene"
+            android:exported="true" />
     </application>
 </manifest>
