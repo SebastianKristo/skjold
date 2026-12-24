@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
-import { Platform, View, Button } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SystemUI from 'expo-system-ui';
 import { useFonts, Sora_400Regular, Sora_500Medium, Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold } from '@expo-google-fonts/sora';
 import { IBMPlexMono_400Regular, IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono';
@@ -20,7 +20,11 @@ void api.load();
 /** Sider du kan se uten å være logget inn. */
 const ÅPNE = new Set(['velkommen', 'login', 'auth', 'finn', 'mottatt', 'fil']);
 
-export default function Rot() {
+import {OfficeLaunch} from '../OfficeLaunch'
+import { innlogging } from '../src/innlogging/lag';
+// Oppstarten fra Studio ligger over innholdet på alle plattformer (også web) og toner ut når den er ferdig.
+export default function Rot(){return <><Content/><OfficeLaunch/></>}
+function Content() {
   const [fonter] = useFonts({ Sora_400Regular, Sora_500Medium, Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold, IBMPlexMono_400Regular, IBMPlexMono_500Medium });
   useApi();
   const scheme = useSystemScheme();
@@ -56,7 +60,7 @@ export default function Rot() {
     <SafeAreaProvider key={scheme}>
       <ThemeProvider value={tema}>
         <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-        {api.demo && <View style={{paddingTop:46}}><Button title="Avslutt demo" onPress={()=>void api.logout()} /></View>}
+        {api.demo && <DemoLinje />}
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade' }}>
           <Stack.Screen name="(faner)" />
           <Stack.Screen name="velkommen" />
@@ -72,5 +76,19 @@ export default function Rot() {
         <NyheterHost app={VARIANT.navn} lager={kontorNyheter} klar={api.ready} innlogget={api.loggedIn} aktiv={!api.demo && api.loggedIn && først === '(faner)'} />
       </ThemeProvider>
     </SafeAreaProvider>
+  );
+}
+
+/** Demoen er isolert fra ekte kontoer. Linja viser at du er i den, og er veien ut. */
+function DemoLinje() {
+  const inn = useSafeAreaInsets();
+  return (
+    <View style={{ paddingTop: inn.top + 6, paddingBottom: 6, paddingLeft: inn.left + 16, paddingRight: inn.right + 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, backgroundColor: colors.bg }}>
+      <Text style={{ flex: 1, fontFamily: 'Sora_600SemiBold', fontSize: 13, color: colors.dim }}>Demo · ingen ekte konto</Text>
+      <Pressable accessibilityRole="button" onPress={() => void innlogging.loggUt()} hitSlop={8}
+        style={({ pressed }) => ({ minHeight: 36, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 20, borderWidth: 1, borderColor: colors.line, opacity: pressed ? 0.6 : 1 })}>
+        <Text style={{ fontFamily: 'Sora_700Bold', fontSize: 13, color: colors.text }}>Avslutt demo</Text>
+      </Pressable>
+    </View>
   );
 }
