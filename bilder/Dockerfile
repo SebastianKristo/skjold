@@ -126,6 +126,7 @@ COPY docker/pg_hba.conf /etc/skjold-bilder/pg_hba.conf
 COPY --chmod=755 docker/start.sh /usr/local/bin/skjold-bilder-start
 COPY --chmod=755 docker/dbkopi.sh /usr/local/bin/skjold-bilder-dbkopi
 COPY --chmod=755 docker/gjenopprett.sh /usr/local/bin/skjold-db-gjenopprett
+COPY --chmod=755 docker/gammel.sh /usr/local/bin/skjold-bilder-gammel
 
 # /data: databasen (db/), modellene (ml-cache/) og databasekopiene (hytte/). /data/upload: bildene.
 VOLUME ["/data"]

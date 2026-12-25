@@ -27,6 +27,30 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'tidligere-bilder',
+    versjon: '0.2.50',
+    tittel: 'Hent inn tidligere Skjold Bilder',
+    tekst: 'Administratoren kan ta i bruk mappen fra en gammel installasjon under Administrasjon › Import. Album, personer og favoritter følger med når den gamle databasen finnes. Krever oppdatert server.',
+    illustrasjon: 'merke',
+  },
+  {
+    id: 'kart-folger-arket',
+    versjon: '0.2.49',
+    tittel: 'Kartet følger bildene',
+    tekst: 'Rull i bildene under kartet, så viser kartet hvor bildet øverst ble tatt. Varmesonene går fra lilla til rødt og gult der du har flest bilder.',
+    tekstFor: { android: 'Kartet har fått varmesoner og et ark med bildene i utsnittet. Rull i bildene, så viser kartet hvor bildet øverst ble tatt.' },
+    illustrasjon: 'merke',
+    plattformer: ['ios', 'android'],
+  },
+  {
+    id: 'rolig-tidslinje',
+    versjon: '0.2.49',
+    tittel: 'Roligere rulling',
+    tekst: 'Når du ruller fort, ligger de grå rutene der bildene kommer. Bildene hopper ikke lenger når de lastes inn. Krever oppdatert server.',
+    illustrasjon: 'bevegelse',
+    plattformer: ['ios', 'android'],
+  },
+  {
     id: 'ett-skjold-domene',
     versjon: '0.2.47',
     tittel: 'Enklere innlogging',

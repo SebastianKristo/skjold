@@ -12,6 +12,7 @@ export const FEILTEKST: Record<FeilType, string> = {
   ugyldig_adresse: 'Adressen er ikke gyldig. Skriv et domene som eksempel.no, uten sti.',
   ugyldig_svar: 'Serveren svarte med noe appen ikke forstår. Sjekk at adressen er riktig.',
   lagring_feilet: 'Kunne ikke lagre på enheten. Prøv igjen.',
+  feil_utsteder: 'Serverens kjennemerke stemmer ikke. Appen har stoppet og sender ingenting. Godkjenn appen på nytt med kode hvis serveren er satt opp på nytt.',
   annet: 'Noe gikk galt. Prøv igjen.',
 };
 

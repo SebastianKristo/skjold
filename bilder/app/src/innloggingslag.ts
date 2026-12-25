@@ -12,7 +12,7 @@
 import { Linking, Platform } from 'react-native';
 import { ApiError, api, normalizeUrl, trengerKode } from './api';
 import { erLokalUrl } from './backup/nett';
-import { pair, trekkTilbake } from './components/Pair';
+import { KEY_UTSTEDER, pair, trekkTilbake } from './components/Pair';
 import { lagreDomene, lesDomene } from './domenelager';
 import { glemtTilgjengelig, lagreNyttPassord, sendGlemt, sjekkNøkkel, type Nøkkelinfo } from './glemt';
 import { InnloggingFeil, erParingstilgang, feilFraStatus, harDemo, tilstand, type Kall, type Tilstand } from './innloggingskontrakt';
@@ -20,6 +20,7 @@ import { manuellLokal, settManuellLokal } from './lokal';
 import { hentMedFrist } from './oppsett/adresser';
 import { HINT, RUTER, skjoldCloud, skjoldOsFraTjeneste } from './innloggingPlassholder';
 import { skjoldAdresse } from './skjoldDomene';
+import { setSecret } from './storage';
 import { finnMedSkjold, loginWithSkjold } from './skjoldLogin';
 
 /** Porten Skjold Bilder-serveren bruker på hjemmenettet. */
@@ -125,7 +126,7 @@ export const innlogging = {
    * F1: par appen med Skjold OS på Skjold-domenet (kontraktens punkt 8). `visKode` viser koden og svarer om
    * brukeren vil åpne Skjold OS. Web kan ikke pare (kallene godtas bare uten Origin).
    */
-  par: (signal: AbortSignal, visKode: (kode: string, adresse: string) => Promise<boolean>): Promise<Utfall> => trygt('paring_start', async () => {
+  par: (signal: AbortSignal, visKode: (kode: string, adresse: string, kjennemerke?: string) => Promise<boolean>): Promise<Utfall> => trygt('paring_start', async () => {
     if (Platform.OS === 'web') throw new InnloggingFeil('ingen_tilgang');
     const d = await lesDomene();
     if (!d) return { type: 'trenger_domene' } as Utfall;
@@ -228,6 +229,7 @@ export const innlogging = {
       }
     } finally {
       await api.logout();
+      if (!api.loggedIn) await setSecret(KEY_UTSTEDER, null).catch(() => undefined);
     }
   },
   /** F8: appen har lagret tilgang og åpner rett, uten innloggingsskjermene. */

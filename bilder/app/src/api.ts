@@ -7,6 +7,7 @@ import type { Samtale, Melding } from './oppdateringer';
 import { lesKontroll } from './backup/fremdrift';
 import { Platform } from 'react-native';
 import * as N from './normalize';
+import { gyldigeDager } from './rulling';
 import { getSecret, setSecret } from './storage';
 import { bufferNokkel, tilServerAdresse } from './backup/nett';
 import { unlocked } from './avlukketLogikk';
@@ -27,6 +28,11 @@ const KEY_URL = 'bilder.server';
 const KEY_TOKEN = 'bilder.token';
 const KEY_USER = 'bilder.user';
 const COOKIE = 'skjold_bilder';
+
+/** Enhetens tidssone («Europe/Oslo»). Serveren deler bildene i dager slik appen gjør. */
+function tidssone(): string | undefined {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined; } catch { return undefined; }
+}
 
 export class ApiError extends Error {
   /** `data`: hele svaret fra serveren (f.eks. `{locked: true}` eller `{two_factor: true}`). */
@@ -434,8 +440,8 @@ class Api {
    * størrelse eller navn kommer sider («side-1» …) i stedet for måneder, i den rekkefølgen serveren gir.
    */
   async buckets(opts: { favorites?: boolean; archived?: boolean; stacks?: boolean; filter?: string; sort?: string } = {}): Promise<Bucket[]> {
-    const r = await this.req('/api/timeline/buckets', { query: { size: 'month', previews: true, is_favorite: opts.favorites || undefined, is_archived: opts.archived || undefined, stacks: opts.stacks || undefined, filter: opts.filter, sort: opts.sort } });
-    return N.list(r, 'buckets').map((b) => ({ bucket: String(b.bucket ?? b.timeBucket ?? b.month), count: Number(b.count ?? 0), previews: Array.isArray(b.previews) ? b.previews : undefined }));
+    const r = await this.req('/api/timeline/buckets', { query: { size: 'month', previews: true, tz: tidssone(), is_favorite: opts.favorites || undefined, is_archived: opts.archived || undefined, stacks: opts.stacks || undefined, filter: opts.filter, sort: opts.sort } });
+    return N.list(r, 'buckets').map((b) => ({ bucket: String(b.bucket ?? b.timeBucket ?? b.month), count: Number(b.count ?? 0), previews: Array.isArray(b.previews) ? b.previews : undefined, days: gyldigeDager(b.days, Number(b.count ?? 0)) }));
   }
 
   async bucket(bucket: string, opts: { stacks?: boolean; filter?: string; sort?: string } = {}): Promise<Asset[]> {

@@ -13,6 +13,7 @@ import { UserAvatar } from '../SkjoldRing';
 import { Icon } from '../Icon';
 import { Button, Card, Field, Progress, T } from '../ui';
 import { SeksjonHode, Under } from './deler';
+import { TidligereBilder } from './TidligereBilder';
 import { count } from '../../format';
 import { useInterval } from '../../hooks';
 import { toast } from '../../store';
@@ -138,6 +139,7 @@ export function Import({ bred }: { bred: boolean }) {
 
   return (
     <View>
+        <TidligereBilder />
         <SeksjonHode
           tittel=""
           linje="Hent bilder, album, personer, favoritter og stikkord fra Immich"

@@ -84,7 +84,7 @@ export function useTimeline(opts: { alleBilder?: boolean; filtrert?: boolean; ak
   }, []);
   const buckets = liste?.utvalg === utvalg ? liste.buckets : null;
   const grid = useMemo<GridBucket[]>(() => (buckets ?? []).map((b) => ({
-    key: b.bucket, count: b.count, previews: b.previews, assets: data[b.bucket],
+    key: b.bucket, count: b.count, previews: b.previews, days: b.days, assets: data[b.bucket],
   })), [buckets, data]);
   // Flervalg trenger også type og favorittstatus for måneder utenfor vinduet.
   const valgte = useMemo(() => new Map<string, Asset>(), [utvalg, version]);

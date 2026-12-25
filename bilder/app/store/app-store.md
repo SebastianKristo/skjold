@@ -1,5 +1,7 @@
 # Skjold Bilder – tekster til App Store
 
+> Adressene i denne fila er eksempler (`example.org`). Sett inn utgiverens egne adresser før teksten sendes til App Store.
+
 Lim inn i App Store Connect → Skjold Bilder. Norsk (bokmål) er hovedspråk, engelsk som ekstra språk
 (App Information → Localizable Information → legg til English).
 
@@ -37,14 +39,14 @@ DIN SERVER, DINE BILDER
 • Logg inn med Skjold-kontoen, og bruk den sikre Skjold-adressen når du er borte.
 • Har du Immich fra før, kan du hente inn hele biblioteket med personer og album.
 
-Krever en server med Skjold Bilder. Slik setter du den opp: skjold-lab.com/software
+Krever en server med Skjold Bilder. Slik setter du den opp: example.org/software
 
 **Nøkkelord (100):**
 bilder,foto,backup,album,immich,selvhostet,server,unraid,personer,kart,minner,video,lagring,privat
 
-**Støtte-URL:** https://skjold-lab.com/stotte/
-**Markedsførings-URL:** https://skjold-lab.com/software/
-**Personvern-URL:** https://skjold-lab.com/personvern/#selvhostet
+**Støtte-URL:** https://example.org/stotte/
+**Markedsførings-URL:** https://example.org/software/
+**Personvern-URL:** https://example.org/personvern/#selvhostet
 
 ## English
 
@@ -80,14 +82,14 @@ YOUR SERVER, YOUR PHOTOS
 • Sign in with your Skjold account, and use the secure Skjold address when you are away.
 • Already using Immich? Import your whole library, including people and albums.
 
-Requires a server running Skjold Bilder. Set-up guide: skjold-lab.com/en/self-hosted
+Requires a server running Skjold Bilder. Set-up guide: example.org/en/self-hosted
 
 **Keywords (100):**
 photos,backup,album,immich,self-hosted,server,unraid,people,map,memories,video,storage,private,nas
 
-**Support URL:** https://skjold-lab.com/en/support/
-**Marketing URL:** https://skjold-lab.com/en/self-hosted/
-**Privacy Policy URL:** https://skjold-lab.com/en/privacy/#self-hosted
+**Support URL:** https://example.org/en/support/
+**Marketing URL:** https://example.org/en/self-hosted/
+**Privacy Policy URL:** https://example.org/en/privacy/#self-hosted
 
 ## App Privacy (spørsmålene i App Store Connect)
 
@@ -98,6 +100,6 @@ photos,backup,album,immich,self-hosted,server,unraid,people,map,memories,video,s
 ## App Review Information
 
 - **Sign-in required:** Ja. Lag en demo-bruker på serveren (Administrasjon → Brukere → Ny bruker) med noen
-  eksempelbilder, og oppgi serveradressen `https://bilder.skjold-lab.com`, brukernavn og passord.
+  eksempelbilder, og oppgi serveradressen `https://bilder.example.org`, brukernavn og passord.
 - **Notes:** «Skjold Bilder is a client for a self-hosted photo server. Enter the server address on the
   first screen, then sign in with the demo account. All photos are stored on the user's own server.»

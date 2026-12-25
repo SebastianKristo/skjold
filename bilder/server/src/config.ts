@@ -63,6 +63,8 @@ export interface AppConfig {
    * Når en fil ikke finnes, prøves de i rekkefølge (se `findLocal`).
    */
   immichRoots: string[];
+  /** Der mappen fra en tidligere Skjold Bilder er montert, skrivebeskyttet (GAMMEL_ROOT, se gammel.ts). */
+  gammelRoot: string;
   /** Immich sin Postgres (IMMICH_DB_URL), for import av alle Immich-brukerne uten API-nøkler. */
   immichDbUrl?: string;
   /** Antall jobber som kjører samtidig. */
@@ -132,6 +134,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     immichPathMap: parsePathMap(env.IMMICH_PATH_MAP),
     immichRoot: env.IMMICH_ROOT || '/immich',
     immichRoots: [...new Set([env.IMMICH_ROOT || '/immich', ...(env.IMMICH_ROOTS ?? '/external,/bibliotek').split(',')].map((x) => trimSlash(x.trim())).filter(Boolean))],
+    gammelRoot: trimSlash(env.GAMMEL_ROOT || '/gammel'),
     immichDbUrl: env.IMMICH_DB_URL?.trim() || env.IMMICH_DATABASE_URL?.trim() || undefined,
     jobConcurrency: Math.max(1, Number(env.JOB_CONCURRENCY ?? 2)),
     startWorker: env.START_WORKER !== 'false',

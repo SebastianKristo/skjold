@@ -18,6 +18,7 @@
 #   BILDER_ML        på (standard) eller av. Av: ingen maskinlæring (for svake maskiner)
 #   ML_URL           en annen ML-tjeneste (f.eks. den gamle skjold-bilder-ml). Tom/uten: den innebygde
 #   ML_DEVICE        cpu (standard), cuda eller openvino (cuda/openvino krever et image bygget med ORT_PAKKE)
+#   GAMMEL_ROOT      der mappen fra en tidligere Skjold Bilder er montert, skrivebeskyttet (standard /gammel)
 #   DATABASE_URL     en ekstern Postgres (som før). Tom/uten: den innebygde i /data/db
 #   DB_KOPI_TID      klokkeslett for den nattlige databasekopien (standard 03:00), «av» slår den av
 #   DB_KOPI_DAGER    hvor mange dager kopiene beholdes (standard BACKUP_DAGER eller 14)
@@ -64,6 +65,10 @@ if [ "$(id -u)" != 0 ]; then
 fi
 
 rm -rf "$TILSTAND"; install -d -m 755 "$TILSTAND"
+# Import fra en tidligere installasjon (skjold-bilder-gammel): serveren legger bestillinger i gammel/, svarene kommer i
+# gammel-svar/. En midlertidig databasekopi fra en import som ble avbrutt, slettes her.
+install -d -o node -g node -m 755 "$TILSTAND/gammel"; install -d -m 755 "$TILSTAND/gammel-svar"
+rm -rf "${GAMMEL_TMP:-/data/.gammel-db}"
 umask 022
 # postgres og node må kunne gå gjennom /data for å nå db/, ml-cache/ og upload/ (innholdet beskyttes av mappene under).
 mkdir -p /data
@@ -222,6 +227,7 @@ stopp_alt() {
   lever "${KOPI_PID:-}" && kill -TERM "$KOPI_PID" 2>/dev/null
   vent_på "$SRV_PID" 20 || signal node KILL "$SRV_PID"
   vent_på "$ML_PID" 10 || signal node KILL "$ML_PID"
+  lever "${GAMMEL_PID:-}" && kill -TERM "$GAMMEL_PID" 2>/dev/null
   if lever "$PG_PID"; then
     # «fast»: avbryter åpne transaksjoner og skriver alt til disk. Etter 60 s: «immediate» (gjenoppretting ved neste start).
     signal postgres INT "$PG_PID"
@@ -233,7 +239,7 @@ stopp_alt() {
 }
 
 # ---------- Vakten ----------
-KOPI_DATO=""; KODE=0
+KOPI_DATO=""; KODE=0; GAMMEL_ID=""; GAMMEL_PID=""
 while [ "$STOPP" = 0 ]; do
   sleep 2 & wait $! 2>/dev/null
   [ "$STOPP" = 0 ] || break
@@ -267,6 +273,16 @@ while [ "$STOPP" = 0 ]; do
     else
       logg "maskinlæringen stoppet – starter den igjen om 10 s"
       sleep 10; start_ml
+    fi
+  fi
+
+  # Bestilling fra serveren om å lese en gammel database. Bare ID-en leses her; skriptet kontrollerer resten.
+  if [ -f "$TILSTAND/gammel/bestilling" ] && [ ! -L "$TILSTAND/gammel/bestilling" ] && ! lever "$GAMMEL_PID"; then
+    id=$(head -c 200 "$TILSTAND/gammel/bestilling" 2>/dev/null | head -1)
+    if [ "$id" != "$GAMMEL_ID" ]; then
+      GAMMEL_ID=$id
+      /usr/local/bin/skjold-bilder-gammel &
+      GAMMEL_PID=$!
     fi
   fi
 

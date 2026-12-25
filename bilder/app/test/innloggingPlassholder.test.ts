@@ -22,6 +22,7 @@ test('Plassholderfila er merket, og dette er verdiene i dag', () => {
   assert.deepEqual({ ...RUTER, godkjenning: RUTER.godkjenning('abc') }, {
     parStart: '/api/pair-start', parClaim: '/api/pair-claim', godkjenning: '/mobil/Bilder#pair-abc', meg: '/api/me',
     finnTjeneste: '/finn-tjeneste', opprettKonto: '/inn?soknad=1', session: '/session/bilder',
+    trust: '/api/trust', utsteder: '/skjold-ca.crt',
   });
   assert.deepEqual(HINT, { F2: 'passkey', F3: 'qr', F4: 'passord', F7: 'reset' });
 });
@@ -54,6 +55,7 @@ test('Ingen annen fil har adresseregler, porter eller Skjold-ruter', () => {
     [/12283/, 'tjenesteporten'], [/hjem\./, 'regelen for Skjold Cloud'], [/\/api\/pair-/, 'paringsrutene'],
     [/\/session\//, 'ruten for utlogging'], [/\/finn-tjeneste/, 'ruten for innlogging hos Skjold'],
     [/\/inn\?soknad/, 'ruten for konto'], [/\/mobil\//, 'siden for godkjenning'],
+    [/\/api\/trust/, 'ruten for kjennemerket'], [/skjold-ca\.crt/, 'utstedersertifikatet'],
   ];
   for (const sti of [...filer(join(ROT, 'src')), ...filer(join(ROT, 'app'))]) {
     const navn = relative(ROT, sti).replace(/\\/g, '/');
