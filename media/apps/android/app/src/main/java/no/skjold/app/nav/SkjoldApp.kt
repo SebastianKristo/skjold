@@ -2,6 +2,7 @@ package no.skjold.app.nav
 
 import android.net.Uri
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.ui.platform.LocalDensity
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NamedNavArgument
 import androidx.compose.ui.graphics.graphicsLayer
@@ -424,14 +425,15 @@ fun SkjoldApp() {
           ) {
         Box(Modifier.fillMaxSize()) {
             val reduced = rememberReducedMotion()
+            val slide = with(LocalDensity.current) { Motion.PAGE_DISTANCE_DP.dp.roundToPx() }
             NavHost(
                 navController = nav,
                 startDestination = start,
                 modifier = Modifier.fillMaxSize(),
-                enterTransition = { navEnter(reduced, pop = false) },
-                exitTransition = { navExit(reduced, pop = false) },
-                popEnterTransition = { navEnter(reduced, pop = true) },
-                popExitTransition = { navExit(reduced, pop = true) },
+                enterTransition = { navEnter(reduced, slide, pop = false) },
+                exitTransition = { navExit(reduced, slide, pop = false) },
+                popEnterTransition = { navEnter(reduced, slide, pop = true) },
+                popExitTransition = { navExit(reduced, slide, pop = true) },
             ) {
                 side(reduced, Routes.CONNECT) { ConnectScreen(navigator) }
                 side(reduced, Routes.LOGIN) { LoginScreen(navigator) }
@@ -602,18 +604,18 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.fadeOnly(reduced: 
  * opprette to slike kostet 16–25 ms i starten av hvert skjermbytte (målt med Perfetto på Galaxy Z Fold7). Her står
  * bare glidningen. Uten glidning holder en forskyvning på null siden på plass like lenge som toningen varer.
  */
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.navEnter(reduced: Boolean, pop: Boolean): EnterTransition {
-    if (fadeOnly(reduced)) return slideInHorizontally(tween(if (reduced) Motion.MICRO else Motion.ENTER)) { 0 }
-    return slideInHorizontally(tween(Motion.ENTER, easing = Motion.EaseOut)) { w -> if (pop) -w / 24 else w / 12 }
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.navEnter(reduced: Boolean, slide: Int, pop: Boolean): EnterTransition {
+    if (fadeOnly(reduced)) return slideInHorizontally(tween(if (reduced) Motion.MICRO else Motion.PAGE)) { 0 }
+    return slideInHorizontally(tween(Motion.PAGE, easing = Motion.EaseOut)) { if (pop) -slide else slide }
 }
 
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.navExit(reduced: Boolean, pop: Boolean): ExitTransition {
-    if (fadeOnly(reduced)) return slideOutHorizontally(tween(if (reduced) Motion.MICRO else Motion.EXIT)) { 0 }
-    return slideOutHorizontally(tween(Motion.ENTER, easing = Motion.EaseOut)) { w -> if (pop) w / 12 else -w / 24 }
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.navExit(reduced: Boolean, slide: Int, pop: Boolean): ExitTransition {
+    if (fadeOnly(reduced)) return slideOutHorizontally(tween(if (reduced) Motion.MICRO else Motion.PAGE)) { 0 }
+    return slideOutHorizontally(tween(Motion.PAGE, easing = Motion.EaseOut)) { if (pop) slide else -slide }
 }
 
 /**
- * En side i navigasjonen. Toner inn og ut med de samme tidene og kurvene som før, men uten eget lag: gjennomsiktigheten
+ * En side i navigasjonen. Toner inn og ut på samme klokke som glidningen, uten eget lag: gjennomsiktigheten
  * legges på hver tegneoperasjon (ModulateAlpha) i stedet for på et ferdig tegnet bilde av hele siden.
  */
 private fun NavGraphBuilder.side(
@@ -624,10 +626,7 @@ private fun NavGraphBuilder.side(
 ) {
     composable(route, arguments = arguments) { entry ->
         val alpha by transition.animateFloat(
-            transitionSpec = {
-                if (targetState == EnterExitState.Visible) tween(if (reduced) Motion.MICRO else Motion.ENTER, easing = Motion.EaseOut)
-                else tween(if (reduced) Motion.MICRO else Motion.EXIT, easing = Motion.EaseIn)
-            },
+            transitionSpec = { tween(if (reduced) Motion.MICRO else Motion.PAGE, easing = Motion.EaseOut) },
             label = "side",
         ) { if (it == EnterExitState.Visible) 1f else 0f }
         Box(

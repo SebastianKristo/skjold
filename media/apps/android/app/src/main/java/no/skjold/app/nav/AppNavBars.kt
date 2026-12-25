@@ -205,7 +205,7 @@ fun AnimatedPhoneBar(visible: Boolean, modifier: Modifier = Modifier, content: @
         enter = fadeIn(tween(no.skjold.app.ui.Motion.ENTER)) +
             slideInVertically(tween(no.skjold.app.ui.Motion.ENTER, easing = no.skjold.app.ui.Motion.EaseOut)) { it / 2 },
         exit = fadeOut(tween(no.skjold.app.ui.Motion.EXIT)) +
-            slideOutVertically(tween(no.skjold.app.ui.Motion.EXIT, easing = no.skjold.app.ui.Motion.EaseIn)) { it / 2 },
+            slideOutVertically(tween(no.skjold.app.ui.Motion.EXIT, easing = no.skjold.app.ui.Motion.EaseOut)) { it / 2 },
         modifier = modifier,
     ) {
         content()
