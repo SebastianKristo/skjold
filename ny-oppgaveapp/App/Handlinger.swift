@@ -55,8 +55,12 @@ final class Handlinger {
         let ny = Melding(tekst: tekst, angre: angre)
         withAnimation(.snappy(duration: 0.25)) { melding = ny }
         AccessibilityNotification.Announcement(tekst).post()
-        skjul = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(UIAccessibility.isVoiceOverRunning ? 12 : 5))
+        var tid = UIAccessibility.isVoiceOverRunning ? 12.0 : 5.0
+        #if DEBUG
+        if Demo.aktiv { tid = 40 } // testmaskinen kan bruke lang tid på ett trykk
+        #endif
+        skjul = Task { [weak self, tid] in
+            try? await Task.sleep(for: .seconds(tid))
             guard !Task.isCancelled else { return }
             withAnimation(.snappy(duration: 0.25)) { self?.melding = nil }
         }
