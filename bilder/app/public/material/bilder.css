@@ -1,5 +1,7 @@
 @font-face{font-family:BilderFlex;src:url(/material/assets/0.woff2);font-weight:100 1000}
-@font-face{font-family:BilderSymbols;src:url(/material/assets/1.woff2)}
+@font-face{font-family:BilderSymbols;src:url(/material/assets/1.woff2);font-display:block}
+/* Ikonskriften er stor. Til den er lastet (app/_layout.tsx setter .symboler), vises ikke ikonnavnene som tekst. */
+html:not(.symboler) :where(.bweb .m3) i,html:not(.symboler) .webTools i{width:1em;overflow:hidden;visibility:hidden}
 @font-face{font-family:BilderSora;src:url(/material/assets/logo.ttf)}
 :where(.bweb .m3) *{box-sizing:border-box}
 .bweb{--bg:#211e20;--base:#141214;--surface:#302c2f;--lift:#3b3639;--text:#faf3f2;--muted:#c6babc;--line:#4f4649;--pink:#ffb49f;--ink:#501e11;--tonal:#59362f;--soft:#ffdacf;--side:248px;--top:84px;--pad:28px;--rail:62px;--gap:5px;--ease:cubic-bezier(.2,.85,.2,1);margin:0;background:var(--bg);color:var(--text);font:500 15px BilderFlex,sans-serif;overflow:hidden}
