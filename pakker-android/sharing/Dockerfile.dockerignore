@@ -1,0 +1,8 @@
+**
+!dist
+!dist/pakker
+!dist/pakker/**
+!sharing
+!sharing/server.py
+
+!sharing/cloud_store.py

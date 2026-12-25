@@ -225,7 +225,7 @@ function Featured({
           </T>
           <View style={{ flex: 1, alignItems: "flex-end" }}>
             <T color="white" size={13} lines={1}>
-              {history(p)[0][1].split(",")[0] || "Uten sted"}
+              {history(p)[0]?.[1].split(",")[0] || "Uten sted"}
             </T>
           </View>
         </View>

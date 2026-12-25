@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="nb">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Skjold Pakker</title>
+    <link rel="icon" href="./parcel.svg" />
+    <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./variants.css" />
+    <link rel="stylesheet" href="./studio.css" />
+    <link rel="stylesheet" href="./reports.css" />
+  </head>
+  <body>
+    <header>
+      <div class="bar wrap">
+        <a href="./" class="brand"
+          ><img src="./parcel.svg" width="40" alt="" /><span
+            ><small>SKJOLD</small>Pakker</span
+          ></a
+        >
+        <nav></nav>
+        <div class="actions">
+          <button id="design" aria-label="Velg design"></button
+          ><button id="theme" aria-label="Bytt tema"></button
+          ><button id="bell" aria-label="Varsler"></button
+          ><button id="profile" aria-label="Profil"><b>S</b></button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="intro">
+        <div class="pageTitle">
+          <h1>Mine pakker</h1>
+          <button id="scope" data-do="settings"></button>
+        </div>
+        <div class="tools">
+          <label class="search"
+            ><span id="glass"></span
+            ><input
+              type="search"
+              placeholder="Søk i pakker"
+              aria-label="Søk i pakker"
+            /><kbd>⌘ K</kbd></label
+          ><button id="add" class="primary">Legg til pakke</button>
+        </div>
+      </section>
+      <div id="desk"></div>
+    </main>
+    <footer class="wrap">
+      <b>Skjold Pakker</b><span>Lagret lokalt i nettleseren</span
+      ><button data-do="help">Hjelp og personvern</button>
+    </footer>
+    <dialog></dialog>
+    <div id="toast" role="status"></div>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

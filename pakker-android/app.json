@@ -20,7 +20,8 @@
       ],
       "./withBlankLaunch.cjs",
       "expo-maps",
-      "expo-background-task"
+      "expo-background-task",
+      "expo-secure-store"
     ],
     "ios": {
       "bundleIdentifier": "com.parcelpocket.mobile",
@@ -32,12 +33,18 @@
         "dark": "./assets/icon-dark.png",
         "tinted": "./assets/icon-tinted.png"
       },
-      "buildNumber": "3",
-      "supportsTablet": true
+      "buildNumber": "4",
+      "supportsTablet": true,
+      "entitlements": {
+        "keychain-access-groups": [
+          "$(AppIdentifierPrefix)com.parcelpocket.mobile",
+          "$(AppIdentifierPrefix)no.kristo.skjold.installasjon"
+        ]
+      }
     },
     "android": {
       "package": "com.parcelpocket.mobile",
-      "versionCode": 3,
+      "versionCode": 4,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive.png",
         "backgroundColor": "#FFFFFF",
@@ -48,6 +55,9 @@
     "web": {
       "bundler": "metro"
     },
-    "orientation": "default"
+    "orientation": "default",
+    "extra": {
+      "domeneGruppe": "23A28PYU2U.no.kristo.skjold.installasjon"
+    }
   }
 }

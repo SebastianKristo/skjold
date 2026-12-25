@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="370" viewBox="0 0 880 370" preserveAspectRatio="none">
+<defs>
+<radialGradient id="sky" cx="85%" cy="50%" r="68%"><stop stop-color="#75cdff"/><stop offset=".5" stop-color="#368aff"/><stop offset="1" stop-color="#1456ee"/></radialGradient>
+<linearGradient id="fade" x2="0" y2="1"><stop stop-color="#0953ee" stop-opacity="0"/><stop offset="1" stop-color="#0845df"/></linearGradient>
+<linearGradient id="fog"><stop stop-color="#1558ef"/><stop offset="1" stop-color="#1558ef" stop-opacity="0"/></linearGradient>
+<pattern id="windows" width="9" height="10" patternUnits="userSpaceOnUse"><rect x="3" y="3" width="3" height="4" fill="#b8edff" opacity=".4"/></pattern>
+<g id="tower"><path d="M0 0h38v125H0z" fill="#468ffe"/><path d="M0 0h38v125H0z" fill="url(#windows)"/><path d="M38 0l12 5v120H38z" fill="#2374f8"/></g>
+<path id="cloud" fill="#fff" d="M0 25Q3 13 23 15C26 -5 66 -7 71 14Q102 9 113 25Z"/>
+</defs>
+<path fill="url(#sky)" d="M0 0h880v370H0z"/>
+<g opacity=".24"><use href="#cloud" x="310" y="94"/><use href="#cloud" transform="translate(735 102) scale(1.55 .94)"/><use href="#cloud" transform="translate(520 55) scale(.65 .52)"/></g>
+<path d="M200 200l144 -39 88 4 70 -23 156 47 113 -21 94 -43 25 3v195H200" fill="#7fc7ff" opacity=".58"/>
+<path fill="#418bfc" d="M170 220l178 -37 100 25 304 -14 135 -43v159H170"/>
+<g opacity=".85">
+<use href="#tower" transform="translate(280 183) scale(.73)"/><use href="#tower" x="325" y="150"/><use href="#tower" x="402" y="170"/><use href="#tower" x="454" y="126"/><use href="#tower" x="710" y="153"/><use href="#tower" x="775" y="169"/><use href="#tower" transform="translate(829 98) scale(1.25)"/>
+<path fill="#2875fa" d="M371 260v-79h10v-28l6-25 6 25v28h12v79m345-15v-60h56v-38h29v110"/>
+<path d="M183 252l220 -40 55 39 297 -3 67 -42 58 23v67H183" fill="#105aec"/>
+</g>
+<path d="M0 251Q440 266 880 224V370H0" fill="#327afd"/>
+<path d="M346 273l219 -14 -174 17m329 -15 160 -22v7" fill="#8cceff"/>
+<path fill="url(#fade)" d="M0 174h880v196H0z"/><path fill="url(#fog)" d="M0 0h490v370H0z"/>
+</svg>

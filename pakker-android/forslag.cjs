@@ -1,0 +1,2 @@
+const {chromium}=require('playwright');
+(async()=>{const b=await chromium.launch();try{const p=await b.newPage({viewport:{width:1370,height:1010},colorScheme:'dark',deviceScaleFactor:1.5});p.on('pageerror',e=>console.log(e.message));await p.goto('http://localhost:8197/forslag.html');await p.waitForFunction(()=>document.querySelectorAll('[data-ready]').length===2,null,{timeout:8000});await p.waitForTimeout(850);await p.screenshot({path:'../Pakker-menyforslag.png'})}finally{await b.close()}})()

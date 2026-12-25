@@ -1,0 +1,19 @@
+services:
+  pakker:
+    build:
+      context: ..
+      dockerfile: sharing/Dockerfile
+    restart: unless-stopped
+    environment:
+      PAKKER_URL: ${PAKKER_URL:?Sett HTTPS-adresse}
+      SKJOLD_EPOST_FRA: ${SKJOLD_EPOST_FRA:?Sett avsenderadresse}
+      SMTP_HOST: ${SMTP_HOST:?Sett e-postserver}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:?Sett SMTP-bruker}
+      SMTP_PASS: ${SMTP_PASS:?Sett SMTP-passord}
+    volumes:
+      - deling:/data
+    ports:
+      - "127.0.0.1:48703:8080"
+volumes:
+  deling:

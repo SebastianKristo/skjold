@@ -1,0 +1,137 @@
+body {
+  background: var(--paper);
+  padding: 0 2px 15px;
+  font-size: 14px;
+}
+main {
+  max-width: 470px;
+  margin: auto;
+}
+body:not(.embedded) main {
+  padding: 22px;
+}
+#root,
+form,
+article {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+#root > * {
+  min-width: 0;
+}
+h3 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 21px;
+  margin: 6px 0 0;
+}
+p,
+small,
+.preview {
+  color: var(--muted);
+  line-height: 1.55;
+  font-size: 13px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.preview {
+  font-size: 12px;
+}
+.summaryBox,
+.channels,
+.account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.summaryBox {
+  background: var(--soft);
+  border-radius: 19px;
+  padding: 16px;
+}
+.summaryBox > svg {
+  width: 38px;
+  height: 38px;
+  color: #ee672f;
+  flex: none;
+}
+.summaryBox div {
+  display: grid;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.summaryBox strong {
+  font-size: 17px;
+}
+.channels {
+  gap: 6px;
+}
+.channels button {
+  flex: 1;
+  padding: 13px 0;
+  flex-direction: column;
+  background: var(--soft);
+  font-size: 13px;
+  border-radius: 17px;
+}
+.channels [aria-pressed="true"],
+.cta {
+  background: var(--ink);
+  color: var(--paper);
+}
+.channels [aria-pressed="true"] svg {
+  color: #ff783d;
+}
+.cta,
+.secondary {
+  display: flex;
+  border-radius: 30px;
+  min-height: 45px;
+  font-weight: 800;
+}
+.cta:hover {
+  background: #b53b0c;
+  color: white;
+}
+.secondary {
+  background: var(--soft);
+}
+input {
+  background: var(--soft);
+  width: 100%;
+  border-radius: 14px;
+  padding: 14px;
+  min-width: 0;
+  font-size: 16px;
+}
+.account {
+  justify-content: space-between;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.account button,
+.stop {
+  color: var(--accent);
+  white-space: nowrap;
+}
+#feedback {
+  color: var(--accent);
+  margin: 10px 0;
+}
+#feedback:empty {
+  display: none;
+}
+article {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+}
+article .stop {
+  justify-self: end;
+}
+form,
+.summaryBox,
+article {
+  animation: enter 0.22s ease-out;
+}

@@ -1,0 +1,63 @@
+# Alternative to compose.yaml. Only the OIDC gateway has a published socket.
+services:
+  pakker:
+    build:
+      context: ..
+      dockerfile: sharing/Dockerfile
+    restart: unless-stopped
+    environment:
+      PAKKER_CLOUD: "1"
+      PAKKER_URL: ${PAKKER_URL:?HTTPS origin}
+      SKJOLD_EPOST_FRA: ${SKJOLD_EPOST_FRA:?Sender}
+      SMTP_HOST: ${SMTP_HOST:?SMTP host}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:?SMTP user}
+      SMTP_PASS: ${SMTP_PASS:?SMTP password}
+    volumes:
+      - pakker_cloud:/data
+    networks: [pakker_private]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "python", "-B", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8080/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+  pakker-login:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.0
+    restart: unless-stopped
+    depends_on:
+      pakker:
+        condition: service_healthy
+    ports: ["127.0.0.1:48703:4180"]
+    networks: [pakker_private]
+    environment:
+      OAUTH2_PROXY_CLIENT_ID: ${PAKKER_CLIENT_ID:?Cloud client}
+      OAUTH2_PROXY_CLIENT_SECRET: ${PAKKER_CLIENT_SECRET:?Cloud secret}
+      OAUTH2_PROXY_COOKIE_SECRET: ${PAKKER_COOKIE_SECRET:?Random 32 byte secret}
+      OAUTH2_PROXY_OIDC_ISSUER_URL: ${SKJOLD_ISSUER:?Cloud issuer}
+      OAUTH2_PROXY_REDIRECT_URL: ${PAKKER_URL}/oauth2/callback
+    command:
+      - --provider=oidc
+      - --provider-display-name=Skjold
+      - --scope=openid profile email
+      - --email-domain=*
+      - --http-address=0.0.0.0:4180
+      - --upstream=http://pakker:8080/
+      - --code-challenge-method=S256
+      - --cookie-name=__Host-pakker-cloud
+      - --cookie-secure=true
+      - --cookie-samesite=lax
+      - --cookie-expire=1h
+      - --pass-user-headers=true
+      - --pass-basic-auth=false
+      - --skip-auth-strip-headers=true
+      - --skip-provider-button=true
+      - --request-logging=false
+      - --skip-auth-route=GET=^/(deling[.](html|css|js)|shared[.]js|[5786]00[.]ttf)$
+      - --skip-auth-route=POST=^/api/share/open$
+volumes:
+  pakker_cloud:
+networks:
+  pakker_private:

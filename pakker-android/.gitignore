@@ -1,4 +1,13 @@
-/android/
-/.expo/
-/dist/
-.env*
+node_modules/
+.expo/
+dist/
+stage/
+
+ios/Pods/
+ios/build/
+ios/.xcode.env.local
+**/xcuserdata/
+
+sharing/__pycache__/
+sharing/*.sqlite*
+sharing/.env

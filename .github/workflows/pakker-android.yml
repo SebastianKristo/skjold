@@ -64,5 +64,5 @@ jobs:
           if gh release view pakker-android-latest >/dev/null 2>&1; then
             gh release upload pakker-android-latest "$RUNNER_TEMP/SkjoldPakker.apk" --clobber
           else
-            gh release create pakker-android-latest "$RUNNER_TEMP/SkjoldPakker.apk" --title 'Skjold Pakker for Android' --notes 'Spor pakker på Android og Fold. Med kart, sporingshistorikk og demomodus.' --prerelease --target "$GITHUB_SHA"
+            gh release create pakker-android-latest "$RUNNER_TEMP/SkjoldPakker.apk" --title 'Skjold Pakker for Android' --notes 'Spor pakker på Android og Fold. Med kart, sporingshistorikk og Skjold-innlogging.' --prerelease --target "$GITHUB_SHA"
           fi
