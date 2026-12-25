@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "Glimt",
+    "slug": "glimt-design",
+    "version": "1.1.0",
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "no.skjold.glimt",
+      "infoPlist": {
+        "CADisableMinimumFrameDurationOnPhone": true
+      },
+      "supportsTablet": true
+    },
+    "icon": "./glimt.png",
+    "android": {
+      "package": "no.skjold.glimt.design",
+      "softwareKeyboardLayoutMode": "resize",
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
+    }
+  }
+}

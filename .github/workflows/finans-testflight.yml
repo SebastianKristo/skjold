@@ -1,0 +1,32 @@
+# Skjold Finans for iPhone og iPad (finans-app): bygger på pull request, og laster opp til TestFlight fra main.
+# Selve bygget ligger i expo-ios-testflight.yml.
+name: Finans – TestFlight
+
+on:
+  push:
+    branches: [main]
+    paths: ['finans-app/**', '!finans-app/**/*.md', '.github/workflows/finans-testflight.yml', '.github/workflows/expo-ios-testflight.yml']
+  pull_request:
+    paths: ['finans-app/**', '!finans-app/**/*.md', '.github/workflows/finans-testflight.yml', '.github/workflows/expo-ios-testflight.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: finans-testflight-${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    uses: ./.github/workflows/expo-ios-testflight.yml
+    secrets: inherit
+    with:
+      mappe: finans-app
+      navn: Skjold Finans
+      bundle: com.skjold.finans
+      prosjekt: SkjoldFinans
+      rettigheter: SkjoldFinans/SkjoldFinans.entitlements
+      utvidelse: FinansWidgets
+      utvidelse-bundle: com.skjold.finans.widgets
+      utvidelse-rettigheter: FinansWidgets/FinansWidgets.entitlements
+      kontroll: npm test && node --experimental-strip-types --test *.test.mjs

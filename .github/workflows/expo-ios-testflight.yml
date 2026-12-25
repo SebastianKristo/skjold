@@ -1,0 +1,198 @@
+# Felles iOS-bygg for Expo-apper med innsjekket ios-mappe (Finans, Glimt og Pakker).
+# Kalles fra finans-testflight.yml, glimt-testflight.yml og pakker-testflight.yml.
+#
+# - På pull request: bygger arkivet uten signering, så Swift-koden blir kompilert før fletting.
+# - På main: bygger arkivet og laster det opp til TestFlight, signert med Apples skybaserte sertifikat.
+#   Opplastingen hoppes over med en melding når hemmelighetene mangler, eller når appen ikke finnes i
+#   App Store Connect ennå. scripts/testflight/forbered-app.mjs registrerer da bundle-ID-en og sier hva som gjenstår.
+# Hemmeligheter: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 og APPLE_TEAM_ID (samme som Skjold Musikk og Bilder).
+name: Expo – iOS og TestFlight
+
+on:
+  workflow_call:
+    inputs:
+      mappe: { type: string, required: true, description: 'Appens mappe fra roten av repoet' }
+      navn: { type: string, required: true, description: 'Navnet i App Store Connect' }
+      bundle: { type: string, required: true }
+      prosjekt: { type: string, required: true, description: 'Navnet på arbeidsområdet, skjemaet og .app-en' }
+      rettigheter: { type: string, required: true, description: 'Appens entitlements-fil, fra ios-mappen' }
+      utvidelse: { type: string, default: '', description: 'Navnet på .appex-en, når appen har en' }
+      utvidelse-bundle: { type: string, default: '' }
+      utvidelse-rettigheter: { type: string, default: '' }
+      kontroll: { type: string, default: '', description: 'Kommando som kjøres etter npm ci' }
+
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: ${{ inputs.mappe }}
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      BUNDLE_ID: ${{ inputs.bundle }}
+      NAVN: ${{ inputs.navn }}
+      PROSJEKT: ${{ inputs.prosjekt }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            ${{ inputs.mappe }}
+            scripts/testflight
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+        with:
+          xcode-version: latest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ${{ inputs.mappe }}/package-lock.json
+
+      - name: Installer avhengigheter
+        run: npm ci
+
+      - name: Kontroller koden
+        if: inputs.kontroll != ''
+        env:
+          KONTROLL: ${{ inputs.kontroll }}
+        run: bash -c "$KONTROLL"
+
+      - name: pod install
+        working-directory: ${{ inputs.mappe }}/ios
+        run: pod install
+
+      - name: Byggnummer
+        working-directory: ${{ inputs.mappe }}/ios
+        run: |
+          BUILD=$(TZ=Europe/Oslo date +%y%m%d%H%M)
+          echo "BUILD=$BUILD" >> "$GITHUB_ENV"
+          # Info.plist har byggnummeret som fast verdi, så det settes i hver av dem.
+          for plist in */Info.plist; do
+            if /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist" >/dev/null 2>&1; then
+              /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD" "$plist"
+            fi
+          done
+
+      # Arkivet bygges usignert. Signeringen skjer i eksporten, med Apples skybaserte distribusjonssertifikat.
+      - name: Bygg arkivet (usignert)
+        working-directory: ${{ inputs.mappe }}/ios
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -workspace "$PROSJEKT.xcworkspace" \
+            -scheme "$PROSJEKT" \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/app.xcarchive" \
+            DEVELOPMENT_TEAM="${TEAM_ID:-23A28PYU2U}" \
+            CURRENT_PROJECT_VERSION="$BUILD" \
+            CODE_SIGNING_ALLOWED=NO \
+            > "$RUNNER_TEMP/archive.log" 2>&1 || {
+              echo "::group::Feil fra Xcode"
+              grep -n -E "error:|fatal error|Command PhaseScriptExecution failed|\*\* ARCHIVE FAILED" "$RUNNER_TEMP/archive.log" | head -80
+              echo "::endgroup::"
+              tail -n 80 "$RUNNER_TEMP/archive.log"
+              exit 1
+            }
+          tail -n 5 "$RUNNER_TEMP/archive.log"
+          plist="$RUNNER_TEMP/app.xcarchive/Products/Applications/$PROSJEKT.app/Info.plist"
+          test "$(plutil -extract CFBundleIdentifier raw "$plist")" = "$BUNDLE_ID"
+          test "$(plutil -extract CFBundleVersion raw "$plist")" = "$BUILD"
+
+      - name: Er nøklene til TestFlight lagt inn?
+        id: keys
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          missing=""
+          [ -z "$ASC_KEY_ID" ] && missing="$missing ASC_KEY_ID"
+          [ -z "$ASC_ISSUER_ID" ] && missing="$missing ASC_ISSUER_ID"
+          [ -z "$ASC_KEY_P8" ] && missing="$missing ASC_KEY_P8"
+          [ -z "$TEAM_ID" ] && missing="$missing APPLE_TEAM_ID"
+          if [ -n "$missing" ]; then
+            echo "::notice::Mangler hemmeligheter:$missing – hopper over TestFlight."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Finnes ikke appen i App Store Connect, registreres bundle-ID-en, og opplastingen hoppes over.
+      - name: Finnes appen i App Store Connect?
+        id: app
+        if: steps.keys.outputs.ok == 'true'
+        working-directory: .
+        run: |
+          kode=0
+          node scripts/testflight/forbered-app.mjs || kode=$?
+          if [ "$kode" = 0 ]; then echo "ok=true" >> "$GITHUB_OUTPUT"
+          elif [ "$kode" = 2 ]; then
+            echo "::notice::$NAVN finnes ikke i App Store Connect ennå – hopper over TestFlight."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else exit "$kode"; fi
+
+      # Uten en lokal signatur mister eksporten nøkkelringgruppene. Bruk en midlertidig signatur uten sertifikat
+      # før Apple signerer distribusjonen. Variablene i entitlements-filene fylles inn her, siden Xcode ikke gjør det
+      # når arkivet bygges usignert.
+      - name: Behold rettighetene
+        if: steps.app.outputs.ok == 'true'
+        working-directory: ${{ inputs.mappe }}/ios
+        env:
+          RETTIGHETER: ${{ inputs.rettigheter }}
+          UTVIDELSE: ${{ inputs.utvidelse }}
+          UTVIDELSE_BUNDLE: ${{ inputs.utvidelse-bundle }}
+          UTVIDELSE_RETTIGHETER: ${{ inputs.utvidelse-rettigheter }}
+        run: |
+          set -eu
+          app="$RUNNER_TEMP/app.xcarchive/Products/Applications/$PROSJEKT.app"
+          fyll() {
+            sed -e "s/\$(AppIdentifierPrefix)/$TEAM_ID./g" \
+                -e "s/\$(CFBundleIdentifier)/$2/g" \
+                -e "s/\$(PRODUCT_BUNDLE_IDENTIFIER)/$2/g" "$1" > "$3"
+            ! grep -q '\$(' "$3"
+            plutil -lint "$3"
+          }
+          if [ -n "$UTVIDELSE" ]; then
+            fyll "$UTVIDELSE_RETTIGHETER" "$UTVIDELSE_BUNDLE" "$RUNNER_TEMP/utvidelse.entitlements"
+            codesign --force --sign - --entitlements "$RUNNER_TEMP/utvidelse.entitlements" "$app/PlugIns/$UTVIDELSE.appex"
+          fi
+          fyll "$RETTIGHETER" "$BUNDLE_ID" "$RUNNER_TEMP/app.entitlements"
+          codesign --force --sign - --entitlements "$RUNNER_TEMP/app.entitlements" "$app"
+
+      - name: Last opp til TestFlight
+        if: steps.app.outputs.ok == 'true'
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          set -o pipefail
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/app.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            | tail -n 100
+          echo "### Lastet opp $NAVN bygg $BUILD til TestFlight" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Rydd bort nøkkelen
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"
