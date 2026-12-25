@@ -84,4 +84,4 @@ Ferdige bilder i `png/` hvis plattformen ikke tar vektor:
 | Signal i koblet ikon | `#151516` |
 | Av | Samme farge som de andre ikonene i verktøylinjen |
 
-Ikonet er laget for apper som spiller på Skjold-enheter. Skjold-navnet og merket er beskyttet (se skjold-lab.com).
+Ikonet er laget for apper som spiller på Skjold-enheter. Skjold-navnet og merket er beskyttet.

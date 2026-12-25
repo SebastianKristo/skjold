@@ -192,7 +192,7 @@ flowchart LR
         A["iPhone · iPad · Watch"]
         B["Mac · nettleser"]
     end
-    CF(["Cloudflare Tunnel<br/>musikk.skjold-lab.com"])
+    CF(["Cloudflare Tunnel<br/>musikk.example.org"])
     subgraph Hjem["🏠 Hjem (leder)"]
         K1["Skjold Musikk Server<br/>Fastify · SQLite"]
         N1[(Navidrome)]
@@ -348,7 +348,7 @@ Detaljer og feilsøking: **[docs/reserve-servere.md](docs/reserve-servere.md)**.
 
 1. Cloudflare Zero Trust → **Networks → Tunnels → Create a tunnel** (Cloudflared).
 2. Kopier tokenet til `CLOUDFLARE_TUNNEL_TOKEN` i `.env`.
-3. Under **Public Hostname**: f.eks. `musikk.skjold-lab.com` → Service `http://klang:4747`.
+3. Under **Public Hostname**: f.eks. `musikk.example.org` → Service `http://klang:4747`.
 4. `docker compose --profile cloudflare up -d`.
 
 Serveren har egen innlogging med sperre mot gjetting av passord. Ikke legg Cloudflare Access foran `/api`, for appen kan ikke logge inn gjennom Access sin nettleserside. Yubal har ingen innlogging, så den skal bare være tilgjengelig på hjemmenettet.

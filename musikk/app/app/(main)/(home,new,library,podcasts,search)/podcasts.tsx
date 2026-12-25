@@ -76,7 +76,7 @@ export default function Podcasts() {
   const world = useQuery(() => api.podcastTop('us'), []);
   const [q, setQ] = useState('');
   const [focused, setFocused] = useState(false);
-  // Søket ligger bak forstørrelsesglasset øverst (som Apple Podcasts har Hjem uten søkefelt).
+  // Søket ligger bak forstørrelsesglasset øverst, både for podkaster og radio.
   const [searching, setSearching] = useState(false);
   const dq = useDebounced(q.trim(), 250);
   const found = useQuery(() => (dq ? api.podcastSearch(dq) : Promise.resolve({ shows: [] })), [dq]);
@@ -94,7 +94,8 @@ export default function Podcasts() {
   if (del === 'radio') {
     return (
       <Screen title={android || ipad ? 'Media' : 'Radio'}
-        actions={android ? <SokKnapp label="Søk etter radiokanaler" onPress={() => radioInput.current?.focus()} /> : undefined}>
+        actions={android ? <SokKnapp label="Søk etter radiokanaler" onPress={() => radioInput.current?.focus()} /> : undefined}
+        items={android ? undefined : [{ label: 'Søk etter radiokanaler', icon: 'search', sf: 'magnifyingglass', onPress: () => radioInput.current?.focus() }]}>
         <Segment value={del} onChange={setDel} />
         <RadioView inputRef={radioInput} />
       </Screen>

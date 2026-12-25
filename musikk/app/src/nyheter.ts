@@ -22,6 +22,11 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'menyer-368', versjon: '0.3.68', illustrasjon: 'merke', plattformer: ['ios', 'android'],
+    tittel: 'Like menyer',
+    tekst: 'Valg av spilleliste og menyene for spillelister, album, podkaster og radiokanaler ser nå ut som sangmenyen. Søkeknappen øverst på Media finnes nå også når du står på Radio. Krysset ved søkefeltet vises bare når du har skrevet noe.',
+  },
+  {
     id: 'feilsoking-367', versjon: '0.3.67', illustrasjon: 'merke', plattformer: ['ios', 'android'],
     tittel: 'Feilsøking i innstillingene',
     tekst: 'Nederst i innstillingene ligger «Feilsøking». Der ser du hva spilleren har gjort, og kan dele loggen hvis musikken stopper. Adresser og tilgang lagres ikke.',

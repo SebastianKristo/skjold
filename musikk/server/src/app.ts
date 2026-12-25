@@ -510,7 +510,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     let host = '';
     try { host = new URL(origin).hostname; } catch { host = ''; }
     if (!host) throw new HttpError(400, 'Passkeys virker bare i nettleseren');
-    if (!origin.startsWith('https://') && host !== 'localhost') throw new HttpError(400, 'Passkeys krever https (f.eks. musikk.skjold-lab.com)');
+    if (!origin.startsWith('https://') && host !== 'localhost') throw new HttpError(400, 'Passkeys krever https (f.eks. musikk.example.org)');
     return { rpID: host, origin };
   };
   const passkeyChallenges = new Map<string, { challenge: string; at: number; uid?: number }>();

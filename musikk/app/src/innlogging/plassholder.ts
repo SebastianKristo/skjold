@@ -35,4 +35,21 @@ export const PLASSHOLDER = {
     /** F9: trekker tilgangen fra paringen tilbake. */
     F9: '/session/musikk',
   },
+
+  /** Sertifikatlåsing (SKJOLD-SERTIFIKAT-13): rutene og regelen for hva som er lokal adresse. */
+  laas: {
+    /** Uten innlogging: `{ pin, short, issuer }`. 404 betyr at serveren ikke har egen utsteder. */
+    tillit: '/api/trust',
+    /** Installasjonens utstedersertifikat. */
+    utsteder: '/skjold-ca.crt',
+    /** Lokal adresse: privat IP eller navnet på hjemmenettet. Bare slike adresser låses. */
+    lokal: (vert: string) => {
+      const v = vert.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+      if (v === 'skjold.local') return true;
+      const d = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(v);
+      if (!d || d.slice(1).some((x) => Number(x) > 255)) return false;
+      const [x, y] = [Number(d[1]), Number(d[2])];
+      return x === 10 || (x === 172 && y >= 16 && y <= 31) || (x === 192 && y === 168);
+    },
+  },
 } as const;

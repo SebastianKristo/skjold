@@ -41,7 +41,7 @@ export function fraHeader(headers: Record<string, string | string[] | undefined>
 }
 
 export interface SjekkerOpts {
-  /** Skjold Cloud, f.eks. https://hjem.skjold-lab.com. JWKS hentes fra <issuer>/.well-known/jwks.json. */
+  /** Skjold Cloud, f.eks. https://hjem.example.org. JWKS hentes fra <issuer>/.well-known/jwks.json. */
   issuer: Verdi<string | null | undefined>;
   /** Egen server_id (eller flere). Tom = ikke koblet, alt avvises. */
   serverId: Verdi<string | string[] | null | undefined>;
