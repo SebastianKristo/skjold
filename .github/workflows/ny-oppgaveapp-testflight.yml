@@ -32,17 +32,16 @@ jobs:
         run: |
           node --input-type=module <<'JS'
           import { appendFileSync } from 'node:fs'
-          import { finnApp, lagAsc, q } from './scripts/testflight/asc.mjs'
+          import { finnApp, lagAsc } from './scripts/testflight/asc.mjs'
           const asc = lagAsc(), id = process.env.BUNDLE_ID
-          const app = await finnApp(asc, id)
-          if (!app) {
-            const r = await asc(`/v1/bundleIds?${q({ 'filter[identifier]': id, limit: 50 })}`)
-            if (!r.data.some((b) => b.attributes.identifier === id)) {
-              await asc('/v1/bundleIds', { method: 'POST', body: JSON.stringify({ data: { type: 'bundleIds', attributes: { identifier: id, name: 'Snart', platform: 'IOS' } } }) })
-              console.log('REGISTRERT', id)
+          for (const x of (await asc('/v1/apps?limit=200&fields[apps]=name,bundleId')).data)
+            if (/huske/i.test(x.attributes.bundleId + x.attributes.name)) {
+              const b = (await asc(`/v1/builds?filter[app]=${x.id}&sort=-uploadedDate&limit=3&include=preReleaseVersion&fields[preReleaseVersions]=version`))
+              const g = (await asc(`/v1/apps/${x.id}/betaGroups?limit=50`)).data
+              console.log('HUSKE', x.attributes.name, x.attributes.bundleId, 'bygg', b.data.map((y) => y.attributes.version).join(' '), 'versjon', (b.included ?? []).map((y) => y.attributes.version).join(' '),
+                'grupper', g.map((y) => `${y.attributes.isInternalGroup ? 'intern' : 'ekstern'}:${y.attributes.hasAccessToAllBuilds}`).join(' '))
             }
-            console.log('MANGLER appen i App Store Connect:', id)
-          } else console.log('FINNES', app.attributes.name, id)
+          const app = await finnApp(asc, id)
           appendFileSync(process.env.GITHUB_OUTPUT, `klar=${!!app}\n`)
           JS
   opplasting:
