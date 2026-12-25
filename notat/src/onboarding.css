@@ -742,3 +742,7 @@ button.onb-chip { cursor: pointer; min-height: 44px; }
   font: 500 calc(var(--vel-em) * 0.8125) / 1.2 'Sora', system-ui, sans-serif; color: inherit; opacity: 0.62; cursor: pointer;
 }
 .vel__demolenke:focus-visible { outline: 3px solid #f0c46a; outline-offset: 3px; opacity: 1; }
+
+/* Serverens kjennemerke under koden: én rolig linje, bare når serveren har egen sertifikatutsteder. */
+.onb-kjennemerke { text-align: center; margin: 0; }
+.onb-kjennemerke span { font-family: 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: 0.04em; white-space: nowrap; }

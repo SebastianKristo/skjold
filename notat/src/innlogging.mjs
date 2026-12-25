@@ -18,6 +18,8 @@ export const FEIL = Object.freeze({
   // Kontraktens ni feil
   AVSLÅTT: 'avslått', UTLØPT: 'utløpt', FEIL_KODE: 'feil-kode', INGEN_KONTAKT: 'ingen-kontakt', INGEN_TILGANG: 'ingen-tilgang', FOR_MANGE: 'for-mange-forsøk',
   UGYLDIG_ADRESSE: 'ugyldig-adresse', UGYLDIG_SVAR: 'ugyldig-svar', LAGRING_FEILET: 'lagring-feilet',
+  // Sertifikatlåsing: utstederen på den lokale adressen er ikke den brukeren godkjente
+  UTSTEDER: 'utsteder-stemmer-ikke',
   // Appens egne, i tillegg
   MANGLER_DOMENE: 'mangler-domene', MANGLER_ADRESSE: 'mangler-adresse', UGYLDIG_PORT: 'ugyldig-port', HTTP_BARE_LOKALT: 'http-bare-lokalt',
   FANT_IKKE_SERVER: 'fant-ikke-server', INGEN_PÅ_KONTOEN: 'ingen-på-kontoen', SVARER_IKKE: 'serveren-svarer-ikke',
@@ -204,6 +206,8 @@ export function lagInnlogging(avh) {
     },
     // ── F8 for paret enhet: tilgangen hentes fra det sikre lageret og kontrolleres hos Skjold OS.
     gjenoppta: () => paring.gjenoppta().catch(() => false),
+    // Feilen som stoppet «Velkommen tilbake» (utstederen stemmer ikke), eller ingenting.
+    stoppet: () => paring.stoppet() ? feil(paring.stoppet()) : null,
 
     // ── F1 i appen: paring mot Skjold OS. visKode({ kode, vert }) svarer true når brukeren vil åpne godkjenningen.
     // Gir true (paret), false (avbrutt) eller kaster en av kontraktens feil.

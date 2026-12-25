@@ -158,13 +158,13 @@ test('PLASSHOLDER: adresser, port og Skjold-ruter står i én fil, og ingen andr
   assert.equal(PLASS.cloudAdresse('hjem.eksempel.no'), 'https://hjem.eksempel.no');
   assert.equal(PLASS.tjenesteAdresse('https://eksempel.no'), 'https://eksempel.no:18181');
   assert.equal(PLASS.TJENESTENAVN, 'notat');
-  assert.deepEqual({ ...PLASS.OS }, { parStart: '/api/pair-start', parKrav: '/api/pair-claim', godkjenning: '/mobil/Notater', økt: '/session/notat' });
+  assert.deepEqual({ ...PLASS.OS }, { parStart: '/api/pair-start', parKrav: '/api/pair-claim', godkjenning: '/mobil/Notater', økt: '/session/notat', tillit: '/api/trust', utsteder: '/skjold-ca.crt' });
   assert.equal(PLASS.SKJOLD.F9, '/session/notat');
   for (const id of ['F2', 'F3', 'F4', 'F7']) assert.equal(PLASS.SKJOLD[id], '/api/auth/skjold/start', id);
   assert.equal(PLASS.CLOUD.F6, '/inn?soknad=1');
   // Ingen annen fil i appen har adresseregler, porter eller Skjold-ruter. De genererte filene brukes ikke av appen.
   const utenom = new Set(['innloggingPlassholder.mjs', 'studio-entry.js', 'skjold-appvelger.js']);
-  const forbudt = /18181|hjem\.|pair-(start|claim)|\/session\/|\/mobil\/|auth\/skjold\/|soknad=1|\/finn-tjeneste|studio\/logout/;
+  const forbudt = /18181|hjem\.|pair-(start|claim)|\/session\/|\/mobil\/|auth\/skjold\/|soknad=1|\/finn-tjeneste|studio\/logout|api\/trust|skjold-ca/;
   for (const fil of readdirSync(new URL('../src/', import.meta.url)).filter(f => /\.(mjs|js|jsx)$/.test(f) && !utenom.has(f))) {
     const treff = les(fil).split('\n').map(l => l.replace(/\/\/.*$/, '')).filter(l => forbudt.test(l));
     assert.deepEqual(treff, [], fil);

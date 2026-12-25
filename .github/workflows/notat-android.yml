@@ -104,6 +104,13 @@ jobs:
           PY
           grep -q 'android:scheme="skjoldnotat"' android/app/src/main/AndroidManifest.xml
 
+      # «cap add» setter alltid versionName "1.0"; Torget viser versjonen fra APK-en.
+      - name: Versjonsnavnet fra package.json
+        run: |
+          V=$(node -p 'require("./package.json").version')
+          sed -i "s/versionName \"[^\"]*\"/versionName \"$V\"/" android/app/build.gradle
+          grep -qF "versionName \"$V\"" android/app/build.gradle
+
       - name: Bygg APK
         working-directory: notat/android
         run: |

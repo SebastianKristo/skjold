@@ -145,7 +145,7 @@ eller lim den inn i appen under **Innstillinger → Skjold Cloud** (bare adminis
 |---|---|
 | `SKJOLD_CLOUD_KEY` | Koblingsnøkkelen. Er den satt og Notat ikke koblet, kobler API-et seg til ved oppstart. |
 | `SKJOLD_CLOUD_UPSTREAM` | Containeren tunnelen sender trafikken til (web-appen med Caddy, port 80). Standard er `skjold-notat` (navnet i Skjold-stacken). `server/docker-compose.yml` setter `caddy`. |
-| `SKJOLD_CLOUD_URL` | Adressen til Skjold Cloud. Standard er `https://hjem.skjold-lab.com`. |
+| `SKJOLD_CLOUD_URL` | Adressen til Skjold Cloud, for eksempel `https://hjem.example.org`. Ingen standard: uten den kobler ikke Notat seg til Skjold Cloud. |
 
 - Svaret (server-id, hemmeligheter, tunnel-token) lagres kryptert med `MARG_SECRET` i `settings`-tabellen. Det sendes aldri til nettleseren.
 - `cloudflared` ligger i API-imaget og starter når Skjold Cloud gir et tunnel-token. Skjold-adressen brukes da i publiserte lenker.

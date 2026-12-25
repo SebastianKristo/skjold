@@ -86,7 +86,7 @@ test('godkjent paring gir tilgang som bare gjelder Notater sin tjeneste', async 
 test('koden beholder innledende null, og bare referansen står i lenken som åpnes', async () => {
   const app = start();
   await app.par();
-  assert.deepEqual(app.koder, [{ kode: '012345', vert: 'os.eksempel.no:8443' }]);
+  assert.deepEqual(app.koder, [{ kode: '012345', vert: 'os.eksempel.no:8443', kjennemerke: '' }]);
   const åpnet = nettleser(app).filter(k => k.metode === 'open').map(k => k.valg.url);
   assert.deepEqual(åpnet, [OS + '/mobil/Notater#pair-' + REF]);
   assert.ok(!åpnet[0].includes(PROOF) && !åpnet[0].includes('012345') && !åpnet[0].includes(TOKEN));

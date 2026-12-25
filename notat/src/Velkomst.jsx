@@ -22,6 +22,7 @@ export function Inngang({ children }) {
   // Før noe vises: les Skjold-domenet fra lageret som deles mellom Skjold-appene, og prøv «Velkommen tilbake»
   // for en paret enhet. Gjelder bare appen, og bare der lagrene finnes. Ellers er dette ferdig med en gang.
   const [klar, settKlar] = useState(!iAppen || demo);
+  const [stopp, settStopp] = useState('');
   useEffect(() => {
     if (klar) return;
     let stopp = false;
@@ -30,6 +31,8 @@ export function Inngang({ children }) {
       const inne = await innlogging.gjenoppta();
       if (stopp) return;
       if (inne) sett({ vis: null, start: 'valg' });
+      // Utstederen stemmer ikke: stopp på domenefeltet og si tydelig fra. Veien videre er ny godkjenning med kode.
+      else if (innlogging.stoppet()) { settStopp(feiltekst(innlogging.stoppet())); sett({ vis: 'sky', start: 'valg' }); }
       settKlar(true);
     })();
     return () => { stopp = true; };
@@ -38,14 +41,14 @@ export function Inngang({ children }) {
     åpneVelkomst: harVelkomst ? () => sett({ vis: 'velkomst', start: 'valg' }) : null }), [t.start, harVelkomst]);
   if (!klar) return null;
   return <InngangKontekst.Provider value={kontekst}>
-    {t.vis ? <Velkomst fra={t.vis} harVelkomst={harVelkomst} ferdig={(start = 'valg') => sett({ vis: null, start })} /> : children}
+    {t.vis ? <Velkomst fra={t.vis} harVelkomst={harVelkomst} melding={stopp} ferdig={(start = 'valg') => sett({ vis: null, start })} /> : children}
   </InngangKontekst.Provider>;
 }
 
-function Velkomst({ fra, harVelkomst, ferdig }) {
+function Velkomst({ fra, harVelkomst, melding = '', ferdig }) {
   const [steg, settSteg] = useState(fra);   // velkomst | sky | kode | venter
   const [adresse, settAdresse] = useState(() => innlogging.skjoldDomene());
-  const [feil, settFeil] = useState('');
+  const [feil, settFeil] = useState(melding);
   const [opptatt, settOpptatt] = useState(false);
   const [kode, settKode] = useState(null);         // { kode, vert }
   const svar = useRef(null), avbryt = useRef({});
@@ -77,7 +80,7 @@ function Velkomst({ fra, harVelkomst, ferdig }) {
       if (ok) ferdig('valg');
       else if (!avbryt.current.stopp) settSteg(fra);
     } catch (err) {
-      settFeil(feiltekst(err) + RÅD); settSteg('sky');
+      settFeil(feiltekst(err) + (err.kode === 'utsteder-stemmer-ikke' ? '' : RÅD)); settSteg('sky');
     } finally { settOpptatt(false); }
   }
 
@@ -111,6 +114,7 @@ function Velkomst({ fra, harVelkomst, ferdig }) {
         ? `Skriv inn koden på ${kode.vert} og gå tilbake til Notater innen tre minutter.`
         : `Skriv inn koden på ${kode.vert}. Appen fortsetter selv når du har godkjent.`} />
     <p className="onb-kode" aria-label={'Koden er ' + kode.kode.split('').join(' ')}>{kode.kode}</p>
+    {kode.kjennemerke && <p className="onb__hint onb-kjennemerke">Serverens kjennemerke: <span>{kode.kjennemerke}</span></p>}
     {steg === 'kode'
       ? <PrimaryButton onClick={() => { svar.current?.(true); svar.current = null; settSteg('venter'); }}>Åpne {kode.vert}</PrimaryButton>
       : <StatusRow text="Venter på godkjenning" />}

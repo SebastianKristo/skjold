@@ -12,6 +12,7 @@ export const FEILTEKST = Object.freeze({
   [FEIL.FOR_MANGE]: 'For mange forsøk. Vent litt før du prøver igjen.',
   [FEIL.UGYLDIG_ADRESSE]: 'Bruk et domenenavn eller en lokal IP-adresse med port.',
   [FEIL.UGYLDIG_SVAR]: 'Serveren svarte med noe appen ikke forstår. Sjekk at Skjold er oppdatert.',
+  [FEIL.UTSTEDER]: 'Serverens kjennemerke stemmer ikke med det du godkjente. Appen har stoppet og sendt ingenting. Sjekk at du er på riktig nett, og godkjenn på nytt med kode.',
   [FEIL.LAGRING_FEILET]: 'Kunne ikke lagre innloggingen på enheten. Sjekk ledig plass.',
   [FEIL.MANGLER_DOMENE]: 'Skriv inn Skjold-domenet ditt først.',
   [FEIL.HTTP_BARE_LOKALT]: 'Uten HTTPS kan appen bare koble til adresser på hjemmenettet.',
