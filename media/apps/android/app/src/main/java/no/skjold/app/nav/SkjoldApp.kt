@@ -100,6 +100,8 @@ import no.skjold.app.screens.player.BottomPlayerSlot
 import no.skjold.app.screens.player.PlayerScreen
 import no.skjold.app.screens.search.SearchScreen
 import no.skjold.app.screens.settings.SettingsScreen
+import no.skjold.app.ui.LocalPageEntering
+import no.skjold.app.ui.PageEntering
 import no.skjold.app.ui.Motion
 import no.skjold.app.ui.Nyhet
 import no.skjold.app.ui.Nyheter
@@ -681,7 +683,12 @@ private fun NavGraphBuilder.side(
                     drawContent()
                     if (a > 0f) clipRect { drawCover(a, origin, if (root == Size.Zero) size else root) }
                 },
-        ) { content(entry) }
+        ) {
+            // Sann fra første bilde og til siden er helt framme; rader som bygges da, bygger kortene over flere bilder.
+            val pageEntering = remember { PageEntering() }
+            pageEntering.value = transition.targetState == EnterExitState.Visible && transition.currentState != EnterExitState.Visible
+            CompositionLocalProvider(LocalPageEntering provides pageEntering) { content(entry) }
+        }
     }
 }
 

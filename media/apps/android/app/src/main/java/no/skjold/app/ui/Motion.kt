@@ -20,6 +20,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -65,6 +67,8 @@ object Motion {
     const val PRESS_UP = 150
     /** Kort som kommer inn første gang: løftes så mange dp. */
     const val ROW_DISTANCE_DP = 4
+    /** Kort som bygges ett per bilde når en side kommer inn. */
+    const val STAGED_MAX = 12
 
     /** Trykkskala: knapper og små flater, og store kort. */
     const val PRESS = 0.97f
@@ -96,6 +100,37 @@ object Motion {
 fun rememberReducedMotion(): Boolean {
     val context = LocalContext.current
     return remember(context) { context.animationsOff() }
+}
+
+/**
+ * Om siden er på vei inn i et sidebytte (settes i nav/SkjoldApp.kt). Et vanlig felt, ikke tilstand: det leses bare
+ * én gang når en rad bygges ([rememberStagedCount]), og skal ikke bygge noe om når sidebyttet er ferdig.
+ */
+class PageEntering { var value: Boolean = false }
+
+val LocalPageEntering = staticCompositionLocalOf { PageEntering() }
+
+/**
+ * Hvor mange av [total] kort en rad skal bygge nå. Bygges raden mens siden er på vei inn, starter den med ett kort
+ * og legger til ett per bilde: på en Galaxy Z Fold7 tok det 15–24 ms å bygge 19–20 kort i ett bilde, omtrent 1 ms per
+ * kort. Siden er usynlig de første [Motion.PAGE_OUT] ms av byttet, så kortene er på plass før den tones fram.
+ * Rader som rulles inn senere, eller som har en lagret rulleposisjon ([atStart] usann), bygger alt med en gang.
+ */
+@Composable
+fun rememberStagedCount(total: Int, atStart: Boolean): Int {
+    val entering = LocalPageEntering.current
+    val staged = remember { entering.value && atStart && total > 1 }
+    if (!staged) return total
+    var count by remember { mutableStateOf(1) }
+    LaunchedEffect(Unit) {
+        // Flere enn en rad viser sjelden; resten bygges av listen selv når de rulles inn.
+        while (count < minOf(total, Motion.STAGED_MAX)) {
+            withFrameNanos { }
+            count++
+        }
+        count = Int.MAX_VALUE
+    }
+    return minOf(count, total)
 }
 
 /**

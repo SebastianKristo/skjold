@@ -7,6 +7,7 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 ## 25.12.2026
 - Android (mobil, nettbrett og Fold): roligere og raskere bevegelser. Sider bytter på 250 ms med en kort glidning, uten rykket i starten, og knapper, faner og kort følger samme rytme.
 - Android (mobil, nettbrett og Fold): Filmer og Serier viser radene med en gang når du bytter fane, uten lastesirkelen. Innholdet oppdateres i bakgrunnen.
+- Android (mobil, nettbrett og Fold): radene på Hjem, Filmer og Serier bygges over flere bilder mens siden tones inn, så fanebytter hakker mindre.
 - Android (mobil, nettbrett og Fold): appen er mye mindre å laste ned, og sider åpner jevnere.
 
 ## 22.12.2026

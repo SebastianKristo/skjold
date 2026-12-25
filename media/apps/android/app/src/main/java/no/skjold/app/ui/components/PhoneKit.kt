@@ -1,5 +1,6 @@
 package no.skjold.app.ui.components
 
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.translate
@@ -339,6 +340,12 @@ fun <T : BaseItem> PosterRow(
     val tablet = Skj.tablet
     val keys = remember(items) { uniqueKeys(items) }
     val firstAppearance = rememberFirstAppearance()
+    val rowState = rememberLazyListState()
+    val shown = no.skjold.app.ui.rememberStagedCount(
+        items.size, atStart = rowState.firstVisibleItemIndex == 0 && rowState.firstVisibleItemScrollOffset == 0,
+    )
+    // Kort som legges til ett per bilde mens siden er usynlig, skal ikke tone inn hver for seg.
+    val staged = remember { shown < items.size }
     Column(
         modifier,
         verticalArrangement = Arrangement.spacedBy(
@@ -351,11 +358,12 @@ fun <T : BaseItem> PosterRow(
             PhonePlexHeader(title, subtitle = subtitle, onClick = onHeaderClick)
         }
         LazyRow(
+            state = rowState,
             contentPadding = PaddingValues(horizontal = Skj.gutter),
             horizontalArrangement = Arrangement.spacedBy(if (tablet) PadMetrics.posterSpacing else PhoneMetrics.posterSpacing),
         ) {
-            itemsIndexed(items, key = { i, _ -> keys.getOrElse(i) { "i$i" } }) { index, item ->
-                val motion = Modifier.animateItem().staggeredEntrance(index, firstAppearance)
+            itemsIndexed(if (shown < items.size) items.subList(0, shown) else items, key = { i, _ -> keys.getOrElse(i) { "i$i" } }) { index, item ->
+                val motion = if (staged) Modifier.animateItem(fadeInSpec = null) else Modifier.animateItem().staggeredEntrance(index, firstAppearance)
                 val sub = cardSubtitle?.invoke(item)
                 if (tablet) {
                     PadPosterCard(item, onClick = { onClick(item) }, modifier = motion, subtitle = sub,
