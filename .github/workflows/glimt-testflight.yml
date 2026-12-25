@@ -1,0 +1,29 @@
+# Skjold Glimt for iPhone og iPad (glimt-mobil): bygger på pull request, og laster opp til TestFlight fra main.
+# Selve bygget ligger i expo-ios-testflight.yml.
+name: Glimt – TestFlight
+
+on:
+  push:
+    branches: [main]
+    paths: ['glimt-mobil/**', '!glimt-mobil/**/*.md', '.github/workflows/glimt-testflight.yml', '.github/workflows/expo-ios-testflight.yml']
+  pull_request:
+    paths: ['glimt-mobil/**', '!glimt-mobil/**/*.md', '.github/workflows/glimt-testflight.yml', '.github/workflows/expo-ios-testflight.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: glimt-testflight-${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    uses: ./.github/workflows/expo-ios-testflight.yml
+    secrets: inherit
+    with:
+      mappe: glimt-mobil
+      navn: Skjold Glimt
+      bundle: no.skjold.glimt
+      prosjekt: Glimt
+      rettigheter: Glimt/Glimt.entitlements
+      kontroll: npx tsc --noEmit && npm test

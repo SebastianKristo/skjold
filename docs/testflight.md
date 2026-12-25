@@ -15,6 +15,9 @@ gjennomgangen, fyller arbeidsflyten **TestFlight ekstern** inn. Noe må likevel 
 | Skjold Media for Mac | samme app som iOS: `no.kristo.skjold.media.app` (plattform macOS) | `media-apple.yml` (velg «macos» eller «alle») |
 | Skjold Musikk (laget på nytt; den gamle «SkjoldKlang» slettes) | `no.kristo.skjold.musikk` | `musikk/app` |
 | Skjold Dokument / Regneark / Presentasjon | `no.kristo.skjold.dokument` / `.regneark` / `.presentasjon` | `kontor-app.yml` |
+| Skjold Finans | `com.skjold.finans` (widgeten: `com.skjold.finans.widgets`) | `finans-testflight.yml` |
+| Skjold Glimt | `no.skjold.glimt` | `glimt-testflight.yml` |
+| Skjold Pakker | `com.parcelpocket.mobile` | `pakker-testflight.yml` |
 
 **Rydd opp:** Er det to «Skjold Media», så sjekk bundle-ID-en under App Information. Den som ikke er
 `no.kristo.skjold.media.app`, kan fjernes (App Information → «Remove App», bare mulig før noe er sendt til gjennomgang).

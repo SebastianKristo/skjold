@@ -1,0 +1,10 @@
+node_modules/
+.expo/
+dist/
+/android/
+/ios/Pods/
+/ios/build/
+/ios/.xcode.env.local
+xcuserdata/
+.env*
+.DS_Store

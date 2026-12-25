@@ -1,0 +1,29 @@
+# Skjold Pakker for iPhone og iPad (pakker-android): bygger på pull request, og laster opp til TestFlight fra main.
+# Selve bygget ligger i expo-ios-testflight.yml.
+name: Pakker – TestFlight
+
+on:
+  push:
+    branches: [main]
+    paths: ['pakker-android/**', '!pakker-android/**/*.md', '.github/workflows/pakker-testflight.yml', '.github/workflows/expo-ios-testflight.yml']
+  pull_request:
+    paths: ['pakker-android/**', '!pakker-android/**/*.md', '.github/workflows/pakker-testflight.yml', '.github/workflows/expo-ios-testflight.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: pakker-testflight-${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    uses: ./.github/workflows/expo-ios-testflight.yml
+    secrets: inherit
+    with:
+      mappe: pakker-android
+      navn: Skjold Pakker
+      bundle: com.parcelpocket.mobile
+      prosjekt: Pakker
+      rettigheter: Pakker/Pakker.entitlements
+      kontroll: npx tsc --noEmit && node auth-test.cjs
