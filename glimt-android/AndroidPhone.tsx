@@ -1,3 +1,4 @@
+import {Core} from "./Core";
 import React, { useState, useEffect, useRef } from "react";
 import {
   View,
@@ -118,6 +119,7 @@ export default function AndroidPhone({
   pages,
 }: Props) {
   const { values: v, change } = prefs;
+  const client=React.useContext(Core);
   const ink = dark ? "#efefef" : "#171719",
     muted = dark ? "#a5a5a5" : "#64646a",
     surface = dark ? "#191919" : "#fff",
@@ -600,7 +602,7 @@ export default function AndroidPhone({
             </View>
             <View>
               <Text style={label}>{name || "Glimt"}</Text>
-              <Text style={sub}>Lokal demoprofil</Text>
+              <Text style={sub}>{client?client.base:"Lokal demoprofil"}</Text>
             </View>
           </Pressable>
           <View
@@ -1272,6 +1274,7 @@ export default function AndroidPhone({
                   <Pressable
                     accessibilityLabel="Velg eksempel"
                     onPress={() => {
+                      if(client)return show("Skjold Cloud");
                       route(1);
                       openDetail("services");
                     }}
@@ -1282,7 +1285,7 @@ export default function AndroidPhone({
                       paddingHorizontal: 16,
                     }}
                   >
-                    <Text style={sub}>Demo · Prøv et eksempel</Text>
+                    <Text style={sub}>{client?"Skjold Cloud":"Demo · Prøv et eksempel"}</Text>
                   </Pressable>
                 </View>
               )}

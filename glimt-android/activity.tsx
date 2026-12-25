@@ -22,6 +22,7 @@ import { result, type Turn } from "./conversations";
 
 export const stageDuration = 1150;
 export function steps(t: Turn) {
+  if(t.reply!==undefined)return [t.stageText||"Kobler til"];
   const { idx, code, graph } = result(t);
   if (t.blocked) return ["Sjekker valgte kilder", t.blocked + " er slått av"];
   if (code)
@@ -189,7 +190,7 @@ export function Activity({
           }}
         >
           <Text style={{ color: muted, fontSize: 12 }}>
-            {turn.model === "Auto" ? "Glimt" : turn.model} · Demo
+            {turn.model === "Auto" ? "Glimt" : turn.model}{turn.reply===undefined?" · Demo":""}
           </Text>
           {list.map((text, i) => {
             if (running && i > stage) return null;

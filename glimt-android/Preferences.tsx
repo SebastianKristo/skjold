@@ -1,3 +1,5 @@
+import {Core,Notes} from "./Core";
+import {Alert,Linking} from "react-native";
 import { useLayout } from "./layout";
 import { Glass } from "./Glass";
 import { completeTurn, type Chat } from "./conversations";
@@ -49,6 +51,7 @@ import { SvgXml } from "react-native-svg";
 import { marks } from "./marks";
 
 const defaults = {
+  useMemory:false, useWeb:false,
   chats: [] as Chat[],
   stars: [] as string[],
   still: false,
@@ -67,10 +70,12 @@ const defaults = {
 };
 const key = "glimt.design.v2";
 export function usePrefs() {
-  const [values, set] = useState(defaults),
+  const client=React.useContext(Core);
+  const [values, set] = useState(()=>client?{...defaults,model:client.options[0]?.name||"Velg modell",cloud:client.tools.services?client.grants:[]}:defaults),
     [ready, loaded] = useState(false),
     [error, failed] = useState(false);
   useEffect(() => {
+    if(client){loaded(true);return}
     AsyncStorage.getItem(key)
       .then((raw) => {
         if (raw) set({ ...defaults, ...JSON.parse(raw) });
@@ -79,7 +84,7 @@ export function usePrefs() {
       .finally(() => loaded(true));
   }, []);
   useEffect(() => {
-    if (ready && !error)
+    if (!client && ready && !error)
       AsyncStorage.setItem(key, JSON.stringify(values)).catch(() =>
         failed(true),
       );
@@ -88,6 +93,7 @@ export function usePrefs() {
     values,
     ready,
     error,
+    updateTurn:(id:string,patch:Partial<import("./conversations").Turn>)=>set(old=>({...old,chats:old.chats.map(c=>({...c,turns:c.turns.map(t=>t.id===id?{...t,...patch}:t)}))})),
     complete: (id: string, elapsedMs: number) =>
       set((old) => ({
         ...old,
@@ -191,6 +197,8 @@ export function Preferences({
 }) {
   const { rail } = useLayout();
   const { values: v, change } = prefs;
+  const client=React.useContext(Core);
+  const [saving,save]=useState(false);
   const [page, setPage] = useState(initialPage),
     [query, find] = useState(""),
     [group, filter] = useState(0);
@@ -673,15 +681,17 @@ export function Preferences({
         return (
           <>
             {text(
-              "Velg en modell for chatten. Mobilappen bruker eksempelsvar.",
+              client?"Velg en modell fra Glimt-serveren.":"Velg en modell for chatten. Mobilappen bruker eksempelsvar.",
             )}
-            {modelList(v.services).map(({ name: n }) =>
+            {(client?.options??modelList(v.services)).map(({ name: n }) =>
               choice(n, n === v.model, () => change({ model: n })),
             )}
             {grid(["Tilkoblinger"])}
           </>
         );
       case "Tilkoblinger":
+        if(client)return <>{text(client.base)}{grid(["Skjold Cloud","Modeller"])}{choice("Logg ut av Glimt",false,client.logout)}</>
+
         return (
           <>
             {text("Velg en tjeneste for å se oppsettet i demoen.")}
@@ -723,6 +733,23 @@ export function Preferences({
           </>
         );
       case "Skjold Cloud":
+        if(client)return <>
+          {text(client.base)}
+          {!!client.os&&choice("Åpne Skjold OS for tilgang",false,()=>{void Linking.openURL(client.os+"/#glimt-consent")})}
+          {text("Velg hvilke tjenester Glimt kan søke i. Du blir spurt før hvert søk.")}
+          {client.tools.services?cloud.map(n=>toggle(n,v.cloud.includes(n),async on=>{
+            if(saving)return;
+            const next=on?[...v.cloud,n]:v.cloud.filter(x=>x!==n)
+            save(true)
+            try{await client.call("ai/sources",{enabled:next.map(x=>x.toLowerCase())});change({cloud:next})}
+            catch{Alert.alert("Kunne ikke endre tilgang.")}finally{save(false)}
+          })):text("Tjenestelesing er ikke konfigurert i Skjold OS.")}
+          {client.tools.web&&toggle("Nettsøk",v.useWeb,useWeb=>change({useWeb}))}
+          {client.tools.memory&&toggle("Bruk notater",v.useMemory,useMemory=>change({useMemory}))}
+          {client.tools.memory&&<Notes client={client} ink={ink}/>}
+          {choice("Logg ut av Glimt",false,client.logout)}
+        </>
+
         return (
           <>
             <View style={[row, card]}>
@@ -746,7 +773,7 @@ export function Preferences({
           <>
             <View style={card}>
               {text(
-                "Profil og valg lagres lokalt på enheten. Vanlige samtaler og bokmerker lagres også her. Ingen nøkler eller Cloud-data hentes.",
+                client?"Samtalene holdes i appens minne til du logger ut eller avslutter. Lagrede notater finnes på serveren.":"Profil og valg lagres lokalt på enheten. Vanlige samtaler og bokmerker lagres også her. Ingen nøkler eller Cloud-data hentes.",
               )}
             </View>
             {grid(["Skjold Cloud", "Tilkoblinger"])}
@@ -775,7 +802,7 @@ export function Preferences({
               style={{ width: 84, height: 84, borderRadius: 20 }}
             />
             <Text style={[title, { fontSize: 26 }]}>Glimt</Text>
-            {text("Skjold Cloud · Glimt 1.0.3 · Demo")}
+            {text(client?client.base:"Skjold Cloud · Glimt 1.1.0 · Demo")}
           </View>
         );
       default: {

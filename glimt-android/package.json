@@ -1,11 +1,12 @@
 {
   "name": "glimt-parcel",
   "main": "index.js",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "scripts": {
     "start": "expo start",
     "web": "expo start --web",
-    "build": "expo export -p web"
+    "build": "expo export -p web",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "^2.2.0",
@@ -16,6 +17,7 @@
     "expo-glass-effect": "~55.0.11",
     "expo-haptics": "~55.0.18",
     "expo-linear-gradient": "~55.0.18",
+    "expo-secure-store": "~55.0.18",
     "expo-status-bar": "~55.0.6",
     "lucide-react-native": "1.94.0",
     "react": "19.2.0",
