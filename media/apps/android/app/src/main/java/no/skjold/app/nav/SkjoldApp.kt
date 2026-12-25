@@ -2,11 +2,24 @@ package no.skjold.app.nav
 
 import android.net.Uri
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import no.skjold.app.ui.components.rememberCanvasCover
+import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.animation.core.LinearEasing
+import android.provider.Settings
+import androidx.compose.ui.platform.LocalDensity
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NamedNavArgument
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
@@ -87,6 +100,8 @@ import no.skjold.app.screens.player.BottomPlayerSlot
 import no.skjold.app.screens.player.PlayerScreen
 import no.skjold.app.screens.search.SearchScreen
 import no.skjold.app.screens.settings.SettingsScreen
+import no.skjold.app.ui.LocalPageEntering
+import no.skjold.app.ui.PageEntering
 import no.skjold.app.ui.Motion
 import no.skjold.app.ui.Nyhet
 import no.skjold.app.ui.Nyheter
@@ -368,7 +383,18 @@ fun SkjoldApp() {
     val imeOpen = WindowInsets.isImeVisible
     val showPhoneBar = !tablet && !imeOpen && route != null &&
         (route in tabRoutes || route == Routes.GENRE)
-    val showTabletBar = tablet && route != null && (route in tabRoutes || route == Routes.LIVETV)
+    val wantTabletBar = tablet && route != null && (route in tabRoutes || route == Routes.LIVETV)
+    // Fanekapselen kommer og går idet den gamle siden er tonet helt mot bakgrunnen (sidebyttet lenger ned), så siden
+    // under ikke hopper synlig når høyden endres.
+    var showTabletBar by remember { mutableStateOf(wantTabletBar) }
+    val barContext = LocalContext.current
+    LaunchedEffect(wantTabletBar) {
+        if (showTabletBar != wantTabletBar) {
+            val scale = Settings.Global.getFloat(barContext.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+            delay((Motion.PAGE_OUT * scale).toLong())
+            showTabletBar = wantTabletBar
+        }
+    }
 
     // Material 3 Expressive: den flytende linjen trekker seg sammen til den valgte fanen når siden rulles nedover,
     // og folder seg ut igjen når den rulles oppover.
@@ -395,7 +421,8 @@ fun SkjoldApp() {
     Column(
         Modifier
             .fillMaxSize()
-            .then(if (showTabletBar) Modifier.skjoldCanvas() else Modifier.background(c.background)),
+            // Lerretet ligger alltid bak sidene: sidebyttet toner mot det.
+            .skjoldCanvas(),
     ) {
         if (showTabletBar) {
             TabletTabBar(
@@ -420,40 +447,41 @@ fun SkjoldApp() {
           ) {
         Box(Modifier.fillMaxSize()) {
             val reduced = rememberReducedMotion()
+            val slide = with(LocalDensity.current) { Motion.PAGE_DISTANCE_DP.dp.roundToPx() }
             NavHost(
                 navController = nav,
                 startDestination = start,
                 modifier = Modifier.fillMaxSize(),
-                enterTransition = { navEnter(reduced, pop = false) },
+                enterTransition = { navEnter(reduced, slide, pop = false) },
                 exitTransition = { navExit(reduced, pop = false) },
-                popEnterTransition = { navEnter(reduced, pop = true) },
+                popEnterTransition = { navEnter(reduced, slide, pop = true) },
                 popExitTransition = { navExit(reduced, pop = true) },
             ) {
-                composable(Routes.CONNECT) { ConnectScreen(navigator) }
-                composable(Routes.LOGIN) { LoginScreen(navigator) }
-                composable(Routes.CLOUD_LOGIN) { LoginScreen(navigator, fromCloud = true) }
-                composable(Routes.SETUP) { SetupScreen(navigator) }
-                composable(
+                side(reduced, Routes.CONNECT) { ConnectScreen(navigator) }
+                side(reduced, Routes.LOGIN) { LoginScreen(navigator) }
+                side(reduced, Routes.CLOUD_LOGIN) { LoginScreen(navigator, fromCloud = true) }
+                side(reduced, Routes.SETUP) { SetupScreen(navigator) }
+                side(reduced, 
                     Routes.SETUP_WIZARD,
                     arguments = listOf(navArgument("again") { type = NavType.BoolType; defaultValue = false }),
                 ) { entry ->
                     SetupWizardScreen(navigator, again = entry.arguments?.getBoolean("again") ?: false)
                 }
-                composable(Routes.HOME) { HomeScreen(navigator) }
-                composable(Routes.MOVIES) { LibraryScreen(type = ItemType.MOVIE, initialGenre = null, navigator = navigator) }
-                composable(Routes.SHOWS) { LibraryScreen(type = ItemType.SHOW, initialGenre = null, navigator = navigator) }
-                composable(Routes.SEARCH) { SearchScreen(navigator) }
-                composable(Routes.DOWNLOADS) { DownloadsScreen(navigator) }
-                composable(Routes.CALENDAR) { CalendarScreen(navigator) }
-                composable(Routes.DISCOVER) { DiscoverScreen(navigator) }
-                composable(Routes.LIVETV, arguments = listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 })) { entry ->
+                side(reduced, Routes.HOME) { HomeScreen(navigator) }
+                side(reduced, Routes.MOVIES) { LibraryScreen(type = ItemType.MOVIE, initialGenre = null, navigator = navigator) }
+                side(reduced, Routes.SHOWS) { LibraryScreen(type = ItemType.SHOW, initialGenre = null, navigator = navigator) }
+                side(reduced, Routes.SEARCH) { SearchScreen(navigator) }
+                side(reduced, Routes.DOWNLOADS) { DownloadsScreen(navigator) }
+                side(reduced, Routes.CALENDAR) { CalendarScreen(navigator) }
+                side(reduced, Routes.DISCOVER) { DiscoverScreen(navigator) }
+                side(reduced, Routes.LIVETV, arguments = listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 })) { entry ->
                     LiveTvScreen(navigator, initialTab = entry.arguments?.getInt("tab") ?: 0)
                 }
-                composable(Routes.LIVE_PLAYER, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+                side(reduced, Routes.LIVE_PLAYER, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
                     LivePlayerScreen(entry.arguments?.getString("id").orEmpty(), navigator)
                 }
-                composable(Routes.REQUESTS) { RequestsScreen(navigator) }
-                composable(
+                side(reduced, Routes.REQUESTS) { RequestsScreen(navigator) }
+                side(reduced, 
                     Routes.ARR_SEARCH,
                     arguments = listOf(
                         navArgument("q") {
@@ -465,14 +493,14 @@ fun SkjoldApp() {
                 ) { entry ->
                     ArrSearchScreen(entry.arguments?.getString("q")?.takeIf { it.isNotBlank() }, navigator)
                 }
-                composable(Routes.PROFILES) { ProfilesScreen(atStart = false, navigator = navigator) }
-                composable(Routes.PROFILES_START) { ProfilesScreen(atStart = true, navigator = navigator) }
-                composable(Routes.SETTINGS) { SettingsScreen(navigator) }
-                composable(Routes.PARTY) { PartyStartScreen(navigator) }
-                composable(Routes.PARTY_ROOM, arguments = listOf(navArgument("code") { type = NavType.StringType })) { entry ->
+                side(reduced, Routes.PROFILES) { ProfilesScreen(atStart = false, navigator = navigator) }
+                side(reduced, Routes.PROFILES_START) { ProfilesScreen(atStart = true, navigator = navigator) }
+                side(reduced, Routes.SETTINGS) { SettingsScreen(navigator) }
+                side(reduced, Routes.PARTY) { PartyStartScreen(navigator) }
+                side(reduced, Routes.PARTY_ROOM, arguments = listOf(navArgument("code") { type = NavType.StringType })) { entry ->
                     PartyRoomScreen(PartyCode.clean(entry.arguments?.getString("code").orEmpty()), navigator)
                 }
-                composable(
+                side(reduced, 
                     Routes.LINK,
                     arguments = listOf(
                         navArgument("code") {
@@ -484,7 +512,7 @@ fun SkjoldApp() {
                 ) { entry ->
                     LinkDeviceScreen(entry.arguments?.getString("code")?.takeIf { it.isNotBlank() }, navigator)
                 }
-                composable(
+                side(reduced, 
                     Routes.GENRE,
                     arguments = listOf(
                         navArgument("type") { type = NavType.StringType },
@@ -495,13 +523,13 @@ fun SkjoldApp() {
                     val name = entry.arguments?.getString("name")
                     LibraryScreen(type = type, initialGenre = name, navigator = navigator, showBack = true)
                 }
-                composable(Routes.DETAIL, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+                side(reduced, Routes.DETAIL, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
                     DetailScreen(entry.arguments?.getString("id").orEmpty(), navigator)
                 }
-                composable(Routes.PERSON, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+                side(reduced, Routes.PERSON, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
                     PersonScreen(entry.arguments?.getString("id").orEmpty(), navigator)
                 }
-                composable(
+                side(reduced, 
                     Routes.PLAYER,
                     arguments = listOf(
                         navArgument("id") { type = NavType.StringType },
@@ -586,23 +614,82 @@ fun SkjoldApp() {
 
 // ---------------------------------------------------------------- overganger
 
-/** Fanebytte, avspilleren og innlogging toner bare; andre sider toner inn og glir et lite stykke. */
+/** Avspilleren, innlogging og «reduser bevegelse»: bare toning, ingen forflytning. */
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.fadeOnly(reduced: Boolean): Boolean {
     val from = initialState.destination.route.orEmpty()
     val to = targetState.destination.route.orEmpty()
-    return reduced || (from in tabRoutes && to in tabRoutes) || from in Routes.fullscreen || to in Routes.fullscreen
+    return reduced || from in Routes.fullscreen || to in Routes.fullscreen
 }
 
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.navEnter(reduced: Boolean, pop: Boolean): EnterTransition {
-    val fade = fadeIn(tween(if (reduced) Motion.MICRO else Motion.ENTER, easing = Motion.EaseOut))
-    if (fadeOnly(reduced)) return fade
-    return fade + slideInHorizontally(tween(Motion.ENTER, easing = Motion.EaseOut)) { w -> if (pop) -w / 24 else w / 12 }
+/** Retningen den nye siden kommer fra: fanene ligger side om side i rekkefølge, ellers fram fra høyre og tilbake fra venstre. */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.direction(pop: Boolean): Int {
+    val from = tabRoutes.indexOf(initialState.destination.route.orEmpty())
+    val to = tabRoutes.indexOf(targetState.destination.route.orEmpty())
+    if (from >= 0 && to >= 0) return if (to >= from) 1 else -1
+    return if (pop) -1 else 1
 }
 
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.navExit(reduced: Boolean, pop: Boolean): ExitTransition {
-    val fade = fadeOut(tween(if (reduced) Motion.MICRO else Motion.EXIT, easing = Motion.EaseIn))
-    if (fadeOnly(reduced)) return fade
-    return fade + slideOutHorizontally(tween(Motion.ENTER, easing = Motion.EaseOut)) { w -> if (pop) w / 12 else -w / 24 }
+/**
+ * Sidebyttet (transitions.dev, «page side-by-side», uten uskarpheten): den gamle siden tones mot bakgrunnen på
+ * [Motion.PAGE_OUT], så tones den nye fram på [Motion.PAGE_IN] mens den glir [Motion.PAGE_DISTANCE_DP] på plass.
+ * Toningen ligger i [side]. Her står bare forflytningen og hvor lenge sidene holdes.
+ */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.navEnter(reduced: Boolean, slide: Int, pop: Boolean): EnterTransition {
+    if (fadeOnly(reduced)) return slideInHorizontally(tween(if (reduced) Motion.MICRO else Motion.PAGE_OUT + Motion.PAGE_IN)) { 0 }
+    val from = direction(pop) * slide
+    return slideInHorizontally(tween(Motion.PAGE_IN, delayMillis = Motion.PAGE_OUT, easing = Motion.EaseOut)) { from }
+}
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.navExit(reduced: Boolean, pop: Boolean): ExitTransition =
+    slideOutHorizontally(tween(if (reduced) Motion.MICRO else Motion.PAGE_OUT + Motion.PAGE_IN)) { 0 }
+
+/**
+ * En side i navigasjonen. Siden tones ved at lerretet tegnes over den ([rememberCanvasCover]), ikke ved at innholdet
+ * gjøres gjennomsiktig: fadeIn/fadeOut ga hver side et eget lag på størrelse med skjermen (16–25 ms å opprette på
+ * Galaxy Z Fold7), og gjennomsiktighet per tegneoperasjon lot plassholdere synes gjennom plakatene.
+ */
+private fun NavGraphBuilder.side(
+    reduced: Boolean,
+    route: String,
+    arguments: List<NamedNavArgument> = emptyList(),
+    content: @Composable (NavBackStackEntry) -> Unit,
+) {
+    composable(route, arguments = arguments) { entry ->
+        val cover by transition.animateFloat(
+            transitionSpec = {
+                when {
+                    reduced -> tween(Motion.MICRO)
+                    targetState == EnterExitState.Visible -> tween(Motion.PAGE_IN, delayMillis = Motion.PAGE_OUT, easing = Motion.EaseOut)
+                    else -> tween(Motion.PAGE_OUT, easing = LinearEasing)
+                }
+            },
+            label = "side",
+        ) { if (it == EnterExitState.Visible) 0f else 1f }
+        val drawCover = rememberCanvasCover()
+        var origin by remember { mutableStateOf(Offset.Zero) }
+        var root by remember { mutableStateOf(Size.Zero) }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .onGloballyPositioned {
+                    origin = it.positionInRoot()
+                    root = it.findRootCoordinates().size.toSize()
+                }
+                .drawWithContent {
+                    val a = cover
+                    // Helt tonet: tegn ingenting, så lerretet bak NavHost vises. Den nye siden venter slik mens den
+                    // gamle tones ut, og den gamle skjuler ikke den nye når den ligger øverst (tilbake).
+                    if (a >= 1f) return@drawWithContent
+                    drawContent()
+                    if (a > 0f) clipRect { drawCover(a, origin, if (root == Size.Zero) size else root) }
+                },
+        ) {
+            // Sann fra første bilde og til siden er helt framme; rader som bygges da, bygger kortene over flere bilder.
+            val pageEntering = remember { PageEntering() }
+            pageEntering.value = transition.targetState == EnterExitState.Visible && transition.currentState != EnterExitState.Visible
+            CompositionLocalProvider(LocalPageEntering provides pageEntering) { content(entry) }
+        }
+    }
 }
 
 private fun derivedLoggedIn(graph: SkjoldGraph): Flow<Boolean> =

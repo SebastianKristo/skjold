@@ -17,6 +17,24 @@ andre Skjold-appene. Målet er rask, diskré og fysisk bevegelse, aldri pynt.
 | Trykk | 0,97, store kort 0,985 | `--press`, `--press-lg` | `Motion.pressScale`, `Motion.pressScaleLarge` | `Motion.PRESS`, `Motion.PRESS_LARGE` |
 | Liste-inngang | 8 pt/dp opp, 25 ms mellom, maks 8 | `--stagger` | `Motion.staggerStep`, `Motion.rise` | `Motion.STAGGER_STEP_MS` |
 
+## Android-appen: verdier fra transitions.dev
+
+Android-appen (`apps/android/app`, ikke TV) bruker fra 25.12.2026 tider, kurve og avstander fra oppskriftene til
+[transitions.dev](https://transitions.dev). Den avviker derfor fra tabellen over til de andre klientene eventuelt følger etter.
+
+| Hva | Verdi | Oppskrift | `ui/Motion.kt` |
+|---|---|---|---|
+| Kurve, alt som beveger seg | `cubic-bezier(.22,1,.36,1)` | alle | `Motion.EaseOut` |
+| Trykk | 80 ms ned, 150 ms opp, 0,97 | button-press-and-hover | `Motion.PRESS_DOWN`, `Motion.PRESS_UP`, `Motion.PRESS` |
+| Faner, menyer, rader, dialoger | 250 ms inn, 150 ms ut | tabs-sliding, list-row-enter-and-exit, modal | `Motion.MEDIUM`, `Motion.MEDIUM_EXIT` |
+| Sidebytte | 250 ms, 8 dp forflytning, toning på samme klokke | page-side-by-side | `Motion.PAGE`, `Motion.PAGE_DISTANCE_DP` |
+| Ark og paneler fra en kant | 400 ms inn, 250 ms ut | drawer-sheet | `Motion.ENTER`, `Motion.EXIT` |
+| Kort første gang | 4 dp opp, 250 ms, 25 ms mellom, maks 8 | list-row-enter-and-exit | `Motion.ROW_DISTANCE_DP`, `Motion.STAGGER_STEP_MS` |
+
+Uskarpheten i oppskriften for sidebytte (3 px) er utelatt: den krever et eget lag per side, og å opprette slike lag
+kostet 16–25 ms i starten av hvert sidebytte på en Galaxy Z Fold7. Toningen legges av samme grunn på hver
+tegneoperasjon (`ModulateAlpha`) i `nav/SkjoldApp.kt`.
+
 ## Hvor de brukes
 
 **Web**
@@ -39,9 +57,9 @@ andre Skjold-appene. Målet er rask, diskré og fysisk bevegelse, aldri pynt.
 - Haptikk: lett ved trykk, valg ved faner og favoritt/sett, advarsel ved sletting av nedlastinger.
 
 **Android**
-- `pressScale` og `trykkbar`: 0,97 (store flater 0,985), ned med en gang, opp med fjær.
+- `pressScale` og `trykkbar`: 0,97 (store flater 0,985), ned på 80 ms, opp på 150 ms uten sprett.
 - Arket i spilleren og «Spilt ferdig»-skjermen: lukkes på avstand eller fart (`VelocityTracker`), fjærer tilbake.
-- Spillerkontrollene og spillekøen: inn 220 ms, ut 150 ms.
+- Spillerkontrollene og spillekøen: inn 250 ms, ut 150 ms.
 - Navigasjonslinjen og sideskiftene bruker de samme konstantene.
 
 Den interaktive modellen (`docs/showcase/skjold-apper.html`) bruker de samme trykkverdiene og kurvene.

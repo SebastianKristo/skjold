@@ -20,6 +20,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -39,17 +41,34 @@ import no.skjold.core.ui.animationsOff
 import androidx.compose.animation.core.spring as baseSpring
 
 /**
- * Skjolds bevegelsesspråk (likt i alle Skjold-appene, se media/docs/bevegelse.md): kort 120 ms (trykk, fokus, farge),
- * middels 220 ms (menyer, faner), lang 340 ms (ark, sider); ut ≈ 70 % av inn. Fjærer uten synlig sprett, bare
- * alfa/skala/forflytning (graphicsLayer), aldri ved en dataoppdatering.
+ * Bevegelsene i Skjold Media for Android. Tider, kurve og avstander er hentet fra oppskriftene til transitions.dev
+ * (se media/docs/bevegelse.md): trykk 80 ms ned og 150 ms opp, faner, menyer og rader 250 ms inn og 150 ms ut,
+ * sidebytte 250 ms med 8 dp forflytning, ark 400 ms inn og 250 ms ut. Én bremsende kurve for alt, ingen sprett,
+ * bare alfa, skala og forflytning (graphicsLayer), aldri ved en dataoppdatering.
  * Er animasjoner slått av på enheten, faller alt tilbake til ingen bevegelse eller en kort toning.
  */
 object Motion {
+    /** Farge, fokus og av/på. */
     const val MICRO = 120
-    const val MEDIUM = 220
+    /** Faner, menyer, rader og dialoger. */
+    const val MEDIUM = 250
     const val MEDIUM_EXIT = 150
-    const val ENTER = 340
-    const val EXIT = 240
+    /** Ark og paneler som glir inn fra en kant. */
+    const val ENTER = 400
+    const val EXIT = 250
+    /** Bytte mellom sider: toning og 8 dp forflytning på samme klokke. */
+    const val PAGE = 250
+    /** Sidebytte: den gamle siden tones mot bakgrunnen først, så tones den nye fram. Til sammen litt over [PAGE]. */
+    const val PAGE_OUT = 90
+    const val PAGE_IN = 210
+    const val PAGE_DISTANCE_DP = 8
+    /** Trykk: raskt ned, litt roligere opp. */
+    const val PRESS_DOWN = 80
+    const val PRESS_UP = 150
+    /** Kort som kommer inn første gang: løftes så mange dp. */
+    const val ROW_DISTANCE_DP = 4
+    /** Kort som bygges ett per bilde når en side kommer inn. */
+    const val STAGED_MAX = 12
 
     /** Trykkskala: knapper og små flater, og store kort. */
     const val PRESS = 0.97f
@@ -59,8 +78,8 @@ object Motion {
     const val STAGGER_MAX = 8
     const val STAGGER_STEP_MS = 25L
 
-    /** Bremsende kurve for det som kommer inn (samme som web: cubic-bezier(.2,.8,.2,1)). */
-    val EaseOut = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
+    /** Bremsende kurve for alt som beveger seg (transitions.dev: cubic-bezier(.22,1,.36,1)). */
+    val EaseOut = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
     /** Akselererende kurve for det som forsvinner (cubic-bezier(.4,0,1,1)). */
     val EaseIn = CubicBezierEasing(0.4f, 0f, 1f, 1f)
@@ -72,7 +91,7 @@ object Motion {
     fun <T> settle(): SpringSpec<T> = baseSpring(dampingRatio = 0.9f, stiffness = 380f)
 
     fun <T> enter(delayMillis: Int = 0): TweenSpec<T> = tween(ENTER, delayMillis, EaseOut)
-    fun <T> exit(): TweenSpec<T> = tween(EXIT, easing = EaseIn)
+    fun <T> exit(): TweenSpec<T> = tween(EXIT, easing = EaseOut)
     fun <T> micro(): TweenSpec<T> = tween(MICRO, easing = EaseOut)
 }
 
@@ -81,6 +100,37 @@ object Motion {
 fun rememberReducedMotion(): Boolean {
     val context = LocalContext.current
     return remember(context) { context.animationsOff() }
+}
+
+/**
+ * Om siden er på vei inn i et sidebytte (settes i nav/SkjoldApp.kt). Et vanlig felt, ikke tilstand: det leses bare
+ * én gang når en rad bygges ([rememberStagedCount]), og skal ikke bygge noe om når sidebyttet er ferdig.
+ */
+class PageEntering { var value: Boolean = false }
+
+val LocalPageEntering = staticCompositionLocalOf { PageEntering() }
+
+/**
+ * Hvor mange av [total] kort en rad skal bygge nå. Bygges raden mens siden er på vei inn, starter den med ett kort
+ * og legger til ett per bilde: på en Galaxy Z Fold7 tok det 15–24 ms å bygge 19–20 kort i ett bilde, omtrent 1 ms per
+ * kort. Siden er usynlig de første [Motion.PAGE_OUT] ms av byttet, så kortene er på plass før den tones fram.
+ * Rader som rulles inn senere, eller som har en lagret rulleposisjon ([atStart] usann), bygger alt med en gang.
+ */
+@Composable
+fun rememberStagedCount(total: Int, atStart: Boolean): Int {
+    val entering = LocalPageEntering.current
+    val staged = remember { entering.value && atStart && total > 1 }
+    if (!staged) return total
+    var count by remember { mutableStateOf(1) }
+    LaunchedEffect(Unit) {
+        // Flere enn en rad viser sjelden; resten bygges av listen selv når de rulles inn.
+        while (count < minOf(total, Motion.STAGED_MAX)) {
+            withFrameNanos { }
+            count++
+        }
+        count = Int.MAX_VALUE
+    }
+    return minOf(count, total)
 }
 
 /**
@@ -101,7 +151,7 @@ fun rememberFirstAppearance(): Boolean {
 }
 
 /**
- * Inngang for kort: toner inn og løftes 8 dp, [index] × 25 ms etter at listen vises. Bare de første
+ * Inngang for kort: toner inn og løftes 4 dp, [index] × 25 ms etter at listen vises. Bare de første
  * [Motion.STAGGER_MAX] kortene og bare når [play] (se [rememberFirstAppearance]); alt annet vises med en gang.
  */
 @Composable
@@ -115,13 +165,13 @@ fun Modifier.staggeredEntrance(index: Int, play: Boolean): Modifier {
     LaunchedEffect(Unit) {
         if (progress.value < 1f) {
             if (!reduced) delay(index * Motion.STAGGER_STEP_MS)
-            progress.animateTo(1f, if (reduced) Motion.micro() else Motion.enter())
+            progress.animateTo(1f, if (reduced) Motion.micro() else tween(Motion.MEDIUM, easing = Motion.EaseOut))
         }
     }
     return graphicsLayer {
         val p = progress.value
         alpha = p
-        if (!reduced) translationY = (1f - p) * 8.dp.toPx()
+        if (!reduced) translationY = (1f - p) * Motion.ROW_DISTANCE_DP.dp.toPx()
     }
 }
 
@@ -133,10 +183,10 @@ fun Modifier.pressScale(interactionSource: InteractionSource, pressedScale: Floa
     // Lett dunk når fingeren treffer (følger systemets innstilling for berøringsvibrasjon)
     val view = LocalView.current
     LaunchedEffect(pressed) { if (pressed && haptikk) view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) }
-    // Ned med en gang (kort tween, starter samme frame), opp igjen med fjær.
+    // Ned med en gang (kort tween, starter samme frame), opp igjen litt roligere, uten sprett.
     val scale by animateFloatAsState(
         if (pressed && !reduced) pressedScale else 1f,
-        if (pressed) tween(80, easing = Motion.EaseOut) else Motion.spring(),
+        tween(if (pressed) Motion.PRESS_DOWN else Motion.PRESS_UP, easing = Motion.EaseOut),
         label = "press",
     )
     return graphicsLayer {

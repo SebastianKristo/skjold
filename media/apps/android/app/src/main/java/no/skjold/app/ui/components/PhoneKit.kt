@@ -1,5 +1,10 @@
 package no.skjold.app.ui.components
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import android.graphics.Bitmap
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.LocalIndication
@@ -162,6 +167,44 @@ fun Modifier.skjoldCanvas(): Modifier {
     }
 }
 
+/**
+ * Lerretet tegnet som et dekke over en side, med [alpha]. Sidebyttet (nav/SkjoldApp.kt) toner en side mot bakgrunnen
+ * med dette i stedet for å gjøre innholdet gjennomsiktig: da trengs verken eget lag eller gjennomsiktige plakater.
+ * `origin` er sidens plass i vinduet og `root` vinduets størrelse, så dekket på nettbrett ligger likt med lerretet bak.
+ */
+@Composable
+fun rememberCanvasCover(): DrawScope.(alpha: Float, origin: Offset, root: Size) -> Unit {
+    val c = Skj.colors
+    val tablet = Skj.tablet
+    return remember(c, tablet) {
+        val image = if (c.isDark && tablet) padCanvasImage() else null
+        val cover: DrawScope.(Float, Offset, Size) -> Unit = { alpha, origin, root ->
+            when {
+                image != null -> translate(-origin.x, -origin.y) {
+                    drawImage(
+                        image,
+                        dstSize = IntSize(root.width.roundToInt().coerceAtLeast(1), root.height.roundToInt().coerceAtLeast(1)),
+                        alpha = alpha,
+                        filterQuality = FilterQuality.Medium,
+                    )
+                }
+                c.isDark -> translate(-origin.x, -origin.y) {
+                    drawRect(
+                        Brush.verticalGradient(
+                            0f to Color(0xFF2F2F2F), 0.07f to Color(0xFF2F2F2F), 0.93f to Color(0xFF080808), 1f to Color(0xFF080808),
+                            startY = 0f, endY = root.height,
+                        ),
+                        size = root,
+                        alpha = alpha,
+                    )
+                }
+                else -> drawRect(c.background, alpha = alpha)
+            }
+        }
+        cover
+    }
+}
+
 private var cachedPadCanvas: ImageBitmap? = null
 
 /** grå = 8 + 42 · (1 − d₁)^1,2 + 29 · (1 − d₂)^1,2 (iOS: PadCanvas), tegnet som et lite bilde og strukket. */
@@ -297,6 +340,12 @@ fun <T : BaseItem> PosterRow(
     val tablet = Skj.tablet
     val keys = remember(items) { uniqueKeys(items) }
     val firstAppearance = rememberFirstAppearance()
+    val rowState = rememberLazyListState()
+    val shown = no.skjold.app.ui.rememberStagedCount(
+        items.size, atStart = rowState.firstVisibleItemIndex == 0 && rowState.firstVisibleItemScrollOffset == 0,
+    )
+    // Kort som legges til ett per bilde mens siden er usynlig, skal ikke tone inn hver for seg.
+    val staged = remember { shown < items.size }
     Column(
         modifier,
         verticalArrangement = Arrangement.spacedBy(
@@ -309,11 +358,12 @@ fun <T : BaseItem> PosterRow(
             PhonePlexHeader(title, subtitle = subtitle, onClick = onHeaderClick)
         }
         LazyRow(
+            state = rowState,
             contentPadding = PaddingValues(horizontal = Skj.gutter),
             horizontalArrangement = Arrangement.spacedBy(if (tablet) PadMetrics.posterSpacing else PhoneMetrics.posterSpacing),
         ) {
-            itemsIndexed(items, key = { i, _ -> keys.getOrElse(i) { "i$i" } }) { index, item ->
-                val motion = Modifier.animateItem().staggeredEntrance(index, firstAppearance)
+            itemsIndexed(if (shown < items.size) items.subList(0, shown) else items, key = { i, _ -> keys.getOrElse(i) { "i$i" } }) { index, item ->
+                val motion = if (staged) Modifier.animateItem(fadeInSpec = null) else Modifier.animateItem().staggeredEntrance(index, firstAppearance)
                 val sub = cardSubtitle?.invoke(item)
                 if (tablet) {
                     PadPosterCard(item, onClick = { onClick(item) }, modifier = motion, subtitle = sub,
