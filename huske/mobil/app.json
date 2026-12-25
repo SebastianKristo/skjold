@@ -29,7 +29,8 @@
       "expo-web-browser",
       "expo-background-task",
       "expo-router",
-      "./withTabs.js"
+      "./withTabs.js",
+      "./withKrympregler.js"
     ],
     "scheme": [
       "huske",
