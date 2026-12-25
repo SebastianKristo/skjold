@@ -83,19 +83,36 @@ jobs:
           set -eo pipefail
           umask 077
           # Samme oppskrift som de andre appene i repoet bruker, også filnavnet på nøkkelen.
-          K="$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"; P="$RUNNER_TEMP/ExportOptions.plist"; U="$RUNNER_TEMP/export"
+          K="$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
           mkdir -p "$RUNNER_TEMP/keys"; trap 'rm -rf "$RUNNER_TEMP/keys"' EXIT
           [ -n "$ASC_KEY_P8" ] || ASC_KEY_P8=$(printf '%s' "$ASC_KEY_P8_BASE64" | base64 -D)
           printf '%s\n' "$ASC_KEY_P8" > "$K"
+          G=group.no.kristo.skjold.huske; app="$A/Products/Applications/Snart.app"
+          rettigheter() { # gruppe, eller tomt for ingen
+            plutil -create xml1 "$RUNNER_TEMP/r.plist"
+            [ -z "$1" ] || { plutil -insert 'com\.apple\.security\.application-groups' -array "$RUNNER_TEMP/r.plist"; plutil -insert 'com\.apple\.security\.application-groups.0' -string "$1" "$RUNNER_TEMP/r.plist"; }
+            codesign -f -s - --entitlements "$RUNNER_TEMP/r.plist" "$app/PlugIns/SnartWidget.appex"; codesign -f -s - --entitlements "$RUNNER_TEMP/r.plist" "$app"
+          }
+          eksporter() { # export (bare signering) eller upload
+            P="$RUNNER_TEMP/$1.plist"; rm -rf "$RUNNER_TEMP/$1"
+            plutil -create xml1 "$P"; plutil -insert method -string app-store-connect "$P"; plutil -insert destination -string "$1" "$P"
+            plutil -insert teamID -string "$TEAM_ID" "$P"; plutil -insert signingStyle -string automatic "$P"
+            plutil -insert uploadSymbols -bool YES "$P"; plutil -insert manageAppVersionAndBuildNumber -bool NO "$P"
+            xcodebuild -exportArchive -archivePath "$A" -exportOptionsPlist "$P" -exportPath "$RUNNER_TEMP/$1" -allowProvisioningUpdates \
+              -authenticationKeyPath "$K" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tail -40
+          }
+          if ! eksporter export; then
+            echo "SVAR FRA APPLE:"
+            grep -rhoE '"(status|code|title|detail)" *: *"[^"]*"|(resultCode|resultString|httpCode) *= *[^;]*' "${TMPDIR:-/tmp}"/Snart_*.xcdistributionlogs 2>/dev/null | sed -E 's/[^ "]+@[^ "]+/(e-post)/g' | sort | uniq -c | sort -rn | cut -c1-260 | head -25 || true
+            # Finner ut hva som stopper signeringen. Laster ikke opp noe.
+            for g in group.no.kristo.finanshub ""; do
+              echo "PRØVE uten opplasting med gruppen: ${g:-ingen}"; rettigheter "$g"; eksporter export || true
+            done
+            exit 1
+          fi
+          mkdir "$RUNNER_TEMP/ipa"; unzip -q "$RUNNER_TEMP"/export/*.ipa -d "$RUNNER_TEMP/ipa"
           for b in Snart.app Snart.app/PlugIns/SnartWidget.appex; do
-            codesign -d --entitlements - --xml "$A/Products/Applications/$b" 2>/dev/null | grep -q group.no.kristo.skjold.huske || { echo "::error::$b mangler delingen med widgeten"; exit 1; }
+            codesign -d --entitlements - --xml "$RUNNER_TEMP/ipa/Payload/$b" 2>/dev/null | grep -q "$G" || { echo "::error::$b mangler delingen med widgeten"; exit 1; }
           done
-          plutil -create xml1 "$P"
-          plutil -insert method -string app-store-connect "$P"; plutil -insert destination -string upload "$P"
-          plutil -insert teamID -string "$TEAM_ID" "$P"; plutil -insert signingStyle -string automatic "$P"
-          plutil -insert uploadSymbols -bool YES "$P"; plutil -insert manageAppVersionAndBuildNumber -bool NO "$P"
-          xcodebuild -exportArchive -archivePath "$A" -exportOptionsPlist "$P" -exportPath "$U" -allowProvisioningUpdates \
-            -authenticationKeyPath "$K" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | grep -vi "teamid" | tail -40
-          # Oppsummeringen fra Xcode viser hvilke rettigheter som ble med i den signerte appen.
-          echo "DELING I SIGNERT APP: $(grep -c group.no.kristo.skjold.huske "$U/DistributionSummary.plist" || true)"
+          eksporter upload
           echo "LASTET OPP $BUILD"
