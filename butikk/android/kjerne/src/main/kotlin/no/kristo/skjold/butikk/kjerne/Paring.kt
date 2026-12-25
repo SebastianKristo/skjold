@@ -63,6 +63,11 @@ object Paring {
     fun glemtPassord(opphav: String): String? = Plassholder.F7_GLEMT_PASSORD?.let { opphav + it }
     fun nettleser(opphav: String) = opphav + Plassholder.NETTLESER
 
+    /** Sann når adressen er lokal, så Torget låser seg til serverens egen sertifikatutsteder. */
+    fun lokal(opphav: String): Boolean = Plassholder.lokal(vert(opphav))
+
+    fun utsteder(opphav: String) = opphav + Plassholder.UTSTEDER
+
     /** Tjenestenavnet sendes når appen ber om en kode. */
     fun startKropp(): String = JsonObject(mapOf("app" to JsonPrimitive(Plassholder.TJENESTENAVN))).toString()
 

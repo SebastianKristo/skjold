@@ -44,6 +44,24 @@ object Plassholder {
     /** Innloggingen i nettleseren uten paring, for servere som ikke kjenner Torget ennå. */
     const val NETTLESER = "/mobil/$APPNAVN#connect"
 
+    /**
+     * PLASSHOLDER: sertifikatlåsing på lokal adresse. Serveren oppgir kjennemerket til sin egen utsteder på
+     * [TILLIT] og leverer utstedersertifikatet på [UTSTEDER].
+     */
+    const val TILLIT = "/api/trust"
+    const val UTSTEDER = "/skjold-ca.crt"
+
+    private val privatAdresse = Regex("(10|127)(\\.[0-9]{1,3}){3}|192\\.168(\\.[0-9]{1,3}){2}|169\\.254(\\.[0-9]{1,3}){2}|172\\.(1[6-9]|2[0-9]|3[01])(\\.[0-9]{1,3}){2}")
+
+    /**
+     * PLASSHOLDER: hva som er en lokal adresse. Privat IP-adresse, «localhost» og navn som slutter på «.local».
+     * Bare der låser Torget seg til utstederen. På eget domene gjelder vanlig sertifikatkontroll.
+     */
+    fun lokal(domene: String): Boolean {
+        val vert = domene.substringBefore(':').lowercase()
+        return vert == "localhost" || vert.endsWith(".local") || privatAdresse.matches(vert)
+    }
+
     /** PLASSHOLDER: F2 Passnøkkel, F3 QR-kode og F4 Passord og tofaktor. Skjold har ingen ruter for dem ennå. */
     val F2_PASSNOKKEL: String? = null
     val F3_QR: String? = null

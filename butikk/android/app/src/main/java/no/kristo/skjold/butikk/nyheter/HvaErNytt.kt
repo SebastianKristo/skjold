@@ -24,6 +24,13 @@ data class Nyhet(
 object HvaErNytt {
     val NYHETER: List<Nyhet> = listOf(
         Nyhet(
+            id = "ny-velkomst",
+            versjon = "",
+            tittel = "Ny velkomst",
+            tekst = "Torget har fått ny oppstart og velkomst, i lyst og mørkt. Innlogging med Skjold-konto er på vei og er frivillig. Apper og oppdateringer virker som før uten konto.",
+            illustrasjon = "torget-merke",
+        ),
+        Nyhet(
             id = "torget-delt-visning",
             versjon = "",
             tittel = "Nytt utseende på Torget",

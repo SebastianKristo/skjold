@@ -30,29 +30,40 @@ class InnloggingTest {
         override var server: String? = null
         var hemmelig: String? = null
         var feilVedLagring = false
+        override var laas: String? = null
+        var delt: String? = null
+        var deltOppslag = 0
+        override suspend fun hentDelt() { deltOppslag++; delt?.let { valgt = it } }
         override fun tilgang() = hemmelig
-        override fun lagre(opphav: String, tilgang: String) {
+        override fun lagre(opphav: String, tilgang: String, laas: String?) {
             check(!feilVedLagring)
-            server = opphav; hemmelig = tilgang
+            server = opphav; hemmelig = tilgang; this.laas = laas
         }
-        override fun glem() { valgt = null; server = null; hemmelig = null }
+        override fun glem() { valgt = null; server = null; hemmelig = null; laas = null }
     }
 
     private class Nett(private val svar: MutableList<Svar>) : Innlogging.Nett {
         val kall = mutableListOf<String>()
-        override suspend fun send(adresse: String, kropp: String): Svar {
-            kall += "POST $adresse"
+        val laaser = mutableListOf<String?>()
+        var utsteder: ByteArray? = null
+        var slettesvar = Svar(200)
+        override suspend fun send(adresse: String, kropp: String, laas: String?): Svar {
+            kall += "POST $adresse"; laaser += laas
             return if (svar.size > 1) svar.removeAt(0) else svar[0]
         }
-        override suspend fun slett(adresse: String, tilgang: String): Svar {
-            kall += "DELETE $adresse"
-            return Svar(200)
+        override suspend fun slett(adresse: String, tilgang: String, laas: String?): Svar {
+            kall += "DELETE $adresse"; laaser += laas
+            return slettesvar
+        }
+        override suspend fun hent(adresse: String): ByteArray? {
+            kall += "GET $adresse"
+            return utsteder
         }
     }
 
     /** Kjører innloggingen til den er ferdig. Hver pause flytter klokka fram. */
-    private fun logginn(lager: Minne, vararg svar: Svar): Pair<Innlogging, Nett> {
-        val nett = Nett(svar.toMutableList())
+    private fun logginn(lager: Minne, vararg svar: Svar, utsteder: ByteArray? = null): Pair<Innlogging, Nett> {
+        val nett = Nett(svar.toMutableList()).also { it.utsteder = utsteder }
         var naa = 0L
         lateinit var lag: Innlogging
         runBlocking {
@@ -190,7 +201,7 @@ class InnloggingTest {
         assertNull(lager.hemmelig)
         assertNull(lager.server)
         // Domenet beholdes, og neste gang innloggingen åpnes er laget klar uten nytt domenefelt.
-        lag.oppfrisk()
+        runBlocking { lag.oppfrisk() }
         assertEquals(Tilstand.Klar("sky.example.org"), lag.tilstand.value)
         assertEquals(listOf("DELETE $domene/session/torget"), nett.kall)
     }
@@ -222,5 +233,107 @@ class InnloggingTest {
         assertEquals("$domene/", lag.opprettKonto())
         assertEquals("$domene/", lag.glemtPassord())
         assertEquals("$domene/mobil/Torget#connect", lag.nettleser())
+    }
+
+    // Sertifikatlåsing på lokal adresse (Skjold-OS/beta2/SAMARBEID.md, 25. desember).
+    private val lokalt = "https://skjold.local:8443"
+    private val der = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x2a)
+    private val merke = Kjennemerke.fra(der)
+    private fun medTillit(merke: String?) = if (merke == null) "null" else """{"pin":"$merke","short":"x","issuer":"/skjold-ca.crt"}"""
+    private fun startMed(merke: String?) = Svar(200, """{"ref":"$ref","proof":"$bevis","code":"004217","trust":${medTillit(merke)}}""")
+    private fun ferdigMed(merke: String?) = Svar(200, """{"token":"$tilgang","app":"torget","trust":${medTillit(merke)}}""")
+
+    @Test fun `lokal adresse viser kjennemerket og laaser paringen og tilgangen til utstederen`() {
+        val lager = Minne().apply { valgt = lokalt }
+        var vist: String? = null
+        val nett = Nett(mutableListOf(startMed(merke), Svar(202), ferdigMed(merke))).also { it.utsteder = der }
+        var naa = 0L
+        lateinit var lag: Innlogging
+        runBlocking {
+            lag = Innlogging(lager, nett, this, { naa }, { vist = (lag.tilstand.value as? Tilstand.Venter)?.kjennemerke ?: vist; naa += it })
+            lag.loggInn()?.join()
+        }
+        assertNull(lag.feil.value)
+        assertEquals(Kjennemerke.kort(merke), vist)
+        assertEquals(merke, lager.laas)
+        assertEquals(listOf("POST $lokalt/api/pair-start", "GET $lokalt/skjold-ca.crt", "POST $lokalt/api/pair-claim", "POST $lokalt/api/pair-claim"), nett.kall)
+        // Den første forespørselen går med vanlig kontroll. Resten er låst til utstederen.
+        assertEquals(listOf(null, merke, merke), nett.laaser)
+    }
+
+    @Test fun `ulik utsteder stopper for koden vises`() {
+        val lager = Minne().apply { valgt = lokalt }
+        val (lag, nett) = logginn(lager, startMed(merke), ferdigMed(merke), utsteder = byteArrayOf(0x30, 0x00))
+        assertEquals(Feil.UGYLDIG_SVAR, lag.feil.value)
+        assertNull(lager.server)
+        assertFalse(nett.kall.any { it.endsWith("/api/pair-claim") })
+        val (uten, _) = logginn(Minne().apply { valgt = lokalt }, startMed(merke), ferdigMed(merke), utsteder = null)
+        assertEquals(Feil.UGYLDIG_SVAR, uten.feil.value)
+    }
+
+    @Test fun `annet kjennemerke i svaret med tilgangen lagrer ingenting`() {
+        val lager = Minne().apply { valgt = lokalt }
+        val (lag, _) = logginn(lager, startMed(merke), ferdigMed("sha256:" + "c".repeat(64)), utsteder = der)
+        assertEquals(Feil.UGYLDIG_SVAR, lag.feil.value)
+        assertNull(lager.server)
+    }
+
+    @Test fun `uten egen utsteder er det ingen laas og ingen ekstra steg`() {
+        val lager = Minne().apply { valgt = lokalt }
+        val (lag, nett) = logginn(lager, startMed(null), ferdigMed(null))
+        assertNull(lag.feil.value)
+        assertEquals(lokalt, lager.server)
+        assertNull(lager.laas)
+        assertFalse(nett.kall.any { it.startsWith("GET") })
+        assertEquals(listOf(null, null), nett.laaser)
+    }
+
+    @Test fun `offentlig adresse laases ikke`() {
+        val lager = Minne().apply { valgt = domene }
+        val (lag, nett) = logginn(lager, startMed(merke), ferdigMed(merke), utsteder = der)
+        assertNull(lag.feil.value)
+        assertNull(lager.laas)
+        assertFalse(nett.kall.any { it.startsWith("GET") })
+        assertEquals(listOf(null, null), nett.laaser)
+    }
+
+    @Test fun `feil utsteder under paringen stopper og sier fra`() {
+        val lager = Minne().apply { valgt = lokalt }
+        val (lag, _) = logginn(lager, startMed(merke), Svar(Svar.FEIL_UTSTEDER), utsteder = der)
+        assertEquals(Feil.FEIL_UTSTEDER, lag.feil.value)
+        assertNull(lager.server)
+    }
+
+    @Test fun `feil utsteder ved utlogging sier fra og sletter lokalt`() {
+        val lager = Minne().apply { server = lokalt; hemmelig = tilgang; laas = merke }
+        val nett = Nett(mutableListOf(start)).also { it.slettesvar = Svar(Svar.FEIL_UTSTEDER) }
+        lateinit var lag: Innlogging
+        runBlocking {
+            lag = Innlogging(lager, nett, this, { 0L })
+            lag.loggUt()
+        }
+        assertEquals(listOf<String?>(merke), nett.laaser)
+        assertEquals(Feil.FEIL_UTSTEDER, lag.feil.value)
+        assertNull(lager.hemmelig)
+        assertNull(lager.laas)
+    }
+
+    @Test fun `de andre appene kontaktes ikke naar laget lages`() {
+        val lager = Minne().apply { delt = domene }
+        val lag = runBlocking { Innlogging(lager, Nett(mutableListOf(start)), this, { 0L }) }
+        assertEquals(0, lager.deltOppslag)
+        assertEquals(Tilstand.IngenServer, lag.tilstand.value)
+        // Først når innloggingen åpnes hentes domenet fra de andre appene.
+        runBlocking { lag.oppfrisk() }
+        assertEquals(1, lager.deltOppslag)
+        assertEquals(Tilstand.Klar("sky.example.org"), lag.tilstand.value)
+    }
+
+    @Test fun `innlogget henter ikke delt domene`() {
+        val lager = Minne().apply { server = domene; hemmelig = tilgang; delt = "https://annet.example.org" }
+        val lag = runBlocking { Innlogging(lager, Nett(mutableListOf(start)), this, { 0L }) }
+        runBlocking { lag.oppfrisk() }
+        assertEquals(0, lager.deltOppslag)
+        assertEquals(Tilstand.Innlogget("sky.example.org"), lag.tilstand.value)
     }
 }
