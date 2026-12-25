@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
 import android.os.Process
+import androidx.annotation.WorkerThread
 import no.kristo.skjold.butikk.kjerne.Paring
 
 /**
@@ -53,6 +54,7 @@ class DeltDomene : ContentProvider() {
         ).map { "no.kristo.skjold.$it" } + listOf("no.kristo.kalender", "no.kristo.finanshub")
 
         /** Det nyeste domenet de andre Skjold-appene på enheten kjenner, som https-opphav og tidspunkt. */
+        @WorkerThread
         fun nyeste(ctx: Context): Pair<String, Long>? {
             val pm = ctx.packageManager
             var beste: Pair<String, Long>? = null

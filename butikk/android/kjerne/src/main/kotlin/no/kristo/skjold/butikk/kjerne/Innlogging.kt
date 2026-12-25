@@ -38,35 +38,62 @@ class Innlogging(
         data class Klar(val domene: String) : Tilstand
 
         /** Koden skal skrives i Skjold OS. [utloper] er på samme klokke som laget fikk. */
-        data class Venter(val domene: String, val kode: String, val utloper: Long, val godkjenning: String) : Tilstand
+        /**
+         * [kjennemerke] er serverens kjennemerke til sammenligning med det Skjold OS viser ved koden. Null på
+         * offentlig adresse og når serveren ikke har egen utsteder.
+         */
+        data class Venter(val domene: String, val kode: String, val utloper: Long, val godkjenning: String, val kjennemerke: String? = null) : Tilstand
         /** F4 Passord og tofaktor. Brukes ikke før Skjold har ruter for det. */
         data class KreverEngangskode(val domene: String) : Tilstand
         data class Innlogget(val domene: String) : Tilstand
         data object Utlogget : Tilstand
     }
 
-    /** Feilene i kontraktens punkt 7. «Avbrutt» er ikke en feil: laget går stille tilbake til klar. */
-    enum class Feil { AVSLAATT, UTLOPT, FEIL_KODE, INGEN_KONTAKT, IKKE_TILGANG, FOR_MANGE_FORSOK, UGYLDIG_ADRESSE, UGYLDIG_SVAR, LAGRING }
+    /**
+     * Feilene i kontraktens punkt 7. «Avbrutt» er ikke en feil: laget går stille tilbake til klar. FEIL_UTSTEDER:
+     * serveren på den lokale adressen har en annen sertifikatutsteder enn den brukeren godkjente. Da sendes ingenting.
+     */
+    enum class Feil { AVSLAATT, UTLOPT, FEIL_KODE, INGEN_KONTAKT, IKKE_TILGANG, FOR_MANGE_FORSOK, UGYLDIG_ADRESSE, UGYLDIG_SVAR, LAGRING, FEIL_UTSTEDER }
 
     /** Det sikre lageret på enheten. Adressene er adressen til Skjold OS, slik [Paring.opphav] gir den. */
     interface Lager {
         /** Skjold-domenet brukeren har valgt (F5), også før innlogging. */
         var valgt: String?
 
+        /**
+         * Henter domenet de andre Skjold-appene på enheten deler, når det er nyere enn [valgt]. Kan ta tid, fordi de
+         * andre appene må svare. Kalles bare herfra, aldri når appen starter.
+         */
+        suspend fun hentDelt()
+
         /** Domenet det finnes en lagret tilgang for, eller null. */
         val server: String?
         fun tilgang(): String?
-        fun lagre(opphav: String, tilgang: String)
+
+        /** Kjennemerket til utstederen Torget er låst til på en lokal adresse, eller null. Deles aldri med andre apper. */
+        val laas: String?
+        fun lagre(opphav: String, tilgang: String, laas: String?)
         fun glem()
     }
 
-    /** Svaret på et kall. [status] er 0 når serveren ikke kunne nås. */
-    data class Svar(val status: Int, val kropp: String = "")
+    /** Svaret på et kall. [status] er 0 når serveren ikke kunne nås, og [FEIL_UTSTEDER] når låsen ikke stemte. */
+    data class Svar(val status: Int, val kropp: String = "") {
+        companion object {
+            /** Sertifikatkjeden endte ikke i utstederen brukeren godkjente. Ingenting ble sendt. */
+            const val FEIL_UTSTEDER = -1
+        }
+    }
 
-    /** Nettverket. Bare HTTPS mot domenet brukeren har valgt, uten omdirigering. */
+    /**
+     * Nettverket. Bare HTTPS mot domenet brukeren har valgt, uten omdirigering og alltid med vanlig
+     * sertifikatkontroll. Med [laas] må kjeden i tillegg ende i utstederen med det kjennemerket.
+     */
     interface Nett {
-        suspend fun send(adresse: String, kropp: String): Svar
-        suspend fun slett(adresse: String, tilgang: String): Svar
+        suspend fun send(adresse: String, kropp: String, laas: String?): Svar
+        suspend fun slett(adresse: String, tilgang: String, laas: String?): Svar
+
+        /** Henter en liten, åpen fil (utstedersertifikatet). Null når den ikke kunne hentes. */
+        suspend fun hent(adresse: String): ByteArray?
     }
 
     private val _tilstand = MutableStateFlow(les())
@@ -101,7 +128,11 @@ class Innlogging(
      * Leser lageret på nytt, for eksempel når innloggingen åpnes. Da kommer et domene som er satt i en annen
      * Skjold-app med, og «utlogget» blir til «klar» når domenet fortsatt er kjent.
      */
-    fun oppfrisk() {
+    suspend fun oppfrisk() {
+        if (jobb?.isActive == true) return
+        // Vis det enheten alt vet med en gang. Det delte domenet kan komme litt senere.
+        _tilstand.value = les()
+        if (lager.server == null) lager.hentDelt()
         if (jobb?.isActive != true) _tilstand.value = les()
     }
 
@@ -141,31 +172,41 @@ class Innlogging(
         _arbeider.value = true
         return omraade.launch {
             try {
-                val forste = nett.send(Paring.startAdresse(opphav), Paring.startKropp())
+                val forste = nett.send(Paring.startAdresse(opphav), Paring.startKropp(), null)
                 val start = if (forste.status == 200) Paring.lesStart(forste.kropp) else null
                 if (start == null) {
                     _feil.value = if (forste.status == 200) Feil.UGYLDIG_SVAR else startfeil(forste.status)
                     return@launch
                 }
                 val utloper = klokke() + Paring.VARIGHET_MS
+                // Lokal adresse med egen utsteder: Torget regner selv ut kjennemerket fra utstedersertifikatet og
+                // viser det sammen med koden. Resten av paringen er låst til den utstederen.
+                val laas = if (Paring.lokal(opphav)) Kjennemerke.lesTillit(forste.kropp) else null
+                if (laas != null && nett.hent(Paring.utsteder(opphav))?.let(Kjennemerke::fraFil) != laas) {
+                    _feil.value = Feil.UGYLDIG_SVAR
+                    return@launch
+                }
                 _arbeider.value = false
-                _tilstand.value = Tilstand.Venter(Paring.vert(opphav), start.kode, utloper, Paring.godkjenning(opphav, start.ref))
+                _tilstand.value = Tilstand.Venter(Paring.vert(opphav), start.kode, utloper, Paring.godkjenning(opphav, start.ref), laas?.let(Kjennemerke::kort))
                 while (klokke() < utloper) {
                     pause(Paring.VENT_MS)
-                    val svar = nett.send(Paring.hentAdresse(opphav), Paring.hentKropp(start))
+                    val svar = nett.send(Paring.hentAdresse(opphav), Paring.hentKropp(start), laas)
                     when (svar.status) {
                         200 -> {
                             val tilgang = Paring.lesTilgang(svar.kropp)
                             when {
                                 // Feil form, eller en tilgang utstedt til en annen app enn Torget.
                                 tilgang == null -> _feil.value = Feil.UGYLDIG_SVAR
-                                runCatching { lager.lagre(opphav, tilgang) }.isFailure -> _feil.value = Feil.LAGRING
+                                // Serveren oppgir et annet kjennemerke enn det brukeren så ved koden.
+                                laas != null && Kjennemerke.lesTillit(svar.kropp).let { it != null && it != laas } -> _feil.value = Feil.UGYLDIG_SVAR
+                                runCatching { lager.lagre(opphav, tilgang, laas) }.isFailure -> _feil.value = Feil.LAGRING
                             }
                             return@launch
                         }
                         401 -> { _feil.value = Feil.UTLOPT; return@launch }
                         403, 404 -> { _feil.value = Feil.AVSLAATT; return@launch }
                         429 -> { _feil.value = Feil.FOR_MANGE_FORSOK; return@launch }
+                        Svar.FEIL_UTSTEDER -> { _feil.value = Feil.FEIL_UTSTEDER; return@launch }
                         // 202: venter på godkjenning. Alt annet: uten nett mens nettleseren er framme. Prøv igjen.
                         else -> Unit
                     }
@@ -216,9 +257,13 @@ class Innlogging(
     private fun glemMedTilbakekalling() {
         val opphav = lager.server
         val tilgang = if (opphav != null) lager.tilgang() else null
+        val laas = lager.laas?.takeIf { opphav != null && Paring.lokal(opphav) }
         lager.glem()
         // Uten nett blir tilgangen stående på serveren. Brukeren kan trekke den tilbake under Mine enheter i Skjold OS.
-        if (opphav != null && tilgang != null) omraade.launch { nett.slett(Paring.tilbakekalling(opphav), tilgang) }
+        // Stemmer ikke utstederen lenger, sendes ingenting, og brukeren får vite det.
+        if (opphav != null && tilgang != null) omraade.launch {
+            if (nett.slett(Paring.tilbakekalling(opphav), tilgang, laas).status == Svar.FEIL_UTSTEDER) _feil.value = Feil.FEIL_UTSTEDER
+        }
     }
 
     companion object {

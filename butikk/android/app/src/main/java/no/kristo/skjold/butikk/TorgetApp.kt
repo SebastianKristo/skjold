@@ -20,15 +20,18 @@ class TorgetApp : Application() {
     lateinit var installerer: Installerer
         private set
 
-    /** Innloggingslaget (den frivillige koblingen til Skjold OS). Katalog, installasjon og oppdatering bruker det ikke. */
-    lateinit var innlogging: Innlogging
-        private set
+    /**
+     * Innloggingslaget (den frivillige koblingen til Skjold OS). Katalog, installasjon og oppdatering bruker det ikke.
+     * Lages først når skjermen trenger det, så bakgrunnssjekken og selvoppdateringen aldri er avhengig av kontoen.
+     */
+    val innlogging: Innlogging by lazy {
+        Innlogging(Skjoldkonto(this), Skjoldnett, CoroutineScope(SupervisorJob() + Dispatchers.Main), SystemClock::elapsedRealtime)
+    }
 
     override fun onCreate() {
         super.onCreate()
         butikk = Butikk(this)
         installerer = Installerer(this, butikk)
-        innlogging = Innlogging(Skjoldkonto(this), Skjoldnett, CoroutineScope(SupervisorJob() + Dispatchers.Main), SystemClock::elapsedRealtime)
         Installerer.gjeldende = installerer
         Varsler.lagKanal(this)
         SjekkArbeider.planlegg(this)

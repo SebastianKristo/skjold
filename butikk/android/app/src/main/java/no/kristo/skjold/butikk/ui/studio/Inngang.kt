@@ -86,6 +86,7 @@ internal fun feilmelding(feil: Feil): String = when (feil) {
     Feil.UGYLDIG_ADRESSE -> "Skriv et domene uten sti, for eksempel sky.eksempel.no."
     Feil.UGYLDIG_SVAR -> "Serveren svarte med noe Torget ikke forstår. Sjekk at domenet er en Skjold OS-installasjon."
     Feil.LAGRING -> "Kunne ikke lagre tilgangen sikkert på enheten."
+    Feil.FEIL_UTSTEDER -> "Serveren har en annen sertifikatutsteder enn den du godkjente. Torget sendte ingenting. Logg inn på nytt med kode hvis du selv har byttet den."
 }
 
 /**
@@ -133,6 +134,12 @@ internal fun StudioInngang(innlogging: Innlogging, butikk: Butikk, aapen: Boolea
             side == Side.Kode -> side = Side.Konto
             tilstand !is Tilstand.Innlogget && side == Side.Tilkoblet -> side = Side.Velkomst
         }
+    }
+
+    // Feil utsteder kan komme rett etter utlogging, når velkomsten vises. Den skal alltid sees, så siden med
+    // innloggingen og varselet åpnes.
+    LaunchedEffect(feilkode) {
+        if (feilkode == Feil.FEIL_UTSTEDER && side !in setOf(Side.Konto, Side.Kode)) side = Side.Konto
     }
 
     // Når inngangen åpnes og på velkomsten leses domenet på nytt, også det de andre Skjold-appene deler.
@@ -293,6 +300,12 @@ internal fun StudioInngang(innlogging: Innlogging, butikk: Butikk, aapen: Boolea
                                     "Gyldig i ${Paring.nedtelling(igjen)}",
                                     Modifier.padding(vertical = 12.dp).fillMaxWidth(), color = stil.dempet, fontFamily = Manrope, fontSize = 13.sp, textAlign = TextAlign.Center,
                                 )
+                                gjeldende.kjennemerke?.let {
+                                    Text(
+                                        "Serverens kjennemerke: $it",
+                                        Modifier.padding(bottom = 12.dp).fillMaxWidth(), color = stil.dempet, fontFamily = Manrope, fontSize = 13.sp, textAlign = TextAlign.Center,
+                                    )
+                                }
                                 Hovedknapp(stil, "Åpne Skjold OS", { aapne(gjeldende.godkjenning) })
                                 Varsel(stil, feil)
                             }

@@ -19,7 +19,7 @@ class PlassholderTest {
 
     /** Filene som hører til innloggingen. Katalogen henter fra GitHub og har egne adresser som ikke gjelder Skjold. */
     private val innlogging = kilder.filter { fil ->
-        fil.name in setOf("Innlogging.kt", "Paring.kt") || "/konto/" in fil.invariantSeparatorsPath || "/ui/studio/" in fil.invariantSeparatorsPath
+        fil.name in setOf("Innlogging.kt", "Paring.kt", "Kjennemerke.kt") || "/konto/" in fil.invariantSeparatorsPath || "/ui/studio/" in fil.invariantSeparatorsPath
     }
 
     private fun treff(filer: List<File>, monster: Regex) =
@@ -34,7 +34,7 @@ class PlassholderTest {
     }
 
     @Test fun `ingen annen fil har Skjold-ruter eller regelen med hjem foran`() {
-        assertEquals(emptyList<String>(), treff(kilder, Regex("/api/|/session/|/mobil/|hjem\\.")))
+        assertEquals(emptyList<String>(), treff(kilder, Regex("/api/|/session/|/mobil/|hjem\\.|\\.crt|\\.local|192\\.168")))
     }
 
     @Test fun `ingen annen innloggingsfil har adresser eller porter`() {

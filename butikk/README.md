@@ -75,6 +75,11 @@ Oppstarten og inngangen følger designfasiten i `Skjold-OS/Studio` (`Oppstart.ht
 - **Plassholdere:** alt som venter på servertråden (adresseregelen fra domenet, rutene og tjenestenavnet) står i
   én fil, `android/kjerne/.../Plassholder.kt`, merket PLASSHOLDER. `PlassholderTest` passer på at ingen annen fil
   har adresser, porter eller Skjold-ruter. Passnøkkel, QR-kode og passord med tofaktor har tom plassholder.
+- **Sertifikatlåsing på lokal adresse:** på privat IP-adresse og navn som slutter på `.local` viser Torget
+  serverens kjennemerke sammen med koden og låser seg til den sertifikatutstederen (`kjerne/Kjennemerke.kt`).
+  Låsen lagres kryptert sammen med tilgangen og legger bare til et krav: den vanlige sertifikatkontrollen står på.
+  Stemmer ikke utstederen senere, sender Torget ingenting og sier fra. På eget domene gjelder vanlig kontroll.
+  Åpent: en lokal server med egen utsteder som enheten ikke stoler på, kan Torget ikke koble til ennå.
 - **Skjold-domenet:** Torget har ikke noe fast domene; brukeren oppgir det. Det deles med de andre Skjold-appene
   på enheten (`konto/DeltDomene.kt`, samme protokoll som `sdk/android-login`), så det skrives én gang. Bare
   domenet deles, aldri tilgangen.

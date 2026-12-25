@@ -6,7 +6,9 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import android.net.http.X509TrustManagerExtensions
 import no.kristo.skjold.butikk.kjerne.Innlogging
+import no.kristo.skjold.butikk.kjerne.Kjennemerke
 import no.kristo.skjold.butikk.kjerne.Paring
 import java.net.URL
 import java.security.KeyStore
@@ -14,10 +16,16 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import java.security.cert.CertificateException
+import java.security.cert.X509Certificate
 import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocketFactory
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
 
 /**
- * Det sikre lageret til innloggingslaget (kjerne/Innlogging.kt): Skjold-domenet og den appavgrensede tilgangen.
+ * Det sikre lageret til innloggingslaget (kjerne/Innlogging.kt): Skjold-domenet, den appavgrensede tilgangen og låsen til serverens utsteder.
  *
  * Tilgangen krypteres med en nøkkel i Android Keystore (AES-GCM) før den legges i appens private lager, og den er
  * ikke med i sikkerhetskopier (allowBackup=false). Den sendes bare til serveren brukeren valgte, aldri til GitHub
@@ -35,35 +43,49 @@ class Skjoldkonto(ctx: Context) : Innlogging.Lager {
 
     /**
      * Skjold-domenet brukeren har valgt («Finn din Skjold Cloud»), også før noen har logget inn. Den eneste lagrede
-     * verdien for domenet. Uten innlogging vinner det nyeste av dette og det de andre Skjold-appene på enheten deler
-     * ([DeltDomene]), så domenet skrives én gang. Null glemmer valget.
+     * verdien for domenet. Null glemmer valget.
      */
     override var valgt: String?
-        get() {
-            server?.let { return it }
-            val egen = lager.getString("valgt", null)?.takeIf { Paring.opphav(it) == it }
-            val delt = DeltDomene.nyeste(ctx) ?: return egen
-            if (egen != null && lager.getLong("valgt-tid", 0) >= delt.second) return egen
-            lager.edit().putString("valgt", delt.first).putLong("valgt-tid", delt.second).apply()
-            return delt.first
-        }
+        get() = server ?: lager.getString("valgt", null)?.takeIf { Paring.opphav(it) == it }
         set(verdi) = lager.edit().apply {
             if (verdi == null) remove("valgt").remove("valgt-tid") else putString("valgt", verdi).putLong("valgt-tid", System.currentTimeMillis())
         }.apply()
 
+    /**
+     * Uten innlogging vinner det nyeste av [valgt] og det de andre Skjold-appene deler ([DeltDomene]), så domenet
+     * skrives én gang. Oppslaget kan starte de andre appene og skjer derfor aldri på hovedtråden.
+     */
+    override suspend fun hentDelt() {
+        val delt = withContext(Dispatchers.IO) { DeltDomene.nyeste(ctx) } ?: return
+        if (server != null || (valgt != null && lager.getLong("valgt-tid", 0) >= delt.second)) return
+        lager.edit().putString("valgt", delt.first).putLong("valgt-tid", delt.second).apply()
+    }
+
     /** Tilgangen til bruk mot den valgte serveren. Null når den mangler eller ikke lar seg åpne. */
-    override fun tilgang(): String? = runCatching {
-        val pakke = Base64.decode(lager.getString("tilgang", null) ?: return null, Base64.NO_WRAP)
+    override fun tilgang(): String? = aapne("tilgang")
+
+    /**
+     * Kjennemerket til sertifikatutstederen Torget er låst til på en lokal adresse. Lagres kryptert sammen med
+     * tilgangen og deles ikke med andre apper.
+     */
+    override val laas: String? get() = aapne("laas")?.takeIf(Kjennemerke::gyldig)
+
+    private fun aapne(navn: String): String? = runCatching {
+        val pakke = Base64.decode(lager.getString(navn, null) ?: return null, Base64.NO_WRAP)
         val chiffer = Cipher.getInstance(FORM)
         chiffer.init(Cipher.DECRYPT_MODE, nokkel(), GCMParameterSpec(128, pakke, 0, IV))
         String(chiffer.doFinal(pakke, IV, pakke.size - IV), Charsets.UTF_8)
     }.getOrNull()
 
-    override fun lagre(opphav: String, tilgang: String) {
+    private fun laas(tekst: String): String {
         val chiffer = Cipher.getInstance(FORM)
         chiffer.init(Cipher.ENCRYPT_MODE, nokkel())
-        val pakke = chiffer.iv + chiffer.doFinal(tilgang.toByteArray(Charsets.UTF_8))
-        lager.edit().putString("server", opphav).putString("tilgang", Base64.encodeToString(pakke, Base64.NO_WRAP))
+        return Base64.encodeToString(chiffer.iv + chiffer.doFinal(tekst.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
+    }
+
+    override fun lagre(opphav: String, tilgang: String, laas: String?) {
+        lager.edit().putString("server", opphav).putString("tilgang", laas(tilgang))
+            .apply { if (laas == null) remove("laas") else putString("laas", laas(laas)) }
             .apply { if (lager.getString("valgt", null) != opphav) putString("valgt", opphav).putLong("valgt-tid", System.currentTimeMillis()) }.apply()
     }
 
@@ -96,19 +118,48 @@ class Skjoldkonto(ctx: Context) : Innlogging.Lager {
 }
 
 /**
- * Nettverket til innloggingslaget. JSON over HTTPS til Skjold-domenet brukeren valgte. Sertifikatet kontrolleres som
- * vanlig, omdirigeringer følges ikke (tilgangen skal ikke kunne havne hos en annen vert), og ingenting logges.
- * Uten Origin og Cookie, slik serveren krever av apper.
+ * Nettverket til innloggingslaget. JSON over HTTPS til Skjold-domenet brukeren valgte. Sertifikatet kontrolleres
+ * alltid som vanlig, omdirigeringer følges ikke (tilgangen skal ikke kunne havne hos en annen vert), og ingenting
+ * logges. Uten Origin og Cookie, slik serveren krever av apper.
+ *
+ * Med en lås (lokal adresse) må den godkjente kjeden i tillegg ende i utstederen brukeren godkjente. Låsen legger
+ * bare til et krav. Den slår aldri av den vanlige kontrollen.
  */
 object Skjoldnett : Innlogging.Nett {
-    override suspend fun send(adresse: String, kropp: String) = kall("POST", adresse, kropp, null)
+    override suspend fun send(adresse: String, kropp: String, laas: String?) = kall("POST", adresse, kropp, null, laas)
 
-    override suspend fun slett(adresse: String, tilgang: String) = kall("DELETE", adresse, null, tilgang)
+    override suspend fun slett(adresse: String, tilgang: String, laas: String?) = kall("DELETE", adresse, null, tilgang, laas)
 
-    private suspend fun kall(metode: String, adresse: String, kropp: String?, tilgang: String?): Innlogging.Svar = withContext(Dispatchers.IO) {
+    override suspend fun hent(adresse: String): ByteArray? = withContext(Dispatchers.IO) {
         runCatching {
             val c = URL(adresse).openConnection() as HttpsURLConnection
             try {
+                c.instanceFollowRedirects = false
+                c.connectTimeout = 10_000
+                c.readTimeout = 10_000
+                if (c.responseCode != 200) return@runCatching null
+                c.inputStream.use { inn -> ByteArray(STORST + 1).let { buffer -> les(inn, buffer).takeIf { it <= STORST }?.let { buffer.copyOf(it) } } }
+            } finally {
+                c.disconnect()
+            }
+        }.getOrNull()
+    }
+
+    private fun les(inn: java.io.InputStream, buffer: ByteArray): Int {
+        var lest = 0
+        while (lest < buffer.size) {
+            val n = inn.read(buffer, lest, buffer.size - lest)
+            if (n < 0) break
+            lest += n
+        }
+        return lest
+    }
+
+    private suspend fun kall(metode: String, adresse: String, kropp: String?, tilgang: String?, laas: String?): Innlogging.Svar = withContext(Dispatchers.IO) {
+        runCatching {
+            val c = URL(adresse).openConnection() as HttpsURLConnection
+            try {
+                if (laas != null) c.sslSocketFactory = laast(laas, c.url.host)
                 c.instanceFollowRedirects = false
                 c.connectTimeout = 10_000
                 c.readTimeout = 10_000
@@ -125,6 +176,33 @@ object Skjoldnett : Innlogging.Nett {
             } finally {
                 c.disconnect()
             }
-        }.getOrDefault(Innlogging.Svar(0))
+        }.getOrElse { feil ->
+            // Håndtrykket stoppet før noe ble sendt.
+            val utsteder = generateSequence(feil) { it.cause }.take(8).any { it is FeilUtsteder }
+            Innlogging.Svar(if (utsteder) Innlogging.Svar.FEIL_UTSTEDER else 0)
+        }
     }
+
+    private class FeilUtsteder : CertificateException("Kjeden ender ikke i utstederen brukeren godkjente")
+
+    /** Vanlig sertifikatkontroll først. Deretter må den godkjente kjeden inneholde utstederen med kjennemerket. */
+    private fun laast(laas: String, vert: String): SSLSocketFactory {
+        val vanlig = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(null as KeyStore?) }
+            .trustManagers.filterIsInstance<X509TrustManager>().first()
+        val utvidet = X509TrustManagerExtensions(vanlig)
+        val kontroll = object : X509TrustManager {
+            override fun checkClientTrusted(kjede: Array<out X509Certificate>?, type: String?) = throw CertificateException()
+
+            override fun checkServerTrusted(kjede: Array<out X509Certificate>?, type: String?) {
+                val godkjent = utvidet.checkServerTrusted(kjede, type, vert)
+                if (!Kjennemerke.stemmer(laas, godkjent.map { it.encoded })) throw FeilUtsteder()
+            }
+
+            override fun getAcceptedIssuers(): Array<X509Certificate> = vanlig.acceptedIssuers
+        }
+        return SSLContext.getInstance("TLS").apply { init(null, arrayOf(kontroll), null) }.socketFactory
+    }
+
+    /** Utstedersertifikatet er lite. Større svar leses ikke. */
+    private const val STORST = 16 * 1024
 }
