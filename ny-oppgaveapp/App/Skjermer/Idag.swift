@@ -99,7 +99,7 @@ private struct Dagsring: View {
                     .contentTransition(.numericText(value: Double(ferdige)))
                     .animation(.snappy(duration: 0.3), value: ferdige)
             }
-            .keyframeAnimator(initialValue: 1.0, trigger: ferdige) { v, s in v.scaleEffect(roligere ? 1 : s) } keyframes: { _ in
+            .keyframeAnimator(initialValue: 1.0, trigger: roligere ? 0 : ferdige) { v, s in v.scaleEffect(s) } keyframes: { _ in
                 CubicKeyframe(1.07, duration: 0.15)
                 SpringKeyframe(1, duration: 0.3)
             }

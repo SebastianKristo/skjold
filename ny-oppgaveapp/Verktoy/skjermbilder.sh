@@ -12,12 +12,20 @@ klar() { xcrun simctl boot "$1" 2>/dev/null; xcrun simctl bootstatus "$1" >/dev/
   xcrun simctl status_bar "$1" override --time 9:41 --batteryState charged --batteryLevel 100 2>/dev/null; }
 stor="iPhone 17 Pro Max"; liten="iPhone 17e"
 xcrun simctl list devices available | grep -q "$liten (" || liten="iPhone 16e"
-klar "$stor"; klar "$liten"
+xcrun simctl shutdown all 2>/dev/null
+klar "$stor"; echo "$(date +%T) klar"
 for s in idag planlagt lister sok liste kolonner smart oppgave ny nyliste nysmart innstillinger utseende varsler sveip widgeter hjelp om intro; do ta "$stor" "$s-lys" -skjerm $s -tema lys; done
+echo "$(date +%T) stor ferdig"; xcrun simctl shutdown "$stor"; klar "$liten"
 for s in idag planlagt lister sok liste oppgave ny innstillinger intro; do ta "$liten" "$s-mork" -skjerm $s -tema mork; done
 ta "$liten" tom -antall 0 -tema lys
 ta "$liten" mange -antall 500 -skjerm planlagt -tema lys
 ta "$liten" mangelister -antall 500 -tema lys
 xcrun simctl ui "$liten" content_size accessibility-extra-large
 for s in idag planlagt lister oppgave ny; do ta "$liten" "$s-stortekst" -skjerm $s -tema lys; done
+echo "$(date +%T) liten ferdig"
+# Små utgaver i loggen, så de kan leses uten å laste ned vedlegget.
+for f in "$ut"/*.jpg; do
+  sips -Z 1000 -s format jpeg -s formatOptions 55 "$f" --out /tmp/liten.jpg >/dev/null
+  echo "BILDE $(basename "$f" .jpg) $(base64 -i /tmp/liten.jpg | tr -d '\n')"
+done
 exit 0

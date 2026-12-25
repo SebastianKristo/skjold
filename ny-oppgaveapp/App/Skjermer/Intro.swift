@@ -66,7 +66,7 @@ struct IntroSkjerm: View {
                 ForEach(forslag.filter { f in !lister.contains { $0.navn == f.0 } }, id: \.0) { f in
                     Pille(tekst: f.0, ikon: f.1, valgt: valgte.contains(f.0)) {
                         Haptikk.spill(.valg)
-                        withAnimation(.snappy(duration: 0.2)) { _ = valgte.formSymmetricDifference([f.0]) }
+                        withAnimation(.snappy(duration: 0.2)) { valgte.formSymmetricDifference([f.0]) }
                     }
                 }
             }
