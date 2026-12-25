@@ -1,3 +1,4 @@
+import { holdFeedback, trykk, type Haptikk } from "./haptics";
 import {
   AppleTransaction,
   AppleButton,
@@ -126,7 +127,9 @@ export function Button({
   label,
   selected,
   disabled,
+  haptikk,
 }: {
+  haptikk?: Haptikk;
   disabled?: boolean;
   children: ReactNode;
   on: (event: import("react-native").GestureResponderEvent) => void;
@@ -143,8 +146,14 @@ export function Button({
       accessibilityState={{ selected, disabled }}
       accessibilityLabel={label}
       hitSlop={2}
-      onPress={on}
-      onLongPress={long}
+      onPress={(event) => trykk(() => on(event), selected, haptikk)}
+      onLongPress={
+        long &&
+        (() => {
+          holdFeedback();
+          long();
+        })
+      }
       delayLongPress={450}
       accessibilityHint={
         long ? "Hold inne for å velge bilde eller fil" : undefined

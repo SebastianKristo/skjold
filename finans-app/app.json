@@ -3,12 +3,12 @@
     "name": "Skjold Finans",
     "slug": "glimt",
     "scheme": "com.skjold.finans",
-    "version": "1.0.8",
+    "version": "1.0.9",
     "icon": "./icons/light.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "buildNumber": "12",
+      "buildNumber": "13",
       "bundleIdentifier": "com.skjold.finans",
       "icon": {
         "light": "./icons/light.png",

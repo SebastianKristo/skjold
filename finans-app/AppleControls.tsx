@@ -1,3 +1,4 @@
+import { holdFeedback } from "./haptics";
 import React from "react";
 import { Platform, ViewProps, NativeSyntheticEvent } from "react-native";
 import { requireNativeViewManager } from "expo-modules-core";
@@ -60,7 +61,13 @@ export function AppleButton({
         hold: long ? "yes" : "no",
       }}
       onAction={on}
-      onHold={long}
+      onHold={
+        long &&
+        (() => {
+          holdFeedback();
+          long();
+        })
+      }
     />
   );
 }

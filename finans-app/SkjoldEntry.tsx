@@ -1,3 +1,4 @@
+import { dragStart, gestureEnd, medFeil, select as tick, success } from "./haptics";
 import React, { useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
@@ -99,7 +100,8 @@ export function SkjoldEntry({
     };
   }, []);
   const [busy, wait] = useState(false);
-  const [problem, tell] = useState("");
+  const [problem, showProblem] = useState("");
+  const tell = medFeil(showProblem);
   // Koden fra Skjold OS vises her til brukeren åpner godkjenningen eller avbryter.
   const [code, show] = useState<{ kode: string; domene: string; svar: (apne: boolean) => void } | null>(null);
   const pending = useRef<AbortController | null>(null);
@@ -135,6 +137,7 @@ export function SkjoldEntry({
       const visKode = (kode: string, domene: string) =>
         new Promise<boolean>((svar) => show({ kode, domene, svar }));
       if ((await par(address, { visKode }, controller.signal)) === "innlogget") {
+        success();
         await save();
         await paired();
       }
@@ -910,14 +913,29 @@ function Slide({ on, dark }: { on: () => void; dark: boolean }) {
   const travel = Math.max(0, track - handle - 10);
   const state = useRef({ travel, on });
   state.current = { travel, on };
+  const passed = useRef(false);
   const responder = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy),
-      onPanResponderMove: (_, g) => x.setValue(Math.max(0, Math.min(state.current.travel, g.dx))),
+      onPanResponderGrant: () => {
+        passed.current = false;
+        dragStart();
+      },
+      onPanResponderMove: (_, g) => {
+        const { travel } = state.current;
+        x.setValue(Math.max(0, Math.min(travel, g.dx)));
+        // Ett klikk når håndtaket er dratt langt nok.
+        if (!passed.current && travel > 0 && g.dx > travel * 0.8) {
+          passed.current = true;
+          tick();
+        }
+      },
       onPanResponderRelease: (_, g) => {
         const done = state.current.travel > 0 && g.dx > state.current.travel * 0.8;
         Animated.timing(x, { toValue: 0, duration: 160, useNativeDriver: true }).start();
-        if (done) state.current.on();
+        if (!done) return;
+        gestureEnd();
+        state.current.on();
       },
       onPanResponderTerminate: () => x.setValue(0),
     }),

@@ -1,3 +1,4 @@
+import { select as tick } from "./haptics";
 import { AndroidOriginal } from "./AndroidOriginal";
 import { getImage } from "./reader";
 import { GlimtMerke } from "./GlimtMerke";
@@ -62,7 +63,10 @@ function ReceiptViewer({
       pull.value = e.zoomScale === 1 ? Math.max(0, -e.contentOffset.y) : 0;
     },
     onEndDrag: (e) => {
-      if (e.zoomScale === 1 && e.contentOffset.y < -52) runOnJS(close)();
+      if (e.zoomScale === 1 && e.contentOffset.y < -52) {
+        runOnJS(tick)();
+        runOnJS(close)();
+      }
     },
   });
   const shade = useAnimatedStyle(() => ({

@@ -1,3 +1,4 @@
+import { medFeil } from "./haptics";
 import { GlimtMerke } from "./GlimtMerke";
 import { LinearGradient } from "expo-linear-gradient";
 import { Button, usePalette } from "./ui";
@@ -62,7 +63,8 @@ export function Scan({
   processing: (busy: boolean) => void;
 }) {
   const { s, gray, coral, ink, light } = usePalette();
-  const [error, fail] = useState("");
+  const [error, showError] = useState("");
+  const fail = medFeil(showError);
   const [photos, stage] = useState<string[]>([]);
   const [long, setLong] = useState(false);
   const [series, seriesMode] = useState(false);
@@ -441,8 +443,9 @@ export function Editor({
         price: i.price ? (i.price / 100).toFixed(2).replace(".", ",") : "",
       })),
     ),
-    [err, fail] = useState(""),
+    [err, showErr] = useState(""),
     [del, confirm] = useState(false);
+  const fail = medFeil(showErr);
   const lines = items.map((i) => ({
     name: i.name.trim(),
     price: Math.round(Number(i.price.replace(",", ".")) * 100),

@@ -1,3 +1,4 @@
+import { scrollTick, select as tick } from "./haptics";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useSharedValue,
@@ -85,6 +86,8 @@ export function CalendarPreview({
     move(Math.max(minimum, offset + n));
   }
   const drag = useSharedValue(0);
+  // Ett klikk per sveip, også når fingeren går fram og tilbake over terskelen.
+  const passed = useSharedValue(false);
   const reduced = useReducedMotion();
   const slide = useAnimatedStyle(() => ({
     transform: [{ translateX: drag.get() }],
@@ -94,8 +97,15 @@ export function CalendarPreview({
     .maxPointers(1)
     .activeOffsetX([-12, 12])
     .failOffsetY([-12, 12])
+    .onStart(() => {
+      passed.set(false);
+    })
     .onUpdate((e) => {
       const dx = e.translationX;
+      if (!passed.get() && Math.abs(dx) >= 56 && (dx < 0 || offset > minimum)) {
+        passed.set(true);
+        scheduleOnRN(tick);
+      }
       if (!reduced)
         drag.set(
           Math.max(
@@ -115,6 +125,7 @@ export function CalendarPreview({
             dx * e.velocityX > 0 &&
             Math.abs(e.velocityX) > 520))
       ) {
+        if (!passed.get()) scheduleOnRN(tick);
         scheduleOnRN(shift, by);
         if (!reduced) drag.set(by * 58);
       }
@@ -129,7 +140,10 @@ export function CalendarPreview({
           <Round
             label="Forrige måned"
             icon={ChevronLeft}
-            on={() => shift(-1)}
+            on={() => {
+              tick();
+              shift(-1);
+            }}
           />
         ) : (
           <View
@@ -165,7 +179,10 @@ export function CalendarPreview({
           </Button>
           {offset !== 0 && (
             <Button
-              on={() => shift(-offset)}
+              on={() => {
+                tick();
+                shift(-offset);
+              }}
               label="Tilbake til denne måneden"
               style={[s.center, { height: 44 }]}
             >
@@ -200,7 +217,14 @@ export function CalendarPreview({
             }}
           />
         )}
-        <Round label="Neste måned" icon={ChevronRight} on={() => shift(1)} />
+        <Round
+          label="Neste måned"
+          icon={ChevronRight}
+          on={() => {
+            tick();
+            shift(1);
+          }}
+        />
       </View>
       <View style={{ overflow: "hidden", borderRadius: 24 }}>
         <GestureDetector gesture={swipe} touchAction="pan-y">
@@ -379,6 +403,8 @@ export function MonthPicker({
   const [year, setYear] = useState(date.getUTCFullYear());
   const last = date.getUTCFullYear() + 100;
   const wheel = React.useRef<ScrollView>(null);
+  const touched = React.useRef(false);
+  const shownYear = React.useRef(year);
   const now = new Date();
   return (
     <Modal transparent animationType="fade" onRequestClose={close}>
@@ -443,18 +469,25 @@ export function MonthPicker({
                   })
                 }
                 scrollEventThrottle={16}
-                onScroll={(e) =>
-                  setYear(
+                onScrollBeginDrag={() => {
+                  touched.current = true;
+                }}
+                onScroll={(e) => {
+                  const next =
                     first +
-                      Math.max(
-                        0,
-                        Math.min(
-                          last - first,
-                          Math.round(e.nativeEvent.contentOffset.y / 44),
-                        ),
+                    Math.max(
+                      0,
+                      Math.min(
+                        last - first,
+                        Math.round(e.nativeEvent.contentOffset.y / 44),
                       ),
-                  )
-                }
+                    );
+                  if (next === shownYear.current) return;
+                  shownYear.current = next;
+                  // Stille når hjulet stilles inn av seg selv ved åpning.
+                  if (touched.current) scrollTick();
+                  setYear(next);
+                }}
                 contentContainerStyle={{ paddingVertical: 88 }}
               >
                 {Array.from({ length: last - first + 1 }, (_, i) => (
@@ -463,9 +496,10 @@ export function MonthPicker({
                     accessibilityRole="button"
                     accessibilityLabel={String(first + i)}
                     style={[s.center, { height: 44 }]}
-                    onPress={() =>
-                      wheel.current?.scrollTo({ y: i * 44, animated: true })
-                    }
+                    onPress={() => {
+                      touched.current = true;
+                      wheel.current?.scrollTo({ y: i * 44, animated: true });
+                    }}
                   >
                     <T
                       bold

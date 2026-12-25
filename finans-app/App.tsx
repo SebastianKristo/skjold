@@ -1,3 +1,4 @@
+import { select as tick, success as confirmed, warn as failed } from "./haptics";
 import { SwipeStack } from "./SwipeStack";
 import type { FilterSelection } from "./TransactionFilters";
 import { HousePreview, previewMode } from "./HousePreview";
@@ -67,7 +68,6 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { useFonts } from "expo-font";
-import * as Haptics from "expo-haptics";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
 import {
@@ -454,6 +454,7 @@ function Main() {
         );
         return;
       }
+      if (action === "login") confirmed();
       if (!serverMode) {
         setServerRows([]);
         select(all);
@@ -807,6 +808,7 @@ function Main() {
         );
         setHomeVisibility(name, true);
       } catch (error) {
+        failed();
         Alert.alert(
           "Kunne ikke fjerne boligen",
           error instanceof SessionExpired ||
@@ -822,6 +824,7 @@ function Main() {
     } else {
       update((current) => removeLocalHome(current, name));
     }
+    confirmed();
     if (folder === name) {
       select(all);
       setAccount("Alle kontoer");
@@ -1016,6 +1019,7 @@ function Main() {
     next.folderId=saved.folderId??undefined;
     next.folder=labInfo.folders.find(h=>h.id===next.folderId)?.name??"Uten eiendom";
     setServerRows(old=>old?.map(e=>e.id===next.id?next:e)??null);
+    confirmed();
     if(path.at(-2)==="Detaljer") edit(next);
     back();
     void sync("pull");
@@ -1037,12 +1041,13 @@ function Main() {
           update(old=>({...old,entries:change(old.entries),queue:!receiptOnly&&row.receipt?[row,...old.queue.filter(e=>e.id!==row.id)]:old.queue}));
           if(receiptOnly) for(const id of [row.imageId,...(row.pageIds??[])]) if(id) void deleteImage(id).catch(()=>{});
         }
+        confirmed();
         originals.current.delete(row.id);
         image(undefined);
         if(receiptOnly) edit(keep);
         else {edit(undefined);back();}
         if(remote) void sync("pull");
-      }catch(error){Alert.alert("Kunne ikke slette",String(error));}
+      }catch(error){failed();Alert.alert("Kunne ikke slette",String(error));}
     }
     if(Platform.OS==="web"){if(window.confirm(title+"\n"+text)) void remove();}
     else Alert.alert(title,text,[{text:"Avbryt",style:"cancel"},{text:"Slett",style:"destructive",onPress:()=>void remove()}]);
@@ -1082,10 +1087,7 @@ function Main() {
       back();
     } else if (path[path.length - 2] === "Kvitteringer") back();
     else go("Oversikt");
-    if (Platform.OS !== "web")
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
-        () => {},
-      );
+    confirmed();
   }
   const tabletop = hinge && !hinge.vertical ? hinge.end + 6 : 0;
   const support = !paired && (split && (screen === "Detaljer" || screen === "Abonnementer") || hinge?.vertical && fold.seam >= 300);
@@ -1511,12 +1513,6 @@ function Main() {
     !houses &&
     !(subscription && (editingPlan || adding));
   const canRefresh = tabPage && loaded && !warning;
-  function pressTab(t: string) {
-    if (android && t !== path[0]) {
-      void Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Clock_Tick).catch(() => {});
-    }
-    selectTab(t);
-  }
   function selectTab(t: string) {
     if (t === "Abonnementer") {
       resetPage((v) => v + 1);
@@ -1643,7 +1639,7 @@ function Main() {
                         key={t}
                         label={label}
                         selected={active}
-                        on={() => pressTab(t)}
+                        on={() => selectTab(t)}
                       >
                         <View
                           style={[
@@ -1796,7 +1792,7 @@ function Main() {
                   Platform.OS === "ios" && canRefresh
                     ? (e) => {
                         if (e.nativeEvent.contentOffset.y <= -80) {
-                          Haptics.selectionAsync().catch(() => {});
+                          tick();
                           void sync("pull");
                         }
                       }
@@ -1808,7 +1804,10 @@ function Main() {
                   canRefresh && Platform.OS === "android" ? (
                     <RefreshControl
                       refreshing={refreshing}
-                      onRefresh={() => void sync("pull")}
+                      onRefresh={() => {
+                        tick();
+                        void sync("pull");
+                      }}
                       tintColor={heroText}
                     />
                   ) : undefined
@@ -2544,6 +2543,7 @@ function Main() {
                             key={person}
                             label={person}
                             selected={share.includes(person)}
+                            haptikk="bryter"
                             on={() =>
                               setShare(
                                 share.includes(person)
@@ -2604,6 +2604,7 @@ function Main() {
                         ))}
                       <Button
                         selected={asDefault}
+                        haptikk="bryter"
                         on={() => setAsDefault(!asDefault)}
                       >
                         <View style={[s.row, { minHeight: 48 }]}>
@@ -3079,7 +3080,7 @@ function Main() {
                                   style={
                                     android && active ? { flex: 2.55, minWidth: 0 } : s.grow
                                   }
-                                  on={() => pressTab(t)}
+                                  on={() => selectTab(t)}
                                 >
                                   <View
                                     style={[
@@ -3178,9 +3179,6 @@ function Main() {
                               : "Skann"
                         }
                         on={() => {
-                          if (android) {
-                            void Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Virtual_Key).catch(() => {});
-                          }
                           if (subscription) openAddPlan();
                           else if (screen === "Poster") manual();
                           else scan();

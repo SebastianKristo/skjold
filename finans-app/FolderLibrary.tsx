@@ -1,3 +1,4 @@
+import { trykk } from "./haptics";
 import React, { useState } from "react";
 import {
   View,
@@ -164,7 +165,7 @@ export function FolderLibrary({
       key={text}
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      onPress={onPress}
+      onPress={() => trykk(onPress, selected)}
       style={{
         backgroundColor: selected ? ink : pale,
         borderRadius: 24,

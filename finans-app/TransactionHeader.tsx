@@ -1,3 +1,4 @@
+import { select as tick } from "./haptics";
 import { MonthPicker } from "./CalendarPreview";
 import { TransactionCalendar, weekFor } from "./TransactionCalendar";
 import { TransactionFilters, type FilterSelection } from "./TransactionFilters";
@@ -174,6 +175,7 @@ export function TransactionHeader({
   const contrast = light ? "#181421" : "#e5d8ff";
   const selectedText = light ? "white" : "#161124";
   function move(by: number) {
+    tick();
     if (activeDay || query === monthQuery) search("");
     setWeek((w) => w + by);
   }
@@ -554,6 +556,7 @@ export function TransactionHeader({
                                 style={{ flex: 1 }}
                                 label={"Vis kjøp " + local(date)}
                                 selected={selected}
+                                haptikk="bryter"
                                 on={() => search(selected ? "" : local(date))}
                               >
                                 <View
@@ -730,6 +733,7 @@ export function TransactionHeader({
                 <Button
                   label="Filtrer transaksjoner"
                   selected={expanded}
+                  haptikk="ingen"
                   on={() => toggle(!expanded)}
                 >
                   <View
