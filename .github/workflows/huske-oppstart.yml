@@ -1,4 +1,4 @@
-# Midlertidig: starter Torget-versjonen av Huske på flere Android-versjoner og skriver ut krasjloggen. Ingen hemmeligheter.
+# Midlertidig: starter Torget-versjonene av Musikk og Pakker for å se om de har samme oppstartsfeil og skriver ut krasjloggen. Ingen hemmeligheter.
 name: Huske – oppstart
 on:
   push:
@@ -10,17 +10,18 @@ jobs:
   start:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy: { fail-fast: false, matrix: { api: [31, 33, 34, 35, 36] } }
+    strategy: { fail-fast: false, matrix: { api: [36], app: [SkjoldMusikk, SkjoldPakker] } }
     steps:
-      - run: gh release download huske-android-latest -R ${{ github.repository }} -p SkjoldHuske.apk
+      - run: gh release download ${{ matrix.app == 'SkjoldMusikk' && 'musikk' || 'pakker' }}-android-latest -R ${{ github.repository }} -p ${{ matrix.app }}.apk
         env: { GH_TOKEN: '${{ github.token }}' }
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           cat > p.sh <<'S'
-          P=no.kristo.skjold.huske.mobil
-          adb install -g SkjoldHuske.apk || adb install SkjoldHuske.apk
-          for n in 1 2 3; do
-            adb logcat -b all -c; adb shell am start -W -n $P/.MainActivity; sleep 25
+          P=$(aapt dump badging ${{ matrix.app }}.apk 2>/dev/null | sed -n "s/^package: name=.\([^'\"]*\).*/\1/p")
+          [ -n "$P" ] || P=$($(ls $ANDROID_HOME/build-tools/*/aapt | tail -1) dump badging ${{ matrix.app }}.apk | sed -n "s/^package: name='\([^']*\).*/\1/p"); echo "PAKKE $P"
+          adb install -g ${{ matrix.app }}.apk
+          for n in 1 2; do
+            adb logcat -b all -c; adb shell monkey -p $P -c android.intent.category.LAUNCHER 1; sleep 25
             echo "START $n PID $(adb shell pidof $P)"
             adb logcat -d -b crash | head -90
             adb logcat -d | grep -E "ReactNativeJS|unknown:React|SoLoader|UnsatisfiedLink|FATAL|Fatal signal|ANR in" | head -30

@@ -10,17 +10,6 @@ concurrency:
   group: huske-krasjprove
   cancel-in-progress: true
 jobs:
-  torget:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy: { fail-fast: false, matrix: { api: [34, 36] } }
-    steps:
-      - uses: actions/checkout@v4
-      - run: gh release download huske-android-latest -p SkjoldHuske.apk
-        env: { GH_TOKEN: '${{ github.token }}' }
-      - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
-        with: { api-level: '${{ matrix.api }}', target: google_apis, arch: x86_64, profile: pixel_7, disable-animations: false, script: python3 -u huske/mobil/verktoy/krasjprove.py SkjoldHuske.apk }
   egen:
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -35,6 +24,19 @@ jobs:
         working-directory: huske/mobil
       - run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64 | tail -40
         working-directory: huske/mobil/android
+      - run: grep -c "Huske. behold" app/proguard-rules.pro && grep -E "androidx.work.impl.WorkDatabase_Impl( |$)" -A3 app/build/outputs/mapping/release/mapping.txt | head -5 || true
+        working-directory: huske/mobil/android
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: huske/mobil/android/app/build/outputs/apk/release/app-release.apk, retention-days: 1 }
+  start:
+    needs: egen
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { include: [{ api: 33, trykk: 0 }, { api: 34, trykk: 0 }, { api: 35, trykk: 40 }, { api: 36, trykk: 40 }] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apk }
       - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
-        with: { api-level: 36, target: google_apis, arch: x86_64, profile: pixel_7, disable-animations: false, script: python3 -u huske/mobil/verktoy/krasjprove.py huske/mobil/android/app/build/outputs/apk/release/app-release.apk 140 }
+        with: { api-level: '${{ matrix.api }}', target: google_apis, arch: x86_64, profile: pixel_7, disable-animations: false, script: 'python3 -u huske/mobil/verktoy/krasjprove.py app-release.apk ${{ matrix.trykk }}' }
