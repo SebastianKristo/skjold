@@ -24,7 +24,16 @@ import java.util.concurrent.Executors
 import org.json.JSONObject
 
 class FinansControlsModule : Module() {
-  private val lab = Lab()
+  private val unlocked = Lab()
+  // Klienten økten bruker: låst til utstederen når økten har et kjennemerke, ellers vanlig kontroll.
+  @Volatile private var lab = unlocked
+  private var lockedPin: String? = null
+  private fun lock(session: JSONObject?) {
+    val pin = session?.optString("pin").orEmpty()
+    if (pin == lockedPin.orEmpty()) return
+    lab = if (pin.isEmpty()) unlocked else unlocked.lockedTo(Issuer(session!!.getString("der"), pin))
+    lockedPin = pin
+  }
   private val queue = Executors.newSingleThreadExecutor()
   private val main = Handler(Looper.getMainLooper())
   private val store by lazy { SessionStore(requireNotNull(appContext.reactContext)) }
@@ -168,7 +177,12 @@ class FinansControlsModule : Module() {
     // Ingen innebygd serveradresse. Brukeren velger sin egen installasjon.
     val chosen = f["origin"]?.let { server(it) }
     if (action == "discover") return lab.request(chosen ?: throw Failure("invalid"),"/api/discovery")
+    if (action == "laast") {
+      val issuer = Issuer(f["der"].orEmpty(), f["pin"].orEmpty())
+      return unlocked.lockedTo(issuer).plain(chosen ?: throw Failure("invalid"),f["path"].orEmpty(),f["token"],f["body"])
+    }
     val stored = store.read()?.let { JSONObject(it) }
+    lock(stored)
     if (action == "sessionStatus") return if (stored == null) "none" else "stored"
     if (action == "origin") return stored?.getString("origin") ?: chosen.orEmpty()
     if (action == "studio") {
@@ -176,9 +190,11 @@ class FinansControlsModule : Module() {
       val token = f["token"].orEmpty()
       val id = f["id"].orEmpty()
       ensure(stored == null && id.isNotBlank() && Regex("skm_[a-f0-9]{64}").matches(token))
+      val session = JSONObject().put("origin",origin).put("token",token).put("user",JSONObject().put("id",id))
+      if (f["pin"] != null) session.put("pin",f["pin"]).put("der",f["der"].orEmpty())
+      lock(session)
       val me = JSONObject(lab.request(origin,"/api/me",token))
       ensure(me.getString("id") == id, "denied")
-      val session = JSONObject().put("origin",origin).put("token",token).put("user",JSONObject().put("id",id))
       store.save(session.toString())
       verified = token
       return "connected"
@@ -249,7 +265,7 @@ class FinansControlsModule : Module() {
           if (failure.status == "denied") throw Failure("expired")
           throw failure
         }
-        val fresh = session(raw,base)
+        val fresh = session(raw,base).put("pin",stored.opt("pin")).put("der",stored.opt("der"))
         ensure(!fresh.isNull("refresh") &&
           fresh.getJSONObject("user").getString("id") == stored.getJSONObject("user").getString("id"),"expired")
         store.save(fresh.toString())

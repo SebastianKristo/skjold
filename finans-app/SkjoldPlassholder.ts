@@ -30,6 +30,20 @@ export const paring = {
   frist: 180000,
 };
 
+// Kjennemerket til installasjonens egen sertifikatutsteder. Utstederen hentes som PEM.
+// info gir samme kjennemerke som feltet trust i svarene fra paringen, og brukes ikke i dag.
+export const tillit = { info: "/api/trust", utsteder: "/skjold-ca.crt" };
+// Adressene der appen låser seg til utstederen: skjold.local og de private nettene serveren
+// kan utstede sertifikat for. Alle andre adresser har vanlig sertifikatkontroll.
+export const lokalAdresse = (domene: string) => {
+  const vert = domene.toLowerCase().replace(/^https:\/\//, "").replace(/[:/].*$/, "");
+  if (vert === "skjold.local") return true;
+  const tall = vert.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)?.slice(1).map(Number);
+  if (!tall || tall.some((n) => n > 255)) return false;
+  const [a, b] = tall;
+  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+};
+
 // Ruter hos Skjold for valgene som skal inn i appen. Tom = funksjonen mangler.
 export const ruter: Record<"F2" | "F3" | "F4" | "F6" | "F7" | "F9", string> = {
   F2: "",

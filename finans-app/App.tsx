@@ -425,7 +425,7 @@ function Main() {
           return;
         if (state === "utlopt") clearSession();
         if (
-          ["ingen-kontakt", "ingen-tilgang"].includes(state) &&
+          ["ingen-kontakt", "ingen-tilgang", "feil-kjennemerke"].includes(state) &&
           (await harLagretOkt(requestFinance))
         )
           setServerRows((old) => old ?? []);
@@ -437,6 +437,8 @@ function Main() {
           "ugyldig-adresse": feiltekst["ugyldig-adresse"],
           "ikke-stottet": "Finans er ikke aktivert på serveren.",
           "slatt-av": feiltekst["slatt-av"],
+          "feil-kjennemerke":
+            "Serveren kan ikke vise at den er den samme som før. Ingenting er sendt. Logg ut og koble til på nytt med kode.",
         };
         if (messages[state]) {
           showRefreshError(messages[state]);

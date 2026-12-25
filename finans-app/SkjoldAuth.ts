@@ -7,12 +7,15 @@ export const kontrakt = "0.4";
 import {
   domenenokkel,
   idag,
+  lokalAdresse,
   paring,
   ruter,
   skjoldOS,
   tjeneste as tjenesteadresse,
+  tillit,
   tjenestenavn as app,
 } from "./SkjoldPlassholder.ts";
+import { kortKjennemerke, utstederFraPem, type Utsteder } from "./kjennemerke.ts";
 
 export type Tilstand =
   | "ingen-server"
@@ -35,6 +38,7 @@ export const feilkoder = [
   "ikke-stottet",
   "slatt-av",
   "ikke-pa-enheten",
+  "feil-kjennemerke",
 ] as const;
 export type Feilkode = (typeof feilkoder)[number];
 export class InnloggingFeil extends Error {
@@ -106,18 +110,22 @@ export async function lagreDomene(lager: Lager, tekst: string): Promise<string> 
 // V1: adressen til Finans-serveren. Et annet begrep enn Skjold-domenet.
 export const egenServer = adresse;
 
-type Svar = { ok: boolean; status: number; redirected?: boolean; json(): Promise<any> };
+type Svar = { ok: boolean; status: number; redirected?: boolean; json(): Promise<any>; text?(): Promise<string> };
 export type Paring = {
   hent(url: string, valg: Record<string, unknown>): Promise<Svar>;
+  // Som hent, men godtar bare en server med sertifikat fra denne utstederen.
+  // Kaster InnloggingFeil("feil-kjennemerke") før noe er sendt hvis den er en annen.
+  hentLaast(utsteder: Utsteder, url: string, valg: Record<string, unknown>): Promise<Svar>;
   na(): number;
   vent(ms: number): Promise<void>;
   // Appen er i forgrunnen.
   aktiv(): boolean;
   // Skjermen viser koden og svarer true når brukeren vil åpne Skjold OS.
-  visKode(kode: string, domene: string): Promise<boolean>;
+  // kjennemerke er tomt når serveren ikke har egen utsteder eller adressen er offentlig.
+  visKode(kode: string, domene: string, kjennemerke: string): Promise<boolean>;
   apne(url: string): Promise<unknown>;
-  // Lagrer tilgangen i enhetens sikre lager.
-  koble(tjeneste: string, tilgang: string, konto: string): Promise<void>;
+  // Lagrer tilgangen, og utstederen den er låst til, i enhetens sikre lager.
+  koble(tjeneste: string, tilgang: string, konto: string, utsteder: Utsteder | null): Promise<void>;
   tilstand?(tilstand: Tilstand): void;
 };
 
@@ -129,13 +137,17 @@ function fraStatus(status: number): Feilkode {
   return "avslatt";
 }
 
-async function kall(d: Paring, url: string, valg: Record<string, unknown>, signal: AbortSignal) {
-  let svar: Svar;
+async function hentSvar(d: Paring, laas: Utsteder | null, url: string, valg: Record<string, unknown>, signal: AbortSignal) {
+  const alle = { credentials: "omit", redirect: "error", signal, ...valg };
   try {
-    svar = await d.hent(url, { credentials: "omit", redirect: "error", signal, ...valg });
-  } catch {
-    throw new InnloggingFeil("ingen-kontakt");
+    return await (laas ? d.hentLaast(laas, url, alle) : d.hent(url, alle));
+  } catch (feil) {
+    throw feil instanceof InnloggingFeil ? feil : new InnloggingFeil("ingen-kontakt");
   }
+}
+
+async function kall(d: Paring, laas: Utsteder | null, url: string, valg: Record<string, unknown>, signal: AbortSignal) {
+  const svar = await hentSvar(d, laas, url, valg, signal);
   if (!svar.ok || svar.redirected) throw new InnloggingFeil(fraStatus(svar.status));
   if (svar.status === 202) return null;
   try {
@@ -145,8 +157,28 @@ async function kall(d: Paring, url: string, valg: Record<string, unknown>, signa
   }
 }
 
-const post = (d: Paring, base: string, steg: "start" | "hent", felt: Record<string, string>, signal: AbortSignal) =>
-  kall(d, base + paring[steg], { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(felt) }, signal);
+// Utstederen til en lokal installasjon. null: offentlig adresse, eller ingen egen utsteder (404).
+// Hentes med enhetens vanlige sertifikatkontroll. Kjenner ikke enheten utstederen fra før,
+// stopper det her som «ingen kontakt». Første tillit til en ukjent utsteder er ikke avklart
+// med Skjold OS, og appen godtar aldri et ukjent sertifikat på egen hånd.
+async function hentUtsteder(d: Paring, base: string, signal: AbortSignal): Promise<Utsteder | null> {
+  if (!lokalAdresse(base)) return null;
+  const svar = await hentSvar(d, null, base + tillit.utsteder, {}, signal);
+  if (svar.status === 404) return null;
+  if (!svar.ok || svar.redirected || !svar.text) throw new InnloggingFeil("ugyldig-svar");
+  try {
+    return utstederFraPem(await svar.text());
+  } catch {
+    throw new InnloggingFeil("ugyldig-svar");
+  }
+}
+// Kjennemerket i svarene fra paringen må være det appen regnet ut selv.
+function sjekkTillit(laas: Utsteder | null, trust: any) {
+  if (trust != null && laas && trust.pin !== laas.pin) throw new InnloggingFeil("feil-kjennemerke");
+}
+
+const post = (d: Paring, laas: Utsteder | null, base: string, steg: "start" | "hent", felt: Record<string, string>, signal: AbortSignal) =>
+  kall(d, laas, base + paring[steg], { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(felt) }, signal);
 
 // F1: paring med Skjold OS. Brukeren godkjenner på Skjold-domenet.
 export async function parMedSkjold(domene: string, d: Paring, signal: AbortSignal): Promise<"innlogget" | "avbrutt"> {
@@ -154,26 +186,33 @@ export async function parMedSkjold(domene: string, d: Paring, signal: AbortSigna
   const base = skjoldOS(valgt);
   const tjeneste = tjenesteadresse(valgt);
   try {
-    const start = await post(d, base, "start", { app }, signal);
+    const funnet = await hentUtsteder(d, base, signal);
+    if (signal.aborted) return "avbrutt";
+    const start = await post(d, funnet, base, "start", { app }, signal);
+    sjekkTillit(funnet, start?.trust);
+    // Oppgir ikke serveren et kjennemerke, låses det ikke, og ingenting vises.
+    const laas = start?.trust == null ? null : funnet;
     const { code, proof, ref } = start ?? {};
     if (!/^[0-9]{6}$/.test(code) || !/^[a-f0-9]{64}$/.test(proof) || !/^[a-f0-9]{32}$/.test(ref))
       throw new InnloggingFeil("ugyldig-svar");
     const slutt = d.na() + paring.frist;
-    if (signal.aborted || !(await d.visKode(code, base)) || signal.aborted) return "avbrutt";
+    if (signal.aborted || !(await d.visKode(code, base, laas ? kortKjennemerke(laas.pin) : "")) || signal.aborted) return "avbrutt";
     await d.apne(base + paring.godkjenning(ref));
     d.tilstand?.("venter");
     while (d.na() < slutt && !signal.aborted) {
       await d.vent(1800);
       if (!d.aktiv() || signal.aborted) continue;
-      const svar = await post(d, base, "hent", { ref, proof }, signal);
+      const svar = await post(d, laas, base, "hent", { ref, proof }, signal);
       if (!svar) continue;
+      sjekkTillit(laas, svar.trust);
       if (svar.app !== app || !/^skm_[a-f0-9]{64}$/.test(svar.token)) throw new InnloggingFeil("ugyldig-svar");
-      const konto = await kall(d, tjeneste + paring.konto, { headers: { Authorization: "Bearer " + svar.token } }, signal);
+      const konto = await kall(d, laas, tjeneste + paring.konto, { headers: { Authorization: "Bearer " + svar.token } }, signal);
       if (typeof konto?.id !== "string" || !konto.id) throw new InnloggingFeil("ingen-tilgang");
       if (signal.aborted) return "avbrutt";
       try {
-        await d.koble(tjeneste, svar.token, konto.id);
-      } catch {
+        await d.koble(tjeneste, svar.token, konto.id, laas);
+      } catch (feil) {
+        if (feil instanceof InnloggingFeil && feil.kode === "feil-kjennemerke") throw feil;
         throw new InnloggingFeil("lagring-feilet");
       }
       d.tilstand?.("innlogget");
@@ -203,6 +242,7 @@ export function fraModul(svar: string): Tilstand | Feilkode | "avbrutt" {
     unsupported: "ikke-stottet",
     ready: "klar",
     disabled: "slatt-av",
+    issuer: "feil-kjennemerke",
   };
   return kart[svar] ?? "ugyldig-svar";
 }

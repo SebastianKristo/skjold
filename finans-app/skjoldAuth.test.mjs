@@ -75,7 +75,7 @@ test("F1: paring venter på godkjenning og lagrer tilgangen", async () => {
     "https://sky.eksempel.no:8443/api/pair-claim",
     "https://sky.eksempel.no:18586/api/me",
   ]);
-  assert.deepEqual(d.koblet, [["https://sky.eksempel.no:18586", token, "konto-1"]]);
+  assert.deepEqual(d.koblet, [["https://sky.eksempel.no:18586", token, "konto-1", null]]);
   assert.deepEqual(d.tilstander, ["venter", "innlogget"]);
   for (const k of d.kall.filter((k) => k.valg)) {
     assert.equal(k.valg.credentials, "omit");
