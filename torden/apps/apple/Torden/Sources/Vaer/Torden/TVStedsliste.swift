@@ -61,6 +61,9 @@ struct TVStedsliste: View {
                                 if !sok.trimmingCharacters(in: .whitespaces).isEmpty {
                                     sokeTreff
                                 } else {
+                                    if TVPosisjonTilgang.shared.avslatt {
+                                        TVPosisjonAvRad(harLagret: Vaer46.shared.place != nil)
+                                    }
                                     ForEach(steder) { s in kort(s, data: data) }
                                     Text("Værdata fra MET Norway (CC BY 4.0) og Open-Meteo. Kart fra Apple Kart.")
                                         .font(.system(size: 13)).foregroundStyle(Color.white.opacity(0.55))
@@ -94,6 +97,10 @@ struct TVStedsliste: View {
             if synlig == false { sokFokus = false }
         }
         .task(id: sok) { await sokEtter(sok) }
+        // Tilgangen er gitt i Innstillinger: hent posisjonen, så «Min posisjon» kommer tilbake uten omstart.
+        .onChange(of: TVPosisjonTilgang.shared.tillatt) { _, tillatt in
+            if tillatt { Task { await Vaer46.shared.refresh(store, force: true) } }
+        }
         .sheet(isPresented: $visEnheter) { TVEnheterArk() }
         .sheet(item: $forhand) { p in
             TVForhandsvisning(sted: p, lagt: lagret(p) != nil) {
@@ -143,7 +150,7 @@ struct TVStedsliste: View {
     private func kort(_ s: WxPlace, data: TVData) -> some View {
         let w: WeatherFull? = data.vaer(for: s.id, store)
         let gps: Bool = s.id == Vaer46.gpsId
-        let under: String = gps ? "Min posisjon" : (data.lokalTid(s.id) ?? (s.region.isEmpty ? TVTid.klokke(Date()) : s.region))
+        let under: String = gps ? (TVPosisjonTilgang.shared.avslatt ? "Siste kjente posisjon" : "Min posisjon") : (data.lokalTid(s.id) ?? (s.region.isEmpty ? TVTid.klokke(Date()) : s.region))
         return Button {
             // Er et kort sveipet åpent, lukker trykket det i stedet for å åpne stedet.
             if Date().timeIntervalSince(sveipTid.sist) < 0.4 { return }

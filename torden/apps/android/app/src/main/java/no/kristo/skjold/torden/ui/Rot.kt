@@ -97,7 +97,8 @@ fun Rot() {
             InnloggingBakgrunn(varm = false)
             CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
         }
-        Tilstand.SERVER, Tilstand.INNLOGGING, Tilstand.OPPSETT -> InnloggingSkjerm()
+        // Velkomsten etter Studio-fasiten først (ui/Velkomst.kt). De andre valgene ligger bak «Andre måter å komme i gang på».
+        Tilstand.SERVER, Tilstand.INNLOGGING, Tilstand.OPPSETT -> Oppkobling()
         Tilstand.KLAR -> VaerRot()
     }
 }

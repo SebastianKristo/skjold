@@ -1,7 +1,6 @@
 package no.kristo.skjold.torden.data
 
 import no.kristo.skjold.login.PasskeyActivity
-import no.kristo.skjold.login.Domene
 import android.content.Context
 import android.net.Uri
 import android.util.Base64
@@ -52,17 +51,11 @@ object SkjoldInnlogging {
             }
         } ?: throw TordenFeil("Innloggingen gikk ut. Prøv igjen.")
 
-    suspend fun finnServer(kontekst: Context, metode: String = "valg"): String {
+    /** [adresse] er hele adressen til ruten hos Skjold Cloud. Innloggingslaget regner den ut (SkjoldPlassholder.kt). */
+    suspend fun finnServer(kontekst: Context, metode: String, adresse: String): String {
         val state = tilfeldig()
-        val domene = Domene.hent(kontekst).ifEmpty {
-            suspendCancellableCoroutine<String> { vent ->
-                Domene.velg(kontekst as? android.app.Activity, "") { valgt ->
-                    if (valgt.isNullOrEmpty()) vent.cancel() else vent.resume(valgt)
-                }
-            }
-        }
-        val start = Uri.parse("https://hjem.$domene/finn-tjeneste").buildUpon()
-            .appendQueryParameter("tjeneste", "torden").appendQueryParameter("login_hint", metode)
+        val start = Uri.parse(adresse).buildUpon()
+            .appendQueryParameter("tjeneste", SkjoldPlassholder.TJENESTENAVN).appendQueryParameter("login_hint", metode)
             .appendQueryParameter("redirect_uri", "$SKJEMA://finn")
             .appendQueryParameter("state", state).build()
         val svar = nettleser(kontekst, start, "finn", state)
@@ -71,13 +64,13 @@ object SkjoldInnlogging {
             null -> {}
             else -> throw TordenFeil("Fant ingen tilgjengelig Torden-server i Skjold Cloud. Bruk Torden uten server eller skriv inn adressen selv.")
         }
-        val adresse = svar.getQueryParameters("server").singleOrNull() ?: throw TordenFeil("Fant ingen serveradresse.")
-        val url = Uri.parse(adresse)
+        val funnet = svar.getQueryParameters("server").singleOrNull() ?: throw TordenFeil("Fant ingen serveradresse.")
+        val url = Uri.parse(funnet)
         if (url.scheme != "https" || url.host.isNullOrEmpty() || url.userInfo != null ||
             url.query != null || url.fragment != null || url.path !in listOf("", "/", null)) {
             throw TordenFeil("Fikk en ugyldig serveradresse fra Skjold Cloud.")
         }
-        return Api.rydd(adresse)
+        return Api.rydd(funnet)
     }
 
     suspend fun loggInn(kontekst: Context, metode: String = "") {

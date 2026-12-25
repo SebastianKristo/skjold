@@ -1,13 +1,63 @@
 import SwiftUI
 
 /* ---------------- Skjold Torden: oppsett og innlogging ---------------- */
-// Samme mal som de andre Skjold-appene: svart bakgrunn med pustende glød øverst (indigo til venstre, Skjold-gull til
-// høyre, varmere på innloggingen), Skjold-merket øverst til venstre, stor tung tittel og skjemaet nederst. Felt med ikon
-// foran, rød ramme og rød feillinje med ⓘ, «Avanserte valg» (protokoll Auto/HTTPS/HTTP og port), hvit kapselknapp,
-// rund tilbakeknapp og serverbrikke på innloggingen. «Logg inn med Skjold» vises bare når serveren støtter det.
-// Oppsettet: «Sett opp med Skjold» øverst. På en ny server uten nøkkel kobler appen den til Skjold Cloud med kode
-// (/api/oppsett/skjold): koden vises, godkjenningssiden åpnes i nettleseren, appen spør til serveren er koblet og
-// fortsetter med «Logg inn med Skjold». «Lag konto med passord» er alternativet under.
+// Skjermene følger Studio-fasiten (Skjold-OS/Studio/Innlogging.html): et rolig mørkt ark, værscenen øverst, tittel,
+// felt og kapselknapper. «Velg innlogging» har Logg inn med Skjold, Finn eller bytt server og Fortsett lokalt.
+// «Velkommen tilbake» er innloggingen på en kjent server. «Opprett konto» er oppsettet av en ny server
+// («Sett opp med Skjold» med kode mot Skjold Cloud, eller konto med passord). Funksjonene er de samme som før.
+
+/// Illustrasjonen for Torden i fasiten: sol med stråler og en sky som driver, på scenefargen.
+struct StudioVaerscene: View {
+    @Environment(\.accessibilityReduceMotion) private var reduser
+    @State private var driver = false
+
+    var body: some View {
+        ZStack {
+            Color(hex: 0x215892)
+            StudioSol().fill(Color(hex: 0xFFDB79))
+            StudioSky().fill(Color.white).offset(x: driver ? 7 : -7)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 132)
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .onAppear {
+            guard !reduser else { return }
+            withAnimation(.easeInOut(duration: 6).repeatForever(autoreverses: true)) { driver = true }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+// Fasiten tegner scenen i 320 × 110.
+private struct StudioSol: Shape {
+    func path(in r: CGRect) -> Path {
+        let u: CGFloat = r.height / 110
+        let c = CGPoint(x: r.midX - 21 * u, y: 42 * u)
+        var p = Path(ellipseIn: CGRect(x: c.x - 21 * u, y: c.y - 21 * u, width: 42 * u, height: 42 * u))
+        var straler = Path()
+        for i in 0..<12 {
+            let a = CGFloat(i) * CGFloat.pi / 6
+            straler.move(to: CGPoint(x: c.x + sin(a) * 26 * u, y: c.y - cos(a) * 26 * u))
+            straler.addLine(to: CGPoint(x: c.x + sin(a) * 30 * u, y: c.y - cos(a) * 30 * u))
+        }
+        p.addPath(straler.strokedPath(StrokeStyle(lineWidth: 3 * u, lineCap: .round)))
+        return p
+    }
+}
+
+private struct StudioSky: Shape {
+    func path(in r: CGRect) -> Path {
+        let u: CGFloat = r.height / 110
+        let dx: CGFloat = r.midX - 160 * u
+        let deler: [(CGFloat, CGFloat, CGFloat)] = [(157, 65, 16), (176, 56, 22), (199, 63, 17)]
+        var p = Path()
+        for (x, y, radius) in deler {
+            p.addEllipse(in: CGRect(x: dx + (x - radius) * u, y: (y - radius) * u, width: 2 * radius * u, height: 2 * radius * u))
+        }
+        p.addRoundedRect(in: CGRect(x: dx + 155 * u, y: 62 * u, width: 46 * u, height: 19 * u), cornerSize: CGSize(width: 6 * u, height: 6 * u))
+        return p
+    }
+}
 
 struct InnloggingBakgrunn: View {
     var varm: Bool
@@ -50,6 +100,7 @@ struct InnloggingView: View {
     @State private var passord = ""
     @State private var feil: String?
     @State private var jobber = false
+    @State private var visEksempel = false
     @State private var skjoldJobber = false
     @State private var medPassord = false
     @State private var kode: OppsettKode?
@@ -60,6 +111,12 @@ struct InnloggingView: View {
 
     enum Felt: Hashable { case adresse, port, navn, brukernavn, passord }
 
+    // Fargene på arket i Studio-fasiten (mørkt). Appen er alltid mørk på Apple-plattformene.
+    private static let ark = Color(hex: 0x18191E)
+    private static let flate = Color(hex: 0x2B2C32)
+    private static let hoved = Color(hex: 0xFAFAFA)
+    private static let blekk = Color(hex: 0x141419)
+
     private var steg: Oppstartstilstand { store.tilstand }
 
     /// Serveren kan settes opp med Skjold: allerede koblet (nøkkel), eller ny og klar for kobling med kode.
@@ -69,10 +126,7 @@ struct InnloggingView: View {
 
     var body: some View {
         ZStack {
-            Color.black.overlay {
-                Image("FjordInnlogging").resizable().scaledToFill()
-                    .overlay(LinearGradient(colors: [.black.opacity(0.25), .black.opacity(0.9)], startPoint: .top, endPoint: .bottom))
-            }.ignoresSafeArea().allowsHitTesting(false)
+            Self.ark.ignoresSafeArea()
             GeometryReader { vindu in
                 let delt = UIDevice.current.userInterfaceIdiom == .pad && vindu.size.width >= 800
                 let oppsett = delt ? AnyLayout(HStackLayout(spacing: 40)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 18))
@@ -86,21 +140,16 @@ struct InnloggingView: View {
                                     }
                                     .disabled(skjoldJobber)
                                 }
-                                SkjoldMerke(hoyde: 20)
-                                VStack(alignment: .leading, spacing: 0) {
-                                    Text("SKJOLD").font(S.mono(11, .semibold)).tracking(2.4).foregroundStyle(T.dempet)
-                                    Text("Torden").font(S.sora(17, .semibold)).foregroundStyle(.white)
-                                }
                                 Spacer()
                             }
-                            .padding(.top, 14)
 
-                            if !delt { Spacer(minLength: 110) }
+                            StudioVaerscene()
 
                             Text(tittel)
-                                .font(S.sora(42, .semibold, .largeTitle))
+                                .font(S.sora(28, .semibold, .title))
                                 .foregroundStyle(.white)
                                 .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityAddTraits(.isHeader)
                             Text(undertekst)
                                 .font(S.sora(16))
                                 .foregroundStyle(T.dempet)
@@ -117,7 +166,6 @@ struct InnloggingView: View {
                         }
                         .padding(delt ? 20 : 0)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background { if delt { FjordGlass() } }
                     }
                     .frame(maxWidth: delt ? 1080 : 480)
                     .padding(.horizontal, delt ? 32 : 26)
@@ -140,10 +188,10 @@ struct InnloggingView: View {
                 stoppKobling()
                 Task { await store.brukUtenInnlogging() }
             } label: {
-                Text("Bruk uten innlogging").font(S.sora(15, .semibold)).frame(maxWidth: .infinity)
+                Text("Fortsett lokalt").font(S.sora(15, .semibold)).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
             }
-            .glassKnapp()
-            .controlSize(.large)
+            .buttonStyle(.plain)
             .disabled(skjoldJobber)
             Text("Uten innlogging henter Torden været rett fra MET Norway, og stedene lagres bare på denne enheten. Logg inn for å synke stedene og bruke Glimt.")
                 .font(S.sora(12)).foregroundStyle(T.dempet)
@@ -155,10 +203,10 @@ struct InnloggingView: View {
     private var tittel: String {
         switch steg {
         case .oppsett where kobler: return "Sett opp med Skjold"
-        case .oppsett where !skjoldModus && kanSkjoldOppsett: return "Lag administratoren"
+        case .oppsett where !skjoldModus: return "Opprett konto"
         case .oppsett: return "Sett opp Skjold Torden"
-        case .innlogging: return "Logg inn"
-        default: return "Logg inn med Skjold"
+        case .innlogging: return "Velkommen tilbake"
+        default: return "Velg innlogging"
         }
     }
 
@@ -178,8 +226,8 @@ struct InnloggingView: View {
             Text(Konto.adresse.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: ""))
                 .font(S.mono(13)).foregroundStyle(.white).lineLimit(1)
         }
-        .padding(.horizontal, 14).frame(height: 34)
-        .glass(Capsule())
+        .padding(.horizontal, 14).frame(minHeight: 34)
+        .background(Self.flate, in: Capsule())
         .accessibilityLabel("Server: \(Konto.adresse)")
     }
 
@@ -190,8 +238,7 @@ struct InnloggingView: View {
             case .oppsett where skjoldModus:
                 if kobler { kodePanel } else {
                     skjoldKnapp
-                    Text("eller").font(S.sora(13)).foregroundStyle(T.svak)
-                    kantKnapp("Lag konto med passord") { medPassord = true; feil = nil }
+                    kantKnapp("Opprett konto med passord") { medPassord = true; feil = nil }
                     Text("Med Skjold blir du administrator med Skjold-kontoen din, og «Logg inn med Skjold» settes opp av seg selv.")
                         .font(S.sora(13)).foregroundStyle(T.svak)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -204,13 +251,15 @@ struct InnloggingView: View {
             case .innlogging:
                 if store.oppstart?.skjold == true {
                     skjoldKnapp
-                    Text("eller med brukernavn og passord").font(S.sora(13)).foregroundStyle(T.svak)
+                    Text("Eller med brukernavn og passord").font(S.sora(13, .semibold)).foregroundStyle(T.dempet)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 felt("person", "Brukernavn", $brukernavn, .brukernavn)
                 felt("lock", "Passord", $passord, .passord, hemmelig: true)
             default:
                 skjoldKnapp
-                Text("eller med serveradresse").font(S.sora(13)).foregroundStyle(T.svak)
+                Text("Finn eller bytt server").font(S.sora(13, .semibold)).foregroundStyle(T.dempet)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 felt("server.rack", "Serveradresse", $adresse, .adresse)
                 DisclosureGroup(isExpanded: $avansert) {
                     VStack(alignment: .leading, spacing: 10) {
@@ -241,13 +290,13 @@ struct InnloggingView: View {
             if !skjoldModus {
                 Button(action: fortsett) {
                     HStack(spacing: 10) {
-                        if jobber { ProgressView().tint(T.bunn) }
+                        if jobber { ProgressView().tint(fortsettErHoved ? Self.blekk : .white) }
                         Text(knappTekst)
                     }
-                    .font(S.sora(17, .semibold))
-                    .foregroundStyle(T.bunn)
-                    .frame(maxWidth: .infinity, minHeight: 54)
-                    .background(Color.white, in: Capsule())
+                    .font(S.sora(16, .semibold))
+                    .foregroundStyle(fortsettErHoved ? Self.blekk : .white)
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .background(fortsettErHoved ? Self.hoved : Self.flate, in: Capsule())
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -263,8 +312,8 @@ struct InnloggingView: View {
             }
             if steg == .oppsett, kanSkjoldOppsett, medPassord {
                 Button("Sett opp med Skjold i stedet") { medPassord = false; feil = nil }
-                    .font(S.sora(14)).foregroundStyle(T.gullLys).buttonStyle(.plain)
-                    .frame(maxWidth: .infinity)
+                    .font(S.sora(15, .semibold)).foregroundStyle(.white).buttonStyle(.plain)
+                    .frame(maxWidth: .infinity, minHeight: 44)
             }
         }
         .padding(.top, 8)
@@ -273,13 +322,13 @@ struct InnloggingView: View {
     @ViewBuilder private var skjoldKnapp: some View {
         Button { skjoldTrykk() } label: {
             HStack(spacing: 10) {
-                if skjoldJobber { ProgressView().tint(T.paGull) } else { SkjoldMerke(hoyde: 16, farge: T.paGull) }
+                if skjoldJobber { ProgressView().tint(Self.blekk) } else { SkjoldMerke(hoyde: 16, farge: Self.blekk) }
                 Text(steg == .oppsett ? "Sett opp med Skjold" : "Logg inn med Skjold")
             }
             .font(S.sora(16, .semibold))
-            .foregroundStyle(T.paGull)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background(LinearGradient(colors: steg == .oppsett ? [Color.white, Color.white] : [T.gullLys, T.gull], startPoint: .top, endPoint: .bottom), in: Capsule())
+            .foregroundStyle(Self.blekk)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background(Self.hoved, in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -289,19 +338,14 @@ struct InnloggingView: View {
                     Button("Passkey") { startSkjoldInnlogging(finn: steg == .server, metode: "passkey") }
                     Button("QR-kode") { startSkjoldInnlogging(finn: steg == .server, metode: "qr") }
                     Button("Passord") { startSkjoldInnlogging(finn: steg == .server, metode: "passord") }
-                    Button("Endre Skjold-domene") {
-                        Task {
-                            do { _ = try await SkjoldInnlogging().domene(endre: true) }
-                            catch is CancellationError { }
-                            catch { feil = error.localizedDescription }
-                        }
-                    }
                     Button("Glemt Skjold-passordet?") { startSkjoldInnlogging(finn: steg == .server, metode: "reset") }
                 } label: {
                     Label("Flere måter å logge inn med Skjold", systemImage: "ellipsis.circle")
+                        .font(S.sora(15, .semibold)).foregroundStyle(.white)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
             .disabled(skjoldJobber || jobber)
+            .sheet(isPresented: $visEksempel) { EksempelVaer() }
         }
     }
 
@@ -312,7 +356,7 @@ struct InnloggingView: View {
                 if kode?.tilstand == "koblet" {
                     Text("Koblet").font(S.sora(24, .semibold)).foregroundStyle(T.gronn)
                 } else if let k = kode?.kode, !k.isEmpty {
-                    Text(k).font(S.mono(34, .semibold)).tracking(4).foregroundStyle(T.gullLys)
+                    Text(k).font(S.mono(34, .semibold)).tracking(4).foregroundStyle(.white)
                         .textSelection(.enabled)
                         .accessibilityLabel("Koden er \(k.map(String.init).joined(separator: " "))")
                 } else {
@@ -320,18 +364,18 @@ struct InnloggingView: View {
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 92)
-            .glass(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(Self.flate, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
 
             if kode?.tilstand == "pending", let side = kode?.godkjenningsside {
                 Button { openURL(side) } label: {
                     HStack(spacing: 10) {
-                        SkjoldMerke(hoyde: 15, farge: T.paGull)
+                        SkjoldMerke(hoyde: 15, farge: Self.blekk)
                         Text("Godkjenn i Skjold Cloud")
                     }
-                    .font(S.sora(17, .semibold))
-                    .foregroundStyle(T.paGull)
-                    .frame(maxWidth: .infinity, minHeight: 54)
-                    .background(Color.white, in: Capsule())
+                    .font(S.sora(16, .semibold))
+                    .foregroundStyle(Self.blekk)
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .background(Self.hoved, in: Capsule())
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -341,7 +385,7 @@ struct InnloggingView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 10) {
-                ProgressView().controlSize(.small).tint(T.gullLys)
+                ProgressView().controlSize(.small).tint(.white)
                 Text(kode?.tilstand == "koblet" ? "Koblet. Fortsetter med «Logg inn med Skjold» …" : "Venter på godkjenning …")
                     .font(S.sora(14)).foregroundStyle(T.dempet)
                 Spacer()
@@ -358,10 +402,10 @@ struct InnloggingView: View {
     private func kantKnapp(_ tittel: String, _ handling: @escaping () -> Void) -> some View {
         Button(action: handling) {
             Text(tittel)
-                .font(S.sora(17, .medium))
+                .font(S.sora(16, .semibold))
                 .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, minHeight: 54)
-                .overlay { Capsule().stroke(Color.white.opacity(0.22), lineWidth: 1) }
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .background(Self.flate, in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -463,8 +507,11 @@ struct InnloggingView: View {
     }
 
     private var knappTekst: String {
-        switch steg { case .oppsett: return "Fortsett"; case .innlogging: return "Logg inn"; default: return "Koble til" }
+        switch steg { case .oppsett: return "Opprett konto"; case .innlogging: return "Logg inn"; default: return "Koble til" }
     }
+
+    /// Der «Logg inn med Skjold» står øverst, er knappen under valg nummer to.
+    private var fortsettErHoved: Bool { steg == .oppsett || (steg == .innlogging && store.oppstart?.skjold != true) }
 
     private var kanFortsette: Bool {
         switch steg {
@@ -493,11 +540,11 @@ struct InnloggingView: View {
             .onSubmit(fortsett)
         }
         .padding(.horizontal, 16)
-        .frame(minHeight: 54)
-        .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .frame(minHeight: 56)
+        .background(Self.flate, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(feil != nil ? T.rod : Color.white.opacity(0.14), lineWidth: feil != nil ? 1.4 : 0.8)
+                .stroke(feil != nil ? T.rod : Color.clear, lineWidth: 1.4)
         }
     }
 
@@ -535,3 +582,69 @@ private struct FjordGlass: View {
     }
 }
 #endif
+
+// Isolert fra TordenStore, plasseringstjenester og brukerens lagrede steder.
+struct EksempelVaer: View {
+    @Environment(\.dismiss) private var lukk
+    @State private var valgt = 0
+    @State private var dag = 0
+    @State private var celsius = true
+    @State private var favoritter: Set<Int> = [0, 1]
+    private let steder = ["Oslo", "Bergen", "Tromsø", "Stavanger"]
+    private let symboler = ["sun.max.fill", "cloud.rain.fill", "cloud.snow.fill", "cloud.sun.fill"]
+    private let grader = [10, 8, -3, 9]
+
+    private func temperatur(_ time: Int, forDag: Int? = nil) -> String {
+        let c = grader[valgt] + [0, 1, -2, 3, 2][(forDag ?? dag) % 5] + [0, 1, 2, 3, 1, 0][time % 6]
+        return celsius ? "\(c)°C" : "\(c * 9 / 5 + 32)°F"
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    VStack(spacing: 12) {
+                        Picker("Sted", selection: $valgt) {
+                            ForEach(steder.indices, id: \.self) { i in Text(steder[i]).tag(i) }
+                        }
+                        Image(systemName: symboler[(valgt + dag) % 4])
+                            .symbolRenderingMode(.multicolor).font(.system(size: 62))
+                        Text(temperatur(0)).font(.largeTitle.bold())
+                        Text("Vind \(3 + dag) m/s · Luftfuktighet \(70 + valgt * 5) %")
+                        Button(favoritter.contains(valgt) ? "Fjern fra favoritter" : "Legg til som favoritt") {
+                            if !favoritter.insert(valgt).inserted { favoritter.remove(valgt) }
+                        }.buttonStyle(.bordered)
+                    }.frame(maxWidth: .infinity).padding(.vertical)
+                } footer: { Text("Fiktivt vær. Ingen posisjon eller konto brukes.") }
+                Section("Time for time") {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 24) {
+                            ForEach(0..<12, id: \.self) { i in
+                                VStack { Text("\(i+8).00"); Image(systemName: symboler[(valgt+dag+i/4)%4]); Text(temperatur(i)) }
+                            }
+                        }
+                    }
+                }
+                Section("10 dager") {
+                    ForEach(0..<10, id: \.self) { i in
+                        Button { dag = i } label: {
+                            HStack {
+                                Text(i == 0 ? "I dag" : "Om \(i) døgn")
+                                Spacer()
+                                Image(systemName: symboler[(valgt+i)%4])
+                                Text(temperatur(0, forDag: i))
+                                if dag == i { Image(systemName: "checkmark") }
+                            }
+                        }
+                    }
+                }
+                Section("Mine steder") {
+                    ForEach(favoritter.sorted(), id: \.self) { i in Button(steder[i]) { valgt = i } }
+                    Toggle("Vis Celsius", isOn: $celsius)
+                }
+            }
+            .navigationTitle("Torden · Demo")
+            .toolbar { Button("Avslutt demo") { lukk() } }
+        }
+    }
+}

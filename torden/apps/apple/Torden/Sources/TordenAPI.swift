@@ -143,10 +143,14 @@ enum TordenAPI {
     private static func utfor(_ r: URLRequest) async throws -> (Data, HTTPURLResponse) {
         if Konto.lokal { return try await lokalt(r) }
         var r = r
-        if let o = Konto.okt { r.setValue("\(Konto.oktNavn)=\(o)", forHTTPHeaderField: "Cookie") }
+        let studio = Konto.okt?.hasPrefix("skm_") == true
+        if let o = Konto.okt, r.url?.absoluteString.hasPrefix(Konto.adresse + "/") == true {
+            if studio { r.setValue("Bearer " + o, forHTTPHeaderField: "Authorization") }
+            else { r.setValue("\(Konto.oktNavn)=\(o)", forHTTPHeaderField: "Cookie") }
+        }
         r.setValue("application/json", forHTTPHeaderField: "Accept")
         let d: Data, svar: URLResponse
-        do { (d, svar) = try await (r.url?.path == "/api/auth/skjold/app-token" ? appInnlogging : okt).data(for: r) } catch {
+        do { (d, svar) = try await (studio || r.url?.path == "/api/auth/skjold/app-token" ? appInnlogging : okt).data(for: r) } catch {
             if (error as? URLError)?.code == .cancelled { throw CancellationError() }
             throw TordenFeil(melding: "Får ikke kontakt med Torden-serveren. Sjekk nettet og adressen.")
         }

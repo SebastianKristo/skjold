@@ -189,6 +189,8 @@ final class TordenStore {
 
     /// Logger ut av Torden-serveren. Appen fortsetter på egen hånd (bare været, stedene på enheten).
     func loggUt() async {
+        // Tilgangen fra paringen trekkes tilbake hos Skjold OS. Det lokale slettes uansett svar.
+        if let tilgang = Konto.okt { await SkjoldDeltDomene.trekkTilbake(tilgang: tilgang) }
         if !Konto.lokal { _ = try? await TordenAPI.send("POST", "/api/logg-ut") }
         Konto.okt = nil
         await brukUtenInnlogging()
@@ -196,6 +198,7 @@ final class TordenStore {
 
     func byttServer() async {
         if Konto.lokal { tilInnlogging(); return }
+        if let tilgang = Konto.okt { await SkjoldDeltDomene.trekkTilbake(tilgang: tilgang) }
         if bruker != nil { _ = try? await TordenAPI.send("POST", "/api/logg-ut") }
         Konto.okt = nil
         bruker = nil

@@ -48,6 +48,8 @@ object Torden {
     /** Min posisjon (når den er slått på og telefonen vet hvor den er). */
     var gps by mutableStateOf<Sted?>(null)
     var posisjonPa by mutableStateOf(false)
+    /** Appen mangler tillatelsen til posisjon: avslått i dialogen, eller trukket tilbake i systeminnstillingene. */
+    var posisjonAvslatt by mutableStateOf(false)
 
     var fahrenheit by mutableStateOf(false)
     var kmt by mutableStateOf(false)
@@ -301,7 +303,7 @@ object Torden {
     fun settPosisjon(pa: Boolean, c: Context) {
         posisjonPa = pa
         Konto.posisjon = pa
-        if (!pa) { gps = null; vaer.remove(Sted.GPS); return }
+        if (!pa) { posisjonAvslatt = false; gps = null; vaer.remove(Sted.GPS); return }
         oppdaterPosisjon(c)
     }
 
@@ -318,7 +320,18 @@ object Torden {
 
     @SuppressLint("MissingPermission")
     fun oppdaterPosisjon(c: Context) {
+        // Sjekk tillatelsen først. Den kan være trukket tilbake, eller gitt igjen, i systeminnstillingene.
+        val tilgang = c.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (tilgang) posisjonAvslatt = false
         if (!posisjonPa) return
+        if (!tilgang) {
+            // Stedslista sier fra og åpner Innstillinger. Ingen melding hver gang appen åpnes.
+            posisjonAvslatt = true
+            gps = null
+            vaer.remove(Sted.GPS)
+            return
+        }
         scope.launch {
             val lm = c.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return@launch
             val pos: Location? = try {
