@@ -1,3 +1,4 @@
+import { success, trykk, warn } from "./haptics";
 import {
   defaultNames,
   learnedTopic,
@@ -49,6 +50,7 @@ export function ReceiptTopics({
         ? await request(sync ? "changeTopic" : "topics", sync ? fields : {})
         : "";
       if (raw === "forbidden" && fields) {
+        warn();
         fail(
           "Mangler skrivetilgang. Logg ut og inn igjen for å oppdatere tilgangen.",
         );
@@ -135,9 +137,11 @@ export function ReceiptTopics({
         select(next.names.at(-1) ?? "Alle");
         name("");
       }
+      if (fields) success();
       edit("");
       return true;
     } catch {
+      if (fields) warn();
       fail(
         fields
           ? "Kunne ikke lagre. Sjekk navnet og tilkoblingen."
@@ -181,7 +185,7 @@ export function ReceiptTopics({
       accessibilityRole="button"
       accessibilityState={{ selected }}
       disabled={busy}
-      onPress={onPress}
+      onPress={() => trykk(onPress, selected)}
       style={{
         paddingHorizontal: 15,
         minHeight: 44,

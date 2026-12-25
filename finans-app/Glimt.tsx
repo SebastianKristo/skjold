@@ -116,6 +116,7 @@ export function Ask({
             <Button
               label="Filtre"
               selected={filters}
+              haptikk="ingen"
               on={() => {
                 dismiss();
                 toggle(!filters);

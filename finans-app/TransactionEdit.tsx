@@ -1,3 +1,4 @@
+import { medFeil, trykk } from "./haptics";
 import React, { useState } from "react";
 import { View, TextInput, Pressable } from "react-native";
 import { Action, T, usePalette } from "./ui";
@@ -27,7 +28,8 @@ export function TransactionEdit({
     folderId: entry.folderId ?? null,
   });
   const [busy, wait] = useState(false);
-  const [error, fail] = useState("");
+  const [error, showError] = useState("");
+  const fail = medFeil(showError);
   function field(
     title: string,
     value: string,
@@ -71,7 +73,7 @@ export function TransactionEdit({
                 key={id ?? "none"}
                 accessibilityRole="button"
                 accessibilityState={{ selected: chosen }}
-                onPress={() => pick({ ...ids, [key]: id })}
+                onPress={() => trykk(() => pick({ ...ids, [key]: id }), chosen)}
                 style={{
                   padding: 12,
                   borderRadius: 24,

@@ -205,6 +205,7 @@ export function TransactionFilters({
                     key={label}
                     label={label}
                     selected={chosen}
+                    haptikk="bryter"
                     on={() =>
                       set({
                         ...draft,

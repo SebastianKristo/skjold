@@ -1,3 +1,4 @@
+import { medFeil } from "./haptics";
 import { usePalette } from "./ui";
 import React, { useState } from "react";
 import { View, Image, ScrollView } from "react-native";
@@ -72,7 +73,8 @@ export function Finn({
   const [filter, set] = useState("Alle"),
     [draft, edit] = useState<Trade>(),
     [price, amount] = useState(""),
-    [error, fail] = useState("");
+    [error, showError] = useState("");
+  const fail = medFeil(showError);
   const year = data.filter((t) => t.date.slice(0, 4) === day().slice(0, 4));
   const sums = ["Kjøpt", "Solgt"].map((type) =>
     year.filter((t) => t.type === type).reduce((s, t) => s + t.price, 0),

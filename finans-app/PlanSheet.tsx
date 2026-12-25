@@ -1,3 +1,4 @@
+import { select as tick } from "./haptics";
 import React from "react";
 import {
   Modal,
@@ -56,8 +57,10 @@ export function PlanSheet({
       if (
         -e.contentOffset.y > Math.min(96, height * 0.12) ||
         (-e.contentOffset.y > 35 && (e.velocity?.y ?? 0) < -1.1)
-      )
+      ) {
+        runOnJS(tick)();
         runOnJS(dismiss)();
+      }
     },
   });
   const shade = useAnimatedStyle(() => ({

@@ -1,3 +1,4 @@
+import { medFeil, select as tick, success } from "./haptics";
 import { PlanImport, reminder } from "./PlanImport";
 import { trialDate } from "./schedule";
 import { GlimtMerke } from "./GlimtMerke";
@@ -411,8 +412,9 @@ export function Subscriptions({
   const [draft, set] = useState<Plan | undefined>(),
     [price, amount] = useState(""),
     [date, when] = useState(""),
-    [error, fail] = useState(""),
+    [error, showError] = useState(""),
     [del, confirm] = useState(false);
+  const fail = medFeil(showError);
   const [tab, choose] = useState(0),
     [review, check] = useState(false);
   const span = useSharedValue(0);
@@ -545,6 +547,7 @@ export function Subscriptions({
       savingPlan.current = false;
       if (problem) return fail(problem);
     }
+    success();
     if (remove) {
       save(data.filter((x) => x.id !== p.id));
       close();
@@ -768,6 +771,14 @@ export function Subscriptions({
   const drag = useSharedValue(0);
   const bounce = useSharedValue(0);
   const slidingOut = useSharedValue(false);
+  // Ett klikk per sveip, idet skjemaet er dratt langt nok til å lukkes.
+  const passed = useSharedValue(false);
+  function pass() {
+    "worklet";
+    if (passed.value) return;
+    passed.value = true;
+    runOnJS(tick)();
+  }
   const slideStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: drag.value }],
   }));
@@ -783,6 +794,7 @@ export function Subscriptions({
     "worklet";
     if (slidingOut.value) return;
     slidingOut.value = true;
+    pass();
     drag.value = withTiming(
       screenHeight,
       {
@@ -795,6 +807,9 @@ export function Subscriptions({
     );
   }
   const scrollEditor = useAnimatedScrollHandler({
+    onBeginDrag() {
+      passed.value = false;
+    },
     onScroll(event) {
       bounce.value = Math.max(0, -event.contentOffset.y);
       if (!slidingOut.value) drag.value = bounce.value;
@@ -810,9 +825,13 @@ export function Subscriptions({
       PanResponder.create({
         onMoveShouldSetPanResponderCapture: (_, g) =>
           g.dy > 7 && g.dy > Math.abs(g.dx),
-        onPanResponderGrant: () => Keyboard.dismiss(),
+        onPanResponderGrant: () => {
+          passed.value = false;
+          Keyboard.dismiss();
+        },
         onPanResponderMove: (_, g) => {
           if (!slidingOut.value) drag.value = Math.max(0, g.dy);
+          if (g.dy > 90) pass();
         },
         onPanResponderRelease: (_, g) => {
           if (g.dy > 90 || (g.dy > 24 && g.vy > 0.75)) slideAway();
@@ -997,6 +1016,7 @@ export function Subscriptions({
             <Button
               label={showAssistant ? "Skjul Glimt" : "Fyll ut med Glimt"}
               selected={showAssistant}
+              haptikk="ingen"
               on={() => {
                 Keyboard.dismiss();
                 trialModeSet(false);
