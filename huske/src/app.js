@@ -24,6 +24,7 @@ import { lagFlytting } from './importer.js';
 import { lagGoogle, klientInfo as googleKlientInfo, lagreKlient as lagreGoogleKlient } from './google.js';
 import { eksterneRuter } from './eksterne.js';
 import { HttpFeil } from './feil.js';
+import { finnTreff } from './skjoldsok.js';
 
 const HER = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(HER, '..', 'public');
@@ -460,6 +461,15 @@ export function lagApp({ versjon = '', cloud = null, appvelger = null, log = (m)
     const b = rad(w.id);
     const admin = () => { if (b.role !== 'admin') throw new HttpFeil(403, 'Bare for administratorer.'); };
     let x;
+
+    // Søket i Skjold OS (docs/KONTRAKT.md)
+    if (p === '/api/skjold/search' && m === 'GET') {
+      const sok = url.searchParams.get('q') ?? '';
+      if (!sok.trim()) return send(res, 200, { items: [] });
+      const r = await kall(b.id, 'GET', '/api/tasks');
+      if (r.status !== 200) throw new HttpFeil(502, 'Kunne ikke lese oppgavene.');
+      return send(res, 200, { items: finnTreff(r.data.items, r.data.lists, sok, url.searchParams.get('limit')) });
+    }
 
     // meg
     if ((p === '/api/meg' || p === '/api/me') && m === 'GET') return send(res, 200, { bruker: meg(b.id, w.via), user: meg(b.id, w.via) });

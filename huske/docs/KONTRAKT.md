@@ -43,6 +43,15 @@ Serveren melder seg i Skjold Cloud som `kind: "skjold-huske"` og ber om adressen
 - `/api/cloud…`: Skjold Cloud (som i Torden)
 - `GET /api/apps?her=huske`: appvelgeren
 
+## Søk fra Skjold OS
+
+`GET /api/skjold/search?q=&limit=` → `{items:[{title, sub, why, url}]}`. Samme innlogging som `GET /api/tasks`, og bare
+oppgaver brukeren kan se der. Arkiverte oppgaver er ikke med.
+
+- Alle ordene i `q` må finnes. `why` er `navn` når de står i tittelen, og `tekst` når notatet måtte til. Tom `q` gir tom liste.
+- `sub` er frist eller «Ferdig», og navnet på lista. `url` er en sti på Huske-adressen: `/huske/#/oppgave/<id>`.
+- `limit` er 6 som standard og høyst 20. En ugyldig verdi gir 6. `at` er aldri med, siden Huske ikke har opptak.
+
 ## Flytting
 
 | Rute | Hva |
