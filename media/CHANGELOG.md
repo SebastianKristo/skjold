@@ -5,6 +5,7 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 25.12.2026
+- Android (mobil, nettbrett og Fold): skjermbytter starter uten det lille rykket. Toningen mellom sider er den samme.
 - Android (mobil, nettbrett og Fold): appen er mye mindre å laste ned, og sider åpner jevnere.
 
 ## 22.12.2026

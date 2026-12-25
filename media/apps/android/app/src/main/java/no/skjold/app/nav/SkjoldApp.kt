@@ -2,11 +2,15 @@ package no.skjold.app.nav
 
 import android.net.Uri
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NamedNavArgument
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
@@ -429,31 +433,31 @@ fun SkjoldApp() {
                 popEnterTransition = { navEnter(reduced, pop = true) },
                 popExitTransition = { navExit(reduced, pop = true) },
             ) {
-                composable(Routes.CONNECT) { ConnectScreen(navigator) }
-                composable(Routes.LOGIN) { LoginScreen(navigator) }
-                composable(Routes.CLOUD_LOGIN) { LoginScreen(navigator, fromCloud = true) }
-                composable(Routes.SETUP) { SetupScreen(navigator) }
-                composable(
+                side(reduced, Routes.CONNECT) { ConnectScreen(navigator) }
+                side(reduced, Routes.LOGIN) { LoginScreen(navigator) }
+                side(reduced, Routes.CLOUD_LOGIN) { LoginScreen(navigator, fromCloud = true) }
+                side(reduced, Routes.SETUP) { SetupScreen(navigator) }
+                side(reduced, 
                     Routes.SETUP_WIZARD,
                     arguments = listOf(navArgument("again") { type = NavType.BoolType; defaultValue = false }),
                 ) { entry ->
                     SetupWizardScreen(navigator, again = entry.arguments?.getBoolean("again") ?: false)
                 }
-                composable(Routes.HOME) { HomeScreen(navigator) }
-                composable(Routes.MOVIES) { LibraryScreen(type = ItemType.MOVIE, initialGenre = null, navigator = navigator) }
-                composable(Routes.SHOWS) { LibraryScreen(type = ItemType.SHOW, initialGenre = null, navigator = navigator) }
-                composable(Routes.SEARCH) { SearchScreen(navigator) }
-                composable(Routes.DOWNLOADS) { DownloadsScreen(navigator) }
-                composable(Routes.CALENDAR) { CalendarScreen(navigator) }
-                composable(Routes.DISCOVER) { DiscoverScreen(navigator) }
-                composable(Routes.LIVETV, arguments = listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 })) { entry ->
+                side(reduced, Routes.HOME) { HomeScreen(navigator) }
+                side(reduced, Routes.MOVIES) { LibraryScreen(type = ItemType.MOVIE, initialGenre = null, navigator = navigator) }
+                side(reduced, Routes.SHOWS) { LibraryScreen(type = ItemType.SHOW, initialGenre = null, navigator = navigator) }
+                side(reduced, Routes.SEARCH) { SearchScreen(navigator) }
+                side(reduced, Routes.DOWNLOADS) { DownloadsScreen(navigator) }
+                side(reduced, Routes.CALENDAR) { CalendarScreen(navigator) }
+                side(reduced, Routes.DISCOVER) { DiscoverScreen(navigator) }
+                side(reduced, Routes.LIVETV, arguments = listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 })) { entry ->
                     LiveTvScreen(navigator, initialTab = entry.arguments?.getInt("tab") ?: 0)
                 }
-                composable(Routes.LIVE_PLAYER, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+                side(reduced, Routes.LIVE_PLAYER, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
                     LivePlayerScreen(entry.arguments?.getString("id").orEmpty(), navigator)
                 }
-                composable(Routes.REQUESTS) { RequestsScreen(navigator) }
-                composable(
+                side(reduced, Routes.REQUESTS) { RequestsScreen(navigator) }
+                side(reduced, 
                     Routes.ARR_SEARCH,
                     arguments = listOf(
                         navArgument("q") {
@@ -465,14 +469,14 @@ fun SkjoldApp() {
                 ) { entry ->
                     ArrSearchScreen(entry.arguments?.getString("q")?.takeIf { it.isNotBlank() }, navigator)
                 }
-                composable(Routes.PROFILES) { ProfilesScreen(atStart = false, navigator = navigator) }
-                composable(Routes.PROFILES_START) { ProfilesScreen(atStart = true, navigator = navigator) }
-                composable(Routes.SETTINGS) { SettingsScreen(navigator) }
-                composable(Routes.PARTY) { PartyStartScreen(navigator) }
-                composable(Routes.PARTY_ROOM, arguments = listOf(navArgument("code") { type = NavType.StringType })) { entry ->
+                side(reduced, Routes.PROFILES) { ProfilesScreen(atStart = false, navigator = navigator) }
+                side(reduced, Routes.PROFILES_START) { ProfilesScreen(atStart = true, navigator = navigator) }
+                side(reduced, Routes.SETTINGS) { SettingsScreen(navigator) }
+                side(reduced, Routes.PARTY) { PartyStartScreen(navigator) }
+                side(reduced, Routes.PARTY_ROOM, arguments = listOf(navArgument("code") { type = NavType.StringType })) { entry ->
                     PartyRoomScreen(PartyCode.clean(entry.arguments?.getString("code").orEmpty()), navigator)
                 }
-                composable(
+                side(reduced, 
                     Routes.LINK,
                     arguments = listOf(
                         navArgument("code") {
@@ -484,7 +488,7 @@ fun SkjoldApp() {
                 ) { entry ->
                     LinkDeviceScreen(entry.arguments?.getString("code")?.takeIf { it.isNotBlank() }, navigator)
                 }
-                composable(
+                side(reduced, 
                     Routes.GENRE,
                     arguments = listOf(
                         navArgument("type") { type = NavType.StringType },
@@ -495,13 +499,13 @@ fun SkjoldApp() {
                     val name = entry.arguments?.getString("name")
                     LibraryScreen(type = type, initialGenre = name, navigator = navigator, showBack = true)
                 }
-                composable(Routes.DETAIL, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+                side(reduced, Routes.DETAIL, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
                     DetailScreen(entry.arguments?.getString("id").orEmpty(), navigator)
                 }
-                composable(Routes.PERSON, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+                side(reduced, Routes.PERSON, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
                     PersonScreen(entry.arguments?.getString("id").orEmpty(), navigator)
                 }
-                composable(
+                side(reduced, 
                     Routes.PLAYER,
                     arguments = listOf(
                         navArgument("id") { type = NavType.StringType },
@@ -593,16 +597,46 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.fadeOnly(reduced: 
     return reduced || (from in tabRoutes && to in tabRoutes) || from in Routes.fullscreen || to in Routes.fullscreen
 }
 
+/**
+ * Toningen ligger i [side], ikke her: fadeIn og fadeOut gir hver side et eget lag på størrelse med skjermen, og å
+ * opprette to slike kostet 16–25 ms i starten av hvert skjermbytte (målt med Perfetto på Galaxy Z Fold7). Her står
+ * bare glidningen. Uten glidning holder en forskyvning på null siden på plass like lenge som toningen varer.
+ */
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.navEnter(reduced: Boolean, pop: Boolean): EnterTransition {
-    val fade = fadeIn(tween(if (reduced) Motion.MICRO else Motion.ENTER, easing = Motion.EaseOut))
-    if (fadeOnly(reduced)) return fade
-    return fade + slideInHorizontally(tween(Motion.ENTER, easing = Motion.EaseOut)) { w -> if (pop) -w / 24 else w / 12 }
+    if (fadeOnly(reduced)) return slideInHorizontally(tween(if (reduced) Motion.MICRO else Motion.ENTER)) { 0 }
+    return slideInHorizontally(tween(Motion.ENTER, easing = Motion.EaseOut)) { w -> if (pop) -w / 24 else w / 12 }
 }
 
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.navExit(reduced: Boolean, pop: Boolean): ExitTransition {
-    val fade = fadeOut(tween(if (reduced) Motion.MICRO else Motion.EXIT, easing = Motion.EaseIn))
-    if (fadeOnly(reduced)) return fade
-    return fade + slideOutHorizontally(tween(Motion.ENTER, easing = Motion.EaseOut)) { w -> if (pop) w / 12 else -w / 24 }
+    if (fadeOnly(reduced)) return slideOutHorizontally(tween(if (reduced) Motion.MICRO else Motion.EXIT)) { 0 }
+    return slideOutHorizontally(tween(Motion.ENTER, easing = Motion.EaseOut)) { w -> if (pop) w / 12 else -w / 24 }
+}
+
+/**
+ * En side i navigasjonen. Toner inn og ut med de samme tidene og kurvene som før, men uten eget lag: gjennomsiktigheten
+ * legges på hver tegneoperasjon (ModulateAlpha) i stedet for på et ferdig tegnet bilde av hele siden.
+ */
+private fun NavGraphBuilder.side(
+    reduced: Boolean,
+    route: String,
+    arguments: List<NamedNavArgument> = emptyList(),
+    content: @Composable (NavBackStackEntry) -> Unit,
+) {
+    composable(route, arguments = arguments) { entry ->
+        val alpha by transition.animateFloat(
+            transitionSpec = {
+                if (targetState == EnterExitState.Visible) tween(if (reduced) Motion.MICRO else Motion.ENTER, easing = Motion.EaseOut)
+                else tween(if (reduced) Motion.MICRO else Motion.EXIT, easing = Motion.EaseIn)
+            },
+            label = "side",
+        ) { if (it == EnterExitState.Visible) 1f else 0f }
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                this.alpha = alpha
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+            },
+        ) { content(entry) }
+    }
 }
 
 private fun derivedLoggedIn(graph: SkjoldGraph): Flow<Boolean> =
