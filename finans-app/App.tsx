@@ -30,7 +30,9 @@ import { preview, PreviewKeyboard } from "./PreviewKeyboard";
 import { lookup, askServer, connected } from "./search";
 import { identify } from "./merchant";
 import { Smartphone, Settings, ChevronUp } from "lucide-react-native";
-import { Welcome } from "./Welcome";
+import { SkjoldEntry, FinanceAccount } from "./SkjoldEntry";
+import { fortsett, harLagretOkt, loggInnEgen, loggUt } from "./SkjoldAuth";
+import { feiltekst } from "./innloggingTekster";
 import { HouseImage } from "./PropertyMenu";
 import { plans, Subscriptions } from "./Subscriptions";
 import { ActivityIndicator, RefreshControl, Alert } from "react-native";
@@ -203,7 +205,6 @@ import { requireOptionalNativeModule } from "expo-modules-core";
 import { ReceiptTopics } from "./ReceiptTopics";
 import { readFinance, purchases, SessionExpired, removeFinanceHome, type FinanceHome, type FinanceRequest } from "./finance";
 import { LabSearch, labEvents, reference } from "./LabSearch";
-import { FinanceLogin } from "./FinanceLogin";
 import {widgetData,widgetRoute} from "./widget";
 import {next as nextRenewal} from "./schedule";
 const nativeFinance =
@@ -228,7 +229,7 @@ export default function App() {
   const finish = React.useCallback(() => showWelcome(false), []);
   return (
     <SafeAreaProvider>
-      {(ready || error) && <Main />}
+      {!welcome && (ready || error) && <Main />}
       {welcome && <LaunchLogo finish={finish} />}
     </SafeAreaProvider>
   );
@@ -403,67 +404,53 @@ function Main() {
     showRefreshError("");
     try {
       if (action === "logout") {
-        const status = await requestFinance("logout", {});
+        const status = await loggUt(requestFinance);
         clearSession();
-        if (status === "revocation")
+        if (status === "utlogget-lokalt")
           showRefreshError(
             "Logget ut lokalt. Trekk tilbake enheten i Lab når du har nett.",
           );
-        else if (status !== "none")
+        else if (status === "feilet")
           showRefreshError("Kunne ikke slette økten. Prøv igjen.");
         return;
       }
-      if (
-        action === "login" &&
-        !credentials.origin &&
-        (!credentials.username || !credentials.password)
-      ) {
-        showRefreshError("Fyll inn brukernavn og passord.");
-        return;
-      }
+      // Innloggingen går gjennom innloggingslaget og gir kontraktens tilstander og feil.
       const state = !canConnect
-        ? "none"
-        : await requestFinance(
-            action === "login"
-              ? credentials.origin
-                ? "skjold"
-                : "login"
-              : "session",
-            credentials,
-          );
-      if (state !== "connected") {
-        if (state === "cancelled" || (action === "start" && state === "none"))
+        ? "utlogget"
+        : action === "login"
+          ? await loggInnEgen(requestFinance, credentials.origin ?? "")
+          : await fortsett(requestFinance);
+      if (state !== "innlogget") {
+        if (state === "avbrutt" || (action === "start" && state === "utlogget"))
           return;
-        if (state === "expired") clearSession();
+        if (state === "utlopt") clearSession();
         if (
-          ["offline", "forbidden"].includes(state) &&
-          (await requestFinance("sessionStatus", {})) === "stored"
+          ["ingen-kontakt", "ingen-tilgang"].includes(state) &&
+          (await harLagretOkt(requestFinance))
         )
           setServerRows((old) => old ?? []);
         const messages: Record<string, string> = {
-          forbidden: "Du mangler tilgang til Skjold Finans.",
-          expired: "Logg inn igjen.",
-          offline: "Fikk ikke kontakt med Skjold Finans. Prøv igjen.",
-          invalid: "Ugyldig svar fra innloggingen.",
-          unsupported: "Finans er ikke aktivert på serveren.",
+          "ingen-tilgang": "Du mangler tilgang til Skjold Finans.",
+          utlopt: "Logg inn igjen.",
+          "ingen-kontakt": "Fikk ikke kontakt med Skjold Finans. Prøv igjen.",
+          "ugyldig-svar": "Ugyldig svar fra innloggingen.",
+          "ugyldig-adresse": feiltekst["ugyldig-adresse"],
+          "ikke-stottet": "Finans er ikke aktivert på serveren.",
+          "slatt-av": feiltekst["slatt-av"],
         };
         if (messages[state]) {
           showRefreshError(messages[state]);
           return;
         }
-        if (state === "none" && action === "pull") {
+        if (state === "utlogget" && action === "pull") {
           if (serverMode) clearSession();
           await reloadLocal();
           return;
         }
         showRefreshError(
-          state === "totp"
-            ? "Oppgi engangskoden og passordet."
-            : state === "wait"
-              ? "For mange forsøk. Vent litt før du prøver igjen."
-              : state === "none"
-                ? "Logg inn for å hente kjøp."
-                : "Kontroller innloggingen og prøv igjen.",
+          state === "utlogget"
+            ? "Logg inn for å hente kjøp."
+            : "Kontroller innloggingen og prøv igjen.",
         );
         return;
       }
@@ -519,7 +506,7 @@ function Main() {
       });
       setWidgetStamp("Oppdatert "+new Date().toLocaleString("nb-NO",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}));
       setServerRows(rows);
-      if (action === "login") {
+      if (action === "login" || (action === "start" && !db.welcomed)) {
         update((current) => ({ ...current, welcomed: true }));
         closeProfile();
         route(["Oversikt"]);
@@ -653,7 +640,8 @@ function Main() {
   const { user } = db;
   const desktop = webVersion && width >= 575;
   const systemTheme = useColorScheme();
-  const appearance = db.themes?.[user] ?? webVersion;
+  // Uten eget valg følger appen systemets lyse eller mørke tema.
+  const appearance = db.themes?.[user] ?? "system";
   const light =
     appearance === "system"
       ? systemTheme
@@ -1566,23 +1554,19 @@ function Main() {
   if ((!desktop && !previewMode && !db.welcomed) || screen === "Velkommen")
     return (
       <Theme.Provider value={theme}>
-        <Welcome
-          login={
-            canConnect ? (
-              <FinanceLogin
-                request={requestFinance}
-                busy={refreshing}
-                connected={serverMode}
-                error={refreshError}
-                run={(credentials) =>
-                  sync(credentials ? "login" : "logout", credentials)
-                }
-              />
-            ) : null
+        <SkjoldEntry
+          connected={serverMode}
+          canPair={canConnect}
+          error={refreshError}
+          paired={() => sync("start")}
+          modul={canConnect ? requestFinance : undefined}
+          syncing={refreshing}
+          run={(credentials) =>
+            sync(credentials ? "login" : "logout", credentials)
           }
           top={topPad}
           bottom={bottom}
-          finish={() => {
+          demo={() => {
             update({ ...db, welcomed: true });
             go("Oversikt");
           }}
@@ -3442,14 +3426,13 @@ function Main() {
                   </View>
                   {canConnect && (
                     <View style={[panel, { gap: 10 }]}>
-                      <FinanceLogin
-                        request={requestFinance}
+                      <FinanceAccount
+                        modul={requestFinance}
                         busy={refreshing}
                         connected={serverMode}
                         error={refreshError}
-                        run={(credentials) =>
-                          sync(credentials ? "login" : "logout", credentials)
-                        }
+                        login={() => go("Velkommen")}
+                        logout={() => void sync("logout")}
                       />
                     </View>
                   )}

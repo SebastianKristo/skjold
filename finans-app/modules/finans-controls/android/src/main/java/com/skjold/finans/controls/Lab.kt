@@ -13,7 +13,6 @@ import org.json.JSONObject
 import java.security.SecureRandom
 import java.util.concurrent.TimeUnit
 
-const val DEFAULT_SERVER = "https://finans.skjold-lab.com"
 private const val REDIRECT = "com.skjold.finans:/skjold-login"
 private const val CLIENT = "skjoldfinans"
 class Failure(val status: String): Exception()
@@ -70,11 +69,7 @@ class Lab(private val client: OkHttpClient = OkHttpClient.Builder()
     if (events != null) stream = call
     try {
       call.execute().use { r ->
-        if (path == "/finans/api/auth/token" && r.code == 429) return "wait"
         val response = r.body ?: throw Failure("offline")
-        if (path == "/finans/api/auth/token" && r.peekBody(4096).string().let {
-          runCatching { JSONObject(it).optBoolean("needsTotp") }.getOrDefault(false)
-        }) return "totp"
         if (!r.isSuccessful) throw Failure(when(r.code) {
           400 -> "denied"
           401 -> "expired"
