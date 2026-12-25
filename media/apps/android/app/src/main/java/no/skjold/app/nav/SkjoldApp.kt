@@ -2,6 +2,11 @@ package no.skjold.app.nav
 
 import android.net.Uri
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.IntState
 import androidx.compose.ui.graphics.drawscope.clipRect
 import no.skjold.app.ui.components.rememberCanvasCover
 import androidx.compose.ui.unit.toSize
@@ -418,32 +423,23 @@ fun SkjoldApp() {
     )
 
     val c = Skj.colors
-    Column(
+    // Høyden på fanekapselen. Fanesidene på nettbrett rykker selv ned under den (se [side]); sidene legges derfor ikke
+    // ut på nytt når kapselen kommer og går. Det kostet et bilde på 10–15 ms midt i toningen (Galaxy Z Fold7).
+    val tabletBarHeight = remember { mutableIntStateOf(0) }
+    Box(
         Modifier
             .fillMaxSize()
             // Lerretet ligger alltid bak sidene: sidebyttet toner mot det.
             .skjoldCanvas(),
     ) {
-        if (showTabletBar) {
-            TabletTabBar(
-                tabs = tabs,
-                selected = selectedTab,
-                onTab = { navigator.tab(if (it.route == Routes.LIVETV) Routes.liveTv(0) else it.route) },
-                onSearch = { navigator.search() },
-                navigator = navigator,
-            )
-        }
         Box(
             Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                // Fanekapselen står over siden og har allerede tatt statuslinjen
-                .then(if (showTabletBar) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)
+                .fillMaxSize()
                 .nestedScroll(collapseOnScroll),
         ) {
           CompositionLocalProvider(
               LocalBottomChrome provides bottomChrome,
-              LocalSharedCanvas provides showTabletBar,
+              LocalTabletBarHeight provides tabletBarHeight,
           ) {
         Box(Modifier.fillMaxSize()) {
             val reduced = rememberReducedMotion()
@@ -588,6 +584,16 @@ fun SkjoldApp() {
         }
           }
         }
+        if (showTabletBar) {
+            TabletTabBar(
+                tabs = tabs,
+                selected = selectedTab,
+                onTab = { navigator.tab(if (it.route == Routes.LIVETV) Routes.liveTv(0) else it.route) },
+                onSearch = { navigator.search() },
+                navigator = navigator,
+                modifier = Modifier.align(Alignment.TopCenter).onSizeChanged { tabletBarHeight.intValue = it.height },
+            )
+        }
     }
 
     // «Hva er nytt» én gang etter en oppdatering (ui/Nyheter.kt): bare på fanesidene, aldri under innlogging,
@@ -613,6 +619,9 @@ fun SkjoldApp() {
 }
 
 // ---------------------------------------------------------------- overganger
+
+/** Høyden på fanekapselen på nettbrett i piksler (0 til den er målt). */
+private val LocalTabletBarHeight = staticCompositionLocalOf<IntState> { mutableIntStateOf(0) }
 
 /** Avspilleren, innlogging og «reduser bevegelse»: bare toning, ingen forflytning. */
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.fadeOnly(reduced: Boolean): Boolean {
@@ -668,9 +677,27 @@ private fun NavGraphBuilder.side(
         val drawCover = rememberCanvasCover()
         var origin by remember { mutableStateOf(Offset.Zero) }
         var root by remember { mutableStateOf(Size.Zero) }
+        // Fanesidene på nettbrett står under fanekapselen, som allerede har tatt statuslinjen
+        val underBar = Skj.tablet && (route in tabRoutes || route == Routes.LIVETV)
+        val barHeight = LocalTabletBarHeight.current
         Box(
             Modifier
                 .fillMaxSize()
+                .then(
+                    if (underBar) {
+                        Modifier
+                            .layout { measurable, constraints ->
+                                val top = barHeight.intValue.coerceAtMost(constraints.maxHeight)
+                                val placeable = measurable.measure(
+                                    constraints.copy(minHeight = (constraints.minHeight - top).coerceAtLeast(0), maxHeight = constraints.maxHeight - top),
+                                )
+                                layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, top) }
+                            }
+                            .consumeWindowInsets(WindowInsets.statusBars)
+                    } else {
+                        Modifier
+                    },
+                )
                 .onGloballyPositioned {
                     origin = it.positionInRoot()
                     root = it.findRootCoordinates().size.toSize()
@@ -687,7 +714,7 @@ private fun NavGraphBuilder.side(
             // Sann fra første bilde og til siden er helt framme; rader som bygges da, bygger kortene over flere bilder.
             val pageEntering = remember { PageEntering() }
             pageEntering.value = transition.targetState == EnterExitState.Visible && transition.currentState != EnterExitState.Visible
-            CompositionLocalProvider(LocalPageEntering provides pageEntering) { content(entry) }
+            CompositionLocalProvider(LocalPageEntering provides pageEntering, LocalSharedCanvas provides underBar) { content(entry) }
         }
     }
 }
