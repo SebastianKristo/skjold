@@ -39,7 +39,7 @@ Se også [selvhosting og kontosøknader](SELVHOSTING.md) og [Logg inn med Skjold
 
 ### finans-20261222-epost – Koble innboksen til Skjold-kontoen
 
-- **Status** Klar for test
+- **Status** Under arbeid
 - **App og plattform** Skjold Finans med Glimt, Lab, web, iOS og Android
 - **Dato og prioritet** 2026-12-22, P1, blokkerer felles e-postimport
 - **Behov** Brukeren skal sette opp innkommende e-post én gang under kontoen som for Kalender. Dagens lokale IMAP-oppsett i Lab og utgående Skjold Post dekker ikke dette.
@@ -47,11 +47,11 @@ Se også [selvhosting og kontosøknader](SELVHOSTING.md) og [Logg inn med Skjold
 - **Test** Koble konto A på egen installasjon. Tillat Finans på én server. Kalender, familiemedlem B, en annen server og en annen installasjon med samme lokale brukernavn skal ikke få tilgang. Trekk tilbake Finans uten å bryte Kalender. Kontroller at ny henting stoppes.
 - **Lenker** [Kalendermegler](../lab/server/kalender/google-megler.js), [lokal import](../lab/server/finans/mail.js), [utgående e-post](epost.md)
 - **Svar fra Cloud** Proton Bridge og Gmail med lokal leser, samtykke og tilbakekalling for eier per Lab. Én postkasse per leservolum. [Oppsett og API](FINANSPOST.md)
-- **Testresultat per app** Avventer
+- **Testresultat per app** Finans 2026-12-23 på d3a9e35f, isolert Cloud og Lab med simulert IMAP og Kalender. Bare valgt Lab med riktig konto og samtykke fikk hente. Familiemedlem, annen familie, annen server, Kalender-token og separat installasjon med samme kontonavn ble avvist. Tilbakekalling stoppet leser og henting med gammel markør. Kalender kunne fortsatt fornye tilgang. Oppsett i klientene og leverandørvalg utover Gmail og Proton gjenstår.
 
 ### finans-20261222-bilag – Hent bare godkjente kjøpsdokumenter
 
-- **Status** Klar for test
+- **Status** Trenger avklaring
 - **App og plattform** Skjold Finans med Glimt, Lab-server og web, status på iOS og Android
 - **Dato og prioritet** 2026-12-22, P1, blokkerer import fra Cloud
 - **Behov** Hent kvitteringer, ordrebekreftelser, fakturaer og kreditnotaer automatisk og på forespørsel. Uvedkommende e-post skal aldri sendes til Finans. Ingen endring av lest-status eller flytting av e-post.
@@ -59,7 +59,7 @@ Se også [selvhosting og kontosøknader](SELVHOSTING.md) og [Logg inn med Skjold
 - **Test** Send en fiktiv ordre, en PDF-kvittering og et privat brev. Bare de to første skal nå As private kø. Gjenta siden etter et brudd uten dubletter. B skal ikke kunne bruke As markør eller søke opp bilagene i Glimt. Del én varelinje med B i Lab og kontroller at e-post, vedlegg og andre linjer forblir private. Test tilbakekalling med gammel markør.
 - **Lenker** [Import](../lab/server/finans/mail.js), [bilagskø og tilgang](../lab/server/finans/routes.js)
 - **Svar fra Cloud** Pull med paret Lab og eiers sub. Ett bilag per side, maks 6 MiB rå melding. Kun eksplisitte mapper. [Oppsett og API](FINANSPOST.md)
-- **Testresultat per app** Avventer integrasjon. Lokale tester med simulert Cloud dekker avslag, feil konto, gjentakelse og avbrudd.
+- **Testresultat per app** Finans 2026-12-23 på d3a9e35f. En fiktiv ordre og en PDF-kvittering kom én gang hver i As private kø etter avbrudd og nytt forsøk. Leseren åpnet kun valgte mapper i lesemodus. Brevet i innboksen ble liggende. B fikk verken bruke As markør eller se bilag i Glimt. **Avvik** Et privat testbrev plassert i den godkjente kvitteringsmappen ble også sendt til Finans. Skal leseren kontrollere innhold før overføring? Testen dekket import til køen. OCR og KI var utilgjengelige, og deling av én varelinje uten original er ikke bekreftet.
 
 ### finans-20261222-servervalg – Finn riktig Lab på egen installasjon
 
@@ -71,7 +71,7 @@ Se også [selvhosting og kontosøknader](SELVHOSTING.md) og [Logg inn med Skjold
 - **Test** Bruk to selvhostede installasjoner og to kontoer. Bare godkjente servere skal vises. Bytt domene og fjern tilgangen. Kontroller at ingen gamle tilgangsnøkler sendes til ny adresse.
 - **Lenker** [Servervalg](../finans-app/FinanceLogin.tsx), [innlogging](logg-inn-med-skjold.md), [mobilutgave](https://github.com/SebastianKristo/skjold/pull/931)
 - **Svar fra Cloud** Egne servere med stabil ID og HTTPS-adresse vises i kontoøkten på web. Mobil bruker fortsatt manuell adresse. [Oppsett og API](FINANSPOST.md)
-- **Testresultat per app** Avventer
+- **Testresultat per app** Finans 2026-12-23 på d3a9e35f. Kontooppslaget på web ga eierens server-ID og HTTPS-adresse. Familiemedlemmet og en annen familie fikk ikke opp eierens Lab. iOS og Android bruker fortsatt manuell adresse. Mobiltest av servervalg, domenebytte og tilbakekalt tilgang gjenstår.
 
 ### musikk-20261222-standardbibliotek – Familiens bibliotek ved første innlogging
 
