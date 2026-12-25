@@ -105,12 +105,11 @@ jobs:
           if ! eksporter export; then
             echo "SVAR FRA APPLE:"
             grep -rhoE '"(status|code|title|detail)" *: *"[^"]*"|(resultCode|resultString|httpCode) *= *[^;]*' "${TMPDIR:-/tmp}"/Snart_*.xcdistributionlogs 2>/dev/null | sed -E 's/[^ "]+@[^ "]+/(e-post)/g' | sort | uniq -c | sort -rn | cut -c1-260 | head -25 || true
-            # Gruppen finnes ikke hos Apple ennå. Da lastes appen opp uten widgeter, og appen skjuler siden om dem.
-            echo "PRØVE uten deling og widgeter"; G=""; rm -rf "$app/PlugIns"; rettigheter ""; eksporter export
+            echo "::error::Apple godtok ikke signeringen med fellesområdet $G. Ingenting er lastet opp."; exit 1
           fi
           mkdir "$RUNNER_TEMP/ipa"; unzip -q "$RUNNER_TEMP"/export/*.ipa -d "$RUNNER_TEMP/ipa"
-          [ -z "$G" ] || for b in Snart.app Snart.app/PlugIns/SnartWidget.appex; do
+          for b in Snart.app Snart.app/PlugIns/SnartWidget.appex; do
             codesign -d --entitlements - --xml "$RUNNER_TEMP/ipa/Payload/$b" 2>/dev/null | grep -q "$G" || { echo "::error::$b mangler delingen med widgeten"; exit 1; }
           done
           eksporter upload
-          echo "LASTET OPP $BUILD ${G:-uten widgeter}"
+          echo "LASTET OPP $BUILD med widgeter"

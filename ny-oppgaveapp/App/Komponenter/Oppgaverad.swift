@@ -34,6 +34,7 @@ struct Oppgaverad: View {
     @Environment(Handlinger.self) private var handlinger
     @Environment(Glimt.self) private var glimt
     @Environment(\.accessibilityReduceMotion) private var roligere
+    @Environment(\.dynamicTypeSize) private var tekststorrelse
     @AppStorage(Nokkel.sveip, store: .felles) private var sveip = Sveipvalg.utsett.rawValue
     @State private var hakeramme = CGRect.zero
     @State private var velgerDato = false
@@ -55,9 +56,8 @@ struct Oppgaverad: View {
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
             .accessibilityHint(merket == nil ? "Åpner oppgaven" : "")
-            if oppgave.flagget {
-                Image(systemName: "flag.fill").font(.system(.footnote)).foregroundStyle(Farge.tone)
-                    .padding(.top, 16).accessibilityLabel("Flagget")
+            if oppgave.flagget, !stor {
+                flagg.padding(.top, 16)
             }
             Button(action: trykkHake) {
                 Hake(paa: ferdig)
@@ -92,6 +92,12 @@ struct Oppgaverad: View {
         }
     }
 
+    private var stor: Bool { tekststorrelse.isAccessibilitySize }
+
+    private var flagg: some View {
+        Image(systemName: "flag.fill").font(.system(.footnote)).foregroundStyle(Farge.tone).accessibilityLabel("Flagget")
+    }
+
     private var form: UnevenRoundedRectangle {
         let t: CGFloat = forste ? 24 : 0, b: CGFloat = siste ? 24 : 0
         return UnevenRoundedRectangle(topLeadingRadius: t, bottomLeadingRadius: b, bottomTrailingRadius: b, topTrailingRadius: t)
@@ -99,10 +105,17 @@ struct Oppgaverad: View {
 
     private var tittel: some View {
         let gjort = merket == nil && ferdig
-        return HStack(alignment: .firstTextBaseline, spacing: 5) {
-            if oppgave.prioritet > 0 {
-                Text(String(repeating: "!", count: oppgave.prioritet)).font(.snart(17, .ekstrafet)).foregroundStyle(Farge.tone)
-                    .accessibilityLabel("\(Prioritet.tekst(oppgave.prioritet)) prioritet")
+        // Med svært stor tekst får tittelen hele bredden, så lange ord ikke deles.
+        let oppsett = stor ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 5))
+        return oppsett {
+            if oppgave.prioritet > 0 || (stor && oppgave.flagget) {
+                HStack(spacing: 10) {
+                    if oppgave.prioritet > 0 {
+                        Text(String(repeating: "!", count: oppgave.prioritet)).font(.snart(17, .ekstrafet)).foregroundStyle(Farge.tone)
+                            .accessibilityLabel("\(Prioritet.tekst(oppgave.prioritet)) prioritet")
+                    }
+                    if stor, oppgave.flagget { flagg }
+                }
             }
             Text(uthevet).font(.rad).strikethrough(gjort).foregroundStyle(gjort ? Farge.dempet : Farge.tekst)
                 .multilineTextAlignment(.leading)
