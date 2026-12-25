@@ -1,5 +1,9 @@
 package no.skjold.app.ui.components
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import android.graphics.Bitmap
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.LocalIndication
@@ -159,6 +163,38 @@ fun Modifier.skjoldCanvas(): Modifier {
             dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1)),
             filterQuality = FilterQuality.Medium,
         )
+    }
+}
+
+/**
+ * Lerretet tegnet som et dekke over en side, med [alpha]. Sidebyttet (nav/SkjoldApp.kt) toner en side mot bakgrunnen
+ * med dette i stedet for å gjøre innholdet gjennomsiktig: da trengs verken eget lag eller gjennomsiktige plakater.
+ * `origin` er sidens plass i vinduet og `root` vinduets størrelse, så dekket på nettbrett ligger likt med lerretet bak.
+ */
+@Composable
+fun rememberCanvasCover(): DrawScope.(alpha: Float, origin: Offset, root: Size) -> Unit {
+    val c = Skj.colors
+    val tablet = Skj.tablet
+    return remember(c, tablet) {
+        val image = if (c.isDark && tablet) padCanvasImage() else null
+        val cover: DrawScope.(Float, Offset, Size) -> Unit = { alpha, origin, root ->
+            when {
+                image != null -> translate(-origin.x, -origin.y) {
+                    drawImage(
+                        image,
+                        dstSize = IntSize(root.width.roundToInt().coerceAtLeast(1), root.height.roundToInt().coerceAtLeast(1)),
+                        alpha = alpha,
+                        filterQuality = FilterQuality.Medium,
+                    )
+                }
+                c.isDark -> drawRect(
+                    Brush.verticalGradient(0f to Color(0xFF2F2F2F), 0.07f to Color(0xFF2F2F2F), 0.93f to Color(0xFF080808), 1f to Color(0xFF080808)),
+                    alpha = alpha,
+                )
+                else -> drawRect(c.background, alpha = alpha)
+            }
+        }
+        cover
     }
 }
 

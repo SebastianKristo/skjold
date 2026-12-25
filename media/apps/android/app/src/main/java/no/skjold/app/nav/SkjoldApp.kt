@@ -2,11 +2,18 @@ package no.skjold.app.nav
 
 import android.net.Uri
 import androidx.compose.animation.AnimatedContentTransitionScope
+import no.skjold.app.ui.components.rememberCanvasCover
+import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.animation.core.LinearEasing
+import android.provider.Settings
 import androidx.compose.ui.platform.LocalDensity
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NamedNavArgument
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
@@ -373,7 +380,18 @@ fun SkjoldApp() {
     val imeOpen = WindowInsets.isImeVisible
     val showPhoneBar = !tablet && !imeOpen && route != null &&
         (route in tabRoutes || route == Routes.GENRE)
-    val showTabletBar = tablet && route != null && (route in tabRoutes || route == Routes.LIVETV)
+    val wantTabletBar = tablet && route != null && (route in tabRoutes || route == Routes.LIVETV)
+    // Fanekapselen kommer og går idet den gamle siden er tonet helt mot bakgrunnen (sidebyttet lenger ned), så siden
+    // under ikke hopper synlig når høyden endres.
+    var showTabletBar by remember { mutableStateOf(wantTabletBar) }
+    val barContext = LocalContext.current
+    LaunchedEffect(wantTabletBar) {
+        if (showTabletBar != wantTabletBar) {
+            val scale = Settings.Global.getFloat(barContext.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+            delay((Motion.PAGE_OUT * scale).toLong())
+            showTabletBar = wantTabletBar
+        }
+    }
 
     // Material 3 Expressive: den flytende linjen trekker seg sammen til den valgte fanen når siden rulles nedover,
     // og folder seg ut igjen når den rulles oppover.
@@ -431,9 +449,9 @@ fun SkjoldApp() {
                 startDestination = start,
                 modifier = Modifier.fillMaxSize(),
                 enterTransition = { navEnter(reduced, slide, pop = false) },
-                exitTransition = { navExit(reduced, slide, pop = false) },
+                exitTransition = { navExit(reduced, pop = false) },
                 popEnterTransition = { navEnter(reduced, slide, pop = true) },
-                popExitTransition = { navExit(reduced, slide, pop = true) },
+                popExitTransition = { navExit(reduced, pop = true) },
             ) {
                 side(reduced, Routes.CONNECT) { ConnectScreen(navigator) }
                 side(reduced, Routes.LOGIN) { LoginScreen(navigator) }
@@ -592,31 +610,39 @@ fun SkjoldApp() {
 
 // ---------------------------------------------------------------- overganger
 
-/** Fanebytte, avspilleren og innlogging toner bare; andre sider toner inn og glir et lite stykke. */
+/** Avspilleren, innlogging og «reduser bevegelse»: bare toning, ingen forflytning. */
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.fadeOnly(reduced: Boolean): Boolean {
     val from = initialState.destination.route.orEmpty()
     val to = targetState.destination.route.orEmpty()
-    return reduced || (from in tabRoutes && to in tabRoutes) || from in Routes.fullscreen || to in Routes.fullscreen
+    return reduced || from in Routes.fullscreen || to in Routes.fullscreen
+}
+
+/** Retningen den nye siden kommer fra: fanene ligger side om side i rekkefølge, ellers fram fra høyre og tilbake fra venstre. */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.direction(pop: Boolean): Int {
+    val from = tabRoutes.indexOf(initialState.destination.route.orEmpty())
+    val to = tabRoutes.indexOf(targetState.destination.route.orEmpty())
+    if (from >= 0 && to >= 0) return if (to >= from) 1 else -1
+    return if (pop) -1 else 1
 }
 
 /**
- * Toningen ligger i [side], ikke her: fadeIn og fadeOut gir hver side et eget lag på størrelse med skjermen, og å
- * opprette to slike kostet 16–25 ms i starten av hvert skjermbytte (målt med Perfetto på Galaxy Z Fold7). Her står
- * bare glidningen. Uten glidning holder en forskyvning på null siden på plass like lenge som toningen varer.
+ * Sidebyttet (transitions.dev, «page side-by-side», uten uskarpheten): den gamle siden tones mot bakgrunnen på
+ * [Motion.PAGE_OUT], så tones den nye fram på [Motion.PAGE_IN] mens den glir [Motion.PAGE_DISTANCE_DP] på plass.
+ * Toningen ligger i [side]. Her står bare forflytningen og hvor lenge sidene holdes.
  */
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.navEnter(reduced: Boolean, slide: Int, pop: Boolean): EnterTransition {
-    if (fadeOnly(reduced)) return slideInHorizontally(tween(if (reduced) Motion.MICRO else Motion.PAGE)) { 0 }
-    return slideInHorizontally(tween(Motion.PAGE, easing = Motion.EaseOut)) { if (pop) -slide else slide }
+    if (fadeOnly(reduced)) return slideInHorizontally(tween(if (reduced) Motion.MICRO else Motion.PAGE_OUT + Motion.PAGE_IN)) { 0 }
+    val from = direction(pop) * slide
+    return slideInHorizontally(tween(Motion.PAGE_IN, delayMillis = Motion.PAGE_OUT, easing = Motion.EaseOut)) { from }
 }
 
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.navExit(reduced: Boolean, slide: Int, pop: Boolean): ExitTransition {
-    if (fadeOnly(reduced)) return slideOutHorizontally(tween(if (reduced) Motion.MICRO else Motion.PAGE)) { 0 }
-    return slideOutHorizontally(tween(Motion.PAGE, easing = Motion.EaseOut)) { if (pop) slide else -slide }
-}
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.navExit(reduced: Boolean, pop: Boolean): ExitTransition =
+    slideOutHorizontally(tween(if (reduced) Motion.MICRO else Motion.PAGE_OUT + Motion.PAGE_IN)) { 0 }
 
 /**
- * En side i navigasjonen. Toner inn og ut på samme klokke som glidningen, uten eget lag: gjennomsiktigheten
- * legges på hver tegneoperasjon (ModulateAlpha) i stedet for på et ferdig tegnet bilde av hele siden.
+ * En side i navigasjonen. Siden tones ved at lerretet tegnes over den ([rememberCanvasCover]), ikke ved at innholdet
+ * gjøres gjennomsiktig: fadeIn/fadeOut ga hver side et eget lag på størrelse med skjermen (16–25 ms å opprette på
+ * Galaxy Z Fold7), og gjennomsiktighet per tegneoperasjon lot plassholdere synes gjennom plakatene.
  */
 private fun NavGraphBuilder.side(
     reduced: Boolean,
@@ -625,15 +651,34 @@ private fun NavGraphBuilder.side(
     content: @Composable (NavBackStackEntry) -> Unit,
 ) {
     composable(route, arguments = arguments) { entry ->
-        val alpha by transition.animateFloat(
-            transitionSpec = { tween(if (reduced) Motion.MICRO else Motion.PAGE, easing = Motion.EaseOut) },
-            label = "side",
-        ) { if (it == EnterExitState.Visible) 1f else 0f }
-        Box(
-            Modifier.fillMaxSize().graphicsLayer {
-                this.alpha = alpha
-                compositingStrategy = CompositingStrategy.ModulateAlpha
+        val cover by transition.animateFloat(
+            transitionSpec = {
+                when {
+                    reduced -> tween(Motion.MICRO)
+                    targetState == EnterExitState.Visible -> tween(Motion.PAGE_IN, delayMillis = Motion.PAGE_OUT, easing = Motion.EaseOut)
+                    else -> tween(Motion.PAGE_OUT, easing = LinearEasing)
+                }
             },
+            label = "side",
+        ) { if (it == EnterExitState.Visible) 0f else 1f }
+        val entering = transition.targetState == EnterExitState.Visible
+        val drawCover = rememberCanvasCover()
+        var origin by remember { mutableStateOf(Offset.Zero) }
+        var root by remember { mutableStateOf(Size.Zero) }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .onGloballyPositioned {
+                    origin = it.positionInRoot()
+                    root = it.findRootCoordinates().size.toSize()
+                }
+                .drawWithContent {
+                    val a = cover
+                    // Den nye siden venter usynlig mens den gamle tones ut; den ligger øverst og ville ellers dekket den.
+                    if (entering && a >= 1f) return@drawWithContent
+                    drawContent()
+                    if (a > 0f) drawCover(a, origin, if (root == Size.Zero) size else root)
+                },
         ) { content(entry) }
     }
 }

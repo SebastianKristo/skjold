@@ -56,6 +56,9 @@ object Motion {
     const val EXIT = 250
     /** Bytte mellom sider: toning og 8 dp forflytning på samme klokke. */
     const val PAGE = 250
+    /** Sidebytte: den gamle siden tones mot bakgrunnen først, så tones den nye fram. Til sammen litt over [PAGE]. */
+    const val PAGE_OUT = 90
+    const val PAGE_IN = 210
     const val PAGE_DISTANCE_DP = 8
     /** Trykk: raskt ned, litt roligere opp. */
     const val PRESS_DOWN = 80
