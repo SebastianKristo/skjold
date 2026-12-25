@@ -7,11 +7,21 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okio.ByteString.Companion.decodeBase64
 import okio.ByteString.Companion.toByteString
 import okio.ByteString.Companion.encodeUtf8
 import org.json.JSONObject
+import java.security.KeyStore
 import java.security.SecureRandom
+import java.security.cert.CertificateException
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLException
+import javax.net.ssl.SSLPeerUnverifiedException
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
 
 private const val REDIRECT = "com.skjold.finans:/skjold-login"
 private const val CLIENT = "skjoldfinans"
@@ -53,10 +63,55 @@ class Attempt(val origin: String) {
   }
 }
 
+// Utstederen en lokal installasjon er låst til. Kjennemerket regnes ut på nytt hver gang,
+// så et sertifikat som ikke hører til kjennemerket aldri blir brukt.
+class Issuer(encoded: String, val pin: String) {
+  val certificate: X509Certificate
+  init {
+    val der = encoded.decodeBase64() ?: throw Failure("invalid")
+    ensure("sha256:" + der.sha256().hex() == pin, "issuer")
+    certificate = try {
+      CertificateFactory.getInstance("X.509").generateCertificate(der.toByteArray().inputStream()) as X509Certificate
+    } catch (_: CertificateException) { throw Failure("invalid") }
+  }
+}
+
 class Lab(private val client: OkHttpClient = OkHttpClient.Builder()
-    .followRedirects(false).followSslRedirects(false).readTimeout(60,TimeUnit.SECONDS).build()) {
+    .followRedirects(false).followSslRedirects(false).readTimeout(60,TimeUnit.SECONDS).build(), private val locked: Boolean = false) {
   @Volatile private var stream: Call? = null
   fun cancel() { stream?.cancel() }
+
+  // Samme klient, men med installasjonens utsteder som eneste tillit. Plattformens vanlige kontroll
+  // av kjede, gyldighet og vertsnavn gjelder fortsatt.
+  fun lockedTo(issuer: Issuer): Lab {
+    val roots = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
+      load(null, null)
+      setCertificateEntry("skjold", issuer.certificate)
+    }
+    val trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+      .apply { init(roots) }.trustManagers.filterIsInstance<X509TrustManager>().single()
+    val tls = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), null) }
+    return Lab(client.newBuilder().sslSocketFactory(tls.socketFactory, trust).build(), true)
+  }
+
+  // Håndtrykket er ikke fullført når dette skjer, så forespørselen er ikke sendt.
+  private fun execute(call: Call): Response = try { call.execute() } catch (e: SSLException) {
+    val untrusted = e is SSLPeerUnverifiedException ||
+      generateSequence<Throwable>(e) { it.cause }.any { it is CertificateException }
+    if (locked && untrusted) throw Failure("issuer")
+    throw e
+  }
+
+  // Paringen mot en lokal server. Gir statuskoden videre, så innloggingslaget kan tolke den.
+  fun plain(origin: String, path: String, token: String?, body: String?): String {
+    ensure(locked && path.startsWith("/"))
+    val req = Request.Builder().url(server(origin) + path)
+    if (token != null) req.header("Authorization", "Bearer $token")
+    if (body != null) req.post(body.toRequestBody("application/json".toMediaType()))
+    execute(client.newCall(req.build())).use { r ->
+      return JSONObject().put("status", r.code).put("body", r.body?.string().orEmpty()).toString()
+    }
+  }
 
   fun request(origin:String, path:String, token:String? = null, body:JSONObject? = null,
               events:((String,String)->Unit)? = null, binary:Boolean = false, delete:Boolean = false, verb:String = "POST"):String {
@@ -68,7 +123,7 @@ class Lab(private val client: OkHttpClient = OkHttpClient.Builder()
     val call = client.newCall(req.build())
     if (events != null) stream = call
     try {
-      call.execute().use { r ->
+      execute(call).use { r ->
         val response = r.body ?: throw Failure("offline")
         if (!r.isSuccessful) throw Failure(when(r.code) {
           400 -> "denied"

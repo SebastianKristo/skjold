@@ -14,4 +14,6 @@ export const feiltekst: Record<Feilkode, string> = {
   "ikke-stottet": "Denne Finans-serveren må oppdateres for Skjold Finans.",
   "slatt-av": "Skjold-innlogging er slått av på serveren.",
   "ikke-pa-enheten": "Innlogging med Skjold OS krever appen på iPhone, iPad eller Android.",
+  "feil-kjennemerke":
+    "Serveren kan ikke vise at den er den samme som før. Ingenting er sendt. Koble til på nytt med kode.",
 };

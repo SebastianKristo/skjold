@@ -103,7 +103,7 @@ export function SkjoldEntry({
   const [problem, showProblem] = useState("");
   const tell = medFeil(showProblem);
   // Koden fra Skjold OS vises her til brukeren åpner godkjenningen eller avbryter.
-  const [code, show] = useState<{ kode: string; domene: string; svar: (apne: boolean) => void } | null>(null);
+  const [code, show] = useState<{ kode: string; domene: string; kjennemerke: string; svar: (apne: boolean) => void } | null>(null);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const save = () =>
@@ -134,8 +134,8 @@ export function SkjoldEntry({
     wait(true);
     tell("");
     try {
-      const visKode = (kode: string, domene: string) =>
-        new Promise<boolean>((svar) => show({ kode, domene, svar }));
+      const visKode = (kode: string, domene: string, kjennemerke: string) =>
+        new Promise<boolean>((svar) => show({ kode, domene, kjennemerke, svar }));
       if ((await par(address, { visKode }, controller.signal)) === "innlogget") {
         success();
         await save();
@@ -305,10 +305,16 @@ export function SkjoldEntry({
                     <View style={{ gap: 12 }} accessibilityLiveRegion="polite">
                       <T size={15} color={soft} style={{ lineHeight: 22 }}>
                         Skriv inn koden på {code.domene} og gå tilbake til appen. Den er gyldig i tre minutter.
+                        {!!code.kjennemerke && " Avbryt hvis kjennemerket der er et annet."}
                       </T>
                       <T bold size={34} color={ink} style={{ letterSpacing: 6, textAlign: "center" }}>
                         {code.kode}
                       </T>
+                      {!!code.kjennemerke && (
+                        <T size={13} color={soft} style={{ textAlign: "center", lineHeight: 19 }}>
+                          Serverens kjennemerke: {code.kjennemerke}
+                        </T>
+                      )}
                       <Primary
                         dark={dark}
                         on={() => {

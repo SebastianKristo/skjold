@@ -2,7 +2,7 @@ import Foundation
 import CryptoKit
 import Security
 
-enum LabError: String, Error { case invalid, cancelled, forbidden, expired, denied, confirm, offline, unsupported, storage }
+enum LabError: String, Error { case invalid, cancelled, forbidden, expired, denied, confirm, offline, unsupported, storage, issuer }
 
 struct LabAttempt {
   static let client = "skjoldfinans"
@@ -65,6 +65,18 @@ struct LabSession: Codable {
   struct User: Codable { let id: String }
   let user: User
   var origin: String?
+  // Utstederen en lokal installasjon er låst til. Mangler på offentlig adresse.
+  var pin: String?
+  var der: String?
+}
+
+// Kjennemerket regnes ut på nytt hver gang, så et sertifikat som ikke hører til det aldri blir brukt.
+func labIssuer(_ der: String, _ pin: String) throws -> SecCertificate {
+  guard let data = Data(base64Encoded:der) else { throw LabError.invalid }
+  let mark = SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined()
+  guard "sha256:" + mark == pin else { throw LabError.issuer }
+  guard let certificate = SecCertificateCreateWithData(nil,data as CFData) else { throw LabError.invalid }
+  return certificate
 }
 
 struct LabStream {
@@ -97,6 +109,46 @@ struct LabStream {
 import UIKit
 import Security
 
+// Godtar bare en server med sertifikat fra den låste utstederen. Systemets vanlige kontroll av kjede,
+// gyldighet og vertsnavn gjelder fortsatt. Ved avvik brytes håndtrykket før noe er sendt.
+private final class LockedAPI: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+  private let issuer: SecCertificate
+  private let guarding = NSLock()
+  private var refused = false
+  var rejected: Bool { guarding.lock(); defer { guarding.unlock() }; return refused }
+  init(_ issuer: SecCertificate) { self.issuer = issuer }
+
+  func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                  completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+    guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust else {
+      return completionHandler(.performDefaultHandling,nil)
+    }
+    if let trust = challenge.protectionSpace.serverTrust,
+       SecTrustSetAnchorCertificates(trust,[issuer] as CFArray) == errSecSuccess,
+       SecTrustSetAnchorCertificatesOnly(trust,true) == errSecSuccess,
+       SecTrustEvaluateWithError(trust,nil) {
+      return completionHandler(.useCredential,URLCredential(trust:trust))
+    }
+    guarding.lock(); refused = true; guarding.unlock()
+    completionHandler(.cancelAuthenticationChallenge,nil)
+  }
+  func urlSession(_ session: URLSession, task: URLSessionTask,
+                  willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                  completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
+}
+private struct LabLock {
+  let origin: String
+  let pin: String
+  let delegate: LockedAPI
+  let session: URLSession
+  init(_ origin: String, _ der: String, _ pin: String) throws {
+    self.origin = origin
+    self.pin = pin
+    delegate = LockedAPI(try labIssuer(der,pin))
+    session = URLSession(configuration:FinanceAPI.config(),delegate:delegate,delegateQueue:nil)
+  }
+}
+
 // Never send app credentials to a redirect target or mix them with web sessions.
 private final class FinanceAPI: NSObject, URLSessionTaskDelegate {
   func urlSession(_ session: URLSession, task: URLSessionTask,
@@ -106,7 +158,8 @@ private final class FinanceAPI: NSObject, URLSessionTaskDelegate {
     completionHandler(nil)
   }
 
-  static let session: URLSession = {
+  static let session = URLSession(configuration: config(), delegate: FinanceAPI(), delegateQueue: nil)
+  static func config() -> URLSessionConfiguration {
     let config = URLSessionConfiguration.ephemeral
     config.httpShouldSetCookies = false
     config.urlCache = nil
@@ -114,8 +167,8 @@ private final class FinanceAPI: NSObject, URLSessionTaskDelegate {
     config.timeoutIntervalForResource = 180
     config.httpCookieStorage = nil
     config.urlCredentialStorage = nil
-    return URLSession(configuration: config, delegate: FinanceAPI(), delegateQueue: nil)
-  }()
+    return config
+  }
   private static var key: [String:Any] {
     [kSecClass as String: kSecClassGenericPassword,
      kSecAttrService as String: "com.skjold.finans.lab.skjold-lab.com",
@@ -186,6 +239,7 @@ actor LabClient {
   private var generation = 0
   private var verified: String?
   private let api: URLSession
+  private var locked: LabLock?
   private let open: (URL) async throws -> URL
   init(api:URLSession = FinanceAPI.session, open:@escaping (URL) async throws -> URL = { try await LabBrowser.shared.open($0) }) {
     self.api = api
@@ -214,8 +268,51 @@ actor LabClient {
     default: throw LabError.offline
     }
   }
+  // Økten som er låst til en utsteder bruker alltid den låste forbindelsen.
+  private func lock(_ item:LabSession?) throws {
+    guard let item, let origin = item.origin, let pin = item.pin else { return unlock() }
+    if locked?.origin == origin && locked?.pin == pin { return }
+    let next = try LabLock(origin,item.der ?? "",pin)
+    unlock()
+    locked = next
+  }
+  private func unlock() {
+    locked?.session.finishTasksAndInvalidate()
+    locked = nil
+  }
+  private func send(_ req:URLRequest, _ lock:LabLock? = nil) async throws -> (Data,URLResponse) {
+    guard let lock = lock ?? locked else { return try await api.data(for:req) }
+    do { return try await lock.session.data(for:req) }
+    catch {
+      if lock.delegate.rejected { throw LabError.issuer }
+      throw error
+    }
+  }
+  private func openStream(_ req:URLRequest) async throws -> (URLSession.AsyncBytes,URLResponse) {
+    guard let lock = locked else { return try await api.bytes(for:req) }
+    do { return try await lock.session.bytes(for:req) }
+    catch {
+      if lock.delegate.rejected { throw LabError.issuer }
+      throw error
+    }
+  }
+  // Paringen mot en lokal server. Gir statuskoden videre, så innloggingslaget kan tolke den.
+  private func plain(_ origin:String,_ f:[String:String]) async throws -> String {
+    guard let path = f["path"], path.hasPrefix("/") else { throw LabError.invalid }
+    let lock = try LabLock(origin,f["der"] ?? "",f["pin"] ?? "")
+    defer { lock.session.finishTasksAndInvalidate() }
+    var req = try request(origin,path,f["token"])
+    if let body = f["body"] {
+      req.httpMethod = "POST"
+      req.httpBody = Data(body.utf8)
+      req.setValue("application/json",forHTTPHeaderField:"Content-Type")
+    }
+    let (data,r) = try await send(req,lock)
+    let answer: [String:Any] = ["status":(r as? HTTPURLResponse)?.statusCode ?? 0,"body":String(decoding:data,as:UTF8.self)]
+    return String(decoding:try JSONSerialization.data(withJSONObject:answer),as:UTF8.self)
+  }
   private func load(_ req:URLRequest) async throws -> Data {
-    let (data,r) = try await api.data(for:req)
+    let (data,r) = try await send(req)
     try check(r)
     return data
   }
@@ -231,13 +328,16 @@ actor LabClient {
     var item = try JSONDecoder().decode(LabSession.self,from:data)
     guard item.token.hasPrefix("fh_"), !item.user.id.isEmpty else { throw LabError.denied }
     item.origin = origin
+    // Kjennemerket settes bare av appen, aldri av serverens svar.
+    item.pin = nil
+    item.der = nil
     return item
   }
   private func verify(_ item:LabSession) async throws -> LabSession {
     let data = try await load(request(item.origin!,"/api/me",item.token))
     let user = try JSONDecoder().decode(LabSession.User.self,from:data)
     guard !user.id.isEmpty, item.user.id.isEmpty || user.id == item.user.id else { throw LabError.expired }
-    return LabSession(token:item.token,refresh:item.refresh,expires:item.expires,scopes:item.scopes,user:user,origin:item.origin)
+    return LabSession(token:item.token,refresh:item.refresh,expires:item.expires,scopes:item.scopes,user:user,origin:item.origin,pin:item.pin,der:item.der)
   }
   private func rotate(_ old:LabSession, epoch:Int) async throws -> LabSession {
     guard generation == epoch else { throw LabError.cancelled }
@@ -248,7 +348,9 @@ actor LabClient {
       let data:Data
       do { data = try await load(request(old.origin!,"/api/auth/refresh",nil,["refresh":refresh])) }
       catch LabError.denied { throw LabError.expired }
-      let next = try decode(data,old.origin!)
+      var next = try decode(data,old.origin!)
+      next.pin = old.pin
+      next.der = old.der
       guard next.user.id == old.user.id, next.refresh != nil else { throw LabError.expired }
       guard generation == epoch else { throw LabError.cancelled }
       try FinanceAPI.save(next)
@@ -268,8 +370,14 @@ actor LabClient {
       guard let chosen else { throw LabError.invalid }
       return try await discover(chosen)
     }
+    if action == "laast" {
+      guard let chosen else { throw LabError.invalid }
+      return try await plain(chosen,fields)
+    }
     guard !busy else { throw LabError.cancelled }
     let stored = try FinanceAPI.read()
+    // Uten lagret økt står låsen til neste innlogging, så kall som er i gang aldri mister den.
+    if stored != nil { try lock(stored) }
     if action == "sessionStatus" { return stored == nil ? "none" : "stored" }
     if action == "origin" { return stored?.origin ?? chosen ?? "" }
     if action == "studio" {
@@ -277,7 +385,9 @@ actor LabClient {
             token.count == 68, token.hasPrefix("skm_"), token.dropFirst(4).allSatisfy({ $0.isHexDigit }) else { throw LabError.invalid }
       busy = true
       defer { busy = false }
-      let session = LabSession(token: token, refresh: nil, expires: nil, scopes: [], user: .init(id:id), origin: origin)
+      let session = LabSession(token: token, refresh: nil, expires: nil, scopes: [], user: .init(id:id), origin: origin,
+                               pin: fields["pin"], der: fields["der"])
+      try lock(session)
       let checked = try await verify(session)
       try FinanceAPI.save(checked)
       generation += 1
@@ -288,6 +398,7 @@ actor LabClient {
       guard stored == nil, let origin = chosen else { throw LabError.invalid }
       busy = true
       defer { busy = false }
+      unlock()
       guard try await discover(origin) == "ready" else { throw LabError.unsupported }
       var attempt = try LabAttempt(origin)
       let callback = try await open(attempt.start)
@@ -368,7 +479,7 @@ actor LabClient {
       if let avatar = profile["avatarUrl"] as? String, avatar.hasPrefix("/api/me/avatar") {
         var req = try request(item.origin!, "/api/me/avatar", item.token)
         req.cachePolicy = .reloadIgnoringLocalCacheData
-        if let (data,r) = try? await api.data(for:req),
+        if let (data,r) = try? await send(req),
            (r as? HTTPURLResponse)?.statusCode == 200,
            let type = r.mimeType, ["image/jpeg","image/png","image/webp"].contains(type),
            !data.isEmpty, data.count <= 2097152 {
@@ -396,7 +507,7 @@ actor LabClient {
       let target = "/finans/api/folders/\(id)/bg"
       if action == "homePhoto" {
         let req = try request(item.origin!, target, item.token)
-        let (data,response) = try await api.data(for:req)
+        let (data,response) = try await send(req)
         try check(response)
         guard let mime = response.mimeType, ["image/png","image/jpeg","image/webp"].contains(mime),
               !data.isEmpty, data.count <= 12*1024*1024 else { throw LabError.invalid }
@@ -426,7 +537,7 @@ actor LabClient {
         return String(decoding:try await load(deletion),as:UTF8.self)
       }
       let req = try request(item.origin!, "/finans/api/receipts/\(id)/file", item.token)
-      let (data,response) = try await api.data(for:req)
+      let (data,response) = try await send(req)
       try check(response)
       guard let mime = response.mimeType, mime == "application/pdf" || mime.hasPrefix("image/"),
             !data.isEmpty, data.count <= 32 * 1024 * 1024 else { throw LabError.invalid }
@@ -455,7 +566,7 @@ actor LabClient {
     guard stream == nil else { throw LabError.cancelled }
     req.setValue("text/event-stream",forHTTPHeaderField:"Accept")
     let task = Task {
-      let (bytes,r) = try await api.bytes(for:req)
+      let (bytes,r) = try await openStream(req)
       try check(r)
       guard r.mimeType == "text/event-stream" else { throw LabError.invalid }
       var parser = LabStream()
