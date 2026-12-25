@@ -5,13 +5,15 @@ struct PlanlagtSkjerm: View {
     @Environment(Navigasjon.self) private var nav
     @Environment(\.dynamicTypeSize) private var tekst
     @AppStorage(Nokkel.mandag, store: .felles) private var mandag = true
-    @Query(filter: #Predicate<Oppgave> { $0.slettet == nil && $0.dagTall != nil && $0.fullfoert == nil }) private var alle: [Oppgave]
+    @Query(filter: #Predicate<Oppgave> { $0.dagTall != nil && $0.fullfoert == nil }) private var medDato: [Oppgave]
     @State private var visMaaned = false
     @State private var uke = 0
     @State private var maaned = 0
 
     var body: some View {
         let idag = nav.idag
+        // Tre vilkår i samme filter er for tungt for kompilatoren.
+        let alle = medDato.filter { $0.slettet == nil }
         let perDag = Dictionary(grouping: alle) { $0.dag ?? idag }
         let antall = perDag.mapValues(\.count)
 
