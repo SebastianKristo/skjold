@@ -23,8 +23,17 @@ export const OS = Object.freeze({
   parStart: '/api/pair-start',
   parKrav: '/api/pair-claim',
   godkjenning: '/mobil/' + APPNAVN,          // åpnes i nettleseren, med #connect eller #pair-<referanse>
-  økt: '/session/' + TJENESTENAVN            // GET: gjelder tilgangen? DELETE: F9, trekk den tilbake
+  økt: '/session/' + TJENESTENAVN,           // GET: gjelder tilgangen? DELETE: F9, trekk den tilbake
+  tillit: '/api/trust',                      // kjennemerket til installasjonens sertifikatutsteder (404: ingen egen)
+  utsteder: '/skjold-ca.crt'                 // utstedersertifikatet
 });
+// PLASSHOLDER: hva som er en lokal adresse. Bare der låses appen til installasjonens egen sertifikatutsteder.
+// På et eget domene gjelder vanlig sertifikatkontroll.
+export function erLokalAdresse(adresse) {
+  let vert;
+  try { vert = new URL(adresse).hostname; } catch { return false; }
+  return vert === 'skjold.local' || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)\d{1,3}(\.\d{1,3}){1,2}$/.test(vert);
+}
 // PLASSHOLDER: rutene hos appens tjeneste (med tilgangen fra paringen).
 export const TJENESTE = Object.freeze({ profil: '/api/me', område: '/api/workspace', loggUt: '/studio/logout' });
 // PLASSHOLDER: rutene hos Skjold Cloud.

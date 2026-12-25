@@ -3,6 +3,14 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'serverens-kjennemerke',
+    versjon: '1.2.38',
+    tittel: 'Sjekk at du kobler til riktig server',
+    tekst: 'Kobler du til Skjold på hjemmenettet, kan appen vise serverens kjennemerke under koden. Sammenlign det med det som står i nettleseren før du godkjenner.',
+    illustrasjon: 'skriveside',
+    plattformer: ['ios','android'],
+  },
+  {
     id: 'skjold-domene-en-gang',
     versjon: '1.2.36',
     tittel: 'Skjold-domenet skriver du én gang',

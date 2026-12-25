@@ -6,6 +6,7 @@ import { encrypt, decrypt } from './secret.js';
 import { createAI } from './ai.js';
 import { createFeatures, checkTotp, sjekkFilmappe } from './features.js';
 import { createCollab } from './collab.js';
+import { createSok } from './sok.js';
 import { createSkjoldCloud, dbStore, dbMembers } from './skjold.js';
 import { lagCloud, oidcAdresser } from './cloud.js';
 import { lagAppvelger } from './appvelger.js';
@@ -313,6 +314,8 @@ const google = createGoogle({ db, send, readJson, audit: (...a) => audit(...a), 
 Object.assign(routes, google.routes);
 google.publicKeys.forEach(k => PUBLIC.add(k));
 setup.publicKeys.forEach(k => PUBLIC.add(k));
+// Søk fra Skjold OS, som den innloggede brukeren: sok.js
+Object.assign(routes, createSok({ send, workspace: uid => features.workspace(uid) }).routes);
 // Felles utlogging fra Skjold Cloud (back- og front-channel): cloud.js
 Object.assign(routes, cloud.routes);
 cloud.publicKeys.forEach(k => PUBLIC.add(k));

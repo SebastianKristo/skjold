@@ -7,7 +7,8 @@
 // – bare https-adresser uten brukernavn, passord eller spørring blir brukt
 // Fila har ingen avhengigheter til nettleseren, så testene kjører den direkte (test/paring.test.mjs).
 
-import { APPNAVN, TJENESTENAVN, TJENESTEPORT, tjenesteAdresse, OS, TJENESTE as RUTER } from './innloggingPlassholder.mjs';
+import { APPNAVN, TJENESTENAVN, TJENESTEPORT, tjenesteAdresse, erLokalAdresse, OS, TJENESTE as RUTER } from './innloggingPlassholder.mjs';
+import { kjennemerke, kort, pinFra, erPin, sammeUtsteder } from './tillit.mjs';
 
 export const APP = APPNAVN, TJENESTE = TJENESTENAVN, PORT = TJENESTEPORT, FRIST_MS = 180000, VENT_MS = 1700;
 // Samme nøkkel som før, så de som alt har vært gjennom oppstarten ikke får den på nytt.
@@ -61,7 +62,23 @@ export function merkSett(lager) {
 // plattform: window.Capacitor i appen. hent: fetch. lager: localStorage.
 // sikker: enhetens sikre lager { les(), skriv(tekst), slett() }, eller ingenting der appen ikke har et.
 export function lagParing({ plattform, hent, lager, sikker = null, vent = ms => new Promise(ferdig => setTimeout(ferdig, ms)), nå = Date.now, erSkjult = () => false }) {
-  let aktiv, opptatt = false;
+  let aktiv, opptatt = false, stoppet = '';
+  // Kjennemerket serveren oppgir nå (GET /api/trust). '' når serveren ikke har egen utsteder (404).
+  const spørTillit = async sky => {
+    let r;
+    try { r = await tilSky('GET', sky + OS.tillit); } catch { throw feil('Ingen kontakt', 'ingen-kontakt'); }
+    if (r.status === 404) return '';
+    if (r.status !== 200) throw feil('Ingen kontakt', 'ingen-kontakt');
+    return pinFra(r.data);
+  };
+  // Utstedersertifikatet hentes fra serveren, og appen regner selv ut kjennemerket. '' når det ikke lar seg hente.
+  const regnUt = async sky => {
+    try {
+      const r = await tilSky('GET', sky + OS.utsteder, { responseType: 'arraybuffer' });
+      if (r.status !== 200 || typeof r.data !== 'string') return '';
+      return await kjennemerke(Uint8Array.from(atob(r.data), t => t.charCodeAt(0)));
+    } catch { return ''; }
+  };
   // Kall til Skjold OS går utenom nettleseren, så de sendes uten Origin og Cookie.
   const tilSky = (method, url, ekstra = {}) => plattform.nativePromise('CapacitorHttp', 'request',
     { method, url, disableRedirects: true, responseType: 'json', connectTimeout: 8000, readTimeout: 10000, ...ekstra });
@@ -109,17 +126,24 @@ export function lagParing({ plattform, hent, lager, sikker = null, vent = ms => 
     try { d = JSON.parse(await sikker.les() || 'null'); } catch { return false; }
     const gyldig = u => { try { const x = new URL(u); return x.protocol === 'https:' && x.origin === u; } catch { return false; } };
     if (!d || !gyldig(d.sky) || !gyldig(d.server) || !/^skm_[a-f0-9]{64}$/.test(d.token)) return false;
+    // Låst til en utsteder: kontroller kjennemerket før tilgangen sendes noe sted. Stemmer det ikke, stopper appen
+    // og sender ingenting. Tilgangen blir liggende, og brukeren må godkjenne på nytt med kode.
+    if (d.pin) {
+      let nå;
+      try { nå = await spørTillit(d.sky); } catch { return false; }
+      if (!erPin(d.pin) || !erLokalAdresse(d.sky) || !sammeUtsteder(d.pin, nå)) { stoppet = 'utsteder-stemmer-ikke'; return false; }
+    }
     let r;
     try { r = await tilSky('GET', d.sky + OS.økt, { headers: { Authorization: 'Bearer ' + d.token } }); }
     catch { return false; }   // uten nett: behold tilgangen og prøv igjen neste gang
     if (r.status === 401) { await Promise.resolve(sikker.slett()).catch(() => {}); return false; }
     if (r.status !== 200) return false;
-    try { aktiv = { sky: d.sky, server: d.server, token: d.token, ...await lastTjeneste(d.server, d.token) }; }
+    try { aktiv = { sky: d.sky, server: d.server, token: d.token, pin: d.pin || '', ...await lastTjeneste(d.server, d.token) }; }
     catch { return false; }
     return true;
   }
 
-  // visKode({ kode, vert }) viser koden i appen og svarer true når brukeren vil åpne godkjenningen.
+  // visKode({ kode, vert, kjennemerke }) viser koden i appen og svarer true når brukeren vil åpne godkjenningen.
   // avbryt.stopp settes av skjermen når brukeren avbryter ventingen.
   async function par(mål, visKode, avbryt = {}) {
     const url = trygtMål(mål);
@@ -135,10 +159,19 @@ export function lagParing({ plattform, hent, lager, sikker = null, vent = ms => 
         if (r.status !== 200) throw feil('Avvist', KODE[handling][r.status] || (r.status >= 500 ? 'ingen-kontakt' : 'avslått'));
         return r.data;
       };
-      const { ref, proof, code } = (await post('start', { app: TJENESTE })) || {};
+      const { ref, proof, code, trust } = (await post('start', { app: TJENESTE })) || {};
       if (!/^[0-9a-f]{32}$/.test(ref) || !/^[0-9a-f]{64}$/.test(proof) || !/^\d{6}$/.test(code)) throw feil('Ugyldig kode', 'ugyldig-svar');
       const frist = nå() + FRIST_MS;
-      if (!await visKode({ kode: code, vert: url.host })) return false;
+      // Lokal adresse med egen utsteder: appen regner selv ut kjennemerket fra utstedersertifikatet og viser det
+      // sammen med koden. Sier serveren noe annet enn sertifikatet, stopper paringen. På et eget domene, eller når
+      // serveren ikke har egen utsteder (trust er null), er det ingen låsing og ikke noe kjennemerke å vise.
+      let pin = '';
+      if (erLokalAdresse(sky) && pinFra(trust)) {
+        const utregnet = await regnUt(sky);
+        if (utregnet && !sammeUtsteder(utregnet, pinFra(trust))) throw feil('Utstederen stemmer ikke', 'utsteder-stemmer-ikke');
+        pin = utregnet || pinFra(trust);
+      }
+      if (!await visKode({ kode: code, vert: url.host, kjennemerke: kort(pin) })) return false;
       // Bare referansen står i lenken. Beviset og koden forlater aldri appen denne veien.
       url.hash = 'pair-' + ref;
       await plattform.nativePromise('Browser', 'open', { url: url.href });
@@ -150,16 +183,19 @@ export function lagParing({ plattform, hent, lager, sikker = null, vent = ms => 
         const svar = await post('claim', { ref, proof });
         if (!svar) continue;
         if (svar.app !== TJENESTE || !/^skm_[a-f0-9]{64}$/.test(svar.token)) throw feil('Feil tilgang', 'ugyldig-svar');
+        // Kjennemerket i svaret skal være det samme som brukeren fikk se. Ellers brukes ikke tilgangen.
+        if (pin && !sammeUtsteder(pin, pinFra(svar.trust))) throw feil('Utstederen stemmer ikke', 'utsteder-stemmer-ikke');
         const server = tjenesteAdresse(sky);
-        aktiv = { sky, server, token: svar.token, ...await lastTjeneste(server, svar.token) };
+        aktiv = { sky, server, token: svar.token, pin, ...await lastTjeneste(server, svar.token) };
         // I vanlige innstillinger lagres bare at enheten er paret. Selve tilgangen legges i det sikre lageret.
         lager.setItem(NØKKEL, JSON.stringify({ device: true }));
-        if (sikker) await Promise.resolve().then(() => sikker.skriv(JSON.stringify({ sky, server, token: svar.token }))).catch(() => {});
+        if (sikker) await Promise.resolve().then(() => sikker.skriv(JSON.stringify(pin ? { sky, server, token: svar.token, pin } : { sky, server, token: svar.token }))).catch(() => {});
         lukk();
         return true;
       }
       throw feil('Tiden er ute', 'utløpt');
     } finally { opptatt = false; }
   }
-  return { enhet, par, gjenoppta };
+  // Hvorfor «Velkommen tilbake» stoppet ('utsteder-stemmer-ikke'), eller tom tekst.
+  return { enhet, par, gjenoppta, stoppet: () => stoppet };
 }
