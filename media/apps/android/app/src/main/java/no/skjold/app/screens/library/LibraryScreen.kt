@@ -498,11 +498,35 @@ private fun PadLibraryHeader(title: String, navigator: Navigator) {
 
 private data class Recommended(val rows: List<LibraryRow>, val recent: List<RecentEntry>)
 
+/**
+ * Sist viste rader per bruker og type, bare i minnet. Fanesiden bygges på nytt hver gang den åpnes; uten dette
+ * starter den tom og viser lastesirkelen mens serveren svarer, også midt i sidebyttet. Radene hentes fortsatt på nytt.
+ */
+private object RecommendedCache {
+    private val rows = HashMap<String, Recommended>()
+
+    private fun key(type: String): String? {
+        val session = Skjold.graph.session.current
+        val user = session.user?.id ?: return null
+        return "${session.serverId ?: session.serverUrl}|$user|$type"
+    }
+
+    @Synchronized fun get(type: String): Recommended? = key(type)?.let { rows[it] }
+
+    @Synchronized fun put(type: String, value: Recommended) {
+        val k = key(type) ?: return
+        // Bare én bruker om gangen: ingenting blir liggende etter profilbytte eller utlogging.
+        val owner = k.substringBeforeLast('|')
+        rows.keys.removeAll { it.substringBeforeLast('|') != owner }
+        rows[k] = value
+    }
+}
+
 /** Radene fra serveren (`/api/recommended?layout=extended`), 36 mellom og 16 fra overskriften til plakatene. */
 @Composable
 private fun LibraryRecommendations(type: String, navigator: Navigator, onSeeAll: (LibraryRow) -> Unit) {
     val libraryVersion by remember { Skjold.graph.repo.libraryVersions() }.collectAsStateWithLifecycle(initialValue = null)
-    var data by remember(type) { mutableStateOf<Recommended?>(null) }
+    var data by remember(type) { mutableStateOf(RecommendedCache.get(type)) }
     var error by remember(type) { mutableStateOf<String?>(null) }
     var attempt by remember { mutableStateOf(0) }
     // Holde-inne-menyen (ItemActionsSheet): kortet og raden det står i
@@ -512,7 +536,7 @@ private fun LibraryRecommendations(type: String, navigator: Navigator, onSeeAll:
         try {
             val rows = Skjold.graph.repo.libraryRows(type)
             val recent = if (type == ItemType.SHOW) runCatching { RecentlyAdded.shows() }.getOrDefault(emptyList()) else emptyList()
-            data = Recommended(rows, recent)
+            data = Recommended(rows, recent).also { RecommendedCache.put(type, it) }
             error = null
         } catch (e: CancellationException) {
             throw e
