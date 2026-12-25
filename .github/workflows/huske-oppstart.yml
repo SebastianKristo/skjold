@@ -1,4 +1,4 @@
-# Midlertidig: starter Torget-versjonene av Musikk og Pakker for å se om de har samme oppstartsfeil og skriver ut krasjloggen. Ingen hemmeligheter.
+# Midlertidig: starter den nye Torget-versjonen av Huske og skriver ut krasjloggen. Ingen hemmeligheter.
 name: Huske – oppstart
 on:
   push:
@@ -10,9 +10,9 @@ jobs:
   start:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy: { fail-fast: false, matrix: { api: [36], app: [SkjoldMusikk, SkjoldPakker] } }
+    strategy: { fail-fast: false, matrix: { api: [34, 36], app: [SkjoldHuske] } }
     steps:
-      - run: gh release download ${{ matrix.app == 'SkjoldMusikk' && 'musikk' || 'pakker' }}-android-latest -R ${{ github.repository }} -p ${{ matrix.app }}.apk
+      - run: gh release download huske-android-latest -R ${{ github.repository }} -p ${{ matrix.app }}.apk
         env: { GH_TOKEN: '${{ github.token }}' }
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
