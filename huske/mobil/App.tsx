@@ -1,6 +1,8 @@
 import { SkjoldInngang, lesSist, lagreSist, glemSist } from './SkjoldInngang'
 import type { Sist } from './inngang'
 import Svg, { Circle } from 'react-native-svg'
+import { NativeTabs } from 'expo-router/native-tabs'
+import { router } from 'expo-router'
 import { usePathname } from 'expo-router'
 import { feedback, haptikk } from './feedback'
 import { lesValg, lagreValg } from './innstillinger'
@@ -87,6 +89,7 @@ const spread: ViewStyle = { ...row, justifyContent: 'space-between' }
 const center: ViewStyle = { alignItems: 'center', justifyContent: 'center' }
 bruk(null)
 const web = Platform.OS === 'web'
+const ios = Platform.OS === 'ios'
 const glass = Platform.OS === 'ios' && isLiquidGlassAvailable() && isGlassEffectAPIAvailable()
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 function T({
@@ -555,7 +558,7 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
   )
   const exists = tasks.some((t) => t.id === draft?.id)
   // ── Designretning C: egne faner, kort i listens farge og grupperte rader ──
-  const sterk = t.lys ? '#16180D' : gold
+  const sterk = t.lys ? '#12131A' : gold
   const paaSterk = t.lys ? '#FFFFFF' : onAcc
   const lysPaaSterk = t.lys ? gold : onAcc
   const inn = (ms = 260) => (reduced ? undefined : FadeInDown.duration(ms))
@@ -573,7 +576,8 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
   )
   function byttFane(i: number) {
     select('')
-    settFane(i)
+    if (ios) router.navigate((['/', '/lister', '/planlagt', '/sok'] as const)[i])
+    else settFane(i)
   }
   function tittel(lett: string, fet: string) {
     return (
@@ -604,7 +608,7 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
     )
   }
   function bryter(navn: string, verdi: boolean, sett: (v: boolean) => void) {
-    return <Switch accessibilityLabel={navn} trackColor={{ true: t.lys ? '#6B8F00' : '#9DB83A' }} value={verdi} onValueChange={sett} />
+    return <Switch accessibilityLabel={navn} trackColor={{ true: t.lys ? '#2F55D4' : '#7F9BFF' }} value={verdi} onValueChange={sett} />
   }
   // Én rad i et gruppert kort. Rader med «barn» folder ut valgene sine under seg.
   function rad(
@@ -697,7 +701,7 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
       >
         <View style={spread}>
           <View style={{ ...row, gap: 8, flex: 1 }}>
-            <View style={{ ...row, gap: 6, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: o.done ? t.svak : '#16180D1A' }}>
+            <View style={{ ...row, gap: 6, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: o.done ? t.svak : '#12131A1A' }}>
               <Icon name="clock" size={13} color={fg} />
               <T mono c={fg} size={12}>
                 {o.time || 'Uten tid'}
@@ -1053,45 +1057,79 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
     { navn: 'Søk', icon: 'search' },
   ]
   const nede = Math.max(safe.bottom, 14) + 4
+  // Én fane: innholdet i en rullevisning. På iOS ligger systemets fanelinje over, ellers vår egen.
+  function side(tab: number) {
+    return (
+      <View style={[{ flex: 1, width: '100%', maxWidth: 600, alignSelf: 'center', backgroundColor: bg }, web && ({ height: '100vh' } as object)]}>
+        <ScrollView
+          key={tab + selectedFilter}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: Math.max(14, safe.top + 6), paddingBottom: ios ? safe.bottom + 140 : nede + 96 }}
+        >
+          <Animated.View entering={reduced ? undefined : FadeIn.duration(220)}>
+            {tab === 0 ? iDag() : tab === 1 ? listene() : tab === 2 ? planlagt() : sok()}
+          </Animated.View>
+        </ScrollView>
+        {ios && tab !== 0 && <View style={{ position: 'absolute', right: 20, bottom: safe.bottom + 66 }}>{pluss(60, tab === 1 ? selectedFilter : '')}</View>}
+      </View>
+    )
+  }
   return (
     <>
       <StatusBar barStyle={t.lys ? 'dark-content' : 'light-content'} />
-      <View style={[{ flex: 1, width: '100%', maxWidth: 600, alignSelf: 'center', backgroundColor: bg }, web && ({ height: '100vh' } as object)]}>
-        <ScrollView
-          key={fane + selectedFilter}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: Math.max(14, safe.top + 6), paddingBottom: nede + 96 }}
-        >
-          <Animated.View entering={reduced ? undefined : FadeIn.duration(220)}>
-            {fane === 0 ? iDag() : fane === 1 ? listene() : fane === 2 ? planlagt() : sok()}
-          </Animated.View>
-        </ScrollView>
-        <View style={{ ...row, gap: 10, position: 'absolute', left: 16, right: 16, bottom: nede }}>
-          <View accessibilityRole="tablist" style={{ ...row, gap: 0, flex: 1, height: 60, borderRadius: 30, padding: 6, justifyContent: 'space-between', backgroundColor: t.lys ? '#16180D' : '#2A2D22' }}>
-            {faner.map((f, i) => {
-              const on = fane === i
-              return (
-                <Animated.View key={f.navn} layout={flyt} style={on ? undefined : { flex: 1 }}>
-                  <Btn
-                    label={f.navn}
-                    selected={on}
-                    go={() => byttFane(i)}
-                    style={{ ...row, ...center, gap: 8, height: 48, borderRadius: 24, paddingHorizontal: on ? 18 : 0, backgroundColor: on ? gold : 'transparent' }}
-                  >
-                    <Icon name={f.icon} size={19} color={on ? onAcc : '#C9CDBB'} />
-                    {on && (
-                      <T b size={14} c={onAcc}>
-                        {f.navn}
-                      </T>
-                    )}
-                  </Btn>
-                </Animated.View>
-              )
-            })}
+      {ios ? (
+        <Pages.Provider value={side}>
+          <NativeTabs screenListeners={{ tabPress: () => feedback() }} tintColor={tone}>
+            <NativeTabs.Trigger name="index" disableAutomaticContentInsets>
+              <NativeTabs.Trigger.Icon sf="sun.max" />
+              <NativeTabs.Trigger.Label>I dag</NativeTabs.Trigger.Label>
+            </NativeTabs.Trigger>
+            <NativeTabs.Trigger name="lister" disableAutomaticContentInsets>
+              <NativeTabs.Trigger.Icon sf="checklist" />
+              <NativeTabs.Trigger.Label>Lister</NativeTabs.Trigger.Label>
+            </NativeTabs.Trigger>
+            <NativeTabs.Trigger name="planlagt" disableAutomaticContentInsets>
+              <NativeTabs.Trigger.Icon sf="calendar" />
+              <NativeTabs.Trigger.Label>Planlagt</NativeTabs.Trigger.Label>
+            </NativeTabs.Trigger>
+            <NativeTabs.Trigger name="sok" role="search" disableAutomaticSearchActivation disableAutomaticContentInsets>
+              <NativeTabs.Trigger.Icon sf="magnifyingglass" />
+              <NativeTabs.Trigger.Label>Søk</NativeTabs.Trigger.Label>
+            </NativeTabs.Trigger>
+          </NativeTabs>
+        </Pages.Provider>
+      ) : (
+        <View style={[{ flex: 1, backgroundColor: bg }, web && ({ height: '100vh' } as object)]}>
+          {side(fane)}
+          <View pointerEvents="box-none" style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, height: nede + 60, width: '100%', maxWidth: 600, alignSelf: 'center' }, web && ({ position: 'fixed', marginHorizontal: 'auto' } as object)]}>
+            <View style={{ ...row, gap: 10, position: 'absolute', left: 16, right: 16, bottom: nede }}>
+              <View accessibilityRole="tablist" style={{ ...row, gap: 0, flex: 1, height: 60, borderRadius: 30, padding: 6, justifyContent: 'space-between', backgroundColor: t.lys ? '#12131A' : '#262936' }}>
+                {faner.map((f, i) => {
+                  const on = fane === i
+                  return (
+                    <Animated.View key={f.navn} layout={flyt} style={on ? undefined : { flex: 1 }}>
+                      <Btn
+                        label={f.navn}
+                        selected={on}
+                        go={() => byttFane(i)}
+                        style={{ ...row, ...center, gap: 8, height: 48, borderRadius: 24, paddingHorizontal: on ? 18 : 0, backgroundColor: on ? gold : 'transparent' }}
+                      >
+                        <Icon name={f.icon} size={19} color={on ? onAcc : '#C5C9D8'} />
+                        {on && (
+                          <T b size={14} c={onAcc}>
+                            {f.navn}
+                          </T>
+                        )}
+                      </Btn>
+                    </Animated.View>
+                  )
+                })}
+              </View>
+              {fane !== 0 && pluss(60, fane === 1 ? selectedFilter : '')}
+            </View>
           </View>
-          {fane !== 0 && pluss(60, fane === 1 ? selectedFilter : '')}
         </View>
-      </View>
+      )}
 
       <Modal
         visible={accountOpen}
@@ -1211,7 +1249,7 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                         </View>
                         <Switch
                           accessibilityLabel="Automatisk toveissynk"
-                          trackColor={{ true: t.lys ? '#6B8F00' : '#9DB83A' }}
+                          trackColor={{ true: t.lys ? '#2F55D4' : '#7F9BFF' }}
                           value={bridge.enabled}
                           onValueChange={toggleSync}
                         />
@@ -1736,6 +1774,11 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
   )
 }
 import {LaunchMark} from './LaunchMark'
+// På iPhone og iPad tegner systemet fanelinjen (Liquid Glass). Hver fane henter siden sin herfra.
+const Pages = React.createContext<(tab: number) => React.ReactNode>(() => null)
+export function PlanPage({ tab }: { tab: number }) {
+  return <>{React.useContext(Pages)(tab)}</>
+}
 // Nettleseren tegner ellers sin egen ramme rundt skrivefeltene.
 if (Platform.OS === 'web' && typeof document !== 'undefined') {
   const stil = document.createElement('style')

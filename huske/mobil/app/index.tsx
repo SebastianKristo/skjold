@@ -1,4 +1,4 @@
-// Appen tegnes av App.tsx (se _layout.tsx). Ruten finnes for at adressen / skal virke.
+import { PlanPage } from '../App'
 export default function Rute() {
-  return null
+  return <PlanPage tab={0} />
 }
