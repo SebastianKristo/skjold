@@ -1,14 +1,14 @@
 import { SkjoldInngang, lesSist, lagreSist, glemSist } from './SkjoldInngang'
 import type { Sist } from './inngang'
-import { NativeTabs } from 'expo-router/native-tabs'
+import Svg, { Circle } from 'react-native-svg'
 import { usePathname } from 'expo-router'
 import { feedback, haptikk } from './feedback'
 import { lesValg, lagreValg } from './innstillinger'
 import Animated, { FadeIn, FadeInDown, LinearTransition, ZoomIn } from 'react-native-reanimated'
+import Constants from 'expo-constants'
 import { request as hentApper } from './calendar'
 import { Profile } from './Profile'
 import { LinearGradient } from 'expo-linear-gradient'
-import { Image } from 'react-native'
 import { AccessibilityInfo, useColorScheme } from 'react-native'
 import { Bear } from './Art'
 import { gjentak, markHabit, neste, streak, type Habit, type Repeat, type Valg } from './plan'
@@ -49,7 +49,6 @@ import {
   dateKey,
   initial,
   monday,
-  monthGrid,
   order,
   pad,
   postpone,
@@ -89,10 +88,6 @@ const center: ViewStyle = { alignItems: 'center', justifyContent: 'center' }
 bruk(null)
 const web = Platform.OS === 'web'
 const glass = Platform.OS === 'ios' && isLiquidGlassAvailable() && isGlassEffectAPIAvailable()
-const Pages = React.createContext<(tab: number) => React.ReactNode>(() => null)
-export function PlanPage({ tab }: { tab: number }) {
-  return <>{React.useContext(Pages)(tab)}</>
-}
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 function T({
   children,
@@ -243,6 +238,12 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
     if (!lagreValg(neste)) warn('Kunne ikke lagre innstillingene på enheten.')
   }
   const [innst, visInnst] = useState(false)
+  const [fane, settFane] = useState(0)
+  const [utvalg, velgUtvalg] = useState('alle')
+  const [omfang, velgOmfang] = useState<'uke' | 'maned' | 'kal'>('uke')
+  const [apen, aapne] = useState('')
+  const [vaner, visVaner] = useState(false)
+  const [mer, visMer] = useState(false)
   const [foldet, fold] = useState(true)
   const [steg, skrivSteg] = useState('')
   const [selectedFilter, select] = useState('')
@@ -446,6 +447,8 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
     warn('')
     ask('')
     skrivSteg('')
+    aapne('')
+    visMer(false)
     edit(t)
   }
   // Fullføring. En påminnelse som gjentas, får neste forekomst i samme lagring.
@@ -499,8 +502,6 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
     }
     if (update({ ...t, title: t.title.trim() }) && t.day && (path === '/' || path === '/kalender')) pick(t.day)
   }
-  const count = (d: string) => tasks.filter((t) => t.day === d && !t.done).length
-  const done = tasks.filter((t) => t.day === day && t.done).length
   const filters = [
     {
       id: 'today',
@@ -553,572 +554,544 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
     </Btn>
   )
   const exists = tasks.some((t) => t.id === draft?.id)
-  function page(tab: number) {
-    if (tab === 4)
-      return (
-        <Habits
-          avatar={avatar}
-          today={today}
-          items={data.habits ?? []}
-          persist={(habits) => !!commit({ ...data, habits })}
-          error={error}
-        />
-      )
-    const filter = tab === 2 ? selectedFilter : ''
-    const active = filters.find((f) => f.id === filter)
-    const shown = tasks
-      .filter((t) =>
-        tab === 3
-          ? [t.title, t.note, listFor(t.list).name]
-              .join(' ')
-              .toLowerCase()
-              .includes(query.toLowerCase().trim())
-          : tab === 2
-          ? active?.match(t)
-          : t.day === day
-      )
-      .sort((a, b) => (valg.sortering === 'liste' && tab < 2 ? listFor(a.list).name.localeCompare(listFor(b.list).name, 'nb') : 0) || order(a, b))
-    const dagsvisning = tab < 2
-    const aapne = dagsvisning ? shown.filter((o) => !o.done) : shown
-    const ferdige = dagsvisning ? shown.filter((o) => o.done) : []
-    function changeMonth(n: number) {
-      const d = asDate(day)
-      d.setDate(1)
-      d.setMonth(d.getMonth() + n)
-      pick(dateKey(d))
-    }
-    function dates(grid: boolean) {
-      const dates = grid ? monthGrid(day) : Array.from({ length: 7 }, (_, i) => shift(monday(day), i))
-      return (
-        <View style={{ marginHorizontal: -3 }}>
-          <View style={{ ...row, gap: 0, marginBottom: 6 }}>
-            {days.map((d) => (
-              <View key={d} style={{ ...center, flex: 1 }}>
-                <T size={12} c={dim}>
-                  {d.slice(0, 3)}
-                </T>
-              </View>
-            ))}
-          </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-            {dates.map((d) => (
-              <Btn
-                key={d}
-                go={() => pick(d)}
-                label={stamp(d) + ', ' + count(d) + ' åpne, ' + calendar.events(d).length + ' avtaler'}
-                selected={day === d}
-                style={{ ...center, width: '14.2857%', minHeight: 49 }}
-              >
-                <View
-                  style={{
-                    ...center,
-                    width: '90%',
-                    maxWidth: 46,
-                    minHeight: 47,
-                    borderRadius: 16,
-                    backgroundColor: d === day ? gold : 'transparent',
-                    gap: 3,
-                    paddingTop: 5,
-                  }}
-                >
-                  <T
-                    b
-                    size={16}
-                    c={
-                      d === day
-                        ? onAcc
-                        : d === today
-                        ? tone
-                        : grid && d.slice(0, 7) !== day.slice(0, 7)
-                        ? t.blek
-                        : ink
-                    }
-                  >
-                    {asDate(d).getDate()}
-                  </T>
-                  <View
-                    style={{
-                      width: 4,
-                      height: 4,
-                      borderRadius: 3,
-                      backgroundColor:
-                        count(d) || calendar.events(d).length ? (d === day ? onAcc : tone) : 'transparent',
-                    }}
-                  />
-                </View>
-              </Btn>
-            ))}
-          </View>
-        </View>
-      )
-    }
-    // Ett stort kort per påminnelse, i listens farge. Fullførte kort blir rolige.
-    function line(o: Task) {
-      const l = listFor(o.list),
-        fg = o.done ? dim : onAcc
-      return (
-        <Animated.View
-          key={o.id}
-          entering={reduced ? undefined : FadeInDown.duration(260)}
-          layout={reduced ? undefined : LinearTransition.duration(220)}
-          style={{ ...row, gap: 12, borderRadius: 26, backgroundColor: o.done ? panel : l.color, padding: 16, marginBottom: 12 }}
+  // ── Designretning C: egne faner, kort i listens farge og grupperte rader ──
+  const sterk = t.lys ? '#16180D' : gold
+  const paaSterk = t.lys ? '#FFFFFF' : onAcc
+  const lysPaaSterk = t.lys ? gold : onAcc
+  const inn = (ms = 260) => (reduced ? undefined : FadeInDown.duration(ms))
+  const flyt = reduced ? undefined : LinearTransition.duration(220)
+  const kort: ViewStyle = { backgroundColor: panel, borderRadius: 24, overflow: 'hidden' }
+  const ukedag = (d: string) => days[(asDate(d).getDay() + 6) % 7]
+  const naar = (d: string) => (!d ? 'Uten dato' : d === today ? 'I dag' : d === shift(today, 1) ? 'I morgen' : ukedag(d).slice(0, 3).toLowerCase() + ' ' + stamp(d))
+  const helg = shift(today, (5 - ((asDate(today).getDay() + 6) % 7) + 7) % 7 || 7)
+  const sorter = (a: Task, b: Task) =>
+    (valg.sortering === 'liste' ? listFor(a.list).name.localeCompare(listFor(b.list).name, 'nb') : 0) || order(a, b)
+  const merke = avatar || (
+    <View style={{ ...center, width: 48, height: 48 }}>
+      <Profile identity={huske.identity} connection={huske.connection} />
+    </View>
+  )
+  function byttFane(i: number) {
+    select('')
+    settFane(i)
+  }
+  function tittel(lett: string, fet: string) {
+    return (
+      <Text accessibilityRole="header" style={{ fontFamily: 'Sora_400Regular', fontSize: 36, lineHeight: 41, letterSpacing: -1.2, color: ink }}>
+        {lett}
+        <Text style={{ fontFamily: 'Sora_600SemiBold' }}>{fet}</Text>
+      </Text>
+    )
+  }
+  function pille(id: string, navn: string, antall: number | null, on: boolean, go: () => void) {
+    return (
+      <Btn
+        key={id}
+        label={navn + (antall === null ? '' : ', ' + antall)}
+        go={go}
+        selected={on}
+        style={{ ...row, gap: 8, height: 44, borderRadius: 22, paddingHorizontal: 16, backgroundColor: on ? sterk : panel }}
+      >
+        <T b size={14} c={on ? paaSterk : ink}>
+          {navn}
+        </T>
+        {antall !== null && (
+          <T mono size={12} c={on ? paaSterk : dim}>
+            {antall}
+          </T>
+        )}
+      </Btn>
+    )
+  }
+  function bryter(navn: string, verdi: boolean, sett: (v: boolean) => void) {
+    return <Switch accessibilityLabel={navn} trackColor={{ true: t.lys ? '#6B8F00' : '#9DB83A' }} value={verdi} onValueChange={sett} />
+  }
+  // Én rad i et gruppert kort. Rader med «barn» folder ut valgene sine under seg.
+  function rad(
+    id: string,
+    icon: string,
+    navn: string,
+    verdi: string,
+    o: { go?: () => void; forste?: boolean; hoyre?: React.ReactNode; under?: string; farge?: string; barn?: React.ReactNode } = {}
+  ) {
+    const ute = apen === id
+    return (
+      <View key={id} style={o.forste ? undefined : { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.linje }}>
+        <Btn
+          label={navn + (verdi ? ', ' + verdi : '')}
+          go={o.go ?? (() => aapne(ute ? '' : id))}
+          selected={ute}
+          style={{ ...row, gap: 14, minHeight: 56, paddingHorizontal: 18, paddingVertical: 10 }}
         >
-          <Btn label={'Rediger ' + o.title} go={() => open(o)} hold={web ? undefined : () => meny(o)} style={{ flex: 1, gap: 12, minHeight: 78 }}>
-            <View style={{ ...row, gap: 8, flexWrap: 'wrap' }}>
-              <View style={{ borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5, backgroundColor: o.done ? t.svak : '#16180D1F' }}>
-                <T mono c={fg} size={12}>
-                  {o.time || 'Uten tid'}
-                </T>
-              </View>
-              <Icon name={l.icon} size={15} color={fg} />
-              <T b c={fg} size={13}>
-                {l.name}
-              </T>
-              {o.flag && <Icon name="flag" size={14} color={fg} />}
-              {o.alert && !o.done && <Icon name="bell" color={fg} size={13} />}
-              {o.repeat && <Icon name="repeat" color={fg} size={13} />}
-            </View>
-            <Text
-              style={{
-                fontFamily: 'Sora_600SemiBold',
-                fontSize: 20,
-                letterSpacing: -0.6,
-                color: fg,
-                textDecorationLine: o.done ? 'line-through' : 'none',
-              }}
-            >
-              {o.title}
-            </Text>
-            {!!o.steps?.length && (
-              <T c={fg} size={12}>
-                {o.steps.filter((x) => x.done).length} av {o.steps.length} deloppgaver
+          <Icon name={icon} size={20} color={o.farge ?? ink} />
+          <View style={{ flex: 1 }}>
+            <T b size={15} c={o.farge}>
+              {navn}
+            </T>
+            {!!o.under && (
+              <T size={12} c={dim}>
+                {o.under}
               </T>
             )}
-          </Btn>
-          <Btn
-            tactile={false}
-            label={(o.done ? 'Åpne igjen ' : 'Fullfør ') + o.title}
-            go={() => fullfor(o)}
-            style={{ ...center, width: 48, height: 48, alignSelf: 'flex-end' }}
-          >
-            <View
-              style={{ ...center, width: 40, height: 40, borderRadius: 20, borderWidth: 1.8, borderColor: fg, backgroundColor: o.done ? dim : 'transparent' }}
-            >
-              {o.done && (
-                <Animated.View entering={reduced ? undefined : ZoomIn.springify().damping(12)}>
-                  <Icon name="check" size={20} color={panel} />
-                </Animated.View>
-              )}
-            </View>
-          </Btn>
-        </Animated.View>
-      )
-    }
-    const heading =
-      tab === 0
-        ? day === today
-          ? 'I dag'
-          : days[(asDate(day).getDay() + 6) % 7]
-        : tab === 1
-        ? 'Kalender'
-        : tab === 2
-        ? active?.name ?? 'Lister'
-        : 'Søk'
-    const appointments = calendar
-      .events(day)
-      .filter((e) => !linked.has(e.id))
-      .sort((a, b) => a.start.localeCompare(b.start))
-    return (
-      <View style={[{ flex: 1, width: '100%', maxWidth: 600, alignSelf: 'center', backgroundColor: bg }, web && ({ height: '100vh' } as object)]}>
-        <ScrollView
-          key={tab + filter}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 130 + safe.bottom }}
-        >
-          <View
-            style={{
-              marginHorizontal: -20,
-              paddingHorizontal: 22,
-              // Nettutgaven har fanelinjen øverst, over innholdet.
-              paddingTop: Math.max(14, safe.top + 6) + (web ? 58 : 0),
-              paddingBottom: 22,
-              minHeight: tab === 0 ? 150 + safe.top : 120,
-              gap: 16,
-            }}
-          >
-            <View style={spread}>
-              {active ? (
-                action('Tilbake', () => select(''), 'back')
-              ) : (
-                <View style={{ ...row, gap: 6 }}>
-                  <Image
-                    source={require('./assets/icon.png')}
-                    style={{ width: 24, height: 24, borderRadius: 6 }}
-                  />
-                  <T b size={16}>
-                    Huske
-                  </T>
-                </View>
-              )}
-              <View style={{ ...row, gap: 4 }}>
-                {tab < 2 ? (
-                  <View style={{ ...row, gap: 5 }}>
-                    {action('Forrige', () => (tab ? changeMonth(-1) : pick(shift(day, -7))), 'back')}
-                    {action('Neste', () => (tab ? changeMonth(1) : pick(shift(day, 7))), 'next')}
-                  </View>
-                ) : tab === 2 && !active ? (
-                  action('Ny liste', () => add(true), 'plus')
-                ) : null}
-                {action('Innstillinger', () => visInnst(true), 'gear')}
-                {avatar}
-              </View>
-            </View>
-            <View style={{ gap: 6, marginTop: 'auto' }}>
-              {tab === 0 && (
-                <T mono c={tone} size={13}>
-                  {stamp(day).toUpperCase()}
-                </T>
-              )}
-              <View style={spread}>
-                <View style={{ flex: 1 }}>
-                  <T b size={36}>
-                    {heading}
-                  </T>
-                </View>
-                {tab < 2 && day !== today && chip('I dag', () => pick(today))}
-              </View>
-              {tab === 0 && (
-                <T size={13} c={dim}>
-                  {count(day)} igjen · {done} fullført
-                </T>
-              )}
-            </View>
           </View>
-          {tab === 1 && (
-            <View style={{ paddingBottom: 18 }}>
-              <T b size={20}>
-                {months[asDate(day).getMonth()]} {day.slice(0, 4)}
+          {!!verdi && (
+            <T size={14} c={dim}>
+              {verdi}
+            </T>
+          )}
+          {o.hoyre ?? (
+            <View style={{ transform: [{ rotate: ute ? '90deg' : '0deg' }] }}>
+              <Icon name="next" size={16} color={dim} />
+            </View>
+          )}
+        </Btn>
+        {ute && !!o.barn && (
+          <Animated.View entering={inn(180)} style={{ paddingHorizontal: 18, paddingBottom: 16, gap: 10 }}>
+            {o.barn}
+          </Animated.View>
+        )}
+      </View>
+    )
+  }
+  function seksjon(navn: string) {
+    return (
+      <View style={{ paddingTop: 10, paddingHorizontal: 2 }}>
+        <T b size={13} c={dim}>
+          {navn}
+        </T>
+      </View>
+    )
+  }
+  function sirkel(o: Task, str = 44, fg = ink) {
+    return (
+      <Btn tactile={false} label={(o.done ? 'Åpne igjen ' : 'Fullfør ') + o.title} go={() => fullfor(o)} style={{ ...center, width: 48, height: 48 }}>
+        <View style={{ ...center, width: str, height: str, borderRadius: str / 2, borderWidth: 2, borderColor: fg, backgroundColor: o.done ? fg : 'transparent' }}>
+          {o.done && (
+            <Animated.View entering={reduced ? undefined : ZoomIn.springify().damping(12)}>
+              <Icon name="check" size={str * 0.5} color={panel} />
+            </Animated.View>
+          )}
+        </View>
+      </Btn>
+    )
+  }
+  // Ett stort kort per påminnelse, i listens farge. Fullførte kort blir rolige.
+  function line(o: Task) {
+    const l = listFor(o.list),
+      fg = o.done ? dim : onAcc
+    const under =
+      [
+        o.steps?.length ? o.steps.filter((x) => x.done).length + ' av ' + o.steps.length + ' deloppgaver' : '',
+        o.repeat ? 'Gjentas ' + gjentak[o.repeat].toLowerCase() : '',
+        o.day && o.day !== today ? naar(o.day) : '',
+        o.alert && !o.done ? 'varsel på' : '',
+      ]
+        .filter(Boolean)
+        .join(' · ') || 'Ingen varsel'
+    return (
+      <Animated.View
+        key={o.id}
+        entering={inn()}
+        layout={flyt}
+        style={{ borderRadius: 28, backgroundColor: o.done ? panel : l.color, padding: 18, marginBottom: 14, gap: 14 }}
+      >
+        <View style={spread}>
+          <View style={{ ...row, gap: 8, flex: 1 }}>
+            <View style={{ ...row, gap: 6, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: o.done ? t.svak : '#16180D1A' }}>
+              <Icon name="clock" size={13} color={fg} />
+              <T mono c={fg} size={12}>
+                {o.time || 'Uten tid'}
               </T>
             </View>
-          )}
-          {tab < 2 && dates(tab === 1)}
-          {tab === 1 && !web && (
-            <View style={{ marginTop: 10, gap: 12 }}>
-              <Btn
-                material
-                label="Skjold Kalender"
-                go={() => (calendar.origin ? showSettings(!settings) : openProfile(true))}
-                style={{
-                  ...spread,
-                  minHeight: 50,
-                  paddingHorizontal: 16,
-                  backgroundColor: panel,
-                  borderRadius: 25,
-                }}
-              >
-                <Icon name="calendar" color={tone} />
-                <View style={{ flex: 1 }}>
-                  <T b size={14}>
-                    Skjold Kalender
-                  </T>
-                </View>
-                <T c={tone} size={13}>
-                  {calendar.origin ? (settings ? 'Lukk' : 'Tilkoblet') : calendar.finding || calendar.busy ? 'Kobler til …' : 'Koble til'}
-                </T>
-              </Btn>
-              {settings && calendar.origin && (
-                <View style={{ gap: 12, padding: 15, borderRadius: 20, backgroundColor: panel }}>
-                  <>
-                    <T size={13}>{calendar.origin}</T>
-                    <T size={13} c={dim}>
-                      Synk gjelder private enkeltavtaler med klokkeslett som er lagret lokalt i
-                      Skjoldlab. Andre avtaler vises separat.
-                    </T>
-                    {bridge.owner ? (
-                      <View style={spread}>
-                        <T b>Automatisk toveissynk</T>
-                        <Switch
-                          accessibilityLabel="Automatisk toveissynk"
-                          trackColor={{ true: t.lys ? '#6B8F00' : '#9DB83A' }}
-                          value={bridge.enabled}
-                          onValueChange={toggleSync}
-                        />
-                      </View>
-                    ) : (
-                      <T c={tone} size={13}>
-                        Koble fra og logg inn igjen for å aktivere synk.
-                      </T>
-                    )}
-                    {bridge.enabled && (
-                      <T size={13} c={dim}>
-                        Synkroniserte oppgaver slettes begge steder. Varsler for importerte avtaler er av
-                        til du velger dem.
-                      </T>
-                    )}
-                    {bridge.enabled && !!bridge.background && (
-                      <T size={13} c={tone}>
-                        {bridge.background}
-                      </T>
-                    )}
-                    {!calendar.busy && (
-                      <View style={{ ...row, flexWrap: 'wrap' }}>
-                        {chip('Oppdater', () => {
-                          calendar.retry()
-                          bridge.retry()
-                        })}
-                        {chip('Koble fra', disconnectCalendar)}
-                      </View>
-                    )}
-                  </>
-                  {calendar.busy && <T>Kobler til …</T>}
-                  {!!calendar.status && (
-                    <T size={13} c={tone}>
-                      {calendar.status}
-                    </T>
-                  )}
-                </View>
-              )}
-            </View>
-          )}
-          {tab === 1 && bridge.enabled && (
-            <View style={{ gap: 6, marginTop: 8 }}>
-              <T size={13} c={bridge.pending ? tone : dim}>
-                {bridge.status || 'Klargjør synk …'}
-                {bridge.pending ? ' · ' + bridge.pending + ' venter' : ''}
-              </T>
-              {bridge.blocked && (
-                <T size={13} c={tone}>
-                  En sletting ble avvist. Kontroller avtalen i Kalender.
-                </T>
-              )}
-              {bridge.conflicts > 0 && (
-                <T size={13} c={tone}>
-                  Usynkroniserte kopier under Merket: {bridge.conflicts}
-                </T>
-              )}
-            </View>
-          )}
-          {tab < 2 && !!calendar.loadError && (
+            <T b c={fg} size={13}>
+              {l.name}
+            </T>
+            {o.flag && <Icon name="flag" size={14} color={fg} />}
+          </View>
+          <Btn label={'Åpne ' + o.title} go={() => open(o)} style={{ ...center, width: 44, height: 44, borderRadius: 22, backgroundColor: o.done ? t.svak : '#FFFFFFB3' }}>
+            <Icon name="arrow" size={17} color={o.done ? dim : onAcc} />
+          </Btn>
+        </View>
+        <View style={{ ...row, gap: 8, alignItems: 'flex-end' }}>
+          <Btn label={'Rediger ' + o.title} go={() => open(o)} hold={web ? undefined : () => meny(o)} style={{ flex: 1, gap: 4 }}>
+            <Text style={{ fontFamily: 'Sora_600SemiBold', fontSize: 24, lineHeight: 29, letterSpacing: -0.8, color: fg, textDecorationLine: o.done ? 'line-through' : 'none' }}>
+              {o.title}
+            </Text>
+            <T c={fg} size={13}>
+              {under}
+            </T>
+          </Btn>
+          {sirkel(o, 44, fg)}
+        </View>
+      </Animated.View>
+    )
+  }
+  function tomt(tekst: string, filter: string, icon = 'today') {
+    return (
+      <Animated.View entering={reduced ? undefined : FadeIn.duration(300)} style={{ ...center, paddingVertical: 44, gap: 14 }}>
+        <Icon name={icon} size={34} color={tone} />
+        <T c={dim}>{tekst}</T>
+        {pille('ny', 'Ny påminnelse', null, true, () => create(filter))}
+      </Animated.View>
+    )
+  }
+  function fold_(ferdige: Task[]) {
+    if (!valg.fullforte || !ferdige.length) return null
+    return (
+      <Animated.View layout={flyt}>
+        <Btn
+          label={(foldet ? 'Vis ' : 'Skjul ') + ferdige.length + ' fullførte'}
+          go={() => fold(!foldet)}
+          selected={!foldet}
+          style={{ ...spread, minHeight: 48, paddingHorizontal: 4 }}
+        >
+          <T b c={dim} size={14}>
+            Fullført ({ferdige.length})
+          </T>
+          <View style={{ transform: [{ rotate: foldet ? '0deg' : '180deg' }] }}>
+            <Icon name="down" size={18} color={dim} />
+          </View>
+        </Btn>
+        {!foldet && ferdige.map(line)}
+      </Animated.View>
+    )
+  }
+  function avtale(e: { id: string; title: string; start: string }, d: string) {
+    const time = onDay(e as never, d) ?? ''
+    return (
+      <Btn
+        key={e.id + e.start + d}
+        label={'Lag påminnelse fra ' + e.title}
+        go={() => {
+          const ny = { id: uid(), title: e.title, day: d, time: time.includes(':') ? time : '09:00', list: lists[0].id, note: '', done: false, flag: false, alert: false }
+          open({ ...ny, alert: when(ny).getTime() > Date.now() })
+        }}
+        style={{ ...row, gap: 14, padding: 16, borderRadius: 22, backgroundColor: colors[2], marginBottom: 10 }}
+      >
+        <Icon name="calendar" size={20} color={onAcc} />
+        <View style={{ flex: 1 }}>
+          <T b size={15} c={onAcc}>
+            {e.title}
+          </T>
+          <T size={12} c={onAcc}>
+            Fra Skjold Kalender{time ? ' · ' + time : ''}
+          </T>
+        </View>
+      </Btn>
+    )
+  }
+  const meldinger = (
+    <>
+      {notice !== '' && <T c={tone}>{notice}</T>}
+      {!draft && !adding && !confirm && error !== '' && <T c={colors[2]}>{error}</T>}
+    </>
+  )
+  const pluss = (str: number, filter: string) => (
+    <Btn label="Ny påminnelse" material={gold} go={() => create(filter)} style={{ ...center, width: str, height: str, borderRadius: str / 2, backgroundColor: gold }}>
+      <Icon name="plus" color={onAcc} size={str * 0.46} />
+    </Btn>
+  )
+
+  function iDag() {
+    const forfalt = tasks.filter((o) => !o.done && !!o.day && o.day < today)
+    const dagens = tasks.filter((o) => o.day === today)
+    const alle = [...forfalt, ...dagens.filter((o) => !o.done)].sort(sorter)
+    const valgt = utvalg === 'forfalt' ? forfalt.slice().sort(sorter) : lists.some((l) => l.id === utvalg) ? alle.filter((o) => o.list === utvalg) : alle
+    const moter = calendar.events(today).filter((e) => !linked.has(e.id)).sort((a, b) => a.start.localeCompare(b.start))
+    return (
+      <>
+        <View style={spread}>
+          {merke}
+          <View style={{ ...row, gap: 10 }}>
+            {action('Søk', () => byttFane(3), 'search')}
+            {action('Innstillinger', () => visInnst(true), 'gear')}
+          </View>
+        </View>
+        <View style={{ ...spread, alignItems: 'flex-end', marginTop: 14 }}>
+          <View style={{ flex: 1 }}>{tittel('Dagens\n', 'huskeliste')}</View>
+          {pluss(56, lists.some((l) => l.id === utvalg) ? utvalg : '')}
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16, marginTop: 16, flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
+          {pille('alle', 'Alle', alle.length, utvalg === 'alle' || (utvalg !== 'forfalt' && !lists.some((l) => l.id === utvalg)), () => velgUtvalg('alle'))}
+          {forfalt.length > 0 && pille('forfalt', 'Forfalt', forfalt.length, utvalg === 'forfalt', () => velgUtvalg('forfalt'))}
+          {lists.map((l) => pille(l.id, l.name, alle.filter((o) => o.list === l.id).length, utvalg === l.id, () => velgUtvalg(l.id)))}
+        </ScrollView>
+        <View style={{ marginTop: 16 }}>
+          {meldinger}
+          {!!calendar.loadError && (
             <T size={13} c={dim}>
               {calendar.loadError}
             </T>
           )}
-          {tab < 2 && appointments.length > 0 && (
-            <View style={{ marginTop: 18, gap: 8 }}>
-              <T b size={17}>
-                Avtaler
-              </T>
-              {appointments.map((e) => {
-                const time = onDay(e, day) ?? ''
-                return (
-                  <Btn
-                    key={e.id + e.start}
-                    label={'Lag påminnelse fra ' + e.title}
-                    go={() => {
-                      const t = {
-                        id: uid(),
-                        title: e.title,
-                        day,
-                        time: time.includes(':') ? time : '09:00',
-                        list: lists[0].id,
-                        note: '',
-                        done: false,
-                        flag: false,
-                        alert: false,
-                      }
-                      open({ ...t, alert: when(t).getTime() > Date.now() })
-                    }}
-                    style={{ ...row, padding: 15, borderRadius: 17, backgroundColor: panel }}
-                  >
-                    <T mono size={12} c={tone}>
-                      {time}
-                    </T>
-                    <View style={{ flex: 1 }}>
-                      <T b size={14}>
-                        {e.title}
-                      </T>
-                    </View>
-                    <Icon name="bell" color={tone} />
-                  </Btn>
-                )
-              })}
-            </View>
-          )}
-          {tab === 3 && (
-            <TextInput
-              accessibilityLabel="Søk"
-              placeholder="Søk i titler, notater og lister"
-              placeholderTextColor={dim}
-              value={query}
-              onChangeText={search}
-              style={field}
-            />
-          )}
-          {notice !== '' && <T c={tone}>{notice}</T>}
-          {!draft && !adding && !confirm && error !== '' && <T c={colors[2]}>{error}</T>}
-          {tab === 2 && !active ? (
-            <View style={{ gap: 12 }}>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
-                {filters.slice(0, 4).map((f) => (
-                  <Btn
-                    key={f.id}
-                    label={f.name}
-                    go={() => select(f.id)}
-                    style={{
-                      width: '48.5%',
-                      backgroundColor: f.color,
-                      borderRadius: 22,
-                      padding: 17,
-                      gap: 18,
-                      marginBottom: 11,
-                    }}
-                  >
-                    <View style={spread}>
-                      <Icon name={f.icon} color={onAcc} size={25} />
-                      <T c={onAcc} b size={26}>
-                        {tasks.filter(f.match).length}
-                      </T>
-                    </View>
-                    <T b size={16} c={onAcc}>
-                      {f.name}
-                    </T>
-                  </Btn>
-                ))}
-              </View>
-              <View style={spread}>
-                <T b size={21}>
-                  Mine lister
-                </T>
-                {chip('Ny liste', () => add(true))}
-              </View>
-              {lists.map((l) => (
-                <Btn
-                  key={l.id}
-                  label={l.name}
-                  go={() => select(l.id)}
-                  style={{ ...row, padding: 15, borderRadius: 20, backgroundColor: panel }}
-                >
-                  <View style={{ ...center, width: 38, height: 38, borderRadius: 19, backgroundColor: l.color }}>
-                    <Icon name={l.icon} size={19} color={onAcc} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <T b>{l.name}</T>
-                    {l.shared && <T c={dim} size={12}>Delt liste</T>}
-                  </View>
-                  <T mono c={dim}>
-                    {tasks.filter((t) => !t.done && t.list === l.id).length}
-                  </T>
-                  <Icon name="next" size={17} color={dim} />
-                </Btn>
-              ))}
-              {tasks.some((t) => t.example) && chip('Fjern eksempeloppgaver', () => ask('demo'))}
-              <T size={12} c={dim}>
-                {cloud.status}
-              </T>
-            </View>
-          ) : (
-            <>
-              <View style={{ ...spread, marginTop: 22, marginBottom: 15 }}>
-                <T b size={19}>
-                  {tab === 0 ? 'Dagsplan' : tab === 1 ? stamp(day) : 'Påminnelser'}
-                </T>
-                <T mono c={dim} size={13}>
-                  {shown.length} totalt
-                </T>
-              </View>
-              {aapne.map((t, i) => (
-                <React.Fragment key={t.id}>
-                  {tab > 1 && t.day !== aapne[i - 1]?.day && (
-                    <View style={{ paddingVertical: 12 }}>
-                      <T size={13} c={tone} mono>
-                        {stamp(t.day)} {t.day.slice(0, 4)}
-                      </T>
-                    </View>
-                  )}
-                  {line(t)}
-                </React.Fragment>
-              ))}
-              {valg.fullforte && ferdige.length > 0 && (
-                <Animated.View layout={reduced ? undefined : LinearTransition.duration(220)}>
-                  <Btn
-                    label={(foldet ? 'Vis ' : 'Skjul ') + ferdige.length + ' fullførte'}
-                    go={() => fold(!foldet)}
-                    selected={!foldet}
-                    style={{ ...spread, minHeight: 48, paddingHorizontal: 4 }}
-                  >
-                    <T b c={dim} size={14}>
-                      Fullført ({ferdige.length})
-                    </T>
-                    <View style={{ transform: [{ rotate: foldet ? '0deg' : '180deg' }] }}>
-                      <Icon name="down" size={18} color={dim} />
-                    </View>
-                  </Btn>
-                  {!foldet && ferdige.map(line)}
-                </Animated.View>
-              )}
-              {!shown.length && (
-                <Animated.View entering={reduced ? undefined : FadeIn.duration(300)} style={{ ...center, paddingVertical: 38, gap: 14 }}>
-                  <Icon name={tab === 3 ? 'search' : 'today'} size={34} color={tone} />
-                  <T c={dim}>{tab === 3 ? 'Ingen treff' : 'Ingen påminnelser her'}</T>
-                  {chip('Ny påminnelse', () => create(filter))}
-                </Animated.View>
-              )}
-            </>
-          )}
-        </ScrollView>
-        <View
-          style={{
-            position: 'absolute',
-            right: 20,
-            bottom: Platform.OS === 'ios' ? safe.bottom + 66 : 18,
-          }}
-        >
-          {' '}
-          <Btn
-            label="Ny påminnelse"
-            material={gold}
-            go={() => create(filter)}
-            style={{ ...center, width: 61, height: 61, borderRadius: 32, backgroundColor: gold }}
-          >
-            <Icon name="plus" color={onAcc} size={30} />
-          </Btn>
+          {valgt.map(line)}
+          {utvalg === 'alle' && moter.map((e) => avtale(e, today))}
+          {!valgt.length && tomt(utvalg === 'forfalt' ? 'Ingenting er forfalt' : 'Ingenting igjen i dag', '')}
+          {fold_(dagens.filter((o) => o.done))}
         </View>
-      </View>
+      </>
     )
   }
+
+  function listene() {
+    const active = filters.find((f) => f.id === selectedFilter)
+    if (active) {
+      const alle = tasks.filter(active.match).sort(sorter)
+      const erListe = lists.some((l) => l.id === active.id)
+      const aapne_ = erListe ? alle.filter((o) => !o.done) : alle
+      return (
+        <>
+          <View style={spread}>
+            {action('Tilbake', () => select(''), 'back')}
+            {action('Søk', () => byttFane(3), 'search')}
+          </View>
+          <View style={{ marginTop: 14, marginBottom: 16 }}>{tittel('', active.name)}</View>
+          {meldinger}
+          {aapne_.map((o, i) => (
+            <React.Fragment key={o.id}>
+              {o.day !== aapne_[i - 1]?.day && (
+                <View style={{ paddingVertical: 10 }}>
+                  <T size={13} c={tone} mono>
+                    {naar(o.day)}
+                  </T>
+                </View>
+              )}
+              {line(o)}
+            </React.Fragment>
+          ))}
+          {!aapne_.length && tomt('Ingen påminnelser her', active.id)}
+          {erListe && fold_(alle.filter((o) => o.done))}
+        </>
+      )
+    }
+    const fliser = [
+      { id: 'today', navn: 'I dag', icon: 'sun', n: tasks.filter((o) => o.day === today && !o.done).length, bak: sterk, fg: lysPaaSterk, go: () => byttFane(0) },
+      { id: 'plan', navn: 'Planlagt', icon: 'calendar', n: tasks.filter((o) => !o.done && o.day > today).length, bak: colors[2], fg: onAcc, go: () => byttFane(2) },
+      { id: 'all', navn: 'Alle', icon: 'inbox', n: tasks.filter((o) => !o.done).length, bak: panel, fg: ink, go: () => select('all') },
+      { id: 'flag', navn: 'Flagget', icon: 'flag', n: tasks.filter((o) => o.flag && !o.done).length, bak: panel, fg: ink, go: () => select('flag') },
+    ]
+    return (
+      <>
+        <View style={spread}>
+          {merke}
+          {action('Søk', () => byttFane(3), 'search')}
+        </View>
+        <View style={{ marginTop: 14, marginBottom: 16 }}>{tittel('Dine ', 'lister')}</View>
+        {meldinger}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+          {fliser.map((f) => (
+            <Btn key={f.id} label={f.navn + ', ' + f.n} go={f.go} style={{ width: '48.6%', backgroundColor: f.bak, borderRadius: 24, padding: 16, gap: 22, marginBottom: 10 }}>
+              <View style={spread}>
+                <Icon name={f.icon} color={f.fg} size={22} />
+                <T c={f.fg} b size={26}>
+                  {f.n}
+                </T>
+              </View>
+              <T b size={15} c={f.fg}>
+                {f.navn}
+              </T>
+            </Btn>
+          ))}
+        </View>
+        <View style={{ ...spread, marginTop: 12, marginBottom: 14 }}>
+          <T b size={19}>
+            Mine lister
+          </T>
+          <Btn label="Ny liste" go={() => add(true)} style={{ ...row, gap: 6, height: 44, borderRadius: 22, paddingHorizontal: 16, backgroundColor: t.merke }}>
+            <Icon name="plus" size={16} color={tone} />
+            <T b size={13} c={tone}>
+              Ny liste
+            </T>
+          </Btn>
+        </View>
+        {lists.map((l) => {
+          const i = tasks.filter((o) => o.list === l.id)
+          const f = i.filter((o) => o.done).length
+          return (
+            <Btn key={l.id} label={l.name} go={() => select(l.id)} style={{ ...row, gap: 14, padding: 14, borderRadius: 22, backgroundColor: panel, marginBottom: 10 }}>
+              <Svg width={34} height={34} viewBox="0 0 34 34">
+                <Circle cx={17} cy={17} r={13.5} fill="none" stroke={t.linje} strokeWidth={5} />
+                {f > 0 && (
+                  <Circle cx={17} cy={17} r={13.5} fill="none" stroke={l.color} strokeWidth={5} strokeLinecap="round" strokeDasharray={[(84.8 * f) / i.length, 84.8]} transform="rotate(-90 17 17)" />
+                )}
+              </Svg>
+              <View style={{ flex: 1 }}>
+                <T b>{l.name}</T>
+                <View style={{ ...row, gap: 8 }}>
+                  <T c={dim} size={12}>
+                    {f} av {i.length} fullført
+                  </T>
+                  {l.shared && <Icon name="people" size={13} color={dim} />}
+                  {l.shared && (
+                    <T c={dim} size={12}>
+                      Delt
+                    </T>
+                  )}
+                </View>
+              </View>
+              <Icon name="next" size={17} color={dim} />
+            </Btn>
+          )
+        })}
+        {seksjon('Mer')}
+        <View style={{ ...kort, marginTop: 10 }}>
+          {rad('ferdig', 'check', 'Fullført', String(tasks.filter((o) => o.done).length), { forste: true, go: () => select('done') })}
+          {rad('vaner', 'repeat', 'Vaner', String((data.habits ?? []).length), { go: () => visVaner(true) })}
+          {tasks.some((o) => o.example) && rad('eks', 'trash', 'Fjern eksempeloppgaver', '', { go: () => ask('demo') })}
+        </View>
+      </>
+    )
+  }
+
+  function planlagt() {
+    const dager = Array.from({ length: omfang === 'uke' ? 7 : 31 }, (_, i) => shift(today, i))
+    const grupper = dager
+      .map((d) => ({
+        d,
+        opp: omfang === 'kal' ? [] : tasks.filter((o) => o.day === d && !o.done).sort(order),
+        mot: calendar.events(d).filter((e) => !linked.has(e.id)).sort((a, b) => a.start.localeCompare(b.start)),
+      }))
+      .filter((g) => g.opp.length || g.mot.length)
+    return (
+      <>
+        <View style={spread}>
+          {merke}
+          {!web && action('Skjold Kalender', () => openProfile(true), 'calendar')}
+        </View>
+        <View style={{ marginTop: 14 }}>{tittel('Det som ', 'kommer')}</View>
+        <View style={{ ...row, gap: 8, marginTop: 16, marginBottom: 16 }}>
+          {pille('uke', 'Uke', null, omfang === 'uke', () => velgOmfang('uke'))}
+          {pille('maned', 'Måned', null, omfang === 'maned', () => velgOmfang('maned'))}
+          {pille('kal', 'Fra Kalender', null, omfang === 'kal', () => velgOmfang('kal'))}
+        </View>
+        {meldinger}
+        {bridge.enabled && (
+          <T size={13} c={bridge.pending ? tone : dim}>
+            {bridge.status || 'Klargjør synk …'}
+            {bridge.pending ? ' · ' + bridge.pending + ' venter' : ''}
+          </T>
+        )}
+        {grupper.map((g) => (
+          <Animated.View key={g.d} entering={inn()} layout={flyt} style={{ flexDirection: 'row', gap: 12, marginBottom: 6 }}>
+            <View style={{ width: 52, paddingTop: 12 }}>
+              <T size={12} c={dim}>
+                {g.d === today ? 'i dag' : ukedag(g.d).slice(0, 3).toLowerCase()}
+              </T>
+              <T size={24}>{asDate(g.d).getDate()}</T>
+            </View>
+            <View style={{ flex: 1 }}>
+              {g.opp.length > 0 && (
+                <View style={{ ...kort, marginBottom: 10, paddingVertical: 4 }}>
+                  {g.opp.map((o) => (
+                    <View key={o.id} style={{ ...row, gap: 4, paddingLeft: 6, paddingRight: 14 }}>
+                      {sirkel(o, 28)}
+                      <Btn label={'Rediger ' + o.title} go={() => open(o)} hold={web ? undefined : () => meny(o)} style={{ ...row, flex: 1, minHeight: 48 }}>
+                        <View style={{ flex: 1 }}>
+                          <T b size={15}>
+                            {o.title}
+                          </T>
+                        </View>
+                        <T mono size={12} c={dim}>
+                          {o.time || 'hele dagen'}
+                        </T>
+                      </Btn>
+                    </View>
+                  ))}
+                </View>
+              )}
+              {g.mot.map((e) => avtale(e, g.d))}
+            </View>
+          </Animated.View>
+        ))}
+        {!grupper.length &&
+          (omfang === 'kal' && !calendar.origin && !web ? (
+            <View style={{ ...center, paddingVertical: 44, gap: 14 }}>
+              <Icon name="calendar" size={34} color={tone} />
+              <T c={dim}>Skjold Kalender er ikke koblet til</T>
+              {pille('kobl', calendar.finding || calendar.busy ? 'Kobler til …' : 'Koble til', null, true, () => openProfile(true))}
+            </View>
+          ) : (
+            tomt(omfang === 'kal' ? 'Ingen avtaler i perioden' : 'Ingenting planlagt', '', 'calendar')
+          ))}
+      </>
+    )
+  }
+
+  function sok() {
+    const q = query.toLowerCase().trim()
+    const treff = q ? tasks.filter((o) => [o.title, o.note, listFor(o.list).name].join(' ').toLowerCase().includes(q)).sort(order) : []
+    return (
+      <>
+        <View style={spread}>{merke}</View>
+        <View style={{ marginTop: 14, marginBottom: 16 }}>{tittel('', 'Søk')}</View>
+        <View style={{ ...row, gap: 12, backgroundColor: panel, borderRadius: 22, paddingHorizontal: 16, marginBottom: 16 }}>
+          <Icon name="search" size={19} color={dim} />
+          <TextInput
+            accessibilityLabel="Søk"
+            placeholder="Søk i titler, notater og lister"
+            placeholderTextColor={dim}
+            value={query}
+            onChangeText={search}
+            style={{ flex: 1, minHeight: 52, color: ink, fontFamily: 'Sora_400Regular', fontSize: 16 }}
+          />
+        </View>
+        {meldinger}
+        {treff.map(line)}
+        {!!q && !treff.length && (
+          <View style={{ ...center, paddingVertical: 44, gap: 14 }}>
+            <Icon name="search" size={34} color={tone} />
+            <T c={dim}>Ingen treff</T>
+          </View>
+        )}
+      </>
+    )
+  }
+
+  const faner = [
+    { navn: 'I dag', icon: 'home' },
+    { navn: 'Lister', icon: 'lists' },
+    { navn: 'Planlagt', icon: 'calendar' },
+    { navn: 'Søk', icon: 'search' },
+  ]
+  const nede = Math.max(safe.bottom, 14) + 4
   return (
     <>
-      <StatusBar barStyle={t.lys ? "dark-content" : "light-content"} />
-      <Pages.Provider value={page}>
-        <NativeTabs
-          screenListeners={{ tabPress: () => feedback() }}
-          tintColor={tone}
-          backgroundColor={Platform.OS === 'ios' ? undefined : panel}
-          indicatorColor={t.merke}
-          labelVisibilityMode="labeled"
+      <StatusBar barStyle={t.lys ? 'dark-content' : 'light-content'} />
+      <View style={[{ flex: 1, width: '100%', maxWidth: 600, alignSelf: 'center', backgroundColor: bg }, web && ({ height: '100vh' } as object)]}>
+        <ScrollView
+          key={fane + selectedFilter}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: Math.max(14, safe.top + 6), paddingBottom: nede + 96 }}
         >
-          <NativeTabs.Trigger name="index" disableAutomaticContentInsets>
-            <NativeTabs.Trigger.Icon sf="sun.max" drawable="huske_index" />
-            <NativeTabs.Trigger.Label>I dag</NativeTabs.Trigger.Label>
-          </NativeTabs.Trigger>
-          <NativeTabs.Trigger name="kalender" disableAutomaticContentInsets>
-            <NativeTabs.Trigger.Icon sf="calendar" drawable="huske_kalender" />
-            <NativeTabs.Trigger.Label>Kalender</NativeTabs.Trigger.Label>
-          </NativeTabs.Trigger>
-          <NativeTabs.Trigger name="vaner" disableAutomaticContentInsets>
-            <NativeTabs.Trigger.Icon sf="repeat" drawable="huske_vaner" />
-            <NativeTabs.Trigger.Label>Vaner</NativeTabs.Trigger.Label>
-          </NativeTabs.Trigger>
-          <NativeTabs.Trigger name="lister" disableAutomaticContentInsets>
-            <NativeTabs.Trigger.Icon sf="checklist" drawable="huske_lister" />
-            <NativeTabs.Trigger.Label>Lister</NativeTabs.Trigger.Label>
-          </NativeTabs.Trigger>
-          <NativeTabs.Trigger name="sok" disableAutomaticContentInsets>
-            <NativeTabs.Trigger.Icon sf="magnifyingglass" drawable="huske_sok" />
-            <NativeTabs.Trigger.Label>Søk</NativeTabs.Trigger.Label>
-          </NativeTabs.Trigger>
-        </NativeTabs>
-      </Pages.Provider>
+          <Animated.View entering={reduced ? undefined : FadeIn.duration(220)}>
+            {fane === 0 ? iDag() : fane === 1 ? listene() : fane === 2 ? planlagt() : sok()}
+          </Animated.View>
+        </ScrollView>
+        <View style={{ ...row, gap: 10, position: 'absolute', left: 16, right: 16, bottom: nede }}>
+          <View accessibilityRole="tablist" style={{ ...row, gap: 0, flex: 1, height: 60, borderRadius: 30, padding: 6, justifyContent: 'space-between', backgroundColor: t.lys ? '#16180D' : '#2A2D22' }}>
+            {faner.map((f, i) => {
+              const on = fane === i
+              return (
+                <Animated.View key={f.navn} layout={flyt} style={on ? undefined : { flex: 1 }}>
+                  <Btn
+                    label={f.navn}
+                    selected={on}
+                    go={() => byttFane(i)}
+                    style={{ ...row, ...center, gap: 8, height: 48, borderRadius: 24, paddingHorizontal: on ? 18 : 0, backgroundColor: on ? gold : 'transparent' }}
+                  >
+                    <Icon name={f.icon} size={19} color={on ? onAcc : '#C9CDBB'} />
+                    {on && (
+                      <T b size={14} c={onAcc}>
+                        {f.navn}
+                      </T>
+                    )}
+                  </Btn>
+                </Animated.View>
+              )
+            })}
+          </View>
+          {fane !== 0 && pluss(60, fane === 1 ? selectedFilter : '')}
+        </View>
+      </View>
 
       <Modal
         visible={accountOpen}
@@ -1277,264 +1250,308 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
       <Modal
         visible={!!draft || adding || !!confirm}
         animationType={reduced ? 'none' : 'slide'}
-        transparent={!glass}
-        presentationStyle={glass ? 'pageSheet' : 'overFullScreen'}
-        allowSwipeDismissal={glass}
+        presentationStyle="fullScreen"
+        statusBarTranslucent
+        navigationBarTranslucent
         onRequestClose={close}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={{
-            flex: 1,
-            backgroundColor: glass ? panel : t.slor,
-            justifyContent: 'flex-end',
-            paddingTop: glass ? 12 : safe.top + 16,
-          }}
-        >
-          <View
-            style={{
-              maxHeight: '100%',
-              ...(glass ? { flex: 1 } : {}),
-              backgroundColor: panel,
-              borderTopLeftRadius: 30,
-              borderTopRightRadius: 30,
-              width: '100%',
-              maxWidth: 600,
-              alignSelf: 'center',
-            }}
-          >
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: bg }}>
+          <View style={{ flex: 1, width: '100%', maxWidth: 600, alignSelf: 'center' }}>
             <ScrollView
               keyboardShouldPersistTaps="handled"
-              contentContainerStyle={{ padding: 22, gap: 16, paddingBottom: Math.max(safe.bottom, 25) }}
+              contentContainerStyle={{ paddingHorizontal: 16, paddingTop: Math.max(14, safe.top + 6), paddingBottom: Math.max(safe.bottom, 20) + 12, gap: 12 }}
             >
-              <View style={spread}>
-                <View style={{ flex: 1 }}>
-                  <T b size={21}>
-                    {confirm
-                      ? 'Bekreft sletting'
-                      : adding
-                      ? 'Ny liste'
-                      : exists
-                      ? 'Rediger påminnelse'
-                      : 'Ny påminnelse'}
-                  </T>
-                </View>
-                {action('Lukk', close, 'close')}
-              </View>
               {confirm ? (
                 <>
-                  <T>
-                    {confirm === 'demo'
-                      ? 'Fjerne alle urørte eksempeloppgaver?'
-                      : 'Slette «' +
-                        draft?.title +
-                        '»?' +
-                        (data.mirror && draft && !draft.example && !draft.id.startsWith('kal-') ? ' Oppgaven slettes også fra Huske på andre enheter.' : '') +
-                        (draft?.link && !draft.link.conflict
-                          ? ' Avtalen slettes også i Skjold Kalender ved neste synk.'
-                          : '')}
-                  </T>
-                  {chip(
-                    'Slett',
-                    () =>
-                      commit(
-                        confirm === 'demo'
-                          ? { ...data, tasks: data.tasks.filter((t) => !t.example) }
-                          : removeTask(data, draft!.id)
-                      ),
-                    true,
-                    colors[2]
-                  )}
-                  {chip('Avbryt', () => ask(''))}
+                  <View style={spread}>
+                    {action('Tilbake', () => (draft && confirm === 'one' ? ask('') : close()), 'back')}
+                  </View>
+                  {tittel('', 'Bekreft sletting')}
+                  <View style={{ ...kort, padding: 18 }}>
+                    <T>
+                      {confirm === 'demo'
+                        ? 'Fjerne alle urørte eksempeloppgaver?'
+                        : 'Slette «' +
+                          draft?.title +
+                          '»?' +
+                          (data.mirror && draft && !draft.example && !draft.id.startsWith('kal-') ? ' Oppgaven slettes også fra Huske på andre enheter.' : '') +
+                          (draft?.link && !draft.link.conflict ? ' Avtalen slettes også i Skjold Kalender ved neste synk.' : '')}
+                    </T>
+                  </View>
+                  <Btn
+                    label="Slett"
+                    go={() => commit(confirm === 'demo' ? { ...data, tasks: data.tasks.filter((o) => !o.example) } : removeTask(data, draft!.id))}
+                    style={{ ...row, ...center, height: 56, borderRadius: 28, backgroundColor: colors[2] }}
+                  >
+                    <Icon name="trash" size={18} color={onAcc} />
+                    <T b c={onAcc}>
+                      Slett
+                    </T>
+                  </Btn>
+                  {pille('avbryt', 'Avbryt', null, false, () => (draft && confirm === 'one' ? ask('') : close()))}
                 </>
               ) : adding ? (
                 <>
-                  <TextInput
-                    autoFocus
-                    accessibilityLabel="Listenavn"
-                    placeholder="Navn på liste"
-                    placeholderTextColor={dim}
-                    style={field}
-                    value={name}
-                    onChangeText={rename}
-                  />
-                  <View style={{ ...row, flexWrap: 'wrap' }}>
-                    {colors.map((c, i) => (
-                      <Btn
-                        key={c}
-                        label={['Lilla', 'Grønn', 'Korall', 'Blå', 'Gull', 'Rosa'][i]}
-                        go={() => tint(i)}
-                        style={{ ...circle, backgroundColor: c }}
-                      >
-                        {color === i && <Icon name="check" color={onAcc} />}
-                      </Btn>
-                    ))}
+                  <View style={spread}>
+                    {action('Lukk', close, 'close')}
+                    <T b>Ny liste</T>
+                    <View style={{ width: 44 }} />
                   </View>
-                  {chip(
-                    'Opprett liste',
-                    () => {
-                      if (
-                        !name.trim() || name.trim().length > 40 ||
-                        lists.some((l) => l.name.toLowerCase() === name.trim().toLowerCase())
-                      )
+                  <View style={{ ...kort, padding: 18, gap: 16 }}>
+                    <TextInput
+                      autoFocus
+                      accessibilityLabel="Listenavn"
+                      placeholder="Navn på liste"
+                      placeholderTextColor={dim}
+                      style={{ color: ink, fontFamily: 'Sora_600SemiBold', fontSize: 24, letterSpacing: -0.6 }}
+                      value={name}
+                      onChangeText={rename}
+                    />
+                    <View style={{ ...row, flexWrap: 'wrap' }}>
+                      {colors.map((c, i) => (
+                        <Btn key={c} label={['Lilla', 'Grønn', 'Korall', 'Blå', 'Gull', 'Rosa'][i]} go={() => tint(i)} selected={color === i} style={{ ...center, width: 44, height: 44, borderRadius: 22, backgroundColor: c }}>
+                          {color === i && <Icon name="check" color={onAcc} />}
+                        </Btn>
+                      ))}
+                    </View>
+                  </View>
+                  <Btn
+                    label="Opprett liste"
+                    go={() => {
+                      if (!name.trim() || name.trim().length > 40 || lists.some((l) => l.name.toLowerCase() === name.trim().toLowerCase()))
                         return warn('Velg et unikt listenavn på maks 40 tegn.')
-                      commit({
-                        ...data,
-                        lists: [
-                          ...lists,
-                          { id: uid(), name: name.trim(), color: colors[color], icon: 'lists' },
-                        ],
-                      })
+                      commit({ ...data, lists: [...lists, { id: uid(), name: name.trim(), color: colors[color], icon: 'lists' }] })
                       rename('')
-                    },
-                    true
-                  )}
+                    }}
+                    style={{ ...center, height: 60, borderRadius: 30, backgroundColor: sterk }}
+                  >
+                    <T b size={16} c={lysPaaSterk}>
+                      Opprett liste
+                    </T>
+                  </Btn>
                 </>
               ) : (
                 draft && (
                   <>
-                    <TextInput
-                      style={field}
-                      accessibilityLabel="Tittel"
-                      autoFocus={!exists}
-                      placeholder="Hva vil du huske?"
-                      placeholderTextColor={dim}
-                      value={draft.title}
-                      onChangeText={(title) => edit({ ...draft, title })}
-                    />
-                    <TextInput
-                      style={field}
-                      accessibilityLabel="Notat"
-                      multiline
-                      placeholder="Legg til et notat"
-                      placeholderTextColor={dim}
-                      value={draft.note}
-                      onChangeText={(note) => edit({ ...draft, note })}
-                    />
-                    <View style={{ ...row, flexWrap: 'wrap' }}>
-                      {[0, 1, 7].map((n, i) =>
-                        chip(
-                          ['I dag', 'I morgen', 'Om en uke'][i],
-                          () => edit({ ...draft, day: shift(today, n) }),
-                          draft.day === shift(today, n)
-                        )
-                      )}
-                    </View>
-                    <View style={row}>
-                      <View style={{ flex: 1.6, gap: 7 }}>
-                        <T size={12} c={dim}>
-                          Dato (åååå-mm-dd)
-                        </T>
-                        <TextInput
-                          style={field}
-                          accessibilityLabel="Dato"
-                          value={draft.day}
-                          onChangeText={(day) => edit({ ...draft, day })}
-                        />
+                    {exists ? (
+                      <View style={spread}>
+                        <View style={{ ...row, gap: 12, flex: 1 }}>
+                          {action('Tilbake', close, 'back')}
+                          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: listFor(draft.list).color }} />
+                          <T b size={14} c={dim}>
+                            {listFor(draft.list).name}
+                          </T>
+                        </View>
+                        <View style={{ ...row, gap: 10 }}>
+                          <Btn label={draft.flag ? 'Fjern flagg' : 'Flagg'} selected={draft.flag} go={() => edit({ ...draft, flag: !draft.flag })} style={{ ...circle, backgroundColor: draft.flag ? gold : (circle.backgroundColor as string) }}>
+                            <Icon name="star" color={draft.flag ? onAcc : ink} />
+                          </Btn>
+                          {action('Flere valg', () => visMer(!mer), 'more')}
+                        </View>
                       </View>
-                      <View style={{ flex: 1, gap: 7 }}>
-                        <T size={12} c={dim}>
-                          Tid (tt:mm)
-                        </T>
-                        <TextInput
-                          style={field}
-                          accessibilityLabel="Tid"
-                          value={draft.time}
-                          onChangeText={(time) => edit({ ...draft, time })}
-                        />
+                    ) : (
+                      <View style={spread}>
+                        {action('Lukk', close, 'close')}
+                        <T b>Ny påminnelse</T>
+                        <Btn label="Lagre" material={gold} go={() => void submit(draft)} style={{ ...center, width: 44, height: 44, borderRadius: 22, backgroundColor: gold }}>
+                          <Icon name="check" color={onAcc} />
+                        </Btn>
                       </View>
-                    </View>
-                    <T b>Gjenta</T>
-                    <View style={{ ...row, flexWrap: 'wrap' }}>
-                      {chip('Aldri', () => edit({ ...draft, repeat: undefined }), !draft.repeat)}
-                      {(Object.keys(gjentak) as Repeat[]).map((r) =>
-                        chip(gjentak[r], () => edit({ ...draft, repeat: r }), draft.repeat === r)
-                      )}
-                    </View>
-                    <T b>
-                      Deloppgaver{draft.steps?.length ? ' · ' + draft.steps.filter((x) => x.done).length + ' av ' + draft.steps.length : ''}
-                    </T>
-                    {(draft.steps ?? []).map((x) => (
-                      <Animated.View key={x.id} entering={reduced ? undefined : FadeInDown.duration(200)} layout={reduced ? undefined : LinearTransition.duration(200)} style={{ ...row, gap: 4 }}>
-                        <Btn
-                          tactile={false}
-                          label={(x.done ? 'Åpne igjen ' : 'Fullfør ') + x.title}
-                          go={() => {
-                            feedback(x.done ? 'choice' : 'complete')
-                            edit({ ...draft, steps: draft.steps!.map((y) => (y.id === x.id ? { ...y, done: !y.done } : y)) })
-                          }}
-                          style={{ ...center, width: 44, height: 44 }}
-                        >
-                          <View style={{ ...center, width: 26, height: 26, borderRadius: 13, borderWidth: 1.6, borderColor: x.done ? gold : dim, backgroundColor: x.done ? gold : 'transparent' }}>
-                            {x.done && <Icon name="check" size={15} color={onAcc} />}
+                    )}
+                    {exists && mer && (
+                      <Animated.View entering={inn(180)} style={{ ...row, flexWrap: 'wrap', gap: 8 }}>
+                        {pille('u10', 'Utsett 10 min', null, false, () => {
+                          if (valid(draft)) void submit(postpone(draft, Date.now()))
+                          else warn('Kontroller dato og tid.')
+                        })}
+                        {pille('umorgen', 'Utsett til i morgen', null, false, () => void submit({ ...draft, day: shift(today, 1) }))}
+                        {!draft.link && !bridge.enabled && !!calendar.origin && pille('kal', 'Legg i Skjold Kalender', null, false, () => exportTask(draft))}
+                      </Animated.View>
+                    )}
+                    {exists ? (
+                      <View style={{ flexDirection: 'row', gap: 4, marginTop: 4 }}>
+                        <Btn tactile={false} label={draft.done ? 'Åpne igjen' : 'Fullfør'} go={() => { feedback(draft.done ? 'choice' : 'complete'); edit({ ...draft, done: !draft.done }) }} style={{ ...center, width: 44, height: 44 }}>
+                          <View style={{ ...center, width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: ink, backgroundColor: draft.done ? ink : 'transparent' }}>
+                            {draft.done && <Icon name="check" size={16} color={bg} />}
                           </View>
                         </Btn>
                         <View style={{ flex: 1 }}>
-                          <Text style={{ fontFamily: 'Sora_400Regular', fontSize: 15, color: x.done ? dim : ink, textDecorationLine: x.done ? 'line-through' : 'none' }}>
-                            {x.title}
-                          </Text>
+                          <TextInput
+                            accessibilityLabel="Tittel"
+                            multiline
+                            placeholder="Hva vil du huske?"
+                            placeholderTextColor={dim}
+                            value={draft.title}
+                            onChangeText={(title) => edit({ ...draft, title: title.replace(/\n/g, ' ') })}
+                            style={{ color: ink, fontFamily: 'Sora_600SemiBold', fontSize: 28, lineHeight: 34, letterSpacing: -0.9, paddingVertical: 4 }}
+                          />
+                          <TextInput
+                            accessibilityLabel="Notat"
+                            multiline
+                            placeholder="Legg til notat"
+                            placeholderTextColor={dim}
+                            value={draft.note}
+                            onChangeText={(note) => edit({ ...draft, note })}
+                            style={{ color: dim, fontFamily: 'Sora_400Regular', fontSize: 15, lineHeight: 22, paddingVertical: 4 }}
+                          />
                         </View>
-                        <Btn label={'Fjern ' + x.title} go={() => edit({ ...draft, steps: draft.steps!.filter((y) => y.id !== x.id) })} style={{ ...center, width: 44, height: 44 }}>
-                          <Icon name="close" size={16} color={dim} />
-                        </Btn>
-                      </Animated.View>
-                    ))}
-                    <TextInput
-                      style={field}
-                      accessibilityLabel="Ny deloppgave"
-                      placeholder="Ny deloppgave"
-                      placeholderTextColor={dim}
-                      returnKeyType="done"
-                      blurOnSubmit={false}
-                      value={steg}
-                      onChangeText={skrivSteg}
-                      onSubmitEditing={() => {
-                        const title = steg.trim().slice(0, 120)
-                        if (!title || (draft.steps?.length ?? 0) >= 30) return
-                        feedback('choice')
-                        edit({ ...draft, steps: [...(draft.steps ?? []), { id: uid(), title, done: false }] })
-                        skrivSteg('')
-                      }}
-                    />
-                    <T b>Liste</T>
-                    <View style={{ ...row, flexWrap: 'wrap' }}>
-                      {lists.map((l) =>
-                        chip(l.shared ? l.name + ' · Delt' : l.name, () => edit({ ...draft, list: l.id }), draft.list === l.id, l.color)
-                      )}
-                    </View>
-                    <View style={spread}>
-                      <T>Merk som viktig</T>
-                      <Switch
-                        accessibilityLabel="Merk som viktig"
-                        trackColor={{ true: t.lys ? '#6B8F00' : '#9DB83A' }}
-                        value={draft.flag}
-                        onValueChange={(flag) => edit({ ...draft, flag })}
-                      />
-                    </View>
-                    {web ? (
-                      <T c={dim} size={13}>
-                        Lokale varsler er tilgjengelige i mobilappen.
-                      </T>
+                      </View>
                     ) : (
-                      <View style={spread}>
-                        <T>Varsle på telefonen</T>
-                        <Switch
-                          accessibilityLabel="Varsle"
-                          trackColor={{ true: t.lys ? '#6B8F00' : '#9DB83A' }}
-                          value={draft.alert}
-                          onValueChange={(alert) => edit({ ...draft, alert })}
+                      <View style={{ ...kort, padding: 18, gap: 4 }}>
+                        <T b size={12} c={dim}>
+                          Hva vil du huske?
+                        </T>
+                        <TextInput
+                          accessibilityLabel="Tittel"
+                          autoFocus
+                          placeholder="Skriv her"
+                          placeholderTextColor={t.blek}
+                          value={draft.title}
+                          onChangeText={(title) => edit({ ...draft, title })}
+                          style={{ color: ink, fontFamily: 'Sora_600SemiBold', fontSize: 26, letterSpacing: -0.8, paddingVertical: 6 }}
+                        />
+                        <TextInput
+                          accessibilityLabel="Notat"
+                          multiline
+                          placeholder="Legg til notat"
+                          placeholderTextColor={dim}
+                          value={draft.note}
+                          onChangeText={(note) => edit({ ...draft, note })}
+                          style={{ color: ink, fontFamily: 'Sora_400Regular', fontSize: 15, paddingVertical: 4 }}
                         />
                       </View>
                     )}
+                    {error !== '' && <T c={colors[2]}>{error}</T>}
+                    {seksjon('Når')}
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16, flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
+                      {(
+                        [
+                          ['I dag', today],
+                          ['I morgen', shift(today, 1)],
+                          ['I helgen', helg],
+                          ['Om en uke', shift(today, 7)],
+                        ] as const
+                      ).map(([navn, d]) => (
+                        <Btn key={navn} label={navn} selected={draft.day === d} go={() => edit({ ...draft, day: d })} style={{ ...center, height: 44, borderRadius: 22, paddingHorizontal: 16, backgroundColor: draft.day === d ? gold : panel }}>
+                          <T b size={14} c={draft.day === d ? onAcc : ink}>
+                            {navn}
+                          </T>
+                        </Btn>
+                      ))}
+                    </ScrollView>
+                    <View style={kort}>
+                      {rad('dato', 'calendar', 'Dato', naar(draft.day), {
+                        forste: true,
+                        barn: (
+                          <>
+                            <TextInput style={field} accessibilityLabel="Dato" placeholder="åååå-mm-dd" placeholderTextColor={dim} value={draft.day} onChangeText={(day) => edit({ ...draft, day })} />
+                            <View style={row}>{chip('Uten dato', () => edit({ ...draft, day: '', time: '', alert: false, repeat: undefined }), !draft.day)}</View>
+                          </>
+                        ),
+                      })}
+                      {rad('tid', 'clock', 'Klokkeslett', draft.time || 'Hele dagen', {
+                        barn: (
+                          <>
+                            <TextInput style={field} accessibilityLabel="Tid" placeholder="tt:mm" placeholderTextColor={dim} value={draft.time} onChangeText={(time) => edit({ ...draft, time })} />
+                            <View style={{ ...row, flexWrap: 'wrap' }}>
+                              {['08:00', '12:00', '16:00', '20:00'].map((k) => chip(k, () => edit({ ...draft, time: k }), draft.time === k))}
+                            </View>
+                          </>
+                        ),
+                      })}
+                      {web
+                        ? rad('varsel', 'bell', 'Varsel', 'Bare i mobilappen', { go: () => {}, hoyre: <View /> })
+                        : rad('varsel', 'bell', 'Varsel', draft.alert ? 'På telefonen' : 'Av', {
+                            go: () => edit({ ...draft, alert: !draft.alert }),
+                            hoyre: bryter('Varsle på telefonen', draft.alert, (alert) => edit({ ...draft, alert })),
+                          })}
+                      {rad('gjenta', 'repeat', 'Gjenta', draft.repeat ? gjentak[draft.repeat] : 'Aldri', {
+                        barn: (
+                          <View style={{ ...row, flexWrap: 'wrap' }}>
+                            {chip('Aldri', () => edit({ ...draft, repeat: undefined }), !draft.repeat)}
+                            {(Object.keys(gjentak) as Repeat[]).map((r) => chip(gjentak[r], () => edit({ ...draft, repeat: r }), draft.repeat === r))}
+                          </View>
+                        ),
+                      })}
+                    </View>
+                    {seksjon('Deloppgaver' + (draft.steps?.length ? ' · ' + draft.steps.filter((x) => x.done).length + ' av ' + draft.steps.length : ''))}
+                    <View style={kort}>
+                      {(draft.steps ?? []).map((x, i) => (
+                        <Animated.View
+                          key={x.id}
+                          entering={inn(200)}
+                          layout={flyt}
+                          style={{ ...row, gap: 4, paddingHorizontal: 8, borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderTopColor: t.linje }}
+                        >
+                          <Btn
+                            tactile={false}
+                            label={(x.done ? 'Åpne igjen ' : 'Fullfør ') + x.title}
+                            go={() => {
+                              feedback(x.done ? 'choice' : 'complete')
+                              edit({ ...draft, steps: draft.steps!.map((y) => (y.id === x.id ? { ...y, done: !y.done } : y)) })
+                            }}
+                            style={{ ...center, width: 44, height: 48 }}
+                          >
+                            <View style={{ ...center, width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: x.done ? gold : ink, backgroundColor: x.done ? gold : 'transparent' }}>
+                              {x.done && <Icon name="check" size={15} color={onAcc} />}
+                            </View>
+                          </Btn>
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ fontFamily: 'Sora_600SemiBold', fontSize: 15, color: x.done ? dim : ink, textDecorationLine: x.done ? 'line-through' : 'none' }}>{x.title}</Text>
+                          </View>
+                          <Btn label={'Fjern ' + x.title} go={() => edit({ ...draft, steps: draft.steps!.filter((y) => y.id !== x.id) })} style={{ ...center, width: 44, height: 48 }}>
+                            <Icon name="close" size={15} color={dim} />
+                          </Btn>
+                        </Animated.View>
+                      ))}
+                      <View style={{ ...row, gap: 14, paddingHorizontal: 18, borderTopWidth: draft.steps?.length ? StyleSheet.hairlineWidth : 0, borderTopColor: t.linje }}>
+                        <Icon name="plus" size={18} color={tone} />
+                        <TextInput
+                          accessibilityLabel="Ny deloppgave"
+                          placeholder="Ny deloppgave"
+                          placeholderTextColor={tone}
+                          returnKeyType="done"
+                          blurOnSubmit={false}
+                          value={steg}
+                          onChangeText={skrivSteg}
+                          onSubmitEditing={() => {
+                            const title = steg.trim().slice(0, 120)
+                            if (!title || (draft.steps?.length ?? 0) >= 30) return
+                            feedback('choice')
+                            edit({ ...draft, steps: [...(draft.steps ?? []), { id: uid(), title, done: false }] })
+                            skrivSteg('')
+                          }}
+                          style={{ flex: 1, minHeight: 54, color: ink, fontFamily: 'Sora_600SemiBold', fontSize: 15 }}
+                        />
+                      </View>
+                    </View>
+                    {seksjon('Mer')}
+                    <View style={kort}>
+                      {rad('liste', 'lists', exists ? 'Flytt til liste' : 'Liste', listFor(draft.list).name, {
+                        forste: true,
+                        barn: <View style={{ ...row, flexWrap: 'wrap' }}>{lists.map((l) => chip(l.name, () => edit({ ...draft, list: l.id }), draft.list === l.id, l.color))}</View>,
+                      })}
+                      {rad('flagg', 'flag', 'Flagg', draft.flag ? 'På' : 'Av', {
+                        go: () => edit({ ...draft, flag: !draft.flag }),
+                        hoyre: bryter('Merk som viktig', draft.flag, (flag) => edit({ ...draft, flag })),
+                      })}
+                      {bridge.enabled &&
+                        bridge.owner &&
+                        (!exists || !draft.link || draft.link.conflict) &&
+                        rad('kalsynk', 'calendar', exists ? 'Opprett og synk ny avtale' : 'Synk med Skjold Kalender', '', {
+                          go: () => edit(draft.link && !draft.link.conflict ? { ...draft, link: undefined } : attach(draft, bridge.owner!, randomUUID())),
+                          hoyre: bryter('Synk med Skjold Kalender', !!draft.link && !draft.link.conflict, (on) =>
+                            edit(on ? attach(draft, bridge.owner!, randomUUID()) : { ...draft, link: undefined })
+                          ),
+                        })}
+                    </View>
                     {draft.link?.blocked ? (
                       <T c={tone} size={13}>
-                        Kalender beholdt denne avtalen. Kontroller tilleggsopplysninger eller endringer
-                        der.
+                        Kalender beholdt denne avtalen. Kontroller tilleggsopplysninger eller endringer der.
                       </T>
                     ) : draft.link?.conflict ? (
                       <T c={tone} size={13}>
-                        Lokal kopi etter endring i Kalender. Sammenlign før du velger å opprette en ny
-                        avtale.
+                        Lokal kopi etter endring i Kalender. Sammenlign før du velger å opprette en ny avtale.
                       </T>
                     ) : (
                       draft.link &&
@@ -1544,144 +1561,187 @@ function Planner({ demo, bytt }: {demo:boolean; bytt: (d:boolean)=>void}) {
                         </T>
                       )
                     )}
-                    {bridge.enabled &&
-                      bridge.owner &&
-                      (!exists || !draft.link || draft.link.conflict) && (
-                        <View style={spread}>
-                          <View style={{ flex: 1 }}>
-                            <T>{exists ? 'Opprett og synk ny avtale' : 'Synk med Skjold Kalender'}</T>
-                          </View>
-                          <Switch
-                            accessibilityLabel="Synk med Skjold Kalender"
-                            value={!!draft.link && !draft.link.conflict}
-                            onValueChange={(on) =>
-                              edit(
-                                on
-                                  ? attach(draft, bridge.owner!, randomUUID())
-                                  : { ...draft, link: undefined }
-                              )
-                            }
-                          />
-                        </View>
-                      )}
-                    {chip('Lagre', () => void submit(draft), true)}
-                    {exists &&
-                      !draft.link &&
-                      !bridge.enabled &&
-                      calendar.origin &&
-                      chip('Legg i Skjold Kalender', () => exportTask(draft))}
+                    <Btn label={exists ? 'Lagre endringer' : 'Lagre påminnelse'} go={() => void submit(draft)} style={{ ...center, height: 60, borderRadius: 30, backgroundColor: sterk, marginTop: 6 }}>
+                      <T b size={16} c={lysPaaSterk}>
+                        {exists ? 'Lagre endringer' : 'Lagre påminnelse'}
+                      </T>
+                    </Btn>
                     {exists && (
-                      <View style={{ ...row, flexWrap: 'wrap' }}>
-                        {chip('Utsett 10 min', () => {
-                          if (valid(draft)) void submit(postpone(draft, Date.now()))
-                          else warn('Kontroller dato og tid.')
-                        })}
-                        {chip('Slett', () => ask('one'))}
-                      </View>
+                      <Btn label="Slett påminnelse" go={() => ask('one')} style={{ ...row, ...center, height: 56, borderRadius: 28, backgroundColor: panel }}>
+                        <Icon name="trash" size={18} color={t.lys ? '#B3261E' : colors[2]} />
+                        <T b c={t.lys ? '#B3261E' : colors[2]}>
+                          Slett påminnelse
+                        </T>
+                      </Btn>
                     )}
                   </>
                 )
               )}
-              {error !== '' && <T c={colors[2]}>{error}</T>}
+              {(!!confirm || adding) && error !== '' && <T c={colors[2]}>{error}</T>}
             </ScrollView>
           </View>
         </KeyboardAvoidingView>
       </Modal>
 
-      <Modal visible={innst} transparent animationType={reduced ? 'none' : 'slide'} onRequestClose={() => visInnst(false)} statusBarTranslucent navigationBarTranslucent>
-        <View style={{ flex: 1, backgroundColor: t.slor, justifyContent: 'flex-end', paddingTop: safe.top + 16 }}>
-          <View style={{ maxHeight: '100%', backgroundColor: bg, borderTopLeftRadius: 30, borderTopRightRadius: 30, width: '100%', maxWidth: 600, alignSelf: 'center' }}>
-            <ScrollView contentContainerStyle={{ padding: 22, gap: 14, paddingBottom: Math.max(safe.bottom, 25) }}>
-              <View style={spread}>
-                <View style={{ flex: 1 }}>
-                  <T b size={26}>
-                    Innstillinger
+      <Modal visible={innst} animationType={reduced ? 'none' : 'slide'} presentationStyle="fullScreen" onRequestClose={() => visInnst(false)} statusBarTranslucent navigationBarTranslucent>
+        <View style={{ flex: 1, backgroundColor: bg }}>
+          <View style={{ flex: 1, width: '100%', maxWidth: 600, alignSelf: 'center' }}>
+            <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: Math.max(14, safe.top + 6), paddingBottom: Math.max(safe.bottom, 20) + 12, gap: 12 }}>
+              <View style={spread}>{action('Tilbake', () => visInnst(false), 'back')}</View>
+              {tittel('', 'Innstillinger')}
+              <Btn
+                label="Konto"
+                go={() => {
+                  if (web) return
+                  visInnst(false)
+                  openProfile()
+                }}
+                style={{ ...row, gap: 14, padding: 16, borderRadius: 24, backgroundColor: t.merke }}
+              >
+                <Profile size={64} identity={huske.identity} connection={huske.connection} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <T b size={17} c={tone}>
+                    {huske.connection ? huske.identity?.name ?? 'Skjold-konto' : demo ? 'Demo' : 'Ikke logget inn'}
+                  </T>
+                  <T size={13}>
+                    {huske.connection ? 'Logget inn med Skjold · ' + huske.connection.origin.replace(/^https?:\/\//, '') : web ? 'Innlogging finnes i mobilappen' : 'Logg inn med Skjold for å synke'}
                   </T>
                 </View>
-                {action('Lukk', () => visInnst(false), 'close')}
+                <Icon name="next" size={17} />
+              </Btn>
+              {error !== '' && <T c={colors[2]}>{error}</T>}
+              {seksjon('Påminnelser')}
+              <View style={kort}>
+                {rad('s-liste', 'lists', 'Standardliste', listFor(valg.liste).name, {
+                  forste: true,
+                  barn: <View style={{ ...row, flexWrap: 'wrap' }}>{lists.map((l) => chip(l.name, () => velg({ liste: l.id }), listFor(valg.liste).id === l.id, l.color))}</View>,
+                })}
+                {!web &&
+                  rad('s-haptikk', 'pulse', 'Følbar respons', '', {
+                    under: 'Små støt når du trykker og fullfører',
+                    go: () => velg({ haptikk: !valg.haptikk }),
+                    hoyre: bryter('Følbar respons', valg.haptikk, (haptikk) => velg({ haptikk })),
+                  })}
               </View>
-              <T mono c={dim} size={12}>
-                UTSEENDE
-              </T>
-              <View style={{ gap: 12, padding: 16, borderRadius: 22, backgroundColor: panel }}>
-                <View style={{ ...row, flexWrap: 'wrap' }}>
-                  {chip('Følger systemet', () => velg({ utseende: 'system' }), valg.utseende === 'system')}
-                  {chip('Lyst', () => velg({ utseende: 'lys' }), valg.utseende === 'lys')}
-                  {chip('Mørkt', () => velg({ utseende: 'mork' }), valg.utseende === 'mork')}
-                </View>
-              </View>
-              <T mono c={dim} size={12}>
-                PÅMINNELSER
-              </T>
-              <View style={{ gap: 14, padding: 16, borderRadius: 22, backgroundColor: panel }}>
-                <T b size={14}>
-                  Standardliste
-                </T>
-                <View style={{ ...row, flexWrap: 'wrap' }}>
-                  {lists.map((l) => chip(l.name, () => velg({ liste: l.id }), listFor(valg.liste).id === l.id, l.color))}
-                </View>
-                <T b size={14}>
-                  Sortering på dagen
-                </T>
-                <View style={{ ...row, flexWrap: 'wrap' }}>
-                  {chip('Etter klokkeslett', () => velg({ sortering: 'tid' }), valg.sortering === 'tid')}
-                  {chip('Etter liste', () => velg({ sortering: 'liste' }), valg.sortering === 'liste')}
-                </View>
-                <View style={spread}>
-                  <View style={{ flex: 1 }}>
-                    <T>Vis fullførte</T>
-                  </View>
-                  <Switch accessibilityLabel="Vis fullførte" trackColor={{ true: t.lys ? '#6B8F00' : '#9DB83A' }} value={valg.fullforte} onValueChange={(fullforte) => velg({ fullforte })} />
-                </View>
+              {seksjon('Visning')}
+              <View style={kort}>
+                {rad('s-utseende', 'sun', 'Utseende', { system: 'Følger systemet', lys: 'Lyst', mork: 'Mørkt' }[valg.utseende], {
+                  forste: true,
+                  barn: (
+                    <View style={{ ...row, flexWrap: 'wrap' }}>
+                      {chip('Følger systemet', () => velg({ utseende: 'system' }), valg.utseende === 'system')}
+                      {chip('Lyst', () => velg({ utseende: 'lys' }), valg.utseende === 'lys')}
+                      {chip('Mørkt', () => velg({ utseende: 'mork' }), valg.utseende === 'mork')}
+                    </View>
+                  ),
+                })}
+                {rad('s-sortering', 'sort', 'Sortering', valg.sortering === 'tid' ? 'Klokkeslett' : 'Liste', {
+                  barn: (
+                    <View style={{ ...row, flexWrap: 'wrap' }}>
+                      {chip('Etter klokkeslett', () => velg({ sortering: 'tid' }), valg.sortering === 'tid')}
+                      {chip('Etter liste', () => velg({ sortering: 'liste' }), valg.sortering === 'liste')}
+                    </View>
+                  ),
+                })}
+                {rad('s-fullforte', 'eye', 'Vis fullførte', '', {
+                  go: () => velg({ fullforte: !valg.fullforte }),
+                  hoyre: bryter('Vis fullførte', valg.fullforte, (fullforte) => velg({ fullforte })),
+                })}
               </View>
               {!web && (
                 <>
-                  <T mono c={dim} size={12}>
-                    FØLELSE
-                  </T>
-                  <View style={{ padding: 16, borderRadius: 22, backgroundColor: panel }}>
-                    <View style={spread}>
-                      <View style={{ flex: 1 }}>
-                        <T>Følbar respons</T>
-                      </View>
-                      <Switch accessibilityLabel="Følbar respons" trackColor={{ true: t.lys ? '#6B8F00' : '#9DB83A' }} value={valg.haptikk} onValueChange={(haptikk) => velg({ haptikk })} />
-                    </View>
+                  {seksjon('Kalender og deling')}
+                  <View style={kort}>
+                    {rad('s-kal', 'calendar', 'Skjold Kalender', calendar.origin ? 'Tilkoblet' : calendar.finding || calendar.busy ? 'Kobler til …' : 'Koble til', {
+                      forste: true,
+                      under: calendar.origin ? calendar.origin.replace(/^https?:\/\//, '') : undefined,
+                      go: () => {
+                        visInnst(false)
+                        openProfile(true)
+                      },
+                    })}
+                    {!!calendar.origin &&
+                      !!bridge.owner &&
+                      rad('s-toveis', 'sync', 'Automatisk toveissynk', '', {
+                        under: bridge.enabled ? bridge.status || 'Klargjør synk …' : 'Private enkeltavtaler med klokkeslett',
+                        go: toggleSync,
+                        hoyre: bryter('Automatisk toveissynk', bridge.enabled, toggleSync),
+                      })}
+                    {!!calendar.origin &&
+                      !calendar.busy &&
+                      rad('s-kaloppdater', 'sync', 'Oppdater kalenderen', '', {
+                        go: () => {
+                          calendar.retry()
+                          bridge.retry()
+                        },
+                      })}
+                    {!!calendar.origin && !calendar.busy && rad('s-kalfra', 'logout', 'Koble fra Kalender', '', { go: disconnectCalendar })}
                   </View>
-                  <T mono c={dim} size={12}>
-                    KONTO OG SYNK
-                  </T>
-                  <Btn
-                    label="Konto og Skjold Kalender"
-                    go={() => {
-                      visInnst(false)
-                      openProfile()
-                    }}
-                    style={{ ...spread, padding: 16, borderRadius: 22, backgroundColor: panel }}
-                  >
-                    <View style={{ flex: 1, gap: 3 }}>
-                      <T b size={14}>
-                        {huske.connection ? huske.identity?.name ?? 'Skjold-konto' : 'Logg inn med Skjold'}
-                      </T>
-                      <T c={dim} size={12}>
-                        {cloud.status}
-                      </T>
-                    </View>
-                    <Icon name="next" size={17} color={dim} />
-                  </Btn>
+                  {bridge.conflicts > 0 && (
+                    <T size={13} c={tone}>
+                      Usynkroniserte kopier under Flagget: {bridge.conflicts}
+                    </T>
+                  )}
+                  {bridge.blocked && (
+                    <T size={13} c={tone}>
+                      En sletting ble avvist. Kontroller avtalen i Kalender.
+                    </T>
+                  )}
+                  {seksjon('Synk og konto')}
+                  <View style={kort}>
+                    {rad('s-synk', 'sync', 'Synkronisering', '', { forste: true, under: cloud.status, go: cloud.retry })}
+                    {rad('s-server', 'info', huske.connection ? 'Konto og server' : 'Logg inn med Skjold', '', {
+                      go: () => {
+                        visInnst(false)
+                        openProfile()
+                      },
+                    })}
+                    {!!huske.connection &&
+                      rad('s-ut', 'logout', 'Logg ut', '', {
+                        farge: t.lys ? '#B3261E' : colors[2],
+                        go: () => {
+                          visInnst(false)
+                          void huske.logout()
+                        },
+                      })}
+                  </View>
                 </>
               )}
-              {error !== '' && <T c={colors[2]}>{error}</T>}
-              <T c={dim} size={12}>
-                Deloppgaver og gjentakelse lagres på denne enheten.
-              </T>
+              {seksjon('Om')}
+              <View style={kort}>
+                {rad('s-om', 'info', 'Om Skjold Huske', 'Versjon ' + (Constants.expoConfig?.version ?? ''), {
+                  forste: true,
+                  barn: (
+                    <T size={13} c={dim}>
+                      Deloppgaver, gjentakelse og innstillingene lagres på denne enheten. Resten synkes med Huske-serveren når du er logget inn.
+                    </T>
+                  ),
+                })}
+              </View>
             </ScrollView>
           </View>
         </View>
+      </Modal>
+
+      <Modal visible={vaner} animationType={reduced ? 'none' : 'slide'} presentationStyle="fullScreen" onRequestClose={() => visVaner(false)} statusBarTranslucent navigationBarTranslucent>
+        <Habits
+          avatar={action('Lukk', () => visVaner(false), 'close')}
+          today={today}
+          items={data.habits ?? []}
+          persist={(habits) => !!commit({ ...data, habits })}
+          error={error}
+        />
       </Modal>
     </>
   )
 }
 import {LaunchMark} from './LaunchMark'
+// Nettleseren tegner ellers sin egen ramme rundt skrivefeltene.
+if (Platform.OS === 'web' && typeof document !== 'undefined') {
+  const stil = document.createElement('style')
+  stil.textContent = 'input,textarea{outline:none}'
+  document.head.appendChild(stil)
+}
 export default function App(){return <><LaunchContent/><LaunchMark/></>}
 function LaunchContent() {
   const [demo, bytt] = useState(false)

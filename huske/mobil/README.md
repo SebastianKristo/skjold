@@ -104,11 +104,11 @@ Vaner er lokale på enheten, også etter utlogging. De sendes ikke til Kalender 
 
 ## Navigasjon
 
-Expo Router NativeTabs bruker systemfaner på iOS og Android. På støttet iOS 26 styrer systemet Liquid Glass
-i fanelinjen. Knappene bruker expo-glass-effect der det er tilgjengelig. Redigering bruker et systemark.
-Android får fem vektorikoner fra withTabs.js ved prebuild. Bygg mobilappen på nytt etter oppgradering.
+Appen følger designretning C. Nederst ligger en egen fanelinje med I dag, Lister, Planlagt og Søk, og en rund
+knapp for ny påminnelse. Innstillinger åpnes fra knappen øverst til høyre på I dag og er en egen side.
+Påminnelser, ny liste og Vaner åpnes som hele sider. Vaner ligger under Lister, i gruppen Mer.
 Test fanebytte, tilbakeknapp, innlogging og redusert bevegelse på begge plattformer.
-Test også redusert gjennomsiktighet på iOS.
+Appikonet tegnes i `assets/ikon.svg`. Lag nye PNG-filer derfra når ikonet endres.
 
 ## Appikon og haptikk
 
