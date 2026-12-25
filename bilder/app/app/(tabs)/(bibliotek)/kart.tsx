@@ -64,7 +64,8 @@ export default function MapScreen() {
   const { width } = useWindowDimensions();
   const marg = useMarg();
 
-  if (Platform.OS === 'ios' && q.data && !q.error) {
+  // iPhone, iPad og Android har kartutforskeren (varmesoner og ark). Web har kartet med klynger.
+  if (Platform.OS !== 'web' && q.data && !q.error) {
     return <KartUtforsker markers={q.data} maal={maal} sentrer={sentrer} leter={leter} />;
   }
 

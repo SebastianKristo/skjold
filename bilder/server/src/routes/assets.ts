@@ -66,6 +66,18 @@ export function assetRoutes(f: FastifyInstance, app: App) {
   // ---------- tidslinjen ----------
   // Filtre (`filter=screenshot`, også de gamle `type`, `live` og `favorites`) og sortering (`sort=oldest`) står i
   // bibliotekFilter.ts. Sortert på størrelse eller navn deles tidslinjen i sider («side-1», «side-2» …) i stedet for måneder.
+  // Tidssonen fra appen brukes i SQL. Godta bare navn databasen kjenner, og husk svaret.
+  const kjenteSoner = new Map<string, boolean>();
+  async function tidssone(tz: string | undefined): Promise<string | null> {
+    if (!tz || !/^[A-Za-z][A-Za-z0-9_+\-/]{0,63}$/.test(tz)) return null;
+    let ok = kjenteSoner.get(tz);
+    if (ok === undefined) {
+      try { await sql.query(`SELECT now() AT TIME ZONE $1`, [tz]); ok = true; } catch { ok = false; }
+      if (kjenteSoner.size < 600) kjenteSoner.set(tz, ok);
+    }
+    return ok ? tz : null;
+  }
+
   f.get('/api/timeline/buckets', async (req) => {
     const u = requireUser(req);
     const q = req.query as Record<string, string | undefined>;
@@ -81,6 +93,35 @@ export function assetRoutes(f: FastifyInstance, app: App) {
     // Et lite utvalg fordelt over hele måneden. Bruk nøyaktig samme tilgang,
     // filter og rekkefølge som /bucket, også når stabler er slått sammen.
     if (q.previews === 'true' && fmt === 'YYYY-MM') {
+      // «days»: antall bilder per dag i måneden, i samme rekkefølge som /bucket gir dem. Appen bruker det til å gi
+      // en måned som ikke er hentet, nøyaktig samme høyde og ruter som når bildene kommer. Dagen regnes slik appen
+      // gjør det: tidspunktet bildet ble tatt, i tidssonen til enheten (`tz`). Uten gyldig `tz` utelates feltet.
+      const tz = await tidssone(q.tz);
+      if (tz) {
+        const maned = `to_char(${datoUttrykk(sort, LOCAL)}, 'YYYY-MM')`;
+        return sql.query(
+          `WITH bilder AS (
+             SELECT ${maned} AS bucket, a.id, a.thumbhash,
+                    to_char(COALESCE(a.taken_at, a.created_at) AT TIME ZONE $2, 'YYYY-MM-DD') AS dag,
+                    row_number() OVER w AS nr, count(*) OVER w AS antall
+             FROM assets a WHERE ${where.join(' AND ')}
+             WINDOW w AS (PARTITION BY ${maned} ORDER BY ${rekkefolge(sort, LOCAL)} ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
+           ), skifter AS (
+             SELECT bucket, nr, CASE WHEN dag IS DISTINCT FROM lag(dag) OVER (PARTITION BY bucket ORDER BY nr) THEN 1 ELSE 0 END AS ny FROM bilder
+           ), lop AS (
+             SELECT bucket, sum(ny) OVER (PARTITION BY bucket ORDER BY nr) AS nummer FROM skifter
+           ), dager AS (
+             SELECT bucket, json_agg(n ORDER BY nummer) AS days FROM (SELECT bucket, nummer, count(*)::int AS n FROM lop GROUP BY bucket, nummer) x GROUP BY bucket
+           )
+           SELECT b.bucket, max(b.antall)::int AS count,
+                  json_agg(json_build_object('id', b.id, 'thumbhash', b.thumbhash) ORDER BY b.nr) AS previews,
+                  (SELECT d.days FROM dager d WHERE d.bucket = b.bucket) AS days
+           FROM bilder b
+           WHERE b.antall <= 36 OR ((b.nr - 1) * 35) % greatest(1, b.antall - 1) < 35
+           GROUP BY b.bucket ORDER BY b.bucket ${sort === 'oldest' ? 'ASC' : 'DESC'}`,
+          [u.id, tz],
+        );
+      }
       return sql.query(
         `WITH bilder AS (
            SELECT to_char(${datoUttrykk(sort, LOCAL)}, 'YYYY-MM') AS bucket,

@@ -1,8 +1,11 @@
 // Paring med Skjold OS (kontraktens punkt 8). Ingen tekster eller dialoger her: skjermen viser koden.
 // Koden, beviset og tilgangen logges aldri. Kallene sendes uten informasjonskapsler.
+import * as Crypto from 'expo-crypto';
 import { AppState, Linking } from 'react-native';
 import { api } from '../api';
-import { APP, RUTER, skjoldOs, tjeneste } from '../innloggingPlassholder';
+import { APP, RUTER, erLokalAdresse, skjoldOs, tjeneste } from '../innloggingPlassholder';
+import { gyldigTrust, kjennemerke, kort } from '../sertifikat';
+import { setSecret } from '../storage';
 import { InnloggingFeil, PARING_MS, feilFraStatus, gyldigParing, gyldigTilgang, type Kall } from '../innloggingskontrakt';
 
 async function post(base: string, method: 'start' | 'claim', body: Record<string, string>, signal: AbortSignal) {
@@ -22,20 +25,49 @@ async function post(base: string, method: 'start' | 'claim', body: Record<string
   try { return await result.json(); } catch { throw new InnloggingFeil('ugyldig_svar'); }
 }
 
+/** Kjennemerket til utstederen lagres i enhetens sikre lager sammen med tilgangen. Det deles ikke mellom apper. */
+export const KEY_UTSTEDER = 'bilder.utsteder';
+
+/**
+ * Sertifikatlåsing ved første tilkobling på lokal adresse: henter utstedersertifikatet og regner ut kjennemerket.
+ * Gir null når adressen ikke er lokal eller serveren ikke har egen utsteder. Sertifikatkontrollen slås aldri av:
+ * forbindelsen går med systemets vanlige kontroll.
+ */
+async function utsteder(domene: string, base: string, trust: unknown, signal: AbortSignal): Promise<string | null> {
+  const t = erLokalAdresse(domene) ? gyldigTrust(trust) : null;
+  if (!t) return null;
+  let fil: Uint8Array;
+  try {
+    const svar = await fetch(base + RUTER.utsteder, { credentials: 'omit', redirect: 'error', signal });
+    if (!svar.ok) throw new InnloggingFeil('ugyldig_svar');
+    fil = new Uint8Array(await svar.arrayBuffer());
+  } catch (e) {
+    if (signal.aborted || e instanceof InnloggingFeil) throw e;
+    throw new InnloggingFeil('ingen_kontakt');
+  }
+  const pin = await kjennemerke(fil, (d) => Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, d as Uint8Array<ArrayBuffer>));
+  if (!pin) throw new InnloggingFeil('ugyldig_svar');
+  // Serveren sier ett kjennemerke og leverer et annet sertifikat: stopp.
+  if (pin !== t.pin) throw new InnloggingFeil('feil_utsteder');
+  return pin;
+}
+
 /**
  * Parer appen med Skjold OS for Skjold-domenet. Adressene kommer fra plassholderfila. `visKode` viser den
- * sekssifrede koden og svarer om brukeren vil åpne Skjold OS. Gir true når appen er innlogget, og false når
- * brukeren avbrøt.
+ * sekssifrede koden og svarer om brukeren vil åpne Skjold OS. På lokal adresse får den også serverens kjennemerke
+ * («ABCD 1234 …»), som brukeren sammenligner med det Skjold OS viser. Gir true når appen er innlogget, og false
+ * når brukeren avbrøt.
  */
-export async function pair(domene: string, signal: AbortSignal, visKode: (kode: string, adresse: string) => Promise<boolean>) {
+export async function pair(domene: string, signal: AbortSignal, visKode: (kode: string, adresse: string, kjennemerke?: string) => Promise<boolean>) {
   const base = skjoldOs(domene);
   const endpoint = tjeneste(domene);
   const start = await post(base, 'start', { app: APP }, signal);
   if (!gyldigParing(start)) throw new InnloggingFeil('ugyldig_svar');
   const { code, proof, ref } = start;
+  const pin = await utsteder(domene, base, (start as { trust?: unknown }).trust, signal);
   const deadline = Date.now() + PARING_MS;
   if (signal.aborted) return false;
-  const accepted = await visKode(code, domene);
+  const accepted = await visKode(code, domene, pin ? kort(pin) : undefined);
   if (!accepted || signal.aborted) return false;
   await Linking.openURL(base + RUTER.godkjenning(ref));
   while (Date.now() < deadline && !signal.aborted) {
@@ -45,6 +77,9 @@ export async function pair(domene: string, signal: AbortSignal, visKode: (kode: 
     if (!grant) continue;
     if (grant.app !== APP) throw new InnloggingFeil('ingen_tilgang');
     if (!gyldigTilgang(grant, APP)) throw new InnloggingFeil('ugyldig_svar');
+    // Utstederen må være den samme som da koden ble vist.
+    const etter = gyldigTrust((grant as { trust?: unknown }).trust);
+    if (pin && etter && etter.pin !== pin) throw new InnloggingFeil('feil_utsteder');
     let me: Response;
     try {
       me = await fetch(endpoint + RUTER.meg, { headers: { Authorization: 'Bearer ' + grant.token }, credentials: 'omit', redirect: 'error', signal });
@@ -58,7 +93,10 @@ export async function pair(domene: string, signal: AbortSignal, visKode: (kode: 
     if (signal.aborted) return false;
     if (!profile || typeof profile !== 'object') throw new InnloggingFeil('ugyldig_svar');
     // Tilgangen lagres i enhetens sikre lager (nøkkelring eller Keystore), se src/storage.ts.
-    try { await api.useSkjoldDevice(endpoint, grant.token, profile); } catch { throw new InnloggingFeil('lagring_feilet'); }
+    try {
+      await api.useSkjoldDevice(endpoint, grant.token, profile);
+      await setSecret(KEY_UTSTEDER, pin);
+    } catch { throw new InnloggingFeil('lagring_feilet'); }
     return true;
   }
   if (signal.aborted) return false;

@@ -56,6 +56,33 @@ export function anslattHoyde(antall: number, kolonner: number, rute: number, dag
 }
 
 /**
+ * Nøyaktig plass for en måned som ikke er hentet, når antall bilder per dag er kjent (telefon: hver dag har egen
+ * overskrift og egne rader). Hver bit er én grå rad i listen: `topp` er plassen til dagsoverskriften, `celler` er
+ * antall ruter. En lang dag deles i biter på høyst `maksRader` rader, så ingen bit blir mye høyere enn skjermen.
+ * Summen av høydene er lik høyden bildene får når de kommer.
+ */
+export function dagsplan(dager: readonly number[], kolonner: number, rute: number, dagHoyde: number, maksRader: number): { h: number; topp: number; celler: number }[] {
+  const ut: { h: number; topp: number; celler: number }[] = [];
+  const perBit = Math.max(1, Math.floor(maksRader)) * kolonner;
+  for (const antall of dager) {
+    for (let start = 0; start < antall; start += perBit) {
+      const celler = Math.min(perBit, antall - start);
+      const topp = start === 0 ? dagHoyde : 0;
+      ut.push({ h: topp + Math.ceil(celler / kolonner) * rute, topp, celler });
+    }
+  }
+  return ut;
+}
+
+/** Antall per dag fra serveren. Brukes bare når det er hele, positive tall som til sammen gir antallet i måneden. */
+export function gyldigeDager(dager: unknown, antall: number): number[] | undefined {
+  if (!Array.isArray(dager) || !dager.length) return undefined;
+  let sum = 0;
+  for (const d of dager) { if (!Number.isInteger(d) || d < 1) return undefined; sum += d; }
+  return sum === antall ? (dager as number[]) : undefined;
+}
+
+/**
  * Slår sammen mange kall til ett per bildeframe (bare det siste teller). `kjor` kjører et ventende kall med en
  * gang (når fingeren slippes), `avbryt` dropper det.
  */
@@ -166,6 +193,18 @@ export function sporTikk(fra: number, til: number, ms: number) {
 
 // Kartlisten har tre bilder per rad og en overskrift ved hvert datoskifte.
 // Samme mål brukes til listehopp, kartnålen og månedene på rullefeltet.
+/** Raden som ligger øverst i arket når det er rullet til `y`. −1 når listen står på toppen eller er tom. */
+export function radVed(maal: readonly { offset: number; length: number }[], y: number): number {
+  if (!maal.length || y <= 4) return -1;
+  let lav = 0, hoy = maal.length - 1;
+  while (lav < hoy) {
+    const midt = (lav + hoy + 1) >> 1;
+    if (maal[midt]!.offset <= y) lav = midt; else hoy = midt - 1;
+  }
+  // En rad som nesten er rullet ut, teller ikke lenger: da er det neste rad du ser.
+  return y - maal[lav]!.offset > maal[lav]!.length * 0.6 && lav < maal.length - 1 ? lav + 1 : lav;
+}
+
 export const KART_DATO_H = 54;
 export function kartRader(rader: readonly { dato?: string; dag: string }[], bredde: number) {
   let total = 0;

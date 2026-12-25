@@ -32,15 +32,16 @@ Første gang: åpne serveren og lag administratoren (`POST /api/setup`), eller s
 | `WEB_DIR` | (tom, `/srv/web` i Docker) | Mappen med web-appen (`bilder/app` eksportert). Mangler den, vises en plassholder |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | (tom) | Lager administratoren ved første oppstart, hvis det ikke finnes brukere |
 | `PORT`, `HOST` | `2283`, `0.0.0.0` | |
-| `OIDC_ISSUER` | `https://hjem.skjold-lab.com` | Utstederen for «Logg inn med Skjold» |
+| `OIDC_ISSUER` | (tom) | Utstederen for «Logg inn med Skjold», f.eks. `https://hjem.example.org`. Tom: `SKJOLD_CLOUD_URL` brukes |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | (tom) | OIDC-klienten. Trengs ikke hvis serveren er koblet til Skjold Cloud (da kommer klienten derfra) |
 | `OIDC_AUTO_REGISTER` | `false` | `true` lager nye brukere første gang noen logger inn med Skjold. Ellers må de finnes fra før (synket fra Skjold Cloud eller laget av admin) |
 | `OIDC_APP_REDIRECT_URI` | `skjoldbilder://auth` | Redirect-URI-en appene bruker. Meldes til Skjold Cloud ved kobling |
-| `SKJOLD_CLOUD_URL` | samme som `OIDC_ISSUER` (`https://hjem.skjold-lab.com`) | Skjold Cloud. `CLOUD_URL` virker også |
+| `SKJOLD_CLOUD_URL` | samme som `OIDC_ISSUER` | Skjold Cloud. `CLOUD_URL` virker også |
 | `SKJOLD_CLOUD_KEY` | (tom) | Koblingsnøkkelen fra Skjold Cloud. Med den kobler serveren seg til selv ved oppstart. Kan også legges inn i appen |
 | `SKJOLD_CLOUD_REMOTE` | (tom) | Navnet på Skjold-adressen (tunnelen), eller `false` for ingen. Tom: Skjold Cloud bestemmer |
 | `SKJOLD_LOCAL_URL` | adressen serveren åpnes på hjemme | Adressen på hjemmenettet, f.eks. `http://192.168.1.20:2283` (flere med komma). Appene bruker den når telefonen er hjemme, og den meldes til Skjold Cloud. Uten den husker serveren de siste adressene på hjemmenettet den er åpnet på (privat IP eller `*.local`) |
 | `IMMICH_DB_URL` | (tom) | Immich sin Postgres (bare lesing), for import av alle Immich-brukerne uten API-nøkler |
+| `GAMMEL_ROOT` | `/gammel` | Mappen fra en tidligere Skjold Bilder, montert skrivebeskyttet (se «Tidligere Skjold Bilder») |
 | `IMMICH_ROOTS` | `/external,/bibliotek` | Flere mapper Immich-filene kan ligge i, i tillegg til `/immich` (`IMMICH_ROOT`) |
 | `IMMICH_PATH_MAP` | (tom) | Stioversettelse for Immich-import i `link`-modus, f.eks. `/usr/src/app/upload=/immich` (flere med komma) |
 | `JOB_CONCURRENCY` | `2` | Antall jobber som kjører samtidig |
@@ -78,6 +79,29 @@ Navngitte personer beholdes når klyngene lages på nytt (`face-cluster` med `al
 **Eksterne biblioteker** er mapper på serveren som leses, men aldri endres. De skannes når de legges til, når du ber
 om det, og etter `scan_cron` (f.eks. `0 3 * * *`). Filer som er borte, merkes og skjules.
 
+**Tidligere Skjold Bilder** (`src/gammel.ts`, `src/gammelFlett.ts`, `../docker/gammel.sh`). Monter mappen fra den gamle
+installasjonen skrivebeskyttet på `/gammel` (eller flere som undermapper), og velg den under Administrasjon › Import.
+Den kan være hele datamappen eller bare opplastingsmappen. Serveren leter noen nivåer ned etter:
+
+- databasemappen (`db/`, Postgres 16), eller nyeste nattkopi (`hytte/bilder-ÅÅÅÅ-MM-DD.sql.zst`) hvis den gamle databasen
+  er i bruk. Den kopieres til en midlertidig Postgres i `/data/.gammel-db` (slettes etterpå) og flettes inn. Da følger
+  album, personer, ansikter, favoritter, datoer, stikkord, stabler og låste mapper med.
+- opplastingsmappen (`<bruker-id>/<år>/…`). Uten database legges den inn som eksterne biblioteker og leses på nytt.
+
+Admin må velge hvem hver gammel bruker skal bli til (samme Skjold-konto eller e-post foreslås), eller hoppe over den.
+Den gamle mappen endres aldri, og originalene leses der de ligger. Monteringen må derfor bli stående, og mappen må
+sikkerhetskopieres for seg. Papirkurven, passord, delte lenker, gjester og delingsregler følger ikke med. Importen kan
+kjøres igjen: bilder kjennes igjen på sjekksummen. Hentingen av databasen krever den innebygde Postgres-en i containeren.
+
+| Rute (admin) | |
+| --- | --- |
+| `GET /api/admin/gammel` | `{rot, finnes, mapper: [{sti, navn}], status}` |
+| `POST /api/admin/gammel/les` | `{mappe, stoppet?, bare_filer?}` → 202. Endrer ingenting i biblioteket |
+| `POST /api/admin/gammel/importer` | `{brukere: [{fra, til: <bruker-id> eller null}]}` → 202 |
+| `DELETE /api/admin/gammel` | Slipper mappen. Det som er importert, beholdes |
+
+`status.tilstand` er `tom`, `leser`, `klar`, `importerer`, `ferdig` eller `feil`.
+
 **HEIC og RAW.** sharp kan ikke lese HEIC fra iPhone. Serveren bruker da `heif-convert` (libheif), forhåndsvisningen
 inne i filen (exiftool), eller ffmpeg.
 
@@ -103,6 +127,15 @@ Se «Logg inn med Skjold» og «Koble en server med kode» i [`skjold/sky/README
   `OIDC_CLIENT_SECRET`. Redirect-URI: `<PUBLIC_URL>/api/auth/skjold/callback`.
 - Web: `GET /api/auth/skjold/login` (PKCE S256, state og nonce). Appene gjør innloggingen selv og sender koden til
   `POST /api/auth/skjold/app`.
+
+## Søk i hele Skjold
+
+Skjold OS spør Bilder når brukeren søker i søkeboksen: `GET /api/skjold/search?q=&limit=` (standard 6 treff, høyst 20).
+Svaret er `{"items":[{"title","sub","why","url"}]}`. `why` er `navn`, `tekst`, `dato`, `sted` eller `person`, og `url` er
+en sti i web-appen. Adressen krever innlogging som resten av `/api/`, og gir bare det brukeren selv kan åpne: egne
+bilder i biblioteket, egne personer, og album brukeren eier eller er medlem av. Den søker i det som alt er lagret
+(filnavn, beskrivelse, stikkord, tekst som alt er lest ut av bilder, dato, sted, personnavn og albumnavn), uten ny
+analyse. Søkeordet logges ikke.
 
 ## Import fra Immich
 

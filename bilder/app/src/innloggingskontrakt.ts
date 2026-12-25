@@ -8,12 +8,12 @@ export const KONTRAKT = '0.4';
 /** Tilstandene innloggingslaget gir (kontraktens punkt 7). */
 export type Tilstand = 'ingen_server' | 'klar' | 'venter' | 'krever_kode' | 'innlogget' | 'utlogget';
 
-/** Feilene innloggingslaget gir (kontraktens punkt 7). `annet` er appens eget tillegg. «Avbrutt» er ikke en feil. */
+/** Feilene innloggingslaget gir (kontraktens punkt 7). `feil_utsteder` (sertifikatlåsingen) og `annet` er appens egne tillegg. «Avbrutt» er ikke en feil. */
 export type FeilType = 'avslatt' | 'utlopt' | 'feil_kode' | 'ingen_kontakt' | 'ingen_tilgang' | 'for_mange'
-  | 'ugyldig_adresse' | 'ugyldig_svar' | 'lagring_feilet' | 'annet';
+  | 'ugyldig_adresse' | 'ugyldig_svar' | 'lagring_feilet' | 'feil_utsteder' | 'annet';
 
 export const FEILTYPER: readonly FeilType[] = ['avslatt', 'utlopt', 'feil_kode', 'ingen_kontakt', 'ingen_tilgang', 'for_mange',
-  'ugyldig_adresse', 'ugyldig_svar', 'lagring_feilet', 'annet'];
+  'ugyldig_adresse', 'ugyldig_svar', 'lagring_feilet', 'feil_utsteder', 'annet'];
 
 /** Feilen skjermene får. `detalj` er serverens egen melding når den har en, og vises bare for `annet`. */
 export class InnloggingFeil extends Error {

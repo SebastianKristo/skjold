@@ -29,6 +29,19 @@ export function skjoldOsFraTjeneste(tjenesteUrl: string): string | null {
   return m && Number(m[2]) === TJENESTEPORT ? 'https://' + m[1] : null;
 }
 
+/**
+ * PLASSHOLDER: er dette en lokal adresse? Sertifikatlåsingen gjelder bare der: privat IP eller skjold.local.
+ * På eget domene gjelder vanlig sertifikatkontroll.
+ */
+export function erLokalAdresse(vert: string): boolean {
+  const v = vert.toLowerCase().replace(/^https?:\/\//, '').replace(/[/:].*$/, '');
+  if (v === 'skjold.local') return true;
+  const m = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(v);
+  if (!m) return false;
+  const a = Number(m[1]), b = Number(m[2]);
+  return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+}
+
 /** PLASSHOLDER: rutene hos Skjold OS (paring finnes i dag) og hos Skjold Cloud. Tom rute = funksjonen mangler. */
 export const RUTER = {
   /** F1, paring: POST på Skjold OS. */
@@ -44,6 +57,9 @@ export const RUTER = {
   opprettKonto: '/inn?soknad=1',
   /** F9: DELETE på Skjold OS med tilgangen som Bearer. */
   session: '/session/' + APP,
+  /** Sertifikatlåsing: serverens kjennemerke (uten innlogging) og utstedersertifikatet, på Skjold OS. */
+  trust: '/api/trust',
+  utsteder: '/skjold-ca.crt',
 } as const;
 
 /** PLASSHOLDER: verdien av login_hint for hver funksjon hos Skjold Cloud. Tom = funksjonen mangler. */

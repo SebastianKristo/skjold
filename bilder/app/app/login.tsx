@@ -15,8 +15,10 @@ const UTEN_SKJOLD = 'Serveren er ikke koblet til Skjold. Bruk lokal server.';
 const INGEN_TJENESTE = 'Fant ingen Skjold Bilder på Skjold-kontoen din. Skriv adressen til serveren selv.';
 
 /** Viser koden fra Skjold OS. Koden skrives inn der, og er gyldig i tre minutter. */
-const visKode = (kode: string, adresse: string) => new Promise<boolean>((resolve) => {
-  Alert.alert('Koden din er ' + kode, 'Skriv inn koden på ' + adresse + ' og gå tilbake til appen. Den er gyldig i tre minutter.', [
+const visKode = (kode: string, adresse: string, kjennemerke?: string) => new Promise<boolean>((resolve) => {
+  // På lokal adresse: serverens kjennemerke, som skal være likt det Skjold OS viser ved koden.
+  const merke = kjennemerke ? '\n\nServerens kjennemerke: ' + kjennemerke + '. Det skal være likt det Skjold OS viser.' : '';
+  Alert.alert('Koden din er ' + kode, 'Skriv inn koden på ' + adresse + ' og gå tilbake til appen. Den er gyldig i tre minutter.' + merke, [
     { text: 'Avbryt', style: 'cancel', onPress: () => resolve(false) },
     { text: 'Åpne Skjold OS', onPress: () => resolve(true) },
   ], { cancelable: false });

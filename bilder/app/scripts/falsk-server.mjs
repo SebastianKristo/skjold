@@ -371,6 +371,8 @@ const users = EMPTY ? [] : [
 ];
 const tokens = new Map();
 const libraries = [{ id: 'lib1', path: '/bilder/familie', exclude: ['**/@eaDir/**'], scan_cron: '0 3 * * *', asset_count: assets.length }];
+const GAMMEL_TOM = { tilstand: 'tom', mappe: null, kilde: null, merknader: [], brukere: [], totalt: 0, resultat: null, feil: null, i_bruk: false };
+let gammel = { ...GAMMEL_TOM };
 const immich = { status: 'idle', startedAt: 0 };
 const pair = { status: 'none', startedAt: 0, auto: false, key: false };
 
@@ -667,7 +669,14 @@ const server = http.createServer(async (req, res) => {
     const t = tidslinje(q);
     const counts = new Map();
     for (const a of t.list) { const b = t.nokkel(a); counts.set(b, (counts.get(b) ?? 0) + 1); }
-    return send(res, 200, [...counts.entries()].map(([bucket, count]) => ({ bucket, count })));
+    // «days» som den ekte serveren: antall per dag i enhetens tidssone (`tz`), i rekkefølgen bildene kommer.
+    const dag = q.tz ? new Intl.DateTimeFormat('sv-SE', { timeZone: q.tz, year: 'numeric', month: '2-digit', day: '2-digit' }) : null;
+    const dager = (bucket) => {
+      const ut = []; let forrige = '';
+      for (const a of t.list) { if (t.nokkel(a) !== bucket) continue; const d = dag.format(new Date(a.taken_at ?? a.created_at)); if (d === forrige) ut[ut.length - 1]++; else ut.push(1); forrige = d; }
+      return ut;
+    };
+    return send(res, 200, [...counts.entries()].map(([bucket, count]) => (dag && !q.sort?.match(/^(size|name)$/) ? { bucket, count, days: dager(bucket) } : { bucket, count })));
   }
   if (p === '/api/timeline/bucket') { const t = tidslinje(q); return send(res, 200, t.list.filter((a) => t.nokkel(a) === q.bucket).map(summary)); }
 
@@ -862,6 +871,20 @@ const server = http.createServer(async (req, res) => {
     });
   }
   if ((m = /^\/api\/admin\/jobs\/([^/]+)$/.exec(p)) && M === 'POST') return send(res, 200, { ok: true });
+  // Tidligere Skjold Bilder: ett steg videre for hver gang statusen hentes mens den «arbeider».
+  if (p === '/api/admin/gammel' && M === 'GET') {
+    const svar = { rot: '/gammel', finnes: true, mapper: [{ sti: '/gammel', navn: 'Hele mappen' }, { sti: '/gammel/stua', navn: 'stua' }], status: { ...gammel } };
+    if (gammel.tilstand === 'leser') gammel = { ...gammel, tilstand: 'klar', kilde: 'database', totalt: 1240, merknader: ['Papirkurven, delte lenker og passord følger ikke med.'],
+      brukere: [{ id: 'g1', navn: 'Eier', epost: users[0].email, bilder: 1200, album: 14, personer: 6, forslag: users[0].id }, { id: 'g2', navn: 'Ada', epost: 'ada@eksempel.no', bilder: 40, album: 0, personer: 0, forslag: null }] };
+    else if (gammel.tilstand === 'importerer') {
+      const nye = Math.min(1230, (gammel.resultat?.nye ?? 0) + 410);
+      gammel = { ...gammel, resultat: { nye, fantes: nye === 1230 ? 8 : 0, mangler: nye === 1230 ? 2 : 0, album: 14, personer: 6, mapper: 0 }, tilstand: nye === 1230 ? 'ferdig' : 'importerer' };
+    }
+    return send(res, 200, svar);
+  }
+  if (p === '/api/admin/gammel/les' && M === 'POST') { gammel = { ...GAMMEL_TOM, tilstand: 'leser', mappe: body.mappe }; return send(res, 202, { status: gammel }); }
+  if (p === '/api/admin/gammel/importer' && M === 'POST') { gammel = { ...gammel, tilstand: 'importerer' }; return send(res, 202, { status: gammel }); }
+  if (p === '/api/admin/gammel' && M === 'DELETE') { gammel = { ...GAMMEL_TOM }; return send(res, 200, { ok: true }); }
   if (p === '/api/admin/immich' && M === 'POST') {
     if (!body.url || !body.api_key) return send(res, 400, { message: 'Mangler adresse eller API-nøkkel.' });
     return send(res, 200, { ok: true, version: 'v2.3.1', assets: 48213, albums: 61, people: 143 });

@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import pg from 'pg';
 import { buildApp, type App } from '../src/app.js';
 import { loadConfig, type AppConfig } from '../src/config.js';
+import type { Hjelper } from '../src/gammel.js';
 import { exiftool } from '../src/media/exif.js';
 
 export interface TestApp extends App {
@@ -19,7 +20,7 @@ export interface TestApp extends App {
 }
 
 /** En server med PGlite i minnet, egen UPLOAD_DIR og uten bakgrunnsarbeidere (testene kjører jobbene selv). */
-export async function makeApp(opts: { mlUrl?: string; env?: Record<string, string>; fetch?: typeof fetch; config?: (c: AppConfig) => void } = {}): Promise<TestApp> {
+export async function makeApp(opts: { mlUrl?: string; env?: Record<string, string>; fetch?: typeof fetch; config?: (c: AppConfig) => void; gammelHjelper?: Hjelper } = {}): Promise<TestApp> {
   const dir = mkdtempSync(join(tmpdir(), 'skjold-bilder-test-'));
   const config = loadConfig({
     UPLOAD_DIR: join(dir, 'upload'),
@@ -36,7 +37,7 @@ export async function makeApp(opts: { mlUrl?: string; env?: Record<string, strin
     await c.query(`TRUNCATE users, assets, albums, people, faces, tags, jobs, libraries, shared_links, settings, oidc_states CASCADE`).catch(() => {});
     await c.end();
   }
-  const app = await buildApp({ config, fetch: opts.fetch });
+  const app = await buildApp({ config, fetch: opts.fetch, gammelHjelper: opts.gammelHjelper });
   const t: TestApp = Object.assign(app, {
     dir,
     token: '',

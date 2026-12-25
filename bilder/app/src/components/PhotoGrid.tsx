@@ -16,7 +16,7 @@ import { setGridLevel, useGridLevel, useColumns, type Rutenettvalg } from '../gr
 import { grupperBilder, gruppeNokkel, periodeEtikett, radplan, velgUtvalgte, type Utforming } from '../utforming';
 import { Glass } from './Glass';
 import { select, setViewerList, settHeroKilde, useAlleValgt, useErValgt, useVelgModus, type HeroRect } from '../store';
-import { synligeRader, ankerFor, anslattHoyde, forsteRad, lagPosisjon, manedsvindu, posisjonFor, type Anker } from '../rulling';
+import { synligeRader, ankerFor, anslattHoyde, dagsplan, forsteRad, lagPosisjon, manedsvindu, posisjonFor, type Anker } from '../rulling';
 import type { TreffRad } from '../draVelg';
 import { useDraVelg } from './DraVelg';
 import { colors, oppsett, space, WIDE } from '../theme';
@@ -52,6 +52,8 @@ export interface GridBucket {
   count: number;
   assets?: Asset[];
   previews?: TimelinePreview[];
+  /** Antall bilder per dag (fra serveren). Med dem får en måned som ikke er hentet, nøyaktig høyde og ruter. */
+  days?: number[];
 }
 
 // `periode` er teksten i datopillen øverst på nettbrett («1.–7. des. 2025») når raden står øverst.
@@ -63,7 +65,7 @@ type Row =
   | { kind: 'assets'; key: string; assets: Asset[]; h: number; periode?: string }
   /** Nettbrett med «Utvalgte bilder»: en stor rute (2 × 2) og to rader med små ved siden av. */
   | { kind: 'blokk'; key: string; label: string; ids: string[]; stor: Asset; side: 'v' | 'h'; sma: Asset[]; h: number; periode?: string }
-  | { kind: 'placeholder'; key: string; bucket: string; h: number; periode?: string }
+  | { kind: 'placeholder'; key: string; bucket: string; h: number; periode?: string; topp?: number; celler?: number }
   | { kind: 'bottom'; key: string; h: number; periode?: string };
 
 /** En dag (eller en del av en dag) på en linje. `label` er tom når dagen fortsetter fra linja over. */
@@ -246,6 +248,16 @@ export function PhotoGrid({ kolonner, treffTekst, toppTrykk, panel, buckets, las
       }
       const perDag = groupByDay && visDatoer && utforming !== 'maned';
       if (!b.assets) {
+        // Serveren har sagt hvor mange bilder hver dag har: de grå rutene får nøyaktig samme plass som bildene,
+        // så ingenting flytter seg når måneden kommer. Gjelder telefon, der hver dag har egne rader.
+        if (b.days && !web && perDag && utforming === 'dag' && !utvalgte && width < WIDE) {
+          const maks = Math.max(1, Math.ceil(height / Math.max(cell, 1)));
+          dagsplan(b.days, cols, cell, DAY_H, maks).forEach((d, i) => {
+            rows.push({ kind: 'placeholder', key: `p${b.key}-d${i}`, bucket: b.key, h: d.h, topp: d.topp, celler: d.celler, periode: mndPeriode });
+            y += d.h;
+          });
+          continue;
+        }
         // Anslag: rader med bilder pluss noen dagsoverskrifter.
         const h = anslattHoyde(b.count, cols, cell, DAY_H, perDag, width < WIDE);
         // En lang måned må ha synlige ruter også midt i måneden.
@@ -482,8 +494,8 @@ export function PhotoGrid({ kolonner, treffTekst, toppTrykk, panel, buckets, las
         );
       case 'placeholder':
         return (
-          <View style={[s.row, { height: item.h, paddingTop: groupByDay ? DAY_H : 0, paddingHorizontal: marg, overflow: 'hidden' }]}>
-            <GraRader cols={cols} cell={cell} antall={Math.ceil(Math.min(item.h, height) / Math.max(cell, 1))} />
+          <View style={[s.row, { height: item.h, paddingTop: item.topp ?? (groupByDay ? DAY_H : 0), paddingHorizontal: marg, overflow: 'hidden' }]}>
+            <GraRader cols={cols} cell={cell} celler={item.celler} antall={item.celler !== undefined ? Math.ceil(item.celler / cols) : Math.ceil(Math.min(item.h, height) / Math.max(cell, 1))} />
           </View>
         );
       default:
@@ -871,11 +883,12 @@ function Rullefelt({ pos, ...p }: Omit<Parameters<typeof FastScroller>[0], 'scro
 }
 
 // Faste rader hindrer at avrunding ved nettleserzoom skyver siste rute ned en rad.
-function GraRader({ cols, cell, antall }: { cols: number; cell: number; antall: number }) {
+// `celler`: nøyaktig antall ruter (siste rad kan være kortere), når serveren har sagt hvor mange bilder dagen har.
+function GraRader({ cols, cell, antall, celler }: { cols: number; cell: number; antall: number; celler?: number }) {
   return <>{Array.from({ length: Math.min(antall, Math.ceil(400 / cols)) }, (_, rad) => (
     <View key={rad} style={{ flexDirection: 'row', height: cell, flexShrink: 0 }}>
       {Array.from({ length: cols }, (_, i) => (
-        <View key={i} style={{ flex: 1, padding: TILE_GAP / 2 }}><View style={{ flex: 1, backgroundColor: colors.card }} /></View>
+        <View key={i} style={{ flex: 1, padding: TILE_GAP / 2 }}>{celler === undefined || rad * cols + i < celler ? <View style={{ flex: 1, backgroundColor: colors.card }} /> : null}</View>
       ))}
     </View>
   ))}</>;

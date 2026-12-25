@@ -28,9 +28,12 @@ import { discoverRoutes } from './routes/discover.js';
 import { gjestRoutes } from './gjest.js';
 import { sharedRoutes } from './routes/shared.js';
 import { delMedPersonRoutes } from './routes/delMedPerson.js';
+import { GammelImport, type Hjelper } from './gammel.js';
+import { gammelRoutes } from './routes/gammel.js';
 import { adminRoutes } from './routes/admin.js';
 import { collectionRoutes } from './routes/collections.js';
 import { skjoldRoutes } from './routes/skjold.js';
+import { skjoldSokRoutes } from './routes/skjoldSok.js';
 import { folderRoutes } from './routes/folders.js';
 import { skjermsparerRoutes } from './routes/skjermsparer.js';
 import { delingRoutes } from './routes/deling.js';
@@ -54,6 +57,8 @@ export interface App {
   /** Ferdig når Skjold Cloud er sjekket ved oppstart (kobling eller oppdatering). Testene venter på den. */
   cloudReady: Promise<void>;
   immich: ImmichImporter;
+  /** Import fra mappen til en tidligere Skjold Bilder (gammel.ts). */
+  gammel: GammelImport;
   /** «Godkjenn innlogging» fra appen (Skjold Cloud). */
   godkjenn: SkjoldGodkjenn;
   /** Låste avlukkede mapper: opplåsingsnøklene (folders.ts). */
@@ -74,6 +79,8 @@ export interface AppDeps {
   logger?: boolean;
   /** Bytt ut cloudflared og tidtakere (tester). */
   cloud?: CloudOptions;
+  /** Bytt ut lesingen av gamle databaser (tester). */
+  gammelHjelper?: Hjelper;
 }
 
 /** Papirkurven tømmes for bilder som har ligget der i mer enn 30 dager. */
@@ -142,6 +149,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     cloud,
     cloudReady: Promise.resolve(),
     immich,
+    gammel: new GammelImport(ctx, deps.gammelHjelper),
     laas: new Mappelaas(sql, secret),
     totp: new TotpLager(secret),
     vakt,
@@ -169,6 +177,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
       cloud.stop();
       await app.cloudReady;
       await jobs.stop();
+      await app.gammel.stopp();
       await f.close();
       await closeExiftool();
       if (!deps.sql) await sql.close();
@@ -244,9 +253,11 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   gjestRoutes(f, app);
   delMedPersonRoutes(f, app);
   adminRoutes(f, app);
+  gammelRoutes(f, app);
   registrerSkykopi(f, ctx);
   collectionRoutes(f, app);
   skjoldRoutes(f, app);
+  skjoldSokRoutes(f, app);
   folderRoutes(f, app);
   skjermsparerRoutes(f, app);
   delingRoutes(f, app);

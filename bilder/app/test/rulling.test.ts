@@ -1,7 +1,7 @@
 // Tester for rullingen i tidslinjen (anker, anslag og én oppdatering per frame). Kjøres med npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { kartRader, sporTikk, sporStart, synligeRader, draAndel, grepForskyvning, ankerFor, anslattHoyde, forsteRad, lagFrameKo, lagPosisjon, manedsvindu, merkeVed, posisjonFor } from '../src/rulling.ts';
+import { kartRader, radVed, sporTikk, sporStart, synligeRader, draAndel, grepForskyvning, ankerFor, anslattHoyde, dagsplan, gyldigeDager, forsteRad, lagFrameKo, lagPosisjon, manedsvindu, merkeVed, posisjonFor } from '../src/rulling.ts';
 
 const merker = [{ key: '2026-11', y: 100 }, { key: '2026-10', y: 600 }, { key: '2026-09', y: 1600 }];
 
@@ -167,4 +167,44 @@ test('kartlisten bruker samme radmål til hurtigrulling og kartnåler', () => {
     assert.equal(maal[1].length, bredde / 3);
     assert.ok(Math.abs(total - bredde - 108) < 0.001);
   }
+});
+
+test('dagsplan: grå ruter får nøyaktig samme høyde som bildene', () => {
+  // Tre kolonner, rute 100, dagsoverskrift 40. Dag med 4 bilder: overskrift + 2 rader. Dag med 1: overskrift + 1 rad.
+  assert.deepEqual(dagsplan([4, 1, 3], 3, 100, 40, 8), [
+    { h: 240, topp: 40, celler: 4 }, { h: 140, topp: 40, celler: 1 }, { h: 140, topp: 40, celler: 3 },
+  ]);
+  assert.deepEqual(dagsplan([], 3, 100, 40, 8), []);
+});
+
+test('dagsplan: en lang dag deles i biter, og summen er uendret', () => {
+  const biter = dagsplan([25], 3, 100, 40, 4);
+  assert.deepEqual(biter, [{ h: 440, topp: 40, celler: 12 }, { h: 400, topp: 0, celler: 12 }, { h: 100, topp: 0, celler: 1 }]);
+  // Samme høyde som når bildene er hentet: én overskrift og ceil(25 / 3) rader.
+  assert.equal(biter.reduce((n, b) => n + b.h, 0), 40 + Math.ceil(25 / 3) * 100);
+  for (const kolonner of [3, 5, 7]) for (const dager of [[1], [3, 3, 3], [700, 2, 41]]) {
+    const sum = dagsplan(dager, kolonner, 77.5, 40, 9).reduce((n, b) => n + b.h, 0);
+    assert.equal(sum, dager.reduce((n, d) => n + 40 + Math.ceil(d / kolonner) * 77.5, 0));
+    assert.equal(dagsplan(dager, kolonner, 77.5, 40, 9).reduce((n, b) => n + b.celler, 0), dager.reduce((n, d) => n + d, 0));
+  }
+});
+
+test('gyldigeDager: bare hele, positive tall som summerer til antallet', () => {
+  assert.deepEqual(gyldigeDager([4, 1, 2], 7), [4, 1, 2]);
+  for (const [d, n] of [[[4, 1], 7], [[], 0], [undefined, 3], [[3.5, 3.5], 7], [[0, 7], 7], [['7'], 7], [[-1, 8], 7], ['7', 7]] as [unknown, number][])
+    assert.equal(gyldigeDager(d, n), undefined);
+});
+
+test('radVed: raden øverst i kartarket', () => {
+  const maal = [{ offset: 0, length: 180 }, { offset: 180, length: 126 }, { offset: 306, length: 180 }];
+  // På toppen vises antallet, ikke et bilde.
+  assert.equal(radVed(maal, 0), -1);
+  assert.equal(radVed(maal, 4), -1);
+  assert.equal(radVed([], 500), -1);
+  assert.equal(radVed(maal, 20), 0);
+  // Når mesteparten av raden er rullet ut, er det neste rad du ser.
+  assert.equal(radVed(maal, 120), 1);
+  assert.equal(radVed(maal, 180), 1);
+  assert.equal(radVed(maal, 300), 2);
+  assert.equal(radVed(maal, 9000), 2);
 });

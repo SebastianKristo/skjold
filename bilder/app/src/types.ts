@@ -121,6 +121,8 @@ export type TimelinePreview = Pick<Asset, 'id' | 'thumbhash'>;
 
 export interface Bucket {
   previews?: TimelinePreview[];
+  /** Antall bilder per dag, i rekkefølgen bildene kommer. Fra nyere servere. */
+  days?: number[];
   bucket: string; // «2026-11»
   count: number;
 }

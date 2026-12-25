@@ -6,7 +6,7 @@ import { GODKJENN_SCOPE, type SkjoldTokens } from './godkjenn.js';
 
 /**
  * «Logg inn med Skjold»: en generisk OpenID Connect-klient (authorization code + PKCE S256 + nonce).
- * Utstederen er Skjold-hjem (standard https://hjem.skjold-lab.com), men alt hentes fra discovery,
+ * Utstederen er Skjold-hjem (OIDC_ISSUER, f.eks. https://hjem.example.org), men alt hentes fra discovery,
  * så andre OIDC-utstedere virker også.
  *
  * Klient-ID og hemmelighet kommer fra OIDC_CLIENT_ID/OIDC_CLIENT_SECRET, eller fra koblingen til
