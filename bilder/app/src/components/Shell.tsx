@@ -384,7 +384,7 @@ function SidemenyShell({ children }: { children: ReactNode }) {
       <i aria-hidden>{ikon[n.icon]}</i><span>{n.label}</span>
     </button>;
     return <div className={lystWeb ? 'bweb light' : 'bweb'} data-side={path}>
-      <link rel="stylesheet" href="/material/bilder.css?v=2" precedence="bilder" />
+      <link rel="stylesheet" href="/material/bilder.css?v=3" precedence="bilder" />
       <TopBar />
       <aside className="m3"><nav>{SIDE_TOP.map(rad)}<h4>Bibliotek</h4>{SIDE_LIB.map(rad)}
         <h4>Mer</h4>{extra.filter(n => n.href !== '/backup').map(rad)}</nav>

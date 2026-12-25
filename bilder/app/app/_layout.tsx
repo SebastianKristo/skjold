@@ -34,6 +34,13 @@ if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getEle
   // Tynne, mørke rullefelt og ingen blå fokusramme rundt felt.
   st.textContent = `html,body{background:${colors.bg};color-scheme:dark}*{scrollbar-width:thin;scrollbar-color:${colors.lineStrong} transparent}input,textarea{outline:none}`;
   document.head.appendChild(st);
+  // Ikonskriften hentes med en gang. Ikonene vises først når den er klar, så navnene deres ikke står som tekst
+  // i menyen under oppstart (public/material/bilder.css). Feiler lastingen, vises navnene heller enn ingenting.
+  const klar = () => document.documentElement.classList.add('symboler');
+  try {
+    const skrift = new FontFace('BilderSymbols', 'url(/material/assets/1.woff2)');
+    skrift.load().then((f) => { document.fonts.add(f); klar(); }, klar);
+  } catch { klar(); }
 }
 
 // Feil utenfor tegningen (et trykk, en tidtaker): lagres og vises som en melding i stedet for at appen lukker seg.
