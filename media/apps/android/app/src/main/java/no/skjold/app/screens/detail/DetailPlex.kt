@@ -283,6 +283,7 @@ fun CornerBadge(item: BaseItem, radius: Dp, modifier: Modifier = Modifier) {
     val count = item.unplayedCount
     val showCount = !item.userData.played && count != null && count > 0 && (item.type == ItemType.SHOW || item.type == ItemType.SEASON)
     if (!showCount && !item.userData.played) return
+    if (no.skjold.app.ui.Maal.uten("merke")) return
     Box(
         modifier
             .heightIn(min = 31.dp)

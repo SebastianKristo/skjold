@@ -28,6 +28,7 @@ class MainActivity : FragmentActivity() {
         )
         super.onCreate(savedInstanceState)
         AppSettings.init(this)
+        no.skjold.app.ui.Maal.av = intent?.getStringExtra("maal")?.split(',')?.toSet().orEmpty()
         if (savedInstanceState == null) WidgetStore.accept(intent)
         // «Hva er nytt»: uten lagret server er det en ny installasjon, og alt regnes som sett (ui/Nyheter.kt).
         no.skjold.app.ui.Nyheter.start(this, Skjold.graph.session.current.hasServer)

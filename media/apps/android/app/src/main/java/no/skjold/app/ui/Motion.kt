@@ -128,6 +128,7 @@ fun Modifier.staggeredEntrance(index: Int, play: Boolean): Modifier {
 /** Trykkrespons: krymper til [pressedScale] mens den holdes inne, fjærer tilbake når den slippes. */
 @Composable
 fun Modifier.pressScale(interactionSource: InteractionSource, pressedScale: Float = Motion.PRESS, haptikk: Boolean = true): Modifier {
+    if (Maal.uten("trykk")) return this
     val pressed by interactionSource.collectIsPressedAsState()
     val reduced = rememberReducedMotion()
     // Lett dunk når fingeren treffer (følger systemets innstilling for berøringsvibrasjon)

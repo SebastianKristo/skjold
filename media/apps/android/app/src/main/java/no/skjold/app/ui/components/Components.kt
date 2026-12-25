@@ -130,8 +130,9 @@ fun SkjoldImage(
 ) {
     // Diskret lysstreif over plassholderen til bildet er lastet (Coil toner selve bildet inn).
     var loading by remember(model) { mutableStateOf(model != null) }
-    Box(modifier.background(Skj.colors.placeholder).shimmer(loading), contentAlignment = Alignment.Center) {
-        if (placeholderText != null) {
+    val bak = loading || model == null || !no.skjold.app.ui.Maal.uten("plass")
+    Box((if (bak) modifier.background(Skj.colors.placeholder) else modifier).shimmer(loading), contentAlignment = Alignment.Center) {
+        if (placeholderText != null && bak) {
             Text(
                 placeholderText,
                 style = MaterialTheme.typography.bodySmall,

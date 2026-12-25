@@ -142,6 +142,7 @@ fun Modifier.skjoldCanvas(): Modifier {
     val c = Skj.colors
     val tablet = Skj.tablet
     if (!c.isDark) return this.background(c.background)
+    if (no.skjold.app.ui.Maal.uten("lerret")) return this.background(Color(0xFF141414))
     if (!tablet) {
         return this.background(
             Brush.verticalGradient(
