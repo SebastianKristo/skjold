@@ -105,6 +105,14 @@ jobs:
           if ! eksporter export; then
             echo "SVAR FRA APPLE:"
             grep -rhoE '"(status|code|title|detail)" *: *"[^"]*"|(resultCode|resultString|httpCode) *= *[^;]*' "${TMPDIR:-/tmp}"/Snart_*.xcdistributionlogs 2>/dev/null | sed -E 's/[^ "]+@[^ "]+/(e-post)/g' | sort | uniq -c | sort -rn | cut -c1-260 | head -25 || true
+            # Signerer uten fellesområde og uten opplasting. Profilene viser hvilke grupper Apple har på hver app-ID.
+            rettigheter ""; if eksporter export; then
+              mkdir "$RUNNER_TEMP/ipa"; unzip -q "$RUNNER_TEMP"/export/*.ipa -d "$RUNNER_TEMP/ipa"
+              for b in Snart.app Snart.app/PlugIns/SnartWidget.appex; do
+                security cms -D -i "$RUNNER_TEMP/ipa/Payload/$b/embedded.mobileprovision" > "$RUNNER_TEMP/p.plist" 2>/dev/null || true
+                echo "GRUPPER HOS APPLE $b: $(plutil -extract 'Entitlements.com\.apple\.security\.application-groups' json -o - "$RUNNER_TEMP/p.plist" 2>&1 | tail -1 | cut -c1-200)"
+              done
+            fi
             echo "::error::Apple godtok ikke signeringen med fellesområdet $G. Ingenting er lastet opp."; exit 1
           fi
           mkdir "$RUNNER_TEMP/ipa"; unzip -q "$RUNNER_TEMP"/export/*.ipa -d "$RUNNER_TEMP/ipa"
