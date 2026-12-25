@@ -262,30 +262,36 @@ actor LabClient {
   func run(_ action:String,_ fields:[String:String],emit:@escaping Emit) async throws -> String {
     if action == "cancel" { stream?.cancel(); return "cancelled" }
     if action == "uuid" { return UUID().uuidString }
-    let origin = try LabAttempt.server(fields["origin"] ?? "https://finans.skjold-lab.com")
-    if action == "discover" { return try await discover(origin) }
+    // Ingen innebygd serveradresse. Brukeren velger sin egen installasjon.
+    let chosen = try fields["origin"].map { try LabAttempt.server($0) }
+    if action == "discover" {
+      guard let chosen else { throw LabError.invalid }
+      return try await discover(chosen)
+    }
     guard !busy else { throw LabError.cancelled }
     let stored = try FinanceAPI.read()
     if action == "sessionStatus" { return stored == nil ? "none" : "stored" }
-    if action == "origin" { return stored?.origin ?? origin }
-    if action == "login" || action == "skjold" {
-      guard stored == nil else { throw LabError.invalid }
+    if action == "origin" { return stored?.origin ?? chosen ?? "" }
+    if action == "studio" {
+      guard stored == nil, let origin = chosen, let token = fields["token"], let id = fields["id"], !id.isEmpty,
+            token.count == 68, token.hasPrefix("skm_"), token.dropFirst(4).allSatisfy({ $0.isHexDigit }) else { throw LabError.invalid }
       busy = true
       defer { busy = false }
-      let data:Data
-      if action == "skjold" {
-        guard try await discover(origin) == "ready" else { throw LabError.unsupported }
-        var attempt = try LabAttempt(origin)
-        let callback = try await open(attempt.start)
-        data = try await load(request(origin,"/api/auth/token",nil,attempt.exchange(callback)))
-      } else {
-        guard origin == "https://lab.skjold-lab.com" else { throw LabError.invalid }
-        let (raw,r) = try await api.data(for:request(origin,"/finans/api/auth/token",nil,fields))
-        if (r as? HTTPURLResponse)?.statusCode == 429 { return "wait" }
-        if (try? JSONSerialization.jsonObject(with:raw) as? [String:Any])?["needsTotp"] as? Bool == true { return "totp" }
-        try check(r)
-        data = raw
-      }
+      let session = LabSession(token: token, refresh: nil, expires: nil, scopes: [], user: .init(id:id), origin: origin)
+      let checked = try await verify(session)
+      try FinanceAPI.save(checked)
+      generation += 1
+      verified = token
+      return "connected"
+    }
+    if action == "skjold" {
+      guard stored == nil, let origin = chosen else { throw LabError.invalid }
+      busy = true
+      defer { busy = false }
+      guard try await discover(origin) == "ready" else { throw LabError.unsupported }
+      var attempt = try LabAttempt(origin)
+      let callback = try await open(attempt.start)
+      let data = try await load(request(origin,"/api/auth/token",nil,attempt.exchange(callback)))
       let item = try decode(data,origin)
       do { try FinanceAPI.save(try await verify(item)) }
       catch {
@@ -322,8 +328,15 @@ actor LabClient {
       do { result = try await fetch(action,fields,item,emit) }
       catch LabError.expired where ["topics","changeTopic","homePhoto","setHomePhoto","editTransaction","deleteTransaction","deleteReceipt","receiptFile"].contains(action) {
         // Older Finans installations answer 401 for resources outside their mobile allowlist.
-        // Let the session/refresh path confirm token expiry instead of erasing a valid login.
-        return "forbidden"
+        // Ask the account route whether the login itself has ended before reporting missing access.
+        do {
+          _ = try await verify(item)
+          return "forbidden"
+        } catch LabError.expired {
+          item = try await rotate(item,epoch:epoch)
+          do { result = try await fetch(action,fields,item,emit) }
+          catch LabError.expired { return "forbidden" }
+        }
       }
       catch LabError.expired {
         item = try await rotate(item,epoch:epoch)

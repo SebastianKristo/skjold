@@ -6,26 +6,28 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
+private const val SERVER = "https://finans.eksempel.no"
+
 class LabTest {
   @Test fun callback() {
-    val auth = Attempt(DEFAULT_SERVER)
+    val auth = Attempt(SERVER)
     val state = auth.start.queryParameter("state")
     val callback = "com.skjold.finans:/skjold-login?state=$state&code=demo"
     assertEquals("demo",auth.exchange(callback).getString("code"))
     assertThrows(Failure::class.java) { auth.exchange(callback) }
-    assertThrows(Failure::class.java) { Attempt(DEFAULT_SERVER).exchange(callback) }
-    assertThrows(Failure::class.java) { Attempt(DEFAULT_SERVER).exchange("other:/skjold-login?code=foo") }
+    assertThrows(Failure::class.java) { Attempt(SERVER).exchange(callback) }
+    assertThrows(Failure::class.java) { Attempt(SERVER).exchange("other:/skjold-login?code=foo") }
   }
 
   @Test fun origins() {
-    assertEquals(DEFAULT_SERVER,server("$DEFAULT_SERVER/"))
+    assertEquals(SERVER,server("$SERVER/"))
     for (url in listOf("http://example.org","https://foo@example.org","https://example.org/a","https://example.org?redirect=x")) {
       assertThrows(Failure::class.java) { server(url) }
     }
   }
 
   @Test fun sync() {
-    val item = JSONObject("""{"origin":"$DEFAULT_SERVER","token":"fh_example","user":{"id":"user"}}""")
+    val item = JSONObject("""{"origin":"$SERVER","token":"fh_example","user":{"id":"user"}}""")
     val client = OkHttpClient.Builder().addInterceptor { chain ->
       val req = chain.request()
       assertEquals("Bearer fh_example",req.header("Authorization"))

@@ -124,7 +124,6 @@ class FinansControlsModule : Module() {
   }
 
   private fun login(origin:String,raw:String):String {
-    if (raw == "totp" || raw == "wait") return raw
     val item = session(raw,origin)
     try {
       lab.fetch("session", emptyMap(),item) { _,_ -> }
@@ -166,17 +165,27 @@ class FinansControlsModule : Module() {
 
   private fun finance(action:String,f:Map<String,String>,promise:Promise):String? {
     if (action == "uuid") return UUID.randomUUID().toString()
-    val origin = server(f["origin"] ?: DEFAULT_SERVER)
-    if (action == "discover") return lab.request(origin,"/api/discovery")
+    // Ingen innebygd serveradresse. Brukeren velger sin egen installasjon.
+    val chosen = f["origin"]?.let { server(it) }
+    if (action == "discover") return lab.request(chosen ?: throw Failure("invalid"),"/api/discovery")
     val stored = store.read()?.let { JSONObject(it) }
     if (action == "sessionStatus") return if (stored == null) "none" else "stored"
-    if (action == "origin") return stored?.getString("origin") ?: origin
-    if (action == "skjold" || action == "login") {
+    if (action == "origin") return stored?.getString("origin") ?: chosen.orEmpty()
+    if (action == "studio") {
+      val origin = chosen ?: throw Failure("invalid")
+      val token = f["token"].orEmpty()
+      val id = f["id"].orEmpty()
+      ensure(stored == null && id.isNotBlank() && Regex("skm_[a-f0-9]{64}").matches(token))
+      val me = JSONObject(lab.request(origin,"/api/me",token))
+      ensure(me.getString("id") == id, "denied")
+      val session = JSONObject().put("origin",origin).put("token",token).put("user",JSONObject().put("id",id))
+      store.save(session.toString())
+      verified = token
+      return "connected"
+    }
+    if (action == "skjold") {
       ensure(stored == null)
-      if (action == "login") {
-        ensure(origin == "https://lab.skjold-lab.com")
-        return login(origin,lab.request(origin,"/finans/api/auth/token",body=JSONObject(f)))
-      }
+      val origin = chosen ?: throw Failure("invalid")
       ensure(lab.request(origin,"/api/discovery") == "ready","unsupported")
       val auth = Attempt(origin)
       main.post {
@@ -221,7 +230,18 @@ class FinansControlsModule : Module() {
         return result
       } catch (e: Failure) {
         // An older server can return 401 for an unsupported mobile resource.
-        if (e.status == "expired" && action in setOf("topics","changeTopic","homePhoto","setHomePhoto","editTransaction","deleteTransaction","deleteReceipt","receiptFile")) return "forbidden"
+        // Ask the account route whether the login itself has ended before reporting missing access.
+        val limited = action in setOf("topics","changeTopic","homePhoto","setHomePhoto","editTransaction","deleteTransaction","deleteReceipt","receiptFile")
+        if (e.status == "expired" && limited) {
+          val alive = try {
+            lab.fetch("session",emptyMap(),stored,::emit)
+            true
+          } catch (check: Failure) {
+            if (check.status != "expired") throw check
+            false
+          }
+          if (alive) return "forbidden"
+        }
         if (e.status != "expired" || stored.isNull("refresh")) throw e
         val raw = try {
           lab.request(base,"/api/auth/refresh",body=JSONObject().put("refresh",stored.getString("refresh")))
@@ -234,7 +254,9 @@ class FinansControlsModule : Module() {
           fresh.getJSONObject("user").getString("id") == stored.getJSONObject("user").getString("id"),"expired")
         store.save(fresh.toString())
         verified = fresh.getString("token")
-        return fetch(fresh)
+        return try { fetch(fresh) } catch (again: Failure) {
+          if (again.status == "expired" && limited) "forbidden" else throw again
+        }
       }
     } catch (e: Failure) {
       if (e.status == "expired") {
