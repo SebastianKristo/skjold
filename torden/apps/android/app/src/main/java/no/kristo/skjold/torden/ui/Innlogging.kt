@@ -1,5 +1,16 @@
 package no.kristo.skjold.torden.ui
 
+import no.kristo.skjold.torden.data.Innloggingslag
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import no.kristo.skjold.login.Domene
 import androidx.compose.foundation.layout.BoxWithConstraints
 import android.content.Intent
@@ -92,11 +103,12 @@ import no.kristo.skjold.torden.data.Torden
 import no.kristo.skjold.torden.data.TordenFeil
 
 /* ---------------- Skjold Torden: oppsett og innlogging ----------------
-   Samme mal som de andre Skjold-appene (InnloggingView.swift): svart bakgrunn med pustende glød øverst (indigo til venstre,
-   Skjold-gull til høyre, varmere på innloggingen), Skjold-merket øverst til venstre, stor tung tittel og skjemaet nederst.
-   Felt med ikon foran, rød ramme og rød feillinje med ⓘ, «Avanserte valg» (protokoll Auto/HTTPS/HTTP og port), hvit
-   kapselknapp, rund tilbakeknapp og serverbrikke på innloggingen. «Logg inn med Skjold» vises bare når serveren støtter
-   det. Oppsettet: «Sett opp med Skjold» øverst (kode mot Skjold Cloud), «Lag konto med passord» under. */
+   Skjermene følger Studio-fasiten (Skjold-OS/Studio/Innlogging.html): et rolig ark i lyst eller mørkt, værscenen øverst,
+   tittel, felt og kapselknapper. «Velg innlogging» har Logg inn med Skjold, Finn eller bytt server, Glemt passordet?
+   og Fortsett lokalt. «Finn eller bytt server» åpner «Finn din Skjold Cloud» (ui/Velkomst.kt), og «Bruk lokal server»
+   der åpner siden for egen Torden-server: adresse, brukernavn, passord, protokoll og port. «Hvordan vil du logge inn?» er kontovalgene.
+   «Velkommen tilbake» er innloggingen på en kjent server. «Opprett konto» er oppsettet av en ny server
+   («Sett opp med Skjold» med kode mot Skjold Cloud, eller konto med passord). Funksjonene er de samme som før. */
 
 /** Skjold-merket: fem avrundede staver. */
 @Composable
@@ -126,8 +138,17 @@ fun InnloggingBakgrunn(varm: Boolean) {
     }
 }
 
+/**
+ * Innlogging, oppsett og «Velkommen tilbake» etter Studio-fasiten (Skjold-OS/Studio/Innlogging.html), i lyst og mørkt.
+ * [tilbake] går til velkomsten fra «Velg innlogging». [start] er siden som vises først uten kjent server
+ * («start» eller «lokal»). [skjoldServer] åpner «Finn din Skjold Cloud» (F5), og [par] starter «Logg inn med Skjold»
+ * med kode (F1). Uten [harDomene] går kontovalgene til domenefeltet først.
+ */
 @Composable
-fun InnloggingSkjerm() {
+fun InnloggingSkjerm(
+    tilbake: (() -> Unit)? = null, start: String = "start", skjoldServer: (() -> Unit)? = null,
+    par: (() -> Unit)? = null, harDomene: Boolean = true,
+) {
     val steg = Torden.tilstand
     val o = Torden.oppstart
     val scope = rememberCoroutineScope()
@@ -155,39 +176,36 @@ fun InnloggingSkjerm() {
 
     DisposableEffect(steg) { onDispose { sjekk?.cancel() } }
 
-    fun startSkjold(finn: Boolean, metode: String = "valg") {
+    fun startSkjold(finn: Boolean, metode: Innloggingslag.Metode = Innloggingslag.Metode.VALG) {
         if (skjoldJobb != null || jobber) return
         feil = null
         skjoldJobb = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                if (finn) {
-                    val funnet = SkjoldInnlogging.finnServer(kontekst, metode)
-                    Torden.koble(funnet, Protokoll.HTTPS, "")?.let { throw TordenFeil(it) }
-                    if (Torden.tilstand == Tilstand.KLAR) return@launch
-                }
-                SkjoldInnlogging.loggInn(kontekst, if (finn) "" else metode)
-            } catch (_: CancellationException) {
-                // Innlogging er valgfri.
-            } catch (e: TordenFeil) {
-                feil = e.melding
+                Innloggingslag.loggInnMedSkjold(kontekst, finn, metode)?.let { u -> u.feil?.let { feil = u.detalj ?: innloggingsmelding(it) } }
             } finally { skjoldJobb = null }
         }
         skjoldJobb?.start()
     }
 
+    // Sidene i fasiten: «start» er hovedsiden for tilstanden, «server» er «Finn din Skjold Cloud», «metoder» er kontovalgene.
+    var side by remember(steg) { mutableStateOf(if (steg == Tilstand.SERVER) start else "start") }
     val tittel = when {
+        side == "metoder" -> "Hvordan vil du logge inn?"
+        steg == Tilstand.SERVER && side == "lokal" -> "Bruk lokal server"
         steg == Tilstand.OPPSETT && kobler -> "Sett opp med Skjold"
-        steg == Tilstand.OPPSETT && !skjoldModus && kanSkjoldOppsett -> "Lag administratoren"
+        steg == Tilstand.OPPSETT && !skjoldModus -> "Opprett konto"
         steg == Tilstand.OPPSETT -> "Sett opp Skjold Torden"
-        steg == Tilstand.INNLOGGING -> "Logg inn"
-        else -> "Logg inn med Skjold"
+        steg == Tilstand.INNLOGGING -> "Velkommen tilbake"
+        else -> "Velg innlogging"
     }
     val undertekst = when {
+        side == "metoder" -> "Velg metode. Innloggingen skjer i et sikkert systemvindu."
+        steg == Tilstand.SERVER && side == "lokal" -> "Koble rett til Torden-serveren din, uten Skjold-konto."
         steg == Tilstand.OPPSETT && kobler -> "Godkjenn serveren med Skjold-kontoen din. Du blir administrator her."
         steg == Tilstand.OPPSETT && skjoldModus -> "Serveren er ny. Koble den til Skjold-kontoen din. Ingen nøkkel å lime inn."
         steg == Tilstand.OPPSETT -> "Lag administratoren først. Andre brukere legger du til etterpå."
-        steg == Tilstand.INNLOGGING -> "Været for stedene dine, fra din egen server."
-        else -> "Finn Torden-serveren med Skjold-kontoen din, eller koble til med en egen serveradresse."
+        steg == Tilstand.INNLOGGING -> "Skriv inn brukernavn og passord for å fortsette."
+        else -> "Velg hvordan du vil koble til Skjold Torden."
     }
     val kanFortsette = when (steg) {
         Tilstand.OPPSETT -> brukernavn.isNotEmpty() && passord.length >= 8
@@ -200,12 +218,14 @@ fun InnloggingSkjerm() {
         jobber = true; feil = null
         scope.launch {
             try {
-                when (steg) {
-                    Tilstand.SERVER -> { feil = Torden.koble(adresse, protokoll, port); passord = "" }
-                    Tilstand.INNLOGGING -> try { Torden.loggInn(brukernavn.trim(), passord) } catch (e: TordenFeil) { feil = e.melding; passord = "" }
-                    Tilstand.OPPSETT -> try { Torden.settOpp(navn, brukernavn.trim(), passord) } catch (e: TordenFeil) { feil = e.melding }
-                    else -> {}
+                val u = when (steg) {
+                    Tilstand.SERVER -> Innloggingslag.kobleLokal(adresse, protokoll, port, brukernavn, passord)
+                    Tilstand.INNLOGGING -> Innloggingslag.loggInnLokal(brukernavn, passord)
+                    Tilstand.OPPSETT -> Innloggingslag.opprettAdministrator(navn, brukernavn, passord)
+                    else -> null
                 }
+                feil = u?.feil?.let { u.detalj ?: innloggingsmelding(it) }
+                if (steg != Tilstand.OPPSETT) passord = ""
             } finally { jobber = false }
         }
     }
@@ -258,157 +278,145 @@ fun InnloggingSkjerm() {
         if (steg == Tilstand.OPPSETT && o?.skjold != true && o?.skjoldOppsett == true) startKobling() else startSkjold(steg == Tilstand.SERVER)
     }
 
-    BackHandler(enabled = skjoldJobb != null || steg != Tilstand.SERVER) {
-        if (skjoldJobb != null) skjoldJobb?.cancel() else Torden.byttServer()
+    BackHandler(enabled = skjoldJobb != null || side != "start" || steg != Tilstand.SERVER) {
+        if (skjoldJobb != null) skjoldJobb?.cancel() else if (side != "start") { feil = null; side = "start" } else { stoppKobling(); Innloggingslag.byttServer() }
     }
 
-    Box(Modifier.fillMaxSize()) {
-        InnloggingBakgrunn(varm = steg == Tilstand.INNLOGGING)
-        androidx.compose.foundation.Image(
-            painter = androidx.compose.ui.res.painterResource(no.kristo.skjold.torden.R.drawable.fjord),
-            contentDescription = null,
-            modifier = Modifier.matchParentSize(),
-            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-            alpha = 0.45f,
-        )
-        BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+    val f = studioFarger()
+    val tilbakeTrykk: (() -> Unit)? = when {
+        skjoldJobb != null -> ({ skjoldJobb?.cancel() })
+        side != "start" -> ({ feil = null; side = "start" })
+        steg != Tilstand.SERVER -> ({ stoppKobling(); Innloggingslag.byttServer() })
+        else -> tilbake
+    }
+
+    Box(Modifier.fillMaxSize().background(f.ark)) {
+        BoxWithConstraints(
+            Modifier.fillMaxSize().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing).imePadding(),
+        ) {
             val delt = maxWidth >= 680.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.35f
-            val kant = if (delt) 24.dp else 24.dp
-            val luft = if (delt) 32.dp else 24.dp
-            val flate = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(kant, luft)
+            val flate = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp, if (delt) 32.dp else 12.dp)
             val intro: @Composable () -> Unit = {
-                Column(horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (steg != Tilstand.SERVER) {
-                            TonalKnapp(44.dp, "Tilbake til serveradressen", { if (skjoldJobb != null) skjoldJobb?.cancel() else Torden.byttServer() }) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White)
-                            }
-                        }
-                        SkjoldMerke(20.dp)
-                        Column {
-                            Text("SKJOLD", style = mono(11.sp, T.dempet).copy(letterSpacing = 2.4.sp))
-                            Text("Torden", style = sora(17.sp, FontWeight.SemiBold))
-                        }
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (tilbakeTrykk != null) {
+                        Box(
+                            Modifier.size(48.dp).background(f.felt, CircleShape).clip(CircleShape)
+                                .clickable(role = Role.Button, onClickLabel = "Tilbake", onClick = tilbakeTrykk)
+                                .semantics { contentDescription = "Tilbake" },
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = f.tekst) }
                     }
-                    if (!delt) Spacer(Modifier.height(90.dp))
-                    Text(tittel, style = sora(40.sp, FontWeight.SemiBold).copy(lineHeight = 46.sp))
-                    Text(undertekst, style = sora(16.sp, farge = T.dempet))
+                    Vaerscene()
+                    Text(tittel, style = sora(28.sp, FontWeight.SemiBold, f.tekst).copy(letterSpacing = (-1).sp, lineHeight = 33.sp),
+                        modifier = Modifier.semantics { heading() })
+                    Text(undertekst, style = sora(15.sp, farge = f.dempet).copy(lineHeight = 22.sp))
                 }
             }
             val skjema: @Composable () -> Unit = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (steg != Tilstand.SERVER) {
                         Row(
-                            Modifier.tonalFlate(CircleShape).height(34.dp).padding(horizontal = 14.dp),
+                            Modifier.background(f.felt, CircleShape).heightIn(min = 34.dp).padding(horizontal = 14.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Box(Modifier.size(8.dp).background(T.gronn, CircleShape))
-                            Text(Konto.adresse.removePrefix("https://").removePrefix("http://"), style = mono(13.sp), maxLines = 1)
+                            Text(Konto.adresse.removePrefix("https://").removePrefix("http://"), style = mono(13.sp, f.tekst), maxLines = 1)
                         }
                     }
-                    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        when {
-                            skjoldModus -> if (kobler) KodePanel(kode, kontekst) { stoppKobling(); scope.launch { Torden.avbrytSkjoldOppsett() } } else {
-                                SkjoldKnapp("Sett opp med Skjold", laster = skjoldJobb != null) { skjoldTrykk() }
-                                Text("eller", style = sora(13.sp, farge = T.svak))
-                                KantKnapp("Lag konto med passord") { medPassord = true; feil = null }
-                                Text("Med Skjold blir du administrator med Skjold-kontoen din, og «Logg inn med Skjold» settes opp av seg selv.",
-                                    style = sora(13.sp, farge = T.svak), modifier = Modifier.fillMaxWidth())
-                            }
-                            steg == Tilstand.OPPSETT -> {
-                                Felt(Icons.Filled.Person, "Ditt navn", navn, { navn = it }, feil != null, kapital = true) { fortsett() }
-                                Felt(Icons.Filled.Edit, "Brukernavn", brukernavn, { brukernavn = it }, feil != null) { fortsett() }
-                                Felt(Icons.Filled.Lock, "Passord (minst 8 tegn)", passord, { passord = it }, feil != null, hemmelig = true) { fortsett() }
-                            }
-                            steg == Tilstand.INNLOGGING -> {
-                                if (o?.skjold == true) {
-                                    SkjoldKnapp("Logg inn med Skjold", innlogging = true, laster = skjoldJobb != null) { skjoldTrykk() }
-                                FjordValg { startSkjold(steg == Tilstand.SERVER, it) }
-                                androidx.compose.material3.TextButton(onClick = {
-                                    Domene.velg(kontekst as? android.app.Activity, Domene.hent(kontekst)) { }
-                                }) { Text("Endre Skjold-domene") }
-                                    Text("eller med brukernavn og passord", style = sora(13.sp, farge = T.svak))
-                                }
-                                Felt(Icons.Filled.Person, "Brukernavn", brukernavn, { brukernavn = it }, feil != null) { fortsett() }
-                                Felt(Icons.Filled.Lock, "Passord", passord, { passord = it }, feil != null, hemmelig = true) { fortsett() }
-                            }
-                            else -> {
-                                SkjoldKnapp("Logg inn med Skjold", innlogging = true, laster = skjoldJobb != null) { skjoldTrykk() }
-                                FjordValg { startSkjold(steg == Tilstand.SERVER, it) }
-                                androidx.compose.material3.TextButton(onClick = {
-                                    Domene.velg(kontekst as? android.app.Activity, Domene.hent(kontekst)) { }
-                                }) { Text("Endre Skjold-domene") }
-                                Text("eller med serveradresse", style = sora(13.sp, farge = T.svak))
-                                Felt(Icons.Filled.Home, "Serveradresse", adresse, { adresse = it }, feil != null, tastatur = KeyboardType.Uri) { fortsett() }
-                                Row(Modifier.fillMaxWidth().trykk { avansert = !avansert }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Filled.Settings, null, tint = T.dempet, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Avanserte valg", style = sora(14.sp, farge = T.dempet))
-                                    Spacer(Modifier.weight(1f))
-                                    Text(if (avansert) "▴" else "▾", style = sora(14.sp, farge = T.dempet))
-                                }
-                                AnimatedVisibility(avansert) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Segmenter(Protokoll.entries.map { it.navn }, Protokoll.entries.indexOf(protokoll)) { protokoll = Protokoll.entries[it] }
-                                        Felt(Icons.Filled.Settings, "Port (valgfri)", port, { port = it.filter(Char::isDigit) }, false, tastatur = KeyboardType.Number) { fortsett() }
-                                        Text("Auto prøver HTTPS, så HTTP, så port 8282.", style = sora(12.sp, farge = T.svak))
-                                    }
-                                }
-                            }
+                    val finn = steg == Tilstand.SERVER
+                    when {
+                        // «Hvordan vil du logge inn?» Hvert valg åpner sikker systeminnlogging. Passordet er aldri innom appen.
+                        side == "metoder" -> {
+                            Valgknapp("Bruk passnøkkel", f) { startSkjold(finn, Innloggingslag.Metode.PASSNOKKEL) }
+                            Valgknapp("Skann QR-kode", f) { startSkjold(finn, Innloggingslag.Metode.QR) }
+                            Tekstknapp("Bruk passord og kode", f.tekst) { startSkjold(finn, Innloggingslag.Metode.PASSORD) }
                         }
-                        if (skjoldJobb != null) KantKnapp("Avbryt innlogging") { skjoldJobb?.cancel() }
-                        feil?.let { f ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(Icons.Filled.Info, null, tint = T.rod, modifier = Modifier.size(18.dp))
-                                Text(f, style = sora(14.sp, farge = T.rod))
-                            }
+                        skjoldModus -> if (kobler) KodePanel(kode, kontekst, f) { stoppKobling(); scope.launch { Torden.avbrytSkjoldOppsett() } } else {
+                            Kontoknapp("Sett opp med Skjold", f, laster = skjoldJobb != null) { skjoldTrykk() }
+                            Sekundaerknapp("Opprett konto med passord", f) { medPassord = true; feil = null }
+                            Text("Med Skjold blir du administrator med Skjold-kontoen din, og «Logg inn med Skjold» settes opp av seg selv.",
+                                style = sora(13.sp, farge = f.dempet))
                         }
-                        if (!skjoldModus) {
-                            Box(
-                                Modifier.fillMaxWidth().heightIn(min = 54.dp).alpha(if (kanFortsette) 1f else 0.55f)
-                                    .background(Color.White, CircleShape).trykk { fortsett() },
-                                contentAlignment = Alignment.Center,
+                        steg == Tilstand.OPPSETT -> {
+                            Felt(Icons.Filled.Person, "Fullt navn", navn, { navn = it }, feil != null, f, kapital = true) { fortsett() }
+                            Felt(Icons.Filled.Edit, "Brukernavn", brukernavn, { brukernavn = it }, feil != null, f) { fortsett() }
+                            Felt(Icons.Filled.Lock, "Passord (minst 8 tegn)", passord, { passord = it }, feil != null, f, hemmelig = true) { fortsett() }
+                        }
+                        steg == Tilstand.INNLOGGING -> {
+                            Felt(Icons.Filled.Person, "Brukernavn", brukernavn, { brukernavn = it }, feil != null, f) { fortsett() }
+                            Felt(Icons.Filled.Lock, "Passord", passord, { passord = it }, feil != null, f, hemmelig = true) { fortsett() }
+                        }
+                        side == "lokal" -> {
+                            Felt(Icons.Filled.Home, "Serveradresse", adresse, { adresse = it }, feil != null, f, tastatur = KeyboardType.Uri) { fortsett() }
+                            Felt(Icons.Filled.Person, "Brukernavn", brukernavn, { brukernavn = it }, false, f) { fortsett() }
+                            Felt(Icons.Filled.Lock, "Passord", passord, { passord = it }, false, f, hemmelig = true) { fortsett() }
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { avansert = !avansert },
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    if (jobber) CircularProgressIndicator(Modifier.size(18.dp), color = T.bunn, strokeWidth = 2.dp)
-                                    Text(when (steg) { Tilstand.OPPSETT -> "Fortsett"; Tilstand.INNLOGGING -> "Logg inn"; else -> "Koble til" },
-                                        style = sora(17.sp, FontWeight.SemiBold, T.bunn))
+                                Text("Protokoll og port", style = sora(14.sp, farge = f.dempet), modifier = Modifier.weight(1f))
+                                Text(if (avansert) "▴" else "▾", style = sora(14.sp, farge = f.dempet))
+                            }
+                            AnimatedVisibility(avansert) {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Segmenter(Protokoll.entries.map { it.navn }, Protokoll.entries.indexOf(protokoll), f) { protokoll = Protokoll.entries[it] }
+                                    Felt(Icons.Filled.Settings, "Port (valgfri)", port, { port = it.filter(Char::isDigit) }, false, f, tastatur = KeyboardType.Number) { fortsett() }
+                                    Text("Auto prøver HTTPS, så HTTP, så port 8282.", style = sora(12.sp, farge = f.dempet))
                                 }
                             }
                         }
-                        if (steg == Tilstand.INNLOGGING) {
-                            Text("Glemt passordet? Spør administratoren av serveren.", style = sora(13.sp, farge = T.svak), modifier = Modifier.fillMaxWidth())
-                        }
-                        if (steg == Tilstand.OPPSETT && kanSkjoldOppsett && medPassord) {
-                            Text("Sett opp med Skjold i stedet", style = sora(14.sp, farge = T.gullLys), modifier = Modifier.trykk { medPassord = false; feil = null })
+                        else -> {
+                            Valgknapp("Logg inn med Skjold", f) { feil = null; if (par != null) par() else side = "metoder" }
+                            Valgknapp("Flere innloggingsvalg", f) { feil = null; if (!harDomene && skjoldServer != null) skjoldServer() else side = "metoder" }
+                            Valgknapp("Finn eller bytt server", f) { feil = null; if (skjoldServer != null) skjoldServer() else side = "lokal" }
+                            Valgknapp("Glemt passordet?", f) { if (!harDomene && skjoldServer != null) skjoldServer() else startSkjold(true, Innloggingslag.Metode.GLEMT) }
+                            Valgknapp("Fortsett lokalt", f) { skjoldJobb?.cancel(); stoppKobling(); Innloggingslag.fortsettLokalt() }
                         }
                     }
-                    // Innloggingen er et valg: uten den henter appen været selv, og stedene lagres på enheten.
-                    Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(
-                            Modifier.fillMaxWidth().heightIn(min = 50.dp).tonalFlate(CircleShape).trykk { skjoldJobb?.cancel(); stoppKobling(); Torden.brukUtenInnlogging() },
-                            contentAlignment = Alignment.Center,
-                        ) { Text("Bruk uten innlogging", style = sora(15.sp, FontWeight.SemiBold)) }
-                        Text("Uten innlogging henter Torden været rett fra MET Norway, og stedene lagres bare på denne enheten. Logg inn for å synke stedene og bruke Glimt.",
-                            style = sora(12.sp, farge = T.dempet))
+                    if (skjoldJobb != null) Sekundaerknapp("Avbryt innlogging", f) { skjoldJobb?.cancel() }
+                    feil?.let { melding ->
+                        Row(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Filled.Info, null, tint = T.rod, modifier = Modifier.size(18.dp))
+                            Text(melding, style = sora(14.sp, FontWeight.SemiBold, T.rod))
+                        }
                     }
-                    Text("Data fra MET Norway (CC BY 4.0)", style = sora(12.sp, farge = T.svak), modifier = Modifier.padding(top = 6.dp))
+                    val skjemaside = side != "metoder" && !skjoldModus && (steg != Tilstand.SERVER || side == "lokal")
+                    if (skjemaside) {
+                        val tekst = when (steg) { Tilstand.OPPSETT -> "Opprett konto"; Tilstand.INNLOGGING -> "Logg inn"; else -> "Koble til" }
+                        Box(Modifier.alpha(if (kanFortsette) 1f else 0.55f)) {
+                            Hovedknapp(tekst, f.hoved, f.paHoved, jobber) { fortsett() }
+                        }
+                    }
+                    if (steg == Tilstand.SERVER && side == "lokal" && skjoldServer != null) {
+                        Tekstknapp("Tilbake til Skjold Cloud", f.tekst) { feil = null; skjoldServer() }
+                    }
+                    if (steg == Tilstand.INNLOGGING && side == "start") {
+                        Text("Glemt passordet? Spør administratoren av serveren.", style = sora(13.sp, farge = f.dempet))
+                        if (o?.skjold == true) Kontoknapp("Logg inn med Skjold", f, laster = skjoldJobb != null) { feil = null; side = "metoder" }
+                        Tekstknapp("Andre innloggingsvalg", f.tekst) { stoppKobling(); Innloggingslag.byttServer() }
+                    }
+                    if (steg == Tilstand.OPPSETT && kanSkjoldOppsett && medPassord) {
+                        Tekstknapp("Sett opp med Skjold i stedet", f.tekst) { medPassord = false; feil = null }
+                    }
+                    if (steg == Tilstand.SERVER && side == "start") {
+                        Text("Uten innlogging henter Torden været rett fra MET Norway, og stedene lagres bare på denne enheten.",
+                            style = sora(12.sp, farge = f.dempet))
+                    }
+                    Text("Data fra MET Norway (CC BY 4.0)", style = sora(12.sp, farge = f.dempet), modifier = Modifier.padding(top = 6.dp))
                 }
             }
             if (delt) {
-                val bredde = minOf(460.dp, (maxWidth - kant * 2 - 36.dp) / 2)
-                val form = RoundedCornerShape(28.dp)
-                Row(flate, horizontalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(bredde), contentAlignment = Alignment.CenterStart) { intro() }
-                    Box(Modifier.width(bredde).background(Color.White.copy(alpha = 0.08f), form)
-                        .border(1.dp, Color.White.copy(alpha = 0.2f), form).padding(if (bredde < 360.dp) 12.dp else 22.dp),
-                        contentAlignment = Alignment.Center) { skjema() }
+                val bredde = minOf(460.dp, (maxWidth - 44.dp - 36.dp) / 2)
+                Row(flate, horizontalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(bredde)) { intro() }
+                    Box(Modifier.width(bredde)) { skjema() }
                 }
             } else {
-                Column(flate, horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    intro()
-                    skjema()
+                Column(flate, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.widthIn(max = 460.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        intro()
+                        skjema()
+                    }
                 }
             }
         }
@@ -416,105 +424,102 @@ fun InnloggingSkjerm() {
 }
 
 @Composable
-private fun KodePanel(kode: OppsettKode?, kontekst: android.content.Context, avbryt: () -> Unit) {
+private fun KodePanel(kode: OppsettKode?, kontekst: android.content.Context, f: StudioFarger, avbryt: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.fillMaxWidth().heightIn(min = 92.dp).tonalFlate(RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 92.dp).background(f.felt, RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
             when {
                 kode?.tilstand == "koblet" -> Text("Koblet", style = sora(24.sp, FontWeight.SemiBold, T.gronn))
-                !kode?.kode.isNullOrEmpty() -> Text(kode!!.kode!!, style = mono(34.sp, T.gullLys).copy(letterSpacing = 4.sp))
-                else -> CircularProgressIndicator(color = Color.White)
+                !kode?.kode.isNullOrEmpty() -> Text(kode!!.kode!!, style = mono(34.sp, f.tekst).copy(letterSpacing = 4.sp))
+                else -> CircularProgressIndicator(color = f.tekst)
             }
         }
         val lenke = kode?.lenke
         if (kode?.tilstand == "pending" && lenke != null) {
-            SkjoldKnapp("Godkjenn i Skjold Cloud") { runCatching { kontekst.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(lenke))) } }
+            Kontoknapp("Godkjenn i Skjold Cloud", f) { runCatching { kontekst.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(lenke))) } }
             Text("Åpne ${Uri.parse(lenke).host ?: "Skjold Cloud"}/koble og skriv inn koden, eller trykk på knappen. Koden er fylt ut der.",
-                style = sora(13.sp, farge = T.svak))
+                style = sora(13.sp, farge = f.dempet))
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            CircularProgressIndicator(Modifier.size(16.dp), color = T.gullLys, strokeWidth = 2.dp)
-            Text(if (kode?.tilstand == "koblet") "Koblet. Fortsetter med «Logg inn med Skjold» …" else "Venter på godkjenning …", style = sora(14.sp, farge = T.dempet))
+            CircularProgressIndicator(Modifier.size(16.dp), color = f.tekst, strokeWidth = 2.dp)
+            Text(if (kode?.tilstand == "koblet") "Koblet. Fortsetter med «Logg inn med Skjold» …" else "Venter på godkjenning …", style = sora(14.sp, farge = f.dempet))
         }
-        if (kode?.tilstand != "koblet") KantKnapp("Avbryt", avbryt)
+        if (kode?.tilstand != "koblet") Sekundaerknapp("Avbryt", f, avbryt)
+    }
+}
+
+/** Hovedvalget: Skjold-merket og teksten i en kapsel. */
+@Composable
+private fun Kontoknapp(tekst: String, f: StudioFarger, laster: Boolean = false, handling: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).background(f.hoved, CircleShape).clip(CircleShape)
+            .clickable(enabled = !laster, role = Role.Button, onClick = handling).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+    ) {
+        if (laster) CircularProgressIndicator(Modifier.size(16.dp), color = f.paHoved, strokeWidth = 2.dp) else Kontomerke(16.dp, f.paHoved)
+        Spacer(Modifier.width(10.dp))
+        Text(tekst, style = sora(16.sp, FontWeight.SemiBold, f.paHoved))
+    }
+}
+
+/** Et valg på «Velg innlogging»: hele raden er knappen, med pil til høyre. */
+@Composable
+private fun Valgknapp(tekst: String, f: StudioFarger, handling: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 58.dp).background(f.felt, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
+            .clickable(role = Role.Button, onClick = handling).padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(tekst, style = sora(16.sp, FontWeight.SemiBold, f.tekst), modifier = Modifier.weight(1f))
+        Text("→", style = sora(16.sp, farge = f.dempet))
     }
 }
 
 @Composable
-fun SkjoldKnapp(tekst: String, laster: Boolean = false, innlogging: Boolean = false, handling: () -> Unit) {
-    Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).background(if (innlogging) gullFlate else SolidColor(Color.White), CircleShape).trykk { if (!laster) handling() }, contentAlignment = Alignment.Center) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (laster) CircularProgressIndicator(Modifier.size(16.dp), color = T.paGull, strokeWidth = 2.dp) else SkjoldMerke(16.dp, T.paGull)
-            Text(tekst, style = sora(16.sp, FontWeight.SemiBold, T.paGull))
-        }
-    }
-}
-
-@Composable
-fun KantKnapp(tekst: String, handling: () -> Unit) {
+private fun Sekundaerknapp(tekst: String, f: StudioFarger, handling: () -> Unit) {
     Box(
-        Modifier.fillMaxWidth().heightIn(min = 54.dp).border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape).trykk(handling),
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).background(f.felt, CircleShape).clip(CircleShape).clickable(role = Role.Button, onClick = handling),
         contentAlignment = Alignment.Center,
-    ) { Text(tekst, style = sora(17.sp, FontWeight.Normal)) }
+    ) { Text(tekst, style = sora(16.sp, FontWeight.SemiBold, f.tekst)) }
 }
 
 @Composable
-fun Segmenter(valg: List<String>, valgt: Int, endre: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().height(40.dp).tonalFlate(RoundedCornerShape(12.dp)).padding(3.dp)) {
+private fun Segmenter(valg: List<String>, valgt: Int, f: StudioFarger, endre: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().height(48.dp).background(f.felt, RoundedCornerShape(14.dp)).padding(3.dp)) {
         valg.forEachIndexed { i, t ->
             Box(
-                Modifier.weight(1f).fillMaxSize().background(if (i == valgt) Color.White.copy(alpha = 0.22f) else Color.Transparent, RoundedCornerShape(9.dp))
-                    .trykk { endre(i) },
+                Modifier.weight(1f).fillMaxSize().background(if (i == valgt) f.ark else Color.Transparent, RoundedCornerShape(11.dp))
+                    .clip(RoundedCornerShape(11.dp)).clickable(role = Role.Tab) { endre(i) },
                 contentAlignment = Alignment.Center,
-            ) { Text(t, style = sora(14.sp, if (i == valgt) FontWeight.SemiBold else FontWeight.Normal)) }
+            ) { Text(t, style = sora(14.sp, if (i == valgt) FontWeight.SemiBold else FontWeight.Normal, f.tekst)) }
         }
     }
 }
 
 @Composable
 private fun Felt(
-    ikon: ImageVector, tittel: String, verdi: String, endre: (String) -> Unit, feil: Boolean,
+    ikon: ImageVector, tittel: String, verdi: String, endre: (String) -> Unit, feil: Boolean, f: StudioFarger,
     hemmelig: Boolean = false, kapital: Boolean = false, tastatur: KeyboardType = KeyboardType.Text, ferdig: () -> Unit,
 ) {
     val form = RoundedCornerShape(16.dp)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 54.dp).background(Color.White.copy(alpha = 0.07f), form)
-            .border(if (feil) 1.4.dp else 0.8.dp, if (feil) T.rod else Color.White.copy(alpha = 0.14f), form).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).background(f.felt, form)
+            .then(if (feil) Modifier.border(1.4.dp, T.rod, form) else Modifier).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(ikon, null, tint = T.svak, modifier = Modifier.size(20.dp))
+        Icon(ikon, null, tint = f.dempet, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
         Box(Modifier.weight(1f)) {
-            if (verdi.isEmpty()) Text(tittel, style = sora(16.sp, farge = T.svak))
+            if (verdi.isEmpty()) Text(tittel, style = sora(16.sp, farge = f.dempet))
             BasicTextField(
-                value = verdi, onValueChange = endre, singleLine = true, textStyle = sora(16.sp), cursorBrush = SolidColor(T.gullLys),
+                value = verdi, onValueChange = endre, singleLine = true, textStyle = sora(16.sp, farge = f.tekst), cursorBrush = SolidColor(f.aksent),
                 visualTransformation = if (hemmelig) PasswordVisualTransformation() else VisualTransformation.None,
                 keyboardOptions = KeyboardOptions(
                     capitalization = if (kapital) KeyboardCapitalization.Words else KeyboardCapitalization.None, autoCorrectEnabled = false,
                     keyboardType = if (hemmelig) KeyboardType.Password else tastatur, imeAction = ImeAction.Go,
                 ),
                 keyboardActions = KeyboardActions(onGo = { ferdig() }),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = tittel },
             )
-        }
-    }
-}
-
-
-
-@androidx.compose.runtime.Composable
-private fun FjordValg(velg: (String) -> Unit) {
-    val apen = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    androidx.compose.foundation.layout.Box {
-        androidx.compose.material3.TextButton(onClick = { apen.value = true }) {
-            androidx.compose.material3.Text("Flere valg for Skjold-konto")
-        }
-        androidx.compose.material3.DropdownMenu(expanded = apen.value, onDismissRequest = { apen.value = false }) {
-            listOf("passkey" to "Passkey", "qr" to "QR-kode", "passord" to "Passord", "reset" to "Glemt Skjold-passordet?").forEach { (id, navn) ->
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { androidx.compose.material3.Text(navn) },
-                    onClick = { apen.value = false; velg(id) },
-                )
-            }
         }
     }
 }

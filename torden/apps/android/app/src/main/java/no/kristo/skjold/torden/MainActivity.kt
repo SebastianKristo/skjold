@@ -18,6 +18,7 @@ import no.kristo.skjold.torden.ui.TordenTema
    appen for iPhone, iPad og Mac (torden/apps/apple/). */
 
 class MainActivity : ComponentActivity() {
+    private companion object { var started = false }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -27,7 +28,9 @@ class MainActivity : ComponentActivity() {
         Torden.init(applicationContext)
         if (Torden.tilstand == Tilstand.STARTER) Torden.start()
         aapneLenke(intent)
-        setContent { TordenTema { Rot() } }
+        val cold = !started
+        started = true
+        setContent { TordenTema { androidx.compose.foundation.layout.Box { Rot(); if (cold) WeatherStart() } } }
     }
 
     override fun onNewIntent(intent: Intent) {

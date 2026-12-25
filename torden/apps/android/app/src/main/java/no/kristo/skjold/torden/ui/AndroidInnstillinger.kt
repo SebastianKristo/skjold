@@ -133,8 +133,8 @@ fun AndroidInnstillinger(profilSide: Boolean, tilbake: () -> Unit, innstillinger
                             } catch (_: Exception) { Torden.vis("Kunne ikke åpne Skjoldlab.") }
                         }
                     }
-                    Innstilling("Bytt server", null) { Torden.byttServer() }
-                    Innstilling("Logg ut", null) { Torden.loggUt() }
+                    Innstilling("Bytt server", null) { no.kristo.skjold.torden.data.Innloggingslag.byttServer() }
+                    Innstilling("Logg ut", null) { no.kristo.skjold.torden.data.Innloggingslag.loggUt() }
                 }
             } else {
                 GruppeTittel("Generelt")
@@ -142,11 +142,14 @@ fun AndroidInnstillinger(profilSide: Boolean, tilbake: () -> Unit, innstillinger
                 Innstilling("Vindhastighet", if (Torden.kmt) "Kilometer i timen (km/t)" else "Meter per sekund (m/s)") { velger = "vind" }
                 GruppeTittel("Steder")
                 Row(Modifier.fillMaxWidth().heightIn(min = 72.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
+                    // Uten tillatelse står bryteren av, og teksten åpner systeminnstillingene.
+                    val avslatt = Torden.posisjonAvslatt
+                    Column(Modifier.weight(1f).then(if (avslatt) Modifier.trykk { apnePosisjonsinnstillinger(kontekst) } else Modifier)) {
                         Text("Min posisjon", style = sora(18.sp, FontWeight.Medium))
-                        Text("Vis været der du befinner deg", style = sora(13.sp, farge = T.dempet))
+                        Text(if (avslatt) "Torden har ikke tilgang. Trykk for å åpne Innstillinger." else "Vis været der du befinner deg",
+                            style = sora(13.sp, farge = T.dempet))
                     }
-                    Switch(checked = Torden.posisjonPa, onCheckedChange = { posisjon() })
+                    Switch(checked = Torden.posisjonPa && !avslatt, onCheckedChange = { posisjon() })
                 }
                 Innstilling("Rediger steder", "Endre rekkefølge og fjern steder", rediger)
                 Innstilling("Oppdater været", null) { Torden.sider.forEach { Torden.hent(it, tving = true) } }

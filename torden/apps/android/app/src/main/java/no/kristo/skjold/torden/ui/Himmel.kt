@@ -416,7 +416,8 @@ class SkyTegner {
         bakgrunn(c, b, h, v)
         stjerner(c, b, h, v, t, rolig)
         if (!kort) {
-            if (v.tid == SkyTid.NATT) maane(c, b, h, v) else sol(c, b, h, v, t)
+            // Natta har bare stjerner. Månen vises i månefasekortet.
+            if (v.tid != SkyTid.NATT) sol(c, b, h, v, t)
         }
         skyer(c, b, h, v, ferdig, t, lyn, inn)
         if (!kort && v.torden) lynGlimt(c, b, h, t, lyn)
@@ -500,35 +501,6 @@ class SkyTegner {
                 strek.shader = null
             }
         }
-    }
-
-    private fun maane(c: Canvas, b: Float, h: Float, v: SkyValg) {
-        val synlig = 1 - glatt(0.3, 0.95, v.dekke) * 0.85
-        if (synlig < 0.1) return
-        val r = min(b, h) * 0.045f
-        val (cx, cy) = solPlass(b, h, v)
-        p.color = -1; p.shader = RadialGradient(cx, cy, r * 9, intArrayOf(RGB(201.0, 214.0, 255.0).argb(0.2 * synlig), RGB(201.0, 214.0, 255.0).argb(0.0)), null, Shader.TileMode.CLAMP)
-        c.drawRect(cx - r * 9, cy - r * 9, cx + r * 9, cy + r * 9, p)
-        p.shader = null
-        p.color = RGB(42.0, 49.0, 87.0).argb(0.5 * synlig)
-        c.drawCircle(cx, cy, r, p)
-        val fase = v.maaneFase
-        val belyst = max(0.08, (1 - cos(2 * PI * fase)) / 2)
-        val forskyv = ((1 - belyst) * 2 * r * (if (fase < 0.5) -1 else 1)).toFloat()
-        c.save()
-        val disk = Path().apply { addCircle(cx, cy, r, Path.Direction.CW) }
-        c.clipPath(disk)
-        if (belyst < 0.97) {
-            val skygge = Path().apply { addCircle(cx + forskyv, cy, r, Path.Direction.CW) }
-            c.clipOutPathCompat(skygge)
-        }
-        p.color = RGB(232.0, 236.0, 246.0).argb(0.95 * synlig)
-        c.drawCircle(cx, cy, r, p)
-        p.color = RGB(185.0, 192.0, 214.0).argb(0.42)
-        rekt.set(cx - r * 0.07f - r * 0.27f, cy - r * 0.17f - r * 0.22f, cx - r * 0.07f + r * 0.27f, cy - r * 0.17f + r * 0.22f); c.drawOval(rekt, p)
-        p.color = RGB(185.0, 192.0, 214.0).argb(0.32)
-        rekt.set(cx + r * 0.25f - r * 0.2f, cy + r * 0.31f - r * 0.16f, cx + r * 0.25f + r * 0.2f, cy + r * 0.31f + r * 0.16f); c.drawOval(rekt, p)
-        c.restore()
     }
 
     private fun sol(c: Canvas, b: Float, h: Float, v: SkyValg, t: Double) {
