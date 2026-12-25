@@ -18,7 +18,9 @@ struct InnstillingerSkjerm: View {
                 Knapperad(ikon: "circle.lefthalf.filled", tittel: "Utseende", verdi: Tema.navn[tema] ?? "System") { nav.gaa(.innstilling(.utseende)) }
                 Knapperad(ikon: "bell", tittel: "Varsler", verdi: varsler && !Varsler.delt.avslaatt ? "På" : "Av") { nav.gaa(.innstilling(.varsler)) }
                 Knapperad(ikon: "hand.draw", tittel: "Sveip og hurtigvalg") { nav.gaa(.innstilling(.sveip)) }
-                Knapperad(ikon: "square.grid.2x2", tittel: "Widgeter") { nav.gaa(.innstilling(.widgeter)) }
+                if Fellesomraade.mappe != nil {
+                    Knapperad(ikon: "square.grid.2x2", tittel: "Widgeter") { nav.gaa(.innstilling(.widgeter)) }
+                }
             }
             Kort {
                 Valgrad(ikon: std?.ikon ?? "tray", tittel: "Nye oppgaver legges i", verdi: std?.navn ?? "Innboks",

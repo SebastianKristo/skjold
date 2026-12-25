@@ -4,11 +4,28 @@ import SwiftData
 nonisolated enum Fellesomraade {
     static let gruppe = "group.no.kristo.skjold.huske"
     static let widgetFullfoert = "widgetFullfoert"
+    /// Mangler når appen er signert uten deling. Da lagres alt i appens eget område, og widgetene er ikke med.
+    static let mappe = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: gruppe)
+
+    /// Flytter oppgaver og valg fra appens eget område første gang delingen finnes.
+    static func flytt(fra gammel: URL, til ny: URL, valgFra: UserDefaults, valgTil: UserDefaults) throws {
+        let fil = FileManager.default
+        guard fil.fileExists(atPath: gammel.path), !fil.fileExists(atPath: ny.path) else { return }
+        // Hovedfilen kopieres sist, så et avbrudd gir et nytt forsøk neste gang.
+        for hale in ["-wal", "-shm", ""] {
+            let a = URL(filePath: gammel.path + hale), b = URL(filePath: ny.path + hale)
+            guard fil.fileExists(atPath: a.path) else { continue }
+            try? fil.removeItem(at: b)
+            try fil.copyItem(at: a, to: b)
+        }
+        for n in Nokkel.alle { if let v = valgFra.object(forKey: n) { valgTil.set(v, forKey: n) } }
+        for hale in ["", "-wal", "-shm"] { try? fil.removeItem(at: URL(filePath: gammel.path + hale)) }
+    }
 }
 
 nonisolated extension UserDefaults {
     /// Delt mellom app og widget.
-    static var felles: UserDefaults { UserDefaults(suiteName: Fellesomraade.gruppe) ?? .standard }
+    static var felles: UserDefaults { Fellesomraade.mappe == nil ? .standard : UserDefaults(suiteName: Fellesomraade.gruppe) ?? .standard }
 }
 
 nonisolated enum Nokkel {
@@ -22,6 +39,7 @@ nonisolated enum Nokkel {
     static let sveip = "sveip"
     static let standardliste = "standardliste"
     static let introVist = "introVist"
+    static let alle = [tema, varsler, vanligVarsel, heldag, merke, haptikk, mandag, sveip, standardliste, introVist]
 
     static func registrer() {
         UserDefaults.felles.register(defaults: [
@@ -43,10 +61,13 @@ enum Lager {
         let oppsett: ModelConfiguration
         if iMinnet {
             oppsett = ModelConfiguration(schema: skjema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        } else if let mappe = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: Fellesomraade.gruppe) {
-            oppsett = ModelConfiguration(schema: skjema, url: mappe.appending(path: "Snart.store"), cloudKitDatabase: .none)
         } else {
-            oppsett = ModelConfiguration(schema: skjema, cloudKitDatabase: .none)
+            let fil = FileManager.default, navn = "Snart.store"
+            try fil.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
+            let egen = URL.applicationSupportDirectory.appending(path: navn)
+            let delt = Fellesomraade.mappe?.appending(path: navn)
+            if let delt { try Fellesomraade.flytt(fra: egen, til: delt, valgFra: .standard, valgTil: .felles) }
+            oppsett = ModelConfiguration(schema: skjema, url: delt ?? egen, cloudKitDatabase: .none)
         }
         return try ModelContainer(for: skjema, migrationPlan: Skjemaplan.self, configurations: oppsett)
     }

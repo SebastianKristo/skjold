@@ -91,7 +91,8 @@ jobs:
           rettigheter() { # gruppe, eller tomt for ingen
             plutil -create xml1 "$RUNNER_TEMP/r.plist"
             [ -z "$1" ] || { plutil -insert 'com\.apple\.security\.application-groups' -array "$RUNNER_TEMP/r.plist"; plutil -insert 'com\.apple\.security\.application-groups.0' -string "$1" "$RUNNER_TEMP/r.plist"; }
-            codesign -f -s - --entitlements "$RUNNER_TEMP/r.plist" "$app/PlugIns/SnartWidget.appex"; codesign -f -s - --entitlements "$RUNNER_TEMP/r.plist" "$app"
+            [ ! -d "$app/PlugIns" ] || codesign -f -s - --entitlements "$RUNNER_TEMP/r.plist" "$app/PlugIns/SnartWidget.appex"
+            codesign -f -s - --entitlements "$RUNNER_TEMP/r.plist" "$app"
           }
           eksporter() { # export (bare signering) eller upload
             P="$RUNNER_TEMP/$1.plist"; rm -rf "$RUNNER_TEMP/$1"
@@ -104,15 +105,12 @@ jobs:
           if ! eksporter export; then
             echo "SVAR FRA APPLE:"
             grep -rhoE '"(status|code|title|detail)" *: *"[^"]*"|(resultCode|resultString|httpCode) *= *[^;]*' "${TMPDIR:-/tmp}"/Snart_*.xcdistributionlogs 2>/dev/null | sed -E 's/[^ "]+@[^ "]+/(e-post)/g' | sort | uniq -c | sort -rn | cut -c1-260 | head -25 || true
-            # Finner ut hva som stopper signeringen. Laster ikke opp noe.
-            for g in group.no.kristo.finanshub ""; do
-              echo "PRØVE uten opplasting med gruppen: ${g:-ingen}"; rettigheter "$g"; eksporter export || true
-            done
-            exit 1
+            # Gruppen finnes ikke hos Apple ennå. Da lastes appen opp uten widgeter, og appen skjuler siden om dem.
+            echo "PRØVE uten deling og widgeter"; G=""; rm -rf "$app/PlugIns"; rettigheter ""; eksporter export
           fi
           mkdir "$RUNNER_TEMP/ipa"; unzip -q "$RUNNER_TEMP"/export/*.ipa -d "$RUNNER_TEMP/ipa"
-          for b in Snart.app Snart.app/PlugIns/SnartWidget.appex; do
+          [ -z "$G" ] || for b in Snart.app Snart.app/PlugIns/SnartWidget.appex; do
             codesign -d --entitlements - --xml "$RUNNER_TEMP/ipa/Payload/$b" 2>/dev/null | grep -q "$G" || { echo "::error::$b mangler delingen med widgeten"; exit 1; }
           done
           eksporter upload
-          echo "LASTET OPP $BUILD"
+          echo "LASTET OPP $BUILD ${G:-uten widgeter}"

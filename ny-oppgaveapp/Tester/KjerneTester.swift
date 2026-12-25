@@ -258,3 +258,37 @@ struct LagerTester {
         #expect(o.seksjon == nil)
     }
 }
+
+@Suite("Fellesområdet")
+struct Fellestester {
+    private func mappe() throws -> URL {
+        let m = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: m, withIntermediateDirectories: true)
+        return m
+    }
+
+    @Test("Oppgaver og valg blir med når delingen med widgeten kommer på plass")
+    func flytter() throws {
+        let m = try mappe(), a = m.appending(path: "a.store"), b = m.appending(path: "b.store")
+        try Data("gammel".utf8).write(to: a)
+        try Data("logg".utf8).write(to: URL(filePath: a.path + "-wal"))
+        let navn = UUID().uuidString
+        let fra = try #require(UserDefaults(suiteName: navn + "a")), til = try #require(UserDefaults(suiteName: navn + "b"))
+        fra.set("mork", forKey: Nokkel.tema)
+        try Fellesomraade.flytt(fra: a, til: b, valgFra: fra, valgTil: til)
+        #expect(try String(contentsOf: b, encoding: .utf8) == "gammel")
+        #expect(try String(contentsOf: URL(filePath: b.path + "-wal"), encoding: .utf8) == "logg")
+        #expect(til.string(forKey: Nokkel.tema) == "mork")
+        #expect(!FileManager.default.fileExists(atPath: a.path))
+    }
+
+    @Test("Oppgaver som alt ligger i fellesområdet, skrives aldri over")
+    func skriverIkkeOver() throws {
+        let m = try mappe(), a = m.appending(path: "a.store"), b = m.appending(path: "b.store")
+        try Data("gammel".utf8).write(to: a)
+        try Data("ny".utf8).write(to: b)
+        try Fellesomraade.flytt(fra: a, til: b, valgFra: .standard, valgTil: .standard)
+        #expect(try String(contentsOf: b, encoding: .utf8) == "ny")
+        #expect(FileManager.default.fileExists(atPath: a.path))
+    }
+}
