@@ -1,11 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
-  Alert,
-  Animated,
-  Easing,
   Image,
-  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -16,27 +12,27 @@ import {
   useWindowDimensions,
   View,
   type TextStyle,
-  type ViewStyle,
 } from 'react-native'
-import { LinearGradient } from 'expo-linear-gradient'
 import * as Secure from 'expo-secure-store'
-import { useReducedMotion } from 'react-native-reanimated'
+import Animated, { FadeIn, FadeInDown, LinearTransition, ZoomIn } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import Svg, { Circle, Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg'
-import { domeneViaModul, harDemo, hentFraModul, kobleSkjoldOS, lagreDomene, lesDomene, metode as metodeFor, opprettKonto } from './innlogging'
-import { MELDING } from './innloggingTekster'
+import { Icon } from './Art'
+import {
+  PARING_MS, domeneViaModul, glemSoknad, harDemo, hentFraModul, kobleSkjoldOS, lagreDomene, lagreSoknad, lesDomene, lesSoknad,
+  metode as metodeFor, opprettKonto,
+} from './innlogging'
+import { MELDING, SOKNAD } from './innloggingTekster'
 import { SkjoldKontoMerke } from './SkjoldLoginKnapp'
 import { feedback } from './feedback'
-import { forrige, forsteSide, medDomene, tolkSist, vert, type Side, type Sist } from './inngang'
+import { forrige, forsteSide, igjen, medDomene, punkter, tolkSist, vert, type Punkt, type Side, type Sist } from './inngang'
+import { kanSoke, trinn, type Soknad } from './soknad'
+import { temaFor, type Tema } from './tema'
 
 /*
- * Velkomst og innlogging for Huske, bygget etter Studio-originalene Velkomst.html og Innlogging.html.
- * Skjermene er vanlige React Native-flater. Selve godkjenningen skjer fortsatt i systemnettleseren
- * (PKCE) eller med paring mot Skjold OS. Appen ser aldri passordet.
+ * Oppsettet i Huske: innloggingen er en huskeliste med tre punkter som krysses av underveis.
+ * Skjermen kaller bare innloggingslaget (innlogging.ts) og login fra useCalendar.ts. Den kjenner bare domenet, aldri rutene.
  */
 
-const aksent = '#478bff'
-const dyp = '#273c9c'
 const web = Platform.OS === 'web'
 const nokkel = 'huske.sist'
 
@@ -49,17 +45,15 @@ export async function lagreSist(s: Sist) {
   await Secure.setItemAsync(nokkel, JSON.stringify(s), {
     keychainAccessible: Secure.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
   }).catch(() => {})
+  // Kontoen virker, så en søknad som ventet på svar er ferdig.
+  await glemSoknad()
 }
 export async function glemSist() {
   if (!web) await Secure.deleteItemAsync(nokkel).catch(() => {})
 }
 
-type Tema = ReturnType<typeof tema>
-function tema(lys: boolean) {
-  return lys
-    ? { lys, ark: '#fffcf8', blekk: '#171822', dempet: '#575866', felt: '#eff0f3', kant: '#1723371c', hoved: '#17181f', hovedTekst: '#ffffff', feil: '#b3261e' }
-    : { lys, ark: '#17181c', blekk: '#ffffff', dempet: '#b5bac6', felt: '#2b2c32', kant: '#ffffff1f', hoved: '#fafafa', hovedTekst: '#141419', feil: '#ff9d8f' }
-}
+/** Feiltekst på signalfargen. Samme i begge temaer, fordi flaten er den samme. */
+const FEIL = '#7A1712'
 
 function Tekst({ children, stil, fet, ...rest }: { children: React.ReactNode; stil?: TextStyle; fet?: boolean } & React.ComponentProps<typeof Text>) {
   return (
@@ -69,206 +63,45 @@ function Tekst({ children, stil, fet, ...rest }: { children: React.ReactNode; st
   )
 }
 
-function Strek({ d, farge, storrelse = 22, tykk = 2 }: { d: string; farge: string; storrelse?: number; tykk?: number }) {
-  return (
-    <Svg width={storrelse} height={storrelse} viewBox="0 0 24 24" accessibilityElementsHidden importantForAccessibility="no">
-      <Path d={d} stroke={farge} strokeWidth={tykk} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-    </Svg>
-  )
+/** Avkryssingen foran hvert punkt, lik den i huskelistene. */
+function Ring({ punkt, t, paaSignal }: { punkt: Punkt; t: Tema; paaSignal?: boolean }) {
+  const blekk = paaSignal ? t.onAcc : t.blek
+  if (punkt === 'ferdig')
+    return (
+      <Animated.View entering={ZoomIn.springify().damping(14)} style={[stil.ring, { backgroundColor: paaSignal ? t.onAcc : t.acc }]}>
+        <Icon name="check" size={16} color={paaSignal ? t.acc : t.onAcc} />
+      </Animated.View>
+    )
+  return <View style={[stil.ring, { borderWidth: 2, borderColor: blekk }]}>{punkt === 'na' && <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: blekk }} />}</View>
 }
-const pilTilbake = 'M19 12H5 M11 6l-6 6 6 6'
-const pilFrem = 'M9 6l6 6-6 6'
-const hake = 'M5 12.5l4.5 4.5L19 7'
 
-function Merke({ u, lys, brikke }: { u: number; lys: boolean; brikke?: boolean }) {
-  const pille = brikke || lys
+/** Ett punkt i lista. Det åpne punktet er et stort kort i signalfargen, ferdige og kommende er lave rader. */
+function PunktKort({ nr, tittel, under, punkt, t, handling, children }: {
+  nr: number; tittel: string; under?: string; punkt: Punkt; t: Tema; handling?: React.ReactNode; children?: React.ReactNode
+}) {
+  const na = punkt === 'na'
+  const blekk = na ? t.onAcc : t.ink
+  const status = punkt === 'ferdig' ? 'ferdig' : na ? 'åpent nå' : 'kommer senere'
   return (
-    <View
-      accessible
-      accessibilityRole="header"
-      accessibilityLabel="Skjold Huske"
+    <Animated.View
+      entering={FadeInDown.delay(nr * 70).duration(320)}
+      layout={LinearTransition.duration(260)}
       style={[
-        { flexDirection: 'row', alignItems: 'center', gap: 2 * u, alignSelf: 'flex-start' },
-        pille && { backgroundColor: '#111321eb', borderRadius: 18 * u, paddingVertical: 1.6 * u, paddingLeft: 2 * u, paddingRight: 3.5 * u },
+        stil.kort,
+        { backgroundColor: na ? t.acc : punkt === 'ferdig' ? t.panel : 'transparent', borderColor: punkt === 'venter' ? t.linje : 'transparent' },
+        na && { paddingTop: 20, paddingBottom: 14 },
       ]}
     >
-      <Image accessible={false} source={require('./assets/icon.png')} style={{ width: (pille ? 7 : 9) * u, height: (pille ? 7 : 9) * u, borderRadius: 2 * u }} />
-      <Tekst fet maxFontSizeMultiplier={1.2} stil={{ color: '#fff', fontSize: (pille ? 4.5 : 5.6) * u, letterSpacing: -0.6 }}>
-        Huske
-      </Tekst>
-    </View>
-  )
-}
-
-/** Arket med «I dag» som svever i velkomsten. Står stille ved redusert bevegelse. */
-function Ark({ u, rolig }: { u: number; rolig: boolean }) {
-  const t = useRef(new Animated.Value(0)).current
-  useEffect(() => {
-    if (rolig) return
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(t, { toValue: 1, duration: 5000, easing: Easing.inOut(Easing.ease), useNativeDriver: !web }),
-        Animated.timing(t, { toValue: 0, duration: 5000, easing: Easing.inOut(Easing.ease), useNativeDriver: !web }),
-      ])
-    )
-    loop.start()
-    return () => loop.stop()
-  }, [rolig, t])
-  const flyt = rolig
-    ? undefined
-    : {
-        transform: [
-          { translateY: t.interpolate({ inputRange: [0, 1], outputRange: [2 * u, -2 * u] }) },
-          { rotate: t.interpolate({ inputRange: [0, 1], outputRange: ['-4deg', '3deg'] }) },
-        ],
-      }
-  return (
-    <Animated.View accessible={false} importantForAccessibility="no-hide-descendants" style={[{ width: 68 * u, height: 61 * u }, flyt]}>
-      <View
-        style={{
-          position: 'absolute', left: 6 * u, top: 3 * u, width: 55 * u, height: 54 * u, borderRadius: 5 * u, padding: 6 * u,
-          backgroundColor: '#fff', transform: [{ rotate: '-8deg' }],
-          shadowColor: '#030415', shadowOpacity: 0.3, shadowRadius: 5 * u, shadowOffset: { width: 0, height: 2 * u }, elevation: 12,
-        }}
-      >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 * u }}>
-          <Strek d={hake} farge="#161728" storrelse={6 * u} tykk={3} />
-          <Tekst fet allowFontScaling={false} stil={{ color: '#161728', fontSize: 6 * u, letterSpacing: -0.5 }}>I dag</Tekst>
+      <View style={{ flexDirection: 'row', alignItems: na ? 'flex-start' : 'center', gap: 14 }}>
+        <Ring punkt={punkt} t={t} paaSignal={na} />
+        <View accessible accessibilityRole={na ? 'header' : 'text'} accessibilityLabel={`Punkt ${nr} av 3, ${status}. ${tittel}. ${under ?? ''}`} style={{ flex: 1, gap: na ? 6 : 1 }}>
+          <Tekst fet maxFontSizeMultiplier={1.4} stil={{ color: punkt === 'venter' ? t.dim : blekk, fontSize: na ? 21 : 15, lineHeight: na ? 27 : 21, letterSpacing: na ? -0.5 : 0 }}>{tittel}</Tekst>
+          {!!under && <Tekst stil={{ color: na ? t.onAcc : t.dim, fontSize: na ? 14 : 13, lineHeight: na ? 20 : 18 }}>{under}</Tekst>}
         </View>
-        {[100, 78, 100, 55].map((bredde, i) => (
-          <View key={i} style={{ marginTop: 4 * u, height: 2.5 * u, borderRadius: 4 * u, width: (bredde + '%') as `${number}%`, backgroundColor: '#19172631' }} />
-        ))}
+        {handling}
       </View>
-      <View
-        pointerEvents="none"
-        style={{ position: 'absolute', left: 6 * u, top: 3 * u, width: 55 * u, height: 54 * u, borderRadius: 5 * u, backgroundColor: aksent, opacity: 0.24, transform: [{ rotate: '9deg' }] }}
-      />
+      {na && children && <Animated.View entering={FadeIn.delay(120).duration(220)} style={{ gap: 12, marginTop: 18 }}>{children}</Animated.View>}
     </Animated.View>
-  )
-}
-
-/** Dra eller trykk for å logge inn. Skjermlesere og tastatur bruker den som en vanlig knapp. */
-function Skyver({ u, lys, opptatt, rolig, go }: { u: number; lys: boolean; opptatt: boolean; rolig: boolean; go: () => void }) {
-  const hoyde = Math.max(56, 17 * u)
-  const [bredde, maal] = useState(0)
-  const x = useRef(new Animated.Value(0)).current
-  const hint = useRef(new Animated.Value(0)).current
-  const vei = Math.max(0, bredde * 0.28 - 2.4 * u)
-  const naa = useRef({ vei, opptatt, go })
-  naa.current = { vei, opptatt, go }
-  useEffect(() => {
-    if (rolig) return
-    const loop = Animated.loop(Animated.timing(hint, { toValue: 1, duration: 2300, easing: Easing.inOut(Easing.ease), useNativeDriver: !web }))
-    loop.start()
-    return () => loop.stop()
-  }, [rolig, hint])
-  const pan = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => !naa.current.opptatt,
-      onMoveShouldSetPanResponder: (_, g) => !naa.current.opptatt && Math.abs(g.dx) > Math.abs(g.dy),
-      onPanResponderMove: (_, g) => x.setValue(Math.max(0, Math.min(naa.current.vei, g.dx))),
-      onPanResponderRelease: (_, g) => {
-        const trykk = Math.abs(g.dx) < 6 && Math.abs(g.dy) < 6
-        const fullfort = naa.current.vei > 0 && g.dx >= naa.current.vei * 0.6
-        Animated.timing(x, { toValue: 0, duration: 240, easing: Easing.out(Easing.ease), useNativeDriver: false }).start()
-        if (trykk || fullfort) naa.current.go()
-      },
-      onPanResponderTerminate: () => x.setValue(0),
-    })
-  ).current
-  return (
-    <View
-      {...pan.panHandlers}
-      onLayout={(e) => maal(e.nativeEvent.layout.width)}
-      accessible
-      accessibilityRole="button"
-      accessibilityLabel="Logg inn med Skjold"
-      accessibilityHint="Åpner innloggingen"
-      accessibilityState={{ disabled: opptatt, busy: opptatt }}
-      accessibilityActions={[{ name: 'activate' }]}
-      onAccessibilityAction={() => !opptatt && go()}
-      // @ts-expect-error Tastatur på nett.
-      onKeyDown={web ? (e: { key: string }) => (e.key === 'Enter' || e.key === ' ') && !opptatt && go() : undefined}
-      tabIndex={0}
-      style={{ height: hoyde, borderRadius: hoyde / 2, padding: 1.2 * u, backgroundColor: lys ? '#202127' : '#ffffff32', flexDirection: 'row', alignItems: 'center', opacity: opptatt ? 0.7 : 1 }}
-    >
-      <Animated.View
-        style={{
-          width: '72%', height: '100%', borderRadius: hoyde / 2, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center',
-          justifyContent: 'center', gap: 2.4 * u, paddingHorizontal: 3 * u, transform: [{ translateX: x }],
-        }}
-      >
-        {opptatt ? <ActivityIndicator color="#101014" /> : <SkjoldKontoMerke hoyde={Math.max(14, 4.6 * u)} farge="#111219" midt="#F0C46A" />}
-        <Tekst fet numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3} stil={{ color: '#101014', fontSize: Math.max(13, 4.25 * u), letterSpacing: -0.5, flexShrink: 1 }}>
-          Logg inn med Skjold
-        </Tekst>
-      </Animated.View>
-      <View pointerEvents="none" style={{ position: 'absolute', right: 5.5 * u, flexDirection: 'row' }}>
-        {[0, 1, 2].map((i) => (
-          <Animated.View
-            key={i}
-            style={{
-              opacity: rolig
-                ? 1 - i * 0.25
-                : hint.interpolate({ inputRange: [0, 0.08 * i + 0.01, 0.08 * i + 0.16, 0.08 * i + 0.34, 1], outputRange: [0.42, 0.42, 1, 0.42, 0.42], extrapolate: 'clamp' }),
-            }}
-          >
-            <Strek d={pilFrem} farge="#fff" storrelse={Math.max(18, 5.4 * u)} tykk={2.6} />
-          </Animated.View>
-        ))}
-      </View>
-    </View>
-  )
-}
-
-function Bakgrunn({ lys, bredde, hoyde }: { lys: boolean; bredde: number; hoyde: number }) {
-  if (lys) return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#fffcf8' }]} />
-  return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <LinearGradient colors={['#090b14', dyp, '#090b14']} locations={[0, 0.65, 1]} start={{ x: 0.42, y: 0 }} end={{ x: 0.58, y: 1 }} style={StyleSheet.absoluteFill} />
-      <Svg width={bredde} height={hoyde} style={StyleSheet.absoluteFill}>
-        <Defs>
-          <RadialGradient id="inngangLys" cx="60%" cy="62%" rx="62%" ry="34%">
-            <Stop offset="0" stopColor={aksent} stopOpacity={0.52} />
-            <Stop offset="1" stopColor={aksent} stopOpacity={0} />
-          </RadialGradient>
-        </Defs>
-        <Rect width={bredde} height={hoyde} fill="url(#inngangLys)" />
-      </Svg>
-    </View>
-  )
-}
-
-/** Toppfeltet på innloggingssidene: en sjekkliste på blå bunn. */
-function Topp({ u, bredde, topp }: { u: number; bredde: number; topp: number }) {
-  const hoyde = 54 * u + topp
-  return (
-    <View style={{ height: hoyde, borderBottomLeftRadius: 9 * u, borderBottomRightRadius: 9 * u, overflow: 'hidden' }}>
-      <LinearGradient colors={['#141c52', '#2f5fd6', '#1a2466']} locations={[0, 0.55, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      <Svg width={bredde} height={hoyde} style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Defs>
-          <RadialGradient id="toppLys" cx="38%" cy="100%" rx="60%" ry="80%">
-            <Stop offset="0" stopColor={aksent} stopOpacity={0.9} />
-            <Stop offset="1" stopColor={aksent} stopOpacity={0} />
-          </RadialGradient>
-        </Defs>
-        <Rect width={bredde} height={hoyde} fill="url(#toppLys)" />
-        <Circle cx={bredde * 0.2} cy={hoyde * 0.1} r={bredde * 0.6} stroke="#ffffff1c" strokeWidth={1} fill="none" />
-        <Circle cx={bredde * 0.95} cy={hoyde * 1.2} r={bredde * 0.55} stroke="#ffffff1c" strokeWidth={1} fill="none" />
-      </Svg>
-      <View style={{ flex: 1, paddingTop: topp, alignItems: 'center', justifyContent: 'center' }} accessible={false} importantForAccessibility="no-hide-descendants">
-        <View style={{ width: 40 * u, backgroundColor: '#fff', borderRadius: 4 * u, paddingVertical: 4 * u, paddingHorizontal: 4.5 * u, gap: 3.2 * u, marginTop: 9 * u }}>
-          {[23, 19, 16].map((lengde, i) => (
-            <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 3 * u }}>
-              <View style={{ width: 4.6 * u, height: 4.6 * u, borderRadius: 1.3 * u, backgroundColor: aksent, alignItems: 'center', justifyContent: 'center' }}>
-                <Strek d={hake} farge="#fff" storrelse={3.8 * u} tykk={3.4} />
-              </View>
-              <View style={{ width: lengde * u, height: 1.5 * u, borderRadius: u, backgroundColor: '#c3d0f0' }} />
-            </View>
-          ))}
-        </View>
-      </View>
-    </View>
   )
 }
 
@@ -288,79 +121,111 @@ export type InngangProps = {
   annenKonto: () => void
 }
 
+type Paring = { kode: string; vert: string; til: number; apnet: boolean }
+
 export function SkjoldInngang(p: InngangProps) {
   const vindu = useWindowDimensions()
   const safe = useSafeAreaInsets()
-  const lys = useColorScheme() === 'light'
-  const rolig = useReducedMotion()
-  const f = tema(lys)
-  const [side, vis] = useState<Side>(() => forsteSide(p.kalender, p.sist, p.oppsettFerdig))
+  const t = temaFor(useColorScheme())
   // Skjold-domenet leses fra det delte lageret. undefined betyr at det ikke er lest ennå.
   const [domene, settDomene] = useState<string | null | undefined>(undefined)
   const harDomene = domene !== null
+  const [side, vis] = useState<Side>(() => forsteSide(p.kalender, p.sist))
+  const [adresse, skriv] = useState('')
+  const [lokalFeil, meld] = useState('')
+  const [soknad, settSoknad] = useState<Soknad>('ny')
+  const [kode, settKode] = useState<Paring | null>(null)
+  const [parer, par] = useState(false)
+  const [naa, tikk] = useState(Date.now())
+  const paring = useRef<AbortController | null>(null)
+  const svarKode = useRef<((videre: boolean) => void) | null>(null)
+
   useEffect(() => {
     let aktiv = true
-    void lesDomene().then((d) => {
+    void lesDomene().then(async (d) => {
+      const lagret = await lesSoknad(d)
       if (!aktiv) return
       settDomene(d)
+      if (lagret) settSoknad('sendt')
       if (!d) vis((s) => medDomene(s, p.kalender, false))
+      // En søknad som venter på svar, er det første brukeren vil se igjen.
+      else if (lagret && !p.kalender) vis((s) => (s === 'logg' ? 'soknad' : s))
     })
     return () => { aktiv = false }
   }, [])
-  const [adresse, skriv] = useState('')
-  const [lokalFeil, meld] = useState('')
-  const [parer, par] = useState(false)
-  const paring = useRef<AbortController | null>(null)
-  useEffect(() => () => paring.current?.abort(), [])
-  // Lagret konto leses asynkront. Bytt til gjenopptakelse hvis den kommer mens velkomsten står.
+  // Lagret konto leses asynkront. Bytt til gjenopptakelse hvis den kommer før brukeren har begynt.
   useEffect(() => {
-    if (p.sist && !p.kalender && side === 'velkomst') vis('tilbake')
+    if (p.sist && !p.kalender && !adresse) vis((s) => (s === 'domene' || s === 'logg' ? 'tilbake' : s))
   }, [p.sist])
+  useEffect(() => stopp, [])
+  useEffect(() => {
+    if (!kode) return
+    const klokke = setInterval(() => tikk(Date.now()), 1000)
+    return () => clearInterval(klokke)
+  }, [kode])
+  useEffect(() => {
+    // Koden kan gå ut før brukeren åpner Skjold. Innloggingslaget teller tiden etterpå.
+    if (kode && !kode.apnet && naa >= kode.til) {
+      stopp()
+      meld(MELDING.utlopt)
+    }
+  }, [naa, kode])
 
-  // Studio-flaten er 9:18,8. Kolonnen følger høyden på lave skjermer, så velkomsten får plass uten rulling.
-  const kolonne = Math.min(vindu.width, 480, Math.max(280, vindu.height / 1.95))
-  const u = kolonne / 100
   const opptatt = p.opptatt || parer
   const feil = lokalFeil || p.feil
-  const bak = forrige(side, p.kalender, p.sist, p.oppsettFerdig, harDomene)
+  const bak = forrige(side, p.kalender, p.sist, harDomene)
   const forst = !bak
-  const demo = harDemo(Platform.OS) && !p.kalender
+  const bred = vindu.width >= 840
 
+  function stopp() {
+    paring.current?.abort()
+    svarKode.current?.(false)
+    svarKode.current = null
+    settKode(null)
+  }
   function til(neste: Side) {
     feedback('choice')
     meld('')
     p.nullstill()
+    stopp()
     const maal = medDomene(neste, p.kalender, harDomene)
-    skriv(maal === 'server' && !p.kalender ? domene ?? '' : '')
-    paring.current?.abort()
+    skriv(maal === 'domene' && !p.kalender ? domene ?? '' : '')
     vis(maal)
+    if (maal === 'kode') void kobleOS()
   }
   async function lagre(endre = false) {
     // Android: den delte innloggingsmodulen eier domenet og spør i sin egen dialog.
     const svar = domeneViaModul ? await hentFraModul(endre) : await lagreDomene(adresse)
     if ('feil' in svar) return svar.feil === 'avbrutt' ? undefined : meld(MELDING[svar.feil])
+    if (svar.domene !== domene) settSoknad((await lesSoknad(svar.domene)) ? 'sendt' : 'ny')
     settDomene(svar.domene)
-    feedback('choice')
+    feedback('complete')
     meld('')
     skriv('')
-    vis(p.sist ? 'tilbake' : 'start')
+    vis('logg')
   }
-  async function konto() {
+  async function sok() {
+    feedback('action')
+    meld('')
     const svar = await opprettKonto()
-    if (svar !== 'ok' && svar !== 'avbrutt') meld(MELDING[svar])
+    if (svar === 'ok') settSoknad('apnet')
+    else if (svar !== 'avbrutt') meld(MELDING[svar])
   }
-  const visKode = (kode: string, vertsnavn: string) =>
-    new Promise<boolean>((svar) => {
-      Alert.alert('Koden din er ' + kode, 'Skriv inn koden på ' + vertsnavn + ' og gå tilbake til appen. Den er gyldig i tre minutter.', [
-        { text: 'Avbryt', style: 'cancel', onPress: () => svar(false) },
-        { text: 'Åpne Skjold', onPress: () => svar(true) },
-      ], { cancelable: false })
-    })
+  function sendt() {
+    if (domene) void lagreSoknad(domene)
+    feedback('complete')
+    settSoknad('sendt')
+  }
+  function sokPaaNytt() {
+    void glemSoknad()
+    feedback('choice')
+    settSoknad('ny')
+  }
   function tilbake() {
-    if (opptatt && !parer) return
+    if (p.opptatt) return
     if (bak) til(bak)
     else {
-      paring.current?.abort()
+      stopp()
       p.lokalt()
     }
   }
@@ -370,296 +235,262 @@ export function SkjoldInngang(p: InngangProps) {
     p.logginn(a, metode)
   }
   async function kobleOS() {
-    if (paring.current) return
     const kontroll = new AbortController()
     paring.current = kontroll
     par(true)
     meld('')
     try {
-      const svar = await kobleSkjoldOS(kontroll.signal, visKode)
-      if (svar !== 'ok' && svar !== 'avbrutt') meld(MELDING[svar])
+      const svar = await kobleSkjoldOS(kontroll.signal, (ny, vertsnavn) => {
+        if (kontroll.signal.aborted) return Promise.resolve(false)
+        tikk(Date.now())
+        settKode({ kode: ny, vert: vertsnavn, til: Date.now() + PARING_MS, apnet: false })
+        return new Promise<boolean>((ferdig) => { svarKode.current = ferdig })
+      })
+      if (paring.current === kontroll && svar !== 'ok' && svar !== 'avbrutt') {
+        settKode(null)
+        meld(MELDING[svar])
+      }
     } finally {
-      if (paring.current === kontroll) paring.current = null
-      par(false)
+      if (paring.current === kontroll) {
+        paring.current = null
+        par(false)
+      }
     }
   }
+  function apneSkjold() {
+    feedback('action')
+    settKode((k) => k && { ...k, apnet: true })
+    svarKode.current?.(true)
+    svarKode.current = null
+  }
 
-  const hoved = (tittel: string, go: () => void) => (
+  // Alt i det åpne kortet står på signalfargen, så blekket er det samme i lyst og mørkt tema.
+  const hoved = (tittel: string, go: () => void, foran?: React.ReactNode, venter = p.opptatt) => (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={tittel}
-      accessibilityState={{ disabled: opptatt, busy: opptatt }}
-      disabled={opptatt}
+      accessibilityState={{ disabled: venter, busy: venter }}
+      disabled={venter}
       onPress={go}
-      style={({ pressed }) => [stil.hoved, { minHeight: Math.max(52, 14 * u), backgroundColor: f.hoved, opacity: opptatt ? 0.6 : pressed ? 0.85 : 1 }, pressed && { transform: [{ scale: 0.98 }] }]}
+      style={({ pressed }) => [stil.hoved, { backgroundColor: t.onAcc, opacity: pressed ? 0.85 : 1 }, pressed && { transform: [{ scale: 0.98 }] }]}
     >
-      {opptatt ? <ActivityIndicator color={f.hovedTekst} /> : <Tekst fet stil={{ color: f.hovedTekst, fontSize: 16, textAlign: 'center' }}>{tittel}</Tekst>}
+      {venter ? <ActivityIndicator color="#FFFFFF" /> : foran}
+      <Tekst fet maxFontSizeMultiplier={1.3} stil={{ color: '#FFFFFF', fontSize: 16, flexShrink: 1, textAlign: 'center' }}>{venter ? 'Venter på Skjold …' : tittel}</Tekst>
     </Pressable>
   )
-  const lenke = (tittel: string, go: () => void) => (
-    <Pressable key={tittel} accessibilityRole="button" accessibilityLabel={tittel} disabled={opptatt} onPress={() => { feedback('choice'); go() }} style={({ pressed }) => [stil.lenke, { opacity: opptatt ? 0.45 : pressed ? 0.6 : 1 }]}>
-      <Tekst fet stil={{ color: f.blekk, fontSize: 15, textAlign: 'center' }}>{tittel}</Tekst>
+  const lenke = (tittel: string, go: () => void, farge = t.ink) => (
+    <Pressable key={tittel} accessibilityRole="button" accessibilityLabel={tittel} disabled={p.opptatt} onPress={() => { feedback('choice'); go() }} style={({ pressed }) => [stil.lenke, { opacity: p.opptatt ? 0.45 : pressed ? 0.6 : 1 }]}>
+      <Tekst fet stil={{ color: farge, fontSize: 14, textAlign: 'center' }}>{tittel}</Tekst>
     </Pressable>
   )
-  const valg = (tittel: string, go: () => void) => (
+  const maate = (ikon: string, tittel: string, etikett: string, metode: string) => (
     <Pressable
       key={tittel}
       accessibilityRole="button"
-      accessibilityLabel={tittel}
-      disabled={opptatt}
-      onPress={() => { feedback('choice'); go() }}
-      style={({ pressed }) => [stil.valg, { backgroundColor: f.felt, borderColor: f.kant, opacity: opptatt ? 0.45 : pressed ? 0.7 : 1 }]}
+      accessibilityLabel={etikett}
+      disabled={p.opptatt}
+      onPress={() => start(undefined, metode)}
+      style={({ pressed }) => [stil.maate, { opacity: p.opptatt ? 0.45 : pressed ? 0.65 : 1 }]}
     >
-      <Tekst fet stil={{ color: f.blekk, fontSize: 15, flex: 1 }}>{tittel}</Tekst>
-      <Strek d={pilFrem} farge={f.blekk} storrelse={18} tykk={2.4} />
+      <Icon name={ikon} size={22} color={t.onAcc} />
+      <Tekst fet numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2} stil={{ color: t.onAcc, fontSize: 12 }}>{tittel}</Tekst>
     </Pressable>
   )
   const felt = (etikett: string, plassholder: string, send: () => void) => (
-    <View style={{ gap: 8 }}>
-      <Tekst fet stil={{ color: f.blekk, fontSize: 14 }}>{etikett}</Tekst>
-      <TextInput
-        accessibilityLabel={etikett}
-        autoCorrect={false}
-        autoCapitalize="none"
-        keyboardType="url"
-        returnKeyType="go"
-        editable={!opptatt}
-        onSubmitEditing={send}
-        placeholder={plassholder}
-        placeholderTextColor={f.dempet}
-        value={adresse}
-        onChangeText={(v) => { skriv(v); meld('') }}
-        style={[stil.felt, { backgroundColor: f.felt, borderColor: f.kant, color: f.blekk }]}
-      />
+    <TextInput
+      accessibilityLabel={etikett}
+      autoCorrect={false}
+      autoCapitalize="none"
+      autoComplete="off"
+      keyboardType="url"
+      returnKeyType="go"
+      editable={!opptatt}
+      onSubmitEditing={send}
+      placeholder={plassholder}
+      placeholderTextColor="#5C6178"
+      selectionColor="#2F55D4"
+      value={adresse}
+      onChangeText={(v) => { skriv(v); meld('') }}
+      style={stil.felt}
+    />
+  )
+  const status = !!feil && !opptatt && (
+    <View accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ flexDirection: 'row', gap: 8 }}>
+      <Icon name="info" size={18} color={FEIL} />
+      <Tekst fet stil={{ color: FEIL, fontSize: 13.5, lineHeight: 19, flex: 1 }}>{feil}</Tekst>
     </View>
   )
-  const status = (
-    <>
-      {opptatt && (
-        <Tekst accessibilityLiveRegion="polite" stil={{ color: f.dempet, fontSize: 14, textAlign: 'center' }}>
-          {parer ? 'Venter på godkjenning i Skjold OS …' : 'Kobler til …'}
-        </Tekst>
-      )}
-      {!!feil && !opptatt && (
-        <View accessibilityRole="alert" accessibilityLiveRegion="assertive">
-          <Tekst stil={{ color: f.feil, fontSize: 14, lineHeight: 20 }}>{feil}</Tekst>
+
+  const tjener = vert(p.sist?.origin ?? '')
+  const steg = punkter(side)
+  const [tittel, ingress] =
+    p.kalender ? ['Koble til Kalender', 'Se avtalene fra Skjold Kalender mellom påminnelsene. Dette er valgfritt.']
+    : side === 'tilbake' ? ['Velkommen tilbake', 'Listene dine venter der du slapp.']
+    : side === 'soknad' ? ['Ny konto', 'Søk, bli godkjent og logg inn.']
+    : ['Tre ting å huske', 'Så er Huske klar til å huske resten.']
+
+  /** Det åpne kontopunktet. */
+  function konto() {
+    if (side === 'kode')
+      return (
+        <PunktKort key="konto" nr={2} punkt="na" t={t} tittel="Godkjenn med kode" under={kode ? `Skriv koden på ${kode.vert}, og kom tilbake hit.` : `Huske henter en kode fra ${domene ?? 'Skjold'}.`}>
+          {kode && (
+            <>
+              <View accessible accessibilityLabel={'Koden er ' + kode.kode.split('').join(' ')} style={{ flexDirection: 'row', gap: 6 }}>
+                {kode.kode.split('').map((siffer, i) => (
+                  <View key={i} style={[stil.siffer, i === 3 && { marginLeft: 8 }]}>
+                    <Text allowFontScaling={false} style={{ color: t.onAcc, fontFamily: 'IBMPlexMono_500Medium', fontSize: 28 }}>{siffer}</Text>
+                  </View>
+                ))}
+              </View>
+              <Tekst stil={{ color: t.onAcc, fontSize: 13.5 }}>{'Gyldig i ' + igjen(kode.til - naa)}</Tekst>
+            </>
+          )}
+          {status}
+          {kode?.apnet || (parer && !kode)
+            ? <View accessibilityLiveRegion="polite" style={[stil.vent]}><ActivityIndicator color={t.onAcc} /><Tekst fet stil={{ color: t.onAcc, fontSize: 15 }}>{kode ? 'Venter på godkjenning' : 'Henter kode'}</Tekst></View>
+            : kode ? hoved('Åpne Skjold', apneSkjold) : hoved('Få ny kode', () => { feedback('action'); void kobleOS() })}
+          {lenke('Logg inn på en annen måte', () => til('logg'), t.onAcc)}
+        </PunktKort>
+      )
+    if (side === 'tilbake' && p.sist)
+      return (
+        <PunktKort key="konto" nr={2} punkt="na" t={t} tittel={p.sist.navn} under={tjener}>
+          {hoved('Fortsett som ' + p.sist.navn.split(' ')[0], () => start(p.sist!.origin))}
+          {status}
+          {lenke('Bruk en annen konto', () => { p.annenKonto(); til('logg') }, t.onAcc)}
+        </PunktKort>
+      )
+    return (
+      <PunktKort key="konto" nr={2} punkt="na" t={t} tittel="Logg inn" under="Med Skjold-kontoen din.">
+        {hoved('Logg inn med Skjold', () => start(), <SkjoldKontoMerke hoyde={16} farge="#FFFFFF" midt="#F0C46A" />)}
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {maate('key', 'Passnøkkel', 'Bruk passnøkkel', metodeFor('F2'))}
+          {maate('qr', 'QR-kode', 'Skann QR-kode', metodeFor('F3'))}
+          {maate('lock', 'Passord', 'Bruk passord og engangskode', metodeFor('F4'))}
         </View>
+        {status}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 8 }}>
+          {!web && lenke('Godkjenn med kode', () => til('kode'), t.onAcc)}
+          {lenke('Glemt passordet?', () => start(undefined, metodeFor('F7')), t.onAcc)}
+        </View>
+      </PunktKort>
+    )
+  }
+
+  function soknadsliste() {
+    const [send, godkjenn, inn] = trinn(soknad)
+    const [navn, forklaring] = SOKNAD[soknad]
+    return (
+      <>
+        <PunktKort key="send" nr={1} punkt={send} t={t} tittel={send === 'na' ? navn : 'Søknaden er sendt'} under={send === 'na' ? forklaring : domene ?? undefined}>
+          {soknad === 'apnet' ? hoved('Ja, den er sendt', sendt) : hoved(soknad === 'ny' ? 'Åpne søknaden' : 'Søk på nytt', () => void sok())}
+          {status}
+          {soknad === 'apnet' && lenke('Åpne søknaden igjen', () => void sok(), t.onAcc)}
+        </PunktKort>
+        <PunktKort key="godkjenn" nr={2} punkt={godkjenn} t={t} tittel={godkjenn === 'na' ? navn : godkjenn === 'ferdig' ? 'Godkjent' : 'Eieren godkjenner'} under={godkjenn === 'na' ? forklaring : undefined}>
+          {hoved('Prøv å logge inn', () => til('logg'))}
+          {lenke('Send ny søknad', sokPaaNytt, t.onAcc)}
+        </PunktKort>
+        <PunktKort key="inn" nr={3} punkt={inn} t={t} tittel={inn === 'na' ? navn : 'Logg inn'} under={inn === 'na' ? forklaring : undefined}>
+          {hoved('Logg inn', () => til('logg'))}
+        </PunktKort>
+        {kanSoke(soknad) && lenke('Jeg har allerede en konto', () => til('logg'))}
+      </>
+    )
+  }
+
+  function kalenderkort() {
+    const skrive = side === 'domene'
+    return (
+      <PunktKort key="kalender" nr={1} punkt="na" t={t} tittel={skrive ? 'Adressen til Skjoldlab' : 'Finn Kalender'} under={skrive ? 'Serveren som har Kalender.' : 'Huske leter etter den med Skjold-kontoen din.'}>
+        {skrive && felt('Skjoldlab-adresse', 'https://lab.eksempel.no', () => start(adresse))}
+        {hoved(skrive ? 'Koble til' : 'Finn automatisk', () => (skrive ? start(adresse) : start()))}
+        {status}
+        {lenke(skrive ? 'Finn automatisk' : 'Skriv adressen selv', () => til(skrive ? 'logg' : 'domene'), t.onAcc)}
+      </PunktKort>
+    )
+  }
+
+  const liste = p.kalender ? kalenderkort() : side === 'soknad' ? soknadsliste() : (
+    <>
+      {steg[0] === 'na' ? (
+        side === 'lokal' ? (
+          <PunktKort key="domene" nr={1} punkt="na" t={t} tittel="Egen Huske-server" under="Koble rett til serveren, uten Skjold-domene.">
+            {felt('Serveradresse', 'https://huske.eksempel.no', () => start(adresse))}
+            {hoved('Koble til', () => start(adresse))}
+            {status}
+            {lenke('Bruk Skjold-domene', () => til('domene'), t.onAcc)}
+          </PunktKort>
+        ) : (
+          // Domenet lagres i det delte lageret, så de andre Skjold-appene på enheten kjenner det.
+          <PunktKort key="domene" nr={1} punkt="na" t={t} tittel="Skriv Skjold-domenet ditt" under="Du får det av den som eier serveren. Skjold-appene husker det etterpå.">
+            {!domeneViaModul && felt('Skjold-domene', 'eksempel.no', () => void lagre())}
+            {domeneViaModul && !!domene && <Tekst fet stil={{ color: t.onAcc, fontSize: 17 }}>{domene}</Tekst>}
+            {hoved('Fortsett', () => void lagre())}
+            {status}
+            {domeneViaModul && !!domene && lenke('Endre domene', () => void lagre(true), t.onAcc)}
+            {lenke('Bruk egen server', () => til('lokal'), t.onAcc)}
+          </PunktKort>
+        )
+      ) : (
+        <PunktKort
+          key="domene" nr={1} punkt="ferdig" t={t} tittel="Skjold-domene" under={domene ?? (side === 'tilbake' ? tjener : undefined)}
+          handling={side !== 'tilbake' && (
+            <Pressable accessibilityRole="button" accessibilityLabel="Bytt Skjold-domene" disabled={p.opptatt} hitSlop={8} onPress={() => til('domene')} style={({ pressed }) => [stil.bytt, { backgroundColor: t.brikke, borderColor: t.linje, opacity: pressed ? 0.6 : 1 }]}>
+              <Tekst fet maxFontSizeMultiplier={1.3} stil={{ color: t.ink, fontSize: 13 }}>Bytt</Tekst>
+            </Pressable>
+          )}
+        />
       )}
+      {steg[1] === 'na' ? konto() : <PunktKort key="konto" nr={2} punkt="venter" t={t} tittel="Logg inn" />}
+      <PunktKort key="lister" nr={3} punkt="venter" t={t} tittel="Listene dine er klare" />
+      {side === 'logg' && lenke(soknad === 'sendt' ? 'Se søknaden din' : 'Har du ikke konto? Søk om en', () => til('soknad'))}
     </>
   )
 
-  if (side === 'velkomst') {
-    const andre = (
-      <>
-        <Pressable accessibilityRole="button" accessibilityLabel="Andre måter å komme i gang på" disabled={opptatt} onPress={() => til('start')} style={({ pressed }) => [stil.lenke, { opacity: pressed ? 0.6 : 1 }]}>
-        <Tekst fet stil={{ color: f.blekk, fontSize: Math.max(14, 3.7 * u), textAlign: 'center' }}>Andre måter å komme i gang på</Tekst>
-        </Pressable>
-        {/* Demoen er isolert og uten konto. Den står bare på første skjerm, og ikke på Android. */}
-        {demo && <Pressable accessibilityRole="button" accessibilityLabel="Prøv demo" disabled={opptatt} onPress={p.demo} style={({ pressed }) => [stil.lenke, { opacity: pressed ? 0.6 : 1 }]}>
-          <Tekst stil={{ color: f.blekk, fontSize: Math.max(13, 3.4 * u), textAlign: 'center' }}>Prøv demo</Tekst>
-        </Pressable>}
-      </>
-    )
-    const skyver = <Skyver u={u} lys={lys} opptatt={opptatt} rolig={rolig} go={() => til('logg')} />
-    return (
-      <View style={{ flex: 1, backgroundColor: lys ? '#fffcf8' : '#090b14' }}>
-        <Bakgrunn lys={lys} bredde={vindu.width} hoyde={vindu.height} />
-        <ScrollView bounces={false} contentContainerStyle={{ flexGrow: 1, alignItems: 'center' }}>
-          {lys ? (
-            <View style={{ width: '100%', flexGrow: 1, alignItems: 'center' }}>
-              <View style={{ width: '100%', height: Math.min(vindu.height * 0.54, 100 * u) + safe.top, borderBottomLeftRadius: 9 * u, borderBottomRightRadius: 9 * u, overflow: 'hidden' }}>
-                <LinearGradient colors={[aksent, '#3b62c4']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-                <View style={{ width: kolonne, alignSelf: 'center', paddingTop: safe.top + 5 * u, paddingHorizontal: 6 * u }}>
-                  <Merke u={u} lys />
-                </View>
-                <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-                  <Ark u={u} rolig={rolig} />
-                </View>
-              </View>
-              <View style={{ width: kolonne, flexGrow: 1, paddingHorizontal: 6 * u, paddingTop: 7 * u, paddingBottom: safe.bottom + 3 * u, gap: 3 * u }}>
-                <Tekst fet accessibilityRole="header" maxFontSizeMultiplier={1.3} stil={{ color: f.blekk, fontSize: 8.5 * u, lineHeight: 9.4 * u, letterSpacing: -1.4 }}>
-                  Husk det som teller
-                </Tekst>
-                <Tekst stil={{ color: '#535362', fontSize: Math.max(14, 3.7 * u), lineHeight: Math.max(20, 5.4 * u) }}>
-                  Få oversikt over dagens oppgaver og påminnelser.
-                </Tekst>
-                {status}
-                <View style={{ flexGrow: 1, minHeight: 4 * u }} />
-                {skyver}
-                {andre}
-              </View>
-            </View>
-          ) : (
-            <View style={{ width: kolonne, flexGrow: 1, paddingTop: safe.top + 5 * u, paddingHorizontal: 6 * u, paddingBottom: safe.bottom + 5 * u }}>
-              <Merke u={u} lys={false} />
-              <View accessible accessibilityRole="header" accessibilityLabel="Husk det som teller" style={{ marginTop: 7 * u }}>
-                <View style={stil.linje}>
-                  <Tekst fet allowFontScaling={false} stil={{ color: '#fff', fontSize: 14 * u, lineHeight: 15 * u, letterSpacing: -3 }}>Husk</Tekst>
-                  <View style={{ width: 31 * u, height: 13 * u, borderRadius: 18 * u, backgroundColor: '#f8f6ff', alignItems: 'center', justifyContent: 'center', marginLeft: 3 * u }}>
-                    <Strek d={hake} farge="#11131a" storrelse={8 * u} tykk={3.2} />
-                  </View>
-                </View>
-                <View style={stil.linje}>
-                  <View style={{ width: 13 * u, height: 13 * u, borderRadius: 18 * u, backgroundColor: aksent, alignItems: 'center', justifyContent: 'center', marginRight: 3 * u }}>
-                    <Strek d="M12 4a8 8 0 1 0 8 8 M12 4v8h8 M12 4a8 8 0 0 1 8 8" farge="#11131a" storrelse={8 * u} tykk={2.6} />
-                  </View>
-                  <Tekst fet allowFontScaling={false} stil={{ color: '#fff', fontSize: 14 * u, lineHeight: 15 * u, letterSpacing: -3 }}>det som</Tekst>
-                </View>
-                <Tekst fet allowFontScaling={false} stil={{ color: '#fff', fontSize: 14 * u, lineHeight: 15 * u, letterSpacing: -3 }}>teller</Tekst>
-              </View>
-              <View style={{ flexGrow: 1, minHeight: 66 * u, alignItems: 'center', justifyContent: 'center' }}>
-                <Ark u={u} rolig={rolig} />
-              </View>
-              <View style={{ gap: 2 * u }}>
-                {status}
-                {andre}
-                {skyver}
-              </View>
-            </View>
-          )}
-        </ScrollView>
-      </View>
-    )
-  }
-
-  const server = vert(p.sist?.origin ?? '')
-  const tekster: Record<Exclude<Side, 'velkomst'>, [string, string]> = {
-    start: ['Velg innlogging', 'Velg hvordan du vil koble til Skjold Huske.'],
-    logg: p.kalender
-      ? ['Koble til Kalender', 'Hent avtaler fra Skjold Kalender via Skjoldlab. Dette er valgfritt.']
-      : ['Logg inn med Skjold', server ? 'Fortsett til Skjold Huske på ' + server + '.' : 'Fortsett til Skjold Huske.'],
-    metoder: ['Hvordan vil du logge inn?', server || 'Godkjenningen åpnes i en sikker nettleser.'],
-    server: p.kalender
-      ? ['Finn Skjoldlab', 'Skriv inn adressen til Skjoldlab-serveren som har Kalender.']
-      : ['Ditt Skjold-domene', 'Skriv domenet du fikk av servereieren. Du skriver det bare én gang, så husker Skjold-appene det.'],
-    lokal: ['Bruk lokal server', 'Koble rett til Huske-serveren din.'],
-    os: ['Koble til Skjold OS', 'Du får en kode i appen og godkjenner den på ' + (domene || 'Skjold-domenet ditt') + '.'],
-    tilbake: ['Velkommen tilbake', 'Skjold Huske kan bruke kontoen fra ' + (server || 'forrige innlogging') + '.'],
-  }
-  const [tittel, ingress] = tekster[side]
-
+  const lukkbar = !!bak || p.oppsettFerdig || p.kalender
   return (
-    <View style={{ flex: 1, backgroundColor: f.ark }}>
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
       <ScrollView
         bounces={false}
         automaticallyAdjustKeyboardInsets
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ flexGrow: 1, alignItems: 'center' }}
+        contentContainerStyle={{ flexGrow: 1, alignItems: 'center', paddingTop: safe.top + 12, paddingBottom: safe.bottom + 16, paddingHorizontal: 16 }}
       >
-        <View style={{ width: '100%' }}>
-          <Topp u={u} bredde={vindu.width} topp={safe.top} />
-          <View style={{ position: 'absolute', top: safe.top + 4 * u, left: 0, right: 0, alignItems: 'center' }}>
-            <View style={{ width: kolonne, paddingHorizontal: 5 * u }}>
-              <Merke u={u} lys={lys} brikke />
+        <View style={[{ width: '100%', maxWidth: 480, flexGrow: 1, gap: 22 }, bred && { maxWidth: 960, flexDirection: 'row', alignItems: 'center', gap: 56 }]}>
+          <View style={[{ gap: 18 }, bred && { flex: 1 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48 }}>
+              <Image accessible={false} source={require('./assets/icon.png')} style={{ width: 48, height: 48, borderRadius: 12 }} />
+              {lukkbar && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={bak ? 'Tilbake' : p.kalender ? 'Tilbake til Huske' : 'Lukk'}
+                  onPress={tilbake}
+                  style={({ pressed }) => [stil.rund, { backgroundColor: t.panel, opacity: pressed ? 0.7 : 1 }]}
+                >
+                  <Icon name={bak ? 'back' : 'close'} size={20} color={t.ink} />
+                </Pressable>
+              )}
+            </View>
+            <View style={{ gap: 8 }}>
+              <Tekst fet accessibilityRole="header" maxFontSizeMultiplier={1.3} stil={{ color: t.ink, fontSize: 34, lineHeight: 40, letterSpacing: -1.2 }}>{tittel}</Tekst>
+              <Tekst stil={{ color: t.dim, fontSize: 16, lineHeight: 23 }}>{ingress}</Tekst>
             </View>
           </View>
-        </View>
-        <View style={{ width: kolonne, flexGrow: 1, paddingHorizontal: 6 * u, paddingTop: 5 * u, paddingBottom: safe.bottom + 5 * u, gap: 14 }}>
-          {(bak || p.oppsettFerdig || p.kalender) && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={bak ? 'Tilbake' : p.kalender ? 'Tilbake til Huske' : 'Lukk'}
-              onPress={tilbake}
-              style={({ pressed }) => [stil.tilbake, { backgroundColor: lys ? '#eef1f8' : '#242529', borderColor: f.kant, opacity: pressed ? 0.7 : 1 }]}
-            >
-              <Strek d={pilTilbake} farge={f.blekk} storrelse={18} />
-              <Tekst fet stil={{ color: f.blekk, fontSize: 14 }}>{bak ? 'Tilbake' : p.kalender ? 'Til Huske' : 'Lukk'}</Tekst>
-            </Pressable>
-          )}
-          <View style={{ gap: 6 }}>
-            <Tekst fet accessibilityRole="header" maxFontSizeMultiplier={1.3} stil={{ color: f.blekk, fontSize: Math.max(26, 7 * u), letterSpacing: -1.2 }}>
-              {tittel}
-            </Tekst>
-            <Tekst stil={{ color: f.dempet, fontSize: 15, lineHeight: 22 }}>{ingress}</Tekst>
-          </View>
-
-          {side === 'start' && (
-            <View style={{ gap: 10 }}>
-              {valg('Logg inn med Skjold', () => til('logg'))}
-              {valg('Finn eller bytt server', () => til('server'))}
-              {valg('Opprett konto', () => void konto())}
-              {valg('Glemt passordet?', () => start(undefined, metodeFor('F7')))}
-              {valg('Fortsett lokalt', p.lokalt)}
-              {status}
-            </View>
-          )}
-
-          {side === 'logg' && (
-            <View style={{ gap: 12 }}>
-              {hoved('Fortsett →', () => (p.kalender ? start() : til('metoder')))}
-              {status}
-              {p.kalender && lenke('Skriv adressen selv', () => til('server'))}
-              {!p.kalender && lenke('Opprett konto', () => void konto())}
-              {!p.kalender && lenke('Glemt passordet?', () => start(undefined, metodeFor('F7')))}
-            </View>
-          )}
-
-          {side === 'metoder' && (
-            <View style={{ gap: 10 }}>
-              {valg('Bruk passnøkkel', () => start(undefined, metodeFor('F2')))}
-              {valg('Skann QR-kode', () => start(undefined, metodeFor('F3')))}
-              {status}
-              {lenke('Bruk passord og kode', () => start(undefined, metodeFor('F4')))}
-              {!web && lenke('Koble til via Skjold OS', () => til('os'))}
-              {lenke('Bytt konto', () => til('logg'))}
-            </View>
-          )}
-
-          {side === 'server' && p.kalender && (
-            <View style={{ gap: 12 }}>
-              {felt('Skjoldlab-adresse', 'https://lab.eksempel.no', () => start(adresse))}
-              {hoved('Fortsett →', () => start(adresse))}
-              {status}
-              {lenke('Finn server automatisk', () => start())}
-            </View>
-          )}
-
-          {side === 'server' && !p.kalender && (
-            <View style={{ gap: 12 }}>
-              {/* Domenet lagres i det delte lageret, så de andre Skjold-appene på enheten kjenner det. */}
-              {!domeneViaModul && felt('Skjold-domene', 'eksempel.no', () => void lagre())}
-              {domeneViaModul && !!domene && <Tekst fet stil={{ color: f.blekk, fontSize: 16 }}>{domene}</Tekst>}
-              {hoved('Fortsett →', () => void lagre())}
-              {status}
-              {domeneViaModul && !!domene && lenke('Endre domene', () => void lagre(true))}
-              {lenke('Bruk lokal server', () => til('lokal'))}
-              {forst && demo && lenke('Prøv demo', p.demo)}
-            </View>
-          )}
-
-          {side === 'lokal' && (
-            <View style={{ gap: 12 }}>
-              {felt('Serveradresse', 'https://huske.eksempel.no', () => start(adresse))}
-              {hoved('Koble til', () => start(adresse))}
-              {status}
-              {lenke('Tilbake til Skjold-domenet', () => til('server'))}
-            </View>
-          )}
-
-          {side === 'os' && (
-            <View style={{ gap: 12 }}>
-              {hoved('Fortsett med Skjold OS', () => void kobleOS())}
-              {status}
-              {parer && lenke('Avbryt', () => paring.current?.abort())}
-              {lenke('Bytt domene', () => til('server'))}
-            </View>
-          )}
-
-          {side === 'tilbake' && p.sist && (
-            <View style={{ gap: 12 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-                <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: lys ? '#bcd3ff' : '#2d4687', alignItems: 'center', justifyContent: 'center' }}>
-                  <Tekst fet allowFontScaling={false} stil={{ color: f.blekk, fontSize: 16 }}>{p.sist.navn.slice(0, 1).toUpperCase()}</Tekst>
-                </View>
-                <Tekst fet stil={{ color: f.blekk, fontSize: 15, flexShrink: 1 }}>{p.sist.navn}</Tekst>
+          <View style={[{ gap: 10, flexGrow: 1 }, bred && { flex: 1, flexGrow: 1 }]}>
+            {/* Tomt til domenet er lest, så feltet ikke blinker forbi for den som alt har et domene. */}
+            {(domene !== undefined || p.kalender || side === 'tilbake') && liste}
+            <View style={{ flexGrow: 1 }} />
+            {!p.kalender && (side === 'domene' || side === 'logg' || side === 'tilbake') && (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 12 }}>
+                {lenke('Bruk Huske uten konto', p.lokalt, t.dim)}
+                {/* Demoen er isolert og uten konto. Den står bare på første skjerm, og ikke på Android. */}
+                {forst && harDemo(Platform.OS) && lenke('Prøv demo', p.demo, t.dim)}
               </View>
-              {hoved('Fortsett som ' + p.sist.navn, () => start(p.sist!.origin))}
-              {status}
-              {lenke('Bruk en annen konto', () => { p.annenKonto(); til('logg') })}
-              {lenke('Bytt domene', () => til('server'))}
-            </View>
-          )}
+            )}
+          </View>
         </View>
       </ScrollView>
     </View>
@@ -667,10 +498,14 @@ export function SkjoldInngang(p: InngangProps) {
 }
 
 const stil = StyleSheet.create({
-  linje: { flexDirection: 'row', alignItems: 'center' } as ViewStyle,
-  hoved: { borderRadius: 40, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 12 },
-  lenke: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
-  valg: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 54, borderRadius: 27, borderWidth: 1, paddingVertical: 10, paddingHorizontal: 20 },
-  felt: { borderRadius: 16, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 14, fontFamily: 'Sora_400Regular', fontSize: 16 },
-  tilbake: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', minHeight: 44, borderRadius: 22, borderWidth: 1, paddingHorizontal: 16 },
+  ring: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  kort: { borderRadius: 26, borderWidth: 1, paddingHorizontal: 18, paddingVertical: 14 },
+  hoved: { flexDirection: 'row', gap: 12, minHeight: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 12 },
+  vent: { flexDirection: 'row', gap: 12, minHeight: 54, alignItems: 'center', justifyContent: 'center' },
+  lenke: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  maate: { flex: 1, minHeight: 72, borderRadius: 20, backgroundColor: '#FFFFFF66', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 2, paddingVertical: 10 },
+  siffer: { flex: 1, maxWidth: 52, height: 58, borderRadius: 14, backgroundColor: '#FFFFFF8C', alignItems: 'center', justifyContent: 'center' },
+  felt: { minHeight: 54, borderRadius: 18, paddingHorizontal: 18, paddingVertical: 14, backgroundColor: '#FFFFFF', color: '#12131A', fontFamily: 'Sora_400Regular', fontSize: 17 },
+  bytt: { minHeight: 36, borderRadius: 18, borderWidth: 1, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
+  rund: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 })

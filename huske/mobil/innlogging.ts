@@ -1,14 +1,16 @@
 // Skjold Huske · innloggingslaget. Skjermene kaller bare dette laget og login/logout fra useCalendar.ts.
 // Laget har ingen farger, tekster til brukeren eller oppsett. Kontrakt: innloggingKontrakt.ts (versjon 0.4). Adresser og ruter: innloggingPlassholder.ts.
-import { AppState, Linking } from 'react-native'
+import * as Secure from 'expo-secure-store'
+import { AppState, Linking, Platform } from 'react-native'
 import { api, disconnect } from './account'
 import type { Connection } from './calendar'
 import type { Service } from './cloud'
 import { lesDomene } from './domeneLager'
 import { PARING_MS, paringsUtfall, utfall, type Utfall } from './innloggingKontrakt'
 import { METODE, RUTER, TJENESTE, osFraTjeneste, skjoldCloud, skjoldOS, tjenesteAdresse } from './innloggingPlassholder'
+import { tolkSoknad } from './soknad'
 
-export { KONTRAKT, FUNKSJONER, harDemo, tilstand, utfall } from './innloggingKontrakt'
+export { KONTRAKT, FUNKSJONER, PARING_MS, harDemo, tilstand, utfall } from './innloggingKontrakt'
 export type { Feil, Tilstand, Utfall } from './innloggingKontrakt'
 export { domeneViaModul, hentFraModul, lesDomene, lagreDomene } from './domeneLager'
 
@@ -27,6 +29,23 @@ export async function opprettKonto(): Promise<'ok' | Utfall> {
   } catch {
     return 'ingen-kontakt'
   }
+}
+
+const SOKNAD = 'huske.soknad'
+
+/** F6: søknaden brukeren har sagt er sendt til dette domenet. Ingen personopplysninger, bare domene og tidspunkt. */
+export async function lesSoknad(domene: string | null | undefined) {
+  if (Platform.OS === 'web') return null
+  return tolkSoknad(await Secure.getItemAsync(SOKNAD).catch(() => null), domene)
+}
+export async function lagreSoknad(domene: string) {
+  if (Platform.OS === 'web') return
+  await Secure.setItemAsync(SOKNAD, JSON.stringify({ domene, sendt: Date.now() }), {
+    keychainAccessible: Secure.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+  }).catch(() => {})
+}
+export async function glemSoknad() {
+  if (Platform.OS !== 'web') await Secure.deleteItemAsync(SOKNAD).catch(() => {})
 }
 
 async function send(url: string, body: Record<string, string>, signal: AbortSignal) {

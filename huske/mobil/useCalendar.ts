@@ -46,7 +46,7 @@ export function useAccount(service: Service, refresh = 0, demo = false) {
         e instanceof DiscoveryError
           ? e.message
           : e instanceof Error && e.message === 'Avbrutt'
-            ? 'Innloggingen ble avbrutt.'
+            ? '' // Brukeren lukket vinduet. Det er ikke en feil.
             : failure
       )
     } finally {
@@ -63,7 +63,7 @@ export function useAccount(service: Service, refresh = 0, demo = false) {
     login: (address?: string, metode?: string, owner?: string) =>
       run(async () => {
         setConnection(await connect(service, address, owner, metode))
-      }, 'Innloggingen ble ikke fullført. Prøv igjen eller velg Finn eller bytt server.'),
+      }, 'Innloggingen ble ikke fullført. Prøv igjen, eller bytt Skjold-domene.'),
     logout: () =>
       run(async () => {
         if (!connection) return
