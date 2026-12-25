@@ -100,9 +100,11 @@ struct Kort<Innhold: View>: View {
 
 struct Ikon: View {
     let navn: String
+    @Environment(\.dynamicTypeSize) private var tekst
     init(_ navn: String) { self.navn = navn }
     var body: some View {
-        Image(systemName: navn).font(.system(.body, weight: .medium)).frame(width: 24).accessibilityHidden(true)
+        Image(systemName: navn).font(.system(.body, weight: .medium)).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .frame(width: tekst > .xLarge ? 32 : 24).accessibilityHidden(true)
     }
 }
 
@@ -113,16 +115,21 @@ struct Radinnhold: View {
     var under: String?
     var verdi: String?
     var pil = true
+    @Environment(\.dynamicTypeSize) private var tekst
 
     var body: some View {
+        // Med svært stor tekst får verdien sin egen linje under tittelen.
+        let stabel = tekst.isAccessibilitySize
         HStack(spacing: 12) {
             if let ikon { Ikon(ikon) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(tittel).font(.snart(16, .halvfet))
                 if let under { Text(under).font(.under).foregroundStyle(Farge.dempet) }
+                if stabel, let verdi { Text(verdi).font(.snart(16)).foregroundStyle(Farge.dempet).monospacedDigit() }
             }
+            .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let verdi {
+            if !stabel, let verdi {
                 Text(verdi).font(.snart(16)).foregroundStyle(Farge.dempet).monospacedDigit().multilineTextAlignment(.trailing)
             }
             if pil {

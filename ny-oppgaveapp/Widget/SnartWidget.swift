@@ -82,7 +82,7 @@ struct Widgetvisning: View {
                 .accessibilityLabel("\(innslag.igjen) oppgaver igjen i dag")
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
-                Text(innslag.igjen == 0 ? "Snart" : "\(innslag.igjen) igjen i dag").font(.headline).widgetAccentable()
+                Text(innslag.igjen == 0 ? "Huske" : "\(innslag.igjen) igjen i dag").font(.headline).widgetAccentable()
                 Text(innslag.oppgaver.first?.tittel ?? "Ingenting mer i dag").lineLimit(1)
                 if let m = innslag.oppgaver.first?.minutt { Text("Kl. \(Norsk.klokke(m))").foregroundStyle(.secondary) }
             }

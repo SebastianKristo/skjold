@@ -59,7 +59,7 @@ struct IdagSkjerm: View {
                     .font(.snart(16)).foregroundStyle(Farge.paaHode)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Dagsring(ferdige: ferdige, alle: ferdige + aapne.count)
+                if ferdige + aapne.count > 0 { Dagsring(ferdige: ferdige, alle: ferdige + aapne.count) }
             }
             if let neste {
                 Button { nav.gaa(.oppgave(neste.id)) } label: {

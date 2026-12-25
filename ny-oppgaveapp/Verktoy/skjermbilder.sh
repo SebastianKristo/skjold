@@ -2,11 +2,16 @@
 # Tar bilder av alle skjermene i simulatoren. Bruk: skjermbilder.sh <Snart.app> <mappe>
 set -u
 app=$1; ut=$2; mkdir -p "$ut"
-id=no.kristo.snart
+id=no.kristo.skjold.huske
 ta() { # telefon navn argumenter...
   local t=$1 n=$2; shift 2
   xcrun simctl terminate "$t" $id >/dev/null 2>&1
-  xcrun simctl launch "$t" $id -demo "$@" >/dev/null && sleep 3 && xcrun simctl io "$t" screenshot --type=jpeg "$ut/$n.jpg" >/dev/null 2>&1 || echo "MANGLER $n"
+  xcrun simctl launch "$t" $id -demo "$@" >/dev/null || { echo "MANGLER $n"; return; }
+  for _ in 1 2 3 4 5; do # en blank skjerm gir en svært liten fil: appen har ikke åpnet ennå
+    sleep 3; xcrun simctl io "$t" screenshot --type=jpeg "$ut/$n.jpg" >/dev/null 2>&1
+    sips -Z 1000 -s format jpeg -s formatOptions 55 "$ut/$n.jpg" --out /tmp/prov.jpg >/dev/null 2>&1
+    [ "$(stat -f %z /tmp/prov.jpg)" -gt 15000 ] && return
+  done; echo "BLANK $n"
 }
 klar() { xcrun simctl boot "$1" 2>/dev/null; xcrun simctl bootstatus "$1" >/dev/null; xcrun simctl install "$1" "$app"
   xcrun simctl status_bar "$1" override --time 9:41 --batteryState charged --batteryLevel 100 2>/dev/null; }
@@ -17,11 +22,12 @@ klar "$stor"; echo "$(date +%T) klar"
 for s in idag planlagt lister sok liste kolonner smart oppgave ny nyliste nysmart innstillinger utseende varsler sveip widgeter hjelp om intro; do ta "$stor" "$s-lys" -skjerm $s -tema lys; done
 echo "$(date +%T) stor ferdig"; xcrun simctl shutdown "$stor"; klar "$liten"
 for s in idag planlagt lister sok liste oppgave ny innstillinger intro; do ta "$liten" "$s-mork" -skjerm $s -tema mork; done
+ta "$liten" idag-system -skjerm idag
 ta "$liten" tom -antall 0 -tema lys
 ta "$liten" mange -antall 500 -skjerm planlagt -tema lys
 ta "$liten" mangelister -antall 500 -tema lys
 xcrun simctl ui "$liten" content_size accessibility-extra-large
-for s in idag planlagt lister oppgave ny; do ta "$liten" "$s-stortekst" -skjerm $s -tema lys; done
+for s in idag planlagt lister oppgave ny innstillinger liste; do ta "$liten" "$s-stortekst" -skjerm $s -tema lys; done
 echo "$(date +%T) liten ferdig"
 # Små utgaver i loggen, så de kan leses uten å laste ned vedlegget.
 for f in "$ut"/*.jpg; do

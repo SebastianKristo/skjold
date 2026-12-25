@@ -22,6 +22,8 @@ nonisolated enum Farge {
     static let dempet = Color(lys: 0x5E626A, mork: 0xA3A6AE)
     static let linje = Color(lys: 0x101114, mork: 0xFFFFFF, lysAlfa: 0.10, morkAlfa: 0.11)
     static let hode = Color(lys: 0x1D3DF2, mork: 0x1B34D6)
+    /// Samme blå til navigasjonslinjen, som alltid tegnes i mørk modus for å få hvit tekst.
+    static func linjehode(_ modus: ColorScheme) -> Color { modus == .dark ? Color(lys: 0x1B34D6, mork: 0x1B34D6) : Color(lys: 0x1D3DF2, mork: 0x1D3DF2) }
     static let paaHode = Color(lys: 0xDDE3FF, mork: 0xDDE3FF)
     static let tone = Color(lys: 0x1D3DF2, mork: 0x9DB0FF)
     static let hake = Color(lys: 0x1D3DF2, mork: 0x4A66FF)

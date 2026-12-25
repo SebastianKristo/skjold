@@ -40,8 +40,11 @@ final class Flyttester: XCTestCase {
     func testAapnerDetaljerOgLeggerTilDeloppgave() {
         let a = start(["-skjerm", "oppgave"])
         let felt = a.textFields["nydel"]
-        for _ in 0..<4 where !felt.isHittable { a.swipeUp() }
+        finnes(felt, "Feltet for ny deloppgave")
+        // Feltet må være helt over knappene nederst før trykket.
+        for _ in 0..<4 where felt.frame.maxY > a.buttons["Fullfør"].frame.minY - 20 { a.swipeUp(velocity: .slow) }
         felt.tap()
+        if !felt.waitForExistence(timeout: 3) { print("TRE \(a.debugDescription) TRESLUTT") }
         felt.typeText("Pakke bag\n")
         finnes(a.buttons["Fullfør Pakke bag"], "Deloppgaven")
     }

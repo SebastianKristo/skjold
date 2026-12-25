@@ -132,7 +132,7 @@ extension Notification.Name {
 /// Fyller på varsler når det er flere enn iOS holder på samtidig.
 @MainActor
 enum Bakgrunn {
-    nonisolated static let id = "no.kristo.snart.varsler"
+    nonisolated static let id = "no.kristo.skjold.huske.varsler"
 
     static func planlegg() {
         let f = BGAppRefreshTaskRequest(identifier: id)

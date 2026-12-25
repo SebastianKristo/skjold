@@ -30,6 +30,7 @@ jobs:
           kode=0
           xcodebuild test-without-building -project Snart.xcodeproj -scheme Snart -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath bygg -parallel-testing-enabled NO > test.txt 2>&1 || kode=$?
           grep -E "error:|TILGJENGELIGHET|✘|passed|failed|Test run" test.txt | grep -v "^Test Suite" | head -150 || true
+          sed -n '/^TRE /,/TRESLUTT/p' test.txt | head -200
           exit $kode
       - name: Skjermbilder
         if: ${{ !cancelled() && hashFiles('ny-oppgaveapp/bygg/Build/Products/Debug-iphonesimulator/Snart.app/Info.plist') != '' }}

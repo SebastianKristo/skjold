@@ -5,6 +5,7 @@ struct Hovedside<Knapper: View>: ViewModifier {
     let tittel: String
     @ViewBuilder let knapper: Knapper
     @Environment(Navigasjon.self) private var nav
+    @Environment(\.colorScheme) private var modus
 
     func body(content: Content) -> some View {
         content
@@ -34,7 +35,7 @@ struct Hovedside<Knapper: View>: ViewModifier {
                         .accessibilityIdentifier("innstillinger")
                 }
             }
-            .toolbarBackground(Farge.hode, for: .navigationBar)
+            .toolbarBackground(Farge.linjehode(modus), for: .navigationBar)
             .toolbarBackgroundVisibility(.visible, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
     }

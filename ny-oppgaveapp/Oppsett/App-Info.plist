@@ -4,9 +4,10 @@
 <key>UIAppFonts</key><array>
 <string>HankenGrotesk-Regular.ttf</string><string>HankenGrotesk-Medium.ttf</string><string>HankenGrotesk-SemiBold.ttf</string><string>HankenGrotesk-Bold.ttf</string><string>HankenGrotesk-ExtraBold.ttf</string>
 </array>
-<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>no.kristo.snart</string><key>CFBundleURLSchemes</key><array><string>snart</string></array></dict></array>
-<key>BGTaskSchedulerPermittedIdentifiers</key><array><string>no.kristo.snart.varsler</string></array>
+<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>no.kristo.skjold.huske</string><key>CFBundleURLSchemes</key><array><string>snart</string></array></dict></array>
+<key>BGTaskSchedulerPermittedIdentifiers</key><array><string>no.kristo.skjold.huske.varsler</string></array>
 <key>UIBackgroundModes</key><array><string>fetch</string></array>
 <key>CFBundleLocalizations</key><array><string>nb</string></array>
+<key>UILaunchScreen</key><dict><key>UIColorName</key><string>Oppstart</string></dict>
 <key>ITSAppUsesNonExemptEncryption</key><false/>
 </dict></plist>

@@ -10,7 +10,7 @@ concurrency:
   group: ny-oppgaveapp-testflight
   cancel-in-progress: false
 env:
-  BUNDLE_ID: no.kristo.snart
+  BUNDLE_ID: no.kristo.skjold.huske
 jobs:
   apple:
     runs-on: ubuntu-latest
@@ -97,7 +97,7 @@ jobs:
           eksporter export
           unzip -q "$RUNNER_TEMP"/export/*.ipa -d "$RUNNER_TEMP/ipa"
           for b in Snart.app Snart.app/PlugIns/SnartWidget.appex; do
-            codesign -d --entitlements - --xml "$RUNNER_TEMP/ipa/Payload/$b" 2>/dev/null | grep -q group.no.kristo.snart || { echo "::error::$b mangler delingen med widgeten"; exit 1; }
+            codesign -d --entitlements - --xml "$RUNNER_TEMP/ipa/Payload/$b" 2>/dev/null | grep -q group.no.kristo.skjold.huske || { echo "::error::$b mangler delingen med widgeten"; exit 1; }
           done
           eksporter upload
           echo "LASTET OPP $BUILD"

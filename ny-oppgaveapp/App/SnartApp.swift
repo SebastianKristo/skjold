@@ -22,7 +22,7 @@ struct SnartApp: App {
             Rotvisning()
                 .environment(handlinger)
                 .environment(nav)
-                .preferredColorScheme(tema == "lys" ? .light : tema == "mork" ? .dark : nil)
+                .background(Temavindu(stil: tema == "lys" ? .light : tema == "mork" ? .dark : .unspecified))
                 .onOpenURL { nav.aapne($0) }
         }
         .modelContainer(handlinger.lager)
@@ -41,6 +41,23 @@ struct SnartApp: App {
         .backgroundTask(.appRefresh(Bakgrunn.id)) {
             await Varsler.delt.planlegg()
             await Bakgrunn.planlegg()
+        }
+    }
+}
+
+/// Setter lyst eller mørkt på hele vinduet. `preferredColorScheme` ville også bestemt fargen på klokka øverst,
+/// og den skal være hvit over det blå feltet.
+private struct Temavindu: UIViewRepresentable {
+    let stil: UIUserInterfaceStyle
+
+    func makeUIView(context: Context) -> Visning { Visning() }
+    func updateUIView(_ v: Visning, context: Context) { v.stil = stil }
+
+    final class Visning: UIView {
+        var stil = UIUserInterfaceStyle.unspecified { didSet { window?.overrideUserInterfaceStyle = stil } }
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            window?.overrideUserInterfaceStyle = stil
         }
     }
 }

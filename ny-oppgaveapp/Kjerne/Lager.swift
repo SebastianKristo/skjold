@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 nonisolated enum Fellesomraade {
-    static let gruppe = "group.no.kristo.snart"
+    static let gruppe = "group.no.kristo.skjold.huske"
     static let widgetFullfoert = "widgetFullfoert"
 }
 

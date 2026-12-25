@@ -163,7 +163,7 @@ struct InnstillingSkjerm: View {
                 Radinnhold(ikon: "rectangle", tittel: "Middels", under: "Dagens oppgaver, som du kan krysse av", pil: false)
                 Radinnhold(ikon: "lock", tittel: "Låst skjerm", under: "Neste oppgave og fremdrift", pil: false)
             }
-            Hint("Hold på Hjem-skjermen, trykk Rediger, velg Legg til widget og finn Snart.")
+            Hint("Hold på Hjem-skjermen, trykk Rediger, velg Legg til widget og finn Huske.")
         }
     }
 
