@@ -12,7 +12,8 @@ for (const OS of ['android', 'ios']) {
     let blur, native, result;
     const modules = {
       react: { useRef: current => ({ current }), useCallback: cb => cb },
-      'react-native': { Platform: { OS } },
+      'react-native': { Platform: { OS }, AppState: { currentState: 'active' } },
+    './feilsok': { logg() {} },
       'expo-router': { useFocusEffect: cb => { blur = cb(); }, useScrollToTop: ref => { native = ref.current; } },
       './motion': { reduceMotion: () => false },
     };

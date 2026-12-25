@@ -14,9 +14,11 @@ function last(OS = 'web', bruker = 1) {
   const lagret = session.snapshot({ queue, index: 1, positionSec: 73, context: 'playlist:123' }, { server: 'server', user: 1 });
   const lyd = { startet: 0, posisjon: 0, opprettet: 0 };
   const events = {};
+  const app = { currentState: 'active' };
   const moduler = {
     './api': { api: { subscribe() {}, ready: true, loggedIn: true, user: { id: bruker }, serverUrl: 'server', pickAddress: async () => {}, streamUrl: (id, rate) => rate ? id + '?maxBitRate=' + rate : id, mix: async () => ({ tracks: [] }), ytWarm() {} } },
-    'react-native': { Platform: { OS } },
+    'react-native': { Platform: { OS }, AppState: app },
+    './feilsok': { logg() {} },
     './toast': { toast() {} },
     './storage': { getItem: async () => null },
     './cast/hoppVakt': { HoppVakt: class {} },
@@ -40,7 +42,7 @@ function last(OS = 'web', bruker = 1) {
   };
   const modul = {};
   new Function('exports', 'require', kode)(modul, navn => moduler[navn] ?? {});
-  return { player: modul.player, events, lyd };
+  return { player: modul.player, events, lyd, app };
 }
 
 test('Nett viser riktig spor på pause og starter på lagret tid ved første trykk', async () => {
@@ -166,5 +168,26 @@ test('iOS ignorerer forsinkede sporbytter fra samme kø etter Neste og spoling',
   events.trackChanged({ previousIndex: 2, currentIndex: 0 });
   assert.equal(player.current.id, 'b');
   assert.equal(player.get().positionSec, 43);
+  player.stopForLogout();
+});
+
+test('ios lar spilleren være i bakgrunnen når den sier at den spiller, og fornyer først når appen er framme', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { player, events, lyd, app } = last('ios');
+  await player.playList([{ id: 'a' }, { id: 'b' }]);
+  const status = { currentIndex: 0, currentTime: 45, trackCount: 2, duration: 200, playing: true, isLoaded: true };
+  player.playlist.currentStatus = status;
+  events.playlistStatusUpdate(status);
+  app.currentState = 'background';
+  t.mock.timers.tick(12000);
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(12000);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(lyd.opprettet, 1);
+  assert.equal(lyd.startet, 1);
+  app.currentState = 'active';
+  t.mock.timers.tick(12000);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(lyd.opprettet, 2);
   player.stopForLogout();
 });

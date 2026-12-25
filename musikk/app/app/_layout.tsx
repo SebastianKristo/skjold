@@ -31,6 +31,9 @@ import { colors } from '../src/theme';
 import { NATIVE_TABS } from '../src/nav';
 // Hopp over reklame i podkaster: følger spilleren hele tiden (også med spilleren lukket).
 import '../src/adskip';
+import { startFeilsok } from '../src/feilsok';
+
+startFeilsok();
 
 // På web legger dialogene seg over siden (gjennomsiktig); på telefon er de vanlige ark.
 const DIALOG = Platform.OS !== 'android'

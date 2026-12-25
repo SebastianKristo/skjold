@@ -1,7 +1,8 @@
 import { hentSpilleko } from './cast/lan';
 import { velgVarighet } from './varighet';
 import { useSyncExternalStore } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
+import { logg } from './feilsok';
 import { createAudioPlaylist, setAudioModeAsync, type AudioPlaylist, type AudioPlaylistStatus } from 'expo-audio';
 import { api } from './api';
 import { remoteOut } from './cast/remote';
@@ -194,6 +195,14 @@ class Player {
         return;
       }
       const end = status.duration > 0 && status.currentTime >= status.duration - 0.25;
+      logg('vakthund', `ingen framdrift på 12 s: spiller=${status.playing} bufrer=${status.isBuffering} tid=${Math.round(status.currentTime)}s forrige=${Math.round(positionSec)}s app=${AppState.currentState}`);
+      // I bakgrunnen kommer ikke alltid ny status fram. Sier spilleren at den spiller, lar vi den være:
+      // en ny start fra bakgrunnen kan iOS nekte, og da stopper musikken.
+      if (Platform.OS === 'ios' && AppState.currentState !== 'active' && status.playing && !status.isBuffering && !end) {
+        logg('vakthund', 'appen er i bakgrunnen og spilleren spiller: ingen omstart');
+        this.watchProgress();
+        return;
+      }
       const next = end && this.state.repeat !== 'single' ? index + 1 : index;
       if (end && (!this.state.queue[next] || this.state.sleepAt === 'track')) {
         this.wantPlay = false;
@@ -206,7 +215,9 @@ class Player {
 
   private async restartNative(index: number, pos: number) {
     this.stopWatch();
+    logg('omstart', `forsøk ${this.recoverTries + 1} av 3, fra ${Math.round(pos)}s, app=${AppState.currentState}`);
     if (this.recoverTries++ >= 2) {
+      logg('omstart', 'ga opp: «Fikk ikke startet avspillingen»');
       this.wantPlay = false;
       this.playlist?.pause();
       if (Platform.OS === 'ios') {
@@ -256,6 +267,7 @@ class Player {
   private scheduleRecover() {
     if (this.recoverTimer || this.state.output || !this.current) return;
     const delay = RECOVER_DELAYS[this.recoverTries];
+    logg('nett', delay === undefined ? 'ga opp: «Mistet kontakten med serveren»' : `strømmen feilet, prøver igjen om ${delay} ms (forsøk ${this.recoverTries + 1})`);
     if (delay === undefined) {
       this.wantPlay = false;
       this.set({ reconnecting: false, buffering: false });
@@ -335,6 +347,7 @@ class Player {
     return this.playlist;
   }
 
+  private sistLogget = '';
   private onStatus(s: AudioPlaylistStatus) {
     if (this.state.output) return; // en annen enhet spiller; telefonen er bare fjernkontroll
     // iOS sender status for første spor mens køen fylles, før skipTo er utført.
@@ -342,6 +355,11 @@ class Player {
     const now = Date.now();
     const native = Platform.OS !== 'web';
     const error = (s as AudioPlaylistStatus & { error?: unknown }).error;
+    const kort = `${s.playing ? 'spiller' : 'står'}${s.isBuffering ? ', bufrer' : ''}${s.isLoaded ? '' : ', ikke lastet'}${s.didJustFinish ? ', ferdig' : ''}${error ? ', feil' : ''} · spor ${s.currentIndex + 1}`;
+    if (kort !== this.sistLogget) {
+      this.sistLogget = kort;
+      logg('spiller', `${kort} · ${Math.round(s.currentTime)}s av ${Math.round(s.duration)}s${error ? ` · ${String((error as { message?: unknown })?.message ?? error)}` : ''}`);
+    }
     if (native && error && s.trackCount && this.wantPlay && s.currentIndex === this.state.index) {
       void this.restartNative(this.state.index, this.lastPos || this.state.positionSec);
       return;
