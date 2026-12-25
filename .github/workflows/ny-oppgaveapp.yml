@@ -1,0 +1,43 @@
+# Bygger og tester den nye påminnelsesappen. Laster ikke opp noe til Apple og bruker ingen hemmeligheter.
+name: Ny oppgaveapp
+on:
+  push:
+    branches: [claude/ny-oppgaveapp-bygg]
+permissions:
+  contents: read
+concurrency:
+  group: ny-oppgaveapp
+  cancel-in-progress: true
+jobs:
+  bygg:
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ny-oppgaveapp
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bygg
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcrun simctl list devices available | grep iPhone
+          xcodebuild build-for-testing -project Snart.xcodeproj -scheme Snart -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath bygg > bygg.txt 2>&1 || { grep -E '(error|warning):|\*\* ' bygg.txt | sort -u | head -150; exit 1; }
+          grep -E 'warning:' bygg.txt | sort -u | head -40 || true
+      - name: Test
+        run: |
+          kode=0
+          xcodebuild test-without-building -project Snart.xcodeproj -scheme Snart -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath bygg -parallel-testing-enabled NO > test.txt 2>&1 || kode=$?
+          grep -E "error:|TILGJENGELIGHET|✘|passed|failed|Test run" test.txt | grep -v "^Test Suite" | head -150 || true
+          exit $kode
+      - name: Skjermbilder
+        if: ${{ !cancelled() && hashFiles('ny-oppgaveapp/bygg/Build/Products/Debug-iphonesimulator/Snart.app/Info.plist') != '' }}
+        run: Verktoy/skjermbilder.sh bygg/Build/Products/Debug-iphonesimulator/Snart.app bilder
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: skjermbilder
+          path: |
+            ny-oppgaveapp/bilder
+            ny-oppgaveapp/*.txt
+          retention-days: 7
