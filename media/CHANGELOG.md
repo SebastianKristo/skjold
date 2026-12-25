@@ -4,6 +4,9 @@ Merkbare endringer i Skjold Media: serveren, web, iPhone, iPad, Mac, Apple TV og
 endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje her. De store nyhetene vises også i
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
+## 25.12.2026
+- Android (mobil, nettbrett og Fold): appen er mye mindre å laste ned, og sider åpner jevnere.
+
 ## 22.12.2026
 - Android får søkbare innstillinger i sju kategorier. På åpen Fold og nettbrett står menyen og valgene side om side.
 - Android får «Mine lister» i fullskjerm med egne lister, filtre og anbefalinger. Filmer og Serier får fanene Anbefalt, Bla og Kategorier. Åpen Fold får smalere marger, og Skjold-kontoer får profilring.
