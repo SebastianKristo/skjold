@@ -1,7 +1,9 @@
-// Rene hjelpefunksjoner for velkomst og innlogging. Ingen nettverkskall og ingen lagring her.
+// Rene hjelpefunksjoner for oppsettet og innloggingen. Ingen nettverkskall og ingen lagring her.
 
 export type Sist = { navn: string; origin: string }
-export type Side = 'velkomst' | 'start' | 'logg' | 'metoder' | 'server' | 'lokal' | 'os' | 'tilbake'
+/** Oppsettet er en liste med tre punkter. Siden sier hvilket punkt som er åpent, og hva det viser. */
+export type Side = 'domene' | 'logg' | 'kode' | 'soknad' | 'lokal' | 'tilbake'
+export type Punkt = 'ferdig' | 'na' | 'venter'
 
 /** Vertsnavnet brukeren kjenner igjen, uten protokoll. */
 export function vert(origin: string) {
@@ -26,27 +28,35 @@ export function tolkSist(lagret: string | null): Sist | null {
   }
 }
 
-/** Første side når innloggingen åpnes. */
-export function forsteSide(kalender: boolean, sist: Sist | null, oppsettFerdig: boolean, harDomene = true): Side {
+/** Første side når innloggingen åpnes: lagret konto, så innloggingsvalgene, og domenefeltet når domenet mangler. */
+export function forsteSide(kalender: boolean, sist: Sist | null, harDomene = true): Side {
   if (kalender) return 'logg'
   if (sist) return 'tilbake'
-  if (!oppsettFerdig) return 'velkomst'
-  return harDomene ? 'start' : 'server'
+  return harDomene ? 'logg' : 'domene'
 }
 
 /** Uten lagret Skjold-domene kommer domenefeltet før innloggingsvalgene. */
 export function medDomene(side: Side, kalender: boolean, harDomene: boolean): Side {
-  return !kalender && !harDomene && (side === 'start' || side === 'logg' || side === 'metoder' || side === 'os') ? 'server' : side
+  return !kalender && !harDomene && (side === 'logg' || side === 'kode' || side === 'soknad') ? 'domene' : side
 }
 
 /** Siden Tilbake fører til. null betyr at innloggingen lukkes. */
-export function forrige(side: Side, kalender: boolean, sist: Sist | null, oppsettFerdig: boolean, harDomene = true): Side | null {
-  const rot = forsteSide(kalender, sist, oppsettFerdig, harDomene)
+export function forrige(side: Side, kalender: boolean, sist: Sist | null, harDomene = true): Side | null {
+  const rot = forsteSide(kalender, sist, harDomene)
   if (side === rot) return null
-  if (side === 'os') return 'metoder'
-  if (side === 'lokal') return 'server'
-  if (side === 'metoder') return 'logg'
-  if (side === 'logg' && !kalender && rot !== 'start') return 'start'
-  if (side === 'server') return kalender ? 'logg' : harDomene ? 'start' : rot
+  if (side === 'kode' || side === 'soknad') return 'logg'
+  if (side === 'lokal') return 'domene'
+  if (side === 'domene') return kalender || harDomene ? 'logg' : rot
   return rot
+}
+
+/** Hvor langt de tre punktene er kommet: Skjold-domenet, kontoen og listene. */
+export function punkter(side: Side): [Punkt, Punkt, Punkt] {
+  return side === 'domene' || side === 'lokal' ? ['na', 'venter', 'venter'] : ['ferdig', 'na', 'venter']
+}
+
+/** Tiden som er igjen av koden, som 2:59. */
+export function igjen(ms: number) {
+  const s = Math.max(0, Math.ceil(ms / 1000))
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')
 }

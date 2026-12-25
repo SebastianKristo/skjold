@@ -34,6 +34,10 @@ const paths: Record<string, string> = {
   sync: 'M4 12a8 8 0 0 1 14-5l2 2 M20 4v5h-5 M20 12a8 8 0 0 1-14 5l-2-2 M4 20v-5h5',
   repeat: 'M4 10V8q0-2 2-2h12l-3-3 M20 14v2q0 2-2 2H6l3 3',
   down: 'M5 9l7 7 7-7',
+  key: 'M8 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8 M12 12h9v4 M17 12v3',
+  qr: 'M4 4h6v6H4Z M14 4h6v6h-6Z M4 14h6v6H4Z M14 14h2v2 M20 14v2 M14 20h2 M19 20h1',
+  lock: 'M6 11h12v9H6Z M8.5 11V8a3.5 3.5 0 0 1 7 0v3 M12 15v1.5',
+  globe: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18 M3 12h18 M12 3q-7 9 0 18 M12 3q7 9 0 18',
   steps: 'M4 5v9q0 3 3 3h13 M16 13l4 4-4 4',
 }
 export function Icon({
