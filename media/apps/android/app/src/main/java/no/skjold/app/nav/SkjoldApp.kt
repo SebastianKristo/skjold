@@ -2,6 +2,7 @@ package no.skjold.app.nav
 
 import android.net.Uri
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import no.skjold.app.ui.components.rememberCanvasCover
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.layout.positionInRoot
@@ -418,7 +419,8 @@ fun SkjoldApp() {
     Column(
         Modifier
             .fillMaxSize()
-            .then(if (showTabletBar) Modifier.skjoldCanvas() else Modifier.background(c.background)),
+            // Lerretet ligger alltid bak sidene: sidebyttet toner mot det.
+            .skjoldCanvas(),
     ) {
         if (showTabletBar) {
             TabletTabBar(
@@ -661,7 +663,6 @@ private fun NavGraphBuilder.side(
             },
             label = "side",
         ) { if (it == EnterExitState.Visible) 0f else 1f }
-        val entering = transition.targetState == EnterExitState.Visible
         val drawCover = rememberCanvasCover()
         var origin by remember { mutableStateOf(Offset.Zero) }
         var root by remember { mutableStateOf(Size.Zero) }
@@ -674,10 +675,11 @@ private fun NavGraphBuilder.side(
                 }
                 .drawWithContent {
                     val a = cover
-                    // Den nye siden venter usynlig mens den gamle tones ut; den ligger øverst og ville ellers dekket den.
-                    if (entering && a >= 1f) return@drawWithContent
+                    // Helt tonet: tegn ingenting, så lerretet bak NavHost vises. Den nye siden venter slik mens den
+                    // gamle tones ut, og den gamle skjuler ikke den nye når den ligger øverst (tilbake).
+                    if (a >= 1f) return@drawWithContent
                     drawContent()
-                    if (a > 0f) drawCover(a, origin, if (root == Size.Zero) size else root)
+                    if (a > 0f) clipRect { drawCover(a, origin, if (root == Size.Zero) size else root) }
                 },
         ) { content(entry) }
     }

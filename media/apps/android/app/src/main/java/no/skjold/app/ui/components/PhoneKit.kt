@@ -187,10 +187,16 @@ fun rememberCanvasCover(): DrawScope.(alpha: Float, origin: Offset, root: Size) 
                         filterQuality = FilterQuality.Medium,
                     )
                 }
-                c.isDark -> drawRect(
-                    Brush.verticalGradient(0f to Color(0xFF2F2F2F), 0.07f to Color(0xFF2F2F2F), 0.93f to Color(0xFF080808), 1f to Color(0xFF080808)),
-                    alpha = alpha,
-                )
+                c.isDark -> translate(-origin.x, -origin.y) {
+                    drawRect(
+                        Brush.verticalGradient(
+                            0f to Color(0xFF2F2F2F), 0.07f to Color(0xFF2F2F2F), 0.93f to Color(0xFF080808), 1f to Color(0xFF080808),
+                            startY = 0f, endY = root.height,
+                        ),
+                        size = root,
+                        alpha = alpha,
+                    )
+                }
                 else -> drawRect(c.background, alpha = alpha)
             }
         }
