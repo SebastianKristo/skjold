@@ -1,7 +1,11 @@
 package no.kristo.skjold.torden.ui
 
 import android.Manifest
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -72,6 +76,13 @@ import no.kristo.skjold.torden.data.TordenFeil
    søkefeltet nederst for å legge til steder (TVStedsliste.swift). Menyen har redigering, °C/°F, m/s eller km/t,
    Min posisjon, Bytt server og Logg ut. */
 
+/** Åpner appens side i systeminnstillingene, der tillatelsen til posisjon endres. */
+fun apnePosisjonsinnstillinger(c: Context) {
+    val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", c.packageName, null))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { c.startActivity(i) }.onFailure { Torden.vis("Fikk ikke åpnet Innstillinger.") }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Stedsliste(lukk: () -> Unit, apne: (String) -> Unit, smal: Boolean = false, valgt: String? = null) {
@@ -87,7 +98,11 @@ fun Stedsliste(lukk: () -> Unit, apne: (String) -> Unit, smal: Boolean = false, 
     var side by remember { mutableStateOf("steder") }
 
     val tillatelse = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) Torden.settPosisjon(true, kontekst) else Torden.vis("Appen fikk ikke lov til å bruke posisjonen.")
+        if (ok) Torden.settPosisjon(true, kontekst) else {
+            // Etter gjentatte avslag viser ikke Android dialogen igjen. Raden i lista åpner Innstillinger.
+            Torden.posisjonAvslatt = true
+            Torden.vis("Appen fikk ikke lov til å bruke posisjonen.")
+        }
     }
     fun slaPaPosisjon() {
         val har = ContextCompat.checkSelfPermission(kontekst, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -121,7 +136,7 @@ fun Stedsliste(lukk: () -> Unit, apne: (String) -> Unit, smal: Boolean = false, 
     if (side != "steder") {
         AndroidInnstillinger(side == "profil", { side = "steder" }, { side = "innstillinger" },
             { side = "steder"; rediger = true }, {
-                if (Torden.posisjonPa) Torden.settPosisjon(false, kontekst) else slaPaPosisjon()
+                if (Torden.posisjonPa && !Torden.posisjonAvslatt) Torden.settPosisjon(false, kontekst) else slaPaPosisjon()
             })
         return
     }
@@ -159,7 +174,20 @@ fun Stedsliste(lukk: () -> Unit, apne: (String) -> Unit, smal: Boolean = false, 
                         Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 18.dp, bottom = if (sokApen) 12.dp else 92.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        if (!Torden.posisjonPa && !rediger) item("posisjon") {
+                        if (Torden.posisjonAvslatt && !rediger) item("posisjon-av") {
+                            Row(
+                                Modifier.widthIn(max = 640.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.07f))
+                                    .trykk { apnePosisjonsinnstillinger(kontekst) }.padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                GlyfIkon(Glyf.POSISJON, 18.dp, T.gullLys)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("Posisjon er slått av", style = sora(16.sp, FontWeight.SemiBold))
+                                    Text("Gi Torden tilgang for å se været der du er. Trykk for å åpne Innstillinger.", style = sora(13.sp, farge = T.dempet))
+                                }
+                            }
+                        } else if (!Torden.posisjonPa && !rediger) item("posisjon") {
                             Row(
                                 Modifier.widthIn(max = 640.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.07f))
                                     .trykk { slaPaPosisjon() }.padding(16.dp),
