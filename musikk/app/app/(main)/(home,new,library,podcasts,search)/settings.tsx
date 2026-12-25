@@ -34,6 +34,13 @@ import { OfflineStorage } from '../../../src/components/OfflineButton';
 import { APP_NAME } from '../../../src/brand';
 import { PodkastLagringKort, RadioKort } from '../../../src/components/PodkastLagring';
 import { visNyheter } from '../../../src/components/Nyheter';
+import Constants from 'expo-constants';
+import { Share } from 'react-native';
+import { feilsok, tomLogg } from '../../../src/feilsok';
+import { klokke, somTekst } from '../../../src/feilsoklogg';
+import { player } from '../../../src/player';
+import { LinearGradient } from 'expo-linear-gradient';
+import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 
 /** Serveren: versjon, og (for admin) se etter og installer oppdateringer rett fra appen. */
 const SLAG_NAVN = { lokal: 'lokal', tailscale: 'Tailscale', ekstern: 'ekstern' } as const;
@@ -921,7 +928,6 @@ export default function Settings() {
   const wideWin = useIsWide();
   const desk = Platform.OS === 'web' && wideWin;
   const [pane, setPane] = useState(admin ? 'kilder' : 'konto');
-  const [find, setFind] = useState('');
   const paneParam = useLocalSearchParams<{ pane?: string }>().pane;
 
   type Pane = { id: string; label: string; icon: IconName; tint: string; content: ReactNode };
@@ -933,6 +939,11 @@ export default function Settings() {
     {!api.demo && <SetupButton />}
     <PasskeysSection />
   </>) });
+  add(!desk && Platform.OS === 'android' && { id: 'varsler', label: 'Innloggingsvarsler', icon: 'lock', tint: colors.surface3, content: (
+    <Card style={{ marginHorizontal: 16 }}><PushRad forst /></Card>
+  ) });
+  add(!desk && { id: 'feilsok', label: 'Feilsøking', icon: 'history', tint: colors.surface3, content: <Feilsoking /> });
+  add(!desk && admin && { id: 'github', label: 'Android-oppdateringer', icon: 'download', tint: colors.surface3, content: <GitHubTokenCard /> });
   add({ id: 'server', label: 'Server', icon: 'server', tint: '#5A5A66', content: (<>
     <ServerCard admin={admin} version={settings.data?.version} />
     {Platform.OS !== 'web' ? <AddressCard /> : null}
@@ -1064,55 +1075,254 @@ export default function Settings() {
       </Screen>
     );
   }
-  const groups: string[][] = [
-    ['server', 'reserve', 'kilder', 'enheter'],
-    ['spillelister', 'tekster', 'youtube', 'smart', 'podme', 'boker'],
-    ['offline', 'appen'],
+  return <Hovedside admin={admin} user={user} panes={panes} icon={icon} reloadAll={reloadAll}
+    versjon={settings.data?.version} serverFeil={Boolean(settings.error)} serverLaster={settings.loading}
+    kilderPaa={sources.data ? sources.data.sources.filter((x) => x.enabled).length : undefined}
+    kilderNede={sources.data && status.data ? sources.data.sources.filter((x) => x.enabled && statusOf(x.id) && !statusOf(x.id)!.ok).length : 0} />;
+}
+
+type Side = { id: string; label: string; icon: IconName; content: ReactNode };
+type Rad = { id: string; label: string; icon: IconName; hint?: string; verdi?: string; ord?: string; onPress: () => void };
+
+/** Ord søket treffer på, i tillegg til navnet på raden. */
+const SOKEORD: Record<string, string> = {
+  konto: 'profil profilbilde navn brukernavn e-post passord tofaktor passkey skjold-konto sikkerhet',
+  varsler: 'varsler push innlogging godkjenn',
+  offline: 'nedlastet nedlastinger lagring slett offline',
+  spillelister: 'synk synkroniser',
+  watch: 'klokke klokka',
+  lyttekart: 'steder kart vær posisjon akkurat nå',
+  kilder: 'navidrome jellyfin plex duplikater kvalitet kildeprioritet',
+  tekster: 'lyrics tekst',
+  boker: 'lydbøker e-bøker audiobookshelf',
+  podkastradio: 'episoder opptak lagring',
+  podme: 'abonnement premium',
+  youtube: 'yubal cookies',
+  smart: 'automatisk nedlasting forslag',
+  enheter: 'lyrion dlna airplay squeezebox test avspilling',
+  server: 'adresse adresser lokal ekstern tailscale oppdatering versjon glem server',
+  cloud: 'koblingsnøkkel',
+  reserve: 'hytte klynge foretrukket',
+  github: 'nøkkel token',
+  radio: 'autospill kjent balansert utforsk',
+  feilsok: 'debug logg feil stopper avspilling',
+};
+
+/** «Feilsøking»: de siste hendelsene i appen, til å dele når noe ikke virker. Ingen adresser eller tilgang lagres. */
+function Feilsoking() {
+  const linjer = useSyncExternalStore(feilsok.abonner, feilsok.les, feilsok.les);
+  const [kopiert, setKopiert] = useState(false);
+  const p = player.state;
+  const hode = [
+    `${APP_NAME} ${Constants.expoConfig?.version ?? '?'} · ${Platform.OS} ${String(Platform.Version)}`,
+    `Adresse: ${api.demo ? 'demo' : SLAG_NAVN[api.adresseSlag()]} · ${p.playing ? 'spiller' : 'står'}${p.buffering ? ', bufrer' : ''}${p.reconnecting ? ', kobler til igjen' : ''}${p.output ? ', på annen enhet' : ''}`,
   ];
-  const detail: Record<string, string | undefined> = {
-    kilder: sources.data ? `${sources.data.sources.filter((x) => x.enabled).length} på` : undefined,
-    server: settings.data?.version ? `v${settings.data.version}` : undefined,
+  const del = async () => {
+    const tekst = somTekst(linjer, hode);
+    try {
+      if (Platform.OS === 'web') { await navigator.clipboard.writeText(tekst); setKopiert(true); }
+      else await Share.share({ message: tekst });
+    } catch { toast('Fikk ikke delt loggen.'); }
   };
+  const siste = linjer.slice(-150).reverse();
+  return (
+    <Card style={{ marginHorizontal: 16, padding: 14, gap: 10 }}>
+      <T size={13} color={colors.textDim} style={{ lineHeight: 19 }}>
+        Loggen viser hva spilleren og appen har gjort, nyeste øverst. Adresser, tilgang og e-post lagres ikke. Stopper musikken, åpne denne siden og del loggen.
+      </T>
+      {hode.map((h) => <T key={h} size={12} color={colors.textDim} style={{ fontFamily: fonts.mono }}>{h}</T>)}
+      <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+        <Button title={Platform.OS === 'web' ? (kopiert ? 'Kopiert' : 'Kopier loggen') : 'Del loggen'} onPress={() => void del()} disabled={!linjer.length} />
+        <Button title="Tøm" variant="secondary" onPress={() => { tomLogg(); setKopiert(false); }} disabled={!linjer.length} />
+      </View>
+      {siste.length ? siste.map((l, i) => (
+        <T key={`${l.t}-${i}`} size={12} color={l.kilde === 'omstart' || l.kilde === 'nett' ? colors.gold : colors.textDim} style={{ fontFamily: fonts.mono, lineHeight: 17 }}>
+          <T size={12} color={colors.textFaint} style={{ fontFamily: fonts.mono }}>{klokke(l.t)} </T>{l.kilde} · {l.tekst}
+        </T>
+      )) : <T size={13} color={colors.textDim}>Ingen hendelser ennå.</T>}
+      {linjer.length > siste.length ? <T size={12} color={colors.textFaint}>Viser de siste {siste.length} av {linjer.length}. Alt blir med når du deler.</T> : null}
+    </Card>
+  );
+}
+
+/** Nedlastet plass. Egen komponent, fordi offline-lageret bare finnes der nedlasting støttes. */
+function useNedlastet(): string {
+  const off = useOffline();
+  const u = off.usage();
+  return u.count ? formatBytes(u.bytes) : 'Ingenting';
+}
+function NedlastetTekst() {
+  return <> · {useNedlastet()} nedlastet</>;
+}
+
+/** Serveren som et banner øverst: versjon, kilder og nedlastet. Blir rødt når serveren ikke svarer. */
+function ServerBanner({ versjon, feil, laster, kilderPaa, kilderNede }: { versjon?: string; feil: boolean; laster: boolean; kilderPaa?: number; kilderNede: number }) {
+  const kilder = kilderPaa === undefined ? 'Sjekker kildene …' : kilderNede ? `${kilderNede} ${kilderNede === 1 ? 'kilde' : 'kilder'} svarer ikke` : kilderPaa ? `${kilderPaa} ${kilderPaa === 1 ? 'kilde' : 'kilder'} på` : 'Ingen kilder på';
+  const inni = (
+    <>
+      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <T weight="bold" size={19} color="#fff">{feil ? 'Ingen kontakt' : 'Serveren'}</T>
+          {versjon && !feil ? <View style={s.bannerMerke}><T size={12} weight="bold" color="#fff" style={{ fontFamily: fonts.mono }}>v{versjon}</T></View> : null}
+        </View>
+        <T size={13} color="rgba(255,255,255,0.86)">
+          {feil ? 'Serveren svarer ikke. Sjekk adressene.' : laster && !versjon ? 'Sjekker serveren …' : <>{kilder}{OFFLINE_SUPPORTED ? <NedlastetTekst /> : null}</>}
+        </T>
+      </View>
+      <View style={s.bannerKnapp}><T size={14} weight="semibold" color="#fff">{feil ? 'Adresser' : 'Åpne'}</T></View>
+    </>
+  );
+  return (
+    <Pressable onPress={() => go('/settings?pane=server')} accessibilityRole="button"
+      accessibilityLabel={feil ? 'Ingen kontakt med serveren. Åpne adresser' : `Serveren${versjon ? `, versjon ${versjon}` : ''}. ${kilder}`}
+      style={({ pressed }) => [s.banner, pressed && { opacity: 0.85 }]}>
+      {feil
+        ? <View style={[s.bannerFlate, { backgroundColor: colors.dangerSurface }]}>{inni}</View>
+        : <LinearGradient colors={[colors.accent, colors.pink, colors.violet]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.bannerFlate}>{inni}</LinearGradient>}
+    </Pressable>
+  );
+}
+
+const RADIO_IKON: IconName[] = ['disc', 'sliders', 'sparkle'];
+
+/** «Radio og autospill» som tre store valg, med merke under det som er valgt. */
+function RadioFliser() {
+  const niva = useRadioNiva();
+  const tekst = niva === 0 ? 'Mest sanger du kjenner, i samme stemning.' : niva === 2 ? 'Nesten bare sanger du ikke har hørt, fra lignende artister.' : 'En blanding: mest nytt, med noen kjente innimellom.';
+  return (
+    <View style={s.kort}>
+      <View style={s.kortTopp}>
+        <Icon name="radio" size={18} color={colors.textDim} />
+        <T size={14} weight="semibold" color={colors.textDim} accessibilityRole="header">Radio og autospill</T>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 14 }} accessibilityRole="radiogroup">
+        {RADIO_NIVAER.map((x) => {
+          const valgt = niva === x.niva;
+          return (
+            <Pressable key={x.niva} onPress={() => settRadioNiva(x.niva)} accessibilityRole="radio" accessibilityState={{ selected: valgt, checked: valgt }} accessibilityLabel={x.navn}
+              style={({ pressed }) => [{ flex: 1, alignItems: 'center', gap: 8 }, pressed && { opacity: 0.8 }]}>
+              <View style={[s.valgFlis, valgt && s.valgFlisPaa]}><Icon name={RADIO_IKON[x.niva]} size={24} color={valgt ? colors.text : colors.textFaint} /></View>
+              <T size={13} weight={valgt ? 'bold' : 'medium'} color={valgt ? colors.text : colors.textDim} numberOfLines={1} maxFontSizeMultiplier={1.4}>{x.navn}</T>
+              <View style={[s.valgRing, valgt && { borderColor: colors.accent }]}>{valgt ? <View style={s.valgPrikk} /> : null}</View>
+            </Pressable>
+          );
+        })}
+      </View>
+      <T size={13} color={colors.textDim} style={{ lineHeight: 19, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 }}>{tekst}</T>
+    </View>
+  );
+}
+
+function Radlinje({ r, sti, fare }: { r: Rad; sti?: string; fare?: boolean }) {
+  const under = sti ?? r.hint;
+  return (
+    <Pressable onPress={r.onPress} accessibilityRole="button" accessibilityLabel={r.verdi ? `${r.label}, ${r.verdi}` : r.label}
+      style={({ pressed }) => [s.rad, pressed && { backgroundColor: colors.surface2 }]}>
+      <View style={[s.ikonRund, fare && { backgroundColor: colors.dangerSurface }]}><Icon name={r.icon} size={18} color={fare ? colors.onDangerSurface : colors.text} /></View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <T size={16} weight="medium" color={fare ? colors.danger : colors.text}>{r.label}</T>
+        {under ? <T size={12} color={colors.textDim}>{under}</T> : null}
+      </View>
+      {r.verdi ? <T size={14} color={colors.textDim} numberOfLines={1} style={{ maxWidth: '40%' }}>{r.verdi}</T> : null}
+      {fare ? null : <Icon name="chevronRight" size={16} color={colors.textFaint} />}
+    </Pressable>
+  );
+}
+
+/** Hovedsiden på mobil: profil, serveren og det vanligste valget øverst, så gruppene. */
+function Hovedside({ admin, user, panes, icon, reloadAll, versjon, serverFeil, serverLaster, kilderPaa, kilderNede }: {
+  admin: boolean; user: User | null | undefined; panes: Side[]; icon: string; reloadAll: () => void;
+  versjon?: string; serverFeil: boolean; serverLaster: boolean; kilderPaa?: number; kilderNede: number;
+}) {
+  const [find, setFind] = useState('');
+  const rolig = useReducedMotion();
+  const aar = new Date().getFullYear();
+  const har = (id: string) => panes.some((p) => p.id === id);
+  const side = (id: string, ekstra: Partial<Rad> = {}): Rad | null => {
+    const p = panes.find((x) => x.id === id);
+    return p ? { id, label: p.label, icon: p.icon, ord: SOKEORD[id], onPress: () => go(`/settings?pane=${id}`), ...ekstra } : null;
+  };
+  const grupper: { navn: string; rader: (Rad | null)[] }[] = [
+    { navn: 'Lytting', rader: [
+      side('offline', { label: 'Nedlastinger' }),
+      side('spillelister', { hint: 'Synkronisering' }),
+      side('watch'),
+      side('lyttekart'),
+    ] },
+    { navn: 'Bibliotek', rader: [
+      side('kilder', { verdi: kilderPaa === undefined ? undefined : `${kilderPaa} på` }),
+      side('tekster'), side('boker'), side('podkastradio'), side('podme'), side('youtube'),
+      side('smart', { hint: 'Henter musikk på forhånd' }),
+    ] },
+    { navn: 'Høyttalere', rader: [side('enheter')] },
+    { navn: 'Server', rader: [
+      side('server', { label: 'Server og adresser', verdi: versjon ? `v${versjon}` : undefined }),
+      side('cloud'),
+      side('reserve', { hint: 'Tar over når hovedserveren er nede' }),
+      side('github'),
+    ] },
+    { navn: 'Sikkerhet', rader: [side('varsler')] },
+    { navn: 'Om appen', rader: [
+      { id: 'ikon', label: 'App-ikon', icon: 'settings', verdi: LOGOS.find((l) => l.id === icon)?.name, onPress: () => go('/icon') },
+      { id: 'nytt', label: 'Hva er nytt', icon: 'star', onPress: visNyheter },
+      { id: 'recap', label: `Recap ${aar}`, icon: 'sparkle', onPress: () => router.push(`/recap?year=${aar}`) },
+      side('feilsok', { hint: 'Logg over hva appen gjør' }),
+    ] },
+  ];
   const q = find.trim().toLowerCase();
+  const treff = q ? [
+    side('konto'),
+    { id: 'radio', label: 'Radio og autospill', icon: 'radio' as IconName, ord: SOKEORD.radio, onPress: () => setFind('') },
+    ...grupper.flatMap((g) => g.rader.map((r) => (r ? { ...r, hint: g.navn } : null))),
+  ].filter((r): r is Rad => Boolean(r) && `${r!.label} ${r!.ord ?? ''}`.toLowerCase().includes(q)) : [];
+  const loggUt = () => showMenu({ title: 'Logge ut?', actions: [{ text: 'Logg ut', destructive: true, onPress: () => void innlogging.loggUt() }] });
+  const appVersjon = Constants.expoConfig?.version;
+
   return (
     <Screen title="Innstillinger" back onRefresh={reloadAll} refreshing={false}>
-      <View style={s.iosFind}>
-        <Icon name="search" size={16} color={colors.textDim} />
-        <TextInput keyboardAppearance="dark" value={find} onChangeText={setFind} placeholder="Søk" placeholderTextColor={colors.textFaint} style={s.iosFindInput} accessibilityLabel="Søk i innstillinger" />
+      <LinearGradient pointerEvents="none" colors={['rgba(255,107,90,0)', 'rgba(255,107,90,0.2)', 'rgba(255,107,90,0.06)', 'rgba(255,107,90,0)']} locations={[0, 0.3, 0.7, 1]} style={s.glod} />
+      <View style={s.sok}>
+        <Icon name="search" size={18} color={colors.textDim} />
+        <TextInput keyboardAppearance="dark" value={find} onChangeText={setFind} placeholder="Søk i innstillinger" placeholderTextColor={colors.textFaint} style={s.iosFindInput} accessibilityLabel="Søk i innstillinger" autoCorrect={false} />
       </View>
-      {!q ? (
-        <Pressable onPress={() => go('/settings?pane=konto')} style={({ pressed }) => [s.iosGroup, s.iosAccount, pressed && { opacity: 0.75 }]} accessibilityRole="button">
-          <Avatar user={user} size={60} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <T weight="bold" size={20} numberOfLines={1}>{user?.displayName || user?.username || 'Konto'}</T>
-            <T size={13} color={colors.textDim} numberOfLines={1}>Konto, passord, tofaktor og profilbilde</T>
+      {q ? (
+        treff.length ? (
+          <View style={s.kort}>{treff.map((r) => <Radlinje key={r.id} r={r} sti={r.id === 'radio' ? 'Øverst på siden' : r.hint} />)}</View>
+        ) : <T color={colors.textDim} style={{ paddingHorizontal: 20 }} accessibilityLiveRegion="polite">Ingen treff på «{find.trim()}».</T>
+      ) : (
+        <Animated.View entering={rolig ? undefined : FadeIn.duration(180)} style={{ gap: 14 }}>
+          {har('konto') ? (
+            <Pressable onPress={() => go('/settings?pane=konto')} accessibilityRole="button" accessibilityLabel="Konto og sikkerhet. Endre"
+              style={({ pressed }) => [s.kort, s.profil, pressed && { backgroundColor: colors.surface2 }]}>
+              <Avatar user={user} size={56} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <T weight="bold" size={19} numberOfLines={1}>{user?.displayName || user?.username || 'Konto'}</T>
+                <T size={13} color={colors.textDim} numberOfLines={2}>
+                  {user ? `@${user.username} · ${user.role === 'admin' ? 'Admin' : 'Bruker'}${user.skjold ? ' · Skjold-konto' : ''}` : 'Konto og sikkerhet'}
+                </T>
+              </View>
+              <View style={s.endre}><T size={14} weight="semibold">Endre</T></View>
+            </Pressable>
+          ) : null}
+          {admin ? <ServerBanner versjon={versjon} feil={serverFeil} laster={serverLaster} kilderPaa={kilderPaa} kilderNede={kilderNede} /> : null}
+          <RadioFliser />
+          {grupper.map((g) => {
+            const rader = g.rader.filter((r): r is Rad => Boolean(r));
+            if (!rader.length) return null;
+            return (
+              <View key={g.navn} style={s.kort}>
+                <T size={13} weight="semibold" color={colors.textDim} style={s.gruppenavn} accessibilityRole="header">{g.navn}</T>
+                {rader.map((r) => <Radlinje key={r.id} r={r} />)}
+                {g.navn === 'Om appen' && ANDROID_UPDATES ? <AndroidUpdateRow /> : null}
+              </View>
+            );
+          })}
+          <View style={s.kort}>
+            <Radlinje fare r={{ id: 'loggut', label: 'Logg ut', icon: 'logout', onPress: loggUt }} />
           </View>
-          <Icon name="chevronRight" size={16} color={colors.textFaint} />
-        </Pressable>
-      ) : null}
-      {groups.map((g, gi) => {
-        const rows = g.map((id) => panes.find((p) => p.id === id)).filter((p): p is Pane => Boolean(p) && (!q || p!.label.toLowerCase().includes(q)));
-        if (!rows.length) return null;
-        return (
-          <View key={gi} style={s.iosGroup}>
-            {rows.map((p, i) => (
-              <Pressable key={p.id} onPress={() => go(`/settings?pane=${p.id}`)} style={({ pressed }) => [s.iosRow, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }]} accessibilityRole="button">
-                <View style={[s.iosIcon, { backgroundColor: p.tint }]}><Icon name={p.icon} size={17} color="#fff" /></View>
-                <View style={[s.iosRowBody, i > 0 && s.iosLine]}>
-                  <T size={16} style={{ flex: 1 }} numberOfLines={1}>{p.label}</T>
-                  {detail[p.id] ? <T size={15} color={colors.textDim}>{detail[p.id]}</T> : null}
-                  <Icon name="chevronRight" size={15} color={colors.textFaint} />
-                </View>
-              </Pressable>
-            ))}
-          </View>
-        );
-      })}
-      <View style={s.iosGroup}>
-        <Pressable onPress={() => void innlogging.loggUt()} style={({ pressed }) => [s.iosRow, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }]} accessibilityRole="button">
-          <T size={16} color={colors.danger} style={{ flex: 1, textAlign: 'center' }}>Logg ut</T>
-        </Pressable>
-      </View>
+          {appVersjon ? <T size={12} color={colors.textFaint} style={{ textAlign: 'center', paddingBottom: 24, fontFamily: fonts.mono }}>{APP_NAME} {appVersjon}</T> : null}
+        </Animated.View>
+      )}
     </Screen>
   );
 }
@@ -1317,7 +1527,6 @@ function Account() {
           {user?.picture ? <T size={12} color={colors.textFaint}>Profilbildet kommer fra Skjold. Last opp et eget for å bruke det i stedet.</T> : null}
         </View>
       </Row>
-      {Platform.OS === 'android' && <PushRad />}
       {skjoldOn && user && !user.skjold ? (
         <Row onPress={linkSkjold} style={s.divider} accessibilityRole="button" disabled={linking}>
           <Icon name="globe" size={20} color={colors.textDim} />
@@ -1689,15 +1898,25 @@ function YubalSettings({ initialUrl, yt, onSaved }: { initialUrl: string; yt: bo
 }
 
 const s = StyleSheet.create({
-  iosFind: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 38, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.09)', paddingHorizontal: 10, marginHorizontal: 16, marginTop: 4, marginBottom: 16 },
   iosFindInput: { flex: 1, height: '100%', color: colors.text, fontFamily: fonts.regular, fontSize: 16, outlineStyle: 'none' } as never,
-  iosGroup: { marginHorizontal: 16, marginBottom: 22, borderRadius: 14, backgroundColor: colors.surface, overflow: 'hidden' },
-  iosAccount: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 },
-  iosRow: { flexDirection: 'row', alignItems: 'center', paddingLeft: 14, minHeight: 50 },
-  iosIcon: { width: 30, height: 30, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
-  iosRowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 14, paddingRight: 14, alignSelf: 'stretch' },
-  iosLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.14)' },
   group: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 8, letterSpacing: 0.8 },
+  glod: { position: 'absolute', top: 0, left: 0, right: 0, height: 420 },
+  sok: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 46, borderRadius: 23, backgroundColor: 'rgba(255,255,255,0.09)', paddingHorizontal: 16, marginHorizontal: 16, marginTop: 4, marginBottom: 14 },
+  kort: { marginHorizontal: 16, borderRadius: radius.xl, backgroundColor: colors.surface, overflow: 'hidden', paddingVertical: 6 },
+  kortTopp: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 14 },
+  profil: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 14, minHeight: 84 },
+  endre: { minHeight: 36, paddingHorizontal: 16, borderRadius: radius.pill, backgroundColor: colors.surface3, alignItems: 'center', justifyContent: 'center' },
+  banner: { marginHorizontal: 16, borderRadius: radius.xl, overflow: 'hidden' },
+  bannerFlate: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 18, minHeight: 96 },
+  bannerMerke: { paddingHorizontal: 8, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.28)', justifyContent: 'center' },
+  bannerKnapp: { minHeight: 40, paddingHorizontal: 18, borderRadius: radius.pill, backgroundColor: 'rgba(0,0,0,0.32)', alignItems: 'center', justifyContent: 'center' },
+  valgFlis: { alignSelf: 'stretch', height: 64, borderRadius: radius.lg, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent' },
+  valgFlisPaa: { backgroundColor: colors.surface3, borderColor: colors.text },
+  valgRing: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderColor: colors.textFaint, alignItems: 'center', justifyContent: 'center' },
+  valgPrikk: { width: 9, height: 9, borderRadius: 5, backgroundColor: colors.accent },
+  gruppenavn: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 4 },
+  ikonRund: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center' },
+  rad: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 14, minHeight: 56, paddingVertical: 8 },
   clusterRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
   clusterDot: { width: 10, height: 10, borderRadius: 5 },
   dot: { width: 8, height: 8, borderRadius: 4 },
@@ -1710,11 +1929,11 @@ const s = StyleSheet.create({
   input: { height: 46, borderRadius: radius.md, backgroundColor: colors.bg, color: colors.text, paddingHorizontal: 12, fontFamily: fonts.regular, fontSize: 15, borderWidth: 1, borderColor: colors.line },
 });
 
-function PushRad() {
+function PushRad({ forst }: { forst?: boolean }) {
   const status = useSyncExternalStore(pushStatus.abonnér, pushStatus.les);
   const melding = api.kanGodkjenne ? status : 'Logg inn med Skjold via ekstern HTTPS-adresse for å få varsler.';
   const tillatelse = melding.startsWith('Tillat varsler');
-  return <Row style={s.divider} disabled={!api.kanGodkjenne} accessibilityRole="button"
+  return <Row style={forst ? undefined : s.divider} disabled={!api.kanGodkjenne} accessibilityRole="button"
     onPress={() => tillatelse ? void Linking.openSettings() : pushStatus.oppdater()}>
     <View style={{ flex: 1, gap: 4 }}>
       <T>Innloggingsvarsler</T>

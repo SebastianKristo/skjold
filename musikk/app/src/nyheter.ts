@@ -22,6 +22,16 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'feilsoking-367', versjon: '0.3.67', illustrasjon: 'merke', plattformer: ['ios', 'android'],
+    tittel: 'Feilsøking i innstillingene',
+    tekst: 'Nederst i innstillingene ligger «Feilsøking». Der ser du hva spilleren har gjort, og kan dele loggen hvis musikken stopper. Adresser og tilgang lagres ikke.',
+  },
+  {
+    id: 'innstillinger-367', versjon: '0.3.67', illustrasjon: 'merke', plattformer: ['ios', 'android'],
+    tittel: 'Ryddigere innstillinger',
+    tekst: 'Innstillingene er delt i grupper, og radene viser hva som er valgt. Radio og autospill ligger øverst, og søket finner flere valg.',
+  },
+  {
     id: 'innlogging-366', versjon: '0.3.66', illustrasjon: 'adresse',
     tittel: 'Ny innlogging',
     tekst: 'Du skriver Skjold-domenet ditt én gang og logger inn med Skjold. Innlogging rett mot Musikk-serveren ligger under «Bruk lokal server».',

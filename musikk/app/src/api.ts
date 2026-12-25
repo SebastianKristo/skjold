@@ -2,6 +2,7 @@ import { bibliotek } from './demo/bibliotek';
 import { Asset as DemoAsset } from 'expo-asset';
 import { hentCloud } from './Installasjon';
 import { AppState, Platform, NativeModules } from 'react-native';
+import { logg } from './feilsok';
 import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
@@ -285,7 +286,9 @@ class Api {
     if (this.demo) return;
     if (Platform.OS === 'web') return;
     const next = await velgAdresse(this.adresser(), async (u) => Boolean(await this.probe(u, 2000)));
+    if (!next) logg('adresse', 'ingen av adressene svarer');
     if (!this.demo && next && next !== this.serverUrl) {
+      logg('adresse', `bytter fra ${slag(this.serverUrl)} til ${slag(next)}`);
       this.serverUrl = next;
       await setItem(KEY_URL, next);
       this.emit();
