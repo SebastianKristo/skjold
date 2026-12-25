@@ -104,8 +104,9 @@ Vaner er lokale på enheten, også etter utlogging. De sendes ikke til Kalender 
 
 ## Navigasjon
 
-Appen følger designretning C. Nederst ligger en egen fanelinje med I dag, Lister, Planlagt og Søk, og en rund
-knapp for ny påminnelse. Innstillinger åpnes fra knappen øverst til høyre på I dag og er en egen side.
+Appen følger designretning C, med blå farger som appikonet. Fanene er I dag, Lister, Planlagt og Søk.
+På iPhone og iPad tegner systemet fanelinjen (Expo Router NativeTabs, Liquid Glass på iOS 26), og Søk er
+systemets søkefane. På Android og nett ligger en egen fanelinje nederst, med en rund knapp for ny påminnelse. Innstillinger åpnes fra knappen øverst til høyre på I dag og er en egen side.
 Påminnelser, ny liste og Vaner åpnes som hele sider. Vaner ligger under Lister, i gruppen Mer.
 Test fanebytte, tilbakeknapp, innlogging og redusert bevegelse på begge plattformer.
 Appikonet tegnes i `assets/ikon.svg`. Lag nye PNG-filer derfra når ikonet endres.

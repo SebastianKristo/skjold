@@ -1,4 +1,4 @@
-// Skjold Huske · farger for designretning C. «Kveld» er mørkt tema og «Dag» er lyst. Appen følger systemet.
+// Skjold Huske · farger for designretning C, i blått som appikonet og uten grønnskjær. «Kveld» er mørkt tema og «Dag» er lyst. Appen følger systemet.
 export type Tema = {
   lys: boolean
   /** Flaten bak alt. */
@@ -26,13 +26,13 @@ export type Tema = {
 }
 
 export const kveld: Tema = {
-  lys: false, bg: '#12130F', panel: '#1F211A', ink: '#F3F4F8', dim: '#B4B8A6', acc: '#D7F25A', onAcc: '#16180D',
-  tone: '#D7F25A', felt: '#2A2D22', brikke: '#2C3020', linje: '#33362B', svak: '#FFFFFF14', blek: '#868A78',
-  merke: '#3C4420', slor: '#000000A6',
+  lys: false, bg: '#101116', panel: '#1B1D26', ink: '#F3F4F8', dim: '#A9AEC0', acc: '#9DB4FF', onAcc: '#12131A',
+  tone: '#9DB4FF', felt: '#262936', brikke: '#272B3A', linje: '#2F3342', svak: '#FFFFFF14', blek: '#7E8396',
+  merke: '#2A3358', slor: '#000000A6',
 }
 export const dag: Tema = {
-  lys: true, bg: '#F4F3EA', panel: '#FFFFFF', ink: '#16180D', dim: '#575B48', acc: '#D7F25A', onAcc: '#16180D',
-  tone: '#475600', felt: '#FFFFFF', brikke: '#FFFFFF', linje: '#DDDCCB', svak: '#16180D12', blek: '#8A8D7C',
-  merke: '#E7F0B4', slor: '#16180D80',
+  lys: true, bg: '#F3F4F8', panel: '#FFFFFF', ink: '#12131A', dim: '#565A6B', acc: '#9DB4FF', onAcc: '#12131A',
+  tone: '#2F55D4', felt: '#FFFFFF', brikke: '#FFFFFF', linje: '#DCDEE8', svak: '#12131A12', blek: '#8A8EA0',
+  merke: '#DFE6FF', slor: '#12131A80',
 }
 export const temaFor = (skjema: string | null | undefined): Tema => (skjema === 'light' ? dag : kveld)
