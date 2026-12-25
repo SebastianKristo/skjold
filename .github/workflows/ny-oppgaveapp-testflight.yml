@@ -82,22 +82,20 @@ jobs:
         run: |
           set -eo pipefail
           umask 077
-          K="$RUNNER_TEMP/nokkel.p8"; trap 'rm -f "$K"' EXIT
+          # Samme oppskrift som de andre appene i repoet bruker, også filnavnet på nøkkelen.
+          K="$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"; P="$RUNNER_TEMP/ExportOptions.plist"; U="$RUNNER_TEMP/export"
+          mkdir -p "$RUNNER_TEMP/keys"; trap 'rm -rf "$RUNNER_TEMP/keys"' EXIT
           [ -n "$ASC_KEY_P8" ] || ASC_KEY_P8=$(printf '%s' "$ASC_KEY_P8_BASE64" | base64 -D)
           printf '%s\n' "$ASC_KEY_P8" > "$K"
-          eksporter() {
-            P="$RUNNER_TEMP/$1.plist"
-            plutil -create xml1 "$P"
-            plutil -insert method -string app-store-connect "$P"; plutil -insert destination -string "$1" "$P"
-            plutil -insert teamID -string "$TEAM_ID" "$P"; plutil -insert signingStyle -string automatic "$P"
-            plutil -insert manageAppVersionAndBuildNumber -bool NO "$P"
-            xcodebuild -exportArchive -archivePath "$A" -exportOptionsPlist "$P" -exportPath "$RUNNER_TEMP/$1" -allowProvisioningUpdates \
-              -authenticationKeyPath "$K" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | grep -vi "teamid" | tail -40
-          }
-          eksporter export
-          unzip -q "$RUNNER_TEMP"/export/*.ipa -d "$RUNNER_TEMP/ipa"
           for b in Snart.app Snart.app/PlugIns/SnartWidget.appex; do
-            codesign -d --entitlements - --xml "$RUNNER_TEMP/ipa/Payload/$b" 2>/dev/null | grep -q group.no.kristo.skjold.huske || { echo "::error::$b mangler delingen med widgeten"; exit 1; }
+            codesign -d --entitlements - --xml "$A/Products/Applications/$b" 2>/dev/null | grep -q group.no.kristo.skjold.huske || { echo "::error::$b mangler delingen med widgeten"; exit 1; }
           done
-          eksporter upload
+          plutil -create xml1 "$P"
+          plutil -insert method -string app-store-connect "$P"; plutil -insert destination -string upload "$P"
+          plutil -insert teamID -string "$TEAM_ID" "$P"; plutil -insert signingStyle -string automatic "$P"
+          plutil -insert uploadSymbols -bool YES "$P"; plutil -insert manageAppVersionAndBuildNumber -bool NO "$P"
+          xcodebuild -exportArchive -archivePath "$A" -exportOptionsPlist "$P" -exportPath "$U" -allowProvisioningUpdates \
+            -authenticationKeyPath "$K" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | grep -vi "teamid" | tail -40
+          # Oppsummeringen fra Xcode viser hvilke rettigheter som ble med i den signerte appen.
+          echo "DELING I SIGNERT APP: $(grep -c group.no.kristo.skjold.huske "$U/DistributionSummary.plist" || true)"
           echo "LASTET OPP $BUILD"
