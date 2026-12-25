@@ -19,7 +19,7 @@ over igjen av seg selv.
 | Podme, Yubal-kø, smart nedlasting, innstillinger, avatarer, YouTube-informasjonskapsler | Databasen og datamappa |
 | Spillelister og favoritter i Navidrome | Skjold kopierer dem til Navidrome på reservene (sanger kjennes igjen på id, ellers artist + tittel) |
 | Musikkfilene | **Hytte** speiler musikkmappa hjemme til hver hytte (vanlige filer) |
-| Nettadressen musikk.skjold-lab.com | Én Cloudflare-tunnel med en kobling på hvert sted. Cloudflare bruker de som er oppe |
+| Nettadressen musikk.example.org | Én Cloudflare-tunnel med en kobling på hvert sted. Cloudflare bruker de som er oppe |
 
 **Ikke likt:** hvert sted har sine egne kilder. Hjem bruker Navidrome, Jellyfin og Plex hjemme, mens hyttene bruker
 sin egen Navidrome. Hvert sted har også sin egen Yubal.
@@ -62,8 +62,8 @@ Den samme nøkkelen skal inn i `KLANG_CLUSTER_KEY` på alle stedene, og i Hytte 
 
 1. Gå til Cloudflare Zero Trust → **Networks → Tunnels → Create a tunnel** (Cloudflared), og kall den `skjold-musikk`.
 2. Velg **Docker** og kopier tokenet. Tokenet skal bare inn i `.env` på hvert sted, som `CLOUDFLARE_TUNNEL_TOKEN`.
-3. Legg til **Public hostname**: `musikk.skjold-lab.com` → `http://klang:4747`.
-4. Fjern den gamle ruten for `musikk.skjold-lab.com` fra tunnelen i CT 112 (den som pekte rett på serveren, f.eks. `http://192.168.1.20:4747`).
+3. Legg til **Public hostname**: `musikk.example.org` → `http://klang:4747`.
+4. Fjern den gamle ruten for `musikk.example.org` fra tunnelen i CT 112 (den som pekte rett på serveren, f.eks. `http://192.168.1.20:4747`).
 
 Den samme tunnelen kjører på alle tre stedene. Faller ett sted ut, bruker Cloudflare de andre.
 
@@ -127,7 +127,7 @@ cd /opt/skjold/musikk && git pull && docker compose -f docker-compose.reserve.ym
 
 - **Appen:** gå til Innstillinger → Reserve-servere. Hjem skal vise «Leder», og hyttene «Kopi oppdatert nå nettopp».
 - **Overtakelse:** stopp hjem med `docker stop skjold-klang` i CT 104. Etter omtrent ett minutt viser appen at Toten
-  leder, og musikk.skjold-lab.com virker fortsatt.
+  leder, og musikk.example.org virker fortsatt.
 - **Tilbake:** start hjem igjen med `docker start skjold-klang`. Etter omtrent to minutter er hjem leder igjen, med alt
   som ble endret mens den var nede.
 
@@ -172,7 +172,7 @@ rydder med `git status` / `git checkout -- .`.
 - **Sanger mangler på hytta**: Hytte har ikke speilet ferdig, eller Navidrome har ikke skannet ennå. Skanningen skjer hvert 15. minutt.
   Under *Reserve-servere* i appen ser du hvor mange sanger som ikke ble funnet.
 - **Sangene spoler bare videre til neste på Skjold-enhetene og Lyrion-spillerne**: Lyrion får ikke hentet lyden.
-  Lyrion skal hente den fra serverens adresse på hjemmenettet, ikke fra musikk.skjold-lab.com (der kan den havne hos
+  Lyrion skal hente den fra serverens adresse på hjemmenettet, ikke fra musikk.example.org (der kan den havne hos
   en reserve som svarer «bytter server», eller bli stoppet av Cloudflare). Serveren velger nå den lokale adressen selv
   (den som svarer), og stopper enheten med en feilmelding hvis to sanger på rad ikke spiller. Gå til
   Innstillinger → Skjold Cast og høyttalere og trykk «Test avspilling på enheten». Kommer Lyrion ikke fram, prøver

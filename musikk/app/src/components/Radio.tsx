@@ -60,9 +60,15 @@ export function kanalMeny(k: RadioKanal, favoritter: RadioFavoritt[], etter: () 
   showMenu({
     title: k.navn,
     subtitle: undertekst(k),
-    actions: [
+    coverId: k.bilde?.startsWith('https:') ? k.bilde : null,
+    seed: k.id,
+    // Samme ark som sangmenyen på alle plattformer, med de to vanligste valgene som store fliser øverst.
+    quickStyle: 'tiles',
+    quick: [
       { text: 'Spill', icon: 'play', onPress: () => spillOgVis(k) },
-      { text: 'Spill i rom …', icon: 'speaker', onPress: () => void velgRom(k) },
+      { text: 'Spill i rom', icon: 'speaker', onPress: () => void velgRom(k) },
+    ],
+    actions: [
       ...ekstra,
       ...[1, 2, 3, 4].map((plass) => {
         const der = favoritter.find((f) => f.plass === plass)?.kanal;

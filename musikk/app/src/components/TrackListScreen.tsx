@@ -202,16 +202,25 @@ export function TrackListScreen({
   const more = () =>
     showMenu({
       title: title ?? '',
+      // Samme ark som sangmenyen på alle plattformer: omslag i hodet og de vanligste valgene som store fliser.
+      ...({
+        subtitle: [kicker, owner].filter(Boolean).join(' · ') || undefined,
+        coverId: coverId ?? covers[0] ?? null,
+        seed,
+        quickStyle: 'tiles' as const,
+        quick: [
+          { text: 'Spill neste', icon: 'playNext' as const, onPress: () => queueAll(true) },
+          { text: 'Legg i kø', icon: 'queue' as const, onPress: () => queueAll(false) },
+          { text: 'Del', icon: 'share' as const, onPress: share },
+        ],
+      }),
       actions: [
-        { text: 'Velg sanger', onPress: startSelecting },
+        { text: 'Velg sanger', icon: 'check' as const, onPress: startSelecting },
         ...(WATCH && offlineInfo
           ? [isOnWatch(offlineInfo.info.id)
             ? { text: 'Fjern fra Apple Watch', icon: 'trash' as const, onPress: () => void removeFromWatch(offlineInfo.info.id) }
             : { text: 'Legg på Apple Watch', icon: 'download' as const, detail: 'Spill den på klokka uten iPhonen', onPress: () => void addToWatch({ kind: offlineInfo.kind, id: offlineInfo.info.id, name: 'title' in offlineInfo.info ? offlineInfo.info.title : offlineInfo.info.name, coverId: offlineInfo.info.coverId }).then(() => toast('Legges på klokka – overføringen skjer i bakgrunnen')) }]
           : []),
-        { text: 'Spill neste', onPress: () => queueAll(true) },
-        { text: 'Legg til i kø', onPress: () => queueAll(false) },
-        { text: 'Del', onPress: share },
       ],
     });
 

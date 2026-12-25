@@ -102,7 +102,8 @@ export default function Search() {
       onSubmit={() => rememberQuery(q)}
       placeholder="Hva vil du høre på?"
       onRecognize={iphone ? undefined : () => router.push('/recognize')}
-      onCancel={iphone ? () => { setQ(''); typedQuery(''); Keyboard.dismiss(); } : undefined}
+      // Krysset vises bare når det står noe i feltet.
+      onCancel={iphone && q ? () => { setQ(''); typedQuery(''); Keyboard.dismiss(); } : undefined}
       ring={!iphone}
       height={iphone || inNav ? 44 : 52}
     />

@@ -22,18 +22,25 @@ export const podcastPath = (feedUrl: string) => `/podcast/${encodeURIComponent(f
 /** Kvadratisk podkastkort: bilde, navn og hvem som lager den. */
 export function ShowCard({ show, size }: { show: PodcastShow; size: number }) {
   const open = () => go(podcastPath(show.feedUrl));
+  const spillNyeste = async () => {
+    try {
+      const feed = await api.podcastFeed(show.feedUrl);
+      const first = feed.episodes[0];
+      if (!first) return toast('Ingen episoder tilgjengelig');
+      await player.playList([episodeTrack(first, feed)]);
+    } catch { toast('Kunne ikke spille episoden'); }
+  };
+  const hode = { title: show.title, subtitle: show.author ?? undefined, coverId: show.image ?? null, seed: show.feedUrl };
+  // Samme ark som episodemenyen på alle plattformer, med store fliser øverst.
   const menu = () => showMenu({
-    title: show.title, subtitle: show.author ?? undefined, coverId: show.image ?? null, seed: show.feedUrl,
+    ...hode,
+    quickStyle: 'tiles',
+    quick: [
+      { text: 'Spill nyeste', icon: 'play', onPress: spillNyeste },
+      { text: 'Velg episode', icon: 'list', onPress: open },
+    ],
     actions: [
-      { text: 'Velg episode', icon: 'list', detail: 'Hold inne en episode for flere valg', onPress: open },
-      { text: 'Spill nyeste episode', icon: 'play', onPress: async () => {
-        try {
-          const feed = await api.podcastFeed(show.feedUrl);
-          const first = feed.episodes[0];
-          if (!first) return toast('Ingen episoder tilgjengelig');
-          await player.playList([episodeTrack(first, feed)]);
-        } catch { toast('Kunne ikke spille episoden'); }
-      } },
+      { text: 'Gå til podkast', icon: 'mic', detail: show.title, onPress: open },
     ],
   });
   return (
