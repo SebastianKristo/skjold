@@ -16,11 +16,16 @@ android {
         // GitHub Actions passes -PversionCode=<run number>, so every APK can be installed over the previous one
         versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
         versionName = "1.0.4"
+        // Målebygg: -PidSuffix=.maal installerer appen ved siden av den vanlige, uten å røre den eller dataene dens.
+        (project.findProperty("idSuffix") as String?)?.let { applicationIdSuffix = it }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 krymper og optimaliserer koden (app/proguard-rules.pro). Uten dette tolkes appen umodifisert på enheten.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Self-hosted app: sign release with the debug key unless you configure your own.
             signingConfig = signingConfigs.getByName("debug")
         }

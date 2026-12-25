@@ -1,0 +1,9 @@
+# Baseline Profile for Skjold Media: appens egen kode kompileres på forhånd i stedet for å tolkes første gang en
+# skjerm åpnes. Profilene til Compose og de andre bibliotekene følger med pakkene deres og flettes inn ved bygging.
+# H = mye brukt, S = brukes ved oppstart, P = brukes etter oppstart. L-linjene laster klassene tidlig.
+HSPLno/skjold/app/**;->**(**)**
+HSPLno/skjold/core/**;->**(**)**
+HSPLno/skjold/player/**;->**(**)**
+Lno/skjold/app/**;
+Lno/skjold/core/**;
+Lno/skjold/player/**;
