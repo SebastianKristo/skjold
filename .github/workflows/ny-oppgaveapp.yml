@@ -3,6 +3,7 @@ name: Ny oppgaveapp
 on:
   push:
     branches: [claude/ny-oppgaveapp-bygg]
+    paths: ['ny-oppgaveapp/**', '.github/workflows/ny-oppgaveapp.yml']
 permissions:
   contents: read
 concurrency:

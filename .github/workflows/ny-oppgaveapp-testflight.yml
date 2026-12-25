@@ -1,0 +1,104 @@
+# Signerer og laster opp appen til TestFlight. Starter bare når fila TESTFLIGHT endres på byggegrenen.
+name: Ny oppgaveapp – TestFlight
+on:
+  push:
+    branches: [claude/ny-oppgaveapp-bygg]
+    paths: [TESTFLIGHT]
+permissions:
+  contents: read
+concurrency:
+  group: ny-oppgaveapp-testflight
+  cancel-in-progress: false
+env:
+  BUNDLE_ID: no.kristo.snart
+jobs:
+  apple:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      klar: ${{ steps.app.outputs.klar }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main, persist-credentials: false, sparse-checkout: scripts/testflight }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Finnes appen i App Store Connect?
+        id: app
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: |
+          node --input-type=module <<'JS'
+          import { appendFileSync } from 'node:fs'
+          import { finnApp, lagAsc, q } from './scripts/testflight/asc.mjs'
+          const asc = lagAsc(), id = process.env.BUNDLE_ID
+          const app = await finnApp(asc, id)
+          if (!app) {
+            const r = await asc(`/v1/bundleIds?${q({ 'filter[identifier]': id, limit: 50 })}`)
+            if (!r.data.some((b) => b.attributes.identifier === id)) {
+              await asc('/v1/bundleIds', { method: 'POST', body: JSON.stringify({ data: { type: 'bundleIds', attributes: { identifier: id, name: 'Snart', platform: 'IOS' } } }) })
+              console.log('REGISTRERT', id)
+            }
+            console.log('MANGLER appen i App Store Connect:', id)
+          } else console.log('FINNES', app.attributes.name, id)
+          appendFileSync(process.env.GITHUB_OUTPUT, `klar=${!!app}\n`)
+          JS
+  opplasting:
+    needs: apple
+    if: needs.apple.outputs.klar == 'true'
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ny-oppgaveapp
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Arkiver
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -eo pipefail
+          test -n "$TEAM_ID"
+          BUILD=$(date +%s); A="$RUNNER_TEMP/Snart.xcarchive"
+          echo "A=$A" >> "$GITHUB_ENV"; echo "BUILD=$BUILD" >> "$GITHUB_ENV"
+          xcodebuild archive -project Snart.xcodeproj -scheme Snart -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$A" DEVELOPMENT_TEAM="$TEAM_ID" CURRENT_PROJECT_VERSION="$BUILD" CODE_SIGNING_ALLOWED=NO > arkiv.txt 2>&1 \
+            || { grep -E 'error:' arkiv.txt | sort -u | head -50; tail -20 arkiv.txt; exit 1; }
+          app="$A/Products/Applications/Snart.app"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = "$BUNDLE_ID"
+          test "$(plutil -extract CFBundleVersion raw "$app/PlugIns/SnartWidget.appex/Info.plist")" = "$BUILD"
+          # Rettighetene må ligge i arkivet, ellers faller delingen med widgeten bort når appen signeres.
+          codesign -f -s - --entitlements Oppsett/Snart.entitlements "$app/PlugIns/SnartWidget.appex"
+          codesign -f -s - --entitlements Oppsett/Snart.entitlements "$app"
+      - name: Signer, kontroller og last opp
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: |
+          set -eo pipefail
+          umask 077
+          K="$RUNNER_TEMP/nokkel.p8"; trap 'rm -f "$K"' EXIT
+          [ -n "$ASC_KEY_P8" ] || ASC_KEY_P8=$(printf '%s' "$ASC_KEY_P8_BASE64" | base64 -D)
+          printf '%s\n' "$ASC_KEY_P8" > "$K"
+          eksporter() {
+            P="$RUNNER_TEMP/$1.plist"
+            plutil -create xml1 "$P"
+            plutil -insert method -string app-store-connect "$P"; plutil -insert destination -string "$1" "$P"
+            plutil -insert teamID -string "$TEAM_ID" "$P"; plutil -insert signingStyle -string automatic "$P"
+            plutil -insert manageAppVersionAndBuildNumber -bool NO "$P"
+            xcodebuild -exportArchive -archivePath "$A" -exportOptionsPlist "$P" -exportPath "$RUNNER_TEMP/$1" -allowProvisioningUpdates \
+              -authenticationKeyPath "$K" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | grep -vi "teamid" | tail -40
+          }
+          eksporter export
+          unzip -q "$RUNNER_TEMP"/export/*.ipa -d "$RUNNER_TEMP/ipa"
+          for b in Snart.app Snart.app/PlugIns/SnartWidget.appex; do
+            codesign -d --entitlements - --xml "$RUNNER_TEMP/ipa/Payload/$b" 2>/dev/null | grep -q group.no.kristo.snart || { echo "::error::$b mangler delingen med widgeten"; exit 1; }
+          done
+          eksporter upload
+          echo "LASTET OPP $BUILD"
