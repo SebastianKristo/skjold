@@ -10,7 +10,7 @@ import type { Library, PlaybackSession, Task } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { airplaySupported, chromecastSupported, endCastSession, loadCast, requestCastSession, useCast } from '../player/cast';
 import { announceLibraryChanged, onActivityPoke } from '../utils/activity';
-import { useInterval, useMediaQuery, usePageVisible } from '../utils/hooks';
+import { useInterval, useMediaQuery, usePageVisible, usePresence } from '../utils/hooks';
 import { readLocal, writeLocal } from '../utils/storage';
 import { ADMIN_HREF } from './adminLink';
 import { SETTINGS_HREF } from '../pages/settings/nav';
@@ -58,6 +58,7 @@ function Shell() {
   const inSettings = loc.pathname.startsWith('/settings');
 
   useScrollMemory(loc, useNavigationType(), inSettings);
+  const scrim = usePresence(drawer);
   useEffect(() => {
     setDrawer(false);
   }, [loc.pathname]);
@@ -103,7 +104,7 @@ function Shell() {
       </a>
       <TopBar onToggleSidebar={toggleSidebar} sidebarOpen={drawer || (wide && !collapsed && !minimized && !inSettings)} minimized={minimized} onToggleMinimized={toggleMinimized} />
       <Sidebar />
-      {drawer && <div className="sidebar-scrim" onClick={() => setDrawer(false)} aria-hidden />}
+      {scrim.shown && <div className={`sidebar-scrim ${scrim.leaving ? 'is-leaving' : ''}`} onClick={() => setDrawer(false)} aria-hidden />}
       <main id="main" className="main">
         <RouteView pathname={loc.pathname}>
           <Outlet />
@@ -470,7 +471,8 @@ function usePopover() {
       window.removeEventListener('keydown', onKey);
     };
   }, [open]);
-  return { open, setOpen, wrap };
+  const { shown, leaving } = usePresence(open);
+  return { open, setOpen, wrap, shown, leaving };
 }
 
 /** Oppgaver som har en etikett fra serveren (GET /api/tasks: label/item); eldre servere gir bare tittelen. */
@@ -522,7 +524,7 @@ const isFinishedScan = (t: Task) => isScan(t) && (t.status === 'done' || t.statu
 function ActivityButton() {
   const { system } = useAuth();
   const notify = useToast();
-  const { open, setOpen, wrap } = usePopover();
+  const { open, setOpen, wrap, shown, leaving } = usePopover();
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [sessions, setSessions] = useState<PlaybackSession[] | null>(null);
   /** Ferdige skanninger vi allerede har vist (null = første svar, da vises ikke gamle resultater). */
@@ -584,8 +586,8 @@ function ActivityButton() {
         <Icon name="activity" size={ring !== undefined ? 18 : 22} />
         {playing.length > 0 && <span className="topbar__dot" aria-label={`${playing.length} spilles nå`} />}
       </button>
-      {open && (
-        <div className="popover activity" role="dialog" aria-label="Aktivitet">
+      {shown && (
+        <div className={`popover activity ${leaving ? 'is-leaving' : ''}`} role="dialog" aria-label="Aktivitet" aria-hidden={leaving || undefined}>
           <div className="activity__head">
             <span className="activity__server">{system?.name ?? 'Server'}</span>
             <Link to={SETTINGS_HREF.dashboard} className="activity__link" onClick={() => setOpen(false)}>
@@ -650,7 +652,7 @@ function CastButton() {
   const chromecast = useMemo(chromecastSupported, []);
   const airplay = useMemo(airplaySupported, []);
   const cast = useCast();
-  const { open, setOpen, wrap } = usePopover();
+  const { open, setOpen, wrap, shown, leaving } = usePopover();
   useEffect(() => {
     if (open && chromecast) void loadCast();
   }, [open, chromecast]);
@@ -669,8 +671,8 @@ function CastButton() {
       >
         <Icon name="cast" size={22} />
       </button>
-      {open && (
-        <div className="popover cast-pop" role="dialog" aria-label="Spill av på">
+      {shown && (
+        <div className={`popover cast-pop ${leaving ? 'is-leaving' : ''}`} role="dialog" aria-label="Spill av på" aria-hidden={leaving || undefined}>
           <div className="popover__head">Spill av på</div>
           <div className={`popover__row ${!connected ? 'is-current' : ''}`}>
             <Icon name="tv" size={16} />

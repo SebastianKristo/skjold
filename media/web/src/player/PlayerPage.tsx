@@ -1404,7 +1404,7 @@ function Player({ session }: { session: PlayerSession }) {
         </button>
         {partyChip}
         <button className="ptop__btn" onClick={toggleFullscreen} aria-label={fullscreen ? 'Avslutt fullskjerm' : 'Fullskjerm'} title={fullscreen ? 'Avslutt fullskjerm (f)' : 'Fullskjerm (f)'}>
-          <Icon name={fullscreen ? 'minimize' : 'maximize'} size={20} />
+          <Icon key={fullscreen ? 'minimize' : 'maximize'} name={fullscreen ? 'minimize' : 'maximize'} size={20} className="icon-swap" />
         </button>
       </header>
 
@@ -1458,7 +1458,7 @@ function Player({ session }: { session: PlayerSession }) {
               aria-label={isPlaying ? 'Pause' : 'Spill av'}
               title={isPlaying ? 'Pause (mellomrom)' : 'Spill av (mellomrom)'}
             >
-              <Icon name={isPlaying ? 'pause' : 'play'} size={20} />
+              <Icon key={isPlaying ? 'pause' : 'play'} name={isPlaying ? 'pause' : 'play'} size={20} className="icon-swap" />
             </button>
             <button className="pbtn" onClick={() => (casting ? castControls.seek(cast.time + 30) : seekBy(30))} aria-label="Frem 30 sekunder" title="+30 s">
               <Icon name="forward30" size={22} />
@@ -1500,7 +1500,7 @@ function Player({ session }: { session: PlayerSession }) {
               <Icon name="replay10" size={22} />
             </button>
             <button className="pbtn pbtn--play" onClick={casting ? castControls.playPause : togglePlay} aria-label={isPlaying ? 'Pause' : 'Spill av'} title={isPlaying ? 'Pause' : 'Spill av'}>
-              <Icon name={isPlaying ? 'pause' : 'play'} size={20} />
+              <Icon key={isPlaying ? 'pause' : 'play'} name={isPlaying ? 'pause' : 'play'} size={20} className="icon-swap" />
             </button>
             <button className="pbtn mini__opt" onClick={() => (casting ? castControls.seek(cast.time + 30) : seekBy(30))} aria-label="Frem 30 sekunder" title="+30 s">
               <Icon name="forward30" size={22} />

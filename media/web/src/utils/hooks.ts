@@ -140,3 +140,25 @@ export function usePop<T extends HTMLElement>(value: unknown) {
   }, [value]);
   return ref;
 }
+
+/**
+ * Holder noe på skjermen litt etter at det er lukket, så det rekker å gå ut (klassen `is-leaving`).
+ * `exitMs` må passe med ut-animasjonen i CSS. Med «reduser bevegelse» forsvinner det med en gang.
+ */
+export function usePresence(open: boolean, exitMs = 150): { shown: boolean; leaving: boolean } {
+  const [lingering, setLingering] = useState(false);
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    const closed = wasOpen.current && !open;
+    wasOpen.current = open;
+    if (open) {
+      setLingering(false);
+      return;
+    }
+    if (!closed || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    setLingering(true);
+    const t = window.setTimeout(() => setLingering(false), exitMs);
+    return () => window.clearTimeout(t);
+  }, [open, exitMs]);
+  return { shown: open || lingering, leaving: !open && lingering };
+}

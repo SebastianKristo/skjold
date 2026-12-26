@@ -318,3 +318,24 @@
   transform: scale(var(--press-lg));
   transition-duration: var(--dur-press);
 }
+
+/* ───────────────────────────── Det som lukkes, går ut (usePresence i utils/hooks.ts, 150 ms) */
+.popover.is-leaving {
+  animation: m-pop-out var(--dur-2-out) var(--ease-in) forwards;
+  pointer-events: none;
+}
+.sidebar-scrim.is-leaving {
+  animation: m-fade-out var(--dur-2-out) var(--ease-in) forwards;
+  pointer-events: none;
+}
+
+/* Ikon som bytter på stedet (spill/pause, fullskjerm): det nye toner og vokser inn. Ikonet får ny key i React. */
+@keyframes m-icon-in {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+}
+.icon-swap {
+  animation: m-icon-in var(--dur-icon) var(--ease-out);
+}
