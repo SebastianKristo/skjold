@@ -24,10 +24,10 @@ jobs:
           const asc = lagAsc()
           const les = (x) => { const t = Buffer.from(x, 'base64').toString('latin1'); const m = t.match(/application-groups<\/key>\s*(<array\s*\/>|<array>[\s\S]*?<\/array>)/); return m ? (m[1].match(/group\.[\w.-]+/g) ?? ['TOM']).join(',') : 'INGEN' }
           const ider = (await asc('/v1/bundleIds?limit=200')).data
-          for (const b of ider.filter((x) => /huske|snart|torden|musikk|widget/i.test(x.attributes.identifier))) {
+          for (const b of ider.filter((x) => /skjold.huske/i.test(x.attributes.identifier))) {
             const c = (await asc(`/v1/bundleIds/${b.id}/bundleIdCapabilities`)).data
             console.log('ID', b.attributes.identifier, b.attributes.platform, c.map((x) => x.attributes.capabilityType).join(' '))
             const p = (await asc(`/v1/bundleIds/${b.id}/profiles?limit=50`)).data ?? []
-            for (const x of p) console.log('  PROFIL', x.attributes.profileType, x.attributes.profileState, x.attributes.createdDate, 'GRUPPER', les(x.attributes.profileContent ?? ''))
+            for (const x of p) console.log('  PROFIL', x.attributes.profileType, x.attributes.profileState, Buffer.from(x.attributes.profileContent ?? '', 'base64').toString('latin1').match(/CreationDate<\/key>\s*<date>([^<]+)/)?.[1], 'GRUPPER', les(x.attributes.profileContent ?? ''))
           }
           JS
