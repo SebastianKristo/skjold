@@ -22,6 +22,11 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'youtube-372', versjon: '0.3.72', illustrasjon: 'bevegelse',
+    tittel: 'Raskere start fra YouTube Music',
+    tekst: 'Sanger du ikke har selv, starter mye raskere når serveren også er oppdatert. Recap viser hva som kommer før du har spilt noe, og Bøker forteller hvor du velger mappa.',
+  },
+  {
     id: 'rettelser-371', versjon: '0.3.71', illustrasjon: 'bevegelse',
     tittel: 'Bedre styring av rommene',
     tekst: 'Bytter du fra ett rom til et annet, stopper det første. Sovetimeren og tilfeldig rekkefølge virker også i rommene. Appen sier fra når noe ikke ble lagret, og spør før noe slettes.',

@@ -16,6 +16,7 @@ import { Button, Cover, ErrorView, Loading, Logo, T } from '../src/components/ui
 import { colors, fonts } from '../src/theme';
 import type { MusicAge, Recap } from '../src/types';
 import { APP_NAME } from '../src/brand';
+import { RecapTom } from '../src/components/RecapTom';
 import { SkjoldMark } from '../src/components/SkjoldMark';
 
 // Klang Recap: året ditt som historier i stående format — svarte, røde, blå og gule kort
@@ -129,14 +130,7 @@ export default function RecapScreen() {
   if (q.error || !r) return <View style={[s.wrap, { backgroundColor: colors.bg }]}><ErrorView message={q.error ?? 'Fant ikke Recap'} onRetry={q.reload} /></View>;
 
   if (r.plays === 0) {
-    return (
-      <View style={[s.wrap, { backgroundColor: PAL.black, padding: 24, paddingTop: insets.top + 24, gap: 12 }]}>
-        <SkjoldMark size={40} />
-        <T weight="extrabold" size={32}>Recap {label}</T>
-        <T color={colors.textDim}>Ingen avspillinger er logget i {label}. Spill musikk med {APP_NAME}, så fylles Recap opp av seg selv.</T>
-        <Button title="Lukk" variant="secondary" onPress={() => router.back()} style={{ alignSelf: 'flex-start' }} />
-      </View>
-    );
+    return <RecapTom label={label} year={year} month={month} />;
   }
 
   return <Stories r={r} year={label} w={w} h={h} wide={wide} topInset={wide ? 16 : insets.top + 8} bottomInset={wide ? 18 : insets.bottom + 14} />;

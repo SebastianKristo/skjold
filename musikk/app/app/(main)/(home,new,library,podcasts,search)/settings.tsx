@@ -39,6 +39,7 @@ import Constants from 'expo-constants';
 import { Share } from 'react-native';
 import { feilsok, tomLogg } from '../../../src/feilsok';
 import { klokke, somTekst } from '../../../src/feilsoklogg';
+import { settOsGodkjenning, useOsGodkjenning } from '../../../src/osGodkjennValg';
 import { player } from '../../../src/player';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
@@ -621,9 +622,9 @@ function BooksCard() {
   return (
     <Card style={{ marginHorizontal: 16, padding: 14, gap: 10 }}>
       <T weight="bold">Mapper på serveren</T>
-      <T size={13} color={colors.textDim}>Lydbøker: {d?.audioDir ?? 'ikke satt (KLANG_LYDBOK_DIR)'}</T>
-      <T size={13} color={colors.textDim}>E-bøker: {d?.ebookDir ?? 'ikke satt (KLANG_EBOK_DIR)'}</T>
-      <T size={12} color={colors.textFaint} style={{ lineHeight: 18 }}>Én mappe per lydbok (.m4b eller .mp3/.m4a/.flac/.ogg). E-bøker: .epub, .pdf og .cbz. Serveren ser etter nye bøker hver 6. time.</T>
+      <T size={13} color={colors.textDim}>Lydbøker: {d ? d.audioDir ?? (d.skjoldOs ? 'ingen mappe er valgt' : 'ikke satt (KLANG_LYDBOK_DIR)') : '…'}</T>
+      <T size={13} color={colors.textDim}>E-bøker: {d ? d.ebookDir ?? (d.skjoldOs ? 'ingen mappe er valgt' : 'ikke satt (KLANG_EBOK_DIR)') : '…'}</T>
+      <T size={12} color={colors.textFaint} style={{ lineHeight: 18 }}>Én mappe per lydbok (.m4b eller .mp3/.m4a/.flac/.ogg). E-bøker: .epub, .pdf og .cbz. Serveren ser etter nye bøker hver 6. time.{d?.skjoldOs ? ' Mappene velges i Skjold OS, i oppsettet av Musikk.' : ''}</T>
       <Button title="Let etter nye bøker" variant="secondary" onPress={scan} loading={busy === 'skann'} />
       <T weight="bold" style={{ marginTop: 8 }}>Audiobookshelf (valgfritt)</T>
       <T size={13} color={colors.textDim}>Bøkene i Audiobookshelf kommer med under Bøker. API-tokenet finner du i Audiobookshelf under Innstillinger → Brukere.</T>
@@ -945,7 +946,7 @@ export default function Settings() {
   add(!desk && Platform.OS === 'android' && { id: 'varsler', label: 'Innloggingsvarsler', icon: 'lock', tint: colors.surface3, content: (
     <Card style={{ marginHorizontal: 16 }}><PushRad forst /></Card>
   ) });
-  add(!desk && { id: 'feilsok', label: 'Feilsøking', icon: 'history', tint: colors.surface3, content: <Feilsoking /> });
+  add(!desk && { id: 'feilsok', label: 'Feilsøking', icon: 'history', tint: colors.surface3, content: <><OsProve /><Feilsoking /></> });
   add(!desk && admin && { id: 'github', label: 'Android-oppdateringer', icon: 'download', tint: colors.surface3, content: <GitHubTokenCard /> });
   add({ id: 'server', label: 'Server', icon: 'server', tint: '#5A5A66', content: (<>
     <ServerCard admin={admin} version={settings.data?.version} />
@@ -1110,6 +1111,21 @@ const SOKEORD: Record<string, string> = {
   radio: 'autospill kjent balansert utforsk',
   feilsok: 'debug logg feil stopper avspilling',
 };
+
+/** Prøve (OS-020): svar på spørsmål fra Skjold OS i appen. Av fra start, og bare for innlogging via Skjold OS. */
+function OsProve() {
+  const paa = useOsGodkjenning();
+  if (!innlogging.kanSvareOs()) return null;
+  return (
+    <Card style={{ marginHorizontal: 16, marginBottom: 12, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <View style={{ flex: 1, gap: 4 }}>
+        <T weight="semibold">Godkjenn fra Skjold OS (prøve)</T>
+        <T size={13} color={colors.textDim} style={{ lineHeight: 19 }}>Appen viser spørsmålet når den er åpen. Ingen blir logget inn av prøven.</T>
+      </View>
+      <Switch value={paa} onValueChange={settOsGodkjenning} trackColor={{ true: colors.ok, false: colors.surface3 }} accessibilityLabel="Godkjenn fra Skjold OS, prøve" />
+    </Card>
+  );
+}
 
 /** «Feilsøking»: de siste hendelsene i appen, til å dele når noe ikke virker. Ingen adresser eller tilgang lagres. */
 function Feilsoking() {

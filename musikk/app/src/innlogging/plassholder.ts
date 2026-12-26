@@ -34,6 +34,8 @@ export const PLASSHOLDER = {
     F7: '',
     /** F9: trekker tilgangen fra paringen tilbake. */
     F9: '/session/musikk',
+    /** Prøve (OS-020): spørsmål fra Skjold OS som besvares i appen. */
+    sporsmal: '/api/app-approve',
   },
 
   /** Sertifikatlåsing (SKJOLD-SERTIFIKAT-13): rutene og regelen for hva som er lokal adresse. */

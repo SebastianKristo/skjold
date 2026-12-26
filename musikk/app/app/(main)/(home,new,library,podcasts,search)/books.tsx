@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { api } from '../../../src/api';
 import { SORTS, groupKey, sortBooks, type BookSort } from '../../../src/books';
 import { BookTile, ContinueBook } from '../../../src/components/Books';
 import { Screen } from '../../../src/components/Screen';
-import { Chip, ErrorView, Loading, SectionHeader, T } from '../../../src/components/ui';
+import { Button, Chip, ErrorView, Loading, SectionHeader, T } from '../../../src/components/ui';
+import { ingenBoker } from '../../../src/ingenBoker';
 import { useIsWide, useQuery } from '../../../src/hooks';
 import { colors } from '../../../src/theme';
 import { toast } from '../../../src/toast';
@@ -79,12 +80,9 @@ export default function Books() {
         <View style={s.empty}>
           <T weight="bold" size={17}>{tab === 'lyd' ? 'Ingen lydbøker ennå' : 'Ingen e-bøker ennå'}</T>
           <T color={colors.textDim} style={{ lineHeight: 21 }}>
-            {api.isAdmin
-              ? tab === 'lyd'
-                ? 'Pek KLANG_LYDBOK_DIR på mappa med lydbøkene (én mappe per bok, med .m4b eller .mp3/.m4a/.flac/.ogg), eller koble til Audiobookshelf under Innstillinger → Bøker.'
-                : 'Pek KLANG_EBOK_DIR på mappa med e-bøkene (.epub, .pdf og .cbz), eller koble til Audiobookshelf under Innstillinger → Bøker.'
-              : 'Admin har ikke lagt inn noen bøker på serveren ennå.'}
+            {api.isAdmin ? ingenBoker(tab, Boolean(d.skjoldOs)) : 'Admin har ikke lagt inn noen bøker på serveren ennå.'}
           </T>
+          {api.isAdmin ? <Button title="Koble til Audiobookshelf" variant="secondary" onPress={() => router.push('/settings?pane=boker')} style={{ alignSelf: 'flex-start', marginTop: 6 }} /> : null}
         </View>
       ) : null}
       {d && configured && !list.length && !q.loading ? (

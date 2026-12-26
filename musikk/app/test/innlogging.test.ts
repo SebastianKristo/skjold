@@ -145,10 +145,13 @@ test('utlogging trekker tilgangen tilbake hos Skjold og sletter alltid det lokal
   // Svaret fra Skjold stopper aldri den lokale slettingen.
   assert.match(ut, /\.catch\(\(\) => undefined\);[\s\S]*await api\.logout\(\)/);
   // Tilgangen sendes bare når appen er koblet til tjenesteadressen på det samme domenet.
-  assert.match(ut, /api\.serverUrl === P\.tjenesteadresse\(vert\)/);
+  // Regelen ligger i osTilgang, som også brukes når appen svarer på spørsmål fra Skjold OS.
+  assert.match(ut, /const os = osTilgang\(\);\s*if \(os\) \{\s*const \{ vert, tilgang \} = os;/);
+  const regel = lag.slice(lag.indexOf('function osTilgang'), lag.indexOf('async function spor'));
+  assert.match(regel, /if \(api\.demo \|\| !vert \|\| api\.serverUrl !== P\.tjenesteadresse\(vert\) \|\| !new RegExp/);
   // Domenet kan være byttet i en annen app. Derfor brukes adressen tilgangen kom fra, ikke det lagrede domenet.
-  assert.match(ut, /const vert = skjoldDomene\(.*api\.serverUrl/);
-  assert.doesNotMatch(ut, /lesDomene/);
+  assert.match(regel, /const vert = skjoldDomene\(.*api\.serverUrl/);
+  assert.doesNotMatch(ut + regel, /lesDomene/);
   for (const fil of ['app/_layout.tsx', 'app/(main)/(home,new,library,podcasts,search)/settings.tsx']) assert.doesNotMatch(les(fil), /api\.logout\(/, fil);
 });
 

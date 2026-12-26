@@ -610,6 +610,8 @@ export interface EBook {
 
 export interface BooksHome {
   configured: { audio: boolean; ebook: boolean; audiobookshelf: boolean };
+  /** Serveren kjører i Skjold OS. Mangler på eldre servere. */
+  skjoldOs?: boolean;
   scanning: boolean;
   scannedAt: string | null;
   error: string | null;

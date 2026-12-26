@@ -65,7 +65,7 @@ export default function YouTubeSetup() {
     try {
       const r = await api.ytTest();
       setTest(r.ok
-        ? { ok: true, text: `Det virker! ${r.abr ? `Lyden kommer i ${Math.round(r.abr)} kbps` : 'Lyden kommer fram'}${r.via === 'download' ? ' (via nedlasting på serveren)' : ''}.` }
+        ? { ok: true, text: `Det virker! ${r.abr ? `Lyden kommer i ${Math.round(r.abr)} kbps` : 'Lyden kommer fram'}${r.via === 'download' ? ' (via nedlasting på serveren)' : ''}.${r.ms != null ? ` Serveren var klar på ${(r.ms / 1000).toLocaleString('nb-NO', { maximumFractionDigits: 1 })} sekunder.` : ''}` }
         : { ok: false, text: r.error ?? 'Fikk ikke spilt testsangen.' });
     } catch (e) {
       setTest({ ok: false, text: (e as Error).message });

@@ -87,7 +87,7 @@ export async function playFromYouTube(item: RemoteItem) {
   if (id) api.ytWarm([id]);
   // Lastet ned i mellomtiden? Spill din egen kopi – men vent ikke lenge på svaret.
   const local = item.kind === 'song'
-    ? await Promise.race([findInLibrary(item.title, item.artist).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 350))])
+    ? await Promise.race([findInLibrary(item.title, item.artist).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 150))])
     : null;
   if (local) return player.playList([local], 0);
   if (!t || !id) return download(item);

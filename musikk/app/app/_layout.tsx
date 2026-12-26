@@ -1,6 +1,7 @@
 import * as SplashScreen from 'expo-splash-screen';
 import { MusicLaunch } from '../src/components/MusicLaunch';
 import { Innloggingsvarsel } from '../src/components/Innloggingsvarsel';
+import { OsGodkjenning } from '../src/components/OsGodkjenning';
 import { Enhetskobling } from '../src/components/Enhetskobling';
 import { useEffect, useState } from 'react';
 import { syncWatch } from '../src/watch';
@@ -166,6 +167,7 @@ function AppContent() {
         <MusicSetup key={api.user.id} onActive={setSetupActive} />}
       <NyheterHost av={setupActive || !!api.demo || !api.loggedIn || onLogin || ['skjold-login', 'finn', 'qr-login'].includes(segments[0] ?? '')} />
       {Platform.OS !== 'web' && api.kanGodkjenne && <Innloggingsvarsel key={api.godkjennOkt} />}
+      {Platform.OS !== 'web' && api.loggedIn && !api.demo && <OsGodkjenning key={`${api.user?.id}-${api.serverUrl}`} />}
       </ThemeProvider>
     </SafeAreaProvider>
   );
