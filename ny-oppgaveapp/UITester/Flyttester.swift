@@ -126,6 +126,25 @@ final class Flyttester: XCTestCase {
         finnes(a.buttons["logginn"], "Gjestemodus etter utlogging")
     }
 
+    /// Domenet er skrevet i en annen Skjold-app. Da vises ikke domenefeltet.
+    func testKjentDomene() {
+        let a = start(["-antall", "0", "-skjerm", "innlogging", "-domene", "eksempel.no"])
+        finnes(a.staticTexts["kjentdomene"], "Det kjente domenet")
+        XCTAssertFalse(a.textFields["domene"].exists)
+        XCTAssertTrue(a.buttons["fortsettinnlogging"].isEnabled)
+        a.buttons["byttdomene"].tap()
+        let felt = a.textFields["domene"]
+        finnes(felt, "Feltet etter Bytt")
+        felt.typeText("x")
+        // Det brukeren skriver, står når appen kommer tilbake.
+        XCUIDevice.shared.press(.home)
+        sleep(1)
+        a.activate()
+        finnes(felt, "Feltet etter retur")
+        XCTAssertEqual((felt.value as? String)?.contains("x"), true)
+        XCTAssertNotEqual(felt.value as? String, "eksempel.no")
+    }
+
     func testMarkeringOgAvvisning() {
         // Fra Lister starter oppgaven uten dato.
         let a = start(["-antall", "0", "-skjerm", "lister"])

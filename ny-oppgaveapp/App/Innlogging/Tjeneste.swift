@@ -224,7 +224,7 @@ nonisolated struct Nokkelring: Tilgangslager {
 
 /// Domenet brukeren har skrevet i en Skjold-app. Bare domenet deles, aldri tilgangen.
 protocol Domenelager: Sendable {
-    nonisolated func les() -> String?
+    nonisolated func les() -> Domene.Delt
     nonisolated func skriv(_ domene: String)
 }
 
@@ -252,16 +252,19 @@ nonisolated struct Deltdomene: Domenelager {
                 kSecAttrAccount as String: id, kSecAttrGeneric as String: id, kSecAttrAccessGroup as String: g]
     }
 
-    func les() -> String? {
-        guard var q = sok else { return nil }
+    func les() -> Domene.Delt {
+        guard var q = sok else { return .ukjent }
         q[kSecReturnData as String] = true
         var svar: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &svar) == errSecSuccess, let d = svar as? Data else { return nil }
-        return String(data: d, encoding: .utf8).flatMap(Domene.tolk).flatMap { Domene.erVanlig($0) ? $0 : nil }
+        switch SecItemCopyMatching(q as CFDictionary, &svar) {
+        case errSecSuccess: return .les((svar as? Data).flatMap { String(data: $0, encoding: .utf8) })
+        case errSecItemNotFound: return .tomt
+        default: return .ukjent
+        }
     }
 
     func skriv(_ domene: String) {
-        guard let q = sok, Domene.erVanlig(domene) else { return }
+        guard let q = sok, Domene.kanDeles(domene) else { return }
         let verdi = [kSecValueData as String: Data(domene.utf8)]
         guard SecItemUpdate(q as CFDictionary, verdi as CFDictionary) == errSecItemNotFound else { return }
         var ny = q.merging(verdi) { _, v in v }
@@ -311,8 +314,8 @@ nonisolated struct Innloggingstjeneste: Sendable {
         case .skjoldCloud: return nil
         case .skjoldOS: break
         }
-        guard let s, let kode = Self.passer(s.code, "^[0-9]{6}$"), let bevis = Self.passer(s.proof, "^[a-f0-9]{64}$"),
-              let ref = Self.passer(s.ref, "^[a-f0-9]{32}$"),
+        guard let s, let kode = Self.passer(s.code, "^[0-9]{6}\\z"), let bevis = Self.passer(s.proof, "^[a-f0-9]{64}\\z"),
+              let ref = Self.passer(s.ref, "^[a-f0-9]{32}\\z"),
               let side = URL(string: Plassholder.os(domene) + Plassholder.godkjenn + ref) else { throw Innloggingsfeil.ugyldigSvar }
         return Start(kode: kode, side: side, ref: ref, bevis: bevis, tid: .now)
     }
@@ -338,7 +341,7 @@ nonisolated struct Innloggingstjeneste: Sendable {
             if let feil = Paring.hent(status, brukt: brukt) { throw feil }
             if status == 202 { continue }
             guard let svar = try? JSONDecoder().decode(Svar.self, from: data), svar.app == Plassholder.app,
-                  let token = Self.passer(svar.token, "^skm_[a-f0-9]{64}$") else { throw Innloggingsfeil.ugyldigSvar }
+                  let token = Self.passer(svar.token, "^skm_[a-f0-9]{64}\\z") else { throw Innloggingsfeil.ugyldigSvar }
             var t = Tilgang(domene: domene, tjeneste: "", token: token, brukerId: "", navn: "")
             do {
                 t.tjeneste = try Self.tjeneste(domene, oppgitt: svar.addresses != nil, lokal: svar.addresses?.local, ekstern: svar.addresses?.external)
@@ -454,7 +457,7 @@ nonisolated struct Innloggingstjeneste: Sendable {
         case 500...: throw Innloggingsfeil.serverfeil
         default: throw Innloggingsfeil.ugyldigSvar
         }
-        guard let token = Self.passer(svar?.token, "^[A-Za-z0-9._~+/=-]{16,1024}$") else { throw Innloggingsfeil.ugyldigSvar }
+        guard let token = Self.passer(svar?.token, "^[A-Za-z0-9._~+/=-]{16,1024}\\z") else { throw Innloggingsfeil.ugyldigSvar }
         let t = Tilgang(domene: domene, tjeneste: server, token: token, brukerId: "", navn: "", vei: .cloud)
         do { return try await hvem(t) } catch { await trekkTilbake(t); throw error }
     }

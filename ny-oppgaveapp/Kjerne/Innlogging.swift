@@ -30,15 +30,36 @@ nonisolated enum Domene {
         var d = tekst.trimmet.lowercased()
         if d.hasPrefix("https://") { d.removeFirst(8) }
         if d.hasSuffix("/") { d.removeLast() }
-        let regel = #"^(?:(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}|(?:[0-9]{1,3}\.){3}[0-9]{1,3})(?::[0-9]{1,5})?$"#
+        let regel = #"^(?:(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}|(?:[0-9]{1,3}\.){3}[0-9]{1,3})(?::[0-9]{1,5})?\z"#
         guard d.count <= 248, d.range(of: regel, options: .regularExpression) != nil,
               let c = URLComponents(string: "https://" + d), c.host != nil, (1...65535).contains(c.port ?? 443) else { return nil }
         return d
     }
 
-    /// Et vanlig domene uten port. Bare slike deles med de andre Skjold-appene, og bare de kan ha Skjold Cloud.
-    static func erVanlig(_ d: String) -> Bool {
-        d.count <= 248 && !erLokalt(d) && d.range(of: #"^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$"#, options: .regularExpression) != nil
+    /// Et vanlig domene uten port. Bare slike kan ha Skjold Cloud.
+    static func erVanlig(_ d: String) -> Bool { kanDeles(d) && !erLokalt(d) }
+
+    /// Samme regel som i de andre Skjold-appene. Port og IP-adresse kan ikke deles.
+    static func kanDeles(_ d: String) -> Bool {
+        d.count <= 248 && d.range(of: #"^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z"#, options: .regularExpression) != nil
+    }
+
+    /// Hva det felles lageret svarte. Et lager som ikke kan leses, er ikke det samme som et tomt lager.
+    enum Delt: Equatable, Sendable {
+        case domene(String), tomt, ugyldig, ukjent
+
+        static func les(_ tekst: String?) -> Delt { tekst.map { kanDeles($0) ? .domene($0) : .ugyldig } ?? .ugyldig }
+    }
+
+    /// Velger domenet for neste innlogging. `del` er appens domene når det skal legges i et tomt felles lager.
+    static func velg(eget: String?, delt: Delt) -> (domene: String, del: String?) {
+        // Port og IP-adresse finnes bare i denne appen, og blir stående til brukeren bytter.
+        if let eget, !kanDeles(eget) { return (eget, nil) }
+        return switch delt {
+        case .domene(let d): (d, nil)
+        case .tomt: (eget ?? "", eget)
+        case .ugyldig, .ukjent: (eget ?? "", nil)
+        }
     }
 
     /// Hører domenet til hjemmenettet?

@@ -23,10 +23,18 @@ private final class Testvindu: Nettleservindu {
     func hent(_ s: URL, retur: String) async throws -> URL { sider.append(s); return try svar(s) }
 }
 
+/// Det felles lageret, slik de andre Skjold-appene ser det.
 private final class Minnedomene: Domenelager, @unchecked Sendable {
+    /// Teksten som ligger der. nil er et tomt lager.
     var domene: String?
-    func les() -> String? { domene }
-    func skriv(_ d: String) { domene = d }
+    var virker = true
+    private(set) var skrevet: [String] = []
+    func les() -> Domene.Delt { !virker ? .ukjent : domene == nil ? .tomt : .les(domene) }
+    func skriv(_ d: String) {
+        guard virker, Domene.kanDeles(d) else { return }
+        skrevet.append(d)
+        domene = d
+    }
 }
 
 /// Skjold Cloud og Huske-serveren den viser til, slik `skjold/sky` og `huske/src/app.js` svarer. Simulert.
@@ -358,28 +366,108 @@ struct KontoTester {
         #expect(c.kall == ["huske GET " + Plassholder.meg])
     }
 
-    @Test("Domenet deles med de andre appene først når det tilhører Skjold")
-    func deltDomene() async throws {
-        delt.domene = "annen.eksempel.no"
-        let k = try konto()
-        k.lesDomene()
-        #expect(k.domene == "annen.eksempel.no")
-        k.loggInn("finnes-ikke.eksempel.no")
-        try await vent { k.feil != nil }
-        #expect(delt.domene == "annen.eksempel.no", "En skrivefeil deles ikke")
-        k.loggInn(tjener.vert)
-        try await vent { k.innlogget }
-        #expect(delt.domene == tjener.vert)
-        #expect(!Domene.erVanlig("192.168.1.20:8443") && !Domene.erVanlig("eksempel.no:8443") && !Domene.erVanlig("server.local") && Domene.erVanlig("eksempel.no"))
+    // MARK: Felles domene
+
+    private func egetDomene(_ d: String?) throws -> UserDefaults {
+        let valg = try #require(UserDefaults(suiteName: "test-" + UUID().uuidString))
+        valg.set("x", forKey: "huske.klient")
+        valg.set(d, forKey: Plassholder.delt)
+        return valg
     }
 
-    @Test("Nøkkelringen virker, og uten felles gruppe er det felles domenet tomt i stedet for en feil")
+    private func aapne(_ valg: UserDefaults) -> Konto {
+        Konto(lager: lager, delt: delt, nett: Falsktransport.nett(), vindu: vindu, valg: valg, pause: .milliseconds(20), aktiv: true)
+    }
+
+    @Test("Domenet fra en annen app er kjent før første side tegnes")
+    func deltKjent() throws {
+        delt.domene = "annen.eksempel.no"
+        #expect(aapne(try egetDomene(nil)).domene == "annen.eksempel.no")
+        #expect(aapne(try egetDomene("eksempel.no")).domene == "annen.eksempel.no" && delt.skrevet.isEmpty)
+    }
+
+    @Test("Kjenner ingen app domenet, spør appen én gang og deler svaret")
+    func deltUkjent() async throws {
+        let valg = try egetDomene(nil), k = aapne(valg)
+        #expect(k.domene.isEmpty && delt.skrevet.isEmpty)
+        k.loggInn("finnes-ikke.eksempel.no")
+        try await vent { k.feil != nil }
+        #expect(delt.domene == nil, "En skrivefeil deles ikke")
+        k.lesDomene()
+        #expect(k.domene.isEmpty, "En skrivefeil blir heller ikke stående som kjent")
+        k.loggInn(tjener.vert)
+        try await vent { k.innlogget }
+        #expect(delt.domene == tjener.vert && delt.skrevet == [tjener.vert] && valg.string(forKey: Plassholder.delt) == tjener.vert)
+        #expect(await k.loggUt())
+        #expect(k.domene == tjener.vert && aapne(valg).domene == tjener.vert)
+    }
+
+    @Test("Et tomt felles lager får domenet appen har fra før")
+    func deltTomt() throws {
+        #expect(aapne(try egetDomene("eksempel.no")).domene == "eksempel.no" && delt.domene == "eksempel.no")
+        // Også når brukeren alt er logget inn. Innloggingen er urørt.
+        delt.domene = nil
+        let t = Tilgang(domene: "konto.eksempel.no", tjeneste: "https://huske.eksempel.no", token: "skm_x", brukerId: "1", navn: "Ola")
+        lager.tilgang = t
+        let k = aapne(try egetDomene(nil))
+        #expect(k.tilgang == t && k.innlogget && delt.domene == "konto.eksempel.no")
+    }
+
+    @Test("Et bytte i en annen app gjelder neste innlogging og logger ingen ut")
+    func deltByttet() async throws {
+        let k = aapne(try egetDomene(nil))
+        var byttet = 0
+        k.byttet = { _ in byttet += 1 }
+        k.loggInn(tjener.vert)
+        try await vent { k.innlogget }
+        let t = k.tilgang
+        delt.domene = "ny.eksempel.no"
+        k.lesDomene()
+        #expect(k.innlogget && k.tilgang == t && lager.tilgang == t && k.domene == tjener.vert && byttet == 1 && !k.utloept)
+        #expect(await k.loggUt())
+        #expect(k.domene == "ny.eksempel.no" && delt.domene == "ny.eksempel.no")
+    }
+
+    @Test("Domenet leses på nytt når appen vises igjen, men ikke under innlogging")
+    func deltLesesIgjen() async throws {
+        tjener.hent = [202]
+        let k = aapne(try egetDomene(nil))
+        delt.domene = "annen.eksempel.no"
+        k.lesDomene()
+        #expect(k.domene == "annen.eksempel.no")
+        k.loggInn(tjener.vert)
+        try await vent { k.tilstand == .venter(kode: "482913") }
+        delt.domene = "ny.eksempel.no"
+        k.lesDomene()
+        #expect(k.domene == tjener.vert && k.tilstand == .venter(kode: "482913"))
+        k.avbryt()
+        k.lesDomene()
+        #expect(k.domene == "ny.eksempel.no")
+    }
+
+    @Test("Et felles lager som ikke kan leses eller har en ugyldig verdi, overses og skrives ikke over", arguments: [
+        nil, "", "https://eksempel.no", "eksempel.no:8443", "192.168.1.20", "Eksempel.no", "ikke et domene"])
+    func deltFeiler(_ verdi: String?) throws {
+        delt.domene = verdi ?? "annen.eksempel.no"
+        delt.virker = verdi != nil
+        let k = aapne(try egetDomene("eksempel.no"))
+        #expect(k.domene == "eksempel.no" && k.feil == nil && delt.skrevet.isEmpty && delt.domene == verdi ?? "annen.eksempel.no")
+        #expect(aapne(try egetDomene(nil)).domene.isEmpty)
+    }
+
+    @Test("Port og IP-adresse blir i appen", arguments: ["192.168.1.20", "192.168.1.20:8443", "eksempel.no:8443"])
+    func deltPort(_ eget: String) throws {
+        #expect(aapne(try egetDomene(eget)).domene == eget && delt.domene == nil)
+        delt.domene = "annen.eksempel.no"
+        #expect(aapne(try egetDomene(eget)).domene == eget && delt.domene == "annen.eksempel.no")
+    }
+
+    @Test("Nøkkelringen virker, og uten felles gruppe er lageret ukjent i stedet for en feil")
     func nokkelring() {
         let d = Deltdomene()
         d.skriv("192.168.1.20")
-        let foer = d.les()
-        #expect(foer.map(Domene.erVanlig) ?? true)
-        print("DELT DOMENE", foer == nil ? "tomt" : "lest")
+        #expect(d.les() != .domene("192.168.1.20"))
+        print("DELT DOMENE", d.les())
     }
 
     @Test("Kan tilgangen ikke lagres, trekkes den tilbake")
@@ -427,6 +515,17 @@ struct KontoTester {
 
 /// De rene reglene, uten nett. Kan også kjøres på Linux.
 struct InnloggingsreglerTester {
+    @Test("Bare et domene uten port kan deles, og et ukjent lager er ikke tomt")
+    func felles() {
+        #expect(Domene.kanDeles("eksempel.no") && Domene.kanDeles("server.local") && !Domene.erVanlig("server.local"))
+        for d in ["192.168.1.20", "eksempel.no:8443", "https://eksempel.no", "Eksempel.no", "eksempel", "", "eksempel.no\n"] { #expect(!Domene.kanDeles(d), "\(d)") }
+        #expect(Domene.Delt.les("eksempel.no") == .domene("eksempel.no") && Domene.Delt.les(nil) == .ugyldig && Domene.Delt.les("x") == .ugyldig)
+        #expect(Domene.velg(eget: "a.no", delt: .tomt) == ("a.no", "a.no") && Domene.velg(eget: nil, delt: .tomt) == ("", nil))
+        #expect(Domene.velg(eget: "a.no", delt: .domene("b.no")) == ("b.no", nil) && Domene.velg(eget: "a.no:1", delt: .domene("b.no")) == ("a.no:1", nil))
+        for d in [Domene.Delt.ukjent, .ugyldig] { #expect(Domene.velg(eget: "a.no", delt: d) == ("a.no", nil) && Domene.velg(eget: nil, delt: d) == ("", nil)) }
+        #expect(Domene.velg(eget: "192.168.1.20", delt: .tomt) == ("192.168.1.20", nil))
+    }
+
     @Test("Statuskoden avgjør om domenet er Skjold OS, Skjold Cloud eller en feil")
     func start() {
         #expect(Paring.start(200, gyldig: true) == .skjoldOS)

@@ -34,6 +34,7 @@ struct SnartApp: App {
             switch ny {
             case .active:
                 nav.idag = .idag
+                Konto.delt.lesDomene()
                 handlinger.hentFraWidget()
                 handlinger.synk?.snart(.zero)
                 GlimtAIKonto.delt.oppdater()

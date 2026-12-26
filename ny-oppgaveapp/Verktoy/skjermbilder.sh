@@ -22,6 +22,7 @@ klar "$stor"; echo "$(date +%T) klar"
 for s in idag planlagt lister sok liste mappe kolonner smart oppgave ny nyliste nysmart innstillinger innlogging glimt utseende varsler sveip widgeter hjelp om intro; do ta "$stor" "$s-lys" -skjerm $s -tema lys; done
 ta "$stor" tolket-lys -skjerm nytekst -tema lys -tekst "Middag hos mormor søndag kl. 18"
 ta "$stor" konflikt-lys -skjerm nytekst -tema lys -tekst "Møte i dag og i morgen"
+ta "$stor" kjentdomene-lys -skjerm innlogging -domene eksempel.no -tema lys
 ta "$stor" konto-lys -skjerm konto -konto -tema lys
 ta "$stor" innlogget-lys -skjerm innstillinger -konto -glimt-test -tema lys
 echo "$(date +%T) stor ferdig"; xcrun simctl shutdown "$stor"; klar "$liten"

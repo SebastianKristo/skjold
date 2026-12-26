@@ -6,9 +6,11 @@ import UniformTypeIdentifiers
 struct InnloggingSkjerm: View {
     @Environment(\.dismiss) private var lukk
     private let konto = Konto.delt
-    @State private var domene = ""
+    @State private var domene = Konto.delt.domene
     /// Domenet er kjent fra før, her eller i en annen Skjold-app. Da vises det uten felt.
-    @State private var kjent = false
+    @State private var kjent = !Konto.delt.domene.isEmpty
+    /// Brukeren skriver selv. Da endres ikke feltet av seg selv.
+    @State private var bytter = false
     @State private var kopiert = false
     @FocusState private var skriver: Bool
 
@@ -54,10 +56,11 @@ struct InnloggingSkjerm: View {
         .toolbar(.hidden, for: .navigationBar)
         .onAppear {
             konto.lesDomene()
-            domene = konto.domene
-            kjent = !domene.isEmpty
+            hentDomene()
             konto.tomFeil()
         }
+        // Domenet kan være byttet i en annen Skjold-app mens denne lå i bakgrunnen.
+        .onChange(of: konto.domene) { hentDomene() }
         .onDisappear { konto.avbryt() }
         .onChange(of: konto.tilstand) { _, ny in
             kopiert = false
@@ -91,7 +94,7 @@ struct InnloggingSkjerm: View {
         if kjent {
             HStack(spacing: 12) {
                 Text(domene).font(.snart(18)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).accessibilityIdentifier("kjentdomene")
-                Button("Bytt") { kjent = false; skriver = true }.font(.snart(16, .halvfet)).foregroundStyle(Farge.tone)
+                Button("Bytt") { bytter = true; kjent = false; skriver = true }.font(.snart(16, .halvfet)).foregroundStyle(Farge.tone)
                     .frame(minWidth: 44, minHeight: 44).contentShape(.rect).disabled(arbeider)
                     .accessibilityLabel("Bytt domene").accessibilityIdentifier("byttdomene")
             }
@@ -136,6 +139,12 @@ struct InnloggingSkjerm: View {
             if let f = konto.feil?.errorDescription { Text(f).font(.snart(15)).foregroundStyle(Farge.fare) }
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading).background(Farge.kort, in: .rect(cornerRadius: 24))
+    }
+
+    private func hentDomene() {
+        guard !arbeider, !bytter, kjent || domene.isEmpty else { return }
+        domene = konto.domene
+        kjent = !domene.isEmpty
     }
 
     private func start() {

@@ -116,7 +116,7 @@ final class Konto {
         self.vindu = vindu
         self.valg = valg
         self.pause = pause
-        domene = valg.string(forKey: Self.domenenokkel).flatMap(Domene.tolk) ?? ""
+        domene = ""
         if let id = valg.string(forKey: Self.klientnokkel) {
             klient = id
         } else {
@@ -131,19 +131,26 @@ final class Konto {
             tilgang = t
             tilstand = .innlogget
         }
+        // Domenet er kjent før første side tegnes, så feltet aldri blinker.
+        lesDomene()
         #if DEBUG
-        if Demo.aktiv { domene = "" }
+        if Demo.aktiv { domene = Demo.domene ?? "" }
         if Demo.innlogget { tilgang = Demo.tilgang; tilstand = .innlogget; domene = "eksempel.no" }
         #endif
     }
 
     var innlogget: Bool { tilgang != nil }
 
-    /// Leser domenet på nytt før det vises. Det felles domenet går foran, for det kan være byttet i en annen Skjold-app.
-    /// En utløpt innlogging hører til domenet den kom fra.
+    /// Leser domenet ved oppstart, når appen kommer tilbake på skjermen, og etter utlogging, men aldri mens en innlogging pågår.
+    /// Det felles domenet kan være byttet i en annen Skjold-app. Det gjelder neste innlogging og logger aldri noen ut.
     func lesDomene() {
         guard aktiv, jobb == nil else { return }
-        if let t = tilgang { domene = t.domene } else if let d = delt.les() { domene = d }
+        let eget = tilgang?.domene ?? valg.string(forKey: Self.domenenokkel).flatMap(Domene.tolk)
+        let v = Domene.velg(eget: eget, delt: delt.les())
+        if let d = v.del { delt.skriv(d) }
+        // En utløpt innlogging hører til domenet den kom fra.
+        let ny = tilgang?.domene ?? v.domene
+        if domene != ny { domene = ny }
     }
 
     /// Lagrer domenet når det har vist seg å tilhøre Skjold. En skrivefeil havner aldri i de andre appene.
@@ -273,6 +280,7 @@ final class Konto {
         tilgang = nil
         tilstand = .gjest
         utloept = false
+        lesDomene()
         byttet(nil)
         if !slettet { feil = .lagring }
         #if DEBUG

@@ -16,6 +16,8 @@ enum Demo {
     static var skjerm: String? { aktiv ? verdi("-skjerm") : nil }
     /// Tekst som skrives i en ny oppgave når arket åpnes.
     static var nytekst: String? { aktiv ? verdi("-tekst") : nil }
+    /// Domenet slik en annen Skjold-app ville ha lagret det.
+    static var domene: String? { aktiv ? verdi("-domene") : nil }
     static let innlogget = aktiv && ProcessInfo.processInfo.arguments.contains("-konto")
     static let glimtAv = !ProcessInfo.processInfo.arguments.contains("-glimt-test") || ProcessInfo.processInfo.arguments.contains("-glimt-av")
     static let tilgang = Tilgang(domene: "eksempel.no", tjeneste: "https://huske.eksempel.no", token: "", brukerId: "demo", navn: "Demokonto")
