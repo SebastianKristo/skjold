@@ -10,7 +10,8 @@ derfra. Torget oppdaterer også seg selv. Vår egen kode (MIT).
 | Appnavn | Skjold Torget |
 | Pakke | `no.kristo.skjold.butikk` |
 | Last ned | [SkjoldButikk.apk](https://github.com/SebastianKristo/skjold/releases/download/butikk-latest/SkjoldButikk.apk) (se [docs/android.md](../docs/android.md) for hvordan du installerer en APK) |
-| Katalogen | [katalog.json](https://github.com/SebastianKristo/skjold/releases/download/butikk-latest/katalog.json) i samme utgivelse |
+| Katalogen | [katalog.json](https://github.com/SebastianKristo/skjold-os-apper/releases/download/torget/katalog.json) i `skjold-os-apper` |
+| Katalogen i `skjold` | [katalog.json](https://github.com/SebastianKristo/skjold/releases/download/butikk-latest/katalog.json) slås sammen med den over |
 
 Mappen, pakkenavnet og utgivelsen heter `butikk`; navnet brukerne ser er **Skjold Torget**.
 
@@ -29,6 +30,21 @@ Mappen, pakkenavnet og utgivelsen heter `butikk`; navnet brukerne ser er **Skjol
   Uten automatikk sjekker Torget én gang i døgnet og varsler om nye versjoner.
 - Tilpasser seg skjermen: én kolonne på telefonen, to eller tre på nettbrett og utbrettede sammenleggbare.
 - TV-appene (Skjold Media for TV) vises bare på Android TV.
+
+## Hvor katalogen og appene ligger
+
+Torget henter to kataloger samtidig, fra `skjold-os-apper` og fra `butikk-latest` i `skjold`, og slår dem sammen app
+for app (`android/kjerne/.../Katalogkilde.kt`):
+
+- Høyest versjonskode vinner. Er de like, brukes `skjold-os-apper`. En app som bare finnes i én av dem, tas med.
+- En oppføring velges alltid hel. Har de to ulikt pakkenavn eller sertifikat for samme app, brukes den fra `skjold`.
+- Svarer bare én, brukes den. Når den ene har svart, venter Torget høyst 8 sekunder på den andre. Feilen vises bare når
+  begge svikter.
+
+Slik stopper ikke oppdateringene om én katalog er nede, gammel eller ufullstendig.
+
+APK-ene kan ligge i begge repoene og kontrolleres likt. Tidligere bygg (`torget-arkiv-ÅÅÅÅ-MM`) og skjermbildene ligger
+i `skjold`. Katalogskriptet i `katalog/` lager katalogen i `skjold`.
 
 ## Appsider og tidligere bygg
 
@@ -103,7 +119,7 @@ fra og tilbyr å åpne Skjold OS i nettleseren eller fortsette uten konto.
    (den nyeste `app-v…`).
 3. `katalog.json` og ikonene (`ikon-*.png`) legges i `butikk-latest`. `.github/workflows/butikk-android.yml` legger
    `SkjoldButikk.apk` i den samme utgivelsen.
-4. Appen henter `katalog.json` og sammenligner med det som er installert.
+4. Appen henter begge katalogene og sammenligner med det som er installert.
 
 ### Ny app i Torget
 

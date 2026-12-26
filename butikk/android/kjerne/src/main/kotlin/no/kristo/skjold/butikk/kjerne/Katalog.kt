@@ -4,8 +4,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * Katalogen: katalog.json i utgivelsen «butikk-latest», laget av butikk/katalog/lag-katalog.mjs
- * (arbeidsflyten .github/workflows/butikk-katalog.yml).
+ * Katalogen (katalog.json). Hvor den hentes står i [Katalogkilde]. Den i skjold lages av
+ * butikk/katalog/lag-katalog.mjs (arbeidsflyten .github/workflows/butikk-katalog.yml), og begge har samme format.
  */
 @Serializable
 data class Katalog(
@@ -14,7 +14,6 @@ data class Katalog(
     val apper: List<KatalogApp> = emptyList(),
 ) {
     companion object {
-        const val ADRESSE = "https://github.com/SebastianKristo/skjold/releases/download/butikk-latest/katalog.json"
         private val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
 
         /** null hvis teksten ikke er en katalog. */
@@ -71,6 +70,7 @@ data class Bygg(
     val endringer: String = "",
 )
 
+/** Tidligere bygg. De ligger i arkivet i skjold, også når appen selv hentes fra skjold-os-apper. */
 fun KatalogApp.tidligere(): List<KatalogApp> = historikk
     .filter {
         it.versjonskode in 1 until versjonskode && it.sertifikat == sertifikat &&
