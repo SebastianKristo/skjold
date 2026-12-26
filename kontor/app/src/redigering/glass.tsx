@@ -15,10 +15,10 @@ import type { IkonId } from '../logikk/redigering';
 // Android: en hevet Material-flate med skygge.
 
 /** Flaten under en gruppe knapper, en meny, et ark eller en beskjed. `farge` toner glasset (bare hovedhandlingen). */
-export function Glass({ children, style, interaktiv, rund, farge }: { children: ReactNode; style?: StyleProp<ViewStyle>; interaktiv?: boolean; rund?: number; farge?: string }) {
+export function Glass({ children, style, interaktiv, rund, farge, tett }: { children: ReactNode; style?: StyleProp<ViewStyle>; interaktiv?: boolean; rund?: number; farge?: string; tett?: boolean }) {
   const glass = useGlass();
   const r = rund ?? 22;
-  if (glass) {
+  if (glass && !tett) {
     return (
       <GlassView glassEffectStyle="regular" isInteractive={interaktiv} tintColor={farge} colorScheme={currentScheme()} style={[{ borderRadius: r, overflow: 'hidden' }, style]}>
         {children}

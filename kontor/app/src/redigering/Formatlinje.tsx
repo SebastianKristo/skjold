@@ -1,11 +1,11 @@
-import { ScrollView } from 'react-native';
+import { Platform, ScrollView } from 'react-native';
 import { erPå, gjeldendeSteg, type FormatKnapp, type Tilstander } from '../logikk/redigering';
 import { Glass, KapselKnapp } from './glass';
 
 export const FORMATLINJE_HØYDE = 48;
 
 /**
- * Formatlinja som flyter rett over tastaturet mens du skriver: én glasskapsel med knappene til programmet
+ * Formatlinja som flyter rett over tastaturet mens du skriver: én kapsel med knappene til programmet
  * (Dokument: ¶, fet, kursiv, understreket, justering, liste, sett inn). Ruller sidelengs hvis skjermen er smal.
  */
 export function Formatlinje({ knapper, tilstander, sist, onKnapp, maksBredde }: {
@@ -17,8 +17,9 @@ export function Formatlinje({ knapper, tilstander, sist, onKnapp, maksBredde }: 
   maksBredde: number;
 }) {
   return (
-    <Glass interaktiv style={{ height: FORMATLINJE_HØYDE, maxWidth: maksBredde, alignSelf: 'center' }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={{ alignItems: 'center', paddingHorizontal: 2, height: FORMATLINJE_HØYDE }}>
+    // Papiret er hvitt også i mørkt tema. Gjennomsiktig iOS-glass gir da lyse ikoner på hvitt.
+    <Glass tett={Platform.OS === 'ios'} interaktiv rund={24} style={{ height: FORMATLINJE_HØYDE, maxWidth: maksBredde, alignSelf: 'center' }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={{ alignItems: 'center', paddingHorizontal: 2, flexGrow: 1 }}>
         {knapper.map((k) => {
           const steg = k.syklus ? k.syklus.steg[gjeldendeSteg(k.syklus, tilstander, sist[k.id] ?? 0)] : undefined;
           return (

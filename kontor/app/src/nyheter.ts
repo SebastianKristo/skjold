@@ -11,6 +11,12 @@ import { lagNyhetslager, type Nyhet } from '../../../drive/app/src/core/nyheter'
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'kontor-en-linje-019',
+    tittel: 'Bare én verktøylinje',
+    tekst: 'Fil, Del og flere valg står nå ved filnavnet, og Format og Sett inn har fått navn. Knappene over tastaturet har fått en tett bakgrunn, så de synes på hvitt papir. Menyene fra redigeringsmotoren vises ikke lenger oppå appens egne når Skjold Kontor på serveren er oppdatert.',
+    plattformer: ['ios'],
+  },
+  {
     id: 'kontor-verktoy-018',
     tittel: 'Lettere å finne verktøyene',
     tekst: 'Skrift og avsnitt har fått hver sin fane, du kan søke i skriftene, og en tabell velger du ved å markere rader og kolonner. Knappene er større. På iPad og på tvers står filnavnet og verktøyene på samme rad, så dokumentet får mer plass.',

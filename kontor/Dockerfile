@@ -76,11 +76,13 @@ ADD --checksum=sha256:09746787287a289323b0ec3cff4d1a4a801331b82b7207c1e186f5d266
 ADD --checksum=sha256:5f94c3fd3a23131a417ab5a0c8452de57e70c3cfb9f604d88241f7065ebf9fd9 ${GF}/sourceserif4/OFL.txt /fonter/lisenser/OFL-sourceserif4.txt
 COPY --from=motor /opt/collaboraoffice/share/fonts/truetype/fc_local.conf /motor/fc_local.conf
 COPY motor/ /skjold-motor/
-COPY --from=motor ${DIST}/branding.css ${DIST}/branding-desktop.css ${DIST}/branding-tablet.css ${DIST}/branding-mobile.css /motor/
+COPY --from=motor ${DIST}/branding.css ${DIST}/branding-desktop.css ${DIST}/branding-tablet.css ${DIST}/branding-mobile.css ${DIST}/cool.html /motor/
 COPY tema/ /tema/
 # Motorens regler først, Skjold-temaet etterpå (vinner). Temaet ligger i roten og i skjold/ (theme=skjold, som Drive
 # sender). I skjold/ peker motorens egne bilder (images/…) én mappe opp. branding.js er Skjolds egne ikoner (ikoner.js),
 # verktøylinja (linje.js) og rammen (branding.js) i én fil, siden motoren bare laster én.
+# Motoren ber nettleseren beholde filene i 128 dager, og adressen følger bare motorens versjon. Derfor får temaet et
+# avtrykk av innholdet i adressen (?v=…). Uten det kan en telefon vise det gamle temaet lenge etter en oppdatering.
 RUN set -e; mkdir -p /ut/skjold; \
     for f in branding branding-desktop branding-tablet branding-mobile; do \
       cat /motor/$f.css > /ut/$f.css; \
@@ -89,6 +91,10 @@ RUN set -e; mkdir -p /ut/skjold; \
     done; \
     cat /tema/ikoner.js /tema/linje.js /tema/branding.js > /ut/branding.js; cp /ut/branding.js /ut/skjold/branding.js; \
     for d in /ut /ut/skjold; do cp -r /tema/fonter /tema/bilder $d/; done; \
+    v=$(cat /ut/branding.css /ut/branding.js | sha256sum | cut -c1-12); r='%SERVICE_ROOT%/browser/%VERSION%/skjold/branding'; \
+    sed -e "s#<!--%BRANDING_CSS%-->#<link rel=\"stylesheet\" href=\"$r.css?v=$v\">#" \
+        -e "s#<!--%BRANDING_JS%-->#<script src=\"$r.js?v=$v\"></script>#" /motor/cool.html > /ut/cool.html; \
+    test "$(grep -c "skjold/branding.*?v=$v" /ut/cool.html)" = 2; \
     mkdir -p /data; \
     sed '/<\/fontconfig>/d' /motor/fc_local.conf > /fc_local.conf; \
     cat /skjold-motor/fonter.conf >> /fc_local.conf; \
