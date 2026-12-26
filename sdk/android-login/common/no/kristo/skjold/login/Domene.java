@@ -38,13 +38,17 @@ public final class Domene extends ContentProvider {
         c.getSharedPreferences(PREF,0).edit().putString("domene",d).putLong("tid",tid).apply();
     }
     private static Bundle spor(Context c,String pkg) {
+        ContentProviderClient klient = null;
         try {
             PackageManager pm = c.getPackageManager();
             ProviderInfo info = pm.resolveContentProvider(pkg+SUFFIX,0);
             if (info == null || !pkg.equals(info.packageName) ||
                 pm.checkSignatures(c.getPackageName(),pkg) != PackageManager.SIGNATURE_MATCH) return null;
-            return c.getContentResolver().call(Uri.parse("content://"+pkg+SUFFIX),"les",null,null);
-        } catch (RuntimeException utilgjengelig) { return null; /* Appen kan være stoppet. */ }
+            // Løs kobling: med en vanlig stopper Android også denne appen hvis den andre stoppes mens den svarer.
+            klient = c.getContentResolver().acquireUnstableContentProviderClient(Uri.parse("content://"+pkg+SUFFIX));
+            return klient == null ? null : klient.call("les",null,null);
+        } catch (RemoteException | RuntimeException utilgjengelig) { return null; /* Appen kan være stoppet. */
+        } finally { if (klient != null) klient.close(); }
     }
     /** Spør alle appene samtidig. De som ikke har svart innen fristen, hoppes over. */
     public static String hent(Context c) {
@@ -66,11 +70,15 @@ public final class Domene extends ContentProvider {
         } catch (InterruptedException avbrutt) { Thread.currentThread().interrupt();
         } catch (ExecutionException feil) { /* Bruk det som er kjent. */
         } finally { arbeidere.shutdownNow(); }
-        Bundle naa = lokal(c); // Brukeren kan ha skrevet et domene mens appene ble spurt.
-        if (naa.getLong("tid") > b.getLong("tid")) b = naa;
-        String d=b.getString("domene","");
+        return behold(c,b);
+    }
+    /** Brukeren kan ha skrevet et domene mens appene ble spurt. Da går det foran, og ingenting overskrives. */
+    private static synchronized String behold(Context c,Bundle funnet) {
+        Bundle b = lokal(c);
+        boolean ny = funnet.getLong("tid") > b.getLong("tid");
+        String d = (ny ? funnet : b).getString("domene","");
         if (!gyldig(d)) return "";
-        if (b != naa) lagre(c,d,b.getLong("tid"));
+        if (ny) lagre(c,d,funnet.getLong("tid"));
         return d;
     }
     /** Lagrer domenet fra appens egen side, uten dialog. Gir false når verdien ikke kan deles (ugyldig, IP-adresse eller port). */
