@@ -12,6 +12,7 @@ import { Modal } from '../components/Modal';
 import { SubtitleSearchPanel, SubtitleUploadForm } from '../components/SubtitleTools';
 import { clamp, episodeCode, formatClock, subtitleLabel } from '../utils/format';
 import { episodeName } from '../utils/episodeTitle';
+import { Linger } from '../components/Linger';
 import { errorMessage, useInterval, usePresence } from '../utils/hooks';
 import { airplaySupported, castControls, castItem, castTime, chromecastSupported, endCastSession, isCasting, useCast } from './cast';
 import { rememberedVersion } from '../utils/versions';
@@ -1557,31 +1558,38 @@ function Player({ session }: { session: PlayerSession }) {
       )}
 
       {/* Skjules mens en meny eller et panel er åpent – ellers la knappen seg over menyen (1.12.2026) */}
-      {!mini && !panel && skipSeg && canSkip && !scrubbing && !finished && (skipMode === 'ask' || follower || skippedRef.current.has(skipSeg.id)) && (
-        <button className={`skip-pill glass ${skipSeg.type === 'commercial' ? 'skip-pill--ad' : ''}`} onClick={skipSegment} autoFocus>
-          Hopp over {SKIP_WORD[skipSeg.type]}
-          <Icon name="skip" size={16} />
-        </button>
-      )}
+      <Linger show={Boolean(!mini && !panel && skipSeg && canSkip && !scrubbing && !finished && (skipMode === 'ask' || follower || skippedRef.current.has(skipSeg.id)))}>
+        {!mini && !panel && skipSeg && canSkip && !scrubbing && !finished && (skipMode === 'ask' || follower || skippedRef.current.has(skipSeg.id)) && (
+          <button className={`skip-pill glass ${skipSeg.type === 'commercial' ? 'skip-pill--ad' : ''}`} onClick={skipSegment} autoFocus>
+            Hopp over {SKIP_WORD[skipSeg.type]}
+            <Icon name="skip" size={16} />
+          </button>
+        )}
+      </Linger>
 
-      {!mini && !panel && creditsPill && !scrubbing && (
-        <button className="skip-pill glass" onClick={skipCredits} autoFocus>
-          Hopp over rulletekst
-          <Icon name="skip" size={16} />
-        </button>
-      )}
+      <Linger show={Boolean(!mini && !panel && creditsPill && !scrubbing)}>
+        {!mini && !panel && creditsPill && !scrubbing && (
+          <button className="skip-pill glass" onClick={skipCredits} autoFocus>
+            Hopp over rulletekst
+            <Icon name="skip" size={16} />
+          </button>
+        )}
+      </Linger>
 
-      {!mini && !panel && showNext && next && (
-        <NextEpisodeCard
-          episode={next}
-          mode={nextMode ?? 'off'}
-          countdown={countdown}
-          total={NEXT_COUNTDOWN}
-          onPlay={playNextNow}
-          onDismiss={() => setNextDismissed(true)}
-        />
-      )}
+      <Linger show={Boolean(!mini && !panel && showNext && next)}>
+        {!mini && !panel && showNext && next && (
+          <NextEpisodeCard
+            episode={next}
+            mode={nextMode ?? 'off'}
+            countdown={countdown}
+            total={NEXT_COUNTDOWN}
+            onPlay={playNextNow}
+            onDismiss={() => setNextDismissed(true)}
+          />
+        )}
+      </Linger>
 
+      <Linger show={Boolean(undo || notice)}>
       {undo ? (
         <div className="player__notice player__notice--undo glass" role="status">
           <span>{undo.text}</span>
@@ -1599,40 +1607,43 @@ function Player({ session }: { session: PlayerSession }) {
           </div>
         )
       )}
+      </Linger>
 
-      {finished && !mini && (
-        <div className="still still--end" role="dialog" aria-modal="true" aria-labelledby="end-title">
-          <div className="still__card">
-            <div className="still__label">Ferdig</div>
-            <h2 id="end-title" className="still__title">
-              {title}
-            </h2>
-            {episodeLine && <p className="still__text">{episodeLine}</p>}
-            <div className="still__actions">
-              <button className="btn btn--play" onClick={watchAgain} autoFocus>
-                <Icon name="play" size={16} />
-                <span>Se igjen</span>
-              </button>
-              <button className="btn btn--glass" onClick={stopPlayback}>
-                Lukk
-              </button>
+      <Linger show={Boolean(finished && !mini)}>
+        {finished && !mini && (
+          <div className="still still--end" role="dialog" aria-modal="true" aria-labelledby="end-title">
+            <div className="still__card">
+              <div className="still__label">Ferdig</div>
+              <h2 id="end-title" className="still__title">
+                {title}
+              </h2>
+              {episodeLine && <p className="still__text">{episodeLine}</p>}
+              <div className="still__actions">
+                <button className="btn btn--play" onClick={watchAgain} autoFocus>
+                  <Icon name="play" size={16} />
+                  <span>Se igjen</span>
+                </button>
+                <button className="btn btn--glass" onClick={stopPlayback}>
+                  Lukk
+                </button>
+              </div>
+              {moreLikeThis.length > 0 && (
+                <>
+                  <div className="still__label still__label--more">Mer som dette</div>
+                  <div className="still__row">
+                    {moreLikeThis.map((x) => (
+                      <button key={x.id} className="still__poster" onClick={() => openDetail(x.id)} title={x.title}>
+                        <Img src={x.posterUrl} title={x.title} width={240} />
+                        <span>{x.title}</span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
             </div>
-            {moreLikeThis.length > 0 && (
-              <>
-                <div className="still__label still__label--more">Mer som dette</div>
-                <div className="still__row">
-                  {moreLikeThis.map((x) => (
-                    <button key={x.id} className="still__poster" onClick={() => openDetail(x.id)} title={x.title}>
-                      <Img src={x.posterUrl} title={x.title} width={240} />
-                      <span>{x.title}</span>
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
           </div>
-        </div>
-      )}
+        )}
+      </Linger>
 
       {/* Skjold Web › Spiller: subtitle size / background */}
       <style>{`.player__video::cue{font-size:calc(clamp(18px,2.6vw,42px) * ${SUB_SIZE[webPrefs.subtitleSize]});background:${SUB_BG[webPrefs.subtitleBackground].bg};text-shadow:${SUB_BG[webPrefs.subtitleBackground].shadow}}`}</style>

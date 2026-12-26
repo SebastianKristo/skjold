@@ -146,19 +146,17 @@ export function usePop<T extends HTMLElement>(value: unknown) {
  * `exitMs` må passe med ut-animasjonen i CSS. Med «reduser bevegelse» forsvinner det med en gang.
  */
 export function usePresence(open: boolean, exitMs = 150): { shown: boolean; leaving: boolean } {
-  const [lingering, setLingering] = useState(false);
-  const wasOpen = useRef(open);
+  const [state, setState] = useState({ open, lingering: false });
+  let lingering = state.lingering;
+  // Avgjøres mens komponenten tegnes, så innholdet aldri er borte ett bilde mellom «åpen» og «på vei ut».
+  if (state.open !== open) {
+    lingering = !open && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setState({ open, lingering });
+  }
   useEffect(() => {
-    const closed = wasOpen.current && !open;
-    wasOpen.current = open;
-    if (open) {
-      setLingering(false);
-      return;
-    }
-    if (!closed || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    setLingering(true);
-    const t = window.setTimeout(() => setLingering(false), exitMs);
+    if (!lingering) return;
+    const t = window.setTimeout(() => setState((s) => (s.lingering ? { ...s, lingering: false } : s)), exitMs);
     return () => window.clearTimeout(t);
-  }, [open, exitMs]);
+  }, [lingering, exitMs]);
   return { shown: open || lingering, leaving: !open && lingering };
 }

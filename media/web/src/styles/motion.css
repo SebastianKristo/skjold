@@ -355,3 +355,30 @@
   animation: m-panel-down var(--dur-2-out) var(--ease-in) forwards;
   pointer-events: none;
 }
+
+/* Spilleren: «hopp over», «neste episode», varsler og sluttskjermen toner ut (Linger.tsx, 150 ms). */
+.linger {
+  display: contents;
+}
+.linger.is-leaving > * {
+  animation: m-fade-out var(--dur-2-out) var(--ease-in) forwards;
+  pointer-events: none;
+}
+
+/* Innstillingene: skuffer og ark går ut når brukeren lukker dem (Overlay i pages/settings/ui.tsx, 150 ms). */
+.a-scrim.is-closing {
+  animation: m-fade-out var(--dur-2-out) var(--ease-in) forwards;
+  pointer-events: none;
+}
+@keyframes m-drawer-out {
+  to {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+}
+.a-scrim.is-closing .a-drawer {
+  animation: m-drawer-out var(--dur-2-out) var(--ease-in) forwards;
+}
+.a-scrim.is-closing .a-sheet {
+  animation: m-pop-out var(--dur-2-out) var(--ease-in) forwards;
+}
