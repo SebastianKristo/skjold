@@ -3,6 +3,7 @@ package no.kristo.skjold.torden.data
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -52,33 +53,67 @@ object Innloggingslag {
 
     private const val LAGER = "skjold-installasjon"
     private const val NOKKEL = "domene"
-    /** Lageret den delte innloggingsmodulen (no.kristo.skjold.login.Domene) deler med de andre Skjold-appene. */
-    private const val DELT_LAGER = "skjold-domene"
-    private val delbart = Regex("([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}")
+    private val lagring = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** Den siste lesingen av det delte lageret. En lagring venter på den, så et eldre svar aldri skriver over det nye. */
+    @Volatile private var oppslag: Deferred<String?>? = null
+
+    /** Sant mens brukeren er midt i en innlogging. Da leses ikke det delte lageret på nytt. */
+    val opptatt: Boolean get() = venterPaGodkjenning || SkjoldInnlogging.pagar
+
+    private fun lager(kontekst: Context) = kontekst.getSharedPreferences(LAGER, Context.MODE_PRIVATE)
+
+    /** Skjold-domenet appen har selv, slik brukeren skrev det, eller tomt. Leser også adressen fra en eldre versjon. */
+    fun domene(kontekst: Context): String {
+        lager(kontekst).getString(NOKKEL, null)?.takeIf { it.isNotEmpty() }?.let { return it }
+        val gammel = kontekst.getSharedPreferences("torden-velkomst", Context.MODE_PRIVATE).getString("skjold-os-adresse", "").orEmpty()
+        val ryddet = InnloggingKontrakt.skjoldDomene(gammel) ?: return ""
+        lager(kontekst).edit().putString(NOKKEL, ryddet).apply()
+        return ryddet
+    }
 
     /**
-     * Skjold-domenet slik brukeren skrev det, eller tomt. Mangler det, leses først adressen fra en eldre versjon av
-     * appen, så domenet de andre Skjold-appene på enheten deler. Da slipper brukeren domenefeltet.
+     * Leser domenet de andre Skjold-appene på enheten deler, og gir domenet appen skal bruke. Er det delte lageret
+     * tomt, legges appens domene der. Venter høyst to sekunder. En økt som er i gang, berøres aldri: den er knyttet
+     * til domenet den ble paret mot (Konto.studioDomene).
      */
-    fun domene(kontekst: Context): String {
-        val p = kontekst.getSharedPreferences(LAGER, Context.MODE_PRIVATE)
-        p.getString(NOKKEL, null)?.takeIf { it.isNotEmpty() }?.let { return it }
-        val gammel = kontekst.getSharedPreferences("torden-velkomst", Context.MODE_PRIVATE).getString("skjold-os-adresse", "").orEmpty()
-        val funnet = gammel.ifEmpty { try { Domene.hent(kontekst) } catch (_: RuntimeException) { "" } }
-        val ryddet = InnloggingKontrakt.skjoldDomene(funnet) ?: return ""
-        p.edit().putString(NOKKEL, ryddet).apply()
-        return ryddet
+    suspend fun oppdaterDomene(kontekst: Context): String {
+        val app = kontekst.applicationContext
+        val start = domene(app)
+        val les = DeltDomene.les(lagring) { Domene.hent(app) }
+        oppslag = les
+        val delt = DeltDomene.vent(les)
+        // Skrev brukeren et nytt domene mens vi ventet, gjelder det.
+        val eget = domene(app)
+        if (eget != start) return eget
+        val valg = DeltDomene.velg(eget, delt)
+        if (valg.domene != eget) lager(app).edit().putString(NOKKEL, valg.domene).apply()
+        if (valg.del) del(app, valg.domene, fraFor = true)
+        return valg.domene
+    }
+
+    /** Ved oppstart når brukeren alt er inne: et domene fra en eldre versjon legges i det delte lageret. */
+    fun oppdaterDomeneIBakgrunnen(kontekst: Context) {
+        if (!opptatt) scope.launch { oppdaterDomene(kontekst) }
+    }
+
+    /** Legger domenet i det delte lageret. En feil vises ikke: da spør de andre appene som vanlig. */
+    private fun del(app: Context, domene: String, fraFor: Boolean) {
+        val venter = oppslag
+        lagring.launch {
+            venter?.join()
+            if (domene(app) == domene) DeltDomene.skriv(object : DeltDomene.Lager {
+                override fun lagre(domene: String) { Domene.lagreDomene(app, domene) }
+                override fun leggInn(domene: String) { Domene.leggInnDomene(app, domene) }
+            }, domene, fraFor)
+        }
     }
 
     /** Lagrer Skjold-domenet, også i det delte lageret så de andre Skjold-appene kjenner det. Null når det er ugyldig. */
     fun settDomene(kontekst: Context, inn: String): String? {
         val ryddet = InnloggingKontrakt.skjoldDomene(inn) ?: return null
-        kontekst.getSharedPreferences(LAGER, Context.MODE_PRIVATE).edit().putString(NOKKEL, ryddet).apply()
-        // Det delte lageret tar bare rene domenenavn. En IP-adresse eller en port blir i appen.
-        if (delbart.matches(ryddet)) {
-            kontekst.getSharedPreferences(DELT_LAGER, Context.MODE_PRIVATE).edit()
-                .putString("domene", ryddet).putLong("tid", System.currentTimeMillis()).apply()
-        }
+        val app = kontekst.applicationContext
+        lager(app).edit().putString(NOKKEL, ryddet).apply()
+        del(app, ryddet, fraFor = false)
         return ryddet
     }
 

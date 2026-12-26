@@ -46,6 +46,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -140,15 +142,35 @@ fun Oppkobling() {
     val kontekst = LocalContext.current
     // Rekkefølgen i kontrakten: uten domene kommer velkomsten og domenefeltet. Med domene kommer innloggingsvalgene.
     // En kjent server går rett til «Velkommen tilbake» eller «Opprett konto».
-    var harDomene by remember { mutableStateOf(Innloggingslag.domene(kontekst).isNotEmpty()) }
-    var side by rememberSaveable { mutableStateOf(if (Torden.tilstand == Tilstand.SERVER && !harDomene) "velkomst" else "valg") }
-    when (side) {
+    // Domenet deles mellom Skjold-appene på enheten, og leses før første side tegnes (null til svaret er her).
+    val kjentServer = Torden.tilstand != Tilstand.SERVER
+    val scope = rememberCoroutineScope()
+    var domene by remember { mutableStateOf(if (kjentServer) Innloggingslag.domene(kontekst) else null) }
+    var side by rememberSaveable { mutableStateOf(if (kjentServer) "valg" else null) }
+    val harDomene = !domene.isNullOrEmpty()
+    fun bruk(d: String) {
+        val nytt = d.isNotEmpty() && domene.isNullOrEmpty()
+        domene = d
+        side = when {
+            side == null -> if (d.isEmpty()) "velkomst" else "valg"
+            // Domenet ble skrevet i en annen Skjold-app i mellomtiden: ikke spør om det her.
+            nytt && (side == "velkomst" || side == "domene") -> "valg"
+            else -> side
+        }
+    }
+    // Kjører også første gang. Under en innlogging røres ikke domenet.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (Innloggingslag.opptatt) { if (domene == null) bruk(Innloggingslag.domene(kontekst)) }
+        else scope.launch { bruk(Innloggingslag.oppdaterDomene(kontekst)) }
+    }
+    when (if (domene == null) null else side) {
+        null -> Box(Modifier.fillMaxSize().background(studioFarger().ark))
         "domene", "par" -> {
             BackHandler { side = if (harDomene) "valg" else "velkomst" }
             androidx.compose.runtime.key(side) {
                 SkjoldServerSide(
                     tilbake = { side = if (harDomene) "valg" else "velkomst" }, lokal = { side = "lokal" },
-                    ferdig = { harDomene = true; side = "valg" }, par = side == "par",
+                    ferdig = { domene = Innloggingslag.domene(kontekst); side = "valg" }, par = side == "par",
                 )
             }
         }
