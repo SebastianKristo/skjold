@@ -25,17 +25,17 @@ afterAll(() => new Promise<void>((ok) => { proxy?.closeAllConnections(); proxy?.
 
 describe('statussiden', () => {
   it('nettleser får HTML med Retry-After når serveren byttes', async () => {
-    proxy = await startProxy({ port: PORT, host: '127.0.0.1', node: 'toten', target: () => null, waitMs: 300, waitHtmlMs: 300 });
+    proxy = await startProxy({ port: PORT, host: '127.0.0.1', node: 'hytta', target: () => null, waitMs: 300, waitHtmlMs: 300 });
     const r = await hent('/', { headers: NETTLESER });
     expect(r.status).toBe(503);
     expect(r.headers['content-type']).toMatch(/text\/html/);
     expect(r.headers['retry-after']).toBe('5');
-    expect(r.headers['x-skjold-node']).toBe('toten');
+    expect(r.headers['x-skjold-node']).toBe('hytta');
     const html = r.body;
     expect(html).toContain('Bytter server');
     expect(html).toContain('Skjold Musikk');
     expect(html).toContain('Prøv nå');
-    expect(html).not.toContain('toten'); // ingen interne detaljer på siden
+    expect(html).not.toContain('hytta'); // ingen interne detaljer på siden
   });
 
   it('API-kall og apper får JSON som før', async () => {

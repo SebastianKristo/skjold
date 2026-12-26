@@ -78,7 +78,7 @@ async function start(ytmusicSearch: boolean) {
   await app.ready();
   const token = (await app.inject({ method: 'POST', url: '/api/auth/login', payload: { password: 'klang' } })).json().token as string;
   const headers = { authorization: `Bearer ${token}` };
-  const add = await app.inject({ method: 'POST', url: '/api/sources', headers, payload: { kind: 'navidrome', url: nd.url, username: 'seb', password: 'hemmelig' } });
+  const add = await app.inject({ method: 'POST', url: '/api/sources', headers, payload: { kind: 'navidrome', url: nd.url, username: 'lytter', password: 'hemmelig' } });
   expect(add.statusCode).toBe(201);
   const mix = async (utforsk: string, id = 'navidrome:ar-1-s0', title = 'Kari Bremnes sang 0') => {
     const r = await app.inject({ url: `/api/mix/${id}?${new URLSearchParams({ artist: 'Kari Bremnes', title, genre: 'Visesang', utforsk })}`, headers });

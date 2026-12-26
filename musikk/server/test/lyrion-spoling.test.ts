@@ -206,7 +206,7 @@ async function oppsett() {
   const nd = await kilde();
   åpne.push(nd.app);
   const db = new Db(':memory:');
-  db.upsertSource({ id: 'navidrome', kind: 'navidrome', name: 'Navidrome', url: nd.url, enabled: true, priority: 30, username: 'seb', password: 'x' });
+  db.upsertSource({ id: 'navidrome', kind: 'navidrome', name: 'Navidrome', url: nd.url, enabled: true, priority: 30, username: 'lytter', password: 'x' });
   const pcm = falskMotor(120);
   let app!: FastifyInstance;
   const lyrion = falskLyrion(() => app);

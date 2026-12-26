@@ -170,7 +170,7 @@ ask_cluster() {
 }
 ask_peers() { # ask_peers dette_stedet egen_ip
   local me=$1 myip=$2
-  echo "  Stedene i prioritert rekkefølge (først = foretrukket leder), f.eks. ${D}hjem=100.64.0.10,stromstad=100.64.0.20${R}"
+  echo "  Stedene i prioritert rekkefølge (først = foretrukket leder), f.eks. ${D}hjem=100.64.0.10,kontoret=100.64.0.20${R}"
   local def=${PEERS_SIMPLE:-}
   if [ -z "$def" ]; then def="$me=$myip"; fi
   # Sørg for at dette stedet står med riktig IP
@@ -238,7 +238,7 @@ setup_home() {
 # ── 2) reserveserver ─────────────────────────────────────────────────────────
 setup_reserve() {
   step "Reserveserver"
-  ask NODE_NAME "Navnet på dette stedet (små bokstaver, f.eks. stromstad)" "${NODE_NAME:-}"
+  ask NODE_NAME "Navnet på dette stedet (små bokstaver, f.eks. kontoret)" "${NODE_NAME:-}"
   [[ $NODE_NAME =~ ^[a-z0-9-]+$ ]] || die "Bruk bare små bokstaver, tall og bindestrek i navnet."
   ask MUSIC_HOST_DIR "Mappa på denne verten der musikken speiles til (av Hytte)" "${MUSIC_HOST_DIR:-$(default_music_dir)}"
   new_ct SKJOLD_CT "skjold-musikk" 4 4096 20 1

@@ -1,10 +1,13 @@
 // Expo generates a new Gradle project on every release.
+const path = require('node:path');
 module.exports = function withPasskey(config) {
   const { withAndroidManifest, withAppBuildGradle, withMainApplication } = require(require.resolve('expo/config-plugins', { paths: [config._internal.projectRoot] }));
   delDomene(config, withAndroidManifest);
+  // Appene ligger ikke like dypt i repoet, så stien regnes ut fra appen.
+  const sdk = path.relative(path.join(config._internal.projectRoot, 'android/app'), __dirname).split(path.sep).join('/');
   withAppBuildGradle(config, mod => {
     if (!mod.modResults.contents.includes('android-login')) mod.modResults.contents += `
-android.sourceSets.main.java.srcDirs("../../../../sdk/android-login/common", "../../../../sdk/android-login/expo")
+android.sourceSets.main.java.srcDirs("${sdk}/common", "${sdk}/expo")
 dependencies {
     implementation "androidx.credentials:credentials:1.5.0"
     implementation "androidx.credentials:credentials-play-services-auth:1.5.0"
@@ -40,8 +43,7 @@ function delDomene(config, withAndroidManifest) {
       providers.push({ $: { 'android:name':navn, 'android:authorities':'${applicationId}.skjolddomene', 'android:exported':'true' } });
     const q = m.queries ||= [{}];
     const pakker = q[0].package ||= [];
-    for (const app of ['bilder','drive','musikk','dokument','regneark','presentasjon','kontor','huske','nettleser','huske.mobil','media','torden','notat','skriv','no.kristo.finanshub','no.kristo.kalender']) {
-      const pkg = app.startsWith('no.') ? app : 'no.kristo.skjold.' + app;
+    for (const pkg of require('./pakker.json')) {
       if (!pakker.some(p => p.$['android:name'] === pkg)) pakker.push({ $:{'android:name':pkg} });
     }
     return mod;

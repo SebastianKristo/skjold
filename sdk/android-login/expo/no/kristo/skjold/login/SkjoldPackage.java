@@ -19,6 +19,16 @@ public final class SkjoldPackage implements ReactPackage {
             if (!endre && !d.isEmpty()) { promise.resolve(d); return; }
             UiThreadUtil.runOnUiThread(() -> Domene.velg(c.getCurrentActivity(),d,promise::resolve));
         }
+        /** Uten dialog. Tom tekst når ingen Skjold-app på enheten kjenner domenet. */
+        @ReactMethod public void lesDomene(Promise promise) { promise.resolve(Domene.hent(getReactApplicationContext())); }
+        /** Uten dialog. false: verdien kan ikke deles, og appen beholder den selv. */
+        @ReactMethod public void lagreDomene(String domene, Promise promise) {
+            promise.resolve(Domene.lagreDomene(getReactApplicationContext(),domene));
+        }
+        /** For domenet appen hadde fra før. Overstyrer aldri det brukeren har skrevet i en annen app. */
+        @ReactMethod public void leggInnDomene(String domene, Promise promise) {
+            promise.resolve(Domene.leggInnDomene(getReactApplicationContext(),domene));
+        }
         @ReactMethod public void login(String url, String callback, Promise promise) {
             UiThreadUtil.runOnUiThread(() -> SkjoldLogin.login(
                 getReactApplicationContext().getCurrentActivity(),url,callback,promise::resolve));

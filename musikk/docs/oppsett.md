@@ -35,8 +35,8 @@ Senere holder det med `/root/skjold-oppsett.sh`.
 1. **Cloudflare (én gang for alle stedene):** Tunnels → `skjold-musikk` finnes allerede. Tokenet finner du der
    (Overview → «Add a replica» viser det). Ruten `musikk.example.org → http://klang:4747` er satt opp.
 2. **På hytta:** kjør skriptet og velg **3** (Hytte og speiling). Kjør kommandoen det viser på Proxmox hjemme.
-3. Kjør skriptet igjen og velg **2** (reserveserver). Svar med navnet på stedet (f.eks. `toten`), og la «Steder»
-   inneholde alle: `hjem=100.64.0.10,stromstad=100.64.0.20,toten=<ny IP>`.
+3. Kjør skriptet igjen og velg **2** (reserveserver). Svar med navnet på stedet (f.eks. `hytta`), og la «Steder»
+   inneholde alle: `hjem=100.64.0.10,kontoret=100.64.0.20,hytta=<ny IP>`.
 4. **Hjemme:** kjør skriptet og velg **1**, med den samme lista over steder. Gjør det samme på de andre hyttene
    (valg 2), så alle kjenner alle.
 

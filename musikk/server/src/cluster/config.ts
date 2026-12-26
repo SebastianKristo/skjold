@@ -4,7 +4,7 @@
  * Går lederen ned, tar reserven med høyest prioritet over. Kommer den foretrukne tilbake, tar den over igjen.
  *
  *   KLANG_CLUSTER_NODE=hjem
- *   KLANG_CLUSTER_PEERS=hjem=http://100.64.0.10:4748,toten=http://100.64.0.11:4748,stromstad=http://100.64.0.12:4748
+ *   KLANG_CLUSTER_PEERS=hjem=http://100.64.0.10:4748,hytta=http://100.64.0.11:4748,kontoret=http://100.64.0.12:4748
  *   KLANG_CLUSTER_KEY=<lang, tilfeldig nøkkel – lik på alle stedene>
  *
  * Rekkefølgen i KLANG_CLUSTER_PEERS er prioriteten (først = foretrukket leder).

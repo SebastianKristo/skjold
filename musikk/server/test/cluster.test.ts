@@ -13,7 +13,7 @@ import { sign, verify } from '../src/cluster/auth.js';
 // og den foretrukne tar tilbake ledelsen med alt som skjedde mens den var borte.
 
 const BASE = 47000 + Math.floor(Math.random() * 1500) * 2;
-const NAMES = ['hjem', 'toten', 'stromstad'];
+const NAMES = ['hjem', 'hytta', 'kontoret'];
 const KEY = 'test-nøkkel-som-er-lang-nok-123';
 const peers = NAMES.map((name, i) => ({ name, url: `http://127.0.0.1:${BASE + 100 + i}`, mainUrl: `http://127.0.0.1:${BASE + i}` }));
 const dirs = Object.fromEntries(NAMES.map((n) => [n, mkdtempSync(join(tmpdir(), `klynge-${n}-`))]));
@@ -92,8 +92,8 @@ describe('klyngen', () => {
     const db = new Db(dirs.hjem!); db.setSetting('x', '1'); db.sql.close();
     for (const n of NAMES) start(n);
     await until(() => leaders().length === 1 && leaders()[0] === 'hjem');
-    expect(await via('toten', '/who')).toEqual({ node: 'hjem' });
-    expect(await via('stromstad', '/get?k=x')).toEqual({ v: '1' });
+    expect(await via('hytta', '/who')).toEqual({ node: 'hjem' });
+    expect(await via('kontoret', '/get?k=x')).toEqual({ v: '1' });
   }, 20000);
 
   it('kontrollporten godtar tjenestetoken i stedet for nøkkelen: backup.les bare til lesing', async () => {
@@ -102,21 +102,21 @@ describe('klyngen', () => {
     expect((await ctl('/cluster/status', 'feil.feil.feil')).status).toBe(401);
     const r = await ctl('/cluster/status', 'les.les.les');
     expect(r.status).toBe(200);
-    expect((await r.json() as { me: string }).me).toBe('toten');
+    expect((await r.json() as { me: string }).me).toBe('hytta');
     expect((await ctl('/cluster/preferred', 'les.les.les', 'POST')).status).toBe(401);
     expect((await ctl('/cluster/preferred', 'kly.kly.kly', 'POST')).status).toBe(200);
   });
 
   it('kopierer endringer til reservene', async () => {
-    await via('toten', '/set?k=y&v=2');
+    await via('hytta', '/set?k=y&v=2');
     await until(() => {
-      const h = agents.get('stromstad')!.bundleHeader;
+      const h = agents.get('kontoret')!.bundleHeader;
       if (!h) return false;
       return h.leader === 'hjem';
     });
     // Kopien har den nye verdien.
     await until(async () => {
-      const a = agents.get('toten')!;
+      const a = agents.get('hytta')!;
       const h = a.bundleHeader;
       return Boolean(h) && (await new Promise<boolean>((ok) => setTimeout(() => ok(true), 400)));
     });
@@ -125,11 +125,11 @@ describe('klyngen', () => {
   it('reserven tar over når hjem går ned, med alle dataene', async () => {
     await new Promise((r) => setTimeout(r, 600));
     await kill('hjem');
-    await until(() => leaders().length === 1 && leaders()[0] === 'toten');
-    // Strömstad oppdager den nye lederen ved neste runde (et kort øyeblikk svarer den «bytter server»).
-    await until(async () => (await via('stromstad', '/get?k=y')).v === '2');
-    expect(await via('toten', '/get?k=x')).toEqual({ v: '1' });
-    await via('stromstad', '/set?k=z&v=3');
+    await until(() => leaders().length === 1 && leaders()[0] === 'hytta');
+    // Kontoret oppdager den nye lederen ved neste runde (et kort øyeblikk svarer den «bytter server»).
+    await until(async () => (await via('kontoret', '/get?k=y')).v === '2');
+    expect(await via('hytta', '/get?k=x')).toEqual({ v: '1' });
+    await via('kontoret', '/set?k=z&v=3');
   }, 20000);
 
   it('hjem kommer tilbake og tar over igjen med det som skjedde i mellomtiden', async () => {
@@ -137,8 +137,8 @@ describe('klyngen', () => {
     revive('hjem');
     await until(() => leaders().length === 1 && leaders()[0] === 'hjem', 20000);
     expect(await via('hjem', '/get?k=z')).toEqual({ v: '3' });
-    // Toten starter på nytt som reserve (et øyeblikk uten svar), og sender så videre til hjem.
-    await until(async () => (await via('toten', '/get?k=y').catch(() => ({}))).v === '2');
+    // Hytta starter på nytt som reserve (et øyeblikk uten svar), og sender så videre til hjem.
+    await until(async () => (await via('hytta', '/get?k=y').catch(() => ({}))).v === '2');
     await until(() => [...agents.values()].filter((a) => a.role === 'standby').length === 2);
     expect(maxLeaders).toBe(1);
   }, 30000);

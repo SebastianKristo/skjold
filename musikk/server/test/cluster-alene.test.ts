@@ -5,9 +5,9 @@ const KEY = 'k'.repeat(32);
 
 describe('klyngen: ventetid før et sted tar over alene', () => {
   it('60 s med to steder, 180 s med tre', () => {
-    const to = loadClusterConfig({ KLANG_CLUSTER_NODE: 'hjem', KLANG_CLUSTER_PEERS: 'hjem=http://100.64.0.1:4748,stromstad=http://100.64.0.2:4748', KLANG_CLUSTER_KEY: KEY })!;
+    const to = loadClusterConfig({ KLANG_CLUSTER_NODE: 'hjem', KLANG_CLUSTER_PEERS: 'hjem=http://100.64.0.1:4748,kontoret=http://100.64.0.2:4748', KLANG_CLUSTER_KEY: KEY })!;
     expect(to.aloneMs).toBe(60_000);
-    const tre = loadClusterConfig({ KLANG_CLUSTER_NODE: 'hjem', KLANG_CLUSTER_PEERS: 'hjem=http://100.64.0.1:4748,toten=http://100.64.0.3:4748,stromstad=http://100.64.0.2:4748', KLANG_CLUSTER_KEY: KEY })!;
+    const tre = loadClusterConfig({ KLANG_CLUSTER_NODE: 'hjem', KLANG_CLUSTER_PEERS: 'hjem=http://100.64.0.1:4748,hytta=http://100.64.0.3:4748,kontoret=http://100.64.0.2:4748', KLANG_CLUSTER_KEY: KEY })!;
     expect(tre.aloneMs).toBe(180_000);
   });
 

@@ -31,7 +31,7 @@ function sendRange(range: string | undefined, reply: import('fastify').FastifyRe
   return reply.send(AUDIO);
 }
 
-export async function fakeNavidrome(user = 'seb', pass = 'hemmelig'): Promise<Fake> {
+export async function fakeNavidrome(user = 'lytter', pass = 'hemmelig'): Promise<Fake> {
   const calls: string[] = [];
   const app = Fastify();
   const song = (id: string, title: string, artist: string, extra: Record<string, unknown> = {}) => ({
@@ -103,7 +103,7 @@ export async function fakeJellyfin(): Promise<Fake> {
   });
   app.post('/Users/AuthenticateByName', async (req, reply) => {
     const b = req.body as { Username: string; Pw: string };
-    if (b.Username !== 'seb' || b.Pw !== 'jelly') return reply.status(401).send('nope');
+    if (b.Username !== 'lytter' || b.Pw !== 'jelly') return reply.status(401).send('nope');
     return { AccessToken: 'jf-token', User: { Id: 'u1' } };
   });
   app.get('/System/Info/Public', async () => ({ Version: '10.11.0', ServerName: 'hjemme' }));

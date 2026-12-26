@@ -136,12 +136,12 @@ beforeEach(() => {
   timers = [];
 });
 
-async function server(opts: { db?: Db; key?: string; publicUrl?: string; localUrls?: string[] } = {}) {
+async function server(opts: { db?: Db; key?: string; cloudUrl?: string; publicUrl?: string; localUrls?: string[] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'klang-cloud-'));
   dirs.push(dir);
   const db = opts.db ?? new Db(':memory:');
   const built = await buildApp({
-    config: { port: 4747, host: '127.0.0.1', dataDir: dir, password: 'klang', adminUser: 'admin', ytmusicSearch: false, cloudKey: 'key' in opts ? opts.key : KEY, cloudUrl: cloud.url, publicUrl: opts.publicUrl },
+    config: { port: 4747, host: '127.0.0.1', dataDir: dir, password: 'klang', adminUser: 'admin', ytmusicSearch: false, cloudKey: 'key' in opts ? opts.key : KEY, cloudUrl: 'cloudUrl' in opts ? opts.cloudUrl : cloud.url, publicUrl: opts.publicUrl },
     db,
     cloud: {
       localUrls: opts.localUrls ?? ['http://192.168.1.20:4747'],
@@ -249,6 +249,28 @@ describe('Skjold Cloud: automatisk kobling', () => {
     expect(cloud.puts).toHaveLength(2);
     expect(spawned.at(-1)!.env.TUNNEL_TOKEN).toBe(TUNNEL);
     await again.close();
+  });
+
+  it('uten adresse til Skjold Cloud: sier hva som mangler og prøver ikke igjen', async () => {
+    const s = await server({ cloudUrl: undefined });
+    await s.cloud.start();
+    const st = (await s.app.inject({ url: '/api/cloud', headers: s.auth })).json();
+    expect(st).toMatchObject({ state: 'error', paired: false });
+    expect(st.message).toMatch(/SKJOLD_CLOUD_URL/);
+    expect(timers).toHaveLength(0);
+    await s.close();
+  });
+
+  it('allerede koblet: bruker den lagrede adressen selv om innstillingen er tom', async () => {
+    const db = new Db(':memory:');
+    const s = await server({ db });
+    await s.cloud.start();
+    await s.close();
+    const igjen = await server({ db, cloudUrl: undefined });
+    await igjen.cloud.start();
+    expect(igjen.cloud.paired()).toBe(true);
+    expect(igjen.cloud.cloudUrl).toBe(cloud.url);
+    await igjen.close();
   });
 
   it('401: logger det, viser det i admin og prøver ikke igjen før nøkkelen byttes', async () => {
