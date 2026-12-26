@@ -1,11 +1,12 @@
-import { AppState, Linking } from "react-native";
+import { AppState, Linking, NativeModules, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { api } from "./studioAccount";
 import {
   InnloggingFeil,
   lagreDomene,
-  lesDomene,
+  hentDomene,
   parMedSkjold,
+  type DeltLager,
   type Lager,
   type Paring,
 } from "./SkjoldAuth";
@@ -48,11 +49,20 @@ export const par = (
     signal,
   );
 
-// Lageret for Skjold-domenet. I dag appens eget lager på enheten.
-// Delt nøkkelring (iPhone, iPad) og delt innloggingsmodul (Android) mangler i Finans.
+// Appens eget lager for Skjold-domenet.
 const lager: Lager = {
   les: (nokkel) => AsyncStorage.getItem(nokkel),
   skriv: (nokkel, verdi) => AsyncStorage.setItem(nokkel, verdi),
 };
-export const lagretDomene = () => lesDomene(lager);
-export const velgDomene = (tekst: string) => lagreDomene(lager, tekst);
+// Lageret Skjold-appene deler: nøkkelringgruppen på iPhone og iPad, og den felles
+// modulen i mobil-start/sdk/android-login på Android. Finnes ikke på nett.
+const delt: DeltLager =
+  Platform.OS === "android"
+    ? {
+        les: async () => NativeModules.SkjoldPasskey.lesDomene(),
+        skriv: async (domene) => NativeModules.SkjoldPasskey.lagreDomene(domene),
+        leggInn: async (domene) => NativeModules.SkjoldPasskey.leggInnDomene(domene),
+      }
+    : { les: api.lesFellesDomene, skriv: api.lagreFellesDomene, leggInn: api.lagreFellesDomene };
+export const lagretDomene = () => hentDomene(lager, delt);
+export const velgDomene = (tekst: string) => lagreDomene(lager, tekst, delt);
