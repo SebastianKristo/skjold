@@ -1,7 +1,8 @@
 import { all } from "./ledger";
 import { plans } from "./Subscriptions";
 import { trades } from "./Finn";
-export const people = ["Sebastian", "Nora", "Emil"];
+import { people } from "./profiler";
+export { people };
 export type LocalSettings = {
   user: string;
   receiptTopics?: Record<string, import("./topics").TopicState>;

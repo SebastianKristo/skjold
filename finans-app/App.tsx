@@ -25,6 +25,7 @@ import { MerchantLogos, FinanceIcon, Theme, palette, usePalette } from "./ui";
 import { useFold, FoldRail, Upcoming } from "./Fold";
 import { webVersion } from "./device";
 import { TransactionHeader, weekSheet } from "./TransactionHeader";
+import { oppdaterProfiler } from "./profiler";
 import { people, settings, initialHome, members, removeLocalHome } from "./homes";
 import { android, glows, initialGlow } from "./device";
 import { preview, PreviewKeyboard } from "./PreviewKeyboard";
@@ -333,7 +334,7 @@ function Main() {
   }, [folder, screen, pull]);
   React.useLayoutEffect(() => { posterScroll.value = 0; }, [screen, posterScroll]);
   function readLedger(value: string) {
-    const stored = { ...settings, ...JSON.parse(value) };
+    const stored = oppdaterProfiler({ ...settings, ...JSON.parse(value) });
     return {
       plans,
       ...stored,
