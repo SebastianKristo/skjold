@@ -112,7 +112,7 @@ final class Handlinger {
             o.ankerDag = d.dag
             o.minutt = m
         }
-        guard lagreGlimtAI() else { return false }
+        guard lagre(ellers: tilbake) else { return false }
         if !rekkefolge.isEmpty { settGlimtAIPlan(rekkefolge.map(\.id), .idag) }
         meld("Dagsplan oppdatert") { [weak self] in
             tilbake()
@@ -237,13 +237,15 @@ final class Handlinger {
 
     // MARK: Lagring og meldinger
 
+    /// Går det galt, fjernes det nye fra minnet. SwiftData setter ikke endrede felt tilbake, så det gjør `tilbake`.
     @discardableResult
-    func lagre() -> Bool {
-        guard !midlertidig else { kontekst.rollback(); lagringsfeil = true; return false }
+    func lagre(ellers tilbake: () -> Void = {}) -> Bool {
+        guard !midlertidig else { tilbake(); kontekst.rollback(); lagringsfeil = true; return false }
         do {
             if let testlagring { try testlagring() }
             else { try kontekst.save() }
         } catch {
+            tilbake()
             kontekst.rollback()
             lagringsfeil = true
             meld("Endringen kunne ikke lagres. Prøv igjen.")
@@ -315,7 +317,7 @@ final class Handlinger {
         guard !oppgaver.isEmpty else { return false }
         let angre = minne(oppgaver)
         withAnimation(bevegelse) { oppgaver.forEach(gjor) }
-        guard lagre() else { return false }
+        guard lagre(ellers: angre) else { return false }
         meld(tekst, angre: angre)
         return true
     }
@@ -378,7 +380,7 @@ final class Handlinger {
                 if let n = o.fullfoer(i: kontekst) { neste.append(n) }
             }
         }
-        guard lagre() else { return }
+        guard lagre(ellers: angre) else { return }
         let tekst = if oppgaver.count > 1 {
             "\(oppgaver.count) er fullført"
         } else if let d = neste.first?.dag {
@@ -471,9 +473,10 @@ final class Handlinger {
     func endreKommentar(_ k: Kommentar, _ tekst: String) {
         let t = tekst.trimmet
         guard !t.isEmpty, t != k.tekst else { return }
+        let foer = (k.tekst, k.redigert)
         k.tekst = String(t.prefix(2000))
         k.redigert = .now
-        lagre()
+        lagre { (k.tekst, k.redigert) = foer }
     }
 
     func slettKommentar(_ k: Kommentar) {
@@ -506,7 +509,7 @@ final class Handlinger {
             o.rekkefoelge = plasser[i] + Double(i) * 0.000_1
         }
         Haptikk.spill(.lett)
-        guard lagre() else { return }
+        guard lagre(ellers: angre) else { return }
         meld("Flyttet", angre: angre)
     }
 
@@ -532,13 +535,14 @@ final class Handlinger {
             l.slettet = naa
             oppgaver.forEach { $0.slettet = naa }
         }
-        guard lagre() else { return }
         let mappe = l.mappe
-        meld("Listen er slettet") {
+        let tilbake = {
             l.slettet = nil
             l.mappe = mappe
             oppgaver.forEach { $0.slettet = nil }
         }
+        guard lagre(ellers: tilbake) else { return }
+        meld("Listen er slettet", angre: tilbake)
     }
 
     // MARK: Mapper
@@ -558,7 +562,7 @@ final class Handlinger {
         let n = String(navn.trimmet.prefix(60)), foer = m.navn
         guard !n.isEmpty, n != foer else { return }
         m.navn = n
-        guard lagre() else { return }
+        guard lagre(ellers: { m.navn = foer }) else { return }
         meld("Mappen har fått nytt navn") { m.navn = foer }
     }
 
@@ -569,18 +573,19 @@ final class Handlinger {
             for l in lister { l.mappe = nil }
             m.slettet = .now
         }
-        guard lagre() else { return }
-        meld("Mappen er fjernet. Listene er beholdt.") {
+        let tilbake = {
             m.slettet = nil
             for l in lister { l.mappe = m }
         }
+        guard lagre(ellers: tilbake) else { return }
+        meld("Mappen er fjernet. Listene er beholdt.", angre: tilbake)
     }
 
     func flytt(_ l: Liste, til m: Mappe?) {
         guard !l.erInnboks, l.mappe !== m else { return }
         let foer = l.mappe
         withAnimation(.snappy(duration: 0.28)) { l.mappe = m }
-        guard lagre() else { return }
+        guard lagre(ellers: { l.mappe = foer }) else { return }
         meld(m.map { "Flyttet til \($0.navn)" } ?? "Flyttet til Mine lister") { l.mappe = foer }
     }
 
@@ -590,7 +595,7 @@ final class Handlinger {
             oppgaver.forEach { $0.seksjon = nil }
             kontekst.delete(s)
         }
-        guard lagre() else { return }
+        guard lagre(ellers: { oppgaver.forEach { $0.seksjon = s } }) else { return }
         meld("Seksjonen er slettet, oppgavene er beholdt") { [kontekst] in
             let n = Seksjon(navn: navn, rekkefoelge: plass)
             kontekst.insert(n)
@@ -621,13 +626,14 @@ final class Handlinger {
             let ko = try Widgettrykk.hent(i: mappe)
             if !ko.isEmpty {
                 let alle = try kontekst.fetch(FetchDescriptor<Oppgave>())
+                let tilbake = minne(alle.filter { o in ko.contains { $0.trykk.id == o.id } })
                 for post in ko {
                     if let o = alle.first(where: { $0.id == post.trykk.id }) {
                         o.fullfoer(naa: post.trykk.tidspunkt, i: kontekst)
                     }
                 }
                 do { try kontekst.save() }
-                catch { kontekst.rollback(); lagringsfeil = true; throw error }
+                catch { tilbake(); kontekst.rollback(); lagringsfeil = true; throw error }
                 for post in ko { try FileManager.default.removeItem(at: post.fil) }
             }
             publiserWidget()

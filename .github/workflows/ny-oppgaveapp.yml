@@ -30,7 +30,9 @@ jobs:
         run: |
           kode=0
           xcodebuild test-without-building -project Snart.xcodeproj -scheme Snart -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath bygg -parallel-testing-enabled NO > test.txt 2>&1 || kode=$?
-          grep -E "error:|TILGJENGELIGHET|✘|passed|failed|Test run" test.txt | grep -v "^Test Suite" | head -150 || true
+          grep -E "error:|TILGJENGELIGHET|✘|Test run with|^Test Case.*(passed|failed)|Executed" test.txt | grep -v "CoreData" > utvalg.txt || true
+          head -c 60000 utvalg.txt
+          echo "BESTÅTT enhetstester: $(grep -c '✔ Test [^r]' test.txt || true)"
           sed -n '/^TRE /,/TRESLUTT/p' test.txt | head -200
           exit $kode
       - name: Skjermbilder

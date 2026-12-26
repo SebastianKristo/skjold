@@ -95,10 +95,10 @@ jobs:
           [ -n "$ASC_KEY_P8" ] || ASC_KEY_P8=$(printf '%s' "$ASC_KEY_P8_BASE64" | base64 -D)
           printf '%s\n' "$ASC_KEY_P8" > "$K"
           G=group.no.kristo.skjold.huske; app="$A/Products/Applications/Snart.app"
-          rettigheter() { # gruppe, eller tomt for ingen
-            plutil -create xml1 "$RUNNER_TEMP/r.plist"
-            [ -z "$1" ] || { plutil -insert 'com\.apple\.security\.application-groups' -array "$RUNNER_TEMP/r.plist"; plutil -insert 'com\.apple\.security\.application-groups.0' -string "$1" "$RUNNER_TEMP/r.plist"; }
-            [ ! -d "$app/PlugIns" ] || codesign -f -s - --entitlements "$RUNNER_TEMP/r.plist" "$app/PlugIns/SnartWidget.appex"
+          uten_gruppe() { # beholder det delte Skjold-domenet, men ikke fellesområdet
+            cp "$RUNNER_TEMP/app.entitlements" "$RUNNER_TEMP/r.plist"; plutil -remove 'com\.apple\.security\.application-groups' "$RUNNER_TEMP/r.plist"
+            plutil -create xml1 "$RUNNER_TEMP/w.plist"
+            [ ! -d "$app/PlugIns" ] || codesign -f -s - --entitlements "$RUNNER_TEMP/w.plist" "$app/PlugIns/SnartWidget.appex"
             codesign -f -s - --entitlements "$RUNNER_TEMP/r.plist" "$app"
           }
           eksporter() { # export (bare signering) eller upload
@@ -113,19 +113,21 @@ jobs:
             echo "SVAR FRA APPLE:"
             grep -rhoE '"(status|code|title|detail)" *: *"[^"]*"|(resultCode|resultString|httpCode) *= *[^;]*' "${TMPDIR:-/tmp}"/Snart_*.xcdistributionlogs 2>/dev/null | sed -E 's/[^ "]+@[^ "]+/(e-post)/g' | sort | uniq -c | sort -rn | cut -c1-260 | head -25 || true
             # Signerer uten fellesområde og uten opplasting. Profilene viser hvilke grupper Apple har på hver app-ID.
-            rettigheter ""; if eksporter export; then
-              mkdir "$RUNNER_TEMP/ipa"; unzip -q "$RUNNER_TEMP"/export/*.ipa -d "$RUNNER_TEMP/ipa"
+            uten_gruppe; if eksporter export; then
+              mkdir "$RUNNER_TEMP/prove"; unzip -q "$RUNNER_TEMP"/export/*.ipa -d "$RUNNER_TEMP/prove"
               for b in Snart.app Snart.app/PlugIns/SnartWidget.appex; do
-                security cms -D -i "$RUNNER_TEMP/ipa/Payload/$b/embedded.mobileprovision" > "$RUNNER_TEMP/p.plist" 2>/dev/null || true
+                security cms -D -i "$RUNNER_TEMP/prove/Payload/$b/embedded.mobileprovision" > "$RUNNER_TEMP/p.plist" 2>/dev/null || true
                 echo "GRUPPER HOS APPLE $b: $(plutil -extract 'Entitlements.com\.apple\.security\.application-groups' json -o - "$RUNNER_TEMP/p.plist" 2>&1 | tail -1 | cut -c1-200)"
               done
             fi
-            echo "::error::Apple godtok ikke signeringen med fellesområdet $G. Ingenting er lastet opp."; exit 1
+            # Apple har ikke koblet fellesområdet til app-ID-ene ennå. Da lastes appen opp uten widgeter, og appen skjuler siden om dem.
+            echo "::warning::Apple godtok ikke fellesområdet $G. Laster opp uten widgeter."; G=""
+            rm -rf "$app/PlugIns"; uten_gruppe; eksporter export
           fi
           mkdir "$RUNNER_TEMP/ipa"; unzip -q "$RUNNER_TEMP"/export/*.ipa -d "$RUNNER_TEMP/ipa"
-          for b in Snart.app Snart.app/PlugIns/SnartWidget.appex; do
+          [ -z "$G" ] || for b in Snart.app Snart.app/PlugIns/SnartWidget.appex; do
             codesign -d --entitlements - --xml "$RUNNER_TEMP/ipa/Payload/$b" 2>/dev/null | grep -q "$G" || { echo "::error::$b mangler delingen med widgeten"; exit 1; }
           done
           codesign -d --entitlements - --xml "$RUNNER_TEMP/ipa/Payload/Snart.app" 2>/dev/null | grep -q "$TEAM_ID.no.kristo.skjold.installasjon" || echo "::warning::Appen deler ikke domenet med de andre Skjold-appene"
           eksporter upload
-          echo "LASTET OPP $BUILD med widgeter"
+          echo "LASTET OPP $BUILD $([ -n "$G" ] && echo med || echo uten) widgeter"

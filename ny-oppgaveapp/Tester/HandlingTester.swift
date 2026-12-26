@@ -75,7 +75,33 @@ struct HandlingTester {
         try k.save()
         let feil = Handlinger(testlager: lager) { throw CocoaError(.fileWriteOutOfSpace) }
         #expect(!feil.slett([o], etterSveip: true))
-        #expect(o.slettet == nil && feil.lagringsfeil && feil.melding?.angre == nil)
+        #expect(o.slettet == nil)
+        #expect(feil.lagringsfeil && feil.melding?.angre == nil)
+    }
+
+    @Test("Feiler lagringen, viser appen det som faktisk er lagret")
+    func skrivefeilStillerTilbake() throws {
+        let m = try #require(h.lagMappe("Hytta")), l = liste("Garasje", m), o = oppgave("Tur")
+        o.liste = l
+        o.dag = Dag(2027, 1, 14)
+        o.gjentakelse = .ukentlig
+        try k.save()
+        let foer = Utkast(o), antall = try k.fetchCount(FetchDescriptor<Oppgave>())
+        let feil = Handlinger(testlager: lager) { throw CocoaError(.fileWriteOutOfSpace) }
+        feil.fullfor([o])
+        feil.settDato([o], dag: nil, minutt: nil)
+        feil.flagg([o], true)
+        feil.endreNavn(m, "Nytt")
+        feil.flytt(l, til: nil)
+        feil.fjernMappe(m)
+        feil.slettListe(l)
+        #expect(Utkast(o) == foer && !o.erFullfoert && o.slettet == nil && o.liste === l)
+        #expect(m.navn == "Hytta" && m.slettet == nil && l.mappe === m && l.slettet == nil)
+        #expect(try k.fetchCount(FetchDescriptor<Oppgave>()) == antall)
+        // En senere lagring tar ikke med det som feilet.
+        try k.save()
+        let lest = try #require(ModelContext(lager).fetch(FetchDescriptor<Oppgave>()).first { $0.id == o.id })
+        #expect(lest.fullfoert == nil && !lest.flagget && lest.dag == Dag(2027, 1, 14) && lest.slettet == nil)
     }
 
     @Test("Å fjerne en mappe sletter aldri lister eller oppgaver")
