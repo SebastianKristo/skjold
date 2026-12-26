@@ -73,7 +73,7 @@ struct MigreringTester {
         }
     }
 
-    /// Lageret er skrevet av koden fra versjon 6.0.0 i simulatoren (commit 8985ef9c), med SQLite-loggen og den eksterne bildefilen.
+    /// Lageret er skrevet av koden fra versjon 6.0.0 i simulatoren (commit 5a89042c), med SQLite-loggen og den eksterne bildefilen.
     @Test("Et ekte lager fra versjon 6.0.0 åpnes med alt innhold")
     func ekteLager() throws {
         final class Her {}
