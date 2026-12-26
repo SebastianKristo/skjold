@@ -4720,6 +4720,18 @@ function renderChrome() {
 
 /* ---------- TV focus ---------- */
 let focusIdx = 0;
+let appleHomeCard = null;
+let appleBackdropTimer;
+function rememberAppleCard(el) {
+  const section = el.closest('.tvrows section');
+  if (!section || !el.dataset.open) return;
+  appleHomeCard = { row: [...section.parentElement.children].indexOf(section), id: el.dataset.open };
+}
+function appleReturnIndex(els) {
+  if (!appleHomeCard) return -1;
+  const section = scaler.querySelectorAll('.tvrows section')[appleHomeCard.row];
+  return els.findIndex(el => section?.contains(el) && el.dataset.open === appleHomeCard.id);
+}
 function focusables() { return [...scaler.querySelectorAll('.app [data-f]')].filter((el) => el.offsetParent !== null); }
 function applyFocus() {
   const els = focusables();
@@ -4731,7 +4743,19 @@ function applyFocus() {
   const menu = scaler.querySelector('.tvmenu');
   if (menu) menu.classList.toggle('open', !!el.closest('.tvmenu'));
   const hero = scaler.querySelector('.tvhero[data-id]');
-  if (hero && el.dataset.open && hero.dataset.id !== el.dataset.open) { st.tvHero = el.dataset.open; hero.outerHTML = tvHero(DEVICES[st.dev], byId(el.dataset.open)); }
+  const appleHome = st.dev === 'appletv' && st.screen === 'home';
+  if (appleHome) rememberAppleCard(el);
+  if (hero && el.dataset.open && hero.dataset.id !== el.dataset.open) {
+    const previous = hero.querySelector('.tvbg');
+    st.tvHero = el.dataset.open;
+    hero.outerHTML = tvHero(DEVICES[st.dev], byId(el.dataset.open));
+    if (appleHome && previous && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      clearTimeout(appleBackdropTimer);
+      const next = scaler.querySelector('.tvhero[data-id] .tvbg');
+      next.replaceWith(previous);
+      appleBackdropTimer = setTimeout(() => { if (previous.isConnected) previous.replaceWith(next); }, 120);
+    }
+  }
   const ov = scaler.querySelector('.tvov');
   if (ov && el.dataset.ep) ov.textContent = S.eps[+el.dataset.ep].ov;
   const sc = [...scaler.querySelectorAll('.scroll')].find((x) => x.contains(el));
@@ -4808,6 +4832,12 @@ function nudgeAndroidTv(delta) {
 }
 var phTabMini = false;
 function go(screen, episodeIndex = 2) {
+  const returningHome = st.dev === 'appletv' && screen === 'home' && ['detail', 'player'].includes(st.screen);
+  if (st.dev === 'appletv' && st.screen === 'home') {
+    const current = focusables()[focusIdx];
+    if (current) rememberAppleCard(current);
+  }
+  if (screen === 'home' && !returningHome) appleHomeCard = null;
   phTabMini = false;
   if (screen === 'connect') st.demo = false;
   // Noe brukeren starter selv fra appen: «Neste episode»-telleren begynner på null.
@@ -4823,7 +4853,8 @@ function go(screen, episodeIndex = 2) {
   render();
   if (DEVICES[st.dev].tv && ['home', 'detail', 'movies', 'shows', 'search'].includes(screen)) {
     const els = focusables(), i = els.findIndex((e) => e.classList.contains('tvplay') || (e.classList.contains('card') && !e.closest('.tvmenu')));
-    if (i >= 0) { focusIdx = i; applyFocus(); }
+    const saved = returningHome ? appleReturnIndex(els) : -1;
+    if (saved >= 0 || i >= 0) { focusIdx = saved >= 0 ? saved : i; applyFocus(); }
   }
 }
 let dtTimer = null;

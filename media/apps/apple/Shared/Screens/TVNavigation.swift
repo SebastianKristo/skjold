@@ -296,11 +296,16 @@ struct TVCustomMenuRootView: View {
             paths[destination, default: NavigationPath()].append(Route.item(request.itemId))
         }
         .onChange(of: menuFocus) { old, new in
+            // En ny bevegelse skal alltid vinne over en ventende menyutgang.
+            if !menuLocked || new != nil {
+                cancelLeave()
+            }
             guard new == .exit else { return }
             // Høyre fra en rad: vis den raden (om den ikke alt vises) og gå inn på siden.
             if case .destination(let next)? = old, next != destination { destination = next }
             leaveMenu()
         }
+        .onDisappear { cancelLeave() }
         .task(id: menuFocus) {
             // Like the system sidebar: resting on an entry shows that page behind the menu.
             guard case .destination(let next)? = menuFocus, next != destination else { return }
@@ -346,22 +351,30 @@ struct TVCustomMenuRootView: View {
         leaveMenu()
     }
 
+    private func cancelLeave() {
+        leaveTask?.cancel()
+        leaveTask = nil
+        menuLocked = false
+    }
+
     /// Lukker menyen ved å flytte fokus inn på siden.
     /// Først ber vi fokussystemet velge standardfokus på nytt i hele appen; siden er foretrukket (`rootFocus`), så fokus
     /// går til sidens første element. Står fokus fortsatt i menyen etterpå, slås menyen av et øyeblikk som reserve.
     /// Har siden ingenting å fokusere ennå (den laster), kommer fokus tilbake til menyen – den låser aldri fast.
     private func leaveMenu() {
-        leaveTask?.cancel()
+        cancelLeave()
+        let origin = menuFocus
         leaveTask = Task { @MainActor in
             // La en ny side (etter `destination` er byttet) komme på plass før fokus flyttes.
             try? await Task.sleep(for: .milliseconds(60))
-            guard !Task.isCancelled, menuFocus != nil else { return }
+            guard !Task.isCancelled, menuFocus == origin, origin != nil else { return }
             resetFocus(in: rootFocus)
 
             try? await Task.sleep(for: .milliseconds(200))
-            guard !Task.isCancelled, menuFocus != nil else { return }
+            guard !Task.isCancelled, menuFocus == origin, origin != nil else { return }
             menuLocked = true
             try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled else { return }
             menuLocked = false
             // Ikke bli stående på den usynlige stripen.
             if menuFocus == .exit { menuFocus = .destination(destination) }

@@ -615,6 +615,7 @@ struct TVShelfRow: View {
     let row: TVRowModel
     var focus: FocusState<String?>.Binding
     var prefersDefault = false
+    var preferredItemID: String? = nil
     let namespace: Namespace.ID
 
     var body: some View {
@@ -633,7 +634,8 @@ struct TVShelfRow: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 36) {
                     ForEach(Array(row.items.enumerated()), id: \.element.id) { index, item in
-                        card(item, prefersDefault: prefersDefault && index == 0)
+                        let preferred = preferredItemID.map { $0 == item.id } ?? (index == 0)
+                        card(item, prefersDefault: prefersDefault && preferred)
                     }
                 }
                 .tvGutter()

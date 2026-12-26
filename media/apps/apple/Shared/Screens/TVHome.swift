@@ -3,7 +3,7 @@ import SwiftUI
 
 // Hjem og bibliotekene (Filmer / Serier) på Apple TV: valg «Anbefalt / Bla gjennom / Kategorier» øverst.
 // Anbefalt har helskjerms bakgrunn av kortet i fokus med tittelkunst, én metalinje, omtale (3 linjer) og medvirkende
-// til venstre; under kommer radene. Når fokus går ned forbi første rad, glir radene opp over omtalen og bakgrunnen dempes.
+// til venstre; under kommer radene. Omtalen ruller sammen med radene, slik at sveip ikke endrer høyden på listen.
 
 enum TVBrowseMode: String, CaseIterable, Identifiable {
     case recommended, browse, categories
@@ -70,6 +70,37 @@ struct TVModeBar: View {
 
 // MARK: - Anbefalt
 
+/// Husk posisjonen også mens detaljsiden eller menyen har fokus.
+/// Nøkkelen tilhører én rad, selv om samme film finnes i flere rader.
+private struct TVShelfPosition {
+    let rowID: String
+    let itemID: String
+    let rowIndex: Int
+    let column: Int
+
+    init?(_ key: String?, in rows: [TVRowModel]) {
+        guard let key, let split = key.firstIndex(of: "|"),
+              let r = rows.firstIndex(where: { $0.id == key[..<split] }),
+              let c = rows[r].items.firstIndex(where: { $0.id == key[key.index(after: split)...] })
+        else { return nil }
+        rowID = rows[r].id
+        itemID = rows[r].items[c].id
+        rowIndex = r
+        column = c
+    }
+
+    /// Ved sletting foretrekkes nabokortet i samme rad. Forsvinner raden,
+    /// bruker vi den nærmeste gjenværende raden på samme plass.
+    func restored(in rows: [TVRowModel]) -> TVShelfPosition? {
+        guard !rows.isEmpty else { return nil }
+        let r = rows.firstIndex { $0.id == rowID } ?? min(rowIndex, rows.count - 1)
+        let row = rows[r]
+        guard !row.items.isEmpty else { return nil }
+        let c = row.items.firstIndex { $0.id == itemID } ?? min(column, row.items.count - 1)
+        return TVShelfPosition(row.key(row.items[c]), in: rows)
+    }
+}
+
 struct TVRecommendedView: View {
     @Environment(AppModel.self) private var model
     let kind: LibraryKind?
@@ -81,59 +112,75 @@ struct TVRecommendedView: View {
     @State private var hero: ItemSummary?
     /// Details for the hero (logo, cast, media badges), keyed by item id (episodes use their show).
     @State private var details: [String: ItemDetail] = [:]
-    /// Index of the row that last had focus; past the first row the hero gives way to the rows.
-    @State private var focusedRow = 0
+    @State private var position: TVShelfPosition?
+    @State private var displayedPath: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focusedKey: String?
     @Namespace private var focusNamespace
 
     private static let heroHeight: CGFloat = 470
 
-    private var heroCollapsed: Bool { focusedRow > 0 }
+    private var belowFirstRow: Bool { (position?.rowIndex ?? 0) > 0 }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            TVBackdrop(url: model.api.imageURL(backdropPath, width: ImageWidth.backdrop), dim: heroCollapsed ? 0.55 : 0)
+            TVBackdrop(url: model.api.imageURL(displayedPath, width: ImageWidth.backdrop), dim: belowFirstRow ? 0.55 : 0)
             VStack(alignment: .leading, spacing: 0) {
                 TVModeBar(kind: kind, mode: $mode)
                 content
             }
         }
         .focusScope(focusNamespace)
-        .animation(Motion.respecting(Motion.standard, reduceMotion: Motion.prefersReducedMotion), value: heroCollapsed)
+        .task(id: backdropPath) {
+            let path = backdropPath
+            // Bare bildet venter på at sveipet skal stoppe. Teksten følger kortet direkte.
+            if displayedPath != nil, path != nil, !reduceMotion {
+                do { try await Task.sleep(for: .milliseconds(120)) }
+                catch { return }
+            }
+            guard !Task.isCancelled else { return }
+            displayedPath = path
+        }
         .task(id: "\(model.libraryVersion)") { await load() }
         .task(id: hero?.id) { await loadHeroDetail() }
         .onChange(of: focusedKey) { _, key in
-            guard let key, let found = lookup(key) else { return }
-            if let index = rows[found.row].items.firstIndex(where: { $0.id == found.item.id }) {
-                TVArtworkLookahead.warm(around: index, in: rows[found.row], api: model.api)
-            }
-            if found.row != focusedRow { focusedRow = found.row }
-            if found.item.id != hero?.id {
-                withAnimation(.easeInOut(duration: 0.35)) { hero = found.item }
-            }
+            guard let next = TVShelfPosition(key, in: rows) else { return }
+            let row = rows[next.rowIndex]
+            position = next
+            hero = row.items[next.column]
+            TVArtworkLookahead.warm(around: next.column, in: row, api: model.api)
         }
     }
 
     @ViewBuilder
     private var content: some View {
-        if !rows.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                if !heroCollapsed {
-                    TVHeroInfo(item: hero, detail: heroDetail)
-                        .tvGutter()
-                        .frame(maxWidth: .infinity, minHeight: Self.heroHeight, maxHeight: Self.heroHeight, alignment: .bottomLeading)
-                        .transition(.opacity.combined(with: .move(edge: .top)))
-                }
+        if let first = rows.first {
+            ScrollViewReader { reader in
                 ScrollView(.vertical, showsIndicators: false) {
-                    LazyVStack(alignment: .leading, spacing: 30) {
-                        ForEach(rows) { row in
-                            TVShelfRow(row: row, focus: $focusedKey, prefersDefault: row.id == rows.first?.id, namespace: focusNamespace)
+                    VStack(alignment: .leading, spacing: 0) {
+                        TVHeroInfo(item: hero, detail: heroDetail)
+                            .tvGutter()
+                            .frame(maxWidth: .infinity, minHeight: Self.heroHeight, maxHeight: Self.heroHeight, alignment: .bottomLeading)
+                            .id("topp")
+                        LazyVStack(alignment: .leading, spacing: 30) {
+                            ForEach(rows) { row in
+                                TVShelfRow(row: row, focus: $focusedKey,
+                                           prefersDefault: row.id == (position?.rowID ?? first.id),
+                                           preferredItemID: position?.itemID, namespace: focusNamespace)
+                            }
                         }
+                        .padding(.top, 14)
+                        .padding(.bottom, 90)
                     }
-                    .padding(.top, 14)
-                    .padding(.bottom, 90)
                 }
                 .ignoresSafeArea(edges: .bottom)
+                // Rull bare ved retur til øverste rad. Fokus blir på kortet tvOS valgte.
+                .onChange(of: belowFirstRow) { wasBelow, isBelow in
+                    guard wasBelow, !isBelow, focusedKey != nil else { return }
+                    withAnimation(reduceMotion ? nil : Motion.standard) {
+                        reader.scrollTo("topp", anchor: .top)
+                    }
+                }
             }
         } else if let errorMessage {
             ErrorStateView(message: errorMessage) { Task { await load() } }
@@ -160,15 +207,6 @@ struct TVRecommendedView: View {
         return heroDetail?.backdropUrl ?? hero.backdropUrl ?? hero.thumbUrl
     }
 
-    private func lookup(_ key: String) -> (row: Int, item: ItemSummary)? {
-        guard let split = key.firstIndex(of: "|") else { return nil }
-        let rowId = String(key[..<split])
-        let itemId = String(key[key.index(after: split)...])
-        guard let index = rows.firstIndex(where: { $0.id == rowId }),
-              let item = rows[index].items.first(where: { $0.id == itemId }) else { return nil }
-        return (row: index, item: item)
-    }
-
     private func loadHeroDetail() async {
         guard let hero else { return }
         let key = detailKey(hero)
@@ -176,7 +214,7 @@ struct TVRecommendedView: View {
         // Wait until focus settles before fetching cast / logo.
         try? await Task.sleep(for: .milliseconds(350))
         guard !Task.isCancelled else { return }
-        if let detail = try? await model.api.item(key) {
+        if let detail = try? await model.api.item(key), !Task.isCancelled {
             details[key] = detail
         }
     }
@@ -187,12 +225,18 @@ struct TVRecommendedView: View {
         do {
             let home = try await model.api.home()
             for featured in home.featured { details[featured.id] = featured }
+            let updated: [TVRowModel]
             if let kind {
-                rows = await libraryRows(home, kind: kind)
+                updated = await libraryRows(home, kind: kind)
             } else {
-                rows = await homeRows(home)
+                updated = await homeRows(home)
             }
-            if hero == nil || !rows.contains(where: { $0.items.contains(where: { $0.id == hero?.id }) }) {
+            try Task.checkCancellation()
+            rows = updated.filter { !$0.items.isEmpty }
+            position = position?.restored(in: rows)
+            if let position {
+                hero = rows[position.rowIndex].items[position.column]
+            } else {
                 hero = rows.first?.items.first
             }
             TVArtworkLookahead.warm(rows: rows, api: model.api)
