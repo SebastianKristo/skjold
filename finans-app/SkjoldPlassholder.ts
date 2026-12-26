@@ -16,9 +16,15 @@ export const domenenokkel = "skjold.installasjon.v1";
 // Finans bruker domenet uendret for Skjold OS og Skjold Cloud.
 export const skjoldOS = (domene: string) => domene;
 export const skjoldCloud = (domene: string) => domene;
-// Appens tjeneste svarer på samme vert, på fast port (åpen sak OS-001).
+// Adressen til appens tjeneste kommer i svaret fra paringen (OS-001): local på hjemmenettet,
+// external utenfra. Tom tekst betyr at adressen ikke finnes. Appen gjetter ikke på en annen.
+// Bare eldre servere mangler feltet. Der svarer tjenesten på samme vert, på fast port.
 const tjenesteport = 18586;
-export const tjeneste = (domene: string) => domene.replace(/:\d+$/, "") + ":" + tjenesteport;
+export const tjeneste = (domene: string, adresser?: { local?: unknown; external?: unknown } | null) => {
+  if (adresser == null) return domene.replace(/:\d+$/, "") + ":" + tjenesteport;
+  const { local, external } = adresser;
+  return (lokalAdresse(domene) ? local || external : external || local) || "";
+};
 
 // Paringen (F1) finnes hos Skjold OS i dag.
 export const paring = {
