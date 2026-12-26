@@ -41,12 +41,13 @@ jobs:
           # En test som krasjer, starter appen på nytt og gir ingen vanlig feillinje. Derfor telles også tester som aldri ble ferdige.
           kode=0
           xcodebuild test-without-building -project Snart.xcodeproj -scheme Snart -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath bygg -parallel-testing-enabled NO -only-testing:SnartTester > enhet.txt 2>&1 || kode=$?
-          grep -E "error:|✘|Test run with|Fatal|[Cc]rash|Restarting|Terminating|\*\* TEST" enhet.txt | grep -v "CoreData" | head -c 30000 || true
+          grep -E "error:|✘|MIGRERING|Test run with|Fatal|[Cc]rash|Restarting|Terminating|\*\* TEST" enhet.txt | grep -v "CoreData" | head -c 30000 || true
           grep -oE '◇ Test .* started' enhet.txt | sed 's/◇ Test //;s/ started$//' | sort > startet.txt || true
           grep -oE '[✔✘] Test .* (passed|failed|with)' enhet.txt | sed -E 's/^. Test //;s/ (passed|failed|with)$//;s/ with [0-9]+ test cases?$//' | sort > ferdig.txt || true
           echo "STARTET, MEN IKKE FERDIG:"; comm -23 startet.txt ferdig.txt | grep -v '^run' | head -20
           if [ $kode != 0 ]; then
             grep -n -B25 -A12 -E "Fatal|Restarting|crash" enhet.txt | cut -c1-400 | head -150 || true
+            sleep 30; ls -t ~/Library/Logs/DiagnosticReports | head -5 || true
             for f in $(ls -t ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -2); do echo "KRASJ $f"; python3 Verktoy/krasj.py "$f" || true; done
           fi
           echo "BESTÅTT enhetstester: $(grep -c '✔ Test [^r]' enhet.txt || true) av $(cat Tester/*.swift | grep -c '@Test')"

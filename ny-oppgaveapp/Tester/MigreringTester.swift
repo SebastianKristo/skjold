@@ -47,11 +47,16 @@ struct MigreringTester {
             s.navn = "Bilen"
             s.reglerData = try JSONEncoder().encode(SmartRegler(etikett: "bilen"))
             try k.save()
+            withExtendedLifetime(gammelt) {}
+            print("MIGRERING gammelt skjema skrevet")
         }
         // To åpninger på rad: migrering, og vanlig omstart etterpå.
         for _ in 0..<2 {
             try autoreleasepool {
-                let k = try Lager.lag(filURL: fil).mainContext
+                // Konteksten holder ikke på lageret, så testen må gjøre det, slik appen gjør.
+                let lager = try Lager.lag(filURL: fil), k = lager.mainContext
+                defer { withExtendedLifetime(lager) {} }
+                print("MIGRERING gammelt skjema åpnet")
                 let o = try #require(try k.fetch(FetchDescriptor<Oppgave>()).first)
                 #expect(o.id == id && o.tittel == "Vaske bilen" && o.notat == "Husk voks" && o.lenke == "https://eksempel.no")
                 #expect(o.dag == Dag(2027, 1, 31) && o.minutt == 1080 && o.ankerDag == 31 && o.varselFoer == 30 && o.gjentakelse == .maanedlig)
@@ -94,7 +99,9 @@ struct MigreringTester {
         let store = stoy(400_000), liten = stoy(2_000)
         for _ in 0..<2 {
             try autoreleasepool {
-                let k = try Lager.lag(filURL: m.appending(path: "Snart.store")).mainContext
+                let lager = try Lager.lag(filURL: m.appending(path: "Snart.store")), k = lager.mainContext
+                defer { withExtendedLifetime(lager) {} }
+                print("MIGRERING ekte 6.0.0-lager åpnet")
                 let alle = try k.fetch(FetchDescriptor<Oppgave>())
                 #expect(Set(alle.map(\.tittel)) == ["Vaske bilen", "Ferdig", "I innboksen"])
                 let o = try #require(alle.first { $0.tittel == "Vaske bilen" })
