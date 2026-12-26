@@ -1,3 +1,4 @@
+import { glimtAdresse, lokal, ML_NAVN } from './analyseLokal.js';
 import { lesEpostOppsett, type EpostOppsett } from './epost/index.js';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -10,6 +11,7 @@ export interface PathMap {
 }
 
 export interface AppConfig {
+  glimt?: { url: string; nokkel: string; modell?: string };
   port: number;
   host: string;
   /** Postgres-adressen. Tom betyr innebygd PGlite (bare for utvikling og tester). */
@@ -106,6 +108,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   mkdirSync(uploadDir, { recursive: true });
   const issuer = trimSlash(env.OIDC_ISSUER || env.SKJOLD_CLOUD_URL || '');
   return {
+    glimt: env.BILDER_GLIMT_URL && env.BILDER_GLIMT_NOKKEL ? {
+      url: env.BILDER_GLIMT_URL, nokkel: env.BILDER_GLIMT_NOKKEL, modell: env.BILDER_GLIMT_MODELL,
+    } : undefined,
     port: Number(env.PORT ?? 2283),
     host: env.HOST ?? '0.0.0.0',
     databaseUrl: env.DATABASE_URL ?? '',
@@ -113,7 +118,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     slettetDager: Math.max(0, Number(env.SLETTET_DAGER ?? 7)) || 0,
     masseGrense: Math.max(0, Number(env.MASSE_GRENSE ?? 500)) || 0,
     masseMinutter: Math.max(1, Number(env.MASSE_MINUTTER ?? 10)) || 10,
-    mlUrl: env.ML_URL === undefined ? 'http://bilder-ml:3003' : trimSlash(env.ML_URL),
+    mlUrl: lokalMl(env),
     publicUrl: env.PUBLIC_URL ? trimSlash(env.PUBLIC_URL) : undefined,
     webDir: env.WEB_DIR ? resolve(env.WEB_DIR) : undefined,
     adminEmail: env.ADMIN_EMAIL || undefined,
@@ -142,4 +147,27 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     maxUploadBytes: Number(env.MAX_UPLOAD_MB ?? 20000) * 1024 * 1024,
     epost: lesEpostOppsett(env),
   };
+}
+
+
+function lokalMl(env:NodeJS.ProcessEnv) {
+  if(/^(av|nei|0|false|off|no)$/i.test(env.BILDER_ML??'')) return '';
+  const url=trimSlash(env.ML_URL??'http://bilder-ml:3003');
+  if (!url) return '';
+  try { lokal(url,ML_NAVN); return url; }
+  catch { return ''; }
+}
+
+/** Oppsett som blir ignorert, med grunnen. Skrives i loggen ved start, så en tjeneste ikke bare er stille borte. */
+export function oppsettVarsler(env: NodeJS.ProcessEnv = process.env): string[] {
+  const ut: string[] = [];
+  const sjekk = (navn: string, verdi: string | undefined, les: (u: string) => unknown, hjelp: string) => {
+    if (!verdi) return;
+    try { les(verdi); } catch { ut.push(`${navn} brukes ikke. ${hjelp}`); }
+  };
+  if (!/^(av|nei|0|false|off|no)$/i.test(env.BILDER_ML ?? '')) sjekk('ML_URL', env.ML_URL, (u) => lokal(u, ML_NAVN), `Adressen må være en privat IP-adresse eller et av navnene ${ML_NAVN.join(', ')}. Analysen er slått av.`);
+  sjekk('BILDER_TALE_URL', env.BILDER_TALE_URL, (u) => lokal(u), 'Adressen må være en privat IP-adresse. Tale er slått av.');
+  sjekk('BILDER_GLIMT_URL', env.BILDER_GLIMT_URL, glimtAdresse, 'Bruk https på en privat IP-adresse, eller http til tjenestenavnet «glimt» på et internt Docker-nett. Søket tolkes ikke av Glimt.');
+  if (env.BILDER_GLIMT_URL && !env.BILDER_GLIMT_NOKKEL) ut.push('BILDER_GLIMT_NOKKEL mangler. Søket tolkes ikke av Glimt.');
+  return ut;
 }

@@ -82,7 +82,7 @@ function albumView(){
  return '<div class="albums">'+heading('Album',btn('new','add','Nytt album'))+'<label>'+icon('search')+'<input type="search" aria-label="Søk i albumene" placeholder="Søk i albumene" value="'+esc(term)+'"></label><div class="tabs">'+filtersAlbum.map((t,i)=>row('scope:'+i,'',t,i===filterIndex?'chosen':'')).join('')+'</div><div class="line"><button data-a="sortAlbum">'+icon('swap_vert')+sorts[sortIndex]+icon('expand_more')+'</button>'+btn('layout',asList?'grid_view':'format_list_bulleted',asList?'Rutenett':'Listevisning')+'</div><div id="albumGrid" class="'+(asList?'rows':'')+'">'+albumCards()+'</div></div>'
 }
 page.oninput=e=>{if(e.target.matches('.albums input')){term=e.target.value;$('#albumGrid').innerHTML=albumCards()}}
-let names=['Liv Vik','Amir Berg','Emma Lie','Ola Dahl','Sebastian'],hiddenPeople=new Set(),linked=new Set(),showHidden=false
+let names=['Liv Vik','Amir Berg','Emma Lie','Ola Dahl','Oskar'],hiddenPeople=new Set(),linked=new Set(),showHidden=false
 const avatar=j=>j===4?'<span class="portrait demoCar"></span>':'<span class="portrait" style="background:'+['#ffb49f','#b5e6d6','#d2bcff','#ffda8b'][j]+'">'+esc(names[j][0])+'</span>'
 function personPage(a){
  return '<div class="personHead line">'+btn('go:Personer','chevron_left','Tilbake')+'<div><small>'+a.length+' bilder</small><h1>'+esc(names[active])+'</h1></div>'+btn('mergePerson','merge','Slå sammen personer')+btn('hidePerson',hiddenPeople.has(active)?'visibility':'visibility_off',hiddenPeople.has(active)?'Vis person':'Skjul person')+'</div><div class="bio">'+avatar(active)+'<div>'+row('rename','edit','Endre navn')+row('connect','link',linked.has(active)?'Fjern kobling':'Koble til Skjold-bruker')+'</div></div>'+[...new Set(a.map(month))].map(m=>{const group=a.filter(p=>month(p)===m);return '<div class="period" data-year="'+group[0].y+'"><h1>'+m.replace(' '+a[0].y,'')+'</h1></div><div class="grid" style="--cols:'+cols()+'">'+group.map(tile).join('')+'</div>'}).join('')
@@ -412,7 +412,7 @@ function act(val){
  case 'jobs':modal('Jobber','<p>0 i gang · 0 i kø · 0 feilet</p><div class="list">'+['Videobilder','Ansikter','Tekst i bilder','Ting'].map(t=>'<p class="label">'+icon('check_circle')+t+' · 100 %</p>').join('')+'</div>');break
  case 'settings':go('Innstillinger');break
  case 'credits':window.open('assets/credits.json','_blank','noopener');break
- case 'reset':clearExplore();recent=['Fjell','Oslo'];drafts=[];photos.filter(p=>p.local).forEach(p=>URL.revokeObjectURL(p.url));reset();names=['Liv Vik','Amir Berg','Emma Lie','Ola Dahl','Sebastian'];hiddenPeople.clear();linked.clear();showHidden=false;account='Liv Vik';stars=services.slice(0,6);term='';filterIndex=sortIndex=0;asList=false;prefs=[true,true];size=0;order=false;go('Bilder');break
+ case 'reset':clearExplore();recent=['Fjell','Oslo'];drafts=[];photos.filter(p=>p.local).forEach(p=>URL.revokeObjectURL(p.url));reset();names=['Liv Vik','Amir Berg','Emma Lie','Ola Dahl','Oskar'];hiddenPeople.clear();linked.clear();showHidden=false;account='Liv Vik';stars=services.slice(0,6);term='';filterIndex=sortIndex=0;asList=false;prefs=[true,true];size=0;order=false;go('Bilder');break
  case 'upload':case 'folder':
   if(importing){importStatus.hidden=false;break}
   $(a==='upload'?'#files':'#folder').click();break
@@ -581,7 +581,7 @@ function suggest(){
  const find=t=>option('search:'+t,icon('search'),t)
  let html=''
  if(!value){
-  const examples=[...new Set([...recent,'Fjell','Oslo','Sebastian ved sort bil'])].slice(0,3)
+  const examples=[...new Set([...recent,'Fjell','Oslo','Oskar ved sort bil'])].slice(0,3)
   html='<div>'+examples.map(find).join('')+'</div><div>'+option('go:Favoritter',icon('star'),'Favoritter')+'</div>'
   if(people.length)html+='<div class="suggestPeople">'+people.reverse().map(i=>option('person:'+i,avatar(i),names[i])).join('')+'</div>'
   html+=option('allPeople',icon('arrow_forward'),'Se alle personer','seePeople')
@@ -662,7 +662,7 @@ function preview(){
  if(key==='meny')act('vmore')
  if(key==='valg')$('.day button')?.click()
  if(key==='sok')query.focus()
- if(key==='bil')selectSearch('Sebastian ved sort bil')
+ if(key==='bil')selectSearch('Oskar ved sort bil')
  if(key==='minne')memory.open(0)
  if(key==='tjenester')launcher.showPopover()
 }

@@ -37,8 +37,8 @@ test('album: undertekst', () => {
 test('nylige søk: type, navn og rekkefølge', () => {
   assert.equal(describeSearch({}), null);
   assert.deepEqual(describeSearch({ q: 'Skjermbilder' })?.kind, 'screenshot');
-  const p = describeSearch({ person: 'p1,p2' }, (id) => ({ p1: 'Nora', p2: 'Emil' })[id] ?? '?');
-  assert.deepEqual([p?.kind, p?.label], ['person', 'Nora og Emil']);
+  const p = describeSearch({ person: 'p1,p2' }, (id) => ({ p1: 'Nora', p2: 'Jonas' })[id] ?? '?');
+  assert.deepEqual([p?.kind, p?.label], ['person', 'Nora og Jonas']);
   assert.equal(describeSearch({ place: 'Oslo' })?.kind, 'place');
   assert.equal(describeSearch({ kamera: 'X100V' })?.kind, 'camera');
   assert.equal(describeSearch({ from: '2022-11-01', to: '2022-11-30' })?.label, 'november 2022');

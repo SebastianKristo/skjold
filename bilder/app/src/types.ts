@@ -22,6 +22,7 @@ export interface User {
 export type AssetType = 'image' | 'video';
 
 export interface Asset {
+  treffMs?: number | null;
   id: string;
   type: AssetType;
   takenAt: string; // ISO-tid

@@ -1,3 +1,5 @@
+import { analysejobber, valg } from './analyse.js';
+import { scener, tale, Vent, type Segment } from './videoanalyse.js';
 import { gjenkjenn, ocrAktiv } from './ocr.js';
 import { objektfarger } from './motivsok.js';
 import { createHash } from 'node:crypto';
@@ -38,7 +40,7 @@ import { stabelJobb } from './stabler.js';
  * Stabler: jobben «stack» kjøres for hvert bilde etter miniatyrene (og etter CLIP, som ligger før i køen). Den samler
  * like bilder tatt rett etter hverandre bak ett forsidebilde (stabler.ts). Den trenger ikke ML: uten CLIP brukes dHash.
  */
-export const JOB_TYPES = ['metadata', 'thumbnail', 'video', 'transcode', 'live', 'ocr', 'faces', 'objects', 'clip', 'face-cluster', 'library-scan', 'auto-deling', 'stack'] as const;
+export const JOB_TYPES = ['metadata', 'thumbnail', 'video', 'transcode', 'live', 'ocr', 'scener', 'tale', 'faces', 'objects', 'clip', 'face-cluster', 'library-scan', 'auto-deling', 'stack'] as const;
 export type JobType = (typeof JOB_TYPES)[number];
 const MAX_ATTEMPTS = 5;
 const PRI_VISNING = 5;
@@ -51,6 +53,7 @@ const STATUS_COL: Partial<Record<JobType, string>> = {
   video: 'video_at',
   transcode: 'video_at',
   live: 'live_at',
+  scener: 'scener_at', tale: 'tale_at',
   faces: 'faces_at',
   ocr: 'ocr_at',
   objects: 'objects_at',
@@ -61,7 +64,7 @@ const ML_JOBS = new Set<JobType>(['faces', 'objects', 'clip']);
 
 /** Hvilke bilder og videoer en jobbtype gjelder (SQL med «a» som assets). Videodelen av levende bilder får ikke ML. */
 function typeFilterFor(type: JobType): string {
-  return type === 'video' || type === 'transcode' ? `AND a.type = 'video'`
+  return type === 'scener' || type === 'tale' || type === 'video' || type === 'transcode' ? `AND a.type = 'video'`
     : type === 'live' || type === 'ocr' || type === 'stack' ? `AND a.type = 'image'`
     : ML_JOBS.has(type) ? `AND NOT EXISTS (SELECT 1 FROM assets lp WHERE lp.live_photo_video_id = a.id)`
     : '';
@@ -88,6 +91,8 @@ interface AssetRow {
   live_photo_cid: string | null;
   immich_path: string | null;
   is_offline: boolean;
+  is_archived: boolean;
+  is_trashed: boolean;
   lat: number | null;
   lon: number | null;
   source: string;
@@ -124,13 +129,24 @@ export class JobQueue {
     this.kick();
   }
 
+  private henter = Promise.resolve();
   async claim(): Promise<JobRow | undefined> {
+    const neste = this.henter.then(()=>this.hent());
+    this.henter = neste.then(()=>{},()=>{});
+    return neste;
+  }
+
+  private async hent() {
     return one<JobRow>(
       this.ctx.sql,
       `UPDATE jobs SET status = 'running', attempts = attempts + 1, updated_at = now()
         WHERE id = (SELECT id FROM jobs WHERE status = 'pending' AND run_after <= now()
+                     AND (NOT (type=ANY($1::text[])) OR (
+                       NOT EXISTS(SELECT 1 FROM jobs r WHERE r.status='running' AND r.type=ANY($1::text[]))
+                       AND NOT EXISTS(SELECT 1 FROM assets a JOIN settings v ON v.key='analyse.'||a.owner_id::text
+                         WHERE a.id=jobs.asset_id AND v.value->>'pause'='true')))
                      ORDER BY priority DESC, id LIMIT 1 FOR UPDATE SKIP LOCKED)
-        RETURNING id::text, type, asset_id, payload, attempts`,
+        RETURNING id::text, type, asset_id, payload, attempts`,[analysejobber],
     );
   }
 
@@ -139,7 +155,11 @@ export class JobQueue {
       await this.handle(job);
       await this.ctx.sql.query('DELETE FROM jobs WHERE id = $1', [job.id]);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
+      if(e instanceof Vent || (analysejobber.includes(job.type) && e instanceof TypeError && e.message==='fetch failed')){
+        await this.ctx.sql.query(`UPDATE jobs SET status='pending',attempts=attempts-1,run_after=now()+interval '2 minutes',error='Venter på lokal analyse' WHERE id=$1`,[job.id]);
+        return;
+      }
+      const msg = analysejobber.includes(job.type) ? 'Lokal analyse feilet' : e instanceof Error ? e.message : String(e);
       const failed = job.attempts >= MAX_ATTEMPTS;
       await this.ctx.sql.query(
         `UPDATE jobs SET status = $2, error = $3, updated_at = now(), run_after = now() + ($4 || ' minutes')::interval WHERE id = $1`,
@@ -265,7 +285,7 @@ export class JobQueue {
         WHERE NOT a.is_trashed ${typeFilter} ${mode === 'missing' ? `AND s.${col} IS NULL` : ''}`,
     );
     const ids = [...new Set([...rows.map((r) => r.id), ...failed.map((r) => r.asset_id).filter((x): x is string => Boolean(x))])];
-    await this.enqueueMany(type, ids, type === 'thumbnail' || type === 'video' ? PRI_VISNING : type === 'transcode' ? PRI_OMKODING : 0);
+    await this.enqueueMany(type, ids, type === 'thumbnail' || type === 'video' ? PRI_VISNING : type === 'transcode' ? PRI_OMKODING : analysejobber.includes(type) ? -10 : 0);
     return ids.length;
   }
 
@@ -300,6 +320,14 @@ export class JobQueue {
     if (!job.asset_id) return;
     const asset = await one<AssetRow>(sql, 'SELECT * FROM assets WHERE id = $1', [job.asset_id]);
     if (!asset) return; // slettet i mellomtiden
+    if (analysejobber.includes(job.type)) {
+      const v=await valg(this.ctx,asset.owner_id);
+      if(v.pause) throw new Vent();
+      if(!(job.type==='faces'?v.ansikter:job.type==='ocr'?v.tekst:job.type==='tale'?v.tale:
+        job.type==='scener'?v.enabled && (v.ansikter || v.motiv || v.tekst):v.motiv)) return;
+      // Arkiverte bilder leses som før. De holdes utenfor søket, men er klare når de hentes ut av arkivet.
+      if(asset.is_trashed || await isLivePart(sql,asset.id)) return;
+    }
     if (job.type === 'objects' && job.payload?.colorsOnly) {
       const file = await one<{path:string}>(sql, "SELECT path FROM asset_files WHERE asset_id=$1 AND kind='preview'", [asset.id]);
       if (!file || !existsSync(file.path)) return;
@@ -322,8 +350,7 @@ export class JobQueue {
       await sql.query('UPDATE assets SET is_offline = false, offline_reason = NULL WHERE id = $1', [asset.id]);
     }
     if (ML_JOBS.has(job.type) && !this.ctx.ml.enabled) return;
-    // Videodelen av et levende bilde trenger ikke ansikter, ting eller CLIP (bildet har dem).
-    if (ML_JOBS.has(job.type) && (await isLivePart(sql, asset.id))) return;
+
     switch (job.type) {
       case 'metadata':
         await this.metadata(asset);
@@ -340,6 +367,40 @@ export class JobQueue {
       case 'live':
         await this.live(asset);
         break;
+      case 'scener':
+      case 'tale': {
+        if(asset.type!=='video') return;
+        const kilde=job.type==='tale'?'tale':'tekst';
+        const sjekk=async()=>{
+          const v=await valg(this.ctx,asset.owner_id);
+          if(v.pause || !v.enabled || (kilde==='tale' && !v.tale)) throw new Vent();
+          return v;
+        };
+        const linjer:Segment[]=[];
+        if(kilde==='tale') {
+          const deler=await tale(asset.original_path,process.env.BILDER_TALE_URL!,async()=>{await sjekk();});
+          for(const del of deler) linjer.push(del);
+        } else {
+          await scener(asset.original_path,async(file,ms)=>{
+            const v=await sjekk();
+            if(v.motiv){
+              await this.objects(asset,ms,file);
+              await this.clip(asset,ms,file);
+            }
+            if(v.ansikter) await this.faces(asset,ms,file);
+            if(v.tekst){
+              const {tekst}=await gjenkjenn(file);
+              if(tekst) linjer.push({ms,tekst});
+            }
+          });
+        }
+        if(kilde==='tale'||(await sjekk()).tekst) await sql.tx(async q=>{
+          await q.query('DELETE FROM video_tekst WHERE asset_id=$1 AND kilde=$2',[asset.id,kilde]);
+          for(const l of linjer) await q.query(`INSERT INTO video_tekst(asset_id,kilde,video_ms,tekst) VALUES($1,$2,$3,$4)
+            ON CONFLICT(asset_id,kilde,video_ms) DO UPDATE SET tekst=video_tekst.tekst||' '||excluded.tekst`,[asset.id,kilde,l.ms,l.tekst]);
+        });
+        break;
+      }
       case 'ocr': {
         if (!ocrAktiv || asset.type !== 'image') return;
         const resultat = await gjenkjenn(await this.previewOf(asset));
@@ -416,10 +477,11 @@ export class JobQueue {
     // Miniatyrene fra Immich-importen er allerede på plass: gå rett videre til ML (og omkoding for video).
     if (await this.hasThumbs(a.id, a.type)) {
       if (this.ctx.ml.enabled && !(await isLivePart(sql, a.id))) {
-        const st = await one<Record<string, unknown>>(sql, 'SELECT faces_at, objects_at, clip_at FROM asset_job_status WHERE asset_id = $1', [a.id]);
-        for (const type of ['faces', 'objects', 'clip'] as const) if (!st?.[`${type}_at`]) await this.enqueue(type, a.id);
+        const st = await one<Record<string, unknown>>(sql, 'SELECT faces_at, objects_at, clip_at, scener_at, tale_at FROM asset_job_status WHERE asset_id = $1', [a.id]);
+        for (const type of ['faces', 'objects', 'clip'] as const) if (!st?.[`${type}_at`]) await this.enqueue(type, a.id,undefined,-5);
+        if(a.type==='video') for(const type of ['scener','tale'] as const) if (!st?.[`${type}_at`]) await this.enqueue(type,a.id,undefined,-10);
       }
-      if (a.type === 'image') await this.enqueue('stack', a.id);
+      if (a.type === 'image') await this.enqueue('stack', a.id,undefined,-6);
       if (a.type === 'video') {
         await sql.query(`INSERT INTO asset_files (asset_id, kind, path) VALUES ($1, 'video_web', $2) ON CONFLICT (asset_id, kind) DO NOTHING`, [a.id, a.original_path]);
         await this.markDone(a.id, 'video');
@@ -450,10 +512,11 @@ export class JobQueue {
       [a.id, t.thumbhash, t.width, t.height],
     );
     if (this.ctx.ml.enabled && !(await isLivePart(sql, a.id))) {
-      for (const type of ['faces', 'objects', 'clip'] as const) await this.enqueue(type, a.id);
+      for (const type of ['faces', 'objects', 'clip'] as const) await this.enqueue(type, a.id,undefined,-5);
+      if(a.type==='video') for(const type of ['scener','tale'] as const) await this.enqueue(type,a.id,undefined,-10);
     }
     // Stabler: etter CLIP i køen (samme prioritet, lagt inn etter), så likheten kan bruke CLIP når den finnes.
-    if (a.type === 'image' && !sourceOverride) await this.enqueue('stack', a.id);
+    if (a.type === 'image' && !sourceOverride) await this.enqueue('stack', a.id,undefined,-6);
     if (ocrAktiv && a.type === 'image') await this.enqueue('ocr',a.id,undefined,-5);
     if (sourceOverride) await this.markDone(a.id, 'thumbnail');
   }
@@ -549,12 +612,12 @@ export class JobQueue {
     return f.path;
   }
 
-  private async faces(a: AssetRow) {
+  private async faces(a: AssetRow,ms:number|null=null,scene?:string) {
     const { sql, ml } = this.ctx;
-    const found = await ml.faces(await this.previewOf(a));
+    const found = await ml.faces(scene??await this.previewOf(a));
     const existing = await sql.query<{ id: string; x1: number; y1: number; x2: number; y2: number; has: boolean; source: string; person_id: string | null }>(
-      `SELECT id, x1, y1, x2, y2, embedding IS NOT NULL AS has, source, person_id FROM faces WHERE asset_id = $1`,
-      [a.id],
+      `SELECT id, x1, y1, x2, y2, embedding IS NOT NULL AS has, source, person_id FROM faces WHERE asset_id = $1 AND video_ms IS NOT DISTINCT FROM $2::int`,
+      [a.id,ms],
     );
     const used = new Set<string>();
     const fresh: string[] = [];
@@ -579,8 +642,8 @@ export class JobQueue {
         if (!match.person_id && match.source !== 'user') fresh.push(match.id);
       } else {
         const [row] = await sql.query<{ id: string }>(
-          `INSERT INTO faces (asset_id, owner_id, x1, y1, x2, y2, embedding, score, source) VALUES ($1, $2, $3, $4, $5, $6, $7::vector, $8, 'ml') RETURNING id`,
-          [a.id, a.owner_id, box[0], box[1], box[2], box[3], vec, f.score],
+          `INSERT INTO faces (asset_id, owner_id, x1, y1, x2, y2, embedding, score, source, video_ms) VALUES ($1, $2, $3, $4, $5, $6, $7::vector, $8, 'ml', $9) RETURNING id`,
+          [a.id, a.owner_id, box[0], box[1], box[2], box[3], vec, f.score,ms],
         );
         fresh.push(row.id);
       }
@@ -596,31 +659,36 @@ export class JobQueue {
     for (const p of touched) await refreshCover(sql, p);
   }
 
-  private async objects(a: AssetRow) {
+  private async objects(a: AssetRow,ms:number|null=null,scene?:string) {
     const { sql, ml } = this.ctx;
-    const file = await this.previewOf(a);
+    const file = scene??await this.previewOf(a);
     const found = await ml.objects(file);
     const boxes = found.map(o => (o.box ?? [0, 0, 1, 1]).map(v => Math.min(1, Math.max(0, Number(v) || 0))));
     const colors = await objektfarger(file, boxes);
     await sql.tx(async (q) => {
-      await q.query('DELETE FROM objects WHERE asset_id = $1', [a.id]);
+      await q.query('DELETE FROM objects WHERE asset_id = $1 AND video_ms IS NOT DISTINCT FROM $2::int', [a.id,ms]);
       for (const [i,o] of found.entries()) {
         await q.query(
-          'INSERT INTO objects (asset_id, label, label_en, score, x1, y1, x2, y2, color) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)',
-          [a.id, o.label || o.label_en, o.label_en || o.label, o.score ?? 0, ...boxes[i], colors[i]],
+          'INSERT INTO objects (asset_id, label, label_en, score, x1, y1, x2, y2, color, video_ms) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)',
+          [a.id, o.label || o.label_en, o.label_en || o.label, o.score ?? 0, ...boxes[i], colors[i],ms],
         );
       }
     });
   }
 
-  private async clip(a: AssetRow) {
+  private async clip(a: AssetRow,ms:number|null=null,file?:string) {
     const { sql, ml } = this.ctx;
-    const e = await ml.clipImage(await this.previewOf(a));
-    await sql.query(
-      `INSERT INTO clip_embeddings (asset_id, embedding) VALUES ($1, $2::vector)
-       ON CONFLICT (asset_id) DO UPDATE SET embedding = EXCLUDED.embedding, created_at = now()`,
-      [a.id, toVector(normalize(e))],
-    );
+    const labels:string[]=[];
+    const e = await ml.clipImage(file??await this.previewOf(a),labels);
+    await sql.tx(async q=>{
+      if(ms===null) await q.query(
+        `INSERT INTO clip_embeddings (asset_id, embedding) VALUES ($1, $2::vector)
+         ON CONFLICT (asset_id) DO UPDATE SET embedding = EXCLUDED.embedding, created_at = now()`,
+        [a.id, toVector(normalize(e))],
+      );
+      await q.query('DELETE FROM clip_motiv WHERE asset_id=$1 AND video_ms IS NOT DISTINCT FROM $2::int',[a.id,ms]);
+      if(labels.length) await q.query('INSERT INTO clip_motiv(asset_id,video_ms,label) SELECT $1,$2,unnest($3::text[])',[a.id,ms,labels]);
+    });
   }
 }
 

@@ -1,3 +1,4 @@
+import { GlimtKnapp } from '../../../src/components/GlimtSok';
 import { BackupProfil } from '../../../src/components/BackupProfil';
 import { SymbolView } from 'expo-symbols';
 import { useFarger } from '../../../src/Palett';
@@ -8,7 +9,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { api } from '../../../src/api';
 import { Icon, type IconName } from '../../../src/components/Icon';
 import { SearchIllustration } from '../../../src/components/Illustration';
-import { ipadOppsettMulig, useBottomInset, useSidebarLayout, useSidepanelPlass } from '../../../src/components/layout';
+import { androidOppsett, ipadOppsettMulig, useBottomInset, useSidebarLayout, useSidepanelPlass } from '../../../src/components/layout';
 import { bucketsFrom, PhotoGrid, type GridBucket } from '../../../src/components/PhotoGrid';
 import { FilterArk, FilterBrikker } from '../../../src/components/FilterBrikker';
 import { Feilgrense } from '../../../src/components/Feilgrense';
@@ -119,11 +120,11 @@ export default function Search() {
   const dateLabel = filters.from || filters.to ? dateRangeLabel(filters.from, filters.to) : null;
   const hint = HINTS[new Date().getDate() % HINTS.length];
 
-  const web = Platform.OS === 'web';
+  const web = Platform.OS === 'web' && !androidOppsett;
   const searchBar = web ? <section className="m3 explore">
     <h1>Søk</h1>
     <form onSubmit={e => {e.preventDefault(); set({q:q.trim() || undefined});}}>
-      <i>auto_awesome</i>
+      <GlimtKnapp tekst={q} />
       <input aria-label="Søk i bildene dine" placeholder="Fjell og blå himmel" value={q} onChange={e => setQ(e.target.value)} />
       {(valgt || q) && <button type="button" title="Nullstill søket" onClick={() => {setQ(''); router.setParams(clearAll as never); nullstillFilter();}}><i>close</i></button>}
       <button type="button" title="Flere filtre" onClick={open}><i>tune</i></button>
@@ -163,6 +164,7 @@ export default function Search() {
             accessibilityLabel="Søk i bildene dine"
           />
           {q ? <Pressable onPress={() => { setQ(''); set({ q: undefined }); }} hitSlop={8} accessibilityLabel="Tøm søket"><Icon name="close" size={17} color={colors.dim} /></Pressable> : null}
+          <GlimtKnapp tekst={q} forbered={() => input.current?.blur()} />
           <Pressable onPress={wide ? open : apneFiltre} hitSlop={8} style={[s.filterBtn, android && { backgroundColor: '#57332c', width: fold ? 88 : 40, height: 40, borderRadius: 22, flexDirection: 'row', gap: 5 }]} accessibilityRole="button" accessibilityLabel="Flere filtre">
             <Icon name="sliders" size={17} color={valgt ? colors.gold : android ? '#ffb4a3' : colors.text} />
             {fold && <T size={12} color="#ffc7bb" weight="semibold">Filtre</T>}

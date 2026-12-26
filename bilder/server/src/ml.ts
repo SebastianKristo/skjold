@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { basename } from 'node:path';
 
 /** Klienten mot ML-tjenesten (bilder/ml). Grensesnittet står i bilder/docs/KONTRAKT.md. */
 export interface MlFace {
@@ -27,8 +26,8 @@ export class MlClient {
   private async postImage<T>(path: string, file: string): Promise<T> {
     if (!this.url) throw new MlError('Maskinlæring er slått av (ML_URL er tom)');
     const form = new FormData();
-    form.append('image', new Blob([await readFile(file)], { type: 'image/webp' }), basename(file));
-    const r = await this.fetcher(`${this.url}${path}`, { method: 'POST', body: form, signal: AbortSignal.timeout(120_000) });
+    form.append('image', new Blob([await readFile(file)], { type: 'image/webp' }), 'bilde.webp');
+    const r = await this.fetcher(`${this.url}${path}`, { method: 'POST', redirect:'error', body: form, signal: AbortSignal.timeout(120_000) });
     if (!r.ok) throw new MlError(`ML-tjenesten svarte ${r.status} på ${path}`);
     return (await r.json()) as T;
   }
@@ -41,8 +40,10 @@ export class MlClient {
     return (await this.postImage<{ objects?: MlObject[] }>('/objects', file)).objects ?? [];
   }
 
-  async clipImage(file: string): Promise<number[]> {
-    const e = (await this.postImage<{ embedding?: number[] }>('/clip/image', file)).embedding;
+  async clipImage(file: string, labels?:string[]): Promise<number[]> {
+    const svar = await this.postImage<{ embedding?: number[]; labels?: {label:string}[] }>(labels?'/clip/image?labels=true':'/clip/image',file);
+    const e = svar.embedding;
+    if(labels) for(const l of svar.labels??[]) if(l.label) labels.push(l.label);
     if (!Array.isArray(e) || !e.length) throw new MlError('ML-tjenesten ga ingen CLIP-innebygging');
     return e;
   }
@@ -69,7 +70,7 @@ export class MlClient {
   private async fetchText(text: string): Promise<number[]> {
     if (!this.url) throw new MlError('Maskinlæring er slått av (ML_URL er tom)');
     const r = await this.fetcher(`${this.url}/clip/text`, {
-      method: 'POST',
+      method: 'POST', redirect:'error',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ text }),
       signal: AbortSignal.timeout(30_000),
@@ -83,7 +84,7 @@ export class MlClient {
   async health(): Promise<{ ok: boolean; models?: Record<string, unknown> } | null> {
     if (!this.url) return null;
     try {
-      const r = await this.fetcher(`${this.url}/health`, { signal: AbortSignal.timeout(3000) });
+      const r = await this.fetcher(`${this.url}/health`, { redirect:'error',signal: AbortSignal.timeout(3000) });
       return r.ok ? ((await r.json()) as { ok: boolean }) : { ok: false };
     } catch {
       return { ok: false };

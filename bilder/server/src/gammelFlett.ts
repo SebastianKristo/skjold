@@ -79,6 +79,7 @@ export interface FlettValg {
 }
 
 export async function flett(gammel: Sql, ny: Sql, v: FlettValg): Promise<FlettResultat> {
+  const analysetabeller = (await gammel.query<{ t: string }>("SELECT table_name AS t FROM information_schema.tables WHERE table_schema = current_schema() AND table_name IN ('clip_motiv', 'video_tekst')")).map((r) => r.t);
   const res: FlettResultat = { nye: 0, fantes: 0, mangler: 0, album: 0, personer: 0, mapper: 0 };
   /** Gammel ID → ID her, for det som er med. */
   const bilde = new Map<string, string>();
@@ -203,6 +204,8 @@ export async function flett(gammel: Sql, ny: Sql, v: FlettValg): Promise<FlettRe
         await barn('asset_job_status', (r) => r);
         await barn('asset_ocr', (r) => r);
         await barn('clip_embeddings', (r) => r);
+        // Tabellene fra videoanalysen finnes ikke i en eldre installasjon.
+        for (const t of analysetabeller) await barn(t, (r) => r);
         await barn('objects', (r) => ({ ...r, id: randomUUID() }));
         await barn('asset_tags', (r) => (stikkord.has(r.tag_id) ? { ...r, tag_id: stikkord.get(r.tag_id) } : null));
 

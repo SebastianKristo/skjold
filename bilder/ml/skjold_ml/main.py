@@ -81,6 +81,9 @@ def lag_app(inn: Innstillinger | None = None, lastere: dict[str, Callable[[], An
         yield
 
     app = FastAPI(title="Skjold Bilder ML", version=__version__, lifespan=levetid)
+    from .tale import registrer
+    registrer(app, inn)
+
     app.state.innstillinger = inn
     app.state.plasser = plasser
 
@@ -153,7 +156,9 @@ def lag_app(inn: Innstillinger | None = None, lastere: dict[str, Callable[[], An
         return {"objects": [asdict(o) for o in objekter], "width": bilde.width, "height": bilde.height}
 
     @app.post("/clip/image")
-    def clip_image(image: UploadFile | None = File(None), file: UploadFile | None = File(None)):
+    def clip_image(image: UploadFile | None = File(None), file: UploadFile | None = File(None), labels: bool = False):
+        if labels:
+            return clip_labels(image, file, None, None)
         bilde = bilde_fra(image, file)
         v = kjor("clip", lambda m: m.bilde(bilde))
         return {"embedding": [float(x) for x in v], "dim": int(v.shape[0])}

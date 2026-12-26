@@ -1,3 +1,4 @@
+import { valg } from '../analyse.js';
 import { motivsok } from '../motivsok.js';
 import type { FastifyInstance } from 'fastify';
 import type { App } from '../app.js';
@@ -130,35 +131,49 @@ export function discoverRoutes(f: FastifyInstance, app: App) {
     for (const group of plan.grupper) {
       where.push(`EXISTS (SELECT 1 FROM faces f WHERE f.asset_id=a.id AND f.person_id=ANY(${p(group)}::uuid[]))`);
     }
+    const aktiv=await valg(app.ctx,u.id);
+    let tid='NULL::integer';
+    if(text){
+      const treff=p('%'+text.replace(/[\\%_]/g,c=>'\\'+c)+'%');
+      tid=`CASE WHEN a.type='video' THEN (SELECT min(video_ms) FROM (
+        SELECT video_ms FROM video_tekst WHERE asset_id=a.id AND tekst ILIKE ${treff}
+          AND ((kilde='tale' AND ${aktiv.tale}) OR (kilde='tekst' AND ${aktiv.tekst}))
+        UNION ALL SELECT video_ms FROM objects WHERE asset_id=a.id AND label ILIKE ${treff} AND ${aktiv.motiv}
+        UNION ALL SELECT video_ms FROM clip_motiv WHERE asset_id=a.id AND label ILIKE ${treff} AND ${aktiv.motiv}
+        UNION ALL SELECT fa.video_ms FROM faces fa JOIN people pe ON pe.id=fa.person_id WHERE fa.asset_id=a.id
+          AND pe.owner_id=$1 AND NOT pe.is_hidden AND pe.folder_id IS NULL AND ${aktiv.ansikter} AND ${PERSON_MATCH('pe',treff)}
+      ) tider) END`;
+    }
     let textMatch = plan.bareNavn ? 'true' : 'false';
     if (text && !plan.bareNavn) {
       const like = p(`%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
       textMatch = `COALESCE(a.original_name ILIKE ${like} OR a.city ILIKE ${like} OR a.country ILIKE ${like} OR a.description ILIKE ${like}
-        OR EXISTS (SELECT 1 FROM asset_ocr ocr WHERE ocr.asset_id=a.id AND replace(ocr.tekst, chr(10), ' ') ILIKE ${like})
+        OR EXISTS (SELECT 1 FROM clip_motiv cm WHERE cm.asset_id=a.id AND cm.label ILIKE ${like} AND ${aktiv.motiv})
+        OR EXISTS (SELECT 1 FROM asset_ocr ocr WHERE ocr.asset_id=a.id AND ${aktiv.egneValg.tekst} AND replace(ocr.tekst, chr(10), ' ') ILIKE ${like})
         OR EXISTS (SELECT 1 FROM asset_tags at JOIN tags t ON t.id = at.tag_id WHERE at.asset_id = a.id AND t.name ILIKE ${like})
-        OR EXISTS (SELECT 1 FROM objects o WHERE o.asset_id = a.id AND o.score >= 0.4 AND (o.label ILIKE ${like} OR o.label_en ILIKE ${like}))
+        OR EXISTS (SELECT 1 FROM objects o WHERE o.asset_id = a.id AND ${aktiv.egneValg.motiv} AND o.score >= 0.4 AND (o.label ILIKE ${like} OR o.label_en ILIKE ${like}))
         OR EXISTS (SELECT 1 FROM faces f JOIN people pe ON pe.id = f.person_id WHERE f.asset_id = a.id AND pe.owner_id=$1 AND NOT pe.is_hidden AND pe.folder_id IS NULL AND ${PERSON_MATCH('pe', like)}), false)`;
     }
     let vec: number[] | null = null;
     const ml = app.ctx.ml;
-    if (plan.visual && ml.enabled) {
+    if (plan.visual && ml.enabled && aktiv.motiv) {
       try {
         vec = normalize(await ml.clipText(plan.visual));
       } catch (e) {
-        app.ctx.log.warn(`Smart søk uten CLIP: ${String(e)}`);
+        app.ctx.log.warn('Smart søk uten CLIP');
       }
     }
     // En farge må høre til samme objekt. CLIP vurderer fortsatt hele scenen.
     const colorMatch = plan.par.map(([color, word]) => {
       const label = p(word);
-      return `EXISTS (SELECT 1 FROM objects o WHERE o.asset_id=a.id AND o.score>=0.4
+      return `EXISTS (SELECT 1 FROM objects o WHERE o.asset_id=a.id AND ${aktiv.egneValg.motiv} AND o.score>=0.4
         AND o.color=${p(color)} AND (o.label=${label} OR o.label_en=${label}))`;
     }).join(' AND ') || 'false';
     const simpleColor = plan.par.length === 1 && plan.terms.length === 2;
     let objectMatch = 'false';
     if (!simpleColor && plan.terms.length && (vec || plan.terms.length === 1)) {
       const terms = p(plan.terms);
-      objectMatch = `EXISTS (SELECT 1 FROM objects o WHERE o.asset_id=a.id AND o.score>=0.4
+      objectMatch = `EXISTS (SELECT 1 FROM objects o WHERE o.asset_id=a.id AND ${aktiv.egneValg.motiv} AND o.score>=0.4
         AND (o.label=ANY(${terms}::text[]) OR o.label_en=ANY(${terms}::text[])))`;
     }
     const v = vec ? p(toVector(vec)) : null;
@@ -170,10 +185,10 @@ export function discoverRoutes(f: FastifyInstance, app: App) {
     const bonus = simpleColor ? '0'
       : 'CASE WHEN color_match THEN 0.04 WHEN object_match THEN 0.025 ELSE 0 END';
     const sqlText = `SELECT * FROM (
-      SELECT ${LIST_COLUMNS}, ${textMatch} AS text_match, ${distance} AS distance,
+      SELECT ${LIST_COLUMNS}, ${tid} AS treff_ms, ${textMatch} AS text_match, ${distance} AS distance,
         ${colorMatch} AS color_match, ${objectMatch} AS object_match, ${LOCAL} AS search_time
       FROM assets a ${join} WHERE ${where.join(' AND ')}
-    ) hits WHERE ${text ? `text_match OR ${fallback} OR distance < 0.83` : 'true'}
+    ) hits WHERE ${text ? `treff_ms IS NOT NULL OR text_match OR ${fallback} OR distance < 0.83` : 'true'}
     ORDER BY text_match DESC, ${simpleColor ? 'color_match DESC,' : ''}
       distance - ${bonus} ASC NULLS LAST, search_time DESC, id`;
     const rows = await sql.query(`${sqlText} LIMIT ${limit} OFFSET ${(page - 1) * limit}`, vals);

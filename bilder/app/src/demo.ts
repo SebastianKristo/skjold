@@ -4,7 +4,7 @@ export function galleri() {
   const user: User = {id:'demo',email:'liv@example.org',name:'Liv Vik',role:'user'};
   const bilder = ['Fjorden','Oslo','Sommer','Skyer','Regnvær','Natt','Vinter'].map((navn,i)=>({
     id:'demo-'+i,original_name:navn+'.jpg',type:'image',city:i===1?'Oslo':'Stryn',country:'Norge',
-    taken_at:new Date(Date.now()-i*86400000*12).toISOString(),width:1200,height:800,
+    taken_at:new Date(Date.now()-Math.floor(i / 4)*86400000*12).toISOString(),width:1200,height:800,
     is_favorite:i===0||i===2,is_archived:false,is_trashed:false,description:navn
   }));
   let neste=3;
@@ -14,6 +14,7 @@ export function galleri() {
     const ids = Array.isArray(b.ids) ? b.ids : [];
     const utvalg = bilder.filter(x=>id ? x.id===id : ids.includes(x.id));
     const aktive = bilder.filter(x=>!x.is_trashed);
+    if (sti==='/api/me/storage' && metode==='GET') return { used_bytes: bilder.length * 2400000, quota_bytes: 1000000000 };
     if (sti==='/api/me' && metode==='GET') return user;
     if (type==='timeline') {
       const liste = aktive.filter(x=>x.is_archived===!!q.is_archived && (!q.is_favorite || x.is_favorite));
@@ -32,6 +33,12 @@ export function galleri() {
         }
         return utvalg[0];
       }
+    }
+    if (sti==='/api/memories' && metode==='GET') {
+      return album.map(a => ({
+        title: a.name,
+        assets: a.ids.map(id => aktive.find(x => x.id === id && !x.is_archived)).filter(Boolean),
+      })).filter(m => m.assets.length);
     }
     if (type==='favorites') return aktive.filter(x=>x.is_favorite);
     if (type==='archive') return aktive.filter(x=>x.is_archived);

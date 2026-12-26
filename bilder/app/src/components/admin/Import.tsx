@@ -267,7 +267,7 @@ export function Import({ bred }: { bred: boolean }) {
 
         {table ? (
           <>
-            <Under tittel="Til en annen bruker" hjelp="Hent bildene til én Immich-bruker inn hos en annen bruker, for eksempel Runes bilder i en egen mappe hos deg. Bildene i en avlukket mappe vises bare inne i mappa (Bibliotek → Mapper), ikke i tidslinjen, søk, minner, personer eller kart." />
+            <Under tittel="Til en annen bruker" hjelp="Hent bildene til én Immich-bruker inn hos en annen bruker, for eksempel Tronds bilder i en egen mappe hos deg. Bildene i en avlukket mappe vises bare inne i mappa (Bibliotek → Mapper), ikke i tidslinjen, søk, minner, personer eller kart." />
             <ImportTilBruker table={table} opts={opts} running={running} onStarted={() => void poll()} />
           </>
         ) : null}

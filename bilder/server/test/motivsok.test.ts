@@ -4,19 +4,19 @@ import sharp from 'sharp';
 import { motivsok, objektfarger } from '../src/motivsok.js';
 
 const people = [
-  { id: 'a', name: 'Sebastian Nord', skjold_name: null },
-  { id: 'b', name: null, skjold_name: 'Sebastian Sør' },
+  { id: 'a', name: 'Oskar Nord', skjold_name: null },
+  { id: 'b', name: null, skjold_name: 'Oskar Sør' },
   { id: 'c', name: 'Nora', skjold_name: null },
 ];
 
 it('skiller navn, relasjon og motiv og bevarer flertydige fornavn', () => {
-  expect(motivsok('Sebastian forran et tre', people)).toMatchObject({
+  expect(motivsok('Oskar forran et tre', people)).toMatchObject({
     grupper: [['a', 'b']],
     visual: 'person foran et tre',
     terms: ['tre'],
   });
-  expect(motivsok('Sebastian Nord og Nora', people)).toMatchObject({ grupper: [['a'], ['c']], bareNavn: true });
-  expect(motivsok('Sebastiansen', people).grupper).toEqual([]);
+  expect(motivsok('Oskar Nord og Nora', people)).toMatchObject({ grupper: [['a'], ['c']], bareNavn: true });
+  expect(motivsok('Oskarsen', people).grupper).toEqual([]);
   expect(motivsok('en hund på stranda', people).visual).toBe('en hund på strand');
   expect(motivsok('sort bil', people).par).toEqual([['svart', 'bil']]);
 });

@@ -152,7 +152,7 @@ export function planProblem(p: Partial<ImportPlan>): string | null {
   const d = p.dest;
   if (!d) return 'Velg hvor bildene skal';
   if (d.kind === 'album' && !d.albumId && !d.albumName?.trim()) return 'Velg et album eller gi det nye albumet et navn';
-  if (d.kind === 'folder' && !d.folderId && !d.folderName?.trim()) return 'Velg en mappe eller gi den nye mappa et navn, f.eks. «Runes bilder»';
+  if (d.kind === 'folder' && !d.folderId && !d.folderName?.trim()) return 'Velg en mappe eller gi den nye mappa et navn, f.eks. «Tronds bilder»';
   return null;
 }
 
@@ -166,7 +166,7 @@ export function importBody(p: ImportPlan, opts: Record<string, unknown> = {}) {
   return { ...opts, immich_id: p.immichId, user_id: p.userId, dest, on_duplicate: d.kind === 'folder' ? p.onDuplicate : 'skip', albums: false };
 }
 
-/** «Avlukket mappe «Runes bilder»», «Album «Fra Rune»», «Biblioteket». */
+/** «Avlukket mappe «Tronds bilder»», «Album «Fra Trond»», «Biblioteket». */
 export function destLabel(d: { kind?: string; name?: string | null } | null | undefined): string {
   if (!d || !d.kind || d.kind === 'library') return 'Biblioteket';
   const n = d.name ? ` «${d.name}»` : '';

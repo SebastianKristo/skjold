@@ -46,7 +46,13 @@ if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getEle
 // Feil utenfor tegningen (et trykk, en tidtaker): lagres og vises som en melding i stedet for at appen lukker seg.
 installerKrasjlogg();
 SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
-api.load();
+const lokalDemo = Platform.OS === 'web' && process.env.EXPO_PUBLIC_BILDER_DEMO === '1';
+if (lokalDemo) {
+  api.ready = true;
+  api.startDemo();
+} else {
+  api.load();
+}
 // Filer fra «Del» som ble liggende igjen (se delFiler.ts). På iOS er ingen andre apper i ferd med å lese dem nå.
 void ryddDelte(Platform.OS === 'ios');
 
@@ -134,7 +140,7 @@ function AppContent() {
       <PalettVert>
       <ThemeProvider value={NAV_THEME}>
         <StatusBar style="light" />
-        {api.demo && <View style={{paddingTop:48}}><Button title="Avslutt demo" onPress={()=>void api.logout()} /></View>}
+        {api.demo && !lokalDemo && <View style={{paddingTop:48}}><Button title="Avslutt demo" onPress={()=>void api.logout()} /></View>}
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade' }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="login" />

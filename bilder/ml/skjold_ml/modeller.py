@@ -174,3 +174,20 @@ def finn(type_: str, navn: str) -> Modell:
     except KeyError:
         kjente = ", ".join(sorted(ALLE.get(type_, {})))
         raise ValueError(f"Ukjent {type_}-modell «{navn}». Kjente modeller: {kjente}") from None
+
+
+_NB_REV = "e9bb5cb83cb74c96239fd506163aa97cff2fce4c"
+_NB_FILER = {
+    "config.json": "51c48f695e0d9f23d5651fb3c41d9e21b97efcdd58140032965f3026144a21cd",
+    "generation_config.json": "f3706d319620c1bb7e787b810b14cc4fda7de0d150272abfe733c089e728a17b",
+    "preprocessor_config.json": "a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d",
+    "special_tokens_map.json": "4679897a50cc1aea98b7d63b8c928b407f252683d3248add11d091e66cf0d5f1",
+    "tokenizer.json": "87b38f7a654dbbda293bcdda048d2fb18af241fdd41c62496f8e732209610ec1",
+    "tokenizer_config.json": "348e80c42b59d4e005fdc7a68ad0244ed339e30eaaabcf805e8e28ef73e7d1e8",
+    "model.safetensors": "72eabc8b35e1a08f19d49554daddc30d98ea11d1eee22c87186fcf4168c86dfe",
+}
+NB_WHISPER = Modell(
+    navn="nb-whisper-small", type="tale", lisens="Apache-2.0",
+    kilde="https://huggingface.co/NbAiLab/nb-whisper-small",
+    filer=tuple(_hf("NbAiLab/nb-whisper-small", _NB_REV, k, v) for k, v in _NB_FILER.items()),
+)

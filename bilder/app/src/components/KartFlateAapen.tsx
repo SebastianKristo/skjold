@@ -3,6 +3,8 @@ import { Linking, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import type { Sted } from '../kartSteder';
+import { KartMiniatyr } from './KartMiniatyr';
 import { api } from '../api';
 import { kamera, kameraFra, kartRuter, punkt, utsnittFra, type Kamera, type Utsnitt } from '../kartRuter';
 import { Pressable } from './Trykk';
@@ -17,10 +19,13 @@ export const BOBLE = 84, BOBLE_GAP = 6, RING = 14;
 
 export type Kartflate = { animateToRegion: (u: Utsnitt, ms?: number) => void };
 
-export function KartFlateAapen({ ref, start, maal, fokus, onRegionChange, onRegionChangeComplete, onPress, onFokus }: {
+export function KartFlateAapen({ ref, start, maal, fokus, steder, valgt, trykkSted, onRegionChange, onRegionChangeComplete, onPress, onFokus }: {
   ref: Ref<Kartflate>;
   start: Utsnitt;
   maal?: { latitude: number; longitude: number } | null;
+  steder: Sted[];
+  valgt?: string;
+  trykkSted: (sted: Sted) => void;
   fokus?: { id: string; lat: number; lon: number };
   onRegionChange: (u: Utsnitt) => void;
   onRegionChangeComplete: (u: Utsnitt) => void;
@@ -92,6 +97,13 @@ export function KartFlateAapen({ ref, start, maal, fokus, onRegionChange, onRegi
           {/* Demp det lyse kartet, så varmesonene synes og siden holder seg mørk. */}
           <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.demp]} />
           {maal ? <View pointerEvents="none" style={[s.meg, plasser(maal.latitude, maal.longitude)]} /> : null}
+          {steder.map(sted => {
+            const m = sted.forside, p = plasser(m.lat, m.lon);
+            return <Pressable key={m.id} accessibilityRole="button" accessibilityLabel={'Vis bilder her, ' + sted.bilder.length}
+              onPress={() => trykkSted(sted)} style={{ position: 'absolute', left: p.left - 35, top: p.top - 35 }}>
+              <KartMiniatyr id={m.id} antall={sted.bilder.length} valgt={!!valgt && sted.bilder.some(b => b.id === valgt)} />
+            </Pressable>;
+          })}
           {/* Rundt bilde over en liten ring der bildet ble tatt. Ringen står på selve stedet. */}
           {fokus && sted ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Åpne bildet" onPress={onFokus}

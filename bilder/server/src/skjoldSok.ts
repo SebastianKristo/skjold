@@ -1,7 +1,7 @@
 /**
  * Søk i hele Skjold: ren logikk for GET /api/skjold/search (routes/skjoldSok.ts). Uten database.
- * Formatet er felles for appene: {"items":[{"title","sub","why","url","at"}]}. Bilder har ingen opptak med
- * tidspunkt, så «at» er aldri med.
+ * Formatet er felles for appene: {"items":[{"title","sub","why","url","at"}]}. Bare mode=innhold
+ * har tidskoder, se innhold.ts.
  */
 
 export interface Treff { title: string; sub: string; why: string; url: string }

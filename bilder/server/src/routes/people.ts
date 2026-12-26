@@ -12,7 +12,7 @@ import { LOCAL } from './assets.js';
 import { LINKED_USER, syncPersonShare } from '../personSkjold.js';
 
 export const PEOPLE_LIST = `p.id, p.folder_id, p.name, p.birth_date, p.is_hidden, p.cover_face_id, p.created_at, p.updated_at,
-  (SELECT count(*)::int FROM faces f JOIN assets a ON a.id = f.asset_id WHERE f.person_id = p.id AND NOT a.is_trashed) AS face_count,
+  (SELECT (count(*) FILTER (WHERE f.video_ms IS NULL) + count(DISTINCT f.asset_id) FILTER (WHERE f.video_ms IS NOT NULL))::int FROM faces f JOIN assets a ON a.id = f.asset_id WHERE f.person_id = p.id AND NOT a.is_trashed) AS face_count,
   (SELECT count(DISTINCT f.asset_id)::int FROM faces f JOIN assets a ON a.id = f.asset_id WHERE f.person_id = p.id AND NOT a.is_trashed) AS asset_count,
   (SELECT f.asset_id FROM faces f WHERE f.id = p.cover_face_id) AS cover_asset_id,
   p.skjold_sub, p.skjold_name, p.skjold_email, p.skjold_picture, p.use_avatar, p.share_photos,

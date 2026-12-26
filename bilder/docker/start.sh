@@ -179,14 +179,17 @@ case "$(printf %s "${BILDER_ML:-på}" | tr '[:upper:]' '[:lower:]')" in
   av|nei|0|false|off|no) ML_VALG=av ;;
   *) ML_VALG=på ;;
 esac
-if [ -n "${ML_URL:-}" ]; then
-  logg "bruker ML-tjenesten på $ML_URL (den innebygde startes ikke)"
-elif [ "$ML_VALG" = av ]; then
+if [ "$ML_VALG" = av ]; then
   export ML_URL=""
   logg "maskinlæringen er slått av (BILDER_ML=av): ingen ansikter, ting eller smart søk på nye bilder"
+elif [ -n "${ML_URL:-}" ]; then
+  logg "bruker konfigurert lokal ML-tjeneste"
 else
   ML_PA=1
   export ML_URL=http://127.0.0.1:3003
+  if [ -x /opt/ml/tale/bin/python ]; then
+    export BILDER_TALE_URL="${BILDER_TALE_URL:-$ML_URL/v1/audio/transcriptions}"
+  fi
   install -d -o node -g node "$ML_CACHE"
   # Modellene fra den gamle skjold-bilder-ml (kjørte som root) gis til node, så de ikke lastes ned på nytt.
   if [ -n "$(find "$ML_CACHE" \! -user node -print -quit)" ]; then
@@ -195,7 +198,9 @@ else
 fi
 start_ml() {
   ML_START=$(date +%s)
-  ( cd /opt/ml/app && exec env HOME=/tmp MODEL_CACHE="$ML_CACHE" PYTHONPATH=/opt/ml/app \
+  # Begrens virtuelt minne per CPU-prosess, også for NB-Whisper. GPU-drivere reserverer mer.
+  ( if [ "${ML_DEVICE:-cpu}" = cpu ]; then ulimit -v "$(( ${BILDER_ML_MINNE_MB:-8192} * 1024 ))"; fi
+    cd /opt/ml/app && exec nice -n 10 env ML_THREADS="${ML_THREADS:-1}" OPENBLAS_NUM_THREADS=1 HOME=/tmp MODEL_CACHE="$ML_CACHE" PYTHONPATH=/opt/ml/app \
       setpriv --reuid=node --regid=node --init-groups -- \
       /opt/ml/bin/uvicorn skjold_ml.main:app --host 127.0.0.1 --port 3003 --workers 1 --no-access-log ) &
   ML_PID=$!

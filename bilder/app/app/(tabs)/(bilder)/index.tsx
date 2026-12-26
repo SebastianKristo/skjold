@@ -1,7 +1,7 @@
 import { MaterialHandling } from '../../../src/components/MaterialHandling';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { BackupPanel, harPanel, useBackupPanel } from '../../../src/components/BackupPanel';
-import { useFold, useSidepanelPlass } from '../../../src/components/layout';
+import { androidOppsett, useFold, useSidepanelPlass } from '../../../src/components/layout';
 import { AlbumPanel } from '../../../src/components/AlbumPanel';
 import { useState, useEffect } from 'react';
 import { ipadTopp } from '../../../src/ipadTopp';
@@ -60,7 +60,7 @@ export default function Photos() {
   const insets = useSafeAreaInsets(); // på iOS: fanens trygge område (TabStack)
   const sidebar = useSidebarLayout();
   const bredtVindu = useIsWide();
-  const wide = Platform.OS === 'web' || (Platform.OS === 'android' ? sidebar : bredtVindu);
+  const wide = androidOppsett ? sidebar : Platform.OS === 'web' || bredtVindu;
   const ipad = useIpadOppsett();
   const [plus, setPlus] = useState(false);
   const [meny, setMeny] = useState(false);
@@ -88,7 +88,7 @@ export default function Photos() {
   const bakgrunn = { backgroundColor: panel.aapen && !sidebar ? colors.card2 : colors.bg };
   const rund = useAnimatedStyle(() => ({ borderTopLeftRadius: 28 * andel.value, borderTopRightRadius: 28 * andel.value, paddingTop: 16 * andel.value }));
   const telleHoyde = ipad && t.buckets.length ? 28 : 0;
-  const web = Platform.OS === 'web';
+  const web = Platform.OS === 'web' && !androidOppsett;
   const minner = useMemories(web).data;
   const webTopp = webMarg(width) + (minner?.length ? minneHoyde(width) + (width <= 700 ? 22 : 32) : 0);
   const topH = topPad + headH + telleHoyde + memoriesHeight(wide) + (panel.aapen ? panel.hoyde : 0);

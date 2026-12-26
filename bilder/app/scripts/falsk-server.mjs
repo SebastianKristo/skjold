@@ -46,7 +46,7 @@ const PLACES = [
   { city: 'Barcelona', country: 'Spania', lat: 41.385, lon: 2.173, w: 1 },
 ];
 const PEOPLE_DEF = [
-  ['Nora', '#e0705a'], ['Emil', '#7a8cff'], ['Sofie', '#5fb3a1'], ['Jakob', '#f0c46a'], ['Mormor Ingrid', '#b04a9a'],
+  ['Nora', '#e0705a'], ['Jonas', '#7a8cff'], ['Sofie', '#5fb3a1'], ['Jakob', '#f0c46a'], ['Mormor Ingrid', '#b04a9a'],
   ['Ola', '#c98f5a'], [null, '#8f9bb3'], [null, '#a3b88c'], [null, '#d28ba0'],
 ];
 const CAMERAS = [
@@ -366,7 +366,7 @@ function tidslinje(q) {
 const users = EMPTY ? [] : [
   { id: 'u1', email: 'admin@eksempel.no', name: 'Kari Nordmann', role: 'admin', password: 'skjold123', skjold_sub: 'skjold-sub-1' },
   { id: 'u2', email: 'ola@eksempel.no', name: 'Ola Nordmann', role: 'user', password: 'skjold123', skjold_sub: null, quota_bytes: 200e9, used_bytes: 143e9 },
-  { id: 'u3', email: 'rune@eksempel.no', name: 'Rune Berg', role: 'user', password: null, skjold_sub: 'skjold-sub-3', used_bytes: 61e9, immich: { immich_id: 'im-3', name: 'Rune', email: 'rune@eksempel.no' } },
+  { id: 'u3', email: 'trond@eksempel.no', name: 'Trond Berg', role: 'user', password: null, skjold_sub: 'skjold-sub-3', used_bytes: 61e9, immich: { immich_id: 'im-3', name: 'Trond', email: 'trond@eksempel.no' } },
   { id: 'u4', email: 'per@eksempel.no', name: 'Per Lund', role: 'user', password: 'skjold123', skjold_sub: null, is_disabled: true, used_bytes: 2.1e9 },
 ];
 const tokens = new Map();
@@ -775,7 +775,7 @@ const server = http.createServer(async (req, res) => {
     });
   }
   if (p === '/api/search') return send(res, 200, search(q));
-  if (p === '/api/map/markers') return send(res, 200, visible().filter((a) => a.lat != null).map((a) => ({ id: a.id, lat: a.lat, lon: a.lon })));
+  if (p === '/api/map/markers') return send(res, 200, visible().filter((a) => a.lat != null).map((a) => ({ id: a.id, lat: a.lat, lon: a.lon, taken_at: a.taken_at, type: a.type, duration_ms: a.duration_ms, is_favorite: a.is_favorite })));
   if ((m = /^\/api\/places\/(.+)\/assets$/.exec(p))) return send(res, 200, visible().filter((a) => a.city === decodeURIComponent(m[1])).map(summary));
   if ((m = /^\/api\/things\/(.+)\/assets$/.exec(p))) { const l = decodeURIComponent(m[1]); return send(res, 200, visible().filter((a) => a.objects.some((o) => o.label === l)).map(summary)); }
   if (p === '/api/memories') return send(res, 200, memories());
@@ -800,7 +800,7 @@ const server = http.createServer(async (req, res) => {
   if (p === '/api/deling/forslag') {
     const brukere = users.filter((u) => u.id !== user.id && !u.is_disabled).map((u) => ({ id: u.id, name: u.name, email: u.email, avatar_url: null, skjold: Boolean(u.skjold_sub) }));
     const tidligere = [...new Set(sharedLinks.map((l) => l.mottaker).filter(Boolean))].map((email) => ({ email, navn: null, sist: NOW.toISOString() }));
-    if (!tidligere.length) tidligere.push({ email: 'mormor.ingrid@eksempel.no', navn: 'Mormor Ingrid', sist: NOW.toISOString() }, { email: 'emil.hansen@eksempel.no', navn: null, sist: NOW.toISOString() });
+    if (!tidligere.length) tidligere.push({ email: 'mormor.ingrid@eksempel.no', navn: 'Mormor Ingrid', sist: NOW.toISOString() }, { email: 'jonas.hansen@eksempel.no', navn: null, sist: NOW.toISOString() });
     return send(res, 200, { brukere, tidligere, epost: process.env.FALSK_EPOST === '1' ? 'smtp' : null });
   }
   if (p === '/api/deling/person' && M === 'POST') {

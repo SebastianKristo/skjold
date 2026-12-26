@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { HOLD_APEN, UNLOCK_MS, UnlockMemory, apenTekst, gjettKodeType, kodeProblem, opplasingsfeil, destLabel, folderFrom, folderSubtitle, importBody, planProblem, unlockMethods } from '../src/avlukketLogikk.ts';
 
 test('mappe fra serveren', () => {
-  const f = folderFrom({ id: 'f1', name: 'Runes bilder', require_unlock: true, has_pin: false, asset_count: 12, cover_asset_id: null });
-  assert.deepEqual(f, { id: 'f1', name: 'Runes bilder', requireUnlock: true, hasPin: false, lockType: null, count: 12, coverId: null });
+  const f = folderFrom({ id: 'f1', name: 'Tronds bilder', require_unlock: true, has_pin: false, asset_count: 12, cover_asset_id: null });
+  assert.deepEqual(f, { id: 'f1', name: 'Tronds bilder', requireUnlock: true, hasPin: false, lockType: null, count: 12, coverId: null });
   assert.equal(folderSubtitle(f), '12 bilder · låst');
   assert.equal(folderSubtitle({ count: 1, requireUnlock: false }), '1 bilde · vises bare her');
 });
@@ -36,23 +36,23 @@ test('opplåsing: Face ID (lagret PIN-kode) på telefonen, PIN eller passord ell
 
 test('import til en annen bruker: valg og kropp', () => {
   assert.match(planProblem({})!, /Immich-brukeren/);
-  assert.match(planProblem({ immichId: 'i', userId: 'u', dest: { kind: 'folder' } })!, /Runes bilder/);
+  assert.match(planProblem({ immichId: 'i', userId: 'u', dest: { kind: 'folder' } })!, /Tronds bilder/);
   assert.match(planProblem({ immichId: 'i', userId: 'u', dest: { kind: 'album', albumName: '  ' } })!, /album/);
   assert.equal(planProblem({ immichId: 'i', userId: 'u', dest: { kind: 'library' }, onDuplicate: 'skip' }), null);
 
-  const ny = importBody({ immichId: 'i', userId: 'u', dest: { kind: 'folder', folderName: ' Runes bilder ', requireUnlock: true }, onDuplicate: 'move' }, { mode: 'link' });
+  const ny = importBody({ immichId: 'i', userId: 'u', dest: { kind: 'folder', folderName: ' Tronds bilder ', requireUnlock: true }, onDuplicate: 'move' }, { mode: 'link' });
   assert.deepEqual(ny, {
-    mode: 'link', immich_id: 'i', user_id: 'u', dest: { kind: 'folder', folder_name: 'Runes bilder', require_unlock: true }, on_duplicate: 'move', albums: false,
+    mode: 'link', immich_id: 'i', user_id: 'u', dest: { kind: 'folder', folder_name: 'Tronds bilder', require_unlock: true }, on_duplicate: 'move', albums: false,
   });
   const fins = importBody({ immichId: 'i', userId: 'u', dest: { kind: 'folder', folderId: 'f1' }, onDuplicate: 'skip' });
   assert.deepEqual(fins.dest, { kind: 'folder', folder_id: 'f1' });
   // «Flytt til mappa» gjelder bare mapper.
-  const al = importBody({ immichId: 'i', userId: 'u', dest: { kind: 'album', albumName: 'Fra Rune' }, onDuplicate: 'move' });
-  assert.deepEqual(al.dest, { kind: 'album', album_name: 'Fra Rune' });
+  const al = importBody({ immichId: 'i', userId: 'u', dest: { kind: 'album', albumName: 'Fra Trond' }, onDuplicate: 'move' });
+  assert.deepEqual(al.dest, { kind: 'album', album_name: 'Fra Trond' });
   assert.equal(al.on_duplicate, 'skip');
 
-  assert.equal(destLabel({ kind: 'folder', name: 'Runes bilder' }), 'Avlukket mappe «Runes bilder»');
-  assert.equal(destLabel({ kind: 'album', name: 'Fra Rune' }), 'Album «Fra Rune»');
+  assert.equal(destLabel({ kind: 'folder', name: 'Tronds bilder' }), 'Avlukket mappe «Tronds bilder»');
+  assert.equal(destLabel({ kind: 'album', name: 'Fra Trond' }), 'Album «Fra Trond»');
   assert.equal(destLabel(null), 'Biblioteket');
 });
 

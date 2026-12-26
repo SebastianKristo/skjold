@@ -10,7 +10,7 @@ import { select, toast, useSelection } from '../store';
 import { colors } from '../theme';
 import type { Asset } from '../types';
 import { Icon, type IconName } from './Icon';
-import { ipadOppsettMulig, useSidebarLayout, useFold } from './layout';
+import { androidOppsett, ipadOppsettMulig, useSidebarLayout, useFold } from './layout';
 import { GlassLinje, IconButton, T } from './ui';
 import { GlassGruppe, hasLiquidGlass } from './Glass';
 import { choose } from './Dialog';
@@ -78,7 +78,7 @@ export function SelectionBar({ actions, hentAlle, albumApent, lukkAlbum }: { alb
   const fold = useFold();
   if (!sel.active) return null;
   const ids = [...sel.ids];
-  if (Platform.OS === 'web' && !ipadOppsettMulig) {
+  if (Platform.OS === 'web' && !ipadOppsettMulig && !androidOppsett) {
     const symbol: Record<string,string> = {heart:'favorite',share:'share',link:'link',download:'download',album:'add_photo_alternate',
       stack:'layers',lock:'lock',archive:'archive',trash:'delete',restore:'restore',plus:'add',close:'close'};
     const knapp = (a:SelAction) => <button key={a.label} title={a.label} aria-label={a.label}
@@ -102,8 +102,8 @@ export function SelectionBar({ actions, hentAlle, albumApent, lukkAlbum }: { alb
   // iPad: en flytende rad i glass nederst (lukk, del, antall og handlingene, slett).
   if (sidebar && ipadOppsettMulig) return <ValgtFlyt ids={ids} actions={actions} bunn={insets.bottom} />;
   // Behold rutenettet på plass når handlingene kommer inn.
-  const ark = fold || Platform.OS !== 'web';
-  const kompakt = fold || Platform.OS === 'android';
+  const ark = androidOppsett || Platform.OS !== 'web';
+  const kompakt = androidOppsett;
   return (
     <>
       {/* iOS 26: knappene i linja er runde knapper i ekte glass (se GlassLinje i ui.tsx). */}

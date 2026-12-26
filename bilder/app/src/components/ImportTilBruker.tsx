@@ -59,7 +59,7 @@ export function ImportTilBruker({ table, opts, running, onStarted }: {
     if (v === 'library') { setDest({ kind: 'library' }); setDestName(''); return; }
     const [kind, id] = v.split(':') as ['album' | 'folder', string];
     if (id === 'ny') {
-      const name = await prompt(kind === 'folder' ? 'Navn på mappa' : 'Navn på albumet', { placeholder: kind === 'folder' ? `F.eks. «${iu?.name ? `${iu.name.split(' ')[0]}s bilder` : 'Runes bilder'}»` : 'F.eks. «Fra Rune»', ok: 'Velg' });
+      const name = await prompt(kind === 'folder' ? 'Navn på mappa' : 'Navn på albumet', { placeholder: kind === 'folder' ? `F.eks. «${iu?.name ? `${iu.name.split(' ')[0]}s bilder` : 'Tronds bilder'}»` : 'F.eks. «Fra Trond»', ok: 'Velg' });
       if (!name) return;
       setDest(kind === 'folder' ? { kind, folderName: name, requireUnlock: false } : { kind, albumName: name });
       setDestName(name);

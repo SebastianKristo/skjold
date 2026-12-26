@@ -350,14 +350,14 @@ ikke bakerst i køen, og HDR omkodes alltid til h264 SDR.
   avspilling når bildet åpnes hvis det er på, og trykk og hold spiller bevegelsen så lenge man holder. Innstillingen
   «Spill av levende bilder automatisk» ligger under Innstillinger. Backup fra iPhone laster opp både bildet og videodelen.
 
-## Låste mapper (avlukkede mapper, «Runes bilder») og import til en annen bruker
+## Låste mapper (avlukkede mapper, «Tronds bilder») og import til en annen bruker
 
 Brukerne ser navnet **Låst mappe** («Låste mapper» i sidemenyen, «Flytt til låst mappe» i ⋯). I koden, API-et og
 databasen heter de fortsatt avlukkede mapper (`folders`, `/api/private-folders`). En mappe uten `require_unlock` er bare
 skjult (vises som «ikke låst»); nye mapper fra appen lages alltid låst med en kode.
 
 Bilder som hører til brukeren, men som bare vises inne i en egen mappe. Typisk: admin henter bildene til en Immich-bruker
-(Rune) inn i en mappe hos en annen bruker, uten at de blandes med resten av biblioteket.
+(Trond) inn i en mappe hos en annen bruker, uten at de blandes med resten av biblioteket.
 
 - **Datamodell** (migrering 8): `folders` (id, owner_id, name, require_unlock, pin_hash), `assets.folder_id` (NULL = det
   vanlige biblioteket), `assets.left_folder_at` (brukeren flyttet selv bildet ut), `people.folder_id` (personen hører til
@@ -690,3 +690,16 @@ rekkefølgen fra serveren, altså de beste treffene først). Sorteringsbrikken �
 `app/src/bibliotekFilter.ts`); det gamle valget fra Hjem (`bilder.filter`) brukes ikke og slettes. Den valgte brikken er
 gull. Sortert på størrelse eller navn vises bildene uten måneds- og dagsoverskrifter. «Skjermbilder» er også
 en snarvei under Bibliotek, i sidepanelet og i Samlinger (`/skjermbilder`).
+
+## Lokal analyse og innholdssøk (migrering 22)
+
+- `GET /api/skjold/search` beholder det gamle svaret uten `mode`. Med `mode=innhold` returnerer den `{items,status}` for innlogget eier. Se [Glimt-koblingen](GLIMT-KOBLING.md) for felt, tidsgrenser og prøve. Ruten leser lagrede resultater og starter ingen modell.
+- `GET /api/search` utvider videotreff med `treff_ms` når et konkret tidspunkt finnes. `GET /api/assets/:id/analyse` gir eieren en tidsordnet liste av `{video_ms,tekst,kilde}` med kilde `tekst` eller `tale`. Utilgjengelige treff gir tom liste. Bruk samme autentisering som for bildet.
+- `GET /api/analyse` gir `{server,valg,enabled,indexed,total,missing,aktive,venter,feil}`. De tre siste teller jobber. `POST /api/analyse` tar delvise boolske valg `motiv,ansikter,tekst,tale,pause` og valgfri `handling` lik `igjen` eller `slett`. Sletting slår av valgene og fjerner automatisk analyse, inkludert maskinlagde ansikter og koblingene deres. Personposter, importerte og manuelt opprettede ansikter, album og originalfiler beholdes. Aktive jobber gir 409 ved sletting eller ny analyse. Sett først på pause og vent til kjørende arbeid er ferdig.
+- `POST /api/admin/analyse` tar `{"aktiv":true}` eller `false`. Krever administrator. Servervalget kan ikke starte en ML-prosess som er slått av i driftsmiljøet. Begge POST-rutene svarer `{"ok":true}`.
+- `POST /clip/image?labels=true` returnerer samme format som `/clip/labels`. Eldre ML-tjenester kan fortsatt svare med kun vektor. Valgfri tale bruker `POST /v1/audio/transcriptions` med WAV som `file`. Se Glimt-koblingen.
+- Migrering 22 legger til `clip_motiv`, `video_tekst`, `faces.video_ms`, `objects.video_ms` og `asset_job_status.scener_at/tale_at`. Alle nye avledede rader følger filen med ON DELETE CASCADE. Jobbtypene `scener` og `tale` bruker samme kø som miniatyrer.
+
+## Flytende søk
+
+`POST /api/glimt/sok` krever innlogging og tar JSON med `q` (1–200 tegn, maks 24 ord), valgfri `type` (image eller video) og `tolk` (bare true tillater Glimt). Utelat type for alle medier. Svaret inneholder `items` som i innholdssøk (inntil 20 treff med `duration_ms` og `is_favorite`) , `tolket` (søkeord fra Glimt når de ble brukt, ellers null) og `glimt` (hvorfor søket ble tolket eller ikke). Se [Glimt-oppsett](GLIMT-KOBLING.md).
