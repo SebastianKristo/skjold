@@ -103,7 +103,7 @@ struct MappeSkjerm: View {
         List {
             Sidetittel(tekst: mappe.navn, under: Norsk.antall(mappe.antallAapne, "åpen oppgave", "åpne oppgaver")).siderad(bunn: 10)
             Overskrift(tekst: "Lister") {
-                Button { nav.ark = .nyListe(mappe.id) } label: { Label("Ny liste", systemImage: "plus").frame(minHeight: 44) }
+                Button { nav.ark = .nyListe(mappe.id) } label: { Plusstekst("Ny liste") }
                     .buttonStyle(Trykkstil()).accessibilityIdentifier("nylisteimappe")
             }
             .siderad(topp: 4, bunn: 4)

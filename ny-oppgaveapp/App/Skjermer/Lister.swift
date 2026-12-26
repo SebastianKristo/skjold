@@ -22,7 +22,7 @@ struct ListerSkjerm: View {
         List {
             Hode { hode(aapne.count) }
             Overskrift(tekst: "Mapper") {
-                Button { mappenavn = ""; nyMappe = true } label: { Label("Ny mappe", systemImage: "plus").frame(minHeight: 44) }
+                Button { mappenavn = ""; nyMappe = true } label: { Plusstekst("Ny mappe") }
                     .buttonStyle(Trykkstil()).accessibilityIdentifier("nymappe")
             }
             .siderad(topp: 14, bunn: 4)

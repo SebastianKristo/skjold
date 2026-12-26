@@ -207,6 +207,19 @@ struct Overskrift<Hoyre: View>: View {
     }
 }
 
+/// «+ Ny liste» ved siden av en overskrift. `Label` får bred luft etter ikonet i en liste.
+struct Plusstekst: View {
+    let tekst: String
+    init(_ tekst: String) { self.tekst = tekst }
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "plus").accessibilityHidden(true)
+            Text(tekst).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(minHeight: 44).contentShape(.rect)
+    }
+}
+
 extension Overskrift where Hoyre == EmptyView {
     init(_ tekst: String) { self.init(tekst: tekst) { EmptyView() } }
 }

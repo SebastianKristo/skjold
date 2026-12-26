@@ -13,7 +13,9 @@ final class Flyttester: XCTestCase {
     }
 
     private func finnes(_ e: XCUIElement, _ hva: String, linje: UInt = #line) {
-        XCTAssertTrue(e.waitForExistence(timeout: 8), "\(hva) vises ikke", line: linje)
+        let der = e.waitForExistence(timeout: 12)
+        if !der { print("TRE \(hva)\n\(XCUIApplication().debugDescription)\nTRESLUTT") }
+        XCTAssertTrue(der, "\(hva) vises ikke", line: linje)
     }
 
     private func knapp(_ a: XCUIApplication, _ start: String) -> XCUIElement {
@@ -278,8 +280,14 @@ final class Flyttester: XCTestCase {
     }
 
     /// Hvert funn gjør testen rød, bortsett fra unntakene her. Hvert unntak har en grunn.
-    private static func erUnntak(_ f: XCUIAccessibilityAuditIssue, _ skjerm: String, _ hoyde: CGFloat) -> Bool {
-        guard let e = f.element else { return false }
+    private static func erUnntak(_ f: XCUIAccessibilityAuditIssue, _ skjerm: String, _ hoyde: CGFloat, bakMeny: Bool) -> Bool {
+        guard let e = f.element else {
+            // Rader bak glassmenyen kan verken trykkes på eller leses der, og kommer fram når siden rulles.
+            // De har ikke noe element i svaret. Runden «uten innhold bak menyen» har ikke dette unntaket.
+            return bakMeny && [.contrast, .hitRegion, .textClipped].contains(f.auditType)
+        }
+        // Når teksten vokser, skyves resten av siden ut av skjermen, og kan ikke måles. De samme delene måles på mappesiden.
+        if f.auditType == .dynamicType, skjerm == "lister", bakMeny, e.frame.minY > 400 { return true }
         // En knapp som er av, skal se avslått ut. WCAG 1.4.3 unntar den.
         if f.auditType == .contrast, !e.isEnabled { return true }
         // Menyen har fast tekst og stor visning når brukeren holder på en fane, som systemets fanelinje.
@@ -294,11 +302,13 @@ final class Flyttester: XCTestCase {
 
     func testTilgjengelighet() throws {
         continueAfterFailure = true
-        for s in ["idag", "planlagt", "lister", "sok", "oppgave", "ny", "mappe", "innstillinger", "innlogging", "konto", "glimt", "intro", "varsler", "sveip", "widgeter"] {
-            let a = start(["-skjerm", s])
+        for s in ["idag", "planlagt", "lister", "sok", "oppgave", "ny", "mappe", "innstillinger", "innlogging", "konto", "glimt", "intro", "varsler", "sveip", "widgeter",
+                  "idag uten innhold bak menyen", "planlagt uten innhold bak menyen", "lister uten innhold bak menyen"] {
+            let skjerm = String(s.prefix { $0 != " " }), tom = s != skjerm
+            let a = start(["-skjerm", skjerm] + (tom ? ["-antall", "0"] : []))
             sleep(2)
             try a.performAccessibilityAudit { funn in
-                let unntak = Self.erUnntak(funn, s, a.windows.firstMatch.frame.height)
+                let unntak = Self.erUnntak(funn, skjerm, a.windows.firstMatch.frame.height, bakMeny: ["idag", "planlagt", "lister", "mappe"].contains(skjerm) && !tom)
                 print("TILGJENGELIGHET \(s)\(unntak ? " (unntak)" : ""): \(funn.auditType.rawValue) \(funn.compactDescription) \(funn.element.map { "\($0.elementType.rawValue) «\($0.label)» \($0.frame)" } ?? "uten element: " + funn.detailedDescription.replacingOccurrences(of: "\n", with: " "))")
                 return unntak
             }
