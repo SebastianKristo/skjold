@@ -13,6 +13,7 @@ import {
   type Kall, type Tilstand,
 } from './kontrakt';
 import { PLASSHOLDER as P } from './plassholder';
+import { lesSporsmal, lesUtfall, type OsSporsmal, type OsUtfall } from '../osGodkjenn';
 
 export * from './kontrakt';
 
@@ -51,6 +52,34 @@ async function send(base: string, rute: string, kall: Kall, body: Record<string,
   if (svar.status === 202) return null;
   if (!svar.ok || svar.redirected) throw new InnloggingFeil(feilkode(svar.status, kall) ?? 'ugyldig-svar');
   return svar.json().catch(() => { throw new InnloggingFeil('ugyldig-svar'); });
+}
+
+/** Tilgangen fra paringen med Skjold OS og domenet den kom fra. Null for andre innlogginger (lokal server, demo). */
+function osTilgang(): { vert: string; tilgang: string } | null {
+  const tilgang = api.token;
+  // Domenet tilgangen kom fra. Det lagrede kan være byttet i en annen Skjold-app etter innloggingen.
+  const vert = skjoldDomene(/^https:\/\/([^/:]+)/.exec(api.serverUrl)?.[1] ?? '');
+  if (api.demo || !vert || api.serverUrl !== P.tjenesteadresse(vert) || !new RegExp('^' + P.tilgang + '_[a-f0-9]{64}$').test(tilgang)) return null;
+  return { vert, tilgang };
+}
+
+async function spor(body: Record<string, unknown>): Promise<unknown> {
+  const os = osTilgang();
+  if (!os) throw new InnloggingFeil('ingen-tilgang');
+  const frist = new AbortController();
+  const ur = setTimeout(() => frist.abort(), 8000);
+  try {
+    const svar = await fetch(P.os(os.vert) + P.ruter.sporsmal, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + os.tilgang }, body: JSON.stringify(body),
+      credentials: 'omit', redirect: 'error', signal: frist.signal,
+    });
+    // 404: en Skjold OS uten prøven. 401 og 403: tilgangen gjelder ikke.
+    if ([401, 403, 404].includes(svar.status)) throw new InnloggingFeil('ingen-tilgang');
+    if (!svar.ok) throw new InnloggingFeil('ingen-kontakt');
+    return await svar.json();
+  } catch (e) {
+    throw e instanceof InnloggingFeil ? e : new InnloggingFeil('ingen-kontakt');
+  } finally { clearTimeout(ur); }
 }
 
 /** Den beste adressen som svarer (med versjonen), eller null. */
@@ -208,10 +237,9 @@ export const innlogging = {
    * uansett svar. Tilgangen sendes bare til Skjold-domenet den kom fra.
    */
   async loggUt(): Promise<void> {
-    const tilgang = api.token;
-    // Domenet tilgangen kom fra. Det lagrede kan være byttet i en annen Skjold-app etter innloggingen.
-    const vert = skjoldDomene(/^https:\/\/([^/:]+)/.exec(api.serverUrl)?.[1] ?? '');
-    if (!api.demo && vert && api.serverUrl === P.tjenesteadresse(vert) && new RegExp('^' + P.tilgang + '_[a-f0-9]{64}$').test(tilgang)) {
+    const os = osTilgang();
+    if (os) {
+      const { vert, tilgang } = os;
       const frist = new AbortController();
       const ur = setTimeout(() => frist.abort(), 5000);
       await fetch(P.os(vert) + P.ruter.F9, { method: 'DELETE', headers: { Authorization: 'Bearer ' + tilgang }, credentials: 'omit', redirect: 'error', signal: frist.signal })
@@ -223,6 +251,14 @@ export const innlogging = {
     kreverKode = false;
     if (!iDemo) loggetUt = true;
   },
+
+  /** Prøve (OS-020): kan denne innloggingen svare på spørsmål fra Skjold OS? */
+  kanSvareOs: () => Platform.OS !== 'web' && osTilgang() !== null,
+  /** Spørsmålet som venter hos Skjold OS, eller null. */
+  osSporsmal: async (): Promise<OsSporsmal | null> => lesSporsmal(await spor({ action: 'pending' })),
+  /** Svar på spørsmålet. Skjold OS tar imot ett svar per spørsmål. */
+  osSvar: async (id: string, ja: boolean, verdi = ''): Promise<OsUtfall> =>
+    lesUtfall(await spor({ action: 'answer', id, approve: ja, value: verdi })),
 
   /** Si fra når appen har funnet en annen adresse til serveren. Gir en funksjon som avslutter. */
   folgServer(fn: (server: string) => void): () => void {

@@ -979,7 +979,7 @@ class Api {
     this.req<BookProgress>(`/api/books/${encodeURIComponent(id)}/progress`, { method: 'PUT', body: p });
   clearBookProgress = (id: string) => this.req<{ ok: boolean }>(`/api/books/${encodeURIComponent(id)}/progress`, { method: 'DELETE' });
   scanBooks = () => this.req<{ audiobooks: number; ebooks: number; errors: string[] }>('/api/books/scan', { method: 'POST' });
-  bookSettings = () => this.req<{ audioDir: string | null; ebookDir: string | null; absUrl: string | null; absToken: boolean }>('/api/books/settings');
+  bookSettings = () => this.req<{ audioDir: string | null; ebookDir: string | null; absUrl: string | null; absToken: boolean; skjoldOs?: boolean }>('/api/books/settings');
   saveBookSettings = (b: { absUrl?: string; absToken?: string }) =>
     this.req<{ ok: boolean; audiobookshelf: { ok: boolean; libraries: number; error?: string } | null }>('/api/books/settings', { method: 'PUT', body: b });
   bookCoverUrl(id: string) {
@@ -1089,7 +1089,7 @@ class Api {
   ytPrepare = (videoId: string) => this.req<{ mode: 'file' | 'stream' }>(`/api/yt/prepare/${encodeURIComponent(videoId)}`);
   /** Be serveren slå opp YouTube-strømmer i forkant (fyr og glem). */
   ytWarm = (ids: string[]) => { if (ids.length) this.req('/api/yt/warm', { method: 'POST', body: { ids } }).catch(() => undefined); };
-  ytTest = () => this.req<{ ok: boolean; via?: 'stream' | 'download'; abr?: number | null; error?: string }>('/api/yt/test', { method: 'POST' });
+  ytTest = () => this.req<{ ok: boolean; via?: 'stream' | 'download'; abr?: number | null; ms?: number; error?: string }>('/api/yt/test', { method: 'POST' });
   setYtCookies = (text: string) => this.req<{ cookies: boolean }>('/api/yt/cookies', { method: 'PUT', body: { text } });
   clearYtCookies = () => this.req<{ cookies: boolean }>('/api/yt/cookies', { method: 'DELETE' });
   genres = () => this.req<{ genres: GenreSummary[] }>('/api/genres');
