@@ -1,5 +1,7 @@
 # Skjold Kontor (samlet) – tekster til App Store
 
+> Adressene i denne fila er eksempler (example.org). Sett inn de riktige adressene i App Store Connect før innsending.
+
 > De tre appene Skjold Dokument, Regneark og Presentasjon har egne tekster (`dokument.md`, `regneark.md`,
 > `presentasjon.md`). Denne trengs bare hvis den samlede Skjold Kontor skal i App Store.
 
@@ -38,14 +40,14 @@ DIN SERVER, DINE DOKUMENTER
 • Logg inn med Skjold-kontoen, og bruk den sikre Skjold-adressen når du er borte.
 
 Redigeringen skjer i Skjold Kontor på serveren (bygger på Collabora Online og LibreOffice), så appen trenger nett.
-Krever en server med Skjold Drive og Skjold Kontor. Slik setter du den opp: skjold-lab.com/software
+Krever en server med Skjold Drive og Skjold Kontor. Slik setter du den opp: example.org/software
 
 **Nøkkelord (100):**
 dokument,regneark,presentasjon,docx,xlsx,pptx,word,kontor,selvhostet,server,drive,odt,libreoffice
 
-**Støtte-URL:** https://skjold-lab.com/stotte/
-**Markedsførings-URL:** https://skjold-lab.com/software/
-**Personvern-URL:** https://skjold-lab.com/personvern/#selvhostet
+**Støtte-URL:** https://example.org/stotte/
+**Markedsførings-URL:** https://example.org/software/
+**Personvern-URL:** https://example.org/personvern/#selvhostet
 
 ## English
 
@@ -78,14 +80,14 @@ YOUR SERVER, YOUR DOCUMENTS
 • Sign in with your Skjold account, and use the secure Skjold address when you are away.
 
 Editing happens in Skjold Kontor on your server (built on Collabora Online and LibreOffice), so the app needs a network connection.
-Requires a server running Skjold Drive and Skjold Kontor. Set-up guide: skjold-lab.com/en/self-hosted
+Requires a server running Skjold Drive and Skjold Kontor. Set-up guide: example.org/en/self-hosted
 
 **Keywords (100):**
 documents,spreadsheet,presentation,docx,xlsx,pptx,word,office,self-hosted,server,drive,odt,libreoffice
 
-**Support URL:** https://skjold-lab.com/en/support/
-**Marketing URL:** https://skjold-lab.com/en/self-hosted/
-**Privacy Policy URL:** https://skjold-lab.com/en/privacy/#self-hosted
+**Support URL:** https://example.org/en/support/
+**Marketing URL:** https://example.org/en/self-hosted/
+**Privacy Policy URL:** https://example.org/en/privacy/#self-hosted
 
 ## App Privacy (spørsmålene i App Store Connect)
 
@@ -95,7 +97,7 @@ documents,spreadsheet,presentation,docx,xlsx,pptx,word,office,self-hosted,server
 ## App Review Information
 
 - **Sign-in required:** Ja. Lag en demo-bruker i Skjold Drive (Administrasjon → Brukere → Ny bruker) med noen
-  eksempeldokumenter, og oppgi Drive-adressen (f.eks. `https://drive.skjold-lab.com`), brukernavn og passord.
+  eksempeldokumenter, og oppgi Drive-adressen (f.eks. `https://drive.example.org`), brukernavn og passord.
   Skjold Kontor må være satt opp i den Drive-en (Administrasjon → Skjold Kontor).
 - **Notes:** «Skjold Kontor is a client for a self-hosted document server (Skjold Drive with Skjold Kontor, built on
   Collabora Online). Enter the server address, sign in with the demo account, and open a document from Home. Editing

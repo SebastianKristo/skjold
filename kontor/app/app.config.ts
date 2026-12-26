@@ -67,7 +67,7 @@ const config: ExpoConfig = {
   name: V.navn,
   slug: V.slug,
   scheme: V.skjema,
-  version: '0.1.6',
+  version: '0.1.7',
   orientation: 'default',
   icon: `${V.ikoner}/icon.png`,
   userInterfaceStyle: 'automatic',

@@ -1,9 +1,12 @@
+import * as Crypto from 'expo-crypto';
 import { AppState, Linking, Platform } from 'react-native';
 import { ApiError, api, normalizeUrl } from '../api';
 import { finnMedSkjold, loginWithSkjold } from '../skjoldLogin';
 import { harKonto, lagreDomene, lesDomene, merkKonto } from './domene';
+import { getSecret, setSecret } from '../storage';
+import { gyldigTillit, kjennemerke, pinFraSertifikat, sammeUtsteder } from '../logikk/tillit';
 import { PARING_MS, gyldigParStart, gyldigTilgang, osVert } from '../logikk/studio';
-import { RUTER, SKJOLD_METODE, TJENESTE, cloudAdresse, godkjenningsLenke, kontoAdresse, osAdresse, tjenesteAdresse, utloggingsAdresse } from './plassholder';
+import { RUTER, SKJOLD_METODE, TJENESTE, cloudAdresse, erLokal, godkjenningsLenke, kontoAdresse, osAdresse, tjenesteAdresse, utloggingsAdresse } from './plassholder';
 import { InnloggingFeil, feilFraParing, feilFraServer, har, harDemo, kanTrekkesTilbake, tilstand, type FunksjonId, type Tilstand } from '../logikk/innlogging';
 
 // Innloggingslaget (kontrakten Skjold-OS/Studio/INNLOGGING.md, se src/logikk/innlogging.ts): den ene modulen som gjør
@@ -29,12 +32,39 @@ export interface Paring {
   proof: string;
   /** Når koden slutter å gjelde. */
   frist: number;
+  /** Serverens kjennemerke på lokal adresse, til sammenligning med nettleseren. Tomt når serveren ikke har et. */
+  kjennemerke: string;
+  /** Utstederen appen låser seg til når koblingen er godkjent. Bare på lokal adresse. */
+  pin: string;
 }
 
 let venter = false;
 let harVærtInnlogget = false;
 let domene = '';
 let engangskode = false;
+let utstederFeil = false;
+
+// Utstederen appen er låst til (sertifikatlåsing på lokal adresse): i enhetens sikre lager, sammen med tilgangen.
+// Deles ikke med andre apper.
+const UTSTEDER = 'skjold.kontor.utsteder';
+async function lagretUtsteder(): Promise<{ vert: string; pin: string } | null> {
+  try {
+    const v = JSON.parse((await getSecret(UTSTEDER)) || 'null') as { vert?: unknown; pin?: unknown } | null;
+    return v && typeof v.vert === 'string' && typeof v.pin === 'string' ? { vert: v.vert, pin: v.pin } : null;
+  } catch { return null; }
+}
+
+/** pin regnet ut fra utstedersertifikatet serveren deler ut. Null når det ikke kan hentes. Sertifikatkontrollen er aldri slått av. */
+async function pinFraServeren(vert: string, signal?: AbortSignal): Promise<string | null> {
+  try {
+    const svar = await fetch(osAdresse(vert) + RUTER.utsteder, { credentials: 'omit', redirect: 'error', signal });
+    if (!svar.ok) return null;
+    return await pinFraSertifikat(new Uint8Array(await svar.arrayBuffer()), async (der) => {
+      const sum = new Uint8Array(await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, der as unknown as BufferSource));
+      return Array.from(sum, (b) => b.toString(16).padStart(2, '0')).join('');
+    });
+  } catch { return null; }
+}
 
 /** Gjør en feil fra modulene under om til en feil med slag. */
 function somFeil(e: unknown): InnloggingFeil {
@@ -100,7 +130,16 @@ export const innlogging = {
     try { svar = await par(vert, 'start', { app: TJENESTE }, signal); } catch (e) { throw e instanceof InnloggingFeil ? e : new InnloggingFeil('ingen-kontakt'); }
     if (!gyldigParStart(svar)) throw new InnloggingFeil('ugyldig-svar');
     domene = vert;
-    return { domene: vert, kode: svar.code, ref: svar.ref, proof: svar.proof, frist: Date.now() + PARING_MS };
+    // Lokal adresse: serverens kjennemerke vises sammen med koden. Stemmer ikke sertifikatet serveren deler ut med
+    // det den oppgir, stopper appen.
+    let pin = '';
+    if (erLokal(vert)) {
+      const oppgitt = gyldigTillit((svar as { trust?: unknown }).trust);
+      const regnet = oppgitt ? await pinFraServeren(vert, signal) : null;
+      if (oppgitt && regnet && regnet !== oppgitt.pin) throw new InnloggingFeil('ugyldig-svar');
+      pin = oppgitt?.pin ?? '';
+    }
+    return { domene: vert, kode: svar.code, ref: svar.ref, proof: svar.proof, frist: Date.now() + PARING_MS, kjennemerke: kjennemerke(pin), pin };
   },
 
   /** Åpner godkjenningen hos Skjold i systemnettleseren. Bare referansen står i lenken. */
@@ -123,6 +162,9 @@ export const innlogging = {
         }
         if (!svar) continue;
         if (!gyldigTilgang(svar, TJENESTE)) throw new InnloggingFeil('ugyldig-svar');
+        // Utstederen må være den samme som da koden ble vist.
+        const nå = gyldigTillit((svar as { trust?: unknown }).trust);
+        if (p.pin && sammeUtsteder(p.pin, nå) !== 'lik') throw new InnloggingFeil('ugyldig-svar');
         // Nøkkelen sendes bare til tjenesten på den samme verten som brukeren valgte.
         const meg = await fetch(drive + RUTER.meg, { headers: { Authorization: 'Bearer ' + svar.token }, credentials: 'omit', redirect: 'error', signal })
           .catch(() => null);
@@ -134,6 +176,9 @@ export const innlogging = {
         if (!profil || typeof profil !== 'object') throw new InnloggingFeil('ugyldig-svar');
         // Tilgangen lagres i enhetens sikre lager (src/storage.ts: nøkkelring og Keystore).
         try { await api.useSkjoldDevice(drive, svar.token, profil); } catch { throw new InnloggingFeil('lagring-feilet'); }
+        // Lås til utstederen: lagres sammen med adressen og tilgangen. Uten kjennemerke: ingen låsing.
+        try { await setSecret(UTSTEDER, p.pin ? JSON.stringify({ vert: p.domene, pin: p.pin }) : null); } catch { throw new InnloggingFeil('lagring-feilet'); }
+        utstederFeil = false;
         await merkKonto(true).catch(() => undefined);
         harVærtInnlogget = true;
         return;
@@ -200,6 +245,36 @@ export const innlogging = {
     return 'innlogget';
   }),
 
+  // ── Sertifikatlåsing på lokal adresse ─────────────────────────────────────────────────────────────────────────
+
+  /**
+   * Kontrollerer at serveren fortsatt har utstederen appen låste seg til. 'ulik' betyr stopp: skjermen sier fra, og
+   * eneste vei videre er ny godkjenning med kode (glemTilgang). Uten lås, på offentlig adresse og i demo: 'ingen'.
+   * Får appen ikke kontakt, er svaret 'ukjent' (ingenting er avgjort).
+   */
+  async kontrollerUtsteder(): Promise<'lik' | 'ulik' | 'ingen' | 'ukjent'> {
+    if (api.demo || !api.loggedIn || Platform.OS === 'web') return 'ingen';
+    const lås = await lagretUtsteder();
+    if (!lås || !erLokal(lås.vert)) return 'ingen';
+    let svar: Response;
+    try { svar = await fetch(osAdresse(lås.vert) + RUTER.tillit, { credentials: 'omit', redirect: 'error' }); } catch { return 'ukjent'; }
+    if (!svar.ok && svar.status !== 404) return 'ukjent';
+    const nå = svar.ok ? gyldigTillit(await svar.json().catch(() => null)) : null;
+    const resultat = sammeUtsteder(lås.pin, nå);
+    utstederFeil = resultat === 'ulik';
+    return resultat;
+  },
+
+  /** Stemmer ikke utstederen? Da skal ingenting sendes. */
+  utstederFeil: (): boolean => utstederFeil,
+
+  /** Sletter tilgangen og låsen på enheten uten å sende noe til serveren. Brukes når utstederen ikke stemmer. */
+  async glemTilgang(): Promise<void> {
+    await setSecret(UTSTEDER, null).catch(() => undefined);
+    await api.saveSession(api.serverUrl || '', '', null);
+    utstederFeil = false;
+  },
+
   // ── V3 og F9 ──────────────────────────────────────────────────────────────────────────────────────────────────
 
   /** V3: har denne plattformen inngang til demoen? iPhone og iPad; ikke Android. */
@@ -222,6 +297,7 @@ export const innlogging = {
     }
     // Det lokale slettes alltid, uansett hva serverne svarte.
     await api.logout();
+    if (!demo) await setSecret(UTSTEDER, null).catch(() => undefined);
     if (!demo) harVærtInnlogget = true;
   },
 };
