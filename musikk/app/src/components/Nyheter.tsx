@@ -180,7 +180,8 @@ function Nyheter({ nyheter, onFerdig }: { nyheter: Nyhet[]; onFerdig: () => void
         <Animated.View style={{ flex: 1, minHeight: 0, opacity: tone, transform: [{ translateX: x }] }}>
           <View style={s.bilde}>
             <LinearGradient colors={['#F6D78F', '#E9B85A', '#C98A2C']} start={{ x: 0.15, y: 0 }} end={{ x: 0.85, y: 1 }} style={StyleSheet.absoluteFill} />
-            <Illustrasjon navn={n.illustrasjon} />
+            {/* Egen flate: på nett ble tegningen ellers liggende bak den gylne bakgrunnen. */}
+            <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}><Illustrasjon navn={n.illustrasjon} /></View>
             <Glass radius={16} tint="rgba(11,11,12,0.55)" style={s.merke}>
               <View style={s.merkeInne}>
                 <SkjoldMark size={11} />
@@ -193,7 +194,13 @@ function Nyheter({ nyheter, onFerdig }: { nyheter: Nyhet[]; onFerdig: () => void
             <T size={17} color={colors.textDim} style={{ lineHeight: 25 }}>{n.tekst}</T>
           </View>
         </Animated.View>
-        {nyheter.length > 1 ? (
+        {nyheter.length > 10 ? (
+          <View style={[s.prikker, { alignItems: 'center', gap: 24 }]}>
+            <Pressable onPress={() => til(i - 1)} disabled={!i} hitSlop={14} style={{ opacity: i ? 1 : 0.3 }} accessibilityRole="button" accessibilityLabel="Forrige nyhet"><T weight="semibold" size={15}>Forrige</T></Pressable>
+            <T size={14} color={colors.textDim}>{i + 1} av {nyheter.length}</T>
+            <Pressable onPress={ferdig} hitSlop={14} accessibilityRole="button"><T weight="semibold" size={15}>Lukk</T></Pressable>
+          </View>
+        ) : nyheter.length > 1 ? (
           <View style={s.prikker}>
             {nyheter.map((p, k) => (
               <Pressable key={p.id} trykk={false} haptikk={false} onPress={() => til(k)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Nyhet ${k + 1} av ${nyheter.length}`} accessibilityState={{ selected: k === i }}>

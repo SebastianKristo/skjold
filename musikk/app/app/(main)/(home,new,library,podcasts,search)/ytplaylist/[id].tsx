@@ -68,7 +68,7 @@ export default function YouTubePlaylistScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-    <Screen back bleed onRefresh={q.reload}>
+    <Screen back bleed onRefresh={q.reload} extraBottom={selecting ? 66 : 0}>
       <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: insets.top + 440, overflow: 'hidden' }}>
         {p?.thumbnail ? <Image source={{ uri: api.imageUrl(p.thumbnail, 160) }} style={StyleSheet.absoluteFill} blurRadius={40} /> : null}
         <LinearGradient colors={[colors.bg + '59', colors.bg]} style={StyleSheet.absoluteFill} />

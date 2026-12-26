@@ -1,6 +1,6 @@
 import { ValgArk } from '../src/components/ValgArk';
 import { SpillelisteKnapp } from '../src/components/SpillelisteKnapp';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { success } from '../src/haptics';
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Pressable } from '../src/components/Trykk';
@@ -11,7 +11,7 @@ import { addTrackTo, pendingTracks } from '../src/addToPlaylist';
 import { useQuery } from '../src/hooks';
 import { player } from '../src/player';
 import { Icon } from '../src/components/Icon';
-import { Cover, T } from '../src/components/ui';
+import { Cover, ErrorView, T } from '../src/components/ui';
 import { colors, fonts, radius } from '../src/theme';
 import { toast } from '../src/toast';
 import { useWebDialog, WebDialog } from '../src/components/WebDialog';
@@ -54,6 +54,7 @@ function AddDialog() {
   const [filter, setFilter] = useState('');
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
+  const lager = useRef(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
 
@@ -88,12 +89,13 @@ function AddDialog() {
   const fav = () => run(FAV, 'Favoritter', async () => { for (const x of tracks) { await api.star(x, !starred); player.setStarred(x.id, !starred); } }, starred ? 'Fjernet fra {}' : 'Lagt til i {}');
   const create = () => {
     const name = newName.trim();
-    if (!name) return;
+    if (!name || busy || lager.current) return;
+    lager.current = true;
     return run('__new__', name, async () => {
       const r = await api.createPlaylist(name, t);
       if (t.id.startsWith('youtube:')) await addTrackTo(r.playlist.id, t);
       for (const x of tracks.slice(1)) await addTrackTo(r.playlist.id, x);
-    }, 'Lagde {}');
+    }, 'Lagde {}').finally(() => { lager.current = false; });
   };
 
   const Row = ({ id, name, sub, cover, on, onPress, heart }: { id: string; name: string; sub: string; cover?: string; on?: boolean; onPress: () => void; heart?: boolean }) => (
@@ -160,6 +162,7 @@ function AddToPlaylist() {
   const [sort, setSort] = useState<Sort>('navn');
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
+  const lager = useRef(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [created, setCreated] = useState<Playlist[]>([]);
@@ -205,7 +208,9 @@ function AddToPlaylist() {
 
   const create = async () => {
     const name = newName.trim();
-    if (!name) return;
+    if (!name || saving || lager.current) return;
+    lager.current = true; // to trykk skal ikke gi to lister
+    setSaving(true);
     try {
       const r = await api.createPlaylist(name, t);
       if (t.id.startsWith('youtube:')) await addTrackTo(r.playlist.id, t);
@@ -220,6 +225,9 @@ function AddToPlaylist() {
       toast(`Lagde ${name}`);
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      lager.current = false;
+      setSaving(false);
     }
   };
 
@@ -287,7 +295,7 @@ function AddToPlaylist() {
             <View style={[s.newRow, android && s.ny]}>
               <View style={android ? { paddingHorizontal: 6 } : [s.thumb, { backgroundColor: 'rgba(255,255,255,0.1)' }]}><Icon name="plus" size={android ? 22 : 20} color={colors.accent} strokeWidth={2.6} /></View>
               <TextInput keyboardAppearance="dark" value={newName} onChangeText={setNewName} autoFocus placeholder="Navn på spillelisten" placeholderTextColor={colors.textFaint} style={s.input} onSubmitEditing={create} returnKeyType="done" accessibilityLabel="Navn på ny spilleliste" />
-              <Pressable onPress={create} disabled={!newName.trim()} style={[s.make, !newName.trim() && { opacity: 0.4 }]} accessibilityRole="button"><T weight="bold" size={14} color="#fff">Lag</T></Pressable>
+              <Pressable onPress={create} disabled={!newName.trim() || saving} style={[s.make, (!newName.trim() || saving) && { opacity: 0.4 }]} accessibilityRole="button"><T weight="bold" size={14} color="#fff">Lag</T></Pressable>
             </View>
           ) : (
             <Pressable onPress={() => setCreating(true)} style={({ pressed }) => [s.row, android && s.ny, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }]} accessibilityRole="button">
@@ -318,7 +326,9 @@ function AddToPlaylist() {
             {rest.map((x, i) => <Item key={x.id} {...x} last={i === rest.length - 1} />)}
           </Gruppe>
         )}
-        {!lists.loading && !info.loading && !all.length ? (
+        {(lists.error || info.error) && !all.length ? (
+          <ErrorView message={lists.error ?? info.error ?? ''} onRetry={() => { lists.reload(); info.reload(); }} />
+        ) : !lists.loading && !info.loading && !all.length ? (
           <T color={colors.textDim} style={{ padding: 12, lineHeight: 20 }}>Ingen spillelister du kan endre for denne sangen. Spillelister i Navidrome og Jellyfin kan endres; trykk «Ny spilleliste» for å lage en.</T>
         ) : null}
         {error ? <T color={colors.danger} style={{ padding: 12 }}>{error}</T> : null}

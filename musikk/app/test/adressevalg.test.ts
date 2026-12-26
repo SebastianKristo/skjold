@@ -44,6 +44,15 @@ test('adressevalg: prøver alle samtidig (en treg adresse holder ikke igjen de a
   assert.ok(Date.now() - start < 80);
 });
 
+test('adressevalg: venter ikke ut fristen til en død lokal adresse, men gir den litt tid', async () => {
+  const vent = (ms: number, v: boolean) => new Promise<boolean>((r) => setTimeout(() => r(v), ms));
+  const start = Date.now();
+  assert.equal(await velgAdresse([LOKAL, EKSTERN], (u) => (u === EKSTERN ? vent(10, true) : vent(400, false)), 50), EKSTERN);
+  assert.ok(Date.now() - start < 250);
+  assert.equal(await velgAdresse([LOKAL, EKSTERN], (u) => (u === EKSTERN ? vent(5, true) : vent(40, true)), 200), LOKAL);
+  assert.equal(await velgAdresse([], async () => true), null);
+});
+
 test('adressevalg: kjenner igjen den gamle innebygde adressen uten å ha navnet i koden', async () => {
   const sha = async (t: string) => createHash('sha256').update(t).digest('hex');
   assert.match(GAMMEL_STANDARD_SHA256, /^[0-9a-f]{64}$/);

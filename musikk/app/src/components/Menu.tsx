@@ -179,7 +179,7 @@ export function MenuHost() {
                   {shown.coverId !== undefined ? <Cover coverId={shown.coverId} seed={shown.seed ?? shown.title} size={40} rounded={6} /> : null}
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <T weight="bold" size={15} numberOfLines={1}>{shown.title}</T>
-                    {shown.subtitle ? <T size={12} color="rgba(255,255,255,0.6)" numberOfLines={1}>{shown.subtitle}</T> : null}
+                    {shown.subtitle ? <T size={12} color="rgba(255,255,255,0.6)" numberOfLines={shown.coverId !== undefined ? 1 : 5}>{shown.subtitle}</T> : null}
                   </View>
                 </View>
               ) : null}
@@ -234,7 +234,7 @@ export function MenuHost() {
                 {shown.coverId !== undefined ? <Cover coverId={shown.coverId} seed={shown.seed ?? shown.title} size={52} rounded={8} /> : null}
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <T weight="extrabold" size={17} numberOfLines={1}>{shown.title}</T>
-                  {shown.subtitle ? <T size={13} color={colors.textDim} numberOfLines={2}>{shown.subtitle}</T> : null}
+                  {shown.subtitle ? <T size={13} color={colors.textDim} numberOfLines={shown.coverId !== undefined ? 2 : 5}>{shown.subtitle}</T> : null}
                 </View>
                 {shown.headerAction ? (
                   <Pressable onPress={shown.headerAction.onPress} hitSlop={8} style={s.headBtn} accessibilityRole="button" accessibilityLabel={shown.headerAction.label}>

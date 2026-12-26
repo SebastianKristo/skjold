@@ -22,6 +22,16 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'rettelser-371', versjon: '0.3.71', illustrasjon: 'bevegelse',
+    tittel: 'Bedre styring av rommene',
+    tekst: 'Bytter du fra ett rom til et annet, stopper det første. Sovetimeren og tilfeldig rekkefølge virker også i rommene. Appen sier fra når noe ikke ble lagret, og spør før noe slettes.',
+  },
+  {
+    id: 'oppstart-371', versjon: '0.3.71', illustrasjon: 'bevegelse', plattformer: ['ios', 'android'],
+    tittel: 'Raskere oppstart',
+    tekst: 'Appen åpner raskere, og du slipper den svarte skjermen før innholdet kommer. Hjem viser det du så sist med en gang og oppdaterer seg mens du ser på. Siden blir stående når appen bytter mellom adressen hjemme og ute.',
+  },
+  {
     id: 'domene-370', versjon: '0.3.70', illustrasjon: 'adresse', plattformer: ['ios', 'android'],
     tittel: 'Skriv domenet én gang',
     tekst: 'Har du skrevet Skjold-domenet i en annen Skjold-app på enheten, kjenner Musikk det og spør ikke igjen. Skriver du det her, kan de andre appene bruke det. Bare domenet deles, aldri innloggingen din.',

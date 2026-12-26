@@ -1,3 +1,4 @@
+import { bekreft, prov } from '../../../src/prov';
 import { Kildelogo } from '../../../src/components/Kildelogo';
 import { SetupButton, SetupAdmin } from '../../../src/components/MusicSetup';
 import { pushStatus } from '../../../src/pushStatus';
@@ -93,7 +94,7 @@ function AddressCard() {
         <Button title="Finn hjemme" variant="secondary" onPress={findHome} disabled={busy} />
       </View>
       {msg ? <T size={13} color={msg.ok ? colors.ok : colors.danger}>{msg.text}</T> : null}
-      <Row onPress={() => (glem ? void api.forgetServer() : setGlem(true))} style={{ paddingHorizontal: 0, marginTop: 4 }} accessibilityRole="button" accessibilityLabel="Glem server">
+      <Row onPress={() => (glem ? void innlogging.glemServer() : setGlem(true))} style={{ paddingHorizontal: 0, marginTop: 4 }} accessibilityRole="button" accessibilityLabel="Glem server">
         <Icon name="logout" size={18} color={colors.danger} />
         <View style={{ flex: 1 }}>
           <T color={colors.danger}>{glem ? 'Trykk igjen for å glemme serveren' : 'Glem server'}</T>
@@ -204,7 +205,7 @@ function PasskeyCard({ universal }: { universal: boolean }) {
               <T weight="semibold">{p.name ?? 'Passkey'}</T>
               <T size={12} color={colors.textFaint}>Lagt til {new Date(p.created_at).toLocaleDateString('nb-NO')}{p.last_used ? ` · sist brukt ${new Date(p.last_used).toLocaleDateString('nb-NO')}` : ''}</T>
             </View>
-            <Pressable onPress={() => void api.removePasskey(p.id).then(() => list.reload())} hitSlop={8} accessibilityRole="button" accessibilityLabel="Fjern passkey">
+            <Pressable onPress={() => bekreft({ title: `Fjern ${p.name ?? 'passkey'}?`, subtitle: 'Du kan ikke logge inn med den etterpå.', text: 'Fjern', onPress: () => void prov(api.removePasskey(p.id).then(() => list.reload())) })} hitSlop={8} accessibilityRole="button" accessibilityLabel="Fjern passkey">
               <Icon name="trash" size={18} color={colors.textDim} />
             </Pressable>
           </View>
@@ -220,7 +221,7 @@ function PasskeyCard({ universal }: { universal: boolean }) {
 function GitHubTokenCard() {
   const st = useQuery(() => api.settings(), []);
   const [v, setV] = useState('');
-  const save = (token: string | null) => api.saveSettings({ githubToken: token }).then(() => { setV(''); st.reload(); toast(token ? 'GitHub-nøkkelen er lagret' : 'GitHub-nøkkelen er fjernet'); });
+  const save = (token: string | null) => prov(api.saveSettings({ githubToken: token }).then(() => { setV(''); st.reload(); toast(token ? 'GitHub-nøkkelen er lagret' : 'GitHub-nøkkelen er fjernet'); }));
   return (
     <>
       <T size={13} weight="semibold" color={colors.textDim} style={{ paddingHorizontal: 20, paddingTop: 22, paddingBottom: 8 }}>ANDROID-OPPDATERINGER</T>
@@ -325,7 +326,7 @@ function DlnaDel({ etterSøk }: { etterSøk: () => void }) {
             <T weight="semibold" numberOfLines={1}>{p.navn}</T>
             <T size={11} color={colors.textFaint} numberOfLines={2}>{[p.kilder.join(', '), p.svarer ? null : 'svarer ikke', p.gapless === true ? 'uten pause mellom sangene' : null].filter(Boolean).join(' · ')}</T>
           </View>
-          {p.manuell ? <Button title="Fjern" variant="ghost" onPress={() => void api.fjernDlna(p.location).then(() => { st.reload(); etterSøk(); })} /> : null}
+          {p.manuell ? <Button title="Fjern" variant="ghost" onPress={() => void prov(api.fjernDlna(p.location).then(() => { st.reload(); etterSøk(); }))} /> : null}
         </Row>
       )) : <T size={12} color={colors.textDim}>{st.loading && !d ? 'Leter …' : 'Ingen DLNA-spillere funnet ennå.'}</T>}
       {d?.finner ? (
@@ -433,7 +434,7 @@ function OutputsCard() {
       <TextInput keyboardAppearance="dark" value={enhetBase} onChangeText={setEnhetBase} placeholder={st.data?.streamBaseEnhetAuto ? `Tomt = ${st.data.streamBaseEnhetAuto.url}` : 'Tomt = finn selv, eller http://192.168.1.20:4747'} placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Serveradresse for Skjold-enhetene" />
       <T size={12} color={colors.textFaint}>La feltene stå tomme, så velger serveren adressen sin på hjemmenettet, og testen under finner den som virker. Det ene feltet overstyrer ikke det andre. Skriv inn en adresse bare hvis enhetene ikke får spilt.</T>
       {st.data?.streamBaseFjernet ? <T size={12} color={colors.textDim}>Den offentlige adressen {st.data.streamBaseFjernet} er fjernet fra feltet. Den brukes bare når ingen adresse på hjemmenettet virker.</T> : null}
-      <Button title="Lagre og finn enheter" onPress={save} loading={busy} disabled={!lms.trim() && !st.data?.lmsAuto} />
+      <Button title="Lagre og finn enheter" onPress={save} loading={busy} disabled={!st.data} />
       {msg ? <T size={13} color={msg.ok ? colors.ok : colors.danger}>{msg.text}</T> : null}
       <DlnaDel etterSøk={() => spillere.reload()} />
       {spillere.data?.outputs.length ? (
@@ -548,7 +549,7 @@ function PodmeCard() {
             }
           }} />
           <Button title="Endre" variant="ghost" onPress={() => setEditing(true)} />
-          <Button title="Koble fra" variant="ghost" onPress={() => api.removePodme().then(() => { setMsg(null); st.reload(); })} />
+          <Button title="Koble fra" variant="ghost" onPress={() => bekreft({ title: 'Koble fra Podme?', subtitle: 'Du må logge inn og dele på nytt etterpå.', text: 'Koble fra', onPress: () => void prov(api.removePodme().then(() => { setMsg(null); st.reload(); })) })} />
         </View>
       )}
       {configured && !editing && !st.data?.users && !st.loading && !st.error && (
@@ -669,12 +670,12 @@ function LyricsCard() {
         <>
           <View style={{ flexDirection: 'row', gap: 10 }}>
             {st.running
-              ? <Button title="Stopp" variant="ghost" onPress={() => api.stopLyricsScan().catch(() => undefined)} />
-              : <Button title="Hent alle sangtekster" variant="secondary" onPress={() => api.startLyricsScan().then(setSt).catch(() => undefined)} />}
+              ? <Button title="Stopp" variant="ghost" onPress={() => prov(api.stopLyricsScan())} />
+              : <Button title="Hent alle sangtekster" variant="secondary" onPress={() => prov(api.startLyricsScan().then(setSt))} />}
           </View>
           <Row style={{ paddingHorizontal: 0 }}>
             <T style={{ flex: 1 }} size={14}>Hent for nye sanger hver natt</T>
-            <Switch value={st.auto} onValueChange={(v) => api.setLyricsAuto(v).then((r) => setSt({ ...st, auto: r.auto }))} trackColor={{ true: colors.ok, false: colors.surface3 }} />
+            <Switch value={st.auto} onValueChange={(v) => prov(api.setLyricsAuto(v).then((r) => setSt({ ...st, auto: r.auto })))} accessibilityLabel="Hent sangtekster for nye sanger hver natt" trackColor={{ true: colors.ok, false: colors.surface3 }} />
           </Row>
         </>
       ) : null}
@@ -701,7 +702,8 @@ function PlaylistSyncCard() {
       <Row style={{ paddingHorizontal: 0 }}>
         <Icon name="queue" size={18} color={colors.gold} />
         <T weight="bold" style={{ flex: 1, marginLeft: 10 }}>Synkroniser spillelister</T>
-        <Switch value={st.enabled} onValueChange={(v) => api.setPlaylistSync(v).then((r) => setSt({ ...st, enabled: r.enabled, running: r.enabled || st.running }))} trackColor={{ true: colors.ok, false: colors.surface3 }} />
+        {api.isAdmin ? <Switch value={st.enabled} onValueChange={(v) => prov(api.setPlaylistSync(v).then((r) => setSt({ ...st, enabled: r.enabled, running: r.enabled || st.running })))} trackColor={{ true: colors.ok, false: colors.surface3 }} accessibilityLabel="Synkroniser spillelister" />
+          : <T size={13} color={colors.textDim}>{st.enabled ? 'På' : 'Av'}</T>}
       </Row>
       <T size={13} color={colors.textDim}>
         Spillelister med samme navn holdes like i Navidrome, Jellyfin og Plex. Det du legger til eller fjerner ett sted, skjer også de andre stedene, og lister som mangler blir laget. Smarte lister røres ikke. Kjøres hver halvtime og når du endrer en liste i {APP_NAME}.
@@ -719,9 +721,9 @@ function PlaylistSyncCard() {
           ))}
         </View>
       ) : null}
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Button title={st.running ? 'Synkroniserer …' : 'Synkroniser nå'} variant="secondary" onPress={() => { if (!st.running) api.runPlaylistSync().then((x) => setSt({ ...st, ...x })).catch(() => undefined); }} />
-      </View>
+      {api.isAdmin ? <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Button title={st.running ? 'Synkroniserer …' : 'Synkroniser nå'} variant="secondary" onPress={() => { if (!st.running) void prov(api.runPlaylistSync().then((x) => setSt({ ...st, ...x }))); }} />
+      </View> : <T size={12} color={colors.textDim}>Bare admin kan slå synkroniseringen av og på.</T>}
     </Card>
   );
 }
@@ -922,6 +924,7 @@ export default function Settings() {
   const reloadAll = () => {
     sources.reload();
     status.reload();
+    settings.reload();
   };
 
   const statusOf = (id: string) => status.data?.status.find((x) => x.id === id);
@@ -976,7 +979,7 @@ export default function Settings() {
               </View>
               <Switch
                 value={src.enabled}
-                onValueChange={(v) => api.updateSource(src.id, { enabled: v }).then(reloadAll)}
+                onValueChange={(v) => prov(api.updateSource(src.id, { enabled: v }).then(reloadAll))}
                 trackColor={{ true: colors.ok, false: colors.surface3 }}
                 accessibilityLabel={`Bruk ${src.name}`}
               />
@@ -997,8 +1000,8 @@ export default function Settings() {
         lagre={duplicatePreference => api.saveSettings({ duplicatePreference }).then(settings.reload)} /> : <>
       <T size={12} weight="semibold" color={colors.textDim} style={s.group}>VED DUPLIKATER</T>
       <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16 }}>
-        <Chip label="Beste kvalitet" active={settings.data?.duplicatePreference === 'quality'} onPress={() => api.saveSettings({ duplicatePreference: 'quality' }).then(settings.reload)} />
-        <Chip label="Kildeprioritet" active={settings.data?.duplicatePreference === 'priority'} onPress={() => api.saveSettings({ duplicatePreference: 'priority' }).then(settings.reload)} />
+        <Chip label="Beste kvalitet" active={settings.data?.duplicatePreference === 'quality'} onPress={() => prov(api.saveSettings({ duplicatePreference: 'quality' }).then(settings.reload))} />
+        <Chip label="Kildeprioritet" active={settings.data?.duplicatePreference === 'priority'} onPress={() => prov(api.saveSettings({ duplicatePreference: 'priority' }).then(settings.reload))} />
       </View>
       </>}
   </>) });
@@ -1577,25 +1580,32 @@ function Account() {
 
 /** Hvem som ser biblioteket: alle, eller bare enkelte brukere (f.eks. ett Navidrome-bibliotek per person). */
 async function accessMenu(src: SourceInfo, done: () => void) {
-  const users = (await api.users().catch(() => ({ users: [] as User[] }))).users;
+  const svar = await prov(api.users());
+  if (!svar) return;
+  const users = svar.users;
   const cur = src.users ?? [];
-  const set = async (next: number[]) => {
-    await api.updateSource(src.id, { users: next });
+  const lagre = async (next: number[]) => {
+    try { await api.updateSource(src.id, { users: next }); } catch (e) { return toast((e as Error).message); }
     done();
     void accessMenu({ ...src, users: next }, done);
+  };
+  const set = (next: number[]) => {
+    if (next.length || !cur.length) return void lagre(next);
+    // Ingen valgt betyr at alle ser biblioteket. Det skal ikke skje ved et uhell.
+    bekreft({ title: `La alle se ${src.name}?`, subtitle: 'Når ingen er valgt, får alle brukerne tilgang.', text: 'Gi alle tilgang', onPress: () => void lagre(next) });
   };
   showMenu({
     title: `Hvem ser ${src.name}?`,
     subtitle: 'Brukerne ser bare bibliotekene de har tilgang til',
     actions: [
-      { text: 'Alle brukere', icon: 'library', active: !cur.length, keepOpen: true, onPress: () => void set([]) },
+      { text: 'Alle brukere', icon: 'library', active: !cur.length, keepOpen: true, onPress: () => set([]) },
       ...users.map((u) => ({
         text: u.displayName || u.username,
         detail: u.role === 'admin' ? 'Admin' : undefined,
         icon: (cur.includes(u.id) ? 'check' : 'person') as IconName,
         active: cur.includes(u.id),
         keepOpen: true,
-        onPress: () => void set(cur.includes(u.id) ? cur.filter((x) => x !== u.id) : [...cur, u.id]),
+        onPress: () => set(cur.includes(u.id) ? cur.filter((x) => x !== u.id) : [...cur, u.id]),
       })),
     ],
   });
@@ -1608,15 +1618,18 @@ function sourceMenu(src: SourceInfo, done: () => void, editLogin: () => void) {
     actions: [
       { text: 'Endre innlogging', onPress: editLogin },
       { text: 'Hvem har tilgang', detail: src.users?.length ? `${src.users.length} valgt` : 'Alle brukere', keepOpen: true, onPress: () => void accessMenu(src, done) },
-      { text: 'Høyeste prioritet', onPress: () => api.updateSource(id, { priority: 100 }).then(done) },
-      { text: 'Laveste prioritet', onPress: () => api.updateSource(id, { priority: 0 }).then(done) },
-      { text: 'Fjern kilden', destructive: true, onPress: () => api.deleteSource(id).then(done) },
+      { text: 'Høyeste prioritet', onPress: () => prov(api.updateSource(id, { priority: 100 }).then(done)) },
+      { text: 'Laveste prioritet', onPress: () => prov(api.updateSource(id, { priority: 0 }).then(done)) },
+      { text: 'Fjern kilden', destructive: true, keepOpen: true, onPress: () => bekreft({ title: `Fjern ${name}?`, subtitle: 'Musikken i kilden forsvinner fra appen, og innloggingen må skrives inn på nytt. Filene røres ikke.', text: 'Fjern kilden', onPress: () => void prov(api.deleteSource(id).then(done)) }) },
     ],
   });
 }
 
 /** Legg til en kilde, eller endre adresse, brukernavn og passord/token på en som finnes. */
-function SourceForm({ existing, onDone, onCancel }: { existing?: SourceInfo; onDone: () => void; onCancel: () => void }) {
+function SourceForm({ existing: fra, onDone, onCancel }: { existing?: SourceInfo; onDone: () => void; onCancel: () => void }) {
+  // Serveren lagrer kilden også når den ikke får kontakt. Neste forsøk retter den, i stedet for å lage en til.
+  const [laget, setLaget] = useState<SourceInfo>();
+  const existing = fra ?? laget;
   const [kind, setKind] = useState<SourceKind>(existing?.kind ?? 'navidrome');
   const [name, setName] = useState(existing?.name ?? '');
   const [url, setUrl] = useState(existing?.url ?? '');
@@ -1648,7 +1661,7 @@ function SourceForm({ existing, onDone, onCancel }: { existing?: SourceInfo; onD
         }
       } else {
         const r = await api.addSource({ kind, url: url.trim(), username: user.trim() || undefined, ...(useToken ? { token: secret.trim() } : { password: secret }) });
-        if (!r.status.ok) setMsg({ ok: false, text: `Lagret, men fikk ikke kontakt: ${r.status.message ?? ''}` });
+        if (!r.status.ok) { setLaget(r.source); setMsg({ ok: false, text: `Lagret, men fikk ikke kontakt: ${r.status.message ?? ''}` }); }
         else onDone();
       }
     } catch (e) {
@@ -1807,7 +1820,7 @@ function YouTubeCard() {
         <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
           <Button title="Sett opp steg for steg" onPress={() => go('/youtube-setup')} />
           <Button title={st.cookies ? 'Bytt cookies' : 'Lim inn cookies'} variant="secondary" onPress={() => setOpen(true)} />
-          {st.cookies ? <Button title="Fjern" variant="ghost" onPress={() => save(null)} /> : null}
+          {st.cookies ? <Button title="Fjern" variant="ghost" onPress={() => bekreft({ title: 'Fjern YouTube-kontoen?', subtitle: 'Du må lime inn cookies på nytt for å bruke den igjen.', text: 'Fjern', onPress: () => void save(null) })} /> : null}
         </View>
       )}
       {msg ? <T size={13} color={msg.ok ? colors.ok : colors.danger}>{msg.text}</T> : null}
@@ -1880,7 +1893,6 @@ function YubalSettings({ initialUrl, yt, onSaved }: { initialUrl: string; yt: bo
       <TextInput keyboardAppearance="dark"
         value={url}
         onChangeText={setUrl}
-        onEndEditing={() => api.saveSettings({ yubalUrl: url.trim() }).then(onSaved)}
         placeholder="http://192.168.1.50:8000"
         placeholderTextColor={colors.textFaint}
         autoCapitalize="none"
@@ -1890,9 +1902,9 @@ function YubalSettings({ initialUrl, yt, onSaved }: { initialUrl: string; yt: bo
       />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <T style={{ flex: 1 }}>Vis treff fra YouTube Music i søk</T>
-        <Switch value={yt} onValueChange={(v) => api.saveSettings({ ytmusicSearch: v }).then(onSaved)} trackColor={{ true: colors.ok, false: colors.surface3 }} accessibilityLabel="Vis treff fra YouTube Music" />
+        <Switch value={yt} onValueChange={(v) => prov(api.saveSettings({ ytmusicSearch: v }).then(onSaved))} trackColor={{ true: colors.ok, false: colors.surface3 }} accessibilityLabel="Vis treff fra YouTube Music" />
       </View>
-      <Button title="Lagre adresse" variant="secondary" onPress={() => api.saveSettings({ yubalUrl: url.trim() }).then(onSaved)} />
+      <Button title="Lagre adresse" variant="secondary" onPress={() => prov(api.saveSettings({ yubalUrl: url.trim() }).then(() => { onSaved(); toast('Adressen er lagret'); }))} />
     </Card>
   );
 }

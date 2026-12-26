@@ -189,6 +189,7 @@ export default function Library() {
       </View>
 
       {loading ? <Loading /> : null}
+      {needAlbums && albums.error && !albums.data && !lists.error ? <ErrorView message={albums.error} onRetry={albums.reload} /> : null}
       {lists.error && !dl?.count ? <ErrorView message={lists.error} onRetry={lists.reload} /> : null}
       {lists.error && dl?.count ? <T color={colors.textDim} style={{ paddingHorizontal: 16, paddingBottom: 8 }}>Frakoblet – det du har lastet ned kan fortsatt spilles.</T> : null}
 
@@ -289,7 +290,7 @@ export default function Library() {
               </View>
             </Pressable>
           ))}
-          {!loading && !shown.length ? <T color={colors.textDim} style={{ padding: 20 }}>Ingenting her ennå.</T> : null}
+          {!loading && !shown.length && !(needAlbums && albums.error) ? <T color={colors.textDim} style={{ padding: 20 }}>Ingenting her ennå.</T> : null}
         </View>
       )}
     </Screen>

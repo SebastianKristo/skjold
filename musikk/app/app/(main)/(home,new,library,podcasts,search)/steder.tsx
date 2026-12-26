@@ -1,3 +1,4 @@
+import { bekreft, prov } from '../../../src/prov';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -56,7 +57,7 @@ export default function Steder() {
     actions: [
       ...steder.map((s): MenuAction => ({
         text: s.navn, icon: 'mapPin',
-        onPress: () => void api.updatePlace(s.id, { rom: u.rom ? [...s.rom, u.rom] : s.rom, nett: u.nett ? [...s.nett, u.nett] : s.nett }).then(q.reload),
+        onPress: () => void prov(api.updatePlace(s.id, { rom: u.rom ? [...s.rom, u.rom] : s.rom, nett: u.nett ? [...s.nett, u.nett] : s.nett }).then(q.reload)),
       })),
       { text: 'Nytt sted …', icon: 'plus', onPress: () => apneNavngi({ tittel: 'Gi stedet et navn', forslag: u.rom ? u.etikett : '', lagre: (n) => api.addPlace({ navn: n, rom: u.rom ? [u.rom] : [], nett: u.nett ? [u.nett] : [] }) }) },
     ],
@@ -71,7 +72,7 @@ export default function Steder() {
       subtitle: 'Det som spilles i disse rommene, hører til stedet',
       actions: rom.map((o) => ({
         text: o.name, icon: 'speaker', active: s.rom.includes(o.id),
-        onPress: () => void api.updatePlace(s.id, { rom: s.rom.includes(o.id) ? s.rom.filter((x) => x !== o.id) : [...s.rom, o.id] }).then(q.reload),
+        onPress: () => void prov(api.updatePlace(s.id, { rom: s.rom.includes(o.id) ? s.rom.filter((x) => x !== o.id) : [...s.rom, o.id] }).then(q.reload)),
       })),
     });
   };
@@ -82,9 +83,9 @@ export default function Steder() {
     actions: [
       { text: 'Gi nytt navn', icon: 'settings', onPress: () => apneNavngi({ tittel: 'Nytt navn', forslag: s.navn, lagre: (n) => api.updatePlace(s.id, { navn: n }) }) },
       { text: 'Velg rom', icon: 'speaker', onPress: () => void leggTilRom(s) },
-      ...(nett && !s.nett.includes(nett) ? [{ text: 'Legg til nettverket du er på nå', icon: 'globe' as const, onPress: () => void api.updatePlace(s.id, { nett: [...s.nett, nett] }).then(q.reload) }] : []),
-      ...(s.nett.length ? [{ text: 'Glem nettverkene', icon: 'close' as const, onPress: () => void api.updatePlace(s.id, { nett: [] }).then(q.reload) }] : []),
-      { text: 'Slett stedet', icon: 'trash', destructive: true, onPress: () => void api.deletePlace(s.id).then(q.reload) },
+      ...(nett && !s.nett.includes(nett) ? [{ text: 'Legg til nettverket du er på nå', icon: 'globe' as const, onPress: () => void prov(api.updatePlace(s.id, { nett: [...s.nett, nett] }).then(q.reload)) }] : []),
+      ...(s.nett.length ? [{ text: 'Glem nettverkene', icon: 'close' as const, onPress: () => void prov(api.updatePlace(s.id, { nett: [] }).then(q.reload)) }] : []),
+      { text: 'Slett stedet', icon: 'trash', destructive: true, keepOpen: true, onPress: () => bekreft({ title: `Slett ${s.navn}?`, text: 'Slett stedet', onPress: () => void prov(api.deletePlace(s.id).then(q.reload)) }) },
     ],
   });
 
@@ -92,8 +93,8 @@ export default function Steder() {
     title: 'Slett stedshistorikken?',
     subtitle: 'Avspillingene, Recap og anbefalingene beholdes. Bare stedet de ble spilt på, fjernes.',
     actions: [
-      { text: 'Slett hvor du hørte hva', icon: 'trash', destructive: true, onPress: () => void api.clearListenMap().then((r) => { toast(`Slettet sted for ${r.slettet} avspillinger`); q.reload(); }) },
-      { text: 'Slett alt, også stedene', icon: 'trash', destructive: true, onPress: () => void api.clearListenMap(true).then(() => { toast('Lyttekartet er tømt'); q.reload(); }) },
+      { text: 'Slett hvor du hørte hva', icon: 'trash', destructive: true, onPress: () => void prov(api.clearListenMap().then((r) => { toast(`Slettet sted for ${r.slettet} avspillinger`); q.reload(); })) },
+      { text: 'Slett alt, også stedene', icon: 'trash', destructive: true, onPress: () => void prov(api.clearListenMap(true).then(() => { toast('Lyttekartet er tømt'); q.reload(); })) },
     ],
   });
 

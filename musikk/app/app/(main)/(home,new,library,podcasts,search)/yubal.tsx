@@ -1,3 +1,4 @@
+import { prov } from '../../../src/prov';
 import { bumpLibrary } from '../../../src/libraryVersion';
 import { go } from '../../../src/nav';
 import { useEffect, useState } from 'react';
@@ -188,7 +189,7 @@ export default function Yubal() {
           </View>
           {ventende && !synlig ? <T color={colors.textDim} style={{ paddingHorizontal: 16 }}>Venter på at jobben skal vises …</T> : null}
           {!ventende && q.data.online && !q.data.jobs.length ? <T color={colors.textDim} style={{ paddingHorizontal: 16 }}>Ingenting i køen.</T> : null}
-          {q.data.jobs.map((j) => <JobbRad key={j.id} j={j} retry={kanPrøveIgjen(j, q.data!.jobs) ? () => prøvIgjen(j) : undefined} disabled={busy || Boolean(ventende)} onCancel={() => api.yubalCancel(j.id).then(q.reload)} onRescan={skannPåNytt} skanner={skann.busy} />)}
+          {q.data.jobs.map((j) => <JobbRad key={j.id} j={j} retry={kanPrøveIgjen(j, q.data!.jobs) ? () => prøvIgjen(j) : undefined} disabled={busy || Boolean(ventende)} onCancel={() => prov(api.yubalCancel(j.id).then(q.reload))} onRescan={skannPåNytt} skanner={skann.busy} />)}
         </>
       ) : null}
     </Screen>

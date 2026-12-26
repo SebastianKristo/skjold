@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { api } from './api';
+import { toast } from './toast';
 import { useQuery } from './hooks';
 import type { ServerUpdate } from './types';
 
@@ -73,8 +74,9 @@ export function useServerUpdate(enabled = true) {
     try {
       await api.requestServerUpdate(action);
       q.reload();
-    } catch {
+    } catch (e) {
       setBusy(null);
+      toast((e as Error).message);
     }
   };
   return { q, d, st, busy, working, restarting, run };

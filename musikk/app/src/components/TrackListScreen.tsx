@@ -199,7 +199,7 @@ export function TrackListScreen({
     if (!player.state.shuffle) await player.toggleShuffle();
     (onPlay?.(), player.playList(tracks, Math.floor(Math.random() * tracks.length), { context: ctx }));
   };
-  const queueAll = (next: boolean) => tracks && (next ? [...tracks].reverse() : tracks).forEach((t) => (next ? player.playNext(t) : player.addToQueue(t)));
+  const queueAll = (next: boolean) => { if (tracks) void player.addMany(tracks, next); };
   const share = () => title && shareItem({ kind: kicker === 'Sang' ? 'track' : kicker === 'Album' || year ? 'album' : 'playlist', title, artist: owner, coverId });
   const more = () =>
     showMenu({
@@ -229,7 +229,7 @@ export function TrackListScreen({
   // Bare når noe er valgt: «Velg alle · 0 av N valgt» øverst i lista viser at du er i valgmodus.
   const androidValg = Platform.OS === 'android' && picked.size > 0;
   const smal = mainW < 355;
-  const leggIKo = () => { tap(); pickedTracks().forEach((x) => player.addToQueue(x)); stopSelecting(); };
+  const leggIKo = () => { tap(); void player.addMany(pickedTracks()); stopSelecting(); };
   const leggIListe = () => { const x = pickedTracks(); if (x.length) { openAddToPlaylist(x); stopSelecting(); } };
   const [valgHoyde, settValgHoyde] = useState(58);
   const bar = androidValg ? (

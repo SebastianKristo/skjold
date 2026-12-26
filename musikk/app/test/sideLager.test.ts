@@ -34,3 +34,35 @@ test('gamle sider utløper, og det beholdes høyst tolv svar', async t => {
   t.mock.timers.tick(45_001);
   assert.equal(lager.les('1'), undefined);
 });
+
+test('forrige innhold fra disken vises til det nye er hentet, også når serveren ikke svarer', async () => {
+  const skrevet: [string, unknown][] = [];
+  let lest = 0;
+  const disk = { har: (k: string) => k === 'home', les: () => { lest++; return 'gammelt'; }, skriv: (k: string, d: unknown) => { skrevet.push([k, d]); } };
+  const lager = new SideLager(disk);
+  assert.equal(lager.les('home'), 'gammelt');
+  assert.equal(lager.les('home'), 'gammelt');
+  assert.equal(lest, 1);
+  await assert.rejects(lager.hent('home', async () => { throw Error('nett'); }));
+  assert.equal(lager.les('home'), 'gammelt');
+  await lager.hent('home', async () => 'nytt');
+  await lager.hent('album', async () => 'x');
+  assert.equal(lager.les('home'), 'nytt');
+  assert.deepEqual(skrevet, [['home', 'nytt']]);
+  assert.equal(lager.les('annet'), undefined);
+});
+
+test('et kall som henger på gammel adresse, stopper ikke det nye og overskriver det ikke', async () => {
+  const lager = new SideLager();
+  let slipp!: (v: string) => void, feil!: (e: Error) => void;
+  const treg = lager.hent('home', () => new Promise<string>((ja) => { slipp = ja; }), 'lokal');
+  assert.equal(await lager.hent('home', async () => 'ny', 'ekstern'), 'ny');
+  slipp('gammel');
+  await treg;
+  assert.equal(lager.les('home'), 'ny');
+  const feiler = lager.hent('home', () => new Promise<string>((_, nei) => { feil = nei; }), 'lokal');
+  await lager.hent('home', async () => 'nyere', 'ekstern');
+  feil(new Error('frist'));
+  await assert.rejects(feiler);
+  assert.equal(lager.les('home'), 'nyere');
+});

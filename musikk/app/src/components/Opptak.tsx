@@ -1,9 +1,10 @@
+import { bekreft, prov } from '../prov';
 import { useEffect, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import { Pressable } from './Trykk';
 import { Icon } from './Icon';
 import { showMenu } from './Menu';
-import { Button, T } from './ui';
+import { Button, ErrorView, Loading, T } from './ui';
 import { api } from '../api';
 import { useQuery } from '../hooks';
 import { go } from '../nav';
@@ -148,7 +149,7 @@ export function OpptakPanel({ k }: { k: RadioKanal }) {
 export function OpptakListe() {
   const q = useOpptak();
   const d = q.data;
-  if (!d) return null;
+  if (!d) return q.error ? <ErrorView message={q.error} onRetry={q.reload} /> : <Loading />;
   const grupper = new Map<string, typeof d.sanger>();
   for (const sang of d.sanger) {
     const k = sang.kategori ?? 'Artist';
@@ -170,7 +171,7 @@ export function OpptakListe() {
             </T>
           </View>
           {admin ? (
-            <Pressable onPress={() => void api.radioStoppOpptak(p.id).then(q.reload)} hitSlop={8} accessibilityRole="button" accessibilityLabel={p.aktiv ? 'Stopp' : 'Fjern'}>
+            <Pressable onPress={() => void prov(api.radioStoppOpptak(p.id).then(q.reload))} hitSlop={8} accessibilityRole="button" accessibilityLabel={p.aktiv ? 'Stopp' : 'Fjern'}>
               <T size={13} weight="semibold">{p.aktiv ? 'Stopp' : 'Fjern'}</T>
             </Pressable>
           ) : null}
@@ -185,7 +186,7 @@ export function OpptakListe() {
             <T size={12} color={colors.textDim}>Hver dag {p.fra}–{p.til} · {kategoriTekst(p.kategori, p.kanal)}</T>
           </View>
           {admin ? (
-            <Pressable onPress={() => void api.radioSlettPlan(p.id).then(q.reload)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Slett planen">
+            <Pressable onPress={() => bekreft({ title: 'Slett planen?', subtitle: `${p.kanal.navn} · hver dag ${p.fra}–${p.til}`, text: 'Slett planen', onPress: () => void prov(api.radioSlettPlan(p.id).then(q.reload)) })} hitSlop={8} accessibilityRole="button" accessibilityLabel="Slett planen">
               <Icon name="trash" size={18} color={colors.textDim} />
             </Pressable>
           ) : null}

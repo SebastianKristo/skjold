@@ -37,7 +37,7 @@ test('Bakgrunnsjobb venter på filene, lagrer fremdrift og stopper ved nettbytte
   }
   const sang = id => ({ id, title: id, sourceId: 'musikk' });
   const api = {
-    loggedIn: true, ready: true, user: { id: 1 }, serverUrl: 'test',
+    subscribe() {}, loggedIn: true, ready: true, user: { id: 1 }, serverUrl: 'test',
     pickAddress: async () => {}, streamUrl: id => id, lyrics: async () => ({}),
     playlist: async id => ({ id, name: 'Liste', tracks: [sang('liste')] }),
     history: async () => ({ items: [{ playedAt: new Date().toISOString(), track: sang(spor) }] }),

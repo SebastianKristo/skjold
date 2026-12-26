@@ -1,3 +1,4 @@
+import { bekreft } from '../../../src/prov';
 import { Avatar } from '../../../src/components/Avatar';
 import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
@@ -34,7 +35,7 @@ export default function Users() {
         { text: 'Sett nytt passord', onPress: () => setResetFor(u) },
         ...(u.twoFactor ? [{ text: 'Slå av tofaktor (mistet telefonen)', onPress: () => run(api.updateUser(u.id, { disableTwoFactor: true })) }] : []),
         { text: 'Endre navn og brukernavn', onPress: () => setRenameFor(u) },
-        ...(u.id !== api.user?.id ? [{ text: 'Slett brukeren', destructive: true, onPress: () => run(api.deleteUser(u.id)) }] : []),
+        ...(u.id !== api.user?.id ? [{ text: 'Slett brukeren', destructive: true, keepOpen: true, onPress: () => bekreft({ title: `Slett ${u.displayName || u.username}?`, subtitle: 'Favorittene, historikken og Recap til brukeren forsvinner. Det kan ikke angres.', text: 'Slett brukeren', onPress: () => run(api.deleteUser(u.id)) }) }] : []),
       ],
     });
 

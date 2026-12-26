@@ -31,7 +31,8 @@ import { colors } from '../src/theme';
 import { NATIVE_TABS } from '../src/nav';
 // Hopp over reklame i podkaster: følger spilleren hele tiden (også med spilleren lukket).
 import '../src/adskip';
-import { startFeilsok } from '../src/feilsok';
+import { logg, startFeilsok } from '../src/feilsok';
+import { oppstart, siderSomMelder } from '../src/oppstart';
 
 startFeilsok();
 
@@ -81,7 +82,11 @@ function AppContent() {
   const segments = useSegments();
   const lokal = lokalEnhetsside(segments, LAN_SOK);
   useEffect(() => {
-    if (!api.demo && api.ready && api.loggedIn) return startSmartSync();
+    if (api.demo || !api.ready || !api.loggedIn) return;
+    // Nedlastingene kan vente til startbildet er borte, så de ikke bremser første side.
+    let stopp: (() => void) | undefined;
+    const avbestill = oppstart.etter(() => { stopp = startSmartSync(); });
+    return () => { avbestill(); stopp?.(); };
   }, [api.ready, api.loggedIn, api.user?.id]);
   useEffect(() => {
     if (api.ready && !api.demo) return planleggBakgrunn();
@@ -106,14 +111,20 @@ function AppContent() {
     if (api.loggedIn && onLogin) router.replace('/');
   }, [api.ready, api.loggedIn, lokal, onLogin, segments[0]]);
 
-  if (loginFailed && !api.ready) {
+  const lastet = (fontsLoaded || !!fontError) && api.ready;
+  const visFeil = loginFailed && !api.ready;
+  const selvmeldt = siderSomMelder(segments);
+  useEffect(() => { if (visFeil || (lastet && !selvmeldt)) oppstart.meldKlar(); }, [visFeil, lastet, selvmeldt]);
+  useEffect(() => { oppstart.etter(() => logg('oppstart', `framme etter ${oppstart.brukt()} ms`)); }, []);
+
+  if (visFeil) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center' }}>
         <ErrorView message="Kunne ikke lese den lagrede innloggingen." onRetry={retryLogin} />
       </View>
     );
   }
-  if ((!fontsLoaded && !fontError) || !api.ready) {
+  if (!lastet) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         <Loading />
@@ -152,7 +163,7 @@ function AppContent() {
       <ToastHost />
       {/* «Nytt i Skjold Musikk» etter en oppdatering. Aldri under innlogging eller oppsett. */}
       {api.ready && api.loggedIn && !api.demo && api.user?.skjold_session && segments[0] === '(main)' &&
-        <MusicSetup key={api.serverUrl + api.user.id} onActive={setSetupActive} />}
+        <MusicSetup key={api.user.id} onActive={setSetupActive} />}
       <NyheterHost av={setupActive || !!api.demo || !api.loggedIn || onLogin || ['skjold-login', 'finn', 'qr-login'].includes(segments[0] ?? '')} />
       {Platform.OS !== 'web' && api.kanGodkjenne && <Innloggingsvarsel key={api.godkjennOkt} />}
       </ThemeProvider>

@@ -279,7 +279,7 @@ export function trackMenu(t: Track, opts: { naviger?: (path: string) => void } =
           onPress: () => {
             const on = !t.starred;
             success();
-            api.star(t, on).then(() => player.setStarred(t.id, on)).catch(() => undefined);
+            api.star(t, on).then(() => player.setStarred(t.id, on)).catch((e: Error) => { t.starred = !on; toast(e.message); });
             t.starred = on;
             trackMenu(t, opts); // oppdater stjerna i menyen
           },

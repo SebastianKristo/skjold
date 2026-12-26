@@ -35,12 +35,13 @@ const P = ({ children }: { children: React.ReactNode }) => <T size={15} color={c
 
 export default function YouTubeSetup() {
   const [st, setSt] = useState<{ ytdlp: string | null; cookies: boolean } | null>(null);
+  const [stFeil, setStFeil] = useState('');
   const [text, setText] = useState('');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
   const [testing, setTesting] = useState(false);
-  useEffect(() => { api.ytStatus().then(setSt).catch(() => undefined); }, []);
+  useEffect(() => { api.ytStatus().then(setSt).catch((e: Error) => setStFeil(e.message)); }, []);
 
   const looksRight = /youtube\.com/.test(text) && /\t/.test(text);
   const save = async () => {
@@ -86,8 +87,10 @@ export default function YouTubeSetup() {
         </View>
 
         <View style={s.status}>
+          {!st ? <T size={13} color={stFeil ? colors.danger : colors.textDim}>{stFeil || 'Sjekker serveren …'}</T> : <>
           <Status ok={Boolean(st?.ytdlp)} label={st?.ytdlp ? `yt-dlp ${st.ytdlp} er klar på serveren` : 'yt-dlp mangler på serveren (oppdater serveren)'} />
           <Status ok={Boolean(st?.cookies)} label={st?.cookies ? 'Premium-kontoen er koblet til' : 'Premium-kontoen er ikke koblet til ennå'} />
+          </>}
         </View>
 
         <View style={s.box}>

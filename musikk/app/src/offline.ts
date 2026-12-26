@@ -122,6 +122,8 @@ export function loadOffline() {
   } catch {
     manifest = empty();
   }
+  folgEier();
+  api.subscribe(folgEier);
   emit();
 }
 
@@ -139,6 +141,19 @@ let melding = 'Venter på Wi-Fi';
 const aktive = new Map<string, AbortController>();
 const plassNok = () => fs && fs.Paths.availableDiskSpace >= 512 * 1024 * 1024;
 const eier = () => api.loggedIn && api.user ? hash(api.externalUrl || api.localUrl || api.serverUrl) + ':' + api.user.id : '';
+/** Endrer du adressen til samme server, følger nedlastingene med. Ellers slutter listene å synke. */
+let sist = { token: '', bruker: 0 as unknown, eier: '' };
+function folgEier() {
+  const na = { token: api.token, bruker: api.user?.id, eier: eier() };
+  const fra = sist.eier;
+  const samme = Boolean(fra && na.eier && fra !== na.eier && sist.token === na.token && sist.bruker === na.bruker);
+  sist = na;
+  if (!samme) return;
+  if (manifest.smart?.eier === fra) manifest.smart.eier = na.eier;
+  for (const c of Object.values(manifest.collections)) if (c.eier === fra) c.eier = na.eier;
+  for (const t of Object.values(manifest.tracks)) if (t.wifiEier === fra) t.wifiEier = na.eier;
+  save();
+}
 let bakgrunn = false;
 const iForgrunn = () => AppState.currentState === 'active';
 const kanHente = () => wifi && Boolean(eier()) && (iForgrunn() || bakgrunn);
@@ -435,7 +450,9 @@ function hash(s: string) {
 
 function addTracks(list: Track[], single: boolean, auto = false) {
   const now = new Date().toISOString();
-  for (const t of list) {
+  for (const sang of list) {
+    // Nøkkelen skal ikke ligge i manifestet, heller ikke etter et adressebytte.
+    const t = sang.url ? { ...sang, url: api.stripToken(sang.url) } : sang;
     const cur = manifest.tracks[t.id];
     manifest.tracks[t.id] = cur
       ? { ...cur, track: { ...cur.track, ...t }, single: cur.single || single }
@@ -569,7 +586,7 @@ export const offline = {
     queue.length = 0;
     failed.clear();
     try { dirs().root.delete(); } catch { /* allerede borte */ }
-    manifest = empty();
+    manifest = { ...empty(), quality: manifest.quality };
     save();
   },
 
