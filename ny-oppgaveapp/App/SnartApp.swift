@@ -33,12 +33,13 @@ struct SnartApp: App {
                 handlinger.hentFraWidget()
             case .background:
                 handlinger.fullforVentende()
-                handlinger.lagre()
+                if handlinger.lagre() { Varsler.delt.fullforIBakgrunnen() }
                 Bakgrunn.planlegg()
             default: break
             }
         }
         .backgroundTask(.appRefresh(Bakgrunn.id)) {
+            await Handlinger.delt.hentFraWidget()
             await Varsler.delt.planlegg()
             await Bakgrunn.planlegg()
         }

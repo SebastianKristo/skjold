@@ -1,5 +1,5 @@
 import AppIntents
-import SwiftData
+import UserNotifications
 import SwiftUI
 import WidgetKit
 
@@ -14,6 +14,7 @@ nonisolated struct Innslag: TimelineEntry {
     let date: Date
     let oppgaver: [Widgetoppgave]
     let ferdige: Int
+    var klar = true
     var igjen: Int { oppgaver.count }
 }
 
@@ -27,10 +28,12 @@ struct FullfoerIntent: AppIntent {
     init(id: UUID) { self.id = id.uuidString }
 
     func perform() async throws -> some IntentResult {
-        let felles = UserDefaults.felles
-        var ider = felles.stringArray(forKey: Fellesomraade.widgetFullfoert) ?? []
-        if !ider.contains(id) { ider.append(id) }
-        felles.set(ider, forKey: Fellesomraade.widgetFullfoert)
+        guard let mappe = Fellesomraade.mappe, let uuid = UUID(uuidString: id) else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        try Widgettrykk(id: uuid, tidspunkt: .now).leggTil(i: mappe)
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
+        WidgetCenter.shared.reloadAllTimelines()
         return .result()
     }
 }
@@ -51,16 +54,17 @@ struct Leverandor: TimelineProvider {
 
     @MainActor static func hent(_ dato: Date) -> Innslag {
         let idag = Dag(dato)
-        let krysset = Set(UserDefaults.felles.stringArray(forKey: Fellesomraade.widgetFullfoert) ?? [])
-        guard let lager = try? Lager.lag(),
-              let alle = try? lager.mainContext.fetch(FetchDescriptor<Oppgave>(predicate: #Predicate { $0.slettet == nil }))
-        else { return Innslag(date: dato, oppgaver: [], ferdige: 0) }
-        let aapne = alle.filter { FastVisning.idag.passer($0, idag: idag) }.sortert(.frist)
-        let igjen = aapne.filter { !krysset.contains($0.id.uuidString) }
-        let ferdige = alle.count { $0.erFullfoert && ($0.dag == idag || $0.fullfoert.map { Dag($0) } == idag) } + aapne.count - igjen.count
+        guard let mappe = Fellesomraade.mappe,
+              let data = try? Widgetdata.les(i: mappe), idag <= data.gyldigTil,
+              let ko = try? Widgettrykk.hent(i: mappe)
+        else { return Innslag(date: dato, oppgaver: [], ferdige: 0, klar: false) }
+        let krysset = Set(ko.map { $0.trykk.id })
+        let aapne = data.rader.filter { $0.dag <= idag }
+        let igjen = aapne.filter { !krysset.contains($0.id) }
+        let ferdige = (data.ferdige[idag.tall] ?? 0) + aapne.count - igjen.count
         return Innslag(
             date: dato,
-            oppgaver: igjen.map { Widgetoppgave(id: $0.id, tittel: $0.tittel, minutt: $0.minutt, forfalt: $0.erForfalt(idag: idag)) },
+            oppgaver: igjen.map { Widgetoppgave(id: $0.id, tittel: $0.tittel, minutt: $0.minutt, forfalt: $0.dag < idag) },
             ferdige: ferdige
         )
     }
@@ -161,7 +165,14 @@ private struct Widgetramme: View {
     @Environment(\.widgetFamily) private var familie
 
     var body: some View {
-        Widgetvisning(innslag: innslag)
+        Group {
+            if innslag.klar { Widgetvisning(innslag: innslag) }
+            else {
+                Label("Åpne Huske", systemImage: "arrow.up.forward.app")
+                    .foregroundStyle(familie == .systemSmall ? Color.white : Color.primary)
+                    .widgetURL(URL(string: "snart://idag"))
+            }
+        }
             .containerBackground(for: .widget) { familie == .systemSmall ? Farge.hode : Farge.kort }
     }
 }

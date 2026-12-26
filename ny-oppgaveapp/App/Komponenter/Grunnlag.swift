@@ -2,10 +2,11 @@ import SwiftUI
 
 /// Trykk som svarer med en myk forminsking.
 struct Trykkstil: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var ro
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .contentShape(.rect)
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .scaleEffect(configuration.isPressed && !ro ? 0.96 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
@@ -20,6 +21,7 @@ struct Radstil: ButtonStyle {
 }
 
 struct Hovedknapp: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var ro
     enum Slag { case gul, sterk, rolig }
     var slag: Slag = .gul
     @Environment(\.isEnabled) private var paa
@@ -33,7 +35,7 @@ struct Hovedknapp: ButtonStyle {
             .foregroundStyle(slag == .gul ? Farge.paaGul : slag == .sterk ? Farge.bakgrunn : Farge.tekst)
             .background(slag == .gul ? Farge.gul : slag == .sterk ? Farge.tekst : Farge.kort, in: .rect(cornerRadius: 28))
             .opacity(paa ? 1 : 0.4)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .scaleEffect(configuration.isPressed && !ro ? 0.97 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
@@ -283,23 +285,24 @@ struct Flyt: Layout {
 
 /// Haken tegnes når oppgaven krysses av.
 struct Hake: View {
+    @Environment(\.accessibilityReduceMotion) private var ro
     let paa: Bool
     var stoerrelse: CGFloat = 28
 
     var body: some View {
         ZStack {
             Circle().strokeBorder(paa ? Farge.hake : Farge.dempet, lineWidth: 2)
-            Circle().fill(Farge.hake).scaleEffect(paa ? 1 : 0.6).opacity(paa ? 1 : 0)
+            Circle().fill(Farge.hake).scaleEffect(paa || ro ? 1 : 0.75).opacity(paa ? 1 : 0)
             Hakestrek().trim(from: 0, to: paa ? 1 : 0)
                 .stroke(.white, style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
                 .padding(stoerrelse * 0.28)
         }
         .frame(width: stoerrelse, height: stoerrelse)
-        .animation(.snappy(duration: 0.26), value: paa)
+        .animation(ro ? nil : .snappy(duration: 0.19), value: paa)
     }
 }
 
-private struct Hakestrek: Shape {
+struct Hakestrek: Shape {
     nonisolated func path(in r: CGRect) -> Path {
         Path { p in
             p.move(to: CGPoint(x: r.minX, y: r.midY + r.height * 0.06))
@@ -310,6 +313,7 @@ private struct Hakestrek: Shape {
 }
 
 struct Fremdriftsring: View {
+    @Environment(\.accessibilityReduceMotion) private var ro
     let andel: Double
     let bredde: CGFloat
     let spor: Color
@@ -324,6 +328,6 @@ struct Fremdriftsring: View {
                 .opacity(andel > 0 ? 1 : 0)
         }
         .padding(bredde / 2)
-        .animation(.spring(duration: 0.55, bounce: 0.15), value: andel)
+        .animation(ro ? nil : .spring(duration: 0.34, bounce: 0.06), value: andel)
     }
 }

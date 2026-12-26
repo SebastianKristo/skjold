@@ -45,6 +45,7 @@ struct NyOppgaveArk: View {
     @State private var tekst = ""
     @State private var utkast: Utkast
     @State private var forrige = Tolket()
+    @State private var startet = false
     @State private var visDato = false
     @State private var forkast = false
     @FocusState private var skriver: Bool
@@ -73,6 +74,9 @@ struct NyOppgaveArk: View {
                         .background(Farge.felt, in: .rect(cornerRadius: 18))
                         .accessibilityIdentifier("nytekst")
                     forstaatt
+                    if GlimtAIKonto.delt.visHandlinger {
+                        GlimtAIKnapp(handling: .tolk, tekst: tekst, oppgaver: []) { lukk() }
+                    }
                     Hurtigdatoer(dag: utkast.dag) { d in
                         if utkast.dag == d { utkast.fjernDato() } else { utkast.dag = d }
                     }
@@ -82,6 +86,11 @@ struct NyOppgaveArk: View {
                 .padding(.horizontal, 18).padding(.bottom, 24)
             }
             .scrollDismissesKeyboard(.interactively)
+        }
+        .safeAreaInset(edge: .top) {
+            if handlinger.lagringsfeil {
+                Text("Kunne ikke lagre. Prøv igjen.").font(.rad).foregroundStyle(Farge.fare)
+            }
         }
         .arkstil()
         .interactiveDismissDisabled(!urort)
@@ -93,6 +102,8 @@ struct NyOppgaveArk: View {
             forrige = t
         }
         .onAppear {
+            guard !startet else { return }
+            startet = true
             utkast = grunnlag
             skriver = true
         }
@@ -104,11 +115,11 @@ struct NyOppgaveArk: View {
 
     private var forstaatt: some View {
         let deler = [
-            forrige.dag.map { Norsk.relativ($0, idag: nav.idag) }, forrige.minutt.map { "kl. \(Norsk.klokke($0))" },
-            forrige.gjentakelse?.rawValue, forrige.prioritet > 0 ? "\(Prioritet.tekst(forrige.prioritet).lowercased()) prioritet" : nil,
-        ].compactMap(\.self) + forrige.etiketter.map { "#\($0)" }
+            utkast.dag.map { Norsk.relativ($0, idag: nav.idag) }, utkast.minutt.map { "kl. \(Norsk.klokke($0))" },
+            utkast.gjentakelse?.rawValue, utkast.prioritet > 0 ? "\(Prioritet.tekst(utkast.prioritet).lowercased()) prioritet" : nil,
+        ].compactMap(\.self) + utkast.etiketter.map { "#\($0)" }
         return VStack(alignment: .leading, spacing: 2) {
-            if deler.isEmpty {
+            if tekst.trimmet.isEmpty || deler.isEmpty {
                 Text("Prøv «ring mamma i morgen kl. 18»").foregroundStyle(Farge.dempet)
             } else {
                 Text(kanLagre ? utkast.tittel : "Uten tittel").font(.snart(15, .fet, .subheadline))
@@ -122,8 +133,7 @@ struct NyOppgaveArk: View {
 
     private func lagre() {
         guard kanLagre else { return }
-        lukk()
-        handlinger.leggTil(utkast)
+        if handlinger.leggTil(utkast) { lukk() }
     }
 
     private func avbryt() { if urort { lukk() } else { forkast = true } }
@@ -313,6 +323,11 @@ struct ListeArk: View {
                 .padding(.horizontal, 18).padding(.bottom, 24)
             }
         }
+        .safeAreaInset(edge: .top) {
+            if handlinger.lagringsfeil {
+                Text("Kunne ikke lagre. Prøv igjen.").font(.rad).foregroundStyle(Farge.fare)
+            }
+        }
         .arkstil()
         .presentationDetents([.medium, .large])
         .onAppear { skriver = liste == nil }
@@ -327,7 +342,7 @@ struct ListeArk: View {
         } else {
             handlinger.kontekst.insert(Liste(navn: n, ikon: ikon))
         }
-        handlinger.lagre()
+        guard handlinger.lagre() else { return }
         lukk()
         handlinger.meld(liste == nil ? "Listen er laget" : "Listen er oppdatert")
     }
@@ -376,6 +391,11 @@ struct SmartlisteArk: View {
                 .padding(.horizontal, 18).padding(.bottom, 24)
             }
         }
+        .safeAreaInset(edge: .top) {
+            if handlinger.lagringsfeil {
+                Text("Kunne ikke lagre. Prøv igjen.").font(.rad).foregroundStyle(Farge.fare)
+            }
+        }
         .arkstil()
     }
 
@@ -388,7 +408,7 @@ struct SmartlisteArk: View {
         } else {
             handlinger.kontekst.insert(Smartliste(navn: n, regler: regler))
         }
-        handlinger.lagre()
+        guard handlinger.lagre() else { return }
         lukk()
         handlinger.meld("Smartlisten er lagret")
     }

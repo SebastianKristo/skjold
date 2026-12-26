@@ -15,11 +15,17 @@ struct Rotvisning: View {
             Tab("Lister", systemImage: "list.bullet", value: Fane.lister) { Faneside(fane: .lister) { ListerSkjerm() } }
             Tab("Søk", systemImage: "magnifyingglass", value: Fane.sok) { Faneside(fane: .sok) { SokSkjerm() } }
         }
-        .tabBarMinimizeBehavior(.onScrollDown)
+        .tabBarMinimizeBehavior(.never)
         .tint(Farge.fane)
         .overlay { GlimtLag() }
+        .onChange(of: nav.fane) { glimt.prikker.removeAll() }
         .environment(glimt)
-        .sheet(item: $nav.ark) { ark in
+        .sheet(item: $nav.ark, onDismiss: {
+            if let url = nav.ventendeLenke {
+                nav.ventendeLenke = nil
+                nav.aapne(url)
+            }
+        }) { ark in
             switch ark {
             case .ny(let u): NyOppgaveArk(start: u)
             case .liste(let l): ListeArk(liste: l)
@@ -39,6 +45,14 @@ struct Rotvisning: View {
         .task { DemoSkjerm.vis(nav, handlinger) }
         #endif
         .safeAreaInset(edge: .top, spacing: 0) {
+            if !handlinger.midlertidig && handlinger.lagringsfeil {
+                Text("Kunne ikke lagre endringen. Prøv igjen.").font(.under).foregroundStyle(Farge.fare)
+            } else if Fellesomraade.harToLagre {
+                Text("To lagre funnet. Viser oppgavene på telefonen. Begge lagre er beholdt.").font(.under).foregroundStyle(Farge.fare)
+            } else if handlinger.widgetfeil || handlinger.varselfeil {
+                Text(handlinger.widgetfeil ? "Widgeten kunne ikke oppdateres." : "Noen varsler kunne ikke oppdateres.")
+                    .font(.under).foregroundStyle(Farge.fare)
+            }
             if handlinger.midlertidig {
                 Text("Oppgavene kunne ikke åpnes. Det du skriver nå, blir ikke lagret.")
                     .font(.under).padding(10).frame(maxWidth: .infinity)
@@ -71,15 +85,61 @@ struct Faneside<Innhold: View>: View {
         NavigationStack(path: sti) {
             innhold.navigationDestination(for: Rute.self) { Rutevisning(rute: $0) }
         }
-        .overlay(alignment: .bottomTrailing) {
+        .toolbar(.hidden, for: .tabBar)
+        .overlay(alignment: .bottom) {
             VStack(alignment: .trailing, spacing: 12) {
-                if visPluss { Plussknapp { nav.nyOppgave() } }
                 if let m = handlinger.melding { Meldingslinje(melding: m) { handlinger.angre() } }
+                if visPluss { HuskeMeny() }
             }
-            .padding(.horizontal, 18)
-            .padding(.bottom, 14)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 8)
             .animation(.snappy(duration: 0.25), value: visPluss)
         }
+    }
+}
+
+private struct HuskeMeny: View {
+    @Environment(Navigasjon.self) private var nav
+    @Environment(\.accessibilityReduceMotion) private var ro
+    @Namespace private var felt
+
+    var body: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 0) {
+                fane(.idag, "I dag", "sun.max")
+                fane(.planlagt, "Planlagt", "calendar")
+                fane(.lister, "Lister", "list.bullet")
+                fane(.sok, "Søk", "magnifyingglass")
+            }
+            .padding(6)
+            .glassEffect(.regular, in: .capsule)
+            .animation(ro ? nil : .snappy(duration: 0.26), value: nav.fane)
+            Plussknapp { nav.nyOppgave() }
+        }
+    }
+
+    private func fane(_ valg: Fane, _ navn: String, _ ikon: String) -> some View {
+        let valgt = nav.fane == valg
+        return Button {
+            if valgt { nav.sti = [] } else { nav.fane = valg }
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: ikon).font(.system(size: 20, weight: .medium))
+                Text(navn).font(.snart(12, .halvfet)).lineLimit(1).minimumScaleFactor(0.75)
+            }
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .foregroundStyle(valgt ? Farge.fane : Farge.tekst)
+            .background {
+                if valgt {
+                    Capsule().fill(Farge.tekst.opacity(0.14))
+                        .matchedGeometryEffect(id: "aktiv", in: felt)
+                }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(navn))
+        .accessibilityAddTraits(valgt ? .isSelected : [])
     }
 }
 

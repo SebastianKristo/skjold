@@ -12,11 +12,17 @@ struct IdagSkjerm: View {
         let idag = nav.idag
         let aapne = alle.filter { FastVisning.idag.passer($0, idag: idag) }.sortert(.frist)
         let ferdige = alle.filter { $0.erFullfoert && ($0.dag == idag || $0.fullfoert.map { Dag($0) } == idag) }
+        let plan = handlinger.glimtAIDag == idag ? handlinger.glimtAIPlan : []
+        let rang = Dictionary(plan.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: min)
+        let ordnet = plan.isEmpty ? aapne : aapne.sorted { (rang[$0.id] ?? Int.max) < (rang[$1.id] ?? Int.max) }
         let naarSomHelst = aapne.filter { $0.minutt == nil || $0.erForfalt(idag: idag) }
         let medKlokke = aapne.filter { $0.minutt != nil && !$0.erForfalt(idag: idag) }
 
         List {
-            Hode { hode(aapne: aapne, ferdige: ferdige.count) }
+            Hode { hode(aapne: ordnet, ferdige: ferdige.count) }
+            if GlimtAIKonto.delt.visHandlinger && !aapne.isEmpty {
+                GlimtAIKnapp(handling: .planlegg, tekst: "", oppgaver: ordnet).siderad(topp: 12)
+            }
             if aapne.isEmpty {
                 TomSide(
                     ikon: "sun.max",
@@ -25,13 +31,18 @@ struct IdagSkjerm: View {
                 )
                 .siderad()
             }
-            if !naarSomHelst.isEmpty {
-                Overskrift("Når som helst").siderad(topp: 20, bunn: 8)
-                Oppgaverader(oppgaver: naarSomHelst)
-            }
-            if !medKlokke.isEmpty {
-                Overskrift("Med klokkeslett").siderad(topp: 22, bunn: 8)
-                Oppgaverader(oppgaver: medKlokke)
+            if ordnet.contains(where: { rang[$0.id] != nil }) {
+                Overskrift("Dagsplan").siderad(topp: 20, bunn: 8)
+                Oppgaverader(oppgaver: ordnet)
+            } else {
+                if !naarSomHelst.isEmpty {
+                    Overskrift("Når som helst").siderad(topp: 20, bunn: 8)
+                    Oppgaverader(oppgaver: naarSomHelst)
+                }
+                if !medKlokke.isEmpty {
+                    Overskrift("Med klokkeslett").siderad(topp: 22, bunn: 8)
+                    Oppgaverader(oppgaver: medKlokke)
+                }
             }
             if !ferdige.isEmpty {
                 Foldeoverskrift(tekst: "Fullført i dag", antall: ferdige.count, aapen: visFerdige) { visFerdige.toggle() }
@@ -44,7 +55,9 @@ struct IdagSkjerm: View {
 
     @ViewBuilder private func hode(aapne: [Oppgave], ferdige: Int) -> some View {
         let naa = Klokke.minutt(.now)
-        let neste = aapne.first { $0.dag == nav.idag && ($0.minutt ?? -1) >= naa } ?? aapne.first
+        let harPlan = handlinger.glimtAIDag == nav.idag && aapne.first.map { handlinger.glimtAIPlan.contains($0.id) } == true
+        let nesteTid = aapne.first { $0.dag == nav.idag && ($0.minutt ?? -1) >= naa }
+        let neste = harPlan ? aapne.first : (nesteTid ?? aapne.first)
         let oppsett = tekst.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 18)) : AnyLayout(HStackLayout(spacing: 18))
         VStack(alignment: .leading, spacing: 18) {
@@ -97,11 +110,11 @@ private struct Dagsring: View {
                 Text("\(ferdige)/\(alle)").font(.snart(23, .fet)).monospacedDigit()
                     .dynamicTypeSize(...DynamicTypeSize.xLarge)
                     .contentTransition(.numericText(value: Double(ferdige)))
-                    .animation(.snappy(duration: 0.3), value: ferdige)
+                    .animation(roligere ? nil : .snappy(duration: 0.22), value: ferdige)
             }
             .keyframeAnimator(initialValue: 1.0, trigger: roligere ? 0 : ferdige) { v, s in v.scaleEffect(s) } keyframes: { _ in
-                CubicKeyframe(1.07, duration: 0.15)
-                SpringKeyframe(1, duration: 0.3)
+                CubicKeyframe(1.045, duration: 0.10)
+                SpringKeyframe(1, duration: 0.22)
             }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { glimt.ring = $0 }
             .onAppear { vist = andel }

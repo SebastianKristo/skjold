@@ -1,7 +1,13 @@
 import SwiftUI
 
+private extension EnvironmentValues {
+    @Entry var hodestrekk: CGFloat = 0
+}
+
 /// Oppsettet de fire hovedsidene deler: blått felt øverst, tittel til venstre og innstillinger i hjørnet.
 struct Hovedside<Knapper: View>: ViewModifier {
+    @State private var drag: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var ro
     let tittel: String
     @ViewBuilder let knapper: Knapper
     @Environment(Navigasjon.self) private var nav
@@ -10,12 +16,19 @@ struct Hovedside<Knapper: View>: ViewModifier {
     func body(content: Content) -> some View {
         content
             .listStyle(.plain)
+            .modifier(OppfriskListe())
+            .onScrollGeometryChange(for: CGFloat.self) { g in
+                max(0, -g.contentOffset.y - g.contentInsets.top).rounded()
+            } action: { _, verdi in
+                drag = verdi
+            }
+            .environment(\.hodestrekk, ro ? 0 : 38 * drag / (100 + drag))
             .scrollContentBackground(.hidden)
             .environment(\.defaultMinListRowHeight, 0)
             .contentMargins(.bottom, 100, for: .scrollContent)
             .background {
                 VStack(spacing: 0) {
-                    Farge.hode.frame(height: 150)
+                    Farge.hode.frame(height: 150 + drag)
                     Farge.bakgrunn
                 }
                 .ignoresSafeArea()
@@ -58,13 +71,14 @@ extension View {
 
 /// Det blå hodet. Rad i listen, så det ruller med innholdet.
 struct Hode<Innhold: View>: View {
+    @Environment(\.hodestrekk) private var strekk
     @ViewBuilder let innhold: Innhold
 
     var body: some View {
         innhold
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, 22)
+            .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, 22 + strekk)
             .listRowInsets(EdgeInsets())
             .listRowSeparator(.hidden)
             .listRowBackground(
@@ -73,5 +87,22 @@ struct Hode<Innhold: View>: View {
                     UnevenRoundedRectangle(bottomLeadingRadius: 34, bottomTrailingRadius: 34).fill(Farge.hode)
                 }
             )
+    }
+}
+
+struct OppfriskListe: ViewModifier {
+    @Environment(Navigasjon.self) private var nav
+    @Environment(Handlinger.self) private var handlinger
+
+    func body(content: Content) -> some View {
+        content
+            .scrollIndicators(.hidden)
+            .refreshable { await oppdater() }
+    }
+
+    @MainActor private func oppdater() async {
+        nav.idag = .idag
+        handlinger.hentFraWidget()
+        await Varsler.delt.oppdaterStatus()
     }
 }

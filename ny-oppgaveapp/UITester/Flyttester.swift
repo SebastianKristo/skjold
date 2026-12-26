@@ -82,13 +82,24 @@ final class Flyttester: XCTestCase {
         XCTAssertEqual(a.state, .runningForeground)
     }
 
+    func testInnloggingIDemo() {
+        let a = start(["-antall", "0", "-skjerm", "intro"])
+        finnes(a.buttons["Logg inn med Skjold"], "Frivillig innlogging")
+        a.buttons["Logg inn med Skjold"].tap()
+        a.buttons["Bruk eksempel.no"].tap()
+        finnes(a.buttons["Passnøkkel"], "Innloggingsvalgene")
+        a.buttons["Passnøkkel"].tap()
+        a.buttons["Godkjenn demo"].tap()
+        finnes(a.buttons["Vis demoprofil"], "Demoprofilen")
+    }
+
     func testTilgjengelighet() throws {
-        for s in ["idag", "planlagt", "lister", "sok", "oppgave", "innstillinger"] {
+        for s in ["idag", "planlagt", "lister", "sok", "oppgave", "innstillinger", "intro", "varsler", "sveip", "widgeter"] {
             let a = start(["-skjerm", s])
             sleep(2)
             try a.performAccessibilityAudit(for: [.sufficientElementDescription, .trait, .elementDetection]) { funn in
                 print("TILGJENGELIGHET \(s): \(funn.compactDescription) \(funn.element?.debugDescription.prefix(160) ?? "")")
-                return true
+                return false
             }
         }
     }

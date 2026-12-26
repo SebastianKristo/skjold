@@ -33,6 +33,9 @@ struct SokSkjerm: View {
                     }
                 }
             }
+            if GlimtAIKonto.delt.visHandlinger && !treff.isEmpty {
+                GlimtAIKnapp(handling: .spor, tekst: tekst, oppgaver: treff).siderad(topp: 12)
+            }
             if soeker {
                 Overskrift(tekst: treff.count == 1 ? "1 treff" : "\(treff.count) treff") {
                     if let filter {

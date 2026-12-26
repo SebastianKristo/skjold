@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
+<key>NSLocalNetworkUsageDescription</key><string>Huske trenger tilgang til lokalnettet når du kobler til din egen Glimt-maskin.</string>
 <key>UIAppFonts</key><array>
 <string>HankenGrotesk-Regular.ttf</string><string>HankenGrotesk-Medium.ttf</string><string>HankenGrotesk-SemiBold.ttf</string><string>HankenGrotesk-Bold.ttf</string><string>HankenGrotesk-ExtraBold.ttf</string>
 </array>

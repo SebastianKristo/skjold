@@ -54,7 +54,7 @@ nonisolated struct SmartRegler: Codable, Equatable, Sendable {
         if o.prioritet < minstePrioritet { return false }
         if flagget && !o.flagget { return false }
         if nesteSjuDager {
-            guard let d = o.dag, idag.dagerTil(d) < 7 else { return false }
+            guard let d = o.dag, (0..<7).contains(idag.dagerTil(d)) else { return false }
         }
         return true
     }
@@ -167,10 +167,17 @@ extension Array where Element == Oppgave {
 }
 
 extension Oppgave {
+    /// Neste forekomst eksisterer allerede. Den gjenåpnede blir en enkeltoppgave.
+    func aapneIgjen() {
+        guard erFullfoert else { return }
+        fullfoert = nil
+        gjentakelse = nil
+    }
+
     /// Fullfører oppgaven og lager neste hvis den gjentas.
     @discardableResult
     func fullfoer(naa: Date = .now, i kontekst: ModelContext) -> Oppgave? {
-        guard fullfoert == nil else { return nil }
+        guard slettet == nil, fullfoert == nil else { return nil }
         fullfoert = naa
         guard let gjentakelse else { return nil }
         let idag = Dag(naa), frist = dag ?? idag

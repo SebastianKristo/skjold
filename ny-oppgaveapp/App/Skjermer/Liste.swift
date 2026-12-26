@@ -266,6 +266,7 @@ extension View {
     /// Oppsettet for sider under hovedsidene.
     func underside() -> some View {
         listStyle(.plain)
+            .modifier(OppfriskListe())
             .scrollContentBackground(.hidden)
             .environment(\.defaultMinListRowHeight, 0)
             .contentMargins(.bottom, 100, for: .scrollContent)

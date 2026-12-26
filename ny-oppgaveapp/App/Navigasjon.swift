@@ -30,6 +30,7 @@ final class Navigasjon {
     var fane: Fane = .idag
     var stier: [Fane: [Rute]] = [:]
     var ark: Ark?
+    var ventendeLenke: URL?
     var idag: Dag = .idag
     /// Dagen som er valgt i Planlagt.
     var valgtDag: Dag?
@@ -62,7 +63,11 @@ final class Navigasjon {
 
     func aapne(_ url: URL) {
         guard url.scheme == "snart" else { return }
-        ark = nil
+        guard ["ny", "oppgave", "idag"].contains(url.host() ?? "") else { return }
+        if ark != nil {
+            ventendeLenke = url
+            return
+        }
         fane = .idag
         switch url.host() {
         case "oppgave":

@@ -114,7 +114,7 @@ nonisolated enum Norsk {
 }
 
 nonisolated extension String {
-    var medStorForbokstav: String { prefix(1).uppercased() + dropFirst() }
+    var medStorForbokstav: String { self.prefix(1).uppercased() + dropFirst() }
     var trimmet: String { trimmingCharacters(in: .whitespacesAndNewlines) }
 }
 

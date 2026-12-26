@@ -7,6 +7,7 @@ import SwiftUI
 final class Glimt {
     struct Prikk: Identifiable, Equatable {
         let id = UUID()
+        let oppgaveID: UUID
         let fra: CGPoint
         let til: CGPoint
     }
@@ -14,9 +15,9 @@ final class Glimt {
     @ObservationIgnored var ring: CGRect?
     var prikker: [Prikk] = []
 
-    func vis(fra ramme: CGRect) {
+    func vis(fra ramme: CGRect, for id: UUID) {
         guard let ring, ring.midY > 40, ramme != .zero else { return }
-        prikker.append(Prikk(fra: CGPoint(x: ramme.midX, y: ramme.midY), til: CGPoint(x: ring.midX, y: ring.midY)))
+        prikker.append(Prikk(oppgaveID: id, fra: CGPoint(x: ramme.midX, y: ramme.midY), til: CGPoint(x: ring.midX, y: ring.midY)))
     }
 }
 
@@ -50,7 +51,7 @@ private struct GlimtPrikk: View {
             .frame(width: 16, height: 16)
             .modifier(Bane(t: t, fra: fra, til: til))
             .onAppear {
-                withAnimation(.timingCurve(0.45, 0, 0.2, 1, duration: 0.62)) { t = 1 } completion: { ferdig() }
+                withAnimation(.timingCurve(0.45, 0, 0.2, 1, duration: 0.42)) { t = 1 } completion: { ferdig() }
             }
     }
 }

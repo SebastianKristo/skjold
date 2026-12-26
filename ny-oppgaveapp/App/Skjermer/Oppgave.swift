@@ -27,6 +27,9 @@ struct OppgaveSkjerm: View {
                     .accessibilityLabel("Tittel")
                     .padding(.bottom, 4)
                 Oppgavefelter(utkast: $utkast, visDato: $velgerDato)
+                if GlimtAIKonto.delt.visHandlinger && !oppgave.erFullfoert {
+                    GlimtAIKnapp(handling: .del_opp, tekst: "", oppgaver: [oppgave])
+                }
                 Overskrift("Historikk")
                 VStack(alignment: .leading, spacing: 8) {
                     if let d = oppgave.fullfoert { Text("Fullført \(naar(d))") }
@@ -69,6 +72,9 @@ struct OppgaveSkjerm: View {
             }
             .padding(.horizontal, 18).padding(.vertical, 10)
             .background(Farge.bakgrunn)
+        }
+        .onChange(of: handlinger.glimtAIDelerEndret) {
+            utkast.deler = Utkast(oppgave).deler
         }
         .onChange(of: utkast) { utkast.bruk(paa: oppgave, i: handlinger.kontekst) }
         // Utsett, angre og andre handlinger endrer oppgaven direkte.

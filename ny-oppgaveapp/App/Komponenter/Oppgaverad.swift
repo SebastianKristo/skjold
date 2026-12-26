@@ -140,7 +140,8 @@ struct Oppgaverad: View {
         if merket != nil { return velg() }
         let starter = !handlinger.erMerket(oppgave)
         handlinger.trykkHake(oppgave)
-        if starter, !roligere { glimt.vis(fra: hakeramme) }
+        if starter, !roligere { glimt.vis(fra: hakeramme, for: oppgave.id) }
+        else { glimt.prikker.removeAll { $0.oppgaveID == oppgave.id } }
     }
 
     private func velg() {

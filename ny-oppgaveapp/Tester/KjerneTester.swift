@@ -267,28 +267,132 @@ struct Fellestester {
         return m
     }
 
-    @Test("Oppgaver og valg blir med når delingen med widgeten kommer på plass")
-    func flytter() throws {
-        let m = try mappe(), a = m.appending(path: "a.store"), b = m.appending(path: "b.store")
-        try Data("gammel".utf8).write(to: a)
-        try Data("logg".utf8).write(to: URL(filePath: a.path + "-wal"))
-        let navn = UUID().uuidString
-        let fra = try #require(UserDefaults(suiteName: navn + "a")), til = try #require(UserDefaults(suiteName: navn + "b"))
-        fra.set("mork", forKey: Nokkel.tema)
-        try Fellesomraade.flytt(fra: a, til: b, valgFra: fra, valgTil: til)
-        #expect(try String(contentsOf: b, encoding: .utf8) == "gammel")
-        #expect(try String(contentsOf: URL(filePath: b.path + "-wal"), encoding: .utf8) == "logg")
-        #expect(til.string(forKey: Nokkel.tema) == "mork")
-        #expect(!FileManager.default.fileExists(atPath: a.path))
+    @Test("Widgeten kan åpnes først uten å opprette en database")
+    func widgetForst() throws {
+        let m = try mappe(), egen = m.appending(path: "egen.store"), delt = m.appending(path: "Snart.store")
+        try Data("gammel".utf8).write(to: egen)
+        #expect(throws: (any Error).self) { _ = try Widgetdata.les(i: m) }
+        #expect(!FileManager.default.fileExists(atPath: delt.path))
+        #expect(Fellesomraade.velg(egen: egen, delt: delt) == egen)
+        #expect(try String(contentsOf: egen, encoding: .utf8) == "gammel")
     }
 
-    @Test("Oppgaver som alt ligger i fellesområdet, skrives aldri over")
+    @Test("Ingen lagre overskrives når begge finnes")
     func skriverIkkeOver() throws {
         let m = try mappe(), a = m.appending(path: "a.store"), b = m.appending(path: "b.store")
-        try Data("gammel".utf8).write(to: a)
         try Data("ny".utf8).write(to: b)
-        try Fellesomraade.flytt(fra: a, til: b, valgFra: .standard, valgTil: .standard)
+        #expect(Fellesomraade.velg(egen: a, delt: b) == b)
+        try Data("gammel".utf8).write(to: a)
+        #expect(Fellesomraade.velg(egen: a, delt: b) == a)
         #expect(try String(contentsOf: b, encoding: .utf8) == "ny")
-        #expect(FileManager.default.fileExists(atPath: a.path))
+        #expect(try String(contentsOf: a, encoding: .utf8) == "gammel")
+    }
+
+    @MainActor @Test("Store bilder, lister og deloppgaver overlever omstart med widget")
+    func medBilde() throws {
+        let m = try mappe(), fil = m.appending(path: "Snart.store")
+        let bilde = Data(repeating: 42, count: 3_000_000)
+        do {
+            let lager = try Lager.lag(filURL: fil)
+            let k = lager.mainContext
+            let o = Oppgave(tittel: "Bilde")
+            k.insert(o)
+            var u = Utkast()
+            u.tittel = "Bilde"
+            u.dag = idag
+            u.bilder = [.init(data: bilde)]
+            u.deler = [.init(tittel: "Del")]
+            u.bruk(paa: o, i: k)
+            try k.save()
+            try Widgetdata.publiser([o], i: m, idag: idag)
+        }
+        let nytt = try Lager.lag(filURL: fil)
+        let oppgaver = try nytt.mainContext.fetch(FetchDescriptor<Oppgave>())
+        let o = try #require(oppgaver.first)
+        #expect(o.bilder?.first?.data == bilde)
+        #expect(o.liste?.erInnboks == true)
+        #expect(o.deloppgaver?.first?.tittel == "Del")
+        #expect(try Widgetdata.les(i: m).rader.first?.id == o.id)
+    }
+
+    @Test("Nye trykk overlever kvittering for eldre trykk")
+    func widgetko() throws {
+        let m = try mappe(), a = UUID(), b = UUID()
+        try Widgettrykk(id: a, tidspunkt: .now).leggTil(i: m)
+        let lest = try Widgettrykk.hent(i: m)
+        try Widgettrykk(id: b, tidspunkt: .now).leggTil(i: m)
+        #expect(try Widgettrykk.hent(i: m).count == 2)
+        for post in lest { try FileManager.default.removeItem(at: post.fil) }
+        #expect(try Widgettrykk.hent(i: m).first?.trykk.id == b)
+    }
+}
+
+extension LagerTester {
+    @Test("Neste sju dager utelater i går") func forfaltSmartliste() {
+        let o = ny("Frist") { $0.dag = idag.pluss(-1) }
+        let r = SmartRegler(nesteSjuDager: true)
+        #expect(!r.passer(o, idag: idag))
+        o.dag = idag
+        #expect(r.passer(o, idag: idag))
+    }
+
+    @Test("Varsel dagen før følger lokal klokke") func heldagsvarsel() throws {
+        for d in [Dag(2027, 3, 28), Dag(2027, 10, 31)] {
+            let o = ny("Tur") { $0.dag = d; $0.minutt = 540; $0.varselFoer = 1440 }
+            let v = Varselplan.lag([o], naa: dato(d.pluss(-2), 12, 0), heldag: 540, kalender: oslo())
+            #expect(v.first?.tidspunkt == dato(d.pluss(-1), 9, 0))
+        }
+    }
+
+    @Test("Widgettrykk før midnatt og gjenåpning gir én neste forekomst") func gjenapning() throws {
+        let mandag = Dag(2027, 1, 18)
+        let tid = try #require(mandag.tidspunkt(minutt: 23 * 60))
+        let o = ny("Daglig") { $0.dag = mandag; $0.gjentakelse = .daglig }
+        let neste = try #require(o.fullfoer(naa: tid, i: k))
+        #expect(neste.dag == mandag.pluss(1))
+        o.aapneIgjen()
+        #expect(o.fullfoer(naa: tid, i: k) == nil)
+        #expect(try k.fetchCount(FetchDescriptor<Oppgave>()) == 2)
+        neste.slettet = tid
+        #expect(neste.fullfoer(naa: tid, i: k) == nil)
+        #expect(!neste.erFullfoert)
+    }
+
+    #if DEBUG
+    @Test("Angre gjenoppretter gjentakelse og varsel") func angreDato() throws {
+        let o = ny("Trening") { $0.dag = idag; $0.minutt = 700; $0.varselFoer = 30; $0.gjentakelse = .ukentlig }
+        let h = Handlinger(testlager: lager) { try self.k.save() }
+        h.settDato([o], dag: nil, minutt: nil)
+        #expect(o.gjentakelse == nil)
+        h.angre()
+        #expect(o.dag == idag && o.minutt == 700)
+        #expect(o.gjentakelse == .ukentlig && o.varselFoer == 30)
+    }
+
+    @Test("Skrivefeil gir ingen suksess og ingen duplikat") func skrivefeil() throws {
+        let h = Handlinger(testlager: lager) { throw CocoaError(.fileWriteOutOfSpace) }
+        var u = Utkast()
+        u.tittel = "Ny"
+        #expect(!h.leggTil(u))
+        #expect(h.lagringsfeil)
+        #expect(h.melding?.angre == nil)
+        #expect(try k.fetchCount(FetchDescriptor<Oppgave>()) == 0)
+    }
+
+    @Test("Demodomene krever bare vertsnavn") func demodomene() {
+        #expect(Demo.domene(" HTTPS://EKSEMPEL.NO/ ") == "eksempel.no")
+        #expect(Demo.domene("eksempel.no/sti") == nil)
+        #expect(Demo.domene("http://eksempel.no") == nil)
+        #expect(Demo.domene("") == nil)
+    }
+    #endif
+
+    @Test("Lenke venter mens arket er åpent") func utkastVedLenke() throws {
+        let nav = Navigasjon()
+        nav.nyOppgave()
+        let url = try #require(URL(string: "snart://oppgave/" + UUID().uuidString))
+        nav.aapne(url)
+        #expect(nav.ark != nil)
+        #expect(nav.ventendeLenke == url)
     }
 }

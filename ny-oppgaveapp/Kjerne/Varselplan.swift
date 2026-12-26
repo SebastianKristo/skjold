@@ -17,7 +17,13 @@ nonisolated enum Varselplan {
             guard !o.erFullfoert, o.slettet == nil, let foer = o.varselFoer, let dag = o.dag,
                   let frist = dag.tidspunkt(minutt: o.minutt ?? heldag, kalender: kalender)
             else { return nil }
-            let tid = frist.addingTimeInterval(Double(-foer * 60))
+            let tid: Date
+            if foer == 1440 {
+                guard let dagenFoer = dag.pluss(-1).tidspunkt(minutt: o.minutt ?? heldag, kalender: kalender) else { return nil }
+                tid = dagenFoer
+            } else {
+                tid = frist.addingTimeInterval(Double(-foer * 60))
+            }
             guard tid > naa else { return nil }
             let naar = Norsk.relativ(dag, idag: Dag(tid, kalender: kalender)) + (o.minutt.map { " kl. " + Norsk.klokke($0) } ?? "")
             return Varsel(id: o.id, tittel: o.tittel, tekst: [naar, o.liste?.navn].compactMap(\.self).joined(separator: ", "), tidspunkt: tid)

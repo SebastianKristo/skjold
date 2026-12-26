@@ -1,5 +1,6 @@
 import SwiftData
 import SwiftUI
+import UserNotifications
 
 struct InnstillingerSkjerm: View {
     @Environment(Navigasjon.self) private var nav
@@ -9,37 +10,121 @@ struct InnstillingerSkjerm: View {
     @AppStorage(Nokkel.tema, store: .felles) private var tema = "system"
     @AppStorage(Nokkel.varsler, store: .felles) private var varsler = true
     @AppStorage(Nokkel.standardliste, store: .felles) private var standardliste = ""
+    @AppStorage(Nokkel.sveip, store: .felles) private var sveip = Sveipvalg.utsett.rawValue
+    #if DEBUG
+    @AppStorage("huske.demo.innlogget") private var demoprofil = false
+    @State private var bekreftUt = false
+    #endif
     @State private var bekreft = false
 
     var body: some View {
         let std = lister.first { $0.id.uuidString == standardliste } ?? lister.first(where: \.erInnboks)
         Innstillingsramme(tittel: "Innstillinger") {
-            Kort {
+            Gruppe("Oppgaver") {
+                Valgrad(ikon: std?.ikon ?? "tray", tittel: "Standardliste", verdi: std?.navn ?? "Innboks",
+                        valg: Binding(get: { std?.id.uuidString ?? "" }, set: { standardliste = $0 })) {
+                    ForEach(lister) { Label($0.navn, systemImage: $0.ikon).tag($0.id.uuidString) }
+                }
+                Knapperad(ikon: "bell", tittel: "Varsler", verdi: varselstatus) { nav.gaa(.innstilling(.varsler)) }
+            }
+            GlimtAIInnstillingsrad()
+            Gruppe("Tilpasning") {
                 Knapperad(ikon: "circle.lefthalf.filled", tittel: "Utseende", verdi: Tema.navn[tema] ?? "System") { nav.gaa(.innstilling(.utseende)) }
-                Knapperad(ikon: "bell", tittel: "Varsler", verdi: varsler && !Varsler.delt.avslaatt ? "På" : "Av") { nav.gaa(.innstilling(.varsler)) }
-                Knapperad(ikon: "hand.draw", tittel: "Sveip og hurtigvalg") { nav.gaa(.innstilling(.sveip)) }
+                Knapperad(ikon: "hand.draw", tittel: "Sveip og hurtigvalg",
+                          under: "Mot venstre · " + (Sveipvalg(rawValue: sveip)?.navn ?? "Utsett")) { nav.gaa(.innstilling(.sveip)) }
                 if Fellesomraade.mappe != nil {
                     Knapperad(ikon: "square.grid.2x2", tittel: "Widgeter") { nav.gaa(.innstilling(.widgeter)) }
                 }
             }
-            Kort {
-                Valgrad(ikon: std?.ikon ?? "tray", tittel: "Nye oppgaver legges i", verdi: std?.navn ?? "Innboks",
-                        valg: Binding(get: { std?.id.uuidString ?? "" }, set: { standardliste = $0 })) {
-                    ForEach(lister) { Label($0.navn, systemImage: $0.ikon).tag($0.id.uuidString) }
-                }
-                Knapperad(ikon: "checkmark", tittel: "Fjern alle fullførte", verdi: "\(ferdige.count)", pil: false) { bekreft = true }
-                    .disabled(ferdige.isEmpty)
-            }
-            Kort {
+            Gruppe("Hjelp og informasjon") {
                 Knapperad(ikon: "questionmark.circle", tittel: "Hjelp") { nav.gaa(.innstilling(.hjelp)) }
                 Knapperad(ikon: "info.circle", tittel: "Om appen") { nav.gaa(.innstilling(.om)) }
             }
+            Kort {
+                Button(role: .destructive) { bekreft = true } label: {
+                    HStack(spacing: 12) {
+                        Ikon("trash")
+                        Text("Fjern alle fullførte").font(.snart(16, .halvfet))
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                        Text("\(ferdige.count)").font(.snart(16)).monospacedDigit()
+                    }
+                    .foregroundStyle(ferdige.isEmpty ? Farge.dempet : Farge.fare)
+                    .padding(.horizontal, 16).padding(.vertical, 9).frame(minHeight: 56)
+                }
+                .buttonStyle(Radstil())
+                .disabled(ferdige.isEmpty)
+            }
+            .padding(.top, 10)
+            #if DEBUG
+            if demoprofil {
+                Kort {
+                    Button(role: .destructive) { bekreftUt = true } label: {
+                        HStack(spacing: 12) {
+                            Ikon("rectangle.portrait.and.arrow.right")
+                            Text("Logg ut").font(.snart(16, .halvfet))
+                            Spacer()
+                        }
+                        .foregroundStyle(Farge.fare)
+                        .padding(.horizontal, 16).frame(minHeight: 56)
+                    }
+                    .buttonStyle(Radstil())
+                    .alert("Logge ut?", isPresented: $bekreftUt) {
+                        Button("Logg ut", role: .destructive) { demoprofil = false }
+                        Button("Avbryt", role: .cancel) {}
+                    } message: { Text("Oppgavene blir liggende på telefonen.") }
+                }
+            }
+            #endif
         }
+        .oppdaterVarselstatus()
         .alert("Fjerne \(ferdige.count) fullførte?", isPresented: $bekreft) {
             Button("Fjern", role: .destructive) { handlinger.slett(ferdige) }
             Button("Avbryt", role: .cancel) {}
         } message: { Text("Du kan angre rett etterpå.") }
     }
+
+    private var varselstatus: String {
+        guard varsler else { return "Av" }
+        switch Varsler.delt.status {
+        case .denied: return "Av på iPhone"
+        case .notDetermined: return "Ikke avklart"
+        case .provisional: return "Stille"
+        case .authorized, .ephemeral: return "På"
+        @unknown default: return "Ukjent"
+        }
+    }
+}
+
+private struct Gruppe<Rader: View>: View {
+    let navn: String
+    let rader: Rader
+
+    init(_ navn: String, @ViewBuilder innhold: () -> Rader) {
+        self.navn = navn
+        rader = innhold()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Overskrift(navn)
+            Kort { rader }
+        }
+    }
+}
+
+private struct Varselstatus: ViewModifier {
+    @Environment(\.scenePhase) private var fase
+
+    func body(content: Content) -> some View {
+        content.task(id: fase) {
+            if fase == .active { await Varsler.delt.oppdaterStatus() }
+        }
+    }
+}
+
+private extension View {
+    func oppdaterVarselstatus() -> some View { modifier(Varselstatus()) }
 }
 
 private enum Tema {
@@ -81,6 +166,7 @@ struct InnstillingSkjerm: View {
     @AppStorage(Nokkel.haptikk, store: .felles) private var haptikk = true
     @AppStorage(Nokkel.mandag, store: .felles) private var mandag = true
     @AppStorage(Nokkel.introVist, store: .felles) private var introVist = true
+    @Environment(\.accessibilityReduceMotion) private var reduserBevegelse
     @State private var aapent: String?
 
     var body: some View {
@@ -111,14 +197,23 @@ struct InnstillingSkjerm: View {
 
     private var varselside: some View {
         Innstillingsramme(tittel: "Varsler") {
-            Kort { Bryterrad(ikon: "bell", tittel: "Varsler på", paa: $varsler) }
             if Varsler.delt.avslaatt {
-                Hint("Varsler er slått av for appen på telefonen.")
-                Button("Åpne Innstillinger") { if let u = URL(string: UIApplication.openNotificationSettingsURLString) { aapneLenke(u) } }
-                    .buttonStyle(Hovedknapp(slag: .sterk))
+                Kort {
+                    Knapperad(ikon: "bell.slash", tittel: "Åpne Innstillinger",
+                              under: "Varsler er slått av for Huske på iPhone.") {
+                        if let u = URL(string: UIApplication.openNotificationSettingsURLString) { aapneLenke(u) }
+                    }
+                }
+            } else if varsler && Varsler.delt.status == .notDetermined {
+                Button("Tillat varsler på iPhone") { Task { await Varsler.delt.spoer() } }
+                    .buttonStyle(Hovedknapp())
+            }
+            Kort {
+                Bryterrad(ikon: "bell", tittel: "Varsler i Huske", paa: $varsler)
+                Bryterrad(ikon: "app.badge", tittel: "Vis antall på appikonet", under: "Dagens og forfalte oppgaver", paa: $merke)
             }
             if varsler {
-                Kort {
+                Gruppe("Tidspunkt") {
                     Valgrad(ikon: "clock", tittel: "Vanlig varsel", verdi: vanlig < 0 ? "Av" : Varseltid.tekst(vanlig), valg: $vanlig) {
                         Text("Av").tag(-1)
                         ForEach(Varseltid.valg, id: \.self) { Text(Varseltid.tekst($0)).tag($0) }
@@ -127,31 +222,34 @@ struct InnstillingSkjerm: View {
                         ForEach([420, 480, 540, 600, 720, 960], id: \.self) { Text(Norsk.klokke($0)).tag($0) }
                     }
                 }
-                Hint("Vanlig varsel brukes når du skriver et klokkeslett. Du kan fullføre eller utsette rett fra varselet.")
-                if !Varsler.delt.avslaatt {
-                    Button("Send et prøvevarsel") { Task { await Varsler.delt.prove() }; handlinger.meld("Varselet kommer om tre sekunder") }
-                        .buttonStyle(Hovedknapp(slag: .sterk))
+                Hint("Vanlig varsel brukes når du skriver et klokkeslett. Du kan fullføre eller utsette fra oppgavevarselet.")
+                if !Varsler.delt.avslaatt && Varsler.delt.status != .notDetermined {
+                    Button("Send et prøvevarsel") { Task { await Varsler.delt.prove() } }
+                        .buttonStyle(Hovedknapp())
                 }
+            } else {
+                Hint("Slå på varsler i Huske for å få påminnelser om oppgaver.")
             }
-            Kort { Bryterrad(ikon: "app.badge", tittel: "Vis antall på appikonet", paa: $merke) }
         }
         .onChange(of: [varsler ? 1 : 0, heldag, merke ? 1 : 0]) {
             Varsler.delt.planleggSnart()
-            if varsler { Varsler.delt.spoerVedBehov() }
         }
-        .task { await Varsler.delt.oppdaterStatus() }
+        .onChange(of: varsler) { _, paa in
+            if paa { Varsler.delt.spoerVedBehov() }
+        }
+        .oppdaterVarselstatus()
     }
 
     private var sveipside: some View {
         Innstillingsramme(tittel: "Sveip og hurtigvalg") {
-            Kort {
-                Radinnhold(ikon: "arrow.right", tittel: "Sveip til høyre", verdi: "Fullfør", pil: false)
+            Gruppe("Oppgaver") {
+                Radinnhold(ikon: "arrow.right", tittel: "Sveip til høyre", under: "Åpner fullførte oppgaver igjen", verdi: "Fullfør", pil: false)
                 Valgrad(ikon: "arrow.left", tittel: "Sveip helt til venstre", verdi: Sveipvalg(rawValue: sveip)?.navn ?? "Utsett", valg: $sveip) {
                     ForEach(Sveipvalg.allCases, id: \.rawValue) { Text($0.navn).tag($0.rawValue) }
                 }
             }
             Hint("Hold på en oppgave for å se alle valgene.")
-            Kort {
+            Gruppe("Respons og kalender") {
                 Bryterrad(ikon: "iphone.radiowaves.left.and.right", tittel: "Følbar respons", paa: $haptikk)
                 Bryterrad(ikon: "calendar", tittel: "Uka starter på mandag", paa: $mandag)
             }
@@ -160,12 +258,16 @@ struct InnstillingSkjerm: View {
 
     private var widgeter: some View {
         Innstillingsramme(tittel: "Widgeter") {
-            Kort(linje: 16) {
+            Gruppe("Hjem-skjerm") {
                 Radinnhold(ikon: "square", tittel: "Liten", under: "Hvor mye som er igjen, og neste oppgave", pil: false)
                 Radinnhold(ikon: "rectangle", tittel: "Middels", under: "Dagens oppgaver, som du kan krysse av", pil: false)
-                Radinnhold(ikon: "lock", tittel: "Låst skjerm", under: "Neste oppgave og fremdrift", pil: false)
             }
             Hint("Hold på Hjem-skjermen, trykk Rediger, velg Legg til widget og finn Huske.")
+            Gruppe("Låst skjerm") {
+                Radinnhold(ikon: "circle", tittel: "Rund", under: "Antall igjen og fremdrift", pil: false)
+                Radinnhold(ikon: "rectangle", tittel: "Rektangulær", under: "Neste oppgave og antall igjen", pil: false)
+            }
+            Hint("Hold på låst skjerm, velg Tilpass og trykk på widgetfeltet under klokka.")
         }
     }
 
@@ -177,11 +279,11 @@ struct InnstillingSkjerm: View {
                     ("Kan jeg endre flere samtidig?", "Åpne en liste, trykk på de tre prikkene og velg «Velg flere»."),
                     ("Hvordan flytter jeg en oppgave?", "Hold på oppgaven i en liste og dra den dit du vil. Listen må ha egen rekkefølge."),
                     ("Hva er en smartliste?", "En liste som fyller seg selv etter regler du velger, for eksempel alt med etiketten #byen."),
-                    ("Jeg slettet noe ved en feil", "Trykk Angre i meldingen nederst. Den blir stående i fem sekunder."),
+                    ("Jeg slettet noe ved en feil", "Trykk Angre i meldingen nederst. Den vises i fem sekunder, eller tolv med VoiceOver."),
                     ("Hvorfor fikk jeg ikke varsel?", "Sjekk at oppgaven har varsel, og at varsler er på både i appen og på telefonen."),
                 ], id: \.0) { h in
                     VStack(alignment: .leading, spacing: 0) {
-                        Button { withAnimation(.snappy(duration: 0.25)) { aapent = aapent == h.0 ? nil : h.0 } } label: {
+                        Button { withAnimation(reduserBevegelse ? nil : .snappy(duration: 0.25)) { aapent = aapent == h.0 ? nil : h.0 } } label: {
                             HStack {
                                 Radinnhold(ikon: nil, tittel: h.0, pil: false)
                                 Image(systemName: "chevron.down").font(.system(.footnote, weight: .bold)).foregroundStyle(Farge.dempet)
@@ -207,7 +309,9 @@ struct InnstillingSkjerm: View {
                 Radinnhold(ikon: "info.circle", tittel: "Versjon", verdi: "\(i?["CFBundleShortVersionString"] ?? "") (\(i?["CFBundleVersion"] ?? ""))", pil: false)
                 Knapperad(ikon: "sparkles.rectangle.stack", tittel: "Vis introduksjonen") { introVist = false }
             }
+            Overskrift("Personvern")
             Hint("Oppgavene ligger på telefonen. Appen har ingen konto, reklame eller sporing.")
+            Overskrift("Skrift")
             Hint("Skriften er Hanken Grotesk, lisensiert under SIL Open Font License 1.1.")
         }
     }
