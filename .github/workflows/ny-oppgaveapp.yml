@@ -12,7 +12,7 @@ concurrency:
 jobs:
   bygg:
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: ny-oppgaveapp
@@ -60,6 +60,30 @@ jobs:
           head -c 60000 utvalg.txt
           sed -n '/^TRE /,/TRESLUTT/p' test.txt | cut -c1-260 | head -900
           exit $kode
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: testlogg
+          path: |
+            ny-oppgaveapp/*.txt
+          retention-days: 7
+  # Bildene tas for seg selv, så testene ikke bruker opp tiden.
+  skjermbilder:
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: ny-oppgaveapp
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bygg
+        id: bygg
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcrun simctl list devices available | grep iPhone
+          xcodebuild build-for-testing -project Snart.xcodeproj -scheme Snart -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath bygg -IDEBuildingContinueBuildingAfterErrors=YES > bygg.txt 2>&1 || { grep -E 'error:|swift.*warning:|\*\* ' bygg.txt | sort -u | head -150; exit 1; }
+          grep -E 'swift.*warning:' bygg.txt | sort -u | head -40 || true
       - name: Skjermbilder
         run: Verktoy/skjermbilder.sh bygg/Build/Products/Debug-iphonesimulator/Snart.app bilder
       - uses: actions/upload-artifact@v4
