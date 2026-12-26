@@ -178,7 +178,7 @@ export function Ark({ id, slag, tilstander, evne, deler, bunn, maksHøyde, lukke
       <Pressable trykk={false} haptikk={false} onPress={onLukk} accessibilityLabel="Lukk arket" style={StyleSheet.absoluteFill} />
       <Animated.View onLayout={(e) => { høyde.current = e.nativeEvent.layout.height; }}
         style={[{ position: 'absolute', left: 8, right: 8, bottom: bunn, alignItems: 'center', transformOrigin: 'bottom' }, vis]}>
-        <Glass rund={erIOS ? 28 : 36} style={{ width: '100%', maxWidth: 560, maxHeight: maksHøyde }}>
+        <Glass tett={erIOS} rund={erIOS ? 28 : 36} style={{ width: '100%', maxWidth: 560, maxHeight: maksHøyde }}>
           {/* Toppen er håndtaket: dra ned for å lukke. */}
           <View {...grep.panHandlers} style={{ flexDirection: 'row', alignItems: 'center', height: 64, paddingHorizontal: 12 }}>
             <View pointerEvents="none" style={{ position: 'absolute', top: 6, left: 0, right: 0, alignItems: 'center' }}>

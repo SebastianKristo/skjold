@@ -163,3 +163,55 @@ Grenen `chatgpt/kontor-design` (`32b604e`) er slått sammen med `main` (`7002511
 - Mot ekte motor i Chromium på Linux ble docx, xlsx, pptx, odt, ods, odp, rtf, doc, xls, ppt og csv redigert, lagret og åpnet på nytt. PDF-eksport ble kontrollert for alle unntatt ods og csv. Samredigering med to brukere, smalt vindu og oppsettet til Mac-programmet (i nettleser) er også prøvd.
 - Alle faner i de tre programmene er åpnet. Lyst og mørkt tema er sett på bilder.
 - Appskjermene er sett i en forhåndsvisning i nettleser med demodata. Det er ikke en test på iPhone, iPad eller Android.
+
+## 2026-12-26 – Kontrast over tastaturet og doble verktøylinjer i TestFlight
+
+- I `app/src/redigering/Formatlinje.tsx` bruker formatlinjen på iOS en dekkende kapsel. Med gjennomsiktig glass ble de lyse knappene nesten usynlige på hvitt papir i mørkt tema. `app/src/redigering/glass.tsx` lar den enkelte flaten velge eksisterende ugjennomsiktig reserve. Andre glassflater beholder standardvalget.
+- I lokal Chromium med mobilvisning av samme dokument målte jeg motorens verktøylinje til 38 piksler og redigeringsknappen til 56 piksler uten appidentifikator. Med eksisterende appidentifikator målte begge 0 og motoren gikk i redigering. Dette gjenskaper symptomet. Det bekrefter ikke hva iPhone faktisk sender eller hvilken temaversjon serveren leverer.
+- Etter godkjenning endret jeg også `app/app/rediger.tsx`. På iOS viser appen en kompakt rad med retur, filnavn og filvalg til motoren bekrefter appmodus. I mellomtiden beholder motoren redigeringen og appen holder tilbake sine egne redigeringsknapper, formatlinje, lysbildestripe og bunnlinje. Motorens meny og blyant kan fremdeles vises i reservevisningen. Ingen kontrakter er endret. Kontroller appidentifikator og temaversjon på den aktuelle iPhonen ved fortsatt reservevisning.
+- Jeg kontrollerte synlighetsvilkår i 24 kombinasjoner av filtype, appmodus, tastatur og telefonoppsett. Docker gikk først tom for diskplass. Etter rydding av mellomlag fra dette forsøket besto bygget fra en lokal kopi av samme Kontor-kilde.
+- `npm ci`, TypeScript, alle 205 Vitest-tester, syntakskontroll av linje.js, branding.js og ikoner.js og `git diff --check` besto. Lokal Drive på nett åpnet, redigerte, lagret og åpnet DOCX, XLSX og PPTX på nytt. Filkontroll bekreftet fet tekst, fet tallcelle og duplisert lysbilde.
+- Formatlinjen ble vist med dekkende reserve på hvitt underlag ved 402 punkter i React Native Web i begge temaer. Ingen fysisk iPhone, iOS-simulator, native tastatur, VoiceOver eller ny TestFlight-versjon ble testet.
+
+## 2026-12-26 – Mobilmenyen fra TestFlight-bildet
+
+- `mobil-start/kontor/tema/skjold.css` gir motorens mobilmeny og undermenyer avrundede flater, Sora, tydeligere skillelinjer og piler. Ni egne ikoner erstatter bildene i hovedmenyen. Andre valg beholder sine ikoner. Endringen gjelder også vanlig mobilnettleser når den viser denne menyen.
+- Innholdet kan rulles innenfor skjermen med plass til både menyoverskriften og Regnearks ekstra rad. Motoren bestemmer fortsatt hvilke handlinger som er tilgjengelige. Ingen kontrakter, kommandoer, appversjoner eller meldinger er endret. Denne oppføringen i `mobil-start/kontor/docs/DESIGN-ENDRINGER.md` er den eneste øvrige filendringen.
+- Under utviklingen prøvde jeg menyen med lokal Drive og motoren i Chromium med mobilvisning. Ved 320 × 460 piksler nådde jeg siste valg i alle tre programmer, målte minst 52 piksler høye menyrader og åpnet Fil og gikk tilbake. Ved 402 × 720 prøvde jeg Dokument i begge temaer.
+- `npm ci`, TypeScript, alle 205 tester i 13 filer, syntakskontroll av linje.js, branding.js og ikoner.js og `git diff --check` besto.
+- Jeg har ikke prøvd alle underkommandoene, fysisk iPhone, TestFlight, VoiceOver eller Android. Endringen ligger i serverens tema. Den løser ikke årsaken til at en bestemt iPhone havner i reservevisning.
+- Docker-bygget besto. Med det ferdige bildet kontrollerte jeg menyen og navigasjon inn og ut av Fil i begge temaer. Jeg redigerte, lagret og åpnet DOCX, XLSX og PPTX på nytt via lokal Drive. Filinnholdet bekreftet fet tekst, fet tallcelle og duplisert lysbilde.
+
+## 2026-12-26 – Skjolds verktøy over dokumentmotoren på mobil
+
+- `app/app/rediger.tsx` og nye `app/src/redigering/dokumentramme.ts` setter et ekstra visningssignal i iOS. Kun hovedvinduet kjører Drive-broen. Den direkte dokumentrammen som heter kontor-ramme får en boolsk markør. Andre rammer får ingen av delene.
+- `tema/branding.js` gjenkjenner den godkjente markøren i tillegg til eksisterende nettleser-ID. Dermed kan Skjold vise egne verktøy selv om iOS utelater ID-en. Markøren gir ingen tilgang og endrer ingen rettigheter. Meldinger, identifikator, klassenavn, kommandoer og bro.ts er uendret. Den nye visningsavtalen trenger oppdatert server og app.
+- `tema/skjold.css` skjuler motorens ekstra menyknapp i appmodus og gir avanserte paneler, faner og dialoger Skjold-farger. Motoren tegner fortsatt dokumentinnhold, markører og enkelte kontrollfelt. Avanserte valg, kommentarer, bildeinnsetting og enkelte filspørsmål kan fortsatt åpne motorens egne dialoger. Vanlig mobilnett og reservevisning beholder nødvendige motorverktøy.
+- `app/src/redigering/Toppfelt.tsx` samler filhandlinger ved filnavnet og gir redigeringsverktøyene en egen rad med synlige navn. Word og Pages var referanser. `app/src/redigering/Ark.tsx` og `app/src/redigering/Meny.tsx` gir iOS-panelene dekkende bakgrunn, programfargede menyikoner og plass til zoomvalget.
+- Denne oppføringen i `docs/DESIGN-ENDRINGER.md` dokumenterer endringene. Alle stier er relative til mobil-start/kontor.
+- npm ci, TypeScript, samtlige 205 Vitest-tester, node --check for de tre temaskriptene, git diff --check og Docker-bygg besto. Via lokal Drive ble DOCX, XLSX og PPTX endret, lagret og åpnet på nytt. Jeg bekreftet fet tekst, fet tallcelle og duplisert lysbilde i filene.
+- Forhåndsvisning i React Native Web med iOS-utforming, testfiler og simulerte panelvalg. Ved bredde 320 hadde de målte knappene navn og minst 44 × 44 i alle tre redigeringsvisninger. Ikke testet i WKWebView på fysisk iOS, TestFlight, Android eller VoiceOver. Ingen utgivelse.
+- Den første mobiltesten av Presentasjon stoppet i gjentatt beregning av et tomt lysbildeoppsett. Etter godkjenning endret jeg også tidspunktet for automatisk redigering i `tema/branding.js`. Presentasjon på mobil får en tegning før byttet. Ventende overgang avbrytes ved lukking, og samme tilgangssjekk kjøres ved selve byttet. Ingen motorfiler er endret.
+- Åtte separate kontroller i Node avgrenset signalet til riktig ramme, holdt broen i hovedvinduet og kontrollerte doble lastehendelser, skriveadgang og avbrudd. Mobil Chromium med appens oppstartsskript og simulert mottaker bekreftet appmodus uten app-ID i Dokument og Regneark. Uten appskript og app-ID beholdt vanlig mobilnett verktøylinjen og redigeringsknappen.
+- Etter ny bygging åpnet Presentasjon i mobil redigering i begge temaer med signalet uten app-ID. Motorens topp- og bunnlinjer og redigeringsknapp målte null i høyde i alle tre programmer. Ny lagringskontroll via Drive besto for alle tre filtyper.
+
+## 26. desember 2026 – ferdigstilling, versjon 0.1.9
+
+Grenen `chatgpt/kontor-design` (`85b9e4c`) er slått sammen med `main` (`9452b8a`). To filer hadde konflikt.
+
+- `Toppfelt.tsx`: den nye topplinjen er beholdt. Raden med verktøy står fortsatt ved navnet på iPad, i brede vinduer og på iPhone på tvers, så dokumentet får høyden (fra 0.1.8).
+- `DESIGN-ENDRINGER.md`: begge beskrivelsene er beholdt.
+
+### Rettet
+
+- `Dockerfile`: motoren lar nettleseren beholde temafilene i 128 dager, og adressen fulgte bare motorens versjon. En telefon kunne derfor vise det gamle temaet lenge etter en oppdatering. `cool.html` henter nå `branding.css` og `branding.js` med et avtrykk av innholdet i adressen (`?v=…`).
+- Ny test for markøren: hovedvinduet får bare broen, dokumentrammen bare markøren, og andre rammer ingen av delene.
+
+### Kontroll
+
+- Typekontroll og 208 av 208 tester besto. `node --check`, `git diff --check` og bygging av Docker-bildet besto. Helsekontrollen i containeren er «healthy».
+- WKWebView i iPhone-simulator (iOS 27.3), med en liten prøveapp og ikke Kontor-appen: markøren settes før siden kjører, og bare i riktig ramme. Nettleser-ID-en følger også med i rammen på denne versjonen. Manglende ID er derfor trolig ikke forklaringen på feilen i TestFlight. Et gammelt tema på serveren eller i telefonens mellomlager gir de samme symptomene.
+- Ekte motor i Chromium med iPhone-mål: uten ID og markør vises motorens linjer, meny og blyant. Med bare markøren er de borte, og filen går i redigering. docx, xlsx og pptx ble endret, lagret og åpnet på nytt. En presentasjon med 80 lysbilder åpnet uten å stoppe. Med lesetilgang ble presentasjonen stående i lesemodus.
+- Topplinjen og formatlinjen er sett på bilder i fire bredder og begge temaer i en forhåndsvisning i nettleser. Alle knappene hadde navn og var minst 44 × 44.
+- `expo-doctor`: 18 av 20 kontroller besto. De to andre trenger Expos nettsted, som ikke er tilgjengelig herfra.
+- Appene er ikke prøvd på iPhone eller iPad.
