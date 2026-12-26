@@ -17,7 +17,7 @@ const BASIC = `Basic ${Buffer.from('srv_test1:hemmelig-test').toString('base64')
 /** Enhetene i Cloud: Stue svarer på hjemmenettet, Hytta bare via Cloud, Kjeller er av. */
 const ENHETER = [
   { id: 'stue-s1', navn: 'Stue', produkt: 's1', rom: '', online: true, hjem: { id: 'st_abc', navn: 'Hjem' }, lan: { ip: '192.168.1.50', port: 8765 }, rele: `${RELE}/stue-s1/api` },
-  { id: 'hytte-node', navn: 'Hytta', produkt: 'node', rom: 'Peisestua', online: true, hjem: { id: 'st_abc', navn: 'Hjem' }, lan: { ip: '192.168.5.9', port: 8765 }, rele: `${RELE}/hytte-node/api` },
+  { id: 'hytte-node', navn: 'Hytta', produkt: 'node', rom: 'Peisestua', online: true, hjem: { id: 'st_abc', navn: 'Hjem' }, lan: { ip: '192.168.1.59', port: 8765 }, rele: `${RELE}/hytte-node/api` },
   { id: 'kjeller-core', navn: 'Kjeller', produkt: 'core', rom: '', online: false, hjem: { id: 'st_abc', navn: 'Hjem' }, lan: null, rele: null },
 ];
 

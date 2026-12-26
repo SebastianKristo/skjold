@@ -37,4 +37,4 @@ Logoen består av **merket** (fem stolper som henger fra en felles topp og danne
 
 Sora (SemiBold til SKJOLD, Light til LAB, Regular til tekst), IBM Plex Mono til små etiketter. Begge er gratis (SIL Open Font License) fra Google Fonts.
 
-© Sebastian Kristo Jemtland. Skjold og Skjold Lab-logoen er beskyttet. Bruk den til å vise at noe er Skjold eller virker med Skjold, ikke som din egen.
+© Skjold Lab. Skjold og Skjold Lab-logoen er beskyttet. Bruk den til å vise at noe er Skjold eller virker med Skjold, ikke som din egen.

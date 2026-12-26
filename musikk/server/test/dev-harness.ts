@@ -91,8 +91,8 @@ const { app, library } = await buildApp({
 });
 const add = (kind: string, url: string, extra: Record<string, unknown>, priority: number) =>
   db.upsertSource({ id: kind, kind: kind as never, name: kind[0].toUpperCase() + kind.slice(1), url, enabled: true, priority, ...extra });
-add('navidrome', nd.url, { username: 'seb', password: 'hemmelig' }, 30);
-add('jellyfin', jf.url, { username: 'seb', password: 'jelly' }, 20);
+add('navidrome', nd.url, { username: 'lytter', password: 'hemmelig' }, 30);
+add('jellyfin', jf.url, { username: 'lytter', password: 'jelly' }, 20);
 add('plex', plex.url, { token: 'plex-token' }, 10);
 const year = new Date().getFullYear();
 const plays: [string, string, string, string, number][] = [

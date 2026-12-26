@@ -200,7 +200,7 @@ flowchart LR
         P[(Plex)]
         Y[Yubal]
     end
-    subgraph Hytta["🏔️ Hytta i Strömstad (reserve)"]
+    subgraph Hytta["🏔️ Hytta (reserve)"]
         K2["Skjold Musikk Server<br/>(kopi)"]
         N2[(Navidrome)]
         H["Hytte Backup"]
@@ -400,7 +400,7 @@ npx tsx test/dev-harness.ts ../app/dist   # alt lokalt med testdata på :4747 (p
 ---
 
 <p align="center">
-  <sub>Skjold Musikk · laget av Sebastian Kristo Jemtland · Skjold Lab</sub>
+  <sub>Skjold Musikk · Skjold Lab</sub>
 </p>
 
 ### Rom og soner i Skjold-fanen

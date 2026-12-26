@@ -501,6 +501,13 @@ export class SkjoldCloud {
       this.message = 'Nøkkelen er ugyldig. Lag en ny i Skjold Cloud.';
       return;
     }
+    // Ingen innebygd adresse: si det rett ut i stedet for å prøve på nytt mot ingenting.
+    if (!this.cloudUrl) {
+      this.state = 'error';
+      this.message = 'Adressen til Skjold Cloud mangler. Sett SKJOLD_CLOUD_URL på serveren og start den på nytt.';
+      this.log.error(`Skjold Cloud: ${this.message}`);
+      return;
+    }
     if (!repair) this.state = 'pairing';
     this.nextRetryAt = null;
     const send = () => this.fetch(`${this.cloudUrl}/api/cloud/pair/auto`, {

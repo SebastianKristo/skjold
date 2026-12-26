@@ -2,12 +2,12 @@
 
 > **Raskest:** bruk skriptet `deploy/skjold-oppsett.sh` – se [oppsett.md](oppsett.md). Det gjør alle stegene under for deg.
 
-Skjold Musikk kjører på tre steder samtidig: **hjem**, **toten** og **stromstad**. Ett sted er *leder* og gjør
+Skjold Musikk kjører på tre steder samtidig: **hjem**, **hytta** og **kontoret**. Ett sted er *leder* og gjør
 jobben. De to andre er *reserver*. De holder en kopi som oppdateres hvert tiende sekund når noe endres, og sender
 all trafikk videre til lederen.
 
 Går strømmen eller nettet hjemme, blir de to hyttene enige om at hjem er borte. Etter omtrent ett minutt
-tar toten over, og strömstad følger toten. Kommer hjem tilbake, henter den alt som skjedde i mellomtiden og tar
+tar hytta over, og kontoret følger hytta. Kommer hjem tilbake, henter den alt som skjedde i mellomtiden og tar
 over igjen av seg selv.
 
 ## Dette er likt på alle stedene
@@ -74,7 +74,7 @@ Legg til i `/opt/skjold/musikk/.env` (eldre installasjoner: `/opt/skjold-klang/.
 ```env
 COMPOSE_PROFILES=klynge
 KLANG_CLUSTER_NODE=hjem
-KLANG_CLUSTER_PEERS=hjem=http://100.a.a.a:4748,toten=http://100.b.b.b:4748,stromstad=http://100.c.c.c:4748
+KLANG_CLUSTER_PEERS=hjem=http://100.a.a.a:4748,hytta=http://100.b.b.b:4748,kontoret=http://100.c.c.c:4748
 KLANG_CLUSTER_KEY=<nøkkelen>
 CLOUDFLARE_TUNNEL_TOKEN=<tokenet>
 ```
@@ -88,7 +88,7 @@ cd /opt/skjold/musikk && git pull && docker compose -f docker-compose.proxmox.ym
 
 ### 5. Hytte på hvert sted (musikkfilene)
 
-1. Oppdater Hytte (`update-backup-gui` i CT 103 på Toten). På Strömstad installerer du Hytte i en egen CT med installeren.
+1. Oppdater Hytte (`update-backup-gui` i CT 103 på hytta). På kontoret installerer du Hytte i en egen CT med installeren.
 2. Gå til **Synk → Ny speiling**. Velg noden der musikken ligger hjemme (Unraid eller Proxmox), og velg musikkmappa.
 3. Slå på **Musikk til Skjold Musikk** og velg «Hvert 15. min». La «Speil slettinger» være av.
 4. **Med Skjold Cloud trengs ikke dette steget:** når Skjold Musikk og Skjold Backup er koblet til samme Skjold-konto,
@@ -110,7 +110,7 @@ I Skjold-containeren på hver hytte:
 ```bash
 git clone --filter=blob:none --sparse https://github.com/SebastianKristo/skjold /opt/skjold
 cd /opt/skjold && git sparse-checkout set musikk && cd musikk
-cp deploy/reserve.env.example .env   # fyll inn (KLANG_CLUSTER_NODE=toten eller stromstad, MUSIC_DIR=/mnt/musikk)
+cp deploy/reserve.env.example .env   # fyll inn (KLANG_CLUSTER_NODE=hytta eller kontoret, MUSIC_DIR=/mnt/musikk)
 docker compose -f docker-compose.reserve.yml up -d --build
 ```
 
@@ -126,7 +126,7 @@ cd /opt/skjold/musikk && git pull && docker compose -f docker-compose.reserve.ym
 ### 7. Test
 
 - **Appen:** gå til Innstillinger → Reserve-servere. Hjem skal vise «Leder», og hyttene «Kopi oppdatert nå nettopp».
-- **Overtakelse:** stopp hjem med `docker stop skjold-klang` i CT 104. Etter omtrent ett minutt viser appen at Toten
+- **Overtakelse:** stopp hjem med `docker stop skjold-klang` i CT 104. Etter omtrent ett minutt viser appen at Hytta
   leder, og musikk.example.org virker fortsatt.
 - **Tilbake:** start hjem igjen med `docker start skjold-klang`. Etter omtrent to minutter er hjem leder igjen, med alt
   som ble endret mens den var nede.

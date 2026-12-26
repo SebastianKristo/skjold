@@ -7,13 +7,16 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.*;
 import android.widget.EditText;
-import java.util.Locale;
+import java.util.*;
+import java.util.concurrent.*;
 
 /** Bare installasjonsdomene. Begge sider sjekker signaturen før de deler noe. */
 public final class Domene extends ContentProvider {
     private static final String SUFFIX = ".skjolddomene";
     private static final String PREF = "skjold-domene";
-    private static final String[] PAKKER = {"bilder","drive","musikk","dokument","regneark","presentasjon","kontor","huske","nettleser","huske.mobil","media","torden","notat","skriv","no.kristo.kalender","no.kristo.finanshub"};
+    private static final long FRIST = 1800; // Appene venter høyst 2 sekunder.
+    private static final String[] PAKKER = {"bilder","drive","musikk","dokument","regneark","presentasjon","kontor","huske","nettleser","huske.mobil","media","torden","notat","skriv","no.kristo.kalender","no.kristo.finanshub",
+        "butikk","com.skjold.finans","com.parcelpocket.mobile","no.skjold.glimt"};
     private static Bundle lokal(Context c) {
         SharedPreferences p = c.getSharedPreferences(PREF,0);
         Bundle b = new Bundle();
@@ -34,24 +37,58 @@ public final class Domene extends ContentProvider {
     private static void lagre(Context c,String d,long tid) {
         c.getSharedPreferences(PREF,0).edit().putString("domene",d).putLong("tid",tid).apply();
     }
+    private static Bundle spor(Context c,String pkg) {
+        try {
+            PackageManager pm = c.getPackageManager();
+            ProviderInfo info = pm.resolveContentProvider(pkg+SUFFIX,0);
+            if (info == null || !pkg.equals(info.packageName) ||
+                pm.checkSignatures(c.getPackageName(),pkg) != PackageManager.SIGNATURE_MATCH) return null;
+            return c.getContentResolver().call(Uri.parse("content://"+pkg+SUFFIX),"les",null,null);
+        } catch (RuntimeException utilgjengelig) { return null; /* Appen kan være stoppet. */ }
+    }
+    /** Spør alle appene samtidig. De som ikke har svart innen fristen, hoppes over. */
     public static String hent(Context c) {
         Bundle b = lokal(c);
-        PackageManager pm = c.getPackageManager();
+        List<Callable<Bundle>> kall = new ArrayList<>();
         for (String navn : PAKKER) {
-            String pkg = navn.startsWith("no.") ? navn : "no.kristo.skjold."+navn;
-            if (pkg.equals(c.getPackageName())) continue;
-            try {
-                ProviderInfo info = pm.resolveContentProvider(pkg+SUFFIX,0);
-                if (info == null || !pkg.equals(info.packageName) ||
-                    pm.checkSignatures(c.getPackageName(),pkg) != PackageManager.SIGNATURE_MATCH) continue;
-                Bundle v = c.getContentResolver().call(Uri.parse("content://"+pkg+SUFFIX),"les",null,null);
-                if (v != null && v.getLong("tid") > b.getLong("tid") && gyldig(v.getString("domene"))) b=v;
-            } catch (RuntimeException utilgjengelig) { /* Appen kan være stoppet. */ }
+            String pkg = navn.startsWith("no.") || navn.startsWith("com.") ? navn : "no.kristo.skjold."+navn;
+            if (!pkg.equals(c.getPackageName())) kall.add(() -> spor(c,pkg));
         }
+        ExecutorService arbeidere = Executors.newFixedThreadPool(kall.size(), r -> {
+            Thread t = new Thread(r,"skjold-domene"); t.setDaemon(true); return t;
+        });
+        try {
+            for (Future<Bundle> f : arbeidere.invokeAll(kall,FRIST,TimeUnit.MILLISECONDS)) {
+                if (f.isCancelled()) continue;
+                Bundle v = f.get();
+                if (v != null && v.getLong("tid") > b.getLong("tid") && gyldig(v.getString("domene"))) b=v;
+            }
+        } catch (InterruptedException avbrutt) { Thread.currentThread().interrupt();
+        } catch (ExecutionException feil) { /* Bruk det som er kjent. */
+        } finally { arbeidere.shutdownNow(); }
+        Bundle naa = lokal(c); // Brukeren kan ha skrevet et domene mens appene ble spurt.
+        if (naa.getLong("tid") > b.getLong("tid")) b = naa;
         String d=b.getString("domene","");
         if (!gyldig(d)) return "";
-        lagre(c,d,b.getLong("tid"));
+        if (b != naa) lagre(c,d,b.getLong("tid"));
         return d;
+    }
+    /** Lagrer domenet fra appens egen side, uten dialog. Gir false når verdien ikke kan deles (ugyldig, IP-adresse eller port). */
+    public static synchronized boolean lagreDomene(Context c, String domene) {
+        String d = domene == null ? "" : domene.trim().toLowerCase(Locale.ROOT);
+        if (!gyldig(d)) return false;
+        lagre(c,d,System.currentTimeMillis());
+        return true;
+    }
+    /**
+     * Legger inn et domene appen hadde fra før (regel 3). Det får eldste tidspunkt, så alt brukeren har skrevet i en
+     * annen app, går foran, også når den appen ikke rakk å svare. Et domene som alt ligger her, blir ikke rørt.
+     */
+    public static synchronized boolean leggInnDomene(Context c, String domene) {
+        String d = domene == null ? "" : domene.trim().toLowerCase(Locale.ROOT);
+        if (!gyldig(d)) return false;
+        if (!gyldig(lokal(c).getString("domene",""))) lagre(c,d,1);
+        return true;
     }
     public interface Valg { void done(String verdi); }
     public static void velg(Activity a, String gammel, Valg svar) {

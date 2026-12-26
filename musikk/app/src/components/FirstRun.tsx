@@ -3,7 +3,7 @@
 // Appen sender aldri passord: brukeren godkjenner i Skjold OS med en kode (src/innlogging).
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Animated, Easing, KeyboardAvoidingView, PanResponder, Platform, Pressable, ScrollView, StatusBar,
+  AppState, ActivityIndicator, Animated, Easing, KeyboardAvoidingView, PanResponder, Platform, Pressable, ScrollView, StatusBar,
   Text, TextInput, View, useColorScheme, useWindowDimensions,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -215,12 +215,30 @@ export function FirstRun({ done, login, lokal, start = 'velkomst' }: { name: str
   const pending = useRef<AbortController | null>(null);
   const svar = useRef<((ok: boolean) => void) | null>(null);
   useEffect(() => () => { pending.current?.abort(); svar.current?.(false); }, []);
-  // Skjold-domenet skrives én gang på enheten. Finnes det alt, hopper appen over domenefeltet.
+  // Skjold-domenet skrives én gang på enheten. Det leses før første side tegnes (høyst to sekunder), og på nytt når
+  // appen kommer tilbake på skjermen. Finnes det alt, hopper appen over domenefeltet.
   const [domene, setDomene] = useState<string | null>(null);
+  const [klar, setKlar] = useState(Platform.OS === 'web');
+  const naa = useRef({ domene, server });
+  useEffect(() => { naa.current = { domene, server }; }, [domene, server]);
   useEffect(() => {
     let lever = true;
-    void innlogging.domene().then((d) => { if (lever && d) { setDomene(d); setServer((s) => s || d); } });
-    return () => { lever = false; };
+    const les = async () => {
+      // Aldri mens en innlogging pågår.
+      if (pending.current) return;
+      const d = await innlogging.domene();
+      if (!lever || pending.current) return;
+      const { domene: kjent, server: skrevet } = naa.current;
+      if (d && d !== kjent) {
+        setDomene(d);
+        // Har brukeren begynt å skrive, får teksten stå.
+        if (!skrevet || skrevet === kjent) setServer(d);
+        if (!kjent && !skrevet) setSteg((s) => (s === 'adresse' ? 'valg' : s));
+      }
+    };
+    void les().finally(() => { if (lever) setKlar(true); });
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') void les(); });
+    return () => { lever = false; sub.remove(); };
   }, []);
 
   // Myk overgang mellom stegene. Ved redusert bevegelse byttes det uten animasjon.
@@ -301,6 +319,7 @@ export function FirstRun({ done, login, lokal, start = 'velkomst' }: { name: str
   const overskrift = { color: f.blekk, fontFamily: fonts.bold, letterSpacing: -1 } as const;
   const brod = { color: f.dempet, fontFamily: fonts.regular, fontSize: 16, lineHeight: 23 } as const;
 
+  if (!klar) return <View style={{ flex: 1, backgroundColor: f.ark }} />;
   return (
     <View style={{ flex: 1, backgroundColor: f.ark }}>
       <StatusBar barStyle="light-content" />

@@ -1,10 +1,7 @@
-import Constants from 'expo-constants';
-import * as SecureStore from 'expo-secure-store';
 import { Alert, Linking, NativeModules, Platform, Pressable, Text } from 'react-native';
-
-const key = 'skjold.installasjon.v1';
-const options = { accessGroup: Constants.expoConfig?.extra?.domeneGruppe,
-  keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
+import { domenelager } from './innlogging/domene';
+import { skjoldDomene } from './innlogging/kontrakt';
+import { PLASSHOLDER as P } from './innlogging/plassholder';
 
 function velg(gammelt: string) {
   const tekst = 'Skriv hoveddomenet uten hjem. Det brukes i Skjold-appene på enheten.';
@@ -17,20 +14,15 @@ function velg(gammelt: string) {
   });
 }
 
+/** Adressen til Skjold Cloud på domenet enheten kjenner. Spør bare når ingen Skjold-app har det, eller ved `endre`. */
 export async function hentCloud(endre = false): Promise<string> {
-  const android = Platform.OS === 'android', web = Platform.OS === 'web';
-  const gammel = android ? '' : (web ? localStorage.getItem(key) : await SecureStore.getItemAsync(key, options)) || '';
-  const d = android ? await NativeModules.SkjoldPasskey.domene(endre)
-    : (!endre && gammel) || await velg(gammel);
-  if (d == null) throw new Error('Avbrutt');
-  const navn = String(d).trim().toLowerCase();
-  if (navn.length > 248 || !/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(navn))
-    throw new Error('Skriv et domene som eksempel.no');
-  if (!android && gammel !== navn) {
-    if (web) localStorage.setItem(key, navn);
-    else await SecureStore.setItemAsync(key, navn, options);
-  }
-  return 'https://hjem.' + navn;
+  const gammelt = await domenelager.les();
+  const svar = (!endre && gammelt) || await (Platform.OS === 'android' ? NativeModules.SkjoldPasskey.domene(true) : velg(gammelt ?? ''));
+  if (svar == null) throw new Error('Avbrutt');
+  const navn = skjoldDomene(String(svar));
+  if (!navn) throw new Error('Skriv et domene som eksempel.no');
+  if (navn !== gammelt && !(await domenelager.skriv(navn))) throw new Error('Domenet kunne ikke lagres.');
+  return P.cloud(navn);
 }
 
 export function endreDomene() {

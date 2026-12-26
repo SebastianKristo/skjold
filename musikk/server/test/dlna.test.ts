@@ -227,7 +227,7 @@ async function oppsett(valg: { gapless?: boolean } = {}) {
   const sp = await falskSpiller(valg);
   åpne.push(sp.server);
   const db = new Db(':memory:');
-  db.upsertSource({ id: 'navidrome', kind: 'navidrome', name: 'Navidrome', url: nd.url, enabled: true, priority: 30, username: 'seb', password: 'x' });
+  db.upsertSource({ id: 'navidrome', kind: 'navidrome', name: 'Navidrome', url: nd.url, enabled: true, priority: 30, username: 'lytter', password: 'x' });
   const { app } = await buildApp({
     config: { port: 4747, host: '127.0.0.1', dataDir: ':memory:', password: 'klang', ytmusicSearch: false, publicUrl: 'https://musikk.eksempel.no' },
     db,

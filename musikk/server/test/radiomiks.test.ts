@@ -66,7 +66,7 @@ beforeAll(async () => {
   await app.ready();
   const token = (await app.inject({ method: 'POST', url: '/api/auth/login', payload: { password: 'klang' } })).json().token;
   headers = { authorization: `Bearer ${token}` };
-  const add = await app.inject({ method: 'POST', url: '/api/sources', headers, payload: { kind: 'navidrome', url: nd.url, username: 'seb', password: 'hemmelig' } });
+  const add = await app.inject({ method: 'POST', url: '/api/sources', headers, payload: { kind: 'navidrome', url: nd.url, username: 'lytter', password: 'hemmelig' } });
   expect(add.statusCode).toBe(201);
   // Historikk: én Kari Bremnes-sang og én Metallica-sang spilt om og om igjen den siste måneden.
   const spill = (navn: string, i: number, dagerSiden: number) => {

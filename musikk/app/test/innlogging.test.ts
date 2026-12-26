@@ -108,14 +108,24 @@ test('Skjold-domenet brukes slik brukeren skrev det, og er ikke innebygd', () =>
 });
 
 test('domenet skrives én gang: laget leser og skriver det delte lageret, og deler aldri tilgangen', () => {
-  const lag = les('src/innlogging/index.ts');
-  assert.match(lag, /getItemAsync\(P\.deltNokkel, delt\(\)\)/);
-  assert.match(lag, /setItemAsync\(P\.deltNokkel, domene, delt\(\)\)/);
+  const kobling = les('src/innlogging/domene.ts');
+  // iPhone og iPad: den delte nøkkelringen. Android: modulens stille kall, aldri dialogen.
+  assert.match(kobling, /getItemAsync\(P\.deltNokkel, delt\(\)\)/);
+  assert.match(kobling, /setItemAsync\(P\.deltNokkel, domene, delt\(\)\)/);
+  assert.match(kobling, /SkjoldPasskey\.lesDomene\(\)/);
+  assert.match(kobling, /skriv: .*SkjoldPasskey\.lagreDomene\(domene\)/);
+  assert.match(kobling, /leggInn: .*SkjoldPasskey\.leggInnDomene\(domene\)/);
+  assert.doesNotMatch(kobling, /SkjoldPasskey\.domene\(|token|tilgang|passord/i);
   // Bare domenet går til det delte lageret.
-  assert.equal(lag.split('delt()').length - 1, 2);
+  assert.equal(kobling.split('delt()').length - 1, 2);
+  assert.doesNotMatch(les('src/innlogging/index.ts'), /SecureStore|SkjoldPasskey/);
   const flyt = les('src/components/FirstRun.tsx');
   assert.match(flyt, /innlogging\.domene\(\)/);
   assert.match(flyt, /innlogging\.settDomene\(server\)/);
+  // Leses før første side tegnes og når appen kommer tilbake, men ikke mens en innlogging pågår.
+  assert.match(flyt, /if \(!klar\) return <View/);
+  assert.match(flyt, /AppState\.addEventListener\('change'/);
+  assert.match(flyt, /if \(pending\.current\) return;\s+const d = await innlogging\.domene\(\)/);
   // «Endre Skjold-domene» finnes bare som F5.
   assert.doesNotMatch(les('app/login.tsx'), /DomeneKnapp|endreDomene/);
 });
@@ -136,6 +146,9 @@ test('utlogging trekker tilgangen tilbake hos Skjold og sletter alltid det lokal
   assert.match(ut, /\.catch\(\(\) => undefined\);[\s\S]*await api\.logout\(\)/);
   // Tilgangen sendes bare når appen er koblet til tjenesteadressen på det samme domenet.
   assert.match(ut, /api\.serverUrl === P\.tjenesteadresse\(vert\)/);
+  // Domenet kan være byttet i en annen app. Derfor brukes adressen tilgangen kom fra, ikke det lagrede domenet.
+  assert.match(ut, /const vert = skjoldDomene\(.*api\.serverUrl/);
+  assert.doesNotMatch(ut, /lesDomene/);
   for (const fil of ['app/_layout.tsx', 'app/(main)/(home,new,library,podcasts,search)/settings.tsx']) assert.doesNotMatch(les(fil), /api\.logout\(/, fil);
 });
 

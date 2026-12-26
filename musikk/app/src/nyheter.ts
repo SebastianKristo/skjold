@@ -22,6 +22,11 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'domene-370', versjon: '0.3.70', illustrasjon: 'adresse', plattformer: ['ios', 'android'],
+    tittel: 'Skriv domenet én gang',
+    tekst: 'Har du skrevet Skjold-domenet i en annen Skjold-app på enheten, kjenner Musikk det og spør ikke igjen. Skriver du det her, kan de andre appene bruke det. Bare domenet deles, aldri innloggingen din.',
+  },
+  {
     id: 'velger-369', versjon: '0.3.69', illustrasjon: 'merke', plattformer: ['ios'],
     tittel: 'Velg spilleliste i ny drakt',
     tekst: 'Arket der du velger spilleliste ser nå ut som sangmenyen. Øverst kan du søke, sortere etter flest sanger eller la appen velge for deg. Når du huker av sanger, står linja med valgene rett over menyen nederst, eller over sangen som spilles.',

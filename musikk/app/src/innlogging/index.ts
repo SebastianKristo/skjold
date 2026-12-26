@@ -4,11 +4,10 @@
 //
 // Skjold-domenet (F5) og Musikk-serveren (V1) er to ulike adresser. Passord og engangskode sendes bare til
 // Musikk-serveren brukeren har valgt. Mot Skjold sender appen aldri passord: der godkjennes den med en kode.
-import Constants from 'expo-constants';
-import * as SecureStore from 'expo-secure-store';
 import { AppState, Linking, Platform } from 'react-native';
 import { ApiError, api, finnMedSkjold, normalizeUrl } from '../api';
 import { velgAdresse } from '../adressevalg';
+import { domenelager } from './domene';
 import {
   Avbrutt, InnloggingFeil, KODE_GJELDER_MS, feilkode, gyldigParing, gyldigTilgang, skjoldDomene, tilstand,
   type Kall, type Tilstand,
@@ -17,32 +16,7 @@ import { PLASSHOLDER as P } from './plassholder';
 
 export * from './kontrakt';
 
-/** Egen nøkkel på Android, der appen ikke kan skrive til det delte lageret (se `lagreDomene`). */
-const EGEN_NOKKEL = 'skjold.musikk.domene';
-/** Delt nøkkelring mellom Skjold-appene på iPhone, iPad og Mac. Bare domenet ligger der. */
-const delt = () => ({ accessGroup: Constants.expoConfig?.extra?.domeneGruppe as string | undefined, keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY });
-
-async function lesDomene(): Promise<string | null> {
-  try {
-    const verdi = Platform.OS === 'web' ? globalThis.localStorage?.getItem(P.deltNokkel)
-      : Platform.OS === 'ios' ? await SecureStore.getItemAsync(P.deltNokkel, delt())
-        : await SecureStore.getItemAsync(EGEN_NOKKEL);
-    return verdi ? skjoldDomene(verdi) : null;
-  } catch {
-    return null;
-  }
-}
-
-async function lagreDomene(domene: string): Promise<void> {
-  try {
-    if (Platform.OS === 'web') globalThis.localStorage?.setItem(P.deltNokkel, domene);
-    else if (Platform.OS === 'ios') await SecureStore.setItemAsync(P.deltNokkel, domene, delt());
-    // Android: det delte lageret eies av den delte innloggingsmodulen, som appen ikke kan skrive til herfra.
-    else await SecureStore.setItemAsync(EGEN_NOKKEL, domene);
-  } catch {
-    throw new InnloggingFeil('lagring-feilet');
-  }
-}
+const lesDomene = () => domenelager.les();
 
 export type Server = { url: string; version?: string };
 
@@ -103,17 +77,20 @@ export const innlogging = {
 
   /**
    * F5: Skjold-domenet som er lagret, eller null. Leser lageret Skjold-appene deler, så domenet skrives én gang
-   * på enheten. Bare domenet deles, aldri tilgang, økter eller passord.
+   * på enheten. Bare domenet deles, aldri tilgang, økter eller passord. Et nytt domene fra en annen app brukes ved
+   * neste innlogging og logger ingen ut. Mens en innlogging pågår, står domenet fast.
    */
   async domene(): Promise<string | null> {
-    domene = await lesDomene();
+    if (venter) return domene;
+    const lest = await lesDomene();
+    if (!venter) domene = lest;
     return domene;
   },
   /** F5: setter Skjold-domenet slik brukeren skrev det. Gir domenet som ble lagret. */
   async settDomene(tekst: string): Promise<string> {
     const vert = skjoldDomene(tekst);
     if (!vert) throw new InnloggingFeil('ugyldig-adresse');
-    await lagreDomene(vert);
+    if (!(await domenelager.skriv(vert))) throw new InnloggingFeil('lagring-feilet');
     domene = vert;
     return vert;
   },
@@ -232,7 +209,8 @@ export const innlogging = {
    */
   async loggUt(): Promise<void> {
     const tilgang = api.token;
-    const vert = domene ?? (await lesDomene());
+    // Domenet tilgangen kom fra. Det lagrede kan være byttet i en annen Skjold-app etter innloggingen.
+    const vert = skjoldDomene(/^https:\/\/([^/:]+)/.exec(api.serverUrl)?.[1] ?? '');
     if (!api.demo && vert && api.serverUrl === P.tjenesteadresse(vert) && new RegExp('^' + P.tilgang + '_[a-f0-9]{64}$').test(tilgang)) {
       const frist = new AbortController();
       const ur = setTimeout(() => frist.abort(), 5000);

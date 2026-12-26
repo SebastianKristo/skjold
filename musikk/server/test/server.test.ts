@@ -75,7 +75,7 @@ const podmeFetch = (async (input: string | URL | Request, init?: RequestInit) =>
     const p = u.pathname.replace('/mobile/api/', '');
     const page = Number(u.searchParams.get('page') ?? 0);
     const ep = { id: 55, podcastId: 7, title: 'Premium-episode', podcastTitle: 'Premium-podden', length: '00:42:10', imageUrl: 'https://img.podme/7.jpg', publishDate: '2026-11-20T06:00:00Z', currentSpotSec: 300, hasCompleted: false, ...podmeState.ep55 };
-    if (p === 'v2/user') return json({ email: 'seb@example.no' });
+    if (p === 'v2/user') return json({ email: 'lytter@example.org' });
     if (p === 'v2/subscriptions') return json([{ id: 1 }]);
     if (p === 'v2/podcasts/mypodcasts') return json(page ? [] : [{ id: 7, title: 'Premium-podden', slug: 'premium', isPremium: true, imageUrl: 'https://img.podme/7.jpg', authorFullName: 'Podme' }]);
     if (p === 'v2/podcasts/search') return json({ podcasts: page ? [] : [{ podcastId: 7, podcastTitle: 'Premium-podden', imageUrl: 'https://img.podme/7.jpg', authorFullName: 'Podme', isPremium: true }] });
@@ -202,11 +202,11 @@ describe('innlogging', () => {
 describe('kilder', () => {
   it('legger til Navidrome, Jellyfin og Plex og pinger dem', async () => {
     const add = (payload: object) => app.inject({ method: 'POST', url: '/api/sources', headers: auth(), payload });
-    const a = await add({ kind: 'navidrome', url: nd.url, username: 'seb', password: 'hemmelig' });
+    const a = await add({ kind: 'navidrome', url: nd.url, username: 'lytter', password: 'hemmelig' });
     expect(a.statusCode).toBe(201);
     expect(a.json().status.ok).toBe(true);
     expect(a.json().source).not.toHaveProperty('password');
-    const b = await add({ kind: 'jellyfin', url: jf.url, username: 'seb', password: 'jelly' });
+    const b = await add({ kind: 'jellyfin', url: jf.url, username: 'lytter', password: 'jelly' });
     expect(b.json().status.ok).toBe(true);
     const c = await add({ kind: 'plex', url: plex.url, token: 'plex-token' });
     expect(c.json().status).toMatchObject({ ok: true });
@@ -215,7 +215,7 @@ describe('kilder', () => {
   });
 
   it('rapporterer feil passord som en advarsel uten å stoppe de andre', async () => {
-    const bad = await app.inject({ method: 'POST', url: '/api/sources', headers: auth(), payload: { kind: 'navidrome', url: nd.url, username: 'seb', password: 'feil', name: 'Feil' } });
+    const bad = await app.inject({ method: 'POST', url: '/api/sources', headers: auth(), payload: { kind: 'navidrome', url: nd.url, username: 'lytter', password: 'feil', name: 'Feil' } });
     expect(bad.json().status.ok).toBe(false);
     const s = await app.inject({ url: '/api/search?q=hemmelighet&remote=false', headers: auth() });
     expect(s.statusCode).toBe(200);
@@ -716,8 +716,8 @@ describe('flere brukere', () => {
   });
 
   it('kan endre eget navn og brukernavn, og innloggingen til en kilde', async () => {
-    const r = await app.inject({ method: 'PATCH', url: '/api/me', headers: auth(), payload: { displayName: 'Sebastian' } });
-    expect(r.json().displayName).toBe('Sebastian');
+    const r = await app.inject({ method: 'PATCH', url: '/api/me', headers: auth(), payload: { displayName: 'Ola' } });
+    expect(r.json().displayName).toBe('Ola');
     const bad = await app.inject({ method: 'PATCH', url: '/api/me', headers: auth(), payload: { username: 'a' } });
     expect(bad.statusCode).toBe(400);
     const src = (await app.inject({ url: '/api/sources', headers: auth() })).json().sources.find((x: { kind: string }) => x.kind === 'navidrome');
@@ -730,12 +730,12 @@ describe('flere brukere', () => {
   it('endret KLANG_PASSWORD i .env gjelder ved neste oppstart', async () => {
     const { ensureAdmin } = await import('../src/app.js');
     const db = new Db(':memory:');
-    const cfg = { port: 0, host: '', dataDir: ':memory:', password: 'første-passord', adminUser: 'seb', ytmusicSearch: false };
+    const cfg = { port: 0, host: '', dataDir: ':memory:', password: 'første-passord', adminUser: 'lytter', ytmusicSearch: false };
     ensureAdmin(db, cfg);
     const { verifyPassword } = await import('../src/auth.js');
-    expect(verifyPassword(db.getUserByName('seb')!.password_hash, 'første-passord')).toBe(true);
+    expect(verifyPassword(db.getUserByName('lytter')!.password_hash, 'første-passord')).toBe(true);
     ensureAdmin(db, { ...cfg, password: 'mitt-eget' });
-    expect(verifyPassword(db.getUserByName('seb')!.password_hash, 'mitt-eget')).toBe(true);
+    expect(verifyPassword(db.getUserByName('lytter')!.password_hash, 'mitt-eget')).toBe(true);
   });
 });
 
@@ -786,14 +786,14 @@ describe('podkaster', () => {
 
 describe('Podme', () => {
   it('avviser feil passord', async () => {
-    const r = await app.inject({ method: 'PUT', url: '/api/podme', headers: auth(), payload: { email: 'seb@example.no', password: 'feil' } });
+    const r = await app.inject({ method: 'PUT', url: '/api/podme', headers: auth(), payload: { email: 'lytter@example.org', password: 'feil' } });
     expect(r.statusCode).toBe(424);
     expect(r.json().error).toMatch(/avviste/);
   });
 
   it('logger inn, viser podkastene og premium-episodene, og spiller via serveren', async () => {
-    const r = await app.inject({ method: 'PUT', url: '/api/podme', headers: auth(), payload: { email: 'seb@example.no', password: 'podmepass' } });
-    expect(r.json()).toMatchObject({ ok: true, username: 'seb@example.no', subscriptions: 1 });
+    const r = await app.inject({ method: 'PUT', url: '/api/podme', headers: auth(), payload: { email: 'lytter@example.org', password: 'podmepass' } });
+    expect(r.json()).toMatchObject({ ok: true, username: 'lytter@example.org', subscriptions: 1 });
 
     const mine = (await app.inject({ url: '/api/podcasts', headers: auth() })).json();
     expect(mine.shows[0]).toMatchObject({ feedUrl: 'podme:7', title: 'Premium-podden', provider: 'podme' });
@@ -863,7 +863,7 @@ describe('Podme', () => {
     const user = (await app.inject({ method: 'POST', url: '/api/users', headers: auth(), payload: login })).json().user;
     const session = (await app.inject({ method: 'POST', url: '/api/auth/login', payload: login })).json();
     const headers = { authorization: `Bearer ${session.token}` };
-    const email = 'seb@example.no';
+    const email = 'lytter@example.org';
     const connect = (email: string) => app.inject({ method: 'PUT', url: '/api/podme', headers: auth(), payload: { email, password: 'podmepass' } });
     await connect(email);
     const access = (enabled: boolean, h = auth()) => app.inject({ method: 'PUT', url: '/api/podme/access/' + user.id, headers: h, payload: { enabled, email } });
