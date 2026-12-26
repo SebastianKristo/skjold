@@ -9,6 +9,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -16,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import no.kristo.skjold.butikk.kjerne.Installert
 import no.kristo.skjold.butikk.kjerne.Katalog
+import no.kristo.skjold.butikk.kjerne.Katalogkilde
 import no.kristo.skjold.butikk.kjerne.Status
 import java.io.File
 import java.net.HttpURLConnection
@@ -23,7 +25,7 @@ import java.net.URL
 import java.security.MessageDigest
 
 /**
- * Katalogen (fra «butikk-latest» på GitHub, med en kopi på telefonen så lista vises uten nett) og hva som er
+ * Katalogen (fra GitHub, se [Katalogkilde], med en kopi på telefonen så lista vises uten nett) og hva som er
  * installert (PackageManager, med versjonskode og signeringssertifikat).
  */
 class Butikk(private val ctx: Context) {
@@ -88,11 +90,13 @@ class Butikk(private val ctx: Context) {
         if (System.currentTimeMillis() - _tilstand.value.sistSjekket > 10 * 60_000L || _tilstand.value.katalog == null) hent()
     }
 
-    /** Last ned katalog.json og lagre en kopi. Brukes også av bakgrunnssjekken. */
+    /** Last ned katalog.json (hovedadressen, ellers reserven) og lagre en kopi. Brukes også av bakgrunnssjekken. */
     suspend fun hentKatalog(): Katalog = withContext(Dispatchers.IO) {
-        val c = Nett.aapne(Katalog.ADRESSE)
-        val tekst = try { c.inputStream.readBytes().toString(Charsets.UTF_8) } finally { c.disconnect() }
-        val katalog = Katalog.les(tekst) ?: throw IllegalStateException("Katalogen ser feil ut. Prøv igjen senere.")
+        val (katalog, tekst) = Katalogkilde.hent { adresse ->
+            ensureActive()
+            val c = Nett.aapne(adresse)
+            try { c.inputStream.readBytes().toString(Charsets.UTF_8) } finally { c.disconnect() }
+        }
         kopi.writeText(tekst)
         lager.edit().putLong("sistSjekket", System.currentTimeMillis()).apply()
         katalog

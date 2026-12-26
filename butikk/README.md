@@ -10,7 +10,8 @@ derfra. Torget oppdaterer også seg selv. Vår egen kode (MIT).
 | Appnavn | Skjold Torget |
 | Pakke | `no.kristo.skjold.butikk` |
 | Last ned | [SkjoldButikk.apk](https://github.com/SebastianKristo/skjold/releases/download/butikk-latest/SkjoldButikk.apk) (se [docs/android.md](../docs/android.md) for hvordan du installerer en APK) |
-| Katalogen | [katalog.json](https://github.com/SebastianKristo/skjold/releases/download/butikk-latest/katalog.json) i samme utgivelse |
+| Katalogen | [katalog.json](https://github.com/SebastianKristo/skjold-os-apper/releases/download/torget/katalog.json) i `skjold-os-apper` |
+| Reserve | [katalog.json](https://github.com/SebastianKristo/skjold/releases/download/butikk-latest/katalog.json) i `skjold`, når hovedadressen svikter |
 
 Mappen, pakkenavnet og utgivelsen heter `butikk`; navnet brukerne ser er **Skjold Torget**.
 
@@ -29,6 +30,15 @@ Mappen, pakkenavnet og utgivelsen heter `butikk`; navnet brukerne ser er **Skjol
   Uten automatikk sjekker Torget én gang i døgnet og varsler om nye versjoner.
 - Tilpasser seg skjermen: én kolonne på telefonen, to eller tre på nettbrett og utbrettede sammenleggbare.
 - TV-appene (Skjold Media for TV) vises bare på Android TV.
+
+## Hvor katalogen og appene ligger
+
+Torget henter katalogen fra `skjold-os-apper`. Gir den nettfeil, feil status eller innhold som ikke er en katalog med
+minst én app, henter Torget den fra `butikk-latest` i `skjold`. Feilen vises bare når begge svikter. Valget ligger i
+`android/kjerne/.../Katalogkilde.kt`.
+
+APK-ene kan ligge i begge repoene og kontrolleres likt. Tidligere bygg (`torget-arkiv-ÅÅÅÅ-MM`) og skjermbildene ligger
+i `skjold`. Katalogskriptet i `katalog/` lager reserven.
 
 ## Appsider og tidligere bygg
 
