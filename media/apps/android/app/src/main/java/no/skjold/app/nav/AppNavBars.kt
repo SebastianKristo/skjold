@@ -1,5 +1,6 @@
 package no.skjold.app.nav
 
+import no.skjold.app.ui.Motion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -145,10 +146,10 @@ fun FloatingNavBar(
                         val selectedTab = active && tab.route == selected
                         val showText = layout != null || (active && (activeLabelFits || collapsed))
                         val tint by animateColorAsState(
-                            if (selectedTab) accent else scheme.onSurfaceVariant, label = "fanetekst",
+                            if (selectedTab) accent else scheme.onSurfaceVariant, Motion.tab(), label = "fanetekst",
                         )
                         val fill by animateColorAsState(
-                            if (selectedTab) accent.copy(alpha = 0.15f) else Color.Transparent, label = "fane",
+                            if (selectedTab) accent.copy(alpha = 0.15f) else Color.Transparent, Motion.tab(), label = "fane",
                         )
                         Row(
                             Modifier.height(if (bottom) TabButtonSize else 40.dp)

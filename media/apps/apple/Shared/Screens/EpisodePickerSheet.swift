@@ -68,7 +68,7 @@ struct EpisodePickerSheet: View {
                             .overlay { if on { Capsule().strokeBorder(Color.white.opacity(0.45), lineWidth: 1) } }
                             .contentShape(Capsule())
                     }
-                    .skjoldPlainButton()
+                    .skjoldPlainButton(hover: .capsule)
                 }
             }
             .padding(.horizontal, 20)
@@ -147,7 +147,7 @@ struct EpisodePickerSheet: View {
                 .background(Capsule().fill(Color.white.opacity(phone ? 0.1 : 0.12)))
                 .contentShape(Capsule())
         }
-        .skjoldPlainButton()
+        .skjoldPlainButton(hover: .capsule)
     }
 
     // MARK: Data

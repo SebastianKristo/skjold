@@ -176,6 +176,10 @@
   --dur-2: 220ms; /* middels: menyer, popover, faner */
   --dur-3: 340ms; /* lang: ark, dialoger, sideskift */
   --dur-4: 480ms; /* bilder som tones inn, store flater */
+  --dur-press: 100ms; /* ned ved trykk */
+  --dur-release: 160ms; /* slipp, og hover som går ut */
+  --dur-icon: 180ms; /* ikon som bytter tilstand (favoritt, sett) */
+  --dur-page: 280ms; /* sideskift */
   --dur-1-out: 90ms;
   --dur-2-out: 150ms;
   --dur-3-out: 240ms;

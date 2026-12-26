@@ -493,7 +493,7 @@ a.popover__row:hover,
   color: rgba(255, 255, 255, 0.82);
   white-space: nowrap;
   text-align: left;
-  transition: background var(--dur-1), color var(--dur-1);
+  transition: background var(--dur-1), color var(--dur-1), transform var(--dur-1) var(--ease-standard);
 }
 .sidebar__link:hover {
   background: var(--fill);

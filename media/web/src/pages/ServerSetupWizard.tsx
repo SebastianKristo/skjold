@@ -68,7 +68,7 @@ export function ServerSetupWizard() {
   const goTo = (id: StepId) => {
     setVisited((v) => new Set(v).add(step));
     setStep(id);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
   const next = () => goTo(STEPS[Math.min(index + 1, STEPS.length - 1)].id);
   const back = () => index > 1 && setStep(STEPS[index - 1].id);

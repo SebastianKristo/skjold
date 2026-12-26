@@ -91,7 +91,7 @@
 /* liten «pop» når favoritt / sett slås på */
 @keyframes m-pop {
   from {
-    transform: scale(0.72);
+    transform: scale(0.86);
   }
 }
 /* skimmer over bilder som lastes */
@@ -109,7 +109,7 @@
    Klassen settes av AppShell bare ved nytt sidenavn, og fjernes når animasjonen er ferdig
    (en transform på forelderen ville ellers flyttet position: fixed-elementer). */
 .route-view.is-entering {
-  animation: m-rise-in var(--dur-3) var(--ease-out) both;
+  animation: m-rise-in var(--dur-page) var(--ease-out) both;
 }
 /* Detaljsiden har en fast bakgrunn (position: fixed) – der toner vi bare, og innholdet reiser seg selv. */
 .route-view.is-entering:has(> .detail) {
@@ -162,7 +162,7 @@
 }
 /* favoritt / sett: en liten pop når de slås på eller av (klassen settes av usePop) */
 .is-popping > svg {
-  animation: m-pop var(--dur-3) var(--ease-out);
+  animation: m-pop var(--dur-icon) var(--ease-out);
 }
 
 /* ───────────────────────────── Nytt kort i en rad
@@ -234,7 +234,8 @@
 
 /* Bibliotekrutenett: hele siden med kort reiser seg samlet (også når neste side lastes inn nederst). */
 .poster-grid > * {
-  animation: m-rise-in var(--dur-3) var(--ease-out) both;
+  /* backwards: etter inngangen står kortet uten animasjon på seg, så tusenvis av kort ikke holder på hver sin */
+  animation: m-rise-in var(--dur-3) var(--ease-out) backwards;
 }
 
 /* ───────────────────────────── Innstillinger
@@ -296,4 +297,24 @@
   .sidebar__link {
     transform: none !important;
   }
+}
+
+/* ───────────────────────────── Trykk og slipp
+   Ned på --dur-press, opp på --dur-release. Hover kommer raskt inn og går roligere ut (transitions.dev,
+   «button press and hover»). Bare varigheten settes her; hva som endres, står ved hver knapp. */
+:is(.btn, .icon-btn, .dbtn, .phead__icon, .shelf__arrow, .pbtn, .sidebar__link, .skip-pill, .nyh__knapp, .sdrop__play, .pin__key) {
+  transition-duration: var(--dur-release);
+}
+@media (hover: hover) {
+  :is(.btn, .icon-btn, .dbtn, .phead__icon, .shelf__arrow, .pbtn, .sidebar__link, .skip-pill, .nyh__knapp, .sdrop__play, .pin__key):hover {
+    transition-duration: var(--dur-1);
+  }
+}
+:is(.btn, .icon-btn, .dbtn, .phead__icon, .shelf__arrow, .pbtn, .sidebar__link, .skip-pill, .nyh__knapp, .sdrop__play, .pin__key):active {
+  transition-duration: var(--dur-press);
+}
+/* Plakatkort: hover-løftet lå etter trykket i browse.css og vant, så kortet ga ingen respons på trykk med mus. */
+.card .card__art:active {
+  transform: scale(var(--press-lg));
+  transition-duration: var(--dur-press);
 }

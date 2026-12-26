@@ -174,12 +174,16 @@ struct StaggeredForEach<Data: RandomAccessCollection, Content: View>: View where
 
 /// Diskret trykkrespons for egne knapper (skala 0,97). På Apple TV løfter den fokuserte knappen seg og får en lys kant.
 struct PressScaleStyle: ButtonStyle {
+    /// Formen hover-markeringen på iPad skal følge (rund knapp: `.circle`, kapsel: `.capsule`).
+    var hover: SkjoldHoverShape? = nil
+
     func makeBody(configuration: Configuration) -> some View {
-        PressScaleBody(configuration: configuration)
+        PressScaleBody(configuration: configuration, hover: hover)
     }
 
     private struct PressScaleBody: View {
         let configuration: ButtonStyleConfiguration
+        let hover: SkjoldHoverShape?
         @Environment(\.isFocused) private var isFocused
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -200,7 +204,7 @@ struct PressScaleStyle: ButtonStyle {
                 .opacity(configuration.isPressed ? 0.9 : 1)
                 .animation(Motion.pressAnimation(configuration.isPressed), value: configuration.isPressed)
                 .skjoldTrykkHaptikk(configuration.isPressed)
-                .skjoldHover(.highlight)
+                .skjoldHover(.highlight, form: hover)
             #endif
         }
     }
@@ -234,12 +238,15 @@ struct CardPressStyle: ButtonStyle {
 /// Store flater (over 220 pt høye, f.eks. et usynlig lag over hele spilleren) dempes bare. Ser ellers ut som `.plain`.
 /// Brukes via `skjoldPlainButton()`, som gir `.plain` på Mac og Apple TV (der har knappene systemets egen respons).
 struct TrykkPlainStyle: ButtonStyle {
+    var hover: SkjoldHoverShape? = nil
+
     func makeBody(configuration: Configuration) -> some View {
-        TrykkPlainBody(configuration: configuration)
+        TrykkPlainBody(configuration: configuration, hover: hover)
     }
 
     private struct TrykkPlainBody: View {
         let configuration: ButtonStyleConfiguration
+        let hover: SkjoldHoverShape?
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @Environment(\.isEnabled) private var isEnabled
         @State private var hoyde: CGFloat = 0
@@ -254,7 +261,7 @@ struct TrykkPlainStyle: ButtonStyle {
                 .animation(Motion.pressAnimation(configuration.isPressed), value: configuration.isPressed)
                 .skjoldTrykkHaptikk(trykket)
                 // Store flater (f.eks. laget over hele spilleren) lyser ikke opp
-                .skjoldHover(liten ? .highlight : .none)
+                .skjoldHover(liten ? .highlight : .none, form: hover)
         }
     }
 }
@@ -263,8 +270,10 @@ struct TrykkPlainStyle: ButtonStyle {
 #if os(iOS)
 /// `.plain` med et lett dunk når knappen trykkes ned.
 struct KunHaptikkStyle: ButtonStyle {
+    var hover: SkjoldHoverShape? = nil
+
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.skjoldTrykkHaptikk(configuration.isPressed).skjoldHover(.highlight)
+        configuration.label.skjoldTrykkHaptikk(configuration.isPressed).skjoldHover(.highlight, form: hover)
     }
 }
 #endif
@@ -283,9 +292,31 @@ enum SkjoldHoverKind {
     case none
 }
 
+/// Formen hover-markeringen skal følge. Uten form bruker systemet knappens rektangel, og da får en rund
+/// glassknapp en firkantet markering rundt seg.
+enum SkjoldHoverShape {
+    case circle
+    case capsule
+    case rounded(CGFloat)
+}
+
 #if os(iOS)
+private extension View {
+    /// Gir systemets hover-effekt knappens egentlige form. Trykkflaten (`contentShape` uten type) endres ikke.
+    @ViewBuilder
+    func skjoldHoverForm(_ form: SkjoldHoverShape?) -> some View {
+        switch form {
+        case .some(.circle): contentShape(.hoverEffect, Circle())
+        case .some(.capsule): contentShape(.hoverEffect, Capsule())
+        case .some(.rounded(let radius)): contentShape(.hoverEffect, RoundedRectangle(cornerRadius: radius, style: .continuous))
+        case .none: self
+        }
+    }
+}
+
 private struct SkjoldHoverModifier: ViewModifier {
     let kind: SkjoldHoverKind
+    var form: SkjoldHoverShape? = nil
     @State private var hovering = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -306,6 +337,7 @@ private struct SkjoldHoverModifier: ViewModifier {
                 .brightness(hovering ? 0.08 : 0)
                 .animation(.easeOut(duration: Motion.short), value: hovering)
                 .onHover { hovering = $0 }
+                .skjoldHoverForm(form)
                 .hoverEffect(.highlight)
         }
     }
@@ -315,9 +347,9 @@ private struct SkjoldHoverModifier: ViewModifier {
 extension View {
     /// Hover på iPad (musepeker, styreflate og Apple Pencil). Ingenting på Mac og Apple TV.
     @ViewBuilder
-    func skjoldHover(_ kind: SkjoldHoverKind) -> some View {
+    func skjoldHover(_ kind: SkjoldHoverKind, form: SkjoldHoverShape? = nil) -> some View {
         #if os(iOS)
-        modifier(SkjoldHoverModifier(kind: kind))
+        modifier(SkjoldHoverModifier(kind: kind, form: form))
         #else
         self
         #endif
@@ -387,9 +419,9 @@ extension View {
 
     /// Som `.plain`, men med et lett dunk på iPhone og iPad. For glassknapper som har systemets egen trykkeffekt.
     @ViewBuilder
-    func skjoldPlainHaptikkButton() -> some View {
+    func skjoldPlainHaptikkButton(hover: SkjoldHoverShape? = nil) -> some View {
         #if os(iOS)
-        self.buttonStyle(KunHaptikkStyle())
+        self.buttonStyle(KunHaptikkStyle(hover: hover))
         #else
         self.buttonStyle(.plain)
         #endif
@@ -397,9 +429,9 @@ extension View {
 
     /// Trykkrespons for knapper som ellers ville vært `.plain` (se `TrykkPlainStyle`).
     @ViewBuilder
-    func skjoldPlainButton() -> some View {
+    func skjoldPlainButton(hover: SkjoldHoverShape? = nil) -> some View {
         #if os(iOS)
-        self.buttonStyle(TrykkPlainStyle())
+        self.buttonStyle(TrykkPlainStyle(hover: hover))
         #else
         self.buttonStyle(.plain)
         #endif

@@ -430,7 +430,7 @@ struct PhoneDetailCircleButton: View {
                 .contentShape(Circle())
                 .skjoldGlass(.clear, in: Circle(), tint: Self.glassTint, interactive: true)
         }
-        .skjoldPlainButton()
+        .skjoldPlainButton(hover: .circle)
         .accessibilityLabel(label)
     }
 }

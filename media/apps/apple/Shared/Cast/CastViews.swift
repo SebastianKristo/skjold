@@ -124,7 +124,7 @@ private struct CastMiniPlayer: View {
                     .frame(width: 40, height: 40)
                     .contentShape(Circle())
             }
-            .skjoldPlainButton()
+            .skjoldPlainButton(hover: .circle)
             .accessibilityLabel(cast.isPaused ? "Spill av" : "Pause")
         }
         .padding(.leading, 8)
@@ -185,7 +185,7 @@ private struct CastResumeBanner: View {
                     .frame(width: 28, height: 28)
                     .contentShape(Circle())
             }
-            .skjoldPlainButton()
+            .skjoldPlainButton(hover: .circle)
             .accessibilityLabel("Lukk")
         }
         .padding(.horizontal, 14)

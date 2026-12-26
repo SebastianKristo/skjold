@@ -215,7 +215,24 @@ p {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    /* Uten denne går uendelige animasjoner (puls, skimmer, pust) i løkke på 0,01 ms. */
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+  /* Det som viser at noe pågår, må fortsatt bevege seg: lasteringene går rolig rundt. */
+  .spinner,
+  .onb-spinner,
+  .skjold-knapp__spinner {
+    animation-duration: 1.6s !important;
+    animation-iteration-count: infinite !important;
+  }
+  /* De rolige erstatningene som er skrevet for redusert bevegelse (layout.css, party.css), får tiden sin tilbake. */
+  .pring--spin {
+    animation-duration: 2.4s !important;
+    animation-iteration-count: infinite !important;
+  }
+  .preact-layer__item {
+    animation-duration: 3.4s !important;
   }
 }

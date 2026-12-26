@@ -319,7 +319,7 @@ fun ThumbCard(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .pressScale(interaction)
+                .pressScale(interaction, Motion.PRESS_LARGE)
                 .clip(shape)
                 .combinedClickable(
                     interactionSource = interaction,

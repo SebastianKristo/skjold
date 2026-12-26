@@ -637,7 +637,7 @@ struct ErrorStateView: View {
                         .background(Capsule().fill(Color(white: 0.94)))
                         .contentShape(Capsule())
                 }
-                .buttonStyle(PressScaleStyle())
+                .buttonStyle(PressScaleStyle(hover: .capsule))
                 .padding(.top, 28 * scale)
 
                 if kind == .starting, let countdown {

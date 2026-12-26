@@ -324,7 +324,7 @@ struct OnboardingPrimaryButton: View {
             .background(Capsule().fill(Color.white))
             .contentShape(Capsule())
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(PressScaleStyle(hover: .capsule))
         .disabled(isLoading)
     }
 }
@@ -359,7 +359,7 @@ struct OnboardingSecondaryButton: View {
             .overlay { Capsule().stroke(OnboardingPalette.fieldStroke, lineWidth: 1) }
             .contentShape(Capsule())
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(PressScaleStyle(hover: .capsule))
         .disabled(isLoading)
     }
 }
@@ -503,7 +503,7 @@ struct OnboardingBackButton: View {
                 .skjoldGlass(in: Circle(), tint: Color(red: 0.30, green: 0.30, blue: 0.55).opacity(0.35), interactive: true)
                 .contentShape(Circle())
         }
-        .skjoldPlainButton()
+        .skjoldPlainButton(hover: .circle)
         .accessibilityLabel("Tilbake")
     }
 }
@@ -538,7 +538,7 @@ struct CapsuleSegmented<Value: Hashable>: View {
                         }
                         .contentShape(Capsule())
                 }
-                .skjoldPlainButton()
+                .skjoldPlainButton(hover: .capsule)
                 .accessibilityAddTraits(selection == value ? .isSelected : [])
             }
         }

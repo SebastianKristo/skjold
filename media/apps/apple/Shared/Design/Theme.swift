@@ -345,7 +345,7 @@ struct GlassIconButton: View {
                 .contentShape(Circle())
                 .skjoldGlass(kind, in: Circle(), tint: tint, interactive: true)
         }
-        .skjoldPlainHaptikkButton()
+        .skjoldPlainHaptikkButton(hover: .circle)
         .accessibilityLabel(label)
         .help(label)
     }

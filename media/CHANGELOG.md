@@ -4,6 +4,11 @@ Merkbare endringer i Skjold Media: serveren, web, iPhone, iPad, Mac, Apple TV og
 endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje her. De store nyhetene vises også i
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
+## 26.12.2026
+- Web: «tilbake» lander der du var på siden, ikke øverst. Plakater gir respons på trykk med mus, knapper går raskere ned og roligere opp, sidebytte tar 280 ms, og «reduser bevegelse» stopper pulsering uten å stoppe lasteringene.
+- iPad: hover-markeringen følger knappens form. Runde knapper får rund markering og kapsler kapselform, i spilleren og resten av appen.
+- Android (mobil, nettbrett og Fold): spill/pause, favoritt, sett og vurdering bytter ikon med en kort overgang, knappene i spilleren og minispilleren gir trykkrespons, og fanemarkeringen flytter seg på fast tid.
+
 ## 25.12.2026
 - Android (mobil, nettbrett og Fold): roligere og raskere bevegelser. Sider bytter på 250 ms med en kort glidning, uten rykket i starten, og knapper, faner og kort følger samme rytme.
 - Android (mobil, nettbrett og Fold): Filmer og Serier viser radene med en gang når du bytter fane, uten lastesirkelen. Innholdet oppdateres i bakgrunnen.

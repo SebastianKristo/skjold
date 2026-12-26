@@ -218,7 +218,7 @@ struct ConnectView: View {
                         .padding(.vertical, 9)
                         .skjoldGlass(.clear, in: Capsule(), interactive: true)
                     }
-                    .skjoldPlainButton()
+                    .skjoldPlainButton(hover: .capsule)
                     .disabled(server.url == nil || isConnecting)
                     .accessibilityHint("Koble til serveren funnet på nettverket")
                 }

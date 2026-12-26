@@ -103,7 +103,7 @@ private struct NextEpisodePlayButton: View {
                 .clipShape(Capsule())
                 .contentShape(Capsule())
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(PressScaleStyle(hover: .capsule))
     }
 }
 
@@ -137,7 +137,7 @@ private struct NextEpisodeCloseButton: View {
                 .skjoldGlass(.clear, in: Capsule(), tint: Color.white.opacity(0.08), interactive: true)
                 .contentShape(Capsule())
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(PressScaleStyle(hover: .capsule))
     }
 }
 #endif

@@ -425,7 +425,7 @@ private struct PersonLinkRow: View {
                                 .frame(width: metrics.circle, height: metrics.circle)
                                 .skjoldGlass(.clear, in: Circle(), tint: PersonColor.button, interactive: true)
                         }
-                        .skjoldPlainButton()
+                        .skjoldPlainButton(hover: .circle)
                         .accessibilityLabel(Self.label(link.kind))
                     }
                 }
@@ -643,7 +643,7 @@ private struct FilmographyView: View {
                                 }
                                 .contentShape(Capsule())
                         }
-                        .skjoldPlainButton()
+                        .skjoldPlainButton(hover: .capsule)
                         .accessibilityAddTraits(isOn ? .isSelected : [])
                     }
                 }

@@ -3,6 +3,7 @@
 // ≥1100 px: full sidebar (hamburger → icon rail) · 861–1099: icon rail (hamburger → overlay) · ≤860: drawer.
 // The «minimer» button hides the sidebar entirely (compact layout).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useScrollMemory } from '../utils/scrollMemory';
 import { Link, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { api } from '../api/endpoints';
 import type { Library, PlaybackSession, Task } from '../api/types';
@@ -56,8 +57,8 @@ function Shell() {
   // In /settings the settings sidebar replaces the main one (like Plex); the hamburger opens it as a drawer.
   const inSettings = loc.pathname.startsWith('/settings');
 
+  useScrollMemory(loc, useNavigationType(), inSettings);
   useEffect(() => {
-    window.scrollTo(0, 0);
     setDrawer(false);
   }, [loc.pathname]);
 

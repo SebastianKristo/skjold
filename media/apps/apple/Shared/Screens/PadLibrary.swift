@@ -426,7 +426,7 @@ private struct PadLibraryTabs: View {
                             }
                             .contentShape(Capsule())
                     }
-                    .skjoldPlainButton()
+                    .skjoldPlainButton(hover: .capsule)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
@@ -724,7 +724,7 @@ private struct PadLibraryBrowse: View {
                             .frame(width: PadLibraryMetrics.pillHeight, height: PadLibraryMetrics.pillHeight)
                             .skjoldGlass(.clear, in: Circle(), tint: Color.white.opacity(0.10), interactive: true)
                     }
-                    .skjoldPlainButton()
+                    .skjoldPlainButton(hover: .circle)
                     .accessibilityLabel("Flere valg")
                 }
             }

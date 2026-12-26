@@ -324,7 +324,7 @@ struct LiveGuideGrid: View {
                                 .background(Capsule().fill(day == index ? Color.white : Color.white.opacity(0.08)))
                                 .contentShape(Capsule())
                         }
-                        .skjoldPlainButton()
+                        .skjoldPlainButton(hover: .capsule)
                         .accessibilityLabel(LiveTime.long(date))
                         .accessibilityAddTraits(day == index ? .isSelected : [])
                     }
@@ -341,7 +341,7 @@ struct LiveGuideGrid: View {
                     .frame(height: 34)
                     .skjoldGlass(in: Capsule(), interactive: true)
             }
-            .skjoldPlainButton()
+            .skjoldPlainButton(hover: .capsule)
             .foregroundStyle(.white)
             .padding(.trailing, PhoneMetrics.gutter)
         }

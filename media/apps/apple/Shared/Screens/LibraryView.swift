@@ -230,7 +230,7 @@ struct LibraryView: View {
             .contentShape(Capsule())
             .skjoldGlass(in: Capsule(), interactive: true)
         }
-        .skjoldPlainButton()
+        .skjoldPlainButton(hover: .capsule)
         .accessibilityLabel("Sorter: \(sort.label)")
         .onChange(of: sort) { _, newValue in
             ascending = newValue.defaultAscending

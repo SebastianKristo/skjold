@@ -284,7 +284,7 @@ struct SeasonPickerSheet: View {
                         .background(Capsule().fill(Color.white.opacity(0.12)))
                         .contentShape(Capsule())
                 }
-                .skjoldPlainButton()
+                .skjoldPlainButton(hover: .capsule)
                 .padding(.horizontal, 24)
                 .padding(.vertical, 18)
             }
