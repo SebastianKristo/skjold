@@ -1,15 +1,16 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { Pressable } from '../../../../src/components/Trykk';
 import { useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../../../src/api';
 import { download, youtubeTrack } from '../../../../src/downloads';
 import { saveAsPlaylist } from '../../../../src/saveAsPlaylist';
 import { useQuery } from '../../../../src/hooks';
-import { player } from '../../../../src/player';
+import { player, usePlayerValue } from '../../../../src/player';
+import { valgBunn } from '../../../../src/valgbunn';
 import { toast } from '../../../../src/toast';
 import { Screen } from '../../../../src/components/Screen';
 import { DiscSongRow } from '../../../../src/components/Download';
@@ -32,6 +33,7 @@ export default function YouTubePlaylistScreen() {
   const q = useQuery(() => api.ytPlaylist(id), [id]);
   const insets = useSafeAreaInsets();
   const shellBottom = useBottomInset();
+  const harSpor = usePlayerValue((x) => x.queue.length > 0);
   // Velg bare noen av sangene (hold inne på en sang) og last ned dem.
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const selecting = picked.size > 0;
@@ -108,7 +110,7 @@ export default function YouTubePlaylistScreen() {
       </View>
     </Screen>
     {selecting ? (
-      <View pointerEvents="box-none" style={[s.selectWrap, { bottom: NATIVE_TABS ? insets.bottom + 114 : shellBottom + 12 }]}>
+      <View pointerEvents="box-none" style={[s.selectWrap, { bottom: NATIVE_TABS ? valgBunn({ innerst: insets.bottom, vindu: initialWindowMetrics?.insets.bottom ?? 34, harSpor, pad: Platform.OS === 'ios' && Platform.isPad }) : shellBottom + 12 }]}>
         <Glass radius={24} tint="rgba(26,26,26,0.92)" style={s.selectBar}>
           <Pressable onPress={() => setPicked(new Set())} hitSlop={8} style={s.selectX} accessibilityRole="button" accessibilityLabel="Avbryt valg">
             <Icon name="close" size={17} />

@@ -8,13 +8,14 @@ import { select, tap } from '../haptics';
 import { shareItem } from '../share';
 import { openAddToPlaylist } from '../addToPlaylist';
 import { NATIVE_TABS } from '../nav';
+import { valgBunn } from '../valgbunn';
 import { useBottomInset, useMainWidth } from './Shell';
 import { flytendeBredde, fanefarger } from './FlytendeFaner';
 import { BackHandler, Platform } from 'react-native';
 const HOVER_SELECT = Platform.OS === 'web';
 import { Share, StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api';
 import { Image } from 'expo-image';
 import { formatDuration } from '../hooks';
@@ -165,6 +166,7 @@ export function TrackListScreen({
   const tonInn = Date.now() - kom.current < 800;
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const shellBottom = useBottomInset();
+  const harSpor = usePlayerValue((x) => x.queue.length > 0);
   // Siste avkrysning fjernet: ut av valgmodus (linja nederst forsvinner også).
   const togglePick = (i: number) => (select(), setPicked((p) => { const n = new Set(p); if (n.has(i)) n.delete(i); else n.add(i); if (!n.size) setSelecting(false); return n; }));
   const allPicked = Boolean(tracks?.length) && picked.size === tracks!.length;
@@ -249,7 +251,7 @@ export function TrackListScreen({
       </View>
     </View>
   ) : picked.size ? (
-    <View pointerEvents="box-none" style={[s.selectWrap, { bottom: NATIVE_TABS ? insets.bottom + 114 : shellBottom + 12 }]}>
+    <View pointerEvents="box-none" style={[s.selectWrap, { bottom: NATIVE_TABS ? valgBunn({ innerst: insets.bottom, vindu: initialWindowMetrics?.insets.bottom ?? 34, harSpor, pad: Platform.OS === 'ios' && Platform.isPad }) : shellBottom + 12 }]}>
       <Glass radius={24} tint="rgba(26,26,26,0.92)" style={s.selectBar}>
         <Pressable onPress={stopSelecting} hitSlop={8} style={s.selectX} accessibilityRole="button" accessibilityLabel="Avbryt valg">
           <Icon name="close" size={17} />
@@ -307,7 +309,7 @@ export function TrackListScreen({
       keyExtractor: (t, i) => `${t.id}-${i}`,
       renderItem: ({ item, index }) => renderTrack(item, index),
       ListFooterComponent: <>{summary}{footer}</>,
-    } : undefined} extraBottom={androidValg ? valgHoyde + 8 : 0}>
+    } : undefined} extraBottom={androidValg ? valgHoyde + 8 : picked.size && NATIVE_TABS ? 66 : 0}>
       <Backdrop coverId={coverId ?? covers[0]} seed={seed} height={insets.top + coverSize + 260} />
       <View style={{ paddingTop: insets.top + (back ? 64 : 4) }}>
         {/* Skjelett i formen til sanglista mens den lastes; radene toner inn når de kommer. */}
