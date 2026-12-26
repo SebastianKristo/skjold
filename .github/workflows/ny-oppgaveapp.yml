@@ -26,7 +26,7 @@ jobs:
           xcrun simctl list devices available | grep iPhone
           xcodebuild build-for-testing -project Snart.xcodeproj -scheme Snart -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath bygg -IDEBuildingContinueBuildingAfterErrors=YES > bygg.txt 2>&1 || { grep -E 'error:|swift.*warning:|\*\* ' bygg.txt | sort -u | head -150; exit 1; }
           grep -E 'swift.*warning:' bygg.txt | sort -u | head -40 || true
-      - name: Test
+      - name: Simulator
         run: |
           # Simulatoren startes ferdig først. Engelsk autoretting og tastaturveiledning ville endret de norske ordene testene skriver.
           t="iPhone 17 Pro"
@@ -36,11 +36,27 @@ jobs:
             for v in KeyboardAutocorrection KeyboardPrediction KeyboardShowPredictionBar; do xcrun simctl spawn "$t" defaults write $d $v -bool NO; done
             xcrun simctl spawn "$t" defaults write $d DidShowContinuousPathIntroduction -bool YES
           done
+      - name: Enhetstester
+        run: |
+          # En test som krasjer, starter appen på nytt og gir ingen vanlig feillinje. Derfor telles også tester som aldri ble ferdige.
           kode=0
-          xcodebuild test-without-building -project Snart.xcodeproj -scheme Snart -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath bygg -parallel-testing-enabled NO > test.txt 2>&1 || kode=$?
-          grep -E "error:|TILGJENGELIGHET|✘|Test run with|^Test Case.*(passed|failed)|Executed" test.txt | grep -v "CoreData" > utvalg.txt || true
+          xcodebuild test-without-building -project Snart.xcodeproj -scheme Snart -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath bygg -parallel-testing-enabled NO -only-testing:SnartTester > enhet.txt 2>&1 || kode=$?
+          grep -E "error:|✘|Test run with|Fatal|[Cc]rash|Restarting|Terminating|\*\* TEST" enhet.txt | grep -v "CoreData" | head -c 30000 || true
+          grep -oE '◇ Test .* started' enhet.txt | sed 's/◇ Test //;s/ started$//' | sort > startet.txt || true
+          grep -oE '[✔✘] Test .* (passed|failed|with)' enhet.txt | sed -E 's/^. Test //;s/ (passed|failed|with)$//;s/ with [0-9]+ test cases?$//' | sort > ferdig.txt || true
+          echo "STARTET, MEN IKKE FERDIG:"; comm -23 startet.txt ferdig.txt | grep -v '^run' | head -20
+          if [ $kode != 0 ]; then
+            grep -n -B25 -A12 -E "Fatal|Restarting|crash" enhet.txt | cut -c1-400 | head -150 || true
+            for f in $(ls -t ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -2); do echo "KRASJ $f"; python3 Verktoy/krasj.py "$f" || true; done
+          fi
+          echo "BESTÅTT enhetstester: $(grep -c '✔ Test [^r]' enhet.txt || true) av $(cat Tester/*.swift | grep -c '@Test')"
+          exit $kode
+      - name: UI-tester
+        run: |
+          kode=0
+          xcodebuild test-without-building -project Snart.xcodeproj -scheme Snart -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath bygg -parallel-testing-enabled NO -only-testing:SnartUITester > test.txt 2>&1 || kode=$?
+          grep -E "error:|TILGJENGELIGHET|KONTRAST|^Test Case.*(passed|failed)|Executed" test.txt | grep -v "CoreData" > utvalg.txt || true
           head -c 60000 utvalg.txt
-          echo "BESTÅTT enhetstester: $(grep -c '✔ Test [^r]' test.txt || true)"
           sed -n '/^TRE /,/TRESLUTT/p' test.txt | cut -c1-260 | head -900
           exit $kode
       - name: Skjermbilder
