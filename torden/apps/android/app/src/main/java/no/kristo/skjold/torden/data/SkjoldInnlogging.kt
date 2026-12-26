@@ -20,6 +20,8 @@ object SkjoldInnlogging {
     private const val SKJEMA = "skjoldtorden"
     private data class Ventende(val vert: String, val state: String, val svar: CancellableContinuation<Uri>)
     private var ventende: Ventende? = null
+    /** Sant mens brukeren er i systemvinduet for innlogging. */
+    val pagar: Boolean get() = ventende != null
 
     private fun base64url(bytes: ByteArray) = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
     private fun tilfeldig() = base64url(ByteArray(32).also { SecureRandom().nextBytes(it) })
