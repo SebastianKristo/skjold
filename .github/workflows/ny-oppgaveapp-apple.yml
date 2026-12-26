@@ -1,4 +1,4 @@
-# Midlertidig: leser hvilke app-ID-er og rettigheter Huske har hos Apple. Endrer ingenting.
+# Midlertidig: leser grupper og profiler for Huske hos Apple. Endrer ingenting. 2026-12-26T13:31:56
 name: Ny oppgaveapp – Apple-oppsett
 on:
   push:
