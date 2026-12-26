@@ -66,7 +66,7 @@ struct IdagSkjerm: View {
             oppsett {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("\(Norsk.ukedag(nav.idag).medStorForbokstav)\n\(nav.idag.dag). \(Norsk.maaned(nav.idag))")
-                        .font(.snart(33, .fet, .largeTitle)).lineSpacing(-4).minimumScaleFactor(0.7)
+                        .font(.snart(33, .fet, .largeTitle)).lineSpacing(-4).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
                     Group {
                         if aapne.isEmpty { Text(ferdige > 0 ? "Ferdig for i dag" : "Ingen oppgaver") }
                         else { Text("\(Norsk.antall(aapne.count, "oppgave", "oppgaver")) igjen").contentTransition(.numericText(value: Double(aapne.count))) }
@@ -82,7 +82,7 @@ struct IdagSkjerm: View {
                         Ikon("clock")
                         VStack(alignment: .leading, spacing: 1) {
                             Text(neste.minutt.map { "Neste, kl. \(Norsk.klokke($0))" } ?? "Neste").font(.under)
-                            Text(neste.tittel).font(.snart(17, .fet)).lineLimit(2).multilineTextAlignment(.leading)
+                            Text(neste.tittel).font(.snart(17, .fet)).lineLimit(tekst.isAccessibilitySize ? nil : 2).multilineTextAlignment(.leading)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         Image(systemName: "chevron.right").fontWeight(.semibold).accessibilityHidden(true)

@@ -151,6 +151,9 @@ private struct HuskeMeny: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        // Som systemets fanelinje: fast størrelse, og stor visning når brukeren holder på en fane.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .accessibilityShowsLargeContentViewer { Label(navn, systemImage: ikon) }
         .accessibilityLabel(Text(navn))
         .accessibilityIdentifier("fane-\(valg.rawValue)")
         .accessibilityAddTraits(valgt ? .isSelected : [])

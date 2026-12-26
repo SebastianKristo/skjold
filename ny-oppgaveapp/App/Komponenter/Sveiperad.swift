@@ -73,6 +73,8 @@ struct Sveiperad: ViewModifier {
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { bredde = $0 }
             .gesture(Sveipgest(paa: paa && !borte, endret: flytt))
+            // Etter Angre er det samme rad som kommer tilbake.
+            .onAppear(perform: nullstill)
             .onChange(of: nav.aapenSveip) { _, ny in
                 if ny != id, dx != 0, !borte { withAnimation(kurve(0.2)) { dx = 0 } }
             }
@@ -103,6 +105,12 @@ struct Sveiperad: ViewModifier {
         }
     }
 
+    private func nullstill() {
+        guard borte else { return }
+        borte = false
+        dx = 0
+    }
+
     private func lukk() {
         withAnimation(kurve(0.2)) { dx = 0 }
         if nav.aapenSveip == id { nav.aapenSveip = nil }
@@ -116,7 +124,14 @@ struct Sveiperad: ViewModifier {
         Task {
             if !ro { try? await Task.sleep(for: .seconds(Sveip.ut)) }
             if nav.aapenSveip == id { nav.aapenSveip = nil }
-            if !slett() { withAnimation(kurve(0.2)) { dx = 0 }; borte = false }
+            if slett() {
+                // Raden er ute av listen når dette er over.
+                try? await Task.sleep(for: .seconds(Sveip.vent + Sveip.lukking + 0.1))
+                nullstill()
+            } else {
+                withAnimation(kurve(0.2)) { dx = 0 }
+                borte = false
+            }
         }
     }
 }

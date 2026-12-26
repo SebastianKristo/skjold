@@ -208,9 +208,12 @@ final class Flyttester: XCTestCase {
         finnes(felt, "Tekstfeltet")
         XCTAssertEqual(a.buttons["listemerke"].value as? String, "Hytta › Garasje")
         XCTAssertEqual(a.buttons["datomerke"].value as? String, "Uten dato")
-        felt.typeText("bytte dekk")
+        // Simulatoren har engelsk tastatur, som retter norske ord.
+        felt.typeText("test mamma")
         a.buttons["lagre"].tap()
-        finnes(a.buttons["Fullfør Bytte dekk"], "Oppgaven i mappen")
+        let ny = a.buttons["Fullfør Test mamma"]
+        for _ in 0..<4 where !ny.waitForExistence(timeout: 2) { a.swipeUp(velocity: .slow) }
+        finnes(ny, "Oppgaven i mappen")
         a.buttons["Mer"].firstMatch.tap()
         finnes(a.buttons["Fjern mappe"], "Menyen")
         a.buttons["Fjern mappe"].tap()
@@ -244,7 +247,7 @@ final class Flyttester: XCTestCase {
 
     /// Uten `-demo`: ekte lager på disk, vanlige innstillinger og ekte omstart.
     func testVanligAppOverlevOmstart() {
-        let a = XCUIApplication(), navn = "Omstart \(Int(Date.now.timeIntervalSince1970) % 100_000)"
+        let a = XCUIApplication(), navn = "Test \(Int(Date.now.timeIntervalSince1970) % 100_000)"
         a.launch()
         for _ in 0..<4 where a.buttons["introfram"].waitForExistence(timeout: 6) { a.buttons["introfram"].tap(); sleep(1) }
         finnes(a.buttons["pluss"], "Appen")
@@ -253,6 +256,7 @@ final class Flyttester: XCTestCase {
         finnes(felt, "Tekstfeltet")
         felt.typeText(navn)
         a.buttons["lagre"].tap()
+        finnes(a.buttons["Fullfør \(navn)"], "Oppgaven før omstart")
         a.buttons["innstillinger"].firstMatch.tap()
         finnes(knapp(a, "Utseende"), "Innstillinger")
         knapp(a, "Utseende").tap()
@@ -274,8 +278,18 @@ final class Flyttester: XCTestCase {
     }
 
     /// Hvert funn gjør testen rød, bortsett fra unntakene her. Hvert unntak har en grunn.
-    private static func erUnntak(_ f: XCUIAccessibilityAuditIssue) -> Bool {
-        false
+    private static func erUnntak(_ f: XCUIAccessibilityAuditIssue, _ skjerm: String, _ hoyde: CGFloat) -> Bool {
+        guard let e = f.element else { return false }
+        // En knapp som er av, skal se avslått ut. WCAG 1.4.3 unntar den.
+        if f.auditType == .contrast, !e.isEnabled { return true }
+        // Menyen har fast tekst og stor visning når brukeren holder på en fane, som systemets fanelinje.
+        // Bakgrunnen er glass over innhold som ruller, så kontrollen måler innholdet bak og ikke menyen.
+        if [.contrast, .dynamicType, .textClipped].contains(f.auditType), ["I dag", "Planlagt", "Lister", "Søk"].contains(e.label), e.frame.minY > hoyde - 100 { return true }
+        // Sidetittelen ligger i systemets navigasjonslinje, som begrenser tekststørrelsen selv.
+        if f.auditType == .dynamicType, ["I dag", "Planlagt", "Lister", "Søk"].contains(e.label), e.frame.maxY < 110 { return true }
+        // Tallet står inne i en ring med fast størrelse. Ved siden av står det samme som tekst som vokser.
+        if f.auditType == .dynamicType, skjerm == "idag", e.label.range(of: "^[0-9]+/[0-9]+$", options: .regularExpression) != nil { return true }
+        return false
     }
 
     func testTilgjengelighet() throws {
@@ -284,8 +298,8 @@ final class Flyttester: XCTestCase {
             let a = start(["-skjerm", s])
             sleep(2)
             try a.performAccessibilityAudit { funn in
-                let unntak = Self.erUnntak(funn)
-                print("TILGJENGELIGHET \(s)\(unntak ? " (unntak)" : ""): \(funn.auditType.rawValue) \(funn.compactDescription) \(funn.element?.debugDescription.prefix(200).replacingOccurrences(of: "\n", with: " ") ?? "")")
+                let unntak = Self.erUnntak(funn, s, a.windows.firstMatch.frame.height)
+                print("TILGJENGELIGHET \(s)\(unntak ? " (unntak)" : ""): \(funn.auditType.rawValue) \(funn.compactDescription) \(funn.element.map { "\($0.elementType.rawValue) «\($0.label)» \($0.frame)" } ?? "uten element: " + funn.detailedDescription.replacingOccurrences(of: "\n", with: " "))")
                 return unntak
             }
         }

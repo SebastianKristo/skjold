@@ -63,6 +63,7 @@ struct PlanlagtSkjerm: View {
                         .font(.under).foregroundStyle(Farge.paaHode)
                         .contentTransition(.numericText(value: Double(sum)))
                 }
+                .accessibilityElement(children: .combine)
                 Spacer()
                 Bladknapper(forrige: "Forrige uke", neste: "Neste uke") { r in
                     withAnimation(.smooth(duration: 0.35)) { uke += r; nav.valgtDag = nil }

@@ -13,7 +13,9 @@ final class GlimtAITrykk: XCTestCase {
     private func trykk(_ a: XCUIApplication, _ navn: String) {
         let b = a.buttons[navn].firstMatch
         XCTAssertTrue(b.waitForExistence(timeout: 6), navn)
-        for _ in 0..<5 where !b.isHittable { a.swipeUp(velocity: .slow) }
+        // Nederst på oppgavesiden ligger en fast linje over innholdet.
+        let linje = a.buttons["Fullfør"].firstMatch
+        for _ in 0..<8 where !b.isHittable || (navn == "Del opp" && b.frame.maxY > linje.frame.minY - 10) { a.swipeUp(velocity: .slow) }
         b.tap()
     }
 

@@ -134,7 +134,7 @@ struct MappeSkjerm: View {
                 let aapne = l.synligeOppgaver.filter { !$0.erFullfoert }.sortert(l.sortering)
                 Overskrift(tekst: l.navn) {
                     Button { leggTil(i: l) } label: {
-                        Image(systemName: "plus").font(.system(.body, weight: .semibold)).foregroundStyle(Farge.paaGul)
+                        Image(systemName: "plus").font(.system(.body, weight: .semibold)).dynamicTypeSize(...DynamicTypeSize.xxLarge).foregroundStyle(Farge.paaGul)
                             .frame(width: 34, height: 34).background(Farge.gul, in: .circle).frame(width: 44, height: 44)
                     }
                     .buttonStyle(Trykkstil())

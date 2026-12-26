@@ -36,7 +36,6 @@ jobs:
           sed -n '/^TRE /,/TRESLUTT/p' test.txt | head -200
           exit $kode
       - name: Skjermbilder
-        if: ${{ !cancelled() && steps.bygg.outcome == 'success' }}
         run: Verktoy/skjermbilder.sh bygg/Build/Products/Debug-iphonesimulator/Snart.app bilder
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}

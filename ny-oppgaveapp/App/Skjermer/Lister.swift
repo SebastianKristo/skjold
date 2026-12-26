@@ -4,6 +4,7 @@ import SwiftUI
 struct ListerSkjerm: View {
     @Environment(Navigasjon.self) private var nav
     @Environment(Handlinger.self) private var handlinger
+    @Environment(\.dynamicTypeSize) private var storrelse
     @Query(filter: #Predicate<Oppgave> { $0.slettet == nil }) private var alle: [Oppgave]
     @Query(filter: #Predicate<Liste> { $0.slettet == nil }, sort: \Liste.rekkefoelge) private var alleLister: [Liste]
     /// Listene som ikke ligger i en mappe.
@@ -32,7 +33,7 @@ struct ListerSkjerm: View {
                 Mappekort(mapper: mapper).siderad()
             }
             Overskrift(tekst: "Mine lister") {
-                Button("Ny liste") { nav.ark = .liste(nil) }.frame(minWidth: 44, minHeight: 44).buttonStyle(Trykkstil())
+                Button { nav.ark = .liste(nil) } label: { Text("Ny liste").frame(minWidth: 44, minHeight: 44).contentShape(.rect) }.buttonStyle(Trykkstil())
             }
             .siderad(topp: 14, bunn: 4)
             ForEach(Array(lister.enumerated()), id: \.element.id) { i, l in
@@ -59,7 +60,7 @@ struct ListerSkjerm: View {
                 handlinger.lagre()
             }
             Overskrift(tekst: "Smartlister") {
-                Button("Ny") { nav.ark = .smart(nil) }.frame(minWidth: 44, minHeight: 44)
+                Button { nav.ark = .smart(nil) } label: { Text("Ny").frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
                     .buttonStyle(Trykkstil()).accessibilityLabel("Ny smartliste")
             }
             .siderad(topp: 18, bunn: 4)
@@ -101,22 +102,27 @@ struct ListerSkjerm: View {
     }
 
     private func hode(_ antall: Int) -> some View {
-        VStack(spacing: 16) {
+        // Med svært stor tekst står tallene i to kolonner.
+        let stor = storrelse.isAccessibilitySize
+        let topp = stor ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 14))
+        return VStack(spacing: 16) {
             Button { nav.gaa(.fast(.alle)) } label: {
-                HStack(spacing: 14) {
+                topp {
                     Text("\(antall)").font(.snart(68, .fet, .largeTitle)).monospacedDigit().tracking(-3)
-                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                         .contentTransition(.numericText(value: Double(antall)))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(antall == 1 ? "åpen oppgave" : "åpne oppgaver").font(.snart(18, .fet, .headline))
                         Text("Se alle").font(.under).foregroundStyle(Farge.paaHode)
                     }
-                    Spacer()
-                    Image(systemName: "chevron.right").fontWeight(.semibold).accessibilityHidden(true)
+                    if !stor {
+                        Spacer()
+                        Image(systemName: "chevron.right").fontWeight(.semibold).accessibilityHidden(true)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(Trykkstil())
-            HStack(spacing: 0) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: stor ? 2 : 4), spacing: 0) {
                 ForEach([FastVisning.idag, .planlagt, .flagget, .fullfoert], id: \.self) { f in
                     let n = alle.count { f.passer($0, idag: nav.idag) }
                     Button { nav.gaa(.fast(f)) } label: {
@@ -133,7 +139,6 @@ struct ListerSkjerm: View {
                     .accessibilityAddTraits(.isButton)
                 }
             }
-            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .background(.white.opacity(0.12), in: .rect(cornerRadius: 22))
         }
     }

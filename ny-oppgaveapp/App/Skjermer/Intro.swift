@@ -7,6 +7,7 @@ struct IntroSkjerm: View {
     @Environment(Handlinger.self) private var handlinger
     @Environment(\.accessibilityReduceMotion) private var ro
     @Environment(\.scenePhase) private var fase
+    @Environment(\.dynamicTypeSize) private var tekststorrelse
     @Environment(\.openURL) private var aapne
     @Query(filter: #Predicate<Liste> { $0.slettet == nil }) private var lister: [Liste]
     @AppStorage(Nokkel.varsler, store: .felles) private var varsler = true
@@ -87,9 +88,11 @@ struct IntroSkjerm: View {
                         Capsule().fill(.white.opacity(side == i ? 1 : 0.4)).frame(width: side == i ? 26 : 8, height: 7)
                     }
                 }
+                .frame(minHeight: 44).contentShape(.rect)
                 .accessibilityElement(children: .ignore).accessibilityLabel("Steg \(side + 1) av \(sider)")
             }
-            if side == 0 { Introbilde().padding(.vertical, 10).frame(maxWidth: .infinity) }
+            // Med svært stor tekst går teksten foran tegningen.
+            if side == 0, !tekststorrelse.isAccessibilitySize { Introbilde().padding(.vertical, 10).frame(maxWidth: .infinity) }
             Text(titler[side]).font(.snart(36, .fet, .largeTitle)).tracking(-1).accessibilityAddTraits(.isHeader)
             Text(tekster[side]).font(.snart(17))
         }

@@ -147,6 +147,7 @@ struct Radinnhold: View {
         .padding(.horizontal, 16).padding(.vertical, 9)
         .frame(minHeight: 56)
         .contentShape(.rect)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -188,17 +189,21 @@ struct Bryterrad: View {
 }
 
 struct Overskrift<Hoyre: View>: View {
+    @Environment(\.dynamicTypeSize) private var storrelse
     let tekst: String
     @ViewBuilder var hoyre: Hoyre
 
     var body: some View {
-        HStack {
+        // Med svært stor tekst får knappen sin egen linje.
+        let stor = storrelse.isAccessibilitySize
+        let oppsett = stor ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout())
+        oppsett {
             Text(tekst).font(.snart(17, .fet, .headline)).accessibilityAddTraits(.isHeader)
-            Spacer()
+            if !stor { Spacer() }
             hoyre.font(.snart(15, .halvfet, .subheadline)).foregroundStyle(Farge.dempet)
         }
         .padding(.horizontal, 2)
-        .frame(minHeight: 32)
+        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
     }
 }
 

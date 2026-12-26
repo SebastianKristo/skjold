@@ -148,7 +148,8 @@ struct InnloggingSkjerm: View {
     }
 
     private func start() {
-        skriver = false
         konto.loggInn(domene)
+        // Er domenet skrevet feil, kan det rettes med en gang.
+        skriver = konto.feil == .ugyldigAdresse && !kjent
     }
 }

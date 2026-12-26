@@ -35,6 +35,8 @@ struct GlimtAIKnapp: View {
     let handling: GlimtAIValg
     let tekst: String
     let oppgaver: [Oppgave]
+    /// Brukeren velger selv hvilke oppgaver som skal med.
+    var ingenValgt = false
     var ferdig: () -> Void = {}
     @State private var vis = false
     @State private var lagret = false
@@ -49,7 +51,7 @@ struct GlimtAIKnapp: View {
                 if let kilde { nav.gaa(.oppgave(kilde)); self.kilde = nil }
                 if lagret { lagret = false; ferdig() }
             }) {
-                GlimtAIArk(handling: handling, oppgaver: oppgaver, tekst: tekst) { id in
+                GlimtAIArk(handling: handling, oppgaver: oppgaver, ingenValgt: ingenValgt, tekst: tekst) { id in
                     kilde = id
                     lagret = id == nil
                     vis = false
@@ -90,6 +92,7 @@ private struct GlimtAIUtkast: Identifiable {
 private struct GlimtAIArk: View {
     let handling: GlimtAIValg
     let oppgaver: [Oppgave]
+    let ingenValgt: Bool
     @State var tekst: String
     let avslutt: (UUID?) -> Void
     @Environment(Handlinger.self) private var handlinger
@@ -171,7 +174,7 @@ private struct GlimtAIArk: View {
             }.padding(.horizontal, 18).padding(.bottom, 10)
         }.tint(Farge.tone).arkstil()
         .onAppear {
-            if !startet && handling == .spor && tekst.trimmet.isEmpty && oppgaver.count > 1 {
+            if !startet && ingenValgt && oppgaver.count > 1 {
                 hoppOver = Set(oppgaver.map(\.id))
             }
             startet = true

@@ -9,6 +9,7 @@ struct SokSkjerm: View {
     @State private var tekst = ""
     @State private var filter: Sokefilter?
     @FocusState private var skriver: Bool
+    @Environment(\.dynamicTypeSize) private var storrelse
 
     var body: some View {
         let treff = alle.soek(tekst, filter: filter, idag: nav.idag)
@@ -35,8 +36,10 @@ struct SokSkjerm: View {
                     }
                 }
             }
-            if GlimtAIKonto.delt.visHandlinger && !treff.isEmpty {
-                GlimtAIKnapp(handling: .spor, tekst: tekst, oppgaver: treff).siderad(topp: 12)
+            // Et spørsmål gir sjelden treff. Da velger brukeren oppgavene selv, og ingen er valgt på forhånd.
+            let aapne = alle.filter { !$0.erFullfoert }.sortert(.frist)
+            if GlimtAIKonto.delt.visHandlinger && !(treff.isEmpty && aapne.isEmpty) {
+                GlimtAIKnapp(handling: .spor, tekst: tekst, oppgaver: treff.isEmpty ? aapne : treff, ingenValgt: treff.isEmpty).siderad(topp: 12)
             }
             if soeker {
                 Overskrift(tekst: treff.count == 1 ? "1 treff" : "\(treff.count) treff") {
@@ -72,7 +75,7 @@ struct SokSkjerm: View {
     private var felt: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").fontWeight(.medium).accessibilityHidden(true)
-            TextField("", text: $tekst, prompt: Text("Oppgaver, mapper, etiketter").foregroundStyle(Color(lys: 0x5E626A, mork: 0x5E626A)))
+            TextField("", text: $tekst, prompt: Text(storrelse.isAccessibilitySize ? "Søk" : "Oppgaver, mapper, etiketter").foregroundStyle(Color(lys: 0x5E626A, mork: 0x5E626A)))
                 .font(.snart(17)).focused($skriver).submitLabel(.search).autocorrectionDisabled()
                 .accessibilityLabel("Søk").accessibilityIdentifier("sokefelt")
             if !tekst.isEmpty {
