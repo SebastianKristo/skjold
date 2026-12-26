@@ -17,3 +17,10 @@ export const FEILTEKST: Record<FeilSlag, { tittel: string; tekst: string }> = {
 
 /** Én linje for skjemaer: det serveren selv sa, ellers appens egen melding for feilen. */
 export const feillinje = (slag: FeilSlag, detalj = '') => detalj || `${FEILTEKST[slag].tittel}. ${FEILTEKST[slag].tekst}`;
+
+/** Utstederen stemmer ikke med den appen låste seg til (sertifikatlåsing på lokal adresse). */
+export const UTSTEDER_FEIL = {
+  tittel: 'Serveren har byttet kjennemerke',
+  tekst: 'Sertifikatet til serveren kommer fra en annen utsteder enn da du koblet til. Appen sender ingenting før du har godkjent på nytt med kode.',
+  knapp: 'Godkjenn på nytt',
+};

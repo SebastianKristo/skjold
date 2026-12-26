@@ -11,6 +11,13 @@ import { lagNyhetslager, type Nyhet } from '../../../drive/app/src/core/nyheter'
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'kontor-kjennemerke',
+    tittel: 'Se at det er din server',
+    tekst: 'Kobler du til Skjold på hjemmenettet, kan appen vise serverens kjennemerke under koden. Sammenlign det med det Skjold OS viser før du godkjenner. Får serveren et annet kjennemerke senere, sier appen fra og ber deg godkjenne på nytt.',
+    // Ikke Android: der stoler ikke systemet på et sertifikat brukeren selv har installert, så merket vises ikke.
+    plattformer: ['ios'],
+  },
+  {
     id: 'kontor-bevegelse',
     tittel: 'Mykere bevegelser',
     tekst: 'Knapper gir litt etter når du trykker, og fjærer tilbake. Ark, menyer og dialoger glir og toner inn, og nye rader kommer en etter en. Har du slått på «Reduser bevegelse», blir det bare korte toninger.',

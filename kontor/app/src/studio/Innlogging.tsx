@@ -354,6 +354,9 @@ function Kode({ p }: { p: Paring }) {
         <Text selectable adjustsFontSizeToFit numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontFamily: SKRIFT.fet, fontSize: 52, letterSpacing: 6, color: f.tekst, fontVariant: ['tabular-nums'] }}>{p.kode}</Text>
       </View>
       <Text style={{ fontFamily: SKRIFT.vanlig, fontSize: 13, color: f.dempet, textAlign: 'center' }}>{p.domene} · gyldig i {gjenstår(p.frist, nå)}</Text>
+      {p.kjennemerke ? (
+        <Text selectable accessibilityLabel={'Serverens kjennemerke ' + p.kjennemerke} style={{ fontFamily: SKRIFT.middels, fontSize: 13, color: f.dempet, textAlign: 'center' }}>Serverens kjennemerke: {p.kjennemerke}</Text>
+      ) : null}
     </View>
   );
 }

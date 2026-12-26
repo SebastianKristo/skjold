@@ -1,5 +1,7 @@
 # Skjold Presentasjon – tekster til App Store
 
+> Adressene i denne fila er eksempler (example.org). Sett inn de riktige adressene i App Store Connect før innsending.
+
 Lim inn i App Store Connect → Skjold Presentasjon (bundle-ID `no.kristo.skjold.presentasjon`). Norsk (bokmål) er hovedspråk, engelsk som
 ekstra språk (App Information → Localizable Information → legg til English).
 Kategori: **Productivity** (primær), **Business** (sekundær). Samme tekster kan brukes i Google Play.
@@ -36,15 +38,15 @@ DIN SERVER, DINE FILER
 • Logg inn med Skjold-kontoen, og bruk den sikre Skjold-adressen når du er borte.
 
 Redigeringen skjer i Skjold Kontor på serveren (bygger på Collabora Online og LibreOffice), så appen trenger nett.
-Krever en server med Skjold Drive og Skjold Kontor. Slik setter du den opp: skjold-lab.com/software
+Krever en server med Skjold Drive og Skjold Kontor. Slik setter du den opp: example.org/software
 Skjold Dokument, Skjold Regneark og Skjold Presentasjon er egne apper som deler samme konto og samme Drive.
 
 **Nøkkelord (100):**
 presentasjon,lysbilder,pptx,foredrag,slides,selvhostet,server,drive,odp,libreoffice,møte
 
-**Støtte-URL:** https://skjold-lab.com/stotte/
-**Markedsførings-URL:** https://skjold-lab.com/software/
-**Personvern-URL:** https://skjold-lab.com/personvern/#selvhostet
+**Støtte-URL:** https://example.org/stotte/
+**Markedsførings-URL:** https://example.org/software/
+**Personvern-URL:** https://example.org/personvern/#selvhostet
 
 ## English
 
@@ -77,15 +79,15 @@ YOUR SERVER, YOUR FILES
 • Sign in with your Skjold account, and use the secure Skjold address when you are away.
 
 Editing happens in Skjold Kontor on your server (built on Collabora Online and LibreOffice), so the app needs a network connection.
-Requires a server running Skjold Drive and Skjold Kontor. Set-up guide: skjold-lab.com/en/self-hosted
+Requires a server running Skjold Drive and Skjold Kontor. Set-up guide: example.org/en/self-hosted
 Skjold Dokument, Skjold Regneark and Skjold Presentasjon are separate apps that share one account and one Drive.
 
 **Keywords (100):**
 presentation,slides,pptx,talk,deck,self-hosted,server,drive,odp,libreoffice
 
-**Support URL:** https://skjold-lab.com/en/support/
-**Marketing URL:** https://skjold-lab.com/en/self-hosted/
-**Privacy Policy URL:** https://skjold-lab.com/en/privacy/#self-hosted
+**Support URL:** https://example.org/en/support/
+**Marketing URL:** https://example.org/en/self-hosted/
+**Privacy Policy URL:** https://example.org/en/privacy/#self-hosted
 
 ## App Privacy (spørsmålene i App Store Connect)
 
@@ -95,7 +97,7 @@ presentation,slides,pptx,talk,deck,self-hosted,server,drive,odp,libreoffice
 ## App Review Information
 
 - **Sign-in required:** Ja. Lag en demo-bruker i Skjold Drive (Administrasjon → Brukere → Ny bruker) med noen
-  eksempelfiler (.pptx), og oppgi Drive-adressen (f.eks. `https://drive.skjold-lab.com`), brukernavn og passord.
+  eksempelfiler (.pptx), og oppgi Drive-adressen (f.eks. `https://drive.example.org`), brukernavn og passord.
   Skjold Kontor må være satt opp i den Drive-en (Administrasjon → Skjold Kontor).
 - **Notes:** «Skjold Presentasjon is a client for a self-hosted document server (Skjold Drive with Skjold Kontor, built on
   Collabora Online). Enter the server address, sign in with the demo account, and open a file from Home. Editing

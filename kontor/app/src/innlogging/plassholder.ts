@@ -48,6 +48,9 @@ export const RUTER = {
   F6: '/inn?soknad=1',
   /** F9, på Skjold OS. <app> er tjenestenavnet. */
   F9: '/session/<app>',
+  /** Serverens kjennemerke (sertifikatlåsing), på Skjold OS: kjennemerket uten innlogging, og utstedersertifikatet. */
+  tillit: '/api/trust',
+  utsteder: '/skjold-ca.crt',
 } as const;
 
 /** login_hint for valgene hos Skjold. */
@@ -62,3 +65,17 @@ export const utloggingsAdresse = (domene: string): string => (RUTER.F9 ? osAdres
 
 /** Adressen for F6. Tom når ruten mangler. */
 export const kontoAdresse = (domene: string): string => (RUTER.F6 ? cloudAdresse(domene) + RUTER.F6 : '');
+
+/**
+ * Er dette en lokal adresse? Sertifikatlåsingen gjelder bare dem: privat IP eller skjold.local. På eget domene
+ * gjelder vanlig sertifikatkontroll.
+ */
+export function erLokal(domene: string): boolean {
+  const vert = utenPort(domene.trim().toLowerCase());
+  if (vert === 'skjold.local') return true;
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(vert);
+  if (!m) return false;
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  if ([m[1], m[2], m[3], m[4]].some((del) => Number(del) > 255)) return false;
+  return a === 10 || a === 127 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254);
+}

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -22,6 +22,7 @@ const ÅPNE = new Set(['velkommen', 'login', 'auth', 'finn', 'mottatt', 'fil']);
 
 import {OfficeLaunch} from '../OfficeLaunch'
 import { innlogging } from '../src/innlogging/lag';
+import { UtstederFeil } from '../src/studio/UtstederFeil';
 // Oppstarten fra Studio ligger over innholdet på alle plattformer (også web) og toner ut når den er ferdig.
 export default function Rot(){return <><Content/><OfficeLaunch/></>}
 function Content() {
@@ -33,6 +34,11 @@ function Content() {
     SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
     if (Platform.OS === 'web' && typeof document !== 'undefined') document.body.style.backgroundColor = colors.bg;
   }, [scheme]);
+  // Sertifikatlåsing på lokal adresse: stemmer ikke serverens utsteder, vises bare varselet.
+  const [sperret, settSperret] = useState(false);
+  useEffect(() => {
+    if (api.ready && api.loggedIn) void innlogging.kontrollerUtsteder().then((svar) => settSperret(svar === 'ulik'));
+  }, [api.ready, api.loggedIn]);
   const segments = useSegments() as string[];
   const først = segments[0] ?? '';
 
@@ -47,6 +53,7 @@ function Content() {
     }
   }, [api.ready, api.loggedIn, først]);
 
+  if (sperret && fonter) return <UtstederFeil ferdig={() => settSperret(false)} />;
   if (!fonter || !api.ready) return <View style={{ flex: 1, backgroundColor: colors.bg }}><Laster /></View>;
 
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
