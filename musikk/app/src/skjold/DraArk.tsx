@@ -3,8 +3,9 @@ import { Animated, PanResponder, View, type StyleProp, type ViewStyle } from 're
 import { fart, fjaer, reduceMotion, utAnim } from '../motion';
 import { romark } from './romark';
 
-export function DraArk({ lukk, last = false, style, children }: {
+export function DraArk({ lukk, last = false, style, grep, children }: {
   lukk: () => void; last?: boolean; style: StyleProp<ViewStyle>; children: ReactNode;
+  /** Annen strek øverst enn romarkets, f.eks. sangmenyens. */ grep?: StyleProp<ViewStyle>;
 }) {
   const y = useRef(new Animated.Value(0)).current;
   const hoyde = useRef(0);
@@ -29,9 +30,9 @@ export function DraArk({ lukk, last = false, style, children }: {
   return <Animated.View accessibilityViewIsModal onAccessibilityEscape={last ? undefined : lukk}
     onLayout={e => { hoyde.current = e.nativeEvent.layout.height; }}
     style={[style, { transform: [{ translateY: y }] }]}>
-    <View hitSlop={{ bottom: 10 }} {...pan.panHandlers} style={{ marginHorizontal: -20, marginTop: -9, paddingTop: 9, paddingBottom: 12, marginBottom: -12 }}>
+    {grep ? <View hitSlop={{ bottom: 10 }} {...pan.panHandlers}><View style={grep} /></View> : <View hitSlop={{ bottom: 10 }} {...pan.panHandlers} style={{ marginHorizontal: -20, marginTop: -9, paddingTop: 9, paddingBottom: 12, marginBottom: -12 }}>
       <View style={romark.grep} />
-    </View>
+    </View>}
     {children}
   </Animated.View>;
 }

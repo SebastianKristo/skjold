@@ -223,11 +223,10 @@ export function MenuHost() {
             s.sheet,
             { paddingBottom: 10 + insets.bottom, maxHeight: height - insets.top - 40 },
             reduceMotion() ? { opacity: slide, transform: [{ translateY: drag }] } : { transform: [{ translateY }] },
-            // iPhone/iPad: flytende, frostet ark med runde hjørner hele veien rundt.
-            FLOAT && { width: undefined, alignSelf: 'stretch', marginHorizontal: 8, marginBottom: Math.max(8, insets.bottom - 18), paddingBottom: 14, borderRadius: 34, overflow: 'hidden', backgroundColor: 'transparent' },
+            FLOAT && flytendeArk(insets.bottom),
           ]}
         >
-          {FLOAT ? <BlurView pointerEvents="none" intensity={90} tint="dark" style={[StyleSheet.absoluteFill, { backgroundColor: colors.surface + 'B8' }]} /> : null}
+          {FLOAT ? <BlurView pointerEvents="none" intensity={90} tint="dark" style={[StyleSheet.absoluteFill, { backgroundColor: FROST }]} /> : null}
           <View {...pan.panHandlers}>
             <View style={s.grab} />
             {shown?.title ? (
@@ -286,7 +285,15 @@ export function MenuHost() {
 
 const FLOAT = Platform.OS === 'ios';
 
-const s = StyleSheet.create({
+/** iPhone og iPad: flytende, frostet ark med runde hjørner hele veien rundt. Brukes også av «Velg spilleliste» (ValgArk). */
+export const flytendeArk = (bunn: number) => ({
+  width: 'auto', alignSelf: 'stretch', marginHorizontal: 8, marginBottom: Math.max(8, bunn - 18), paddingBottom: 14,
+  borderRadius: 34, overflow: 'hidden', backgroundColor: 'transparent',
+} as const);
+export const FROST = colors.surface + 'B8';
+
+/** Sangmenyens stiler, delt med ark som skal se helt like ut. */
+export const menyStil = StyleSheet.create({
   backdrop: { backgroundColor: 'rgba(0,0,0,.55)' },
   card: { width: 320, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.16)', overflow: 'hidden' },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 12 },
@@ -312,3 +319,4 @@ const s = StyleSheet.create({
   item: { flexDirection: 'row', alignItems: 'center', gap: 20, minHeight: 56, paddingHorizontal: 22, paddingVertical: 8 },
   itemIcon: { width: 26, alignItems: 'center' },
 });
+const s = menyStil;
