@@ -23,7 +23,7 @@ export function Formatlinje({ knapper, tilstander, sist, onKnapp, maksBredde }: 
           const steg = k.syklus ? k.syklus.steg[gjeldendeSteg(k.syklus, tilstander, sist[k.id] ?? 0)] : undefined;
           return (
             <KapselKnapp key={k.id} ikon={steg?.ikon ?? k.ikon} etikett={steg ? `${k.etikett}: ${steg.etikett}` : k.etikett}
-              aktiv={k.aktiv ? erPå(tilstander, k.aktiv) : false} onPress={() => onKnapp(k)} bredde={42} />
+              aktiv={k.aktiv ? erPå(tilstander, k.aktiv) : false} onPress={() => onKnapp(k)} />
           );
         })}
       </ScrollView>

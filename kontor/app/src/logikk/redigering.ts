@@ -16,7 +16,7 @@ import { SLAG, filendelse, slagFor, type Slag } from './filtyper.ts';
 /** Navnene på ikonene i redigeringen (tegnet i src/redigering/ikoner.tsx). */
 export type IkonId =
   | 'ferdig' | 'angre' | 'gjor' | 'sett-inn' | 'kommentar' | 'kommentarer' | 'format' | 'mer' | 'del' | 'pil' | 'tilbake'
-  | 'avsnitt' | 'fet' | 'kursiv' | 'understrek' | 'venstre' | 'midt' | 'hoyre' | 'blokk' | 'liste' | 'punkt' | 'nummer'
+  | 'avsnitt' | 'skrift' | 'fet' | 'kursiv' | 'understrek' | 'venstre' | 'midt' | 'hoyre' | 'blokk' | 'liste' | 'punkt' | 'nummer'
   | 'tall' | 'fyll' | 'rad' | 'lysbilde' | 'storre' | 'mindre' | 'tekst' | 'eksport' | 'skriv-ut' | 'skjerm'
   | 'valg' | 'finn' | 'ordtelling' | 'spill' | 'frys' | 'rutenett' | 'notater' | 'tabell' | 'bilde' | 'diagram'
   | 'lenke' | 'sideskift' | 'linjeskift' | 'spor' | 'stavekontroll' | 'side' | 'egenskaper' | 'sorter' | 'filter'
@@ -193,7 +193,7 @@ export function toppKnapper(slag: Slag): ToppKnapp[] {
   if (slag === 'presentasjon') {
     return [
       angre,
-      { id: 'format', etikett: 'Format', ikon: 'format', handling: ark('format') },
+      { id: 'format', etikett: 'Format', ikon: 'skrift', handling: ark('format') },
       settInn,
       // Spill av i appens vindu (broen). Uten broen: motorens fullskjerm.
       { id: 'spill', etikett: 'Spill av', ikon: 'spill', handling: bro('spill-av'), reserve: { type: 'vert', id: 'Action_FullscreenPresentation' } },
@@ -631,6 +631,20 @@ export function tekstfargeHandling(slag: Slag, farge: string | null): Handling {
   return uno('.uno:Color', { 'Color.Color': { type: 'long', value: farge ? parseInt(farge.slice(1), 16) : -1 } });
 }
 
+/** Markeringsfargene i Dokument og Presentasjon (lyse, så teksten er lett å lese). */
+export const MARKERING: { id: string; tittel: string; farge: string | null }[] = [
+  { id: 'ingen', tittel: 'Ingen markering', farge: null },
+  { id: 'gul', tittel: 'Gul', farge: '#FBEFC9' },
+  { id: 'gronn', tittel: 'Grønn', farge: '#D5EFE2' },
+  { id: 'bla', tittel: 'Blå', farge: '#DCE4FA' },
+  { id: 'rosa', tittel: 'Rosa', farge: '#F9DADA' },
+  { id: 'lilla', tittel: 'Lilla', farge: '#E4DCFA' },
+  { id: 'gra', tittel: 'Grå', farge: '#E8E7E3' },
+];
+
+export const markeringHandling = (farge: string | null): Handling =>
+  uno('.uno:CharBackColor', { 'CharBackColor.Color': { type: 'long', value: farge ? parseInt(farge.slice(1), 16) : -1 } });
+
 function fargeMeny(slag: Slag): Meny {
   return [TEKSTFARGER.map((f) => ({ id: `farge-${f.id}`, tittel: f.tittel, ikon: 'tekstfarge' as IkonId, handling: tekstfargeHandling(slag, f.farge), ...(f.farge ? { farge: f.farge } : {}) }))];
 }
@@ -962,6 +976,35 @@ export function menyTittel(id: MenyId, slag: Slag): string {
   return t[id];
 }
 
+/** Største tabell i tabellvelgeren (Sett inn → Tabell). */
+export const TABELL_MAKS = { kolonner: 6, rader: 6 };
+export const tabellHandling = (kolonner: number, rader: number): Handling => uno(`.uno:InsertTable?Columns=${kolonner}&Rows=${rader}`);
+
+/** Gruppene i Sett inn-arket: det du bruker mest først. Flisene hentes fra menyen (innsettMeny). */
+const INNSETT_GRUPPER: Record<Slag, { tittel: string; ider: string[] }[]> = {
+  dokument: [
+    { tittel: 'Innhold', ider: ['bilde', 'tabell', 'lenke', 'kommentar', 'fotnote', 'bokmerke'] },
+    { tittel: 'Skift', ider: ['sideskift', 'linjeskift', 'seksjon', 'tab'] },
+    { tittel: 'Felt', ider: ['sidetall', 'dato', 'klokke'] },
+  ],
+  regneark: [
+    { tittel: 'Innhold', ider: ['funksjon', 'diagram', 'bilde', 'kommentar', 'lenke', 'dato', 'klokke'] },
+    { tittel: 'Rader og kolonner', ider: ['rad-over', 'rad-under', 'kolonne-venstre', 'kolonne-hoyre', 'slett-rad', 'slett-kolonne'] },
+  ],
+  presentasjon: [
+    { tittel: 'Lysbilde', ider: ['nytt-lysbilde', 'dupliser'] },
+    { tittel: 'Innhold', ider: ['tekstboks', 'bilde', 'tabell', 'diagram', 'lenke', 'kommentar'] },
+    { tittel: 'Figurer', ider: ['rektangel', 'sirkel', 'pil', 'linje'] },
+  ],
+};
+
+export function innsettGrupper(slag: Slag, evne: { bro: boolean; mobil: boolean }): { tittel: string; valg: Valg[] }[] {
+  const alle = synligeValg(innsettMeny(slag), evne).flat();
+  return INNSETT_GRUPPER[slag]
+    .map((g) => ({ tittel: g.tittel, valg: g.ider.flatMap((id) => alle.find((v) => v.id === id) ?? []) }))
+    .filter((g) => g.valg.length > 0);
+}
+
 /** Ta bort valg motoren ikke kan gjøre (uten Skjold-broen eller mobilpanelene), og tomme grupper. */
 export function synligeValg(m: Meny, evne: { bro: boolean; mobil: boolean; lagring?: boolean }): Meny {
   const kan = (v: Valg) => !v.krever || (v.krever === 'lagring' ? Boolean(evne.lagring) : v.krever === 'bro' ? evne.bro : evne.bro && evne.mobil);
@@ -1009,7 +1052,7 @@ export function formatKnapper(slag: Slag): FormatKnapp[] {
       // skjul tastaturet. Diktering har tastaturet selv (mikrofonen nederst).
       return [
         { id: 'sett-inn', etikett: 'Sett inn', ikon: 'sett-inn', handling: ark('sett-inn') },
-        { id: 'stil', etikett: 'Tekst og avsnitt', ikon: 'avsnitt', handling: ark('tekst') },
+        { id: 'stil', etikett: 'Tekst og avsnitt', ikon: 'skrift', handling: ark('tekst') },
         FET, KURSIV, UNDERSTREK, GJENNOMSTREK,
         { id: 'farge', etikett: 'Tekstfarge', ikon: 'tekstfarge', handling: meny('farge') },
         { id: 'tastatur', etikett: 'Skjul tastaturet', ikon: 'tastatur', handling: { type: 'app', handling: 'tastatur' } },
@@ -1030,7 +1073,7 @@ export function formatKnapper(slag: Slag): FormatKnapp[] {
       // Når du skriver i en tekstboks: Sett inn, Format (arket), F, K, U, justering, liste, tekstfarge og skjul tastaturet.
       return [
         { id: 'sett-inn', etikett: 'Sett inn', ikon: 'sett-inn', handling: ark('sett-inn') },
-        { id: 'format', etikett: 'Format', ikon: 'format', handling: ark('format') },
+        { id: 'format', etikett: 'Format', ikon: 'skrift', handling: ark('format') },
         FET, KURSIV, UNDERSTREK,
         { id: 'justering', etikett: 'Justering', ikon: 'venstre', syklus: JUSTERING_TEKST },
         { id: 'liste', etikett: 'Liste', ikon: 'liste', syklus: LISTE },
@@ -1057,7 +1100,13 @@ export const LISTER: { kommando: string; ikon: IkonId; etikett: string; aktiv?: 
 ];
 
 /** Skriftene motoren har (kontor/Dockerfile og LibreOffice sine egne). Frie skrifter, ingen fra Office eller Apple. */
-export const SKRIFTER = ['Carlito', 'Caladea', 'Liberation Sans', 'Liberation Serif', 'Inter', 'IBM Plex Sans', 'IBM Plex Serif', 'IBM Plex Mono', 'Sora', 'Lato'];
+export const SKRIFTGRUPPER: { tittel: string; skrifter: string[] }[] = [
+  { tittel: 'Uten seriffer', skrifter: ['Carlito', 'Inter', 'Sora', 'IBM Plex Sans', 'Lato', 'Open Sans', 'Roboto', 'Noto Sans', 'Karla', 'Rubik', 'Liberation Sans'] },
+  { tittel: 'Med seriffer', skrifter: ['Caladea', 'Liberation Serif', 'IBM Plex Serif', 'EB Garamond', 'Lora', 'Gelasio', 'Noto Serif'] },
+  { tittel: 'Fast bredde', skrifter: ['IBM Plex Mono', 'Liberation Mono', 'Noto Sans Mono'] },
+  { tittel: 'Til pynt og lettlest', skrifter: ['Caprasimo', 'OpenDyslexic'] },
+];
+export const SKRIFTER = SKRIFTGRUPPER.flatMap((g) => g.skrifter);
 
 export const skriftHandling = (navn: string): Handling => uno('.uno:CharFontName', { 'CharFontName.FamilyName': { type: 'string', value: navn } });
 
@@ -1182,6 +1231,7 @@ export function alleKommandoer(slag: Slag): string[] {
   legg(skriftHandling(SKRIFTER[0]!));
   legg(størrelseHandling(12));
   legg(søkHandling('a'));
+  if (slag !== 'regneark') legg(markeringHandling(null));
   if (slag === 'regneark') {
     for (const j of [...CELLE_JUSTERING, ...CELLE_LODDRETT]) ut.add(j.kommando);
     for (const v of [...CELLE_VALG, ...SORTERING, ...TALL_EKSTRA]) legg(v.handling);

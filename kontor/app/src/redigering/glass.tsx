@@ -43,7 +43,7 @@ export function GlassGruppe({ children, style, spacing = 8 }: { children: ReactN
 }
 
 /** En ikonknapp uten egen flate, til bruk inni en glassflate (glass skal ikke ligge på glass). */
-export function FlatKnapp({ ikon, etikett, onPress, size = 40, strek, farge }: { ikon: IkonId; etikett: string; onPress: () => void; size?: number; strek?: number; farge?: string }) {
+export function FlatKnapp({ ikon, etikett, onPress, size = 44, strek, farge }: { ikon: IkonId; etikett: string; onPress: () => void; size?: number; strek?: number; farge?: string }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={etikett} hitSlop={4}
       style={(s) => [{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center' }, s.pressed && { backgroundColor: indreFlate() }]}>
@@ -80,7 +80,7 @@ export function KapselKnapp({ ikon, etikett, onPress, aktiv, av, bredde = 44 }: 
  * Rund glassknapp (Ferdig, X i arkene). `farge` gir ikonet en egen farge. `hoved`: hovedhandlingen, som får glass tonet
  * i Skjold-gull og mørkt ikon (som de fremhevede knappene i iOS 26). Bare én slik knapp om gangen.
  */
-export function RundGlass({ ikon, etikett, hint, onPress, size = 40, farge, strek, hoved }: {
+export function RundGlass({ ikon, etikett, hint, onPress, size = 44, farge, strek, hoved }: {
   ikon: IkonId; etikett: string; hint?: string; onPress: () => void; size?: number; farge?: string; strek?: number; hoved?: boolean;
 }) {
   return (

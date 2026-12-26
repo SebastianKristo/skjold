@@ -123,7 +123,7 @@ export function HjemBred() {
             {filer.map((f, i) => (
               <TonInn key={f.id} i={i}><StortKort fil={f} bredde={kortBredde}
                 hvem={delt || f.owner ? f.owner?.name || 'Noen' : meg}
-                topp={delt || f.owner ? `${f.owner?.name || 'Noen'} delte dette` : utvalg === 'favoritter' ? 'Favoritt' : 'Du åpnet nylig dette'}
+                topp={delt || f.owner ? `${f.owner?.name || 'Noen'} delte dette` : utvalg === 'favoritter' ? 'Favoritt' : 'Du åpnet nylig'}
                 dato={når(dato(f))} plass={plassering(f, delt || Boolean(f.owner))} onÅpne={() => åpneFil(f)} /></TonInn>
             ))}
           </View>

@@ -20,7 +20,8 @@
 # Hemmelighetene skrives aldri til loggen.
 B=/skjold/busybox
 DATA=${KONTOR_DATA:-/data}
-CLOUD=$(printf %s "${SKJOLD_CLOUD_URL:-https://hjem.skjold-lab.com}" | $B sed 's#/*$##')
+# Adressen til Skjold Cloud. Ingen adresse er innebygd: sett SKJOLD_CLOUD_URL sammen med SKJOLD_CLOUD_KEY.
+CLOUD=$(printf %s "${SKJOLD_CLOUD_URL:-}" | $B sed 's#/*$##')
 CA=${SKJOLD_CA_FIL:-/etc/ssl/certs/ca-certificates.crt}
 CLOUDFLARED=${CLOUDFLARED_BIN:-/usr/bin/cloudflared}
 PORT=9980
@@ -28,6 +29,11 @@ FELT="instance_id nokkel server_id server_secret tunnel_token url hostname drive
 
 logg() { echo "[Skjold Cloud] $*" >&2; }
 naa() { $B date +%s; }
+
+if [ -z "$CLOUD" ]; then
+  logg "SKJOLD_CLOUD_URL er ikke satt (adressen til Skjold Cloud, f.eks. https://hjem.example.org). Kontor kjører uten Skjold Cloud."
+  exit 2
+fi
 
 # Mappa for tilstanden. Kan ikke motoren skrive i /data (ingen volum), brukes hjemmemappa: da får en ny container
 # også en ny server i Skjold Cloud, så legg til volumet.

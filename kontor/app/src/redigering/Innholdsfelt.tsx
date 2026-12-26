@@ -40,7 +40,7 @@ export function Innholdsfelt({ celle, onSend, maksBredde }: {
         style={{ flex: 1, height: '100%', fontFamily: fonts.mono, fontSize: 15, color: colors.text }} />
       {skriver ? (
         <Pressable onPress={send} accessibilityRole="button" accessibilityLabel="Skriv inn i cellen" hitSlop={6}
-          style={(s) => [{ width: 38, height: 38, borderRadius: 19, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }, s.pressed && { opacity: 0.8 }]}>
+          style={(s) => [{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }, s.pressed && { opacity: 0.8 }]}>
           <RIkon navn="ferdig" size={20} color="#141415" strek={2.4} />
         </Pressable>
       ) : null}

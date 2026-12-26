@@ -116,6 +116,13 @@ window.addEventListener('load', function () {
     document.documentElement.classList.add('skjold-klar');
   }
   setTimeout(vis, 25000);
+  // Noen filer trenger et svar før de kan åpnes: tekstimporten for .csv og passordet til en låst fil. Da må lasteskjermen
+  // bort med en gang, ellers ligger spørsmålet skjult bak den.
+  var spør = setInterval(function () {
+    if (klar) return clearInterval(spør);
+    var d = document.querySelectorAll('.jsdialog-container, .vex-dialog, .modalpopup');
+    for (var i = 0; i < d.length; i++) if (d[i].offsetWidth) return vis();
+  }, 250);
 
   // ---------- Siden: 100 % (litt større på brede skjermer), midt på flaten ----------
   function zoom() {
@@ -368,6 +375,7 @@ window.addEventListener('load', function () {
     auto.title = 'Lagre automatisk i Skjold Drive';
     auto.innerHTML = '<span>Lagre automatisk</span><input type="checkbox" role="switch"><i aria-hidden="true"></i>';
     var boks = auto.querySelector('input');
+    if (!skjoldSkrivebord) boks.setAttribute('aria-label', 'Lagre automatisk');
     boks.checked = autoLagring();
     boks.addEventListener('change', function () { settAuto(boks.checked); });
     var hj = knapp('skjold-hjem', skjoldSkrivebord ? 'Hjem (startvinduet)' : 'Tilbake til Drive', 'hjem');
@@ -407,6 +415,12 @@ window.addEventListener('load', function () {
     h.appendChild(kom);
     h.appendChild(modus);
     h.appendChild(del);
+    if (!skjoldSkrivebord) {
+      sk.insertAdjacentHTML('beforeend', '<span>Søk</span>');
+      kom.insertAdjacentHTML('beforeend', '<span>Kommentarer</span>');
+      hj.insertAdjacentHTML('beforeend', '<span class="sk-program"></span>');
+      hj.parentNode.insertBefore(hj, auto);
+    }
     h.appendChild(sk);
 
     topp.appendChild(v);
@@ -512,6 +526,13 @@ window.addEventListener('load', function () {
       return;
     }
     if (!nav.classList.contains('hasnotebookbar')) return;
+    if (!skjoldSkrivebord) {
+      var type = doktype() || 'text';
+      if (document.documentElement.dataset.kontor !== type) {
+        document.documentElement.dataset.kontor = type;
+        Object.keys(IKON).forEach(function (n) { IKON[n] = skjoldIkoner.nettikon(n) || IKON[n]; });
+      }
+    }
     var topp = document.getElementById('skjold-topp');
     if (!topp) {
       topp = lagTopp();
@@ -520,6 +541,14 @@ window.addEventListener('load', function () {
       tegn();
       // Flaten under har fått mindre plass: la motoren regne ut størrelsen på nytt.
       setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 0);
+    }
+    if (!skjoldSkrivebord) {
+      var merke = topp.querySelector('.sk-program');
+      var navn = { text: 'Dokument', spreadsheet: 'Regneark', presentation: 'Presentasjon' }[doktype()] || 'Dokument';
+      if (merke && merke.textContent !== navn) {
+        merke.textContent = navn;
+        merke.previousElementSibling.outerHTML = svg(skjoldIkoner.nettikon(navn.toLowerCase()), 22);
+      }
     }
     // Navnefeltet er motorens eget (klikk for å gi nytt navn, går gjennom WOPI RenameFile). Det blir stående der
     // motoren har det (motoren flytter fanene ved siden av det), og temaet legger det midt i tittellinja.
@@ -533,6 +562,17 @@ window.addEventListener('load', function () {
   function følgTilstand() {
     var a = app();
     if (!a || !a.map) return setTimeout(følgTilstand, 300);
+    // Motorens «Lagret»-hint er festet til dens egen lagreknapp, som er skjult her. Da havnet det øverst til venstre, over
+    // navnet på programmet. Fest det til lagreknappen i tittellinja.
+    try {
+      var lagring = a.definitions.saveState.prototype;
+      var visHint = lagring.showSavedTooltip;
+      lagring.showSavedTooltip = function () {
+        if (this.saveEle && this.saveEle.offsetWidth) return visHint.call(this);
+        var k = document.getElementById('skjold-lagre');
+        if (k && k.offsetWidth) a.map.uiManager.showTimedTooltip(k, 'Lagret', 1500);
+      };
+    } catch (e) { /* motoren viser det som før */ }
     a.map.on('commandresult', function (e) {
       if (!e || e.commandName !== '.uno:Save' || e.success === false) return;
       venterLagring = 0;
@@ -1074,6 +1114,12 @@ window.addEventListener('load', function () {
     function lastet() {
       send();
       zoom();
+      // Motoren åpner .csv og .txt låst, med en «Rediger»-knapp som ikke finnes her. Da mangler tittellinja og båndet
+      // også. Har du skrivetilgang, spør vi derfor med en gang hvordan filen skal redigeres (motorens eget spørsmål:
+      // fortsett i samme format, eller lagre som ODF). I appene gjør appKlar det samme.
+      try {
+        if (!skjoldApp && a.map.isReadOnlyMode() && a.map.wopi.UserCanWrite && !window.app.isReadOnly() && a.map._shouldStartReadOnly()) a.map._switchToEditMode();
+      } catch (e) { /* motoren bestemmer */ }
       // Litt tid til første tegning før lasteskjermen tones bort.
       setTimeout(vis, 120);
     }

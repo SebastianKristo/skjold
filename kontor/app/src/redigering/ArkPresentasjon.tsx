@@ -8,7 +8,7 @@ import {
 } from '../logikk/redigering';
 import { colors } from '../theme';
 import { T } from '../ui';
-import { Fargerad, Faner, Knapperad, Kort, Linje, listeKnapper, Overskrift, SkriftKort, ValgKort } from './arkdeler';
+import { Fargerad, Faner, Knapperad, Kort, listeKnapper, Overskrift, SkriftKort, ValgKort } from './arkdeler';
 
 type Fane = 'tekst' | 'form' | 'lysbilde';
 
@@ -35,11 +35,8 @@ export function FormatPresentasjon({ start, tilstander, evne, onHandling, onSkri
           <SkriftKort tilstander={tilstander} onHandling={onHandling} onSkrift={onSkrift} onFlere={onFlere} />
           <Overskrift>Tekstfarge</Overskrift>
           <Kort><Fargerad farger={TEKSTFARGER} etikett="Tekstfarge" onVelg={(f) => onHandling(tekstfargeHandling('presentasjon', f))} /></Kort>
-          <Kort>
-            <Knapperad knapper={JUSTERING.map((j) => ({ ...j, aktiv: true as const }))} tilstander={tilstander} onHandling={onHandling} />
-            <Linje />
-            <Knapperad knapper={listeKnapper.map((l) => ({ ...l, aktiv: l.aktiv ? (true as const) : undefined }))} tilstander={tilstander} onHandling={onHandling} />
-          </Kort>
+          <Knapperad knapper={JUSTERING.map((j) => ({ ...j, aktiv: true as const }))} tilstander={tilstander} onHandling={onHandling} />
+          <Knapperad knapper={listeKnapper.map((l) => ({ ...l, aktiv: l.aktiv ? (true as const) : undefined }))} tilstander={tilstander} onHandling={onHandling} />
         </>
       ) : fane === 'form' ? (
         <>
@@ -55,7 +52,7 @@ export function FormatPresentasjon({ start, tilstander, evne, onHandling, onSkri
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
             {OPPSETT.map((o) => (
               <Pressable key={o.nr} onPress={() => onHandling(oppsettHandling(o.nr))} accessibilityRole="button" accessibilityLabel={`Oppsett: ${o.tittel}`}
-                style={(s) => [{ width: '31%', flexGrow: 1, gap: 6, alignItems: 'center' }, s.pressed && { opacity: 0.7 }]}>
+                style={(s) => [{ width: '31%', minWidth: 96, flexGrow: 1, gap: 6, alignItems: 'center' }, s.pressed && { opacity: 0.7 }]}>
                 <OppsettSkisse nr={o.nr} bredde={96} />
                 <T size={12.5} color={colors.dim} numberOfLines={1}>{o.tittel}</T>
               </Pressable>

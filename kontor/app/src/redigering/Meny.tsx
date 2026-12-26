@@ -123,7 +123,7 @@ function Hode({ hode, slag }: { hode: MenyHode; slag: Slag }) {
         <T size={15.5} weight="semibold" numberOfLines={1}>{hode.navn}</T>
         <T size={12.5} color={colors.dim} numberOfLines={1}>{hode.undertittel}</T>
       </View>
-      {hode.onDel ? <FlatKnapp ikon="del" etikett="Del" onPress={hode.onDel} size={38} /> : null}
+      {hode.onDel ? <FlatKnapp ikon="del" etikett="Del" onPress={hode.onDel} size={44} /> : null}
     </View>
   );
 }
@@ -159,7 +159,7 @@ function Bryter({ på }: { på: boolean }) {
 function ZoomRad({ tittel, zoom, onZoom }: { tittel: string; zoom: number; onZoom: (r: number) => void }) {
   const knapp = (tegn: string, etikett: string, r: number) => (
     <Pressable onPress={() => onZoom(r)} accessibilityRole="button" accessibilityLabel={etikett} hitSlop={4}
-      style={(s) => [{ width: 36, height: 32, borderRadius: 16, backgroundColor: colors.card3, alignItems: 'center', justifyContent: 'center' }, s.pressed && { opacity: 0.7 }]}>
+      style={(s) => [{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.card3, alignItems: 'center', justifyContent: 'center' }, s.pressed && { opacity: 0.7 }]}>
       <T size={18} weight="semibold">{tegn}</T>
     </Pressable>
   );
@@ -168,7 +168,7 @@ function ZoomRad({ tittel, zoom, onZoom }: { tittel: string; zoom: number; onZoo
       <RIkon navn="tekst" size={21} color={colors.dim} />
       <T size={15.5} style={{ flex: 1 }} numberOfLines={1}>{tittel}</T>
       {knapp('−', 'Mindre', -1)}
-      <Pressable onPress={() => onZoom(0)} accessibilityRole="button" accessibilityLabel="Tilbake til vanlig størrelse" style={{ minWidth: 48, alignItems: 'center' }}>
+      <Pressable onPress={() => onZoom(0)} accessibilityRole="button" accessibilityLabel="Tilbake til vanlig størrelse" style={{ minWidth: 48, height: 44, justifyContent: 'center', alignItems: 'center' }}>
         <T size={13} mono color={colors.dim}>{zoom > 0 ? `${zoom} %` : '—'}</T>
       </Pressable>
       {knapp('+', 'Større', 1)}

@@ -1,3 +1,4 @@
+import { erIOS, programfarge } from './ios';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Pressable } from '../components/Trykk';
@@ -9,7 +10,7 @@ import { RIkon } from './ikoner';
 import type { Deler } from './Ark';
 
 /** Høyden på stripa nederst (uten den nederste kanten på skjermen), og bredden når den står til venstre (iPad). */
-export const STRIPE_HØYDE = 92;
+export const STRIPE_HØYDE = 100;
 export const STRIPE_BREDDE = 172;
 
 /**
@@ -36,9 +37,9 @@ export function Lysbildestripe({ deler, miniatyrer, loddrett, bunnKant, onGå, o
     <Miniatyr key={i} nr={i} bilde={miniatyrer[i]} valgt={deler?.valgt === i} bredde={kortB} visNummer={loddrett} onPress={() => onGå(i)} />
   ));
   const knapper = (
-    <View style={{ flexDirection: loddrett ? 'row' : 'column', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
-      <FlatKnapp ikon="sett-inn" etikett="Nytt lysbilde" onPress={onNy} size={loddrett ? 40 : 36} strek={2} />
-      <FlatKnapp ikon="mer" etikett="Valg for lysbildet" onPress={onMeny} size={loddrett ? 40 : 36} />
+    <View style={{ flexDirection: loddrett ? 'row' : 'column', gap: 0, alignItems: 'center', justifyContent: 'center' }}>
+      <FlatKnapp ikon="sett-inn" etikett="Nytt lysbilde" onPress={onNy} size={44} strek={2} />
+      <FlatKnapp ikon="mer" etikett="Valg for lysbildet" onPress={onMeny} size={44} />
     </View>
   );
 
@@ -72,10 +73,10 @@ function Miniatyr({ nr, bilde, valgt, bredde, visNummer, onPress }: { nr: number
       style={(s) => [{ alignItems: 'center', gap: 4 }, s.pressed && { opacity: 0.8 }]}>
       <View style={{ width: bredde, aspectRatio: 16 / 9, borderRadius: 8, overflow: 'hidden', backgroundColor: colors.paper,
         borderWidth: valgt ? 2.5 : StyleSheet.hairlineWidth, borderColor: valgt ? colors.accent : colors.lineStrong, alignItems: 'center', justifyContent: 'center' }}>
-        {bilde ? <Image source={{ uri: bilde }} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} />
+        {bilde ? <Image source={{ uri: bilde }} style={StyleSheet.absoluteFill} contentFit="contain" transition={120} />
           : <T size={15} weight="semibold" mono color="#8b8b86">{nr + 1}</T>}
       </View>
-      {visNummer ? <T size={12} mono color={valgt ? colors.accent : colors.dim}>{nr + 1}</T> : null}
+      {visNummer ? <T size={12} mono color={valgt ? colors.text : colors.dim}>{nr + 1}</T> : null}
     </Pressable>
   );
 }
@@ -112,7 +113,7 @@ export function LysbildepanelTelefon({ deler, miniatyrer, tilstander, lokalt, on
           return (
             <Pressable key={k.id} onPress={() => onHandling(k.handling, k.bryter)} accessibilityRole="button" accessibilityLabel={k.etikett}
               accessibilityState={k.bryter ? { checked: på } : undefined}
-              style={(s) => [{ height: 32, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 11, borderRadius: 16 },
+              style={(s) => [{ height: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 11, borderRadius: 16 },
                 på && { backgroundColor: colors.accentSoft }, s.pressed && { opacity: 0.6 }]}>
               <RIkon navn={k.ikon} size={18} color={på ? colors.accent : colors.text} />
               <T size={14} weight="medium" color={på ? colors.accent : colors.text}>{k.etikett}</T>
@@ -130,13 +131,13 @@ export function LysbildepanelTelefon({ deler, miniatyrer, tilstander, lokalt, on
                 <Pressable key={i} onPress={() => onGå(i)} onLongPress={() => { onGå(i); onMeny(); }} accessibilityRole="button"
                   accessibilityLabel={`Lysbilde ${i + 1}`} accessibilityHint="Hold inne for dupliser, slett og flytt" accessibilityState={{ selected: valgt }}
                   style={(s) => [{ alignItems: 'center', gap: 5 }, s.pressed && { opacity: 0.85 }]}>
-                  <View style={{ width: 96, height: 58, borderRadius: 8, borderWidth: 3, borderColor: valgt ? colors.accentDeep : 'transparent' }}>
+                  <View style={{ width: 96, height: 58, borderRadius: 8, padding: 2, borderWidth: 2, borderColor: valgt ? (erIOS ? programfarge('presentasjon') : colors.accentDeep) : 'transparent' }}>
                     <View style={{ flex: 1, borderRadius: 5, overflow: 'hidden', backgroundColor: colors.paper, alignItems: 'center', justifyContent: 'center' }}>
-                      {bilde ? <Image source={{ uri: bilde }} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} />
+                      {bilde ? <Image source={{ uri: bilde }} style={StyleSheet.absoluteFill} contentFit="contain" transition={120} />
                         : <T size={14} weight="semibold" mono color="#8b8b86">{i + 1}</T>}
                     </View>
                   </View>
-                  <T size={12} mono weight={valgt ? 'semibold' : 'regular'} color={valgt ? colors.accent : colors.dim}>{i + 1}</T>
+                  <T size={12} mono weight={valgt ? 'semibold' : 'regular'} color={valgt ? (erIOS ? programfarge('presentasjon') : colors.text) : colors.dim}>{i + 1}</T>
                 </Pressable>
               );
             })}

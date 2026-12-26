@@ -307,7 +307,7 @@ mod tester {
         assert_eq!(challenge_for("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
         let p = Pkce::ny();
         assert_eq!(p.challenge, challenge_for(&p.verifier));
-        let a = innloggingsadresse("https://hjem.skjold-lab.com/oauth/authorize", "abc", "", "skjolddokument-desktop://auth", &p);
+        let a = innloggingsadresse("https://hjem.example.org/oauth/authorize", "abc", "", "skjolddokument-desktop://auth", &p);
         assert!(a.contains("redirect_uri=skjolddokument-desktop%3A%2F%2Fauth"));
         assert!(a.contains("code_challenge_method=S256"));
         assert!(a.contains("scope=openid%20profile%20email"));

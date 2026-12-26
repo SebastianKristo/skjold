@@ -18,10 +18,10 @@ export function Lagremerke({ status, topp, onTrykk }: { status: Lagrestatus; top
   const tekst = STATUSTEKST[status];
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', top: topp, left: 12 }}>
-      <Glass interaktiv rund={17}>
+      <Glass interaktiv rund={22}>
         <Pressable onPress={onTrykk} disabled={!ulagret} accessibilityRole="button" accessibilityLabel={tekst}
           accessibilityHint={status === 'ikke-lagret' ? 'Lagrer i Skjold Drive' : status === 'ikke-på-enheten' ? 'Lagrer filen på enheten' : undefined}
-          style={(s) => [{ height: 34, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 13 }, s.pressed && { opacity: 0.7 }]}>
+          style={(s) => [{ height: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 13 }, s.pressed && { opacity: 0.7 }]}>
           {status === 'lagrer' ? <ActivityIndicator size="small" color={colors.accent} />
             : status === 'lagret' ? <RIkon navn="ferdig" size={16} color={colors.ok} strek={2.4} />
               : <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent }} />}
@@ -53,7 +53,7 @@ export function Valgdialog({ tittel, tekst, valg, onAvbryt, opptatt, lukker }: {
       <Glass rund={30} style={{ width: '100%', padding: 20, gap: 14 }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
           <T size={19} weight="bold" style={{ flex: 1, letterSpacing: -0.3 }} accessibilityRole="header">{tittel}</T>
-          <RundGlass ikon="lukk" etikett="Avbryt" onPress={onAvbryt} size={36} strek={2.2} />
+          <RundGlass ikon="lukk" etikett="Avbryt" onPress={onAvbryt} size={44} strek={2.2} />
         </View>
         <T size={14.5} color={colors.dim} style={{ lineHeight: 21 }}>{tekst}</T>
         <View style={{ gap: 8, marginTop: 4 }}>

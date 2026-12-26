@@ -63,6 +63,14 @@ Vi tar med **oppsett og brukervennlighet**, ikke logoer, navn, ikoner, farger el
 - *Tatt med:* egenskapspanelet til høyre er på i presentasjoner (`PresentationSidebar=true`), linjalen og
   sidepanelet er av i dokumenter og regneark for en roligere flate. Mykere hjørner og én aksentfarge.
 
+### Skriveflaten (desember 2026)
+
+Motorens bånd med mange små knapper er byttet ut med én linje per fane. Ordningen er kjent fra Pages, Google Docs og
+Word: stil, skrift og størrelse først, så tegn, farger, innsetting og avsnitt. Stilene vises slik de blir seende ut,
+skriftene i sin egen skrift, og resten ligger i «…», formatpanelet eller «Vis alle verktøyene». Appen har de samme
+delene i arkene sine: stiler på rad, sammenhengende knapperader og Sett inn som fliser. Tegningene, fargene og ordene er
+våre egne. Hvordan det er bygd, står i `DESIGN-OVERLEVERING.md`.
+
 ## 3. Slik henger det sammen
 
 ```

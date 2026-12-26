@@ -21,7 +21,7 @@ import {
   type ArkId, type BunnKnapp, type FormatKnapp, type Handling, type MenyId, type ToppKnapp, type Valg,
 } from '../src/logikk/redigering';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Toppfelt, ToppfeltTelefon, TOPPFELT_HØYDE } from '../src/redigering/Toppfelt';
+import { Toppfelt, ToppfeltTelefon, toppfeltEnRad, toppfeltHøyde } from '../src/redigering/Toppfelt';
 import { Bunnkapsel, BUNNKAPSEL_HØYDE } from '../src/redigering/Bunnkapsel';
 import { Formellinje, FORMELLINJE_HØYDE } from '../src/redigering/Formellinje';
 import { FilArk } from '../src/redigering/FilArk';
@@ -467,7 +467,8 @@ function ServerRedigering() {
 
   const bred = bredde >= WIDE;
   const skriver = tastatur > 0;
-  const toppKant = inn.top + TOPPFELT_HØYDE;
+  const enRad = toppfeltEnRad(bredde, bred);
+  const toppKant = inn.top + toppfeltHøyde(enRad);
   const menyBredde = Math.min(bred ? 340 : 316, bredde - 24);
   const tomt = Platform.OS === 'android' ? inn.bottom : 0;
   // iOS: tastaturet ligger over skjermen, så linja løftes like høyt. Android: vinduet krymper selv (adjustResize).
@@ -511,10 +512,10 @@ function ServerRedigering() {
       <StatusBar style={currentScheme() === 'dark' ? 'light' : 'dark'} />
       {telefon && søk === null ? (
         <ToppfeltTelefon slag={slag === 'presentasjon' ? 'presentasjon' : 'regneark'} knapper={topp} tilstander={r.tilstander} skriver={skriver}
-          navn={visningsnavn(navn, slag)} onFerdig={ferdig} onTilbake={avslutt} onKnapp={toppTrykk} åpen={åpenTopp}
+          navn={visningsnavn(navn, slag)} onFerdig={ferdig} onTilbake={avslutt} onKnapp={toppTrykk} åpen={åpenTopp} enRad={enRad}
           onFil={() => utfør({ type: 'app', handling: 'fil' })} />
       ) : (
-      <Toppfelt knapper={topp} tilstander={r.tilstander} skriver={skriver && søk === null} navn={visningsnavn(navn, slag)} bred={bred}
+      <Toppfelt knapper={topp} tilstander={r.tilstander} skriver={skriver && søk === null} navn={visningsnavn(navn, slag)} enRad={enRad}
         onFerdig={ferdig} onTilbake={avslutt} onKnapp={toppTrykk} åpen={åpenTopp} søk={søkefelt} />
       )}
       <View style={{ flex: 1, flexDirection: 'row' }}>

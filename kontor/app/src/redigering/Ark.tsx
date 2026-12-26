@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { erIOS, Program, programfarge } from './ios';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, ScrollView, StyleSheet, View } from 'react-native';
 import { Pressable } from '../components/Trykk';
 import { fjær, tonInn, tonUt, useReduserBevegelse, VARIGHET } from '../bevegelse';
@@ -6,25 +7,26 @@ import { gummibånd, skalLukke } from '../logikk/bevegelse';
 import { Haptics } from '../haptikk';
 import { colors } from '../theme';
 import {
-  AVSNITTSSTILER, JUSTERING, menyFor, menyTittel, SKRIFTER, skriftFra, skriftHandling, stilFra, stilKommando,
+  AVSNITTSSTILER, innsettGrupper, JUSTERING, MARKERING, markeringHandling, menyFor, menyTittel, skriftFra, skriftHandling, stilFra, stilKommando,
+  tabellHandling, TEKSTFARGER, tekstfargeHandling,
   type ArkId, type Handling, type MenyId, type Tilstander,
 } from '../logikk/redigering';
 import type { Slag } from '../logikk/filtyper';
 import { T } from '../ui';
 import { Glass, RundGlass } from './glass';
-import { Kort, Knapperad, Linje, Liste, listeKnapper, SkriftKort, StilKnapp, ValgKort } from './arkdeler';
+import { Faner, Fargerad, Fliser, Kort, Knapperad, Liste, listeKnapper, Overskrift, SkriftKort, Skriftliste, Stilprøve, Stilrad, Tabellvelger, ValgKort } from './arkdeler';
 import { ArkfanerInnhold, FormatRegneark } from './ArkRegneark';
 import { FormatPresentasjon, OppsettSkisse } from './ArkPresentasjon';
 
 export interface Deler { antall: number; valgt: number; navn: string[] }
 
 /** Én side i arket: hovedsiden, en liste (stil, skrift) eller en undermeny (funksjoner, nytt lysbilde). */
-type Side = 'hoved' | 'stil' | 'skrift' | { meny: MenyId };
+type Side = 'hoved' | 'stil' | 'skrift' | 'tabell' | { meny: MenyId };
 
 /**
  * Arkene nederst: en glassflate som flyter over dokumentet, med tittelen i midten og en rund X til høyre (som
  * arkene i iOS 26), og ‹ når du er på en underside. Samme ark i alle tre programmene, med innholdet til programmet:
- *  - Dokument: Tekst (avsnittsstil, skrift, F/K/U/S, størrelse, justering og lister) og Sett inn.
+ *  - Dokument: Tekst (stilene på rad, skrift og størrelse, F/K/U/S, justering, lister, tekstfarge og markering) og Sett inn.
  *  - Regneark: Format (fanene Tekst, Celle og Tall), Sett inn (rader, kolonner, funksjoner …) og Ark (fanene).
  *  - Presentasjon: Format (fanene Tekst, Form og Lysbilde) og Sett inn. «Lysbilde» åpner Format på Lysbilde-fanen.
  * Alt sendes til motoren som vanlige UNO-kommandoer (src/logikk/redigering.ts).
@@ -50,6 +52,7 @@ export function Ark({ id, slag, tilstander, evne, deler, bunn, maksHøyde, lukke
   onFlere?: () => void;
   onLukk: () => void;
 }) {
+  const [fane, setFane] = useState<'tekst' | 'avsnitt'>('tekst');
   const [stabel, setStabel] = useState<Side[]>(['hoved']);
   const side = stabel[stabel.length - 1]!;
   const reduser = useReduserBevegelse();
@@ -96,8 +99,8 @@ export function Ark({ id, slag, tilstander, evne, deler, bunn, maksHøyde, lukke
       onPanResponderTerminate: () => { dratt.current = 0; Animated.spring(dra, fjær(0)).start(); },
     });
   }, []);
-  const hovedTittel: Record<ArkId, string> = { tekst: 'Tekst', 'sett-inn': 'Sett inn', format: 'Format', arkfaner: 'Ark', lysbilde: 'Format' };
-  const tittel = side === 'stil' ? 'Avsnittsstil' : side === 'skrift' ? 'Skrift' : side !== 'hoved' ? menyTittel(side.meny, slag) : hovedTittel[id];
+  const hovedTittel: Record<ArkId, string> = { tekst: erIOS ? 'Format' : 'Tekst', 'sett-inn': 'Sett inn', format: 'Format', arkfaner: 'Ark', lysbilde: 'Format' };
+  const tittel = side === 'stil' ? 'Avsnittsstil' : side === 'skrift' ? 'Skrift' : side === 'tabell' ? 'Tabell' : side !== 'hoved' ? menyTittel(side.meny, slag) : hovedTittel[id];
   const vis = {
     opacity: inn,
     transform: reduser ? [{ translateY: dra }] : [
@@ -113,19 +116,28 @@ export function Ark({ id, slag, tilstander, evne, deler, bunn, maksHøyde, lukke
 
   let innhold;
   if (side === 'stil') {
-    innhold = <Liste valg={AVSNITTSSTILER.map((s) => ({ id: s.stil, tittel: s.tittel }))} valgt={stilFra(tilstander)}
+    innhold = <Liste valg={AVSNITTSSTILER.map((s) => ({ id: s.stil, tittel: s.tittel }))} valgt={stilFra(tilstander)} prøve={(v) => <Stilprøve stil={v.id} tittel={v.tittel} />}
       onVelg={(stil) => { onHandling({ type: 'uno', kommando: stilKommando(stil) }); tilbake(); }} />;
   } else if (side === 'skrift') {
-    innhold = <Liste valg={SKRIFTER.map((s) => ({ id: s, tittel: s }))} valgt={skriftFra(tilstander)}
-      onVelg={(s) => { onHandling(skriftHandling(s)); tilbake(); }} />;
+    innhold = <Skriftliste valgt={skriftFra(tilstander)} onVelg={(s) => { onHandling(skriftHandling(s)); tilbake(); }} />;
+  } else if (side === 'tabell') {
+    innhold = <Tabellvelger onVelg={(k, r) => { onHandling(tabellHandling(k, r)); onLukk(); }} />;
   } else if (side !== 'hoved') {
     // Undermeny (funksjonene, nytt lysbilde med oppsett): velg, og gå tilbake til hovedsiden av arket.
     innhold = <ValgKort meny={menyFor(side.meny, slag)} evne={evne} tilstander={tilstander}
       foran={(v) => (v.oppsett !== undefined ? <OppsettSkisse nr={v.oppsett} bredde={40} /> : undefined)}
       onHandling={(h) => { onHandling(h); tilbake(); }} />;
   } else if (id === 'sett-inn') {
-    innhold = <ValgKort meny={menyFor('innsett', slag)} evne={evne} tilstander={tilstander} onHandling={onHandling}
-      onUnder={(v) => v.undermeny && til({ meny: v.undermeny })} />;
+    innhold = innsettGrupper(slag, evne).map((g) => (
+      <Fragment key={g.tittel}>
+        <Overskrift>{g.tittel}</Overskrift>
+        <Fliser valg={g.valg} onValg={(v) => {
+          if (v.id === 'tabell') til('tabell');
+          else if (v.undermeny) til({ meny: v.undermeny });
+          else if (v.handling) onHandling(v.handling);
+        }} />
+      </Fragment>
+    ));
   } else if (id === 'arkfaner') {
     innhold = <ArkfanerInnhold deler={deler ?? null} evne={evne} tilstander={tilstander} onHandling={onHandling} />;
   } else if (slag === 'regneark') {
@@ -136,13 +148,27 @@ export function Ark({ id, slag, tilstander, evne, deler, bunn, maksHøyde, lukke
   } else {
     innhold = (
       <>
-        <StilKnapp tilstander={tilstander} onPress={() => til('stil')} />
-        <SkriftKort tilstander={tilstander} onHandling={onHandling} onSkrift={() => til('skrift')} onFlere={flere} />
-        <Kort>
+        {erIOS && <Faner valg={[{ id: 'tekst', tittel: 'Tekst' }, { id: 'avsnitt', tittel: 'Avsnitt' }]} verdi={fane} onEndre={setFane} />}
+        {fane === 'tekst' && <>
+          <Stilrad tilstander={tilstander} onHandling={onHandling} onAlle={() => til('stil')} />
+          <SkriftKort tilstander={tilstander} onHandling={onHandling} onSkrift={() => til('skrift')} onFlere={flere} />
+        </>}
+        {(!erIOS || fane === 'avsnitt') && <>
+          {erIOS && <Overskrift>Justering</Overskrift>}
           <Knapperad knapper={JUSTERING.map((j) => ({ ...j, aktiv: true as const }))} tilstander={tilstander} onHandling={onHandling} />
-          <Linje />
+          {erIOS && <Overskrift>Lister og innrykk</Overskrift>}
           <Knapperad knapper={listeKnapper.map((l) => ({ ...l, aktiv: l.aktiv ? (true as const) : undefined }))} tilstander={tilstander} onHandling={onHandling} />
-        </Kort>
+          {erIOS && <>
+            <Overskrift>Avsnittsstil</Overskrift>
+            <Stilrad tilstander={tilstander} onHandling={onHandling} onAlle={() => til('stil')} />
+          </>}
+        </>}
+        {fane === 'tekst' && <>
+          <Overskrift>Tekstfarge</Overskrift>
+          <Kort><Fargerad farger={TEKSTFARGER} etikett="Tekstfarge" onVelg={(f) => onHandling(tekstfargeHandling('dokument', f))} /></Kort>
+          <Overskrift>Markering</Overskrift>
+          <Kort><Fargerad farger={MARKERING} etikett="Markering" onVelg={(f) => onHandling(markeringHandling(f))} /></Kort>
+        </>}
       </>
     );
   }
@@ -152,20 +178,20 @@ export function Ark({ id, slag, tilstander, evne, deler, bunn, maksHøyde, lukke
       <Pressable trykk={false} haptikk={false} onPress={onLukk} accessibilityLabel="Lukk arket" style={StyleSheet.absoluteFill} />
       <Animated.View onLayout={(e) => { høyde.current = e.nativeEvent.layout.height; }}
         style={[{ position: 'absolute', left: 8, right: 8, bottom: bunn, alignItems: 'center', transformOrigin: 'bottom' }, vis]}>
-        <Glass rund={36} style={{ width: '100%', maxWidth: 560, maxHeight: maksHøyde }}>
+        <Glass rund={erIOS ? 28 : 36} style={{ width: '100%', maxWidth: 560, maxHeight: maksHøyde }}>
           {/* Toppen er håndtaket: dra ned for å lukke. */}
           <View {...grep.panHandlers} style={{ flexDirection: 'row', alignItems: 'center', height: 64, paddingHorizontal: 12 }}>
             <View pointerEvents="none" style={{ position: 'absolute', top: 6, left: 0, right: 0, alignItems: 'center' }}>
               <View style={{ width: 36, height: 5, borderRadius: 2.5, backgroundColor: colors.lineStrong }} />
             </View>
-            <View style={{ width: 44 }}>
-              {side !== 'hoved' ? <RundGlass ikon="tilbake" etikett="Tilbake" onPress={tilbake} size={44} /> : null}
+            <View style={{ width: erIOS ? (side === 'hoved' ? 6 : 46) : 44 }}>
+              {side !== 'hoved' ? <RundGlass ikon="tilbake" etikett="Tilbake" onPress={tilbake} size={erIOS ? 46 : 44} /> : null}
             </View>
-            <T size={17} weight="semibold" style={{ flex: 1, textAlign: 'center' }} accessibilityRole="header">{tittel}</T>
-            <RundGlass ikon="lukk" etikett="Lukk" onPress={onLukk} size={44} strek={2.2} />
+            <T size={erIOS ? 21 : 17} weight="semibold" color={erIOS ? programfarge(slag) : colors.text} style={{ flex: 1, textAlign: erIOS ? 'left' : 'center' }} accessibilityRole="header">{tittel}</T>
+            <RundGlass ikon="lukk" etikett="Lukk" onPress={onLukk} size={erIOS ? 46 : 44} strek={2.2} />
           </View>
           <ScrollView bounces={false} keyboardShouldPersistTaps="always" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 18 }}>
-            <Animated.View style={[{ gap: 12 }, sideVis]}>{innhold}</Animated.View>
+            <Animated.View style={[{ gap: 12 }, sideVis]}><Program.Provider value={slag}>{innhold}</Program.Provider></Animated.View>
           </ScrollView>
         </Glass>
       </Animated.View>

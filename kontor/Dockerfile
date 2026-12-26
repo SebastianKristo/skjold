@@ -79,15 +79,15 @@ COPY motor/ /skjold-motor/
 COPY --from=motor ${DIST}/branding.css ${DIST}/branding-desktop.css ${DIST}/branding-tablet.css ${DIST}/branding-mobile.css /motor/
 COPY tema/ /tema/
 # Motorens regler først, Skjold-temaet etterpå (vinner). Temaet ligger i roten og i skjold/ (theme=skjold, som Drive
-# sender). I skjold/ peker motorens egne bilder (images/…) én mappe opp. branding.js er Skjolds egne ikoner (ikoner.js)
-# og rammen (branding.js) i én fil, siden motoren bare laster én.
+# sender). I skjold/ peker motorens egne bilder (images/…) én mappe opp. branding.js er Skjolds egne ikoner (ikoner.js),
+# verktøylinja (linje.js) og rammen (branding.js) i én fil, siden motoren bare laster én.
 RUN set -e; mkdir -p /ut/skjold; \
     for f in branding branding-desktop branding-tablet branding-mobile; do \
       cat /motor/$f.css > /ut/$f.css; \
       if [ "$f" = branding ]; then printf '\n/* ---- Skjold Kontor ---- */\n' >> /ut/$f.css; cat /tema/skjold.css >> /ut/$f.css; fi; \
       sed -E "s#url\((['\"]?)images/#url(\1../images/#g" /ut/$f.css > /ut/skjold/$f.css; \
     done; \
-    cat /tema/ikoner.js /tema/branding.js > /ut/branding.js; cp /ut/branding.js /ut/skjold/branding.js; \
+    cat /tema/ikoner.js /tema/linje.js /tema/branding.js > /ut/branding.js; cp /ut/branding.js /ut/skjold/branding.js; \
     for d in /ut /ut/skjold; do cp -r /tema/fonter /tema/bilder $d/; done; \
     mkdir -p /data; \
     sed '/<\/fontconfig>/d' /motor/fc_local.conf > /fc_local.conf; \
@@ -116,7 +116,8 @@ LABEL org.opencontainers.image.title="Skjold Kontor" \
       org.opencontainers.image.licenses="MPL-2.0"
 EXPOSE 9980
 # Helsesjekken fra motorens image kjører coolwsd som root (vi har USER root for start.sh), og den nekter: containeren
-# sto alltid som «unhealthy». Spør heller motoren selv om den svarer.
+# sto alltid som «unhealthy». Spør heller motoren selv om den svarer. «-Y off»: spørsmålet går til containeren selv og
+# skal aldri gjennom en mellomtjener (http_proxy), som ellers svarer 403 eller 405 for motoren.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=90s --retries=3 \
-  CMD ["/skjold/busybox", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9980/hosting/discovery"]
+  CMD ["/skjold/busybox", "wget", "-Y", "off", "-q", "-O", "/dev/null", "http://127.0.0.1:9980/hosting/discovery"]
 ENTRYPOINT ["/skjold/busybox", "sh", "/skjold/start.sh"]

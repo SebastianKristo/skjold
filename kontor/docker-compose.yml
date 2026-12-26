@@ -12,7 +12,9 @@
 #
 # Variabler (.env ved siden av fila, eller i Portainer):
 #   SKJOLD_CLOUD_KEY    koblingsnøkkelen fra Skjold Cloud (samme som i de andre containerne). Da får Kontor
-#                       https://kontor.skjold-lab.com av seg selv, og Drive finner Kontor uten oppsett.
+#                       https://kontor.example.org av seg selv, og Drive finner Kontor uten oppsett.
+#   SKJOLD_CLOUD_URL    adressen til Skjold Cloud, f.eks. https://hjem.example.org. Må settes sammen med
+#                       SKJOLD_CLOUD_KEY; uten den kjører Kontor uten Skjold Cloud.
 #   KONTOR_ADRESSE      adressen nettleserne bruker, f.eks. https://kontor.eksempel.no (via Cloudflare Tunnel).
 #                       På hjemmenettet uten HTTPS: http://192.168.1.20:9980
 #   DRIVE_ADRESSE       adressen(e) Drive åpnes på i nettleseren, skilt med mellomrom, f.eks.
@@ -40,6 +42,7 @@ services:
       - MKNOD
     environment:
       SKJOLD_CLOUD_KEY: ${SKJOLD_CLOUD_KEY:-}
+      SKJOLD_CLOUD_URL: ${SKJOLD_CLOUD_URL:-}
       KONTOR_ADRESSE: ${KONTOR_ADRESSE:-}
       DRIVE_ADRESSE: ${DRIVE_ADRESSE:-}
       DRIVE_INTERN: ${DRIVE_INTERN:-http://skjold-drive:8484}
