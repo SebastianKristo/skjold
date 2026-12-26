@@ -5,8 +5,10 @@
 export const kontrakt = "0.4";
 
 import {
+  delefrist,
   domenenokkel,
   idag,
+  kanDeles,
   lokalAdresse,
   paring,
   ruter,
@@ -59,7 +61,7 @@ export const funksjoner: Record<string, { plass: Plass; rute: string }> = {
   F2: venter("F2"),
   F3: venter("F3"),
   F4: venter("F4"),
-  F5: { plass: "app", rute: "lesDomene() og lagreDomene(), delt nøkkel " + domenenokkel },
+  F5: { plass: "app", rute: "hentDomene() og lagreDomene(), delt nøkkel " + domenenokkel },
   F6: venter("F6"),
   F7: venter("F7"),
   F8: { plass: "app", rute: idag.F8 },
@@ -98,14 +100,54 @@ export async function lesDomene(lager: Lager): Promise<string> {
   } catch {}
   return "";
 }
-// F5: lagrer domenet slik brukeren skrev det.
-export async function lagreDomene(lager: Lager, tekst: string): Promise<string> {
+// Lageret Skjold-appene på enheten deler. Bare domenet ligger der.
+export type DeltLager = {
+  // Tom tekst: ingen app på enheten kjenner domenet.
+  les(): Promise<string>;
+  // Det brukeren skriver. false: verdien kan ikke deles, og appen beholder den selv.
+  skriv(domene: string): Promise<boolean>;
+  // Det appen hadde fra før. Skal aldri vinne over et domene brukeren har skrevet i en annen app.
+  leggInn(domene: string): Promise<boolean>;
+};
+// Feil og sen svartid i det delte lageret vises aldri. null = ukjent.
+async function stille<T>(kall: () => Promise<T>, frist: number): Promise<T | null> {
+  let klokke: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      kall(),
+      new Promise<null>((ferdig) => (klokke = setTimeout(() => ferdig(null), frist))),
+    ]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(klokke);
+  }
+}
+const uten = (domene: string) => domene.replace(/^https:\/\//, "");
+// F5: domenet appen skal bruke ved neste innlogging, eller tom tekst når det må spørres.
+// Har en annen Skjold-app et nyere domene, gjelder det. En lagret økt røres aldri.
+export async function hentDomene(lager: Lager, delt: DeltLager, frist = delefrist): Promise<string> {
+  const [eget, felles] = await Promise.all([lesDomene(lager), stille(() => delt.les(), frist)]);
+  // En adresse med port eller IP er valgt for denne appen og kan ikke komme fra de andre.
+  if (eget && !kanDeles(eget)) return eget;
+  if (felles && kanDeles(felles)) {
+    const domene = "https://" + felles;
+    if (domene !== eget) await lager.skriv(domenenokkel, felles).catch(() => {});
+    return domene;
+  }
+  // Tomt, ikke ukjent: appens eget domene legges der for de andre appene.
+  if (eget && felles === "") await stille(() => delt.leggInn(uten(eget)), frist);
+  return eget;
+}
+// F5: lagrer domenet slik brukeren skrev det, også for de andre Skjold-appene når det kan deles.
+export async function lagreDomene(lager: Lager, tekst: string, delt?: DeltLager, frist = delefrist): Promise<string> {
   const domene = skjoldDomene(tekst);
   try {
-    await lager.skriv(domenenokkel, domene.replace(/^https:\/\//, ""));
+    await lager.skriv(domenenokkel, uten(domene));
   } catch {
     throw new InnloggingFeil("lagring-feilet");
   }
+  if (delt && kanDeles(domene)) await stille(() => delt.skriv(uten(domene)), frist);
   return domene;
 }
 // V1: adressen til Finans-serveren. Et annet begrep enn Skjold-domenet.

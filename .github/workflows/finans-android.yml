@@ -24,6 +24,7 @@ jobs:
         with:
           sparse-checkout: |
             finans-app
+            sdk/android-login
             .github/actions/android-signering
             .github/android
       - uses: actions/setup-node@v4

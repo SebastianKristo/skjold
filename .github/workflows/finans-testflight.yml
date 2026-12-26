@@ -29,4 +29,5 @@ jobs:
       utvidelse: FinansWidgets
       utvidelse-bundle: com.skjold.finans.widgets
       utvidelse-rettigheter: FinansWidgets/FinansWidgets.entitlements
-      kontroll: npm test && node --experimental-strip-types --test *.test.mjs
+      # app.json bruker sdk/android-login, som ikke er med i det felles uttrekket. Hentes her, så Glimt og Pakker ikke berøres.
+      kontroll: git sparse-checkout add ../sdk/android-login && test -f ../sdk/android-login/withPasskey.js && npm test && node --experimental-strip-types --test *.test.mjs

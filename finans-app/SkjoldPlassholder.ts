@@ -12,6 +12,15 @@ const sidenavn = "Finans";
 // Delt lager for Skjold-domenet. Verdien er domenet slik brukeren skrev det.
 export const domenenokkel = "skjold.installasjon.v1";
 
+// Gruppen de andre Skjold-appene på enheten leser domenet fra, har bare plass til rene
+// domenenavn. Adresser med port og IP-adresser blir i appen.
+export const kanDeles = (domene: string) => {
+  const vert = domene.replace(/^https:\/\//, "");
+  return vert.length <= 248 && /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(vert);
+};
+// Så lenge appen venter på det delte lageret før det regnes som ukjent.
+export const delefrist = 2000;
+
 // Fra Skjold-domenet (https://vert[:port]) til adressene appen bruker.
 // Finans bruker domenet uendret for Skjold OS og Skjold Cloud.
 export const skjoldOS = (domene: string) => domene;

@@ -125,6 +125,8 @@ public class FinansControlsModule: Module {
       if WidgetCache.write(text) { WidgetCenter.shared.reloadAllTimelines() }
     }
     Events("labEvent")
+    AsyncFunction("sharedDomain") { () throws -> String in try SharedDomain.read() }
+    AsyncFunction("saveSharedDomain") { (domain: String) -> Bool in SharedDomain.save(domain) }
     AsyncFunction("scanDocuments") { (promise: Promise) in
       guard VNDocumentCameraViewController.isSupported else { promise.resolve(nil); return }
       guard self.camera == nil, let presenter = self.appContext?.utilities?.currentViewController() else {

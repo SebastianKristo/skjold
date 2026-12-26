@@ -2,6 +2,7 @@ import { dragStart, gestureEnd, medFeil, select as tick, success } from "./hapti
 import React, { useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
+  AppState,
   Animated,
   Easing,
   Platform,
@@ -89,14 +90,37 @@ export function SkjoldEntry({
   const [step, go] = useState<Step>("start");
   const [choices, pick] = useState<{ setup?: string; prefs?: string }>({});
   const [address, type] = useState("");
-  // Domenet skrives én gang. Er det lagret, står det klart i feltet.
+  // Domenet skrives én gang per enhet. Er det kjent her eller i en annen Skjold-app, vises
+  // ikke feltet. undefined = leses fortsatt, tom = må spørres.
+  const [known, setKnown] = useState<string>();
+  const [changing, change] = useState(false);
+  const reading = useRef<Promise<string>>(Promise.resolve(""));
+  // Domenet som alt er lagret, så det ikke lagres på nytt ved hver innlogging.
+  const saved = useRef("");
+  const visit = useRef(0);
+  // Brukeren skriver selv. Da skal ikke lageret bytte ut det som står der.
+  const typing = useRef(false);
+  const pending = useRef<AbortController | null>(null);
   useEffect(() => {
     let active = true;
-    void lagretDomene().then((d) => {
-      if (active && d) type((now) => now || d);
+    const read = () => {
+      reading.current = lagretDomene().then((d) => {
+        if (active && !typing.current && !pending.current) {
+          saved.current = d;
+          setKnown(d);
+          type(d);
+        }
+        return d;
+      });
+    };
+    read();
+    // En annen Skjold-app kan ha fått domenet mens denne lå i bakgrunnen.
+    const watch = AppState.addEventListener("change", (state) => {
+      if (state === "active" && !typing.current && !pending.current) read();
     });
     return () => {
       active = false;
+      watch.remove();
     };
   }, []);
   const [busy, wait] = useState(false);
@@ -104,7 +128,6 @@ export function SkjoldEntry({
   const tell = medFeil(showProblem);
   // Koden fra Skjold OS vises her til brukeren åpner godkjenningen eller avbryter.
   const [code, show] = useState<{ kode: string; domene: string; kjennemerke: string; svar: (apne: boolean) => void } | null>(null);
-  const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const save = () =>
     AsyncStorage.setItem(key, JSON.stringify({ app: "Finans", ...choices })).catch(
@@ -113,30 +136,62 @@ export function SkjoldEntry({
   function open(next: Step) {
     code?.svar(false);
     pending.current?.abort();
+    visit.current++;
+    // Forlater brukeren feltet uten å bruke det, gjelder domenet som er lagret.
+    if (next !== "server" && saved.current) {
+      typing.current = false;
+      change(false);
+      setKnown(saved.current);
+      type(saved.current);
+    }
     tell("");
     go(next);
   }
-  async function connect() {
-    if (busy) return;
+  // Er domenet kjent, starter innloggingen med en gang. Ellers spør neste side om det.
+  async function enter() {
+    if (connected) return open("own");
+    open("server");
+    const now = visit.current;
+    const domain = await reading.current;
+    if (domain && canPair && !typing.current && now === visit.current) void connect(domain);
+  }
+  async function connect(domain = address) {
+    if (busy || pending.current) return;
     try {
-      skjoldDomene(address);
+      skjoldDomene(domain);
     } catch {
       return tell(feiltekst["ugyldig-adresse"]);
     }
-    try {
-      await velgDomene(address);
-    } catch {
-      return tell(feiltekst["lagring-feilet"]);
-    }
-    if (!canPair) return tell(feiltekst["ikke-pa-enheten"]);
     const controller = new AbortController();
     pending.current = controller;
     wait(true);
     tell("");
+    const stop = () => {
+      if (pending.current === controller) pending.current = null;
+      wait(false);
+    };
+    try {
+      if (domain !== saved.current) {
+        // En lesing som er i gang, skal ikke legge tilbake det gamle domenet.
+        await reading.current;
+        saved.current = await velgDomene(domain);
+        // Feltet blir stående, så en skrivefeil kan rettes.
+        change(true);
+        setKnown(saved.current);
+      }
+    } catch {
+      stop();
+      return tell(feiltekst["lagring-feilet"]);
+    }
+    if (controller.signal.aborted) return stop();
+    if (!canPair) {
+      stop();
+      return tell(feiltekst["ikke-pa-enheten"]);
+    }
     try {
       const visKode = (kode: string, domene: string, kjennemerke: string) =>
         new Promise<boolean>((svar) => show({ kode, domene, kjennemerke, svar }));
-      if ((await par(address, { visKode }, controller.signal)) === "innlogget") {
+      if ((await par(domain, { visKode }, controller.signal)) === "innlogget") {
         success();
         await save();
         await paired();
@@ -145,9 +200,8 @@ export function SkjoldEntry({
       if (!controller.signal.aborted)
         tell(feiltekst[feil instanceof InnloggingFeil ? feil.kode : "ingen-kontakt"]);
     } finally {
-      if (pending.current === controller) pending.current = null;
       show(null);
-      wait(false);
+      stop();
     }
   }
   const theme = palette(!dark);
@@ -163,7 +217,7 @@ export function SkjoldEntry({
           <Start
             {...safe}
             connected={connected}
-            enter={() => open(connected ? "own" : "server")}
+            enter={() => void enter()}
             other={() => open("setup")}
             demo={() => (connected ? demo() : open("demo"))}
           />
@@ -269,8 +323,22 @@ export function SkjoldEntry({
                     ink={ink}
                     soft={soft}
                     title="Koble til Skjold OS"
-                    text="Skriv inn adressen til din Skjold Cloud. Innloggingen åpnes i nettleseren."
+                    text={
+                      known !== "" && !changing
+                        ? "Innloggingen åpnes i nettleseren."
+                        : "Skriv inn adressen til din Skjold Cloud. Innloggingen åpnes i nettleseren."
+                    }
                   />
+                  {known !== "" && !changing ? (
+                    <View style={{ gap: 2 }}>
+                      <T bold size={13} color={soft}>
+                        Skjold-domene
+                      </T>
+                      <T bold size={17} color={ink}>
+                        {known ? known.replace(/^https:\/\//, "") : " "}
+                      </T>
+                    </View>
+                  ) : (
                   <View style={{ gap: 8 }}>
                     <T bold size={13} color={ink}>
                       Skjold-domene
@@ -278,6 +346,7 @@ export function SkjoldEntry({
                     <TextInput
                       value={address}
                       onChangeText={(v) => {
+                        typing.current = true;
                         tell("");
                         type(v);
                       }}
@@ -301,6 +370,7 @@ export function SkjoldEntry({
                       ]}
                     />
                   </View>
+                  )}
                   {code ? (
                     <View style={{ gap: 12 }} accessibilityLiveRegion="polite">
                       <T size={15} color={soft} style={{ lineHeight: 22 }}>
@@ -329,9 +399,21 @@ export function SkjoldEntry({
                       </Plain>
                     </View>
                   ) : (
-                    <Primary dark={dark} disabled={busy} on={() => void connect()}>
+                    <Primary dark={dark} disabled={busy || known === undefined} on={() => void connect()}>
                       {busy ? "Venter på godkjenning …" : "Fortsett med Skjold OS →"}
                     </Primary>
+                  )}
+                  {!!known && !changing && !busy && !code && (
+                    <Plain
+                      ink={ink}
+                      on={() => {
+                        typing.current = true;
+                        tell("");
+                        change(true);
+                      }}
+                    >
+                      Bytt domene
+                    </Plain>
                   )}
                   {!!modul && (
                     <Plain ink={ink} on={() => {

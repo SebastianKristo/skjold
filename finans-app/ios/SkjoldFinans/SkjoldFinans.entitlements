@@ -6,6 +6,7 @@
 	<array>
 		<string>$(AppIdentifierPrefix)$(CFBundleIdentifier)</string>
 		<string>$(AppIdentifierPrefix)com.skjold.finans.widgetdata</string>
+		<string>$(AppIdentifierPrefix)no.kristo.skjold.installasjon</string>
 	</array>
 </dict>
 </plist>
