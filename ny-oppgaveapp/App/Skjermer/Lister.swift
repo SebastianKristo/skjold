@@ -28,7 +28,7 @@ struct ListerSkjerm: View {
             .siderad(topp: 14, bunn: 4)
             if mapper.isEmpty {
                 Text("Samle lister som hører sammen, i en mappe.").font(.snart(15)).foregroundStyle(Farge.dempet)
-                    .padding(.horizontal, 2).frame(maxWidth: .infinity, alignment: .leading).siderad()
+                    .padding(.horizontal, 2).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).siderad()
             } else {
                 Mappekort(mapper: mapper).siderad()
             }
@@ -161,6 +161,7 @@ struct Kortrad<Innhold: View>: View {
 }
 
 private struct Listerad: View {
+    @Environment(\.dynamicTypeSize) private var storrelse
     let liste: Liste
     let idag: Dag
 
@@ -175,7 +176,7 @@ private struct Listerad: View {
             .frame(width: 44, height: 44)
             VStack(alignment: .leading, spacing: 1) {
                 Text(liste.navn).font(.snart(17, .halvfet))
-                Text(under).font(.under).foregroundStyle(Farge.dempet).lineLimit(1)
+                Text(under).font(.under).foregroundStyle(Farge.dempet).lineLimit(storrelse.isAccessibilitySize ? nil : 1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text("\(aapne.count)").font(.snart(16, .fet)).monospacedDigit().contentTransition(.numericText(value: Double(aapne.count)))

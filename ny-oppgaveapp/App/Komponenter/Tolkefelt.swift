@@ -43,6 +43,7 @@ struct Tolkefelt: UIViewRepresentable {
 
         func textViewDidChange(_ v: UITextView) {
             (v as? Felt)?.plassholder.isHidden = !v.text.isEmpty
+            (v as? Felt)?.harSkrevet = true
             del.endret(v.text)
         }
 
@@ -71,6 +72,8 @@ struct Tolkefelt: UIViewRepresentable {
         let plassholder = UILabel()
         private var vist: [Tolket.Spenn] = []
         private var harFokusert = false
+        /// Når brukeren har skrevet, er det teksten i feltet som gjelder.
+        var harSkrevet = false
 
         private static let skrift: UIFont = {
             let f = UIFont(name: "HankenGrotesk-SemiBold", size: 22) ?? .systemFont(ofSize: 22, weight: .semibold)
@@ -122,6 +125,8 @@ struct Tolkefelt: UIViewRepresentable {
             guard markedTextRange == nil else { return }
             var endret = spenn != vist
             if text != ny {
+                // Brukeren rakk å skrive mer før denne oppdateringen kom. Den neste har hele teksten.
+                if harSkrevet { return }
                 text = ny
                 typingAttributes = grunnlag
                 endret = true

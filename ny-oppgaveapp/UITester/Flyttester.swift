@@ -117,7 +117,10 @@ final class Flyttester: XCTestCase {
         XCTAssertTrue(a.buttons["aapneskjold"].exists)
         a.buttons["aapneskjold"].tap()
         finnes(a.buttons["introfram"], "Introen etter innlogging")
-        for _ in 0..<3 where !a.buttons["pluss"].exists && a.buttons["introfram"].waitForExistence(timeout: 4) { a.buttons["introfram"].tap(); sleep(1) }
+        // Appen ligger bak introen, så testen må vente til selve introen er borte.
+        let fram = a.buttons["introfram"]
+        for _ in 0..<4 where fram.waitForExistence(timeout: 4) { fram.tap(); sleep(1) }
+        XCTAssertTrue(fram.waitForNonExistence(timeout: 4), "Introen lukkes ikke")
         finnes(a.buttons["innstillinger"].firstMatch, "Appen")
         a.buttons["innstillinger"].firstMatch.tap()
         finnes(a.buttons["konto"], "Kontoen")
@@ -210,7 +213,6 @@ final class Flyttester: XCTestCase {
         finnes(felt, "Tekstfeltet")
         XCTAssertEqual(a.buttons["listemerke"].value as? String, "Hytta › Garasje")
         XCTAssertEqual(a.buttons["datomerke"].value as? String, "Uten dato")
-        // Simulatoren har engelsk tastatur, som retter norske ord.
         felt.typeText("test mamma")
         a.buttons["lagre"].tap()
         let ny = a.buttons["Fullfør Test mamma"]
@@ -280,14 +282,19 @@ final class Flyttester: XCTestCase {
     }
 
     /// Hvert funn gjør testen rød, bortsett fra unntakene her. Hvert unntak har en grunn.
-    private static func erUnntak(_ f: XCUIAccessibilityAuditIssue, _ skjerm: String, _ hoyde: CGFloat, bakMeny: Bool) -> Bool {
+    private static func erUnntak(_ f: XCUIAccessibilityAuditIssue, _ skjerm: String, _ hoyde: CGFloat, bakMeny: Bool, bunnlinje: CGFloat) -> Bool {
         guard let e = f.element else {
             // Rader bak glassmenyen kan verken trykkes på eller leses der, og kommer fram når siden rulles.
             // De har ikke noe element i svaret. Runden «uten innhold bak menyen» har ikke dette unntaket.
             return bakMeny && [.contrast, .hitRegion, .textClipped].contains(f.auditType)
         }
-        // Når teksten vokser, skyves resten av siden ut av skjermen, og kan ikke måles. De samme delene måles på mappesiden.
-        if f.auditType == .dynamicType, skjerm == "lister", bakMeny, e.frame.minY > 400 { return true }
+        // Det samme gjelder innhold som er delvis dekket av menyen eller den faste linjen nederst på oppgavesiden.
+        if f.auditType == .contrast, e.frame.maxY > bunnlinje, !["Fullfør", "Utsett"].contains(e.label) { return true }
+        // Når teksten vokser, skyves resten av siden ut av skjermen, og kontrollen kan ikke måle den.
+        // `testListerVokserMedTeksten` måler at delene likevel vokser.
+        if f.auditType == .dynamicType, skjerm == "lister", e.frame.minY > 400 { return true }
+        // Kontrollen gjetter fargene og bommer på små tegn. Her måles kontrasten i selve bildet, med kravet i WCAG.
+        if f.auditType == .contrast, kontrast(e) >= 4.5 { return true }
         // En knapp som er av, skal se avslått ut. WCAG 1.4.3 unntar den.
         if f.auditType == .contrast, !e.isEnabled { return true }
         // Menyen har fast tekst og stor visning når brukeren holder på en fane, som systemets fanelinje.
@@ -300,15 +307,57 @@ final class Flyttester: XCTestCase {
         return false
     }
 
+    /// Kontrasten mellom den lyseste og den mørkeste prikken i bildet av teksten.
+    private static func kontrast(_ e: XCUIElement) -> Double {
+        guard let bilde = e.screenshot().image.cgImage else { return 0 }
+        let b = bilde.width, h = bilde.height
+        var prikker = [UInt8](repeating: 0, count: b * h * 4)
+        let tegnet = prikker.withUnsafeMutableBytes { minne -> Bool in
+            guard let c = CGContext(data: minne.baseAddress, width: b, height: h, bitsPerComponent: 8, bytesPerRow: b * 4,
+                                    space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            c.draw(bilde, in: CGRect(x: 0, y: 0, width: b, height: h))
+            return true
+        }
+        guard tegnet else { return 0 }
+        func del(_ v: UInt8) -> Double { let x = Double(v) / 255; return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
+        var lysest = 0.0, morkest = 1.0
+        for i in stride(from: 0, to: prikker.count, by: 4) where prikker[i + 3] == 255 {
+            let l = 0.2126 * del(prikker[i]) + 0.7152 * del(prikker[i + 1]) + 0.0722 * del(prikker[i + 2])
+            lysest = max(lysest, l)
+            morkest = min(morkest, l)
+        }
+        let k = lysest < morkest ? 0 : (lysest + 0.05) / (morkest + 0.05)
+        print("KONTRAST «\(e.label)» \(k)")
+        return k
+    }
+
+    func testListerVokserMedTeksten() {
+        let navn = ["Hytta", "Mine lister", "Innboks", "Smartlister"]
+        func hoyder(_ ekstra: [String]) -> [CGFloat] {
+            let a = start(["-skjerm", "lister"] + ekstra)
+            return navn.map { n in
+                let t = a.staticTexts[n].firstMatch
+                for _ in 0..<12 where !t.waitForExistence(timeout: 1) { a.swipeUp(velocity: .slow) }
+                finnes(t, n)
+                return t.frame.height
+            }
+        }
+        let vanlig = hoyder([]), stor = hoyder(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        for (i, n) in navn.enumerated() { XCTAssertGreaterThan(stor[i], vanlig[i] * 1.3, "\(n) vokser ikke") }
+    }
+
     func testTilgjengelighet() throws {
         continueAfterFailure = true
+        let bakMeny = ["idag", "planlagt", "lister", "mappe"]
         for s in ["idag", "planlagt", "lister", "sok", "oppgave", "ny", "mappe", "innstillinger", "innlogging", "konto", "glimt", "intro", "varsler", "sveip", "widgeter",
                   "idag uten innhold bak menyen", "planlagt uten innhold bak menyen", "lister uten innhold bak menyen"] {
             let skjerm = String(s.prefix { $0 != " " }), tom = s != skjerm
             let a = start(["-skjerm", skjerm] + (tom ? ["-antall", "0"] : []))
             sleep(2)
+            let meny = a.buttons["fane-idag"], linje = a.buttons["Fullfør"].firstMatch
+            let bunnlinje = skjerm == "oppgave" ? linje.frame.minY - 10 : bakMeny.contains(skjerm) ? meny.frame.minY - 10 : .infinity
             try a.performAccessibilityAudit { funn in
-                let unntak = Self.erUnntak(funn, skjerm, a.windows.firstMatch.frame.height, bakMeny: ["idag", "planlagt", "lister", "mappe"].contains(skjerm) && !tom)
+                let unntak = Self.erUnntak(funn, skjerm, a.windows.firstMatch.frame.height, bakMeny: bakMeny.contains(skjerm) && !tom, bunnlinje: bunnlinje)
                 print("TILGJENGELIGHET \(s)\(unntak ? " (unntak)" : ""): \(funn.auditType.rawValue) \(funn.compactDescription) \(funn.element.map { "\($0.elementType.rawValue) «\($0.label)» \($0.frame)" } ?? "uten element: " + funn.detailedDescription.replacingOccurrences(of: "\n", with: " "))")
                 return unntak
             }
