@@ -28,12 +28,12 @@ const feil = (kode) => (e) => e instanceof lag.InnloggingFeil && e.kode === kode
 const signal = () => new AbortController().signal;
 
 // Serveren svarer likt på begge veier. Testen ser hvilken vei appen bruker.
-function enhet({ sertifikat = svar(200, pem), start = { pin }, hent = { pin }, mer = {} } = {}) {
+function enhet({ sertifikat = svar(200, pem), start = { pin }, hent = { pin }, adresser, mer = {} } = {}) {
   const apent = [], laast = [], vist = [], koblet = [];
   const ruter = (url) =>
     url.endsWith("/skjold-ca.crt") ? sertifikat
     : url.endsWith("/api/pair-start") ? svar(200, { code: "123456", proof, ref, trust: start })
-    : url.endsWith("/api/pair-claim") ? svar(200, { app: "finans", token, trust: hent })
+    : url.endsWith("/api/pair-claim") ? svar(200, { app: "finans", token, trust: hent, addresses: adresser })
     : svar(200, { id: "konto" });
   let tid = 0;
   return {
@@ -82,6 +82,18 @@ test("lokal adresse: alt etter utstederen går låst, og utstederen lagres med t
   assert.deepEqual(d.laast.map(([p, url]) => [p, new URL(url).pathname]), [[pin, "/api/pair-start"], [pin, "/api/pair-claim"], [pin, "/api/me"]]);
   assert.deepEqual(d.vist, [["123456", lokal, kortKjennemerke(pin)]]);
   assert.deepEqual(d.koblet, [["https://192.168.1.20:18586", token, "konto", utstederFraPem(pem)]]);
+});
+
+test("låsen følger adressen serveren oppgir", async () => {
+  const local = "https://192.168.1.20:18586/", external = "https://finans.eksempel.no/";
+  const hjemme = enhet({ adresser: { local, external } });
+  await lag.parMedSkjold(lokal, hjemme, signal());
+  assert.deepEqual(hjemme.laast.at(-1), [pin, "https://192.168.1.20:18586/api/me"]);
+  assert.deepEqual(hjemme.koblet, [["https://192.168.1.20:18586", token, "konto", utstederFraPem(pem)]]);
+  const bareUte = enhet({ adresser: { local: "", external } });
+  await lag.parMedSkjold(lokal, bareUte, signal());
+  assert.equal(bareUte.apent.at(-1), "https://finans.eksempel.no/api/me");
+  assert.deepEqual(bareUte.koblet, [["https://finans.eksempel.no", token, "konto", null]]);
 });
 
 test("offentlig adresse låses ikke, og utstederen hentes ikke", async () => {

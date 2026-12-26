@@ -3,12 +3,12 @@
     "name": "Skjold Finans",
     "slug": "glimt",
     "scheme": "com.skjold.finans",
-    "version": "1.0.10",
+    "version": "1.0.11",
     "icon": "./icons/light.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "buildNumber": "14",
+      "buildNumber": "15",
       "bundleIdentifier": "com.skjold.finans",
       "icon": {
         "light": "./icons/light.png",
@@ -18,7 +18,7 @@
     },
     "android": {
       "package": "com.skjold.finans",
-      "versionCode": 14,
+      "versionCode": 15,
       "allowBackup": false,
       "permissions": ["android.permission.CAMERA"],
       "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],

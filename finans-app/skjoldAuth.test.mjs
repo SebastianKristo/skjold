@@ -84,7 +84,43 @@ test("F1: paring venter på godkjenning og lagrer tilgangen", async () => {
   assert.equal(d.kall[0].valg.body, JSON.stringify({ app: "finans" }));
 });
 
-test("F1: tilgangen sendes bare til tjenesten på Skjold-domenet", async () => {
+test("F1: tilgangen sendes bare til adressen Skjold OS oppgir", async () => {
+  const local = "https://192.168.1.20:18586/", external = "https://finans.eksempel.no/";
+  const lokalt = "192.168.1.20:8443", ute = "sky.eksempel.no";
+  for (const [domene, addresses, ventet] of [
+    [ute, { local, external }, "https://finans.eksempel.no"],
+    [ute, { local: "", external }, "https://finans.eksempel.no"],
+    [ute, { local, external: "" }, "https://192.168.1.20:18586"],
+    [lokalt, { local, external }, "https://192.168.1.20:18586"],
+    [lokalt, { local: "", external }, "https://finans.eksempel.no"],
+    [ute, null, "https://sky.eksempel.no:18586"],
+  ]) {
+    const d = enhet([...(domene === lokalt ? [svar(404)] : []), start(), svar(200, { app: "finans", token, addresses }), svar(200, { id: "k" })]);
+    assert.equal(await lag.parMedSkjold(domene, d, signal()), "innlogget");
+    const medTilgang = d.kall.filter((k) => JSON.stringify(k.valg ?? {}).includes(token));
+    assert.deepEqual(medTilgang.map((k) => k.url), [ventet + "/api/me"]);
+    assert.deepEqual(d.koblet, [[ventet, token, "k", null]]);
+  }
+});
+
+test("F1: ingen eller ugyldig adresse stopper før tilgangen sendes", async () => {
+  for (const [addresses, kode] of [
+    [{ local: "", external: "" }, "ingen-tjeneste"],
+    [{}, "ingen-tjeneste"],
+    [{ local: "", external: "http://finans.eksempel.no/" }, "ugyldig-svar"],
+    [{ local: "", external: "finans.eksempel.no" }, "ugyldig-svar"],
+    [{ local: "", external: "https://a@finans.eksempel.no/" }, "ugyldig-svar"],
+    [{ local: "", external: "https://finans.eksempel.no/sti" }, "ugyldig-svar"],
+    [{ local: "", external: 7 }, "ugyldig-svar"],
+  ]) {
+    const d = enhet([start(), svar(200, { app: "finans", token, addresses })]);
+    await assert.rejects(lag.parMedSkjold("sky.eksempel.no", d, signal()), feil(kode), JSON.stringify(addresses));
+    assert.ok(!JSON.stringify(d.kall).includes(token));
+    assert.deepEqual(d.koblet, []);
+  }
+});
+
+test("F1: eldre server uten adressefelt bruker fast port på Skjold-domenet", async () => {
   const d = enhet([start(), svar(200, { app: "finans", token }), svar(200, { id: "k" })]);
   await lag.parMedSkjold("sky.eksempel.no", d, signal());
   const medTilgang = d.kall.filter((k) => JSON.stringify(k.valg ?? {}).includes(token));

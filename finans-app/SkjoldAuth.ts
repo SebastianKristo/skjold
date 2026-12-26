@@ -39,6 +39,7 @@ export const feilkoder = [
   "slatt-av",
   "ikke-pa-enheten",
   "feil-kjennemerke",
+  "ingen-tjeneste",
 ] as const;
 export type Feilkode = (typeof feilkoder)[number];
 export class InnloggingFeil extends Error {
@@ -172,6 +173,17 @@ async function hentUtsteder(d: Paring, base: string, signal: AbortSignal): Promi
     throw new InnloggingFeil("ugyldig-svar");
   }
 }
+// Adressen tilgangen skal sendes til. Den må være en ren HTTPS-adresse.
+function finnTjeneste(domene: string, adresser: any) {
+  const valgt = tjenesteadresse(domene, adresser);
+  if (valgt === "") throw new InnloggingFeil("ingen-tjeneste");
+  if (typeof valgt !== "string" || !/^https:\/\//i.test(valgt)) throw new InnloggingFeil("ugyldig-svar");
+  try {
+    return adresse(valgt);
+  } catch {
+    throw new InnloggingFeil("ugyldig-svar");
+  }
+}
 // Kjennemerket i svarene fra paringen må være det appen regnet ut selv.
 function sjekkTillit(laas: Utsteder | null, trust: any) {
   if (trust != null && laas && trust.pin !== laas.pin) throw new InnloggingFeil("feil-kjennemerke");
@@ -184,7 +196,6 @@ const post = (d: Paring, laas: Utsteder | null, base: string, steg: "start" | "h
 export async function parMedSkjold(domene: string, d: Paring, signal: AbortSignal): Promise<"innlogget" | "avbrutt"> {
   const valgt = skjoldDomene(domene);
   const base = skjoldOS(valgt);
-  const tjeneste = tjenesteadresse(valgt);
   try {
     const funnet = await hentUtsteder(d, base, signal);
     if (signal.aborted) return "avbrutt";
@@ -206,11 +217,14 @@ export async function parMedSkjold(domene: string, d: Paring, signal: AbortSigna
       if (!svar) continue;
       sjekkTillit(laas, svar.trust);
       if (svar.app !== app || !/^skm_[a-f0-9]{64}$/.test(svar.token)) throw new InnloggingFeil("ugyldig-svar");
-      const konto = await kall(d, laas, tjeneste + paring.konto, { headers: { Authorization: "Bearer " + svar.token } }, signal);
+      const tjeneste = finnTjeneste(valgt, svar.addresses);
+      // Låsen gjelder installasjonens egen utsteder. En offentlig adresse har vanlig sertifikatkontroll.
+      const tjenestelaas = lokalAdresse(tjeneste) ? laas : null;
+      const konto = await kall(d, tjenestelaas, tjeneste + paring.konto, { headers: { Authorization: "Bearer " + svar.token } }, signal);
       if (typeof konto?.id !== "string" || !konto.id) throw new InnloggingFeil("ingen-tilgang");
       if (signal.aborted) return "avbrutt";
       try {
-        await d.koble(tjeneste, svar.token, konto.id, laas);
+        await d.koble(tjeneste, svar.token, konto.id, tjenestelaas);
       } catch (feil) {
         if (feil instanceof InnloggingFeil && feil.kode === "feil-kjennemerke") throw feil;
         throw new InnloggingFeil("lagring-feilet");
