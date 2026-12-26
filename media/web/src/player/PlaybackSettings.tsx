@@ -83,6 +83,8 @@ export interface PlaybackSettingsProps {
   onAutoPlayNext: (on: boolean) => void;
   isEpisode: boolean;
   casting: boolean;
+  /** Panelet er lukket og spiller ut-animasjonen sin. */
+  leaving?: boolean;
 }
 
 /** «Avspillingsinnstillinger»: full-width panel above the bottom bar with a two-column form. */
@@ -98,7 +100,7 @@ export const PlaybackSettings = forwardRef<HTMLDivElement, PlaybackSettingsProps
   const styleOff = !p.activeSub;
 
   return (
-    <div className="pset" ref={ref} role="dialog" aria-label="Avspillingsinnstillinger" data-nav-scope>
+    <div className={`pset ${p.leaving ? 'is-leaving' : ''}`} ref={ref} role="dialog" aria-label="Avspillingsinnstillinger" aria-hidden={p.leaving || undefined} data-nav-scope>
       <h2 className="pset__title">Avspillingsinnstillinger</h2>
       <div className="pset__form">
         <Row label="Kvalitet" id="pset-quality" disabled={p.casting}>

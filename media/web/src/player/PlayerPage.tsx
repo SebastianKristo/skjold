@@ -12,7 +12,7 @@ import { Modal } from '../components/Modal';
 import { SubtitleSearchPanel, SubtitleUploadForm } from '../components/SubtitleTools';
 import { clamp, episodeCode, formatClock, subtitleLabel } from '../utils/format';
 import { episodeName } from '../utils/episodeTitle';
-import { errorMessage, useInterval } from '../utils/hooks';
+import { errorMessage, useInterval, usePresence } from '../utils/hooks';
 import { airplaySupported, castControls, castItem, castTime, chromecastSupported, endCastSession, isCasting, useCast } from './cast';
 import { rememberedVersion } from '../utils/versions';
 import { loadHls } from './hlsLoader';
@@ -149,6 +149,9 @@ function Player({ session }: { session: PlayerSession }) {
   const [pip, setPip] = useState(false);
   const [controls, setControls] = useState(true);
   const [panel, setPanel] = useState<PanelKind | null>(null);
+  // Panelet som nettopp ble lukket, blir stående mens det går ut (150 ms).
+  const more = usePresence(panel === 'more');
+  const settings = usePresence(panel === 'settings');
   const [searchOpen, setSearchOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [nextDismissed, setNextDismissed] = useState(false);
@@ -1209,8 +1212,8 @@ function Player({ session }: { session: PlayerSession }) {
       >
         <Icon name="moreVertical" size={20} />
       </button>
-      {panel === 'more' && (
-        <div className="pmore__menu glass" role="menu" aria-label="Mer" ref={panelRef} data-nav-scope>
+      {more.shown && (
+        <div className={`pmore__menu glass ${more.leaving ? 'is-leaving' : ''}`} role="menu" aria-label="Mer" ref={more.leaving ? undefined : panelRef} aria-hidden={more.leaving || undefined} data-nav-scope>
           {pipSupported && (
             <button className="menu__item" role="menuitem" onClick={() => (setPanel(null), void togglePip())} data-nav>
               <Icon name="pip" size={18} />
@@ -1521,9 +1524,10 @@ function Player({ session }: { session: PlayerSession }) {
         </div>
       )}
 
-      {panel === 'settings' && (
+      {settings.shown && (
         <PlaybackSettings
-          ref={panelRef}
+          ref={settings.leaving ? undefined : panelRef}
+          leaving={settings.leaving}
           qualities={qualities}
           quality={quality}
           onQuality={(q) => {

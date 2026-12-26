@@ -339,3 +339,19 @@
 .icon-swap {
   animation: m-icon-in var(--dur-icon) var(--ease-out);
 }
+
+/* Spilleren: «Mer»-menyen og innstillingspanelet går ut når de lukkes (usePresence, 150 ms). */
+.pmore__menu.is-leaving {
+  animation: m-pop-out var(--dur-2-out) var(--ease-in) forwards;
+  pointer-events: none;
+}
+@keyframes m-panel-down {
+  to {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.pset.is-leaving {
+  animation: m-panel-down var(--dur-2-out) var(--ease-in) forwards;
+  pointer-events: none;
+}
