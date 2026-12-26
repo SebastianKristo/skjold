@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1960" height="1224" viewBox="0 0 1960 1224" xml:space="preserve" font-family="Sora, DejaVu Sans, sans-serif">
+ <defs><linearGradient id="les"><stop stop-color="#0B0B0C"/><stop offset=".32" stop-color="#0B0B0C" stop-opacity=".88"/><stop offset=".76" stop-color="#0B0B0C" stop-opacity="0"/></linearGradient></defs>
+ <rect x="0" y="0" width="1960" height="1224" fill="#242529" rx="0"/><g transform="translate(14 6)"><text x="12" y="36" font-size="22" font-weight="600" fill="#F0C46A">05   Søk</text><g transform="translate(0 52)"><rect x="0" y="0" width="960" height="540" fill="#0B0B0C" rx="0"/><text x="64" y="78" font-size="38" font-weight="700" fill="#FAFAFA">Søk</text><rect x="64" y="104" width="488" height="50" fill="#28292C" rx="25"/><text x="85" y="137" font-size="21" font-weight="600" fill="#FAFAFA">vakt</text><text x="64" y="210" font-size="26" font-weight="500" fill="#FAFAFA">Filmer</text><rect x="58" y="220" width="156" height="228" fill="#FAFAFA" rx="8"/><rect x="61" y="223" width="150" height="222" fill="#0B0B0C" rx="6"/><g transform="translate(64 226)"><defs><clipPath id="crop15"><rect width="144" height="216"/></clipPath></defs><g clip-path="url(#crop15)"><g transform="translate(-374.4000000000001 0.0) scale(0.54)">
+ <rect width="960" height="400" fill="#885444"/><circle cx="813" cy="136" r="77" fill="#EEAA72"/>
+ <path fill="#503837" d="M0 160L391 141 596 236 678 179 732 202 836 154 891 174 960 113V400H0Z"/>
+ <path fill="#EEAA72" opacity=".55" d="M0 256H960V400H0Z"/>
+ <path fill="#EEAA72" d="M730 259h150l-121 6 94 5-136 4 103 5-111 6 78 3-39 9 103-11-53-8 85-5-69-8Z"/>
+ <path fill="#14161B" d="M960 188L892 224 873 236 804 248 775 276 684 302 612 400H960Z"/>
+ <path fill="#101115" d="M0 95L315 171 492 238 580 261 729 299 960 341V400H0Z"/>
+ <path fill="#101115" d="M818 248l5-58h15l5 58M819 190v-4h22v4M820 178l10-9 10 9Z"/>
+ <path fill="#FFF2C3" d="M824 179h12v6h-12z"/>
+ <rect width="960" height="400" fill="url(#les)"/></g></g></g><text x="64" y="476" font-size="21" font-weight="600" fill="#FAFAFA">Siste vakt</text><rect x="64" y="436" width="144" height="6" fill="#454549" rx="0"/><rect x="64" y="436" width="61.92" height="6" fill="#F0C46A" rx="0"/><g transform="translate(234 226)"><defs><clipPath id="crop16"><rect width="144" height="216"/></clipPath></defs><g clip-path="url(#crop16)"><g transform="translate(-374.4000000000001 0.0) scale(0.54)">
+ <rect width="960" height="400" fill="#314963"/><circle cx="785" cy="162" r="77" fill="#B2DADA"/>
+ <path fill="#1B303B" d="M0 160L391 141 596 236 678 179 732 202 836 154 891 174 960 113V400H0Z"/>
+ <path fill="#B2DADA" opacity=".55" d="M0 256H960V400H0Z"/>
+ <path fill="#B2DADA" d="M730 259h150l-121 6 94 5-136 4 103 5-111 6 78 3-39 9 103-11-53-8 85-5-69-8Z"/>
+ <path fill="#14161B" d="M960 188L892 224 873 236 804 248 775 276 684 302 612 400H960Z"/>
+ <path fill="#101115" d="M0 95L315 171 492 238 580 261 729 299 960 341V400H0Z"/>
+ <path fill="#101115" d="M818 248l5-58h15l5 58M819 190v-4h22v4M820 178l10-9 10 9Z"/>
+ <path fill="#FFF2C3" d="M824 179h12v6h-12z"/>
+ <rect width="960" height="400" fill="url(#les)"/></g></g></g><text x="234" y="476" font-size="21" font-weight="600" fill="#C3C5C8">Nattevakta</text><rect x="338" y="234" width="32" height="32" fill="#0B0B0C" rx="16"/><path d="M346 250l6 6 11-13" stroke="white" stroke-width="3" fill="none"/></g></g>
+<g transform="translate(986 6)"><text x="12" y="36" font-size="22" font-weight="600" fill="#F0C46A">06   Favoritter</text><g transform="translate(0 52)"><rect x="0" y="0" width="960" height="540" fill="#0B0B0C" rx="0"/><text x="64" y="78" font-size="38" font-weight="700" fill="#FAFAFA">Favoritter</text><rect x="58" y="148" width="156" height="228" fill="#FAFAFA" rx="8"/><rect x="61" y="151" width="150" height="222" fill="#0B0B0C" rx="6"/><g transform="translate(64 154)"><defs><clipPath id="crop17"><rect width="144" height="216"/></clipPath></defs><g clip-path="url(#crop17)"><g transform="translate(-374.4000000000001 0.0) scale(0.54)">
+ <rect width="960" height="400" fill="#885444"/><circle cx="813" cy="136" r="77" fill="#EEAA72"/>
+ <path fill="#503837" d="M0 160L391 141 596 236 678 179 732 202 836 154 891 174 960 113V400H0Z"/>
+ <path fill="#EEAA72" opacity=".55" d="M0 256H960V400H0Z"/>
+ <path fill="#EEAA72" d="M730 259h150l-121 6 94 5-136 4 103 5-111 6 78 3-39 9 103-11-53-8 85-5-69-8Z"/>
+ <path fill="#14161B" d="M960 188L892 224 873 236 804 248 775 276 684 302 612 400H960Z"/>
+ <path fill="#101115" d="M0 95L315 171 492 238 580 261 729 299 960 341V400H0Z"/>
+ <path fill="#101115" d="M818 248l5-58h15l5 58M819 190v-4h22v4M820 178l10-9 10 9Z"/>
+ <path fill="#FFF2C3" d="M824 179h12v6h-12z"/>
+ <rect width="960" height="400" fill="url(#les)"/></g></g></g><text x="64" y="404" font-size="21" font-weight="600" fill="#FAFAFA">Siste vakt</text><rect x="64" y="364" width="144" height="6" fill="#454549" rx="0"/><rect x="64" y="364" width="61.92" height="6" fill="#F0C46A" rx="0"/><g transform="translate(234 154)"><defs><clipPath id="crop18"><rect width="144" height="216"/></clipPath></defs><g clip-path="url(#crop18)"><g transform="translate(-374.4000000000001 0.0) scale(0.54)">
+ <rect width="960" height="400" fill="#314963"/><circle cx="785" cy="162" r="77" fill="#B2DADA"/>
+ <path fill="#1B303B" d="M0 160L391 141 596 236 678 179 732 202 836 154 891 174 960 113V400H0Z"/>
+ <path fill="#B2DADA" opacity=".55" d="M0 256H960V400H0Z"/>
+ <path fill="#B2DADA" d="M730 259h150l-121 6 94 5-136 4 103 5-111 6 78 3-39 9 103-11-53-8 85-5-69-8Z"/>
+ <path fill="#14161B" d="M960 188L892 224 873 236 804 248 775 276 684 302 612 400H960Z"/>
+ <path fill="#101115" d="M0 95L315 171 492 238 580 261 729 299 960 341V400H0Z"/>
+ <path fill="#101115" d="M818 248l5-58h15l5 58M819 190v-4h22v4M820 178l10-9 10 9Z"/>
+ <path fill="#FFF2C3" d="M824 179h12v6h-12z"/>
+ <rect width="960" height="400" fill="url(#les)"/></g></g></g><text x="234" y="404" font-size="21" font-weight="600" fill="#C3C5C8">Drivis</text><rect x="338" y="162" width="32" height="32" fill="#0B0B0C" rx="16"/><path d="M346 178l6 6 11-13" stroke="white" stroke-width="3" fill="none"/><g transform="translate(404 154)"><defs><clipPath id="crop19"><rect width="144" height="216"/></clipPath></defs><g clip-path="url(#crop19)"><g transform="translate(-374.4000000000001 0.0) scale(0.54)">
+ <rect width="960" height="400" fill="#4F5953"/><circle cx="757" cy="188" r="77" fill="#DDCF9E"/>
+ <path fill="#243636" d="M0 160L391 141 596 236 678 179 732 202 836 154 891 174 960 113V400H0Z"/>
+ <path fill="#DDCF9E" opacity=".55" d="M0 256H960V400H0Z"/>
+ <path fill="#DDCF9E" d="M730 259h150l-121 6 94 5-136 4 103 5-111 6 78 3-39 9 103-11-53-8 85-5-69-8Z"/>
+ <path fill="#14161B" d="M960 188L892 224 873 236 804 248 775 276 684 302 612 400H960Z"/>
+ <path fill="#101115" d="M0 95L315 171 492 238 580 261 729 299 960 341V400H0Z"/>
+ <path fill="#101115" d="M818 248l5-58h15l5 58M819 190v-4h22v4M820 178l10-9 10 9Z"/>
+ <path fill="#FFF2C3" d="M824 179h12v6h-12z"/>
+ <rect width="960" height="400" fill="url(#les)"/></g></g></g><text x="404" y="404" font-size="21" font-weight="600" fill="#C3C5C8">Myr</text><g transform="translate(574 154)"><defs><clipPath id="crop20"><rect width="144" height="216"/></clipPath></defs><g clip-path="url(#crop20)"><g transform="translate(-374.4000000000001 0.0) scale(0.54)">
+ <rect width="960" height="400" fill="#5B4359"/><circle cx="813" cy="214" r="77" fill="#F1AC94"/>
+ <path fill="#30273D" d="M0 160L391 141 596 236 678 179 732 202 836 154 891 174 960 113V400H0Z"/>
+ <path fill="#F1AC94" opacity=".55" d="M0 256H960V400H0Z"/>
+ <path fill="#F1AC94" d="M730 259h150l-121 6 94 5-136 4 103 5-111 6 78 3-39 9 103-11-53-8 85-5-69-8Z"/>
+ <path fill="#14161B" d="M960 188L892 224 873 236 804 248 775 276 684 302 612 400H960Z"/>
+ <path fill="#101115" d="M0 95L315 171 492 238 580 261 729 299 960 341V400H0Z"/>
+ <path fill="#101115" d="M818 248l5-58h15l5 58M819 190v-4h22v4M820 178l10-9 10 9Z"/>
+ <path fill="#FFF2C3" d="M824 179h12v6h-12z"/>
+ <rect width="960" height="400" fill="url(#les)"/></g></g></g><text x="574" y="404" font-size="21" font-weight="600" fill="#C3C5C8">Etterlys</text><g transform="translate(744 154)"><defs><clipPath id="crop21"><rect width="144" height="216"/></clipPath></defs><g clip-path="url(#crop21)"><g transform="translate(-374.4000000000001 0.0) scale(0.54)">
+ <rect width="960" height="400" fill="#384355"/><circle cx="785" cy="136" r="77" fill="#D2D6EB"/>
+ <path fill="#242733" d="M0 160L391 141 596 236 678 179 732 202 836 154 891 174 960 113V400H0Z"/>
+ <path fill="#D2D6EB" opacity=".55" d="M0 256H960V400H0Z"/>
+ <path fill="#D2D6EB" d="M730 259h150l-121 6 94 5-136 4 103 5-111 6 78 3-39 9 103-11-53-8 85-5-69-8Z"/>
+ <path fill="#14161B" d="M960 188L892 224 873 236 804 248 775 276 684 302 612 400H960Z"/>
+ <path fill="#101115" d="M0 95L315 171 492 238 580 261 729 299 960 341V400H0Z"/>
+ <path fill="#101115" d="M818 248l5-58h15l5 58M819 190v-4h22v4M820 178l10-9 10 9Z"/>
+ <path fill="#FFF2C3" d="M824 179h12v6h-12z"/>
+ <rect width="960" height="400" fill="url(#les)"/></g></g></g><text x="744" y="404" font-size="21" font-weight="600" fill="#C3C5C8">Vest</text></g></g>
+<g transform="translate(14 610)"><text x="12" y="36" font-size="22" font-weight="600" fill="#F0C46A">07   For deg</text><g transform="translate(0 52)"><rect x="0" y="0" width="960" height="540" fill="#0B0B0C" rx="0"/><text x="64" y="78" font-size="38" font-weight="700" fill="#FAFAFA">For deg</text><text x="64" y="130" font-size="21" font-weight="500" fill="#C3C5C8">Høyt vurdert</text><rect x="58" y="164" width="156" height="228" fill="#FAFAFA" rx="8"/><rect x="61" y="167" width="150" height="222" fill="#0B0B0C" rx="6"/><g transform="translate(64 170)"><defs><clipPath id="crop22"><rect width="144" height="216"/></clipPath></defs><g clip-path="url(#crop22)"><g transform="translate(-374.4000000000001 0.0) scale(0.54)">
+ <rect width="960" height="400" fill="#885444"/><circle cx="813" cy="136" r="77" fill="#EEAA72"/>
+ <path fill="#503837" d="M0 160L391 141 596 236 678 179 732 202 836 154 891 174 960 113V400H0Z"/>
+ <path fill="#EEAA72" opacity=".55" d="M0 256H960V400H0Z"/>
+ <path fill="#EEAA72" d="M730 259h150l-121 6 94 5-136 4 103 5-111 6 78 3-39 9 103-11-53-8 85-5-69-8Z"/>
+ <path fill="#14161B" d="M960 188L892 224 873 236 804 248 775 276 684 302 612 400H960Z"/>
+ <path fill="#101115" d="M0 95L315 171 492 238 580 261 729 299 960 341V400H0Z"/>
+ <path fill="#101115" d="M818 248l5-58h15l5 58M819 190v-4h22v4M820 178l10-9 10 9Z"/>
+ <path fill="#FFF2C3" d="M824 179h12v6h-12z"/>
+ <rect width="960" height="400" fill="url(#les)"/></g></g></g><text x="64" y="420" font-size="21" font-weight="600" fill="#FAFAFA">Siste vakt</text><rect x="64" y="380" width="144" height="6" fill="#454549" rx="0"/><rect x="64" y="380" width="61.92" height="6" fill="#F0C46A" rx="0"/><g transform="translate(234 170)"><defs><clipPath id="crop23"><rect width="144" height="216"/></clipPath></defs><g clip-path="url(#crop23)"><g transform="translate(-374.4000000000001 0.0) scale(0.54)">
+ <rect width="960" height="400" fill="#314963"/><circle cx="785" cy="162" r="77" fill="#B2DADA"/>
+ <path fill="#1B303B" d="M0 160L391 141 596 236 678 179 732 202 836 154 891 174 960 113V400H0Z"/>
+ <path fill="#B2DADA" opacity=".55" d="M0 256H960V400H0Z"/>
+ <path fill="#B2DADA" d="M730 259h150l-121 6 94 5-136 4 103 5-111 6 78 3-39 9 103-11-53-8 85-5-69-8Z"/>
+ <path fill="#14161B" d="M960 188L892 224 873 236 804 248 775 276 684 302 612 400H960Z"/>
+ <path fill="#101115" d="M0 95L315 171 492 238 580 261 729 299 960 341V400H0Z"/>
+ <path fill="#101115" d="M818 248l5-58h15l5 58M819 190v-4h22v4M820 178l10-9 10 9Z"/>
+ <path fill="#FFF2C3" d="M824 179h12v6h-12z"/>
+ <rect width="960" height="400" fill="url(#les)"/></g></g></g><text x="234" y="420" font-size="21" font-weight="600" fill="#C3C5C8">Drivis</text><rect x="338" y="178" width="32" height="32" fill="#0B0B0C" rx="16"/><path d="M346 194l6 6 11-13" stroke="white" stroke-width="3" fill="none"/><g transform="translate(404 170)"><defs><clipPath id="crop24"><rect width="144" height="216"/></clipPath></defs><g clip-path="url(#crop24)"><g transform="translate(-374.4000000000001 0.0) scale(0.54)">
+ <rect width="960" height="400" fill="#4F5953"/><circle cx="757" cy="188" r="77" fill="#DDCF9E"/>
+ <path fill="#243636" d="M0 160L391 141 596 236 678 179 732 202 836 154 891 174 960 113V400H0Z"/>
+ <path fill="#DDCF9E" opacity=".55" d="M0 256H960V400H0Z"/>
+ <path fill="#DDCF9E" d="M730 259h150l-121 6 94 5-136 4 103 5-111 6 78 3-39 9 103-11-53-8 85-5-69-8Z"/>
+ <path fill="#14161B" d="M960 188L892 224 873 236 804 248 775 276 684 302 612 400H960Z"/>
+ <path fill="#101115" d="M0 95L315 171 492 238 580 261 729 299 960 341V400H0Z"/>
+ <path fill="#101115" d="M818 248l5-58h15l5 58M819 190v-4h22v4M820 178l10-9 10 9Z"/>
+ <path fill="#FFF2C3" d="M824 179h12v6h-12z"/>
+ <rect width="960" height="400" fill="url(#les)"/></g></g></g><text x="404" y="420" font-size="21" font-weight="600" fill="#C3C5C8">Myr</text><g transform="translate(574 170)"><defs><clipPath id="crop25"><rect width="144" height="216"/></clipPath></defs><g clip-path="url(#crop25)"><g transform="translate(-374.4000000000001 0.0) scale(0.54)">
+ <rect width="960" height="400" fill="#5B4359"/><circle cx="813" cy="214" r="77" fill="#F1AC94"/>
+ <path fill="#30273D" d="M0 160L391 141 596 236 678 179 732 202 836 154 891 174 960 113V400H0Z"/>
+ <path fill="#F1AC94" opacity=".55" d="M0 256H960V400H0Z"/>
+ <path fill="#F1AC94" d="M730 259h150l-121 6 94 5-136 4 103 5-111 6 78 3-39 9 103-11-53-8 85-5-69-8Z"/>
+ <path fill="#14161B" d="M960 188L892 224 873 236 804 248 775 276 684 302 612 400H960Z"/>
+ <path fill="#101115" d="M0 95L315 171 492 238 580 261 729 299 960 341V400H0Z"/>
+ <path fill="#101115" d="M818 248l5-58h15l5 58M819 190v-4h22v4M820 178l10-9 10 9Z"/>
+ <path fill="#FFF2C3" d="M824 179h12v6h-12z"/>
+ <rect width="960" height="400" fill="url(#les)"/></g></g></g><text x="574" y="420" font-size="21" font-weight="600" fill="#C3C5C8">Etterlys</text><g transform="translate(744 170)"><defs><clipPath id="crop26"><rect width="144" height="216"/></clipPath></defs><g clip-path="url(#crop26)"><g transform="translate(-374.4000000000001 0.0) scale(0.54)">
+ <rect width="960" height="400" fill="#384355"/><circle cx="785" cy="136" r="77" fill="#D2D6EB"/>
+ <path fill="#242733" d="M0 160L391 141 596 236 678 179 732 202 836 154 891 174 960 113V400H0Z"/>
+ <path fill="#D2D6EB" opacity=".55" d="M0 256H960V400H0Z"/>
+ <path fill="#D2D6EB" d="M730 259h150l-121 6 94 5-136 4 103 5-111 6 78 3-39 9 103-11-53-8 85-5-69-8Z"/>
+ <path fill="#14161B" d="M960 188L892 224 873 236 804 248 775 276 684 302 612 400H960Z"/>
+ <path fill="#101115" d="M0 95L315 171 492 238 580 261 729 299 960 341V400H0Z"/>
+ <path fill="#101115" d="M818 248l5-58h15l5 58M819 190v-4h22v4M820 178l10-9 10 9Z"/>
+ <path fill="#FFF2C3" d="M824 179h12v6h-12z"/>
+ <rect width="960" height="400" fill="url(#les)"/></g></g></g><text x="744" y="420" font-size="21" font-weight="600" fill="#C3C5C8">Vest</text></g></g>
+<g transform="translate(986 610)"><text x="12" y="36" font-size="22" font-weight="600" fill="#F0C46A">08   Person</text><g transform="translate(0 52)"><rect x="0" y="0" width="960" height="540" fill="#0B0B0C" rx="0"/><text x="64" y="78" font-size="38" font-weight="700" fill="#FAFAFA">Liv Berg</text><text x="64" y="130" font-size="21" font-weight="500" fill="#C3C5C8">Filmer og serier</text><rect x="58" y="164" width="156" height="228" fill="#FAFAFA" rx="8"/><rect x="61" y="167" width="150" height="222" fill="#0B0B0C" rx="6"/><g transform="translate(64 170)"><defs><clipPath id="crop27"><rect width="144" height="216"/></clipPath></defs><g clip-path="url(#crop27)"><g transform="translate(-374.4000000000001 0.0) scale(0.54)">
+ <rect width="960" height="400" fill="#885444"/><circle cx="813" cy="136" r="77" fill="#EEAA72"/>
+ <path fill="#503837" d="M0 160L391 141 596 236 678 179 732 202 836 154 891 174 960 113V400H0Z"/>
+ <path fill="#EEAA72" opacity=".55" d="M0 256H960V400H0Z"/>
+ <path fill="#EEAA72" d="M730 259h150l-121 6 94 5-136 4 103 5-111 6 78 3-39 9 103-11-53-8 85-5-69-8Z"/>
+ <path fill="#14161B" d="M960 188L892 224 873 236 804 248 775 276 684 302 612 400H960Z"/>
+ <path fill="#101115" d="M0 95L315 171 492 238 580 261 729 299 960 341V400H0Z"/>
+ <path fill="#101115" d="M818 248l5-58h15l5 58M819 190v-4h22v4M820 178l10-9 10 9Z"/>
+ <path fill="#FFF2C3" d="M824 179h12v6h-12z"/>
+ <rect width="960" height="400" fill="url(#les)"/></g></g></g><text x="64" y="420" font-size="21" font-weight="600" fill="#FAFAFA">Siste vakt</text><rect x="64" y="380" width="144" height="6" fill="#454549" rx="0"/><rect x="64" y="380" width="61.92" height="6" fill="#F0C46A" rx="0"/><g transform="translate(234 170)"><defs><clipPath id="crop28"><rect width="144" height="216"/></clipPath></defs><g clip-path="url(#crop28)"><g transform="translate(-374.4000000000001 0.0) scale(0.54)">
+ <rect width="960" height="400" fill="#314963"/><circle cx="785" cy="162" r="77" fill="#B2DADA"/>
+ <path fill="#1B303B" d="M0 160L391 141 596 236 678 179 732 202 836 154 891 174 960 113V400H0Z"/>
+ <path fill="#B2DADA" opacity=".55" d="M0 256H960V400H0Z"/>
+ <path fill="#B2DADA" d="M730 259h150l-121 6 94 5-136 4 103 5-111 6 78 3-39 9 103-11-53-8 85-5-69-8Z"/>
+ <path fill="#14161B" d="M960 188L892 224 873 236 804 248 775 276 684 302 612 400H960Z"/>
+ <path fill="#101115" d="M0 95L315 171 492 238 580 261 729 299 960 341V400H0Z"/>
+ <path fill="#101115" d="M818 248l5-58h15l5 58M819 190v-4h22v4M820 178l10-9 10 9Z"/>
+ <path fill="#FFF2C3" d="M824 179h12v6h-12z"/>
+ <rect width="960" height="400" fill="url(#les)"/></g></g></g><text x="234" y="420" font-size="21" font-weight="600" fill="#C3C5C8">Drivis</text><rect x="338" y="178" width="32" height="32" fill="#0B0B0C" rx="16"/><path d="M346 194l6 6 11-13" stroke="white" stroke-width="3" fill="none"/><g transform="translate(404 170)"><defs><clipPath id="crop29"><rect width="144" height="216"/></clipPath></defs><g clip-path="url(#crop29)"><g transform="translate(-374.4000000000001 0.0) scale(0.54)">
+ <rect width="960" height="400" fill="#4F5953"/><circle cx="757" cy="188" r="77" fill="#DDCF9E"/>
+ <path fill="#243636" d="M0 160L391 141 596 236 678 179 732 202 836 154 891 174 960 113V400H0Z"/>
+ <path fill="#DDCF9E" opacity=".55" d="M0 256H960V400H0Z"/>
+ <path fill="#DDCF9E" d="M730 259h150l-121 6 94 5-136 4 103 5-111 6 78 3-39 9 103-11-53-8 85-5-69-8Z"/>
+ <path fill="#14161B" d="M960 188L892 224 873 236 804 248 775 276 684 302 612 400H960Z"/>
+ <path fill="#101115" d="M0 95L315 171 492 238 580 261 729 299 960 341V400H0Z"/>
+ <path fill="#101115" d="M818 248l5-58h15l5 58M819 190v-4h22v4M820 178l10-9 10 9Z"/>
+ <path fill="#FFF2C3" d="M824 179h12v6h-12z"/>
+ <rect width="960" height="400" fill="url(#les)"/></g></g></g><text x="404" y="420" font-size="21" font-weight="600" fill="#C3C5C8">Myr</text></g></g>
+</svg>

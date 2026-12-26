@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1960" height="1224" viewBox="0 0 1960 1224" xml:space="preserve" font-family="Sora, DejaVu Sans, sans-serif">
+ <defs><linearGradient id="les"><stop stop-color="#0B0B0C"/><stop offset=".32" stop-color="#0B0B0C" stop-opacity=".88"/><stop offset=".76" stop-color="#0B0B0C" stop-opacity="0"/></linearGradient></defs>
+ <rect x="0" y="0" width="1960" height="1224" fill="#242529" rx="0"/><g transform="translate(14 6)"><text x="12" y="36" font-size="22" font-weight="600" fill="#F0C46A">21   Første oppsett</text><g transform="translate(0 52)"><rect x="0" y="0" width="960" height="540" fill="#0B0B0C" rx="0"/><text x="64" y="74" font-size="24" font-weight="700" fill="#FAFAFA">SKJOLD   Media</text><text x="64" y="210" font-size="42" font-weight="700" fill="#FAFAFA">Opprett konto</text><rect x="64" y="244" width="436" height="50" fill="#28292C" rx="25"/><text x="85" y="277" font-size="21" font-weight="600" fill="#FAFAFA">Brukernavn</text><rect x="64" y="316" width="436" height="50" fill="#28292C" rx="25"/><text x="85" y="349" font-size="21" font-weight="600" fill="#FAFAFA">Passord</text><rect x="64" y="412" width="218" height="50" fill="#FAFAFA" rx="25"/><text x="85" y="445" font-size="21" font-weight="600" fill="#0B0B0C">Opprett konto</text></g></g>
+<g transform="translate(986 6)"><text x="12" y="36" font-size="22" font-weight="600" fill="#F0C46A">22   Neste episode</text><g transform="translate(0 52)"><rect x="0" y="0" width="960" height="540" fill="#0B0B0C" rx="0"/><g transform="translate(0 0)"><defs><clipPath id="crop35"><rect width="960" height="540"/></clipPath></defs><g clip-path="url(#crop35)"><g transform="translate(0 0) scale(1)">
+ <rect width="960" height="400" fill="#885444"/><circle cx="813" cy="136" r="77" fill="#EEAA72"/>
+ <path fill="#503837" d="M0 160L391 141 596 236 678 179 732 202 836 154 891 174 960 113V400H0Z"/>
+ <path fill="#EEAA72" opacity=".55" d="M0 256H960V400H0Z"/>
+ <path fill="#EEAA72" d="M730 259h150l-121 6 94 5-136 4 103 5-111 6 78 3-39 9 103-11-53-8 85-5-69-8Z"/>
+ <path fill="#14161B" d="M960 188L892 224 873 236 804 248 775 276 684 302 612 400H960Z"/>
+ <path fill="#101115" d="M0 95L315 171 492 238 580 261 729 299 960 341V400H0Z"/>
+ <path fill="#101115" d="M818 248l5-58h15l5 58M819 190v-4h22v4M820 178l10-9 10 9Z"/>
+ <path fill="#FFF2C3" d="M824 179h12v6h-12z"/>
+ <rect width="960" height="400" fill="url(#les)"/></g></g></g><text x="64" y="301" font-size="20" font-weight="700" fill="#F0C46A">NESTE EPISODE</text><text x="64" y="359" font-size="41" font-weight="700" fill="#FAFAFA">Vest   /   Isen</text><rect x="64" y="407" width="180" height="50" fill="#FAFAFA" rx="25"/><text x="85" y="440" font-size="21" font-weight="600" fill="#0B0B0C">Spill av nå</text></g></g>
+<g transform="translate(14 610)"><text x="12" y="36" font-size="22" font-weight="600" fill="#F0C46A">23   Nett   /   Høyre panel A</text><g transform="translate(0 52)"><rect x="0" y="0" width="960" height="540" fill="#0B0B0C" rx="0"/><g transform="translate(0 0)"><defs><clipPath id="crop36"><rect width="960" height="540"/></clipPath></defs><g clip-path="url(#crop36)"><g transform="translate(0 0) scale(1)">
+ <rect width="960" height="400" fill="#885444"/><circle cx="813" cy="136" r="77" fill="#EEAA72"/>
+ <path fill="#503837" d="M0 160L391 141 596 236 678 179 732 202 836 154 891 174 960 113V400H0Z"/>
+ <path fill="#EEAA72" opacity=".55" d="M0 256H960V400H0Z"/>
+ <path fill="#EEAA72" d="M730 259h150l-121 6 94 5-136 4 103 5-111 6 78 3-39 9 103-11-53-8 85-5-69-8Z"/>
+ <path fill="#14161B" d="M960 188L892 224 873 236 804 248 775 276 684 302 612 400H960Z"/>
+ <path fill="#101115" d="M0 95L315 171 492 238 580 261 729 299 960 341V400H0Z"/>
+ <path fill="#101115" d="M818 248l5-58h15l5 58M819 190v-4h22v4M820 178l10-9 10 9Z"/>
+ <path fill="#FFF2C3" d="M824 179h12v6h-12z"/>
+ <rect width="960" height="400" fill="url(#les)"/></g></g></g><text x="64" y="364" font-size="49" font-weight="700" fill="#FAFAFA">Din egen kino</text><text x="64" y="423" font-size="23" font-weight="500" fill="#FAFAFA">Filmene og seriene dine, samlet på ett sted.</text></g></g>
+<g transform="translate(986 610)"><text x="12" y="36" font-size="22" font-weight="600" fill="#F0C46A">24   Nett   /   Høyre panel B</text><g transform="translate(0 52)"><rect x="0" y="0" width="960" height="540" fill="#0B0B0C" rx="0"/><rect x="64" y="113" width="112" height="5" fill="#F0C46A" rx="0"/><text x="64" y="324" font-size="58" font-weight="700" fill="#FAFAFA">Din egen kino</text><text x="64" y="380" font-size="26" font-weight="500" fill="#C3C5C8">Fortsett der du slapp.</text></g></g>
+</svg>
