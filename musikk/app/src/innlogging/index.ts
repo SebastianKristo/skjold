@@ -224,6 +224,17 @@ export const innlogging = {
     if (!iDemo) loggetUt = true;
   },
 
+  /** Si fra når appen har funnet en annen adresse til serveren. Gir en funksjon som avslutter. */
+  folgServer(fn: (server: string) => void): () => void {
+    return api.subscribe(() => fn(api.serverUrl));
+  },
+
+  /** «Glem server»: tilgangen trekkes tilbake først, mens adressen fortsatt er kjent. */
+  async glemServer(): Promise<void> {
+    await this.loggUt();
+    await api.forgetServer();
+  },
+
   /** V3: demo finnes på iPhone og iPad (kontraktens punkt 9). Nettversjonen beholder den. Android har ingen inngang. */
   harDemo: Platform.OS !== 'android',
   /** V3: isolert demo uten konto og uten nettverk, med egne eksempeldata. */

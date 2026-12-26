@@ -54,15 +54,29 @@ export function rangerAdresser(urls: (string | null | undefined)[]): string[] {
   return ut.map((u, i) => ({ u, i })).sort((a, b) => RANG[slag(a.u)] - RANG[slag(b.u)] || a.i - b.i).map((x) => x.u);
 }
 
+/** Så lenge en bedre adresse får på seg etter at en annen har svart. */
+const EKSTRA_MS = 500;
+
 /**
  * Prøv alle adressene samtidig (probe har kort frist), og gi den beste som svarer. Null når ingen svarer.
- * `probe` gir true når en Skjold Musikk-server svarer på adressen.
+ * `probe` gir true når en Skjold Musikk-server svarer på adressen. Venter ikke ut fristen til en død adresse:
+ * når en adresse har svart, får de bedre bare litt ekstra tid.
  */
-export async function velgAdresse(urls: (string | null | undefined)[], probe: (url: string) => Promise<boolean>): Promise<string | null> {
+export function velgAdresse(urls: (string | null | undefined)[], probe: (url: string) => Promise<boolean>, ekstra = EKSTRA_MS): Promise<string | null> {
   const liste = rangerAdresser(urls);
-  const svar = await Promise.all(liste.map((u) => probe(u).catch(() => false)));
-  const i = svar.findIndex(Boolean);
-  return i >= 0 ? liste[i]! : null;
+  return new Promise((ferdig) => {
+    const svar: (boolean | undefined)[] = liste.map(() => undefined);
+    let ur: ReturnType<typeof setTimeout> | undefined;
+    const gi = (i: number) => { clearTimeout(ur); ferdig(i >= 0 ? liste[i]! : null); };
+    if (!liste.length) return gi(-1);
+    liste.forEach((u, n) => void probe(u).catch(() => false).then((ok) => {
+      svar[n] = ok;
+      const best = svar.indexOf(true);
+      if (best < 0) { if (!svar.includes(undefined)) gi(-1); return; }
+      if (!svar.slice(0, best).includes(undefined)) return gi(best);
+      ur ??= setTimeout(() => gi(svar.indexOf(true)), ekstra);
+    }));
+  });
 }
 
 /**

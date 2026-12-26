@@ -1,3 +1,4 @@
+import { Sidevern } from '../../../src/components/Sidevern';
 import { Platform } from 'react-native';
 import { Stack } from 'expo-router';
 import { NATIVE_TABS } from '../../../src/nav';
@@ -16,6 +17,7 @@ export const unstable_settings = {
 export default function TabStack() {
   return (
     <Stack
+      screenLayout={({ children }) => <Sidevern>{children}</Sidevern>}
       screenOptions={({ route }) => ({
         ...(NATIVE_TABS
           ? {

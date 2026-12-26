@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient as Forlop, Path, Stop } from 'react-native-svg';
 import { AppMark } from './AppMark';
+import { oppstart } from '../oppstart';
 import { innlogging } from '../innlogging';
 import { BOLGE, dratt, farger, feiltekst, lesbarKode, type Farger } from '../inngang';
 import { colors, fonts } from '../theme';
@@ -319,6 +320,7 @@ export function FirstRun({ done, login, lokal, start = 'velkomst' }: { name: str
   const overskrift = { color: f.blekk, fontFamily: fonts.bold, letterSpacing: -1 } as const;
   const brod = { color: f.dempet, fontFamily: fonts.regular, fontSize: 16, lineHeight: 23 } as const;
 
+  useEffect(() => { if (klar) oppstart.meldKlar(); }, [klar]);
   if (!klar) return <View style={{ flex: 1, backgroundColor: f.ark }} />;
   return (
     <View style={{ flex: 1, backgroundColor: f.ark }}>

@@ -199,7 +199,7 @@ export function Innloggingsvarsel() {
     const timer = setInterval(sjekk, 6000);
     const status = AppState.addEventListener('change', tilstand => {
       setAktiv(tilstand === 'active');
-      if (tilstand === 'active') void sjekk();
+      if (tilstand === 'active') { stopp = false; void sjekk(); }
     });
     return () => { slutt = true; clearInterval(timer); status.remove(); };
   }, [foresp, utfall, valgt, beskjed]);

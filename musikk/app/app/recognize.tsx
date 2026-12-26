@@ -98,6 +98,15 @@ export default function Recognize() {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopTimeout: ReturnType<typeof setTimeout> | undefined;
+    // Lukkes siden midt i et opptak, må mikrofonen slippes, ellers blir musikken lav etterpå.
+    let tarOpp = false;
+    const slipp = async () => {
+      if (!tarOpp) return;
+      tarOpp = false;
+      try { await recorder.stop(); } catch { /* opptakeren er alt borte */ }
+      if (Platform.OS !== 'web') await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
+      void player.refreshLockScreen();
+    };
     const run = async () => {
       setPhase('listening');
       setError('');
@@ -122,13 +131,13 @@ export default function Recognize() {
         }
         const perm = await requestRecordingPermissionsAsync();
         if (!perm.granted) throw new Error('Gi Skjold Musikk tilgang til mikrofonen for å gjenkjenne sanger.');
+        if (!alive.current) return;
+        tarOpp = true;
         if (Platform.OS !== 'web') await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
         await recorder.prepareToRecordAsync();
         recorder.record();
         await new Promise<void>((r) => { timer = setTimeout(r, RECORD_MS); });
-        await recorder.stop();
-        if (Platform.OS !== 'web') await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
-        void player.refreshLockScreen();
+        await slipp();
         if (!alive.current) return;
         const uri = recorder.uri;
         if (!uri) throw new Error('Fikk ikke tatt opp lyd');
@@ -142,10 +151,11 @@ export default function Recognize() {
         setPhase('error');
       } finally {
         clearTimeout(stopTimeout);
+        await slipp();
       }
     };
     void run();
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); void slipp(); };
   }, [attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const close = () => router.back();

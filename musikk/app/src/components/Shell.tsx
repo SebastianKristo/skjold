@@ -427,7 +427,7 @@ function Sidebar({ onHide }: { onHide: () => void }) {
   }, []);
   const bibliotekVersjon = useLibraryVersion();
   const playlists = useQuery(() => api.playlists(), [bibliotekVersjon]);
-  const albums = useQuery(() => api.albums(80), []);
+  const albums = useQuery(() => api.albums(80), [bibliotekVersjon]);
   const playingAlbum = usePlayerValue((s) => s.queue[s.index]?.albumId);
 
   type Item = { kind: LibKind; id: string; title: string; sub: string; coverId?: string; order: number };
@@ -448,11 +448,12 @@ function Sidebar({ onHide }: { onHide: () => void }) {
   const create = async () => {
     const n = newName.trim();
     if (!n) return;
-    const r = await api.createPlaylist(n).catch(() => null);
+    const r = await api.createPlaylist(n).catch((e: Error) => { toast(e.message); return null; });
+    if (!r) return; // navnet blir stående
     setNewName('');
     setCreating(false);
     playlists.reload();
-    if (r) router.navigate(`/playlist/${encodeURIComponent(r.playlist.id)}` as never);
+    router.navigate(`/playlist/${encodeURIComponent(r.playlist.id)}` as never);
   };
 
   return (

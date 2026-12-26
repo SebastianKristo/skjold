@@ -1,12 +1,13 @@
+import { useFocusEffect } from 'expo-router';
 import { setWidgetEpisode } from '../../../src/widgets';
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Animated, Keyboard, Platform, useWindowDimensions, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
 import { go } from '../../../src/nav';
 import { podcastPath } from '../../../src/components/Podcast';
 import { Cover } from '../../../src/components/ui';
 import { api } from '../../../src/api';
-import { useDebounced, useIsWide, useQuery } from '../../../src/hooks';
+import { useDebounced, useIsWide, useQuery, useSvar } from '../../../src/hooks';
 import { Screen } from '../../../src/components/Screen';
 import { SearchField } from '../../../src/components/SearchField';
 import { Icon } from '../../../src/components/Icon';
@@ -79,7 +80,11 @@ export default function Podcasts() {
   // Søket ligger bak forstørrelsesglasset øverst, både for podkaster og radio.
   const [searching, setSearching] = useState(false);
   const dq = useDebounced(q.trim(), 250);
-  const found = useQuery(() => (dq ? api.podcastSearch(dq) : Promise.resolve({ shows: [] })), [dq]);
+  const found = useSvar(dq, () => (dq ? api.podcastSearch(dq) : Promise.resolve({ shows: [] })));
+  // Fulgte du en podkast på siden den har, skal den stå her når du kommer tilbake.
+  const { reload: lastMine } = mine;
+  const forste = useRef(true);
+  useFocusEffect(useCallback(() => { if (forste.current) forste.current = false; else lastMine(); }, [lastMine]));
   const d = mine.data;
   useEffect(() => setWidgetEpisode(d?.latest), [d?.latest]);
   const year = usePodcastYear(d?.recap);
@@ -152,7 +157,7 @@ export default function Podcasts() {
       {dq ? (
         <>
           <SectionHeader title={`Treff for «${dq}»`} />
-          {found.loading ? <Loading /> : null}
+          {found.loading && !found.data ? <Loading /> : null}
           {found.error ? <ErrorView message={found.error} onRetry={found.reload} /> : null}
           <View style={[s.grid, { gap: 16 }]} onLayout={(e) => setGw(e.nativeEvent.layout.width)}>
             {gw ? found.data?.shows.map((sh) => <ShowCard key={sh.feedUrl} show={sh} size={cell} />) : null}

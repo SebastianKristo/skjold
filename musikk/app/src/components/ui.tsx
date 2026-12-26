@@ -24,7 +24,7 @@ export function Cover({ coverId, seed, size, rounded = radius.sm, style, priorit
   return (
     <View style={[{ width: size, height: size, borderRadius: rounded, backgroundColor: placeholderColor(seed ?? coverId ?? ''), overflow: 'hidden' }, style]}>
       {/* cacheKey uten server og nøkkel: samme omslag hjemme og ute, og etter ny innlogging, hentes ikke på nytt. */}
-      {uri ? <Image priority={priority} source={{ uri, cacheKey: api.imageKey(uri) }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={Platform.OS === 'web' ? 150 : 0} recyclingKey={uri} cachePolicy="memory-disk" onError={() => { if (uri === proxied) setFailedUri(uri); }} /> : null}
+      {uri ? <Image priority={priority} source={{ uri, cacheKey: api.imageKey(uri) }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={Platform.OS === 'web' ? 150 : 0} recyclingKey={api.imageKey(uri)} cachePolicy="memory-disk" onError={() => { if (uri === proxied) setFailedUri(uri); }} /> : null}
     </View>
   );
 }

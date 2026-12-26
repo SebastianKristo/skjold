@@ -1,3 +1,4 @@
+import { toast } from '../../../src/toast';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
@@ -43,6 +44,7 @@ export default function History() {
       setDone(r.items.length < 100);
     } catch (e) {
       setError((e as Error).message);
+      if (more) toast((e as Error).message);
     } finally {
       setLoading(false);
     }

@@ -31,6 +31,7 @@ import { NowShelf } from '../../../src/components/NowShelf';
 import { useOffline } from '../../../src/offline';
 import { episodeMenu } from '../../../src/components/Podcast';
 import { episodeTrack } from '../../../src/podcast';
+import { oppstart } from '../../../src/oppstart';
 
 type Filter = 'alt' | 'nye' | 'mest' | 'tilfeldig';
 
@@ -39,9 +40,9 @@ export default function Home() {
   const [filter, setFilter] = useState<Filter>('alt');
   const wide = useIsWide();
   const dlCount = useOffline().usage().count;
-  const pods = useQuery(() => api.podcasts().catch(() => null), []);
+  const pods = useQuery(() => api.podcasts().catch(() => null), [api.serverUrl]);
   // «Akkurat nå»: lister etter vær og tid på døgnet (eldre servere uten dette: ingenting vises).
-  const now = useQuery(() => api.now().catch(() => null), []);
+  const now = useQuery(() => api.now().catch(() => null), [api.serverUrl]);
   useEffect(() => setWidgetEpisode(pods.data?.latest), [pods.data?.latest]);
   const newEps = [...(pods.data?.inProgress ?? []), ...(pods.data?.latest ?? []).filter((e) => !pods.data?.inProgress.some((x) => x.guid === e.guid))].slice(0, 12);
   const contentW = useContentWidth();
@@ -54,6 +55,9 @@ export default function Home() {
   const showRecap = month === 11 || month === 0;
 
   const d = home.data;
+  // Startbildet slippes når Hjem har noe å vise.
+  const harNoe = Boolean(d || home.error);
+  useEffect(() => { if (harNoe) oppstart.meldKlar(); }, [harNoe]);
   // Det du spiller mest først, fylt opp med nylig lagt til og tilfeldige: 3 sider à 6 (som YT Music).
   const skjulte = useSkjulte();
   const quick = useMemo(() => fyllRuter(d?.quickTracks ?? [], [
@@ -85,7 +89,7 @@ export default function Home() {
   const [listId, setListId] = useState<string | null>(null);
   useEffect(() => { getItem('klang.homePlaylist').then((v) => v && setListId(v)); }, []);
   const chosen = lists.data?.playlists.find((p) => p.id === listId) ?? lists.data?.playlists.find((p) => (p.trackCount ?? 0) > 0);
-  const list = useQuery(() => (chosen ? api.playlist(chosen.id) : Promise.resolve(null)), [chosen?.id]);
+  const list = useQuery(() => (chosen ? api.playlist(chosen.id) : Promise.resolve(null)), [chosen?.id, api.serverUrl]);
   const myList = list.data && list.data.tracks.length ? list.data : null;
   const chooseList = () => pickPlaylist({
     title: 'Din spilleliste på Hjem',
@@ -118,7 +122,7 @@ export default function Home() {
   return (
     <Screen
       title={greeting()}
-      onRefresh={() => { home.reload(); now.reload(); }}
+      onRefresh={() => { home.reload(); now.reload(); pods.reload(); lists.reload(); list.reload(); }}
       refreshing={home.loading && !home.preview && Boolean(d)}
       brand
     >
@@ -146,7 +150,7 @@ export default function Home() {
       </ScrollView>
 
       {home.loading && !d ? <Loading /> : null}
-      {home.error && !d && dlCount ? (
+      {home.error && dlCount ? (
         <Pressable onPress={() => go('/downloads')} style={s.offline} accessibilityRole="button">
           <Icon name="download" size={22} color={colors.teal} />
           <View style={{ flex: 1 }}>
@@ -157,6 +161,11 @@ export default function Home() {
         </Pressable>
       ) : null}
       {home.error && !d ? <ErrorView message={home.error} onRetry={home.reload} /> : null}
+      {home.error && d ? (
+        <Pressable onPress={home.reload} style={s.gammelt} accessibilityRole="button">
+          <T size={13} color={colors.textDim}>Viser forrige innhold. Trykk for å prøve igjen.</T>
+        </Pressable>
+      ) : null}
 
       {d && filter === 'alt' && quick.length ? (
         <QuickPages key={`${grid.columns}-${grid.rowsPer}`} tracks={quick} extras={quickExtras} onSwap={swapQuick} grid={grid} />
@@ -370,6 +379,7 @@ const s = StyleSheet.create({
   kindBadge: { position: 'absolute', top: 8, right: 8, width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },
   epTrack: { height: 3, marginTop: 6, borderRadius: 2, backgroundColor: colors.surface3, overflow: 'hidden' },
   epFill: { height: '100%', backgroundColor: colors.accent },
+  gammelt: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 },
   offline: { flexDirection: 'row', alignItems: 'center', gap: 12, margin: 16, padding: 16, borderRadius: 14, backgroundColor: 'rgba(61,214,198,0.12)', borderWidth: 1, borderColor: 'rgba(61,214,198,0.35)' },
   avatar: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   tileShade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '50%' },

@@ -1,3 +1,4 @@
+import { bekreft } from '../prov';
 import { useState } from 'react';
 import { Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
@@ -7,7 +8,7 @@ import { showMenu, type MenuAction } from './Menu';
 import { SearchField } from './SearchField';
 import { Button, ErrorView, Loading, SectionHeader, T } from './ui';
 import { api } from '../api';
-import { useDebounced, useQuery } from '../hooks';
+import { useDebounced, useQuery, useSvar } from '../hooks';
 import { kanalForkortelse, playRadio, useRadioNa, velgRom } from '../radio';
 import { toast } from '../toast';
 import { go, åpneSpiller } from '../nav';
@@ -83,7 +84,7 @@ export function kanalMeny(k: RadioKanal, favoritter: RadioFavoritt[], etter: () 
         };
       }),
       ...(k.egen
-        ? [{ text: 'Slett kanalen', icon: 'trash' as const, destructive: true, onPress: () => { api.radioSlettKanal(k.id).then(etter).catch((e: Error) => toast(e.message)); } }]
+        ? [{ text: 'Slett kanalen', icon: 'trash' as const, destructive: true, keepOpen: true, onPress: () => bekreft({ title: `Slett ${k.navn}?`, text: 'Slett kanalen', onPress: () => { api.radioSlettKanal(k.id).then(etter).catch((e: Error) => toast(e.message)); } }) }]
         : []),
     ],
   });
@@ -119,13 +120,13 @@ export function RadioView({ inputRef }: { inputRef: React.RefObject<React.Compon
   const fav = useQuery(() => api.radioFavoritter(), []);
   const egne = useQuery(() => api.radioEgne(), []);
   const sjanger = SJANGRE[valg]!;
-  const liste = useQuery(() => {
+  const liste = useSvar(`${dq}|${valg}`, () => {
     if (dq) return api.radioSok({ q: dq });
     if (sjanger.q === 'norske') return api.radioNorske();
     if (sjanger.q === 'topp') return api.radioTopp();
     if (sjanger.q === 'egne') return api.radioEgne();
     return api.radioSok(sjanger.q);
-  }, [dq, valg]);
+  }, [], true, false);
   const favoritter = fav.data?.favoritter ?? [1, 2, 3, 4].map((plass) => ({ plass, kanal: null }));
   const oppdater = () => { fav.reload(); egne.reload(); if (sjanger.q === 'egne') liste.reload(); };
   const meny = (k: RadioKanal) => kanalMeny(k, favoritter, oppdater);

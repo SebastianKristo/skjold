@@ -1,3 +1,4 @@
+import { prov } from '../../../../src/prov';
 import { useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Pressable } from '../../../../src/components/Trykk';
@@ -52,10 +53,10 @@ export default function AudioBookScreen() {
       subtitle: b.author,
       coverId: bookCover(b),
       actions: [
-        { text: 'Spill fra starten', icon: 'play', onPress: () => void playBook(b.id, 0) },
+        { text: 'Spill fra starten', icon: 'play', onPress: () => void prov(playBook(b.id, 0)) },
         p?.completed
-          ? { text: 'Marker som ikke hørt', icon: 'refresh', onPress: () => void api.clearBookProgress(b.id).then(q.reload) }
-          : { text: 'Marker som ferdig', icon: 'check', onPress: () => void api.bookProgress(b.id, { positionSec: b.durationSec, durationSec: b.durationSec, completed: true }).then(q.reload) },
+          ? { text: 'Marker som ikke hørt', icon: 'refresh', onPress: () => void prov(api.clearBookProgress(b.id).then(q.reload)) }
+          : { text: 'Marker som ferdig', icon: 'check', onPress: () => void prov(api.bookProgress(b.id, { positionSec: b.durationSec, durationSec: b.durationSec, completed: true }).then(q.reload)) },
         ...(OFFLINE_SUPPORTED && downloaded ? [{ text: 'Fjern nedlasting', icon: 'trash' as const, destructive: true, onPress: () => tracks.forEach((t) => offline.removeTrack(t.id)) }] : []),
       ],
     });

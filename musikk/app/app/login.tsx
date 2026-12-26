@@ -8,7 +8,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ComponentP
 import { router } from 'expo-router';
 import { LAN_SOK } from '../modules/klang-lan';
 import { QrLogin } from '../src/components/QrLogin';
-import { ActivityIndicator, Animated, Dimensions, Easing, Keyboard, Platform, ScrollView, StatusBar, StyleSheet, TextInput, View, useColorScheme, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Animated, AppState, Dimensions, Easing, Keyboard, Platform, ScrollView, StatusBar, StyleSheet, TextInput, View, useColorScheme, useWindowDimensions } from 'react-native';
 import { Pressable } from '../src/components/Trykk';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EKSEMPEL_EKSTERN } from '../src/api';
@@ -18,6 +18,7 @@ import { Icon, type IconName } from '../src/components/Icon';
 import { Logo, T as Tekst } from '../src/components/ui';
 import { colors, fonts } from '../src/theme';
 import { APP_NAME } from '../src/brand';
+import { oppstart } from '../src/oppstart';
 import { AppMark as SkjoldMark } from '../src/components/AppMark';
 import { SkjoldEller, SkjoldLoginKnapp } from '../src/components/SkjoldLoginKnapp';
 
@@ -148,6 +149,20 @@ export default function Login() {
   // Appen (iOS/Android): innloggingen åpnes i en nettleser-økt og kommer tilbake via skjoldklang://skjold-login.
   // Hovedknappen ber alltid om den universelle Skjold-passkeyen (passkey=1); serveren tar bort hintet når det ikke går.
   const [skjoldOn, setSkjoldOn] = useState(false);
+  // Appen kan finne en annen adresse som svarer etter at siden er åpnet. Da må innloggingen følge med.
+  const brukt = useRef(lagret.server);
+  useEffect(() => innlogging.folgServer((ny) => {
+    const fra = brukt.current;
+    if (!ny || ny === fra) return;
+    brukt.current = ny;
+    setServer((x) => (x && x.url === fra ? { ...x, url: ny } : x));
+  }), []);
+  // Var serveren nede da siden ble åpnet, sjekkes «Logg inn med Skjold» på nytt når appen kommer fram igjen.
+  const [framme, setFramme] = useState(0);
+  useEffect(() => {
+    const l = AppState.addEventListener('change', (st) => { if (st === 'active') setFramme((n) => n + 1); });
+    return () => l.remove();
+  }, []);
   useEffect(() => {
     if (!server) return;
     let alive = true;
@@ -156,7 +171,7 @@ export default function Login() {
       setSkjoldOn(r.enabled);
     });
     return () => { alive = false; };
-  }, [server?.url]);
+  }, [server?.url, framme]);
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
     const q = new URLSearchParams(window.location.search);
@@ -441,6 +456,9 @@ export default function Login() {
     return () => { a.remove(); b.remove(); };
   }, []);
   const typing = kbOpen && !wide;
+
+  // Velkomsten (FirstRun) melder fra selv, når den har lest domenet.
+  useEffect(() => { if (step !== 'welcome') oppstart.meldKlar(); }, [step]);
 
   if (demo) return <Demo avslutt={() => visDemo(false)} />;
   if (step === 'welcome') {

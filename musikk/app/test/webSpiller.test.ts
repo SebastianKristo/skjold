@@ -9,6 +9,8 @@ const kode = ts.transpileModule(readFileSync('src/player.ts', 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 
+const rom = { remoteOut: {}, isChromecast: (id: string) => id.startsWith('cast:') };
+
 function last(OS = 'web', bruker = 1) {
   const queue = ['a', 'b'].map(id => ({ id, title: id, artist: 'Test', durationMs: 200000 }));
   const lagret = session.snapshot({ queue, index: 1, positionSec: 73, context: 'playlist:123' }, { server: 'server', user: 1 });
@@ -22,6 +24,7 @@ function last(OS = 'web', bruker = 1) {
     './toast': { toast() {} },
     './storage': { getItem: async () => null },
     './cast/hoppVakt': { HoppVakt: class {} },
+    './cast/remote': rom,
     './playerSession': session,
     './varighet': varighet,
     './offline': { offline: { localUri: () => null } },
@@ -33,6 +36,7 @@ function last(OS = 'web', bruker = 1) {
         return {
           addListener(navn, fn) { events[navn] = fn; },
           destroy() {}, release() {}, clear() { this.items = []; }, add(source) { this.items.push(source.uri); }, pause() {}, setActiveForLockScreen() {},
+          insert(source, i) { this.items.splice(i, 0, source.uri); }, remove(i) { this.items.splice(i, 1); }, get trackCount() { return this.items.length; }, next() {}, previous() {}, items: [], currentStatus: { isLoaded: true },
           skipTo(i) { this.currentIndex = i; },
           play() { lyd.startet++; },
           async seekTo(tid) { lyd.posisjon = tid; },
@@ -190,4 +194,113 @@ test('ios lar spilleren være i bakgrunnen når den sier at den spiller, og forn
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(lyd.opprettet, 2);
   player.stopForLogout();
+});
+
+// ---------- kø, rom og sovetimer ----------
+const vent = () => new Promise(r => setImmediate(r));
+async function medRom() {
+  const { player, lyd, events } = last('ios');
+  const kall: unknown[][] = [];
+  const { remoteOut } = rom;
+  Object.assign(remoteOut, {
+    play: async (id: string, q: { id: string }[], i: number, pos: number) => { kall.push(['play', id, q.map(x => x.id).join(''), i, pos]); return { base: i }; },
+    add: async (id: string, t: { id: string }) => { kall.push(['add', id, t.id]); },
+    control: async (id: string, h: string) => { kall.push([h, id]); },
+    disconnect: async (id: string) => { kall.push(['disconnect', id]); },
+    status: async () => null,
+  });
+  const sanger = ['a', 'b', 'c', 'd'].map(id => ({ id, title: id, artist: 'Test', durationMs: 200000 }));
+  return { player, lyd, events, kall, sanger, ferdig: () => { clearInterval(player.poll); player.setSleepTimer(null); player.stopWatch(); clearTimeout(player.persistTimer); } };
+}
+const A = { id: 'lms:a', name: 'Kjøkken' }, B = { id: 'lms:b', name: 'Stue' };
+
+test('Et helt album i tom kø gir hele albumet, i rekkefølge', async () => {
+  const { player, sanger, ferdig } = await medRom();
+  await player.addMany(sanger);
+  assert.equal(player.state.queue.map(x => x.id).join(''), 'abcd');
+  ferdig();
+});
+
+test('Bytte fra ett rom til et annet stopper det første før det nye starter', async () => {
+  const { player, kall, sanger, ferdig } = await medRom();
+  await player.playList(sanger, 1);
+  await player.setOutput(A);
+  await player.setOutput(B);
+  assert.deepEqual(kall.map(k => k.slice(0, 2)), [['play', 'lms:a'], ['disconnect', 'lms:a'], ['play', 'lms:b']]);
+  ferdig();
+});
+
+test('Koble fra et rom på pause starter ikke telefonen, og volumet er telefonens', async () => {
+  const { player, lyd, sanger, ferdig } = await medRom();
+  player.setVolume(0.8);
+  await player.playList(sanger, 1, { context: 'playlist:1' });
+  await player.setOutput(A);
+  player.setVolume(0.2);
+  player.set({ playing: false, positionSec: 40 });
+  const for_ = lyd.startet;
+  await player.setOutput(null);
+  assert.equal(lyd.startet, for_);
+  assert.equal(player.state.positionSec, 40);
+  assert.equal(player.state.volume, 0.8);
+  player.toggle();
+  await vent();
+  assert.equal(lyd.startet, for_ + 1);
+  assert.equal(player.state.context, 'playlist:1');
+  ferdig();
+});
+
+test('Koble fra et rom som spiller, fortsetter i samme rekkefølge på telefonen', async () => {
+  const { player, lyd, sanger, ferdig } = await medRom();
+  await player.playList(sanger, 1);
+  await player.toggleShuffle();
+  const ko = player.state.queue.map(x => x.id).join('');
+  await player.setOutput(A);
+  const for_ = lyd.startet;
+  await player.setOutput(null);
+  assert.equal(lyd.startet, for_ + 1);
+  assert.equal(player.state.queue.map(x => x.id).join(''), ko);
+  ferdig();
+});
+
+test('Sovetimeren setter rommet på pause', async () => {
+  const { player, kall, sanger, ferdig } = await medRom();
+  await player.playList(sanger, 0);
+  await player.setOutput(A);
+  player.setSleepTimer(0.0001);
+  await new Promise(r => setTimeout(r, 40));
+  assert.deepEqual(kall.at(-1), ['pause', 'lms:a']);
+  assert.equal(player.state.sleepAt, null);
+  ferdig();
+});
+
+test('Tilfeldig i et rom sender den stokkede køen, så visning og lyd er like', async () => {
+  const { player, kall, sanger, ferdig } = await medRom();
+  await player.playList(sanger, 2);
+  await player.setOutput(A);
+  await player.toggleShuffle();
+  const siste = kall.at(-1)!;
+  assert.equal(siste[2], player.state.queue.map(x => x.id).join(''));
+  assert.equal(String(siste[2])[0], 'c');
+  assert.equal(siste[3], 0);
+  ferdig();
+});
+
+test('En sang lagt i kø mens tilfeldig er på, blir med når tilfeldig slås av', async () => {
+  const { player, sanger, ferdig } = await medRom();
+  await player.playList(sanger, 1);
+  await player.toggleShuffle();
+  await player.addToQueue({ id: 'ny', title: 'ny', artist: 'Test' });
+  await player.toggleShuffle();
+  assert.deepEqual(player.state.queue.map(x => x.id), ['b', 'c', 'd', 'ny', 'a']);
+  ferdig();
+});
+
+test('Neste før «Fortsett» er lastet, tar ikke med plassen til neste sang', async () => {
+  const { player, lyd, sanger, ferdig } = await medRom();
+  await player.playList(sanger, 0, { startAt: 150 });
+  player.next();
+  player.set({ index: 1 });
+  player.onStatus({ currentIndex: 1, currentTime: 0, trackCount: 4, duration: 200, playing: true, isBuffering: false, isLoaded: true });
+  assert.equal(lyd.posisjon, 0);
+  ferdig();
 });

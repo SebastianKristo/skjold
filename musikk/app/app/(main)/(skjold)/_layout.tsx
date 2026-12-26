@@ -1,3 +1,4 @@
+import { Sidevern } from '../../../src/components/Sidevern';
 import { Stack } from 'expo-router';
 import { NATIVE_TABS } from '../../../src/nav';
 import { colors, fonts } from '../../../src/theme';
@@ -8,6 +9,7 @@ export const unstable_settings = { anchor: 'skjold' };
 export default function SkjoldStack() {
   return (
     <Stack
+      screenLayout={({ children }) => <Sidevern>{children}</Sidevern>}
       screenOptions={
         NATIVE_TABS
           ? {

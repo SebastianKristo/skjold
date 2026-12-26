@@ -1,3 +1,4 @@
+import { bekreft } from '../../../src/prov';
 import { useContentWidth } from '../../../src/components/Shell';
 import { BrowseTile, tileColor } from '../../../src/components/BrowseTile';
 import { TapPressable } from '../../../src/components/ui';
@@ -9,7 +10,7 @@ import { Image } from 'expo-image';
 import { api } from '../../../src/api';
 import { useLibraryVersion } from '../../../src/libraryVersion';
 import { toast } from '../../../src/toast';
-import { useDebounced, useIsWide, useLibraryPage, useQuery } from '../../../src/hooks';
+import { useDebounced, useIsWide, useLibraryPage, useQuery, useSvar } from '../../../src/hooks';
 import { player } from '../../../src/player';
 import { NATIVE_TABS, go, goTab } from '../../../src/nav';
 import { openAddToPlaylist } from '../../../src/addToPlaylist';
@@ -45,7 +46,7 @@ export default function Search() {
   const target = useQuery(() => (addTo ? api.playlist(addTo) : Promise.resolve(null)), [addTo]);
   const [addedIds, setAddedIds] = useState<Set<string>>(new Set());
   const addSong = (t: Track) => {
-    if (!addTo) return;
+    if (!addTo || addedIds.has(t.id)) return; // to trykk skal ikke gi sangen to ganger
     setAddedIds((x) => new Set(x).add(t.id));
     api.changePlaylist(addTo, t, true).then(() => toast(`Lagt til i ${target.data?.name ?? 'spillelisten'}`)).catch((e: Error) => { toast(e.message); setAddedIds((x) => { const n = new Set(x); n.delete(t.id); return n; }); });
   };
@@ -74,14 +75,15 @@ export default function Search() {
   const remote = YUBAL_ENABLED && scope === 'alt';
   const active = topBar ? q.length > 0 : focused || q.length > 0;
   const libVersion = useLibraryVersion();
-  const res = useQuery(() => api.search(query, remote), [query, scope, libVersion], query.length > 0 && scope !== 'podkaster');
+  // Mens du skriver videre på samme ord, står treffene til de nye kommer. Et helt nytt ord starter tomt.
+  const res = useSvar(`${scope}|${query}`, () => api.search(query, remote), [libVersion], query.length > 0 && scope !== 'podkaster');
   // Podkaster (Podme og Apple Podcasts) søkes samtidig, i «Alt» og «Podkaster».
-  const pods = useQuery(() => api.podcastSearch(query), [query], query.length > 1 && scope !== 'bibliotek');
+  const pods = useSvar(query, () => api.podcastSearch(query), [], query.length > 1 && scope !== 'bibliotek');
   const shows = scope === 'bibliotek' ? [] : pods.data?.shows ?? [];
   const d = res.data;
   const artist = remote ? d?.artist : null;
 
-  const empty = d && !d.tracks.length && !d.albums.length && !d.artists.length && !d.remote.length && !artist && !shows.length;
+  const empty = d && !d.tracks.length && !d.albums.length && !d.artists.length && !d.remote.length && !artist && !shows.length && !(remote && d.playlists?.length) && !pods.loading && !res.loading;
   const remoteSongs = remote ? (d?.remote ?? []).filter((r) => r.kind === 'song') : [];
   // Sanger som allerede vises under artisten, skal ikke vises to ganger.
   const shown = new Set(artist?.songs.map((x) => x.track?.id).filter(Boolean));
@@ -149,7 +151,7 @@ export default function Search() {
           <Pressable onPress={() => router.back()} hitSlop={8} accessibilityRole="button"><T size={14} weight="bold" color={colors.accent}>Ferdig</T></Pressable>
         </View>
       ) : null}
-      {!q.trim() ? <Recent onPick={(text) => {
+      {!q.trim() ? <Recent leggTil={addTo ? addSong : undefined} onPick={(text) => {
         setQ(text);
         rememberQuery(text);
         if (topBar) router.setParams({ q: text });
@@ -260,12 +262,13 @@ export default function Search() {
 }
 
 /** Vis søkeord og åpne treff før snarveier og sjangre. */
-function Recent({ onPick }: { onPick: (text: string) => void }) {
+function Recent({ onPick, leggTil }: { onPick: (text: string) => void; leggTil?: (t: Track) => void }) {
   const history = useRecentSearches();
   const items = history.items.filter(it => YUBAL_ENABLED || it.kind !== 'ytplaylist');
   const [expanded, setExpanded] = useState(false);
   const queries = history.queries;
   const open = (it: RecentItem) => {
+    if (leggTil && it.kind === 'song' && it.track) return leggTil(it.track);
     rememberItem(it);
     if (it.kind === 'song' && it.track) player.playList([it.track]);
     else go(`/${it.kind}/${encodeURIComponent(it.id)}`);
@@ -278,7 +281,7 @@ function Recent({ onPick }: { onPick: (text: string) => void }) {
     <View style={{ paddingTop: 10 }}>
       <View style={s.recentHead}>
         <T weight="extrabold" size={20} style={{ flex: 1 }}>Nylige søk</T>
-        <Pressable onPress={clearRecent} hitSlop={8} accessibilityRole="button" accessibilityLabel="Tøm søkehistorikken">
+        <Pressable onPress={() => bekreft({ title: 'Tøm søkehistorikken?', subtitle: 'Den tømmes på alle enhetene dine.', text: 'Tøm', onPress: clearRecent })} hitSlop={8} accessibilityRole="button" accessibilityLabel="Tøm søkehistorikken">
           <T size={13} weight="semibold" color={colors.textDim}>Tøm</T>
         </Pressable>
       </View>

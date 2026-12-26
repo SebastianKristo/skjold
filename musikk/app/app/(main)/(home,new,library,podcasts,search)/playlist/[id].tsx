@@ -1,3 +1,4 @@
+import { toast } from '../../../../src/toast';
 import { AndroidTopBarVisible } from '../../../../src/components/Shell';
 import { useContext, useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
@@ -102,11 +103,14 @@ function Suggestions({ playlistId, onAdded }: { playlistId: string; onAdded: () 
   const currentId = useCurrentId();
   const list = (q.data?.tracks ?? []).filter((t) => !added.has(t.id)).slice(0, 6);
   const add = async (t: Track) => {
+    if (busy) return;
     setBusy(t.id);
     try {
       await api.changePlaylist(playlistId, t, true);
       setAdded((a) => new Set(a).add(t.id));
       onAdded();
+    } catch (e) {
+      toast((e as Error).message);
     } finally {
       setBusy(null);
     }

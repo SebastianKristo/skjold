@@ -11,6 +11,7 @@ final class WatchPlayer: NSObject, ObservableObject {
 
   private var player: AVPlayer?
   private var endObserver: NSObjectProtocol?
+  private var statusObserver: NSKeyValueObservation?
 
   var current: WTrack? { queue.indices.contains(index) ? queue[index] : nil }
 
@@ -60,7 +61,18 @@ final class WatchPlayer: NSObject, ObservableObject {
     if let p = player {
       p.replaceCurrentItem(with: item)
     } else {
-      player = AVPlayer(playerItem: item)
+      let p = AVPlayer(playerItem: item)
+      player = p
+      // Systemet kan selv sette på pause (telefon, hodetelefoner som kobles fra). Da skal knappen vise det.
+      statusObserver = p.observe(\.timeControlStatus) { [weak self] _, _ in
+        DispatchQueue.main.async {
+          guard let self, let p = self.player else { return }
+          let spiller = p.timeControlStatus != .paused
+          guard spiller != self.playing else { return }
+          self.playing = spiller
+          self.updateNowPlaying()
+        }
+      }
     }
     if autoplay {
       player?.play()

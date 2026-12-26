@@ -7,6 +7,7 @@ import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { getItem, setItem } from './storage';
+import { tomSideDisk } from './sideDisk';
 import { finnRedirect, finnTjenesteUrl, tolkFinnSvar, type FinnSvar } from './finnTjeneste';
 import { radioNiva } from './radioValg';
 import { innloggingsAdresse, erGammelStandard, rangerAdresser, slag, velgAdresse } from './adressevalg';
@@ -196,12 +197,7 @@ class Api {
       this.user = null;
     }
     this.godkjenning = undefined;
-    if (Platform.OS !== 'web' && this.user?.skjold_session) {
-      try {
-        const g: Godkjenning = JSON.parse((await getItem(KEY_APPROVAL)) || 'null');
-        if (g && g.bruker === this.user.id && g.url.startsWith('https://')) this.godkjenning = g;
-      } catch { /* En eldre økt mangler godkjenning. */ }
-    }
+    await this.lesGodkjenning();
     this.ready = true;
     this.emit();
     // Hent brukeren på nytt i bakgrunnen: navn og profilbilde kan ha endret seg i Skjold siden sist.
@@ -211,13 +207,38 @@ class Api {
     // …og på nytt hver gang appen kommer frem igjen (du kan ha gått hjemmefra siden sist).
     if (Platform.OS !== 'web' && !this.watching) {
       this.watching = true;
+      void this.folgNettet();
       AppState.addEventListener('change', (st) => {
         if (st === 'active' && this.serverUrl) this.pickAddress().catch(() => undefined);
         if (st === 'active' && this.token) this.me().catch(() => undefined);
+        if (st === 'active' && this.token && !this.godkjenning) void this.lesGodkjenning().then(() => { if (this.godkjenning) this.emit(); });
       });
     }
   }
   private watching = false;
+
+  /** Startet iPhone appen i bakgrunnen mens den var låst, kunne ikke nøkkelen leses. Da prøves det igjen når appen åpnes. */
+  private async lesGodkjenning() {
+    const bruker = this.user;
+    if (this.demo || Platform.OS === 'web' || this.godkjenning || !bruker?.skjold_session) return;
+    try {
+      const g: Godkjenning = JSON.parse((await getItem(KEY_APPROVAL)) || 'null');
+      if (this.user?.id === bruker.id && g && g.bruker === bruker.id && g.url.startsWith('https://')) this.godkjenning = g;
+    } catch { /* En eldre økt mangler godkjenning. */ }
+  }
+
+  /** Bytter telefonen nett mens appen er åpen (hjemmefra og ut døra), må adressen velges på nytt. */
+  private async folgNettet() {
+    try {
+      const nett = await import('expo-network');
+      let ur: ReturnType<typeof setTimeout> | undefined;
+      nett.addNetworkStateListener((s) => {
+        clearTimeout(ur);
+        if (!s.isConnected) return;
+        ur = setTimeout(() => { if (this.serverUrl) this.pickAddress().catch(() => undefined); }, 1000);
+      });
+    } catch { /* eldre bygg uten nettmodulen: adressen velges når appen åpnes */ }
+  }
 
   // Bare Musikk-økten trenger tilgang etter første opplåsing for planlagte nedlastinger.
   async bakgrunnstilgang(aktiv: boolean) {
@@ -268,9 +289,12 @@ class Api {
     }
   }
 
+  /** Adressen i bruk, når du nettopp tok den bort i Innstillinger. Da skal en av de nye brukes, hvis den svarer. */
+  private fjernet = '';
+
   /** Adressene appen kjenner for serveren: den som brukes nå, lokal og ekstern. */
   adresser(): string[] {
-    return rangerAdresser([this.localUrl, this.serverUrl, this.externalUrl]);
+    return rangerAdresser([this.localUrl, this.serverUrl === this.fjernet ? '' : this.serverUrl, this.externalUrl]);
   }
 
   /** Hva slags adresse appen bruker nå. */
@@ -285,7 +309,11 @@ class Api {
   async pickAddress() {
     if (this.demo) return;
     if (Platform.OS === 'web') return;
+    const sett = () => [this.serverUrl, this.localUrl, this.externalUrl].join('|');
+    const for_ = sett();
     const next = await velgAdresse(this.adresser(), async (u) => Boolean(await this.probe(u, 2000)));
+    // Serveren ble glemt eller endret mens vi prøvde: svaret gjelder ikke lenger.
+    if (sett() !== for_) return;
     if (!next) logg('adresse', 'ingen av adressene svarer');
     if (!this.demo && next && next !== this.serverUrl) {
       logg('adresse', `bytter fra ${slag(this.serverUrl)} til ${slag(next)}`);
@@ -309,8 +337,12 @@ class Api {
   /** Lagre lokal og ekstern adresse (oppsettet og tannhjulet). */
   async setAddresses(local: string, external: string) {
     if (this.demo) return;
+    const gamle = [this.localUrl, this.externalUrl];
     this.localUrl = local.trim() ? normalizeUrl(local) : '';
     this.externalUrl = external.trim() ? normalizeUrl(external) : '';
+    const nye = [this.localUrl, this.externalUrl];
+    this.fjernet = nye.some(Boolean) && gamle.includes(this.serverUrl) && !nye.includes(this.serverUrl) ? this.serverUrl : '';
+    this.emit();
     await setItem(KEY_LOCAL, this.localUrl || null);
     await setItem(KEY_EXTERNAL, this.externalUrl || null);
   }
@@ -633,6 +665,7 @@ class Api {
     if (Platform.OS !== 'web') await setItem(KEY_APPROVAL, null);
     this.token = '';
     this.user = null;
+    tomSideDisk();
     await setItem(KEY_TOKEN, null);
     await setItem(KEY_USER, null);
     this.emit();
@@ -808,14 +841,18 @@ class Api {
   // ---------- brukere ----------
   me = async () => {
     if (this.demo) return this.demo.user;
+    const token = this.token;
     const u = await this.req<User>('/api/me');
+    if (this.token !== token) return u; // en annen er logget inn i mellomtiden
     this.user = u;
     await setItem(KEY_USER, JSON.stringify(u));
     this.emit();
     return u;
   };
   updateMe = async (patch: { username?: string; displayName?: string | null; email?: string | null }) => {
+    const token = this.token;
     const u = await this.req<User>('/api/me', { method: 'PATCH', body: patch });
+    if (this.token !== token) return u;
     this.user = u;
     await setItem(KEY_USER, JSON.stringify(u));
     this.emit();
