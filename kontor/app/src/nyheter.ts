@@ -11,6 +11,11 @@ import { lagNyhetslager, type Nyhet } from '../../../drive/app/src/core/nyheter'
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'kontor-verktoy-018',
+    tittel: 'Lettere å finne verktøyene',
+    tekst: 'Skrift og avsnitt har fått hver sin fane, du kan søke i skriftene, og en tabell velger du ved å markere rader og kolonner. Knappene er større. På iPad og på tvers står filnavnet og verktøyene på samme rad, så dokumentet får mer plass.',
+  },
+  {
     id: 'kontor-kjennemerke',
     tittel: 'Se at det er din server',
     tekst: 'Kobler du til Skjold på hjemmenettet, kan appen vise serverens kjennemerke under koden. Sammenlign det med det Skjold OS viser før du godkjenner. Får serveren et annet kjennemerke senere, sier appen fra og ber deg godkjenne på nytt.',

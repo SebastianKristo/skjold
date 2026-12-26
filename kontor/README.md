@@ -46,7 +46,7 @@ på serveren, så de trenger nett. Å redigere uten nett (LibreOffice inne i app
 ### Startvinduet og redigeringen
 
 Oppsettet følger de store kontorpakkene, men utseendet er Skjolds eget (Sora, IBM Plex Mono, nesten svarte flater og
-Skjold-gull, ingen logoer, ikoner eller navn fra andre):
+Skjold-gull, ingen logoer eller navn fra andre; nettutgaven har egne programfarger og Fluent-ikoner, se `docs/DESIGN-ENDRINGER.md`):
 
 - **Startvinduet** (`drive/web/src/startvindu/`, felles for web og Mac/Windows): smal skinne med profil, Hjem, Ny,
   Nylig, Delt og Åpne; **Maler** som sider (valgt mal med gull ring); **Anbefalt** (det andre har delt med deg);
@@ -117,7 +117,7 @@ Har du Kontor fra før: **Force update** henter det nye imaget. Hent malen på n
 ### Dette skjer av seg selv
 
 - **Kontor kobler seg til Skjold Cloud** med nøkkelen (`kind: skjold-kontor`) og får adressen
-  `https://kontor.skjold-lab.com` (andre administratorer: `kontor-<navn>.skjold-lab.com`). Skjold Cloud lager tunnelen
+  `https://kontor.example.org` (andre administratorer: `kontor-<navn>.example.org`). Skjold Cloud lager tunnelen
   og peker den til motoren; `cloudflared` kjører inne i Kontor-containeren. Koblingen ligger i `/data`
   (`skjold-cloud`, modus 600), så samme container får samme adresse igjen etter en oppdatering.
 - **Motoren starter med riktig adresse:** `KONTOR_ADRESSE` blir adressen fra Skjold Cloud når den er tom. Første gang
@@ -127,7 +127,7 @@ Har du Kontor fra før: **Force update** henter det nye imaget. Hent malen på n
   blir WOPI-verter og får vise redigeringen (`frame-ancestors`), i tillegg til `DRIVE_INTERN` og `DRIVE_ADRESSE`.
   Kontor sjekker hvert 5. minutt; er adressene endret, starter motoren på nytt når ingen dokumenter er åpne.
 - **Drive finner Kontor:** Drive spør Skjold Cloud om Kontor på samme konto (`naboer?kind=skjold-kontor`), ellers
-  standardadressen `https://kontor.<resten>` fra `https://drive.<resten>` (samme navn: `kontor.skjold-lab.com`).
+  standardadressen `https://kontor.<resten>` fra `https://drive.<resten>` (samme navn: `kontor.example.org`).
   Drive prøver så `http://skjold-kontor:9980` og Kontor sine interne adresser fra Skjold Cloud; svarer en, hentes
   `/hosting/discovery` der, og motoren henter filene på Drive sin interne adresse (`http://skjold-drive:8484`, eller
   Drive sin egen IP på nettet når containeren heter noe annet). Ingenting går ut på nettet og inn igjen.
@@ -166,6 +166,7 @@ Docker-nett (`skjold`).
 | Variabel | Standard | |
 |---|---|---|
 | `SKJOLD_CLOUD_KEY` | | Koblingsnøkkelen fra Skjold Cloud. Gir Skjold-adressen og Drive-adressene på kontoen av seg selv |
+| `SKJOLD_CLOUD_URL` | | Adressen til Skjold Cloud, f.eks. `https://hjem.example.org`. Må settes sammen med `SKJOLD_CLOUD_KEY`; ingen adresse er innebygd. Uten den kjører Kontor uten Skjold Cloud |
 | `KONTOR_DATA` | `/data` | Koblingen til Skjold Cloud. Legg et volum her |
 | `KONTOR_SKY_VENT` | `45` | Sekunder motoren venter på Skjold Cloud ved første kobling |
 | `SKJOLD_CLOUD_REMOTE` | | `av`: koble til uten Skjold-adresse (ingen tunnel) |
@@ -192,7 +193,7 @@ Docker-nett (`skjold`).
 **Standardadressen** (som for Skriv og Notat): har Drive Skjold-adressen `https://drive.<resten>`, prøver Drive
 `https://kontor.<resten>` når ingen adresse er satt. Svarer den ikke, er Kontor skjult. I Kontor-containeren er
 `DRIVE_ADRESSE` tilsvarende `https://drive.<resten>` når `KONTOR_ADRESSE` er `https://kontor.<resten>`, og den
-adressen godtas også som WOPI-vert i tillegg til `DRIVE_INTERN`. Med `kontor.skjold-lab.com` som Skjold-adresse trenger
+adressen godtas også som WOPI-vert i tillegg til `DRIVE_INTERN`. Med `kontor.example.org` som Skjold-adresse trenger
 du altså ikke fylle inn noe annet enn `KONTOR_ADRESSE`.
 
 Uten adresse er Kontor skjult i Drive (ingen menyvalg). Rekkefølgen for adressen: `KONTOR_URL`, innstillingen i Drive,
@@ -281,6 +282,7 @@ WOPI-delen og testene: `drive/server/src/kontor/` og `drive/server/test/kontor.t
 - Collabora Online og LibreOffice: [MPL-2.0](https://www.mozilla.org/MPL/2.0/). Kildekoden:
   [github.com/CollaboraOnline/online](https://github.com/CollaboraOnline/online) og
   [libreoffice.org](https://www.libreoffice.org/about-us/source-code/).
+- Ikonene i nettutgaven: [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons), MIT (lisensteksten står i `tema/ikoner.js`).
 - Fontene i temaet: Sora og IBM Plex Mono, [SIL Open Font License 1.1](https://openfontlicense.org).
 - Fontene som legges inn i motoren (fra Google Fonts sitt repo): SIL Open Font License 1.1. Lisensfilene ligger i
   imaget i `/opt/collaboraoffice/share/fonts/truetype/skjold/lisenser/`.

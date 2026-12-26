@@ -1,0 +1,165 @@
+# Skjold Kontor 26. desember 2026
+
+Arbeidet bygger på `364530b` fra `claude/skjold-office-mobilstart-verify-nno1j4`. Jeg sammenlignet Kontor med `main` på `c5f6bd4` før endringene. Appversjonen er fortsatt 0.1.7.
+
+## Skriveflaten
+
+- Utforming og Overgang i Presentasjon, Tabellutforming i Dokument og Presentasjon og Diagram har fått en enkel verktøylinje. Maler, farger, tabellstiler og overgangsvalg kan foldes ut under linjen. Motoren beholder galleriene og innstillingene. «Vis alle verktøyene» er fortsatt tilgjengelig.
+- Mindre grupper i Sett inn lar vanlige valg bli stående når vinduet blir smalere. Menyer kan åpne oppover, og Escape flytter fokus tilbake til knappen. Skriftlisten unngår å vise nylig brukte skrifter to ganger.
+- Formatpanelet har tydeligere seksjoner og tallfelt. En gullramme og et markert nummer viser det aktive lysbildet. Celleadresse og formel har ulike bakgrunner. Sora, IBM Plex Mono og Skjolds farger binder flatene sammen.
+- I appene ligger Sett inn fast i presentasjonskapselen. Miniatyrer viser hele lysbildet. Arkfanene følger valgt tema, og formelfeltet viser når du skriver. Verktøy kan rulle eller brytes over flere rader for å gi plass til trykkflater på minst 44 punkt. Valgt skrift står først blant skriftprøvene.
+- Nye strektegninger omfatter blant annet arkfaner, maler, temafarger, overgang, varighet og diagramakser. Ingen grafikk er hentet fra andre kontorprogrammer.
+
+## Filer
+
+Alle stier er relative til `mobil-start/kontor/`.
+
+- `app/src/redigering/ArkPresentasjon.tsx`
+- `app/src/redigering/Bunnkapsel.tsx`
+- `app/src/redigering/FilArk.tsx`
+- `app/src/redigering/Formatlinje.tsx`
+- `app/src/redigering/Formellinje.tsx`
+- `app/src/redigering/Innholdsfelt.tsx`
+- `app/src/redigering/Lagring.tsx`
+- `app/src/redigering/Lysbildestripe.tsx`
+- `app/src/redigering/Meny.tsx`
+- `app/src/redigering/Toppfelt.tsx`
+- `app/src/redigering/arkdeler.tsx`
+- `app/src/redigering/glass.tsx`
+- `app/src/redigering/ikoner.tsx`
+- `tema/ikoner.js`
+- `tema/linje.js`
+- `tema/skjold.css`
+- `docs/DESIGN-ENDRINGER.md`
+
+## Kontrakter
+
+Ingen kontrakt er endret. Diagramlinjen bruker eksisterende knapper i motoren via deres stabile modellnavn. Hvis en knapp mangler, kan linjen vise motorens diagramverktøy. Ved motoroppgradering bør gruppenavnene og modellnavnene kontrolleres på nytt.
+
+UNO-kommandoer, meldinger, klientidentifikasjon, app- og skrivebordsklasser, bro, innlogging, paring, Drive, WOPI, SDK, Skjold Cloud, Skjold-OS, motor, oppstart og sikkerhetsfilter er uendret.
+
+## Kontroll
+
+- `npm ci`, `npx tsc --noEmit` og `npx vitest run` besto. Alle 205 tester i 13 testfiler ble kjørt.
+- `node --check` besto for `linje.js`, `branding.js` og `ikoner.js`. `git diff --check` besto.
+- Kildekontroll av alle 39 forekomster av `Pressable` i redigeringsmappen viste at alle har `accessibilityLabel`.
+- Expo eksporterte appkode og ressurser for både iOS og Android. Dette er en lokal pakking av JavaScript med Hermes.
+- `docker build -t skjold-kontor:prove .` besto i en ren kopi av Kontor fra Git med vanlige leserettigheter. Første utsjekk ga bare eieren lesetilgang. Jeg ryddet også byggemellomlageret etter at et nytt forsøk gikk tomt for plass. De tre endrede temafilene i byggemappen er sammenlignet byte for byte med grenen.
+- Jeg brukte Chromium på Linux, en lokal kopi av Drive med tomt lager og en testkonto. Jeg opprettet en fil i hvert format, redigerte med knapper, lagret, lukket og åpnet hver fil på nytt. Jeg kontrollerte også XML-innholdet i filene som Drive lagret.
+
+| Fil | Kontroll |
+| --- | --- |
+| .docx | «Prøve» med fet skrift |
+| .xlsx | Tallet 12345 i A1 med fet skrift |
+| .pptx | Duplisering ga to lysbilder |
+
+I nettleseren prøvde jeg blant annet maler, temafarger, overgangsvalg, tabellstiler, diagramtype, skriftsøk, Escape, «Mer» og byttet mellom enkel linje og alle verktøy. Jeg undersøkte lyst tema og satte mørkt tema på dokumentelementet for å kontrollere stilene. Jeg prøvde også en vindusbredde på 740 piksler.
+
+## Avvik og avgrensninger
+
+Den innebygde helsesjekken med BusyBox fikk HTTP 403 i skymiljøet med mellomtjener. Samme lokale oppslag direkte fra containeren med `wget -Y off` lyktes, og vertsmaskinen fikk HTTP 200. Motoren brukte sin egen reserve for filkopiering da montering ikke var tilgjengelig. Ingen oppstartsvalg eller sikkerhetsinnstillinger ble endret i prosjektet.
+
+Jeg har ikke prøvd appene på telefon, nettbrett eller simulator, målt trykkflatene på enhet eller brukt VoiceOver og TalkBack. De egne Mac- og Windows-programmene, andre nettlesere, systemstyrt temabytte og samredigering er ikke testet. Jeg har ikke prøvd alle overganger, diagramtyper, skrifter eller kombinasjoner av valg. Motoren leverer fortsatt egne forhåndsvisninger og temanavn i galleriene.
+
+## 26. desember 2026 – klassisk bånd og mobilverktøy
+
+Denne runden bygger videre på `2666a4a`. Målet var å gjøre vanlige handlinger lettere å finne for dem som kjenner Word, Excel og PowerPoint. Mobbin ga ingen direkte treff på de tre redigeringsflatene. Microsofts veiledninger om [Word](https://support.microsoft.com/en-us/word/using-the-simplified-ribbon-in-word-for-the-web), [Excel](https://support.microsoft.com/en-us/excel/show-the-ribbon) og [PowerPoint](https://support.microsoft.com/en-us/powerpoint/use-the-simplified-ribbon-in-powerpoint-for-the-web) var grunnlaget for valget mellom to båndvisninger. Farger, strekikoner og skrifter er Skjolds egne designvalg.
+
+### Alle endrede filer i denne runden
+
+- `tema/linje.js` gir Hjem og Sett inn et klassisk bånd fra 960 piksler. Brukeren kan velge én rad og beholde valget lokalt. Smalere vinduer bruker én rad automatisk. Dokument viser tre avsnittsstiler, Regneark skiller mellom tall, celler og redigering, og Presentasjon samler lysbilder og tegning. De nye knappene for båndvalg har egne ikoner og tilgjengelige navn.
+- `tema/skjold.css` gir gruppene navn under verktøyene og skiller store handlinger fra tettere rader. Hele grupper flyttes til Mer ved behov. De øvrige fanene beholder den kompakte utformingen.
+- `app/src/redigering/Toppfelt.tsx` viser filnavnet over verktøyene på smale skjermer i Dokument og Presentasjon. Regneark beholder Fil på navnet. Det felles toppfeltet er økt fra 60 til 74 punkter.
+- `app/src/redigering/Bunnkapsel.tsx` gir arkfanene og verktøyene en flatere bakgrunn og tydeligere avgrensning. Sett inn står fast mens de andre verktøyene ruller i Presentasjon.
+- `docs/DESIGN-ENDRINGER.md` beskriver arbeidet og kontrollene.
+
+Ingen av kontraktene i overleveringen er endret. Nye snarveier bruker eksisterende kommandoer. Ingen endringer i motor, meldinger, integrasjoner eller versjoner.
+
+### Kontroll av denne runden
+
+- `npm ci`, `npx tsc --noEmit` og `npx vitest run` bestod etter retting av en syntaksfeil i toppfeltet. 205 av 205 tester i 13 filer bestod. Ingen tester ble fjernet eller hoppet over.
+- `node --check` bestod for linje.js, branding.js og ikoner.js. `docker build -t skjold-kontor:prove .` bestod i en ren kopi av Kontor med de oppdaterte temafilene.
+- Chromium med lokal Drive og utviklingsfilene viste begge båndvalg i alle tre programmer. Ved 740, 960 og 1440 piksler fikk Hjem plass uten vannrett klipping. Valg av Overskrift 1 oppdaterte aktiv stil.
+- React Native Web viste først 42 × 42 for Tilbake i Regneark. Etter retting hadde alle synlige knapper i hovedvisningene navn og minst 44 × 44 ved bredder på 320 og 412 i lyst tema. Målingen omfattet ikke alle undermenyer.
+- I det nye Docker-bygget åpnet, endret, lagret og gjenåpnet jeg tre filer gjennom lokal Drive. Jeg sjekket også filinnholdet direkte. Dokumentet inneholdt «Prøve» i fet skrift, regnearket hadde 12345 i fet skrift i A1, og presentasjonen hadde to lysbilder etter duplisering.
+- Jeg kontrollerte skjermbilder av alle tre programmer i begge temaer i Chromium og i mobilforhåndsvisningen. Appkomponentene ble vist med en nettleserramme og eksempeldata. Ingen testing på fysisk enhet, i simulator, med skjermleser eller i Mac- og Windows-appene. Andre nettlesere og alle kombinasjoner av verktøy er ikke kontrollert.
+- Den innebygde helsesjekken fikk fortsatt HTTP 403 via mellomtjeneren. Direkte oppslag i containeren lyktes, og vertsmaskinen fikk HTTP 200.
+
+## 26. desember 2026 – nettversjonen av Dokument, Regneark og Presentasjon
+
+I denne runden etter `4f9fcc4` ba brukeren om å gå nærmere Microsofts nettversjoner, også i farger, ikoner og skrift. Disse designvalgene gjelder nettleseren med verktøybånd. Appene beholder sitt eget uttrykk. Dokumentinnholdet får ingen nye standardstiler.
+
+### Endrede filer og begrunnelse
+
+- `tema/branding.js` viser programnavnet ved siden av programikonet og setter programtypen for nettstilen. Søke- og kommentarknappene har tekst på brede skjermer. Søk åpner fortsatt dokumentets søk. Bryteren for automatisk lagring har et navn også når teksten skjules.
+- `tema/ikoner.js` inneholder 158 ikoner fra Microsoft Fluent UI System Icons, pakken `@fluentui/svg-icons` versjon 1.1.348, varianten 20 Regular. MIT-lisensen og opphavsrettsmerknaden ligger i filen. Ikonene følger grensesnittets farger og krever ingen nettverkskall. Der ikonene ikke dekker en handling, beholdes eksisterende ikoner.
+- `tema/linje.js` utvider klassisk og forenklet bånd til resten av fanene som har en egen Skjold-linje. Gruppene har synlige navn og navn for skjermleser. Fil beholder motorens knapper for å unngå å endre lagring og eksport.
+- `tema/skjold.css` gir Dokument blått, Regneark grønt og Presentasjon oransjerødt som programfarge. Menyer, faner, Fil, dialoger, status, lysbildeliste, formellinje og sidepaneler deler flater og typografi. Grensesnittet foretrekker Segoe UI Variable Text og Segoe UI lokalt. Der de mangler, bruker det Helvetica Neue, Arial eller systemets sans-serif. Vanlige etiketter bruker vekt 400 og markerte faner 600. Toppfeltet holder navn og status på én rad og skjuler vanlig lagringsstatus på enkelte bredder.
+- `docs/DESIGN-ENDRINGER.md` dokumenterer endringene, avgrensningene og kontrollene.
+
+Ingen endringer i kontraktene. Ingen av de endrede kodelinjene berører meldingsnavn, appidentifikatoren, de to reserverte klassene eller UNO-kommandoer. Verken versjoner, motor, Drive eller appkode er endret.
+
+### Avgrensning
+
+Utformingen er en tilpasning av Skjolds eksisterende verktøy. Det er ikke implementert full funksjons- eller pikselparitet med Microsoft 365. Egne produktnavn står igjen. Skriftene følger det som er installert på maskinen. Microsofts proprietære skrifter og logoer er ikke pakket inn. Menyer som vises utenfor redigeringsrammen, blant annet deling i Drive, må eventuelt endres i Drive. Manglende funksjoner og egne dialoger som motoren tegner utenfor temaets rekkevidde, krever separat arbeid i motoren. Ingen av disse endringene er gjort.
+
+### Kontroll
+
+- `npm ci`, `npx tsc --noEmit` og `npx vitest run` bestod. Alle 205 tester i 13 filer ble kjørt. Ingen tester ble fjernet eller hoppet over.
+- `node --check` bestod for linje.js, branding.js og ikoner.js. `git diff --check` bestod.
+- Jeg prøvde toppfeltet i Chromium ved 740, 960, 1150, 1260 og 1440 piksler. Etter retting av linjebryting i Regneark kontrollerte jeg lagringsstatusen på nytt ved disse breddene.
+- Første runde fant to feil. Mørkt Regneark avviste en beregnet farge i tegneflaten. Oppsett i Presentasjon leverte et rutenett direkte og kunne etterlate en meny som ikke lot seg lukke. Jeg erstattet beregnede farger med faste verdier, leste begge variantene av oppsettlisten og kontrollerte at opprydding bare kaller funksjoner. Jeg kjørte bygget og kontrollene på nytt.
+- `docker build -t skjold-kontor:prove .` bestod fra en kopi av den versjonerte Kontor-mappen. Den innebygde helsesjekken fikk HTTP 403 via mellomtjeneren. Direkte oppslag inne i containeren lyktes, og vertsmaskinen fikk HTTP 200.
+- I det siste bygget åpnet, endret, lagret og gjenåpnet jeg .docx, .xlsx og .pptx gjennom lokal Drive. Innholdskontroll av filene bekreftet fet «Prøve», fet 12345 i A1 og to lysbilder etter duplisering.
+- I Chromium ved 1440 × 900 kontrollerte jeg de synlige standardfanene, inkludert Fil, i begge temaer. Automatisert åpning og lukking med Escape av synlige, aktive menyknapper i Skjold-båndet bestod i 74 tilfeller per tema. De 102 skjermbildene i galleriet ble lest inn og forstørrelsesvisningen ble kontrollert.
+- Jeg har ikke verifisert alle underkommandoer, kontekstfaner, språkvarianter fra motoren eller dialoger, eller sammenlignet piksel for piksel med innloggede Microsoft 365-kontoer. Andre nettlesere, installert Segoe UI på Windows, skjermlesere, telefon, nettbrett, Mac- og Windows-appene og samredigering er ikke testet i denne runden.
+
+## 2026-12-26 – Redigering på iOS
+
+Jeg brukte Pages, Numbers og Keynote som referanse for grupperte knapper og paneler nederst, og Word, Excel og PowerPoint for rask tilgang til vanlige handlinger. Filnavnet har egen rad for å gi knappene nok plass. Dokument, Regneark og Presentasjon bruker henholdsvis blått, grønt og gull i lyst og mørkt tema. Skjolds ikoner, Sora og IBM Plex Mono er beholdt.
+
+### Filer
+
+Alle kodefilene ligger i `mobil-start/kontor/app/src/redigering/`.
+
+- `ios.ts` velger programfarge etter tema og gir panelene tilgang til dokumenttypen.
+- `Toppfelt.tsx` grupperer Ferdig eller Tilbake, redigeringsverktøy og deling på smale iOS-skjermer. Regneark får Angre, Format og Sett inn øverst. Søk ligger fortsatt nederst. Den delte topphøyden er 98 punkter på iOS, også i bred visning.
+- `Ark.tsx` gir Dokument egne faner for Tekst og Avsnitt. Tilbake og Lukk har større ramme for å gi minst 44 punkter innenfor kanten.
+- `arkdeler.tsx` legger til lokalt skriftsøk med nulltreff og tømming, og bruker programfargen i Sett inn og aktive faner.
+- `Bunnkapsel.tsx` bruker den eksisterende glasskomponenten med ugjennomsiktig reserve og markerer valgt ark og Sett inn.
+- `Formellinje.tsx` viser celleadressen også før skriving når motoren har sendt den.
+- `Lysbildestripe.tsx` fremhever nummer og ramme på valgt lysbilde i telefonvisningen.
+- `mobil-start/kontor/docs/DESIGN-ENDRINGER.md` dokumenterer denne runden.
+
+Ingen kontrakter er endret. Handlinger og kommandoer er gjenbrukt. Nett, motor, oppsett, innlogging, Hjem og versjoner er urørt.
+
+### Kontroller og begrensninger
+
+- `npm ci`, `npx tsc --noEmit`, `npx vitest run` og `node --check` for linje.js, branding.js og ikoner.js besto. Alle 205 tester i 13 filer ble kjørt.
+- Docker-bygget besto fra en lokal kopi av Kontor. Den kjørende containeren brukte samme bilde. Helsekontrollen fikk HTTP 403 via mellomtjeneren. Direkte forespørsel ga HTTP 200, og kontrollen innenfra uten mellomtjener lyktes. Ingen driftsfiler er endret.
+- Jeg åpnet, redigerte med knapper, lagret og åpnet DOCX, XLSX og PPTX på nytt via lokal Drive på nett. Filkontroll bekreftet fet «Prøve», fet 12345 i A1 og to lysbilder etter duplisering.
+- I en separat React Native Web-kopi med iOS-utforming aktivert prøvde jeg skriftsøk med treff, null treff og tømming ved 320 og 412 punkter. Ved 320 punkter målte jeg knapper og faner på skriveflatene og i Format, Sett inn og Skrift. Lukk og Tilbake målte først 42 punkter. Etter retting hadde de målte kontrollene navn og minst 44 × 44 punkter.
+- Forhåndsvisningene i begge temaer bruker testdata og enkelte direkteåpnede menyer. Jeg har ikke testet på fysisk iPhone, iPad eller iOS-simulator, med VoiceOver, systemtastatur, innebygd glass, samredigering eller alle menyvalg. Native lagring og Android er ikke prøvd i denne runden.
+- Alle 190 bilder i det lokale galleriet ble lest inn. Forstørrelse, navigasjon ved 380 pikslers bredde og ZIP-arkivet ble kontrollert.
+
+## 26. desember 2026 – ferdigstilling, versjon 0.1.8
+
+Grenen `chatgpt/kontor-design` (`32b604e`) er slått sammen med `main` (`7002511`) uten konflikter. Hele endringen er gjennomgått. Meldinger, bro, WOPI, innlogging, paring og sikkerhetsfilter er uendret. Rettingene under kom etter gjennomgangen.
+
+### Rettet og lagt til
+
+- `Dockerfile`: helsekontrollen spør motoren direkte (`wget -Y off`). Før gikk oppslaget via mellomtjeneren når `http_proxy` var satt, og det ga 403 eller 405. Kontrollen er ikke svekket.
+- CSV og TXT på nett: lasteskjermen skjulte spørsmålet om tekstimport, og filen åpnet uten tittellinje og bånd. Nå vises spørsmålet med en gang, og du velger om du vil fortsette i samme format eller lagre som ODF.
+- Presentasjon på nett: Overgang har fått knappen Animasjoner.
+- Regneark på nett: cellemarkøren er grønn. Motoren leste gullfargen før programmet var kjent.
+- «Lagret»-hintet på nett står ved lagreknappen. Før dekket det navnet på programmet. Knappenavn i båndet står på én linje, så pilen under ikke dekker teksten.
+- Tittelraden på nett: navnet står på linje med knappene, og kuttes ikke mens filen lagres.
+- `Toppfelt.tsx`: på iPad, brede vinduer og iPhone på tvers står navnet og verktøyene på én rad på 60 punkter. iOS-høyden på 98 ga tom plass der.
+- «Meg» har fått lukkeknapp, grupperte rader og riktig enhetsnavn. Rader som krever server, skjules i demoen.
+
+### Kontroll
+
+- Typekontroll og 205 av 205 tester besto. `node --check`, `git diff --check` og bygging av Docker-bildet besto.
+- Mot ekte motor i Chromium på Linux ble docx, xlsx, pptx, odt, ods, odp, rtf, doc, xls, ppt og csv redigert, lagret og åpnet på nytt. PDF-eksport ble kontrollert for alle unntatt ods og csv. Samredigering med to brukere, smalt vindu og oppsettet til Mac-programmet (i nettleser) er også prøvd.
+- Alle faner i de tre programmene er åpnet. Lyst og mørkt tema er sett på bilder.
+- Appskjermene er sett i en forhåndsvisning i nettleser med demodata. Det er ikke en test på iPhone, iPad eller Android.

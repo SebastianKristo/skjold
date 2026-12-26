@@ -37,20 +37,16 @@ export function FormatRegneark({ tilstander, evne, onHandling, onSkrift, onFlere
           <Overskrift>Tekstfarge</Overskrift>
           <Kort><Fargerad farger={TEKSTFARGER} etikett="Tekstfarge" onVelg={(f) => onHandling(tekstfargeHandling('regneark', f))} /></Kort>
           <Overskrift>Justering</Overskrift>
-          <Kort>
-            <Knapperad knapper={CELLE_JUSTERING.map((j) => ({ ...j, aktiv: true as const }))} tilstander={tilstander} onHandling={onHandling} />
-            <Linje />
-            <Knapperad knapper={CELLE_LODDRETT.map((j) => ({ ...j, aktiv: true as const }))} tilstander={tilstander} onHandling={onHandling} />
-          </Kort>
+          <Knapperad knapper={CELLE_JUSTERING.map((j) => ({ ...j, aktiv: true as const }))} tilstander={tilstander} onHandling={onHandling} />
+          <Knapperad knapper={CELLE_LODDRETT.map((j) => ({ ...j, aktiv: true as const }))} tilstander={tilstander} onHandling={onHandling} />
         </>
       ) : fane === 'celle' ? (
         <>
           <Overskrift>Fyllfarge</Overskrift>
           <Kort><Fargerad farger={FYLL} etikett="Fyllfarge" onVelg={(f) => onHandling({ type: 'uno', kommando: '.uno:BackgroundColor', args: fyllArgs(f) })} /></Kort>
           <Overskrift>Kantlinjer</Overskrift>
+          <Knapperad knapper={KANTER.map((k) => ({ ikon: k.ikon, etikett: k.tittel, handling: kantHandling(k.kanter) }))} tilstander={tilstander} onHandling={onHandling} />
           <Kort>
-            <Knapperad knapper={KANTER.map((k) => ({ ikon: k.ikon, etikett: k.tittel, handling: kantHandling(k.kanter) }))} tilstander={tilstander} onHandling={onHandling} />
-            <Linje />
             <Rad v={{ id: 'flere-kanter', tittel: 'Flere kantlinjer …', ikon: 'kant-alle' }} onPress={() => onHandling(CELLE_DIALOG)} />
           </Kort>
           <ValgKort meny={[CELLE_VALG]} evne={evne} tilstander={tilstander} onHandling={onHandling} />

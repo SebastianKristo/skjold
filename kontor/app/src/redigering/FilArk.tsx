@@ -119,7 +119,7 @@ export function FilArk({ åpen, slag, navn, valg, onLukk }: { åpen: boolean; sl
             <View style={{ flex: 1, gap: 4 }}>
               <TextInput value={nytt} onChangeText={setNytt} autoFocus selectTextOnFocus returnKeyType="done" onSubmitEditing={() => void lagreNavn()}
                 keyboardAppearance={currentScheme()} accessibilityLabel="Nytt navn" placeholder="Navn" placeholderTextColor={colors.faint}
-                style={{ height: 40, borderRadius: 12, paddingHorizontal: 12, backgroundColor: mørk ? '#2c2c30' : '#efeee9', fontFamily: fonts.semibold, fontSize: 16, color: colors.text }} />
+                style={{ height: 44, borderRadius: 12, paddingHorizontal: 12, backgroundColor: mørk ? '#2c2c30' : '#efeee9', fontFamily: fonts.semibold, fontSize: 16, color: colors.text }} />
               {feil ? <T size={12.5} color={colors.danger}>{feil}</T> : <T size={12.5} mono color={colors.dim}>{ext ? `.${ext}` : ''}</T>}
             </View>
           ) : (
@@ -130,11 +130,11 @@ export function FilArk({ åpen, slag, navn, valg, onLukk }: { åpen: boolean; sl
           )}
           {redigerer ? (
             <View style={{ flexDirection: 'row', gap: 2 }}>
-              <FlatKnapp ikon="lukk" etikett="Avbryt" onPress={() => setRedigerer(false)} size={38} />
-              <FlatKnapp ikon="ferdig" etikett="Lagre navnet" onPress={() => void lagreNavn()} size={38} farge={colors.accent} strek={2.3} />
+              <FlatKnapp ikon="lukk" etikett="Avbryt" onPress={() => setRedigerer(false)} size={44} />
+              <FlatKnapp ikon="ferdig" etikett="Lagre navnet" onPress={() => void lagreNavn()} size={44} farge={colors.accent} strek={2.3} />
             </View>
           ) : valg.drive ? (
-            <FlatKnapp ikon="blyant" etikett="Gi nytt navn" onPress={startNavn} size={40} />
+            <FlatKnapp ikon="blyant" etikett="Gi nytt navn" onPress={startNavn} size={44} />
           ) : null}
         </View>
 
@@ -172,11 +172,11 @@ export function FilArk({ åpen, slag, navn, valg, onLukk }: { åpen: boolean; sl
     <Modal visible={åpen} animationType="slide" presentationStyle={Platform.OS === 'ios' ? 'pageSheet' : 'fullScreen'} onRequestClose={lukk}>
       <View style={{ flex: 1, backgroundColor: bakgrunn }}>
         <View style={{ height: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, marginTop: Platform.OS === 'ios' ? 6 : inn.top }}>
-          <View style={{ width: 40 }}>
-            {side !== 'hoved' ? <RundGlass ikon="tilbake" etikett="Tilbake" onPress={() => setSide('hoved')} size={40} /> : null}
+          <View style={{ width: 44 }}>
+            {side !== 'hoved' ? <RundGlass ikon="tilbake" etikett="Tilbake" onPress={() => setSide('hoved')} size={44} /> : null}
           </View>
           <T size={17} weight="semibold" style={{ flex: 1, textAlign: 'center' }} accessibilityRole="header">{sideTittel}</T>
-          <RundGlass ikon="lukk" etikett="Lukk" onPress={lukk} size={40} strek={2.2} />
+          <RundGlass ikon="lukk" etikett="Lukk" onPress={lukk} size={44} strek={2.2} />
         </View>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: inn.bottom + 24 }}>
           <Glid key={side} retning={retning} style={{ gap: 14 }}>{innhold}</Glid>

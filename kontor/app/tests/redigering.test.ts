@@ -6,7 +6,7 @@ import {
   type Meny, type MenyId, type Valg,
   CELLE_LODDRETT, CELLE_VALG, FORM_VALG, FORMFARGER, formFyllHandling, FUNKSJONER, funksjonHandling, gåTilHandling, innholdHandling, kantArgs,
   kantHandling, KANTER, linjefargeHandling, LYSBILDE_VALG, nyttLysbildeHandling, OPPSETT, oppsettHandling, SORTERING, TALL_EKSTRA,
-  tekstfargeHandling,
+  tekstfargeHandling, innsettGrupper, MARKERING, markeringHandling, SKRIFTER, tabellHandling,
   bunnForklaring, bunnKnapper, delTekst, filHandlinger, kopiNavn, lysbildeKnapper, nyttFilnavn, telefonOppsett, toppKnapperTelefon,
 } from '../src/logikk/redigering';
 import { broSkript, filnavnFor, meldingFor, oppdater, sendSkript, START, tolkMelding, VIDERE } from '../src/logikk/bro';
@@ -595,5 +595,37 @@ describe('iPhone: toppfeltet, kapselen nederst og Fil-arket', () => {
 
   it('broen versjon 3 kan skjule motorens formellinje og arkfaner', () => {
     expect(JSON.parse(meldingFor({ type: 'bro', handling: 'linjer' }, 1)!)).toEqual({ MessageId: 'Skjold_App', SendTime: 1, Values: { handling: 'linjer' } });
+  });
+});
+
+describe('arkene i skriveflaten', () => {
+  it('Sett inn: hvert valg i menyen har en flis, og ingen står to ganger', () => {
+    for (const s of ALLE) {
+      const fliser = innsettGrupper(s, MED_BRO).flatMap((g) => g.valg.map((v) => v.id));
+      expect([...fliser].sort()).toEqual([...ids(menyFor('innsett', s))].sort());
+      expect(new Set(fliser).size).toBe(fliser.length);
+    }
+  });
+
+  it('Sett inn uten broen: valg motoren ikke kan gjøre er borte, og ingen grupper er tomme', () => {
+    for (const s of ALLE) {
+      const g = innsettGrupper(s, UTEN_BRO);
+      expect(g.flatMap((x) => x.valg.map((v) => v.id))).not.toContain('bilde');
+      expect(g.every((x) => x.valg.length > 0)).toBe(true);
+    }
+  });
+
+  it('tabellvelgeren og markeringen sender motorens egne kommandoer', () => {
+    expect(tabellHandling(4, 5)).toEqual({ type: 'uno', kommando: '.uno:InsertTable?Columns=4&Rows=5' });
+    expect(markeringHandling('#FBEFC9')).toEqual({ type: 'uno', kommando: '.uno:CharBackColor', args: { 'CharBackColor.Color': { type: 'long', value: 0xfbefc9 } } });
+    expect(markeringHandling(null)).toMatchObject({ args: { 'CharBackColor.Color': { value: -1 } } });
+    expect(MARKERING[0]!.farge).toBeNull();
+    expect(alleKommandoer('dokument')).toContain('.uno:CharBackColor');
+    expect(alleKommandoer('regneark')).not.toContain('.uno:CharBackColor');
+  });
+
+  it('skriftene står én gang hver', () => {
+    expect(new Set(SKRIFTER).size).toBe(SKRIFTER.length);
+    expect(SKRIFTER).toEqual(expect.arrayContaining(['Carlito', 'Lora', 'IBM Plex Mono']));
   });
 });

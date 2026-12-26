@@ -135,7 +135,7 @@ function Sidestolpe({ onSkjul }: { onSkjul: () => void }) {
       <View style={{ flex: 1 }} />
       <View style={{ gap: 2 }}>
         {rad('apper', 'Skjold-apper', () => setArk('apper'), false, true)}
-        {rad('hjelp', 'Hjelp og tilbakemelding', () => setArk('hjelp'), false, true)}
+        {rad('hjelp', 'Hjelp', () => setArk('hjelp'), false, true)}
         {rad('innstillinger', 'Innstillinger', () => router.push('/meg'), false, true)}
       </View>
       <AppVelger åpen={ark === 'apper'} onLukk={() => setArk(null)} />

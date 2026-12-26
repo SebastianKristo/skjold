@@ -1,29 +1,86 @@
 import { useRef, type ComponentRef } from 'react';
-import { TextInput, useWindowDimensions, View } from 'react-native';
+import { ScrollView, TextInput, View } from 'react-native';
 import { Pressable } from '../components/Trykk';
-import { erAv, type ToppKnapp, type Tilstander } from '../logikk/redigering';
+import type { Slag } from '../logikk/filtyper';
+import { erIOS, programfarge } from './ios';
+import { toppKnapper, erAv, type ToppKnapp, type Tilstander } from '../logikk/redigering';
 import { colors, currentScheme, fonts } from '../theme';
-import { T } from '../ui';
+import { FilIkon, T } from '../ui';
 import { Glass, GlassGruppe, KapselKnapp, RundGlass } from './glass';
 import { RIkon } from './ikoner';
 
-export const TOPPFELT_HØYDE = 60;
-
 /**
- * Toppfeltet over dokumentet: til venstre en rund glassknapp med hake («Ferdig»). Mens du skriver lukker den
- * tastaturet (haken er gull); ellers lagrer og lukker den dokumentet. Til høyre én glasskapsel med knappene til
- * programmet (Dokument: Angre, Tekst, Sett inn, Søk, Del og «…»; Regneark: Angre, Format, Sett inn, Søk, Del og «…»;
- * Presentasjon: Angre, Format, Sett inn, Spill av, Del og «…»). På brede skjermer (iPad) står navnet i midten.
- * Når du søker, blir feltet et søkefelt i glass med forrige/neste og en rund X.
- * Glasset ligger i én GlassGruppe (GlassContainer på iOS 26), og feltet har ingen tett bakgrunn bak seg. «Ferdig» er
- * hovedhandlingen og har glass tonet i gull.
+ * Høyden på toppfeltet. `enRad`: navnet og verktøyene står på samme rad (iPad, brede vinduer og iPhone på tvers), så
+ * feltet trenger ikke egen rad til navnet.
  */
-export function Toppfelt({ knapper, tilstander, skriver, navn, bred, onFerdig, onTilbake, onKnapp, åpen, søk }: {
+export const toppfeltHøyde = (enRad: boolean) => (enRad ? 60 : erIOS ? 98 : 74);
+/** Står navnet og verktøyene på samme rad? På iPhone på tvers er høyden knapp, så der skjer det før iPad-bredden. */
+export const toppfeltEnRad = (bredde: number, bred: boolean) => bred || (erIOS && bredde >= 600);
+
+// På telefonen har filen en fast plass over to grupper med verktøy. På iPad og på tvers står alt på én rad.
+// Rull bare midtgruppen når skjermen ikke har plass til alle knappene.
+function Telefonlinje({ slag, knapper, tilstander, skriver, navn, onFerdig, onTilbake, onKnapp, åpen, onFil, enRad }:
+  Omit<Parameters<typeof Toppfelt>[0], 'søk'> & { slag: Slag; onFil?: () => void }) {
+  const farge = programfarge(slag);
+  const ark = slag === 'regneark';
+  const tilbake = ark && !skriver;
+  const handlinger = knapper.filter(k => k.id === 'del' || k.id === 'mer');
+  const verktøy = knapper.filter(k => !handlinger.includes(k));
+  const knapp = (k: ToppKnapp) => {
+    const aktiv = åpen === k.id;
+    const av = k.avNår ? erAv(tilstander, k.avNår) : false;
+    const fremhev = aktiv || ['tekst', 'format', 'spill', 'sett-inn'].includes(k.id);
+    return (
+      <Pressable key={k.id} accessibilityLabel={k.etikett} accessibilityRole="button"
+        disabled={av} accessibilityState={{ disabled: av, selected: aktiv }} onPress={() => onKnapp(k)}
+        style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center',
+          opacity: av ? 0.35 : pressed ? 0.55 : 1 })}>
+        <View style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center',
+          borderRadius: 18, backgroundColor: aktiv ? farge + '22' : 'transparent' }}>
+          <RIkon navn={k.ikon} size={22} color={fremhev ? farge : colors.text} />
+        </View>
+      </Pressable>
+    );
+  };
+  const tittel = <>
+    <FilIkon slag={slag} size={20} />
+    <T size={16} weight="semibold" numberOfLines={1} style={{ flexShrink: 1 }}>{navn}</T>
+    {onFil && <RIkon navn="neste" size={15} color={farge} />}
+  </>;
+  const rad = { flexDirection: 'row', alignItems: 'center', justifyContent: enRad ? 'flex-start' : 'center', gap: 6 } as const;
+  const navnefelt = onFil ? (
+    <Pressable accessibilityRole="button" accessibilityLabel={navn + ', Fil'} onPress={onFil}
+      style={({ pressed }) => [rad, { minHeight: 44, opacity: pressed ? 0.6 : 1 }, enRad && { flex: 1, minWidth: 80, paddingHorizontal: 8 }]}>{tittel}</Pressable>
+  ) : <View accessibilityRole="header" style={[rad, { height: 44 }, enRad && { flex: 1, minWidth: 80, paddingHorizontal: 8 }]}>{tittel}</View>;
+  return (
+    <View style={{ height: toppfeltHøyde(enRad), backgroundColor: colors.bg, paddingHorizontal: enRad ? 16 : 10, justifyContent: enRad ? 'center' : 'flex-start' }}>
+      {enRad ? null : navnefelt}
+      <GlassGruppe spacing={6} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: enRad ? 10 : 6 }}>
+        <RundGlass ikon={tilbake ? 'tilbake' : 'ferdig'} etikett={tilbake ? 'Tilbake' : 'Ferdig'}
+          hint={skriver ? 'Lukker tastaturet' : 'Lagrer og lukker filen'} size={46} strek={2.2}
+          onPress={skriver ? onFerdig : onTilbake} farge={farge} />
+        {enRad ? navnefelt : null}
+        <Glass interaktiv rund={23} style={{ flexShrink: 1, height: 46, paddingHorizontal: 2 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always">
+            {verktøy.map(knapp)}
+          </ScrollView>
+        </Glass>
+        <Glass interaktiv rund={23} style={{ flexDirection: 'row', alignItems: 'center', height: 46, paddingHorizontal: 2 }}>
+          {handlinger.map(knapp)}
+        </Glass>
+      </GlassGruppe>
+    </View>
+  );
+}
+
+// Filnavnet har egen rad på telefon slik at alle verktøyene får full trykkflate.
+export function Toppfelt({ knapper, tilstander, skriver, navn, enRad, onFerdig, onTilbake, onKnapp, åpen, søk }: {
   knapper: ToppKnapp[];
   tilstander: Tilstander;
   skriver: boolean;
   navn: string;
-  bred: boolean;
+  /** Navnet og verktøyene på samme rad (iPad, brede vinduer og iPhone på tvers). */
+  enRad: boolean;
   onFerdig: () => void;
   onTilbake: () => void;
   onKnapp: (k: ToppKnapp) => void;
@@ -32,31 +89,39 @@ export function Toppfelt({ knapper, tilstander, skriver, navn, bred, onFerdig, o
   /** Søkefeltet, når det er åpent («Søk i regnearket» osv. i `plassholder`). */
   søk?: { tekst: string; plassholder?: string; onEndre: (t: string) => void; onSøk: (bakover: boolean) => void; onLukk: () => void } | null;
 }) {
-  if (søk) return <Søkefelt {...søk} />;
+  if (søk) return <Søkefelt {...søk} enRad={enRad} />;
+  if (erIOS) {
+    const slag = knapper.some(k => k.id === 'spill') ? 'presentasjon' : knapper.some(k => k.id === 'tekst') ? 'dokument' : 'regneark';
+    return <Telefonlinje {...{ slag, knapper, tilstander, skriver, navn, onFerdig, onTilbake, onKnapp, åpen, enRad }} />;
+  }
+  const bred = enRad;
   return (
-    <GlassGruppe spacing={8} style={{ height: TOPPFELT_HØYDE, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, gap: 10 }}>
-      {skriver ? (
-        <RundGlass ikon="ferdig" etikett="Ferdig" hint="Lukker tastaturet" onPress={onFerdig} size={46} hoved strek={2.4} />
-      ) : (
-        <RundGlass ikon="ferdig" etikett="Ferdig" hint="Lagrer og lukker dokumentet" onPress={onTilbake} size={46} hoved strek={2.2} />
-      )}
-      <View style={{ flex: 1, alignItems: 'center' }}>
-        {bred ? <T size={15} weight="semibold" numberOfLines={1} style={{ maxWidth: '90%' }} accessibilityRole="header">{navn}</T> : null}
+    <View style={{ height: toppfeltHøyde(enRad), backgroundColor: colors.card, borderBottomWidth: 1, borderColor: colors.lineStrong, justifyContent: 'center' }}>
+      {!bred && <T size={14} weight="semibold" accessibilityRole="header" numberOfLines={1} style={{ textAlign: 'center', paddingHorizontal: 16 }}>{navn}</T>}
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, height: 46 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Ferdig" accessibilityHint={skriver ? 'Lukker tastaturet' : 'Lagrer og lukker filen'}
+          onPress={skriver ? onFerdig : onTilbake}
+          style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+          <RIkon navn="ferdig" size={24} color={colors.accentDeep} strek={2.4} />
+        </Pressable>
+        {bred && <T size={16} weight="semibold" accessibilityRole="header" numberOfLines={1} style={{ flex: 1, marginHorizontal: 12 }}>{navn}</T>}
+        <View style={{ height: 22, width: 1, backgroundColor: colors.lineStrong }} />
+        <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false}
+          style={{ flexGrow: bred ? 0 : 1, flexShrink: 1 }} contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'space-around' }}>
+          {knapper.map((k) => (
+            <KapselKnapp key={k.id} ikon={k.ikon} etikett={k.etikett} onPress={() => onKnapp(k)}
+              av={k.avNår ? erAv(tilstander, k.avNår) : false} aktiv={åpen === k.id} />
+          ))}
+        </ScrollView>
       </View>
-      <Glass interaktiv rund={23} style={{ flexDirection: 'row', paddingHorizontal: 3, height: 46, alignItems: 'center' }}>
-        {knapper.map((k) => (
-          <KapselKnapp key={k.id} ikon={k.ikon} etikett={k.etikett} onPress={() => onKnapp(k)}
-            av={k.avNår ? erAv(tilstander, k.avNår) : false} aktiv={åpen === k.id} />
-        ))}
-      </Glass>
-    </GlassGruppe>
+    </View>
   );
 }
 
-function Søkefelt({ tekst, plassholder = 'Søk i dokumentet', onEndre, onSøk, onLukk }: { tekst: string; plassholder?: string; onEndre: (t: string) => void; onSøk: (bakover: boolean) => void; onLukk: () => void }) {
+function Søkefelt({ tekst, plassholder = 'Søk i dokumentet', onEndre, onSøk, onLukk, enRad }: { enRad: boolean; tekst: string; plassholder?: string; onEndre: (t: string) => void; onSøk: (bakover: boolean) => void; onLukk: () => void }) {
   const felt = useRef<ComponentRef<typeof TextInput>>(null);
   return (
-    <GlassGruppe spacing={6} style={{ height: TOPPFELT_HØYDE, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, gap: 8 }}>
+    <GlassGruppe spacing={6} style={{ height: toppfeltHøyde(enRad), flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, gap: 8 }}>
       <Glass interaktiv rund={23} style={{ flex: 1, height: 46, flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 6, gap: 8 }}>
         <RIkon navn="finn" size={19} color={colors.dim} />
         <TextInput ref={felt} value={tekst} onChangeText={onEndre} autoFocus placeholder={plassholder} placeholderTextColor={colors.faint}
@@ -65,28 +130,22 @@ function Søkefelt({ tekst, plassholder = 'Søk i dokumentet', onEndre, onSøk, 
           style={{ flex: 1, height: '100%', fontFamily: fonts.regular, fontSize: 16, color: colors.text }} />
         {tekst ? (
           <Pressable onPress={() => onEndre('')} accessibilityRole="button" accessibilityLabel="Tøm søket" hitSlop={8}
-            style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: colors.card3, alignItems: 'center', justifyContent: 'center' }}>
+            style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
             <RIkon navn="lukk" size={14} color={colors.dim} strek={2.2} />
           </Pressable>
         ) : null}
       </Glass>
       <Glass interaktiv rund={23} style={{ flexDirection: 'row', height: 46, alignItems: 'center', paddingHorizontal: 2 }}>
-        <KapselKnapp ikon="forrige" etikett="Forrige treff" onPress={() => onSøk(true)} av={!tekst} bredde={40} />
-        <KapselKnapp ikon="neste" etikett="Neste treff" onPress={() => onSøk(false)} av={!tekst} bredde={40} />
+        <KapselKnapp ikon="forrige" etikett="Forrige treff" onPress={() => onSøk(true)} av={!tekst} bredde={44} />
+        <KapselKnapp ikon="neste" etikett="Neste treff" onPress={() => onSøk(false)} av={!tekst} bredde={44} />
       </Glass>
       <RundGlass ikon="lukk" etikett="Lukk søket" onPress={onLukk} size={46} strek={2.2} />
     </GlassGruppe>
   );
 }
 
-/**
- * Toppfeltet på iPhone i Regneark og Presentasjon (som kontorpakkene på iOS 26, med Skjolds ikoner og ord).
- *  - Presentasjon: rund ✓ («Ferdig», 44 pt) til venstre og én glasskapsel med Angre, Format, Fremvis, Søk, Del og «…».
- *  - Regneark: rund ‹ (lagrer og lukker) og filnavnet med en liten ⌄ (Fil-arket) til venstre, og en kapsel med Del og «…».
- *    Mens du skriver, står ✓ der ‹ var (lukker tastaturet).
- * Glasset ligger i én GlassGruppe, som toppfeltet ellers.
- */
-export function ToppfeltTelefon({ slag, knapper, tilstander, skriver, navn, onFerdig, onTilbake, onKnapp, onFil, åpen }: {
+// Regneark har Fil-meny på navnet og egne verktøy nederst.
+export function ToppfeltTelefon({ slag, knapper, tilstander, skriver, navn, onFerdig, onTilbake, onKnapp, onFil, åpen, enRad }: {
   slag: 'regneark' | 'presentasjon';
   knapper: ToppKnapp[];
   tilstander: Tilstander;
@@ -96,41 +155,38 @@ export function ToppfeltTelefon({ slag, knapper, tilstander, skriver, navn, onFe
   onTilbake: () => void;
   onKnapp: (k: ToppKnapp) => void;
   onFil: () => void;
+  enRad: boolean;
   åpen?: string | null;
 }) {
-  // Presentasjon: kapselen er ca. 306 pt på en 402 pt bred iPhone (50 pt per knapp), litt smalere på mindre telefoner.
-  const { width } = useWindowDimensions();
-  const knappBredde = slag === 'presentasjon' ? Math.max(40, Math.min(50, Math.floor((width - 32 - 44 - 10 - 6) / Math.max(1, knapper.length)))) : 47;
-  const kapsel = (
-    <Glass interaktiv rund={22} style={{ flexDirection: 'row', paddingHorizontal: 3, height: 44, alignItems: 'center' }}>
+  if (erIOS) {
+    // Gjenbruk operasjonene fra det brede toppfeltet. Fil og Del beholder telefonens handlinger.
+    const verktøy = slag === 'regneark'
+      ? [...toppKnapper(slag).filter(k => k.id !== 'del' && k.id !== 'mer' && k.id !== 'finn'), ...knapper]
+      : knapper;
+    return <Telefonlinje {...{ slag, tilstander, skriver, navn, onFerdig, onTilbake, onKnapp, åpen, enRad }}
+      knapper={verktøy} onFil={slag === 'regneark' ? onFil : undefined} />;
+  }
+  if (slag === 'presentasjon') {
+    return <Toppfelt {...{ knapper, tilstander, skriver, navn, onFerdig, onTilbake, onKnapp, åpen, enRad }} />;
+  }
+  return (
+    <View style={{ height: toppfeltHøyde(false), flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, gap: 6,
+      backgroundColor: colors.card, borderBottomWidth: 1, borderColor: colors.lineStrong }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={skriver ? 'Ferdig' : 'Tilbake'}
+        accessibilityHint={skriver ? 'Lukker tastaturet' : 'Lagrer og lukker regnearket'}
+        onPress={skriver ? onFerdig : onTilbake}
+        style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+        <RIkon navn={skriver ? 'ferdig' : 'tilbake'} size={24} color={skriver ? colors.accentDeep : colors.text} strek={2.2} />
+      </Pressable>
+      <Pressable onPress={onFil} accessibilityRole="button" accessibilityLabel={`${navn}. Fil`} accessibilityHint="Åpner Fil-arket"
+        style={(s) => [{ flex: 1, minWidth: 44, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 }, s.pressed && { opacity: 0.7 }]}>
+        <T size={16} weight="semibold" numberOfLines={1} style={{ flexShrink: 1 }}>{navn}</T>
+        <RIkon navn="neste" size={16} color={colors.text} />
+      </Pressable>
       {knapper.map((k) => (
-        <KapselKnapp key={k.id} ikon={k.ikon} etikett={k.etikett} onPress={() => onKnapp(k)} bredde={knappBredde}
+        <KapselKnapp key={k.id} ikon={k.ikon} etikett={k.etikett} onPress={() => onKnapp(k)}
           av={k.avNår ? erAv(tilstander, k.avNår) : false} aktiv={åpen === k.id} />
       ))}
-    </Glass>
-  );
-  const venstre = skriver ? (
-    <RundGlass ikon="ferdig" etikett="Ferdig" hint="Lukker tastaturet" onPress={onFerdig} size={44} hoved strek={2.4} />
-  ) : slag === 'presentasjon' ? (
-    <RundGlass ikon="ferdig" etikett="Ferdig" hint="Lagrer og lukker presentasjonen" onPress={onTilbake} size={44} strek={2.2} />
-  ) : (
-    <RundGlass ikon="tilbake" etikett="Tilbake" hint="Lagrer og lukker regnearket" onPress={onTilbake} size={44} strek={2.2} />
-  );
-  return (
-    <GlassGruppe spacing={8} style={{ height: TOPPFELT_HØYDE, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 10 }}>
-      {venstre}
-      {slag === 'regneark' ? (
-        <Pressable onPress={onFil} accessibilityRole="button" accessibilityLabel={`${navn}. Fil`} accessibilityHint="Åpner Fil-arket"
-          style={(s) => [{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 }, s.pressed && { opacity: 0.7 }]}>
-          <T size={17} weight="semibold" numberOfLines={1} style={{ flexShrink: 1 }}>{navn}</T>
-          <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: currentScheme() === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.07)', alignItems: 'center', justifyContent: 'center' }}>
-            <RIkon navn="neste" size={15} color={colors.text} strek={2.3} />
-          </View>
-        </Pressable>
-      ) : (
-        <View style={{ flex: 1 }} />
-      )}
-      {kapsel}
-    </GlassGruppe>
+    </View>
   );
 }

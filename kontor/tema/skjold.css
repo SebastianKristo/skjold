@@ -11,7 +11,7 @@
  */
 
 @font-face { font-family: 'Sora'; font-weight: 400; font-display: swap; src: url('fonter/sora-latin-400-normal.woff2') format('woff2'); }
-@font-face { font-family: 'Sora'; font-weight: 400; font-display: swap; src: url('fonter/sora-latin-ext-400-normal.woff2') format('woff2'); unicode-range: U+0100-024F, U+1E00-1EFF; }
+@font-face { font-family: 'Sora'; font-weight: 400; font-display: swap; src: url('fonter/sora-latin-ext-400-normal.ttf') format('truetype'); unicode-range: U+0100-024F, U+1E00-1EFF; }
 @font-face { font-family: 'Sora'; font-weight: 600; font-display: swap; src: url('fonter/sora-latin-600-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Sora'; font-weight: 700; font-display: swap; src: url('fonter/sora-latin-700-normal.woff2') format('woff2'); }
 @font-face { font-family: 'IBM Plex Mono'; font-weight: 500; font-display: swap; src: url('fonter/ibm-plex-mono-latin-500-normal.woff2') format('woff2'); }
@@ -54,7 +54,7 @@ html:not([data-theme='dark']) body {
   --color-toolbar-border: #e2dfd5;
   --color-btn-primary-hover-bg: #f7ebcf;
   --color-scrollbar-thumb: #a19c8d;
-  --color-scrollbar-railway: #ebe9e2;
+  --color-scrollbar-railway: #e6e4de;
 }
 
 /* ---------- mørk ---------- */
@@ -90,7 +90,7 @@ html[data-theme='dark'] [data-theme='dark'] {
   --color-btn-border: #3a3a3d;
   --color-btn-primary-hover-bg: #2a2416;
   --color-scrollbar-thumb: #4a4a4e;
-  --color-scrollbar-railway: #141415;
+  --color-scrollbar-railway: #252528;
 }
 
 /* ---------- aksentfargen: Skjold-gull for alle tre (motoren har en egen farge per program) ---------- */
@@ -434,6 +434,9 @@ html:root .notebookbar-tabs-container .ui-tab.notebookbar {
   box-shadow: none !important;
   transition: color .15s;
 }
+/* Fanene som bare vises ved behov (Tabell, Figur, Bilde …) i gull. Motoren gir dem hvit tekst, som ikke synes i lyst. */
+html:root .main-nav.hasnotebookbar .notebookbar-tabs-container .ui-tab.notebookbar.contextual:not(.selected) { color: #8a631a; }
+html[data-theme='dark'] .main-nav.hasnotebookbar .notebookbar-tabs-container .ui-tab.notebookbar.contextual:not(.selected) { color: #f0c46a; }
 html:root .notebookbar-tabs-container .ui-tab.notebookbar:hover { color: var(--color-main-text); }
 html:root .notebookbar-tabs-container .ui-tab.notebookbar::after {
   content: '';
@@ -1070,3 +1073,732 @@ html.skjold-statuslinje #toolbar-down label { white-space: nowrap; flex-shrink: 
 @media (max-width: 1600px) {
   html.skjold-statuslinje #skjold-tilgjengelig span { display: none; }
 }
+
+/* =====================================================================================================
+ * Verktøylinja (linje.js): én rad i en avrundet flate, med stil, skrift og størrelse først.
+ * Motorens bånd skjules bare når linja vises (html.skjold-linje). «Vis alle verktøyene» viser båndet igjen.
+ * ===================================================================================================== */
+html:root {
+  --sl-flate: #fdfcfa;
+  --sl-kant: #e2dfd5;
+  --sl-hover: rgba(60, 48, 20, .07);
+  --sl-valgt: rgba(217, 164, 65, .24);
+  --sl-valgt-tekst: #6d4d10;
+  --sl-felt: #f1efe9;
+  --sl-meny: #ffffff;
+  --sl-skygge: 0 16px 44px -14px rgba(40, 30, 10, .32), 0 2px 8px -2px rgba(40, 30, 10, .1), 0 0 0 1px rgba(40, 30, 10, .08);
+}
+html[data-theme='dark'],
+html[data-theme='dark'] [data-theme='dark'] {
+  --sl-flate: #1f1f22;
+  --sl-kant: #2c2c2f;
+  --sl-hover: rgba(255, 255, 255, .08);
+  --sl-valgt: rgba(240, 196, 106, .2);
+  --sl-valgt-tekst: #f7d58e;
+  --sl-felt: #29292d;
+  --sl-meny: #242427;
+  --sl-skygge: 0 18px 48px -14px rgba(0, 0, 0, .7), 0 0 0 1px #38383c;
+}
+html.skjold-linje #toolbar-row { display: none !important; }
+html:root #toolbar-wrapper.hasnotebookbar { background: var(--color-main-background) !important; }
+html:root.skjold-linje #toolbar-wrapper.hasnotebookbar { padding: 0 10px 8px; height: auto; width: 100%; box-sizing: border-box; }
+html:is(:root, #sl) .sl-linje {
+  display: flex;
+  align-items: center;
+  height: 46px;
+  padding: 0 7px;
+  box-sizing: border-box;
+  border: 1px solid var(--sl-kant);
+  border-radius: 23px;
+  background: var(--sl-flate);
+  font-family: var(--cool-font);
+  color: var(--color-main-text);
+  white-space: nowrap;
+  overflow: hidden;
+}
+html:is(:root, #sl) .sl-gruppe { display: flex; align-items: center; gap: 2px; flex: none; padding: 0 7px; position: relative; }
+html:is(:root, #sl) .sl-gruppe[hidden], html:is(:root, #sl) .sl-mer[hidden] { display: none !important; }
+html:is(:root, #sl) .sl-linje > .sl-gruppe:first-child { padding-left: 2px; }
+html:is(:root, #sl) .sl-linje > .sl-gruppe:not(:first-child)::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 1px;
+  background: var(--sl-kant);
+}
+html:is(:root, #sl) .sl-linje button.sl-knapp.sl-knapp,
+html:is(:root, #sl) .sl-meny button.sl-knapp.sl-knapp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  position: relative;
+  height: 32px;
+  min-width: 32px;
+  margin: 0;
+  padding: 0 6px;
+  border: 0;
+  box-shadow: none;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: 500 13px var(--cool-font);
+  cursor: pointer;
+  transition: background-color .12s;
+}
+html:is(:root, #sl) .sl-knapp svg { flex: none; display: block; }
+html:is(:root, #sl) .sl-knapp .sl-ikon { display: flex; }
+html:is(:root, #sl) .sl-knapp.med-tekst { padding: 0 10px 0 8px !important; }
+html:is(:root, #sl) .sl-knapp .sl-pil { display: flex; margin: 0 -4px 0 -6px; opacity: .55; }
+html:is(:root, #sl) .sl-knapp:hover, html:is(:root, #sl) .sl-knapp.åpen { background: var(--sl-hover) !important; }
+html:is(:root, #sl) .sl-knapp.valgt { background: var(--sl-valgt) !important; color: var(--sl-valgt-tekst) !important; }
+html:is(:root, #sl) .sl-knapp[aria-disabled='true'] { opacity: .35; cursor: default; background: none !important; }
+html:is(:root, #sl) .sl-linje button:focus-visible, html:is(:root, #sl) .sl-linje input:focus-visible { outline: 2px solid var(--skjold-gull); outline-offset: -1px; }
+html:is(:root, #sl) .sl-knapp.sl-gull { background: var(--sl-valgt) !important; color: var(--sl-valgt-tekst) !important; font-weight: 600 !important; }
+/* Feltene: stil, skrift og tallformat. */
+html:is(:root, #sl) .sl-knapp.sl-felt { justify-content: space-between !important; padding: 0 9px 0 11px !important; }
+html:is(:root, #sl) .sl-knapp.sl-felt span { overflow: hidden; text-overflow: ellipsis; }
+html:is(:root, #sl) .sl-stilfelt { width: 138px; }
+html:is(:root, #sl) .sl-skriftfelt { width: 142px; }
+html:is(:root, #sl) .sl-tallfelt { width: 124px; }
+html:is(:root, #sl) .sl-felt .sl-pil { margin: 0 -3px 0 0; }
+/* − [12] + */
+html:is(:root, #sl) .sl-størrelse { display: flex; align-items: center; gap: 2px; }
+html:is(:root, #sl) .sl-størrelse .sl-knapp { min-width: 28px !important; height: 28px !important; padding: 0 4px !important; }
+html:is(:root, #sl) .sl-størrelse .sl-knapp svg { width: 16px; height: 16px; }
+html:is(:root, #sl) .sl-størrelse input {
+  width: 40px;
+  height: 28px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border-dark);
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  font: 500 13px var(--cool-font);
+  text-align: center;
+}
+html:is(:root, #sl) .sl-farge u { position: absolute; left: 8px; width: 16px; bottom: 3px; height: 3px; border-radius: 2px; text-decoration: none; }
+html:is(:root, #sl) .sl-farge > svg { margin-top: -4px; }
+html:is(:root, #sl) .sl-linje .sl-mer { margin-left: 4px; }
+html:is(:root, #sl) .sl-slutt { display: flex; align-items: center; gap: 4px; flex: none; margin-left: auto; }
+html:is(:root, #sl) .sl-linje .sl-panelknapp { border-radius: 16px; padding: 0 14px 0 11px !important; }
+html:root #toolbar-wrapper.hasnotebookbar { position: relative; width: 100%; box-sizing: border-box; }
+html:is(:root, #sl) .sl-tilbake { position: absolute; right: 16px; bottom: 16px; border-radius: 9px; background: var(--sl-flate); box-shadow: -14px 0 12px var(--sl-flate); }
+html:is(:root, #sl) .sl-tilbake .sl-knapp { height: 32px; border: 0; border-radius: 9px; background: none; color: inherit; cursor: pointer; }
+html:is(:root, #sl) .sl-tilbake svg { transform: scaleY(-1); }
+
+/* Menyene */
+html:is(:root, #sl) .sl-meny {
+  position: fixed;
+  z-index: 20000;
+  box-sizing: border-box;
+  min-width: min(236px, calc(100vw - 16px));
+  padding: 6px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 14px;
+  background: var(--sl-meny);
+  color: var(--color-main-text);
+  box-shadow: var(--sl-skygge);
+  font: 400 13px var(--cool-font);
+  scrollbar-width: thin;
+  animation: sl-inn .14s var(--skjold-ease);
+}
+@keyframes sl-inn { from { opacity: 0; transform: translateY(-4px); } }
+
+html:is(:root, #sl) .sl-meny .sl-rad {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 5px 10px 5px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: inherit;
+  font: 500 13px var(--cool-font);
+  text-align: left;
+  cursor: pointer;
+}
+html:is(:root, #sl) .sl-rad i { display: flex; width: 20px; flex: none; justify-content: center; opacity: .8; }
+html:is(:root, #sl) .sl-rad span { flex: 1; min-width: 0; }
+html:is(:root, #sl) .sl-rad kbd { font: 400 12px var(--cool-font); color: var(--color-text-light); margin: 0; padding: 0 0 0 16px; border: 0; background: none; box-shadow: none; }
+html:is(:root, #sl) .sl-rad kbd:empty { display: none; }
+html:is(:root, #sl) .sl-rad em { display: flex; color: var(--sl-valgt-tekst); }
+html:is(:root, #sl) .sl-rad:hover, html:is(:root, #sl) .sl-rad:focus-visible { background: var(--sl-hover); outline: 0; }
+html:is(:root, #sl) .sl-rad[aria-disabled='true'] { opacity: .4; cursor: default; background: none; }
+html:is(:root, #sl) .sl-overskrift { padding: 9px 10px 4px; font: 600 11.5px var(--cool-font); color: var(--color-text-light); }
+html:is(:root, #sl) .sl-skille { height: 1px; margin: 6px 8px; background: var(--sl-kant); }
+html:is(:root, #sl) .sl-tomt { margin: 8px 10px; max-width: 220px; font-size: 12px; line-height: 1.45; color: var(--color-text-light); }
+html:is(:root, #sl) .sl-smal { min-width: 92px; }
+html:is(:root, #sl) .sl-smal .sl-rad i, html:is(:root, #sl) .sl-stil i, html:is(:root, #sl) .sl-skrift i { display: none; }
+html:is(:root, #sl) .sl-smal .sl-rad { padding-left: 12px; min-height: 30px; }
+
+/* Stilene, tegnet omtrent som de ser ut. */
+html:is(:root, #sl) .sl-stilmeny { width: 288px; }
+html:is(:root, #sl) .sl-meny .sl-stil { min-height: 40px; padding: 7px 12px; }
+html:is(:root, #sl) .sl-stil[data-stil='Title'] span { font-size: 25px; font-weight: 700; letter-spacing: -.02em; }
+html:is(:root, #sl) .sl-stil[data-stil='Subtitle'] span { font-size: 17px; font-weight: 400; color: var(--color-text-light); }
+html:is(:root, #sl) .sl-stil[data-stil='Heading 1'] span { font-size: 21px; font-weight: 700; letter-spacing: -.01em; }
+html:is(:root, #sl) .sl-stil[data-stil='Heading 2'] span { font-size: 18px; font-weight: 600; }
+html:is(:root, #sl) .sl-stil[data-stil='Heading 3'] span { font-size: 15.5px; font-weight: 600; }
+html:is(:root, #sl) .sl-stil[data-stil='Heading 4'] span { font-size: 13.5px; font-weight: 600; font-style: italic; }
+html:is(:root, #sl) .sl-stil[data-stil='Quotations'] span { font-style: italic; border-left: 3px solid var(--skjold-gull); padding-left: 10px; }
+html:is(:root, #sl) .sl-stil[data-stil='Preformatted Text'] span { font-family: var(--skjold-mono); }
+html:is(:root, #sl) .sl-stil[data-stil='Standard'] span, html:is(:root, #sl) .sl-stil[data-stil='Text body'] span { font-size: 14px; font-weight: 400; }
+
+/* Skriftene */
+html:is(:root, #sl) .sl-skriftmeny { width: 272px; padding-top: 0; }
+html:is(:root, #sl) .sl-søk {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 36px;
+  box-sizing: border-box;
+  margin: 0 0 2px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--sl-felt);
+  color: inherit;
+  font: 400 13px var(--cool-font);
+  outline: 0;
+  box-shadow: 0 0 0 6px var(--sl-meny);
+  margin-top: 6px;
+}
+html:is(:root, #sl) .sl-søk:focus-visible { box-shadow: 0 0 0 6px var(--sl-meny), inset 0 0 0 1.5px var(--skjold-gull); }
+html:is(:root, #sl) .sl-meny .sl-skrift { padding: 5px 12px; }
+html:is(:root, #sl) .sl-skrift span { font-size: 16px; font-weight: 400; }
+
+/* Farger */
+html:is(:root, #sl) .sl-farger { display: grid; grid-template-columns: repeat(9, 24px); gap: 5px; padding: 8px 10px 10px; }
+html:is(:root, #sl) .sl-farger button {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1px rgba(120, 110, 90, .28);
+  cursor: pointer;
+}
+html:is(:root, #sl) .sl-farger button:nth-child(-n+9) { margin-bottom: 6px; }
+html:is(:root, #sl) .sl-farger button:hover, html:is(:root, #sl) .sl-farger button:focus-visible, html:is(:root, #sl) .sl-farger button.valgt { outline: 2px solid var(--skjold-gull); outline-offset: 1.5px; }
+html:is(:root, #sl) .sl-egenfarge input { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; }
+html:is(:root, #sl) .sl-egenfarge input::-webkit-color-swatch-wrapper { padding: 0; }
+html:is(:root, #sl) .sl-egenfarge input::-webkit-color-swatch { border: 0; border-radius: 6px; }
+
+/* Tabell, figurer og lysbildeoppsett */
+html:is(:root, #sl) .sl-tabellmeny { min-width: 0; padding: 12px; }
+html:is(:root, #sl) .sl-rutetekst { padding: 0 2px 8px; font-weight: 600; text-align: center; }
+html:is(:root, #sl) .sl-rutenett { display: grid; grid-template-columns: repeat(10, 20px); gap: 3px; }
+html:is(:root, #sl) .sl-rutenett button { width: 20px; height: 20px; margin: 0; padding: 0; border: 1px solid var(--color-border-dark); border-radius: 4px; background: none; cursor: pointer; }
+html:is(:root, #sl) .sl-rutenett button.med { background: var(--sl-valgt); border-color: var(--skjold-gull); }
+html:is(:root, #sl) .sl-rutenett button:focus-visible { outline: 0; }
+html:is(:root, #sl) .sl-figurmeny { min-width: 0; }
+html:is(:root, #sl) .sl-figurer { display: grid; grid-template-columns: repeat(8, 38px); padding: 0 6px 4px; }
+html:is(:root, #sl) .sl-figurer button { display: grid; place-items: center; height: 38px; margin: 0; padding: 0; border: 0; border-radius: 9px; background: none; color: inherit; cursor: pointer; }
+html:is(:root, #sl) .sl-figurer button:hover, html:is(:root, #sl) .sl-figurer button:focus-visible { background: var(--sl-hover); outline: 0; }
+html:is(:root, #sl) .sl-oppsettmeny { padding: 10px; }
+html:is(:root, #sl) .sl-oppsett { display: grid; grid-template-columns: repeat(3, 128px); gap: 6px; }
+html:is(:root, #sl) .sl-oppsett button { display: block; width: 100%; height: auto; min-width: 0; box-sizing: border-box; margin: 0; padding: 8px 8px 7px; border: 0; border-radius: 11px; background: none; color: inherit; font: 500 11.5px var(--cool-font); cursor: pointer; }
+html:is(:root, #sl) .sl-oppsett button:hover, html:is(:root, #sl) .sl-oppsett button:focus-visible { background: var(--sl-hover); outline: 0; }
+html:is(:root, #sl) .sl-oppsett svg { display: block; width: 100%; margin-bottom: 6px; border-radius: 6px; background: var(--sl-felt); box-shadow: inset 0 0 0 1px var(--sl-kant); }
+html:is(:root, #sl) .sl-oppsett rect { fill: var(--color-border-dark); opacity: .6; }
+html:is(:root, #sl) .sl-oppsett rect.t { fill: var(--skjold-gull); opacity: 1; }
+html:is(:root, #sl) .sl-oppsett span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* «…»: gruppene som ikke fikk plass, på egne rader. */
+html:is(:root, #sl) .sl-mermeny { min-width: 0; padding: 8px; }
+html:is(:root, #sl) .sl-mermeny .sl-gruppe { padding: 4px 2px; flex-wrap: wrap; }
+html:is(:root, #sl) .sl-mermeny .sl-gruppe + .sl-gruppe { border-top: 1px solid var(--sl-kant); }
+/* Mac- og Windows-programmet: linja ligger rett på rammen, som resten av båndet der. */
+html.skjold-skrivebord.skjold-linje #toolbar-wrapper.hasnotebookbar { padding: 2px 10px 6px; }
+html.skjold-skrivebord .sl-linje { height: 42px; }
+
+/* =====================================================================================================
+ * Formatpanelet til høyre (og lysbildelista): samme flate som rammen, rolige overskrifter, myke felt og ikoner i én
+ * farge, så det henger sammen med verktøylinja.
+ * ===================================================================================================== */
+html:root #sidebar-dock-wrapper,
+html:root #sidebar-dock-wrapper .sidebar-container,
+html:root #sidebar-dock-wrapper .root-container,
+html:root #navigation-sidebar,
+html:root #navigation-sidebar > div,
+html:root #presentation-controls-wrapper,
+html:root #slide-sorter { background: var(--sl-flate) !important; }
+html:root #sidebar-dock-wrapper { border-left: 1px solid var(--sl-kant); }
+html:root #sidebar-dock-wrapper .ui-expander-label,
+html:root #sidebar-dock-wrapper .ui-expander .ui-expander-label { font: 600 13px var(--cool-font) !important; }
+html:root #sidebar-dock-wrapper label,
+html:root #sidebar-dock-wrapper .ui-text { font-size: 12px; color: var(--color-text-light); }
+html:root #sidebar-dock-wrapper .ui-combobox,
+html:root #sidebar-dock-wrapper select,
+html:root #sidebar-dock-wrapper .ui-listbox,
+html:root #sidebar-dock-wrapper .spinfieldcontainer {
+  border-radius: 8px !important;
+  border-color: var(--sl-kant) !important;
+  background-color: var(--sl-felt) !important;
+}
+html:root #sidebar-dock-wrapper .unotoolbutton.selected,
+html:root #sidebar-dock-wrapper .unotoolbutton.selected > button { background: var(--sl-valgt) !important; border-color: transparent !important; border-radius: 8px; box-shadow: none !important; }
+html:root #sidebar-dock-wrapper .unotoolbutton:not(.selected):hover { background: var(--sl-hover); border-radius: 8px; }
+html.skjold-ikoner #sidebar-dock-wrapper .unotoolbutton img:not([src^='data:']),
+html.skjold-ikoner #navigation-sidebar img:not([src^='data:']):not(.preview-img),
+html.skjold-ikoner #presentation-toolbar img:not([src^='data:']) { filter: grayscale(1); }
+
+/* Skriftprøvene i skriftmenyen: bare bokstavene og tallene. TTF, ikke WOFF2: motoren mister
+   siste byte når den pakker små filer som alt er pakket. Nettleseren henter dem først når menyen
+   åpnes. De ligger her fordi motorens innholdsregler ikke tillater stiler lagt til fra skript. */
+@font-face { font-family: 'sl Agdasima'; font-display: swap; src: url('fonter/visning/agdasima.ttf') format('truetype'); }
+@font-face { font-family: 'sl Bacasime Antique'; font-display: swap; src: url('fonter/visning/bacasime-antique.ttf') format('truetype'); }
+@font-face { font-family: 'sl Caladea'; font-display: swap; src: url('fonter/visning/caladea.ttf') format('truetype'); }
+@font-face { font-family: 'sl Caprasimo'; font-display: swap; src: url('fonter/visning/caprasimo.ttf') format('truetype'); }
+@font-face { font-family: 'sl Carlito'; font-display: swap; src: url('fonter/visning/carlito.ttf') format('truetype'); }
+@font-face { font-family: 'sl DejaVu Sans'; font-display: swap; src: url('fonter/visning/dejavu-sans.ttf') format('truetype'); }
+@font-face { font-family: 'sl DejaVu Sans Mono'; font-display: swap; src: url('fonter/visning/dejavu-sans-mono.ttf') format('truetype'); }
+@font-face { font-family: 'sl EB Garamond'; font-display: swap; src: url('fonter/visning/eb-garamond.ttf') format('truetype'); }
+@font-face { font-family: 'sl Gelasio'; font-display: swap; src: url('fonter/visning/gelasio.ttf') format('truetype'); }
+@font-face { font-family: 'sl IBM Plex Mono'; font-display: swap; src: url('fonter/visning/ibm-plex-mono.ttf') format('truetype'); }
+@font-face { font-family: 'sl IBM Plex Sans'; font-display: swap; src: url('fonter/visning/ibm-plex-sans.ttf') format('truetype'); }
+@font-face { font-family: 'sl IBM Plex Serif'; font-display: swap; src: url('fonter/visning/ibm-plex-serif.ttf') format('truetype'); }
+@font-face { font-family: 'sl Inter'; font-display: swap; src: url('fonter/visning/inter.ttf') format('truetype'); }
+@font-face { font-family: 'sl Karla'; font-display: swap; src: url('fonter/visning/karla.ttf') format('truetype'); }
+@font-face { font-family: 'sl Lato'; font-display: swap; src: url('fonter/visning/lato.ttf') format('truetype'); }
+@font-face { font-family: 'sl Liberation Mono'; font-display: swap; src: url('fonter/visning/liberation-mono.ttf') format('truetype'); }
+@font-face { font-family: 'sl Liberation Sans'; font-display: swap; src: url('fonter/visning/liberation-sans.ttf') format('truetype'); }
+@font-face { font-family: 'sl Liberation Serif'; font-display: swap; src: url('fonter/visning/liberation-serif.ttf') format('truetype'); }
+@font-face { font-family: 'sl Lora'; font-display: swap; src: url('fonter/visning/lora.ttf') format('truetype'); }
+@font-face { font-family: 'sl Merriweather'; font-display: swap; src: url('fonter/visning/merriweather.ttf') format('truetype'); }
+@font-face { font-family: 'sl Montserrat'; font-display: swap; src: url('fonter/visning/montserrat.ttf') format('truetype'); }
+@font-face { font-family: 'sl Noto Sans'; font-display: swap; src: url('fonter/visning/noto-sans.ttf') format('truetype'); }
+@font-face { font-family: 'sl Noto Sans Mono'; font-display: swap; src: url('fonter/visning/noto-sans-mono.ttf') format('truetype'); }
+@font-face { font-family: 'sl Noto Serif'; font-display: swap; src: url('fonter/visning/noto-serif.ttf') format('truetype'); }
+@font-face { font-family: 'sl Open Sans'; font-display: swap; src: url('fonter/visning/open-sans.ttf') format('truetype'); }
+@font-face { font-family: 'sl OpenDyslexic'; font-display: swap; src: url('fonter/visning/opendyslexic.ttf') format('truetype'); }
+@font-face { font-family: 'sl Roboto'; font-display: swap; src: url('fonter/visning/roboto.ttf') format('truetype'); }
+@font-face { font-family: 'sl Rubik'; font-display: swap; src: url('fonter/visning/rubik.ttf') format('truetype'); }
+@font-face { font-family: 'sl Sora'; font-display: swap; src: url('fonter/visning/sora.ttf') format('truetype'); }
+@font-face { font-family: 'sl Source Sans Pro'; font-display: swap; src: url('fonter/visning/source-sans-pro.ttf') format('truetype'); }
+@font-face { font-family: 'sl Source Serif 4'; font-display: swap; src: url('fonter/visning/source-serif-4.ttf') format('truetype'); }
+
+/* La spesialverktøyene beholde plassen sin i dokumenttreet når de foldes ut. */
+html.skjold-linje #toolbar-wrapper.hasnotebookbar #toolbar-row.sl-detaljer {
+  display: flex !important;
+  margin-top: 6px;
+  background: var(--sl-flate);
+  border-color: var(--sl-kant);
+  box-shadow: none;
+}
+html:is(:root, #sl) .sl-knapp[aria-expanded='true'] .sl-pil { transform: rotate(180deg); }
+html:is(:root, #sl) .sl-meny {
+  max-width: calc(100vw - 16px);
+  scroll-padding-block: 8px;
+}
+html:is(:root, #sl) .sl-skriftmeny { scroll-padding-top: 54px; }
+html:is(:root, #sl) .sl-skrifter .sl-overskrift:not(:first-child) {
+  margin-top: 6px;
+  border-top: 1px solid var(--sl-kant);
+}
+html:is(:root, #sl) .sl-meny .sl-rad:focus-visible {
+  outline: 2px solid var(--skjold-gull);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:is(:root, #sl) .sl-meny { animation: none; }
+}
+
+/* Formatpanelet. Skill overskrifter fra felter uten å endre motorens mål. */
+html:is(:root, #sl) #sidebar-dock-wrapper .ui-expander {
+  box-shadow: inset 0 -1px var(--sl-kant);
+}
+html:is(:root, #sl) #sidebar-dock-wrapper .ui-expander-btn {
+  background-color: var(--sl-flate);
+  border-radius: 6px;
+}
+html:is(:root, #sl) #sidebar-dock-wrapper .ui-expander-btn:hover { background-color: var(--sl-hover); }
+html:is(:root, #sl) #sidebar-dock-wrapper .ui-expander-label {
+  color: var(--color-main-text);
+  letter-spacing: -.01em;
+}
+html:is(:root, #sl) #sidebar-dock-wrapper .ui-expander-btn[aria-expanded='true'] {
+  box-shadow: inset 3px 0 var(--skjold-gull);
+  background-color: var(--sl-felt);
+}
+html:is(:root, #sl) #sidebar-dock-wrapper :is(.spinfieldcontainer input, input[type='number']) {
+  font: 500 12px var(--skjold-mono);
+  font-variant-numeric: tabular-nums;
+}
+html:is(:root, #sl) #sidebar-dock-wrapper :is(button, input, select):focus-visible {
+  outline: 2px solid var(--skjold-gull);
+  outline-offset: -2px;
+}
+
+/* Hold kantene like brede ved valg, også mens lysbilder flyttes. */
+html:is(:root, #sl) #slide-sorter .preview-slide-number {
+  font: 500 12px var(--skjold-mono);
+  color: var(--color-text-light);
+}
+html:is(:root, #sl) #slide-sorter .preview-img:not(.preview-img-dropsite) {
+  border-radius: 7px;
+  outline: 1px solid var(--sl-kant);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, .09);
+}
+html:is(:root, #sl) #slide-sorter .preview-frame:hover .preview-img:not(.preview-img-dropsite) {
+  outline-color: var(--color-text-light);
+}
+html:is(:root, #sl) #slide-sorter .preview-frame :is(.preview-img-currentpart, .preview-img-selectedpart):not(.preview-img-dropsite) {
+  outline: 2px solid var(--skjold-gull);
+  box-shadow: 0 0 0 5px var(--sl-valgt);
+}
+html:is(:root, #sl) #slide-sorter .preview-frame:has(.preview-img-currentpart) .preview-slide-number {
+  color: var(--sl-valgt-tekst);
+  background: var(--sl-valgt);
+  border-radius: 5px;
+}
+
+/* Celleadressen er et oppslag. Formelen får en egen, roligere skriveflate. */
+html:is(:root, #sl) #formulabar-row {
+  background: var(--sl-flate);
+  border-color: var(--sl-kant);
+}
+html:is(:root, #sl) #formulabar-row #addressInput input,
+html:is(:root, #sl) #formulabar #sc_input_window {
+  background: var(--sl-felt) !important;
+  color: var(--color-main-text) !important;
+  font-family: var(--skjold-mono) !important;
+  border-color: var(--sl-kant) !important;
+  border-radius: 8px !important;
+}
+html:is(:root, #sl) #formulabar #sc_input_window {
+  background: var(--sl-meny) !important;
+  border-radius: 8px 0 0 8px !important;
+}
+html:is(:root, #sl) #formulabar-row #addressInput input:focus,
+html:is(:root, #sl) #formulabar #sc_input_window:focus-within {
+  border-color: var(--skjold-gull) !important;
+  box-shadow: 0 0 0 2px var(--sl-valgt);
+}
+
+/* Vis bare gruppen som er åpnet. Motoren får styre resten når alle verktøy vises. */
+html.skjold-linje #toolbar-row.sl-detaljer .ui-overflow-manager:has(> .sl-utvalg)
+  > :not(.sl-utvalg, #apply_to_all) { display: none !important; }
+html:root #Design-tab-label { order: 3; }
+html:root #Transition-tab-label { order: 5; }
+html:root #Slideshow-tab-label { order: 6; }
+
+
+/* Hold strekene lesbare også ved temabytte mens regnearket er åpent. */
+html:root #formulabar .unotoolbutton img[src^='data:image/svg'] {
+  filter: brightness(0) opacity(.8);
+}
+html:root[data-theme='dark'] #formulabar .unotoolbutton img[src^='data:image/svg'],
+html:root[data-theme='dark'] #toolbar-row.sl-detaljer button img.icon-maskable {
+  filter: brightness(0) invert(1) opacity(.9);
+}
+html:is(:root, #sl) #formulabar .unotoolbutton:hover {
+  background-color: var(--sl-hover);
+  border-radius: 6px;
+}
+
+/* Klassisk bånd. Hele grupper flyttes til Mer ved behov. */
+html:is(:root, #sl) .sl-linje.sl-bånd {
+  height: 104px;
+  border-radius: 10px;
+  box-shadow: 0 2px 4px rgb(0 0 0 / 7%);
+}
+html:is(:root, #sl) .sl-bånd > .sl-gruppe {
+  height: 70px;
+  padding: 0 11px 19px;
+  box-sizing: content-box;
+  justify-content: center;
+}
+html:is(:root, #sl) .sl-bånd > .sl-gruppe::after {
+  content: attr(aria-label);
+  position: absolute;
+  bottom: 0;
+  font: 500 11px/16px var(--cool-font);
+  color: var(--color-main-text);
+  opacity: .78;
+}
+html:is(:root, #sl) .sl-stabel { display: grid; gap: 3px; }
+html:is(:root, #sl) .sl-rekke { display: flex; gap: 2px; align-items: center; }
+html:is(:root, #sl) :is(.sl-linje,.sl-mermeny) button.sl-knapp.sl-knapp.sl-stor {
+  flex-direction: column;
+  height: 68px;
+  gap: 3px;
+  min-width: 64px;
+  font-size: 12px;
+}
+html:is(:root, #sl) .sl-stor > svg { width: 26px; height: 26px; color: var(--sl-valgt-tekst); }
+html:is(:root, #sl) .sl-stor .sl-pil { position: absolute; bottom: -1px; margin: 0; }
+html:is(:root, #sl) :is(.sl-linje,.sl-mermeny) button.sl-knapp.sl-knapp.sl-prøve {
+  border: 1px solid var(--sl-kant);
+  border-radius: 5px;
+  height: 54px;
+  font-size: 12px;
+}
+html:is(:root, #sl) button.sl-prøve:nth-child(2) span { font-size: 15px; font-weight: 600; }
+html:is(:root, #sl) button.sl-prøve:nth-child(3) span { font-size: 19px; }
+html:is(:root, #sl) .sl-bånd .sl-slutt { flex-wrap: wrap; justify-content: flex-end; width: 114px; }
+@media (max-width: 959px) {
+  html:is(:root, #sl) .sl-linje button.sl-knapp.sl-båndvalg { display: none; }
+}
+
+/* Nettutgaven. Programfargene og typografien gjelder bare grensesnittet. */
+html[data-kontor] {
+  --cool-font: 'Segoe UI Variable Text', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  --skjold-mono: var(--cool-font);
+  --skjold-topp: 48px;
+  --border-radius: 4px;
+  --border-radius-large: 8px;
+  --program: #185abd;
+  --program-hover: #154da3;
+  --program-aktiv: #12438c;
+  --program-valgt-mørk: #1f3b64;
+  --program-rgb: 24, 90, 189;
+  --program-lys: #82b9ff;
+  --tonet: #e3efff;
+}
+html[data-kontor='spreadsheet'] {
+  --program: #107c41;
+  --program-hover: #0e6b38;
+  --program-aktiv: #0c5c30;
+  --program-valgt-mørk: #1c4930;
+  --program-rgb: 16, 124, 65;
+  --program-lys: #71cd9d;
+  --tonet: #dff3e8;
+}
+html[data-kontor='presentation'] {
+  --program: #c43e1c;
+  --program-hover: #a93518;
+  --program-aktiv: #912e15;
+  --program-valgt-mørk: #672f21;
+  --program-rgb: 196, 62, 28;
+  --program-lys: #ffa689;
+  --tonet: #fce8e1;
+}
+html[data-kontor]:root, html[data-kontor]:root :is(body, [data-theme], [data-doctype]) {
+  --doc-type: var(--program-rgb);
+  --color-main-text: #242424;
+  --color-text-dark: #242424;
+  --color-text-light: #505050;
+  --color-main-background: #f5f5f5;
+  --color-background-lighter: #fff;
+  --color-background-dark: #ebebeb;
+  --color-background-darker: #e0e0e0;
+  --color-background-tabs-group: #fff;
+  --color-background-hover: #ebebeb;
+  --color-canvas: #ededed;
+  --color-border: #d1d1d1;
+  --color-border-dark: #adadad;
+  --color-border-lighter: #ebebeb;
+  --color-toolbar-border: #e0e0e0;
+  --color-primary: var(--program);
+  --color-primary-text: white;
+  --color-primary-dark: var(--program-hover);
+  --color-primary-darker: var(--program-aktiv);
+  --color-primary-lighter: var(--tonet);
+  --color-overlay: rgba(var(--program-rgb), .14);
+  --color-btn-primary-hover-bg: var(--tonet);
+  --color-scrollbar-thumb: #adadad;
+  --color-scrollbar-railway: var(--color-main-background);
+  --sl-flate: var(--color-background-lighter);
+  --sl-meny: var(--sl-flate);
+  --sl-kant: var(--color-toolbar-border);
+  --sl-hover: var(--color-background-hover);
+  --sl-felt: var(--sl-flate);
+  --sl-valgt: var(--tonet);
+  --sl-valgt-tekst: var(--program);
+  --sl-skygge: 0 4px 14px rgb(0 0 0 / 15%), 0 0 2px rgb(0 0 0 / 22%);
+  --skjold-gull: var(--sl-valgt-tekst);
+  --skjold-gull-lys: var(--sl-valgt-tekst);
+  --color-calc-header: var(--color-main-background);
+  --color-calc-header-selected: var(--sl-valgt);
+  --color-text-calc-header-selected: var(--sl-valgt-tekst);
+  --color-calc-header-hover: var(--sl-hover);
+  --color-border-calc-header: var(--color-border);
+}
+html[data-kontor][data-theme='dark'], html[data-kontor][data-theme='dark'] :is(body, [data-theme], [data-doctype]) {
+  --color-main-text: #f5f5f5;
+  --color-text-dark: #f5f5f5;
+  --color-text-light: #d6d6d6;
+  --color-main-background: #1f1f1f;
+  --color-background-lighter: #292929;
+  --color-background-dark: #242424;
+  --color-background-darker: #141414;
+  --color-background-tabs-group: #292929;
+  --color-background-hover: #424242;
+  --color-canvas: #141414;
+  --color-border: #525252;
+  --color-border-dark: #858585;
+  --color-border-lighter: #383838;
+  --color-toolbar-border: #474747;
+  --color-primary: var(--program-lys);
+  --color-primary-text: #141414;
+  --sl-valgt: var(--program-valgt-mørk);
+  --sl-valgt-tekst: var(--program-lys);
+  --sl-meny: #303030;
+  --sl-skygge: 0 4px 16px rgb(0 0 0 / 50%), 0 0 0 1px #424242;
+}
+
+/* Program, dokumentnavn, søk og deling. Søk bruker den eksisterende søkedialogen. */
+html[data-kontor] #skjold-topp button.skjold-knapp {
+  border-radius: 4px;
+  font: 400 14px var(--cool-font);
+}
+html[data-kontor] #skjold-topp #skjold-hjem {
+  color: var(--sl-valgt-tekst);
+  font: 600 16px var(--cool-font);
+  gap: 6px;
+}
+html[data-kontor] #skjold-topp #skjold-hjem svg { width: 24px; height: 24px; }
+html[data-kontor] #skjold-topp #skjold-auto span,
+html[data-kontor] #skjold-kommentar span, html[data-kontor] #skjold-sok span { display: none; }
+html[data-kontor] #skjold-topp #skjold-del {
+  background: var(--program);
+  color: white;
+  font-weight: 600;
+  box-shadow: none;
+}
+html[data-kontor] #skjold-topp #skjold-del:hover { background: var(--color-primary-dark); }
+html[data-kontor] #skjold-topp #skjold-auto input:checked + i { background: var(--program); }
+html[data-kontor] #skjold-topp .skjold-knapp.viktig { color: var(--sl-valgt-tekst); }
+html[data-kontor] .main-nav.hasnotebookbar #document-name-input { font: 400 14px var(--cool-font); border-radius: 4px; }
+/* Navnet står på linje med knappene i topplinja (motoren gir feltet 38 px høyde). */
+html[data-kontor] .main-nav.hasnotebookbar #document-titlebar { top: calc(-1 * var(--skjold-topp) + 5px); }
+@media (min-width: 1150px) {
+  html[data-kontor] #skjold-topp #skjold-kommentar span { display: inline; }
+  html[data-kontor] #skjold-topp :is(#skjold-kommentar,#skjold-modus) {
+    background: var(--sl-flate);
+    box-shadow: inset 0 0 0 1px var(--color-border);
+    padding: 0 10px;
+  }
+  html[data-kontor] #skjold-topp :is(#skjold-kommentar,#skjold-modus):hover { background: var(--sl-hover); }
+}
+@media (min-width: 1260px) {
+  html[data-kontor] .main-nav.hasnotebookbar #document-titlebar {
+    left: 382px;
+    max-width: calc(42vw - 394px);
+    transform: none;
+  }
+  html[data-kontor] #skjold-topp #skjold-sok {
+    position: absolute;
+    left: 42%;
+    top: 8px;
+    height: 32px;
+    width: 22%;
+    padding: 0 12px;
+    background: var(--sl-flate);
+    border: 1px solid var(--color-border);
+    color: var(--color-text-light);
+    justify-content: flex-start;
+  }
+  html[data-kontor] #skjold-topp #skjold-sok:hover { border-color: var(--sl-valgt-tekst); }
+  html[data-kontor] #skjold-sok span { display: inline; }
+}
+@media (max-width: 1149px) {
+  html[data-kontor] .sk-program { display: none; }
+}
+
+/* Faner, kommandogrupper, felt og stilgalleri. */
+html[data-kontor] .main-nav.hasnotebookbar .notebookbar-tabs-container .ui-tab.notebookbar {
+  font: 400 14px var(--cool-font);
+  color: var(--color-main-text);
+  height: 32px;
+  padding: 0 11px;
+}
+html[data-kontor] .main-nav.hasnotebookbar .notebookbar-tabs-container .ui-tab.notebookbar.selected { font-weight: 600; }
+html[data-kontor] .main-nav.hasnotebookbar .notebookbar-tabs-container .ui-tab.notebookbar.contextual:not(.selected) { color: var(--sl-valgt-tekst); }
+html[data-kontor] .main-nav .notebookbar-tabs-container .ui-tab.notebookbar::after { background: var(--sl-valgt-tekst); height: 3px; }
+html[data-kontor]:is(:root,#sl) .sl-linje { border-radius: 8px; border-color: transparent; box-shadow: 0 1px 4px #0002; }
+html[data-kontor]:is(:root,#sl) .sl-linje.sl-bånd { height: 100px; }
+html[data-kontor]:is(:root,#sl) .sl-bånd > .sl-gruppe::after { font: 400 12px/16px var(--cool-font); color: var(--color-text-light); opacity: 1; }
+html[data-kontor]:is(:root,#sl) :is(.sl-linje,.sl-meny) button.sl-knapp.sl-knapp {
+  border-radius: 4px;
+  font-weight: 400;
+  font-size: 13px;
+}
+html[data-kontor]:is(:root,#sl) .sl-linje button.sl-knapp.sl-stor {
+  min-width: 58px;
+  max-width: 114px;
+  line-height: 14px;
+}
+/* Ikonene står på samme linje i hele gruppen, også når bare noen av knappene har pil eller navn på to linjer. */
+html[data-kontor]:is(:root,#sl) .sl-linje.sl-bånd button.sl-knapp.sl-stor { justify-content: flex-start; padding-top: 7px !important; }
+html[data-kontor] .sl-stor > span { white-space: nowrap; text-align: center; }
+html[data-kontor] .sl-stor > svg { color: var(--sl-valgt-tekst); }
+html[data-kontor]:is(:root,#sl) .sl-stor:has(.sl-pil) { padding-bottom: 10px !important; }
+html[data-kontor]:is(:root,#sl) .sl-knapp.sl-gull:not(:hover) { background: transparent !important; color: inherit !important; font-weight: 400 !important; }
+html[data-kontor]:is(:root,#sl) .sl-linje button.sl-knapp.sl-felt,
+html[data-kontor]:is(:root,#sl) .sl-størrelse input {
+  border: 1px solid var(--color-border-dark);
+  border-radius: 3px;
+  height: 27px;
+  font: 400 14px var(--cool-font);
+}
+html[data-kontor]:is(:root,#sl) .sl-knapp.sl-prøve.valgt { box-shadow: inset 0 0 0 2px var(--sl-valgt-tekst); background: var(--sl-flate) !important; }
+html[data-kontor] .sl-prøve:nth-child(2) span { color: var(--sl-valgt-tekst); }
+
+/* Felles uttrykk i undermenyer, dialoger, høyreklikk og paneler. */
+html[data-kontor]:is(:root,#sl) :is(.sl-meny,#skjold-meny,.jsdialog-window.modalpopup,.jsdialog-window .jsdialog-container,.context-menu-list,.ui-menu,.smartmenus-sub) {
+  background: var(--sl-meny);
+  color: var(--color-main-text);
+  border-radius: 6px;
+  box-shadow: var(--sl-skygge);
+  font: 400 14px var(--cool-font);
+}
+html[data-kontor]:is(:root,#sl) :is(.sl-meny .sl-rad,#skjold-meny button,.context-menu-item,.ui-menu-item,.jsdialog.ui-menu-entry) {
+  border-radius: 4px;
+  font: 400 14px var(--cool-font);
+}
+html[data-kontor]:is(:root,#sl) :is(.sl-meny .sl-rad,#skjold-meny button,.context-menu-item,.jsdialog.ui-menu-entry):hover { background-color: var(--sl-hover); }
+html[data-kontor] :is(.jsdialog,.ui-dialog,#sidebar-dock-wrapper,.notebookbar) :is(button,label,input,select,.ui-text) { font-family: var(--cool-font); }
+html[data-kontor] .jsdialog button.button-primary { border-radius: 4px; background: var(--program); color: white; }
+html[data-kontor]:is(:root,#sl) #sidebar-dock-wrapper :is(.ui-expander,.ui-combobox,select,.spinfieldcontainer,.ui-listbox) { border-radius: 4px; }
+html[data-kontor]:is(:root,#sl) #sidebar-dock-wrapper .ui-expander-label { font: 600 14px var(--cool-font) !important; }
+html[data-kontor]:is(:root,#sl) #slide-sorter .preview-img:not(.preview-img-dropsite) { border-radius: 2px; box-shadow: 0 1px 3px #0002; }
+html[data-kontor]:is(:root,#sl) #formulabar-row :is(#addressInput input,#sc_input_window) { border-radius: 3px !important; font-size: 14px !important; }
+html[data-kontor] .spreadsheet-tab.spreadsheet-tab-selected { color: var(--sl-valgt-tekst) !important; box-shadow: inset 0 -3px var(--sl-valgt-tekst) !important; }
+
+/* Navn og status må dele én rad, også med lange filnavn. */
+html[data-kontor] .main-nav.hasnotebookbar #document-titlebar .document-title {
+  flex-wrap: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+}
+html[data-kontor] .main-nav.hasnotebookbar #document-name-input { min-width: 0; flex-shrink: 1; }
+html[data-kontor] #document-titlebar .document-title #skjold-status { flex: none; }
+@media (min-width: 1260px) and (max-width: 1679px) {
+  html[data-kontor] #document-titlebar .document-title #skjold-status:not(.endret) { display: none; }
+  /* Mens filen er endret eller lagres: bare prikken, så filnavnet ikke kuttes. */
+  html[data-kontor] #document-titlebar .document-title #skjold-status.endret { font-size: 0; }
+  html[data-kontor] #document-titlebar .document-title #skjold-status.endret small { display: none; }
+  html[data-kontor] #document-titlebar .document-title #skjold-status.endret:not(:empty)::before { content: none; }
+}
+/* Cellemarkøren tegnes på et lerret, og motoren leser fargen én gang, før data-kontor er satt. Bare regneark bruker den. */
+html:not(.skjold-skrivebord):not(.skjold-app) .leaflet-canvas-container .cell-cursor-data { border-top-color: #107c41; }
+html[data-kontor] #toolbar-wrapper.hasnotebookbar #toolbar-row {
+  background: var(--sl-flate);
+  border-color: transparent;
+  border-radius: 8px;
+  box-shadow: 0 1px 4px #0002;
+}
+html[data-kontor] #toolbar-row .notebookbar .unotoolbutton .ui-content.unolabel {
+  font: 400 13px var(--cool-font);
+}
+html[data-kontor] #toolbar-row .notebookbar .unotoolbutton.selected > button {
+  box-shadow: inset 0 0 0 1px var(--sl-valgt-tekst);
+}
+html[data-kontor] #File-container .unotoolbutton > button { border-radius: 4px; }
+html[data-kontor] #File-container .unotoolbutton > button:hover { background: var(--sl-hover) !important; }
+html[data-kontor] #File-container > .unotoolbutton { padding-inline: 4px; }
+html[data-kontor] #File-container > .unotoolbutton.has-label > button img { width: 26px; height: 26px; }

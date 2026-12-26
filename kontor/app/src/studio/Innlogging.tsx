@@ -23,6 +23,8 @@ import { FEILTEKST } from './tekster';
 // Innloggingen er paringen mot Skjold OS (./paring.ts): adressen, koden i appen, godkjenning i systemnettleseren.
 
 const MØRK = '#11131a';
+/** Overskriften på én linje (lyst utseende og skjermleser): «Skriv, del og skap», «Se tallene klart». */
+const TITTEL = D.ord.join(' ').replace('Skriv del', 'Skriv, del');
 
 type Steg = 'velkomst' | 'server' | 'metoder' | 'gjenoppta' | 'venter' | FeilSlag;
 
@@ -201,7 +203,7 @@ function Velkomst({ loggInn, demo }: { loggInn: () => void; demo: (() => void) |
           </LinearGradient>
           <View style={{ width: bredde, alignSelf: 'center', flexGrow: 1, paddingHorizontal: 6 * u, paddingTop: 7 * u, paddingBottom: inn.bottom + 4 * u, justifyContent: 'space-between', gap: 5 * u }}>
             <View>
-              <Text accessibilityRole="header" maxFontSizeMultiplier={1.4} style={{ fontFamily: SKRIFT.fet, fontSize: 8.5 * u, lineHeight: 8.5 * u * 1.08, letterSpacing: -0.05 * 8.5 * u, color: '#141419' }}>{D.ord.join(' ')}</Text>
+              <Text accessibilityRole="header" maxFontSizeMultiplier={1.4} style={{ fontFamily: SKRIFT.fet, fontSize: 8.5 * u, lineHeight: 8.5 * u * 1.08, letterSpacing: -0.05 * 8.5 * u, color: '#141419' }}>{TITTEL}</Text>
               <Text maxFontSizeMultiplier={1.6} style={{ fontFamily: SKRIFT.vanlig, fontSize: Math.max(14, 3.7 * u), lineHeight: Math.max(14, 3.7 * u) * 1.45, color: '#535362', marginTop: 3 * u }}>{D.beskrivelse}</Text>
             </View>
             {bunn}
@@ -240,7 +242,7 @@ function Velkomst({ loggInn, demo }: { loggInn: () => void; demo: (() => void) |
       <ScrollView bounces={false} contentInsetAdjustmentBehavior="never" contentContainerStyle={{ flexGrow: 1, alignItems: 'center' }}>
         <View style={{ width: bredde, flexGrow: 1, paddingTop: inn.top + (kort ? 4 : 8) * u, paddingBottom: inn.bottom + (kort ? 5 : 12) * u, paddingHorizontal: 6 * u }}>
           {merke}
-          <View accessible accessibilityRole="header" accessibilityLabel={D.ord.join(' ')} style={{ marginTop: (kort ? 4 : 7) * u }}>
+          <View accessible accessibilityRole="header" accessibilityLabel={TITTEL} style={{ marginTop: (kort ? 4 : 7) * u }}>
             <View style={[s.rad, { gap: 3 * u }]}><Text allowFontScaling={false} style={linje}>{D.ord[0]}</Text>{brikke(D.brikker[0], true)}</View>
             <View style={[s.rad, { gap: 3 * u }]}>{brikke(D.brikker[1], false)}<Text allowFontScaling={false} style={linje}>{D.ord[1]}</Text></View>
             <Text allowFontScaling={false} style={linje}>{D.ord[2]}</Text>
