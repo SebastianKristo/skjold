@@ -262,7 +262,7 @@ private struct IntroHake: View {
             .frame(width: stor ? 46 : 16, height: stor ? 40 : 15)
             .frame(width: stor ? 98 : 16, height: stor ? 98 : 16)
             .background(stor ? Farge.gul : Color.clear, in: .circle)
-            .keyframeAnimator(initialValue: 1.0, trigger: sprett) { innhold, skala in
+            .keyframeAnimator(initialValue: 1.0, trigger: sprett) { [ro] innhold, skala in
                 innhold.scaleEffect(ro ? 1 : skala)
             } keyframes: { _ in
                 CubicKeyframe(1.085, duration: 0.115)

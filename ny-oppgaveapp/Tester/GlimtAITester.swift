@@ -52,7 +52,8 @@ private func kall(_ h: GlimtAIValg) -> GlimtAIKall {
     #expect(try GlimtAITjeneste.les(#"{"type":"arbeid","tegn":120}"#) == nil)
     #expect(try GlimtAITjeneste.les(#"{"type":"svar","svar":{"svar":"Hei","kilder":["a1"]}}"#)?.svar == "Hei")
     for f in ["tilgang", "modell", "svar", "stor", "nett", "tid", "opptatt"] {
-        #expect(throws: GlimtAIFeil(rawValue: f)) { try GlimtAITjeneste.les(#"{"type":"feil","kode":"\#(f)","tekst":"x"}"#) }
+        let feil = try #require(GlimtAIFeil(rawValue: f))
+        #expect(throws: feil) { try GlimtAITjeneste.les(#"{"type":"feil","kode":"\#(f)","tekst":"x"}"#) }
     }
     #expect(throws: GlimtAIFeil.svar) { try GlimtAITjeneste.les(#"{"type":"feil","kode":"ukjent"}"#) }
     #expect(throws: GlimtAIFeil.svar) { try GlimtAITjeneste.les("ikke json") }
