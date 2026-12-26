@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * Katalogen (katalog.json). Hvor den hentes står i [Katalogkilde]. Reserven i skjold lages av
+ * Katalogen (katalog.json). Hvor den hentes står i [Katalogkilde]. Den i skjold lages av
  * butikk/katalog/lag-katalog.mjs (arbeidsflyten .github/workflows/butikk-katalog.yml), og begge har samme format.
  */
 @Serializable
