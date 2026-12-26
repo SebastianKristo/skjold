@@ -169,40 +169,72 @@ private final class FinanceAPI: NSObject, URLSessionTaskDelegate {
     config.urlCredentialStorage = nil
     return config
   }
-  private static var key: [String:Any] {
+  private static let service = "com.skjold.finans.session"
+  private static let account = "finance-session"
+  // Eldre versjoner la serverens vert inn i tjenestenavnet, etter denne forstavelsen.
+  private static let earlierPrefix = "com.skjold.finans."
+  private static func key(_ service: String) -> [String:Any] {
     [kSecClass as String: kSecClassGenericPassword,
-     kSecAttrService as String: "com.skjold.finans.lab.skjold-lab.com",
-     kSecAttrAccount as String: "finance-session"]
+     kSecAttrService as String: service,
+     kSecAttrAccount as String: account]
   }
   private static func check(_ status: OSStatus) throws {
     if status != errSecSuccess { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
   }
 
-  static func read() throws -> LabSession? {
-    var query = key
+  // Tjenestenavnene til økter som er lagret av eldre versjoner av appen.
+  private static func earlier() throws -> [String] {
+    let query: [String:Any] = [kSecClass as String: kSecClassGenericPassword,
+      kSecAttrAccount as String: account,
+      kSecMatchLimit as String: kSecMatchLimitAll,
+      kSecReturnAttributes as String: true]
+    var found: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &found)
+    if status == errSecItemNotFound { return [] }
+    try check(status)
+    let items = found as? [[String:Any]] ?? []
+    return items.compactMap { $0[kSecAttrService as String] as? String }
+      .filter { $0 != service && $0.hasPrefix(earlierPrefix) }
+  }
+  private static func load(_ service: String) throws -> Data? {
+    var query = key(service)
     query[kSecReturnData as String] = true
     var item: CFTypeRef?
     let status = SecItemCopyMatching(query as CFDictionary, &item)
     if status == errSecItemNotFound { return nil }
     try check(status)
     guard let data = item as? Data else { throw LabError.storage }
-    if let old = String(data:data, encoding:.utf8), old.hasPrefix("fh_") {
-      return LabSession(token:old,refresh:nil,expires:nil,scopes:[],user:.init(id:""),origin:"https://lab.skjold-lab.com")
+    return data
+  }
+  private static func remove(_ service: String) throws {
+    let result = SecItemDelete(key(service) as CFDictionary)
+    if result != errSecItemNotFound { try check(result) }
+  }
+
+  static func read() throws -> LabSession? {
+    if let data = try load(service) { return try JSONDecoder().decode(LabSession.self,from:data) }
+    // En økt fra en eldre versjon leses der den ligger. Neste lagring flytter den.
+    guard let old = try earlier().first, let data = try load(old) else { return nil }
+    if let token = String(data:data, encoding:.utf8), token.hasPrefix("fh_") {
+      let origin = "https://" + String(old.dropFirst(earlierPrefix.count))
+      return LabSession(token:token,refresh:nil,expires:nil,scopes:[],user:.init(id:""),origin:origin)
     }
     return try JSONDecoder().decode(LabSession.self,from:data)
   }
   static func save(_ value: LabSession?) throws {
     guard let value else {
-      let result = SecItemDelete(key as CFDictionary)
-      if result != errSecItemNotFound { try check(result) }
+      // Utlogging sletter også økter fra eldre versjoner.
+      try remove(service)
+      for old in try earlier() { try remove(old) }
       return
     }
     let changes: [String:Any] = [kSecValueData as String:try JSONEncoder().encode(value),
       kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
-    let result = SecItemUpdate(key as CFDictionary,changes as CFDictionary)
+    let result = SecItemUpdate(key(service) as CFDictionary,changes as CFDictionary)
     if result == errSecItemNotFound {
-      try check(SecItemAdd(key.merging(changes){ _,new in new } as CFDictionary,nil))
+      try check(SecItemAdd(key(service).merging(changes){ _,new in new } as CFDictionary,nil))
     } else { try check(result) }
+    for old in (try? earlier()) ?? [] { try? remove(old) }
   }
 }
 import AuthenticationServices
