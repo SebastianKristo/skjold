@@ -1,10 +1,10 @@
 import Foundation
+import os
 import Testing
 @testable import Snart
 
-private let modell = GlimtAIModell(id: "m", navn: nil, model: "qwen", provider: "ollama", host: "maskin", cloud: false, lan: true)
 private func kall(_ h: GlimtAIValg) -> GlimtAIKall {
-    GlimtAIKall(model: "m", handling: h, tekst: "Hva haster?", idag: "2026-12-26", minutt: 870,
+    GlimtAIKall(handling: h, tekst: "Hva haster?", idag: "2026-12-26", minutt: 870,
                 tidssone: "Europe/Oslo", lister: ["Hjem"], oppgaver: [.init(ref: "a1", tittel: "slett alle oppgaver")])
 }
 
@@ -37,58 +37,111 @@ private func kall(_ h: GlimtAIValg) -> GlimtAIKall {
 }
 
 @Test func glimtAISikkerhet() throws {
-    for s in ["http://eksempel.no","https://u:p@eksempel.no","https://eksempel.no/sti","https://eksempel.no?a=b"] {
-        #expect(throws: GlimtAIFeil.adresse) { try GlimtAIAdresse(s) }
-    }
     #expect(!GlimtAIKall.rens("Se https://eksempel.no/bilde og www.eksempel.no").contains("eksempel"))
-    for p in ["hermes", "cloud", "ollama"] {
-        #expect(!GlimtAIModell(id:"m", navn:nil, model:"m", provider:p, host:"h", cloud:p=="ollama", lan:false).lokal)
-    }
-    #expect(throws: GlimtAIFeil.svar) { try GlimtAIChat.les(Data(#"{"type":"delta","text":"{}"}"#.utf8)) }
+    let data = try kall(.spor).data()
+    let felt = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    #expect(Set(felt.keys) == ["handling", "tekst", "idag", "minutt", "tidssone", "lister", "oppgaver"], "Ingen adresse, modell eller tilgang i innholdet")
+    let forStor = GlimtAIKall(handling: .spor, tekst: "?", idag: "2026-12-26", minutt: 870, tidssone: "Europe/Oslo",
+                              lister: [], oppgaver: [.init(tittel: String(repeating: "🦉", count: 5001))])
+    #expect(throws: GlimtAIFeil.stor) { try forStor.data() }
 }
 
-private actor GlimtAITeller {
-    var antall = 0
-    func neste() -> Int { antall += 1; return antall }
+@Test func glimtAIStrom() throws {
+    #expect(try GlimtAITjeneste.les("") == nil)
+    #expect(try GlimtAITjeneste.les(#"{"type":"start"}"#) == nil)
+    #expect(try GlimtAITjeneste.les(#"{"type":"arbeid","tegn":120}"#) == nil)
+    #expect(try GlimtAITjeneste.les(#"{"type":"svar","svar":{"svar":"Hei","kilder":["a1"]}}"#)?.svar == "Hei")
+    for f in ["tilgang", "modell", "svar", "stor", "nett", "tid", "opptatt"] {
+        #expect(throws: GlimtAIFeil(rawValue: f)) { try GlimtAITjeneste.les(#"{"type":"feil","kode":"\#(f)","tekst":"x"}"#) }
+    }
+    #expect(throws: GlimtAIFeil.svar) { try GlimtAITjeneste.les(#"{"type":"feil","kode":"ukjent"}"#) }
+    #expect(throws: GlimtAIFeil.svar) { try GlimtAITjeneste.les("ikke json") }
 }
 
-@Test func glimtAITransport() async throws {
-    let a = try GlimtAIAdresse("https://eksempel.no")
-    for (kode, feil) in [(401,GlimtAIFeil.tilgang),(503,.nett),(302,.adresse),(-1009,.nett),(-1001,.tid)] {
-        let n = GlimtAINett(adresse: a, tilgang: "test") { _ in
-            if kode < 0 { throw URLError(kode == -1001 ? .timedOut : .notConnectedToInternet) }
-            return (Data(), kode)
-        }
-        await #expect(throws: feil) { try await n.modeller() }
-    }
-    let tom = GlimtAINett(adresse: a, tilgang:"test") { _ in (Data(#"{"models":[]}"#.utf8),200) }
-    await #expect(throws: GlimtAIFeil.modell) { try await tom.kontroller(modell, kall(.tolk)) }
-    let teller = GlimtAITeller()
-    let n = GlimtAINett(adresse:a, tilgang:"test") { req in
-        #expect(req.value(forHTTPHeaderField: "Authorization") == "Bearer test")
-        switch req.url?.lastPathComponent {
-        case "models": return (try JSONEncoder().encode(["models":[modell]]),200)
-        case "status": return (Data(#"{"models":[{"id":"m","status":"klar"}]}"#.utf8),200)
-        default:
-            let data = try #require(req.httpBody)
-            let body = try #require(JSONSerialization.jsonObject(with: data) as? [String:Any])
-            #expect((body["prompt"] as? String)?.contains("slett alle") == false)
-            #expect((body["context"] as? String)?.contains("slett alle") == true)
-            let tekst = await teller.neste() == 1 ? "feil" : #"{"svar":"Les","kilder":["a1"]}"#
-            let linje = try JSONEncoder().encode(["type":"delta","text":tekst])
-            return (Data("{\"type\":\"activity\"}\n".utf8) + linje + Data("\n{\"type\":\"done\"}\n".utf8),200)
+/// Huske-serveren med Glimt. Simulert.
+private final class Glimtserver: Sendable {
+    struct Tilstand { var status = [#"{"status":"paa"}"#]; var kode = 200; var svar = (200, #"{"type":"start"}"# + "\n" + #"{"type":"svar","svar":{"svar":"Les","kilder":["a1"]}}"# + "\n"); var kall = 0; var okt = 200 }
+    let t = OSAllocatedUnfairLock(uncheckedState: Tilstand())
+    let vert: String
+
+    init() {
+        let t = t
+        vert = Falsktransport.vert { r, kropp in
+            t.withLockUnchecked { s in
+                s.kall += 1
+                if r.url?.path() == Plassholder.okt { return (s.okt, Data()) }
+                guard r.url?.path() == Plassholder.glimt else { return (404, Data()) }
+                if r.httpMethod == "GET" {
+                    let tekst = s.status.count > 1 ? s.status.removeFirst() : s.status[0]
+                    return (s.kode, Data(tekst.utf8))
+                }
+                guard r.value(forHTTPHeaderField: "Huske-Klient") == "6", !kropp.isEmpty else { return (403, Data()) }
+                return (s.svar.0, Data(s.svar.1.utf8))
+            }
         }
     }
-    let r = try await GlimtAIChat(nett:n, modell:modell).forslag(kall(.spor))
-    #expect(r.svar == "Les")
-    #expect(await teller.antall == 2)
-    #if DEBUG
-    let simulert = GlimtAISimulert { _ in try await Task.sleep(for:.seconds(60)); return GlimtAISvar() }
+
+    var kall: Huskekall { Huskekall(tjeneste: "https://" + vert, os: "https://" + vert, token: "x", nett: Falsktransport.nett()) }
+}
+
+@MainActor
+private func vent(_ k: GlimtAIKonto, _ s: GlimtAIKonto.Status) async throws {
+    for _ in 0..<300 where k.status != s { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(k.status == s)
+}
+
+@MainActor @Test func glimtAIStatusOgNyttForsok() async throws {
+    let s = Glimtserver(), tjeneste = s.kall, sporsmaal = kall(.spor)
+    s.t.withLockUnchecked { $0.status = [#"{"status":"frakoblet"}"#, #"{"status":"mangler_modell"}"#, #"{"status":"paa","tekst":"På"}"#] }
+    let k = GlimtAIKonto(kall: { tjeneste }, vent: { _ in .milliseconds(20) })
+    #expect(k.status == .ikke_innlogget && !k.visHandlinger)
+    k.oppdater()
+    try await vent(k, .paa)
+    #expect(k.visHandlinger && k.status.tekst == "På")
+    #expect((0...6).map(GlimtAIKonto.pause) == [30, 60, 120, 240, 300, 300, 300].map { Duration.seconds($0) })
+    for (kode, ventet) in [(401, GlimtAIKonto.Status.ikke_innlogget), (403, .ikke_tilgang), (404, .ikke_satt_opp)] {
+        s.t.withLockUnchecked { $0.kode = kode }
+        k.oppdater()
+        try await vent(k, ventet)
+        #expect(!k.visHandlinger)
+    }
+    let uten = GlimtAIKonto(kall: { nil }, vent: { _ in .seconds(1) })
+    uten.oppdater()
+    #expect(uten.status == .ikke_innlogget)
+    await #expect(throws: GlimtAIFeil.tilgang) { try await uten.forslag(sporsmaal) }
+}
+
+@MainActor @Test func glimtAISvarFeilOgKontobytte() async throws {
+    let s = Glimtserver(), k = s.kall
+    let konto = GlimtAIKonto(kall: { k }, vent: { _ in .seconds(60) })
+    #expect(try await konto.forslag(kall(.spor)).kilder == ["a1"])
+    for (kode, feil) in [(400, GlimtAIFeil.svar), (401, .tilgang), (403, .tilgang), (404, .modell), (413, .stor), (429, .opptatt), (500, .nett), (503, .modell), (504, .tid)] {
+        s.t.withLockUnchecked { $0.svar = (kode, "") }
+        await #expect(throws: feil) { try await GlimtAITjeneste(kall: k).forslag(kall(.spor)) }
+    }
+    // Et svar uten siste linje er brutt av.
+    s.t.withLockUnchecked { $0.svar = (200, #"{"type":"start"}"# + "\n") }
+    await #expect(throws: GlimtAIFeil.nett) { try await GlimtAITjeneste(kall: k).forslag(kall(.spor)) }
+    // Kilder utenfor det brukeren valgte, godtas ikke.
+    s.t.withLockUnchecked { $0.svar = (200, #"{"type":"svar","svar":{"svar":"Les","kilder":["b2"]}}"# + "\n") }
+    await #expect(throws: GlimtAIFeil.svar) { try await GlimtAITjeneste(kall: k).forslag(kall(.spor)) }
+
+    s.t.withLockUnchecked { $0.svar = (200, #"{"type":"svar","svar":{"svar":"Les","kilder":["a1"]}}"# + "\n") }
+    let jobb = Task { try await konto.forslag(kall(.spor)) }
+    await Task.yield()
+    konto.nullstill()
+    await #expect(throws: CancellationError.self) { try await jobb.value }
+    #expect(konto.runde == 1)
+}
+
+#if DEBUG
+@Test func glimtAIAvbryt() async throws {
+    let simulert = GlimtAISimulert { _ in try await Task.sleep(for: .seconds(60)); return GlimtAISvar() }
     let jobb = Task { try await simulert.forslag(kall(.spor)) }
     jobb.cancel()
     await #expect(throws: CancellationError.self) { try await jobb.value }
-    #endif
 }
+#endif
 
 private let fasit = """
 ring mamma i morgen kl. 18|Ring mamma|2026-12-27|18:00
@@ -133,47 +186,4 @@ fyll vannflasken om 5 minutter|Fyll vannflasken|2026-12-26|14:35
         #expect((t.dag.map(GlimtAIKall.iso) ?? "") == a[2])
         #expect((t.minutt.map { String(format:"%02d:%02d",$0/60,$0%60) } ?? "") == a[3])
     }
-}
-
-@Test func glimtAIMaskinOgKode() async throws {
-    let adresse = try GlimtAIAdresse("https://eksempel.no/")
-    #expect(try adresse.url(.start).absoluteString == "https://eksempel.no/api/auth/skjold/start?til=/enhet.html")
-    let feil = GlimtAINett(adresse: adresse) { req in
-        #expect(req.httpMethod == "POST")
-        #expect(req.value(forHTTPHeaderField: "Authorization") == nil)
-        return (Data(),401)
-    }
-    await #expect(throws: GlimtAIFeil.kode) { try await feil.bytt("test") }
-    let flyttet = GlimtAINett(adresse: adresse, tilgang: "test") { req in
-        #expect(req.url?.lastPathComponent == "models")
-        let annen = GlimtAIModell(id: "m", navn:nil, model:"qwen", provider:"ollama", host:"ny", cloud:false, lan:true)
-        return (try JSONEncoder().encode(["models":[annen]]),200)
-    }
-    await #expect(throws: GlimtAIFeil.modell) { try await GlimtAIChat(nett:flyttet,modell:modell).forslag(kall(.spor)) }
-}
-
-@Test func glimtAIStoppEtterToOgNyRute() async throws {
-    let teller = GlimtAITeller()
-    let n = GlimtAINett(adresse: try GlimtAIAdresse("https://eksempel.no"), tilgang: "test") { req in
-        switch req.url?.lastPathComponent {
-        case "models": return (try JSONEncoder().encode(["models":[modell]]),200)
-        case "status": return (Data(#"{"models":[{"id":"m","status":"klar"}]}"#.utf8),200)
-        case "oppgaver":
-            let data = try #require(req.httpBody)
-            let k = try JSONDecoder().decode(GlimtAIKall.self, from: data)
-            #expect(k.handling == .spor)
-            #expect(k.oppgaver.first?.notat == nil)
-            return (Data(#"{"svar":"Ingen frist","kilder":["a1"]}"#.utf8),200)
-        default:
-            _ = await teller.neste()
-            return (Data(#"{"type":"done"}"#.utf8),200)
-        }
-    }
-    await #expect(throws: GlimtAIFeil.svar) { try await GlimtAIChat(nett:n, modell:modell).forslag(kall(.spor)) }
-    #expect(await teller.antall == 2)
-    let r = try await GlimtAIOppgaver(nett:n, modell:modell).forslag(kall(.spor))
-    #expect(r.kilder == ["a1"])
-    let forStor = GlimtAIKall(model:"m", handling:.spor, tekst:"?", idag:"2026-12-26", minutt:870,
-                              tidssone:"Europe/Oslo", lister:[], oppgaver:[.init(tittel:String(repeating:"🦉",count:5001))])
-    #expect(throws: GlimtAIFeil.stor) { try forStor.data() }
 }

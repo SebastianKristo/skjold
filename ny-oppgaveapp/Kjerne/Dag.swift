@@ -17,6 +17,16 @@ nonisolated struct Dag: Hashable, Comparable, Codable, Sendable {
         self.init(d.year ?? 2000, d.month ?? 1, d.day ?? 1)
     }
 
+    /// ÅÅÅÅ-MM-DD, slik datoen sendes. Gir nil når dagen ikke finnes.
+    init?(iso: String) {
+        let d = iso.split(separator: "-", omittingEmptySubsequences: false)
+        guard iso.utf8.count == 10, d.count == 3, let a = Int(d[0]), let m = Int(d[1]), let n = Int(d[2]),
+              a >= 1, (1...12).contains(m), (1...Self.dagerI(maaned: m, aar: a)).contains(n) else { return nil }
+        self.init(a, m, n)
+    }
+
+    var iso: String { String(format: "%04d-%02d-%02d", aar, maaned, dag) }
+
     static var idag: Dag { Dag(.now) }
 
     var aar: Int { tall / 10_000 }
@@ -55,7 +65,7 @@ nonisolated struct Dag: Hashable, Comparable, Codable, Sendable {
         return utc.range(of: .day, in: .month, for: d)?.count ?? 30
     }
 
-    /// Samme dag i en senere måned. `anker` er den opprinnelige dagen, slik at 31. ikke glir til 28.
+    /// Samme dag i en senere måned. `anker` er dagen i måneden det regnes fra. Mangler den, brukes månedens siste.
     func plussMaaneder(_ antall: Int, anker: Int) -> Dag {
         let m = aar * 12 + (maaned - 1) + antall
         let nyttAar = m / 12, nyMaaned = m % 12 + 1
@@ -88,6 +98,10 @@ nonisolated enum Norsk {
 
     static func ukedag(_ dag: Dag) -> String { ukedager[dag.ukedag] }
     static func maaned(_ dag: Dag) -> String { maaneder[(dag.maaned - 1) % 12] }
+
+    static func kortMaaned(_ dag: Dag) -> String {
+        ["jan.", "feb.", "mars", "april", "mai", "juni", "juli", "aug.", "sept.", "okt.", "nov.", "des."][(dag.maaned - 1) % 12]
+    }
 
     static func dato(_ dag: Dag, idag: Dag) -> String {
         let grunn = "\(dag.dag). \(maaned(dag))"

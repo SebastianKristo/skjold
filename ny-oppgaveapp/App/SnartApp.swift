@@ -20,17 +20,23 @@ struct SnartApp: App {
     var body: some Scene {
         WindowGroup {
             Rotvisning()
+                .modelContainer(handlinger.lager)
+                // Et nytt lager gir nye visninger, så ingen side blander to kontoer.
+                .id(ObjectIdentifier(handlinger.lager))
                 .environment(handlinger)
                 .environment(nav)
                 .background(Temavindu(stil: tema == "lys" ? .light : tema == "mork" ? .dark : .unspecified))
                 .onOpenURL { nav.aapne($0) }
         }
-        .modelContainer(handlinger.lager)
+        // Sidene og arkene tilhører kontoen som var åpen.
+        .onChange(of: ObjectIdentifier(handlinger.lager)) { nav.nullstill() }
         .onChange(of: fase) { _, ny in
             switch ny {
             case .active:
                 nav.idag = .idag
                 handlinger.hentFraWidget()
+                handlinger.synk?.snart(.zero)
+                GlimtAIKonto.delt.oppdater()
             case .background:
                 handlinger.fullforVentende()
                 if handlinger.lagre() { Varsler.delt.fullforIBakgrunnen() }

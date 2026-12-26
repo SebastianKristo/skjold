@@ -19,15 +19,19 @@ stor="iPhone 17 Pro Max"; liten="iPhone 17e"
 xcrun simctl list devices available | grep -q "$liten (" || liten="iPhone 16e"
 xcrun simctl shutdown all 2>/dev/null
 klar "$stor"; echo "$(date +%T) klar"
-for s in idag planlagt lister sok liste kolonner smart oppgave ny nyliste nysmart innstillinger utseende varsler sveip widgeter hjelp om intro; do ta "$stor" "$s-lys" -skjerm $s -tema lys; done
+for s in idag planlagt lister sok liste mappe kolonner smart oppgave ny nyliste nysmart innstillinger innlogging glimt utseende varsler sveip widgeter hjelp om intro; do ta "$stor" "$s-lys" -skjerm $s -tema lys; done
+ta "$stor" tolket-lys -skjerm nytekst -tema lys -tekst "Middag hos mormor søndag kl. 18"
+ta "$stor" konflikt-lys -skjerm nytekst -tema lys -tekst "Møte i dag og i morgen"
+ta "$stor" konto-lys -skjerm konto -konto -tema lys
+ta "$stor" innlogget-lys -skjerm innstillinger -konto -glimt-test -tema lys
 echo "$(date +%T) stor ferdig"; xcrun simctl shutdown "$stor"; klar "$liten"
-for s in idag planlagt lister sok liste oppgave ny innstillinger intro; do ta "$liten" "$s-mork" -skjerm $s -tema mork; done
+for s in idag planlagt lister sok liste mappe oppgave ny innstillinger innlogging intro; do ta "$liten" "$s-mork" -skjerm $s -tema mork; done
 ta "$liten" idag-system -skjerm idag
 ta "$liten" tom -antall 0 -tema lys
 ta "$liten" mange -antall 500 -skjerm planlagt -tema lys
 ta "$liten" mangelister -antall 500 -tema lys
 xcrun simctl ui "$liten" content_size accessibility-extra-large
-for s in idag planlagt lister oppgave ny innstillinger liste; do ta "$liten" "$s-stortekst" -skjerm $s -tema lys; done
+for s in idag planlagt lister mappe oppgave ny innstillinger innlogging intro liste; do ta "$liten" "$s-stortekst" -skjerm $s -tema lys; done
 echo "$(date +%T) liten ferdig"
 # Små utgaver i loggen, så de kan leses uten å laste ned vedlegget.
 for f in "$ut"/*.jpg; do

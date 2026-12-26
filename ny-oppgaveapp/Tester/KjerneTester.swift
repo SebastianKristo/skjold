@@ -56,25 +56,6 @@ struct NorskTekstTester {
         #expect(r.prioritet == t.prioritet)
         #expect(r.etiketter == t.etiketter)
     }
-
-    @Test func `felter endret for hånd overstyres ikke av teksten`() {
-        var u = Utkast(), forrige = Tolket()
-        func skriv(_ s: String) {
-            let ny = NorskTekst.tolk(s, idag: idag, naa: naa)
-            u.fyll(fra: ny, forrige: forrige, start: Utkast(), vanligVarsel: 0)
-            forrige = ny
-        }
-        skriv("ring mamma i morgen kl. 18")
-        #expect(u.dag == Dag(2027, 1, 15))
-        #expect(u.varselFoer == 0)
-        u.dag = Dag(2027, 2, 1)
-        skriv("ring mamma i dag kl. 19")
-        #expect(u.dag == Dag(2027, 2, 1))
-        #expect(u.minutt == 1140)
-        skriv("ring mamma")
-        #expect(u.minutt == nil)
-        #expect(u.varselFoer == nil)
-    }
 }
 
 struct DagTester {
@@ -106,10 +87,16 @@ struct DagTester {
 }
 
 struct GjentakelseTester {
-    @Test func `den 31 glir ikke`() {
+    @Test("Månedens siste dag når dagen mangler, og dagen huskes ikke videre") func kortMaaned() {
         var d = Dag(2027, 1, 31), rekke: [Dag] = []
-        for _ in 0..<4 { d = Gjentakelse.maanedlig.neste(etter: d, anker: 31); rekke.append(d) }
-        #expect(rekke == [Dag(2027, 2, 28), Dag(2027, 3, 31), Dag(2027, 4, 30), Dag(2027, 5, 31)])
+        for _ in 0..<3 { d = Gjentakelse.maanedlig.nesteFrist(fra: d, idag: d); rekke.append(d) }
+        #expect(rekke == [Dag(2027, 2, 28), Dag(2027, 3, 28), Dag(2027, 4, 28)])
+    }
+
+    @Test("Er datoen passert, regnes det fra den opprinnelige dagen") func passertMaaned() {
+        #expect(Gjentakelse.maanedlig.nesteFrist(fra: Dag(2026, 10, 31), idag: Dag(2026, 12, 26)) == Dag(2026, 12, 31))
+        #expect(Gjentakelse.maanedlig.nesteFrist(fra: Dag(2026, 10, 31), idag: Dag(2026, 11, 3)) == Dag(2026, 11, 30))
+        #expect(Gjentakelse.aarlig.nesteFrist(fra: Dag(2024, 2, 29), idag: Dag(2026, 12, 26)) == Dag(2027, 2, 28))
     }
 
     @Test func `29 februar kommer tilbake i skuddår`() {
@@ -123,12 +110,12 @@ struct GjentakelseTester {
     }
 
     @Test func `forfalt ukesoppgave beholder ukedagen`() {
-        let n = Gjentakelse.ukentlig.nesteFrist(fra: Dag(2026, 12, 31), anker: 31, idag: Dag(2027, 1, 15))
+        let n = Gjentakelse.ukentlig.nesteFrist(fra: Dag(2026, 12, 31), idag: Dag(2027, 1, 15))
         #expect(n == Dag(2027, 1, 21))
     }
 
     @Test func `tidlig fullføring gir neste gang etter fristen`() {
-        let n = Gjentakelse.ukentlig.nesteFrist(fra: Dag(2027, 1, 16), anker: 16, idag: idag)
+        let n = Gjentakelse.ukentlig.nesteFrist(fra: Dag(2027, 1, 16), idag: idag)
         #expect(n == Dag(2027, 1, 23))
     }
 }
@@ -167,6 +154,13 @@ struct LagerTester {
         #expect(n.etikettNavn == ["hjem"])
         #expect(o.erFullfoert && !n.erFullfoert)
         #expect(o.fullfoer(i: k) == nil)
+    }
+
+    @Test("Fullføring følger kontrakten også når en gammel ankerdag er lagret") func ankerIgnoreres() throws {
+        let o = ny("Husleie") { $0.dag = Dag(2027, 2, 28); $0.gjentakelse = .maanedlig }
+        o.ankerDag = 31
+        let n = try #require(o.fullfoer(naa: dato(Dag(2027, 2, 28), 12, 0), i: k))
+        #expect(n.dag == Dag(2027, 3, 28) && n.ankerDag == 28)
     }
 
     @Test func `utkast og oppgave er like etter lagring`() {
@@ -377,13 +371,6 @@ extension LagerTester {
         #expect(h.lagringsfeil)
         #expect(h.melding?.angre == nil)
         #expect(try k.fetchCount(FetchDescriptor<Oppgave>()) == 0)
-    }
-
-    @Test("Demodomene krever bare vertsnavn") func demodomene() {
-        #expect(Demo.domene(" HTTPS://EKSEMPEL.NO/ ") == "eksempel.no")
-        #expect(Demo.domene("eksempel.no/sti") == nil)
-        #expect(Demo.domene("http://eksempel.no") == nil)
-        #expect(Demo.domene("") == nil)
     }
     #endif
 

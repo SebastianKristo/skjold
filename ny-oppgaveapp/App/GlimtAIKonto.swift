@@ -1,243 +1,174 @@
-import Security
-import SwiftUI
+import Foundation
+import Observation
 
+/// Glimt følger Skjold-kontoen. Huske-serveren kontrollerer tilgangen og velger modellen, så her er det bare en status.
 @MainActor @Observable
 final class GlimtAIKonto {
     static let delt = GlimtAIKonto()
-    private struct Tilgang: Codable {
-        var base: String
-        var token: String
-        var modell: GlimtAIModell?
-        var utloeper: Date
+
+    enum Status: String, Decodable, Equatable {
+        case paa, ikke_tilgang, ikke_innlogget, frakoblet, mangler_modell, ikke_satt_opp, sjekker
+
+        var tekst: String {
+            switch self {
+            case .paa: "På"
+            case .ikke_tilgang: "Ingen tilgang"
+            case .ikke_innlogget: "Krever innlogging"
+            case .frakoblet: "Ikke tilgjengelig nå"
+            case .mangler_modell: "Mangler modell"
+            case .ikke_satt_opp: "Ikke satt opp"
+            case .sjekker: "Sjekker"
+            }
+        }
+
+        var forklaring: String {
+            switch self {
+            case .paa: "Aktiv via Skjold OS"
+            case .ikke_tilgang: "Kontoen din har ikke tilgang til Glimt. Den som eier serveren, kan gi deg det i Skjold OS."
+            case .ikke_innlogget: "Logg inn med Skjold for å bruke Glimt."
+            case .frakoblet: "Får ikke kontakt med Glimt akkurat nå. Huske prøver igjen av seg selv."
+            case .mangler_modell: "Glimt mangler en modell på serveren. Huske prøver igjen av seg selv."
+            case .ikke_satt_opp: "Glimt er ikke satt opp på serveren din."
+            case .sjekker: "Sjekker om Glimt er klar."
+            }
+        }
+
+        var proverIgjen: Bool { self == .frakoblet || self == .mangler_modell }
     }
-    private let sok: [String: Any] = [
-        kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "Huske6.GlimtAI",
-        kSecAttrAccount as String: "lokal",
-        kSecAttrSynchronizable as String: false
-    ]
-    private var tilgang: Tilgang?
-    private(set) var modeller: [GlimtAIModell] = []
-    private(set) var status = "Ikke tilkoblet"
-    private(set) var base = ""
-    var modell: GlimtAIModell? { tilgang?.modell }
+
+    private(set) var status = Status.ikke_innlogget
+    /// Åpne forslag blir stående selv om statusen endres mens brukeren leser.
     var aapneArk = 0
-    var visHandlinger: Bool { modell != nil || aapneArk > 0 }
-    var koblet: Bool { tilgang != nil }
+    /// Øker når kontoen byttes. Svar fra den forrige kontoen forkastes.
+    private(set) var runde = 0
+    @ObservationIgnored private var jobb: Task<Void, Never>?
+    @ObservationIgnored private let kall: @MainActor () -> Huskekall?
+    @ObservationIgnored private let vent: (Int) -> Duration
+
+    /// Testene setter inn sitt eget kall og kortere pauser.
+    init(kall: @escaping @MainActor () -> Huskekall? = { Konto.delt.kall }, vent: @escaping (Int) -> Duration = GlimtAIKonto.pause) {
+        self.kall = kall
+        self.vent = vent
+        #if DEBUG
+        if simulert { status = Demo.glimtAv ? .ikke_innlogget : .paa }
+        #endif
+    }
+
+    /// 30 sekunder, og så dobbelt så lenge for hvert forsøk, høyst fem minutter.
+    nonisolated static func pause(_ forsok: Int) -> Duration { .seconds(min(300, 30 * (1 << min(forsok, 4)))) }
+
+    var visHandlinger: Bool { status == .paa || aapneArk > 0 }
+
     var simulert: Bool {
         #if DEBUG
-        Demo.aktiv && ProcessInfo.processInfo.arguments.contains("-glimt-test")
+        Demo.aktiv
         #else
         false
         #endif
     }
 
-    private init() {
+    /// Ved åpning, etter innlogging og når nettet kommer tilbake.
+    func oppdater() {
+        guard !simulert else { return }
+        jobb?.cancel()
+        guard let k = kall() else { status = .ikke_innlogget; return }
+        if status != .paa { status = .sjekker }
+        let nr = runde
+        jobb = Task { [weak self, vent] in
+            var forsok = 0
+            while !Task.isCancelled {
+                let ny = await Self.hent(k)
+                guard let self, !Task.isCancelled, nr == self.runde else { return }
+                self.status = ny
+                guard ny.proverIgjen else { return }
+                try? await Task.sleep(for: vent(forsok))
+                forsok += 1
+            }
+        }
+    }
+
+    /// Kontoen er byttet eller logget ut.
+    func nullstill() {
+        guard !simulert else { return }
+        runde += 1
+        jobb?.cancel()
+        status = .ikke_innlogget
+        oppdater()
+    }
+
+    private static func hent(_ k: Huskekall) async -> Status {
+        struct Svar: Decodable { let status: String }
+        do {
+            let data = try await k.send(Plassholder.glimt, frist: 15)
+            guard let s = try? JSONDecoder().decode(Svar.self, from: data) else { return .frakoblet }
+            return Status(rawValue: s.status) ?? .frakoblet
+        } catch {
+            return switch error as? Tjenestefeil {
+            case .utloept: .ikke_innlogget
+            case .nektet: .ikke_tilgang
+            case .mangler: .ikke_satt_opp
+            default: .frakoblet
+            }
+        }
+    }
+
+    /// Ber om et forslag. Et svar som kommer etter utlogging eller kontobytte, forkastes.
+    func forslag(_ k: GlimtAIKall) async throws -> GlimtAISvar {
         #if DEBUG
-        if simulert {
-            if !ProcessInfo.processInfo.arguments.contains("-glimt-av") { testkonto() }
-            return
-        }
+        if simulert { return try await Demo.glimtAIKlient().forslag(k) }
         #endif
-        var q = sok
-        q[kSecReturnData as String] = true
-        var svar: CFTypeRef?
-        if SecItemCopyMatching(q as CFDictionary, &svar) == errSecSuccess,
-           let data = svar as? Data, let t = try? JSONDecoder().decode(Tilgang.self, from: data) {
-            base = t.base
-            tilgang = t
-            if t.utloeper <= .now { utloep() }
-            else { status = "Tilkoblet · sjekkes før sending" }
+        guard let tjeneste = kall() else { throw GlimtAIFeil.tilgang }
+        let nr = runde
+        do {
+            let svar = try await GlimtAITjeneste(kall: tjeneste).forslag(k)
+            try Task.checkCancellation()
+            guard nr == runde else { throw CancellationError() }
+            return svar
+        } catch {
+            guard nr == runde else { throw CancellationError() }
+            if let f = error as? GlimtAIFeil, [.tilgang, .modell, .nett].contains(f) { oppdater() }
+            throw error
         }
-    }
-
-    #if DEBUG
-    private func testkonto() {
-        let m = Demo.glimtAIModell
-        base = Demo.glimtAIAdresse
-        modeller = [m]
-        status = "Simulert"
-        tilgang = Tilgang(base: base, token: "", modell: m, utloeper: .distantFuture)
-    }
-    #endif
-
-    private func skriv(_ t: Tilgang) throws {
-        if !simulert {
-            let felt: [String: Any] = [
-                kSecValueData as String: try JSONEncoder().encode(t),
-                kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-            ]
-            var kode = SecItemUpdate(sok as CFDictionary, felt as CFDictionary)
-            if kode == errSecItemNotFound { kode = SecItemAdd(sok.merging(felt) { _, ny in ny } as CFDictionary, nil) }
-            guard kode == errSecSuccess else { throw GlimtAIFeil.lagring }
-        }
-        tilgang = t
-        base = t.base
-    }
-
-    func utloep() {
-        tilgang = nil
-        modeller = []
-        status = "Koble til på nytt."
-        if !simulert {
-            UserDefaults.standard.removeObject(forKey: "GlimtAI.notat")
-            let kode = SecItemDelete(sok as CFDictionary)
-            if kode != errSecSuccess && kode != errSecItemNotFound { status = "Kunne ikke slette nøkkelen. Lås opp og prøv igjen." }
-        }
-    }
-
-    private func nett() throws -> GlimtAINett {
-        guard let t = tilgang, t.utloeper > .now else { utloep(); throw GlimtAIFeil.tilgang }
-        return GlimtAINett(adresse: try GlimtAIAdresse(t.base), tilgang: t.token)
-    }
-
-    func koble(_ a: GlimtAIAdresse, kode: String) async throws {
-        #if DEBUG
-        if simulert {
-            guard Demo.glimtAIKode(kode) else { throw GlimtAIFeil.kode }
-            testkonto()
-            return
-        }
-        #endif
-        let token = try await GlimtAINett(adresse: a).bytt(kode)
-        try Task.checkCancellation()
-        try skriv(Tilgang(base: a.base, token: token, modell: nil, utloeper: Date.now.addingTimeInterval(8 * 3600)))
-        status = "Tilkoblet"
-        try await sjekk()
-    }
-
-    func velg(_ m: GlimtAIModell) throws {
-        guard var t = tilgang, m.lokal, modeller.contains(m) else { throw GlimtAIFeil.modell }
-        t.modell = m
-        try skriv(t)
-        status = "Modell valgt"
-    }
-
-    func sjekk() async throws {
-        if simulert { return }
-        status = "Sjekker status"
-        let n = try nett()
-        modeller = try await n.modeller()
-        guard let m = modell else {
-            status = modeller.isEmpty ? "Ingen lokale modeller" : "Velg lokal modell"
-            return
-        }
-        guard modeller.contains(m) else { status = "Modellen er endret eller mangler. Velg på nytt."; return }
-        switch try await n.status(m) {
-        case "klar": status = "Klar"
-        case "mangler_modell": status = "Modellen er ikke installert"
-        default: status = "Modellen er utilgjengelig"
-        }
-    }
-
-    func mislyktes() { if koblet { status = "Kunne ikke sjekke status" } }
-
-    func kobleFra() async {
-        let n = try? nett()
-        utloep()
-        if status.contains("slette") { return }
-        status = "Frakoblet"
-        if let n, !simulert {
-            do { _ = try await n.send(.ut, Data("{}".utf8)) }
-            catch { status = "Frakoblet her. Glimt kunne ikke bekrefte utlogging." }
-        }
-    }
-
-    func klient() throws -> any GlimtAI {
-        guard let modell else { throw GlimtAIFeil.modell }
-        #if DEBUG
-        if simulert {
-            return Demo.glimtAIKlient()
-        }
-        #endif
-        return GlimtAIChat(nett: try nett(), modell: modell)
     }
 }
 
-struct GlimtAIInnstillinger: View {
-    private let konto = GlimtAIKonto.delt
-    @Environment(\.openURL) private var aapne
-    @AppStorage("GlimtAI.notat") private var notat = false
-    @State private var adresse = ""
-    @State private var kode = ""
-    @State private var feil = ""
-    @State private var jobb: Task<Void, Never>?
-    @State private var startet: GlimtAIAdresse?
+/// Sender forespørselen til Huske-serveren og leser svaret mens det kommer.
+struct GlimtAITjeneste: GlimtAI {
+    let kall: Huskekall
 
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Glimt").font(.snart(29, .fet, .title)).accessibilityAddTraits(.isHeader)
-                Text(konto.status).font(.rad)
-                Group {
-                    if konto.koblet {
-                        Text(verbatim: konto.base)
-                        if let m = konto.modell { Text(verbatim: "Valgt · " + m.beskrivelse) }
-                        ForEach(konto.modeller) { m in
-                            Button { start { try konto.velg(m); try await konto.sjekk() } } label: {
-                                Label(m.beskrivelse, systemImage: m == konto.modell ? "checkmark.circle.fill" : "circle")
-                            }.buttonStyle(Hovedknapp(slag: .rolig))
-                        }
-                        Button("Sjekk status") { start { try await konto.sjekk() } }.buttonStyle(Hovedknapp())
-                        Button("Koble fra") { notat = false; start { await konto.kobleFra() } }.buttonStyle(Hovedknapp(slag: .rolig))
-                    } else {
-                        TextField("https://glimt.eksempel.no", text: $adresse)
-                            .accessibilityLabel("Glimt-adresse").keyboardType(.URL).textInputAutocapitalization(.never)
-                            .autocorrectionDisabled().textFieldStyle(.roundedBorder)
-                            .onChange(of: adresse) { startet = nil; kode = "" }
-                        Button("Hent engangskode") {
-                            do {
-                                let a = try GlimtAIAdresse(adresse)
-                                if !konto.simulert { aapne(try a.url(.start)) }
-                                startet = a
-                                feil = ""
-                            } catch { feil = GlimtAIFeil.adresse.localizedDescription }
-                        }.buttonStyle(Hovedknapp())
-                        if let startet {
-                            Text("Lim inn koden innen to minutter. Tilgangen varer inntil åtte timer og opphører når Glimt starter på nytt.")
-                            SecureField("Engangskode", text: $kode).textContentType(.oneTimeCode)
-                                .textInputAutocapitalization(.never).textFieldStyle(.roundedBorder)
-                            Button("Koble til") {
-                                let verdi = kode
-                                kode = ""
-                                start { try await konto.koble(startet, kode: verdi) }
-                            }.buttonStyle(Hovedknapp()).disabled(kode.trimmet.isEmpty)
-                        }
-                    }
-                }.disabled(jobb != nil)
-                if jobb != nil {
-                    ProgressView("Kontakter Glimt")
-                    Button("Stopp") { jobb?.cancel() }.buttonStyle(Hovedknapp(slag: .rolig))
-                }
-                if !feil.isEmpty { Text(feil).foregroundStyle(Farge.fare) }
-                Text("Hva deles?").font(.rad)
-                Text("Du ser teksten før hver sending. Glimt får bare valgte oppgaver med tittel, dato, tid, liste, prioritet og deloppgaver. Bilder og lenkefelt sendes aldri. Bare lokale modeller kan velges.")
-                if konto.koblet {
-                    Toggle("Ta med notater", isOn: $notat)
-                    if konto.simulert { Text("Testmodus. Ingen tilkobling til en server.").font(.under) }
-                }
-            }.padding(20)
-        }.tint(Farge.tone).arkstil().onAppear {
-            adresse = konto.base
-            #if DEBUG
-            if konto.simulert { adresse = Demo.glimtAIAdresse }
-            #endif
-            if konto.koblet { start { try await konto.sjekk() } }
-        }.onDisappear { jobb?.cancel(); kode = "" }
+    func forslag(_ k: GlimtAIKall) async throws -> GlimtAISvar {
+        let kropp = try k.data()
+        do {
+            var svar: GlimtAISvar?
+            for try await l in kall.linjer(Plassholder.glimt, kropp: kropp, frist: 90) {
+                if let s = try Self.les(l) { svar = s; break }
+            }
+            guard let svar else { throw GlimtAIFeil.nett }
+            return try svar.sjekk(k)
+        } catch let e as Tjenestefeil {
+            throw switch e {
+            case .utloept, .nektet: GlimtAIFeil.tilgang
+            case .mangler, .status(503, _): GlimtAIFeil.modell
+            case .status(429, _): GlimtAIFeil.opptatt
+            case .status(413, _): GlimtAIFeil.stor
+            case .status(400, _), .status(422, _): GlimtAIFeil.svar
+            case .status(504, _): GlimtAIFeil.tid
+            case .nett, .status: GlimtAIFeil.nett
+            }
+        }
     }
 
-    private func start(_ f: @escaping @MainActor () async throws -> Void) {
-        guard jobb == nil else { return }
-        feil = ""
-        jobb = Task {
-            defer { jobb = nil }
-            do { try await f() }
-            catch is CancellationError { }
-            catch {
-                if error as? GlimtAIFeil == .tilgang { konto.utloep() }
-                konto.mislyktes()
-                feil = ((error as? GlimtAIFeil) ?? .nett).localizedDescription
-            }
+    /// Én linje i strømmen. nil betyr at Glimt fortsatt arbeider.
+    static func les(_ linje: String) throws -> GlimtAISvar? {
+        struct Linje: Decodable { let type: String; var svar: GlimtAISvar?; var kode: String? }
+        if linje.trimmet.isEmpty { return nil }
+        guard linje.utf8.count <= 131_072, let l = try? JSONDecoder().decode(Linje.self, from: Data(linje.utf8)) else { throw GlimtAIFeil.svar }
+        switch l.type {
+        case "svar":
+            guard let s = l.svar else { throw GlimtAIFeil.svar }
+            return s
+        case "feil": throw l.kode.flatMap(GlimtAIFeil.init(rawValue:)) ?? .svar
+        default: return nil
         }
     }
 }

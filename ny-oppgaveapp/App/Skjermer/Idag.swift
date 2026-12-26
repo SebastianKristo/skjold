@@ -50,7 +50,9 @@ struct IdagSkjerm: View {
                 if visFerdige { Oppgaverader(oppgaver: ferdige) }
             }
         }
-        .hovedside("I dag")
+        .hovedside("I dag") {
+            Button("Søk", systemImage: "magnifyingglass") { nav.fane = .sok }.accessibilityIdentifier("sok-idag")
+        }
     }
 
     @ViewBuilder private func hode(aapne: [Oppgave], ferdige: Int) -> some View {

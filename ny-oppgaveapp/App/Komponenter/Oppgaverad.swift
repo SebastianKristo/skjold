@@ -13,12 +13,14 @@ struct Oppgaverader: View {
     var valg = Radvalg()
     var merket: Binding<Set<UUID>>?
     var flytt: ((IndexSet, Int) -> Void)?
+    /// Loddrett linje til venstre, som i Planlagt.
+    var tidslinje = false
 
     var body: some View {
         let siste = oppgaver.count - 1
         ForEach(Array(oppgaver.enumerated()), id: \.element.id) { i, o in
             Oppgaverad(oppgave: o, valg: valg, forste: i == 0, siste: i == siste, merket: merket)
-                .siderad()
+                .modifier(Tidslinjerad(paa: tidslinje))
         }
         .onMove(perform: merket == nil ? flytt : nil)
     }
@@ -30,12 +32,13 @@ struct Oppgaverad: View {
     var forste = true
     var siste = true
     var merket: Binding<Set<UUID>>?
+    /// Av når raden ligger i noe som selv rulles sidelengs.
+    var kanSveipes = true
     @Environment(Navigasjon.self) private var nav
     @Environment(Handlinger.self) private var handlinger
     @Environment(Glimt.self) private var glimt
     @Environment(\.accessibilityReduceMotion) private var roligere
     @Environment(\.dynamicTypeSize) private var tekststorrelse
-    @AppStorage(Nokkel.sveip, store: .felles) private var sveip = Sveipvalg.utsett.rawValue
     @State private var hakeramme = CGRect.zero
     @State private var velgerDato = false
 
@@ -56,6 +59,7 @@ struct Oppgaverad: View {
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
             .accessibilityHint(merket == nil ? "Åpner oppgaven" : "")
+            .accessibilityActions { if merket == nil { Button("Slett") { handlinger.slett([oppgave]) } } }
             if oppgave.flagget, !stor {
                 flagg.padding(.top, 16)
             }
@@ -72,21 +76,13 @@ struct Oppgaverad: View {
         .padding(.leading, 16).padding(.trailing, 6)
         .background(valgt ? AnyShapeStyle(Farge.hake.opacity(0.14)) : AnyShapeStyle(.clear))
         .background(Farge.kort)
+        .modifier(Sveiperad(id: oppgave.id, paa: kanSveipes && merket == nil) { handlinger.slett([oppgave], etterSveip: true) })
         .overlay(alignment: .top) {
             if !forste { Farge.linje.frame(height: 1).padding(.leading, 16) }
         }
         .clipShape(form)
         .contentShape(.contextMenuPreview, .rect(cornerRadius: 24))
         .contextMenu { if merket == nil { Oppgavemeny(oppgave: oppgave, velgDato: { velgerDato = true }) } }
-        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            if merket == nil {
-                Button(oppgave.erFullfoert ? "Åpne igjen" : "Fullfør", systemImage: oppgave.erFullfoert ? "arrow.uturn.backward" : "checkmark") { trykkHake() }
-                    .tint(Farge.hake)
-            }
-        }
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            if merket == nil { ForEach(sveiperekke, id: \.self) { sveipknapp($0) } }
-        }
         .sheet(isPresented: $velgerDato) {
             FlereDatoArk(tittel: "Velg dato", dag: oppgave.dag, minutt: oppgave.minutt) { handlinger.settDato([oppgave], dag: $0, minutt: $1) }
         }
@@ -148,25 +144,6 @@ struct Oppgaverad: View {
         Haptikk.spill(.valg)
         withAnimation(.snappy(duration: 0.2)) { merket?.wrappedValue.formSymmetricDifference([oppgave.id]) }
     }
-
-    /// Valget fra innstillingene ligger ytterst og utføres ved fullt sveip.
-    private var sveiperekke: [Sveipvalg] {
-        let f = Sveipvalg(rawValue: sveip) ?? .utsett
-        return [f] + Sveipvalg.allCases.filter { $0 != f }
-    }
-
-    @ViewBuilder private func sveipknapp(_ v: Sveipvalg) -> some View {
-        switch v {
-        case .utsett:
-            Button("Utsett", systemImage: "clock") { handlinger.utsett([oppgave], til: max(nav.idag, oppgave.dag ?? nav.idag).pluss(1)) }
-                .tint(Farge.dempet)
-        case .flagg:
-            Button(oppgave.flagget ? "Fjern flagg" : "Flagg", systemImage: "flag") { handlinger.flagg([oppgave], !oppgave.flagget) }
-                .tint(Farge.tekst)
-        case .slett:
-            Button("Slett", systemImage: "trash") { handlinger.slett([oppgave]) }.tint(Farge.fare)
-        }
-    }
 }
 
 struct Radinfo: View {
@@ -188,7 +165,7 @@ struct Radinfo: View {
                     Text(Norsk.relativ(d, idag: idag))
                 }
                 if let m = oppgave.minutt { del("clock", Norsk.klokke(m)) }
-                if valg.visListe, let l = oppgave.liste { Text(l.navn) }
+                if valg.visListe, let l = oppgave.liste { Text(l.fulltNavn) }
                 if let g = oppgave.gjentakelse { del("repeat", g.rawValue) }
                 if !deler.isEmpty { del("checklist", "\(deler.count { $0.fullfoert }) av \(deler.count)") }
                 if !oppgave.notat.isEmpty { Image(systemName: "note.text").accessibilityLabel("Har notat") }
@@ -229,7 +206,7 @@ struct Oppgavemeny: View {
                 handlinger.flagg([oppgave], !oppgave.flagget)
             }
             Menu("Flytt til liste", systemImage: "folder") {
-                ForEach(lister) { l in Button(l.navn, systemImage: l.ikon) { handlinger.flytt([oppgave], til: l) } }
+                Listemeny(lister: lister) { handlinger.flytt([oppgave], til: $0) }
             }
             if let s = oppgave.liste?.sorterteSeksjoner, !s.isEmpty, let l = oppgave.liste {
                 Menu("Flytt til seksjon", systemImage: "rectangle.split.1x2") {
@@ -256,6 +233,64 @@ struct Utsettvalg: View {
             Button("I morgen", systemImage: "sun.max") { handlinger.utsett([oppgave], til: nav.idag.pluss(1)) }
             Button("Lørdag", systemImage: "calendar") { handlinger.utsett([oppgave], til: nav.idag.pluss((5 - nav.idag.ukedag + 7) % 7 == 0 ? 7 : (5 - nav.idag.ukedag + 7) % 7)) }
             Button("Neste uke", systemImage: "arrow.right") { handlinger.utsett([oppgave], til: nav.idag.pluss(7 - nav.idag.ukedag)) }
+        }
+    }
+}
+
+/// Listene i en meny, med mappene som undermenyer.
+struct Listemeny: View {
+    let lister: [Liste]
+    let velg: (Liste) -> Void
+
+    var body: some View {
+        ForEach(lister.filter { $0.mappe == nil }) { l in Button(l.navn, systemImage: l.ikon) { velg(l) } }
+        ForEach(lister.mapper) { m in
+            Menu(m.navn, systemImage: "folder") {
+                ForEach(m.synligeLister) { l in Button(l.navn, systemImage: l.ikon) { velg(l) } }
+            }
+        }
+    }
+}
+
+/// Listene i en velger, gruppert etter mappe.
+struct Listevalg: View {
+    let lister: [Liste]
+
+    var body: some View {
+        ForEach(lister.filter { $0.mappe == nil }) { Label($0.navn, systemImage: $0.ikon).tag(UUID?.some($0.id)) }
+        ForEach(lister.mapper) { m in
+            Section(m.navn) { ForEach(m.synligeLister) { Label($0.navn, systemImage: $0.ikon).tag(UUID?.some($0.id)) } }
+        }
+    }
+}
+
+extension [Liste] {
+    /// Mappene listene ligger i, i den rekkefølgen brukeren har gitt dem.
+    var mapper: [Mappe] {
+        Dictionary(compactMap(\.mappe).filter { $0.slettet == nil }.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            .values.sorted { $0.rekkefoelge < $1.rekkefoelge }
+    }
+}
+
+/// En rad med plass til tidslinjen. Marginene ligger inni raden, så linjen ikke brytes.
+struct Tidslinjerad: ViewModifier {
+    var paa = true
+    var topp: CGFloat = 0
+    var bunn: CGFloat = 0
+    var forste = false
+
+    func body(content: Content) -> some View {
+        if paa {
+            content
+                .padding(.top, topp).padding(.bottom, bunn).padding(.leading, 40).padding(.trailing, 18)
+                .background(alignment: .leading) {
+                    Farge.linje.frame(width: 2).padding(.leading, 23).padding(.top, forste ? topp + 14 : 0)
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
+                .listRowBackground(Farge.bakgrunn)
+        } else {
+            content.siderad(topp: topp, bunn: bunn)
         }
     }
 }

@@ -10,28 +10,29 @@ struct InnstillingerSkjerm: View {
     @AppStorage(Nokkel.tema, store: .felles) private var tema = "system"
     @AppStorage(Nokkel.varsler, store: .felles) private var varsler = true
     @AppStorage(Nokkel.standardliste, store: .felles) private var standardliste = ""
-    @AppStorage(Nokkel.sveip, store: .felles) private var sveip = Sveipvalg.utsett.rawValue
-    #if DEBUG
-    @AppStorage("huske.demo.innlogget") private var demoprofil = false
+    private let konto = Konto.delt
     @State private var bekreftUt = false
-    #endif
     @State private var bekreft = false
 
     var body: some View {
         let std = lister.first { $0.id.uuidString == standardliste } ?? lister.first(where: \.erInnboks)
+        let glimt = GlimtAIKonto.delt.status
         Innstillingsramme(tittel: "Innstillinger") {
+            kontokort
+            Kort {
+                Knapperad(ikon: "sparkles", tittel: "Glimt", verdi: glimt == .ikke_innlogget ? "Om Glimt" : glimt.tekst) { nav.gaa(.innstilling(.glimt)) }
+            }
             Gruppe("Oppgaver") {
                 Valgrad(ikon: std?.ikon ?? "tray", tittel: "Standardliste", verdi: std?.navn ?? "Innboks",
                         valg: Binding(get: { std?.id.uuidString ?? "" }, set: { standardliste = $0 })) {
-                    ForEach(lister) { Label($0.navn, systemImage: $0.ikon).tag($0.id.uuidString) }
+                    ForEach(lister) { Label($0.fulltNavn, systemImage: $0.ikon).tag($0.id.uuidString) }
                 }
                 Knapperad(ikon: "bell", tittel: "Varsler", verdi: varselstatus) { nav.gaa(.innstilling(.varsler)) }
             }
-            GlimtAIInnstillingsrad()
             Gruppe("Tilpasning") {
                 Knapperad(ikon: "circle.lefthalf.filled", tittel: "Utseende", verdi: Tema.navn[tema] ?? "System") { nav.gaa(.innstilling(.utseende)) }
                 Knapperad(ikon: "hand.draw", tittel: "Sveip og hurtigvalg",
-                          under: "Mot venstre · " + (Sveipvalg(rawValue: sveip)?.navn ?? "Utsett")) { nav.gaa(.innstilling(.sveip)) }
+                          under: "Slett i begge retninger") { nav.gaa(.innstilling(.sveip)) }
                 if Fellesomraade.mappe != nil {
                     Knapperad(ikon: "square.grid.2x2", tittel: "Widgeter") { nav.gaa(.innstilling(.widgeter)) }
                 }
@@ -56,8 +57,7 @@ struct InnstillingerSkjerm: View {
                 .disabled(ferdige.isEmpty)
             }
             .padding(.top, 10)
-            #if DEBUG
-            if demoprofil {
+            if konto.innlogget {
                 Kort {
                     Button(role: .destructive) { bekreftUt = true } label: {
                         HStack(spacing: 12) {
@@ -68,20 +68,47 @@ struct InnstillingerSkjerm: View {
                         .foregroundStyle(Farge.fare)
                         .padding(.horizontal, 16).frame(minHeight: 56)
                     }
-                    .buttonStyle(Radstil())
-                    .alert("Logge ut?", isPresented: $bekreftUt) {
-                        Button("Logg ut", role: .destructive) { demoprofil = false }
-                        Button("Avbryt", role: .cancel) {}
-                    } message: { Text("Oppgavene blir liggende på telefonen.") }
+                    .buttonStyle(Radstil()).accessibilityIdentifier("loggut")
                 }
+                .padding(.top, 10)
             }
-            #endif
         }
         .oppdaterVarselstatus()
+        .alert("Logge ut?", isPresented: $bekreftUt) {
+            Button("Logg ut", role: .destructive) { Task { await konto.loggUt() } }
+            Button("Avbryt", role: .cancel) {}
+        } message: {
+            let venter = handlinger.synk?.ventende ?? 0
+            Text(venter == 0 ? "Oppgavene i kontoen vises igjen når du logger inn."
+                : "\(Norsk.antall(venter, "endring", "endringer")) er ikke sendt ennå. De blir liggende på telefonen og sendes når du logger inn igjen.")
+        }
         .alert("Fjerne \(ferdige.count) fullførte?", isPresented: $bekreft) {
             Button("Fjern", role: .destructive) { handlinger.slett(ferdige) }
             Button("Avbryt", role: .cancel) {}
         } message: { Text("Du kan angre rett etterpå.") }
+    }
+
+    @ViewBuilder private var kontokort: some View {
+        Kort {
+            if let t = konto.tilgang {
+                Knapperad(ikon: "person.crop.circle", tittel: t.navn, under: Synkstatus.tekst(handlinger.synk, utloept: konto.utloept)) { nav.gaa(.innstilling(.konto)) }
+                    .accessibilityIdentifier("konto")
+            } else {
+                Button { nav.gaa(.innlogging) } label: {
+                    HStack(spacing: 12) {
+                        SkjoldMerke().frame(width: 24)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Logg inn med Skjold").font(.snart(16, .halvfet))
+                            Text("Valgfritt. Gir synk og Glimt.").font(.under).foregroundStyle(Farge.dempet)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: "chevron.right").font(.system(.footnote, weight: .semibold)).foregroundStyle(Farge.dempet).accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 9).frame(minHeight: 56)
+                }
+                .buttonStyle(Radstil()).accessibilityIdentifier("logginn")
+            }
+        }
     }
 
     private var varselstatus: String {
@@ -92,23 +119,6 @@ struct InnstillingerSkjerm: View {
         case .provisional: return "Stille"
         case .authorized, .ephemeral: return "På"
         @unknown default: return "Ukjent"
-        }
-    }
-}
-
-private struct Gruppe<Rader: View>: View {
-    let navn: String
-    let rader: Rader
-
-    init(_ navn: String, @ViewBuilder innhold: () -> Rader) {
-        self.navn = navn
-        rader = innhold()
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Overskrift(navn)
-            Kort { rader }
         }
     }
 }
@@ -131,28 +141,6 @@ private enum Tema {
     static let navn = ["system": "System", "lys": "Lyst", "mork": "Mørkt"]
 }
 
-private struct Innstillingsramme<Innhold: View>: View {
-    let tittel: String
-    @ViewBuilder let innhold: Innhold
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Sidetittel(tekst: tittel).padding(.bottom, 4)
-                innhold
-            }
-            .padding(.horizontal, 18).padding(.bottom, 24)
-        }
-        .underside()
-    }
-}
-
-private struct Hint: View {
-    let tekst: String
-    init(_ t: String) { tekst = t }
-    var body: some View { Text(tekst).font(.under).foregroundStyle(Farge.dempet).padding(.horizontal, 4) }
-}
-
 struct InnstillingSkjerm: View {
     let side: Innstillingsside
     @Environment(Handlinger.self) private var handlinger
@@ -162,7 +150,6 @@ struct InnstillingSkjerm: View {
     @AppStorage(Nokkel.vanligVarsel, store: .felles) private var vanlig = 0
     @AppStorage(Nokkel.heldag, store: .felles) private var heldag = 540
     @AppStorage(Nokkel.merke, store: .felles) private var merke = true
-    @AppStorage(Nokkel.sveip, store: .felles) private var sveip = Sveipvalg.utsett.rawValue
     @AppStorage(Nokkel.haptikk, store: .felles) private var haptikk = true
     @AppStorage(Nokkel.mandag, store: .felles) private var mandag = true
     @AppStorage(Nokkel.introVist, store: .felles) private var introVist = true
@@ -177,6 +164,8 @@ struct InnstillingSkjerm: View {
         case .widgeter: widgeter
         case .hjelp: hjelp
         case .om: om
+        case .glimt: GlimtAIInnstillinger()
+        case .konto: KontoSkjerm()
         }
     }
 
@@ -243,12 +232,10 @@ struct InnstillingSkjerm: View {
     private var sveipside: some View {
         Innstillingsramme(tittel: "Sveip og hurtigvalg") {
             Gruppe("Oppgaver") {
-                Radinnhold(ikon: "arrow.right", tittel: "Sveip til høyre", under: "Åpner fullførte oppgaver igjen", verdi: "Fullfør", pil: false)
-                Valgrad(ikon: "arrow.left", tittel: "Sveip helt til venstre", verdi: Sveipvalg(rawValue: sveip)?.navn ?? "Utsett", valg: $sveip) {
-                    ForEach(Sveipvalg.allCases, id: \.rawValue) { Text($0.navn).tag($0.rawValue) }
-                }
+                Radinnhold(ikon: "arrow.left.and.right", tittel: "Kort sveip", under: "Viser Slett, til høyre og til venstre", pil: false)
+                Radinnhold(ikon: "trash", tittel: "Langt sveip", under: "Sletter med en gang. Du kan angre i fem sekunder.", pil: false)
             }
-            Hint("Hold på en oppgave for å se alle valgene.")
+            Hint("Hold på en oppgave for å fullføre, utsette, flagge eller flytte den.")
             Gruppe("Respons og kalender") {
                 Bryterrad(ikon: "iphone.radiowaves.left.and.right", tittel: "Følbar respons", paa: $haptikk)
                 Bryterrad(ikon: "calendar", tittel: "Uka starter på mandag", paa: $mandag)
@@ -279,6 +266,8 @@ struct InnstillingSkjerm: View {
                     ("Kan jeg endre flere samtidig?", "Åpne en liste, trykk på de tre prikkene og velg «Velg flere»."),
                     ("Hvordan flytter jeg en oppgave?", "Hold på oppgaven i en liste og dra den dit du vil. Listen må ha egen rekkefølge."),
                     ("Hva er en smartliste?", "En liste som fyller seg selv etter regler du velger, for eksempel alt med etiketten #byen."),
+                    ("Hva er en mappe?", "En mappe samler lister som hører sammen. Fjerner du mappen, blir listene og oppgavene beholdt."),
+                    ("Hvordan sletter jeg en oppgave?", "Sveip litt til siden og trykk Slett, eller sveip helt ut."),
                     ("Jeg slettet noe ved en feil", "Trykk Angre i meldingen nederst. Den vises i fem sekunder, eller tolv med VoiceOver."),
                     ("Hvorfor fikk jeg ikke varsel?", "Sjekk at oppgaven har varsel, og at varsler er på både i appen og på telefonen."),
                 ], id: \.0) { h in
@@ -310,7 +299,7 @@ struct InnstillingSkjerm: View {
                 Knapperad(ikon: "sparkles.rectangle.stack", tittel: "Vis introduksjonen") { introVist = false }
             }
             Overskrift("Personvern")
-            Hint("Oppgavene ligger på telefonen. Appen har ingen konto, reklame eller sporing.")
+            Hint("Uten konto ligger oppgavene bare på telefonen. Med Skjold-konto lagres de også på din egen server. Appen har ingen reklame eller sporing.")
             Overskrift("Skrift")
             Hint("Skriften er Hanken Grotesk, lisensiert under SIL Open Font License 1.1.")
         }

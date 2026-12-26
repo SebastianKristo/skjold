@@ -1,12 +1,33 @@
 import SwiftData
 import SwiftUI
 
-struct GlimtAIInnstillingsrad: View {
-    @State private var vis = false
+/// Forklarer hva Glimt gjør. Glimt slås på av seg selv når kontoen har tilgang.
+struct GlimtAIInnstillinger: View {
+    private let glimt = GlimtAIKonto.delt
+    @Environment(Navigasjon.self) private var nav
+    @AppStorage("GlimtAI.notat") private var notat = false
+
     var body: some View {
-        Kort {
-            Knapperad(ikon: "sparkles", tittel: GlimtAIKonto.delt.koblet ? "Glimt" : "Koble til Glimt") { vis = true }
-        }.sheet(isPresented: $vis) { GlimtAIInnstillinger() }
+        Innstillingsramme(tittel: "Glimt") {
+            Kort {
+                Radinnhold(ikon: "sparkles", tittel: glimt.status.tekst, under: glimt.status.forklaring, pil: false)
+                    .accessibilityElement(children: .combine).accessibilityIdentifier("glimtstatus")
+                if glimt.status == .ikke_innlogget {
+                    Knapperad(ikon: "person.crop.circle", tittel: "Logg inn med Skjold") { nav.gaa(.innlogging) }
+                }
+            }
+            Gruppe("Dette kan Glimt gjøre") {
+                Radinnhold(ikon: "text.badge.plus", tittel: "Lage oppgaver", under: "Skriv flere ting i én setning, og få dem som egne oppgaver.", pil: false)
+                Radinnhold(ikon: "list.bullet.indent", tittel: "Dele opp", under: "Få forslag til trinn i en stor oppgave.", pil: false)
+                Radinnhold(ikon: "sun.max", tittel: "Planlegge dagen", under: "Få forslag til rekkefølge og hva som kan vente.", pil: false)
+                Radinnhold(ikon: "magnifyingglass", tittel: "Svare på spørsmål", under: "Spør om oppgavene du har valgt.", pil: false)
+            }
+            Gruppe("Hva Glimt får se") {
+                Bryterrad(ikon: "note.text", tittel: "Ta med notater", paa: $notat)
+            }
+            Hint("Du ser alt som sendes, og godkjenner hvert forslag før noe endres. Glimt kjører på serveren din. Bilder og lenker sendes aldri.")
+        }
+        .onAppear { glimt.oppdater() }
     }
 }
 
@@ -49,11 +70,11 @@ private struct GlimtAIUtkast: Identifiable {
 
     func verdi(_ sone: String) throws -> Utkast {
         var u = Utkast()
-        u.tittel = tittel.trimmet
+        u.tittel = String(tittel.trimmet.prefix(Skriving.maks))
         u.listeId = liste
         u.prioritet = prioritet
         u.deler = deler.split(separator: "\n").map { Utkast.Del(tittel: String($0).trimmet) }
-        guard !u.tittel.isEmpty, u.tittel.utf16.count <= 250, u.deler.count <= 20,
+        guard !u.tittel.isEmpty, u.tittel.utf16.count <= Skriving.maks, u.deler.count <= 20,
               u.deler.allSatisfy({ !$0.tittel.isEmpty && $0.tittel.utf16.count <= 200 }) else { throw GlimtAIFeil.svar }
         if !tid.isEmpty {
             let b = tid.replacingOccurrences(of: ".", with: ":").components(separatedBy: ":")
@@ -138,10 +159,10 @@ private struct GlimtAIArk: View {
                     ProgressView("Glimt arbeider")
                     Button("Stopp") { jobb?.cancel() }.buttonStyle(Hovedknapp(slag: .rolig))
                 } else if resultat == nil {
-                    if konto.modell == nil { GlimtAIInnstillingsrad() }
-                    else { Button("Send til Glimt", action: send).buttonStyle(Hovedknapp())
+                    Button("Send til Glimt", action: send).buttonStyle(Hovedknapp())
                         .disabled(((handling == .tolk || handling == .spor) && tekst.trimmet.isEmpty) ||
-                                  (handling != .tolk && grunnlag.isEmpty)) }
+                                  (handling != .tolk && grunnlag.isEmpty) || konto.status != .paa)
+                    if konto.status != .paa { Text(konto.status.forklaring).font(.under).foregroundStyle(Farge.dempet) }
                 } else if handling == .planlegg {
                     Button("Godkjenn valgte", action: lagre).buttonStyle(Hovedknapp()).disabled(!sorter && valgte.isEmpty)
                 } else if handling != .spor {
@@ -156,6 +177,8 @@ private struct GlimtAIArk: View {
             startet = true
         }
         .onDisappear { jobb?.cancel() }
+        // Forslaget hører til den gamle kontoen.
+        .onChange(of: konto.runde) { jobb?.cancel(); lukk() }
     }
 
     @ViewBuilder private var deling: some View {
@@ -165,8 +188,7 @@ private struct GlimtAIArk: View {
         }
         Text("Dette sendes").font(.rad).accessibilityAddTraits(.isHeader)
         if !oppgaver.isEmpty { Text("Valgte oppgaver · \(grunnlag.count) av \(oppgaver.count)").font(.under) }
-        Text(verbatim: konto.base + "\n" + (konto.modell?.beskrivelse ?? "")).font(.under)
-        Text("Dagens dato, klokkeslett og tidssone. \(notat ? "Notater er med." : "Ingen notater.") Glimt kan prøve én gang til ved ugyldig svar.").font(.under)
+        Text("Dagens dato, klokkeslett og tidssone. \(notat ? "Notater er med." : "Ingen notater.") Glimt kjører på serveren din.").font(.under)
         if !tekst.isEmpty { Text(verbatim: GlimtAIKall.rens(tekst)) }
         if !listenavn.isEmpty { Text("Lister · " + listenavn.joined(separator: ", ")) }
         if oppgaver.count > 1 {
@@ -237,7 +259,7 @@ private struct GlimtAIArk: View {
     }
 
     private func send() {
-        guard jobb == nil, let m = konto.modell else { return }
+        guard jobb == nil else { return }
         feil = ""
         var kart = [String: Oppgave]()
         let valgteOppgaver = grunnlag
@@ -247,7 +269,7 @@ private struct GlimtAIArk: View {
             kart[ref] = o
             return rad(o, ref: ref)
         }
-        let k = GlimtAIKall(model: m.id, handling: handling, tekst: GlimtAIKall.rens(tekst),
+        let k = GlimtAIKall(handling: handling, tekst: GlimtAIKall.rens(tekst),
                             idag: GlimtAIKall.iso(.idag), minutt: Klokke.minutt(.now), tidssone: TimeZone.current.identifier,
                             lister: listenavn, oppgaver: rader)
         kobling = kart
@@ -256,8 +278,7 @@ private struct GlimtAIArk: View {
             defer { jobb = nil }
             do {
                 _ = try k.data()
-                let klient = try konto.klient()
-                let r = try await klient.forslag(k)
+                let r = try await konto.forslag(k)
                 try Task.checkCancellation()
                 valgte = Set((r.endringer ?? []).map(\.ref))
                 sorter = r.rekkefolge?.isEmpty == false
@@ -274,8 +295,6 @@ private struct GlimtAIArk: View {
                 resultat = r
             } catch is CancellationError { }
             catch {
-                if error as? GlimtAIFeil == .tilgang { konto.utloep() }
-                if error as? GlimtAIFeil == .modell { konto.mislyktes() }
                 feil = ((error as? GlimtAIFeil) ?? .nett).localizedDescription
             }
         }

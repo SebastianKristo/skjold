@@ -11,7 +11,24 @@ nonisolated enum Gjentakelse: String, CaseIterable, Codable, Sendable, Identifia
     var id: String { rawValue }
     var navn: String { rawValue.medStorForbokstav }
 
-    /// Neste gang etter `dag`. `anker` er dagen i måneden oppgaven opprinnelig hadde.
+    /// Navnet i kontrakten mellom klientene og serveren.
+    var kode: String {
+        switch self {
+        case .daglig: "daily"
+        case .hverdager: "weekdays"
+        case .ukentlig: "weekly"
+        case .annenhverUke: "biweekly"
+        case .maanedlig: "monthly"
+        case .aarlig: "yearly"
+        }
+    }
+
+    init?(kode: String) {
+        guard let g = Self.allCases.first(where: { $0.kode == kode }) else { return nil }
+        self = g
+    }
+
+    /// Neste gang etter `dag`. `anker` er dagen i måneden det regnes fra.
     func neste(etter dag: Dag, anker: Int) -> Dag {
         switch self {
         case .daglig: return dag.pluss(1)
@@ -26,10 +43,11 @@ nonisolated enum Gjentakelse: String, CaseIterable, Codable, Sendable, Identifia
         }
     }
 
-    /// Neste gang som kommer etter i dag, uten å miste rytmen når fristen er passert.
-    func nesteFrist(fra frist: Dag, anker: Int, idag: Dag) -> Dag {
-        var d = neste(etter: frist, anker: anker)
-        while d <= idag { d = neste(etter: d, anker: anker) }
+    /// Første gang etter i dag, regnet fra fristen. Mangler dagen i måneden, brukes månedens siste.
+    /// Dagen huskes ikke videre: 31. januar gir 28. februar, og deretter 28. mars. Likt på alle klienter, se KONTRAKT6.md.
+    func nesteFrist(fra frist: Dag, idag: Dag) -> Dag {
+        var d = neste(etter: frist, anker: frist.dag)
+        while d <= idag { d = neste(etter: d, anker: frist.dag) }
         return d
     }
 }

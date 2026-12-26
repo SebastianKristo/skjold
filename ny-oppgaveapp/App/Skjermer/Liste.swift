@@ -5,6 +5,7 @@ struct ListeSkjerm: View {
     @Bindable var liste: Liste
     @Environment(Navigasjon.self) private var nav
     @Environment(Handlinger.self) private var handlinger
+    @Query(filter: #Predicate<Mappe> { $0.slettet == nil }, sort: \Mappe.rekkefoelge) private var mapper: [Mappe]
     @State private var merket: Set<UUID>?
     @State private var bekreft: Liste?
     @State private var navngir: Navngiving?
@@ -26,7 +27,7 @@ struct ListeSkjerm: View {
                 kolonner(aapne, seksjoner)
             } else {
                 List {
-                    Sidetittel(tekst: liste.navn, under: liste.sortering == .manuell ? nil : "Sortert etter \(liste.sortering.navnet.lowercased())").siderad(bunn: 14)
+                    Sidetittel(tekst: liste.navn, under: under).siderad(bunn: 14)
                     if aapne.isEmpty && seksjoner.isEmpty {
                         TomSide(ikon: liste.ikon, tittel: "Ingen åpne oppgaver", tekst: "Legg til det første du skal huske.") {
                             Button("Ny oppgave") { nav.nyOppgave() }.buttonStyle(Hovedknapp(slag: .sterk))
@@ -50,6 +51,7 @@ struct ListeSkjerm: View {
                 .underside()
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) { Sakvisning(slag: .list, id: liste.fjern).padding(.horizontal, 18) }
         .toolbar { verktoy(alle) }
         .flervalg($merket, oppgaver: alle)
         .bekreftSletting($bekreft) { nav.sti.removeLast() }
@@ -58,6 +60,12 @@ struct ListeSkjerm: View {
             Button("Lagre") { lagreSeksjon(n) }
             Button("Avbryt", role: .cancel) {}
         }
+    }
+
+    private var under: String? {
+        let deler = [liste.mappe?.navn, liste.delt ? "Delt liste" : nil,
+                     liste.sortering == .manuell ? nil : "Sortert etter \(liste.sortering.navnet.lowercased())"].compactMap(\.self)
+        return deler.isEmpty ? nil : deler.joined(separator: " · ")
     }
 
     private var valgbinding: Binding<Set<UUID>>? { Binding($merket) }
@@ -120,7 +128,7 @@ struct ListeSkjerm: View {
             Overskrift(tekst: s?.navn ?? "Uten seksjon") { Text("\(o.count)") }
             VStack(spacing: 0) {
                 ForEach(Array(o.enumerated()), id: \.element.id) { i, x in
-                    Oppgaverad(oppgave: x, valg: Radvalg(visDato: true, visListe: false), forste: i == 0, siste: i == o.count - 1)
+                    Oppgaverad(oppgave: x, valg: Radvalg(visDato: true, visListe: false), forste: i == 0, siste: i == o.count - 1, kanSveipes: false)
                 }
             }
             leggTil(s)
@@ -145,6 +153,10 @@ struct ListeSkjerm: View {
                         Toggle("Vis fullførte", systemImage: "eye", isOn: $liste.visFullfoerte)
                     }
                     if !liste.erInnboks {
+                        Menu("Flytt til mappe", systemImage: "folder") {
+                            Button("Ingen mappe") { handlinger.flytt(liste, til: nil) }
+                            ForEach(mapper) { m in Button(m.navn) { handlinger.flytt(liste, til: m) } }
+                        }
                         Button("Slett listen", systemImage: "trash", role: .destructive) { bekreft = liste }
                     }
                 }
@@ -326,7 +338,7 @@ private struct Flervalg: ViewModifier {
         HStack(spacing: 0) {
             Button { velgerDato = true } label: { del("calendar", "Dato") }
             Menu {
-                ForEach(lister) { l in Button(l.navn, systemImage: l.ikon) { handlinger.flytt(valgte, til: l); ferdig() } }
+                Listemeny(lister: lister) { handlinger.flytt(valgte, til: $0); ferdig() }
             } label: { del("folder", "Flytt") }
             Button { handlinger.flagg(valgte, !valgte.allSatisfy(\.flagget)); ferdig() } label: { del("flag", "Flagg") }
             Menu {

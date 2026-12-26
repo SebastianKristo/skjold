@@ -15,13 +15,21 @@ struct Melding: Identifiable {
 final class Handlinger {
     static let delt = Handlinger()
 
-    let lager: ModelContainer
+    /// Lageret som vises: gjestelageret, eller lageret til kontoen som er logget inn.
+    private(set) var lager: ModelContainer
+    /// Kontoen lageret tilhører. Uten verdi er det gjestelageret.
+    private(set) var konto: String?
+    private(set) var synk: Synk?
+    /// Antall oppgaver på telefonen som brukeren kan legge i kontoen. Spørres etter innlogging.
+    var gjestespoersmaal: Int?
+    /// Lagre som har vært åpne. De holdes i minnet, så ingen visning mister oppgaven den viser.
+    @ObservationIgnored private var aapnet: [String: ModelContainer] = [:]
     var melding: Melding?
     var lagringsfeil = false
     var widgetfeil = false
     var varselfeil = false
     /// Lageret kunne ikke åpnes. Endringer varer bare til appen lukkes.
-    let midlertidig: Bool
+    private(set) var midlertidig: Bool
     /// Oppgaver som er krysset av, men som ennå kan avbrytes med et nytt trykk.
     private(set) var ventende: Set<UUID> = []
     @ObservationIgnored private var oppdrag: [UUID: Task<Void, Never>] = [:]
@@ -119,7 +127,9 @@ final class Handlinger {
 
     private init() {
         let iMinnet = Demo.aktiv
-        if let l = try? Lager.lag(iMinnet: iMinnet) {
+        let innlogget = iMinnet ? nil : Konto.delt.tilgang?.konto
+        konto = innlogget
+        if let l = try? Lager.lag(iMinnet: iMinnet, filURL: innlogget.map(Lager.kontofil)) {
             lager = l
             midlertidig = false
         } else if let l = try? Lager.lag(iMinnet: true) {
@@ -128,9 +138,101 @@ final class Handlinger {
         } else {
             fatalError("Databasen kunne ikke opprettes")
         }
+        if !midlertidig { aapnet[innlogget ?? ""] = lager }
         Lager.rydd(kontekst)
         Lager.innboks(i: kontekst)
         do { try kontekst.save() } catch { lagringsfeil = true }
+        if !Demo.aktiv {
+            Konto.delt.byttet = { [weak self] t in self?.bytt(til: t) }
+            startSynk(Konto.delt.tilgang)
+        }
+    }
+
+    // MARK: Konto
+
+    /// Bytter lager når brukeren logger inn eller ut. Hver konto har sitt eget lager, og ingenting slettes.
+    func bytt(til t: Tilgang?) {
+        let ny = t?.konto
+        if ny != konto || midlertidig {
+            hentFraWidget()
+            fullforVentende()
+            lagre()
+            synk?.stopp()
+            synk = nil
+            skjul?.cancel()
+            melding = nil
+            if let l = aapnet[ny ?? ""] ?? (try? Lager.lag(filURL: ny.map(Lager.kontofil))) {
+                aapnet[ny ?? ""] = l
+                lager = l
+                midlertidig = false
+            } else if let l = try? Lager.lag(iMinnet: true) {
+                lager = l
+                midlertidig = true
+            }
+            konto = ny
+            lagringsfeil = false
+            settGlimtAIPlan([], .idag)
+            Lager.innboks(i: kontekst)
+            lagre()
+        } else {
+            synk?.stopp()
+            synk = nil
+        }
+        startSynk(t)
+        GlimtAIKonto.delt.nullstill()
+        // En flytting som er i gang, fortsetter av seg selv.
+        guard let ny, !midlertidig, ![.venter, .kopiert].contains(Gjestflytt.tilstand(ny)) else { return }
+        let antall = gjestelager.map { Gjestflytt.antall($0.mainContext) } ?? 0
+        if antall > 0 { gjestespoersmaal = antall } else { Gjestflytt.sett(.ferdig, ny) }
+    }
+
+    private var gjestelager: ModelContainer? {
+        if let l = aapnet[""] { return l }
+        guard let l = try? Lager.lag() else { return nil }
+        aapnet[""] = l
+        return l
+    }
+
+    private func startSynk(_ t: Tilgang?) {
+        guard let t, !midlertidig, konto == t.konto else { return }
+        let s = Synk(lager: lager, kall: t.kall(Konto.delt.nett), klient: Konto.delt.klient, bruker: t.brukerId)
+        s.endret = { [weak self] in self?.etterSynk() }
+        s.beskjed = { [weak self] in self?.meld($0) }
+        s.utloept = { Konto.delt.utloept = true }
+        synk = s
+        s.start()
+    }
+
+    private func etterSynk() {
+        publiserWidget()
+        Varsler.delt.planleggSnart()
+        flyttGjest()
+    }
+
+    /// Svaret på om oppgavene på telefonen skal legges i kontoen.
+    func svarGjest(_ ja: Bool) {
+        gjestespoersmaal = nil
+        guard let konto else { return }
+        Gjestflytt.sett(ja ? .venter : .ferdig, konto)
+        if ja { flyttGjest() }
+    }
+
+    /// Kopierer oppgavene til kontoen, og fjerner dem fra gjestelageret først når serveren har bekreftet dem.
+    private func flyttGjest() {
+        guard let konto, let synk, let gjest = gjestelager, gjest !== lager else { return }
+        do {
+            switch Gjestflytt.tilstand(konto) {
+            case .venter:
+                // Innboksen må være kjent før noe kan sendes.
+                guard Lager.innboks(i: kontekst).fjernId != nil else { return }
+                try Gjestflytt.kopier(fra: gjest.mainContext, til: kontekst)
+                Gjestflytt.sett(.kopiert, konto)
+                synk.snart(.zero)
+            case .kopiert:
+                if try Gjestflytt.rydd(gjest.mainContext, konto: kontekst, bekreftet: synk.erBekreftet) { Gjestflytt.sett(.ferdig, konto) }
+            default: break
+            }
+        } catch { lagringsfeil = true }
     }
 
     // MARK: Lagring og meldinger
@@ -151,6 +253,7 @@ final class Handlinger {
         if !Demo.aktiv && testlagring == nil {
             publiserWidget()
             Varsler.delt.planleggSnart()
+            synk?.snart()
         }
         return true
     }
@@ -196,23 +299,25 @@ final class Handlinger {
         let foer = oppgaver.map { o in
             (o, o.dagTall, o.minutt, o.ankerDag, o.varselFoer, o.flagget, o.fullfoert, o.antallUtsatt, o.rekkefoelge, o.slettet)
         }
-        let sted = oppgaver.map { ($0.liste, $0.seksjon, $0.etiketter, $0.gjentakelseRaa) }
+        let sted = oppgaver.map { ($0.liste, $0.seksjon, $0.etiketter, $0.gjentakelseRaa, $0.utsattTil) }
         return {
             for (f, s) in zip(foer, sted) {
                 let o = f.0
                 (o.dagTall, o.minutt, o.ankerDag, o.varselFoer) = (f.1, f.2, f.3, f.4)
                 (o.flagget, o.fullfoert, o.antallUtsatt, o.rekkefoelge, o.slettet) = (f.5, f.6, f.7, f.8, f.9)
-                (o.liste, o.seksjon, o.etiketter, o.gjentakelseRaa) = s
+                (o.liste, o.seksjon, o.etiketter, o.gjentakelseRaa, o.utsattTil) = s
             }
         }
     }
 
-    private func endre(_ oppgaver: [Oppgave], _ tekst: String, _ gjor: (Oppgave) -> Void) {
-        guard !oppgaver.isEmpty else { return }
+    @discardableResult
+    private func endre(_ oppgaver: [Oppgave], _ tekst: String, _ bevegelse: Animation? = .snappy(duration: 0.28), _ gjor: (Oppgave) -> Void) -> Bool {
+        guard !oppgaver.isEmpty else { return false }
         let angre = minne(oppgaver)
-        withAnimation(.snappy(duration: 0.28)) { oppgaver.forEach(gjor) }
-        guard lagre() else { return }
+        withAnimation(bevegelse) { oppgaver.forEach(gjor) }
+        guard lagre() else { return false }
         meld(tekst, angre: angre)
+        return true
     }
 
     // MARK: Fullføre
@@ -292,7 +397,8 @@ final class Handlinger {
     func utsett(_ oppgaver: [Oppgave], til dag: Dag) {
         endre(oppgaver, "Utsatt til \(Norsk.relativ(dag, idag: .idag).lowercased())") {
             $0.dag = dag
-            $0.ankerDag = $0.ankerDag ?? dag.dag
+            $0.utsattTil = nil
+            $0.ankerDag = dag.dag
             $0.antallUtsatt += 1
         }
     }
@@ -303,6 +409,7 @@ final class Handlinger {
             $0.dag = Dag(t)
             $0.minutt = Klokke.minutt(t)
             $0.varselFoer = 0
+            $0.utsattTil = nil
             $0.antallUtsatt += 1
         }
     }
@@ -310,6 +417,7 @@ final class Handlinger {
     func settDato(_ oppgaver: [Oppgave], dag: Dag?, minutt: Int?) {
         endre(oppgaver, "\(Norsk.antall(oppgaver.count, "oppgave", "oppgaver")) er endret") {
             $0.dag = dag
+            $0.utsattTil = nil
             $0.ankerDag = dag?.dag
             $0.minutt = dag == nil ? nil : minutt
             if dag == nil {
@@ -338,10 +446,48 @@ final class Handlinger {
         }
     }
 
-    func slett(_ oppgaver: [Oppgave]) {
+    /// Etter et sveip er raden alt ute av bildet, og resten av listen lukker seg etter en liten pause.
+    @discardableResult
+    func slett(_ oppgaver: [Oppgave], etterSveip: Bool = false) -> Bool {
         Haptikk.spill(.advarsel)
         let naa = Date.now
-        endre(oppgaver, oppgaver.count == 1 ? "Slettet" : "\(oppgaver.count) oppgaver er slettet") { $0.slettet = naa }
+        for o in oppgaver where ventende.remove(o.id) != nil { oppdrag.removeValue(forKey: o.id)?.cancel() }
+        let bevegelse: Animation? = UIAccessibility.isReduceMotionEnabled ? nil
+            : etterSveip ? .timingCurve(0.22, 0.75, 0.25, 1, duration: Sveip.lukking).delay(Sveip.vent) : .snappy(duration: 0.28)
+        return endre(oppgaver, oppgaver.count == 1 ? "Slettet" : "\(oppgaver.count) oppgaver er slettet", bevegelse) { $0.slettet = naa }
+    }
+
+    // MARK: Kommentarer
+
+    func kommenter(_ o: Oppgave, _ tekst: String) -> Bool {
+        let t = tekst.trimmet
+        guard !t.isEmpty else { return false }
+        let k = Kommentar(tekst: String(t.prefix(2000)))
+        kontekst.insert(k)
+        k.oppgave = o
+        return lagre()
+    }
+
+    func endreKommentar(_ k: Kommentar, _ tekst: String) {
+        let t = tekst.trimmet
+        guard !t.isEmpty, t != k.tekst else { return }
+        k.tekst = String(t.prefix(2000))
+        k.redigert = .now
+        lagre()
+    }
+
+    func slettKommentar(_ k: Kommentar) {
+        let o = k.oppgave, opprettet = k.opprettet
+        let (id, fjern, tekst, navn) = (k.id, k.fjernId, k.tekst, k.avNavn)
+        o?.kommentarer?.removeAll { $0 === k }
+        kontekst.delete(k)
+        guard lagre() else { return }
+        meld("Kommentaren er slettet") { [kontekst] in
+            let n = Kommentar(id: id, tekst: tekst)
+            (n.fjernId, n.avNavn, n.opprettet) = (fjern, navn, opprettet)
+            kontekst.insert(n)
+            n.oppgave = o
+        }
     }
 
     func kopier(_ o: Oppgave) {
@@ -371,7 +517,7 @@ final class Handlinger {
         Haptikk.spill(.lett)
         guard lagre() else { return false }
         let sted = u.dag.map { Norsk.relativ($0, idag: .idag).lowercased() + (u.minutt.map { " kl. " + Norsk.klokke($0) } ?? "") }
-        meld("Lagt til " + (sted ?? "i \(o.liste?.navn ?? "Innboks")")) { [kontekst] in kontekst.delete(o) }
+        meld("Lagt til " + (sted ?? "i \(o.liste?.fulltNavn ?? "Innboks")")) { [kontekst] in kontekst.delete(o) }
         if u.varselFoer != nil && testlagring == nil { Varsler.delt.spoerVedBehov() }
         return true
     }
@@ -387,10 +533,55 @@ final class Handlinger {
             oppgaver.forEach { $0.slettet = naa }
         }
         guard lagre() else { return }
+        let mappe = l.mappe
         meld("Listen er slettet") {
             l.slettet = nil
+            l.mappe = mappe
             oppgaver.forEach { $0.slettet = nil }
         }
+    }
+
+    // MARK: Mapper
+
+    @discardableResult
+    func lagMappe(_ navn: String) -> Mappe? {
+        let n = navn.trimmet
+        guard !n.isEmpty else { return nil }
+        let m = Mappe(navn: String(n.prefix(60)))
+        kontekst.insert(m)
+        guard lagre() else { return nil }
+        meld("Mappen er laget") { [kontekst] in kontekst.delete(m) }
+        return m
+    }
+
+    func endreNavn(_ m: Mappe, _ navn: String) {
+        let n = String(navn.trimmet.prefix(60)), foer = m.navn
+        guard !n.isEmpty, n != foer else { return }
+        m.navn = n
+        guard lagre() else { return }
+        meld("Mappen har fått nytt navn") { m.navn = foer }
+    }
+
+    /// Fjerner bare mappen. Listene og oppgavene blir liggende under Mine lister.
+    func fjernMappe(_ m: Mappe) {
+        let lister = m.lister ?? []
+        withAnimation(.snappy(duration: 0.28)) {
+            for l in lister { l.mappe = nil }
+            m.slettet = .now
+        }
+        guard lagre() else { return }
+        meld("Mappen er fjernet. Listene er beholdt.") {
+            m.slettet = nil
+            for l in lister { l.mappe = m }
+        }
+    }
+
+    func flytt(_ l: Liste, til m: Mappe?) {
+        guard !l.erInnboks, l.mappe !== m else { return }
+        let foer = l.mappe
+        withAnimation(.snappy(duration: 0.28)) { l.mappe = m }
+        guard lagre() else { return }
+        meld(m.map { "Flyttet til \($0.navn)" } ?? "Flyttet til Mine lister") { l.mappe = foer }
     }
 
     func slettSeksjon(_ s: Seksjon) {

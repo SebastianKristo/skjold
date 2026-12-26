@@ -28,7 +28,11 @@ nonisolated enum Farge {
     static let tone = Color(lys: 0x1D3DF2, mork: 0x9DB0FF)
     static let hake = Color(lys: 0x1D3DF2, mork: 0x4A66FF)
     static let gul = Color(lys: 0xFFD84A, mork: 0xFFD84A)
+    static let gulkant = Color(lys: 0xC99700, mork: 0xC99700)
     static let paaGul = Color(lys: 0x101114, mork: 0x101114)
+    /// Det appen har forstått av teksten i en ny oppgave.
+    static let merket = Color(lys: 0xC4CCFA, mork: 0x2C3E9E)
+    static let paaMerket = Color(lys: 0x1631C9, mork: 0xE3E8FF)
     static let fare = Color(lys: 0xB3261E, mork: 0xFF9A92)
     static let fane = Color(lys: 0x1D3DF2, mork: 0xFFD84A)
 }

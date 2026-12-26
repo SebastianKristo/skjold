@@ -3,21 +3,23 @@ import SwiftUI
 
 enum Fane: String, CaseIterable, Hashable { case idag, planlagt, lister, sok }
 
-enum Innstillingsside: Hashable { case utseende, varsler, sveip, widgeter, hjelp, om }
+enum Innstillingsside: Hashable { case utseende, varsler, sveip, widgeter, hjelp, om, glimt, konto }
 
 enum Rute: Hashable {
-    case oppgave(UUID), liste(UUID), smart(UUID), fast(FastVisning), etikett(String)
-    case innstillinger, innstilling(Innstillingsside)
+    case oppgave(UUID), liste(UUID), smart(UUID), fast(FastVisning), etikett(String), mappe(UUID)
+    case innlogging, innstillinger, innstilling(Innstillingsside)
 }
 
 enum Ark: Identifiable {
     case ny(Utkast)
     case liste(Liste?)
+    case nyListe(UUID)
     case smart(Smartliste?)
 
     var id: String {
         switch self {
         case .ny: "ny"
+        case .nyListe(let m): "nyliste-\(m)"
         case .liste(let l): "liste-\(l?.id.uuidString ?? "")"
         case .smart(let s): "smart-\(s?.id.uuidString ?? "")"
         }
@@ -35,6 +37,18 @@ final class Navigasjon {
     /// Dagen som er valgt i Planlagt.
     var valgtDag: Dag?
     var velgerFlere = false
+    /// Raden som viser Slett etter et kort sveip. Bare én er åpen om gangen.
+    var aapenSveip: UUID?
+
+    /// Tilbake til start når kontoen byttes. Sidene viser det forrige lageret.
+    func nullstill() {
+        stier = [:]
+        ark = nil
+        aapenSveip = nil
+        fane = .idag
+        valgtDag = nil
+        velgerFlere = false
+    }
 
     var sti: [Rute] {
         get { stier[fane] ?? [] }

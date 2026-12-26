@@ -17,24 +17,28 @@ final class GlimtAITrykk: XCTestCase {
         b.tap()
     }
 
-    func testUtenKobling() {
+    private func rad(_ a: XCUIApplication, _ start: String) -> XCUIElement {
+        a.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+    }
+
+    /// Uten konto finnes ingen Glimt-knapper, bare en forklaring.
+    func testUtenKonto() {
         let a = start("idag", tilkoblet: false)
         XCTAssertTrue(a.buttons["pluss"].waitForExistence(timeout: 6))
         XCTAssertFalse(a.buttons["Planlegg dagen"].exists)
         trykk(a, "innstillinger")
-        trykk(a, "Koble til Glimt")
-        trykk(a, "Hent engangskode")
-        let kode = a.secureTextFields["Engangskode"]
-        kode.tap()
-        kode.typeText("123456")
-        trykk(a, "Koble til")
-        XCTAssertTrue(a.buttons["Koble fra"].waitForExistence(timeout: 5))
+        XCTAssertTrue(rad(a, "Glimt").waitForExistence(timeout: 5))
+        rad(a, "Glimt").tap()
+        XCTAssertTrue(a.descendants(matching: .any)["glimtstatus"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(rad(a, "Logg inn med Skjold").exists)
+        XCTAssertEqual(a.textFields.count + a.secureTextFields.count, 0, "Ingen adresse eller kode å fylle ut")
     }
 
     func testNyeOgAngre() {
         let a = start("idag")
         trykk(a, "pluss")
-        a.textFields["nytekst"].typeText("Kjøp melk og hent pakke")
+        XCTAssertTrue(a.textViews["nytekst"].waitForExistence(timeout: 6))
+        a.textViews["nytekst"].typeText("Kjøp melk og hent pakke")
         trykk(a, "Spør Glimt")
         trykk(a, "Send til Glimt")
         trykk(a, "Lagre valgte")
@@ -52,21 +56,15 @@ final class GlimtAITrykk: XCTestCase {
         XCTAssertFalse(a.buttons["Fullfør Finn frem"].exists)
     }
 
-    func testPlanOgFrakobling() {
+    func testPlanOgStatus() {
         let a = start("idag")
         trykk(a, "Planlegg dagen")
         trykk(a, "Send til Glimt")
         trykk(a, "Godkjenn valgte")
         trykk(a, "Angre")
         trykk(a, "innstillinger")
-        trykk(a, "Glimt")
-        trykk(a, "Koble fra")
-        XCTAssertTrue(a.staticTexts["Frakoblet"].waitForExistence(timeout: 5))
-        a.swipeDown()
-        XCTAssertTrue(a.buttons["Koble til Glimt"].waitForExistence(timeout: 5))
-        a.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(a.buttons["Fullfør Betale strømregningen"].waitForExistence(timeout: 5))
-        XCTAssertFalse(a.buttons["Planlegg dagen"].exists)
+        XCTAssertTrue(rad(a, "Glimt").waitForExistence(timeout: 5))
+        XCTAssertTrue(rad(a, "Glimt").label.contains("På"))
     }
 
     func testSporsmalOgKilde() {

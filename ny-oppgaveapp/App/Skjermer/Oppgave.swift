@@ -1,5 +1,6 @@
 import PhotosUI
 import SwiftData
+import QuickLook
 import SwiftUI
 
 struct OppgaveSkjerm: View {
@@ -23,10 +24,20 @@ struct OppgaveSkjerm: View {
                     .onChange(of: utkast.tittel) { _, ny in
                         // Linjeskift betyr ferdig, ikke ny linje i tittelen.
                         if ny.contains("\n") { utkast.tittel = ny.replacingOccurrences(of: "\n", with: " ").trimmet; Tastatur.lukk() }
+                        while utkast.tittel.utf16.count > Skriving.maks { utkast.tittel.removeLast() }
                     }
                     .accessibilityLabel("Tittel")
-                    .padding(.bottom, 4)
+                Flyt {
+                    merke(oppgave.liste?.ikon ?? "tray", oppgave.liste?.fulltNavn ?? "Innboks") {
+                        if let l = oppgave.liste { nav.gaa(.liste(l.id)) }
+                    }
+                    .accessibilityHint("Åpner listen")
+                    merke("calendar", dato) { velgerDato = true }.accessibilityHint("Endrer datoen")
+                }
+                .padding(.bottom, 4)
+                Sakvisning(slag: .task, id: oppgave.fjern)
                 Oppgavefelter(utkast: $utkast, visDato: $velgerDato)
+                Kommentarer(oppgave: oppgave)
                 if GlimtAIKonto.delt.visHandlinger && !oppgave.erFullfoert {
                     GlimtAIKnapp(handling: .del_opp, tekst: "", oppgaver: [oppgave])
                 }
@@ -91,9 +102,82 @@ struct OppgaveSkjerm: View {
         .onDisappear { handlinger.lagre() }
     }
 
+    private var dato: String {
+        guard let d = utkast.dag else { return "Uten dato" }
+        return Norsk.relativ(d, idag: nav.idag) + (utkast.minutt.map { " " + Norsk.klokke($0) } ?? "")
+    }
+
+    private func merke(_ ikon: String, _ tekst: String, _ trykk: @escaping () -> Void) -> some View {
+        Button(action: trykk) {
+            HStack(spacing: 7) {
+                Image(systemName: ikon).font(.system(.footnote, weight: .medium)).accessibilityHidden(true)
+                Text(tekst).multilineTextAlignment(.leading)
+            }
+            .font(.snart(15, .halvfet, .subheadline))
+            .padding(.horizontal, 14).padding(.vertical, 6).frame(minHeight: 44)
+            .background(Farge.kort, in: .rect(cornerRadius: 22))
+        }
+        .buttonStyle(Trykkstil())
+    }
+
     private func naar(_ d: Date) -> String {
         "\(Norsk.relativ(Dag(d), idag: nav.idag).lowercased()) kl. \(Norsk.klokke(Klokke.minutt(d)))"
     }
+}
+
+/// Kommentarer på oppgaven. Andre i en delt liste ser dem også.
+private struct Kommentarer: View {
+    let oppgave: Oppgave
+    @Environment(Navigasjon.self) private var nav
+    @Environment(Handlinger.self) private var handlinger
+    @State private var ny = ""
+    @State private var endrer: Kommentar?
+    @State private var tekst = ""
+
+    var body: some View {
+        let alle = (oppgave.kommentarer ?? []).sorted { $0.opprettet < $1.opprettet }
+        VStack(alignment: .leading, spacing: 8) {
+            Overskrift("Kommentarer")
+            Kort(linje: 16) {
+                ForEach(alle) { k in
+                    HStack(alignment: .top, spacing: 4) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text([k.avNavn.isEmpty ? nil : k.avNavn, tid(k.opprettet), k.redigert == nil ? nil : "endret"].compactMap(\.self).joined(separator: " · "))
+                                .font(.under).foregroundStyle(Farge.dempet)
+                            Text(verbatim: k.tekst).font(.snart(16)).textSelection(.enabled)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        if k.min {
+                            Menu {
+                                Button("Endre", systemImage: "pencil") { tekst = k.tekst; endrer = k }
+                                Button("Slett", systemImage: "trash", role: .destructive) { handlinger.slettKommentar(k) }
+                            } label: { Image(systemName: "ellipsis").foregroundStyle(Farge.dempet).frame(width: 44, height: 44) }
+                                .accessibilityLabel("Valg for kommentaren")
+                        }
+                    }
+                    .padding(.leading, 16).padding(.vertical, 10).padding(.trailing, k.min ? 4 : 16)
+                }
+                HStack(alignment: .bottom, spacing: 4) {
+                    TextField("Skriv en kommentar", text: $ny, axis: .vertical).font(.snart(16)).padding(.vertical, 16)
+                        .accessibilityIdentifier("nykommentar")
+                    if !ny.trimmet.isEmpty {
+                        Button { if handlinger.kommenter(oppgave, ny) { ny = ""; Tastatur.lukk() } } label: {
+                            Image(systemName: "arrow.up.circle.fill").font(.system(size: 28)).foregroundStyle(Farge.tone).frame(width: 48, height: 52)
+                        }
+                        .buttonStyle(Trykkstil()).accessibilityLabel("Legg til kommentaren").accessibilityIdentifier("sendkommentar")
+                    }
+                }
+                .padding(.leading, 16)
+            }
+        }
+        .alert("Endre kommentaren", isPresented: .init(get: { endrer != nil }, set: { if !$0 { endrer = nil } }), presenting: endrer) { k in
+            TextField("Kommentar", text: $tekst)
+            Button("Lagre") { handlinger.endreKommentar(k, tekst) }
+            Button("Avbryt", role: .cancel) {}
+        }
+    }
+
+    private func tid(_ d: Date) -> String { "\(Norsk.relativ(Dag(d), idag: nav.idag)) \(Norsk.klokke(Klokke.minutt(d)))" }
 }
 
 /// Feltene som er felles for ny oppgave og detaljsiden.
@@ -108,6 +192,7 @@ struct Oppgavefelter: View {
     @State private var nyEtikett = false
     @State private var etikettnavn = ""
     @State private var foto: PhotosPickerItem?
+    @State private var vis: URL?
     @FocusState private var skriverDel: Bool
     @Environment(\.openURL) private var aapneLenke
 
@@ -122,6 +207,7 @@ struct Oppgavefelter: View {
             vedlegg
         }
         .sheet(isPresented: $visDato) { DatoArk(utkast: $utkast) }
+        .quickLookPreview($vis)
         .alert("Ny etikett", isPresented: $nyEtikett) {
             TextField("Navn", text: $etikettnavn).textInputAutocapitalization(.never)
             Button("Legg til") { leggTilEtikett(etikettnavn) }
@@ -131,7 +217,7 @@ struct Oppgavefelter: View {
             guard let valgt else { return }
             Task {
                 if let d = try? await valgt.loadTransferable(type: Data.self), let liten = await Bildeverktoy.forminsk(d) {
-                    utkast.bilder.append(.init(data: liten))
+                    if utkast.bilder.count < 20 { utkast.bilder.append(.init(data: liten, navn: "Bilde.jpg")) }
                 }
                 foto = nil
             }
@@ -179,10 +265,10 @@ struct Oppgavefelter: View {
 
     private var listekort: some View {
         Kort {
-            Valgrad(ikon: liste?.ikon ?? "tray", tittel: "Liste", verdi: liste?.navn ?? "Innboks", valg: Binding(
+            Valgrad(ikon: liste?.ikon ?? "tray", tittel: "Liste", verdi: liste?.fulltNavn ?? "Innboks", valg: Binding(
                 get: { liste?.id }, set: { utkast.listeId = $0; utkast.seksjonId = nil }
             )) {
-                ForEach(lister) { Label($0.navn, systemImage: $0.ikon).tag(UUID?.some($0.id)) }
+                Listevalg(lister: lister)
             }
             if let s = liste?.sorterteSeksjoner, !s.isEmpty {
                 Valgrad(ikon: "rectangle.split.1x2", tittel: "Seksjon", verdi: s.first { $0.id == utkast.seksjonId }?.navn ?? "Ingen", valg: $utkast.seksjonId) {
@@ -265,6 +351,26 @@ struct Oppgavefelter: View {
         withAnimation(.snappy(duration: 0.2)) { utkast.etiketter = (utkast.etiketter + [n]).sorted() }
     }
 
+    private func fjernknapp(_ b: Utkast.Foto) -> some View {
+        Button { withAnimation(.snappy(duration: 0.25)) { utkast.bilder.removeAll { $0.id == b.id } } } label: {
+            Image(systemName: "xmark").fontWeight(.semibold).foregroundStyle(.white)
+                .frame(width: 44, height: 44).background(.black.opacity(0.6), in: .circle)
+        }
+        .buttonStyle(Trykkstil()).accessibilityLabel(b.mime.hasPrefix("image/") ? "Fjern bildet" : "Fjern \(b.navn)")
+    }
+
+    /// En midlertidig fil, bare for visningen.
+    private static func fil(_ b: Utkast.Foto) -> URL? {
+        let mappe = FileManager.default.temporaryDirectory.appending(path: b.id.uuidString)
+        let navn = b.navn.components(separatedBy: CharacterSet(charactersIn: "/\\:")).last ?? ""
+        let u = mappe.appending(path: navn.isEmpty ? "Dokument.pdf" : navn)
+        do {
+            try FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
+            try b.data.write(to: u, options: [.atomic, .completeFileProtection])
+            return u
+        } catch { return nil }
+    }
+
     private var vedlegg: some View {
         VStack(alignment: .leading, spacing: 8) {
             Overskrift("Notat og vedlegg")
@@ -282,15 +388,18 @@ struct Oppgavefelter: View {
                 }
                 .padding(.horizontal, 16).frame(minHeight: 54)
                 ForEach(utkast.bilder) { b in
-                    if let i = UIImage(data: b.data) {
+                    if b.mangler {
+                        Radinnhold(ikon: "arrow.down.circle", tittel: b.navn.isEmpty ? "Vedlegg" : b.navn, under: "Lastes ned når du er på nett", pil: false)
+                    } else if !b.mime.hasPrefix("image/") {
+                        HStack(spacing: 0) {
+                            Knapperad(ikon: "doc", tittel: b.navn.isEmpty ? "Dokument" : b.navn) { vis = Self.fil(b) }
+                            fjernknapp(b).padding(.trailing, 6)
+                        }
+                    } else if let i = UIImage(data: b.data) {
                         Image(uiImage: i).resizable().scaledToFill().frame(maxWidth: .infinity).frame(height: 200).clipped()
                             .accessibilityLabel("Vedlagt bilde")
                             .overlay(alignment: .topTrailing) {
-                                Button { withAnimation(.snappy(duration: 0.25)) { utkast.bilder.removeAll { $0.id == b.id } } } label: {
-                                    Image(systemName: "xmark").fontWeight(.semibold).foregroundStyle(.white)
-                                        .frame(width: 44, height: 44).background(.black.opacity(0.6), in: .circle)
-                                }
-                                .buttonStyle(Trykkstil()).padding(10).accessibilityLabel("Fjern bildet")
+                                fjernknapp(b).padding(10)
                             }
                     }
                 }

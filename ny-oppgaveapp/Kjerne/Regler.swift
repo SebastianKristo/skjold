@@ -157,7 +157,7 @@ extension Array where Element == Oppgave {
         return self.filter { o in
             if let filter, !filter.passer(o, idag: idag) { return false }
             guard !q.isEmpty else { return true }
-            let felt = [o.tittel, o.notat, o.lenke, o.liste?.navn ?? ""]
+            let felt = [o.tittel, o.notat, o.lenke, o.liste?.navn ?? "", o.liste?.mappe?.navn ?? ""]
                 + o.etikettNavn.map { "#" + $0 }
                 + (o.deloppgaver ?? []).map(\.tittel)
             return felt.contains { $0.localizedCaseInsensitiveContains(q) }
@@ -181,9 +181,16 @@ extension Oppgave {
         fullfoert = naa
         guard let gjentakelse else { return nil }
         let idag = Dag(naa), frist = dag ?? idag
+        let nesteId = FjernID.neste(fjern), lokal = FjernID.lokal(nesteId)
+        // Den kan alt være laget på en annen enhet.
+        if let finnes = try? kontekst.fetchCount(FetchDescriptor<Oppgave>(predicate: #Predicate { $0.id == lokal })), finnes > 0 { return nil }
         let ny = kopi(i: kontekst)
-        ny.dag = gjentakelse.nesteFrist(fra: frist, anker: ankerDag ?? frist.dag, idag: idag)
-        ny.ankerDag = ankerDag ?? frist.dag
+        ny.id = lokal
+        ny.fjernId = nesteId
+        for (gammel, d) in zip(sorterteDeloppgaver, ny.sorterteDeloppgaver) { d.fjernId = gammel.fjern }
+        for (gammel, b) in zip(sorterteBilder, ny.sorterteBilder) { b.fjernId = FjernID.neste(gammel.fjern) }
+        ny.dag = gjentakelse.nesteFrist(fra: frist, idag: idag)
+        ny.ankerDag = ny.dag?.dag
         ny.rekkefoelge = rekkefoelge
         ny.deloppgaver?.forEach { $0.fullfoert = false }
         return ny
@@ -208,7 +215,12 @@ extension Oppgave {
         n.deloppgaver = sorterteDeloppgaver.map {
             Deloppgave(tittel: $0.tittel, fullfoert: $0.fullfoert, rekkefoelge: $0.rekkefoelge)
         }
-        n.bilder = sorterteBilder.map { Bilde(data: $0.data, rekkefoelge: $0.rekkefoelge) }
+        // Et vedlegg som ikke er lastet ned, kan ikke kopieres.
+        n.bilder = sorterteBilder.filter { !$0.mangler }.map {
+            let b = Bilde(data: $0.data, rekkefoelge: $0.rekkefoelge)
+            (b.navn, b.mime, b.stoerrelse) = ($0.navn, $0.mime, $0.stoerrelse)
+            return b
+        }
         return n
     }
 }

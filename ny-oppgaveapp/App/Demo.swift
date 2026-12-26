@@ -14,6 +14,11 @@ enum Demo {
     }
 
     static var skjerm: String? { aktiv ? verdi("-skjerm") : nil }
+    /// Tekst som skrives i en ny oppgave når arket åpnes.
+    static var nytekst: String? { aktiv ? verdi("-tekst") : nil }
+    static let innlogget = aktiv && ProcessInfo.processInfo.arguments.contains("-konto")
+    static let glimtAv = !ProcessInfo.processInfo.arguments.contains("-glimt-test") || ProcessInfo.processInfo.arguments.contains("-glimt-av")
+    static let tilgang = Tilgang(domene: "eksempel.no", tjeneste: "https://huske.eksempel.no", token: "", brukerId: "demo", navn: "Demokonto")
 
     static func start(_ h: Handlinger) {
         guard aktiv else { return }
@@ -29,11 +34,18 @@ enum Demo {
         let i = Dag.idag, naa = Klokke.minutt(.now)
         func kl(_ m: Int) -> Int { min(1435, (naa + m) / 15 * 15) }
         var lister: [String: Liste] = ["Innboks": Lager.innboks(i: k)]
-        for (n, ikon) in [("Hjem", "house"), ("Familie", "person.2"), ("Ærend", "bag"), ("Hytta", "mountain.2"), ("Jobb", "briefcase")] {
+        for (n, ikon) in [("Hjem", "house"), ("Familie", "person.2"), ("Ærend", "bag"), ("Jobb", "briefcase"),
+                          ("Museer", "building.columns"), ("Ut på tur", "figure.hiking"), ("Vedlikehold", "wrench.and.screwdriver"), ("Hage", "leaf"), ("Garasje", "car")] {
             let l = Liste(navn: n, ikon: ikon)
             l.rekkefoelge = Double(lister.count)
             k.insert(l)
             lister[n] = l
+        }
+        for (navn, inne) in [("Turer med mormor", ["Museer", "Ut på tur"]), ("Hytta", ["Vedlikehold", "Hage", "Garasje"])] {
+            let m = Mappe(navn: navn)
+            m.rekkefoelge = navn == "Hytta" ? 2 : 1
+            k.insert(m)
+            for n in inne { lister[n]?.mappe = m }
         }
         let uka = Seksjon(navn: "Denne uka", rekkefoelge: 1), vedlikehold = Seksjon(navn: "Vedlikehold", rekkefoelge: 2)
         for s in [uka, vedlikehold] { k.insert(s); s.liste = lister["Hjem"] }
@@ -63,8 +75,12 @@ enum Demo {
         ny("Ringe mamma", "Familie", i, kl(230)) { $0.varselFoer = 0 }
         ny("Handle til taco", "Hjem", i.pluss(1), 960) { $0.seksjonId = uka.id; $0.deler = [.init(tittel: "Lefser"), .init(tittel: "Rømme")] }
         ny("Sende timeliste", "Jobb", i.pluss(1), 900) { $0.gjentakelse = .ukentlig; $0.flagget = true }
-        ny("Måke taket på hytta", "Hytta", i.pluss(2), 660)
-        ny("Sjekke vannpumpa", "Hytta", i.pluss(2))
+        ny("Måke taket på hytta", "Vedlikehold", i.pluss(2), 660)
+        ny("Sjekke vannpumpa", "Vedlikehold", i.pluss(2))
+        ny("Olje garasjeporten", "Garasje", nil)
+        ny("Beskjære hekken", "Hage", nil)
+        ny("Besøke Vikingskipshuset", "Museer", nil)
+        ny("Gå til fossen", "Ut på tur", i.pluss(8))
         ny("Bursdagsgave til Jonas", "Familie", i.pluss(3)) { $0.etiketter = ["byen"] }
         ny("Forberede møtet", "Jobb", i.pluss(4), 540) { $0.prioritet = 2 }
         ny("Bytte lyspære i boden", "Hjem", nil) { $0.seksjonId = vedlikehold.id }
@@ -91,101 +107,7 @@ enum Demo {
 }
 
 #if DEBUG
-import SwiftUI
-
-/// Lokal demonstrasjon uten nettverk, konto, hemmeligheter eller synkronisering.
-struct DemoInnlogging: View {
-    @Binding var innlogget: Bool
-    @Environment(\.dismiss) private var lukk
-    @State private var domene = ""
-    @Binding var valgt: String
-    let fortsettOppsett: () -> Void
-    @State private var metode = ""
-    @State private var feil = false
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(innlogget ? "Demoprofil" : valgt.isEmpty ? "Logg inn med Skjold" : "Velg innlogging")
-                        .font(.snart(31, .fet, .largeTitle)).accessibilityAddTraits(.isHeader)
-                    if !innlogget {
-                        Text(valgt.isEmpty ? "Skriv inn domenet du har fått fra Skjold." : valgt).font(.snart(17))
-                    }
-                }.padding(20).foregroundStyle(.white).background(Farge.hode, in: .rect(cornerRadius: 24))
-                if innlogget {
-                    Button("Logg ut") { innlogget = false; valgt = ""; lukk() }.buttonStyle(Hovedknapp())
-                } else if valgt.isEmpty {
-                    Overskrift("Skjold-domene")
-                    TextField("eksempel.no", text: $domene).textInputAutocapitalization(.never)
-                        .autocorrectionDisabled().keyboardType(.URL).textFieldStyle(.roundedBorder)
-                    if feil { Text("Skriv et domene uten sti.").foregroundStyle(Farge.fare) }
-                    Button("Bruk eksempel.no") { valgt = "eksempel.no" }.frame(minHeight: 44)
-                } else {
-                    if metode.isEmpty {
-                        Button { metode = "Logg inn med Skjold" } label: { SkjoldKnapptekst() }.buttonStyle(Hovedknapp())
-                        Overskrift("Andre måter")
-                        Kort {
-                            Knapperad(ikon: "key", tittel: "Passnøkkel") { metode = "Passnøkkel" }
-                            Knapperad(ikon: "qrcode", tittel: "QR-kode") { metode = "QR-kode" }
-                            Knapperad(ikon: "lock", tittel: "Passord og tofaktor") { metode = "Passord og tofaktor" }
-                        }
-                        Button("Bytt domene") { domene = valgt; valgt = "" }.frame(minHeight: 44)
-                    } else {
-                        Text(metode).font(.rad)
-                        Button("Godkjenn demo") { innlogget = true; lukk(); fortsettOppsett() }.buttonStyle(Hovedknapp())
-                        Button("Tilbake") { metode = "" }.frame(minHeight: 44)
-                    }
-                }
-            }.padding(18)
-        }
-        .scrollIndicators(.hidden)
-        .background(Farge.bakgrunn.ignoresSafeArea())
-        .toolbar(.visible, for: .navigationBar)
-        .toolbarBackground(Farge.hode, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                HStack { SkjoldMerke(); Text("Skjold").font(.rad) }.foregroundStyle(.white)
-            }
-        }
-        .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 8) {
-                if !innlogget && valgt.isEmpty {
-                    Button("Fortsett") {
-                        guard let d = Demo.domene(domene) else { feil = true; return }
-                        valgt = d
-                        feil = false
-                    }.buttonStyle(Hovedknapp()).disabled(domene.trimmet.isEmpty)
-                }
-                if !innlogget {
-                    Button("Fortsett uten konto") { lukk(); fortsettOppsett() }.buttonStyle(Hovedknapp(slag: .rolig))
-                }
-                Text("Kun demonstrasjon. Ingen opplysninger sendes.").font(.under)
-            }.padding(18).background(Farge.bakgrunn)
-        }
-    }
-}
-
 extension Demo {
-    static func domene(_ tekst: String) -> String? {
-        var d = tekst.trimmet.lowercased()
-        if d.hasPrefix("https://") { d.removeFirst(8) }
-        if d.hasSuffix("/") { d.removeLast() }
-        let regel = #"^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$"#
-        return d.range(of: regel, options: .regularExpression) == nil ? nil : d
-    }
-}
-#endif
-
-#if DEBUG
-extension Demo {
-    static let glimtAIAdresse = "https://test.invalid"
-    static let glimtAIModell = GlimtAIModell(id: "test", navn: "Simulert", model: "test", provider: "test", host: "test.invalid", cloud: false, lan: false)
-    static func glimtAIKode(_ kode: String) -> Bool { kode == "123456" }
-
     static func glimtAIKlient() -> GlimtAISimulert {
         return GlimtAISimulert { k in
             try await Task.sleep(for: .milliseconds(300))

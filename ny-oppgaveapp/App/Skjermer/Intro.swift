@@ -14,26 +14,28 @@ struct IntroSkjerm: View {
     @State private var framover = true
     @State private var side = 0
     @State private var valgte: Set<String> = []
-    @State private var visDemo = false
-    @AppStorage("huske.demo.innlogget") private var demoprofil = false
+    @State private var visInnlogging = false
+    private let konto = Konto.delt
     private let forslag = [("Hjem", "house"), ("Familie", "person.2"), ("Ærend", "bag"), ("Jobb", "briefcase"), ("Trening", "figure.run"), ("Reise", "airplane"), ("Bilen", "car")]
     private let titler = ["Husk det som teller.", "Når vil du få beskjed?", "Velg listene dine"]
     private let tekster = ["Skriv som du snakker. Huske finner dato og tid for deg.", "Fullfør eller utsett en oppgave rett fra varselet.", "Velg det du trenger. Du kan alltid lage flere senere."]
 
-    @State private var valgtDomene = ""
+    /// Med konto kommer listene fra serveren, og da foreslås ingen nye.
+    private var sider: Int { konto.innlogget ? 2 : 3 }
+
+    init(ferdig: @escaping () -> Void) {
+        self.ferdig = ferdig
+        // Innlogging bytter lager og åpner introduksjonen på nytt. Den fortsetter der den var.
+        _side = State(initialValue: Konto.delt.innlogget ? 1 : 0)
+    }
 
     var body: some View {
-        #if DEBUG
         NavigationStack {
             oppsett
                 .toolbar(.hidden, for: .navigationBar)
-                .navigationDestination(isPresented: $visDemo) {
-                    DemoInnlogging(innlogget: $demoprofil, valgt: $valgtDomene) { bytt(1) }
-                }
+                .navigationDestination(isPresented: $visInnlogging) { InnloggingSkjerm() }
         }
-        #else
-        oppsett
-        #endif
+        .onChange(of: konto.innlogget) { _, inne in if inne, side == 0 { side = 1 } }
     }
 
     private var oppsett: some View {
@@ -56,6 +58,7 @@ struct IntroSkjerm: View {
             .padding(.bottom, 18)
         }
         .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom, spacing: 0) { knapper }
         .foregroundStyle(Farge.tekst)
         .background(Farge.bakgrunn.ignoresSafeArea())
@@ -75,43 +78,23 @@ struct IntroSkjerm: View {
                     Text("Huske").font(.snart(23, .fet, .title2))
                 } else {
                     Button("Tilbake", systemImage: "chevron.left") { bytt(-1) }
-                        .buttonStyle(.plain).frame(minHeight: 44)
+                        .buttonStyle(.plain).frame(minHeight: 44).opacity(side == 1 && konto.innlogget ? 0 : 1)
+                        .disabled(side == 1 && konto.innlogget)
                 }
                 Spacer()
                 HStack(spacing: 6) {
-                    ForEach(0..<3) { i in
+                    ForEach(0..<sider, id: \.self) { i in
                         Capsule().fill(.white.opacity(side == i ? 1 : 0.4)).frame(width: side == i ? 26 : 8, height: 7)
                     }
                 }
-                .accessibilityElement(children: .ignore).accessibilityLabel("Steg \(side + 1) av 3")
+                .accessibilityElement(children: .ignore).accessibilityLabel("Steg \(side + 1) av \(sider)")
             }
-            if side == 0 {
-                ZStack(alignment: .bottomTrailing) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(0..<3, id: \.self) { i in
-                            HStack(spacing: 12) {
-                                if i == 2 {
-                                    Circle().stroke(Farge.hode, lineWidth: 2).frame(width: 14, height: 14)
-                                } else {
-                                    IntroHake(vent: i == 0 ? 180 : 430, stor: false)
-                                        .frame(width: 14, height: 14)
-                                }
-                                Capsule().fill(Farge.hode.opacity(i == 2 ? 0.25 : 1))
-                                    .frame(width: i == 0 ? 86 : 58, height: 6)
-                            }
-                        }
-                    }
-                    .frame(width: 166, height: 108)
-                    .background(.white, in: .rect(cornerRadius: 24)).rotationEffect(.degrees(-9))
-                    IntroHake(vent: 710, stor: true).offset(x: 24, y: 12)
-                }
-                .padding(.vertical, 22).frame(maxWidth: .infinity).accessibilityHidden(true)
-            }
+            if side == 0 { Introbilde().padding(.vertical, 10).frame(maxWidth: .infinity) }
             Text(titler[side]).font(.snart(36, .fet, .largeTitle)).tracking(-1).accessibilityAddTraits(.isHeader)
             Text(tekster[side]).font(.snart(17))
         }
         .foregroundStyle(.white).padding(24).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Farge.hode, in: UnevenRoundedRectangle(bottomLeadingRadius: 34, bottomTrailingRadius: 34))
+        .blaattHode()
     }
 
     private var fordeler: some View {
@@ -177,29 +160,22 @@ struct IntroSkjerm: View {
         }
     }
 
-    private var visInnlogging: Bool { side == 0 && Demo.aktiv && !demoprofil }
-
     private var knapper: some View {
         VStack(spacing: 8) {
             if handlinger.lagringsfeil { Text("Kunne ikke lagre listene. Prøv igjen.").font(.under).foregroundStyle(Farge.fare) }
-            if visInnlogging {
-                Button { visDemo = true } label: { SkjoldKnapptekst() }
-                    .buttonStyle(Hovedknapp())
+            if side == 0 && !konto.innlogget {
+                Button { visInnlogging = true } label: { SkjoldKnapptekst() }
+                    .buttonStyle(Hovedknapp()).accessibilityIdentifier("introinnlogging")
             }
-            Button(side == 2 ? "Kom i gang" : side == 0 && !demoprofil ? "Fortsett uten konto" : "Fortsett") {
-                if side == 2 { avslutt() } else { bytt(1) }
+            Button(side == sider - 1 ? "Kom i gang" : side == 0 && !konto.innlogget ? "Fortsett uten konto" : "Fortsett") {
+                if side == sider - 1 { avslutt() } else { bytt(1) }
             }
-            .buttonStyle(Hovedknapp(slag: visInnlogging ? .rolig : .gul)).accessibilityIdentifier("introfram")
+            .buttonStyle(Hovedknapp(slag: side == 0 && !konto.innlogget ? .rolig : .gul)).accessibilityIdentifier("introfram")
             if side > 0 {
                 Button("Hopp over", action: ferdig).font(.rad).frame(minHeight: 44).buttonStyle(.plain)
-            } else if Demo.aktiv {
-                if demoprofil {
-                    Button("Vis demoprofil") { visDemo = true }
-                        .buttonStyle(Hovedknapp(slag: .rolig))
-                }
-                Text("Kun demonstrasjon").font(.under)
             } else {
-                Text("Oppgavene lagres på denne telefonen.").font(.under).foregroundStyle(Farge.dempet)
+                Text(Demo.aktiv ? "Valgfri innlogging · Kun demonstrasjon" : "Innlogging er valgfritt. Uten konto lagres alt på telefonen.")
+                    .font(.under).foregroundStyle(Farge.dempet).multilineTextAlignment(.center)
             }
         }
         .padding(.horizontal, 18).padding(.vertical, 10).background(Farge.bakgrunn)
@@ -207,7 +183,7 @@ struct IntroSkjerm: View {
 
     private func bytt(_ steg: Int) {
         framover = steg > 0
-        withAnimation(ro ? nil : .smooth(duration: 0.21)) { side = min(2, max(0, side + steg)) }
+        withAnimation(ro ? nil : .smooth(duration: 0.21)) { side = min(sider - 1, max(konto.innlogget ? 1 : 0, side + steg)) }
     }
 
     private func avslutt() {
@@ -220,6 +196,58 @@ struct IntroSkjerm: View {
     }
 }
 
+extension View {
+    /// Blått felt som fortsetter over skjermkanten når siden dras ned.
+    func blaattHode() -> some View {
+        background {
+            UnevenRoundedRectangle(bottomLeadingRadius: 34, bottomTrailingRadius: 34).fill(Farge.hode).padding(.top, -900)
+        }
+    }
+}
+
+/// Arket med to haker og en ring. Hakene tegnes etter hverandre, og den gule sirkelen spretter lett til slutt.
+private struct Introbilde: View {
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 30).fill(Color(lys: 0xAEBBFF, mork: 0x8D9DF5))
+                .frame(width: 192, height: 142).rotationEffect(.degrees(-3)).offset(x: 6, y: 6)
+            VStack(alignment: .leading, spacing: 17) {
+                linje(180, 104)
+                linje(430, 72)
+                HStack(spacing: 15) {
+                    Circle().stroke(Farge.hode, lineWidth: 3.5).frame(width: 15, height: 15).frame(width: 20)
+                    Capsule().fill(Farge.hode.opacity(0.28)).frame(width: 92, height: 7)
+                }
+            }
+            .frame(width: 192, height: 142)
+            .background(.white, in: .rect(cornerRadius: 30))
+            .rotationEffect(.degrees(-9))
+            IntroHake(vent: 710, stor: true).offset(x: 82, y: 38)
+            straaler.offset(x: -125, y: -54)
+            straaler.scaleEffect(x: -1).offset(x: 128, y: -58)
+        }
+        .frame(width: 300, height: 184)
+        .accessibilityHidden(true)
+    }
+
+    private func linje(_ vent: Int, _ bredde: CGFloat) -> some View {
+        HStack(spacing: 15) {
+            IntroHake(vent: vent, stor: false).frame(width: 20)
+            Capsule().fill(Farge.hode).frame(width: bredde, height: 7)
+        }
+    }
+
+    private var straaler: some View {
+        ZStack {
+            Capsule().frame(width: 6, height: 20).rotationEffect(.degrees(-14)).offset(x: 12, y: -16)
+            Capsule().frame(width: 6, height: 22).rotationEffect(.degrees(-48)).offset(x: -3, y: -4)
+            Capsule().frame(width: 6, height: 20).rotationEffect(.degrees(-84)).offset(x: -10, y: 13)
+        }
+        .foregroundStyle(Farge.gul)
+    }
+}
+
+/// Haken i introduksjonen. Den store står i en gul sirkel.
 private struct IntroHake: View {
     let vent: Int
     let stor: Bool
@@ -230,10 +258,9 @@ private struct IntroHake: View {
     var body: some View {
         Hakestrek()
             .trim(from: 0, to: ro || tegnet ? 1 : 0)
-            .stroke(stor ? Farge.paaGul : Farge.hode,
-                    style: StrokeStyle(lineWidth: stor ? 8 : 2.8, lineCap: .round, lineJoin: .round))
-            .frame(width: stor ? 36 : 14, height: stor ? 34 : 14)
-            .frame(width: stor ? 76 : 14, height: stor ? 76 : 14)
+            .stroke(stor ? Farge.paaGul : Farge.hode, style: StrokeStyle(lineWidth: stor ? 11 : 3.6, lineCap: .round, lineJoin: .round))
+            .frame(width: stor ? 46 : 16, height: stor ? 40 : 15)
+            .frame(width: stor ? 98 : 16, height: stor ? 98 : 16)
             .background(stor ? Farge.gul : Color.clear, in: .circle)
             .keyframeAnimator(initialValue: 1.0, trigger: sprett) { innhold, skala in
                 innhold.scaleEffect(ro ? 1 : skala)
@@ -244,8 +271,7 @@ private struct IntroHake: View {
             }
             .task(id: ro) {
                 guard !ro else { return }
-                do { try await Task.sleep(for: .milliseconds(vent)) }
-                catch { return }
+                do { try await Task.sleep(for: .milliseconds(vent)) } catch { return }
                 withAnimation(.easeInOut(duration: stor ? 0.38 : 0.24)) { tegnet = true } completion: {
                     if stor && !ro { sprett = true }
                 }

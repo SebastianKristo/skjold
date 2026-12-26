@@ -42,28 +42,24 @@ nonisolated enum Nokkel {
     static let merke = "merke"
     static let haptikk = "haptikk"
     static let mandag = "mandag"
-    static let sveip = "sveip"
     static let standardliste = "standardliste"
     static let introVist = "introVist"
-    static let alle = [tema, varsler, vanligVarsel, heldag, merke, haptikk, mandag, sveip, standardliste, introVist]
+    static let alle = [tema, varsler, vanligVarsel, heldag, merke, haptikk, mandag, standardliste, introVist]
 
     static func registrer() {
         UserDefaults.felles.register(defaults: [
             varsler: true, vanligVarsel: 0, heldag: 540, merke: true,
-            haptikk: true, mandag: true, sveip: Sveipvalg.utsett.rawValue, tema: "system",
+            haptikk: true, mandag: true, tema: "system",
         ])
+        // Sveip er alltid Slett. Valget fra tidligere versjoner fjernes.
+        UserDefaults.felles.removeObject(forKey: "sveip")
     }
-}
-
-nonisolated enum Sveipvalg: String, CaseIterable, Sendable {
-    case utsett, flagg, slett
-    var navn: String { rawValue.medStorForbokstav }
 }
 
 @MainActor
 enum Lager {
     static func lag(iMinnet: Bool = false, filURL: URL? = nil) throws -> ModelContainer {
-        let skjema = Schema(versionedSchema: SkjemaV1.self)
+        let skjema = Schema(versionedSchema: SkjemaV2.self)
         let oppsett: ModelConfiguration
         if iMinnet {
             oppsett = ModelConfiguration(schema: skjema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
@@ -73,6 +69,11 @@ enum Lager {
             oppsett = ModelConfiguration(schema: skjema, url: url, cloudKitDatabase: .none)
         }
         return try ModelContainer(for: skjema, migrationPlan: Skjemaplan.self, configurations: oppsett)
+    }
+
+    /// Hver konto har sitt eget lager ved siden av gjestelageret.
+    static func kontofil(_ konto: String) -> URL {
+        URL.applicationSupportDirectory.appending(path: "Konto/\(konto).store")
     }
 
     @discardableResult
@@ -91,6 +92,9 @@ enum Lager {
         }
         for l in (try? kontekst.fetch(FetchDescriptor<Liste>(predicate: #Predicate { $0.slettet != nil }))) ?? [] {
             kontekst.delete(l)
+        }
+        for m in (try? kontekst.fetch(FetchDescriptor<Mappe>(predicate: #Predicate { $0.slettet != nil }))) ?? [] {
+            kontekst.delete(m)
         }
         for e in (try? kontekst.fetch(FetchDescriptor<Etikett>())) ?? [] where (e.oppgaver ?? []).isEmpty {
             kontekst.delete(e)

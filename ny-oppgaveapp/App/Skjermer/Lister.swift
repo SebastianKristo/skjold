@@ -5,9 +5,14 @@ struct ListerSkjerm: View {
     @Environment(Navigasjon.self) private var nav
     @Environment(Handlinger.self) private var handlinger
     @Query(filter: #Predicate<Oppgave> { $0.slettet == nil }) private var alle: [Oppgave]
-    @Query(filter: #Predicate<Liste> { $0.slettet == nil }, sort: \Liste.rekkefoelge) private var lister: [Liste]
+    @Query(filter: #Predicate<Liste> { $0.slettet == nil }, sort: \Liste.rekkefoelge) private var alleLister: [Liste]
+    /// Listene som ikke ligger i en mappe.
+    private var lister: [Liste] { alleLister.filter { $0.mappe == nil || $0.mappe?.slettet != nil } }
     @Query(sort: \Smartliste.rekkefoelge) private var smart: [Smartliste]
+    @Query(filter: #Predicate<Mappe> { $0.slettet == nil }, sort: \Mappe.rekkefoelge) private var mapper: [Mappe]
     @State private var bekreft: Liste?
+    @State private var nyMappe = false
+    @State private var mappenavn = ""
 
     var body: some View {
         let aapne = alle.filter { !$0.erFullfoert }
@@ -15,21 +20,42 @@ struct ListerSkjerm: View {
 
         List {
             Hode { hode(aapne.count) }
-            Overskrift("Mine lister").siderad(topp: 20, bunn: 8)
+            Overskrift(tekst: "Mapper") {
+                Button { mappenavn = ""; nyMappe = true } label: { Label("Ny mappe", systemImage: "plus").frame(minHeight: 44) }
+                    .buttonStyle(Trykkstil()).accessibilityIdentifier("nymappe")
+            }
+            .siderad(topp: 14, bunn: 4)
+            if mapper.isEmpty {
+                Text("Samle lister som hører sammen, i en mappe.").font(.snart(15)).foregroundStyle(Farge.dempet)
+                    .padding(.horizontal, 2).frame(maxWidth: .infinity, alignment: .leading).siderad()
+            } else {
+                Mappekort(mapper: mapper).siderad()
+            }
+            Overskrift(tekst: "Mine lister") {
+                Button("Ny liste") { nav.ark = .liste(nil) }.frame(minWidth: 44, minHeight: 44).buttonStyle(Trykkstil())
+            }
+            .siderad(topp: 14, bunn: 4)
             ForEach(Array(lister.enumerated()), id: \.element.id) { i, l in
                 Kortrad(forste: i == 0, siste: i == lister.count - 1, linje: 70) {
                     Button { nav.gaa(.liste(l.id)) } label: { Listerad(liste: l, idag: nav.idag) }.buttonStyle(Radstil())
                 }
                 .contextMenu {
                     Button("Listeinfo", systemImage: "info.circle") { nav.ark = .liste(l) }
+                    if !l.erInnboks, !mapper.isEmpty {
+                        Menu("Flytt til mappe", systemImage: "folder") {
+                            ForEach(mapper) { m in Button(m.navn) { handlinger.flytt(l, til: m) } }
+                        }
+                    }
                     if !l.erInnboks { Button("Slett", systemImage: "trash", role: .destructive) { bekreft = l } }
                 }
                 .siderad()
             }
             .onMove { fra, til in
                 var ny = lister
+                let plasser = ny.map(\.rekkefoelge)
                 ny.move(fromOffsets: fra, toOffset: til)
-                for (i, l) in ny.enumerated() { l.rekkefoelge = Double(i) }
+                // Listene i mappene beholder plassen sin.
+                for (i, l) in ny.enumerated() { l.rekkefoelge = max(plasser[i], i > 0 ? ny[i - 1].rekkefoelge + 0.001 : -.infinity) }
                 handlinger.lagre()
             }
             Overskrift(tekst: "Smartlister") {
@@ -64,9 +90,14 @@ struct ListerSkjerm: View {
             }
         }
         .hovedside("Lister") {
-            Button("Ny liste", systemImage: "folder.badge.plus") { nav.ark = .liste(nil) }.accessibilityIdentifier("nyliste")
+            Button("Ny liste", systemImage: "plus") { nav.ark = .liste(nil) }.accessibilityIdentifier("nyliste")
         }
         .bekreftSletting($bekreft)
+        .alert("Ny mappe", isPresented: $nyMappe) {
+            TextField("Navn", text: $mappenavn)
+            Button("Lag mappe") { handlinger.lagMappe(mappenavn) }
+            Button("Avbryt", role: .cancel) {}
+        } message: { Text("Listene du legger i mappen, beholder alt innholdet.") }
     }
 
     private func hode(_ antall: Int) -> some View {

@@ -4,7 +4,7 @@ private extension EnvironmentValues {
     @Entry var hodestrekk: CGFloat = 0
 }
 
-/// Oppsettet de fire hovedsidene deler: blått felt øverst, tittel til venstre og innstillinger i hjørnet.
+/// Oppsettet de fire hovedsidene deler: blått felt øverst, tittel til venstre og profil i hjørnet.
 struct Hovedside<Knapper: View>: ViewModifier {
     @State private var drag: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var ro
@@ -44,7 +44,7 @@ struct Hovedside<Knapper: View>: ViewModifier {
                 ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     knapper
-                    Button("Innstillinger", systemImage: "gearshape") { nav.gaa(.innstillinger) }
+                    Button("Profil og innstillinger", systemImage: "person") { nav.gaa(.innstillinger) }
                         .accessibilityIdentifier("innstillinger")
                 }
             }
@@ -91,18 +91,28 @@ struct Hode<Innhold: View>: View {
 }
 
 struct OppfriskListe: ViewModifier {
+    @State private var strekk: CGFloat = 0
     @Environment(Navigasjon.self) private var nav
     @Environment(Handlinger.self) private var handlinger
 
     func body(content: Content) -> some View {
         content
             .scrollIndicators(.hidden)
-            .refreshable { await oppdater() }
+            .onScrollPhaseChange { _, fase in
+                if fase == .interacting, nav.aapenSveip != nil { nav.aapenSveip = nil }
+                // Strekk nedover henter på nytt. Feltet øverst strekker seg, uten tekst eller hjul.
+                if fase == .decelerating || fase == .animating, strekk > 90 { strekk = 0; Task { await oppdater() } }
+            }
+            .onScrollGeometryChange(for: CGFloat.self) { max(0, -$0.contentOffset.y - $0.contentInsets.top).rounded() } action: { _, ny in
+                strekk = ny == 0 ? 0 : max(strekk, ny)
+            }
+            .accessibilityAction(named: "Oppdater") { Task { await oppdater() } }
     }
 
     @MainActor private func oppdater() async {
         nav.idag = .idag
         handlinger.hentFraWidget()
         await Varsler.delt.oppdaterStatus()
+        await handlinger.synk?.naa()
     }
 }

@@ -29,8 +29,17 @@ struct Rotvisning: View {
             switch ark {
             case .ny(let u): NyOppgaveArk(start: u)
             case .liste(let l): ListeArk(liste: l)
+            case .nyListe(let m): ListeArk(liste: nil, mappe: m)
             case .smart(let s): SmartlisteArk(smart: s)
             }
+        }
+        .alert("Ta med oppgavene på telefonen?", isPresented: .init(
+            get: { introVist && handlinger.gjestespoersmaal != nil }, set: { _ in }
+        )) {
+            Button("Legg i kontoen") { handlinger.svarGjest(true) }
+            Button("Ikke nå", role: .cancel) { handlinger.svarGjest(false) }
+        } message: {
+            Text("Du har \(Norsk.antall(handlinger.gjestespoersmaal ?? 0, "oppgave", "oppgaver")) fra før du logget inn. De blir liggende på telefonen til serveren har lagret dem.")
         }
         .fullScreenCover(isPresented: .init(get: { !introVist }, set: { introVist = !$0 })) {
             IntroSkjerm { introVist = true }
@@ -49,6 +58,9 @@ struct Rotvisning: View {
                 Text("Kunne ikke lagre endringen. Prøv igjen.").font(.under).foregroundStyle(Farge.fare)
             } else if Fellesomraade.harToLagre {
                 Text("To lagre funnet. Viser oppgavene på telefonen. Begge lagre er beholdt.").font(.under).foregroundStyle(Farge.fare)
+            } else if Konto.delt.utloept {
+                Button("Du er logget ut av serveren. Oppgavene er trygge her. Logg inn på nytt.") { nav.gaa(.innlogging) }
+                    .font(.under).foregroundStyle(Farge.fare).padding(.horizontal, 18).accessibilityIdentifier("utloept")
             } else if handlinger.widgetfeil || handlinger.varselfeil {
                 Text(handlinger.widgetfeil ? "Widgeten kunne ikke oppdateres." : "Noen varsler kunne ikke oppdateres.")
                     .font(.under).foregroundStyle(Farge.fare)
@@ -76,7 +88,7 @@ struct Faneside<Innhold: View>: View {
     private var visPluss: Bool {
         guard !nav.velgerFlere else { return false }
         return switch sti.wrappedValue.last {
-        case .oppgave, .innstillinger, .innstilling, .fast(.fullfoert): false
+        case .oppgave, .innlogging, .innstillinger, .innstilling, .fast(.fullfoert): false
         default: true
         }
     }
@@ -121,6 +133,7 @@ private struct HuskeMeny: View {
     private func fane(_ valg: Fane, _ navn: String, _ ikon: String) -> some View {
         let valgt = nav.fane == valg
         return Button {
+            nav.aapenSveip = nil
             if valgt { nav.sti = [] } else { nav.fane = valg }
         } label: {
             VStack(spacing: 2) {
@@ -139,6 +152,7 @@ private struct HuskeMeny: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(navn))
+        .accessibilityIdentifier("fane-\(valg.rawValue)")
         .accessibilityAddTraits(valgt ? .isSelected : [])
     }
 }
@@ -153,6 +167,8 @@ struct Rutevisning: View {
         case .smart(let id): Oppslag<Smartliste, _>(#Predicate { $0.id == id }) { UtvalgSkjerm(kilde: .smart($0)) }
         case .fast(let f): UtvalgSkjerm(kilde: .fast(f))
         case .etikett(let e): UtvalgSkjerm(kilde: .etikett(e))
+        case .mappe(let id): Oppslag<Mappe, _>(#Predicate { $0.id == id && $0.slettet == nil }) { MappeSkjerm(mappe: $0) }
+        case .innlogging: InnloggingSkjerm()
         case .innstillinger: InnstillingerSkjerm()
         case .innstilling(let s): InnstillingSkjerm(side: s)
         }
@@ -198,6 +214,11 @@ enum DemoSkjerm {
         case "ny": nav.nyOppgave()
         case "nyliste": nav.fane = .lister; nav.ark = .liste(nil)
         case "nysmart": nav.fane = .lister; nav.ark = .smart(nil)
+        case "mappe": nav.fane = .lister; if let m = liste("Garasje")?.mappe { nav.gaa(.mappe(m.id)) }
+        case "innlogging": nav.sti = [.innstillinger, .innlogging]
+        case "glimt": nav.sti = [.innstillinger, .innstilling(.glimt)]
+        case "konto": nav.sti = [.innstillinger, .innstilling(.konto)]
+        case "nytekst": nav.nyOppgave()
         case "innstillinger": nav.gaa(.innstillinger)
         case "utseende": nav.sti = [.innstillinger, .innstilling(.utseende)]
         case "varsler": nav.sti = [.innstillinger, .innstilling(.varsler)]

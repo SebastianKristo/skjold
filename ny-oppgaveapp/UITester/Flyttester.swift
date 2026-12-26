@@ -16,10 +16,20 @@ final class Flyttester: XCTestCase {
         XCTAssertTrue(e.waitForExistence(timeout: 8), "\(hva) vises ikke", line: linje)
     }
 
+    private func knapp(_ a: XCUIApplication, _ start: String) -> XCUIElement {
+        a.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+    }
+
+    private func sveip(_ a: XCUIApplication, _ rad: XCUIElement, _ fra: CGFloat, _ til: CGFloat, loddrett: CGFloat = 0) {
+        let topp = a.windows.firstMatch.coordinate(withNormalizedOffset: .zero), y = rad.frame.midY
+        topp.withOffset(CGVector(dx: fra, dy: y)).press(forDuration: 0.05, thenDragTo: topp.withOffset(CGVector(dx: til, dy: y + loddrett)),
+                                                       withVelocity: .slow, thenHoldForDuration: 0.1)
+    }
+
     func testLagerOppgaveMedNorskTekst() {
         let a = start(["-antall", "0"])
         a.buttons["pluss"].tap()
-        let felt = a.textFields["nytekst"]
+        let felt = a.textViews["nytekst"]
         finnes(felt, "Tekstfeltet")
         felt.typeText("ring mamma i dag kl. 23.59")
         a.buttons["lagre"].tap()
@@ -51,20 +61,22 @@ final class Flyttester: XCTestCase {
 
     func testFanerDagvalgOgInnstillinger() {
         let a = start()
-        a.tabBars.buttons["Planlagt"].tap()
+        a.buttons["fane-planlagt"].tap()
         finnes(a.buttons["Vis måned"], "Planlagt")
         a.buttons["Vis måned"].tap()
         finnes(a.buttons["Vis uke"], "Månedsvisningen")
-        a.tabBars.buttons["Lister"].tap()
+        a.buttons["fane-lister"].tap()
         finnes(a.buttons["nyliste"], "Lister")
-        a.tabBars.buttons["Søk"].tap()
+        a.buttons["fane-sok"].tap()
         let felt = a.textFields["sokefelt"]
         finnes(felt, "Søkefeltet")
         felt.tap()
         felt.typeText("pakke")
         finnes(a.buttons["Fullfør Hente pakke på Coop"], "Søketreffet")
         a.buttons["innstillinger"].firstMatch.tap()
-        finnes(a.staticTexts["Utseende"], "Innstillinger")
+        finnes(knapp(a, "Utseende"), "Innstillinger")
+        finnes(a.buttons["logginn"], "Innlogging øverst")
+        XCTAssertFalse(a.buttons["loggut"].exists)
     }
 
     func testIntroKanFullfoeres() {
@@ -82,24 +94,180 @@ final class Flyttester: XCTestCase {
         XCTAssertEqual(a.state, .runningForeground)
     }
 
+    /// Kontoen er simulert. Ingen opplysninger sendes.
     func testInnloggingIDemo() {
         let a = start(["-antall", "0", "-skjerm", "intro"])
-        finnes(a.buttons["Logg inn med Skjold"], "Frivillig innlogging")
-        a.buttons["Logg inn med Skjold"].tap()
-        a.buttons["Bruk eksempel.no"].tap()
-        finnes(a.buttons["Passnøkkel"], "Innloggingsvalgene")
-        a.buttons["Passnøkkel"].tap()
-        a.buttons["Godkjenn demo"].tap()
-        finnes(a.buttons["Vis demoprofil"], "Demoprofilen")
+        finnes(a.buttons["introinnlogging"], "Frivillig innlogging")
+        a.buttons["introinnlogging"].tap()
+        let felt = a.textFields["domene"]
+        finnes(felt, "Domenet")
+        XCTAssertFalse(a.buttons["fortsettinnlogging"].isEnabled)
+        felt.tap()
+        felt.typeText("eksempel.no/sti")
+        a.buttons["fortsettinnlogging"].tap()
+        finnes(a.staticTexts["innloggingsfeil"], "Feil ved ugyldig domene")
+        felt.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
+        a.buttons["fortsettinnlogging"].tap()
+        // Koden står i ro til brukeren åpner Skjold selv.
+        finnes(a.buttons["aapneskjold"], "Åpne Skjold")
+        finnes(a.buttons["kopierkode"], "Kopier koden")
+        sleep(2)
+        XCTAssertTrue(a.buttons["aapneskjold"].exists)
+        a.buttons["aapneskjold"].tap()
+        finnes(a.buttons["introfram"], "Introen etter innlogging")
+        for _ in 0..<3 where !a.buttons["pluss"].exists && a.buttons["introfram"].waitForExistence(timeout: 4) { a.buttons["introfram"].tap(); sleep(1) }
+        finnes(a.buttons["innstillinger"].firstMatch, "Appen")
+        a.buttons["innstillinger"].firstMatch.tap()
+        finnes(a.buttons["konto"], "Kontoen")
+        let ut = a.buttons["loggut"]
+        for _ in 0..<4 where !ut.isHittable { a.swipeUp() }
+        ut.tap()
+        a.alerts.buttons["Logg ut"].tap()
+        finnes(a.buttons["logginn"], "Gjestemodus etter utlogging")
+    }
+
+    func testMarkeringOgAvvisning() {
+        // Fra Lister starter oppgaven uten dato.
+        let a = start(["-antall", "0", "-skjerm", "lister"])
+        a.buttons["pluss"].tap()
+        let felt = a.textViews["nytekst"], dato = a.buttons["datomerke"]
+        finnes(felt, "Tekstfeltet")
+        felt.typeText("ring i morgen")
+        finnes(a.staticTexts["Trykk på markeringen for å beholde teksten."], "Hinttekst")
+        XCTAssertNotEqual(dato.value as? String, "Uten dato")
+        // Trykket treffer «i morgen».
+        felt.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 90, dy: 24)).tap()
+        let borte = expectation(for: NSPredicate(format: "value == %@", "Uten dato"), evaluatedWith: dato)
+        wait(for: [borte], timeout: 6)
+        XCTAssertEqual(felt.value as? String, "ring i morgen")
+        a.buttons["lagre"].tap()
+        finnes(knapp(a, "Innboks"), "Innboksen")
+        knapp(a, "Innboks").tap()
+        finnes(a.buttons["Fullfør Ring i morgen"], "Oppgaven med hele teksten")
+    }
+
+    func testKortSveipBeggeVeier() {
+        let a = start(), navn = "Fullfør Betale strømregningen", rad = a.buttons[navn], b = a.windows.firstMatch.frame.width
+        finnes(rad, "Oppgaven")
+        for (fra, til) in [(b * 0.7, b * 0.7 - 110), (b * 0.35, b * 0.35 + 110)] {
+            sveip(a, rad, fra, til)
+            finnes(a.buttons["sveipslett"], "Slett etter kort sveip")
+            XCTAssertTrue(rad.exists)
+            a.buttons["sveipslett"].tap()
+            finnes(a.buttons["angre"], "Angre")
+            XCTAssertTrue(rad.waitForNonExistence(timeout: 5))
+            a.buttons["angre"].tap()
+            finnes(rad, "Oppgaven etter angre")
+        }
+    }
+
+    func testLangtSveipSletterOgRullingGjorIkke() {
+        let a = start(), rad = a.buttons["Fullfør Betale strømregningen"], b = a.windows.firstMatch.frame.width
+        finnes(rad, "Oppgaven")
+        sveip(a, rad, b * 0.6, b * 0.6 - 30, loddrett: -160)
+        XCTAssertFalse(a.buttons["sveipslett"].exists)
+        XCTAssertFalse(a.buttons["angre"].exists)
+        for (fra, til) in [(b * 0.92, b * 0.05), (b * 0.12, b * 0.97)] {
+            for _ in 0..<3 where !rad.isHittable { a.swipeDown() }
+            sveip(a, rad, fra, til)
+            finnes(a.buttons["angre"], "Angre etter langt sveip")
+            XCTAssertEqual(a.alerts.count, 0)
+            XCTAssertTrue(rad.waitForNonExistence(timeout: 5))
+            a.buttons["angre"].tap()
+            finnes(rad, "Oppgaven etter angre")
+        }
+    }
+
+    func testMappe() {
+        let a = start(["-skjerm", "lister"])
+        let mappe = a.buttons["mappe-Hytta"]
+        finnes(mappe, "Mappen")
+        mappe.tap()
+        finnes(a.buttons["pluss-Garasje"], "Pluss for listen")
+        a.buttons["pluss-Garasje"].tap()
+        let felt = a.textViews["nytekst"]
+        finnes(felt, "Tekstfeltet")
+        XCTAssertEqual(a.buttons["listemerke"].value as? String, "Hytta › Garasje")
+        XCTAssertEqual(a.buttons["datomerke"].value as? String, "Uten dato")
+        felt.typeText("bytte dekk")
+        a.buttons["lagre"].tap()
+        finnes(a.buttons["Fullfør Bytte dekk"], "Oppgaven i mappen")
+        a.buttons["Mer"].firstMatch.tap()
+        finnes(a.buttons["Fjern mappe"], "Menyen")
+        a.buttons["Fjern mappe"].tap()
+        finnes(a.buttons["nymappe"], "Lister")
+        XCTAssertFalse(mappe.exists)
+        finnes(a.buttons["angre"], "Angre")
+        a.buttons["angre"].tap()
+        finnes(mappe, "Mappen etter angre")
+    }
+
+    func testFjernFullforteErAvUtenFullforte() {
+        let a = start(["-antall", "0", "-skjerm", "innstillinger"])
+        let fjern = knapp(a, "Fjern alle fullførte")
+        finnes(fjern, "Fjern fullførte")
+        XCTAssertFalse(fjern.isEnabled)
+        a.terminate()
+        let b = start(["-skjerm", "innstillinger"]), paa = knapp(b, "Fjern alle fullførte")
+        finnes(paa, "Fjern fullførte")
+        for _ in 0..<4 where !paa.isHittable { b.swipeUp() }
+        paa.tap()
+        b.alerts.buttons["Avbryt"].tap()
+        XCTAssertTrue(paa.isEnabled)
+        paa.tap()
+        b.alerts.buttons["Fjern"].tap()
+        finnes(b.buttons["angre"], "Angre")
+        XCTAssertFalse(paa.isEnabled)
+        b.buttons["angre"].tap()
+        let igjen = expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: paa)
+        wait(for: [igjen], timeout: 6)
+    }
+
+    /// Uten `-demo`: ekte lager på disk, vanlige innstillinger og ekte omstart.
+    func testVanligAppOverlevOmstart() {
+        let a = XCUIApplication(), navn = "Omstart \(Int(Date.now.timeIntervalSince1970) % 100_000)"
+        a.launch()
+        for _ in 0..<4 where a.buttons["introfram"].waitForExistence(timeout: 6) { a.buttons["introfram"].tap(); sleep(1) }
+        finnes(a.buttons["pluss"], "Appen")
+        a.buttons["pluss"].tap()
+        let felt = a.textViews["nytekst"]
+        finnes(felt, "Tekstfeltet")
+        felt.typeText(navn)
+        a.buttons["lagre"].tap()
+        a.buttons["innstillinger"].firstMatch.tap()
+        finnes(knapp(a, "Utseende"), "Innstillinger")
+        knapp(a, "Utseende").tap()
+        finnes(knapp(a, "Mørkt"), "Utseende")
+        knapp(a, "Mørkt").tap()
+        a.terminate()
+        a.launch()
+        finnes(a.buttons["pluss"], "Appen uten ny intro")
+        a.buttons["fane-lister"].tap()
+        finnes(knapp(a, "Innboks"), "Innboksen")
+        knapp(a, "Innboks").tap()
+        finnes(a.buttons["Fullfør \(navn)"], "Oppgaven etter omstart")
+        a.buttons["fane-idag"].tap()
+        a.buttons["innstillinger"].firstMatch.tap()
+        finnes(knapp(a, "Utseende"), "Innstillinger")
+        XCTAssertTrue(knapp(a, "Utseende").label.contains("Mørkt"))
+        knapp(a, "Utseende").tap()
+        knapp(a, "Følg systemet").tap()
+    }
+
+    /// Hvert funn gjør testen rød, bortsett fra unntakene her. Hvert unntak har en grunn.
+    private static func erUnntak(_ f: XCUIAccessibilityAuditIssue) -> Bool {
+        false
     }
 
     func testTilgjengelighet() throws {
-        for s in ["idag", "planlagt", "lister", "sok", "oppgave", "innstillinger", "intro", "varsler", "sveip", "widgeter"] {
+        continueAfterFailure = true
+        for s in ["idag", "planlagt", "lister", "sok", "oppgave", "ny", "mappe", "innstillinger", "innlogging", "konto", "glimt", "intro", "varsler", "sveip", "widgeter"] {
             let a = start(["-skjerm", s])
             sleep(2)
-            try a.performAccessibilityAudit(for: [.sufficientElementDescription, .trait, .elementDetection]) { funn in
-                print("TILGJENGELIGHET \(s): \(funn.compactDescription) \(funn.element?.debugDescription.prefix(160) ?? "")")
-                return false
+            try a.performAccessibilityAudit { funn in
+                let unntak = Self.erUnntak(funn)
+                print("TILGJENGELIGHET \(s)\(unntak ? " (unntak)" : ""): \(funn.auditType.rawValue) \(funn.compactDescription) \(funn.element?.debugDescription.prefix(200).replacingOccurrences(of: "\n", with: " ") ?? "")")
+                return unntak
             }
         }
     }

@@ -113,6 +113,8 @@ struct Ikon: View {
 /// Innholdet i en rad: ikon, tittel, eventuell undertekst, verdi og pil.
 struct Radinnhold: View {
     let ikon: String?
+    /// Ikonet på en grå flis.
+    var flis = false
     let tittel: String
     var under: String?
     var verdi: String?
@@ -123,7 +125,9 @@ struct Radinnhold: View {
         // Med svært stor tekst får verdien sin egen linje under tittelen.
         let stabel = tekst.isAccessibilitySize
         HStack(spacing: 12) {
-            if let ikon { Ikon(ikon) }
+            if let ikon {
+                if flis { Ikon(ikon).frame(minWidth: 38, minHeight: 38).background(Farge.felt, in: .rect(cornerRadius: 11)) } else { Ikon(ikon) }
+            }
             VStack(alignment: .leading, spacing: 1) {
                 Text(tittel).font(.snart(16, .halvfet))
                 if let under { Text(under).font(.under).foregroundStyle(Farge.dempet) }
@@ -148,6 +152,7 @@ struct Radinnhold: View {
 
 struct Knapperad: View {
     let ikon: String?
+    var flis = false
     let tittel: String
     var under: String?
     var verdi: String?
@@ -155,7 +160,7 @@ struct Knapperad: View {
     let trykk: () -> Void
 
     var body: some View {
-        Button(action: trykk) { Radinnhold(ikon: ikon, tittel: tittel, under: under, verdi: verdi, pil: pil) }
+        Button(action: trykk) { Radinnhold(ikon: ikon, flis: flis, tittel: tittel, under: under, verdi: verdi, pil: pil) }
             .buttonStyle(Radstil())
     }
 }

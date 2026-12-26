@@ -5,6 +5,7 @@ struct SokSkjerm: View {
     @Environment(Navigasjon.self) private var nav
     @Query(filter: #Predicate<Oppgave> { $0.slettet == nil }) private var alle: [Oppgave]
     @Query(sort: \Etikett.navn) private var etiketter: [Etikett]
+    @Query(filter: #Predicate<Mappe> { $0.slettet == nil }, sort: \Mappe.rekkefoelge) private var mapper: [Mappe]
     @State private var tekst = ""
     @State private var filter: Sokefilter?
     @FocusState private var skriver: Bool
@@ -14,15 +15,16 @@ struct SokSkjerm: View {
         let soeker = !tekst.trimmet.isEmpty || filter != nil
         let brukte = etiketter.filter { e in (e.oppgaver ?? []).contains { $0.slettet == nil } }
 
+        let forslag = mapper.prefix(4).map(\.navn) + brukte.prefix(12).map { "#" + $0.navn }
+
         List {
             Hode {
                 VStack(spacing: 14) {
                     felt
-                    if !brukte.isEmpty {
+                    if !forslag.isEmpty {
                         ScrollView(.horizontal) {
                             HStack(spacing: 8) {
-                                ForEach(brukte.prefix(12)) { e in
-                                    let q = "#\(e.navn)"
+                                ForEach(forslag, id: \.self) { q in
                                     Pille(tekst: q, valgt: tekst == q, paaHode: true) { withAnimation(.snappy(duration: 0.25)) { tekst = tekst == q ? "" : q } }
                                 }
                             }
@@ -55,7 +57,7 @@ struct SokSkjerm: View {
                 Overskrift("Gå gjennom").siderad(topp: 20, bunn: 8)
                 ForEach(Array(Sokefilter.allCases.enumerated()), id: \.element) { i, f in
                     Kortrad(forste: i == 0, siste: i == Sokefilter.allCases.count - 1) {
-                        Knapperad(ikon: f.ikon, tittel: f.navn, verdi: "\(alle.count { f.passer($0, idag: nav.idag) })") {
+                        Knapperad(ikon: f.ikon, flis: true, tittel: f.navn, verdi: "\(alle.count { f.passer($0, idag: nav.idag) })") {
                             withAnimation(.snappy(duration: 0.25)) { filter = f }
                         }
                     }
@@ -70,7 +72,7 @@ struct SokSkjerm: View {
     private var felt: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").fontWeight(.medium).accessibilityHidden(true)
-            TextField("", text: $tekst, prompt: Text("Oppgaver, notater, etiketter").foregroundStyle(Color(lys: 0x5E626A, mork: 0x5E626A)))
+            TextField("", text: $tekst, prompt: Text("Oppgaver, mapper, etiketter").foregroundStyle(Color(lys: 0x5E626A, mork: 0x5E626A)))
                 .font(.snart(17)).focused($skriver).submitLabel(.search).autocorrectionDisabled()
                 .accessibilityLabel("Søk").accessibilityIdentifier("sokefelt")
             if !tekst.isEmpty {

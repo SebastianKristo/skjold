@@ -75,7 +75,10 @@ jobs:
           test "$(plutil -extract CFBundleVersion raw "$app/PlugIns/SnartWidget.appex/Info.plist")" = "$BUILD"
           # Rettighetene må ligge i arkivet, ellers faller delingen med widgeten bort når appen signeres.
           codesign -f -s - --entitlements Oppsett/Snart.entitlements "$app/PlugIns/SnartWidget.appex"
-          codesign -f -s - --entitlements Oppsett/Snart.entitlements "$app"
+          # Xcode fyller ikke ut variablene når det ikke signerer selv.
+          sed -e "s/\$(AppIdentifierPrefix)/$TEAM_ID./g" -e "s/\$(PRODUCT_BUNDLE_IDENTIFIER)/$BUNDLE_ID/g" Oppsett/SnartApp.entitlements > "$RUNNER_TEMP/app.entitlements"
+          if grep -q '\$(' "$RUNNER_TEMP/app.entitlements"; then echo "::error::En variabel i rettighetene er ikke fylt ut"; exit 1; fi
+          codesign -f -s - --entitlements "$RUNNER_TEMP/app.entitlements" "$app"
       - name: Signer, kontroller og last opp
         env:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -123,5 +126,6 @@ jobs:
           for b in Snart.app Snart.app/PlugIns/SnartWidget.appex; do
             codesign -d --entitlements - --xml "$RUNNER_TEMP/ipa/Payload/$b" 2>/dev/null | grep -q "$G" || { echo "::error::$b mangler delingen med widgeten"; exit 1; }
           done
+          codesign -d --entitlements - --xml "$RUNNER_TEMP/ipa/Payload/Snart.app" 2>/dev/null | grep -q "$TEAM_ID.no.kristo.skjold.installasjon" || echo "::warning::Appen deler ikke domenet med de andre Skjold-appene"
           eksporter upload
           echo "LASTET OPP $BUILD med widgeter"

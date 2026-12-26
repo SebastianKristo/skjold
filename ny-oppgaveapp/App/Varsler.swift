@@ -108,19 +108,16 @@ final class Varsler: NSObject {
         let igjen = aktive.count { FastVisning.idag.passer($0, idag: .idag) }
         let plan = valg.bool(forKey: Nokkel.varsler)
             ? Varselplan.lag(aktive, naa: .now, heldag: valg.integer(forKey: Nokkel.heldag)) : []
-        let gamle = await senter.pendingNotificationRequests().filter { $0.content.categoryIdentifier == Self.kategori }
-        let oensket = Set(plan.map { $0.id.uuidString })
-        var utgaatt = gamle.map(\.identifier).filter { !oensket.contains($0) }
-        var antall = gamle.count
-        for v in plan {
+        let gamle = await senter.pendingNotificationRequests().filter { $0.content.categoryIdentifier == Self.kategori }.map {
+            Planlagt(id: $0.identifier, tittel: $0.content.title, tekst: $0.content.body,
+                     deler: ($0.trigger as? UNCalendarNotificationTrigger)?.dateComponents ?? DateComponents())
+        }
+        let endringer = Varselplan.endringer(fra: gamle, til: plan.map { Planlagt($0) })
+        var utgaatt = endringer.fjern, antall = gamle.count
+        let kjente = Set(gamle.map(\.id))
+        for v in endringer.skriv {
             guard !nyPlan else { return }
-            let ny = Self.forespoersel(v)
-            if let gammel = gamle.first(where: { $0.identifier == ny.identifier }) {
-                if gammel.content.title == ny.content.title, gammel.content.body == ny.content.body,
-                   let a = gammel.trigger as? UNCalendarNotificationTrigger,
-                   let b = ny.trigger as? UNCalendarNotificationTrigger,
-                   a.dateComponents == b.dateComponents { continue }
-            } else {
+            if !kjente.contains(v.id) {
                 // Behold plass til prøvevarsel også når alle 60 oppgavene byttes.
                 if antall >= 62, let id = utgaatt.popLast() {
                     senter.removePendingNotificationRequests(withIdentifiers: [id])
@@ -128,7 +125,7 @@ final class Varsler: NSObject {
                 }
                 antall += 1
             }
-            try await senter.add(ny)
+            try await senter.add(Self.forespoersel(v))
         }
         guard !nyPlan else { return }
         if !utgaatt.isEmpty { senter.removePendingNotificationRequests(withIdentifiers: utgaatt) }
@@ -151,18 +148,13 @@ final class Varsler: NSObject {
         } catch { Handlinger.delt.meld("Kunne ikke sende prøvevarselet") }
     }
 
-    nonisolated private static func forespoersel(_ v: Varsel) -> UNNotificationRequest {
+    nonisolated private static func forespoersel(_ v: Planlagt) -> UNNotificationRequest {
         let i = UNMutableNotificationContent()
         i.title = v.tittel
         i.body = v.tekst
         i.sound = .default
         i.categoryIdentifier = kategori
-        // Uten tidssone følger varselet klokka der telefonen er.
-        let deler = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: v.tidspunkt)
-        return UNNotificationRequest(
-            identifier: v.id.uuidString, content: i,
-            trigger: UNCalendarNotificationTrigger(dateMatching: deler, repeats: false)
-        )
+        return UNNotificationRequest(identifier: v.id, content: i, trigger: UNCalendarNotificationTrigger(dateMatching: v.deler, repeats: false))
     }
 
     private func utfoer(_ handling: String, _ id: String) async {

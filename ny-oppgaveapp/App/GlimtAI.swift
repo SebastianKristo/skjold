@@ -1,17 +1,17 @@
 import Foundation
 
-enum GlimtAIFeil: Error, LocalizedError, Equatable {
-    case adresse, tilgang, kode, modell, svar, stor, nett, tid, lagring, utdatert
+/// Feilene har samme navn som kodene fra serveren.
+enum GlimtAIFeil: String, Error, LocalizedError, Equatable {
+    case tilgang, modell, svar, stor, nett, tid, opptatt, lagring, utdatert
     var errorDescription: String? {
         switch self {
-        case .adresse: "Bruk en HTTPS-adresse uten sti, brukernavn eller omdirigering."
-        case .tilgang: "Tilgangen har utløpt. Koble til Glimt på nytt i Innstillinger."
-        case .kode: "Koden er ugyldig eller utløpt. Hent en ny kode."
-        case .modell: "Valgt lokal modell er ikke klar. Sjekk Glimt i Innstillinger."
+        case .tilgang: "Du har ikke tilgang til Glimt nå. Se Innstillinger."
+        case .modell: "Glimt er ikke klar på serveren. Prøv igjen om litt."
         case .svar: "Glimt ga ikke et gyldig forslag. Prøv med en annen formulering."
         case .stor: "For mye tekst. Kort ned teksten eller velg færre oppgaver."
-        case .nett: "Får ikke kontakt med Glimt. Sjekk adressen, sertifikatet og nettet."
+        case .nett: "Får ikke kontakt med Glimt. Sjekk nettet og prøv igjen."
         case .tid: "Glimt brukte for lang tid. Prøv igjen."
+        case .opptatt: "Glimt er opptatt. Prøv igjen om litt."
         case .lagring: "Kunne ikke lagre. Prøv igjen."
         case .utdatert: "Grunnlaget er endret. Be om et nytt forslag."
         }
@@ -42,7 +42,6 @@ struct GlimtAIRad: Codable, Sendable, Equatable {
 }
 
 struct GlimtAIKall: Codable, Sendable {
-    let model: String
     let handling: GlimtAIValg
     let tekst: String
     let idag: String

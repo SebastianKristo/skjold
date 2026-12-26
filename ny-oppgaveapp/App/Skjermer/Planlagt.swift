@@ -118,18 +118,19 @@ struct PlanlagtSkjerm: View {
     @ViewBuilder private func agenda(_ perDag: [Dag: [Oppgave]]) -> some View {
         let forfalt = perDag.filter { $0.key < nav.idag }.flatMap(\.value).sortert(.frist)
         if !forfalt.isEmpty {
-            Dagsoverskrift(tekst: "Over fristen", dato: nil, slag: .forfalt).siderad(topp: 20, bunn: 8)
-            Oppgaverader(oppgaver: forfalt)
+            Dagsoverskrift(tekst: "Over fristen", dato: nil, slag: .forfalt).modifier(Tidslinjerad(topp: 20, bunn: 8, forste: true))
+            Oppgaverader(oppgaver: forfalt, tidslinje: true)
         }
-        ForEach(perDag.keys.filter { $0 >= nav.idag }.sorted(), id: \.self) { d in
+        let dager = perDag.keys.filter { $0 >= nav.idag }.sorted()
+        ForEach(dager, id: \.self) { d in
             let navn = Norsk.relativ(d, idag: nav.idag)
             Dagsoverskrift(
                 tekst: navn,
                 dato: nav.idag.dagerTil(d) < 7 ? "\(d.dag). \(Norsk.maaned(d).prefix(3))" : Norsk.ukedag(d).medStorForbokstav,
                 slag: d == nav.idag ? .idag : .vanlig
             )
-            .siderad(topp: 22, bunn: 8)
-            Oppgaverader(oppgaver: (perDag[d] ?? []).sortert(.frist))
+            .modifier(Tidslinjerad(topp: 22, bunn: 8, forste: forfalt.isEmpty && d == dager.first))
+            Oppgaverader(oppgaver: (perDag[d] ?? []).sortert(.frist), tidslinje: true)
         }
     }
 }
@@ -142,17 +143,22 @@ private struct Dagsoverskrift: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Circle()
-                .strokeBorder(slag == .vanlig ? Farge.dempet : .clear, lineWidth: 2.5)
-                .background(Circle().fill(slag == .forfalt ? Farge.fare : slag == .idag ? Farge.hake : .clear))
-                .frame(width: 12, height: 12)
-                .accessibilityHidden(true)
             Text(tekst).font(.snart(18, .fet, .headline)).foregroundStyle(slag == .forfalt ? Farge.fare : Farge.tekst)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             if let dato { Text(dato).font(.snart(15, .halvfet, .subheadline)).foregroundStyle(Farge.dempet) }
         }
         .frame(minHeight: 28)
+        .overlay(alignment: .leading) {
+            // Punktet ligger midt på linjen til venstre for teksten.
+            Circle()
+                .strokeBorder(slag == .vanlig ? Farge.dempet : .clear, lineWidth: 2.5)
+                .background(Circle().fill(slag == .forfalt ? Farge.fare : slag == .idag ? Farge.hake : Farge.bakgrunn))
+                .frame(width: 12, height: 12)
+                .background { if slag == .idag { Circle().fill(Farge.hake.opacity(0.3)).padding(-4) } }
+                .offset(x: -22)
+                .accessibilityHidden(true)
+        }
     }
 }
 

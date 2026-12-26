@@ -39,53 +39,85 @@ struct NyOppgaveArk: View {
     @Environment(Navigasjon.self) private var nav
     @Environment(Handlinger.self) private var handlinger
     @Environment(\.dismiss) private var lukk
-    @Query(filter: #Predicate<Liste> { $0.slettet == nil }) private var lister: [Liste]
+    @Query(filter: #Predicate<Liste> { $0.slettet == nil }, sort: \Liste.rekkefoelge) private var lister: [Liste]
     @AppStorage(Nokkel.vanligVarsel, store: .felles) private var vanligVarsel = 0
     @AppStorage(Nokkel.standardliste, store: .felles) private var standardliste = ""
-    @State private var tekst = ""
-    @State private var utkast: Utkast
-    @State private var forrige = Tolket()
+    @State private var s: Skriving
     @State private var startet = false
     @State private var visDato = false
+    @State private var visFlere = false
     @State private var forkast = false
-    @FocusState private var skriver: Bool
 
     init(start: Utkast) {
         self.start = start
-        _utkast = State(initialValue: start)
+        _s = State(initialValue: Skriving(start: start))
     }
 
-    private var kanLagre: Bool { !utkast.tittel.trimmet.isEmpty }
-    private var urort: Bool { tekst.trimmet.isEmpty && utkast == grunnlag }
     private var grunnlag: Utkast {
         var u = start
         if u.listeId == nil { u.listeId = UUID(uuidString: standardliste).flatMap { id in lister.first { $0.id == id }?.id } }
         return u
     }
 
+    private var steder: Steder {
+        Steder(mapper: lister.mapper.map { .init(id: $0.id.uuidString, navn: $0.navn) },
+               lister: lister.map { .init(id: $0.id.uuidString, navn: $0.navn, mappe: $0.mappe?.id.uuidString, innboks: $0.erInnboks) })
+    }
+
+    private var omgivelser: Skriving.Omgivelser {
+        .init(idag: .idag, naa: Klokke.minutt(.now), steder: steder, vanligVarsel: vanligVarsel < 0 ? nil : vanligVarsel)
+    }
+
+    private var utkast: Binding<Utkast> {
+        Binding(get: { s.utkast }, set: { ny in withAnimation(.snappy(duration: 0.2)) { s.endre(ny, omgivelser) } })
+    }
+
+    private var liste: Liste? { lister.first { $0.id == s.utkast.listeId } ?? lister.first(where: \.erInnboks) }
+
     var body: some View {
         VStack(spacing: 0) {
-            Arktopp(tittel: "Ny oppgave", kanLagre: kanLagre, lukk: avbryt, lagre: lagre)
+            Arktopp(tittel: "Ny oppgave", kanLagre: s.kanLagres, lukk: avbryt, lagre: lagre)
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    TextField("Hva skal du huske?", text: $tekst)
-                        .font(.snart(18, .middels)).focused($skriver).submitLabel(.done).onSubmit(lagre)
-                        .padding(.horizontal, 16).frame(minHeight: 56)
-                        .background(Farge.felt, in: .rect(cornerRadius: 18))
-                        .accessibilityIdentifier("nytekst")
-                    forstaatt
+                VStack(alignment: .leading, spacing: 12) {
+                    Tolkefelt(tekst: s.tekst, spenn: s.tolket.spenn) { t in
+                        withAnimation(.snappy(duration: 0.2)) { s.skriv(t, omgivelser) }
+                    } avvis: { x in
+                        withAnimation(.snappy(duration: 0.2)) { s.avvis(x, omgivelser) }
+                    } ferdig: { lagre() }
+                    merker
+                    if !s.tolket.valg.isEmpty { datovalg }
+                    if s.forLang {
+                        Text("Tittelen kan ha høyst \(Skriving.maks) tegn. Legg resten i notatet.").font(.under).foregroundStyle(Farge.fare)
+                    } else {
+                        Text(s.tolket.spenn.isEmpty ? "Prøv «ring mamma i morgen kl. 18»" : "Trykk på markeringen for å beholde teksten.")
+                            .font(.under).foregroundStyle(Farge.dempet).accessibilityIdentifier("tolkhint")
+                    }
+                    Hurtigdatoer(dag: s.utkast.dag) { d in
+                        var u = s.utkast
+                        if u.dag == d { u.fjernDato() } else { u.dag = d }
+                        s.endre(u, omgivelser)
+                    }
                     if GlimtAIKonto.delt.visHandlinger {
-                        GlimtAIKnapp(handling: .tolk, tekst: tekst, oppgaver: []) { lukk() }
+                        GlimtAIKnapp(handling: .tolk, tekst: s.tekst, oppgaver: []) { lukk() }
                     }
-                    Hurtigdatoer(dag: utkast.dag) { d in
-                        if utkast.dag == d { utkast.fjernDato() } else { utkast.dag = d }
+                    Button { withAnimation(.snappy(duration: 0.25)) { visFlere.toggle() } } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "chevron.right").font(.system(.footnote, weight: .bold)).rotationEffect(.degrees(visFlere ? 90 : 0))
+                            Text(visFlere ? "Færre valg" : "Flere valg").font(.snart(16, .fet))
+                        }
+                        .foregroundStyle(Farge.tone).frame(minHeight: 44)
                     }
-                    Oppgavefelter(utkast: $utkast, visDato: $visDato)
-                    Button("Legg til", action: lagre).buttonStyle(Hovedknapp()).disabled(!kanLagre)
+                    .buttonStyle(Trykkstil()).accessibilityIdentifier("flerevalg")
+                    if visFlere { Oppgavefelter(utkast: utkast, visDato: $visDato) }
                 }
                 .padding(.horizontal, 18).padding(.bottom, 24)
             }
+            .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Button("Legg til", action: lagre).buttonStyle(Hovedknapp()).disabled(!s.kanLagres)
+                .padding(.horizontal, 18).padding(.vertical, 10).background(Farge.bakgrunn)
         }
         .safeAreaInset(edge: .top) {
             if handlinger.lagringsfeil {
@@ -93,19 +125,24 @@ struct NyOppgaveArk: View {
             }
         }
         .arkstil()
-        .interactiveDismissDisabled(!urort)
-        .onChange(of: tekst) { _, ny in
-            let t = NorskTekst.tolk(ny, idag: .idag, naa: Klokke.minutt(.now))
-            withAnimation(.snappy(duration: 0.2)) {
-                utkast.fyll(fra: t, forrige: forrige, start: grunnlag, vanligVarsel: vanligVarsel < 0 ? nil : vanligVarsel)
+        .interactiveDismissDisabled(!s.urort)
+        .onChange(of: steder) { s.beregn(omgivelser) }
+        .task {
+            // «Om 20 minutter» og «i dag» følger klokka mens arket står åpent.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60 - Calendar.current.component(.second, from: .now)))
+                guard !Task.isCancelled else { return }
+                s.beregn(omgivelser)
             }
-            forrige = t
         }
+        .sheet(isPresented: Binding(get: { visDato && !visFlere }, set: { visDato = $0 })) { DatoArk(utkast: utkast) }
         .onAppear {
             guard !startet else { return }
             startet = true
-            utkast = grunnlag
-            skriver = true
+            s = Skriving(start: grunnlag)
+            #if DEBUG
+            if let t = Demo.nytekst { s.skriv(t, omgivelser) }
+            #endif
         }
         .alert("Forkaste oppgaven?", isPresented: $forkast) {
             Button("Forkast", role: .destructive) { lukk() }
@@ -113,30 +150,63 @@ struct NyOppgaveArk: View {
         } message: { Text("Det du har skrevet, blir borte.") }
     }
 
-    private var forstaatt: some View {
-        let deler = [
-            utkast.dag.map { Norsk.relativ($0, idag: nav.idag) }, utkast.minutt.map { "kl. \(Norsk.klokke($0))" },
-            utkast.gjentakelse?.rawValue, utkast.prioritet > 0 ? "\(Prioritet.tekst(utkast.prioritet).lowercased()) prioritet" : nil,
-        ].compactMap(\.self) + utkast.etiketter.map { "#\($0)" }
-        return VStack(alignment: .leading, spacing: 2) {
-            if tekst.trimmet.isEmpty || deler.isEmpty {
-                Text("Prøv «ring mamma i morgen kl. 18»").foregroundStyle(Farge.dempet)
-            } else {
-                Text(kanLagre ? utkast.tittel : "Uten tittel").font(.snart(15, .fet, .subheadline))
-                Text(deler.joined(separator: ", ")).foregroundStyle(Farge.dempet).accessibilityIdentifier("forstaatt")
+    private var merker: some View {
+        let u = s.utkast
+        return Flyt {
+            Menu {
+                Picker("Liste", selection: Binding(get: { liste?.id }, set: { utkast.wrappedValue.listeId = $0; utkast.wrappedValue.seksjonId = nil })) {
+                    Listevalg(lister: lister)
+                }
+                .pickerStyle(.inline)
+            } label: { merke(liste?.ikon ?? "tray", liste?.fulltNavn ?? "Innboks", s.tolket.liste != nil || s.egne.contains(.liste)) }
+            .accessibilityLabel("Liste").accessibilityValue(liste?.fulltNavn ?? "Innboks").accessibilityIdentifier("listemerke")
+            Button { visDato = true } label: { merke("calendar", dato(u), u.dag != nil) }
+                .buttonStyle(Trykkstil()).accessibilityLabel("Dato").accessibilityValue(dato(u)).accessibilityIdentifier("datomerke")
+            if let g = u.gjentakelse { merke("repeat", g.navn, true) }
+            if u.prioritet > 0 { merke("exclamationmark", Prioritet.tekst(u.prioritet), true) }
+            ForEach(u.etiketter, id: \.self) { merke("tag", "#\($0)", true) }
+        }
+    }
+
+    private func dato(_ u: Utkast) -> String {
+        guard let d = u.dag else { return s.tolket.valg.isEmpty ? "Uten dato" : "Velg dato" }
+        return "\(Norsk.ukedag(d).medStorForbokstav) \(d.dag). \(Norsk.kortMaaned(d))" + (u.minutt.map { " · " + Norsk.klokke($0) } ?? "")
+    }
+
+    private func merke(_ ikon: String, _ tekst: String, _ valgt: Bool) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: ikon).font(.system(.footnote, weight: .medium)).accessibilityHidden(true)
+            Text(tekst).multilineTextAlignment(.leading)
+        }
+        .font(.snart(15, .halvfet, .subheadline))
+        .foregroundStyle(valgt ? Farge.paaMerket : Farge.tekst)
+        .padding(.horizontal, 14).padding(.vertical, 6).frame(minHeight: 44)
+        .background(valgt ? Farge.merket : Farge.felt, in: .rect(cornerRadius: 22))
+        .contentShape(.rect)
+    }
+
+    private var datovalg: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Datoene stemmer ikke. Hvilken mener du?").font(.snart(15, .fet, .subheadline))
+            Flyt {
+                ForEach(s.tolket.valg) { v in
+                    Pille(tekst: "\(Norsk.ukedag(v.dag).medStorForbokstav) \(v.dag.dag). \(Norsk.maaned(v.dag))") {
+                        Haptikk.spill(.valg)
+                        withAnimation(.snappy(duration: 0.2)) { s.velg(v, omgivelser) }
+                    }
+                    .accessibilityIdentifier("datovalg-\(v.dag.iso)")
+                }
             }
         }
-        .font(.snart(15, .vanlig, .subheadline))
-        .padding(.horizontal, 4)
-        .accessibilityElement(children: .combine)
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Farge.kort, in: .rect(cornerRadius: 22))
     }
 
     private func lagre() {
-        guard kanLagre else { return }
-        if handlinger.leggTil(utkast) { lukk() }
+        guard s.kanLagres else { return }
+        if handlinger.leggTil(s.utkast) { lukk() }
     }
 
-    private func avbryt() { if urort { lukk() } else { forkast = true } }
+    private func avbryt() { if s.urort { lukk() } else { forkast = true } }
 }
 
 struct Hurtigdatoer: View {
@@ -277,16 +347,21 @@ struct ListeArk: View {
     @Environment(\.dismiss) private var lukk
     @State private var navn: String
     @State private var ikon: String
+    @State private var mappe: UUID?
+    @Query(filter: #Predicate<Mappe> { $0.slettet == nil }, sort: \Mappe.rekkefoelge) private var mapper: [Mappe]
     @FocusState private var skriver: Bool
 
     static let ikoner = [
         ("list.bullet", "Liste"), ("house", "Hus"), ("person.2", "Folk"), ("bag", "Pose"), ("cart", "Handlevogn"), ("briefcase", "Koffert"),
         ("mountain.2", "Fjell"), ("car", "Bil"), ("heart", "Hjerte"), ("figure.run", "Trening"), ("book", "Bok"), ("graduationcap", "Skole"),
         ("airplane", "Fly"), ("gift", "Gave"), ("fork.knife", "Mat"), ("leaf", "Blad"), ("pawprint", "Dyr"), ("wrench.and.screwdriver", "Verktøy"),
+        ("building.columns", "Museum"), ("figure.hiking", "Tur"),
     ]
 
-    init(liste: Liste?) {
+    /// En ny liste kan legges rett i mappen den lages fra.
+    init(liste: Liste?, mappe: UUID? = nil) {
         self.liste = liste
+        _mappe = State(initialValue: liste?.mappe?.id ?? mappe)
         _navn = State(initialValue: liste?.navn ?? "")
         _ikon = State(initialValue: liste?.ikon ?? "list.bullet")
     }
@@ -296,7 +371,7 @@ struct ListeArk: View {
             Arktopp(tittel: liste == nil ? "Ny liste" : "Listeinfo", kanLagre: !navn.trimmet.isEmpty, lukk: { lukk() }, lagre: lagre)
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    TextField("Navn på listen", text: $navn).font(.snart(18, .middels)).focused($skriver).submitLabel(.done).onSubmit(lagre)
+                    TextField("Navn på listen", text: $navn).disabled(liste?.erInnboks == true).font(.snart(18, .middels)).focused($skriver).submitLabel(.done).onSubmit(lagre)
                         .padding(.horizontal, 16).frame(minHeight: 56).background(Farge.felt, in: .rect(cornerRadius: 18))
                         .accessibilityIdentifier("listenavn")
                     Overskrift("Ikon")
@@ -309,6 +384,14 @@ struct ListeArk: View {
                             }
                             .buttonStyle(Trykkstil())
                             .accessibilityLabel(i.1).accessibilityAddTraits(ikon == i.0 ? .isSelected : [])
+                        }
+                    }
+                    if liste?.erInnboks != true, !mapper.isEmpty {
+                        Kort {
+                            Valgrad(ikon: "folder", tittel: "Mappe", verdi: mapper.first { $0.id == mappe }?.navn ?? "Ingen", valg: $mappe) {
+                                Text("Ingen").tag(UUID?.none)
+                                ForEach(mapper) { Text($0.navn).tag(UUID?.some($0.id)) }
+                            }
                         }
                     }
                     if let liste {
@@ -334,13 +417,16 @@ struct ListeArk: View {
     }
 
     private func lagre() {
-        let n = navn.trimmet
+        let n = String(navn.trimmet.prefix(60))
         guard !n.isEmpty else { return }
         if let liste {
-            liste.navn = n
+            if !liste.erInnboks { liste.navn = n }
             liste.ikon = ikon
+            if !liste.erInnboks { liste.mappe = mapper.first { $0.id == mappe } }
         } else {
-            handlinger.kontekst.insert(Liste(navn: n, ikon: ikon))
+            let ny = Liste(navn: n, ikon: ikon)
+            handlinger.kontekst.insert(ny)
+            ny.mappe = mapper.first { $0.id == mappe }
         }
         guard handlinger.lagre() else { return }
         lukk()
@@ -384,7 +470,7 @@ struct SmartlisteArk: View {
                             ForEach(1..<4) { Text($0 == 3 ? "Høy" : "\(Prioritet.tekst($0)) eller mer").tag($0) }
                         }
                         Bryterrad(ikon: "flag", tittel: "Bare flagget", paa: $regler.flagget)
-                        Bryterrad(ikon: "calendar", tittel: "Neste sju dager", under: "Også oppgaver over fristen", paa: $regler.nesteSjuDager)
+                        Bryterrad(ikon: "calendar", tittel: "Neste sju dager", under: "I dag og seks dager til", paa: $regler.nesteSjuDager)
                     }
                     Text("\(Norsk.antall(treff, "oppgave", "oppgaver")) passer nå").font(.under).foregroundStyle(Farge.dempet).monospacedDigit().padding(.horizontal, 4)
                 }
