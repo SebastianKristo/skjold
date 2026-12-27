@@ -14,6 +14,7 @@ struct LibraryView: View {
     @State private var genre: String?
     @State private var sort: ItemSort = .title
     @State private var ascending = true
+    @State private var missingText = false
     @State private var unplayedOnly = false
     @State private var favoritesOnly = false
     @State private var isLoading = false
@@ -32,13 +33,14 @@ struct LibraryView: View {
         var genre: String?
         var sort: ItemSort
         var ascending: Bool
+        var missing: Bool
         var unplayed: Bool
         var favorites: Bool
         var version: Int
     }
 
     private var filterKey: FilterKey {
-        FilterKey(genre: genre, sort: sort, ascending: ascending, unplayed: unplayedOnly,
+        FilterKey(genre: genre, sort: sort, ascending: ascending, missing: missingText, unplayed: unplayedOnly,
                   favorites: favoritesOnly, version: model.libraryVersion)
     }
 
@@ -189,6 +191,7 @@ struct LibraryView: View {
                 sortChip
                 LibraryAdminChip(kind: kind)
                 #endif
+                FilterChip(title: "Mangler norsk tekst", systemImage: "captions.bubble", isOn: missingText) { missingText.toggle() }
                 FilterChip(title: "Usett", systemImage: "eye.slash", isOn: unplayedOnly) { unplayedOnly.toggle() }
                 FilterChip(title: "Favoritter", systemImage: "heart", isOn: favoritesOnly) { favoritesOnly.toggle() }
                 if !genres.isEmpty {
@@ -278,6 +281,7 @@ struct LibraryView: View {
         q.genre = genre
         q.sort = sort
         q.ascending = ascending
+        q.missingText = missingText
         q.unplayedOnly = unplayedOnly
         q.favoritesOnly = favoritesOnly
         q.limit = 100

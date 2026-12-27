@@ -21,13 +21,20 @@ const inflight = new Map<string, Promise<string | null>>();
 async function cached(key: string, produce: (target: string) => Promise<boolean>): Promise<string | null> {
   const hash = crypto.createHash('sha1').update(key).digest('hex');
   const target = path.join(paths.images, hash.slice(0, 2), hash);
-  if (fs.existsSync(target)) return target;
   const existing = inflight.get(target);
   if (existing) return existing;
+  if (fs.existsSync(target)) return target;
   const p = (async () => {
     fs.mkdirSync(path.dirname(target), { recursive: true });
     try {
-      return (await produce(target)) ? target : null;
+      const temp = target + '.part';
+      try {
+        if (!(await produce(temp)) || !fs.statSync(temp).size) return null;
+        fs.renameSync(temp, target);
+        return target;
+      } finally {
+        fs.rmSync(temp, { force: true });
+      }
     } catch (e: any) {
       console.warn('[image]', key, e?.message);
       return null;
@@ -67,7 +74,7 @@ async function frameFrom(sourceId: string, at: number, w = 640): Promise<string 
     const t = Math.max(1, (src.duration || 60) * at);
     const { code } = await exec(
       config.ffmpeg,
-      ['-v', 'error', '-y', '-ss', t.toFixed(1), '-i', src.path, '-frames:v', '1', '-vf', `scale=${w}:-2`, '-q:v', '4', '-f', 'mjpeg', target],
+      ['-v', 'error', '-y', '-ss', t.toFixed(1), '-i', src.path, '-map', '0:V:0', '-frames:v', '1', '-vf', `scale=${w}:-2`, '-q:v', '4', '-f', 'mjpeg', target],
       { timeoutMs: 60_000 },
     );
     return code === 0 && fs.existsSync(target) && fs.statSync(target).size > 0;
@@ -83,8 +90,8 @@ async function resolveRef(ref: string | null, kind: keyof typeof TMDB_SIZES, w?:
 
 /** Resolve an item image to a local file, walking up to the show when the item has none. */
 export async function itemImage(item: ItemRow, kind: 'poster' | 'backdrop' | 'logo' | 'thumb', w?: number): Promise<string | null> {
-  const show = item.show_id ? get<ItemRow>('SELECT * FROM items WHERE id = ?', item.show_id) : undefined;
-  const season = item.season_id ? get<ItemRow>('SELECT * FROM items WHERE id = ?', item.season_id) : undefined;
+  const show = () => item.show_id ? get<ItemRow>('SELECT * FROM items WHERE id = ?', item.show_id) : undefined;
+  const season = () => item.season_id ? get<ItemRow>('SELECT * FROM items WHERE id = ?', item.season_id) : undefined;
   const firstSource = () =>
     item.type === 'show' || item.type === 'season'
       ? get<{ id: string }>(
@@ -97,17 +104,17 @@ export async function itemImage(item: ItemRow, kind: 'poster' | 'backdrop' | 'lo
     case 'poster':
       return (
         (await resolveRef(item.poster, 'poster', w)) ??
-        (await resolveRef(season?.poster ?? null, 'poster', w)) ??
-        (await resolveRef(show?.poster ?? null, 'poster', w))
+        (await resolveRef(season()?.poster ?? null, 'poster', w)) ??
+        (await resolveRef(show()?.poster ?? null, 'poster', w))
       );
     case 'backdrop': {
-      const r = (await resolveRef(item.backdrop, 'backdrop', w)) ?? (await resolveRef(show?.backdrop ?? null, 'backdrop', w));
+      const r = (await resolveRef(item.backdrop, 'backdrop', w)) ?? (await resolveRef(show()?.backdrop ?? null, 'backdrop', w));
       if (r) return r;
       const sid = firstSource();
       return sid ? frameFrom(sid, 0.2, Math.min(w ?? 1280, 1920)) : null;
     }
     case 'logo':
-      return (await resolveRef(item.logo, 'logo', w)) ?? (await resolveRef(show?.logo ?? null, 'logo', w));
+      return (await resolveRef(item.logo, 'logo', w)) ?? (await resolveRef(show()?.logo ?? null, 'logo', w));
     case 'thumb': {
       if (item.type === 'episode') {
         const r = await resolveRef(item.thumb, 'still', w);
@@ -115,7 +122,7 @@ export async function itemImage(item: ItemRow, kind: 'poster' | 'backdrop' | 'lo
         const sid = firstSource();
         return sid ? frameFrom(sid, 0.15, Math.min(w ?? 640, 1280)) : null;
       }
-      return (await resolveRef(item.backdrop, 'backdrop', w ?? 780)) ?? (await resolveRef(show?.backdrop ?? null, 'backdrop', w ?? 780)) ?? (firstSource() ? frameFrom(firstSource()!, 0.2, w ?? 640) : null);
+      return (await resolveRef(item.backdrop, 'backdrop', w ?? 780)) ?? (await resolveRef(show()?.backdrop ?? null, 'backdrop', w ?? 780)) ?? (firstSource() ? frameFrom(firstSource()!, 0.2, w ?? 640) : null);
     }
   }
 }

@@ -21,12 +21,18 @@ const isAccent = (v: unknown): v is AccentTheme => typeof v === 'string' && (ACC
 
 /** Sjekker fargetemaet i en PATCH; kaster 400 med norsk melding for ukjente verdier (brukes også av patchPreferences). */
 export function validatePreferences(patch: Record<string, unknown>) {
+  if ('subtitleFallbacks' in patch) {
+    const list = patch.subtitleFallbacks;
+    if (!Array.isArray(list) || list.length > 3 || new Set(list).size !== list.length || list.some(x => typeof x !== 'string' || !/^[a-z]{3}$/.test(x)))
+      throw badRequest('Velg inntil tre ulike reservespråk');
+  }
   if ('accentTheme' in patch && !isAccent(patch.accentTheme)) {
     throw badRequest(`Ukjent fargetema – velg ett av: ${ACCENT_THEMES.join(', ')}`);
   }
 }
 
 export interface Preferences {
+  subtitleFallbacks?: string[];
   subtitleLanguage: string | null;
   subtitleMode: 'off' | 'auto' | 'always' | 'forcedOnly';
   audioLanguage: string | null;
@@ -53,6 +59,7 @@ export interface Preferences {
 }
 
 export const defaultPreferences: Preferences = {
+  subtitleFallbacks: [],
   subtitleLanguage: 'nor',
   subtitleMode: 'auto',
   audioLanguage: null,
@@ -88,6 +95,8 @@ const isChoice = (v: unknown, list: readonly number[]): v is number => typeof v 
 export function readPreferences(stored: Record<string, unknown> | null | undefined): Preferences {
   const raw = stored && typeof stored === 'object' ? stored : {};
   const p = { ...defaultPreferences, ...raw } as Preferences;
+  p.subtitleFallbacks = Array.isArray(raw.subtitleFallbacks)
+    ? raw.subtitleFallbacks.filter(x => typeof x === 'string' && /^[a-z]{3}$/.test(x)).slice(0, 3) : [];
   const legacyAuto = raw.autoSkipIntro === true;
   p.skipIntro = isSkipMode(raw.skipIntro) ? raw.skipIntro : legacyAuto ? 'auto' : defaultPreferences.skipIntro;
   p.skipRecap = isSkipMode(raw.skipRecap) ? raw.skipRecap : legacyAuto ? 'auto' : defaultPreferences.skipRecap;

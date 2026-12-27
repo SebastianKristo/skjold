@@ -83,10 +83,12 @@ data class ItemsQuery(
     val favorite: Boolean = false,
     val limit: Int = 100,
     val offset: Int = 0,
+    val missingText: Boolean = false,
 ) {
     fun toMap(): Map<String, String> = buildMap {
         libraryId?.let { put("libraryId", it) }
-        if (types.isNotEmpty()) put("type", types.joinToString(","))
+        if (types.isNotEmpty()) put("type", types.joinToString(",") { if (missingText && it == "show") "episode" else it })
+        if (missingText) put("missingText", "nor")
         genre?.let { put("genre", it) }
         search?.takeIf { it.isNotBlank() }?.let { put("search", it) }
         put("sort", sort)
@@ -532,11 +534,14 @@ class SkjoldRepository(private val graph: SkjoldGraph) {
 
     suspend fun detectSegments(id: String): String = api.detectSegments(id).taskId
 
+    suspend fun uploadSubtitle(id: String, name: String, language: String, content: String) =
+        api.uploadSubtitle(id, no.skjold.core.model.SubtitleUpload(name, language, content))
+
     suspend fun searchSubtitles(id: String, languages: List<String>): List<SubtitleSearchResult> =
         api.searchSubtitles(id, languages.joinToString(",").ifBlank { null })
 
     suspend fun downloadSubtitle(id: String, result: SubtitleSearchResult): SubtitleTrack =
-        api.downloadSubtitle(id, SubtitleDownloadRequest(result.provider, result.id))
+        api.downloadSubtitle(id, SubtitleDownloadRequest(result.provider, result.id, result.language, result.release, result.hearingImpaired, result.forced))
 
     // ---- Direkte-TV (docs/DIREKTE-TV.md)
 

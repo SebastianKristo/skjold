@@ -39,6 +39,10 @@ function itemsFilter(q: Record<string, string | undefined>, userId: string) {
   const types = (q.type ?? 'movie,show').split(',').filter((t) => ['movie', 'show', 'season', 'episode'].includes(t));
   where.push(`i.type IN (${types.map(() => '?').join(',')})`);
   params.push(...types);
+  if (q.missingText) {
+    where.push('NOT EXISTS (SELECT 1 FROM subtitles s WHERE s.item_id=i.id AND s.language=? AND s.forced=0)');
+    params.push(q.missingText);
+  }
   if (q.libraryId) {
     where.push('i.library_id = ?');
     params.push(q.libraryId);

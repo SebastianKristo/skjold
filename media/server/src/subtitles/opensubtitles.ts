@@ -62,6 +62,13 @@ export interface SubtitleSearchResult {
   fps: number | null;
 }
 
+export function searchLanguages(input: unknown) {
+  const values = String(input || getSettings().subtitleLanguages || 'nor,eng').split(',');
+  const languages = [...new Set(values.map(v => normalizeLang(v.trim())).filter((v): v is string => !!v && /^[a-z]{3}$/.test(v)))];
+  if (!languages.length || languages.length > 10) throw new HttpError(400, 'Velg ett til ti språk');
+  return languages;
+}
+
 export async function searchOpenSubtitles(q: {
   languages: string[];
   tmdbId?: number | null;
@@ -72,11 +79,18 @@ export async function searchOpenSubtitles(q: {
   query?: string;
   file?: string;
 }): Promise<SubtitleSearchResult[]> {
+  const hits = await searchOnce(q);
+  if (hits.length || !q.query || !(q.file || q.tmdbId || q.imdbId || q.parentTmdbId)) return hits;
+  return searchOnce({ languages: q.languages, query: q.query });
+}
+
+async function searchOnce(q: Parameters<typeof searchOpenSubtitles>[0]): Promise<SubtitleSearchResult[]> {
   const params = new URLSearchParams();
   const langs = q.languages.map((l) => {
     const two = langTo2(normalizeLang(l));
     return two === 'pt' ? 'pt-pt' : two;
   }).filter(Boolean) as string[];
+  if (!langs.length) throw new HttpError(400, 'Språket støttes ikke av OpenSubtitles');
   if (langs.length) params.set('languages', [...new Set(langs)].sort().join(','));
   if (q.parentTmdbId && q.season != null && q.episode != null) {
     params.set('parent_tmdb_id', String(q.parentTmdbId));
@@ -89,7 +103,8 @@ export async function searchOpenSubtitles(q: {
   if (hash) params.set('moviehash', hash);
   // OpenSubtitles requires sorted params to avoid redirects
   const sorted = new URLSearchParams([...params.entries()].sort(([a], [b]) => a.localeCompare(b)));
-  const res = await fetch(`${API}/subtitles?${sorted}`, { headers: headers(), signal: AbortSignal.timeout(20_000) });
+  const res = await fetch(`${API}/subtitles?${sorted}`, { headers: headers(), signal: AbortSignal.timeout(12_000) })
+    .catch(() => { throw new HttpError(502, 'Får ikke kontakt med OpenSubtitles. Prøv igjen.'); });
   if (!res.ok) throw new HttpError(502, `OpenSubtitles-søk feilet (${res.status})`);
   const j: any = await res.json();
   const out: SubtitleSearchResult[] = [];

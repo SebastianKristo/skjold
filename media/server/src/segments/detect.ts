@@ -109,13 +109,22 @@ function episodesOfSeason(seasonId: string): Ep[] {
 export async function detectEpisodes(
   eps: Ep[],
   kinds: { intro: boolean; credits: boolean },
-  getFp: FingerprintFn,
+  loadFp: FingerprintFn,
   progress: (p: number) => void = () => {},
 ): Promise<Map<string, DetectedSegment[]>> {
   const results = new Map<string, DetectedSegment[]>();
   for (const e of eps) results.set(e.id, chapterSegments(e.chapters, e.duration).map((s) => ({ ...s, source: 'chapter' })));
 
   if (eps.length >= 2) {
+    // Sammenligningen ser to episoder i hver retning. Behold bare dette vinduet.
+    const recent = new Map<Ep, Awaited<ReturnType<FingerprintFn>>>();
+    const getFp: FingerprintFn = async (ep, region) => {
+      const cached = recent.get(ep);
+      if (cached) return cached;
+      const fp = await loadFp(ep, region);
+      recent.set(ep, fp);
+      return fp;
+    };
     const pairCache = new Map<string, SharedRegion | null>();
     const compare = async (i: number, j: number, region: 'start' | 'end') => {
       const key = `${Math.min(i, j)}:${Math.max(i, j)}:${region}`;
@@ -135,7 +144,9 @@ export async function detectEpisodes(
     const total = eps.length * 2;
     for (const region of ['start', 'end'] as const) {
       if (region === 'start' ? !kinds.intro : !kinds.credits) continue;
+      recent.clear();
       for (let i = 0; i < eps.length; i++) {
+        if (i >= 3) recent.delete(eps[i - 3]!);
         const ep = eps[i]!;
         const existing = results.get(ep.id)!;
         const type: SegType = region === 'start' ? 'intro' : 'credits';

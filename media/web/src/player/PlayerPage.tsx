@@ -1245,7 +1245,7 @@ function Player({ session }: { session: PlayerSession }) {
             data-nav
           >
             <Icon name="search" size={18} />
-            <span>Søk etter undertekster …</span>
+            <span>{user?.isAdmin ? 'Søk eller last opp undertekster …' : 'Søk etter undertekster …'}</span>
           </button>
           {activeSub && (
             <button className="menu__item" role="menuitem" onClick={() => navigate(`/subtitles/${encodeURIComponent(activeSub.id)}/edit?item=${encodeURIComponent(itemId)}`)} data-nav>

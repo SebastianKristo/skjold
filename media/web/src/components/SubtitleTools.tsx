@@ -25,6 +25,7 @@ export function SubtitleSearchPanel({ itemId, onAdded }: { itemId: string; onAdd
 
   const search = async (e?: FormEvent) => {
     e?.preventDefault();
+    setResults(null);
     setBusy(true);
     setError(null);
     try {
@@ -40,7 +41,7 @@ export function SubtitleSearchPanel({ itemId, onAdded }: { itemId: string; onAdd
   const download = async (r: SubtitleSearchResult) => {
     setDownloading(r.id);
     try {
-      const track = await api.downloadSubtitle(itemId, r.provider, r.id);
+      const track = await api.downloadSubtitle(itemId, r.provider, r.id, r);
       notify(`Undertekst lastet ned: ${languageName(track.language)}`, 'success');
       onAdded(track);
     } catch (err) {
@@ -74,7 +75,7 @@ export function SubtitleSearchPanel({ itemId, onAdded }: { itemId: string; onAdd
         </button>
       </form>
       {error && <p className="form__error">{error}</p>}
-      {results && results.length === 0 && <EmptyState icon="subtitles" title="Fant ingen undertekster" />}
+      {results && results.length === 0 && <EmptyState icon="subtitles" title="Ingen treff. Prøv flere språk eller last opp en fil. Kontroller at en tekstleverandør er satt opp." />}
       {results && results.length > 0 && (
         <ul className="list sub-search__results">
           {results.map((r) => (
@@ -89,8 +90,8 @@ export function SubtitleSearchPanel({ itemId, onAdded }: { itemId: string; onAdd
                   {r.hearingImpaired && ' · Hørselshemmede'}
                 </div>
               </div>
-              <button className="btn btn--secondary btn--sm" onClick={() => download(r)} disabled={downloading != null} data-nav>
-                {downloading === r.id ? <Spinner size={16} /> : <Icon name="download" size={16} />} Hent
+              <button className="btn btn--secondary btn--sm" onClick={() => download(r)} disabled={!user?.isAdmin || downloading != null} data-nav>
+                {downloading === r.id ? <Spinner size={16} /> : <Icon name="download" size={16} />} {user?.isAdmin ? "Hent" : "Krever administrator"}
               </button>
             </li>
           ))}
@@ -109,6 +110,7 @@ export function SubtitleUploadForm({ itemId, onAdded }: { itemId: string; onAdde
   const [language, setLanguage] = useState(user?.preferences.subtitleLanguage || 'nor');
   const [busy, setBusy] = useState(false);
 
+  if (!user?.isAdmin) return <p>Bare administratorer kan legge til tekst i biblioteket.</p>;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!file) return;

@@ -49,7 +49,8 @@ internal class TvLibraryViewModel(
         val loading: Boolean = true,
         val error: String? = null,
         val sort: Int = 0,
-        val unplayed: Boolean = false,
+        val missingText: Boolean = false,
+    val unplayed: Boolean = false,
     )
 
     /** Samme rekkefølge som Apple TV: Tittel, Nylig lagt til, Vurdering, Utgivelsesår. */
@@ -66,6 +67,7 @@ internal class TvLibraryViewModel(
         reload()
     }
 
+    fun toggleMissing() { _state.update { it.copy(missingText = !it.missingText) }; reload() }
     fun toggleUnplayed() { _state.update { it.copy(unplayed = !it.unplayed) }; reload() }
 
     fun reload() = load(reset = true)
@@ -85,7 +87,7 @@ internal class TvLibraryViewModel(
                 val page = Skjold.graph.repo.items(
                     ItemsQuery(
                         types = types, genre = genre, favorite = favorite, sort = sort, order = order,
-                        unplayed = s.unplayed, limit = 70, offset = if (reset) 0 else s.items.size,
+                        missingText = s.missingText, unplayed = s.unplayed, limit = 70, offset = if (reset) 0 else s.items.size,
                     ),
                 )
                 _state.update { st ->

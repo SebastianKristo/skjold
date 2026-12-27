@@ -79,7 +79,7 @@ export async function scanLibrary(lib: LibraryRow, full: boolean, progress: Prog
   ))
     existing.set(s.path, s);
 
-  const seen = new Set<string>();
+  const present: string[] = [];
   const changedItems = new Set<string>();
   const newSeasons = new Set<string>();
   let done = 0;
@@ -88,12 +88,16 @@ export async function scanLibrary(lib: LibraryRow, full: boolean, progress: Prog
     return root ? !isExtra(f, root) : true;
   });
 
+  files.length = 0;
   await pool(videoFiles, 4, async (file) => {
     const root = roots.find((r) => file.startsWith(r)) ?? roots[0]!;
-    seen.add(file);
+    const ex = existing.get(file);
+    if (ex) {
+      present.push(ex.id);
+      existing.delete(file);
+    }
     try {
       const st = await fs.promises.stat(file);
-      const ex = existing.get(file);
       if (ex && !full && ex.size === st.size && ex.mtime === Math.floor(st.mtimeMs)) return;
       const info = await probe(file);
       const itemId = lib.type === 'movies' ? upsertMovie(lib, root, file) : upsertEpisode(lib, root, file, newSeasons);
@@ -109,12 +113,12 @@ export async function scanLibrary(lib: LibraryRow, full: boolean, progress: Prog
   });
 
   // Removed files: deleted right away («Tøm papirkurven automatisk») or kept in the trash; never when the folder is offline
-  const missing = [...existing].filter(([p]) => !seen.has(p)).map(([p, s]) => ({ id: s.id, path: p }));
+  const missing = Array.from(existing.values(), s => ({ id: s.id, path: s.path }));
   const decision = decideMissing(missing, roots, getSettings().libraryEmptyTrash !== false, rootReadable);
   tx(() => {
     for (const id of decision.remove) run('DELETE FROM media_sources WHERE id = ?', id);
     markTrashed(lib.id, decision.trash);
-    unTrash([...existing].filter(([p]) => seen.has(p)).map(([, s]) => s.id));
+    unTrash(present);
     // Remove playable items without sources, then empty seasons/shows
     removeEmptyItems(lib.id);
   });

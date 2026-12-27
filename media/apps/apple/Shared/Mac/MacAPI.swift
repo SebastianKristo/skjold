@@ -282,6 +282,7 @@ struct MacItemQuery: Hashable, Sendable {
     var search: String?
     var sort = "title"
     var order = "asc"
+    var missingText = false
     var unplayed = false
     var favorite = false
     var limit = 60
@@ -290,7 +291,8 @@ struct MacItemQuery: Hashable, Sendable {
     var queryItems: [URLQueryItem] {
         var q: [URLQueryItem] = []
         if let libraryId { q.append(.init(name: "libraryId", value: libraryId)) }
-        if !types.isEmpty { q.append(.init(name: "type", value: types.joined(separator: ","))) }
+        if !types.isEmpty { q.append(.init(name: "type", value: types.map { missingText && $0 == "show" ? "episode" : $0 }.joined(separator: ","))) }
+        if missingText { q.append(.init(name: "missingText", value: "nor")) }
         if let genre, !genre.isEmpty { q.append(.init(name: "genre", value: genre)) }
         if let search, !search.isEmpty { q.append(.init(name: "search", value: search)) }
         q.append(.init(name: "sort", value: sort))

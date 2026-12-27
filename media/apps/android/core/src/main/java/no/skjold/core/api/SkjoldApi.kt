@@ -268,6 +268,9 @@ interface SkjoldApi {
     suspend fun detectSegments(@Path("id") id: String): TaskRef
 
     // --- subtitles
+    @POST("api/items/{id}/subtitles")
+    suspend fun uploadSubtitle(@Path("id") id: String, @Body body: no.skjold.core.model.SubtitleUpload): SubtitleTrack
+
     @GET("api/items/{id}/subtitles/search")
     suspend fun searchSubtitles(@Path("id") id: String, @Query("language") languages: String?): List<SubtitleSearchResult>
 

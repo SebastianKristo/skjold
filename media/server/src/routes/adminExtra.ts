@@ -1,3 +1,4 @@
+import { checkLibrary, integrityReport } from '../library/integrity.js';
 /**
  * Admin area (web /admin) and the user's devices (web /settings): dashboard, activity, logs, alerts, history,
  * maintenance, library health, markers, prepared downloads, providers, system info. See docs/API.md «Administrasjon».
@@ -469,6 +470,8 @@ export default async function adminExtraRoutes(app: FastifyInstance) {
     };
   });
 
+  app.get('/api/admin/media-check', adminOnly, async () => integrityReport());
+  app.post<{Body:{stop?:boolean}}>('/api/admin/media-check', adminOnly, async req => checkLibrary(req.user.id, req.body?.stop === true));
   app.get('/api/admin/library-health', adminOnly, async () => libraryHealth());
   app.get('/api/admin/trash', adminOnly, async () => trashList());
 

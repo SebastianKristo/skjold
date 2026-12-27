@@ -1,3 +1,4 @@
+import { verifyVideo, readError } from './library/integrity.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -75,7 +76,7 @@ function schedule(d: DownloadRow, src: MediaSourceRow) {
     run("UPDATE downloads SET status = 'ready', progress = 1, file_key = ?, size = ? WHERE id = ?", `source:${src.id}`, src.size, d.id);
     return;
   }
-  const key = `${src.id}-${quality.id}-a${p.audioIndex}`;
+  const key = `verified-${src.id}-${quality.id}-a${p.audioIndex}`;
   const target = fileFor(key);
   if (fs.existsSync(target)) {
     run("UPDATE downloads SET status = 'ready', progress = 1, file_key = ?, size = ? WHERE id = ?", key, fs.statSync(target).size, d.id);
@@ -92,19 +93,20 @@ function schedule(d: DownloadRow, src: MediaSourceRow) {
     const args = ['-hide_banner', '-v', 'error', '-nostdin', '-y', '-progress', 'pipe:1'];
     const venc = p.videoCopy ? null : videoEncoderArgs(p, {});
     if (venc) args.push(...venc.pre);
-    args.push('-i', src.path, '-map_metadata', '-1', '-map', '0:v:0');
+    args.push('-i', src.path, '-map_metadata', '-1', '-map', '0:V:0');
     if (venc) {
       if (venc.filters.length) args.push('-vf', venc.filters.join(','));
       args.push(...venc.enc);
     } else args.push('-c:v', 'copy');
     args.push('-map', `0:a:${p.audioIndex}?`, ...(p.audioCopy && audio[p.audioIndex]?.codec === 'aac' ? ['-c:a', 'copy'] : audioEncoderArgs({ ...p, audioCopy: false })));
     args.push('-sn', '-movflags', '+faststart', '-f', 'mp4', tmp);
-    await new Promise<void>((resolve, reject) => {
+    const convert = () => new Promise<void>((resolve, reject) => {
       const proc = spawn(transcodeFfmpeg(), args, { stdio: ['ignore', 'pipe', 'pipe'] });
       // Tonemapping på grafikkortet feilet: neste forsøk bruker prosessoren.
       if (venc?.toneMap === 'gpu') proc.on('exit', (code, signal) => { if (code && signal !== 'SIGKILL') markGpuToneMapFailed(); });
       let err = '';
-      proc.stderr.on('data', (x) => (err += x.toString()).length > 4000 && (err = err.slice(-4000)));
+      let broken = false;
+        proc.stderr.on('data', x => { err = (err + x.toString()).slice(-4000); broken ||= readError(err); });
       let lastWrite = 0;
       proc.stdout.on('data', (buf: Buffer) => {
         const m = buf.toString().match(/out_time_us=(\d+)/g);
@@ -119,14 +121,24 @@ function schedule(d: DownloadRow, src: MediaSourceRow) {
           if (!still) proc.kill('SIGKILL');
         }
       });
-      proc.on('close', (code) => (code === 0 ? resolve() : reject(new Error(err.slice(-500) || `ffmpeg ${code}`))));
-    }).catch((e) => {
+      proc.once('error', reject);
+        proc.on('close', code => code === 0 && !broken ? resolve() : reject(new Error('Kunne ikke lese eller konvertere hele videoen.')));
+    });
+    const prepare = async () => {
+      await convert();
+      await verifyVideo(tmp, src.duration);
+    };
+    await prepare().catch(async error => {
+      if (!get("SELECT id FROM downloads WHERE file_key = ? AND status = 'processing'", key)) throw error;
+      fs.rmSync(tmp, { force: true });
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      await prepare();
+    }).then(() => fs.renameSync(tmp, target)).catch((e) => {
       fs.rmSync(tmp, { force: true });
       run("UPDATE downloads SET status = 'failed', error = ? WHERE file_key = ? AND status = 'processing'", String(e.message).slice(0, 500), key);
       if (String(e?.message) !== 'Avbrutt') recordAlert('error', 'ffmpeg', `Nedlastingen feilet: ${String(e?.message ?? e).trim().split('\n').pop()?.slice(0, 200) ?? ''}`, { action: 'download' });
       throw e;
     });
-    fs.renameSync(tmp, target);
     markReady(key, target);
   }, undefined, { item: item?.title ?? null });
 }

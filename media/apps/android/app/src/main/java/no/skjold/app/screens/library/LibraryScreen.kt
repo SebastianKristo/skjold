@@ -139,6 +139,7 @@ data class LibraryUiState(
     /** Stigende eller synkende (iOS: «Rekkefølge»). Følger sorteringens standard når den byttes. */
     val ascending: Boolean = true,
     val genre: String? = null,
+    val missingText: Boolean = false,
     val unplayed: Boolean = false,
     val favorite: Boolean = false,
     /** Nettbrett, Serier: «Episoder» i stedet for seriene (iOS: «Vis»-pillen). */
@@ -160,13 +161,14 @@ class LibraryViewModel(private val type: String, initialGenre: String?) : ViewMo
     fun setSort(option: SortOption) { _state.update { it.copy(sort = option, ascending = option.order == "asc") }; reload() }
     fun setAscending(ascending: Boolean) { _state.update { it.copy(ascending = ascending) }; reload() }
     fun setGenre(genre: String?) { _state.update { it.copy(genre = genre) }; reload() }
+    fun toggleMissing() { _state.update { it.copy(missingText = !it.missingText) }; reload() }
     fun toggleUnplayed() { _state.update { it.copy(unplayed = !it.unplayed) }; reload() }
     fun toggleFavorite() { _state.update { it.copy(favorite = !it.favorite) }; reload() }
     fun setEpisodes(episodes: Boolean) { _state.update { it.copy(episodes = episodes) }; reload() }
 
     /** Nettbrettets filterpille: Alle / Usette / Favoritter / en sjanger – bare ett om gangen (som iOS). */
-    fun setPadFilter(unplayed: Boolean, favorite: Boolean, genre: String?) {
-        _state.update { it.copy(unplayed = unplayed, favorite = favorite, genre = genre) }
+    fun setPadFilter(unplayed: Boolean, favorite: Boolean, genre: String?, missing: Boolean = false) {
+        _state.update { it.copy(unplayed = unplayed, favorite = favorite, genre = genre, missingText = missing) }
         reload()
     }
 
@@ -211,7 +213,7 @@ class LibraryViewModel(private val type: String, initialGenre: String?) : ViewMo
                         genre = s.genre,
                         sort = s.sort.sort,
                         order = if (s.ascending) "asc" else "desc",
-                        unplayed = s.unplayed,
+                        missingText = s.missingText, unplayed = s.unplayed,
                         favorite = s.favorite,
                         limit = PAGE,
                         offset = offset,
@@ -327,7 +329,7 @@ private fun PhoneLibrary(type: String, initialGenre: String?, navigator: Navigat
                         ErrorBox(state.error ?: "", offline = state.offline, onRetry = { vm.reload() }, modifier = Modifier.padding(top = 40.dp))
                     }
                     state.items.isEmpty() -> item("empty", span = { GridItemSpan(maxLineSpan) }) {
-                        val filtered = state.unplayed || state.favorite || state.genre != null
+                        val filtered = state.missingText || state.unplayed || state.favorite || state.genre != null
                         EmptyState(
                             if (filtered) "Ingen treff" else if (type == ItemType.SHOW) "Ingen serier ennå" else "Ingen filmer ennå",
                             "Prøv å endre filtrene.",
@@ -387,6 +389,9 @@ private fun PhoneFilterBar(state: LibraryUiState, vm: LibraryViewModel, showGenr
                 FilterPill(stringResource(state.sort.label), selected = false, onClick = { sortMenu = true }, icon = Icons.Rounded.SwapVert)
                 SortMenu(sortMenu, { sortMenu = false }, state, vm)
             }
+        }
+        item("missing") {
+            FilterPill("Mangler norsk tekst", state.missingText, { vm.toggleMissing() }, icon = Icons.Outlined.VisibilityOff)
         }
         item("unplayed") {
             FilterPill(stringResource(R.string.filter_unwatched), state.unplayed, { vm.toggleUnplayed() }, icon = Icons.Outlined.VisibilityOff)
@@ -650,6 +655,7 @@ private fun PadPills(type: String, genreLocked: Boolean, state: LibraryUiState, 
     var sortMenu by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
     val filterTitle = when {
+        state.missingText -> "Mangler norsk tekst"
         state.unplayed -> "Usette"
         state.favorite -> "Favoritter"
         !genreLocked && state.genre != null -> state.genre
@@ -677,12 +683,12 @@ private fun PadPills(type: String, genreLocked: Boolean, state: LibraryUiState, 
                 Box {
                     PadPill(filterTitle, onClick = { filterMenu = true }, icon = Icons.Rounded.FilterList)
                     DropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
-                        listOf("Alle", "Usette", "Favoritter").forEach { label ->
+                        listOf("Alle", "Usette", "Mangler norsk tekst", "Favoritter").forEach { label ->
                             DropdownMenuItem(
                                 text = { Text(label) },
                                 onClick = {
                                     filterMenu = false
-                                    vm.setPadFilter(unplayed = label == "Usette", favorite = label == "Favoritter", genre = null)
+                                    vm.setPadFilter(missing = label == "Mangler norsk tekst", unplayed = label == "Usette", favorite = label == "Favoritter", genre = null)
                                 },
                                 trailingIcon = { if (filterTitle == label) Icon(Icons.Rounded.Check, null, tint = Skj.colors.accent) },
                             )

@@ -17,7 +17,7 @@ export function getSubtitle(id: string) {
 
 async function ffmpegToSrt(args: string[]): Promise<string> {
   const { stdout, code, stderr } = await exec(config.ffmpeg, ['-v', 'error', ...args, '-f', 'srt', '-'], { timeoutMs: 10 * 60_000 });
-  if (code !== 0) throw new Error(`Undertekstkonvertering feilet: ${stderr.slice(0, 200)}`);
+  if (code !== 0 || stderr.trim()) throw new HttpError(502, 'Kunne ikke lese hele underteksten. Prøv igjen.');
   return stdout.toString('utf8');
 }
 
@@ -56,7 +56,9 @@ export async function loadCues(sub: SubtitleRow, original = false): Promise<Cue[
       }
     }
     const cues = parseCues(text);
-    fs.writeFileSync(cache, toSrt(cues), 'utf8');
+    if (!cues.length) throw new HttpError(502, 'Underteksten har ingen lesbare linjer.');
+    fs.writeFileSync(cache + '.part', toSrt(cues), 'utf8');
+    fs.renameSync(cache + '.part', cache);
     return cues;
   })();
   inflight.set(key, p);
