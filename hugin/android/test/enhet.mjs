@@ -121,13 +121,22 @@ apne(); await js(`()=>{window.merke=1}`);
 sh('settings put system accelerometer_rotation 0; settings put system user_rotation 1');
 ok('liggende, uten overløp', await til(() => js('()=>innerWidth>innerHeight')) && await bredde()); await vent(1000); bilde('6-liggende');
 sh('settings put system user_rotation 0'); await til(() => js('()=>innerWidth<innerHeight'));
-for (const [n, st, d] of [['nettbrett', '2560x1600', 320], ['fold-lukket', '1080x2520', 420], ['fold-apen', '1968x2184', 420]]) {
-  sh(`wm size ${st}; wm density ${d}`); await vent(4000);
-  ok(`${n}, uten overløp`, await bredde(), await js('()=>[document.documentElement.scrollWidth,innerWidth]'));
-  console.log('      ', n, await js(`()=>innerWidth+'x'+innerHeight`)); bilde('7-' + n);
+const SKJERMER = [['nettbrett', '2560x1600', 320], ['fold-lukket', '1080x2520', 420], ['fold-apen', '1968x2184', 420]];
+for (const [n, st, d] of SKJERMER) {
+  const venter = Math.round(st.split('x')[0] / (d / 160)), mal = () => js(`()=>[innerWidth,innerHeight,devicePixelRatio,document.documentElement.scrollWidth]`);
+  const riktig = async () => Math.abs((await mal())[0] - venter) <= 2;
+  sh(`wm size ${st}; wm density ${d}`);
+  ok(`${n}: riktig bredde mens appen er åpen (${venter})`, await til(riktig, 40), await mal());
+  ok(`${n}: uten overløp`, await bredde(), await mal()); console.log('      ', n, (await mal()).join(' '));
 }
 ok('siden lastes ikke på nytt når skjermen endres', await js('()=>window.merke===1'));
-sh('wm size reset; wm density reset'); await vent(3000);
+for (const [n, st, d] of SKJERMER) {
+  sh(`am force-stop ${P}; wm size ${st}; wm density ${d}`); await vent(4000); apne();
+  const venter = Math.round(st.split('x')[0] / (d / 160));
+  ok(`${n}: starter med riktig bredde (${venter}) og uten overløp`, await til(async () => await inne() && Math.abs(await js('()=>innerWidth') - venter) <= 2, 60) && await bredde(), await js('()=>[innerWidth,innerHeight,devicePixelRatio,document.documentElement.scrollWidth]'));
+  await vent(1000); bilde('7-' + n);
+}
+sh(`am force-stop ${P}; wm size reset; wm density reset`); await vent(3000); apne(); await til(inne, 60);
 
 // ── Tilbakeknapp ──
 await js(`()=>document.querySelector('[data-a=settings]').click()`); await vent(1200);
