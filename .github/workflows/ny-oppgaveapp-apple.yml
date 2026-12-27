@@ -23,7 +23,7 @@ jobs:
           import { finnApp, finnBygg, lagAsc, sleep } from './scripts/testflight/asc.mjs'
           const asc = lagAsc(), app = await finnApp(asc, 'no.kristo.skjold.huske')
           for (let i = 0; i < 90; i++) {
-            const b = await finnBygg(asc, app.id, { bygg: '1798333367' })
+            const b = await finnBygg(asc, app.id, { bygg: '1798383602' })
             const s = b?.attributes.processingState
             if (s && s !== 'PROCESSING') {
               const d = (await asc(`/v1/builds/${b.id}/buildBetaDetail`)).data.attributes
