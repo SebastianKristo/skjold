@@ -1,0 +1,58 @@
+# Midlertidig: bygger Huske 6 og dagens versjon, og prøver oppdateringen i en emulator. Ingen hemmeligheter, publiserer ingenting.
+name: Huske 6 – Androidprøve
+on:
+  push:
+    branches: [claude/huske-6-android-prove]
+permissions:
+  contents: read
+concurrency:
+  group: huske-6-prove
+  cancel-in-progress: true
+jobs:
+  egen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env: { NODE_OPTIONS: --max-old-space-size=6144 }
+    strategy: { matrix: { include: [{ navn: ny, ref: '' }, { navn: gammel, ref: main }] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ matrix.ref }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: huske/mobil/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm ci
+        working-directory: huske/mobil
+      - run: npm run typecheck && npm test
+        if: matrix.navn == 'ny'
+        working-directory: huske/mobil
+      - run: npx expo prebuild --platform android --no-install --clean
+        working-directory: huske/mobil
+      - run: set -o pipefail; ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64 | tail -40
+        working-directory: huske/mobil/android
+      - run: cp huske/mobil/android/app/build/outputs/apk/release/app-release.apk ${{ matrix.navn }}.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: 'apk-${{ matrix.navn }}', path: '${{ matrix.navn }}.apk', retention-days: 1 }
+  start:
+    needs: egen
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { include: [{ api: 34, fra: ny }, { api: 36, fra: ny }, { api: 34, fra: gammel }, { api: 36, fra: gammel }] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: apk-*, merge-multiple: true }
+      - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: false
+          script: |
+            if [ ${{ matrix.fra }} = gammel ]; then MERKE=gammel python3 -u huske/mobil/verktoy/krasjprove.py gammel.apk 30; fi
+            MERKE=ny python3 -u huske/mobil/verktoy/krasjprove.py ny.apk 60
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'bilder-${{ matrix.api }}-${{ matrix.fra }}', path: bilder, retention-days: 3 }
