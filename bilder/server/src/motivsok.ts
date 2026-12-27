@@ -46,20 +46,31 @@ export async function objektfarger(file: string | Buffer, boxes: number[][]) {
 
 const farger: Record<string, string> = {
   sort: 'svart',
+  sorte: 'svart',
   svarte: 'svart',
   svart: 'svart',
   black: 'svart',
   hvit: 'hvit',
+  hvite: 'hvit',
+  hvitt: 'hvit',
   kvit: 'hvit',
   white: 'hvit',
   blå: 'blå',
   blue: 'blå',
   rød: 'rød',
+  røde: 'rød',
+  rødt: 'rød',
   red: 'rød',
   gul: 'gul',
+  gule: 'gul',
+  gult: 'gul',
   grønn: 'grønn',
+  grønne: 'grønn',
+  grønt: 'grønn',
   grå: 'grå',
   brun: 'brun',
+  brune: 'brun',
+  brunt: 'brun',
   oransje: 'oransje',
   lilla: 'lilla',
   rosa: 'rosa',
@@ -103,12 +114,14 @@ export function motivsok(text: string, people: Person[]) {
       }
     }
   const grupper: string[][] = [],
+    navn: string[] = [],
     scene: string[] = [];
   for (let i = 0; i < words.length;) {
     let end = Math.min(i + 8, words.length);
     while (end > i && !names.has(words.slice(i, end).join(' '))) end--;
     if (end > i && grupper.length < 6) {
       grupper.push([...names.get(words.slice(i, end).join(' '))!]);
+      navn.push(words.slice(i, end).join(' '));
       scene.push('person');
       i = end;
     } else {
@@ -123,6 +136,11 @@ export function motivsok(text: string, people: Person[]) {
   const par = scene.flatMap((w, i) => (Object.hasOwn(farger, w) && scene[i + 1] ? [[farger[w], scene[i + 1]]] : []));
   return {
     grupper,
+    navn,
+    scene,
+    /** Fargen et ord står for («sorte» → svart), og alle måtene å skrive den på. */
+    fargeAv: (w: string) => Object.hasOwn(farger, w)
+      ? { navn: farger[w]!, ord: Object.keys(farger).filter((k) => farger[k] === farger[w]) } : undefined,
     bareNavn,
     terms: [...new Set(terms)].slice(0, 10),
     par: par.slice(0, 3),

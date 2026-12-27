@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref, type ComponentRef } from 'react';
 import { FlatList, PanResponder, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { runOnJS, useAnimatedStyle, useAnimatedScrollHandler, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import MapView, { Marker as Pin, PROVIDER_DEFAULT, type Region } from 'react-native-maps';
@@ -6,6 +6,10 @@ import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KartMiniatyr } from './KartMiniatyr';
+import { Pressable } from './Trykk';
+import { kartbilde, bildesteder, type Sted } from '../kartSteder';
+import { nord, lengdegrad } from '../kartVarme';
 import { bounds } from '../cluster';
 import { kartIndeks, kartFlytting, trengerNyttLag, KART_MARGIN, type Punkt } from '../kartVarme';
 import { api } from '../api';
@@ -105,6 +109,18 @@ const Varme = memo(function Varme({ ref, region, bredde, hoyde, beregn, punkter 
   </Animated.View>;
 });
 
+// Google Maps lager en bitmap av markøren. Oppdater den når miniatyren
+// er lastet i stedet for å tegne alle markører på nytt i hver ramme.
+function BildePin({ sted, valgt, trykk }: { sted: Sted; valgt: boolean; trykk: () => void }) {
+  const pin = useRef<ComponentRef<typeof Pin>>(null);
+  const m = sted.forside;
+  return <Pin ref={pin} coordinate={{ latitude: m.lat, longitude: m.lon }} anchor={{ x: 0.5, y: 0.5 }}
+    accessibilityLabel={plural(sted.bilder.length, 'bilde', 'bilder')} tracksViewChanges={Platform.OS === 'ios'}
+    stopPropagation onPress={trykk}>
+    <KartMiniatyr id={m.id} antall={sted.bilder.length} valgt={valgt} klar={() => pin.current?.redraw()} />
+  </Pin>;
+}
+
 export function KartUtforsker({ markers, maal, sentrer, leter }: KartValg) {
   // Apple Maps på iPhone, Google Maps på Android når bygget har nøkkelen, ellers åpne kartruter (KartFlateAapen).
   const kart = useRef<MapView>(null);
@@ -114,9 +130,9 @@ export function KartUtforsker({ markers, maal, sentrer, leter }: KartValg) {
   const kant = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const [flate, settFlate] = useState({ width, height });
-  const [nivaa, settNivaa] = useState(1);
+  const [nivaa, settNivaa] = useState(0);
   const [drag, settDrag] = useState(0);
-  const [varme, visVarme] = useState(true);
+  const [varme, visVarme] = useState(false);
   const [satellitt, visSatellitt] = useState(false);
   const [valgt, velg] = useState<Marker>();
   const lag = useRef<Lag>(null);
@@ -155,6 +171,15 @@ export function KartUtforsker({ markers, maal, sentrer, leter }: KartValg) {
   }), [nivaa, stopp]);
   const { bilder, punkter } = useMemo(() => beregn(region, flate.width, hoyde + 22, KART_MARGIN),
     [beregn, region, flate.width, hoyde]);
+  const steder = useMemo(() => {
+    if (varme) return [];
+    const skala = flate.width / Math.max(region.longitudeDelta, 0.000001);
+    const midt = nord(region.latitude);
+    return bildesteder(bilder, m => ({
+      x: lengdegrad(m.lon - region.longitude) * skala,
+      y: (midt - nord(m.lat)) * skala,
+    })).steder;
+  }, [varme, bilder, region, flate.width]);
   const rader = useMemo(() => grupper(bilder), [bilder]);
   const valgtRad = useMemo(() => valgt ? rader.findIndex(r => r.bilder.some(a => a.id === valgt.id)) : -1, [valgt, rader]);
   const treff = valgtRad >= 0 ? valgt : undefined;
@@ -164,9 +189,23 @@ export function KartUtforsker({ markers, maal, sentrer, leter }: KartValg) {
     setViewerList(sistBilder.current);
     router.push(('/bilde/' + encodeURIComponent(a.id)) as never);
   }, []);
+  const trykkSted = (sted: Sted) => {
+    const m = sted.forside;
+    if (sted.bilder.length === 1) { vis(kartbilde(m)); return; }
+    if (sted.bilder.every(b => b.lat === m.lat && b.lon === m.lon)) {
+      setViewerList(sted.bilder.map(kartbilde));
+      router.push(('/bilde/' + encodeURIComponent(m.id)) as never);
+      return;
+    }
+    fraRulling.current = false;
+    velg(m);
+    settNivaa(1);
+    flyTil({ latitude: m.lat, longitude: m.lon, latitudeDelta: region.latitudeDelta / 3,
+      longitudeDelta: region.longitudeDelta / 3 }, 380);
+  };
   const meny = async () => {
     const svar = await choose('Kart', [
-      { value: 'varme', label: varme ? 'Skjul varmekart' : 'Vis varmekart' },
+      { value: 'varme', label: varme ? 'Vis bilder på kartet' : 'Vis varmekart' },
       ...(brukSystemkart ? [{ value: 'kart', label: satellitt ? 'Vis vanlig kart' : 'Vis satellittbilder' }] : []),
       { value: 'alle', label: 'Vis alle bildesteder' },
     ]);
@@ -238,14 +277,14 @@ export function KartUtforsker({ markers, maal, sentrer, leter }: KartValg) {
   const til = mnd(bilder[0]?.takenAt);
   return <View style={s.side} onLayout={e => settFlate(e.nativeEvent.layout)}>
     <View style={{ height: kartHoyde, overflow: 'hidden' }}>
-      {!brukSystemkart ? <KartFlateAapen ref={aapent} start={start} maal={maal} fokus={treff}
+      {!brukSystemkart ? <KartFlateAapen ref={aapent} start={start} maal={maal} fokus={varme ? treff : undefined} steder={steder} valgt={treff?.id} trykkSted={trykkSted}
         onRegionChange={r => lag.current?.flytt(r)}
         onRegionChangeComplete={r => {
           lag.current?.flytt(r, true);
           settRegion(forrige => forrige.latitude === r.latitude && forrige.longitude === r.longitude &&
             forrige.longitudeDelta === r.longitudeDelta ? forrige : r);
         }}
-        onPress={velgPunkt}
+        onPress={varme ? velgPunkt : () => velg(undefined)}
         onFokus={() => { const a = treff && rader[valgtRad]?.bilder.find(b => b.id === treff.id); if (a) vis(a); }} /> :
       <MapView provider={PROVIDER_DEFAULT} ref={kart} style={StyleSheet.absoluteFill} initialRegion={start}
         customMapStyle={Platform.OS === 'android' ? MORKT_KART : undefined} toolbarEnabled={false}
@@ -259,10 +298,15 @@ export function KartUtforsker({ markers, maal, sentrer, leter }: KartValg) {
           settRegion(forrige => forrige.latitude === r.latitude && forrige.longitude === r.longitude &&
             forrige.longitudeDelta === r.longitudeDelta ? forrige : r);
         }}
-        onPress={e => velgPunkt(e.nativeEvent.position.x, e.nativeEvent.position.y)}>
+        onPress={e => varme && velgPunkt(e.nativeEvent.position.x, e.nativeEvent.position.y)}>
         {maal && <Pin coordinate={maal} anchor={{ x: 0.5, y: 0.5 }} title="Min posisjon"><View style={s.meg} /></Pin>}
         {/* Rundt bilde over en liten ring der bildet ble tatt. Ringen (ikke bildet) står på selve stedet. */}
-        {treff && <Pin coordinate={{ latitude: treff.lat, longitude: treff.lon }} centerOffset={{ x: 0, y: -(PIN + PIN_GAP) / 2 }}
+        {steder.map(sted => {
+          const aktiv = !!treff && sted.bilder.some(m => m.id === treff.id);
+          return <BildePin key={sted.forside.id + ':' + sted.bilder.length + ':' + aktiv}
+            sted={sted} valgt={aktiv} trykk={() => trykkSted(sted)} />;
+        })}
+        {varme && treff && <Pin coordinate={{ latitude: treff.lat, longitude: treff.lon }} centerOffset={{ x: 0, y: -(PIN + PIN_GAP) / 2 }}
           anchor={{ x: 0.5, y: (PIN + PIN_GAP) / (PIN + PIN_GAP + RING / 2) }}
           tracksViewChanges onPress={() => vis(rader[valgtRad].bilder.find(a => a.id === treff.id)!)}>
           <View style={{ alignItems: 'center' }}>
@@ -280,14 +324,16 @@ export function KartUtforsker({ markers, maal, sentrer, leter }: KartValg) {
       <GlassKnapp icon="more" symbol="ellipsis" label="Kartvalg" onPress={meny} />
     </View>
     <View style={[s.panel, { height: panel + 10 }]}>
-      <View {...pan.panHandlers} style={s.hode} accessible accessibilityRole="adjustable" accessibilityLabel="Bildepanel"
-        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-        onAccessibilityAction={e => settNivaa(Math.max(0, Math.min(2, nivaa + (e.nativeEvent.actionName === 'increment' ? 1 : -1))))}>
-        <View style={s.grep} />
-        <T size={17} weight="semibold" color="#fff">{treff?.takenAt ? shortDate(treff.takenAt) : plural(bilder.length, 'bilde', 'bilder')}</T>
-        {treff && <GlassKnapp icon="map" symbol="map" label="Vis antall bilder" onPress={() => velg(undefined)} style={{ position: 'absolute', right: 12 }} />}
+      <View {...pan.panHandlers}>
+        <Pressable trykk={false} onPress={() => settNivaa(nivaa === 2 ? 0 : nivaa + 1)} style={s.hode} accessible accessibilityRole="adjustable" accessibilityLabel="Bildepanel" accessibilityHint="Trykk eller dra for å vise mer eller mindre"
+          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+          onAccessibilityAction={e => settNivaa(Math.max(0, Math.min(2, nivaa + (e.nativeEvent.actionName === 'increment' ? 1 : -1))))}>
+          <View style={s.grep} />
+          <T size={17} weight="semibold" color="#fff">{treff?.takenAt ? shortDate(treff.takenAt) : plural(bilder.length, 'bilde', 'bilder')}</T>
+          {treff && <GlassKnapp icon="map" symbol="map" label="Vis antall bilder" onPress={() => velg(undefined)} style={{ position: 'absolute', right: 12 }} />}
+        </Pressable>
       </View>
-      {!visListe ? <T color="#bbb" style={{ textAlign: 'center', marginTop: 12 }}>{fra && til && fra !== til ? fra + ' – ' + til.toLowerCase() : til}</T> :
+      {!visListe ? <T color="#bbb" style={{ textAlign: 'center', marginTop: 12 }}>{!bilder.length ? 'Ingen bilder i dette området' : fra && til && fra !== til ? fra + ' – ' + til.toLowerCase() : til}</T> :
         <View style={{ flex: 1 }} onLayout={e => settListeHoyde(e.nativeEvent.layout.height)}>
         <Animated.FlatList<Rad> ref={liste} onScroll={rull} scrollEventThrottle={16} showsVerticalScrollIndicator={!visSpor}
           getItemLayout={radLayout} data={rader} keyExtractor={radNokkel}

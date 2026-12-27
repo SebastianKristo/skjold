@@ -6,7 +6,7 @@
 
 ## Slik finner du bilder
 
-- Gi personer navn i Bibliotek. «Sebastian foran et tre» avgrenser først til bilder med et kjent ansikt. Bildemodellen sammenligner «person foran et tre» med motivet. Flere med samme fornavn kan gi treff. Bruk hele navnet eller velg en person manuelt. Ved flere forskjellige navn kreves alle i bildet.
+- Gi personer navn i Bibliotek. «Oskar foran et tre» avgrenser først til bilder med et kjent ansikt. Bildemodellen sammenligner «person foran et tre» med motivet. Flere med samme fornavn kan gi treff. Bruk hele navnet eller velg en person manuelt. Ved flere forskjellige navn kreves alle i bildet.
 - «Sort bil» prioriterer biler der svart dominerer i den midtre delen av objektboksen. «Svart bil» fungerer også. Fargen anslås fra 256 punkter i forhåndsvisningen. Vinduer, skygge og lys kan påvirke resultatet.
 - «Hund på stranda» bruker hele beskrivelsen og gir ekstra vekt til bilder med en oppdaget hund. Modellen kan ta feil om plassering, for eksempel foran eller bak.
 - I Søk viser «Motiv og farge» kombinasjoner som går igjen på minst tre ulike bilder i biblioteket. Trykk for å søke videre. Det kan gi flere treff enn kategorien fordi også lignende bilder vises.

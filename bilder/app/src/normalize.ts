@@ -100,6 +100,7 @@ export function asset(r: Raw): Asset {
     takenAt: String(pick(r, 'taken_at', 'file_created_at', 'created_at') ?? new Date(0).toISOString()),
     width: num(pick(r, 'width')),
     height: num(pick(r, 'height')),
+    ...(r.treff_ms != null ? { treffMs: Number(r.treff_ms) } : {}),
     durationMs: num(pick(r, 'duration_ms')),
     isFavorite: Boolean(pick(r, 'is_favorite')),
     isArchived: Boolean(pick(r, 'is_archived')),

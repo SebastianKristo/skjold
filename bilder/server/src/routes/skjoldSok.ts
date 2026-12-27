@@ -1,3 +1,6 @@
+import { glimtSok } from './glimtSok.js';
+import { innhold } from '../innhold.js';
+import { analyseRuter } from './analyse.js';
 import type { FastifyInstance } from 'fastify';
 import type { App } from '../app.js';
 import { VISIBLE } from '../assets.js';
@@ -16,6 +19,8 @@ import { LOCAL } from './assets.js';
  * `url` er en sti i web-appen. Søkeordet logges ikke.
  */
 export function skjoldSokRoutes(f: FastifyInstance, app: App) {
+  analyseRuter(f, app.ctx);
+  glimtSok(f, app.ctx);
   const { sql } = app.ctx;
 
   f.get('/api/skjold/search', async (req) => {
@@ -23,8 +28,10 @@ export function skjoldSokRoutes(f: FastifyInstance, app: App) {
     const query = req.query as Record<string, string | undefined>;
     const q = String(query.q ?? '').trim();
     const limit = antall(query.limit);
-    if (!q) return { items: [] };
+
     if (q.length > 200) throw new HttpError(400, 'Søket er for langt');
+    if (query.mode === 'innhold') return innhold(app.ctx, u.id, query, q, limit);
+    if (!q) return { items: [] };
     const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
     const tid = periode(q);
     const eget = `a.owner_id = $1 AND ${VISIBLE} AND NOT a.is_archived`;

@@ -1,6 +1,6 @@
 import { MaterialKnapp } from './MaterialKnapper';
 import { useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { SymbolView } from 'expo-symbols';
 import { useBildetekst } from './useBildetekst';
@@ -11,6 +11,8 @@ import { Icon } from '../Icon';
 import { T } from '../ui';
 
 export function Bildetekst({id,ramme,bunn}:{id:string;ramme:{x:number;y:number;w:number;h:number};bunn:number}) {
+  const [ord,sok]=useState('');
+  const treff=ord.trim().toLowerCase().split(/\s+/);
   const [aktiv,vis] = useState(false);
   const [leser,visLeser] = useState(false);
   const { data, feil } = useBildetekst(id, aktiv);
@@ -20,12 +22,13 @@ export function Bildetekst({id,ramme,bunn}:{id:string;ramme:{x:number;y:number;w
   const y=Math.max(6, Math.min(ramme.y+ramme.h-52,bunn));
   return <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
     {aktiv && data && <View pointerEvents="box-none" style={{position:'absolute',left:ramme.x,top:ramme.y,width:ramme.w,height:ramme.h}}>
-      {data.ord.slice(0,400).map((o,i)=><Pressable key={i} accessibilityLabel={'Kopier '+o.tekst} accessibilityRole="button" onPress={()=>kopier(o.tekst)}
+      {data.ord.filter(o=>treff.some(del=>o.tekst.toLowerCase().includes(del))).slice(0,400).map((o,i)=><Pressable key={i} accessibilityLabel={'Kopier '+o.tekst} accessibilityRole="button" onPress={()=>kopier(o.tekst)}
         style={{position:'absolute',left:o.x*ramme.w,top:o.y*ramme.h,width:o.w*ramme.w,height:o.h*ramme.h,borderRadius:2,backgroundColor:'rgba(111,177,255,0.42)'}} />)}
     </View>}
     {aktiv && leser && data && <View style={[s.tekst,{height:Math.max(100,y-112),top:96}]}>
+      <TextInput accessibilityLabel="Marker ord i bildet" value={ord} onChangeText={sok} placeholder="Marker ord i bildet" placeholderTextColor="#ccc" style={{color:'white',paddingVertical:12,fontSize:16}} />
       <ScrollView><Text selectable style={{fontSize:17,color:'white',lineHeight:24}}>{data.tekst}</Text></ScrollView>
-      <Pressable onPress={()=>visLeser(false)} style={s.knapp}><T color="#fff">Ferdig</T></Pressable>
+      <Pressable onPress={()=>visLeser(false)} style={s.knapp}><T color="#fff">Vis treff i bildet</T></Pressable>
     </View>}
     <View pointerEvents="box-none" style={[s.rad,{top:y,right:Math.max(12,ramme.x+12),left:Math.max(12,ramme.x+12)}]}>
       {aktiv && (data?.tekst ? <>

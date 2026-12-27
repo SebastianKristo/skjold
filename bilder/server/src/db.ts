@@ -82,7 +82,8 @@ export async function openDatabase(url: string): Promise<Sql> {
     // Datoer uten tidssone (local_taken_at) skal komme ut som tekst, ikke tolkes i serverens tidssone.
     pg.types.setTypeParser(1114, (v) => v);
     pg.types.setTypeParser(1082, (v) => v);
-    const pool = new pg.Pool({ connectionString: url, max: 10 });
+    // Søkene er store, men korte. JIT brukte rundt to sekunder på å kompilere et søk som selv tar en halv (50 000 bilder).
+    const pool = new pg.Pool({ connectionString: url, max: 10, options: '-c jit=off' });
     return new PgSql(pool);
   }
   // PGlite er bare en utviklingsavhengighet; i Docker-imaget brukes alltid DATABASE_URL.

@@ -98,7 +98,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     await setSetting(sql, 'secret', secret);
   }
 
-  const f = Fastify({ logger: deps.logger ?? false, bodyLimit: 10 * 1024 * 1024, trustProxy: true });
+  const f = Fastify({ logController: new Fastify.LogController({disableRequestLogging:true}), logger: deps.logger ?? false, bodyLimit: 10 * 1024 * 1024, trustProxy: true });
   const log: Logger = {
     info: (m) => f.log.info(m),
     warn: (m) => f.log.warn(m),
@@ -130,7 +130,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     varsle: (ownerId, antall, hva) => void (async () => {
       const u = await one<{ name: string; email: string; skjold_sub: string | null }>(sql, 'SELECT name, email, skjold_sub FROM users WHERE id = $1', [ownerId]);
       const navn = u?.name || u?.email || ownerId;
-      log.warn(`Massevakt: ${antall} bilder ${hva} for ${navn} på ${config.masseMinutter} minutter`);
+      log.warn(`Massevakt: ${antall} bilder ${hva} på ${config.masseMinutter} minutter`);
       const før = (await getSetting<MassevaktHendelse[]>(sql, 'massevakt')) ?? [];
       await setSetting(sql, 'massevakt', [{ at: Date.now(), owner_id: ownerId, antall, hva }, ...før].slice(0, 50));
       const varsel: Varsel = {
@@ -191,7 +191,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
       await sql.query(`INSERT INTO users (email, name, role, password_hash) VALUES ($1, $2, 'admin', $3)`, [
         config.adminEmail, 'Administrator', await hashPassword(config.adminPassword),
       ]);
-      log.info(`La til administratoren ${config.adminEmail}`);
+      log.info('La til administrator');
     }
   }
 
@@ -206,7 +206,9 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   f.setErrorHandler((err: any, _req, reply) => {
     if (err instanceof HttpError) return reply.code(err.status).send({ error: err.message, ...(err.extra ?? {}) });
     if (err?.statusCode && err.statusCode < 500) return reply.code(err.statusCode).send({ error: err.message });
-    log.error(err?.stack ?? String(err));
+    // Meldingen kan inneholde søket eller innhold fra bildet, så den logges ikke. Type, kode og hvor i koden er nok til å finne feilen.
+    const sted = String(err?.stack ?? '').split('\n').filter((l) => /^\s+at /.test(l)).slice(0, 6).join('\n');
+    log.error(`Intern feil i ${_req.routeOptions.url ?? 'ukjent rute'}: ${err?.name ?? 'Feil'}${err?.code ? ' ' + err.code : ''}\n${sted}`);
     return reply.code(500).send({ error: 'Noe gikk galt på serveren' });
   });
 

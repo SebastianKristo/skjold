@@ -9,7 +9,7 @@ import { api } from '../../../../src/api';
 import { createAlbum } from '../../../../src/actions';
 import { ALBUM_FILTERS, ALBUM_SORTS, albumSubtitle, filterAlbums, type AlbumFilter, type AlbumSort } from '../../../../src/albumList';
 import { Icon } from '../../../../src/components/Icon';
-import { ipadOppsettMulig, useBottomInset, useMarg, useSidebarLayout, useSidepanelPlass } from '../../../../src/components/layout';
+import { androidOppsett, ipadOppsettMulig, useBottomInset, useMarg, useSidebarLayout, useSidepanelPlass } from '../../../../src/components/layout';
 import { AssetImage } from '../../../../src/components/Thumb';
 import { Button, Empty, ErrorView, Header, IconButton, Loading, T } from '../../../../src/components/ui';
 import { useQuery } from '../../../../src/hooks';
@@ -103,7 +103,7 @@ export default function Albums() {
 
   const visNytt = grid && filter === 'all' && !text.trim();
   const kort = visNytt ? [null, ...list] : list;
-  const web = Platform.OS === 'web';
+  const web = Platform.OS === 'web' && !androidOppsett;
   if (web) return <section className="m3 bside albums">
     <div className="line"><h1>Album</h1><button title="Nytt album" onClick={() => void createAlbum()}><i>add</i></button></div>
     <label><i>search</i><input type="search" aria-label="Søk i albumene" placeholder="Søk i albumene" value={text} onChange={e => setText(e.target.value)}/></label>

@@ -100,7 +100,7 @@ async function fakeImmichDb(root: string, ext: string) {
   await asset({ id: id(201), owner: PER, file: await makeImage(dirname(lib(PER, 'x')), 'IMG_0201.jpg', { color: { r: 40, g: 40, b: 200 }, seed: 201 }), day: 5 });
   await asset({ id: id(202), owner: PER, file: await makeImage(dirname(lib(PER, 'x')), 'IMG_0202.jpg', { seed: 202 }), day: 6, deleted: true });
 
-  // Lise: ett bilde i library/<uuid>/ og ett i et eksternt bibliotek (i Immich: /mnt/media/RuneImmich, hos oss montert som en annen mappe).
+  // Lise: ett bilde i library/<uuid>/ og ett i et eksternt bibliotek (i Immich: /mnt/media/TrondImmich, hos oss montert som en annen mappe).
   await db.query(`INSERT INTO "user" (id, email, name) VALUES ($1, 'lise@eksempel.no', 'Lise Berg')`, [LISE]);
   await asset({ id: id(701), owner: LISE, file: await makeImage(dirname(lib(LISE, 'x')), 'IMG_0701.jpg', { seed: 701 }), day: 9 });
   mkdirSync(join(ext, '2022'), { recursive: true });
@@ -108,7 +108,7 @@ async function fakeImmichDb(root: string, ext: string) {
   files[id(702)] = ef;
   await db.query(
     `INSERT INTO asset (id, "ownerId", type, "originalPath", "originalFileName", "fileCreatedAt", "localDateTime", checksum)
-     VALUES ($1, $2, 'IMAGE', '/mnt/media/RuneImmich/2022/IMG_9001.jpg', 'IMG_9001.jpg', '2022-05-01T10:00:00Z', '2022-05-01T12:00:00Z', $3)`,
+     VALUES ($1, $2, 'IMAGE', '/mnt/media/TrondImmich/2022/IMG_9001.jpg', 'IMG_9001.jpg', '2022-05-01T10:00:00Z', '2022-05-01T12:00:00Z', $3)`,
     [id(702), LISE, sha(ef)],
   );
   await db.query(`INSERT INTO person (id, "ownerId", name, "birthDate") VALUES ($1, $2, 'Ola', '1985-02-01'), ($3, $4, 'Mari', NULL)`, [id(301), KARI, id(302), PER]);
@@ -141,8 +141,8 @@ beforeAll(async () => {
   // Bilder-admin har samme e-post som Kari i Immich (forslag etter e-post).
   await setupAdmin(t, 'kari@eksempel.no');
   root = join(t.dir, 'immich-mnt');
-  t.ctx.config.immichRoots = [join(t.dir, 'external'), root, join(t.dir, 'rune')];
-  im = await fakeImmichDb(root, join(t.dir, 'rune'));
+  t.ctx.config.immichRoots = [join(t.dir, 'external'), root, join(t.dir, 'trond')];
+  im = await fakeImmichDb(root, join(t.dir, 'trond'));
   t.immich.openDb = async () => im.shared;
   // Per er medlem i Skjold Cloud, men finnes ikke i Bilder ennå.
   t.cloud.members = async () => [
@@ -326,7 +326,7 @@ describe('Ny bruker med Skjold Cloud-konto og Immich-bruker', () => {
     const token = await createSession(t.ctx.sql, lise, 'test', true);
     const all = (await t.api('GET', '/api/search?q=IMG', undefined, token)).json.map((a: any) => a.original_name).sort();
     expect(all).toEqual(['IMG_0701.jpg', 'IMG_9001.jpg']);
-    expect((await t.ctx.sql.query(`SELECT original_path FROM assets WHERE immich_id = $1`, [id(702)]))[0].original_path).toBe(join(t.dir, 'rune', '2022', 'IMG_9001.jpg'));
+    expect((await t.ctx.sql.query(`SELECT original_path FROM assets WHERE immich_id = $1`, [id(702)]))[0].original_path).toBe(join(t.dir, 'trond', '2022', 'IMG_9001.jpg'));
     // Brukerlisten viser koblingen, og den samme Immich-brukeren kan ikke kobles to ganger.
     const users = (await t.api('GET', '/api/admin/users')).json;
     expect(users.find((u: any) => u.id === lise).immich).toMatchObject({ immich_id: LISE, name: 'Lise Berg' });

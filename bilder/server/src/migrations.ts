@@ -625,4 +625,25 @@ CREATE TABLE skykopier (
 CREATE INDEX skykopier_asset ON skykopier(asset_id);
 `,
   },
+  {
+    version: 22,
+    sql: `
+ALTER TABLE faces ADD COLUMN video_ms integer;
+ALTER TABLE objects ADD COLUMN video_ms integer;
+ALTER TABLE asset_job_status ADD COLUMN scener_at timestamptz, ADD COLUMN tale_at timestamptz;
+CREATE TABLE clip_motiv (
+  asset_id uuid NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  video_ms integer,
+  label text NOT NULL
+);
+CREATE INDEX clip_motiv_asset ON clip_motiv(asset_id);
+CREATE TABLE video_tekst (
+  asset_id uuid NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  kilde text NOT NULL CHECK (kilde IN ('tekst','tale')),
+  video_ms integer NOT NULL CHECK (video_ms >= 0),
+  tekst text NOT NULL,
+  PRIMARY KEY(asset_id,kilde,video_ms)
+);
+`,
+  },
 ];

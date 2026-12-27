@@ -236,6 +236,7 @@ export default function Settings() {
     </Gruppe>
   );
 
+  const analyse = <Analysevalg key="analyse" />;
   const lagringGruppe = (
     <Gruppe key="lagring" tittel="Lagring" fot={lag?.quota_bytes ? 'Grensen settes av administratoren eller i Skjold Cloud.' : undefined}>
       <View style={{ ...(android && flate), padding: 16, gap: 10 }}>
@@ -276,7 +277,7 @@ export default function Settings() {
   );
 
   const venstre: ReactNode[] = [profil, konto, enheter, om];
-  const hoyre: ReactNode[] = [backupGruppe, lagringGruppe, visning, personvern, varselGruppe];
+  const hoyre: ReactNode[] = [backupGruppe, lagringGruppe, visning, personvern, analyse, varselGruppe];
 
   return (
     <View style={{ flex: 1 }}>
@@ -289,7 +290,7 @@ export default function Settings() {
               <View style={{ flex: 1 }}>{hoyre}</View>
             </View>
           ) : (
-            [profil, backupGruppe, konto, visning, personvern, varselGruppe, lagringGruppe, enheter, om]
+            [profil, backupGruppe, konto, visning, personvern, analyse, varselGruppe, lagringGruppe, enheter, om]
           )}
         </View>
       </ScrollView>
@@ -322,4 +323,55 @@ function Row({ icon, ...props }: Parameters<typeof Grunnrad>[0]) {
   if (android) return <MaterialRow icon={icon} {...props} />;
   const farge = props.danger ? colors.danger : (icon && toner[icon]) || colors.silver;
   return <Grunnrad {...props} left={icon ? <Icon name={icon} size={21} color={farge} /> : undefined} />;
+}
+
+type Analyse = {
+  server:boolean; enabled:boolean; indexed:number; total:number; feil:number; aktive:number; venter:number;
+  valg:Record<'motiv'|'ansikter'|'tekst'|'tale'|'pause',boolean>;
+  missing:string[];
+};
+
+function Analysevalg(){
+  const [data,vis]=useState<Analyse>();
+  const [venter,settVenter]=useState(false);
+  useEffect(()=>{
+    let aktiv=true;
+    const hent=async()=>{
+      if(AppState.currentState==='background') return;
+      try{
+        const svar=await api.req<Analyse>('/api/analyse');
+        if(aktiv&&svar?.valg) vis(svar);
+      }catch{ /* Eldre servere mangler denne ruten. */ }
+    };
+    void hent();
+    const timer=setInterval(hent,10000);
+    return ()=>{aktiv=false;clearInterval(timer);};
+  },[]);
+  if(!data) return null;
+  const lagre=async(body:object,admin=false)=>{
+    if(venter) return;
+    settVenter(true);
+    try{
+      await api.req(admin?'/api/admin/analyse':'/api/analyse',{method:'POST',body});
+      vis(await api.req<Analyse>('/api/analyse'));
+    }catch(e){toast((e as Error).message);}
+    finally{settVenter(false);}
+  };
+  const navn={motiv:'Motiver',ansikter:'Ansikter',tekst:'Tekst i bilder og video',tale:'Tale i video'};
+  return <Gruppe tittel="Lokal analyse" fot="Valgene gjelder dine filer. Slå av for å stoppe ny analyse. Velg Analyser på nytt for å ta med eldre filer.">
+    {api.isAdmin && <Row icon="sliders" title="AI på serveren" subtitle={data.server&&!data.enabled?'ML-tjenesten må aktiveres på serveren':undefined}
+      onPress={Platform.OS==='web'?()=>lagre({aktiv:!data.server},true):undefined}
+      right={Platform.OS==='web'?<Verdi>{data.server?'På':'Av'}</Verdi>:<Toggle label="AI på serveren" value={data.server} onChange={()=>lagre({aktiv:!data.server},true)} />} />}
+    <Row icon="photos" title={data.valg.pause?'På pause':data.enabled?data.indexed+' av '+data.total+' analysert':'AI er av'}
+      subtitle={data.aktive+' aktive · '+data.venter+' venter · '+data.feil+' feil'} />
+    {(Object.keys(navn) as (keyof typeof navn)[]).map(k=><Row key={k} icon="eye" title={navn[k]}
+      subtitle={data.valg[k]&&data.missing.includes(k)?'Ikke tilgjengelig på serveren':undefined}
+      onPress={Platform.OS==='web'?()=>lagre({[k]:!data.valg[k]}):undefined}
+      right={Platform.OS==='web'?<Verdi>{data.valg[k]?'På':'Av'}</Verdi>:<Toggle label={navn[k]} value={data.valg[k]} onChange={()=>lagre({[k]:!data.valg[k]})} />} />)}
+    <Row icon="sliders" title={data.valg.pause?'Fortsett':'Sett på pause'} onPress={()=>lagre({pause:!data.valg.pause})} />
+    <Row icon="photos" title="Analyser på nytt" onPress={()=>lagre({handling:'igjen'})} />
+    <Row last icon="trash" title="Slett analysen" onPress={async()=>{
+      if(await confirm('Slette analysen?', 'Slår av analyse og fjerner automatisk gjenkjente ansikter, motiver, tekst og tale. Bilder og album beholdes.',{ok:'Slett',danger:true})) await lagre({handling:'slett'});
+    }}/>
+  </Gruppe>;
 }
