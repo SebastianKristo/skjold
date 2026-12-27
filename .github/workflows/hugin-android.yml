@@ -2,8 +2,8 @@
 #
 # Kildekoden ligger ikke i dette repoet. Den bygges i det private SebastianKristo/skjold-os (mobil-start/hugin/android).
 # Det ferdige, usignerte utgivelsesbygget legges i en utkastutgivelse (synlig bare for dem med skrivetilgang), og
-# hugin/bygg.json peker på akkurat det bygget med SHA-256, versjonskode og versjonsnotat. Utkastet heter
-# «Hugin utkast <versjonskode>» og har filene hugin-bygg.apk og hugin-forrige.apk.
+# hugin/bygg.json peker på akkurat det bygget med SHA-256, versjonskode og versjonsnotat. Utkastet bør hete
+# «Hugin utkast <versjonskode>» og må ha filene hugin-bygg.apk og hugin-forrige.apk. Løpet finner det på filene.
 #
 # - I pull requests signeres og prøves bygget i en emulator, men det publiseres ikke.
 # - På main legges det i utgivelsen «hugin-android-latest». Etterpå lager «Torget – katalog» katalog.json på nytt.
@@ -47,8 +47,11 @@ jobs:
           set -euo pipefail
           KODE=$(jq -er '.versjonskode' hugin/bygg.json)
           [[ "$KODE" =~ ^[0-9]+$ ]] || { echo "::error::Ugyldig versjonskode i hugin/bygg.json."; exit 1; }
-          UTKAST=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.draft and .name == \"Hugin utkast $KODE\") | .id" | head -n1)
-          [ -n "$UTKAST" ] || { echo "::error::Fant ikke utkastet «Hugin utkast $KODE»."; exit 1; }
+          UTKAST=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '[.[] | select(.draft and ([.assets[].name] | contains(["hugin-bygg.apk", "hugin-forrige.apk"])))] | sort_by(.created_at) | last | .id // empty')
+          if [ -z "$UTKAST" ]; then
+            ANTALL=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '[.[] | select(.draft)] | length')
+            echo "::error::Fant ikke noe utkast med hugin-bygg.apk og hugin-forrige.apk (utkast i repoet: $ANTALL)."; exit 1
+          fi
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
           { echo "BT=$BT"; echo "KODE=$KODE"; } >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/inn" "$RUNNER_TEMP/ut"
