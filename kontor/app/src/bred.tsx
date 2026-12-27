@@ -52,6 +52,18 @@ const VALG: { href: Mål; navn: string; ikon: Ikonnavn }[] = [
 ];
 const erAktiv = (sti: string, href: Mål) => (href === '/' ? sti === '/' : sti.startsWith(href));
 
+/**
+ * Fanen som er valgt. Ligger en fil eller et ark over, er stien deres, men fanen under er den samme. Uten dette fikk
+ * Hjem fanekapselen to ganger mens en fil åpnet seg eller et ark lå over.
+ */
+function useFanesti(): string {
+  const sti = usePathname();
+  const erFane = VALG.some((v) => sti === v.href);
+  const [fane, setFane] = useState(erFane ? sti : '/');
+  if (erFane && sti !== fane) setFane(sti);
+  return erFane ? sti : fane;
+}
+
 /** Rund glassknapp med et av appens egne ikoner (sidestolpe, varsler, lukk). */
 export function RundKnapp({ ikon, etikett, onPress, size = 52 }: { ikon: Ikonnavn; etikett: string; onPress: () => void; size?: number }) {
   return (
@@ -69,7 +81,7 @@ export function RundKnapp({ ikon, etikett, onPress, size = 52 }: { ikon: Ikonnav
  * fanen har en lysere flate og gull tekst.
  */
 export function FaneKapsel({ onVisStolpe }: { onVisStolpe: () => void }) {
-  const sti = usePathname();
+  const sti = useFanesti();
   const knapp = (innhold: ReactNode, etikett: string, onPress: () => void, på = false, bredde?: number) => (
     <Pressable key={etikett} onPress={onPress} accessibilityRole={bredde ? 'button' : 'tab'} accessibilityLabel={etikett} accessibilityState={{ selected: på }}
       style={(p) => [{ height: 48, minWidth: bredde ?? 72, paddingHorizontal: bredde ? 0 : 16, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
@@ -92,7 +104,7 @@ export function FaneKapsel({ onVisStolpe }: { onVisStolpe: () => void }) {
 /** Sidestolpen: kontoen øverst, Søk, Hjem, Nytt og Åpne, og Skjold-apper, Hjelp og Innstillinger nederst. */
 function Sidestolpe({ onSkjul }: { onSkjul: () => void }) {
   const inn = useSafeAreaInsets();
-  const sti = usePathname();
+  const sti = useFanesti();
   const [ark, setArk] = useState<'apper' | 'hjelp' | null>(null);
   const navn = api.user?.name || api.user?.username || '';
   const epost = api.user?.email || api.serverUrl.replace(/^https?:\/\//, '');
@@ -160,7 +172,7 @@ function Sidestolpe({ onSkjul }: { onSkjul: () => void }) {
 export function BredSkall({ children }: { children: ReactNode }) {
   useApi();
   const inn = useSafeAreaInsets();
-  const sti = usePathname();
+  const sti = useFanesti();
   const [stolpe, settStolpe] = useStolpe();
   const egenTopp = sti === '/';
   const kapsel = !stolpe && !egenTopp;
@@ -232,7 +244,7 @@ export function GlassArk({ tittel, åpen, onLukk, children, høyde }: { tittel: 
   if (Platform.OS === 'ios') {
     return (
       <Modal visible={åpen} presentationStyle="formSheet" animationType="slide" onRequestClose={onLukk} supportedOrientations={['portrait', 'landscape']}
-        backdropColor={harGlass ? 'transparent' : colors.bg}>
+        backdropColor={harGlass ? colors.card + 'e6' : colors.bg}>
         <View style={{ flex: 1 }}>{topp}{children}</View>
       </Modal>
     );
