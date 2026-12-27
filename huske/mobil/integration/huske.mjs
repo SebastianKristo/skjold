@@ -1,7 +1,7 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { exchangeHuske, switchPlan } from '../huskeSync.ts'
-import { initial } from '../plan.ts'
+import { initial } from '../test/gammelt.mjs'
 import { scope } from '../reconcile.ts'
 import { request } from '../calendar.ts'
 

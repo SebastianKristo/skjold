@@ -17,19 +17,29 @@
       "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive.png",
-        "backgroundColor": "#131219"
-      }
+        "backgroundColor": "#131219",
+        "monochromeImage": "./assets/mono.png"
+      },
+      "softwareKeyboardLayoutMode": "resize"
     },
-    "extra": { "domeneGruppe": "23A28PYU2U.no.kristo.skjold.installasjon" },
+    "extra": {
+      "domeneGruppe": "23A28PYU2U.no.kristo.skjold.installasjon"
+    },
     "plugins": [
       "../../sdk/android-login/withPasskey.js",
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/varsel.png",
+          "color": "#1D3DF2",
+          "defaultChannel": "huske6"
+        }
+      ],
       "expo-font",
       "expo-secure-store",
       "expo-web-browser",
       "expo-background-task",
       "expo-router",
-      "./withTabs.js",
       "./withKrympregler.js"
     ],
     "scheme": [

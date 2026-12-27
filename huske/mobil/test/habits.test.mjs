@@ -16,8 +16,8 @@ test('Historikk kan rettes innenfor gyldige dager', () => {
   assert.equal(streak(markHabit(h, '2026-12-30', today), today), 1)
   assert.equal(streak(markHabit(h, h.start, today), today), 3)
 })
-test('Retur fra innlogging åpner Kalender uten parametre i ruten', () => {
+test('Retur fra innlogging åpner appen uten parametre i ruten', () => {
   for (const path of ['huske://auth?code=example', '/auth?state=test', 'huske:///auth#error'])
-    assert.equal(redirectSystemPath({ path }), '/kalender')
+    assert.equal(redirectSystemPath({ path }), '/')
   assert.equal(redirectSystemPath({ path: '/vaner' }), '/vaner')
 })

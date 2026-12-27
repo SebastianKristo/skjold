@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { initial } from '../plan.ts'
+import { initial } from './gammelt.mjs'
 import { scope, visible, changes, attach, removeTask, reconcile, snapshot } from '../reconcile.ts'
 import { randomUUID } from 'node:crypto'
 const owner = scope({ origin: 'https://lab.eksempel.no', account: 'a' })

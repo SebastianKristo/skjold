@@ -1,9 +1,10 @@
 import { calendarOrigin, profile, DiscoveryError, type Service } from './cloud'
 import { useEffect, useRef, useState } from 'react'
 import { restore, connect, onDeviceLogin } from './account'
-import { loggUt } from './innlogging'
+import { egetDomene, loggUt, utfall } from './innlogging'
+import { MELDING } from './innloggingTekster'
 import { RUTER } from './innloggingPlassholder'
-import { eventBody, getEvents, onDay, request, type Appointment, type Connection } from './calendar'
+import { eventBody, getEvents, onDay, request, type Appointment, type Connection, type Vei } from './calendar'
 import { scope } from './reconcile'
 import { monthGrid, shift, type Task } from './plan'
 
@@ -18,8 +19,9 @@ export function useAccount(service: Service, refresh = 0, demo = false) {
     }
     const controller = new AbortController()
     request(connection, '/api/me', undefined, controller.signal)
-      .then((result) => {
-        if (!controller.signal.aborted) identify(profile(result, connection.account))
+      .then(async (result) => {
+        const domene = await egetDomene()
+        if (!controller.signal.aborted) identify(profile(result, connection.account, { origin: connection.origin, domene }))
       })
       .catch(() => {})
     return () => controller.abort()
@@ -42,13 +44,9 @@ export function useAccount(service: Service, refresh = 0, demo = false) {
     try {
       await work()
     } catch (e) {
-      message(
-        e instanceof DiscoveryError
-          ? e.message
-          : e instanceof Error && e.message === 'Avbrutt'
-            ? '' // Brukeren lukket vinduet. Det er ikke en feil.
-            : failure
-      )
+      const u = utfall(e)
+      // «avbrutt»: brukeren lukket vinduet. Det er ikke en feil.
+      message(e instanceof DiscoveryError ? e.message : u === 'avbrutt' ? '' : u === 'ukjent' ? failure : MELDING[u])
     } finally {
       pending.current = false
       working(false)
@@ -60,9 +58,9 @@ export function useAccount(service: Service, refresh = 0, demo = false) {
     status,
     busy,
     message,
-    login: (address?: string, metode?: string, owner?: string) =>
+    login: (address?: string, metode?: string, owner?: string, vei?: Vei) =>
       run(async () => {
-        setConnection(await connect(service, address, owner, metode))
+        setConnection(await connect(service, address, owner, metode, vei))
       }, 'Innloggingen ble ikke fullført. Prøv igjen, eller bytt Skjold-domene.'),
     logout: () =>
       run(async () => {

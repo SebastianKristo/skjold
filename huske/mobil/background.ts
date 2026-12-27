@@ -2,8 +2,9 @@ import * as Background from 'expo-background-task'
 import * as Manager from 'expo-task-manager'
 import { restore } from './account'
 import { runSync, runHuske } from './calendarSync'
-import { sync } from './device'
-import { scope, visible } from './reconcile'
+import { butikk } from './lager'
+import { settVarsler } from './planleggVarsler'
+import { scope } from './reconcile'
 import { AppState } from 'react-native'
 
 const key = 'huske-kalender-sync'
@@ -13,13 +14,12 @@ Manager.defineTask(key, async () => {
       const saved = await restore('lab')
       const huske = await restore('huske')
       const c = saved?.huskeOwner && saved.huskeOwner !== scope(huske) ? null : saved
-      if (huske) {
-        const result = await runHuske(huske)
-        if (result) await sync({ ...result.data, tasks: visible(result.data, scope(c)) })
-      }
-      if (c) {
-        const d = await runSync(c)
-        if (d) await sync({ ...d, tasks: visible(d, scope(c)) })
+      if (!butikk.aapne(scope(huske))) return Background.BackgroundTaskResult.Failed
+      try {
+        if (huske) await runHuske(huske)
+        if (c && butikk.lager?.syncing === scope(c)) await runSync(c)
+      } finally {
+        if (butikk.lager) await settVarsler(butikk.lager, scope(c))
       }
     }
     return Background.BackgroundTaskResult.Success

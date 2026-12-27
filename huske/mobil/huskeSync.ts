@@ -1,5 +1,5 @@
 import { request, type Connection } from './calendar.ts'
-import { initial, type Data, type List, type Task } from './plan.ts'
+import { type Data, type List, type Task } from './plan.ts'
 import { scope } from './reconcile.ts'
 
 type Fields = Pick<Task, 'title' | 'note' | 'list' | 'done' | 'flag' | 'day' | 'time'>
@@ -30,7 +30,7 @@ const fields = (t: Fields): Fields => ({
 const same = (a: Fields, b: Fields) => JSON.stringify(fields(a)) === JSON.stringify(fields(b))
 const norm = (name: string) => name.trim().normalize('NFC').toLowerCase()
 const eligible = (t: Task) => !t.example && !t.id.startsWith('kal-') && !t.link?.removed
-const fresh = (): Data => ({ ...initial('2000-01-01'), tasks: [], setupDone: true })
+const fresh = (): Data => ({ lists: [{ id: '0', name: 'Innboks', color: '#4A66FF', icon: 'lists' }], tasks: [], setupDone: true })
 
 // Bytt hele planen ved kontobytte. Bare en lokal plan uten eier kan innlemmes.
 export function switchPlan(data: Data, owner?: string): Data {

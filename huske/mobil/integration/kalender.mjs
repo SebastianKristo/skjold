@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { initial } from '../plan.ts'
+import { initial } from '../test/gammelt.mjs'
 import { transfer } from '../transfer.ts'
 import { attach, scope, removeTask } from '../reconcile.ts'
 import { exchange } from '../../../lab/server/kalender/huske-sync.js'
