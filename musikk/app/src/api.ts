@@ -8,6 +8,7 @@ import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { getItem, setItem } from './storage';
 import { tomSideDisk } from './sideDisk';
+import { bakSkjoldOs, oktenUte } from './skjoldOs';
 import { finnRedirect, finnTjenesteUrl, tolkFinnSvar, type FinnSvar } from './finnTjeneste';
 import { radioNiva } from './radioValg';
 import { innloggingsAdresse, erGammelStandard, rangerAdresser, slag, velgAdresse } from './adressevalg';
@@ -727,7 +728,13 @@ class Api {
     }
     if (res.status === 401) {
       // Bare logg ut når tokenet virkelig er avvist (og ikke byttet ut med en ny innlogging i mellomtiden).
-      if (await this.sessionGone(token)) {
+      // Bak Skjold OS kommer 401 fra inngangen, og økten eies der. Appens egen innlogging vises aldri.
+      if (bakSkjoldOs(token)) {
+        if (await this.sessionGone(token, [1000])) {
+          oktenUte();
+          throw new ApiError(401, 'Innloggingen er utløpt. Logg inn på nytt.');
+        }
+      } else if (await this.sessionGone(token)) {
         if (this.token === token && token) await this.logout();
         throw new ApiError(401, 'Logget ut. Logg inn på nytt.');
       }

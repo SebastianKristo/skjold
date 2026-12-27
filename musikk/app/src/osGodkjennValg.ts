@@ -1,4 +1,4 @@
-// Valget «Godkjenn fra Skjold OS» (prøve, OS-020). Av til brukeren slår det på. Lagres på enheten.
+// Valget «Godkjenn fra Skjold OS» (prøve, OS-020). Gjelder bare prøven, ikke innlogging (OS-026). Av til brukeren slår det på. Lagres på enheten.
 import { useSyncExternalStore } from 'react';
 import { getItem, setItem } from './storage';
 

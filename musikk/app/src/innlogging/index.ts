@@ -13,6 +13,8 @@ import {
   type Kall, type Tilstand,
 } from './kontrakt';
 import { PLASSHOLDER as P } from './plassholder';
+import { bakSkjoldOs, loggUtAvSkjoldOs } from '../skjoldOs';
+import { toast } from '../toast';
 import { lesSporsmal, lesUtfall, type OsSporsmal, type OsUtfall } from '../osGodkjenn';
 
 export * from './kontrakt';
@@ -237,6 +239,10 @@ export const innlogging = {
    * uansett svar. Tilgangen sendes bare til Skjold-domenet den kom fra.
    */
   async loggUt(): Promise<void> {
+    if (!api.demo && bakSkjoldOs(api.token)) {
+      if (!await loggUtAvSkjoldOs()) toast('Fikk ikke kontakt med Skjold OS. Du er fortsatt logget inn. Prøv igjen.', 5000);
+      return;
+    }
     const os = osTilgang();
     if (os) {
       const { vert, tilgang } = os;
