@@ -1750,3 +1750,7 @@ Jellyfin 10.10 og 10.11 gjelder elementets metadata, ikke brukerdataene), `POST 
 (svaret lest tilbake før tilstanden lagres), og for «Sammenlign med Plex» `GET /UserItems/Resume` og `GET /Shows/NextUp`.
 
 Tabeller (`server/src/plex/store.ts`): `plex_users`, `plex_links`, `plex_state`, `plex_log`.
+
+## Nøkkelbilder (28.12.2026)
+
+Ingen endring i kallene. Den innebygde motoren lagrer segmentplanen per kilde etter skanning og sjekker filsti, størrelse, endringstid og varighet ved avspilling. Etter fire sekunder uten svar starter en voksende EVENT-liste mens analysen fortsetter.

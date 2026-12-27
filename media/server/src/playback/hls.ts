@@ -180,15 +180,15 @@ function buildArgs(s: HlsSession, startSegment: number): { args: string[]; toneM
   args.push('-i', s.sourcePath);
   args.push('-map_metadata', '-1', '-map_chapters', '-1', '-sn', '-dn');
   if (p.videoCopy) {
-    args.push('-map', '0:v:0', '-c:v', 'copy');
+    args.push('-map', '0:V:0', '-c:v', 'copy');
     if (s.video?.codec === 'hevc') args.push('-tag:v', 'hvc1');
     if (s.video?.codec === 'h264' && p.segmentType === 'ts') args.push('-bsf:v', 'h264_mp4toannexb');
   } else if (venc) {
     if (p.burnSubStream !== null) {
       const chain = venc.filters.length ? `,${venc.filters.join(',')}` : '';
-      args.push('-filter_complex', `[0:v:0][0:${p.burnSubStream}]overlay=eof_action=pass${chain}[v]`, '-map', '[v]');
+      args.push('-filter_complex', `[0:V:0][0:${p.burnSubStream}]overlay=eof_action=pass${chain}[v]`, '-map', '[v]');
     } else {
-      args.push('-map', '0:v:0');
+      args.push('-map', '0:V:0');
       if (venc.filters.length) args.push('-vf', venc.filters.join(','));
     }
     args.push(...venc.enc);

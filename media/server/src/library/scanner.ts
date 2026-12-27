@@ -1,3 +1,4 @@
+import { queueKeyframes } from '../playback/keyframes.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { all, get, run, tx, json } from '../db.js';
@@ -99,6 +100,7 @@ export async function scanLibrary(lib: LibraryRow, full: boolean, progress: Prog
       const itemId = lib.type === 'movies' ? upsertMovie(lib, root, file) : upsertEpisode(lib, root, file, newSeasons);
       if (!itemId) return;
       saveSource(itemId, file, st, info, ex?.id);
+      if (ex) run('DELETE FROM hls_index WHERE source_id=?', ex.id);
       changedItems.add(itemId);
     } catch (e: any) {
       console.warn(`[scan] ${file}: ${e?.message ?? e}`);
@@ -123,6 +125,8 @@ export async function scanLibrary(lib: LibraryRow, full: boolean, progress: Prog
   applyLocalArtwork(lib, imageFiles);
   run('UPDATE libraries SET last_scan_at = ? WHERE id = ?', now(), lib.id);
   progress(0.9, `Henter metadata for ${lib.name}`);
+
+  queueKeyframes(lib.id);
 
   // Metadata for new / changed items
   const { refreshLibraryMetadata } = await import('../metadata/matcher.js');

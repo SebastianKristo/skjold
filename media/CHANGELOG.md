@@ -4,6 +4,9 @@ Merkbare endringer i Skjold Media: serveren, web, iPhone, iPad, Mac, Apple TV og
 endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje her. De store nyhetene vises også i
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
+## 28.12.2026
+- Den innebygde motoren bygger en varig oversikt over nøkkelbilder i bakgrunnen. NVIDIA får tydelige klippepunkter ved omkoding.
+
 ## 27.12.2026
 - Serveren bruker faktiske nøkkelbilder i HLS-listen når den innebygde motoren kopierer videoen. Det gir riktigere spoling og fjerner segmenter som ikke finnes.
 

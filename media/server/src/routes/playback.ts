@@ -177,7 +177,7 @@ export default async function playbackRoutes(app: FastifyInstance) {
       directSessions.set(sessionId, { id: sessionId, userId: req.user.id, itemId: item.id, deviceName: device.name, lastAccess: Date.now(), position: startPosition, method: 'direct' });
       url = `/api/stream/${src.id}`;
     } else {
-      const segments = p.videoCopy ? await keyframePlan(src.path, src.duration) : undefined;
+      const segments = p.videoCopy ? await keyframePlan(src.path, src.duration, src.id) : undefined;
       const s = createSession({
         segments,
         userId: req.user.id, itemId: item.id, sourceId: src.id, sourcePath: src.path, duration: src.duration, plan: p, video, deviceName: device.name,

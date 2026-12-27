@@ -266,7 +266,7 @@ export function videoEncoderArgs(p: EncodePlan, opts: { forceKeyframesAt?: numbe
     if (accel === 'nvenc') {
       pre.push('-init_hw_device', 'cuda=cu:0', '-filter_hw_device', 'cu', '-hwaccel', 'cuda', '-hwaccel_output_format', 'cuda');
       filters.push(`silo_tonemap_cuda=${tm}`);
-      enc.push('-c:v', 'h264_nvenc', '-preset', 'p4', '-rc', 'vbr');
+      enc.push('-c:v', 'h264_nvenc', '-preset', 'p4', '-rc', 'vbr', ...(opts.segmentLength ? ['-forced-idr', '1'] : []));
     } else if (accel === 'qsv') {
       pre.push('-init_hw_device', `vaapi=va:${s.vaapiDevice}`, '-init_hw_device', 'qsv=qs@va', '-init_hw_device', 'opencl=ocl@va',
         '-hwaccel', 'qsv', '-hwaccel_output_format', 'qsv', '-filter_hw_device', 'ocl');
@@ -285,7 +285,7 @@ export function videoEncoderArgs(p: EncodePlan, opts: { forceKeyframesAt?: numbe
     case 'nvenc':
       if (scale) filters.push(scale);
       filters.push('format=yuv420p');
-      enc.push('-c:v', 'h264_nvenc', '-preset', 'p4', '-rc', 'vbr');
+      enc.push('-c:v', 'h264_nvenc', '-preset', 'p4', '-rc', 'vbr', ...(opts.segmentLength ? ['-forced-idr', '1'] : []));
       break;
     case 'qsv':
       if (scale) filters.push(scale);

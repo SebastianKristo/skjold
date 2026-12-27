@@ -1,6 +1,7 @@
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { stat } from 'node:fs/promises';
-import { promisify } from 'node:util';
+import { createInterface } from 'node:readline';
+import { all, get, run } from '../db.js';
 import { config } from '../config.js';
 
 export const SEGMENT_LENGTH = 6;
@@ -29,34 +30,84 @@ export function planSegments(times: number[], duration: number): SegmentPlan | u
   return { starts, hlsTime: 0.001 };
 }
 
-const run = promisify(execFile);
+// Bare tidspunktene beholdes i minnet. Lange filmer må ikke treffe en grense for hele pakkeutskriften.
 async function readPlan(file: string, duration: number) {
-  // Les pakkeflagg uten å dekode videoen. Begrens både ventetid og minne på store filer.
-  const { stdout, stderr } = await run(config.ffprobe, [
-    '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=pts_time,flags',
+  const proc = spawn(config.ffprobe, [
+    '-v', 'error', '-select_streams', 'V:0', '-show_entries', 'packet=pts_time,flags',
     '-of', 'csv=p=0', file,
-  ], { timeout: 4000, maxBuffer: 16 * 1024 * 1024 });
-  if (stderr.trim()) return;
+  ], { stdio: ['ignore','pipe','pipe'], timeout: 30 * 60_000, killSignal: 'SIGKILL' });
+  let failed = false;
+  proc.stderr.on('data', () => { failed = true; });
+  const closed = new Promise<boolean>(resolve => {
+    proc.once('error', () => resolve(false));
+    proc.once('close', code => resolve(code === 0));
+  });
   const times: number[] = [];
-  for (const match of stdout.matchAll(/^(-?\d+(?:\.\d+)?),K/gm)) times.push(Number(match[1]));
+  let end = 0;
+  for await (const line of createInterface({input: proc.stdout, crlfDelay: Infinity})) {
+    const comma = line.indexOf(',');
+    if (comma < 1) continue;
+    const pts = Number(line.slice(0, comma));
+    if (!Number.isFinite(pts)) continue;
+    end = Math.max(end, pts);
+    if (line[comma + 1] === 'K') times.push(pts);
+    if (times.length > 250_000) { proc.kill('SIGKILL'); return; }
+  }
+  if (!(await closed) || failed || !times.length || end - times[0]! < duration - 3) return;
   return planSegments(times, duration);
 }
 
-// Samme fil kan åpnes flere ganger ved bytte av lydspor. Del også pågående lesing.
-const cache = new Map<string, Promise<SegmentPlan | undefined>>();
-export async function keyframePlan(file: string, duration: number) {
-  try {
-    const { size, mtimeMs } = await stat(file);
-    const key = JSON.stringify([file, size, mtimeMs, duration]);
-    const existing = cache.get(key);
-    if (existing) return await existing;
-    if (cache.size >= 32) cache.delete(cache.keys().next().value!);
-    const pending = readPlan(file, duration).catch(() => undefined);
-    cache.set(key, pending);
-    const plan = await pending;
-    if (!plan) cache.delete(key);
-    return plan;
-  } catch {
-    return undefined;
+type Source = { id: string; path: string; duration: number };
+const pending = new Map<string, Promise<SegmentPlan | undefined>>();
+const waiting = new Map<string, Source>();
+let scanning = false;
+
+async function indexed(file: string, duration: number, id?: string) {
+  const { size, mtimeMs } = await stat(file);
+  const signature = JSON.stringify([file, size, mtimeMs, duration]);
+  if (id) {
+    const row = get<{plan:string}>('SELECT plan FROM hls_index WHERE source_id=? AND signature=?', id, signature);
+    if (row) return JSON.parse(row.plan) as SegmentPlan;
+    waiting.delete(id);
   }
+  const current = pending.get(signature);
+  if (current) return current;
+  const job = readPlan(file, duration).then(async plan => {
+    if (plan && id) {
+      const after = await stat(file);
+      if (after.size !== size || after.mtimeMs !== mtimeMs) return;
+      run('INSERT OR REPLACE INTO hls_index(source_id,signature,plan) SELECT id,?,? FROM media_sources WHERE id=? AND path=?',
+        signature, JSON.stringify(plan), id, file);
+    }
+    return plan;
+  }).finally(() => pending.delete(signature));
+  pending.set(signature, job);
+  return job;
+}
+
+// Avspilling går foran køen. En treg lesing får fullføre og kan brukes ved neste avspilling.
+export async function keyframePlan(file: string, duration: number, id?: string) {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([indexed(file, duration, id), new Promise<undefined>(resolve => {
+      timer = setTimeout(() => resolve(undefined), 4000);
+    })]);
+  } catch { return undefined; }
+  finally { clearTimeout(timer); }
+}
+
+export function queueKeyframes(libraryId: string) {
+  for (const row of all<Source>(`SELECT m.id,m.path,m.duration FROM media_sources m
+    JOIN items i ON i.id=m.item_id LEFT JOIN hls_index k ON k.source_id=m.id
+    WHERE i.library_id=? AND m.duration>0 AND m.video IS NOT NULL AND k.source_id IS NULL`, libraryId)) waiting.set(row.id, row);
+  if (scanning) return;
+  scanning = true;
+  void (async () => {
+    try {
+      for (const row of waiting.values()) {
+        waiting.delete(row.id);
+        await indexed(row.path,row.duration,row.id).catch(() => undefined);
+      }
+    } finally { scanning = false; }
+  })();
 }

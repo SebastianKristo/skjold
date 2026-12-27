@@ -31,6 +31,19 @@ for (const gop of [10, 2]) {
     const segments = await keyframePlan(sourcePath, 120);
     assert.ok(segments);
     if (gop === 10) {
+      const {run,get} = await import('../src/db.js');
+      run("INSERT INTO libraries(id,name,type,paths,created_at) VALUES('l','Film','movies','[]','')");
+      run("INSERT INTO items(id,library_id,type,title,added_at,updated_at) VALUES('i','l','movie','Film','','')");
+      run("INSERT INTO media_sources(id,item_id,path,duration) VALUES('s','i',?,120)",sourcePath);
+      assert.deepEqual(await keyframePlan(sourcePath,120,'s'),segments);
+      assert.ok(get('SELECT 1 FROM hls_index WHERE source_id=?','s'));
+      const stamp = Date.now() + 5000;
+      fs.utimesSync(sourcePath, stamp/1000, stamp/1000);
+      const old = get<{signature:string}>("SELECT signature FROM hls_index WHERE source_id='s'")!;
+      assert.deepEqual(await keyframePlan(sourcePath,120,'s'),segments);
+      assert.notDeepEqual(get("SELECT signature FROM hls_index WHERE source_id='s'"),old);
+      run("DELETE FROM libraries WHERE id='l'");
+      assert.equal(get('SELECT 1 FROM hls_index WHERE source_id=?','s'),undefined);
       const s = createSession({ userId: 'u', itemId: 'i', sourceId: 's', sourcePath, duration: 120,
         plan: { videoCopy: true, audioCopy: true, audioIndex: 0, segmentType: 'ts' } as EncodePlan,
         video: null, audioCodec: 'aac', deviceName: 'test' });
