@@ -19,13 +19,13 @@ jobs:
         run: docker build -t musikk-ny musikk
       - name: Oppgrader fra bildet som er ute nå
         run: |
-          set -eu
+          set -eu; PW=$(openssl rand -hex 16)
           G=ghcr.io/sebastiankristo/skjold/musikk:latest
           docker pull -q $G; docker volume create data >/dev/null; mkdir -p musikkmappe
-          frisk() { for i in $(seq 1 60); do docker exec "$1" wget -qO- http://127.0.0.1:4747/api/health && echo && return 0; sleep 2; done; docker logs "$1" | tail -60; return 1; }
+          frisk() { for i in $(seq 1 60); do docker exec "$1" wget -qO- http://127.0.0.1:4747/api/health 2>/dev/null && echo && return 0; sleep 2; done; docker logs "$1" | tail -60; return 1; }
           nav() { docker exec "$1" navidrome --version | tail -n1; docker exec "$1" wget -qO- 'http://127.0.0.1:4533/ping' >/dev/null && echo "Navidrome svarer"; }
-          docker run -d --name gammel -v data:/data -v "$PWD/musikkmappe:/music:ro" $G; frisk gammel; sleep 8; nav gammel; docker stop -t 30 gammel >/dev/null
-          docker run -d --name ny -v data:/data -v "$PWD/musikkmappe:/music:ro" musikk-ny; frisk ny; sleep 8; nav ny
+          docker run -d -e KLANG_PASSWORD="$PW" --name gammel -v data:/data -v "$PWD/musikkmappe:/music:ro" $G; frisk gammel; sleep 8; nav gammel; docker stop -t 30 gammel >/dev/null
+          docker run -d -e KLANG_PASSWORD="$PW" --name ny -v data:/data -v "$PWD/musikkmappe:/music:ro" musikk-ny; frisk ny; sleep 8; nav ny
           docker logs ny 2>&1 | grep -iE "kopi|navidrome" | head -12
           docker exec ny sh -c 'find / -xdev -name "navidrome-foer-oppgradering.db" -size +0 2>/dev/null; find /data -name "navidrome-foer-oppgradering.db" -size +0' | sort -u | tee funnet; [ -s funnet ]
           docker exec ny sh -c 'yt-dlp --version; python3 -m py_compile /srv/server/scripts/yt_arbeider.py && echo "YouTube-arbeideren er på plass"' || docker exec ny ls -l /srv/server/scripts
