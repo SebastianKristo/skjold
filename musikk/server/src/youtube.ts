@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { HttpError } from './types.js';
+import { ArbeiderBorte, type YtMaate, type YtOppslag } from './ytArbeider.js';
 
 // Spill sanger rett fra YouTube Music når du ikke har dem selv.
 // yt-dlp finner lydstrømmen (AAC/m4a, som iPhone spiller direkte); serveren sender den videre.
@@ -27,14 +28,17 @@ export const videoIdOf = (urlOrId: string): string | null => {
   return m ? m[1] : null;
 };
 
-export interface ResolvedAudio { url: string; ext: string; abr: number | null; expiresAt: number; /** Headerne YouTube krever (User-Agent m.m.); uten dem svarer googlevideo ofte 403. */ headers?: Record<string, string> }
+export interface ResolvedAudio { url: string; ext: string; abr: number | null; expiresAt: number; /** Headerne YouTube krever (User-Agent m.m.); uten dem svarer googlevideo ofte 403. */ headers?: Record<string, string>; /** Funnet med det raske oppslaget (uten konto, rundt 130 kbps). */ rask?: boolean }
 
 export class YouTubeAudio {
   private cache = new Map<string, ResolvedAudio>();
   private pending = new Map<string, Promise<ResolvedAudio>>();
   readonly cookiesFile: string;
 
-  constructor(dataDir: string, private run: Runner = defaultRunner) {
+  /** Vent så lenge på det raske oppslaget før det vanlige starter ved siden av. */
+  private static FORSPRANG_MS = 1500;
+
+  constructor(dataDir: string, private run: Runner = defaultRunner, private arbeider: YtOppslag | null = null) {
     this.cookiesFile = join(dataDir, 'youtube-cookies.txt');
   }
 
@@ -48,11 +52,13 @@ export class YouTubeAudio {
     const body = text.startsWith('# Netscape') ? text : `# Netscape HTTP Cookie File\n${text}`;
     writeFileSync(this.cookiesFile, body.endsWith('\n') ? body : `${body}\n`, { mode: 0o600 });
     this.cache.clear();
+    this.blocked.clear();
   }
 
   /** YouTube endrer seg ofte; yt-dlp oppdaterer seg selv (i Docker-bildet eies fila av node-brukeren). */
   async update(): Promise<void> {
     try { await this.run(['-U']); } catch { /* ikke kritisk */ }
+    this.arbeider?.omstart();
   }
 
   async version(): Promise<string | null> {
@@ -60,6 +66,10 @@ export class YouTubeAudio {
   }
 
   forget(videoId: string) { this.cache.delete(videoId); }
+
+  /** Gjør yt-dlp klar i minnet, så den første sangen også starter raskt. */
+  start() { this.arbeider?.start(); }
+  stopp() { this.arbeider?.stopp(); }
 
   /** Siste feil fra yt-dlp (vises i innstillingene, så du ser hvorfor YouTube ikke spiller). */
   lastError: { at: string; message: string } | null = null;
@@ -134,51 +144,146 @@ export class YouTubeAudio {
    */
   async prepare(videoId: string): Promise<'file' | 'stream'> {
     if (this.cached(videoId)) return 'file';
-    if (!this.blocked.has(videoId)) {
-      try {
-        const a = await this.resolve(videoId);
-        const res = await fetch(a.url, { headers: { ...a.headers, Range: 'bytes=0-1' }, signal: AbortSignal.timeout(8000) });
-        res.body?.cancel().catch(() => undefined);
-        if ((res.ok || res.status === 206) && a.ext !== 'webm') return 'stream';
-      } catch { /* prøv nedlasting */ }
-      this.block(videoId);
-    }
+    if (await this.spillbar(videoId)) return 'stream';
     await this.download(videoId);
     return 'file';
   }
 
+  /** Lydstrømmen, prøvd mot YouTube. Null når den ikke kan sendes videre: da må lyden lastes ned. */
+  async spillbar(videoId: string): Promise<ResolvedAudio | null> {
+    if (this.blocked.has(videoId)) return null;
+    for (let i = 0; i < 2; i++) {
+      try {
+        const a = await this.resolve(videoId);
+        const res = await fetch(a.url, { headers: { ...a.headers, Range: 'bytes=0-1' }, signal: AbortSignal.timeout(8000) });
+        res.body?.cancel().catch(() => undefined);
+        if ((res.ok || res.status === 206) && a.ext !== 'webm') return a;
+        if (this.avvis(videoId, a)) continue;
+      } catch { /* må lastes ned */ }
+      break;
+    }
+    this.block(videoId);
+    return null;
+  }
+
+  /** YouTube avviste strømmen. Kom den fra det raske oppslaget, er det verdt å prøve det vanlige (svarer true). */
+  avvis(videoId: string, a: ResolvedAudio): boolean {
+    if (this.cache.get(videoId) === a) this.cache.delete(videoId);
+    if (!a.rask) return false;
+    this.utenRask.add(videoId);
+    return true;
+  }
+
+  private utenRask = new Set<string>();
+  /** Svikter det raske oppslaget mange ganger på rad, får det hvile litt, så vi ikke maser på YouTube. */
+  private raskFeil = 0;
+  private raskHviler = 0;
+  private fulle = new Map<string, Promise<ResolvedAudio>>();
+
+  private gyldig(videoId: string): ResolvedAudio | null {
+    const hit = this.cache.get(videoId);
+    return hit && hit.expiresAt > Date.now() + 5 * 60_000 ? hit : null;
+  }
+
+  /** Den første som svarer, gjelder. Byttes strømmen midt i en sang, stemmer ikke spolingen lenger. */
+  private husk(videoId: string, r: ResolvedAudio): ResolvedAudio {
+    const hit = this.gyldig(videoId);
+    if (hit) return hit;
+    this.cache.set(videoId, r);
+    return r;
+  }
+
+  /**
+   * Finn strømmen på forhånd (neste i køen). Med Premium-konto brukes det vanlige oppslaget, som gir beste kvalitet:
+   * her har vi tid til å vente.
+   */
+  async varm(videoId: string): Promise<void> {
+    if (!/^[\w-]{11}$/.test(videoId) || this.cached(videoId) || this.blocked.has(videoId) || this.gyldig(videoId)) return;
+    await (this.hasCookies() ? this.full(videoId) : this.resolve(videoId));
+  }
+
+  /** Lydstrømmen til en sang. Det raske oppslaget prøves først; det vanlige tar over når det svikter eller er tregt. */
   async resolve(videoId: string): Promise<ResolvedAudio> {
     if (!/^[\w-]{11}$/.test(videoId)) throw new HttpError(400, 'Ugyldig YouTube-id');
-    const hit = this.cache.get(videoId);
-    if (hit && hit.expiresAt > Date.now() + 5 * 60_000) return hit;
+    const hit = this.gyldig(videoId);
+    if (hit) return hit;
+    if (!this.arbeider?.klar || this.utenRask.has(videoId) || Date.now() < this.raskHviler) return this.full(videoId);
     const inflight = this.pending.get(videoId);
     if (inflight) return inflight;
-    const p = (async () => {
-      const args = [
-        '--no-playlist', '--no-warnings', '--no-progress',
-        '-f', 'bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio',
-        '--js-runtimes', 'node',
-        '-O', '%(url)s', '-O', '%(ext)s', '-O', '%(abr)s', '-O', '%(http_headers)j',
-        ...(this.hasCookies() ? ['--cookies', this.cookiesFile] : []),
-        `https://music.youtube.com/watch?v=${videoId}`,
-      ];
-      let out: string;
-      try {
-        out = await this.run(args);
-      } catch (err) {
-        this.lastError = { at: new Date().toISOString(), message: (err as Error).message };
-        throw new HttpError(502, `YouTube Music: ${(err as Error).message}`);
-      }
-      const [url, ext, abr, hdr] = out.trim().split('\n');
-      let headers: Record<string, string> = {};
-      try { headers = Object.fromEntries(Object.entries(JSON.parse(hdr ?? '{}') as Record<string, string>).filter(([k]) => /^(user-agent|referer|origin)$/i.test(k))); } catch { /* ingen */ }
-      if (!url?.startsWith('http')) throw new HttpError(502, 'YouTube Music ga ingen lydstrøm');
-      const exp = Number(new URL(url).searchParams.get('expire')) * 1000;
-      const r: ResolvedAudio = { url, ext: ext || 'm4a', abr: Number(abr) || null, headers, expiresAt: exp > Date.now() ? exp : Date.now() + 4 * 3600_000 };
-      this.cache.set(videoId, r);
-      return r;
-    })().finally(() => this.pending.delete(videoId));
+    const p = new Promise<ResolvedAudio>((ok, nei) => {
+      let startet = false;
+      const vanlig = () => { if (!startet) { startet = true; this.full(videoId).then(ok, nei); } };
+      const vakt = setTimeout(vanlig, YouTubeAudio.FORSPRANG_MS);
+      this.fraArbeider(videoId, 'rask').then(
+        (r) => { clearTimeout(vakt); this.raskFeil = 0; ok(this.husk(videoId, r)); },
+        () => {
+          clearTimeout(vakt);
+          if (++this.raskFeil >= 5) { this.raskFeil = 0; this.raskHviler = Date.now() + 10 * 60_000; }
+          vanlig();
+        },
+      );
+    }).finally(() => this.pending.delete(videoId));
     this.pending.set(videoId, p);
     return p;
+  }
+
+  private async fraArbeider(videoId: string, maate: YtMaate): Promise<ResolvedAudio> {
+    const s = await this.arbeider!.slaaOpp(videoId, maate, maate === 'full' && this.hasCookies() ? this.cookiesFile : null);
+    // Uten Premium kan YouTube kreve noen sekunders ventetid. Spør vi før, blir strømmen avvist.
+    const vent = Math.min((s.klar ?? 0) * 1000 - Date.now(), 20_000);
+    if (vent > 0) await new Promise((r) => setTimeout(r, vent));
+    return this.somLyd(s.url, s.ext, s.abr, s.headers, maate === 'rask');
+  }
+
+  private somLyd(url: string | undefined, ext: string | null | undefined, abr: number | null, alle: Record<string, string>, rask = false): ResolvedAudio {
+    if (!url?.startsWith('http')) throw new HttpError(502, 'YouTube Music ga ingen lydstrøm');
+    const headers = Object.fromEntries(Object.entries(alle).filter(([k]) => /^(user-agent|referer|origin)$/i.test(k)));
+    const exp = Number(new URL(url).searchParams.get('expire')) * 1000;
+    return { url, ext: ext || 'm4a', abr: abr || null, headers, expiresAt: exp > Date.now() ? exp : Date.now() + 4 * 3600_000, ...(rask ? { rask } : {}) };
+  }
+
+  /** Kvaliteten (kbps) kontoen gir, uten å røre strømmen som alt er i bruk. */
+  async maalKonto(videoId: string): Promise<number | null> {
+    const foer = this.cache.get(videoId);
+    this.cache.delete(videoId);
+    try { return (await this.full(videoId)).abr; } finally { if (foer) this.cache.set(videoId, foer); }
+  }
+
+  /** Det vanlige oppslaget: med kontoen din når cookies er lagt inn. */
+  full(videoId: string): Promise<ResolvedAudio> {
+    const inflight = this.fulle.get(videoId);
+    if (inflight) return inflight;
+    const p = (async () => {
+      try {
+        if (this.arbeider?.klar) {
+          try {
+            return this.husk(videoId, await this.fraArbeider(videoId, 'full'));
+          } catch (err) {
+            if (!(err instanceof ArbeiderBorte)) throw err;
+          }
+        }
+        return this.husk(videoId, await this.medKommando(videoId));
+      } catch (err) {
+        this.lastError = { at: new Date().toISOString(), message: (err as Error).message };
+        throw err instanceof HttpError ? err : new HttpError(502, `YouTube Music: ${(err as Error).message}`);
+      }
+    })().finally(() => this.fulle.delete(videoId));
+    this.fulle.set(videoId, p);
+    return p;
+  }
+
+  private async medKommando(videoId: string): Promise<ResolvedAudio> {
+    const out = await this.run([
+      '--no-playlist', '--no-warnings', '--no-progress',
+      '-f', 'bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio',
+      '--js-runtimes', 'node',
+      '-O', '%(url)s', '-O', '%(ext)s', '-O', '%(abr)s', '-O', '%(http_headers)j',
+      ...(this.hasCookies() ? ['--cookies', this.cookiesFile] : []),
+      `https://music.youtube.com/watch?v=${videoId}`,
+    ]);
+    const [url, ext, abr, hdr] = out.trim().split('\n');
+    let headers: Record<string, string> = {};
+    try { headers = JSON.parse(hdr ?? '{}') as Record<string, string>; } catch { /* ingen */ }
+    return this.somLyd(url, ext, Number(abr), headers);
   }
 }

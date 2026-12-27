@@ -65,6 +65,8 @@ describe('tokens i loggen', () => {
   it('?t= og lignende fjernes fra adressen som logges', () => {
     expect(utenTokens('/api/stream/x?t=hemmelig.sig&maxBitRate=128')).toBe('/api/stream/x?t=…&maxBitRate=128');
     expect(utenTokens('/api/cover/a?size=300&t=abc')).toBe('/api/cover/a?size=300&t=…');
+    // Søkeordet (også fra søket på Hjem i Skjold OS) skal ikke i loggen.
+    expect(utenTokens('/api/search?q=hemmelig%20ord&remote=false&limit=6')).toBe('/api/search?q=…&remote=false&limit=6');
     expect(utenTokens('/api/x?k=1&code=2')).toBe('/api/x?k=…&code=…');
   });
 });
