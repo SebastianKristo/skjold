@@ -1,0 +1,8 @@
+{
+  "versjonskode": 3675922,
+  "notat": "Hugin 1.2, første utgave i Skjold Torget. Følg RSS-kilder, importer OPML, les uten nett, lagre i samlinger og få siste nytt på startskjermen.",
+  "sha256": {
+    "bygg": "1c33f29919f4d612fbb2b6c78c9b59cd3c7717b5a6637cd3983f5241c1e1da0a",
+    "forrige": "8a06455a40b3db4c6c321f575f69c8dd819d6b9eb30e41531ffe37c587aa9617"
+  }
+}
