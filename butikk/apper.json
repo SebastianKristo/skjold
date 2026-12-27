@@ -215,6 +215,19 @@
       "ikon": "huske.png"
     },
     {
+      "id": "hugin",
+      "navn": "Skjold Hugin",
+      "pakke": "no.skjold.hugin",
+      "beskrivelse": "RSS-leser for kildene du velger selv. Les offline, importer OPML, lagre i samlinger og få nyhetene på startskjermen. Kildene og sakene ligger på enheten. Du kan logge inn med Skjold, men trenger ikke konto. Krever Android 9 eller nyere.",
+      "utgivelse": "hugin-android-latest",
+      "fil": "SkjoldHugin.apk",
+      "ikon": "hugin.png",
+      "bilder": [
+        "hugin/bilder/telefon.png",
+        "hugin/bilder/nettbrett.png"
+      ]
+    },
+    {
       "id": "torden",
       "navn": "Skjold Torden",
       "pakke": "no.kristo.skjold.torden",
