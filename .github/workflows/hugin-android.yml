@@ -117,6 +117,7 @@ jobs:
           target: default
           ram-size: 4096M
           profile: pixel_4
+          enable-hw-keyboard: true # ellers dekker tastaturet knappene prøven trykker på
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: node hugin/test/enhet.mjs "$RUNNER_TEMP/signert/forrige.apk" "$RUNNER_TEMP/signert/SkjoldHugin.apk" "$RUNNER_TEMP/enhet"

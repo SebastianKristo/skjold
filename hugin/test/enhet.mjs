@@ -46,7 +46,7 @@ await til(() => styr('/spurt'));
 const opml = '<?xml version="1.0"?><opml version="2.0"><body><outline text="Prøve"><outline text="Avisa" type="rss" xmlUrl="https://' + VERT + ':9443/rss"/></outline></body></opml>';
 
 // ── Skjold OS: godkjenningen brukeren gjør i nettleseren ──
-const skjold = { ref: () => styr('/ref'), godkjenn: (ref, kode) => styr('/godkjenn', { ref, kode }), okter: () => styr('/okter'), bilder: () => styr('/bilder') };
+const skjold = { ref: () => styr('/ref'), godkjenn: (ref, kode) => styr('/godkjenn', { ref, kode }), okter: () => styr('/okter') };
 
 adb('root'); await vent(4000); adb('wait-for-device');
 for (const c of [m + '/ca.pem']) {
@@ -81,7 +81,9 @@ await trykk('Lukk');
 
 // ── OPML, RSS, fulltekst, bokmerke og lesing uten nett ──
 ok('hjemmesiden', await ser(/^(I dag|Oppdag kilder|Legg til kilder)$/, 60), tekster().slice(0, 30)); bilde('4-hjem');
-if (skjold.bilder) ok('profilbildet hentes med nøkkelen', await til(async () => (await skjold.bilder()) > 0));
+// Prøvebildet er grønt.
+const gront = () => { const b = execFileSync('adb', ['exec-out', 'screencap'], { maxBuffer: 5e7 }), w = b.readUInt32LE(0), h = b.readUInt32LE(4), o = b.length - w * h * 4; let n = 0; for (let i = o; i < o + w * (h >> 2) * 4; i += 4) if (Math.abs(b[i] - 20) < 14 && Math.abs(b[i + 1] - 130) < 14 && Math.abs(b[i + 2] - 90) < 14) n++; return n > 200; };
+ok('profilbildet vises', await til(gront, 60));
 writeFileSync(ut + '/prove.opml', opml); adb('push', ut + '/prove.opml', '/sdcard/Download/prove.opml');
 sh('am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/prove.opml');
 await trykk('Kilder'); await trykk(/^\s*Oppdag$/); await trykk('Importer OPML'); await trykk('Velg OPML-fil');

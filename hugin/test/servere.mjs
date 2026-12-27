@@ -7,7 +7,7 @@ import { createServer } from 'node:https';
 const [, , m, VERT] = process.argv, tls = { key: readFileSync(m + '/s.key'), cert: readFileSync(m + '/s.pem') }, hex = n => randomBytes(n).toString('hex');
 const setning = 'Dette er et helt avsnitt om en oppdiktet sak som bare finnes i prøven. ', trust = { pin: 'sha256:' + 'a'.repeat(64), short: 'AAAA AAAA', issuer: '/skjold-ca.crt' };
 const BILDE = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABQODxIPDRQSEBIXFRQYHjIhHhwcHj0sLiQySUBMS0dARkVQWnNiUFVtVkVGZIhlbXd7gYKBTmCNl4x9lnN+gXz/2wBDARUXFx4aHjshITt8U0ZTfHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHz/wAARCAAQABADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCEAS3/2Q==', 'base64');
-let spurt = [], par, nokkel = '', bilder = 0;
+let spurt = [], par, nokkel = '';
 const les = async q => { let b = ''; for await (const d of q) b += d; return b ? JSON.parse(b) : {}; };
 const svar = (s, st, d) => { s.writeHead(st, { 'content-type': 'application/json' }); s.end(JSON.stringify(d)); };
 
@@ -22,7 +22,7 @@ createServer(tls, async (q, s) => {
   const d = await les(q);
   if (q.url === '/api/trust') return svar(s, 200, trust);
   if (q.url === '/session/hugin') { const inne = nokkel && q.headers.authorization === 'Bearer ' + nokkel; if (inne && q.method === 'DELETE') nokkel = ''; return svar(s, inne ? 200 : 401, inne ? { app: 'hugin' } : {}); }
-  if (q.url === '/avatar/hugin') { if (!nokkel || q.headers.authorization !== 'Bearer ' + nokkel) return svar(s, 401, {}); bilder++; s.writeHead(200, { 'content-type': 'image/jpeg' }); return s.end(BILDE); }
+  if (q.url === '/avatar/hugin') { if (!nokkel || q.headers.authorization !== 'Bearer ' + nokkel) return svar(s, 401, {}); s.writeHead(200, { 'content-type': 'image/jpeg' }); return s.end(BILDE); }
   if (q.method === 'POST' && q.headers.origin) return svar(s, 403, {});
   if (q.url === '/api/pair-start') { par = { ref: hex(16), proof: hex(32), code: '012345' }; return svar(s, 200, { ...par, trust }); }
   if (q.url === '/api/pair-claim') {
@@ -38,7 +38,6 @@ http(async (q, s) => {
   if (q.url === '/spurt') return svar(s, 200, spurt);
   if (q.url === '/nullstill') { spurt = []; return svar(s, 200, {}); }
   if (q.url === '/ref') return svar(s, 200, par?.ref || '');
-  if (q.url === '/bilder') return svar(s, 200, bilder);
   if (q.url === '/okter') return svar(s, 200, nokkel ? 1 : 0);
   if (q.url === '/godkjenn') { const d = await les(q), ja = par && d.ref === par.ref && d.kode === par.code; if (ja) par.ok = true; return svar(s, 200, ja ? 200 : 403); }
   svar(s, 404, {});
