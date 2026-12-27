@@ -202,7 +202,7 @@ function Tilbake({ f, onPress }: { f: Farger; onPress: () => void }) {
 }
 
 /** `login` åpner serversteget i app/login.tsx. `lokal` styrer Skjold-enheter på samme nett uten konto. */
-export function FirstRun({ done, login, lokal, start = 'velkomst' }: { name: string; done: () => void; login?: () => void; lokal?: () => void; start?: 'velkomst' | 'adresse' }) {
+export function FirstRun({ done, login, lokal, start = 'velkomst', utlopt }: { name: string; done: () => void; login?: () => void; lokal?: () => void; start?: 'velkomst' | 'valg' | 'adresse'; utlopt?: boolean }) {
   const mork = useColorScheme() !== 'light';
   const f = farger(mork);
   const rolig = useReducedMotion();
@@ -210,7 +210,7 @@ export function FirstRun({ done, login, lokal, start = 'velkomst' }: { name: str
   const { width, height } = useWindowDimensions();
   const [steg, setSteg] = useState<Steg>(start);
   const [server, setServer] = useState('');
-  const [feil, setFeil] = useState('');
+  const [feil, setFeil] = useState(utlopt ? 'Tilkoblingen til Skjold OS er utløpt. Logg inn med Skjold for å koble til på nytt.' : '');
   const [opptatt, setOpptatt] = useState(false);
   const [kode, setKode] = useState<{ kode: string; base: string; aapnet: boolean } | null>(null);
   const pending = useRef<AbortController | null>(null);
@@ -364,7 +364,7 @@ export function FirstRun({ done, login, lokal, start = 'velkomst' }: { name: str
                 <Text maxFontSizeMultiplier={1.6} style={{ color: f.blekk, fontFamily: fonts.semibold, fontSize: 14, marginTop: 4 }}>Skjold-domene</Text>
                 <View style={{ minHeight: 56, borderRadius: 18, borderWidth: 1, borderColor: feil ? colors.danger : f.kant, backgroundColor: f.felt, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18 }}>
                   <Text accessible={false} maxFontSizeMultiplier={1.6} style={{ color: f.dempet, fontFamily: fonts.semibold, fontSize: 17 }}>https://</Text>
-                  <TextInput accessibilityLabel="Skjold-domene" placeholder="sky.eksempel.no" placeholderTextColor={f.dempet}
+                  <TextInput accessibilityLabel="Skjold-domene" placeholder="eksempel.no" placeholderTextColor={f.dempet}
                     value={server} onChangeText={(t) => { setServer(t); if (feil) setFeil(''); }} autoCapitalize="none" autoCorrect={false} keyboardType="url" maxLength={160}
                     keyboardAppearance={mork ? 'dark' : 'light'} returnKeyType="go" onSubmitEditing={() => void lagre()} editable={!opptatt} maxFontSizeMultiplier={1.6}
                     style={{ flex: 1, color: f.blekk, fontFamily: fonts.semibold, fontSize: 17, paddingVertical: 14 }} />

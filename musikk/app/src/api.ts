@@ -11,6 +11,7 @@ import { tomSideDisk } from './sideDisk';
 import { bakSkjoldOs, oktenUte } from './skjoldOs';
 import { finnRedirect, finnTjenesteUrl, tolkFinnSvar, type FinnSvar } from './finnTjeneste';
 import { radioNiva } from './radioValg';
+import { PLASSHOLDER as P } from './innlogging/plassholder';
 import { innloggingsAdresse, erGammelStandard, rangerAdresser, slag, velgAdresse } from './adressevalg';
 import { bildeNokkel, friskAdresse, utenToken } from './tokenUrl';
 import type { AutoRegel, LagringJobb, LagringStatus, OpptakKategori, OpptakPlan, OpptakStatus, PagaendeOpptak, RadioFavoritt, RadioKanal, SpillesNa } from './radioTypes';
@@ -26,9 +27,15 @@ import type { AlbumWithTracks, Artist, ArtistWithAlbums, HomeResponse, Playlist,
 /** Svar fra /api/outputs/lydadresser. Feltene etter `title` kommer bare med `dlna`. */
 export type LanLydadresse = { url: string; path: string | null; title: string; mime?: string; durationSec?: number; artist?: string; album?: string; cover?: string; coverPath?: string | null; live?: boolean };
 
+/** Formen på tilgangen fra paringen med Skjold OS. */
+const ENHET = new RegExp(`^${P.tilgang}_[a-f0-9]{64}$`);
 const KEY_URL = 'klang.serverUrl';
 const KEY_LOCAL = 'klang.localUrl';
 const KEY_EXTERNAL = 'klang.externalUrl';
+/** Skjold OS appen er koblet til. Beholdes når tilgangen er utløpt, så appen kan vise tilkoblingen på nytt. */
+const KEY_OS = 'klang.skjoldOs';
+/** Utstedersertifikatet til installasjonen (offentlig), låst til kjennemerket fra paringen. */
+const KEY_UTSTEDER = 'klang.utsteder';
 /** Svar fra /api/cluster (reserve-servere). */
 /** Koblingen til Skjold Cloud, slik serveren viser den (ingen hemmeligheter). */
 export interface CloudStatus {
@@ -147,6 +154,10 @@ class Api {
   /** Hjemme: lokal adresse (f.eks. http://192.168.1.104:4747). Ute: den eksterne. */
   localUrl = '';
   externalUrl = '';
+  /** Adressen til Skjold OS tilgangen kom fra. Tom for andre innlogginger. */
+  osUrl = '';
+  /** Tilgangen ble avvist av serveren, og brukeren må koble til på nytt. */
+  utlopt = false;
   token = '';
   godkjennOkt = 0;
   private godkjenning?: Godkjenning;
@@ -192,6 +203,16 @@ class Api {
     this.externalUrl = external ?? '';
     await this.ryddGammelStandard();
     this.token = token ?? '';
+    // Uten denne virker resten som før. Er nøkkelringen låst, leses den ved neste start.
+    this.osUrl = (await getItem(KEY_OS).catch(() => null)) ?? '';
+    if (!this.osUrl && ENHET.test(this.token)) {
+      // Koblet til før 0.3.74: Musikk svarte da på samme vert som Skjold OS, med fast port.
+      const vert = /^https:\/\/([^/:]+)/.exec(this.serverUrl)?.[1];
+      if (vert && this.serverUrl === P.tjenesteadresse(vert)) {
+        this.osUrl = P.os(vert);
+        await setItem(KEY_OS, this.osUrl).catch(() => undefined);
+      }
+    }
     try {
       this.user = JSON.parse(user ?? 'null');
     } catch {
@@ -247,18 +268,21 @@ class Api {
     if (Platform.OS !== 'ios' || !this.loggedIn) return;
     const store = await import('expo-secure-store');
     const keychainAccessible = aktiv ? store.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY : store.WHEN_UNLOCKED;
-    const verdier = [[KEY_URL, this.serverUrl], [KEY_LOCAL, this.localUrl], [KEY_EXTERNAL, this.externalUrl],
+    const verdier = [[KEY_URL, this.serverUrl], [KEY_LOCAL, this.localUrl], [KEY_EXTERNAL, this.externalUrl], [KEY_OS, this.osUrl],
       [KEY_TOKEN, this.token], [KEY_USER, this.user ? JSON.stringify(this.user) : '']];
     await Promise.all(verdier.filter(([, v]) => v).map(([k, v]) => store.setItemAsync(k, v, { keychainAccessible })));
   }
 
-  /** Svarer en Skjold Musikk-server på adressen? Rask sjekk (brukes til å velge lokal/ekstern og til søk). */
-  async probe(url: string, timeoutMs = 1200): Promise<{ url: string; version?: string } | null> {
+  /**
+   * Svarer en Skjold Musikk-server på adressen? Rask sjekk (brukes til å velge lokal/ekstern og til søk).
+   * `token` trengs bak Skjold OS, der inngangen avviser alle kall uten tilgang.
+   */
+  async probe(url: string, timeoutMs = 1200, token = ''): Promise<{ url: string; version?: string } | null> {
     const u = normalizeUrl(url);
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
-      const res = await fetch(`${u}/api/health`, { signal: ctrl.signal });
+      const res = await fetch(`${u}/api/health`, { signal: ctrl.signal, ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}) });
       const body = await res.json().catch(() => ({}));
       return res.ok && body.name === HEALTH_NAME ? { url: u, version: body.version } : null;
     } catch {
@@ -303,6 +327,11 @@ class Api {
     return slag(this.serverUrl);
   }
 
+  /** Tilgangen til bruk i sjekken av en adresse. Bare over HTTPS, og bare til de lagrede adressene (fra Skjold OS, eller endret i Innstillinger). */
+  private osNokkel(url: string): string {
+    return this.osUrl && ENHET.test(this.token) && url.startsWith('https://') && [this.localUrl, this.externalUrl].includes(url) ? this.token : '';
+  }
+
   /**
    * Bruk den beste adressen som svarer: lokal (hjemme), så Tailscale, så ekstern. Alle prøves samtidig med kort frist.
    * Svarer ingen, beholdes den appen bruker; den byttes aldri ut med en adresse som ikke svarer.
@@ -312,7 +341,7 @@ class Api {
     if (Platform.OS === 'web') return;
     const sett = () => [this.serverUrl, this.localUrl, this.externalUrl].join('|');
     const for_ = sett();
-    const next = await velgAdresse(this.adresser(), async (u) => Boolean(await this.probe(u, 2000)));
+    const next = await velgAdresse(this.adresser(), async (u) => Boolean(await this.probe(u, 2000, this.osNokkel(u))));
     // Serveren ble glemt eller endret mens vi prøvde: svaret gjelder ikke lenger.
     if (sett() !== for_) return;
     if (!next) logg('adresse', 'ingen av adressene svarer');
@@ -331,6 +360,7 @@ class Api {
     this.localUrl = '';
     this.externalUrl = '';
     this.hasSavedServer = false;
+    await this.settOs('');
     await Promise.all([KEY_URL, KEY_LOCAL, KEY_EXTERNAL].map((k) => setItem(k, null)));
     await this.logout();
   }
@@ -403,10 +433,21 @@ class Api {
   }
 
   /** Gir `{ twoFactor: true }` når passordet stemmer, men brukeren har tofaktor og koden mangler. */
-  async useSkjoldDevice(url: string, token: string, profile: unknown) {
-    if (!url.startsWith("https://") || !/^skm_[a-f0-9]{64}$/.test(token) || !profile || typeof profile !== "object") throw Error("Ugyldig enhetsøkt");
-    await this.setAddresses(url, "");
+  /** `os`: Skjold OS tilgangen kom fra, adressene den oppga for Musikk, og utstederen når den er hentet. */
+  async useSkjoldDevice(url: string, token: string, profile: unknown, os?: { url: string; lokal: string; ekstern: string; utsteder?: { pin: string; der: string } | null }) {
+    if (!url.startsWith("https://") || !ENHET.test(token) || !profile || typeof profile !== "object") throw Error("Ugyldig enhetsøkt");
+    await this.setAddresses(os ? os.lokal : url, os ? os.ekstern : "");
+    await this.settOs(os?.url ?? '', os?.utsteder);
     await this.adopt(url, {token, user: profile as User});
+  }
+
+  /** Skjold OS denne innloggingen hører til. Tom adresse glemmer den og utstederen. */
+  private async settOs(url: string, utsteder?: { pin: string; der: string } | null) {
+    this.osUrl = url;
+    if (Platform.OS === 'web') return;
+    await setItem(KEY_OS, url || null);
+    await setItem(KEY_UTSTEDER, url && utsteder ? JSON.stringify(utsteder) : null);
+    this.emit();
   }
 
   async login(serverUrl: string, username: string, password: string, code?: string): Promise<{ twoFactor: true } | void> {
@@ -423,6 +464,8 @@ class Api {
     if (body.twoFactor) return { twoFactor: true };
     this.godkjenning = undefined;
     if (Platform.OS !== 'web') await setItem(KEY_APPROVAL, null);
+    this.utlopt = false;
+    await this.settOs('');
     this.serverUrl = url;
     this.token = body.token;
     this.user = body.user ?? null;
@@ -438,6 +481,8 @@ class Api {
     this.godkjenning = Platform.OS !== 'web' && url.startsWith('https://') && body.godkjenning && body.user.skjold_session
       ? { url, nokkel: body.godkjenning, bruker: body.user.id } : undefined;
     if (Platform.OS !== 'web') await setItem(KEY_APPROVAL, this.godkjenning ? JSON.stringify(this.godkjenning) : null);
+    this.utlopt = false;
+    if (!ENHET.test(body.token)) await this.settOs('');
     this.serverUrl = url;
     this.token = body.token;
     this.user = body.user ?? null;
@@ -735,7 +780,7 @@ class Api {
           throw new ApiError(401, 'Innloggingen er utløpt. Logg inn på nytt.');
         }
       } else if (await this.sessionGone(token)) {
-        if (this.token === token && token) await this.logout();
+        if (this.token === token && token) { this.utlopt = true; await this.logout(); }
         throw new ApiError(401, 'Logget ut. Logg inn på nytt.');
       }
       // Tokenet virker: et kortvarig avslag. Henting (GET) prøves én gang til; annet sendes ikke dobbelt.
