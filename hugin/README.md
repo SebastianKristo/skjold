@@ -52,6 +52,9 @@ node hugin/android/lag-side.mjs /sti/til/skjold-os/mobil-start/hugin
 `Kobling.java` har alle regler for adresser og svar og er dekket av enhetstester. `MainActivity.java` viser siden og holder
 navigasjonen på serveren du valgte.
 
+Arbeidsflyten prøver også appen i en Android-emulator med `test/enhet.mjs`: ren installasjon, oppdatering, feil adresse,
+innlogging, RSS, låst navigasjon, tilbakeknapp og skjermstørrelser, mot etterlignede servere.
+
 ## Gå tilbake til en eldre utgave
 
 Torget har tidligere bygg under **Bygghistorikk**. Android krever at appen avinstalleres før et eldre bygg legges inn.

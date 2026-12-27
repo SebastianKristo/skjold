@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Følger lys og mørk i Android. Da får også nettsiden riktig svar når den spør. Fargene er flaten i nettappen. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Hugin" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/flate</item>
+        <item name="android:statusBarColor">@color/flate</item>
+        <item name="android:navigationBarColor">@color/flate</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
+    </style>
+</resources>
