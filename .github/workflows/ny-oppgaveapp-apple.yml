@@ -1,5 +1,5 @@
-# Midlertidig: leser grupper og profiler for Huske hos Apple. Endrer ingenting. 2026-12-26T13:31:56
-name: Ny oppgaveapp – Apple-oppsett
+# Midlertidig: venter til Apple har behandlet bygget, og viser om de interne testerne har fått det. Endrer ingenting.
+name: Ny oppgaveapp – Apple-status
 on:
   push:
     branches: [claude/ny-oppgaveapp-bygg]
@@ -9,7 +9,7 @@ permissions:
 jobs:
   les:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with: { ref: main, persist-credentials: false, sparse-checkout: scripts/testflight }
@@ -20,14 +20,17 @@ jobs:
           ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
         run: |
           node --input-type=module <<'JS'
-          import { lagAsc } from './scripts/testflight/asc.mjs'
-          const asc = lagAsc()
-          const les = (x) => { const t = Buffer.from(x, 'base64').toString('latin1'); const m = t.match(/application-groups<\/key>\s*(<array\s*\/>|<array>[\s\S]*?<\/array>)/); return m ? (m[1].match(/group\.[\w.-]+/g) ?? ['TOM']).join(',') : 'INGEN' }
-          const ider = (await asc('/v1/bundleIds?limit=200')).data
-          for (const b of ider.filter((x) => /skjold.huske/i.test(x.attributes.identifier))) {
-            const c = (await asc(`/v1/bundleIds/${b.id}/bundleIdCapabilities`)).data
-            console.log('ID', b.attributes.identifier, b.attributes.platform, c.map((x) => x.attributes.capabilityType).join(' '))
-            const p = (await asc(`/v1/bundleIds/${b.id}/profiles?limit=50`)).data ?? []
-            for (const x of p) console.log('  PROFIL', x.attributes.profileType, x.attributes.profileState, Buffer.from(x.attributes.profileContent ?? '', 'base64').toString('latin1').match(/CreationDate<\/key>\s*<date>([^<]+)/)?.[1], 'GRUPPER', les(x.attributes.profileContent ?? ''))
+          import { finnApp, finnBygg, lagAsc, sleep } from './scripts/testflight/asc.mjs'
+          const asc = lagAsc(), app = await finnApp(asc, 'no.kristo.skjold.huske')
+          for (let i = 0; i < 90; i++) {
+            const b = await finnBygg(asc, app.id, { bygg: '1798333367' })
+            const s = b?.attributes.processingState
+            if (s && s !== 'PROCESSING') {
+              const d = (await asc(`/v1/builds/${b.id}/buildBetaDetail`)).data.attributes
+              console.log('BYGG', s, 'intern', d.internalBuildState, 'ekstern', d.externalBuildState, 'kryptering', b.attributes.usesNonExemptEncryption)
+              if (d.internalBuildState !== 'PROCESSING') process.exit(0)
+            } else console.log('venter', s ?? 'ikke synlig')
+            await sleep(30000)
           }
+          process.exit(1)
           JS
