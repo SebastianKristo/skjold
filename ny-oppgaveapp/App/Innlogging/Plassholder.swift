@@ -4,7 +4,8 @@ import Foundation
 nonisolated enum Plassholder {
     static let app = "huske"
 
-    // Skjold OS, på domenet brukeren skrev.
+    // Skjold OS, på domenet brukeren skrev, eller på «sky.» foran det.
+    static let kjennemerke = "/api/trust"
     static let parStart = "/api/pair-start"
     static let parHent = "/api/pair-claim"
     static let godkjenn = "/mobil/Huske#pair-"

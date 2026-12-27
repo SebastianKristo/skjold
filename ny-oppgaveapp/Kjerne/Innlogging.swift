@@ -39,6 +39,20 @@ nonisolated enum Domene {
     /// Et vanlig domene uten port. Bare slike kan ha Skjold Cloud.
     static func erVanlig(_ d: String) -> Bool { kanDeles(d) && !erLokalt(d) }
 
+    /// Skjold OS ligger på domenet slik det er skrevet, eller på «sky.» foran det. nil når det siste ikke er aktuelt.
+    static func sky(_ d: String) -> String? {
+        let s = "sky." + d
+        return erVanlig(d) && !d.hasPrefix("sky.") && kanDeles(s) ? s : nil
+    }
+
+    /// Kjennetegnet på Skjold OS: svaret på `/api/trust` er `null`, eller serverens kjennemerke.
+    static func erKjennemerke(_ data: Data) -> Bool {
+        guard let j = try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed) else { return false }
+        if j is NSNull { return true }
+        guard let m = j as? [String: Any], let pin = m["pin"] as? String, m["short"] is String, m["issuer"] is String else { return false }
+        return pin.range(of: #"^sha256:[a-f0-9]{64}\z"#, options: .regularExpression) != nil
+    }
+
     /// Samme regel som i de andre Skjold-appene. Port og IP-adresse kan ikke deles.
     static func kanDeles(_ d: String) -> Bool {
         d.count <= 248 && d.range(of: #"^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z"#, options: .regularExpression) != nil

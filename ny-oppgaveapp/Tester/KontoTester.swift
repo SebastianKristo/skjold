@@ -117,10 +117,20 @@ private final class Paringstjener: @unchecked Sendable {
     private(set) var vert = ""
     private let las = NSLock()
 
-    init() {
-        vert = Falsktransport.vert { [weak self] r, d in
+    /// Hva `/api/trust` svarer.
+    var merke: (Int, String) = (200, #"{"pin":"sha256:\#(String(repeating: "e", count: 64))","short":"EEEE EEEE","issuer":"/skjold-ca.crt"}"#)
+
+    /// `sky` legger Skjold OS på «sky.» foran domenet.
+    init(sky domene: String? = nil) {
+        let svar: @Sendable (URLRequest, Data) throws -> (Int, Data) = { [weak self] r, d in
             guard let self else { throw URLError(.cannotConnectToHost) }
             return try self.svar(r, d)
+        }
+        if let domene {
+            vert = "sky." + domene
+            Falsktransport.vert(vert, svar)
+        } else {
+            vert = Falsktransport.vert(svar)
         }
     }
 
@@ -131,6 +141,7 @@ private final class Paringstjener: @unchecked Sendable {
         kall.append("\(metode) \(sti)")
         let inn = (try? JSONDecoder().decode([String: String].self, from: kropp)) ?? [:]
         switch sti {
+        case Plassholder.kjennemerke: return (merke.0, Data(merke.1.utf8))
         case Plassholder.parStart:
             guard inn["app"] == "huske" else { return (400, Data()) }
             return (startkode, Data(#"{"code":"482913","proof":"\#(String(repeating: "b", count: 64))","ref":"\#(String(repeating: "c", count: 32))"}"#.utf8))
@@ -223,6 +234,60 @@ struct KontoTester {
         #expect(k.feil == .ugyldigAdresse && tjener.kall.isEmpty)
         k.loggInn("finnes-ikke.eksempel.no")
         try await vent { k.feil == .ingenKontakt }
+    }
+
+    // MARK: «sky.» foran domenet
+
+    /// Hva domenet svarer slik brukeren skrev det. nil er uten kontakt.
+    @Test("Skjold OS på «sky.» finnes når domenet selv ikke er Skjold OS", arguments: [nil, 404, 200, 301, 403, 502])
+    func sky(_ kode: Int?) async throws {
+        let domene = Falsknavn.nytt(), s = Paringstjener(sky: domene)
+        if let kode { Falsktransport.vert(domene) { _, _ in (kode, Data("<html></html>".utf8)) } }
+        s.hent = [202]
+        let k = try konto()
+        k.loggInn(domene)
+        try await vent { k.tilstand == .venter(kode: "482913") }
+        k.aapneSkjold()
+        #expect(vindu.side?.host() == "sky." + domene && delt.domene == domene)
+        s.hent = [200]
+        try await vent { k.innlogget }
+        #expect(k.tilgang?.domene == domene && k.tilgang?.vert == s.vert && k.tilgang?.vei == .os && k.domene == domene)
+        #expect(k.kall?.os == "https://" + s.vert)
+        // Samme konto når brukeren senere skriver hele adressen selv.
+        let hele = Tilgang(domene: s.vert, tjeneste: "", token: "", brukerId: "b1", navn: "")
+        #expect(k.tilgang?.konto == hele.konto)
+        // Adressen overlever lagringen.
+        let t = try #require(k.tilgang)
+        #expect(try JSONDecoder().decode(Tilgang.self, from: JSONEncoder().encode(t)) == t)
+        #expect(await k.loggUt())
+        #expect(s.kall.last == "DELETE " + Plassholder.okt)
+    }
+
+    @Test("En annen tjeneste på «sky.» er ikke Skjold OS", arguments: [(404, "{}"), (200, "<html></html>"), (200, #"{"pin":"x","short":"","issuer":""}"#), (302, "")])
+    func ikkeSky(_ kode: Int, _ kropp: String) async throws {
+        let domene = Falsknavn.nytt(), s = Paringstjener(sky: domene)
+        s.merke = (kode, kropp)
+        let k = try konto()
+        k.loggInn(domene)
+        try await vent { k.feil != nil }
+        #expect(k.feil == .ingenKontakt && s.kall == ["GET " + Plassholder.kjennemerke] && delt.domene == nil)
+    }
+
+    @Test("Er Skjold OS på «sky.» nede, vises det, og Skjold Cloud prøves ikke", arguments: [(502, Innloggingsfeil.serverfeil), (429, .forMange)])
+    func skyNede(_ kode: Int, _ feil: Innloggingsfeil) async throws {
+        let c = Cloudtjener(), s = Paringstjener(sky: c.domene)
+        s.merke = (kode, "")
+        let k = try konto()
+        k.loggInn(c.domene)
+        try await vent { k.feil != nil }
+        #expect(k.feil == feil && vindu.sider.isEmpty && c.kall == ["domene POST " + Plassholder.parStart])
+    }
+
+    @Test("«sky.» prøves bare foran vanlige domener")
+    func skyregel() {
+        #expect(Domene.sky("eksempel.no") == "sky.eksempel.no")
+        for d in ["sky.eksempel.no", "192.168.1.20", "eksempel.no:8443", "skjold.local"] { #expect(Domene.sky(d) == nil) }
+        #expect(Domene.erKjennemerke(Data("null".utf8)) && !Domene.erKjennemerke(Data("{}".utf8)) && !Domene.erKjennemerke(Data()))
     }
 
     // MARK: Skjold Cloud

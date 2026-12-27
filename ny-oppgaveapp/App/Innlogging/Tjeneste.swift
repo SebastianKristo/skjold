@@ -163,13 +163,18 @@ nonisolated struct Tilgang: Codable, Equatable, Sendable {
     var brukerId: String
     var navn: String
     var vei = Vei.os
+    /// Der Skjold OS svarte. nil er domenet selv, som i innlogginger fra før «sky.» kom til.
+    var vert: String?
+
+    /// Adressen til Skjold OS.
+    var osVert: String { vert ?? domene }
 
     /// Kjenner igjen kontoen uten å røpe hvem den tilhører.
     var konto: String {
-        SHA256.hash(data: Data(((vei == .cloud ? "cloud\n" : "") + domene + "\n" + brukerId).utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
+        SHA256.hash(data: Data(((vei == .cloud ? "cloud\n" + domene : osVert) + "\n" + brukerId).utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
     }
 
-    func kall(_ nett: Nett) -> Huskekall { Huskekall(tjeneste: tjeneste, os: vei == .os ? Plassholder.os(domene) : nil, token: token, nett: nett) }
+    func kall(_ nett: Nett) -> Huskekall { Huskekall(tjeneste: tjeneste, os: vei == .os ? Plassholder.os(osVert) : nil, token: token, nett: nett) }
 }
 
 nonisolated extension Tilgang {
@@ -178,7 +183,8 @@ nonisolated extension Tilgang {
         let c = try d.container(keyedBy: CodingKeys.self)
         self.init(domene: try c.decode(String.self, forKey: .domene), tjeneste: try c.decode(String.self, forKey: .tjeneste),
                   token: try c.decode(String.self, forKey: .token), brukerId: try c.decode(String.self, forKey: .brukerId),
-                  navn: try c.decode(String.self, forKey: .navn), vei: try c.decodeIfPresent(Vei.self, forKey: .vei) ?? .os)
+                  navn: try c.decode(String.self, forKey: .navn), vei: try c.decodeIfPresent(Vei.self, forKey: .vei) ?? .os,
+                  vert: try c.decodeIfPresent(String.self, forKey: .vert))
     }
 }
 
@@ -278,6 +284,8 @@ nonisolated struct Innloggingstjeneste: Sendable {
     struct Start: Equatable, Sendable {
         var kode: String
         var side: URL
+        /// Der Skjold OS svarte: domenet, eller «sky.» foran det.
+        fileprivate(set) var vert: String
         fileprivate(set) var ref: String
         fileprivate(set) var bevis: String
         fileprivate(set) var tid: Date
@@ -287,9 +295,9 @@ nonisolated struct Innloggingstjeneste: Sendable {
     /// Tiden mellom hver gang appen spør om innloggingen er godkjent.
     var pause = Duration.seconds(1.8)
 
-    private func post(_ adresse: String, _ felt: [String: String]) async throws -> (Data, Int) {
+    private func post(_ adresse: String, _ felt: [String: String], frist: TimeInterval = 15) async throws -> (Data, Int) {
         guard let u = URL(string: adresse) else { throw Innloggingsfeil.ugyldigAdresse }
-        var r = URLRequest(url: u, timeoutInterval: 15)
+        var r = URLRequest(url: u, timeoutInterval: frist)
         r.httpMethod = "POST"
         r.httpBody = try JSONEncoder().encode(felt)
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -304,10 +312,49 @@ nonisolated struct Innloggingstjeneste: Sendable {
         s.flatMap { $0.range(of: regel, options: .regularExpression) == nil ? nil : $0 }
     }
 
-    /// Starter paringen. Gir nil når domenet svarer, men ikke har Skjold OS. Da brukes Skjold Cloud.
+    private enum Funn { case ja, nei, feil(Innloggingsfeil) }
+
+    /// Er dette Skjold OS? En adresse uten kontakt er ikke en feil her, for mange domener har ikke «sky.».
+    private func erSkjoldOS(_ vert: String) async throws -> Funn {
+        guard let u = URL(string: Plassholder.os(vert) + Plassholder.kjennemerke) else { return .nei }
+        guard let (data, status) = try? await nett.send(URLRequest(url: u, timeoutInterval: 8)) else {
+            if Task.isCancelled { throw Innloggingsfeil.avbrutt }
+            return .nei
+        }
+        return switch status {
+        case 200: Domene.erKjennemerke(data) ? .ja : .nei
+        case 429: .feil(.forMange)
+        case 500...: .feil(.serverfeil)
+        default: .nei
+        }
+    }
+
+    /// Starter paringen på domenet slik det er skrevet, og ellers på «sky.» foran det.
+    /// Gir nil når domenet svarer, men ingen av dem er Skjold OS. Da brukes Skjold Cloud.
     func start(_ domene: String) async throws -> Start? {
+        guard let sky = Domene.sky(domene) else { return try await par(domene, frist: 15) }
+        let skrevet: Result<Start?, Innloggingsfeil>
+        do {
+            if let s = try await par(domene, frist: 8) { return s }
+            skrevet = .success(nil)
+        } catch let f as Innloggingsfeil {
+            if f == .avbrutt { throw f }
+            skrevet = .failure(f)
+        }
+        switch try await erSkjoldOS(sky) {
+        case .ja:
+            guard let s = try await par(sky, frist: 15) else { throw Innloggingsfeil.ugyldigSvar }
+            return s
+        case .feil(let f): if case .success = skrevet { throw f }
+        case .nei: break
+        }
+        return try skrevet.get()
+    }
+
+    /// Gir nil når adressen svarer, men ikke er Skjold OS.
+    private func par(_ vert: String, frist: TimeInterval) async throws -> Start? {
         struct Svar: Decodable { var code: String?; var proof: String?; var ref: String? }
-        let (data, status) = try await post(Plassholder.os(domene) + Plassholder.parStart, ["app": Plassholder.app])
+        let (data, status) = try await post(Plassholder.os(vert) + Plassholder.parStart, ["app": Plassholder.app], frist: frist)
         let s = try? JSONDecoder().decode(Svar.self, from: data)
         switch Paring.start(status, gyldig: s?.ref != nil && s?.proof != nil && s?.code != nil) {
         case .feil(let f): throw f
@@ -316,8 +363,8 @@ nonisolated struct Innloggingstjeneste: Sendable {
         }
         guard let s, let kode = Self.passer(s.code, "^[0-9]{6}\\z"), let bevis = Self.passer(s.proof, "^[a-f0-9]{64}\\z"),
               let ref = Self.passer(s.ref, "^[a-f0-9]{32}\\z"),
-              let side = URL(string: Plassholder.os(domene) + Plassholder.godkjenn + ref) else { throw Innloggingsfeil.ugyldigSvar }
-        return Start(kode: kode, side: side, ref: ref, bevis: bevis, tid: .now)
+              let side = URL(string: Plassholder.os(vert) + Plassholder.godkjenn + ref) else { throw Innloggingsfeil.ugyldigSvar }
+        return Start(kode: kode, side: side, vert: vert, ref: ref, bevis: bevis, tid: .now)
     }
 
     /// Venter til brukeren har godkjent, og finner tjenesten og brukeren.
@@ -330,7 +377,7 @@ nonisolated struct Innloggingstjeneste: Sendable {
             let brukt = Date.now.timeIntervalSince(s.tid)
             guard brukt < Paring.varighet else { throw Innloggingsfeil.utloept }
             let data: Data, status: Int
-            do { (data, status) = try await post(Plassholder.os(domene) + Plassholder.parHent, ["ref": s.ref, "proof": s.bevis]) }
+            do { (data, status) = try await post(Plassholder.os(s.vert) + Plassholder.parHent, ["ref": s.ref, "proof": s.bevis]) }
             catch Innloggingsfeil.ingenKontakt {
                 // Nettet kan falle ut et øyeblikk mens nettleservinduet er åpent.
                 brudd += 1
@@ -342,9 +389,9 @@ nonisolated struct Innloggingstjeneste: Sendable {
             if status == 202 { continue }
             guard let svar = try? JSONDecoder().decode(Svar.self, from: data), svar.app == Plassholder.app,
                   let token = Self.passer(svar.token, "^skm_[a-f0-9]{64}\\z") else { throw Innloggingsfeil.ugyldigSvar }
-            var t = Tilgang(domene: domene, tjeneste: "", token: token, brukerId: "", navn: "")
+            var t = Tilgang(domene: domene, tjeneste: "", token: token, brukerId: "", navn: "", vert: s.vert == domene ? nil : s.vert)
             do {
-                t.tjeneste = try Self.tjeneste(domene, oppgitt: svar.addresses != nil, lokal: svar.addresses?.local, ekstern: svar.addresses?.external)
+                t.tjeneste = try Self.tjeneste(s.vert, oppgitt: svar.addresses != nil, lokal: svar.addresses?.local, ekstern: svar.addresses?.external)
                 return try await hvem(t)
             } catch { await trekkTilbake(t); throw error }
         }
@@ -382,7 +429,7 @@ nonisolated struct Innloggingstjeneste: Sendable {
     /// Trekker tilgangen tilbake der den kom fra. Sann når serveren bekrefter det.
     @discardableResult
     func trekkTilbake(_ t: Tilgang) async -> Bool {
-        guard let u = URL(string: t.vei == .os ? Plassholder.os(t.domene) + Plassholder.okt : t.tjeneste + Plassholder.loggUt) else { return false }
+        guard let u = URL(string: t.vei == .os ? Plassholder.os(t.osVert) + Plassholder.okt : t.tjeneste + Plassholder.loggUt) else { return false }
         var r = URLRequest(url: u, timeoutInterval: 10)
         r.httpMethod = t.vei == .os ? "DELETE" : "POST"
         r.setValue("Bearer " + t.token, forHTTPHeaderField: "Authorization")
