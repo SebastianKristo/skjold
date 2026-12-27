@@ -5,8 +5,9 @@
 # Låst til én versjon med sjekksum (digest for begge arkitekturene). Vi tar bare den ferdige binæren (musl, som Alpine)
 # fra det offisielle imaget; den kjører inne i Skjold Musikk-containeren (docker-entrypoint.sh).
 # Ny versjon: bytt taggen og digesten (docker buildx imagetools inspect deluan/navidrome:<versjon>). Aldri eldre enn
-# den som har kjørt på dataene før: Navidrome oppgraderer databasen og kan ikke gå tilbake.
-FROM deluan/navidrome:0.65.0@sha256:9e53a54af883627d7c4ca54a7a11c804e4b89844544eb715656fa93badce0ce4 AS navidrome
+# den som har kjørt på dataene før: Navidrome oppgraderer databasen og kan ikke gå tilbake. docker-entrypoint.sh tar
+# derfor en kopi av databasen før en ny versjon starter (se docs/navidrome.md).
+FROM deluan/navidrome:0.66.0@sha256:3df0fca81d2b81d3ccff31ab654dff091f87925aaf88ff1724fc4a6baed2e04f AS navidrome
 
 # ---- 1. Bygg serveren ----
 # Node krasjer under QEMU på ARM64. Bygg JS og statiske filer én gang på
@@ -49,7 +50,7 @@ COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 # ffmpeg + shazamio: «Hvilken sang er dette?» fra Android og web (iPhone bruker Apples ShazamKit).
 RUN apk add --no-cache ffmpeg python3 py3-pip \
  && pip install --no-cache-dir --break-system-packages shazamio
-COPY server/scripts/recognize.py /srv/server/scripts/recognize.py
+COPY server/scripts/recognize.py server/scripts/yt_arbeider.py /srv/server/scripts/
 ENV KLANG_RECOGNIZE="python3 /srv/server/scripts/recognize.py"
 RUN apk add --no-cache su-exec tini python3 ca-certificates \
  && wget -qO /usr/local/bin/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp \

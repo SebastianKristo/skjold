@@ -21,6 +21,8 @@ export interface BooksContext {
   requireAdmin: (req: FastifyRequest) => void;
   /** Byttes ut i tester (Audiobookshelf). */
   fetch?: typeof fetch;
+  /** Serveren er en del av Skjold OS: der velges mappene i oppsettet, ikke med miljøvariabler. */
+  skjoldOs?: boolean;
 }
 
 const EBOOK_MIME = { epub: 'application/epub+zip', pdf: 'application/pdf', cbz: 'application/vnd.comicbook+zip' } as const;
@@ -134,6 +136,7 @@ export function registerBooks(app: FastifyInstance, ctx: BooksContext) {
     const progress = books.progress(u.id);
     return {
       configured: { audio: Boolean(books.audioDir), ebook: Boolean(books.ebookDir), audiobookshelf: Boolean(books.absClient()) },
+      skjoldOs: Boolean(ctx.skjoldOs),
       scanning: books.isScanning,
       scannedAt: books.scannedAt,
       error: u.role === 'admin' ? books.absError : null,
@@ -151,7 +154,7 @@ export function registerBooks(app: FastifyInstance, ctx: BooksContext) {
   app.get('/api/books/settings', async (req) => {
     requireAdmin(req);
     const abs = books.absSettings();
-    return { audioDir: books.audioDir ?? null, ebookDir: books.ebookDir ?? null, absUrl: abs.url || null, absToken: Boolean(abs.token) };
+    return { audioDir: books.audioDir ?? null, ebookDir: books.ebookDir ?? null, absUrl: abs.url || null, absToken: Boolean(abs.token), skjoldOs: Boolean(ctx.skjoldOs) };
   });
 
   app.put('/api/books/settings', async (req) => {

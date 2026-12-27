@@ -24,6 +24,10 @@ foran linjene under `volumes` i `docker-compose.yml`.
 Serveren leter etter nye bøker 20 sekunder etter oppstart og så hver 6. time. Admin kan også trykke på
 **Let etter nye bøker** under Bøker eller under Innstillinger → Bøker. Filer som ikke er endret, leses ikke på nytt.
 
+I Skjold OS settes ingen variabler. Der skal mappene velges i oppsettet av Musikk og kobles til `/boker/lyd` og
+`/boker/ebok`. Serveren sier fra til appen at den kjører der (`skjoldOs` i `/api/books`), så teksten viser til
+oppsettet. Legg bøkene utenfor musikkmappa, ellers viser Navidrome lydbøkene som musikk.
+
 **Lydbøker.** Slik bør mappa se ut:
 
 ```

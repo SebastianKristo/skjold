@@ -6,7 +6,8 @@ import { statusside, vilHaHtml } from './statusside.js';
 import { spawn } from 'node:child_process';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { GenreIndex } from './genres.js';
-import { defaultRunner, videoIdOf, YouTubeAudio, type Runner } from './youtube.js';
+import { defaultRunner, videoIdOf, YouTubeAudio, type ResolvedAudio, type Runner } from './youtube.js';
+import { YtArbeider, type YtOppslag } from './ytArbeider.js';
 import { PodcastVideo } from './podvideo.js';
 import { isNrk, nrkAudio, searchNrk } from './nrk.js';
 import { Shares, sharePage, type ShareItem } from './share.js';
@@ -154,6 +155,8 @@ export interface AppDeps {
   artistRelated?: typeof artistRelated;
   /** Byttes ut i tester: kjører yt-dlp. */
   ytdlp?: Runner;
+  /** Byttes ut i tester: yt-dlp som ligger klar i minnet. */
+  ytOppslag?: YtOppslag;
   /** Hent sangtekster til nye sanger automatisk hver natt (av i tester). */
   lyricsSchedule?: boolean;
   /** Reserve-servere: denne serveren er leder i en klynge. */
@@ -2445,8 +2448,10 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   });
 
   // ---------- spill fra YouTube Music (det du ikke har selv) ----------
-  const ytAudio = new YouTubeAudio(config.dataDir, deps.ytdlp);
+  const ytAudio = new YouTubeAudio(config.dataDir, deps.ytdlp, deps.ytOppslag ?? (deps.ytdlp ? null : new YtArbeider()));
+  app.addHook('onClose', async () => ytAudio.stopp());
   if (deps.lyricsSchedule) {
+    if (ytEnabled()) setTimeout(() => ytAudio.start(), 3_000).unref();
     setTimeout(() => ytAudio.update(), 30_000).unref();
     setInterval(() => ytAudio.update(), 24 * 3600_000).unref();
   }
@@ -2455,12 +2460,20 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     // 1) Lastet ned før: spill fila. 2) Send strømmen videre. 3) Avvist? Last ned med yt-dlp og spill fila.
     const local = ytAudio.cached(id);
     if (local) return sendFile(req, reply, local);
-    if (!ytAudio.isBlocked(id)) {
+    const start = Date.now();
+    for (let i = 0; i < 2 && !ytAudio.isBlocked(id); i++) {
+      let a: ResolvedAudio | null = null;
       try {
-        const a = await ytAudio.resolve(id);
-        return await pipeUpstream(req, reply, { url: a.url, headers: a.headers }, 0, undefined);
+        a = await ytAudio.resolve(id);
+        const oppslag = Date.now() - start;
+        const svar = await pipeUpstream(req, reply, { url: a.url, headers: a.headers }, 0, undefined);
+        req.log.info({ oppslagMs: oppslag, startMs: Date.now() - start, rask: Boolean(a.rask) }, 'YouTube-sang startet');
+        return svar;
       } catch (err) {
-        if (reply.sent) throw err;
+        // Hoppet du videre før sangen kom i gang, er det ikke strømmen som er feil.
+        if (reply.sent || req.raw.socket?.destroyed) throw err;
+        // Avvist fra det raske oppslaget: prøv det vanlige før vi laster ned hele sangen.
+        if (a && ytAudio.avvis(id, a)) continue;
         req.log.warn({ err }, 'YouTube-strømmen ble avvist, laster ned med yt-dlp');
         ytAudio.block(id);
       }
@@ -2475,12 +2488,9 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const id = m[1]!;
     let input = ytAudio.cached(id);
     let headers: Record<string, string> | undefined;
-    if (!input && !ytAudio.isBlocked(id)) {
-      try {
-        const a = await ytAudio.resolve(id);
-        input = a.url;
-        headers = a.headers;
-      } catch { ytAudio.block(id); }
+    if (!input) {
+      const a = await ytAudio.spillbar(id);
+      if (a) { input = a.url; headers = a.headers; }
     }
     input ??= await ytAudio.download(id);
     // Som WAV med kjent lengde, så Lyrion kan spole (lyrionSpoling.ts). Ukjent lengde: mp3 som før.
@@ -2498,7 +2508,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   app.post('/api/yt/warm', async (req) => {
     const ids = ((req.body as { ids?: unknown })?.ids ?? []) as unknown[];
     const want = ids.filter((x): x is string => typeof x === 'string' && /^[\w-]{11}$/.test(x)).slice(0, 6);
-    for (const id of want) if (!ytAudio.cached(id) && !ytAudio.isBlocked(id)) void ytAudio.resolve(id).catch(() => undefined);
+    for (const id of want) void ytAudio.varm(id).catch(() => undefined);
     return { ok: true, n: want.length };
   });
   /** Appen spør her før den spiller et YouTube-treff: svarer når sangen faktisk kan spilles. */
@@ -2690,12 +2700,15 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     requireAdmin(req);
     const id = 'dQw4w9WgXcQ';
     try {
-      const a = await ytAudio.resolve(id);
-      const res = await fetch(a.url, { headers: { ...a.headers, Range: 'bytes=0-1' }, signal: AbortSignal.timeout(8000) });
-      res.body?.cancel().catch(() => undefined);
-      if (res.ok || res.status === 206) return { ok: true, via: 'stream', abr: a.abr };
+      ytAudio.forget(id);
+      const start = Date.now();
+      const a = await ytAudio.spillbar(id);
+      const ms = Date.now() - start;
+      // Kvaliteten måles med kontoen (cookies), så testen viser om Premium virker.
+      const konto = ytAudio.hasCookies() ? await ytAudio.maalKonto(id) : null;
+      if (a) return { ok: true, via: 'stream', abr: konto ?? a.abr, ms };
       await ytAudio.download(id);
-      return { ok: true, via: 'download', abr: a.abr };
+      return { ok: true, via: 'download', abr: konto };
     } catch (err) {
       return { ok: false, error: (err as Error).message };
     }
@@ -4124,7 +4137,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     log: (m) => app.log.warn(m),
   });
   const bookRoutes = registerBooks(app, {
-    books, me, requireAdmin, fetch: deps.booksFetch,
+    books, me, requireAdmin, fetch: deps.booksFetch, skjoldOs: process.env.STUDIO_PRIVATE === '1',
   });
   if (deps.lyricsSchedule && (books.audioDir || books.ebookDir || books.absClient())) {
     // Skann kort etter oppstart, og så hver 6. time (nye bøker dukker opp av seg selv).
