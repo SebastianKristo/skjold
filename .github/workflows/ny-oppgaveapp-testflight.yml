@@ -48,7 +48,7 @@ jobs:
     needs: apple
     if: needs.apple.outputs.klar == 'true'
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 75
     defaults:
       run:
         working-directory: ny-oppgaveapp
@@ -57,8 +57,18 @@ jobs:
         with: { persist-credentials: false }
       - name: Test samme kildekode før arkivering
         run: |
-          set -eo pipefail
-          xcodebuild test -project Snart.xcodeproj -scheme Snart -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -parallel-testing-enabled NO 2>&1 | tail -80
+          # Samme oppskrift som byggejobben: simulatoren startes ferdig, uten engelsk autoretting.
+          t="iPhone 17 Pro"
+          xcrun simctl boot "$t" || true
+          xcrun simctl bootstatus "$t"
+          for d in com.apple.keyboard.preferences com.apple.Preferences; do
+            for v in KeyboardAutocorrection KeyboardPrediction KeyboardShowPredictionBar; do xcrun simctl spawn "$t" defaults write $d $v -bool NO; done
+            xcrun simctl spawn "$t" defaults write $d DidShowContinuousPathIntroduction -bool YES
+          done
+          kode=0
+          xcodebuild test -project Snart.xcodeproj -scheme Snart -destination "platform=iOS Simulator,name=$t" -derivedDataPath bygg -parallel-testing-enabled NO > test.txt 2>&1 || kode=$?
+          grep -E "error:|✘|Test run with|^Test Case.*failed|Executed|Restarting|\*\* TEST" test.txt | grep -v CoreData | head -c 30000 || true
+          exit $kode
       - name: Arkiver
         env:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
