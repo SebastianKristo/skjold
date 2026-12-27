@@ -71,7 +71,7 @@ Se også [selvhosting og kontosøknader](SELVHOSTING.md) og [Logg inn med Skjold
 - **Test** Bruk to selvhostede installasjoner og to kontoer. Bare godkjente servere skal vises. Bytt domene og fjern tilgangen. Kontroller at ingen gamle tilgangsnøkler sendes til ny adresse.
 - **Lenker** [Servervalg](../finans-app/FinanceLogin.tsx), [innlogging](logg-inn-med-skjold.md), [mobilutgave](https://github.com/SebastianKristo/skjold/pull/931)
 - **Svar fra Cloud** Egne servere med stabil ID og HTTPS-adresse vises i kontoøkten på web. Mobil bruker fortsatt manuell adresse. [Oppsett og API](FINANSPOST.md)
-- **Testresultat per app** Finans 2026-12-23 på d3a9e35f. Kontooppslaget på web ga eierens server-ID og HTTPS-adresse. Familiemedlemmet og en annen familie fikk ikke opp eierens Lab. iOS og Android bruker fortsatt manuell adresse. Mobiltest av servervalg, domenebytte og tilbakekalt tilgang gjenstår.
+- **Testresultat per app** Finans 2026-12-23 på d3a9e35f. Kontooppslaget på web ga eierens server-ID og HTTPS-adresse. Familiemedlemmet og en annen familie fikk ikke opp eierens Lab. 2026-12-27 på b1ba2175 besto 41 klienttester og én ekstra isolert test med to simulerte installasjoner og to fiktive kontoer. Ved ny paring etter domenebytte gikk bare den nye nøkkelen til den nye Finans-adressen fra Skjold OS. Dette dekker ikke valg mellom flere godkjente Lab-servere med stabil ID. Tilbakekalling og domenebytte med aktiv økt gjenstår på mobil.
 
 ### musikk-20261222-standardbibliotek – Familiens bibliotek ved første innlogging
 
