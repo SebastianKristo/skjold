@@ -12,7 +12,7 @@ const kjor = (f, ...a) => execFileSync(f, a, { encoding: 'utf8', maxBuffer: 5e7,
 const adb = (...a) => kjor('adb', ...a), sh = c => adb('shell', c), vent = ms => new Promise(r => setTimeout(r, ms));
 const bilde = n => writeFileSync(`${ut}/${n}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 5e7 }));
 let feil = 0;
-const ok = (n, v, i = '') => { console.log((v ? 'OK    ' : 'FEIL  ') + n, v ? '' : JSON.stringify(i)?.slice(0, 300) ?? ''); if (!v) feil++; };
+const ok = (n, v, i = '') => { console.log((v ? 'OK    ' : 'FEIL  ') + n, v ? '' : JSON.stringify(i)?.slice(0, 900) ?? ''); if (!v) feil++; };
 const til = async (f, s = 30) => {
   for (const slutt = Date.now() + s * 1000; Date.now() < slutt; await vent(500)) { try { const v = await f(); if (v) return v; } catch { /* prøv igjen */ } }
   return null;
@@ -191,8 +191,16 @@ if (signert) {
   const S = 'no.skjold.hugin';
   try { adb('uninstall', S); } catch { /* ikke installert */ }
   ok('signert bygg: ren installasjon', /Success/.test(adb('install', signert)));
-  apne(S); await vent(8000);
-  ok('signert bygg: starter og kjører', !!sh(`pidof ${S}`).trim() && fremme(S)); bilde('8-signert');
+  const starter = [];
+  for (let i = 0; i < 5; i++) {
+    sh('am force-stop ' + S); await vent(1500);
+    const start = apne(S).trim().split('\n').slice(1).join(' '), klar = !!await til(() => fremme(S), 30);
+    await vent(4000); // Den skal også bli stående.
+    const pid = sh(`pidof ${S} || true`).trim();
+    starter.push([klar && fremme(S) && !!pid, start, pid, sh('dumpsys window | grep mCurrentFocus').trim()]);
+  }
+  ok('signert bygg: starter og blir stående, fem ganger', starter.every(x => x[0]), starter.filter(x => !x[0]));
+  bilde('9-signert');
   ok('signert bygg: ingen krasj', !/FATAL EXCEPTION[\s\S]{0,300}no\.skjold\.hugin,/.test(adb('logcat', '-b', 'crash', '-d')));
   adb('uninstall', S);
 }
