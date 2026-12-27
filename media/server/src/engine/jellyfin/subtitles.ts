@@ -66,12 +66,16 @@ async function loadCues(r: Resolved, original = false): Promise<Cue[]> {
   let p = inflight.get(r.id);
   if (!p) {
     p = (async () => {
-      const res = await jfFetch('GET', `/Videos/${r.itemId}/${r.ms.Id}/Subtitles/${r.stream.Index}/0/Stream.srt`, { timeoutMs: 10 * 60_000 });
-      if (!res.ok) throw new HttpError(502, `Kunne ikke hente undertekst fra Jellyfin (${res.status})`);
-      const cues = parseCues(decodeSubtitle(Buffer.from(await res.arrayBuffer())));
-      if (!cues.length) throw new HttpError(502, 'Underteksten har ingen lesbare linjer.');
-    fs.writeFileSync(cache + '.part', toSrt(cues), 'utf8');
-    fs.renameSync(cache + '.part', cache);
+      const read = async () => {
+        const res = await jfFetch('GET', `/Videos/${r.itemId}/${r.ms.Id}/Subtitles/${r.stream.Index}/0/Stream.srt`, { timeoutMs: 10 * 60_000 });
+        if (!res.ok) throw new HttpError(502, `Kunne ikke hente undertekst fra Jellyfin (${res.status})`);
+        const cues = parseCues(decodeSubtitle(Buffer.from(await res.arrayBuffer())));
+        if (!cues.length) throw new HttpError(502, 'Underteksten har ingen lesbare linjer.');
+        return cues;
+      };
+      const cues = await read().catch(() => read());
+      fs.writeFileSync(cache + '.part', toSrt(cues), 'utf8');
+      fs.renameSync(cache + '.part', cache);
       return cues;
     })().finally(() => inflight.delete(r.id));
     inflight.set(r.id, p);

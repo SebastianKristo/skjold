@@ -106,7 +106,7 @@ function schedule(d: DownloadRow, src: MediaSourceRow) {
       if (venc?.toneMap === 'gpu') proc.on('exit', (code, signal) => { if (code && signal !== 'SIGKILL') markGpuToneMapFailed(); });
       let err = '';
       let broken = false;
-        proc.stderr.on('data', x => { err = (err + x.toString()).slice(-4000); broken ||= readError(err); });
+      proc.stderr.on('data', x => { err = (err + x.toString()).slice(-4000); broken ||= readError(err); });
       let lastWrite = 0;
       proc.stdout.on('data', (buf: Buffer) => {
         const m = buf.toString().match(/out_time_us=(\d+)/g);
@@ -122,9 +122,10 @@ function schedule(d: DownloadRow, src: MediaSourceRow) {
         }
       });
       proc.once('error', reject);
-        proc.on('close', code => code === 0 && !broken ? resolve() : reject(new Error('Kunne ikke lese eller konvertere hele videoen.')));
+      proc.on('close', code => code === 0 && !broken ? resolve() : reject(new Error('Kunne ikke lese eller konvertere hele videoen.')));
     });
     const prepare = async () => {
+      if (!get("SELECT id FROM downloads WHERE file_key = ? AND status = 'processing'", key)) throw new Error('Avbrutt');
       await convert();
       await verifyVideo(tmp, src.duration);
     };

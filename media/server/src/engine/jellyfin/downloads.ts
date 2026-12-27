@@ -165,7 +165,7 @@ function schedule(d: Row, ms: Dto) {
         });
         proc.once('error', reject);
         proc.on('close', code => code === 0 && !broken ? resolve() : reject(new Error('Kunne ikke lese eller konvertere hele videoen.')));
-      });
+      }).then(() => verifyVideo(tmp, duration ?? 0));
     const stillWanted = () => !!get<{ c: number }>("SELECT COUNT(*) AS c FROM jf_downloads WHERE file_key = ? AND status = 'processing'", key)!.c;
     await (async () => {
       if (!p.videoCopy) {
@@ -181,13 +181,13 @@ function schedule(d: Row, ms: Dto) {
         await runFfmpeg(localArgs(), transcodeFfmpeg());
       } catch (e) {
         // Tonemapping på grafikkortet feilet: prøv én gang til på prosessoren.
-        if (localToneMap !== 'gpu' || !stillWanted()) throw e;
-        markGpuToneMapFailed();
+        if (!stillWanted() || (localToneMap !== 'gpu' && !p.videoCopy)) throw e;
+        if (localToneMap === 'gpu') markGpuToneMapFailed();
         fs.rmSync(tmp, { force: true });
         await runFfmpeg(localArgs(), transcodeFfmpeg());
       }
-    })().then(async () => {
-      await verifyVideo(tmp, duration ?? 0);
+    })().then(() => {
+      if (!stillWanted()) throw new Error('Avbrutt');
       fs.renameSync(tmp, target);
     }).catch((e) => {
       fs.rmSync(tmp, { force: true });
