@@ -13,13 +13,14 @@ export const filer: Filer = {
   skriv(navn, tekst) {
     const ny = fil(navn + '.ny')
     if (ny.exists) ny.delete()
-    ny.write(tekst)
+    ny.writeSync(tekst)
     const f = fil(navn), g = fil(forrige(navn))
     if (f.exists) {
       if (g.exists) g.delete()
-      new File(f.uri).move(g)
+      new File(f.uri).moveSync(g)
     }
-    ny.move(f)
+    // write() og move() er ferdige først senere. Lagringen må være ferdig før neste linje, ellers kan oppgaver gå tapt.
+    ny.moveSync(f)
   },
   slett(navn) {
     for (const n of [navn, forrige(navn), navn + '.ny']) { const f = fil(n); if (f.exists) f.delete() }
