@@ -72,7 +72,7 @@ export function Profile({
         )}
       </Svg>
       {initials && (
-        <Text allowFontScaling={false} style={{ fontFamily: 'Sora_600SemiBold', fontSize: size * 0.31, color: '#FAF8F3' }}>
+        <Text allowFontScaling={false} style={{ fontFamily: 'HankenGrotesk-SemiBold', fontSize: size * 0.31, color: '#FAF8F3' }}>
           {initials}
         </Text>
       )}

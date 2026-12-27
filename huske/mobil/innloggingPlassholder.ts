@@ -7,7 +7,7 @@
 export const TJENESTE = 'huske'
 export const APPNAVN = 'Huske'
 
-/** PLASSHOLDER: porten til Huske-inngangen på Skjold OS, til serveren kan oppgi adressen. */
+/** Porten til Huske på eldre Skjold OS, som ikke oppgir adressen selv. */
 export const PORT = 18383
 
 /** PLASSHOLDER: Skjold Cloud ligger på «hjem.» foran domenet, slik appen har gjort til nå. */
@@ -23,12 +23,40 @@ export function skjoldOS(domene: string) {
   return 'https://' + domene
 }
 
-/** PLASSHOLDER: Huske-inngangen ligger på samme vert som Skjold OS, med fast port. */
-export function tjenesteAdresse(os: string) {
-  return os.replace(/:\d+$/, '') + ':' + PORT
+/**
+ * Skjold OS ligger på domenet slik det er skrevet, eller på «sky.» foran det (servertråden, SKJOLD-DOMENE-23).
+ * null når «sky.» ikke er aktuelt.
+ */
+export function skySkjoldOS(domene: string) {
+  return domene.startsWith('sky.') || lokalAdresse(domene) ? null : 'https://sky.' + domene
 }
 
-/** Skjold OS-adressen en lagret tjenesteadresse hører til. Brukes når tilgangen trekkes tilbake. */
+/** Er Skjold OS nådd på hjemmenettet? Da er den lokale adressen til tjenesten best. */
+export function lokalAdresse(adresse: string) {
+  const vert = adresse.replace(/^https?:\/\//i, '').replace(/[:/].*$/, '').toLowerCase()
+  return /^(?:10\.|127\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(vert) || vert === 'localhost' || /\.(?:local|lan|home|internal|home\.arpa)$/.test(vert)
+}
+
+/**
+ * Adressen til Huske kommer i svaret fra paringen: local på hjemmenettet, external utenfra. Appen gjetter ikke
+ * når Skjold OS har svart. Bare eldre servere mangler feltet. Der ligger Huske på samme vert, med fast port.
+ * Gir «ingen-tjeneste» når Skjold OS ikke har noen adresse, og «ugyldig-svar» når adressen ikke er ren HTTPS.
+ */
+export function tjenesteAdresse(os: string, adresser?: unknown): { adresse: string } | { feil: 'ingen-tjeneste' | 'ugyldig-svar' } {
+  if (adresser == null) return { adresse: os.replace(/:\d+$/, '') + ':' + PORT }
+  if (typeof adresser !== 'object') return { feil: 'ugyldig-svar' }
+  const { local, external } = adresser as { local?: unknown; external?: unknown }
+  const valgt = (lokalAdresse(os) ? local || external : external || local) || ''
+  if (valgt === '') return { feil: 'ingen-tjeneste' }
+  if (typeof valgt !== 'string' || !/^https:\/\/[a-z0-9.-]+(?::\d{1,5})?\/?$/i.test(valgt)) return { feil: 'ugyldig-svar' }
+  try {
+    return { adresse: new URL(valgt).origin }
+  } catch {
+    return { feil: 'ugyldig-svar' }
+  }
+}
+
+/** Skjold OS-adressen en lagret tjenesteadresse hører til. Bare for tilganger som ble lagret før Huske husket Skjold OS-adressen. */
 export function osFraTjeneste(tjeneste: string) {
   return tjeneste.replace(/:\d+$/, '')
 }
@@ -46,6 +74,8 @@ export const RUTER = {
   okt: '/session/' + TJENESTE,
   utEgen: '/finans/api/auth/logout',
   /** Paring med Skjold OS. */
+  /** Serverens kjennemerke. Slik kjennes Skjold OS igjen. */
+  kjennemerke: '/api/trust',
   parStart: '/api/pair-start',
   parHent: '/api/pair-claim',
   godkjenn: '/mobil/' + APPNAVN,
@@ -58,7 +88,13 @@ export const RUTER = {
 export const METODE = { F2: 'passkey', F3: 'qr', F4: 'passord', F7: 'reset' } as const
 
 /**
- * PLASSHOLDER: profilbilde godtas fra egen server og fra denne ene verten hos Skjold Cloud.
- * Servertråden må gi en regel som følger brukerens domene.
+ * PLASSHOLDER: profilbilde. Godtas fra Huske-serveren brukeren er logget inn på, og fra Skjold Cloud på domenet brukeren skrev.
+ * Bilder på egen server gis som sti, så tilgangen aldri følger med til en annen adresse.
  */
-export const BILDE = /^https:\/\/hjem\.skjold-lab\.com\/oauth\/bilde\/[a-zA-Z0-9_%~-]+(?:\?v=[a-f0-9]{1,64})?$/
+export function bildeAdresse(verdi: unknown, tjeneste?: string, domene?: string | null) {
+  if (typeof verdi !== 'string') return
+  const egen = tjeneste && verdi.startsWith(tjeneste + '/') ? verdi.slice(tjeneste.length) : verdi
+  if (/^\/api\/me\/avatar\?v=[a-f0-9]{1,32}$/.test(egen)) return egen
+  const sky = domene ? skjoldCloud(domene) : ''
+  if (sky && verdi.startsWith(sky + '/') && /^\/oauth\/bilde\/[a-zA-Z0-9_%~-]+(?:\?v=[a-f0-9]{1,64})?$/.test(verdi.slice(sky.length))) return verdi
+}

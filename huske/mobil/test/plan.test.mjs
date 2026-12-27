@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { alarms, initial, valid, monthGrid, shift, monday, postpone, when } from '../plan.ts'
+import { alarms, valid, monthGrid, shift, monday, postpone, when } from '../plan.ts'
+import { initial } from './gammelt.mjs'
 const start = '2026-12-31'
 const demo = initial(start)
 const t = { ...demo.tasks[1], alert: true }

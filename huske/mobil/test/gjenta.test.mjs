@@ -22,8 +22,7 @@ test('uten gjentakelse eller dato finnes ingen neste', () => {
 
 test('innstillingene tåler ukjent innhold', () => {
   assert.deepEqual(tolkValg(null), standardValg)
-  assert.deepEqual(tolkValg({ utseende: 'rosa', sortering: 5, fullforte: false, haptikk: 'ja', liste: 7 }),
-    { utseende: 'system', liste: '', fullforte: false, sortering: 'tid', haptikk: true })
-  assert.deepEqual(tolkValg({ utseende: 'mork', sortering: 'liste', liste: 'abc', haptikk: false, fullforte: true }),
-    { utseende: 'mork', liste: 'abc', fullforte: true, sortering: 'liste', haptikk: false })
+  assert.deepEqual(tolkValg({ utseende: 'rosa', haptikk: 'ja', liste: 7, varsel: -5, heldag: '25:00', visning: [] }), standardValg)
+  const v = { utseende: 'mork', liste: 'abc', haptikk: false, varsler: false, varsel: null, heldag: '07:30', varselTekst: false, ferdig: true, visning: { a: { kolonner: true } } }
+  assert.deepEqual(tolkValg(JSON.parse(JSON.stringify(v))), v)
 })

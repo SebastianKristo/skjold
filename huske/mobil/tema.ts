@@ -1,38 +1,38 @@
-// Skjold Huske · farger for designretning C, i blått som appikonet og uten grønnskjær. «Kveld» er mørkt tema og «Dag» er lyst. Appen følger systemet.
+// Skjold Huske 6 · farger. Lyst og mørkt, og appen følger systemet hvis brukeren ikke har valgt.
 export type Tema = {
   lys: boolean
-  /** Flaten bak alt. */
+  /** Flaten bak alt, kort og skrivefelt. */
   bg: string
-  /** Kort og paneler. */
-  panel: string
-  /** Vanlig tekst og dempet tekst. */
+  kort: string
+  felt: string
+  /** Vanlig og dempet tekst, og skillelinjer. */
   ink: string
   dim: string
-  /** Signalfargen som fyll, og blekket som står oppå den og oppå listefargene. */
-  acc: string
-  onAcc: string
-  /** Signalfargen når den er tekst eller ikon rett på flaten. */
-  tone: string
-  /** Skrivefelt, valgbrikker, skillelinjer og svake flater. */
-  felt: string
-  brikke: string
   linje: string
-  svak: string
-  /** Dempet tall i kalenderen og markøren i fanelinjen på Android. */
-  blek: string
-  merke: string
-  /** Bakteppet bak ark som ligger over innholdet. */
-  slor: string
-}
-
-export const kveld: Tema = {
-  lys: false, bg: '#101116', panel: '#1B1D26', ink: '#F3F4F8', dim: '#A9AEC0', acc: '#9DB4FF', onAcc: '#12131A',
-  tone: '#9DB4FF', felt: '#262936', brikke: '#272B3A', linje: '#2F3342', svak: '#FFFFFF14', blek: '#7E8396',
-  merke: '#2A3358', slor: '#000000A6',
+  /** Gul hovedhandling og blekket oppå. */
+  acc: string
+  paaAcc: string
+  /** Blått som tekst og ikon, og som fylt hake med hvitt oppå. */
+  tone: string
+  hak: string
+  merket: string
+  /** Mørk pille med lys tekst (omvendt i mørkt tema). */
+  sterk: string
+  paaSterk: string
+  fare: string
+  fareFlate: string
+  /** Det blå hodet. */
+  hode: string
+  hodeDim: string
+  nav: string
+  toast: string
 }
 export const dag: Tema = {
-  lys: true, bg: '#F3F4F8', panel: '#FFFFFF', ink: '#12131A', dim: '#565A6B', acc: '#9DB4FF', onAcc: '#12131A',
-  tone: '#2F55D4', felt: '#FFFFFF', brikke: '#FFFFFF', linje: '#DCDEE8', svak: '#12131A12', blek: '#8A8EA0',
-  merke: '#DFE6FF', slor: '#12131A80',
+  lys: true, bg: '#F0F1F3', kort: '#FFFFFF', felt: '#DFE2E7', ink: '#101114', dim: '#5A5E66', linje: '#1011141F', acc: '#FFD84A', paaAcc: '#101114',
+  tone: '#1D3DF2', hak: '#1D3DF2', merket: '#E3E8FF', sterk: '#101114', paaSterk: '#FFFFFF', fare: '#B3261E', fareFlate: '#B3261E', hode: '#1D3DF2', hodeDim: '#DDE3FF', nav: '#FFFFFFF2', toast: '#101114',
+}
+export const kveld: Tema = {
+  lys: false, bg: '#0B0B0D', kort: '#1A1B1F', felt: '#2A2C32', ink: '#F5F5F7', dim: '#A3A6AE', linje: '#FFFFFF1F', acc: '#FFD84A', paaAcc: '#101114',
+  tone: '#9DB0FF', hak: '#4A66FF', merket: '#252C4D', sterk: '#F5F5F7', paaSterk: '#101114', fare: '#FF9A92', fareFlate: '#B3261E', hode: '#1B34D6', hodeDim: '#DDE3FF', nav: '#222329F2', toast: '#33343A',
 }
 export const temaFor = (skjema: string | null | undefined): Tema => (skjema === 'light' ? dag : kveld)

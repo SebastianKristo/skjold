@@ -11,6 +11,8 @@ export const MELDING: Record<Exclude<Utfall, 'avbrutt'>, string> = {
   'for-mange-forsok': 'For mange forsøk. Vent litt før du prøver igjen.',
   'ugyldig-adresse': 'Skriv et domene som eksempel.no, uten sti.',
   'ugyldig-svar': 'Serveren svarte med noe Huske ikke forstår. Kontroller at domenet tilhører Skjold.',
+  'ingen-tjeneste': 'Skjold OS oppgir ingen adresse til Huske. Sjekk at Huske er i gang på serveren.',
+  serverfeil: 'Serveren har en feil akkurat nå. Prøv igjen om litt.',
   'lagring-feilet': 'Kunne ikke lagre på enheten. Lås opp enheten og prøv igjen.',
   ukjent: 'Innloggingen ble ikke fullført. Prøv igjen.',
 }

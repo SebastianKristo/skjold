@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { initial } from '../plan.ts'
+import { initial } from './gammelt.mjs'
 import { switchPlan, exchangeHuske } from '../huskeSync.ts'
 import { scope } from '../reconcile.ts'
 

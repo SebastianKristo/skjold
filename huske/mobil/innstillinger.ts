@@ -13,7 +13,7 @@ export function lesValg(): Valg {
 }
 export function lagreValg(v: Valg) {
   try {
-    fil().write(JSON.stringify(v))
+    fil().writeSync(JSON.stringify(v))
     return true
   } catch {
     return false

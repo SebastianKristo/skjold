@@ -4,8 +4,10 @@ import * as Secure from 'expo-secure-store'
 import * as Crypto from 'expo-crypto'
 import { Platform } from 'react-native'
 import { openAuthSessionAsync } from 'expo-web-browser'
-import { request, server, type Connection } from './calendar'
+import { request, server, type Connection, type Vei } from './calendar'
 import { RUTER } from './innloggingPlassholder'
+import { utfall, veiFor } from './innloggingKontrakt'
+import { MELDING } from './innloggingTekster'
 const ios = Platform.OS === 'ios'
 const browserOptions = ios ? { preferEphemeralSession: true } : {}
 const key = (service: Service) => (service === 'huske' ? 'huske.konto' : 'huske.kalender')
@@ -18,16 +20,16 @@ export async function restore(service: Service): Promise<Connection | null> {
     token: c.token,
     account: c.account,
     ...(c.huskeOwner && { huskeOwner: c.huskeOwner }),
+    ...(c.os && { os: server(c.os) }),
+    vei: veiFor(c),
   }
 }
 export async function disconnect(c: Connection, service: Service) {
-  await Secure.deleteItemAsync(key(service))
-  try {
-    await request(c, RUTER.utEgen, {})
-    return true
-  } catch {
-    return false
-  }
+  // Serveren får beskjed også når enheten ikke får slettet, og omvendt.
+  const [lokalt, server] = await Promise.allSettled([Secure.deleteItemAsync(key(service)), request(c, RUTER.utEgen, {})])
+  if (lokalt.status === 'rejected') throw Error('Kunne ikke lagre utloggingen')
+  // 401 betyr at tilgangen alt er borte.
+  return server.status === 'fulfilled' || (server.reason instanceof Error && server.reason.message === '401')
 }
 async function findServer(service: Service, metode: string) {
   const state = Crypto.randomUUID()
@@ -39,7 +41,8 @@ export async function connect(
   service: Service,
   input?: string,
   huskeOwner?: string,
-  metode = ios ? 'passkey' : 'valg'
+  metode = ios ? 'passkey' : 'valg',
+  vei: Vei = input === undefined ? 'cloud' : 'egen'
 ): Promise<Connection> {
   let origin: string
   if (input === undefined) origin = await findServer(service, metode)
@@ -51,7 +54,8 @@ export async function connect(
     }
   }
   if (service === 'huske') {
-    const info = await request({ origin, token: '' }, RUTER.oppdag).catch(() => {
+    const info = await request({ origin, token: '' }, RUTER.oppdag).catch((e) => {
+      if (e instanceof Error && e.message === '429') throw e
       throw new DiscoveryError(
         'Fikk ikke kontakt med Huske-serveren. Sjekk adressen og nettforbindelsen.'
       )
@@ -96,7 +100,7 @@ export async function connect(
     returned.searchParams.get('state') !== state
   )
     throw Error('Avbrutt')
-  if (returned.searchParams.get('error') === 'access_denied') throw Error('Avbrutt')
+  if (returned.searchParams.get('error') === 'access_denied') throw Error('Avvist')
   if (returned.searchParams.has('error') || returned.searchParams.getAll('code').length !== 1 || !code)
     throw new DiscoveryError(
       'Serveren kunne ikke godkjenne innloggingen. Kontroller tilgangen i Skjold Cloud.'
@@ -107,7 +111,12 @@ export async function connect(
     code,
     code_verifier,
     device: 'Huske',
-  }).catch(() => {
+  }).catch((e) => {
+    const kode = e instanceof Error ? e.message : ''
+    if (['400', '401', '410'].includes(kode)) throw new DiscoveryError(MELDING.utlopt)
+    if (kode === '429') throw e
+    // Et kall som bruker for lang tid, blir stoppet. Det er ikke brukeren som avbryter.
+    if (['ingen-kontakt', 'avbrutt'].includes(utfall(e))) throw new DiscoveryError(MELDING['ingen-kontakt'])
     throw new DiscoveryError('Serveren kunne ikke fullføre innloggingen. Prøv å logge inn på nytt.')
   })
   if (service === 'huske' && !response?.user?.id)
@@ -118,6 +127,7 @@ export async function connect(
     origin,
     token: response.token,
     account: response.user?.id == null ? undefined : String(response.user.id),
+    vei,
   }
   await Secure.setItemAsync(key(service), JSON.stringify(c), {
     keychainAccessible: Secure.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
@@ -134,11 +144,11 @@ export function onDeviceLogin(listener: (connection: Connection) => void) {
 }
 
 export const api = {
-  async useSkjoldDevice(origin: string, token: string, profile: unknown) {
+  async useSkjoldDevice(origin: string, token: string, profile: unknown, os?: string) {
     const user = profile && typeof profile === 'object' && 'user' in profile ? profile.user : profile
     if (!user || typeof user !== 'object' || !('id' in user) || user.id == null ||
         !/^skm_[0-9a-f]{64}$/.test(token)) throw Error('Ugyldig enhetsøkt')
-    const connection = { origin: server(origin), token, account: String(user.id) }
+    const connection = { origin: server(origin), token, account: String(user.id), ...(os && { os: server(os) }), vei: 'os' as const }
     await Secure.setItemAsync(key('huske'), JSON.stringify(connection), {
       keychainAccessible: Secure.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
     })
