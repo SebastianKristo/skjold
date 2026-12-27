@@ -2457,8 +2457,10 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   }
   app.get('/api/yt/stream/:videoId', async (req, reply) => spillYt(req, reply, (req.params as { videoId: string }).videoId));
   async function spillYt(req: FastifyRequest, reply: FastifyReply, id: string) {
-    // 1) Lastet ned før: spill fila. 2) Send strømmen videre. 3) Avvist? Last ned med yt-dlp og spill fila.
-    const local = ytAudio.cached(id);
+    // 1) Lastet ned før: spill fila. 2) Hent hele sangen i biter og spill den. 3) Tar det for lang tid: send strømmen
+    // videre. 4) Avvist? Last ned med yt-dlp og spill fila.
+    // Spiller en sang alt fra strømmen, må den fortsette der.
+    const local = ytAudio.strommer(id) ? null : ytAudio.cached(id);
     if (local) return sendFile(req, reply, local);
     const start = Date.now();
     for (let i = 0; i < 2 && !ytAudio.isBlocked(id); i++) {
@@ -2466,8 +2468,13 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       try {
         a = await ytAudio.resolve(id);
         const oppslag = Date.now() - start;
+        const fil = await ytAudio.filEllerStrom(id, a);
+        if (fil) {
+          req.log.info({ oppslagMs: oppslag, startMs: Date.now() - start, rask: Boolean(a.rask), via: 'fil' }, 'YouTube-sang startet');
+          return sendFile(req, reply, fil);
+        }
         const svar = await pipeUpstream(req, reply, { url: a.url, headers: a.headers }, 0, undefined);
-        req.log.info({ oppslagMs: oppslag, startMs: Date.now() - start, rask: Boolean(a.rask) }, 'YouTube-sang startet');
+        req.log.info({ oppslagMs: oppslag, startMs: Date.now() - start, rask: Boolean(a.rask), via: 'strom' }, 'YouTube-sang startet');
         return svar;
       } catch (err) {
         // Hoppet du videre før sangen kom i gang, er det ikke strømmen som er feil.
