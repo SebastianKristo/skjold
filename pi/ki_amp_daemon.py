@@ -428,7 +428,7 @@ state = {"power": True, "input": "airplay", "volume": 30, "mute": False, "bt_pai
          "last_wireless": "airplay",   # sist brukte trådløse kilde (airplay/bt) – «BT»-knappen på hovedkortet
          "speakers": True,      # høyttalerne (reléet til forsterkeren) – kan slås av for seg, lyden går fortsatt til hodetelefoner/USB
          "hp_automute": os.environ.get("KI_AMP_HP_AUTOMUTE", "1") == "1",   # demp høyttalerne når hodetelefoner plugges i
-         "warm": False,         # Pi-en er for varm (CPU ≥ 80 °C): volumet holdes på maks 60 til den er under 70 °C
+         "warm": False,         # Pi-en er for varm (CPU ≥ 85 °C): volumet holdes på maks 75 til den er under 78 °C
          "overtemp": False,     # NTC på kjøleribben over ~75 °C (MCP GPA7) – TPA3116 dempes til den er under ~50 °C
          "levels": {"airplay": 100, "bt": 100, "usb": 100, "radio": 100, "aux": 100, "aux2": 100, "spotify": 100, "plex": 100, "roon": 100},   # nivå per kilde (miks)
          "ui_event": None,      # Node: {"name":"settings","t":…} når ◀◀ holdes 3 s (skjermprosessen viser innstillinger)
@@ -2420,7 +2420,9 @@ def volume_cap():
 
 
 # --- Varmevern uten egen sensor (S1 rev F, Node, Touch, Core på Pi): CPU-temperaturen i kassen ---
-WARM_ON_C, WARM_OFF_C, WARM_VOLUME = 80.0, 70.0, 60
+# 85/78 °C og maks 75 (27.12.2026): med 80/70 og maks 60 ble S1 stående på 60 nesten hele tiden. En Pi 4 i kassen
+# ligger rundt 78 °C, så vernet slapp aldri. Pi-en struper selv først ved 80–85 °C.
+WARM_ON_C, WARM_OFF_C, WARM_VOLUME = 85.0, 78.0, 75
 # Ikke på PC/Proxmox (pi/install_x86.sh setter KI_AMP_PLATFORM=x86): der er thermal_zone0 vertens CPU, som tåler langt
 # over 80 °C, og forsterkeren står ikke i samme kasse. Volumet ble da holdt nede bare fordi serveren hadde mye å gjøre.
 WARM_GUARD = os.environ.get("KI_AMP_WARM_GUARD", "0" if os.environ.get("KI_AMP_PLATFORM", "").strip() == "x86" else "1") == "1"
@@ -2435,7 +2437,7 @@ def cpu_temp(path="/sys/class/thermal/thermal_zone0/temp"):
 
 
 def warm_decision(temp, warm):
-    """For varmt? Slår inn ved 80 °C og slipper først under 70 °C, så det ikke vipper frem og tilbake."""
+    """For varmt? Slår inn ved 85 °C og slipper først under 78 °C, så det ikke vipper frem og tilbake."""
     if temp is None:
         return bool(warm)
     return True if temp >= WARM_ON_C else False if temp <= WARM_OFF_C else bool(warm)

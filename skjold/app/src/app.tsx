@@ -317,6 +317,7 @@ function Desktop() {
         <div class="row between"><span style={{ fontSize: '17px', fontWeight: 600 }}>Ditt system</span><button class="rc-x" onClick={toggleRcol} aria-label="Skjul romkolonnen"><Icon d="M6 6l12 12M18 6L6 18" size={16} sw={1.8} /></button></div>
         <RoomsPhone wide />
         {s?.overtemp && <div class="banner bad"><span>Forsterkeren er for varm</span></div>}
+        {s?.warm && !s?.overtemp && <div class="banner warn"><span>Enheten er varm. Volumet holdes på maks 75 til den har kjølt seg ned.</span></div>}
       </aside>}
       <div class="strip">
         <button class="np" onClick={() => go('play')}><div class="cover" style={{ background: artFor(vs).bg }} /><div class="col" style={{ minWidth: 0, gap: '2px' }}><span class="mono ellip" style={{ fontSize: '10px', color: '#8b8b86', letterSpacing: '.12em' }}>{(lyMaal.value?.name || deviceName.value).toUpperCase()}</span><span class="ellip" style={{ fontSize: '15px', fontWeight: 600 }}>{t.title}</span><span class="ellip muted" style={{ fontSize: '12.5px' }}>{air || subLine(t)}</span></div></button>

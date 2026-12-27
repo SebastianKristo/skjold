@@ -17,7 +17,7 @@ export interface Status {
   listen?: string;
   loudness: boolean; loudness_level: number; voice: boolean; voice_profile: string; voice_profiles: Record<string, string>;
   presets: Preset[]; preset: number; auto_input: boolean; mix: boolean; usb_pc: number; usb_names: string[];
-  headphones: boolean; hp_automute: boolean; speakers?: boolean; hp_switch?: boolean; overtemp: boolean; levels: Record<string, number>;
+  headphones: boolean; hp_automute: boolean; speakers?: boolean; hp_switch?: boolean; overtemp: boolean; warm?: boolean; levels: Record<string, number>;
   playing: boolean; paused: boolean; source: string; cover: string; title: string; artist: string; album: string;
   duration: number; position: number; bt_device: string; name: string; version: string; id: string;
   inputs: InputId[]; board: string; lyrion: boolean; lyrion_server?: string; lyrion_player?: string; station: string;
