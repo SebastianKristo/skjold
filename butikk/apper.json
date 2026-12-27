@@ -215,6 +215,19 @@
       "ikon": "huske.png"
     },
     {
+      "id": "hugin",
+      "navn": "Skjold Hugin",
+      "pakke": "no.skjold.hugin",
+      "beskrivelse": "RSS-leser for kildene du velger selv. Kilder, mapper, bokmerker og lesestatus følger Skjold-kontoen din når du bruker egen Hugin-server. Kan også brukes uten server.",
+      "utgivelse": "hugin-android-latest",
+      "fil": "SkjoldHugin.apk",
+      "ikon": "hugin.png",
+      "bilder": [
+        "hugin/bilder/telefon.png",
+        "hugin/bilder/nettbrett.png"
+      ]
+    },
+    {
       "id": "torden",
       "navn": "Skjold Torden",
       "pakke": "no.kristo.skjold.torden",

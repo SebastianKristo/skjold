@@ -1,0 +1,94 @@
+# Skjold Hugin for Android (hugin/android: Java og WebView): RSS-leseren for din egen Hugin-server i Skjold OS, eller
+# uten server. APK til sideloading og Skjold Torget. Nettappen i appen lages av hugin/android/lag-side.mjs fra
+# SebastianKristo/skjold-os (mobil-start/hugin).
+# Kjører ved push til main og i pull requests når appen endres, og når du starter den selv
+# (Actions → «Hugin – Android» → Run workflow).
+#
+# - SkjoldHugin.apk (no.skjold.hugin) legges i utgivelsen «hugin-android-latest» (bare main). Etterpå lager
+#   «Torget – katalog» (butikk-katalog.yml) katalog.json på nytt, så Skjold Torget ser den nye versjonen.
+# - I pull requests bygges, testes og sjekkes APK-en, men den publiseres ikke. Appen sendes aldri til Google Play.
+#
+# Signering: felles nøkkel for alle Android-appene (.github/actions/android-signering; se docs/android.md).
+name: Hugin – Android
+
+on:
+  push:
+    branches: [main]
+    paths: ['hugin/android/**', '.github/workflows/hugin-android.yml']
+  pull_request:
+    paths: ['hugin/android/**', '.github/workflows/hugin-android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hugin-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: hugin/android
+    env:
+      SKJOLD_APP_ID: no.skjold.hugin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      # Runneren har Android SDK (ANDROID_HOME).
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Felles nøkkel for alle Android-appene (eller reservenøkkelen fra cachen). Setter også ANDROID_VERSION_CODE.
+      - name: Signeringsnøkkel og byggnummer
+        id: nokkel
+        uses: ./.github/actions/android-signering
+        with:
+          keystore: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore-passord: ${{ secrets.ANDROID_KEYSTORE_PASSORD }}
+          key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+          key-passord: ${{ secrets.ANDROID_KEY_PASSORD }}
+
+      - name: Lint og enhetstester
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:lintRelease :app:testReleaseUnitTest --no-daemon
+
+      - name: Bygg APK
+        run: |
+          ./gradlew --init-script "$SKJOLD_GRADLE_INIT" :app:assembleRelease --no-daemon
+
+      - name: Gi APK-en et navn
+        run: cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/SkjoldHugin.apk"
+
+      - name: Sjekk signeringen
+        run: |
+          bash "$GITHUB_WORKSPACE/.github/android/sjekk-apk.sh" "$RUNNER_TEMP/SkjoldHugin.apk" "$SKJOLD_APP_ID"
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/SkjoldHugin.apk"
+          (cd "$RUNNER_TEMP" && sha256sum SkjoldHugin.apk)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SkjoldHugin-android-${{ github.run_number }}
+          path: ${{ runner.temp }}/SkjoldHugin.apk
+
+      - name: Publiser på «hugin-android-latest»
+        # Reservenøkkelen skal aldri til Torget.
+        if: github.ref == 'refs/heads/main' && steps.nokkel.outputs.kilde == 'release'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TITTEL="Skjold Hugin for Android (bygg $ANDROID_VERSION_CODE)"
+          NOTAT="Bygget fra ${GITHUB_SHA::7}. RSS-leser for din egen Hugin-server i Skjold OS, eller uten server. Installer fra Skjold Torget, eller last ned SkjoldHugin.apk på telefonen."
+          if gh release view hugin-android-latest >/dev/null 2>&1; then
+            gh release edit hugin-android-latest --title "$TITTEL" --notes "$NOTAT"
+          else
+            gh release create hugin-android-latest --title "$TITTEL" --notes "$NOTAT" --prerelease --target "$GITHUB_SHA"
+          fi
+          gh release upload hugin-android-latest "$RUNNER_TEMP/SkjoldHugin.apk" --clobber

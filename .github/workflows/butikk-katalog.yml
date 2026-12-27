@@ -28,6 +28,7 @@ on:
       - Ikoner – Android
       - Torden – Android
       - Huske – Android
+      - Hugin – Android
     types: [completed]
     branches: [main]
   push:

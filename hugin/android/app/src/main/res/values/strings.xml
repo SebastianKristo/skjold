@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_navn">Hugin</string>
+    <string name="sjekker">Kobler til …</string>
+    <string name="ugyldig">Bruk en adresse som hugin.eksempel.no</string>
+    <string name="ikke_hugin">Fant ikke Hugin på %1$s. Sjekk adressen og sertifikatet.</string>
+    <string name="server_borte">Kunne ikke åpne serveren</string>
+    <string name="kode_tittel">Koden din er %1$s</string>
+    <string name="kode_tekst">Logg inn på %1$s i nettleseren og skriv inn koden. Gå så tilbake til Hugin. Koden gjelder i tre minutter.</string>
+    <string name="kode_apne">Åpne nettleseren</string>
+    <string name="avbryt">Avbryt</string>
+    <string name="kode_utlopt">Koden er utløpt. Prøv igjen.</string>
+    <string name="paring_feilet">Kunne ikke logge inn. Sjekk at kontoen din har tilgang til Hugin.</string>
+    <string name="annen_server">Skjold OS kjenner ikke denne Hugin-adressen. Ingen tilgang er lagret.</string>
+    <string name="ingen_nettleser">Fant ingen nettleser på enheten</string>
+</resources>

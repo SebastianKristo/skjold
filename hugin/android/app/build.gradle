@@ -1,0 +1,29 @@
+plugins { id 'com.android.application' version '8.9.2' }
+
+// Byggnummeret settes av .github/actions/android-signering (ANDROID_VERSION_CODE). HUGIN_BUILD er for bygg utenom.
+def bygg = System.getenv('ANDROID_VERSION_CODE') ?: System.getenv('HUGIN_BUILD') ?: '1'
+
+android {
+    namespace 'no.skjold.hugin'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'no.skjold.hugin'
+        minSdk 26
+        targetSdk 35
+        versionCode Integer.parseInt(bygg)
+        versionName '1.0'
+    }
+    // Feilsøkingsbygget har egen pakke og skal aldri til Torget.
+    buildTypes { debug { applicationIdSuffix '.debug' } }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { abortOnError true }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    // Android-biblioteket i enhetstestene er tomt, så JSON-leseren hentes her.
+    testImplementation 'org.json:json:20240303'
+}
