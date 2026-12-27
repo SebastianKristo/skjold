@@ -1,3 +1,82 @@
+# Overlevering av «Lagre nøkkelbilder etter skanning og bruk IDR for HLS på NVIDIA», runde 2
+
+SebastianKristo/skjold · chatgpt/media-hls-nokkelbilder · PR #1087 · kode 5d7d725 · 28.12.2026. Dokumentasjonscommit er grenens HEAD. Grunnlag ffd726d.
+
+## Hva som er endret
+
+Ingen klientendringer. Skjold bygger en varig nøkkelbildeindeks etter skanning og ber om IDR ved HLS-omkoding med NVENC.
+
+## Endrede filer
+
+- media/CHANGELOG.md – brukersynlig endring
+- media/docs/API.md – API eller visningsmodell
+- media/docs/showcase/skjold-apper.html – API eller visningsmodell
+- media/server/src/db.ts – ny migrering
+- media/server/src/library/scanner.ts – bibliotekskanning
+- media/server/src/playback/hls.ts – segmentplan og omkoding
+- media/server/src/playback/keyframes.ts – segmentplan og omkoding
+- media/server/src/playback/profiles.ts – segmentplan og omkoding
+- media/server/src/routes/playback.ts – segmentplan og omkoding
+- media/server/test/hls-keyframes.test.ts – regresjonstester
+- media/server/test/silo-tonemap.test.ts – regresjonstester
+
+## Endret oppførsel og serveren
+
+Bare innebygd motor. SQLite får hls_index med automatisk opprydding når kilden slettes. Én bakgrunnsjobb om gangen. En fil som leses langsomt kan bruke inntil 30 minutter. Fire sekunders ventetid før voksende spilleliste. En stor førstegangsskanning kan gi betydelig diskaktivitet.
+
+## Nøkkelbilder (28.12.2026)
+
+Ingen endring i kallene. Den innebygde motoren lagrer segmentplanen per kilde etter skanning og sjekker filsti, størrelse, endringstid og varighet ved avspilling. Etter fire sekunder uten svar starter en voksende EVENT-liste mens analysen fortsetter.
+
+## Koblingen til Skjold OS
+
+Ingen overlapp med filene med egne OS-rettelser i del 2. Ingen endring av innlogging, port eller OS. Hele resultatet fra skjold-os-sjekk.py med maskert lokal sti følger.
+
+```
+OK    merket i server/src/index.ts finnes nøyaktig én gang
+OK    token-linjen i web/src/api/client.ts finnes nøyaktig én gang
+OK    typekontroll med tilpasningen
+OK    /api/health svarer uten portens headere
+OK    uten portens headere: 403
+OK    feil nøkkel: 403
+OK    ugyldig bruker: 403
+OK    administrator er logget inn
+OK    vanlig bruker er en egen bruker
+OK    samme bruker neste gang
+OK    rolle som ikke stemmer: 403
+OK    Hjem
+OK    innstillinger lagres
+OK    vanlig bruker får ikke serverinnstillingene
+OK    administrator får serverinnstillingene
+OK    bibliotek fra SKJOLD_LIBRARIES
+FEIL  Innstillinger › Biblioteker (kjent feil på main før Claudes rettelse er inne)  → (403, {'error': 'Skjold OS'})
+
+1 feil. Serverloggen: [lokal sti skjult]
+```
+
+## Slik angres endringen
+
+Ta sikkerhetskopi før innføring. Rull tilbake koden og behold brukerdata. Ikke senk skjemaversjonen eller slett tabeller manuelt. Gjenopprett ved behov en konsistent sikkerhetskopi med tilhørende programversjon.
+
+## Hvordan det er prøvd
+
+Typekontroll og 643 av 643 servertester bestått i isolert Linux-miljø. Videreføring av #1087. Prøvd med to minutters opptak og 2 og 10 sekunders nøkkelbildeavstand. TS og fMP4, spoling, endret fil og sletting av indeks. 12 og 20 segmenter som forventet. Test av NVENC-argumentene. Silo FFmpeg med libx264 og 24000/1001 og 30000/1001 ga 20 segmenter hver. GitHub-kontrollene var ikke ferdige ved overlevering.
+
+
+## Ikke prøvd
+
+Fysisk NVIDIA, Intel og AMD, lang film på NAS, Jellyfin, Cast og native spillere. Ekte Skjold OS og Jellyfin er ikke prøvd.
+
+## Kjente feil og åpne spørsmål
+
+Kjent 403 fra main. **#1087 og #1091 har hver sin nye migrering etter steg 4 på main.** Ikke veksle mellom disse grenene på samme database. Ved samlet innføring må begge legges etter hverandre som separate steg, først hls_index og så personal_channels på en ren main-base. Test oppgradering fra kopi av faktisk database. Behold alle bidrag i endringslogg, API og visningsmodell. Modellen er ikke publisert.
+
+## Det Claude bør se særlig på
+
+Overlapp med #1090 i skanning og avspilling. Pass på at begge rettelsene blir med.
+
+---
+
 # Riktig HLS-liste ved videokopi, runde 1
 
 SebastianKristo/skjold · chatgpt/media-hls-nokkelbilder · PR #1087 · kode e098e63 · 27.12.2026 · Siste dokumentasjonscommit er grenens HEAD.
