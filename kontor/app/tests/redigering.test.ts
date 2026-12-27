@@ -246,6 +246,7 @@ describe('Dokument: arkene, tekstfargen og søket', () => {
     expect(størrelseFra({ '.uno:FontHeight': '0' })).toBeNull();
     expect(størrelseFra({})).toBeNull();
     expect(skriftFra({ '.uno:CharFontName': 'Carlito' })).toBe('Carlito');
+    expect(skriftFra({ '.uno:CharFontName': 'Carlito;Calibri;sans-serif' })).toBe('Carlito');
     expect(skriftFra({ '.uno:CharFontName': '' })).toBeNull();
     expect(stilFra({ '.uno:StyleApply': 'Heading 1' })).toBe('Overskrift 1');
     expect(stilFra({ '.uno:StyleApply': 'Default Paragraph Style' })).toBe('Standard');

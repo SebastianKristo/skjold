@@ -26,6 +26,7 @@ import { Bunnkapsel, BUNNKAPSEL_HØYDE } from '../src/redigering/Bunnkapsel';
 import { Formellinje, FORMELLINJE_HØYDE } from '../src/redigering/Formellinje';
 import { FilArk } from '../src/redigering/FilArk';
 import { skriptForRammer } from '../src/redigering/dokumentramme';
+import { toner } from '../src/redigering/ios';
 import { KapselKnapp } from '../src/redigering/glass';
 import { Formatlinje, FORMATLINJE_HØYDE } from '../src/redigering/Formatlinje';
 import { Meny } from '../src/redigering/Meny';
@@ -91,10 +92,13 @@ function ServerRedigering() {
   const slag = slagForRedigering(navn, VARIANT.slag);
   // iPhone-oppsettet: smale skjermer i Regneark og Presentasjon. iPad og Dokument beholder toppfeltet med «…»-menyen.
   const telefon = bredde < WIDE && telefonOppsett(slag);
-  const topp = useMemo(() => (telefon ? toppKnapperTelefon(slag) : toppKnapper(slag)), [slag, telefon]);
   const bunn = useMemo(() => bunnKnapper(slag), [slag]);
   const format = useMemo(() => formatKnapper(slag), [slag]);
   const [r, send1] = useReducer(oppdater, START);
+  const reserve = Platform.OS === 'ios' && !r.bro;
+  // Uten bunnkapsel må blant annet Sett inn være tilgjengelig øverst.
+  const telefonTopp = telefon && !reserve;
+  const topp = useMemo(() => (telefonTopp ? toppKnapperTelefon(slag) : toppKnapper(slag)), [slag, telefonTopp]);
   const [tastatur, setTastatur] = useState(0);
   const [meny, setMeny] = useState<{ id: MenyId; fra: 'topp' | 'format' | 'stripe' | 'bunn'; knapp: string } | null>(null);
   // iPhone: Fil-arket, og arkfanene i stedet for verktøyene i kapselen nederst (Regneark).
@@ -472,10 +476,9 @@ function ServerRedigering() {
   const enRad = toppfeltEnRad(bredde, bred);
   const toppKant = inn.top + toppfeltHøyde(enRad);
   const menyBredde = Math.min(bred ? 340 : 316, bredde - 24);
-  // Dokumentet kan være lastet selv om motoren viser sitt eget mobilgrensesnitt.
-  // Vent på bekreftet appmodus før vi viser et nytt sett med redigeringsverktøy.
-  const reserve = Platform.OS === 'ios' && !r.bro;
-  const enkelTopp = reserve && søk === null;
+  // Dokumentets vanlige lastemelding er nok for Skjolds grunnverktøy.
+  // Ekstra ark- og lysbildelinjer krever fortsatt den utvidede broen.
+  const enkelTopp = reserve && !r.lastet && søk === null;
   const synligTopp = enkelTopp ? inn.top + 48 : toppKant;
   const tomt = Platform.OS === 'android' || (reserve && !skriver) ? inn.bottom : 0;
   // iOS: tastaturet ligger over skjermen, så linja løftes like høyt. Android: vinduet krymper selv (adjustResize).
@@ -529,7 +532,7 @@ function ServerRedigering() {
             else setMeny({ id: 'mer', fra: 'topp', knapp: 'mer' });
           }} />
         </View>
-      ) : telefon && søk === null ? (
+      ) : telefonTopp && søk === null ? (
         <ToppfeltTelefon slag={slag === 'presentasjon' ? 'presentasjon' : 'regneark'} knapper={topp} tilstander={r.tilstander} skriver={skriver}
           navn={visningsnavn(navn, slag)} onFerdig={ferdig} onTilbake={avslutt} onKnapp={toppTrykk} åpen={åpenTopp} enRad={enRad}
           onFil={() => utfør({ type: 'app', handling: 'fil' })} />
@@ -551,7 +554,10 @@ function ServerRedigering() {
         originWhitelist={['https://*', 'http://*', 'about:*', 'blob:*', 'data:*']}
         onShouldStartLoadWithRequest={navigering}
         injectedJavaScriptBeforeContentLoadedForMainFrameOnly={Platform.OS !== 'ios'}
-        injectedJavaScriptBeforeContentLoaded={Platform.OS === 'ios' ? skriptForRammer(broSkript()) : broSkript()}
+        injectedJavaScriptBeforeContentLoaded={Platform.OS === 'ios' ? skriptForRammer(broSkript(), toner[slag]) : broSkript()}
+        // Gjenta kun visningsdelen ved ferdig lasting hvis rammen ble navngitt sent.
+        injectedJavaScriptForMainFrameOnly={Platform.OS !== 'ios'}
+        injectedJavaScript={Platform.OS === 'ios' ? skriptForRammer('', toner[slag]) : undefined}
         onMessage={melding}
         onLoadEnd={() => setLaster(false)}
         onError={(e: WebViewErrorEvent) => { setLaster(false); setFeil(e.nativeEvent.description || 'Kunne ikke åpne redigeringen.'); }}
@@ -630,7 +636,7 @@ function ServerRedigering() {
         </View>
       ) : null}
       {/* Formatlinja toner inn og glir litt opp når du begynner å skrive. */}
-      <Toning vis={!reserve && skriver && søk === null && !ark && r.lastet && !feil} løft={8} style={{ position: 'absolute', left: 8, right: 8, bottom: formatBunn }}>
+      <Toning vis={skriver && søk === null && !ark && r.lastet && !feil} løft={8} style={{ position: 'absolute', left: 8, right: 8, bottom: formatBunn }}>
           {innholdsfelt ? (
             <View style={{ marginBottom: 8 }}>
               <Innholdsfelt celle={r.celle} maksBredde={Math.min(bredde - 16, 640)} onSend={(t) => tilMotor(innholdHandling(t))} />

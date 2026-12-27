@@ -215,3 +215,70 @@ Grenen `chatgpt/kontor-design` (`85b9e4c`) er slått sammen med `main` (`9452b8a
 - Topplinjen og formatlinjen er sett på bilder i fire bredder og begge temaer i en forhåndsvisning i nettleser. Alle knappene hadde navn og var minst 44 × 44.
 - `expo-doctor`: 18 av 20 kontroller besto. De to andre trenger Expos nettsted, som ikke er tilgjengelig herfra.
 - Appene er ikke prøvd på iPhone eller iPad.
+
+### Utgivelse
+
+- Flettet i utgivelsesrepoet som `77b43bf` (SebastianKristo/skjold, PR 1075).
+- Serverbilde: `ghcr.io/sebastiankristo/skjold/kontor:sha-77b43bf`, avtrykk `sha256:6a95d20c10f23172d6563004aab2730aa9d5b925adc3d51666f0596a6de0844d`. Det publiserte bildet er hentet og startet: «healthy», temaet er likt kilden, og mobilvisningen er uten motorens linjer.
+- TestFlight, ferdig behandlet hos Apple: Dokument 2612262236, Regneark 2612262244 og Presentasjon 2612262243.
+- Android, Mac og Windows er ikke gitt ut i denne versjonen.
+
+## 27. desember 2026 – Én verktøylinje på iOS
+
+På TestFlight-bildet vises både Skjolds tittelfelt og motorens navigasjon
+med gul blyant. Dette lot seg gjenskape uten appgjenkjenning. Den konkrete
+årsaken på telefonen er ikke bekreftet.
+
+- `app/src/redigering/dokumentramme.ts` gir dokumentrammen et eget stilark
+  som skjuler motorens navigasjon og verktøylinjer. Ved manuell overgang
+  til redigering vises «Rediger» på den eksisterende knappen. Motoren
+  kontrollerer fortsatt skrivetilgangen.
+- `app/app/rediger.tsx` prøver også å sette stilen etter lasting og viser
+  grunnverktøy når dokumentet er lastet, selv uten bekreftet appmodus.
+  Utvidede ark- og lysbildeverktøy krever fortsatt broen.
+- `docs/DESIGN-ENDRINGER.md` dokumenterer rettelsen.
+
+TypeScript og alle 205 Vitest-tester bestod. Med rettelsen i en separat
+kopi av 12bb228d bestod TypeScript og alle 208 tester. Syntakskontroll
+av linje.js, branding.js og ikoner.js samt Docker-bygg bestod. Lokal
+redigering, lagring og gjenåpning ble kontrollert for DOCX, XLSX og PPTX.
+I Chromium med mobilvisning og mørkt tema ble dokumentrammen prøvd for
+alle tre med og uten appgjenkjenning. Ekstralinjene og blyantikonet
+forsvant, og «Rediger» virket ved manuell åpning.
+
+Ikke prøvd i ekte WKWebView, på fysisk iPhone eller i ny TestFlight-byggversjon.
+Lyst tema og eldre WebKit uten konstruerte stilark ble ikke prøvd i denne
+runden. Sistnevnte bruker servertemaet. Ingen kontrakter, versjonsnumre
+eller serverfiler er endret. Rettelsen må distribueres i appen.
+
+## 27. desember 2026 – ferdigstilling, versjon 0.1.10
+
+`chatgpt/kontor-design` på 64f6c6f2 er slått sammen med main (eb41599d, 13f32435 og 64f6c6f2). iPad-tilpasningene fra main er beholdt.
+
+### Årsaken til de doble verktøylinjene
+
+Motorens linjer ble bare skjult av serverens tema, og bare når temaet kjente igjen appen. Med et eldre serverbilde (`kontor:sha-069d63c`) uten appgjenkjenning kom de fram igjen: topplinjen, hamburgeren, bunnlinjen og blyanten. Dette er gjenskapt mot ekte motor. Hvilket bilde den aktuelle serveren kjører, er ikke kontrollert.
+
+### Rettet i tillegg til endringene fra ChatGPT
+
+- Stilmalen spør dokumentet, ikke vinduet, om den alt er satt. WebKit kan bruke samme vindu når rammen går fra den tomme siden til motoren.
+- Den runde plussknappen i Presentasjon, motorens bånd og Skjolds nettlinje på iPad skjules også. Nytt lysbilde finnes i Sett inn.
+- «Rediger» har appens egen farge.
+- Presentasjon låste seg på «Åpner dokumentet» på iPad, og på iPhone med eldre serverbilde. Motorens oppsettkø fylte seg selv i det uendelige når redigeringen startet før lysbildene var målt. Appen setter nå en grense, uavhengig av serveren.
+- Tastaturet kan lukkes i Presentasjon på iPad. Motoren tok før fokus tilbake med én gang.
+- Motorens tomme navigeringspanel vises ikke lenger ved siden av Skjolds lysbildeliste på iPad.
+- Skjermen blinker ikke svart før motoren tegner i lyst utseende.
+- Delearket, andre ark og innholdsfeltet i Regneark er lesbare over lyse filer i mørkt utseende.
+- Fanene på Hjem på iPad vises ikke lenger to ganger mens en fil åpnes eller et ark ligger over.
+- Skriftnavnet på formatlinjen er rettet.
+
+### Kontroll
+
+- TypeScript og alle 218 tester besto.
+- iPhone 17 Pro og iPad Pro 11 (M5) i simulator, iOS 27.3, ekte WKWebView, mot serverbildet fra 0.1.9, 27. desember 2026: innlogging, åpning, skriving, lukking av tastaturet, ny skriving, lagring og gjenåpning besto i alle tre appene i mørkt utseende. Søk (Dokument og Regneark), deling, Ny, bytte mellom appene og lyst utseende besto også.
+- Server borte i 20 sekunder mens man skrev i Dokument på iPad: all tekst var med etterpå.
+- iPhone-simulator mot det eldre serverbildet `sha-069d63c`: alle tre åpnet uten motorens linjer, og Presentasjon ble redigert, lagret og gjenåpnet.
+- Motorens linjer ble i Chromium sett etter hvert 60. millisekund fra start, også med forsinket server og uten appgjenkjenning. Ingen kom fram.
+- På en gammel server er formellinjen og arkfanene i Regneark, og lysbildelista i Presentasjon, fortsatt motorens. Appens egne krever broen i nyere serverbilder.
+- Motorens hurtigmeny ved langt trykk er beholdt, fordi Lim inn ligger der.
+- Ikke prøvd på fysisk enhet. Android er ikke med i denne runden, og nettbrett med Android kan ha samme låsing i Presentasjon.

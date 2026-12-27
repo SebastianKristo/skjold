@@ -11,6 +11,12 @@ import { lagNyhetslager, type Nyhet } from '../../../drive/app/src/core/nyheter'
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'kontor-egne-verktoy-0110',
+    tittel: 'Bare Skjolds verktøy',
+    tekst: 'Appen skjuler nå selv menyene, hamburgeren og den gule blyanten fra redigeringsmotoren, også når serveren er eldre. Må du slå på redigering selv, heter knappen «Rediger». Presentasjon åpner som den skal på iPad, og tastaturet kan lukkes der.',
+    plattformer: ['ios'],
+  },
+  {
     id: 'kontor-en-linje-019',
     tittel: 'Bare én verktøylinje',
     tekst: 'Fil, Del og flere valg står nå ved filnavnet, og Format og Sett inn har fått navn. Knappene over tastaturet har fått en tett bakgrunn, så de synes på hvitt papir. Menyene fra redigeringsmotoren vises ikke lenger oppå appens egne når Skjold Kontor på serveren er oppdatert.',
