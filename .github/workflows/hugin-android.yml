@@ -1,9 +1,8 @@
 # Skjold Hugin for Android: signerer, prøver og publiserer SkjoldHugin.apk (no.skjold.hugin) for Skjold Torget.
 #
 # Kildekoden ligger ikke i dette repoet. Den bygges i det private SebastianKristo/skjold-os (mobil-start/hugin/android).
-# Det ferdige, usignerte utgivelsesbygget legges i en utkastutgivelse (synlig bare for dem med skrivetilgang), og
-# hugin/bygg.json peker på akkurat det bygget med SHA-256, versjonskode og versjonsnotat. Utkastet bør hete
-# «Hugin utkast <versjonskode>» og må ha filene hugin-bygg.apk og hugin-forrige.apk. Løpet finner det på filene.
+# Det ferdige, usignerte utgivelsesbygget ligger på grenen claude/hugin-bygg (hugin-bygg.apk og hugin-forrige.apk), og
+# hugin/bygg.json peker på akkurat det bygget med SHA-256, versjonskode og versjonsnotat.
 #
 # - I pull requests signeres og prøves bygget i en emulator, men det publiseres ikke.
 # - På main legges det i utgivelsen «hugin-android-latest». Etterpå lager «Torget – katalog» katalog.json på nytt.
@@ -31,8 +30,6 @@ jobs:
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      contents: write # utkast er bare synlige med skrivetilgang
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -41,26 +38,18 @@ jobs:
           java-version: 17
 
       - name: Hent og kontroller de usignerte byggene
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           KODE=$(jq -er '.versjonskode' hugin/bygg.json)
           [[ "$KODE" =~ ^[0-9]+$ ]] || { echo "::error::Ugyldig versjonskode i hugin/bygg.json."; exit 1; }
-          UTKAST=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '[.[] | select(.draft and ([.assets[].name] | contains(["hugin-bygg.apk", "hugin-forrige.apk"])))] | sort_by(.created_at) | last | .id // empty')
-          if [ -z "$UTKAST" ]; then
-            ANTALL=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '[.[] | select(.draft)] | length')
-            echo "::error::Fant ikke noe utkast med hugin-bygg.apk og hugin-forrige.apk (utkast i repoet: $ANTALL)."; exit 1
-          fi
+          git fetch --depth=1 origin claude/hugin-bygg
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
           { echo "BT=$BT"; echo "KODE=$KODE"; } >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/inn" "$RUNNER_TEMP/ut"
           # «forrige» er bare for å prøve oppgradering i emulatoren. Den publiseres ikke.
           for N in bygg forrige; do
             SHA=$(jq -er ".sha256.$N" hugin/bygg.json); [[ "$SHA" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::Ugyldig SHA-256."; exit 1; }
-            ID=$(gh api "repos/$GITHUB_REPOSITORY/releases/$UTKAST" --jq ".assets[] | select(.name == \"hugin-$N.apk\") | .id")
-            [ -n "$ID" ] || { echo "::error::Fant ikke hugin-$N.apk i utkastet."; exit 1; }
-            gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$ID" > "$RUNNER_TEMP/inn/$N.apk"
+            git show "FETCH_HEAD:hugin-$N.apk" > "$RUNNER_TEMP/inn/$N.apk"
             echo "$SHA  $RUNNER_TEMP/inn/$N.apk" | sha256sum -c -
             if "$BT/aapt2" dump badging "$RUNNER_TEMP/inn/$N.apk" | grep -q application-debuggable; then
               echo "::error::Feilsøkingsbygg skal aldri til Torget."; exit 1
