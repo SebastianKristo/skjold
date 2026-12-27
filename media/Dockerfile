@@ -64,9 +64,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 # med i /opt/silo-ffmpeg/share/licenses). Jellyfin bruker fortsatt sin egen jellyfin-ffmpeg. Sjekksummene står fast.
 FROM debian:trixie-slim AS siloffmpeg
 ARG TARGETARCH
-ARG SILO_FFMPEG_VERSION=8.1.3-silo6
-ARG SILO_FFMPEG_SHA256_AMD64=d53bd4509e40645ec18675d5f7eeed8400848e82ebcb9d10e9fdee6d20303d83
-ARG SILO_FFMPEG_SHA256_ARM64=e7f73e4cff7d20f23e18bbb55bf52786fcac82a1637ff8d7b885a32dcd05f746
+ARG SILO_FFMPEG_VERSION=8.1.3-silo8
+ARG SILO_FFMPEG_SHA256_AMD64=94006c913565b6f87836387e0344d86fafdd1eac85d9cf74a84d057ff0121ea1
+ARG SILO_FFMPEG_SHA256_ARM64=bb49450970dbd0fb478d955cf240e0c568033694ee16c1cb502b4bc1e1f60149
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
  && arch="${TARGETARCH:-amd64}" \
  && if [ "$arch" = "arm64" ]; then sum="$SILO_FFMPEG_SHA256_ARM64"; else sum="$SILO_FFMPEG_SHA256_AMD64"; fi \
