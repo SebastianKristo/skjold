@@ -142,9 +142,18 @@ for (const [n, st, d, b] of [['nettbrett', '1920x1200', 240, 1280], ['fold-lukke
 sh(`am force-stop ${P}; wm size reset; wm density reset`); await vent(3000); apne(); await til(inne, 60);
 
 // ── Tilbakeknapp ──
-await js(`()=>document.querySelector('[data-a=settings]').click()`); await vent(1200);
-sh('input keyevent 4'); await vent(1500);
-ok('tilbake går ett steg i appen', fremme() && !(await js(`()=>!!document.querySelector('main [data-a^="section"],main [data-a=changeHost]')`)));
+const innstillinger = () => js(`()=>!!document.querySelector('main [data-a^="section"],main [data-a=changeHost]')`);
+const klar = () => js(`()=>document.readyState==='complete'&&typeof window.huginBack==='function'&&!!document.querySelector('[data-a=settings]')`);
+let steg = [];
+for (let i = 0; i < 5; i++) {
+  await til(klar); await js(`()=>{window.merke=2;document.querySelector('[data-a=settings]').click()}`);
+  const apnet = !!await til(innstillinger, 10);
+  sh('input keyevent 4');
+  const lukket = !!await til(async () => !(await innstillinger()), 10);
+  steg.push([apnet, lukket, fremme(), await js('()=>window.merke===2')]);
+  if (!fremme()) { apne(); await til(inne); }
+}
+ok('tilbake går ett steg i appen, fem ganger', steg.flat().every(Boolean), steg);
 await til(async () => { sh('input keyevent 4'); await vent(1200); return !fremme(); }, 15);
 ok('tilbake fra første side går ut av appen', !fremme());
 
