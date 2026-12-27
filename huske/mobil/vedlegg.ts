@@ -40,7 +40,7 @@ export async function aapne(v: Vedlegg, c: Connection | null) {
     if (!r.ok) throw Error('Fikk ikke hentet filen. Prøv igjen.')
     const endelse = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif', 'image/heic': '.heic', 'application/pdf': '.pdf' }[v.mime ?? ''] ?? ''
     f = new File(Paths.cache, v.id + endelse)
-    f.write(await r.bytes())
+    await f.write(await r.bytes())
   }
   await Sharing.shareAsync(f.uri, { mimeType: v.mime || undefined, dialogTitle: v.name })
 }
