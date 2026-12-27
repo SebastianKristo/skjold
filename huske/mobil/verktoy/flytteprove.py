@@ -7,7 +7,17 @@ sh = lambda k: adb('shell', k)
 os.makedirs('bilder', exist_ok=True)
 def bilde(n):
     with open(f'bilder/{n}.png', 'wb') as f: subprocess.run(['adb', 'exec-out', 'screencap', '-p'], stdout=f, timeout=60)
+def lukk_startskjerm():
+    """Emulatorens egen startskjerm kan henge og legge en melding over Huske. Bare den lukkes, aldri en melding om Huske."""
+    for _ in range(5):
+        sh('uiautomator dump /sdcard/u.xml'); x = sh('cat /sdcard/u.xml')
+        if "Pixel Launcher isn't responding" not in x: return
+        for e in ET.fromstring(x[x.index('<?xml'):]).iter('node'):
+            if e.get('text') == 'Close app':
+                b = list(map(int, re.findall(r'\d+', e.get('bounds')))); sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); print('lukket meldingen om Pixel Launcher', flush=True)
+        time.sleep(3)
 def tekst():
+    lukk_startskjerm()
     sh('uiautomator dump /sdcard/u.xml'); x = sh('cat /sdcard/u.xml')
     return [n.get('text') or n.get('content-desc') for n in ET.fromstring(x[x.index('<?xml'):]).iter('node') if n.get('text') or n.get('content-desc')]
 def aapne(): sh(f'am start -W -n {PK}/.MainActivity'); time.sleep(10)
@@ -50,6 +60,7 @@ for n in range(12):
     krev(len(les('lager-gjest.json').get('task', [])) == 3 and les('huske6.json').get('filer') == ['lager-gjest.json'] and '.ny' not in sh(f'ls {F}'), f'flytting på nytt {n + 1}')
 from subprocess import run
 def trykk(navn):
+    lukk_startskjerm()
     sh('uiautomator dump /sdcard/u.xml'); x = sh('cat /sdcard/u.xml')
     for e in ET.fromstring(x[x.index('<?xml'):]).iter('node'):
         if navn in (e.get('content-desc'), e.get('text')):
