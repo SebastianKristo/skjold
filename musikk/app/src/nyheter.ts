@@ -22,6 +22,11 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'telefon-373', versjon: '0.3.73', illustrasjon: 'merke', plattformer: ['ios', 'android'],
+    tittel: 'Logg inn med telefonen',
+    tekst: 'Når Skjold OS er oppdatert, kan du logge inn på nettsiden med Musikk-appen. Ha appen åpen og velg tallet du ser på nettsiden. Er det ikke deg, velger du Nei.',
+  },
+  {
     id: 'youtube-372', versjon: '0.3.72', illustrasjon: 'bevegelse',
     tittel: 'Raskere start fra YouTube Music',
     tekst: 'Sanger du ikke har selv, starter mye raskere når serveren også er oppdatert. Recap viser hva som kommer før du har spilt noe, og Bøker forteller hvor du velger mappa.',

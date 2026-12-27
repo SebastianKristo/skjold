@@ -3,6 +3,7 @@ import { Avatar } from '../../../src/components/Avatar';
 import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import { api } from '../../../src/api';
+import { bakSkjoldOs } from '../../../src/skjoldOs';
 import { useQuery } from '../../../src/hooks';
 import { Screen } from '../../../src/components/Screen';
 import { Icon } from '../../../src/components/Icon';
@@ -15,6 +16,7 @@ import type { Role, User } from '../../../src/types';
 
 export default function Users() {
   const users = useQuery(() => api.users(), []);
+  const iOs = bakSkjoldOs(api.token);
   const [adding, setAdding] = useState(false);
   const [resetFor, setResetFor] = useState<User | null>(null);
   const [renameFor, setRenameFor] = useState<User | null>(null);
@@ -32,8 +34,8 @@ export default function Users() {
         u.role === 'admin'
           ? { text: 'Gjør til vanlig bruker', onPress: () => run(api.updateUser(u.id, { role: 'user' })) }
           : { text: 'Gjør til admin', onPress: () => run(api.updateUser(u.id, { role: 'admin' })) },
-        { text: 'Sett nytt passord', onPress: () => setResetFor(u) },
-        ...(u.twoFactor ? [{ text: 'Slå av tofaktor (mistet telefonen)', onPress: () => run(api.updateUser(u.id, { disableTwoFactor: true })) }] : []),
+        ...(iOs ? [] : [{ text: 'Sett nytt passord', onPress: () => setResetFor(u) }]),
+        ...(u.twoFactor && !iOs ? [{ text: 'Slå av tofaktor (mistet telefonen)', onPress: () => run(api.updateUser(u.id, { disableTwoFactor: true })) }] : []),
         { text: 'Endre navn og brukernavn', onPress: () => setRenameFor(u) },
         ...(u.id !== api.user?.id ? [{ text: 'Slett brukeren', destructive: true, keepOpen: true, onPress: () => bekreft({ title: `Slett ${u.displayName || u.username}?`, subtitle: 'Favorittene, historikken og Recap til brukeren forsvinner. Det kan ikke angres.', text: 'Slett brukeren', onPress: () => run(api.deleteUser(u.id)) }) }] : []),
       ],
@@ -51,17 +53,24 @@ export default function Users() {
             <Avatar user={u} size={36} bg={colors.surface3} fg={colors.text} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <T weight="semibold">{u.displayName || u.username}{u.id === api.user?.id ? '  (deg)' : ''}</T>
-              <T size={12} color={colors.textDim}>@{u.username}{u.twoFactor ? ' · tofaktor på' : ''}</T>
+              <T size={12} color={colors.textDim}>@{u.username}{u.twoFactor && !iOs ? ' · tofaktor på' : ''}</T>
             </View>
             <View style={[s.role, u.role === 'admin' && { backgroundColor: colors.accent }]}>
               <T size={11} weight="bold" color={u.role === 'admin' ? colors.bgDeep : colors.text}>{u.role === 'admin' ? 'ADMIN' : 'BRUKER'}</T>
             </View>
           </Row>
         ))}
+        {iOs ? (
+          <Row style={users.data?.users.length ? s.divider : undefined}>
+            <Icon name="lock" size={20} color={colors.textDim} />
+            <T style={{ flex: 1 }} color={colors.textDim}>Passord og innlogging styres i Skjold OS.</T>
+          </Row>
+        ) : (
         <Row onPress={() => setAdding((a) => !a)} style={users.data?.users.length ? s.divider : undefined} accessibilityRole="button">
           <Icon name="plus" size={20} color={colors.accent} />
           <T color={colors.accent} weight="semibold">Legg til bruker</T>
         </Row>
+        )}
       </Card>
       {error ? <T color={colors.danger} size={13} style={{ paddingHorizontal: 20, paddingTop: 10 }}>{error}</T> : null}
       {adding ? <AddUser onDone={() => { setAdding(false); users.reload(); }} /> : null}

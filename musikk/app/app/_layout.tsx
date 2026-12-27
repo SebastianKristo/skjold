@@ -26,6 +26,8 @@ import { useAuth } from '../src/hooks';
 import { MenuHost, noteTouch } from '../src/components/Menu';
 import { ToastHost } from '../src/components/ToastHost';
 import { MusicSetup } from '../src/components/MusicSetup';
+import { OktUte } from '../src/components/OktUte';
+import { bakSkjoldOs, nyBruker, startSkjoldOs } from '../src/skjoldOs';
 import { NyheterHost, startNyheter } from '../src/components/Nyheter';
 import { ErrorView, Loading } from '../src/components/ui';
 import { colors } from '../src/theme';
@@ -60,6 +62,12 @@ if (Platform.OS !== 'web') {
 const initialLogin = api.load().then(() => true, () => false);
 // «Hva er nytt»: les hva som er sett før innloggingen kan lagres (ny installasjon = alt er sett).
 startNyheter();
+// Må kjøre før spilleren og sidene leser det som er lagret i nettleseren.
+if (Platform.OS === 'web') api.subscribe(() => {
+  if (!api.ready || api.demo || !api.user || !bakSkjoldOs(api.token)) return;
+  startSkjoldOs();
+  nyBruker(api.user.id);
+});
 
 export default function RootLayout() {
   return (
@@ -162,6 +170,7 @@ function AppContent() {
       {Platform.OS === 'web' && <Enhetskobling innlogget={api.loggedIn} />}
       <MenuHost />
       <ToastHost />
+      {Platform.OS === 'web' && <OktUte />}
       {/* «Nytt i Skjold Musikk» etter en oppdatering. Aldri under innlogging eller oppsett. */}
       {api.ready && api.loggedIn && !api.demo && api.user?.skjold_session && segments[0] === '(main)' &&
         <MusicSetup key={api.user.id} onActive={setSetupActive} />}

@@ -16,6 +16,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { bareEndret } from '../../../src/bareEndret';
 import { EKSEMPEL_EKSTERN, api, type ClusterInfo, type LydBaseAuto } from '../../../src/api';
 import { innlogging } from '../../../src/innlogging';
+import { bakSkjoldOs } from '../../../src/skjoldOs';
 import { currentIcon } from '../../../src/appIcon';
 import { useIsWide, useQuery } from '../../../src/hooks';
 import { LOGOS } from '../../../src/logos';
@@ -941,7 +942,15 @@ export default function Settings() {
   add({ id: 'konto', label: 'Konto', icon: 'person', tint: '#4C7DFF', content: (<>
     <Account />
     {!api.demo && <SetupButton />}
-    <PasskeysSection />
+    {bakSkjoldOs(api.token) ? null : <PasskeysSection />}
+    {desk ? (
+      <Card style={{ marginHorizontal: 16, marginTop: 20 }}>
+        <Row onPress={() => void innlogging.loggUt()} accessibilityRole="button">
+          <Icon name="logout" size={20} color={colors.danger} />
+          <T color={colors.danger}>Logg ut</T>
+        </Row>
+      </Card>
+    ) : null}
   </>) });
   add(!desk && Platform.OS === 'android' && { id: 'varsler', label: 'Innloggingsvarsler', icon: 'lock', tint: colors.surface3, content: (
     <Card style={{ marginHorizontal: 16 }}><PushRad forst /></Card>
@@ -1120,7 +1129,7 @@ function OsProve() {
     <Card style={{ marginHorizontal: 16, marginBottom: 12, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
       <View style={{ flex: 1, gap: 4 }}>
         <T weight="semibold">Godkjenn fra Skjold OS (prøve)</T>
-        <T size={13} color={colors.textDim} style={{ lineHeight: 19 }}>Appen viser spørsmålet når den er åpen. Ingen blir logget inn av prøven.</T>
+        <T size={13} color={colors.textDim} style={{ lineHeight: 19 }}>Viser også prøver fra Min konto. Ingen blir logget inn av prøven. Innlogging med telefonen er alltid på.</T>
       </View>
       <Switch value={paa} onValueChange={settOsGodkjenning} trackColor={{ true: colors.ok, false: colors.surface3 }} accessibilityLabel="Godkjenn fra Skjold OS, prøve" />
     </Card>
@@ -1476,6 +1485,8 @@ function TwoFactor({ enabled }: { enabled: boolean }) {
 
 function Account() {
   const user = useSyncExternalStore((cb) => api.subscribe(cb), () => api.user);
+  // Bak Skjold OS styres passord og innlogging der. Det som er lagret for Musikks egen innlogging, røres ikke.
+  const iOs = bakSkjoldOs(api.token);
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -1512,7 +1523,7 @@ function Account() {
     setMsg(null);
     try {
       await api.updateMe({ username: username.trim(), displayName: displayName.trim() || null, email: email.trim() || null });
-      setMsg({ ok: true, text: 'Lagret. Bruk det nye brukernavnet neste gang du logger inn.' });
+      setMsg({ ok: true, text: iOs ? 'Lagret.' : 'Lagret. Bruk det nye brukernavnet neste gang du logger inn.' });
       setEditName(false);
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
@@ -1546,7 +1557,7 @@ function Account() {
           {user?.picture ? <T size={12} color={colors.textFaint}>Profilbildet kommer fra Skjold. Last opp et eget for å bruke det i stedet.</T> : null}
         </View>
       </Row>
-      {skjoldOn && user && !user.skjold ? (
+      {skjoldOn && !iOs && user && !user.skjold ? (
         <Row onPress={linkSkjold} style={s.divider} accessibilityRole="button" disabled={linking}>
           <Icon name="globe" size={20} color={colors.textDim} />
           <View style={{ flex: 1 }}>
@@ -1569,11 +1580,18 @@ function Account() {
           <Button title="Lagre" onPress={saveName} disabled={username.trim().length < 2} />
         </View>
       ) : null}
+      {iOs ? (
+        <Row style={s.divider}>
+          <Icon name="lock" size={20} color={colors.textDim} />
+          <T style={{ flex: 1 }} color={colors.textDim}>Passord og innlogging styres i Skjold OS.</T>
+        </Row>
+      ) : (
       <Row onPress={() => setOpen((o) => !o)} style={s.divider} accessibilityRole="button">
         <Icon name="settings" size={20} color={colors.textDim} />
         <T style={{ flex: 1 }}>Bytt passord</T>
         <Icon name="chevronRight" size={16} color={colors.textFaint} />
       </Row>
+      )}
       {open ? (
         <View style={{ padding: 14, gap: 10 }}>
           <TextInput keyboardAppearance="dark" value={current} onChangeText={setCurrent} placeholder="Nåværende passord" placeholderTextColor={colors.textFaint} secureTextEntry style={s.input} accessibilityLabel="Nåværende passord" textContentType="password" />
@@ -1582,7 +1600,7 @@ function Account() {
         </View>
       ) : null}
       {msg ? <T size={13} color={msg.ok ? colors.ok : colors.danger} style={{ padding: 14, paddingTop: 0 }}>{msg.text}</T> : null}
-      <TwoFactor enabled={Boolean(user?.twoFactor)} />
+      {iOs ? null : <TwoFactor enabled={Boolean(user?.twoFactor)} />}
       {user?.role === 'admin' ? (
         <Row onPress={() => go('/users')} style={s.divider} accessibilityRole="button">
           <Icon name="library" size={20} color={colors.textDim} />
