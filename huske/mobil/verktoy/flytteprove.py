@@ -45,4 +45,16 @@ krev(o.get('Prove ferdig sak', {}).get('done') is True, 'fullført er fortsatt f
 krev({'Jobb', 'Hjemme'} <= {x['name'] for x in l.get('list', [])}, 'listene'); krev([x['title'] for x in l.get('vaner', [])] == ['Lese litt'], 'vanene')
 krev(len(les('plan.json').get('tasks', [])) == 3, 'den gamle filen er beholdt')
 sh(f'am force-stop {PK}'); aapne(); t = tekst(); bilde('3-ny-igjen'); krev(any('Prove kjope melk' in x for x in t), 'oppgaven er der etter ny åpning')
+for n in range(12):
+    sh(f'am force-stop {PK}'); sh(f'sh -c "rm -f {F}/huske6.json {F}/lager-*"'); sh(f'am start -W -n {PK}/.MainActivity'); time.sleep(5)
+    krev(len(les('lager-gjest.json').get('task', [])) == 3 and les('huske6.json').get('filer') == ['lager-gjest.json'] and '.ny' not in sh(f'ls {F}'), f'flytting på nytt {n + 1}')
+from subprocess import run
+def trykk(navn):
+    sh('uiautomator dump /sdcard/u.xml'); x = sh('cat /sdcard/u.xml')
+    for e in ET.fromstring(x[x.index('<?xml'):]).iter('node'):
+        if navn in (e.get('content-desc'), e.get('text')):
+            b = list(map(int, re.findall(r'\d+', e.get('bounds')))); sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); return True
+krev(trykk('Fullfør Prove kjope melk'), 'fant fullfør-knappen'); time.sleep(4)
+sh(f'am force-stop {PK}'); aapne(); bilde('4-fullfort')
+krev({x['title']: x['done'] for x in les('lager-gjest.json').get('task', [])}.get('Prove kjope melk') is True, 'fullføring er lagret etter ny åpning')
 print('FERDIG', len(feil), 'feil', feil); sys.exit(bool(feil))

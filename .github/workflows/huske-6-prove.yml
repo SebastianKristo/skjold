@@ -7,14 +7,48 @@ permissions:
   contents: read
   actions: read
 jobs:
+  egen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env: { NODE_OPTIONS: --max-old-space-size=6144 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: huske/mobil/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm ci && npm run typecheck && npm test && npx expo prebuild --platform android --no-install --clean
+        working-directory: huske/mobil
+      - run: set -o pipefail; ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64 | tail -40
+        working-directory: huske/mobil/android
+      - run: cp huske/mobil/android/app/build/outputs/apk/release/app-release.apk ny.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: ny, path: ny.apk, retention-days: 1 }
   flytt:
+    needs: egen
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy: { fail-fast: false, matrix: { api: [34, 36] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { pattern: apk-*, merge-multiple: true, run-id: 52129888633, github-token: '${{ github.token }}' }
+        with: { name: apk-gammel, run-id: 52129888633, github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v4
+        with: { name: ny }
       - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with: { api-level: '${{ matrix.api }}', target: google_apis, arch: x86_64, profile: pixel_7, script: python3 -u huske/mobil/verktoy/flytteprove.py }
+  start:
+    needs: egen
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { api: [34, 36] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apk-gammel, run-id: 52129888633, github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v4
+        with: { name: ny }
+      - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with: { api-level: '${{ matrix.api }}', target: google_apis, arch: x86_64, profile: pixel_7, script: MERKE=ny python3 -u huske/mobil/verktoy/krasjprove.py ny.apk 60 }
