@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.net.ssl.SSLException;
 
 /** Hugin i en låst WebView: enten den lokale siden, eller serveren eieren har valgt. */
 public final class MainActivity extends Activity {
@@ -49,6 +50,9 @@ public final class MainActivity extends Activity {
 
     private void apne(String vert) {
         server = vert;
+        String sted = "https://" + vert + "/";
+        String tilgang = Kobling.tilgangFra(CookieManager.getInstance().getCookie(sted));
+        if (tilgang != null) CookieManager.getInstance().setCookie(sted, Kobling.kapsel(tilgang));
         web.loadUrl("https://" + vert + "/?ui=android");
     }
 
@@ -59,27 +63,52 @@ public final class MainActivity extends Activity {
 
     // ── Serveren ──
 
-    /** Åpner bare adressen når det faktisk er Hugin som svarer der. */
+    /** Åpner adressen når Hugin svarer der. Er det Skjold OS eller domenet dens, starter innloggingen med en gang. */
     private void velgServer(String vert) {
         avbryt();
         int nr = forsok.get();
         si(getString(R.string.sjekker));
         arbeider.execute(() -> {
-            boolean funnet = false;
-            try {
-                HttpURLConnection c = koble("https://" + vert + "/?ui=android");
+            boolean[] ukjent = {false};
+            if (erHugin(vert, ukjent)) { paaSkjerm(nr, () -> { husk(vert); apne(vert); }); return; }
+            for (String os : Kobling.skjoldSteder(vert)) {
+                if (nr != forsok.get()) return;
                 try {
-                    int status = c.getResponseCode();
-                    funnet = Kobling.erHugin(status, c.getHeaderField("X-Skjold-App"), status == 200 ? les(c, 8192) : "");
-                } finally { c.disconnect(); }
-            } catch (IOException feil) { /* Vises som at Hugin ikke ble funnet. */ }
-            boolean ok = funnet;
-            paaSkjerm(nr, () -> {
-                if (!ok) { si(getString(R.string.ikke_hugin, vert)); return; }
-                getPreferences(MODE_PRIVATE).edit().putString("server", vert).apply();
-                apne(vert);
-            });
+                    HttpURLConnection c = koble("https://" + os + Kobling.TILLIT);
+                    try {
+                        int status = c.getResponseCode();
+                        if (Kobling.erSkjoldOs(status, status == 200 ? les(c, 8192) : "")) { paaSkjerm(nr, () -> loggInn(os)); return; }
+                    } finally { c.disconnect(); }
+                } catch (SSLException feil) { ukjent[0] = true;
+                } catch (IOException feil) { /* Prøv neste sted. */ }
+            }
+            paaSkjerm(nr, () -> si(getString(ukjent[0] ? R.string.ukjent_sertifikat : R.string.ikke_hugin, vert)));
         });
+    }
+
+    private void husk(String vert) { getPreferences(MODE_PRIVATE).edit().putString("server", vert).apply(); }
+
+    private static boolean erHugin(String vert, boolean[] ukjent) {
+        try {
+            HttpURLConnection c = koble("https://" + vert + "/?ui=android");
+            try {
+                int status = c.getResponseCode();
+                return Kobling.erHugin(status, c.getHeaderField("X-Skjold-App"), status == 200 ? les(c, 8192) : "");
+            } finally { c.disconnect(); }
+        } catch (SSLException feil) { ukjent[0] = true; return false;
+        } catch (IOException feil) { return false; }
+    }
+
+    /** Trekker tilbake en tilgang appen ikke skal bruke. */
+    private static void trekkTilbake(String os, String tilgang) {
+        try {
+            HttpURLConnection c = koble("https://" + os + Kobling.OKT);
+            try {
+                c.setRequestMethod("DELETE");
+                c.setRequestProperty("Authorization", "Bearer " + tilgang);
+                c.getResponseCode();
+            } finally { c.disconnect(); }
+        } catch (IOException feil) { /* Tilgangen er ikke lagret, og utløper av seg selv. */ }
     }
 
     private static HttpURLConnection koble(String adresse) throws IOException {
@@ -138,9 +167,18 @@ public final class MainActivity extends Activity {
                         try { svar = post("https://" + os + Kobling.HENT, Kobling.hentKropp(start)); }
                         catch (IOException brudd) { continue; /* Nettet kan falle ut mens nettleseren er fremme. */ }
                         if (svar.status() == 202) continue;
-                        Kobling.Svar t = svar.status() == 200 ? Kobling.lesTilgang(svar.svar(), os, maal) : new Kobling.Svar(null, false);
-                        if (t.tilgang() != null) { paaSkjerm(nr, () -> tilkoblet(maal, t.tilgang())); return; }
-                        feil = t.fremmed() ? R.string.annen_server : R.string.paring_feilet;
+                        Kobling.Svar t = svar.status() == 200 ? Kobling.lesTilgang(svar.svar(), os, maal) : null;
+                        if (t == null || t.tilgang() == null) { feil = R.string.paring_feilet; break; }
+                        feil = R.string.annen_server;
+                        if (!t.fremmed()) {
+                            for (String sted : t.steder()) {
+                                if (maal == null && !erHugin(sted, new boolean[1])) continue;
+                                paaSkjerm(nr, () -> { if (maal == null) { husk(sted); server = sted; } tilkoblet(sted, t.tilgang()); });
+                                return;
+                            }
+                            feil = R.string.hugin_borte;
+                        }
+                        trekkTilbake(os, t.tilgang());
                         break;
                     }
                 }

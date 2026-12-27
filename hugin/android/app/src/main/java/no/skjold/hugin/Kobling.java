@@ -2,6 +2,8 @@ package no.skjold.hugin;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -15,18 +17,24 @@ final class Kobling {
     static final String TJENESTE = "hugin";
     static final String START = "/api/pair-start";
     static final String HENT = "/api/pair-claim";
+    static final String TILLIT = "/api/trust";
+    static final String OKT = "/session/" + TJENESTE;
     static final String KAPSEL = "__Host-skjold-app";
-    /** Koden gjelder i tre minutter, og Skjold-økten i åtte timer. */
+    /** Koden gjelder i tre minutter. Økten varer 90 dager etter siste bruk, og kapselen fornyes hver gang appen åpnes. */
     static final long KODETID_MS = 180_000, VENT_MS = 2_400;
+    private static final String NOKKEL = "skm_[0-9a-f]{64}";
     private static final String SIDE = "/mobil/hugin";
-    private static final int OKT_S = 28_800;
+    private static final int OKT_S = 90 * 86_400;
 
     private Kobling() {}
 
     record Start(String ref, String bevis, String kode) {}
 
-    /** Tilgangen, eller null med {@code fremmed} satt når den gjelder en annen adresse enn den som er åpen. */
-    record Svar(String tilgang, boolean fremmed) {}
+    /**
+     * Tilgangen, og verten(e) Skjold OS oppgir for Hugin. {@code tilgang} er null når svaret er ugyldig. {@code fremmed}
+     * er satt når den gjelder en annen adresse enn den som er åpen; da skal tilgangen trekkes tilbake, ikke brukes.
+     */
+    record Svar(String tilgang, boolean fremmed, List<String> steder) {}
 
     /** Vert og eventuell port fra en ren HTTPS-adresse. Null ved sti, spørring, brukernavn eller ukryptert adresse. */
     static String vert(String adresse) {
@@ -78,6 +86,23 @@ final class Kobling {
         return status == 200 && (TJENESTE.equals(merke) || side.contains("<title>Hugin"));
     }
 
+    /** Stedene Skjold OS kan ligge når eieren skriver et domene: adressen slik den er skrevet, så sky.<domenet>. */
+    static List<String> skjoldSteder(String vert) {
+        boolean domene = vert.contains(".") && vert.matches("[a-z0-9.-]*[a-z][a-z0-9-]*") && !vert.startsWith("sky.");
+        return domene ? List.of(vert, "sky." + vert) : List.of(vert);
+    }
+
+    /** Skjold OS kjennes igjen på svaret fra /api/trust: null, eller kjennemerket til utstederen. */
+    static boolean erSkjoldOs(int status, String svar) {
+        if (status != 200) return false;
+        if ("null".equals(svar.trim())) return true;
+        try {
+            JSONObject d = new JSONObject(svar);
+            return d.optString("pin").matches("sha256:[0-9a-f]{64}") && !d.optString("short").isEmpty()
+                && !d.optString("issuer").isEmpty();
+        } catch (JSONException feil) { return false; }
+    }
+
     static String startKropp() { return "{\"app\":\"" + TJENESTE + "\"}"; }
 
     static String hentKropp(Start s) { return "{\"ref\":\"" + s.ref() + "\",\"proof\":\"" + s.bevis() + "\"}"; }
@@ -93,18 +118,25 @@ final class Kobling {
 
     /**
      * Tilgangen brukes bare når den gjelder Hugin, og Skjold OS selv oppgir serveren som er åpen. Slik får en fremmed
-     * server aldri tilgangen din. Samme vert som Skjold OS godtas, siden det er samme maskin.
+     * server aldri tilgangen din. Samme vert som Skjold OS godtas, siden det er samme maskin. Er ingen server åpen
+     * ({@code server} er null), velges en av adressene Skjold OS oppgir.
      */
     static Svar lesTilgang(String svar, String os, String server) {
+        Svar ugyldig = new Svar(null, false, List.of());
         try {
             JSONObject d = new JSONObject(svar);
             String tilgang = d.optString("token");
-            if (!TJENESTE.equals(d.optString("app")) || !tilgang.matches("skm_[0-9a-f]{64}")) return new Svar(null, false);
+            if (!TJENESTE.equals(d.optString("app")) || !tilgang.matches(NOKKEL)) return ugyldig;
             JSONObject a = d.optJSONObject("addresses");
-            boolean kjent = navn(os).equals(navn(server))
-                || a != null && (samme(a.optString("local"), server) || samme(a.optString("external"), server));
-            return new Svar(kjent ? tilgang : null, !kjent);
-        } catch (JSONException feil) { return new Svar(null, false); }
+            List<String> steder = new ArrayList<>();
+            for (String navn : new String[] {"local", "external"}) {
+                String sted = a == null ? null : vert(a.optString(navn));
+                if (sted != null && !steder.contains(sted)) steder.add(sted);
+            }
+            if (server == null) return new Svar(tilgang, false, steder);
+            boolean kjent = navn(os).equals(navn(server)) || steder.contains(server);
+            return new Svar(tilgang, !kjent, List.of(server));
+        } catch (JSONException feil) { return ugyldig; }
     }
 
     private static String navn(String autoritet) { return autoritet.replaceFirst(":[0-9]+$", ""); }
@@ -112,5 +144,12 @@ final class Kobling {
     /** Tilgangen legges i en kapsel som nettsiden selv ikke kan lese. */
     static String kapsel(String tilgang) {
         return KAPSEL + "=" + tilgang + "; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=" + OKT_S;
+    }
+
+    /** Tilgangen i kapslene WebView har for serveren, så den kan fornyes. Null når appen ikke er logget inn. */
+    static String tilgangFra(String kapsler) {
+        if (kapsler != null) for (String k : kapsler.split(";\\s*"))
+            if (k.startsWith(KAPSEL + "=") && k.substring(KAPSEL.length() + 1).matches(NOKKEL)) return k.substring(KAPSEL.length() + 1);
+        return null;
     }
 }

@@ -2,8 +2,10 @@
 <resources>
     <string name="app_navn">Hugin</string>
     <string name="sjekker">Kobler til …</string>
-    <string name="ugyldig">Bruk en adresse som hugin.eksempel.no</string>
-    <string name="ikke_hugin">Fant ikke Hugin på %1$s. Sjekk adressen og sertifikatet.</string>
+    <string name="ugyldig">Bruk en adresse som eksempel.no</string>
+    <string name="ikke_hugin">Fant ikke Skjold OS eller Hugin på %1$s. Sjekk adressen.</string>
+    <string name="ukjent_sertifikat">Android kjenner ikke sertifikatet til %1$s. Legg inn sertifikatet fra Skjold OS under Sikkerhet i Android, og prøv igjen.</string>
+    <string name="hugin_borte">Skjold OS svarer, men Hugin er ikke å nå herfra. Sjekk at tjenesten kjører.</string>
     <string name="server_borte">Kunne ikke åpne serveren</string>
     <string name="kode_tittel">Koden din er %1$s</string>
     <string name="kode_tekst">Logg inn på %1$s i nettleseren og skriv inn koden. Gå så tilbake til Hugin. Koden gjelder i tre minutter.</string>

@@ -2,6 +2,7 @@ package no.skjold.hugin;
 
 import static org.junit.Assert.*;
 
+import java.util.List;
 import org.junit.Test;
 
 public class KoblingTest {
@@ -56,8 +57,8 @@ public class KoblingTest {
         assertEquals(TILGANG, Kobling.lesTilgang(svar("hugin", TILGANG, lokal, ute), "os.eksempel.no", "hugin.eksempel.no").tilgang());
         assertEquals(TILGANG, Kobling.lesTilgang(svar("hugin", TILGANG, lokal, ""), "192.168.1.20:8443", "192.168.1.20:18300").tilgang());
         Kobling.Svar ond = Kobling.lesTilgang(svar("hugin", TILGANG, lokal, ute), "os.eksempel.no", "hugin.ond.no");
-        assertNull(ond.tilgang());
         assertTrue(ond.fremmed());
+        assertFalse(Kobling.lesTilgang(svar("hugin", TILGANG, lokal, ute), "os.eksempel.no", "hugin.eksempel.no").fremmed());
         assertTrue(Kobling.lesTilgang("{\"token\":\"" + TILGANG + "\",\"app\":\"hugin\"}", "os.eksempel.no", "hugin.eksempel.no").fremmed());
     }
 
@@ -74,6 +75,30 @@ public class KoblingTest {
         String k = Kobling.kapsel(TILGANG);
         assertTrue(k.startsWith("__Host-skjold-app=" + TILGANG + "; Path=/; Secure; HttpOnly; SameSite=Strict"));
         assertFalse(k.contains("Domain"));
+        assertTrue(k.endsWith("Max-Age=7776000"));
+        assertEquals(TILGANG, Kobling.tilgangFra("a=b; __Host-skjold-app=" + TILGANG));
+        for (String feil : new String[]{null, "", "a=b", "__Host-skjold-app=", "x__Host-skjold-app=" + TILGANG, "__Host-skjold-app=" + TILGANG + "x"})
+            assertNull(feil, Kobling.tilgangFra(feil));
+    }
+
+    @Test public void domenetFinnerSkjoldOs() {
+        assertEquals(List.of("eksempel.no", "sky.eksempel.no"), Kobling.skjoldSteder("eksempel.no"));
+        for (String bare : new String[]{"sky.eksempel.no", "eksempel.no:8443", "192.168.1.20", "192.168.1.20:8443", "server"})
+            assertEquals(List.of(bare), Kobling.skjoldSteder(bare));
+        String merke = "{\"pin\":\"sha256:" + "a".repeat(64) + "\",\"short\":\"AAAA\",\"issuer\":\"/skjold-ca.crt\"}";
+        assertTrue(Kobling.erSkjoldOs(200, merke));
+        assertTrue(Kobling.erSkjoldOs(200, "null"));
+        for (String feil : new String[]{"", "{}", "[]", "<html>", "{\"pin\":\"sha256:kort\",\"short\":\"A\",\"issuer\":\"/x\"}"}) assertFalse(feil, Kobling.erSkjoldOs(200, feil));
+        assertFalse(Kobling.erSkjoldOs(404, merke));
+    }
+
+    @Test public void utenAapenServerBrukesAdresseneFraSkjold() {
+        String lokal = "https://192.168.1.20:18300/", ute = "https://hugin.eksempel.no/";
+        Kobling.Svar s = Kobling.lesTilgang(svar("hugin", TILGANG, lokal, ute), "sky.eksempel.no", null);
+        assertEquals(TILGANG, s.tilgang());
+        assertFalse(s.fremmed());
+        assertEquals(List.of("192.168.1.20:18300", "hugin.eksempel.no"), s.steder());
+        assertEquals(List.of(), Kobling.lesTilgang(svar("hugin", TILGANG, "", "http://hugin.eksempel.no/"), "sky.eksempel.no", null).steder());
     }
 
     @Test public void bareHuginAapnes() {

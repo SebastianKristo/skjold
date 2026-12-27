@@ -10,7 +10,7 @@ const hex = n => randomBytes(n).toString('hex');
 export function start(mappe) {
   const tls = { key: readFileSync(mappe + '/server.key'), cert: readFileSync(mappe + '/server.pem') };
   const app = readFileSync(new URL('../app/src/main/assets/Hugin.html', import.meta.url), 'utf8');
-  const s = { par: null, godkjent: false, nokkel: '', adresse: `https://${HUGIN}/`, lagret: { version: 0, data: null } };
+  const s = { par: null, godkjent: false, nokkel: '', trukket: false, adresse: `https://${HUGIN}/`, lagret: { version: 0, data: null } };
   const svar = (res, status, kropp, hode = {}) => {
     res.writeHead(status, { 'Content-Type': typeof kropp === 'string' ? 'text/html; charset=utf-8' : 'application/json', ...hode });
     res.end(typeof kropp === 'string' ? kropp : JSON.stringify(kropp));
@@ -18,6 +18,8 @@ export function start(mappe) {
   const les = async req => { let b = ''; for await (const d of req) b += d; return b ? JSON.parse(b) : {}; };
 
   createServer(tls, async (req, res) => {
+    if (req.url === '/api/trust') return svar(res, 200, { pin: 'sha256:' + 'a'.repeat(64), short: 'AAAA AAAA', issuer: '/skjold-ca.crt' });
+    if (req.url === '/session/hugin' && req.method === 'DELETE') { s.trukket = req.headers.authorization === 'Bearer ' + s.nokkel; s.nokkel = ''; return svar(res, 200, {}); }
     if (req.method === 'POST' && (req.headers.origin || req.headers.cookie)) return svar(res, 403, {});
     if (req.url === '/api/pair-start') {
       if ((await les(req)).app !== 'hugin') return svar(res, 400, {});

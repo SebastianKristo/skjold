@@ -15,13 +15,13 @@ Appen sendes ikke til Google Play. Feilsøkingsbygget `no.skjold.hugin.debug` sk
 
 ## Bruk
 
-- **Egen server:** skriv adressen til Hugin, for eksempel `https://hugin.eksempel.no`. Appen åpner bare adressen når det er
-  Hugin som svarer, og bare over HTTPS.
+- **Egen server:** skriv domenet til Skjold OS, for eksempel `eksempel.no`, eller adressen til Hugin. Appen prøver domenet
+  slik det er skrevet, så `sky.<domenet>`, og finner Hugin selv etter innloggingen. Alt går over HTTPS.
 - **Innlogging:** appen viser en kode, åpner Skjold OS i nettleseren, og du skriver inn koden der. Passordet skrives aldri
-  i appen. Tilgangen gjelder bare Hugin og varer like lenge som økten i Skjold OS.
+  i appen. Tilgangen gjelder bare Hugin og varer i 90 dager etter siste gang du åpnet appen.
 - **Uten server:** velg «Prøv uten server». Da ser du eksempelsaker og kan ordne kilder på enheten.
-- **Lokal adresse:** Skjold OS hjemme har egen sertifikatutsteder. Legg den inn på telefonen først, ellers sier appen at den
-  ikke fant Hugin.
+- **Lokal adresse:** Skjold OS hjemme har egen sertifikatutsteder. Last den ned fra `https://<adressen>/skjold-ca.crt`
+  og legg den inn som CA-sertifikat under Sikkerhet i Android. Appen sier fra når den mangler.
 
 ## Personvern
 

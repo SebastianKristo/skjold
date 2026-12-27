@@ -171,6 +171,19 @@ await js(`()=>{location.href='hugin://choose-server'}`);
 ok('bytt server', await til(velger));
 apne(); sh('am force-stop ' + P); apne();
 ok('valget er glemt etter bytte', await til(velger, 60));
+
+// ── Domenet til Skjold OS i stedet for adressen til Hugin ──
+const domene = async sted => {
+  server.adresse = sted; server.godkjent = false;
+  await koble(OS); const d = await til(() => { const y = dialog(); return y.includes('012 345') && y; });
+  server.godkjent = true; return !!d;
+};
+ok('domenet til Skjold OS gir kode med en gang', await domene(`https://${FREMMED}/`));
+ok('en adresse som ikke er Hugin brukes ikke, og tilgangen trekkes tilbake', await til(() => server.trukket) && (await adresse()).startsWith('file:') && await velger());
+ok('ny kode', await domene(`https://${HUGIN}/`));
+ok('Hugin åpnes innlogget på adressen Skjold OS oppgir', await til(inne, 60) && (await adresse()).startsWith(`https://${HUGIN}/`)); bilde('8-domene');
+sh('am force-stop ' + P); apne();
+ok('serveren huskes etter innlogging med domenet', await til(inne, 60));
 ok('ingen krasj i appen', !/FATAL EXCEPTION[\s\S]{0,300}no\.skjold\.hugin/.test(adb('logcat', '-b', 'crash', '-d')));
 
 // ── Det signerte utgivelsesbygget ──
