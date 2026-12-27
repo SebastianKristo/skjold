@@ -13,7 +13,7 @@ export const FEILTEKST: Record<Feilkode, string> = {
   'ingen-kontakt': 'Fikk ikke kontakt med serveren. Sjekk adressen og nettet.',
   'ingen-tilgang': 'Appen har ikke tilgang. Be eieren av serveren gi Musikk tilgang.',
   'for-mange': 'For mange forsøk. Vent litt før du prøver igjen.',
-  'ugyldig-adresse': 'Skriv et domene som sky.eksempel.no, uten sti.',
+  'ugyldig-adresse': 'Skriv et domene som eksempel.no, uten sti.',
   'ugyldig-svar': 'Serveren svarte ikke som ventet. Sjekk at domenet er riktig.',
   'lagring-feilet': 'Kunne ikke lagre på enheten. Prøv igjen.',
   annet: 'Noe gikk galt. Prøv igjen.',

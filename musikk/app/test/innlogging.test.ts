@@ -141,16 +141,16 @@ test('demo har én inngang på iPhone og iPad, og ingen på Android', () => {
 test('utlogging trekker tilgangen tilbake hos Skjold og sletter alltid det lokale', () => {
   const lag = les('src/innlogging/index.ts');
   const ut = lag.slice(lag.indexOf('async loggUt'), lag.indexOf('harDemo:'));
-  assert.match(ut, /fetch\(P\.os\(vert\) \+ P\.ruter\.F9, \{ method: 'DELETE', headers: \{ Authorization: 'Bearer ' \+ tilgang \}, credentials: 'omit'/);
+  assert.match(ut, /fetch\(base \+ P\.ruter\.F9, \{ method: 'DELETE', headers: \{ Authorization: 'Bearer ' \+ tilgang \}, credentials: 'omit'/);
   // Svaret fra Skjold stopper aldri den lokale slettingen.
   assert.match(ut, /\.catch\(\(\) => undefined\);[\s\S]*await api\.logout\(\)/);
-  // Tilgangen sendes bare når appen er koblet til tjenesteadressen på det samme domenet.
+  // Tilgangen sendes bare til Skjold OS den kom fra, over HTTPS.
   // Regelen ligger i osTilgang, som også brukes når appen svarer på spørsmål fra Skjold OS.
-  assert.match(ut, /const os = osTilgang\(\);\s*if \(os\) \{\s*const \{ vert, tilgang \} = os;/);
+  assert.match(ut, /const os = osTilgang\(\);\s*if \(os\) \{\s*const \{ base, tilgang \} = os;/);
   const regel = lag.slice(lag.indexOf('function osTilgang'), lag.indexOf('async function spor'));
-  assert.match(regel, /if \(api\.demo \|\| !vert \|\| api\.serverUrl !== P\.tjenesteadresse\(vert\) \|\| !new RegExp/);
+  assert.match(regel, /if \(api\.demo \|\| !base\.startsWith\('https:\/\/'\) \|\| !new RegExp/);
   // Domenet kan være byttet i en annen app. Derfor brukes adressen tilgangen kom fra, ikke det lagrede domenet.
-  assert.match(regel, /const vert = skjoldDomene\(.*api\.serverUrl/);
+  assert.match(regel, /const base = api\.osUrl;/);
   assert.doesNotMatch(ut + regel, /lesDomene/);
   for (const fil of ['app/_layout.tsx', 'app/(main)/(home,new,library,podcasts,search)/settings.tsx']) assert.doesNotMatch(les(fil), /api\.logout\(/, fil);
 });

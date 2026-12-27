@@ -22,6 +22,11 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'domene-374', versjon: '0.3.74', illustrasjon: 'merke', plattformer: ['ios', 'android'],
+    tittel: 'Enklere å koble til Skjold OS',
+    tekst: 'Skriv bare domenet ditt, så finner Musikk Skjold OS. Må du koble til på nytt, viser appen det med en gang.',
+  },
+  {
     id: 'telefon-373', versjon: '0.3.73', illustrasjon: 'merke', plattformer: ['ios', 'android'],
     tittel: 'Logg inn med telefonen',
     tekst: 'Når Skjold OS er oppdatert, kan du logge inn på nettsiden med Musikk-appen. Ha appen åpen og velg tallet du ser på nettsiden. Er det ikke deg, velger du Nei.',

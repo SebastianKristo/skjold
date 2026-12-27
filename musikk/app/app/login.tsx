@@ -84,9 +84,10 @@ export default function Login() {
   const { delt: wide, polstring, felt, kant, gap } = fjordBrett(width, height, fontScale);
   const fraEnhet = Platform.OS === 'web' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('enhet');
   const lagret = innlogging.lagret();
-  const known = (fraEnhet || lagret.kjent) && Boolean(lagret.server);
+  const kobleOs = Platform.OS !== 'web' && lagret.skjoldOs;
+  const known = (fraEnhet || lagret.kjent) && Boolean(lagret.server) && !kobleOs;
   const [step, setStep] = useState<Step>(known ? 'login' : 'welcome');
-  const [inngang, setInngang] = useState<'velkomst' | 'adresse'>('velkomst');
+  const [inngang, setInngang] = useState<'velkomst' | 'valg' | 'adresse'>(kobleOs ? 'valg' : 'velkomst');
   const [url, setUrl] = useState(lagret.server || lagret.fast);
   // To adresser: lokal (hjemme, funnet automatisk) og ekstern (ute, bak Cloudflare).
   const [local, setLocal] = useState(lagret.lokal);
@@ -462,7 +463,7 @@ export default function Login() {
 
   if (demo) return <Demo avslutt={() => visDemo(false)} />;
   if (step === 'welcome') {
-    return <FirstRun name="Musikk" start={inngang} done={() => router.replace("/")} login={afterWelcome} lokal={LAN_SOK ? () => router.push('/skjold' as never) : undefined} />;
+    return <FirstRun name="Musikk" start={inngang} utlopt={kobleOs && lagret.utlopt} done={() => router.replace("/")} login={afterWelcome} lokal={LAN_SOK ? () => router.push('/skjold' as never) : undefined} />;
   }
   const panel = step === 'server' ? serverStep : step === 'code' ? codeStep : loginStep;
   const tilbake = !known || step === 'code';
