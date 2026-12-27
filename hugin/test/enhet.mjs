@@ -56,6 +56,8 @@ for (const c of [m + '/ca.pem']) {
 // En treg emulator får ellers «svarer ikke»-dialoger fra Android selv over appen.
 sh('settings put secure show_ime_with_hard_keyboard 0; settings put global hide_error_dialogs 1; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; settings put secure immersive_mode_confirmations confirmed; svc power stayon true; wm dismiss-keyguard');
 try { adb('uninstall', P); } catch { /* ikke installert */ }
+const nett = av => sh(`settings put global airplane_mode_on ${av ? 1 : 0}; am broadcast -a android.intent.action.AIRPLANE_MODE --ez state ${av} >/dev/null 2>&1; svc wifi ${av ? 'disable' : 'enable'}; svc data ${av ? 'disable' : 'enable'}`);
+nett(false); // en avbrutt kjøring kan ha etterlatt flymodus
 adb('logcat', '-c');
 
 ok('ren installasjon', /Success/.test(adb('install', ett)));
@@ -99,7 +101,6 @@ ok('bokmerke', await trykk(/^(Lagre|Lagre artikkel|Bokmerke|Lagre sak|Lagre sake
 await trykk(/Avisa sak 2/); ok('fulltekst hentes', await ser(/Fulltekst nummer 2/, 60), tekster().slice(0, 40)); bilde('7-artikkel');
 let spurt = await styr('/spurt'); ok('kilden får aldri innloggingsnøkkelen', spurt.length > 2 && !spurt.some(s => s.includes('NØKKEL')), spurt);
 ok('uten Gemini Nano gis et merket utdrag', await trykk(/Oppsummer/) && await ser(/[Tt]ekstutdrag|TextRank|utdrag/, 40), tekster().slice(0, 40)); bilde('8-sammendrag');
-const nett = av => sh(`settings put global airplane_mode_on ${av ? 1 : 0}; am broadcast -a android.intent.action.AIRPLANE_MODE --ez state ${av} >/dev/null 2>&1; svc wifi ${av ? 'disable' : 'enable'}; svc data ${av ? 'disable' : 'enable'}`);
 nett(true); await vent(2000); await styr('/nullstill'); stopp(); await vent(2000); apne();
 ok('sakene ligger der uten nett', await ser(/Avisa sak 1/, 60)); await trykk(/Avisa sak 2/); ok('fullteksten ligger der uten nett', await ser(/Fulltekst nummer 2/, 40), tekster().slice(0, 40));
 spurt = await styr('/spurt'); ok('kildene ble ikke spurt uten nett', !spurt.length, spurt); nett(false); await vent(8000 * T);
