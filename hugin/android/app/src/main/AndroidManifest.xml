@@ -4,7 +4,7 @@
   android:dataExtractionRules="@xml/dataregler" android:usesCleartextTraffic="false"
   android:networkSecurityConfig="@xml/nettverk" android:theme="@style/Hugin">
   <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:resizeableActivity="true"
-   android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|keyboard|keyboardHidden|navigation"
+   android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|fontScale|keyboard|keyboardHidden|navigation"
    android:windowSoftInputMode="adjustResize">
    <intent-filter>
     <action android:name="android.intent.action.MAIN"/>
