@@ -26,7 +26,10 @@ struct Skjoldprofil {
     }
 
     private static func bildedata(_ verdi: String?, tilgang: Tilgang, nett: Nett) async throws -> Data? {
-        guard let verdi else { return nil }
+        guard let verdi, !verdi.isEmpty else {
+            // I Skjold OS kjenner ikke Huske bildet. Der svarer porten med bildet til den som er logget inn, eller 404.
+            return tilgang.vei == .os ? try await tilgang.kall(nett).send("/api/me/avatar", frist: 10) : nil
+        }
         // Bare Huske-serverens egen avatarsti kan bruke den innloggede økten.
         let sti = verdi.hasPrefix(tilgang.tjeneste + "/") ? String(verdi.dropFirst(tilgang.tjeneste.count)) : verdi
         if sti.wholeMatch(of: /\/api\/me\/avatar\?v=[a-f0-9]{1,32}/) != nil {

@@ -55,6 +55,22 @@ struct SkjoldprofilTester {
         #expect(profil?.bilde != nil)
     }
 
+    @Test func bildeFraSkjoldOS() async throws {
+        let bilde = try #require(UIGraphicsImageRenderer(size: CGSize(width: 6, height: 6)).image { _ in }.jpegData(compressionQuality: 1))
+        let vert = Falsktransport.vert { r, _ in
+            guard r.value(forHTTPHeaderField: "Authorization") == "Bearer test" else { return (401, Data()) }
+            if r.url?.path == Plassholder.meg { return (200, Data(#"{"user":{"id":"1","name":"Demo","avatarUrl":null}}"#.utf8)) }
+            return r.url?.path == "/api/me/avatar" && r.url?.query == nil ? (200, bilde) : (404, Data())
+        }
+        var t = Tilgang(domene: "eksempel.no", tjeneste: "https://" + vert, token: "test", brukerId: "1", navn: "Test")
+        #expect(try await Skjoldprofil.hent(t, nett: Falsktransport.nett())?.bilde != nil)
+        // Med Skjold Cloud finnes ikke veien, og den spørres ikke.
+        t.vei = .cloud
+        let sky = try await Skjoldprofil.hent(t, nett: Falsktransport.nett())
+        #expect(sky?.navn == "Demo")
+        #expect(sky?.bilde == nil)
+    }
+
     @Test func utenBilde() async throws {
         let vert = Falsktransport.vert { _, _ in (200, Data(#"{"bruker":{"id":"1","name":"Demo"}}"#.utf8)) }
         let t = Tilgang(domene: "eksempel.no", tjeneste: "https://" + vert, token: "test", brukerId: "1", navn: "Test")
