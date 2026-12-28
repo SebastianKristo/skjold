@@ -5,6 +5,7 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 28.12.2026
+- Fjernkontrollen på iPhone og iPad har enhetsvalg, sveipeflate, spill og pause, 15-sekunders hopp og flytting.
 - Apple TV har fått personlig Top Shelf, Siri-søk, videoklipp, plakatvisning, hurtigvalg og spolebilder. Apple-klientene kan flytte avspilling og huske tekstvalg per serie.
 - Apple TV har fått en sidemeny som åpnes med fokus, nye plakat- og episoderader, filmvalg og avspillingskø.
 - Apple TV kan søke etter undertekster fra detaljsiden og spilleren, også uten tekstspor. Bla gjennom har fått filteret «Mangler norsk tekst».

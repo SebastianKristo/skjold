@@ -1,5 +1,5 @@
-Kontroller Skjold Media i SebastianKristo/skjold. Les siste OVERLEVERING.md og SYSTEMENDRINGER.md i media/overlevering/tv-redesign og webfunksjoner.
+Kontroller Skjold Media i SebastianKristo/skjold. Les OVERLEVERING.md og SYSTEMENDRINGER.md i media/overlevering/{webfunksjoner,tv-redesign}.
 
-Sebastian ba om TV-funksjoner, tekstanalyse, serverautomatikk og flytting. #1069 chatgpt/media-tv-redesign (4117a6c3) har Apple-klientene. #1093 chatgpt/media-webfunksjoner (f6df653f) har web, Android og server. OS-sjekken besto 17/17.
+Sebastian godkjente ryddigere webinnstillinger og mobilfjernkontroll. #1093 chatgpt/media-webfunksjoner (b88af46a) har web og Android. #1069 chatgpt/media-tv-redesign (16c0e14b) har Apple. Ingen nye server- eller OS-endringer i denne runden. OS-sjekken besto 17/17 på #1093.
 
-Samordne #1090 og #1091 uten dobbelt migrering. Bekreft godkjent appgruppe på begge TV-mål før distribusjon. Prøv Siri, Top Shelf, fjernstyring på fysisk utstyr, Jellyfin, nattjobber og gjenoppretting. Behold OS-innloggingen og lokale forskjeller ved overføring til mobil-start/media i skjold-os. Kjør tester og OS-sjekk i begge kopier. Meld avvik. Ikke flett eller gi ut uten Sebastians ja.
+Prøv fysiske enheter, raske sveip og profilbytte. Kontroller innloggingen og bevar lokale forskjeller ved overføring til mobil-start/media i skjold-os. Kjør testene og OS-sjekken i begge kopier. Meld avvik. Ikke flett eller gi ut uten Sebastians ja.

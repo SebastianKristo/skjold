@@ -1,3 +1,49 @@
+# Innstillinger og mobilfjernkontroll
+
+28.12.2026 · Runde 7 · chatgpt/media-tv-redesign · #1069 · 16c0e14b
+
+Fjernkontrollen på iPhone og iPad har enhetsvalg, sveipeflate, spill og pause, 15-sekunders hopp og flytting. Slå på styring for samme profil på begge enheter. Åpne Mer › Fjernkontroll i web eller Innstillinger › Fjernkontroll på mobil. Sveip vannrett for å hoppe 15 sekunder. Trykk for spill eller pause. Bruk knappene som alternativ. TV-meny og volum styres fortsatt på TV-en.
+
+## DELT kode og virkning
+
+Apple i #1069, web og Android i #1093. RemoteDevices.swift og Remote.kt deler mottaker med henholdsvis Mac og Apple TV samt Android TV. Disse har samme skjermbilder som før. Alle mottakere rapporterer status raskere etter en kommando. Android telefon, nettbrett og Fold bruker PlaybackRemote. Innstillingsmenyen på web grupperer servervalg, holder søket synlig på stor skjerm og åpner gruppen med valgt side. Bibliotekhelse har filkontroll og snarveier til drift. Nye søketester sjekker administratorgrensen. Se også CHANGELOG.md og docs/showcase/skjold-apper.html.
+
+media/apps/apple/Shared/App/RemoteDevices.swift
+
+## Server og angre
+
+Ingen nye felter, motorendringer eller databasesteg. POST /api/me/remote gir devices og command, POST /api/me/remote/control bruker target, action, position og source. GET /api/admin/automation gir plan, status, inspection, gpu og sessions. PUT lagrer hele planen. Behold mottakeren i #1093 ved testing av Apple. Angre kodecommit og dokumentasjonscommit i hver gren. Lagrede valg beholdes. Ingen nye OS-tilpasninger.
+
+## Kontroll og bilder 28.12.2026
+
+- #1093 b88af46a. npm test 32/32 og npm run build besto. Gradle :app:compileDebugKotlin :tv:compileDebugKotlin besto. Chrome 1320 × 850, 390 × 844 og 420 × 860 med lokal testserver. Sjekket lagring ved omlasting, GPU-søk og filkontroll. To nettlesere med testfilm. Pause ved 27,20 s, sveip til 42,20 s og flytting med opprinnelig spiller på pause.
+- #1069 16c0e14b. xcodebuild for SkjoldiOS og SkjoldTV i simulator uten signering besto. iPhone-bildet er en isolert SwiftUI-visning med fiktive enheter i simulatoren før siste justering av statusoppdatering og låsing av enhetsvalg.
+- Ikke prøvd på fysisk utstyr, Android-emulator, iPad i delt skjerm eller med ekte GPU-data. Mac ikke bygget i denne runden. Kontroller raske kommandoer og profilbytte. Gjentatte sveip kan bruke samme sist rapporterte posisjon. Silo internal/playback/remote/control.go og move.go brukt som referanse. Egen kode.
+
+## Skjold OS på #1093
+
+OK    merket i server/src/index.ts finnes nøyaktig én gang
+OK    token-linjen i web/src/api/client.ts finnes nøyaktig én gang
+OK    typekontroll med tilpasningen
+OK    /api/health svarer uten portens headere
+OK    uten portens headere: 403
+OK    feil nøkkel: 403
+OK    ugyldig bruker: 403
+OK    administrator er logget inn
+OK    vanlig bruker er en egen bruker
+OK    samme bruker neste gang
+OK    rolle som ikke stemmer: 403
+OK    Hjem
+OK    innstillinger lagres
+OK    vanlig bruker får ikke serverinnstillingene
+OK    administrator får serverinnstillingene
+OK    bibliotek fra SKJOLD_LIBRARIES
+OK    Innstillinger › Biblioteker (kjent feil på main før Claudes rettelse er inne)
+
+Koblingen til Skjold OS er hel.
+
+---
+
 # Skjold TV og Apple-klientene, runde 6
 
 28.12.2026 · #1069 · chatgpt/media-tv-redesign · kode 4117a6c3. Tilhørende API i #1093, se docs/API.md der.
