@@ -1,3 +1,94 @@
+# Fjernkontroll, undertekster og server, runde 3
+
+28.12.2026 · #1093 · chatgpt/media-webfunksjoner · kode f6df653f. Følger opp Sebastians valg av funksjoner fra del 3–6. Samordne med #1069 for Apple-klientene, #1090 for undertekster og #1091 for migrering 5.
+
+## Bruk
+
+- Web har Mer › Fjernkontroll, Android telefon/nettbrett/Fold har Innstillinger › Fjernkontroll. Slå på mottak på begge enheter med samme profil. Android TV tar imot via Innstillinger. Web kan kreve et trykk på Spill. Ingen styring av Se sammen, opptak, direktesending eller frakoblede kopier er tilsiktet. Mottakerens posisjon kan avvike noen sekunder under flytting.
+- I spilleren velges tekst for serien med språket samt tvungen tekst og hørselsstøtte. Slå av tekst og fjern serievalget for å gå tilbake. Tekststil gjelder denne enheten og vanlig tekst, ikke innbrent tekst. Android endrer stilen neste gang spilleren åpnes.
+- Webadministrator finner analyse i Bibliotekverktøy › Undertekster › Vis spor. Tekstkontroll og synk er heuristikker. Lydanalysen gir et forslag ved tydelig samsvar, «Lagre» endrer felles forskyvning. Rensing krever bekreftelse. Originalen er tilgjengelig i redigeringen. Begrenset gjenkjenning for norsk, svensk, dansk, finsk og engelsk. Innebygd søk har bare OpenSubtitles. Parallelle leverandører krever Jellyfin og konfigurert OpenSubtitles.
+- Bibliotekhelse › Automatisk vedlikehold har separate brytere. Ved import sjekkes opptil fem av de siste 100 nye titlene per minutt, bare hele treff på fil og språk hentes. Masseimport kan overskride dette. Nattjobben kontrollerer filer, og kan bestille én ny 720p-kopi fra administratorens mest sette titler siste 30 dager i Nedlastinger. Den velges ikke automatisk for andre profiler. Planen er frivillig. Overvåk plass og rydd kopiene. Vedlikeholdsvinduet styrer start, påbegynt kontroll kan fortsette.
+- Automatiske databasekopier inkluderer Media-metadata og historikk. Med bildevalget kopieres bildebufferen ved siden av .db i .db.images. Ved gjenoppretting stans Media, bruk riktig .db og kopier bildemappene tilbake under cache/images. Manglende, ukachede og eksterne originalplakater samt Jellyfins database krever egen sikring. Ingen automatisk gjenoppretting eller sletting av filmfiler. Lagring og duplikater beregnes for kontrollert utvalg. GPU leses fra nvidia-smi eller Linux sysfs der mulig. Aktivitet viser motorens årsaker, ikke beregnet GPU-bruk per film.
+
+## DELT kode
+
+Se docs/API.md, CHANGELOG og visningssiden. Nye rutefiler håndterer fjernstyring og klipp, subtitles analyserer og lagrer serievalg, admin/automation styrer plan, kopier og maskinvare. Begge motorene bruker samme preferanser. Ingen nye databaseversjoner denne runden. Ingen endring i OS, innlogging, port, sky eller sertifikater.
+
+- apps/android/app/src/main/java/no/skjold/app/nav/SkjoldApp.kt
+- apps/android/app/src/main/java/no/skjold/app/screens/player/PlayerSheets.kt
+- apps/android/app/src/main/java/no/skjold/app/screens/settings/SettingsScreen.kt
+- apps/android/core/src/main/java/no/skjold/core/api/Peer.kt
+- apps/android/core/src/main/java/no/skjold/core/api/SkjoldApi.kt
+- apps/android/core/src/main/java/no/skjold/core/model/Models.kt
+- apps/android/player/src/main/java/no/skjold/player/CaptionOptions.kt
+- apps/android/player/src/main/java/no/skjold/player/PlayerController.kt
+- apps/android/player/src/main/java/no/skjold/player/PlayerSurface.kt
+- apps/android/player/src/main/java/no/skjold/player/Remote.kt
+- apps/android/tv/src/main/java/no/skjold/tv/TvApp.kt
+- apps/android/tv/src/main/java/no/skjold/tv/screens/TvMainScreen.kt
+- apps/android/tv/src/main/java/no/skjold/tv/screens/TvPlayerScreen.kt
+- server/src/admin/automation.ts
+- server/src/admin/maintenance.ts
+- server/src/engine/jellyfin/downloads.ts
+- server/src/engine/jellyfin/playback.ts
+- server/src/engine/jellyfin/subtitles.ts
+- server/src/routes/adminExtra.ts
+- server/src/routes/devicesLive.ts
+- server/src/routes/personal.ts
+- server/src/routes/playback.ts
+- server/src/routes/previews.ts
+- server/src/routes/subtitles.ts
+- server/src/subtitles/analysis.ts
+- server/src/subtitles/night.ts
+- server/src/subtitles/series.ts
+- server/test/preferences.test.ts
+- web/src/App.tsx
+- web/src/api/types.ts
+- web/src/components/AppShell.tsx
+- web/src/libraryTools/Automation.tsx
+- web/src/libraryTools/LibraryTools.tsx
+- web/src/libraryTools/TextJobs.tsx
+- web/src/player/PlaybackSettings.tsx
+- web/src/player/PlayerPage.tsx
+- web/src/player/Remote.tsx
+- web/src/utils/webPrefs.ts
+
+## Kontrollert
+
+Linux Docker fire kjerner, npm run typecheck og npm test 655/655. Web npm run build og npm test 30/30, advarsel om pakkestørrelse. Gradle --offline :app:compileDebugKotlin :tv:compileDebugKotlin besto med prosjektets eksisterende sdk/android-login. Chrome med midlertidig profil og generert testvideo. Fikk 12 s H.264 uten lyd. Målt +2000 ms ved innlagt +2000 ms. Én reklamelinje fjernet. Pause, fortsett og flytting fra PC-fane til mobilbredde (kilden pauset ved 35,3 s, mottaker spilte ved 37,6 s etter overføringen).
+
+Bygg f6df653f, Chrome 1320 × 850 og 420 × 860, 28.12.2026. [fjernkontroll](bilder/web-fjernkontroll-2026-12-28.png) · [automatikk](bilder/web-automatikk-2026-12-28.png) · [lydsynk](bilder/web-lydsynk-2026-12-28.png)
+
+## Skjold OS
+
+```
+OK    merket i server/src/index.ts finnes nøyaktig én gang
+OK    token-linjen i web/src/api/client.ts finnes nøyaktig én gang
+OK    typekontroll med tilpasningen
+OK    /api/health svarer uten portens headere
+OK    uten portens headere: 403
+OK    feil nøkkel: 403
+OK    ugyldig bruker: 403
+OK    administrator er logget inn
+OK    vanlig bruker er en egen bruker
+OK    samme bruker neste gang
+OK    rolle som ikke stemmer: 403
+OK    Hjem
+OK    innstillinger lagres
+OK    vanlig bruker får ikke serverinnstillingene
+OK    administrator får serverinnstillingene
+OK    bibliotek fra SKJOLD_LIBRARIES
+OK    Innstillinger › Biblioteker (kjent feil på main før Claudes rettelse er inne)
+
+Koblingen til Skjold OS er hel.
+```
+
+## Ikke prøvd og tilbakeføring
+
+Ingen ekte OS-installasjon, faktisk Jellyfin, ekstern leverandør, GPU, fysisk Android, nattkjøring over tid, full gjenoppretting eller flytting mellom fysiske enheter. Test særlig profilbytte og store kataloger. Slå av jobbene og reverser f6df653f med tilhørende dokumentasjon. Lagrede preferanser og innstillinger ignoreres av gammel kode. Nedlastinger, sikkerhetskopier og tekstredigeringer består. Ikke gi ut uten godkjenning.
+
+---
+
 # Biblioteker bak Skjold OS-porten, runde 2
 
 28.12.2026 · chatgpt/media-webfunksjoner · utkast #1093 · kode db5c7aa3. Denne kontrollen erstatter 403-resultatet fra runde 1.

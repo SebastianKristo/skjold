@@ -1,3 +1,5 @@
-Kontroller db5c7aa3 i SebastianKristo/skjold, chatgpt/media-webfunksjoner, utkast #1093. Les media/overlevering/webfunksjoner/OVERLEVERING.md. Sebastian ba om å rette 403 i Biblioteker. Media henter nå listen direkte i begge motorer. Alle 17 OS-kontroller besto. Ingen klient- eller innloggingsendring.
+Kontroller Skjold Media i SebastianKristo/skjold. Les siste OVERLEVERING.md og SYSTEMENDRINGER.md i media/overlevering/tv-redesign og webfunksjoner.
 
-Sammenlign med eksisterende rettelse i mobil-start/media i skjold-os og behold lokale tilpasninger. Kjør testene og skjold-os-sjekk.py i begge kopier. Prøv ekte OS og Jellyfin med begge roller. Meld fra ved avvik. Ikke flett eller gi ut uten Sebastians ja.
+Sebastian ba om TV-funksjoner, tekstanalyse, serverautomatikk og flytting. #1069 chatgpt/media-tv-redesign (4117a6c3) har Apple-klientene. #1093 chatgpt/media-webfunksjoner (f6df653f) har web, Android og server. OS-sjekken besto 17/17.
+
+Samordne #1090 og #1091 uten dobbelt migrering. Bekreft godkjent appgruppe på begge TV-mål før distribusjon. Prøv Siri, Top Shelf, fjernstyring på fysisk utstyr, Jellyfin, nattjobber og gjenoppretting. Behold OS-innloggingen og lokale forskjeller ved overføring til mobil-start/media i skjold-os. Kjør tester og OS-sjekk i begge kopier. Meld avvik. Ikke flett eller gi ut uten Sebastians ja.
