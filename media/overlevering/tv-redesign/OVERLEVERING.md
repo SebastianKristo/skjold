@@ -1,3 +1,22 @@
+# Logg inn på TV med Skjold Media-appen
+
+28.12.2026 · Runde 8 · chatgpt/media-tv-redesign · #1069 · 811d17d4
+
+Apple TV viser en QR-kode for Skjold Media-appen først. Velg Nettleser for å logge inn på nett. Sebastian godkjente begge TV-menyene. apps/apple/Shared/Screens/TVOnboardingViews.swift (DELT mappe, kun tvOS) styrer presentasjonen. Se også CHANGELOG.md og docs/showcase/skjold-apper.html. iPhone, iPad, Mac, Android telefon, nettbrett, Fold og web er uendret.
+
+## Oppførsel og server
+
+TV-en bruker den eksisterende mobiladressen skjold://link?code=… med seks tegn fra enhetskoden. QR-valget Nettleser bruker qrUrl med web=1. Samme økt og utløp ved bytte. Koden må godkjennes av brukeren på samme server. Ingen automatisk innlogging eller serverbytte. Passord, manuelt kodevalg og serverbytte er bevart. Ingen endringer i server, database, OS, autentiseringsprotokoll eller signering. OS-sjekken ble ikke kjørt på nytt for disse TV-filene. Forrige resultat står nedenfor. Angre kode- og dokumentasjonscommit for plattformen uten databasesteg.
+
+## Kontroll
+
+- xcodebuild SkjoldTV med generisk tvOS-simulator uten signering besto. Apple TV 4K 1080p tvOS 27.3, kode 811d17d4. Leste QR fra simulatoren med Core Image og bekreftet at den kun har forventet adresse og seks tegn. Skjermbildet i #1069 viser menyutsnitt uten aktiv kode.
+- simctl openurl med fiktiv kode i iPhone 17 Pro-simulator åpnet Media etter systembekreftelse. Simulatoren ba om serveradresse.
+- Gradle --offline :tv:compileDebugKotlin :app:compileDebugKotlin besto.
+- Ikke prøvd med fysiske kameraer, innlogget mobil, Android-emulator, utløp eller nettleserbytte. Enkelte kameraer kan ignorere egendefinerte lenker. Bruk da Skjold-appens kodeskanner eller velg Nettleser. Kontroller særlig at valgt server stemmer før godkjenning.
+
+---
+
 # Innstillinger og mobilfjernkontroll
 
 28.12.2026 · Runde 7 · chatgpt/media-tv-redesign · #1069 · 16c0e14b
