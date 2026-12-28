@@ -19,6 +19,7 @@ import { AdminRedirect } from './pages/settings/redirects';
 import { PlayerHostProvider, PlayerHostView, PlayRoute } from './player/PlayerHost';
 
 // Heavier, less frequently used screens are split out (player pulls in hls.js on demand).
+const KinoPage = lazy(() => import('./kino/Live'));
 const PartyPage = lazy(() => import('./pages/PartyPage').then((m) => ({ default: m.PartyPage })));
 const SettingsPage = lazy(() => import('./pages/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const LiveTvPage = lazy(() => import('./pages/LiveTvPage').then((m) => ({ default: m.LiveTvPage })));
@@ -59,6 +60,7 @@ function Gate() {
     <CrashBoundary resetKey={pathname}>
     <Suspense fallback={<PageLoader />}>
       <Routes>
+        <Route path="/kino" element={<KinoPage />} />
         <Route path="/play/:id" element={<PlayRoute />} />
         <Route path="/tv/play/:channelId" element={<LivePlayerPage />} />
         <Route path="/gratis/:source/:id/spill" element={<FreePlayerPage />} />
