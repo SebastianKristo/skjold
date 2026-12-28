@@ -1,3 +1,54 @@
+# Skjold TV, runde 3
+
+28.12.2026 · SebastianKristo/skjold · utkast #1069 · chatgpt/media-tv-redesign · kode 049c0df6. Siste dokumentasjonscommit er grenens HEAD. Fortsettelse av 144fdb01.
+
+## Hva som er endret
+
+Apple TV er oppdatert. iPhone, iPad, Mac, Android telefon/nettbrett/Fold, Android TV og nettklienten er uendret. Dette er egen SwiftUI-kode i Skjold under eksisterende MIT-lisens. Visuelle referanser var [Plex på Apple TV](https://9to5mac.com/2025/01/22/plex-new-apple-tv-preview/) og [Silo Apples publiserte TV-visninger](https://github.com/Silo-Server/silo-apple/tree/main/project-images/app-store/apple-tv). Ingen tredjepartskode, bilder, logoer eller nye avhengigheter er innført. Ingen endring av lisens eller signering.
+
+## Endrede filer
+
+Under media/apps/apple/Shared/ gjelder alle endringer bare tvOS.
+
+- Screens/TVNavigation.swift – systemets fanelinje fra tvOS 18, egen navigasjonssti per fane, Mer med profil og verktøy. Beholder egen meny for tvOS 17. Utvidet lokal teststart for demo i debugbygg.
+- Screens/TVHome.swift – brede kort i Fortsett, kortinformasjon og visningsvalg.
+- Screens/TVScreens.swift – marger, kort, lesekontrast, bildebytte og redusert bevegelse.
+- Screens/TVDetail.swift – fremdrift, handlinger, rollebesetning, sesonger og episoder.
+- Screens/TVSearchView.swift – dempet bakgrunn fra fokusert tittel.
+- Screens/ProfilePickerView.swift (DELT) – TV-bakgrunn, skrift og plassering av profilopplysninger. Endring avgrenset med os(tvOS). iOS og iPadOS kontrollbygd. Mac ikke kontrollbygd i denne runden.
+- Player/TVPlayerChrome.swift – neste episode, kontrast og redusert bevegelse.
+- media/CHANGELOG.md og media/docs/showcase/skjold-apper.html – endringslogg og forenklet modell. Modellen viser et utvalg under Mer og er ikke publisert.
+
+## Endret oppførsel
+
+Fra tvOS 18 brukes opp til toppmenyen. Der er Søk, Hjem, Filmer, Serier, Direkte-TV når tilgjengelig og Mer. Under Mer finner man profilbytte, tilgjengelige opptak, favoritter, For deg, kalender, Se sammen og innstillinger. Ved serievisning er avspillingen over sesongene og episodene. Hjem har fortsatt Anbefalt, Bla gjennom og Kategorier. Ingen ny avspillingsmotor. Eksisterende innlogging, transportmenyer og tilganger gjelder fortsatt. Dette er en kombinasjon av oppsett, ingen egen bryter mellom to temaer.
+
+## Serveren og koblingen til Skjold OS
+
+Ingen endringer i server, kontrakt, innlogging eller port. Ingen type D. skjold-os-sjekk.py er ikke kjørt for de rene klientendringene.
+
+## Slik angres endringen
+
+Tilbakestill kun kodecommit 049c0df6 og tilhørende dokumentasjon for denne runden. Behold fokusarbeidet fra 144fdb01. Ingen migrering.
+
+## Hvordan det er prøvd
+
+Xcode 27.3, XcodeGen og usignerte simulatorbygg av SkjoldTV og SkjoldiOS. Apple TV 4K (4. generasjon, simulert i 1080p), tvOS 27.3. Skjermbildene i bilder/appletv-*-2026-12-28.png er fra bygg 049c0df6 i demomodus. Kontrollert Hjem, Filmer, film, serie, Søk og Mer ved direkte oppstart. Første runde viste overlappende demomerke og for bred fanerad. Rettet og kontrollert på nytt. For demo, bruk -SkjoldDemo YES og eventuelt -SkjoldOpen item:demo-sintel eller -SkjoldOpen item:demo-open-movies. Mer åpnes med -SkjoldMore YES sammen med demoflagget i debugbygg. Visningsmodellens JavaScript er syntakskontrollert.
+
+## Ikke prøvd
+
+Fysisk TV og fjernkontroll, eldre tvOS, VoiceOver, faktisk avspilling, PIN-kode, ekte server, flere samtidige profiler og HDR. Skjermbilder av direkte oppstart bekrefter ikke navigasjon gjennom alle undersider. GitHub-bygg var ikke ferdige da notatet ble skrevet.
+
+## Kjente feil og åpne spørsmål
+
+Utkast #1090 ligger i separat gren. Ikke bytt ut hele TVHome.swift eller TVPlayerChrome.swift ved innføring. Kontroller at både det nye oppsettet og søk og filter for manglende undertekst blir med. Skjermbildene viser demografikk. Kontrast med ekte bakgrunner bør etterprøves.
+
+## Det Claude bør se særlig på
+
+Test retur til siste kort fra detaljsiden, start av rom fra Mer, visning med og uten Direkte-TV, bytte til barn uten Opptak, samt Gå til i spilleren. Bevar innloggingsvalgene i OS-kopien. Sebastian har valgt MIT og de visuelle referansene. Endelig layout må vurderes før utgivelse.
+
+---
+
 # Overlevering: TV-redesign, runde 2
 
 Gren og siste commit: [chatgpt/media-tv-redesign](https://github.com/SebastianKristo/skjold/commits/chatgpt/media-tv-redesign), «Apple TV: Stabiliser fokus på Hjem og avbryt gamle menyvalg». Utgangspunkt `05ba2662af84`.
