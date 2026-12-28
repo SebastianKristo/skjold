@@ -1,24 +1,27 @@
 #if os(tvOS)
 import SwiftUI
 
-// Apple TV (eget TV-design i Skjold-merkevaren): sidemeny til venstre (TVNavigation.swift), hjem og
+// Apple TV med toppmeny og egen sidemeny på tvOS 17 (TVNavigation.swift), hjem og
 // bibliotek med helskjerms bakgrunn som følger kortet i fokus (TVHome.swift), seriesider med episoderad og runde
 // handlingsknapper (TVDetail.swift), søk med systemets tastatur og tale (TVSearchView.swift). Her ligger de felles byggeklossene.
 
 enum TVChrome {
-    /// Space above the first element under the top safe area (there is no top bar any more).
+    /// Avstand til første element innenfor trygg sone.
     static let barHeight: CGFloat = 20
-    /// Leading inset for content so it starts right of the collapsed side menu.
-    static let rail: CGFloat = 156
+    /// Reservemenyen på tvOS 17 trenger ekstra plass til venstre.
+    static var rail: CGFloat {
+        if #available(tvOS 18, *) { return 88 }
+        return 156
+    }
     static let gutter: CGFloat = 80
-    static let thumbWidth: CGFloat = 400
-    static let posterWidth: CGFloat = 220
+    static let thumbWidth: CGFloat = 366
+    static let posterWidth: CGFloat = 214
     /// Body text on the TV is at least this size (read from the sofa).
     static let body: CGFloat = 29
 }
 
 extension View {
-    /// Horizontal content inset on the TV: room for the collapsed side menu on the left, the gutter on the right.
+    /// Felles marger på TV.
     func tvGutter() -> some View {
         padding(.leading, TVChrome.rail).padding(.trailing, TVChrome.gutter)
     }
@@ -262,6 +265,7 @@ struct TVTabStack<Content: View>: View {
 /// warm Skjold-gold glow so the TV screens read as Skjold, not as a generic poster wall.
 struct TVBackdrop: View {
     let url: URL?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var strongLeft = false
     var dim: Double = 0
 
@@ -272,27 +276,27 @@ struct TVBackdrop: View {
                 Color.clear
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     // RemoteImage keeps the old picture until the new one has loaded, then cross-fades (no dark dip).
-                    .overlay { RemoteImage(url: url, placeholderSymbol: nil, fadeDuration: 0.6) }
+                    .overlay { RemoteImage(url: url, placeholderSymbol: nil, fadeDuration: reduceMotion ? 0 : 0.32) }
                     .clipped()
                     .transition(.opacity)
             }
             LinearGradient(stops: [
-                .init(color: .black.opacity(strongLeft ? 0.95 : 0.9), location: 0),
-                .init(color: .black.opacity(strongLeft ? 0.7 : 0.5), location: 0.42),
-                .init(color: .black.opacity(0), location: 0.82),
+                .init(color: .black.opacity(strongLeft ? 0.98 : 0.94), location: 0),
+                .init(color: .black.opacity(strongLeft ? 0.76 : 0.63), location: 0.38),
+                .init(color: .black.opacity(0), location: 0.77),
             ], startPoint: .leading, endPoint: .trailing)
             LinearGradient(stops: [
-                .init(color: .clear, location: 0.3),
-                .init(color: Brand.background.opacity(0.82), location: 0.78),
+                .init(color: .clear, location: 0.25),
+                .init(color: Brand.background.opacity(0.92), location: 0.72),
                 .init(color: Brand.background, location: 1),
             ], startPoint: .top, endPoint: .bottom)
-            RadialGradient(colors: [Brand.gold.opacity(0.16), Brand.gold.opacity(0)], center: .bottomLeading,
+            RadialGradient(colors: [Brand.gold.opacity(0.07), Brand.gold.opacity(0)], center: .bottomLeading,
                            startRadius: 0, endRadius: 900)
             Color.black.opacity(dim)
         }
         .ignoresSafeArea()
-        .animation(.easeInOut(duration: 0.6), value: url)
-        .animation(.easeInOut(duration: 0.4), value: dim)
+        .animation(reduceMotion ? nil : Motion.standard, value: url)
+        .animation(reduceMotion ? nil : Motion.standard, value: dim)
         .accessibilityHidden(true)
     }
 }
@@ -474,6 +478,14 @@ struct TVThumbCard: View {
                     cornerRadius: 14, placeholderSymbol: "play.rectangle")
             .overlay(alignment: .bottom) {
                 if item.userData.isResumable {
+                    LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 62)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .accessibilityHidden(true)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if item.userData.isResumable {
                     ProgressBar(value: item.userData.progress, height: 6).padding(.horizontal, 16).padding(.bottom, 14)
                 }
             }
@@ -632,14 +644,14 @@ struct TVShelfRow: View {
             .accessibilityAddTraits(.isHeader)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 36) {
+                LazyHStack(alignment: .top, spacing: 30) {
                     ForEach(Array(row.items.enumerated()), id: \.element.id) { index, item in
                         let preferred = preferredItemID.map { $0 == item.id } ?? (index == 0)
                         card(item, prefersDefault: prefersDefault && preferred)
                     }
                 }
                 .tvGutter()
-                .padding(.vertical, 26)
+                .padding(.vertical, 21)
             }
             .scrollClipDisabled()
         }

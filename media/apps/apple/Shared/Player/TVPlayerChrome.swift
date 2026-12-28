@@ -197,6 +197,7 @@ private extension String {
 /// Top-right card while the credits roll and a next episode exists: still, «NESTE EPISODE», title, «S1 · E2 · 41 min»
 /// and the countdown. The «Neste episode» button itself is the system contextual action at the bottom right.
 struct TVPlayerInfoCard: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let controller: PlayerController
 
     var body: some View {
@@ -211,7 +212,7 @@ struct TVPlayerInfoCard: View {
                 Spacer()
                 if let next = controller.nextEpisode {
                     card(next)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                        .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
                 }
             }
             Spacer()
@@ -219,7 +220,7 @@ struct TVPlayerInfoCard: View {
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.top, 70)
         .padding(.trailing, 90)
-        .animation(Motion.entrance, value: controller.nextEpisode?.id)
+        .animation(reduceMotion ? nil : Motion.entrance, value: controller.nextEpisode?.id)
         .allowsHitTesting(false)
         .ignoresSafeArea()
         .environment(\.colorScheme, .dark)
@@ -231,7 +232,7 @@ struct TVPlayerInfoCard: View {
                 .frame(width: 240, height: 135)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             VStack(alignment: .leading, spacing: 6) {
-                Text("NESTE EPISODE")
+                Label("NESTE EPISODE", systemImage: "forward.end.fill")
                     .font(.plexMono(17, medium: true))
                     .tracking(1.4)
                     .foregroundStyle(Brand.goldLight)
@@ -248,7 +249,8 @@ struct TVPlayerInfoCard: View {
             }
             .frame(width: 400, alignment: .leading)
         }
-        .padding(20)
+        .padding(24)
+        .background(Brand.background.opacity(0.72), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         .skjoldGlass(cornerRadius: 26)
         .shadow(color: .black.opacity(0.4), radius: 30, y: 14)
         .accessibilityElement(children: .combine)

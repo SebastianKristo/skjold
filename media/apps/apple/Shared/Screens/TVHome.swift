@@ -48,7 +48,11 @@ struct TVModeBar: View {
                     .font(.sora(40, .semibold))
                     .foregroundStyle(.white)
                     .accessibilityAddTraits(.isHeader)
+            } else {
+                BrandWordmark(height: 32)
+                    .accessibilityLabel("Skjold")
             }
+            Spacer(minLength: 0)
             GlassGroup(spacing: 8) {
                 HStack(spacing: 4) {
                     ForEach(TVBrowseMode.allCases) { option in
@@ -60,7 +64,6 @@ struct TVModeBar: View {
                 .padding(6)
                 .skjoldGlass(in: Capsule())
             }
-            Spacer(minLength: 0)
         }
         .tvGutter()
         .padding(.top, TVChrome.barHeight)
@@ -118,7 +121,7 @@ struct TVRecommendedView: View {
     @FocusState private var focusedKey: String?
     @Namespace private var focusNamespace
 
-    private static let heroHeight: CGFloat = 470
+    private static let heroHeight: CGFloat = 376
 
     private var belowFirstRow: Bool { (position?.rowIndex ?? 0) > 0 }
 
@@ -160,9 +163,9 @@ struct TVRecommendedView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         TVHeroInfo(item: hero, detail: heroDetail)
                             .tvGutter()
-                            .frame(maxWidth: .infinity, minHeight: Self.heroHeight, maxHeight: Self.heroHeight, alignment: .bottomLeading)
+                            .frame(maxWidth: .infinity, minHeight: Self.heroHeight, alignment: .bottomLeading)
                             .id("topp")
-                        LazyVStack(alignment: .leading, spacing: 30) {
+                        LazyVStack(alignment: .leading, spacing: 22) {
                             ForEach(rows) { row in
                                 TVShelfRow(row: row, focus: $focusedKey,
                                            prefersDefault: row.id == (position?.rowID ?? first.id),
@@ -277,7 +280,7 @@ struct TVRecommendedView: View {
         var rows: [TVRowModel] = []
         let resume = TVFormat.dedupe(home.continueWatching + home.nextUp)
         if !resume.isEmpty {
-            rows.append(TVRowModel(id: "resume", title: "Fortsett å se", style: .poster, playsOnTap: true, items: resume))
+            rows.append(TVRowModel(id: "resume", title: "Fortsett å se", symbol: "play.circle.fill", style: .thumb, playsOnTap: true, items: resume))
         }
         rows += releasedRows(home)
         if !popular.isEmpty {
@@ -319,7 +322,7 @@ struct TVRecommendedView: View {
         var rows: [TVRowModel] = []
         let resume = TVFormat.dedupe(home.continueWatching + home.nextUp).filter { $0.type == resumeType }
         if !resume.isEmpty {
-            rows.append(TVRowModel(id: "resume", title: "Fortsett å se", style: .poster, playsOnTap: true, items: resume))
+            rows.append(TVRowModel(id: "resume", title: "Fortsett å se", symbol: "play.circle.fill", style: .thumb, playsOnTap: true, items: resume))
         }
         rows += releasedRows(home, kind: kind)
         let recent = kind == .movies ? home.recentMovies : home.recentShows
@@ -351,8 +354,8 @@ struct TVHeroInfo: View {
 
     var body: some View {
         if let item {
-            VStack(alignment: .leading, spacing: 16) {
-                TVTitleArt(logo: detail?.logoUrl ?? item.logoUrl, title: item.cardTitle, maxWidth: 620, maxHeight: 150)
+            VStack(alignment: .leading, spacing: 12) {
+                TVTitleArt(logo: detail?.logoUrl ?? item.logoUrl, title: item.cardTitle, maxWidth: 670, maxHeight: 128)
                 if item.type == .episode, let name = item.episodeName {
                     Text(name)
                         .font(.system(size: 33, weight: .bold))
@@ -369,16 +372,16 @@ struct TVHeroInfo: View {
                         .font(.system(size: TVChrome.body))
                         .foregroundStyle(.white.opacity(0.82))
                         .lineLimit(3)
-                        .frame(maxWidth: 1060, alignment: .leading)
+                        .frame(maxWidth: 920, alignment: .leading)
                 }
-                if !castNames.isEmpty {
+                if item.type != .episode && !castNames.isEmpty {
                     HStack(spacing: 0) {
-                        Text("Medvirkende: ").foregroundStyle(.white.opacity(0.5))
+                        Text("Medvirkende ").foregroundStyle(.white.opacity(0.5))
                         Text(castNames).foregroundStyle(.white.opacity(0.82))
                     }
                     .font(.system(size: 24, weight: .medium))
                     .lineLimit(1)
-                    .frame(maxWidth: 1060, alignment: .leading)
+                    .frame(maxWidth: 920, alignment: .leading)
                 }
                 let pills = TVFormat.qualityPills(item: item, detail: detail?.id == item.id ? detail : nil)
                 if !pills.isEmpty { TVQualityPills(pills: pills) }

@@ -4,6 +4,9 @@ Merkbare endringer i Skjold Media: serveren, web, iPhone, iPad, Mac, Apple TV og
 endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje her. De store nyhetene vises også i
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
+## 28.12.2026
+- Apple TV har fått toppmeny fra tvOS 18, brede kort i Fortsett å se og nye film- og seriesider med avspilling og sesonger over episodene.
+
 ## 26.12.2026
 - Apple TV husker kortet ved retur på Hjem og i biblioteket. Bakgrunnen venter til du har sluttet å sveipe.
 

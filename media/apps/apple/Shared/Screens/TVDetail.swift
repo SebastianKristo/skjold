@@ -46,7 +46,7 @@ struct TVDetailView: View {
                 LoadingView()
             }
         }
-        .toolbar(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .navigationBar, .tabBar)
         .task(id: model.libraryVersion) {
             // Tilbake fra en underside: ingen ny lasting når ingenting er endret og dataene er ferske
             guard detail == nil || !loaded.isFresh(model.libraryVersion) else { return }
@@ -69,9 +69,9 @@ struct TVDetailView: View {
 
     private func content(_ d: ItemDetail) -> some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 50) {
+            VStack(alignment: .leading, spacing: 26) {
                 header(d)
-                    .frame(maxWidth: .infinity, minHeight: 820, alignment: .bottomLeading)
+                    .frame(maxWidth: .infinity, minHeight: 545, alignment: .bottomLeading)
                 castSection(d)
                 if !similar.isEmpty {
                     TVShelfRow(row: TVRowModel(id: "similar", title: "Mer som dette", items: similar), focus: $focusedKey,
@@ -86,9 +86,9 @@ struct TVDetailView: View {
     // MARK: Header
 
     private func header(_ d: ItemDetail) -> some View {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: 16) {
             TVTitleArt(logo: d.logoUrl, title: d.type == .episode || d.type == .season ? (d.showTitle ?? d.title) : d.title,
-                       maxWidth: 760, maxHeight: 210)
+                       maxWidth: 660, maxHeight: 132)
             if d.type == .episode {
                 Text(d.title)
                     .font(.system(size: 30, weight: .semibold))
@@ -104,19 +104,25 @@ struct TVDetailView: View {
                     .foregroundStyle(.white.opacity(0.92))
             }
             TVMetaLine(item: d.summary)
+            if d.userData.isResumable {
+                ProgressBar(value: d.userData.progress, height: 5)
+                    .frame(width: 440)
+                    .accessibilityLabel("Sett")
+                    .accessibilityValue(d.userData.progress.formatted(.percent.precision(.fractionLength(0))))
+            }
             if let overview = d.overview, !overview.isEmpty {
                 Text(overview)
                     .font(.system(size: TVChrome.body))
                     .foregroundStyle(.white.opacity(0.82))
                     .lineLimit(3)
-                    .frame(maxWidth: 1100, alignment: .leading)
+                    .frame(maxWidth: 990, alignment: .leading)
             }
             if let credit = creditLine(d) {
                 Text(credit)
                     .font(.system(size: 22, weight: .medium))
                     .foregroundStyle(.white.opacity(0.6))
                     .lineLimit(2)
-                    .frame(maxWidth: 1300, alignment: .leading)
+                    .frame(maxWidth: 1020, alignment: .leading)
             }
             if d.type == .movie || d.type == .episode, let source = currentSource(d) {
                 trackLine(d, source: source)
@@ -334,7 +340,7 @@ struct TVDetailView: View {
     }
 
     private var actionCaption: String {
-        guard let key = actionFocus else { return " " }
+        guard let key = actionFocus, key != "play" else { return " " }
         return caption(for: key)
     }
 
@@ -475,7 +481,7 @@ struct TVCastRow: View {
 
     private func person(_ credit: Credit) -> some View {
         PersonCircle(personId: credit.personId, name: credit.name, detail: credit.displayRole,
-                     profileUrl: credit.profileUrl, size: 160)
+                     profileUrl: credit.profileUrl, size: 142)
     }
 }
 
@@ -504,6 +510,7 @@ struct TVShowPage: View {
     /// The episode the actions apply to (last focused card); nil = the season card.
     @State private var current: ItemSummary?
     @State private var notice: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var cardFocus: String?
     @FocusState private var actionFocus: String?
     @Namespace private var focusNamespace
@@ -515,14 +522,14 @@ struct TVShowPage: View {
             TVBackdrop(url: model.api.imageURL(backdropPath, width: ImageWidth.backdrop))
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
-                    seasonBar
                     info
                         .tvGutter()
-                        .frame(maxWidth: .infinity, minHeight: 440, maxHeight: 440, alignment: .bottomLeading)
-                    episodeRow
+                        .frame(maxWidth: .infinity, minHeight: 340, alignment: .bottomLeading)
                     actionRow
                         .tvGutter()
-                        .padding(.top, 2)
+                        .padding(.top, 28)
+                    seasonBar
+                    episodeRow
                     activityLine
                         .tvGutter()
                         .padding(.top, 22)
@@ -554,9 +561,9 @@ struct TVShowPage: View {
         .onChange(of: cardFocus) { _, key in
             guard let key else { return }
             if key == Self.seasonKey {
-                withAnimation(.easeInOut(duration: 0.3)) { current = nil }
+                withAnimation(reduceMotion ? nil : Motion.standard) { current = nil }
             } else if key.hasPrefix("ep|"), let episode = episodes.first(where: { "ep|" + $0.id == key }), episode.id != current?.id {
-                withAnimation(.easeInOut(duration: 0.3)) { current = episode }
+                withAnimation(reduceMotion ? nil : Motion.standard) { current = episode }
             }
         }
         .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
@@ -598,14 +605,6 @@ struct TVShowPage: View {
 
     private var seasonBar: some View {
         HStack(spacing: 18) {
-            Text("SERIE")
-                .font(.plexMono(19, medium: true))
-                .tracking(1.6)
-                .foregroundStyle(Brand.goldLight)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 10)
-                .overlay(Capsule().strokeBorder(Brand.goldLight.opacity(0.5), lineWidth: 1.5))
-                .accessibilityHidden(true)
             if seasons.count > 1 {
                 ScrollView(.horizontal, showsIndicators: false) {
                     GlassGroup(spacing: 8) {
@@ -630,7 +629,7 @@ struct TVShowPage: View {
             }
         }
         .tvGutter()
-        .padding(.top, TVChrome.barHeight)
+        .padding(.top, 32)
         .focusSection()
     }
 
@@ -638,7 +637,7 @@ struct TVShowPage: View {
 
     private var info: some View {
         VStack(alignment: .leading, spacing: 14) {
-            TVTitleArt(logo: detail.logoUrl ?? show?.logoUrl, title: detail.showTitle ?? showDetail.title, maxWidth: 600, maxHeight: 150)
+            TVTitleArt(logo: detail.logoUrl ?? show?.logoUrl, title: detail.showTitle ?? showDetail.title, maxWidth: 600, maxHeight: 125)
             if let episode = current {
                 Text(Format.episodeTitle(episode))
                     .font(.system(size: 34, weight: .bold))
@@ -684,7 +683,7 @@ struct TVShowPage: View {
                 .font(.system(size: TVChrome.body))
                 .foregroundStyle(.white.opacity(0.82))
                 .lineLimit(3)
-                .frame(maxWidth: 1060, alignment: .leading)
+                .frame(maxWidth: 970, alignment: .leading)
         }
     }
 
@@ -764,9 +763,16 @@ struct TVShowPage: View {
         VStack(alignment: .leading, spacing: 14) {
             GlassGroup(spacing: 18) {
                 HStack(spacing: 24) {
-                    roundButton(target?.userData.isResumable == true ? "play.circle.fill" : "play.fill", key: "play") {
-                        play(current, fromStart: false)
+                    Button { play(current, fromStart: false) } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: "play.fill")
+                            Text(caption(for: "play")).lineLimit(1)
+                        }
+                        .font(.system(size: 28, weight: .bold))
                     }
+                    .buttonStyle(TVPlayCapsuleStyle())
+                    .focused($actionFocus, equals: "play")
+                    .disabled(target == nil)
                     roundButton("arrow.counterclockwise", key: "restart") { play(current, fromStart: true) }
                     roundButton(showDetail.userData.favorite ? "heart.fill" : "heart", key: "favorite") {
                         Task { await toggleFavorite() }
@@ -789,11 +795,13 @@ struct TVShowPage: View {
                     .accessibilityLabel("Mer")
                 }
             }
-            Text(actionCaption)
-                .font(.system(size: 24, weight: .medium))
-                .foregroundStyle(.white.opacity(0.7))
-                .frame(height: 30, alignment: .leading)
-                .animation(.easeInOut(duration: 0.2), value: actionCaption)
+            .overlay(alignment: .bottomLeading) {
+                Text(actionCaption)
+                    .font(.system(size: 22, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.82))
+                    .offset(y: 32)
+                    .animation(reduceMotion ? nil : Motion.standard, value: actionCaption)
+            }
         }
         .focusSection()
     }
@@ -830,7 +838,7 @@ struct TVShowPage: View {
     }
 
     private var actionCaption: String {
-        guard let key = actionFocus else { return " " }
+        guard let key = actionFocus, key != "play" else { return " " }
         return caption(for: key)
     }
 

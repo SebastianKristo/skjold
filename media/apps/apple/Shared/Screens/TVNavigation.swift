@@ -3,9 +3,7 @@ import SwiftUI
 
 // Apple TV-navigasjon.
 //
-// tvOS 18 og nyere: systemets sidemeny (`TabView` med `.sidebarAdaptable`, se `TVSidebarRootView`). På tvOS 26 er den
-// Liquid Glass av seg selv, og systemet styrer fokus inn og ut av menyen, Tilbake-knappen og utfelling/sammenfelling.
-// Den egenlagde menyen under kjempet mot fokusmotoren (vanskelig å komme ut av menyen), så den er nå bare reserve.
+// Fra tvOS 18 velger systemet fokus i toppmenyen. Hver fane beholder sin egen navigasjonssti.
 //
 // tvOS 17: en egenlaget, sammenleggbar glassmeny til venstre (`TVCustomMenuRootView`). Sammenlagt viser den bare ikoner
 // i en smal glasskapsel; når fokus flyttes inn i den, folder den seg ut med profil øverst, Søk, Hjem, «Bibliotek»
@@ -80,104 +78,122 @@ enum TVMenuMetrics {
 
 // MARK: - Container
 
-/// Roten i den innloggede Apple TV-appen: systemets sidemeny på tvOS 18 og nyere, den egenlagde glassmenyen på tvOS 17.
+/// Roten i den innloggede Apple TV-appen: systemets toppmeny på tvOS 18 og nyere, den egenlagde glassmenyen på tvOS 17.
 struct TVRootView: View {
     var body: some View {
         if #available(tvOS 18, *) {
-            TVSidebarRootView()
+            TVTopRootView()
         } else {
             TVCustomMenuRootView()
         }
     }
 }
 
-/// Et valg i systemets sidemeny: profilen øverst, deretter sidene.
-enum TVSidebarItem: Hashable {
-    case profile
-    case page(TVDestination)
-}
-
-/// tvOS 18+: systemets sidemeny med de samme sidene som før, hver i sin egen NavigationStack.
-/// Systemet håndterer fokus: venstre (eller Tilbake på første side) åpner menyen, høyre eller klikk går inn på siden,
-/// og Tilbake i menyen går ut til hjemskjermen. Vi gjør ingen egen fokusstyring her.
+/// Verktøy og sjeldnere brukte sider samles i Mer, slik at fanene får plass også med Direkte-TV.
 @available(tvOS 18, *)
-struct TVSidebarRootView: View {
+struct TVTopRootView: View {
     @Environment(AppModel.self) private var model
-    @State private var selection: TVSidebarItem = .page(.home)
+    @State private var selection: TVDestination = .home
     @State private var paths: [TVDestination: NavigationPath] = [:]
+    @State private var morePath = NavigationPath()
+
+    private var primary: [TVDestination] {
+        var tabs: [TVDestination] = [.search, .home, .movies, .shows]
+        if model.liveTVEnabled { tabs.append(.livetv) }
+        return tabs
+    }
+
+    private var tools: [TVDestination] {
+        var pages: [TVDestination] = [.favorites, .discover, .calendar, .party, .settings]
+        if model.canRecordLiveTV { pages.insert(.recordings, at: 0) }
+        return pages
+    }
 
     var body: some View {
         TabView(selection: $selection) {
-            // Profilen som første rad (`tabViewSidebarHeader` finnes ikke på tvOS før 27). Sidemenyen velger raden
-            // fokus står på, så raden viser en egen side med «Bytt profil» i stedet for å åpne velgeren med en gang.
-            Tab(value: TVSidebarItem.profile) {
-                TVProfilePage()
-            } label: {
-                Label(profileName, systemImage: "person.crop.circle")
-            }
-            Tab(TVDestination.search.title, systemImage: TVDestination.search.symbol, value: TVSidebarItem.page(.search)) {
-                page(.search)
-            }
-            Tab(TVDestination.home.title, systemImage: TVDestination.home.symbol, value: TVSidebarItem.page(.home)) {
-                page(.home)
-            }
-            // Direkte-TV og Opptak som på web (bare når serveren har kanaler; Opptak ikke for barneprofiler)
-            if model.liveTVEnabled {
-                Tab(TVDestination.livetv.title, systemImage: TVDestination.livetv.symbol, value: TVSidebarItem.page(.livetv)) {
-                    page(.livetv)
+            ForEach(primary) { destination in
+                Tab(destination.title, systemImage: destination.symbol, value: destination) {
+                    page(destination)
                 }
             }
-            if model.canRecordLiveTV {
-                Tab(TVDestination.recordings.title, systemImage: TVDestination.recordings.symbol, value: TVSidebarItem.page(.recordings)) {
-                    page(.recordings)
+            Tab("Mer", systemImage: "ellipsis.circle", value: TVDestination.settings) {
+                TVTabStack(path: $morePath) {
+                    more
+                        .navigationDestination(for: TVDestination.self) { destination in
+                            TVDestinationRoot(destination: destination)
+                        }
                 }
-            }
-            TabSection("Bibliotek") {
-                Tab(TVDestination.movies.title, systemImage: TVDestination.movies.symbol, value: TVSidebarItem.page(.movies)) {
-                    page(.movies)
-                }
-                Tab(TVDestination.shows.title, systemImage: TVDestination.shows.symbol, value: TVSidebarItem.page(.shows)) {
-                    page(.shows)
-                }
-                Tab(TVDestination.favorites.title, systemImage: TVDestination.favorites.symbol, value: TVSidebarItem.page(.favorites)) {
-                    page(.favorites)
-                }
-            }
-            TabSection("Mer") {
-                Tab(TVDestination.discover.title, systemImage: TVDestination.discover.symbol, value: TVSidebarItem.page(.discover)) {
-                    page(.discover)
-                }
-                Tab(TVDestination.calendar.title, systemImage: TVDestination.calendar.symbol, value: TVSidebarItem.page(.calendar)) {
-                    page(.calendar)
-                }
-                Tab(TVDestination.party.title, systemImage: TVDestination.party.symbol, value: TVSidebarItem.page(.party)) {
-                    page(.party)
-                }
-            }
-            Tab(TVDestination.settings.title, systemImage: TVDestination.settings.symbol, value: TVSidebarItem.page(.settings)) {
-                page(.settings)
             }
         }
-        .tabViewStyle(.sidebarAdaptable)
         .background(Brand.background.ignoresSafeArea())
-        // Testkroken `-SkjoldOpen livetv[:opptak]` (LaunchHook.swift)
         .onAppear {
-            if let request = LaunchHook.liveTVRequest { selection = .page(request == "opptak" ? .recordings : .livetv) }
+            if let request = LaunchHook.liveTVRequest {
+                if request == "opptak" && model.canRecordLiveTV { openTool(.recordings) }
+                else if model.liveTVEnabled { selection = .livetv }
+            }
+            #if DEBUG
+            if model.isDemo && UserDefaults.standard.bool(forKey: "SkjoldMore") {
+                selection = .settings
+            } else if model.isDemo, let route = model.takeLaunchRoute() {
+                switch route {
+                case .item(let id): paths[.home, default: NavigationPath()].append(Route.item(id))
+                case .search: selection = .search
+                case .settings: openTool(.settings)
+                case .home: break
+                case .library(let shows, _, _): selection = shows ? .shows : .movies
+                default: break
+                }
+            }
+            #endif
         }
-        // «Se sammen» fra en detaljside eller en kortmeny: gå til rommet.
-        .onChange(of: PartySession.shared.showRequest) { _, _ in selection = .page(.party) }
-        // «Gå til» i spilleren (serie, sesong, episode eller film): åpnes på siden som vises bak spilleren.
+        .onChange(of: PartySession.shared.showRequest) { _, _ in openTool(.party) }
         .onChange(of: model.openItemRequest) { _, request in
             guard let request, model.openItemRequest == request else { return }
             model.openItemRequest = nil
-            let destination: TVDestination
-            if case .page(let current) = selection { destination = current } else { destination = .home; selection = .page(.home) }
-            paths[destination, default: NavigationPath()].append(Route.item(request.itemId))
+            if selection == .settings { morePath.append(Route.item(request.itemId)) }
+            else { paths[selection, default: NavigationPath()].append(Route.item(request.itemId)) }
+        }
+        .onChange(of: model.liveTVEnabled) { _, enabled in
+            if !enabled && selection == .livetv { selection = .home }
         }
     }
 
-    private var profileName: String {
-        model.activeProfile?.name ?? model.user?.displayName ?? "Profil"
+    private func openTool(_ destination: TVDestination) {
+        morePath = NavigationPath([destination])
+        selection = .settings
+    }
+
+    private var more: some View {
+        VStack(alignment: .leading, spacing: 52) {
+            BrandWordmark(height: 42)
+            Button { model.showProfilePicker = true } label: {
+                HStack(spacing: 22) {
+                    CurrentProfileAvatar(size: 82)
+                    VStack(alignment: .leading) {
+                        Text(model.activeProfile?.name ?? model.user?.displayName ?? "Profil")
+                            .font(.sora(34, .semibold)).lineLimit(1)
+                        Text("Bytt profil").font(.system(size: 24))
+                    }
+                }
+                .padding(14)
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 44), count: 3), spacing: 44) {
+                ForEach(tools) { destination in
+                    NavigationLink(value: destination) {
+                        VStack(spacing: 24) {
+                            Image(systemName: destination.symbol).font(.system(size: 46))
+                            Text(destination.title).font(.sora(26, .semibold))
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 155)
+                    }
+                }
+            }
+            .focusSection()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .tvGutter()
+        .background(TVBackdrop(url: nil))
+        .toolbar(.hidden, for: .navigationBar)
     }
 
     private func page(_ destination: TVDestination) -> some View {
@@ -193,49 +209,7 @@ struct TVSidebarRootView: View {
     }
 }
 
-/// Profilsiden i systemets sidemeny: hvem som ser på nå, og «Bytt profil» (åpner «Hvem ser på?»).
-struct TVProfilePage: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 34) {
-            Spacer(minLength: 0)
-            CurrentProfileAvatar(size: 200)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Ser på nå")
-                    .font(.plexMono(22, medium: true))
-                    .tracking(1.6)
-                    .foregroundStyle(Brand.goldLight.opacity(0.85))
-                Text(model.activeProfile?.name ?? model.user?.displayName ?? "Profil")
-                    .font(.sora(64, .semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-            }
-            Button {
-                model.showProfilePicker = true
-            } label: {
-                Label("Bytt profil", systemImage: "person.2.circle")
-            }
-            // Glasskapsel som de andre brikkene (hvit i fokus).
-            .buttonStyle(TVChipStyle())
-            .accessibilityHint("Viser «Hvem ser på?»")
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .tvGutter()
-        .background {
-            ZStack {
-                Brand.background
-                RadialGradient(colors: [Brand.gold.opacity(0.14), .clear], center: .topTrailing, startRadius: 0, endRadius: 1100)
-            }
-            .ignoresSafeArea()
-        }
-        .ignoresSafeArea(edges: .horizontal)
-    }
-}
-
-/// tvOS 17 (reserve): én NavigationStack per side, med den egenlagde glassmenyen over.
+/// Reservemeny for tvOS 17.
 struct TVCustomMenuRootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.resetFocus) private var resetFocus
@@ -402,7 +376,7 @@ struct TVDestinationRoot: View {
         page
             // «Prøv uten server»: liten «DEMO»-pille øverst til høyre på alle sidene.
             .overlay(alignment: .topTrailing) {
-                if model.isDemo {
+                if model.isDemo && ![.home, .movies, .shows].contains(destination) {
                     DemoPill(size: 22)
                         .padding(.top, 24)
                         .padding(.trailing, 64)

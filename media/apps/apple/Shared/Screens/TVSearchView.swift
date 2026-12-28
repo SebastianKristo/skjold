@@ -26,6 +26,16 @@ struct TVSearchView: View {
         recentStorage.split(separator: "\n").map(String.init).filter { !$0.isEmpty }
     }
 
+    /// Følg fokus på samme måte som på Hjem, også når et søk viser episoder.
+    private var preview: ItemSummary? {
+        guard let key = focusedKey else { return nil }
+        if trimmed.isEmpty { return popular.first { "p-" + $0.id == key } }
+        guard let results else { return nil }
+        if key.hasPrefix("r-movies|") { return results.movies.first { "r-movies|" + $0.id == key } }
+        if key.hasPrefix("r-shows|") { return results.shows.first { "r-shows|" + $0.id == key } }
+        return results.episodes.first { "r-episodes|" + $0.id == key }
+    }
+
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 26) {
@@ -48,11 +58,7 @@ struct TVSearchView: View {
             if !trimmed.isEmpty { remember(trimmed) }
         }
         .background(alignment: .top) {
-            ZStack {
-                Brand.background
-                RadialGradient(colors: [Brand.gold.opacity(0.14), .clear], center: .topTrailing, startRadius: 0, endRadius: 1100)
-            }
-            .ignoresSafeArea()
+            TVBackdrop(url: model.api.imageURL(preview?.landscapeImagePath, width: ImageWidth.backdrop), dim: 0.55)
         }
         .task(id: query) { await search() }
         .task { await loadPopular() }
