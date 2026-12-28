@@ -1681,11 +1681,22 @@ Feiler en kilde, brukes et utløpt svar hvis det finnes. Tidsavbrudd 12 s per ka
 
 ## Plex-synk (docs/PLEX-SYNK.md)
 
+Med innebygd motor sjekker `GET /api/home` også Plex og separat Jellyfin for tilknyttet profil. `POST /api/playback/progress` melder pause og stopp etter lokal lagring. Endret settstatus meldes for hver berørt film eller episode.
+
+Alle rutene nedenfor krever administrator. Nøkkelen sendes bare inn, aldri i svar. Ekstern Jellyfin brukes bare med innebygd motor.
+
+| Kall | Innhold og svar |
+|---|---|
+| GET /api/admin/plex | Oversikten har også `builtin` og `externalJellyfin[]` med userId, url, name, lastSync, error og matched. engineReady er sann også for innebygd motor. |
+| POST /api/admin/jellyfin-sync/users | Send url og key. Returnerer liste med id og name for tilgjengelige brukere. |
+| PUT /api/admin/jellyfin-sync | Send url, key, userId og remoteId. Kobler profil og starter første synk i bakgrunnen. Returnerer oversikten. |
+| POST /api/admin/jellyfin-sync/:id | Synkroniser Skjold-profilen og returner oversikten. Se error for siste feil. |
+| DELETE /api/admin/jellyfin-sync/:id | Fjern koblingen for Skjold-profilen og returner oversikten. |
+
 Med Jellyfin og aktiv Plex-import sjekker `GET /api/home` nylige stoppunkter for den koblede profilen før Hjem hentes fra hurtigbufferen. Etter 900 ms fortsetter sjekken i bakgrunnen. Ved eksport utløser overgang til pause i `POST /api/playback/progress` synk etter at Jellyfin har tatt imot fremdriften. Ingen nye felt.
 
-Toveis synk av visningsstatus (sett / ikke sett, fremdrift, sist sett, antall visninger) mellom Plex og Skjold. Krever
-Jellyfin-motoren (den eier visningsstatusen). Kode: `server/src/plex/`, ruter `server/src/routes/plex.ts`, web
-`web/src/pages/settings/PlexSyncPage.tsx` (Innstillinger › Server › Tillegg › Plex-synk). Alt under `/api/admin/plex` krever administrator.
+Toveis synk av visningsstatus (sett / ikke sett, fremdrift, sist sett, antall visninger) mellom Plex og Skjold med begge motorene. Kode: `server/src/plex/`, ruter `server/src/routes/plex.ts`, web
+`web/src/pages/settings/PlexSyncPage.tsx` (Innstillinger › Server › Tillegg › Plex- og Jellyfin-synk med egen motor). Alt under `/api/admin/plex` krever administrator.
 
 Innstillingene (`plexUrl`, `plexToken`, `plexDirection`, `plexSyncEnabled`, `plexAccount`, `plexServer`, `plexClientId`,
 `plexWebhookSecret`) skrives bare av endepunktene under – `PATCH /api/settings` ignorerer dem. `GET /api/settings` gir
@@ -1702,7 +1713,7 @@ Innstillingene (`plexUrl`, `plexToken`, `plexDirection`, `plexSyncEnabled`, `ple
 | GET | `/api/admin/plex/accounts` | Plex-brukerne som kan kobles: `{ id, title, isMain, protected }[]` (hovedkontoen + Plex Home) |
 | PUT | `/api/admin/plex/users/:userId` | `{ plexUserId: number \| null, pin? }` → `PlexOverview`. `null` kobler fra. Plex Home-bruker: `POST /api/v2/home/users/{uuid}/switch` (med `pin` når brukeren er beskyttet; feil PIN → `400`), og serverens token for brukeren fra ressurslisten hans |
 | POST | `/api/admin/plex/sync` | `{ full?: bool, userId?: string, reset?: bool }` → starter en synk i bakgrunnen («Synk nå»), gir `PlexOverview`. `userId` = bare den profilen (ukjent eller ikke koblet → `404`). `reset` (krever `userId`, ellers `400`) = «Synk alt på nytt (full)»: glemmer det som er husket for profilen (`plex_state`) og sammenligner hele biblioteket som første gang. Pågår en synk, kjøres den nye etterpå |
-| GET | `/api/admin/plex/compare?userId=…&limit=30` | «Sammenlign med Plex»: Plex' egen «Fortsett å se» for Plex-brukeren til profilen (`/hubs/continueWatching/items`, eldre Plex: `/library/onDeck`), de `limit` (≤ 60) nyeste, sammenlignet med Skjold → `PlexCompare` (under). Ikke koblet → `404`; Plex ikke koblet / uten Jellyfin-motoren → `409`. Bare lesing |
+| GET | `/api/admin/plex/compare?userId=…&limit=30` | «Sammenlign med Plex»: Plex' egen «Fortsett å se» for Plex-brukeren til profilen (`/hubs/continueWatching/items`, eldre Plex: `/library/onDeck`), de `limit` (≤ 60) nyeste, sammenlignet med Skjold → `PlexCompare` (under). Ikke koblet → `404`; Plex ikke koblet / valgt Jellyfin-motor utilgjengelig → `409`. Bare lesing |
 | POST | `/api/admin/plex/compare/sync` | «Synk dette»: `{ userId, ratingKey }` → `{ ok, matched, toSkjold, toPlex, error }`. Synker elementet nå (matcher det først hvis det mangler kobling; `matched: false` = finnes ikke i Skjold). Sitter det fast – ulike sider uten at noen er endret siden forrige synk – glemmes det som er husket for elementet, så det sammenlignes som første gang |
 | DELETE | `/api/admin/plex` | kobler fra: glemmer token, konto, brukerkoblinger, matching og synket tilstand. Ingenting endres i Plex eller Skjold |
 | POST | `/api/plex/webhook?key=<hemmelig>` | offentlig. Plex' webhook (Plex Pass): multipart med feltet `payload` (JSON). `media.scrobble`, `media.stop` og `media.pause` for filmer og episoder synker elementet med en gang fra Plex. Feil nøkkel → `404`. Andre hendelser, en annen server (`Server.uuid`) eller en Plex-bruker som ikke er koblet → `{ ok: true, ignored: true }`. Eieren av serveren kommer som `Account.id: 1` og regnes som hovedkontoen |
@@ -1710,7 +1721,7 @@ Innstillingene (`plexUrl`, `plexToken`, `plexDirection`, `plexSyncEnabled`, `ple
 ```ts
 PlexRunStats = { kind: "full" | "incremental" | "item", matched: number, total: number, toPlex: number, toSkjold: number, errors: number, done: number }
 PlexOverview = {
-  engineReady: boolean,                  // Jellyfin-motoren kjører
+  engineReady: boolean,                  // Innebygd motor eller Jellyfin-motoren er klar
   url: string, hasToken: boolean,
   account: { id, uuid, username, title } | null,
   server: { name, machineId, version } | null,

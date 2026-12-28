@@ -4,6 +4,10 @@
  * tilstanden i Skjold, om det vises i «Fortsett å se» i Skjold, og hva synken kommer til å gjøre (og hvorfor).
  * Bare lesing – «Synk dette» og «Synk alt på nytt» går via sync.ts.
  */
+import { engineActive } from '../engine/state.js';
+import { getItem, summary as localSummary } from '../items.js';
+import { home } from '../recommend.js';
+import { localState } from './builtin.js';
 import { get } from '../db.js';
 import { getSettings } from '../settings.js';
 import { jf } from '../engine/jellyfin/client.js';
@@ -169,17 +173,18 @@ async function compareWith(user: PlexUserRow, token: string, limit: number): Pro
   }
 
   // Skjold: tilstanden og plakaten for de matchede, og hva som står i «Fortsett å se» / «Neste episode»
-  const jfUid = await jfUser(user.user_id);
+  const builtin = !engineActive();
+  const jfUid = builtin ? '' : await jfUser(user.user_id);
   const jfIds = [...new Set([...matched.values()].map((m) => m.jfId))];
   const dtos = new Map<string, any>();
-  for (let i = 0; i < jfIds.length; i += 100) {
+  for (let i = 0; !builtin && i < jfIds.length; i += 100) {
     const r = await jf<{ Items: any[] }>('GET', '/Items', {
       query: { userId: jfUid, ids: jfIds.slice(i, i + 100).join(','), fields: LIST_FIELDS, enableImageTypes: IMAGE_TYPES, imageTypeLimit: 1, enableUserData: true },
     });
     for (const d of r.Items ?? []) dtos.set(String(d.Id), d);
   }
   const base = { userId: jfUid, enableImages: false, enableTotalRecordCount: false, limit: 100 };
-  const [resume, nextUp] = await Promise.all([
+  const [resume, nextUp] = builtin ? [{ Items: [] }, { Items: [] }] as const : await Promise.all([
     jf<{ Items: any[] }>('GET', '/UserItems/Resume', { query: { ...base, mediaTypes: 'Video' } }).catch(() => ({ Items: [] as any[] })),
     jf<{ Items: any[] }>('GET', '/Shows/NextUp', {
       query: { ...base, enableResumable: false, enableRewatching: false, disableFirstEpisode: true, nextUpDateCutoff: new Date(Date.now() - 365 * 86_400_000).toISOString() },
@@ -190,12 +195,17 @@ async function compareWith(user: PlexUserRow, token: string, limit: number): Pro
   const inResume = new Set((resume.Items ?? []).filter((d) => !d.UserData?.LastPlayedDate || jfState(d.UserData).at >= cutoffMs).map((d) => String(d.Id)));
   const inNextUp = new Set((nextUp.Items ?? []).map((d) => String(d.Id)));
 
+  if (builtin) {
+    const rows = home(user.user_id);
+    for (const it of [...rows.continueWatching, ...rows.nextUp]) inResume.add(it.id);
+  }
   const items: CompareItem[] = plexItems.map(({ raw, cw: hub, item }) => {
     const p = item.state;
     const m = matched.get(item.ratingKey) ?? null;
     const dto = m ? dtos.get(m.jfId) : undefined;
-    const sk = dto ? jfState(dto.UserData ?? {}) : null;
-    const sum = dto ? summary(dto) : null;
+    const local = builtin && m ? getItem(m.jfId) : undefined;
+    const sk = local ? localState(user.user_id, local.id) : dto ? jfState(dto.UserData ?? {}) : null;
+    const sum = local ? localSummary(local, user.user_id) : dto ? summary(dto) : null;
     const out: CompareItem = {
       ratingKey: item.ratingKey,
       kind: item.kind,

@@ -103,6 +103,20 @@ const migrations: string[] = [
   `ALTER TABLE downloads ADD COLUMN delete_watched INTEGER NOT NULL DEFAULT 0;`,
   // 4: Skjold-økten (sid i id_token) for felles utlogging fra Skjold Cloud (routes/cloud.ts)
   `ALTER TABLE tokens ADD COLUMN skjold_sid TEXT; CREATE INDEX IF NOT EXISTS tokens_skjold_sid ON tokens(skjold_sid);`,
+  // 5: Ekstern Jellyfin er uavhengig av motorens interne brukere.
+  `CREATE TABLE jf_sync_users (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    url TEXT NOT NULL, api_key TEXT NOT NULL, remote_id TEXT NOT NULL, name TEXT NOT NULL,
+    generation TEXT NOT NULL UNIQUE, last_sync TEXT, error TEXT,
+    UNIQUE(url,remote_id)
+  );
+  CREATE TABLE jf_sync_state (
+    user_id TEXT NOT NULL REFERENCES jf_sync_users(user_id) ON DELETE CASCADE,
+    item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    remote_id TEXT NOT NULL, local_state TEXT NOT NULL, remote_state TEXT NOT NULL,
+    PRIMARY KEY(user_id,item_id), UNIQUE(user_id,remote_id)
+  );
+  CREATE TABLE plex_sync_engine (mode TEXT PRIMARY KEY);`,
 ];
 
 db.exec('CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)');

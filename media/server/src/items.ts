@@ -1,3 +1,4 @@
+import { emitWatchChange } from './watchEvents.js';
 import { all, get, json, run } from './db.js';
 import { now } from './util/misc.js';
 import { labelSources } from './util/edition.js';
@@ -385,6 +386,7 @@ export function setPlayed(userId: string, item: ItemRow, played: boolean) {
          play_count = user_data.play_count + excluded.play_count, last_played_at = COALESCE(excluded.last_played_at, user_data.last_played_at)`,
       userId, id, played ? 1 : 0, played ? 1 : 0, played ? t : null,
     );
+    emitWatchChange(userId, id, played ? 'played' : 'unplayed');
   }
 }
 

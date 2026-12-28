@@ -247,7 +247,7 @@ struct MSDPlexSyncPage: View {
         MacSettingsPageLayout(page: .plexSynk) {
             if let data {
                 if data.engineReady == false {
-                    MSDNote(tone: .amber, text: "Plex-synk krever Jellyfin-motoren. Den startes under Metadata og plugins › Motor.")
+                    MSDNote(tone: .amber, text: "Jellyfin-motoren er ikke klar ennå.")
                 }
                 MSDPlexConnection(data: data, setData: { self.data = $0 }, act: act)
                 if data.hasToken == true && data.account != nil {

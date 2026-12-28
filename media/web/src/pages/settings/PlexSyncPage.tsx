@@ -2,6 +2,7 @@
 // synk sett / ikke sett, fremdrift, sist sett og antall visninger begge veier. Ingen Plex-logo eller -grafikk: nøytralt
 // synk-ikon i Skjold-stil. Tokenet kommer aldri til nettleseren (bare «lagret»).
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { request } from '../../api/client';
 import { plexApi, type PlexAccountOption, type PlexCompare, type PlexCompareItem, type PlexCompareStatus, type PlexDirection, type PlexLogEntry, type PlexOverview, type PlexServerOption } from '../../api/plex';
 import { useToast } from '../../components/Toast';
 import { errorMessage } from '../../utils/hooks';
@@ -57,14 +58,15 @@ export function PlexSyncPage() {
   };
 
   return (
-    <Page title="Plex-synk" description="Hold sett / ikke sett, hvor langt du har kommet og sist sett likt i Plex og Skjold – begge veier.">
+    <Page title={data?.builtin ? "Plex- og Jellyfin-synk" : "Plex-synk"} description="Hold avspillingsposisjon og settstatus oppdatert på tvers av servere.">
       {error && !data ? (
         <ErrorBox error={error} onRetry={() => void load()} />
       ) : !data ? (
         <Loading />
       ) : (
         <>
-          {!data.engineReady && <Note tone="amber">Plex-synk krever Jellyfin-motoren. Den startes under Metadata og plugins › Motor.</Note>}
+          {!data.engineReady && <Note tone="amber">Jellyfin-motoren er ikke klar ennå.</Note>}
+          {(data.builtin || !!data.externalJellyfin?.length) && <JellyfinSection data={data} setData={setData} />}
           <ConnectionSection data={data} setData={setData} act={act} />
           {data.hasToken && data.account && (
             <>
@@ -154,7 +156,7 @@ function ConnectionSection({ data, setData, act }: { data: PlexOverview; setData
   );
 
   return (
-    <Section title="Tilkobling" aside={<span className="sstate">{state}</span>}>
+    <Section title="Plex" aside={<span className="sstate">{state}</span>}>
       <div className="arow arow--media">
         <span className="slib__icon plexsync__icon" aria-hidden>
           <AIcon name="sync" size={18} />
@@ -745,6 +747,137 @@ function LogSection({ data }: { data: PlexOverview }) {
         <Empty title="Ingen endringer ennå">
           <span className="a-muted">Når noe blir sett i Plex eller Skjold, står det her.</span>
         </Empty>
+      )}
+    </Section>
+  );
+}
+
+function JellyfinSection({ data, setData }: { data: PlexOverview; setData: (d: PlexOverview) => void }) {
+  const notify = useToast();
+  const links = data.externalJellyfin ?? [];
+  const available = data.users.filter((u) => !links.some((l) => l.userId === u.id));
+  const [url, setUrl] = useState(links[0]?.url ?? '');
+  const [key, setKey] = useState('');
+  const [profiles, setProfiles] = useState<{ id: string; name: string }[]>([]);
+  const [remote, setRemote] = useState('');
+  const [user, setUser] = useState('');
+  const [busy, setBusy] = useState(false);
+  const path = '/api/admin/jellyfin-sync';
+  function reset() {
+    setProfiles([]);
+    setRemote('');
+    setUser('');
+  }
+  async function run(fn: () => Promise<void>) {
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  const load = () =>
+    run(async () => {
+      const users = await request<typeof profiles>(path + '/users', { method: 'POST', body: { url, key } });
+      if (!users.length) return notify('Fant ingen aktive Jellyfin-brukere.', 'error');
+      setProfiles(users);
+    });
+  const connect = () =>
+    run(async () => {
+      setData(await request<PlexOverview>(path, { method: 'PUT', body: { url, key, userId: user, remoteId: remote } }));
+      setKey('');
+      reset();
+      notify('Koblet til. Første synk er startet.', 'success');
+    });
+  const change = (id: string, method: 'POST' | 'DELETE') =>
+    run(async () => {
+      setData(await request<PlexOverview>(path + '/' + encodeURIComponent(id), { method }));
+    });
+  return (
+    <Section
+      title="Jellyfin"
+      description={
+        data.builtin
+          ? 'Koble en Skjold-profil til en bruker på en egen Jellyfin-server. Synken går begge veier, også uten Plex.'
+          : 'Synken er satt på pause mens Jellyfin er mediemotor.'
+      }
+    >
+      {links.map((l) => (
+        <Row
+          key={l.userId}
+          label={data.users.find((u) => u.id === l.userId)?.username + ' ↔ ' + l.name}
+          help={l.url + ' · ' + (l.error ?? (l.lastSync ? nb(l.matched) + ' koblet · ' + fmtAgo(l.lastSync) : 'Første synk pågår'))}
+        >
+          {data.builtin && (
+            <Button disabled={busy} onClick={() => void change(l.userId, 'POST')}>
+              Synk nå
+            </Button>
+          )}
+          <Button disabled={busy} onClick={() => void change(l.userId, 'DELETE')}>
+            Koble fra
+          </Button>
+        </Row>
+      ))}
+      {data.builtin && available.length > 0 && (
+        <>
+          <Row label="Serveradresse" help="Bruk HTTPS utenfor hjemmenettet.">
+            <TextField
+              label="Jellyfin-adresse"
+              value={url}
+              placeholder="https://media.eksempel.no"
+              disabled={busy}
+              onChange={(v) => {
+                reset();
+                setUrl(v);
+              }}
+            />
+          </Row>
+          <Row label="API-nøkkel" help="Opprett en egen nøkkel i kontrollpanelet på Jellyfin-serveren.">
+            <TextField
+              label="API-nøkkel for Jellyfin"
+              type="password"
+              value={key}
+              disabled={busy}
+              onChange={(v) => {
+                reset();
+                setKey(v);
+              }}
+            />
+            <Button disabled={busy || !url.trim() || !key.trim()} onClick={load}>
+              Hent brukere
+            </Button>
+          </Row>
+          {profiles.length > 0 && (
+            <>
+              <Row label="Skjold-profil">
+                <Select<string>
+                  label="Skjold-profil"
+                  value={user}
+                  onChange={setUser}
+                  options={[{ value: '', label: 'Velg profil' }, ...available.map((u) => ({ value: u.id, label: u.username }))]}
+                />
+              </Row>
+              <Row label="Jellyfin-bruker">
+                <Select<string>
+                  label="Jellyfin-bruker"
+                  value={remote}
+                  onChange={setRemote}
+                  options={[{ value: '', label: 'Velg bruker' }, ...profiles.map((u) => ({ value: u.id, label: u.name }))]}
+                />
+              </Row>
+              <Row
+                label="Synkroniser historikken"
+                help="Endringer lagres på begge servere. Sjekk at profilene tilhører samme person. Frakobling stopper fremtidige endringer."
+              >
+                <Button variant="primary" disabled={busy || !user || !remote} onClick={connect}>
+                  Koble til og synk
+                </Button>
+              </Row>
+            </>
+          )}
+        </>
       )}
     </Section>
   );

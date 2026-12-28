@@ -23,6 +23,8 @@ export interface PlexLogEntry {
 
 export interface PlexOverview {
   engineReady: boolean;
+  builtin?: boolean;
+  externalJellyfin?: { userId:string; url:string; name:string; lastSync:string|null; error:string|null; matched:number }[];
   url: string;
   hasToken: boolean;
   account: { id: number; uuid: string; username: string; title: string } | null;

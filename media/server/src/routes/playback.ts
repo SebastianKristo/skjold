@@ -1,3 +1,4 @@
+import { emitWatchChange } from '../watchEvents.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -268,6 +269,9 @@ export default async function playbackRoutes(app: FastifyInstance) {
       }
       const position = Math.max(0, Number(b.position) || 0);
       const finished = savePosition(req.user.id, item, position);
+      if (b.event === 'stop' || b.paused || finished) {
+        emitWatchChange(req.user.id, item.id, b.event === 'stop' ? 'stop' : 'progress');
+      }
       // «Slett etter sett» (downloadsTravel.ts): nedlastinger som skal bort når tittelen er sett
       if (finished) void runCleaners(req.user.id, item.id, true);
       if (b.sessionId) {
