@@ -757,6 +757,41 @@ test('Plex Home: avvist token fornyes, og hovedkontoen synkes uansett', async ()
   plexState.set(KID_SERVER_TOKEN, new Map());
 });
 
+test('Fra Plex til Hjem uten webhook: gjensyn, fersk posisjon, profiler og delte kall', async () => {
+  const { cachedHome, clearHomeCache } = await import('../src/homeCache.js');
+  const { updateSettings } = await import('../src/settings.js');
+  const { resumeStart } = await import('../src/playback/resume.js');
+  clearHomeCache();
+  const read = () => cachedHome(adminId, async () => ud(mainJf, 'je1').PlaybackPositionTicks);
+  const old = await read();
+  const other = ud(kidJf, 'je1').PlaybackPositionTicks;
+  const halfway = 1_350_000;
+  assert.notEqual(old, halfway * 10_000);
+  setPlex(MAIN_TOKEN, '301', { viewCount: 2, viewOffset: halfway, lastViewedAt: sec(Date.now()) });
+  plexCalls.length = 0;
+  updateSettings({ plexDirection: 'to-plex' }, { internal: true });
+  await sync.syncResumeOnHome(adminId);
+  updateSettings({ plexDirection: 'both', plexSyncEnabled: false }, { internal: true });
+  await sync.syncResumeOnHome(adminId);
+  assert.equal(plexCalls.length, 0);
+  updateSettings({ plexSyncEnabled: true }, { internal: true });
+  await Promise.all([sync.syncResumeOnHome(adminId), sync.syncResumeOnHome(adminId)]);
+  await sync.syncResumeOnHome(adminId);
+  assert.equal(plexCalls.filter(c => c.path === '/hubs/continueWatching/items').length, 1);
+  assert.equal(plexWrites().length, 0);
+  assert.equal(await read(), halfway * 10_000);
+  assert.equal(ud(kidJf, 'je1').PlaybackPositionTicks, other);
+  const state = ud(mainJf, 'je1');
+  assert.equal(state.PlayCount, 2);
+  assert.equal(resumeStart({ t: null, saved: state.PlaybackPositionTicks / 1e7, played: state.Played, rewind: 0, party: false }), 1350);
+  // Se videre i Skjold og gå tilbake til Plex uten å miste tidligere visninger.
+  setJf(mainJf, 'je1', { PlaybackPositionTicks: 1600 * 1e7, LastPlayedDate: new Date().toISOString() });
+  const result = await sync.syncSkjoldItem(adminId, 'je1');
+  assert.equal(result?.toPlex, 1);
+  assert.equal(ps(MAIN_TOKEN, '301').viewOffset, 1_600_000);
+  assert.equal(ps(MAIN_TOKEN, '301').viewCount, 2);
+});
+
 test('feil token gir norsk feil i loggen', async () => {
   const { updateSettings } = await import('../src/settings.js');
   updateSettings({ plexToken: 'utløpt-token' }, { internal: true });

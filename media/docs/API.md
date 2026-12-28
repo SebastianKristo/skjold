@@ -1681,6 +1681,8 @@ Feiler en kilde, brukes et utløpt svar hvis det finnes. Tidsavbrudd 12 s per ka
 
 ## Plex-synk (docs/PLEX-SYNK.md)
 
+Med Jellyfin og aktiv Plex-import sjekker `GET /api/home` nylige stoppunkter for den koblede profilen før Hjem hentes fra hurtigbufferen. Etter 900 ms fortsetter sjekken i bakgrunnen. Ved eksport utløser overgang til pause i `POST /api/playback/progress` synk etter at Jellyfin har tatt imot fremdriften. Ingen nye felt.
+
 Toveis synk av visningsstatus (sett / ikke sett, fremdrift, sist sett, antall visninger) mellom Plex og Skjold. Krever
 Jellyfin-motoren (den eier visningsstatusen). Kode: `server/src/plex/`, ruter `server/src/routes/plex.ts`, web
 `web/src/pages/settings/PlexSyncPage.tsx` (Innstillinger › Server › Tillegg › Plex-synk). Alt under `/api/admin/plex` krever administrator.

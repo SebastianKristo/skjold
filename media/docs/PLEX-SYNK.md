@@ -9,6 +9,14 @@ Skjold Media kan holde visningsstatusen lik i Plex og Skjold – begge veier. De
 
 Synken krever Jellyfin-motoren, som eier visningsstatusen i Skjold. Plex-logoen og Plex' grafikk brukes ikke.
 
+## Fortsett fra en annen spiller
+
+Koble riktig Plex-bruker til hver Skjold-profil, slå på **Synk automatisk** og velg **Begge veier**. Vent til første matching er ferdig. Sett en episode på pause i Plex og åpne **Hjem › Fortsett å se** i Skjold. Når webfanen med Hjem får fokus igjen, hentes raden på nytt.
+
+Hjem sjekker opptil 20 titler fra Plex og 20 tidligere stoppunkter per profil, inkludert episoder som kan ha blitt ferdigspilt. Bare allerede koblede titler sjekkes. Hjem venter opptil 900 ms. Hvis Plex bruker lengre tid, åpne Hjem på nytt etter noen sekunder. Samtidige forespørsler deler sjekken. Det er minst fem sekunder mellom oppstarter og 30 sekunders ventetid ved tilkoblingsfeil.
+
+Et nytt stoppunkt over ti sekunder kan gjelde en tidligere sett episode. Ved pause i en aktiv Skjold-økt sendes en endring etter bekreftet fremdrift i Jellyfin hvis tittelen fortsatt er underveis og retningen tillater eksport. Gjentatte meldinger om samme pause sender ingen ny hendelse. Vanlig periodisk synk og webhooks fortsetter som før.
+
 ## Koble til
 
 1. Gå til **Innstillinger › Server › Tillegg › Plex-synk**.

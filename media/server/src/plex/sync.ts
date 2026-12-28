@@ -10,6 +10,7 @@
  * sist sett), pluss med en gang når en avspilling stopper eller noen markerer sett/ikke sett i Skjold (watchEvents.ts),
  * og når Plex sender en webhook.
  */
+import { markHomeStale } from '../homeCache.js';
 import { getSettings } from '../settings.js';
 import { all, get, run, tx } from '../db.js';
 import { engineActive } from '../engine/state.js';
@@ -326,7 +327,7 @@ async function writePlex(token: string, key: string, target: WatchState, before:
   const base = plexBase();
   const q = { key, identifier: IDENT };
   if (target.played && (!before.played || rewatch)) await pms(base, 'GET', '/:/scrobble', { token, query: q });
-  else if (!target.played && before.played) await pms(base, 'GET', '/:/unscrobble', { token, query: q });
+  else if (!target.played && target.posMs <= 10_000 && before.played) await pms(base, 'GET', '/:/unscrobble', { token, query: q });
   else if (!target.played && target.posMs <= 10_000 && before.posMs > 10_000) await pms(base, 'GET', '/:/unscrobble', { token, query: q });
   if (target.posMs > 10_000 && (Math.abs(target.posMs - before.posMs) > 10_000 || (!target.played && before.played))) {
     await pms(base, 'GET', '/:/progress', { token, query: { ...q, time: Math.round(target.posMs), state: 'stopped' } });
@@ -345,6 +346,7 @@ async function writeJf(userId: string, jfId: string, target: WatchState, before:
     },
   });
   forgetItem(jfId);
+  markHomeStale(userId);
 }
 
 // ---------- ett par ----------
@@ -382,7 +384,10 @@ async function processPair(ctx: PairCtx, link: LinkRow, plex: WatchState | undef
   try {
     if (d.action === 'to-plex') {
       await writePlex(ctx.token, link.rating_key, d.target, plex, d.rewatch);
-      const after = (await plexStates(ctx.token, [link.rating_key])).get(link.rating_key) ?? { ...d.target, at: Date.now() };
+      const after = (await plexStates(ctx.token, [link.rating_key])).get(link.rating_key);
+      if (!after || !sameState(after, d.target)) {
+        throw new Error('Plex har ikke bekreftet avspillingsposisjonen. Prøver igjen ved neste synk.');
+      }
       savePair(ctx, link.rating_key, after, skjold);
       ctx.stats.toPlex++;
       addLog({ userId: user.user_id, title: link.title, change: describe(d.target, plex, d.rewatch), direction: 'to-plex' });
@@ -756,6 +761,65 @@ async function syncPlexItemWith(user: PlexUserRow, token: string, ratingKey: str
     if (ctx.touchedSkjold.v) void refreshRowsFor(`j:${user.user_id}:`).catch(() => undefined);
   });
   return stats;
+}
+
+// Når en bruker bytter fra Plex til Skjold, les bare nylige, allerede matchede titler.
+// Vanlig synk tar seg av ny matching og endringer i motsatt retning.
+const homeChecks = new Map<string, { gen: number; until: number; running?: Promise<void> }>();
+
+async function pullResume(userId: string, gen: number) {
+  const allowed = () => userGen(userId) === gen && getSettings().plexSyncEnabled
+    && getSettings().plexDirection !== 'to-plex' && engineActive() && !!getTarget() && plexConfigured();
+  const user = linkedUser(userId);
+  if (!user || !allowed()) return;
+  const stats: RunStats = { kind: 'item', matched: 0, total: 0, toPlex: 0, toSkjold: 0, errors: 0, done: 0 };
+  const ctx = ctxFor(user, stats, gen);
+  ctx.direction = 'from-plex';
+  const hub = await plexContinueWatching(ctx.token, 20);
+  if (!allowed()) return;
+  // Fullførte episoder forsvinner fra Plex-raden. Sjekk også de siste lagrede posisjonene.
+  const keys = new Set(hub.items.map((m) => String(m.ratingKey)));
+  for (const row of all<{ rating_key: string }>(
+    "SELECT rating_key FROM plex_state WHERE user_id = ? AND side = 'plex' AND pos_ms > 0 ORDER BY at DESC LIMIT 20",
+    userId,
+  )) keys.add(row.rating_key);
+  const links = [...keys].map(linkByKey).filter((l): l is LinkRow => !!l);
+  if (!links.length) return;
+  const plex = await plexStates(ctx.token, links.map(l => l.rating_key));
+  if (!allowed()) return;
+  const jfData = await jfStates(userId, links.map(l => l.jf_id));
+  for (const link of links) {
+    if (!allowed()) break;
+    if (linkByKey(link.rating_key)?.jf_id !== link.jf_id) continue;
+    await processPair(ctx, link, plex.get(link.rating_key), jfData.get(link.jf_id));
+  }
+  if (ctx.touchedSkjold.v) void refreshRowsFor(`j:${userId}:`).catch(() => undefined);
+}
+
+/** Del samtidige forespørsler. En treg eller frakoblet Plex skal ikke blokkere Hjem. */
+export async function syncResumeOnHome(userId: string) {
+  if (!getSettings().plexSyncEnabled || getSettings().plexDirection === 'to-plex'
+    || !plexConfigured() || !engineActive() || !getTarget() || !linkedUser(userId)) return;
+  const gen = userGen(userId);
+  let check = homeChecks.get(userId);
+  if (!check || check.gen !== gen || (!check.running && Date.now() >= check.until)) {
+    const entry = { gen, until: Date.now() + 5000, running: undefined as Promise<void> | undefined };
+    entry.running = locked(userId, () => pullResume(userId, gen))
+      .catch(() => { entry.until = Date.now() + 30_000; })
+      .finally(() => { entry.running = undefined; });
+    if (homeChecks.size >= 256) {
+      for (const [id, old] of homeChecks) if (!old.running && old.until <= Date.now()) homeChecks.delete(id);
+    }
+    homeChecks.set(userId, entry);
+    check = entry;
+  }
+  if (!check.running) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([check.running, new Promise<void>(resolve => { timer = setTimeout(resolve, 900); })]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // ---------- hendelser og tidsplan ----------

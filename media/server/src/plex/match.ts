@@ -89,9 +89,11 @@ export function plexItem(m: any): PlexItem | null {
 /** viewCount / viewOffset / lastViewedAt → normalisert tilstand. */
 export function plexState(m: any): WatchState {
   const count = Number(m?.viewCount ?? 0) || 0;
+  const posMs = Math.max(0, Number(m?.viewOffset ?? 0) || 0);
+  // viewCount gjelder tidligere visninger. En ny påbegynt visning må kunne fortsette.
   return {
-    played: count > 0,
-    posMs: Math.max(0, Number(m?.viewOffset ?? 0) || 0),
+    played: count > 0 && posMs <= 10_000,
+    posMs,
     count,
     at: Math.max(Number(m?.lastViewedAt ?? 0) || 0, 0) * 1000,
   };

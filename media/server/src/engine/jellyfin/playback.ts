@@ -761,6 +761,7 @@ export function registerPlayback(app: FastifyInstance) {
     const credits = segs.filter((x) => x.type === 'credits').sort((a, b2) => b2.start - a.start)[0];
     const finished = runtime > 0 && (position / runtime >= 0.9 || (!!credits && position >= credits.start && credits.start > runtime * 0.5));
     if (s && s.itemId === b.itemId && s.userId === userId) {
+      const justPaused = b.paused && !s.paused && !finished && position > 10;
       s.position = position;
       s.lastAccess = Date.now();
       s.paused = !!b.paused && b.event !== 'stop';
@@ -790,7 +791,8 @@ export function registerPlayback(app: FastifyInstance) {
         // Plex-synk (plex/sync.ts): sett / hvor langt du kom sendes videre med en gang
         emitWatchChange(userId, s.itemId, 'stop');
       } else if (!s.stopped) {
-        await jf('POST', '/Sessions/Playing/Progress', { ...o, body: info }).catch(() => undefined);
+        const saved = await jf('POST', '/Sessions/Playing/Progress', { ...o, body: info }).then(() => true, () => false);
+        if (justPaused && saved) emitWatchChange(userId, s.itemId, 'progress');
       }
     } else {
       // Offline progress (downloads) or an expired session: write user data directly

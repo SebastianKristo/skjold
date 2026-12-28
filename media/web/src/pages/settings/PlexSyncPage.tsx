@@ -355,7 +355,7 @@ function SyncSection({ data, act }: { data: PlexOverview; act: Act }) {
         }
         stack
       />
-      <Row label="Synk automatisk" help="Hvert 10. minutt, og med en gang når en avspilling stopper eller noe markeres som sett eller ikke sett i Skjold.">
+      <Row label="Synk automatisk" help="Hjem sjekker nylige stoppunkter i Plex. Skjold sender endringer ved pause, stopp og endret settstatus. Resten sjekkes hvert 10. minutt.">
         <Toggle checked={data.enabled} onChange={(v) => void act(() => plexApi.save({ enabled: v }))} label="Synk automatisk" />
       </Row>
       <Row label="Retning" help={DIRECTION_HELP[data.direction]}>

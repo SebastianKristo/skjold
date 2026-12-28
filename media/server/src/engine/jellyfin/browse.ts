@@ -22,6 +22,7 @@ import { personJobs, personLinks, refreshPersonLater, tmdbPerson, tmdbSeasonCoun
 import { extrasForItems } from './extras.js';
 import { buildFilmography, localFilmography, localKey, pickKnownFor, libraryOf, type LocalIndex } from '../../personPage.js';
 import { getSettings } from '../../settings.js';
+import { syncResumeOnHome } from '../../plex/sync.js';
 import { cachedHome } from '../../homeCache.js';
 import { cached, warmRows, genreColor, pickReleased, refreshRowsFor, releasedWindow, rowLayout, ROW_LIMIT, type RowLayout } from '../../libraryRows.js';
 import { emitWatchChange, onWatchChange } from '../../watchEvents.js';
@@ -399,6 +400,7 @@ export function itemsFilter(q: Record<string, string>): Query {
 export function registerBrowse() {
   on('GET', '/api/home', async (req) => {
     const u = uid(req);
+    await syncResumeOnHome(u);
     const r = await cachedHome(u, () => home(u));
     // Varm opp «Anbefalt» for Filmer og Serier mens brukeren ser på Hjem, så fanen vises med en gang
     setTimeout(() => {

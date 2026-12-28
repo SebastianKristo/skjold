@@ -726,7 +726,7 @@ private struct MSDPlexSyncSection: View {
                 EmptyView()
             }
             MSDPlexRow(title: "Synk automatisk") {
-                Text("Hvert 10. minutt, og med en gang når en avspilling stopper eller noe markeres som sett eller ikke sett i Skjold.")
+                Text("Hjem sjekker nylige stoppunkter i Plex. Skjold sender endringer ved pause, stopp og endret settstatus. Resten sjekkes hvert 10. minutt.")
             } control: {
                 WebSwitch(isOn: Binding(get: { data.enabled == true },
                                         set: { v in Task { await act({ try await model.api.msdPlexSave(enabled: v) }, nil) } }),
