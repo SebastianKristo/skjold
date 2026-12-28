@@ -1401,7 +1401,10 @@ final class PlayerController {
 
     /// Downloads a subtitle found online and selects it.
     func downloadSubtitle(_ result: SubtitleSearchResult) async throws {
-        let track = try await model.api.downloadSubtitle(itemId, result: result)
+        let requestedID = itemId
+        let track = try await model.api.downloadSubtitle(requestedID, result: result)
+        model.api.forgetRecentItem(requestedID)
+        guard requestedID == itemId else { return }
         subtitleTracks.removeAll { $0.id == track.id }
         subtitleTracks.append(track)
         selectSubtitle(track)

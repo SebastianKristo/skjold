@@ -27,6 +27,7 @@ struct TVDetailView: View {
     @State private var notice: String?
     /// «Medieinfo» fra «Mer»-menyen (MediaInfoView.swift)
     @State private var showMediaInfo = false
+    @State private var showTextSearch = false
     @FocusState private var focusedKey: String?
     @FocusState private var actionFocus: String?
     @Namespace private var focusNamespace
@@ -54,6 +55,21 @@ struct TVDetailView: View {
         }
         .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
             Button("OK", role: .cancel) {}
+        }
+        .sheet(isPresented: $showTextSearch) {
+            TVSubtitleFinder(itemID: itemId, preferred: model.preferences.subtitleLanguage) { track in
+                subtitleChoice = track.id
+                if let detail, let source = currentSource(detail),
+                   let index = detail.mediaSources.firstIndex(where: { $0.id == source.id }) {
+                    var updated = detail
+                    updated.mediaSources[index].subtitleTracks.removeAll { $0.id == track.id }
+                    updated.mediaSources[index].subtitleTracks.append(track)
+                    self.detail = updated
+                }
+                model.api.forgetRecentItem(itemId)
+                showTextSearch = false
+            }
+            .environment(model)
         }
         .sheet(isPresented: $showMediaInfo) {
             NavigationStack {
@@ -247,6 +263,11 @@ struct TVDetailView: View {
     private func subtitleItems(_ source: MediaSource) -> some View {
         Button { subtitleChoice = nil } label: { checkLabel("Auto", subtitleChoice == nil) }
         Button { subtitleChoice = "" } label: { checkLabel("Av", subtitleChoice == "") }
+        if !model.isDemo {
+            Button { showTextSearch = true } label: {
+                Label("Søk etter undertekster", systemImage: "magnifyingglass")
+            }
+        }
         ForEach(source.subtitleTracks) { track in
             Button { subtitleChoice = track.id } label: { checkLabel(track.displayName, subtitleChoice == track.id) }
         }
@@ -279,7 +300,7 @@ struct TVDetailView: View {
                 if playable, let source, source.audioTracks.count > 1 {
                     roundMenu("speaker.wave.2.fill", key: "audio") { audioItems(source) }
                 }
-                if playable, let source, !source.subtitleTracks.isEmpty {
+                if playable, let source, !model.isDemo || !source.subtitleTracks.isEmpty {
                     roundMenu("captions.bubble", key: "subtitles") { subtitleItems(source) }
                 }
 
@@ -1075,6 +1096,100 @@ struct TVCardTag: View {
         .overlay(Capsule().strokeBorder(Color.white.opacity(prominent ? 0 : 0.18), lineWidth: 1))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(checked ? "\(text), sett" : text)
+    }
+}
+
+/// Samme søk som i spilleren, også for en film uten eksisterende tekstspor.
+private struct TVSubtitleFinder: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let itemID: String
+    let languages: [String]
+    let select: (SubtitleTrack) -> Void
+    @State private var language: String
+    @State private var results: [SubtitleSearchResult] = []
+    @State private var loading = true
+    @State private var downloading = false
+    @State private var failure: String?
+    @State private var retry = 0
+
+    init(itemID: String, preferred: String?, select: @escaping (SubtitleTrack) -> Void) {
+        self.itemID = itemID
+        self.select = select
+        let choices = TVTextSearch.languages(preferred)
+        languages = choices
+        _language = State(initialValue: choices[0])
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 36) {
+            HStack {
+                Text("Søk etter undertekster").font(.sora(46, .semibold))
+                Spacer()
+                Button("Lukk") { dismiss() }.buttonStyle(TVChipStyle()).disabled(downloading)
+            }
+            HStack(spacing: 16) {
+                ForEach(languages, id: \.self) { code in
+                    Button(Lang.name(code)) {
+                        language = code
+                        retry += 1
+                    }
+                    .buttonStyle(TVPillButtonStyle(isSelected: code == language))
+                }
+            }
+            .focusSection()
+            .disabled(downloading)
+            if loading || downloading {
+                ProgressView(downloading ? "Henter tekst …" : "Søker …")
+            } else if let failure {
+                Text(failure).font(.body)
+                Button("Prøv igjen") { retry += 1 }
+            } else if results.isEmpty {
+                Text("Ingen treff. Prøv et annet språk eller last opp fra mobil eller nett.")
+            } else {
+                if !model.isAdmin { Text("En administrator må hente teksten til biblioteket.") }
+                ScrollView {
+                    LazyVStack(spacing: 22) {
+                        ForEach(results) { result in
+                            Button {
+                                guard !downloading, model.isAdmin else { return }
+                                downloading = true
+                                Task {
+                                    defer { downloading = false }
+                                    do { select(try await model.api.downloadSubtitle(itemID, result: result)) }
+                                    catch { failure = error.localizedDescription }
+                                }
+                            } label: {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(TVTextSearch.title(result)).lineLimit(1)
+                                    Text(TVTextSearch.info(result)).font(.caption)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .accessibilityHint(model.isAdmin ? "Hent og velg underteksten" : "Krever administrator")
+                        }
+                    }.padding(28)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(78)
+        .interactiveDismissDisabled(downloading)
+        .background(TVBackdrop(url: nil))
+        .task(id: retry) {
+            loading = true
+            failure = nil
+            let code = language
+            do {
+                let hits = try await model.api.searchSubtitles(itemID, languages: [code])
+                guard !Task.isCancelled else { return }
+                results = hits
+            } catch {
+                guard !Task.isCancelled else { return }
+                failure = error.localizedDescription
+            }
+            loading = false
+        }
     }
 }
 #endif

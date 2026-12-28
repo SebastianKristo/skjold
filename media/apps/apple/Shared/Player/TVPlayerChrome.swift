@@ -11,6 +11,24 @@ import UIKit
 //  • «Gå til» i transportlinjen: serien, sesongen og episoden (eller filmen), som tittelen i de andre spillerne
 //    (PlayerTitleLinks.swift). TV-en har ingen minispiller, så spilleren lukkes (posisjonen lagres) og siden åpnes.
 
+enum TVTextSearch {
+    static func languages(_ preferred: String?) -> [String] {
+        let first = preferred.flatMap { $0.isEmpty ? nil : $0 } ?? "nor"
+        return [first] + ["nor", "eng", "swe", "dan"].filter { $0 != first }
+    }
+
+    static func title(_ result: SubtitleSearchResult) -> String {
+        [result.release, result.fileName].compactMap { $0 }.first { !$0.isEmpty } ?? Lang.name(result.language)
+    }
+
+    static func info(_ result: SubtitleSearchResult) -> String {
+        var parts = [Lang.name(result.language), result.provider]
+        if result.forced { parts.append("Tvungen") }
+        if result.hearingImpaired { parts.append("For hørselshemmede") }
+        return parts.joined(separator: " · ")
+    }
+}
+
 @MainActor
 enum TVPlayerMenuBuilder {
     static func menus(for controller: PlayerController, refresh: @escaping () -> Void,
@@ -108,10 +126,54 @@ enum TVPlayerMenuBuilder {
             })
         }
         var children: [UIMenuElement] = [UIMenu(title: "", options: [.displayInline, .singleSelection], children: items)]
+        if !controller.isOffline && !controller.model.isDemo {
+            let languages = TVTextSearch.languages(controller.model.preferences.subtitleLanguage)
+            let choices = languages.map { language in
+                UIMenu(title: Lang.name(language), children: [searchResults(controller, language: language)])
+            }
+            children.append(menu("Søk etter undertekster", symbol: "magnifyingglass", value: nil, children: choices))
+        }
         if controller.selectedSubtitle?.textBased == true {
             children.append(offsetMenu(controller))
         }
         return children
+    }
+
+    /// Hent først når et språk åpnes. En ny åpning skal prøve på nytt etter leverandørfeil.
+    private static func searchResults(_ controller: PlayerController, language: String) -> UIDeferredMenuElement {
+        let itemID = controller.itemId
+        return UIDeferredMenuElement.uncached { [weak controller] complete in
+            Task { @MainActor in
+                guard let controller, controller.itemId == itemID else { complete([]); return }
+                do {
+                    let hits = try await controller.searchSubtitles(languages: [language])
+                    guard controller.itemId == itemID else { complete([]); return }
+                    var actions: [UIMenuElement] = hits.map { hit in
+                        let result = UIAction(title: TVTextSearch.title(hit)) { [weak controller] _ in
+                            Task { @MainActor in
+                                guard let controller, controller.itemId == itemID else { return }
+                                do {
+                                    try await controller.downloadSubtitle(hit)
+                                    if controller.itemId == itemID { controller.flash("Undertekst valgt · " + Lang.name(hit.language)) }
+                                } catch {
+                                    if controller.itemId == itemID { controller.flash(error.localizedDescription) }
+                                }
+                            }
+                        }
+                        result.subtitle = TVTextSearch.info(hit)
+                        if !controller.model.isAdmin { result.attributes = .disabled }
+                        return result
+                    }
+                    if hits.isEmpty || !controller.model.isAdmin {
+                        let text = hits.isEmpty ? "Ingen treff. Prøv et annet språk." : "En administrator må hente teksten."
+                        actions.insert(UIAction(title: text, attributes: .disabled) { _ in }, at: 0)
+                    }
+                    complete(actions)
+                } catch {
+                    complete([UIAction(title: error.localizedDescription, attributes: .disabled) { _ in }])
+                }
+            }
+        }
     }
 
     private static func offsetMenu(_ controller: PlayerController) -> UIMenu {
