@@ -1,3 +1,15 @@
+# Skjold TV, runde 4
+
+28.12.2026 · SebastianKristo/skjold · utkast #1069 · chatgpt/media-tv-redesign · kode b96b3480. Dokumentasjonscommit følger koden.
+
+Sebastian ønsket undertekstsøk i ny Apple TV-app og oppstart mot egen server. TVDetail og TVPlayerChrome gir språkvalg og søk også uten eksisterende spor. Administrator kan hente og velge et treff. TVHome har «Mangler norsk tekst» i Bla gjennom. Delt Apple-kode i Models, APIEndpoints og PlayerController håndterer metadata, filter og bytte av episode. Se også CHANGELOG og visningssiden. Ingen endring av server, OS, innlogging, andre plattformers grensesnitt eller signering.
+
+SkjoldTV, SkjoldiOS og SkjoldMac bygget lokalt. [Tilkobling uten demo](bilder/appletv-tilkobling-2026-12-28.png) · 28.12.2026 · Debug b96b3480 · Apple TV 4K (4th generation) 1080p · tvOS 27.3 simulator. Ingen automatisk oppdaget server ved kontroll. Søk er utilgjengelig i demo og krever innlogging, derfor mangler bilde av treff.
+
+Test med og uten administrator på film og episode uten tekst, prøv språkbytte og tomt treff, hent tekst, kontroller valgt spor og bytt episode. Prøv også fysisk fjernkontroll og tvOS 17. Filteret krever missingText=nor fra #1090. Samordne overlappende Apple-filer med #1090 og behold opplasting der. Ingen systemoppgaver i denne runden. OS-sjekken er ikke kjørt.
+
+---
+
 # Skjold TV, runde 3
 
 28.12.2026 · SebastianKristo/skjold · utkast #1069 · chatgpt/media-tv-redesign · kode 049c0df6. Siste dokumentasjonscommit er grenens HEAD. Fortsettelse av 144fdb01.
