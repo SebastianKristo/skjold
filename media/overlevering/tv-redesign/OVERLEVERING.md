@@ -1,3 +1,53 @@
+# Skjold TV og Apple-klientene, runde 6
+
+28.12.2026 · #1069 · chatgpt/media-tv-redesign · kode 4117a6c3. Tilhørende API i #1093, se docs/API.md der.
+
+## Appene
+
+- Apple TV har fått en Top Shelf-utvidelse med Fortsett å se og Nylig lagt til. Slås på per profil i innstillingene, av som standard. Legg appen i øverste rad på TV-en. Opptil åtte plakater per rad med tilfeldige nøkler og ingen innlogging i delte filer. Kun titler med bilde. Bytte til profilvelger eller utlogging rydder listen. Slå bare på for titler alle med tilgang til TV-en kan se.
+- På Hjem spilles et lydløst tolvssekunders utdrag for filmer og episoder etter 2,8 s i fokus. Tilsvarende klipp i nedtellingen ved neste episode. Av ved redusert bevegelse eller når bryteren er av. Krever #1093 og lokalt lesbar fil. Innebygd plakatvisning etter to minutter med samme fokus i appen er valgfri. Ingen endring i systemets skjermsparer.
+- Velg Spol med bilder i spillerens informasjonspanel når trickplay finnes. Flytt med venstre og høyre, velg for å hoppe. Vanlig hopp viser målbildet kort. Langt trykk på film eller episode gir tekstsøk og vei til valg på detaljsiden i tillegg til favoritt, sett og avspilling. Valgt søkeresultat starter avspilling med sporet.
+- Siri via ShowInAppSearchResultsIntent fra tvOS 17.2 åpner internt filmsøk. Søketastaturet beholder diktering. Ingen opplasting av biblioteket til Apple.
+- DELT iPhone, iPad, Mac og Apple TV har stil på vanlige tekstspor, serievalg i spiller, fjernkontroll og flytting. Innstillinger, på Mac under Enheter og Undertekster. Velg samme profil, åpne begge apper og slå på styring begge steder. Nedlastede filer og Se sammen holdes utenfor. Server #1093 bruker autentisert bruker-ID og krever tilgang til tittelen. Web- og Android-endringene ligger i den grenen.
+
+## Filer
+
+Shared/App håndterer mottak og styring, Shared/Models dekoding og delte plakatdata, Player spolebilder og serievalg, Screens innstillinger, klipp og søk. project.yml bygger og pakker TopShelf med appgruppetilgang godkjent av Sebastian. Ingen sertifikater, Apple-konto, OS-repo, versjon eller innlogging endret.
+
+- apps/apple/Shared/App/RemoteDevices.swift
+- apps/apple/Shared/App/RootView.swift
+- apps/apple/Shared/Design/Components.swift
+- apps/apple/Shared/Mac/MacSettings.swift
+- apps/apple/Shared/Models/Models.swift
+- apps/apple/Shared/Models/ShelfSnapshot.swift
+- apps/apple/Shared/Player/CaptionAppearance.swift
+- apps/apple/Shared/Player/MacPlayerView.swift
+- apps/apple/Shared/Player/PlayerController.swift
+- apps/apple/Shared/Player/PlayerOverlays.swift
+- apps/apple/Shared/Player/PlayerSheets.swift
+- apps/apple/Shared/Player/PlayerViewController.swift
+- apps/apple/Shared/Player/TVPlayerChrome.swift
+- apps/apple/Shared/Player/TrickplayThumbnail.swift
+- apps/apple/Shared/Screens/SettingsView.swift
+- apps/apple/Shared/Screens/TVDetail.swift
+- apps/apple/Shared/Screens/TVHome.swift
+- apps/apple/Shared/Screens/TVNavigation.swift
+- apps/apple/Shared/Screens/TVPreviews.swift
+- apps/apple/Shared/Screens/TVSearchView.swift
+- apps/apple/Shared/Screens/TVSystem.swift
+- apps/apple/TopShelf/ContentProvider.swift
+- apps/apple/project.yml
+
+## Test
+
+xcodegen generate, xcodebuild SkjoldTV, SkjoldiOS og SkjoldMac. Simulatorbygget med appgruppe besto. Gruppe bekreftet i begge mål og simctl. Debug 4117a6c3, Apple TV 4K tvOS 27.3, 28.12.2026. [Innstillinger](bilder/appletv-r6-innstillinger-2026-12-28.png) · [Hjem](bilder/appletv-r6-hjem-2026-12-28.png). Demo mangler server, personlige plakater og fjernstyring. Se separat overlevering i #1093 for komplett OS-sjekk, 17 av 17. Ingen serverendring her.
+
+## Ikke prøvd og tilbakeføring
+
+Ingen fysisk TV, Siri-stemme, signert arkiv, ekte Top Shelf-rader, fjernkontroll, Apple-avspilling mot ny server, videooverganger i avspilleren eller flytting mellom native apper. iPhone, iPad og Mac er bygget uten fysisk test. Test profilbytte og avbrudd under flytting. Kontroller appgruppe ved distribusjon. For å angre slå av personlig Top Shelf og fjernkontroll, reverser 4117a6c3 og dokumentasjon, generer prosjektet på nytt. Ingen databasesteg i Apple-grenen.
+
+---
+
 # Skjold TV, runde 5
 
 28.12.2026 · SebastianKristo/skjold · #1069 · chatgpt/media-tv-redesign · kode f80dc5ce.
