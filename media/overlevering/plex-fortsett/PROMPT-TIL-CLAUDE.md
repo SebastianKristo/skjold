@@ -1,7 +1,7 @@
-Kontroller Skjold Media i SebastianKristo/skjold, PR #1094, gren chatgpt/media-plex-fortsett, kode 95623a87. Les media/overlevering/plex-fortsett/OVERLEVERING.md.
+Kontroller Skjold Media i SebastianKristo/skjold, PR #1094, gren chatgpt/media-plex-fortsett, kode 774c3727. Les media/overlevering/plex-fortsett/OVERLEVERING.md.
 
-Sebastian ønsker å fortsette fra Plex i Skjold og omvendt. Hjem henter stoppunkter per koblet profil med Jellyfin som motor. Skjold sender pauser tilbake ved toveis synk. Web oppdaterer ved fokus. Web og Mac har ny hjelpetekst. iPhone, iPad, Apple TV og Android bruker felles serverkode.
+Sebastian ba om toveis avspillingshistorikk med Plex og separat Jellyfin også med Skjolds egen motor. Web har profilvalg og oppsett. Mac har oppdatert hjelpetekst. iPhone, iPad, Apple TV og Android bruker felles serverkode. Plex fungerer med begge motorene. Ekstern Jellyfin-synk brukes med egen motor.
 
-Skjold OS besto 16 av 17 sjekker, alle 17 med bibliotekrettelsen fra #1093. Ingen nye system- eller innloggingsendringer kreves. Bekreft motorvalg og test med ekte servere og klienter før utrulling. Kun simulerte servere er prøvd.
+Kontroller databaseversjon 5, profilskille, API-nøkler og innlogging. OS-sjekken ga 16/17 og 17/17 med bibliotekrettelsen fra #1093. Ingen nye OS-, Cloud- eller innloggingsfunksjoner trengs. Test ekte servere og klienter før utrulling. Synken er prøvd med simulerte servere.
 
-Kontroller innlogging og profilskille. Samordne med #1093 og overfør også til mobil-start/media i skjold-os når godkjent. Bevar lokale tilpasninger og kjør testene og skjold-os-sjekk.py i begge kopier. Si fra ved avvik. Ikke flett eller gi ut før Sebastian sier ja.
+Samordne med #1093 og overfør også til mobil-start/media i skjold-os når godkjent. Bevar lokale tilpasninger. Kjør testene og skjold-os-sjekk.py i begge kopier. Si fra ved avvik. Ikke flett eller gi ut før Sebastian sier ja.
