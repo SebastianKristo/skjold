@@ -19,6 +19,7 @@ object Remote {
     var error by mutableStateOf("")
         private set
 
+    fun isLocal(peer: Peer) = peer.id == id
     fun enabled(s: Session) = s.isLoggedIn && s.user != null && owner == key(s)
     fun enable(s: Session, on: Boolean) {
         owner = if (on) key(s) else null
@@ -44,6 +45,7 @@ object Remote {
             peers = emptyList()
             if (!allowed || !enabled(s)) return@LaunchedEffect
             while (isActive) {
+                var nextPoll = 2000L
                 val p = player
                 val state = p?.state?.value
                 if (state?.offline != true && p?.gate == null) {
@@ -59,6 +61,7 @@ object Remote {
                                 if (c.action == "open") {
                                     if (p == null) start(c.itemId,c.position) else p.load(c.itemId,c.position)
                                 } else if (p != null && c.itemId == p.state.value.itemId) {
+                                    nextPoll = 200L
                                     when(c.action) {
                                         "play" -> p.play()
                                         "pause" -> p.pause()
@@ -71,7 +74,7 @@ object Remote {
                     } catch (e: CancellationException) { throw e }
                     catch (_: Exception) { error = "Ingen forbindelse"; peers = emptyList() }
                 }
-                delay(2000)
+                delay(nextPoll)
             }
         }
     }

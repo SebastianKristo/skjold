@@ -1,3 +1,4 @@
+import { Page, Row, Section, Toggle, Select, ButtonLink } from '../pages/settings/ui';
 import { useEffect, useState } from 'react';
 import type { ItemDetail } from '../api/types';
 import { request } from '../api/client';
@@ -12,12 +13,15 @@ type State = {
 };
 const url = '/api/admin/automation';
 const options = {
-  inspect: 'Kontroller mediefiler i vedlikeholdsvinduet',
-  prepare: 'Klargjør én populær tittel fra min historikk i 720p hver natt',
-  posters: 'Ta med lagrede bilder ved planlagt databasekopi',
-  onImport: 'Søk automatisk etter undertekster ved import',
+  inspect: ['Kontroller mediefiler', 'Se etter feil i filer i vedlikeholdsvinduet.'],
+  prepare: [
+    'Klargjør en 720p-kopi hver natt',
+    'Velger en populær tittel fra din historikk. Kopien blir i Nedlastinger til du fjerner den. Krever 10 GB ledig.',
+  ],
+  posters: ['Ta med bilder i sikkerhetskopien', 'Lagre bilder sammen med planlagte kopier av databasen.'],
+  onImport: ['Søk etter undertekster', 'Finn undertekster når nye titler legges til.'],
 };
-export function Automation({ details }: { details: Map<string, ItemDetail> }) {
+export function Automation({ playback = false }: { playback?: boolean }) {
   const [data, show] = useState<State>(),
     [error, fail] = useState(''),
     [busy, wait] = useState(false);
@@ -26,19 +30,22 @@ export function Automation({ details }: { details: Map<string, ItemDetail> }) {
     const refresh = () =>
       request<State>(url).then(
         (s) => {
-          if (mounted) show(s);
+          if (mounted) {
+            show(s);
+            fail('');
+          }
         },
         () => {
           if (mounted) fail('Får ikke kontakt med serververktøyene.');
         },
       );
     void refresh();
-    const t = setInterval(refresh, 15000);
+    const t = playback ? setInterval(refresh, 15000) : undefined;
     return () => {
       mounted = false;
       clearInterval(t);
     };
-  }, []);
+  }, [playback]);
   async function change(p: Partial<Plan>) {
     if (!data) return;
     wait(true);
@@ -52,8 +59,126 @@ export function Automation({ details }: { details: Map<string, ItemDetail> }) {
       wait(false);
     }
   }
+  const option = (key: keyof typeof options) =>
+    data && (
+      <Row label={options[key][0]} help={options[key][1]}>
+        <Toggle
+          label={options[key][0]}
+          checked={data.plan[key]}
+          disabled={busy}
+          onChange={(value) => change({ [key]: value })}
+        />
+      </Row>
+    );
+  const status = error ? <p role="alert">{error}</p> : !data ? <p role="status">Henter status …</p> : null;
+  if (playback)
+    return (
+      <Page
+        title="Avspillingsstatus"
+        description="Aktive strømmer og grafikkort oppdateres hvert 15. sekund."
+        actions={<ButtonLink to="/settings/server/transkoding">Transkoding</ButtonLink>}
+      >
+        {status}
+        {data && (
+          <>
+            <Section
+              title="Avspilling"
+              aside={data.sessions.filter((s) => s.method === 'transcode').length + ' aktive omkodinger'}
+            >
+              {!data.sessions.length && <Row label="Ingen aktive strømmer" />}
+              {data.sessions.map((s, i) => (
+                <Row
+                  key={i}
+                  label={s.title + ' · ' + s.device}
+                  help={
+                    s.reasons.join(' · ') ||
+                    (s.method === 'direct'
+                      ? 'Enheten støtter originalfilen.'
+                      : 'Motoren har ikke oppgitt årsaken.')
+                  }
+                >
+                  {[
+                    s.method === 'direct'
+                      ? 'Direkte avspilling'
+                      : s.method === 'remux'
+                        ? 'Ny innpakning'
+                        : 'Omkoding',
+                    s.quality,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Row>
+              ))}
+            </Section>
+            <Section title="Grafikkort">
+              {!data.gpu.length && (
+                <Row
+                  label="Ingen måledata tilgjengelig"
+                  help="Belastning og temperatur vises når grafikkortet rapporterer dem."
+                />
+              )}
+              {data.gpu.map((g, i) => (
+                <Row key={i} label={g.name}>
+                  Belastning {g.load ?? '–'} % · Temperatur {g.temp ?? '–'} °C
+                </Row>
+              ))}
+            </Section>
+          </>
+        )}
+      </Page>
+    );
+  return (
+    <Page
+      title="Automatisk vedlikehold"
+      description="Valgene lagres med én gang og gjelder hele serveren."
+      actions={<ButtonLink to="/settings/server/oppgaver">Planlagte oppgaver</ButtonLink>}
+    >
+      {status}
+      {data && (
+        <>
+          <Section
+            title="Filer og sikkerhetskopi"
+            aside={[data.inspection + ' filer kontrollert', data.status].filter(Boolean).join(' · ')}
+          >
+            {option('inspect')}
+            {option('posters')}
+          </Section>
+          <Section
+            title="Nedlastinger og undertekster"
+            description="Disse oppgavene kjøres med profilen til administratoren som lagrer."
+          >
+            {option('prepare')}
+            {option('onImport')}
+            {data.plan.onImport && (
+              <Row label="Språk ved import">
+                <Select
+                  label="Språk ved import"
+                  value={data.plan.language}
+                  disabled={busy}
+                  onChange={(language) => change({ language })}
+                  options={Object.entries({
+                    nor: 'Norsk',
+                    eng: 'Engelsk',
+                    dan: 'Dansk',
+                    swe: 'Svensk',
+                    fin: 'Finsk',
+                  }).map(([value, label]) => ({ value, label }))}
+                />
+              </Row>
+            )}
+          </Section>
+          <ButtonLink to="/verktoy?tab=health">Bibliotekhelse</ButtonLink>
+        </>
+      )}
+    </Page>
+  );
+}
+
+export function Storage({ details }: { details: Map<string, ItemDetail> }) {
   const groups = new Map<string, number>();
-  const files = [...details.values()].flatMap((item) => item.mediaSources.map((source) => ({ item, source })));
+  const files = [...details.values()].flatMap((item) =>
+    item.mediaSources.map((source) => ({ item, source })),
+  );
   const sizes = new Map<string, { name: string; size: number }>();
   for (const { item, source } of files) {
     const key = item.showId || item.id;
@@ -62,83 +187,17 @@ export function Automation({ details }: { details: Map<string, ItemDetail> }) {
   }
   const gb = (n: number) => {
     const unit = n >= 1024 ** 3 ? 3 : n >= 1024 ** 2 ? 2 : n >= 1024 ? 1 : 0;
-    return (n / 1024 ** unit).toLocaleString('nb-NO', {maximumFractionDigits: 2})+' '+['B','kB','MB','GB'][unit];
+    return (
+      (n / 1024 ** unit).toLocaleString('nb-NO', { maximumFractionDigits: 2 }) +
+      ' ' +
+      ['B', 'kB', 'MB', 'GB'][unit]
+    );
   };
   const duplicates = files
     .filter(({ item }) => (groups.get(identity(item)) || 0) > 1)
     .sort((a, b) => identity(a.item).localeCompare(identity(b.item)));
   return (
     <>
-      {error && <p role="alert">{error}</p>}
-      {data && (
-        <>
-          <details>
-            <summary>Automatisk vedlikehold</summary>
-            <p>
-              Valgene gjelder serveren. Nedlastinger og tekstsøk kjøres på vegne av administratoren som lagrer.
-              720p-kopier lagres under Nedlastinger til de fjernes. Minst 10 GB ledig plass kreves.
-            </p>
-            {(Object.keys(options) as (keyof typeof options)[]).map((k) => (
-              <p key={k}>
-                <label>
-                  <input
-                    type="checkbox"
-                    disabled={busy}
-                    checked={data.plan[k]}
-                    onChange={(e) => change({ [k]: e.target.checked })}
-                  />{' '}
-                  {options[k]}
-                </label>
-              </p>
-            ))}
-            {data.plan.onImport && (
-              <label>
-                Språk ved import{' '}
-                <select
-                  value={data.plan.language}
-                  disabled={busy}
-                  onChange={(e) => change({ language: e.target.value })}
-                >
-                  {Object.entries({ nor: 'Norsk', eng: 'Engelsk', dan: 'Dansk', swe: 'Svensk', fin: 'Finsk' }).map(
-                    ([id, name]) => (
-                      <option key={id} value={id}>
-                        {name}
-                      </option>
-                    ),
-                  )}
-                </select>
-              </label>
-            )}
-            <p>
-              {data.inspection} filer kontrollert · {data.status}
-            </p>
-          </details>
-          <details>
-            <summary>
-              Grafikkort og avspilling · {data.sessions.filter((s) => s.method === 'transcode').length} aktive
-              omkodinger
-            </summary>
-            {!data.gpu.length && <p>Ingen måledata tilgjengelig fra grafikkort.</p>}
-            {data.gpu.map((g, i) => (
-              <p key={i}>
-                {g.name} · {g.load ?? '–'} % · {g.temp ?? '–'} °C
-              </p>
-            ))}
-            {data.sessions.map((s, i) => (
-              <p key={i}>
-                <strong>
-                  {s.title} · {s.device}
-                </strong>{' '}
-                · {s.quality} ·{' '}
-                {s.method === 'direct' ? 'Direkte avspilling' : s.method === 'remux' ? 'Ny innpakning' : 'Omkoding'}
-                <br />
-                {s.reasons.join(' · ') ||
-                  (s.method === 'direct' ? 'Enheten støtter originalfilen.' : 'Motoren har ikke oppgitt årsaken.')}
-              </p>
-            ))}
-          </details>
-        </>
-      )}
       <details>
         <summary>Lagring og mulige duplikater · {gb(files.reduce((n, x) => n + x.source.size, 0))}</summary>
         {!files.length ? (
@@ -162,7 +221,9 @@ export function Automation({ details }: { details: Map<string, ItemDetail> }) {
                   {item.title} · {s.video?.height}p · {s.video?.codec} · {s.video?.hdr} · {gb(s.size)}
                 </strong>
                 <br />
-                {s.audioTracks.map((t) => [t.language, t.codec, t.channels + ' kanaler'].join(' ')).join(' / ')}
+                {s.audioTracks
+                  .map((t) => [t.language, t.codec, t.channels + ' kanaler'].join(' '))
+                  .join(' / ')}
                 <br />
                 <small style={{ overflowWrap: 'anywhere' }}>{s.path}</small>
               </p>

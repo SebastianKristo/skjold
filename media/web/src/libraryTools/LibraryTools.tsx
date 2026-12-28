@@ -8,7 +8,7 @@ import { MediaCard } from '../components/MediaCard';
 import { PageHeader, posterVars, usePosterSize } from '../components/PageHeader';
 import { errorMessage } from '../utils/hooks';
 import { itemHref, formatRuntime } from '../utils/format';
-import {Automation} from './Automation';
+import {Storage} from './Automation';
 import { TextJobs } from './TextJobs';
 import { matchFilm, identity, issues } from './filter';
 import './tools.css';
@@ -146,13 +146,15 @@ function Health({ items }: { items: ItemSummary[] }) {
   }
   return (
     <>
-      <Automation details={details}/>
+      <nav className="lt-admin" aria-label="Serverinnstillinger">
+        <Link to="/settings/server/automatikk">Automatisk vedlikehold</Link>
+        <Link to="/settings/server/oppgaver">Planlagte oppgaver</Link>
+        <Link to="/settings/status/avspilling">Avspillingsstatus</Link>
+      </nav>
+      <h2>Filkontroll</h2>
       <div className="btn-row">
         <Link to="/settings/server/biblioteker" className="btn">
           Kontroller filer
-        </Link>
-        <Link to="/settings/server/oppgaver" className="btn">
-          Planlagte oppgaver
         </Link>
         <button className="btn" disabled={busy || !items.length} onClick={() => run('inspect')}>
           Kontroller lyd, bilde og størrelse
@@ -161,6 +163,7 @@ function Health({ items }: { items: ItemSummary[] }) {
           <input type="checkbox" checked={only} onChange={() => filter(!only)} /> Bare mulige avvik ({rows.length})
         </label>
       </div>
+      <Storage details={details}/>
       <details>
         <summary>Masseredigering</summary>
         <div className="btn-row">
@@ -336,7 +339,7 @@ export default function LibraryTools() {
                 type="search"
                 maxLength={180}
                 aria-label="Filter"
-                placeholder="Filmer under 120 minutter"
+                placeholder={mode==='health'?'Filtrer utvalget etter tittel eller år':'Filmer under 120 minutter'}
                 value={input}
                 onChange={(e) => type(e.target.value)}
               />

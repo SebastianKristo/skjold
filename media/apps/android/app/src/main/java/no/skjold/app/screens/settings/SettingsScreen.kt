@@ -169,17 +169,9 @@ fun SettingsScreen(navigator: Navigator) {
                         FormSwitchRow("Styr fra samme profil", remote.enabled(session), { remote.enable(session,it) }, icon = Icons.Rounded.LiveTv)
                         if (remote.enabled(session)) {
                             if (remote.error.isNotEmpty()) FormValueRow("Status", remote.error)
-                            for (p in remote.peers) {
-                                FormValueRow(p.name, p.title.ifBlank { "Klar" })
-                                if (p.itemId.isNotEmpty()) {
-                                    FormButtonRow(if (p.paused) "Spill" else "Pause", { scope.launch { remote.send(p, if (p.paused) "play" else "pause") } })
-                                    FormButtonRow("Tilbake 15 s", { scope.launch { remote.send(p,"seek",-15.0) } })
-                                    FormButtonRow("Frem 15 s", { scope.launch { remote.send(p,"seek",15.0) } })
-                                    for (other in remote.peers.filter { it.id != p.id }) {
-                                        FormButtonRow("Flytt til " + other.name, { scope.launch { remote.send(other,"move",source=p) } })
-                                    }
-                                }
-                            }
+                            var visible by remember { mutableStateOf(false) }
+                            FormButtonRow("Åpne fjernkontroll", { visible = true })
+                            if (visible) PlaybackRemote { visible = false }
                         }
                     }
                     FormSection("Tekst i spilleren") {
