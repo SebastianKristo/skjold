@@ -1,3 +1,4 @@
+import { builtinLibraries } from '../library/list.js';
 import personalRoutes from './personal.js';
 import fs from 'node:fs';
 import type { FastifyInstance } from 'fastify';
@@ -98,19 +99,7 @@ export default async function libraryRoutes(app: FastifyInstance) {
     return { ...libraryChanges };
   });
 
-  app.get('/api/libraries', async () =>
-    all<any>('SELECT * FROM libraries ORDER BY name').map((l) => ({
-      id: l.id,
-      name: l.name,
-      type: l.type,
-      paths: json(l.paths, []),
-      lastScanAt: l.last_scan_at,
-      itemCount: get<{ c: number }>(
-        "SELECT COUNT(*) AS c FROM items WHERE library_id = ? AND type IN ('movie','show')",
-        l.id,
-      )!.c,
-    })),
-  );
+  app.get('/api/libraries', async () => builtinLibraries());
 
   await personalRoutes(app);
   app.get<{ Querystring: Record<string, string> }>('/api/items', async (req) => {

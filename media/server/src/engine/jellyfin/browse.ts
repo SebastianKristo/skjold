@@ -397,6 +397,28 @@ export function itemsFilter(q: Record<string, string>): Query {
 
 // ---------- Routes ----------
 
+export async function jellyfinLibraries(userId: string) {
+  // Bibliotekene og oppgavelisten (siste skanning) hentes samtidig
+  const [allVfs, tasks] = await Promise.all([virtualFolders(true), jf<Dto[]>('GET', '/ScheduledTasks').catch(() => [] as Dto[])]);
+  const vfs = allVfs.filter((v) => v.CollectionType === 'movies' || v.CollectionType === 'tvshows');
+  const lastScanAt = tasks.find((t) => t.Key === 'RefreshLibrary')?.LastExecutionResult?.EndTimeUtc ?? null;
+  return Promise.all(
+    vfs.map(async (v) => {
+      const r = await queryItems(userId, { parentId: v.ItemId, includeItemTypes: 'Movie,Series', limit: 0, enableTotalRecordCount: true }).catch(() => ({ TotalRecordCount: 0 }));
+      return {
+        id: v.ItemId,
+        name: v.Name,
+        type: v.CollectionType === 'tvshows' ? 'shows' : 'movies',
+        paths: v.Locations,
+        itemCount: r.TotalRecordCount,
+        lastScanAt,
+        scanning: v.RefreshStatus === 'Active' || v.RefreshStatus === 'Running',
+        scanProgress: v.RefreshProgress ?? null,
+      };
+    }),
+  );
+}
+
 export function registerBrowse() {
   on('GET', '/api/home', async (req) => {
     const u = uid(req);
@@ -419,27 +441,7 @@ export function registerBrowse() {
     void getDto(userId, itemId).then((d) => unhideWatched(userId, [d.Id, d.SeriesId]), () => unhideWatched(userId, [itemId]));
   });
 
-  on('GET', '/api/libraries', async (req) => {
-    // Bibliotekene og oppgavelisten (siste skanning) hentes samtidig
-    const [allVfs, tasks] = await Promise.all([virtualFolders(true), jf<Dto[]>('GET', '/ScheduledTasks').catch(() => [] as Dto[])]);
-    const vfs = allVfs.filter((v) => v.CollectionType === 'movies' || v.CollectionType === 'tvshows');
-    const lastScanAt = tasks.find((t) => t.Key === 'RefreshLibrary')?.LastExecutionResult?.EndTimeUtc ?? null;
-    return Promise.all(
-      vfs.map(async (v) => {
-        const r = await queryItems(uid(req), { parentId: v.ItemId, includeItemTypes: 'Movie,Series', limit: 0, enableTotalRecordCount: true }).catch(() => ({ TotalRecordCount: 0 }));
-        return {
-          id: v.ItemId,
-          name: v.Name,
-          type: v.CollectionType === 'tvshows' ? 'shows' : 'movies',
-          paths: v.Locations,
-          itemCount: r.TotalRecordCount,
-          lastScanAt,
-          scanning: v.RefreshStatus === 'Active' || v.RefreshStatus === 'Running',
-          scanProgress: v.RefreshProgress ?? null,
-        };
-      }),
-    );
-  });
+  on('GET', '/api/libraries', async (req) => jellyfinLibraries(uid(req)));
 
   on('GET', '/api/items', async (req) => {
     const q = req.query as Record<string, string>;

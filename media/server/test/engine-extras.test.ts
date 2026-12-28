@@ -263,3 +263,35 @@ test('Jellyfin finner manglende norsk, viser leverandørfeil og beskytter delte 
   assert.equal((await req('POST',url,{content:'test'})).status,403);
   assert.equal((await req('POST',url+'/download',{provider:'jellyfin',id:'tekst'})).status,403);
 });
+
+test('Biblioteker bak OS-porten bruker samme innlogging, også med Jellyfin', async () => {
+  const Fastify = (await import('fastify')).default;
+  const { readPreferences } = await import('../src/preferences.js');
+  const { createUser } = await import('../src/auth.js');
+  const { engineState } = await import('../src/engine/state.js');
+  const id = createUser('bibliotekadmin', 'passord', true);
+  const port = Fastify();
+  port.decorateRequest('user', null as any);
+  let calls = 0;
+  let admin = true;
+  port.addHook('onRequest', async (r) => {
+    calls++;
+    r.user = { id, username: 'bibliotekadmin', isAdmin: admin, preferences: readPreferences({}), token: '', skjoldSession: true };
+  });
+  await port.register((await import('../src/routes/adminExtra.js')).default);
+  const load = () => port.inject({ method: 'GET', url: '/api/admin/libraries' });
+  try {
+    const reply = await load();
+    assert.equal(reply.statusCode, 200, reply.body);
+    assert.equal(calls, 1);
+    assert.equal(reply.json().engine, 'jellyfin');
+    assert.deepEqual(reply.json().libraries.map((l: { name: string }) => l.name), ['Filmer', 'Serier']);
+    engineState.ready = false;
+    assert.equal((await load()).statusCode, 503);
+    admin = false;
+    assert.equal((await load()).statusCode, 403);
+  } finally {
+    engineState.ready = true;
+    await port.close();
+  }
+});

@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { builtinLibraries } from '../library/list.js';
+import { requireEngineReady } from '../engine/router.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { all, get, run, json } from '../db.js';
 import { config, paths } from '../config.js';
@@ -163,10 +165,12 @@ async function sessionViews() {
 
 // ───────────── library helpers
 
-async function libraryList(app: FastifyInstance, req: FastifyRequest): Promise<any[]> {
-  const res = await app.inject({ method: 'GET', url: '/api/libraries', headers: { authorization: `Bearer ${req.user.token}` } });
-  if (res.statusCode >= 300) throw new HttpError(res.statusCode, (res.json() as any)?.error ?? 'Kunne ikke hente bibliotekene');
-  return res.json() as any[];
+// Skjold OS har allerede godkjent brukeren. Et nytt HTTP-kall ville mangle portens headere.
+async function libraryList(userId: string) {
+  if (!engineActive()) return builtinLibraries();
+  requireEngineReady();
+  const { jellyfinLibraries } = await import('../engine/jellyfin/browse.js');
+  return jellyfinLibraries(userId);
 }
 
 function storageFor(roots: string[]) {
@@ -232,9 +236,9 @@ async function counts() {
   };
 }
 
-async function libraryRoots(app: FastifyInstance, req: FastifyRequest): Promise<string[]> {
+async function libraryRoots(userId: string): Promise<string[]> {
   if (!engineActive()) return all<{ paths: string }>('SELECT paths FROM libraries').flatMap((l) => json<string[]>(l.paths, []));
-  return (await libraryList(app, req).catch(() => [])).flatMap((l) => l.paths ?? []);
+  return (await libraryList(userId).catch(() => [])).flatMap((l) => l.paths ?? []);
 }
 
 async function attention(health: Awaited<ReturnType<typeof libraryHealth>>) {
@@ -291,7 +295,7 @@ export default async function adminExtraRoutes(app: FastifyInstance) {
   // ───────────── Dashboard
   app.get('/api/admin/overview', adminOnly, async (req) => {
     const s = getSettings();
-    const [sessions, c, health, roots] = await Promise.all([sessionViews(), counts(), libraryHealth(), libraryRoots(app, req)]);
+    const [sessions, c, health, roots] = await Promise.all([sessionViews(), counts(), libraryHealth(), libraryRoots(req.user.id)]);
     const storage = storageFor(roots);
     const errs = alertCounts();
     const users = get<{ c: number }>('SELECT COUNT(*) AS c FROM users')!.c;
@@ -443,7 +447,7 @@ export default async function adminExtraRoutes(app: FastifyInstance) {
 
   // ───────────── Libraries (table, health, actions)
   app.get('/api/admin/libraries', adminOnly, async (req) => {
-    const libs = await libraryList(app, req);
+    const libs = await libraryList(req.user.id);
     const jfStatus = engineActive() && engineState.ready ? await jellyfinLibraryStatus().catch(() => []) : [];
     return {
       engine: engineActive() ? 'jellyfin' : 'builtin',
