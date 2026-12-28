@@ -55,27 +55,56 @@ function Plan({ language }: { language: string }) {
 function Track({ track, id }: { track: SubtitleTrack; id: string }) {
   const [offset, shift] = useState(track.offsetMs || 0),
     [status, msg] = useState('');
-  async function check() {
+  const [busy, setBusy] = useState(false);
+  async function check(sync = false, clean = false) {
+    setBusy(true);
+    msg('Analyserer …');
     try {
-      const { cues } = await api.subtitleCues(track.id);
-      const bad = cues.filter(
-        (c, i) => !c.text.trim() || c.end <= c.start || c.start < 0 || (i > 0 && c.start < cues[i - 1].end),
-      );
+      const r = await request<{
+        score: number;
+        fast: number;
+        errors: number;
+        language: string | null;
+        mismatch: boolean;
+        ads: number[];
+        offsetMs: number | null;
+        removed: number;
+        count: number;
+      }>('/api/subtitles/' + encodeURIComponent(track.id) + '/analyze', { method: 'POST', body: { sync, clean } });
+      if (sync && r.offsetMs !== null) shift(r.offsetMs);
       msg(
-        cues.length
-          ? cues.length + ' linjer · ' + bad.length + ' med overlapp eller mangler'
-          : 'Ingen lesbare tekstlinjer',
+        r.count +
+          ' linjer · ' +
+          r.score +
+          '/100 · ' +
+          r.errors +
+          ' tidsfeil · ' +
+          r.fast +
+          ' raske · ' +
+          (r.language || 'ukjent språk') +
+          (r.mismatch ? ' (sjekk språk!)' : '') +
+          ' · ' +
+          (clean ? r.removed + ' reklamelinjer fjernet' : r.ads.length + ' mulige reklamelinjer') +
+          (sync
+            ? r.offsetMs === null
+              ? ' · Usikkert treff. Beholder tiden.'
+              : ' · Forslag ' + r.offsetMs + ' ms. Trykk Lagre for å bruke det.'
+            : ''),
       );
     } catch (e) {
       msg(errorMessage(e));
+    } finally {
+      setBusy(false);
     }
   }
   return (
     <div className="btn-row">
       {track.language} · {track.title || track.format}
-      <button className="btn btn--sm" onClick={check}>
+      <button className="btn btn--sm" disabled={busy} onClick={() => check()}>
         Kontroller
       </button>
+      <button className="btn btn--sm" disabled={busy} onClick={()=>check(true)}>Synkroniser mot lyd</button>
+      <button className="btn btn--sm" disabled={busy} onClick={()=>{if(confirm('Fjerne kjente reklamelinjer fra den redigerte teksten for alle? Originalen beholdes.'))void check(false,true)}}>Fjern reklame</button>
       <label>
         Forskyvning i ms{' '}
         <input

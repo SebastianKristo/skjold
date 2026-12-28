@@ -46,6 +46,8 @@ before(async () => {
   await app.register((await import('../src/routes/auth.js')).default);
   await app.register((await import('../src/routes/playback.js')).default);
   await app.register((await import('../src/routes/subtitles.js')).default);
+  await app.register((await import('../src/routes/devicesLive.js')).default);
+  await app.register((await import('../src/admin/automation.js')).automationRoutes);
   await app.ready();
 });
 
@@ -201,3 +203,75 @@ test('Nattjobb er frivillig og krever admin og samsvar med hele filmen',async()=
   assert.equal((await req('PUT',url,plan,adminToken)).body.enabled,true);
   assert.equal((await req('PUT',url,{...plan,enabled:false},adminToken)).body.enabled,false);
 });
+
+test('Flytting er privat og pauser først når mottakeren spiller riktig film',async()=>{
+ const route='/api/me/remote',source='aaaaaaaaaaaaaaaa',target='bbbbbbbbbbbbbbbb'
+ const state={id:source,itemId:'rec',title:'Opptak',name:'Mac',position:31.5,paused:false}
+ const other={...state,id:target,itemId:'',paused:true}
+ const pulse=async(v:typeof state)=>(await req('POST',route,v)).body
+ await pulse(state)
+ assert.equal((await pulse(other)).devices.length,2)
+ const move={target,action:'move',source}
+ assert.equal((await req('POST',route+'/control',move,adminToken)).status,404)
+ assert.equal((await req('POST',route+'/control',move)).status,200)
+ assert.deepEqual((await pulse(other)).command,{action:'open',itemId:'rec',position:31.5})
+ assert.equal((await pulse(state)).command,null)
+ await pulse({...state,id:target})
+ assert.equal((await pulse(state)).command.action,'pause')
+ assert.equal((await pulse(state)).command,null)
+ assert.equal((await req('POST',route+'/control',{target,action:'seek',position:-1})).status,400)
+})
+test('Seriepreferanse følger bruker, språk og type',async()=>{
+ const {seriesTrack}=await import('../src/subtitles/series.js')
+ const pick={series:'ser1',language:'nor',forced:false,hearingImpaired:true}
+ const list=[{language:'nor',forced:0,hearing_impaired:0},{language:'nor',forced:0,hearing_impaired:1}]
+ assert.equal((await req('PUT','/api/me/series-subtitles',pick)).status,200)
+ assert.equal(seriesTrack(userId,'ser1',list),list[1])
+ assert.equal(seriesTrack(userId,'ser2',list),null)
+ assert.equal((await req('PUT','/api/me/series-subtitles',{...pick,language:''})).status,200)
+ assert.equal(seriesTrack(userId,'ser1',list),null)
+})
+test('Analyse, import og vedlikehold er for administratorer',async()=>{
+ assert.equal((await req('POST','/api/subtitles/demo/analyze',{})).status,403)
+ assert.equal((await req('GET','/api/admin/automation')).status,403)
+ assert.equal((await req('PUT','/api/admin/automation',{})).status,403)
+ assert.equal((await req('PUT','/api/admin/automation',{inspect:true},adminToken)).status,400)
+})
+test('Tekstanalysen varsler om språk, raske linjer og kampanjelenker',async()=>{
+ const {analyze}=await import('../src/subtitles/analysis.js')
+ const r=analyze(['I know that you have the time and this is what we can do with your help','www.opensubtitles.org','Vi har en vanlig replikk.'].map((text,index)=>({text,index,start:index,end:index+1})),'nor')
+ assert.equal(r.language,'eng')
+ assert.equal(r.mismatch,true)
+ assert.deepEqual(r.ads,[1])
+ assert.ok(r.score<100)
+})
+test('Lydsynk finner kjent to sekunders avvik og avstår ved stillhet',async()=>{
+ const {alignment}=await import('../src/subtitles/analysis.js')
+ const cues=[20,25,33,37,49,64,66,73,82,95].map((start,index)=>({text:'Hei',index,start,end:start+1.5}))
+ const audio=Array(1200).fill(0)
+ assert.equal(alignment(cues,audio),null)
+ for(const c of cues)audio.fill(5,c.start*10+20,c.end*10+20)
+ assert.equal(alignment(cues,audio),2000)
+})
+test('GPU-statistikk tåler manglende temperatur og flere kort',async()=>{
+ const {parseNvidia}=await import('../src/admin/automation.js')
+ assert.deepEqual(parseNvidia('A, 31, 55\nB, 0, N/A'),[{name:'A',load:31,temp:55},{name:'B',load:0,temp:null}])
+})
+test('Bildekopi har egne filer og følger rotasjonen',async()=>{
+ const {copyPosters}=await import('../src/admin/automation.js')
+ const {paths}=await import('../src/config.js')
+ const {rotateBackups}=await import('../src/admin/maintenance.js')
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'skjold-images-'))
+ const src=path.join(paths.images,'aa')
+ fs.mkdirSync(src,{recursive:true})
+ fs.writeFileSync(path.join(src,'aabb'),'bilde')
+ const file=path.join(dir,'skjold-20261201-000000.db')
+ fs.writeFileSync(file,'')
+ assert.equal(await copyPosters(file),1)
+ assert.equal(fs.readFileSync(file+'.images/aa/aabb','utf8'),'bilde')
+ fs.writeFileSync(path.join(dir,'skjold-20261202-000000.db'),'')
+ rotateBackups(dir,1)
+ assert.ok(!fs.existsSync(file+'.images'))
+ assert.ok(fs.existsSync(path.join(src,'aabb')))
+ fs.rmSync(dir,{recursive:true})
+})

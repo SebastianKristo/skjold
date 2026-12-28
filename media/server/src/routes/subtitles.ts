@@ -1,3 +1,4 @@
+import {seriesRoutes} from '../subtitles/series.js';
 import type { FastifyInstance } from 'fastify';
 import {transcriptionRoutes} from '../subtitles/transcribe.js';
 import {nightRoutes} from '../subtitles/night.js';
@@ -14,7 +15,30 @@ import { normalizeLang } from '../util/lang.js';
 const parseId = (file: string) => file.replace(/\.(vtt|srt)$/i, '');
 
 export default async function subtitleRoutes(app: FastifyInstance) {
+  seriesRoutes(app);
   nightRoutes(app);
+  app.post<{Params:{id:string};Body:{clean?:boolean;sync?:boolean}}>('/api/subtitles/:id/analyze',async req=>{
+    requireAdmin(req)
+    const {engineActive}=await import('../engine/state.js')
+    const {analyze,audioOffset}=await import('../subtitles/analysis.js')
+    const id=req.params.id
+    const source=engineActive()?await (await import('../engine/jellyfin/subtitles.js')).analysisSource(id):await localAnalysis(id)
+    const report=analyze(source.cues,source.language)
+    let offsetMs:number|null=null
+    if(req.body?.sync){
+      if(!source.file)throw badRequest('Mangler lokal lydfil')
+      offsetMs=await audioOffset(source.file,source.cues)
+    }
+    let removed=0
+    if(req.body?.clean&&report.ads.length){
+      const ads=new Set(report.ads)
+      const keep=source.cues.filter((_,i)=>!ads.has(i))
+      if(!keep.length)throw badRequest('Ingen replikker igjen')
+      source.save(keep)
+      removed=ads.size
+    }
+    return {...report,offsetMs,removed}
+  });
   transcriptionRoutes(app);
   app.get<{ Params: { file: string }; Querystring: { offsetMs?: string; original?: string } }>('/api/subtitles/:file', async (req, reply) => {
     const sub = getSubtitle(parseId(req.params.file));
@@ -135,4 +159,11 @@ export async function saveLocal(itemId: string, b: { provider: string; id: strin
         provider: 'opensubtitles', providerId: b.id,
       });
       return subtitleTrack(row);
+}
+
+async function localAnalysis(id:string){
+ const s=getSubtitle(id)
+ if(!s)throw notFound()
+ const file=get<{path:string}>('SELECT path FROM media_sources WHERE item_id=? AND (? IS NULL OR id=?) ORDER BY size DESC LIMIT 1',s.item_id,s.media_source_id,s.media_source_id)?.path
+ return {file,language:s.language,cues:await loadCues(s),save:(c:Awaited<ReturnType<typeof loadCues>>)=>saveEditedCues(s,c)}
 }

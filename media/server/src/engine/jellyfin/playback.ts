@@ -1,3 +1,4 @@
+import {seriesTrack} from '../../subtitles/series.js';
 /**
  * Playback through Jellyfin: PlaybackInfo decides direct play / remux / transcode, HLS is proxied through Skjold
  * under a capability path (/api/engine/s/<sessionKey>/videos/…) so relative playlist URLs keep working, the API
@@ -383,7 +384,7 @@ async function playback(req: FastifyRequest, itemId: string) {
   const defaultAudio = (audio.find((a) => a.default) ?? audio[0])?.index ?? null;
   const subs = subtitleTracks(d.Id, ms0);
   let selected: Track | null = null;
-  if (b.subtitleId === undefined) selected = pickSubtitle(subs, prefs, audioRel !== null ? audio[audioRel]?.language ?? null : null);
+  if (b.subtitleId === undefined) selected = seriesTrack(req.user.id,d.SeriesId,subs) ?? pickSubtitle(subs, prefs, audioRel !== null ? audio[audioRel]?.language ?? null : null);
   else if (b.subtitleId) selected = subs.find((s) => s.id === b.subtitleId) ?? null;
   const burn = !!selected && !selected.textBased;
   // subtitleDelivery 'hls': the selected text subtitle (and the other text tracks) go into the manifest – SubtitleMethod=Hls.

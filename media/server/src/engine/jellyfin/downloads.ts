@@ -76,7 +76,7 @@ export function jellyfinTranscodeUrl(itemId: string, msId: string, q: { maxHeigh
   return `${baseUrl()}/Videos/${itemId}/stream.mkv?${qs}`;
 }
 
-async function create(userId: string, d: Dto, qualityId: string, audioIndex: number | null, deleteWatched = false): Promise<Row> {
+export async function create(userId: string, d: Dto, qualityId: string, audioIndex: number | null, deleteWatched = false): Promise<Row> {
   const ms = d.MediaSources?.[0];
   if (!ms) throw new HttpError(404, 'Ingen mediefil for dette elementet');
   const quality = qualityById(qualityId);

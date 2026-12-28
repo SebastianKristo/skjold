@@ -808,6 +808,7 @@ function Sidebar() {
             {side.unpinned.map((lib) => (
               <LibraryLink key={lib.id} lib={lib} active={libActive(lib)} />
             ))}
+            <SideLink to="/fjernkontroll" icon="tv" label="Fjernkontroll" active={loc.pathname === "/fjernkontroll"} />
             <SideLink to="/verktoy" icon="wand" label="Bibliotekverktøy" active={loc.pathname === '/verktoy'} />
             <SideLink to="/search" icon="search" label="Søk" active={loc.pathname === '/search'} />
             <SideLink to={genreTarget} icon="tag" label="Sjangre" active={false} />

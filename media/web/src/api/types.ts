@@ -189,6 +189,7 @@ export interface AudioTrack {
 export type SubtitleSource = 'embedded' | 'external' | 'downloaded' | 'uploaded';
 
 export interface SubtitleTrack {
+  hearingImpaired?: boolean;
   id: string;
   language: string | null;
   title: string | null;

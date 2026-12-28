@@ -80,6 +80,15 @@ import retrofit2.http.QueryMap
  * host to the currently selected server and adds `Authorization: Bearer`.
  */
 interface SkjoldApi {
+    @PUT("api/me/series-subtitles")
+    suspend fun seriesSubtitles(@Body body: JsonObject): JsonObject
+
+    @POST("api/me/remote")
+    suspend fun remote(@Body body: Peer): PeerReply
+
+    @POST("api/me/remote/control")
+    suspend fun remoteControl(@Body body: JsonObject): JsonObject
+
     @GET("api/tasks")
     suspend fun activityTasks(): List<no.skjold.core.model.ActivityTask>
 

@@ -268,6 +268,18 @@ private fun TvSettings(navigator: TvNavigator) {
         ) {
             item { TvPageHeader("Innstillinger", gutter = false) }
 
+            item {
+                val remote = no.skjold.player.Remote
+                SettingsRow("Fjernkontroll fra samme profil", if (remote.enabled(session)) "På" else "Av") {
+                    remote.enable(session,!remote.enabled(session))
+                }
+            }
+            val captions = no.skjold.player.CaptionOptions
+            for ((name,choices) in captions.fields) item {
+                SettingsRow(name,captions.current(name)) {
+                    menu = null to choices.map { choice -> TvMenuOption(choice, { captions.save(name,choice) }, checked = captions.current(name) == choice) }
+                }
+            }
             item { SettingsHeader("Avspilling") }
             item { SettingsRow("Kvalitet hjemme", qualityLabel(prefs.qualityWifi), Modifier.focusRequester(firstFocus)) { qualityMenu("qualityWifi", prefs.qualityWifi) } }
             item { SettingsRow("Kvalitet via internett", qualityLabel(prefs.qualityCellular)) { qualityMenu("qualityCellular", prefs.qualityCellular) } }

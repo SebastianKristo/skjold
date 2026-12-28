@@ -27,6 +27,7 @@ function write(p: Plan) {
   run('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', key, JSON.stringify(p));
 }
 let busy = false;
+export const nightRunning = () => busy;
 function report() {
   const { owner, offset, ...status } = read();
   return { ...status, busy };
@@ -54,7 +55,7 @@ export function exact(hits: SubtitleSearchResult[], lang: string) {
     .sort((a, b) => b.rating - a.rating || b.downloads - a.downloads)[0];
 }
 
-async function missing(jelly: boolean, uid: string, id: string, lang: string) {
+export async function missing(jelly: boolean, uid: string, id: string, lang: string) {
   if (!jelly) {
     const rows = all<{ language: string | null }>('SELECT language FROM subtitles WHERE item_id=? AND forced=0', id);
     return !rows.some((t) => normalizeLang(t.language) === lang);

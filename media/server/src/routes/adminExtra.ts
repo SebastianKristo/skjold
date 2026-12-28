@@ -264,6 +264,7 @@ async function attention(health: Awaited<ReturnType<typeof libraryHealth>>) {
 const adminOnly = { preHandler: async (req: FastifyRequest) => requireAdmin(req) };
 
 export default async function adminExtraRoutes(app: FastifyInstance) {
+  await (await import('../admin/automation.js')).automationRoutes(app);
   // ───────────── Devices (any user; admins may list everyone's)
   app.get<{ Querystring: { all?: string } }>('/api/me/devices', async (req) => {
     const everyone = req.query.all === '1' && req.user.isAdmin;

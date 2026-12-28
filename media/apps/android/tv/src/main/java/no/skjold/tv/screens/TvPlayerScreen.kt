@@ -752,6 +752,9 @@ private fun SubtitlesPanel(state: PlayerUiState, controller: PlayerController, f
                 modifier = Modifier.focusRequester(focus),
             )
         }
+        if (controller.hasSeries) item("series") {
+            TvPanelRow(if (state.selectedSubtitleId == null) "Fjern tekstvalg for serien" else "Bruk tekstsporet for serien", onClick = { controller.rememberSeriesTrack() })
+        }
         items(state.subtitleTracks, key = { it.id }) { t ->
             TvPanelRow(
                 "${languageName(t.language)} (${t.format.uppercase()})",

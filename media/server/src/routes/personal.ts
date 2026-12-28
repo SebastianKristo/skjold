@@ -1,3 +1,5 @@
+import deviceRoutes from './devicesLive.js';
+import {previews} from './previews.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { filterHiddenWatched } from '../hiddenWatched.js';
 import { all, get, run } from '../db.js';
@@ -149,6 +151,8 @@ export function excerpts(cues: Cue[], position: number, keyword = '') {
 }
 
 export default async function personalRoutes(app: FastifyInstance) {
+  await deviceRoutes(app);
+  previews(app);
   app.get<{Querystring:{month?:string}}>('/api/me/calendar-history', async req=>{
     const month=req.query.month;
     if(!month||!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)) throw badRequest('Velg måned');

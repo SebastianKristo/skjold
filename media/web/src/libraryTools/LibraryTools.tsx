@@ -8,6 +8,7 @@ import { MediaCard } from '../components/MediaCard';
 import { PageHeader, posterVars, usePosterSize } from '../components/PageHeader';
 import { errorMessage } from '../utils/hooks';
 import { itemHref, formatRuntime } from '../utils/format';
+import {Automation} from './Automation';
 import { TextJobs } from './TextJobs';
 import { matchFilm, identity, issues } from './filter';
 import './tools.css';
@@ -145,6 +146,7 @@ function Health({ items }: { items: ItemSummary[] }) {
   }
   return (
     <>
+      <Automation details={details}/>
       <div className="btn-row">
         <Link to="/settings/server/biblioteker" className="btn">
           Kontroller filer

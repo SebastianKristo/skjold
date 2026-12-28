@@ -1283,6 +1283,11 @@ function Player({ session }: { session: PlayerSession }) {
             <span>Søk etter undertekster …</span>
           </button>
           {soundControls}
+          {item?.showId&&<button className="menu__item" onClick={()=>{
+            const track=subTracks.find(t=>t.id===subtitleId)
+            if(track&&!track.language){showNotice('Sporet mangler språk');return}
+            void import('../api/client').then(({request})=>request('/api/me/series-subtitles',{method:'PUT',body:{series:item.showId,language:track?.language||'',forced:!!track?.forced,hearingImpaired:!!track?.hearingImpaired}})).then(()=>showNotice(track?'Lagret for serien':'Serievalg fjernet'),()=>showNotice('Kunne ikke lagre valget'))
+          }}>{subtitleId?'Bruk dette tekstsporet for serien':'Fjern tekstvalg for serien'}</button>}
           {extraOptions.length > 0 && (
             <label className="menu__item">
               Ekstra tekstspor
@@ -1367,7 +1372,7 @@ function Player({ session }: { session: PlayerSession }) {
       aria-label={mini ? 'Miniavspiller' : undefined}
     >
       {/* The <video> stays the first child in both modes so React never re-creates it (playback continues). */}
-      <video
+      <video data-skjold={item?.title||''}
         ref={videoRef}
         className="player__video"
         playsInline
@@ -1679,7 +1684,7 @@ function Player({ session }: { session: PlayerSession }) {
       )}
 
       {/* Skjold Web › Spiller: subtitle size / background */}
-      <style>{`.player__video::cue{font-size:calc(clamp(18px,2.6vw,42px) * ${SUB_SIZE[webPrefs.subtitleSize]});background:${SUB_BG[webPrefs.subtitleBackground].bg};text-shadow:${SUB_BG[webPrefs.subtitleBackground].shadow}}`}</style>
+      <style>{`.player__video::cue{font-family:${webPrefs.subtitleFont==='serif'?'serif':webPrefs.subtitleFont==='monospace'?'monospace':'sans-serif'};color:${webPrefs.subtitleInk==='yellow'?'yellow':webPrefs.subtitleInk==='cyan'?'cyan':'white'};font-size:calc(clamp(18px,2.6vw,42px) * ${SUB_SIZE[webPrefs.subtitleSize]});background:${SUB_BG[webPrefs.subtitleBackground].bg};text-shadow:${SUB_BG[webPrefs.subtitleBackground].shadow}}`}</style>
       {!mini && webPrefs.showStats && stats && (
         <div className="player__stats" aria-label="Avspillingsstatistikk">
           {Object.entries(stats).map(([k, v]) => (

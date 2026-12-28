@@ -2,7 +2,7 @@
  * Subtitles in engine mode: tracks come from Jellyfin's MediaStreams, text is fetched from Jellyfin
  * (/Videos/{id}/{mediaSourceId}/Subtitles/{index}/0/Stream.srt) and Skjold's cue editor / offset works on top
  * (edits and offsets are stored in Skjold). Online search uses Jellyfin's subtitle providers, with Skjold's own
- * OpenSubtitles integration as a fallback; results are uploaded into Jellyfin.
+ * OpenSubtitles integration in parallel; results are uploaded into Jellyfin.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -232,6 +232,31 @@ export async function findJelly(uid: string, itemId: string, language: unknown) 
     const languages = searchLanguages(language);
     let failures = 0;
     const results: any[] = [];
+    // Leverandørene arbeider uavhengig. Et godt treff skal overleve en feil hos den andre.
+    const externalSearch=(async()=>{
+      if(!getSettings().openSubtitlesApiKey)return []
+      const ms = d.MediaSources?.[0];
+      const series = d.Type === 'Episode' && d.SeriesId ? await getDto(uid, d.SeriesId).catch(() => null) : null;
+      return searchOpenSubtitles(
+        d.Type === 'Episode'
+          ? {
+              languages,
+              parentTmdbId: series?.ProviderIds?.Tmdb ? Number(series.ProviderIds.Tmdb) : null,
+              season: d.ParentIndexNumber,
+              episode: d.IndexNumber,
+              query: `${d.SeriesName ?? ''} S${String(d.ParentIndexNumber).padStart(2, '0')}E${String(d.IndexNumber).padStart(2, '0')}`,
+              file: ms?.Path && fs.existsSync(ms.Path) ? ms.Path : undefined,
+            }
+          : {
+              languages,
+              tmdbId: d.ProviderIds?.Tmdb ? Number(d.ProviderIds.Tmdb) : null,
+              imdbId: d.ProviderIds?.Imdb ?? null,
+              query: `${d.Name} ${d.ProductionYear ?? ''}`.trim(),
+              file: ms?.Path && fs.existsSync(ms.Path) ? ms.Path : undefined,
+            },
+
+      )
+    })().catch(()=>{failures++;return []})
     const jfResults = await Promise.all(
       languages.map((lang) =>
         jf<Dto[]>('GET', `/Items/${d.Id}/RemoteSearch/Subtitles/${lang}`, { query: { isPerfectMatch: false }, timeoutMs: 10_000 }).catch(() => { failures++; return [] as Dto[]; }),
@@ -255,33 +280,9 @@ export async function findJelly(uid: string, itemId: string, language: unknown) 
         });
       }
     });
-    // Fallback: Skjold's own OpenSubtitles integration (no Jellyfin subtitle plugin installed)
-    const missing = languages.filter(lang => !results.some(r => r.language === lang));
-    if (missing.length && getSettings().openSubtitlesApiKey) {
-      const ms = d.MediaSources?.[0];
-      const series = d.Type === 'Episode' && d.SeriesId ? await getDto(uid, d.SeriesId).catch(() => null) : null;
-      const os = await searchOpenSubtitles(
-        d.Type === 'Episode'
-          ? {
-              languages: missing,
-              parentTmdbId: series?.ProviderIds?.Tmdb ? Number(series.ProviderIds.Tmdb) : null,
-              season: d.ParentIndexNumber,
-              episode: d.IndexNumber,
-              query: `${d.SeriesName ?? ''} S${String(d.ParentIndexNumber).padStart(2, '0')}E${String(d.IndexNumber).padStart(2, '0')}`,
-              file: ms?.Path && fs.existsSync(ms.Path) ? ms.Path : undefined,
-            }
-          : {
-              languages: missing,
-              tmdbId: d.ProviderIds?.Tmdb ? Number(d.ProviderIds.Tmdb) : null,
-              imdbId: d.ProviderIds?.Imdb ?? null,
-              query: `${d.Name} ${d.ProductionYear ?? ''}`.trim(),
-              file: ms?.Path && fs.existsSync(ms.Path) ? ms.Path : undefined,
-            },
-      ).catch(error => { if (!results.length) throw error; return []; });
-      results.push(...os);
-    } else if (!results.length && failures) {
-      throw new HttpError(502, 'Søket hos Jellyfin feilet. Kontroller undertekstleverandøren eller sett opp OpenSubtitles i serverinnstillingene.');
-    }
+    const external=await externalSearch
+    results.push(...external)
+    if(!results.length&&failures)throw new HttpError(502,'Søket feilet hos en eller flere leverandører. Prøv igjen.');
     return results;
 }
 
@@ -301,4 +302,14 @@ export async function saveJelly(uid: string, itemId: string, b: { provider: stri
       await uploadToJellyfin(d.Id, decodeSubtitle(content), fileName, b.language ?? null, b.forced, b.hearingImpaired);
     } else throw badRequest('Ukjent leverandør');
     return awaitNewTrack(uid, d.Id, ids, 'downloaded', { title: b.release ? b.release.slice(0, 120) : null });
+}
+
+export async function analysisSource(id:string){
+ if(!isEngineSub(id))throw notFound()
+ const r=await resolve(id)
+ return {file:r.ms.Path as string|undefined,language:r.state?.language??r.stream.Language,cues:await loadCues(r),save:(c:Cue[])=>{
+ const file=path.join(paths.subtitles,r.id+'.edited.srt')
+ fs.writeFileSync(file,toSrt(c),'utf8')
+ upsertState(r,{edited_path:file})
+ }}
 }

@@ -7,6 +7,7 @@
  * (engine/jellyfin/settingsSync.ts), and refresh/analysis start the matching Jellyfin tasks.
  */
 import fs from 'node:fs';
+import {automationTick,withPosters,copyPosters} from './automation.js';
 import path from 'node:path';
 import { db, all, get, run, json } from '../db.js';
 import { paths } from '../config.js';
@@ -77,7 +78,11 @@ export function rotateBackups(dir: string, keep: number): string[] {
     return [];
   }
   const drop = files.slice(Math.max(1, keep));
-  for (const f of drop) fs.rmSync(path.join(dir, f), { force: true });
+  for (const f of drop) {
+    fs.rmSync(path.join(dir, f), { force: true });
+    const folder = path.join(dir, f + '.images');
+    if (fs.existsSync(path.join(folder, 'skjold-images.json'))) fs.rmSync(folder, {recursive: true, force: true});
+  }
   return drop;
 }
 
@@ -286,7 +291,10 @@ export function runTask(id: MaintenanceTask, manual = false): Task {
       let detail: unknown;
       switch (id) {
         case 'backup':
-          detail = backupDatabase();
+          {
+            const snapshot = backupDatabase();
+            detail = withPosters() ? {...snapshot,images:await copyPosters(snapshot.file)} : snapshot;
+          }
           break;
         case 'optimize':
           detail = optimizeDatabase();
@@ -334,9 +342,11 @@ export function startMaintenance() {
   setInterval(() => {
     try {
       const task = maintenanceTick();
-      if (!task && windowOpen() && ![...running.values()].some(t=>t.status==='running'||t.status==='queued')) {
-        void import('../subtitles/night.js').then(m=>m.nightTick(windowOpen)).catch(()=>console.warn('Tekstkontrollen feilet.'));
-      }
+      const available = !task && windowOpen() && ![...running.values()].some(t=>t.status==='running'||t.status==='queued');
+      void import('../subtitles/night.js').then(async m=>{
+        if (available) await m.nightTick(windowOpen);
+        if (!m.nightRunning()) await automationTick(available && windowOpen());
+      }).catch(()=>console.warn('Automatisk kontroll feilet.'));
     } catch (e: any) {
       console.warn('[maintenance]', e?.message ?? e);
     }
