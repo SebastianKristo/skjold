@@ -115,6 +115,7 @@ struct Radinnhold: View {
     let ikon: String?
     /// Ikonet på en grå flis.
     var flis = false
+    var profil = false
     let tittel: String
     var under: String?
     var verdi: String?
@@ -125,7 +126,8 @@ struct Radinnhold: View {
         // Med svært stor tekst får verdien sin egen linje under tittelen.
         let stabel = tekst.isAccessibilitySize
         HStack(spacing: 12) {
-            if let ikon {
+            if profil { Skjoldmerke(storrelse: 40) }
+            else if let ikon {
                 if flis { Ikon(ikon).frame(minWidth: 38, minHeight: 38).background(Farge.felt, in: .rect(cornerRadius: 11)) } else { Ikon(ikon) }
             }
             VStack(alignment: .leading, spacing: 1) {

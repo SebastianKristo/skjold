@@ -15,23 +15,27 @@ struct ListerSkjerm: View {
     @State private var nyMappe = false
     @State private var mappenavn = ""
 
+    @State private var forrigeMappeantall: Int?
+
     var body: some View {
+        ScrollViewReader { rull in
+            innhold
+                .onChange(of: mapper.count, initial: true) { _, antall in
+                    // Når en mappe fjernes, skyves mappene ned av listene som flyttes ut.
+                    if let forrigeMappeantall, antall < forrigeMappeantall {
+                        rull.scrollTo("mapper", anchor: .center)
+                    }
+                    forrigeMappeantall = antall
+                }
+        }
+    }
+
+    private var innhold: some View {
         let aapne = alle.filter { !$0.erFullfoert }
         let etiketter = Dictionary(grouping: aapne.flatMap(\.etikettNavn)) { $0 }.mapValues(\.count).sorted { $0.key < $1.key }
 
-        List {
+        return List {
             Hode { hode(aapne.count) }
-            Overskrift(tekst: "Mapper") {
-                Button { mappenavn = ""; nyMappe = true } label: { Plusstekst("Ny mappe") }
-                    .buttonStyle(Trykkstil()).accessibilityIdentifier("nymappe")
-            }
-            .siderad(topp: 14, bunn: 4)
-            if mapper.isEmpty {
-                Text("Samle lister som hører sammen, i en mappe.").font(.snart(15)).foregroundStyle(Farge.dempet)
-                    .padding(.horizontal, 2).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).siderad()
-            } else {
-                Mappekort(mapper: mapper).siderad()
-            }
             Overskrift(tekst: "Mine lister") {
                 Button { nav.ark = .liste(nil) } label: { Text("Ny liste").frame(minWidth: 44, minHeight: 44).contentShape(.rect) }.buttonStyle(Trykkstil())
             }
@@ -58,6 +62,18 @@ struct ListerSkjerm: View {
                 // Listene i mappene beholder plassen sin.
                 for (i, l) in ny.enumerated() { l.rekkefoelge = max(plasser[i], i > 0 ? ny[i - 1].rekkefoelge + 0.001 : -.infinity) }
                 handlinger.lagre()
+            }
+            Overskrift(tekst: "Mapper") {
+                Button { mappenavn = ""; nyMappe = true } label: { Plusstekst("Ny mappe") }
+                    .buttonStyle(Trykkstil()).accessibilityIdentifier("nymappe")
+            }
+            .siderad(topp: 14, bunn: 4)
+            .id("mapper")
+            if mapper.isEmpty {
+                Text("Samle lister som hører sammen, i en mappe.").font(.snart(15)).foregroundStyle(Farge.dempet)
+                    .padding(.horizontal, 2).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).siderad()
+            } else {
+                Mappekort(mapper: mapper).siderad()
             }
             Overskrift(tekst: "Smartlister") {
                 Button { nav.ark = .smart(nil) } label: { Text("Ny").frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
@@ -102,26 +118,27 @@ struct ListerSkjerm: View {
     }
 
     private func hode(_ antall: Int) -> some View {
-        // Med svært stor tekst står tallene i to kolonner.
         let stor = storrelse.isAccessibilitySize
-        let topp = stor ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 14))
-        return VStack(spacing: 16) {
-            Button { nav.gaa(.fast(.alle)) } label: {
-                topp {
-                    Text("\(antall)").font(.snart(68, .fet, .largeTitle)).monospacedDigit().tracking(-3)
-                        .contentTransition(.numericText(value: Double(antall)))
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(antall == 1 ? "åpen oppgave" : "åpne oppgaver").font(.snart(18, .fet, .headline))
-                        Text("Se alle").font(.under).foregroundStyle(Farge.paaHode)
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 8) {
+                Button { nav.gaa(.fast(.alle)) } label: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("\(Norsk.antall(lister.count, "liste", "lister")) · \(Norsk.antall(mapper.count, "mappe", "mapper"))")
+                            .font(.snart(16))
+                        HStack(spacing: 6) {
+                            Image(systemName: "tray").accessibilityHidden(true)
+                            Text("Se alle (\(antall))").font(.snart(16, .fet))
+                        }
                     }
-                    if !stor {
-                        Spacer()
-                        Image(systemName: "chevron.right").fontWeight(.semibold).accessibilityHidden(true)
-                    }
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(minHeight: 52)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .buttonStyle(Trykkstil())
+                .layoutPriority(1)
+                Spacer(minLength: 0)
+                if storrelse <= .xLarge { Fjell().frame(maxWidth: 136).frame(height: 66) }
             }
-            .buttonStyle(Trykkstil())
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: stor ? 2 : 4), spacing: 0) {
                 ForEach([FastVisning.idag, .planlagt, .flagget, .fullfoert], id: \.self) { f in
                     let n = alle.count { f.passer($0, idag: nav.idag) }

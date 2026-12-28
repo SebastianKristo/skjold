@@ -44,9 +44,16 @@ struct Hovedside<Knapper: View>: ViewModifier {
                 ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     knapper
-                    Button("Profil og innstillinger", systemImage: "person") { nav.gaa(.innstillinger) }
-                        .accessibilityIdentifier("innstillinger")
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { nav.gaa(.innstillinger) } label: {
+                        Skjoldmerke(storrelse: 34)
+                    }
+                    .accessibilityLabel("Profil og innstillinger")
+                    .accessibilityIdentifier("innstillinger")
+                }
+                // Glassets fargetilpasning bleker både bildet og Skjold-ringen.
+                .sharedBackgroundVisibility(Konto.delt.tilgang != nil && !Konto.delt.utloept ? .hidden : .automatic)
             }
             .toolbarBackground(Farge.linjehode(modus), for: .navigationBar)
             .toolbarBackgroundVisibility(.visible, for: .navigationBar)
@@ -114,5 +121,38 @@ struct OppfriskListe: ViewModifier {
         handlinger.hentFraWidget()
         await Varsler.delt.oppdaterStatus()
         await handlinger.synk?.naa()
+    }
+}
+
+/// Dekor i eget felt slik at sol og fjell aldri ligger bak teksten.
+struct Fjell: View {
+    var body: some View {
+        Canvas { kontekst, maal in
+            guard maal.width > 0 else { return }
+            kontekst.scaleBy(x: maal.width / 180, y: maal.height / 100)
+            for radius: CGFloat in [49, 39, 29] {
+                let sol = CGRect(x: 116 - radius, y: 52 - radius, width: radius * 2, height: radius * 2)
+                kontekst.fill(Path(ellipseIn: sol), with: .color(radius == 29 ? Farge.gul : .white.opacity(0.08)))
+            }
+            let lag: [(UInt32, [CGPoint])] = [
+                (0x93A6FF, [.init(x: 28, y: 90), .init(x: 80, y: 54), .init(x: 116, y: 68), .init(x: 158, y: 39), .init(x: 180, y: 49)]),
+                (0x536FFC, [.init(x: 0, y: 99), .init(x: 62, y: 62), .init(x: 112, y: 80), .init(x: 180, y: 53)]),
+                (0x243FD3, [.init(x: 0, y: 99), .init(x: 76, y: 82), .init(x: 117, y: 86), .init(x: 180, y: 65)]),
+                (0x1129A7, [.init(x: 38, y: 100), .init(x: 120, y: 89), .init(x: 180, y: 73)])
+            ]
+            for (farge, punkter) in lag {
+                var sti = Path()
+                sti.addLines(punkter + [CGPoint(x: 180, y: 100), CGPoint(x: punkter[0].x, y: 100)])
+                sti.closeSubpath()
+                kontekst.fill(sti, with: .color(Color(lys: farge, mork: farge)))
+            }
+            for start in [CGPoint(x: 27, y: 30), CGPoint(x: 48, y: 15)] {
+                var fugl = Path()
+                fugl.addLines([start, CGPoint(x: start.x + 7, y: start.y + 4), CGPoint(x: start.x + 14, y: start.y - 3)])
+                kontekst.stroke(fugl, with: .color(.white), lineWidth: 2)
+            }
+        }
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
     }
 }

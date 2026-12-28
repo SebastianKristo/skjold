@@ -16,6 +16,12 @@ struct OppgaveSkjerm: View {
     }
 
     var body: some View {
+        ScrollViewReader { rull in
+            innhold(rull)
+        }
+    }
+
+    private func innhold(_ rull: ScrollViewProxy) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 TextField("Tittel", text: $utkast.tittel, axis: .vertical)
@@ -36,7 +42,10 @@ struct OppgaveSkjerm: View {
                 }
                 .padding(.bottom, 4)
                 Sakvisning(slag: .task, id: oppgave.fjern)
-                Oppgavefelter(utkast: $utkast, visDato: $velgerDato)
+                Oppgavefelter(utkast: $utkast, visDato: $velgerDato) {
+                    // Gi feltet plass over både tastaturet og handlingslinjen.
+                    rull.scrollTo(Oppgavefelter.nyDelID, anchor: .center)
+                }
                 Kommentarer(oppgave: oppgave)
                 if GlimtAIKonto.delt.visHandlinger && !oppgave.erFullfoert {
                     GlimtAIKnapp(handling: .del_opp, tekst: "", oppgaver: [oppgave])
@@ -184,6 +193,8 @@ private struct Kommentarer: View {
 struct Oppgavefelter: View {
     @Binding var utkast: Utkast
     @Binding var visDato: Bool
+    static let nyDelID = "nydel"
+    var visNyDel: () -> Void = {}
     @Environment(Navigasjon.self) private var nav
     @Query(filter: #Predicate<Liste> { $0.slettet == nil }, sort: \Liste.rekkefoelge) private var lister: [Liste]
     @Query(sort: \Etikett.navn) private var etiketter: [Etikett]
@@ -306,12 +317,25 @@ struct Oppgavefelter: View {
                     }
                     .padding(.horizontal, 6).frame(minHeight: 54)
                 }
-                HStack(spacing: 12) {
-                    Ikon("plus")
-                    TextField("Ny deloppgave", text: $nyDel).font(.snart(16)).focused($skriverDel).submitLabel(.done)
-                        .onSubmit(leggTilDel).accessibilityIdentifier("nydel")
+                HStack(spacing: 2) {
+                    Button { skriverDel = true } label: {
+                        Ikon("plus").frame(width: 44, height: 54)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Skriv ny deloppgave")
+                    TextField("Ny deloppgave", text: $nyDel)
+                        .font(.snart(16))
+                        .focused($skriverDel)
+                        .submitLabel(.done)
+                        .onSubmit(leggTilDel)
+                        .accessibilityIdentifier(Self.nyDelID)
+                        .frame(minHeight: 54)
                 }
-                .padding(.horizontal, 16).frame(minHeight: 54)
+                .padding(.leading, 6).padding(.trailing, 16)
+                .id(Self.nyDelID)
+                .onChange(of: skriverDel) { _, aktiv in
+                    if aktiv { visNyDel() }
+                }
             }
         }
     }

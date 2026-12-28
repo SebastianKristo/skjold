@@ -11,6 +11,7 @@ struct InnstillingerSkjerm: View {
     @AppStorage(Nokkel.varsler, store: .felles) private var varsler = true
     @AppStorage(Nokkel.standardliste, store: .felles) private var standardliste = ""
     private let konto = Konto.delt
+    @Environment(\.skjoldprofil) private var profil
     @State private var bekreftUt = false
     @State private var bekreft = false
 
@@ -91,7 +92,10 @@ struct InnstillingerSkjerm: View {
     @ViewBuilder private var kontokort: some View {
         Kort {
             if let t = konto.tilgang {
-                Knapperad(ikon: "person.crop.circle", tittel: t.navn, under: Synkstatus.tekst(handlinger.synk, utloept: konto.utloept)) { nav.gaa(.innstilling(.konto)) }
+                Button { nav.gaa(.innstilling(.konto)) } label: {
+                    Radinnhold(ikon: nil, profil: true, tittel: profil?.navn ?? t.navn, under: Synkstatus.tekst(handlinger.synk, utloept: konto.utloept))
+                }
+                .buttonStyle(Radstil())
                     .accessibilityIdentifier("konto")
             } else {
                 Button { nav.gaa(.innlogging) } label: {

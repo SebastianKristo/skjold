@@ -174,33 +174,27 @@ private struct Dagsoyle: View {
     @Environment(\.accessibilityReduceMotion) private var roligere
     @State private var framme = false
 
-    private var hoyde: CGFloat { antall == 0 ? 0 : max(26, 96 * CGFloat(antall) / CGFloat(mest)) }
+    private var hoyde: CGFloat { antall == 0 ? 0 : max(6, 34 * CGFloat(antall) / CGFloat(mest)) }
 
     var body: some View {
         Button(action: trykk) {
-            VStack(spacing: 7) {
-                ZStack(alignment: .bottom) {
-                    RoundedRectangle(cornerRadius: 16).fill(.white.opacity(0.12))
-                    RoundedRectangle(cornerRadius: min(16, hoyde / 2)).fill(valgt ? Farge.gul : .white)
-                        .overlay(alignment: .top) {
-                            Text("\(antall)").font(.snart(14, .ekstrafet)).monospacedDigit().padding(.top, 4)
-                                .foregroundStyle(valgt ? Farge.paaGul : Farge.hode)
-                        }
-                        .frame(height: framme ? hoyde : 0)
-                        .opacity(antall == 0 ? 0 : 1)
-                }
-                .frame(height: 96)
-                Text(Norsk.ukedag(dag).prefix(2)).font(.snart(13, .vanlig, .footnote))
+            VStack(spacing: 4) {
+                Text(Norsk.ukedag(dag).prefix(2)).font(.snart(13, .middels, .footnote))
+                Capsule().fill(valgt ? Farge.paaGul : .white)
+                    .frame(width: 7, height: framme ? hoyde : 0)
+                    .frame(height: 34, alignment: .bottom)
                 Text("\(dag.dag)").font(.snart(17, .fet)).monospacedDigit()
-                    .frame(width: 32, height: 32)
-                    .foregroundStyle(valgt ? Farge.paaGul : .white)
-                    .background(valgt ? AnyShapeStyle(Farge.gul) : AnyShapeStyle(.white.opacity(erIdag ? 0.2 : 0)), in: .circle)
+                    .underline(erIdag)
             }
+            .padding(.vertical, 8)
             .frame(maxWidth: .infinity)
+            .foregroundStyle(valgt ? Farge.paaGul : .white)
+            .background(valgt ? Farge.gul : .clear, in: .capsule)
+            .contentShape(.rect)
         }
         .buttonStyle(Trykkstil())
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
-        .animation(.spring(duration: 0.45, bounce: 0.2), value: hoyde)
+        .animation(roligere ? nil : .spring(duration: 0.45, bounce: 0.2), value: hoyde)
         .onAppear {
             guard !framme else { return }
             if roligere { framme = true } else {

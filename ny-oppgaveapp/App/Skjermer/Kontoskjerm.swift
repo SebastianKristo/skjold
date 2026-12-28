@@ -23,11 +23,12 @@ struct KontoSkjerm: View {
     @Environment(Navigasjon.self) private var nav
     @Environment(Handlinger.self) private var handlinger
     private let konto = Konto.delt
+    @Environment(\.skjoldprofil) private var profil
 
     var body: some View {
         Innstillingsramme(tittel: "Konto") {
             Kort {
-                Radinnhold(ikon: "person.crop.circle", tittel: konto.tilgang?.navn ?? "Ikke logget inn", under: konto.tilgang?.domene, pil: false)
+                Radinnhold(ikon: nil, profil: true, tittel: profil?.navn ?? konto.tilgang?.navn ?? "Ikke logget inn", under: konto.tilgang?.domene, pil: false)
                 Radinnhold(ikon: "arrow.triangle.2.circlepath", tittel: "Synk", under: Synkstatus.tekst(handlinger.synk, utloept: konto.utloept), pil: false)
             }
             if konto.utloept {

@@ -15,7 +15,8 @@ struct IdagSkjerm: View {
         let plan = handlinger.glimtAIDag == idag ? handlinger.glimtAIPlan : []
         let rang = Dictionary(plan.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: min)
         let ordnet = plan.isEmpty ? aapne : aapne.sorted { (rang[$0.id] ?? Int.max) < (rang[$1.id] ?? Int.max) }
-        let naarSomHelst = aapne.filter { $0.minutt == nil || $0.erForfalt(idag: idag) }
+        let forfalt = aapne.filter { $0.erForfalt(idag: idag) }
+        let naarSomHelst = aapne.filter { $0.minutt == nil && !$0.erForfalt(idag: idag) }
         let medKlokke = aapne.filter { $0.minutt != nil && !$0.erForfalt(idag: idag) }
 
         List {
@@ -32,16 +33,21 @@ struct IdagSkjerm: View {
                 .siderad()
             }
             if ordnet.contains(where: { rang[$0.id] != nil }) {
-                Overskrift("Dagsplan").siderad(topp: 20, bunn: 8)
+                Overskrift("Dagsplan").siderad(topp: 12, bunn: 5)
                 Oppgaverader(oppgaver: ordnet)
             } else {
-                if !naarSomHelst.isEmpty {
-                    Overskrift("Når som helst").siderad(topp: 20, bunn: 8)
-                    Oppgaverader(oppgaver: naarSomHelst)
+                if !forfalt.isEmpty {
+                    Text("Over fristen").font(.snart(17, .fet, .headline)).foregroundStyle(Farge.fare)
+                        .accessibilityAddTraits(.isHeader).siderad(topp: 14, bunn: 6)
+                    Oppgaverader(oppgaver: forfalt)
                 }
                 if !medKlokke.isEmpty {
-                    Overskrift("Med klokkeslett").siderad(topp: 22, bunn: 8)
+                    Overskrift("Med klokkeslett").siderad(topp: 12, bunn: 5)
                     Oppgaverader(oppgaver: medKlokke)
+                }
+                if !naarSomHelst.isEmpty {
+                    Overskrift("Når som helst").siderad(topp: 12, bunn: 5)
+                    Oppgaverader(oppgaver: naarSomHelst)
                 }
             }
             if !ferdige.isEmpty {
@@ -60,21 +66,18 @@ struct IdagSkjerm: View {
         let harPlan = handlinger.glimtAIDag == nav.idag && aapne.first.map { handlinger.glimtAIPlan.contains($0.id) } == true
         let nesteTid = aapne.first { $0.dag == nav.idag && ($0.minutt ?? -1) >= naa }
         let neste = harPlan ? aapne.first : (nesteTid ?? aapne.first)
-        let oppsett = tekst.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 18)) : AnyLayout(HStackLayout(spacing: 18))
-        VStack(alignment: .leading, spacing: 18) {
-            oppsett {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("\(Norsk.ukedag(nav.idag).medStorForbokstav)\n\(nav.idag.dag). \(Norsk.maaned(nav.idag))")
-                        .font(.snart(33, .fet, .largeTitle)).lineSpacing(-4).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
-                    Group {
-                        if aapne.isEmpty { Text(ferdige > 0 ? "Ferdig for i dag" : "Ingen oppgaver") }
-                        else { Text("\(Norsk.antall(aapne.count, "oppgave", "oppgaver")) igjen").contentTransition(.numericText(value: Double(aapne.count))) }
-                    }
-                    .font(.snart(16)).foregroundStyle(Farge.paaHode)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .bottom, spacing: 0) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("\(Norsk.ukedag(nav.idag).medStorForbokstav) \(nav.idag.dag). \(Norsk.maaned(nav.idag))")
+                        .font(.snart(16)).fixedSize(horizontal: false, vertical: true)
+                    Dagsstatus(ferdige: ferdige, alle: ferdige + aapne.count)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if ferdige + aapne.count > 0 { Dagsring(ferdige: ferdige, alle: ferdige + aapne.count) }
+                .layoutPriority(1)
+                Spacer(minLength: 0)
+                if tekst <= .xLarge {
+                    Fjell().frame(maxWidth: 138).frame(height: 76)
+                }
             }
             if let neste {
                 Button { nav.gaa(.oppgave(neste.id)) } label: {
@@ -87,7 +90,7 @@ struct IdagSkjerm: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         Image(systemName: "chevron.right").fontWeight(.semibold).accessibilityHidden(true)
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 12)
+                    .padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 44)
                     .background(.white.opacity(0.12), in: .rect(cornerRadius: 20))
                 }
                 .buttonStyle(Trykkstil())
@@ -96,7 +99,7 @@ struct IdagSkjerm: View {
     }
 }
 
-private struct Dagsring: View {
+private struct Dagsstatus: View {
     let ferdige: Int
     let alle: Int
     @Environment(Glimt.self) private var glimt
@@ -106,18 +109,12 @@ private struct Dagsring: View {
     private var andel: Double { alle == 0 ? 0 : Double(ferdige) / Double(alle) }
 
     var body: some View {
-        Fremdriftsring(andel: vist, bredde: 10, spor: .white.opacity(0.19), farge: .white)
-            .frame(width: 104, height: 104)
-            .overlay {
-                Text("\(ferdige)/\(alle)").font(.snart(23, .fet)).monospacedDigit()
-                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                    .contentTransition(.numericText(value: Double(ferdige)))
-                    .animation(roligere ? nil : .snappy(duration: 0.22), value: ferdige)
-            }
-            .keyframeAnimator(initialValue: 1.0, trigger: roligere ? 0 : ferdige) { v, s in v.scaleEffect(s) } keyframes: { _ in
-                CubicKeyframe(1.045, duration: 0.10)
-                SpringKeyframe(1, duration: 0.22)
-            }
+        VStack(alignment: .leading, spacing: 8) {
+            Text("\(ferdige) av \(alle) fullført").font(.snart(15, .halvfet)).monospacedDigit()
+                .contentTransition(.numericText(value: Double(ferdige)))
+            ProgressView(value: vist).tint(.white).frame(maxWidth: 144)
+        }
+            .animation(roligere ? nil : .snappy(duration: 0.25), value: vist)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { glimt.ring = $0 }
             .onAppear { vist = andel }
             .onDisappear { glimt.ring = nil }

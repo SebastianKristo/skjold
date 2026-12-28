@@ -20,6 +20,7 @@ struct Rotvisning: View {
         .overlay { GlimtLag() }
         .onChange(of: nav.fane) { glimt.prikker.removeAll() }
         .environment(glimt)
+        .modifier(Profilkilde())
         .sheet(item: $nav.ark, onDismiss: {
             if let url = nav.ventendeLenke {
                 nav.ventendeLenke = nil
@@ -116,17 +117,20 @@ private struct HuskeMeny: View {
     @Namespace private var felt
 
     var body: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 0) {
-                fane(.idag, "I dag", "sun.max")
-                fane(.planlagt, "Planlagt", "calendar")
-                fane(.lister, "Lister", "list.bullet")
-                fane(.sok, "Søk", "magnifyingglass")
+        // Mindre enn avstanden mellom flatene, slik at pluss forblir separat.
+        GlassEffectContainer(spacing: 6) {
+            HStack(spacing: 10) {
+                HStack(spacing: 0) {
+                    fane(.idag, "I dag", "sun.max")
+                    fane(.planlagt, "Planlagt", "calendar")
+                    fane(.lister, "Lister", "list.bullet")
+                    fane(.sok, "Søk", "magnifyingglass")
+                }
+                .padding(6)
+                .glassEffect(.regular, in: .capsule)
+                .animation(ro ? nil : .snappy(duration: 0.26), value: nav.fane)
+                Plussknapp { nav.nyOppgave() }
             }
-            .padding(6)
-            .glassEffect(.regular, in: .capsule)
-            .animation(ro ? nil : .snappy(duration: 0.26), value: nav.fane)
-            Plussknapp { nav.nyOppgave() }
         }
     }
 
@@ -144,7 +148,7 @@ private struct HuskeMeny: View {
             .foregroundStyle(valgt ? Farge.fane : Farge.tekst)
             .background {
                 if valgt {
-                    Capsule().fill(Farge.tekst.opacity(0.14))
+                    Capsule().fill(Farge.fane.opacity(0.13))
                         .matchedGeometryEffect(id: "aktiv", in: felt)
                 }
             }
