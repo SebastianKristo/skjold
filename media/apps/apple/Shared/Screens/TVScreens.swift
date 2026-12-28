@@ -1,21 +1,18 @@
 #if os(tvOS)
 import SwiftUI
 
-// Apple TV med toppmeny og egen sidemeny på tvOS 17 (TVNavigation.swift), hjem og
+// Apple TV med kompakt sidemeny (TVNavigation.swift), hjem og
 // bibliotek med helskjerms bakgrunn som følger kortet i fokus (TVHome.swift), seriesider med episoderad og runde
 // handlingsknapper (TVDetail.swift), søk med systemets tastatur og tale (TVSearchView.swift). Her ligger de felles byggeklossene.
 
 enum TVChrome {
     /// Avstand til første element innenfor trygg sone.
     static let barHeight: CGFloat = 20
-    /// Reservemenyen på tvOS 17 trenger ekstra plass til venstre.
-    static var rail: CGFloat {
-        if #available(tvOS 18, *) { return 88 }
-        return 156
-    }
+    /// Plass til den sammenfoldede sidemenyen.
+    static let rail: CGFloat = 76
     static let gutter: CGFloat = 80
     static let thumbWidth: CGFloat = 366
-    static let posterWidth: CGFloat = 214
+    static let posterWidth: CGFloat = 222
     /// Body text on the TV is at least this size (read from the sofa).
     static let body: CGFloat = 29
 }
@@ -137,27 +134,38 @@ struct TVPillButtonStyle: ButtonStyle {
 
 /// Round Liquid Glass button; white with a black symbol when focused.
 struct TVCircleButtonStyle: ButtonStyle {
-    var size: CGFloat = 76
+    var size: CGFloat = 70
+    var caption: String? = nil
 
     func makeBody(configuration: Configuration) -> some View {
-        StyleBody(configuration: configuration, size: size)
+        StyleBody(configuration: configuration, size: size, caption: caption)
     }
 
     private struct StyleBody: View {
         let configuration: ButtonStyleConfiguration
         let size: CGFloat
+        let caption: String?
         @Environment(\.isFocused) private var isFocused
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         var body: some View {
-            configuration.label
-                .font(.system(size: size * 0.36, weight: .semibold))
-                .foregroundStyle(isFocused ? Color.black : Color.white)
-                .frame(width: size, height: size)
-                .skjoldGlass(.clear, in: Circle(), tint: isFocused ? Color.white : Color.white.opacity(0.08), interactive: true)
-                .scaleEffect(configuration.isPressed ? 0.94 : (isFocused ? 1.12 : 1))
-                .shadow(color: .black.opacity(isFocused ? 0.4 : 0), radius: 16, y: 8)
-                .animation(.spring(duration: 0.25), value: isFocused)
-                .contentShape(Circle())
+            HStack(spacing: 12) {
+                configuration.label.font(.system(size: size * 0.36, weight: .semibold))
+                if let caption, isFocused {
+                    Text(caption)
+                        .font(.system(size: 24, weight: .semibold))
+                        .lineLimit(1)
+                        .transition(.opacity)
+                }
+            }
+            .padding(.horizontal, isFocused && caption != nil ? 24 : 0)
+            .foregroundStyle(isFocused ? Color.black : Color.white)
+            .frame(minWidth: size, minHeight: size, maxHeight: size)
+            .skjoldGlass(.clear, in: Capsule(), tint: isFocused ? Color.white : Color.white.opacity(0.10), interactive: true)
+            .scaleEffect(reduceMotion ? 1 : (configuration.isPressed ? 0.94 : (isFocused ? 1.06 : 1)))
+            .shadow(color: .black.opacity(isFocused ? 0.3 : 0), radius: 12, y: 6)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.19), value: isFocused)
+            .contentShape(Capsule())
         }
     }
 }
@@ -273,11 +281,17 @@ struct TVBackdrop: View {
         ZStack {
             Brand.background
             if let url {
+                RemoteImage(url: url, placeholderSymbol: nil, fadeDuration: reduceMotion ? 0 : 0.35)
+                    .blur(radius: 92)
+                    .opacity(0.55)
+                    .allowsHitTesting(false)
                 Color.clear
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.clear)
                     // RemoteImage keeps the old picture until the new one has loaded, then cross-fades (no dark dip).
-                    .overlay { RemoteImage(url: url, placeholderSymbol: nil, fadeDuration: reduceMotion ? 0 : 0.32) }
+                    .overlay { RemoteImage(url: url, placeholderSymbol: nil, fadeDuration: reduceMotion ? 0 : 0.28) }
                     .clipped()
+                    .mask(LinearGradient(stops: [.init(color: .white, location: 0.3), .init(color: .clear, location: 0.77)], startPoint: .top, endPoint: .bottom))
                     .transition(.opacity)
             }
             LinearGradient(stops: [
@@ -287,8 +301,8 @@ struct TVBackdrop: View {
             ], startPoint: .leading, endPoint: .trailing)
             LinearGradient(stops: [
                 .init(color: .clear, location: 0.25),
-                .init(color: Brand.background.opacity(0.92), location: 0.72),
-                .init(color: Brand.background, location: 1),
+                .init(color: Brand.background.opacity(0.76), location: 0.72),
+                .init(color: Brand.background.opacity(0.65), location: 1),
             ], startPoint: .top, endPoint: .bottom)
             RadialGradient(colors: [Brand.gold.opacity(0.07), Brand.gold.opacity(0)], center: .bottomLeading,
                            startRadius: 0, endRadius: 900)
@@ -508,6 +522,7 @@ struct TVPosterCard: View {
     let focusKey: String
     var focus: FocusState<String?>.Binding
     var width: CGFloat = TVChrome.posterWidth
+    var hideCaption = false
     var playsOnTap = false
     var prefersDefault = false
     var focusNamespace: Namespace.ID?
@@ -525,16 +540,18 @@ struct TVPosterCard: View {
             .focused(focus, equals: focusKey)
             .tvDefaultFocus(prefersDefault, in: focusNamespace)
             .itemContextMenu(item)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.cardTitle)
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                if let line = caption {
-                    Text(line)
-                        .font(.system(size: 21, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.6))
+            if !hideCaption {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.cardTitle)
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(.white)
                         .lineLimit(1)
+                    if let line = caption {
+                        Text(line)
+                            .font(.system(size: 21, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.6))
+                            .lineLimit(1)
+                    }
                 }
             }
         }
@@ -549,6 +566,12 @@ struct TVPosterCard: View {
                 if item.userData.isResumable {
                     ProgressBar(value: item.userData.progress, height: 6).padding(12)
                 }
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(.white, lineWidth: 5)
+                    .opacity(focus.wrappedValue == focusKey ? 1 : 0)
+                    .allowsHitTesting(false)
             }
     }
 
@@ -665,7 +688,7 @@ struct TVShelfRow: View {
             TVThumbCard(item: item, focusKey: row.key(item), focus: focus, playsOnTap: row.playsOnTap,
                         prefersDefault: prefersDefault, focusNamespace: namespace)
         case .poster:
-            TVPosterCard(item: item, focusKey: row.key(item), focus: focus, playsOnTap: row.playsOnTap,
+            TVPosterCard(item: item, focusKey: row.key(item), focus: focus, hideCaption: true, playsOnTap: row.playsOnTap,
                          prefersDefault: prefersDefault, focusNamespace: namespace)
         }
     }

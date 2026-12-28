@@ -146,6 +146,13 @@ final class SkjoldPlayerViewController: AVPlayerViewController, AVPlayerViewCont
         }
         info.didMove(toParent: self)
         infoHost = info
+        if controller.currentItemSummary?.type == .episode || !controller.queue.isEmpty {
+            let queue = UIHostingController(rootView: TVEpisodeQueue(controller: controller))
+            queue.title = "Avspillingskø"
+            queue.view.backgroundColor = .clear
+            queue.preferredContentSize = CGSize(width: 1600, height: 350)
+            customInfoViewControllers = [queue]
+        }
         #endif
     }
 

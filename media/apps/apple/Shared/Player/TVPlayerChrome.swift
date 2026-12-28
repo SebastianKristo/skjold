@@ -258,6 +258,36 @@ private extension String {
 
 /// Top-right card while the credits roll and a next episode exists: still, «NESTE EPISODE», title, «S1 · E2 · 41 min»
 /// and the countdown. The «Neste episode» button itself is the system contextual action at the bottom right.
+struct TVEpisodeQueue: View {
+    let controller: PlayerController
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 30) {
+                ForEach(controller.queue) { episode in
+                    VStack(alignment: .leading, spacing: 15) {
+                        Button { controller.playFromQueue(episode) } label: {
+                            ArtworkView(url: controller.model.api.imageURL(episode.landscapeImagePath, width: ImageWidth.thumb),
+                                        aspectRatio: 16.0 / 9, cornerRadius: 14, placeholderSymbol: "tv")
+                                .overlay(alignment: .bottom) {
+                                    if episode.userData.isResumable {
+                                        ProgressBar(value: episode.userData.progress, height: 5).padding(10)
+                                    }
+                                }
+                        }
+                        .buttonStyle(.card)
+                        Text(episode.episodeName ?? episode.title).font(.system(size: 25, weight: .semibold)).lineLimit(1)
+                        TVEpisodeMetaLine(item: episode)
+                    }
+                    .frame(width: 350)
+                }
+            }
+            .padding(.horizontal, 60)
+        }
+        .overlay { if controller.queue.isEmpty { Text("Ingen flere episoder") } }
+    }
+}
+
 struct TVPlayerInfoCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let controller: PlayerController

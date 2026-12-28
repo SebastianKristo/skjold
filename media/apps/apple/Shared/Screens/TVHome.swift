@@ -3,15 +3,17 @@ import SwiftUI
 
 // Hjem og bibliotekene (Filmer / Serier) på Apple TV: valg «Anbefalt / Bla gjennom / Kategorier» øverst.
 // Anbefalt har helskjerms bakgrunn av kortet i fokus med tittelkunst, én metalinje, omtale (3 linjer) og medvirkende
-// til venstre; under kommer radene. Omtalen ruller sammen med radene, slik at sveip ikke endrer høyden på listen.
+// til venstre; under kommer radene. Omtalen står fast mens radene flyttes under den.
 
 enum TVBrowseMode: String, CaseIterable, Identifiable {
-    case recommended, browse, categories
+    case recommended, browse, categories, popular, activity
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .popular: "Populært nå"
+        case .activity: "Aktivitet"
         case .recommended: "Anbefalt"
         case .browse: "Bla gjennom"
         case .categories: "Kategorier"
@@ -23,51 +25,72 @@ enum TVBrowseMode: String, CaseIterable, Identifiable {
 struct TVBrowseView: View {
     let kind: LibraryKind?
     @State private var mode: TVBrowseMode = .recommended
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
             switch mode {
-            case .recommended: TVRecommendedView(kind: kind, mode: $mode)
+            case .recommended, .popular, .activity: TVRecommendedView(kind: kind, mode: $mode)
             case .browse: TVBrowseGrid(kind: kind, mode: $mode)
             case .categories: TVCategoriesView(kind: kind, mode: $mode)
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: mode)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: mode)
     }
 }
 
 /// «Anbefalt / Bla gjennom / Kategorier» in a glass capsule; the library name in front of it on Filmer / Serier.
 struct TVModeBar: View {
+    @FocusState private var tabFocus: TVBrowseMode?
     let kind: LibraryKind?
     @Binding var mode: TVBrowseMode
+    @Environment(AppModel.self) private var model
 
     var body: some View {
-        HStack(spacing: 28) {
-            if let kind {
-                Text(kind.title)
-                    .font(.sora(40, .semibold))
-                    .foregroundStyle(.white)
-                    .accessibilityAddTraits(.isHeader)
-            } else {
-                BrandWordmark(height: 32)
-                    .accessibilityLabel("Skjold")
-            }
-            Spacer(minLength: 0)
-            GlassGroup(spacing: 8) {
-                HStack(spacing: 4) {
-                    ForEach(TVBrowseMode.allCases) { option in
-                        Button { mode = option } label: { Text(option.title) }
-                            .buttonStyle(TVPillButtonStyle(isSelected: option == mode, fontSize: 24))
-                            .accessibilityAddTraits(option == mode ? .isSelected : [])
+        let options: [TVBrowseMode] = kind == nil ? [.recommended, .popular, .activity] : [.recommended, .browse, .categories]
+        HStack(spacing: 16) {
+            GlassGroup(spacing: 4) {
+                HStack(spacing: 2) {
+                    ForEach(options) { option in
+                        Button { mode = option } label: {
+                            Text(kind == nil && option == .recommended ? "For deg" : option.title)
+                        }
+                        .buttonStyle(TVPillButtonStyle(isSelected: option == mode, fontSize: 23))
+                        .focused($tabFocus, equals: option)
+                        .accessibilityAddTraits(option == mode ? .isSelected : [])
                     }
                 }
-                .padding(6)
+                .padding(4)
                 .skjoldGlass(in: Capsule())
+            }
+            if kind == nil {
+                Menu {
+                    Button("Bla gjennom") { mode = .browse }
+                    Button("Kategorier") { mode = .categories }
+                } label: { Image(systemName: "ellipsis") }
+                .menuStyle(.button)
+                .buttonStyle(TVCircleButtonStyle(size: 52))
+                .accessibilityLabel("Hele biblioteket")
+            }
+            Spacer()
+            if !model.isDemo {
+            TimelineView(.everyMinute) { time in
+                Text(time.date, style: .time)
+                .font(.system(size: 22, weight: .semibold).monospacedDigit())
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .skjoldGlass(in: Capsule())
+            }
             }
         }
         .tvGutter()
         .padding(.top, TVChrome.barHeight)
         .focusSection()
+        .task(id: tabFocus) {
+            guard let tabFocus, kind == nil, tabFocus != mode else { return }
+            do { try await Task.sleep(for: .milliseconds(320)) } catch { return }
+            mode = tabFocus
+        }
     }
 }
 
@@ -123,11 +146,11 @@ struct TVRecommendedView: View {
 
     private static let heroHeight: CGFloat = 376
 
-    private var belowFirstRow: Bool { (position?.rowIndex ?? 0) > 0 }
+
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            TVBackdrop(url: model.api.imageURL(displayedPath, width: ImageWidth.backdrop), dim: belowFirstRow ? 0.55 : 0)
+            TVBackdrop(url: model.api.imageURL(displayedPath, width: ImageWidth.backdrop), dim: 0.06)
             VStack(alignment: .leading, spacing: 0) {
                 TVModeBar(kind: kind, mode: $mode)
                 content
@@ -144,7 +167,7 @@ struct TVRecommendedView: View {
             guard !Task.isCancelled else { return }
             displayedPath = path
         }
-        .task(id: "\(model.libraryVersion)") { await load() }
+        .task(id: "\(model.libraryVersion)-\(mode.rawValue)") { await load() }
         .task(id: hero?.id) { await loadHeroDetail() }
         .onChange(of: focusedKey) { _, key in
             guard let next = TVShelfPosition(key, in: rows) else { return }
@@ -158,38 +181,38 @@ struct TVRecommendedView: View {
     @ViewBuilder
     private var content: some View {
         if let first = rows.first {
+            TVHeroInfo(item: hero, detail: heroDetail)
+                .tvGutter()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: Self.heroHeight, alignment: .bottomLeading)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.19), value: hero?.id)
             ScrollViewReader { reader in
                 ScrollView(.vertical, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        TVHeroInfo(item: hero, detail: heroDetail)
-                            .tvGutter()
-                            .frame(maxWidth: .infinity, minHeight: Self.heroHeight, alignment: .bottomLeading)
-                            .id("topp")
-                        LazyVStack(alignment: .leading, spacing: 22) {
-                            ForEach(rows) { row in
-                                TVShelfRow(row: row, focus: $focusedKey,
-                                           prefersDefault: row.id == (position?.rowID ?? first.id),
-                                           preferredItemID: position?.itemID, namespace: focusNamespace)
-                            }
+                    LazyVStack(alignment: .leading, spacing: 20) {
+                        ForEach(rows) { row in
+                            TVShelfRow(row: row, focus: $focusedKey,
+                                       prefersDefault: row.id == (position?.rowID ?? first.id),
+                                       preferredItemID: position?.itemID, namespace: focusNamespace)
+                                .id(row.id)
                         }
-                        .padding(.top, 14)
-                        .padding(.bottom, 90)
                     }
+                    .padding(.top, 4)
+                    .padding(.bottom, 200)
                 }
+                .padding(.top, 28)
                 .ignoresSafeArea(edges: .bottom)
-                // Rull bare ved retur til øverste rad. Fokus blir på kortet tvOS valgte.
-                .onChange(of: belowFirstRow) { wasBelow, isBelow in
-                    guard wasBelow, !isBelow, focusedKey != nil else { return }
-                    withAnimation(reduceMotion ? nil : Motion.standard) {
-                        reader.scrollTo("topp", anchor: .top)
+                .onChange(of: position?.rowID) { _, id in
+                    guard let id, focusedKey != nil else { return }
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.26)) {
+                        reader.scrollTo(id, anchor: .top)
                     }
                 }
             }
         } else if let errorMessage {
             ErrorStateView(message: errorMessage) { Task { await load() } }
         } else if loaded {
-            ContentUnavailableView(kind == nil ? "Biblioteket er tomt" : "Ingenting her ennå", systemImage: "film.stack",
-                                   description: Text("Legg til et bibliotek i serverens administrasjon, så dukker filmer og serier opp her."))
+            ContentUnavailableView(mode == .activity ? "Ingen aktivitet ennå" : (kind == nil ? "Biblioteket er tomt" : "Ingenting her ennå"), systemImage: "film.stack",
+                                   description: Text(mode == .activity ? "Når du ser noe, vises det her." : "Legg til et bibliotek i serverens administrasjon, så dukker filmer og serier opp her."))
         } else {
             LoadingView()
         }
@@ -231,11 +254,26 @@ struct TVRecommendedView: View {
             let updated: [TVRowModel]
             if let kind {
                 updated = await libraryRows(home, kind: kind)
+            } else if mode == .popular {
+                let all = await homeRows(home)
+                updated = all.filter { $0.id == "popular" } + all.filter { $0.id != "popular" && $0.id != "resume" }
+            } else if mode == .activity {
+                let recent = TVFormat.dedupe(home.continueWatching + home.nextUp + home.recentMovies + home.recentShows)
+                let activity = recent.filter { $0.userData.lastPlayedAt != nil || $0.userData.isResumable || $0.userData.played }
+                    .sorted { ($0.userData.lastPlayedAt ?? "") > ($1.userData.lastPlayedAt ?? "") }
+                let favorites = recent.filter { $0.userData.favorite }
+                updated = [TVRowModel(id: "activity", title: "Nylig sett", style: .thumb, items: activity),
+                           TVRowModel(id: "saved", title: "Favoritter", items: favorites)]
             } else {
                 updated = await homeRows(home)
             }
             try Task.checkCancellation()
+            let wasEmpty = rows.isEmpty
             rows = updated.filter { !$0.items.isEmpty }
+            if wasEmpty, let first = rows.first, let item = first.items.first {
+                await Task.yield()
+                focusedKey = first.key(item)
+            }
             position = position?.restored(in: rows)
             if let position {
                 hero = rows[position.rowIndex].items[position.column]
@@ -280,9 +318,8 @@ struct TVRecommendedView: View {
         var rows: [TVRowModel] = []
         let resume = TVFormat.dedupe(home.continueWatching + home.nextUp)
         if !resume.isEmpty {
-            rows.append(TVRowModel(id: "resume", title: "Fortsett å se", symbol: "play.circle.fill", style: .thumb, playsOnTap: true, items: resume))
+            rows.append(TVRowModel(id: "resume", title: "Fortsett å se", style: .poster, playsOnTap: true, items: resume))
         }
-        rows += releasedRows(home)
         if !popular.isEmpty {
             rows.append(TVRowModel(id: "popular", title: "Populært på serveren", items: popular))
         }
@@ -292,6 +329,7 @@ struct TVRecommendedView: View {
         if !home.recentShows.isEmpty {
             rows.append(TVRowModel(id: "recentShows", title: "Nylig lagt til i Serier", items: home.recentShows))
         }
+        rows += releasedRows(home)
         for (index, row) in home.rows.enumerated() where !row.items.isEmpty && row.reason != "popular" {
             rows.append(TVRowModel(id: "row\(index)", title: row.title, items: row.items))
         }
@@ -322,7 +360,7 @@ struct TVRecommendedView: View {
         var rows: [TVRowModel] = []
         let resume = TVFormat.dedupe(home.continueWatching + home.nextUp).filter { $0.type == resumeType }
         if !resume.isEmpty {
-            rows.append(TVRowModel(id: "resume", title: "Fortsett å se", symbol: "play.circle.fill", style: .thumb, playsOnTap: true, items: resume))
+            rows.append(TVRowModel(id: "resume", title: "Fortsett å se", style: .poster, playsOnTap: true, items: resume))
         }
         rows += releasedRows(home, kind: kind)
         let recent = kind == .movies ? home.recentMovies : home.recentShows
@@ -355,7 +393,7 @@ struct TVHeroInfo: View {
     var body: some View {
         if let item {
             VStack(alignment: .leading, spacing: 12) {
-                TVTitleArt(logo: detail?.logoUrl ?? item.logoUrl, title: item.cardTitle, maxWidth: 670, maxHeight: 128)
+                TVTitleArt(logo: detail?.logoUrl ?? item.logoUrl, title: item.cardTitle, maxWidth: 630, maxHeight: 110)
                 if item.type == .episode, let name = item.episodeName {
                     Text(name)
                         .font(.system(size: 33, weight: .bold))
@@ -371,7 +409,7 @@ struct TVHeroInfo: View {
                     Text(overview)
                         .font(.system(size: TVChrome.body))
                         .foregroundStyle(.white.opacity(0.82))
-                        .lineLimit(3)
+                        .lineLimit(2)
                         .frame(maxWidth: 920, alignment: .leading)
                 }
                 if item.type != .episode && !castNames.isEmpty {
