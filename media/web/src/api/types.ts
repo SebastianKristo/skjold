@@ -38,6 +38,9 @@ export interface SystemInfo {
 export type SubtitleMode = 'off' | 'auto' | 'always' | 'forcedOnly';
 
 export interface Preferences {
+  favoriteChannels?: string[];
+  smartLists?: string[];
+  subtitleFallbacks?: string[];
   subtitleLanguage: string | null;
   subtitleMode: SubtitleMode;
   audioLanguage: string | null;
@@ -411,6 +414,7 @@ export interface ItemsQuery {
   search?: string;
   sort?: SortKey;
   order?: 'asc' | 'desc';
+  missingText?: string;
   unplayed?: boolean;
   favorite?: boolean;
   limit?: number;
@@ -652,6 +656,8 @@ export interface SubtitleCue {
 }
 
 export interface SubtitleSearchResult {
+  hashMatch?: boolean;
+  forced?: boolean;
   provider: string;
   id: string;
   language: string;

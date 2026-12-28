@@ -333,7 +333,10 @@ export function maintenanceTick(nowMs = Date.now()) {
 export function startMaintenance() {
   setInterval(() => {
     try {
-      maintenanceTick();
+      const task = maintenanceTick();
+      if (!task && windowOpen() && ![...running.values()].some(t=>t.status==='running'||t.status==='queued')) {
+        void import('../subtitles/night.js').then(m=>m.nightTick(windowOpen)).catch(()=>console.warn('Tekstkontrollen feilet.'));
+      }
     } catch (e: any) {
       console.warn('[maintenance]', e?.message ?? e);
     }

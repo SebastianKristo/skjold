@@ -16,9 +16,11 @@ export function getSubtitle(id: string) {
 }
 
 async function ffmpegToSrt(args: string[]): Promise<string> {
-  const { stdout, code, stderr } = await exec(config.ffmpeg, ['-v', 'error', ...args, '-f', 'srt', '-'], { timeoutMs: 10 * 60_000 });
-  if (code !== 0) throw new Error(`Undertekstkonvertering feilet: ${stderr.slice(0, 200)}`);
-  return stdout.toString('utf8');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const { stdout, code, stderr } = await exec(config.ffmpeg, ['-v', 'error', ...args, '-f', 'srt', '-'], { timeoutMs: 10 * 60_000 });
+    if (code === 0 && !stderr.trim() && stdout.length) return stdout.toString('utf8');
+  }
+  throw new HttpError(502, 'Kunne ikke lese hele underteksten. Prøv igjen.');
 }
 
 /** Load the cues for a subtitle, extracting / converting and caching as needed. */
@@ -27,7 +29,7 @@ export async function loadCues(sub: SubtitleRow, original = false): Promise<Cue[
   if (!original && sub.edited_path && fs.existsSync(sub.edited_path)) {
     return parseCues(fs.readFileSync(sub.edited_path, 'utf8'));
   }
-  const key = `${sub.id}:${original}`;
+  const key = sub.id;
   const existing = inflight.get(key);
   if (existing) return existing;
   const p = (async () => {
@@ -56,7 +58,9 @@ export async function loadCues(sub: SubtitleRow, original = false): Promise<Cue[
       }
     }
     const cues = parseCues(text);
-    fs.writeFileSync(cache, toSrt(cues), 'utf8');
+    if (!cues.length) throw new HttpError(502, 'Underteksten har ingen lesbare linjer.');
+    fs.writeFileSync(cache + '.part', toSrt(cues), 'utf8');
+    fs.renameSync(cache + '.part', cache);
     return cues;
   })();
   inflight.set(key, p);
@@ -94,6 +98,7 @@ export function addSubtitleFile(opts: {
 }) {
   const id = newId();
   const ext = (path.extname(opts.fileName).toLowerCase() || '.srt').replace(/[^.a-z0-9]/g, '');
+  if (!['.srt','.vtt','.ass','.ssa','.sub','.smi'].includes(ext)) throw new HttpError(400, 'Ukjent tekstformat');
   const text = typeof opts.content === 'string' ? opts.content : decodeSubtitle(opts.content);
   const file = path.join(paths.subtitles, `${id}.orig${ext}`);
   fs.writeFileSync(file, text, 'utf8');

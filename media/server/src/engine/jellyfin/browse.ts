@@ -1,3 +1,4 @@
+import { normalizeLang as subtitleLang } from '../../util/lang.js';
 /** Browsing, metadata and image endpoints of docs/API.md served from Jellyfin. */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -456,6 +457,23 @@ export function registerBrowse() {
     if (q.letter) {
       if (q.letter === '#') query.nameLessThan = 'A';
       else query.nameStartsWith = q.letter;
+    }
+    if (q.missingText) {
+      // Jellyfin har ikke et negativt språkfilter. Hent sider med spor og stopp når neste treff er kjent.
+      const offset = Math.max(0, Number(q.offset) || 0);
+      const found: ReturnType<typeof summary>[] = [];
+      let count = 0;
+      for (let start = 0; ; start += 200) {
+        const r = await queryItems(uid(req), { ...query, startIndex: start, limit: 200, fields: 'MediaStreams,MediaSources,Overview,Genres' });
+        for (const item of r.Items) {
+          const streams = item.MediaStreams ?? item.MediaSources?.[0]?.MediaStreams ?? [];
+          if (streams.some((s: any) => s.Type === 'Subtitle' && !s.IsForced && subtitleLang(s.Language) === q.missingText)) continue;
+          if (count++ >= offset) found.push(summary(item));
+          if (found.length > limit) return {items: found.slice(0,limit), total: count};
+        }
+        if (!r.Items.length || start + r.Items.length >= r.TotalRecordCount || r.Items.length < 200) break;
+      }
+      return {items: found, total: count};
     }
     const r = await queryItems(uid(req), query);
     return { items: r.Items.map(summary), total: r.TotalRecordCount };

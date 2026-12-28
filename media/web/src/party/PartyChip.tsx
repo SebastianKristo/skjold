@@ -85,7 +85,7 @@ export function PartyChip({ room, state, onRoom, onStopFollowing }: { room: Part
             {room.members.map((m) => (
               <li key={m.id}>
                 <PartyAvatar member={m} size={26} />
-                <span className="pchip__name">{m.id === room.you ? `${m.name} (deg)` : m.name}</span>
+                <span className="pchip__name">{m.id === room.you ? `${m.name} (deg)` : m.name}{m.buffering && ' · Bufrer …'}</span>
                 {m.isHost && <span className="pchip__tag">Vert</span>}
                 {!m.online && <span className="pchip__tag pchip__tag--off">Borte</span>}
               </li>

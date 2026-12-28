@@ -17,6 +17,7 @@ export interface PlayerSession {
   /** start position from `?t=` (null = resume from the saved position) */
   t: number | null;
   /** `?sub=`: subtitle id, «off» or null (preferences) */
+  channel?: string;
   sub: string | null;
   /** «Se sammen» room code the player follows */
   party: string | null;
@@ -27,6 +28,7 @@ export interface PlayerSession {
 
 export interface OpenOptions {
   t?: number | null;
+  channel?: string;
   sub?: string | null;
   /** undefined: keep the room for the same item, none for another item */
   party?: string | null;
@@ -57,7 +59,7 @@ export function PlayerHostProvider({ children }: { children: ReactNode }) {
       if (s && s.itemId === itemId && (o.t == null || (party && party === s.party))) {
         return s.mode === mode && s.party === party ? s : { ...s, mode, party };
       }
-      return { itemId, t: o.t ?? null, sub: o.sub ?? null, party, mode, nonce: (s?.nonce ?? 0) + 1 };
+      return { itemId, channel: o.channel, t: o.t ?? null, sub: o.sub ?? null, party, mode, nonce: (s?.nonce ?? 0) + 1 };
     });
   }, []);
   const minimize = useCallback(() => setSession((s) => (s && s.mode !== 'mini' ? { ...s, mode: 'mini' } : s)), []);
@@ -150,6 +152,7 @@ export function PlayRoute() {
     open(id, {
       t: t != null ? Math.max(0, Number(t) || 0) : null,
       sub: params.get('sub'),
+      channel: params.get('channel') ?? undefined,
       party: params.get('party') ?? undefined,
       mode: 'full',
     });

@@ -1,10 +1,12 @@
 import type { FastifyInstance } from 'fastify';
+import {transcriptionRoutes} from '../subtitles/transcribe.js';
+import {nightRoutes} from '../subtitles/night.js';
 import { get, run } from '../db.js';
 import { requireAdmin } from '../auth.js';
 import { getItem, subtitleTrack, type MediaSourceRow } from '../items.js';
 import { getSubtitle, loadCues, saveEditedCues, revertEdits, addSubtitleFile, deleteSubtitle } from '../subtitles/manager.js';
 import { toVtt, toSrt, sanitizeCues } from '../subtitles/format.js';
-import { searchOpenSubtitles, downloadOpenSubtitles } from '../subtitles/opensubtitles.js';
+import { searchLanguages, searchOpenSubtitles, downloadOpenSubtitles } from '../subtitles/opensubtitles.js';
 import { getSettings } from '../settings.js';
 import { notFound, badRequest } from '../util/misc.js';
 import { normalizeLang } from '../util/lang.js';
@@ -12,6 +14,8 @@ import { normalizeLang } from '../util/lang.js';
 const parseId = (file: string) => file.replace(/\.(vtt|srt)$/i, '');
 
 export default async function subtitleRoutes(app: FastifyInstance) {
+  nightRoutes(app);
+  transcriptionRoutes(app);
   app.get<{ Params: { file: string }; Querystring: { offsetMs?: string; original?: string } }>('/api/subtitles/:file', async (req, reply) => {
     const sub = getSubtitle(parseId(req.params.file));
     if (!sub) throw notFound();
@@ -69,9 +73,40 @@ export default async function subtitleRoutes(app: FastifyInstance) {
   });
 
   app.get<{ Params: { id: string }; Querystring: { language?: string } }>('/api/items/:id/subtitles/search', async (req) => {
-    const item = getItem(req.params.id);
+    return findLocal(req.params.id, req.query.language);
+  });
+
+  app.post<{ Params: { id: string }; Body: { provider: string; id: string; language?: string; hearingImpaired?: boolean; forced?: boolean; release?: string } }>(
+    '/api/items/:id/subtitles/download',
+    async (req) => {
+      requireAdmin(req);
+      return saveLocal(req.params.id, req.body);
+    },
+  );
+
+  app.post<{ Params: { id: string }; Body: { fileName: string; language?: string; content: string; title?: string; forced?: boolean } }>(
+    '/api/items/:id/subtitles',
+    { bodyLimit: 10 * 1024 * 1024 },
+    async (req) => {
+      requireAdmin(req);
+      const item = getItem(req.params.id);
+      if (!item) throw notFound();
+      const b = req.body ?? ({} as any);
+      if (!b.content) throw badRequest('Innhold mangler');
+      const src = get<{ id: string }>('SELECT id FROM media_sources WHERE item_id = ? ORDER BY size DESC LIMIT 1', item.id);
+      const row = addSubtitleFile({
+        itemId: item.id, mediaSourceId: src?.id ?? null, source: 'uploaded', content: b.content, fileName: b.fileName || 'upload.srt',
+        language: b.language ?? null, title: b.title ?? b.fileName ?? null, forced: b.forced,
+      });
+      return subtitleTrack(row);
+    },
+  );
+}
+
+export async function findLocal(itemId: string, language: unknown) {
+    const item = getItem(itemId);
     if (!item) throw notFound();
-    const languages = (req.query.language || getSettings().subtitleLanguages || 'nor,eng').split(',').map((s) => s.trim()).filter(Boolean);
+    const languages = searchLanguages(language);
     const src = get<MediaSourceRow>('SELECT * FROM media_sources WHERE item_id = ? ORDER BY size DESC LIMIT 1', item.id);
     const show = item.show_id ? getItem(item.show_id) : undefined;
     if (item.type === 'episode') {
@@ -85,14 +120,12 @@ export default async function subtitleRoutes(app: FastifyInstance) {
       });
     }
     return searchOpenSubtitles({ languages, tmdbId: item.tmdb_id, imdbId: item.imdb_id, query: `${item.title} ${item.year ?? ''}`.trim(), file: src?.path });
-  });
+}
 
-  app.post<{ Params: { id: string }; Body: { provider: string; id: string; language?: string; hearingImpaired?: boolean; forced?: boolean; release?: string } }>(
-    '/api/items/:id/subtitles/download',
-    async (req) => {
-      const item = getItem(req.params.id);
+export async function saveLocal(itemId: string, b: { provider: string; id: string; language?: string | null; hearingImpaired?: boolean; forced?: boolean; release?: string }) {
+  if (!b?.id) throw badRequest("Mangler tekst-ID");
+      const item = getItem(itemId);
       if (!item) throw notFound();
-      const b = req.body ?? ({} as any);
       if (b.provider !== 'opensubtitles') throw badRequest('Ukjent leverandør');
       const { content, fileName } = await downloadOpenSubtitles(b.id);
       const src = get<{ id: string }>('SELECT id FROM media_sources WHERE item_id = ? ORDER BY size DESC LIMIT 1', item.id);
@@ -102,23 +135,4 @@ export default async function subtitleRoutes(app: FastifyInstance) {
         provider: 'opensubtitles', providerId: b.id,
       });
       return subtitleTrack(row);
-    },
-  );
-
-  app.post<{ Params: { id: string }; Body: { fileName: string; language?: string; content: string; title?: string; forced?: boolean } }>(
-    '/api/items/:id/subtitles',
-    { bodyLimit: 10 * 1024 * 1024 },
-    async (req) => {
-      const item = getItem(req.params.id);
-      if (!item) throw notFound();
-      const b = req.body ?? ({} as any);
-      if (!b.content) throw badRequest('Innhold mangler');
-      const src = get<{ id: string }>('SELECT id FROM media_sources WHERE item_id = ? ORDER BY size DESC LIMIT 1', item.id);
-      const row = addSubtitleFile({
-        itemId: item.id, mediaSourceId: src?.id ?? null, source: 'uploaded', content: b.content, fileName: b.fileName || 'upload.srt',
-        language: b.language ?? null, title: b.title ?? b.fileName ?? null, forced: b.forced,
-      });
-      return subtitleTrack(row);
-    },
-  );
 }

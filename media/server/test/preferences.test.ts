@@ -45,6 +45,7 @@ before(async () => {
   });
   await app.register((await import('../src/routes/auth.js')).default);
   await app.register((await import('../src/routes/playback.js')).default);
+  await app.register((await import('../src/routes/subtitles.js')).default);
   await app.ready();
 });
 
@@ -174,4 +175,29 @@ test('sidepanelet: bibliotek som er tatt ut og rekkefølgen lagres per bruker', 
   assert.deepEqual(other.body.preferences.sidebarHidden, []);
   // ugyldige lagrede verdier leses som tomme lister
   assert.deepEqual(prefs.readPreferences({ sidebarHidden: 'x', sidebarOrder: null }).sidebarHidden, []);
+});
+
+test('Smarte søk følger bare egen bruker', async()=>{
+  const url='/api/me/preferences';
+  assert.equal((await req('PATCH',url,{favoriteChannels:['one']})).status,200);
+  assert.deepEqual((await req('GET','/api/me')).body.preferences.favoriteChannels,['one']);
+  assert.deepEqual((await req('GET','/api/me',undefined,adminToken)).body.preferences.favoriteChannels,[]);
+  assert.equal((await req('PATCH',url,{favoriteChannels:[1]})).status,400);
+  assert.equal((await req('GET','/api/admin/transcription')).status,403);
+  assert.equal((await req('PATCH',url,{smartLists:['Actionfilmer fra 90-tallet']})).status,200);
+  assert.deepEqual((await req('GET','/api/me')).body.preferences.smartLists,['Actionfilmer fra 90-tallet']);
+  assert.deepEqual((await req('GET','/api/me',undefined,adminToken)).body.preferences.smartLists,[]);
+  assert.equal((await req('PATCH',url,{smartLists:['x'.repeat(181)]})).status,400);
+});
+test('Nattjobb er frivillig og krever admin og samsvar med hele filmen',async()=>{
+  const {exact}=await import('../src/subtitles/night.js');
+  const hit={id:'1',language:'nor',hashMatch:true,forced:false,provider:'jellyfin',release:'Film',fileName:'a.srt',downloads:2,rating:6,hearingImpaired:false,fps:null};
+  assert.equal(exact([{...hit,hashMatch:false},{...hit,forced:true},{...hit,language:'eng'}],'nor'),undefined);
+  assert.equal(exact([hit,{...hit,rating:9,id:'2'}],'nor')?.id,'2');
+  const url='/api/admin/subtitle-night';
+  const plan={enabled:true,language:'nor'};
+  assert.equal((await req('PUT',url,plan)).status,403);
+  assert.equal((await req('GET',url,undefined,adminToken)).body.enabled,false);
+  assert.equal((await req('PUT',url,plan,adminToken)).body.enabled,true);
+  assert.equal((await req('PUT',url,{...plan,enabled:false},adminToken)).body.enabled,false);
 });
