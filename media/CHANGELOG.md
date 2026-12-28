@@ -5,6 +5,7 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 28.12.2026
+- Administratorer kan igjen åpne Innstillinger › Biblioteker via Skjold OS uten feil 403.
 - Web har fått bibliotekverktøy med smart søk, filmkveld, historikk, tekstsøk og filkontroll, samt to tekstspor, nattlyd, TV-favoritter, flervisning og felles kø.
 
 ## 25.12.2026

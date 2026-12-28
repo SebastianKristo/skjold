@@ -1,3 +1,46 @@
+# Biblioteker bak Skjold OS-porten, runde 2
+
+28.12.2026 · chatgpt/media-webfunksjoner · utkast #1093 · kode db5c7aa3. Denne kontrollen erstatter 403-resultatet fra runde 1.
+
+På Sebastians uttrykkelige forespørsel er feilen rettet i Media. Ingen endringer i skjold-os, porten, innlogging, profiler, database, API-kontrakt eller klienter. Ingen visuell endring. Se CHANGELOG og visningssiden.
+
+## DELT server
+
+- server/src/routes/adminExtra.ts henter bibliotekene direkte for administratoren. Den tidligere interne forespørselen mistet portens headere. Også Jellyfin-mappene i serveroversikten bruker direkte oppslag.
+- server/src/library/list.ts og server/src/routes/library.ts deler den innebygde motorens oppslag.
+- server/src/engine/jellyfin/browse.ts bruker samme bruker-ID ved direkte oppslag og via API. server/src/engine/router.ts deler kontrollen som gir 503 under oppstart.
+- server/test/engine-extras.test.ts sjekker tomt token, bare ett kall, biblioteknavn, 503 ved oppstart og 403 uten administratorrolle.
+
+## Kontroller
+
+Linux i Docker med fire kjerner og Node 22 besto npm run typecheck og npm test (648 av 648). Alle sju tester i engine-extras.test.ts besto med etterlignet Jellyfin. Uendret skjold-os-sjekk.py med innebygd motor og etterlignet port ga følgende resultat.
+
+```
+OK    merket i server/src/index.ts finnes nøyaktig én gang
+OK    token-linjen i web/src/api/client.ts finnes nøyaktig én gang
+OK    typekontroll med tilpasningen
+OK    /api/health svarer uten portens headere
+OK    uten portens headere: 403
+OK    feil nøkkel: 403
+OK    ugyldig bruker: 403
+OK    administrator er logget inn
+OK    vanlig bruker er en egen bruker
+OK    samme bruker neste gang
+OK    rolle som ikke stemmer: 403
+OK    Hjem
+OK    innstillinger lagres
+OK    vanlig bruker får ikke serverinnstillingene
+OK    administrator får serverinnstillingene
+OK    bibliotek fra SKJOLD_LIBRARIES
+OK    Innstillinger › Biblioteker (kjent feil på main før Claudes rettelse er inne)
+
+Koblingen til Skjold OS er hel.
+```
+
+Prøv i ekte OS med ekte Jellyfin før utgivelse. Samordne med rettelsen som ifølge oppdragsbeskrivelsen allerede finnes i OS-kopien. For å angre, reverser db5c7aa3 og dokumentasjonen for denne runden. Ingen data må flyttes.
+
+---
+
 # Bibliotekverktøy og avspilling, runde 1
 
 28.12.2026 · chatgpt/media-webfunksjoner · #1093 · kode 4868fee0. Dokumentasjonen følger i egen commit.
