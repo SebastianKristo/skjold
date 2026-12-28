@@ -4,7 +4,7 @@ import SwiftUI
 // Oppsett og innlogging laget for Apple TV (1920 × 1080). Samme mal som på de andre klientene (svart bakgrunn med
 // pustende glød øverst, logoen øverst til venstre, stor tung tittel), men i to kolonner og styrt med fjernkontrollen:
 //   • Innlogging: til venstre tittel, tre korte steg og sekundærknapper; til høyre et stort hvitt kort med QR-kode og
-//     kode. Mobilen skanner koden → serverens /link-side → «Godkjenn» → TV-en logger inn av seg selv
+//     kode. Mobilen skanner koden → Skjold-appen eller nettleseren → «Godkjenn» → TV-en logger inn av seg selv
 //     (`DeviceCodeLoginSession` spør /api/auth/device/poll).
 //   • Passord: egen skjerm med store felt (også «Opprett administrator» på en ny server).
 //   • Server: servere funnet på nettverket (Bonjour), sist brukte server og adressefelt med «Avanserte valg».
@@ -300,7 +300,25 @@ struct TVCodeLoginView: View {
     @State private var renewals = 0
     @FocusState private var focus: Target?
 
-    private enum Target: Hashable { case newCode, password, server }
+    private enum Target: Hashable { case app, web, newCode, password, server }
+    @State private var useWeb = false
+    @State private var appQR: CGImage?
+    @State private var webQR: CGImage?
+
+    // Bare den synlige koden går til mobilen. TV-ens pollToken forblir i økten.
+    private func updateQR() {
+        let code = DeviceCode.normalize(session.displayCode)
+        appQR = DeviceCode.isValid(code) ? QRCodeRenderer.image(for: "skjold://link?code=\(code)") : nil
+        webQR = session.qrImage
+        if var address = URLComponents(string: session.qrPayload),
+           let scheme = address.scheme, ["http", "https"].contains(scheme.lowercased()) {
+            var items = address.queryItems ?? []
+            items.removeAll { $0.name == "web" }
+            items.append(URLQueryItem(name: "web", value: "1"))
+            address.queryItems = items
+            if let text = address.string { webQR = QRCodeRenderer.image(for: text) ?? session.qrImage }
+        }
+    }
 
     /// Codes live ten minutes; an expired code is replaced automatically this many times before we ask.
     private static let maxAutoRenewals = 6
@@ -325,6 +343,7 @@ struct TVCodeLoginView: View {
                 attempt += 1
             }
         }
+        .onChange(of: session.qrPayload, initial: true) { _, _ in updateQR() }
         .onChange(of: session.needsNewCode) { _, needsNewCode in
             if needsNewCode { focus = .newCode }
         }
@@ -334,20 +353,35 @@ struct TVCodeLoginView: View {
 
     private var leftColumn: some View {
         VStack(alignment: .leading, spacing: 0) {
-            TVOnboardingHeading(title: "Logg inn på\nSkjold Media", lead: "Skann med mobilen for å logge inn.")
+            TVOnboardingHeading(title: "Logg inn på TV", lead: "Velg hvor du vil åpne QR-koden.")
 
-            VStack(alignment: .leading, spacing: 26) {
-                step(1, "Åpne kameraet på mobilen")
-                step(2, "Skann koden")
-                step(3, "Godkjenn på mobilen")
+            HStack(spacing: 28) {
+                Button { useWeb = false } label: {
+                    Label("Skjold-appen", systemImage: useWeb ? "iphone" : "checkmark.circle.fill")
+                }
+                .focused($focus, equals: .app)
+                .accessibilityAddTraits(useWeb ? [] : .isSelected)
+                Button { useWeb = true } label: {
+                    Label("Nettleser", systemImage: useWeb ? "checkmark.circle.fill" : "globe")
+                }
+                .focused($focus, equals: .web)
+                .accessibilityAddTraits(useWeb ? .isSelected : [])
             }
-            .padding(.top, 50)
+            .buttonStyle(TVOnboardingButtonStyle())
+            .padding(.top, 36)
 
-            Text("Uten kamera? Gå til \(linkAddress) på mobilen eller PC-en og skriv inn koden.")
-                .font(.system(size: TVOnboarding.smallSize, weight: .regular))
-                .foregroundStyle(OnboardingPalette.tertiary)
+            VStack(alignment: .leading, spacing: 20) {
+                step(1, "Skann QR-koden med mobilkameraet")
+                step(2, useWeb ? "Åpne lenken i nettleseren" : "Åpne i Skjold Media på mobilen")
+                step(3, "Sjekk TV-koden og velg Godkjenn")
+            }
+            .padding(.top, 42)
+
+            Text(useWeb ? "Du kan også skrive inn koden på \(linkAddress)." : "Bruk samme server på mobilen og TV-en. Velg Nettleser hvis appen ikke åpnes.")
+                .font(.system(size: TVOnboarding.smallSize))
+                .foregroundStyle(OnboardingPalette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 40)
+                .padding(.top, 30)
 
             HStack(spacing: 28) {
                 if session.needsNewCode {
@@ -361,7 +395,7 @@ struct TVCodeLoginView: View {
                     .focused($focus, equals: .newCode)
                 }
                 Button(action: onUsePassword) {
-                    Label("Logg inn med passord", systemImage: "key.fill")
+                    Label("Passord", systemImage: "key.fill")
                 }
                 .buttonStyle(TVOnboardingButtonStyle())
                 .focused($focus, equals: .password)
@@ -400,7 +434,7 @@ struct TVCodeLoginView: View {
     private var qrCard: some View {
         VStack(spacing: 24) {
             ZStack {
-                if let image = session.qrImage {
+                if let image = useWeb ? webQR : appQR {
                     Image(decorative: image, scale: 1)
                         .interpolation(.none)
                         .resizable()
@@ -417,7 +451,7 @@ struct TVCodeLoginView: View {
             }
             .frame(width: 400, height: 400)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("QR-kode for innlogging")
+            .accessibilityLabel(useWeb ? "QR-kode for nettleser" : "QR-kode for Skjold Media-appen")
 
             Text(session.displayCode.isEmpty ? "–––-–––" : session.displayCode)
                 .font(.system(size: 76, weight: .bold, design: .monospaced))
