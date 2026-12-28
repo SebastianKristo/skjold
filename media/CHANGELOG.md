@@ -5,6 +5,7 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 28.12.2026
+- Apple TV har fått en sidemeny som åpnes med fokus, nye plakat- og episoderader, filmvalg og avspillingskø.
 - Apple TV kan søke etter undertekster fra detaljsiden og spilleren, også uten tekstspor. Bla gjennom har fått filteret «Mangler norsk tekst».
 - Apple TV har fått toppmeny fra tvOS 18, brede kort i Fortsett å se og nye film- og seriesider med avspilling og sesonger over episodene.
 

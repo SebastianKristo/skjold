@@ -1,3 +1,25 @@
+# Skjold TV, runde 5
+
+28.12.2026 · SebastianKristo/skjold · #1069 · chatgpt/media-tv-redesign · kode f80dc5ce.
+
+Sebastian ønsket navigasjon og bevegelser fra videoen. Egen SwiftUI-kode. I Shared/Screens styrer TVNavigation den smale og utvidede sidemenyen, TVHome bytter innhold og ruller til raden med fokus, TVScreens rammer inn valgt plakat og TVDetail legger sesonger over episodene og samler valg for film og spor. Shared/Player/TVPlayerChrome og PlayerViewController legger kø i systemspilleren. Se også CHANGELOG og visningssiden. Ingen kildekode eller bilder fra referanseappen i leveransen.
+
+## Prøvd
+
+xcodegen generate og xcodebuild SkjoldTV med CODE_SIGNING_ALLOWED=NO besto. Demo med direkte oppstart på hver side via simctl. Debug f80dc5ce, Apple TV 4K tvOS 27.3 i simulator, 28.12.2026. Bildene er nedskalert til 1920 piksler.
+
+[hjem](bilder/appletv-video-hjem-2026-12-28.png) · [meny](bilder/appletv-video-meny-2026-12-28.png) · [film](bilder/appletv-video-film-2026-12-28.png) · [serie](bilder/appletv-video-serie-2026-12-28.png) · [sok](bilder/appletv-video-sok-2026-12-28.png)
+
+## Gjenstår å prøve
+
+Test venstre/høyre, Tilbake, redusert bevegelse og langt trykk på fysisk fjernkontroll og tvOS 17. Test købytte, undertekstsøk og avspilling med ekte server. Bilder av enkeltsider bekrefter ikke alle overgangene. Demomerket kan overlappe hjelpeteksten ved tastaturet. Innlogging, søketastatur, ekstra handlinger og transportkontroller beholder Skjolds eller Apples løsninger. Ingen ekstern anmeldelsestjeneste. Ingen portering til øvrige klienter. Samordne delt Apple-kode med #1090.
+
+## Server og tilbakeføring
+
+Ingen endring i server, database, innlogging eller OS. OS-sjekken gjelder #1093. Reverser f80dc5ce og tilhørende dokumentasjon for å få runde 4 tilbake. Ikke publiser visningssiden eller gi ut bygget.
+
+---
+
 # Skjold TV, runde 4
 
 28.12.2026 · SebastianKristo/skjold · utkast #1069 · chatgpt/media-tv-redesign · kode b96b3480. Dokumentasjonscommit følger koden.
