@@ -26,8 +26,13 @@ struct SettingsView: View {
             if model.isDemo {
                 demoSection
             }
+            #if os(tvOS)
+            TVExperienceSettings()
+            #endif
+            RemoteControls()
             playbackSection
             subtitleSection
+            CaptionAppearance()
             if !model.isDemo {
                 #if !os(tvOS)
                 downloadsSection

@@ -126,6 +126,9 @@ struct TVCustomMenuRootView: View {
                        onSelect: select, onProfile: { model.showProfilePicker = true })
         }
         .focusScope(rootFocus)
+        .onChange(of: TVRequest.shared.query, initial: true) { _, term in
+            if term != nil { paths[.search] = NavigationPath(); select(.search) }
+        }
         .ignoresSafeArea(edges: .horizontal)
         .background(Brand.background.ignoresSafeArea())
         .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: expanded)

@@ -1,4 +1,4 @@
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(macOS) || os(tvOS)
 import SwiftUI
 
 /// One trickplay thumbnail cropped out of its sheet (iPhone / iPad and Mac timelines).

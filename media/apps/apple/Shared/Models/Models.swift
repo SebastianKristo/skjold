@@ -457,6 +457,7 @@ struct SubtitleTrack: Codable, Hashable, Sendable, Identifiable {
     var format: String
     var source: SubtitleSource
     var forced: Bool
+    var hearingImpaired: Bool = false
     var `default`: Bool
     var textBased: Bool
     var offsetMs: Double
@@ -471,6 +472,7 @@ struct SubtitleTrack: Codable, Hashable, Sendable, Identifiable {
         format = c.value(.format, "vtt")
         source = c.value(.source, .external)
         forced = c.value(.forced, false)
+        hearingImpaired = c.value(.hearingImpaired, false)
         `default` = c.value(.default, false)
         textBased = c.value(.textBased, true)
         offsetMs = c.value(.offsetMs, 0)

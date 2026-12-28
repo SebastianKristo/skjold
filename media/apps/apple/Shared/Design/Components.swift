@@ -736,9 +736,18 @@ private struct ItemContextMenuModifier: ViewModifier {
     @Environment(\.navigate) private var navigate
     @Environment(\.itemRowKey) private var rowKey
     let item: ItemSummary
+    #if os(tvOS)
+    @State private var searchText = false
+    #endif
 
     func body(content: Content) -> some View {
         content.contextMenu {
+            #if os(tvOS)
+            if item.type == .movie || item.type == .episode {
+                Button { searchText = true } label: { Label("Søk etter undertekster", systemImage: "captions.bubble") }
+                Button { navigate(.item(item.id)) } label: { Label("Avspillingsvalg", systemImage: "slider.horizontal.3") }
+            }
+            #endif
             if item.type == .movie || item.type == .episode {
                 Button {
                     model.play(item.id)
@@ -802,6 +811,15 @@ private struct ItemContextMenuModifier: ViewModifier {
                 }
             }
         }
+        #if os(tvOS)
+        .sheet(isPresented: $searchText) {
+            TVSubtitleFinder(itemID: item.id, preferred: model.preferences.subtitleLanguage) { track in
+                searchText = false
+                model.api.forgetRecentItem(item.id)
+                model.play(item.id, subtitleChoice: track.id)
+            }.environment(model)
+        }
+        #endif
     }
 }
 

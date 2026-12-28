@@ -119,6 +119,9 @@ enum TVPlayerMenuBuilder {
         var items: [UIMenuElement] = [
             action("Av", on: controller.selectedSubtitle == nil) { [weak controller] in controller?.selectSubtitle(nil) },
         ]
+        if let label = controller.seriesButton {
+            items.append(action(label, on: false) { [weak controller] in controller?.rememberSubtitle() })
+        }
         for track in controller.subtitleTracks {
             items.append(action(subtitleTitle(track), subtitle: subtitleDetail(track),
                                 on: controller.selectedSubtitle?.id == track.id) { [weak controller] in
@@ -302,7 +305,10 @@ struct TVPlayerInfoCard: View {
             }
             HStack {
                 Spacer()
-                if let next = controller.nextEpisode {
+                if let time = controller.seekPreview, let sheet = controller.info?.trickplay {
+                    TrickplayThumbnail(trickplay: sheet, time: time, width: 580)
+                        .environment(controller.model)
+                } else if let next = controller.nextEpisode {
                     card(next)
                         .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
                 }
@@ -321,7 +327,8 @@ struct TVPlayerInfoCard: View {
     private func card(_ next: ItemSummary) -> some View {
         HStack(alignment: .top, spacing: 22) {
             RemoteImage(url: controller.model.api.imageURL(next.landscapeImagePath, width: ImageWidth.thumb), placeholderSymbol: "play.rectangle")
-                .frame(width: 240, height: 135)
+                .frame(width: 300, height: 169)
+                .overlay { TVPreview(model: controller.model, item: next, background: false) }
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             VStack(alignment: .leading, spacing: 6) {
                 Label("NESTE EPISODE", systemImage: "forward.end.fill")

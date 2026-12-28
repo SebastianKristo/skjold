@@ -1100,7 +1100,7 @@ struct TVCardTag: View {
 }
 
 /// Samme søk som i spilleren, også for en film uten eksisterende tekstspor.
-private struct TVSubtitleFinder: View {
+struct TVSubtitleFinder: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let itemID: String

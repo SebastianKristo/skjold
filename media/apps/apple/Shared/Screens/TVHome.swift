@@ -135,6 +135,10 @@ struct TVRecommendedView: View {
     @State private var rows: [TVRowModel] = []
     @State private var loaded = false
     @State private var errorMessage: String?
+    @AppStorage("tvPosterRest") private var rest = false
+    @Environment(\.scenePhase) private var scene
+    @State private var idle = false
+    @State private var posters: [ItemSummary] = []
     @State private var hero: ItemSummary?
     /// Details for the hero (logo, cast, media badges), keyed by item id (episodes use their show).
     @State private var details: [String: ItemDetail] = [:]
@@ -151,12 +155,24 @@ struct TVRecommendedView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             TVBackdrop(url: model.api.imageURL(displayedPath, width: ImageWidth.backdrop), dim: 0.06)
+            if let hero, focusedKey != nil {
+                TVPreview(model: model, item: hero, background: true)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).ignoresSafeArea()
+            }
             VStack(alignment: .leading, spacing: 0) {
                 TVModeBar(kind: kind, mode: $mode)
                 content
             }
         }
         .focusScope(focusNamespace)
+        .fullScreenCover(isPresented: $idle) { TVPosterRest(movies: posters).environment(model) }
+        .task(id: "\(focusedKey ?? "")-\(scene)-\(rest)-\(idle)") {
+            guard rest, !idle, scene == .active, focusedKey != nil else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(120)) } catch { return }
+                if PlayerController.active == nil && !model.showProfilePicker && !posters.isEmpty { idle = true; return }
+            }
+        }
         .task(id: backdropPath) {
             let path = backdropPath
             // Bare bildet venter på at sveipet skal stoppe. Teksten følger kortet direkte.
@@ -250,6 +266,7 @@ struct TVRecommendedView: View {
     private func load() async {
         do {
             let home = try await model.api.home()
+            posters = TVFormat.dedupe(home.recentMovies + home.recentShows + home.continueWatching).filter { $0.posterUrl != nil }.shuffled()
             for featured in home.featured { details[featured.id] = featured }
             let updated: [TVRowModel]
             if let kind {

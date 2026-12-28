@@ -146,15 +146,35 @@ final class SkjoldPlayerViewController: AVPlayerViewController, AVPlayerViewCont
         }
         info.didMove(toParent: self)
         infoHost = info
-        if controller.currentItemSummary?.type == .episode || !controller.queue.isEmpty {
+        #endif
+    }
+
+    #if os(tvOS)
+    private var panelKey = ""
+    private func updatePanels() {
+        let episodes = controller.currentItemSummary?.type == .episode || !controller.queue.isEmpty
+        let seek = controller.info?.trickplay != nil && !requiresLinearPlayback
+        let key = controller.itemId + String(episodes) + String(seek)
+        guard key != panelKey else { return }
+        panelKey = key
+        var panels: [UIViewController] = []
+        if seek {
+            let timeline = UIHostingController(rootView: TVPreviewTimeline(controller: controller))
+            timeline.title = "Spol med bilder"
+            timeline.view.backgroundColor = .clear
+            timeline.preferredContentSize = CGSize(width: 1650, height: 430)
+            panels.append(timeline)
+        }
+        if episodes {
             let queue = UIHostingController(rootView: TVEpisodeQueue(controller: controller))
             queue.title = "Avspillingskø"
             queue.view.backgroundColor = .clear
             queue.preferredContentSize = CGSize(width: 1600, height: 350)
-            customInfoViewControllers = [queue]
+            panels.append(queue)
         }
-        #endif
+        customInfoViewControllers = panels
     }
+    #endif
 
     // MARK: Contextual actions & menus
 
@@ -186,6 +206,7 @@ final class SkjoldPlayerViewController: AVPlayerViewController, AVPlayerViewCont
         contextualActions = actions
         // «Se sammen»: in a «Verten velger» room members can't scrub or skip (the host is the clock).
         requiresLinearPlayback = controller.partySync?.locked == true
+        updatePanels()
         #else
         _ = actions // iOS uses CustomPlayerView instead of this controller
         #endif
@@ -224,6 +245,7 @@ final class SkjoldPlayerViewController: AVPlayerViewController, AVPlayerViewCont
     func playerViewController(_ playerViewController: AVPlayerViewController,
                               timeToSeekAfterUserNavigatedFrom oldTime: CMTime, to targetTime: CMTime) -> CMTime {
         controller.noteUserActivity()
+        controller.showSeekPreview(targetTime.seconds)
         guard let sync = controller.partySync, targetTime.seconds.isFinite else { return targetTime }
         return sync.allowsSeek(to: targetTime.seconds) ? targetTime : oldTime
     }

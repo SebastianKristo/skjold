@@ -19,6 +19,17 @@ import UIKit
 final class PlayerController {
     // MARK: Observable state
 
+    #if os(tvOS)
+    var seekPreview: Double?
+    func showSeekPreview(_ target: Double) {
+        guard target.isFinite, info?.trickplay != nil else { return }
+        seekPreview = target
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            if self?.seekPreview == target { self?.seekPreview = nil }
+        }
+    }
+    #endif
     private(set) var title = ""
     private(set) var subtitleLine: String?
     private(set) var isLoading = true
@@ -1317,6 +1328,24 @@ final class PlayerController {
         guard !isOffline, id != quality else { return }
         quality = id
         reloadPlayback()
+    }
+
+    var seriesButton: String? {
+        guard currentItemSummary?.showId != nil, !isOffline, !model.isDemo else { return nil }
+        return selectedSubtitle == nil ? "Fjern tekstvalg for serien" : "Bruk tekstsporet for serien"
+    }
+    func rememberSubtitle() {
+        guard let series = currentItemSummary?.showId else { return }
+        if selectedSubtitle != nil && selectedSubtitle?.language == nil { flash("Mangler språk"); return }
+        struct Choice: Encodable { let series, language: String; let forced, hearingImpaired: Bool }
+        let body = Choice(series: series, language: selectedSubtitle?.language ?? "", forced: selectedSubtitle?.forced ?? false,
+                          hearingImpaired: selectedSubtitle?.hearingImpaired ?? false)
+        Task {
+            do {
+                try await model.api.perform("PUT", "/api/me/series-subtitles", body: body)
+                flash(body.language.isEmpty ? "Serievalg fjernet" : "Lagret for serien")
+            } catch { flash("Kunne ikke lagre valget") }
+        }
     }
 
     func selectSubtitle(_ track: SubtitleTrack?) {

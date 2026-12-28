@@ -52,6 +52,9 @@ struct TVSearchView: View {
         }
         .scrollClipDisabled()
         .focusScope(focusNamespace)
+        .onChange(of: TVRequest.shared.query, initial: true) { _, term in
+            if let term { query = term; TVRequest.shared.query = nil }
+        }
         // Systemets søkefelt med tastatur og diktering (mikrofon). Teksten herfra går rett inn i det samme søket.
         .searchable(text: $query, prompt: Text("Søk etter filmer, serier og personer"))
         .onSubmit(of: .search) {
