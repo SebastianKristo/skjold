@@ -1,4 +1,4 @@
-// Kildene (9443) og en etterlignet Skjold OS (8443) for enhet.mjs. Alt er oppdiktet.
+// Kildene (9443) og en etterlignet Skjold OS (8443) med Hugin (18300) for enhet.mjs. Alt er oppdiktet.
 // Egen prosess: enhet.mjs venter på adb og ville ellers holdt svarene igjen. Styres på 127.0.0.1:9444.
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -34,7 +34,21 @@ createServer(tls, async (q, s) => {
   svar(s, 404, {});
 }).listen(8443, '0.0.0.0');
 
+// Hugin på serveren: én konto med versjon. Prøven bruker den også som «PC-en».
+let konto = { version: 0, data: null };
+const lagre = d => d.version === konto.version && !!(konto = { version: konto.version + 1, data: d.data });
+createServer(tls, async (q, s) => {
+  const d = await les(q), u = new URL(q.url, 'https://x');
+  if (!nokkel || q.headers.authorization !== 'Bearer ' + nokkel) return svar(s, 401, {});
+  if (u.pathname === '/studio/me') return svar(s, 200, { id: 'os-1', app: 'hugin' });
+  if (u.pathname !== '/sync' || u.searchParams.get('konto') !== 'os-1') return svar(s, 403, {});
+  if (q.method === 'PUT') return lagre(d) ? svar(s, 200, { version: konto.version }) : svar(s, 409, {});
+  if (u.searchParams.get('v') === '' + konto.version) { s.writeHead(204); return s.end(); }
+  svar(s, 200, konto);
+}).listen(18300, '0.0.0.0');
+
 http(async (q, s) => {
+  if (q.url === '/konto') return svar(s, 200, q.method === 'POST' ? lagre(await les(q)) : konto);
   if (q.url === '/spurt') return svar(s, 200, spurt);
   if (q.url === '/nullstill') { spurt = []; return svar(s, 200, {}); }
   if (q.url === '/ref') return svar(s, 200, par?.ref || '');

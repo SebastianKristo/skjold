@@ -46,7 +46,7 @@ await til(() => styr('/spurt'));
 const opml = '<?xml version="1.0"?><opml version="2.0"><body><outline text="Prøve"><outline text="Avisa" type="rss" xmlUrl="https://' + VERT + ':9443/rss"/></outline></body></opml>';
 
 // ── Skjold OS: godkjenningen brukeren gjør i nettleseren ──
-const skjold = { ref: () => styr('/ref'), godkjenn: (ref, kode) => styr('/godkjenn', { ref, kode }), okter: () => styr('/okter') };
+const skjold = { ref: () => styr('/ref'), godkjenn: (ref, kode) => styr('/godkjenn', { ref, kode }), okter: () => styr('/okter'), pc: data => styr('/konto', data) };
 
 adb('root'); await vent(4000); adb('wait-for-device');
 for (const c of [m + '/ca.pem']) {
@@ -112,6 +112,17 @@ const verdi = (s, n) => s.match(new RegExp(`name="${n}"[\\s\\S]*?(</set>|</strin
 ok('kilder, bokmerker og innlogging er bevart', ['sources', 'saved'].every(n => verdi(for_[0], n) && verdi(for_[0], n) === verdi(lager(), n)) && verdi(okt(), 'session') === verdi(for_[1], 'session'));
 let nedgradert = ''; try { nedgradert = adb('install', '-r', ett); } catch (e) { nedgradert = String(e.stderr || e.stdout); } ok('eldre bygg kan ikke legges over', !/Success/.test(nedgradert), nedgradert);
 
+// ── Samme konto på PC-en ──
+const paKonto = f => til(async () => { const k = await skjold.pc(); return k.data && f(k.data) && k; }, 60);
+let k = await paKonto(d => d.saved.length === 1 && d.items.some(x => d.saved.includes(x.id) && /sak\/\d/.test(x.link)) && d.feeds.some(f => /9443\/rss/.test(f.url)));
+ok('saken og kilden fra før oppgraderingen finnes på kontoen', k, await skjold.pc()); const forst = k?.data.saved[0];
+const PC = { id: 'r987654321', source: 'Avisa', title: 'Lagret på PC-en', body: 'Oppdiktet.', cat: 'RSS', feed: k?.data.feeds[0].feed, link: `https://${VERT}:9443/sak/9`, age: '24. des.' };
+ok('PC-en lagrer en sak', k && await skjold.pc({ version: k.version, data: { ...k.data, saved: [PC.id, ...k.data.saved], items: [PC, ...k.data.items], shelves: ['Helg'], filed: { [PC.id]: 'Helg' } } }));
+await trykk('Lagret'); ok('saken fra PC-en dukker opp under Lagret på telefonen', await ser(/Lagret på PC-en/, 100), tekster().slice(0, 40)); ok('samlingen følger med', await ser(/^Helg/, 20), tekster().slice(0, 40)); bilde('8b-lagret');
+k = await skjold.pc(); await skjold.pc({ version: k.version, data: { ...k.data, saved: [forst], items: k.data.items.filter(x => x.id === forst), filed: {} } });
+ok('sak fjernet på PC-en forsvinner fra Lagret', await til(() => !/sak\/9/.test(lager()), 100) && /sak\/\d/.test(lager()), lager().slice(0, 900));
+stopp(); apne(); await ser(/Avisa sak 1/, 90);
+
 // ── Skjermer: telefon, lukket og åpen Fold, nettbrett ──
 for (const [n, st, d] of [['fold-lukket', '720x1680', 280], ['fold-apen', '1312x1456', 280], ['nettbrett', '1280x800', 160]]) {
   sh(`wm size ${st}; wm density ${d}`); await vent(4000 * T); apne(); const s = await ser(/Avisa sak 1/, 60);
@@ -127,5 +138,6 @@ apne(); ok('innstillingene viser Skjold-profilen', await trykk('Profil og innsti
 ok('logg ut', await trykk('Logg ut') && await til(() => !/name="session"/.test(okt())), tekster().slice(0, 30)); bilde('11-utlogget');
 const igjen = await skjold.okter(); ok('tilgangen er trukket tilbake i Skjold OS', igjen === inne - 1, [inne, igjen]);
 ok('kildene ligger igjen etter utlogging', /9443\/rss/.test(lager()));
+await trykk('Logg inn med Skjold'); ok('«Logg inn med Skjold» spør alltid om domenet', await ser('Finn ditt Skjold') && await ser('Fortsett'), tekster()); bilde('12-domene');
 ok('ingen krasj', !/FATAL EXCEPTION[\s\S]{0,300}no\.skjold\.hugin/.test(adb('logcat', '-b', 'crash', '-d')), adb('logcat', '-b', 'crash', '-d').slice(0, 900));
 console.log('feil', feil); process.exit(feil ? 1 : 0);

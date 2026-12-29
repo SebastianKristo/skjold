@@ -218,7 +218,7 @@
       "id": "hugin",
       "navn": "Skjold Hugin",
       "pakke": "no.skjold.hugin",
-      "beskrivelse": "RSS-leser for kildene du velger selv. Les offline, importer OPML, lagre i samlinger og få nyhetene på startskjermen. Kildene og sakene ligger på enheten. Du kan logge inn med Skjold, men trenger ikke konto. Krever Android 9 eller nyere.",
+      "beskrivelse": "RSS-leser for kildene du velger selv. Les offline, importer OPML, lagre i samlinger og få nyhetene på startskjermen. Logg inn med Skjold for å ha de samme kildene og lagrede sakene på telefonen og PC-en, eller bruk appen uten konto. Krever Android 9 eller nyere.",
       "utgivelse": "hugin-android-latest",
       "fil": "SkjoldHugin.apk",
       "ikon": "hugin.png",

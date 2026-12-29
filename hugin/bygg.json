@@ -1,8 +1,8 @@
 {
-  "versjonskode": 3676287,
-  "notat": "Hugin 1.2, første utgave i Skjold Torget. Følg RSS-kilder, importer OPML, les uten nett, lagre i samlinger og få siste nytt på startskjermen.",
+  "versjonskode": 3678601,
+  "notat": "Hugin 1.3. Kilder, mapper, lagrede saker, samlinger og leste saker følger Skjold-kontoen mellom telefonen og PC-en. Innloggingen spør alltid om domenet.",
   "sha256": {
-    "bygg": "d0e6ceca293d6779eab49bf1827c9870e315a9431da625f290afb2aedd15711a",
-    "forrige": "6708dcfae45ac5f4cf4ea8ce6b379822448e9e9f2ade93576c1726d7320c0b8a"
+    "bygg": "0e04c827ec80cccbb347b62f4fd25535a6282acf56d09f0281d7866544775bff",
+    "forrige": "57242d7f67d1ffb51af697f950bd1ac4f6990290261d9da534e0f06976fa08d8"
   }
 }

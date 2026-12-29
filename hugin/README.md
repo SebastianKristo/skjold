@@ -26,12 +26,20 @@ Appen sendes ikke til Google Play. Test- og feilsøkingsbygg skal aldri til Torg
 
 ## Personvern
 
-- Kilder, saker, bokmerker og samlinger ligger på enheten. De følger ikke Skjold-kontoen i denne utgaven.
+- Uten konto ligger kilder, saker, bokmerker og samlinger bare på enheten.
+- Når du er logget inn, følger kilder, mapper, lagrede saker, samlinger, skjulte saker og leste saker kontoen på din egen
+  Skjold OS.
 - Tilgangen til Skjold ligger kryptert på enheten og tas ikke med i sikkerhetskopier. Den sendes aldri til kildene.
 - «Logg ut» trekker tilgangen tilbake. Kildene dine blir liggende på enheten.
 - Appen har ingen reklame. Sammendrag bruker Googles ML Kit på telefonen.
 
 ## Endringslogg
+
+### 1.3
+
+- Kilder, mapper, lagrede saker, samlinger og leste saker følger Skjold-kontoen mellom telefonen og PC-en. Krever Hugin på
+  Skjold OS.
+- «Logg inn med Skjold» spør alltid om domenet.
 
 ### 1.2
 
