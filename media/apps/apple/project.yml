@@ -163,7 +163,7 @@ targets:
 
   SkjoldTV:
     type: application
-    postBuildScripts:
+    postBuildScripts: &tvBuildScripts
       # Automatic build number for every archive (and CI upload): UTC date.time, e.g. 261130.001512 – always higher
       # than the previous one, so you never have to bump CURRENT_PROJECT_VERSION by hand. Runs before code signing.
       - name: Automatisk byggnummer
@@ -182,6 +182,9 @@ targets:
       - path: Resources/TVAssets.xcassets
       - path: Resources/Fonts
         type: folder
+    dependencies:
+      - target: SkjoldTopShelf
+        embed: true
     settings:
       base:
         # Samme bundle-ID som iOS = universelt kjøp: én app-post i App Store Connect og TestFlight for iPhone, iPad og Apple TV.
@@ -189,6 +192,10 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
         PRODUCT_NAME: Skjold
         TARGETED_DEVICE_FAMILY: "3"
+    entitlements:
+      path: Generated/SkjoldTV.entitlements
+      properties:
+        com.apple.security.application-groups: [group.no.kristo.skjold.media.widgets]
     info:
       path: Generated/tvOS-Info.plist
       properties:
@@ -196,6 +203,8 @@ targets:
         CFBundleDisplayName: Media
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleURLTypes:
+          - CFBundleURLSchemes: [skjoldtv]
         CFBundleLocalizations: [nb]
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
@@ -307,3 +316,29 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+
+  SkjoldTopShelf:
+    type: app-extension
+    postBuildScripts: *tvBuildScripts
+    platform: tvOS
+    sources:
+      - TopShelf
+      - Shared/Models/ShelfSnapshot.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(SKJOLD_BUNDLE_PREFIX).app.topshelf
+        TARGETED_DEVICE_FAMILY: "3"
+        SKIP_INSTALL: YES
+    entitlements:
+      path: Generated/SkjoldTopShelf.entitlements
+      properties:
+        com.apple.security.application-groups: [group.no.kristo.skjold.media.widgets]
+    info:
+      path: Generated/SkjoldTopShelf.plist
+      properties:
+        CFBundleDisplayName: Skjold Media
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.tv-top-shelf
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ContentProvider

@@ -142,6 +142,9 @@ struct PlayerSheetCard: View {
             }
 
         case .subtitles:
+            if let label = controller.seriesButton {
+                navRow(label, value: nil, chevron: false) { controller.rememberSubtitle() }
+            }
             radioRow("Av", selected: controller.selectedSubtitle == nil) { controller.selectSubtitle(nil) }
             ForEach(controller.subtitleTracks) { track in
                 radioRow(track.displayName, selected: controller.selectedSubtitle?.id == track.id) { controller.selectSubtitle(track) }

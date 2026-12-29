@@ -3,14 +3,7 @@ import SwiftUI
 
 // Apple TV-navigasjon.
 //
-// tvOS 18 og nyere: systemets sidemeny (`TabView` med `.sidebarAdaptable`, se `TVSidebarRootView`). På tvOS 26 er den
-// Liquid Glass av seg selv, og systemet styrer fokus inn og ut av menyen, Tilbake-knappen og utfelling/sammenfelling.
-// Den egenlagde menyen under kjempet mot fokusmotoren (vanskelig å komme ut av menyen), så den er nå bare reserve.
-//
-// tvOS 17: en egenlaget, sammenleggbar glassmeny til venstre (`TVCustomMenuRootView`). Sammenlagt viser den bare ikoner
-// i en smal glasskapsel; når fokus flyttes inn i den, folder den seg ut med profil øverst, Søk, Hjem, «Bibliotek»
-// (Filmer, Serier, Favoritter), «Mer» (For deg, Kalender) og Innstillinger. Valgt side har gull ikon; fokus gir hvit kapsel.
-//
+// Alle tvOS-versjoner har samme sammenleggbare sidemeny og egen sti per side.
 // Fokus inn og ut av den egenlagde menyen:
 // - Venstre fra siden eller Tilbake på første side åpner menyen på valgt side.
 // - Høyre fra en hvilken som helst rad, eller klikk på en rad, lukker menyen og sender fokus inn på siden.
@@ -72,177 +65,28 @@ enum TVMenuItem: Hashable {
 }
 
 enum TVMenuMetrics {
-    static let collapsedWidth: CGFloat = 92
-    static let expandedWidth: CGFloat = 440
-    static let rowHeight: CGFloat = 64
-    static let leading: CGFloat = 40
+    static let collapsedWidth: CGFloat = 72
+    static let expandedWidth: CGFloat = 410
+    static let rowHeight: CGFloat = 58
+    static let leading: CGFloat = 24
 }
 
 // MARK: - Container
 
-/// Roten i den innloggede Apple TV-appen: systemets sidemeny på tvOS 18 og nyere, den egenlagde glassmenyen på tvOS 17.
+/// Én meny og en egen navigasjonssti per side på alle tvOS-versjoner.
 struct TVRootView: View {
-    var body: some View {
-        if #available(tvOS 18, *) {
-            TVSidebarRootView()
-        } else {
-            TVCustomMenuRootView()
-        }
-    }
+    var body: some View { TVCustomMenuRootView() }
 }
 
-/// Et valg i systemets sidemeny: profilen øverst, deretter sidene.
-enum TVSidebarItem: Hashable {
-    case profile
-    case page(TVDestination)
-}
-
-/// tvOS 18+: systemets sidemeny med de samme sidene som før, hver i sin egen NavigationStack.
-/// Systemet håndterer fokus: venstre (eller Tilbake på første side) åpner menyen, høyre eller klikk går inn på siden,
-/// og Tilbake i menyen går ut til hjemskjermen. Vi gjør ingen egen fokusstyring her.
-@available(tvOS 18, *)
-struct TVSidebarRootView: View {
-    @Environment(AppModel.self) private var model
-    @State private var selection: TVSidebarItem = .page(.home)
-    @State private var paths: [TVDestination: NavigationPath] = [:]
-
-    var body: some View {
-        TabView(selection: $selection) {
-            // Profilen som første rad (`tabViewSidebarHeader` finnes ikke på tvOS før 27). Sidemenyen velger raden
-            // fokus står på, så raden viser en egen side med «Bytt profil» i stedet for å åpne velgeren med en gang.
-            Tab(value: TVSidebarItem.profile) {
-                TVProfilePage()
-            } label: {
-                Label(profileName, systemImage: "person.crop.circle")
-            }
-            Tab(TVDestination.search.title, systemImage: TVDestination.search.symbol, value: TVSidebarItem.page(.search)) {
-                page(.search)
-            }
-            Tab(TVDestination.home.title, systemImage: TVDestination.home.symbol, value: TVSidebarItem.page(.home)) {
-                page(.home)
-            }
-            // Direkte-TV og Opptak som på web (bare når serveren har kanaler; Opptak ikke for barneprofiler)
-            if model.liveTVEnabled {
-                Tab(TVDestination.livetv.title, systemImage: TVDestination.livetv.symbol, value: TVSidebarItem.page(.livetv)) {
-                    page(.livetv)
-                }
-            }
-            if model.canRecordLiveTV {
-                Tab(TVDestination.recordings.title, systemImage: TVDestination.recordings.symbol, value: TVSidebarItem.page(.recordings)) {
-                    page(.recordings)
-                }
-            }
-            TabSection("Bibliotek") {
-                Tab(TVDestination.movies.title, systemImage: TVDestination.movies.symbol, value: TVSidebarItem.page(.movies)) {
-                    page(.movies)
-                }
-                Tab(TVDestination.shows.title, systemImage: TVDestination.shows.symbol, value: TVSidebarItem.page(.shows)) {
-                    page(.shows)
-                }
-                Tab(TVDestination.favorites.title, systemImage: TVDestination.favorites.symbol, value: TVSidebarItem.page(.favorites)) {
-                    page(.favorites)
-                }
-            }
-            TabSection("Mer") {
-                Tab(TVDestination.discover.title, systemImage: TVDestination.discover.symbol, value: TVSidebarItem.page(.discover)) {
-                    page(.discover)
-                }
-                Tab(TVDestination.calendar.title, systemImage: TVDestination.calendar.symbol, value: TVSidebarItem.page(.calendar)) {
-                    page(.calendar)
-                }
-                Tab(TVDestination.party.title, systemImage: TVDestination.party.symbol, value: TVSidebarItem.page(.party)) {
-                    page(.party)
-                }
-            }
-            Tab(TVDestination.settings.title, systemImage: TVDestination.settings.symbol, value: TVSidebarItem.page(.settings)) {
-                page(.settings)
-            }
-        }
-        .tabViewStyle(.sidebarAdaptable)
-        .background(Brand.background.ignoresSafeArea())
-        // Testkroken `-SkjoldOpen livetv[:opptak]` (LaunchHook.swift)
-        .onAppear {
-            if let request = LaunchHook.liveTVRequest { selection = .page(request == "opptak" ? .recordings : .livetv) }
-        }
-        // «Se sammen» fra en detaljside eller en kortmeny: gå til rommet.
-        .onChange(of: PartySession.shared.showRequest) { _, _ in selection = .page(.party) }
-        // «Gå til» i spilleren (serie, sesong, episode eller film): åpnes på siden som vises bak spilleren.
-        .onChange(of: model.openItemRequest) { _, request in
-            guard let request, model.openItemRequest == request else { return }
-            model.openItemRequest = nil
-            let destination: TVDestination
-            if case .page(let current) = selection { destination = current } else { destination = .home; selection = .page(.home) }
-            paths[destination, default: NavigationPath()].append(Route.item(request.itemId))
-        }
-    }
-
-    private var profileName: String {
-        model.activeProfile?.name ?? model.user?.displayName ?? "Profil"
-    }
-
-    private func page(_ destination: TVDestination) -> some View {
-        TVTabStack(path: pathBinding(destination)) {
-            TVDestinationRoot(destination: destination)
-        }
-        // Sidene legger selv inn plass til venstre (`tvGutter`) og går helt ut til kantene, som før.
-        .ignoresSafeArea(edges: .horizontal)
-    }
-
-    private func pathBinding(_ destination: TVDestination) -> Binding<NavigationPath> {
-        Binding(get: { paths[destination] ?? NavigationPath() }, set: { paths[destination] = $0 })
-    }
-}
-
-/// Profilsiden i systemets sidemeny: hvem som ser på nå, og «Bytt profil» (åpner «Hvem ser på?»).
-struct TVProfilePage: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 34) {
-            Spacer(minLength: 0)
-            CurrentProfileAvatar(size: 200)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Ser på nå")
-                    .font(.plexMono(22, medium: true))
-                    .tracking(1.6)
-                    .foregroundStyle(Brand.goldLight.opacity(0.85))
-                Text(model.activeProfile?.name ?? model.user?.displayName ?? "Profil")
-                    .font(.sora(64, .semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-            }
-            Button {
-                model.showProfilePicker = true
-            } label: {
-                Label("Bytt profil", systemImage: "person.2.circle")
-            }
-            // Glasskapsel som de andre brikkene (hvit i fokus).
-            .buttonStyle(TVChipStyle())
-            .accessibilityHint("Viser «Hvem ser på?»")
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .tvGutter()
-        .background {
-            ZStack {
-                Brand.background
-                RadialGradient(colors: [Brand.gold.opacity(0.14), .clear], center: .topTrailing, startRadius: 0, endRadius: 1100)
-            }
-            .ignoresSafeArea()
-        }
-        .ignoresSafeArea(edges: .horizontal)
-    }
-}
-
-/// tvOS 17 (reserve): én NavigationStack per side, med den egenlagde glassmenyen over.
 struct TVCustomMenuRootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.resetFocus) private var resetFocus
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var destination: TVDestination = .home
     @State private var paths: [TVDestination: NavigationPath] = [:]
     /// Reserve når fokus ikke vil ut: menyen slås av et øyeblikk, så fokusmotoren må velge noe på siden.
     @State private var menuLocked = false
+    @State private var starting = true
     @State private var leaveTask: Task<Void, Never>?
     @FocusState private var menuFocus: TVMenuItem?
     /// Fokusområdet for hele TV-appen. Siden er foretrukket standardfokus i det, så når fokus må velges på nytt
@@ -258,6 +102,8 @@ struct TVCustomMenuRootView: View {
                 TVDestinationRoot(destination: destination)
             }
             .id(destination)
+            .transition(.opacity)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: destination)
             .prefersDefaultFocus(true, in: rootFocus)
 
             // Darkens the page behind the open menu.
@@ -276,16 +122,42 @@ struct TVCustomMenuRootView: View {
                 exitStrip
             }
 
-            TVSideMenu(selected: destination, focus: $menuFocus, locked: menuLocked,
+            TVSideMenu(selected: destination, focus: $menuFocus, locked: menuLocked || starting,
                        onSelect: select, onProfile: { model.showProfilePicker = true })
         }
         .focusScope(rootFocus)
+        .onChange(of: TVRequest.shared.query, initial: true) { _, term in
+            if term != nil { paths[.search] = NavigationPath(); select(.search) }
+        }
         .ignoresSafeArea(edges: .horizontal)
         .background(Brand.background.ignoresSafeArea())
-        .animation(.easeInOut(duration: 0.25), value: expanded)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: expanded)
         .onExitCommand(perform: exitAction)
         .onAppear {
             if let request = LaunchHook.liveTVRequest { destination = request == "opptak" ? .recordings : .livetv }
+            #if DEBUG
+            if model.isDemo, let route = model.takeLaunchRoute() {
+                switch route {
+                case .item(let id): paths[.home, default: NavigationPath()].append(Route.item(id))
+                case .search: destination = .search
+                case .settings: destination = .settings
+                case .library(let shows, _, _): destination = shows ? .shows : .movies
+                default: break
+                }
+            }
+            #endif
+        }
+        .task {
+            do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+            starting = false
+            #if DEBUG
+            if model.isDemo && UserDefaults.standard.bool(forKey: "SkjoldMore") {
+                menuFocus = .destination(.home)
+            }
+            #endif
+        }
+        .onChange(of: model.liveTVEnabled) { _, enabled in
+            if !enabled && destination == .livetv { destination = .home }
         }
         // «Se sammen» from a detail page or a card menu: go to the room.
         .onChange(of: PartySession.shared.showRequest) { _, _ in select(.party) }
@@ -296,11 +168,20 @@ struct TVCustomMenuRootView: View {
             paths[destination, default: NavigationPath()].append(Route.item(request.itemId))
         }
         .onChange(of: menuFocus) { old, new in
+            // En ny bevegelse skal alltid vinne over en ventende menyutgang.
+            if !menuLocked || new != nil {
+                cancelLeave()
+            }
+            if old == nil, new == .destination(.home), destination != .home {
+                menuFocus = .destination(destination)
+                return
+            }
             guard new == .exit else { return }
             // Høyre fra en rad: vis den raden (om den ikke alt vises) og gå inn på siden.
             if case .destination(let next)? = old, next != destination { destination = next }
             leaveMenu()
         }
+        .onDisappear { cancelLeave() }
         .task(id: menuFocus) {
             // Like the system sidebar: resting on an entry shows that page behind the menu.
             guard case .destination(let next)? = menuFocus, next != destination else { return }
@@ -334,7 +215,7 @@ struct TVCustomMenuRootView: View {
         if expanded {
             return isPushed ? { leaveMenu() } : nil
         }
-        return isPushed ? nil : { menuFocus = .destination(destination) }
+        return isPushed ? nil : { menuFocus = .destination(.home) }
     }
 
     private func select(_ next: TVDestination) {
@@ -346,22 +227,30 @@ struct TVCustomMenuRootView: View {
         leaveMenu()
     }
 
+    private func cancelLeave() {
+        leaveTask?.cancel()
+        leaveTask = nil
+        menuLocked = false
+    }
+
     /// Lukker menyen ved å flytte fokus inn på siden.
     /// Først ber vi fokussystemet velge standardfokus på nytt i hele appen; siden er foretrukket (`rootFocus`), så fokus
     /// går til sidens første element. Står fokus fortsatt i menyen etterpå, slås menyen av et øyeblikk som reserve.
     /// Har siden ingenting å fokusere ennå (den laster), kommer fokus tilbake til menyen – den låser aldri fast.
     private func leaveMenu() {
-        leaveTask?.cancel()
+        cancelLeave()
+        let origin = menuFocus
         leaveTask = Task { @MainActor in
             // La en ny side (etter `destination` er byttet) komme på plass før fokus flyttes.
             try? await Task.sleep(for: .milliseconds(60))
-            guard !Task.isCancelled, menuFocus != nil else { return }
+            guard !Task.isCancelled, menuFocus == origin, origin != nil else { return }
             resetFocus(in: rootFocus)
 
             try? await Task.sleep(for: .milliseconds(200))
-            guard !Task.isCancelled, menuFocus != nil else { return }
+            guard !Task.isCancelled, menuFocus == origin, origin != nil else { return }
             menuLocked = true
             try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled else { return }
             menuLocked = false
             // Ikke bli stående på den usynlige stripen.
             if menuFocus == .exit { menuFocus = .destination(destination) }
@@ -389,7 +278,7 @@ struct TVDestinationRoot: View {
         page
             // «Prøv uten server»: liten «DEMO»-pille øverst til høyre på alle sidene.
             .overlay(alignment: .topTrailing) {
-                if model.isDemo {
+                if model.isDemo && ![.home, .movies, .shows].contains(destination) {
                     DemoPill(size: 22)
                         .padding(.top, 24)
                         .padding(.trailing, 64)
@@ -447,26 +336,31 @@ struct TVSideMenu: View {
     private var expanded: Bool { focus.wrappedValue != nil }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: expanded ? 4 : 0) {
             profileRow
-                .padding(.bottom, 10)
             row(.search)
             row(.home)
-            if model.liveTVEnabled { row(.livetv) }
-            if model.canRecordLiveTV { row(.recordings) }
-            section("Bibliotek")
-            row(.movies)
-            row(.shows)
-            row(.favorites)
-            section("Mer")
-            row(.discover)
-            row(.calendar)
-            row(.party)
-            section(nil)
-            row(.settings)
+            if expanded {
+                section("Bibliotek")
+                row(.shows)
+                row(.movies)
+                if model.liveTVEnabled { row(.livetv) }
+                if model.canRecordLiveTV { row(.recordings) }
+                row(.favorites)
+                section("Mer")
+                row(.discover)
+                row(.calendar)
+                row(.party)
+                row(.settings)
+            } else {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 25, weight: .bold))
+                    .frame(width: 58, height: 44)
+                    .accessibilityHidden(true)
+            }
         }
-        .padding(.horizontal, expanded ? 20 : 14)
-        .padding(.vertical, expanded ? 26 : 16)
+        .padding(.horizontal, expanded ? 20 : 7)
+        .padding(.vertical, expanded ? 26 : 8)
         .frame(width: expanded ? TVMenuMetrics.expandedWidth : TVMenuMetrics.collapsedWidth, alignment: .leading)
         .skjoldGlass(in: RoundedRectangle(cornerRadius: expanded ? 38 : TVMenuMetrics.collapsedWidth / 2, style: .continuous))
         .overlay {
@@ -482,7 +376,6 @@ struct TVSideMenu: View {
         // The whole left edge is one focus section, so moving left from anywhere on the page reaches the menu,
         // and entering it lands on the selected entry.
         .focusSection()
-        .defaultFocus(focus, .destination(selected), priority: .userInitiated)
         .disabled(locked)
     }
 
@@ -491,7 +384,7 @@ struct TVSideMenu: View {
     private var profileRow: some View {
         Button(action: onProfile) {
             HStack(spacing: 18) {
-                CurrentProfileAvatar(size: 50)
+                CurrentProfileAvatar(size: expanded ? 48 : 42)
                 if expanded {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(model.activeProfile?.name ?? model.user?.displayName ?? "Profil")
@@ -577,14 +470,15 @@ struct TVMenuRowStyle: ButtonStyle {
         let expanded: Bool
         let isProfile: Bool
         @Environment(\.isFocused) private var isFocused
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         var body: some View {
             configuration.label
                 .foregroundStyle(foreground)
-                .padding(.horizontal, isProfile && !expanded ? 0 : 14)
-                .frame(height: isProfile ? 70 : TVMenuMetrics.rowHeight)
+                .padding(.horizontal, expanded ? 14 : 0)
+                .frame(height: isProfile && expanded ? 70 : TVMenuMetrics.rowHeight)
                 .frame(maxWidth: expanded ? .infinity : nil, alignment: .leading)
-                .frame(minWidth: TVMenuMetrics.rowHeight)
+                .frame(minWidth: TVMenuMetrics.rowHeight, alignment: expanded ? .leading : .center)
                 .background {
                     Capsule()
                         .fill(isFocused ? Color.white : (isSelected && expanded ? Brand.gold.opacity(0.16) : Color.clear))
@@ -599,7 +493,7 @@ struct TVMenuRowStyle: ButtonStyle {
                 }
                 .scaleEffect(configuration.isPressed ? 0.96 : (isFocused ? 1.04 : 1))
                 .shadow(color: .black.opacity(isFocused ? 0.3 : 0), radius: 12, y: 6)
-                .animation(.spring(duration: 0.25), value: isFocused)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isFocused)
                 .contentShape(Capsule())
         }
 

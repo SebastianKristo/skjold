@@ -4,6 +4,17 @@ Merkbare endringer i Skjold Media: serveren, web, iPhone, iPad, Mac, Apple TV og
 endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje her. De store nyhetene vises også i
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
+## 28.12.2026
+- Apple TV viser en QR-kode for Skjold Media-appen først. Velg Nettleser for å logge inn på nett.
+- Fjernkontrollen på iPhone og iPad har enhetsvalg, sveipeflate, spill og pause, 15-sekunders hopp og flytting.
+- Apple TV har fått personlig Top Shelf, Siri-søk, videoklipp, plakatvisning, hurtigvalg og spolebilder. Apple-klientene kan flytte avspilling og huske tekstvalg per serie.
+- Apple TV har fått en sidemeny som åpnes med fokus, nye plakat- og episoderader, filmvalg og avspillingskø.
+- Apple TV kan søke etter undertekster fra detaljsiden og spilleren, også uten tekstspor. Bla gjennom har fått filteret «Mangler norsk tekst».
+- Apple TV har fått toppmeny fra tvOS 18, brede kort i Fortsett å se og nye film- og seriesider med avspilling og sesonger over episodene.
+
+## 26.12.2026
+- Apple TV husker kortet ved retur på Hjem og i biblioteket. Bakgrunnen venter til du har sluttet å sveipe.
+
 ## 25.12.2026
 - Android (mobil, nettbrett og Fold): roligere og raskere bevegelser. Sider bytter på 250 ms med en kort glidning, uten rykket i starten, og knapper, faner og kort følger samme rytme.
 - Android (mobil, nettbrett og Fold): Filmer og Serier viser radene med en gang når du bytter fane, uten lastesirkelen. Innholdet oppdateres i bakgrunnen.

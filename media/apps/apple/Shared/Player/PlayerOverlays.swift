@@ -3,11 +3,15 @@ import SwiftUI
 /// Custom caption renderer for side-loaded WebVTT (AVPlayer cannot side-load VTT into non-HLS assets),
 /// plus transient status / error messages. Never intercepts touches.
 struct SubtitleOverlayView: View {
+    @AppStorage("captionFace") private var face = "standard"
+    @AppStorage("captionScale") private var scale = 100
+    @AppStorage("captionTint") private var tint = "white"
+    @AppStorage("captionLevel") private var level = 0
     let controller: PlayerController
 
     var body: some View {
         GeometryReader { geo in
-            let fontSize = max(15, min(geo.size.width, geo.size.height * 1.78) * Self.scale)
+            let fontSize = max(15, min(geo.size.width, geo.size.height * 1.78) * Self.scale) * CGFloat(scale) / 100
             ZStack {
                 if let error = controller.errorMessage {
                     VStack(spacing: 10) {
@@ -28,11 +32,11 @@ struct SubtitleOverlayView: View {
                 }
 
                 VStack {
-                    Spacer()
+                    if level != 2 { Spacer() }
                     if let text = controller.currentSubtitleText {
                         Text(text)
-                            .font(.system(size: fontSize, weight: .medium))
-                            .foregroundStyle(.white)
+                            .font(.system(size: fontSize, weight: .medium, design: face == "serif" ? .serif : face == "mono" ? .monospaced : .default))
+                            .foregroundStyle(tint == "cyan" ? Color.cyan : tint == "yellow" ? Color.yellow : Color.white)
                             .multilineTextAlignment(.center)
                             .lineSpacing(2)
                             .padding(.horizontal, fontSize * 0.45)
@@ -42,8 +46,9 @@ struct SubtitleOverlayView: View {
                             .frame(maxWidth: geo.size.width * 0.86)
                             .accessibilityLabel(text)
                     }
+                    if level == 2 { Spacer() }
                 }
-                .padding(.bottom, geo.size.height * Self.bottomInset)
+                .padding(level == 2 ? .top : .bottom, geo.size.height * (level == 1 ? 0.18 : Self.bottomInset))
                 .frame(maxWidth: .infinity)
 
                 if let status = controller.statusMessage {

@@ -148,8 +148,8 @@ struct ProfilePickerPresenter: ViewModifier {
 
 private enum PickerMetrics {
     #if os(tvOS)
-    static let avatar: CGFloat = 210
-    static let title: CGFloat = 66
+    static let avatar: CGFloat = 198
+    static let title: CGFloat = 58
     static let spacing: CGFloat = 64
     static let name: CGFloat = 30
     static let key: CGFloat = 104
@@ -192,7 +192,16 @@ struct ProfilePickerView: View {
 
     var body: some View {
         ZStack {
+            #if os(tvOS)
+            ZStack {
+                Brand.background
+                RadialGradient(colors: [Brand.gold.opacity(0.24), .clear], center: .top, startRadius: 0, endRadius: 960)
+                RadialGradient(colors: [.indigo.opacity(0.28), .clear], center: .topTrailing, startRadius: 0, endRadius: 880)
+            }
+            .ignoresSafeArea()
+            #else
             OnboardingBackground()
+            #endif
             VStack(spacing: 0) {
                 topBar
                 Spacer(minLength: 20)
@@ -306,6 +315,12 @@ struct ProfilePickerView: View {
                 .foregroundStyle(.white)
                 .accessibilityAddTraits(.isHeader)
 
+            #if os(tvOS)
+            Text(signedInText)
+                .font(.system(size: 24, weight: .medium))
+                .foregroundStyle(.white.opacity(0.72))
+                .padding(.top, -42)
+            #endif
             if !model.profiles.isEmpty {
                 tiles
             } else if loaded {
@@ -333,9 +348,11 @@ struct ProfilePickerView: View {
                 if let errorMessage {
                     OnboardingErrorRow(message: errorMessage)
                 }
+                #if !os(tvOS)
                 Text(signedInText)
                     .font(.plexMono(PickerMetrics.name * 0.7))
                     .foregroundStyle(OnboardingPalette.tertiary)
+                #endif
             }
         }
         .frame(maxWidth: .infinity)

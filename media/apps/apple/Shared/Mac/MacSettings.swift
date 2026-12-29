@@ -52,11 +52,11 @@ struct MacSettingsScreen: View {
                 DemoUnavailableView(title: page.title, systemImage: page.symbol).frame(minHeight: 360)
             }
         case .innlogging: MacSignInPage()
-        case .enheter: MacDevicesPage()
+        case .enheter: VStack(alignment: .leading, spacing: 18) { RemoteControls(); MacDevicesPage() }
         case .profiler: MacProfilesPage()
         case .generelt: MacAppearancePage()
         case .avspilling: MacPlaybackPage()
-        case .undertekster: MacSubtitlesPage()
+        case .undertekster: VStack(alignment: .leading, spacing: 16) { CaptionAppearance(); MacSubtitlesPage() }
         case .nedlastinger: MacDownloadsSettingsPage()
         // Serveren (som Innstillinger › Server på web)
         case .server: MSAGeneralPage()

@@ -1246,6 +1246,9 @@ struct MacPlaybackSettingsPanel: View {
                 }
                 row("Undertekster") {
                     choice(controller.selectedSubtitle?.displayName ?? "Av") {
+                        if let label = controller.seriesButton {
+                            option(label, selected: false) { controller.rememberSubtitle() }
+                        }
                         option("Av", selected: controller.selectedSubtitle == nil) { controller.selectSubtitle(nil) }
                         for track in controller.subtitleTracks {
                             option(track.displayName, selected: controller.selectedSubtitle?.id == track.id) { controller.selectSubtitle(track) }

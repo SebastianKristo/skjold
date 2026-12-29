@@ -11,6 +11,24 @@ import UIKit
 //  • «Gå til» i transportlinjen: serien, sesongen og episoden (eller filmen), som tittelen i de andre spillerne
 //    (PlayerTitleLinks.swift). TV-en har ingen minispiller, så spilleren lukkes (posisjonen lagres) og siden åpnes.
 
+enum TVTextSearch {
+    static func languages(_ preferred: String?) -> [String] {
+        let first = preferred.flatMap { $0.isEmpty ? nil : $0 } ?? "nor"
+        return [first] + ["nor", "eng", "swe", "dan"].filter { $0 != first }
+    }
+
+    static func title(_ result: SubtitleSearchResult) -> String {
+        [result.release, result.fileName].compactMap { $0 }.first { !$0.isEmpty } ?? Lang.name(result.language)
+    }
+
+    static func info(_ result: SubtitleSearchResult) -> String {
+        var parts = [Lang.name(result.language), result.provider]
+        if result.forced { parts.append("Tvungen") }
+        if result.hearingImpaired { parts.append("For hørselshemmede") }
+        return parts.joined(separator: " · ")
+    }
+}
+
 @MainActor
 enum TVPlayerMenuBuilder {
     static func menus(for controller: PlayerController, refresh: @escaping () -> Void,
@@ -101,6 +119,9 @@ enum TVPlayerMenuBuilder {
         var items: [UIMenuElement] = [
             action("Av", on: controller.selectedSubtitle == nil) { [weak controller] in controller?.selectSubtitle(nil) },
         ]
+        if let label = controller.seriesButton {
+            items.append(action(label, on: false) { [weak controller] in controller?.rememberSubtitle() })
+        }
         for track in controller.subtitleTracks {
             items.append(action(subtitleTitle(track), subtitle: subtitleDetail(track),
                                 on: controller.selectedSubtitle?.id == track.id) { [weak controller] in
@@ -108,10 +129,54 @@ enum TVPlayerMenuBuilder {
             })
         }
         var children: [UIMenuElement] = [UIMenu(title: "", options: [.displayInline, .singleSelection], children: items)]
+        if !controller.isOffline && !controller.model.isDemo {
+            let languages = TVTextSearch.languages(controller.model.preferences.subtitleLanguage)
+            let choices = languages.map { language in
+                UIMenu(title: Lang.name(language), children: [searchResults(controller, language: language)])
+            }
+            children.append(menu("Søk etter undertekster", symbol: "magnifyingglass", value: nil, children: choices))
+        }
         if controller.selectedSubtitle?.textBased == true {
             children.append(offsetMenu(controller))
         }
         return children
+    }
+
+    /// Hent først når et språk åpnes. En ny åpning skal prøve på nytt etter leverandørfeil.
+    private static func searchResults(_ controller: PlayerController, language: String) -> UIDeferredMenuElement {
+        let itemID = controller.itemId
+        return UIDeferredMenuElement.uncached { [weak controller] complete in
+            Task { @MainActor in
+                guard let controller, controller.itemId == itemID else { complete([]); return }
+                do {
+                    let hits = try await controller.searchSubtitles(languages: [language])
+                    guard controller.itemId == itemID else { complete([]); return }
+                    var actions: [UIMenuElement] = hits.map { hit in
+                        let result = UIAction(title: TVTextSearch.title(hit)) { [weak controller] _ in
+                            Task { @MainActor in
+                                guard let controller, controller.itemId == itemID else { return }
+                                do {
+                                    try await controller.downloadSubtitle(hit)
+                                    if controller.itemId == itemID { controller.flash("Undertekst valgt · " + Lang.name(hit.language)) }
+                                } catch {
+                                    if controller.itemId == itemID { controller.flash(error.localizedDescription) }
+                                }
+                            }
+                        }
+                        result.subtitle = TVTextSearch.info(hit)
+                        if !controller.model.isAdmin { result.attributes = .disabled }
+                        return result
+                    }
+                    if hits.isEmpty || !controller.model.isAdmin {
+                        let text = hits.isEmpty ? "Ingen treff. Prøv et annet språk." : "En administrator må hente teksten."
+                        actions.insert(UIAction(title: text, attributes: .disabled) { _ in }, at: 0)
+                    }
+                    complete(actions)
+                } catch {
+                    complete([UIAction(title: error.localizedDescription, attributes: .disabled) { _ in }])
+                }
+            }
+        }
     }
 
     private static func offsetMenu(_ controller: PlayerController) -> UIMenu {
@@ -196,7 +261,38 @@ private extension String {
 
 /// Top-right card while the credits roll and a next episode exists: still, «NESTE EPISODE», title, «S1 · E2 · 41 min»
 /// and the countdown. The «Neste episode» button itself is the system contextual action at the bottom right.
+struct TVEpisodeQueue: View {
+    let controller: PlayerController
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 30) {
+                ForEach(controller.queue) { episode in
+                    VStack(alignment: .leading, spacing: 15) {
+                        Button { controller.playFromQueue(episode) } label: {
+                            ArtworkView(url: controller.model.api.imageURL(episode.landscapeImagePath, width: ImageWidth.thumb),
+                                        aspectRatio: 16.0 / 9, cornerRadius: 14, placeholderSymbol: "tv")
+                                .overlay(alignment: .bottom) {
+                                    if episode.userData.isResumable {
+                                        ProgressBar(value: episode.userData.progress, height: 5).padding(10)
+                                    }
+                                }
+                        }
+                        .buttonStyle(.card)
+                        Text(episode.episodeName ?? episode.title).font(.system(size: 25, weight: .semibold)).lineLimit(1)
+                        TVEpisodeMetaLine(item: episode)
+                    }
+                    .frame(width: 350)
+                }
+            }
+            .padding(.horizontal, 60)
+        }
+        .overlay { if controller.queue.isEmpty { Text("Ingen flere episoder") } }
+    }
+}
+
 struct TVPlayerInfoCard: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let controller: PlayerController
 
     var body: some View {
@@ -209,9 +305,12 @@ struct TVPlayerInfoCard: View {
             }
             HStack {
                 Spacer()
-                if let next = controller.nextEpisode {
+                if let time = controller.seekPreview, let sheet = controller.info?.trickplay {
+                    TrickplayThumbnail(trickplay: sheet, time: time, width: 580)
+                        .environment(controller.model)
+                } else if let next = controller.nextEpisode {
                     card(next)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                        .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
                 }
             }
             Spacer()
@@ -219,7 +318,7 @@ struct TVPlayerInfoCard: View {
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.top, 70)
         .padding(.trailing, 90)
-        .animation(Motion.entrance, value: controller.nextEpisode?.id)
+        .animation(reduceMotion ? nil : Motion.entrance, value: controller.nextEpisode?.id)
         .allowsHitTesting(false)
         .ignoresSafeArea()
         .environment(\.colorScheme, .dark)
@@ -228,10 +327,11 @@ struct TVPlayerInfoCard: View {
     private func card(_ next: ItemSummary) -> some View {
         HStack(alignment: .top, spacing: 22) {
             RemoteImage(url: controller.model.api.imageURL(next.landscapeImagePath, width: ImageWidth.thumb), placeholderSymbol: "play.rectangle")
-                .frame(width: 240, height: 135)
+                .frame(width: 300, height: 169)
+                .overlay { TVPreview(model: controller.model, item: next, background: false) }
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             VStack(alignment: .leading, spacing: 6) {
-                Text("NESTE EPISODE")
+                Label("NESTE EPISODE", systemImage: "forward.end.fill")
                     .font(.plexMono(17, medium: true))
                     .tracking(1.4)
                     .foregroundStyle(Brand.goldLight)
@@ -248,7 +348,8 @@ struct TVPlayerInfoCard: View {
             }
             .frame(width: 400, alignment: .leading)
         }
-        .padding(20)
+        .padding(24)
+        .background(Brand.background.opacity(0.72), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         .skjoldGlass(cornerRadius: 26)
         .shadow(color: .black.opacity(0.4), radius: 30, y: 14)
         .accessibilityElement(children: .combine)

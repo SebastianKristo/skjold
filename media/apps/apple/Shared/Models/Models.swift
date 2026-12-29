@@ -457,6 +457,7 @@ struct SubtitleTrack: Codable, Hashable, Sendable, Identifiable {
     var format: String
     var source: SubtitleSource
     var forced: Bool
+    var hearingImpaired: Bool = false
     var `default`: Bool
     var textBased: Bool
     var offsetMs: Double
@@ -471,6 +472,7 @@ struct SubtitleTrack: Codable, Hashable, Sendable, Identifiable {
         format = c.value(.format, "vtt")
         source = c.value(.source, .external)
         forced = c.value(.forced, false)
+        hearingImpaired = c.value(.hearingImpaired, false)
         `default` = c.value(.default, false)
         textBased = c.value(.textBased, true)
         offsetMs = c.value(.offsetMs, 0)
@@ -1072,6 +1074,7 @@ enum FlexibleID: Codable, Hashable, Sendable {
 
 struct SubtitleSearchResult: Decodable, Hashable, Sendable, Identifiable {
     var provider: String
+    var forced: Bool
     var remoteId: FlexibleID
     var language: String?
     var release: String?
@@ -1083,12 +1086,13 @@ struct SubtitleSearchResult: Decodable, Hashable, Sendable, Identifiable {
     var id: String { provider + ":" + remoteId.stringValue }
 
     enum CodingKeys: String, CodingKey {
-        case provider, remoteId = "id", language, release, downloads, rating, hearingImpaired, fileName
+        case forced, provider, remoteId = "id", language, release, downloads, rating, hearingImpaired, fileName
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         provider = c.value(.provider, "")
+        forced = c.value(.forced, false)
         remoteId = try c.decode(FlexibleID.self, forKey: .remoteId)
         language = c.optional(.language)
         release = c.optional(.release)
