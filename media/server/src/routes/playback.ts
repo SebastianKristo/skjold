@@ -9,7 +9,8 @@ import {
 } from '../items.js';
 import { parseResume, requestedStart, resumeStart } from '../playback/resume.js';
 import { plan, qualityById, QUALITIES, DEFAULT_PROFILE, type DeviceProfile } from '../playback/profiles.js';
-import { createSession, getSession, destroySession, masterPlaylist, mediaPlaylist, ensureSegment, ensureInit, listSessions } from '../playback/hls.js';
+import { keyframePlan } from '../playback/keyframes.js';
+import { createSession, getSession, destroySession, masterPlaylist, sessionPlaylist, ensureSegment, ensureInit, listSessions } from '../playback/hls.js';
 import type { AudioInfo, VideoInfo } from '../library/probe.js';
 import { notFound, badRequest, newId, now } from '../util/misc.js';
 import { queueDetectionForItem } from '../segments/detect.js';
@@ -176,7 +177,9 @@ export default async function playbackRoutes(app: FastifyInstance) {
       directSessions.set(sessionId, { id: sessionId, userId: req.user.id, itemId: item.id, deviceName: device.name, lastAccess: Date.now(), position: startPosition, method: 'direct' });
       url = `/api/stream/${src.id}`;
     } else {
+      const segments = p.videoCopy ? await keyframePlan(src.path, src.duration, src.id) : undefined;
       const s = createSession({
+        segments,
         userId: req.user.id, itemId: item.id, sourceId: src.id, sourcePath: src.path, duration: src.duration, plan: p, video, deviceName: device.name,
         audioCodec: audio[p.audioIndex]?.codec ?? null,
       });
@@ -232,7 +235,11 @@ export default async function playbackRoutes(app: FastifyInstance) {
     const f = req.params.file;
     reply.header('Cache-Control', 'private, no-cache');
     if (f === 'master.m3u8') return reply.type('application/vnd.apple.mpegurl').send(castMaster(s, masterPlaylist(s)));
-    if (f === 'index.m3u8') return reply.type('application/vnd.apple.mpegurl').send(mediaPlaylist(s));
+    if (f === 'index.m3u8') {
+      const list = await sessionPlaylist(s);
+      if (!list) throw new HttpError(503, 'Kunne ikke lage avspillingslisten');
+      return reply.type('application/vnd.apple.mpegurl').send(list);
+    }
     if (f === 'init.mp4') {
       const file = await ensureInit(s);
       if (!file) throw notFound();
@@ -243,9 +250,9 @@ export default async function playbackRoutes(app: FastifyInstance) {
     const m = f.match(/^seg-(\d+)\.(ts|m4s)$/);
     if (!m) throw notFound();
     const n = Number(m[1]);
-    noteCastSegment(s, n);
     const file = await ensureSegment(s, n);
     if (!file) throw notFound('Segment ikke tilgjengelig');
+    noteCastSegment(s, n);
     // Strømmes fra disk i stedet for å leses helt inn i minnet først
     return reply.type(m[2] === 'ts' ? 'video/mp2t' : 'video/iso.segment').send(fs.createReadStream(file));
   });

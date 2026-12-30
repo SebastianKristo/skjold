@@ -1,3 +1,4 @@
+import { SEGMENT_LENGTH, type SegmentPlan } from './keyframes.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -16,7 +17,7 @@ const SESSION_DIR = /^[0-9a-f]{32}$/;
 /** Current transcoder temp dir (Avspilling › Innstillinger), falling back to the data dir. */
 export const transcodeDir = () => getSettings().transcodeTempDir || paths.transcode;
 
-export const SEGMENT_LENGTH = 6;
+export { SEGMENT_LENGTH };
 
 export interface HlsSession {
   id: string;
@@ -25,6 +26,9 @@ export interface HlsSession {
   sourceId: string;
   sourcePath: string;
   duration: number;
+  segments?: SegmentPlan;
+  // Når indeksen mangler, publiserer FFmpeg bare ferdige segmenter.
+  eventStarts?: number[];
   plan: EncodePlan;
   video: VideoInfo | null;
   audioCodec: string | null; // codec of the selected source audio track
@@ -70,6 +74,7 @@ export function createSession(opts: Omit<HlsSession, 'id' | 'dir' | 'proc' | 'pr
     ...opts,
     id,
     dir,
+    eventStarts: opts.plan.videoCopy && !opts.segments ? [0] : undefined,
     proc: null,
     procStartSegment: -1,
     lastRequested: 0,
@@ -86,7 +91,18 @@ export function createSession(opts: Omit<HlsSession, 'id' | 'dir' | 'proc' | 'pr
 }
 
 export function segmentCount(s: HlsSession) {
-  return Math.max(1, Math.ceil(s.duration / SEGMENT_LENGTH));
+  if (s.eventStarts) return s.eventStarts.length - 1;
+  return s.segments?.starts.length ?? Math.max(1, Math.ceil(s.duration / SEGMENT_LENGTH));
+}
+
+export function segmentStart(s: HlsSession, n: number) {
+  if (s.eventStarts) return s.eventStarts[n] ?? s.eventStarts.at(-1)!;
+  if (n === segmentCount(s)) return s.duration;
+  return s.segments?.starts[n] ?? n * SEGMENT_LENGTH;
+}
+
+function segmentDuration(s: HlsSession, n: number) {
+  return segmentStart(s, n + 1) - segmentStart(s, n);
 }
 
 function codecsString(s: HlsSession) {
@@ -116,35 +132,63 @@ export function masterPlaylist(s: HlsSession) {
 export function mediaPlaylist(s: HlsSession) {
   const n = segmentCount(s);
   const ext = s.plan.segmentType === 'fmp4' ? 'm4s' : 'ts';
-  const lines = ['#EXTM3U', '#EXT-X-VERSION:7', `#EXT-X-TARGETDURATION:${SEGMENT_LENGTH + (s.plan.videoCopy ? 4 : 0)}`, '#EXT-X-MEDIA-SEQUENCE:0', '#EXT-X-PLAYLIST-TYPE:VOD', '#EXT-X-INDEPENDENT-SEGMENTS'];
+  let target = 1;
+  for (let i = 0; i < n; i++) target = Math.max(target, Math.ceil(segmentDuration(s, i)));
+  const lines = ['#EXTM3U', '#EXT-X-VERSION:7', `#EXT-X-TARGETDURATION:${target}`, '#EXT-X-MEDIA-SEQUENCE:0', '#EXT-X-PLAYLIST-TYPE:VOD', '#EXT-X-INDEPENDENT-SEGMENTS'];
   if (s.plan.segmentType === 'fmp4') lines.push('#EXT-X-MAP:URI="init.mp4"');
   for (let i = 0; i < n; i++) {
-    const d = i === n - 1 ? s.duration - i * SEGMENT_LENGTH : SEGMENT_LENGTH;
-    lines.push(`#EXTINF:${Math.max(0.1, d).toFixed(6)},`, `seg-${i}.${ext}`);
+    const d = segmentDuration(s, i);
+    lines.push(`#EXTINF:${Math.max(0.000001, d).toFixed(6)},`, `seg-${i}.${ext}`);
   }
   lines.push('#EXT-X-ENDLIST', '');
   return lines.join('\n');
 }
 
+// En langsom disk eller en fil uten lesbar indeks skal aldri gi en oppdiktet VOD-liste.
+// FFmpeg bytter listen atomisk. Spilleren kan spole i den delen som er ferdig.
+export async function sessionPlaylist(s: HlsSession): Promise<string | null> {
+  if (!s.eventStarts) return mediaPlaylist(s);
+  const file = path.join(s.dir, 'ffmpeg.m3u8');
+  if (!s.proc && !fs.existsSync(file)) startProc(s, 0);
+  const deadline = Date.now() + 30_000;
+  do {
+    if (fs.existsSync(file)) {
+      const list = await fs.promises.readFile(file, 'utf8');
+      const starts = [0];
+      for (const match of list.matchAll(/^#EXTINF:([\d.]+)/gm)) starts.push(starts.at(-1)! + Number(match[1]));
+      if (starts.length > 1) {
+        s.eventStarts = starts;
+        throttle(s);
+        if (s.proc?.exitCode && !list.includes('#EXT-X-ENDLIST')) return null;
+        // En voksende fil er fortsatt en film. Start ved begynnelsen, ikke i siste segment.
+        return list.replace('#EXT-X-PLAYLIST-TYPE:EVENT', '#EXT-X-PLAYLIST-TYPE:EVENT\n#EXT-X-START:TIME-OFFSET=0');
+      }
+    }
+    if (!s.proc || s.proc.exitCode !== null) return null;
+    await sleep(100);
+  } while (Date.now() < deadline);
+  return null;
+}
+
 function buildArgs(s: HlsSession, startSegment: number): { args: string[]; toneMap: ToneMapPath } {
-  const start = startSegment * SEGMENT_LENGTH;
+  const start = segmentStart(s, startSegment);
   const p = s.plan;
   const args: string[] = ['-hide_banner', '-v', 'error', '-nostdin', '-y'];
   const venc = p.videoCopy ? null : videoEncoderArgs(p, { forceKeyframesAt: start, segmentLength: SEGMENT_LENGTH });
   if (venc) args.push(...venc.pre);
-  if (start > 0) args.push('-ss', start.toFixed(3));
+  if (start > 0) args.push('-ss', start.toFixed(6));
   args.push('-i', s.sourcePath);
   args.push('-map_metadata', '-1', '-map_chapters', '-1', '-sn', '-dn');
   if (p.videoCopy) {
-    args.push('-map', '0:v:0', '-c:v', 'copy');
+    args.push('-map', '0:V:0', '-c:v', 'copy');
     if (s.video?.codec === 'hevc') args.push('-tag:v', 'hvc1');
     if (s.video?.codec === 'h264' && p.segmentType === 'ts') args.push('-bsf:v', 'h264_mp4toannexb');
   } else if (venc) {
     if (p.burnSubStream !== null) {
       const chain = venc.filters.length ? `,${venc.filters.join(',')}` : '';
-      args.push('-filter_complex', `[0:v:0][0:${p.burnSubStream}]overlay=eof_action=pass${chain}[v]`, '-map', '[v]');
+      args.push('-filter_complex', `[0:V:0][0:${p.burnSubStream}]overlay=eof_action=pass${chain}[v]`, '-map', '[v]');
     } else {
-      args.push('-map', '0:v:0');
+      args.push('-map', '0:V:0');
       if (venc.filters.length) args.push('-vf', venc.filters.join(','));
     }
     args.push(...venc.enc);
@@ -155,9 +199,9 @@ function buildArgs(s: HlsSession, startSegment: number): { args: string[]; toneM
     '-copyts', '-avoid_negative_ts', 'disabled', '-start_at_zero',
     '-max_muxing_queue_size', '2048',
     '-f', 'hls',
-    '-hls_time', String(SEGMENT_LENGTH),
+    '-hls_time', String(s.segments?.hlsTime ?? SEGMENT_LENGTH),
     '-hls_list_size', '0',
-    '-hls_playlist_type', 'vod',
+    '-hls_playlist_type', s.eventStarts ? 'event' : 'vod',
     '-hls_flags', 'temp_file+independent_segments',
     '-start_number', String(startSegment),
     '-hls_segment_type', p.segmentType === 'fmp4' ? 'fmp4' : 'mpegts',
@@ -244,6 +288,7 @@ export async function ensureSegment(s: HlsSession, n: number, timeoutMs = 45_000
     throttle(s);
     return file;
   }
+  if (s.eventStarts) return null; // Bare ferdige filer er med i listen.
   const running = s.proc && s.proc.exitCode === null;
   const produced = running ? highestReady(s, Math.max(s.procStartSegment, 0)) : -1;
   // Restart if the encoder is not running, or the requested segment is behind it, or far ahead of it.
@@ -274,7 +319,7 @@ export async function ensureSegment(s: HlsSession, n: number, timeoutMs = 45_000
 export async function ensureInit(s: HlsSession): Promise<string | null> {
   const file = path.join(s.dir, 'init.mp4');
   if (fs.existsSync(file)) return file;
-  if (!s.proc || s.proc.exitCode !== null) startProc(s, s.lastRequested || 0);
+  if (!s.proc || s.proc.exitCode !== null) startProc(s, s.eventStarts ? 0 : s.lastRequested || 0);
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline) {
     if (fs.existsSync(file)) return file;
@@ -297,8 +342,16 @@ export function throttleDecision(aheadSeconds: number, paused: boolean, bufferSe
 
 export function throttle(s: HlsSession) {
   if (!s.proc || s.proc.exitCode !== null) return;
-  const produced = highestReady(s, Math.max(s.lastRequested, s.procStartSegment));
-  const ahead = (produced - s.lastRequested) * SEGMENT_LENGTH;
+  // Behold posisjonen i en voksende liste ved lang pause uten å fylle disken.
+  if (s.eventStarts && Date.now() - s.lastAccess > 60_000) {
+    if (!s.paused) {
+      s.proc.kill('SIGSTOP');
+      setPaused(s, true);
+    }
+    return;
+  }
+  const produced = s.eventStarts ? segmentCount(s) - 1 : highestReady(s, Math.max(s.lastRequested, s.procStartSegment));
+  const ahead = segmentStart(s, produced + 1) - segmentStart(s, s.lastRequested + 1);
   const d = throttleDecision(ahead, s.paused, getSettings().throttleBufferSec ?? 60);
   if (d === 'pause') {
     s.proc.kill('SIGSTOP');
@@ -347,7 +400,7 @@ export function startReaper() {
     for (const s of sessions.values()) {
       throttle(s);
       if (tick % 5) continue;
-      if (s.proc && t - s.lastAccess > 60_000) stopProc(s);
+      if (s.proc && !s.eventStarts && t - s.lastAccess > 60_000) stopProc(s);
       if (t - s.lastAccess > (s.idleTtlMs ?? 30 * 60_000)) destroySession(s.id);
     }
   }, 2_000).unref();

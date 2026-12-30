@@ -7,7 +7,7 @@ import type { FastifyReply } from 'fastify';
 import { getItem, isTextSub, savePosition, type SubtitleRow } from '../items.js';
 import { getSubtitle, loadCues } from '../subtitles/manager.js';
 import { toVtt } from '../subtitles/format.js';
-import { SEGMENT_LENGTH, type HlsSession } from './hls.js';
+import { segmentStart, type HlsSession } from './hls.js';
 import {
   CAST_KEEPALIVE_MS, TS_TIMESTAMP_ORIGIN, addSubtitleRenditions, subtitleMediaPlaylist, withTimestampMap, type CastRequest, type CastTarget,
 } from './cast.js';
@@ -82,7 +82,7 @@ export function noteCastSegment(s: HlsSession, n: number) {
   if (!c?.target) return;
   const t = Date.now();
   if (t - c.lastProgressAt < 45_000 || t - c.lastAutoSave < 30_000) return;
-  const position = n * SEGMENT_LENGTH - 60;
+  const position = segmentStart(s, n) - 60;
   if (position < 30) return;
   const item = getItem(s.itemId);
   if (!item) return;
