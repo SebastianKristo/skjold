@@ -95,7 +95,6 @@ private struct MacDetailView: View {
                     .padding(.trailing, WebUI.shellGap)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        header
                         top(width: geo.size.width)
                             .padding(.horizontal, WebUI.gutter)
                             .padding(.top, 8)
@@ -174,18 +173,6 @@ private struct MacDetailView: View {
     }
 
     private var bgPath: String? { detail.backdropUrl ?? (isEpisode ? detail.thumbUrl : nil) ?? detail.posterUrl }
-
-    // MARK: Sidehodet
-
-    private var library: MacLibraryRef { data.library(for: isMovie ? .movie : .show) }
-
-    private var header: some View {
-        MacPageHeader(title: library.name, subtitle: model.serverInfo?.name ?? "Skjold",
-                      onTitle: { router.go(.library(library, tab: .recommended, filters: .none)) },
-                      menu: AnyView(MacLibraryMenu(library: library))) {
-            if isEpisode || isSeason { MacSiblingStepper(detail: detail) }
-        }
-    }
 
     // MARK: Toppen
 
@@ -378,19 +365,6 @@ private struct MacDetailView: View {
                 .help("Din vurdering")
             }
             ForEach(qualityBadges, id: \.self) { WebQualityBadge(text: $0, inline: true) }
-            Button { sheet = .rating } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "star").font(.system(size: 13))
-                    Text(myRating != nil ? "Endre vurdering" : "Gi vurdering")
-                }
-                .font(.web(WebUI.fsControl, .medium))
-                .foregroundStyle(Color.white.opacity(0.9))
-                .padding(.horizontal, 13)
-                .frame(height: 30)
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.28), lineWidth: 1))
-                .contentShape(Capsule())
-            }
-            .buttonStyle(PressScaleStyle())
         }
     }
 
@@ -1112,36 +1086,4 @@ struct MacExtraCard: View {
     }
 }
 
-// MARK: - Forrige / neste episode i sidehodet
-
-private struct MacSiblingStepper: View {
-    @Environment(AppModel.self) private var model
-    @Environment(MacRouter.self) private var router
-    let detail: ItemDetail
-    @State private var siblings: [ItemSummary] = []
-
-    var body: some View {
-        let index = siblings.firstIndex { $0.id == detail.id }
-        HStack(spacing: 0) {
-            WebIconButton(systemImage: "chevron.left", label: detail.type == .season ? "Forrige sesong" : "Forrige episode",
-                          size: 36, iconSize: 15, weight: .semibold) {
-                if let index, index > 0 { router.replace(.item(siblings[index - 1].id)) }
-            }
-            .disabled(index == nil || index == 0)
-            WebIconButton(systemImage: "list.bullet", label: detail.type == .season ? "Alle sesonger" : "Alle episoder",
-                          size: 36, iconSize: 15) {
-                if let parent = detail.type == .season ? detail.showId : detail.seasonId { router.go(.item(parent)) }
-            }
-            WebIconButton(systemImage: "chevron.right", label: detail.type == .season ? "Neste sesong" : "Neste episode",
-                          size: 36, iconSize: 15, weight: .semibold) {
-                if let index, index + 1 < siblings.count { router.replace(.item(siblings[index + 1].id)) }
-            }
-            .disabled(index == nil || index! + 1 >= siblings.count)
-        }
-        .task(id: detail.id) {
-            guard let parent = detail.type == .season ? detail.showId : detail.seasonId else { return }
-            siblings = ((try? await model.api.children(parent)) ?? []).filter { $0.type == detail.type }
-        }
-    }
-}
 #endif

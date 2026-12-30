@@ -1,0 +1,11 @@
+# Oppdrag til Claude
+
+Gå gjennom Skjold Media i [PR #1099](https://github.com/SebastianKristo/skjold/pull/1099) på `chatgpt/media-oppsett`. Les prosjektinstruksene og `media/overlevering/oppsett/OVERLEVERING.md`. Dette oppdraget supplerer den første overleveringen. Mac-appen er nå endret og Windows er ny. Bevar lokale endringer. Rett dokumenterte avvik på arbeidsgrenen og rapporter hva som er testet.
+
+1. Sjekk [Mac-kjøringen](https://github.com/SebastianKristo/skjold/actions/runs/52820300263) for e76b2b1e og status i App Store Connect. Test det eksisterende bygget i TestFlight når det er tilgjengelig. Ikke start en ny opplasting. Lokal usignert kompilering er gjennomført.
+2. Bygg Windows x64 etter `media/apps/windows/README.md`. Se [Windows-testen](https://github.com/SebastianKristo/skjold/actions/runs/52821392242). Windows bruker Electron med den pakkede webklienten, Mac bruker SwiftUI. Sammenlign skjermbilder i samme vindusstørrelse. Ta med servervalg, omstart, feil adresse og bytte av server. Prøv avspilling, spoling, teksting, nedlasting, casting og minispiller på begge plattformene med ekte innhold. Rapporter eventuelle plattformforskjeller.
+3. Test Hjem med filmer og serier, bare én type og tomt bibliotek. Sjekk at bildet møter toppmenyen, at hilsenen ligger på bildet, og at teksten flukter med «Fortsett å se». Kontroller myk veksling hvert åttende sekund, pause og redusert bevegelse. Sjekk søk, menyen i sidepanelet, heldekkende plakatmeny og forenklede detaljsider.
+4. Test førstegangsoppsett med frittstående Media, ufullført Skjold OS og ferdig konfigurert OS. Kontroller manuell konto, Skjold-innlogging, mappevalg, OpenSubtitles, enheter, funksjoner og gjenopptakelse etter omstart. Prøv innebygd motor og Jellyfin. Lokal oppstartstest dekker bare deler av dette.
+5. Sammenlign med `mobil-start/media` i skjold-os. Overfør relevante endringer uten å overskrive OS-tilpasninger. Kjør skjold-os-sjekk.py mot begge kopier og undersøk tidligere 403 på /api/admin/libraries. Oppgi manglende tilganger og gjenstående feil. Kontroller den lokale demoen i media/docs/showcase/skjold-apper.html.
+
+Ikke flett, publiser demoen, rull ut serveren eller start flere utgivelser uten egen godkjenning fra Sebastian. En fletting kan utløse utgivelse på flere plattformer.

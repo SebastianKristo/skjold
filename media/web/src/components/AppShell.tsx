@@ -2,6 +2,7 @@
 // over a near-black canvas, a rounded sidebar panel on the left and the content column on the right.
 // ≥1100 px: full sidebar (hamburger → icon rail) · 861–1099: icon rail (hamburger → overlay) · ≤860: drawer.
 // The «minimer» button hides the sidebar entirely (compact layout).
+import { getToken } from '../api/client';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { api } from '../api/endpoints';
@@ -17,7 +18,7 @@ import { CollectionPickerHost } from './CollectionPicker';
 import { Spinner } from './Feedback';
 import { Icon, Wordmark, type IconName } from './Icon';
 import { SearchDropdown } from './SearchDropdown';
-import { Menu } from './Menu';
+import { Menu, type MenuEntry } from './Menu';
 import { PlayProvider } from './PlayContext';
 import { SelectionProvider } from './Selection';
 import { libraryHref, ShellDataProvider, useShellData } from './ShellData';
@@ -27,7 +28,6 @@ import { Appvelger } from './Appvelger';
 import { useLibraryMenuEntries } from './LibraryMenu';
 import { useSidebarLibraries } from './sidebarPrefs';
 import { useProfiles } from './ProfilePicker';
-import { freeFilmsVisible } from '../api/free';
 import { NyheterVert, visAlleNyheter } from '../nyheter/NyheterVert';
 import { arrApi } from '../api/arr';
 import { livetvApi } from '../api/livetv';
@@ -188,9 +188,11 @@ function TopBar({
           <Link to="/" className="topbar__brand" aria-label="Skjold Media – hjem">
             <Wordmark size={20} />
           </Link>
-          <button className="topbar__icon topbar__back" onClick={() => (canBack ? navigate(-1) : navigate('/'))} disabled={!canBack && loc.pathname === '/'} aria-label="Tilbake" title="Tilbake">
-            <Icon name="arrowLeft" size={22} />
-          </button>
+          {getToken() !== 'studio-session' && (
+            <button className="topbar__icon topbar__back" onClick={() => (canBack ? navigate(-1) : navigate('/'))} disabled={!canBack && loc.pathname === '/'} aria-label="Tilbake" title="Tilbake">
+              <Icon name="arrowLeft" size={22} />
+            </button>
+          )}
         </div>
         <TopSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
         <div className="topbar__right">
@@ -224,17 +226,14 @@ function TopBar({
             dataNav={false}
             tooltip={false}
             trigger={
-              <>
-                <span className="topbar__avatar topbar__avatar--ring" onClick={() => markNewItemsSeen()}>
-                  <UserAvatar user={user} bg="var(--topbar-bg, var(--bg, #0b0b0c))" />
-                  {newCount > 0 && (
-                    <span className="topbar__badge" aria-label={`${newCount} nye titler`}>
-                      {newCount > 99 ? '99+' : newCount}
-                    </span>
-                  )}
-                </span>
-                <Icon name="chevronDown" size={14} className="topbar__avatar-chev" />
-              </>
+              <span className="topbar__avatar topbar__avatar--ring" onClick={() => markNewItemsSeen()}>
+                <UserAvatar user={user} bg="var(--topbar-bg, var(--bg, #0b0b0c))" />
+                {newCount > 0 && (
+                  <span className="topbar__badge" aria-label={`${newCount} nye titler`}>
+                    {newCount > 99 ? '99+' : newCount}
+                  </span>
+                )}
+              </span>
             }
             // Kontoen først, så «Server» med overskrift for administratorer (samme mål som skiftenøkkelen), så Logg ut
             items={[
@@ -731,12 +730,13 @@ function Sidebar() {
   const { libraries, activeDownloads } = useShellData();
   const { user, system } = useAuth();
   const loc = useLocation();
-  const tab = new URLSearchParams(loc.search).get('tab');
-  const moreRoutes = ['/search', '/favorites', '/discover', '/se-sammen'];
   const side = useSidebarLibraries(libraries);
-  // Gratis filmer (docs/GRATIS-FILMER.md): bare når modulen er på og brukeren har tilgang
-  const showFree = freeFilmsVisible(system, user);
-  const onMore = side.unpinned.some((l) => loc.pathname === `/library/${encodeURIComponent(l.id)}`) || moreRoutes.includes(loc.pathname) || loc.pathname.startsWith('/se-sammen') || (showFree && loc.pathname.startsWith('/gratis')) || loc.pathname.startsWith('/collections') || loc.pathname.startsWith('/settings') || tab === 'categories';
+  const onMore =
+    side.unpinned.some((l) => loc.pathname === `/library/${encodeURIComponent(l.id)}`) ||
+    loc.pathname === '/favorites' ||
+    loc.pathname === '/discover' ||
+    loc.pathname.startsWith('/se-sammen') ||
+    loc.pathname.startsWith('/collections');
   const [moreOpen, setMoreOpen] = useState(() => readLocal('skjold.sidebarMore', false) || onMore);
   useEffect(() => {
     if (onMore) setMoreOpen(true);
@@ -747,11 +747,6 @@ function Sidebar() {
 
   const recording = useActiveRecordings((system?.liveTv?.channels ?? 0) > 0 && !user?.isKid);
   const today = useTodayCount();
-
-  const genreTarget = useMemo(() => {
-    const first = libraries?.find((l) => l.type === 'movies') ?? libraries?.[0];
-    return first ? libraryHref(first, 'categories') : '/movies?tab=categories';
-  }, [libraries]);
 
   return (
     <aside className="sidebar" aria-label="Sidemeny">
@@ -808,14 +803,10 @@ function Sidebar() {
             {side.unpinned.map((lib) => (
               <LibraryLink key={lib.id} lib={lib} active={libActive(lib)} />
             ))}
-            <SideLink to="/search" icon="search" label="Søk" active={loc.pathname === '/search'} />
-            <SideLink to={genreTarget} icon="tag" label="Sjangre" active={false} />
             <SideLink to="/favorites" icon="bookmark" label="Favoritter" active={loc.pathname === '/favorites'} />
             <SideLink to="/collections" icon="stack" label="Samlinger" active={loc.pathname.startsWith('/collections')} />
             <SideLink to="/discover" icon="sparkles" label="For deg" active={loc.pathname === '/discover'} />
             <SideLink to="/se-sammen" icon="users" label="Se sammen" active={loc.pathname.startsWith('/se-sammen')} />
-            {showFree && <SideLink to="/gratis" icon="filmReel" label="Gratis filmer" active={loc.pathname.startsWith('/gratis')} />}
-            <SideLink to="/settings" icon="settings" label="Innstillinger" active={loc.pathname.startsWith('/settings')} />
           </div>
         )}
       </nav>
@@ -893,11 +884,83 @@ function SideLink({
 /** Et bibliotek i sidepanelet med «⋮» til høyre (vises når pekeren eller fokus er på raden). */
 function LibraryLink({ lib, active, onReorder }: { lib: Library; active: boolean; onReorder?: () => void }) {
   const items = useLibraryMenuEntries(lib, { onReorder });
+  const [open, setOpen] = useState(false);
+  const group = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const loc = useLocation();
+  useEffect(() => setOpen(false), [loc.key]);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: Event) => {
+      if (!group.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('click', outside, true);
+    return () => document.removeEventListener('click', outside, true);
+  }, [open]);
+
+  function close() {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  }
+
   return (
-    <div className={`sidebar__row ${active ? 'is-active' : ''}`}>
-      <SideLink to={libraryHref(lib)} icon={LIB_ICON[lib.type] ?? 'library'} label={lib.name} active={active} />
-      <div className="sidebar__row-menu">
-        <Menu label={`Valg for ${lib.name}`} tooltip={false} dataNav={false} align="left" buttonClassName="sidebar__row-btn" trigger={<Icon name="moreVertical" size={18} />} items={items} />
+    <div ref={group} onKeyDown={(e) => {
+      if (open && e.key === 'Escape') {
+        e.stopPropagation();
+        close();
+      }
+    }}>
+      <div className={`sidebar__row ${active ? 'is-active' : ''}`}>
+        <SideLink to={libraryHref(lib)} icon={LIB_ICON[lib.type] ?? 'library'} label={lib.name} active={active} />
+        <div className="sidebar__row-menu">
+          <button ref={trigger} className="sidebar__row-btn" aria-label={`Valg for ${lib.name}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+            <Icon name="moreVertical" size={18} />
+          </button>
+        </div>
+      </div>
+      <LibraryActions items={items} open={open} close={close} />
+    </div>
+  );
+}
+
+function LibraryActions({ items, open, close }: { items: MenuEntry[]; open: boolean; close: () => void }) {
+  const [expanded, setExpanded] = useState(false);
+  const parent = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (!open) setExpanded(false); }, [open]);
+  return (
+    <div className="sidebar__actions" aria-hidden={!open} ref={(node) => { if (node) node.inert = !open; }} onKeyDown={(e) => {
+      if (expanded && e.key === 'Escape') {
+        e.stopPropagation();
+        setExpanded(false);
+        parent.current?.focus();
+      }
+    }}>
+      <div>
+        {items.map((item, i) => {
+          if (item === 'separator') return <hr key={i} />;
+          if (item.hidden) return null;
+          if ('section' in item) return <div key={i} className="sidebar__section">{item.section}</div>;
+          return (
+            <div key={item.label}>
+              <button
+                ref={item.submenu ? parent : undefined}
+                aria-expanded={item.submenu ? expanded : undefined}
+                className={item.danger ? 'is-danger' : undefined}
+                data-nav
+                onClick={() => {
+                  if (item.submenu) return setExpanded(!expanded);
+                  close();
+                  item.onSelect();
+                }}
+              >
+                {item.icon && <Icon name={item.icon} size={20} />}
+                {item.label}
+                {item.submenu && <Icon name="chevronRight" size={16} className="sidebar__chev" />}
+              </button>
+              {item.submenu && <LibraryActions open={open && expanded} items={item.submenu} close={close} />}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

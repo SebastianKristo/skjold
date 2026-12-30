@@ -1,0 +1,17 @@
+{
+  "name": "skjold-media",
+  "productName": "Skjold Media",
+  "version": "0.6.1",
+  "private": true,
+  "main": "client/main.cjs",
+  "scripts": {
+    "start": "node build.cjs --prepare && electron dist/source",
+    "test": "node --test test.cjs",
+    "build": "node build.cjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "45.8.3",
+    "playwright-core": "^1.66.1"
+  }
+}

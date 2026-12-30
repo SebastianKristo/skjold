@@ -39,10 +39,10 @@ function DeviceGlyph({ type }: { type: string | null }) {
 
 type Result = { kind: 'approved' | 'denied'; device: DeviceInfo };
 
-export function LinkDevicePage() {
+export function LinkDevicePage({ embedded = false, onLinked }: { embedded?: boolean; onLinked?: () => void }) {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
-  const [code, setCode] = useState(() => clean(params.get('code') ?? ''));
+  const [code, setCode] = useState(() => embedded ? '' : clean(params.get('code') ?? ''));
   const [device, setDevice] = useState<DeviceInfo | null>(null);
   const [busy, setBusy] = useState<null | 'lookup' | 'approve' | 'deny'>(null);
   const [error, setError] = useState<string | null>(null);
@@ -69,7 +69,7 @@ export function LinkDevicePage() {
   // Prefilled via QR (/link?code=…): look it up right away.
   useEffect(() => {
     if (code.length === 6) void lookup(code);
-    else inputRef.current?.focus();
+    else if (!embedded) inputRef.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -84,7 +84,7 @@ export function LinkDevicePage() {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (code.length !== 6) return setError('Koden har 6 tegn, f.eks. K7Q-4MX.');
-    setParams({ code }, { replace: true });
+    if (!embedded) setParams({ code }, { replace: true });
     void lookup(code);
   };
 
@@ -95,6 +95,7 @@ export function LinkDevicePage() {
     try {
       if (kind === 'approve') await pwless.deviceApprove(device.code);
       else await pwless.deviceDeny(device.code);
+      if (kind === 'approve') onLinked?.();
       setResult({ kind: kind === 'approve' ? 'approved' : 'denied', device });
     } catch (e) {
       setError(errorMessage(e));
@@ -108,19 +109,19 @@ export function LinkDevicePage() {
     setDevice(null);
     setCode('');
     setError(null);
-    setParams({}, { replace: true });
+    if (!embedded) setParams({}, { replace: true });
     setTimeout(() => inputRef.current?.focus(), 0);
   };
 
   const secs = device ? Math.max(0, Math.floor((Date.parse(device.expiresAt) - nowMs) / 1000)) : 0;
 
   return (
-    <div className="page page--padded-top linkdev">
+    <div className={embedded ? 'linkdev swz__device' : 'page page--padded-top linkdev'}>
       <div className="linkdev__card glass-card">
         <div className="linkdev__badge" aria-hidden="true">
           <Icon name="link" size={26} />
         </div>
-        <h1 className="linkdev__title">Koble til en enhet</h1>
+        {embedded ? <h2>Koble til med kode</h2> : <h1 className="linkdev__title">Koble til en enhet</h1>}
 
         {result ? (
           <div className="linkdev__result" role="status">

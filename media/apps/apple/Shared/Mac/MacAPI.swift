@@ -26,6 +26,7 @@ struct MacSystemExtras: Decodable, Sendable {
 
 /// `/api/home` med rekkefølgen på Hjem-seksjonene (`sectionOrder`).
 struct MacHomeResponse: Decodable, Sendable {
+    var featured: [ItemDetail]
     var continueWatching: [ItemSummary]
     var nextUp: [ItemSummary]
     var rows: [HomeRow]
@@ -34,10 +35,11 @@ struct MacHomeResponse: Decodable, Sendable {
     var recentlyReleasedEpisodes: [ItemSummary]
     var recentlyReleasedMovies: [ItemSummary]
 
-    enum CodingKeys: String, CodingKey { case continueWatching, nextUp, rows, sectionOrder, recentlyReleasedEpisodes, recentlyReleasedMovies }
+    enum CodingKeys: String, CodingKey { case featured, continueWatching, nextUp, rows, sectionOrder, recentlyReleasedEpisodes, recentlyReleasedMovies }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        featured = c.value(.featured, [])
         continueWatching = c.value(.continueWatching, [])
         nextUp = c.value(.nextUp, [])
         recentlyReleasedEpisodes = c.value(.recentlyReleasedEpisodes, [])

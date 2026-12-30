@@ -1,6 +1,7 @@
+import { SetupEntry } from './pages/SetupEntry';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { CrashBoundary } from './components/CrashBoundary';
-import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Link, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { AppShell } from './components/AppShell';
 import { EmptyState, PageLoader } from './components/Feedback';
@@ -38,7 +39,7 @@ const ServerSetupWizard = lazy(() => import('./pages/ServerSetupWizard').then((m
 const SubtitleEditorPage = lazy(() => import('./pages/SubtitleEditorPage').then((m) => ({ default: m.SubtitleEditorPage })));
 
 function Gate() {
-  const { status } = useAuth();
+  const { status, user } = useAuth();
   const { pathname, search } = useLocation();
   const [inBrowser, setInBrowser] = useState(false);
   useEffect(() => installSpatialNav(), []);
@@ -63,9 +64,13 @@ function Gate() {
         <Route path="/tv/play/:channelId" element={<LivePlayerPage />} />
         <Route path="/gratis/:source/:id/spill" element={<FreePlayerPage />} />
         <Route path="/admin/*" element={<AdminRedirect />} />
-        <Route path="/oppsett" element={<ServerSetupWizard />} />
+        <Route path="/oppsett" element={user?.isAdmin ? <ServerSetupWizard /> : <Navigate to="/" replace />} />
+        <Route element={<SetupEntry key={user?.id} />}>
+          <Route element={<AppShell />}>
+            <Route index element={<HomePage />} />
+          </Route>
+        </Route>
         <Route element={<AppShell />}>
-          <Route index element={<HomePage />} />
           <Route path="movies" element={<LibraryPage key="movie" kind="movie" />} />
           <Route path="shows" element={<LibraryPage key="show" kind="show" />} />
           <Route path="library/:id" element={<LibraryRoute />} />

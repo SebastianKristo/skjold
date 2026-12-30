@@ -80,12 +80,12 @@ struct MacTopSearch: View {
         HStack(spacing: 0) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(focused ? Color.white : Color.white.opacity(0.6))
+                .foregroundStyle(focused || showsDrop ? Color.black : Color.white.opacity(0.6))
             TextField("Søk i filmer, serier og personer", text: $router.searchText,
-                      prompt: Text("Søk i filmer, serier og personer").foregroundStyle(Color.white.opacity(0.5)))
+                      prompt: Text("Søk i filmer, serier og personer").foregroundStyle((focused || showsDrop ? Color.black : Color.white).opacity(0.5)))
                 .textFieldStyle(.plain)
                 .font(.web(WebUI.fsBody))
-                .foregroundStyle(WebUI.text)
+                .foregroundStyle(focused || showsDrop ? Color.black : WebUI.text)
                 .focused($focused)
                 .padding(.horizontal, 12)
                 .onSubmit(submit)
@@ -134,10 +134,10 @@ struct MacTopSearch: View {
         .padding(.leading, 14)
         .padding(.trailing, 12)
         .frame(height: 40)
-        .background(Capsule().fill(focused ? Color(macHex: 0x0F0F10) : Color.black.opacity(0.42)))
-        .overlay(Capsule().strokeBorder(focused ? WebUI.accent : (hovering ? WebUI.lineStrong : WebUI.line), lineWidth: 1))
-        .overlay(Capsule().stroke(WebUI.accentSoft, lineWidth: 3).padding(-2).opacity(focused ? 1 : 0))
-        .contentShape(Capsule())
+        .background(UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: showsDrop ? 0 : 20,
+                                           bottomTrailingRadius: showsDrop ? 0 : 20, topTrailingRadius: 20)
+            .fill(focused || showsDrop ? Color.white : Color.black.opacity(0.42)))
+        .contentShape(Rectangle())
         .onTapGesture { focusSearch() }
         .onHover { hovering = $0 }
         .anchorPreference(key: MacSearchAnchorKey.self, value: .bounds) { $0 }
@@ -235,7 +235,7 @@ struct MacTopSearch: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.7))
+                .foregroundStyle((focused || showsDrop ? Color.black : Color.white).opacity(0.7))
                 .frame(width: 28, height: 28)
                 .contentShape(Circle())
         }
@@ -256,8 +256,8 @@ struct MacSearchDropdownHost: View {
             if let anchor, visible {
                 let rect = proxy[anchor]
                 MacSearchDropdown(query: query)
-                    .frame(width: max(rect.width, 420))
-                    .offset(x: rect.minX, y: rect.maxY + 8)
+                    .frame(width: rect.width)
+                    .offset(x: rect.minX, y: rect.maxY)
                     .transition(.opacity.combined(with: .offset(y: -4)))
             }
         }
@@ -330,7 +330,9 @@ struct MacSearchDropdown: View {
             }
             .skjoldPlainButton()
         }
-        .webPopSurface()
+        .background(WebUI.surfacePop)
+        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 16, bottomTrailingRadius: 16))
+        .shadow(color: .black.opacity(0.25), radius: 18, y: 14)
         .task(id: query) { await load() }
     }
 
@@ -854,9 +856,6 @@ struct MacAccountButton: View {
                                 .offset(x: 9, y: -5)
                         }
                     }
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(hovering || open ? 1 : 0.7))
             }
             .padding(.leading, 4)
             .padding(.trailing, 6)

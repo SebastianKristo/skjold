@@ -24,6 +24,7 @@ import { stopTunnel } from './cloud/tunnel.js';
 import { startReaper } from './playback/hls.js';
 import { resumeDownloads } from './downloads.js';
 import { scanLibraryTask } from './library/scanner.js';
+import { syncBuiltinLibraries } from './library/envLibraries.js';
 import { installEngine, engineActive } from './engine/index.js';
 import { getSettings, onSettingsChange, updateSettings } from './settings.js';
 import { observeRequest } from './localAddress.js';
@@ -206,16 +207,10 @@ if (fs.existsSync(path.join(config.webDir, 'index.html'))) {
   app.get('/', async (_req, reply) => reply.type('text/html').send('<h1>Skjold</h1><p>Webklienten er ikke bygget. Kjør <code>npm run build</code> i <code>web/</code>.</p>'));
 }
 
-// Initial libraries from env, e.g. SKJOLD_LIBRARIES="movies:Filmer:/media/movies;shows:Serier:/media/tv"
-if (config.initialLibraries && !get('SELECT id FROM libraries LIMIT 1')) {
-  for (const spec of config.initialLibraries.split(';').filter(Boolean)) {
-    const [type, name, ...rest] = spec.split(':');
-    const p = rest.join(':');
-    if ((type === 'movies' || type === 'shows') && name && p && fs.existsSync(p)) {
-      run('INSERT INTO libraries (id, name, type, paths, created_at) VALUES (?, ?, ?, ?, ?)', newId(), name, type, JSON.stringify([path.resolve(p)]), now());
-      app.log.info(`Opprettet bibliotek ${name} (${p})`);
-    }
-  }
+// Bibliotek fra SKJOLD_LIBRARIES="movies:Filmer:/media/movies;shows:Serier:/media/tv" (library/envLibraries.ts).
+// Med Jellyfin ligger bibliotekene der (engine/jellyfin/admin.ts); databasen fylles bare første gang, før flyttingen.
+if (!engineActive() || !get('SELECT id FROM libraries LIMIT 1')) {
+  for (const name of syncBuiltinLibraries()) app.log.info(`Bibliotek fra SKJOLD_LIBRARIES: ${name}`);
 }
 
 startReaper();

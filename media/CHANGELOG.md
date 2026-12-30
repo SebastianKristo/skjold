@@ -4,6 +4,20 @@ Merkbare endringer i Skjold Media: serveren, web, iPhone, iPad, Mac, Apple TV og
 endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje her. De store nyhetene vises også i
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
+## 30.12.2026
+- Windows-appen kan logge inn på Media i Skjold OS. Den sier fra når Windows ikke stoler på sertifikatet, «Kopier» virker, og Chromecast vises ikke der det ikke støttes.
+- På nett fortsetter oppsettet og Hjem av seg selv når serveren starter, også med Jellyfin. I Skjold OS viser steget Enheter innlogging med Skjold OS i stedet for en kode som ikke virker der.
+- Serveren: mapper som legges til i Skjold OS etter første oppstart, blir også bibliotek i Media. Et bibliotek du har slettet, kommer ikke tilbake.
+- Serveren: Innstillinger › Biblioteker virker for administratorer bak innloggingen i Skjold OS, og mappevelgeren starter i mappen som er montert.
+- Windows får en egen app med servervalg, manuelt oppsett og samme grensesnitt som på web.
+- Mac får en roterende topp på Hjem, enklere menyer og mappevalg med søk og flervalg.
+- På web veksler Hjem automatisk mellom utvalgte filmer og serier. Du kan sette karusellen på pause og spille av direkte.
+- På web åpner de tre prikkene en rullbar meny som dekker hele plakatkortet, inkludert tittel og årstall.
+- Minispilleren på web flyter litt over bunnen av skjermen med avrundede hjørner og skygge.
+- På web folder bibliotekmenyen seg ut under biblioteket i sidepanelet, også for administratorvalg.
+- Hjem i Skjold OS viser hilsenen og episodetallene uten fanene Hjem og Aktivitet.
+- På nett kan administratorer sette opp Media trinn for trinn og fortsette etter en pause. Den nye mappevelgeren har snarveier, søk og en klikkbar mappesti.
+
 ## 25.12.2026
 - Android (mobil, nettbrett og Fold): roligere og raskere bevegelser. Sider bytter på 250 ms med en kort glidning, uten rykket i starten, og knapper, faner og kort følger samme rytme.
 - Android (mobil, nettbrett og Fold): Filmer og Serier viser radene med en gang når du bytter fane, uten lastesirkelen. Innholdet oppdateres i bakgrunnen.

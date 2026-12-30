@@ -400,6 +400,8 @@ export interface ProviderInfo {
 }
 
 export const admin = {
+  setup: () => request<{ studio: boolean; step: string }>('/api/admin/setup'),
+  saveSetup: (step: string) => request<{ ok: boolean }>('/api/admin/setup', { method: 'PUT', body: { step } }),
   settings: () => request<AdminSettings>('/api/settings'),
   patchSettings: (body: Partial<AdminSettings>) => request<AdminSettings>('/api/settings', { method: 'PATCH', body }),
 
