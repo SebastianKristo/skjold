@@ -18,6 +18,7 @@ export const defaults = {
   recaps: false,
   descriptions: false,
   translate: false,
+  subtitleJobs:false, autoTranslate:false, autoOcr:false, remoteTranscode:false,
   perDay: 20,
   accent: '',
   wordmark: '',

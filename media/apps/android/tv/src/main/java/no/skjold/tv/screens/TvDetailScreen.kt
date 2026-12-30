@@ -475,10 +475,16 @@ private fun TvItemPage(d: ItemDetail, state: TvDetailViewModel.State, vm: TvDeta
             ?: tracks.firstOrNull { it.forced }
     }
     val resume = d.userData.isResumable
-    val playTitle = if (resume) "Fortsett ${formatClock(d.userData.position)}" else "Spill av"
+    val dvd = d.mediaSources.firstOrNull { it.container == "dvd" }
+    val discOpen = remember(d.id) { mutableStateOf(false) }
+    if (dvd != null && discOpen.value) {
+        no.skjold.player.DiscPlayer(d.id, dvd.id) { discOpen.value = false }
+    }
+    val playTitle = if (dvd != null) "DVD-meny" else if (resume) "Fortsett ${formatClock(d.userData.position)}" else "Spill av"
     val partyRoom = activePartyRoom()
 
     fun play(fromStart: Boolean) {
+        if (dvd != null) { discOpen.value = true; return }
         if (audioIndex != null || subtitleChoice != null) TvPlaybackChoice.pending = TvPlaybackChoice.Choice(d.id, audioIndex, subtitleChoice)
         navigator.play(d.id, if (fromStart) 0.0 else if (resume) d.userData.position else null)
     }

@@ -1,11 +1,14 @@
+import {installEncoder} from './services/encode.js';
 import Fastify from 'fastify';
 import { createReadStream } from 'node:fs';
 import { openTicket } from './services/streamTicket.js';
 const app = Fastify({ logger: false, routerOptions: { maxParamLength: 8192 } });
+installEncoder(app);
 app.get<{ Params: { ticket: string } }>('/media/:ticket', async (req, reply) => {
   let info;
   try {
     info = openTicket(req.params.ticket);
+    if (info.type==='job') return reply.code(404).send();
   } catch {
     return reply.code(404).send();
   }

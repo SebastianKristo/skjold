@@ -1813,3 +1813,10 @@ Profilfeltet subtitleFallbacks er en valgfri ordnet liste med opptil tre språk 
 GET /api/admin/media-check viser siste kontroll i minnet. POST samme sted med {} starter eller viser pågående kontroll. {stop:true} stanser etter gjeldende fil. Begge krever administrator og gir {running,checked,healthy,stopped,error,issues:[{id,title,reason}]}. De første 500 avvikene vises. Kontrollen endrer ingen filer og krever lokal lesetilgang også med Jellyfin.
 
 Profilvalget `preferSDH` prioriterer tekst for hørselshemmede innen samme språk og sportype. Se [Media-tjenester](MEDIA-TJENESTER.md).
+
+## DVD og bakgrunnsjobber
+
+- POST `/api/items/:id/dvd` med `{session,sourceId}` starter avspilling for en voksenprofil. Bruk en tilfeldig UUID som session. Binærstrømmen har ett typeoktett og fire byte usignert lengde i nettverksrekkefølge per pakke. Type 0 er livstegn, 1 er JPEG og 2 er PCM S16LE, 48 kHz stereo.
+- POST `/api/dvd/:session/control` med `{action}` fra samme bruker. Handlinger er menu, root, title, audio, subtitles, up, down, left, right, enter, pause, play, stop og click. For click sendes også x og y fra 0 til 1 i selve bildet.
+- POST `/api/items/:id/subtitle-job` med `{sourceId,trackId,target,translate}` returnerer taskId for administrator. Bruk tre bokstaver for språk og boolean for translate. Ved false leses bildesporet med OCR.
+- Strømmingsnoder mottar POST `/transcode` fra Media med egen jobbautorisasjon og kortvarig filbillett. Klienter følger HLS-adressen fra avspillingssvaret.

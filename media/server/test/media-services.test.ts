@@ -134,3 +134,149 @@ test('begge motorer velger full tekst før tvungen og respekterer språk og av',
     null
   );
 });
+
+test('subtitle translation keeps timing, checks line identities and carries context across batches', async () => {
+  const { translateCues } = await import('../src/subtitles/automation.js');
+  const cues = Array.from({ length: 36 }, (_, i) => ({ index: i + 1, start: i + 0.2, end: i + 0.9, text: 'Line ' + i }));
+  let calls = 0;
+  const translated = await translateCues(cues, 'nor', async (input, first) => {
+    const { rows, context, target } = JSON.parse(input);
+    assert.equal(first, calls++ === 0);
+    assert.equal(target, 'nor');
+    assert.deepEqual(context, first ? [] : ['Line 30', 'Line 31']);
+    return JSON.stringify(
+      Object.fromEntries(
+        Object.keys(rows)
+          .reverse()
+          .map((k) => [k, 'Linje ' + k.slice(1)])
+      )
+    );
+  });
+  assert.equal(calls, 2);
+  assert.deepEqual(
+    translated,
+    cues.map((row, i) => ({ ...row, text: 'Linje ' + i }))
+  );
+  for (const reply of ['{}', '{"c1":"Feil"}', '{"c0":"00:01 --> 00:05"}']) {
+    await assert.rejects(translateCues(cues.slice(0, 1), 'nor', async () => reply));
+  }
+});
+
+test('HLS uses signed remote segments, then falls back to local FFmpeg on failure', async (t) => {
+  const { spawnSync, execFileSync } = await import('node:child_process');
+  const ffmpeg = process.env.SKJOLD_TRANSCODE_FFMPEG || process.env.SKJOLD_FFMPEG || 'ffmpeg';
+  if (spawnSync(ffmpeg, ['-version']).status !== 0) return t.skip('Requires FFmpeg');
+  const { distributed, installDistributed, closeDistributed } = await import('../src/services/distributed.js');
+  const { installEncoder } = await import('../src/services/encode.js');
+  Object.assign(process.env, {
+    SKJOLD_STREAM_ROOT: dir,
+    SKJOLD_STREAM_NODES: 'https://node.invalid',
+    SKJOLD_STREAM_KEY: '01'.repeat(32),
+    SKJOLD_TRANSCODE_KEY: 'ab'.repeat(32),
+  });
+  saveOptions({ remoteTranscode: true });
+  const file = join(dir, 'clip.mp4');
+  execFileSync(ffmpeg, [
+    '-v',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'color=blue:size=320x180:rate=25',
+    '-f',
+    'lavfi',
+    '-i',
+    'anullsrc',
+    '-t',
+    '9',
+    '-c:v',
+    'libx264',
+    '-c:a',
+    'aac',
+    file,
+  ]);
+  const node = Fastify(),
+    main = Fastify();
+  installEncoder(node);
+  installDistributed(main);
+  const original = globalThis.fetch;
+  t.after(async () => {
+    globalThis.fetch = original;
+    closeDistributed('demo');
+    await main.close();
+    await node.close();
+  });
+  assert.equal((await node.inject({ method: 'POST', url: '/transcode' })).statusCode, 403);
+  let remote = 0,
+    attempts = 0;
+  globalThis.fetch = async (_, init) => {
+    if (attempts++) throw Error('offline');
+    const response = await node.inject({
+      method: 'POST',
+      url: '/transcode',
+      headers: init!.headers as Record<string, string>,
+      payload: String(init!.body),
+    });
+    if (response.statusCode === 200) remote++;
+    return new Response(new Uint8Array(response.rawPayload), {
+      status: response.statusCode,
+      headers: { 'content-length': String(response.headers['content-length']) },
+    });
+  };
+  const url = distributed('demo', file, 9, { height: 180, kbps: 300, audio: 0, audioKbps: 96 }, () => true);
+  assert.ok(url);
+  const playlist = (await main.inject(url)).body;
+  assert.match(playlist, /#EXTINF:3.000,/);
+  writeFileSync(join(dir, 'index.m3u8'), playlist);
+  for (let i = 0; i < 2; i++) {
+    const result = await main.inject(url.replace('index.m3u8', i + '.ts'));
+    assert.equal(result.statusCode, 200);
+    writeFileSync(join(dir, i + '.ts'), result.rawPayload);
+    execFileSync(ffmpeg, ['-v', 'error', '-xerror', '-i', 'pipe:0', '-f', 'null', '-'], { input: result.rawPayload });
+  }
+  execFileSync(ffmpeg, ['-v', 'error', '-xerror', '-i', join(dir, 'index.m3u8'), '-f', 'null', '-']);
+  assert.equal(remote, 1);
+  assert.equal(attempts, 2);
+  closeDistributed('demo');
+  assert.equal((await main.inject(url)).statusCode, 404);
+});
+
+test('automatic translation saves a separate subtitle track and skips an existing target', async (t) => {
+  const { automatic } = await import('../src/subtitles/automation.js');
+  const { addSubtitleFile, loadCues, getSubtitle } = await import('../src/subtitles/manager.js');
+  const { listTasks } = await import('../src/tasks.js');
+  db.exec(`INSERT INTO libraries(id,name,type,paths,created_at) VALUES ('lib','Film','movies','[]','');
+    INSERT INTO items(id,library_id,type,title,added_at,updated_at) VALUES ('film','lib','movie','Test','','');
+    INSERT INTO media_sources(id,item_id,path,duration,container) VALUES ('src','film','/test.mkv',9,'mkv')`);
+  const track = addSubtitleFile({
+    itemId: 'film',
+    mediaSourceId: 'src',
+    source: 'uploaded',
+    language: 'eng',
+    fileName: 'en.srt',
+    content: '1\n00:00:01,320 --> 00:00:03,250\nHello\n',
+  });
+  saveOptions({ ai: true, model: 'tekst', translate: true, subtitleJobs: true, autoTranslate: true, perDay: 10 });
+  const server = createServer((req, res) => {
+    req.resume();
+    req.once('end', () => res.end(JSON.stringify({ choices: [{ message: { content: '{"c0":"Hei"}' } }] })));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => {
+    server.close();
+  });
+  process.env.SKJOLD_MEDIA_AI_URL = 'http://127.0.0.1:' + (server.address() as any).port + '/v1';
+  const source = { ...track, textBased: true, streamIndex: null };
+  automatic(id, 'film', 'src', [source], 'nor');
+  const task = () => listTasks().find((t) => t.type === 'subtitle-ai');
+  for (let i = 0; i < 150 && ['running', 'queued'].includes(task()?.status ?? ''); i++)
+    await new Promise((r) => setTimeout(r, 20));
+  assert.equal(task()?.status, 'done', task()?.error ?? 'missing job');
+  const row = db.prepare("SELECT id FROM subtitles WHERE item_id='film' AND language='nor'").get()!;
+  const localized = getSubtitle(String(row.id))!;
+  assert.deepEqual(await loadCues(localized), [{ index: 1, start: 1.32, end: 3.25, text: 'Hei' }]);
+  assert.equal((await loadCues(track))[0]!.text, 'Hello');
+  const before = listTasks().length;
+  automatic(id, 'film', 'src', [source, { ...localized, textBased: true, streamIndex: null }], 'nor');
+  assert.equal(listTasks().length, before);
+});

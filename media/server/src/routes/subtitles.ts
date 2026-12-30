@@ -1,5 +1,6 @@
 import {seriesRoutes} from '../subtitles/series.js';
 import type { FastifyInstance } from 'fastify';
+import {subtitleAutomation} from '../subtitles/automation.js';
 import {transcriptionRoutes} from '../subtitles/transcribe.js';
 import {nightRoutes} from '../subtitles/night.js';
 import { get, run } from '../db.js';
@@ -40,6 +41,7 @@ export default async function subtitleRoutes(app: FastifyInstance) {
     return {...report,offsetMs,removed}
   });
   transcriptionRoutes(app);
+  subtitleAutomation(app);
   app.get<{ Params: { file: string }; Querystring: { offsetMs?: string; original?: string } }>('/api/subtitles/:file', async (req, reply) => {
     const sub = getSubtitle(parseId(req.params.file));
     if (!sub) throw notFound();

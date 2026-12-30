@@ -32,6 +32,10 @@ async function walk(root: string, out: string[], subs: string[], images: string[
     // En ufullstendig mappeoversikt må aldri brukes til opprydding.
     throw new Error('Kan ikke lese ' + root + '. Biblioteket er beholdt.', { cause: err });
   }
+  if (path.basename(root)==='VIDEO_TS' && entries.some(e=>e.isFile() && e.name==='VIDEO_TS.IFO')) {
+    out.push(path.join(root,'VIDEO_TS.IFO'));
+    return;
+  }
   for (const e of entries) {
     const full = path.join(root, e.name);
     if (e.isDirectory()) {
@@ -39,7 +43,7 @@ async function walk(root: string, out: string[], subs: string[], images: string[
       await walk(full, out, subs, images);
     } else if (e.isFile() || e.isSymbolicLink()) {
       if (e.name.startsWith('.')) continue;
-      if (isVideoFile(full)) out.push(full);
+      if (isVideoFile(full) || /\.iso$/i.test(full)) out.push(full);
       else if (isSubtitleFile(full)) subs.push(full);
       else if (/\.(jpe?g|png|webp)$/i.test(e.name)) images.push(full);
     }
@@ -101,7 +105,9 @@ export async function scanLibrary(lib: LibraryRow, full: boolean, progress: Prog
     try {
       const st = await fs.promises.stat(file);
       if (ex && !full && ex.size === st.size && ex.mtime === Math.floor(st.mtimeMs)) return;
-      const info = await probe(file);
+      const info = /(?:\.iso|\/VIDEO_TS\/VIDEO_TS\.IFO)$/i.test(file)
+        ? {container:'dvd',size:st.size,duration:0,bitrate:0,video:null,audio:[],subs:[],chapters:[]}
+        : await probe(file);
       const itemId = lib.type === 'movies' ? upsertMovie(lib, root, file) : upsertEpisode(lib, root, file, newSeasons);
       if (!itemId) return;
       saveSource(itemId, file, st, info, ex?.id);
@@ -148,7 +154,7 @@ export async function scanLibrary(lib: LibraryRow, full: boolean, progress: Prog
 }
 
 function upsertMovie(lib: LibraryRow, root: string, file: string): string {
-  const parsed = parseMovie(file, root);
+  const parsed = parseMovie(file.endsWith('/VIDEO_TS/VIDEO_TS.IFO') ? path.dirname(path.dirname(file))+'.iso' : file, root);
   const key = `movie:${parsed.ids.tmdb ?? ''}:${normalizeTitle(parsed.title)}:${parsed.year ?? ''}`;
   const existing = get<{ id: string }>('SELECT id FROM items WHERE library_id = ? AND match_key = ?', lib.id, key);
   if (existing) return existing.id;

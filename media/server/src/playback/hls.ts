@@ -1,3 +1,4 @@
+import {closeDistributed} from '../services/distributed.js';
 import { SEGMENT_LENGTH, type SegmentPlan } from './keyframes.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -363,6 +364,7 @@ export function throttle(s: HlsSession) {
 }
 
 export function destroySession(id: string) {
+  closeDistributed(id);
   const s = sessions.get(id);
   if (!s) return;
   stopProc(s);

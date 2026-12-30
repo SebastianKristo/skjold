@@ -27,6 +27,7 @@ struct DetailView: View {
         return calendarEntry
     }
 
+    @State private var showDisc = false
     @State private var detail: ItemDetail?
     @State private var similar: [ItemSummary] = []
     @State private var seasons: [ItemSummary] = []
@@ -143,6 +144,11 @@ struct DetailView: View {
         }
         .padScrolledTitle(pad ? padNavigationTitle : nil, visible: padScrolled)
         #endif
+        .discPresentation(isPresented: $showDisc) {
+            if let d = detail, let source = d.mediaSources.first(where: { $0.container == "dvd" }) {
+                DiscViewer(api: model.api, item: d.id, source: source.id)
+            }
+        }
         .task(id: model.libraryVersion) {
             // Tilbake fra en underside: ingen ny lasting når ingenting er endret og dataene er ferske
             guard detail == nil || !loaded.isFresh(model.libraryVersion) else { return }
@@ -2046,6 +2052,7 @@ struct DetailView: View {
     }
 
     private func playTitle(_ d: ItemDetail) -> String {
+        if d.mediaSources.contains(where: { $0.container == "dvd" }) { return "DVD-meny" }
         switch d.type {
         case .show:
             guard let next = d.nextUp else { return "Spill av" }
@@ -2445,6 +2452,7 @@ struct DetailView: View {
     }
 
     private func play(_ d: ItemDetail, fromStart: Bool) {
+        if d.mediaSources.contains(where: { $0.container == "dvd" }) { showDisc = true; return }
         let start: Double? = fromStart ? 0 : nil
         switch d.type {
         case .show:
@@ -2642,3 +2650,15 @@ func fetchPhoneExtras(_ api: APIClient, _ d: ItemDetail, enabled: Bool) async ->
     return result
 }
 #endif
+
+
+private extension View {
+    @ViewBuilder
+    func discPresentation<Content: View>(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) -> some View {
+        #if os(macOS)
+        sheet(isPresented: isPresented, content: content)
+        #else
+        fullScreenCover(isPresented: isPresented, content: content)
+        #endif
+    }
+}

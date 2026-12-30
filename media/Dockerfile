@@ -88,7 +88,7 @@ COPY --from=wireproxy /wireproxy /usr/local/bin/wireproxy
 COPY --from=siloffmpeg /opt/silo-ffmpeg /opt/silo-ffmpeg
 ARG TARGETARCH
 RUN apt-get update \
- && apt-get install -y --no-install-recommends tini ca-certificates \
+ && apt-get install -y --no-install-recommends tini ca-certificates python3-av python3-pil tesseract-ocr tesseract-ocr-nor tesseract-ocr-dan tesseract-ocr-swe tesseract-ocr-fin tesseract-ocr-deu tesseract-ocr-fra tesseract-ocr-spa python3-gi gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav \
       libargtable2-0 libavformat61 libavcodec61 libavutil59 libswscale8 \
  && apt-get install -y --no-install-recommends \
       libass9 libbluray2 libchromaprint1 libdav1d7 libdrm2 libfontconfig1 libfreetype6 libfribidi0 libgmp10 \
@@ -106,6 +106,7 @@ WORKDIR /app
 COPY --from=server /src/server/node_modules ./server/node_modules
 COPY --from=server /src/server/dist ./server/dist
 COPY --from=server /src/server/package.json ./server/package.json
+COPY server/helpers ./server/helpers
 COPY --from=server /src/server/comskip.ini ./server/comskip.ini
 COPY --from=web /src/web/dist ./web/dist
 # The base image preloads jemalloc for every process – Skjold re-adds it only for the Jellyfin child (see engine/jellyfin/managed.ts).

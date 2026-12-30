@@ -1,3 +1,4 @@
+import {DiscPlayer} from './DiscPlayer';
 import {Translate} from '../../services';
 // Detail pages for movies, shows, seasons and episodes, laid out like Plex Web:
 // artwork left, info right,
@@ -177,10 +178,13 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
   const seasonTarget = episodes ? episodes.find((e) => !e.userData.played && e.userData.position > 0) ?? episodes.find((e) => !e.userData.played) ?? episodes[0] ?? null : null;
   const playTarget: ItemSummary | null = isShow ? item.nextUp : isSeason ? seasonTarget : item;
   const resumeAt = resumePosition(playTarget);
-  const playLabel = resumeAt > 0 ? 'Fortsett' : 'Spill av';
   const sub = subChoice === 'auto' ? null : subChoice;
   // The gold button resumes directly (no dialog), like Plex.
-  const playNow = (target: ItemSummary) => navigate(playHref(target.id, { t: resumePosition(target) > 0 ? undefined : 0, sub }));
+  const [discOpen,openDisc]=useState(false);
+  const sourceForDisc = item.mediaSources.find(s=>s.id===versionId)??item.mediaSources[0];
+  const dvd=sourceForDisc?.container==='dvd';
+  const playNow = (target: ItemSummary) => dvd ? openDisc(true) : navigate(playHref(target.id, { t: resumePosition(target) > 0 ? undefined : 0, sub }));
+  const playLabel = dvd ? 'DVD-meny' : resumeAt > 0 ? 'Fortsett' : 'Spill av';
 
   const updateUserData = (ud: UserData) => setItem({ ...item, userData: ud });
 
@@ -611,6 +615,7 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
       {dialog === 'edit' && <EditMetadataDialog item={item} onClose={() => setDialog(null)} onDone={(d) => { setItem(d); setDialog(null); }} onIdentify={() => setDialog('identify')} />}
       {dialog === 'theme' && <ThemeDialog item={item} info={theme} onClose={() => setDialog(null)} />}
       {dialog === 'segments' && <SegmentsDialog item={item} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); reload(); }} />}
+      {discOpen && dvd && <DiscPlayer item={item.id} source={sourceForDisc.id} close={()=>openDisc(false)} />}
       {dialog === 'subtitles' && <SubtitlesDialog item={item} onClose={() => setDialog(null)} onChanged={reload} />}
       {dialog === 'download' && <DownloadDialog item={item} season={null} onClose={() => setDialog(null)} />}
       {dialog === 'mediainfo' && (

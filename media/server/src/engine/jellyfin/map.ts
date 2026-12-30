@@ -349,7 +349,7 @@ export function mediaSource(itemId: string, ms: Dto) {
   return {
     id: ms.Id as string,
     path: ms.Path ?? '',
-    container: containerOf(ms.Container),
+    container: ms.VideoType==='Dvd' || ms.IsoType==='Dvd' || /\.iso$/i.test(ms.Path??'') ? 'dvd' : containerOf(ms.Container),
     size: ms.Size ?? 0,
     duration: seconds(ms.RunTimeTicks),
     bitrate: ms.Bitrate ?? 0,

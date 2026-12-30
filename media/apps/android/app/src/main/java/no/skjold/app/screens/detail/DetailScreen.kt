@@ -127,11 +127,13 @@ internal class DetailUi(
     val partyLabel: String,
     val texts: DetailTexts,
     val onSheet: (DetailSheet) -> Unit,
+    val openDisc: () -> Unit,
     val onParty: () -> Unit,
     private val openUrl: (String) -> Unit,
 ) {
     /** Spiller [item]: fra start, fra der du slapp (påbegynt) eller fra begynnelsen; den lokale kopien når den finnes. */
     fun play(item: BaseItem, fromStart: Boolean) {
+        if (item.id == detail.id && detail.mediaSources.any { it.container == "dvd" }) return openDisc()
         val ud = item.userData
         val start = if (fromStart) 0.0 else ud.position.takeIf { ud.isResumable }
         val local = Skjold.graph.downloads.completed(item.id) != null
@@ -214,6 +216,11 @@ private fun DetailContent(detail: ItemDetail, state: DetailUiState, vm: DetailVi
         detectQueued = stringResource(R.string.segments_detect_queued),
     )
 
+    val dvd = detail.mediaSources.firstOrNull { it.container == "dvd" }
+    val discOpen = remember(detail.id) { mutableStateOf(false) }
+    if (dvd != null && discOpen.value) {
+        no.skjold.player.DiscPlayer(detail.id, dvd.id) { discOpen.value = false }
+    }
     val ui = DetailUi(
         detail = detail,
         state = state,
@@ -225,6 +232,7 @@ private fun DetailContent(detail: ItemDetail, state: DetailUiState, vm: DetailVi
         partyLabel = partyLabel,
         texts = texts,
         onSheet = { sheet = it },
+        openDisc = { discOpen.value = true },
         onParty = { vm.watchTogether(detail, partyTexts) { code -> navigator.partyRoom(code) } },
         openUrl = { url -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } },
     )

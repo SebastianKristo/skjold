@@ -5,6 +5,9 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 30.12.2026
+- Åpne ukrypterte DVD-er fra ISO eller VIDEO_TS og bruk platens egne menyer på web og i appene.
+- Media kan lese bildetekster med OCR og oversette undertekster i bakgrunnen.
+- Strømmingsnoder kan dele på omkoding av SDR-video med lokal reserve.
 - På web kan du velge tre reservespråk og forhåndsvise undertekster med justerbar lysstyrke, farge og skrift.
 - Nye kontoer og husstandsprofiler får serverens språkvalg. Både Jellyfin og den innebygde spilleren bruker reservespråkene.
 - På web får administratorer valg for e-post, KI, strømmenoder, utseende, nedlastinger og TV-guide.

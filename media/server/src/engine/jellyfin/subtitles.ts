@@ -286,10 +286,10 @@ export async function findJelly(uid: string, itemId: string, language: unknown) 
     return results;
 }
 
-export async function uploadWhisper(uid:string,id:string,content:string,fileName:string,language:string) {
+export async function uploadWhisper(uid:string,id:string,content:string,fileName:string,language:string,title='Whisper') {
  const {d,ids}=await currentIds(uid,id);
  await uploadToJellyfin(d.Id,content,fileName,language);
- return awaitNewTrack(uid,d.Id,ids,'uploaded',{title:'Whisper'});
+ return awaitNewTrack(uid,d.Id,ids,'uploaded',{title});
 }
 
 export async function saveJelly(uid: string, itemId: string, b: { provider: string; id: string; language?: string | null; hearingImpaired?: boolean; forced?: boolean; release?: string }) {

@@ -73,6 +73,7 @@ private struct MacDetailView: View {
     @State private var overviewOpen = false
     @State private var busy = false
     @State private var moreHover = false
+    @State private var showDisc = false
     @State private var theme = MacThemeMusic.shared
 
     init(detail: ItemDetail, setDetail: @escaping (ItemDetail) -> Void, reload: @escaping () -> Void) {
@@ -113,6 +114,11 @@ private struct MacDetailView: View {
         }
         .onAppear(perform: consumePendingAction)
         .onDisappear { theme.release(fade: true) }
+        .sheet(isPresented: $showDisc) {
+            if let source, source.container == "dvd" {
+                DiscViewer(api: model.api, item: detail.id, source: source.id)
+            }
+        }
         .sheet(item: $sheet) { kind in sheetContent(kind) }
         .confirmationDialog("Last ned for reise – velg kvalitet",
                             isPresented: Binding(get: { downloadTarget != nil }, set: { if !$0 { downloadTarget = nil } }),
@@ -390,7 +396,7 @@ private struct MacDetailView: View {
                 Button(action: playNow) {
                     HStack(spacing: 8) {
                         Image(systemName: "play.fill").font(.system(size: 15))
-                        Text(resumeAt > 0 ? "Fortsett" : "Spill av")
+                        Text(source?.container == "dvd" ? "DVD-meny" : resumeAt > 0 ? "Fortsett" : "Spill av")
                     }
                     .padding(.leading, -2)
                     .padding(.trailing, 2)
@@ -766,6 +772,7 @@ private struct MacDetailView: View {
 
     private func play(_ target: ItemSummary, fromStart: Bool) {
         theme.release(fade: false)
+        if source?.container == "dvd" { showDisc = true; return }
         let choice: String? = subChoice == "auto" ? nil : (subChoice == "off" ? "" : subChoice)
         model.play(target.id, startPosition: fromStart ? 0 : (resumeAt > 0 ? nil : 0), subtitleChoice: choice,
                    mediaSourceId: target.id == detail.id ? versionId : nil)

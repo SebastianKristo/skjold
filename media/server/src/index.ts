@@ -1,3 +1,5 @@
+import {dvdRoutes} from './services/dvd.js';
+import { installDistributed } from './services/distributed.js';
 import { installServices } from './services/routes.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -138,12 +140,14 @@ app.setErrorHandler((err: any, req, reply) => {
   }
 }
 installServices(app);
+installDistributed(app);
 await installEngine(app);
 // Admin hooks (traffic, sessions/history, settings validation, home rules) – root level, before the route plugins
 await app.register(adminHooks);
 // Sonarr/Radarr settings validation + queue watcher; kids filter for household profiles (both engine modes)
 await app.register(arrHooks);
 await app.register(profileHooks);
+dvdRoutes(app);
 // Gratis filmer: sjekk av innstillingene (free/index.ts)
 await app.register(freeHooks);
 

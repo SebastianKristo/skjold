@@ -222,6 +222,11 @@ export function Services({ title, category }: { title: string; category: string 
                 />
               </Row>
             ))}
+                    {field('subtitleJobs','Tillat tekstjobber','Lag nye tekstspor via Undertekster på filmen. Originalene beholdes.')}
+          {!!cfg.subtitleJobs && <>
+          {field('autoOcr','Les bildetekster automatisk (OCR)','Bruk Tesseract lokalt på innebygde bildebaserte spor ved avspilling.')}
+          {field('autoTranslate','Oversett manglende tekst automatisk','Sender replikkene til valgt KI-modell ved avspilling. Krever KI og oversettelse. Det nye sporet blir tilgjengelig for alle med tilgang til filmen.')}
+          </>}
           <Row label="Min profil">
             <a href="/settings/web/avspilling">Lyd og språk</a>
             <a href="/settings/web/undertekster">Tekststil</a>
@@ -279,7 +284,7 @@ export function Services({ title, category }: { title: string; category: string 
           <Section title="Funksjoner">
             {field('recaps', 'Tilbakeblikk fra replikker')}
             {field('descriptions', 'Oversett beskrivelser')}
-            {field('translate', 'Oversett undertekstutdrag')}
+            {field('translate', 'Oversett undertekster og utdrag')}
             {cfg.translate && (
               <Row stack label="Utdrag til norsk" help="Lim inn inntil 12 000 tegn og kontroller tidskodene i resultatet.">
                 <textarea
@@ -306,6 +311,7 @@ export function Services({ title, category }: { title: string; category: string 
           description="Fordeler videofiler fra felles lagring. Media prøver noden før avspilling og bruker egen server hvis den ikke svarer."
         >
           {field('nodes', 'Bruk strømmingsnoder')}
+          {field('remoteTranscode','Fordel transkoding','Bruk ledige noder til HLS-video. Krever delt mediemappe og en egen jobbnøkkel.')}
           {data.nodes.map((n) => (
             <Row key={n} label={n} help="Konfigurert på serveren" />
           ))}

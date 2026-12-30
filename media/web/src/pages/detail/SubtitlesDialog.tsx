@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { mediaUrl } from '../../api/client';
+import { useAuth } from '../../auth/AuthContext';
+import { request, mediaUrl } from '../../api/client';
 import { api } from '../../api/endpoints';
 import type { ItemDetail, SubtitleTrack } from '../../api/types';
 import { Icon } from '../../components/Icon';
@@ -14,6 +15,15 @@ type Tab = 'tracks' | 'search' | 'upload';
 
 export function SubtitlesDialog({ item, onClose, onChanged }: { item: ItemDetail; onClose: () => void; onChanged: () => void }) {
   const notify = useToast();
+  const {user}=useAuth();
+  const job=async(t:SubtitleTrack,translate:boolean)=>{
+    try{
+      await request('/api/items/'+encodeURIComponent(item.id)+'/subtitle-job',{method:'POST',body:{
+        sourceId:item.mediaSources[sourceIdx].id,trackId:t.id,target:(translate?user?.preferences.subtitleLanguage:t.language)||'nor',translate
+      }});
+      notify('Tekstjobb lagt i kø. Følg med under Aktivitet.','success');
+    }catch(e){notify(errorMessage(e),'error')}
+  };
   const [tab, setTab] = useState<Tab>('tracks');
   const [sourceIdx, setSourceIdx] = useState(0);
   const tracks: SubtitleTrack[] = item.mediaSources[sourceIdx]?.subtitleTracks ?? [];
@@ -77,6 +87,10 @@ export function SubtitlesDialog({ item, onClose, onChanged }: { item: ItemDetail
                     </div>
                   </div>
                   <div className="list__actions">
+                    {user?.isAdmin && <>
+                      {!t.textBased && t.source==='embedded' && <button className="btn btn--secondary btn--sm" onClick={()=>job(t,false)}>Les med OCR</button>}
+                      {(t.textBased||t.source==='embedded') && <button className="btn btn--secondary btn--sm" onClick={()=>job(t,true)}>Oversett til {(user.preferences.subtitleLanguage||'nor').toUpperCase()}</button>}
+                    </>}
                     {t.textBased && (
                       <>
                         <Link to={`/subtitles/${encodeURIComponent(t.id)}/edit?item=${encodeURIComponent(item.id)}`} className="btn btn--secondary btn--sm" onClick={onClose} data-nav>

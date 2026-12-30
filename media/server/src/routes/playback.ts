@@ -1,3 +1,5 @@
+import { distributed } from '../services/distributed.js';
+import { automatic } from '../subtitles/automation.js';
 import { chooseSubtitle } from '../subtitles/selection.js';
 import { delivery } from '../services/delivery.js';
 import { paced } from '../services/downloadPolicy.js';
@@ -141,6 +143,9 @@ export default async function playbackRoutes(app: FastifyInstance) {
     const prefs = req.user.preferences;
     const audioIndex = pickAudio(audio, prefs.audioLanguage, b.audioIndex);
     const subRows = all<SubtitleRow>('SELECT * FROM subtitles WHERE item_id = ? AND (media_source_id IS NULL OR media_source_id = ?)', item.id, src.id);
+  if (!req.user.isKid && b.subtitleId===undefined && prefs.subtitleMode!=='off' && prefs.subtitleMode!=='forcedOnly') {
+    try { automatic(req.user.id,item.id,src.id,subRows.map(t=>({...t,textBased:isTextSub(t.format),streamIndex:t.stream_index})),prefs.subtitleLanguage); } catch { /* Tekstjobber skal ikke blokkere avspilling. */ }
+  }
     let selectedSub: SubtitleRow | null = null;
     if (b.subtitleId === undefined) selectedSub = seriesTrack(req.user.id,item.show_id,subRows) ?? pickSubtitle(subRows, prefs, audioIndex !== null ? audio[audioIndex]?.language ?? null : null);
     else if (b.subtitleId) selectedSub = subRows.find((s) => s.id === b.subtitleId) ?? null;
@@ -184,6 +189,9 @@ export default async function playbackRoutes(app: FastifyInstance) {
       if (b.castQueued) s.lastAccess = Date.now() - 61_000;
       sessionId = s.id;
       url = `/api/hls/${s.id}/master.m3u8`;
+      if (!cast.target && p.method==='transcode' && !p.tonemap && video?.hdr==='SDR' && p.burnSubStream===null) {
+        url = distributed(s.id,src.path,s.duration,{height:p.targetHeight??720,kbps:p.videoBitrate??4000,audio:p.audioIndex,audioKbps:p.audioBitrate},()=>!!getSession(s.id)) ?? url;
+      }
     }
     const next = extra ? null : nextEpisode(item);
     req.log.info({ item: item.title, method: p.method, reason: p.reason }, 'playback');

@@ -1,3 +1,5 @@
+import {closeDistributed,distributed} from '../../services/distributed.js';
+import { automatic } from '../../subtitles/automation.js';
 import { chooseSubtitle } from '../../subtitles/selection.js';
 import {seriesTrack} from '../../subtitles/series.js';
 /**
@@ -320,6 +322,7 @@ export function addLiveSession(o: {
 export function endSession(key: string) {
   const s = sessions.get(key);
   if (!s) return false;
+  closeDistributed(key);
   sessions.delete(key);
   void stopJellyfin(s);
   return true;
@@ -371,6 +374,9 @@ async function playback(req: FastifyRequest, itemId: string) {
   }
   const defaultAudio = (audio.find((a) => a.default) ?? audio[0])?.index ?? null;
   const subs = subtitleTracks(d.Id, ms0);
+  if (!req.user.isKid && b.subtitleId===undefined && prefs.subtitleMode!=='off' && prefs.subtitleMode!=='forcedOnly') {
+    try { automatic(userId,d.Id,ms0.Id,subs,prefs.subtitleLanguage); } catch { /* Tekstjobber skal ikke blokkere avspilling. */ }
+  }
   let selected: Track | null = null;
   if (b.subtitleId === undefined) selected = seriesTrack(req.user.id,d.SeriesId,subs) ?? pickSubtitle(subs, prefs, audioRel !== null ? audio[audioRel]?.language ?? null : null);
   else if (b.subtitleId) selected = subs.find((s) => s.id === b.subtitleId) ?? null;
@@ -499,6 +505,13 @@ async function playback(req: FastifyRequest, itemId: string) {
     createdAt: Date.now(),
     segments: segmentsP,
   });
+  if (method==='transcode' && !burn && !cast.target && !hlsSubs && !getSettings().disableVideoTranscoding &&
+      v?.VideoRange==='SDR' && ms.Path && ms.IsRemote!==true && (device.hlsVideoCodecs??device.videoCodecs).includes('h264')) {
+    const budget=Number(new URL(ms.TranscodingUrl,'http://jellyfin').searchParams.get('VideoBitrate'));
+    url=distributed(key,ms.Path,runtime,{height:Math.min(ctx.maxH??1080,v.Height??1080),audio:audioRel??0,
+      kbps:Math.min(quality.videoBitrate??6000,budget>0?Math.floor(budget/1000):6000),audioKbps:quality.audioBitrate??160},
+      ()=>{const session=sessions.get(key);if(!session)return false;session.lastAccess=Date.now();return true})??url;
+  }
   const [segments, next] = await Promise.all([segmentsP, nextP]);
   // ms: hele forespørselen, playbackInfoMs: Jellyfins PlaybackInfo (begge kall når direkteavspilling ble avvist etterpå)
   req.log.info({ item: d.Name, method, reasons, ms: Date.now() - t0, playbackInfoMs: infoMs, ...(noDirect ? { noDirect } : {}), ...(forceTranscode ? { forceTranscode } : {}) }, 'playback (jellyfin)');
