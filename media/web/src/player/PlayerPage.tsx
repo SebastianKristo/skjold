@@ -1,3 +1,6 @@
+import { lazy, Suspense } from 'react';
+const Report = lazy(() => import('../pages/settings/MediaPlus').then(m => ({default:m.Report})));
+import {trickplayStyle} from './Scrubber';
 import {request as channelRequest} from '../api/client';
 import type HlsType from 'hls.js';
 import { useSound } from './useSound';
@@ -135,7 +138,22 @@ function Player({ session }: { session: PlayerSession }) {
   const [quality, setQuality] = useState<QualityId>(() => {
     const w = getWebPrefs();
     const pick = remote || cellular ? w.qualityAway : w.qualityHome;
-    return pick === 'auto' ? preferredQuality(prefs, remote) : pick;
+    if (pick !== 'auto') return pick;
+    const preferred = preferredQuality(prefs, remote);
+    try {
+      if (localStorage.getItem('media.autoBandwidth') === '1') {
+        const connection = (navigator as Navigator & {connection?: {downlink?: number}}).connection;
+        const speed = connection?.downlink || (Date.now() - Number(sessionStorage.getItem('media.measuredAt')) < 600000
+          ? Number(sessionStorage.getItem('media.mbps')) : 0);
+        if (speed > 0 && Number.isFinite(speed)) {
+          const budget = Math.min(speed * .7, preferred === 'original' ? Infinity : Number(preferred.split('-')[1]));
+          if (budget >= 25) return preferred;
+          const choices: QualityId[] = ['1080p-20','1080p-8','1080p-4','720p-3','720p-2','720p-1.5','480p-1'];
+          return choices.find(q => Number(q.split('-')[1]) <= budget) ?? '360p-0.5';
+        }
+      }
+    } catch { /* Storage may be blocked. */ }
+    return preferred;
   });
   const [subTracks, setSubTracks] = useState<SubtitleTrack[]>([]);
   const [subtitleId, setSubtitleId] = useState<string | null>(null);
@@ -199,6 +217,7 @@ function Player({ session }: { session: PlayerSession }) {
   // Never render a subtitle client side when the server burned it into the picture.
   const activeSub = subTracks.find((t) => t.id === subtitleId && t.textBased && t.url && !(info?.subtitleBurnedIn && t.id === info.selectedSubtitleId)) ?? null;
   // Nettleseren tegner spor nummer to øverst. Valget følger bare denne avspillingen.
+  const [reportOpen,setReport]=useState(false);
   const soundControls = useSound(videoRef);
   const extraRef = useRef<HTMLTrackElement>(null);
   const [extraId, setExtraId] = useState('');
@@ -1283,6 +1302,10 @@ function Player({ session }: { session: PlayerSession }) {
             <span>{user?.isAdmin ? 'Søk eller last opp undertekster …' : 'Søk etter undertekster …'}</span>
           </button>
           {soundControls}
+          {!user?.isKid&&!session.channel&&<button className="menu__item" onClick={()=>{setPanel(null);videoRef.current?.pause();setReport(true)}}>Rapporter feil</button>}
+          {item?.mediaSources.find(s=>s.id===info?.mediaSourceId)?.chapters?.filter(ch=>Number.isFinite(ch.start)&&ch.start>=0&&ch.start<1e7).map((ch,i)=><button key={i} className="menu__item" onClick={()=>{seek(ch.start);setPanel(null)}}>
+           {info?.trickplay&&<span style={{...trickplayStyle(info.trickplay,ch.start,.45),flexShrink:0}}/>}{ch.title||'Kapittel '+(i+1)} · {new Date(ch.start*1000).toISOString().slice(11,19)}
+          </button>)}
           {item?.showId&&<button className="menu__item" onClick={()=>{
             const track=subTracks.find(t=>t.id===subtitleId)
             if(track&&!track.language){showNotice('Sporet mangler språk');return}
@@ -1413,6 +1436,7 @@ function Player({ session }: { session: PlayerSession }) {
           <track key={'ekstra-' + extraSrc} ref={extraRef} kind="subtitles" src={extraSrc} srcLang={extra.language ?? 'und'} label={subtitleLabel(extra)} />
         )}
       </video>
+      {reportOpen && <Suspense fallback={null}><Report id={itemId} close={() => setReport(false)} /></Suspense>}
 
       {!mini && (
         <>

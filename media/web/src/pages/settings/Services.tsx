@@ -282,6 +282,7 @@ export function Services({ title, category }: { title: string; category: string 
             </Row>
           </Section>
           <Section title="Funksjoner">
+            {field('suggestions','Personlige filmtips','Sender nylig sette titler og korte beskrivelser til modellen når brukeren ber om forslag.')}
             {field('recaps', 'Tilbakeblikk fra replikker')}
             {field('descriptions', 'Oversett beskrivelser')}
             {field('translate', 'Oversett undertekster og utdrag')}

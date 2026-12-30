@@ -17,7 +17,7 @@ const ZONE_LABEL: Partial<Record<MediaSegment['type'], string>> = { intro: 'Intr
 const zoneKind = (s: MediaSegment) => (s.type === 'credits' ? 'credits' : s.type === 'commercial' ? 'ad' : 'intro');
 
 /** Background style that shows the trickplay thumbnail for time `t`. */
-function trickplayStyle(tp: Trickplay, t: number, scale: number) {
+export function trickplayStyle(tp: Trickplay, t: number, scale: number) {
   const i = Math.min(tp.count - 1, Math.max(0, Math.floor(t / tp.interval)));
   const perSheet = tp.columns * tp.rows;
   const sheet = Math.floor(i / perSheet);

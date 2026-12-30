@@ -32,6 +32,19 @@ async function walk(root: string, out: string[], subs: string[], images: string[
     // En ufullstendig mappeoversikt må aldri brukes til opprydding.
     throw new Error('Kan ikke lese ' + root + '. Biblioteket er beholdt.', { cause: err });
   }
+  // Opt in so existing libraries keep their individual clips when upgraded.
+  if (process.env.SKJOLD_BLURAY_MAIN === '1' && path.basename(root) === 'BDMV' &&
+      entries.some(e => e.isFile() && e.name === 'index.bdmv') && entries.some(e => e.isDirectory() && e.name === 'STREAM')) {
+    const folder = path.join(root, 'STREAM');
+    let main = '', largest = 0;
+    for (const entry of await fs.promises.readdir(folder, { withFileTypes: true })) {
+      if (!entry.isFile() || !/\.m2ts$/i.test(entry.name)) continue;
+      const file = path.join(folder, entry.name);
+      const { size } = await fs.promises.stat(file);
+      if (size > largest || (size === largest && file < main)) { main = file; largest = size; }
+    }
+    if (main) { out.push(main); return; }
+  }
   if (path.basename(root)==='VIDEO_TS' && entries.some(e=>e.isFile() && e.name==='VIDEO_TS.IFO')) {
     out.push(path.join(root,'VIDEO_TS.IFO'));
     return;
@@ -154,7 +167,8 @@ export async function scanLibrary(lib: LibraryRow, full: boolean, progress: Prog
 }
 
 function upsertMovie(lib: LibraryRow, root: string, file: string): string {
-  const parsed = parseMovie(file.endsWith('/VIDEO_TS/VIDEO_TS.IFO') ? path.dirname(path.dirname(file))+'.iso' : file, root);
+  const disc = process.env.SKJOLD_BLURAY_MAIN === '1' && /\/BDMV\/STREAM\/[^/]+\.m2ts$/i.test(file);
+  const parsed = parseMovie(disc ? path.dirname(path.dirname(path.dirname(file)))+'.m2ts' : file.endsWith('/VIDEO_TS/VIDEO_TS.IFO') ? path.dirname(path.dirname(file))+'.iso' : file, root);
   const key = `movie:${parsed.ids.tmdb ?? ''}:${normalizeTitle(parsed.title)}:${parsed.year ?? ''}`;
   const existing = get<{ id: string }>('SELECT id FROM items WHERE library_id = ? AND match_key = ?', lib.id, key);
   if (existing) return existing.id;

@@ -15,6 +15,7 @@ type Job = {
   last: number;
 };
 const jobs = new Map<string, Job>();
+const pending = new Map<string,number>();
 const cooldown = new Map<string, number>();
 let cursor = 0,
   localBusy = 0;
@@ -59,11 +60,13 @@ export function distributed(id: string, file: string, duration: number, params: 
 }
 async function load(j: Job, n: number) {
   const urls = options().remoteTranscode ? nodeUrls() : [];
-  const start = cursor++,
+  const start = cursor++ % (urls.length||1),
     part = { ...j.params, n };
-  for (let k = 0; k < Math.min(2, urls.length); k++) {
-    const url = urls[(start + k) % urls.length];
-    if ((cooldown.get(url) ?? 0) > Date.now()) continue;
+  const available = [...urls.slice(start),...urls.slice(0,start)]
+    .filter(url=>(cooldown.get(url)??0)<=Date.now())
+    .sort((a,b)=>(pending.get(a)??0)-(pending.get(b)??0));
+  for(const url of available.slice(0,2)){
+    pending.set(url,(pending.get(url)??0)+1);
     try {
       const response = await fetch(url + '/transcode', {
         method: 'POST',
@@ -83,6 +86,7 @@ async function load(j: Job, n: number) {
     } catch {
       if (j.abort.signal.aborted) throw Error();
       cooldown.set(url, Date.now() + 15000);
+    }finally{pending.set(url,(pending.get(url)??1)-1);
     }
   }
   if (localBusy >= 2) throw Error('Lokal kø full');

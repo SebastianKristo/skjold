@@ -179,6 +179,15 @@ export function parseEpisode(filePath: string, showDir: string): ParsedEpisode |
       titleStart = (m.index ?? 0) + m[0].length;
     }
   }
+  if (episode === null) {
+    const anime = base.match(/\s+-\s+(\d{2,3})(?:v\d+)?(?=\s|\[|$)/i) ?? base.match(/第(\d{1,4})話/);
+    if (anime) {
+      season = dirSeason ?? 1;
+      episode = Number(anime[1]);
+      if (!base.slice((anime.index ?? 0) + anime[0].length).trim().startsWith('['))
+        titleStart = (anime.index ?? 0) + anime[0].length;
+    }
+  }
   if (episode === null || season === null) return null;
   if (dirSeason !== null && dirSeason !== season && dirSeason !== 0) {
     // trust the filename but if season dir says 0 (specials) keep 0

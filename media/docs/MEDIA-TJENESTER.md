@@ -55,3 +55,23 @@ Bruk oppdatert serverbilde. Uten Docker kreves Python 3 med PyGObject, GStreamer
 ## Kontroll
 
 Kjør `npm run typecheck` og `node --import tsx --test --test-concurrency=2 test/*.test.ts` fra server. Kjør `npm run build` og `npm test` fra web og `go test ./...` fra tools/model-list. Test eksterne tjenester med egne testkontoer før produksjon.
+
+## Meldinger og samlinger
+
+På web og Windows kan voksne sende feilrapporter fra detaljsiden eller spilleren. Administratorer svarer under Innstillinger → Meldinger og samlinger. Skjold Cloud kan varsle om nye rapporter uten å sende filnavn eller meldingstekst. Alle voksne på serveren kan se en delt samling. Bare eieren kan endre den og avslutte delingen.
+
+Frittstående Media krever SMTP og offentlig HTTPS-adresse for å invitere brukere. En engangslenke gjelder i 48 timer og gir en vanlig voksenkonto med tilgang til hele biblioteket. Del bare lenken med en person du vil gi denne tilgangen. Skjold OS styrer selv hvem som får bruke Media.
+
+Kopien av seerhistorikken inneholder favoritter, sett-status, avspillinger og posisjoner. Oppbevar filen privat. Import oppdaterer samsvarende ID-er i aktiv profil på samme motor. Ta en ny kopi før import. Jellyfin kan hoppe over utilgjengelige titler. Kopien inneholder ikke kontoer, mediefiler eller innstillinger.
+
+Filmtips sender ønsket, inntil 12 tidligere titler og inntil 36 kandidater med korte beskrivelser til valgt KI-tjeneste når brukeren ber om tips. Listeimport bruker TMDB-nøkkelen eller SKJOLD_MDBLIST_KEY og finner opptil 2 000 titler som allerede finnes i biblioteket.
+
+Hurtigkontroll ser etter hull i sesonger, mulige duplikater og filproblemer. Grundig kontroll bruker også FFprobe. Kjør den utenom travle perioder. Kontrollen sletter ingenting og viser de første 500 funnene. Bruk Oppdater for å lese siste resultat. Statusnøkler gjelder i 90 dager og gir bare tilgang til GET /api/media-plus/health med Bearer-autentisering. Skjold OS krever også gyldig OS-økt.
+
+## Bøker og plater
+
+Sett SKJOLD_BOOK_ROOT til en egen absolutt mappe inne på serveren som alle voksne kan lese. Monter den skrivebeskyttet i containeren. Velg Innstillinger → Bøker og skann mappen. EPUB vises som ren tekst per kapittel. CBZ støtter JPEG, PNG og WebP. MP3, M4A, M4B, FLAC og OGG krever støtte i nettleseren. Bokmerker lagres per profil. Krypterte bøker støttes ikke.
+
+For ukrypterte Blu-ray-mapper med én sammenhengende hovedfilm kan den innebygde motoren bruke SKJOLD_BLURAY_MAIN=1 ved skanning. Media velger den største M2TS-filen under BDMV/STREAM. Den kan være feil på plater med ekstramateriale eller flere deler. Test først i et eget bibliotek. Eksisterende enkeltklipp kan bli markert som borte. BD-J, menyer, spillelister over flere klipp og Blu-ray-ISO støttes ikke.
+
+Avspilleren har dialogforsterkning og kapittelvalg når kilden har kapitler. Forhåndsbilder krever genererte spolebilder. Automatisk startkvalitet er valgfri per nettleser og følger faste kvalitetsvalg. Nettleserens anslag brukes først, og manuell måling er reserve i ti minutter.

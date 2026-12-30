@@ -4,6 +4,13 @@ Merkbare endringer i Skjold Media: serveren, web, iPhone, iPad, Mac, Apple TV og
 endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje her. De store nyhetene vises også i
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
+## 31.12.2026
+- Rapporter feil, del samlinger og flytt seerhistorikk på web og Windows.
+- Les EPUB og CBZ og lytt til lydbøker med egne bokmerker.
+- Finn kapitler, fremhev dialog og velg automatisk startkvalitet.
+- Kontroller biblioteket, følg nodestatus og inviter voksne med e-post på frittstående server.
+- Den innebygde skanneren kjenner igjen flere episodenavn og kan velge hovedfilen i en ukryptert Blu-ray-mappe.
+
 ## 30.12.2026
 - Åpne ukrypterte DVD-er fra ISO eller VIDEO_TS og bruk platens egne menyer på web og i appene.
 - Media kan lese bildetekster med OCR og oversette undertekster i bakgrunnen.

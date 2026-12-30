@@ -83,6 +83,9 @@ const kort = (s: string, n = 300) => (s.length > n ? `${s.slice(0, n - 1)}…` :
 /** Hvilke varsler i admin som også går til Skjold Cloud. null = bare i admin. */
 export function varselFraAlert(level: AlertLevel, source: AlertSource, message: string, data?: Record<string, unknown>): Varsel | null {
   const lenke = mediaLenke('/settings');
+  if (source === 'server' && data?.action === 'media-issue') {
+    return { nivå: 'advarsel', tittel: 'Ny feilrapport i Media', tekst: 'Åpne Meldinger og samlinger for å lese rapporten.', lenke: mediaLenke('/settings/meldinger'), nokkel: 'media-issue' };
+  }
   if (source === 'jellyfin' && message.startsWith('Medie-motoren:')) {
     return { nivå: 'kritisk', tittel: 'Jellyfin svarer ikke', tekst: kort(`Skjold Media: ${message.replace(/^Medie-motoren:\s*/, '')}`), lenke, nokkel: 'jellyfin' };
   }

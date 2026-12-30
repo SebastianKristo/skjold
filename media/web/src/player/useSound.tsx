@@ -6,15 +6,18 @@ function connect(video: HTMLVideoElement) {
   const delay = context.createDelay(2);
   const compressor = context.createDynamicsCompressor();
   const level = context.createGain();
+  const speech=context.createBiquadFilter();
+  speech.type='peaking';speech.frequency.value=2100;speech.Q.value=.8;
   const source = context.createMediaElementSource(video);
-  source.connect(delay);
+  source.connect(speech).connect(delay);
   level.connect(context.destination);
   delay.connect(level);
-  return { context, delay, compressor, level };
+  return { speech,context, delay, compressor, level };
 }
 export function useSound(video: RefObject<HTMLVideoElement>) {
   const graph = useRef<ReturnType<typeof connect>>();
   const [ms, set] = useState(0),
+    [dialog,clarify]=useState(false),
     [night, toggle] = useState(false),
     [failed, fail] = useState(false);
   useEffect(
@@ -24,7 +27,7 @@ export function useSound(video: RefObject<HTMLVideoElement>) {
     },
     [],
   );
-  function apply(next: number, quiet: boolean) {
+  function apply(next: number, quiet: boolean,boost=dialog) {
     if (!video.current) return;
     try {
       const v = video.current;
@@ -39,6 +42,9 @@ export function useSound(video: RefObject<HTMLVideoElement>) {
         g.compressor.ratio.value = 9;
         g.delay.connect(g.compressor).connect(g.level);
       } else g.delay.connect(g.level);
+      g.speech.gain.setTargetAtTime(boost?5:0,g.context.currentTime,.025);
+      g.level.gain.setTargetAtTime(boost?.8:1,g.context.currentTime,.025);
+      clarify(boost);
       set(next);
       toggle(quiet);
       fail(false);
@@ -48,6 +54,7 @@ export function useSound(video: RefObject<HTMLVideoElement>) {
   }
   return (
     <>
+      <button className="menu__item" role="menuitemcheckbox" aria-checked={dialog} onClick={()=>apply(ms,night,!dialog)}>Tydeligere tale · {dialog?'På':'Av'}</button>
       <button role="menuitemcheckbox" aria-checked={night} className="menu__item" onClick={() => apply(ms, !night)}>
         Nattmodus · {night ? 'På' : 'Av'}
       </button>

@@ -4,7 +4,7 @@
 //  - Serverens samlinger er Jellyfin-samlinger (BoxSet) og finnes bare med Jellyfin som motor. Alle kan se dem,
 //    bare administratorer kan endre dem.
 import { db, all, get, run, tx } from './db.js';
-import { HttpError, badRequest, newId, notFound, now } from './util/misc.js';
+import { HttpError, badRequest, newId, notFound, now, pool } from './util/misc.js';
 import { engineActive, engineState } from './engine/state.js';
 import { getItem, summary as builtinSummary } from './items.js';
 
@@ -54,6 +54,19 @@ interface Row {
   updated_at: string;
 }
 
+db.exec(`CREATE TABLE IF NOT EXISTS shared_shelves (
+ collection_id TEXT PRIMARY KEY REFERENCES user_collections(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS shelf_owner ON user_collections(user_id,name COLLATE NOCASE);
+CREATE INDEX IF NOT EXISTS shelf_order ON user_collection_items(collection_id,position);`);
+
+export function shareShelf(userId:string,id:string,share:boolean){
+ const row=personalRow(id);
+ if(!row || row.user_id!==userId)throw notFound();
+ if(share)run('INSERT OR IGNORE INTO shared_shelves VALUES (?)',id);
+ else run('DELETE FROM shared_shelves WHERE collection_id=?',id);
+}
+
 const MAX_ITEMS = 2000;
 const NAME_MAX = 120;
 const DESC_MAX = 2000;
@@ -73,7 +86,9 @@ const posterOf = (s: ItemSummary) => (s.type === 'episode' && s.showId ? `/api/i
 export async function resolveItems(userId: string, ids: string[]): Promise<ItemSummary[]> {
   if (!ids.length) return [];
   if (!engineActive()) {
-    return ids.map((id) => getItem(id)).filter((r): r is NonNullable<typeof r> => !!r).map((r) => builtinSummary(r, userId) as ItemSummary);
+    return all<NonNullable<ReturnType<typeof getItem>>>(
+      'SELECT i.* FROM json_each(?) j JOIN items i ON i.id=j.value ORDER BY j.key', JSON.stringify(ids),
+    ).map((row) => builtinSummary(row, userId) as ItemSummary);
   }
   ensureEngine();
   const { queryItems } = await import('./engine/jellyfin/items.js');
@@ -200,12 +215,19 @@ export interface Viewer {
 }
 
 export async function listCollections(user: Viewer, itemId?: string) {
-  const rows = all<Row>('SELECT * FROM user_collections WHERE user_id = ? ORDER BY name COLLATE NOCASE', user.id);
-  const idsBy = new Map(rows.map((r) => [r.id, itemIds(r.id)]));
+  const rows = all<Row>(`SELECT c.* FROM user_collections c WHERE c.user_id = ? OR
+   (c.id IN (SELECT collection_id FROM shared_shelves) AND EXISTS (SELECT 1 FROM users WHERE id=? AND is_kid=0)
+    AND EXISTS (SELECT 1 FROM users WHERE id=c.user_id AND active=1 AND is_kid=0)) ORDER BY name COLLATE NOCASE`, user.id,user.id);
+  const idsBy = new Map(rows.map((r) => [r.id, [] as string[]]));
+  for(let i=0;i<rows.length;i+=400){
+    const keys=rows.slice(i,i+400).map(r=>r.id);
+    for(const x of all<{collection_id:string;item_id:string}>(`SELECT collection_id,item_id FROM user_collection_items WHERE collection_id IN (SELECT value FROM json_each(?)) ORDER BY collection_id,position`,JSON.stringify(keys)))
+      idsBy.get(x.collection_id)!.push(x.item_id);
+  }
   // ett oppslag for mosaikkene til alle personlige samlinger (de første 8 id-ene i hver)
   const sample = [...new Set([...idsBy.values()].flatMap((ids) => ids.slice(0, 8)))];
   const resolved = new Map((await resolveItems(user.id, sample).catch(() => [])).map((s) => [s.id, s]));
-  const personal = rows.map((r) => personalSummary(r, idsBy.get(r.id)!, resolved, itemId));
+  const personal = rows.map((r) => ({...personalSummary(r, idsBy.get(r.id)!, resolved, itemId),canEdit:r.user_id===user.id}));
 
   let server: CollectionSummary[] = [];
   const supported = engineActive();
@@ -213,9 +235,11 @@ export async function listCollections(user: Viewer, itemId?: string) {
     try {
       const j = await jfApi();
       const r = await j.queryItems(user.id, { includeItemTypes: 'BoxSet', fields: 'Overview,ChildCount,DateCreated', sortBy: 'SortName', limit: 500 });
-      server = await Promise.all(
-        r.Items.map(async (d) => serverSummary(d, await boxSetChildren(user.id, d.Id, itemId ? 500 : 8).catch(() => []), user.isAdmin, itemId)),
-      );
+      // Avoid saturating Jellyfin with hundreds of simultaneous requests.
+      await pool(r.Items, 6, async (d, i) => {
+        const children = await boxSetChildren(user.id, d.Id, itemId ? 500 : 8).catch(() => []);
+        server[i] = serverSummary(d, children, user.isAdmin, itemId);
+      });
     } catch {
       server = [];
     }
@@ -233,11 +257,12 @@ export async function listCollections(user: Viewer, itemId?: string) {
 export async function getCollection(user: Viewer, id: string) {
   const row = personalRow(id);
   if (row) {
-    if (row.user_id !== user.id) throw notFound('Samlingen finnes ikke');
+    if (row.user_id !== user.id && !get(`SELECT 1 FROM shared_shelves s JOIN users viewer ON viewer.id=? JOIN users owner ON owner.id=?
+      WHERE s.collection_id=? AND viewer.is_kid=0 AND owner.is_kid=0 AND owner.active=1`,user.id,row.user_id,row.id)) throw notFound('Samlingen finnes ikke');
     const ids = itemIds(row.id);
     const items = await resolveItems(user.id, ids);
     const resolved = new Map(items.map((s) => [s.id, s]));
-    return { ...personalSummary(row, ids, resolved), items };
+    return { ...personalSummary(row, ids, resolved),canEdit:row.user_id===user.id, items };
   }
   if (!engineActive()) throw notFound('Samlingen finnes ikke');
   const d = await boxSet(user.id, id);

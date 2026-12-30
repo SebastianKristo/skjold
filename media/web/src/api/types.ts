@@ -205,6 +205,7 @@ export interface SubtitleTrack {
 }
 
 export interface MediaSource {
+  chapters?:{start:number;title:string|null}[];
   id: string;
   path: string;
   container: string;
@@ -354,6 +355,7 @@ export interface ExternalIds {
 }
 
 export interface ItemDetail extends ItemSummary {
+  criticRating?: number | null;
   /** Biblioteket elementet ligger i (Jellyfin-motoren; mangler i den innebygde). */
   libraryId?: string | null;
   originalTitle: string | null;

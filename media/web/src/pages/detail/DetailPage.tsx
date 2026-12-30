@@ -1,3 +1,4 @@
+const Report = lazy(() => import('../settings/MediaPlus').then(m => ({default:m.Report})));
 import {DiscPlayer} from './DiscPlayer';
 import {Translate} from '../../services';
 // Detail pages for movies, shows, seasons and episodes, laid out like Plex Web:
@@ -258,7 +259,9 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
   const seasonId = isSeason ? item.id : item.seasonId;
 
   // Samme rekkefølge som på kortene (docs/DESIGN.md «Menyer»): avspilling, biblioteket, så «Administrer».
+  const [report,setReport]=useState(false);
   const menuItems: MenuEntry[] = [
+    {label:'Rapporter feil',icon:'info',hidden:!!user?.isKid,onSelect:()=>setReport(true)},
     { label: 'Spill av fra start', icon: 'replay10', onSelect: () => playTarget && navigate(playHref(playTarget.id, { t: 0, sub })), hidden: !resumeAt || !playTarget },
     {
       label: cast.state === 'connected' ? `Spill av på ${cast.device ?? 'TV'}` : 'Spill av på TV',
@@ -419,9 +422,9 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
                   <span className="rating-chip__star">★</span> {rating}
                 </span>
               )}
-              {item.rating ? (
-                <span className="rating-chip" title="Publikumsvurdering på TMDB">
-                  <span className="rating-chip__src">TMDB</span> {Math.round(item.rating * 10)} %
+              {item.criticRating != null ? (
+                <span className="rating-chip" title="Kritikervurdering">
+                  <span className="rating-chip__src">Kritikere</span> {Math.round(item.criticRating)} %
                 </span>
               ) : null}
               {myRating != null && (
@@ -615,6 +618,7 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
       {dialog === 'edit' && <EditMetadataDialog item={item} onClose={() => setDialog(null)} onDone={(d) => { setItem(d); setDialog(null); }} onIdentify={() => setDialog('identify')} />}
       {dialog === 'theme' && <ThemeDialog item={item} info={theme} onClose={() => setDialog(null)} />}
       {dialog === 'segments' && <SegmentsDialog item={item} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); reload(); }} />}
+      {report&&<Report id={item.id} close={()=>setReport(false)}/>}
       {discOpen && dvd && <DiscPlayer item={item.id} source={sourceForDisc.id} close={()=>openDisc(false)} />}
       {dialog === 'subtitles' && <SubtitlesDialog item={item} onClose={() => setDialog(null)} onChanged={reload} />}
       {dialog === 'download' && <DownloadDialog item={item} season={null} onClose={() => setDialog(null)} />}

@@ -26,6 +26,8 @@ export interface SettingsPageDef {
 export const GROUP_LABEL: Record<GroupId, string> = { user: 'Konto', web: 'Denne nettleseren', server: 'Server', status: 'Status' };
 
 export const PAGES: SettingsPageDef[] = [
+  {path:'meldinger', icon:'users', tint:'#e4ad43', label:'Meldinger og samlinger',group:'user',keywords:['Invitasjoner','Statusnøkler','Feilrapporter','Sikkerhetskopi','Diagnostikk','Bibliotekskontroll','Filmtips']},
+  {path:'boker',icon:'list',tint:'#67adbb',label:'Bøker',group:'user',keywords:['Lydbøker','Manga','EPUB','CBZ']},
   { path: 'konto', icon: 'user', tint: '#5E8BFF', label: 'Konto', group: 'user', keywords: ['Navn', 'Profilbilde', 'Passord', 'Skjold-konto', 'Logg ut'] },
   {path:'epost',label:'E-postvarsler',group:'user',icon:'globe',tint:'#56A3D6'},
   {path:'server/utseende', label:'Utseende på serveren', group:'server', icon:'globe', section:'Bibliotek og innhold', tint:'#B293E7',admin:true,keywords:['Logo', 'Faneikon', 'Innlogging', 'Kvalitetsmerker']},

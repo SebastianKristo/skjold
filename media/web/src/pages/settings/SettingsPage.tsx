@@ -1,3 +1,6 @@
+import { lazy, Suspense } from 'react';
+const MediaPlus = lazy(() => import('./MediaPlus').then(m => ({ default: m.MediaPlus })));
+const Books = lazy(() => import('./MediaPlus').then(m => ({ default: m.Books })));
 import {Services,MailPreferences} from './Services';
 // /settings – one settings area laid out like Plex Web: a narrow sidebar with plain text groups
 // («<brukernavn>», «Denne nettleseren», «<servernavn> ▾» med underoverskrifter, «Status») and one page at a time on the right.
@@ -38,6 +41,8 @@ const COMPONENTS: Record<string, ComponentType> = {
   'server/epost':()=> <Services title="E-post" category="mail"/>,
   'server/automatikk': Automation,
   'status/avspilling': () => <Automation playback />,
+  meldinger: MediaPlus,
+  boker: Books,
   konto: AccountPage,
   innlogging: LoginSecurityPage,
   enheter: DevicesPage,
@@ -98,7 +103,7 @@ export function SettingsPage() {
         )}
         {page && Body && (
           <AdvancedProvider open={!!adv[page.path]} toggle={() => setAdv((a) => ({ ...a, [page.path]: !a[page.path] }))}>
-            <Body key={page.path} />
+            <Suspense fallback={<p>Laster …</p>}><Body key={user.id + page.path + user.isAdmin} /></Suspense>
           </AdvancedProvider>
         )}
       </main>

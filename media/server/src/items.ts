@@ -238,6 +238,7 @@ export function mediaSource(src: MediaSourceRow) {
     video: v ? { codec: v.codec, width: v.width, height: v.height, profile: v.profile, hdr: v.hdr, bitDepth: v.bitDepth, fps: v.fps } : null,
     audioTracks: audioTracks(src),
     subtitleTracks: subtitlesFor(src.item_id, src.id),
+    chapters: json<{start:number;title:string|null}[]>(src.chapters,[]).map(c=>({start:c.start,title:c.title})),
     embeddedSubtitleCount: json<EmbeddedSub[]>(src.subs, []).length,
   };
 }

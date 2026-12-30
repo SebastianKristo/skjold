@@ -116,6 +116,11 @@ export function jobKey() {
 export function installEncoder(app: FastifyInstance) {
   let busy = 0;
   const cap = Number(process.env.SKJOLD_NODE_JOBS ?? 2);
+  app.get('/capacity', async(req,reply)=>{
+    const key=jobKey(), auth=Buffer.from(req.headers.authorization??''), expected=Buffer.from('Bearer '+key);
+    if(!key||auth.length!==expected.length||!timingSafeEqual(auth,expected))return reply.code(403).send();
+    return reply.header('Cache-Control','no-store').send({busy,capacity:Number.isInteger(cap)&&cap>0?cap:0});
+  });
   app.post<{ Body: { ticket: string; part: Slice } }>('/transcode', { bodyLimit: 16384 }, async (req, reply) => {
     const key = jobKey(),
       auth = Buffer.from(req.headers.authorization ?? ''),

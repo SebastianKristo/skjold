@@ -81,6 +81,7 @@ export function run(cmd: string, args: string[], opts: { timeoutMs?: number; max
     p.stdout.on('data', (d: Buffer) => {
       outLen += d.length;
       if (outLen <= max) out.push(d);
+      else if (!p.killed) p.kill('SIGKILL');
     });
     p.stderr.on('data', (d: Buffer) => {
       if (err.length < 64_000) err += d.toString();

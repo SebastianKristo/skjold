@@ -41,6 +41,7 @@ const ArrSearchPage = lazy(() => import('./pages/ArrSearchPage').then((m) => ({ 
 const ServerSetupWizard = lazy(() => import('./pages/ServerSetupWizard').then((m) => ({ default: m.ServerSetupWizard })));
 const SubtitleEditorPage = lazy(() => import('./pages/SubtitleEditorPage').then((m) => ({ default: m.SubtitleEditorPage })));
 
+const Invite=lazy(()=>import('./pages/settings/MediaPlus').then(m=>({default:m.Invite})));
 function Gate() {
   const { status, user } = useAuth();
   const { pathname, search } = useLocation();
@@ -56,6 +57,7 @@ function Gate() {
   const handoff = inBrowser ? null : wantsHandoff(pathname, search);
   if (handoff) return <AppHandoffPage code={handoff.code} platform={handoff.platform} onContinue={() => setInBrowser(true)} />;
   if (status === 'setup') return <SetupPage />;
+  if (status === 'login' && /^#invitasjon=[a-f0-9]{64}$/.test(location.hash)) return <Suspense fallback={<PageLoader />}><Invite /></Suspense>;
   if (status === 'login') return <LoginPage />;
 
   return (

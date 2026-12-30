@@ -53,7 +53,7 @@ import freeHooks from './free/index.js';
 import plexRoutes, { PLEX_PUBLIC } from './routes/plex.js';
 import { markHomeStale } from './homeCache.js';
 
-const PUBLIC = [/^\/api\/media-model-source$/, /^\/api\/media-style$/, /^\/api\/health$/, /^\/api\/system\/info$/, /^\/api\/setup$/, /^\/api\/auth\/login$/, /^\/api\/hls\//, /^\/api\/images\//, /^\/api\/trickplay\//, /^\/api\/engine\/s\//, PASSWORDLESS_PUBLIC, CLOUD_PUBLIC, AVATARS_PUBLIC, ARR_PUBLIC, ARR_WEBHOOK_PUBLIC, LIVETV_PUBLIC, PLEX_PUBLIC];
+const PUBLIC = [/^\/api\/media-plus\/claim$/, /^\/api\/media-plus\/health$/, /^\/api\/media-model-source$/, /^\/api\/media-style$/, /^\/api\/health$/, /^\/api\/system\/info$/, /^\/api\/setup$/, /^\/api\/auth\/login$/, /^\/api\/hls\//, /^\/api\/images\//, /^\/api\/trickplay\//, /^\/api\/engine\/s\//, PASSWORDLESS_PUBLIC, CLOUD_PUBLIC, AVATARS_PUBLIC, ARR_PUBLIC, ARR_WEBHOOK_PUBLIC, LIVETV_PUBLIC, PLEX_PUBLIC];
 
 const app = Fastify({
   logger: { level: process.env.LOG_LEVEL ?? 'info', transport: undefined, stream: logStream }, // logStream: tee into Logger › Serverlogg
@@ -97,7 +97,7 @@ app.addHook('onSend', async (req, reply, payload) => {
 // Hjem bufres per bruker (homeCache.ts). Alt som endrer noe gjør den gammel: brukerens egne endringer bare for
 // brukeren, en administrators endringer (metadata, bilder, biblioteker) for alle – unntatt fremdrift under avspilling.
 app.addHook('onResponse', async (req) => {
-  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS' || !req.user) return;
+  if (req.url.startsWith('/api/dvd/') || req.url.startsWith('/api/media-plus/') || req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS' || !req.user) return;
   const url = req.url.split('?')[0]!;
   if (!url.startsWith('/api/')) return;
   markHomeStale(req.user.isAdmin && !url.startsWith('/api/playback/') ? null : req.user.id);
@@ -148,6 +148,8 @@ await app.register(adminHooks);
 await app.register(arrHooks);
 await app.register(profileHooks);
 dvdRoutes(app);
+const { installPlus } = await import('./services/plus.js');
+installPlus(app);
 // Gratis filmer: sjekk av innstillingene (free/index.ts)
 await app.register(freeHooks);
 

@@ -1,0 +1,106 @@
+.mediaPlus {
+  max-width: 820px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.mediaPlus fieldset {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+.mediaPlus section {
+  margin-bottom: 24px;
+}
+.mediaPlus form,
+.plusLine,
+.plusStatus {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-block: 12px;
+}
+.plusLine,
+.plusStatus {
+  justify-content: space-between;
+}
+.plusLine,
+.mediaPlus details {
+  border-bottom: 1px solid #8883;
+}
+.mediaPlus summary {
+  padding: 14px 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+.mediaPlus label {
+  display: grid;
+  gap: 6px;
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.mediaPlus label.plusLine {
+  display: flex;
+}
+.mediaPlus :is(input, textarea, select) {
+  padding: 10px 14px;
+  background: #19191b;
+  color: #eee;
+  border-radius: 10px;
+  border: 1px solid #ffffff38;
+  max-width: 100%;
+  min-width: 0;
+  font: inherit;
+}
+.mediaPlus textarea {
+  min-height: 92px;
+  flex: 1 1 100%;
+}
+.mediaPlus .btn {
+  background: #ffffff14;
+  color: inherit;
+  margin: 3px;
+  min-height: 42px;
+}
+.mediaPlus .btn:hover,
+.mediaPlus .btn--primary {
+  background: var(--accent, #d9a441);
+  color: #111;
+}
+.mediaPlus a,
+.mediaPlus summary:hover {
+  color: var(--accent, #d9a441);
+}
+.plusStatus {
+  position: sticky;
+  top: 8px;
+  z-index: 4;
+  background: #29292d;
+  color: #fff;
+  border-radius: 12px;
+  padding: 12px 16px;
+}
+.plusStatus button {
+  color: inherit;
+  font-size: 22px;
+}
+.mediaPlus.invite {
+  margin: 12vh auto;
+  padding: 28px;
+  max-width: 500px;
+}
+.mediaPlus img {
+  max-width: 100%;
+  display: block;
+  margin: auto;
+}
+.mediaPlus article {
+  white-space: pre-line;
+  font: 1.2rem/1.75 Georgia, serif;
+  max-width: 65ch;
+  margin: auto;
+}
+.mediaPlus audio {
+  width: 100%;
+}

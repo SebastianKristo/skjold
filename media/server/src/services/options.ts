@@ -13,6 +13,7 @@ export const defaults = {
   errors: false,
   additions: false,
   ai: false,
+  suggestions:false,
   model: '',
   recapModel: '',
   recaps: false,
