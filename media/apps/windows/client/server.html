@@ -1,0 +1,13 @@
+<!doctype html><html lang="nb"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'">
+<title>Skjold Media</title>
+<style>
+@font-face{font-family:Sora;src:url(web/fonts/sora-latin-400-normal.woff2)}
+*{box-sizing:border-box}body{margin:0;height:100vh;background:radial-gradient(ellipse at 5% -18%,#452c87,transparent 52%),radial-gradient(ellipse at 95% -25%,#715028,transparent 51%),#0b0b0c;color:#fff;font:16px Sora,Segoe UI,sans-serif;display:grid;align-items:center;justify-content:center}
+header{position:absolute;top:36px;left:42px;display:flex;gap:14px;align-items:center;letter-spacing:4px;font-weight:700}img{width:38px;border-radius:10px}form{width:480px}h1{font-size:44px;letter-spacing:-2px;margin:0 0 14px}p{color:#c8c5cf;line-height:1.6;margin:0 0 34px}input,button{font:inherit;width:100%;padding:16px 19px;border-radius:14px;border:1px solid #ffffff28;background:#ffffff0c;color:white;margin:10px 0}button{cursor:pointer;border-radius:32px;background:white;font-weight:bold;color:#131313}button:disabled{opacity:.6}output{display:block;font-size:14px;color:#ffa494;min-height:35px}input:focus-visible{outline:2px solid #f0c46a}
+</style>
+<header><img src="web/icon-192.png" alt="">SKJOLD</header>
+<form><h1>Koble til Media</h1><p>Skriv inn adressen til Media-serveren din. Du kan bytte server senere med Ctrl + Shift + S.</p>
+<label>Serveradresse<input required autofocus spellcheck="false" placeholder="https://media.eksempel.no"></label>
+<button>Koble til</button><output role="alert"></output></form>
+<script src="server.js"></script></html>

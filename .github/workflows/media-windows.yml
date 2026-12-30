@@ -1,0 +1,30 @@
+name: Media – Windows
+on:
+  pull_request:
+    paths: ['media/apps/windows/**', 'media/web/**', '.github/workflows/media-windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Bygg Media-grensesnittet
+        working-directory: media/web
+        run: |
+          npm ci
+          npm run build
+      - name: Bygg og prøv Windows-appen
+        working-directory: media/apps/windows
+        run: |
+          npm ci --ignore-scripts
+          npm test
+          npm run build
+          node smoke.cjs
