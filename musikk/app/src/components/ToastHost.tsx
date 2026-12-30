@@ -1,13 +1,14 @@
+import { useFarger } from '../tema';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useToast } from '../toast';
-import { colors } from '../theme';
 import { DUR, inn, useReduceMotion, utAnim } from '../motion';
 import { T } from './ui';
 
 /** Beskjeden toner inn og glir litt opp, og toner ut igjen (i stedet for å blinke inn og ut). */
 export function ToastHost() {
+  const colors = useFarger();
   const t = useToast();
   const insets = useSafeAreaInsets();
   const rolig = useReduceMotion();
@@ -29,7 +30,7 @@ export function ToastHost() {
       accessibilityLiveRegion="polite"
       style={[s.wrap, { bottom: insets.bottom + 110, opacity: v, transform: rolig ? [] : [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }, { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }] }]}
     >
-      <Animated.View style={s.toast}><T size={14} weight="semibold" color={colors.bgDeep} numberOfLines={2}>{vist.text}</T></Animated.View>
+      <Animated.View style={s.toast}><T size={14} weight="semibold" color="#0B0B0C" numberOfLines={2}>{vist.text}</T></Animated.View>
     </Animated.View>
   );
 }

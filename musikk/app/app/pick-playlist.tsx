@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../src/tema';
 import { MenyArk } from '../src/components/ValgArk';
 import { SpillelisteKnapp } from '../src/components/SpillelisteKnapp';
 import { useState } from 'react';
@@ -14,8 +15,7 @@ import { tap } from '../src/haptics';
 import { SearchField } from '../src/components/SearchField';
 import { useWebDialog, WebDialog } from '../src/components/WebDialog';
 import { Cover, T } from '../src/components/ui';
-import { menyStil } from '../src/components/Menu';
-import { colors } from '../src/theme';
+import { useMenyStil } from '../src/components/Menu';
 
 const android = Platform.OS === 'android';
 
@@ -28,6 +28,9 @@ export default function PickPlaylist() {
 }
 
 function Picker({ dialog, soker, setSoker }: { dialog: boolean; soker: boolean; setSoker: (v: boolean) => void }) {
+  const menyStil = useMenyStil();
+  const s = useStil();
+  const colors = useFarger();
   const ios = Platform.OS === 'ios';
   const p = pendingPick();
   const insets = useSafeAreaInsets();
@@ -112,7 +115,7 @@ function Picker({ dialog, soker, setSoker }: { dialog: boolean; soker: boolean; 
                 <Pressable
                   key={x.id}
                   onPress={() => velg(x)}
-                  style={({ pressed }) => [ios ? [menyStil.item, { gap: 16 }] : s.row, android && s.androidRow, android && on && s.selected, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }]}
+                  style={({ pressed }) => [ios ? [menyStil.item, { gap: 16 }] : s.row, android && s.androidRow, android && on && s.selected, pressed && { backgroundColor: `rgba(${colors.blekk},0.06)` }]}
                   accessibilityRole="button"
                   accessibilityState={{ selected: on }}
                   accessibilityLabel={x.name}
@@ -123,7 +126,7 @@ function Picker({ dialog, soker, setSoker }: { dialog: boolean; soker: boolean; 
                       <T weight="semibold" size={16} numberOfLines={1} color={on ? colors.accent : colors.text}>{x.name}</T>
                       <T size={13} color={colors.textDim}>{x.trackCount ?? 0} {x.trackCount === 1 ? 'sang' : 'sanger'}</T>
                     </View>
-                    {on ? <View style={s.on}><Icon name="check" size={15} color={android ? '#390B05' : '#fff'} strokeWidth={3.2} /></View> : android ? <View style={s.radio} /> : ios ? null : <Icon name="chevronRight" size={16} color="rgba(255,255,255,0.35)" />}
+                    {on ? <View style={s.on}><Icon name="check" size={15} color={android ? '#390B05' : '#fff'} strokeWidth={3.2} /></View> : android ? <View style={s.radio} /> : ios ? null : <Icon name="chevronRight" size={16} color={`rgba(${colors.blekk},0.35)`} />}
                   </View>
                 </Pressable>
               );
@@ -137,20 +140,22 @@ function Picker({ dialog, soker, setSoker }: { dialog: boolean; soker: boolean; 
 }
 
 function ListSurface({ flat, children }: { flat: boolean; children: React.ReactNode }) {
+  const s = useStil();
+  const colors = useFarger();
   if (android) return <View style={{ gap: 4 }}>{children}</View>;
-  return flat ? <View>{children}</View> : <Glass radius={24} tint="rgba(40,40,40,0.45)" style={s.card}>{children}</Glass>;
+  return flat ? <View>{children}</View> : <Glass radius={24} tint={colors.lys ? 'rgba(255,255,255,0.78)' : 'rgba(40,40,40,0.45)'} style={s.card}>{children}</Glass>;
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 10 },
-  card: { overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.1)' },
+  card: { overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: `rgba(${colors.blekk},0.1)` },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12 },
   androidRow: { backgroundColor: colors.surface, borderRadius: 18, paddingLeft: 10 },
-  selected: { backgroundColor: '#452725', borderRadius: 24 },
+  selected: { backgroundColor: colors.lys ? colors.faneValgt : '#452725', borderRadius: 24 },
   radio: { width: 22, height: 22, marginHorizontal: 2, borderWidth: 2, borderColor: colors.textDim, borderRadius: 11 },
   rowText: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 72, paddingRight: 16 },
-  sep: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.12)' },
+  sep: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: `rgba(${colors.blekk},0.12)` },
   menyTekst: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   on: { width: 26, height: 26, borderRadius: 13, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
-});
+}));

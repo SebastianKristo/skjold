@@ -1,3 +1,4 @@
+import { Tema } from '../src/tema';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Pressable } from '../src/components/Trykk';
@@ -16,6 +17,7 @@ import { Button, Cover, ErrorView, Loading, Logo, T } from '../src/components/ui
 import { colors, fonts } from '../src/theme';
 import type { MusicAge, Recap } from '../src/types';
 import { APP_NAME } from '../src/brand';
+import { RecapTom } from '../src/components/RecapTom';
 import { SkjoldMark } from '../src/components/SkjoldMark';
 
 // Klang Recap: året ditt som historier i stående format — svarte, røde, blå og gule kort
@@ -109,6 +111,11 @@ const SIDE = (w: number, h: number) => Math.max(24, (w - U(w, h)) / 2 + 24);
 type Slide = { key: string; bg: string; fg: string; render: (w: number, h: number) => ReactNode };
 
 export default function RecapScreen() {
+  // Fortellingen har egen bakgrunn og forgrunn på hvert bilde.
+  return <Tema.Provider value={colors}><Fortelling /></Tema.Provider>;
+}
+
+function Fortelling() {
   const params = useLocalSearchParams<{ year?: string; month?: string }>();
   const year = Number(params.year) || new Date().getFullYear();
   const month = Number(params.month) || undefined;
@@ -129,14 +136,7 @@ export default function RecapScreen() {
   if (q.error || !r) return <View style={[s.wrap, { backgroundColor: colors.bg }]}><ErrorView message={q.error ?? 'Fant ikke Recap'} onRetry={q.reload} /></View>;
 
   if (r.plays === 0) {
-    return (
-      <View style={[s.wrap, { backgroundColor: PAL.black, padding: 24, paddingTop: insets.top + 24, gap: 12 }]}>
-        <SkjoldMark size={40} />
-        <T weight="extrabold" size={32}>Recap {label}</T>
-        <T color={colors.textDim}>Ingen avspillinger er logget i {label}. Spill musikk med {APP_NAME}, så fylles Recap opp av seg selv.</T>
-        <Button title="Lukk" variant="secondary" onPress={() => router.back()} style={{ alignSelf: 'flex-start' }} />
-      </View>
-    );
+    return <RecapTom label={label} year={year} month={month} />;
   }
 
   return <Stories r={r} year={label} w={w} h={h} wide={wide} topInset={wide ? 16 : insets.top + 8} bottomInset={wide ? 18 : insets.bottom + 14} />;

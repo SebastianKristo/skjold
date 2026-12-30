@@ -1,10 +1,10 @@
+import { lagStil, useFarger } from '../tema';
 import { Fragment, useRef, useState } from 'react';
 import { Modal, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api';
 import { go } from '../nav';
 import { formatBytes, lagringsplass, OFFLINE_SUPPORTED, useOffline } from '../offline';
-import { colors } from '../theme';
 import type { User } from '../types';
 import { AppMark } from './AppMark';
 import { Glass } from './Glass';
@@ -16,6 +16,8 @@ import { T } from './ui';
 type Valg = [IconName, string, string];
 
 export function ProfilMeny({ user, lukk }: { user: User; lukk: () => void }) {
+  const s = useStil();
+  const colors = useFarger();
   const ios = Platform.OS === 'ios';
   const [synlig, settSynlig] = useState(true);
   const mal = useRef<string | undefined>(undefined);
@@ -43,7 +45,7 @@ export function ProfilMeny({ user, lukk }: { user: User; lukk: () => void }) {
         <Fragment key={sti}>
           {i > 0 && <View style={s.skille} />}
           <Pressable style={s.rad} accessibilityRole="button" onPress={aapne(sti)}>
-            <Icon name={ikon} color="#c7c6cb" size={22} />
+            <Icon name={ikon} color={colors.lys ? colors.textDim : '#c7c6cb'} size={22} />
             <T weight="semibold" size={14} style={{ flex: 1 }}>{tekst}</T>
           </Pressable>
         </Fragment>
@@ -73,7 +75,7 @@ export function ProfilMeny({ user, lukk }: { user: User; lukk: () => void }) {
             </Glass>
           ) : (
             <Pressable accessibilityLabel="Lukk profilmenyen" accessibilityRole="button" onPress={avslutt} style={s.lukk}>
-              <Icon name="close" size={23} color="#c7c6cb" />
+              <Icon name="close" size={23} color={colors.lys ? colors.textDim : '#c7c6cb'} />
             </Pressable>
           )}
           <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 12, gap: 12, paddingBottom: 20 + (bred ? 0 : kant.bottom) }}>
@@ -95,12 +97,12 @@ export function ProfilMeny({ user, lukk }: { user: User; lukk: () => void }) {
                 <Icon name="download" size={22} color={colors.accent} />
                 <View style={{ flex: 1, gap: 6 }}>
                   <T weight="semibold" size={14}>{prosent == null ? 'Nedlastinger' : prosent + ' % av lagringsplassen på enheten brukt'}</T>
-                  {prosent != null && <View style={{ height: 5, backgroundColor: '#414144', borderRadius: 4 }}>
+                  {prosent != null && <View style={{ height: 5, backgroundColor: colors.lys ? colors.line : '#414144', borderRadius: 4 }}>
                     <View style={{ height: 5, width: `${prosent}%`, backgroundColor: colors.accent, borderRadius: 4 }} />
                   </View>}
                   <T size={13} color={colors.textDim}>{bruk.count} spor lastet ned · {formatBytes(bruk.bytes)}</T>
                   {bruk.pending > 0 && <T size={13}>{bruk.pending} pågår</T>}
-                  <T size={14} weight="semibold" color="#ffb4aa" style={{ alignSelf: 'flex-end', marginTop: 8 }}>Vis nedlastinger</T>
+                  <T size={14} weight="semibold" color={colors.lys ? colors.accent : '#ffb4aa'} style={{ alignSelf: 'flex-end', marginTop: 8 }}>Vis nedlastinger</T>
                 </View>
               </Pressable>
             )}
@@ -113,13 +115,13 @@ export function ProfilMeny({ user, lukk }: { user: User; lukk: () => void }) {
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   kontoknapp: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9,
-    marginHorizontal: 12, marginBottom: 14, borderRadius: 24, minHeight: 44, backgroundColor: '#353639' },
-  ark: { width: '100%', backgroundColor: '#292a2d', overflow: 'hidden' },
+    marginHorizontal: 12, marginBottom: 14, borderRadius: 24, minHeight: 44, backgroundColor: colors.lys ? colors.surface2 : '#353639' },
+  ark: { width: '100%', backgroundColor: colors.lys ? colors.surface : '#292a2d', overflow: 'hidden' },
   lukk: { alignSelf: 'flex-end', height: 54, width: 62, justifyContent: 'center', alignItems: 'center' },
-  kort: { backgroundColor: '#19191b', borderRadius: 28, overflow: 'hidden' },
+  kort: { backgroundColor: colors.lys ? colors.bgDeep : '#19191b', borderRadius: 28, overflow: 'hidden' },
   rad: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 16, paddingVertical: 14 },
-  pil: { width: 30, height: 40, backgroundColor: '#353639', borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  skille: { height: StyleSheet.hairlineWidth, backgroundColor: '#434346' },
-});
+  pil: { width: 30, height: 40, backgroundColor: colors.lys ? colors.surface2 : '#353639', borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  skille: { height: StyleSheet.hairlineWidth, backgroundColor: colors.lys ? colors.line : '#434346' },
+}));

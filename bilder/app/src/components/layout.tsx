@@ -9,7 +9,8 @@ import { oppsett } from '../theme';
  * Brede Android-vinduer har en smal sidemeny under logoen. Vis den på web med EXPO_PUBLIC_FOLD_OPPSETT=1.
  * For skjermbilder kan web bygges med iPad-oppsettet: `EXPO_PUBLIC_IPAD_OPPSETT=1 npm run build:web`.
  */
-export const androidOppsett = Platform.OS === 'android' || process.env.EXPO_PUBLIC_FOLD_OPPSETT === '1';
+export const androidOppsett = Platform.OS === 'android' || process.env.EXPO_PUBLIC_FOLD_OPPSETT === '1' ||
+  (Platform.OS === 'web' && process.env.EXPO_PUBLIC_BILDER_DEMO === '1' && typeof window !== 'undefined' && window.name === 'bilder-mobil');
 export const ipadOppsettMulig = Platform.OS === 'ios' || process.env.EXPO_PUBLIC_IPAD_OPPSETT === '1';
 
 /** Sant på iPad (iOS med bred skjerm). Kaller alltid `useIsWide`, så hooks kommer i samme rekkefølge overalt. */

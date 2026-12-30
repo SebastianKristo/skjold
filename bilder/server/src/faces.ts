@@ -23,14 +23,14 @@ export const DEFAULT_CLUSTER: ClusterOptions = { maxDistance: 0.5, minFaces: 3 }
 
 export async function assignFace(sql: Sql, faceId: string, opts: ClusterOptions = DEFAULT_CLUSTER): Promise<string | null> {
   return sql.tx(async (q) => {
-    const [face] = await q.query<{ id: string; owner_id: string; person_id: string | null; has: boolean; folder_id: string | null }>(
-      `SELECT f.id, f.owner_id, f.person_id, f.embedding IS NOT NULL AS has, a.folder_id
+    const [face] = await q.query<{ id: string; asset_id:string; owner_id: string; person_id: string | null; has: boolean; folder_id: string | null }>(
+      `SELECT f.id, f.asset_id, f.owner_id, f.person_id, f.embedding IS NOT NULL AS has, a.folder_id
          FROM faces f JOIN assets a ON a.id = f.asset_id WHERE f.id = $1 FOR UPDATE OF f`,
       [faceId],
     );
     if (!face || face.person_id || !face.has) return face?.person_id ?? null;
-    const neighbors = await q.query<{ id: string; person_id: string | null; d: number }>(
-      `SELECT f.id, f.person_id, f.embedding <=> me.embedding AS d
+    const neighbors = await q.query<{ id: string; asset_id:string; person_id: string | null; d: number }>(
+      `SELECT f.id, f.asset_id, f.person_id, f.embedding <=> me.embedding AS d
          FROM faces f JOIN assets fa ON fa.id = f.asset_id, faces me
         WHERE me.id = $1 AND f.owner_id = me.owner_id AND f.id <> me.id AND f.embedding IS NOT NULL
           AND fa.folder_id IS NOT DISTINCT FROM $3::uuid
@@ -44,7 +44,8 @@ export async function assignFace(sql: Sql, faceId: string, opts: ClusterOptions 
       await q.query('UPDATE faces SET person_id = $2 WHERE id = $1', [faceId, withPerson.person_id]);
       return withPerson.person_id;
     }
-    if (neighbors.length + 1 < opts.minFaces) return null;
+    // Mange scener fra samme video skal ikke opprette en person alene.
+    if (new Set([face.asset_id,...neighbors.map(n=>n.asset_id)]).size < opts.minFaces) return null;
     const [p] = await q.query<{ id: string }>('INSERT INTO people (owner_id, folder_id) VALUES ($1, $2) RETURNING id', [face.owner_id, face.folder_id]);
     const ids = [faceId, ...neighbors.map((n) => n.id)];
     await q.query('UPDATE faces SET person_id = $2 WHERE id = ANY($1::uuid[]) AND person_id IS NULL', [ids, p.id]);

@@ -25,6 +25,9 @@ import { Toppfelt, ToppfeltTelefon, toppfeltEnRad, toppfeltHøyde } from '../src
 import { Bunnkapsel, BUNNKAPSEL_HØYDE } from '../src/redigering/Bunnkapsel';
 import { Formellinje, FORMELLINJE_HØYDE } from '../src/redigering/Formellinje';
 import { FilArk } from '../src/redigering/FilArk';
+import { skriptForRammer } from '../src/redigering/dokumentramme';
+import { toner } from '../src/redigering/ios';
+import { KapselKnapp } from '../src/redigering/glass';
 import { Formatlinje, FORMATLINJE_HØYDE } from '../src/redigering/Formatlinje';
 import { Meny } from '../src/redigering/Meny';
 import { Beskjed } from '../src/redigering/Beskjed';
@@ -89,10 +92,13 @@ function ServerRedigering() {
   const slag = slagForRedigering(navn, VARIANT.slag);
   // iPhone-oppsettet: smale skjermer i Regneark og Presentasjon. iPad og Dokument beholder toppfeltet med «…»-menyen.
   const telefon = bredde < WIDE && telefonOppsett(slag);
-  const topp = useMemo(() => (telefon ? toppKnapperTelefon(slag) : toppKnapper(slag)), [slag, telefon]);
   const bunn = useMemo(() => bunnKnapper(slag), [slag]);
   const format = useMemo(() => formatKnapper(slag), [slag]);
   const [r, send1] = useReducer(oppdater, START);
+  const reserve = Platform.OS === 'ios' && !r.bro;
+  // Uten bunnkapsel må blant annet Sett inn være tilgjengelig øverst.
+  const telefonTopp = telefon && !reserve;
+  const topp = useMemo(() => (telefonTopp ? toppKnapperTelefon(slag) : toppKnapper(slag)), [slag, telefonTopp]);
   const [tastatur, setTastatur] = useState(0);
   const [meny, setMeny] = useState<{ id: MenyId; fra: 'topp' | 'format' | 'stripe' | 'bunn'; knapp: string } | null>(null);
   // iPhone: Fil-arket, og arkfanene i stedet for verktøyene i kapselen nederst (Regneark).
@@ -470,7 +476,11 @@ function ServerRedigering() {
   const enRad = toppfeltEnRad(bredde, bred);
   const toppKant = inn.top + toppfeltHøyde(enRad);
   const menyBredde = Math.min(bred ? 340 : 316, bredde - 24);
-  const tomt = Platform.OS === 'android' ? inn.bottom : 0;
+  // Dokumentets vanlige lastemelding er nok for Skjolds grunnverktøy.
+  // Ekstra ark- og lysbildelinjer krever fortsatt den utvidede broen.
+  const enkelTopp = reserve && !r.lastet && søk === null;
+  const synligTopp = enkelTopp ? inn.top + 48 : toppKant;
+  const tomt = Platform.OS === 'android' || (reserve && !skriver) ? inn.bottom : 0;
   // iOS: tastaturet ligger over skjermen, så linja løftes like høyt. Android: vinduet krymper selv (adjustResize).
   const formatBunn = 8 + (Platform.OS === 'ios' ? (skriver ? tastatur : inn.bottom) : (skriver ? 0 : inn.bottom));
   const løft = Platform.OS === 'ios' ? tastatur : 0;
@@ -479,11 +489,11 @@ function ServerRedigering() {
   const egneLinjer = telefon && slag === 'regneark' && r.versjon >= 3;
   const innholdsfelt = slag === 'regneark' && !egneLinjer;
   const overFormat = formatBunn + FORMATLINJE_HØYDE + 8 + (slag === 'regneark' ? INNHOLDSFELT_HØYDE + 8 : 0);
-  const stripe = !telefon && slag === 'presentasjon' && !skriver && søk === null && r.lastet && !feil;
+  const stripe = !reserve && !telefon && slag === 'presentasjon' && !skriver && søk === null && r.lastet && !feil;
   // iPhone: området nederst (lysbildene eller formellinja, og kapselen) står under dokumentet, ikke over det, så
   // lysbildet og rutenettet får plassen over. Kapselen flyter like over hjemlinja.
   const bunnPad = Platform.OS === 'ios' ? Math.max(inn.bottom - 12, 10) : 10;
-  const visBunn = telefon && !skriver && !feil;
+  const visBunn = !reserve && telefon && !skriver && !feil;
   const bunnHøyde = !visBunn ? 0
     : BUNNKAPSEL_HØYDE + 8 + bunnPad + (slag === 'presentasjon' ? LYSBILDEPANEL_HØYDE : egneLinjer ? FORMELLINJE_HØYDE : 0);
   const mørkPresentasjon = telefon && slag === 'presentasjon' && currentScheme() === 'dark';
@@ -510,7 +520,19 @@ function ServerRedigering() {
       {/* Presentasjon på iPhone: mørk, svakt gradert bakgrunn rundt lysbildet. */}
       {mørkPresentasjon ? <LinearGradient colors={['#1f1f1f', '#0b0b0b']} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} pointerEvents="none" /> : null}
       <StatusBar style={currentScheme() === 'dark' ? 'light' : 'dark'} />
-      {telefon && søk === null ? (
+      {enkelTopp ? (
+        <View style={{ height: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, backgroundColor: colors.card }}>
+          <KapselKnapp ikon={skriver ? 'ferdig' : 'tilbake'} etikett={skriver ? 'Lukk tastaturet' : 'Tilbake'}
+            onPress={skriver ? ferdig : avslutt} />
+          <T size={16} weight="semibold" accessibilityRole="header" numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>
+            {visningsnavn(navn, slag)}
+          </T>
+          <KapselKnapp ikon="mer" etikett="Fil og flere valg" onPress={() => {
+            if (telefon) utfør({ type: 'app', handling: 'fil' });
+            else setMeny({ id: 'mer', fra: 'topp', knapp: 'mer' });
+          }} />
+        </View>
+      ) : telefonTopp && søk === null ? (
         <ToppfeltTelefon slag={slag === 'presentasjon' ? 'presentasjon' : 'regneark'} knapper={topp} tilstander={r.tilstander} skriver={skriver}
           navn={visningsnavn(navn, slag)} onFerdig={ferdig} onTilbake={avslutt} onKnapp={toppTrykk} åpen={åpenTopp} enRad={enRad}
           onFil={() => utfør({ type: 'app', handling: 'fil' })} />
@@ -531,7 +553,11 @@ function ServerRedigering() {
         containerStyle={{ backgroundColor: mørkPresentasjon ? 'transparent' : colors.bg }}
         originWhitelist={['https://*', 'http://*', 'about:*', 'blob:*', 'data:*']}
         onShouldStartLoadWithRequest={navigering}
-        injectedJavaScriptBeforeContentLoaded={broSkript()}
+        injectedJavaScriptBeforeContentLoadedForMainFrameOnly={Platform.OS !== 'ios'}
+        injectedJavaScriptBeforeContentLoaded={Platform.OS === 'ios' ? skriptForRammer(broSkript(), toner[slag]) : broSkript()}
+        // Gjenta kun visningsdelen ved ferdig lasting hvis rammen ble navngitt sent.
+        injectedJavaScriptForMainFrameOnly={Platform.OS !== 'ios'}
+        injectedJavaScript={Platform.OS === 'ios' ? skriptForRammer('', toner[slag]) : undefined}
         onMessage={melding}
         onLoadEnd={() => setLaster(false)}
         onError={(e: WebViewErrorEvent) => { setLaster(false); setFeil(e.nativeEvent.description || 'Kunne ikke åpne redigeringen.'); }}
@@ -596,12 +622,12 @@ function ServerRedigering() {
       {/* Venter og feil ligger under formatlinja, arkene og menyene. */}
       {/* Ventingen toner bort når dokumentet er lastet, i stedet for å forsvinne brått. */}
       <Toning vis={laster && !feil} pointerEvents="none" varighet={VARIGHET.lang}
-        style={{ position: 'absolute', left: 0, right: 0, top: toppKant, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 14, backgroundColor: colors.bg }}>
+        style={{ position: 'absolute', left: 0, right: 0, top: synligTopp, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 14, backgroundColor: colors.bg }}>
         <ActivityIndicator color={VARIANT.farge} />
         <T size={14} color={colors.dim} numberOfLines={1} style={{ maxWidth: '80%' }}>Åpner {navn || 'filen'} …</T>
       </Toning>
       {feil ? (
-        <View style={{ position: 'absolute', left: 0, right: 0, top: toppKant, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 28, backgroundColor: colors.bg }}>
+        <View style={{ position: 'absolute', left: 0, right: 0, top: synligTopp, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 28, backgroundColor: colors.bg }}>
           <Ikon navn="info" size={28} color={colors.danger} />
           <T size={15} color={colors.text} style={{ textAlign: 'center', lineHeight: 22 }}>{feil}</T>
           <Pressable onPress={lukk} accessibilityRole="button" style={(s) => [{ height: 46, paddingHorizontal: 22, borderRadius: 23, backgroundColor: colors.pill, alignItems: 'center', justifyContent: 'center' }, s.pressed && { opacity: 0.8 }]}>
@@ -628,14 +654,14 @@ function ServerRedigering() {
           lokalt={{ ...lokalt, [BRYTER_AUTOLAGRE]: autolagre }}
           zoom={r.zoom}
           bredde={menyBredde}
-          plass={visMeny.fra === 'topp' ? { topp: toppKant - 2, høyre: 12 }
+          plass={visMeny.fra === 'topp' ? { topp: synligTopp - 2, høyre: 12 }
             : visMeny.fra === 'bunn' ? { bunn: tomt + bunnHøyde + 4, høyre: 12 }
-            : visMeny.fra === 'stripe' ? (bred ? { topp: toppKant + 8, venstre: 180 } : { bunn: tomt + STRIPE_HØYDE + stripeKant + 4, venstre: 12 })
+            : visMeny.fra === 'stripe' ? (bred ? { topp: synligTopp + 8, venstre: 180 } : { bunn: tomt + STRIPE_HØYDE + stripeKant + 4, venstre: 12 })
             : { bunn: overFormat, høyre: 12 }}
-          maksHøyde={visMeny.fra === 'topp' ? høyde - toppKant - Math.max(løft, inn.bottom) - 16
-            : visMeny.fra === 'bunn' ? høyde - toppKant - bunnHøyde - 24
-            : visMeny.fra === 'stripe' ? høyde - toppKant - stripeUnder - 24
-            : høyde - toppKant - overFormat - 16}
+          maksHøyde={visMeny.fra === 'topp' ? høyde - synligTopp - Math.max(løft, inn.bottom) - 16
+            : visMeny.fra === 'bunn' ? høyde - synligTopp - bunnHøyde - 24
+            : visMeny.fra === 'stripe' ? høyde - synligTopp - stripeUnder - 24
+            : høyde - synligTopp - overFormat - 16}
           hode={visMeny.id === 'mer' ? { navn: visningsnavn(navn, slag), undertittel: undertittel(slag, Number(p.storrelse) || null), miniatyr, onDel: id ? del : undefined } : undefined}
           onValg={valg}
           onZoom={(retning) => tilMotor({ type: 'bro', handling: 'zoom', verdier: { retning } })}
@@ -652,7 +678,7 @@ function ServerRedigering() {
           tilstander={r.tilstander}
           evne={{ bro: r.bro, mobil: r.mobil }}
           bunn={arkBunn}
-          maksHøyde={Math.min(høyde * 0.62, høyde - toppKant - arkBunn - 24)}
+          maksHøyde={Math.min(høyde * 0.62, høyde - synligTopp - arkBunn - 24)}
           onHandling={(h) => utfør(h)}
           onFlere={() => { setArk(null); tilMotor({ type: 'bro', handling: 'format' }); }}
           lukker={arkUt}
@@ -660,10 +686,10 @@ function ServerRedigering() {
         />
       ) : null}
       {r.lastet && !feil && søk === null && !meny ? (
-        <Lagremerke status={lagrestatus({ støtte, autolagre, midlertidig, ulagret, lagrer })} topp={toppKant + 6}
+        <Lagremerke status={lagrestatus({ støtte, autolagre, midlertidig, ulagret, lagrer })} topp={synligTopp + 6}
           onTrykk={() => (midlertidig ? setDialog('enhet') : lagre())} />
       ) : null}
-      <Beskjed tekst={beskjed.tekst} nøkkel={beskjed.n} topp={toppKant + 6} />
+      <Beskjed tekst={beskjed.tekst} nøkkel={beskjed.n} topp={synligTopp + 6} />
       {telefon ? (
         <FilArk åpen={filArk} slag={slag} navn={navn} onLukk={() => setFilArk(false)}
           valg={{

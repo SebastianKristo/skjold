@@ -11,7 +11,7 @@ import type { Asset, Person } from './types';
 import { folderFrom, opplasingsfeil, unlocked, type KodeType, type PrivateFolder } from './avlukketLogikk';
 
 /**
- * Låste mapper (i koden og kontrakten: avlukkede mapper, «Runes bilder»): bilder som bare vises inne i mappa (se
+ * Låste mapper (i koden og kontrakten: avlukkede mapper, «Tronds bilder»): bilder som bare vises inne i mappa (se
  * bilder/docs/KONTRAKT.md). API-kallene, låsen (passord eller PIN-kode, Face ID / Touch ID, «Hold åpen», «Lås nå») og
  * handlingene «Flytt til låst mappe» / «Flytt ut». Arket ligger i components/LaastMappeArk.tsx.
  */

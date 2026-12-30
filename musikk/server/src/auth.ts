@@ -205,7 +205,7 @@ export function safeEqual(a: string, b: string): boolean {
 
 /** Fjerner tokens fra en adresse før den logges (?t=, ?token=, ?k=, ?code=). */
 export function utenTokens(url: string): string {
-  return String(url ?? '').replace(/([?&](?:t|token|access_token|api_key|k|code|key)=)[^&#]*/gi, '$1…');
+  return String(url ?? '').replace(/([?&](?:t|token|access_token|api_key|k|code|key|q)=)[^&#]*/gi, '$1…');
 }
 
 /**

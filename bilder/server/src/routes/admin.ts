@@ -536,7 +536,7 @@ export function adminRoutes(f: FastifyInstance, app: App) {
         folderId = b.dest.folder_id;
       } else {
         const name = String(b.dest?.folder_name ?? '').trim();
-        if (!name) throw new HttpError(400, 'Gi mappa et navn, f.eks. «Runes bilder»');
+        if (!name) throw new HttpError(400, 'Gi mappa et navn, f.eks. «Tronds bilder»');
         folderId = (await folderByName(sql, userId, name, Boolean(b.dest?.require_unlock))).id;
       }
     }

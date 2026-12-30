@@ -1,7 +1,9 @@
+import { useFarger } from '../../../src/tema';
+import { Sidevern } from '../../../src/components/Sidevern';
 import { Platform } from 'react-native';
 import { Stack } from 'expo-router';
 import { NATIVE_TABS } from '../../../src/nav';
-import { colors, fonts } from '../../../src/theme';
+import { fonts } from '../../../src/theme';
 
 // Hver fane har sin egen stabel (som NavigationStack i en SwiftUI-TabView). Album, artister og
 // spillelister finnes i alle fanene; anchor sier hvilken side som er roten i hver fane.
@@ -14,8 +16,10 @@ export const unstable_settings = {
 };
 
 export default function TabStack() {
+  const colors = useFarger();
   return (
     <Stack
+      screenLayout={({ children }) => <Sidevern>{children}</Sidevern>}
       screenOptions={({ route }) => ({
         ...(NATIVE_TABS
           ? {

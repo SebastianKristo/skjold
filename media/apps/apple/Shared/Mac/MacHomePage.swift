@@ -19,20 +19,22 @@ struct MacHomePage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                MacPageHeader(title: "Hjem", tabs: [("home", "Hjem"), ("activity", "Aktivitet")],
+                MacFeatured(items: activity ? [] : summary.featured, header: AnyView(
+                MacPageHeader(title: "Hjem", tabs: model.token == "studio-session" ? [] : [("home", "Hjem"), ("activity", "Aktivitet")],
                               selected: activity ? "activity" : "home",
                               onTab: { router.replace(.home(activity: $0 == "activity")) },
                               hero: AnyView(MacHomeGreeting(name: firstName, line: activity ? nil : summary.line))) {
                     // Ingen plakatstørrelse eller rutenettknapp på Hjem (eierens ønske 13.12.2026, som på web)
                     EmptyView()
                 }
+                ))
                 if activity {
                     MacHomeActivity()
                 } else {
                     MacHomeHubs(wrap: false, onSummary: { summary = $0 })
                 }
             }
-            .padding(.top, 8)
+
             .padding(.bottom, 40)
             .background(alignment: .top) {
                 // Ny farge tones over den gamle (hver farge er sin egen visning)
@@ -63,6 +65,7 @@ struct MacHomePage: View {
 
 /// Tallene og bildet Hjem-hyllene melder opp til sidehodet.
 struct MacHomeSummary: Equatable {
+    var featured: [ItemDetail] = []
     /// Antall kort i «Fortsett å se».
     var continuing = 0
     /// Ikke-sette episoder i «Nylig utgitte episoder».
@@ -187,7 +190,7 @@ private struct MacHomeHubs: View {
     @ViewBuilder
     private func content(_ home: MacHomeResponse) -> some View {
         let blocks = ordered(home)
-        if blocks.isEmpty, libraryRows != nil {
+        if blocks.isEmpty, home.featured.isEmpty, libraryRows != nil {
             WebEmptyState(systemImage: "books.vertical", title: "Biblioteket er tomt",
                           message: model.isAdmin ? "Legg til en mappe med filmer eller serier for å komme i gang."
                                                  : "Ingen filmer eller serier er lagt til ennå.") {
@@ -268,7 +271,7 @@ private struct MacHomeHubs: View {
     private func summary(_ home: MacHomeResponse) -> MacHomeSummary {
         let order = home.sectionOrder ?? ["continueWatching"]
         let cont = order.contains("continueWatching") || order.contains("nextUp") ? continuing(home) : []
-        return MacHomeSummary(continuing: cont.count,
+        return MacHomeSummary(featured: home.featured, continuing: cont.count,
                               newEpisodes: home.recentlyReleasedEpisodes.filter { !$0.userData.played }.count,
                               tintURL: cont.first.flatMap { MacPosterCard.posterURL($0, api: model.api) })
     }

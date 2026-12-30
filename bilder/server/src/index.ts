@@ -1,5 +1,5 @@
 import { buildApp, VERSION } from './app.js';
-import { loadConfig } from './config.js';
+import { loadConfig, oppsettVarsler } from './config.js';
 import { medVakt, vakt, vaktFraMiljø } from './reserve.js';
 
 // En feil i en bakgrunnsjobb skal aldri ta ned hele serveren.
@@ -25,6 +25,7 @@ if (vaktCfg) {
     process.exit(0);
   });
 }
+for (const v of oppsettVarsler()) app.ctx.log.warn(v);
 app.ctx.log.info(`Skjold Bilder ${VERSION} kjører på port ${config.port}`);
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

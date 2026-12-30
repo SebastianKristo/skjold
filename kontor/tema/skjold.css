@@ -1802,3 +1802,204 @@ html[data-kontor] #File-container .unotoolbutton > button { border-radius: 4px; 
 html[data-kontor] #File-container .unotoolbutton > button:hover { background: var(--sl-hover) !important; }
 html[data-kontor] #File-container > .unotoolbutton { padding-inline: 4px; }
 html[data-kontor] #File-container > .unotoolbutton.has-label > button img { width: 26px; height: 26px; }
+
+/* Motorens mobilmeny i nettleseren og i appens reservevisning.
+   La motoren styre hvilke rader og undermenyer som er åpne. */
+#mobile-wizard.menuwizard {
+  --meny-bak: #f1f0eb;
+  --meny-kort: #fff;
+  --meny-tekst: #141415;
+  --meny-strek: #e7e5df;
+  --meny-ikon: #4056be;
+  --meny-valg: #edf0ff;
+  background: var(--meny-bak);
+  box-shadow: none !important;
+}
+html[data-theme='dark'] #mobile-wizard.menuwizard {
+  --meny-bak: #0b0b0c;
+  --meny-kort: #1b1b1e;
+  --meny-tekst: #f2f2ee;
+  --meny-strek: #303035;
+  --meny-ikon: #a7b5ff;
+  --meny-valg: #292f45;
+}
+#mobile-wizard.menuwizard #mobile-wizard-titlebar,
+#mobile-wizard.menuwizard #mobile-wizard-content {
+  background: var(--meny-bak);
+  color: var(--meny-tekst);
+}
+#mobile-wizard.menuwizard #mobile-wizard-titlebar { height: 46px; border-spacing: 0; }
+#mobile-wizard.menuwizard #mobile-wizard-title { font: 600 16px var(--cool-font); }
+#mobile-wizard.menuwizard #mobile-wizard-content {
+  height: calc(100% - 46px) !important;
+  min-height: 0 !important;
+  max-height: calc(100vh - 90px) !important;
+  max-height: calc(100dvh - 90px) !important;
+  box-sizing: border-box;
+  padding: 6px 14px calc(24px + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto !important;
+}
+#mobile-wizard.menuwizard #mobile-wizard-content-menubar {
+  width: 100%;
+  max-width: 540px;
+  margin-inline: auto;
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--meny-kort);
+}
+#mobile-wizard-content-menubar .ui-content.mobile-wizard { padding-bottom: 0; }
+#mobile-wizard.menuwizard #mobile-wizard-content-menubar .ui-header.mobile-wizard {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 52px;
+  height: auto !important;
+  gap: 12px;
+  padding: 8px 16px !important;
+  border: 0;
+  background: var(--meny-kort);
+  color: var(--meny-tekst);
+  box-shadow: inset 0 -1px var(--meny-strek);
+}
+#mobile-wizard-content-menubar .ui-header:is(:active, :focus-visible) {
+  background: var(--meny-valg);
+  box-shadow: inset 0 0 0 2px var(--meny-ikon);
+}
+#mobile-wizard-content-menubar .menu-entry-with-icon {
+  padding: 0;
+  min-width: 0;
+  font: 400 15px/1.4 var(--cool-font) !important;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#mobile-wizard-content-menubar .sub-menu-arrow {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  padding: 0;
+  margin: 0 4px;
+  background: none !important;
+  font-size: 0 !important;
+  overflow: hidden;
+  border: solid var(--meny-tekst);
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+  opacity: .55;
+}
+#mobile-wizard-content-menubar .menu-entry-icon {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  padding: 0;
+}
+#mobile-wizard-content-menubar .menu-entry-icon img { margin: 0; width: 24px; height: 24px; }
+
+/* Egne strektegninger. Ukjente valg beholder motorens ikon. */
+@supports (mask-image: url('')) {
+  #mobile-wizard-content-menubar .menu-entry-icon.recsearch {
+    --meny-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 17l5 5 M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0'/%3E%3C/svg%3E");
+  }
+  #mobile-wizard-content-menubar .menu-entry-icon.file {
+    --meny-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 3h9l5 5v13H5z M14 3v5h5 M9 13h6 M9 17h4'/%3E%3C/svg%3E");
+  }
+  #mobile-wizard-content-menubar .menu-entry-icon.downloadas {
+    --meny-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v12 M7 10l5 5 5-5 M4 15v5h16v-5'/%3E%3C/svg%3E");
+  }
+  #mobile-wizard-content-menubar .menu-entry-icon.editmenu {
+    --meny-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20l1-5L17 3l4 4L9 19z M14 6l4 4'/%3E%3C/svg%3E");
+  }
+  #mobile-wizard-content-menubar .menu-entry-icon.view {
+    --meny-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12Q12-3 22 12Q12 27 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0'/%3E%3C/svg%3E");
+  }
+  #mobile-wizard-content-menubar .menu-entry-icon.wordcountdialog {
+    --meny-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 5h17 M3 11h8 M3 17h6 M14 13h7 M13 17h7 M16 10l-2 10 M20 10l-2 10'/%3E%3C/svg%3E");
+  }
+  #mobile-wizard-content-menubar .menu-entry-icon.latestupdates {
+    --meny-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 10a8 8 0 1 1 1 7 M4 5v5h5 M12 8v5l3 2'/%3E%3C/svg%3E");
+  }
+  #mobile-wizard-content-menubar .menu-entry-icon.feedback {
+    --meny-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4h18v13H10l-5 4v-4H3z M7 9h10 M7 13h6'/%3E%3C/svg%3E");
+  }
+  #mobile-wizard-content-menubar .menu-entry-icon.about {
+    --meny-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M11 11h1v6 M12 7v.5'/%3E%3C/svg%3E");
+  }
+  #mobile-wizard-content-menubar .menu-entry-icon:is(.recsearch, .file, .downloadas, .editmenu, .view, .wordcountdialog, .latestupdates, .feedback, .about) {
+    background: var(--meny-ikon);
+    mask: var(--meny-symbol) center / 22px no-repeat;
+  }
+  #mobile-wizard-content-menubar .menu-entry-icon:is(.recsearch, .file, .downloadas, .editmenu, .view, .wordcountdialog, .latestupdates, .feedback, .about) img {
+    opacity: 0;
+  }
+}
+
+#mobile-wizard-content-menubar .sub-menu-arrow::before,
+#mobile-wizard-content-menubar .sub-menu-arrow::after { content: none; }
+html:not([data-theme='dark']) body:has(#mobile-wizard.menuwizard) #main-menu-btn-icon,
+html:not([data-theme='dark']) body:has(#mobile-wizard.menuwizard) #main-menu-btn-icon::before,
+html:not([data-theme='dark']) body:has(#mobile-wizard.menuwizard) #main-menu-btn-icon::after {
+  background-color: #141415 !important;
+}
+/* Utvid trykkflaten rundt menyknappen uten å flytte symbolet. */
+body:has(#mobile-wizard.menuwizard) #main-menu-btn::after {
+  content: "";
+  position: absolute;
+  inset: -11px -6px -11px -16px;
+}
+
+/* I appen eier Skjold navigasjonen. Avanserte valg beholder motorens
+   felt og hendelser, med samme overflate som Skjolds formatark. */
+html.skjold-app #main-menu-btn,
+html.skjold-app #main-menu-state { display: none !important; }
+html.skjold-app {
+  --app-ark: #fff;
+  --app-gruppe: #f1f0eb;
+  --app-valgt: #4056be;
+  --app-tekst: #141415;
+}
+html.skjold-app[data-theme='dark'] {
+  --app-ark: #141416;
+  --app-gruppe: #232327;
+  --app-valgt: #a7b5ff;
+  --app-tekst: #f2f2ee;
+}
+html.skjold-app #mobile-wizard:not(.menuwizard) {
+  border-radius: 24px 24px 0 0;
+  background: var(--app-ark);
+  color: var(--app-tekst);
+  box-shadow: 0 -4px 28px #0002;
+  font-family: var(--cool-font);
+}
+html.skjold-app #mobile-wizard :is(#mobile-wizard-tabs, #mobile-wizard-titlebar, #mobile-wizard-content) {
+  background: var(--app-ark);
+  color: var(--app-tekst);
+}
+html.skjold-app #mobile-wizard-tabs .ui-tabs {
+  margin: 8px 12px;
+  padding: 3px;
+  background: var(--app-gruppe);
+  border-radius: 24px;
+}
+html.skjold-app #mobile-wizard-tabs .ui-tab {
+  min-height: 44px;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  color: var(--app-tekst);
+}
+html.skjold-app #mobile-wizard-tabs .ui-tab.selected {
+  color: var(--app-valgt);
+  background: var(--app-ark);
+  font-weight: 600;
+}
+html.skjold-app #mobile-wizard:not(.menuwizard) .ui-header {
+  min-height: 44px;
+  background: var(--app-gruppe);
+  color: var(--app-tekst);
+  font: 400 15px/1.4 var(--cool-font);
+}
+html.skjold-app #mobile-wizard .ui-header:active { color: var(--app-valgt); }
+html.skjold-app .jsdialog-container .ui-dialog {
+  background: var(--app-ark);
+  color: var(--app-tekst);
+  border-radius: 20px;
+  font-family: var(--cool-font);
+}

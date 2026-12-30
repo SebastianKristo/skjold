@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../tema';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { thud } from '../haptics';
 import { Animated, Modal, PanResponder, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -5,7 +6,6 @@ import { Pressable } from './Trykk';
 import { BlurView } from 'expo-blur';
 import { Glass } from './Glass';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { Cover, T } from './ui';
 import { DUR, FJAER, NATIVE, fart, fjaer, gummi, reduceMotion, utAnim } from '../motion';
@@ -75,6 +75,8 @@ let hosts: number[] = [];
 let nextHost = 1;
 
 export function MenuHost() {
+  const menyStil = useMenyStil();
+  const colors = useFarger();
   const [id] = useState(() => nextHost++);
   useEffect(() => {
     hosts = [...hosts, id];
@@ -160,10 +162,10 @@ export function MenuHost() {
       <Modal visible={Boolean(shown)} transparent animationType="none" onRequestClose={close}>
         <Animated.View style={[StyleSheet.absoluteFill, { opacity: slide }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Lukk meny">
-            <BlurView intensity={18} tint="dark" style={StyleSheet.absoluteFill} />
+            <BlurView intensity={18} tint={colors.lys ? 'light' : 'dark'} style={StyleSheet.absoluteFill} />
           </Pressable>
         </Animated.View>
-        <View style={[s.wrap, { justifyContent: 'center', paddingBottom: insets.bottom }]} pointerEvents="box-none">
+        <View style={[menyStil.wrap, { justifyContent: 'center', paddingBottom: insets.bottom }]} pointerEvents="box-none">
           <Animated.View
             onLayout={(e) => { const h = e.nativeEvent.layout.height; if (Math.abs(h - cardH) > 1) setCardH(h); }}
             style={[
@@ -171,22 +173,22 @@ export function MenuHost() {
               pos ? { position: 'absolute', left: pos.left, top: pos.top, transformOrigin: pos.origin } : a ? { position: 'absolute', left: 0, top: 0 } : null,
             ]}
           >
-            <Glass radius={30} tint="rgba(70,70,70,0.35)" style={[s.card, { width: W, maxHeight: height - insets.top - insets.bottom - 60 }]}>
+            <Glass radius={30} tint={colors.surface + 'ED'} style={[menyStil.card, { width: W, maxHeight: height - insets.top - insets.bottom - 60 }]}>
               {/* Frostet bakgrunn, så det bak aldri skinner gjennom (glasset alene er for klart over lyse omslag). */}
-              <BlurView pointerEvents="none" intensity={80} tint="dark" style={[StyleSheet.absoluteFill, { backgroundColor: colors.surface2 + '9E' }]} />
+              <BlurView pointerEvents="none" intensity={80} tint={colors.lys ? 'light' : 'dark'} style={[StyleSheet.absoluteFill, { backgroundColor: colors.surface2 + '9E' }]} />
               {shown?.title ? (
-                <View style={s.cardHead}>
+                <View style={menyStil.cardHead}>
                   {shown.coverId !== undefined ? <Cover coverId={shown.coverId} seed={shown.seed ?? shown.title} size={40} rounded={6} /> : null}
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <T weight="bold" size={15} numberOfLines={1}>{shown.title}</T>
-                    {shown.subtitle ? <T size={12} color="rgba(255,255,255,0.6)" numberOfLines={1}>{shown.subtitle}</T> : null}
+                    {shown.subtitle ? <T size={12} color={`rgba(${colors.blekk},0.6)`} numberOfLines={shown.coverId !== undefined ? 1 : 5}>{shown.subtitle}</T> : null}
                   </View>
                 </View>
               ) : null}
               {tops.length ? (
-                <View style={[s.topRow, s.sep]}>
+                <View style={[menyStil.topRow, menyStil.sep]}>
                   {tops.map((a) => (
-                    <Pressable key={a.text} onPress={() => run(a)} style={({ pressed }) => [s.topBtn, pressed && { opacity: 0.5 }]} accessibilityRole="button" accessibilityLabel={a.text}>
+                    <Pressable key={a.text} onPress={() => run(a)} style={({ pressed }) => [menyStil.topBtn, pressed && { opacity: 0.5 }]} accessibilityRole="button" accessibilityLabel={a.text}>
                       {a.icon ? <Icon name={a.icon} size={24} color={a.active ? colors.accent : colors.text} strokeWidth={2.2} /> : null}
                       <T size={13} weight="semibold" numberOfLines={1} color={a.active ? colors.accent : colors.text}>{a.text}</T>
                     </Pressable>
@@ -195,13 +197,13 @@ export function MenuHost() {
               ) : null}
               <ScrollView bounces={false} showsVerticalScrollIndicator={false} style={{ flexGrow: 0 }}>
                 {shown?.actions.map((a, i) => (
-                  <Pressable key={a.text} onPress={() => run(a)} style={({ pressed }) => [s.cardItem, i > 0 && s.sep, pressed && { backgroundColor: 'rgba(255,255,255,0.08)' }]} accessibilityRole="button">
+                  <Pressable key={a.text} onPress={() => run(a)} style={({ pressed }) => [menyStil.cardItem, i > 0 && menyStil.sep, pressed && { backgroundColor: `rgba(${colors.blekk},0.08)` }]} accessibilityRole="button">
                     {a.icon ? <View style={{ width: 28, alignItems: 'center' }}><Icon name={a.icon} size={21} color={a.destructive ? (gruppe ? colors.onDangerSurface : colors.danger) : a.active ? colors.accent : colors.text} /></View> : null}
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <T size={17} color={a.destructive ? (gruppe ? colors.onDangerSurface : colors.danger) : a.active ? colors.accent : colors.text} numberOfLines={1}>{a.text}</T>
-                      {a.detail ? <T size={12} color="rgba(255,255,255,0.55)" numberOfLines={1}>{a.detail}</T> : null}
+                      {a.detail ? <T size={12} color={`rgba(${colors.blekk},0.55)`} numberOfLines={1}>{a.detail}</T> : null}
                     </View>
-                    {a.keepOpen ? <Icon name="chevronRight" size={16} color="rgba(255,255,255,0.6)" /> : null}
+                    {a.keepOpen ? <Icon name="chevronRight" size={16} color={`rgba(${colors.blekk},0.6)`} /> : null}
                   </Pressable>
                 ))}
               </ScrollView>
@@ -214,34 +216,34 @@ export function MenuHost() {
 
   return (
     <Modal visible={Boolean(shown)} transparent animationType="none" onRequestClose={close}>
-      <Animated.View style={[StyleSheet.absoluteFill, s.backdrop, { opacity: slide }]}>
+      <Animated.View style={[StyleSheet.absoluteFill, menyStil.backdrop, { opacity: slide }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Lukk meny" />
       </Animated.View>
-      <View style={s.wrap} pointerEvents="box-none">
+      <View style={menyStil.wrap} pointerEvents="box-none">
         <Animated.View
           style={[
-            s.sheet,
+            menyStil.sheet,
             { paddingBottom: 10 + insets.bottom, maxHeight: height - insets.top - 40 },
             reduceMotion() ? { opacity: slide, transform: [{ translateY: drag }] } : { transform: [{ translateY }] },
             FLOAT && flytendeArk(insets.bottom),
           ]}
         >
-          {FLOAT ? <BlurView pointerEvents="none" intensity={90} tint="dark" style={[StyleSheet.absoluteFill, { backgroundColor: FROST }]} /> : null}
+          {FLOAT ? <BlurView pointerEvents="none" intensity={90} tint={colors.lys ? 'light' : 'dark'} style={[StyleSheet.absoluteFill, { backgroundColor: colors.surface + 'ED' }]} /> : null}
           <View {...pan.panHandlers}>
-            <View style={s.grab} />
+            <View style={menyStil.grab} />
             {shown?.title ? (
-              <View style={s.head}>
+              <View style={menyStil.head}>
                 {shown.coverId !== undefined ? <Cover coverId={shown.coverId} seed={shown.seed ?? shown.title} size={52} rounded={8} /> : null}
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <T weight="extrabold" size={17} numberOfLines={1}>{shown.title}</T>
-                  {shown.subtitle ? <T size={13} color={colors.textDim} numberOfLines={2}>{shown.subtitle}</T> : null}
+                  {shown.subtitle ? <T size={13} color={colors.textDim} numberOfLines={shown.coverId !== undefined ? 2 : 5}>{shown.subtitle}</T> : null}
                 </View>
                 {shown.headerAction ? (
-                  <Pressable onPress={shown.headerAction.onPress} hitSlop={8} style={s.headBtn} accessibilityRole="button" accessibilityLabel={shown.headerAction.label}>
+                  <Pressable onPress={shown.headerAction.onPress} hitSlop={8} style={menyStil.headBtn} accessibilityRole="button" accessibilityLabel={shown.headerAction.label}>
                     <Icon name={shown.headerAction.icon} size={22} color={shown.headerAction.active ? colors.accent : colors.text} strokeWidth={2.2} />
                   </Pressable>
                 ) : null}
-                <Pressable onPress={close} hitSlop={8} style={s.headBtn} accessibilityRole="button" accessibilityLabel="Lukk">
+                <Pressable onPress={close} hitSlop={8} style={menyStil.headBtn} accessibilityRole="button" accessibilityLabel="Lukk">
                   <Icon name="close" size={20} color={colors.textDim} />
                 </Pressable>
               </View>
@@ -249,26 +251,26 @@ export function MenuHost() {
           </View>
           <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
             {shown?.quick?.length ? (
-              <View style={[s.quick, gruppe && { gap: 4 }]}>
+              <View style={[menyStil.quick, gruppe && { gap: 4 }]}>
                 {shown.quick.map((a, i) => (
                   <Pressable key={a.text} onPress={() => run(a)} style={({ pressed }) => [{ flex: 1, alignItems: 'center', gap: 8 }, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={a.text}>
-                    <View style={gruppe ? [s.tile, { backgroundColor: colors.dangerSurface,
+                    <View style={gruppe ? [menyStil.tile, { backgroundColor: colors.dangerSurface,
                       borderTopLeftRadius: i === 0 ? 30 : 6, borderBottomLeftRadius: i === 0 ? 30 : 6,
                       borderTopRightRadius: i === shown.quick!.length - 1 ? 30 : 6, borderBottomRightRadius: i === shown.quick!.length - 1 ? 30 : 6 }] :
-                      Platform.OS === 'android' && shown.quickStyle !== 'tiles' ? s.snarvei : s.tile}>{a.icon ? <Icon name={a.icon} size={26} color={a.active ? colors.accent : gruppe ? colors.onDangerSurface : colors.text} /> : null}</View>
+                      Platform.OS === 'android' && shown.quickStyle !== 'tiles' ? menyStil.snarvei : menyStil.tile}>{a.icon ? <Icon name={a.icon} size={26} color={a.active ? colors.accent : gruppe ? colors.onDangerSurface : colors.text} /> : null}</View>
                     <T size={14} weight="bold" numberOfLines={2} style={{ textAlign: 'center' }}>{a.text}</T>
                   </Pressable>
                 ))}
               </View>
             ) : null}
             {shown?.actions.map((a, i) => (
-              <Pressable key={i + a.text} accessibilityRole="button" style={({ pressed }) => [s.item, gruppe && {
+              <Pressable key={i + a.text} accessibilityRole="button" style={({ pressed }) => [menyStil.item, gruppe && {
                 marginHorizontal: 16, marginTop: 3, backgroundColor: a.destructive ? colors.dangerSurface : colors.surface3,
                 borderTopLeftRadius: i === 0 ? 22 : 5, borderTopRightRadius: i === 0 ? 22 : 5,
                 borderBottomLeftRadius: i === shown.actions.length - 1 ? 22 : 5, borderBottomRightRadius: i === shown.actions.length - 1 ? 22 : 5,
-              }, pressed && { backgroundColor: 'rgba(255,255,255,0.05)' }]} onPress={() => run(a)}>
+              }, pressed && { backgroundColor: `rgba(${colors.blekk},0.05)` }]} onPress={() => run(a)}>
                 {a.icon ? (
-                  <View style={s.itemIcon}><Icon name={a.icon} size={22} color={a.destructive ? (gruppe ? colors.onDangerSurface : colors.danger) : a.active ? colors.accent : colors.text} /></View>
+                  <View style={menyStil.itemIcon}><Icon name={a.icon} size={22} color={a.destructive ? (gruppe ? colors.onDangerSurface : colors.danger) : a.active ? colors.accent : colors.text} /></View>
                 ) : null}
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <T size={16} weight="semibold" color={a.destructive ? (gruppe ? colors.onDangerSurface : colors.danger) : a.active ? colors.accent : colors.text}>{a.text}</T>
@@ -290,33 +292,32 @@ export const flytendeArk = (bunn: number) => ({
   width: 'auto', alignSelf: 'stretch', marginHorizontal: 8, marginBottom: Math.max(8, bunn - 18), paddingBottom: 14,
   borderRadius: 34, overflow: 'hidden', backgroundColor: 'transparent',
 } as const);
-export const FROST = colors.surface + 'B8';
+
 
 /** Sangmenyens stiler, delt med ark som skal se helt like ut. */
-export const menyStil = StyleSheet.create({
+export const useMenyStil = lagStil(colors => StyleSheet.create({
   backdrop: { backgroundColor: 'rgba(0,0,0,.55)' },
-  card: { width: 320, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.16)', overflow: 'hidden' },
+  card: { width: 320, borderWidth: StyleSheet.hairlineWidth, borderColor: `rgba(${colors.blekk},0.16)`, overflow: 'hidden' },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 12 },
   topRow: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 14, paddingHorizontal: 8 },
   topBtn: { flex: 1, alignItems: 'center', gap: 6 },
-  sep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.16)' },
+  sep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: `rgba(${colors.blekk},0.16)` },
   cardItem: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingHorizontal: 20, paddingVertical: 8 },
   wrap: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
   sheet: {
     width: '100%', maxWidth: 520, backgroundColor: colors.surface2, borderTopLeftRadius: 28, borderTopRightRadius: 28,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.08)',
+    borderWidth: StyleSheet.hairlineWidth, borderColor: `rgba(${colors.blekk},0.08)`,
     shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 30, shadowOffset: { width: 0, height: -6 },
   },
-  grab: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.25)', marginTop: 8, marginBottom: 6 },
+  grab: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: `rgba(${colors.blekk},0.25)`, marginTop: 8, marginBottom: 6 },
   head: {
     flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingTop: 6, paddingBottom: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.1)',
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: `rgba(${colors.blekk},0.1)`,
   },
-  headBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.07)' },
+  headBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: `rgba(${colors.blekk},0.07)` },
   quick: { flexDirection: 'row', gap: 14, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 12 },
   snarvei: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.surface3, alignItems: 'center', justifyContent: 'center' },
-  tile: { alignSelf: 'stretch', height: 64, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.09)', alignItems: 'center', justifyContent: 'center' },
+  tile: { alignSelf: 'stretch', height: 64, borderRadius: 16, backgroundColor: `rgba(${colors.blekk},0.09)`, alignItems: 'center', justifyContent: 'center' },
   item: { flexDirection: 'row', alignItems: 'center', gap: 20, minHeight: 56, paddingHorizontal: 22, paddingVertical: 8 },
   itemIcon: { width: 26, alignItems: 'center' },
-});
-const s = menyStil;
+}));

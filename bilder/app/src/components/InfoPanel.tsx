@@ -1,3 +1,5 @@
+import { choose } from './Dialog';
+import { toast } from '../store';
 import { GlassKnapp } from './visning/Kontroller';
 import { AndroidInfo } from './visning/AndroidInfo';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
@@ -224,6 +226,18 @@ function Grupper({ detail, showFaces, onToggleFaces, stor }: { detail: AssetDeta
   // På iPad: større ansikter, og «Legg til et navn» under dem som ikke har navn (åpner personen).
   const r = stor ? 84 : 64;
   const people = detail.faces.filter((f) => f.personId);
+  async function flytt(){
+    const valg=detail.faces.map((f,i)=>({value:f.id,label:f.personName||'Uten navn',subtitle:'Ansikt '+(i+1)}));
+    const id=valg.length===1 ? valg[0].value : await choose('Hvilket ansikt?',valg);
+    if(!id) return;
+    try {
+      const navn=(await api.people()).filter(p=>p.name&&!p.isHidden&&p.id!==detail.faces.find(f=>f.id===id)?.personId);
+      const til=await choose('Flytt ansikt',[{value:'ny',label:'Fjern fra personen'},...navn.map(p=>({value:p.id,label:p.name!}))]);
+      if(!til) return;
+      await api.moveFace(id,til==='ny'?null:til);
+      toast('Ansiktet er oppdatert');
+    } catch { toast('Kunne ikke flytte ansiktet'); }
+  }
   const uniquePeople = [...new Map(people.map((f) => [f.personId, f])).values()];
   return (
     <>
@@ -236,6 +250,9 @@ function Grupper({ detail, showFaces, onToggleFaces, stor }: { detail: AssetDeta
               <T size={12} color={colors.dim}>{showFaces ? 'Skjul ansikter' : 'Vis ansikter'}</T>
             </Pressable>
           </View>
+          <Pressable accessibilityRole="button" onPress={flytt} style={{paddingVertical:10}}>
+            <T size={14} color={colors.accent}>Flytt ansikt</T>
+          </Pressable>
           <View style={s.people}>
             {uniquePeople.map((f) => (
               <Pressable key={f.personId!} onPress={() => router.navigate(`/personer/${encodeURIComponent(f.personId!)}` as never)} style={[s.person, { width: r + 6 }]} accessibilityRole="link">

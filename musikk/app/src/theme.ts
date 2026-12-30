@@ -1,4 +1,10 @@
 export const colors = {
+  lys: false,
+  blekk: '255,255,255',
+  faneFlate: '#111619',
+  faneValgt: '#362120',
+  faneDempet: '#AFB6BE',
+  faneSøk: '#E1E7EE',
   bg: '#111111',
   bgDeep: '#0B0B0C',
   surface: '#1B1B1B',
@@ -25,6 +31,40 @@ export const colors = {
   sourceNavidrome: '#2B5C8A',
   sourceJellyfin: '#6A3FA0',
   sourcePlex: '#9A6F0A',
+};
+
+// Mørke omslag, bilder og illustrasjoner beholder sine egne farger.
+export const lyseFarger: typeof colors = {
+  ...colors,
+  lys: true,
+  blekk: '0,0,0',
+  faneFlate: '#F5F5F5',
+  faneValgt: '#FFE3DD',
+  faneDempet: '#525252',
+  faneSøk: '#333333',
+  bg: '#FAFAFA',
+  bgDeep: '#FFFFFF',
+  surface: '#F2F2F2',
+  surface2: '#EAEAEA',
+  surface3: '#DFDFDF',
+  line: '#C9C9C9',
+  text: '#141414',
+  textDim: '#424242',
+  textFaint: '#606060',
+  accent: '#B42E22',
+  gold: '#805100',
+  pink: '#A51F55',
+  violet: '#6633AC',
+  blue: '#3544AE',
+  teal: '#00685F',
+  romStart: '#CDEAE5',
+  romSlutt: '#E8F6F3',
+  ok: '#166B35',
+  danger: '#B32222',
+  fjernFlate: '#A5241D',
+  paaFjern: '#FFFFFF',
+  dangerSurface: '#FFE4E1',
+  onDangerSurface: '#8C1F19',
 };
 
 export const fonts = {

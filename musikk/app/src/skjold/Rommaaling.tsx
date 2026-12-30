@@ -1,12 +1,12 @@
+import { useFarger } from '../tema';
 import { useEffect, useRef, useState } from 'react';
 import { TextInput, View } from 'react-native';
 import { Button, Chip, T } from '../components/ui';
 import { useQuery } from '../hooks';
-import { colors } from '../theme';
 import { enhet } from './enheter';
 import { lesFiltre, sammeOppsett, type Metode, type Resultat } from './maaling';
 import { kanMaale, maal, velgFil } from './romopptak';
-import { Seksjon, skjoldStil } from './ui';
+import { Seksjon, useSkjoldStil } from './ui';
 
 const valg = { test: 'Testlyd', rom: 'Rom', plass: 'Lytteplass', gated: 'Høyttaler' };
 type Valg = keyof typeof valg;
@@ -21,6 +21,8 @@ export async function brukPlass(vert: string, r: Resultat) {
 }
 
 export function Rommaaling({ vert, lagret }: { vert: string; lagret: () => void }) {
+  const skjoldStil = useSkjoldStil();
+  const colors = useFarger();
   const [valgId, velg] = useState<Valg>('test');
   const [r, resultat] = useState<Resultat>();
   const [tekst, meld] = useState('');

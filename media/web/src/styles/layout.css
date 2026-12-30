@@ -3,9 +3,11 @@
    content to the right. Breakpoints: ≥1100 full sidebar (hamburger → icon rail) · 861–1099 icon rail
    (hamburger → overlay) · ≤860 drawer. `.shell--minimized` («Kompakt visning») hides the sidebar entirely. */
 
+:root {
+  --shell-gap: 8px;
+}
 .shell {
   --sidebar-cur: 0px;
-  --shell-gap: 8px;
 }
 @media (min-width: 861px) {
   .shell:not(.shell--minimized) {
@@ -618,6 +620,74 @@ a.popover__row:hover,
 .sidebar__sub .sidebar__row-menu {
   right: 12px;
 }
+.sidebar__actions {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  margin: 0 6px 0 16px;
+  border-left: 1px solid var(--surface-3);
+  padding-left: 6px;
+}
+.sidebar__actions[aria-hidden='false'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.sidebar__actions > div {
+  min-height: 0;
+  overflow: hidden;
+}
+.sidebar__actions button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 8px;
+  padding: 10px 4px;
+  min-height: 42px;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: left;
+  border-radius: var(--r-sm);
+}
+.sidebar__actions button svg {
+  flex: none;
+}
+.sidebar__actions button:hover,
+.sidebar__actions button:focus-visible,
+.sidebar__actions button[aria-expanded='true'] {
+  color: var(--text);
+  background: var(--fill);
+}
+.sidebar__actions button.is-danger {
+  color: rgb(var(--danger-rgb));
+}
+.sidebar__actions button[aria-expanded='true'] .sidebar__chev {
+  transform: rotate(90deg);
+}
+.sidebar__actions .sidebar__actions {
+  margin: 0 0 0 8px;
+}
+.sidebar__section {
+  color: var(--text-2);
+  font: 600 11px var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  padding: 10px 8px 4px;
+}
+.sidebar__actions hr {
+  border: 0;
+  border-top: 1px solid var(--surface-3);
+  margin: 4px 8px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar__actions {
+    transition: grid-template-rows 230ms cubic-bezier(.4, 0, .2, 1), opacity 160ms ease;
+  }
+  .sidebar__actions[aria-hidden='false'] {
+    transition-duration: 270ms, 200ms;
+  }
+}
 /* «Endre rekkefølge» */
 .sidebar__reorder {
   margin: 2px 8px 8px;
@@ -685,6 +755,7 @@ a.popover__row:hover,
 @media (min-width: 1100px) {
   .shell--collapsed:not(.shell--minimized) .sidebar__text,
   .shell--collapsed:not(.shell--minimized) .sidebar__chev,
+  .shell--collapsed:not(.shell--minimized) .sidebar__actions,
   .shell--collapsed:not(.shell--minimized) .sidebar__row-menu {
     display: none;
   }
@@ -705,6 +776,7 @@ a.popover__row:hover,
 @media (min-width: 861px) and (max-width: 1099px) {
   .shell:not(.shell--drawer) .sidebar__text,
   .shell:not(.shell--drawer) .sidebar__chev,
+  .shell:not(.shell--drawer) .sidebar__actions,
   .shell:not(.shell--drawer) .sidebar__row-menu {
     display: none;
   }
@@ -776,7 +848,7 @@ a.popover__row:hover,
   }
 }
 @media (max-width: 640px) {
-  .shell {
+  :root {
     --shell-gap: 6px;
   }
   .topbar__inner {
@@ -795,7 +867,6 @@ a.popover__row:hover,
     height: 22px;
   }
   .topbar__wrench,
-  .topbar__avatar-chev,
   .topbar__tools > .popover-wrap--activity {
     /* ingen plass på telefon: aktiviteten ligger under Innstillinger › Status */
     display: none;
@@ -916,6 +987,7 @@ a.popover__row:hover,
 /* ── Søkefeltet med «Topp treff» (SearchDropdown.tsx): lyst felt mens du skriver, panel rett under */
 .topsearch:focus-within.has-drop,
 .topsearch.has-drop {
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
   background: #f2f2ee;
   border-color: #f2f2ee;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
@@ -943,22 +1015,26 @@ a.popover__row:hover,
 }
 .sdrop {
   position: absolute;
-  top: calc(100% + 10px);
-  left: 0;
-  right: 0;
+  /* Følg ytterkanten av søkefeltets 1 px ramme. */
+  top: calc(100% + 1px);
+  left: -1px;
+  right: -1px;
   z-index: 60;
   display: flex;
   flex-direction: column;
   max-height: min(72vh, 680px);
-  border-radius: var(--r-lg);
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
   overflow: hidden;
   color: var(--label);
-  /* samme flytende flate som menyene (components.css .menu__popover) */
   background: var(--surface-pop);
   border: 1px solid var(--line-strong);
-  box-shadow: var(--shadow-pop);
-  animation: m-pop-in var(--dur-2, 200ms) var(--ease-out, ease) both;
-  transform-origin: top center;
+  border-top: 0;
+  box-shadow: 0 18px 36px -14px rgba(0, 0, 0, 0.5);
+  animation: search-expand 220ms cubic-bezier(.2, 0, .2, 1);
+}
+@keyframes search-expand {
+  from { clip-path: inset(0 -50px 100%); }
+  to { clip-path: inset(0 -50px -60px); }
 }
 .sdrop__head {
   padding: 22px 24px 12px;
@@ -1080,14 +1156,6 @@ a.popover__row:hover,
 @media (prefers-reduced-motion: reduce) {
   .sdrop {
     animation: none;
-  }
-}
-@media (max-width: 700px) {
-  .sdrop {
-    position: fixed;
-    top: 60px;
-    left: 8px;
-    right: 8px;
   }
 }
 .sdrop .sdrop__art,

@@ -1,6 +1,6 @@
 {
   "name": "skjold-bilder",
-  "version": "0.2.50",
+  "version": "0.2.51",
   "main": "index.ts",
   "private": true,
   "expo": {
@@ -17,6 +17,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
+    "demo": "EXPO_PUBLIC_BILDER_DEMO=1 expo export --platform web --output-dir web-build && node scripts/demo.mjs",
     "build:web": "expo export --platform web --output-dir dist",
     "typecheck": "tsc --noEmit",
     "icons": "node scripts/lag-ikoner.mjs",
@@ -25,6 +26,7 @@
     "test": "node --test \"test/*.test.ts\""
   },
   "dependencies": {
+    "expo-asset": "~58.0.21",
     "@expo-google-fonts/ibm-plex-mono": "^0.4.2",
     "@expo-google-fonts/sora": "^0.4.2",
     "@expo/metro-runtime": "~58.0.17",
@@ -60,6 +62,7 @@
     "expo-video": "~58.0.14",
     "expo-web-browser": "~58.1.0",
     "leaflet": "^1.9.4",
+    "maplibre-gl": "^5.24.2",
     "qrcode": "^1.5.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
@@ -75,6 +78,7 @@
     "thumbhash": "^0.1.1"
   },
   "devDependencies": {
+    "serve-static": "^1.16.3",
     "@types/leaflet": "^1.9.23",
     "@types/qrcode": "^1.5.6",
     "@types/react": "~19.3.0",

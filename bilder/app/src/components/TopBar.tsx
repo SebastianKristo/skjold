@@ -1,3 +1,4 @@
+import { androidOppsett } from './layout';
 import { MaterialHandling } from './MaterialHandling';
 import { ProfilKnapp } from './ProfilMeny';
 import { PlussArk } from './PlussArk';
@@ -112,7 +113,7 @@ export function Notifications({ glass = false, onOpen }: { glass?: boolean; onOp
     <MaterialHandling ikon="notifications" hevet={glass} label={etikett} onPress={trykk} størrelse={oppsett.toppKnapp}
       prikk={antall ? (dot ? colors.danger : colors.accent) : undefined} />
   );
-  if (Platform.OS === 'web') return <button id="bell" className={antall ? '' : 'read'} aria-label={etikett} title="Oppdateringer" onClick={trykk}><i>notifications</i></button>;
+  if (Platform.OS === 'web' && !androidOppsett) return <button id="bell" className={antall ? '' : 'read'} aria-label={etikett} title="Oppdateringer" onClick={trykk}><i>notifications</i></button>;
   const ikon = (
     <>
       <Icon name="bell" size={glass ? 21 : 20} color={colors.text} />

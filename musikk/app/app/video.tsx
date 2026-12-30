@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../src/tema';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { Pressable } from '../src/components/Trykk';
@@ -8,7 +9,7 @@ import { api } from '../src/api';
 import { player } from '../src/player';
 import { Icon } from '../src/components/Icon';
 import { T } from '../src/components/ui';
-import { colors, fonts } from '../src/theme';
+import { fonts } from '../src/theme';
 import type { PodcastVideo } from '../src/types';
 import { rememberVideo, usePodcastVideo } from '../src/video/usePodcastVideo';
 import { VideoSurface } from '../src/video/VideoSurface';
@@ -19,6 +20,8 @@ import { VideoSurface } from '../src/video/VideoSurface';
 const SOURCE = { youtube: 'YouTube', vgtv: 'VGTV', annet: 'Video' } as const;
 
 export default function VideoScreen() {
+  const colors = useFarger();
+  const s = useStil();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const landscape = width > height;
@@ -87,7 +90,7 @@ export default function VideoScreen() {
 
   return (
     <View style={s.root}>
-      <StatusBar hidden={landscape} style="light" />
+      <StatusBar hidden={landscape} style={colors.lys ? 'dark' : 'light'} />
       <View style={{ width: frameW, height: frameH, marginTop: landscape ? 0 : insets.top + 52, backgroundColor: '#000', alignSelf: 'center' }}>
         {src ? <VideoSurface key={src.uri} uri={src.uri} kind={src.kind} startSec={at.current} onTime={onTime} onError={onError} /> : null}
         {!src && !error ? (
@@ -150,11 +153,11 @@ export default function VideoScreen() {
   );
 }
 
-const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#000' },
+const useStil = lagStil(colors => StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.lys ? colors.bg : '#000' },
   center: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   close: { position: 'absolute', width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(40,40,44,0.75)' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
-  action: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.1)' },
-  input: { flex: 1, height: 40, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.1)', color: colors.text, paddingHorizontal: 12, fontFamily: fonts.regular, fontSize: 14 },
-});
+  action: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: colors.lys ? colors.surface2 : 'rgba(255,255,255,0.1)' },
+  input: { flex: 1, height: 40, borderRadius: 10, backgroundColor: colors.lys ? colors.surface2 : 'rgba(255,255,255,0.1)', color: colors.text, paddingHorizontal: 12, fontFamily: fonts.regular, fontSize: 14 },
+}));

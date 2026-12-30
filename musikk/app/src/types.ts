@@ -374,9 +374,10 @@ export interface ChartFull {
 
 export interface Lyrics {
   synced: boolean;
-  lines: { startMs?: number; text: string }[];
-  /** Hvor teksten kom fra: musikkfilene/kilden eller LRCLIB. */
-  provider?: 'kilde' | 'lrclib';
+  lines: { startMs?: number; text: string; words?: { startMs: number; endMs: number; text: string }[] }[];
+  unison?: { videoId: string; keyId: string; displayName: string };
+  /** Hvor teksten kom fra: musikkfilene/kilden, Unison eller LRCLIB. */
+  provider?: 'kilde' | 'lrclib' | 'unison';
 }
 
 export interface LyricsScanState {
@@ -610,6 +611,8 @@ export interface EBook {
 
 export interface BooksHome {
   configured: { audio: boolean; ebook: boolean; audiobookshelf: boolean };
+  /** Serveren kjører i Skjold OS. Mangler på eldre servere. */
+  skjoldOs?: boolean;
   scanning: boolean;
   scannedAt: string | null;
   error: string | null;

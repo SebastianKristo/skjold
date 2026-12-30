@@ -1,3 +1,4 @@
+import { useFarger } from '../../src/tema';
 import { useEffect } from 'react';
 import { api } from '../../src/api';
 import { useAuth } from '../../src/hooks';
@@ -12,7 +13,6 @@ import { usePlayerValue } from '../../src/player';
 import { AccessoryPlayer } from '../../src/components/AccessoryPlayer';
 import { PadMiniPlayer } from '../../src/components/PadMiniPlayer';
 import { Platform, View, useWindowDimensions } from 'react-native';
-import { colors } from '../../src/theme';
 
 /**
  * iPhone og iPad: Apples egen fanelinje (UITabBarController) med Liquid Glass, satt opp slik Apple
@@ -32,12 +32,14 @@ export default function MainLayoutIOS() {
 }
 
 function MusikkLayout() {
+  const colors = useFarger();
   // Mac: samme oppsett som på web (som Spotify: sidemeny med biblioteket, spillelinje nederst).
   if (IS_MAC) return <Shell><Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} /></Shell>;
   return <NativeTabsLayout />;
 }
 
 function NativeTabsLayout() {
+  const colors = useFarger();
   const segments = useSegments() as string[];
   useEffect(() => setCurrentTab(segments[1]), [segments]);
   const harSpor = usePlayerValue((s) => s.queue.length > 0);

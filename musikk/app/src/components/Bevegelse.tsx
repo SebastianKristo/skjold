@@ -1,8 +1,8 @@
+import { lagStil, useFarger } from '../tema';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, PanResponder, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { DUR, FJAER, KURVE, NATIVE, fart, fjaer, gummi, reduceMotion, useReduceMotion } from '../motion';
 import { gestureTick, select, success, warning } from '../haptics';
-import { colors } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { T } from './ui';
 
@@ -50,6 +50,7 @@ function stoppPuls() {
 
 /** Grå flate som puster mykt mens innholdet lastes (i stedet for en spinner der formen er kjent). */
 export function Skjelett({ style }: { style?: StyleProp<ViewStyle> }) {
+  const colors = useFarger();
   const rolig = useReduceMotion();
   useEffect(() => {
     if (rolig) return;
@@ -61,6 +62,7 @@ export function Skjelett({ style }: { style?: StyleProp<ViewStyle> }) {
 
 /** Skjelett for en liste med sanger (omslag, tittel, artist). Vises etter 120 ms, så raske svar ikke blinker. */
 export function SkjelettRader({ antall = 8, omslag = true }: { antall?: number; omslag?: boolean }) {
+  const sk = useSkStil();
   return (
     <Forsinket>
       <View accessibilityLabel="Laster" accessibilityRole="progressbar">
@@ -118,6 +120,8 @@ const TERSKEL = 84;
  * Android gir ett klikk idet handlingen blir tilgjengelig, også ved korte kast.
  */
 export function Sveip({ hoyre, venstre, av, children }: { hoyre?: SveipHandling; venstre?: SveipHandling; av?: boolean; children: ReactNode }) {
+  const sk = useSkStil();
+  const colors = useFarger();
   const x = useRef(new Animated.Value(0)).current;
   const forbi = useRef(false);
   const [retning, setRetning] = useState<0 | 1 | -1>(0);
@@ -183,8 +187,8 @@ export function Sveip({ hoyre, venstre, av, children }: { hoyre?: SveipHandling;
       ) : hvem ? (
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, sk.bak, { backgroundColor: hvem.farge, opacity: synlig, justifyContent: retning > 0 ? 'flex-start' : 'flex-end' }]}>
           <Animated.View style={{ alignItems: 'center', gap: 2, transform: [{ scale: skala }] }}>
-            <Icon name={hvem.ikon} size={22} color={colors.bgDeep} />
-            <T size={11} weight="bold" color={colors.bgDeep}>{hvem.tekst}</T>
+            <Icon name={hvem.ikon} size={22} color="#0B0B0C" />
+            <T size={11} weight="bold" color="#0B0B0C">{hvem.tekst}</T>
           </Animated.View>
         </Animated.View>
       ) : null}
@@ -195,10 +199,10 @@ export function Sveip({ hoyre, venstre, av, children }: { hoyre?: SveipHandling;
   );
 }
 
-const sk = StyleSheet.create({
+const useSkStil = lagStil(colors => StyleSheet.create({
   rad: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 62 },
   fjernFelt: { justifyContent: 'center', overflow: 'hidden' },
   fjern: { width: TERSKEL - 4, height: 42, borderRadius: 21, backgroundColor: colors.dangerSurface,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 8 },
   bak: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 24 },
-});
+}));

@@ -1,9 +1,9 @@
+import { lagStil, useFarger } from '../tema';
 import { SkjoldCastIcon } from './SkjoldCastIcon';
 import { Platform, StyleSheet } from 'react-native';
 import { Pressable } from './Trykk';
 import { router } from 'expo-router';
 import { player, usePlayerValue } from '../player';
-import { colors } from '../theme';
 import { Icon } from './Icon';
 import { T } from './ui';
 import { AirPlayButton, AIRPLAY_AVAILABLE } from '../../modules/klang-airplay';
@@ -19,7 +19,9 @@ export function showOutputs() {
 }
 
 /** Knapp som åpner «Spill på», uthevet når musikken spiller på en annen enhet. */
-export function OutputButton({ size = 22, color = colors.text }: { size?: number; color?: string }) {
+export function OutputButton({ size = 22, color: valgtFarge }: { size?: number; color?: string }) {
+  const colors = useFarger();
+  const color = valgtFarge === undefined ? colors.text : valgtFarge;
   const out = usePlayerValue((s) => s.output);
   const connecting = usePlayerValue((s) => Boolean(s.connecting));
   return (
@@ -31,6 +33,7 @@ export function OutputButton({ size = 22, color = colors.text }: { size?: number
 
 /** AirPlay og Chromecast (iPhone/iPad), eller bare Chromecast (Android), ved siden av enhetsknappen. */
 export function AirPlay({ size = 26 }: { size?: number }) {
+  const colors = useFarger();
   if (Platform.OS === 'android' || !AIRPLAY_AVAILABLE) return <ChromecastButton size={size} />;
   return (
     <>
@@ -42,6 +45,8 @@ export function AirPlay({ size = 26 }: { size?: number }) {
 
 /** Stripe i spilleren når musikken går på en annen enhet (som Spotify Connect). */
 export function OutputBanner() {
+  const s = useStil();
+  const colors = useFarger();
   const out = usePlayerValue((st) => st.output);
   const connecting = usePlayerValue((st) => Boolean(st.connecting));
   if (!out) return null;
@@ -56,7 +61,7 @@ export function OutputBanner() {
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   bannerX: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.12)' },
   banner: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: colors.teal, marginTop: 12 },
-});
+}));

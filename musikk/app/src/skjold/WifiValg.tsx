@@ -1,3 +1,4 @@
+import { useFarger } from '../tema';
 import { QrSkanner } from './QrSkanner';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, Switch, TextInput, View } from 'react-native';
@@ -5,10 +6,9 @@ import { Pressable } from '../components/Trykk';
 import { Icon } from '../components/Icon';
 import { Button, T } from '../components/ui';
 import { success, warn } from '../haptics';
-import { colors } from '../theme';
 import { enhet } from './enheter';
 import { tolkWifi, wifiFeil, type Nett } from './logikk';
-import { skjoldStil } from './ui';
+import { useSkjoldStil } from './ui';
 
 // Velg Wi-Fi for en Skjold-enhet: enheten leter selv (GET /api/wifi, nmcli) og kobler til (POST /api/wifi).
 // Brukes i oppsettet og på enhetssiden, som WifiStep og WifiSettingsView i Skjold-appen.
@@ -17,6 +17,8 @@ export function WifiValg({ vert, onKoblet, sendBluetooth, knapp = 'Koble til' }:
   | { sendBluetooth: (ssid: string, passord: string) => Promise<void>; vert?: never; onKoblet?: never }
   | { vert: string; sendBluetooth?: never; onKoblet: (r: { ssid: string; venter: boolean }) => void }
 )) {
+  const skjoldStil = useSkjoldStil();
+  const colors = useFarger();
   const [nett, setNett] = useState<Nett[] | null>(null);
   const [laster, setLaster] = useState(!sendBluetooth);
   const [feil, setFeil] = useState('');
@@ -104,7 +106,7 @@ export function WifiValg({ vert, onKoblet, sendBluetooth, knapp = 'Koble til' }:
       {manuelt ? (
         <>
           <T size={12} color={colors.textDim}>Skriv navnet hvis nettet er skjult eller ikke står i lista. Enhetene bruker 2,4 GHz.</T>
-          <TextInput editable={!kobler} value={ssid} onChangeText={setSsid} placeholder="Navnet på nettet (SSID)" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} keyboardAppearance="dark" style={skjoldStil.input} accessibilityLabel="Navnet på nettet" />
+          <TextInput editable={!kobler} value={ssid} onChangeText={setSsid} placeholder="Navnet på nettet (SSID)" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} keyboardAppearance={colors.lys ? 'light' : 'dark'} style={skjoldStil.input} accessibilityLabel="Navnet på nettet" />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <T size={14} style={{ flex: 1 }}>Åpent nett uten passord</T>
             <Switch disabled={kobler} value={apent} onValueChange={setApent} trackColor={{ true: colors.gold }} />
@@ -112,7 +114,7 @@ export function WifiValg({ vert, onKoblet, sendBluetooth, knapp = 'Koble til' }:
         </>
       ) : null}
       {!erApent && (manuelt || valgt) ? (
-        <TextInput editable={!kobler} value={passord} onChangeText={setPassord} placeholder="Passord" placeholderTextColor={colors.textFaint} secureTextEntry autoCapitalize="none" autoCorrect={false} keyboardAppearance="dark" style={skjoldStil.input} accessibilityLabel="Passordet til nettet" />
+        <TextInput editable={!kobler} value={passord} onChangeText={setPassord} placeholder="Passord" placeholderTextColor={colors.textFaint} secureTextEntry autoCapitalize="none" autoCorrect={false} keyboardAppearance={colors.lys ? 'light' : 'dark'} style={skjoldStil.input} accessibilityLabel="Passordet til nettet" />
       ) : null}
       {feil ? <T size={13} style={skjoldStil.feil}>{feil}</T> : null}
       <View style={{ flexDirection: 'row', gap: 10 }}>

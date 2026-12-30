@@ -1,4 +1,4 @@
-import { Fragment, lazy, memo, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, lazy, memo, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { admin } from '../api/admin';
 import { api } from '../api/endpoints';
@@ -139,6 +139,7 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
   const [ud, setUd] = useState<UserData>(item.userData ?? EMPTY_UD);
   useEffect(() => setUd(item.userData ?? EMPTY_UD), [item.userData]);
 
+  const cardRef = useRef<HTMLDivElement>(null);
   const cap = caption(item, variant, inSeason);
   // Episoder (utenom sesongsiden) har egne lenker i teksten: serien og episoden.
   const linked = cap.title.concat(...cap.lines).some((p) => p.to);
@@ -365,7 +366,7 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
 
   return (
     <>
-    <div className={`card card--${variant} ${selected ? 'is-selected' : ''} ${sel.active ? 'is-selecting' : ''}`}>
+    <div ref={cardRef} className={`card card--${variant} ${selected ? 'is-selected' : ''} ${sel.active ? 'is-selecting' : ''}`}>
       <div className="card__art">
         <Link
           to={href}
@@ -440,7 +441,7 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
             </button>
           )}
           <div className="card__tool card__tool--more">
-            <Menu label={`Flere valg for ${text.title}`} tooltip={false} portal dataNav={false} buttonClassName="card__tool-btn" trigger={<Icon name="moreVertical" size={19} />} items={menu} />
+            <Menu label={`Flere valg for ${text.title}`} tooltip={false} cardRef={variant === 'poster' ? cardRef : undefined} dataNav={false} buttonClassName="card__tool-btn" trigger={<Icon name="moreVertical" size={19} />} items={menu} />
           </div>
         </div>
       </div>

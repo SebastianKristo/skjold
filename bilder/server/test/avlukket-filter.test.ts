@@ -48,9 +48,9 @@ describe('avlukket mappe: filteret i alle listene', () => {
     linkKey = (await t.api('POST', '/api/shared-links', { album_id: albumId })).json.key;
     await t.api('PATCH', `/api/albums/${albumId}`, { cover_asset_id: hidden[0] });
 
-    const fo = await t.api('POST', '/api/private-folders', { name: 'Runes bilder', asset_ids: hidden });
+    const fo = await t.api('POST', '/api/private-folders', { name: 'Tronds bilder', asset_ids: hidden });
     expect(fo.status).toBe(200);
-    expect(fo.json).toMatchObject({ name: 'Runes bilder', asset_count: 3, require_unlock: false });
+    expect(fo.json).toMatchObject({ name: 'Tronds bilder', asset_count: 3, require_unlock: false });
     folderId = fo.json.id;
     await t.ctx.jobs.drain();
 
@@ -73,7 +73,7 @@ describe('avlukket mappe: filteret i alle listene', () => {
     const pa = (await t.api('GET', `/api/people/${inFolder.people[0].id}/assets`)).json;
     expect(pa.map((a: any) => a.id).sort()).toEqual([...hidden].sort());
     // Detaljvisningen vet hvilken mappe bildet ligger i.
-    expect((await t.api('GET', `/api/assets/${hidden[1]}`)).json.folder).toMatchObject({ id: folderId, name: 'Runes bilder' });
+    expect((await t.api('GET', `/api/assets/${hidden[1]}`)).json.folder).toMatchObject({ id: folderId, name: 'Tronds bilder' });
   });
 
   it('ingen av listene over biblioteket har bildene eller personene fra mappa', async () => {
@@ -187,7 +187,7 @@ describe('avlukket mappe: filteret i alle listene', () => {
     expect((await t.api('POST', `/api/private-folders/${folderId}/unlock`, { password: 'feil' })).status).toBe(401);
     expect((await t.api('POST', `/api/private-folders/${folderId}/unlock`, { password: 'hemmelig-passord' })).json).toMatchObject({ ok: true, key: expect.any(String) });
     const list = (await t.api('GET', '/api/private-folders')).json;
-    expect(list).toEqual([expect.objectContaining({ id: folderId, name: 'Runes bilder', require_unlock: true, cover_asset_id: null })]);
+    expect(list).toEqual([expect.objectContaining({ id: folderId, name: 'Tronds bilder', require_unlock: true, cover_asset_id: null })]);
   });
 
   it('sletter mappa: bildene og personene går tilbake til biblioteket', async () => {

@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../src/tema';
 import { useEffect, useRef, useState } from 'react';
 import { success } from '../src/haptics';
 import { ActivityIndicator, Animated, Easing, Platform, StyleSheet, View } from 'react-native';
@@ -16,7 +17,6 @@ import { rememberQuery } from '../src/recentSearches';
 import { Glass } from '../src/components/Glass';
 import { Icon } from '../src/components/Icon';
 import { T } from '../src/components/ui';
-import { colors } from '../src/theme';
 import { cancelShazamKit, recognizeWithShazamKit, SHAZAMKIT } from '../modules/klang-airplay';
 import type { RemoteItem, Track } from '../src/types';
 
@@ -53,6 +53,8 @@ async function uploadRecording(uri: string): Promise<Found | null> {
 }
 
 export default function Recognize() {
+  const s = useStil();
+  const colors = useFarger();
   const insets = useSafeAreaInsets();
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [phase, setPhase] = useState<Phase>('listening');
@@ -98,6 +100,15 @@ export default function Recognize() {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopTimeout: ReturnType<typeof setTimeout> | undefined;
+    // Lukkes siden midt i et opptak, må mikrofonen slippes, ellers blir musikken lav etterpå.
+    let tarOpp = false;
+    const slipp = async () => {
+      if (!tarOpp) return;
+      tarOpp = false;
+      try { await recorder.stop(); } catch { /* opptakeren er alt borte */ }
+      if (Platform.OS !== 'web') await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
+      void player.refreshLockScreen();
+    };
     const run = async () => {
       setPhase('listening');
       setError('');
@@ -122,13 +133,13 @@ export default function Recognize() {
         }
         const perm = await requestRecordingPermissionsAsync();
         if (!perm.granted) throw new Error('Gi Skjold Musikk tilgang til mikrofonen for å gjenkjenne sanger.');
+        if (!alive.current) return;
+        tarOpp = true;
         if (Platform.OS !== 'web') await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
         await recorder.prepareToRecordAsync();
         recorder.record();
         await new Promise<void>((r) => { timer = setTimeout(r, RECORD_MS); });
-        await recorder.stop();
-        if (Platform.OS !== 'web') await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
-        void player.refreshLockScreen();
+        await slipp();
         if (!alive.current) return;
         const uri = recorder.uri;
         if (!uri) throw new Error('Fikk ikke tatt opp lyd');
@@ -142,10 +153,11 @@ export default function Recognize() {
         setPhase('error');
       } finally {
         clearTimeout(stopTimeout);
+        await slipp();
       }
     };
     void run();
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); void slipp(); };
   }, [attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const close = () => router.back();
@@ -158,11 +170,11 @@ export default function Recognize() {
     <View style={s.root}>
       {Platform.OS === 'web'
         ? <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bgDeep + 'DB' }]} />
-        : <BlurView intensity={60} tint="dark" style={[StyleSheet.absoluteFill, { backgroundColor: colors.bgDeep + '73' }]} />}
+        : <BlurView intensity={60} tint={colors.lys ? 'light' : 'dark'} style={[StyleSheet.absoluteFill, { backgroundColor: colors.bgDeep + '73' }]} />}
       <Pressable onPress={close} style={StyleSheet.absoluteFill} accessibilityLabel="Lukk" />
 
       <View style={[s.top, { paddingTop: insets.top + 12 }]}>
-        <Glass interactive radius={22} tint="rgba(40,40,40,0.5)" style={{ width: 44, height: 44 }}>
+        <Glass interactive radius={22} tint={colors.lys ? 'rgba(255,255,255,0.78)' : 'rgba(40,40,40,0.5)'} style={{ width: 44, height: 44 }}>
           <Pressable onPress={close} style={s.round} accessibilityRole="button" accessibilityLabel="Lukk">
             <Icon name="close" size={18} color={colors.text} strokeWidth={2.6} />
           </Pressable>
@@ -246,7 +258,7 @@ export default function Recognize() {
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   root: { flex: 1 },
   top: { position: 'absolute', right: 16, zIndex: 2 },
   round: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
@@ -256,7 +268,7 @@ const s = StyleSheet.create({
   orb: { width: 150, height: 150, borderRadius: 75, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', shadowColor: colors.accent, shadowOpacity: 0.6, shadowRadius: 30 },
   card: { width: '100%', maxWidth: 380, alignItems: 'center' },
   cover: { width: 220, height: 220, borderRadius: 18, shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 24 },
-  btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 52, borderRadius: 26, backgroundColor: 'rgba(255,255,255,0.12)' },
+  btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 52, borderRadius: 26, backgroundColor: `rgba(${colors.blekk},0.12)` },
   primary: { backgroundColor: colors.accent },
   link: { alignItems: 'center', paddingVertical: 10 },
-});
+}));

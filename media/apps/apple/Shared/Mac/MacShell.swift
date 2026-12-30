@@ -284,10 +284,6 @@ struct MacTopBar: View {
                         .padding(.trailing, 10)
                         .help("Demo med eksempelinnhold – avslutt i Innstillinger")
                 }
-                WebIconButton(systemImage: "arrow.left", label: "Tilbake", iconSize: 18) {
-                    if router.canGoBack { router.goBack() } else { router.go(.start) }
-                }
-                .disabled(!router.canGoBack && router.current == .start)
             }
             MacTopSearch()
                 .frame(minWidth: 160, maxWidth: 760)
@@ -434,16 +430,10 @@ struct MacSidebar: View {
                             MacSidebarLibraryRow(library: library, rail: rail, active: isLibrary(MacLibraryRef(library)),
                                                  isSub: true)
                         }
-                        sub("Søk", "magnifyingglass", active: isSearch) { router.go(.search(router.searchText)) }
-                        sub("Sjangre", "tag", active: isCategories) { router.go(genresRoute) }
                         sub("Favoritter", "bookmark", active: router.current == .favorites) { router.go(.favorites) }
                         sub("Samlinger", "square.stack", active: isCollections) { router.go(.collections) }
                         sub("For deg", "sparkles", active: router.current == .discover) { router.go(.discover) }
                         sub("Se sammen", "person.2", active: router.current == .party) { router.go(.party) }
-                        if data.extras?.freeFilmsVisible(isAdmin: model.isAdmin, isKid: model.user?.isKid == true) == true {
-                            sub("Gratis filmer", "film.stack", active: router.current == .freeFilms) { router.go(.freeFilms) }
-                        }
-                        sub("Innstillinger", "gearshape", active: router.current.isSettings) { router.go(.settings(.konto)) }
                     }
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 }

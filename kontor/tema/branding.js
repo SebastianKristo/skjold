@@ -18,7 +18,11 @@ var brandProductFAQURL = brandProductURL;
 // I Skjold Dokument, Regneark, Presentasjon og Kontor (kontor/app, WebView) har appen sitt eget toppfelt, sin egen
 // «…»-meny og sin egen formatlinje over tastaturet. Appen kjennes på nettleser-id-en (SkjoldKontorApp/<app>).
 // Klassen skjold-app skjuler motorens egne linjer (skjold.css), så det ikke blir dobbelt.
-var skjoldApp = /SkjoldKontorApp\//.test(navigator.userAgent || '');
+// iOS setter også et visningssignal i Drive sin direkte dokumentramme.
+// Det erstatter ingen kontroll av opprinnelse, tillatelser eller meldinger.
+var skjoldApp = /SkjoldKontorApp\//.test(navigator.userAgent || '') ||
+  (window.__skjoldDokumentflate === true && window.parent !== window &&
+    window.parent === window.top && window.name === 'kontor-ramme');
 if (skjoldApp) document.documentElement.classList.add('skjold-app');
 
 // ---------- Mac- og Windows-programmene ----------
@@ -1070,22 +1074,38 @@ window.addEventListener('load', function () {
       celle.adresse = e && typeof e.address === 'string' ? e.address : '';
       meldCelle();
     });
+    var ventPåLysbilde = 0;
+    function rediger() {
+      ventPåLysbilde = 0;
+      try {
+        if (a.map.isReadOnlyMode() && a.map.wopi && a.map.wopi.UserCanWrite && !window.app.isReadOnly()) a.map._switchToEditMode();
+      } catch (e) { /* motoren bestemmer */ }
+    }
     function klar() {
       // Dokument: hvitt ark i hele bredden (skjold.css).
       try {
         if (a.map.getDocType && a.map.getDocType() === 'text') document.documentElement.classList.add('skjold-app-tekst');
       } catch (e) { /* bare utseendet */ }
-      // Rett i redigering: på telefon og nettbrett starter motoren med en «Rediger»-knapp, som appen ikke viser.
-      try {
-        if (a.map.isReadOnlyMode() && a.map.wopi && a.map.wopi.UserCanWrite && !window.app.isReadOnly()) a.map._switchToEditMode();
-      } catch (e) { /* motoren bestemmer */ }
+      // På mobil må Presentasjon få tegne den første lysbildelisten før
+      // modusskiftet. Ellers kan motoren beregne en tom liste om og om igjen.
+      if (a.map.mobileTopBar && a.map.getDocType && a.map.getDocType() === 'presentation') {
+        if (!ventPåLysbilde) ventPåLysbilde = requestAnimationFrame(function () {
+          ventPåLysbilde = requestAnimationFrame(rediger);
+        });
+      } else rediger();
       // Versjon 3: «linjer» (formellinja og arkfanene kan skjules).
       tilDrive('Skjold_App_Klar', { versjon: 3, mobil: !!a.map.mobileTopBar, zoom: zoomProsent() });
       meldDeler();
       // Linjene som er skjult, har tatt plass: la motoren regne ut størrelsen på nytt.
       setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 0);
     }
-    a.map.on('docloaded', function (e) { if (!e || e.status !== false) klar(); });
+    a.map.on('docloaded', function (e) {
+      if (!e || e.status !== false) klar();
+      else if (ventPåLysbilde) {
+        cancelAnimationFrame(ventPåLysbilde);
+        ventPåLysbilde = 0;
+      }
+    });
     if (a.map._docLoaded) klar();
   }
 

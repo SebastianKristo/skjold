@@ -1,0 +1,160 @@
+# Skjold Hugin for Android: signerer, prøver og publiserer SkjoldHugin.apk (no.skjold.hugin) for Skjold Torget.
+#
+# Kildekoden ligger ikke i dette repoet. Den bygges i det private SebastianKristo/skjold-os (mobil-start/hugin/android).
+# Det ferdige, usignerte utgivelsesbygget ligger på grenen claude/hugin-bygg (hugin-bygg.apk og hugin-forrige.apk), og
+# hugin/bygg.json peker på akkurat det bygget med SHA-256, versjonskode og versjonsnotat.
+#
+# - I pull requests signeres og prøves bygget i en emulator, men det publiseres ikke.
+# - På main legges det i utgivelsen «hugin-android-latest». Etterpå lager «Torget – katalog» katalog.json på nytt.
+# - Løpet stopper hvis fila, pakken, versjonskoden eller sertifikatet ikke stemmer, hvis det er et feilsøkingsbygg, eller
+#   hvis versjonskoden ikke er høyere enn den som er ute. Appen sendes aldri til Google Play.
+name: Hugin – Android
+
+on:
+  push:
+    branches: [main]
+    paths: ['hugin/bygg.json']
+  pull_request:
+    paths: ['hugin/bygg.json', 'hugin/test/**', '.github/workflows/hugin-android.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hugin-android-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  signer:
+    # Nøkkelen finnes ikke for forgreninger.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Hent og kontroller de usignerte byggene
+        run: |
+          set -euo pipefail
+          KODE=$(jq -er '.versjonskode' hugin/bygg.json)
+          [[ "$KODE" =~ ^[0-9]+$ ]] || { echo "::error::Ugyldig versjonskode i hugin/bygg.json."; exit 1; }
+          git fetch --depth=1 origin claude/hugin-bygg
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
+          { echo "BT=$BT"; echo "KODE=$KODE"; } >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/inn" "$RUNNER_TEMP/ut"
+          # «forrige» er bare for å prøve oppgradering i emulatoren. Den publiseres ikke.
+          for N in bygg forrige; do
+            SHA=$(jq -er ".sha256.$N" hugin/bygg.json); [[ "$SHA" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::Ugyldig SHA-256."; exit 1; }
+            git show "FETCH_HEAD:hugin-$N.apk" > "$RUNNER_TEMP/inn/$N.apk"
+            echo "$SHA  $RUNNER_TEMP/inn/$N.apk" | sha256sum -c -
+            if "$BT/aapt2" dump badging "$RUNNER_TEMP/inn/$N.apk" | grep -q application-debuggable; then
+              echo "::error::Feilsøkingsbygg skal aldri til Torget."; exit 1
+            fi
+            "$BT/zipalign" -c 4 "$RUNNER_TEMP/inn/$N.apk"
+          done
+
+      # Felles nøkkel for alle Android-appene.
+      - name: Signeringsnøkkel
+        id: nokkel
+        uses: ./.github/actions/android-signering
+        with:
+          keystore: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore-passord: ${{ secrets.ANDROID_KEYSTORE_PASSORD }}
+          key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+          key-passord: ${{ secrets.ANDROID_KEY_PASSORD }}
+
+      - name: Signer og kontroller
+        env:
+          KILDE: ${{ steps.nokkel.outputs.kilde }}
+        run: |
+          set -euo pipefail
+          # Reservenøkkelen skal aldri til Torget.
+          [ "$KILDE" = release ] || { echo "::error::Utgivelsesnøkkelen mangler."; exit 1; }
+          for N in bygg forrige; do
+            "$BT/apksigner" sign --ks "$SKJOLD_ANDROID_KEYSTORE" --ks-key-alias "$SKJOLD_ANDROID_KEY_ALIAS" \
+              --ks-pass env:SKJOLD_ANDROID_KEYSTORE_PASSORD --key-pass env:SKJOLD_ANDROID_KEY_PASSORD \
+              --out "$RUNNER_TEMP/ut/$N.apk" "$RUNNER_TEMP/inn/$N.apk"
+          done
+          mv "$RUNNER_TEMP/ut/bygg.apk" "$RUNNER_TEMP/ut/SkjoldHugin.apk"
+          ANDROID_VERSION_CODE="$KODE" bash .github/android/sjekk-apk.sh "$RUNNER_TEMP/ut/SkjoldHugin.apk" no.skjold.hugin
+          "$BT/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/ut/SkjoldHugin.apk"
+          (cd "$RUNNER_TEMP/ut" && sha256sum SkjoldHugin.apk | tee -a "$GITHUB_STEP_SUMMARY")
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hugin-signert
+          path: ${{ runner.temp }}/ut/*.apk
+          retention-days: 7
+
+  # Installasjon, innlogging, OPML, RSS, uten nett, oppgradering, foldbar og utlogging, mot etterlignede servere.
+  enhet:
+    needs: signer
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: hugin-signert
+          path: ${{ runner.temp }}/signert
+      - name: Slå på KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Prøv appen
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 28 # eldste Android appen støtter
+          arch: x86_64
+          target: default
+          ram-size: 4096M
+          profile: pixel_4
+          enable-hw-keyboard: true # ellers dekker tastaturet knappene prøven trykker på
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: node hugin/test/enhet.mjs "$RUNNER_TEMP/signert/forrige.apk" "$RUNNER_TEMP/signert/SkjoldHugin.apk" "$RUNNER_TEMP/enhet"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hugin-enhet
+          path: ${{ runner.temp }}/enhet/*.png
+          if-no-files-found: ignore
+
+  publiser:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [signer, enhet]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: hugin-signert
+          path: ${{ runner.temp }}/signert
+      - name: Publiser på «hugin-android-latest»
+        run: |
+          set -euo pipefail
+          KODE=$(jq -er '.versjonskode' hugin/bygg.json); NOTAT=$(jq -er '.notat' hugin/bygg.json)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
+          TITTEL="Skjold Hugin for Android (bygg $KODE)"
+          if gh release view hugin-android-latest >/dev/null 2>&1; then
+            gh release download hugin-android-latest -p SkjoldHugin.apk -D "$RUNNER_TEMP/ute"
+            UTE=$("$BT/aapt2" dump badging "$RUNNER_TEMP/ute/SkjoldHugin.apk" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -n1)
+            [ "$KODE" -gt "$UTE" ] || { echo "::error::Versjonskoden $KODE er ikke høyere enn $UTE, som er ute."; exit 1; }
+            gh release edit hugin-android-latest --title "$TITTEL" --notes "$NOTAT"
+          else
+            gh release create hugin-android-latest --title "$TITTEL" --notes "$NOTAT" --prerelease --target "$GITHUB_SHA"
+          fi
+          gh release upload hugin-android-latest "$RUNNER_TEMP/signert/SkjoldHugin.apk" --clobber

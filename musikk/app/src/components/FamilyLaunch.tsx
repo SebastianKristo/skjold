@@ -1,6 +1,7 @@
 import { FirstRun } from "./FirstRun";
 import { Platform } from "react-native";
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState, useRef, useSyncExternalStore } from "react";
+import { LENGST_MS, oppstart } from "../oppstart";
 import { StyleSheet, Text, useColorScheme, View } from "react-native";
 import Animated, {
   cancelAnimation,
@@ -92,6 +93,10 @@ export function FamilyLaunch({
   const night = dark ?? scheme === "dark";
   const reduced = useReducedMotion();
   const time = useSharedValue(0);
+  const ut = useSharedValue(0);
+  const [vist, settVist] = useState(false);
+  const [ventet, settVentet] = useState(false);
+  const klar = useSyncExternalStore(oppstart.abonner, oppstart.klar, oppstart.klar);
   const [intro, setIntro] = useState(false);
   const finishIntro = React.useCallback(() => setIntro(false), []);
   const [visible, show] = useState(!played);
@@ -108,14 +113,12 @@ export function FamilyLaunch({
     }
     if (!mounted || !ready) return;
     callbacks.current.onReady?.();
-    const finish = () => {
-      played = true;
-      show(false);
-    };
+    // Merket tegnes ferdig først. Så blir det stående til siden under har noe å vise.
+    const finish = () => settVist(true);
     time.value = withTiming(
-      1350,
+      756,
       {
-        duration: reduced ? 180 : 1350,
+        duration: reduced ? 1 : 560,
         easing: Easing.linear,
         reduceMotion: ReduceMotion.Never,
       },
@@ -125,9 +128,25 @@ export function FamilyLaunch({
     );
     return () => cancelAnimation(time);
   }, [intro, visible, mounted, ready, reduced, time]);
-  const screen = useAnimatedStyle(() => ({
-    opacity: 1 - smooth(phase(time.value, reduced ? 0 : 1053, 1350)),
-  }));
+  useEffect(() => {
+    if (!mounted) return;
+    const t = setTimeout(() => settVentet(true), LENGST_MS);
+    return () => clearTimeout(t);
+  }, [mounted]);
+  const slipp = visible && vist && (klar || ventet);
+  useEffect(() => {
+    if (!slipp) return;
+    const finish = () => {
+      played = true;
+      show(false);
+      oppstart.meldFerdig();
+    };
+    ut.value = withTiming(1, { duration: 200, easing: Easing.linear, reduceMotion: ReduceMotion.Never }, (ok) => {
+      if (ok) scheduleOnRN(finish);
+    });
+    return () => cancelAnimation(ut);
+  }, [slipp, ut]);
+  const screen = useAnimatedStyle(() => ({ opacity: 1 - smooth(ut.value) }));
   const mark = useAnimatedStyle(() => {
     const t = time.value;
     const scale = reduced
@@ -135,7 +154,7 @@ export function FamilyLaunch({
       : 1.045 -
         0.395 * (1 - phase(t, 0, 310)) ** 3 -
         0.045 * smooth(phase(t, 310, 486)) +
-        0.08 * smooth(phase(t, 1053, 1350));
+        0.08 * smooth(ut.value);
     return { transform: [{ scale }] };
   });
   const caption = useAnimatedStyle(() => {
@@ -147,6 +166,7 @@ export function FamilyLaunch({
     <Animated.View
       testID="skjold-launch"
       accessibilityElementsHidden
+      pointerEvents={slipp ? "none" : "auto"}
       importantForAccessibility="no-hide-descendants"
       onLayout={() => mount(true)}
       style={[

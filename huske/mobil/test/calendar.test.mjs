@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { server, appointments, eventBody, onDay, getEvents, request } from '../calendar.ts'
-import { initial } from '../plan.ts'
+import { initial } from './gammelt.mjs'
 process.env.TZ = 'Europe/Oslo'
 const e = { id: 'a', title: 'Hyttetur', allDay: true, start: '2026-12-30', end: '2027-01-02' }
 test('Bare HTTPS-adresser uten bruker, parametere eller sti', () => {

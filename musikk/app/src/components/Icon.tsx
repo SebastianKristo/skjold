@@ -1,6 +1,6 @@
+import { useFarger } from '../tema';
 import { Platform } from 'react-native';
 import Svg, { Path, Circle, Rect } from 'react-native-svg';
-import { colors } from '../theme';
 
 // Egne strek-ikoner (24×24), samme stil som i designet.
 
@@ -88,7 +88,9 @@ const FILL: Record<string, string> = {
 
 export type IconName = keyof typeof STROKE | keyof typeof FILL | 'more' | 'radio' | 'starOutline';
 
-export function Icon({ name, size = 22, color = colors.text, strokeWidth = 2 }: { name: IconName; size?: number; color?: string; strokeWidth?: number }) {
+export function Icon({ name, size = 22, color: valgtFarge, strokeWidth = 2 }: { name: IconName; size?: number; color?: string; strokeWidth?: number }) {
+  const colors = useFarger();
+  const color = valgtFarge === undefined ? colors.text : valgtFarge;
   if (name === 'share' && Platform.OS === 'android') {
     return (
       <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
@@ -137,7 +139,9 @@ export function Icon({ name, size = 22, color = colors.text, strokeWidth = 2 }: 
   );
 }
 
-export function Grid({ size = 20, color = colors.text }: { size?: number; color?: string }) {
+export function Grid({ size = 20, color: valgtFarge }: { size?: number; color?: string }) {
+  const colors = useFarger();
+  const color = valgtFarge === undefined ? colors.text : valgtFarge;
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2}>
       <Rect x={4} y={4} width={6} height={6} rx={1} />

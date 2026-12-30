@@ -1,6 +1,7 @@
+import { lagStil, useFarger } from '../src/tema';
 import { ValgArk } from '../src/components/ValgArk';
 import { SpillelisteKnapp } from '../src/components/SpillelisteKnapp';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { success } from '../src/haptics';
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Pressable } from '../src/components/Trykk';
@@ -11,8 +12,8 @@ import { addTrackTo, pendingTracks } from '../src/addToPlaylist';
 import { useQuery } from '../src/hooks';
 import { player } from '../src/player';
 import { Icon } from '../src/components/Icon';
-import { Cover, T } from '../src/components/ui';
-import { colors, fonts, radius } from '../src/theme';
+import { Cover, ErrorView, T } from '../src/components/ui';
+import { fonts, radius } from '../src/theme';
 import { toast } from '../src/toast';
 import { useWebDialog, WebDialog } from '../src/components/WebDialog';
 import { Glass } from '../src/components/Glass';
@@ -25,8 +26,10 @@ const ios = Platform.OS === 'ios';
 const android = Platform.OS === 'android';
 
 function Gruppe({ children }: { children: React.ReactNode }) {
+  const s = useStil();
+  const colors = useFarger();
   if (android) return <View style={{ gap: 4 }}>{children}</View>;
-  return <Glass radius={24} tint="rgba(40,40,40,0.45)" style={s.card}>{children}</Glass>;
+  return <Glass radius={24} tint={colors.lys ? 'rgba(255,255,255,0.78)' : 'rgba(40,40,40,0.45)'} style={s.card}>{children}</Glass>;
 }
 
 // «Legg til i spilleliste» i Liquid Glass-stil: glassknapper (✕ / ✓) øverst, søkefelt, «Lagret i» og spillelister
@@ -46,6 +49,8 @@ export default function AddToPlaylistRoute() {
  * sangene til der, dialogen lukkes og du får en kort bekreftelse.
  */
 function AddDialog() {
+  const d = useDStil();
+  const colors = useFarger();
   const tracks = pendingTracks();
   const t = tracks[0] ?? null;
   const many = tracks.length > 1;
@@ -54,6 +59,7 @@ function AddDialog() {
   const [filter, setFilter] = useState('');
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
+  const lager = useRef(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
 
@@ -88,12 +94,13 @@ function AddDialog() {
   const fav = () => run(FAV, 'Favoritter', async () => { for (const x of tracks) { await api.star(x, !starred); player.setStarred(x.id, !starred); } }, starred ? 'Fjernet fra {}' : 'Lagt til i {}');
   const create = () => {
     const name = newName.trim();
-    if (!name) return;
+    if (!name || busy || lager.current) return;
+    lager.current = true;
     return run('__new__', name, async () => {
       const r = await api.createPlaylist(name, t);
       if (t.id.startsWith('youtube:')) await addTrackTo(r.playlist.id, t);
       for (const x of tracks.slice(1)) await addTrackTo(r.playlist.id, x);
-    }, 'Lagde {}');
+    }, 'Lagde {}').finally(() => { lager.current = false; });
   };
 
   const Row = ({ id, name, sub, cover, on, onPress, heart }: { id: string; name: string; sub: string; cover?: string; on?: boolean; onPress: () => void; heart?: boolean }) => (
@@ -122,16 +129,16 @@ function AddDialog() {
       </View>
       <View style={d.search}>
         <Icon name="search" size={16} color={colors.textDim} />
-        <TextInput keyboardAppearance="dark" value={filter} onChangeText={setFilter} autoFocus placeholder="Finn en spilleliste" placeholderTextColor={colors.textFaint} style={d.searchInput} accessibilityLabel="Finn spilleliste" />
+        <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={filter} onChangeText={setFilter} autoFocus placeholder="Finn en spilleliste" placeholderTextColor={colors.textFaint} style={d.searchInput} accessibilityLabel="Finn spilleliste" />
       </View>
       {creating ? (
         <View style={d.newRow}>
-          <TextInput keyboardAppearance="dark" value={newName} onChangeText={setNewName} autoFocus placeholder="Navn på ny spilleliste" placeholderTextColor={colors.textFaint} style={d.newInput} onSubmitEditing={create} accessibilityLabel="Navn på ny spilleliste" />
+          <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={newName} onChangeText={setNewName} autoFocus placeholder="Navn på ny spilleliste" placeholderTextColor={colors.textFaint} style={d.newInput} onSubmitEditing={create} accessibilityLabel="Navn på ny spilleliste" />
           <Pressable onPress={create} style={d.newBtn} accessibilityRole="button">{busy === '__new__' ? <ActivityIndicator color={colors.bgDeep} /> : <T weight="bold" size={14} color={colors.bgDeep}>Lag</T>}</Pressable>
         </View>
       ) : (
         <Pressable onPress={() => setCreating(true)} style={(st) => [d.row, ((st as { hovered?: boolean }).hovered || st.pressed) && d.rowHover]} accessibilityRole="button">
-          <View style={[d.thumb, { backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center' }]}><Icon name="plus" size={20} /></View>
+          <View style={[d.thumb, { backgroundColor: `rgba(${colors.blekk},0.1)`, alignItems: 'center', justifyContent: 'center' }]}><Icon name="plus" size={20} /></View>
           <T weight="semibold" size={15}>Ny spilleliste</T>
         </Pressable>
       )}
@@ -148,6 +155,8 @@ function AddDialog() {
 }
 
 function AddToPlaylist() {
+  const s = useStil();
+  const colors = useFarger();
   const tracks = pendingTracks();
   const t = tracks[0] ?? null;
   // Flere sanger valgt (f.eks. fra et album): vi viser ikke «Lagret i», alt legges til der du huker av.
@@ -160,6 +169,7 @@ function AddToPlaylist() {
   const [sort, setSort] = useState<Sort>('navn');
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
+  const lager = useRef(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [created, setCreated] = useState<Playlist[]>([]);
@@ -205,7 +215,9 @@ function AddToPlaylist() {
 
   const create = async () => {
     const name = newName.trim();
-    if (!name) return;
+    if (!name || saving || lager.current) return;
+    lager.current = true; // to trykk skal ikke gi to lister
+    setSaving(true);
     try {
       const r = await api.createPlaylist(name, t);
       if (t.id.startsWith('youtube:')) await addTrackTo(r.playlist.id, t);
@@ -220,6 +232,9 @@ function AddToPlaylist() {
       toast(`Lagde ${name}`);
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      lager.current = false;
+      setSaving(false);
     }
   };
 
@@ -227,7 +242,7 @@ function AddToPlaylist() {
   const Item = ({ id, name, sub, cover, seed, heart, last }: { id: string; name: string; sub: string; cover?: string; seed: string; heart?: boolean; last?: boolean }) => {
     const on = isOn(id);
     return (
-      <Pressable onPress={() => toggle(id)} style={({ pressed }) => [s.row, android && s.androidRad, android && on && { backgroundColor: '#452725' }, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }]} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={name}>
+      <Pressable onPress={() => toggle(id)} style={({ pressed }) => [s.row, android && s.androidRad, android && on && { backgroundColor: '#452725' }, pressed && { backgroundColor: `rgba(${colors.blekk},0.06)` }]} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={name}>
         {heart ? (
           <View style={[s.thumb, { backgroundColor: colors.violet }]}><Icon name="star" size={20} color="#fff" /></View>
         ) : (
@@ -261,7 +276,7 @@ function AddToPlaylist() {
       {/* Svak farge fra omslaget øverst, så arket ikke blir flatt. */}
       {!android && !ios && <View pointerEvents="none" style={s.glow}>
         <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={420} rounded={0} />
-        <BlurView intensity={90} tint="dark" style={StyleSheet.absoluteFill} />
+        <BlurView intensity={90} tint={colors.lys ? 'light' : 'dark'} style={StyleSheet.absoluteFill} />
         <LinearGradient colors={[colors.bg + '59', colors.bg]} style={StyleSheet.absoluteFill} />
       </View>}
 
@@ -285,13 +300,13 @@ function AddToPlaylist() {
         <Gruppe>
           {creating ? (
             <View style={[s.newRow, android && s.ny]}>
-              <View style={android ? { paddingHorizontal: 6 } : [s.thumb, { backgroundColor: 'rgba(255,255,255,0.1)' }]}><Icon name="plus" size={android ? 22 : 20} color={colors.accent} strokeWidth={2.6} /></View>
-              <TextInput keyboardAppearance="dark" value={newName} onChangeText={setNewName} autoFocus placeholder="Navn på spillelisten" placeholderTextColor={colors.textFaint} style={s.input} onSubmitEditing={create} returnKeyType="done" accessibilityLabel="Navn på ny spilleliste" />
-              <Pressable onPress={create} disabled={!newName.trim()} style={[s.make, !newName.trim() && { opacity: 0.4 }]} accessibilityRole="button"><T weight="bold" size={14} color="#fff">Lag</T></Pressable>
+              <View style={android ? { paddingHorizontal: 6 } : [s.thumb, { backgroundColor: `rgba(${colors.blekk},0.1)` }]}><Icon name="plus" size={android ? 22 : 20} color={colors.accent} strokeWidth={2.6} /></View>
+              <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={newName} onChangeText={setNewName} autoFocus placeholder="Navn på spillelisten" placeholderTextColor={colors.textFaint} style={s.input} onSubmitEditing={create} returnKeyType="done" accessibilityLabel="Navn på ny spilleliste" />
+              <Pressable onPress={create} disabled={!newName.trim() || saving} style={[s.make, (!newName.trim() || saving) && { opacity: 0.4 }]} accessibilityRole="button"><T weight="bold" size={14} color="#fff">Lag</T></Pressable>
             </View>
           ) : (
-            <Pressable onPress={() => setCreating(true)} style={({ pressed }) => [s.row, android && s.ny, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }]} accessibilityRole="button">
-              <View style={android ? { paddingHorizontal: 6 } : [s.thumb, { backgroundColor: 'rgba(255,255,255,0.1)' }]}><Icon name="plus" size={android ? 22 : 20} color={colors.accent} strokeWidth={2.6} /></View>
+            <Pressable onPress={() => setCreating(true)} style={({ pressed }) => [s.row, android && s.ny, pressed && { backgroundColor: `rgba(${colors.blekk},0.06)` }]} accessibilityRole="button">
+              <View style={android ? { paddingHorizontal: 6 } : [s.thumb, { backgroundColor: `rgba(${colors.blekk},0.1)` }]}><Icon name="plus" size={android ? 22 : 20} color={colors.accent} strokeWidth={2.6} /></View>
               <View style={s.rowText}><T weight="semibold" size={16} color={colors.accent}>Ny spilleliste</T></View>
             </Pressable>
           )}
@@ -318,7 +333,9 @@ function AddToPlaylist() {
             {rest.map((x, i) => <Item key={x.id} {...x} last={i === rest.length - 1} />)}
           </Gruppe>
         )}
-        {!lists.loading && !info.loading && !all.length ? (
+        {(lists.error || info.error) && !all.length ? (
+          <ErrorView message={lists.error ?? info.error ?? ''} onRetry={() => { lists.reload(); info.reload(); }} />
+        ) : !lists.loading && !info.loading && !all.length ? (
           <T color={colors.textDim} style={{ padding: 12, lineHeight: 20 }}>Ingen spillelister du kan endre for denne sangen. Spillelister i Navidrome og Jellyfin kan endres; trykk «Ny spilleliste» for å lage en.</T>
         ) : null}
         {error ? <T color={colors.danger} style={{ padding: 12 }}>{error}</T> : null}
@@ -328,33 +345,33 @@ function AddToPlaylist() {
   );
 }
 
-const d = StyleSheet.create({
+const useDStil = lagStil(colors => StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12 },
-  close: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 38, marginHorizontal: 16, marginBottom: 6, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.08)', paddingHorizontal: 10 },
+  close: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: `rgba(${colors.blekk},0.08)` },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 38, marginHorizontal: 16, marginBottom: 6, borderRadius: 8, backgroundColor: `rgba(${colors.blekk},0.08)`, paddingHorizontal: 10 },
   searchInput: { flex: 1, color: colors.text, fontFamily: fonts.medium, fontSize: 14, height: '100%', outlineStyle: 'none' } as never,
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 6, marginHorizontal: 6, borderRadius: 8 },
-  rowHover: { backgroundColor: 'rgba(255,255,255,0.07)' },
+  rowHover: { backgroundColor: `rgba(${colors.blekk},0.07)` },
   thumb: { width: 44, height: 44, borderRadius: 4 },
   on: { width: 22, height: 22, borderRadius: 11, backgroundColor: colors.ok, alignItems: 'center', justifyContent: 'center' },
   newRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingVertical: 6 },
-  newInput: { flex: 1, height: 40, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.08)', color: colors.text, paddingHorizontal: 10, fontFamily: fonts.regular, fontSize: 14 },
+  newInput: { flex: 1, height: 40, borderRadius: 8, backgroundColor: `rgba(${colors.blekk},0.08)`, color: colors.text, paddingHorizontal: 10, fontFamily: fonts.regular, fontSize: 14 },
   newBtn: { height: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.12)', marginVertical: 6, marginHorizontal: 16 },
-});
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: `rgba(${colors.blekk},0.12)`, marginVertical: 6, marginHorizontal: 16 },
+}));
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   androidRad: { borderRadius: 16, backgroundColor: colors.surface },
   ny: { borderRadius: 22, backgroundColor: '#402021' },
   root: { flex: 1, backgroundColor: colors.bg },
   glow: { position: 'absolute', top: 0, left: 0, right: 0, height: 260, overflow: 'hidden', opacity: 0.7, alignItems: 'center' },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 10 },
-  card: { overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.1)' },
+  card: { overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: `rgba(${colors.blekk},0.1)` },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 14 },
   rowText: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 68, paddingRight: 16 },
-  sep: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.12)' },
+  sep: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: `rgba(${colors.blekk},0.12)` },
   thumb: { width: 48, height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  mark: { width: 26, height: 26, borderRadius: 13, borderWidth: 1.6, borderColor: 'rgba(255,255,255,0.35)', alignItems: 'center', justifyContent: 'center' },
+  mark: { width: 26, height: 26, borderRadius: 13, borderWidth: 1.6, borderColor: `rgba(${colors.blekk},0.35)`, alignItems: 'center', justifyContent: 'center' },
   markOn: { borderWidth: 0, backgroundColor: colors.accent },
   label: { paddingHorizontal: 16, paddingTop: 22, paddingBottom: 8, letterSpacing: 0.4 },
   labelRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 22, paddingBottom: 8 },
@@ -362,4 +379,4 @@ const s = StyleSheet.create({
   newRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, minHeight: 68 },
   input: { flex: 1, height: 44, color: colors.text, fontFamily: fonts.semibold, fontSize: 16 },
   make: { height: 34, paddingHorizontal: 16, borderRadius: 17, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
-});
+}));

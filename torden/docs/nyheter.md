@@ -1,5 +1,11 @@
 # Skjold Torden – nytt
 
+## 0.10.31 (26.12.2026) · Husker domenet på tvers
+
+- **Domenet følger med.** Skriver eller bytter du Skjold-domenet i en annen Skjold-app, bruker Torden det neste gang du logger inn. Du blir ikke logget ut.
+- **Alltid det siste du skrev.** Et gammelt domene i én app erstatter ikke et nyere fra en annen.
+- **Hadde du et domene fra før?** Torden deler det med de andre Skjold-appene på enheten, så du slipper å skrive det igjen.
+
 ## 0.10.30 (25.12.2026) · Tryggere på hjemmenettet
 
 - **Android: kjenner igjen serveren din.** Kobler du til Skjold OS på hjemmenettet, viser appen «Serverens kjennemerke» sammen med koden. Etterpå godtar appen bare den serveren.

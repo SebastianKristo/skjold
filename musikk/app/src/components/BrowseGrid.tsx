@@ -1,3 +1,4 @@
+import { useFarger } from '../tema';
 import { useMemo, useRef } from 'react';
 import { FlatList, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Pressable } from './Trykk';
@@ -5,7 +6,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NATIVE_TABS, go } from '../nav';
-import { colors } from '../theme';
 import type { Album, Artist } from '../types';
 import { AlphaIndex, letterOf } from './AlphaIndex';
 import { Cover, ErrorView, Toppknapp, T } from './ui';
@@ -17,6 +17,7 @@ type Common = { title: string; loading: boolean; error?: string | null; onRetry:
 type Props = (Common & { kind: 'artist'; items: Artist[] | undefined }) | (Common & { kind: 'album'; items: Album[] | undefined });
 
 export function BrowseGrid(p: Props) {
+  const colors = useFarger();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const list = useRef<FlatList<(Artist | Album)[]>>(null);

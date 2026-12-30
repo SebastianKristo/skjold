@@ -27,6 +27,18 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'kart-glimt-lokal-ai',
+    versjon: '0.2.51',
+    tittel: 'Opplev bildene dine på en helt ny måte',
+    tekst: 'Utforsk minnene dine på en interaktiv jordklode, finn bilder og videoer med naturlig språk gjennom Glimt, og søk i norsk tale fra videoene dine. Med lokal AI beholder du kontrollen over dine egne minner. Krever oppdatert server med analysen slått på.',
+    // Jordkloden finnes bare på web. Mobilappene har miniatyrer på et vanlig kart.
+    tekstFor: {
+      ios: 'Se bildene som miniatyrer på kartet, finn bilder og videoer med naturlig språk gjennom Glimt, og søk i norsk tale fra videoene dine. Med lokal AI beholder du kontrollen over dine egne minner. Varmekartet finner du i kartmenyen. Krever oppdatert server med analysen slått på.',
+      android: 'Se bildene som miniatyrer på kartet, finn bilder og videoer med naturlig språk gjennom Glimt, og søk i norsk tale fra videoene dine. Med lokal AI beholder du kontrollen over dine egne minner. Varmekartet finner du i kartmenyen. Krever oppdatert server med analysen slått på.',
+    },
+    illustrasjon: 'merke',
+  },
+  {
     id: 'tidligere-bilder',
     versjon: '0.2.50',
     tittel: 'Hent inn tidligere Skjold Bilder',

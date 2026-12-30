@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { sideLager } from './sideLager';
+import { sideDisk } from './sideDisk';
 import { useLibraryVersion } from './libraryVersion';
 import { Platform, useWindowDimensions } from 'react-native';
-import { api } from './api';
+import { api, ApiError } from './api';
 import { WIDE_BREAKPOINT } from './theme';
 
 export interface Query<T> {
   data: T | undefined;
   error: string | undefined;
+  errorStatus?: number;
   loading: boolean;
   reload: () => void;
 }
@@ -15,7 +17,7 @@ export interface Query<T> {
 /** Enkel datahenting med lasting, feil og «last på nytt». */
 export function useQuery<T>(fn: () => Promise<T>, deps: unknown[], enabled = true): Query<T> {
   const [data, setData] = useState<T>();
-  const [error, setError] = useState<string>();
+  const [feil, setError] = useState<Error>();
   const [loading, setLoading] = useState(enabled);
   const [nonce, setNonce] = useState(0);
   const fnRef = useRef(fn);
@@ -32,7 +34,7 @@ export function useQuery<T>(fn: () => Promise<T>, deps: unknown[], enabled = tru
     fnRef
       .current()
       .then((d) => alive && setData(d))
-      .catch((e: Error) => alive && setError(e.message))
+      .catch((e: Error) => alive && setError(e))
       .finally(() => alive && setLoading(false));
     return () => {
       alive = false;
@@ -41,20 +43,41 @@ export function useQuery<T>(fn: () => Promise<T>, deps: unknown[], enabled = tru
   }, [...deps, nonce, enabled]);
 
   const reload = useCallback(() => setNonce((n) => n + 1), []);
-  return { data, error, loading, reload };
+  return { data, error: feil?.message, errorStatus: feil instanceof ApiError ? feil.status : undefined, loading, reload };
+}
+
+/**
+ * Søk og filtre: treffene hører til `nokkel` og vises ikke under et annet ord. Med `skriver` blir de stående mens du
+ * skriver videre på (eller visker ut deler av) samme ord, så lista ikke blinker.
+ */
+export function useSvar<T>(nokkel: string, last: () => Promise<T>, deps: unknown[] = [], enabled = true, skriver = true): Query<T> {
+  const q = useQuery(async () => ({ nokkel, svar: await last() }), [nokkel, ...deps], enabled);
+  const fra = q.data?.nokkel;
+  const samme = fra !== undefined && (fra === nokkel || (skriver && !q.error && Boolean(fra) && Boolean(nokkel) && (nokkel.startsWith(fra) || fra.startsWith(nokkel))));
+  return { ...q, data: samme ? q.data!.svar : undefined };
 }
 
 // Vis forrige svar med én gang, men hent alltid oppdatert innhold ved åpning.
 export function useLibraryPage<T>(key: string, load: () => Promise<T>, enabled = true) {
   const version = useLibraryVersion();
-  const cache = Platform.OS !== 'web' ? sideLager(api.serverUrl, api.token, version) : undefined;
+  // Samme konto hjemme og ute: et bytte mellom lokal og ekstern adresse henter på nytt uten å tømme siden.
+  const konto = api.externalUrl || api.localUrl || api.serverUrl;
+  const eier = `${konto}|${api.token}`;
+  const cache = Platform.OS !== 'web' ? sideLager(konto, api.token, version,
+    () => (api.user && api.token && !api.demo ? sideDisk(`${konto}|${api.user.id}`, api.token) : undefined)) : undefined;
   const q = useQuery(async () => {
-    const data = await (cache ? cache.hent(key, load) : load());
-    return { key, cache, data };
-  }, [key, cache, version], enabled);
-  const current = q.data?.key === key && q.data.cache === cache ? q.data : undefined;
-  const preview = !current && !q.error ? cache?.les<T>(key) : undefined;
-  return { ...q, data: current?.data ?? preview, preview: preview !== undefined };
+    const data = await (cache ? cache.hent(key, load, api.serverUrl) : load());
+    return { key, eier, data };
+  }, [key, cache, version, api.serverUrl], enabled);
+  // Har biblioteket fått noe nytt, blir det som vises stående til det nye svaret er her.
+  const current = q.data?.key === key && q.data.eier === eier ? q.data : undefined;
+  const preview = !current ? cache?.les<T>(key) : undefined;
+  // `preview`: siden oppdateres av seg selv. Da skal ikke «dra for å oppdatere» vises.
+  const [dratt, settDratt] = useState(false);
+  useEffect(() => { if (!q.loading) settDratt(false); }, [q.loading]);
+  const { reload: hent } = q;
+  const reload = useCallback(() => { settDratt(true); hent(); }, [hent]);
+  return { ...q, reload, data: current?.data ?? preview, preview: preview !== undefined || (q.loading && !dratt) };
 }
 
 export function useAuth() {

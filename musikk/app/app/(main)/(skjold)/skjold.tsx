@@ -1,3 +1,4 @@
+import { useFarger } from '../../../src/tema';
 import { useFaneTopp } from '../../../src/faneTopp';
 import { Rom } from '../../../src/demo/Rom';
 import { useMainWidth } from '../../../src/components/Shell';
@@ -20,7 +21,6 @@ import { Button, Empty, Toppknapp, T } from '../../../src/components/ui';
 import { api } from '../../../src/api';
 import { useQuery } from '../../../src/hooks';
 import { toast } from '../../../src/toast';
-import { colors } from '../../../src/theme';
 import { fordelRom, slaSammen } from '../../../src/skjold/logikk';
 import { LAN_SOK, huskede, enhetsliste, useHuskedeEndret, type EnhetRad } from '../../../src/skjold/enheter';
 
@@ -38,6 +38,7 @@ function DemoRom() {
   return <ScrollView ref={ref} contentContainerStyle={{padding:24,paddingBottom:160}}><Rom justerer={()=>{}} /></ScrollView>;
 }
 function MineRom() {
+  const colors = useFarger();
   const [festet, settFestet] = useState<string[] | null>(null);
   const [lagrer, settLagrer] = useState(false);
   useEffect(() => {
@@ -132,6 +133,7 @@ function Romliste({ vert, oppdater, trakk, children }: { vert: string; oppdater:
 }
 
 function Romkolonner({ vert, children }: { vert: string; children: React.ReactNode }) {
+  const colors = useFarger();
   const { bottom } = useSafeAreaInsets();
   const mini = usePlayerValue(s => s.queue.length > 0);
   return (
@@ -143,7 +145,7 @@ function Romkolonner({ vert, children }: { vert: string; children: React.ReactNo
           { type: 'custom', element: <T size={22} weight="bold">Skjold</T>, hidesSharedBackground: true },
         ],
         unstable_headerRightItems: () => [{ type: 'custom', hidesSharedBackground: true,
-          element: <Glass interactive radius={22} tint="rgba(28,28,28,0.55)" style={{ height: 44, paddingHorizontal: 12, justifyContent: 'center' }}>
+          element: <Glass interactive radius={22} tint={colors.lys ? 'rgba(255,255,255,0.78)' : 'rgba(28,28,28,0.55)'} style={{ height: 44, paddingHorizontal: 12, justifyContent: 'center' }}>
             <TopActions />
           </Glass> }],
       }} />

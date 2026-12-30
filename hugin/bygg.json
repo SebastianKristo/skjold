@@ -1,0 +1,8 @@
+{
+  "versjonskode": 3678618,
+  "notat": "Hugin 1.3. Kilder, mapper, lagrede saker, samlinger og leste saker følger Skjold-kontoen mellom telefonen og PC-en. Innloggingen spør alltid om domenet.",
+  "sha256": {
+    "bygg": "71b99725246688765ce8755b05dd3668d1b163d47cc39d549a58ba6881861313",
+    "forrige": "57242d7f67d1ffb51af697f950bd1ac4f6990290261d9da534e0f06976fa08d8"
+  }
+}

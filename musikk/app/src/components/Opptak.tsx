@@ -1,14 +1,16 @@
+import { lagStil, useFarger } from '../tema';
+import { bekreft, prov } from '../prov';
 import { useEffect, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import { Pressable } from './Trykk';
 import { Icon } from './Icon';
 import { showMenu } from './Menu';
-import { Button, T } from './ui';
+import { Button, ErrorView, Loading, T } from './ui';
 import { api } from '../api';
 import { useQuery } from '../hooks';
 import { go } from '../nav';
 import { toast } from '../toast';
-import { colors, fonts } from '../theme';
+import { fonts } from '../theme';
 import type { OpptakKategori, OpptakStatus, RadioKanal } from '../radioTypes';
 
 export const PRIVAT = 'Opptak er bare for privat bruk.';
@@ -33,6 +35,8 @@ export function useOpptak() {
  * Sangene deles opp når kanalen bytter tittel, og lagres i KLANG_OPPTAK_DIR.
  */
 export function OpptakPanel({ k }: { k: RadioKanal }) {
+  const s = useStil();
+  const colors = useFarger();
   const q = useOpptak();
   const d: OpptakStatus | undefined = q.data;
   const [apen, setApen] = useState(false);
@@ -146,9 +150,11 @@ export function OpptakPanel({ k }: { k: RadioKanal }) {
 
 /** Lista over opptak: pågående, planlagte og lagrede sanger gruppert etter kategori. */
 export function OpptakListe() {
+  const s = useStil();
+  const colors = useFarger();
   const q = useOpptak();
   const d = q.data;
-  if (!d) return null;
+  if (!d) return q.error ? <ErrorView message={q.error} onRetry={q.reload} /> : <Loading />;
   const grupper = new Map<string, typeof d.sanger>();
   for (const sang of d.sanger) {
     const k = sang.kategori ?? 'Artist';
@@ -170,7 +176,7 @@ export function OpptakListe() {
             </T>
           </View>
           {admin ? (
-            <Pressable onPress={() => void api.radioStoppOpptak(p.id).then(q.reload)} hitSlop={8} accessibilityRole="button" accessibilityLabel={p.aktiv ? 'Stopp' : 'Fjern'}>
+            <Pressable onPress={() => void prov(api.radioStoppOpptak(p.id).then(q.reload))} hitSlop={8} accessibilityRole="button" accessibilityLabel={p.aktiv ? 'Stopp' : 'Fjern'}>
               <T size={13} weight="semibold">{p.aktiv ? 'Stopp' : 'Fjern'}</T>
             </Pressable>
           ) : null}
@@ -185,7 +191,7 @@ export function OpptakListe() {
             <T size={12} color={colors.textDim}>Hver dag {p.fra}–{p.til} · {kategoriTekst(p.kategori, p.kanal)}</T>
           </View>
           {admin ? (
-            <Pressable onPress={() => void api.radioSlettPlan(p.id).then(q.reload)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Slett planen">
+            <Pressable onPress={() => bekreft({ title: 'Slett planen?', subtitle: `${p.kanal.navn} · hver dag ${p.fra}–${p.til}`, text: 'Slett planen', onPress: () => void prov(api.radioSlettPlan(p.id).then(q.reload)) })} hitSlop={8} accessibilityRole="button" accessibilityLabel="Slett planen">
               <Icon name="trash" size={18} color={colors.textDim} />
             </Pressable>
           ) : null}
@@ -220,7 +226,7 @@ export function OpptakListe() {
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   knapp: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 52, paddingHorizontal: 14, borderRadius: 16, backgroundColor: colors.surface2 },
   opptar: { borderWidth: 1, borderColor: colors.accent, backgroundColor: 'rgba(255,107,90,0.12)' },
   rod: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.accent },
@@ -233,4 +239,4 @@ const s = StyleSheet.create({
   overskrift: { marginTop: 14, marginBottom: 4 },
   rad: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
   sang: { paddingVertical: 6 },
-});
+}));

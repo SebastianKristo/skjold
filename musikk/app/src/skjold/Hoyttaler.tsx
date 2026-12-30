@@ -1,9 +1,10 @@
+import { useFarger } from '../tema';
 import { useId } from 'react';
 import Svg, { Circle, Defs, Ellipse, LinearGradient, Path, Pattern, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { colors } from '../theme';
 
 // Felles illustrasjon for rom, volum og kanaltest. Unike fyll når flere SVG-er vises på web.
 export function Hoyttaler({ bredde, aktiv = true }: { bredde: number; aktiv?: boolean }) {
+  const colors = useFarger();
   const id = 'rom' + useId().replace(/[^a-z0-9]/gi, '');
   const fyll = (navn: string) => 'url(#' + id + navn + ')';
   const lys = aktiv ? colors.gold : '#979797';

@@ -1,3 +1,5 @@
+import { lagStil, useFarger } from '../../../src/tema';
+import { prov } from '../../../src/prov';
 import { bumpLibrary } from '../../../src/libraryVersion';
 import { go } from '../../../src/nav';
 import { useEffect, useState } from 'react';
@@ -15,7 +17,7 @@ import { markNotificationsSeen } from '../../../src/notifications';
 import { useQuery } from '../../../src/hooks';
 import { Screen } from '../../../src/components/Screen';
 import { Button, Card, Cover, Empty, Loading, T } from '../../../src/components/ui';
-import { colors, fonts, radius } from '../../../src/theme';
+import { fonts, radius } from '../../../src/theme';
 import type { YubalJob } from '../../../src/types';
 
 const STATUS: Record<YubalJob['status'], string> = {
@@ -29,6 +31,8 @@ const STATUS: Record<YubalJob['status'], string> = {
 };
 
 export default function Yubal() {
+  const s = useStil();
+  const colors = useFarger();
   const q = useQuery(() => api.yubal(), []);
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
@@ -144,7 +148,7 @@ export default function Yubal() {
           {!q.data.online ? <T color={colors.danger} style={{ paddingHorizontal: 16 }}>Får ikke kontakt med Yubal akkurat nå.</T> : null}
           <Card style={{ marginHorizontal: 16, marginTop: 8, padding: 16, gap: 12 }}>
             <T weight="bold">Lim inn en lenke fra YouTube Music</T>
-            <TextInput keyboardAppearance="dark"
+            <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'}
               value={url}
               onChangeText={setUrl}
               placeholder="https://music.youtube.com/playlist?list=…"
@@ -188,7 +192,7 @@ export default function Yubal() {
           </View>
           {ventende && !synlig ? <T color={colors.textDim} style={{ paddingHorizontal: 16 }}>Venter på at jobben skal vises …</T> : null}
           {!ventende && q.data.online && !q.data.jobs.length ? <T color={colors.textDim} style={{ paddingHorizontal: 16 }}>Ingenting i køen.</T> : null}
-          {q.data.jobs.map((j) => <JobbRad key={j.id} j={j} retry={kanPrøveIgjen(j, q.data!.jobs) ? () => prøvIgjen(j) : undefined} disabled={busy || Boolean(ventende)} onCancel={() => api.yubalCancel(j.id).then(q.reload)} onRescan={skannPåNytt} skanner={skann.busy} />)}
+          {q.data.jobs.map((j) => <JobbRad key={j.id} j={j} retry={kanPrøveIgjen(j, q.data!.jobs) ? () => prøvIgjen(j) : undefined} disabled={busy || Boolean(ventende)} onCancel={() => prov(api.yubalCancel(j.id).then(q.reload))} onRescan={skannPåNytt} skanner={skann.busy} />)}
         </>
       ) : null}
     </Screen>
@@ -197,6 +201,8 @@ export default function Yubal() {
 
 /** Én rad i køen. Ferdige nedlastinger som finnes i biblioteket kan trykkes på og spilles. */
 function JobbRad({ j, onCancel, onRescan, skanner, retry, disabled }: { j: YubalJob; retry?: () => void; disabled: boolean; onCancel: () => void; onRescan: () => void; skanner: boolean }) {
+  const s = useStil();
+  const colors = useFarger();
   const info = j.content_info;
   const pct = Math.round(j.progress);
   const running = !['completed', 'failed', 'cancelled'].includes(j.status);
@@ -216,7 +222,7 @@ function JobbRad({ j, onCancel, onRescan, skanner, retry, disabled }: { j: Yubal
         : info?.thumbnail_url ? <Image source={{ uri: info.thumbnail_url }} style={s.thumb} /> : null}
       {spor.length && (over || spilles) ? (
         <View style={s.thumbLag} pointerEvents="none">
-          <Icon name={spilles && !over ? 'bars' : 'play'} size={20} color={colors.text} />
+          <Icon name={spilles && !over ? 'bars' : 'play'} size={20} color="#FAFAFA" />
         </View>
       ) : null}
     </View>
@@ -289,7 +295,7 @@ function JobbRad({ j, onCancel, onRescan, skanner, retry, disabled }: { j: Yubal
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   input: { height: 48, borderRadius: radius.md, backgroundColor: colors.bg, color: colors.text, paddingHorizontal: 12, fontFamily: fonts.regular, fontSize: 15, borderWidth: 1, borderColor: colors.line },
   job: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10 },
   thumb: { width: 52, height: 52, borderRadius: 8, overflow: 'hidden' },
@@ -298,4 +304,4 @@ const s = StyleSheet.create({
   koTopp: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 24, paddingBottom: 8 },
   track: { height: 4, borderRadius: 2, backgroundColor: colors.surface3 },
   fill: { height: 4, borderRadius: 2, backgroundColor: colors.accent },
-});
+}));

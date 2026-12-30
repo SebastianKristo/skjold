@@ -1,3 +1,4 @@
+import { GlimtKnapp } from './GlimtSok';
 import { useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { api } from '../api';
@@ -80,14 +81,14 @@ export function WebSearch() {
       }
       @media(max-width:550px){
         .webSearch section:not(.open) label{padding:0 10px;gap:8px;cursor:text}
-        .webSearch section:not(.open) label button{display:none}
+        .webSearch section:not(.open) label button:last-child{display:none}
         .webSearch section:not(.open) label input{font-size:14px}
       }
       @media(max-width:720px){.uploadLabel{display:none}.webSearch>section.open{position:fixed;top:12px;left:8px;right:8px;z-index:100}}
     `}</style>
       <section className={open ? 'open' : ''}>
-        <label onClick={() => input.current?.focus()}>
-          <i>search</i>
+        <label onClick={e => { if (e.currentTarget.contains(e.target as Node)) input.current?.focus(); }}>
+          <GlimtKnapp tekst={text} forbered={() => setOpen(false)} />
           <input
             ref={input} aria-expanded={open} aria-controls={open ? 'suggestions' : undefined}
             value={text}

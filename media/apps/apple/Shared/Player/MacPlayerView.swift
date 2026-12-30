@@ -369,7 +369,7 @@ struct MacPlayerScreen: View {
                 .allowsHitTesting(false)
         }
         .shadow(color: .black.opacity(mini ? 0.45 : 0), radius: mini ? 18 : 0, y: mini ? 6 : 0)
-        .padding(mini ? 20 : 0)
+        .padding(mini ? WebUI.shellGap : 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         .ignoresSafeArea()
         .animation(.spring(response: 0.36, dampingFraction: 0.9), value: mini)

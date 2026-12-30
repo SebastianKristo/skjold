@@ -176,9 +176,17 @@ struct MacPosterCard: View {
                 .contentShape(Rectangle())
                 .offset(y: lit ? Self.lift : 0)
         }
+        .overlay {
+            if menuOpen {
+                MacInlineMenu(nodes: MacItemMenu.nodes(item, model: model, router: router, rowKey: rowKey)) {
+                    menuOpen = false
+                }.transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottomTrailing)))
+            }
+        }
+        .animation(.easeInOut(duration: 0.22), value: menuOpen)
         .offset(y: lit ? -Self.lift : 0)
         .animation(.spring(response: 0.28, dampingFraction: 0.78), value: lit)
-        .onHover { hovering = $0 }
+        .onHover { hovering = $0; if !$0 { menuOpen = false } }
         .macWebContextMenu { MacItemMenu.nodes(item, model: model, router: router, rowKey: rowKey) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
@@ -290,9 +298,7 @@ struct MacPosterCard: View {
                         cardTool("pencil", "Rediger") { router.open(item: item.id, action: .edit) }
                     }
                     Spacer()
-                    MacWebMenu(alignment: .trailing, onOpenChange: { menuOpen = $0 }) {
-                        MacItemMenu.nodes(item, model: model, router: router, rowKey: rowKey)
-                    } label: {
+                    Button { menuOpen = true } label: {
                         Image(systemName: "ellipsis")
                             .rotationEffect(.degrees(90))
                             .font(.system(size: 16, weight: .bold))
@@ -550,7 +556,7 @@ struct MacRatingPill: View {
         .foregroundStyle(WebUI.accentLight)
         .padding(.horizontal, 7)
         .frame(height: 18)
-        .background(Capsule().fill(WebUI.accentLight.opacity(0.14)))
+        .background(Capsule().fill(Color.white.opacity(0.09)))
         .fixedSize()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Vurdering \(value)")
@@ -1039,7 +1045,7 @@ struct MacPosterSize {
 /// rekkefølge som på web: festing og rekkefølge i sidepanelet for alle, så «Administrer» for administratorer (skann,
 /// tilgang og undermenyen med rediger, metadata, analyse, papirkurv og sletting).
 struct MacLibraryMenu: View {
-    enum Style { case header, sidebar }
+
 
     @Environment(AppModel.self) private var model
     @Environment(MacRouter.self) private var router
@@ -1048,59 +1054,26 @@ struct MacLibraryMenu: View {
     let library: MacLibraryRef
     /// «Endre rekkefølge» (bare i sidepanelet, som `onReorder` på web).
     var onReorder: (() -> Void)? = nil
-    /// `.phead__more` ved navnet i sidehodet, eller `.sidebar__row-btn` i sidepanelet.
-    var style: Style = .header
-    /// Meldes når menyen åpnes og lukkes: raden i sidepanelet viser «⋮» hele tiden mens menyen er åpen
-    /// (`.sidebar__row-menu:has([aria-expanded='true'])` på web).
-    var onOpenChange: ((Bool) -> Void)? = nil
-    @State private var hovering = false
+    @Binding var menuOpen: Bool
     @State private var confirmDelete = false
-    /// Menyen er åpen fra denne knappen (knappen lyser mens den er åpen).
-    @State private var menuOpen = false
 
     var body: some View {
         if model.user != nil, let id = library.id {
-            MacWebMenu(onOpenChange: { open in
-                menuOpen = open
-                onOpenChange?(open)
-            }) {
-                entries(id)
-            } label: {
-                label
+            VStack(spacing: 0) {
+                if menuOpen {
+                    MacInlineMenu(nodes: entries(id)) { menuOpen = false }
+                        .frame(height: model.isAdmin ? 270 : 136)
+                        .padding(.horizontal, 10)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
             }
-            .fixedSize()
-            .onHover { hovering = $0 }
-            .help("Valg for \(library.name)")
-            .accessibilityLabel("Valg for \(library.name)")
+            .clipped()
             .sheet(isPresented: $confirmDelete) {
                 MacDeleteLibraryDialog(name: library.name, onCancel: { confirmDelete = false }) {
                     confirmDelete = false
                     delete(id)
                 }
             }
-        }
-    }
-
-    @ViewBuilder
-    private var label: some View {
-        switch style {
-        case .header:
-            Image(systemName: "ellipsis")
-                .rotationEffect(.degrees(90))
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.8))
-                .frame(width: 32, height: 32)
-                .contentShape(Circle())
-        case .sidebar:
-            // 30 × 30, rund, `--text-2`; `--surface-3` og `--text` ved hover og mens menyen er åpen
-            let lit = hovering || menuOpen
-            Image(systemName: "ellipsis")
-                .rotationEffect(.degrees(90))
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(lit ? WebUI.text : WebUI.text2)
-                .frame(width: 30, height: 30)
-                .background(Circle().fill(lit ? WebUI.surface3 : .clear))
-                .contentShape(Circle())
         }
     }
 

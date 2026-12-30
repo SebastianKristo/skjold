@@ -38,13 +38,16 @@ test('Henter bare profil for rett bruker med lokalt bildeendepunkt', () => {
   assert.equal(profile({ ...p, avatarUrl: 'https://example.org/photo' }, '5').avatar, undefined)
 })
 
-test('Skjold-bildet vises uten å sende Huske-nøkkelen til Cloud', () => {
-  const avatarUrl = 'https://hjem.skjold-lab.com/oauth/bilde/abc-123?v=abc123def987'
-  const c = { origin: 'https://huske.example.org', token: 'test' }
-  const p = profile({ user: { id: 'abc', avatarUrl } }, 'abc')
-  assert.deepEqual(avatarSource(p.avatar, c), { uri: avatarUrl })
-  assert.equal(avatarSource(avatarUrl.replace('com/', 'com.example.org/'), c), undefined)
-  assert.equal(avatarSource('/api/me/avatar?v=abc123', c).headers.Authorization, 'Bearer test')
+test('Profilbildet godtas bare fra egen server og fra Skjold Cloud på brukerens domene', () => {
+  const c = { origin: 'https://huske.example.org', token: 'test' }, sky = 'https://hjem.example.org/oauth/bilde/abc-123?v=abc123def987'
+  const bilde = (avatarUrl, domene = 'example.org') => profile({ user: { id: 'abc', avatarUrl } }, 'abc', { origin: c.origin, domene }).avatar
+  // Bildet fra Cloud hentes uten tilgangen til Huske.
+  assert.deepEqual(avatarSource(bilde(sky), c), { uri: sky })
+  assert.equal(avatarSource(bilde('/api/me/avatar?v=abc123'), c).headers.Authorization, 'Bearer test')
+  assert.deepEqual(avatarSource(bilde(c.origin + '/api/me/avatar?v=abc123'), c), { uri: c.origin + '/api/me/avatar?v=abc123', headers: { Authorization: 'Bearer test' } })
+  for (const [url, domene] of [[sky, 'example.com'], [sky, null], [sky.replace('org/', 'org.example.com/'), 'example.org'], [sky.replace('https', 'http'), 'example.org'], [sky.replace('bilde/', 'bilde/../'), 'example.org'],
+    [sky.replace('hjem.', ''), 'example.org'], ['https://annen.example.org/api/me/avatar?v=abc123', 'example.org'], [c.origin + '.example.com/api/me/avatar?v=abc123', 'example.org'], ['/api/me/avatar?v=abc&x=1', 'example.org']])
+    assert.equal(bilde(url, domene), undefined, url)
 })
 
 test('Finner Kalender automatisk og bruker registrert innloggingsadresse', async () => {

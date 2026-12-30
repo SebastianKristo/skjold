@@ -1,3 +1,4 @@
+import { useFarger } from '../tema';
 import { åpneSpiller } from '../nav';
 import { SveipbarMini } from './SveipbarMini';
 import { StyleSheet, View } from 'react-native';
@@ -5,7 +6,6 @@ import { Pressable } from './Trykk';
 import { select, success, tap, thud } from '../haptics';
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
 import { player, usePlayer, usePlayerValue } from '../player';
-import { colors } from '../theme';
 import { Cover, IconButton, T } from './ui';
 
 /**
@@ -13,6 +13,7 @@ import { Cover, IconButton, T } from './ui';
  * Når fanelinjen er krympet (placement «inline») ligger den mellom fanene og søkeknappen og viser mindre.
  */
 export function AccessoryPlayer() {
+  const colors = useFarger();
   const placement = NativeTabs.BottomAccessory.usePlacement();
   const t = usePlayerValue((s) => s.queue[s.index]);
   const playing = usePlayerValue((s) => s.playing);

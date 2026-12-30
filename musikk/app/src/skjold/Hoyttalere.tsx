@@ -1,3 +1,4 @@
+import { useFarger } from '../tema';
 import { useState, type ReactNode } from 'react';
 import { Linking, Platform, ScrollView, View } from 'react-native';
 import { AIRPLAY_PICKER, showAirPlayPicker } from '../../modules/klang-airplay';
@@ -7,7 +8,6 @@ import { Glass } from '../components/Glass';
 import { showMenu } from '../components/Menu';
 import { Pressable } from '../components/Trykk';
 import { T } from '../components/ui';
-import { colors } from '../theme';
 import type { Output } from '../types';
 import { Produktbilde } from './Produktbilde';
 import { grupper, spillerModell, tilkobling } from './modell';
@@ -22,6 +22,7 @@ const navn: Record<string, string> = {
 export function Hoyttalere({ liste, valgt, kort, aktivLyd }: {
   liste: Output[]; valgt?: string; kort: (o: Output) => ReactNode; aktivLyd: boolean;
 }) {
+  const colors = useFarger();
   const [etterMerke, settMerke] = useState(true);
   const [filter, settFilter] = useState('Alle');
   const [aapen, vis] = useState('');
@@ -74,19 +75,19 @@ export function Hoyttalere({ liste, valgt, kort, aktivLyd }: {
           const modell = spillerModell(o.kind, o.model, o.name);
           const info = navn[modell] || o.model || o.product || tilkobling(o);
           const status = !o.connected && !aktiv ? 'Frakoblet' : spiller ? 'Spiller' : aktiv ? 'Valgt' : '';
-          return <View key={o.id} style={{ backgroundColor: aktiv && !ios ? '#462624' : '#202020', borderRadius: ios ? 0 : 6 }}>
+          return <View key={o.id} style={{ backgroundColor: aktiv && !ios ? (colors.lys ? colors.faneValgt : '#462624') : colors.lys ? colors.surface : '#202020', borderRadius: ios ? 0 : 6 }}>
             {ios && i > 0 && <View style={{ height: 0.5, marginLeft: 91, backgroundColor: colors.line }} />}
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: utvidet, selected: aktiv }}
               onPress={() => { vis(utvidet ? '' : o.id); }}
               style={({ pressed }) => ({ flexDirection: 'row', gap: 12, paddingHorizontal: 13, paddingVertical: 10, alignItems: 'center',
-                backgroundColor: pressed ? '#ffffff15' : 'transparent' })}>
+                backgroundColor: pressed ? `rgba(${colors.blekk},0.08)` : 'transparent' })}>
               <Produktbilde type={o.kind === 'skjold' ? undefined : o.kind} produkt={o.kind === 'skjold' ? o.product : o.model} navn={o.name} bredde={ios ? 64 : 74} hoyde={ios ? 52 : 62} />
               <View style={{ flex: 1, gap: 4 }}>
-                <T size={16} weight={ios ? 'semibold' : 'bold'} numberOfLines={2} color={aktiv ? ios ? colors.accent : '#ffbaae' : colors.text}>{o.name}</T>
-                <T color={aktiv && !ios ? '#f3c6bf' : colors.textDim} size={12} numberOfLines={2}>{info}{status ? ' · ' + status : ''}</T>
+                <T size={16} weight={ios ? 'semibold' : 'bold'} numberOfLines={2} color={aktiv ? ios || colors.lys ? colors.accent : '#ffbaae' : colors.text}>{o.name}</T>
+                <T color={aktiv && !ios && !colors.lys ? '#f3c6bf' : colors.textDim} size={12} numberOfLines={2}>{info}{status ? ' · ' + status : ''}</T>
               </View>
               <View style={{ width: ios ? 24 : 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center',
-                backgroundColor: ios ? 'transparent' : aktiv ? '#ff7666' : '#343333' }}>
+                backgroundColor: ios ? 'transparent' : aktiv ? '#ff7666' : colors.lys ? colors.surface3 : '#343333' }}>
                 <Icon name={utvidet ? 'chevronUp' : spiller ? 'waves' : aktiv ? 'check' : 'chevronRight'} size={ios ? 18 : 21}
                   color={aktiv ? ios ? colors.accent : '#38120c' : ios ? colors.textFaint : colors.text} />
               </View>

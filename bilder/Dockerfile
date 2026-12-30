@@ -37,6 +37,11 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 python3-venv \
  && rm -rf /var/lib/apt/lists/*
 ARG ORT_PAKKE=""
+ARG BILDER_TALE=0
+# Eget miljø for å beholde versjonen av tokenizers som CLIP bruker.
+RUN if [ "$BILDER_TALE" = "1" ]; then python3 -m venv /opt/ml/tale \
+ && /opt/ml/tale/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.9.1 \
+ && /opt/ml/tale/bin/pip install --no-cache-dir transformers==4.57.6; fi
 COPY ml/requirements.txt /tmp/requirements.txt
 # Testpakkene (pytest, httpx) trengs ikke i imaget.
 RUN python3 -m venv /opt/ml \
@@ -92,7 +97,7 @@ RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends -o Dpkg::Options::=--force-confold \
       "postgresql-${PG_MAJOR}" "postgresql-${PG_MAJOR}-pgvector" \
-      python3 libstdc++6 tini zstd tzdata \
+      python3 libstdc++6 libgomp1 tini zstd tzdata \
       tesseract-ocr tesseract-ocr-nor tesseract-ocr-eng tesseract-ocr-osd ffmpeg libimage-exiftool-perl libheif-examples; \
     rm -rf /var/lib/postgresql/${PG_MAJOR} /etc/postgresql/${PG_MAJOR}; \
     command -v heif-convert || ln -s "$(command -v heif-dec)" /usr/local/bin/heif-convert; \

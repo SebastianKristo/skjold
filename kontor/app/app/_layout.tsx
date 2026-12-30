@@ -58,10 +58,10 @@ function Content() {
 
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const tema = { ...base, dark: scheme === 'dark', colors: { ...base.colors, background: colors.bg, card: colors.bg, primary: colors.accent, text: colors.text, border: colors.line } };
-  // Arkene (Ny, Meg, Mottatt) er systemets ark. På iOS 26 har de systemets Liquid Glass, så innholdet får ingen egen
-  // bakgrunn, og hjørnene er systemets. Eldre iOS og Android: tett flate og våre hjørner.
+  // Arkene (Ny, Meg, Mottatt) er systemets ark. På iOS 26 har de systemets Liquid Glass, og hjørnene er
+  // systemets. Flaten over glasset er nesten tett: et lyst regneark bak et mørkt ark gjorde ellers teksten uleselig. Eldre iOS og Android: tett flate og våre hjørner.
   const ark = harGlass
-    ? { presentation: 'formSheet' as const, contentStyle: { backgroundColor: 'transparent' }, sheetGrabberVisible: true }
+    ? { presentation: 'formSheet' as const, contentStyle: { backgroundColor: colors.card + 'e6' }, sheetGrabberVisible: true }
     : { presentation: Platform.OS === 'ios' ? 'formSheet' as const : 'modal' as const, sheetGrabberVisible: true, sheetCornerRadius: 28 };
   return (
     <SafeAreaProvider key={scheme}>

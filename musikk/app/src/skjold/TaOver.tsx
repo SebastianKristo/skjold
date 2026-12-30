@@ -1,3 +1,4 @@
+import { useFarger } from '../tema';
 import { åpneSpiller } from '../nav';
 import { DraArk } from './DraArk';
 import { enhetUrl, type EnhetStatus } from './logikk';
@@ -8,11 +9,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../components/Trykk';
 import { Cover, T, IconButton } from '../components/ui';
 import { player } from '../player';
-import { colors } from '../theme';
 import type { Output } from '../types';
 import { Produktbilde } from './Produktbilde';
 import { Icon } from '../components/Icon';
-import { romark as s } from './romark';
+import { useRomarkStil } from './romark';
 
 export function TaOverRom({ st, vert, navn, farge }: { st: EnhetStatus; vert: string; navn?: string; farge?: string }) {
   if (!st.pa || !st.spiller || st.kilde !== 'radio' || !st.lyrionSpiller) return null;
@@ -25,6 +25,8 @@ export function TaOverRom({ st, vert, navn, farge }: { st: EnhetStatus; vert: st
 export function TaOver({ enhet, tittel, artist, tid, coverId, omslag, farge }: {
   enhet: Output; tittel?: string; artist?: string; tid?: number; coverId?: string; omslag?: string; farge?: string;
 }) {
+  const s = useRomarkStil();
+  const colors = useFarger();
   const insets = useSafeAreaInsets();
   const [flytt, settFlytt] = useState(false);
   const [vis, settVis] = useState(false);

@@ -149,6 +149,7 @@ def test_clip_text_feil(oppsett):
 def test_clip_labels(oppsett):
     klient, _, _ = oppsett
     svar = klient.post("/clip/labels", files={"image": ("a.jpg", _bilde(), "image/jpeg")}).json()
+    assert klient.post("/clip/image?labels=true", files={"image": ("a.jpg", _bilde(), "image/jpeg")}).json() == svar
     assert len(svar["embedding"]) == 512
     assert svar["labels"] == [{"label": "strand", "score": 0.8, "similarity": 0.3}]
 

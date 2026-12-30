@@ -1,3 +1,4 @@
+import { useFarger, lagStil } from '../tema';
 import { Kildelogo } from './Kildelogo';
 import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
@@ -5,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../api';
 import { bumpLibrary } from '../libraryVersion';
 import { select, success } from '../haptics';
-import { colors as c, fonts } from '../theme';
+import { fonts } from '../theme';
 import type { SourceInfo, SourceKind } from '../types';
 import { AppMark } from './AppMark';
 import { Icon, type IconName } from './Icon';
@@ -20,24 +21,28 @@ type Step = 'welcome' | 'choice' | 'address' | 'login' | 'request' | 'disconnect
 function Option({ title, detail, icon, source, active, onPress }: {
   title: string; detail?: string; icon: IconName; source?: SourceKind; active?: boolean; onPress: () => void;
 }) {
+  const colors = useFarger();
+  const s = useStil();
   return <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} onPress={() => { select(); onPress(); }}
-    style={({ pressed }) => [s.option, active && { backgroundColor: '#59332f' }, pressed && { backgroundColor: '#75443e', borderRadius: 12 }]}>
-    {source ? <Kildelogo kind={source} size={28} /> : <Icon name={icon} color="#ffb4aa" size={23} />}
+    style={({ pressed }) => [s.option, active && { backgroundColor: colors.lys ? colors.faneValgt : '#59332f' }, pressed && { backgroundColor: colors.lys ? colors.surface3 : '#75443e', borderRadius: 12 }]}>
+    {source ? <Kildelogo kind={source} size={28} /> : <Icon name={icon} color={colors.lys ? colors.accent : '#ffb4aa'} size={23} />}
     <View style={{ flex: 1, gap: 3 }}>
       <T weight="bold" size={17}>{title}</T>
-      {!!detail && <T color={c.textDim} size={14}>{detail}</T>}
+      {!!detail && <T color={colors.textDim} size={14}>{detail}</T>}
     </View>
-    <Icon name={active ? 'check' : 'chevronRight'} color={active ? '#ffb4aa' : c.textDim} size={20} />
+    <Icon name={active ? 'check' : 'chevronRight'} color={active ? (colors.lys ? colors.accent : '#ffb4aa') : colors.textDim} size={20} />
   </Pressable>;
 }
 
 function Field({ label, value, change, placeholder, secret, limit }: {
   label: string; value: string; change: (v: string) => void; placeholder?: string; secret?: boolean; limit?: number;
 }) {
+  const colors = useFarger();
+  const s = useStil();
   return <View style={{ gap: 7 }}>
     <T weight="bold">{label}</T>
     <TextInput accessibilityLabel={label} value={value} onChangeText={change} autoCapitalize="none" autoCorrect={false}
-      secureTextEntry={secret} placeholder={placeholder} placeholderTextColor={c.textFaint} maxLength={limit} style={s.input} />
+      secureTextEntry={secret} placeholder={placeholder} placeholderTextColor={colors.textFaint} maxLength={limit} style={s.input} />
   </View>;
 }
 
@@ -50,6 +55,8 @@ export function SetupButton() {
 }
 
 export function MusicSetup({ close, onActive }: { close?: () => void; onActive?: (active: boolean) => void }) {
+  const colors = useFarger();
+  const s = useStil();
   const [data, setData] = useState<Setup>();
   const [step, setStep] = useState<Step>(close ? 'choice' : 'welcome');
   const [choice, setChoice] = useState('standard');
@@ -129,19 +136,19 @@ export function MusicSetup({ close, onActive }: { close?: () => void; onActive?:
     <Button title={title} loading={busy} disabled={disabled} onPress={() => void run(action)} />;
   const help = <View style={s.help}>
     <T weight="bold" size={18}>Her finner du opplysningene</T>
-    <T color={c.textDim}>Åpne {services[kind]} på hjemmenettet. Bruk adressen til serveren fra nettleseren eller finn IP-adressen i ruteren.</T>
-    <T color={c.textDim}>Med lokal IP fyller vi inn port {ports[kind]}. Bruker du en annen port, skriv den etter IP-adressen. Et domenenavn bruker HTTPS.</T>
-    <T color={c.textDim}>{plex
+    <T color={colors.textDim}>Åpne {services[kind]} på hjemmenettet. Bruk adressen til serveren fra nettleseren eller finn IP-adressen i ruteren.</T>
+    <T color={colors.textDim}>Med lokal IP fyller vi inn port {ports[kind]}. Bruker du en annen port, skriv den etter IP-adressen. Et domenenavn bruker HTTPS.</T>
+    <T color={colors.textDim}>{plex
       ? 'I Plex Web åpner du en sang og velger Vis info og deretter Vis XML. Kopier kun verdien etter X-Plex-Token i adresselinjen. Hold den hemmelig.'
       : 'Bruk brukernavnet du logger inn med i ' + services[kind] + '. Søk etter serveradressen i passordappen din. Be servereieren tilbakestille passordet hvis du har glemt det.'}</T>
   </View>;
   if (!manual && !data) return null;
   return <Modal visible animationType={Platform.OS === 'web' ? 'none' : 'fade'} onRequestClose={back}>
-    <SafeAreaView style={{ flex: 1, backgroundColor: c.bgDeep }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bgDeep }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.top}>
           <View accessibilityRole="progressbar" accessibilityLabel="Oppsett" accessibilityValue={{ min: 0, max: 5, now: progress }} style={s.track}>
-            {[1,2,3,4,5].map(n => <View key={n} style={{ flex: 1, borderRadius: 4, backgroundColor: n <= progress ? c.accent : c.surface3 }} />)}
+            {[1,2,3,4,5].map(n => <View key={n} style={{ flex: 1, borderRadius: 4, backgroundColor: n <= progress ? colors.accent : colors.surface3 }} />)}
           </View>
           <View style={s.row}>
             {step !== 'done' && progress > (manual ? 2 : 1) ? <Button title="Tilbake" variant="ghost" icon="back" onPress={back} /> : <AppMark size={29} />}
@@ -156,8 +163,8 @@ export function MusicSetup({ close, onActive }: { close?: () => void; onActive?:
                   <AppMark size={84} />
                   {[44,72,102,66,26,52,30,16].map(h => <View key={h} style={[s.bar,{ height: h }]} />)}</View>
                 <T weight="bold" size={36}>Velkommen til Skjold Musikk</T>
-                <T color={c.textDim} size={18}>Spill musikken din, lag spillelister og lytt til podkaster og radio på alle enhetene dine.</T>
-                <T color={c.textDim}>{data?.standard ? 'Hopper du over, bruker vi ' + data.standard + '.' : 'Du kan koble til et bibliotek senere under Konto.'}</T>
+                <T color={colors.textDim} size={18}>Spill musikken din, lag spillelister og lytt til podkaster og radio på alle enhetene dine.</T>
+                <T color={colors.textDim}>{data?.standard ? 'Hopper du over, bruker vi ' + data.standard + '.' : 'Du kan koble til et bibliotek senere under Konto.'}</T>
                 <Button title="Velg bibliotek" onPress={() => move('choice')} />
               </>}
               {step === 'choice' && data && <>
@@ -180,7 +187,7 @@ export function MusicSetup({ close, onActive }: { close?: () => void; onActive?:
               </>}
               {step === 'disconnect' && <>
                 <T weight="bold" size={28}>Koble fra {data?.sources.find(x => x.id === choice)?.name}?</T>
-                <T color={c.textDim}>Dette fjerner innloggingen fra Musikk-serveren. Musikken på din egen server beholdes.</T>
+                <T color={colors.textDim}>Dette fjerner innloggingen fra Musikk-serveren. Musikken på din egen server beholdes.</T>
                 {primary('Koble fra', async () => {
                   await api.setupAction({ action: 'disconnect', id: choice });
                   finish('Biblioteket er koblet fra.');
@@ -188,7 +195,7 @@ export function MusicSetup({ close, onActive }: { close?: () => void; onActive?:
               </>}
               {step === 'request' && <>
                 <T weight="bold" size={30}>Be om tilgang</T>
-                <T color={c.textDim}>Fortell administratoren hvilket bibliotek du vil bruke. Ikke ta med passord. En ny forespørsel erstatter den forrige.</T>
+                <T color={colors.textDim}>Fortell administratoren hvilket bibliotek du vil bruke. Ikke ta med passord. En ny forespørsel erstatter den forrige.</T>
                 <Field label="Bibliotek eller eier" value={note} change={setNote} limit={120} placeholder="For eksempel Annas musikk" />
                 {primary('Send forespørsel', async () => {
                   await api.setupAction({ action: 'request', note });
@@ -208,22 +215,22 @@ export function MusicSetup({ close, onActive }: { close?: () => void; onActive?:
                   setLocal(r.list.filter(x => x.kind === kind).map(x => x.url));
                 })} />
                 {local?.map(a => <Option title={a} key={a} icon="server" onPress={() => checkAddress(kind, a)} />)}
-                {local?.length === 0 && <T color={c.textDim}>Fant ingen lokale {services[kind]}-biblioteker på Musikk-serveren. Skriv inn adressen selv.</T>}
+                {local?.length === 0 && <T color={colors.textDim}>Fant ingen lokale {services[kind]}-biblioteker på Musikk-serveren. Skriv inn adressen selv.</T>}
               </>}
               {step === 'login' && <>
                 <T weight="bold" size={29}>{allowed ? 'Logg inn på ' + services[kind] : 'Be om godkjenning'}</T>
-                <T color="#ffb4aa" selectable>{url}</T>
+                <T color={colors.lys ? colors.accent : '#ffb4aa'} selectable>{url}</T>
                 {allowed ? <>
-                  {url.startsWith('http:') && <T color={c.gold}>Forbindelsen fra Musikk til biblioteket er ukryptert. Fortsett bare på et hjemmenett du stoler på.</T>}
+                  {url.startsWith('http:') && <T color={colors.gold}>Forbindelsen fra Musikk til biblioteket er ukryptert. Fortsett bare på et hjemmenett du stoler på.</T>}
                   {!plex && <Field label="Brukernavn" value={user} change={setUser} />}
                   <Field label={plex ? 'Plex-token' : 'Passord'} value={secret} change={setSecret} secret />
-                  <T color={c.textDim}>Skjold Musikk lagrer innloggingen på Musikk-serveren hvis tilkoblingen lykkes.</T>
+                  <T color={colors.textDim}>Skjold Musikk lagrer innloggingen på Musikk-serveren hvis tilkoblingen lykkes.</T>
                   {primary('Test og koble til', async () => {
                     const r = await api.setupAction({ action: 'connect', url, kind, username: plex ? '' : user, secret });
                     finish('Du har tilgang til ' + r.name + '. Biblioteket er klart til bruk.');
                   }, !secret.trim() || (!plex && !user.trim()))}
                 </> : <>
-                  <T color={c.textDim}>Administratoren må godkjenne serveren. Vi sender bare adressen og tjenesten. Dette erstatter en eventuell tidligere forespørsel.</T>
+                  <T color={colors.textDim}>Administratoren må godkjenne serveren. Vi sender bare adressen og tjenesten. Dette erstatter en eventuell tidligere forespørsel.</T>
                   {primary('Be om godkjenning', async () => {
                     await api.setupAction({ action: 'approveHost', url, kind });
                     finish('Forespørselen er sendt. Åpne Velg musikkbibliotek under Konto for å logge inn etter godkjenning.');
@@ -231,12 +238,12 @@ export function MusicSetup({ close, onActive }: { close?: () => void; onActive?:
                 </>}
               </>}
               {step === 'done' && <>
-                <Icon name="check" size={60} color={c.accent} />
+                <Icon name="check" size={60} color={colors.accent} />
                 <T weight="bold" size={32}>Alt klart</T>
-                <T size={17} color={c.textDim}>{result}</T>
+                <T size={17} color={colors.textDim}>{result}</T>
                 <Button title="Ferdig" onPress={exit} />
               </>}
-              {!!error && <T accessibilityRole="alert" color="#ffb4aa">{error}</T>}
+              {!!error && <T accessibilityRole="alert" color={colors.lys ? colors.accent : '#ffb4aa'}>{error}</T>}
             </View>
             {(step === 'address' || step === 'login') && <View style={wide ? { width: 320 } : undefined}>{help}</View>}
           </View>
@@ -247,6 +254,8 @@ export function MusicSetup({ close, onActive }: { close?: () => void; onActive?:
 }
 
 export function SetupAdmin({ sources, reload }: { sources: SourceInfo[]; reload: () => void }) {
+  const colors = useFarger();
+  const s = useStil();
   const [info, setInfo] = useState<Awaited<ReturnType<typeof api.setupAdmin>>>();
   const [error, setError] = useState('');
   const [expanded, setExpanded] = useState(false);
@@ -272,19 +281,19 @@ export function SetupAdmin({ sources, reload }: { sources: SourceInfo[]; reload:
         : shared.map(src => <Button key={src.id} variant="secondary" title={'Gi tilgang til ' + src.name} onPress={() => void decide({ action: 'accept', uid, id, source: src.id })} />)}
       <Button variant="ghost" title="Avslå" onPress={() => void decide({ action: 'reject', uid, id })} />
     </View>)}
-    {!!error && <T color={c.danger}>{error}</T>}
+    {!!error && <T color={colors.danger}>{error}</T>}
   </View>;
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   top: { width: '100%', maxWidth: 948, alignSelf: 'center', paddingHorizontal: 24, paddingTop: 14, gap: 10 },
   track: { height: 5, flexDirection: 'row', gap: 5 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48 },
   body: { flexGrow: 1, justifyContent: 'center', padding: 22, paddingBottom: 44 },
   layout: { width: '100%', maxWidth: 480, alignSelf: 'center', gap: 26 },
-  option: { backgroundColor: c.surface2, paddingHorizontal: 18, paddingVertical: 16, borderRadius: 22, flexDirection: 'row', gap: 14, alignItems: 'center' },
-  input: { backgroundColor: c.surface2, fontSize: 17, fontFamily: fonts.regular, color: c.text, borderRadius: 18, padding: 16, minHeight: 54 },
-  help: { backgroundColor: c.surface, padding: 22, borderRadius: 26, gap: 15 },
+  option: { backgroundColor: colors.surface2, paddingHorizontal: 18, paddingVertical: 16, borderRadius: 22, flexDirection: 'row', gap: 14, alignItems: 'center' },
+  input: { backgroundColor: colors.surface2, fontSize: 17, fontFamily: fonts.regular, color: colors.text, borderRadius: 18, padding: 16, minHeight: 54 },
+  help: { backgroundColor: colors.surface, padding: 22, borderRadius: 26, gap: 15 },
   wave: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, marginVertical: 24 },
   bar: { width: 6, flexShrink: 1, borderRadius: 5, backgroundColor: '#93473f' },
-});
+}));

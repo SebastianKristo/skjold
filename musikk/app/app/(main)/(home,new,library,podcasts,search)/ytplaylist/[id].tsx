@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../../../../src/tema';
 import { useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Pressable } from '../../../../src/components/Trykk';
@@ -20,7 +21,6 @@ import { Glass } from '../../../../src/components/Glass';
 import { NATIVE_TABS } from '../../../../src/nav';
 import { useBottomInset } from '../../../../src/components/Shell';
 import { select, success } from '../../../../src/haptics';
-import { colors } from '../../../../src/theme';
 import type { DiscItem, Track } from '../../../../src/types';
 
 // En offentlig spilleliste fra YouTube Music (fra søket). Det du har spilles fra serverne dine, resten
@@ -29,6 +29,8 @@ import type { DiscItem, Track } from '../../../../src/types';
 const asTrack = (x: DiscItem): Track | null => (x.have && x.track ? x.track : youtubeTrack(x));
 
 export default function YouTubePlaylistScreen() {
+  const s = useStil();
+  const colors = useFarger();
   const { id } = useLocalSearchParams<{ id: string }>();
   const q = useQuery(() => api.ytPlaylist(id), [id]);
   const insets = useSafeAreaInsets();
@@ -68,7 +70,7 @@ export default function YouTubePlaylistScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-    <Screen back bleed onRefresh={q.reload}>
+    <Screen back bleed onRefresh={q.reload} extraBottom={selecting ? 66 : 0}>
       <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: insets.top + 440, overflow: 'hidden' }}>
         {p?.thumbnail ? <Image source={{ uri: api.imageUrl(p.thumbnail, 160) }} style={StyleSheet.absoluteFill} blurRadius={40} /> : null}
         <LinearGradient colors={[colors.bg + '59', colors.bg]} style={StyleSheet.absoluteFill} />
@@ -77,7 +79,7 @@ export default function YouTubePlaylistScreen() {
         {p?.thumbnail ? <Image source={{ uri: api.imageUrl(p.thumbnail, 900) }} style={s.cover} cachePolicy="memory-disk" /> : <View style={[s.cover, { backgroundColor: colors.surface3 }]} />}
         <T weight="extrabold" size={28} style={{ letterSpacing: -0.8, marginTop: 18, textAlign: 'center' }}>{p?.title ?? ''}</T>
         {p ? (
-          <T size={13} color="rgba(255,255,255,0.75)" style={{ marginTop: 6, textAlign: 'center' }}>
+          <T size={13} color={`rgba(${colors.blekk},0.75)`} style={{ marginTop: 6, textAlign: 'center' }}>
             {/youtube/i.test(p.owner) ? 'YouTube Music' : `${p.owner} · YouTube Music`} · {items.length} sanger{have ? ` · du har ${have}` : ''}
           </T>
         ) : null}
@@ -111,7 +113,7 @@ export default function YouTubePlaylistScreen() {
     </Screen>
     {selecting ? (
       <View pointerEvents="box-none" style={[s.selectWrap, { bottom: NATIVE_TABS ? valgBunn({ innerst: insets.bottom, vindu: initialWindowMetrics?.insets.bottom ?? 34, harSpor, pad: Platform.OS === 'ios' && Platform.isPad }) : shellBottom + 12 }]}>
-        <Glass radius={24} tint="rgba(26,26,26,0.92)" style={s.selectBar}>
+        <Glass radius={24} tint={colors.lys ? 'rgba(255,255,255,0.78)' : 'rgba(26,26,26,0.92)'} style={s.selectBar}>
           <Pressable onPress={() => setPicked(new Set())} hitSlop={8} style={s.selectX} accessibilityRole="button" accessibilityLabel="Avbryt valg">
             <Icon name="close" size={17} />
           </Pressable>
@@ -130,15 +132,15 @@ export default function YouTubePlaylistScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   cover: { width: 220, height: 220, borderRadius: 14, shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 24 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 18 },
-  round: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)', alignItems: 'center', justifyContent: 'center' },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)' },
+  round: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: `rgba(${colors.blekk},0.35)`, alignItems: 'center', justifyContent: 'center' },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: `rgba(${colors.blekk},0.35)` },
   selectWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center', paddingHorizontal: 12 },
   selectBar: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 6, alignSelf: 'stretch', maxWidth: 520, width: '100%' },
-  selectX: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center' },
-  selectBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.12)' },
+  selectX: { width: 40, height: 40, borderRadius: 20, backgroundColor: `rgba(${colors.blekk},0.1)`, alignItems: 'center', justifyContent: 'center' },
+  selectBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: `rgba(${colors.blekk},0.12)` },
   selectPrimary: { backgroundColor: colors.accent },
   play: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
-});
+}));

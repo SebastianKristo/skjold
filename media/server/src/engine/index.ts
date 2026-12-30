@@ -26,7 +26,7 @@ import { registerExtras } from './jellyfin/extras.js';
 import { registerPlayback } from './jellyfin/playback.js';
 import { registerSubtitles } from './jellyfin/subtitles.js';
 import { registerDownloads, resumeEngineDownloads } from './jellyfin/downloads.js';
-import { registerAdmin, queueMigration } from './jellyfin/admin.js';
+import { registerAdmin, queueMigration, syncEnvLibraries } from './jellyfin/admin.js';
 import { registerPluginRoutes, OFFICIAL_REPOSITORY } from './jellyfin/plugins.js';
 import { debugItem } from './jellyfin/debug.js';
 import { registerTheme, registerThemeSongsRoutes } from './jellyfin/theme.js';
@@ -132,6 +132,11 @@ async function afterReady() {
     const hasBuiltinState = !!get("SELECT 1 FROM user_data WHERE played = 1 OR position > 0 OR favorite = 1 LIMIT 1");
     // Libraries are only created automatically for the bundled Jellyfin (same file system); external: use the button.
     queueMigration({ libraries: s.jellyfinManaged, watchState: hasBuiltinState });
+  } else if (s.jellyfinManaged) {
+    // Mapper som er lagt til i SKJOLD_LIBRARIES etter første oppstart
+    await syncEnvLibraries()
+      .then((names) => names.forEach((n) => log?.info(`Bibliotek fra SKJOLD_LIBRARIES: ${n}`)))
+      .catch((e) => log?.warn(`Kunne ikke lage bibliotek fra SKJOLD_LIBRARIES: ${e instanceof Error ? e.message : e}`));
   }
   await pruneUsers().catch(() => undefined);
   // Intro/credits detection for Jellyfin items + trickplay for libraries that existed before (analysis.ts)

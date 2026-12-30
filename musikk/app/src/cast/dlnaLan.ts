@@ -264,6 +264,8 @@ type Spiller = {
   spilt: boolean;
   startet: number;
   egenStopp: boolean;
+  /** Pauset med Stop (spilleren kan ikke Pause): her fortsetter sangen. */
+  pauseVed?: number;
   feilPaRad: number;
   opptatt: Promise<void> | null;
 };
@@ -332,7 +334,7 @@ export class LokalDlna {
   private async spillIndex(sp: Spiller, i: number, startSek = 0) {
     const gen = ++sp.gen;
     const el = sp.ko[i]!;
-    Object.assign(sp, { index: i, neste: null, spilt: false, egenStopp: false, startet: this.naa(), pos: startSek, naa: el, varighet: el.durationSec ?? 0 });
+    Object.assign(sp, { index: i, pauseVed: undefined, neste: null, spilt: false, egenStopp: false, startet: this.naa(), pos: startSek, naa: el, varighet: el.durationSec ?? 0 });
     await this.settUri(sp, el);
     await this.avt(sp, 'Play', { Speed: '1' });
     sp.tilstand = 'TRANSITIONING';
@@ -427,13 +429,22 @@ export class LokalDlna {
     switch (action) {
       case 'play':
         sp.egenStopp = false;
-        if (sp.tilstand === 'STOPPED' && sp.naa && sp.ko.length) return this.spillIndex(sp, sp.index);
+        if (sp.tilstand === 'STOPPED' && sp.naa && sp.ko.length) return this.spillIndex(sp, sp.index, sp.pauseVed);
         await this.avt(sp, 'Play', { Speed: '1' });
         sp.tilstand = 'PLAYING';
         return;
       case 'pause':
-        await this.avt(sp, 'Pause').catch(async (e) => { if (e instanceof DlnaFeil) await this.avt(sp, 'Stop'); else throw e; });
-        sp.tilstand = 'PAUSED_PLAYBACK';
+        try {
+          await this.avt(sp, 'Pause');
+          sp.tilstand = 'PAUSED_PLAYBACK';
+        } catch (e) {
+          if (!(e instanceof DlnaFeil)) throw e;
+          // Uten dette ser «stoppet» ut som at sangen er ferdig, og neste starter.
+          sp.egenStopp = true;
+          sp.pauseVed = sp.pos;
+          await this.avt(sp, 'Stop');
+          sp.tilstand = 'STOPPED';
+        }
         return;
       case 'toggle': return this.control(id, sp.tilstand === 'PLAYING' || sp.tilstand === 'TRANSITIONING' ? 'pause' : 'play');
       case 'next': return sp.index + 1 < sp.ko.length ? this.spillIndex(sp, sp.index + 1) : undefined;

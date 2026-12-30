@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { TextInput, View } from 'react-native';
+import { Platform, TextInput, View } from 'react-native';
 import { Pressable } from '../components/Trykk';
 import { colors, currentScheme, fonts } from '../theme';
 import { T } from '../ui';
@@ -29,7 +29,7 @@ export function Innholdsfelt({ celle, onSend, maksBredde }: {
     felt.current?.blur();
   };
   return (
-    <Glass interaktiv rund={24} style={{ height: INNHOLDSFELT_HØYDE, maxWidth: maksBredde, width: '100%', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', paddingLeft: 6, paddingRight: 4, gap: 8 }}>
+    <Glass tett={Platform.OS === 'ios'} interaktiv rund={24} style={{ height: INNHOLDSFELT_HØYDE, maxWidth: maksBredde, width: '100%', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', paddingLeft: 6, paddingRight: 4, gap: 8 }}>
       <View style={{ minWidth: 46, height: 34, paddingHorizontal: 10, borderRadius: 17, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
         <T size={13.5} mono weight="semibold" color={colors.accent} accessibilityLabel={celle?.adresse ? `Celle ${celle.adresse}` : 'Cellen'}>{celle?.adresse || '—'}</T>
       </View>

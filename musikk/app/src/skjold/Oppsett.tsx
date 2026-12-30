@@ -1,10 +1,11 @@
+import { lagStil, useFarger } from '../tema';
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 import { Icon, type IconName } from '../components/Icon';
 import { showMenu } from '../components/Menu';
 import { Pressable } from '../components/Trykk';
 import { T } from '../components/ui';
-import { colors } from '../theme';
+import { colors, lyseFarger } from '../theme';
 import { Linje, Seksjon } from './ui';
 import type { Felt } from './skjerm';
 
@@ -12,9 +13,15 @@ const gull = colors.gold;
 const farger: Record<string, string> = {
   waves: colors.gold, moon: '#A8A2FF', speaker: colors.teal, radio: colors.accent, settings: '#8AB8FF',
 };
+// Samme farger, mørke nok til å leses på lys bakgrunn.
+const lyse: Record<string, string> = {
+  waves: lyseFarger.gold, moon: '#5B4FC7', speaker: lyseFarger.teal, radio: lyseFarger.accent, settings: '#1F5FA8',
+};
 
 type Rad = { navn: string; info: string; ikon: IconName; innhold: ReactNode };
 export function Oppsettmeny({ rader }: { rader: Rad[] }) {
+  const s = useStil();
+  const colors = useFarger();
   const [apen, settApen] = useState('');
   // Behold panelene slik at oppdateringer og ulagrede valg overlever et menybytte.
   const [besokt, settBesokt] = useState<string[]>([]);
@@ -22,7 +29,7 @@ export function Oppsettmeny({ rader }: { rader: Rad[] }) {
     <T size={22} weight="bold" style={{ marginHorizontal: 20, marginBottom: 12 }}>Lyd og oppsett</T>
     {rader.map(({ navn, info, ikon, innhold }, i) => {
       const vis = apen === navn;
-      const farge = farger[ikon] ?? gull;
+      const farge = (colors.lys ? lyse : farger)[ikon] ?? colors.gold;
       return <View key={navn} style={{ marginBottom: vis ? 16 : 2 }}>
         <View style={{ marginHorizontal: 16 }}>
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: vis }} onPress={() => {
@@ -49,6 +56,8 @@ export function Oppsettmeny({ rader }: { rader: Rad[] }) {
 }
 
 export function Innstillinger({ tittel, felt, send }: { tittel: string; felt: Felt[]; send: (sti: string, body: unknown) => Promise<boolean> }) {
+  const s = useStil();
+  const colors = useFarger();
   const [venter, settVenter] = useState(false);
   if (!felt.length) return null;
   const lagre = async (id: string, verdi: Felt['verdi']) => {
@@ -70,13 +79,13 @@ export function Innstillinger({ tittel, felt, send }: { tittel: string; felt: Fe
         <T size={14} weight="medium">{navn}</T>
         {!!hint && <T size={12} color={colors.textDim}>{hint}</T>}
       </View>
-      <T size={13} weight="medium" color={gull} style={{ backgroundColor: gull + '14', borderRadius: 12, overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 5, maxWidth: '48%', textAlign: 'right' }}>{label}</T>
+      <T size={13} weight="medium" color={colors.gold} style={{ backgroundColor: colors.gold + '14', borderRadius: 12, overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 5, maxWidth: '48%', textAlign: 'right' }}>{label}</T>
       <Icon name="chevronRight" size={16} color={colors.textDim} />
     </Pressable>;
   })}</Seksjon>;
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   skille: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingTop: 12 },
   rad: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   valg: { paddingVertical: 13, paddingHorizontal: 14, gap: 12, borderRadius: 5, backgroundColor: colors.surface },
@@ -84,4 +93,4 @@ const s = StyleSheet.create({
   bunn: { borderBottomLeftRadius: 22, borderBottomRightRadius: 22 },
   pil: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center' },
   ikon: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-});
+}));

@@ -1,5 +1,5 @@
 import { useRef, type ComponentRef } from 'react';
-import { ScrollView, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Pressable } from '../components/Trykk';
 import type { Slag } from '../logikk/filtyper';
 import { erIOS, programfarge } from './ios';
@@ -17,8 +17,8 @@ export const toppfeltHøyde = (enRad: boolean) => (enRad ? 60 : erIOS ? 98 : 74)
 /** Står navnet og verktøyene på samme rad? På iPhone på tvers er høyden knapp, så der skjer det før iPad-bredden. */
 export const toppfeltEnRad = (bredde: number, bred: boolean) => bred || (erIOS && bredde >= 600);
 
-// På telefonen har filen en fast plass over to grupper med verktøy. På iPad og på tvers står alt på én rad.
-// Rull bare midtgruppen når skjermen ikke har plass til alle knappene.
+// Filhandlingene står ved navnet. Redigering har egen rad, med tekst på de viktigste valgene. På iPad og på iPhone på
+// tvers (enRad) står alt på én rad, så dokumentet får høyden.
 function Telefonlinje({ slag, knapper, tilstander, skriver, navn, onFerdig, onTilbake, onKnapp, åpen, onFil, enRad }:
   Omit<Parameters<typeof Toppfelt>[0], 'søk'> & { slag: Slag; onFil?: () => void }) {
   const farge = programfarge(slag);
@@ -29,15 +29,18 @@ function Telefonlinje({ slag, knapper, tilstander, skriver, navn, onFerdig, onTi
   const knapp = (k: ToppKnapp) => {
     const aktiv = åpen === k.id;
     const av = k.avNår ? erAv(tilstander, k.avNår) : false;
-    const fremhev = aktiv || ['tekst', 'format', 'spill', 'sett-inn'].includes(k.id);
+    const tekst = k.id === 'tekst' || k.id === 'format' ? 'Format'
+      : k.id === 'sett-inn' ? 'Sett inn' : k.id === 'spill' ? 'Fremvis' : '';
+    const blekk = tekst || aktiv ? farge : colors.text;
     return (
       <Pressable key={k.id} accessibilityLabel={k.etikett} accessibilityRole="button"
         disabled={av} accessibilityState={{ disabled: av, selected: aktiv }} onPress={() => onKnapp(k)}
-        style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center',
+        style={({ pressed }) => ({ minWidth: 44, height: 44, alignItems: 'center', justifyContent: 'center',
           opacity: av ? 0.35 : pressed ? 0.55 : 1 })}>
-        <View style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center',
-          borderRadius: 18, backgroundColor: aktiv ? farge + '22' : 'transparent' }}>
-          <RIkon navn={k.ikon} size={22} color={fremhev ? farge : colors.text} />
+        <View style={{ flexDirection: 'row', gap: 6, minWidth: 36, height: 36, paddingHorizontal: tekst ? 9 : 0,
+          alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: aktiv ? farge + '22' : 'transparent' }}>
+          <RIkon navn={k.id === 'tekst' ? 'skrift' : k.ikon} size={22} color={blekk} />
+          {!!tekst && <T size={14} weight="semibold" color={blekk} numberOfLines={1}>{tekst}</T>}
         </View>
       </Pressable>
     );
@@ -47,28 +50,35 @@ function Telefonlinje({ slag, knapper, tilstander, skriver, navn, onFerdig, onTi
     <T size={16} weight="semibold" numberOfLines={1} style={{ flexShrink: 1 }}>{navn}</T>
     {onFil && <RIkon navn="neste" size={15} color={farge} />}
   </>;
-  const rad = { flexDirection: 'row', alignItems: 'center', justifyContent: enRad ? 'flex-start' : 'center', gap: 6 } as const;
-  const navnefelt = onFil ? (
-    <Pressable accessibilityRole="button" accessibilityLabel={navn + ', Fil'} onPress={onFil}
-      style={({ pressed }) => [rad, { minHeight: 44, opacity: pressed ? 0.6 : 1 }, enRad && { flex: 1, minWidth: 80, paddingHorizontal: 8 }]}>{tittel}</Pressable>
-  ) : <View accessibilityRole="header" style={[rad, { height: 44 }, enRad && { flex: 1, minWidth: 80, paddingHorizontal: 8 }]}>{tittel}</View>;
+  const rad = { flex: 1, minWidth: enRad ? 80 : 44, height: 44, flexDirection: 'row', alignItems: 'center', gap: 6 } as const;
+  const verktøyrad = (
+    <View style={[{ height: 44, backgroundColor: colors.card2, borderRadius: 22, overflow: 'hidden' }, enRad && { flexShrink: 1 }]}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always"
+        contentContainerStyle={{ flexGrow: 1, justifyContent: 'space-around', alignItems: 'center', paddingHorizontal: 4 }}>
+        {verktøy.map(knapp)}
+      </ScrollView>
+    </View>
+  );
   return (
-    <View style={{ height: toppfeltHøyde(enRad), backgroundColor: colors.bg, paddingHorizontal: enRad ? 16 : 10, justifyContent: enRad ? 'center' : 'flex-start' }}>
-      {enRad ? null : navnefelt}
-      <GlassGruppe spacing={6} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: enRad ? 10 : 6 }}>
-        <RundGlass ikon={tilbake ? 'tilbake' : 'ferdig'} etikett={tilbake ? 'Tilbake' : 'Ferdig'}
-          hint={skriver ? 'Lukker tastaturet' : 'Lagrer og lukker filen'} size={46} strek={2.2}
-          onPress={skriver ? onFerdig : onTilbake} farge={farge} />
-        {enRad ? navnefelt : null}
-        <Glass interaktiv rund={23} style={{ flexShrink: 1, height: 46, paddingHorizontal: 2 }}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always">
-            {verktøy.map(knapp)}
-          </ScrollView>
-        </Glass>
-        <Glass interaktiv rund={23} style={{ flexDirection: 'row', alignItems: 'center', height: 46, paddingHorizontal: 2 }}>
-          {handlinger.map(knapp)}
-        </Glass>
-      </GlassGruppe>
+    <View style={{ height: toppfeltHøyde(enRad), backgroundColor: colors.card, paddingHorizontal: enRad ? 16 : 8,
+      borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong }}>
+      <View style={{ flexDirection: 'row', height: enRad ? 59 : 48, alignItems: 'center', gap: enRad ? 8 : 4 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={tilbake ? 'Tilbake' : 'Ferdig'}
+          accessibilityHint={skriver ? 'Lukker tastaturet' : 'Lagrer og lukker filen'}
+          onPress={skriver ? onFerdig : onTilbake}
+          style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.55 : 1 })}>
+          <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: farge + '18', alignItems: 'center', justifyContent: 'center' }}>
+            <RIkon navn={tilbake ? 'tilbake' : 'ferdig'} size={22} color={farge} strek={2.3} />
+          </View>
+        </Pressable>
+        {onFil ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={navn + ', Fil'} onPress={onFil}
+            style={({ pressed }) => [rad, { opacity: pressed ? 0.6 : 1 }]}>{tittel}</Pressable>
+        ) : <View accessibilityRole="header" style={rad}>{tittel}</View>}
+        {enRad ? verktøyrad : null}
+        {handlinger.map(knapp)}
+      </View>
+      {enRad ? null : verktøyrad}
     </View>
   );
 }

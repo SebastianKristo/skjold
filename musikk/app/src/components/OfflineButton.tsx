@@ -1,8 +1,8 @@
+import { lagStil, useFarger } from '../tema';
 import { Alert, Platform, StyleSheet, Switch, View } from 'react-native';
 import { Pressable } from './Trykk';
 import Svg, { Circle } from 'react-native-svg';
 import { Icon } from './Icon';
-import { colors } from '../theme';
 import { OFFLINE_SUPPORTED, QUALITIES, formatBytes, useOffline, type CollectionKind } from '../offline';
 import { Chip, T } from './ui';
 import type { Album, Playlist, Track } from '../types';
@@ -14,6 +14,7 @@ function confirm(title: string, message: string, ok: string, onOk: () => void) {
 
 /** Ring som fylles mens noe lastes ned (Spotify-stil), med pil inni. */
 export function ProgressRing({ value, size = 26, done }: { value: number; size?: number; done?: boolean }) {
+  const colors = useFarger();
   const r = size / 2 - 1.5;
   const c = 2 * Math.PI * r;
   if (done) {
@@ -26,7 +27,7 @@ export function ProgressRing({ value, size = 26, done }: { value: number; size?:
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <Svg width={size} height={size} style={{ position: 'absolute' }}>
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke="rgba(255,255,255,0.25)" strokeWidth={2} fill="none" />
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={`rgba(${colors.blekk},0.25)`} strokeWidth={2} fill="none" />
         <Circle
           cx={size / 2} cy={size / 2} r={r} stroke={colors.teal} strokeWidth={2} fill="none"
           strokeDasharray={`${c} ${c}`} strokeDashoffset={c * (1 - Math.max(0.03, value))} strokeLinecap="round"
@@ -40,6 +41,7 @@ export function ProgressRing({ value, size = 26, done }: { value: number; size?:
 
 /** Last ned / fjern et album eller en spilleliste for offline-lytting. Vises bare i mobilappen. */
 export function OfflineButton({ kind, info, tracks, size = 26 }: { kind: CollectionKind; info?: Album | Playlist; tracks?: Track[]; size?: number }) {
+  const colors = useFarger();
   const off = useOffline();
   if (!OFFLINE_SUPPORTED || !info || !tracks?.length) return null;
   const st = off.collectionStatus(kind, info.id);
@@ -52,8 +54,8 @@ export function OfflineButton({ kind, info, tracks, size = 26 }: { kind: Collect
   return (
     <Pressable onPress={onPress} hitSlop={8} accessibilityRole="button" accessibilityLabel={st ? (done ? 'Fjern nedlasting' : 'Laster ned') : 'Last ned'}>
       {st ? <ProgressRing value={st.progress} size={size} done={done} /> : (
-        <View style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 2, borderColor: 'rgba(255,255,255,0.8)', alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name="download" size={size * 0.55} color="rgba(255,255,255,0.9)" />
+        <View style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 2, borderColor: `rgba(${colors.blekk},0.8)`, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="download" size={size * 0.55} color={`rgba(${colors.blekk},0.9)`} />
         </View>
       )}
     </Pressable>
@@ -62,6 +64,7 @@ export function OfflineButton({ kind, info, tracks, size = 26 }: { kind: Collect
 
 /** Liten grønn pil ved sanger som ligger på telefonen. */
 export function DownloadedMark({ trackId }: { trackId: string }) {
+  const colors = useFarger();
   const off = useOffline();
   if (!OFFLINE_SUPPORTED) return null;
   const st = off.trackStatus(trackId);
@@ -81,6 +84,8 @@ export function DownloadedMark({ trackId }: { trackId: string }) {
  * og hvilken kvalitet nye nedlastinger får (mindre filer = mer musikk på telefonen).
  */
 export function OfflineStorage() {
+  const st = useStStil();
+  const colors = useFarger();
   const off = useOffline();
   if (!OFFLINE_SUPPORTED) return null;
   const u = off.usage();
@@ -150,7 +155,7 @@ export function OfflineStorage() {
   );
 }
 
-const st = StyleSheet.create({
+const useStStil = lagStil(colors => StyleSheet.create({
   smart: { marginTop: 10, paddingTop: 14, gap: 10, borderTopColor: colors.line, borderTopWidth: StyleSheet.hairlineWidth },
   rad: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   box: { marginHorizontal: 16, padding: 16, borderRadius: 18, backgroundColor: colors.surface, gap: 6 },
@@ -161,4 +166,4 @@ const st = StyleSheet.create({
   radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: colors.textFaint, alignItems: 'center', justifyContent: 'center' },
   radioOn: { borderColor: colors.teal },
   radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.teal },
-});
+}));

@@ -1,12 +1,13 @@
+import { useFarger } from '../tema';
 import { useEffect, useRef, useState } from 'react';
 import { Versjonskort } from './Versjonskort';
 import { StyleSheet, View } from 'react-native';
 import { Button, T } from '../components/ui';
 import { success, warn } from '../haptics';
-import { colors, fonts } from '../theme';
+import { fonts } from '../theme';
 import { enhet } from './enheter';
 import { tolkOppdatering, type Oppdatering } from './logikk';
-import { skjoldStil } from './ui';
+import { useSkjoldStil } from './ui';
 
 // Programvaren på enheten: versjonen, «Se etter oppdatering» og «Oppdater nå» (GET/POST /api/update), som
 // DeviceUpdateView i Skjold-appen. Under oppdateringen starter tjenesten på nytt: vi tåler 3 minutter uten svar.
@@ -14,6 +15,8 @@ import { skjoldStil } from './ui';
 export function Programvare({ vert, navn, modell, vedAktiv }: {
   vert: string; navn?: string; modell?: string; vedAktiv?: (aktiv: boolean) => void;
 }) {
+  const skjoldStil = useSkjoldStil();
+  const colors = useFarger();
   const [info, setInfo] = useState<Oppdatering | null>(null);
   const [laster, setLaster] = useState(false);
   const [feil, setFeil] = useState('');

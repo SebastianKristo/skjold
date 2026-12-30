@@ -1,3 +1,4 @@
+import { HalvtSvar, lesJson } from './helSvar';
 import { bibliotek } from './demo/bibliotek';
 import { Asset as DemoAsset } from 'expo-asset';
 import { hentCloud } from './Installasjon';
@@ -7,8 +8,14 @@ import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { getItem, setItem } from './storage';
+import { tomSideDisk } from './sideDisk';
+import { bakSkjoldOs, oktenUte } from './skjoldOs';
 import { finnRedirect, finnTjenesteUrl, tolkFinnSvar, type FinnSvar } from './finnTjeneste';
 import { radioNiva } from './radioValg';
+import { LAAS_STOPP, skalLaases } from './innlogging/laas';
+import { PLASSHOLDER as P } from './innlogging/plassholder';
+import { settTillit, tillitAvvist, type Utsteder } from '../modules/skjold-tillit';
+import { toast } from './toast';
 import { innloggingsAdresse, erGammelStandard, rangerAdresser, slag, velgAdresse } from './adressevalg';
 import { bildeNokkel, friskAdresse, utenToken } from './tokenUrl';
 import type { AutoRegel, LagringJobb, LagringStatus, OpptakKategori, OpptakPlan, OpptakStatus, PagaendeOpptak, RadioFavoritt, RadioKanal, SpillesNa } from './radioTypes';
@@ -24,9 +31,15 @@ import type { AlbumWithTracks, Artist, ArtistWithAlbums, HomeResponse, Playlist,
 /** Svar fra /api/outputs/lydadresser. Feltene etter `title` kommer bare med `dlna`. */
 export type LanLydadresse = { url: string; path: string | null; title: string; mime?: string; durationSec?: number; artist?: string; album?: string; cover?: string; coverPath?: string | null; live?: boolean };
 
+/** Formen på tilgangen fra paringen med Skjold OS. */
+const ENHET = new RegExp(`^${P.tilgang}_[a-f0-9]{64}$`);
 const KEY_URL = 'klang.serverUrl';
 const KEY_LOCAL = 'klang.localUrl';
 const KEY_EXTERNAL = 'klang.externalUrl';
+/** Skjold OS appen er koblet til. Beholdes når tilgangen er utløpt, så appen kan vise tilkoblingen på nytt. */
+const KEY_OS = 'klang.skjoldOs';
+/** Utstedersertifikatet til installasjonen (offentlig), låst til kjennemerket fra paringen. */
+const KEY_UTSTEDER = 'klang.utsteder';
 /** Svar fra /api/cluster (reserve-servere). */
 /** Koblingen til Skjold Cloud, slik serveren viser den (ingen hemmeligheter). */
 export interface CloudStatus {
@@ -145,6 +158,12 @@ class Api {
   /** Hjemme: lokal adresse (f.eks. http://192.168.1.104:4747). Ute: den eksterne. */
   localUrl = '';
   externalUrl = '';
+  /** Adressen til Skjold OS tilgangen kom fra. Tom for andre innlogginger. */
+  osUrl = '';
+  /** Tilgangen ble avvist av serveren, og brukeren må koble til på nytt. */
+  utlopt = false;
+  /** Utstederen de lokale adressene er låst til. */
+  private utsteder: Utsteder | null = null;
   token = '';
   godkjennOkt = 0;
   private godkjenning?: Godkjenning;
@@ -190,18 +209,28 @@ class Api {
     this.externalUrl = external ?? '';
     await this.ryddGammelStandard();
     this.token = token ?? '';
+    // Uten denne virker resten som før. Er nøkkelringen låst, leses den ved neste start.
+    this.osUrl = (await getItem(KEY_OS).catch(() => null)) ?? '';
+    if (!this.osUrl && ENHET.test(this.token)) {
+      // Koblet til før 0.3.74: Musikk svarte da på samme vert som Skjold OS, med fast port.
+      const vert = /^https:\/\/([^/:]+)/.exec(this.serverUrl)?.[1];
+      if (vert && this.serverUrl === P.tjenesteadresse(vert)) {
+        this.osUrl = P.os(vert);
+        await setItem(KEY_OS, this.osUrl).catch(() => undefined);
+      }
+    }
+    if (this.osUrl) {
+      try { this.utsteder = JSON.parse((await getItem(KEY_UTSTEDER)) ?? 'null'); } catch { this.utsteder = null; }
+    }
+    // Før første kall til serveren.
+    this.laasLokale();
     try {
       this.user = JSON.parse(user ?? 'null');
     } catch {
       this.user = null;
     }
     this.godkjenning = undefined;
-    if (Platform.OS !== 'web' && this.user?.skjold_session) {
-      try {
-        const g: Godkjenning = JSON.parse((await getItem(KEY_APPROVAL)) || 'null');
-        if (g && g.bruker === this.user.id && g.url.startsWith('https://')) this.godkjenning = g;
-      } catch { /* En eldre økt mangler godkjenning. */ }
-    }
+    await this.lesGodkjenning();
     this.ready = true;
     this.emit();
     // Hent brukeren på nytt i bakgrunnen: navn og profilbilde kan ha endret seg i Skjold siden sist.
@@ -211,13 +240,38 @@ class Api {
     // …og på nytt hver gang appen kommer frem igjen (du kan ha gått hjemmefra siden sist).
     if (Platform.OS !== 'web' && !this.watching) {
       this.watching = true;
+      void this.folgNettet();
       AppState.addEventListener('change', (st) => {
         if (st === 'active' && this.serverUrl) this.pickAddress().catch(() => undefined);
         if (st === 'active' && this.token) this.me().catch(() => undefined);
+        if (st === 'active' && this.token && !this.godkjenning) void this.lesGodkjenning().then(() => { if (this.godkjenning) this.emit(); });
       });
     }
   }
   private watching = false;
+
+  /** Startet iPhone appen i bakgrunnen mens den var låst, kunne ikke nøkkelen leses. Da prøves det igjen når appen åpnes. */
+  private async lesGodkjenning() {
+    const bruker = this.user;
+    if (this.demo || Platform.OS === 'web' || this.godkjenning || !bruker?.skjold_session) return;
+    try {
+      const g: Godkjenning = JSON.parse((await getItem(KEY_APPROVAL)) || 'null');
+      if (this.user?.id === bruker.id && g && g.bruker === bruker.id && g.url.startsWith('https://')) this.godkjenning = g;
+    } catch { /* En eldre økt mangler godkjenning. */ }
+  }
+
+  /** Bytter telefonen nett mens appen er åpen (hjemmefra og ut døra), må adressen velges på nytt. */
+  private async folgNettet() {
+    try {
+      const nett = await import('expo-network');
+      let ur: ReturnType<typeof setTimeout> | undefined;
+      nett.addNetworkStateListener((s) => {
+        clearTimeout(ur);
+        if (!s.isConnected) return;
+        ur = setTimeout(() => { if (this.serverUrl) this.pickAddress().catch(() => undefined); }, 1000);
+      });
+    } catch { /* eldre bygg uten nettmodulen: adressen velges når appen åpnes */ }
+  }
 
   // Bare Musikk-økten trenger tilgang etter første opplåsing for planlagte nedlastinger.
   async bakgrunnstilgang(aktiv: boolean) {
@@ -225,18 +279,21 @@ class Api {
     if (Platform.OS !== 'ios' || !this.loggedIn) return;
     const store = await import('expo-secure-store');
     const keychainAccessible = aktiv ? store.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY : store.WHEN_UNLOCKED;
-    const verdier = [[KEY_URL, this.serverUrl], [KEY_LOCAL, this.localUrl], [KEY_EXTERNAL, this.externalUrl],
+    const verdier = [[KEY_URL, this.serverUrl], [KEY_LOCAL, this.localUrl], [KEY_EXTERNAL, this.externalUrl], [KEY_OS, this.osUrl],
       [KEY_TOKEN, this.token], [KEY_USER, this.user ? JSON.stringify(this.user) : '']];
     await Promise.all(verdier.filter(([, v]) => v).map(([k, v]) => store.setItemAsync(k, v, { keychainAccessible })));
   }
 
-  /** Svarer en Skjold Musikk-server på adressen? Rask sjekk (brukes til å velge lokal/ekstern og til søk). */
-  async probe(url: string, timeoutMs = 1200): Promise<{ url: string; version?: string } | null> {
+  /**
+   * Svarer en Skjold Musikk-server på adressen? Rask sjekk (brukes til å velge lokal/ekstern og til søk).
+   * `token` trengs bak Skjold OS, der inngangen avviser alle kall uten tilgang.
+   */
+  async probe(url: string, timeoutMs = 1200, token = ''): Promise<{ url: string; version?: string } | null> {
     const u = normalizeUrl(url);
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
-      const res = await fetch(`${u}/api/health`, { signal: ctrl.signal });
+      const res = await fetch(`${u}/api/health`, { signal: ctrl.signal, ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}) });
       const body = await res.json().catch(() => ({}));
       return res.ok && body.name === HEALTH_NAME ? { url: u, version: body.version } : null;
     } catch {
@@ -268,14 +325,22 @@ class Api {
     }
   }
 
+  /** Adressen i bruk, når du nettopp tok den bort i Innstillinger. Da skal en av de nye brukes, hvis den svarer. */
+  private fjernet = '';
+
   /** Adressene appen kjenner for serveren: den som brukes nå, lokal og ekstern. */
   adresser(): string[] {
-    return rangerAdresser([this.localUrl, this.serverUrl, this.externalUrl]);
+    return rangerAdresser([this.localUrl, this.serverUrl === this.fjernet ? '' : this.serverUrl, this.externalUrl]);
   }
 
   /** Hva slags adresse appen bruker nå. */
   adresseSlag() {
     return slag(this.serverUrl);
+  }
+
+  /** Tilgangen til bruk i sjekken av en adresse. Bare over HTTPS, og bare til de lagrede adressene (fra Skjold OS, eller endret i Innstillinger). */
+  private osNokkel(url: string): string {
+    return this.osUrl && ENHET.test(this.token) && url.startsWith('https://') && [this.localUrl, this.externalUrl].includes(url) ? this.token : '';
   }
 
   /**
@@ -285,8 +350,18 @@ class Api {
   async pickAddress() {
     if (this.demo) return;
     if (Platform.OS === 'web') return;
-    const next = await velgAdresse(this.adresser(), async (u) => Boolean(await this.probe(u, 2000)));
+    const sett = () => [this.serverUrl, this.localUrl, this.externalUrl].join('|');
+    const for_ = sett();
+    const next = await velgAdresse(this.adresser(), async (u) => Boolean(await this.probe(u, 2000, this.osNokkel(u))));
+    // Serveren ble glemt eller endret mens vi prøvde: svaret gjelder ikke lenger.
+    if (sett() !== for_) return;
     if (!next) logg('adresse', 'ingen av adressene svarer');
+    // Den lokale adressen svarte med et annet sertifikat. Ingenting er sendt dit. Vis det bare når ingen adresse virker:
+    // på et annet nett kan det være en helt annen maskin som har samme adresse.
+    if (tillitAvvist()) {
+      logg('adresse', 'kjennemerket stemmer ikke');
+      if (!next) toast(LAAS_STOPP, 8000);
+    }
     if (!this.demo && next && next !== this.serverUrl) {
       logg('adresse', `bytter fra ${slag(this.serverUrl)} til ${slag(next)}`);
       this.serverUrl = next;
@@ -302,6 +377,7 @@ class Api {
     this.localUrl = '';
     this.externalUrl = '';
     this.hasSavedServer = false;
+    await this.settOs('');
     await Promise.all([KEY_URL, KEY_LOCAL, KEY_EXTERNAL].map((k) => setItem(k, null)));
     await this.logout();
   }
@@ -309,8 +385,13 @@ class Api {
   /** Lagre lokal og ekstern adresse (oppsettet og tannhjulet). */
   async setAddresses(local: string, external: string) {
     if (this.demo) return;
+    const gamle = [this.localUrl, this.externalUrl];
     this.localUrl = local.trim() ? normalizeUrl(local) : '';
     this.externalUrl = external.trim() ? normalizeUrl(external) : '';
+    const nye = [this.localUrl, this.externalUrl];
+    this.fjernet = nye.some(Boolean) && gamle.includes(this.serverUrl) && !nye.includes(this.serverUrl) ? this.serverUrl : '';
+    this.laasLokale();
+    this.emit();
     await setItem(KEY_LOCAL, this.localUrl || null);
     await setItem(KEY_EXTERNAL, this.externalUrl || null);
   }
@@ -370,10 +451,32 @@ class Api {
   }
 
   /** Gir `{ twoFactor: true }` når passordet stemmer, men brukeren har tofaktor og koden mangler. */
-  async useSkjoldDevice(url: string, token: string, profile: unknown) {
-    if (!url.startsWith("https://") || !/^skm_[a-f0-9]{64}$/.test(token) || !profile || typeof profile !== "object") throw Error("Ugyldig enhetsøkt");
-    await this.setAddresses(url, "");
+  /** `os`: Skjold OS tilgangen kom fra, adressene den oppga for Musikk, og utstederen når den er hentet. */
+  async useSkjoldDevice(url: string, token: string, profile: unknown, os?: { url: string; lokal: string; ekstern: string; utsteder?: Utsteder | null }) {
+    if (!url.startsWith("https://") || !ENHET.test(token) || !profile || typeof profile !== "object") throw Error("Ugyldig enhetsøkt");
+    await this.setAddresses(os ? os.lokal : url, os ? os.ekstern : "");
+    await this.settOs(os?.url ?? '', os?.utsteder);
     await this.adopt(url, {token, user: profile as User});
+  }
+
+  /**
+   * Lås de lagrede lokale adressene til utstederen fra Skjold OS (modules/skjold-tillit). `ekstra` brukes mens en ny
+   * paring prøves, før noe er lagret. Offentlige adresser har alltid vanlig kontroll.
+   */
+  laasLokale(ekstra?: { adresser: string[]; utsteder: Utsteder | null }) {
+    const adresser = ekstra?.adresser ?? [this.localUrl, this.externalUrl];
+    settTillit(adresser.filter(skalLaases).flatMap((a) => a.match(/^https:\/\/([^/:]+)/i)?.[1] ?? []), ekstra ? ekstra.utsteder : this.utsteder);
+  }
+
+  /** Skjold OS denne innloggingen hører til. Tom adresse glemmer den og utstederen. */
+  private async settOs(url: string, utsteder?: Utsteder | null) {
+    this.osUrl = url;
+    this.utsteder = url ? utsteder ?? null : null;
+    this.laasLokale();
+    if (Platform.OS === 'web') return;
+    await setItem(KEY_OS, url || null);
+    await setItem(KEY_UTSTEDER, url && utsteder ? JSON.stringify(utsteder) : null);
+    this.emit();
   }
 
   async login(serverUrl: string, username: string, password: string, code?: string): Promise<{ twoFactor: true } | void> {
@@ -390,6 +493,8 @@ class Api {
     if (body.twoFactor) return { twoFactor: true };
     this.godkjenning = undefined;
     if (Platform.OS !== 'web') await setItem(KEY_APPROVAL, null);
+    this.utlopt = false;
+    await this.settOs('');
     this.serverUrl = url;
     this.token = body.token;
     this.user = body.user ?? null;
@@ -405,6 +510,8 @@ class Api {
     this.godkjenning = Platform.OS !== 'web' && url.startsWith('https://') && body.godkjenning && body.user.skjold_session
       ? { url, nokkel: body.godkjenning, bruker: body.user.id } : undefined;
     if (Platform.OS !== 'web') await setItem(KEY_APPROVAL, this.godkjenning ? JSON.stringify(this.godkjenning) : null);
+    this.utlopt = false;
+    if (!ENHET.test(body.token)) await this.settOs('');
     this.serverUrl = url;
     this.token = body.token;
     this.user = body.user ?? null;
@@ -600,6 +707,8 @@ class Api {
   }
 
   demo?: ReturnType<typeof bibliotek>;
+  /** Serveren svarte ikke sist, og telefonen klarer seg selv (sok.ts). Første vellykkede svar slår det av. */
+  utenServer = false;
   private original?: {serverUrl:string;localUrl:string;externalUrl:string;user:User|null};
   private lyd:string[]=[];
   private motiv:string[]=[];
@@ -633,6 +742,7 @@ class Api {
     if (Platform.OS !== 'web') await setItem(KEY_APPROVAL, null);
     this.token = '';
     this.user = null;
+    tomSideDisk();
     await setItem(KEY_TOKEN, null);
     await setItem(KEY_USER, null);
     this.emit();
@@ -673,7 +783,7 @@ class Api {
     return gone;
   }
 
-  private async req<T>(path: string, init: { method?: string; body?: unknown } = {}, again = false): Promise<T> {
+  private async req<T>(path: string, init: { method?: string; body?: unknown } = {}, again = false, avkuttet = false): Promise<T> {
     if (this.demo) return this.demo.kall(path,init.method || 'GET',init.body) as T;
     const token = this.token;
     const method = init.method ?? 'GET';
@@ -687,15 +797,26 @@ class Api {
           ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         },
         body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-      }, method === 'GET' ? FRIST_HENT : FRIST_ENDRE, async (res) => ({ res, body: res.status === 204 || res.status === 401 ? {} : await res.json().catch(() => ({})) })));
+      }, method === 'GET' ? FRIST_HENT : FRIST_ENDRE, async (res) => ({ res, body: res.status === 204 || res.status === 401 ? {} : await lesJson(res, res.ok && method === 'GET') })));
     } catch (e) {
+      // Forbindelsen brøt midt i svaret (vanlig på mobilnett): prøv én gang til.
+      if (e instanceof HalvtSvar) {
+        if (!avkuttet) return this.req<T>(path, init, again, true);
+        throw new ApiError(0, 'Svaret fra serveren kom ikke helt fram. Prøv igjen.');
+      }
       if (e instanceof ApiError) throw e;
       throw new ApiError(0, 'Fikk ikke kontakt med serveren');
     }
     if (res.status === 401) {
       // Bare logg ut når tokenet virkelig er avvist (og ikke byttet ut med en ny innlogging i mellomtiden).
-      if (await this.sessionGone(token)) {
-        if (this.token === token && token) await this.logout();
+      // Bak Skjold OS kommer 401 fra inngangen, og økten eies der. Appens egen innlogging vises aldri.
+      if (bakSkjoldOs(token)) {
+        if (await this.sessionGone(token, [1000])) {
+          oktenUte();
+          throw new ApiError(401, 'Innloggingen er utløpt. Logg inn på nytt.');
+        }
+      } else if (await this.sessionGone(token)) {
+        if (this.token === token && token) { this.utlopt = true; await this.logout(); }
         throw new ApiError(401, 'Logget ut. Logg inn på nytt.');
       }
       // Tokenet virker: et kortvarig avslag. Henting (GET) prøves én gang til; annet sendes ikke dobbelt.
@@ -704,6 +825,7 @@ class Api {
     }
     if (res.status === 204) return undefined as T;
     if (!res.ok) throw new ApiError(res.status, body.error ?? unreachable(res.status));
+    this.utenServer = false;
     return body as T;
   }
 
@@ -768,7 +890,7 @@ class Api {
    * kommer med en gang (YouTube gir ofte bilder på over 2000 px). Andre nettadresser brukes som de er.
    */
   imageUrl(url: string, size = 400) {
-    if (!this.serverUrl || !/^https:\/\/[^/]*(googleusercontent\.com|ggpht\.com|ytimg\.com|mzstatic\.com)\//i.test(url)) return url;
+    if (!this.serverUrl || this.utenServer || !/^https:\/\/[^/]*(googleusercontent\.com|ggpht\.com|ytimg\.com|mzstatic\.com)\//i.test(url)) return url;
     return `${this.serverUrl}/api/img?${new URLSearchParams({ u: url, s: String(size), t: this.token })}`;
   }
 
@@ -808,14 +930,18 @@ class Api {
   // ---------- brukere ----------
   me = async () => {
     if (this.demo) return this.demo.user;
+    const token = this.token;
     const u = await this.req<User>('/api/me');
+    if (this.token !== token) return u; // en annen er logget inn i mellomtiden
     this.user = u;
     await setItem(KEY_USER, JSON.stringify(u));
     this.emit();
     return u;
   };
   updateMe = async (patch: { username?: string; displayName?: string | null; email?: string | null }) => {
+    const token = this.token;
     const u = await this.req<User>('/api/me', { method: 'PATCH', body: patch });
+    if (this.token !== token) return u;
     this.user = u;
     await setItem(KEY_USER, JSON.stringify(u));
     this.emit();
@@ -912,7 +1038,7 @@ class Api {
       .then((r) => ({ ...r, tracks: r.tracks.map((x) => (x.url?.startsWith('/') ? { ...x, url: this.absolute(x.url) } : x)) }));
   lyrics = (t: Track) =>
     this.req<{ lyrics: Lyrics | null }>(
-      `/api/lyrics/${encodeURIComponent(t.id)}?${new URLSearchParams({ artist: t.artist, title: t.title, album: t.album ?? '', durationMs: String(t.durationMs ?? '') })}`,
+      `/api/lyrics/${encodeURIComponent(t.id)}?unison=1&${new URLSearchParams({ artist: t.artist, title: t.title, album: t.album ?? '', durationMs: String(t.durationMs ?? '') })}`,
     );
   /** Våre egne serveradresser (den som brukes nå, lokal og ekstern). */
   private servere() {
@@ -942,7 +1068,7 @@ class Api {
     this.req<BookProgress>(`/api/books/${encodeURIComponent(id)}/progress`, { method: 'PUT', body: p });
   clearBookProgress = (id: string) => this.req<{ ok: boolean }>(`/api/books/${encodeURIComponent(id)}/progress`, { method: 'DELETE' });
   scanBooks = () => this.req<{ audiobooks: number; ebooks: number; errors: string[] }>('/api/books/scan', { method: 'POST' });
-  bookSettings = () => this.req<{ audioDir: string | null; ebookDir: string | null; absUrl: string | null; absToken: boolean }>('/api/books/settings');
+  bookSettings = () => this.req<{ audioDir: string | null; ebookDir: string | null; absUrl: string | null; absToken: boolean; skjoldOs?: boolean }>('/api/books/settings');
   saveBookSettings = (b: { absUrl?: string; absToken?: string }) =>
     this.req<{ ok: boolean; audiobookshelf: { ok: boolean; libraries: number; error?: string } | null }>('/api/books/settings', { method: 'PUT', body: b });
   bookCoverUrl(id: string) {
@@ -1052,7 +1178,7 @@ class Api {
   ytPrepare = (videoId: string) => this.req<{ mode: 'file' | 'stream' }>(`/api/yt/prepare/${encodeURIComponent(videoId)}`);
   /** Be serveren slå opp YouTube-strømmer i forkant (fyr og glem). */
   ytWarm = (ids: string[]) => { if (ids.length) this.req('/api/yt/warm', { method: 'POST', body: { ids } }).catch(() => undefined); };
-  ytTest = () => this.req<{ ok: boolean; via?: 'stream' | 'download'; abr?: number | null; error?: string }>('/api/yt/test', { method: 'POST' });
+  ytTest = () => this.req<{ ok: boolean; via?: 'stream' | 'download'; abr?: number | null; ms?: number; error?: string }>('/api/yt/test', { method: 'POST' });
   setYtCookies = (text: string) => this.req<{ cookies: boolean }>('/api/yt/cookies', { method: 'PUT', body: { text } });
   clearYtCookies = () => this.req<{ cookies: boolean }>('/api/yt/cookies', { method: 'DELETE' });
   genres = () => this.req<{ genres: GenreSummary[] }>('/api/genres');

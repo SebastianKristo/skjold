@@ -7,7 +7,7 @@ import { api } from '../api';
 import Svg, { Path } from 'react-native-svg';
 import { useIsWide, useQuery } from '../hooks';
 import { colors, space } from '../theme';
-import { useMarg } from './layout';
+import { androidOppsett, useMarg } from './layout';
 import type { Memory } from '../types';
 import { Icon } from './Icon';
 import { AssetImage } from './Thumb';
@@ -16,7 +16,8 @@ import { T } from './ui';
 // Minnene øverst i tidslinjen: en vannrett rad med store kort («Høydepunkter fra oktober», «Den gylne timen»,
 // «2 år siden» …) som blas sidelengs. Bildet fyller kortet helt ut til de avrundede hjørnene.
 
-const CARD = { wide: Platform.OS === 'web' ? {w:280,h:205} : { w: 196, h: 264 }, phone: Platform.OS === 'web' ? {w:230,h:205} : { w: 168, h: 232 } };
+const webKortAktiv = Platform.OS === 'web' && !androidOppsett;
+const CARD = { wide: webKortAktiv ? {w:280,h:205} : { w: 196, h: 264 }, phone: webKortAktiv ? {w:230,h:205} : { w: 168, h: 232 } };
 /** Luften mellom kortene: 16 på brede skjermer (8-punkts rutenettet), 12 på telefon som før. */
 const gapFor = (wide: boolean) => (wide ? space.md : 12);
 
@@ -47,7 +48,7 @@ export function MemoryCard({ m, liste, index, width = 0, height = 0, titleSize =
   const years = m.yearsAgo;
   const title = years ? 'På denne dagen' : m.title;
   const subtitle = years ? (years === 1 ? 'For ett år siden' : `For ${years} år siden`) : m.subtitle;
-  if (Platform.OS === 'web') return <>
+  if (webKortAktiv) return <>
     <button className={webKort} style={width > 0 ? {width,height} : undefined}
       onClick={() => start(liste)} aria-label={`Minne: ${memoryTitle(m)}, ${m.assets.length} bilder`}>
       <img draggable={false} src={api.fileUrl(cover.id, 'preview')} alt="" loading="lazy" />
@@ -124,7 +125,7 @@ export function Memories() {
 
   const step = (size.w + gap) * 3;
   const scrollBy = (dir: 1 | -1) => ref.current?.scrollTo({ x: Math.max(0, x + dir * step), animated: true });
-  const showArrows = wide || Platform.OS === 'web';
+  const showArrows = wide || webKortAktiv;
   const canLeft = x > 4;
   const contentW = list.length * (size.w + gap) - gap + 2 * marg;
   const canRight = viewW > 0 && contentW - viewW - x > 4;

@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../../../../src/tema';
 import { StyleSheet, View } from 'react-native';
 import { Pressable } from '../../../../src/components/Trykk';
 import { api } from '../../../../src/api';
@@ -6,13 +7,14 @@ import { go } from '../../../../src/nav';
 import { Screen } from '../../../../src/components/Screen';
 import { Icon, type IconName } from '../../../../src/components/Icon';
 import { T } from '../../../../src/components/ui';
-import { colors } from '../../../../src/theme';
 
 // Bibliotek → Bla gjennom: hele biblioteket etter kategori, med antall (som i Plexamp / Musikk-appen).
 
 const n = (x: number | null | undefined, one: string, many: string) => (x == null ? '' : `${x.toLocaleString('nb-NO')} ${x === 1 ? one : many}`);
 
 export default function Browse() {
+  const s = useStil();
+  const colors = useFarger();
   const q = useQuery(() => api.browse(), []);
   const c = q.data;
   const rows: { title: string; sub: string; icon: IconName; to: string }[] = [
@@ -41,7 +43,7 @@ export default function Browse() {
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, paddingVertical: 14 },
-  icon: { width: 40, height: 40, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' },
-});
+  icon: { width: 40, height: 40, borderRadius: 10, backgroundColor: `rgba(${colors.blekk},0.08)`, alignItems: 'center', justifyContent: 'center' },
+}));

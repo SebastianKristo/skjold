@@ -1,4 +1,5 @@
 import { galleri } from './demo';
+import { Asset as ExpoAsset } from 'expo-asset';
 import { Image as LokaltBilde } from 'react-native';
 const motiver = [require('./components/fjord.jpg'),require('./demobilder/oslo.jpg'),
   require('./demobilder/weather-clear.jpg'),require('./demobilder/weather-cloudy.jpg'),
@@ -405,7 +406,7 @@ class Api {
   fileUrl(id: string, kind: 'thumb' | 'preview' | 'original' | 'video') {
     if (this.demo) {
       const motiv = motiver[Number(id.split('-')[1])] ?? motiver[0];
-      return typeof motiv==='string'?motiv:LokaltBilde.resolveAssetSource(motiv)?.uri ?? "";
+      return Platform.OS==='web'?ExpoAsset.fromModule(motiv).uri:LokaltBilde.resolveAssetSource(motiv)?.uri ?? "";
     }
     return this.withToken(`${this.base}/api/assets/${encodeURIComponent(id)}/${kind}`);
   }

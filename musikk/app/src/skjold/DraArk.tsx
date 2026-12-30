@@ -1,12 +1,13 @@
 import { useMemo, useRef, type ReactNode } from 'react';
 import { Animated, PanResponder, View, type StyleProp, type ViewStyle } from 'react-native';
 import { fart, fjaer, reduceMotion, utAnim } from '../motion';
-import { romark } from './romark';
+import { useRomarkStil } from './romark';
 
 export function DraArk({ lukk, last = false, style, grep, children }: {
   lukk: () => void; last?: boolean; style: StyleProp<ViewStyle>; children: ReactNode;
   /** Annen strek øverst enn romarkets, f.eks. sangmenyens. */ grep?: StyleProp<ViewStyle>;
 }) {
+  const romark = useRomarkStil();
   const y = useRef(new Animated.Value(0)).current;
   const hoyde = useRef(0);
   // Romstatus kan oppdateres mens fingeren ligger på håndtaket.

@@ -1,7 +1,7 @@
+import { useFarger } from '../tema';
 import { useState } from 'react';
 import { Modal, Pressable, TextInput, View } from 'react-native';
 import { api } from '../api';
-import { colors } from '../theme';
 import { T } from './ui';
 
 const KEY = 'skjold-enhetskobling';
@@ -17,6 +17,7 @@ function foresporsel() {
 }
 
 export function Enhetskobling({ innlogget }: { innlogget: boolean }) {
+  const colors = useFarger();
   const [id, setId] = useState(foresporsel);
   const [kode, sett] = useState(''), [feil, meld] = useState('');
   const [venter, vent] = useState(false), [ferdig, fullfor] = useState(false);

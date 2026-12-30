@@ -1,98 +1,157 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { api } from '../api/endpoints';
 import type { ItemDetail } from '../api/types';
-import { formatRating, formatRuntime } from '../utils/format';
+import { formatRuntime, itemHref } from '../utils/format';
+import { errorMessage } from '../utils/hooks';
 import { Icon } from './Icon';
 import { Img } from './Img';
+import { usePlay } from './PlayContext';
+import { useToast } from './Toast';
 
-/** Full-bleed featured carousel for the home screen. */
-export function Hero({ items }: { items: ItemDetail[] }) {
-  const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const count = items.length;
+// Behold rekkefølgen innen hver type og start med serverens første forslag.
+function alternate(items: ItemDetail[]) {
+  const first = items.filter((it) => it.type === items[0]?.type);
+  const other = items.filter((it) => it.type !== items[0]?.type);
+  const slides: ItemDetail[] = [];
+  for (let i = 0; i < Math.max(first.length, other.length); i++) {
+    if (first[i]) slides.push(first[i]);
+    if (other[i]) slides.push(other[i]);
+  }
+  return slides;
+}
+
+export function Hero({ items, header }: { items: ItemDetail[]; header: ReactNode }) {
+  const [selected, setSelected] = useState<string>();
+  const [paused, setPaused] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [hover, setHover] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [hidden, setHidden] = useState(document.hidden);
+  const slides = alternate(items);
+  const index = Math.max(0, slides.findIndex((it) => it.id === selected));
+  const nextId = slides.length > 1 ? slides[(index + 1) % slides.length].id : undefined;
 
   useEffect(() => {
-    if (count < 2 || paused) return;
-    const t = setTimeout(() => setIndex((i) => (i + 1) % count), 9000);
-    return () => clearTimeout(t);
-  }, [index, count, paused]);
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    const stopMotion = () => { if (motion.matches) setPaused(true); };
+    const visibility = () => setHidden(document.hidden);
+    document.addEventListener('visibilitychange', visibility);
+    motion.addEventListener('change', stopMotion);
+    return () => {
+      document.removeEventListener('visibilitychange', visibility);
+      motion.removeEventListener('change', stopMotion);
+    };
+  }, []);
 
-  if (!count) return null;
+  useEffect(() => {
+    if (!nextId || paused || hover || focused || hidden) return;
+    const timer = window.setTimeout(() => setSelected(nextId), 8000);
+    return () => window.clearTimeout(timer);
+  }, [nextId, paused, hover, focused, hidden]);
 
+  if (!slides.length) return header;
+  const label = paused ? 'Start automatisk bytte' : 'Stans automatisk bytte';
   return (
-    <section
-      className="hero"
-      aria-roledescription="karusell"
-      aria-label="Utvalgt"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={() => setPaused(false)}
+    <div className="hero"
+      onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHover(true); }}
+      onPointerLeave={() => setHover(false)}
     >
-      {items.map((item, i) => (
-        <HeroSlide key={item.id} item={item} active={i === index} />
-      ))}
-      {count > 1 && (
-        <div className="hero__dots" role="tablist">
-          {items.map((it, i) => (
-            <button
-              key={it.id}
-              role="tab"
-              aria-selected={i === index}
-              aria-label={it.title}
-              className={`hero__dot ${i === index ? 'is-active' : ''}`}
-              onClick={() => setIndex(i)}
-            />
+      {header}
+      <section aria-roledescription="karusell" aria-label="Utvalgt"
+        onFocus={(e) => setFocused(!e.target.closest('.hero__toggle'))}
+        onBlur={() => setFocused(false)}
+      >
+        <div className="hero__scrim" />
+        <div className="hero__slides">
+          {slides.map((item, i) => (
+            <HeroSlide key={item.id} item={item} active={i === index} />
           ))}
         </div>
-      )}
-    </section>
+        {slides.length > 1 && (
+          <div className="hero__dots">
+            <button className="hero__toggle" data-nav aria-label={label} title={label} onClick={() => setPaused(!paused)}>
+              <Icon name={paused ? 'play' : 'pause'} size={15} />
+            </button>
+            {slides.map((it, i) => (
+              <button
+                key={it.id}
+                aria-pressed={i === index}
+                aria-label={it.title}
+                title={it.title}
+                className="hero__dot"
+                data-nav
+                onClick={() => setSelected(it.id)}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
   );
 }
 
 function HeroSlide({ item, active }: { item: ItemDetail; active: boolean }) {
-  const playTarget = item.type === 'show' ? item.nextUp : item;
-  const resume = playTarget && playTarget.userData.position > 0 && !playTarget.userData.played;
-  const rating = formatRating(item.rating);
-  const meta = [
-    item.year ? String(item.year) : null,
-    item.type === 'movie' ? formatRuntime(item.runtime) : item.childCount ? `${item.childCount} ${item.childCount === 1 ? 'sesong' : 'sesonger'}` : null,
-    item.genres.slice(0, 2).join(', ') || null,
-  ].filter(Boolean) as string[];
+  const { play } = usePlay();
+  const notify = useToast();
+  const episode = item.type === 'show' ? item.nextUp : null;
+  const target = episode ?? item;
+  const [favorite, setFavorite] = useState(item.userData.favorite);
+  const [played, setPlayed] = useState(target.userData.played);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setFavorite(item.userData.favorite), [item]);
+  useEffect(() => setPlayed(target.userData.played), [target]);
 
+  async function toggle(kind: 'favorite' | 'played') {
+    setBusy(true);
+    try {
+      if (kind === 'favorite') {
+        setFavorite((await api.setFavorite(item.id, !favorite)).favorite);
+        notify(favorite ? 'Fjernet fra favoritter' : 'Lagt til i favoritter', 'success');
+      } else {
+        setPlayed((await api.setPlayed(target.id, !played)).played);
+        notify(played ? 'Merket som usett' : 'Merket som sett', 'success');
+      }
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const favLabel = favorite ? 'Fjern fra favoritter' : 'Legg til i favoritter';
+  const seenLabel = played ? 'Merk som usett' : 'Merk som sett';
+  const code = episode && [episode.seasonNumber != null && `Sesong ${episode.seasonNumber}`,
+    episode.episodeNumber != null && `Episode ${episode.episodeNumber}`].filter(Boolean).join(' · ');
+  const detail = itemHref(item);
   return (
-    <div className={`hero__slide ${active ? 'is-active' : ''}`} aria-hidden={!active}>
-      <Img src={item.backdropUrl} title={item.title} width={1920} className="hero__backdrop" showTitle={false} eager={active} />
-      <div className="hero__scrim" />
+    <div className={`hero__slide${active ? ' is-active' : ''}`} aria-hidden={!active}
+      ref={(node) => { if (node) node.inert = !active; }}>
+      <Img src={item.backdropUrl || target.thumbUrl || item.posterUrl} title={item.title} width={1920} className="hero__backdrop" showTitle={false} eager={active} />
       <div className="hero__content">
-        <div className="hero__eyebrow">{item.type === 'show' ? 'Serie' : 'Film'} i fokus</div>
-        {item.logoUrl ? (
-          <Img src={item.logoUrl} title={item.title} width={600} className="hero__logo" showTitle={false} />
-        ) : (
-          <h1 className="hero__title">{item.title}</h1>
-        )}
-        {item.logoUrl && <h1 className="sr-only">{item.title}</h1>}
-        <div className="hero__meta">
-          {item.officialRating && <span className="age-box">{item.officialRating}</span>}
-          {rating && (
-            <span className="hero__rating">
-              <Icon name="star" size={14} filled /> {rating}
-            </span>
-          )}
-          {meta.map((m) => (
-            <span key={m}>{m}</span>
-          ))}
+        <div className="hero__eyebrow">
+          {[item.studios?.[0] || (item.type === 'show' ? 'Serie' : 'Film'), item.genres?.[0]].filter(Boolean).join('　/　')}
         </div>
-        {item.overview && <p className="hero__overview">{item.tagline || item.overview}</p>}
+        <h1 className="hero__title"><Link to={detail} data-nav>{item.title}</Link></h1>
+        <div className="hero__meta">
+          <strong>{code || item.year}</strong>
+          {target.runtime ? <span>{formatRuntime(target.runtime)}</span> : null}
+          {target.badges?.slice(0, 2).map((badge) => <span className="age-box" key={badge}>{badge}</span>)}
+        </div>
+        <p className="hero__overview">{episode?.overview || item.overview || item.tagline}</p>
         <div className="hero__actions">
-          {playTarget && (
-            <Link to={`/play/${encodeURIComponent(playTarget.id)}`} className="btn btn--play" tabIndex={active ? 0 : -1} data-nav={active ? '' : undefined}>
-              <Icon name="play" size={18} /> {resume ? 'Fortsett' : 'Spill av'}
-            </Link>
-          )}
-          <Link to={`/item/${encodeURIComponent(item.id)}`} className="btn btn--glass" tabIndex={active ? 0 : -1} data-nav={active ? '' : undefined}>
-            <Icon name="info" size={18} /> Mer info
-          </Link>
+          <button className="btn btn--play" data-nav onClick={() => play({ ...target, userData: { ...target.userData, played } })}>
+            <Icon name="play" size={18} filled /> {target.userData.position > 0 && !played ? 'Fortsett' : 'Spill av'}
+          </button>
+          <button data-nav disabled={busy} aria-label={favLabel} title={favLabel} aria-pressed={favorite} onClick={() => toggle('favorite')}>
+            <Icon name="bookmark" filled={favorite} />
+          </button>
+          {target.type !== 'show' && <>
+            <button data-nav disabled={busy} aria-label={seenLabel} title={seenLabel} aria-pressed={played} onClick={() => toggle('played')}>
+              <Icon name="checkCircle" />
+            </button>
+            <Link data-nav to={itemHref(target) + '?action=download'} aria-label="Last ned" title="Last ned"><Icon name="download" /></Link>
+          </>}
+          <Link data-nav to={detail} aria-label="Mer info" title="Mer info"><Icon name="info" /></Link>
         </div>
       </div>
     </div>

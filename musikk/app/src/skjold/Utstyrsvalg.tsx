@@ -1,18 +1,20 @@
+import { useFarger } from '../tema';
 import { Installerte } from './Installerte';
 import { useState } from 'react';
 import { Linking, TextInput, Switch, View } from 'react-native';
 import { Button, Chip, T } from '../components/ui';
 import { useQuery } from '../hooks';
-import { colors } from '../theme';
 import { toast } from '../toast';
 import { enhet, enhetsliste } from './enheter';
 import { enhetUrl, normVert } from './logikk';
-import { Linje, Seksjon, skjoldStil } from './ui';
+import { Linje, Seksjon, useSkjoldStil } from './ui';
 import { brukPlass } from './Rommaaling';
 import type { Resultat } from './maaling';
 import { felt, kanaler, oppsett, overlapper, roller, tillegg, type Format, type Kanal } from './utstyr';
 
 export function Utstyrsvalg({ vert, versjon }: { vert: string; versjon: number }) {
+  const skjoldStil = useSkjoldStil();
+  const colors = useFarger();
   const [vis, settVis] = useState(false);
   const [venter, vent] = useState(false);
   const q = useQuery(async () => tillegg(await enhet.hent(vert, '/api/plugins')), [vert, vis, versjon], vis);
@@ -64,6 +66,8 @@ export function Utstyrsvalg({ vert, versjon }: { vert: string; versjon: number }
 }
 
 function Plassering({ vert }: { vert: string }) {
+  const skjoldStil = useSkjoldStil();
+  const colors = useFarger();
   const [format, velg] = useState<Format>('2.0');
   const [liste, sett] = useState<Kanal[]>([]);
   const [venter, vent] = useState(false);
@@ -142,6 +146,7 @@ function Plassering({ vert }: { vert: string }) {
 function Tallvalg({ navn, verdi, min, maks, enhet, lagre }: {
   navn: string; verdi: number; min: number; maks: number; enhet: string; lagre: (v: number) => void;
 }) {
+  const skjoldStil = useSkjoldStil();
   const [tekst, sett] = useState(String(verdi));
   const n = Number(tekst);
   return <>

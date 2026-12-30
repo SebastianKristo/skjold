@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../../../../src/tema';
 import { StyleSheet, View } from 'react-native';
 import { Pressable } from '../../../../src/components/Trykk';
 import { useLocalSearchParams } from 'expo-router';
@@ -13,12 +14,13 @@ import { Screen } from '../../../../src/components/Screen';
 import { DiscSongRow } from '../../../../src/components/Download';
 import { Icon } from '../../../../src/components/Icon';
 import { ErrorView, Loading, T } from '../../../../src/components/ui';
-import { colors } from '../../../../src/theme';
 import type { Track } from '../../../../src/types';
 
 // En toppliste (Topp 100 Norge osv.). Det du har spilles fra serverne dine; resten kan lastes ned med Yubal.
 
 export default function ChartScreen() {
+  const s = useStil();
+  const colors = useFarger();
   const { id } = useLocalSearchParams<{ id: string }>();
   const q = useQuery(() => api.chart(id), [id]);
   const insets = useSafeAreaInsets();
@@ -36,7 +38,7 @@ export default function ChartScreen() {
         </View>
         <T weight="extrabold" size={30} style={{ letterSpacing: -1, marginTop: 20 }}>{c?.name ?? ''}</T>
         {c ? (
-          <T size={13} color="rgba(255,255,255,0.75)" style={{ marginTop: 6 }}>
+          <T size={13} color={`rgba(${colors.blekk},0.75)`} style={{ marginTop: 6 }}>
             YouTube Music · {c.items.length} sanger · du har {playable.length}
           </T>
         ) : null}
@@ -72,10 +74,10 @@ export default function ChartScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   mosaic: { width: 240, height: 240, flexDirection: 'row', flexWrap: 'wrap', alignSelf: 'center', borderRadius: 8, overflow: 'hidden', backgroundColor: colors.surface3, shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 24 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 16 },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 16, borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)' },
-  round: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)', alignItems: 'center', justifyContent: 'center' },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 16, borderRadius: 20, borderWidth: 1, borderColor: `rgba(${colors.blekk},0.35)` },
+  round: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: `rgba(${colors.blekk},0.35)`, alignItems: 'center', justifyContent: 'center' },
   play: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
-});
+}));

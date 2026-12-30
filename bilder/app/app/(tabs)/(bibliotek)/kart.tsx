@@ -64,8 +64,8 @@ export default function MapScreen() {
   const { width } = useWindowDimensions();
   const marg = useMarg();
 
-  // iPhone, iPad og Android har kartutforskeren (varmesoner og ark). Web har kartet med klynger.
-  if (Platform.OS !== 'web' && q.data && !q.error) {
+  // Kartutforskeren velger systemkart på mobil og klode på nett. Fold-forhåndsvisningen bruker åpne kartruter.
+  if ((Platform.OS !== 'web' || process.env.EXPO_PUBLIC_FOLD_OPPSETT !== '1') && q.data && !q.error) {
     return <KartUtforsker markers={q.data} maal={maal} sentrer={sentrer} leter={leter} />;
   }
 

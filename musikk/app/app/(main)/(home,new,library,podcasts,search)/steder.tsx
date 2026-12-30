@@ -1,3 +1,5 @@
+import { lagStil, useFarger } from '../../../src/tema';
+import { bekreft, prov } from '../../../src/prov';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -11,7 +13,7 @@ import { Screen } from '../../../src/components/Screen';
 import { Icon } from '../../../src/components/Icon';
 import { showMenu, type MenuAction } from '../../../src/components/Menu';
 import { Button, Card, Chip, Cover, ErrorView, Loading, T } from '../../../src/components/ui';
-import { colors, fonts, radius } from '../../../src/theme';
+import { fonts, radius } from '../../../src/theme';
 import type { ListenPlace, PlaceSummary, Track, UnknownPlace } from '../../../src/types';
 
 // «Hva du hørte hvor»: lyttekartet. Av til du slår det på. Stedene lager du selv («Hytta», «Hjemme»),
@@ -24,6 +26,8 @@ type Navngi = { tittel: string; forslag?: string; lagre: (navn: string) => Promi
 const tid = (min: number) => (min >= 600 ? `${Math.round(min / 60)} t` : min >= 60 ? `${Math.floor(min / 60)} t ${min % 60} min` : `${min} min`);
 
 export default function Steder() {
+  const s = useStil();
+  const colors = useFarger();
   const [periode, setPeriode] = useState<Periode>('aar');
   const q = useQuery(() => api.listenMap(periode), [periode]);
   const [nett, setNett] = useState<string | null>(null);
@@ -56,7 +60,7 @@ export default function Steder() {
     actions: [
       ...steder.map((s): MenuAction => ({
         text: s.navn, icon: 'mapPin',
-        onPress: () => void api.updatePlace(s.id, { rom: u.rom ? [...s.rom, u.rom] : s.rom, nett: u.nett ? [...s.nett, u.nett] : s.nett }).then(q.reload),
+        onPress: () => void prov(api.updatePlace(s.id, { rom: u.rom ? [...s.rom, u.rom] : s.rom, nett: u.nett ? [...s.nett, u.nett] : s.nett }).then(q.reload)),
       })),
       { text: 'Nytt sted …', icon: 'plus', onPress: () => apneNavngi({ tittel: 'Gi stedet et navn', forslag: u.rom ? u.etikett : '', lagre: (n) => api.addPlace({ navn: n, rom: u.rom ? [u.rom] : [], nett: u.nett ? [u.nett] : [] }) }) },
     ],
@@ -71,7 +75,7 @@ export default function Steder() {
       subtitle: 'Det som spilles i disse rommene, hører til stedet',
       actions: rom.map((o) => ({
         text: o.name, icon: 'speaker', active: s.rom.includes(o.id),
-        onPress: () => void api.updatePlace(s.id, { rom: s.rom.includes(o.id) ? s.rom.filter((x) => x !== o.id) : [...s.rom, o.id] }).then(q.reload),
+        onPress: () => void prov(api.updatePlace(s.id, { rom: s.rom.includes(o.id) ? s.rom.filter((x) => x !== o.id) : [...s.rom, o.id] }).then(q.reload)),
       })),
     });
   };
@@ -82,9 +86,9 @@ export default function Steder() {
     actions: [
       { text: 'Gi nytt navn', icon: 'settings', onPress: () => apneNavngi({ tittel: 'Nytt navn', forslag: s.navn, lagre: (n) => api.updatePlace(s.id, { navn: n }) }) },
       { text: 'Velg rom', icon: 'speaker', onPress: () => void leggTilRom(s) },
-      ...(nett && !s.nett.includes(nett) ? [{ text: 'Legg til nettverket du er på nå', icon: 'globe' as const, onPress: () => void api.updatePlace(s.id, { nett: [...s.nett, nett] }).then(q.reload) }] : []),
-      ...(s.nett.length ? [{ text: 'Glem nettverkene', icon: 'close' as const, onPress: () => void api.updatePlace(s.id, { nett: [] }).then(q.reload) }] : []),
-      { text: 'Slett stedet', icon: 'trash', destructive: true, onPress: () => void api.deletePlace(s.id).then(q.reload) },
+      ...(nett && !s.nett.includes(nett) ? [{ text: 'Legg til nettverket du er på nå', icon: 'globe' as const, onPress: () => void prov(api.updatePlace(s.id, { nett: [...s.nett, nett] }).then(q.reload)) }] : []),
+      ...(s.nett.length ? [{ text: 'Glem nettverkene', icon: 'close' as const, onPress: () => void prov(api.updatePlace(s.id, { nett: [] }).then(q.reload)) }] : []),
+      { text: 'Slett stedet', icon: 'trash', destructive: true, keepOpen: true, onPress: () => bekreft({ title: `Slett ${s.navn}?`, text: 'Slett stedet', onPress: () => void prov(api.deletePlace(s.id).then(q.reload)) }) },
     ],
   });
 
@@ -92,8 +96,8 @@ export default function Steder() {
     title: 'Slett stedshistorikken?',
     subtitle: 'Avspillingene, Recap og anbefalingene beholdes. Bare stedet de ble spilt på, fjernes.',
     actions: [
-      { text: 'Slett hvor du hørte hva', icon: 'trash', destructive: true, onPress: () => void api.clearListenMap().then((r) => { toast(`Slettet sted for ${r.slettet} avspillinger`); q.reload(); }) },
-      { text: 'Slett alt, også stedene', icon: 'trash', destructive: true, onPress: () => void api.clearListenMap(true).then(() => { toast('Lyttekartet er tømt'); q.reload(); }) },
+      { text: 'Slett hvor du hørte hva', icon: 'trash', destructive: true, onPress: () => void prov(api.clearListenMap().then((r) => { toast(`Slettet sted for ${r.slettet} avspillinger`); q.reload(); })) },
+      { text: 'Slett alt, også stedene', icon: 'trash', destructive: true, onPress: () => void prov(api.clearListenMap(true).then(() => { toast('Lyttekartet er tømt'); q.reload(); })) },
     ],
   });
 
@@ -109,7 +113,7 @@ export default function Steder() {
               <T weight="extrabold" size={20} style={{ flex: 1, letterSpacing: -0.4 }}>Lyttekart</T>
               <Switch value={d.pa} onValueChange={(v) => void slaPa(v)} trackColor={{ true: colors.ok, false: colors.surface3 }} accessibilityLabel="Lagre hvor jeg hører musikk" />
             </View>
-            <T size={13} color="rgba(255,255,255,0.82)" style={{ lineHeight: 19, marginTop: 10 }}>
+            <T size={13} color={`rgba(${colors.blekk},0.82)`} style={{ lineHeight: 19, marginTop: 10 }}>
               {d.pa
                 ? 'På. Med hver sang lagres rommet den spilte i og en kode for wifi-nettverket ditt. Aldri GPS, aldri selve adressen eller wifi-navnet. Bare du ser det, og du kan slette det når du vil.'
                 : 'Av. Slår du det på, lagres rommet sangen spilte i og en kode for wifi-nettverket ditt, så du kan se hva du hører hvor. Ingen GPS. Bare du ser det, og alt kan slettes.'}
@@ -119,7 +123,7 @@ export default function Steder() {
           {navngi ? (
             <Card style={{ marginHorizontal: 16, marginTop: 12, padding: 14, gap: 10 }}>
               <T weight="bold">{navngi.tittel}</T>
-              <TextInput keyboardAppearance="dark" autoFocus value={navn} onChangeText={setNavn} onSubmitEditing={() => void fullfor()} placeholder="Hytta, Hjemme, Kontoret …" placeholderTextColor={colors.textFaint} style={s.input} accessibilityLabel="Navn på stedet" />
+              <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} autoFocus value={navn} onChangeText={setNavn} onSubmitEditing={() => void fullfor()} placeholder="Hytta, Hjemme, Kontoret …" placeholderTextColor={colors.textFaint} style={s.input} accessibilityLabel="Navn på stedet" />
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <Button title="Avbryt" variant="secondary" onPress={() => setNavngi(null)} style={{ flex: 1 }} />
                 <Button title="Lagre" onPress={() => void fullfor()} disabled={!navn.trim()} style={{ flex: 1 }} />
@@ -186,6 +190,8 @@ export default function Steder() {
 }
 
 function StedKort({ p, onMeny }: { p: PlaceSummary; onMeny?: () => void }) {
+  const s = useStil();
+  const colors = useFarger();
   // Toppsangene som spillbare sanger (id-en sier hvilken kilde de ligger i).
   const sanger: Track[] = p.toppSanger.map((x) => ({ id: x.trackId, sourceId: x.trackId.split(':')[0], title: x.title, artist: x.artist, coverId: x.coverId ?? undefined }) as Track);
   const maks = Math.max(1, ...p.toppArtister.map((a) => a.minutter));
@@ -228,6 +234,8 @@ function StedKort({ p, onMeny }: { p: PlaceSummary; onMeny?: () => void }) {
 }
 
 function UkjentRad({ u, first, onPress }: { u: UnknownPlace; first: boolean; onPress: () => void }) {
+  const s = useStil();
+  const colors = useFarger();
   const ikon = u.art === 'rom' ? 'speaker' : u.art === 'nett' ? 'globe' : 'mapPin';
   return (
     <Pressable onPress={onPress} disabled={u.art === 'posisjon'} style={[s.ukjent, !first && s.divider]} accessibilityRole="button" accessibilityLabel={`Gi ${u.etikett} et sted`}>
@@ -241,9 +249,9 @@ function UkjentRad({ u, first, onPress }: { u: UnknownPlace; first: boolean; onP
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   hero: { marginHorizontal: 16, marginTop: 8, padding: 16, borderRadius: 16 },
-  heroIcon: { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
+  heroIcon: { width: 38, height: 38, borderRadius: 19, backgroundColor: `rgba(${colors.blekk},0.14)`, alignItems: 'center', justifyContent: 'center' },
   here: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 12, padding: 14, borderRadius: 14, backgroundColor: 'rgba(61,214,198,0.10)', borderWidth: 1, borderColor: 'rgba(61,214,198,0.35)' },
   chips: { paddingHorizontal: 16, gap: 8, paddingTop: 16 },
   group: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 8, letterSpacing: 0.8 },
@@ -255,4 +263,4 @@ const s = StyleSheet.create({
   bar: { height: 6, borderRadius: 3, backgroundColor: colors.surface3, overflow: 'hidden' },
   barFill: { height: '100%', borderRadius: 3, backgroundColor: colors.teal },
   input: { height: 46, borderRadius: radius.md, backgroundColor: colors.bg, color: colors.text, paddingHorizontal: 12, fontFamily: fonts.regular, fontSize: 15, borderWidth: 1, borderColor: colors.line },
-});
+}));

@@ -1,6 +1,9 @@
 // Rene hjelpefunksjoner for oppsettet og innloggingen. Ingen nettverkskall og ingen lagring her.
 
-export type Sist = { navn: string; origin: string }
+import type { Vei } from './calendar.ts'
+
+/** `vei` og `os` sier hvordan kontoen logget inn sist. De mangler på eldre innlogginger. */
+export type Sist = { navn: string; origin: string; vei?: Vei; os?: string }
 /** Oppsettet er en liste med tre punkter. Siden sier hvilket punkt som er åpent, og hva det viser. */
 export type Side = 'domene' | 'logg' | 'kode' | 'soknad' | 'lokal' | 'tilbake'
 export type Punkt = 'ferdig' | 'na' | 'venter'
@@ -22,7 +25,8 @@ export function tolkSist(lagret: string | null): Sist | null {
     if (typeof s?.navn !== 'string' || typeof s?.origin !== 'string') return null
     const navn = s.navn.trim().slice(0, 80)
     if (!navn || !/^https:\/\/[a-z0-9.-]+(:[0-9]{1,5})?$/i.test(s.origin)) return null
-    return { navn, origin: s.origin }
+    const os = typeof s.os === 'string' && /^https:\/\/[a-z0-9.-]+(:[0-9]{1,5})?$/i.test(s.os) ? s.os : undefined
+    return { navn, origin: s.origin, ...(['os', 'cloud', 'egen'].includes(s.vei) && { vei: s.vei }), ...(os && { os }) }
   } catch {
     return null
   }

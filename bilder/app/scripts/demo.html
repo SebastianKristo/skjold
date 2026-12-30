@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="nb">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Skjold Bilder · Demo</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101012;color:#faf7f6;font:14px system-ui;display:flex;flex-direction:column;height:100dvh}
+header,nav,main{display:flex;align-items:center;justify-content:center}
+header{padding:10px 14px;gap:18px}
+nav{border-radius:30px;background:#28272a;padding:4px}
+button{border:0;color:inherit;font:inherit;font-weight:600;background:transparent;padding:8px 16px;border-radius:30px;cursor:pointer}
+button:hover{background:#403d41}
+button[aria-pressed=true]{background:#ffb4a3;color:#451f15}
+small{color:#c2bcc0}
+main{flex:1;min-height:0;gap:14px}
+iframe{border:0;width:100%;height:100%;min-width:0;background:#1d1d1e}
+#mobil{max-width:393px;max-height:852px;border-radius:30px;box-shadow:0 0 0 3px #454449}
+body[data-vis=web] main{overflow:auto;justify-content:flex-start}
+[data-vis=web] #web{min-width:860px}
+body:not([data-vis=web]) main{padding:6px 14px 16px}
+[data-vis=begge] #mobil{flex:none}
+[data-vis=begge] #web{border-radius:18px}
+[data-vis=web] #mobil,[data-vis=mobil] #web{display:none}
+@media(max-width:950px){button[value=begge],small{display:none}}
+@media(max-width:430px){body[data-vis=mobil] main{padding:0}#mobil{border-radius:0;max-width:none;max-height:none}}
+</style>
+<header><nav aria-label="Velg visning">
+<button value="mobil">Mobil</button><button value="web">Web</button><button value="begge">Begge</button>
+</nav><small>Demo · Eksempelbilder</small></header>
+<main>
+<iframe id="mobil" name="bilder-mobil" title="Mobilvisning"></iframe>
+<iframe id="web" name="bilder-web" title="Nettvisning"></iframe>
+</main>
+<script>
+const knapper = document.querySelectorAll('button');
+function vis() {
+  const valg = location.hash.slice(1);
+  const modus = ['mobil','web'].includes(valg) ? valg : innerWidth > 950 ? 'begge' : 'mobil';
+  document.body.dataset.vis = modus;
+  for (const knapp of knapper) knapp.setAttribute('aria-pressed', String(knapp.value === modus));
+  for (const ramme of document.querySelectorAll('iframe')) {
+    if (!ramme.src && ramme.offsetWidth) ramme.src = '/';
+  }
+}
+for (const knapp of knapper) knapp.onclick = () => location.hash = knapp.value;
+addEventListener('hashchange', vis);
+addEventListener('resize', vis);
+vis();
+</script>
+</html>

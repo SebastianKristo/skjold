@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../../../../src/tema';
 import { useState } from 'react';
 import { Linking, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Pressable } from '../../../../src/components/Trykk';
@@ -12,12 +13,13 @@ import { Screen } from '../../../../src/components/Screen';
 import { ErrorView, Loading, T } from '../../../../src/components/ui';
 import { useQuery } from '../../../../src/hooks';
 import { formatBytes } from '../../../../src/offline';
-import { colors } from '../../../../src/theme';
 
 const FORMAT: Record<string, string> = { epub: 'EPUB', pdf: 'PDF', cbz: 'Tegneserie (CBZ)' };
 
 /** Én e-bok: omslag, forfatter, serie, Les/Fortsett å lese og nedlasting av fila. */
 export default function EBookScreen() {
+  const s = useStil();
+  const colors = useFarger();
   const { id } = useLocalSearchParams<{ id: string }>();
   const bookId = decodeURIComponent(id);
   const q = useQuery(() => api.ebook(bookId), [bookId]);
@@ -54,8 +56,8 @@ export default function EBookScreen() {
             <View style={{ gap: 4 }}>
               {b.series ? <T size={12} weight="semibold" color={colors.gold} style={{ letterSpacing: 0.5 }}>{b.series.toUpperCase()}{b.seriesIndex ? ` · BOK ${b.seriesIndex}` : ''}</T> : null}
               <T weight="extrabold" size={28} style={{ letterSpacing: -0.6 }}>{b.title}</T>
-              {b.author ? <T weight="semibold" color="rgba(255,255,255,0.8)">{b.author}</T> : null}
-              <T size={12} color="rgba(255,255,255,0.55)">
+              {b.author ? <T weight="semibold" color={`rgba(${colors.blekk},0.8)`}>{b.author}</T> : null}
+              <T size={12} color={`rgba(${colors.blekk},0.55)`}>
                 {[FORMAT[b.format], b.pageCount ? `${b.pageCount} sider` : null, b.language?.toUpperCase(), b.sizeBytes ? formatBytes(b.sizeBytes) : null, b.source === 'audiobookshelf' ? 'Audiobookshelf' : null].filter(Boolean).join(' · ')}
               </T>
             </View>
@@ -94,9 +96,9 @@ export default function EBookScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   primary: { flex: 1, height: 50, borderRadius: 25, backgroundColor: colors.accent, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  round: { width: 50, height: 50, borderRadius: 25, borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)', alignItems: 'center', justifyContent: 'center' },
-  track: { height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.18)', overflow: 'hidden' },
+  round: { width: 50, height: 50, borderRadius: 25, borderWidth: 1, borderColor: `rgba(${colors.blekk},0.3)`, alignItems: 'center', justifyContent: 'center' },
+  track: { height: 4, borderRadius: 2, backgroundColor: `rgba(${colors.blekk},0.18)`, overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: colors.accent },
-});
+}));

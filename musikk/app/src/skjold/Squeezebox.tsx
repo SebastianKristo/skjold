@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../tema';
 import { TaOver } from './TaOver';
 import { isLan } from '../cast/lanLogikk';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -10,7 +11,7 @@ import { Icon } from '../components/Icon';
 import { Pressable } from '../components/Trykk';
 import { Button, Cover, Toppknapp, IconButton, T } from '../components/ui';
 import { player, usePlayerValue } from '../player';
-import { colors, fonts } from '../theme';
+import { fonts } from '../theme';
 import type { Output, OutputStatus } from '../types';
 import { Avspilling, type Transport } from './Avspilling';
 import { direkteVolum } from './direkteVolum';
@@ -23,6 +24,8 @@ const navn = { sbRadio: 'Squeezebox Radio', sbTouch: 'Squeezebox Touch', sbBoom:
 export function Squeezebox({ o, aktiv, synlig, sperret, beskjed, velg, tilkoblingsfeil }: {
   o: Output; aktiv: boolean; synlig: boolean; sperret: boolean; beskjed: string; velg: () => void; tilkoblingsfeil?: string | null;
 }) {
+  const s = useStil();
+  const colors = useFarger();
   const [aapen, vis] = useState(false);
   const [status, settStatus] = useState<OutputStatus>();
   const [feil, settFeil] = useState('');
@@ -160,7 +163,7 @@ export function Squeezebox({ o, aktiv, synlig, sperret, beskjed, velg, tilkoblin
   </View>;
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   kort: { padding: 12, gap: 8 },
   rad: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   spill: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.text },
@@ -169,4 +172,4 @@ const s = StyleSheet.create({
   musikk: { borderRadius: 23, padding: 16, gap: 6 },
   kobling: { padding: 16, borderRadius: 20, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface2 },
   velg: { alignItems: 'center', justifyContent: 'center', minHeight: 48, borderRadius: 24, backgroundColor: colors.surface },
-});
+}));

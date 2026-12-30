@@ -1,11 +1,13 @@
+import { useFarger } from '../src/tema';
 import * as SplashScreen from 'expo-splash-screen';
 import { MusicLaunch } from '../src/components/MusicLaunch';
 import { Innloggingsvarsel } from '../src/components/Innloggingsvarsel';
+import { OsGodkjenning } from '../src/components/OsGodkjenning';
 import { Enhetskobling } from '../src/components/Enhetskobling';
 import { useEffect, useState } from 'react';
 import { syncWatch } from '../src/watch';
 import { Platform, View, Button } from 'react-native';
-import { DarkTheme, Stack, ThemeProvider, router, useSegments } from 'expo-router';
+import { DefaultTheme, DarkTheme, Stack, ThemeProvider, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts, Sora_400Regular, Sora_500Medium, Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold } from '@expo-google-fonts/sora';
@@ -25,13 +27,17 @@ import { useAuth } from '../src/hooks';
 import { MenuHost, noteTouch } from '../src/components/Menu';
 import { ToastHost } from '../src/components/ToastHost';
 import { MusicSetup } from '../src/components/MusicSetup';
+import { OktUte } from '../src/components/OktUte';
+import { bakSkjoldOs, nyBruker, startSkjoldOs } from '../src/skjoldOs';
 import { NyheterHost, startNyheter } from '../src/components/Nyheter';
 import { ErrorView, Loading } from '../src/components/ui';
-import { colors } from '../src/theme';
+import { colors, lyseFarger } from '../src/theme';
+import { Systemtema } from '../src/tema';
 import { NATIVE_TABS } from '../src/nav';
 // Hopp over reklame i podkaster: følger spilleren hele tiden (også med spilleren lukket).
 import '../src/adskip';
-import { startFeilsok } from '../src/feilsok';
+import { logg, startFeilsok } from '../src/feilsok';
+import { oppstart, siderSomMelder } from '../src/oppstart';
 
 startFeilsok();
 
@@ -53,13 +59,34 @@ if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getEle
 if (Platform.OS !== 'web') {
   SplashScreen.preventAutoHideAsync().catch(() => undefined);
   SplashScreen.setOptions({ fade: false, duration: 0 });
-  SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
+
 }
 const initialLogin = api.load().then(() => true, () => false);
 // «Hva er nytt»: les hva som er sett før innloggingen kan lagres (ny installasjon = alt er sett).
 startNyheter();
+// Må kjøre før spilleren og sidene leser det som er lagret i nettleseren.
+if (Platform.OS === 'web') api.subscribe(() => {
+  if (!api.ready || api.demo || !api.user || !bakSkjoldOs(api.token)) return;
+  startSkjoldOs();
+  nyBruker(api.user.id);
+});
+
+const LYST_TEMA = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: lyseFarger.bg, card: lyseFarger.bg, primary: lyseFarger.accent } };
 
 export default function RootLayout() {
+  return <Systemtema><Rot /></Systemtema>;
+}
+
+function Rot() {
+  const colors = useFarger();
+  useEffect(() => {
+    if (Platform.OS !== 'web') {
+      void SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
+    } else if (typeof document !== 'undefined') {
+      document.documentElement.style.colorScheme = colors.lys ? 'light' : 'dark';
+      document.body.style.backgroundColor = colors.bg;
+    }
+  }, [colors]);
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <AppContent />
@@ -69,6 +96,7 @@ export default function RootLayout() {
 }
 
 function AppContent() {
+  const colors = useFarger();
   const [fontsLoaded, fontError] = useFonts({ Sora_400Regular, Sora_500Medium, Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold, IBMPlexMono_400Regular });
   useAuth();
   const [loginFailed, setLoginFailed] = useState(false);
@@ -81,7 +109,11 @@ function AppContent() {
   const segments = useSegments();
   const lokal = lokalEnhetsside(segments, LAN_SOK);
   useEffect(() => {
-    if (!api.demo && api.ready && api.loggedIn) return startSmartSync();
+    if (api.demo || !api.ready || !api.loggedIn) return;
+    // Nedlastingene kan vente til startbildet er borte, så de ikke bremser første side.
+    let stopp: (() => void) | undefined;
+    const avbestill = oppstart.etter(() => { stopp = startSmartSync(); });
+    return () => { avbestill(); stopp?.(); };
   }, [api.ready, api.loggedIn, api.user?.id]);
   useEffect(() => {
     if (api.ready && !api.demo) return planleggBakgrunn();
@@ -106,14 +138,20 @@ function AppContent() {
     if (api.loggedIn && onLogin) router.replace('/');
   }, [api.ready, api.loggedIn, lokal, onLogin, segments[0]]);
 
-  if (loginFailed && !api.ready) {
+  const lastet = (fontsLoaded || !!fontError) && api.ready;
+  const visFeil = loginFailed && !api.ready;
+  const selvmeldt = siderSomMelder(segments);
+  useEffect(() => { if (visFeil || (lastet && !selvmeldt)) oppstart.meldKlar(); }, [visFeil, lastet, selvmeldt]);
+  useEffect(() => { oppstart.etter(() => logg('oppstart', `framme etter ${oppstart.brukt()} ms`)); }, []);
+
+  if (visFeil) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center' }}>
         <ErrorView message="Kunne ikke lese den lagrede innloggingen." onRetry={retryLogin} />
       </View>
     );
   }
-  if ((!fontsLoaded && !fontError) || !api.ready) {
+  if (!lastet) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         <Loading />
@@ -123,9 +161,8 @@ function AppContent() {
 
   return (
     <SafeAreaProvider>
-      {/* Mørkt navigasjonstema: ellers er sidebakgrunnen lys (synlig som en hvit bue i hjørnene på web). */}
-      <ThemeProvider value={NAV_THEME}>
-      <StatusBar style="light" />
+      <ThemeProvider value={colors.lys ? LYST_TEMA : NAV_THEME}>
+      <StatusBar style={colors.lys ? 'dark' : 'light'} />
       {/* Hvor du sist trykket: menyene (•••, hold inne) åpnes der i stedet for midt på skjermen. */}
       <View style={{ flex: 1 }} onTouchStart={(e) => noteTouch(e.nativeEvent.pageX, e.nativeEvent.pageY)}>
       {api.demo && <View style={{paddingTop:46}}><Button title="Avslutt demo" onPress={()=>void innlogging.loggUt()} /></View>}
@@ -150,11 +187,13 @@ function AppContent() {
       {Platform.OS === 'web' && <Enhetskobling innlogget={api.loggedIn} />}
       <MenuHost />
       <ToastHost />
+      {Platform.OS === 'web' && <OktUte />}
       {/* «Nytt i Skjold Musikk» etter en oppdatering. Aldri under innlogging eller oppsett. */}
       {api.ready && api.loggedIn && !api.demo && api.user?.skjold_session && segments[0] === '(main)' &&
-        <MusicSetup key={api.serverUrl + api.user.id} onActive={setSetupActive} />}
+        <MusicSetup key={api.user.id} onActive={setSetupActive} />}
       <NyheterHost av={setupActive || !!api.demo || !api.loggedIn || onLogin || ['skjold-login', 'finn', 'qr-login'].includes(segments[0] ?? '')} />
       {Platform.OS !== 'web' && api.kanGodkjenne && <Innloggingsvarsel key={api.godkjennOkt} />}
+      {Platform.OS !== 'web' && api.loggedIn && !api.demo && <OsGodkjenning key={`${api.user?.id}-${api.serverUrl}`} />}
       </ThemeProvider>
     </SafeAreaProvider>
   );

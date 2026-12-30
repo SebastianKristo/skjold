@@ -26,7 +26,10 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         Torden.init(applicationContext)
-        if (Torden.tilstand == Tilstand.STARTER) Torden.start()
+        if (Torden.tilstand == Tilstand.STARTER) {
+            Torden.start()
+            no.kristo.skjold.torden.data.Innloggingslag.oppdaterDomeneIBakgrunnen(applicationContext)
+        }
         aapneLenke(intent)
         val cold = !started
         started = true

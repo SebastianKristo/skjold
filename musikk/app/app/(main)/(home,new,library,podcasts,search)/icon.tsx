@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../../../src/tema';
 import { DEFAULT_LOGO } from '../../../src/logos';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -8,10 +9,11 @@ import { LOGOS } from '../../../src/logos';
 import { Screen } from '../../../src/components/Screen';
 import { Icon } from '../../../src/components/Icon';
 import { Logo, T } from '../../../src/components/ui';
-import { colors } from '../../../src/theme';
 import { BRAND_WORD } from '../../../src/brand';
 
 export default function IconPicker() {
+  const s = useStil();
+  const colors = useFarger();
   const [cur, setCur] = useState(DEFAULT_LOGO);
   const [err, setErr] = useState('');
   useEffect(() => {
@@ -36,12 +38,12 @@ export default function IconPicker() {
           <View style={s.previewIcon}>
             <Logo id={cur} size={52} />
           </View>
-          <T size={12}>{BRAND_WORD}</T>
+          <T size={12} color="#FAFAFA">{BRAND_WORD}</T>
         </View>
         <View style={{ flex: 1 }}>
-          <T size={12} color={colors.textDim}>Slik ser det ut på hjemskjermen</T>
-          <T weight="bold" size={19}>{def?.name}</T>
-          <T size={13} color={colors.textDim}>{def?.group}</T>
+          <T size={12} color="#BDBDBD">Slik ser det ut på hjemskjermen</T>
+          <T weight="bold" size={19} color="#FAFAFA">{def?.name}</T>
+          <T size={13} color="#BDBDBD">{def?.group}</T>
         </View>
       </LinearGradient>
       {!canChangeIcon ? <T size={13} color={colors.textDim} style={{ paddingHorizontal: 16, paddingTop: 12 }}>Ikonet byttes i iPhone-, iPad- og Android-appen. Her i nettleseren lagres bare valget.</T> : null}
@@ -68,11 +70,11 @@ export default function IconPicker() {
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   preview: { marginHorizontal: 16, borderRadius: 20, height: 132, flexDirection: 'row', alignItems: 'center', gap: 18, paddingHorizontal: 20 },
-  previewIcon: { width: 72, height: 72, borderRadius: 17, backgroundColor: '#0E0C13', borderWidth: 1, borderColor: 'rgba(255,255,255,.14)', alignItems: 'center', justifyContent: 'center' },
+  previewIcon: { width: 72, height: 72, borderRadius: 17, backgroundColor: '#0E0C13', borderWidth: 1, borderColor: `rgba(${colors.blekk},.14)`, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 10, paddingTop: 20, rowGap: 16 },
   cell: { width: 112, alignItems: 'center', gap: 6 },
   tile: { width: 76, height: 76, borderRadius: 19, backgroundColor: '#0E0C13', borderWidth: 1, borderColor: '#221E2B', alignItems: 'center', justifyContent: 'center' },
   check: { position: 'absolute', right: -6, bottom: -6, width: 24, height: 24, borderRadius: 12, backgroundColor: colors.accent, borderWidth: 3, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
-});
+}));

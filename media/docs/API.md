@@ -1750,3 +1750,10 @@ Jellyfin 10.10 og 10.11 gjelder elementets metadata, ikke brukerdataene), `POST 
 (svaret lest tilbake før tilstanden lagres), og for «Sammenlign med Plex» `GET /UserItems/Resume` og `GET /Shows/NextUp`.
 
 Tabeller (`server/src/plex/store.ts`): `plex_users`, `plex_links`, `plex_state`, `plex_log`.
+
+## Førstegangsoppsett på web
+
+Begge kall krever administrator. Fremdriften er felles for serveren.
+
+- `GET /api/admin/setup` gir `{ studio: boolean, step: string }`. Nye frittstående servere starter på `server`. Eldre frittstående servere med brukere og uten lagret steg gir `fullfort`. Med `STUDIO_PRIVATE=1` og uten lagret steg gir serveren `sjekk`. Klienten går da til Samlingen bare ved en vellykket, tom liste fra `GET /api/libraries` i aktiv motor.
+- `PUT /api/admin/setup` tar `{ step }` og gir `{ ok: true }`. Gyldige verdier er `server`, `biblioteker`, `avspilling`, `metadata`, `funksjoner`, `tilgang`, `ferdig` (gjennomgang) og `fullfort`. Ugyldig steg gir 400. Etter `fullfort` ignoreres senere steg. Kallet endrer bare `settings.mediaSetupStep`, ikke innlogging, bibliotek eller avspillingsvalg.

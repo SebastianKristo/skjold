@@ -1,3 +1,4 @@
+import { useFarger } from '../tema';
 import { useState } from 'react';
 import { Alert, View } from 'react-native';
 import { useAudioPlayer } from 'expo-audio';
@@ -8,9 +9,9 @@ import { Produktbilde } from '../skjold/Produktbilde';
 import { eqProfil, type EqProfil } from '../skjold/logikk';
 import { skjermvalg } from '../skjold/skjerm';
 import { Seksjon, VolumLinje } from '../skjold/ui';
-import { colors } from '../theme';
 
 export function Rom({ justerer }: { justerer: (aktiv: boolean) => void }) {
+  const colors = useFarger();
   const test = useAudioPlayer(require('../../assets/demo/3.m4a'));
   const [volum, settVolum] = useState(55);
   const [pa, settPa] = useState(true);

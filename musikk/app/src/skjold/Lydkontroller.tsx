@@ -1,22 +1,26 @@
+import { lagStil, useFarger } from '../tema';
 import { StyleSheet, Switch, View } from 'react-native';
 import { Icon, type IconName } from '../components/Icon';
 import { Pressable } from '../components/Trykk';
 import { Button, ErrorView, Loading, T } from '../components/ui';
 import { select } from '../haptics';
-import { colors, radius } from '../theme';
+import { radius } from '../theme';
 import { EqBand } from './EqBand';
 import { Lydvalg, kildeIkon } from './Lydvalg';
 import { EQ_BAND, EQ_FORVALG, EQ_KILDER, kildeNavn, settBand, velgForvalg, type EqProfil } from './logikk';
-import { Linje, Seksjon, skjoldStil } from './ui';
+import { Linje, Seksjon, useSkjoldStil } from './ui';
 
 export function Innganger({ kilder, kilde, velg }: { kilder: string[]; kilde: string; velg: (id: string) => void }) {
+  const skjoldStil = useSkjoldStil();
+  const s = useStil();
+  const colors = useFarger();
   if (!kilder.length) return null;
   return (
     <Seksjon tittel="Kilde">
       <View style={skjoldStil.rad}>
         {kilder.map(k => {
           const valgt = kilde === k;
-          const farge = valgt ? colors.bgDeep : colors.text;
+          const farge = valgt ? '#0B0B0C' : colors.text;
           return <Pressable key={k} accessibilityRole="button" accessibilityState={{ selected: valgt }}
             style={[s.inngang, valgt && s.valgtInngang]}
             onPress={() => { select(); velg(k); }}>
@@ -33,6 +37,8 @@ export function Innganger({ kilder, kilde, velg }: { kilder: string[]; kilde: st
 export function Bryter({ ikon, tittel, under, verdi, sett, skille }: {
   ikon: IconName; tittel: string; under?: string; verdi: boolean; sett: (on: boolean) => void; skille?: boolean;
 }) {
+  const s = useStil();
+  const colors = useFarger();
   return <View style={s.bryter}>
     <View style={[s.symbol, verdi && { backgroundColor: colors.gold + '1C' }]}>
       <Icon name={ikon} size={18} color={verdi ? colors.gold : colors.textDim} />
@@ -49,6 +55,9 @@ export function Equalizer({ test, lyd, justerer }: {
   test: () => void; justerer: (aktiv: boolean) => void;
   lyd: { profil: EqProfil | null; kilde: string; setKilde: (k: string) => void; endre: (p: EqProfil) => void; feil?: string; proev?: () => void };
 }) {
+  const skjoldStil = useSkjoldStil();
+  const s = useStil();
+  const colors = useFarger();
   const { profil, kilde, setKilde, endre } = lyd;
   return (
     <Seksjon tittel="Equalizer" hoyre={<T size={12} weight="medium" color={colors.gold} style={s.omrade}>±12 dB</T>}>
@@ -75,7 +84,7 @@ export function Equalizer({ test, lyd, justerer }: {
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   inngang: { flexGrow: 1, flexBasis: '46%', minWidth: 118, minHeight: 48, paddingHorizontal: 12, paddingVertical: 8,
     flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface2, borderRadius: radius.lg },
   valgtInngang: { backgroundColor: '#FFF0CC' },
@@ -84,4 +93,4 @@ const s = StyleSheet.create({
   symbol: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.surface2 },
   strek: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
   omrade: { paddingHorizontal: 10, paddingVertical: 4, backgroundColor: colors.gold + '14', borderRadius: radius.pill, overflow: 'hidden' },
-});
+}));

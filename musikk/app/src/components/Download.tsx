@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../tema';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
 import { useState } from 'react';
@@ -5,16 +6,17 @@ import { api } from '../api';
 import { Dismissable } from './Dismissable';
 import { Image } from 'expo-image';
 import { download, tappedNow, playFromYouTube, useDownloads } from '../downloads';
+import { ytDirekte } from '../ytDirekteValg';
 import { formatDuration } from '../hooks';
 import { go } from '../nav';
 import { player, usePlayer, useCurrentId } from '../player';
-import { colors } from '../theme';
 import type { DiscItem, RemoteItem } from '../types';
 import { Icon } from './Icon';
 import { Cover, T, TapPressable } from './ui';
 
 /** Nedlastingsknappen: pil ned → snurrer → hake («i kø hos Yubal»). */
 export function DownloadButton({ item, size = 36 }: { item: RemoteItem; size?: number }) {
+  const colors = useFarger();
   const { stateOf } = useDownloads();
   const st = stateOf(item);
   // Allerede bestilt/lastet ned fra før: vis ingenting, raden ser ut som en vanlig sang.
@@ -23,7 +25,7 @@ export function DownloadButton({ item, size = 36 }: { item: RemoteItem; size?: n
   return (
     <Pressable onPress={() => download(item)} disabled={st === 'busy' || st === 'queued'} hitSlop={8} accessibilityRole="button" accessibilityLabel={label}>
       {/* Vanlig sirkel (ikke Liquid Glass): mange glassknapper i en lang liste gjør rullingen hakkete på iOS. */}
-      <View style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: st === 'idle' || st === 'error' ? 'rgba(255,107,90,0.32)' : 'rgba(255,255,255,0.1)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.18)' }}>
+      <View style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: st === 'idle' || st === 'error' ? 'rgba(255,107,90,0.32)' : `rgba(${colors.blekk},0.1)`, borderWidth: StyleSheet.hairlineWidth, borderColor: `rgba(${colors.blekk},0.18)` }}>
         <View>
           {st === 'busy' ? (
             <ActivityIndicator size="small" color={colors.text} />
@@ -37,6 +39,7 @@ export function DownloadButton({ item, size = 36 }: { item: RemoteItem; size?: n
 }
 
 function Thumb({ item, size, round = 6 }: { item: RemoteItem | DiscItem; size: number; round?: number }) {
+  const colors = useFarger();
   if ('track' in item && item.track) return <Cover coverId={item.track.coverId} seed={item.track.albumId ?? item.track.id} size={size} rounded={round} />;
   if (item.thumbnail) return <RemoteThumb url={item.thumbnail} size={size} round={round} />;
   return <View style={{ width: size, height: size, borderRadius: round, backgroundColor: colors.surface3 }} />;
@@ -58,6 +61,8 @@ export function DiscSongRow(p: DiscSongRowProps) {
 }
 
 function DiscSongRowInner({ item, onPlay, onPlayAny, subtitle, onLongPress, picked, onPick }: DiscSongRowProps) {
+  const s = useStil();
+  const colors = useFarger();
   const have = 'have' in item && item.have && item.track;
   const currentId = useCurrentId();
   const ytId = item.url.match(/[?&]v=([\w-]{11})/)?.[1];
@@ -66,10 +71,10 @@ function DiscSongRowInner({ item, onPlay, onPlayAny, subtitle, onLongPress, pick
     <TapPressable
       onPress={onPick ?? onPlayAny ?? (have ? (onPlay ?? (() => player.playList([(item as DiscItem).track!]))) : () => playFromYouTube(item))}
       // Fingeren på en YouTube-sang: begynn å slå opp lyden med en gang, så den starter idet du slipper.
-      onPressIn={!have && ytId && !onPick ? () => api.ytWarm([ytId]) : undefined}
+      onPressIn={!have && ytId && !onPick ? () => { api.ytWarm([ytId]); void ytDirekte.finn(`youtube:${ytId}`); } : undefined}
       onLongPress={onLongPress}
       delayLongPress={350}
-      style={({ pressed }) => [s.row, pressed && { backgroundColor: 'rgba(255,255,255,0.05)' }]}
+      style={({ pressed }) => [s.row, pressed && { backgroundColor: `rgba(${colors.blekk},0.05)` }]}
       accessibilityRole="button"
       accessibilityLabel={have ? `Spill ${item.title}` : `Spill ${item.title} fra YouTube Music`}
     >
@@ -96,6 +101,8 @@ function DiscSongRowInner({ item, onPlay, onPlayAny, subtitle, onLongPress, pick
 
 /** Et album fra katalogen: ditt album åpnes, et du mangler får nedlastingsknapp oppå omslaget. */
 export function DiscAlbumCard({ item, size = 140 }: { item: DiscItem | RemoteItem; size?: number }) {
+  const s = useStil();
+  const colors = useFarger();
   const have = 'have' in item && item.have;
   const localId = have ? (item as DiscItem).localId : undefined;
   const track = have ? (item as DiscItem).track : undefined;
@@ -123,16 +130,17 @@ export function DiscAlbumCard({ item, size = 140 }: { item: DiscItem | RemoteIte
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 64 },
-  check: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: 'rgba(255,255,255,0.55)', alignItems: 'center', justifyContent: 'center' },
+  check: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: `rgba(${colors.blekk},0.55)`, alignItems: 'center', justifyContent: 'center' },
   checkOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   badge: { position: 'absolute', right: 6, bottom: 6 },
   have: { width: 26, height: 26, borderRadius: 13, backgroundColor: colors.ok, alignItems: 'center', justifyContent: 'center' },
-});
+}));
 
 /** Bilde fra YouTube Music: via serveren (riktig størrelse, husket), og direkte hvis det feiler. */
 function RemoteThumb({ url, size, round }: { url: string; size: number; round: number }) {
+  const colors = useFarger();
   const [direct, setDirect] = useState(false);
   return (
     <Image

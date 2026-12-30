@@ -1,9 +1,9 @@
+import { useFarger } from '../src/tema';
 import { useEffect } from 'react';
 import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SKJOLD_APP_RETURN, api } from '../src/api';
 import { Loading } from '../src/components/ui';
-import { colors } from '../src/theme';
 import { toast } from '../src/toast';
 
 // Den dype lenken skjoldklang://skjold-login?skjold=<engangskode> etter «Logg inn med Skjold», eller
@@ -12,6 +12,7 @@ import { toast } from '../src/toast';
 const KEYS = ['skjold', 'skjold_error', 'code', 'state', 'error', 'error_description'] as const;
 
 export default function SkjoldLoginScreen() {
+  const colors = useFarger();
   const q = useLocalSearchParams<Record<(typeof KEYS)[number], string | undefined>>();
   useEffect(() => {
     const params = new URLSearchParams();

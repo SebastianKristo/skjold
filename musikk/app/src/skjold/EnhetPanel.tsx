@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../tema';
 import { TaOverRom } from './TaOver';
 import { direkteVolum } from './direkteVolum';
 import { Lydvalg, kildeIkon } from './Lydvalg';
@@ -21,13 +22,13 @@ import { Button, Chip, ErrorView, IconButton, Toppknapp, Loading, T } from '../c
 import { toast } from '../toast';
 import { success, tap, warn } from '../haptics';
 import { produktNavn } from '../cast/lanLogikk';
-import { colors, fonts, radius } from '../theme';
+import { fonts, radius } from '../theme';
 import { KontaktFeil, enhet, glemEnhet, huskEnhet, huskede } from './enheter';
 import {
   EQ_FORVALG, ROM_FORSLAG, eqKropp, eqProfil, kildeNavn, rensNavn,
   velgForvalg, type EqProfil, type Husket,
 } from './logikk';
-import { Linje, Seksjon, StatusPrikk, VolumLinje, produktIkon, skjoldStil } from './ui';
+import { Linje, Seksjon, StatusPrikk, VolumLinje, produktIkon, useSkjoldStil } from './ui';
 import { WifiValg } from './WifiValg';
 import { TouchLys, Radiofavoritter } from './Enhetsvalg';
 import { Programvare } from './Programvare';
@@ -39,6 +40,9 @@ import { Programvare } from './Programvare';
 const EQ_FOR_KILDE: Record<string, string> = { airplay: 'air', bt: 'bt', radio: 'radio', aux: 'aux', aux2: 'aux', usb: 'usb' };
 
 export function EnhetPanel({ vert, panel = false }: { vert: string; panel?: boolean }) {
+  const skjoldStil = useSkjoldStil();
+  const s = useStil();
+  const colors = useFarger();
   const [st, setSt] = useState<Awaited<ReturnType<typeof enhet.detaljer>> | null>(null);
   const [feil, setFeil] = useState<Error | null>(null);
   const [sjekker, settSjekker] = useState(false);
@@ -173,7 +177,7 @@ export function EnhetPanel({ vert, panel = false }: { vert: string; panel?: bool
   }
 
   const lyst = !panel && st.pa && !!(st.spiller || st.tittel);
-  const blekk = lyst ? colors.bgDeep : colors.text;
+  const blekk = lyst ? '#0B0B0C' : colors.text;
   const sekundar = lyst ? '#42372C' : colors.textDim;
   const settVolum = (v: number) => {
     volumVenter.current = true;
@@ -203,7 +207,7 @@ export function EnhetPanel({ vert, panel = false }: { vert: string; panel?: bool
             return <Pressable key={navn} accessibilityRole="button" accessibilityState={{ selected: valgt }}
               style={[s.profil, valgt && { backgroundColor: '#FFF4D8', borderColor: '#FFF4D8' }]}
               onPress={() => lyd.aktivProfil && lyd.endre(velgForvalg(lyd.aktivProfil, i), EQ_FOR_KILDE[st.kilde])}>
-              <T weight="semibold" size={13} color={valgt ? colors.bg : colors.text}>{navn}</T>
+              <T weight="semibold" size={13} color={valgt ? '#111111' : colors.text}>{navn}</T>
             </Pressable>;
           })}
         </ScrollView>}
@@ -241,7 +245,7 @@ export function EnhetPanel({ vert, panel = false }: { vert: string; panel?: bool
               </View>
             </View>
           </View>
-          <View style={[s.spiller, panel && { backgroundColor: '#283348' }, lyst && { backgroundColor: '#F6D590' }]}>
+          <View style={[s.spiller, panel && { backgroundColor: colors.lys ? colors.surface2 : '#283348' }, lyst && { backgroundColor: '#F6D590' }]}>
             {lyst && !!st.omslag && <Image accessible={false} pointerEvents="none" source={{ uri: st.omslag }}
               blurRadius={40} style={[StyleSheet.absoluteFill, { opacity: 0.26 }]} />}
             <View style={s.topp}>
@@ -406,6 +410,7 @@ type Plugin = { id: string; enabled?: boolean; cfg?: { filters?: unknown[] } };
 
 /** Romkorreksjon (pluginen «roomeq»): vis og slå av/på. */
 function Romkorreksjon({ vert }: { vert: string }) {
+  const colors = useFarger();
   const [rq, setRq] = useState<Plugin | null | undefined>(undefined);
   const last = () => void enhet.hent(vert, '/api/plugins')
     .then((j) => setRq(((j as { plugins?: Plugin[] })?.plugins ?? []).find((p) => p.id === 'roomeq') ?? null))
@@ -432,6 +437,8 @@ type Treff = { id: string; merke?: string; modell?: string; antall?: number; ser
 
 /** Høyttalerprofil: delte profiler fra Skjold Cloud (søk og ta i bruk), og av/på. */
 function Hoyttalerprofil({ vert }: { vert: string }) {
+  const skjoldStil = useSkjoldStil();
+  const colors = useFarger();
   const [h, setH] = useState<Hoyttalere | null | undefined>(undefined);
   const [sok, setSok] = useState('');
   const [treff, setTreff] = useState<Treff[] | null>(null);
@@ -472,7 +479,7 @@ function Hoyttalerprofil({ vert }: { vert: string }) {
         </Linje>
       ) : <T size={14}>Ingen profil valgt.</T>}
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <TextInput value={sok} onChangeText={setSok} onSubmitEditing={() => void finn()} placeholder="Merke eller modell" placeholderTextColor={colors.textFaint} keyboardAppearance="dark" returnKeyType="search" style={[skjoldStil.input, { flex: 1 }]} accessibilityLabel="Søk etter høyttaler" />
+        <TextInput value={sok} onChangeText={setSok} onSubmitEditing={() => void finn()} placeholder="Merke eller modell" placeholderTextColor={colors.textFaint} keyboardAppearance={colors.lys ? 'light' : 'dark'} returnKeyType="search" style={[skjoldStil.input, { flex: 1 }]} accessibilityLabel="Søk etter høyttaler" />
         <Button title="Søk" variant="secondary" onPress={() => void finn()} />
       </View>
       {treff?.map((t) => (
@@ -487,6 +494,8 @@ function Hoyttalerprofil({ vert }: { vert: string }) {
 
 /** Navnet enheten har i appene, i AirPlay og på skjermen (nameCustom i /api/settings). */
 function Navn({ vert, navn, onLagret }: { vert: string; navn: string; onLagret: (n: string) => void }) {
+  const skjoldStil = useSkjoldStil();
+  const colors = useFarger();
   const [ny, setNy] = useState(navn);
   const [lagrer, setLagrer] = useState(false);
   useEffect(() => setNy(navn), [navn]);
@@ -511,7 +520,7 @@ function Navn({ vert, navn, onLagret }: { vert: string; navn: string; onLagret: 
         {ROM_FORSLAG.map((r) => <Chip key={r} label={r} active={navn === r} onPress={() => { setNy(r); void lagre(r); }} />)}
       </View>
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <TextInput value={ny} onChangeText={setNy} maxLength={32} placeholder="For eksempel Hytta" placeholderTextColor={colors.textFaint} keyboardAppearance="dark" style={[skjoldStil.input, { flex: 1 }]} accessibilityLabel="Navnet på enheten" />
+        <TextInput value={ny} onChangeText={setNy} maxLength={32} placeholder="For eksempel Hytta" placeholderTextColor={colors.textFaint} keyboardAppearance={colors.lys ? 'light' : 'dark'} style={[skjoldStil.input, { flex: 1 }]} accessibilityLabel="Navnet på enheten" />
         <Button title="Lagre" onPress={() => void lagre(ny)} loading={lagrer} disabled={!rensNavn(ny) || rensNavn(ny) === navn} />
       </View>
     </Seksjon>
@@ -535,7 +544,7 @@ function WifiSeksjon({ vert }: { vert: string }) {
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   avKnapp: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   proev: { minHeight: 48, borderRadius: 24, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, backgroundColor: colors.gold },
   innhold: { width: '100%', maxWidth: 680, alignSelf: 'center' },
@@ -550,4 +559,4 @@ const s = StyleSheet.create({
   utvid: { minHeight: 44, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 },
   topp: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   bilde: { width: 48, height: 48, borderRadius: radius.lg, backgroundColor: colors.surface3, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-});
+}));

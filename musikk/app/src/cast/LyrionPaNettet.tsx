@@ -1,10 +1,10 @@
+import { useFarger } from '../tema';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Keyboard, TextInput, View } from 'react-native';
 import { lanFetch } from '../../modules/klang-lan';
 import { Button, T } from '../components/ui';
 import { useQuery } from '../hooks';
 import { getItem, setItem } from '../storage';
-import { colors } from '../theme';
 import { lyrionAdresse } from './lyrionAdresse';
 import { delOpp, utgangerPaNettet } from './lanLogikk';
 import type { Output } from '../types';
@@ -46,6 +46,7 @@ export function useLyrionPaNettet(aktiv: boolean, funnet?: Output[]) {
 }
 
 export function LyrionPaNettet({ sok }: { sok: ReturnType<typeof useLyrionPaNettet> }) {
+  const colors = useFarger();
   const [visValg, settVisValg] = useState(false);
   const [apen, vis] = useState(false);
   const [tekst, skriv] = useState('');

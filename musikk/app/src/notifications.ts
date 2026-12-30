@@ -9,6 +9,9 @@ import type { YubalJob } from './types';
 const KEY = 'klang.seenJobs';
 let seen = new Set<string>();
 let jobs: YubalJob[] = [];
+/** Første svar etter oppstart er utgangspunktet. Det som var ferdig fra før, er ikke nytt, og sidene er nettopp hentet. */
+let kjent = false;
+let bruker: unknown;
 const listeners = new Set<() => void>();
 let version = 0;
 const emit = () => {
@@ -26,13 +29,25 @@ getItem(KEY).then((v) => {
 
 export async function refreshNotifications() {
   if (!YUBAL_ENABLED || !api.loggedIn) return;
+  // Ny konto på enheten: tallene til den forrige gjelder ikke.
+  if (bruker !== api.user?.id) {
+    bruker = api.user?.id;
+    jobs = [];
+    kjent = false;
+    emit();
+  }
+  const denne = bruker;
   try {
     const before = new Set(jobs.filter((j) => j.status === 'completed').map((j) => j.id));
     const klare = new Set(jobs.filter(j => j.library?.state === 'ready').map(j => j.id));
-    jobs = (await api.yubal()).jobs ?? [];
+    const nye = (await api.yubal()).jobs ?? [];
+    if (denne !== api.user?.id) return;
+    const forste = !kjent;
+    kjent = true;
+    jobs = nye;
     // Noe ble ferdig nå: biblioteket får det straks (serveren ber Navidrome skanne).
-    if (jobs.some((j) => j.status === 'completed' && !before.has(j.id))) libraryChangedSoon();
-    if (jobs.some(j => j.library?.state === 'ready' && j.library.kind === 'playlist' && !klare.has(j.id))) bumpLibrary();
+    if (!forste && jobs.some((j) => j.status === 'completed' && !before.has(j.id))) libraryChangedSoon();
+    if (!forste && jobs.some(j => j.library?.state === 'ready' && j.library.kind === 'playlist' && !klare.has(j.id))) bumpLibrary();
     emit();
   } catch {
     // Yubal er kanskje ikke satt opp; da er det ingen varsler.

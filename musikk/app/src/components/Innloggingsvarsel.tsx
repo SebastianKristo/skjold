@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../tema';
 import { pushStatus } from '../pushStatus';
 import Constants from 'expo-constants';
 import { varseltillatelse } from '../monthlyRecap';
@@ -39,6 +40,7 @@ function Symbol({ d }: { d: string }) {
 }
 
 function Illustrasjon({ utfall }: { utfall?: Utfall }) {
+  const s = useStil();
   return <View style={s.hero} accessible={false} pointerEvents="none">
     {[94, 142, 190, 238].map((n, i) => <View key={n} style={[s.ring, { width: n, height: n, borderRadius: n / 2, opacity: 0.19 - i * 0.04 }]} />)}
     {utfall ? <View style={[s.stempel, { backgroundColor: utfall === 'godkjent' ? '#254437' : '#4b302e' }]}>
@@ -52,6 +54,8 @@ function Illustrasjon({ utfall }: { utfall?: Utfall }) {
 }
 
 export function Innloggingsvarsel() {
+  const s = useStil();
+  const colors = useFarger();
   const inn = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const [foresp, setForesp] = useState<Foresporsel>();
@@ -199,7 +203,7 @@ export function Innloggingsvarsel() {
     const timer = setInterval(sjekk, 6000);
     const status = AppState.addEventListener('change', tilstand => {
       setAktiv(tilstand === 'active');
-      if (tilstand === 'active') void sjekk();
+      if (tilstand === 'active') { stopp = false; void sjekk(); }
     });
     return () => { slutt = true; clearInterval(timer); status.remove(); };
   }, [foresp, utfall, valgt, beskjed]);
@@ -254,7 +258,7 @@ export function Innloggingsvarsel() {
 
   if (aktiv && beskjed) return <View style={[s.banner, { top: inn.top + 6 }]}>
     <Pressable accessibilityRole="button" onPress={() => { setValgt(undefined); setBeskjed(''); }}
-      style={[s.varsel, { backgroundColor: '#192226', borderRadius: 24 }]}>
+      style={[s.varsel, { backgroundColor: colors.lys ? colors.bgDeep : '#192226', borderRadius: 24 }]}>
       <Image source={ikon} style={s.appikon} /><Text style={s.tekst}>{beskjed}</Text><Icon name="close" />
     </Pressable>
   </View>;
@@ -263,7 +267,7 @@ export function Innloggingsvarsel() {
     : utfall ? 'Innlogging avvist' : foresp?.trykk ? 'Er det deg?' : 'Hvilket tall ser du?';
   if (!apen || !foresp) return (
     <View pointerEvents="box-none" style={[s.banner, { top: inn.top + 6 }]}>
-      <Glass interactive radius={26} tint="#11202599">
+      <Glass interactive radius={26} tint={colors.lys ? '#FFFFFFEE' : '#11202599'}>
         <Pressable style={s.varsel} accessibilityRole="button" onPress={() => {
           tap(); if (kvittering) setKvittering(false); else setApen(true);
         }}>
@@ -282,8 +286,8 @@ export function Innloggingsvarsel() {
   const kompakt = plass < 710;
   const lav = plass < 620;
   return <Modal visible transparent animationType="fade" onRequestClose={lukk} statusBarTranslucent>
-    <BlurView intensity={28} tint="dark" style={[s.veil, { justifyContent: stor ? 'center' : 'flex-end', paddingBottom: Math.max(10, inn.bottom) }]}>
-      <LinearGradient colors={['#292b2e', '#161719']} style={[s.sheet, { maxHeight: plass }]}>
+    <BlurView intensity={28} tint={colors.lys ? 'light' : 'dark'} style={[s.veil, { justifyContent: stor ? 'center' : 'flex-end', paddingBottom: Math.max(10, inn.bottom) }]}>
+      <LinearGradient colors={colors.lys ? [colors.bgDeep, colors.surface] : ['#292b2e', '#161719']} style={[s.sheet, { maxHeight: plass }]}>
         <ScrollView bounces={false} contentContainerStyle={{ padding: kompakt ? 14 : 20 }}>
           <View style={s.rad}>
             <Image source={ikon} style={[s.appikon, { width: 35, height: 35 }]} />
@@ -315,7 +319,7 @@ export function Innloggingsvarsel() {
                     <Switch accessibilityLabel="Tillat ett trykk i 24 timer" value={husk} disabled={opptatt} onValueChange={setHusk} />
                   </View>
                 </>}
-              <Pressable disabled={opptatt} accessibilityRole="button" style={[s.nei, kompakt && { minHeight: 44, marginTop: 7 }]} onPress={() => svar('avvis')}><Text style={[s.fet, { color: '#ff948b' }]}>Nei, det er ikke meg</Text></Pressable>
+              <Pressable disabled={opptatt} accessibilityRole="button" style={[s.nei, kompakt && { minHeight: 44, marginTop: 7 }]} onPress={() => svar('avvis')}><Text style={[s.fet, { color: colors.lys ? colors.danger : '#ff948b' }]}>Nei, det er ikke meg</Text></Pressable>
               <Text style={[s.liten, { textAlign: 'center', marginTop: 12 }]}>{feil || (opptatt ? 'Sjekker …' : 'Utløper om ' + Math.floor(sek / 60) + ':' + String(sek % 60).padStart(2, '0'))}</Text>
             </>}
         </ScrollView>
@@ -324,30 +328,30 @@ export function Innloggingsvarsel() {
   </Modal>;
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   veil: { flex: 1, alignItems: 'center', backgroundColor: '#02050788', paddingHorizontal: 10 },
   sheet: { width: '100%', maxWidth: 420, borderRadius: 36, overflow: 'hidden', borderWidth: 1, borderColor: '#ffffff22' },
   banner: { position: 'absolute', alignSelf: 'center', width: '95%', maxWidth: 420, zIndex: 1000, elevation: 20 },
-  varsel: { flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12, backgroundColor: '#121c2266' },
+  varsel: { flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12, backgroundColor: colors.lys ? colors.surface : '#121c2266' },
   appikon: { width: 44, height: 44, borderRadius: 11 },
   rad: { flexDirection: 'row', alignItems: 'center', gap: 11 },
-  liten: { fontFamily: fonts.regular, fontSize: 12, color: '#c4c6ca' },
-  tekst: { flexShrink: 1, flexGrow: 1, fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, color: '#eee' },
-  fet: { color: '#fff', fontFamily: fonts.semibold, fontSize: 15 },
+  liten: { fontFamily: fonts.regular, fontSize: 12, color: colors.lys ? colors.textDim : '#c4c6ca' },
+  tekst: { flexShrink: 1, flexGrow: 1, fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, color: colors.lys ? colors.text : '#eee' },
+  fet: { color: colors.lys ? colors.text : '#fff', fontFamily: fonts.semibold, fontSize: 15 },
   lukk: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   hero: { alignItems: 'center', justifyContent: 'center', height: 132, overflow: 'hidden' },
-  ring: { position: 'absolute', borderColor: '#ffcb60', borderWidth: 1 },
+  ring: { position: 'absolute', borderColor: colors.lys ? colors.gold : '#ffcb60', borderWidth: 1 },
   stempel: { width: 76, height: 76, borderRadius: 38, alignItems: 'center', justifyContent: 'center' },
   maskin: { width: 118, height: 75, backgroundColor: '#101112', borderRadius: 8, padding: 4, borderWidth: 1.4, borderColor: '#c0c2c2' },
   fjord: { width: '100%', height: '100%', borderRadius: 4 },
   fot: { position: 'absolute', bottom: -3, left: -13, right: -13, height: 5, borderRadius: 4, backgroundColor: '#cacbc9' },
-  las: { position: 'absolute', bottom: -13, right: -17, width: 44, height: 44, borderRadius: 22, borderWidth: 3, borderColor: '#212224', backgroundColor: '#ffcb60', alignItems: 'center', justifyContent: 'center' },
-  tittel: { fontFamily: fonts.bold, fontSize: 25, letterSpacing: -1, color: '#fff', textAlign: 'center' },
-  info: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 21, color: '#c7c7cb', textAlign: 'center', marginTop: 7 },
-  fakta: { borderRadius: 20, backgroundColor: '#ffffff0d', borderColor: '#ffffff12', borderWidth: 1, padding: 14, marginVertical: 16, gap: 10 },
-  hoved: { minHeight: 54, borderRadius: 30, justifyContent: 'center', alignItems: 'center', backgroundColor: '#fff' },
-  svart: { fontFamily: fonts.bold, color: '#221909', fontSize: 15 },
+  las: { position: 'absolute', bottom: -13, right: -17, width: 44, height: 44, borderRadius: 22, borderWidth: 3, borderColor: '#212224', backgroundColor: colors.lys ? colors.gold : '#ffcb60', alignItems: 'center', justifyContent: 'center' },
+  tittel: { fontFamily: fonts.bold, fontSize: 25, letterSpacing: -1, color: colors.lys ? colors.text : '#fff', textAlign: 'center' },
+  info: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 21, color: colors.lys ? colors.textDim : '#c7c7cb', textAlign: 'center', marginTop: 7 },
+  fakta: { borderRadius: 20, backgroundColor: colors.lys ? colors.surface2 : '#ffffff0d', borderColor: colors.lys ? colors.line : '#ffffff12', borderWidth: 1, padding: 14, marginVertical: 16, gap: 10 },
+  hoved: { minHeight: 54, borderRadius: 30, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.lys ? colors.text : '#fff' },
+  svart: { fontFamily: fonts.bold, color: colors.lys ? colors.bgDeep : '#221909', fontSize: 15 },
   nei: { minHeight: 52, borderRadius: 28, marginTop: 12, backgroundColor: '#ff746714', justifyContent: 'center', alignItems: 'center' },
   tall: { width: '26%', maxWidth: 72, aspectRatio: 1, borderRadius: 40, backgroundColor: '#ffc75a0d', borderWidth: 1, borderColor: '#ffcc6155', justifyContent: 'center', alignItems: 'center' },
-  siffer: { fontFamily: fonts.semibold, fontSize: 24, color: '#ffcb60' },
-});
+  siffer: { fontFamily: fonts.semibold, fontSize: 24, color: colors.lys ? colors.gold : '#ffcb60' },
+}));

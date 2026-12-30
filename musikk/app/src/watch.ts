@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { api } from './api';
+import { api, ApiError } from './api';
 import { getItem, setItem } from './storage';
 import { WATCH_BRIDGE, watchStatus, watchSync, type WatchStatus } from '../modules/klang-airplay';
 import type { Track } from './types';
@@ -51,10 +51,12 @@ export async function removeFromWatch(id: string) {
 }
 
 let syncing: Promise<void> | null = null;
+let igjen = false;
 /** Send lista og alle sangene til klokka (det klokka allerede har, hoppes over). */
 export function syncWatch(): Promise<void> {
   if (!WATCH) return Promise.resolve();
-  if (syncing) return syncing;
+  // Lista ble endret mens den ble sendt: send en gang til når denne er ferdig.
+  if (syncing) { igjen = true; return syncing; }
   syncing = (async () => {
     await load();
     const collections: { id: string; name: string; kind: string; tracks: { id: string; title: string; artist: string; album?: string; durationMs?: number }[] }[] = [];
@@ -66,7 +68,9 @@ export function syncWatch(): Promise<void> {
         const full = it.kind === 'album' ? await api.album(it.id) : await api.playlist(it.id);
         tracks = full.tracks.filter((t) => !t.podcast);
         coverId = full.coverId ?? tracks[0]?.coverId ?? coverId;
-      } catch {
+      } catch (e) {
+        // Lista er slettet i biblioteket: hopp over den, så de andre kommer på klokka.
+        if (e instanceof ApiError && e.status === 404) continue;
         // Serveren svarer ikke (f.eks. borte fra hjemmenettet): ikke send noe, ellers ville klokka
         // tro at lista er tom og slette sangene den har.
         return;
@@ -77,7 +81,10 @@ export function syncWatch(): Promise<void> {
       if (cover) files.push({ id: it.id, url: cover, kind: 'cover' });
     }
     watchSync(JSON.stringify({ collections }), JSON.stringify(files));
-  })().finally(() => { syncing = null; });
+  })().finally(() => {
+    syncing = null;
+    if (igjen) { igjen = false; void syncWatch(); }
+  });
   return syncing;
 }
 

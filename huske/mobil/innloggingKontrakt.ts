@@ -3,6 +3,7 @@
 // Filen har ingen farger, tekster til brukeren eller oppsett. Tekstene står i innloggingTekster.ts.
 
 import { METODE, RUTER as R } from './innloggingPlassholder.ts'
+import type { Vei } from './calendar.ts'
 
 export const KONTRAKT = '0.4'
 export const PARING_MS = 180000
@@ -28,19 +29,19 @@ export const FUNKSJONER: Record<Funksjon, { navn: string; sted: Sted; ruter: str
   F9: rad('Logg ut', 'app', [R.okt, R.utEgen]),
   V1: rad('Bruk lokal server', 'app', [R.oppdag, R.start, R.bytte]),
   V2: rad('Fortsett lokalt', 'app'),
-  V3: rad('Demo', 'app'),
+  V3: rad('Demo', 'gjelder-ikke'),
 }
 
 export type Tilstand = 'ingen-server' | 'klar' | 'venter' | 'krever-kode' | 'innlogget' | 'utlogget'
 export type Feil =
   | 'avslatt' | 'utlopt' | 'feil-kode' | 'ingen-kontakt' | 'ingen-tilgang' | 'for-mange-forsok'
-  | 'ugyldig-adresse' | 'ugyldig-svar' | 'lagring-feilet'
+  | 'ugyldig-adresse' | 'ugyldig-svar' | 'lagring-feilet' | 'ingen-tjeneste' | 'serverfeil'
 /** Det laget kan melde. «avbrutt» er brukerens eget valg og vises ikke som feil. */
 export type Utfall = Feil | 'avbrutt' | 'ukjent'
 
-/** V3: demo har bare inngang på iPhone og iPad. Web og Mac er ikke krav; Android skal ikke ha den. */
-export function harDemo(plattform: string) {
-  return plattform !== 'android'
+/** V3: Huske 6 har ingen demo her. iPhone har sin egen app. */
+export function harDemo(_plattform: string) {
+  return false
 }
 
 /**
@@ -50,9 +51,36 @@ export function harDemo(plattform: string) {
 export function paringsUtfall(steg: 'start' | 'claim', status: number, brukt = 0): Feil | null {
   if (status === 200 || (steg === 'claim' && status === 202)) return null
   if (status === 429) return 'for-mange-forsok'
+  if (status >= 500) return 'serverfeil'
   if (steg === 'start') return status === 400 || status === 403 ? 'ingen-tilgang' : 'ugyldig-svar'
   if (status === 401 || brukt >= PARING_MS) return 'utlopt'
   return status === 404 ? 'avslatt' : 'ugyldig-svar'
+}
+
+/**
+ * Hvem svarte på pair-start? Skjold OS gir ref, proof og code. 404, omdirigering, en nettside eller JSON uten feltene
+ * betyr at domenet ikke er Skjold OS, og da brukes Skjold Cloud. Alt annet er en feil. Den skal vises, aldri sendes videre.
+ */
+export function hvemSvarte(status: number, omdirigert: boolean, data: unknown): 'cloud' | Feil | { ref: string; proof: string; code: string } {
+  if (omdirigert || status === 0 || (status >= 300 && status < 400) || [404, 405, 410].includes(status)) return 'cloud'
+  if (status !== 200) return status >= 200 && status < 300 ? 'cloud' : paringsUtfall('start', status) ?? 'ugyldig-svar'
+  const { ref, proof, code } = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>
+  if (ref == null || proof == null || code == null) return 'cloud'
+  if (!/^[a-f0-9]{32}$/.test(String(ref)) || !/^[a-f0-9]{64}$/.test(String(proof)) || !/^[0-9]{6}$/.test(String(code))) return 'ugyldig-svar'
+  return { ref: String(ref), proof: String(proof), code: String(code) }
+}
+
+/** Kjennetegnet på Skjold OS: svaret på /api/trust er null, eller serverens kjennemerke. */
+export function erKjennemerke(data: unknown): boolean {
+  if (data === null) return true
+  const { pin, short, issuer } = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>
+  return typeof pin === 'string' && /^sha256:[a-f0-9]{64}$/.test(pin) && typeof short === 'string' && typeof issuer === 'string'
+}
+
+/** Veien en lagret innlogging kom fra. Innlogginger fra før Huske lagret veien, kjennes igjen på tilgangen. */
+export function veiFor(c: { vei?: unknown; token?: unknown; os?: unknown }): Vei {
+  if (c.vei === 'os' || c.vei === 'cloud' || c.vei === 'egen') return c.vei
+  return c.os || /^skm_/.test(String(c.token)) ? 'os' : 'cloud'
 }
 
 /** Tilstanden skjermene skal vise. */
@@ -79,6 +107,7 @@ export function utfall(feil: unknown): Utfall {
   if (navn === 'TypeError' || /network request failed|fikk ikke kontakt|failed to fetch/i.test(tekst)) return 'ingen-kontakt'
   if (tekst === 'Mangler domene' || /gyldig https-adresse|bruk en https-adresse|bruk bare serveradressen/i.test(tekst)) return 'ugyldig-adresse'
   if (tekst === 'Ugyldig svar' || /kunne ikke fullføre innloggingen/i.test(tekst)) return 'ugyldig-svar'
+  if (/^5\d\d$/.test(tekst)) return 'serverfeil'
   if (/kunne ikke lagre/i.test(tekst)) return 'lagring-feilet'
   if (tekst === 'Ugyldig tilgang' || tekst === 'Kan ikke hente konto' || tekst === 'Mangler tilgang' ||
       /tilhører ikke|koble huske-serveren til skjold|mangler konto-id/i.test(tekst)) return 'ingen-tilgang'

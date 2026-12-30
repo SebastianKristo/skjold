@@ -3,12 +3,12 @@ import type { Marker } from './types';
 type Utsnitt = { latitude: number; longitude: number; longitudeDelta: number };
 export type Punkt = { x: number; y: number; antall: number; bilde: Marker };
 
-function nord(lat: number) {
+export function nord(lat: number) {
   'worklet';
   return Math.asinh(Math.tan(Math.max(-85.05113, Math.min(85.05113, lat)) * Math.PI / 180)) * 180 / Math.PI;
 }
 
-function lengdegrad(delta: number) {
+export function lengdegrad(delta: number) {
   'worklet';
   return (delta + 540) % 360 - 180;
 }

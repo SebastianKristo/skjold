@@ -1,3 +1,4 @@
+import { valg } from '../analyse.js';
 import { DELT } from './samtaler.js';
 import { createWriteStream } from 'node:fs';
 import { mkdir, rm, stat } from 'node:fs/promises';
@@ -20,6 +21,12 @@ import { ryddStabler, stablerFor } from '../stabler.js';
 import { finnesFraFor, lesEtterspurt, type Rad } from '../backupFinnes.js';
 import { datoUttrykk, erSideSortering, filterWhere, lesSortering, rekkefolge, SIDE_STR } from '../bibliotekFilter.js';
 import type { Ctx } from '../context.js';
+
+/** I en video finnes samme person i mange scener. Vis hver person én gang, og ukjente bare fra selve forhåndsvisningen. */
+function ettPerPerson<T extends { person_id?: string | null; video_ms?: number | null }>(ansikter: T[]): T[] {
+  const sett = new Set(ansikter.filter((a) => a.video_ms == null).map((a) => a.person_id));
+  return ansikter.filter((a) => a.video_ms == null || (a.person_id && !sett.has(a.person_id) && sett.add(a.person_id)));
+}
 
 /** Lokal tid for tidslinjen. Uten metadata ennå brukes opplastingstiden. */
 export const LOCAL = `COALESCE(a.local_taken_at, a.created_at AT TIME ZONE 'UTC')`;
@@ -188,7 +195,9 @@ export function assetRoutes(f: FastifyInstance, app: App) {
     await viewable(req,id);
     const resultat = await one(sql,'SELECT tekst, ord FROM asset_ocr WHERE asset_id=$1',[id]);
     if (resultat) return resultat;
-    if (process.env.BILDER_OCR !== '1') throw new HttpError(503,'Tekstgjenkjenning er ikke aktiv på serveren');
+    const eier=await one(sql,'SELECT owner_id FROM assets WHERE id=$1',[id]);
+    const v=await valg(app.ctx,eier!.owner_id);
+    if (!v.tekst || v.pause) throw new HttpError(503,'Tekstgjenkjenning er ikke aktiv på serveren');
     const jobb = await one(sql, `SELECT status FROM jobs WHERE type='ocr' AND asset_id=$1 ORDER BY id DESC LIMIT 1`,[id]);
     if (jobb?.status === 'failed') throw new HttpError(503,'Kunne ikke lese teksten i bildet');
     if (jobb?.status === 'pending') await sql.query(`UPDATE jobs SET priority=5 WHERE type='ocr' AND asset_id=$1 AND status='pending'`,[id]);
@@ -202,7 +211,7 @@ export function assetRoutes(f: FastifyInstance, app: App) {
     const a = (await one<Record<string, any>>(sql, 'SELECT * FROM assets WHERE id = $1', [id]))!;
     const [faces, objects, tags, albums, files, folder] = await Promise.all([
       sql.query(
-        `SELECT f.id, f.x1, f.y1, f.x2, f.y2, f.score, f.source, f.person_id, p.name AS person_name, p.is_hidden AS person_hidden
+        `SELECT f.id, f.x1, f.y1, f.x2, f.y2, f.score, f.source, f.person_id, f.video_ms, p.name AS person_name, p.is_hidden AS person_hidden
            FROM faces f LEFT JOIN people p ON p.id = f.person_id WHERE f.asset_id = $1 ORDER BY f.x1`,
         [id],
       ),
@@ -245,7 +254,7 @@ export function assetRoutes(f: FastifyInstance, app: App) {
         focal_length: a.focal_length, orientation: a.orientation, width: a.width, height: a.height, file_size: Number(a.file_size),
         lat: a.lat, lon: a.lon, city: a.city, country: a.country, timezone: a.timezone, taken_at: a.taken_at, description: a.description,
       },
-      faces: faces.map((x) => ({ id: x.id, box: [x.x1, x.y1, x.x2, x.y2], score: x.score, source: x.source, person: x.person_id ? { id: x.person_id, name: x.person_name, is_hidden: x.person_hidden } : null })),
+      faces: ettPerPerson(faces).map((x) => ({ id: x.id, box: [x.x1, x.y1, x.x2, x.y2], score: x.score, source: x.source, person: x.person_id ? { id: x.person_id, name: x.person_name, is_hidden: x.person_hidden } : null })),
       objects: objects.map((o) => ({ id: o.id, label: o.label, label_en: o.label_en, score: o.score, box: [o.x1, o.y1, o.x2, o.y2] })),
       tags,
       albums,

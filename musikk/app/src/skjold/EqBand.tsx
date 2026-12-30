@@ -1,12 +1,15 @@
+import { lagStil, useFarger } from '../tema';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import { IconButton, T } from '../components/ui';
-import { colors, fonts } from '../theme';
+import { fonts } from '../theme';
 import { select } from '../haptics';
 import { EQ_MAKS } from './logikk';
 
 const lengde = 120;
 export function EqBand({ hz, navn, verdi, sett, justerer }: { justerer: (aktiv: boolean) => void; hz: string; navn: string; verdi: number; sett: (v: number) => void }) {
+  const s = useStil();
+  const colors = useFarger();
   const [drag, vis] = useState<number | null>(null);
   const topp = useRef(0);
   const aktiv = useRef(false);
@@ -50,7 +53,7 @@ export function EqBand({ hz, navn, verdi, sett, justerer }: { justerer: (aktiv: 
     <T numberOfLines={1} adjustsFontSizeToFit size={10} color={colors.textDim} style={{ textAlign: 'center' }}>{navn}</T>
   </View>;
 }
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   steg: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.surface2, marginVertical: 4 },
   verdi: { fontFamily: fonts.mono, textAlign: 'center', minWidth: 42, borderRadius: 12, paddingVertical: 4, overflow: 'hidden', backgroundColor: colors.gold + '14' },
   aktiv: { backgroundColor: colors.gold, color: colors.bgDeep },
@@ -62,4 +65,4 @@ const s = StyleSheet.create({
   nullpunkt: { left: -11, width: 30, backgroundColor: colors.text + '70' },
   fyll: { position: 'absolute', width: 8, backgroundColor: colors.gold, borderRadius: 4 },
   knott: { position: 'absolute', width: 26, height: 20, borderRadius: 10, left: -9, borderColor: colors.surface, borderWidth: 2 },
-});
+}));

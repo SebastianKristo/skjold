@@ -1,3 +1,4 @@
+import { Kontoramme, skrivebord } from '../src/components/Kontoramme';
 import { FirstRun, Pil, Topp } from '../src/components/FirstRun';
 import { farger, feiltekst, type Farger } from '../src/inngang';
 import { innlogging, type Server } from '../src/innlogging';
@@ -8,7 +9,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ComponentP
 import { router } from 'expo-router';
 import { LAN_SOK } from '../modules/klang-lan';
 import { QrLogin } from '../src/components/QrLogin';
-import { ActivityIndicator, Animated, Dimensions, Easing, Keyboard, Platform, ScrollView, StatusBar, StyleSheet, TextInput, View, useColorScheme, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Animated, AppState, Dimensions, Easing, Keyboard, Platform, ScrollView, StatusBar, StyleSheet, TextInput, View, useColorScheme, useWindowDimensions } from 'react-native';
 import { Pressable } from '../src/components/Trykk';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EKSEMPEL_EKSTERN } from '../src/api';
@@ -18,6 +19,7 @@ import { Icon, type IconName } from '../src/components/Icon';
 import { Logo, T as Tekst } from '../src/components/ui';
 import { colors, fonts } from '../src/theme';
 import { APP_NAME } from '../src/brand';
+import { oppstart } from '../src/oppstart';
 import { AppMark as SkjoldMark } from '../src/components/AppMark';
 import { SkjoldEller, SkjoldLoginKnapp } from '../src/components/SkjoldLoginKnapp';
 
@@ -60,7 +62,7 @@ function Field({ icon, ...rest }: React.ComponentProps<typeof TextInput> & { ico
 function PrimaryButton({ title, onPress, busy, disabled }: { title: string; onPress: () => void; busy?: boolean; disabled?: boolean }) {
   const f = useContext(Tema);
   return (
-    <Pressable onPress={onPress} disabled={disabled || busy} accessibilityRole="button" style={({ pressed }) => [{ opacity: disabled ? 0.45 : 1 }, pressed && { transform: [{ scale: 0.98 }] }]}>
+    <Pressable onPress={onPress} disabled={disabled || busy} accessibilityRole="button" style={({ pressed }) => [{ opacity: disabled ? (skrivebord ? 0.72 : 0.45) : 1 }, pressed && { transform: [{ scale: 0.98 }] }]}>
       <View style={[s.primary, { backgroundColor: f.knapp }]}>
         <T weight="extrabold" size={17} color={f.knappTekst}>{busy ? 'Et øyeblikk …' : title}</T>
       </View>
@@ -75,17 +77,18 @@ export default function Login() {
   const [demo, visDemo] = useState(false);
   const insets = useSafeAreaInsets();
   const rolig = useReducedMotion();
-  const mork = useColorScheme() !== 'light';
-  const f = farger(mork);
+  const mork = useColorScheme() !== 'light' || skrivebord;
+  const f = skrivebord ? { ...farger(true), ark: '#101012', knapp: '#ff7866', felt: '#1a1a1b', kant: '#494448', dempet: '#b3afb1' } : farger(mork);
   // Delene som bare finnes i mørk drakt, får en mørk flate i lyst tema, slik at teksten kan leses.
   const flate = mork ? undefined : { backgroundColor: '#202127', borderRadius: 22, paddingHorizontal: 6 };
   const { width, height, fontScale } = useWindowDimensions();
   const { delt: wide, polstring, felt, kant, gap } = fjordBrett(width, height, fontScale);
   const fraEnhet = Platform.OS === 'web' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('enhet');
   const lagret = innlogging.lagret();
-  const known = (fraEnhet || lagret.kjent) && Boolean(lagret.server);
+  const kobleOs = Platform.OS !== 'web' && lagret.skjoldOs;
+  const known = (fraEnhet || lagret.kjent) && Boolean(lagret.server) && !kobleOs;
   const [step, setStep] = useState<Step>(known ? 'login' : 'welcome');
-  const [inngang, setInngang] = useState<'velkomst' | 'adresse'>('velkomst');
+  const [inngang, setInngang] = useState<'velkomst' | 'valg' | 'adresse'>(kobleOs ? 'valg' : 'velkomst');
   const [url, setUrl] = useState(lagret.server || lagret.fast);
   // To adresser: lokal (hjemme, funnet automatisk) og ekstern (ute, bak Cloudflare).
   const [local, setLocal] = useState(lagret.lokal);
@@ -148,6 +151,20 @@ export default function Login() {
   // Appen (iOS/Android): innloggingen åpnes i en nettleser-økt og kommer tilbake via skjoldklang://skjold-login.
   // Hovedknappen ber alltid om den universelle Skjold-passkeyen (passkey=1); serveren tar bort hintet når det ikke går.
   const [skjoldOn, setSkjoldOn] = useState(false);
+  // Appen kan finne en annen adresse som svarer etter at siden er åpnet. Da må innloggingen følge med.
+  const brukt = useRef(lagret.server);
+  useEffect(() => innlogging.folgServer((ny) => {
+    const fra = brukt.current;
+    if (!ny || ny === fra) return;
+    brukt.current = ny;
+    setServer((x) => (x && x.url === fra ? { ...x, url: ny } : x));
+  }), []);
+  // Var serveren nede da siden ble åpnet, sjekkes «Logg inn med Skjold» på nytt når appen kommer fram igjen.
+  const [framme, setFramme] = useState(0);
+  useEffect(() => {
+    const l = AppState.addEventListener('change', (st) => { if (st === 'active') setFramme((n) => n + 1); });
+    return () => l.remove();
+  }, []);
   useEffect(() => {
     if (!server) return;
     let alive = true;
@@ -156,7 +173,7 @@ export default function Login() {
       setSkjoldOn(r.enabled);
     });
     return () => { alive = false; };
-  }, [server?.url]);
+  }, [server?.url, framme]);
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
     const q = new URLSearchParams(window.location.search);
@@ -303,9 +320,9 @@ export default function Login() {
   // Nettversjonen står alt på Musikk-serveren. Der er dette siden «Bruk lokal server», uten adressefelt.
   const paaServeren = Platform.OS === 'web' && !!lagret.fast;
   const loginStep = (
-    <View style={{ gap: 14 }}>
+    <View style={{ gap: skrivebord ? 12 : 14 }}>
       <View style={{ marginBottom: 6 }}>
-        <T weight="extrabold" size={paaServeren ? 28 : 32} style={{ letterSpacing: -1 }}>{paaServeren ? 'Bruk lokal server' : 'Logg inn'}</T>
+        <T weight="extrabold" size={skrivebord ? 39 : paaServeren ? 28 : 32} style={{ letterSpacing: -1 }}>{paaServeren ? 'Bruk lokal server' : 'Logg inn'}</T>
         {paaServeren ? <T color={colors.textDim} size={16} style={{ marginTop: 8, lineHeight: 23 }}>Koble rett til {title}-serveren din, uten Skjold-konto.</T> : null}
         {server ? (
           <Pressable onPress={() => go('server')} style={[s.serverChip, { backgroundColor: f.pille }]} accessibilityRole="button" accessibilityLabel="Bytt server">
@@ -372,7 +389,7 @@ export default function Login() {
           ) : null}
         </>
       )}
-      {Platform.OS === 'web' && server ? <View style={[{ marginTop: 8 }, flate]}><QrLogin serverUrl={server.url} /></View> : null}
+      {Platform.OS === 'web' && server ? <View style={[{ marginTop: 8 }, flate]}><QrLogin size={skrivebord ? (width < 940 ? 96 : 116) : undefined} serverUrl={server.url} /></View> : null}
       <T size={12} color={colors.textFaint} style={{ textAlign: 'center', marginTop: 4 }}>
         Brukere lages av den som eier serveren, under Innstillinger → Brukere.
       </T>
@@ -442,9 +459,12 @@ export default function Login() {
   }, []);
   const typing = kbOpen && !wide;
 
+  // Velkomsten (FirstRun) melder fra selv, når den har lest domenet.
+  useEffect(() => { if (step !== 'welcome') oppstart.meldKlar(); }, [step]);
+
   if (demo) return <Demo avslutt={() => visDemo(false)} />;
   if (step === 'welcome') {
-    return <FirstRun name="Musikk" start={inngang} done={() => router.replace("/")} login={afterWelcome} lokal={LAN_SOK ? () => router.push('/skjold' as never) : undefined} />;
+    return <FirstRun name="Musikk" start={inngang} utlopt={kobleOs && lagret.utlopt} done={() => router.replace("/")} login={afterWelcome} lokal={LAN_SOK ? () => router.push('/skjold' as never) : undefined} />;
   }
   const panel = step === 'server' ? serverStep : step === 'code' ? codeStep : loginStep;
   const tilbake = !known || step === 'code';
@@ -459,18 +479,19 @@ export default function Login() {
         automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={{ flexGrow: 1, paddingBottom: (Platform.OS !== 'ios' && kb > 0 ? kb : insets.bottom) + 24 }}
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: skrivebord ? 0 : (Platform.OS !== 'ios' && kb > 0 ? kb : insets.bottom) + 24 }}
         keyboardShouldPersistTaps="handled"
         bounces={false}
       >
-        {typing ? <View style={{ height: insets.top + 12 }} /> : (
+        {skrivebord ? null : typing ? <View style={{ height: insets.top + 12 }} /> : (
           <View style={wide ? { width: outerW, alignSelf: 'center', marginTop: insets.top + 24, borderRadius: 36, overflow: 'hidden' } : undefined}>
             <Topp hoyde={wide ? 190 : insets.top + (height < 620 ? 120 : 190)} bredde={wide ? outerW : width} topp={wide ? 0 : insets.top} lav rolig={rolig}
               // Demo står på velkomsten. Går nettversjonen rett hit (lagret server), står den her. iPhone og iPad har en lenke nederst.
               demo={known && Platform.OS === 'web' ? () => { Keyboard.dismiss(); void innlogging.demo().catch(() => visDemo(true)); } : undefined} opptatt={busy || finner} />
           </View>
         )}
-        <Animated.View style={[{ width: outerW, alignSelf: 'center', paddingHorizontal: wide ? 0 : 4, paddingTop: 22, gap: 14 }, { opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }]}>
+        <Kontoramme demo={known ? () => { Keyboard.dismiss(); void innlogging.demo().catch(() => visDemo(true)); } : undefined} opptatt={busy || finner}>
+        <Animated.View style={[skrivebord ? { gap: 14 } : { width: outerW, alignSelf: 'center', paddingHorizontal: wide ? 0 : 4, paddingTop: 22, gap: 14 }, { opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             {tilbake ? (
               <Pressable onPress={() => go(step === 'code' ? 'login' : step === 'login' && !lagret.fast ? 'server' : 'welcome')} style={[s.pille, { borderColor: f.kant, backgroundColor: f.pille }]} accessibilityRole="button">
@@ -502,6 +523,7 @@ export default function Login() {
             </Pressable>
           ) : null}
         </Animated.View>
+        </Kontoramme>
       </ScrollView>
     </View>
     </Tema.Provider>

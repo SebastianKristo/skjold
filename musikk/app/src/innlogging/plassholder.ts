@@ -11,11 +11,13 @@ export const PLASSHOLDER = {
   /** Nøkkelen i lageret Skjold-appene deler på enheten. Verdien er domenet slik brukeren skrev det. */
   deltNokkel: 'skjold.installasjon.v1',
 
-  /** Adressen til Skjold OS. Avgjøres av servertråden: formen på adressen. */
+  /** Adressen til Skjold OS på en vert. */
   os: (domene: string) => 'https://' + domene,
-  /** Adressen til Skjold Cloud. Avgjøres av servertråden: om Cloud og OS er samme sted. */
+  /** Vertene der Skjold OS kan svare, i rekkefølge: slik brukeren skrev det, så `sky.<domenet>` (OS-027). */
+  osVerter: (domene: string) => (domene.startsWith('sky.') ? [domene] : [domene, 'sky.' + domene]),
+  /** Adressen til Skjold Cloud, en egen tjeneste for servere uten Skjold OS. Finnes ikke i Skjold OS. */
   cloud: (domene: string) => 'https://hjem.' + domene,
-  /** Appens tjenesteadresse: samme vert med appens faste port. Avgjøres av servertråden: et svar som oppgir adressen. */
+  /** Reserve når en eldre Skjold OS ikke oppgir adressen i svaret fra paringen: samme vert med appens faste port. */
   tjenesteadresse: (domene: string) => 'https://' + domene + ':14747',
 
   ruter: {
@@ -31,9 +33,13 @@ export const PLASSHOLDER = {
     F4: '',
     /** F6: søknad om konto hos Skjold Cloud. */
     F6: '/inn?soknad=1',
+    /** F6 når domenet hører til Skjold OS. */
+    kontoOs: '/mobil/Skjold#register',
     F7: '',
     /** F9: trekker tilgangen fra paringen tilbake. */
     F9: '/session/musikk',
+    /** Prøve (OS-020): spørsmål fra Skjold OS som besvares i appen. */
+    sporsmal: '/api/app-approve',
   },
 
   /** Sertifikatlåsing (SKJOLD-SERTIFIKAT-13): rutene og regelen for hva som er lokal adresse. */

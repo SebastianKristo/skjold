@@ -1131,7 +1131,8 @@ export function størrelseFra(t: Tilstander): number | null {
 }
 
 export function skriftFra(t: Tilstander): string | null {
-  const v = (t['.uno:CharFontName'] ?? '').trim();
+  // Motoren kan svare med hele reservelisten («Carlito;Calibri;sans-serif»). Den første er skriften i bruk.
+  const v = (t['.uno:CharFontName'] ?? '').split(';')[0]!.trim();
   return v && v !== 'false' && v !== 'disabled' ? v : null;
 }
 

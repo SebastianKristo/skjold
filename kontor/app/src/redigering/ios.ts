@@ -6,7 +6,7 @@ import { colors, currentScheme } from '../theme';
 export const erIOS = Platform.OS === 'ios';
 
 // Mørkere utgaver av velkomstfargene på lyse flater, lysere på mørke.
-const toner = {
+export const toner = {
   dokument: ['#4056be', '#a7b5ff'],
   regneark: ['#116c59', '#76d9bd'],
   presentasjon: ['#88530c', '#f5c36c'],

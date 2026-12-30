@@ -1,3 +1,5 @@
+import { lagStil, useFarger } from '../../../../src/tema';
+import { prov } from '../../../../src/prov';
 import { useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Pressable } from '../../../../src/components/Trykk';
@@ -9,14 +11,16 @@ import { Screen } from '../../../../src/components/Screen';
 import { Backdrop } from '../../../../src/components/Backdrop';
 import { EpisodeRow } from '../../../../src/components/Podcast';
 import { Icon } from '../../../../src/components/Icon';
-import { Cover, ErrorView, Loading, T } from '../../../../src/components/ui';
-import { colors } from '../../../../src/theme';
+import { toast } from '../../../../src/toast';
+import { Button, Cover, ErrorView, Loading, T } from '../../../../src/components/ui';
 import { player } from '../../../../src/player';
 import { episodeTrack, progressOf } from '../../../../src/podcast';
 import { AutoLagring } from '../../../../src/components/PodkastLagring';
 
 /** Én podkast: stort bilde, Følg-knapp, beskrivelse og episodene (nyeste først). */
 export default function PodcastScreen() {
+  const s = useStil();
+  const colors = useFarger();
   const { id } = useLocalSearchParams<{ id: string }>();
   const feedUrl = decodeURIComponent(id);
   const q = useQuery(() => api.podcastFeed(feedUrl), [feedUrl]);
@@ -24,6 +28,7 @@ export default function PodcastScreen() {
   const insets = useSafeAreaInsets();
   const [following, setFollowing] = useState<boolean | null>(null);
   const [more, setMore] = useState(false);
+  const [antall, setAntall] = useState(100);
   const [filter, setFilter] = useState<'alle' | 'uhort'>('alle');
   const f = q.data;
   const subscribed = following ?? f?.subscribed ?? false;
@@ -34,7 +39,7 @@ export default function PodcastScreen() {
   const toggleFollow = () => {
     const next = !subscribed;
     setFollowing(next);
-    (next ? api.subscribePodcast(feedUrl) : api.unsubscribePodcast(feedUrl)).catch(() => setFollowing(!next));
+    (next ? api.subscribePodcast(feedUrl) : api.unsubscribePodcast(feedUrl)).catch((e: Error) => { setFollowing(!next); toast(e.message); });
   };
   const playLatest = () => {
     const first = shown[0];
@@ -42,7 +47,7 @@ export default function PodcastScreen() {
   };
 
   return (
-    <Screen back bleed onRefresh={() => api.podcastFeed(feedUrl, true).then(() => q.reload())} refreshing={false}>
+    <Screen back bleed onRefresh={() => prov(api.podcastFeed(feedUrl, true).then(() => q.reload()))} refreshing={false}>
       <Backdrop coverId={f?.image ?? undefined} seed={feedUrl} height={insets.top + size + 260} />
       <View style={{ paddingTop: insets.top + 64, paddingHorizontal: 16, gap: 14 }}>
         {q.loading && !f ? <Loading /> : null}
@@ -54,8 +59,8 @@ export default function PodcastScreen() {
             </View>
             <View style={{ gap: 4 }}>
               <T weight="extrabold" size={28} style={{ letterSpacing: -0.6 }}>{f.title}</T>
-              {f.author ? <T weight="semibold" color="rgba(255,255,255,0.75)">{f.author}</T> : null}
-              <T size={12} color="rgba(255,255,255,0.6)">{[f.provider === 'podme' ? 'Podme' : 'Podkast', ...(f.categories ?? []).slice(0, 2), `${f.episodes.length} episoder`].join(' · ')}</T>
+              {f.author ? <T weight="semibold" color={`rgba(${colors.blekk},0.75)`}>{f.author}</T> : null}
+              <T size={12} color={`rgba(${colors.blekk},0.6)`}>{[f.provider === 'podme' ? 'Podme' : 'Podkast', ...(f.categories ?? []).slice(0, 2), `${f.episodes.length} episoder`].join(' · ')}</T>
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <Pressable onPress={toggleFollow} style={[s.follow, subscribed && s.following]} accessibilityRole="button">
@@ -85,15 +90,20 @@ export default function PodcastScreen() {
         ) : null}
       </View>
       <View style={{ marginTop: 6 }}>
-        {shown.slice(0, 200).map((e) => <EpisodeRow key={e.guid} e={e} show={f!} queue={shown} />)}
+        {shown.slice(0, antall).map((e) => <EpisodeRow key={e.guid} e={e} show={f!} queue={shown} />)}
+        {shown.length > antall ? (
+          <View style={{ alignItems: 'center', paddingVertical: 16 }}>
+            <Button title={`Vis flere (${shown.length - antall} igjen)`} variant="secondary" onPress={() => setAntall((n) => n + 100)} />
+          </View>
+        ) : null}
       </View>
     </Screen>
   );
 }
 
-const s = StyleSheet.create({
-  follow: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 16, borderRadius: 17, borderWidth: 1, borderColor: 'rgba(255,255,255,0.5)' },
+const useStil = lagStil(colors => StyleSheet.create({
+  follow: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 16, borderRadius: 17, borderWidth: 1, borderColor: `rgba(${colors.blekk},0.5)` },
   following: { borderColor: colors.teal, backgroundColor: 'rgba(61,214,198,0.15)' },
   playBig: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   chip: { height: 32, paddingHorizontal: 14, borderRadius: 16, backgroundColor: colors.surface3, justifyContent: 'center' },
-});
+}));

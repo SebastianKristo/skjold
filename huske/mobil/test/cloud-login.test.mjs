@@ -7,6 +7,8 @@ import * as cloud from '../cloud.ts'
 import { server } from '../calendar.ts'
 
 import * as plassholder from '../innloggingPlassholder.ts'
+import * as kontrakt from '../innloggingKontrakt.ts'
+import * as tekster from '../innloggingTekster.ts'
 // Bruk ekte mobilflyt med testdobler for de native modulene og Skjoldlab.
 function harness(cancel = false, info = { app: 'huske', skjoldInnlogging: true }, os = 'android') {
   const store = new Map()
@@ -17,6 +19,8 @@ function harness(cancel = false, info = { app: 'huske', skjoldInnlogging: true }
     './cloud': cloud,
     './domeneLager': { skjoldAdresse: async () => 'https://hjem.example.org' },
     './innloggingPlassholder': plassholder,
+    './innloggingKontrakt': kontrakt,
+    './innloggingTekster': tekster,
     'expo-secure-store': {
       setItemAsync: async (k, v) => store.set(k, v),
       getItemAsync: async (k) => store.get(k),

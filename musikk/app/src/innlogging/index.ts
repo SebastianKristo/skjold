@@ -12,7 +12,12 @@ import {
   Avbrutt, InnloggingFeil, KODE_GJELDER_MS, feilkode, gyldigParing, gyldigTilgang, skjoldDomene, tilstand,
   type Kall, type Tilstand,
 } from './kontrakt';
+import { finnOs, lesAdresser } from './finnOs';
+import { kjennemerke, lesTillit } from './laas';
 import { PLASSHOLDER as P } from './plassholder';
+import { bakSkjoldOs, loggUtAvSkjoldOs } from '../skjoldOs';
+import { toast } from '../toast';
+import { lesSporsmal, lesUtfall, type OsSporsmal, type OsUtfall } from '../osGodkjenn';
 
 export * from './kontrakt';
 
@@ -53,6 +58,50 @@ async function send(base: string, rute: string, kall: Kall, body: Record<string,
   return svar.json().catch(() => { throw new InnloggingFeil('ugyldig-svar'); });
 }
 
+/** Tilgangen fra paringen med Skjold OS og adressen den kom fra. Null for andre innlogginger (lokal server, demo). */
+function osTilgang(): { base: string; tilgang: string } | null {
+  // Adressen lagres sammen med tilgangen. Det lagrede domenet kan være byttet i en annen Skjold-app etterpå.
+  const base = api.osUrl;
+  const tilgang = api.token;
+  if (api.demo || !base.startsWith('https://') || !new RegExp('^' + P.tilgang + '_[a-f0-9]{64}$').test(tilgang)) return null;
+  return { base, tilgang };
+}
+
+const finn = (vert: string, signal?: AbortSignal) => finnOs(vert, (url, valg) => fetch(url, valg), signal);
+
+/**
+ * Utstederen til installasjonen. Serveren sender bare sitt eget sertifikat, så utstederen hentes fra Skjold OS, der
+ * vanlig sertifikatkontroll alt gjelder. Den må ha kjennemerket fra paringen. Null når serveren ikke har egen utsteder.
+ */
+async function hentUtsteder(base: string, trust: unknown, signal: AbortSignal): Promise<{ pin: string; der: string } | null> {
+  const tillit = lesTillit(trust);
+  if (!tillit) return null;
+  const pem = await fetch(base + P.laas.utsteder, { credentials: 'omit', redirect: 'error', signal })
+    .then((r) => (r.ok && !r.redirected ? r.text() : null)).catch(() => null);
+  if (pem === null) return null;
+  if (kjennemerke(pem) !== tillit.pin) throw new InnloggingFeil('ugyldig-svar');
+  return { pin: tillit.pin, der: pem.replace(/-----[^-]+-----|\s/g, '') };
+}
+
+async function spor(body: Record<string, unknown>): Promise<unknown> {
+  const os = osTilgang();
+  if (!os) throw new InnloggingFeil('ingen-tilgang');
+  const frist = new AbortController();
+  const ur = setTimeout(() => frist.abort(), 8000);
+  try {
+    const svar = await fetch(os.base + P.ruter.sporsmal, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + os.tilgang }, body: JSON.stringify(body),
+      credentials: 'omit', redirect: 'error', signal: frist.signal,
+    });
+    // 404: en Skjold OS uten prøven. 401 og 403: tilgangen gjelder ikke.
+    if ([401, 403, 404].includes(svar.status)) throw new InnloggingFeil('ingen-tilgang');
+    if (!svar.ok) throw new InnloggingFeil('ingen-kontakt');
+    return await svar.json();
+  } catch (e) {
+    throw e instanceof InnloggingFeil ? e : new InnloggingFeil('ingen-kontakt');
+  } finally { clearTimeout(ur); }
+}
+
 /** Den beste adressen som svarer (med versjonen), eller null. */
 async function svarer(urls: string[]): Promise<Server | null> {
   const funnet = new Map<string, Server>();
@@ -72,7 +121,9 @@ export const innlogging = {
 
   /** Det appen har lagret om Musikk-serveren. `fast`: adressen nettversjonen står på, ellers tom. */
   lagret() {
-    return { server: api.serverUrl, lokal: api.localUrl, ekstern: api.externalUrl, fast: api.defaultUrl(), kjent: api.hasSavedServer && Boolean(api.serverUrl) };
+    return { server: api.serverUrl, lokal: api.localUrl, ekstern: api.externalUrl, fast: api.defaultUrl(), kjent: api.hasSavedServer && Boolean(api.serverUrl),
+      /** Appen var koblet til Skjold OS. Da vises tilkoblingen, ikke innloggingen på Musikk-serveren. */
+      skjoldOs: Boolean(api.osUrl), utlopt: api.utlopt };
   },
 
   /**
@@ -86,10 +137,12 @@ export const innlogging = {
     if (!venter) domene = lest;
     return domene;
   },
-  /** F5: setter Skjold-domenet slik brukeren skrev det. Gir domenet som ble lagret. */
+  /** F5: setter Skjold-domenet slik brukeren skrev det, når Skjold OS svarer der. Gir domenet som ble lagret. */
   async settDomene(tekst: string): Promise<string> {
     const vert = skjoldDomene(tekst);
     if (!vert) throw new InnloggingFeil('ugyldig-adresse');
+    // Nettleseren får ikke spørre andre adresser. Der brukes domenet bare til lenker.
+    if (Platform.OS !== 'web') await finn(vert);
     if (!(await domenelager.skriv(vert))) throw new InnloggingFeil('lagring-feilet');
     domene = vert;
     return vert;
@@ -102,13 +155,13 @@ export const innlogging = {
   async medSkjold(signal: AbortSignal, visKode: (kode: string, vert: string) => Promise<boolean>): Promise<boolean> {
     const vert = domene ?? (await lesDomene());
     if (!vert) throw new InnloggingFeil('ugyldig-adresse');
-    const base = P.os(vert);
-    const tjeneste = P.tjenesteadresse(vert);
+    const base = await finn(vert, signal);
+    const osVert = base.replace('https://', '');
     const paring = gyldigParing(await send(base, P.ruter.parStart, 'paring-start', { app: P.tjeneste }, signal));
     if (!paring) throw new InnloggingFeil('ugyldig-svar');
     // Serveren sletter utløpte paringer, så appen teller tiden selv.
     const frist = Date.now() + KODE_GJELDER_MS;
-    if (signal.aborted || !(await visKode(paring.code, vert)) || signal.aborted) return false;
+    if (signal.aborted || !(await visKode(paring.code, osVert)) || signal.aborted) return false;
     venter = true;
     try {
       await Linking.openURL(base + P.ruter.godkjenn(paring.ref));
@@ -119,13 +172,33 @@ export const innlogging = {
         if (!svar) continue;
         const tilgang = gyldigTilgang(svar, P.tjeneste, P.tilgang);
         if (!tilgang) throw new InnloggingFeil('ugyldig-svar');
-        const meg = await fetch(tjeneste + P.ruter.meg, { headers: { Authorization: 'Bearer ' + tilgang }, credentials: 'omit', redirect: 'error', signal })
-          .catch((e) => { throw feil(e, 'kontakt'); });
+        // Adressene til Musikk står i svaret. Den eksterne virker overalt og prøves først. Den lokale brukes når
+        // enheten stoler på serverens eget sertifikat. Appen bytter selv etterpå (api.pickAddress).
+        const adresser = lesAdresser(svar) ?? { lokal: P.tjenesteadresse(osVert), ekstern: '' };
+        const urls = [adresser.ekstern, adresser.lokal].filter(Boolean);
+        if (!urls.length) throw new InnloggingFeil('annet', 'Skjold OS oppga ingen adresse til Musikk. Sjekk at Musikk kjører på serveren.');
+        const utsteder = await hentUtsteder(base, (svar as { trust?: unknown }).trust, signal);
+        // Den lokale adressen låses til utstederen før noe sendes dit.
+        api.laasLokale({ adresser: urls, utsteder });
+        let meg: Response | null = null;
+        let tjeneste = '';
+        for (const url of urls) {
+          const svarMeg = await fetch(url + P.ruter.meg, { headers: { Authorization: 'Bearer ' + tilgang }, credentials: 'omit', redirect: 'error', signal }).catch(() => null);
+          if (signal.aborted) return false;
+          if (!svarMeg) continue;
+          meg = svarMeg;
+          tjeneste = url;
+          if (meg.ok && !meg.redirected) break;
+        }
+        if (!meg) {
+          if (adresser.ekstern) throw new InnloggingFeil('ingen-kontakt');
+          throw new InnloggingFeil('annet', 'Fikk ikke kontakt med Musikk på hjemmenettet. Sjekk at du er på hjemmenettet, og prøv igjen.');
+        }
         if (!meg.ok || meg.redirected) throw new InnloggingFeil(feilkode(meg.status, 'innlogging') ?? 'ugyldig-svar');
         const profil = await meg.json().catch(() => null);
         if (signal.aborted) return false;
         // Tilgangen lagres i enhetens sikre lager (nøkkelring eller Keystore) av api.ts.
-        try { await api.useSkjoldDevice(tjeneste, tilgang, profil); } catch { throw new InnloggingFeil(profil ? 'lagring-feilet' : 'ugyldig-svar'); }
+        try { await api.useSkjoldDevice(tjeneste, tilgang, profil, { url: base, ...adresser, utsteder }); } catch { throw new InnloggingFeil(profil ? 'lagring-feilet' : 'ugyldig-svar'); }
         loggetUt = false;
         return true;
       }
@@ -133,6 +206,8 @@ export const innlogging = {
       throw new InnloggingFeil('utlopt');
     } finally {
       venter = false;
+      // Tilbake til det som er lagret, enten den nye koblingen eller det som gjaldt før.
+      api.laasLokale();
     }
   },
 
@@ -199,22 +274,27 @@ export const innlogging = {
   async opprettKonto(): Promise<boolean> {
     const vert = domene ?? (await lesDomene());
     if (!vert || !P.ruter.F6) return false;
-    await Linking.openURL(P.cloud(vert) + P.ruter.F6);
+    // Hører domenet til Skjold OS, søkes det der. Ellers gjelder Skjold Cloud, som før.
+    const os = Platform.OS === 'web' ? null : await finn(vert).catch(() => null);
+    await Linking.openURL(os ? os + P.ruter.kontoOs : P.cloud(vert) + P.ruter.F6);
     return true;
   },
 
   /**
    * F9: trekker tilgangen fra paringen tilbake hos Skjold, logger ut av Musikk-serveren og sletter alltid det lokale,
-   * uansett svar. Tilgangen sendes bare til Skjold-domenet den kom fra.
+   * uansett svar. Tilgangen sendes bare til Skjold OS den kom fra.
    */
   async loggUt(): Promise<void> {
-    const tilgang = api.token;
-    // Domenet tilgangen kom fra. Det lagrede kan være byttet i en annen Skjold-app etter innloggingen.
-    const vert = skjoldDomene(/^https:\/\/([^/:]+)/.exec(api.serverUrl)?.[1] ?? '');
-    if (!api.demo && vert && api.serverUrl === P.tjenesteadresse(vert) && new RegExp('^' + P.tilgang + '_[a-f0-9]{64}$').test(tilgang)) {
+    if (!api.demo && bakSkjoldOs(api.token)) {
+      if (!await loggUtAvSkjoldOs()) toast('Fikk ikke kontakt med Skjold OS. Du er fortsatt logget inn. Prøv igjen.', 5000);
+      return;
+    }
+    const os = osTilgang();
+    if (os) {
+      const { base, tilgang } = os;
       const frist = new AbortController();
       const ur = setTimeout(() => frist.abort(), 5000);
-      await fetch(P.os(vert) + P.ruter.F9, { method: 'DELETE', headers: { Authorization: 'Bearer ' + tilgang }, credentials: 'omit', redirect: 'error', signal: frist.signal })
+      await fetch(base + P.ruter.F9, { method: 'DELETE', headers: { Authorization: 'Bearer ' + tilgang }, credentials: 'omit', redirect: 'error', signal: frist.signal })
         .catch(() => undefined);
       clearTimeout(ur);
     }
@@ -222,6 +302,25 @@ export const innlogging = {
     await api.logout();
     kreverKode = false;
     if (!iDemo) loggetUt = true;
+  },
+
+  /** Prøve (OS-020): kan denne innloggingen svare på spørsmål fra Skjold OS? */
+  kanSvareOs: () => Platform.OS !== 'web' && osTilgang() !== null,
+  /** Spørsmålet som venter hos Skjold OS, eller null. */
+  osSporsmal: async (): Promise<OsSporsmal | null> => lesSporsmal(await spor({ action: 'pending' })),
+  /** Svar på spørsmålet. Skjold OS tar imot ett svar per spørsmål. */
+  osSvar: async (id: string, ja: boolean, verdi = ''): Promise<OsUtfall> =>
+    lesUtfall(await spor({ action: 'answer', id, approve: ja, value: verdi })),
+
+  /** Si fra når appen har funnet en annen adresse til serveren. Gir en funksjon som avslutter. */
+  folgServer(fn: (server: string) => void): () => void {
+    return api.subscribe(() => fn(api.serverUrl));
+  },
+
+  /** «Glem server»: tilgangen trekkes tilbake først, mens adressen fortsatt er kjent. */
+  async glemServer(): Promise<void> {
+    await this.loggUt();
+    await api.forgetServer();
   },
 
   /** V3: demo finnes på iPhone og iPad (kontraktens punkt 9). Nettversjonen beholder den. Android har ingen inngang. */

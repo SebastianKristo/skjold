@@ -9,7 +9,7 @@ import { refreshCover } from './faces.js';
 import { syncPersonShare } from './personSkjold.js';
 
 /**
- * Avlukkede mapper («Runes bilder»).
+ * Avlukkede mapper («Tronds bilder»).
  *
  * Bildene hører til brukeren, men ligger i en egen mappe (`assets.folder_id`). De vises bare inne i mappa: ikke i
  * tidslinjen, søk, minner, personer, steder, kart, ting, stikkord, «nylig», album, delte lenker eller «Bilder av deg».

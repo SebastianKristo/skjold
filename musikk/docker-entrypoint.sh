@@ -91,6 +91,31 @@ fi
 [ -d "$ND_MUSICFOLDER" ] || logg "musikkmappa $ND_MUSICFOLDER finnes ikke. Monter musikken din der."
 logg "starter Navidrome (data i $ND_DATAFOLDER, lytter på $ND_ADDRESS:4533)"
 
+# ---------- kopi før ny Navidrome-versjon ----------
+# En ny versjon flytter databasen til et nytt format som den gamle ikke kan lese. Ta en kopi først, mens ingen bruker den.
+# Bare én kopi beholdes: den fra før den siste oppgraderingen. Merket skrives uansett, så en omstart aldri overskriver
+# kopien med en database som alt er flyttet. Feiler kopien, starter Navidrome likevel, og loggen sier fra.
+kopi_foer_oppgradering() {
+  db="$ND_DATAFOLDER/navidrome.db"; merke="$ND_DATAFOLDER/.skjold-navidrome"; kopi="$ND_DATAFOLDER/navidrome-foer-oppgradering.db"
+  ny=$("${NAVIDROME_BIN:-/usr/local/bin/navidrome}" --version 2>/dev/null | tail -n1 | cut -d' ' -f1)
+  [ -n "$ny" ] || return 0
+  gammel=$(cat "$merke" 2>/dev/null || true)
+  [ "$ny" != "$gammel" ] || return 0
+  if [ -f "$db" ]; then
+    rm -f "$kopi.ny" "$kopi.ny-wal"
+    if cp -p "$db" "$kopi.ny" && { [ ! -f "$db-wal" ] || cp -p "$db-wal" "$kopi.ny-wal"; }; then
+      rm -f "$kopi" "$kopi-wal"
+      mv "$kopi.ny" "$kopi"; [ ! -f "$kopi.ny-wal" ] || mv "$kopi.ny-wal" "$kopi-wal"
+      logg "tok kopi av Navidrome-databasen før $ny (fra ${gammel:-ukjent versjon}): $kopi"
+    else
+      rm -f "$kopi.ny" "$kopi.ny-wal"
+      logg "ADVARSEL: fikk ikke tatt kopi av Navidrome-databasen før $ny. Sjekk ledig plass."
+    fi
+  fi
+  echo "$ny" > "$merke" || true
+}
+kopi_foer_oppgradering || true
+
 # ---------- prosessvakt ----------
 # Herfra skal ingen feil (f.eks. kill på en prosess som alt er borte) avslutte vakten før alt er stoppet pent.
 set +e

@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../tema';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Animated, Modal, PanResponder, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,7 +8,6 @@ import { getItem, setItem } from '../storage';
 import { DUR, FJAER, NATIVE, fart, fjaer, gummi, inn, reduceMotion, useReduceMotion, utAnim } from '../motion';
 import { select } from '../haptics';
 import { useIsWide } from '../hooks';
-import { colors } from '../theme';
 import { forPlattform, lesSett, settVedStart, usette, type Nyhet } from '../nyheter';
 import { Pressable } from './Trykk';
 import { SkjoldMark } from './SkjoldMark';
@@ -79,6 +79,8 @@ export function NyheterHost({ av }: { av: boolean }) {
 }
 
 function Nyheter({ nyheter, onFerdig }: { nyheter: Nyhet[]; onFerdig: () => void }) {
+  const s = useStil();
+  const colors = useFarger();
   const bredt = useIsWide();
   const rolig = useReduceMotion();
   const insets = useSafeAreaInsets();
@@ -180,11 +182,12 @@ function Nyheter({ nyheter, onFerdig }: { nyheter: Nyhet[]; onFerdig: () => void
         <Animated.View style={{ flex: 1, minHeight: 0, opacity: tone, transform: [{ translateX: x }] }}>
           <View style={s.bilde}>
             <LinearGradient colors={['#F6D78F', '#E9B85A', '#C98A2C']} start={{ x: 0.15, y: 0 }} end={{ x: 0.85, y: 1 }} style={StyleSheet.absoluteFill} />
-            <Illustrasjon navn={n.illustrasjon} />
-            <Glass radius={16} tint="rgba(11,11,12,0.55)" style={s.merke}>
+            {/* Egen flate: på nett ble tegningen ellers liggende bak den gylne bakgrunnen. */}
+            <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}><Illustrasjon navn={n.illustrasjon} /></View>
+            <Glass radius={16} tint={colors.lys ? 'rgba(255,255,255,0.78)' : 'rgba(11,11,12,0.55)'} style={s.merke}>
               <View style={s.merkeInne}>
                 <SkjoldMark size={11} />
-                <T weight="semibold" size={13} color="#F2F2EE">Nytt i Skjold Musikk{n.versjon ? ` ${n.versjon}` : ''}</T>
+                <T weight="semibold" size={13} color={colors.lys ? colors.text : '#F2F2EE'}>Nytt i Skjold Musikk{n.versjon ? ` ${n.versjon}` : ''}</T>
               </View>
             </Glass>
           </View>
@@ -193,7 +196,13 @@ function Nyheter({ nyheter, onFerdig }: { nyheter: Nyhet[]; onFerdig: () => void
             <T size={17} color={colors.textDim} style={{ lineHeight: 25 }}>{n.tekst}</T>
           </View>
         </Animated.View>
-        {nyheter.length > 1 ? (
+        {nyheter.length > 10 ? (
+          <View style={[s.prikker, { alignItems: 'center', gap: 24 }]}>
+            <Pressable onPress={() => til(i - 1)} disabled={!i} hitSlop={14} style={{ opacity: i ? 1 : 0.3 }} accessibilityRole="button" accessibilityLabel="Forrige nyhet"><T weight="semibold" size={15}>Forrige</T></Pressable>
+            <T size={14} color={colors.textDim}>{i + 1} av {nyheter.length}</T>
+            <Pressable onPress={ferdig} hitSlop={14} accessibilityRole="button"><T weight="semibold" size={15}>Lukk</T></Pressable>
+          </View>
+        ) : nyheter.length > 1 ? (
           <View style={s.prikker}>
             {nyheter.map((p, k) => (
               <Pressable key={p.id} trykk={false} haptikk={false} onPress={() => til(k)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Nyhet ${k + 1} av ${nyheter.length}`} accessibilityState={{ selected: k === i }}>
@@ -317,14 +326,14 @@ function Illustrasjon({ navn }: { navn: Nyhet['illustrasjon'] }) {
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   ark: {
     position: 'absolute',
     borderRadius: 40,
     backgroundColor: colors.surface,
     overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: `rgba(${colors.blekk},0.08)`,
     shadowColor: '#000',
     shadowOpacity: 0.45,
     shadowRadius: 25,
@@ -338,5 +347,5 @@ const s = StyleSheet.create({
   prikk: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.surface3 },
   prikkPå: { backgroundColor: colors.text, transform: [{ scale: 1.25 }] },
   knapp: { height: 56, borderRadius: 28, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-});
+}));
 

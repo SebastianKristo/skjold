@@ -1,3 +1,5 @@
+import { lagStil, useFarger } from '../tema';
+import { bekreft } from '../prov';
 import { useState } from 'react';
 import { Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
@@ -7,11 +9,11 @@ import { showMenu, type MenuAction } from './Menu';
 import { SearchField } from './SearchField';
 import { Button, ErrorView, Loading, SectionHeader, T } from './ui';
 import { api } from '../api';
-import { useDebounced, useQuery } from '../hooks';
+import { useDebounced, useQuery, useSvar } from '../hooks';
 import { kanalForkortelse, playRadio, useRadioNa, velgRom } from '../radio';
 import { toast } from '../toast';
 import { go, åpneSpiller } from '../nav';
-import { colors, fonts, placeholderColor } from '../theme';
+import { fonts, placeholderColor } from '../theme';
 import type { RadioFavoritt, RadioKanal } from '../radioTypes';
 
 const android = Platform.OS === 'android';
@@ -83,7 +85,7 @@ export function kanalMeny(k: RadioKanal, favoritter: RadioFavoritt[], etter: () 
         };
       }),
       ...(k.egen
-        ? [{ text: 'Slett kanalen', icon: 'trash' as const, destructive: true, onPress: () => { api.radioSlettKanal(k.id).then(etter).catch((e: Error) => toast(e.message)); } }]
+        ? [{ text: 'Slett kanalen', icon: 'trash' as const, destructive: true, keepOpen: true, onPress: () => bekreft({ title: `Slett ${k.navn}?`, text: 'Slett kanalen', onPress: () => { api.radioSlettKanal(k.id).then(etter).catch((e: Error) => toast(e.message)); } }) }]
         : []),
     ],
   });
@@ -91,6 +93,8 @@ export function kanalMeny(k: RadioKanal, favoritter: RadioFavoritt[], etter: () 
 
 /** Én kanal i en liste: logo, navn, sjanger og format, og DIREKTE-merket. */
 export function KanalRad({ k, onPress, onMenu, aktiv }: { k: RadioKanal; onPress: () => void; onMenu: () => void; aktiv?: boolean }) {
+  const s = useStil();
+  const colors = useFarger();
   return (
     <Pressable onPress={onPress} onLongPress={onMenu} style={({ pressed }) => [s.rad, pressed && { backgroundColor: colors.surface }]} accessibilityRole="button" accessibilityLabel={`Spill ${k.navn}`}>
       <KanalLogo k={k} size={48} />
@@ -108,6 +112,8 @@ export function KanalRad({ k, onPress, onMenu, aktiv }: { k: RadioKanal; onPress
 
 /** Radio i Media-fanen: favoritt 1–4, søk, sjangre, norske kanaler og egne kanaler. */
 export function RadioView({ inputRef }: { inputRef: React.RefObject<React.ComponentRef<typeof TextInput> | null> }) {
+  const s = useStil();
+  const colors = useFarger();
   const [q, setQ] = useState('');
   const dq = useDebounced(q.trim(), 300);
   const [valg, setValg] = useState(0);
@@ -119,13 +125,13 @@ export function RadioView({ inputRef }: { inputRef: React.RefObject<React.Compon
   const fav = useQuery(() => api.radioFavoritter(), []);
   const egne = useQuery(() => api.radioEgne(), []);
   const sjanger = SJANGRE[valg]!;
-  const liste = useQuery(() => {
+  const liste = useSvar(`${dq}|${valg}`, () => {
     if (dq) return api.radioSok({ q: dq });
     if (sjanger.q === 'norske') return api.radioNorske();
     if (sjanger.q === 'topp') return api.radioTopp();
     if (sjanger.q === 'egne') return api.radioEgne();
     return api.radioSok(sjanger.q);
-  }, [dq, valg]);
+  }, [], true, false);
   const favoritter = fav.data?.favoritter ?? [1, 2, 3, 4].map((plass) => ({ plass, kanal: null }));
   const oppdater = () => { fav.reload(); egne.reload(); if (sjanger.q === 'egne') liste.reload(); };
   const meny = (k: RadioKanal) => kanalMeny(k, favoritter, oppdater);
@@ -238,7 +244,7 @@ function FavLogo({ k }: { k: RadioKanal }) {
   return <View style={{ flex: 1 }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>{w ? <KanalLogo k={k} size={w} rounded={14} /> : null}</View>;
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   topp: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 8 },
   androidPluss: { width: 52, height: 52, backgroundColor: colors.accent, borderRadius: 26, borderTopLeftRadius: 12, borderBottomLeftRadius: 12 },
   pluss: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center' },
@@ -254,4 +260,4 @@ const s = StyleSheet.create({
   rad: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 },
   opptakIkon: { width: 48, height: 48, borderRadius: 12, backgroundColor: 'rgba(255,107,90,0.14)', alignItems: 'center', justifyContent: 'center' },
   direkte: { borderWidth: 1, borderColor: colors.accent, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
-});
+}));

@@ -314,3 +314,18 @@ describe('/api/books', () => {
     expect(absCalls).toContain('/api/items/li_1/file/222');
   });
 });
+
+describe('i Skjold OS', () => {
+  it('sier fra til appen, så den viser til oppsettet der', async () => {
+    const lag = async () => {
+      const { app: a } = await buildApp({ config: { port: 0, host: '127.0.0.1', dataDir: dir, password: 'klang-passord', ytmusicSearch: false }, db: new Db(':memory:') });
+      const t = (await a.inject({ method: 'POST', url: '/api/auth/login', payload: { username: 'admin', password: 'klang-passord' } })).json().token;
+      const r = (await a.inject({ url: '/api/books', headers: { authorization: `Bearer ${t}` } })).json();
+      await a.close();
+      return r;
+    };
+    expect(await lag()).toMatchObject({ skjoldOs: false, configured: { audio: false, ebook: false } });
+    process.env.STUDIO_PRIVATE = '1';
+    try { expect((await lag()).skjoldOs).toBe(true); } finally { delete process.env.STUDIO_PRIVATE; }
+  });
+});

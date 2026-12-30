@@ -49,23 +49,39 @@ export function neste(t: Task, id: string): Task | null {
   return { ...uten, id, day, done: false, example: false, steps: t.steps?.map((s) => ({ ...s, done: false })) }
 }
 
+/** Hvordan en liste vises. */
+export type Visning = { sortering?: 'egen' | 'dato' | 'prioritet' | 'navn'; kolonner?: boolean; fullforte?: boolean; lukket?: string[] }
 /** Valgene i Innstillinger. De gjelder enheten og følger ikke kontoen. */
 export type Valg = {
   utseende: 'system' | 'lys' | 'mork'
   liste: string
-  fullforte: boolean
-  sortering: 'tid' | 'liste'
   haptikk: boolean
+  /** Varsler på telefonen, vanlig varsel (minutter før, null er av) og klokkeslettet for oppgaver uten tid. */
+  varsler: boolean
+  varsel: number | null
+  heldag: string
+  /** Vis oppgaven i varselet. Av betyr bare «Du har en påminnelse.» */
+  varselTekst: boolean
+  /** Velkomsten er ferdig. */
+  ferdig: boolean
+  visning: Record<string, Visning>
 }
-export const standardValg: Valg = { utseende: 'system', liste: '', fullforte: true, sortering: 'tid', haptikk: true }
+export const standardValg: Valg = { utseende: 'system', liste: '', haptikk: true, varsler: true, varsel: 0, heldag: '09:00', varselTekst: true, ferdig: false, visning: {} }
+export const VARSLER: [number | null, string][] = [[null, 'Ikke'], [0, 'Når det skjer'], [10, '10 min før'], [30, '30 min før'], [60, '1 time før'], [1440, '1 dag før']]
+export const varselNavn = (v: number | null) =>
+  VARSLER.find(([x]) => x === v)?.[1] ?? (v! % 1440 === 0 ? v! / 1440 + ' dager før' : v! % 60 === 0 ? v! / 60 + ' timer før' : v + ' min før')
 export function tolkValg(x: unknown): Valg {
   const v = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>
   return {
     utseende: v.utseende === 'lys' || v.utseende === 'mork' ? v.utseende : 'system',
     liste: typeof v.liste === 'string' ? v.liste.slice(0, 80) : '',
-    fullforte: v.fullforte !== false,
-    sortering: v.sortering === 'liste' ? 'liste' : 'tid',
     haptikk: v.haptikk !== false,
+    varsler: v.varsler !== false,
+    varsel: v.varsel === null || (Number.isInteger(v.varsel) && (v.varsel as number) >= 0 && (v.varsel as number) <= 43200) ? (v.varsel as number | null) : 0,
+    heldag: typeof v.heldag === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v.heldag) ? v.heldag : '09:00',
+    varselTekst: v.varselTekst !== false,
+    ferdig: v.ferdig === true,
+    visning: v.visning && typeof v.visning === 'object' && !Array.isArray(v.visning) ? (v.visning as Record<string, Visning>) : {},
   }
 }
 export type Habit = { id: string; title: string; start: string; dates: string[] }
@@ -114,36 +130,6 @@ export function postpone(t: Task, now: number) {
   return { ...t, done: false, day: dateKey(d), time: pad(d.getHours()) + ':' + pad(d.getMinutes()) }
 }
 export const colors = ['#B6A1FC', '#91D9B6', '#F2A283', '#86BFFC', '#F0C46A', '#EE95C0']
-export function initial(day: string): Data {
-  const lists = ['Jobb', 'Hjemme', 'Personlig', 'Handel'].map((name, i) => ({
-    name,
-    id: String(i),
-    color: colors[i],
-    icon: ['case', 'home', 'heart', 'bag'][i],
-  }))
-  const tasks = [
-    ['08:30', 'Send ukeplanen', 'Til teamet', '0'],
-    ['10:00', 'Vann plantene', 'Husk basilikumen på kjøkkenet', '1'],
-    ['12:30', 'Lunsj med Nora', 'Ved brygga', '2'],
-    ['16:00', 'Handle til middag', 'Pasta, tomater og parmesan', '3'],
-    ['19:30', 'Ring bestemor', '', '2'],
-    ['09:00', 'Hent pakken', 'På vei til jobb', '3'],
-    ['17:00', 'Bytt sengetøy', '', '1'],
-  ].map(([time, title, note, list], i) => ({
-    id: 'demo' + i,
-    title,
-    note,
-    list,
-    time,
-    day: shift(day, Math.max(0, i - 4)),
-    done: i === 0,
-    flag: i === 2,
-    alert: false,
-    example: true,
-  }))
-  return { lists, tasks }
-}
-
 export function markHabit(h: Habit, date: string, today: string) {
   if (date < h.start || date > today || dateKey(asDate(date)) !== date) return h
   return {

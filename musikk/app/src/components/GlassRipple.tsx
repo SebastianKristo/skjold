@@ -1,3 +1,4 @@
+import { lagStil } from '../tema';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View, type GestureResponderEvent, type StyleProp, type ViewStyle } from 'react-native';
 import { Pressable } from './Trykk';
@@ -27,6 +28,7 @@ type Props = {
 };
 
 export function GlassRipple({ size, rounded, playing, onToggle, children, style }: Props) {
+  const s = useStil();
   const rolig = useReduceMotion();
   const bolge = useRef(new Animated.Value(0)).current;
   const kjerne = useRef(new Animated.Value(0)).current;
@@ -134,7 +136,7 @@ export function GlassRipple({ size, rounded, playing, onToggle, children, style 
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   ring: {
     position: 'absolute',
     backgroundColor: 'rgba(255,255,255,0.10)',
@@ -171,4 +173,4 @@ const s = StyleSheet.create({
     height: BRIKKE / 2,
     backgroundColor: 'rgba(255,255,255,0.10)',
   },
-});
+}));

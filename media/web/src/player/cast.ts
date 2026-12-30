@@ -22,11 +22,11 @@ declare global {
   }
 }
 
-/** Chrome and Edge (desktop + Android) can use the Cast SDK; other browsers hide the cast icon. */
+/** Chrome and Edge (desktop + Android) can use the Cast SDK; other browsers and the Windows app (Electron) hide the cast icon. */
 export function chromecastSupported(): boolean {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent;
-  if (/iPhone|iPad|iPod|Firefox\/|OPR\/|SamsungBrowser|YaBrowser/.test(ua)) return false;
+  if (/iPhone|iPad|iPod|Firefox\/|OPR\/|SamsungBrowser|YaBrowser|Electron\//.test(ua)) return false;
   return /Chrome\/|Edg\//.test(ua);
 }
 

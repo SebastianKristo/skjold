@@ -34,6 +34,7 @@ import { identify } from "./merchant";
 import { Smartphone, Settings, ChevronUp } from "lucide-react-native";
 import { SkjoldEntry, FinanceAccount } from "./SkjoldEntry";
 import { fortsett, harLagretOkt, loggInnEgen, loggUt } from "./SkjoldAuth";
+import { lagretDomene } from "./SkjoldAuthEnhet";
 import { feiltekst } from "./innloggingTekster";
 import { HouseImage } from "./PropertyMenu";
 import { plans, Subscriptions } from "./Subscriptions";
@@ -542,6 +543,10 @@ function Main() {
       current === db && stored.user === current.user ? stored : current,
     );
   }
+  // Et domene appen har fra før, legges klart for de andre Skjold-appene. Rører ikke økten.
+  useEffect(() => {
+    void lagretDomene();
+  }, []);
   useEffect(() => {
     AsyncStorage.getItem(key)
       .then((value) => {

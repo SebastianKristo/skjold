@@ -1,6 +1,8 @@
 import { dateKey, pad, when, type Task } from './plan.ts'
 
-export type Connection = { origin: string; token: string; account?: string; huskeOwner?: string }
+/** Hvordan brukeren logget inn. Ny innlogging og utlogging går samme vei. */
+export type Vei = 'os' | 'cloud' | 'egen'
+export type Connection = { origin: string; token: string; account?: string; huskeOwner?: string; /** Skjold OS som ga tilgangen. Der trekkes den tilbake. */ os?: string; vei?: Vei }
 export type Appointment = { id: string; title: string; start: string; end: string; allDay: boolean }
 
 export function server(input: string) {

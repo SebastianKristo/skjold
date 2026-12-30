@@ -1,6 +1,7 @@
+import { lagStil, useFarger } from '../tema';
 import { ValgArk } from '../components/ValgArk';
 import { Platform } from 'react-native';
-import { romark } from './romark';
+import { useRomarkStil } from './romark';
 import { useRomstatus } from './useRomstatus';
 import { TaOverRom } from './TaOver';
 import { Produktbilde, romfarge } from './Produktbilde';
@@ -14,7 +15,7 @@ import { Button, IconButton, T } from '../components/ui';
 import { produktNavn } from '../cast/lanLogikk';
 import { useQuery } from '../hooks';
 import { success, warn } from '../haptics';
-import { colors, fonts, radius } from '../theme';
+import { fonts, radius } from '../theme';
 import { toast } from '../toast';
 import { enhet, lyrionKommandoer, synkGrupper, type EnhetRad } from './enheter';
 import { forlatGruppe, kildeNavn, spillerNa, synkKommandoer, type Gruppe } from './logikk';
@@ -94,6 +95,8 @@ function romlinje(send: typeof enhet.send, k: Kort, r: EnhetRad, deaktivert: boo
 }
 
 export function Romoversikt({ valgtVert, onVelg: apne = apneSide, rader, festet, fest, oppdater }: Props) {
+  const s = useStil();
+  const colors = useFarger();
   const synk = useQuery(async () => {
     const servere = new Set(rader.filter(spiller).map(r => r.status!.lyrionServer).filter(Boolean));
     const kart = new Map<string, Gruppe[]>();
@@ -259,6 +262,8 @@ function Sonevalg({ kort, grupper, lukk, oppdater, rader, spill, volum, opptatt 
   volum: (r: EnhetRad) => React.ReactNode;
   kort: Kort; grupper: Gruppe[]; lukk: () => void; oppdater: () => void;
 }) {
+  const s = useStil();
+  const colors = useFarger();
   const { liste, server, medlemmer } = kort;
   const [valgt, sett] = useState(medlemmer);
   const [lagrer, lagre] = useState(false);
@@ -356,18 +361,18 @@ function Sonevalg({ kort, grupper, lukk, oppdater, rader, spill, volum, opptatt 
   </Modal>;
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   liste: { gap: 12, marginTop: 10, maxWidth: 720, alignSelf: 'center', width: '92%' },
   rad: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   fleks: { flex: 1 },
   trykk: { minHeight: 44 },
   mono: { fontFamily: fonts.mono },
   kort: { backgroundColor: colors.surface, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 16, paddingVertical: 6 },
-  valgt: { borderColor: colors.teal, backgroundColor: '#1E3333', borderWidth: 2, paddingHorizontal: 15, paddingVertical: 5 },
+  valgt: { borderColor: colors.teal, backgroundColor: colors.lys ? colors.surface2 : '#1E3333', borderWidth: 2, paddingHorizontal: 15, paddingVertical: 5 },
   aktiv: { borderColor: colors.teal + '55' },
   sone: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 12, minHeight: 44 },
   bilde: { width: 20, height: 20, backgroundColor: colors.bgDeep + '70', borderRadius: 5, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   spill: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.text + '15' },
   steg: { width: 52, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: colors.text + '15' },
-  ...romark,
-});
+  ...useRomarkStil.forTema(colors),
+}));

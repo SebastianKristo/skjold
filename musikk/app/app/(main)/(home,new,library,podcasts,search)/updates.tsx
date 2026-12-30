@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../../../src/tema';
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
@@ -6,7 +7,7 @@ import { Screen } from '../../../src/components/Screen';
 import { Icon } from '../../../src/components/Icon';
 import { Button, T } from '../../../src/components/ui';
 import { changeItems, newText, updateLabel, useServerUpdate } from '../../../src/serverUpdate';
-import { colors, fonts } from '../../../src/theme';
+import { fonts } from '../../../src/theme';
 import { APP_NAME } from '../../../src/brand';
 
 // Oppdateringer: se om serveren har en ny versjon, hva som er nytt (endringslogg), og oppdater med én knapp.
@@ -25,6 +26,8 @@ const STEPS = [
 const STEPS_DOCKER = STEPS.map((x) => (x.id === 'building' ? { ...x, label: 'Bytter' } : x));
 
 function Change({ c, fresh }: { c: { hash: string; date: string; subject: string }; fresh?: boolean }) {
+  const s = useStil();
+  const colors = useFarger();
   const items = changeItems(c.subject);
   return (
     <View style={s.change}>
@@ -40,6 +43,8 @@ function Change({ c, fresh }: { c: { hash: string; date: string; subject: string
 }
 
 export default function Updates() {
+  const s = useStil();
+  const colors = useFarger();
   const { q, d, st, busy, working, restarting, run } = useServerUpdate(true);
   const [showLog, setShowLog] = useState(false);
   const behind = st?.behind ?? 0;
@@ -185,16 +190,16 @@ export default function Updates() {
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   hero: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingTop: 4 },
   heroIcon: { width: 56, height: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  card: { backgroundColor: colors.surface, borderRadius: 18, padding: 16, gap: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.08)' },
+  card: { backgroundColor: colors.surface, borderRadius: 18, padding: 16, gap: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: `rgba(${colors.blekk},0.08)` },
   code: { fontFamily: fonts.mono, backgroundColor: colors.bg, padding: 10, borderRadius: 8, color: colors.text },
   h: { paddingHorizontal: 4, paddingTop: 8 },
   change: { flexDirection: 'row', gap: 12 },
-  bullet: { width: 8, height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.25)', marginTop: 7 },
+  bullet: { width: 8, height: 8, borderRadius: 4, backgroundColor: `rgba(${colors.blekk},0.25)`, marginTop: 7 },
   steps: { flexDirection: 'row', justifyContent: 'space-between' },
   stepItem: { alignItems: 'center', gap: 6, flex: 1 },
-  stepDot: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
+  stepDot: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: `rgba(${colors.blekk},0.2)`, alignItems: 'center', justifyContent: 'center' },
   logHead: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 4 },
-});
+}));

@@ -24,6 +24,7 @@ export function bibliotek() {
     if (type==='home') return {quickTracks:tracks,recentlyAdded:albums,mostPlayed:albums.slice(0,2),random:albums,playlists,favoriteArtists:artists,warnings:[]} satisfies HomeResponse;
     if (type==='search') return {tracks:tracks.filter(t=>treff(t.title+' '+t.artist)),albums:albums.filter(a=>treff(a.title)),artists:artists.filter(a=>treff(a.name)),remote:[],warnings:[]};
     if (type==='albums') return id ? {...albums.find(a=>a.id===id),tracks:tracks.filter(t=>t.albumId===id)} : {albums,warnings:[]};
+    if (type==='artists' && del==='similar') return {artists:[]};
     if (type==='artists') return {...artists.find(a=>a.id===id),albums:albums.filter(a=>a.artistId===id),topTracks:tracks.filter(t=>t.artistId===id)};
     if (type==='browse') return id==='albums'?{albums}:id==='artists'?{artists}:{artists:3,albums:3,playlists:lister.length,genres:0};
     if (type==='favorites') return {tracks:tracks.filter(t=>t.starred),warnings:[]};

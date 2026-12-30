@@ -64,12 +64,17 @@ beforeEach(() => {
 });
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Venter til oppgaven er startet. En travel maskin kan bruke lenger tid enn en fast pause. */
+const firstRun = async () => {
+  for (let i = 0; i < 250 && !started.length; i++) await wait(20);
+};
 
 test('ny serie: oppgaven til Theme Songs startes, og flere endringer samles til én kjøring', async () => {
   theme.startThemeSongsAutoFetch();
   changes.markLibraryChanged('Serier: 1 ny (12 12 12)');
   changes.markLibraryChanged('Filmer: 2 nye (Dune, Nordlys)');
-  await wait(120);
+  await firstRun();
+  await wait(120); // ingen flere kjøringer
   assert.deepEqual(started, ['ts']);
 });
 
@@ -83,7 +88,7 @@ test('bare fjernet: ingen kjøring', async () => {
 test('høyst én gang per halvtime', async () => {
   theme.startThemeSongsAutoFetch();
   changes.markLibraryChanged('Serier: 1 ny (A)');
-  await wait(80);
+  await firstRun();
   changes.markLibraryChanged('Serier: 1 ny (B)');
   await wait(80);
   assert.deepEqual(started, ['ts']);
